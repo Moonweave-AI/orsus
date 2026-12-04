@@ -1,0 +1,23 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../core/agent" },
+    { "path": "../../core/session" },
+    { "path": "../../ssh/remote-helper" },
+    { "path": "../../ssh/subprocess-remote-helper" },
+    { "path": "../../subprocess/subprocess" },
+    { "path": "../../util/time" },
+    { "path": "../../util/values" },
+    { "path": "../browser-use-runtime" },
+    { "path": "../environment" }
+  ]
+}

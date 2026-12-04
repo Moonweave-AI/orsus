@@ -1,0 +1,62 @@
+{
+  "name": "@moonweaveai/dsh-experimental-browser-use-env",
+  "description": "Chromium runtime inside the environment bound to an Agent, with one browser context per Agent behind a Host loopback CDP endpoint",
+  "version": "0.2.1-rc.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/experimental/browser-use-env"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@moonweaveai/dsh-util-time": "workspace:*",
+    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~",
+    "ws": "^8.21.3"
+  },
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-experimental-browser-use-runtime": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment": "workspace:*",
+    "@moonweaveai/dsh-remote-helper": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-subprocess": "workspace:*",
+    "@moonweaveai/dsh-subprocess-remote-helper": "workspace:*"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-browser-use": "workspace:*",
+    "@moonweaveai/dsh-experimental-browser-use-playwright-mcp": "workspace:*",
+    "@moonweaveai/dsh-experimental-browser-use-runtime": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment": "workspace:*",
+    "@moonweaveai/dsh-remote-helper": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-subprocess": "workspace:*",
+    "@moonweaveai/dsh-subprocess-remote-helper": "workspace:*",
+    "@types/ws": "^8.18.1",
+    "playwright-core": "1.61.1",
+    "tsdown": "^0.15.0",
+    "typescript": "^5.8.2"
+  }
+}

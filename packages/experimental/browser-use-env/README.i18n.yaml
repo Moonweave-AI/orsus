@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/browser-use-env/README.md
+/:
+  en: 5d5f5d965ac7611e
+  zh: 31cbdecff7d772ea
+/moonweaveai-dsh-experimental-browser-use-env:
+  en: 497df038a34bb9e2
+  zh: b8a58cec22892e1d
+/moonweaveai-dsh-experimental-browser-use-env/summary:
+  en: eb788e4f2c6035a9
+  zh: d5b9812e88aecf4d
+/moonweaveai-dsh-experimental-browser-use-env/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 681d42329c5b9ef6
+/moonweaveai-dsh-experimental-browser-use-env/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-browser-use-env/use-this-package/when-to-choose-it:
+  en: f05517542167dbf1
+  zh: 510fe2aff07b01d1
+/moonweaveai-dsh-experimental-browser-use-env/use-this-package/minimal-configuration:
+  en: 1d95dbfa40f39e8e
+  zh: 3d3aa776d8e53a86
+/moonweaveai-dsh-experimental-browser-use-env/understand-the-implementation:
+  en: 4ffc56ea42238cc5
+  zh: f0734db9102cf639
+/moonweaveai-dsh-experimental-browser-use-env/further-exploration:
+  en: 2b9dd18148c9b700
+  zh: 527c4076e0af1ef7
+/moonweaveai-dsh-experimental-browser-use-env/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-browser-use-env/model-experience/environment-browser:
+  en: 8c39e18d2ff875cb
+  zh: b2cfb26a43463a5f
+/moonweaveai-dsh-experimental-browser-use-env/model-experience/environment-browser/what-the-model-sees:
+  en: 24c3c9b4868f9b23
+  zh: b577fef35d9715b8
+/moonweaveai-dsh-experimental-browser-use-env/model-experience/environment-browser/token-effect:
+  en: b4de7a7d1902a50c
+  zh: 16153100afc7e017
+/moonweaveai-dsh-experimental-browser-use-env/model-experience/environment-browser/kv-cache-effect:
+  en: 0942a88e8d0f0546
+  zh: 5a3410c3307e5d9a
+/moonweaveai-dsh-experimental-browser-use-env/known-limitations-and-deferred-work:
+  en: c10b57706f8dbb58
+  zh: 81cf83196ecf7199
+/moonweaveai-dsh-experimental-browser-use-env/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

@@ -1,0 +1,86 @@
+/** Validated settings of the environment browser runtime and their resolution. @module */
+
+import z from '@moonweaveai/schemastery'
+
+/** Deployment configuration of the environment browser runtime. */
+export interface Config {
+  /** Chromium executable inside the environment. */
+  chromiumCommand: string
+  /** Executable inside the environment that runs the relay source (`node`). */
+  relayCommand: string
+  /** Persistent Chromium profile directory inside the environment. */
+  profileDir: string
+  /** Chromium managed-policy directory inside the environment; it must be writable by the environment user. */
+  policyDir: string
+  /** File name of the profile policy inside `policyDir`. */
+  policyFileName: string
+  /** Chromium remote-debugging port on the environment's loopback. */
+  cdpPort: number
+  /** X display (`:99`) for a headed browser; absent runs Chromium headless. */
+  display?: string | undefined
+  /** Whether Chromium keeps its own process sandbox; the container is the isolation boundary, so the default passes `--no-sandbox`. */
+  chromiumSandbox: boolean
+  /** Host loopback port of each session endpoint; `0` lets the system choose and makes the endpoint known only through the session. */
+  listenPort: number
+  /** Milliseconds Chromium may take to answer on its debugging port. */
+  startTimeoutMs: number
+  /** Milliseconds between readiness probes. */
+  pollIntervalMs: number
+  /** Milliseconds a relay or browser process may take to exit after termination before it is abandoned. */
+  stopGraceMs: number
+  /** Maximum simultaneously open relay processes per environment browser. */
+  maxRelays: number
+  /** Maximum simultaneous CDP connections per Agent endpoint. */
+  maxConnections: number
+  /** Largest CDP message accepted from a client or the browser, in bytes. */
+  maxMessageBytes: number
+}
+
+/** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
+export type ConfigInput = Partial<Config>
+
+const positiveInt = (): z<number, number> => z.number().step(1).min(1)
+
+/** Validated loader configuration schema. */
+export const Config: z<ConfigInput, Config> = z.object({
+  chromiumCommand: z.string().pattern(/\S/u).default('chromium'),
+  relayCommand: z.string().pattern(/\S/u).default('node'),
+  profileDir: z.string().default('/home/agent/.config/chromium'),
+  policyDir: z.string().default('/etc/chromium/policies/managed'),
+  policyFileName: z.string().default('cantilune-profile.json'),
+  cdpPort: positiveInt().max(65535).default(9222),
+  display: z.union([z.const(undefined), z.string()]),
+  chromiumSandbox: z.boolean().default(false),
+  listenPort: z.number().step(1).min(0).max(65535).default(0),
+  startTimeoutMs: positiveInt().default(30_000),
+  pollIntervalMs: positiveInt().default(250),
+  stopGraceMs: positiveInt().default(2000),
+  maxRelays: positiveInt().default(32),
+  maxConnections: positiveInt().default(8),
+  maxMessageBytes: positiveInt().default(64 * 1024 * 1024),
+})
+
+const ABSOLUTE_POSIX = /^\/(?:[^\0/]+\/?)*$/u
+const DISPLAY = /^:\d+(?:\.\d+)?$/u
+const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/u
+
+/**
+ * Check settings that the schema cannot express, before anything starts.
+ * @param config - schema-validated settings.
+ * @returns the same settings, frozen.
+ * @throws Error naming the first invalid field.
+ */
+export function resolveConfig(config: Config): Readonly<Config> {
+  for (const field of ['profileDir', 'policyDir'] as const) {
+    if (!ABSOLUTE_POSIX.test(config[field]) || config[field] === '/') {
+      throw new Error(`browser-use-env: ${field} must be an absolute POSIX path inside the environment other than "/"`)
+    }
+  }
+  if (!FILE_NAME.test(config.policyFileName)) {
+    throw new Error('browser-use-env: policyFileName must be a plain file name ending in ".json"')
+  }
+  if (config.display !== undefined && !DISPLAY.test(config.display)) {
+    throw new Error('browser-use-env: display must look like ":99"')
+  }
+  return Object.freeze(Object.assign({}, config))
+}

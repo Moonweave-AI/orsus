@@ -1,0 +1,296 @@
+/** `ctx.browserEnvironment` over fake environments: one browser per environment, one context per Agent. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import { brandString } from '@moonweaveai/dsh-brand'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { EnvironmentId, EnvironmentBinding } from '@moonweaveai/dsh-experimental-environment'
+import { systemClock } from '@moonweaveai/dsh-util-time'
+import BrowserUseRegistry from '@moonweaveai/dsh-browser-use'
+import { BrowserUseProviderName } from '@moonweaveai/dsh-browser-use/brand'
+import { BrowserMcpConfig, validateBrowserMcpConfig } from '@moonweaveai/dsh-experimental-browser-use-runtime/mcp'
+import * as BrowserEnvironment from '../src/index.ts'
+import { Config, createBrowserEnvironmentPlugin, type BrowserEndpoint } from '../src/index.ts'
+import { CdpClient } from './support/cdp-client.ts'
+import { FakeBrowser } from './support/fake-browser.ts'
+import { fakeWorld, type FakeWorld } from './support/fake-world.ts'
+import { createRig, type Rig } from './support/harness.ts'
+
+function fakeOf<T>(members: { [K in keyof T]?: unknown }): T {
+  return members as T
+}
+
+const sid = (value: string): SessionId => brandString<SessionId>(value)
+const env = (value: string): EnvironmentId => brandString<EnvironmentId>(value)
+
+interface Place { environmentId: EnvironmentId; isolation: 'container' | 'same-world' }
+
+describe('browser environment runtime', () => {
+  let rig: Rig
+  let second: FakeBrowser
+  let ctx: Context
+  let worlds: Map<string, FakeWorld>
+  let places: Map<Agent, Place>
+  const agents = new Map<string, Agent>()
+
+  function agentOf(id: string, place: Place | null = { environmentId: env('env-a'), isolation: 'container' }): Agent {
+    const agent = fakeOf<Agent>({ id: sid(id), ctx: new Context() })
+    agents.set(id, agent)
+    if (place !== null) places.set(agent, place)
+    return agent
+  }
+
+  async function mount(): Promise<void> {
+    ctx.provide('agents', fakeOf<Context['agents']>({ get: (id: SessionId) => agents.get(id) }))
+    ctx.provide('environments', fakeOf<Context['environments']>({}))
+    ctx.provide('remoteHelper', fakeOf<Context['remoteHelper']>({}))
+    ctx.provide('environmentBindings', fakeOf<Context['environmentBindings']>({
+      current: (agent: Agent) => {
+        const place = places.get(agent)
+        return place === undefined ? undefined : fakeOf<EnvironmentBinding>({ data: { ...place, workspacePath: rig.dir } })
+      },
+    }))
+    await ctx.plugin(createBrowserEnvironmentPlugin({
+      clock: systemClock,
+      worlds: ({ environmentId }) => {
+        const existing = worlds.get(environmentId)
+        if (existing !== undefined) return Promise.resolve(existing.world)
+        const world = environmentId === 'env-b' ? fakeWorld(rig.dir, 'fake-chromium', second.port) : fakeWorld(rig.dir, 'fake-chromium')
+        worlds.set(environmentId, world)
+        return Promise.resolve(world.world)
+      },
+    }), Config({
+      chromiumCommand: 'fake-chromium', cdpPort: rig.config.cdpPort, pollIntervalMs: 5, startTimeoutMs: 2000, stopGraceMs: 500,
+      policyDir: rig.config.policyDir, profileDir: rig.config.profileDir,
+    }))
+  }
+
+  const signal = (): AbortSignal => new AbortController().signal
+
+  async function connect(endpoint: BrowserEndpoint): Promise<CdpClient> {
+    const version = await (await fetch(`${endpoint.endpoint}/json/version`)).json() as { webSocketDebuggerUrl: string }
+    return await CdpClient.connect(version.webSocketDebuggerUrl)
+  }
+
+  beforeEach(async () => {
+    rig = await createRig()
+    second = new FakeBrowser()
+    await second.listen()
+    ctx = new Context()
+    worlds = new Map()
+    places = new Map()
+    agents.clear()
+    await mount()
+  })
+  afterEach(async () => {
+    await ctx.fiber.dispose()
+    await second.close()
+    await rig.dispose()
+  })
+
+  it('starts nothing until the first use, then serves two Agents of one environment with separate cookies', async () => {
+    const alice = agentOf('alice')
+    const bob = agentOf('bob')
+    const [a, b] = await Promise.all([ctx.browserEnvironment.open(alice, signal()), ctx.browserEnvironment.open(bob, signal())])
+    expect(a.endpoint).not.toBe(b.endpoint)
+    expect(worlds.size).toBe(0)
+    expect(await ctx.browserEnvironment.open(alice, signal())).toBe(a)
+    const [readyA, readyB] = await Promise.all([a.ready(), b.ready()])
+    expect(readyA.environmentId).toBe('env-a')
+    expect(readyA.contextId).not.toBe(readyB.contextId)
+    expect(worlds.get('env-a')?.launches).toHaveLength(1)
+    const [clientA, clientB] = await Promise.all([connect(a), connect(b)])
+    await Promise.all([
+      clientA.send('Storage.setCookies', { cookies: [{ name: 'session', value: 'alice-secret', domain: '127.0.0.1' }] }),
+      clientB.send('Storage.setCookies', { cookies: [{ name: 'session', value: 'bob-secret', domain: '127.0.0.1' }] }),
+    ])
+    expect((await clientA.send('Storage.getCookies')).cookies).toEqual([{ name: 'session', value: 'alice-secret', domain: '127.0.0.1' }])
+    expect((await clientB.send('Storage.getCookies')).cookies).toEqual([{ name: 'session', value: 'bob-secret', domain: '127.0.0.1' }])
+    await clientA.send('Target.createTarget', { url: 'http://127.0.0.1/' })
+    expect((await clientB.send('Target.getTargets')).targetInfos).toEqual([])
+    await Promise.all([clientA.close(), clientB.close()])
+  })
+
+  it('runs separate browsers for Agents bound to separate environments', async () => {
+    const alice = agentOf('alice')
+    const carol = agentOf('carol', { environmentId: env('env-b'), isolation: 'container' })
+    const [a, c] = await Promise.all([ctx.browserEnvironment.open(alice, signal()), ctx.browserEnvironment.open(carol, signal())])
+    expect((await c.ready()).environmentId).toBe('env-b')
+    await a.ready()
+    expect([...worlds.keys()].sort()).toEqual(['env-a', 'env-b'])
+    expect(second.contexts.size).toBe(1)
+    expect(rig.browser.contexts.size).toBe(1)
+  })
+
+  it('disposes an Agent context when it leaves and stops the browser with the last Agent', async () => {
+    const alice = agentOf('alice')
+    const bob = agentOf('bob')
+    const a = await ctx.browserEnvironment.open(alice, signal())
+    const b = await ctx.browserEnvironment.open(bob, signal())
+    await Promise.all([a.ready(), b.ready()])
+    expect(rig.browser.contexts.size).toBe(2)
+    await alice.ctx.fiber.dispose()
+    await expect.poll(() => rig.browser.contexts.size).toBe(1)
+    expect(worlds.get('env-a')?.launches[0]?.terminated).toBe(false)
+    await expect(fetch(`${a.endpoint}/json/version`)).rejects.toThrow()
+    await bob.ctx.fiber.dispose()
+    await expect.poll(() => worlds.get('env-a')?.closed).toBe(1)
+    expect(worlds.get('env-a')?.launches[0]?.terminated).toBe(true)
+  })
+
+  it('rejects an Agent without an isolated environment', async () => {
+    const loose = agentOf('loose', null)
+    await expect(ctx.browserEnvironment.open(loose, signal())).rejects.toMatchObject({ code: 'BROWSER_ENV_NOT_BOUND' })
+    const host = agentOf('host', { environmentId: env('host'), isolation: 'same-world' })
+    await expect(ctx.browserEnvironment.open(host, signal())).rejects.toMatchObject({ code: 'BROWSER_ENV_UNSUPPORTED' })
+    expect(worlds.size).toBe(0)
+    await expect(ctx.browserEnvironment.open(fakeOf<Agent>({ id: sid('ghost'), ctx: new Context() }), signal())).rejects.toThrow('not a live browser owner')
+  })
+
+  it('follows an Agent whose binding changes to another environment', async () => {
+    const alice = agentOf('alice')
+    const endpoint = await ctx.browserEnvironment.open(alice, signal())
+    await endpoint.ready()
+    const client = await connect(endpoint)
+    places.set(alice, { environmentId: env('env-b'), isolation: 'container' })
+    ctx.emit('environment/changed', sid('nobody'), { reason: 'command', previous: undefined as never })
+    expect(client.closed).toBe(false)
+    ctx.emit('environment/changed', alice.id, { reason: 'command', previous: undefined as never })
+    await expect.poll(() => client.closed).toBe(true)
+    await expect.poll(() => rig.browser.contexts.size).toBe(0)
+    expect((await endpoint.ready()).environmentId).toBe('env-b')
+    expect(second.contexts.size).toBe(1)
+    await expect.poll(() => worlds.get('env-a')?.closed).toBe(1)
+  })
+
+  it('reports a context that cannot be disposed and carries on', async () => {
+    const warn = vi.spyOn(ctx.logger, 'warn')
+    const alice = agentOf('alice')
+    const endpoint = await ctx.browserEnvironment.open(alice, signal())
+    await endpoint.ready()
+    rig.browser.failMethods.add('Target.disposeBrowserContext')
+    places.set(alice, { environmentId: env('env-b'), isolation: 'container' })
+    ctx.emit('environment/changed', alice.id, { reason: 'command', previous: undefined as never })
+    await expect.poll(() => warn.mock.calls.length).toBe(1)
+    expect(String(warn.mock.calls[0]?.[0])).toContain('could not be disposed')
+    expect((await endpoint.ready()).environmentId).toBe('env-b')
+  })
+
+  it('starts a new browser and context after the browser crashes', async () => {
+    const alice = agentOf('alice')
+    const endpoint = await ctx.browserEnvironment.open(alice, signal())
+    const first = await endpoint.ready()
+    worlds.get('env-a')?.launches[0]?.exit(139)
+    await expect.poll(() => worlds.get('env-a')?.closed).toBe(1)
+    worlds.delete('env-a')
+    const next = await endpoint.ready()
+    expect(next.contextId).toBeDefined()
+    expect(worlds.get('env-a')?.launches).toHaveLength(1)
+    expect(first.environmentId).toBe(next.environmentId)
+    expect((await endpoint.ready()).contextId).toBe(next.contextId)
+  })
+
+  it('reports a failed start to the client and retries on the next use', async () => {
+    const alice = agentOf('alice')
+    const endpoint = await ctx.browserEnvironment.open(alice, signal())
+    rig.browser.refuse = 1000
+    const failing = endpoint.ready()
+    await expect.poll(() => worlds.get('env-a')?.launches.length).toBe(1)
+    worlds.get('env-a')?.launches[0]?.exit(1, 'crashed on start')
+    await expect(failing).rejects.toThrow('crashed on start')
+    rig.browser.refuse = 0
+    worlds.delete('env-a')
+    expect((await endpoint.ready()).environmentId).toBe('env-a')
+  })
+
+  it('serializes operations of one Agent and lets other Agents run alongside', async () => {
+    const alice = agentOf('alice')
+    const bob = agentOf('bob')
+    await ctx.browserEnvironment.open(alice, signal())
+    await ctx.browserEnvironment.open(bob, signal())
+    const order: string[] = []
+    const gate = Promise.withResolvers<undefined>()
+    const first = ctx.browserEnvironment.run(alice, signal(), async (endpoint) => {
+      order.push('a1 start')
+      await gate.promise
+      order.push('a1 end')
+      return endpoint.endpoint
+    })
+    const second = ctx.browserEnvironment.run(alice, signal(), () => { order.push('a2'); return Promise.resolve('done') })
+    await ctx.browserEnvironment.run(bob, signal(), () => { order.push('b1'); return Promise.resolve() })
+    await expect.poll(() => order).toEqual(['a1 start', 'b1'])
+    gate.resolve(undefined)
+    expect(await first).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/u)
+    expect(await second).toBe('done')
+    expect(order).toEqual(['a1 start', 'b1', 'a1 end', 'a2'])
+  })
+
+  it('releases the browser reference when the context cannot be created', async () => {
+    const alice = agentOf('alice')
+    const endpoint = await ctx.browserEnvironment.open(alice, signal())
+    rig.browser.contextless = true
+    await expect(endpoint.ready()).rejects.toMatchObject({ code: 'BROWSER_ENV_CONTEXT' })
+    await expect.poll(() => worlds.get('env-a')?.closed).toBe(1)
+    rig.browser.contextless = false
+    worlds.delete('env-a')
+    expect((await endpoint.ready()).environmentId).toBe('env-a')
+  })
+
+  it('ends a pending start when the Agent leaves or its environment changes', async () => {
+    const alice = agentOf('alice')
+    const endpoint = await ctx.browserEnvironment.open(alice, signal())
+    rig.browser.refuse = 1000
+    const pending = endpoint.ready()
+    const outcome = pending.catch((error: unknown) => error)
+    await expect.poll(() => worlds.get('env-a')?.launches.length).toBe(1)
+    ctx.emit('environment/changed', alice.id, { reason: 'command', previous: undefined as never })
+    worlds.get('env-a')?.launches[0]?.exit(1, 'start failed')
+    expect(await outcome).toBeInstanceOf(Error)
+    const bob = agentOf('bob')
+    const other = await ctx.browserEnvironment.open(bob, signal())
+    rig.browser.refuse = 1000
+    worlds.delete('env-a')
+    const starting = other.ready().catch((error: unknown) => error)
+    await expect.poll(() => worlds.get('env-a')?.launches.length).toBe(1)
+    await bob.ctx.fiber.dispose()
+    expect(await starting).toBeInstanceOf(Error)
+    await expect.poll(() => worlds.get('env-a')?.closed).toBe(1)
+  })
+
+  it('loads as a module plugin over the system clock and the leased world opener', async () => {
+    const own = new Context()
+    own.provide('agents', fakeOf<Context['agents']>({ get: () => undefined }))
+    own.provide('environments', fakeOf<Context['environments']>({}))
+    own.provide('remoteHelper', fakeOf<Context['remoteHelper']>({}))
+    own.provide('environmentBindings', fakeOf<Context['environmentBindings']>({ current: () => undefined }))
+    await own.plugin(BrowserEnvironment, Config({}))
+    expect(own.browserEnvironment).toBeDefined()
+    await own.fiber.dispose()
+  })
+
+  it('releases every endpoint, process, and lease when the plugin unloads', async () => {
+    const alice = agentOf('alice')
+    const endpoint = await ctx.browserEnvironment.open(alice, signal())
+    await endpoint.ready()
+    await ctx.fiber.dispose()
+    expect(worlds.get('env-a')?.launches[0]?.terminated).toBe(true)
+    expect(worlds.get('env-a')?.closed).toBe(1)
+    await expect(fetch(`${endpoint.endpoint}/json/version`)).rejects.toThrow()
+  })
+
+  it('leaves the one-provider rule of browser use untouched and offers an endpoint providers can attach to', async () => {
+    const registry = await (async () => {
+      const own = new Context()
+      await own.plugin(BrowserUseRegistry)
+      return own
+    })()
+    const alice = agentOf('alice')
+    const endpoint = await ctx.browserEnvironment.open(alice, signal())
+    registry.browserUse.register(BrowserUseProviderName('playwright-mcp'))
+    expect(() => registry.browserUse.register(BrowserUseProviderName('browser-use-env'))).toThrow('already registered')
+    expect(ctx.get('browserUse')).toBeUndefined()
+    const attach = BrowserMcpConfig({ mode: 'attach', endpoint: endpoint.endpoint })
+    expect(() => { validateBrowserMcpConfig(attach) }).not.toThrow()
+    await registry.fiber.dispose()
+  })
+})
