@@ -37,7 +37,9 @@
     "@moonweaveai/dsh-experimental-environment": "workspace:*",
     "@moonweaveai/dsh-experimental-environment-egress": "workspace:*",
     "@moonweaveai/dsh-mcp-client": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*"
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-user-approval": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-experimental-environment-egress": {
@@ -54,9 +56,10 @@
     "@moonweaveai/dsh-scope": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
     "@moonweaveai/dsh-subprocess-local": "workspace:*",
+    "@moonweaveai/dsh-system-prompt": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-user-approval": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

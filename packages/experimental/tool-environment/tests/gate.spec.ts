@@ -1,9 +1,9 @@
 /** The approval gate: which calls ask, and what the prompt shows. */
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PreToolDecision, ToolExecution } from '@moonweaveai/dsh-tools'
 import { approvalPrompt, readArguments } from '../src/tool.ts'
-import { boot, fakeAgent, fakeOf, OTHER_IMAGE, provideEgress, type Harness } from './harness.ts'
+import { boot, fakeAgent, fakeOf, IMAGE, OTHER_IMAGE, provideEgress, type Harness } from './harness.ts'
 
 let harness: Harness | undefined
 afterEach(async () => {
@@ -21,15 +21,15 @@ describe('environment approval gate', () => {
     harness = await boot()
     const { agent } = fakeAgent('s1')
     await harness.bind(agent)
+    provideEgress(harness.ctx, { allow: ['pypi.org', 'files.pythonhosted.org'] })
     const widen = await gate(harness, 'environment', { action: 'request_change', change: 'widen_network', domains: ['pypi.org'], reason: 'install' }, agent)
     expect(widen).toMatchObject({ kind: 'ask' })
     const text = widen.kind === 'ask' ? widen.reason ?? '' : ''
-    expect(text).toContain('network.allow (0 allowed now, posture balanced)')
+    expect(text).toContain('network.allow (2 allowed now, posture balanced)')
     expect(text).toContain('+ pypi.org')
     expect(text).toContain('Reason: install')
     expect(text).toContain('Takes effect at the next network request.')
     expect(widen.kind === 'ask' ? widen.displayReason : undefined).toEqual({ en: text })
-    provideEgress(harness.ctx, { allow: ['pypi.org', 'files.pythonhosted.org'] })
     const stored = await gate(harness, 'environment', { action: 'request_change', change: 'widen_network', domains: ['x.org'], reason: 'r' }, agent)
     expect(stored.kind === 'ask' ? stored.reason : '').toContain('network.allow (2 allowed now, posture balanced)')
     const gpu = await gate(harness, 'environment', { action: 'request_change', change: 'add_gpu', gpus: 2, reason: 'train' }, agent)
@@ -58,6 +58,59 @@ describe('environment approval gate', () => {
     expect(await gate(harness, 'environment', { action: 'restore', snapshotId: 'x' })).toEqual({ kind: 'allow' })
     const denied = { kind: 'deny', reason: 'no' } as const
     expect(await gate(harness, 'environment', { action: 'request_change', change: 'add_gpu', gpus: 1, reason: 'r' }, agent, denied)).toEqual(denied)
+  })
+
+  it('does not ask for a call the body would refuse', async () => {
+    harness = await boot()
+    const { agent } = fakeAgent('s1')
+    await harness.bind(agent)
+    const widen = { action: 'request_change', change: 'widen_network', domains: ['a.com'], reason: 'r' }
+    expect(await gate(harness, 'environment', widen, agent)).toEqual({ kind: 'allow' })
+    provideEgress(harness.ctx, { none: true })
+    expect(await gate(harness, 'environment', widen, agent)).toEqual({ kind: 'allow' })
+    expect(await gate(harness, 'environment', { action: 'request_change', change: 'add_gpu', gpus: 1, reason: 'r' }, agent)).toMatchObject({ kind: 'ask' })
+    expect(await gate(harness, 'environment', { action: 'request_change', change: 'change_image', image: IMAGE, reason: 'r' }, agent)).toEqual({ kind: 'allow' })
+    const host = fakeAgent('s2')
+    await harness.bind(host.agent, 'host')
+    for (const args of [widen, { action: 'request_change', change: 'add_gpu', gpus: 1, reason: 'r' }, { action: 'restore', snapshotId: 'x' }]) {
+      expect(await gate(harness, 'environment', args, host.agent)).toEqual({ kind: 'allow' })
+    }
+    const ephemeral = fakeAgent('s3')
+    await harness.bind(ephemeral.agent, 'ephemeral')
+    expect(await gate(harness, 'environment', { action: 'request_change', change: 'change_image', image: OTHER_IMAGE, reason: 'r' }, ephemeral.agent)).toEqual({ kind: 'allow' })
+    const taken = await harness.run(agent, { action: 'snapshot', label: 'good' })
+    const missing = vi.spyOn(harness.ctx.environments, 'getSnapshot').mockReturnValue(undefined)
+    expect(await gate(harness, 'environment', { action: 'restore', snapshotId: taken.snapshotId }, agent)).toEqual({ kind: 'allow' })
+    missing.mockRestore()
+  })
+
+  it('lets an unexpected failure of the preflight surface instead of hiding it', async () => {
+    harness = await boot()
+    const { agent } = fakeAgent('s1')
+    await harness.bind(agent)
+    provideEgress(harness.ctx)
+    harness.ctx.get('egress')!.getPolicy = () => { throw new Error('policy store down') }
+    const request = { action: 'request_change', change: { kind: 'widen_network', domains: ['a.com'], reason: 'r' } } as const
+    expect(() => approvalPrompt(harness!.ctx, agent, request)).toThrow('policy store down')
+    // The gate hands the same failure to the tool body, which reports it, instead of asking.
+    expect(await gate(harness, 'environment', { action: 'request_change', change: 'widen_network', domains: ['a.com'], reason: 'r' }, agent)).toEqual({ kind: 'allow' })
+  })
+
+  it('keeps the diff when an earlier listener already asked', async () => {
+    harness = await boot()
+    const { agent } = fakeAgent('s1')
+    await harness.bind(agent)
+    provideEgress(harness.ctx)
+    const widen = { action: 'request_change', change: 'widen_network', domains: ['pypi.org'], reason: 'install' }
+    const plain = await gate(harness, 'environment', widen, agent, { kind: 'ask', reason: 'tainted turn' })
+    expect(plain).toMatchObject({ kind: 'ask', reason: expect.stringMatching(/^tainted turn\n\nEnvironment .*\+ pypi\.org/su) as string })
+    const localized = await gate(harness, 'environment', widen, agent, { kind: 'ask', reason: 'tainted', displayReason: { en: 'Tainted', zh: '受污染' } })
+    expect(localized.kind === 'ask' ? localized.displayReason : undefined).toEqual({
+      en: expect.stringContaining('Tainted\n\nEnvironment') as string, zh: expect.stringContaining('受污染\n\nEnvironment') as string,
+    })
+    const bare = await gate(harness, 'environment', widen, agent, { kind: 'ask' })
+    expect(bare).toMatchObject({ kind: 'ask', reason: expect.stringContaining('+ pypi.org') as string })
+    expect(await gate(harness, 'environment', { action: 'status' }, agent, { kind: 'ask', reason: 'x' })).toEqual({ kind: 'ask', reason: 'x' })
   })
 
   it('does not ask when the environment record is gone', async () => {

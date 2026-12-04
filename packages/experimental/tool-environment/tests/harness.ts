@@ -8,7 +8,8 @@ import {
   type EnvironmentBindingConfig as BindingConfigType,
 } from '@moonweaveai/dsh-experimental-environment'
 import type { EgressService } from '@moonweaveai/dsh-experimental-environment-egress'
-import type { Session, SessionId } from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/dsh-user-approval'
+import type { Session, SessionEvent, SessionId } from '@moonweaveai/dsh-session'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime, { type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
 import { createFakeProvider, type FakeProviderHarness } from '../../environment/tests/support.ts'
@@ -42,7 +43,9 @@ export interface Harness {
   /** The registered `environment` tool. */
   tool(): ToolDefinition
   /** Run the tool body for one Agent. */
-  run(agent: Agent, args: object, signal?: AbortSignal): Promise<{ [key: string]: unknown }>
+  run(agent: Agent, args: object, signal?: AbortSignal, callId?: string): Promise<{ [key: string]: unknown }>
+  /** Log the approval audit pair the approval service writes for one call. */
+  approve(agent: Agent, callId?: string, origin?: { by?: string; source?: 'inbox' | 'policy' }): void
   bind(agent: Agent, mode?: 'own' | 'project' | 'host' | 'ephemeral', residentId?: string): Promise<void>
   dispose(): Promise<void>
 }
@@ -69,9 +72,14 @@ export async function boot(options: { config?: Partial<plugin.Config>; mount?: b
   const harness: Harness = {
     ctx, docker, bindings: ctx.environmentBindings, agents,
     tool: () => ctx.tools.get('environment')!,
-    run: async (agent, args, signal = new AbortController().signal) => {
-      const exec = fakeOf<ToolRunContext>({ agent, signal })
+    run: async (agent, args, signal = new AbortController().signal, callId = 'call-1') => {
+      const exec = fakeOf<ToolRunContext>({ agent, signal, callId })
       return await harness.tool().execute(args, exec) as { [key: string]: unknown }
+    },
+    approve: (agent, callId = 'call-1', origin = { by: 'alice', source: 'inbox' }) => {
+      const id = `approval-${callId}`
+      ctx.emit('session/event', agent.session, fakeOf<SessionEvent>({ type: 'approval/asked', data: { id, toolName: 'environment', callId } }))
+      ctx.emit('session/event', agent.session, fakeOf<SessionEvent>({ type: 'approval/decided', data: { id, outcome: 'allowed-once', ...origin } }))
     },
     bind: async (agent, bindMode = 'own', residentId) => {
       agents.set(agent.id, agent)

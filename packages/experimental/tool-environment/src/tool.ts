@@ -9,12 +9,14 @@ import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import {
   EnvironmentSnapshotId, ImageRef,
-  type EnvironmentActor, type EnvironmentBinding, type EnvironmentId, type EnvironmentRecord,
+  type EnvironmentActor, type EnvironmentBinding, type EnvironmentId, type EnvironmentRecord, type EnvironmentSnapshotRecord,
 } from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-experimental-environment-egress'
+import type { EgressPolicyRecord, EgressService } from '@moonweaveai/dsh-experimental-environment-egress'
 import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
 import { assertNever, type JsonValue } from '@moonweaveai/dsh-util-values'
 import { systemClock } from '@moonweaveai/dsh-util-time'
+import type { ApprovalLedger } from './approver.ts'
+import { EnvironmentToolError, reportFailure } from './errors.ts'
 import type { ForwardRegistry } from './forward.ts'
 import {
   describeChange, ENVIRONMENT_ACTION_CLASSES, resolveRequest,
@@ -24,9 +26,6 @@ import { ENVIRONMENT_OUTPUT, ENVIRONMENT_PARAMETERS } from './schemas.ts'
 
 /** Registered name of the tool. */
 export const ENVIRONMENT_TOOL_NAME = 'environment'
-
-/** Principal recorded when the approval path, not a named person, approved a widening. */
-const APPROVER = { kind: 'system', id: 'tool-environment' } as const
 
 const DESCRIPTION = [
   'Inspect and manage the environment your tools run in. Actions:',
@@ -42,6 +41,8 @@ type ToolValue = { action: string } & Record<string, JsonValue>
 
 interface ToolDeps {
   readonly forwards: ForwardRegistry
+  /** Approving principals of the calls that asked, read when a widening is audited. */
+  readonly approvals: ApprovalLedger
   /** Snapshot ids a restore step is running for; the restore-approval answerer consumes them. */
   readonly approvedRestores: Set<string>
 }
@@ -57,14 +58,14 @@ export function restoreKey(environmentId: string, snapshotId: string): string {
 }
 
 function agentOf(exec: ToolRunContext): Agent {
-  if (exec.agent === undefined) throw new Error('The environment tool needs a calling Agent.')
+  if (exec.agent === undefined) throw new EnvironmentToolError('The environment tool needs a calling Agent.')
   exec.signal.throwIfAborted()
   return exec.agent
 }
 
 function recordOf(ctx: Context, id: EnvironmentId): EnvironmentRecord {
   const record = ctx.environments.get(id)
-  if (record === undefined) throw new Error(`Environment ${id} no longer exists.`)
+  if (record === undefined) throw new EnvironmentToolError(`Environment ${id} no longer exists.`)
   return record
 }
 
@@ -76,19 +77,19 @@ function actorOf(binding: EnvironmentBinding, agent: Agent): EnvironmentActor {
 
 function boundOf(ctx: Context, agent: Agent): EnvironmentBinding {
   const binding = ctx.environmentBindings.current(agent)
-  if (binding === undefined) throw new Error('This Session is not bound to an environment; bind one with the /environment command first.')
+  if (binding === undefined) throw new EnvironmentToolError('This Session is not bound to an environment; bind one with the /environment command first.')
   return binding
 }
 
 /** Refuse changes that restart or replace the environment when the binding cannot survive one. */
 function assertRestartable(binding: EnvironmentBinding, what: string): void {
   const { provider, mode } = binding.data
-  if (provider === 'host') throw new Error(`${what} does not apply to the Host environment; it is the Host's own world.`)
-  if (mode === 'ephemeral') throw new Error(`${what} does not apply to an ephemeral environment; it is destroyed when the Session ends.`)
+  if (provider === 'host') throw new EnvironmentToolError(`${what} does not apply to the Host environment; it is the Host's own world.`)
+  if (mode === 'ephemeral') throw new EnvironmentToolError(`${what} does not apply to an ephemeral environment; it is destroyed when the Session ends.`)
 }
 
 function assertIsolated(binding: EnvironmentBinding, what: string): void {
-  if (binding.data.provider === 'host') throw new Error(`${what} does not apply to the Host environment; it is the Host's own world.`)
+  if (binding.data.provider === 'host') throw new EnvironmentToolError(`${what} does not apply to the Host environment; it is the Host's own world.`)
 }
 
 /**
@@ -117,6 +118,52 @@ export function readArguments(value: unknown): EnvironmentToolArguments | undefi
   }
 }
 
+function ownSnapshot(ctx: Context, environmentId: EnvironmentId, snapshotId: string): EnvironmentSnapshotRecord {
+  const snapshot = ctx.environments.getSnapshot(EnvironmentSnapshotId(snapshotId))
+  if (snapshot?.environmentId !== environmentId) {
+    throw new EnvironmentToolError(`Snapshot ${snapshotId} does not belong to your environment; use status to list its snapshots.`)
+  }
+  return snapshot
+}
+
+function egressPolicyOf(ctx: Context, environmentId: EnvironmentId): { egress: EgressService; policy: EgressPolicyRecord } {
+  const egress = ctx.get('egress')
+  if (egress === undefined) throw new EnvironmentToolError('widen_network needs the egress service, which is not mounted.')
+  const policy = egress.getPolicy(environmentId)
+  if (policy === undefined) throw new EnvironmentToolError('This environment has no network policy to widen.')
+  return { egress, policy }
+}
+
+/**
+ * Check that a widening request can run against the Agent's bound environment, before approval is asked and again
+ * before the body acts.
+ * @param ctx - context with the environment services.
+ * @param binding - the Agent's binding.
+ * @param request - validated request.
+ * @returns the bound environment record.
+ * @throws EnvironmentToolError when the request cannot run, with the reason the model needs.
+ */
+function preflight(ctx: Context, binding: EnvironmentBinding, request: WideningRequest): EnvironmentRecord {
+  const record = recordOf(ctx, binding.data.environmentId)
+  if (request.action === 'restore') {
+    assertRestartable(binding, 'restore')
+    ownSnapshot(ctx, record.id, request.snapshotId)
+    return record
+  }
+  const { change } = request
+  if (change.kind === 'widen_network') {
+    assertIsolated(binding, 'widen_network')
+    egressPolicyOf(ctx, record.id)
+    return record
+  }
+  assertRestartable(binding, change.kind)
+  if (change.kind === 'add_gpu' && change.gpus <= record.resources.gpus) {
+    throw new EnvironmentToolError(`The environment already has ${record.resources.gpus} GPUs; ask for a larger total.`)
+  }
+  if (change.kind === 'change_image' && change.image === record.image) throw new EnvironmentToolError('The environment already uses that image.')
+  return record
+}
+
 /**
  * Approval prompt for a call, or `undefined` when the call needs none or cannot run anyway.
  * @param ctx - context with the environment services.
@@ -127,11 +174,16 @@ export function readArguments(value: unknown): EnvironmentToolArguments | undefi
 export function approvalPrompt(ctx: Context, agent: Agent, request: WideningRequest): string | undefined {
   const binding = ctx.environmentBindings.current(agent)
   if (binding === undefined) return undefined
-  const record = ctx.environments.get(binding.data.environmentId)
-  if (record === undefined) return undefined
+  let record: EnvironmentRecord
+  try {
+    record = preflight(ctx, binding, request)
+  } catch (error: unknown) {
+    // The body refuses the same call with the same message, so the approver is not asked.
+    if (error instanceof EnvironmentToolError) return undefined
+    throw error
+  }
   if (request.action === 'restore') {
-    const snapshot = ctx.environments.getSnapshot(EnvironmentSnapshotId(request.snapshotId))
-    if (snapshot?.environmentId !== record.id) return undefined
+    const snapshot = ownSnapshot(ctx, record.id, request.snapshotId)
     return [
       `Environment ${record.id} (provider ${record.provider}, revision ${record.revision})`,
       `Restore snapshot "${snapshot.label}" (${snapshot.id}). Everything written since the snapshot is replaced.`,
@@ -148,10 +200,18 @@ export function approvalPrompt(ctx: Context, agent: Agent, request: WideningRequ
 async function queue(
   ctx: Context, agent: Agent, label: string, run: (environmentId: EnvironmentId) => Promise<void>,
 ): Promise<'queued' | 'applied'> {
-  const outcome = await ctx.environmentBindings.maintain(agent, { label, run })
+  // The step's failure text is stored and shown to the model, so it is reduced to fixed text here.
+  const guarded = async (environmentId: EnvironmentId): Promise<void> => {
+    try {
+      await run(environmentId)
+    } catch (error: unknown) {
+      throw reportFailure(ctx, error, label)
+    }
+  }
+  const outcome = await ctx.environmentBindings.maintain(agent, { label, run: guarded })
   if (outcome === 'applied') {
     const failed = ctx.environmentBindings.maintenance(agent).outcomes.find(entry => entry.label === label && !entry.ok)
-    if (failed?.ok === false) throw new Error(`${label} failed: ${failed.message}`)
+    if (failed?.ok === false) throw new EnvironmentToolError(failed.message)
   }
   return outcome
 }
@@ -198,16 +258,16 @@ async function snapshot(ctx: Context, agent: Agent, label: string | undefined, s
   return { action: 'snapshot', environmentId: taken.environmentId, snapshotId: taken.id, label: taken.label }
 }
 
-async function restore(ctx: Context, deps: ToolDeps, agent: Agent, snapshotId: string): Promise<ToolValue> {
+async function restore(
+  ctx: Context, deps: ToolDeps, agent: Agent, request: Extract<WideningRequest, { action: 'restore' }>,
+): Promise<ToolValue> {
   const binding = boundOf(ctx, agent)
-  assertRestartable(binding, 'restore')
-  const target = ctx.environments.getSnapshot(EnvironmentSnapshotId(snapshotId))
-  if (target?.environmentId !== binding.data.environmentId) {
-    throw new Error(`Snapshot ${snapshotId} does not belong to your environment; use status to list its snapshots.`)
-  }
+  const record = preflight(ctx, binding, request)
+  const target = ownSnapshot(ctx, record.id, request.snapshotId)
   const actor = actorOf(binding, agent)
   const key = restoreKey(target.environmentId, target.id)
   const applied = await queue(ctx, agent, `restore ${target.label}`, async (environmentId) => {
+    await deps.forwards.closeAgent(agent)
     await ctx.environments.suspend(environmentId)
     await ctx.environments.snapshotBeforeAction(environmentId, 'environment-widen', actor)
     deps.approvedRestores.add(key)
@@ -221,40 +281,41 @@ async function restore(ctx: Context, deps: ToolDeps, agent: Agent, snapshotId: s
 }
 
 async function widenNetwork(
-  ctx: Context, agent: Agent, change: Extract<EnvironmentChange, { kind: 'widen_network' }>,
+  ctx: Context, deps: ToolDeps, agent: Agent, callId: string, request: Extract<WideningRequest, { action: 'request_change' }>,
+  change: Extract<EnvironmentChange, { kind: 'widen_network' }>,
 ): Promise<ToolValue> {
   const binding = boundOf(ctx, agent)
-  assertIsolated(binding, 'widen_network')
-  const egress = ctx.get('egress')
-  if (egress === undefined) throw new Error('widen_network needs the egress service, which is not mounted.')
-  const id = binding.data.environmentId
-  const policy = egress.getPolicy(id)
-  if (policy === undefined) throw new Error('This environment has no network policy to widen.')
+  const record = preflight(ctx, binding, request)
+  const approval = deps.approvals.approvalOf(callId)
+  if (approval === undefined) {
+    throw new EnvironmentToolError('widen_network needs an approved request; no approval is recorded for this call.')
+  }
+  const { egress, policy } = egressPolicyOf(ctx, record.id)
+  const id = record.id
   await ctx.environments.snapshotBeforeAction(id, 'environment-widen', actorOf(binding, agent))
-  await egress.widenPolicy(id, policy.revision, { allowDomains: change.domains, approvedBy: APPROVER, reason: change.reason })
-  const record = recordOf(ctx, id)
-  const allow = [...new Set([...record.network.allow ?? [], ...change.domains])]
+  const widened = await egress.widenPolicy(id, policy.revision, {
+    allowDomains: change.domains, approvedBy: approval.approver, reason: `${change.reason} (approval ${approval.requestId})`,
+  })
+  const latest = recordOf(ctx, id)
   try {
-    await ctx.environments.updateRecord(id, record.revision, { network: { ...record.network, allow } })
+    await ctx.environments.updateRecord(id, latest.revision, { network: { ...latest.network, allow: [...widened.allow] } })
   } catch (error: unknown) {
-    throw new Error(`The network is widened, but the environment record was not updated: ${error instanceof Error ? error.message : String(error)}`)
+    ctx.logger.warn('environment tool: syncing the widened network into the environment record failed.', error)
+    throw new EnvironmentToolError('The network is widened, but the environment record was not updated; the Host log has the details.')
   }
   return { action: 'request_change', change: change.kind, environmentId: id, applied: 'now', allowed: [...change.domains] }
 }
 
 async function restartingChange(
-  ctx: Context, agent: Agent, change: Exclude<EnvironmentChange, { kind: 'widen_network' }>,
+  ctx: Context, deps: ToolDeps, agent: Agent, request: Extract<WideningRequest, { action: 'request_change' }>,
+  change: Exclude<EnvironmentChange, { kind: 'widen_network' }>,
 ): Promise<ToolValue> {
   const binding = boundOf(ctx, agent)
   const id = binding.data.environmentId
-  assertRestartable(binding, change.kind)
-  const record = recordOf(ctx, id)
-  if (change.kind === 'add_gpu' && change.gpus <= record.resources.gpus) {
-    throw new Error(`The environment already has ${record.resources.gpus} GPUs; ask for a larger total.`)
-  }
-  if (change.kind === 'change_image' && change.image === record.image) throw new Error('The environment already uses that image.')
+  preflight(ctx, binding, request)
   const actor = actorOf(binding, agent)
   const applied = await queue(ctx, agent, change.kind, async (environmentId) => {
+    await deps.forwards.closeAgent(agent)
     await ctx.environments.suspend(environmentId)
     await ctx.environments.snapshotBeforeAction(environmentId, 'environment-widen', actor)
     const current = recordOf(ctx, environmentId)
@@ -271,7 +332,7 @@ async function forwardPort(
 ): Promise<ToolValue> {
   const binding = boundOf(ctx, agent)
   if (binding.data.provider === 'host') {
-    throw new Error(`The Host environment shares the Host network; open http://127.0.0.1:${request.port} directly.`)
+    throw new EnvironmentToolError(`The Host environment shares the Host network; open http://127.0.0.1:${request.port} directly.`)
   }
   if (request.close) return { action: 'forward_port', port: request.port, closed: await deps.forwards.close(agent, request.port) }
   const forward = await deps.forwards.open(agent, request.port, signal)
@@ -297,22 +358,36 @@ export function createEnvironmentTool(ctx: Context, deps: ToolDeps): ToolDefinit
     async execute(args, exec) {
       const agent = agentOf(exec)
       const request = resolveRequest(args)
-      switch (request.action) {
-        case 'status': return status(ctx, deps, agent)
-        case 'snapshot': return snapshot(ctx, agent, request.label, exec.signal)
-        case 'restore': return restore(ctx, deps, agent, request.snapshotId)
-        case 'request_change': {
-          const { change } = request
-          return change.kind === 'widen_network' ? widenNetwork(ctx, agent, change) : restartingChange(ctx, agent, change)
-        }
-        case 'forward_port': return forwardPort(ctx, deps, agent, request, exec.signal)
-        /* v8 ignore next -- closed EnvironmentToolRequest union. */
-        default: return assertNever(request, 'EnvironmentToolRequest')
+      try {
+        return await run(ctx, deps, agent, exec, request)
+      } catch (error: unknown) {
+        // A cancelled call keeps its abort error; every other foreign failure is reduced to fixed text.
+        if (exec.signal.aborted) throw error
+        throw reportFailure(ctx, error, `environment ${request.action}`)
+      } finally {
+        deps.approvals.forget(exec.callId)
       }
     },
     presentCall: args => ({ card: 'generic', kind: 'other', title: callTitle(args) }),
     presentResult: (args, result) => result.isError ? undefined : { card: 'generic', title: callTitle(args) },
   })
+}
+
+function run(ctx: Context, deps: ToolDeps, agent: Agent, exec: ToolRunContext, request: EnvironmentToolRequest): Promise<ToolValue> {
+  switch (request.action) {
+    case 'status': return Promise.resolve(status(ctx, deps, agent))
+    case 'snapshot': return snapshot(ctx, agent, request.label, exec.signal)
+    case 'restore': return restore(ctx, deps, agent, request)
+    case 'request_change': {
+      const { change } = request
+      return change.kind === 'widen_network'
+        ? widenNetwork(ctx, deps, agent, exec.callId, request, change)
+        : restartingChange(ctx, deps, agent, request, change)
+    }
+    case 'forward_port': return forwardPort(ctx, deps, agent, request, exec.signal)
+    /* v8 ignore next -- closed EnvironmentToolRequest union. */
+    default: return assertNever(request, 'EnvironmentToolRequest')
+  }
 }
 
 const RESULT_FACT_KEYS = ['action', 'environmentId', 'snapshotId', 'label', 'change', 'applied', 'port', 'hostPort']
