@@ -24,8 +24,11 @@
   en: 27cf0c2c8b3cfb89
   zh: ee74d2dca6e18ae3
 /moonweaveai-dsh-experimental-environment/use-this-package/using-the-service:
-  en: b7ffa2fe217a3314
-  zh: e45934bd0a858a80
+  en: a6e7a0fe120f6819
+  zh: c54a3f8489ecd307
+/moonweaveai-dsh-experimental-environment/use-this-package/binding-an-agent:
+  en: 50df68c2685949fb
+  zh: bea7ab47c15462d4
 /moonweaveai-dsh-experimental-environment/understand-the-implementation:
   en: f2a0aa33b03a72e6
   zh: 3e2225972400fb6c
@@ -39,17 +42,17 @@
   en: 6bc1f97dc73f7032
   zh: 2f74bac8a020d3cc
 /moonweaveai-dsh-experimental-environment/model-experience/environment-lifecycle-service/what-the-model-sees:
-  en: 5b7b220bf8be0a50
-  zh: d7483b19392cef19
+  en: df22cdd9d0399688
+  zh: 3c1acc017e73bd7b
 /moonweaveai-dsh-experimental-environment/model-experience/environment-lifecycle-service/token-effect:
-  en: 20a5e34e2d3708a9
-  zh: e1175cbdcd4645ef
+  en: 2b4a188ad79538ee
+  zh: c7e225572b06e3de
 /moonweaveai-dsh-experimental-environment/model-experience/environment-lifecycle-service/kv-cache-effect:
-  en: 0942a88e8d0f0546
-  zh: 62b93089d5de9432
+  en: 69150c8dbcf98d7a
+  zh: 304a5f31d8ab3d0f
 /moonweaveai-dsh-experimental-environment/known-limitations-and-deferred-work:
-  en: 2484db56c6eb2b94
-  zh: 636905ec6a44ae0a
+  en: 225f29474c7bb74f
+  zh: 5a2dd44690fad1cc
 /moonweaveai-dsh-experimental-environment/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98
