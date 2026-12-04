@@ -1,0 +1,16 @@
+{
+  "contextFiles": {
+    "egress-relay.mjs": "775789cd852d9f927634769b0e07a2aa844a70244ff5d3e742aaca022582410c",
+    "helper": "e270ba98ec880e2be921333e08e7dca538fe278c180bf9818f5ca37eb420879b"
+  },
+  "index": "sha256:e77c003732075b60506c1427fed67f8713682fe011635879bff3a12be1701dc1",
+  "platforms": {
+    "linux/arm64": {
+      "digest": "sha256:e77c003732075b60506c1427fed67f8713682fe011635879bff3a12be1701dc1",
+      "sbom": {
+        "path": "sbom/env-core/linux-arm64.spdx.json",
+        "sha256": "d4b9920e04158a5138cbca34a0d50198a9e4b5dca9fffbe596007e316fe95f83"
+      }
+    }
+  }
+}

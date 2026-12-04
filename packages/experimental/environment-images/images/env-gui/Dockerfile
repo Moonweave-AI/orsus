@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# cantilune/env-gui: env-core plus Chromium, a virtual display, VNC, fonts, LibreOffice, Pandoc, and diagram tools.
+# cantilune/env-gui: env-core plus Chromium, a virtual display, VNC, an Xfce desktop, input and accessibility tools, fonts, LibreOffice, Pandoc, and diagram tools.
 # The display, VNC, and Chromium are installed but not started; the environment service starts them on first use.
 ARG PARENT_IMAGE
 FROM ${PARENT_IMAGE}
@@ -10,12 +10,17 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN set -eu; \
     stamp="$(date -u -d "@${SOURCE_DATE_EPOCH}" +%Y%m%dT%H%M%SZ)"; \
     printf 'deb http://snapshot.debian.org/archive/debian/%s/ bookworm main\ndeb http://snapshot.debian.org/archive/debian-security/%s/ bookworm-security main\n' "$stamp" "$stamp" > /etc/apt/sources.list; \
-    apt-get -o Acquire::Check-Valid-Until=false update; \
+    apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=5 update; \
     apt-get install -y --no-install-recommends \
-      chromium xvfb x11vnc openbox \
+      chromium xvfb x11vnc xfce4 dbus dbus-x11 xdotool imagemagick thunar libgtk-3-bin \
+      python3 python3-gi gir1.2-atspi-2.0 at-spi2-core \
       fonts-liberation fonts-noto-cjk fonts-noto-color-emoji \
       libreoffice-writer libreoffice-calc libreoffice-impress pandoc graphviz plantuml; \
-    rm -rf /var/lib/apt/lists/*
+    # Logs and caches that hold timestamps or run order would make two builds differ.
+    rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/log/alternatives.log /var/cache/ldconfig/aux-cache
+
+# browser-use-env rewrites the managed Chromium policy here before each start, as the environment user.
+RUN mkdir -p /etc/chromium/policies/managed && chown agent:agent /etc/chromium/policies/managed
 
 ENV DISPLAY=:99
 USER agent

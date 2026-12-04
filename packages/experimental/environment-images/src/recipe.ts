@@ -21,6 +21,9 @@ export const SHA256_DIGEST = /^sha256:[0-9a-f]{64}$/
 
 const HEX_64 = /^[0-9a-f]{64}$/
 
+/** Key of the helper source hash in {@link BuildReport.contextFiles}; the helper is built from the repository. */
+export const HELPER_CONTEXT_KEY = 'helper'
+
 const imageName = z.enum(IMAGE_NAMES)
 const platform = z.enum(IMAGE_PLATFORMS)
 const absolutePath = z.string().regex(/^\/[^\s]*$/, 'must be an absolute path')
@@ -49,6 +52,7 @@ const recipeSchema = z.strictObject({
       z.strictObject({ kind: z.literal('catalog'), name: imageName }),
     ]),
   })),
+  contextFiles: z.array(z.string().min(1)),
   helper: z.strictObject({ path: absolutePath, integrityPath: absolutePath }),
   tools: z.array(z.strictObject({ name: z.string().min(1), argv: z.array(z.string()).min(1) })).min(1),
   lazyServices: z.array(lazyServiceSchema),
@@ -61,6 +65,7 @@ const pinsSchema = z.record(
 
 const reportSchema = z.strictObject({
   index: z.string(),
+  contextFiles: z.record(z.string(), z.string()),
   platforms: z.partialRecord(platform, z.strictObject({
     digest: z.string(),
     sbom: z.strictObject({ path: z.string(), sha256: z.string() }),
@@ -82,6 +87,12 @@ export function parseRecipe(raw: unknown): ImageRecipe {
   }
   if (new Set(recipe.inputs.map(input => input.arg)).size !== recipe.inputs.length) {
     throw invalid(`image recipe ${recipe.name} repeats a build argument`)
+  }
+  if (new Set(recipe.contextFiles).size !== recipe.contextFiles.length) {
+    throw invalid(`image recipe ${recipe.name} repeats a context file`)
+  }
+  if (recipe.contextFiles.includes(HELPER_CONTEXT_KEY)) {
+    throw invalid(`image recipe ${recipe.name} lists "${HELPER_CONTEXT_KEY}" as a context file; the helper is always hashed`)
   }
   if (new Set(recipe.lazyServices.map(service => service.name)).size !== recipe.lazyServices.length) {
     throw invalid(`image recipe ${recipe.name} repeats an on-demand service name`)
@@ -147,19 +158,28 @@ export function canonicalJson(value: unknown): string {
  * @param recipe - validated recipe.
  * @param dockerfile - Dockerfile text.
  * @param inputs - result of {@link resolveRecipeInputs}.
+ * @param contextFiles - SHA-256 of the helper sources and of each file of the recipe's `contextFiles`, from the build report.
  * @returns lowercase hex SHA-256.
  */
 export function recipeDigest(
   recipe: ImageRecipe,
   dockerfile: string,
   inputs: Readonly<Record<string, string>>,
+  contextFiles: Readonly<Record<string, string>>,
 ): string {
-  return createHash('sha256').update(canonicalJson({ recipe, dockerfile, inputs })).digest('hex')
+  return createHash('sha256').update(canonicalJson({ recipe, dockerfile, inputs, contextFiles })).digest('hex')
 }
 
-function checkSbomPath(path: string, where: string): void {
+/**
+ * Reject an SBOM path that is not a normalized relative path inside the catalog directory.
+ * @param path - path recorded for an SBOM file.
+ * @param where - location text for the error message.
+ * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` for an absolute path, a Windows drive or backslash path,
+ *   or an empty, `.`, or `..` segment.
+ */
+export function checkSbomPath(path: string, where: string): void {
   const segments = path.split('/')
-  if (path.startsWith('/') || segments.some(segment => segment === '' || segment === '.' || segment === '..')) {
+  if (path.startsWith('/') || path.includes('\\') || /^[A-Za-z]:/.test(path) || segments.some(segment => segment === '' || segment === '.' || segment === '..')) {
     throw invalid(`${where}: SBOM path "${path}" must be a normalized relative path`)
   }
 }
@@ -170,7 +190,8 @@ function checkSbomPath(path: string, where: string): void {
  * @param options - recipe, Dockerfile text, resolved inputs, and the report written by the build procedure.
  * @returns the catalog entry.
  * @throws EnvironmentError `IMAGE_NOT_PINNED` for a missing or malformed digest; `ENVIRONMENT_INPUT_INVALID`
- *   when the report platforms differ from the recipe or an SBOM record is malformed.
+ *   when the report lists no platform or one the recipe does not support, its context file hashes differ from what
+ *   the recipe needs, or an SBOM record is malformed.
  */
 export function buildCatalogEntry(options: {
   readonly recipe: ImageRecipe
@@ -184,8 +205,16 @@ export function buildCatalogEntry(options: {
   const report = parsed.data
   if (!SHA256_DIGEST.test(report.index)) throw notPinned(`build report of ${recipe.name}: index digest "${report.index}" is not sha256:<hex>`)
   const reported = Object.keys(report.platforms).sort()
-  if (reported.join() !== [...recipe.platforms].sort().join()) {
-    throw invalid(`build report of ${recipe.name} lists ${reported.join(', ')}; the recipe builds ${recipe.platforms.join(', ')}`)
+  const unsupported = reported.filter(name => !recipe.platforms.some(supported => supported === name))
+  if (reported.length === 0 || unsupported.length > 0) {
+    throw invalid(`build report of ${recipe.name} lists ${reported.join(', ') || 'no platform'}; the recipe supports ${recipe.platforms.join(', ')}`)
+  }
+  const expectedFiles = [HELPER_CONTEXT_KEY, ...recipe.contextFiles].sort()
+  if (Object.keys(report.contextFiles).sort().join() !== expectedFiles.join()) {
+    throw invalid(`build report of ${recipe.name} hashes ${Object.keys(report.contextFiles).sort().join(', ')}; the recipe needs ${expectedFiles.join(', ')}`)
+  }
+  for (const [file, hash] of Object.entries(report.contextFiles)) {
+    if (!HEX_64.test(hash)) throw invalid(`build report of ${recipe.name}: context file ${file} hash is not lowercase SHA-256`)
   }
   for (const [name, build] of Object.entries(report.platforms)) {
     if (!SHA256_DIGEST.test(build.digest)) throw notPinned(`build report of ${recipe.name}: ${name} digest "${build.digest}" is not sha256:<hex>`)
@@ -203,7 +232,7 @@ export function buildCatalogEntry(options: {
     ref: `${recipe.repository}@${report.index}`,
     version: recipe.version,
     platforms,
-    recipeDigest: recipeDigest(recipe, dockerfile, inputs),
+    recipeDigest: recipeDigest(recipe, dockerfile, inputs, report.contextFiles),
     buildDate: new Date(recipe.sourceDateEpoch * 1000).toISOString(),
     lazyServices: recipe.lazyServices,
   }

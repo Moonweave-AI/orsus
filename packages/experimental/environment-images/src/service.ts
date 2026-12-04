@@ -85,7 +85,7 @@ export class ImageCatalogService implements EnvironmentImageService, Environment
   cachePlan(): CachePlan {
     const { volumeName, mountPath, uvDir, pixiDir } = this.#settings.cache
     return {
-      volume: { name: volumeName, mountPath, readOnly: false },
+      volume: { name: volumeName, mountPath, readOnly: false, scope: 'owner' },
       env: {
         UV_CACHE_DIR: `${mountPath}/${uvDir}`,
         PIXI_CACHE_DIR: `${mountPath}/${pixiDir}`,

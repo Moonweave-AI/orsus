@@ -4,11 +4,12 @@
  * @module @moonweaveai/dsh-experimental-environment-images
  */
 
+import { isAbsolute } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { loadCatalog } from './catalog.ts'
 import { ImageCatalogService } from './service.ts'
-import { IMAGE_PLATFORMS, type CacheConfig, type EnvironmentImageService, type ImagePlatform } from './types.ts'
+import { type CacheConfig, type EnvironmentImageService, type ImagePlatform } from './types.ts'
 
 export * from './types.ts'
 export * from './errors.ts'
@@ -48,7 +49,7 @@ export type ConfigInput = Partial<Config>
 export const Config: z<ConfigInput, Config> = z.object({
   catalogPath: z.string().required(),
   registry: z.string().default(''),
-  platforms: z.array(z.union([z.const('linux/amd64'), z.const('linux/arm64')])).default([...IMAGE_PLATFORMS]),
+  platforms: z.array(z.union([z.const('linux/amd64'), z.const('linux/arm64')])).default(['linux/arm64']),
   cache: z.object({
     volumeName: z.string().default('cache'),
     mountPath: z.string().default('/cache'),
@@ -63,7 +64,7 @@ const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 function validateConfigAtLoad(config: Config): void {
   const unknownKey = Object.keys(config).find(key => !KNOWN_CONFIG_KEYS.includes(key))
   if (unknownKey !== undefined) throw new Error(`environment-images: unknown config key "${unknownKey}"`)
-  if (!config.catalogPath.startsWith('/')) throw new Error('environment-images: `catalogPath` must be an absolute path')
+  if (!isAbsolute(config.catalogPath)) throw new Error('environment-images: `catalogPath` must be an absolute path')
   if (config.registry !== config.registry.trim() || config.registry.endsWith('/')) {
     throw new Error('environment-images: `registry` must not carry whitespace or a trailing slash')
   }

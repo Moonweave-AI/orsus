@@ -1,4 +1,80 @@
 {
   "version": 1,
-  "images": []
+  "images": [
+    {
+      "name": "env-core",
+      "ref": "cantilune/env-core@sha256:e77c003732075b60506c1427fed67f8713682fe011635879bff3a12be1701dc1",
+      "version": "0.1.0",
+      "platforms": {
+        "linux/arm64": {
+          "digest": "sha256:e77c003732075b60506c1427fed67f8713682fe011635879bff3a12be1701dc1",
+          "sbom": {
+            "path": "sbom/env-core/linux-arm64.spdx.json",
+            "sha256": "d4b9920e04158a5138cbca34a0d50198a9e4b5dca9fffbe596007e316fe95f83"
+          }
+        }
+      },
+      "recipeDigest": "a913aff2ab04f0a8695dcce29f796a03f0ee7769336b6e48d5ec36b804645bfb",
+      "buildDate": "2026-12-01T00:00:00.000Z",
+      "lazyServices": []
+    },
+    {
+      "name": "env-gui",
+      "ref": "cantilune/env-gui@sha256:8603a063082e94b2d2606d0d0fc427c5f5790a95ed99d2f75eddec98ca71e942",
+      "version": "0.1.0",
+      "platforms": {
+        "linux/arm64": {
+          "digest": "sha256:8603a063082e94b2d2606d0d0fc427c5f5790a95ed99d2f75eddec98ca71e942",
+          "sbom": {
+            "path": "sbom/env-gui/linux-arm64.spdx.json",
+            "sha256": "d0bec23742ca913547221de37d5072724fc0afee7cc008268ceb22002694a844"
+          }
+        }
+      },
+      "recipeDigest": "185f3388438da4001ba39b68a5e8fdc033402219a96d2be33b649eaa87f4b825",
+      "buildDate": "2026-12-01T00:00:00.000Z",
+      "lazyServices": [
+        {
+          "name": "display",
+          "argv": [
+            "Xvfb",
+            ":99",
+            "-screen",
+            "0",
+            "1280x800x24",
+            "-nolisten",
+            "tcp"
+          ],
+          "settleMs": 1000
+        },
+        {
+          "name": "vnc",
+          "argv": [
+            "x11vnc",
+            "-display",
+            ":99",
+            "-localhost",
+            "-forever",
+            "-shared",
+            "-nopw"
+          ],
+          "settleMs": 1000
+        },
+        {
+          "name": "browser",
+          "argv": [
+            "chromium",
+            "--no-sandbox",
+            "--disable-dev-shm-usage",
+            "--disable-gpu",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--user-data-dir=/home/agent/.cache/gui-browser",
+            "about:blank"
+          ],
+          "settleMs": 2000
+        }
+      ]
+    }
+  ]
 }

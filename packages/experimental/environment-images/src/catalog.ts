@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { z } from 'zod'
 import { invalid, notPinned, schemaFailure } from './errors.ts'
-import { lazyServiceSchema, SHA256_DIGEST } from './recipe.ts'
+import { checkSbomPath, lazyServiceSchema, SHA256_DIGEST } from './recipe.ts'
 import { IMAGE_NAMES, IMAGE_PLATFORMS, type ImageCatalog, type SbomManifestRow } from './types.ts'
 
 const REF_PATTERN = /^([^\s@]+)@(sha256:[0-9a-f]{64})$/
@@ -51,6 +51,7 @@ export function parseCatalog(raw: unknown): ImageCatalog {
     for (const [platform, build] of platforms) {
       if (!SHA256_DIGEST.test(build.digest)) throw notPinned(`image catalog: ${entry.name} ${platform} digest "${build.digest}" is not sha256:<hex>`)
       if (!/^[0-9a-f]{64}$/.test(build.sbom.sha256)) throw invalid(`image catalog: ${entry.name} ${platform} SBOM hash is not lowercase SHA-256`)
+      checkSbomPath(build.sbom.path, `image catalog ${entry.name} ${platform}`)
     }
   }
   return { version: 1, images: [...result.data.images].sort((a, b) => (a.name < b.name ? -1 : 1)) }

@@ -5,6 +5,32 @@ ARG BASE_IMAGE
 ARG NODE_IMAGE
 ARG UV_IMAGE
 ARG PIXI_IMAGE
+ARG NODE24_IMAGE
+
+# The helper is built from the committed repository tree (named build context `repo`) with the repository's own SSH
+# helper builder, which packs the helper server (packages/ssh/ssh/src/helper-entry.ts) into a Node single-executable.
+FROM ${NODE24_IMAGE} AS helper-build
+ARG SOURCE_DATE_EPOCH
+ENV DEBIAN_FRONTEND=noninteractive CI=true NODE_OPTIONS=--max-old-space-size=4096 TZ=UTC
+RUN set -eu; \
+    stamp="$(date -u -d "@${SOURCE_DATE_EPOCH}" +%Y%m%dT%H%M%SZ)"; \
+    rm -f /etc/apt/sources.list.d/debian.sources; \
+    printf 'deb http://snapshot.debian.org/archive/debian/%s/ bookworm main\ndeb http://snapshot.debian.org/archive/debian-security/%s/ bookworm-security main\n' "$stamp" "$stamp" > /etc/apt/sources.list; \
+    apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=5 update; \
+    apt-get install -y --no-install-recommends musl-tools; \
+    rm -rf /var/lib/apt/lists/*
+RUN npm install --global pnpm@11.28.5
+COPY --from=repo / /work
+WORKDIR /work
+# The builder records the commit in its manifest; fixed identity and dates make that commit reproducible.
+RUN git init -q \
+ && git add -A \
+ && GIT_AUTHOR_DATE="@${SOURCE_DATE_EPOCH} +0000" GIT_COMMITTER_DATE="@${SOURCE_DATE_EPOCH} +0000" \
+    git -c user.name=cantilune -c user.email=build@cantilune.invalid commit -q -m helper-build
+RUN pnpm install --frozen-lockfile --ignore-scripts
+RUN pnpm exec tsx scripts/build-exe-for-ssh-helper.ts --output /out \
+ && mkdir /helper \
+ && tar -xzf /out/dsh-ssh-helper-*.tar.gz -C /helper
 
 FROM ${NODE_IMAGE} AS node
 FROM ${UV_IMAGE} AS uv
@@ -19,10 +45,11 @@ RUN set -eu; \
     stamp="$(date -u -d "@${SOURCE_DATE_EPOCH}" +%Y%m%dT%H%M%SZ)"; \
     rm -f /etc/apt/sources.list.d/debian.sources; \
     printf 'deb http://snapshot.debian.org/archive/debian/%s/ bookworm main\ndeb http://snapshot.debian.org/archive/debian-security/%s/ bookworm-security main\n' "$stamp" "$stamp" > /etc/apt/sources.list; \
-    apt-get -o Acquire::Check-Valid-Until=false update; \
+    apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=5 update; \
     apt-get install -y --no-install-recommends \
       bash ca-certificates coreutils curl diffutils findutils git jq less make openssh-client patch procps ripgrep tar unzip xz-utils; \
-    rm -rf /var/lib/apt/lists/*
+    # Logs and caches that hold timestamps or run order would make two builds differ.
+    rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/log/alternatives.log /var/cache/ldconfig/aux-cache
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
@@ -40,8 +67,10 @@ RUN useradd --uid 1000 --create-home --shell /bin/bash agent \
  && mkdir -p /workspace /cache /opt/cantilune \
  && chown agent:agent /workspace /cache
 
-# The helper binary comes from the named build context `helper` (file `cantilune-helper`).
-COPY --from=helper --chmod=0555 cantilune-helper /opt/cantilune/helper
+# The helper executable keeps its native resources (`native/system`) beside it.
+COPY --from=helper-build --chmod=0555 /helper/dsh-ssh-helper/dsh-ssh-helper /opt/cantilune/helper
+COPY --from=helper-build /helper/dsh-ssh-helper/native /opt/cantilune/native
+COPY --from=helper-build /helper/dsh-ssh-helper/LICENSES /opt/cantilune/LICENSES
 RUN sha256sum /opt/cantilune/helper | cut -d' ' -f1 > /opt/cantilune/helper.sha256 \
  && chmod 0444 /opt/cantilune/helper.sha256
 
