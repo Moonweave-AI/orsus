@@ -10,8 +10,9 @@
  */
 
 import { access, lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { digestSkillDirectory, ReviewLedger, type ApprovedDigests, type DigestLimits } from './third-party.ts'
 import { unwatchFile, watchFile, type Stats } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import chokidar from 'chokidar'
 import z from '@moonweaveai/schemastery'
@@ -21,7 +22,13 @@ import type { FileSystem, FsDirEntry, FsTarget } from '@moonweaveai/dsh-fs'
 import { canonicalizeWatchPath, resolveAgentsHome, resolveDshHome } from '@moonweaveai/dsh-home-paths'
 import {
   BUNDLED_SKILL_RANK,
-  isSkillName,
+  assertResourcePath,
+  parseSkillSpec,
+  type SkillPendingReview,
+  type SkillProvenance,
+  type SkillReviewDecision,
+  type SkillReviewRecord,
+  type SkillSpecFields,
   type SkillCandidate,
   type SkillDefinition,
   type SkillInvocationPolicy,
@@ -35,11 +42,14 @@ import {
 const PROJECT_DSH_RANK = 100
 const PROJECT_AGENTS_RANK = 200
 const CUSTOM_RANK = 300
+const THIRD_PARTY_RANK = 700
 const USER_DSH_RANK = 400
 const USER_AGENTS_RANK = 500
 const DEFAULT_WATCH_STABILITY_THRESHOLD_MS = 200
 const DEFAULT_WATCH_POLL_INTERVAL_MS = 100
 const DEFAULT_WATCH_MAX_PROJECTS = 128
+const DEFAULT_THIRD_PARTY_MAX_FILES = 256
+const DEFAULT_THIRD_PARTY_MAX_BYTES = 8 * 1024 * 1024
 
 export const name = 'skill-filesystem'
 export const inject = ['skills']
@@ -68,6 +78,17 @@ export interface Config {
   watchMaxProjects?: number
   /** Whether watched symbolic links follow their target files. */
   watchFollowSymlinks?: boolean
+  /**
+   * Roots of third-party skills. Each skill needs `metadata.publisher` and `metadata.version`, is parsed strictly,
+   * and stays invisible until a human approves its digest. Third-party skills rank below every other root.
+   */
+  thirdPartySkillDirs?: string[]
+  /** Append-only review ledger. Defaults to `skill-reviews.jsonl` under the Cantilune config root. */
+  reviewLedgerPath?: string
+  /** Most files a third-party skill directory may hold. */
+  thirdPartyMaxFiles?: number
+  /** Most bytes a third-party skill directory may hold in total. */
+  thirdPartyMaxBytes?: number
   /** Bundled skill root; defaults to `$DSH_BUNDLED_SKILL_DIR` when default roots are included, otherwise mounts none. */
   bundledSkillDir?: string
 }
@@ -78,6 +99,10 @@ export const Config: Schema<Config> = z.object({
   dshHome: z.string(),
   agentsHome: z.string(),
   customSkillDirs: z.array(z.string()).default([]),
+  thirdPartySkillDirs: z.array(z.string()).default([]),
+  reviewLedgerPath: z.string(),
+  thirdPartyMaxFiles: z.number().default(DEFAULT_THIRD_PARTY_MAX_FILES),
+  thirdPartyMaxBytes: z.number().default(DEFAULT_THIRD_PARTY_MAX_BYTES),
   watch: z.boolean().default(true),
   watchUsePolling: z.boolean().default(false),
   watchStabilityThresholdMs: z.number().default(DEFAULT_WATCH_STABILITY_THRESHOLD_MS),
@@ -94,6 +119,7 @@ interface SkillRoot {
   skipSystem?: boolean
   projectRoot?: string
   trustedHost?: boolean
+  thirdParty?: boolean
 }
 
 interface SkillRootEntry {
@@ -108,6 +134,7 @@ interface SkillText {
 }
 
 interface ParsedSkill extends SkillText {
+  spec: SkillSpecFields
   name: string
   description: string
   whenToUse?: string
@@ -118,6 +145,8 @@ interface ParsedSkill extends SkillText {
 interface LocalLocator {
   path: string
   directory: string
+  /** Whether `directory` is a skill bundle of its own; a flat Markdown file shares its root directory. */
+  bundle: boolean
 }
 
 interface ResolvedWatchConfig {
@@ -154,6 +183,9 @@ export class FileSystemSkillProvider implements SkillProvider {
   private readonly customSkillDirs: string[]
   private readonly watchManager: SkillWatchManager
   private readonly bundledSkillDir: string | undefined
+  private readonly thirdPartySkillDirs: string[]
+  private readonly ledger: ReviewLedger
+  private readonly digestLimits: DigestLimits
   private disposal: Promise<void> | undefined
 
   constructor(
@@ -166,6 +198,14 @@ export class FileSystemSkillProvider implements SkillProvider {
     this.dshHome = resolveDshHome(config.dshHome)
     this.agentsHome = resolveAgentsHome(config.agentsHome)
     this.customSkillDirs = (config.customSkillDirs ?? []).map(root => resolve(root))
+    this.thirdPartySkillDirs = (config.thirdPartySkillDirs ?? []).map(root => resolve(root))
+    this.ledger = new ReviewLedger(resolve(config.reviewLedgerPath ?? join(this.dshHome, 'skill-reviews.jsonl')))
+    this.digestLimits = {
+      maxFiles: config.thirdPartyMaxFiles ?? DEFAULT_THIRD_PARTY_MAX_FILES,
+      maxBytes: config.thirdPartyMaxBytes ?? DEFAULT_THIRD_PARTY_MAX_BYTES,
+    }
+    assertPositiveInteger('thirdPartyMaxFiles', this.digestLimits.maxFiles)
+    assertPositiveInteger('thirdPartyMaxBytes', this.digestLimits.maxBytes)
     this.watchManager = new SkillWatchManager(ctx, control.invalidate, resolveWatchConfig(config))
     control.signal.addEventListener('abort', () => { void this.dispose() }, { once: true })
     // The environment bundled root is a default root: an isolated provider
@@ -192,9 +232,11 @@ export class FileSystemSkillProvider implements SkillProvider {
       complete = false
     }
     const candidates: SkillCandidate[] = []
+    const approved = roots.some(root => root.thirdParty === true) ? await this.approvedDigests() : new Map<string, string>()
     for (const root of roots) {
-      for (const skill of await discoverRoot(root, this.ctx, this.name)) {
-        candidates.push(skill)
+      const third = root.thirdParty === true ? { approved, limits: this.digestLimits } : undefined
+      for (const skill of await discoverRoot(root, this.ctx, this.name, third)) {
+        if (skill.state === 'admitted') candidates.push(skill.candidate)
       }
     }
     return complete ? candidates : { candidates, complete }
@@ -208,9 +250,12 @@ export class FileSystemSkillProvider implements SkillProvider {
    */
   async get(candidate: SkillCandidate, options: SkillLookupOptions): Promise<SkillDefinition | undefined> {
     const locator = candidate.locator as LocalLocator
-    const parsed = await parseSkillFile(locator.path, this.ctx, options.signal, candidate.source === 'bundled')
+    if (!await this.stillApproved(candidate, locator, options.signal)) return undefined
+    const parsed = await parseSkillFile(locator.path, this.ctx, options.signal, candidate.source === 'bundled', specOptions(candidate.source === 'third-party', locator))
     if (parsed === undefined) return undefined
     return {
+      ...specExtras(parsed.spec),
+      ...candidate.provenance !== undefined ? { provenance: candidate.provenance } : {},
       name: parsed.name,
       description: parsed.description,
       ...parsed.whenToUse !== undefined ? { whenToUse: parsed.whenToUse } : {},
@@ -221,6 +266,107 @@ export class FileSystemSkillProvider implements SkillProvider {
       path: parsed.path,
       ...parsed.metadata !== undefined ? { metadata: parsed.metadata } : {},
       content: parsed.content,
+    }
+  }
+
+  /**
+   * Read one bundled file of a listed skill, confined to its directory.
+   * @param candidate - the winning candidate returned by this provider.
+   * @param relativePath - forward-slash path below the skill directory.
+   * @param options - lookup options whose signal cancels the read.
+   * @returns the file text; `undefined` for a flat Markdown skill, a missing file, or a third-party skill whose bytes changed.
+   * @throws when the path is absolute or leaves the directory, including through a symbolic link.
+   */
+  async readResource(candidate: SkillCandidate, relativePath: string, options: SkillLookupOptions): Promise<string | undefined> {
+    assertResourcePath(relativePath)
+    const locator = candidate.locator as LocalLocator
+    if (!locator.bundle) return undefined
+    if (!await this.stillApproved(candidate, locator, options.signal)) return undefined
+    const base = await realpath(locator.directory)
+    let target: string
+    try {
+      target = await realpath(join(base, ...relativePath.split('/')))
+    } catch (error) {
+      if (isAbsentPathError(error)) return undefined
+      throw error
+    }
+    if (!target.startsWith(base + sep)) {
+      throw new Error(`skill resource path "${relativePath}" leaves the skill directory through a link`)
+    }
+    return await readFile(target, { encoding: 'utf8', signal: options.signal })
+  }
+
+  /**
+   * List third-party skills that are unreviewed or changed since approval.
+   * @param options - lookup options; `cwd` selects workspace-sensitive roots.
+   * @returns pending reviews, each naming the digest a reviewer must approve.
+   */
+  async pendingReviews(options: SkillLookupOptions): Promise<SkillPendingReview[]> {
+    const approved = await this.approvedDigests()
+    const pending: SkillPendingReview[] = []
+    for (const root of this.thirdPartyRoots()) {
+      for (const skill of await discoverRoot(root, this.ctx, this.name, { approved, limits: this.digestLimits })) {
+        if (skill.state === 'admitted' || skill.candidate.provenance === undefined) continue
+        pending.push({ name: skill.candidate.name, state: skill.state, provenance: skill.candidate.provenance, provider: this.name })
+      }
+    }
+    options.signal?.throwIfAborted()
+    return pending
+  }
+
+  /**
+   * Append one human review decision after checking the reviewed digest against the current bytes.
+   * @param decision - approve or revoke with the reviewed digest and the human reviewer.
+   * @param options - lookup options.
+   * @returns the appended record, or `undefined` when no third-party root holds that skill.
+   * @throws when the digest differs from the skill's current digest.
+   */
+  async review(decision: SkillReviewDecision, options: SkillLookupOptions): Promise<SkillReviewRecord | undefined> {
+    const approved = await this.approvedDigests()
+    for (const root of this.thirdPartyRoots()) {
+      for (const skill of await discoverRoot(root, this.ctx, this.name, { approved, limits: this.digestLimits })) {
+        const provenance = skill.candidate.provenance
+        if (provenance === undefined || skill.candidate.name !== decision.name) continue
+        if (provenance.digest !== decision.digest) {
+          throw new Error(`skill "${decision.name}" changed since it was reviewed: expected ${decision.digest}, found ${provenance.digest}`)
+        }
+        options.signal?.throwIfAborted()
+        const record: SkillReviewRecord = {
+          ...decision, publisher: provenance.publisher, version: provenance.version, at: new Date().toISOString(),
+        }
+        await this.ledger.append(record)
+        return record
+      }
+    }
+    return undefined
+  }
+
+  private thirdPartyRoots(): SkillRoot[] {
+    return this.thirdPartySkillDirs.map(path => ({ path, source: 'third-party' as const, rank: THIRD_PARTY_RANK, thirdParty: true }))
+  }
+
+  /** A damaged ledger approves nothing: every third-party skill stays withheld. */
+  private async approvedDigests(): Promise<ApprovedDigests> {
+    try {
+      return await this.ledger.approved()
+    } catch (error) {
+      this.ctx.logger.warn(`third-party skills withheld: ${errorMessage(error)}`)
+      return new Map()
+    }
+  }
+
+  /** Re-check a third-party skill's bytes and approval at use time; other skills always pass. */
+  private async stillApproved(candidate: SkillCandidate, locator: LocalLocator, signal: AbortSignal | undefined): Promise<boolean> {
+    const provenance = candidate.provenance
+    if (provenance === undefined) return true
+    const approved = await this.approvedDigests()
+    if (approved.get(candidate.name) !== provenance.digest) return false
+    try {
+      return await digestSkillDirectory(locator.directory, this.digestLimits, signal) === provenance.digest
+    } catch (error) {
+      signal?.throwIfAborted()
+      this.ctx.logger.warn(`third-party skill "${candidate.name}" withheld: ${errorMessage(error)}`)
+      return false
     }
   }
 
@@ -251,6 +397,7 @@ export class FileSystemSkillProvider implements SkillProvider {
       )
     }
     roots.push(...this.customSkillDirs.map(path => ({ path, source: 'custom' as const, rank: CUSTOM_RANK })))
+    roots.push(...this.thirdPartyRoots())
     if (this.includeDefaultRoots) {
       roots.push(
         { path: join(this.dshHome, 'skills'), source: 'user-dsh', rank: USER_DSH_RANK, skipSystem: true },
@@ -727,31 +874,84 @@ function hasErrorCode(error: unknown, code: string): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === code
 }
 
-async function discoverRoot(root: SkillRoot, ctx: Context, provider: string): Promise<SkillCandidate[]> {
-  const skills: SkillCandidate[] = []
+interface ThirdPartyDiscovery {
+  readonly approved: ApprovedDigests
+  readonly limits: DigestLimits
+}
+
+interface DiscoveredSkill {
+  readonly candidate: SkillCandidate
+  /** `admitted` skills are listed; the other states are third-party skills awaiting a human review. */
+  readonly state: 'admitted' | 'unreviewed' | 'changed'
+}
+
+function specOptions(strict: boolean, locator: LocalLocator): { strict: boolean; directoryName: string | undefined } {
+  return { strict, directoryName: locator.bundle ? basename(locator.directory) : undefined }
+}
+
+function specExtras(spec: SkillSpecFields): Pick<SkillDefinition, 'license' | 'compatibility' | 'allowedTools'> {
+  return {
+    ...spec.license !== undefined ? { license: spec.license } : {},
+    ...spec.compatibility !== undefined ? { compatibility: spec.compatibility } : {},
+    ...spec.allowedTools !== undefined ? { allowedTools: spec.allowedTools } : {},
+  }
+}
+
+async function provenanceOf(
+  parsed: ParsedSkill, directory: string, third: ThirdPartyDiscovery, ctx: Context,
+): Promise<SkillProvenance | undefined> {
+  const publisher = parsed.metadata?.publisher
+  const version = parsed.metadata?.version
+  if (typeof publisher !== 'string' || publisher === '' || typeof version !== 'string' || version === '') {
+    ctx.logger.warn(`third-party skill ${parsed.path} ignored: metadata requires string "publisher" and "version"`)
+    return undefined
+  }
+  try {
+    return { publisher, version, digest: await digestSkillDirectory(directory, third.limits) }
+  } catch (error) {
+    ctx.logger.warn(`third-party skill ${parsed.path} ignored: ${errorMessage(error)}`)
+    return undefined
+  }
+}
+
+async function discoverRoot(
+  root: SkillRoot, ctx: Context, provider: string, third?: ThirdPartyDiscovery,
+): Promise<DiscoveredSkill[]> {
+  const skills: DiscoveredSkill[] = []
   const entries = await listSkillRootEntries(root, ctx)
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (root.skipSystem && entry.name === '.system') continue
-    const locator = entry.type === 'directory'
-      ? { path: join(entry.path, 'SKILL.md'), directory: entry.path }
-      : entry.type === 'file' && entry.name.endsWith('.md')
-        ? { path: entry.path, directory: root.path }
+    const locator: LocalLocator | undefined = entry.type === 'directory'
+      ? { path: join(entry.path, 'SKILL.md'), directory: entry.path, bundle: true }
+      : entry.type === 'file' && entry.name.endsWith('.md') && third === undefined
+        ? { path: entry.path, directory: root.path, bundle: false }
         : undefined
     if (locator === undefined) continue
-    const parsed = await parseSkillFile(locator.path, ctx, undefined, root.trustedHost === true)
+    const parsed = await parseSkillFile(locator.path, ctx, undefined, root.trustedHost === true, specOptions(third !== undefined, locator))
     if (parsed === undefined) continue
+    const provenance = third === undefined ? undefined : await provenanceOf(parsed, locator.directory, third, ctx)
+    if (third !== undefined && provenance === undefined) continue
+    const approvedDigest = third?.approved.get(parsed.name)
+    const state = provenance === undefined || approvedDigest === provenance.digest
+      ? 'admitted'
+      : approvedDigest === undefined ? 'unreviewed' : 'changed'
     skills.push({
-      name: parsed.name,
-      description: parsed.description,
-      ...parsed.whenToUse !== undefined ? { whenToUse: parsed.whenToUse } : {},
-      invocation: parsed.invocation,
-      provider,
-      source: root.source,
-      rank: root.rank,
-      locator,
-      resourceBase: { kind: 'directory', path: locator.directory },
-      path: parsed.path,
-      ...parsed.metadata !== undefined ? { metadata: parsed.metadata } : {},
+      state,
+      candidate: {
+        name: parsed.name,
+        description: parsed.description,
+        ...parsed.whenToUse !== undefined ? { whenToUse: parsed.whenToUse } : {},
+        invocation: parsed.invocation,
+        provider,
+        source: root.source,
+        rank: root.rank,
+        locator,
+        resourceBase: { kind: 'directory', path: locator.directory },
+        path: parsed.path,
+        ...specExtras(parsed.spec),
+        ...provenance !== undefined ? { provenance } : {},
+        ...parsed.metadata !== undefined ? { metadata: parsed.metadata } : {},
+      },
     })
   }
   return skills
@@ -801,7 +1001,10 @@ async function listSkillRootEntriesFromNode(root: SkillRoot, ctx: Context): Prom
   return result
 }
 
-async function parseSkillFile(path: string, ctx: Context, signal?: AbortSignal, trustedHost = false): Promise<ParsedSkill | undefined> {
+async function parseSkillFile(
+  path: string, ctx: Context, signal: AbortSignal | undefined, trustedHost: boolean,
+  options: { strict: boolean; directoryName: string | undefined },
+): Promise<ParsedSkill | undefined> {
   const raw = await readSkillText(ctx, path, signal, trustedHost)
   signal?.throwIfAborted()
   if (raw === undefined) {
@@ -818,16 +1021,12 @@ async function parseSkillFile(path: string, ctx: Context, signal?: AbortSignal, 
     ctx.logger.warn(`skill file ${path} ignored: missing YAML frontmatter`)
     return undefined
   }
-  const name = stringField(parsed.data, 'name')
-  const description = stringField(parsed.data, 'description')
-  if (name === undefined || description === undefined) {
-    ctx.logger.warn(`skill file ${path} ignored: frontmatter requires name and description`)
+  const spec = parseSkillSpec(parsed.data, options)
+  if (!spec.ok) {
+    ctx.logger.warn(`skill file ${path} ignored: ${spec.errors.join('; ')}`)
     return undefined
   }
-  if (!isSkillName(name)) {
-    ctx.logger.warn(`skill file ${path} ignored: invalid skill name "${name}"`)
-    return undefined
-  }
+  for (const warning of spec.warnings) ctx.logger.warn(`skill file ${path}: ${warning}`)
   let invocation
   try {
     invocation = parseInvocationPolicy(parsed.data)
@@ -836,11 +1035,12 @@ async function parseSkillFile(path: string, ctx: Context, signal?: AbortSignal, 
     return undefined
   }
   return {
-    name,
-    description,
+    spec: spec.fields,
+    name: spec.fields.name,
+    description: spec.fields.description,
     ...optionalString(parsed.data, 'whenToUse'),
     invocation,
-    ...optionalMetadata(parsed.data),
+    ...spec.fields.metadata !== undefined ? { metadata: { ...spec.fields.metadata } } : {},
     path: raw.path,
     content: parsed.body.trim(),
   }
@@ -994,11 +1194,6 @@ async function pathExistsInNode(path: string): Promise<boolean> {
   }
 }
 
-function stringField(data: Record<string, unknown>, key: string): string | undefined {
-  const value = data[key]
-  return typeof value === 'string' && value.length > 0 ? value : undefined
-}
-
 function optionalString(data: Record<string, unknown>, key: string): { [K in typeof key]?: string } {
   const value = data[key]
   return typeof value === 'string' && value.length > 0 ? { [key]: value } : {}
@@ -1041,14 +1236,6 @@ function frontmatterBoolean(data: Record<string, unknown>, key: string): boolean
     }
   }
   throw new TypeError(`frontmatter field "${key}" must be a boolean`)
-}
-
-function optionalMetadata(data: Record<string, unknown>): { metadata?: Record<string, unknown> } {
-  const value = data.metadata
-  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-    return { metadata: value as Record<string, unknown> }
-  }
-  return {}
 }
 
 function errorMessage(error: unknown): string {

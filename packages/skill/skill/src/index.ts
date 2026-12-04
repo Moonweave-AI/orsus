@@ -18,6 +18,8 @@ import type { ScopeKey, ScopeLayer } from '@moonweaveai/dsh-scope'
 import z from '@moonweaveai/schemastery'
 import type Schema from '@moonweaveai/schemastery'
 
+export * from './spec.ts'
+
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const DEFAULT_COLLECT_CACHE_ENTRIES = 128
 const MAX_COLLECT_ATTEMPTS = 2
@@ -53,6 +55,19 @@ export interface SkillInvocationPolicy {
   readonly userInvocable: boolean
 }
 
+/**
+ * Supply-chain facts of a third-party skill. Owner-installed skills carry none.
+ * The skill is invisible until a human review approves exactly this `digest`.
+ */
+export interface SkillProvenance {
+  /** Publisher the skill declares in its frontmatter metadata. */
+  readonly publisher: string
+  /** Version the skill declares in its frontmatter metadata. */
+  readonly version: string
+  /** `sha256:<hex>` over every file of the skill directory, computed by the provider. */
+  readonly digest: string
+}
+
 /** Invocation-neutral skill metadata returned by `ctx.skills.list()`. */
 export interface SkillSummary {
   /** Absolute instruction file path when supplied by the provider; absent for virtual skills. */
@@ -71,6 +86,14 @@ export interface SkillSummary {
   readonly provider: string
   /** Provider-specific base for relative resources. */
   readonly resourceBase?: SkillResourceBase
+  /** License declared by the skill. */
+  readonly license?: string
+  /** Environment requirements declared by the skill. */
+  readonly compatibility?: string
+  /** Tool patterns the skill declares it pre-approves; informational until a consumer enforces them. */
+  readonly allowedTools?: readonly string[]
+  /** Present only for third-party skills; absent means owner-installed. */
+  readonly provenance?: SkillProvenance
 }
 
 /** Provider catalog entry used by the registry to merge and later load skills. */
@@ -266,6 +289,66 @@ export interface SkillProvider {
    * @returns the full skill body, or `undefined` if it is no longer loadable.
    */
   readonly get: (candidate: SkillCandidate, options: SkillLookupOptions) => Promise<SkillDefinition | undefined>
+  /**
+   * Read one bundled file of a listed skill on demand (references, scripts, assets).
+   * @param candidate - the winning candidate originally returned by this provider.
+   * @param relativePath - forward-slash path below the skill directory; the provider rejects any path that leaves it.
+   * @param options - lookup options; `signal` cancels the read.
+   * @returns the file text, or `undefined` when the file is absent or the skill has no directory.
+   */
+  readonly readResource?: (
+    candidate: SkillCandidate, relativePath: string, options: SkillLookupOptions,
+  ) => Promise<string | undefined>
+  /**
+   * List third-party skills waiting for a human review decision.
+   * @param options - lookup options; `cwd` selects workspace-sensitive roots.
+   * @returns skills that are unreviewed or whose bytes changed since their approval.
+   */
+  readonly pendingReviews?: (options: SkillLookupOptions) => Promise<readonly SkillPendingReview[]>
+  /**
+   * Record a human review decision for one third-party skill.
+   * @param decision - the human decision, naming the exact digest that was reviewed.
+   * @param options - lookup options; `cwd` selects workspace-sensitive roots.
+   * @returns the logged record, or `undefined` when this provider owns no such skill.
+   * @throws when the digest differs from the skill's current bytes.
+   */
+  readonly review?: (decision: SkillReviewDecision, options: SkillLookupOptions) => Promise<SkillReviewRecord | undefined>
+}
+
+type ReviewProvider = SkillProvider & Required<Pick<SkillProvider, 'pendingReviews' | 'review'>>
+
+/** A third-party skill that is withheld until a human approves its digest. */
+export interface SkillPendingReview {
+  /** Skill name. */
+  readonly name: string
+  /** Why the skill is withheld: never reviewed, or reviewed at a different digest. */
+  readonly state: 'unreviewed' | 'changed'
+  /** Declared publisher, version, and the digest a reviewer must name to approve. */
+  readonly provenance: SkillProvenance
+  /** Provider that owns the skill. */
+  readonly provider: string
+}
+
+/** A human decision about one third-party skill. Only humans may decide; no model tool exposes it. */
+export interface SkillReviewDecision {
+  /** Whether the reviewed bytes are approved or a prior approval is withdrawn. */
+  readonly action: 'approve' | 'revoke'
+  /** Skill name. */
+  readonly name: string
+  /** Digest the reviewer inspected; must equal the skill's current digest. */
+  readonly digest: string
+  /** The deciding human. */
+  readonly reviewer: { readonly kind: 'human'; readonly id: string }
+}
+
+/** Durable, append-only record of one review decision, also emitted as `skills/reviewed`. */
+export interface SkillReviewRecord extends SkillReviewDecision {
+  /** Publisher the skill declared when reviewed. */
+  readonly publisher: string
+  /** Version the skill declared when reviewed. */
+  readonly version: string
+  /** ISO 8601 instant of the decision. */
+  readonly at: string
 }
 
 /**
@@ -314,6 +397,14 @@ declare module '@moonweaveai/cordis' {
      * @mode emit
      */
     'skills/change'(): void
+
+    /**
+     * A human review decision about a third-party skill was recorded.
+     * Audit sinks subscribe; listener failures are contained.
+     * @mode emit
+     * @param record - the durable review record.
+     */
+    'skills/reviewed'(record: SkillReviewRecord): void
   }
 }
 
@@ -583,6 +674,81 @@ export class SkillRegistry extends Service {
     return definition
   }
 
+  /**
+   * Read one bundled file of the winning skill on demand. The body and its references load only here and in
+   * {@link SkillRegistry.get}; discovery never reads them.
+   * @param name - kebab-case skill name.
+   * @param relativePath - forward-slash path below the skill directory.
+   * @param options - view options; `scope`, `cwd`, and `signal` as for {@link SkillRegistry.get}.
+   * @returns the file text, or `undefined` when the skill or file is absent or its provider serves no resources.
+   * @throws when `relativePath` is absolute or leaves the skill directory.
+   */
+  async readResource(name: string, relativePath: string, options: SkillViewOptions = {}): Promise<string | undefined> {
+    if (!isSkillName(name)) return undefined
+    assertResourcePath(relativePath)
+    const collected = await this.collect(options)
+    throwIfAborted(options.signal)
+    const match = collected.entries.get(name)
+    if (match?.provider.readResource === undefined) return undefined
+    return await waitWithAbort(match.provider.readResource(match.candidate, relativePath, options), options.signal)
+  }
+
+  /**
+   * List third-party skills withheld pending a human review.
+   * @param options - view options; `scope` selects provider layers.
+   * @returns pending reviews from every provider that supports them.
+   */
+  async pendingReviews(options: SkillViewOptions = {}): Promise<SkillPendingReview[]> {
+    const pending: SkillPendingReview[] = []
+    for (const provider of this.reviewProviders(options.scope)) {
+      pending.push(...await waitWithAbort(provider.pendingReviews(options), options.signal))
+    }
+    return pending.sort((a, b) => compareCodePoints(a.name, b.name))
+  }
+
+  /**
+   * Record a human review decision, log it, and emit `skills/reviewed`. The decision is the only way a third-party
+   * skill becomes visible; it is not reachable from any model tool.
+   * @param decision - approve or revoke, naming the reviewed digest and the human reviewer.
+   * @param options - view options; `scope` selects provider layers.
+   * @returns the durable record.
+   * @throws when the reviewer is not a human with an id, no provider owns the skill, or the digest is stale.
+   */
+  async review(decision: SkillReviewDecision, options: SkillViewOptions = {}): Promise<SkillReviewRecord> {
+    // The type admits only humans; callers outside the type system (wire input) are refused here.
+    if (decision.reviewer.id.length === 0 || (decision.reviewer.kind as string) !== 'human') {
+      throw new Error('a skill review decision requires a human reviewer with an id')
+    }
+    for (const provider of this.reviewProviders(options.scope)) {
+      const record = await waitWithAbort(provider.review(decision, options), options.signal)
+      if (record === undefined) continue
+      this.ctx.logger.info(`skill review ${record.action}: ${record.name} ${record.digest} by ${record.reviewer.id}`)
+      this.notifyReviewed(record)
+      this.invalidateCache()
+      return record
+    }
+    throw new Error(`no third-party skill "${decision.name}" is awaiting review`)
+  }
+
+  private reviewProviders(scope: ScopeKey | undefined): ReviewProvider[] {
+    return [this.layers.global, ...this.layers.chainLayers(scope)]
+      .flatMap(layer => [...layer.providers.values()].map(entry => entry.provider))
+      .filter((provider): provider is ReviewProvider => provider.pendingReviews !== undefined && provider.review !== undefined)
+  }
+
+  private notifyReviewed(record: SkillReviewRecord): void {
+    for (const callback of this.ctx.events.dispatch('emit', ['skills/reviewed', record])) {
+      try {
+        const returned: unknown = callback(record)
+        void Promise.resolve(returned).catch((error: unknown) => {
+          this.ctx.logger.warn(`skills/reviewed listener rejected: ${errorMessage(error)}`)
+        })
+      } catch (error: unknown) {
+        this.ctx.logger.warn(`skills/reviewed listener threw: ${errorMessage(error)}`)
+      }
+    }
+  }
+
   private async collect(options: SkillViewOptions): Promise<CollectResult> {
     throwIfAborted(options.signal)
     let attempt = 1
@@ -781,6 +947,10 @@ function runtimeCandidate(skill: SkillDefinition): SkillCandidate {
     source: skill.source,
     provider: skill.provider,
     ...skill.resourceBase !== undefined ? { resourceBase: skill.resourceBase } : {},
+    ...skill.license !== undefined ? { license: skill.license } : {},
+    ...skill.compatibility !== undefined ? { compatibility: skill.compatibility } : {},
+    ...skill.allowedTools !== undefined ? { allowedTools: skill.allowedTools } : {},
+    ...skill.provenance !== undefined ? { provenance: skill.provenance } : {},
     rank: RUNTIME_RANK,
     locator: skill,
     ...skill.path !== undefined ? { path: skill.path } : {},
@@ -853,6 +1023,10 @@ function validateDefinition(skill: SkillDefinition): void {
 function toSummary(skill: SkillDefinition | SkillCandidate): SkillSummary {
   const { name, description, whenToUse, invocation, source, provider, resourceBase } = skill
   return {
+    ...skill.license !== undefined ? { license: skill.license } : {},
+    ...skill.compatibility !== undefined ? { compatibility: skill.compatibility } : {},
+    ...skill.allowedTools !== undefined ? { allowedTools: skill.allowedTools } : {},
+    ...skill.provenance !== undefined ? { provenance: skill.provenance } : {},
     name,
     ...skill.path === undefined ? {} : { path: skill.path },
     description,
@@ -876,6 +1050,21 @@ function validateInvocation(invocation: unknown, subject: string): void {
   if (typeof policy.userInvocable !== 'boolean') {
     throw new TypeError(`${subject} with a non-boolean invocation.userInvocable`)
   }
+}
+
+/**
+ * Reject a resource path that is absolute, empty, or leaves the skill directory.
+ * @param relativePath - forward-slash path below a skill directory.
+ * @throws when the path is not confined.
+ */
+export function assertResourcePath(relativePath: string): void {
+  const segments = relativePath.split('/')
+  const escapes = relativePath.length === 0
+    || relativePath.startsWith('/')
+    || relativePath.includes('\\')
+    || /^[A-Za-z]:/u.test(relativePath)
+    || segments.some(segment => segment === '..' || segment === '')
+  if (escapes) throw new Error(`skill resource path "${relativePath}" must be relative and stay inside the skill directory`)
 }
 
 function compareSkillSummary(left: SkillSummary, right: SkillSummary): number {
