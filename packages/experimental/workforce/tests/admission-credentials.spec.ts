@@ -36,10 +36,10 @@ async function composed() {
   ctx.residents.registerAdmissionPrecondition(admission)
   await ctx.plugin(createDutyPlugin({ clock: host.clock }), DutyConfig({ triageModel: 'mock-triage' }))
   ctx.duties.registerLifecycleAdmission(admission)
-  const credentials = new MemoryCredentials(ctx, { VAULT_API: 'secret', OTHER_KEY: 'other' })
+  const credentials = new MemoryCredentials(ctx, { VAULT_API: 'secret', OTHER_KEY: 'other', OPEN_KEY: 'open' })
   const domain = await ctx.storageDomain.open(credentialGrantDomainSpec)
   ctx.effect(() => () => domain.close())
-  const ledger = new ResidentCredentialGrantLedger(domain, () => 1000)
+  const ledger = new ResidentCredentialGrantLedger(domain, () => 1000, undefined, new Set(['OPEN_KEY']))
   installCredentialAccess(ctx, ledger, () => admission.reconciling())
   const agent = await ctx.residents.openThread(id, TopicKey('main'))
   const deliver = (key: string) => ctx.duties.deliver({
@@ -121,10 +121,11 @@ describe('startup reconciliation gates admission through the real services', () 
 describe('credential issuance and authorization share the grant ledger', () => {
   it('serves a granted name before offboarding, refuses it after archival, and serves a new grant after rehire', async () => {
     const h = await composed()
-    expect(await h.resolveAs()).toMatchObject({ value: 'secret' })
+    expect(await h.resolveAs()).toBeUndefined()
     const [first] = await h.ledger.install(h.id, hire, ['VAULT_API'])
     expect(await h.resolveAs()).toMatchObject({ value: 'secret' })
-    expect(await h.resolveAs(credentialRef('OTHER_KEY'))).toMatchObject({ value: 'other' })
+    expect(await h.resolveAs(credentialRef('OTHER_KEY'))).toBeUndefined()
+    expect(await h.resolveAs(credentialRef('OPEN_KEY'))).toMatchObject({ value: 'open' })
 
     await h.ledger.revokeResident(h.id)
     h.states.set(h.id, 'archived')
@@ -132,7 +133,7 @@ describe('credential issuance and authorization share the grant ledger', () => {
     expect(await h.credentials.resolve(API)).toMatchObject({ value: 'secret' })
     await expect(h.ctx.agents.withInitiator(h.agent, () => h.credentials.modifyRecord(
       'vault' as never, async () => undefined,
-    ))).resolves.toBeUndefined()
+    ))).rejects.toMatchObject({ code: 'credential-access-denied' })
 
     h.states.set(h.id, 'active')
     const [second] = await h.ledger.install(h.id, rehire, ['VAULT_API'])
@@ -141,16 +142,18 @@ describe('credential issuance and authorization share the grant ledger', () => {
     expect(await h.resolveAs()).toMatchObject({ value: 'secret' })
   })
 
-  it('leaves unmanaged names to residents and denies a managed name to a resident without an active grant', async () => {
+  it('denies a never-granted name and a name granted to another resident, and leaves an open name readable', async () => {
     const h = await composed()
     const second = (await h.ctx.residents.provision(provisionRequest('Bob'), approval)).id
     const bobAgent = await h.ctx.residents.openThread(second, TopicKey('main'))
     const bob = (name = API) => h.ctx.agents.withInitiator(bobAgent, () => h.credentials.resolve(name))
-    expect(await bob()).toMatchObject({ value: 'secret' })
-    expect(await bob(credentialRef('OTHER_KEY'))).toMatchObject({ value: 'other' })
+    expect(await bob()).toBeUndefined()
+    expect(await bob(credentialRef('OTHER_KEY'))).toBeUndefined()
+    expect(await bob(credentialRef('OPEN_KEY'))).toMatchObject({ value: 'open' })
     await h.ledger.install(h.id, hire, ['VAULT_API'])
     expect(await bob()).toBeUndefined()
-    expect(await bob(credentialRef('OTHER_KEY'))).toMatchObject({ value: 'other' })
+    expect(await bob(credentialRef('OTHER_KEY'))).toBeUndefined()
+    expect(await bob(credentialRef('OPEN_KEY'))).toMatchObject({ value: 'open' })
     expect(await h.resolveAs()).toMatchObject({ value: 'secret' })
     await h.ledger.revokeResident(h.id)
     expect(await h.resolveAs()).toBeUndefined()
@@ -182,6 +185,7 @@ describe('credential issuance and authorization share the grant ledger', () => {
 
   it('refuses when the resident binding service is unavailable', async () => {
     const h = await composed()
+    await h.ledger.install(h.id, hire, ['VAULT_API'])
     const bindings = h.ctx.residentBindings
     // oxlint-disable-next-line typescript/unbound-method -- The saved method is invoked with its original receiver.
     const original = bindings.boundResidentId

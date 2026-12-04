@@ -6,6 +6,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import { credentialGrantDomainSpec, ResidentCredentialGrantLedger } from '@moonweaveai/dsh-experimental-workforce'
 import {
   Config as ResidentConfig,
   createResidentPlugin,
@@ -244,10 +245,22 @@ describe('gateway authorization while requests are served', () => {
     expect(revocations(stack)).toHaveLength(3)
   })
 
-  it('allows a resident a credential the grant ledger has never managed', async () => {
+  it('refuses a resident a credential no grant has ever named, until a grant exists', async () => {
     const stack = await bootResident()
+    const service = await sendGateway(stack.socketPath, '/svc/ping')
+    const git = await sendGateway(stack.socketPath, ADVERTISE)
+    expect([service.statusCode, git.statusCode]).toEqual([403, 403])
+    expect(parseErrorPayload(service.body).error.code).toBe('CREDENTIAL_NOT_GRANTED')
+    expect(service.body).toContain('holds no active grant')
+    expect(stack.api.requests).toHaveLength(0)
+    expect(stack.git.requests).toHaveLength(0)
+    await grantCredential(stack.world, 'API_SECRET')
+    await grantCredential(stack.world, 'GH')
     expect((await sendGateway(stack.socketPath, '/svc/ping')).statusCode).toBe(200)
     expect((await sendGateway(stack.socketPath, ADVERTISE)).statusCode).toBe(200)
+    await stack.world.ledger.revokeResident(RESIDENT)
+    expect((await sendGateway(stack.socketPath, '/svc/ping')).statusCode).toBe(403)
+    expect((await sendGateway(stack.socketPath, ADVERTISE)).statusCode).toBe(403)
   })
 
   it('drops requests that become tainted while their credential is being resolved', async () => {
@@ -438,8 +451,16 @@ describe('gateway authorization while requests are served', () => {
     expect(refused.body).toContain('Required workforce admission is not available.')
     expect(api.requests).toHaveLength(0)
 
-    // Once workforce registers its admission owner, the gateway admits the request; removing it fails closed again.
+    // Admission alone is not enough: without the grant ledger the resident holds no grant for the credential.
     const unregisterWorkforce = harness.ctx.residents.registerAdmissionPrecondition({ deny: () => undefined }, 'workforce')
+    const ungranted = await sendGateway(socketPath, '/svc/ping')
+    expect(ungranted.statusCode).toBe(403)
+    expect(ungranted.body).toContain('grants service is not mounted')
+    // A ledger that lists the credential as open admits the request; removing admission fails closed again.
+    const grants = await harness.ctx.storageDomain.open(credentialGrantDomainSpec)
+    cleanups.push(() => grants.close())
+    const ledger = new ResidentCredentialGrantLedger(grants, () => 1000, undefined, new Set(['API_SECRET']))
+    harness.ctx.provide('workforceCredentialGrants', ledger)
     expect((await sendGateway(socketPath, '/svc/ping')).statusCode).toBe(200)
     unregisterWorkforce()
     expect((await sendGateway(socketPath, '/svc/ping')).statusCode).toBe(403)

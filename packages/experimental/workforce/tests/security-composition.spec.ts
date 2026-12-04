@@ -194,4 +194,23 @@ describe('credential enforcement with only Workforce mounted', () => {
     await ctx.workforceCredentialGrants.revokeResident(first)
     expect(await resolveAs(first)).toBeUndefined()
   })
+
+  it('denies a never-granted name until a grant exists and reads the configured open names without one', async () => {
+    const host = await bootHost(await makeDisk())
+    const { ctx, clock } = host
+    await ctx.plugin(createHumanInboxPlugin({ clock }), InboxConfig({}))
+    await ctx.plugin(createOrgPlugin({ clock }), OrgConfig({ ownerPrincipal: 'owner' }))
+    const credentials = new MemoryCredentials(ctx, { VAULT_API: 'secret', PROVIDER_KEY: 'provider' })
+    await ctx.plugin(workforcePlugin, { credentials: { residentOpenNames: ['PROVIDER_KEY'] } })
+    const resident = (await ctx.residents.provision(provisionRequest('Ada'), approval)).id
+    const agent = await ctx.residents.openThread(resident, TopicKey('main'))
+    const resolve = (name: string) => ctx.agents.withInitiator(agent, () => credentials.resolve(credentialRef(name)))
+    expect(await resolve('VAULT_API')).toBeUndefined()
+    expect(await resolve('PROVIDER_KEY')).toMatchObject({ value: 'provider' })
+    await ctx.workforceCredentialGrants.install(resident, decision, ['VAULT_API'])
+    expect(await resolve('VAULT_API')).toMatchObject({ value: 'secret' })
+    await ctx.workforceCredentialGrants.revokeResident(resident)
+    expect(await resolve('VAULT_API')).toBeUndefined()
+    expect(await credentials.resolve(credentialRef('VAULT_API'))).toMatchObject({ value: 'secret' })
+  })
 })

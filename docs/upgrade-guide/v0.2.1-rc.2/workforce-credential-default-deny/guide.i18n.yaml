@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/workforce-credential-default-deny/guide.md
+/:
+  en: 7a1345bc6e77bc22
+  zh: 0e2558b35ec2e9aa
+/workforce-credential-default-is-deny:
+  en: 9ec5f17e2e77a854
+  zh: d34dc61491f2ae7f
+/workforce-credential-default-is-deny/change:
+  en: d7799abd26426225
+  zh: 44195929d4bf99b4
+/workforce-credential-default-is-deny/migration:
+  en: 5adb703a27f67fb2
+  zh: cdc5fbfa49a97c9d

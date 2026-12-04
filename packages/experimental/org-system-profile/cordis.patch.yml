@@ -139,6 +139,10 @@
 
     - id: workforce
       name: '@moonweaveai/dsh-experimental-workforce'
+      config:
+        # Residents read only granted credential names; the model provider key is not a vault secret.
+        credentials:
+          residentOpenNames: [CANTILUNE_API_KEY]
 
     - id: objectives
       name: '@moonweaveai/dsh-experimental-objectives'

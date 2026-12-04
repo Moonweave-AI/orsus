@@ -35,7 +35,7 @@ Mount it in every composition that mounts residents. It is the owner that refuse
 - name: '@moonweaveai/dsh-experimental-workforce'
 ```
 
-The plugin needs `storageDomain` and `residents`. Its only setting is `probation`, which is off by default. A `config` block with other keys loads; the plugin logs a warning that names them and ignores them.
+The plugin needs `storageDomain` and `residents`. Its settings are `probation`, which is off by default, and `credentials.residentOpenNames`, which is empty by default. A `config` block with other keys loads; the plugin logs a warning that names them and ignores them.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-environment'
@@ -55,6 +55,10 @@ The plugin needs `storageDomain` and `residents`. Its only setting is `probation
 | `network` | `disabled` | Egress posture of the candidate's environment: `disabled`, `strict`, or `balanced`. |
 | `workspacePath` | `/workspace` | Absolute POSIX path where the candidate's `workspace` volume is mounted. |
 | `runTimeoutSeconds` | `3600` | Seconds one run may last, counted from the start of provisioning. |
+
+| `credentials` key | Default | Meaning |
+|---|---|---|
+| `residentOpenNames` | `[]` | Credential names residents read without a grant, such as model provider keys and infrastructure references. Every other name is denied until an active grant exists. |
 
 ### Services
 
@@ -81,7 +85,7 @@ The plugin needs `storageDomain` and `residents`. Its only setting is `probation
 
 A resident with no record is allowed, except that outside work is refused when an unfinished stored assembly created the resident's persona page. No code in this package changes a record, so a refusing state stays refusing. The archive action of the [resident profile controller](../resident-profile-controller/README.md) archives the resident itself, including one whose offboarding record is unfinished.
 
-**Credential grants.** The ledger lives in domain `workforce_credential_grant`. A credential name with any ledger row, active or revoked, is readable by a resident only through an active grant for that exact name. Names the ledger never stored and callers with no initiating Agent are not restricted. A subagent or fork of a resident Session is checked as that resident. Every credential is refused to residents while reconciliation runs.
+**Credential grants.** The ledger lives in domain `workforce_credential_grant`. A resident reads a credential name only through an active grant for that exact name, or when the name is in `credentials.residentOpenNames`; a name that no grant has ever named is denied, and a revoked grant authorizes nothing. `ResidentCredentialGrants.permits` applies this rule for the credential provider and for the resident credential gateway of [environment-egress](../environment-egress/README.md). Callers with no initiating Agent are not restricted. A subagent or fork of a resident Session is checked as that resident. Every credential is refused to residents while reconciliation runs.
 
 **Revocation and reconciliation.** `revoke` removes credential grants, bus participation, pending Inbox approvals, charter scopes, Space page grants, and Space membership, in that order. Each step is replayable. At startup, every stored `offboarding` record pauses the resident's duties and restores its admission fence under the stored human approval. Admission refuses every resident until that pass succeeds. A failure, including a record without a human approval, is logged, leaves every resident refused, and leaves `ctx.residentRevocation` unpublished.
 

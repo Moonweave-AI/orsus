@@ -3401,18 +3401,29 @@ export interface Config {
 
 - `inject`: `storageDomain` · `residents`
 - `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts)
-- `source`: [`packages/experimental/workforce/src/index.ts:69`](../packages/experimental/workforce/src/index.ts)
+- `source`: [`packages/experimental/workforce/src/index.ts:80`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. Keys of removed settings are accepted. */
 export interface ConfigInput {
   /** Probation spawner settings. */
   probation?: ProbationConfigInput
+  /** Resident credential access settings. */
+  credentials?: Partial<CredentialsConfig>
   [removedKey: string]: unknown
 }
 
 /** Probation settings as written in `cordis.yml`; absent fields receive the defaults of {@link ProbationConfig}. */
 export type ProbationConfigInput = Partial<ProbationConfig>
+
+/** Resident credential access settings. */
+export interface CredentialsConfig {
+  /**
+   * Credential names residents read without a grant: provider API keys and infrastructure references. Every other
+   * name, including one that no grant has ever named, is unreadable by residents until an active grant exists.
+   */
+  residentOpenNames: string[]
+}
 
 /** Settings of the probation spawner; `enabled: false` mounts nothing. */
 export interface ProbationConfig {

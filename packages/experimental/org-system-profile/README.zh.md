@@ -61,7 +61,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 | 行 | 包 | 作用 |
 |---|---|---|
 | `resident`、`autonomy`、`human-inbox`、`memory-sqlite`、`tool-memory`、`tool-resident`、`space-peer-auth`、`resident-profile-controller` | [`org-profile`](../org-profile/README.zh.md) 的各行；`autonomy` 另设置 `verifyHumanPrompts` | 常驻 agent、记忆、人工审批和档案控制器。 |
-| `org`、`workforce` | [`org`](../org/README.zh.md)、[`workforce`](../workforce/README.zh.md) | 圈子与角色；基于已存生命周期记录的准入、凭据授权和访问撤销。 |
+| `org`、`workforce` | [`org`](../org/README.zh.md)、[`workforce`](../workforce/README.zh.md) | 圈子与角色；基于已存生命周期记录的准入、凭据授权和访问撤销。`workforce` 把 `CANTILUNE_API_KEY` 列为常驻成员无需授权即可读取；其他凭据都需要授权。 |
 | `duty` | [`duty`](../duty/README.zh.md) | 常驻 agent 的事件准入。每 60 分钟一次心跳，所有常驻 agent 每天最多 100 次激活，每个常驻 agent 最多 2 个打开的线程，14 天仅摘要。 |
 | `objectives` | [`objectives`](../objectives/README.zh.md) | 共享目标。 |
 | `environment`、`environment-binding` | [`environment`](../environment/README.zh.md) | 智能体环境，并为每个智能体默认绑定 `host` 环境，同时记录 `environment/bound` 事件。常驻 agent 通过章程选择 `own` 或 `project` 环境。 |

@@ -2,9 +2,10 @@
  * Connect resident credential reads to the workforce grant ledger.
  * A resident caller is the initiating Agent's bound resident, or the resident bound to its nearest bound ancestor
  * Session, so a subagent or fork of a resident thread cannot read what the resident cannot.
- * A caller with no initiating Agent is allowed. A name the ledger has never stored (provider keys, infrastructure
- * references) is allowed. A name with any ledger row, active or revoked, is allowed to a bound resident only by an
- * active grant for that exact name. Every credential is refused to a bound resident while reconciliation is in progress.
+ * A caller with no initiating Agent is allowed. A bound resident is allowed a name only through an active grant for
+ * that exact name, or when the name is configured open (`credentials.residentOpenNames`, for provider keys and
+ * infrastructure references). A name that no grant has ever named is therefore denied. Every credential is refused to
+ * a bound resident while reconciliation is in progress.
  * @module @moonweaveai/dsh-experimental-workforce/credential-access
  */
 
@@ -28,11 +29,16 @@ export interface OpenedCredentialGrants {
  * Open the stored grant ledger and install its credential access check for this context.
  * @param ctx - plugin context with `storageDomain`; it owns the check registration.
  * @param reconciling - true while access reconciliation is still in progress.
+ * @param openNames - credential names residents read without a grant.
  * @returns the open domain and its ledger. The caller closes the domain after the context's effects stop.
  */
-export async function openCredentialGrants(ctx: Context, reconciling: () => boolean): Promise<OpenedCredentialGrants> {
+export async function openCredentialGrants(
+  ctx: Context,
+  reconciling: () => boolean,
+  openNames: ReadonlySet<string>,
+): Promise<OpenedCredentialGrants> {
   const domain = await openChecked(ctx, credentialGrantDomainSpec)
-  const ledger = new ResidentCredentialGrantLedger(domain, () => Date.now())
+  const ledger = new ResidentCredentialGrantLedger(domain, () => Date.now(), undefined, openNames)
   installCredentialAccess(ctx, ledger, reconciling)
   return { domain, ledger }
 }
@@ -66,8 +72,8 @@ function attachGrant(ctx: Context, provider: CredentialProvider, grant: Credenti
 
 /**
  * Whether this caller may use the named credential.
- * No initiating Agent is allowed. A bound resident is allowed an unmanaged name, and a managed name only with an
- * active grant.
+ * No initiating Agent is allowed. A bound resident is allowed only what the ledger permits: an open name or an active
+ * grant for the name.
  * @param ctx - caller context. `agents` and `residentBindings` are read when present.
  * @param ledger - grant rows and `allows` for those rows.
  * @param reconciling - refuses a bound resident while startup reconciliation is unfinished.
@@ -88,10 +94,7 @@ function credentialAllowed(
   }
   if (resident === undefined) return true
   if (reconciling()) return false
-  if (!ledger.manages(credential)) return true
-  const rows = ledger.grantsFor(resident).filter(row => row.credential === credential)
-  if (rows.length === 0) return false
-  return rows.some(row => ledger.allows(resident, row.id))
+  return ledger.permits(resident, credential)
 }
 
 /**

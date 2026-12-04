@@ -35,7 +35,7 @@ kind: "package-reference"
 - name: '@moonweaveai/dsh-experimental-workforce'
 ```
 
-插件需要 `storageDomain` 和 `residents`。唯一的设置项是默认关闭的 `probation`。带有其他键的 `config` 块仍可加载；插件记录一条列出这些键的警告并忽略它们。
+插件需要 `storageDomain` 和 `residents`。设置项是默认关闭的 `probation` 和默认为空的 `credentials.residentOpenNames`。带有其他键的 `config` 块仍可加载；插件记录一条列出这些键的警告并忽略它们。
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-environment'
@@ -55,6 +55,10 @@ kind: "package-reference"
 | `network` | `disabled` | 候选者环境的出站姿态：`disabled`、`strict` 或 `balanced`。 |
 | `workspacePath` | `/workspace` | 候选者 `workspace` 卷的挂载位置，必须是绝对 POSIX 路径。 |
 | `runTimeoutSeconds` | `3600` | 一次运行的最长秒数，从开始创建环境起计。 |
+
+| `credentials` 键 | 默认值 | 含义 |
+|---|---|---|
+| `residentOpenNames` | `[]` | 常驻成员无需授权即可读取的凭据名称，例如模型提供方密钥和基础设施引用。其他名称在存在有效授权之前一律拒绝。 |
 
 ### 服务
 
@@ -81,7 +85,7 @@ kind: "package-reference"
 
 没有记录的常驻成员会被放行；但如果某个未完成的已存组装创建了该成员的人设页面，则拒绝外部工作。本包没有任何代码修改记录，因此拒绝状态会一直拒绝。[常驻成员资料控制器](../resident-profile-controller/README.zh.md)的归档操作会归档常驻成员本身，包括离职记录尚未完成的成员。
 
-**凭据授权。** 台账保存在域 `workforce_credential_grant` 中。台账里有任意行（有效或已撤销）的凭据名称，常驻成员只能凭该确切名称的有效授权读取。台账从未存过的名称，以及没有发起 Agent 的调用者，不受限制。常驻成员 Session 的子智能体或分叉按该常驻成员检查。对账期间，常驻成员读取任何凭据都会被拒绝。
+**凭据授权。** 台账保存在域 `workforce_credential_grant` 中。常驻成员只能凭该确切名称的有效授权，或该名称列在 `credentials.residentOpenNames` 中，才能读取凭据；从未被任何授权提及的名称一律拒绝，已撤销的授权不授予任何权限。`ResidentCredentialGrants.permits` 为凭据提供方和 [environment-egress](../environment-egress/README.zh.md) 的常驻成员凭据网关应用该规则。没有发起 Agent 的调用者不受限制。常驻成员 Session 的子智能体或分叉按该常驻成员检查。对账期间，常驻成员读取任何凭据都会被拒绝。
 
 **撤销与对账。** `revoke` 依次撤销凭据授权、总线参与、待处理的收件箱审批、章程范围、Space 页面授权和 Space 成员身份。每一步都可重放。启动时，每条已存的 `offboarding` 记录会暂停该常驻成员的职责，并依据已存的人工审批恢复其准入围栏。该过程成功之前，准入拒绝所有常驻成员。任何失败（包括记录缺少人工审批）都会记入日志，使所有常驻成员保持被拒绝，并且不发布 `ctx.residentRevocation`。
 

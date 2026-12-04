@@ -105,11 +105,13 @@ export interface ResidentCredentialGrants {
    */
   allows(resident: ResidentId, id: CredentialGrantId): boolean
   /**
-   * Report whether any stored grant, active or revoked and for any resident, names this credential.
-   * @param credential - credential name.
-   * @returns true when the ledger manages the name; a managed name needs an active grant for its caller.
+   * Report whether a resident may read or replace a credential. A name configured as open is permitted without a
+   * grant; every other name, including one that no grant has ever named, needs an active grant for this resident.
+   * @param resident - identity asking for the credential.
+   * @param credential - credential name, matching the stored grant name.
+   * @returns true when the name is open or `resident` holds an active grant for it.
    */
-  manages(credential: string): boolean
+  permits(resident: ResidentId, credential: string): boolean
   /**
    * Mark every active grant for the resident revoked. No active grant leaves storage unchanged.
    * @param resident - identity whose active grants to revoke.
@@ -131,11 +133,13 @@ export class ResidentCredentialGrantLedger implements ResidentCredentialGrants {
    * @param domain - open credential-grant domain.
    * @param now - epoch milliseconds for `issuedAt` and `revokedAt`.
    * @param ids - mints raw id text. Omit it to use random UUID text.
+   * @param openNames - credential names residents read without a grant. Every other name is denied until granted.
    */
   constructor(
     private readonly domain: Domain<typeof credentialGrantDomainSpec>,
     private readonly now: () => number,
     private readonly ids: () => string = randomUUID,
+    private readonly openNames: ReadonlySet<string> = new Set(),
   ) {}
 
   /** @inheritdoc */
@@ -172,9 +176,10 @@ export class ResidentCredentialGrantLedger implements ResidentCredentialGrants {
   }
 
   /** @inheritdoc */
-  manages(credential: string): boolean {
+  permits(resident: ResidentId, credential: string): boolean {
+    if (this.openNames.has(credential)) return true
     for (const [, row] of this.domain.table('grants').entries()) {
-      if (row.credential === credential) return true
+      if (row.residentId === resident && row.credential === credential && row.state === 'active') return true
     }
     return false
   }

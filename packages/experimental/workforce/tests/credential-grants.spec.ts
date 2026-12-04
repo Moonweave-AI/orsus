@@ -25,14 +25,18 @@ async function ledger(ids?: () => string) {
 }
 
 describe('resident credential grants', () => {
-  it('manages a name once any grant for it exists, including a revoked one', async () => {
+  it('permits a name only to a resident holding an active grant, and an open name to every resident', async () => {
     const h = await ledger()
-    expect(h.grants.manages('vault/api')).toBe(false)
+    expect(h.grants.permits(other, 'vault/api')).toBe(false)
     await h.grants.issue(other, 'vault/api', approval)
-    expect(h.grants.manages('vault/api')).toBe(true)
-    expect(h.grants.manages('vault/other')).toBe(false)
+    expect(h.grants.permits(other, 'vault/api')).toBe(true)
+    expect(h.grants.permits(ResidentId('third'), 'vault/api')).toBe(false)
+    expect(h.grants.permits(other, 'vault/other')).toBe(false)
     await h.grants.revokeResident(other)
-    expect(h.grants.manages('vault/api')).toBe(true)
+    expect(h.grants.permits(other, 'vault/api')).toBe(false)
+    const open = new ResidentCredentialGrantLedger(h.domain, () => 1000, undefined, new Set(['provider/key']))
+    expect(open.permits(other, 'provider/key')).toBe(true)
+    expect(open.permits(other, 'vault/api')).toBe(false)
   })
 
   it('issues an active grant and refuses blank names or approvals', async () => {
