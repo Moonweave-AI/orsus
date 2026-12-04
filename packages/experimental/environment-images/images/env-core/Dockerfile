@@ -45,6 +45,9 @@ COPY --from=helper --chmod=0555 cantilune-helper /opt/cantilune/helper
 RUN sha256sum /opt/cantilune/helper | cut -d' ' -f1 > /opt/cantilune/helper.sha256 \
  && chmod 0444 /opt/cantilune/helper.sha256
 
+# The egress relay is the container's first process; the Docker provider runs it with `relayCommand`.
+COPY --chmod=0555 egress-relay.mjs /opt/cantilune/egress-relay.mjs
+
 USER agent
 WORKDIR /workspace
 CMD ["sleep", "infinity"]
