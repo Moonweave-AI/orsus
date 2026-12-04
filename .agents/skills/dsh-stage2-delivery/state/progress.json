@@ -418,6 +418,10 @@
   "S4-2": {
    "branch": "s2/S4/S4-2",
    "merged": "2026-12-04"
+  },
+  "S3-4": {
+   "branch": "s2/S3/S3-4",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
@@ -429,16 +433,20 @@
    "branch": "s2/S8/S8-5",
    "started": "2026-12-04"
   },
-  "S3-4": {
-   "branch": "s2/S3/S3-4",
-   "started": "2026-12-04"
-  },
   "S0-1-snapshots-fix-4": {
    "branch": "s2/S0/S0-1-snapshots-fix-4",
    "started": "2026-12-04"
   },
   "S8-4": {
    "branch": "s2/S8/S8-4",
+   "started": "2026-12-04"
+  },
+  "S2-5": {
+   "branch": "s2/S2/S2-5",
+   "started": "2026-12-04"
+  },
+  "S4-6": {
+   "branch": "s2/S4/S4-6",
    "started": "2026-12-04"
   }
  },
@@ -634,6 +642,36 @@
    "gate": "G-S4",
    "wp": "S4-2",
    "item": "user-model-context snapshot authored without a session (needs a recording under the D1 cap); quietHours not provided to intervention because its port has no time zone; boundary mirror refreshes every boundaryRefreshSeconds"
+  },
+  {
+   "gate": "G-S8",
+   "where": "packages/experimental/watchdog/tests/gate-g2.spec.ts",
+   "what": "gate-g2 simulated trial throws InboxDecisionInvalid: decision done no longer applies to the item kind it posts (human-inbox service.ts decision validation, likely after S8-2 action-class approvals); fails on s2/integration too",
+   "fix": "G-S8-fix-1 or fold into next watchdog/inbox fix"
+  },
+  {
+   "gate": "G-S1",
+   "where": "packages/api/terminal-controller/src/index.ts execution()",
+   "what": "reads sandboxPolicy and workingDirectory from Host ctx; bound Agents need agentPresets.serviceFor(agent, ...) like subprocess; UI terminal in a docker-bound resident opened a Host powershell lookup",
+   "fix": "G-S1-fix-5"
+  },
+  {
+   "gate": "G-S1",
+   "where": "working-directory system prompt",
+   "what": "root working-directory service still puts the Host cwd in the system prompt for environment-bound Agents",
+   "fix": "G-S1-fix-5"
+  },
+  {
+   "gate": "G-S1",
+   "where": "environment defaults",
+   "what": "a bound environment has no default /workspace volume; /workspace is read-only rootfs unless request.volumes names one",
+   "fix": "G-S1-fix-5 (Lead decision: add a default per-environment labeled volume, validated Config)"
+  },
+  {
+   "gate": "G-S1",
+   "where": "packages/experimental/environment/tests/binding.spec.ts",
+   "what": "2 oxlint no-unsafe-assignment any errors",
+   "fix": "G-S1-fix-5"
   }
  ],
  "extra": {
