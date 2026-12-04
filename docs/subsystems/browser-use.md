@@ -24,6 +24,10 @@ An attached browser remains externally owned. The provider reserves it for one S
 
 Provider shutdown stops tool admission and waits for owned work and resource cleanup before releasing the shared provider registration. Cancellation cannot undo a browser action already delivered.
 
+## Environment browser
+
+[`browser-use-env`](../../packages/experimental/browser-use-env/README.md) runs Chromium inside the environment bound to an Agent, with one browser per environment, one context per Agent, and a managed profile policy that saves no cards, addresses, or passwords. Providers in attach mode connect to the per-Agent loopback endpoint it serves; it does not register in `ctx.browserUse`, so the one-provider rule is unchanged.
+
 ## MCP initialization
 
 An MCP provider initializes one client for each live Agent created after the provider loads. The existing serial `agent/created` event awaits connection and discovery before creation or resume completes and queued input runs. The client remains with the Session across turns. Startup failure or cancellation rejects creation or resume and triggers client cleanup.
@@ -45,6 +49,36 @@ The [decision record](../../.agents/notes/implemented/architecture/2026-09-12-br
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxbrowserenvironment--browserenvironmentservice"></a>
+
+### `ctx.browserEnvironment` — `BrowserEnvironmentService`
+
+Service Definition of `ctx.browserEnvironment`.
+
+```ts cordis-catalog
+/**
+ * Open the Agent's browser endpoint. The call binds a loopback listener; Chromium starts on first use.
+ * @param agent - exact live Agent that owns the endpoint.
+ * @param signal - stops this caller waiting; the endpoint stays Agent-owned.
+ * @returns the endpoint, the same one for every call while the Agent lives.
+ * @throws BrowserEnvironmentError `BROWSER_ENV_NOT_BOUND` or `BROWSER_ENV_UNSUPPORTED` when the Agent has no isolated environment.
+ */
+open(agent: Agent, signal?: AbortSignal): Promise<BrowserEndpoint>
+
+/**
+ * Run an operation on the Agent's endpoint after its earlier operations settle; other Agents proceed independently.
+ * @param agent - exact live Agent that owns the endpoint.
+ * @param signal - cancels this operation.
+ * @param operation - work that uses the endpoint; it must keep ownership until it settles.
+ * @returns the operation's result.
+ */
+run<R>(agent: Agent, signal: AbortSignal, operation: (endpoint: BrowserEndpoint, signal: AbortSignal) => Promise<R>): Promise<R>
+```
+
+Types: [Agent](core.md)
+
+Source: [`packages/experimental/browser-use-env/src/index.ts`](../../packages/experimental/browser-use-env/src/index.ts)
 
 <a id="ctxbrowseruse--browseruseregistry"></a>
 

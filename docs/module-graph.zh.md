@@ -260,6 +260,7 @@ flowchart TD
     pkg_experimental_autonomy["experimental-autonomy"]
     pkg_experimental_badge_skill_bundle["experimental-badge-skill-bundle"]
     pkg_experimental_browser_use_chrome_devtools_mcp["experimental-browser-use-chrome-devtools-mcp"]
+    pkg_experimental_browser_use_env["experimental-browser-use-env"]
     pkg_experimental_browser_use_playwright_mcp["experimental-browser-use-playwright-mcp"]
     pkg_experimental_browser_use_runtime["experimental-browser-use-runtime"]
     pkg_experimental_browser_use_stagehand_native["experimental-browser-use-stagehand-native"]
@@ -1823,6 +1824,13 @@ flowchart TD
   pkg_experimental_workspace_comms --> pkg_space
   pkg_experimental_workspace_comms --> pkg_storage_domain
   pkg_experimental_workspace_comms --> pkg_user_questions
+  pkg_experimental_browser_use_env --> pkg_agent
+  pkg_experimental_browser_use_env --> pkg_experimental_browser_use_runtime
+  pkg_experimental_browser_use_env --> pkg_experimental_environment
+  pkg_experimental_browser_use_env --> pkg_remote_helper
+  pkg_experimental_browser_use_env --> pkg_session
+  pkg_experimental_browser_use_env --> pkg_subprocess
+  pkg_experimental_browser_use_env --> pkg_subprocess_remote_helper
   pkg_experimental_environment_apple_container --> pkg_experimental_environment
   pkg_experimental_environment_apple_container --> pkg_remote_helper
   pkg_experimental_environment_docker --> pkg_experimental_environment
@@ -2336,6 +2344,7 @@ flowchart TD
 | [`experimental-environment`](../packages/experimental/environment) | `experimental` | [`agent`](../packages/core/agent), [`commands`](../packages/interaction/commands), [`experimental-budget`](../packages/experimental/budget), [`experimental-resident`](../packages/experimental/resident), [`fs`](../packages/fs/fs), [`llm`](../packages/llm/llm), [`remote-helper`](../packages/ssh/remote-helper), [`sandbox`](../packages/sandbox/sandbox), [`session`](../packages/core/session), [`storage-domain`](../packages/storage/storage-domain), [`subprocess`](../packages/subprocess/subprocess), [`system-prompt`](../packages/core/system-prompt) |
 | [`experimental-media`](../packages/experimental/media) | `experimental` | [`agent`](../packages/core/agent), [`attachment`](../packages/attachment/attachment), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-budget`](../packages/experimental/budget), [`experimental-resident`](../packages/experimental/resident), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`storage-domain`](../packages/storage/storage-domain), [`tools`](../packages/core/tools) |
 | [`experimental-workspace-comms`](../packages/experimental/workspace-comms) | `experimental` | [`agent`](../packages/core/agent), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-resident`](../packages/experimental/resident), [`experimental-space-chat`](../packages/experimental/space-chat), [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth), [`experimental-workspace-domain`](../packages/experimental/workspace-domain), [`schedule`](../packages/schedule/schedule), [`session`](../packages/core/session), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain), [`user-questions`](../packages/interaction/user-questions) |
+| [`experimental-browser-use-env`](../packages/experimental/browser-use-env) | `experimental` | [`agent`](../packages/core/agent), [`experimental-browser-use-runtime`](../packages/experimental/browser-use-runtime), [`experimental-environment`](../packages/experimental/environment), [`remote-helper`](../packages/ssh/remote-helper), [`session`](../packages/core/session), [`subprocess`](../packages/subprocess/subprocess), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper) |
 | [`experimental-environment-apple-container`](../packages/experimental/environment-apple-container) | `experimental` | [`experimental-environment`](../packages/experimental/environment), [`remote-helper`](../packages/ssh/remote-helper) |
 | [`experimental-environment-docker`](../packages/experimental/environment-docker) | `experimental` | [`experimental-environment`](../packages/experimental/environment), [`remote-helper`](../packages/ssh/remote-helper) |
 | [`experimental-environment-images`](../packages/experimental/environment-images) | `experimental` | [`experimental-environment`](../packages/experimental/environment) |

@@ -24,6 +24,10 @@
 
 提供方关闭时先停止接收工具调用，并等待自有工作与资源清理完成，再释放共享提供方注册。取消无法撤销已交付的浏览器操作。
 
+## 环境浏览器
+
+[`browser-use-env`](../../packages/experimental/browser-use-env/README.zh.md)在 Agent 绑定的环境内运行 Chromium，每个环境一个浏览器、每个 Agent 一个上下文，并通过托管 profile 策略禁止保存银行卡、地址和密码。附加模式的提供方连接它为每个 Agent 提供的本机回环端点；它不注册到 `ctx.browserUse`，因此单一提供方规则不变。
+
 ## MCP 初始化
 
 MCP 提供方为其加载后创建的每个活动 Agent 初始化一个客户端。现有的串行 `agent/created` 事件等待连接和发现结束后，创建或恢复才完成，排队输入才开始运行。客户端跨轮次归 Session 所有。启动失败或取消会拒绝创建或恢复，并触发客户端清理。
@@ -45,6 +49,36 @@ MCP 提供方为其加载后创建的每个活动 Agent 初始化一个客户端
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxbrowserenvironment--browserenvironmentservice"></a>
+
+### `ctx.browserEnvironment` — `BrowserEnvironmentService`
+
+Service Definition of `ctx.browserEnvironment`.
+
+```ts cordis-catalog
+/**
+ * Open the Agent's browser endpoint. The call binds a loopback listener; Chromium starts on first use.
+ * @param agent - exact live Agent that owns the endpoint.
+ * @param signal - stops this caller waiting; the endpoint stays Agent-owned.
+ * @returns the endpoint, the same one for every call while the Agent lives.
+ * @throws BrowserEnvironmentError `BROWSER_ENV_NOT_BOUND` or `BROWSER_ENV_UNSUPPORTED` when the Agent has no isolated environment.
+ */
+open(agent: Agent, signal?: AbortSignal): Promise<BrowserEndpoint>
+
+/**
+ * Run an operation on the Agent's endpoint after its earlier operations settle; other Agents proceed independently.
+ * @param agent - exact live Agent that owns the endpoint.
+ * @param signal - cancels this operation.
+ * @param operation - work that uses the endpoint; it must keep ownership until it settles.
+ * @returns the operation's result.
+ */
+run<R>(agent: Agent, signal: AbortSignal, operation: (endpoint: BrowserEndpoint, signal: AbortSignal) => Promise<R>): Promise<R>
+```
+
+Types: [Agent](core.zh.md)
+
+Source: [`packages/experimental/browser-use-env/src/index.ts`](../../packages/experimental/browser-use-env/src/index.ts)
 
 <a id="ctxbrowseruse--browseruseregistry"></a>
 

@@ -59,6 +59,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-autonomy',
       '@moonweaveai/dsh-experimental-badge-skill-bundle',
       '@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp',
+      '@moonweaveai/dsh-experimental-browser-use-env',
       '@moonweaveai/dsh-experimental-browser-use-playwright-mcp',
       '@moonweaveai/dsh-experimental-browser-use-runtime',
       '@moonweaveai/dsh-experimental-browser-use-stagehand-native',
