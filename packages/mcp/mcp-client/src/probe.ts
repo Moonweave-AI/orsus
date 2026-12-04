@@ -35,6 +35,9 @@ export type McpProbeResult =
  */
 export async function testMcpServer(config: Config): Promise<McpProbeResult> {
   const started = Date.now()
+  if (config.placement === 'environment') {
+    return { ok: false, error: 'a server placed in an environment starts only for its Agent and cannot be tested from settings', durationMs: 0 }
+  }
   const client = new Client({ name: 'dsh-mcp-client-test', version: '0.0.1' }, { versionNegotiation: { mode: { pin: PINNED_PROTOCOL_VERSION } } })
   const transport = createTransport(config)
   const signal = AbortSignal.timeout(config.toolCallTimeoutMs)
