@@ -1,0 +1,209 @@
+/**
+ * Benchmark runner (`ctx.bench`): suites declare a task loader, environment image, setup script, agent preset,
+ * grader, and cost estimate; each task runs in a fresh ephemeral environment through the headless profile. Results
+ * are stored per run, task, model, and pack version with cost and duration, exported as JSON, gated against a stored
+ * baseline, and refused when the estimate exceeds the remaining cost cap.
+ * @module @moonweaveai/dsh-experimental-bench
+ */
+
+import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-experimental-environment'
+import type {} from '@moonweaveai/dsh-storage-domain'
+import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import z from '@moonweaveai/schemastery'
+import type { EgressPosture } from '@moonweaveai/dsh-experimental-environment'
+import { BenchError } from './errors.ts'
+import type { BenchRunId } from './ids.ts'
+import { openBenchResultDomain, openBenchRunDomain } from './schema.ts'
+import { BenchServiceImpl } from './service.ts'
+import { resolveSettings, type SettingsInput } from './settings.ts'
+import type { BenchService, BenchSuite, ExecPort, TaskRunner } from './types.ts'
+
+export * from './errors.ts'
+export * from './ids.ts'
+export * from './schema.ts'
+export { headlessRunner, type HeadlessRunnerOptions, type SessionHandle } from './headless.ts'
+export { resolveSettings, type BenchSettings, type SettingsInput } from './settings.ts'
+export { BenchServiceImpl, type BenchEnvironments, type BenchServiceOptions } from './service.ts'
+export type * from './types.ts'
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Benchmark runner: suites, cost-capped runs, stored results, baselines, and the regression gate. */
+    bench: BenchService
+  }
+}
+
+/** Cordis plugin name. */
+export const name = 'bench'
+
+/** Services required before `ctx.bench` mounts. */
+export const inject = ['storageDomain', 'environments']
+
+/** Deployment configuration of `@moonweaveai/dsh-experimental-bench`. */
+export interface Config {
+  /** USD the owner ledger allows bench runs to spend inside one cap window; no default, the owner sets it. */
+  costCapUsd: number
+  /** Hours a finished task's cost counts against the cap. */
+  capWindowHours: number
+  /** Largest accepted drop of the pass rate against the baseline, absolute, between 0 and 1. */
+  regressionTolerance: number
+  /** Seconds one task may last, from provisioning to the grade. */
+  taskTimeoutSeconds: number
+  /** Preference-ordered isolated provider kinds; absent uses the providers of `ctx.environments`. `host` is refused. */
+  providers: string[] | undefined
+  /** Network posture of task environments; `disabled` gives them no network. */
+  network: EgressPosture
+  /** Absolute POSIX path where the task workspace volume is mounted. */
+  workspacePath: string
+  /** Module specifiers whose default export is a suite; each loads when the plugin starts. */
+  suites: string[]
+}
+
+/** Config as written in `cordis.yml`; only `costCapUsd` is required, the other fields receive the defaults of {@link Config}. */
+export type ConfigInput = Partial<Omit<Config, 'costCapUsd'>> & Pick<Config, 'costCapUsd'>
+
+/** Largest `taskTimeoutSeconds` whose millisecond delay stays within the timer maximum. */
+export const MAX_TASK_TIMEOUT_SECONDS = Math.floor(2_147_483_647 / 1_000)
+
+/** Validated loader configuration schema. */
+export const Config: z<ConfigInput, Config> = z.object({
+  costCapUsd: z.number().min(0).required(),
+  capWindowHours: z.number().min(1 / 60).max(24 * 366).default(24),
+  regressionTolerance: z.number().min(0).max(1).default(0.03),
+  taskTimeoutSeconds: z.number().step(1).min(1).max(MAX_TASK_TIMEOUT_SECONDS).default(3600),
+  providers: z.union([z.array(z.string().min(1)), z.const(undefined)]),
+  network: z.union([z.const('disabled'), z.const('strict'), z.const('balanced')]).default('disabled'),
+  workspacePath: z.string().min(1).default('/workspace'),
+  suites: z.array(z.string().min(1)).default([]),
+})
+
+const KNOWN_CONFIG_KEYS: readonly string[] = [
+  'costCapUsd', 'capWindowHours', 'regressionTolerance', 'taskTimeoutSeconds', 'providers', 'network', 'workspacePath', 'suites',
+]
+
+/**
+ * Declare a suite in a subpath module: `export default defineSuite({ ... })`.
+ * @param suite - the suite.
+ * @returns the same suite, typed.
+ */
+export function defineSuite(suite: BenchSuite): BenchSuite {
+  return suite
+}
+
+/** Same-process dependencies accepted by {@link createBenchPlugin}. */
+export interface BenchPluginOptions {
+  /** Task runner registered at load; absent leaves runs refused until a provider calls `registerRunner`. */
+  readonly runner?: TaskRunner | undefined
+  /** Process runner behind `TaskContext.exec`; absent makes it fail with `BENCH_EXEC_MISSING`. */
+  readonly exec?: ExecPort | undefined
+  /** Clock stamping records and the cap window; defaults to `systemClock`. */
+  readonly clock?: Clock | undefined
+  /** Run id minter; defaults to a random UUID. */
+  readonly newRunId?: (() => BenchRunId) | undefined
+  /** Module loader for `suites`; defaults to dynamic `import()`. */
+  readonly importModule?: ((specifier: string) => Promise<unknown>) | undefined
+}
+
+/** Cordis plugin object providing `ctx.bench`. */
+export interface BenchPlugin {
+  /** Cordis plugin name. */
+  readonly name: typeof name
+  /** Required Cordis services. */
+  readonly inject: typeof inject
+  /** Validated configuration schema. */
+  readonly Config: typeof Config
+  /**
+   * Open the `bench_run` and `bench_result` domains, load the configured suites, and mount `ctx.bench`.
+   * @param ctx - Host Cordis context with `storageDomain` and `environments`.
+   * @param config - validated plugin configuration.
+   * @returns resolution once `ctx.bench` is provided.
+   * @throws Error when the configuration holds an unknown key or unusable settings, or a suite module fails to load
+   *   or is invalid, before `ctx.bench` mounts.
+   */
+  apply(ctx: Context, config: Config): Promise<void>
+}
+
+/* jscpd:ignore-start -- each package declares its own Cordis plugin exports; sharing them would need a new cross-package dependency. */
+/**
+ * Build the bench plugin over explicit same-process dependencies; the module itself is the plugin over the
+ * production defaults.
+ * @param options - runner, exec port, clock, run id minter, and module loader.
+ * @returns Cordis plugin object.
+ */
+export function createBenchPlugin(options: BenchPluginOptions): BenchPlugin {
+  return {
+    name,
+    inject,
+    Config,
+    apply: async (ctx, config) => {
+      await start(ctx, config, options)
+    },
+  }
+}
+
+/**
+ * Open the domains, load the configured suites, and mount `ctx.bench` with no runner; a provider registers one
+ * through `ctx.bench.registerRunner`.
+ * @param ctx - Host Cordis context with `storageDomain` and `environments`.
+ * @param config - validated plugin configuration.
+ * @returns resolution once `ctx.bench` is provided.
+ * @throws Error when the configuration holds an unknown key or unusable settings, or a suite module fails to load
+ *   or is invalid, before `ctx.bench` mounts.
+ */
+export async function apply(ctx: Context, config: Config): Promise<void> {
+  await start(ctx, config, {})
+}
+/* jscpd:ignore-end */
+
+async function loadSuite(specifier: string, importModule: (specifier: string) => Promise<unknown>): Promise<BenchSuite> {
+  let loaded: unknown
+  try {
+    loaded = await importModule(specifier)
+  } catch (error: unknown) {
+    throw new BenchError(`Suite module ${specifier} could not be loaded.`, 'BENCH_SUITE_INVALID', { cause: error })
+  }
+  if (typeof loaded !== 'object' || loaded === null || !('default' in loaded) || typeof loaded.default !== 'object' || loaded.default === null) {
+    throw new BenchError(`Suite module ${specifier} must export a suite as its default export.`, 'BENCH_SUITE_INVALID')
+  }
+  return loaded.default as BenchSuite
+}
+
+async function start(ctx: Context, config: Config, options: BenchPluginOptions): Promise<void> {
+  const unknownKey = Object.keys(config).find(key => !KNOWN_CONFIG_KEYS.includes(key))
+  if (unknownKey !== undefined) throw new Error(`bench: unknown config key "${unknownKey}"`)
+  const settings = resolveSettings(config satisfies SettingsInput)
+  const owned: { service?: BenchServiceImpl | undefined; domains: { close(): Promise<void> }[] } = { domains: [] }
+  // One disposer orders the teardown: running runs finish before the domains they write close.
+  ctx.effect(function* () {
+    yield async () => {
+      await owned.service?.dispose()
+      for (const domain of owned.domains.reverse()) await domain.close()
+    }
+  }, 'bench.lifecycle')
+  const runs = await openBenchRunDomain(ctx.storageDomain)
+  owned.domains.push(runs)
+  const results = await openBenchResultDomain(ctx.storageDomain)
+  owned.domains.push(results)
+  const service = new BenchServiceImpl({
+    runs,
+    results,
+    environments: ctx.environments,
+    settings,
+    clock: options.clock ?? systemClock,
+    exec: options.exec,
+    newRunId: options.newRunId,
+  })
+  const importModule = options.importModule ?? ((specifier: string) => import(specifier))
+  const suites: BenchSuite[] = []
+  for (const specifier of settings.suites) suites.push(await loadSuite(specifier, importModule))
+  await service.recoverInterrupted()
+  owned.service = service
+  ctx.effect(function* () {
+    for (const suite of suites) yield service.register(suite)
+    if (options.runner !== undefined) yield service.registerRunner(options.runner)
+  }, 'bench.registrations')
+  ctx.effect(function* () {
+    yield ctx.provide('bench', service)
+  }, 'bench.service')
+}
