@@ -14,6 +14,14 @@
                 defaultMaxTokens: 8192
                 reasoningEfforts: [off, low, high, max]
                 defaultReasoningEffort: high
+          - id: deepseek-official
+            name: DeepSeek
+            models:
+              - id: deepseek-v4-flash
+                contextWindow: 1000000
+                defaultMaxTokens: 8192
+                reasoningEfforts: [off, low, high, max]
+                defaultReasoningEffort: high
 
 - insert:
     - id: skill-office
