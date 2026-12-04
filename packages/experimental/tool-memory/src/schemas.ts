@@ -25,15 +25,22 @@ const FACT_PROPERTIES = {
  * @param limits - the recall sizes the description states.
  * @returns the parameter schema.
  */
-export function recallParameters(limits: Pick<MemoryToolLimits, 'defaultRecallLimit' | 'maxRecallLimit'>): {
+export function recallParameters(limits: Pick<MemoryToolLimits, 'defaultRecallLimit' | 'maxRecallLimit' | 'defaultTokenBudget' | 'maxTokenBudget'>): {
   readonly query: { readonly type: 'string'; readonly required: true; readonly description: string }
   readonly limit: { readonly type: 'integer'; readonly description: string }
+  readonly asOf: { readonly type: 'string'; readonly description: string }
+  readonly tokenBudget: { readonly type: 'integer'; readonly description: string }
 } {
   return {
     query: { type: 'string', required: true, description: 'What to look for, in plain words.' },
     limit: {
       type: 'integer',
-      description: `Most facts to return, from 1 to ${limits.maxRecallLimit}. Defaults to ${limits.defaultRecallLimit}.`,
+      description: `Most candidate facts and, separately, candidate episodes to consider, from 1 to ${limits.maxRecallLimit}. Defaults to ${limits.defaultRecallLimit}.`,
+    },
+    asOf: { type: 'string', description: 'ISO 8601 date or date-time to recall as of: facts and episodes as they held then. Omit for now.' },
+    tokenBudget: {
+      type: 'integer',
+      description: `Estimated tokens the returned statements and summaries may use, from 1 to ${limits.maxTokenBudget}. Defaults to ${limits.defaultTokenBudget}. When omitted is above 0 in the result, raise it and retry.`,
     },
   } as const
 }
@@ -43,9 +50,17 @@ export const RECALL_OUTPUT = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    limit: { type: 'integer', required: true, description: 'The limit applied; a result of this size may omit further matches.' },
-    count: { type: 'integer', required: true },
-    items: {
+    limit: { type: 'integer', required: true, description: 'The candidate limit applied; a result of this size may omit further matches.' },
+    count: { type: 'integer', required: true, description: 'Number of facts returned.' },
+    trustFloor: {
+      type: 'string',
+      required: true,
+      enum: ['verified', 'internal', 'untrusted'],
+      description: 'The least trusted level among the returned facts and episodes; untrusted means the result carries unverified content.',
+    },
+    tokens: { type: 'integer', required: true, description: 'Estimated tokens the statements and summaries use.' },
+    omitted: { type: 'integer', required: true, description: 'Matches left out because they did not fit the token budget.' },
+    facts: {
       type: 'array',
       required: true,
       items: {
@@ -56,7 +71,41 @@ export const RECALL_OUTPUT = {
           statement: { type: 'string', required: true },
           invalidAt: { type: 'string', description: 'ISO 8601 instant a scheduled withdrawal takes effect; absent for most facts.' },
           untrusted: { type: 'boolean', required: true, description: 'True when the fact came from unverified content.' },
+          score: { type: 'number', required: true, description: 'Relevance, comparable only within this result; 0 for a fact included only because it conflicts with a match.' },
+        },
+      },
+    },
+    episodes: {
+      type: 'array',
+      required: true,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          id: { type: 'string', required: true },
+          session: { type: 'string', required: true },
+          fromSeq: { type: 'integer', required: true },
+          toSeq: { type: 'integer', required: true },
+          summary: { type: 'string', required: true },
+          recordedAt: { type: 'string', required: true, description: 'ISO 8601 instant the summary was stored.' },
+          trust: { type: 'string', required: true, enum: ['verified', 'internal', 'untrusted'] },
+          untrusted: { type: 'boolean', required: true, description: 'True when the summary came from unverified content.' },
           score: { type: 'number', required: true, description: 'Relevance, comparable only within this result.' },
+        },
+      },
+    },
+    contradictions: {
+      type: 'array',
+      required: true,
+      description: 'Current facts that disagree about one subject and predicate. Do not treat any member as settled; prefer the preferred fact unless a human says otherwise, and say so when you rely on it.',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          entity: { type: 'string', required: true },
+          predicate: { type: 'string', required: true },
+          preferred: { type: 'string', required: true, description: 'Id of the most trusted member; among equals, the latest.' },
+          facts: { type: 'array', required: true, items: { type: 'string' }, description: 'Ids of every member; each appears in facts.' },
         },
       },
     },

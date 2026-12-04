@@ -1,5 +1,5 @@
 /**
- * Model tools `memory_recall`, `memory_remember`, and `memory_request_forget` over a resident's `ctx.memory`. The
+ * Model tools `memory_recall` (a compiled bundle), `memory_remember`, and `memory_request_forget` over a resident's `ctx.memory`. The
  * resident package supplies the caller's identity and the forget-request ledger through `ctx.residentMemory`.
  * @module @moonweaveai/dsh-experimental-tool-memory
  */
@@ -34,6 +34,10 @@ export interface Config {
   maxTextChars: number
   /** Most entities one remembered fact may name. */
   maxEntities: number
+  /** Estimated tokens a recall bundle may use when the call omits `tokenBudget`. */
+  defaultTokenBudget: number
+  /** Most estimated tokens one recall may request. */
+  maxTokenBudget: number
   /** Tool names whose results may support an `internal` fact when cited; any other cited result makes it `untrusted`. */
   trustedResultTools: string[]
 }
@@ -47,6 +51,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxRecallLimit: z.number().step(1).min(1).default(25),
   maxTextChars: z.number().step(1).min(1).default(1000),
   maxEntities: z.number().step(1).min(1).default(16),
+  defaultTokenBudget: z.number().step(1).min(1).default(1500),
+  maxTokenBudget: z.number().step(1).min(1).default(8000),
   trustedResultTools: z.array(String).default([]),
 })
 
@@ -54,7 +60,8 @@ export const Config: z<ConfigInput, Config> = z.object({
  * Register the three memory tools for model and PTC callers.
  * @param ctx - tool registry, memory service, and resident link.
  * @param config - validated limits.
- * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_CONFIG` when `defaultRecallLimit` exceeds `maxRecallLimit`; no tool is registered.
+ * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_CONFIG` when `defaultRecallLimit` exceeds `maxRecallLimit` or `defaultTokenBudget`
+ * exceeds `maxTokenBudget`; no tool is registered.
  */
 export function apply(ctx: Context, config: Config): void {
   assertConsistentLimits(config)
