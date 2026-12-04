@@ -1,0 +1,25 @@
+{
+  "header": { "type": "esummary", "version": "0.3" },
+  "result": {
+    "uids": ["31452104", "29301901", "99999999"],
+    "31452104": {
+      "uid": "31452104",
+      "pubdate": "2019 Aug 28",
+      "epubdate": "2019 Aug 28",
+      "source": "Nature",
+      "authors": [ { "name": "Doe J", "authtype": "Author" }, { "name": "Roe R", "authtype": "Author" } ],
+      "title": "Genome editing in plants.",
+      "fulljournalname": "Nature",
+      "articleids": [ { "idtype": "pubmed", "value": "31452104" }, { "idtype": "doi", "value": "10.1038/s41586-019-1000-0" } ]
+    },
+    "29301901": {
+      "uid": "29301901",
+      "pubdate": "2018 Jan",
+      "source": "Sci Rep",
+      "authors": [],
+      "title": "A second article",
+      "articleids": []
+    },
+    "99999999": { "uid": "99999999", "error": "cannot get document summary" }
+  }
+}

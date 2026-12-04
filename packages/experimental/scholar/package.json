@@ -1,0 +1,51 @@
+{
+  "name": "@moonweaveai/dsh-experimental-scholar",
+  "description": "Polite-pool scholarly metadata client with per-source rate limits and a durable response cache, exposed as ctx.scholar and as an MCP stdio server",
+  "version": "0.2.1-rc.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/experimental/scholar"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./mcp-server": "./lib/mcp-server.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/mcp-server.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-util-time": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~",
+    "fast-xml-parser": "5.11.1",
+    "zod": "4.4.3"
+  },
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/server": "2.2.0",
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "tsdown": "^0.15.0",
+    "typescript": "^5.8.2"
+  }
+}

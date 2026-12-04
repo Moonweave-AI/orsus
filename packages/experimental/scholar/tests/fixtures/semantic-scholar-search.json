@@ -1,0 +1,32 @@
+{
+  "total": 2,
+  "offset": 0,
+  "next": 2,
+  "data": [
+    {
+      "paperId": "204e3073870fae3d05bcbc2f6a8e263d9b72e776",
+      "url": "https://www.semanticscholar.org/paper/204e3073870fae3d05bcbc2f6a8e263d9b72e776",
+      "title": "Attention is All you Need",
+      "abstract": "The dominant sequence transduction models are based on complex recurrent or convolutional neural networks.",
+      "venue": "Neural Information Processing Systems",
+      "year": 2017,
+      "publicationDate": "2017-06-12",
+      "citationCount": 98000,
+      "externalIds": { "DOI": "10.48550/arXiv.1706.03762", "ArXiv": "1706.03762", "CorpusId": 13756489 },
+      "openAccessPdf": { "url": "https://arxiv.org/pdf/1706.03762", "status": "GREEN" },
+      "authors": [ { "authorId": "40348417", "name": "Ashish Vaswani" }, { "authorId": "1846258", "name": "Noam M. Shazeer" } ]
+    },
+    {
+      "paperId": "df2b0e26d0599ce3e70df8a9da02e51594e0e992",
+      "title": "BERT: Pre-training of Deep Bidirectional Transformers",
+      "abstract": null,
+      "venue": "",
+      "year": 2019,
+      "publicationDate": null,
+      "citationCount": 70000,
+      "externalIds": { "DOI": "10.18653/v1/N19-1423", "PubMed": null },
+      "openAccessPdf": null,
+      "authors": [ { "authorId": "39172707", "name": "Jacob Devlin" } ]
+    }
+  ]
+}

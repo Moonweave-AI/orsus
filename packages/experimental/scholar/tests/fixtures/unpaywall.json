@@ -1,0 +1,22 @@
+{
+  "doi": "10.1038/NATURE14539",
+  "doi_url": "https://doi.org/10.1038/nature14539",
+  "title": "Deep learning",
+  "genre": "journal-article",
+  "is_oa": true,
+  "oa_status": "green",
+  "has_repository_copy": true,
+  "best_oa_location": {
+    "url": "https://hal.science/hal-01234567",
+    "url_for_pdf": "https://hal.science/hal-01234567/document",
+    "url_for_landing_page": "https://hal.science/hal-01234567",
+    "license": "cc-by",
+    "version": "acceptedVersion",
+    "host_type": "repository"
+  },
+  "oa_locations": [
+    { "url": "https://hal.science/hal-01234567", "url_for_pdf": "https://hal.science/hal-01234567/document", "license": "cc-by", "version": "acceptedVersion", "host_type": "repository" },
+    { "url": null, "url_for_pdf": "https://example.org/direct.pdf", "license": null, "version": "publishedVersion", "host_type": "publisher" },
+    { "url": null, "url_for_pdf": null, "license": null, "version": null, "host_type": "repository" }
+  ]
+}

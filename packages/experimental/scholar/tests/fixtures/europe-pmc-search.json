@@ -1,0 +1,36 @@
+{
+  "version": "6.9",
+  "hitCount": 2,
+  "request": { "queryString": "crispr", "resultType": "core", "pageSize": 2 },
+  "resultList": {
+    "result": [
+      {
+        "id": "28410191",
+        "source": "MED",
+        "pmid": "28410191",
+        "doi": "10.1016/j.cell.2017.03.023",
+        "title": "CRISPR-Cas9 genome editing in human cells.",
+        "authorString": "Doe J, Roe R, Poe P.",
+        "journalTitle": "Cell",
+        "pubYear": "2017",
+        "firstPublicationDate": "2017-04-13",
+        "abstractText": "<h4>Background</h4> Genome editing with <i>CRISPR</i> is described.",
+        "citedByCount": 321,
+        "isOpenAccess": "Y",
+        "fullTextUrlList": {
+          "fullTextUrl": [
+            { "availability": "Subscription required", "documentStyle": "doi", "site": "DOI", "url": "https://doi.org/10.1016/j.cell.2017.03.023" },
+            { "availability": "Open access", "documentStyle": "pdf", "site": "Europe_PMC", "url": "https://europepmc.org/articles/PMC5000001?pdf=render" }
+          ]
+        }
+      },
+      {
+        "id": "PPR100001",
+        "source": "PPR",
+        "title": "A preprint without authors or date",
+        "authorString": "",
+        "isOpenAccess": "N"
+      }
+    ]
+  }
+}

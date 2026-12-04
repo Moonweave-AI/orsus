@@ -1,0 +1,13 @@
+{
+  "id": "https://openalex.org/W2963403868",
+  "doi": "https://doi.org/10.48550/arxiv.1706.03762",
+  "title": "Attention Is All You Need",
+  "display_name": "Attention Is All You Need",
+  "publication_year": 2017,
+  "publication_date": "2017-06-12",
+  "primary_location": { "source": { "display_name": "arXiv (Cornell University)" } },
+  "open_access": { "is_oa": true, "oa_url": "https://arxiv.org/pdf/1706.03762" },
+  "authorships": [ { "author": { "display_name": "Ashish Vaswani" } } ],
+  "cited_by_count": 105000,
+  "abstract_inverted_index": { "Attention": [0], "works.": [1] }
+}
