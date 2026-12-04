@@ -24,6 +24,16 @@ import type {
   RoleRef, ScopeGrant, ScopeRef, SkillRef, TopicKeyRule, TriggerSpec,
 } from './types.ts'
 
+function isTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone })
+    return true
+  } catch (_error: unknown) {
+    // Intl throws RangeError for an unknown zone; the refinement reports it as invalid.
+    return false
+  }
+}
+
 const residentId = z.string().min(1).transform(value => ResidentId(value))
 const epochMs = z.number().int().nonnegative()
 const count = z.number().int().nonnegative()
@@ -139,7 +149,30 @@ export const environmentSectionSchema = z.strictObject({
   request: environmentRequestSchema.optional(),
 })
 
+const clockTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u, 'expected HH:MM on a 24-hour clock')
+
+const heartbeatWindow = z.strictObject({ start: clockTime, end: clockTime }).refine(
+  window => window.start !== window.end,
+  { message: 'a window must not start and end at the same time', path: ['end'] },
+)
+
+/** Stored charter `heartbeat` section. */
+export const heartbeatSectionSchema = z.strictObject({
+  intervalMinutes: z.number().int().min(1).optional(),
+  jitterMinutes: z.number().int().min(0).optional(),
+  timeZone: z.string().min(1).refine(isTimeZone, { message: 'expected an IANA time zone' }).optional(),
+  activeHours: heartbeatWindow.optional(),
+  quietHours: z.array(heartbeatWindow).max(8).optional(),
+  checklist: z.array(z.string().trim().min(1).max(280)).max(24).optional(),
+  idleBudgetShare: z.number().min(0).max(1).optional(),
+}).refine(
+  section => section.intervalMinutes === undefined || section.jitterMinutes === undefined
+    || section.jitterMinutes < section.intervalMinutes,
+  { message: 'jitterMinutes must be below intervalMinutes', path: ['jitterMinutes'] },
+)
+
 const charterFields = z.strictObject({
+  heartbeat: heartbeatSectionSchema.optional(),
   environment: environmentSectionSchema.optional(),
   capabilities: agentCapabilityConfigSchema.optional(),
   role: roleRef.optional(),
@@ -268,7 +301,7 @@ export function charterRevisionKey(id: ResidentId, revision: number): string {
  */
 export const residentDomainSpec = defineDomain({
   name: 'resident',
-  version: 5,
+  version: 6,
   tables: {
     residents: domainTable<ResidentId, ResidentRecord>(residentRecordSchema),
     admission_freezes: domainTable<ResidentId, string>(z.string().min(1)),
