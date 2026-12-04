@@ -103,6 +103,12 @@ export const inboxItemSchema: z.ZodType<HumanInboxItem> = z.object({
   }).optional(),
   actions: z.array(inboxActionSchema).optional(),
   mirrored: z.boolean().optional(),
+  continuation: z.object({
+    activationId: z.string().min(1),
+    argumentsHash: z.string().regex(/^[0-9a-f]{64}$/u),
+    validUntil: epochMs.optional(),
+    consumedAt: epochMs.optional(),
+  }).optional(),
 })
 
 /** Schema of a stored {@link InboxAuditEntry}. */

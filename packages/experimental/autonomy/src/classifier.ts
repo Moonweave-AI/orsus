@@ -5,7 +5,8 @@
  */
 
 import { isAbsolute, relative, resolve, sep } from 'node:path'
-import type { ActionClass, ActionClassification, ClassifierCall, ToolClassifier } from './types.ts'
+import { stage2ClassOf } from './action-classes.ts'
+import type { ActionClass, ActionClassification, AutonomyActionClass, ClassifierCall, ToolClassifier } from './types.ts'
 
 /** Tools that only observe. */
 const READ_TOOLS: ReadonlySet<string> = new Set(['read', 'read_image', 'grep', 'glob', 'web_search', 'web_fetch'])
@@ -72,7 +73,7 @@ function classifyWrite(what: string, path: string | undefined, roots: readonly s
 
 /** Ordered classifiers and declarations behind `ctx.autonomy.classify`. */
 export class ActionClassifier {
-  private readonly declared = new Map<string, { readonly actionClass: ActionClass }>()
+  private readonly declared = new Map<string, { readonly actionClass: AutonomyActionClass }>()
   private readonly classifiers: { readonly classify: ToolClassifier }[] = []
   private readonly mergeDeploy: readonly RegExp[]
 
@@ -87,7 +88,7 @@ export class ActionClassifier {
    * @param actionClass - its class.
    * @returns a disposer that removes the declaration if it is still the current one.
    */
-  declare(toolName: string, actionClass: ActionClass): () => void {
+  declare(toolName: string, actionClass: AutonomyActionClass): () => void {
     const entry = { actionClass }
     this.declared.set(toolName, entry)
     return () => {
@@ -121,7 +122,7 @@ export class ActionClassifier {
       const found = classify(call)
       if (found !== undefined) return found
     }
-    const declared = this.declared.get(call.toolName)?.actionClass
+    const declared = this.declared.get(call.toolName)?.actionClass ?? stage2ClassOf(call.toolName, call.input)
     return declared === undefined ? builtIn : { kind: 'class', actionClass: declared }
   }
 

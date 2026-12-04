@@ -852,7 +852,8 @@ describe('plugin wiring', () => {
     expect(moduleAsPlugin.name).toBe('human-inbox')
     expect(moduleAsPlugin.inject).toEqual(['storageDomain', 'residents', 'residentBindings'])
     expect(Config({})).toEqual({
-      urgencyPhrases: [...DEFAULT_URGENCY_PHRASES], approvalTtlMinutes: 1440, expirySweepSeconds: 30, fallbackApprovers: [],
+      urgencyPhrases: [...DEFAULT_URGENCY_PHRASES], approvalTtlMinutes: 1440, expirySweepSeconds: 30,
+      continuationGrantMinutes: 60, fallbackApprovers: [],
     })
     expect(inboxItemDomainSpec.name).toBe('inbox_item')
     expect(Object.keys(inboxItemDomainSpec.tables)).toEqual(['items', 'inbox_audit'])

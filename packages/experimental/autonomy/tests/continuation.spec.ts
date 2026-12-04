@@ -1,0 +1,194 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import type { UserMessage } from '@moonweaveai/dsh-llm'
+import ApprovalService from '@moonweaveai/dsh-user-approval'
+import { createHumanInboxPlugin, Config as InboxConfig } from '@moonweaveai/dsh-experimental-human-inbox'
+import type { HumanInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
+import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import { DutyId, agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
+
+const alice = { kind: 'human' as const, principal: 'alice' }
+const CHANGE = { action: 'request_change', memoryMiB: 4096 }
+
+interface Rig {
+  readonly host: Host
+  readonly inbox: Context['humanInbox']
+  readonly clock: FakeClock
+  /** Messages the fake live agent received as follow-ups. */
+  readonly followups: UserMessage[]
+}
+
+/** Boot autonomy over the real human inbox on shared storage, so a second boot is a Host restart. */
+async function rig(media: MemoryStorageMedia, grantMinutes = 60): Promise<Rig> {
+  const clock = createFakeClock(new Date('2026-11-13T09:00:00.000Z'))
+  const followups: UserMessage[] = []
+  const host = await boot({ fallbackApprovers: ['alice'] }, ['environment', 'campaign'], 'native', async (ctx) => {
+    await mountMemoryStorageDomain(ctx, { media })
+    await ctx.plugin(ApprovalService, { policy: 'ask' })
+    const residents: Pick<ResidentService, 'get'> = {
+      get: id => ({
+        id, name: 'Ada', state: 'active', charterRevision: 1, createdAt: 1,
+        charter: { ...charter({}, id), escalation: [{ kind: 'human' as const, principal: 'alice' }] },
+      }),
+    }
+    ctx.provide('residents', residents as ResidentService)
+    await ctx.plugin(createHumanInboxPlugin({ clock }), InboxConfig({ continuationGrantMinutes: grantMinutes }))
+  }, media)
+  return { host, inbox: host.ctx.humanInbox, clock, followups }
+}
+
+/** A resident Session whose open turn belongs to a duty, so no human waits on it. */
+function heartbeatTurn(host: Host, id = 's1'): Agent {
+  const agent = agentOf(id, host.ctx)
+  host.bind(agent, charter({ workforce: 4, 'merge-deploy': 4, 'write-domain': 4 }))
+  agent.session.append('turn/start', { turn: 1 })
+  host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'internal')
+  host.service.applyTriggerLimits?.(agent.session, { dutyId: DutyId('heartbeat'), dutyAutonomy: 4, autonomyCap: 4, budgetCap: 1_000_000 })
+  return agent
+}
+
+function itemsOf(rig: Rig): readonly HumanInboxItem[] {
+  return rig.inbox.list('alice', undefined, { limit: 50 }).items
+}
+
+describe('inbox continuations of unattended activations', () => {
+  it('suspends a sensitive call, then runs it exactly once after the approval', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const agent = heartbeatTurn(r.host)
+    const first = await r.host.run(agent, 'environment', CHANGE)
+    expect(first.error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    expect(r.host.calls).toEqual([])
+    const [item] = itemsOf(r)
+    expect(item).toMatchObject({ kind: 'approval', state: 'open', toolCall: { toolName: 'environment', freshApproval: true } })
+    expect(item?.continuation?.activationId.startsWith(`${agent.id}#`)).toBe(true)
+    expect(textOf(first)).toContain(item!.id)
+
+    // The identical call asked again while the item is open returns the same item.
+    expect(textOf(await r.host.run(agent, 'environment', CHANGE))).toContain(item!.id)
+    expect(itemsOf(r)).toHaveLength(1)
+
+    await r.inbox.decide(item!.id, 'approved', alice)
+    const [run, again] = await Promise.all([r.host.run(agent, 'environment', CHANGE), r.host.run(agent, 'environment', CHANGE)])
+    const codes = [run.error?.info?.code, again.error?.info?.code].sort()
+    expect(codes).toEqual([undefined, 'AUTONOMY_SUSPENDED'].sort())
+    expect(r.host.calls).toEqual(['environment'])
+    expect((await r.host.run(agent, 'environment', CHANGE)).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    expect(r.host.calls).toEqual(['environment'])
+  })
+
+  it('does not admit a changed argument', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const agent = heartbeatTurn(r.host)
+    await r.host.run(agent, 'environment', CHANGE)
+    await r.inbox.decide(itemsOf(r)[0]!.id, 'approved', alice)
+    const widened = await r.host.run(agent, 'environment', { ...CHANGE, memoryMiB: 65536 })
+    expect(widened.error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    expect(r.host.calls).toEqual([])
+    expect(itemsOf(r)).toHaveLength(2)
+  })
+
+  it('closes on a rejection and on expiry', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const agent = heartbeatTurn(r.host)
+    await r.host.run(agent, 'environment', CHANGE)
+    await r.inbox.decide(itemsOf(r)[0]!.id, 'rejected', alice)
+    expect((await r.host.run(agent, 'environment', CHANGE)).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    const open = itemsOf(r).find(item => item.state === 'open')!
+    await r.clock.advance(25 * 60 * 60_000)
+    await vi.waitFor(() => { expect(r.inbox.get(open.id)?.state).toBe('expired') })
+    expect(r.host.calls).toEqual([])
+  })
+
+  it('lets an approval lapse unused after the grant window', async () => {
+    const r = await rig(new MemoryStorageMedia(), 30)
+    const agent = heartbeatTurn(r.host)
+    await r.host.run(agent, 'environment', CHANGE)
+    await r.inbox.decide(itemsOf(r)[0]!.id, 'approved', alice)
+    await r.clock.advance(31 * 60_000)
+    expect((await r.host.run(agent, 'environment', CHANGE)).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    expect(r.host.calls).toEqual([])
+  })
+
+  it('suspends an L1 call of the activation instead of drafting it, and runs it once after approval', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const agent = agentOf('s2', r.host.ctx)
+    r.host.bind(agent, charter({ 'external-send': 1 }))
+    agent.session.append('turn/start', { turn: 1 })
+    r.host.service.noteInput(agent.session, turnToken(r.host.service, agent.session), 'internal')
+    r.host.service.applyTriggerLimits?.(agent.session, { dutyId: DutyId('heartbeat'), dutyAutonomy: 4, autonomyCap: 4, budgetCap: 1_000_000 })
+    expect((await r.host.run(agent, 'mcp_send', { to: 'x' })).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    expect(r.inbox.list('alice', 'drafts', { limit: 5 }).total).toBe(0)
+    await r.inbox.decide(itemsOf(r)[0]!.id, 'approved', alice)
+    expect((await r.host.run(agent, 'mcp_send', { to: 'x' })).isError).toBe(false)
+    expect((await r.host.run(agent, 'mcp_send', { to: 'x' })).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    expect(r.host.calls).toEqual(['mcp_send'])
+  })
+
+  it('runs the approved call once on a restarted Host', async () => {
+    const media = new MemoryStorageMedia()
+    const before = await rig(media)
+    const agent = heartbeatTurn(before.host)
+    await before.host.run(agent, 'environment', CHANGE)
+    const id = itemsOf(before)[0]!.id
+    await before.host.ctx.fiber.dispose()
+
+    const after = await rig(media)
+    expect(after.inbox.get(id)).toMatchObject({ state: 'open' })
+    await after.inbox.decide(id, 'approved', alice)
+    const resumed = heartbeatTurn(after.host)
+    expect((await after.host.run(resumed, 'environment', CHANGE)).isError).toBe(false)
+    expect((await after.host.run(resumed, 'environment', CHANGE)).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    expect(after.host.calls).toEqual(['environment'])
+    expect(before.host.calls).toEqual([])
+  })
+
+  it('wakes the suspended thread when the approval lands', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const agent = heartbeatTurn(r.host)
+    const live: Pick<Agent, 'status' | 'session' | 'followup'> = {
+      status: 'idle', session: agent.session, followup: (message) => { r.followups.push(message) },
+    }
+    r.host.ctx.provide('agents' as 'sessions', { get: () => live } as never)
+    await r.host.run(agent, 'environment', CHANGE)
+    const id = itemsOf(r)[0]!.id
+    agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    await r.inbox.decide(id, 'approved', alice)
+    await vi.waitFor(() => { expect(r.followups).toHaveLength(1) })
+    expect(JSON.stringify(r.followups[0]?.content)).toContain('Repeat the approved')
+  })
+
+  it('never creates a continuation for a foreground approval', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const agent = agentOf('fg', r.host.ctx)
+    r.host.bind(agent, charter({ workforce: 4 }))
+    agent.session.append('turn/start', { turn: 1 })
+    r.host.service.noteInput(agent.session, turnToken(r.host.service, agent.session), 'verified')
+    const pending = r.host.run(agent, 'environment', CHANGE)
+    await vi.waitFor(() => { expect(itemsOf(r)).toHaveLength(1) })
+    expect(itemsOf(r)[0]?.continuation).toBeUndefined()
+    await r.inbox.decide(itemsOf(r)[0]!.id, 'approved', alice)
+    expect((await pending).isError).toBe(false)
+    expect(r.host.calls).toEqual(['environment'])
+  })
+})
+
+describe('action classes', () => {
+  it('never runs a never class, whatever the level or an approval', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    r.host.service.declare('wire_money', 'payment')
+    r.host.ctx.tools.register({
+      name: 'wire_money', description: 'x', parameters: {}, output: { schema: { type: 'string' }, render: () => [] },
+      execute: () => { r.host.calls.push('wire_money'); return Promise.resolve('ran') },
+    })
+    const agent = agentOf('n1', r.host.ctx)
+    r.host.bind(agent, charter({ workforce: 4, 'external-send': 4, spend: 4 }))
+    agent.session.append('turn/start', { turn: 1 })
+    r.host.service.noteInput(agent.session, turnToken(r.host.service, agent.session), 'verified')
+    const result = await r.host.run(agent, 'wire_money')
+    expect(result.error?.info?.code).toBe('AUTONOMY_NEVER_CLASS')
+    expect(itemsOf(r)).toHaveLength(0)
+    expect(r.host.calls).toEqual([])
+  })
+})

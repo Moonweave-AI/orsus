@@ -8,7 +8,9 @@ import type { HumanInboxService, InboxItemId } from '@moonweaveai/dsh-experiment
 import type { PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { SessionId } from '@moonweaveai/dsh-session/types'
 import { AutonomyNoRecipient } from './errors.ts'
-import { AutonomyDraftId, MEMORY_CONFIRMATION_SECTION, type AutonomyActionRecord, type AutonomyInboxPort } from './types.ts'
+import {
+  AutonomyDraftId, MEMORY_CONFIRMATION_SECTION, type AutonomyActionRecord, type AutonomyContinuationPort, type AutonomyInboxPort,
+} from './types.ts'
 
 /**
  * Human recipients of a resident's escalations.
@@ -29,19 +31,76 @@ function describe(record: AutonomyActionRecord, maxArgumentChars: number): { rea
   return { title: record.toolName, body: lines.join('\n') }
 }
 
+/** Settings of the continuation items the inbox port posts. */
+export interface ContinuationItemOptions {
+  /** Epoch milliseconds now. */
+  readonly now: () => number
+  /** Milliseconds an unanswered continuation item stays open before it expires. */
+  readonly ttlMs: number
+}
+
+/**
+ * Hold suspended activations as inbox items and admit their approved calls once.
+ * @param inbox - the inbox service; a provider without durable continuations yields no port.
+ * @param recipientsOf - human recipients of a resident, failing when it has none.
+ * @param options - clock and item lifetime.
+ * @returns the continuation port, or undefined when the inbox cannot hold continuations.
+ */
+function createContinuationPort(
+  inbox: Pick<HumanInboxService, 'suspendToolCall' | 'consumeContinuation'>,
+  recipientsOf: (resident: ResidentId) => readonly PrincipalId[],
+  options: ContinuationItemOptions,
+): AutonomyContinuationPort | undefined {
+  const { suspendToolCall, consumeContinuation } = inbox
+  if (suspendToolCall === undefined || consumeContinuation === undefined) return undefined
+  return {
+    async suspend(suspension) {
+      const item = await suspendToolCall.call(inbox, {
+        item: {
+          kind: 'approval',
+          to: recipientsOf(suspension.residentId),
+          from: { kind: 'agent', resident: suspension.residentId },
+          title: `Approve ${suspension.toolName}`,
+          body: suspension.reason,
+          basis: { trigger: `activation ${suspension.activation.id}` },
+          section: 'approvals',
+          expiresAt: options.now() + options.ttlMs,
+        },
+        activationId: suspension.activation.id,
+        call: {
+          sessionId: SessionId(suspension.session), callId: suspension.callId, toolName: suspension.toolName,
+          arguments: suspension.arguments, ...suspension.pluginId === undefined ? {} : { pluginId: suspension.pluginId },
+          ...suspension.freshApproval ? { freshApproval: true } : {},
+        },
+      })
+      return item.id
+    },
+    async consume(query) {
+      const item = await consumeContinuation.call(inbox, {
+        sessionId: SessionId(query.session), toolName: query.toolName, argumentsHash: query.argumentsHash,
+      })
+      const decision = item?.decision
+      if (item === undefined || decision === undefined || decision.by.kind !== 'human') return undefined
+      return { scope: decision.scope ?? 'once', by: decision.by.principal, itemId: item.id, at: decision.at }
+    },
+  }
+}
+
 /**
  * Post autonomy drafts and reports through the real human inbox.
  * @param inbox - the inbox service.
  * @param recipients - human recipients of the resident.
  * @param fallback - recipients used when the charter names no human.
  * @param maxArgumentChars - longest argument JSON text stored in a body.
+ * @param continuation - clock and lifetime of continuation items.
  * @returns the operations autonomy registers.
  */
 export function createHumanInboxPort(
-  inbox: Pick<HumanInboxService, 'post' | 'get' | 'describeToolApproval'>,
+  inbox: Pick<HumanInboxService, 'post' | 'get' | 'describeToolApproval' | 'suspendToolCall' | 'consumeContinuation'>,
   recipients: RecipientLookup,
   fallback: readonly PrincipalId[],
   maxArgumentChars: number,
+  continuation: ContinuationItemOptions,
 ): AutonomyInboxPort {
   const openDrafts = new Map<string, InboxItemId>()
   const recipientsOf = (resident: ResidentId): readonly PrincipalId[] => {
@@ -52,6 +111,7 @@ export function createHumanInboxPort(
   }
   const to = (record: AutonomyActionRecord): readonly PrincipalId[] => recipientsOf(record.residentId)
   return {
+    continuations: createContinuationPort(inbox, recipientsOf, continuation),
     describeApproval: detail => inbox.describeToolApproval(detail),
     async postMemoryConfirmation(request) {
       const item = await inbox.post({

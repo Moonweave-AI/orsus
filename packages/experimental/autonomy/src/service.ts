@@ -12,14 +12,17 @@ import { AUTONOMY_CAPS } from '@moonweaveai/dsh-experimental-resident'
 import { lastAssistantStreamChunk } from '@moonweaveai/dsh-llm/assistant-stream'
 import { approvalScopesOf } from './allowance-scope.ts'
 import type { ApprovalScope } from './allowance-types.ts'
+import { STAGE2_ACTION_POLICIES, isStage2ActionClass, type ActionClassPolicy, type Stage2ActionClass } from './action-classes.ts'
 import { ActionClassifier, DEFAULT_ACTION_CLASS } from './classifier.ts'
 import { inputTrustOf } from './input-trust.ts'
 import type { AutonomyCapRecord } from './caps-types.ts'
 import {
-  AutonomyInboxConflict, AutonomyMemoryConfirmationConflict, AutonomyMemoryConfirmationUnavailable, AutonomyMemoryConfirmationUnhandled,
+  AutonomyInboxConflict, AutonomyNeverClassChanged, AutonomyMemoryConfirmationConflict, AutonomyMemoryConfirmationUnavailable,
+  AutonomyMemoryConfirmationUnhandled,
 } from './errors.ts'
 import type {
-  ActionClass, ActionClassification, AutonomyEvaluation, AutonomyInboxPort, AutonomyLevel, AutonomyService, AutonomyTurnToken,
+  ActionClass, ActionClassification, AutonomyActionClass, AutonomyActivation, AutonomyEvaluation, AutonomyInboxPort, AutonomyLevel,
+  AutonomyService, AutonomyTurnToken,
   ExternalAutonomyDecision, ExternalAutonomyInput, InboxItemId, InputTrust, MemoryConfirmation, MemoryConfirmationHandler,
   MemoryConfirmationRequest, SinkAsk, ToolClassifier, TriggerLimitInput, TurnAutonomy, WriteScopeResolver,
 } from './types.ts'
@@ -61,6 +64,8 @@ function strictest(
 }
 
 interface SessionAutonomy {
+  /** Log position of the `turn/start` event that opened the turn. */
+  readonly startSeq: SessionSeq
   readonly token: AutonomyTurnToken
   observedSeq: SessionSeq
   readonly limits?: TurnAutonomy | undefined
@@ -111,9 +116,39 @@ export class AutonomyServiceImpl implements AutonomyService {
   private readonly sinkGates: { readonly ask: (exec: ToolExecution) => SinkAsk | undefined }[] = []
   private readonly sinkApprovals = new WeakSet<ToolExecution>()
 
+  private readonly policies = new Map<Stage2ActionClass, ActionClassPolicy>()
+
   /** @inheritdoc */
-  declare(toolName: string, actionClass: ActionClass): () => void {
+  declare(toolName: string, actionClass: AutonomyActionClass): () => void {
     return this.classifier.declare(toolName, actionClass)
+  }
+
+  /** @inheritdoc */
+  registerActionClass(actionClass: Stage2ActionClass, policy: ActionClassPolicy): () => void {
+    if (STAGE2_ACTION_POLICIES[actionClass].kind === 'never' && policy.kind !== 'never') throw new AutonomyNeverClassChanged(actionClass)
+    const previous = this.policies.get(actionClass)
+    this.policies.set(actionClass, policy)
+    return () => {
+      if (this.policies.get(actionClass) !== policy) return
+      if (previous === undefined) this.policies.delete(actionClass)
+      else this.policies.set(actionClass, previous)
+    }
+  }
+
+  /** @inheritdoc */
+  actionClassPolicy(actionClass: AutonomyActionClass): ActionClassPolicy {
+    if (!isStage2ActionClass(actionClass)) return { kind: 'routine', charterClass: actionClass }
+    return this.policies.get(actionClass)
+      ?? (STAGE2_ACTION_POLICIES[actionClass].kind === 'never' ? STAGE2_ACTION_POLICIES[actionClass] : { kind: 'sensitive', charterClass: 'workforce' })
+  }
+
+  /** @inheritdoc */
+  activationOf(session: Session): AutonomyActivation | undefined {
+    const state = this.current(session)
+    const dutyId = state?.limits?.duty?.id
+    return state === null || state === undefined || dutyId === undefined
+      ? undefined
+      : { id: `${session.id}#${String(state.startSeq)}`, dutyId }
   }
 
   /** @inheritdoc */
@@ -192,9 +227,10 @@ export class AutonomyServiceImpl implements AutonomyService {
   /** An attested write keeps its declared class, and never the `read` class that a name alone could suggest. */
   private classifyEffect(
     agent: Agent, toolName: string, input: unknown, charter: Charter, effect: ToolEffect | undefined, tool?: Readonly<ToolDefinition>,
+    precomputed?: ActionClassification,
   ): ActionClassification {
     if (effect === 'read') return { kind: 'class', actionClass: 'read' }
-    const classified = this.classify(agent, toolName, input, charter, tool)
+    const classified = precomputed ?? this.classify(agent, toolName, input, charter, tool)
     return effect === 'write' && classified.kind === 'class' && classified.actionClass === 'read'
       ? { kind: 'class', actionClass: DEFAULT_ACTION_CLASS }
       : classified
@@ -211,6 +247,7 @@ export class AutonomyServiceImpl implements AutonomyService {
       const inheritedVerified = session.header.parentSession !== undefined && this.hasVerifiedAncestor(session)
       this.sessions.set(session, {
         token: Symbol() as AutonomyTurnToken,
+        startSeq: event.seq,
         observedSeq: event.seq,
         verified: inheritedVerified,
         byPrompt: false,
@@ -444,8 +481,9 @@ export class AutonomyServiceImpl implements AutonomyService {
   /** @inheritdoc */
   evaluate(
     agent: Agent, toolName: string, input: unknown, charter: Charter, effect?: ToolEffect, tool?: Readonly<ToolDefinition>,
+    classified?: ActionClassification,
   ): AutonomyEvaluation {
-    const classification = this.classifyEffect(agent, toolName, input, charter, effect, tool)
+    const classification = this.classifyEffect(agent, toolName, input, charter, effect, tool, classified)
     return this.levels(agent, classification, classification.actionClass, charter, true)
   }
 
@@ -471,12 +509,13 @@ export class AutonomyServiceImpl implements AutonomyService {
   }
 
   private levels(
-    agent: Agent, classification: ActionClassification, actionClass: ActionClass, charter: Charter, limitUntrusted: boolean,
+    agent: Agent, classification: ActionClassification, actionClass: AutonomyActionClass, charter: Charter, limitUntrusted: boolean,
   ): AutonomyEvaluation {
     const state = this.current(agent.session)
     const turn = state?.limits
     const untrusted = this.untrustedTurn(agent.session, state)
-    const charterLevel = charter.autonomy[actionClass]
+    const charterClass = this.actionClassPolicy(actionClass).charterClass
+    const charterLevel: AutonomyLevel = charterClass === undefined ? 0 : charter.autonomy[charterClass]
     const capLevel = this.capOf(charter.residentId)?.level
     return {
       available: state !== null,

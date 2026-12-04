@@ -8,14 +8,17 @@
 import type { Branded } from '@moonweaveai/dsh-brand'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Session, SessionId } from '@moonweaveai/dsh-session'
+import type { ToolCallId } from '@moonweaveai/dsh-llm/brand'
 import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/dsh-tools'
 import type { InboxBasis, InboxItemId, ToolApprovalDetail } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import type { ApprovalScope } from './allowance-types.ts'
+import type { ActionClassPolicy, AutonomyActionClass, Stage2ActionClass } from './action-classes.ts'
 import type {
   ActionClass, AutonomyLevel, Charter, DutyId, PrincipalId, ResidentId,
 } from '@moonweaveai/dsh-experimental-resident/types'
 
 export * from './allowance-types.ts'
+export type { ActionClassKind, ActionClassPolicy, AutonomyActionClass, Stage2ActionClass } from './action-classes.ts'
 export { ACTION_CLASSES } from '@moonweaveai/dsh-experimental-resident/types'
 export type { ActionClass, AutonomyLevel, DutyId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 export type { InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox/types'
@@ -49,7 +52,7 @@ export interface ScopeViolation {
 
 /** The class of a call, or a scope violation that no level can override. */
 export type ActionClassification =
-  | { readonly kind: 'class'; readonly actionClass: ActionClass }
+  | { readonly kind: 'class'; readonly actionClass: AutonomyActionClass }
   | ScopeViolation
 
 /** What a classifier sees of one call. */
@@ -188,7 +191,7 @@ export interface AutonomyActionRecord {
   /** Tool name. */
   readonly toolName: string
   /** Class the call resolved to. */
-  readonly actionClass: ActionClass
+  readonly actionClass: AutonomyActionClass
   /** Level that applied. */
   readonly level: AutonomyLevel
   /** The model's arguments, kept so a human can run or edit the action. */
@@ -232,6 +235,51 @@ export type MemoryConfirmationHandler = (confirmation: MemoryConfirmation) => Pr
 /** Inbox section of memory confirmation items; the human inbox applies its approver and urgency rules to them. */
 export { MEMORY_CONFIRMATION_SECTION } from '@moonweaveai/dsh-experimental-human-inbox/types'
 
+/** An unattended activation: a turn that a duty trigger started, with no human waiting on it. */
+export interface AutonomyActivation {
+  /** Stable identity: the Session and the log position of the turn start. */
+  readonly id: string
+  /** Duty the turn runs for. */
+  readonly dutyId: DutyId
+}
+
+/** What the gate hands the inbox to hold a suspended activation. */
+export interface AutonomySuspension {
+  readonly residentId: ResidentId
+  readonly activation: AutonomyActivation
+  readonly toolName: string
+  readonly callId: ToolCallId
+  /** Complete JSON text of the call's arguments. */
+  readonly arguments: string
+  readonly pluginId?: string | undefined
+  /** True when the call needs a decision of its own, so approving stores no allowance. */
+  readonly freshApproval?: boolean | undefined
+  /** Class the call resolved to. */
+  readonly actionClass: AutonomyActionClass
+  /** Why the call needs a decision. */
+  readonly reason: string
+  /** Session of the call. */
+  readonly session: SessionId
+}
+
+/** Durable approvals for unattended activations. */
+export interface AutonomyContinuationPort {
+  /**
+   * Hold the call for a human decision.
+   * @param suspension - the activation and call.
+   * @returns the id of the open approval item; the same id while an identical call is already held.
+   */
+  suspend(suspension: AutonomySuspension): Promise<InboxItemId>
+  /**
+   * Admit a call once through an approved continuation.
+   * @param query - Session, tool, and hash of the arguments JSON text.
+   * @returns the approval decision that admitted it, or undefined when none applies.
+   */
+  consume(
+    query: { readonly session: SessionId; readonly toolName: string; readonly argumentsHash: string },
+  ): Promise<AutonomyApprovalDecision | undefined>
+}
+
 /**
  * Inbox operations autonomy consumes. The human-inbox package provides them
  * through {@link AutonomyService.registerInbox}.
@@ -261,6 +309,8 @@ export interface AutonomyInboxPort {
    * @returns the id of the inbox item.
    */
   postMemoryConfirmation?(request: MemoryConfirmationRequest): Promise<InboxItemId>
+  /** Durable approvals for unattended activations; a provider without it keeps the activation waiting for the decision. */
+  readonly continuations?: AutonomyContinuationPort | undefined
 }
 
 /** A provider's decision that a call is a sensitive operation (a sink) needing a human, or refusal, before it runs. */
@@ -281,7 +331,29 @@ export interface AutonomyService {
    * @param actionClass - class the tool belongs to.
    * @returns an idempotent disposer that removes this declaration if it is current.
    */
-  declare(toolName: string, actionClass: ActionClass): () => void
+  declare(toolName: string, actionClass: AutonomyActionClass): () => void
+  /**
+   * Register how a Stage 2 class limits calls. The plugin registers every class of `STAGE2_ACTION_POLICIES` when it
+   * starts; a deployment or package may replace a routine or sensitive policy, and a never class stays never.
+   * @param actionClass - the class.
+   * @param policy - its kind and the charter class that bounds it.
+   * @returns an idempotent disposer that restores the previous policy if this registration is current.
+   * @throws AutonomyNeverClassChanged when the class is a never class and the policy is not `never`.
+   */
+  registerActionClass(actionClass: Stage2ActionClass, policy: ActionClassPolicy): () => void
+  /**
+   * The limit of a class.
+   * @param actionClass - any class a tool declares.
+   * @returns `routine` with its charter class for the nine charter classes, and the registered policy for a Stage 2 class.
+   * An unregistered Stage 2 class is `sensitive`, so a missing registration cannot widen access.
+   */
+  actionClassPolicy(actionClass: AutonomyActionClass): ActionClassPolicy
+  /**
+   * The unattended activation that the open turn of a Session belongs to.
+   * @param session - exact live Session.
+   * @returns the activation, or undefined for a foreground turn, no open turn, or unreadable turn state.
+   */
+  activationOf(session: Session): AutonomyActivation | undefined
   /**
    * Add a dynamic classifier; the latest registration is asked first.
    * @param classifier - the classifier.
@@ -418,10 +490,12 @@ export interface AutonomyService {
    * @param effect - the provider-attested effect of this call. `read` classifies it as a read; `write` never
    * classifies as a read; absent leaves classification to the declarations and classifiers.
    * @param tool - the definition the Agent resolves for the name, when known.
+   * @param classified - the result of {@link AutonomyService.classify} for this same call, reused instead of classifying again.
    * @returns every level that went into the result.
    */
   evaluate(
     agent: Agent, toolName: string, input: unknown, charter: Charter, effect?: ToolEffect, tool?: Readonly<ToolDefinition>,
+    classified?: ActionClassification,
   ): AutonomyEvaluation
   /**
    * Decide an external action from the authorizer's allowance and the policy cap.

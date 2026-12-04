@@ -16,15 +16,16 @@ import {
   InboxClosed, InboxDecisionForbidden, InboxDecisionInvalid, InboxItemInvalid, InboxItemNotFound,
   InboxItemNotOpen, InboxQuestionClosed, InboxReopenInvalid, InboxUrgencyRejected,
 } from './errors.ts'
+import { argumentsHashOf } from './continuation.ts'
 import { auditKey, inboxItemSchema } from './schema.ts'
 import type { inboxItemDomainSpec } from './schema.ts'
-import { DECISION_KINDS, InboxItemId, isGovernedApproval, isPersonalAcknowledgement } from './types.ts'
+import { DECISION_KINDS, InboxItemId, continuationStateOf, isGovernedApproval, isPersonalAcknowledgement } from './types.ts'
 import type {
-  HumanInboxService, InboxAction, InboxApproverPolicy, InboxAuditAction, InboxAuditActor, InboxAuditEntry,
+  ContinuationQuery, HumanInboxService, InboxAction, InboxApproverPolicy, InboxAuditAction, InboxAuditActor, InboxAuditEntry,
   InboxChange, InboxChangeListener, InboxDecision, InboxDecisionScope, InboxItemKind, InboxRisk, HumanInboxItem,
   InboxItemState, InboxPage, InboxPageResult, InboxRecipientRouter,
   MemberRef, NewInboxItem, NewSystemAlert, PrincipalId,
-  SystemAlertReceipt, ToolApprovalClaim, ToolApprovalDetail,
+  SystemAlertReceipt, ToolApprovalClaim, ToolApprovalDetail, ToolSuspension,
 } from './types.ts'
 
 /** Options of {@link HumanInboxProvider}. */
@@ -35,6 +36,8 @@ export interface HumanInboxProviderOptions {
   readonly urgencyPhrases: readonly string[]
   /** Seconds between expiry sweeps. */
   readonly expirySweepSeconds: number
+  /** Milliseconds an approved continuation stays usable before it closes unused; without it, `suspendToolCall` rejects. */
+  readonly continuationGrantMs?: number | undefined
   /** Derives the risk note of a tool approval from the call's Session sandbox policy; `undefined` when none applies. */
   readonly riskOf: (sessionId: SessionId) => InboxRisk | undefined
   /**
@@ -66,7 +69,7 @@ interface DescribedApproval {
 }
 
 /** The optional structured payload fields of a new item, without the absent ones. */
-function payloadOf(item: NewInboxItem): Partial<Pick<HumanInboxItem, 'risk' | 'draft' | 'question' | 'review' | 'actions' | 'mirrored'>> {
+function payloadOf(item: NewInboxItem): Partial<Pick<HumanInboxItem, 'risk' | 'draft' | 'question' | 'review' | 'actions' | 'mirrored' | 'continuation'>> {
   return {
     ...item.risk === undefined ? {} : { risk: item.risk },
     ...item.draft === undefined ? {} : { draft: item.draft },
@@ -74,6 +77,7 @@ function payloadOf(item: NewInboxItem): Partial<Pick<HumanInboxItem, 'risk' | 'd
     ...item.review === undefined ? {} : { review: item.review },
     ...item.actions === undefined ? {} : { actions: item.actions },
     ...item.mirrored === undefined ? {} : { mirrored: item.mirrored },
+    ...item.continuation === undefined ? {} : { continuation: item.continuation },
   }
 }
 
@@ -283,7 +287,91 @@ export class HumanInboxProvider implements HumanInboxService {
    * @returns after the expiries and their audit entries are stored.
    */
   expireOrphanedToolApprovals(): Promise<void> {
-    return this.expireOpen(item => item.kind === 'approval' && item.toolCall !== undefined, ORPHANED_APPROVAL)
+    // A continuation does not wait on a live call: it survives the restart and is decided later.
+    return this.expireOpen(
+      item => item.kind === 'approval' && item.toolCall !== undefined && item.continuation === undefined, ORPHANED_APPROVAL)
+  }
+
+  /** @inheritDoc */
+  suspendToolCall(suspension: ToolSuspension): Promise<HumanInboxItem> {
+    const { call, activationId } = suspension
+    if (call.arguments.length === 0) return Promise.reject(new InboxItemInvalid('its suspended call has no arguments text'))
+    if (this.options.continuationGrantMs === undefined) return Promise.reject(new InboxItemInvalid('continuations are not configured'))
+    const argumentsHash = argumentsHashOf(call.arguments)
+    return this.serial(async () => {
+      const open = this.findContinuation(call.sessionId, call.toolName, argumentsHash, item => item.state === 'open')
+      if (open !== undefined) return structuredClone(open)
+      const now = this.options.clock.now().getTime()
+      const input = structuredClone(suspension.item)
+      this.validate(input, now)
+      const risk = input.risk ?? this.options.riskOf(call.sessionId)
+      const parsed = inboxItemSchema.safeParse({
+        id: InboxItemId(randomUUID()),
+        kind: 'approval',
+        to: input.to,
+        from: input.from,
+        title: input.title,
+        body: input.body,
+        basis: input.basis ?? {},
+        section: input.section ?? 'approvals',
+        state: 'open',
+        createdAt: now,
+        toolCall: {
+          sessionId: call.sessionId,
+          toolName: call.toolName,
+          ...call.callId === undefined ? {} : { callId: call.callId },
+          arguments: call.arguments,
+          ...call.pluginId === undefined ? {} : { pluginId: call.pluginId },
+          ...call.freshApproval === true ? { freshApproval: true } : {},
+        },
+        ...input.expiresAt === undefined ? {} : { expiresAt: input.expiresAt },
+        ...risk === undefined ? {} : { risk },
+        continuation: { activationId, argumentsHash },
+      })
+      if (!parsed.success) {
+        const fields = parsed.error.issues.map(issue => issue.path.join('.')).join(', ')
+        throw new InboxItemInvalid(`invalid fields (${fields})`)
+      }
+      const stored = this.routed(parsed.data)
+      await this.domain.transaction(tx => this.store(tx, stored, stored.from, now))
+      this.notify({ type: 'posted', item: stored })
+      return structuredClone(stored)
+    })
+  }
+
+  /** @inheritDoc */
+  consumeContinuation(query: ContinuationQuery): Promise<HumanInboxItem | undefined> {
+    return this.serial(async () => {
+      const consumed = await this.domain.transaction((tx) => {
+        const now = this.options.clock.now().getTime()
+        for (const [, item] of tx.table('items').entries()) {
+          if (item.toolCall?.sessionId !== query.sessionId || item.toolCall.toolName !== query.toolName
+            || item.continuation?.argumentsHash !== query.argumentsHash || continuationStateOf(item, now) !== 'ready') continue
+          return this.store(tx, { ...item, continuation: { ...item.continuation, consumedAt: now } },
+            { kind: 'system', source: 'continuation' }, now, 'the approved call was admitted to run', 'acted')
+        }
+        return undefined
+      })
+      if (consumed !== undefined) this.notify({ type: 'acted', item: consumed })
+      return structuredClone(consumed)
+    })
+  }
+
+  /** The first stored item of a Session's call whose continuation matches and that `accepts`. */
+  private findContinuation(
+    sessionId: SessionId, toolName: string, argumentsHash: string, accepts: (item: HumanInboxItem) => boolean,
+  ): HumanInboxItem | undefined {
+    for (const [, item] of this.domain.table('items').entries()) {
+      if (item.toolCall?.sessionId === sessionId && item.toolCall.toolName === toolName
+        && item.continuation?.argumentsHash === argumentsHash && accepts(item)) return item
+    }
+    return undefined
+  }
+
+  /** An approved continuation gets its expiry, counted from the decision. */
+  private withGrant(item: HumanInboxItem, now: number): HumanInboxItem {
+    if (item.continuation === undefined || item.state !== 'approved' || this.options.continuationGrantMs === undefined) return item
+    return { ...item, continuation: { ...item.continuation, validUntil: now + this.options.continuationGrantMs } }
   }
 
   /** @inheritDoc */
@@ -356,7 +444,8 @@ export class HumanInboxProvider implements HumanInboxService {
           ? (item.kind === 'approval' ? scope ?? 'once' : isToolDraft ? scope : undefined)
           : undefined
         const record = { verdict: decision, ...reach === undefined ? {} : { scope: reach }, by: decider, at: now }
-        return this.store(tx, { ...item, state: decision, decision: record }, decider, now, note, undefined, undefined, reach)
+        const decided = this.withGrant({ ...item, state: decision, decision: record }, now)
+        return this.store(tx, decided, decider, now, note, undefined, undefined, reach)
       })
       this.publishSettlement(settled)
       if (settled.state === 'expired') throw new InboxItemNotOpen(id, 'expired')
@@ -507,11 +596,11 @@ export class HumanInboxProvider implements HumanInboxService {
             at: now,
           }
           : item.decision
-        const next: HumanInboxItem = {
+        const next: HumanInboxItem = this.withGrant({
           ...item,
           state,
           ...(decision === undefined ? {} : { decision }),
-        }
+        }, now)
         return this.store(
           tx,
           next,

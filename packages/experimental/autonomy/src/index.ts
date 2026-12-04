@@ -19,6 +19,7 @@ import { AutonomyAllowances, matcherCovers } from './allowances.ts'
 import { AutonomyCaps } from './caps.ts'
 import { autonomyCapDomainMigration, autonomyCapDomainSpec } from './caps-schema.ts'
 import { DEFAULT_MERGE_DEPLOY_PATTERNS } from './classifier.ts'
+import { STAGE2_ACTION_CLASSES, STAGE2_ACTION_POLICIES } from './action-classes.ts'
 import { AutonomyConfigInvalid, AutonomyPolicySeatMissing } from './errors.ts'
 import { approvalWaitKey, registerAutonomyEnforcement } from './enforcement.ts'
 import { createHumanInboxPort } from './inbox.ts'
@@ -26,6 +27,7 @@ import { residentInputTrustProjection } from './input-trust.ts'
 import { AutonomyServiceImpl } from './service.ts'
 import { MEMORY_CONFIRMATION_SECTION, type AutonomyService } from './types.ts'
 
+export * from './action-classes.ts'
 export * from './allowance-controller.ts'
 export * from './allowance-scope.ts'
 export * from './allowance-schema.ts'
@@ -75,6 +77,8 @@ export interface Config {
   allowanceSweepSeconds: number
   /** Days an ended allowance stays listed before the sweep deletes it. */
   allowanceRetentionDays: number
+  /** Minutes an inbox item that holds a suspended unattended activation waits for a decision before it expires. */
+  continuationTtlMinutes: number
 }
 
 /** Settings as written in cordis.yml; absent fields take the defaults of {@link Config}. */
@@ -90,6 +94,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   sessionAllowanceMinutes: z.number().step(1).min(1).default(480),
   allowanceSweepSeconds: z.number().step(1).min(1).default(60),
   allowanceRetentionDays: z.number().step(1).min(1).default(30),
+  continuationTtlMinutes: z.number().step(1).min(1).default(1440),
 })
 
 /** Same-process dependencies of an autonomy plugin built by {@link createAutonomyPlugin}. */
@@ -218,6 +223,9 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
       ctx.logger.warn(`autonomy: allowance sweep failed: ${String(error)}`)
     }), config.allowanceSweepSeconds * 1000)
     yield () => { options.clock.clearInterval(sweep) }
+    for (const actionClass of STAGE2_ACTION_CLASSES) {
+      yield service.registerActionClass(actionClass, STAGE2_ACTION_POLICIES[actionClass])
+    }
     yield service.registerWriteScope((agent, charter) => {
       const roots = new Set<string>([ctx.workingDirectory.get(agent.session)])
       const mounted = mountedWorkspacePath(ctx, charter.personaPage.spaceId)
@@ -241,7 +249,9 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
         return [...new Set([...spaceOwners, ...spaceAdmins, ...organizationApprovers(ctx)])]
       }
       const disposePort = service.registerInbox(
-        createHumanInboxPort(inboxCtx.humanInbox, recipients, config.fallbackApprovers, config.maxArgumentChars),
+        createHumanInboxPort(inboxCtx.humanInbox, recipients, config.fallbackApprovers, config.maxArgumentChars, {
+          now: () => options.clock.now().getTime(), ttlMs: config.continuationTtlMinutes * 60_000,
+        }),
       )
       const pendingConfirmations = new Set<Promise<void>>()
       // When a human approves a resident tool approval or draft asynchronously after its wait ended (or session went idle),
@@ -271,6 +281,16 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
         const provider = inboxCtx.humanInbox instanceof HumanInboxProvider ? inboxCtx.humanInbox : undefined
 
         if (change.item.kind === 'approval' && change.item.toolCall !== undefined) {
+          // A continuation admits the identical repeated call once; the approval stores no allowance, and the suspended activation resumes.
+          if (change.item.continuation !== undefined) {
+            void wakeAfterApproval(ctx, change.item, {
+              sessionId: change.item.toolCall.sessionId,
+              detail: `Repeat the approved '${change.item.toolCall.toolName}' call with exactly the same arguments; it runs once.`,
+            }).catch((error: unknown) => {
+              ctx.logger.warn(`autonomy: waking the suspended activation of '${change.item.id}' failed: ${String(error)}`)
+            })
+            return
+          }
           // A sink call that demanded a fresh human decision never creates an asynchronous standing allowance.
           if (change.item.toolCall.freshApproval === true) return
           const { sessionId, callId, toolName } = change.item.toolCall
