@@ -7,7 +7,7 @@
 import { Context } from '@moonweaveai/cordis'
 import type { RemoteHelperConnection } from '@moonweaveai/dsh-remote-helper'
 import { SshConnection } from '@moonweaveai/dsh-ssh'
-import type { SshAliasConfig } from './alias.ts'
+import type { SshAliasConnectionConfig } from './alias.ts'
 
 /** One live, non-reconnecting helper session to an SSH host. */
 export interface SshHelperLink {
@@ -33,7 +33,7 @@ export interface SshHelperLinkFactory {
    * @param signal - cancels the attempt; the SSH process is stopped and the call rejects without waiting for the handshake deadline.
    * @returns a verified link.
    */
-  open(alias: string, config: SshAliasConfig, signal?: AbortSignal): Promise<SshHelperLink>
+  open(alias: string, config: SshAliasConnectionConfig, signal?: AbortSignal): Promise<SshHelperLink>
 }
 
 /**

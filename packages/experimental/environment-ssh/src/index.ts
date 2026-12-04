@@ -48,6 +48,7 @@ const aliasConfig: z<SshAliasConfig> = z.object({
   maxFrameBytes: z.number(),
   maxPending: z.number(),
   leaseMs: z.number(),
+  gpus: z.number(),
 })
 
 /** Validated loader configuration schema. */
@@ -103,6 +104,7 @@ const aliasSchema = zod.object({
   maxFrameBytes: zod.number().int().positive().max(64 * 1024 * 1024).optional(),
   maxPending: zod.number().int().positive().max(128).optional(),
   leaseMs: zod.number().int().min(3000).max(600_000).optional(),
+  gpus: zod.number().int().min(0).max(1024).optional(),
 }).strict()
 
 function validateAlias(alias: string, config: SshAliasConfig): void {

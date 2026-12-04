@@ -10923,12 +10923,24 @@ importers:
       '@moonweaveai/dsh-experimental-environment':
         specifier: workspace:*
         version: link:../environment
+      '@moonweaveai/dsh-jobs':
+        specifier: workspace:*
+        version: link:../../jobs/jobs
+      '@moonweaveai/dsh-jobs-local':
+        specifier: workspace:*
+        version: link:../../jobs/jobs-local
       '@moonweaveai/dsh-remote-helper':
         specifier: workspace:*
         version: link:../../ssh/remote-helper
       '@moonweaveai/dsh-ssh':
         specifier: workspace:*
         version: link:../../ssh/ssh
+      '@moonweaveai/dsh-subprocess':
+        specifier: workspace:*
+        version: link:../../subprocess/subprocess
+      '@moonweaveai/dsh-subprocess-remote-helper':
+        specifier: workspace:*
+        version: link:../../ssh/subprocess-remote-helper
       tsdown:
         specifier: ^0.15.0
         version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)

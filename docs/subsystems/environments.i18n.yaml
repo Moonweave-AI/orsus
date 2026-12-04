@@ -20,6 +20,9 @@
 /agent-environments/docker-compatible-provider:
   en: eda98ea42fddd653
   zh: 0348b65786d5827e
+/agent-environments/gpu-and-remote-compute:
+  en: c4ecf4d6976554f8
+  zh: fbe19c6aa895ccf1
 /agent-environments/credential-gateway-and-sni-dns-egress-proxy:
   en: b97c6585e26890b6
   zh: 8f48fa97f97705b2

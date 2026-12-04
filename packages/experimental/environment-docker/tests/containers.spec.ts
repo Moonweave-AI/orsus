@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import { containerBody, environmentIdOf, labelsOf, namesOf, volumeNameOf, type EgressAttachment } from '../src/index.ts'
+import { containerBody, environmentIdOf, gpuDeviceRequest, labelsOf, namesOf, volumeNameOf, type EgressAttachment } from '../src/index.ts'
 import { dockerSpec, ENV_ID, IMAGE, specFor } from './support/fixtures.ts'
 
 const docker = dockerSpec('/run/docker.sock', '/run/user/1/cantilune-environments')
@@ -81,6 +81,14 @@ describe('container create document', () => {
       DeviceRequests: [{ Driver: 'cdi', Count: 2, Capabilities: [['gpu']] }],
       NanoCpus: 500_000_000,
     })
+  })
+
+  it('requests extra GPU capabilities next to `gpu` and leaves containers without GPUs without a device request', () => {
+    const docker = dockerSpec('/run/docker.sock', '/srv/s', { gpuCapabilities: ['compute', 'utility'] })
+    expect(gpuDeviceRequest(docker, 1)).toEqual({ Driver: 'nvidia', Count: 1, Capabilities: [['gpu', 'compute', 'utility']] })
+    const gpu = bodyOf({ spec: specFor({ resources: { cpus: 1, memoryMiB: 512, gpus: 4 } }), docker })
+    expect(gpu.HostConfig.DeviceRequests).toEqual([{ Driver: 'nvidia', Count: 4, Capabilities: [['gpu', 'compute', 'utility']] }])
+    expect(bodyOf({ docker }).HostConfig).not.toHaveProperty('DeviceRequests')
   })
 
   it('applies an egress attachment: variables, hosts, mounts, and the relay as the first process', () => {
