@@ -76,7 +76,7 @@ it.skipIf(webSnapshotMode() === 'record' || IMAGE === undefined)('Files lists /w
     if (agent === undefined) throw new Error('settled Session has no live Agent')
     await writeFile(join(scaffold.workspaceCwd, 'host-only-file.txt'), 'host')
 
-    const binding = await ctx.environmentBindings.bind(agent, { mode: 'own', request: { volumes: [{ name: 'workspace', mountPath: '/workspace', readOnly: false }] } }, { source: 'charter', residentId: 'web-e2e-resident' })
+    const binding = await ctx.environmentBindings.bind(agent, { mode: 'own' }, { source: 'charter', residentId: 'web-e2e-resident' })
     expect(binding.mounted).toBe(true)
     const container = `${prefix}-${binding.data.environmentId}`
     const written = await engine.exec(container, ['sh', '-c', `printf environment > /workspace/${NOTE}`])

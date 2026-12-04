@@ -46,6 +46,10 @@ export interface DockerSpec {
   readonly user: string
   /** Absolute in-container working directory reported as the environment workspace. */
   readonly workspacePath: string
+  /** Whether every environment gets a default named volume at `workspaceVolumePath`. */
+  readonly workspaceVolume: boolean
+  /** Absolute in-container mount path of the default workspace volume. */
+  readonly workspaceVolumePath: string
   /** Absolute in-image path of the helper executable. */
   readonly helperPath: string
   /** Absolute in-image path of the helper's SHA-256 file. */

@@ -29,7 +29,7 @@ import {
   type RemoteHelperConnectionConfig,
 } from '@moonweaveai/dsh-remote-helper'
 import { withoutDataStreams } from './admin-only.ts'
-import { containerBody, ENVIRONMENT_LABEL, environmentIdOf, labelsOf, namesOf, volumeLabelsOf, volumeNameOf } from './containers.ts'
+import { containerBody, effectiveVolumes, ENVIRONMENT_LABEL, environmentIdOf, labelsOf, namesOf, volumeLabelsOf, volumeNameOf } from './containers.ts'
 import { EngineClient } from './engine.ts'
 import { EngineError } from './errors.ts'
 import { describeEngine, engineLabel } from './runtime.ts'
@@ -188,7 +188,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         }
         await this.engine.createInternalNetwork(names.network, labelsOf(this.docker.namePrefix, id), signal)
         undo.push(() => this.engine.removeNetwork(names.network))
-        for (const volume of spec.volumes) {
+        for (const volume of effectiveVolumes(this.docker, spec)) {
           const name = volumeNameOf(this.docker.namePrefix, id, volume)
           await this.engine.createVolume(name, volumeLabelsOf(this.docker.namePrefix, id, volume), signal)
           // An owner volume may already hold another environment's data, so a failed creation never removes it.
@@ -366,7 +366,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     const egress = this.egressFor(spec, instance.id)
     await this.guard(instance.id, 'be reconfigured', async () => {
       await this.ensureImage(spec.image)
-      for (const volume of spec.volumes) {
+      for (const volume of effectiveVolumes(this.docker, spec)) {
         await this.engine.createVolume(
           volumeNameOf(this.docker.namePrefix, instance.id, volume),
           volumeLabelsOf(this.docker.namePrefix, instance.id, volume),

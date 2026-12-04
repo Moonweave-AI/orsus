@@ -57,6 +57,22 @@ export function volumeNameOf(prefix: string, id: EnvironmentId, volume: Pick<Env
   return volume.scope === 'owner' ? `${prefix}-ovol-${volume.name}` : `${prefix}-vol-${id}-${volume.name}`
 }
 
+/** Logical name of the default workspace volume. */
+export const WORKSPACE_VOLUME_NAME = 'workspace-default'
+
+/**
+ * Volumes an environment mounts: the specification's own, plus the default workspace volume when it is enabled and
+ * no specification volume claims its mount path or logical name.
+ * @param docker - provider settings.
+ * @param spec - resolved specification.
+ * @returns the volumes to create and mount.
+ */
+export function effectiveVolumes(docker: Pick<DockerSpec, 'workspaceVolume' | 'workspaceVolumePath'>, spec: Pick<EnvironmentSpec, 'volumes'>): readonly EnvironmentVolumeSpec[] {
+  const claimed = spec.volumes.some(volume => volume.mountPath === docker.workspaceVolumePath || volume.name === WORKSPACE_VOLUME_NAME)
+  if (!docker.workspaceVolume || claimed) return spec.volumes
+  return [{ name: WORKSPACE_VOLUME_NAME, mountPath: docker.workspaceVolumePath, readOnly: false }, ...spec.volumes]
+}
+
 /**
  * Labels of the Engine volume backing a logical volume.
  * @param prefix - configured name prefix.
@@ -164,7 +180,7 @@ export function containerBody(plan: ContainerPlan): Record<string, unknown> {
         ? {}
         : { DeviceRequests: [gpuDeviceRequest(docker, spec.resources.gpus)] }),
       Mounts: [
-        ...spec.volumes.map(volume => ({
+        ...effectiveVolumes(docker, spec).map(volume => ({
           Type: 'volume',
           Source: volumeNameOf(docker.namePrefix, id, volume),
           Target: volume.mountPath,
