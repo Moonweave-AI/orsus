@@ -48,3 +48,15 @@
             models:
               - id: cantilune-v4-flash
               - id: deepseek-v4-pro
+          - id: deepseek-official
+            name: DeepSeek
+            retryPolicy:
+              mode: normal
+              maxRetries: 2
+              backoff:
+                initialDelayMs: 1
+                maxDelayMs: 1
+                jitterRatio: 0
+            models:
+              - id: deepseek-v4-flash
+              - id: deepseek-v4-pro
