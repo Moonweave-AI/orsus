@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "model": "sd15",
+  "kind": "inpainting",
+  "output": "9",
+  "workflow": {
+    "3": {
+      "class_type": "KSampler",
+      "inputs": {
+        "seed": { "$param": "seed" },
+        "steps": 25,
+        "cfg": 7,
+        "sampler_name": "euler",
+        "scheduler": "normal",
+        "denoise": 1,
+        "model": ["4", 0],
+        "positive": ["6", 0],
+        "negative": ["7", 0],
+        "latent_image": ["10", 0]
+      }
+    },
+    "4": { "class_type": "CheckpointLoaderSimple", "inputs": { "ckpt_name": "sd-v1-5-inpainting.ckpt" } },
+    "6": { "class_type": "CLIPTextEncode", "inputs": { "text": { "$param": "prompt" }, "clip": ["4", 1] } },
+    "7": { "class_type": "CLIPTextEncode", "inputs": { "text": "blurry, low quality, watermark", "clip": ["4", 1] } },
+    "8": { "class_type": "VAEDecode", "inputs": { "samples": ["3", 0], "vae": ["4", 2] } },
+    "9": { "class_type": "SaveImage", "inputs": { "filename_prefix": "cantilune", "images": ["8", 0] } },
+    "10": {
+      "class_type": "VAEEncodeForInpaint",
+      "inputs": { "pixels": ["11", 0], "vae": ["4", 2], "mask": ["12", 0], "grow_mask_by": 6 }
+    },
+    "11": { "class_type": "LoadImage", "inputs": { "image": { "$param": "image" } } },
+    "12": { "class_type": "LoadImageMask", "inputs": { "image": { "$param": "mask" }, "channel": "alpha" } }
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "scenario": "execution fails on the server: out of memory",
+  "note": "Authored from the documented ComfyUI server API response shapes; not captured from a live server.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/prompt"
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "prompt_id": "5a1d7a4e-9c0b-4b1f-8f43-0c2f1e6a7b11",
+          "number": 6,
+          "node_errors": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/history/5a1d7a4e-9c0b-4b1f-8f43-0c2f1e6a7b11"
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "5a1d7a4e-9c0b-4b1f-8f43-0c2f1e6a7b11": {
+            "outputs": {},
+            "status": {
+              "status_str": "error",
+              "completed": false,
+              "messages": [
+                [
+                  "execution_start",
+                  {
+                    "prompt_id": "5a1d7a4e-9c0b-4b1f-8f43-0c2f1e6a7b11"
+                  }
+                ],
+                [
+                  "execution_error",
+                  {
+                    "prompt_id": "5a1d7a4e-9c0b-4b1f-8f43-0c2f1e6a7b11",
+                    "node_id": "3",
+                    "node_type": "KSampler",
+                    "exception_message": "CUDA out of memory. Tried to allocate 2.00 GiB",
+                    "exception_type": "torch.OutOfMemoryError",
+                    "traceback": [
+                      "File \"/opt/comfy/execution.py\", line 1"
+                    ]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

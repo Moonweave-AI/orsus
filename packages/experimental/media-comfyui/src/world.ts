@@ -1,0 +1,81 @@
+/**
+ * Leases the GPU environment and mounts a subprocess runtime over its connection, so relay processes run inside it.
+ * @module @moonweaveai/dsh-experimental-media-comfyui/world
+ */
+
+import type { Context } from '@moonweaveai/cordis'
+import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import { MediaError } from '@moonweaveai/dsh-experimental-media'
+import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
+import RemoteHelperSubprocessRuntime from '@moonweaveai/dsh-subprocess-remote-helper'
+import type {} from '@moonweaveai/dsh-remote-helper'
+
+/** The execution world of the environment: where its processes run, held until closed. */
+export interface ComfyWorld {
+  /** Starts processes inside the environment. */
+  readonly subprocess: SubprocessRuntime
+  /** Working directory of started processes: the helper's workspace in an isolated environment, the Host process directory otherwise. */
+  readonly workspace: string
+  /**
+   * Stop the runtime, drop the connection name, and release the lease. Safe to call more than once.
+   * @returns resolution once everything is released.
+   */
+  close(): Promise<void>
+}
+
+/**
+ * Acquire the execution world of the configured environment.
+ * @param signal - cancels the acquisition.
+ * @returns the world; the caller closes it exactly once.
+ * @throws MediaError `MEDIA_PROVIDER_NOT_CONFIGURED` when the Host environment has no subprocess runtime mounted.
+ */
+export type WorldOpener = (signal: AbortSignal) => Promise<ComfyWorld>
+
+/**
+ * Build the opener that leases the environment. An isolated environment runs processes through its remote-helper
+ * connection; the Host environment uses its mounted subprocess runtime.
+ * @param ctx - context supplying environments and the remote-helper registry.
+ * @param environment - environment that runs the ComfyUI server.
+ * @returns the opener.
+ */
+export function leasedWorldOpener(ctx: Context, environment: EnvironmentId): WorldOpener {
+  let sequence = 0
+  return async (signal) => {
+    const name = `media-comfyui:${environment}:${++sequence}`
+    const lease = await ctx.environments.lease(environment, { id: name, kind: 'system', priority: 'work' }, signal)
+    let stop: () => Promise<void> = () => Promise.resolve()
+    let closing: Promise<void> | undefined
+    const close = (): Promise<void> => closing ??= (async () => {
+      try {
+        await stop()
+      } finally {
+        await lease.release()
+      }
+    })()
+    try {
+      const { connection } = lease
+      if (connection.kind === 'host') {
+        const subprocess = connection.providers.subprocess
+        if (subprocess === undefined) {
+          throw new MediaError('MEDIA_PROVIDER_NOT_CONFIGURED', `Environment "${environment}" is the Host world and has no subprocess runtime mounted.`)
+        }
+        return { subprocess, workspace: process.cwd(), close }
+      }
+      const unregister = ctx.remoteHelper.registerConnection(name, connection.connection)
+      const realm = ctx.isolate('subprocess')
+      const fiber = realm.plugin(RemoteHelperSubprocessRuntime, { connection: name })
+      stop = async () => {
+        try {
+          await fiber.dispose()
+        } finally {
+          await unregister()
+        }
+      }
+      await fiber
+      return { subprocess: realm.subprocess, workspace: (await connection.connection.ready).workspace, close }
+    } catch (error) {
+      await close()
+      throw error
+    }
+  }
+}

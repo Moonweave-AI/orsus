@@ -1,0 +1,39 @@
+{
+  "scenario": "submit rejected: the checkpoint is not installed",
+  "note": "Authored from the documented ComfyUI server API response shapes; not captured from a live server.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/prompt"
+      },
+      "response": {
+        "status": 400,
+        "json": {
+          "error": {
+            "type": "prompt_outputs_failed_validation",
+            "message": "Prompt outputs failed validation",
+            "details": "",
+            "extra_info": {}
+          },
+          "node_errors": {
+            "4": {
+              "errors": [
+                {
+                  "type": "value_not_in_list",
+                  "message": "Value not in list: ckpt_name: 'v1-5-pruned-emaonly.safetensors' not in []",
+                  "details": "ckpt_name: 'v1-5-pruned-emaonly.safetensors' not in []",
+                  "extra_info": {}
+                }
+              ],
+              "dependent_outputs": [
+                "9"
+              ],
+              "class_type": "CheckpointLoaderSimple"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
