@@ -1,5 +1,5 @@
 # Keyless counterpart to child-question.cordis.yml: keep the real interaction
-# seam, model-facing tool, and tripwire provider while replacing Cantilune with
+# seam, model-facing tool, and answering UI while replacing Cantilune with
 # per-session replay.
 - id: llm-cantilune
   name: '@moonweaveai/dsh-llm-cantilune-api-key'
@@ -58,8 +58,8 @@
               - id: deepseek-v4-pro
     - id: tool-ask-user
       name: '@moonweaveai/dsh-tool-ask-user'
-    - id: child-question-tripwire
-      name: '../../../packages/test-support/session-snapshot/tests/fixtures/child-question-tripwire.ts'
+    - id: child-question-answerer
+      name: '../../../packages/test-support/session-snapshot/tests/fixtures/child-question-answerer.ts'
 
 - id: user-questions
   name: '@moonweaveai/dsh-user-questions'

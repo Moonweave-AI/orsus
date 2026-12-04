@@ -1,10 +1,10 @@
-# Snapshot-only human-interaction composition. The provider is a tripwire: the
-# runtime-owned child must be rejected by the seam before any UI wait begins.
+# Snapshot-only human-interaction composition. The answerer stands in for the
+# live root Session UI that receives the delegated child's question.
 - insert:
     - id: tool-ask-user
       name: '@moonweaveai/dsh-tool-ask-user'
-    - id: child-question-tripwire
-      name: '../../../packages/test-support/session-snapshot/tests/fixtures/child-question-tripwire.ts'
+    - id: child-question-answerer
+      name: '../../../packages/test-support/session-snapshot/tests/fixtures/child-question-answerer.ts'
 
 - id: user-questions
   name: '@moonweaveai/dsh-user-questions'
