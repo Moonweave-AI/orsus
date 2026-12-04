@@ -169,7 +169,7 @@ describe('transport failures and cancellation', () => {
     const timeout = Object.assign(new Error('slow'), { name: 'TimeoutError' })
     expect((await failure(build(() => Promise.reject(timeout)).client.execute(WORKFLOW, '9', signal()))).message).toBe('The ComfyUI server timed out during the workflow submission.')
     // A transport may reject with a non-Error value; the client still reports an unreachable server.
-    // oxlint-disable-next-line prefer-promise-reject-errors
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     expect((await failure(build(() => Promise.reject('plain')).client.execute(WORKFLOW, '9', signal()))).message).toContain('could not be reached')
   })
 
