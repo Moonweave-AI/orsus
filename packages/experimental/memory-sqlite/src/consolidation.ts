@@ -1,7 +1,7 @@
 /** Conservative alias discovery and structured valid-time conflict resolution inside the caller's transaction. */
 
 import type { DatabaseSync } from 'node:sqlite'
-import { FactId, TRUST_LEVELS, type ResidentId } from '@moonweaveai/dsh-experimental-memory'
+import { FactId, TRUST_LEVELS, isTrustAtLeast, type ResidentId, type Trust } from '@moonweaveai/dsh-experimental-memory'
 import { entityKey } from './search.ts'
 
 function normalized(text: string): string {
@@ -27,8 +27,8 @@ function nameSimilarity(left: string, right: string): number {
 /**
  * Discover aliases from at least two distinct, alone-attributable current statements, then resolve explicit predicates.
  * Equal timestamps and equal trust remain unresolved. Facts without both metadata fields are never inferred to conflict.
- * An `untrusted` winner never invalidates a more trusted fact, so repeated assertions from fetched pages cannot withdraw a verified or
- * internal fact; both stay current for human review.
+ * A winner never invalidates a more trusted fact, so assertions from fetched pages or the resident's own turns cannot withdraw a
+ * verified fact and fetched pages cannot withdraw an internal one; both stay current and `compile` reports the contradiction.
  * @param db - connection in the caller's write transaction.
  * @param resident - resident whose names and facts may change.
  * @param at - pass instant; future facts are excluded.
@@ -115,7 +115,7 @@ export function consolidateFacts(db: DatabaseSync, resident: ResidentId, at: num
     for (const loser of group.slice(1)) {
       if (normalized(String(loser['statement'])) === normalized(String(winner['statement']))) continue
       if (loser['valid_from'] === winner['valid_from'] && loser['trust'] === winner['trust']) continue
-      if (winner['trust'] === 'untrusted' && loser['trust'] !== 'untrusted') continue
+      if (!isTrustAtLeast(winner['trust'] as Trust, loser['trust'] as Trust)) continue
       const id = FactId(String(loser['id']))
       db.prepare('UPDATE facts SET invalid_at = ?, invalidated_by = \'system:consolidation\', invalid_reason = ? WHERE id = ?')
         .run(Number(winner['valid_from']), `contradicted by ${String(winner['id'])}`, id)

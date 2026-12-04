@@ -8,12 +8,13 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { MemorySqliteError } from './errors.ts'
+import { conflictKey } from './search.ts'
 
 /**
  * Schema version this build writes. It only increases: a new release appends one {@link Migration} to
  * {@link MIGRATIONS} and raises this constant by one. A file with a larger stored version is refused, never opened.
  */
-export const MEMORY_SQLITE_SCHEMA_VERSION = 3
+export const MEMORY_SQLITE_SCHEMA_VERSION = 4
 
 /** Supported SQLite journal modes; `wal` is the default and the others serve filesystems without shared memory. */
 export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
@@ -109,6 +110,49 @@ export const MIGRATIONS: readonly Migration[] = [
     version: 3,
     up(db) {
       db.exec('ALTER TABLE facts ADD COLUMN entity TEXT; ALTER TABLE facts ADD COLUMN predicate TEXT;')
+    },
+  },
+  {
+    version: 4,
+    up(db) {
+      db.exec(`
+        ALTER TABLE facts ADD COLUMN conflict_key TEXT;
+        CREATE INDEX facts_by_conflict_key ON facts (resident, conflict_key) WHERE conflict_key IS NOT NULL;
+        ALTER TABLE episodes ADD COLUMN trust TEXT NOT NULL DEFAULT 'internal' CHECK (trust IN ('verified', 'internal', 'untrusted'));
+        CREATE TABLE notes_snapshots (
+          id           TEXT PRIMARY KEY,
+          resident     TEXT NOT NULL,
+          content      TEXT NOT NULL,
+          content_hash TEXT NOT NULL,
+          taken_at     INTEGER NOT NULL,
+          trust        TEXT NOT NULL CHECK (trust IN ('verified', 'internal', 'untrusted')),
+          created_at   INTEGER NOT NULL
+        ) STRICT;
+        CREATE INDEX notes_snapshots_by_resident ON notes_snapshots (resident, taken_at DESC, created_at DESC, id);
+        CREATE TABLE procedures (
+          id              TEXT PRIMARY KEY,
+          resident        TEXT NOT NULL,
+          name            TEXT NOT NULL,
+          skill           TEXT NOT NULL,
+          description     TEXT NOT NULL,
+          source_session  TEXT NOT NULL,
+          source_seq      INTEGER NOT NULL,
+          trust           TEXT NOT NULL CHECK (trust IN ('verified', 'internal', 'untrusted')),
+          successes       INTEGER NOT NULL DEFAULT 0,
+          failures        INTEGER NOT NULL DEFAULT 0,
+          last_outcome_at INTEGER,
+          created_at      INTEGER NOT NULL,
+          UNIQUE (resident, name)
+        ) STRICT;
+        CREATE TABLE maintenance_cursor (
+          resident   TEXT PRIMARY KEY,
+          window_end INTEGER NOT NULL
+        ) STRICT;
+      `)
+      // Facts written before this step carry entity and predicate but no grouping key.
+      const keyed = db.prepare('SELECT id, entity, predicate FROM facts WHERE entity IS NOT NULL AND predicate IS NOT NULL').all()
+      const update = db.prepare('UPDATE facts SET conflict_key = ? WHERE id = ?')
+      for (const row of keyed) update.run(conflictKey(String(row['entity']), String(row['predicate'])), String(row['id']))
     },
   },
 ]

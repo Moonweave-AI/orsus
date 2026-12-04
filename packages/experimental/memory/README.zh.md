@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`ctx.memory` 把 resident 所知的内容存为事实，每条事实带有有效区间、来源 Session 事件和可信等级。召回可在任意时刻对事实求值，因此失效的事实不再出现在当前召回中，却仍可读取其过去。本包定义抽象服务、共享值类型，以及每个 provider 都要应用的纯函数；它本身不存储任何内容。
+`ctx.memory` 把 resident 所知的内容存为事实，每条事实带有有效区间、来源 Session 事件和可信等级。召回可在任意时刻对事实求值，因此失效的事实不再出现在当前召回中，却仍可读取其过去；`compile` 则把一次查询变成一个 bundle，在 token 预算内包含事实、episode 摘要与矛盾。本包定义抽象服务、共享值类型，以及每个 provider 都要应用的纯函数；它本身不存储任何内容。
 
 ## 目录
 
@@ -32,6 +32,7 @@ kind: "package-reference"
 | 方法 | 用途 |
 |---|---|
 | `recall(query)` | 与 `text` 和 `entities` 相关、在 `asOf` 时成立的事实 |
+| `compile(query, { asOf?, tokenBudget })` | 一个 `MemoryBundle`：在预算内放得下的 `facts`、`episodes`、`contradictions` 以及 `trustFloor` |
 | `remember(write)` | 存储一条事实，返回其 `FactId` |
 | `invalidate(id, at, reason, actor)` | 自 `at` 起使事实退出召回，但不删除 |
 | `confirmFact(resident, fact, at)` | 人类确认后，把当前事实替换为 `verified` 副本，`at` 无效或事实已设定终止时间时以 `MEMORY_INVALID_REQUEST` 拒绝；`leastTrusted(levels)` 合并多个来源的可信等级 |
@@ -39,6 +40,9 @@ kind: "package-reference"
 | `listCurrent(resident, page)` | 当前成立的事实，最新优先，分页返回 |
 | `hasCurrentFact(resident, fact)` | 指定事实是否归该常驻 agent 所有且在 provider 的当前时刻成立 |
 | `recordEpisode(episode)` | 存储某个 Session 事件区间的摘要 |
+| `recordProcedure(write)`、`recordProcedureOutcome(resident, procedure, outcome, at)`、`listProcedures(resident, query)` | 把名称链接到已学会的技能，并统计其成功与失败次数 |
+| `snapshotNotes(notes)`、`latestNotes(resident, asOf)` | 存储 agent 笔记文件文本，并读取某时刻当前的快照 |
+| `maintain(request)` | 一次空闲时段维护：先生成笔记快照，再整合自上次维护以来的内容 |
 | `commitExtraction(extraction)` | 按提取标识原子存储一个片段及其事实。仅在 `supportsExtraction` 为 true 时使用。 |
 
 提供方注册 `ctx.memoryExtractionEvidence` 后，Host 调用方可以用 `verifyCommittedExtraction(expected)` 核验提取记录。核验前，从保留的作业和维护 Session 重建原始提取输入。片段缺失、归属其他常驻 Agent 或没有回执时返回 false。同一常驻 Agent 的片段或回执与重建输入不符时抛出 `MEMORY_EXTRACTION_INCONSISTENT`。根据证据采取行动所需的审批由调用方负责。
@@ -51,7 +55,7 @@ kind: "package-reference"
 
 每条事实都记录来源：派生它的 Session 与事件序号。
 
-事实可携带可选的 `entity` 和 `predicate` 元数据，描述明确的单值关系。提供者仅在两个字段都存在时检测冲突；缺少元数据时不得从自然语言推断关系。较新的 `validFrom` 优先，时间相同时优先更高可信等级；时间与可信等级均相同则保持未解决状态。
+事实可携带可选的 `entity` 和 `predicate` 元数据，描述明确的单值关系。提供者仅在两个字段都存在时检测冲突；缺少元数据时不得从自然语言推断关系。当写入对某关系陈述了不同内容时，仅当其可信度不低于旧事实，才在自身 `validFrom` 处结束该关系下当前成立的较旧事实；否则两者都保持当前成立，由 `compile` 报告冲突，并优先可信度最高者，其次取最新者。
 
 ### 可信等级
 
@@ -76,6 +80,7 @@ kind: "package-reference"
 | `MEMORY_FACT_NOT_FOUND` | 事实 id（包括 `supersedes` 或 `after`）未知 |
 | `MEMORY_FACT_ALREADY_INVALID` | 该事实已有 `invalidAt` |
 | `MEMORY_FORBIDDEN` | 操作者无权修改该事实 |
+| `MEMORY_PROCEDURE_NOT_FOUND` | procedure id 未知或属于另一个 resident |
 
 ### 编写 provider
 
@@ -84,6 +89,8 @@ kind: "package-reference"
 - `resolveRecallQuery(query, now)` 应用默认值（`asOf`、`entities`、`minTrust`），并拒绝非正的 `limit` 或无效的 `asOf`。
 - `scoreFact(fact, relevance, untrustedWeight)` 构造带可信度加权与标记的 `MemoryItem`。
 - `selectRecall(candidates, spec)` 是 `recall` 的最后一步：丢弃在 `asOf` 时不成立或低于 `minTrust` 的事实，排序并截断到 `limit`。
+- `resolveCompile(query, options, now)`、`packBundle(input)`、`selectEpisodes(items, minTrust, limit)` 与 `conflictingGroups(facts)` 构建 bundle：provider 收集已排名的事实、它们所涉及关系下的全部当前事实以及已排名的 episode，`packBundle` 应用预算、保持每个矛盾完整并设置 `trustFloor`。`estimateTokens(text, charsPerToken)` 是共享的估算函数。
+- 编译召回、procedure、笔记与 `maintain` 的方法都有以 `MEMORY_INVALID_REQUEST` 拒绝的默认实现；provider 覆盖其所支持的方法。
 - `compareListedFacts` 为 `listCurrent` 排序。由于排序不依赖列表时刻，翻页期间已列出的事实被失效时，`after` 仍然有效。
 - `formatActor(actor)` 渲染随失效一并存储的文本。
 
@@ -107,8 +114,9 @@ kind: "package-reference"
 |---|---|
 | [`src/index.ts`](src/index.ts) | 抽象 `MemoryService` 与包导出 |
 | [`src/types.ts`](src/types.ts) | 请求、记录与结果；仅含类型 |
-| [`src/ids.ts`](src/ids.ts) | `FactId` 与 `ResidentId` 品牌与构造函数 |
+| [`src/ids.ts`](src/ids.ts) | `FactId`、`ResidentId`、`EpisodeId`、`ProcedureId` 与 `NotesSnapshotId` 品牌与构造函数 |
 | [`src/semantics.ts`](src/semantics.ts) | as-of 可见性、可信度加权、排序、请求解析 |
+| [`src/compile.ts`](src/compile.ts) | 编译请求解析、token 估算、矛盾分组、预算装箱 |
 | [`src/errors.ts`](src/errors.ts) | `MemoryError` 及其 code 分类 |
 
 </details>
@@ -138,8 +146,10 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - **不支持事务时间查询**——`asOf` 只选取有效时刻；调用方无法询问记忆在过去某一时刻包含什么，追溯失效会从此改变过去时刻的结果。
-- **没有 episode 读取**——`recordEpisode` 没有对应的读取方法，episode 中的承诺是为承诺账本传递的，不在此处查询。
-- **没有过程性技能或人物模型**——服务只存储事实与 episode。
+- **没有 episode 列表**——episode 只在 `compile` bundle 中返回；episode 中的承诺是为承诺账本传递的，不在此处查询。
+- **没有技能正文或人物模型**——procedure 只存储到已学会技能的链接及其计数，不存储技能本身；用户模型是另一个服务。
+- **调度与污染标记的接入留待后续**——目前没有心跳调用 `maintain`，也没有污染服务消费 `trustFloor`；在此之前由 `memory_recall` 依据 bundle 的 `trustFloor` 标记回合。
+- **检索质量尚未度量**——LongMemEval-S 基线需要付费模型调用，等待模型开销上限确定。
 - **`MemoryWrite` 上的 `supersedes`**——该字段扩展了 Agent Note 的 `MemoryWrite`，使提取流程能指明新事实所取代的事实；Note 中的接口尚未列出该字段。
 
 -----

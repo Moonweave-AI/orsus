@@ -12,6 +12,7 @@ import type { FactId } from './ids.ts'
  * - `MEMORY_FACT_NOT_FOUND`: the fact id is unknown to the provider. Nothing changed.
  * - `MEMORY_FACT_ALREADY_INVALID`: the fact already has an `invalidAt`; the first invalidation is kept.
  * - `MEMORY_FORBIDDEN`: the actor may not change the fact, for example an agent addressing another resident's fact.
+ * - `MEMORY_PROCEDURE_NOT_FOUND`: the procedure id is unknown to the provider or belongs to another resident. Nothing changed.
  */
 export type MemoryErrorCode =
   | 'MEMORY_INVALID_REQUEST'
@@ -20,6 +21,7 @@ export type MemoryErrorCode =
   | 'MEMORY_FACT_NOT_FOUND'
   | 'MEMORY_FACT_ALREADY_INVALID'
   | 'MEMORY_FORBIDDEN'
+  | 'MEMORY_PROCEDURE_NOT_FOUND'
 
 /** Detail beyond the standard error options. */
 export interface MemoryErrorOptions extends ErrorOptions {

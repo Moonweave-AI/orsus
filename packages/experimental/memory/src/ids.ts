@@ -42,3 +42,39 @@ export type ExtractionId = Branded<'ExtractionId'>
 export function ExtractionId(id: string): ExtractionId {
   return brandString<ExtractionId>(id)
 }
+
+/** Identifies one stored episode summary. */
+export type EpisodeId = Branded<'EpisodeId'>
+
+/**
+ * Brand an episode id issued by a memory provider.
+ * @param id - provider-issued identity.
+ * @returns the same string branded as an episode identity.
+ */
+export function EpisodeId(id: string): EpisodeId {
+  return brandString<EpisodeId>(id)
+}
+
+/** Identifies one remembered procedure, the link from a resident to a learned skill. */
+export type ProcedureId = Branded<'ProcedureId'>
+
+/**
+ * Brand a procedure id issued by a memory provider.
+ * @param id - provider-issued identity.
+ * @returns the same string branded as a procedure identity.
+ */
+export function ProcedureId(id: string): ProcedureId {
+  return brandString<ProcedureId>(id)
+}
+
+/** Identifies one snapshot of a resident's notes file. */
+export type NotesSnapshotId = Branded<'NotesSnapshotId'>
+
+/**
+ * Brand a notes snapshot id issued by a memory provider.
+ * @param id - provider-issued identity.
+ * @returns the same string branded as a notes snapshot identity.
+ */
+export function NotesSnapshotId(id: string): NotesSnapshotId {
+  return brandString<NotesSnapshotId>(id)
+}
