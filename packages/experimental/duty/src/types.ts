@@ -459,6 +459,13 @@ export interface DutyService {
   usageSince(resident: ResidentId, since: Date): Promise<readonly DutyTurnUsage[]>
 
   /**
+   * Read the work topics of a resident's admissions that reserved an activation and have not yet queued their trigger.
+   * @param resident - resident to read.
+   * @returns the topic keys, one per in-flight admission, in no particular order.
+   */
+  pendingTopics(resident: ResidentId): readonly TopicKey[]
+
+  /**
    * Pause admissions for a target.
    * @param target - resident, circle, or 'all'.
    * @param reason - human-readable pause reason.

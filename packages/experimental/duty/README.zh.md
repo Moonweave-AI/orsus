@@ -47,7 +47,7 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 | `triageModel` | *必填* | 加载时解析的模型路由。只提供模型名时使用启动时的默认提供方。 |
 | `triageBatchSize` | `5` | 单个常驻 agent 每轮分流的候选数上限。 |
 | `triagePendingLimit` | `100` | 所有常驻 agent 排队和处理中的候选总数上限。 |
-| `heartbeatMinutes` | `30` | 心跳间隔；由 Host 传给 `createDutyHeartbeatSource`。 |
+| `heartbeatMinutes` | `30` | 心跳间隔；由 Host 传给 `createDutyHeartbeatSource`。[heartbeat](../heartbeat/README.zh.md) 插件有自己的 `Config`。 |
 | `heartbeatJitterMinutes` | `5` | 心跳抖动；由 Host 传给 `createDutyHeartbeatSource`。 |
 | `directMessagesPerDay` | `200` | 一个常驻智能体每个 UTC 日最多接收的[私信](#direct-message-route)数。 |
 | `globalDailyActivationCap` | `400` | 所有常驻智能体每个 UTC 日的配置准入上限，职责和私信都计入。并发准入可能在各自记录激活前读到相同的进程内计数。 |
@@ -132,9 +132,9 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 1. **规范化 (Normalize)：** 字段缺失或无效的事件以 `invalid-event` 丢弃。
 2. **路由 (Route)：** 事件按 duty 触发器 kind 匹配显式目标，或所有未归档的常驻智能体。只评估第一个候选。 `targetDutyId` 要求 `targets` 显式指定且仅指定一个常驻成员，并把准入限制在该职责。职责缺失或不匹配时返回 `no-route`，不会回退到其他职责。
 3. **规则过滤 (Rule Filter)：** 应用去重、冷却、静默时段（推迟到窗口结束）以及 duty 与全局每日激活上限。
-4. **分流。** 常驻 agent 的每日受限 Session 批量接收候选项，并为每个确切的事件和 duty 返回决定。响应无效时重试一次。没有可用响应、重试耗尽或队列已满时，以 `triage-noop` 丢弃候选项。如果有已记录的 assistant 事件，台账会保存其引用。
+4. **分流。** 常驻 agent 的每日受限 Session 批量接收候选项，并为每个确切的事件和 duty 返回决定。响应无效时重试一次。`heartbeat` 事件跳过该阶段（阶段为 `skip`），因为其生产方已决定议程。没有可用响应、重试耗尽或队列已满时，以 `triage-noop` 丢弃候选项。如果有已记录的 assistant 事件，台账会保存其引用。
 5. **准入检查。** 应用暂停规则、章程 `dailyTokenLimit` 和打开的工作线程数上限。见[用量记录](#usage-recording)。
-6. **执行。** 通过 `ctx.residents.openThread` 打开或恢复常驻工作线程。线程空闲且记忆服务可用时召回记忆，并通过 `agent.followup` 将带有固定格式的触发消息排入队列。已注册的 `beforeDelivery` 钩子在准入检查之后、`openThread` 之前运行。同一常驻成员和职责要等一次投递结束后，下一个钩子才开始。钩子返回后，一次投递检查会按钩子之后的章程核对；常驻成员或职责已不在，或暂停、预算、并发、安静时段、去重、冷却、上限规则失败时，不投递该触发。钩子造成的章程修订号变化不会拦截。钩子可以设置 `trigger.experiment`，入队的 `duty-trigger` 来源会保留这份身份，`resident:identity` 为该消息渲染它。钩子拒绝时以 `admission-hook` 丢弃该事件，写入这次丢弃，且不打开线程。检查失败会写入自己的丢弃或推迟，且不打开线程。`openThread` 和记忆召回之后、召回的记忆或触发消息入队之前会再运行一次相同检查；这次最后检查还会核对章程版本和线程冻结状态并安装触发限制，未通过的触发会写入自己的丢弃或推迟，且不入队任何消息。
+6. **执行。** 通过 `ctx.residents.openThread` 打开或恢复常驻工作线程。线程空闲且记忆服务可用时召回记忆（`heartbeat` 事件从不召回，其 payload 自带上下文），并通过 `agent.followup` 将带有固定格式的触发消息排入队列。已注册的 `beforeDelivery` 钩子在准入检查之后、`openThread` 之前运行。同一常驻成员和职责要等一次投递结束后，下一个钩子才开始。钩子返回后，一次投递检查会按钩子之后的章程核对；常驻成员或职责已不在，或暂停、预算、并发、安静时段、去重、冷却、上限规则失败时，不投递该触发。钩子造成的章程修订号变化不会拦截。钩子可以设置 `trigger.experiment`，入队的 `duty-trigger` 来源会保留这份身份，`resident:identity` 为该消息渲染它。钩子拒绝时以 `admission-hook` 丢弃该事件，写入这次丢弃，且不打开线程。检查失败会写入自己的丢弃或推迟，且不打开线程。`openThread` 和记忆召回之后、召回的记忆或触发消息入队之前会再运行一次相同检查；这次最后检查还会核对章程版本和线程冻结状态并安装触发限制，未通过的触发会写入自己的丢弃或推迟，且不入队任何消息。
 
 <a id="usage-recording"></a>
 

@@ -19,7 +19,7 @@ import { DutyError } from './errors.ts'
 import { routeTriggerEvent, type CandidateDuty } from './routing.ts'
 import { evaluateDirectMessageRule, evaluateRuleFilter, type DutyRuleState, type RuleFilterResult } from './rule-filter.ts'
 import { evaluateAdmissionCheck, type AdmissionCheckResult } from './admission.ts'
-import { deriveTopicKey, executeAdmission, queueOnThread, recallForThread } from './execution.ts'
+import { carriesOwnContext, deriveTopicKey, executeAdmission, queueOnThread, recallForThread } from './execution.ts'
 import { pauseTargetKey, type dutyDomainSpec } from './schema.ts'
 import { TurnUsageFold } from './usage.ts'
 import { withAdmissionTrust } from './trust.ts'
@@ -161,6 +161,11 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
         + 'the daily token limit and the spending rate do not include it.', error)
     })
     return this.usageWrites
+  }
+
+  /** @inheritDoc */
+  pendingTopics(resident: ResidentId): readonly TopicKey[] {
+    return [...this.pendingActivations].filter(pending => pending.residentId === resident).map(pending => pending.topicKey)
   }
 
   /** @inheritDoc */
@@ -615,7 +620,8 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     stageOutcomes['rule-filter'] = { status: 'pass' }
 
     // Stage 4: Triage
-    const handler = this.triageHandler ?? this.defaultTriageHandler
+    const ownContext = carriesOwnContext(event)
+    const handler = ownContext ? undefined : this.triageHandler ?? this.defaultTriageHandler
     let triageDecision: TriageDecision | undefined
     let triageError: string | undefined
     if (handler !== undefined) {
@@ -647,7 +653,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       return decision
     }
     stageOutcomes.triage = handler === undefined
-      ? { status: 'skip', detail: 'No triage handler configured' }
+      ? { status: 'skip', detail: ownContext ? 'The producer built the agenda in code' : 'No triage handler configured' }
       : { status: 'pass' }
 
     // Reserve against the current charter, clock, and in-flight admissions before opening a thread.
@@ -724,7 +730,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
           isResident: id => this.isActiveResident(id),
         })
         return executeAdmission<ExecutionWithheld>(
-          deliveredEvent, residentId, fresh, topicKey, this.residents, this.memory, this.options.memoryRecallLimit,
+          deliveredEvent, residentId, fresh, topicKey, this.residents, ownContext ? undefined : this.memory, this.options.memoryRecallLimit,
           admitted.experiment,
           agent => this.checkDelivery(deliveredEvent, revision, pending, agent),
         )
