@@ -58,8 +58,8 @@ function ApprovalFlow({ pending, reason, detail, t, guard, applyScopeGrant }: {
     return () => { active.current = false }
   }, [])
   const stillAnswerable = (): boolean => active.current && pending.answerable
-  // A request without a capability needed a decision of its own: it offers no standing choice.
-  const standing = pending.capability !== undefined
+  // A request without a capability or marked freshApproval needed a decision of its own: it offers no standing choice.
+  const standing = pending.capability !== undefined && !pending.freshApproval
   const answer = (outcome: 'allowed-once' | 'rejected', scope: ApprovalGrantScope = 'once'): void => {
     if (waiting.current || !pending.answerable) return
     waiting.current = true

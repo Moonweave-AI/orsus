@@ -110,11 +110,12 @@ export function tabOf(item: InboxEntity, now: number): InboxTab {
 
 /**
  * Allow scopes an approval offers. Repeatable tool approvals offer once, session, one hour, and always;
- * one-off approvals offer once and always.
+ * fresh-approval sink calls offer only once; other one-off approvals offer once and always.
  * @param item - approval item.
  * @returns the scopes in display order.
  */
 export function scopesOf(item: InboxEntity): readonly AllowScope[] {
+  if (item.toolCall?.freshApproval === true) return ['once']
   return item.repeatable ? ['once', 'session', 'hour', 'always'] : ['once', 'always']
 }
 

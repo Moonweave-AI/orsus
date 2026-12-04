@@ -495,8 +495,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     const pluginId = access.lease.intrinsic ? undefined : access.lease.plugin
     // A sink call needs a decision of its own: no allowance or charter grant may follow from it.
     const claim = inbox?.describeApproval({
-      sessionId: agent.id, callId: exec.callId, toolName: exec.name, pluginId: access.lease.plugin, arguments: argumentsJson,
-      ...sinkAsk === undefined ? {} : { freshApproval: true },
+      sessionId: agent.id, callId: exec.callId, toolName: exec.name, arguments: argumentsJson,
+      ...sinkAsk === undefined ? { pluginId: access.lease.plugin } : { freshApproval: true },
     })
     const waitKey = approvalWaitKey(agent.id, exec.callId)
     activeWaits.add(waitKey)
@@ -511,7 +511,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         actorName,
         // Without a capability and plugin the approval surface offers no standing grant for this call.
         ...(pluginId === undefined || sinkAsk !== undefined ? {} : { pluginId }),
-        ...(sinkAsk === undefined ? { capability: exec.name } : {}),
+        ...(sinkAsk === undefined ? { capability: exec.name } : { freshApproval: true }),
         signal: exec.signal,
       })
       if (outcome === 'allowed-once') {

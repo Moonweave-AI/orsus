@@ -184,7 +184,7 @@ export function registerSessionMirrors(
       const to = owner(session) === undefined ? recipients(undefined) : []
       if (to.length === 0) return next()
       const principal = to[0]
-      const fresh = inbox.requiresFreshApproval(session.id, req.callId)
+      const fresh = req.freshApproval === true || inbox.requiresFreshApproval(session.id, req.callId)
       if (principal !== undefined && !fresh && ctx.get('approval')?.effectivePolicy(session) !== 'never') {
         const grantedBy = consumeAllowance(principal, session.id, req.toolName, Date.now())
         if (grantedBy !== undefined) {
@@ -203,7 +203,7 @@ export function registerSessionMirrors(
           basis: { trigger: `${SESSION_APPROVAL_TRIGGER}${req.callId ?? session.id}` },
           section: 'approvals',
           mirrored: true,
-        }, { sessionId: session.id, toolName: req.toolName, callId: req.callId })
+        }, { sessionId: session.id, toolName: req.toolName, callId: req.callId, ...(fresh ? { freshApproval: true } : {}) })
         itemId = item.id
       } catch (error) {
         if (!(error instanceof InboxUrgencyRejected)) ctx.logger.warn(`human-inbox: mirroring '${req.toolName}' failed: ${String(error)}`)

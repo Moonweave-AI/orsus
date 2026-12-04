@@ -74,7 +74,7 @@ kind: "package-reference"
 
 条目种类还包括 `question`，它携带一次 `ask_user_question` 调用的问题，回答后携带答案。`draft` 可带结构化的 `draft` 载荷（`to`、`subject`、`body`），`proposal` 可带 `review` 桥（`spaceId`、`taskId`、`attemptId`、`sessionId`），`alert` 可带 `actions`。`approval` 条目可带 `risk` 说明，其级别来自会话的沙箱模式（`read-only` 为低，`workspace-write` 为中，`danger-full-access` 为高），从不取自模型文本。每个条目用 `readBy` 记录哪些主体已读。
 
-已处理的条目把裁决存为 `decision`（`verdict`、`scope`、`by`、`at`）。已批准 `approval` 的 `scope` 告诉消费者批准的范围：收件箱自身只放行正在等待的那次调用，自主级别闸门把 `session`、`hour`、`always` 转为许可或章程变更。以 `freshApproval: true` 描述的调用（见 `describeToolApproval`）绝不由已存许可回答，其决定无论所选范围如何都不存储许可。已决定的审批是最终的，不能撤销；只有个人 `done` 确认可重新打开。决定者给常驻 agent 写的已决条目附上非空备注时，收件箱把备注作为带日志的 `inbox_decision` 用户消息注入该常驻 agent 的 `inbox-decisions` 线程；投递失败会记录日志，决定仍然有效。
+已处理的条目把裁决存为 `decision`（`verdict`、`scope`、`by`、`at`）。已批准 `approval` 的 `scope` 告诉消费者批准的范围：收件箱自身只放行正在等待的那次调用，自主级别闸门把 `session`、`hour`、`always` 转为许可或章程变更。带 `freshApproval: true` 的调用（持久化在 `toolCall` 上或经 `describeToolApproval` 提供）绝不由已存许可或 `approveOpenMatching` 回答，`decide` 会以 `InboxDecisionInvalid` 拒绝 `once` 以外的任何范围，其决定也不存储任何常驻许可或章程授权。已决定的审批是最终的，不能撤销；只有个人 `done` 确认可重新打开。决定者给常驻 agent 写的已决条目附上非空备注时，收件箱把备注作为带日志的 `inbox_decision` 用户消息注入该常驻 agent 的 `inbox-decisions` 线程；投递失败会记录日志，决定仍然有效。
 
 `approval` 只能由审批人决定：组织空间（`organizationPagesSpace`）的活跃所有者或管理员、持有作者人设页的空间的所有者、作者章程升级中点名的人类，或配置的备用审批人。组织审批人也会收到每个审批。agent 从不决定。`memory-confirmation` 分区的 `proposal` 适用相同的审批人规则和紧迫措辞筛查，因为批准它会把已存储的事实提升为 `verified`。
 

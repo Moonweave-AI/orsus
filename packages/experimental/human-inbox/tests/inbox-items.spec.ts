@@ -194,19 +194,24 @@ it('asks again for a call that demands its own approval, and stores no allowance
   const posted = nextPosted()
   const second = ctx.approval.request({ agent, toolName: 'web_fetch', callId: ToolCallId('f2'), reason: 'tainted' })
   const item = await posted
-  expect(item.toolCall).toMatchObject({ toolName: 'web_fetch', arguments: '{"url":"https://example.test"}' })
-  await ctx.humanInbox.decide(item.id, 'approved', alice, undefined, undefined, 'always')
+  expect(item.toolCall).toMatchObject({ toolName: 'web_fetch', arguments: '{"url":"https://example.test"}', freshApproval: true })
+  await expect(ctx.humanInbox.decide(item.id, 'approved', alice, undefined, undefined, 'always')).rejects.toThrow(InboxDecisionInvalid)
+  await expect(ctx.humanInbox.decide(item.id, 'approved', alice, undefined, undefined, 'session')).rejects.toThrow(InboxDecisionInvalid)
+  await expect(ctx.humanInbox.decide(item.id, 'approved', alice, undefined, undefined, 'hour')).rejects.toThrow(InboxDecisionInvalid)
+  await ctx.humanInbox.decide(item.id, 'approved', alice, undefined, undefined, 'once')
   await expect(second).resolves.toBe('allowed-once')
   claim.release()
   expect((ctx.humanInbox as HumanInboxProvider).requiresFreshApproval(agent.session.id, ToolCallId('f2'))).toBe(false)
 
-  // The decision of a fresh approval stores no allowance, whatever scope the human chose.
+  // The decision of a fresh approval accepts only 'once' and stores no allowance.
   const freshClaim = ctx.humanInbox.describeToolApproval({
     sessionId: agent.session.id, callId: ToolCallId('f3'), toolName: 'write_file', arguments: '{}', freshApproval: true,
   })
   const freshPosted = nextPosted()
   const third = ctx.approval.request({ agent, toolName: 'write_file', callId: ToolCallId('f3'), reason: 'tainted' })
-  await ctx.humanInbox.decide((await freshPosted).id, 'approved', alice, undefined, undefined, 'always')
+  const freshItem = await freshPosted
+  await expect(ctx.humanInbox.decide(freshItem.id, 'approved', alice, undefined, undefined, 'always')).rejects.toThrow(InboxDecisionInvalid)
+  await ctx.humanInbox.decide(freshItem.id, 'approved', alice, undefined, undefined, 'once')
   await expect(third).resolves.toBe('allowed-once')
   freshClaim.release()
   const plainPosted = nextPosted()
@@ -238,10 +243,11 @@ it('stores an allowance from a decision made while the item is posted, or after 
   const plain = await posts('web_fetch', 'l1')
   await ctx.humanInbox.decide(plain.id, 'approved', alice, undefined, undefined, 'always')
   expect(await covered('web_fetch', 'l2')).toBe('allowed-once')
-  // The same decision on a call that demanded its own approval stores nothing.
+  // The same decision on a call that demanded its own approval rejects wider scopes and stores nothing on 'once'.
   const claim = ctx.humanInbox.describeToolApproval({ sessionId: agent.session.id, callId: ToolCallId('l3'), toolName: 'send_mail', arguments: '{}', freshApproval: true })
   const fresh = await posts('send_mail', 'l3')
-  await ctx.humanInbox.decide(fresh.id, 'approved', alice, undefined, undefined, 'always')
+  await expect(ctx.humanInbox.decide(fresh.id, 'approved', alice, undefined, undefined, 'always')).rejects.toThrow(InboxDecisionInvalid)
+  await ctx.humanInbox.decide(fresh.id, 'approved', alice, undefined, undefined, 'once')
   claim.release()
   expect(await covered('send_mail', 'l4')).toBe('asked')
 })
@@ -262,7 +268,8 @@ it('stores no allowance from a decision made after the description of a fresh ca
   // The call ended and its description is gone before the person decides.
   claim.release()
   expect((ctx.humanInbox as HumanInboxProvider).requiresFreshApproval(agent.session.id, ToolCallId('x1'))).toBe(false)
-  await ctx.humanInbox.decide(item.id, 'approved', alice, undefined, undefined, 'always')
+  await expect(ctx.humanInbox.decide(item.id, 'approved', alice, undefined, undefined, 'always')).rejects.toThrow(InboxDecisionInvalid)
+  await ctx.humanInbox.decide(item.id, 'approved', alice, undefined, undefined, 'once')
   const again = ctx.humanInbox.post({
     kind: 'approval', to: ['alice'], from: author, title: 'Approve send_mail', body: 'next', mirrored: true,
     toolCall: { sessionId: agent.session.id, toolName: 'send_mail', callId: ToolCallId('x2') },
@@ -293,7 +300,14 @@ it('honors a decision made while the approval is being posted, and stores an all
   const postedFor: string[] = []
   ctx.humanInbox.onChange((change) => {
     if (change.type === 'posted' && change.item.mirrored === true) postedFor.push(change.item.toolCall?.toolName ?? '')
-    if (change.type === 'posted' && change.item.mirrored === true) void ctx.humanInbox.decide(change.item.id, change.item.toolCall?.toolName === 'rm' ? 'rejected' : 'approved', alice, undefined, undefined, change.item.toolCall?.toolName === 'rm' ? undefined : 'always')
+    if (change.type === 'posted' && change.item.mirrored === true) {
+      const scope = change.item.toolCall?.toolName === 'rm'
+        ? undefined
+        : change.item.toolCall?.freshApproval === true
+          ? 'once'
+          : 'always'
+      void ctx.humanInbox.decide(change.item.id, change.item.toolCall?.toolName === 'rm' ? 'rejected' : 'approved', alice, undefined, undefined, scope)
+    }
   })
   await expect(ctx.approval.request({ agent, toolName: 'web_fetch', callId: ToolCallId('s1'), reason: 'one' })).resolves.toBe('allowed-once')
   const claim = ctx.humanInbox.describeToolApproval({ sessionId: agent.session.id, callId: ToolCallId('s2'), toolName: 'send_mail', arguments: '{}', freshApproval: true })
@@ -305,6 +319,53 @@ it('honors a decision made while the approval is being posted, and stores an all
   await expect(ctx.approval.request({ agent, toolName: 'rm', callId: ToolCallId('s5'), reason: 'five' })).resolves.toBe('rejected')
   await expect(ctx.approval.request({ agent, toolName: 'web_fetch', callId: ToolCallId('s4'), reason: 'four' })).resolves.toBe('allowed-once')
   expect(postedFor.filter(name => name === 'web_fetch')).toHaveLength(1)
+})
+
+it('skips freshApproval items in approveOpenMatching when permissions widen', async () => {
+  const { ctx, author } = await boot()
+  const sessionId = SessionId('widen-fresh')
+  const plain = await ctx.humanInbox.post({
+    kind: 'approval', to: ['alice'], from: author, title: 'Approve plain', body: 'normal call',
+    toolCall: { sessionId, toolName: 'save', callId: ToolCallId('p1') },
+  })
+  const freshStored = await ctx.humanInbox.post({
+    kind: 'approval', to: ['alice'], from: author, title: 'Approve tainted', body: 'tainted sink',
+    toolCall: { sessionId, toolName: 'save', callId: ToolCallId('p2'), freshApproval: true },
+  })
+  const claim = ctx.humanInbox.describeToolApproval({
+    sessionId, callId: ToolCallId('p3'), toolName: 'save', arguments: '{}', freshApproval: true,
+  })
+  const freshLive = await ctx.humanInbox.post({
+    kind: 'approval', to: ['alice'], from: author, title: 'Approve live fresh', body: 'tainted live',
+    toolCall: { sessionId, toolName: 'save', callId: ToolCallId('p3') },
+  })
+
+  const settled = await (ctx.humanInbox as HumanInboxProvider).approveOpenMatching(
+    item => item.toolCall?.sessionId === sessionId,
+    'permissions widened',
+  )
+  expect(settled).toBe(1)
+  expect(ctx.humanInbox.get(plain.id)?.state).toBe('approved')
+  expect(ctx.humanInbox.get(freshStored.id)?.state).toBe('open')
+  expect(ctx.humanInbox.get(freshLive.id)?.state).toBe('open')
+  claim.release()
+})
+
+it('persists freshApproval when the resident approval answerer receives freshApproval directly on the request', async () => {
+  const { ctx, resident } = await boot()
+  const agent = await ctx.residents.openThread(resident.id, TopicKey('fresh-req'))
+  agent.session.append('turn/start', { turn: 1 })
+  const posted = new Promise<HumanInboxItem>((resolve) => {
+    const stop = ctx.humanInbox.onChange((change) => { if (change.type === 'posted') { stop(); resolve(change.item) } })
+  })
+  const outcome = ctx.approval.request({
+    agent, toolName: 'mcp__crm__send_email', callId: ToolCallId('ans-fresh-1'), reason: 'tainted', freshApproval: true,
+  })
+  const item = await posted
+  expect(item.toolCall?.freshApproval).toBe(true)
+  await ctx.humanInbox.decide(item.id, 'approved', { kind: 'human', principal: item.to[0]! }, undefined, undefined, 'once')
+  await expect(outcome).resolves.toBe('allowed-once')
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
 })
 
 it('allows the call of an item that is already approved when the mirror looks, without an allowance when no person decided it', async () => {

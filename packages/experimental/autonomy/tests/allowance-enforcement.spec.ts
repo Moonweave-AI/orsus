@@ -417,21 +417,23 @@ describe('a sink decision from another provider (taint)', () => {
     expect(s.host.service.sinkApproved({ callId: 'c', name: 'save' } as never)).toBe(false)
   })
 
-  it('describes a sink call to the inbox as needing a decision of its own, and shows the approval no standing grant to offer', async () => {
+  it('describes a sink call to the inbox as needing a decision of its own, omits pluginId, and marks the approval freshApproval', async () => {
     const s = await scenario()
     const agent = resident(s, 'ask')
-    const requests: { capability?: string; pluginId?: string }[] = []
+    const requests: { capability?: string; pluginId?: string; freshApproval?: boolean }[] = []
     s.host.ctx.on('approval/request', (request) => {
       requests.push({
         ...request.capability === undefined ? {} : { capability: request.capability },
         ...request.pluginId === undefined ? {} : { pluginId: request.pluginId },
+        ...request.freshApproval === undefined ? {} : { freshApproval: request.freshApproval },
       })
       return Promise.resolve<ApprovalOutcome>('allowed-once')
     }, { prepend: true })
     s.host.service.registerSinkGate(() => approve)
     expect((await s.host.run(agent, 'save')).isError).toBe(false)
     expect(s.described).toEqual([expect.objectContaining({ toolName: 'save', freshApproval: true })])
-    expect(requests).toEqual([{}])
+    expect(s.described[0]).not.toHaveProperty('pluginId')
+    expect(requests).toEqual([{ freshApproval: true }])
   })
 })
 
