@@ -2017,7 +2017,19 @@ export interface Config {
   apiVersion: string
   /** Prefix of container, network, and volume names. */
   namePrefix: string
-  /** Host directory for per-environment helper socket directories; empty uses `$XDG_RUNTIME_DIR` or the temporary directory. */
+  /**
+   * How helper data streams reach the Host. `sockets` bind-mounts an owner-only Host directory and dials Unix
+   * sockets in it, which needs an Engine on the Host's own kernel (Linux). `admin-only` keeps every helper request
+   * on the exec-stdio administrative channel and fails stream opens with a typed error; it is the only mode that
+   * works where bind-mounted Unix sockets do not reach the Host (Colima, Docker Desktop, OrbStack, Windows).
+   * Empty selects `sockets` on Linux and `admin-only` elsewhere.
+   */
+  dataStreams: DataStreams | ''
+  /**
+   * Host directory for per-environment helper socket directories in `sockets` mode; empty uses
+   * `<home>/.cantilune/environment-sockets`. An explicit path must be absolute, owner-only (`0700`) when it
+   * exists, and shared with the Engine's VM when the Engine runs in one.
+   */
   socketRoot: string
   /** Command that starts the in-image egress relay as the container's first process; the relay routes are appended as arguments. */
   relayCommand: string[]
@@ -2060,6 +2072,9 @@ export interface Config {
   /** Helper lease in milliseconds. */
   leaseMs: number
 }
+
+/** How helper data streams (process, terminal, and PTC output) reach the Host. */
+export type DataStreams = 'sockets' | 'admin-only'
 
 /** Whether a rootful Engine daemon is acceptable. */
 export type RootlessDaemonPolicy = 'any' | 'require'
@@ -2210,7 +2225,7 @@ export type CredentialInjectionRule =
 
 ## `@moonweaveai/dsh-experimental-environment-images`
 
-- `source`: [`packages/experimental/environment-images/src/index.ts:33`](../packages/experimental/environment-images/src/index.ts)
+- `source`: [`packages/experimental/environment-images/src/index.ts:34`](../packages/experimental/environment-images/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment-images`. */
@@ -2230,7 +2245,7 @@ export type ImagePlatform = (typeof IMAGE_PLATFORMS)[number]
 
 /** Cache location settings. */
 export interface CacheConfig {
-  /** Logical name of the per-owner cache volume; the environment service scopes it by owner. */
+  /** Logical name of the per-owner cache volume; the environment service appends the owner suffix at provision. */
   readonly volumeName: string
   /** Absolute mount path inside the environment. */
   readonly mountPath: string

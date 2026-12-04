@@ -5,6 +5,7 @@
  */
 import { afterAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
+import { doneSchema, preparedSchema } from '@moonweaveai/dsh-remote-helper'
 import type { EnvironmentLease, RemoteHelperConnection } from '@moonweaveai/dsh-experimental-environment'
 import { discoverTargets, openStack, type Stack } from './support/runtime.ts'
 
@@ -61,6 +62,55 @@ for (const target of targets) {
           z.array(z.object({ name: z.string(), type: z.string() }).loose()),
         )
         expect(entries.map(entry => `${entry.name}:${entry.type}`).sort()).toEqual(['note.txt:file', 'sub:directory'])
+      } finally {
+        await lease.release()
+      }
+    }, 120_000)
+
+    it.runIf(target.dataStreams === 'sockets')('starts a process through a data stream and reads its output', async () => {
+      const stack = await open()
+      const record = await stack.provision()
+      const lease = await stack.ctx.environments.lease(record.id, { id: 'e2e-stream', kind: 'system', priority: 'work' })
+      try {
+        const { connection } = helper(lease.connection)
+        await connection.ready
+        const prepared = await connection.request('process.prepare', {
+          argv: ['sh', '-c', 'printf stream-ok'],
+          cwd: '/workspace',
+          graceMs: 5000,
+          stdio: { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' },
+        }, preparedSchema)
+        const stdout = await connection.connectStream(prepared.streams.stdout!)
+        const stderr = await connection.connectStream(prepared.streams.stderr!)
+        const chunks: Buffer[] = []
+        stdout.on('data', (chunk: Buffer) => { chunks.push(chunk) })
+        stdout.resume()
+        stderr.resume()
+        await connection.request('process.start', { id: prepared.id }, z.object({}).strict())
+        const done = await connection.request('process.done', { id: prepared.id }, doneSchema, undefined, true)
+        expect(done.outcome.exitCode).toBe(0)
+        expect(Buffer.concat(chunks).toString('utf8')).toBe('stream-ok')
+        stdout.destroy()
+        stderr.destroy()
+      } finally {
+        await lease.release()
+      }
+    }, 120_000)
+
+    it.runIf(target.dataStreams === 'admin-only')('keeps administrative requests and rejects data streams with a typed error', async () => {
+      const stack = await open()
+      const record = await stack.provision()
+      const lease = await stack.ctx.environments.lease(record.id, { id: 'e2e-admin-only', kind: 'system', priority: 'work' })
+      try {
+        const { connection } = helper(lease.connection)
+        await connection.ready
+        const prepared = await connection.request('process.prepare', {
+          argv: ['sh', '-c', 'printf admin-only'],
+          cwd: '/workspace',
+          graceMs: 5000,
+          stdio: { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' },
+        }, preparedSchema)
+        await expect(connection.connectStream(prepared.streams.stdout!)).rejects.toThrow('administrative helper requests')
       } finally {
         await lease.release()
       }

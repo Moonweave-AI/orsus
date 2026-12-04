@@ -4,11 +4,11 @@
  * @module @moonweaveai/dsh-experimental-environment-docker/config
  */
 
-import { join } from 'node:path'
+import { isAbsolute, join, parse, resolve } from 'node:path'
 import { volumeMountPathProblem } from '@moonweaveai/dsh-experimental-environment'
 import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/dsh-remote-helper'
 import z from '@moonweaveai/schemastery'
-import type { DockerPlatform, DockerSpec, HostFacts, PullPolicy, RootlessDaemonPolicy } from './types.ts'
+import type { DataStreams, DockerPlatform, DockerSpec, HostFacts, PullPolicy, RootlessDaemonPolicy } from './types.ts'
 
 /** Newest timer delay Node accepts, in milliseconds. */
 const MAX_TIMER_MS = 2_147_483_647
@@ -24,7 +24,19 @@ export interface Config {
   apiVersion: string
   /** Prefix of container, network, and volume names. */
   namePrefix: string
-  /** Host directory for per-environment helper socket directories; empty uses `$XDG_RUNTIME_DIR` or the temporary directory. */
+  /**
+   * How helper data streams reach the Host. `sockets` bind-mounts an owner-only Host directory and dials Unix
+   * sockets in it, which needs an Engine on the Host's own kernel (Linux). `admin-only` keeps every helper request
+   * on the exec-stdio administrative channel and fails stream opens with a typed error; it is the only mode that
+   * works where bind-mounted Unix sockets do not reach the Host (Colima, Docker Desktop, OrbStack, Windows).
+   * Empty selects `sockets` on Linux and `admin-only` elsewhere.
+   */
+  dataStreams: DataStreams | ''
+  /**
+   * Host directory for per-environment helper socket directories in `sockets` mode; empty uses
+   * `<home>/.cantilune/environment-sockets`. An explicit path must be absolute, owner-only (`0700`) when it
+   * exists, and shared with the Engine's VM when the Engine runs in one.
+   */
   socketRoot: string
   /** Command that starts the in-image egress relay as the container's first process; the relay routes are appended as arguments. */
   relayCommand: string[]
@@ -76,6 +88,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   socketPath: z.string().default(''),
   apiVersion: z.string().default('1.41'),
   namePrefix: z.string().default('cantilune'),
+  dataStreams: z.union([z.const(''), z.const('sockets'), z.const('admin-only')]).default(''),
   socketRoot: z.string().default(''),
   relayCommand: z.array(z.string()).default(['node', '/opt/cantilune/egress-relay.mjs']),
   user: z.string().default('1000:1000'),
@@ -104,6 +117,7 @@ export const CONFIG_KEYS: readonly string[] = [
   'socketPath',
   'apiVersion',
   'namePrefix',
+  'dataStreams',
   'socketRoot',
   'relayCommand',
   'user',
@@ -162,12 +176,24 @@ function imageFilePath(field: string, value: string): string {
   return value
 }
 
+const WINDOWS_PIPE = /^\\\\[.?]\\pipe\\[^\\/\0]+$/u
+
 function resolveSocketPath(configured: string, host: HostFacts): string {
   const raw = configured !== '' ? configured : host.dockerHost
-  if (raw === undefined || raw === '') fail('set `socketPath` or `DOCKER_HOST` to the Engine Unix socket')
+  if (raw === undefined || raw === '') fail('set `socketPath` or `DOCKER_HOST` to the Engine socket')
+  if (raw.startsWith('npipe://')) return resolveSocketPath(raw.slice('npipe://'.length).replaceAll('/', '\\'), host)
+  if (WINDOWS_PIPE.test(raw)) return raw
   if (raw.startsWith('unix://')) return absolutePath('socketPath', raw.slice('unix://'.length))
-  if (raw.includes('://')) fail('only Unix sockets are supported; `socketPath` and `DOCKER_HOST` must be `unix://<absolute path>` or an absolute path')
+  if (raw.includes('://')) fail('only Unix sockets and Windows named pipes are supported; `socketPath` and `DOCKER_HOST` must be `unix://<absolute path>`, `npipe:////./pipe/<name>`, or an absolute path')
   return absolutePath('socketPath', raw)
+}
+
+/** Root of a Host path: `socketRoot` must be absolute for the Host's own path syntax and never a filesystem root. */
+function hostAbsolutePath(field: string, value: string): string {
+  if (!isAbsolute(value) || value.includes('\0')) fail(`\`${field}\` must be an absolute path`)
+  const normalized = resolve(value)
+  if (normalized === parse(normalized).root) fail(`\`${field}\` must not be a filesystem root`)
+  return normalized
 }
 
 function resolveRelayCommand(value: readonly string[]): readonly string[] {
@@ -207,17 +233,18 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
   const gpuCapabilities = resolveGpuCapabilities(config.gpuCapabilities)
   const tmpfs = config.tmpfs.map(path => inImagePath('tmpfs', path))
   if (new Set(tmpfs).size !== tmpfs.length) fail('`tmpfs` repeats a path')
-  const defaultSocketDirName = host.runtimeDir !== undefined || host.uid === undefined
-    ? 'cantilune-environments'
-    : `cantilune-environments-${host.uid}`
-  const socketRoot = config.socketRoot !== ''
-    ? absolutePath('socketRoot', config.socketRoot)
-    : join(host.runtimeDir ?? host.tmpDir, defaultSocketDirName)
+  const socketRoot = hostAbsolutePath(
+    'socketRoot',
+    config.socketRoot !== '' ? config.socketRoot : join(host.homeDir, '.cantilune', 'environment-sockets'),
+  )
+  const dataStreams = config.dataStreams !== '' ? config.dataStreams : host.platform === 'linux' ? 'sockets' : 'admin-only'
+  if (dataStreams === 'sockets' && host.platform === 'win32') fail('`dataStreams: sockets` needs a POSIX Host; use `admin-only` on Windows')
   return {
     socketPath: resolveSocketPath(config.socketPath, host),
     apiVersion: config.apiVersion,
     namePrefix: config.namePrefix,
-    socketRoot: absolutePath('socketRoot', socketRoot),
+    dataStreams,
+    socketRoot,
     relayCommand: resolveRelayCommand(config.relayCommand),
     user: resolveUser(config.user),
     workspacePath: inImagePath('workspacePath', config.workspacePath),

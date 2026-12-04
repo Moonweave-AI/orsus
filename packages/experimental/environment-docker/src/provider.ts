@@ -28,6 +28,7 @@ import {
   type RemoteHelperConnection as HelperConnection,
   type RemoteHelperConnectionConfig,
 } from '@moonweaveai/dsh-remote-helper'
+import { withoutDataStreams } from './admin-only.ts'
 import { containerBody, ENVIRONMENT_LABEL, environmentIdOf, labelsOf, namesOf, volumeLabelsOf, volumeNameOf } from './containers.ts'
 import { EngineClient } from './engine.ts'
 import { EngineError } from './errors.ts'
@@ -92,8 +93,6 @@ export interface DockerEnvironmentProviderOptions {
   readonly helpers?: HelperClientFactory | undefined
   /** Egress gateway, or a function returning the current one; required to create an environment whose network posture is not `disabled`. */
   readonly egress?: EgressSource | undefined
-  /** Client platform reported by the probe; defaults to `process.platform`. */
-  readonly platform?: NodeJS.Platform | undefined
   /** Clock in epoch milliseconds used for GPU-time accounting; defaults to `Date.now`. */
   readonly now?: (() => number) | undefined
 }
@@ -115,19 +114,17 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   private readonly engine: EngineClient
   private readonly helpers: HelperClientFactory
   private readonly egress: EgressSource | undefined
-  private readonly platform: NodeJS.Platform
   private readonly now: () => number
   private disposed = false
 
   /**
-   * @param options - settings, Engine client, helper factory, egress seam, and client platform.
+   * @param options - settings, Engine client, helper factory and egress seam.
    */
   constructor(options: DockerEnvironmentProviderOptions) {
     this.docker = options.spec
     this.engine = options.engine ?? new EngineClient(options.spec)
     this.helpers = options.helpers ?? remoteHelperClients
     this.egress = options.egress
-    this.platform = options.platform ?? process.platform
     this.now = options.now ?? Date.now
   }
 
@@ -136,13 +133,10 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
    * @param signal - cancels the probe.
    * @returns `available` with the engine flavor, version, and rootless status; otherwise the reason
    *   (unreachable socket, Engine API older than configured, rootful daemon under `rootlessDaemon: require`,
-   *   missing `runtimeClass`, or a Windows client).
+   *   missing `runtimeClass`, or `dataStreams: sockets` on an Engine that cannot deliver Unix sockets to the Host).
    */
   async probe(signal?: AbortSignal): Promise<ProbeResult> {
     if (signal?.aborted) throw abortErrorOf(signal)
-    if (this.platform === 'win32') {
-      return unavailable('Engine named pipes are not supported; the provider needs a Unix socket on a POSIX Host')
-    }
     let described: EngineDescription
     try {
       described = describeEngine(...(await Promise.all([this.engine.version(signal), this.engine.info(signal)])))
@@ -159,6 +153,10 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     }
     if (this.docker.runtimeClass !== '' && !described.runtimes.includes(this.docker.runtimeClass)) {
       return unavailable(`the Engine has no OCI runtime named '${this.docker.runtimeClass}'`)
+    }
+    if (this.docker.dataStreams === 'sockets') {
+      const unreachable = socketsProblem(described)
+      if (unreachable !== undefined) return unavailable(unreachable)
     }
     return { available: true, isolation: 'container', runtime: engineLabel(described) }
   }
@@ -184,8 +182,10 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     try {
       await this.guard(id, 'be created', async () => {
         await this.ensureImage(spec.image, signal)
-        await prepareSocketDirectory(this.docker.socketRoot, id)
-        undo.push(() => removeSocketDirectory(this.docker.socketRoot, id))
+        if (this.docker.dataStreams === 'sockets') {
+          await prepareSocketDirectory(this.docker.socketRoot, id)
+          undo.push(() => removeSocketDirectory(this.docker.socketRoot, id))
+        }
         await this.engine.createInternalNetwork(names.network, labelsOf(this.docker.namePrefix, id), signal)
         undo.push(() => this.engine.removeNetwork(names.network))
         for (const volume of spec.volumes) {
@@ -272,7 +272,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
           }
         })
       }
-      await attempt(failures, () => removeSocketDirectory(this.docker.socketRoot, envId))
+      if (this.docker.dataStreams === 'sockets') await attempt(failures, () => removeSocketDirectory(this.docker.socketRoot, envId))
     })
     this.instances.delete(id)
     if (failures.length > 0) {
@@ -570,7 +570,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     const names = namesOf(this.docker.namePrefix, instance.id)
     const egress = await seam?.attach(this.egressRequest(instance.id, spec), signal)
     try {
-      const socketDirectory = join(this.docker.socketRoot, instance.id)
+      const socketDirectory = this.docker.dataStreams === 'sockets' ? join(this.docker.socketRoot, instance.id) : undefined
       const body = containerBody({ docker: this.docker, spec, id: instance.id, socketDirectory, egress })
       await this.engine.createContainer(names.container, body, this.docker.platform, signal)
     } catch (error: unknown) {
@@ -719,8 +719,8 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     return client
   }
 
-  private transportOf(instance: DockerInstance): ExecStdioTransport {
-    return new ExecStdioTransport(resolveExecStdioTransportConfig({
+  private transportOf(instance: DockerInstance): HelperTransport {
+    const transport = new ExecStdioTransport(resolveExecStdioTransportConfig({
       socketDirectory: join(this.docker.socketRoot, instance.id),
       requestTimeoutMs: this.docker.requestTimeoutMs,
       openExec: signal => this.engine.openExecSession(
@@ -730,6 +730,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         signal,
       ),
     }))
+    return this.docker.dataStreams === 'sockets' ? transport : withoutDataStreams(transport)
   }
 
   /**
@@ -748,6 +749,17 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     }
     return hash
   }
+}
+
+/** Why `dataStreams: sockets` cannot work on this Engine, or `undefined` when it can. */
+function socketsProblem(engine: EngineDescription): string | undefined {
+  if (engine.flavor === 'colima' || engine.flavor === 'docker-desktop' || engine.flavor === 'orbstack') {
+    return `\`dataStreams: sockets\` needs an Engine on the Host kernel, but ${engine.flavor} runs containers in a VM that cannot deliver Unix sockets to the Host; set \`dataStreams: admin-only\``
+  }
+  if (engine.rootless) {
+    return '`dataStreams: sockets` needs the container user to write a Host-owned owner-only directory, which a rootless Engine\'s user remapping prevents; set `dataStreams: admin-only`'
+  }
+  return undefined
 }
 
 function unavailable(reason: string): ProbeResult {

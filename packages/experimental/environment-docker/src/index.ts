@@ -6,14 +6,16 @@
  * @module @moonweaveai/dsh-experimental-environment-docker
  */
 
-import { tmpdir } from 'node:os'
+import { homedir } from 'node:os'
 import type { Context } from '@moonweaveai/cordis'
 import { hydrateProviderRecords } from '@moonweaveai/dsh-experimental-environment'
 import { Config, resolveDockerSpec } from './config.ts'
 import { DockerEnvironmentProvider, type HelperClientFactory } from './provider.ts'
 import { isEgressSeam } from './egress.ts'
+import { assertSocketRootUsable } from './socket-directory.ts'
 import type { EgressSeam, HostFacts } from './types.ts'
 
+export * from './admin-only.ts'
 export * from './config.ts'
 export * from './containers.ts'
 export * from './egress.ts'
@@ -36,7 +38,7 @@ export interface EnvironmentDockerPluginOptions {
   readonly helpers?: HelperClientFactory | undefined
   /** Egress gateway the internal networks attach to; absent reads the mounted `egress` service. */
   readonly egress?: EgressSeam | undefined
-  /** Host facts for resolving omitted paths; defaults to `DOCKER_HOST`, `XDG_RUNTIME_DIR`, and the temporary directory. */
+  /** Host facts for resolving omitted paths; defaults to `DOCKER_HOST`, the home directory, and the process platform. */
   readonly host?: HostFacts | undefined
 }
 
@@ -88,12 +90,13 @@ export function apply(ctx: Context, config: Config): void {
 function start(ctx: Context, config: Config, options: EnvironmentDockerPluginOptions): void {
   const host: HostFacts = options.host ?? {
     dockerHost: process.env.DOCKER_HOST,
-    runtimeDir: process.env.XDG_RUNTIME_DIR,
-    tmpDir: tmpdir(),
-    uid: process.geteuid?.(),
+    homeDir: homedir(),
+    platform: process.platform,
   }
+  const spec = resolveDockerSpec(config, host)
+  if (spec.dataStreams === 'sockets') assertSocketRootUsable(spec.socketRoot)
   const provider = new DockerEnvironmentProvider({
-    spec: resolveDockerSpec(config, host),
+    spec,
     helpers: options.helpers,
     egress: options.egress ?? (() => mountedEgress(ctx)),
   })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Config, CONFIG_KEYS, resolveDockerSpec, type ConfigInput, type HostFacts } from '../src/index.ts'
 
-const HOST: HostFacts = { dockerHost: 'unix:///run/user/1000/docker.sock', runtimeDir: '/run/user/1000', tmpDir: '/tmp' }
+const HOST: HostFacts = { dockerHost: 'unix:///run/user/1000/docker.sock', homeDir: '/home/dsh', platform: 'linux' }
 
 function resolve(input: ConfigInput = {}, host: HostFacts = HOST) {
   return resolveDockerSpec(Config(input), host)
@@ -12,12 +12,13 @@ describe('docker provider configuration', () => {
     expect([...CONFIG_KEYS].sort()).toEqual(Object.keys(Config.dict ?? {}).sort())
   })
 
-  it('resolves rootless, non-privileged defaults from DOCKER_HOST and the runtime directory', () => {
+  it('resolves rootless, non-privileged defaults from DOCKER_HOST and the home directory', () => {
     expect(resolve()).toEqual({
       socketPath: '/run/user/1000/docker.sock',
       apiVersion: '1.41',
       namePrefix: 'cantilune',
-      socketRoot: '/run/user/1000/cantilune-environments',
+      dataStreams: 'sockets',
+      socketRoot: '/home/dsh/.cantilune/environment-sockets',
       relayCommand: ['node', '/opt/cantilune/egress-relay.mjs'],
       user: '1000:1000',
       workspacePath: '/workspace',
@@ -41,9 +42,17 @@ describe('docker provider configuration', () => {
     })
   })
 
-  it('falls back to the temporary directory (with uid when available) without a runtime directory', () => {
-    expect(resolve({}, { ...HOST, runtimeDir: undefined }).socketRoot).toBe('/tmp/cantilune-environments')
-    expect(resolve({}, { ...HOST, runtimeDir: undefined, uid: 1000 }).socketRoot).toBe('/tmp/cantilune-environments-1000')
+  it('selects data streams by Host platform and honors an explicit mode', () => {
+    expect(resolve({}, { ...HOST, platform: 'darwin' }).dataStreams).toBe('admin-only')
+    expect(resolve({}, { ...HOST, platform: 'win32' }).dataStreams).toBe('admin-only')
+    expect(resolve({ dataStreams: 'admin-only' }).dataStreams).toBe('admin-only')
+    expect(resolve({ dataStreams: 'sockets' }, { ...HOST, platform: 'darwin' }).dataStreams).toBe('sockets')
+  })
+
+  it('accepts Windows named pipes for the Engine socket', () => {
+    expect(resolve({ socketPath: '\\\\.\\pipe\\docker_engine' }).socketPath).toBe('\\\\.\\pipe\\docker_engine')
+    expect(resolve({ socketPath: 'npipe:////./pipe/docker_engine' }).socketPath).toBe('\\\\.\\pipe\\docker_engine')
+    expect(resolve({}, { ...HOST, dockerHost: 'npipe:////./pipe/docker_engine' }).socketPath).toBe('\\\\.\\pipe\\docker_engine')
   })
 
   it('prefers explicit paths over Host facts and accepts both socket spellings', () => {
@@ -58,10 +67,12 @@ describe('docker provider configuration', () => {
   it.each([
     ['no socket anywhere', {}, { ...HOST, dockerHost: undefined }, 'set `socketPath` or `DOCKER_HOST`'],
     ['empty DOCKER_HOST', {}, { ...HOST, dockerHost: '' }, 'set `socketPath` or `DOCKER_HOST`'],
-    ['TCP DOCKER_HOST', {}, { ...HOST, dockerHost: 'tcp://127.0.0.1:2375' }, 'only Unix sockets are supported'],
-    ['SSH socketPath', { socketPath: 'ssh://host' }, HOST, 'only Unix sockets are supported'],
+    ['TCP DOCKER_HOST', {}, { ...HOST, dockerHost: 'tcp://127.0.0.1:2375' }, 'only Unix sockets and Windows named pipes are supported'],
+    ['SSH socketPath', { socketPath: 'ssh://host' }, HOST, 'only Unix sockets and Windows named pipes are supported'],
     ['relative socketPath', { socketPath: 'docker.sock' }, HOST, '`socketPath` must be an absolute path'],
     ['relative socketRoot', { socketRoot: 'socks' }, HOST, '`socketRoot` must be an absolute path'],
+    ['sockets on Windows', { dataStreams: 'sockets' }, { ...HOST, platform: 'win32' }, '`dataStreams: sockets` needs a POSIX Host'],
+    ['filesystem-root socketRoot', { socketRoot: '/' }, HOST, '`socketRoot` must not be a filesystem root'],
     ['unix:// without a path', { socketPath: 'unix://rel' }, HOST, '`socketPath` must be an absolute path'],
     ['old API', { apiVersion: '1.40' }, HOST, '`apiVersion` must be 1.41 or newer'],
     ['malformed API', { apiVersion: 'v1.41' }, HOST, '`apiVersion` must be 1.41 or newer'],

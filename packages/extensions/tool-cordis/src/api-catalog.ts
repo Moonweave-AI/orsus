@@ -2627,9 +2627,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'cachePlan(): CachePlan',
-        description: 'Describe the shared cache for one environment.',
+        description: 'Describe the cache shared by the environments of one owner.',
         parameters: [],
-        returns: 'the volume and variables to apply.',
+        returns: 'the owner-scoped volume to put in the environment request and the variables to apply.',
       },
       {
         signature: 'sbomManifest(): readonly SbomManifestRow[]',
@@ -15585,8 +15585,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EnvironmentSuspendOptions {\n    readonly force?: boolean | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
   },
   {
+    name: 'EnvironmentVolumeScope',
+    declaration: 'export type EnvironmentVolumeScope = \'environment\' | \'owner\';',
+  },
+  {
     name: 'EnvironmentVolumeSpec',
-    declaration: 'export interface EnvironmentVolumeSpec {\n    readonly name: string;\n    readonly mountPath: string;\n    readonly readOnly: boolean;\n}',
+    declaration: 'export interface EnvironmentVolumeSpec {\n    readonly name: string;\n    readonly scope?: EnvironmentVolumeScope | undefined;\n    readonly mountPath: string;\n    readonly readOnly: boolean;\n}',
   },
   {
     name: 'EpisodeCommitment',

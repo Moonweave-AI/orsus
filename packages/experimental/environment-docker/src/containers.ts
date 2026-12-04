@@ -87,8 +87,8 @@ export interface ContainerPlan {
   readonly spec: EnvironmentSpec
   /** Environment id. */
   readonly id: EnvironmentId
-  /** Host directory of this environment's helper sockets. */
-  readonly socketDirectory: string
+  /** Host directory of this environment's helper sockets; `undefined` in `admin-only` mode, which mounts a tmpfs instead. */
+  readonly socketDirectory: string | undefined
   /** Egress attachment, or `undefined` when no gateway is configured. */
   readonly egress: EgressAttachment | undefined
 }
@@ -128,6 +128,11 @@ export function containerBody(plan: ContainerPlan): Record<string, unknown> {
   const names = namesOf(docker.namePrefix, id)
   const memory = spec.resources.memoryMiB * MIB
   const tmpfs = Object.fromEntries(docker.tmpfs.map(path => [path, `rw,nosuid,nodev,size=${docker.tmpfsSizeMiB}m`]))
+  // The helper needs a writable socket directory at hello even when no stream is ever dialed from the Host.
+  if (plan.socketDirectory === undefined) tmpfs[EXEC_STDIO_GUEST_SOCKET_DIRECTORY] = 'rw,nosuid,nodev,noexec,mode=1777,size=1m'
+  const socketMounts = plan.socketDirectory === undefined
+    ? []
+    : [{ Type: 'bind', Source: plan.socketDirectory, Target: EXEC_STDIO_GUEST_SOCKET_DIRECTORY, ReadOnly: false }]
   return {
     Image: spec.image,
     User: docker.user,
@@ -166,7 +171,7 @@ export function containerBody(plan: ContainerPlan): Record<string, unknown> {
           ReadOnly: volume.readOnly,
           VolumeOptions: { Labels: volumeLabelsOf(docker.namePrefix, id, volume) },
         })),
-        { Type: 'bind', Source: plan.socketDirectory, Target: EXEC_STDIO_GUEST_SOCKET_DIRECTORY, ReadOnly: false },
+        ...socketMounts,
         ...(egress?.mounts ?? []).map(mount => ({ Type: 'bind', Source: mount.source, Target: mount.target, ReadOnly: mount.readOnly })),
       ],
     },

@@ -17,7 +17,7 @@ import {
   type EnvironmentOwner,
   type EnvironmentRecord,
 } from '@moonweaveai/dsh-experimental-environment'
-import { Config, createEnvironmentDockerPlugin, describeEngine, EngineClient, type EngineFlavor } from '../../src/index.ts'
+import { Config, createEnvironmentDockerPlugin, describeEngine, EngineClient, type DataStreams, type EngineFlavor } from '../../src/index.ts'
 
 /** One runtime under test. */
 export interface RuntimeTarget {
@@ -29,6 +29,8 @@ export interface RuntimeTarget {
   readonly ready: boolean
   /** Why the target is skipped, or `undefined` when ready. */
   readonly skipReason: string | undefined
+  /** `sockets` only for a non-rootless Engine on this Linux Host's own kernel; every other Engine carries administrative requests only. */
+  readonly dataStreams: DataStreams
 }
 
 /** Digest-pinned image with `sh`, `cat`, `grep`, `bash`, and the helper at `/opt/cantilune/helper` (for example `env-core`). */
@@ -50,10 +52,13 @@ function defaultPodmanSocket(): string {
   return runtime === undefined ? '/run/podman/podman.sock' : `${runtime}/podman/podman.sock`
 }
 
-async function flavorOf(socketPath: string): Promise<EngineFlavor | undefined> {
+async function describeTarget(socketPath: string): Promise<{ flavor: EngineFlavor; rootless: boolean } | undefined> {
   const client = new EngineClient({ socketPath, apiVersion: '1.41', requestTimeoutMs: 2000 })
   // An absent or silent socket means the runtime is not installed here; the target skips.
-  return Promise.all([client.version(), client.info()]).then(([version, info]) => describeEngine(version, info).flavor, () => undefined)
+  return Promise.all([client.version(), client.info()]).then(([version, info]) => {
+    const described = describeEngine(version, info)
+    return { flavor: described.flavor, rootless: described.rootless }
+  }, () => undefined)
 }
 
 /**
@@ -66,16 +71,15 @@ export async function discoverTargets(): Promise<RuntimeTarget[]> {
     const socketPath = kind === 'docker'
       ? process.env.DSH_ENV_DOCKER_SOCKET ?? defaultDockerSocket()
       : process.env.DSH_ENV_PODMAN_SOCKET ?? defaultPodmanSocket()
-    const flavor = await flavorOf(socketPath)
-    const matches = flavor !== undefined && (kind === 'podman') === (flavor === 'podman')
-    const skipReason = process.platform === 'win32'
-      ? 'Windows has no Unix-socket Engine'
-      : !matches
-        ? `no ${kind} Engine answers on its socket`
-        : E2E_IMAGE === undefined || !isDigestPinnedImageRef(E2E_IMAGE)
-          ? 'DSH_ENV_IMAGE must name a digest-pinned image'
-          : undefined
-    targets.push({ kind, socketPath, ready: skipReason === undefined, skipReason })
+    const described = await describeTarget(socketPath)
+    const matches = described !== undefined && (kind === 'podman') === (described.flavor === 'podman')
+    const skipReason = !matches
+      ? `no ${kind} Engine answers on its socket`
+      : E2E_IMAGE === undefined || !isDigestPinnedImageRef(E2E_IMAGE)
+        ? 'DSH_ENV_IMAGE must name a digest-pinned image'
+        : undefined
+    const dataStreams = process.platform === 'linux' && described?.flavor === 'docker-engine' && !described.rootless ? 'sockets' : 'admin-only'
+    targets.push({ kind, socketPath, ready: skipReason === undefined, skipReason, dataStreams })
   }
   return targets
 }
@@ -120,6 +124,7 @@ export async function openStack(
   await ctx.plugin(createEnvironmentDockerPlugin({}), Config({
     socketPath: target.socketPath as string,
     socketRoot: root,
+    dataStreams: target.dataStreams,
     namePrefix: prefix,
   }))
   const engine = new EngineClient({ socketPath: target.socketPath as string, apiVersion: '1.41', requestTimeoutMs: 30_000 })
