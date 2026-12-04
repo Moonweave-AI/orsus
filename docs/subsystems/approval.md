@@ -93,6 +93,8 @@ The experimental [human inbox](../../packages/experimental/human-inbox/README.md
 
 An unattended activation cannot wait for that decision. A provider that implements `suspendToolCall` and `consumeContinuation` holds the call instead: the item stores a continuation (activation id and the SHA-256 of the call's arguments text) and the activation ends its turn. Approving the item admits the identical repeated call once. `consumeContinuation` marks the item spent in the storage transaction that reads it, so a second admission fails also after a Host restart, and an approved item that is not used within the inbox's `continuationGrantMinutes` closes. `expireOrphanedToolApprovals` leaves open continuation items alone, because no waiting call ended with the earlier process. `continuationStateOf` reports `pending`, `ready`, `consumed`, or `closed`. `ToolSuspension` and `ContinuationQuery` carry the two calls' inputs. A foreground approval never creates an item of this kind.
 
+Each request, decision, expiry, and continuation admission of an approval item also stores one record in the inbox's append-only audit stream, in the transaction that changes the item. The record names the item, section, tool, and scope, never the call arguments. See the [audit stream](../../packages/experimental/human-inbox/README.md#audit-stream).
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>

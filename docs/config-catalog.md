@@ -2208,7 +2208,7 @@ export type CredentialInjectionRule =
 
 ## `@moonweaveai/dsh-experimental-environment-images`
 
-- `source`: [`packages/experimental/environment-images/src/index.ts:33`](../packages/experimental/environment-images/src/index.ts)
+- `source`: [`packages/experimental/environment-images/src/index.ts:34`](../packages/experimental/environment-images/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment-images`. */
@@ -2228,7 +2228,7 @@ export type ImagePlatform = (typeof IMAGE_PLATFORMS)[number]
 
 /** Cache location settings. */
 export interface CacheConfig {
-  /** Logical name of the per-owner cache volume; the environment service scopes it by owner. */
+  /** Logical name of the per-owner cache volume; the environment service appends the owner suffix at provision. */
   readonly volumeName: string
   /** Absolute mount path inside the environment. */
   readonly mountPath: string
@@ -2342,7 +2342,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-human-inbox`
 
 - `inject`: `storageDomain` · `residents` · `residentBindings`
-- `source`: [`packages/experimental/human-inbox/src/index.ts:54`](../packages/experimental/human-inbox/src/index.ts)
+- `source`: [`packages/experimental/human-inbox/src/index.ts:55`](../packages/experimental/human-inbox/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the human inbox plugin. */
@@ -2355,6 +2355,8 @@ export interface Config {
   expirySweepSeconds: number
   /** Minutes an approved continuation of a suspended activation stays usable; unused after that, it closes. */
   continuationGrantMinutes: number
+  /** Records an audit stream read returns when its query sets no `limit`. */
+  auditPageSize: number
   /** Principals that receive approvals of a resident whose charter escalation names no human. */
   fallbackApprovers: string[]
 }
@@ -3607,7 +3609,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-watchdog`
 
 - `inject`: `typert` · `storageDomain` · `connection` · `sessionQuery` · `sessions`
-- `source`: [`packages/experimental/watchdog/src/index.ts:70`](../packages/experimental/watchdog/src/index.ts)
+- `source`: [`packages/experimental/watchdog/src/index.ts:74`](../packages/experimental/watchdog/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for the Host-side watchdog plugin. */
@@ -3618,6 +3620,8 @@ export interface Config {
   tokenEnv: string
   /** Host environment variable containing the credential's Unix expiry in milliseconds. */
   tokenExpiresAtEnv: string
+  /** Whether allowed egress requests are written to the inbox audit stream; denials and policy changes always are. */
+  auditEgressAllows: boolean
   /** Principals that receive Host-wide alerts after the resident directory confirms them as human members. */
   operators?: string[] | undefined
   /** Seconds between retries of alerts that Human Inbox has not yet confirmed. */

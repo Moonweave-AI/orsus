@@ -9,8 +9,8 @@
   en: 6795b4e6b80c1c86
   zh: ca7ad9eacc2f8f06
 /moonweaveai-dsh-experimental-watchdog/summary:
-  en: dadd07a6ecb8f655
-  zh: 035aa0c8c1b48679
+  en: 90b74f6d8fdd9231
+  zh: afa980dda472b2e5
 /moonweaveai-dsh-experimental-watchdog/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
@@ -18,17 +18,20 @@
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
 /moonweaveai-dsh-experimental-watchdog/use-this-package/mount-the-host-side:
-  en: 123b06e3e9ac917e
-  zh: 40346befe345df10
+  en: ef27f813189ab709
+  zh: a3531a5f67ddd3af
 /moonweaveai-dsh-experimental-watchdog/use-this-package/host-side-bus-loop-detector:
   en: 53e6af41c4a87402
   zh: 30318144c8dee712
 /moonweaveai-dsh-experimental-watchdog/use-this-package/run-the-monitor:
-  en: 8e4c734d0fdc4919
-  zh: 6c1e73d21cca92dc
+  en: d3c11e52b295f0d8
+  zh: 1847be818dcd8fe1
 /moonweaveai-dsh-experimental-watchdog/use-this-package/host-service:
-  en: b4a9d07ec7944098
-  zh: d1d45580daea1238
+  en: be28ffd1eaf16cd4
+  zh: 0910dab9b62eec3b
+/moonweaveai-dsh-experimental-watchdog/use-this-package/environment-checks:
+  en: e24f6ee378a409d6
+  zh: c2ba6f472b7b6254
 /moonweaveai-dsh-experimental-watchdog/understand-the-implementation:
   en: 74f76ce9b5b276c1
   zh: 2bad1a8833dcc341
@@ -42,8 +45,8 @@
   en: 2cdae4c699518514
   zh: 244e04f7772d8d50
 /moonweaveai-dsh-experimental-watchdog/known-limitations-and-deferred-work:
-  en: 3f0e6c0f55328c80
-  zh: d9020694e4705df5
+  en: 457c71cbf0069377
+  zh: bed1e07ecd0a7dc9
 /moonweaveai-dsh-experimental-watchdog/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: b23ea3e6cbd56734

@@ -46,6 +46,7 @@ The plugin needs `storageDomain`, `residents`, and `residentBindings`.
 | `approvalTtlMinutes` | `1440` | Minutes before an unanswered approval from the answerer expires and is rejected. |
 | `continuationGrantMinutes` | `60` | Minutes an approved continuation of a suspended activation stays usable; unused after that, it closes. |
 | `expirySweepSeconds` | `30` | Seconds between expiry sweeps of open items. |
+| `auditPageSize` | `500` | Records an audit stream read returns when its query sets no `limit`. |
 | `fallbackApprovers` | `[]` | Principals that receive approvals of a resident whose charter escalation names no human. |
 
 The provider exposes a copy of its configured phrases through the optional read-only `urgencyPhrases` service property so consumers can check other item kinds.
@@ -62,6 +63,7 @@ The provider exposes a copy of its configured phrases through the optional read-
 | `describeToolApproval(detail)` | Attaches the plugin and arguments to the approval item of one call and returns a claim: `approved()` is true once a human approved that item; `release()` drops the description. |
 | `suspendToolCall(suspension)` / `consumeContinuation(query)` | Hold a tool call of an unattended activation as an `approval` item with a continuation, and admit the approved identical call once. See [Continuations](#continuations). |
 | `audit(id)` | Reads the item's audit entries in append order. |
+| `auditStream.append(record)` / `auditStream.read(query?)` | Append to and read the append-only audit stream. See [Audit stream](#audit-stream). |
 | `onChange(listener)` | Observes `posted`, `decided`, `expired`, `reopened`, `rerouted`, `read`, `answered`, and `acted` changes; returns a disposer. |
 | `answerQuestion(id, answer, actor, bridge)` | Answers an open `question` item through the Host's bridge to `userQuestions.answer`, then settles it as `done`. The bridge accepts only a question the Session continued after its wait ended. |
 | `performAction(id, index, actor, perform)` | Runs one action of an open `alert` (a `retry` of a schedule or automation run, or a `reauth`) through the Host's `perform` callback and audits the attempt as `acted`. The item stays open. |
@@ -115,6 +117,13 @@ When the Space registry is mounted, the inbox also adds the current owners of th
 | Missing or archived resident, changed binding at grant time, no human recipient, storage failure, or shutdown | `unavailable` |
 | The reason contains an urgency phrase | `rejected`; nothing is stored |
 
+<a id="audit-stream"></a>
+### Audit stream
+
+The `audit_stream` table of the `inbox_item` domain holds the append-only stream: one record per approval request, decision, expiry, and continuation admission, and the records other packages append through `auditStream.append`. A record has `seq` (1, 2, 3, never reused), `at`, `kind` (`approval`, `egress-decision`, `capability-install`, `environment-lifecycle`, `environment-takeover`, or `environment-control`), `actor`, `subject`, a one-line `summary`, and scalar `detail` fields. The stream has no update or delete operation. An approval record commits in the transaction that changes the item, so the stream and the item cannot disagree after a crash. `append` computes the next sequence number from the stored records and refuses with `AuditStreamRewriteRefused` when that slot is occupied, so the order is the same after a Host restart. `read` returns records oldest first, filtered by `kind`, `subject`, and `afterSeq`.
+
+`append` refuses a record with `AuditStreamInvalid` when a text is blank or too long, contains a credential value or an absolute Host path, or when a detail field is named like a secret. An `environment-takeover` record needs `detail.phase` (`started` or `ended`) and `detail.takeoverId`; the `ended` record's `summary` states what the human did. An `environment-control` record needs `detail.operation`, `detail.requestedBy`, and `detail.reason`. Approval records name the item, section, tool, and scope, never the item text or call arguments. The [watchdog](../watchdog/README.md) appends environment lifecycle events and egress decisions from the events they already emit.
+
 <a id="continuations"></a>
 ### Continuations
 
@@ -150,6 +159,7 @@ These are current package constraints, not a task backlog:
 - A tool call waiting for approval when the Host stops is not resumed. At the next start the inbox expires each open `approval` item that has a `toolCall`, with a `system` audit entry, so it cannot be approved afterwards. The model must issue the call again.
 - A later change of charter escalation or of a resident's persona page does not re-address open items by itself. Open decisions are routed again after a Space ownership change and at startup.
 - A mirrored question that is still waiting when the Host stops stays open although no wait remains; `answerQuestion` then reports the question closed. Retry and re-authentication actions run only through the Host callback that the controller passes to `performAction`.
+- The audit stream keeps every record for the life of the store; it has no retention or export operation. Takeover and capability install records exist only when a producer calls `auditStream.append`; the inbox itself records approvals.
 - Interruption scoring and digests for non-approval items belong to a later package, and the inbox views to the client UI.
 
 <a id="dev-note"></a>

@@ -12,6 +12,12 @@ watchdog 子系统让独立的监控进程停止卡住、循环或超支的 resi
 
 `freezeThread` 与 `lowerAutonomy` 记录请求并返回 `{ recorded: true, enforced: false }`。`enforceFreezeThread` 与 `enforceLowerAutonomy` 通过 Resident 与 Autonomy 持久保存限制，只有所有者确认后才确认强制执行。`queryCapabilities` 声明可用的所有者操作。发现查询失败时，监视器保留上次成功发现的能力，并在后续巡检中重试未确认的上限；每个轮次的每条规则只通知一次。`notify` 记录事件；`deliverNotification` 只有在 Human Inbox 存储告警后才确认送达。`pauseAdmissions` 以 `watchdog` 执行者调用 Duty，`cancelTurn` 取消确切的已观测轮次。 Host 服务还会在 Session 首次请求工具（通过 `tool/call` 事件或 Autonomy 观测到的工具执行）、且其 resident（或最近的已绑定祖先的 resident）已归档时，记录一条 `archived-identity-acted` 事件（动作 `notify`）；证据只包含工具名和 Session，不含参数，告警投递到已归档章程中获授权的人类或已配置的操作员。
 
+## 环境检查
+
+当 Host 挂载了 `ctx.environments` 时，`queryEnvironments` 为每个运行中的环境返回一个样本：累计 CPU 秒数、已用磁盘、恢复次数，以及窗口内的出站请求数与拒绝数。Host 根据 `environment/lifecycle` 统计恢复次数，根据 `egress/audit` 统计出站请求；样本不含凭据或 Host 路径。监控进程依据已校验的阈值触发四条规则：`environment-cpu-runaway`（平均核数在持续时间内高于上限）、`environment-disk-runaway`、`environment-crash-loop`（窗口内的恢复次数）和 `environment-egress-flood`（窗口内的请求数或拒绝数）。
+
+`suspendEnvironment` 是看门狗对环境唯一能做的变更。只有当审计流存储了谁提出请求及原因之后，Host 才会挂起运行中的环境；该记录无法存储时环境保持运行，操作结束后再存储结果。请求之后，监控进程在冷却时间内不再处理同一环境。缺少 `ctx.environments` 或审计流时，`queryCapabilities` 不声明这些操作，监控进程只发出告警。包配置与审计记录见[包契约](../../packages/experimental/watchdog/README.zh.md#environment-checks)和[人类收件箱契约](../../packages/experimental/human-inbox/README.zh.md#audit-stream)。
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -53,6 +59,22 @@ enforceLowerAutonomy(params: EnforceLowerAutonomyParams): Promise<EnforcementAck
  * @returns delivery confirmation; failures remain pending.
  */
 deliverNotification(params: NotifyParams): Promise<EnforcementAck & { incidentId: WatchdogIncidentId }>
+
+/**
+ * Read metered state of the running environments.
+ * @param params - counting window.
+ * @returns one sample per running environment; empty when no environment service is mounted.
+ */
+queryEnvironments(params: EnvironmentSamplesParams): Promise<readonly WatchdogEnvironmentSample[]>
+
+/**
+ * Suspend one running environment through the restricted control operation.
+ * @param params - environment, rule, and reason.
+ * @returns the acknowledgement described on {@link WatchdogControlApi.suspendEnvironment}.
+ * @throws WatchdogEnvironmentControlUnavailable when the environment service or the audit stream is missing.
+ * @throws WatchdogAuditFailed when the request could not be recorded; the environment is then left running.
+ */
+suspendEnvironment(params: SuspendEnvironmentParams): Promise<EnforcementAck>
 
 /**
  * Read recorded incidents, oldest first.

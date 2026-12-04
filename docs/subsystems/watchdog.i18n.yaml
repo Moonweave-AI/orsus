@@ -11,3 +11,6 @@
 /watchdog/incidents:
   en: 0755b39e21bb5434
   zh: bf89ce6da18be563
+/watchdog/environment-checks:
+  en: a10d18f29ea54ca0
+  zh: 8bc8d633f79ef1a4
