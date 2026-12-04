@@ -1,6 +1,3 @@
-- id: credentials
-  disabled: false
-
 - id: llm-cantilune
   name: '@moonweaveai/dsh-llm-cantilune-api-key'
   disabled: true
@@ -19,5 +16,7 @@
             models:
               - id: deepseek-v4-flash
 
+    - id: feed-mailbox-credentials
+      name: './mailbox-credentials.ts'
     - id: feed-controller
       name: './feed-controller.mjs'
