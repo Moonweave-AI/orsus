@@ -202,6 +202,10 @@
   "G-S0-fix-23": {
    "branch": "s2/G-S0/G-S0-fix-23",
    "merged": "2026-12-03"
+  },
+  "S3-8": {
+   "branch": "s2/S3/S3-8",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
@@ -213,12 +217,12 @@
    "branch": "s2/S4/S4-1",
    "started": "2026-12-03"
   },
-  "S3-8": {
-   "branch": "s2/S3/S3-8",
-   "started": "2026-12-03"
-  },
   "S8-1": {
    "branch": "s2/S8/S8-1",
+   "started": "2026-12-03"
+  },
+  "S3-8-fix-1": {
+   "branch": "s2/S3/S3-8-fix-1",
    "started": "2026-12-03"
   }
  },
@@ -479,6 +483,10 @@
   "G-S0-fix-23": {
    "title": "cover resident model-resolution and watchdog archived-identity branches",
    "lane": "B"
+  },
+  "S3-8-fix-1": {
+   "title": "upgrade guide and cookbook for CloudEvents duty triggers",
+   "lane": "B"
   }
  },
  "approvedDecisions": {
@@ -642,6 +650,11 @@
    "date": "2026-12-03",
    "event": "D12 re-review of egress started",
    "detail": "carbon-high read-only review of S1-10 plus fix-1 to fix-3 at the S1-10-fix-3 merge; output agy/reviews/review-S1-10-rereview.md"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S3-8 merged",
+   "detail": "duty and webhook 389 tests pass on the merge; catalogs, pairing, graphs pass; upgrade guide and cookbook follow-up queued as S3-8-fix-1; channel, connector and feed adapters wire in S5-4, S5-6, S5-7"
   }
  ]
 }
