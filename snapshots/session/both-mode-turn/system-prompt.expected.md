@@ -1,6 +1,6 @@
 You are an AI agent powered by Cantilune.
 
-You are a coding assistant powered by the cantilune-v4-flash model.
+You are a coding assistant powered by the deepseek-v4-flash model.
 
 Verify your work by running the code or tests. Keep answers brief and factual.
 
@@ -271,14 +271,17 @@ interface ToolOutputMap {
     kind: "background";
     jobId: string;
     cwd: string;
+    secretReadProtection?: string;
   } | {
     kind: "promoted";
     cwd: string;
     jobId: string;
     timeoutMs: number;
     output: string;
+    secretReadProtection?: string;
   } | {
     kind: "foreground";
+    secretReadProtection?: string;
     cwd: string;
     exitCode: number | null;
     signal: string | null;

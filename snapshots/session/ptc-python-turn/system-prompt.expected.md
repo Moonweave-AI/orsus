@@ -67,6 +67,7 @@ class BashOutput1(TypedDict):
     kind: Literal["background"]
     jobId: str
     cwd: str
+    secretReadProtection: NotRequired[str]
 
 class BashOutput2(TypedDict):
     kind: Literal["promoted"]
@@ -74,6 +75,7 @@ class BashOutput2(TypedDict):
     jobId: str
     timeoutMs: float
     output: str
+    secretReadProtection: NotRequired[str]
 
 class BashOutput3Stdout(TypedDict):
     text: str
@@ -93,6 +95,7 @@ class BashOutput3Sandbox(TypedDict):
 
 class BashOutput3(TypedDict):
     kind: Literal["foreground"]
+    secretReadProtection: NotRequired[str]
     cwd: str
     exitCode: int | None
     signal: str | None
