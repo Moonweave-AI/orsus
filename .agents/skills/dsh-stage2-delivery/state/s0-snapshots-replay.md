@@ -1,6 +1,6 @@
 # S0-1-snapshots-fix-2: recorded-session replay classification
 
-Run on 2026-12-04 by builder S0-1-snapshots-fix-2 on branch `s2/S0/S0-1-snapshots-fix-2` (based on `s2/integration` at 60ee3c941), keyless, `DSH_SNAPSHOT=replay`, after `build:artifacts`. Before: 205 failed, 40 passed, 2 skipped of 247 (log `snap-replay-baseline.log` regenerated as `replay1`). After fix-2: 202 failed, 43 passed, 2 skipped. After fix-3 (keyless refresh of unpinned current v4 roles): 109 failed, 139 passed, 2 skipped of 250 tests (the 250 includes three corpus-level tests that fix-2 counted differently). Group labels are assigned by a diff classifier; a case in a drift group may also carry a rename difference.
+Run on 2026-12-04 by builder S0-1-snapshots-fix-2 on branch `s2/S0/S0-1-snapshots-fix-2` (based on `s2/integration` at 60ee3c941), keyless, `DSH_SNAPSHOT=replay`, after `build:artifacts`. Before: 205 failed, 40 passed, 2 skipped of 247 (log `snap-replay-baseline.log` regenerated as `replay1`). After fix-2: 202 failed, 43 passed, 2 skipped. After fix-3 (keyless refresh of unpinned current v4 roles): 109 failed, 139 passed, 2 skipped of 250 tests (the 250 includes three corpus-level tests that fix-2 counted differently). Group labels are assigned by a diff classifier; a case in a drift group may also carry a rename difference. After fix-4 (persona sidecar owners split, second keyless refresh): 36 failed, 213 passed, 2 skipped of 251 tests; the same tree measured 116 failed, 133 passed, 2 skipped before fix-4 (one full run each, `DSH_SNAPSHOT_MAX_CONCURRENCY=3`).
 
 ## Summary
 
@@ -47,7 +47,7 @@ Owner approval: option (a) of decisions.md, 2026-12-04; resident-plugin-permissi
 
 1. Refresh cannot write successors for most authored cases. `SESSION_FORMAT_VERSION` is 4 and 157 of 160 headless parent roles already have `session.v4.jsonl` as their highest generation. `DSH_SNAPSHOT=refresh` writes the current generation under the same filename, so it overwrites the committed file (observed on `agent-instructions-budget` and ACP `cancel`; both reverted). Brief item 4 and the rule that committed generations are never overwritten conflict here. Options for the owner: bump the Session format to a version that has no fixtures (the writer-version successor procedure), allow overwrite of fixtures whose only change is the two intended product changes, or re-record.
 
-2. `account-provider-signout` and the three retained-fixture cases that read the live `default` sidecar need an `llm-replay` provider alias or the owner's re-record of `text-turn`.
+2. `account-provider-signout` and the three retained-fixture cases that read the live `default` sidecar need an `llm-replay` provider alias or the owner's re-record of `text-turn`. fix-4 resolved the sidecar part (see "Persona sidecar conflict"); `account-provider-signout` still fails on its provider adapter.
 
 ## Cases
 
@@ -163,64 +163,37 @@ Owner approval: option (a) of decisions.md, 2026-12-04; resident-plugin-permissi
 | session/workspace-edit | headless | live | RUNTIMECTX | `+ Harness secret read protection is absent for shell commands under this policy: they can read Harness secret ` | owner re-record |
 | session/worktree | headless | authored | RUNTIMECTX | `+ Harness secret read protection is absent for shell commands under this policy: they can read Harness secret ` | refresh reverted: unexplained or shared-sidecar conflict (see Refresh result) |
 
+## Persona sidecar conflict (S0-1-snapshots-fix-4)
+
+Root cause. The persona line of a recorded system prompt is the agent model id (`personaPrefix: ... powered by the {{model}} model` in `snapshots/session/text-turn/cordis.yml`), and replay takes that model from the recorded request header of each Session. A header class binds every member's request header, including `config.provider` and `config.model`, to the class pin; the pin's prompt sidecar must therefore carry the pin's model. The Cantilune rename (9531d2b50) edited the persona line of the shared `text-turn` and `cordis-inspect-jsdoc` sidecars to `cantilune-v4-flash` by hand while the pinned and unpinned Sessions that replay through them stayed `deepseek-official`/`deepseek-v4-flash`. The owners' own refresh disagreed with the committed sidecar (refreshing `text-turn` rewrote it to `deepseek-v4-flash`), and 11 plus 8 pinned cases recorded under `cantilune-v4-flash` read the same two files. One shared sidecar cannot name both models. fix-3's note that re-recording `text-turn` cannot help was right about the Session fixture but not about the sidecar: `writeHeaderSidecars` writes prompt and schema sidecars independently of Session-generation retention, so the owner's refresh updates them without touching a pinned fixture.
+
+Candidates. (i) A provider alias in llm-replay does not exist and cannot work: the persona line is the agent's model id taken from the recorded header, not the replay route, and `deepseek-official` is no shipped route (only the replay patches register it), so there is no shipped alias to reuse. Forcing the cantilune route at refresh would rewrite the recorded provider of live recordings. (ii) Split sidecar owners by model: matches "exactly one readable sidecar owner per header class" and the precedent a3670c666, which named the recorded model in 41 authored sidecars. (iii) No other documented mechanism applies.
+
+Chosen fix (ii), in 2633762cc and a follow-up commit. `text-turn` and `cordis-inspect-jsdoc` keep owning their sidecars and now carry the `deepseek-v4-flash` persona (via their own keyless refresh). The cases recorded under `cantilune-v4-flash` read new owners that run under that model: `cantilune-messages-replay` (composition `default`, 11 cases) and `cordis-inspect-resident` (composition `advanced`, 8 cases); their tool-schema sources are unchanged. `resident-identity` owns its own prompt sidecar because the resident context fixture adds prompt lines no shared sidecar holds. No pinned or historical Session fixture, normalizer or corpus policy was changed, and no product or llm-replay code changed.
+
+Result. About 70 unpinned cases no longer fail the prompt comparison. A second keyless whole-suite refresh was reviewed record by record against HEAD: 76 cases kept (the fix-3 approved classes: runtime-context secret line, `effectKind`, `secretReadProtection`, `cordis_inspect` text for resident-memory and space-views, the package scope in the skill-load documentation, the `history_recall` size in recallable-compaction, and the persona line of child-Session sidecars), the others reverted for the fix-3 reasons plus these new ones: stream `time`/`dt` values re-stamped by refresh (`empty-response-retry`, `error-finish`, `office-render-tools*`, `packed-chunks`, `text-turn`), tool-schema sidecar changes outside the approved list (`plugin-manager*`, `resident-charter-tools`, `team-targets` gains `dispatch_swarm_wave`, `browser-use-*` key order), host-state results (`headless-credentials`, `feed-mailbox-native-denial`), and an error-text change in `subagent-child-question-rejection`. Final tree: 36 failed, 213 passed, 2 skipped of 251; no test that passed before fails now, and 80 failing tests now pass.
+
+Still failing and why (36): `session/notify-tool` (new in 0d722220d; no prompt sidecar and no recorded request model, owned by the intervention package, also fails the corpus file); `account-provider-signout` (real account provider, needs an owner decision on the replay adapter); the 12 live cases below; the unexplained-difference authored cases listed under "Refresh result" (cwd and working-directory rows, job ids, approval source, provider-qualified names, hook duration), `team-targets`/`team-direct-inbox` (new `dispatch_swarm_wave` tool, a Stage 2 product change), `cua-native` and `worktree` (host state), and the SDK cases whose notifications still carry the hand-renamed `cantilune` header (`serial-created`, `session-title-stability`, `subagent-dsh-sdk-dynamic-route`, `subagent-spawn-in-process`).
+
 ## Live cases for the Lead
 
-Live cases are not touched. Prices assumed (USD per million tokens, DeepSeek list prices as the Lead stated; no price table exists in the repository): `deepseek-v4-flash` 0.28 cache-miss input, 0.028 cache-hit input, 0.42 output; `deepseek-v4-pro` assumed at three times those. Cost is the recorded usage of the committed generation (parent and children); some committed generations carry no usage data and show 0.0000, and a re-record sends the current, longer system prompt. Planning ceiling instead: 135 turns at 12k cache-miss input tokens and 1k output tokens each is about 0.51 USD on flash and under 1.60 USD if every turn were pro at the assumed 3x, so the whole list fits far inside the 50 USD recordings sub-cap.
+Rebuilt after fix-4. The list holds only live cases that still fail, with what fixes each one. Prices (USD per million tokens, as the Lead stated; no price table exists in the repository): `deepseek-v4-flash` 0.28 cache-miss input, 0.028 cache-hit input, 0.42 output; pro at three times. Cost is the recorded usage of the committed generation plus 10 percent for the longer current prompt; all recorded models are flash except `model-switch-notice`, whose pro turn is priced at 3x.
 
-| Case | Provider and model | Model turns | Recorded cost (USD) | Group |
-|---|---|---|---|---|
-| acp/escalation-approved | deepseek-official deepseek-v4-flash | 2 | 0.0006 | ACPSTDOUT |
-| acp/escalation-rejected | deepseek-official deepseek-v4-flash | 2 | 0.0006 | ACPSTDOUT |
-| acp/fs-escalation-approved | deepseek-official deepseek-v4-flash | 2 | 0.0013 | ACPSTDOUT |
-| sdk/bash-tool | deepseek-official deepseek-v4-flash | 2 | 0.0002 | RUNTIMECTX |
-| sdk/multi-turn | deepseek-official deepseek-v4-flash | 2 | 0.0009 | RENAME |
-| sdk/persistent-tools | deepseek-official deepseek-v4-flash | 8 | 0.0000 | RUNTIMECTX |
-| sdk/ptc-turn | deepseek-official deepseek-v4-flash | 2 | 0.0020 | RUNTIMECTX |
-| sdk/subagent-dsh-sdk-diagnostic | deepseek-official deepseek-v4-flash | 3 | 0.0000 | SESSIONLOG |
-| sdk/subagent-fork-in-process | deepseek-official deepseek-v4-flash | 5 | 0.0021 | RUNTIMECTX |
-| sdk/subagent-mixed | deepseek-official deepseek-v4-flash | 7 | 0.0023 | RUNTIMECTX |
-| sdk/text-turn | deepseek-official deepseek-v4-flash | 1 | 0.0005 | SESSIONLOG |
-| session/both-mode-turn | deepseek-official deepseek-v4-flash | 2 | 0.0033 | RUNTIMECTX |
-| session/claude-code-mods | deepseek-official deepseek-v4-flash | 3 | 0.0022 | RUNTIMECTX |
-| session/cordis-inspect-jsdoc | headless | authored | DOCS | `+ },` | refresh reverted: unexplained or shared-sidecar conflict (see Refresh result) |
-| session/fs-delete-recreate | deepseek-official deepseek-v4-flash | 5 | 0.0000 | RUNTIMECTX |
-| session/fs-edit | deepseek-official deepseek-v4-flash | 3 | 0.0000 | RUNTIMECTX |
-| session/fs-glob-sampling | deepseek-official deepseek-v4-pro | 2 | 0.0015 | RUNTIMECTX |
-| session/fs-policy-reject | deepseek-official deepseek-v4-flash | 3 | 0.0013 | RUNTIMECTX |
-| session/fs-read | deepseek-official deepseek-v4-flash | 2 | 0.0010 | RUNTIMECTX |
-| session/fs-read-window | deepseek-official deepseek-v4-flash | 2 | 0.0010 | RUNTIMECTX |
-| session/fs-write | deepseek-official deepseek-v4-flash | 2 | 0.0010 | RUNTIMECTX |
-| session/fs-write-overwrite | deepseek-official deepseek-v4-flash | 3 | 0.0000 | RUNTIMECTX |
-| session/fs-write-overwrite-bounded | deepseek-official deepseek-v4-flash | 3 | 0.0000 | RUNTIMECTX |
-| session/hook-cc-posttool-block | deepseek-official deepseek-v4-flash | 3 | 0.0012 | RUNTIMECTX |
-| session/hook-cc-posttool-context | deepseek-official deepseek-v4-flash | 2 | 0.0010 | RUNTIMECTX |
-| session/hook-cc-pretool-ask | deepseek-official deepseek-v4-flash | 2 | 0.0010 | HOOKSRC |
-| session/hook-cc-pretool-deny | deepseek-official deepseek-v4-flash | 2 | 0.0010 | RUNTIMECTX |
-| session/hook-cc-promptsubmit-context | deepseek-official deepseek-v4-flash | 1 | 0.0008 | RUNTIMECTX |
-| session/hook-cc-stop-continue | deepseek-official deepseek-v4-flash | 2 | 0.0011 | RUNTIMECTX |
-| session/hook-codex-posttool-block | deepseek-official deepseek-v4-flash | 2 | 0.0011 | RUNTIMECTX |
-| session/hook-codex-posttool-context | deepseek-official deepseek-v4-flash | 2 | 0.0010 | RUNTIMECTX |
-| session/hook-codex-pretool-block | deepseek-official deepseek-v4-flash | 2 | 0.0010 | RUNTIMECTX |
-| session/hook-codex-promptsubmit-context | deepseek-official deepseek-v4-flash | 1 | 0.0008 | RUNTIMECTX |
-| session/hook-codex-stop-continue | deepseek-official deepseek-v4-flash | 2 | 0.0011 | RUNTIMECTX |
-| session/mcp-empty | deepseek-official deepseek-v4-flash | 2 | 0.0023 | RUNTIMECTX |
-| session/mcp-empty-ptc | deepseek-official deepseek-v4-flash | 2 | 0.0028 | RUNTIMECTX |
-| session/mcp-resources | deepseek-official deepseek-v4-flash | 4 | 0.0032 | RUNTIMECTX |
-| session/mcp-resources-ptc | deepseek-official deepseek-v4-flash | 2 | 0.0031 | RUNTIMECTX |
-| session/model-switch-notice | deepseek-official deepseek-v4-flash,deepseek-v4-pro | 2 | 0.0092 | RENAME |
-| session/office-skills-no-renderer | deepseek-official deepseek-v4-flash | 2 | 0.0038 | RUNTIMECTX |
-| session/plugin-manager | deepseek-official deepseek-v4-flash | 3 | 0.0026 | RUNTIMECTX |
-| session/plugin-manager-mcp | deepseek-official deepseek-v4-flash | 3 | 0.0044 | RUNTIMECTX |
-| session/ptc-turn | deepseek-official deepseek-v4-flash | 2 | 0.0020 | RUNTIMECTX |
-| session/subagent-multi | deepseek-official deepseek-v4-flash | 5 | 0.0014 | RENAME |
-| session/subagent-spawn-in-process | deepseek-official deepseek-v4-flash | 4 | 0.0011 | RUNTIMECTX |
-| session/text-turn | deepseek-official deepseek-v4-flash | 1 | 0.0009 | RENAME |
-| session/todo-write | deepseek-official deepseek-v4-flash | 2 | 0.0019 | RUNTIMECTX |
-| session/tool-call-turn | deepseek-official deepseek-v4-flash | 2 | 0.0010 | RUNTIMECTX |
-| session/tool-call-turn (retained V3 input) | deepseek-official deepseek-v4-flash | 2 | 0.0010 | RUNTIMECTX |
-| session/web-fetch | deepseek-official deepseek-v4-pro | 2 | 0.0054 | WEBREQ |
-| session/web-search-endpoint-guidance | deepseek-official deepseek-v4-flash | 2 | 0.0006 | WEBREQ |
-| session/workflow-run | deepseek-official deepseek-v4-flash | 3 | 0.0013 | RUNTIMECTX |
-| session/workspace-edit | deepseek-official deepseek-v4-flash | 3 | 0.0000 | RUNTIMECTX |
+A paid re-record is the only fix for none of these. Every difference a re-record would produce for the replayed model output is already produced by a keyless refresh, because the recorded model responses are the replay script. A re-record would only matter if the Lead wants the model to answer a changed model-visible input; that applies to the two `plugin-manager` cases (the tool description the model sees changed on 2026-11-28 and 2026-11-29, before Stage 2) and to none that Stage 2 changed.
 
-Total for the 52 failing live cases: 135 model turns, about $0.08 recorded.
+| Case | Provider and model | Model requests | Est. re-record cost (USD) | Stage 2 changed the recorded behavior | Fix |
+|---|---|---|---|---|---|
+| acp/escalation-approved | deepseek-official deepseek-v4-flash | 2 | 0.0002 | no | keyless refresh of `stdout.expected.jsonl` (model option list gains the replay-registered route; needs the Lead's approval of that class) |
+| acp/escalation-rejected | deepseek-official deepseek-v4-flash | 2 | 0.0002 | no | same |
+| acp/fs-escalation-approved | deepseek-official deepseek-v4-flash | 2 | 0.0002 | no | same |
+| session/hook-cc-pretool-ask | deepseek-official deepseek-v4-flash | 2 | 0.0002 | yes: `approval/decided` gains `source` (ee0400c09, c66943d76, 2026-12-04) | keyless refresh once `source` is approved; re-record not needed |
+| session/model-switch-notice | deepseek-official deepseek-v4-flash, deepseek-v4-pro | 2 | 0.0151 | no (rename 9531d2b50, 2026-11-07: provider-qualified names) | keyless refresh once the rename text is approved |
+| session/plugin-manager | deepseek-official deepseek-v4-flash | 3 | 0.0006 | no (5896cf2a6, ab18e0540) | keyless refresh with the new tool-schema sidecar, or re-record to show the model the new tool description |
+| session/plugin-manager-mcp | deepseek-official deepseek-v4-flash | 3 | 0.0022 | no | same |
+| session/web-search-endpoint-guidance | deepseek-official deepseek-v4-flash | 2 | 0.0005 | no (rename 9531d2b50: `web/deepseek-search-llm-request` event) | keyless refresh once the event rename is approved |
+| sdk/subagent-dsh-sdk-diagnostic | deepseek-official deepseek-v4-flash | 3 | 0.0000 | no (`session-log-*` event rename) | keyless refresh once the rename is approved |
+| sdk/text-turn | deepseek-official deepseek-v4-flash | 1 | 0.0006 | no (same rename and header provider) | same |
+| session/subagent-multi | deepseek-official deepseek-v4-flash | 5 | 0.0005 | no | pinned `sessionFormat`: cannot be refreshed or re-recorded under the rules; needs a successor case |
+| sdk/multi-turn | deepseek-official deepseek-v4-flash | 2 | 0.0001 | no | pinned `sessionFormat`: same |
+
+Total if the Lead re-records all 12: 30 model requests, about 0.02 USD (planning ceiling 12k cache-miss input and 1k output tokens per request: about 0.05 USD on flash, 0.12 USD with the pro turn at 3x), far inside the D1 recordings sub-cap. Recommended: re-record only `plugin-manager` and `plugin-manager-mcp`, if at all.
