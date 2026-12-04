@@ -1,0 +1,9 @@
+{
+  "note": "Wire format of models/gemini-2.5-flash-image:generateContent with an image answer.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/models/gemini-2.5-flash-image:generateContent", "json": { "contents": [{ "parts": [{ "text": "paint it blue" }] }], "generationConfig": { "responseModalities": ["IMAGE"], "imageConfig": { "aspectRatio": "1:1" } } } },
+      "response": { "status": 200, "json": { "candidates": [{ "finishReason": "STOP", "content": { "role": "model", "parts": [{ "text": "Here is the image." }, { "inlineData": { "mimeType": "image/png", "data": "{{png}}" } }] } }] } }
+    }
+  ]
+}

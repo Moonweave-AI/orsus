@@ -125,7 +125,6 @@ const result = await ctx.media.generateImage({ prompt: 'a lighthouse at dusk', c
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **尚无托管提供方。** 本包定义提供方接口和一个测试提供方。托管适配器在 `media-cloud` 和 `media-comfyui` 中发布。
 - **第二阶段的操作类别尚未进入自主性矩阵。** 在治理工作加入 `media-generate` 之前，工具使用 `spend`。
 - **媒体花费记录在合成的账本轮次下。** 预算账本没有非模型条目的原因类别，所以账本把媒体任务显示为 token 为零的 `model-usage` 行。专用原因需要改动预算包。
 - **工具只能编辑同一会话中媒体工具生成的图像。** 上传的图像或来自父会话的图像没有可查找的媒体任务记录。服务 API 接受任意 `ImageAttachmentRef`。

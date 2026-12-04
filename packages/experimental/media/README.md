@@ -125,7 +125,6 @@ The three tools are registered once with fixed text, so the prompt prefix is sta
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **No hosted provider yet.** This package defines the provider interface and a test provider. The hosted adapters ship in `media-cloud` and `media-comfyui`.
 - **The Stage 2 action class is not in the autonomy matrix.** The tools use `spend` until the governance work adds `media-generate`.
 - **Media spend is recorded under synthetic ledger turns.** The budget ledger has no non-model entry reason, so the ledger shows media jobs as `model-usage` rows with zero tokens. A dedicated reason needs a budget change.
 - **Tools edit only images that media tools made in the same Session.** An uploaded image or one from a parent Session has no media job record to look up. The service API accepts any `ImageAttachmentRef`.

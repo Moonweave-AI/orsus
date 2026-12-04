@@ -1,0 +1,9 @@
+{
+  "note": "Wire format of POST /v1/audio/speech: the response body is the audio file.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/audio/speech", "json": { "model": "gpt-4o-mini-tts", "input": "Hello there", "voice": "alloy", "response_format": "mp3" } },
+      "response": { "status": 200, "headers": { "content-type": "audio/mpeg" }, "bodyBase64": "{{pcm}}" }
+    }
+  ]
+}

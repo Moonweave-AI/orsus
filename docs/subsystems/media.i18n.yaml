@@ -26,6 +26,9 @@
 /media-generation/comfyui-provider:
   en: 2b32da66789b5a52
   zh: 41ac9d73a615979f
+/media-generation/hosted-adapters:
+  en: 5d942cf7d6fdfc2f
+  zh: 6f95695621a285af
 /media-generation/error-codes:
   en: bce9bbb3abf08af1
   zh: 7e703447ec6088d5

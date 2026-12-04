@@ -50,6 +50,10 @@ The Web client shows two or more generated images as a grid. `@moonweaveai/dsh-c
 
 [`@moonweaveai/dsh-experimental-media-comfyui`](../../packages/experimental/media-comfyui/README.md) registers the `comfyui` provider, which runs ComfyUI workflow templates on a server inside a GPU environment. One model exists per `model` id in the template files; `generateImage` uses its text-to-image template, and `editImage` uses its image-to-image template, or its inpainting template when the request carries a mask. The provider uploads input images, submits the workflow, polls the job history, downloads the output images and maps every server failure to `MEDIA_PROVIDER_FAILED`. It reaches the server only through relay processes in the environment, so the Host opens no listener and no network path. A cancelled call interrupts the running server job or removes it from the queue. Prices come from the `imageMicros` setting, which defaults to zero.
 
+## Hosted adapters
+
+[`@moonweaveai/dsh-experimental-media-cloud`](../../packages/experimental/media-cloud/README.md) registers the providers `openai`, `google` and `bfl` (direct or through fal), each a plugin at its own subpath. An adapter reads its API key from `ctx.credentials` at the start of every call and sends it only to its own API host. It runs under configured timeout, retry and response-size limits and retries only requests that cannot bill twice. It maps provider answers to `MediaError`: a content-policy block to `MEDIA_PROVIDER_REFUSED` (reason `provider`), a missing or rejected key to `MEDIA_PROVIDER_NOT_CONFIGURED`, a rejected request to `MEDIA_INVALID_REQUEST`, and every other failure to `MEDIA_PROVIDER_FAILED`.
+
 ## Error codes
 
 All failures raise `MediaError` with `MEDIA_PROVIDER_REFUSED` (reason `policy` or `provider`), `MEDIA_PROVIDER_NOT_CONFIGURED`, `MEDIA_INVALID_PROVIDER`, `MEDIA_UNSUPPORTED`, `MEDIA_INVALID_REQUEST`, `MEDIA_BUDGET_REFUSED`, `MEDIA_PROVIDER_FAILED`, `MEDIA_STORAGE_FAILED` or `MEDIA_NOT_FOUND`. Messages carry no credential value, Host path or refused name.

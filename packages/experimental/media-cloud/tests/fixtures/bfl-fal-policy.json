@@ -1,0 +1,17 @@
+{
+  "note": "fal reports a content policy violation when the finished job's result is fetched.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/fal-ai/flux-pro/v1.1" },
+      "response": { "status": 200, "json": { "request_id": "req-2", "status_url": "https://queue.fal.run/fal-ai/flux-pro/requests/req-2/status", "response_url": "https://queue.fal.run/fal-ai/flux-pro/requests/req-2" } }
+    },
+    {
+      "request": { "method": "GET", "path": "https://queue.fal.run/fal-ai/flux-pro/requests/req-2/status" },
+      "response": { "status": 200, "json": { "status": "COMPLETED" } }
+    },
+    {
+      "request": { "method": "GET", "path": "https://queue.fal.run/fal-ai/flux-pro/requests/req-2" },
+      "response": { "status": 422, "json": { "detail": [{ "loc": ["body", "prompt"], "msg": "The content could not be processed because it contains material flagged by a content checker.", "type": "content_policy_violation" }] } }
+    }
+  ]
+}

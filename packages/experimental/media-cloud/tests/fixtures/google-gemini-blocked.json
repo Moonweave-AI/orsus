@@ -1,0 +1,9 @@
+{
+  "note": "A prompt the Gemini safety filters block: promptFeedback carries the reason and there are no candidates.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/models/gemini-2.5-flash-image:generateContent" },
+      "response": { "status": 200, "json": { "promptFeedback": { "blockReason": "PROHIBITED_CONTENT" } } }
+    }
+  ]
+}

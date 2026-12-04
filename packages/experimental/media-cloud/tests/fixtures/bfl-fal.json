@@ -1,0 +1,25 @@
+{
+  "note": "FLUX 1.1 pro through fal's queue: submit, status IN_QUEUE then COMPLETED, fetch the result, download the image.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/fal-ai/flux-pro/v1.1", "json": { "prompt": "a lighthouse at dusk", "image_size": { "width": 1024, "height": 1024 }, "num_images": 1, "output_format": "png", "safety_tolerance": "2" } },
+      "response": { "status": 200, "json": { "request_id": "req-1", "status_url": "https://queue.fal.run/fal-ai/flux-pro/requests/req-1/status", "response_url": "https://queue.fal.run/fal-ai/flux-pro/requests/req-1" } }
+    },
+    {
+      "request": { "method": "GET", "path": "https://queue.fal.run/fal-ai/flux-pro/requests/req-1/status" },
+      "response": { "status": 200, "json": { "status": "IN_QUEUE", "queue_position": 1 } }
+    },
+    {
+      "request": { "method": "GET", "path": "https://queue.fal.run/fal-ai/flux-pro/requests/req-1/status" },
+      "response": { "status": 200, "json": { "status": "COMPLETED" } }
+    },
+    {
+      "request": { "method": "GET", "path": "https://queue.fal.run/fal-ai/flux-pro/requests/req-1" },
+      "response": { "status": 200, "json": { "images": [{ "url": "https://v3.fal.media/files/sample.png", "content_type": "image/png" }], "seed": 7 } }
+    },
+    {
+      "request": { "method": "GET", "path": "https://v3.fal.media/files/sample.png" },
+      "response": { "status": 200, "bodyBase64": "{{png}}" }
+    }
+  ]
+}

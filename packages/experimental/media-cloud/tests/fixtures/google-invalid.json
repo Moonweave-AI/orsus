@@ -1,0 +1,9 @@
+{
+  "note": "Error body for an invalid argument.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/models/imagen-4.0-generate-001:predict" },
+      "response": { "status": 400, "json": { "error": { "code": 400, "message": "Image generation failed: the prompt was blocked by safety filters.", "status": "INVALID_ARGUMENT" } } }
+    }
+  ]
+}

@@ -106,6 +106,7 @@ kind: "package-group"
 | [`bench`](bench/README.zh.md) | 基准运行器：通过无头配置在全新的临时环境中运行固定的任务套件，按运行、任务、模型和包版本存储结果，拒绝超出成本上限的运行，并按基线对通过率回归设闸 | `ctx.bench` |
 | [`media`](media/README.zh.md) | 基于提供方的图像与语音生成服务，含 `image_generate`、`image_edit`、`speech_synthesize` 工具和仅供测试的回放提供方 | `ctx.media` |
 | [`media-comfyui`](media-comfyui/README.zh.md) | 在 GPU 环境内的服务器上运行 ComfyUI 工作流模板的媒体提供方，只通过该环境访问 | 提供 `comfyui` 媒体提供方 |
+| [`media-cloud`](media-cloud/README.zh.md) | `ctx.media` 的托管提供方（OpenAI、Google，以及直连或经由 fal 的 Black Forest Labs），从 `ctx.credentials` 读取密钥并把提供方失败映射为 media 错误 | 提供 `ctx.media` 提供方 |
 | [`agent-bus`](agent-bus/README.zh.md) | 常驻智能体、圈子和人之间的信封、线程、跳数与预算限制，以及投递 | `ctx.agentBus` |
 | [`space-chat`](space-chat/README.zh.md) | 聊天频道、常驻智能体聊天投递、总线投影，以及写回总线的卡片操作 | `ctx.spaceChat` |
 | [`tool-agent-bus`](tool-agent-bus/README.zh.md) | 供模型发送、读取和列出 agent-bus 线程的工具 | 在 `ctx.tools` 上注册工具；使用 `ctx.agentBus` |

@@ -50,6 +50,10 @@ Web 客户端把两张及以上的生成图像显示为网格。`@moonweaveai/ds
 
 [`@moonweaveai/dsh-experimental-media-comfyui`](../../packages/experimental/media-comfyui/README.zh.md) 注册 `comfyui` 提供方，它在 GPU 环境内的服务器上运行 ComfyUI 工作流模板。模板文件中的每个 `model` id 对应一个模型；`generateImage` 使用其文生图模板，`editImage` 使用其图生图模板，请求带蒙版时使用其局部重绘模板。提供方上传输入图像、提交工作流、轮询任务历史、下载输出图像，并把服务器的每种失败映射为 `MEDIA_PROVIDER_FAILED`。它只通过环境内的中继进程访问服务器，因此宿主不开放监听端口，也不建立网络路径。被取消的调用会中断正在运行的服务器任务，或把它从队列中删除。价格取自 `imageMicros` 设置，默认值为零。
 
+## 托管适配器
+
+[`@moonweaveai/dsh-experimental-media-cloud`](../../packages/experimental/media-cloud/README.zh.md) 注册提供方 `openai`、`google` 和 `bfl`（直连或经由 fal），每个都是各自子路径下的插件。适配器在每次调用开始时从 `ctx.credentials` 读取其 API 密钥，且只把它发往自己的 API 主机。它在配置的超时、重试和响应大小限制下运行，只重试不会重复计费的请求。它把提供方应答映射为 `MediaError`：内容策略拦截映射为 `MEDIA_PROVIDER_REFUSED`（原因 `provider`），缺少或被拒绝的密钥映射为 `MEDIA_PROVIDER_NOT_CONFIGURED`，被拒绝的请求映射为 `MEDIA_INVALID_REQUEST`，其余失败映射为 `MEDIA_PROVIDER_FAILED`。
+
 ## 错误码
 
 所有失败都抛出 `MediaError`，错误码为 `MEDIA_PROVIDER_REFUSED`（原因 `policy` 或 `provider`）、`MEDIA_PROVIDER_NOT_CONFIGURED`、`MEDIA_INVALID_PROVIDER`、`MEDIA_UNSUPPORTED`、`MEDIA_INVALID_REQUEST`、`MEDIA_BUDGET_REFUSED`、`MEDIA_PROVIDER_FAILED`、`MEDIA_STORAGE_FAILED` 或 `MEDIA_NOT_FOUND`。消息不含凭据值、主机路径或被拒绝的姓名。

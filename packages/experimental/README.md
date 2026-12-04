@@ -106,6 +106,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`bench`](bench/README.md) | Benchmark runner that runs fixed task suites in fresh ephemeral environments through the headless profile, stores results per run, task, model, and pack version, refuses runs over the cost cap, and gates pass-rate regressions against a baseline | `ctx.bench` |
 | [`media`](media/README.md) | Provider-backed image and speech generation service with `image_generate`, `image_edit` and `speech_synthesize` tools, and a test-only replay provider | `ctx.media` |
 | [`media-comfyui`](media-comfyui/README.md) | Media provider that runs ComfyUI workflow templates on a server inside a GPU environment, reached only through the environment | provides the `comfyui` media provider |
+| [`media-cloud`](media-cloud/README.md) | Hosted providers for `ctx.media` (OpenAI, Google, Black Forest Labs directly or through fal) that read keys from `ctx.credentials` and map provider failures to media errors | provides `ctx.media` providers |
 | [`agent-bus`](agent-bus/README.md) | Envelopes, threads, hop and budget limits, and delivery between residents, circles, and humans | `ctx.agentBus` |
 | [`space-chat`](space-chat/README.md) | Chat channels, resident chat delivery, bus projection, and card actions that write back to the bus | `ctx.spaceChat` |
 | [`tool-agent-bus`](tool-agent-bus/README.md) | Model tools to send, read, and list agent-bus threads | registers tools on `ctx.tools`; consumes `ctx.agentBus` |

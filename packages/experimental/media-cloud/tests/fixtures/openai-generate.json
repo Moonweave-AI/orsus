@@ -1,0 +1,9 @@
+{
+  "note": "Wire format of POST /v1/images/generations as documented by OpenAI. Image data is a placeholder PNG; no credential appears.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/images/generations", "json": { "model": "gpt-image-1", "prompt": "a lighthouse at dusk", "n": 2, "size": "1024x1024", "quality": "medium", "output_format": "png" } },
+      "response": { "status": 200, "json": { "created": 1700000000, "data": [{ "b64_json": "{{png}}" }, { "b64_json": "{{png2}}" }], "usage": { "total_tokens": 100 } } }
+    }
+  ]
+}
