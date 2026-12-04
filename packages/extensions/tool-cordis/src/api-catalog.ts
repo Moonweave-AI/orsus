@@ -947,10 +947,29 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Action-class classification, turn context, and the inbox seam for resident Agents.',
     methods: [
       {
-        signature: 'declare(toolName: string, actionClass: ActionClass): () => void',
+        signature: 'declare(toolName: string, actionClass: AutonomyActionClass): () => void',
         description: 'Declare the class of a tool by name.',
         parameters: [{ name: 'toolName', description: 'registered tool name.' }, { name: 'actionClass', description: 'class the tool belongs to.' }],
         returns: 'an idempotent disposer that removes this declaration if it is current.',
+      },
+      {
+        signature: 'registerActionClass(actionClass: Stage2ActionClass, policy: ActionClassPolicy): () => void',
+        description: 'Register how a Stage 2 class limits calls. The plugin registers every class of `STAGE2_ACTION_POLICIES` when it starts; a deployment or package may replace a routine or sensitive policy, and a never class stays never.',
+        parameters: [{ name: 'actionClass', description: 'the class.' }, { name: 'policy', description: 'its kind and the charter class that bounds it.' }],
+        returns: 'an idempotent disposer that restores the previous policy if this registration is current.',
+        throws: ['AutonomyNeverClassChanged when the class is a never class and the policy is not `never`.'],
+      },
+      {
+        signature: 'actionClassPolicy(actionClass: AutonomyActionClass): ActionClassPolicy',
+        description: 'The limit of a class.',
+        parameters: [{ name: 'actionClass', description: 'any class a tool declares.' }],
+        returns: '`routine` with its charter class for the nine charter classes, and the registered policy for a Stage 2 class. An unregistered Stage 2 class is `sensitive`, so a missing registration cannot widen access.',
+      },
+      {
+        signature: 'activationOf(session: Session): AutonomyActivation | undefined',
+        description: 'The unattended activation that the open turn of a Session belongs to.',
+        parameters: [{ name: 'session', description: 'exact live Session.' }],
+        returns: 'the activation, or undefined for a foreground turn, no open turn, or unreadable turn state.',
       },
       {
         signature: 'registerClassifier(classifier: ToolClassifier): () => void',
@@ -1051,9 +1070,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the turn\'s admitted input trust.',
       },
       {
-        signature: 'evaluate( agent: Agent, toolName: string, input: unknown, charter: Charter, effect?: ToolEffect, tool?: Readonly<ToolDefinition>, ): AutonomyEvaluation',
+        signature: 'evaluate( agent: Agent, toolName: string, input: unknown, charter: Charter, effect?: ToolEffect, tool?: Readonly<ToolDefinition>, classified?: ActionClassification, ): AutonomyEvaluation',
         description: 'Compute the effective level of one call.',
-        parameters: [{ name: 'agent', description: 'calling Agent.' }, { name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }, { name: 'charter', description: 'the calling resident\'s charter.' }, { name: 'effect', description: 'the provider-attested effect of this call. `read` classifies it as a read; `write` never classifies as a read; absent leaves classification to the declarations and classifiers.' }, { name: 'tool', description: 'the definition the Agent resolves for the name, when known.' }],
+        parameters: [{ name: 'agent', description: 'calling Agent.' }, { name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }, { name: 'charter', description: 'the calling resident\'s charter.' }, { name: 'effect', description: 'the provider-attested effect of this call. `read` classifies it as a read; `write` never classifies as a read; absent leaves classification to the declarations and classifiers.' }, { name: 'tool', description: 'the definition the Agent resolves for the name, when known.' }, { name: 'classified', description: 'the result of {@link AutonomyService.classify} for this same call, reused instead of classifying again.' }],
         returns: 'every level that went into the result.',
       },
       {
@@ -3495,6 +3514,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'detail', description: 'identity and arguments of the call about to ask.' }],
         returns: 'the claim that reports whether a human approved the item of this call.',
         throws: ['InboxItemInvalid when the same Session and call id is already described.'],
+      },
+      {
+        signature: 'suspendToolCall?(suspension: ToolSuspension): Promise<HumanInboxItem>',
+        description: 'Hold a tool call of an unattended activation for a human decision without waiting for it. The activation ends its wait; approving the item lets the identical call run once, also after a Host restart. A second call for the same Session, tool, and arguments while its item is open returns that item. Providers without durable continuations omit this method.',
+        parameters: [{ name: 'suspension', description: 'the approval item, activation, and complete call.' }],
+        returns: 'the open item, which carries the continuation.',
+        throws: ['InboxItemInvalid when the call has no arguments text.'],
+      },
+      {
+        signature: 'consumeContinuation?(query: ContinuationQuery): Promise<HumanInboxItem | undefined>',
+        description: 'Admit one call through an approved continuation. At most one admission succeeds per approval, including across Host restarts, because the single use is stored with the item. Providers without durable continuations omit this method.',
+        parameters: [{ name: 'query', description: 'Session, tool, and arguments hash of the call that asks to run.' }],
+        returns: 'the consumed item, or undefined when no approved, unspent, unexpired continuation matches.',
       },
       {
         signature: 'readonly urgencyPhrases?: readonly string[] | undefined',
@@ -12803,7 +12835,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ActionClassification',
-    declaration: 'export type ActionClassification = {\n    readonly kind: \'class\';\n    readonly actionClass: ActionClass;\n} | ScopeViolation;',
+    declaration: 'export type ActionClassification = {\n    readonly kind: \'class\';\n    readonly actionClass: AutonomyActionClass;\n} | ScopeViolation;',
+  },
+  {
+    name: 'ActionClassKind',
+    declaration: 'export type ActionClassKind = \'routine\' | \'sensitive\' | \'never\';',
+  },
+  {
+    name: 'ActionClassPolicy',
+    declaration: 'export interface ActionClassPolicy {\n    readonly kind: ActionClassKind;\n    readonly charterClass: ActionClass | undefined;\n}',
   },
   {
     name: 'ActionDefinition',
@@ -13330,8 +13370,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AutomationTrigger = {\n    readonly kind: \'record.created\';\n} | {\n    readonly kind: \'record.status.changed\';\n    readonly from?: string | undefined;\n    readonly to?: string | undefined;\n} | {\n    readonly kind: \'record.property.changed\';\n    readonly propertyId: string;\n} | {\n    readonly kind: \'record.due\';\n    readonly leadMinutes: number;\n} | {\n    readonly kind: \'record.button\';\n    readonly propertyId: string;\n} | {\n    readonly kind: \'comment.created\';\n} | {\n    readonly kind: \'mention\';\n} | {\n    readonly kind: \'chat.message\';\n    readonly channel?: string | undefined;\n} | {\n    readonly kind: \'form.submitted\';\n    readonly formPageId?: string | undefined;\n} | {\n    readonly kind: \'signal\';\n    readonly entity?: string | undefined;\n} | {\n    readonly kind: \'webhook\';\n    readonly hook: string;\n} | ({\n    readonly kind: \'schedule\';\n} & (IntervalSchedule | WeeklySchedule | CronSchedule));',
   },
   {
+    name: 'AutonomyActionClass',
+    declaration: 'export type AutonomyActionClass = ActionClass | Stage2ActionClass;',
+  },
+  {
     name: 'AutonomyActionRecord',
-    declaration: 'export interface AutonomyActionRecord {\n    readonly residentId: ResidentId;\n    readonly session: SessionId;\n    readonly dutyId?: DutyId | undefined;\n    readonly toolName: string;\n    readonly actionClass: ActionClass;\n    readonly level: AutonomyLevel;\n    readonly arguments: unknown;\n    readonly untrusted: boolean;\n}',
+    declaration: 'export interface AutonomyActionRecord {\n    readonly residentId: ResidentId;\n    readonly session: SessionId;\n    readonly dutyId?: DutyId | undefined;\n    readonly toolName: string;\n    readonly actionClass: AutonomyActionClass;\n    readonly level: AutonomyLevel;\n    readonly arguments: unknown;\n    readonly untrusted: boolean;\n}',
+  },
+  {
+    name: 'AutonomyActivation',
+    declaration: 'export interface AutonomyActivation {\n    readonly id: string;\n    readonly dutyId: DutyId;\n}',
   },
   {
     name: 'AutonomyApprovalClaim',
@@ -13346,6 +13394,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AutonomyCapReceipt {\n    readonly cap: AutonomyCapRecord;\n    readonly alreadyCapped: boolean;\n}',
   },
   {
+    name: 'AutonomyContinuationPort',
+    declaration: 'export interface AutonomyContinuationPort {\n    suspend(suspension: AutonomySuspension): Promise<InboxItemId>;\n    consume(query: {\n        readonly session: SessionId;\n        readonly toolName: string;\n        readonly argumentsHash: string;\n    }): Promise<AutonomyApprovalDecision | undefined>;\n}',
+  },
+  {
     name: 'AutonomyDraftId',
     declaration: 'export type AutonomyDraftId = Branded<\'AutonomyDraftId\'>;',
   },
@@ -13355,11 +13407,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AutonomyInboxPort',
-    declaration: 'export interface AutonomyInboxPort {\n    postDraft(record: AutonomyActionRecord): Promise<AutonomyDraftId>;\n    postReport(record: AutonomyActionRecord): Promise<void>;\n    describeApproval(detail: ToolApprovalDetail): AutonomyApprovalClaim;\n    postMemoryConfirmation?(request: MemoryConfirmationRequest): Promise<InboxItemId>;\n}',
+    declaration: 'export interface AutonomyInboxPort {\n    postDraft(record: AutonomyActionRecord): Promise<AutonomyDraftId>;\n    postReport(record: AutonomyActionRecord): Promise<void>;\n    describeApproval(detail: ToolApprovalDetail): AutonomyApprovalClaim;\n    postMemoryConfirmation?(request: MemoryConfirmationRequest): Promise<InboxItemId>;\n    readonly continuations?: AutonomyContinuationPort | undefined;\n}',
   },
   {
     name: 'AutonomyLevel',
     declaration: 'export type AutonomyLevel = 0 | 1 | 2 | 3 | 4;',
+  },
+  {
+    name: 'AutonomySuspension',
+    declaration: 'export interface AutonomySuspension {\n    readonly residentId: ResidentId;\n    readonly activation: AutonomyActivation;\n    readonly toolName: string;\n    readonly callId: ToolCallId;\n    readonly arguments: string;\n    readonly actionClass: AutonomyActionClass;\n    readonly reason: string;\n    readonly session: SessionId;\n}',
   },
   {
     name: 'AutonomyTurnToken',
@@ -14216,6 +14272,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ContinuableCreateSpec',
     declaration: 'export interface ContinuableCreateSpec {\n    readonly seed?: readonly SessionEvent[];\n}',
+  },
+  {
+    name: 'ContinuationQuery',
+    declaration: 'export interface ContinuationQuery {\n    readonly sessionId: SessionId;\n    readonly toolName: string;\n    readonly argumentsHash: string;\n}',
   },
   {
     name: 'ConvertToTaskResult',
@@ -15711,7 +15771,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HumanInboxItem',
-    declaration: 'export interface HumanInboxItem {\n    readonly id: InboxItemId;\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis: InboxBasis;\n    readonly section: string;\n    readonly deferredFor?: readonly PrincipalId[] | undefined;\n    readonly snoozedFor?: readonly {\n        readonly principal: PrincipalId;\n        readonly until: number;\n    }[] | undefined;\n    readonly completion?: number | undefined;\n    readonly state: InboxItemState;\n    readonly createdAt: number;\n    readonly toolCall?: InboxToolCall | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly readBy?: readonly PrincipalId[] | undefined;\n    readonly decision?: InboxDecisionRecord | undefined;\n    readonly risk?: InboxRisk | undefined;\n    readonly draft?: InboxDraftPayload | undefined;\n    readonly question?: InboxQuestionPayload | undefined;\n    readonly review?: InboxReviewBridge | undefined;\n    readonly actions?: readonly InboxAction[] | undefined;\n    readonly mirrored?: boolean | undefined;\n}',
+    declaration: 'export interface HumanInboxItem {\n    readonly id: InboxItemId;\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis: InboxBasis;\n    readonly section: string;\n    readonly deferredFor?: readonly PrincipalId[] | undefined;\n    readonly snoozedFor?: readonly {\n        readonly principal: PrincipalId;\n        readonly until: number;\n    }[] | undefined;\n    readonly completion?: number | undefined;\n    readonly state: InboxItemState;\n    readonly createdAt: number;\n    readonly toolCall?: InboxToolCall | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly readBy?: readonly PrincipalId[] | undefined;\n    readonly decision?: InboxDecisionRecord | undefined;\n    readonly risk?: InboxRisk | undefined;\n    readonly draft?: InboxDraftPayload | undefined;\n    readonly question?: InboxQuestionPayload | undefined;\n    readonly review?: InboxReviewBridge | undefined;\n    readonly actions?: readonly InboxAction[] | undefined;\n    readonly mirrored?: boolean | undefined;\n    readonly continuation?: InboxContinuation | undefined;\n}',
   },
   {
     name: 'I18nParam',
@@ -15820,6 +15880,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InboxChangeListener',
     declaration: 'export type InboxChangeListener = (change: InboxChange) => void;',
+  },
+  {
+    name: 'InboxContinuation',
+    declaration: 'export interface InboxContinuation {\n    readonly activationId: string;\n    readonly argumentsHash: string;\n    readonly validUntil?: number | undefined;\n    readonly consumedAt?: number | undefined;\n}',
   },
   {
     name: 'InboxDecision',
@@ -20154,6 +20218,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SshStreamEndpoint = z.infer<typeof streamEndpointSchema>;',
   },
   {
+    name: 'Stage2ActionClass',
+    declaration: 'export type Stage2ActionClass = (typeof STAGE2_ACTION_CLASSES)[number];',
+  },
+  {
     name: 'StageRecord',
     declaration: 'export interface StageRecord {\n    readonly status: StageStatus;\n    readonly detail?: string | undefined;\n}',
   },
@@ -21024,6 +21092,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ToolSpec',
     declaration: 'export interface ToolSpec {\n    name: string;\n    description: string;\n    inputSchema?: Record<string, unknown>;\n}',
+  },
+  {
+    name: 'ToolSuspension',
+    declaration: 'export interface ToolSuspension {\n    readonly item: NewInboxItem;\n    readonly activationId: string;\n    readonly call: Pick<ToolApprovalDetail, \'sessionId\' | \'toolName\' | \'arguments\'> & {\n        readonly callId?: ToolApprovalDetail[\'callId\'] | undefined;\n        readonly pluginId?: string | undefined;\n        readonly freshApproval?: boolean | undefined;\n    };\n}',
   },
   {
     name: 'ToolUpdate',

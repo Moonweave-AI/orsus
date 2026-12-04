@@ -16,6 +16,8 @@ A class comes from the first match among dynamic classifiers, declarations (`dec
 
 A file write or shell `workdir` outside the permitted directories (the Session worktree plus registered write scopes) is a scope violation. It is rejected before any level applies, so a charter at L4 cannot permit it. Shell commands matching a configured merge/deploy pattern are `merge-deploy`.
 
+Stage 2 adds classes beyond the charter's nine, named by `Stage2ActionClass` and derived from the call by built-in rules (`environment` with `request_change` or `restore`, `image_generate`, `image_edit`, `speech_synthesize`, `capability_request`, and `campaign` with `package`) or declared with `declare`. Each has an `ActionClassPolicy`: its kind and the charter class that bounds its level. The plugin registers every policy with `registerActionClass`; a `routine` class follows its charter class (`media-generate` follows spend, `commerce-stage` follows write-domain), and a deployment may replace a routine or sensitive policy. A `sensitive` class (`environment-widen`, `environment-destroy`, `egress-widen`, `capability-install`, `calendar-accept`, `publish`, `deploy`, `hardware-flash`) asks a human for each call at every level, and the approval stores no allowance. A `never` class (`trade`, `payment`, `transfer`, `purchase-confirm`) is denied with `AUTONOMY_NEVER_CLASS` at every level and after any approval; `registerActionClass` rejects another kind for it with `AutonomyNeverClassChanged`. A sensitive class without an inbox is denied with `AUTONOMY_NO_INBOX`.
+
 ## Effective level
 
 `effective = min(charter.autonomy[class], duty level, task override)`, and at most 1 while the turn carries untrusted input. A turn starts untrusted. A [verified owner prompt](../../packages/experimental/autonomy/README.md#input-trust), when the deployment turns verification on, or a producer's `noteInput` `verified` decision lifts the limit; `internal` input leaves it unchanged. The duty and task levels come from `bindTurn`.
@@ -33,6 +35,10 @@ Only a definition with a live effect lease from its provider (`ctx.tools.attestE
 | L4 | Allow. |
 
 The inbox port (`AutonomyInboxPort`) posts drafts and reports. With the `humanInbox` and `residents` services mounted, the plugin registers a port that addresses the humans in the resident's charter escalation, or the configured `fallbackApprovers`, and fails the post when neither exists.
+
+## Inbox continuations
+
+An unattended activation (a turn bound to a duty by `applyTriggerLimits`) has no human to wait for. When one of its calls needs an approval, the gate suspends the call instead of asking: `AutonomyContinuationPort.suspend` stores an inbox approval item that carries a continuation (the activation id, the call's tool and arguments, and the SHA-256 of the arguments text) and the call is denied with `AUTONOMY_SUSPENDED`, so the turn ends. The model sees that the call was held in the inbox. When a human approves the item, the plugin wakes the Session with an instruction to repeat the identical call. The repeated call runs when `consume` finds an approved, unspent item for the same Session, tool, and argument hash that was decided less than the human inbox's `continuationGrantMinutes` ago. Marking the item spent is part of the same storage transaction, so the call runs once, also after a Host restart. A changed argument, a second call, a rejected or expired item, and a lapsed approval are suspended again with a new item. A continuation approval stores no allowance or scope grant. An unanswered item expires after `continuationTtlMinutes`. A foreground approval, where a human is present, keeps the inline request and creates no continuation. Without an inbox provider that implements `suspendToolCall` and `consumeContinuation`, the gate asks inline as before.
 
 ## Limits
 
@@ -66,7 +72,32 @@ Action-class classification, turn context, and the inbox seam for resident Agent
  * @param actionClass - class the tool belongs to.
  * @returns an idempotent disposer that removes this declaration if it is current.
  */
-declare(toolName: string, actionClass: ActionClass): () => void
+declare(toolName: string, actionClass: AutonomyActionClass): () => void
+
+/**
+ * Register how a Stage 2 class limits calls. The plugin registers every class of `STAGE2_ACTION_POLICIES` when it
+ * starts; a deployment or package may replace a routine or sensitive policy, and a never class stays never.
+ * @param actionClass - the class.
+ * @param policy - its kind and the charter class that bounds it.
+ * @returns an idempotent disposer that restores the previous policy if this registration is current.
+ * @throws AutonomyNeverClassChanged when the class is a never class and the policy is not `never`.
+ */
+registerActionClass(actionClass: Stage2ActionClass, policy: ActionClassPolicy): () => void
+
+/**
+ * The limit of a class.
+ * @param actionClass - any class a tool declares.
+ * @returns `routine` with its charter class for the nine charter classes, and the registered policy for a Stage 2 class.
+ * An unregistered Stage 2 class is `sensitive`, so a missing registration cannot widen access.
+ */
+actionClassPolicy(actionClass: AutonomyActionClass): ActionClassPolicy
+
+/**
+ * The unattended activation that the open turn of a Session belongs to.
+ * @param session - exact live Session.
+ * @returns the activation, or undefined for a foreground turn, no open turn, or unreadable turn state.
+ */
+activationOf(session: Session): AutonomyActivation | undefined
 
 /**
  * Add a dynamic classifier; the latest registration is asked first.
@@ -212,9 +243,10 @@ turnInputTrust(session: Session): InputTrust
  * @param effect - the provider-attested effect of this call. `read` classifies it as a read; `write` never
  * classifies as a read; absent leaves classification to the declarations and classifiers.
  * @param tool - the definition the Agent resolves for the name, when known.
+ * @param classified - the result of {@link AutonomyService.classify} for this same call, reused instead of classifying again.
  * @returns every level that went into the result.
  */
-evaluate( agent: Agent, toolName: string, input: unknown, charter: Charter, effect?: ToolEffect, tool?: Readonly<ToolDefinition>, ): AutonomyEvaluation
+evaluate( agent: Agent, toolName: string, input: unknown, charter: Charter, effect?: ToolEffect, tool?: Readonly<ToolDefinition>, classified?: ActionClassification, ): AutonomyEvaluation
 
 /**
  * Decide an external action from the authorizer's allowance and the policy cap.
@@ -241,7 +273,7 @@ applyTriggerLimits?(session: Session, limits: TriggerLimitInput): boolean
 inbox(): AutonomyInboxPort | undefined
 ```
 
-Types: [ActionClass](resident.md) · [Agent](core.md) · [Charter](resident.md) · [InboxItemId](approval.md) · [ResidentId](resident.md) · [Session](session.md) · [ToolDefinition](tools.md) · [ToolEffect](tools.md) · [ToolExecution](tools.md)
+Types: [Agent](core.md) · [Charter](resident.md) · [InboxItemId](approval.md) · [ResidentId](resident.md) · [Session](session.md) · [ToolDefinition](tools.md) · [ToolEffect](tools.md) · [ToolExecution](tools.md)
 
 Source: [`packages/experimental/autonomy/src/types.ts`](../../packages/experimental/autonomy/src/types.ts)
 

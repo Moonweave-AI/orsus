@@ -91,6 +91,8 @@ The audit events are log-only and do not enter the model transcript. Model-visib
 
 The experimental [human inbox](../../packages/experimental/human-inbox/README.md) answers requests from durably bound resident Sessions. It sends the request to human recipients and checks the resident's binding and status again before returning approval. The approval service continues to own the Session audit events. Other packages register an `InboxRecipientRouter` to add recipients to open decision items; being a recipient does not grant the authority to decide.
 
+An unattended activation cannot wait for that decision. A provider that implements `suspendToolCall` and `consumeContinuation` holds the call instead: the item stores a continuation (activation id and the SHA-256 of the call's arguments text) and the activation ends its turn. Approving the item admits the identical repeated call once. `consumeContinuation` marks the item spent in the storage transaction that reads it, so a second admission fails also after a Host restart, and an approved item that is not used within the inbox's `continuationGrantMinutes` closes. `expireOrphanedToolApprovals` leaves open continuation items alone, because no waiting call ended with the earlier process. `continuationStateOf` reports `pending`, `ready`, `consumed`, or `closed`. `ToolSuspension` and `ContinuationQuery` carry the two calls' inputs. A foreground approval never creates an item of this kind.
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -238,6 +240,25 @@ expireRetiredRequests(triggerPrefix: string, reason: string): Promise<void>
  * @throws InboxItemInvalid when the same Session and call id is already described.
  */
 describeToolApproval(detail: ToolApprovalDetail): ToolApprovalClaim
+
+/**
+ * Hold a tool call of an unattended activation for a human decision without waiting for it. The activation ends
+ * its wait; approving the item lets the identical call run once, also after a Host restart. A second call for the
+ * same Session, tool, and arguments while its item is open returns that item. Providers without durable
+ * continuations omit this method.
+ * @param suspension - the approval item, activation, and complete call.
+ * @returns the open item, which carries the continuation.
+ * @throws InboxItemInvalid when the call has no arguments text.
+ */
+suspendToolCall?(suspension: ToolSuspension): Promise<HumanInboxItem>
+
+/**
+ * Admit one call through an approved continuation. At most one admission succeeds per approval, including
+ * across Host restarts, because the single use is stored with the item. Providers without durable continuations omit this method.
+ * @param query - Session, tool, and arguments hash of the call that asks to run.
+ * @returns the consumed item, or undefined when no approved, unspent, unexpired continuation matches.
+ */
+consumeContinuation?(query: ContinuationQuery): Promise<HumanInboxItem | undefined>
 
 /**
  * Queue an item for its recipients and append a `posted` audit entry in the same transaction.

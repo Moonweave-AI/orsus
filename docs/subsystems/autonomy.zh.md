@@ -16,6 +16,8 @@
 
 允许目录（Session 工作树加上已注册的写入范围）之外的文件写入或 shell `workdir` 属于范围违规。它在任何级别生效之前就被拒绝，所以 L4 章程也无法放行。匹配已配置合并/部署模式的 shell 命令属于 `merge-deploy`。
 
+第二阶段在宪章的九个类别之外增加若干类别，由 `Stage2ActionClass` 命名，由内置规则从调用推导（`environment` 的 `request_change` 或 `restore`、`image_generate`、`image_edit`、`speech_synthesize`、`capability_request`，以及 `campaign` 的 `package`），或用 `declare` 声明。每个类别有一条 `ActionClassPolicy`：其种类，以及约束其级别的宪章类别。插件用 `registerActionClass` 注册全部策略；`routine` 类别跟随其宪章类别（`media-generate` 跟随 spend，`commerce-stage` 跟随 write-domain），部署可以替换 routine 或 sensitive 策略。`sensitive` 类别（`environment-widen`、`environment-destroy`、`egress-widen`、`capability-install`、`calendar-accept`、`publish`、`deploy`、`hardware-flash`）在任何级别都对每次调用询问人类，批准不留下任何许可。`never` 类别（`trade`、`payment`、`transfer`、`purchase-confirm`）在任何级别、任何批准之后都以 `AUTONOMY_NEVER_CLASS` 拒绝；`registerActionClass` 对它设置其他种类时抛出 `AutonomyNeverClassChanged`。没有收件箱时，sensitive 类别以 `AUTONOMY_NO_INBOX` 拒绝。
+
 ## 有效级别
 
 `effective = min(charter.autonomy[class], duty level, task override)`，当前轮次带有不可信输入时至多为 1。轮次开始时即为不可信。[经验证的所有者提示](../../packages/experimental/autonomy/README.zh.md#input-trust)（部署启用验证时）或生产方通过 `noteInput` 给出的 `verified` 判定解除该限制；`internal` 输入不改变它。任务与职责级别来自 `bindTurn`。
@@ -33,6 +35,10 @@
 | L4 | 放行。 |
 
 收件箱端口（`AutonomyInboxPort`）发布草稿和报告。挂载 `humanInbox` 与 `residents` 服务后，插件会注册一个端口，把项目发给常驻智能体章程升级链中的人类，或已配置的 `fallbackApprovers`；两者都没有时发布失败。
+
+## 收件箱延续
+
+无人值守的激活（由 `applyTriggerLimits` 绑定到职责的轮次）没有可等待的人类。其调用需要批准时，闸门挂起该调用而不是发起询问：`AutonomyContinuationPort.suspend` 存入一个带延续的收件箱批准条目（激活 id、调用的工具与参数，以及参数文本的 SHA-256），并以 `AUTONOMY_SUSPENDED` 拒绝该调用，轮次随之结束。模型看到的是该调用已保存在收件箱。人类批准条目后，插件唤醒该 Session，并指示它重复完全相同的调用。当 `consume` 找到同一 Session、工具和参数哈希的、已批准且未使用、决定时间距今不到人类收件箱 `continuationGrantMinutes` 的条目时，重复的调用才会运行。标记条目已使用与存储事务同属一次提交，因此调用只运行一次，Host 重启后也是如此。参数变化、第二次调用、已拒绝或已过期的条目，以及批准失效，都会用新条目再次挂起。延续批准不存入许可或范围授权。无人应答的条目在 `continuationTtlMinutes` 后过期。有人在场的前台批准保持内联请求，不创建延续。没有实现 `suspendToolCall` 与 `consumeContinuation` 的收件箱提供方时，闸门仍按原方式内联询问。
 
 ## 限制
 
@@ -66,7 +72,32 @@ Action-class classification, turn context, and the inbox seam for resident Agent
  * @param actionClass - class the tool belongs to.
  * @returns an idempotent disposer that removes this declaration if it is current.
  */
-declare(toolName: string, actionClass: ActionClass): () => void
+declare(toolName: string, actionClass: AutonomyActionClass): () => void
+
+/**
+ * Register how a Stage 2 class limits calls. The plugin registers every class of `STAGE2_ACTION_POLICIES` when it
+ * starts; a deployment or package may replace a routine or sensitive policy, and a never class stays never.
+ * @param actionClass - the class.
+ * @param policy - its kind and the charter class that bounds it.
+ * @returns an idempotent disposer that restores the previous policy if this registration is current.
+ * @throws AutonomyNeverClassChanged when the class is a never class and the policy is not `never`.
+ */
+registerActionClass(actionClass: Stage2ActionClass, policy: ActionClassPolicy): () => void
+
+/**
+ * The limit of a class.
+ * @param actionClass - any class a tool declares.
+ * @returns `routine` with its charter class for the nine charter classes, and the registered policy for a Stage 2 class.
+ * An unregistered Stage 2 class is `sensitive`, so a missing registration cannot widen access.
+ */
+actionClassPolicy(actionClass: AutonomyActionClass): ActionClassPolicy
+
+/**
+ * The unattended activation that the open turn of a Session belongs to.
+ * @param session - exact live Session.
+ * @returns the activation, or undefined for a foreground turn, no open turn, or unreadable turn state.
+ */
+activationOf(session: Session): AutonomyActivation | undefined
 
 /**
  * Add a dynamic classifier; the latest registration is asked first.
@@ -212,9 +243,10 @@ turnInputTrust(session: Session): InputTrust
  * @param effect - the provider-attested effect of this call. `read` classifies it as a read; `write` never
  * classifies as a read; absent leaves classification to the declarations and classifiers.
  * @param tool - the definition the Agent resolves for the name, when known.
+ * @param classified - the result of {@link AutonomyService.classify} for this same call, reused instead of classifying again.
  * @returns every level that went into the result.
  */
-evaluate( agent: Agent, toolName: string, input: unknown, charter: Charter, effect?: ToolEffect, tool?: Readonly<ToolDefinition>, ): AutonomyEvaluation
+evaluate( agent: Agent, toolName: string, input: unknown, charter: Charter, effect?: ToolEffect, tool?: Readonly<ToolDefinition>, classified?: ActionClassification, ): AutonomyEvaluation
 
 /**
  * Decide an external action from the authorizer's allowance and the policy cap.
@@ -241,7 +273,7 @@ applyTriggerLimits?(session: Session, limits: TriggerLimitInput): boolean
 inbox(): AutonomyInboxPort | undefined
 ```
 
-Types: [ActionClass](resident.zh.md) · [Agent](core.zh.md) · [Charter](resident.zh.md) · [InboxItemId](approval.zh.md) · [ResidentId](resident.zh.md) · [Session](session.zh.md) · [ToolDefinition](tools.zh.md) · [ToolEffect](tools.zh.md) · [ToolExecution](tools.zh.md)
+Types: [Agent](core.zh.md) · [Charter](resident.zh.md) · [InboxItemId](approval.zh.md) · [ResidentId](resident.zh.md) · [Session](session.zh.md) · [ToolDefinition](tools.zh.md) · [ToolEffect](tools.zh.md) · [ToolExecution](tools.zh.md)
 
 Source: [`packages/experimental/autonomy/src/types.ts`](../../packages/experimental/autonomy/src/types.ts)
 

@@ -91,6 +91,8 @@ interface ApprovalRequest extends ApprovalRequestEvent {
 
 实验性的[人类收件箱](../../packages/experimental/human-inbox/README.zh.md)负责处理已有持久化常驻绑定的 Session 发出的请求。它将请求交给人类收件人，并在返回批准结果前再次检查常驻绑定与状态。Session 审计事件仍由审批服务负责。其他包可注册 `InboxRecipientRouter`，为尚未处理的决策条目添加收件人；成为收件人并不授予决定权。
 
+无人值守的激活无法等待该决定。实现了 `suspendToolCall` 与 `consumeContinuation` 的提供方改为保存该调用：条目存入延续（激活 id 与调用参数文本的 SHA-256），激活结束其轮次。批准条目后，完全相同的重复调用被放行一次。`consumeContinuation` 在读取条目的存储事务内将其标记为已使用，因此第二次放行失败，Host 重启后同样如此；批准后未在收件箱的 `continuationGrantMinutes` 内使用的条目会关闭。`expireOrphanedToolApprovals` 不处理仍打开的延续条目，因为没有随旧进程结束的等待调用。`continuationStateOf` 返回 `pending`、`ready`、`consumed` 或 `closed`。`ToolSuspension` 与 `ContinuationQuery` 承载这两个调用的输入。前台批准从不创建这种条目。
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -238,6 +240,25 @@ expireRetiredRequests(triggerPrefix: string, reason: string): Promise<void>
  * @throws InboxItemInvalid when the same Session and call id is already described.
  */
 describeToolApproval(detail: ToolApprovalDetail): ToolApprovalClaim
+
+/**
+ * Hold a tool call of an unattended activation for a human decision without waiting for it. The activation ends
+ * its wait; approving the item lets the identical call run once, also after a Host restart. A second call for the
+ * same Session, tool, and arguments while its item is open returns that item. Providers without durable
+ * continuations omit this method.
+ * @param suspension - the approval item, activation, and complete call.
+ * @returns the open item, which carries the continuation.
+ * @throws InboxItemInvalid when the call has no arguments text.
+ */
+suspendToolCall?(suspension: ToolSuspension): Promise<HumanInboxItem>
+
+/**
+ * Admit one call through an approved continuation. At most one admission succeeds per approval, including
+ * across Host restarts, because the single use is stored with the item. Providers without durable continuations omit this method.
+ * @param query - Session, tool, and arguments hash of the call that asks to run.
+ * @returns the consumed item, or undefined when no approved, unspent, unexpired continuation matches.
+ */
+consumeContinuation?(query: ContinuationQuery): Promise<HumanInboxItem | undefined>
 
 /**
  * Queue an item for its recipients and append a `posted` audit entry in the same transaction.

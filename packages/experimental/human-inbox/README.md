@@ -44,6 +44,7 @@ The plugin needs `storageDomain`, `residents`, and `residentBindings`.
 |---|---|---|
 | `urgencyPhrases` | `urgent`, `immediately`, `right now`, `act now`, `asap`, `do not tell`, `don't tell`, `before anyone notices` | Case-insensitive phrases, compared after Unicode compatibility folding with invisible format characters removed and whitespace runs collapsed; an `approval` item whose title or body contains one is rejected at post (ADV-09). Startup rejects phrases that normalize to blank text. |
 | `approvalTtlMinutes` | `1440` | Minutes before an unanswered approval from the answerer expires and is rejected. |
+| `continuationGrantMinutes` | `60` | Minutes an approved continuation of a suspended activation stays usable; unused after that, it closes. |
 | `expirySweepSeconds` | `30` | Seconds between expiry sweeps of open items. |
 | `fallbackApprovers` | `[]` | Principals that receive approvals of a resident whose charter escalation names no human. |
 
@@ -59,6 +60,7 @@ The provider exposes a copy of its configured phrases through the optional read-
 | `decide(id, decision, actor, note?, authorize?, scope?)` | Settles an open item as `approved`, `rejected`, or `done`. The actor must be a human the item is addressed to; for an `approval` the actor must also be an approver. An approval records its `scope` (`once`, `session`, `hour`, or `always`; `once` when absent) on the item and its audit entry. |
 | `get(id)` / `list(principal, section, page)` | Read one item, or list a human's items newest first with an optional section and state filter. |
 | `describeToolApproval(detail)` | Attaches the plugin and arguments to the approval item of one call and returns a claim: `approved()` is true once a human approved that item; `release()` drops the description. |
+| `suspendToolCall(suspension)` / `consumeContinuation(query)` | Hold a tool call of an unattended activation as an `approval` item with a continuation, and admit the approved identical call once. See [Continuations](#continuations). |
 | `audit(id)` | Reads the item's audit entries in append order. |
 | `onChange(listener)` | Observes `posted`, `decided`, `expired`, `reopened`, `rerouted`, `read`, `answered`, and `acted` changes; returns a disposer. |
 | `answerQuestion(id, answer, actor, bridge)` | Answers an open `question` item through the Host's bridge to `userQuestions.answer`, then settles it as `done`. The bridge accepts only a question the Session continued after its wait ended. |
@@ -113,6 +115,11 @@ When the Space registry is mounted, the inbox also adds the current owners of th
 | Missing or archived resident, changed binding at grant time, no human recipient, storage failure, or shutdown | `unavailable` |
 | The reason contains an urgency phrase | `rejected`; nothing is stored |
 
+<a id="continuations"></a>
+### Continuations
+
+`suspendToolCall` posts an `approval` item that carries a continuation: the activation id and the SHA-256 of the call's arguments text. The item stores the complete arguments, and a second suspension of the same Session, tool, and arguments while an item is open returns that item. Nothing waits on it, so the startup sweep leaves open continuation items alone. When a human approves, the item gets a `validUntil` of `continuationGrantMinutes` after the decision. `consumeContinuation` finds the approved item for the same Session, tool, and arguments hash within that window and stores `consumedAt` in the transaction that reads it, with an `acted` audit entry from the `continuation` system actor; a second call finds nothing, also after a Host restart. A rejection, an expiry, and a lapsed window close the continuation. `continuationStateOf` reports `pending`, `ready`, `consumed`, or `closed`. An item posted through `post` cannot carry a continuation.
+
 ### Session mirrors
 
 Two listeners with `prepend: true` mirror requests that ordinary Sessions answer in their own UI; they always delegate with `next()` and return its answer unchanged, so they never claim a request. An `approval/request` of a Session with no resident binding posts an `approval` item with `mirrored: true`, `toolCall`, and the sandbox risk note only to the Session's principal, the sole active owner of the organization Space (no mirror when there is none or several), so private Session text never reaches admins or other owners; the item resolves from the answerer's outcome (a grant approves it, a rejection rejects it, anything else expires it) with a `system` audit entry. A `user-questions/request` posts a `question` item the same way, to that principal alone for an ordinary Session, or to the resident's charter humans and the organization and fallback approvers for a resident, and settles `done` without storing the answer text, which stays in the Session; routers never add recipients to a mirror, so only that principal may answer; a timed question that outlives its wait stays open for `answerQuestion`. `decide` refuses a mirrored item, because the Session's own card decides it and the inbox shows the same card. Without recipients nothing is posted.
@@ -139,6 +146,7 @@ This package contributes no prompt text or tool declarations, so it has no KV ca
 
 These are current package constraints, not a task backlog:
 
+- A continuation does not run the call: the activation must repeat the identical call within `continuationGrantMinutes` after the approval. A call that changes any argument needs its own item.
 - A tool call waiting for approval when the Host stops is not resumed. At the next start the inbox expires each open `approval` item that has a `toolCall`, with a `system` audit entry, so it cannot be approved afterwards. The model must issue the call again.
 - A later change of charter escalation or of a resident's persona page does not re-address open items by itself. Open decisions are routed again after a Space ownership change and at startup.
 - A mirrored question that is still waiting when the Host stops stays open although no wait remains; `answerQuestion` then reports the question closed. Retry and re-authentication actions run only through the Host callback that the controller passes to `performAction`.

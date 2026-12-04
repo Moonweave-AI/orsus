@@ -44,6 +44,7 @@ kind: "package-reference"
 |---|---|---|
 | `urgencyPhrases` | `urgent`、`immediately`、`right now`、`act now`、`asap`、`do not tell`、`don't tell`、`before anyone notices` | 不区分大小写的短语，比较前先做 Unicode 兼容折叠、移除不可见格式字符并合并连续空白；标题或正文含其中之一的 `approval` 条目在投递时被拒绝（ADV-09）。归一化后为空白的短语会阻止插件启动。 |
 | `approvalTtlMinutes` | `1440` | 应答者发出的审批无人回应时，多少分钟后过期并被驳回。 |
+| `continuationGrantMinutes` | `60` | 被挂起激活的已批准延续保持可用的分钟数；期间未使用则关闭。 |
 | `expirySweepSeconds` | `30` | 对未决条目做过期清扫的间隔秒数。 |
 | `fallbackApprovers` | `[]` | 常驻 agent 的章程升级对象不含人类时，接收其审批的主体。 |
 
@@ -59,6 +60,7 @@ kind: "package-reference"
 | `decide(id, decision, actor, note?, authorize?, scope?)` | 把未决条目处理为 `approved`、`rejected` 或 `done`。决定者必须是条目的人类收件人；对 `approval`，决定者还必须是审批人。审批把 `scope`（`once`、`session`、`hour` 或 `always`，缺省为 `once`）记录在条目和审计记录上。 |
 | `get(id)` / `list(principal, section, page)` | 读取单个条目，或按时间倒序列出某人的条目，可按分区与状态过滤。 |
 | `describeToolApproval(detail)` | 把插件和参数附到一次调用的审批事项上，并返回一个凭据：人类批准该事项后 `approved()` 为真；`release()` 丢弃该描述。 |
+| `suspendToolCall(suspension)` / `consumeContinuation(query)` | 将无人值守激活的工具调用保存为带延续的 `approval` 条目，并对已批准的相同调用放行一次。见[延续](#continuations)。 |
 | `audit(id)` | 按追加顺序读取条目的审计记录。 |
 | `onChange(listener)` | 观察 `posted`、`decided`、`expired`、`reopened`、`rerouted`、`read`、`answered`、`acted` 变更；返回注销函数。 |
 | `answerQuestion(id, answer, actor, bridge)` | 经 Host 通往 `userQuestions.answer` 的桥回答未决 `question` 条目，再把它处理为 `done`。桥只接受等待结束后由会话延续的问题。 |
@@ -113,6 +115,11 @@ Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向
 | 常驻 agent 不存在或已归档、授权时绑定已变更、没有人类收件人、存储失败或关闭 | `unavailable` |
 | 理由含催促短语 | `rejected`；不存储任何内容 |
 
+<a id="continuations"></a>
+### 延续
+
+`suspendToolCall` 发布一个带延续的 `approval` 条目：延续包含激活 id 与调用参数文本的 SHA-256。条目保存完整参数；同一 Session、工具和参数在条目仍打开时再次挂起，会返回该条目。没有任何调用在等待它，因此启动时的清扫不处理仍打开的延续条目。人类批准后，条目获得决定时间之后 `continuationGrantMinutes` 的 `validUntil`。`consumeContinuation` 在该窗口内找到同一 Session、工具和参数哈希的已批准条目，并在读取它的事务中写入 `consumedAt`，同时由 `continuation` 系统行为者记一条 `acted` 审计；第二次调用什么也找不到，Host 重启后同样如此。拒绝、过期和窗口失效都会关闭延续。`continuationStateOf` 返回 `pending`、`ready`、`consumed` 或 `closed`。通过 `post` 发布的条目不能带延续。
+
 ### 会话镜像
 
 两个带 `prepend: true` 的监听器镜像普通会话在自己界面中应答的请求；它们总是用 `next()` 委托并原样返回其答案，因此从不认领请求。没有常驻绑定的会话的 `approval/request` 会只向该会话的主体（组织空间唯一的活跃所有者，没有或有多个时不镜像）投递带 `mirrored: true`、`toolCall` 和沙箱风险说明的 `approval` 条目，会话私有文本不会到达管理员或其他所有者；条目按应答者的结果收尾（批准则批准，驳回则驳回，其他情形则过期），并写入 `system` 审计记录。`user-questions/request` 以同样方式投递 `question` 条目：普通会话只投给该主体，常驻 agent 则投给其章程中的人类以及组织与备用审批人；得到答案后置为 `done` 但不存答案文本（答案留在会话中），路由器从不为镜像添加收件人，因此只有该主体能作答；超出等待时限的定时问题保持未决，等待 `answerQuestion`。`decide` 拒绝镜像条目，因为由会话自己的卡片决定，收件箱显示同一张卡片。没有收件人时不投递任何条目。
@@ -139,6 +146,7 @@ Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向
 
 以下是包当前的约束，不是任务清单：
 
+- 延续不会自行运行调用：激活必须在批准后的 `continuationGrantMinutes` 内重复完全相同的调用；改动任何参数的调用需要自己的条目。
 - Host 停止时正在等待审批的工具调用不会恢复。下次启动时，收件箱让每个带 `toolCall` 的未决 `approval` 事项过期，并写入一条 `system` 审计记录，之后无法再批准它。模型必须重新发起调用。
 - 之后章程升级对象或常驻 agent 人设页面的变更本身不会为未决条目重新指定收件人。空间所有权变更后和启动时会重新路由未决的决定条目。
 - Host 停止时仍在等待的镜像问题保持未决，尽管已没有等待；此后 `answerQuestion` 报告问题已关闭。重试和重新授权动作只通过控制器传给 `performAction` 的 Host 回调执行。
