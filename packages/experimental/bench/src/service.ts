@@ -327,7 +327,8 @@ export class BenchServiceImpl implements BenchService {
       model: model ?? suite.preset.model,
       packVersion: packVersion ?? suite.preset.packVersion,
     }
-    const tasks = checkTasks(id, await suite.loadTasks({ limit: taskLimit, signal }), taskLimit)
+    const dataset = this.options.settings.datasets[id]
+    const tasks = checkTasks(id, await suite.loadTasks({ limit: taskLimit, dataset, signal }), taskLimit)
     const estimateUsd = suite.estimateCostUsd(tasks, preset)
     if (!Number.isFinite(estimateUsd) || estimateUsd < 0) throw invalidSuite(id, 'estimateCostUsd must return a finite, non-negative amount.')
     return { suite, preset, tasks, estimateUsd }

@@ -21321,7 +21321,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TaskLoadRequest',
-    declaration: 'export interface TaskLoadRequest {\n    readonly limit: number | undefined;\n    readonly signal: AbortSignal;\n}',
+    declaration: 'export interface TaskLoadRequest {\n    readonly limit: number | undefined;\n    readonly dataset?: string | undefined;\n    readonly signal: AbortSignal;\n}',
   },
   {
     name: 'TaskMetaRecord',

@@ -6,6 +6,7 @@
  * @module @moonweaveai/dsh-experimental-bench
  */
 
+import { stat } from 'node:fs/promises'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-experimental-environment'
 import type {} from '@moonweaveai/dsh-storage-domain'
@@ -65,6 +66,8 @@ export interface Config {
   workspacePath: string
   /** Module specifiers whose default export is a suite; each loads when the plugin starts. */
   suites: string[]
+  /** Absolute Host directory of a locally provided dataset copy, by id of a suite in `suites`; the suite's loader reads it. */
+  datasets: Record<string, string>
   /** `bound-session` runs each task's Agent on the Host bound to the task environment; `external` expects a registered runner. */
   runner: 'bound-session' | 'external'
   /** Agent preset of the Host's `agentPresets` registry that task Agents mount; absent uses its default. */
@@ -95,6 +98,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   network: z.union([z.const('disabled'), z.const('strict'), z.const('balanced')]).default('disabled'),
   workspacePath: z.string().min(1).default('/workspace'),
   suites: z.array(z.string().min(1)).default([]),
+  datasets: z.dict(z.string().min(1)).default({}),
   runner: z.union([z.const('bound-session'), z.const('external')]).default('bound-session'),
   agentPreset: z.union([z.string().min(1), z.const(undefined)]),
   artifactDirectory: z.union([z.string().min(1), z.const(undefined)]),
@@ -104,7 +108,7 @@ export const Config: z<ConfigInput, Config> = z.object({
 })
 
 const KNOWN_CONFIG_KEYS: readonly string[] = [
-  'costCapUsd', 'capWindowHours', 'regressionTolerance', 'taskTimeoutSeconds', 'providers', 'network', 'workspacePath', 'suites',
+  'costCapUsd', 'capWindowHours', 'regressionTolerance', 'taskTimeoutSeconds', 'providers', 'network', 'workspacePath', 'suites', 'datasets',
   'runner', 'agentPreset', 'artifactDirectory', 'artifactMaxBytes', 'execOutputMaxBytes', 'execGraceSeconds',
 ]
 
@@ -195,6 +199,17 @@ async function loadSuite(specifier: string, importModule: (specifier: string) =>
   return loaded.default as BenchSuite
 }
 
+/** Fail at load when a dataset entry names no configured suite or no directory; the message omits the path. */
+async function checkDatasets(datasets: Readonly<Record<string, string>>, suites: readonly BenchSuite[]): Promise<void> {
+  for (const [suite, directory] of Object.entries(datasets)) {
+    if (!suites.some(loaded => loaded.id === suite)) {
+      throw new Error(`bench: datasets names suite "${suite}", which no module in suites provides.`)
+    }
+    const found = await stat(directory).then(entry => entry.isDirectory(), () => false)
+    if (!found) throw new Error(`bench: the dataset directory of suite "${suite}" does not exist or is not a directory.`)
+  }
+}
+
 async function start(ctx: Context, config: Config, options: BenchPluginOptions): Promise<void> {
   const unknownKey = Object.keys(config).find(key => !KNOWN_CONFIG_KEYS.includes(key))
   if (unknownKey !== undefined) throw new Error(`bench: unknown config key "${unknownKey}"`)
@@ -245,6 +260,7 @@ async function start(ctx: Context, config: Config, options: BenchPluginOptions):
   const importModule = options.importModule ?? ((specifier: string) => import(specifier))
   const suites: BenchSuite[] = []
   for (const specifier of settings.suites) suites.push(await loadSuite(specifier, importModule))
+  await checkDatasets(settings.datasets, suites)
   await service.recoverInterrupted()
   owned.service = service
   ctx.effect(function* () {

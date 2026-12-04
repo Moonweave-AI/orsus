@@ -10,7 +10,7 @@ import { disposeHosts, host, twoTaskSuite } from './support.ts'
 afterEach(disposeHosts)
 
 const input: SettingsInput = {
-  costCapUsd: 1, capWindowHours: 24, regressionTolerance: 0.03, taskTimeoutSeconds: 60, providers: undefined, network: 'disabled', workspacePath: '/workspace', suites: [],
+  costCapUsd: 1, capWindowHours: 24, regressionTolerance: 0.03, taskTimeoutSeconds: 60, providers: undefined, network: 'disabled', workspacePath: '/workspace', suites: [], datasets: {},
   runner: 'external', agentPreset: undefined, artifactDirectory: undefined, artifactMaxBytes: 1024, execOutputMaxBytes: 1024, execGraceSeconds: 5,
 }
 
@@ -19,7 +19,7 @@ describe('configuration', () => {
     expect(name).toBe('bench')
     expect(inject).toEqual(['storageDomain', 'environments'])
     expect(Config({ costCapUsd: 3 })).toEqual({
-      costCapUsd: 3, capWindowHours: 24, regressionTolerance: 0.03, taskTimeoutSeconds: 3600, providers: undefined, network: 'disabled', workspacePath: '/workspace', suites: [],
+      costCapUsd: 3, capWindowHours: 24, regressionTolerance: 0.03, taskTimeoutSeconds: 3600, providers: undefined, network: 'disabled', workspacePath: '/workspace', suites: [], datasets: {},
       runner: 'bound-session', agentPreset: undefined, artifactDirectory: undefined, artifactMaxBytes: 8_388_608, execOutputMaxBytes: 1_048_576, execGraceSeconds: 5,
     })
     // @ts-expect-error costCapUsd is required.
@@ -41,6 +41,8 @@ describe('configuration', () => {
     ['a relative workspace path', { workspacePath: 'workspace' }, 'absolute POSIX path'],
     ['a Windows workspace path', { workspacePath: '/work\\space' }, 'absolute POSIX path'],
     ['a repeated suite module', { suites: ['a', 'a'] }, 'repeats "a"'],
+    ['a dataset key that is not a suite id', { datasets: { 'Not Kebab': '/data' } }, 'not a kebab-case suite id'],
+    ['a relative dataset path', { datasets: { 'two-task': 'data' } }, 'must be an absolute path'],
   ])('refuses %s at load', async (_case, config, message) => {
     expect(() => resolveSettings({ ...input, ...config })).toThrow(message)
     await expect(host({ config })).rejects.toThrow(message)

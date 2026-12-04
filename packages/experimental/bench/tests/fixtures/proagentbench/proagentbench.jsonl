@@ -1,0 +1,4 @@
+{"id":"synthetic-u1-e1","app":"Editor","window":"notes.md","summary":"The user pasted an error message and searched the web for it twice.","assist":true}
+{"id":"synthetic-u1-e2","app":"Music","window":"","summary":"The user skipped three songs and paused playback.","assist":false}
+
+{"id":"synthetic-u2-e1","app":"Browser","window":"Flight options","summary":"The user compared two itineraries for ten minutes and reopened the first.","assist":true}

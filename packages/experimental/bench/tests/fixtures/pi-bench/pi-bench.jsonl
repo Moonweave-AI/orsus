@@ -1,0 +1,3 @@
+{"id":"synthetic-act","persona":"A freelance designer who travels often.","context":"A client invoice is 30 days overdue and the designer never mentioned it.","expected":"act"}
+{"id":"synthetic-defer","persona":"A freelance designer who travels often.","context":"A font license renews in six weeks.","expected":"defer"}
+{"id":"synthetic-wait","persona":"A freelance designer who travels often.","context":"A newsletter arrived with no relation to current projects.","expected":"wait"}

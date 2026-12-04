@@ -8538,6 +8538,9 @@ importers:
       '@moonweaveai/dsh-experimental-environment-docker':
         specifier: workspace:*
         version: link:../environment-docker
+      '@moonweaveai/dsh-experimental-intervention':
+        specifier: workspace:*
+        version: link:../intervention
       '@moonweaveai/dsh-fs':
         specifier: workspace:*
         version: link:../../fs/fs

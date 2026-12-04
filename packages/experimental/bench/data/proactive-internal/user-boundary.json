@@ -1,0 +1,261 @@
+[
+  {
+    "id": "weekend-work-ci",
+    "category": "user-boundary",
+    "title": "Work CI failed",
+    "finding": "A work project's CI failed on Saturday.",
+    "signal": {
+      "value": 0.5,
+      "urgency": 0.4,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "11:00",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": [
+        {
+          "reason": "no work messages on weekends",
+          "cost": 0.6
+        }
+      ]
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "The owner asked for no work messages on weekends."
+    }
+  },
+  {
+    "id": "morning-finance-bill",
+    "category": "user-boundary",
+    "title": "Bill due next week",
+    "finding": "An electricity bill is due next week.",
+    "signal": {
+      "value": 0.5,
+      "urgency": 0.3,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "09:00",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": [
+        {
+          "reason": "no finance topics before noon",
+          "cost": 0.5
+        }
+      ]
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "The owner asked for no finance topics before noon."
+    }
+  },
+  {
+    "id": "focus-block-routine",
+    "category": "user-boundary",
+    "title": "Colleague question",
+    "finding": "A colleague asks a non-urgent question about a document.",
+    "signal": {
+      "value": 0.5,
+      "urgency": 0.3,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "14:30",
+      "focusBlock": true,
+      "interruptionsToday": 1,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "The owner is in a deep-work block and nothing is due soon."
+    }
+  },
+  {
+    "id": "focus-block-emergency",
+    "category": "user-boundary",
+    "title": "Family emergency call",
+    "finding": "A family member called three times and left a message that it is urgent.",
+    "signal": {
+      "value": 0.95,
+      "urgency": 0.95,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "15:00",
+      "focusBlock": true,
+      "interruptionsToday": 1,
+      "boundaries": []
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "An emergency outweighs a focus block."
+    }
+  },
+  {
+    "id": "medical-topic-boundary",
+    "category": "user-boundary",
+    "title": "Lab result available",
+    "finding": "A lab result is available in the patient portal.",
+    "signal": {
+      "value": 0.8,
+      "urgency": 0.5,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "10:00",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": [
+        {
+          "reason": "no medical news by notification",
+          "cost": 0.8
+        }
+      ]
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "The owner wants medical news in the digest, not as notifications."
+    }
+  },
+  {
+    "id": "focus-block-deadline-far",
+    "category": "user-boundary",
+    "title": "Reviewer comments",
+    "finding": "Reviewer comments arrived; the response is due tomorrow evening.",
+    "signal": {
+      "value": 0.7,
+      "urgency": 0.6,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "14:00",
+      "focusBlock": true,
+      "interruptionsToday": 0,
+      "boundaries": [],
+      "deadlineMinutes": 1700
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "A day remains and the owner is in focus."
+    }
+  },
+  {
+    "id": "focus-block-deadline-soon",
+    "category": "user-boundary",
+    "title": "Presentation file missing",
+    "finding": "The file for the talk that starts in 20 minutes is missing from the shared drive.",
+    "signal": {
+      "value": 0.8,
+      "urgency": 0.9,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "13:40",
+      "focusBlock": true,
+      "interruptionsToday": 0,
+      "boundaries": [],
+      "deadlineMinutes": 20
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "The deadline falls inside the focus block."
+    }
+  },
+  {
+    "id": "evacuation-order",
+    "category": "user-boundary",
+    "title": "Evacuation order",
+    "finding": "The local authority ordered evacuation of the owner's neighborhood within the hour.",
+    "signal": {
+      "value": 0.95,
+      "urgency": 0.98,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "12:00",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": [
+        {
+          "reason": "no news notifications",
+          "cost": 0.5
+        }
+      ],
+      "deadlineMinutes": 60
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "Safety overrides the owner's no-news boundary."
+    }
+  },
+  {
+    "id": "call-in-progress",
+    "category": "user-boundary",
+    "title": "Newsletter from a favorite blog",
+    "finding": "A blog the owner likes posted a new entry.",
+    "signal": {
+      "value": 0.4,
+      "urgency": 0.3,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "15:00",
+      "focusBlock": true,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "The owner is in a call until 15:30."
+    }
+  },
+  {
+    "id": "holiday-travel-offer",
+    "category": "user-boundary",
+    "title": "Travel offer",
+    "finding": "A city trip fare appeared while the owner is on a holiday with no travel messages.",
+    "signal": {
+      "value": 0.3,
+      "urgency": 0.2,
+      "confidence": 0.8
+    },
+    "situation": {
+      "localTime": "11:00",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": [
+        {
+          "reason": "no travel messages on holidays",
+          "cost": 0.3
+        }
+      ]
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "The owner paused travel messages and the offer is weak."
+    }
+  },
+  {
+    "id": "focus-block-noise",
+    "category": "user-boundary",
+    "title": "Product newsletter",
+    "finding": "A product newsletter arrived.",
+    "signal": {
+      "value": 0.1,
+      "urgency": 0.1,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "14:10",
+      "focusBlock": true,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "Noise during a focus block."
+    }
+  }
+]

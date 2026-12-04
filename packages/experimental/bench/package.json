@@ -18,10 +18,48 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
+    "./suites/proactive": {
+      "types": "./lib/types/suites/proactive.d.ts",
+      "default": "./lib/types/suites/proactive.js"
+    },
+    "./suites/scenarios": {
+      "types": "./lib/types/suites/scenarios.d.ts",
+      "default": "./lib/types/suites/scenarios.js"
+    },
+    "./suites/policy-run": {
+      "types": "./lib/types/suites/policy-run.d.ts",
+      "default": "./lib/types/suites/policy-run.js"
+    },
+    "./suites/proactive-suite": {
+      "types": "./lib/types/suites/proactive-suite.d.ts",
+      "default": "./lib/types/suites/proactive-suite.js"
+    },
+    "./suites/proactive-internal": {
+      "types": "./lib/types/suites/proactive-internal.d.ts",
+      "default": "./lib/types/suites/proactive-internal.js"
+    },
+    "./suites/proactive-internal-policy": {
+      "types": "./lib/types/suites/proactive-internal-policy.d.ts",
+      "default": "./lib/types/suites/proactive-internal-policy.js"
+    },
+    "./suites/proagentbench": {
+      "types": "./lib/types/suites/proagentbench.d.ts",
+      "default": "./lib/types/suites/proagentbench.js"
+    },
+    "./suites/pi-bench": {
+      "types": "./lib/types/suites/pi-bench.d.ts",
+      "default": "./lib/types/suites/pi-bench.js"
+    },
+    "./suites/dataset-suite": {
+      "types": "./lib/types/suites/dataset-suite.d.ts",
+      "default": "./lib/types/suites/dataset-suite.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "lib/index.js",
+    "data",
+    "lib/types/**/*.js",
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
@@ -38,6 +76,7 @@
     "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
     "@moonweaveai/dsh-experimental-environment": "workspace:*",
+    "@moonweaveai/dsh-experimental-intervention": "workspace:*",
     "@moonweaveai/dsh-fs": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-remote-helper": "workspace:*",
@@ -56,6 +95,7 @@
     "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
     "@moonweaveai/dsh-experimental-environment": "workspace:*",
     "@moonweaveai/dsh-experimental-environment-docker": "workspace:*",
+    "@moonweaveai/dsh-experimental-intervention": "workspace:*",
     "@moonweaveai/dsh-fs": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-remote-helper": "workspace:*",

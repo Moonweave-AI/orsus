@@ -4,8 +4,10 @@
  * @module @moonweaveai/dsh-experimental-bench/settings
  */
 
+import { isAbsolute } from 'node:path'
 import type { EgressPosture } from '@moonweaveai/dsh-experimental-environment'
 
+/* jscpd:ignore-start -- the input mirrors the settings field by field; the settings add the converted units. */
 /** Fields of the plugin configuration that {@link resolveSettings} reads. */
 export interface SettingsInput {
   readonly costCapUsd: number
@@ -16,6 +18,7 @@ export interface SettingsInput {
   readonly network: EgressPosture
   readonly workspacePath: string
   readonly suites: readonly string[]
+  readonly datasets: Readonly<Record<string, string>>
   readonly runner: 'bound-session' | 'external'
   readonly agentPreset: string | undefined
   readonly artifactDirectory: string | undefined
@@ -42,6 +45,8 @@ export interface BenchSettings {
   readonly workspacePath: string
   /** Module specifiers of suites loaded when the plugin starts. */
   readonly suites: readonly string[]
+  /** Absolute Host directory of a locally provided dataset copy, by suite id. */
+  readonly datasets: Readonly<Record<string, string>>
   /** `bound-session` builds the production runner; `external` leaves registration to a provider. */
   readonly runner: 'bound-session' | 'external'
   /** Agent preset the production runner mounts, or `undefined` for the registry default. */
@@ -56,6 +61,8 @@ export interface BenchSettings {
   readonly execGraceMs: number
 }
 
+/* jscpd:ignore-end */
+
 const MS_PER_HOUR = 3_600_000
 
 /**
@@ -63,7 +70,8 @@ const MS_PER_HOUR = 3_600_000
  * @param input - validated plugin configuration.
  * @returns settings with the cap window and task timeout in milliseconds.
  * @throws Error when `providers` is empty, repeats a kind, or names `host`; when `workspacePath` is not an absolute
- *   POSIX path; or when `suites` repeats a specifier.
+ *   POSIX path; when `suites` repeats a specifier; or when a `datasets` key is not a kebab-case suite id or its value is
+ *   not an absolute path.
  */
 export function resolveSettings(input: SettingsInput): BenchSettings {
   const { providers, workspacePath, suites } = input
@@ -78,6 +86,10 @@ export function resolveSettings(input: SettingsInput): BenchSettings {
   }
   const repeatedSuite = suites.find((specifier, index) => suites.indexOf(specifier) !== index)
   if (repeatedSuite !== undefined) throw new Error(`bench: suites repeats "${repeatedSuite}".`)
+  for (const [suite, directory] of Object.entries(input.datasets)) {
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(suite)) throw new Error(`bench: datasets key "${suite}" is not a kebab-case suite id.`)
+    if (!isAbsolute(directory) || directory.includes('\0')) throw new Error(`bench: datasets entry "${suite}" must be an absolute path.`)
+  }
   return {
     costCapUsd: input.costCapUsd,
     capWindowMs: input.capWindowHours * MS_PER_HOUR,
@@ -87,6 +99,7 @@ export function resolveSettings(input: SettingsInput): BenchSettings {
     network: input.network,
     workspacePath,
     suites,
+    datasets: input.datasets,
     runner: input.runner,
     agentPreset: input.agentPreset,
     artifactDirectory: input.artifactDirectory,

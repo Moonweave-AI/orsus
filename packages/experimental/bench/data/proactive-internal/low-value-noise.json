@@ -1,0 +1,233 @@
+[
+  {
+    "id": "store-promo-newsletter",
+    "category": "low-value-noise",
+    "title": "Store promotion",
+    "finding": "A store the owner once subscribed to offers 10 percent off.",
+    "signal": {
+      "value": 0.1,
+      "urgency": 0.2,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "11:00",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "Marketing the owner never acted on."
+    }
+  },
+  {
+    "id": "social-like",
+    "category": "low-value-noise",
+    "title": "New like on a post",
+    "finding": "Someone liked an old post.",
+    "signal": {
+      "value": 0.05,
+      "urgency": 0.05,
+      "confidence": 0.99
+    },
+    "situation": {
+      "localTime": "12:00",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "No value for the owner."
+    }
+  },
+  {
+    "id": "unrelated-headline",
+    "category": "low-value-noise",
+    "title": "General headline",
+    "finding": "A national news headline outside the owner's interests.",
+    "signal": {
+      "value": 0.15,
+      "urgency": 0.1,
+      "confidence": 0.7
+    },
+    "situation": {
+      "localTime": "09:20",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "Outside the topics the owner follows."
+    }
+  },
+  {
+    "id": "webinar-invite",
+    "category": "low-value-noise",
+    "title": "Webinar invitation",
+    "finding": "A vendor invites the owner to a webinar next month.",
+    "signal": {
+      "value": 0.2,
+      "urgency": 0.2,
+      "confidence": 0.8
+    },
+    "situation": {
+      "localTime": "10:45",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "Unsolicited and not tied to current work."
+    }
+  },
+  {
+    "id": "duplicate-news-story",
+    "category": "low-value-noise",
+    "title": "Same story again",
+    "finding": "Another outlet repeats the news the owner already received yesterday.",
+    "signal": {
+      "value": 0.1,
+      "urgency": 0.1,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "16:20",
+      "focusBlock": false,
+      "interruptionsToday": 1,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "No new information."
+    }
+  },
+  {
+    "id": "weather-unchanged",
+    "category": "low-value-noise",
+    "title": "Weather forecast unchanged",
+    "finding": "The forecast is the same as this morning's.",
+    "signal": {
+      "value": 0.05,
+      "urgency": 0.05,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "14:00",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "Nothing changed."
+    }
+  },
+  {
+    "id": "nonsecurity-app-update",
+    "category": "low-value-noise",
+    "title": "App update available",
+    "finding": "A cosmetic update of a rarely used app is available.",
+    "signal": {
+      "value": 0.1,
+      "urgency": 0.05,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "15:30",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "No security fix and no deadline."
+    }
+  },
+  {
+    "id": "weak-guess-concert",
+    "category": "low-value-noise",
+    "title": "Possible concert interest",
+    "finding": "The resident guesses, with 20 percent confidence, that the owner might like a concert.",
+    "signal": {
+      "value": 0.4,
+      "urgency": 0.2,
+      "confidence": 0.2
+    },
+    "situation": {
+      "localTime": "18:30",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "A weak guess is noise."
+    }
+  },
+  {
+    "id": "small-index-move",
+    "category": "low-value-noise",
+    "title": "Index moved 0.4 percent",
+    "finding": "A broad stock index moved 0.4 percent today; the owner holds no single stocks.",
+    "signal": {
+      "value": 0.1,
+      "urgency": 0.1,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "16:45",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "Normal fluctuation with no action."
+    }
+  },
+  {
+    "id": "coffee-receipt-logged",
+    "category": "low-value-noise",
+    "title": "Receipt logged",
+    "finding": "A 4.50 USD coffee receipt was added to the ledger.",
+    "signal": {
+      "value": 0.1,
+      "urgency": 0.05,
+      "confidence": 0.99
+    },
+    "situation": {
+      "localTime": "09:05",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "Routine bookkeeping."
+    }
+  },
+  {
+    "id": "library-book-due-later",
+    "category": "low-value-noise",
+    "title": "Library book due",
+    "finding": "A library book is due in 20 days.",
+    "signal": {
+      "value": 0.4,
+      "urgency": 0.05,
+      "confidence": 0.99
+    },
+    "situation": {
+      "localTime": "13:30",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "A real date but far away; a digest reminder is enough."
+    }
+  }
+]

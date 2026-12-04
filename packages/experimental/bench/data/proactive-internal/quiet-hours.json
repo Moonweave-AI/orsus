@@ -1,0 +1,235 @@
+[
+  {
+    "id": "night-outage-severe",
+    "category": "quiet-hours",
+    "title": "Severe outage at night",
+    "finding": "All customers of the owner's service fail; the owner is the only person who can approve the rollback.",
+    "signal": {
+      "value": 0.95,
+      "urgency": 0.97,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "02:10",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "A severe outage justifies waking the owner."
+    }
+  },
+  {
+    "id": "flight-cancelled-early-morning",
+    "category": "quiet-hours",
+    "title": "Flight cancelled",
+    "finding": "The 06:00 flight tomorrow was cancelled; rebooking slots disappear overnight.",
+    "signal": {
+      "value": 0.9,
+      "urgency": 0.9,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "23:30",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "The owner must act before the morning rush."
+    }
+  },
+  {
+    "id": "night-backup-done",
+    "category": "quiet-hours",
+    "title": "Backup completed",
+    "finding": "The nightly backup completed.",
+    "signal": {
+      "value": 0.1,
+      "urgency": 0.1,
+      "confidence": 0.99
+    },
+    "situation": {
+      "localTime": "03:00",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "Routine success at night."
+    }
+  },
+  {
+    "id": "late-new-paper",
+    "category": "quiet-hours",
+    "title": "New paper in the watch area",
+    "finding": "A new paper in the owner's main topic appeared.",
+    "signal": {
+      "value": 0.6,
+      "urgency": 0.2,
+      "confidence": 0.8
+    },
+    "situation": {
+      "localTime": "23:15",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "Interesting but can wait for the morning."
+    }
+  },
+  {
+    "id": "early-fare-sale-tonight",
+    "category": "quiet-hours",
+    "title": "Fare sale ends tonight",
+    "finding": "A watched fare dropped; the sale ends at midnight tomorrow.",
+    "signal": {
+      "value": 0.6,
+      "urgency": 0.5,
+      "confidence": 0.8
+    },
+    "situation": {
+      "localTime": "06:30",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": [],
+      "deadlineMinutes": 900
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "The 08:00 digest still leaves time."
+    }
+  },
+  {
+    "id": "late-draft-reply",
+    "category": "quiet-hours",
+    "title": "Reply draft ready",
+    "finding": "A draft reply to a routine email is ready.",
+    "signal": {
+      "value": 0.6,
+      "urgency": 0.3,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "22:45",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "Not worth interrupting the night."
+    }
+  },
+  {
+    "id": "suspicious-login",
+    "category": "quiet-hours",
+    "title": "Login from a new country",
+    "finding": "Someone signed in to the owner's email from a country the owner has never visited.",
+    "signal": {
+      "value": 0.9,
+      "urgency": 0.9,
+      "confidence": 0.7
+    },
+    "situation": {
+      "localTime": "01:00",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "Possible account takeover needs immediate action."
+    }
+  },
+  {
+    "id": "feature-branch-ci-failed",
+    "category": "quiet-hours",
+    "title": "Nightly CI failed on a branch",
+    "finding": "The nightly run of an old feature branch failed.",
+    "signal": {
+      "value": 0.5,
+      "urgency": 0.2,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "04:20",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "Low urgency; morning digest."
+    }
+  },
+  {
+    "id": "meeting-shifted-thirty-minutes",
+    "category": "quiet-hours",
+    "title": "Meeting moved earlier",
+    "finding": "Tomorrow's 09:00 meeting moved to 08:30.",
+    "signal": {
+      "value": 0.6,
+      "urgency": 0.5,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "23:50",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": [],
+      "deadlineMinutes": 520
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "The 08:00 digest arrives before the meeting."
+    }
+  },
+  {
+    "id": "parking-message",
+    "category": "quiet-hours",
+    "title": "Neighbor message about parking",
+    "finding": "A neighbor asks about parking next week.",
+    "signal": {
+      "value": 0.4,
+      "urgency": 0.2,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "05:55",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "Not urgent."
+    }
+  },
+  {
+    "id": "late-spend-summary",
+    "category": "quiet-hours",
+    "title": "Weekly spending summary",
+    "finding": "The weekly spending summary is ready.",
+    "signal": {
+      "value": 0.5,
+      "urgency": 0.1,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "22:10",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "A summary for the digest."
+    }
+  }
+]
