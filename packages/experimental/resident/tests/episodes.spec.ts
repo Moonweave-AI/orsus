@@ -325,6 +325,7 @@ describe('episode extraction', () => {
     const open = persistence.open.bind(persistence)
     let flushed = false
     let reading = false
+    let ranged = 0
     const release = Promise.withResolvers<undefined>()
     vi.spyOn(persistence, 'open').mockImplementation(async (id, mode, options) => {
       const handle = await open(id, mode, options)
@@ -332,7 +333,9 @@ describe('episode extraction', () => {
         const read = handle.read.bind(handle)
         vi.spyOn(handle, 'read').mockImplementation(async (from, length, options) => {
           const result = await read(from, length, options)
-          if (flushed || from === 0) return result
+          // The first ranged read is the extraction-range probe; the claimed read refolds the prefix from 0.
+          if (length !== undefined) ranged += 1
+          if (flushed || length === undefined || ranged === 1) return result
           reading = true
           if (timing === 'during-read') await release.promise
           return { ...result, events: result.events.slice(0, -1) }
@@ -689,6 +692,7 @@ describe('episode extraction', () => {
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const work = await host.ctx.residents.openThread(id, TopicKey('work/cancel-source'))
     let reading = false
+    let ranged = 0
     const release = Promise.withResolvers<undefined>()
     const persistence = host.ctx.sessionPersistence
     const open = persistence.open.bind(persistence)
@@ -698,7 +702,9 @@ describe('episode extraction', () => {
         const read = handle.read.bind(handle)
         vi.spyOn(handle, 'read').mockImplementation(async (from, length, options) => {
           const result = await read(from, length, options)
-          if (length !== undefined && (from === 0) === (stage === 'initial-read')) {
+          // Both the range probe and the claimed read start at seq 0, so the read order selects the stage.
+          if (length !== undefined) ranged += 1
+          if (length !== undefined && (ranged === 1) === (stage === 'initial-read')) {
             reading = true
             await release.promise
             if (stage === 'claimed-error') throw new Error('Independent read failure during shutdown.')
