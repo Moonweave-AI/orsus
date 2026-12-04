@@ -92,7 +92,7 @@ export function apply(ctx: Context, config: Config): void {
 function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmentPluginOptions): void {
   const clock = options.clock ?? systemClock
   const warn = (message: string, error: unknown): void => { ctx.logger.warn(message, { error }) }
-  const pool = new DesktopPool(options.worlds ?? leasedWorldOpener(ctx), config, clock, warn)
+  const pool = new DesktopPool(options.worlds ?? leasedWorldOpener(ctx, 'computer'), config, clock, warn)
   const sessions = new Map<Agent, AgentDesktopSession>()
   const resources = new SessionResources<AgentDesktopSession>(ctx, {
     label: name,

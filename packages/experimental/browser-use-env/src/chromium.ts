@@ -62,6 +62,18 @@ function chromiumArgv(config: Readonly<Config>): string[] {
   ]
 }
 
+/**
+ * Environment of the Chromium process. Crashpad and Fontconfig write under the XDG directories, and a read-only
+ * root file system leaves the profile directory as the only place the environment user can write, so both point there.
+ */
+function chromiumEnv(config: Readonly<Config>): Record<string, string> {
+  return {
+    XDG_CONFIG_HOME: `${config.profileDir}/xdg-config`,
+    XDG_CACHE_HOME: `${config.profileDir}/xdg-cache`,
+    ...config.display === undefined ? {} : { DISPLAY: config.display },
+  }
+}
+
 function isVersion(value: unknown): value is BrowserVersion {
   return typeof value === 'object' && value !== null
     && typeof (value as { webSocketDebuggerUrl?: unknown }).webSocketDebuggerUrl === 'string'
@@ -115,7 +127,7 @@ export class EnvironmentBrowser {
       await installProfilePolicy(world.subprocess, world.workspace, config.policyDir, config.policyFileName, config.stopGraceMs, signal)
       handle = world.subprocess.spawn({
         argv: chromiumArgv(config), cwd: world.workspace, graceMs: config.stopGraceMs,
-        env: config.display === undefined ? {} : { DISPLAY: config.display },
+        env: chromiumEnv(config),
         stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
       })
       let diagnostic = ''

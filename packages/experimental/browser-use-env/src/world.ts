@@ -65,6 +65,13 @@ export function leasedWorldOpener(ctx: Context, label = 'browser'): WorldOpener 
       await close()
       throw error
     }
-    return { subprocess: realm.subprocess, workspace, close }
+    // A plugin-scoped `ctx` cannot read the isolated service as a property; `get` resolves it through the realm.
+    const subprocess = realm.get('subprocess')
+    /* v8 ignore next 4 -- the plugin awaited above provides the service. */
+    if (subprocess === undefined) {
+      await close()
+      throw new BrowserEnvironmentError('The remote-helper subprocess runtime did not mount.', 'BROWSER_ENV_UNSUPPORTED')
+    }
+    return { subprocess, workspace, close }
   }
 }

@@ -87,7 +87,7 @@ The section and tool schema are fixed for a configuration, so they extend the st
 <a id="known-limitations-and-deferred-work"></a>
 
 - **One provider slot.** `ctx.computerUse` accepts one provider; a deployment cannot mount this package and a macOS provider together.
-- **Needs the desktop image.** The environment image must contain the display, session, VNC, AT-SPI, input, and screenshot programs named in the configuration; the `env-gui` Dockerfile has Xvfb, x11vnc, and LibreOffice but not XFCE, `xdotool`, ImageMagick, AT-SPI bindings, or `gtk-launch` yet.
+- **Needs the desktop image.** The environment image must contain the display, session, VNC, AT-SPI, input, and screenshot programs named in the configuration. The session and its applications run with `HOME` and the XDG directories under `runtimeDir/home`, because the Docker root file system is read-only. The `env-gui` image puts a uv-managed `python3` first on `PATH` that lacks the AT-SPI bindings, so set `pythonCommand` to `/usr/bin/python3` there.
 - **A restart loses windows.** An idle stop ends the desktop session and every open application; the model saves work to files first.
 - **Wayland is a smaller surface.** `ydotool` supports the key names listed in `src/input.ts`, window activation is unavailable, and the window list is the whole output.
 - **No `selectText`, HTML paste, or `fn` modifier.** They return `UNSUPPORTED`.

@@ -101,10 +101,10 @@ const { contextId } = await browser.ready()
 - **提供方从宿主机附加。** 现有 browser-use 提供方在宿主机上启动其 MCP 服务器，因此通过本包的回环端点访问环境浏览器。让 MCP 服务器本身在环境内运行，需要在 `@moonweaveai/dsh-experimental-browser-use-runtime` 中增加放置选项，并在镜像中安装 MCP 服务器。
 - **静态附加配置只对应一个智能体。** 提供方的 `attach` 端点在加载时固定，因此固定的 `listenPort` 只服务一个智能体；多个智能体从 `open()` 读取各自的端点。
 - **智能体上下文不持久化。** Chromium 将附加上下文的 cookie 保存在内存中；持久 profile 保存浏览器自身状态和托管策略。智能体的 cookie 随浏览器进程结束。
-- **镜像必须允许写入策略文件。** `policyDir` 必须存在且环境用户可写；当前的 `env-gui` Dockerfile 尚未准备它。
+- **策略文件需要可写的 `policyDir`。** Docker 提供方的根文件系统只读，写入 `/etc/chromium/policies/managed` 会以 `BROWSER_ENV_POLICY` 失败，除非镜像自带策略文件或提供方把该目录挂载为可写。Chromium 自身以位于 `profileDir` 下的 `XDG_CONFIG_HOME` 与 `XDG_CACHE_HOME` 运行，`profileDir` 必须位于 `/workspace/.chromium-profile` 这类可写卷上。
 - **`env-gui` 的显示器与 `browser` 服务相互独立。** 本运行时自行启动 Chromium；已有虚拟显示器上的有头浏览器请使用 `display`，且不要在同一 profile 上启动镜像自带的 `browser` 服务。
 - **拒绝宿主机环境。** 绑定到宿主机的智能体保持提供方自身的启动模式。
-- **尚未在发布的辅助镜像上端到端运行。** Docker 端到端测试通过仅用于测试的 `docker exec` 运行时启动 Chromium 镜像。
+- **本包自己的端到端测试使用仅用于测试的运行时。** `browser-environment.e2e.ts` 通过 `docker exec` 启动 Chromium 镜像；真实绑定的运行是 `packages/experimental/environment/tests/gate-s1` 中的四常驻智能体探针。
 
 <a id="dev-note"></a>
 ### 开发备注
