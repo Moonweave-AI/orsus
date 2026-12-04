@@ -1296,6 +1296,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Refuses resident thread opens and duty delivery while offboarding reconciliation runs, and for residents whose workforce record is rejected, offboarding, or archived. A record that did not finish hiring or probation takes no outside work.',
   },
   {
+    key: 'workforceProbation',
+    pkg: 'experimental-workforce',
+    title: 'Probation runs',
+    mode: 'core',
+    note: 'Runs evaluation work for a probationary resident in a fresh ephemeral environment and destroys the environment, with its volumes, before the run settles. Mounted only when enabled in config.',
+  },
+  {
     key: 'workforceCredentialGrants',
     pkg: 'experimental-workforce',
     title: 'Resident credential grants',

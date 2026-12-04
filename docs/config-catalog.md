@@ -1727,7 +1727,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-environment`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/environment/src/index.ts:59`](../packages/experimental/environment/src/index.ts)
+- `source`: [`packages/experimental/environment/src/index.ts:60`](../packages/experimental/environment/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment`. */
@@ -3126,11 +3126,34 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-workforce`
 
 - `inject`: `storageDomain` · `residents`
-- `source`: [`packages/experimental/workforce/src/index.ts:55`](../packages/experimental/workforce/src/index.ts)
+- `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts)
+- `source`: [`packages/experimental/workforce/src/index.ts:69`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
-/** Workforce has no settings. */
-export interface Config {}
+/** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
+export type ConfigInput = Partial<Config>
+
+/** Deployment configuration of `@moonweaveai/dsh-experimental-workforce`. */
+export interface Config {
+  /** Probation spawner settings. */
+  probation: ProbationConfig
+}
+
+/** Settings of the probation spawner; `enabled: false` mounts nothing. */
+export interface ProbationConfig {
+  /** Mounts `ctx.workforceProbation`; load fails when `ctx.environments` is absent. */
+  enabled: boolean
+  /** Preference-ordered isolated provider kinds; absent uses the providers of `ctx.environments`. `host` is refused. */
+  providers: string[] | undefined
+  /** Digest-pinned image of the candidate's environment; absent uses the default image of `ctx.environments`. */
+  image: string | undefined
+  /** Network posture of the candidate's environment; `disabled` gives it no network. */
+  network: EgressPosture
+  /** Absolute POSIX path where the candidate's `workspace` volume is mounted. */
+  workspacePath: string
+  /** Seconds one run may last, counted from the start of provisioning; the run is then cancelled. */
+  runTimeoutSeconds: number
+}
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workforce -->
 

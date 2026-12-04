@@ -249,6 +249,7 @@ flowchart LR
   pkg_environment_apple_container["environment-apple-container"]
   pkg_environment_docker["environment-docker"]
   pkg_environment_ssh["environment-ssh"]
+  svc_environmentBindings["ctx.environmentBindings<br/>Agent environment binding"]
   pkg_environment_images["environment-images"]
   svc_environmentImages["ctx.environmentImages<br/>Environment image catalog"]
   pkg_render["render"]
@@ -392,6 +393,7 @@ flowchart LR
   pkg_experimental_workforce["experimental-workforce"]
   svc_workforce["ctx.workforce<br/>Resident lifecycle"]
   svc_workforceAdmission["ctx.workforceAdmission<br/>Workforce admission"]
+  svc_workforceProbation["ctx.workforceProbation<br/>Probation runs"]
   svc_workforceCredentialGrants["ctx.workforceCredentialGrants<br/>Resident credential grants"]
   svc_residentRevocation["ctx.residentRevocation<br/>Resident access removal"]
   pkg_experimental_automations["experimental-automations"]
@@ -467,6 +469,7 @@ flowchart LR
   pkg_data_sources --> svc_dataTree
   pkg_data_tree --> svc_dataTree
   pkg_desktop_host --> svc_desktopFeedProvider
+  pkg_environment --> svc_environmentBindings
   pkg_environment --> svc_environments
   pkg_environment_apple_container --> svc_environments
   pkg_environment_docker --> svc_environments
@@ -523,6 +526,7 @@ flowchart LR
   pkg_experimental_workforce --> svc_workforce
   pkg_experimental_workforce --> svc_workforceAdmission
   pkg_experimental_workforce --> svc_workforceCredentialGrants
+  pkg_experimental_workforce --> svc_workforceProbation
   pkg_experimental_workspace_comms --> svc_workspaceComms
   pkg_experimental_workspace_domain --> svc_workspace
   pkg_experimental_workspace_domain --> svc_workspaceDomain
@@ -931,6 +935,7 @@ flowchart LR
 | `ctx.goals` | `core` | [`goal`](../packages/goal/goal) | - | - | - | 从会话日志折叠带修订版本的目标状态，并将实时延续激活保留在进程本地。 |
 | `ctx.remoteHelper` | `core` | [`remote-helper`](../packages/ssh/remote-helper) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | 拥有辅助程序线路协议、模式校验、TLS-PSK 流认证、产物校验、租期到期、`HelperTransport` seam 及具名连接注册表。 |
 | `ctx.environments` | `seam` | `environment` | `environment-apple-container`, `environment-docker`, `environment-ssh` | - | - | 管理环境记录、租约、容量队列与内置的同一世界 host Provider；environment-apple-container、environment-docker 与 environment-ssh 等隔离及远程 Provider 通过 ctx.environments 注册。 |
+| `ctx.environmentBindings` | `core` | `environment` | - | - | - | 负责把 Agent 与常驻成员绑定到环境，写入 environment/bound 与 environment/changed 会话事件，并处理通过 resident/charter-attach 认领的常驻成员章程环境小节。 |
 | `ctx.environmentImages` | `core` | `environment-images` | - | - | - | 管理按摘要固定的镜像目录、SBOM 清单与共享缓存方案，供环境 Provider 解析 env-core、env-gui 与 env-gpu。 |
 | `ctx.render` | `core` | `render` | - | - | - | 管理把图表、图形、文档和 PDF 源文件经会话环境的进程 seam 渲染为 PNG 或 SVG 附件；使用方注册环境 world。 |
 | `ctx.channels` | `core` | `channels` | - | - | - | 管理渠道适配器、发送者身份与角色、线程、入站消息的准入，以及需要审批的出站发送。 |
@@ -986,6 +991,7 @@ flowchart LR
 | `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | [`experimental-agent-bus`](../packages/experimental/agent-bus) | - | 把圈子、角色、任命和整合决策分别存在各自的领域中，并把第二轮仍未解决的异议投递到人类收件箱。 |
 | `ctx.workforce` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | 读取已存的常驻成员生命周期记录。没有任何代码写入这些记录。 |
 | `ctx.workforceAdmission` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 在离职对账运行期间，以及对劳动力记录处于已拒绝、离职中或已归档的常驻成员，拒绝打开常驻成员线程和投递职责。未完成招聘或试用的记录不接受外部工作。 |
+| `ctx.workforceProbation` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 为试用期常驻成员在全新的临时环境中运行评估工作，并在运行结束前销毁该环境及其卷。仅在配置启用时挂载。 |
 | `ctx.workforceCredentialGrants` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 按常驻成员记录凭证名称的台账，凭证服务据此放行；离职会撤销这些行。 |
 | `ctx.residentRevocation` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 封锁、排空并撤销常驻成员的各类访问权限，并在重启后重新封锁未完成的移除。 |
 | `ctx.automations` | `core` | [`experimental-automations`](../packages/experimental/automations) | - | - | - | 保存自动化规则和运行记录，在每个动作之前重新检查授权人，在外部分派之前评估 ctx.autonomy，并在批准后把 a2a-call 的常驻成员作为 A2A 客户端的 actor 传入。 |

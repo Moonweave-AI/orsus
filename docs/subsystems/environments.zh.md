@@ -78,6 +78,7 @@
 5. **配额准入。** 设置 `admission: 'refuse'` 的租约持有者会立即以 `ENVIRONMENT_CAPACITY` 失败，并带有指明受限项与当前用量的 `capacity` 类型化详情；`capacityStatus()` 读取相同数字。四个 1536 MiB 的 `env-gui` 环境与六个 768 MiB 的 `env-core` 环境可容纳在默认 `maxTotalMemoryMiB` 内。
 6. **计量。** 启用 `metering.enabled` 后，`ctx.budget.recordEnvironmentUsage()` 会定时并在挂起或销毁时，收到每个运行中环境的 CPU 秒数与 GPU 秒数增量以及当前磁盘用量。缺少 `ctx.budget` 会在加载时失败。
 7. **生命周期事件。** 挂起、恢复运行、销毁、快照、恢复、被拒绝的恢复以及 GUI 启停都会触发 `environment/lifecycle`。它不是 Session 事件，由绑定插件投射。
+8. **临时环境。** 由 `EPHEMERAL_ACTOR` 创建的记录是临时的。`openEphemeral()` 创建并租用一个归 Session 或运行所有的环境，其 `end()` 释放租约并连同卷一并销毁环境。`ephemeral` 绑定模式在所属智能体被释放、重新绑定或销毁时做同样的事；继承该绑定的子智能体从不销毁它。提供方注册时，服务会连同卷销毁该提供方上由上一进程遗留、尚未销毁的临时记录；销毁失败会被记录，并在下次启动时重试。
 
 ## 错误码
 

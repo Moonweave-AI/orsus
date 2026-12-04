@@ -104,7 +104,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`human-inbox`](human-inbox/README.md) | Human inbox queue, decision audit, and approval bridge for resident agents | `ctx.humanInbox` |
 | [`autonomy`](autonomy/README.md) | Autonomy matrix enforcement for resident agents: action classes, the pre-execute gate, and out-of-level actions as inbox drafts or approvals | `ctx.autonomy` |
 | [`org`](org/README.md) | Circles, roles, assignments, and integrative decision records | `ctx.org` |
-| [`workforce`](workforce/README.md) | Resident admission and credential grants over stored lifecycle records, and access revocation | `ctx.workforce` |
+| [`workforce`](workforce/README.md) | Resident admission and credential grants over stored lifecycle records, access revocation, and probation runs in ephemeral environments | `ctx.workforce`, `ctx.workforceProbation` |
 | [`objectives`](objectives/README.md) | Objective tree: objectives with participants and linked projects, and key results whose values follow bound records | `ctx.objectives` |
 | [`automations`](automations/README.md) | Space automation engine: triggers, conditions, and data, agent, and external actions with the authorizer rechecked at dispatch | `ctx.automations` |
 | [`auto-review`](auto-review/README.md) | Explicit Web layer for same-model review before each native or PTC inner tool call | — |
