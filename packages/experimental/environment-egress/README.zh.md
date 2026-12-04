@@ -67,7 +67,7 @@ kind: "package-reference"
 | `upstreamCaPems` | `[]` | 网关上游额外信任的 PEM 证书（例如私有 CA）；系统根证书仍然受信。 |
 | `services`、`gitServices` | `{}` | 已配置的 HTTPS 反向代理服务与 git 远端，均以 `/<name>/…` 提供并带按智能体授权列表。git 远端可设置 `pathPrefix`、`username` 与 `allowWhenTainted`，服务可设置 `allowWriteWhenTainted`。 |
 
-[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-environment-egress)列出全部可接受字段。未知配置键、非 `https:` 网关上游、URL 内嵌凭据、非法域名模式、重复的 git `(host, pathPrefix)`、与服务同名的 git 远端、非法证书、非法 `CredentialRef` 名称、超出 Unix 套接字路径长度的 `socketRoot`、与 `/workspace`、`/opt/cantilune` 或 `/run/cantilune-helper` 冲突的 `containerSocketDirectory`、超出 `1`-`65535` 的端口以及越界数值在加载时即失败，不会注册任何服务。
+[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-environment-egress)列出全部可接受字段。未知配置键、非 `https:` 网关上游、URL 内嵌凭据、非法域名模式、重复的 git `(host, pathPrefix)`、与服务同名的 git 远端、非法证书、非法 `CredentialRef` 名称、超出 Unix 套接字路径长度的 `socketRoot`、与 `/workspace`、`/opt/cantilune` 或 `/run/cantilune-helper` 冲突的 `containerSocketDirectory`、含 `=` 的 git `pathPrefix`、超出 `1024`-`65535` 或重复的中继端口（`containerProxyPort`、`containerDnsPort`、`containerGatewayPort`）、超出 `1`-`65535` 的 `allowedPorts` 条目以及越界数值在加载时即失败，不会注册任何服务。
 
 ### 挂载环境与实时更新策略
 

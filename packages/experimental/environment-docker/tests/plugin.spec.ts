@@ -193,6 +193,30 @@ describe('docker provider through ctx.environments', () => {
     await clock.advance(IDLE_MINUTES * 60_000)
   })
 
+  it('re-attaches an already attached container when the egress service reloads in process', async () => {
+    const first = recordingEgress()
+    const second = recordingEgress()
+    let released = 0
+    const mountEgress = async (recording: ReturnType<typeof recordingEgress>) => ctx.plugin({
+      name: 'fake-egress',
+      apply: (egressCtx) => { egressCtx.provide('egress' as string, recording.seam) },
+    })
+    const fiber = await mountEgress(first)
+    const attach = first.seam.attach
+    first.seam.attach = async (request, signal) => {
+      const attachment = await attach(request, signal)
+      return { ...attachment, release: () => { released += 1; return Promise.resolve() } }
+    }
+    const spec = await ctx.environments.resolve({ provider: 'docker', network: { posture: 'strict' } })
+    await ctx.environments.provision(spec, OWNER, ACTOR)
+    expect(first.attaches).toHaveLength(1)
+
+    await fiber.dispose()
+    await vi.waitFor(() => { expect(released).toBe(1) })
+    await mountEgress(second)
+    await vi.waitFor(() => { expect(second.attaches).toHaveLength(1) })
+  })
+
   it('prefers the egress option over the mounted service', async () => {
     const mounted = recordingEgress()
     const optioned = recordingEgress()

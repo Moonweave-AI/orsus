@@ -106,8 +106,12 @@ function start(ctx: Context, config: Config, options: EnvironmentDockerPluginOpt
     yield ctx.environments.registerProvider(provider)
     if (options.egress === undefined) {
       // Attach hydrated non-disabled containers as soon as `ctx.egress` finishes its asynchronous startup (or reloads).
-      yield ctx.inject(['egress' as string], () => {
-        provider.reattachPendingEgress()
+      yield ctx.inject(['egress' as string], (egressCtx) => {
+        egressCtx.effect(function* () {
+          provider.reattachPendingEgress()
+          // The unloaded service closed its sockets; forget the attachments so the next mount re-attaches.
+          yield () => provider.detachMountedEgress()
+        }, 'environment-docker.egress-attachments')
       }).dispose
     }
   }, 'environment-docker.provider')

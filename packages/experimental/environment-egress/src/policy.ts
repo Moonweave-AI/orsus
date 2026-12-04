@@ -101,12 +101,13 @@ export function normalizeDomainPattern(raw: string): string {
 /**
  * Normalize a git repository path or path prefix (`org/repo`, `/org/`) into slash-separated segments.
  * Rejects empty, dot, and dot-dot segments and characters a git host or URL parser could read as another path.
+ * Also rejects `=`, which would split a `GIT_CONFIG_PARAMETERS` key from its value.
  * @param raw - candidate repository path.
  * @returns normalized path without leading or trailing slash, or `undefined` when unsafe.
  */
 export function normalizeRepositoryPath(raw: string): string | undefined {
   const trimmed = raw.replace(/^\/+/, '').replace(/\/+$/, '')
-  if (trimmed.length === 0 || /[\\%?#\0\r\n]/.test(trimmed)) return undefined
+  if (trimmed.length === 0 || /[\\%?#=\0\r\n]/.test(trimmed)) return undefined
   const segments = trimmed.split('/')
   if (segments.some(segment => segment === '' || segment === '.' || segment === '..')) return undefined
   return segments.join('/')
