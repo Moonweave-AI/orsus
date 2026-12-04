@@ -366,6 +366,10 @@
   "S1-12": {
    "branch": "s2/S1/S1-12",
    "merged": "2026-12-04"
+  },
+  "S0-5-fix-1": {
+   "branch": "s2/S0/S0-5-fix-1",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
@@ -379,10 +383,6 @@
   },
   "S4-5": {
    "branch": "s2/S4/S4-5",
-   "started": "2026-12-04"
-  },
-  "S0-5-fix-1": {
-   "branch": "s2/S0/S0-5-fix-1",
    "started": "2026-12-04"
   },
   "S0-1-snapshots-fix-2": {
@@ -467,6 +467,14 @@
    "wp": "S0-2d",
    "what": "hygiene publint and node-next types not confirmed (need build:artifacts)",
    "fix": "S0 pass"
+  },
+  {
+   "gate": "G-S1",
+   "wp": "S1-9",
+   "severity": "blocking",
+   "finding": "binding maintain()/applyPending() call drop(), which destroys an Agent-owned ephemeral environment before maintenance steps run",
+   "file": "packages/experimental/environment/src/binding.ts:327-355",
+   "review": "review-G-S1-S1-9.findings.md"
   }
  ],
  "extra": {

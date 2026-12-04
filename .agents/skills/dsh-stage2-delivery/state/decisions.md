@@ -28,6 +28,11 @@ The owner accepted decisions D1 to D13 of the plan on 2026-12-03 ([plan section 
 
 ## Lead decisions applied (veto inline)
 
+### S0-5-fix-1: never-granted credential names are denied, with an explicit open-name list (veto here)
+
+- Applied the owner's 2026-12-04 answer: a credential name with no grant record is unreadable by residents until a grant exists, at the `ctx.credentials` check and at the S1-10 gateway and git remotes. Upgrade guide: `docs/upgrade-guide/v0.2.1-rc.2/workforce-credential-default-deny/`.
+- Lead decision: the workforce Config gains `credentials.residentOpenNames`, an explicit list of names residents may read without a grant, default empty. The shipped `org-system-profile` lists only `CANTILUNE_API_KEY`, because resident model calls read the provider key through the same check. A listed name is readable by resident tools as well as by model calls; separating model-provider access from tool access is folded into S8-3 (secret and egress cases). To veto, say so and the Lead removes the list and routes provider keys another way.
+
 ### G-S0 passes with owner-pending items recorded, so building continues
 
 - Evidence: G-S0 asks that every debt in plan section 2.2 be closed, obsolete, or accepted by the owner. Debt 1 (recorded-session snapshots, item S0-1-snapshots above) and debt 2 (the Stage 1 trial and drill, item 5 above) can only close with an owner answer or a paid call under the D1 caps.
