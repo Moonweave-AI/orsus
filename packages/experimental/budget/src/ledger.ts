@@ -152,8 +152,9 @@ function countsAsSpend(reason: BudgetEntryReason): boolean {
     case 'model-usage':
       return true
     case 'human-reset':
+    case 'environment-usage':
       return false
-    /* v8 ignore start -- BudgetEntryReason is model-usage|human-reset. */
+    /* v8 ignore start -- BudgetEntryReason is model-usage|human-reset|environment-usage. */
     default:
       return assertNever(reason)
     /* v8 ignore stop */
