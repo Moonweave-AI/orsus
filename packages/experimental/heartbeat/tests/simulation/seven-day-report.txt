@@ -1,0 +1,14 @@
+Heartbeat 7-day simulation (fake clock, scripted replies, no model calls)
+Resident: 30 minute ticks, active 08:00-22:00 UTC, quiet 12:00-13:00, daily cost limit 2.00 USD, idle share 0.2
+Idle allowance per day: 0.40 USD
+
+day  ran  silent  reported  empty  deferred  spend-usd  deferral reasons
+1     11       8         3     14        23       0.46  idle-budget-exhausted=1 outside-active-hours=20 quiet-hours=2
+2      5       4         1     21        22       0.18  outside-active-hours=20 quiet-hours=2
+3      8       6         2     14        26       0.32  busy:open-work-thread=4 outside-active-hours=20 quiet-hours=2
+4      8       7         1     18        22       0.24  outside-active-hours=20 quiet-hours=2
+5      1       0         1      0        47       0.40  idle-budget-exhausted=25 outside-active-hours=20 quiet-hours=2
+6     13      11         2     12        23       0.42  idle-budget-exhausted=1 outside-active-hours=20 quiet-hours=2
+7     12      10         2     13        23       0.40  idle-budget-exhausted=1 outside-active-hours=20 quiet-hours=2
+
+total ran=58 silent=46 reported=12 empty=92 deferred=186 spend-usd=2.42
