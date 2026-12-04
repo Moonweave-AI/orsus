@@ -56,7 +56,7 @@
 
 - **控制。** 通过配置的 Unix 套接字（`socketPath` 或 `DOCKER_HOST`）使用 Engine HTTP API，从不使用 CLI。`probe()` 依据 `/version` 与 `/info` 识别 Docker Engine、无 root Podman、OrbStack、Colima 与 Docker Desktop；`rootlessDaemon: 'require'` 拒绝以 root 运行的守护进程，`runtimeClass` 选择 gVisor 或 Kata 等运行时。
 - **默认值。** 非 root 用户、无特权模式与宿主网络、丢弃全部 capability、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置、只读根加具名卷与 tmpfs 挂载，以及来自规格的内存、CPU 与进程数限制。
-- **网络。** 每个环境一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。出站服务通过提供方的 `EgressSeam` 接入（插件选项，否则取已挂载的 `ctx.egress`）；姿态不是 `disabled` 却没有它时，创建会失败。它在提供方挂载的每环境目录中提供 Unix 套接字，容器内的环回中继（`env-core` 的 `egress-relay.mjs`，作为容器第一个进程启动）把代理、DNS 与网关端口转发到这些套接字，因此不存在宿主机或网桥监听器。宿主机重启后，`hydrate()` 重新接入仍在运行的环境，无法重新接入的环境会被停止并拒绝 `connect()`。
+- **网络。** 每个环境一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。出站服务通过提供方的 `EgressSeam` 接入（插件选项，否则取已挂载的 `ctx.egress`）；姿态不是 `disabled` 却没有它时，创建会失败。它在提供方只读挂载的每环境目录中提供 Unix 套接字，容器内的环回中继（`env-core` 的 `egress-relay.mjs`，作为容器第一个进程启动）在保留 TCP 半关闭与空闲超时的前提下把代理、DNS 与网关端口转发到这些套接字，因此不存在宿主机或网桥监听器。宿主机重启后，`hydrate()` 在 `ctx.egress` 挂载后重新接入仍在运行的环境（在 `ctx.egress` 完成异步启动期间不提前停止运行中的容器，仅在使用时出站缺席才显式失败）；已挂载的出站服务接入失败时，容器会被停止并拒绝 `connect()`。
 - **生命周期。** `create()` 创建网络、卷、套接字目录和一个已停止的容器，失败时再将其移除。停止与空闲挂起会结束容器进程并保留卷。`remove()` 删除容器、网络、套接字目录，并在未设置 `keepVolumes` 时删除卷。每个对象的名称都由环境 id 派生，并带有名称前缀标签。不支持 `snapshot()` 与 `restore()`。
 - **连接。** `connect()` 校验镜像中记录的辅助程序摘要，为每个环境打开一个镜像内辅助程序的 exec，并返回传输为 `exec-stdio` 的 `remote-helper` 连接；数据流使用绑定挂载在 `/run/cantilune-helper` 的 Host 目录。
 
@@ -64,8 +64,8 @@
 
 [`@moonweaveai/dsh-experimental-environment-egress`](../../packages/experimental/environment-egress/README.zh.md) 挂载 `ctx.egress`（`EgressService`），其 `attach()` 的请求与结果字段与 Docker 提供方的 `EgressSeam` 相同；提供方取自其插件选项或已挂载的服务，环境内不做 TLS 拦截，也不安装 CA：
 
-- **凭据网关。** 每个已挂载的环境在其套接字目录（绑定挂载至 `/run/cantilune-egress`）中拥有一个宿主机 Unix 套接字 `g.sock`，由中继在容器环回上以 `gateway.cantilune.internal` 提供。对 `/<service>/…` 的请求先校验智能体授权（未知服务或未授权智能体，以及缺失、已归档、已冻结、被工作人员准入拒绝或没有有效凭据授权的居民所有者，返回 `CREDENTIAL_NOT_GRANTED`；这些状态变化时会关闭已打开的流），拒绝路径中的穿越与编码分隔符，按请求从 `ctx.credentials` 解析 `CredentialRef`，仅在宿主机到上游的 HTTPS 跳上注入密钥，并返回不含密钥值与宿主机路径的清理错误。已配置的 git 远端使用同一路由与检查：`attach()` 为已授权的远端返回 `GIT_CONFIG_*` 条目，把 `https://<host>/<pathPrefix>/` 与 `https://<host>/<pathPrefix>.git` 改写为网关的 `/<name>/…` 路由，网关在通往上游的跳上以 HTTP Basic 认证添加凭据，并不缓冲地流式传输智能 HTTP 请求与响应。环境可读取的任何响应或设置都不含该凭据。
-- **SNI/DNS 正向代理。** 按环境正向代理评估连接上的每个普通 HTTP 请求、必须以 SNI 与 `CONNECT` 主机一致的 ClientHello 开头的 `CONNECT` 隧道、按 SNI 处理的原始 TLS（拒绝 ECH、ESNI 与缺失的名称）以及 DNS 查询（容器内为 UDP，宿主机上为 Unix 流上的长度前缀消息），从不解密 TLS。它对每个名称只解析一次，拒绝回环、私有与元数据地址的应答，只拨号已检查过的地址，并强制执行 `balanced`、`strict` 或 `disabled` 姿态、全局与按环境允许/拒绝列表及允许的目标端口，对被拒请求返回 `EGRESS_DENIED`。
+- **凭据网关。** 每个已挂载的环境在其套接字目录（只读绑定挂载至 `/run/cantilune-egress`）中拥有一个宿主机 Unix 套接字 `g.sock`，由中继在容器环回上以 `gateway.cantilune.internal` 提供。对 `/<service>/…` 的请求先校验智能体授权（未知服务或未授权智能体，以及缺失、已归档、已冻结、被 `residents.denyAdmission()` 或工作人员准入拒绝或没有有效凭据授权的居民所有者，返回 `CREDENTIAL_NOT_GRANTED`；状态变化时会在写出上游状态与响应头前或下一数据块关闭在途请求），拒绝路径中的穿越与编码分隔符，按请求从 `ctx.credentials` 解析 `CredentialRef`，仅在宿主机到上游的 HTTPS 跳上注入密钥，并返回不含密钥值与宿主机路径的清理错误。已配置的 git 远端使用同一路由与检查：`attach()` 为已授权的远端返回经 shell 单引号转义的 `GIT_CONFIG_PARAMETERS` 条目（可通过 `scrubbedParentEnv()`），把 `https://<host>/<pathPrefix>/` 与 `https://<host>/<pathPrefix>.git` 改写为网关的 `/<name>/…` 路由，网关在通往上游的跳上以 HTTP Basic 认证添加凭据，并不缓冲地流式传输智能 HTTP 请求与响应。环境可读取的任何响应或设置都不含该凭据。
+- **SNI/DNS 正向代理。** 按环境正向代理评估连接上的每个普通 HTTP 请求、必须以 SNI 与 `CONNECT` 主机一致的 ClientHello 开头的 `CONNECT` 隧道、按 SNI 处理的原始 TLS（拒绝 ECH、ESNI 与缺失的名称）以及 DNS 查询（容器内为 UDP，宿主机上为 Unix 流上有界的长度前缀帧，强制执行配置的消息长度、待处理字节、并发查询、连接数与背压上限），从不解密 TLS。它对每个名称只解析一次，拒绝回环、私有与元数据地址的应答，只拨号已检查过的地址，并强制执行 `balanced`、`strict` 或 `disabled` 姿态、全局与按环境允许/拒绝列表及允许的目标端口，对被拒请求返回 `EGRESS_DENIED`。
 - **即时放宽、污染切换与审计。** 策略持久化于 `egress_policy` 存储域（`egress_policies` 表，基于 `revision` 执行比较并交换）。通过 `widenPolicy()` 提交的已审批放宽在下一次请求即刻生效；`setTainted(id, true)` 立即将环境切换为 `strict` 允许列表、关闭更严格列表所拒绝的已打开连接，并阻止带凭据写操作，直至清除。每次决策以容错派发方式发往 `onAudit()` 订阅者与 `egress/audit`。
 
 ## 错误码
@@ -102,7 +102,7 @@ resolve(request: EgressPolicyRequest): ResolvedEgressPolicy
  * @param signal - cancels attachment setup before listeners bind.
  * @returns container environment variables, hosts entries, socket directory mount, loopback relays, and quiescent
  * `release()` handle. Listeners are Unix sockets in the environment's socket directory only.
- * `GIT_CONFIG_*` entries cover only the git remotes granted to the environment when it attaches.
+ * `GIT_CONFIG_PARAMETERS` covers only the git remotes granted to the environment when it attaches.
  * @throws EgressError `EGRESS_INPUT_INVALID` (network name or agent id), `EGRESS_UPSTREAM_ERROR`
  * (a listener could not bind), or `EGRESS_CLOSED`.
  */

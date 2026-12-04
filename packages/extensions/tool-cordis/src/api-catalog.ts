@@ -2187,7 +2187,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'attach(request: EgressAttachRequest, signal?: AbortSignal): Promise<EgressAttachment>',
         description: 'Attach one environment to its per-environment Host credential gateway, SNI/CONNECT forward proxy, and optional DNS forwarder.',
         parameters: [{ name: 'request', description: 'environment id, network name, policy reference, and optional agent id.' }, { name: 'signal', description: 'cancels attachment setup before listeners bind.' }],
-        returns: 'container environment variables, hosts entries, socket directory mount, loopback relays, and quiescent `release()` handle. Listeners are Unix sockets in the environment\'s socket directory only. `GIT_CONFIG_*` entries cover only the git remotes granted to the environment when it attaches.',
+        returns: 'container environment variables, hosts entries, socket directory mount, loopback relays, and quiescent `release()` handle. Listeners are Unix sockets in the environment\'s socket directory only. `GIT_CONFIG_PARAMETERS` covers only the git remotes granted to the environment when it attaches.',
         throws: ['EgressError `EGRESS_INPUT_INVALID` (network name or agent id), `EGRESS_UPSTREAM_ERROR` (a listener could not bind), or `EGRESS_CLOSED`.'],
       },
       {
@@ -5301,6 +5301,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'precondition', description: 'the check. An empty denial string is still a denial.' }, { name: 'owner', description: 'the required owner this check stands for. Registering it satisfies the deployment\'s requirement until the registration is removed.' }],
         returns: 'a disposer that removes this registration.',
         throws: ['Error when the resident plugin has unloaded.'],
+      },
+      {
+        signature: 'denyAdmission?(id: ResidentId): string | undefined',
+        description: 'Check required admission owners (`requireBudgetAdmission`, `requireWorkforceAdmission`) and every registered admission precondition for a resident. Implemented by the resident registry; omitted only on partial test stubs that do not enforce admission preconditions.',
+        parameters: [{ name: 'id', description: 'resident to check.' }],
+        returns: 'the first denial reason, or `undefined` when every required owner is registered and every check allows the resident.',
       },
       {
         signature: 'registerThreadAdmissionPrecondition(precondition: ResidentAdmissionPrecondition): () => void',
