@@ -164,7 +164,13 @@ async function boot(options: { email: boolean; telegram: boolean; defaultModule?
   await context.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(configPath).href } })
   await context.loader.await()
   expect([...context.loader.entries()].filter(entry => entry.fiber === undefined && !entry.disabled)).toEqual([])
-  return { context, scenario, media, transport, port: context.webServer.port }
+  return { context, scenario, media, transport, port: portOf(context.webServer) }
+}
+
+/** Bound port of a listening web server. */
+function portOf(server: { readonly port: number | undefined }): number {
+  if (server.port === undefined) throw new Error('the web server is not listening')
+  return server.port
 }
 
 function update(from: number, text: string, messageId = 9): string {
@@ -273,7 +279,7 @@ describe('plugin load', () => {
     await ctx.plugin(ChannelsModule, config)
     expect(ctx.channels.listAdapters()).toEqual(['telegram'])
     const server = await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0 })
-    expect(await webhook(ctx.webServer.port, update(1001, 'hi'), 'wrong')).toBe(401)
+    expect(await webhook(portOf(ctx.webServer), update(1001, 'hi'), 'wrong')).toBe(401)
     await server.dispose()
     expect(ctx.channels.listAdapters()).toEqual(['telegram'])
   })
