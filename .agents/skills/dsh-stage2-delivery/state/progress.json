@@ -360,6 +360,10 @@
   "S8-2": {
    "branch": "s2/S8/S8-2",
    "started": "2026-12-04"
+  },
+  "G-int-fix-1": {
+   "branch": "s2/G/G-int-fix-1",
+   "started": "2026-12-04"
   }
  },
  "parked": {
@@ -665,6 +669,11 @@
    "deps": [
     "S8-1-fix-5"
    ]
+  },
+  "G-int-fix-1": {
+   "title": "Integration hygiene: package dependency classification, README summaries, zh anchors, lint, taint known limitations",
+   "lane": "B",
+   "deps": []
   }
  },
  "approvedDecisions": {
