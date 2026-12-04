@@ -1,0 +1,22 @@
+{
+  "id": "m-2",
+  "threadId": "t-2",
+  "snippet": "Noon works",
+  "internalDate": "1796292300000",
+  "payload": {
+    "headers": [
+      {
+        "name": "From",
+        "value": "bob@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Lunch?"
+      },
+      {
+        "name": "Date",
+        "value": "Thu, 3 Dec 2026 10:05:00 +0000"
+      }
+    ]
+  }
+}

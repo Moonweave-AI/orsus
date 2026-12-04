@@ -1,0 +1,20 @@
+{
+  "value": [
+    {
+      "id": "m-2",
+      "subject": "Lunch?",
+      "bodyPreview": "Noon",
+      "receivedDateTime": "2026-12-03T10:06:00Z",
+      "conversationId": "c-2",
+      "from": {
+        "emailAddress": {
+          "address": "bob@example.com"
+        }
+      }
+    },
+    {
+      "subject": "no id"
+    }
+  ],
+  "@odata.deltaLink": "GRAPH/me/mailFolders/inbox/messages/delta?$deltatoken=next"
+}

@@ -1,0 +1,13 @@
+{
+  "value": [
+    {
+      "subscriptionId": "sub-cal",
+      "clientState": "state-secret",
+      "changeType": "updated",
+      "resource": "Users/u/Events/ev-1",
+      "resourceData": {
+        "id": "ev-1"
+      }
+    }
+  ]
+}

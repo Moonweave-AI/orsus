@@ -1,0 +1,26 @@
+{
+  "id": "d-1",
+  "message": {
+    "id": "dm-1",
+    "payload": {
+      "headers": [
+        {
+          "name": "To",
+          "value": "ann@example.com"
+        },
+        {
+          "name": "Subject",
+          "value": "Re: Quarterly plan"
+        },
+        {
+          "name": "In-Reply-To",
+          "value": "<orig@example.com>"
+        }
+      ],
+      "mimeType": "text/plain",
+      "body": {
+        "data": "VGhhbmtzLCBhcHByb3ZlZC4"
+      }
+    }
+  }
+}

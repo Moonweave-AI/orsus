@@ -1,0 +1,29 @@
+{
+  "id": "m-1",
+  "subject": "Quarterly plan",
+  "bodyPreview": "Draft attached",
+  "receivedDateTime": "2026-12-03T10:05:00Z",
+  "from": {
+    "emailAddress": {
+      "address": "ann@example.com"
+    }
+  },
+  "toRecipients": [
+    {
+      "emailAddress": {
+        "address": "owner@example.com"
+      }
+    }
+  ],
+  "ccRecipients": [
+    {
+      "emailAddress": {
+        "address": "cc@example.com"
+      }
+    }
+  ],
+  "body": {
+    "contentType": "text",
+    "content": "Hello owner,\nthe plan is attached."
+  }
+}

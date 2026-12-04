@@ -1628,6 +1628,47 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-computer-use-cua-driver-mcp -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-connectors -->
+<a id="moonweaveaidsh-experimental-connectors"></a>
+
+## `@moonweaveai/dsh-experimental-connectors`
+
+- `inject`: `storageDomain` · `duties` · `tools`
+- `source`: [`packages/experimental/connectors/src/config.ts:14`](../packages/experimental/connectors/src/config.ts)
+
+```ts config-catalog
+/** Settings of the connectors service as written in `cordis.yml`; omitted settings take the defaults in {@link resolveConnectorsConfig}. */
+export interface ConfigInput {
+  /** Whether the push listener binds. Off by default; accounts without a listener still sync by polling and start-up catch-up. */
+  listener?: boolean | null
+  /** Bind address of the listener; an IP literal. */
+  listenHost?: string | null
+  /** Bind port of the listener; `0` picks a free port. */
+  listenPort?: number | null
+  /** Largest accepted push body in bytes; larger pushes get 413. */
+  maxPushBodyBytes?: number | null
+  /** Deadline for reading one push request in milliseconds. */
+  pushTimeoutMs?: number | null
+  /** Largest size in UTF-8 bytes of one admitted event's serialized `data`. */
+  maxDataBytes?: number | null
+  /** Residents that receive connector events; empty routes by duty triggers alone. */
+  residents?: string[] | null
+  /** Seconds an event proposal stays valid for `connector_create_event`. */
+  proposalTtlSeconds?: number | null
+  /** Most event proposals held at once; the oldest is dropped past it. */
+  maxProposals?: number | null
+  /** Longest message body returned to the model, in UTF-16 code units. */
+  maxBodyChars?: number | null
+  /** Most results one search returns. */
+  maxSearchResults?: number | null
+  /** Deadline of one provider call in milliseconds. */
+  httpTimeoutMs?: number | null
+  /** Largest provider response body in bytes. */
+  maxResponseBytes?: number | null
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-connectors -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-cua-macos -->
 <a id="moonweaveaidsh-experimental-cua-macos"></a>
 

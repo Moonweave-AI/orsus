@@ -1,0 +1,34 @@
+{
+  "history": [
+    {
+      "id": "1010",
+      "messagesAdded": [
+        {
+          "message": {
+            "id": "m-1",
+            "threadId": "t-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "1020",
+      "messagesAdded": [
+        {
+          "message": {
+            "id": "m-2",
+            "threadId": "t-2"
+          }
+        },
+        {
+          "message": {
+            "id": "m-1",
+            "threadId": "t-1"
+          }
+        }
+      ]
+    }
+  ],
+  "nextPageToken": "page-2",
+  "historyId": "1050"
+}

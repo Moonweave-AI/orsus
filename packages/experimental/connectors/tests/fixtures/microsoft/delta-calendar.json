@@ -1,0 +1,30 @@
+{
+  "value": [
+    {
+      "id": "ev-1",
+      "subject": "Planning",
+      "lastModifiedDateTime": "2026-12-03T10:07:00Z",
+      "start": {
+        "dateTime": "2026-12-04T09:00:00.0000000",
+        "timeZone": "UTC"
+      },
+      "end": {
+        "dateTime": "2026-12-04T10:00:00.0000000",
+        "timeZone": "UTC"
+      }
+    },
+    {
+      "id": "ev-2",
+      "@removed": {
+        "reason": "deleted"
+      }
+    },
+    {
+      "id": "ev-3",
+      "isCancelled": true,
+      "subject": "Cancelled",
+      "lastModifiedDateTime": "2026-12-03T10:08:00Z"
+    }
+  ],
+  "@odata.deltaLink": "GRAPH/me/calendarView/delta?$deltatoken=cal-next"
+}

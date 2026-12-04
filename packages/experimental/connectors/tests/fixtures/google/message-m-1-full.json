@@ -1,0 +1,45 @@
+{
+  "id": "m-1",
+  "threadId": "t-1",
+  "snippet": "Draft attached",
+  "internalDate": "1796292300000",
+  "payload": {
+    "headers": [
+      {
+        "name": "From",
+        "value": "Ann Lee <ann@example.com>"
+      },
+      {
+        "name": "Subject",
+        "value": "Quarterly plan"
+      },
+      {
+        "name": "Date",
+        "value": "Thu, 3 Dec 2026 10:05:00 +0000"
+      },
+      {
+        "name": "To",
+        "value": "owner@example.com, Dev <dev@example.com>"
+      },
+      {
+        "name": "Cc",
+        "value": "cc@example.com"
+      }
+    ],
+    "mimeType": "multipart/alternative",
+    "parts": [
+      {
+        "mimeType": "text/html",
+        "body": {
+          "data": "PHA-SGVsbG8gPGI-b3duZXI8L2I-PC9wPg"
+        }
+      },
+      {
+        "mimeType": "text/plain",
+        "body": {
+          "data": "SGVsbG8gb3duZXIsCnRoZSBwbGFuIGlzIGF0dGFjaGVkLg"
+        }
+      }
+    ]
+  }
+}
