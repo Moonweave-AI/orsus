@@ -236,3 +236,5 @@ Open observations: the approval inheritance above changes what a delegated child
 ## Live cases for the Lead
 
 None. Every remaining difference was fixed keylessly (refresh of the current role, successor case, or fixture and harness setup), so no paid recording is needed. The one failing case needs an owner decision and a re-authored script, not a recording.
+
+fix-7: `session/subagent-child-question-rejection` keeps its name (pinned v2/v3 generations stay) and its current v4 Sessions now record the child's `ask_user_question` reaching the live root's answering UI (`child-question-answerer` fixture) and returning `Yes`; `DELEGATED_CALLER` remains only for a child with no live root. The `tool-ask-user` README pair states the routing. The Python SDK `advanced` expected output already carries the child `permission/preset` row with the inherited `never` policy, so it needed no change.
