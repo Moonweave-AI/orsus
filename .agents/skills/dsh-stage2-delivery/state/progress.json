@@ -826,6 +826,14 @@
     "S1-9",
     "S1-14"
    ]
+  },
+  "G-S1-fix-3": {
+   "title": "Environment lifecycle sweeper race, suspend failure, GUI race; environment tool teardown rejections, sanitized errors, audit approver",
+   "lane": "B",
+   "deps": [
+    "S1-11",
+    "S1-12"
+   ]
   }
  },
  "approvedDecisions": {
