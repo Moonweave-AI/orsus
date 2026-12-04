@@ -565,6 +565,7 @@
     { "path": "./packages/experimental/tool-agent-bus" },
     { "path": "./packages/experimental/duty" },
     { "path": "./packages/experimental/heartbeat" },
+    { "path": "./packages/experimental/intervention" },
     { "path": "./packages/experimental/budget" },
     { "path": "./packages/experimental/environment" },
     { "path": "./packages/experimental/environment-apple-container" },
