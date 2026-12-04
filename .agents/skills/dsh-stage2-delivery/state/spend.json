@@ -1,6 +1,23 @@
 {
  "month": "2026-12",
  "capUsd": 200,
- "subCapsUsd": {"recordings": 50, "trialAndDrill": 40, "packTrials": 30, "benchmarks": 80},
- "entries": []
+ "subCapsUsd": {
+  "recordings": 50,
+  "trialAndDrill": 40,
+  "packTrials": 30,
+  "benchmarks": 80
+ },
+ "entries": [
+  {
+   "date": "2026-12-03",
+   "provider": "deepseek",
+   "suite": "recordings",
+   "what": "headless smoke through cantilune-official (Reply with exactly: OK)",
+   "cost": "below balance resolution"
+  }
+ ],
+ "meters": {
+  "deepseek": "balance delta from GET /user/balance before and after each run (CNY); starting balance 35.81 CNY on 2026-12-03",
+  "openai": "token usage reported by each response times the published price of the model used"
+ }
 }
