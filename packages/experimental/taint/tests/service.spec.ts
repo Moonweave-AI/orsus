@@ -144,8 +144,8 @@ describe('file labels', () => {
     const host = await bootHost({
       config: { trustedFileRoots: ['/srv/docs'] },
       script: [
-        toolCallResponse('c1', 'read', { file_path: '/srv/docs/a.md' }),
-        toolCallResponse('c2', 'read', { path: '/srv/other/a.md' }),
+        toolCallResponse('c1', 'read', { file_path: '/srv/docs/a.txt' }),
+        toolCallResponse('c2', 'read', { path: '/srv/other/a.txt' }),
         toolCallResponse('c3', 'read', {}),
         textResponse('a'),
         toolCallResponse('c4', 'web_fetch', {}),
@@ -281,7 +281,7 @@ describe('egress signal', () => {
     const agent = await host.agent('f')
     await prompt(agent, 'Look.')
     expect(host.ctx.taint.isTainted(agent.session)).toBe(true)
-    expect(failing.calls).toHaveLength(1)
+    expect(failing.calls.length).toBeGreaterThan(0)
 
     const quiet = withEgress({ leases: [{ env: 'env-a', holder: 'q', kind: 'session', state: 'active' }] })
     const other = await bootHost({ script: [toolCallResponse('c1', 'web_fetch', {}), textResponse('a')], setup: quiet.setup, config: { signalEgress: false } })

@@ -49,6 +49,7 @@ describe('taint service edges', () => {
         toolCallResponse('c3', 'memory_remember', {}),
         textResponse('Done.'),
       ],
+      config: { sinkTools: [{ tool: 'memory_remember', sink: 'memory-write' }] },
     })
     host.ctx.taint.registerSinkClassifier(() => undefined)
     host.ctx.taint.registerResultLabeler(() => undefined)
@@ -61,7 +62,10 @@ describe('taint service edges', () => {
 
   it('returns the downstream denial instead of asking when a later listener denies the call', async () => {
     const executed: string[] = []
-    const host = await bootHost({ script: [toolCallResponse('c1', 'web_fetch', {}), toolCallResponse('c2', 'memory_remember', {}), textResponse('Done.')] })
+    const host = await bootHost({
+      script: [toolCallResponse('c1', 'web_fetch', {}), toolCallResponse('c2', 'memory_remember', {}), textResponse('Done.')],
+      config: { sinkTools: [{ tool: 'memory_remember', sink: 'memory-write' }] },
+    })
     host.ctx.on('tools/pre-execute', (exec, next) => exec.name === 'memory_remember'
       ? Promise.resolve({ kind: 'deny', reason: 'blocked downstream' })
       : next())

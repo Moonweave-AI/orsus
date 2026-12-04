@@ -22,7 +22,7 @@ export const SINK_CLASSES = [
 export const SINK_POLICIES = ['allow', 'approve', 'refuse'] as const
 
 /** Why an observation lowered the taint level. */
-export const TAINT_REASONS = ['result-rule', 'mcp', 'memory', 'file', 'labeler', 'producer'] as const
+export const TAINT_REASONS = ['result-rule', 'mcp', 'memory', 'file', 'labeler', 'producer', 'shell'] as const
 
 /** Session record type that records one observation that lowered a Session's taint level. */
 export const TAINT_OBSERVED_TYPE = 'plugin:taint/observed'

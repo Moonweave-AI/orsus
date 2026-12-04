@@ -9,11 +9,11 @@
   en: 0d6c190aec12a254
   zh: 297fc096549c05a6
 /moonweaveai-dsh-experimental-taint/summary:
-  en: cc35489394d2eb3e
-  zh: 46971776fdf3ca10
+  en: a5e554d728ebc1f4
+  zh: b37126a7863fdefd
 /moonweaveai-dsh-experimental-taint/table-of-contents:
   en: d152484eb41ac6b4
-  zh: 681d42329c5b9ef6
+  zh: 9f0336825ccdaacd
 /moonweaveai-dsh-experimental-taint/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
@@ -21,14 +21,14 @@
   en: 855206acf2d4ced2
   zh: 738db4cc3659eb2d
 /moonweaveai-dsh-experimental-taint/use-this-package/minimal-configuration:
-  en: c7ea3ac827227c0d
-  zh: 28d08d0ccb1e0e04
+  en: 7c97e112f976d4d8
+  zh: 8a5a0075e5a2e68b
 /moonweaveai-dsh-experimental-taint/use-this-package/reading-the-state-and-extending-the-rules:
-  en: 8accea5a0f90048c
-  zh: a679189276aa3057
+  en: d298ec51f2d561ff
+  zh: 88f20b9abd51a2a2
 /moonweaveai-dsh-experimental-taint/understand-the-implementation:
-  en: 76d114cc2e54b012
-  zh: 98f4b02bb6563604
+  en: 488ba48d7a44682b
+  zh: 9de1f40e072babc1
 /moonweaveai-dsh-experimental-taint/further-exploration:
   en: fa2381c86c0a45b2
   zh: a06333b79a552240
@@ -39,8 +39,8 @@
   en: 1846e7349a80d47b
   zh: 62083a76f6313551
 /moonweaveai-dsh-experimental-taint/model-experience/taint-and-sink-gating/what-the-model-sees:
-  en: c8831b21f9172e2e
-  zh: 30e76a1d4e987eaf
+  en: 5821d375dd2084b3
+  zh: 0fe20e0a140f8560
 /moonweaveai-dsh-experimental-taint/model-experience/taint-and-sink-gating/token-effect:
   en: b313c5d2a1cfbb7e
   zh: 6308b3bbf7c322a8
@@ -48,8 +48,8 @@
   en: bfb02cf20e04c1a0
   zh: b1b217809e708776
 /moonweaveai-dsh-experimental-taint/known-limitations-and-deferred-work:
-  en: 89bbd9e7232f22b4
-  zh: dc323593550a81c4
+  en: a2ed46ae7ec88d55
+  zh: b673f36348bd346e
 /moonweaveai-dsh-experimental-taint/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

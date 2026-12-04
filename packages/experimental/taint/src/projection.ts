@@ -13,7 +13,7 @@ import type { TaintCause, TaintLevel, TaintState } from './types.ts'
 import { TAINT_OBSERVED_TYPE } from './vocabulary.ts'
 
 /** The state of a Session that took no input below `verified`. */
-export const CLEAN_STATE: TaintState = { level: 'verified', cause: null }
+export const CLEAN_STATE: TaintState = Object.freeze({ level: 'verified', cause: null })
 
 const RANK: Readonly<Record<TaintLevel, number>> = { verified: 2, internal: 1, untrusted: 0 }
 
@@ -28,15 +28,29 @@ export function isLower(candidate: TaintLevel, current: TaintLevel): boolean {
 }
 
 /**
+ * Whether the message source is a person's own input. Autonomy already requires an owner entry for `user`, a
+ * `verified` stamp for a human `chat` author, and no `untrusted` stamp for `space-chat` and `work`; taint additionally
+ * requires the explicit `verified` stamp on `space-chat` and `work`, and never accepts a `duty-trigger`.
+ */
+function isHumanInput(message: UserMessage): boolean {
+  const source: { readonly kind: string; readonly trust?: unknown } = message.source
+  if (source.kind === 'space-chat' || source.kind === 'work') return source.trust === 'verified'
+  return source.kind === 'user' || source.kind === 'chat'
+}
+
+/**
  * Trust of one admitted message. A bus envelope is `untrusted` unless its producer stamped `trust: 'internal'`
- * from the sender's taint (see `TaintService.envelopeTrust`); every other source follows the autonomy input trust.
+ * from the sender's taint (see `TaintService.envelopeTrust`). Only a person's own input is `verified`: other
+ * sources the autonomy input trust calls `verified` (scheduled triggers, unstamped work runs) are `internal`, so
+ * they never clear taint.
  * @param message - the logged message.
  * @returns the trust the message carries.
  */
 export function messageTrust(message: UserMessage): TaintLevel {
   const source: { readonly kind: string; readonly trust?: unknown } = message.source
   if (source.kind === 'bus_envelope') return source.trust === 'internal' ? 'internal' : 'untrusted'
-  return inputTrustOf(message)
+  const trust = inputTrustOf(message)
+  return trust === 'verified' && !isHumanInput(message) ? 'internal' : trust
 }
 
 /**
@@ -70,7 +84,7 @@ export const UNREADABLE_RECORD = 'unreadable-record'
 export const taintProjection = {
   key: 'taint',
   // Increase whenever `messageTrust` or the record fields change what a stored log folds to.
-  stateVersion: 1,
+  stateVersion: 2,
   stateSchema: z.union([
     z.object({ level: z.literal('verified'), cause: z.null() }),
     z.object({ level: z.enum(['internal', 'untrusted']), cause: causeSchema }),

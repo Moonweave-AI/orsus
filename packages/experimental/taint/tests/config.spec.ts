@@ -47,6 +47,11 @@ describe('resolveTaintSpec', () => {
     expect(() => resolve(input)).toThrow(TaintConfigInvalid)
   })
 
+  it('rejects an approval argument limit that is too small', () => {
+    expect(() => resolveTaintSpec(Object.assign(Config({}), { maxApprovalArgumentChars: 15 }))).toThrow(TaintConfigInvalid)
+    expect(() => resolveTaintSpec(Object.assign(Config({}), { maxApprovalArgumentChars: 20.5 }))).toThrow(TaintConfigInvalid)
+  })
+
   it('rejects a tracked-file limit that is not a positive integer', () => {
     expect(() => resolveTaintSpec(Object.assign(Config({}), { maxTrackedFiles: 0 }))).toThrow(TaintConfigInvalid)
     expect(() => resolveTaintSpec(Object.assign(Config({}), { maxTrackedFiles: 1.5 }))).toThrow(TaintConfigInvalid)

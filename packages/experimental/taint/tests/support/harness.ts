@@ -10,7 +10,7 @@ import { Context } from '@moonweaveai/cordis'
 import Include from '@moonweaveai/cordis-plugin-include'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import type { Agent } from '@moonweaveai/dsh-agent'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness, type AgentLoopTestHarness } from '@moonweaveai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness, mountMemoryStorageDomain, type AgentLoopTestHarness } from '@moonweaveai/dsh-agent-loop-testkit'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import { pluginRecordOf, SessionId, type Session } from '@moonweaveai/dsh-session'
 import { defineContentToolFixture, type ToolDefinition } from '@moonweaveai/dsh-tools'
@@ -43,6 +43,8 @@ export interface HostOptions {
   readonly script?: ConstructorParameters<typeof MockAdapter>[0]
   /** Taint settings; the plugin is not loaded when `taint` is false. */
   readonly config?: Taint.ConfigInput
+  /** Taint settings computed from the Host's working directory; used instead of `config` when set. */
+  readonly configure?: (cwd: string) => Taint.ConfigInput
   /** Whether to load the taint plugin; default true. */
   readonly taint?: boolean
   /** The answer to every approval question; default `rejected`. */
@@ -52,7 +54,7 @@ export interface HostOptions {
   /** When false, no working-directory service is mounted and Agents have no working directory; default true. */
   readonly workingDirectory?: boolean
   /** Extra setup before the plugins load. */
-  readonly setup?: (ctx: Context) => Promise<void> | void
+  readonly setup?: (ctx: Context, cwd: string) => Promise<void> | void
 }
 
 /**
@@ -69,8 +71,9 @@ export async function bootHost(options: HostOptions): Promise<Host> {
     await rm(cwd, { recursive: true, force: true })
   })
   await mountAgentLoopTestDependencies(ctx, { workingDirectory: options.workingDirectory !== false })
+  await mountMemoryStorageDomain(ctx)
   await ctx.plugin(ApprovalService)
-  await options.setup?.(ctx)
+  await options.setup?.(ctx, cwd)
   const asked: AskedApproval[] = []
   ctx.on('approval/request', (req) => {
     asked.push({ tool: req.toolName, reason: req.reason })
@@ -85,7 +88,7 @@ export async function bootHost(options: HostOptions): Promise<Host> {
     await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(path).href } })
     await ctx.loader.await()
   } else if (options.taint !== false) {
-    await ctx.plugin(Taint, options.config ?? {})
+    await ctx.plugin(Taint, options.configure?.(cwd) ?? options.config ?? {})
   }
   const adapter = new MockAdapter(options.script ?? [])
   ctx.llm.registerAdapter(['mock'], adapter)

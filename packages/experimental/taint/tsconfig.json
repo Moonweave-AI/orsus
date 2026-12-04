@@ -49,6 +49,18 @@
     },
     {
       "path": "../resident"
+    },
+    {
+      "path": "../human-inbox"
+    },
+    {
+      "path": "../agent-bus"
+    },
+    {
+      "path": "../../storage/storage-domain"
+    },
+    {
+      "path": "../../api/session-controller/tsconfig.host.json"
     }
   ]
 }

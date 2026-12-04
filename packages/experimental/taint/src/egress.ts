@@ -9,10 +9,15 @@ import type {} from '@moonweaveai/dsh-experimental-environment-egress'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type { Session, SessionId } from '@moonweaveai/dsh-session'
 
-/** Tracks which Sessions marked which environments tainted, so one Session's clean input cannot clear another's taint. */
+/**
+ * Tracks which Sessions want which environments strict, and which marks this signal set itself, so one Session's
+ * clean input cannot clear another's taint and a mark another caller set is never cleared here.
+ */
 export class EgressSignal {
   private readonly bySession = new Map<SessionId, Set<EnvironmentId>>()
   private readonly bySource = new Map<EnvironmentId, Set<SessionId>>()
+  /** Environments this signal switched from clean to tainted. */
+  private readonly owned = new Set<EnvironmentId>()
 
   /** @param ctx - Host context; `egress`, `environments`, and `residentBindings` are read when present. */
   constructor(private readonly ctx: Context) {}
@@ -33,8 +38,11 @@ export class EgressSignal {
       sources.add(session.id)
       this.bySource.set(environment, sources)
       marked.add(environment)
-      // A reloaded egress service starts clean, so the mark is repeated whenever the service does not hold it.
-      if (!egress.isTainted(environment)) egress.setTainted(environment, true, reason)
+      // A reloaded egress service starts clean, so a mark this signal owns is repeated whenever the service lost it.
+      if (!egress.isTainted(environment)) {
+        egress.setTainted(environment, true, reason)
+        this.owned.add(environment)
+      }
     }
     for (const environment of [...marked]) {
       if (next.includes(environment)) continue
@@ -43,7 +51,7 @@ export class EgressSignal {
       sources?.delete(session.id)
       if (sources?.size === 0) {
         this.bySource.delete(environment)
-        egress.setTainted(environment, false, 'verified input')
+        if (this.owned.delete(environment)) egress.setTainted(environment, false, 'verified input')
       }
     }
     if (marked.size === 0) this.bySession.delete(session.id)
@@ -54,8 +62,9 @@ export class EgressSignal {
   clear(): void {
     const egress = this.ctx.get('egress')
     if (egress !== undefined) {
-      for (const environment of this.bySource.keys()) egress.setTainted(environment, false, 'taint plugin unloaded')
+      for (const environment of this.owned) egress.setTainted(environment, false, 'taint plugin unloaded')
     }
+    this.owned.clear()
     this.bySource.clear()
     this.bySession.clear()
   }
