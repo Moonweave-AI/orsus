@@ -1,0 +1,21 @@
+{
+  "note": "FLUX 1.1 pro on the BFL API: submit, poll while Pending, poll Ready, download the signed result without the key.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/flux-pro-1.1", "json": { "prompt": "a lighthouse at dusk", "width": 1024, "height": 1024, "output_format": "png", "safety_tolerance": 2 } },
+      "response": { "status": 200, "json": { "id": "job-1", "polling_url": "https://api.bfl.ai/v1/get_result?id=job-1" } }
+    },
+    {
+      "request": { "method": "GET", "path": "https://api.bfl.ai/v1/get_result?id=job-1" },
+      "response": { "status": 200, "json": { "id": "job-1", "status": "Pending" } }
+    },
+    {
+      "request": { "method": "GET", "path": "https://api.bfl.ai/v1/get_result?id=job-1" },
+      "response": { "status": 200, "json": { "id": "job-1", "status": "Ready", "result": { "sample": "https://delivery.example.test/signed/sample.png" } } }
+    },
+    {
+      "request": { "method": "GET", "path": "https://delivery.example.test/signed/sample.png" },
+      "response": { "status": 200, "headers": { "content-type": "image/png" }, "bodyBase64": "{{png}}" }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Error body for a rejected key. OpenAI echoes a masked key; the adapter must not repeat the body.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/images/generations" },
+      "response": { "status": 401, "json": { "error": { "message": "Incorrect API key provided: test-key-***. You can find your API key at the provider dashboard.", "type": "invalid_request_error", "param": null, "code": "invalid_api_key" } } }
+    }
+  ]
+}

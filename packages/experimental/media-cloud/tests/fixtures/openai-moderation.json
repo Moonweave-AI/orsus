@@ -1,0 +1,9 @@
+{
+  "note": "Error body of a request blocked by the image safety system.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/images/generations" },
+      "response": { "status": 400, "json": { "error": { "message": "Your request was rejected by the safety system.", "type": "image_generation_user_error", "param": null, "code": "moderation_blocked" } } }
+    }
+  ]
+}

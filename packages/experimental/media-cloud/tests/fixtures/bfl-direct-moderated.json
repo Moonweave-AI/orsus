@@ -1,0 +1,13 @@
+{
+  "note": "A job that BFL moderation stops.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/flux-pro-1.1" },
+      "response": { "status": 200, "json": { "id": "job-2", "polling_url": "https://api.bfl.ai/v1/get_result?id=job-2" } }
+    },
+    {
+      "request": { "method": "GET", "path": "https://api.bfl.ai/v1/get_result?id=job-2" },
+      "response": { "status": 200, "json": { "id": "job-2", "status": "Request Moderated" } }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Wire format of models/imagen-4.0-generate-001:predict.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/models/imagen-4.0-generate-001:predict", "json": { "instances": [{ "prompt": "a lighthouse at dusk" }], "parameters": { "sampleCount": 2, "aspectRatio": "16:9", "outputOptions": { "mimeType": "image/png" } } } },
+      "response": { "status": 200, "json": { "predictions": [{ "mimeType": "image/png", "bytesBase64Encoded": "{{png}}" }, { "mimeType": "image/png", "bytesBase64Encoded": "{{png2}}" }] } }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Wire format of models/gemini-2.5-flash-preview-tts:generateContent: 24 kHz 16-bit PCM as inline data.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/models/gemini-2.5-flash-preview-tts:generateContent", "json": { "contents": [{ "parts": [{ "text": "Hello there" }] }], "generationConfig": { "responseModalities": ["AUDIO"], "speechConfig": { "voiceConfig": { "prebuiltVoiceConfig": { "voiceName": "Kore" } } } } } },
+      "response": { "status": 200, "json": { "candidates": [{ "finishReason": "STOP", "content": { "parts": [{ "inlineData": { "mimeType": "audio/L16;codec=pcm;rate=24000", "data": "{{pcm}}" } }] } }] } }
+    }
+  ]
+}
