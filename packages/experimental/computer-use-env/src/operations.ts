@@ -10,7 +10,7 @@ import { AppsReply, OkReply, TreeReply, ATSPI_SOURCE, renderTree, type Element }
 import type { ResolvedConfig } from './config.ts'
 import type { EnvironmentDesktop } from './desktop.ts'
 import { ComputerEnvironmentError } from './errors.ts'
-import { InputCommands, type Button, type Modifier } from './input.ts'
+import { InputCommands, type PointerButton, type Modifier } from './input.ts'
 
 /** Methods every display stack supports; window activation needs an X display. */
 const METHODS = [
@@ -139,17 +139,22 @@ export class AgentOperations {
   }
 
   private async getApp(run: Run, selector: string): Promise<JsonValue> {
-    const pick = async (): Promise<{ pid: number; name: string } | undefined> => {
-      const apps = await this.apps(run)
-      const needle = selector.toLowerCase()
-      return apps.find(app => String(app.pid) === selector || app.name.toLowerCase() === needle)
+    const needle = selector.toLowerCase()
+    const match = (apps: readonly { pid: number; name: string }[]): { pid: number; name: string } | undefined =>
+      apps.find(app => String(app.pid) === selector || app.name.toLowerCase() === needle)
         ?? apps.find(app => app.name.toLowerCase().includes(needle))
-    }
-    let found = await pick()
+    const before = await this.apps(run)
+    let found = match(before)
     if (found === undefined) {
       await run.desktop.execChecked([this.config.launchCommand, selector], run.signal)
+      const known = new Set(before.map(app => app.pid))
       const deadline = this.clock.now().getTime() + this.config.launchTimeoutMs
-      while ((found = await pick()) === undefined) {
+      for (;;) {
+        const apps = await this.apps(run)
+        // A desktop entry id (`org.xfce.mousepad`) rarely equals the accessible name, so the one new application also counts.
+        const fresh = apps.filter(app => !known.has(app.pid))
+        found = match(apps) ?? (fresh.length === 1 ? fresh[0] : undefined)
+        if (found !== undefined) break
         if (this.clock.now().getTime() >= deadline) {
           throw new NativeError('APP_NOT_FOUND', `No application matching "${selector}" appeared within ${this.config.launchTimeoutMs} ms`)
         }
@@ -217,7 +222,7 @@ export class AgentOperations {
   }
 
   private center(element: Element): readonly [number, number] {
-    if (element.bounds === null || element.bounds[2] <= 0 || element.bounds[3] <= 0) {
+    if (!element.states.includes('showing') || element.bounds === null || element.bounds[2] <= 0 || element.bounds[3] <= 0) {
       throw new NativeError('ELEMENT_NOT_VISIBLE', 'The element has no on-screen bounds; scroll it into view or use another element')
     }
     return [element.bounds[0] + element.bounds[2] / 2, element.bounds[1] + element.bounds[3] / 2]
@@ -260,7 +265,7 @@ export class AgentOperations {
 
   private async click(run: Run, params: Extract<CuaOperation, { method: 'click' }>['params'], native: Record<string, JsonValue>): Promise<JsonValue> {
     const [x, y] = await this.point(run, params, native)
-    const button: Button = params.mouseButton ?? 'left'
+    const button: PointerButton = params.mouseButton ?? 'left'
     const modifiers: readonly Modifier[] = params.modifiers ?? []
     await this.sequenceOf(run, this.input.click(x, y, button, params.clickCount ?? 1, modifiers))
     return { dispatched: true, verified: false }

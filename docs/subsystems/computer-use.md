@@ -15,6 +15,7 @@ Mount [`dsh-computer-use`](../../packages/computer-use/computer-use/README.md) a
 |---|---|
 | [Cua Driver MCP](../../packages/experimental/computer-use-cua-driver-mcp/README.md) | An already installed `cua-driver` executable connected through MCP |
 | [Cua Driver native](../../packages/experimental/computer-use-cua-driver-native/README.md) | The platform-native runtime installed with the npm dependency |
+| [Environment desktop](../../packages/experimental/computer-use-env/README.md) | A virtual Linux desktop inside the environment bound to the Agent |
 
 Each provider supplies its upstream tool catalog. The shared service registers only a name and rejects any second provider, including another instance with the same name. It has no common desktop-operation methods or model-controlled selector.
 
@@ -27,6 +28,10 @@ One registered provider does not reserve a desktop for a Session. Callers coordi
 ## Results and platform requirements
 
 Tools use the normal execution pipeline and Session log. Image-capable model routes with an attachment store receive durable screenshots; unsupported image routes receive the existing MCP image diagnostic. Provider READMEs own installation, permission, and platform limitations.
+
+## Environment desktop
+
+[`computer-use-env`](../../packages/experimental/computer-use-env/README.md) gives an Agent bound to an isolated environment a virtual desktop inside that environment instead of the Host's screen. The first `cua` call starts Xvfb with XFCE (or a headless Wayland compositor) and a VNC server on the environment loopback; the desktop stops after a configured idle time and starts again on the next call. Screenshots, AT-SPI accessibility trees, and `xdotool` or `ydotool` input run through the remote helper, and screenshots use the same image resizing and offload rules as the macOS provider. It registers as the one `ctx.computerUse` provider and reuses the shared `cua` request schema and object API. Agents without an environment binding, or bound to the Host's own world, are refused.
 
 The [decision record](../../.agents/notes/implemented/architecture/2026-09-12-computer-use-provider-registration.md) explains the registration-only service and the two Cua Driver integrations.
 

@@ -15,6 +15,7 @@
 |---|---|
 | [Cua Driver MCP](../../packages/experimental/computer-use-cua-driver-mcp/README.zh.md) | 通过 MCP 连接已安装的 `cua-driver` 可执行文件 |
 | [Cua Driver 原生](../../packages/experimental/computer-use-cua-driver-native/README.zh.md) | 随 npm 依赖安装的平台原生运行时 |
+| [环境桌面](../../packages/experimental/computer-use-env/README.zh.md) | 在绑定给智能体的环境内运行的虚拟 Linux 桌面 |
 
 各提供方提供上游工具目录。共享服务只注册名称，并拒绝任何第二个提供方，包括使用相同名称的另一个实例。服务不包含通用桌面操作方法或模型控制的选择器。
 
@@ -27,6 +28,10 @@
 ## 结果和平台要求
 
 工具使用常规执行流程和 Session 日志。支持图像的模型路由在挂载附件存储时接收持久化截图；不支持图像的路由接收现有 MCP 图像诊断。提供方 README 负责说明安装、权限和平台限制。
+
+## 环境桌面
+
+[`computer-use-env`](../../packages/experimental/computer-use-env/README.zh.md)为绑定到隔离环境的智能体提供该环境内的虚拟桌面，而不是宿主机屏幕。首次 `cua` 调用会在环境回环地址上启动 Xvfb 与 XFCE（或无头 Wayland 合成器）和一个 VNC 服务器；桌面在配置的空闲时间后停止，下一次调用时再次启动。截图、AT-SPI 可访问性树以及 `xdotool` 或 `ydotool` 输入通过远程辅助程序运行，截图与 macOS 提供方使用相同的图像缩放和卸载规则。它注册为唯一的 `ctx.computerUse` 提供方，并复用共享的 `cua` 请求模式和对象 API。没有环境绑定或绑定到宿主机自身世界的智能体会被拒绝。
 
 [决策记录](../../.agents/notes/implemented/architecture/2026-09-12-computer-use-provider-registration.zh.md)解释只负责注册的服务和两个 Cua Driver 集成。
 

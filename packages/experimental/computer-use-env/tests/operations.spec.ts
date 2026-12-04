@@ -15,7 +15,8 @@ const request = (method: string, params: Record<string, unknown>): CuaOperation 
 const TREE = {
   elements: [
     { index: 0, depth: 0, role: 'application', name: 'Writer', text: null, states: [], actions: [], bounds: [0, 0, 800, 600] },
-    { index: 1, depth: 1, role: 'push button', name: 'Save', text: null, states: ['enabled'], actions: ['click'], bounds: [100, 200, 40, 20] },
+    { index: 1, depth: 1, role: 'push button', name: 'Save', text: null, states: ['enabled', 'showing'], actions: ['click'], bounds: [100, 200, 40, 20] },
+    { index: 3, depth: 1, role: 'push button', name: 'Hidden', text: null, states: ['enabled'], actions: ['click'], bounds: [1, 2, 3, 4] },
     { index: 2, depth: 1, role: 'text', name: 'Body', text: 'hello', states: ['editable'], actions: [], bounds: null },
   ],
   truncated: false,
@@ -124,6 +125,32 @@ describe('observation', () => {
     await h.rig.pool.dispose()
   })
 
+  it('accepts the one new application when its name differs from the launched entry id', async () => {
+    const h = harness()
+    const reply = replyFor(h.state)
+    h.rig.hooks.onWorld = (world) => {
+      world.respond = (argv) => {
+        if (argv[0] === 'gtk-launch') h.state.apps = [{ pid: 42, name: 'Writer' }, { pid: 8, name: 'mousepad' }]
+        return reply(argv)
+      }
+    }
+    expect(await h.run(request('getApp', { selector: 'org.xfce.mousepad' }))).toEqual({ appHandle: 'app:1:8', pid: 8, name: 'mousepad' })
+    await h.rig.pool.dispose()
+  })
+
+  it('does not guess when several applications appear', async () => {
+    const h = harness()
+    const reply = replyFor(h.state)
+    h.rig.hooks.onWorld = (world) => {
+      world.respond = (argv) => {
+        if (argv[0] === 'gtk-launch') h.state.apps = [{ pid: 42, name: 'Writer' }, { pid: 8, name: 'a' }, { pid: 9, name: 'b' }]
+        return reply(argv)
+      }
+    }
+    await expect(h.run(request('getApp', { selector: 'org.entry' }))).rejects.toMatchObject({ code: 'APP_NOT_FOUND' })
+    await h.rig.pool.dispose()
+  })
+
   it('gives up when a launched application never appears', async () => {
     const h = harness()
     h.state.apps = []
@@ -160,9 +187,9 @@ describe('observation', () => {
     const handle = await select(h)
     const state = await h.run(request('getState', { appHandle: handle })) as Record<string, JsonValue>
     expect(state).toMatchObject({ appHandle: handle, pid: 42, windowId: null, focusedWindowId: 100, snapshotId: 'snapshot-1', truncated: false })
-    expect(state.tree).toBe('[0] application "Writer"\n  [1] push button "Save"\n  [2] text "Body" = "hello"')
+    expect(state.tree).toBe('[0] application "Writer"\n  [1] push button "Save"\n  [3] push button "Hidden"\n  [2] text "Body" = "hello"')
     const detailed = await h.run(request('getState', { appHandle: handle, details: true })) as { tree: string }
-    expect(detailed.tree).toContain('[1] push button "Save" {enabled} actions: click @100,200,40,20')
+    expect(detailed.tree).toContain('[1] push button "Save" {enabled,showing} actions: click @100,200,40,20')
     await h.rig.pool.dispose()
   })
 
@@ -212,6 +239,7 @@ describe('input', () => {
     const h = harness()
     const target = await snapshotted(h)
     await expect(h.run(request('click', { ...target, elementIndex: 2 }))).rejects.toMatchObject({ code: 'ELEMENT_NOT_VISIBLE' })
+    await expect(h.run(request('click', { ...target, elementIndex: 3 }))).rejects.toMatchObject({ code: 'ELEMENT_NOT_VISIBLE' })
     await expect(h.run(request('click', { ...target, elementIndex: 9 }))).rejects.toMatchObject({ code: 'STALE_SNAPSHOT' })
     await h.rig.pool.dispose()
   })

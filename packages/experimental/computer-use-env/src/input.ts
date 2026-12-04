@@ -4,14 +4,14 @@ import type { ResolvedConfig } from './config.ts'
 import { ComputerEnvironmentError } from './errors.ts'
 
 /** Pointer buttons the facade supports. */
-export type Button = 'left' | 'right' | 'middle'
+export type PointerButton = 'left' | 'right' | 'middle'
 /** Modifier names of the `cua` request. */
 export type Modifier = 'command' | 'control' | 'option' | 'shift' | 'fn'
 /** Command lines run in order; each must exit 0. */
 export type Sequence = readonly (readonly string[])[]
 
-const XDOTOOL_BUTTON: Record<Button, string> = { left: '1', middle: '2', right: '3' }
-const YDOTOOL_CLICK: Record<Button, { down: string; up: string; both: string }> = {
+const XDOTOOL_BUTTON: Record<PointerButton, string> = { left: '1', middle: '2', right: '3' }
+const YDOTOOL_CLICK: Record<PointerButton, { down: string; up: string; both: string }> = {
   left: { down: '0x40', up: '0x80', both: '0xC0' },
   right: { down: '0x41', up: '0x81', both: '0xC1' },
   middle: { down: '0x42', up: '0x82', both: '0xC2' },
@@ -77,7 +77,7 @@ export class InputCommands {
    * @param modifiers - keys held during the click.
    * @returns the command lines.
    */
-  click(x: number, y: number, button: Button, count: 1 | 2, modifiers: readonly Modifier[]): Sequence {
+  click(x: number, y: number, button: PointerButton, count: 1 | 2, modifiers: readonly Modifier[]): Sequence {
     const held = this.modifiers(modifiers)
     if (this.config.inputBackend === 'xdotool') {
       return [[this.tool, ...held.flatMap(key => ['keydown', key]), 'mousemove', String(Math.round(x)), String(Math.round(y)),
@@ -142,7 +142,7 @@ export class InputCommands {
    * @param modifiers - keys held during the drag.
    * @returns the command lines.
    */
-  drag(from: readonly [number, number], to: readonly [number, number], button: Button, modifiers: readonly Modifier[]): Sequence {
+  drag(from: readonly [number, number], to: readonly [number, number], button: PointerButton, modifiers: readonly Modifier[]): Sequence {
     const held = this.modifiers(modifiers)
     if (this.config.inputBackend === 'xdotool') {
       const number = XDOTOOL_BUTTON[button]

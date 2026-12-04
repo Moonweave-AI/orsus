@@ -87,6 +87,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-client-workspace-store',
       '@moonweaveai/dsh-experimental-computer-use-cua-driver-mcp',
       '@moonweaveai/dsh-experimental-computer-use-cua-driver-native',
+      '@moonweaveai/dsh-experimental-computer-use-env',
       '@moonweaveai/dsh-experimental-connectors',
       '@moonweaveai/dsh-experimental-cot-translation-bundle',
       '@moonweaveai/dsh-experimental-cua-macos',

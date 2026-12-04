@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/computer-use-env/README.md
+/:
+  en: cbb0e96329f45fe4
+  zh: 3ca16e935f914890
+/moonweaveai-dsh-experimental-computer-use-env:
+  en: 1a20f0602b3717a2
+  zh: f1c8fec0a7ff1820
+/moonweaveai-dsh-experimental-computer-use-env/summary:
+  en: f4a98d79f175eff8
+  zh: 1a6be99ccd9609da
+/moonweaveai-dsh-experimental-computer-use-env/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 681d42329c5b9ef6
+/moonweaveai-dsh-experimental-computer-use-env/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-computer-use-env/use-this-package/when-to-choose-it:
+  en: d9115f562beee3f1
+  zh: ea77c1f89e93452f
+/moonweaveai-dsh-experimental-computer-use-env/use-this-package/minimal-configuration:
+  en: 2f398d8514b4421b
+  zh: db0b7c220d0dc97c
+/moonweaveai-dsh-experimental-computer-use-env/understand-the-implementation:
+  en: a0ded39981cbe411
+  zh: 2f32dd2192fc107f
+/moonweaveai-dsh-experimental-computer-use-env/further-exploration:
+  en: 8032bec9a41e6af3
+  zh: 264cafdcf1f9c216
+/moonweaveai-dsh-experimental-computer-use-env/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-computer-use-env/model-experience/environment-desktop:
+  en: 28b97108ae944a54
+  zh: 38f302eae61793e3
+/moonweaveai-dsh-experimental-computer-use-env/model-experience/environment-desktop/what-the-model-sees:
+  en: 9566064dcd1ea7d4
+  zh: df2fb7b5660e4942
+/moonweaveai-dsh-experimental-computer-use-env/model-experience/environment-desktop/token-effect:
+  en: 7b2cb01d877d6887
+  zh: 3ca34a49a1f3b7ee
+/moonweaveai-dsh-experimental-computer-use-env/model-experience/environment-desktop/kv-cache-effect:
+  en: 06333b8ed7f1d362
+  zh: b5a5a3d975a4f9dc
+/moonweaveai-dsh-experimental-computer-use-env/known-limitations-and-deferred-work:
+  en: c5e696ef1f82083a
+  zh: 6c472ac9f0037748
+/moonweaveai-dsh-experimental-computer-use-env/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98
