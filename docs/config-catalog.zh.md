@@ -2223,6 +2223,29 @@ export interface InspectorOptions {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-inspector -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-mcp-apps-host -->
+<a id="moonweaveaidsh-experimental-mcp-apps-host"></a>
+
+## `@moonweaveai/dsh-experimental-mcp-apps-host`
+
+- `inject`: `tools` · `attachments` · `typert` · `sessionController` · `sessionProjections` · `agents`
+- `source`: [`packages/experimental/mcp-apps-host/src/index.ts:42`](../packages/experimental/mcp-apps-host/src/index.ts)
+
+```ts config-catalog
+/** Deployment configuration of the MCP Apps host. */
+export interface Config {
+  /** MCP server names allowed to supply apps, or `'*'` for every configured server. */
+  servers: '*' | string[]
+  /** Largest accepted app HTML document, in bytes. */
+  maxResourceBytes: number
+  /** Most apps stored from one tool result. */
+  maxResourcesPerCall: number
+  /** Largest tool result returned to an app, measured as its JSON text in bytes. */
+  maxCallResultBytes: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-mcp-apps-host -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-memory-sqlite -->
 <a id="moonweaveaidsh-experimental-memory-sqlite"></a>
 

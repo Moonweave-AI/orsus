@@ -13,6 +13,7 @@ Model Context Protocol (MCP) connects the model to tools supplied by external se
 - [Protocol and results](#protocol-and-results)
 - [Resources and instructions](#resources-and-instructions)
 - [Resource provider types](#resource-provider-types)
+- [MCP Apps](#mcp-apps)
 - [Limits](#limits)
 - [Further reading](#further-reading)
 
@@ -104,6 +105,17 @@ interface McpResourceProvider {
   request(request: McpResourceRequest, exec: ToolExecution): Promise<JsonValue>
 }
 ```
+
+-----
+
+<a id="mcp-apps"></a>
+## MCP Apps
+
+An MCP tool result that embeds a `ui://` resource with media type `text/html;profile=mcp-app` carries an interactive app. The experimental [MCP Apps host](../../packages/experimental/mcp-apps-host/README.md) stores each document through `ctx.attachments`, records it as an ignorable `mcp-apps/resource` Session event, and the chat renders it in a sandboxed frame at the tail of the Turn that received it. Only embedded resources are read; tool `_meta.ui.resourceUri` and `resource_link` indirection are not.
+
+An app's `tools/call` request reaches the host as a Remote call and runs through `ctx.tools.execute` for the Session's Agent, so approvals, hooks, and policies apply as for a model-issued call. The tool must be visible to that Agent and supplied by the app's own MCP server; any other request is refused with a typed code, and every outcome is recorded as an `mcp-apps/call` event without arguments or results.
+
+The frame sandbox grants `allow-scripts` only, so the document has an opaque origin and cannot reach storage, cookies, the parent page, the top window, popups, forms, or modals. A Content Security Policy denies network, frame, base, and form destinations. The chat accepts messages only from the frame's own window with origin `null`, answers `ui/initialize`, `ping`, and `tools/call`, and refuses every other request.
 
 -----
 

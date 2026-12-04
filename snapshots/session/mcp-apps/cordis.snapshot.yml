@@ -1,0 +1,36 @@
+- id: llm-cantilune
+  disabled: true
+
+- insert:
+    - id: llm-replay
+      name: '@moonweaveai/dsh-llm-replay'
+      config:
+        providers:
+          - id: cantilune-official
+            name: Cantilune
+            models:
+              - id: cantilune-v4-flash
+                contextWindow: 1000000
+                defaultMaxTokens: 256000
+                reasoningEfforts: [off, low, high, max]
+                defaultReasoningEffort: max
+
+- insert:
+    - id: mcp-app-catalog
+      name: '@moonweaveai/dsh-mcp-client'
+      config:
+        transport: stdio
+        serverName: apps
+        command: !!js process.execPath
+        args: !!js "[process.env.DSH_SNAPSHOT_FILE.replace(/\\/snapshots\\/session\\/[^/]+\\/[^/]+$/, '/packages/experimental/mcp-apps-host/tests/fixtures/app-server.ts')]"
+        failOnStartupError: true
+        reconnect:
+          enabled: false
+    - id: mcp-apps-host
+      name: '@moonweaveai/dsh-experimental-mcp-apps-host'
+    - id: session-controller
+      name: '@moonweaveai/dsh-api-session-controller'
+    - id: workspace
+      name: '@moonweaveai/dsh-workspace'
+    - id: file-uploads-stand-in
+      name: '../../../packages/experimental/mcp-apps-host/tests/fixtures/file-uploads-stand-in.ts'

@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-03-mcp-apps-events.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-12-03-mcp-apps-events.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-12-03-mcp-apps-events:
+  en: 3c35b290a0de9cb3
+  zh: 9a5d228f2507d2bd
+/2026-12-03-mcp-apps-events/summary:
+  en: d7de5f551b631259
+  zh: 14fd677d92022917
+/2026-12-03-mcp-apps-events/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-12-03-mcp-apps-events/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-12-03-mcp-apps-events/compatibility:
+  en: f7a5856248c3adda
+  zh: 23a4fd23b83dbdfd
+/2026-12-03-mcp-apps-events/verification:
+  en: 142d052f5bcba6ac
+  zh: a28e5cc5f8020395
+/2026-12-03-mcp-apps-events/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269
