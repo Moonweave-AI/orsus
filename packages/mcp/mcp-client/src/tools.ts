@@ -18,11 +18,12 @@ import { specTypeSchemas, type Client, type ImageContent } from '@modelcontextpr
 import type { Context } from '@moonweaveai/cordis'
 import { isImageAdmissionError } from '@moonweaveai/dsh-attachment'
 import type { AttachmentStore, ImageAttachmentRef, ImageMediaType, SaveImageAttachment } from '@moonweaveai/dsh-attachment'
+import type { JobId } from '@moonweaveai/dsh-jobs'
 import type { ContentBlock } from '@moonweaveai/dsh-llm'
 import type { ToolDefinition, ToolExecution, ToolExecutionResult } from '@moonweaveai/dsh-tools'
 import { assertSupportedJsonSchema } from '@moonweaveai/dsh-tools'
 import type { JsonSchemaNode } from '@moonweaveai/dsh-tools'
-import { TASKS_EXTENSION } from './tasks.ts'
+import { TASKS_EXTENSION, type McpCallOutcome, type TaskController } from './tasks.ts'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 
 /** Resolved options relevant to tool bridging. */
@@ -31,6 +32,8 @@ export interface ToolBridgeOptions {
   registrationFailure: 'contain' | 'throw'
   serverName: string
   toolCallTimeoutMs: number
+  /** Per-generation Tasks controller when the server negotiates modern MCP Tasks. */
+  taskController?: TaskController
 }
 
 /** State for one sync generation: the current set of disposers keyed by public name. */
@@ -40,6 +43,13 @@ export type ToolDisposers = Map<string, () => void>
 export type McpResult<Structured extends JsonValue = JsonValue> = {
   content: JsonValue[]
   structuredContent?: Structured
+}
+
+/** Background job handle returned when an MCP tool call promotes to a `ctx.jobs` job. */
+export interface McpBackgroundResult {
+  readonly kind: 'background'
+  readonly jobId: JobId
+  readonly taskId: string
 }
 
 /**
@@ -122,6 +132,7 @@ export async function syncTools(
   const response = client.getServerCapabilities()?.tools === undefined
     ? { tools: [] }
     : await client.listTools(undefined, { cacheMode: 'refresh' })
+  const hasTasksExtension = client.getServerCapabilities()?.extensions?.[TASKS_EXTENSION] !== undefined
   for (const tool of response.tools) {
     const publicName = publicToolName(opts.serverName, tool.name)
     if (definitions.has(publicName)) {
@@ -129,6 +140,7 @@ export async function syncTools(
         `mcp-client(${opts.serverName}): server listed tool "${tool.name}" more than once — invalid tool list`,
       )
     }
+    const taskController = hasTasksExtension ? opts.taskController : undefined
     definitions.set(publicName, createMcpToolDefinition(ctx, {
       name: publicName,
       rawName: tool.name,
@@ -136,12 +148,14 @@ export async function syncTools(
       description: tool.description ?? '',
       inputSchema: tool.inputSchema,
       outputSchema: tool.outputSchema,
-      taskRequired: tool.execution?.taskSupport === 'required'
-        && client.getServerCapabilities()?.extensions?.[TASKS_EXTENSION] === undefined,
+      taskRequired: tool.execution?.taskSupport === 'required' && !hasTasksExtension,
       call: (args, execution) => client.callTool(
         { name: tool.name, arguments: args },
         { signal: execution.signal, timeout: opts.toolCallTimeoutMs, toolDefinition: tool },
       ),
+      ...taskController === undefined ? {} : {
+        callTask: (args, execution) => taskController.callTool(tool, args, execution, opts.toolCallTimeoutMs),
+      },
     }))
   }
 
@@ -224,6 +238,46 @@ export interface McpToolDefinitionOptions {
    * @returns the external result object, validated before content projection.
    */
   call(args: Record<string, unknown>, execution: ToolExecution): Promise<unknown>
+  /**
+   * Optional Tasks-aware invocation returning either a complete raw MCP result
+   * or a promoted `ctx.jobs` background handle.
+   * @param args - model arguments admitted by the ToolRuntime.
+   * @param execution - exact ToolRuntime invocation, including its Agent and cancellation.
+   * @returns either a complete result or a registered background job handle.
+   */
+  callTask?(args: Record<string, unknown>, execution: ToolExecution): Promise<McpCallOutcome>
+}
+
+/** Narrow a rendered tool value to {@link McpBackgroundResult}. */
+function isBackgroundMcpResult(value: JsonValue): value is McpBackgroundResult & { readonly [key: string]: JsonValue } {
+  return isRecord(value)
+    && value.kind === 'background'
+    && typeof value.jobId === 'string'
+    && typeof value.taskId === 'string'
+}
+
+/**
+ * Validate and render a completed background MCP task result into model text.
+ * @param rawName - upstream MCP tool name used for empty-content diagnostics.
+ * @param rawResult - raw `CallToolResult` object returned by `tasks/get`.
+ * @returns rendered text on success, or a failure detail for invalid / `isError` replies.
+ */
+export function renderTaskToolResult(
+  rawName: string,
+  rawResult: unknown,
+): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly detail: string } {
+  const parsed = specTypeSchemas.CallToolResult['~standard'].validate(rawResult)
+  if (parsed.issues !== undefined) {
+    return {
+      ok: false,
+      detail: `Tool "${rawName}" returned an invalid MCP result: ${parsed.issues.map(issue => issue.message).join('; ')}`,
+    }
+  }
+  const result = parsed.value
+  const content = result.content as JsonValue[]
+  const text = extractText(content, rawName)
+  if (result.isError === true) return { ok: false, detail: text }
+  return { ok: true, text }
 }
 
 /**
@@ -244,7 +298,7 @@ export function createMcpToolDefinition(
     ...(options.serverName === undefined ? {} : { mcpServer: options.serverName }),
     description,
     parameters: inputSchema,
-    output: createOutput(rawName, supportedOutputSchema(options.outputSchema)),
+    output: createOutput(rawName, supportedOutputSchema(options.outputSchema), options.callTask !== undefined),
     execute: createExecutor(ctx, options, projections),
     projectContent(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>) {
       const projection = projections.get(exec)
@@ -259,18 +313,39 @@ export function createMcpToolDefinition(
 }
 
 /** Build the canonical result schema and existing Native text projection. */
-function createOutput(rawName: string, structuredSchema: JsonSchemaNode | undefined): ToolDefinition['output'] {
-  return {
-    schema: {
-      type: 'object',
-      properties: {
-        content: { type: 'array', items: {} },
-        structuredContent: structuredSchema ?? {},
-      },
-      required: structuredSchema === undefined ? ['content'] : ['content', 'structuredContent'],
-      additionalProperties: false,
+function createOutput(
+  rawName: string,
+  structuredSchema: JsonSchemaNode | undefined,
+  supportsTasks: boolean,
+): ToolDefinition['output'] {
+  const completeSchema: JsonSchemaNode = {
+    type: 'object',
+    properties: {
+      content: { type: 'array', items: {} },
+      structuredContent: structuredSchema ?? {},
     },
+    required: structuredSchema === undefined ? ['content'] : ['content', 'structuredContent'],
+    additionalProperties: false,
+  }
+  const backgroundSchema: JsonSchemaNode = {
+    type: 'object',
+    properties: {
+      kind: { type: 'string', const: 'background' },
+      jobId: { type: 'string' },
+      taskId: { type: 'string' },
+    },
+    required: ['kind', 'jobId', 'taskId'],
+    additionalProperties: false,
+  }
+  return {
+    schema: supportsTasks ? { oneOf: [completeSchema, backgroundSchema] } : completeSchema,
     render(_args: unknown, value: JsonValue) {
+      if (isBackgroundMcpResult(value)) {
+        return [{
+          type: 'text',
+          text: `started background job ${value.jobId} (MCP task ${value.taskId}). Collect its result with job_output or stop it with job_kill.`,
+        }]
+      }
       const result = value as McpResult
       return [{ type: 'text', text: extractText(result.content, rawName) }]
     },
@@ -296,7 +371,17 @@ function createExecutor(
     // string/number/null). Fallback to {} lets the MCP server produce a
     // specific "missing required param" error the model can learn from.
     const argsObj = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>
-    const parsed = specTypeSchemas.CallToolResult['~standard'].validate(await options.call(argsObj, exec))
+    let rawResult: unknown
+    if (options.callTask !== undefined) {
+      const outcome = await options.callTask(argsObj, exec)
+      if (outcome.kind === 'background') {
+        return { kind: 'background' as const, jobId: outcome.jobId, taskId: outcome.taskId }
+      }
+      rawResult = outcome.result
+    } else {
+      rawResult = await options.call(argsObj, exec)
+    }
+    const parsed = specTypeSchemas.CallToolResult['~standard'].validate(rawResult)
     if (parsed.issues !== undefined) {
       throw new Error(`Tool "${rawName}" returned an invalid MCP result: ${parsed.issues.map(issue => issue.message).join('; ')}`)
     }

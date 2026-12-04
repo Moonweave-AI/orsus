@@ -1,19 +1,208 @@
-/** Modern Tasks wire adaptation before SDK result decoding; ordinary results retain SDK validation. */
+/**
+ * MCP 2026-07-28 Tasks wire adaptation, polling backoff, and `ctx.jobs`
+ * background-job integration. Ordinary synchronous results retain SDK
+ * validation; tool calls whose server returns a task handle become `ctx.jobs`
+ * jobs when the job registry is mounted, or poll in the foreground otherwise.
+ *
+ * @module @moonweaveai/dsh-mcp-client/tasks
+ */
+
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { ProtocolError, type Client, type JSONRPCResponse, type Transport } from '@modelcontextprotocol/client'
-import { z } from 'zod'
+import {
+  ProtocolError,
+  type Client,
+  type JSONRPCResponse,
+  type Tool,
+  type Transport,
+} from '@modelcontextprotocol/client'
+import type { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Branded } from '@moonweaveai/dsh-brand'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { JobId, JobOutcome, JobRegistry } from '@moonweaveai/dsh-jobs'
+import { HarnessError } from '@moonweaveai/dsh-llm'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
+import type { ToolExecution } from '@moonweaveai/dsh-tools'
+import { assertNever } from '@moonweaveai/dsh-util-values'
+import { z } from 'zod'
+import { resolveTaskElicitation } from './task-input.ts'
+import type {} from '@moonweaveai/dsh-jobs'
 
-/** Default local minimum and fallback polling interval in milliseconds. */
+declare module '@moonweaveai/dsh-jobs' {
+  interface JobKindMap {
+    mcp: 'mcp'
+  }
+}
+
+/** Default initial polling interval in milliseconds. */
 export const DEFAULT_TASK_POLL_INTERVAL_MS = 1000
 
 /** Official extension identifier used in per-request client and discovery capabilities. */
 export const TASKS_EXTENSION = 'io.modelcontextprotocol/tasks'
 
+/** JSON-RPC InvalidParams code returned when a server no longer recognizes an expired task id. */
+const RPC_INVALID_PARAMS = -32602
+
+/** Internal synthetic RPC code used only to release the SDK's pending call after job promotion. */
+const RPC_PROMOTED_SENTINEL = -32099
+
+/** Branded remote MCP task identifier. */
 type McpTaskId = Branded<'McpTaskId'>
+
+/** Stable machine codes for {@link McpTaskError}. */
+export type McpTaskErrorCode =
+  | 'MCP_TASK_UNDECLARED'
+  | 'MCP_TASK_PROTOCOL_ERROR'
+  | 'MCP_TASK_FAILED'
+  | 'MCP_TASK_CANCELLED'
+  | 'MCP_TASK_EXPIRED'
+  | 'MCP_TASK_POLL_LIMIT'
+  | 'MCP_TASK_TIMEOUT'
+  | 'MCP_TASK_UNSUPPORTED_INPUT'
+  | 'MCP_TASK_SERVER_ERROR'
+
+/** Additional structured fields carried by {@link McpTaskError}. */
+export interface McpTaskErrorOptions extends ErrorOptions {
+  readonly taskId?: string
+  readonly rpcCode?: number
+}
+
+/** Typed failure for MCP Tasks protocol, lifetime, polling, and remote errors. */
+export class McpTaskError extends HarnessError {
+  /** Remote MCP task identifier associated with this failure, when known. */
+  readonly taskId: string | undefined
+  /** JSON-RPC error code returned by the remote server, when applicable. */
+  readonly rpcCode: number | undefined
+
+  constructor(code: McpTaskErrorCode, message: string, options?: McpTaskErrorOptions) {
+    super(message, code, options?.cause === undefined ? undefined : { cause: options.cause })
+    this.name = 'McpTaskError'
+    this.taskId = options?.taskId
+    this.rpcCode = options?.rpcCode
+  }
+}
+
+/** Polling backoff, lifetime, and mid-task input configuration for MCP Tasks. */
+export interface TaskPollConfig {
+  /** Initial `tasks/get` polling delay in milliseconds (default 1000, or `taskPollIntervalMs` when set). */
+  initialPollIntervalMs?: number
+  /** Maximum `tasks/get` polling delay after exponential backoff in milliseconds (default 30000). */
+  maxPollIntervalMs?: number
+  /** Multiplier applied per consecutive `working` poll; must be finite and >= 1 (default 2). */
+  backoffMultiplier?: number
+  /** Maximum number of `tasks/get` polls per task before failing the job (default 300). */
+  maxPollAttempts?: number
+  /** Maximum total wall-clock duration of one background task job in milliseconds (default 3600000). */
+  maxDurationMs?: number
+  /** Foreground wait timeout for mid-task `ask_user_question` input in milliseconds (default 120000). */
+  inputTimeoutMs?: number
+}
+
+/** Fully resolved and validated MCP Tasks policy captured at plugin load. */
+export type ResolvedTaskPolicy = Readonly<Required<TaskPollConfig>>
+
+/** Defaults applied exclusively by {@link resolveTaskPolicy}. */
+export const TASK_POLL_DEFAULTS: ResolvedTaskPolicy = Object.freeze({
+  initialPollIntervalMs: DEFAULT_TASK_POLL_INTERVAL_MS,
+  maxPollIntervalMs: 30_000,
+  backoffMultiplier: 2,
+  maxPollAttempts: 300,
+  maxDurationMs: 3_600_000,
+  inputTimeoutMs: 120_000,
+})
+
+/** Inputs accepted by {@link resolveTaskPolicy}. */
+export interface TaskPolicyInput {
+  readonly taskPollIntervalMs?: number | undefined
+  readonly tasks?: TaskPollConfig | undefined
+}
+
+/** Validate a positive timer-safe integer config field. */
+function assertTimerInt(value: number, field: string): void {
+  if (!Number.isInteger(value) || value < 1 || value > MAX_TIMER_DELAY_MS) {
+    throw new Error(`${field} must be a positive timer-safe integer`)
+  }
+}
+
+/**
+ * Resolve raw MCP Tasks configuration into a frozen policy. Every default and
+ * bound is applied here so programmatic callers bypassing Schemastery still
+ * fail loud at plugin load.
+ * @param input - raw `taskPollIntervalMs` and `tasks` fields from plugin config.
+ * @param path - diagnostic prefix naming the config owner in thrown messages.
+ * @returns the frozen, validated policy.
+ * @throws {Error} when any field is unknown, out of range, or inconsistent.
+ */
+export function resolveTaskPolicy(input: TaskPolicyInput, path: string): ResolvedTaskPolicy {
+  if (input.taskPollIntervalMs !== undefined) {
+    assertTimerInt(input.taskPollIntervalMs, `${path}: taskPollIntervalMs`)
+  }
+  const tasks = input.tasks
+  if (tasks !== undefined) {
+    for (const key of Object.keys(tasks)) {
+      if (!Object.hasOwn(TASK_POLL_DEFAULTS, key)) {
+        throw new Error(`${path}: tasks.${key} is not a task polling option`)
+      }
+    }
+  }
+  const initialPollIntervalMs = tasks?.initialPollIntervalMs
+    ?? input.taskPollIntervalMs
+    ?? TASK_POLL_DEFAULTS.initialPollIntervalMs
+  assertTimerInt(initialPollIntervalMs, `${path}: tasks.initialPollIntervalMs`)
+
+  const maxPollIntervalMs = tasks?.maxPollIntervalMs
+    ?? Math.max(TASK_POLL_DEFAULTS.maxPollIntervalMs, initialPollIntervalMs)
+  assertTimerInt(maxPollIntervalMs, `${path}: tasks.maxPollIntervalMs`)
+  if (initialPollIntervalMs > maxPollIntervalMs) {
+    throw new Error(`${path}: tasks.initialPollIntervalMs must be less than or equal to tasks.maxPollIntervalMs`)
+  }
+
+  const backoffMultiplier = tasks?.backoffMultiplier ?? TASK_POLL_DEFAULTS.backoffMultiplier
+  if (!Number.isFinite(backoffMultiplier) || backoffMultiplier < 1) {
+    throw new Error(`${path}: tasks.backoffMultiplier must be a finite number greater than or equal to 1`)
+  }
+
+  const maxPollAttempts = tasks?.maxPollAttempts ?? TASK_POLL_DEFAULTS.maxPollAttempts
+  if (!Number.isSafeInteger(maxPollAttempts) || maxPollAttempts < 1) {
+    throw new Error(`${path}: tasks.maxPollAttempts must be a positive safe integer`)
+  }
+
+  const maxDurationMs = tasks?.maxDurationMs ?? TASK_POLL_DEFAULTS.maxDurationMs
+  assertTimerInt(maxDurationMs, `${path}: tasks.maxDurationMs`)
+
+  const inputTimeoutMs = tasks?.inputTimeoutMs ?? TASK_POLL_DEFAULTS.inputTimeoutMs
+  assertTimerInt(inputTimeoutMs, `${path}: tasks.inputTimeoutMs`)
+
+  return Object.freeze({
+    initialPollIntervalMs,
+    maxPollIntervalMs,
+    backoffMultiplier,
+    maxPollAttempts,
+    maxDurationMs,
+    inputTimeoutMs,
+  })
+}
+
+/**
+ * Compute the bounded delay before the next `tasks/get` poll.
+ * Applies exponential backoff across consecutive unchanged polls, honors the
+ * server's suggested interval as a lower bound when it fits under the cap, and
+ * never exceeds `policy.maxPollIntervalMs`.
+ * @param policy - resolved task polling policy.
+ * @param consecutiveWorking - number of prior consecutive `working` polls.
+ * @param serverPollIntervalMs - optional server-advised interval in milliseconds.
+ * @returns non-negative delay in milliseconds, capped at `policy.maxPollIntervalMs`.
+ */
+export function computePollDelayMs(
+  policy: ResolvedTaskPolicy,
+  consecutiveWorking: number,
+  serverPollIntervalMs?: number,
+): number {
+  const scaled = Math.round(policy.initialPollIntervalMs * (policy.backoffMultiplier ** consecutiveWorking))
+  const floored = Math.max(scaled, serverPollIntervalMs ?? 0)
+  return Math.min(policy.maxPollIntervalMs, floored)
+}
 
 const taskFields = {
   taskId: z.string().min(1).transform(value => value as McpTaskId),
@@ -34,28 +223,114 @@ const taskSchema = z.discriminatedUnion('status', [
 const acknowledgement = z.object({})
 const wireResult = z.looseObject({ resultType: z.literal('complete') })
 
+/** Outcome of one MCP `tools/call` routed through {@link TaskController.callTool}. */
+export type McpCallOutcome =
+  | { readonly kind: 'complete'; readonly result: unknown }
+  | { readonly kind: 'background'; readonly jobId: JobId; readonly taskId: string }
+
+/** Validates and renders a completed MCP task result for `job_output`. */
+export type RenderTaskResult = (
+  rawName: string,
+  rawResult: unknown,
+) => { readonly ok: true; readonly text: string } | { readonly ok: false; readonly detail: string }
+
+/** Per-connection controller pairing `tools/call` invocations with Tasks wire adaptation. */
+export interface TaskController {
+  /**
+   * Call one MCP tool through the SDK client. When the server returns a task
+   * handle and `ctx.jobs` is mounted, registers a `ctx.jobs` job and returns
+   * `{ kind: 'background', jobId, taskId }`.
+   * @param tool - discovered MCP tool metadata.
+   * @param args - model-supplied JSON arguments.
+   * @param execution - exact ToolRuntime execution carrying caller agent and abort signal.
+   * @param timeoutMs - timeout for the initial RPC request (and foreground polling when `ctx.jobs` is absent).
+   * @returns either the complete raw result or the registered background job handle.
+   */
+  callTool(
+    tool: Tool,
+    args: Record<string, unknown>,
+    execution: ToolExecution,
+    timeoutMs: number,
+  ): Promise<McpCallOutcome>
+  /**
+   * Stop accepting new task calls, abort active task drivers (requesting
+   * `tasks/cancel` while the transport is still open), and await quiescence.
+   * @returns resolves once every active task driver has settled.
+   */
+  dispose(): Promise<void>
+}
+
+/** Options for {@link installTasks}. */
+export interface InstallTasksOptions {
+  readonly ctx: Context
+  readonly client: Client
+  readonly transport: Transport
+  readonly serverName: string
+  readonly policy: ResolvedTaskPolicy
+  readonly requestTimeoutMs: number
+  readonly renderResult: RenderTaskResult
+  readonly reportCancelFailure: (error: unknown) => void
+  readonly now?: () => number
+}
+
+/** Per-call correlation record carried across `client.callTool` via an instance-owned `AsyncLocalStorage`. */
+interface ActiveToolCall {
+  readonly rawName: string
+  readonly execution: ToolExecution
+  promoted?: { readonly jobId: JobId; readonly taskId: string }
+  promotionError?: unknown
+}
+
+/** Tracked in-flight `tools/call` request awaiting its first response. */
+interface TrackedRequest {
+  readonly controller: AbortController
+  readonly meta: Record<string, unknown>
+  readonly call: ActiveToolCall | undefined
+}
+
+/** Cancellation cause for a background MCP task job. */
+type BackgroundStopKind = 'kill' | 'dispose' | 'disconnect'
+
+/** Active background job cancellation entry owned by one connection generation. */
+interface BackgroundDriver {
+  readonly abort: (kind: BackgroundStopKind, reason?: string) => void
+}
+
+/** Format a task error for `JobOutcome.detail` without leaking stack traces or host paths. */
+function formatTaskError(error: unknown): string {
+  if (error instanceof McpTaskError) return `[${error.code}] ${error.message}`
+  return error instanceof Error ? error.message : String(error)
+}
+
 /**
- * Intercept modern task handles on an already negotiated transport without changing SDK probe ownership.
- * Polling shares the original request deadline; cancellation requests remote cancellation without claiming it succeeded.
- * Elicitation is declined; other input methods fail and request task cancellation. Closing aborts and awaits every driver.
- * @param client - SDK client whose transport has finished negotiation.
- * @param transport - Transport owned by this connection generation.
- * @param pollIntervalMs - Local minimum and fallback polling interval.
- * @param timeoutMs - Timeout for task requests and cancellation acknowledgements.
- * @param report - Report cancellation failures with their unknown remote outcome.
- * @returns Stop operation awaited before closing the connection generation.
+ * Intercept MCP 2026-07-28 task handles on a negotiated transport.
+ * When `ctx.jobs` is mounted, a task handle becomes a `ctx.jobs` background
+ * job with exponential backoff polling, mid-task input routing, and `job_kill`
+ * cancellation (`tasks/cancel`). Without `ctx.jobs`, polling runs in the
+ * foreground under the original tool deadline.
+ * @param options - context, negotiated client/transport, task policy, and callbacks.
+ * @returns per-generation controller for tool calls and teardown quiescence.
  */
-export function installTasks(
-  client: Client,
-  transport: Transport,
-  pollIntervalMs: number,
-  timeoutMs: number,
-  report: (error: unknown) => void,
-): () => Promise<void> {
-  const requests = new Map<string | number, { controller: AbortController; meta: Record<string, unknown> }>()
+export function installTasks(options: InstallTasksOptions): TaskController {
+  const {
+    ctx,
+    client,
+    transport,
+    serverName,
+    policy,
+    requestTimeoutMs,
+    renderResult,
+    reportCancelFailure,
+  } = options
+  const now = options.now ?? Date.now
+
+  const activeCall = new AsyncLocalStorage<ActiveToolCall>()
+  const requests = new Map<string | number, TrackedRequest>()
   const replies = new Map<string, (response: JSONRPCResponse) => void>()
   const driving = new Set<string | number>()
   const pending = new Set<Promise<void>>()
+  const backgroundDrivers = new Set<BackgroundDriver>()
+
   const send = transport.send.bind(transport)
   const receive = transport.onmessage
   const close = transport.onclose
@@ -63,21 +338,29 @@ export function installTasks(
   let stopped = false
   let stopping = false
 
-  transport.send = async (message, options) => {
+  function trackPending(work: Promise<unknown>): void {
+    const settled = work.then(() => undefined)
+    pending.add(settled)
+    void settled.finally(() => { pending.delete(settled) })
+  }
+
+  transport.send = async (message, sendOptions) => {
     if ('method' in message && message.method === 'tools/call' && 'id' in message) {
       if (stopping) throw new ProtocolError(-32603, 'MCP Tasks connection is stopping')
       const controller = new AbortController()
-      requests.set(message.id, { controller, meta: message.params?._meta ?? {} })
+      requests.set(message.id, {
+        controller,
+        meta: message.params?._meta ?? {},
+        call: activeCall.getStore(),
+      })
       const abort = (): void => { controller.abort() }
       controller.signal.addEventListener('abort', () => {
-        if (!driving.has(message.id)) {
-          requests.delete(message.id)
-        }
+        if (!driving.has(message.id)) requests.delete(message.id)
       }, { once: true })
-      options?.requestSignal?.addEventListener('abort', abort, { once: true, signal: controller.signal })
-      if (options?.requestSignal?.aborted) abort()
+      sendOptions?.requestSignal?.addEventListener('abort', abort, { once: true, signal: controller.signal })
+      if (sendOptions?.requestSignal?.aborted) abort()
       try {
-        await send(message, options)
+        await send(message, sendOptions)
       } catch (error) {
         requests.delete(message.id)
         controller.abort()
@@ -93,7 +376,7 @@ export function installTasks(
         if (task) return
       }
     }
-    await send(message, options)
+    await send(message, sendOptions)
   }
 
   transport.onmessage = (message, extra) => {
@@ -108,7 +391,7 @@ export function installTasks(
     if (message.id === undefined) return receive?.(message, extra)
     const context = requests.get(message.id)
     if (context === undefined) return receive?.(message, extra)
-    const { controller, meta } = context
+    const { controller, meta, call } = context
     if (!('result' in message) || message.result.resultType !== 'task') {
       requests.delete(message.id)
       controller.abort()
@@ -116,44 +399,189 @@ export function installTasks(
     }
     if (driving.has(message.id)) return
     driving.add(message.id)
-    const finish = async (): Promise<void> => {
-      let response: JSONRPCResponse
-      try {
-        if (client.getServerCapabilities()?.extensions?.[TASKS_EXTENSION] === undefined) {
-          throw new ProtocolError(-32603, 'Server returned a task without declaring the Tasks extension')
-        }
-        const task = seedSchema.parse(message.result)
-        const result = await poll(task, controller.signal, meta)
-        response = { jsonrpc: '2.0', id: message.id, result: { ...result, resultType: 'complete' } }
-      } catch (error) {
-        response = {
-          jsonrpc: '2.0', id: message.id,
-          error: { code: error instanceof ProtocolError ? error.code : -32603, message: String(error) },
-        }
-      }
+
+    const parsedSeed = validateTaskSeed(message.result)
+    if (!parsedSeed.ok) {
       driving.delete(message.id)
       requests.delete(message.id)
-      const cancelled = controller.signal.aborted
       controller.abort()
-      if (!stopped && !cancelled) receive?.(response, extra)
+      receive?.({
+        jsonrpc: '2.0',
+        id: message.id,
+        error: { code: -32603, message: parsedSeed.error.message },
+      }, extra)
+      return
     }
-    const work = finish()
-    pending.add(work)
-    void work.finally(() => pending.delete(work))
+
+    const seed = parsedSeed.seed
+    const jobs = call !== undefined ? ctx.get('jobs') : undefined
+    if (jobs !== undefined && call !== undefined) {
+      promoteToBackgroundJob(message.id, seed, meta, call, jobs, controller, extra)
+      return
+    }
+
+    const work = runForegroundTask(message.id, seed, meta, call, controller, extra)
+    trackPending(work)
   }
+
   transport.onclose = () => {
     stopped = true
     stopping = true
     for (const { controller } of requests.values()) controller.abort()
+    for (const driver of backgroundDrivers) driver.abort('disconnect')
     disconnected.abort()
     close?.()
   }
 
+  function validateTaskSeed(
+    raw: Record<string, unknown>,
+  ): { readonly ok: true; readonly seed: z.infer<typeof seedSchema> } | { readonly ok: false; readonly error: McpTaskError } {
+    if (client.getServerCapabilities()?.extensions?.[TASKS_EXTENSION] === undefined) {
+      return {
+        ok: false,
+        error: new McpTaskError('MCP_TASK_UNDECLARED', 'Server returned a task without declaring the Tasks extension'),
+      }
+    }
+    const parsed = seedSchema.safeParse(raw)
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: new McpTaskError(
+          'MCP_TASK_PROTOCOL_ERROR',
+          `Invalid MCP task handle: ${parsed.error.issues.map(issue => issue.message).join('; ')}`,
+          { cause: parsed.error },
+        ),
+      }
+    }
+    return { ok: true, seed: parsed.data }
+  }
+
+  function promoteToBackgroundJob(
+    messageId: string | number,
+    seed: z.infer<typeof seedSchema>,
+    meta: Record<string, unknown>,
+    call: ActiveToolCall,
+    jobs: JobRegistry,
+    requestController: AbortController,
+    extra: Parameters<NonNullable<Transport['onmessage']>>[1],
+  ): void {
+    driving.delete(messageId)
+    requests.delete(messageId)
+    requestController.abort()
+
+    try {
+      const jobId = jobs.start({
+        kind: 'mcp',
+        label: `${serverName}/${call.rawName}`,
+        ...call.execution.agent === undefined ? {} : { owner: call.execution.agent.id },
+        toolCall: { callId: call.execution.callId, rootCallId: call.execution.rootCallId },
+        run: (jobHandle) => {
+          jobHandle.updateProgress('working')
+          const jobController = new AbortController()
+          let stopKind: BackgroundStopKind | undefined
+          let stopReason: string | undefined
+          const driver: BackgroundDriver = {
+            abort: (kind, reason) => {
+              if (jobController.signal.aborted) return
+              stopKind = kind
+              stopReason = reason
+              jobController.abort(reason)
+            },
+          }
+          backgroundDrivers.add(driver)
+
+          const done: Promise<JobOutcome> = (async (): Promise<JobOutcome> => {
+            try {
+              const rawResult = await poll(seed, jobController.signal, meta, policy.maxDurationMs, {
+                rawName: call.rawName,
+                jobId: jobHandle.id,
+                agent: call.execution.agent,
+                onProgress: (line) => { jobHandle.updateProgress(line) },
+              })
+              const rendered = renderResult(call.rawName, rawResult)
+              if (!rendered.ok) return { status: 'failed', detail: rendered.detail }
+              return { status: 'completed', result: rendered.text }
+            } catch (error: unknown) {
+              if (stopKind === 'kill') {
+                return { status: 'killed', ...stopReason === undefined ? {} : { detail: stopReason } }
+              }
+              if (stopKind === 'dispose') {
+                return { status: 'killed', detail: 'MCP connection closed' }
+              }
+              if (stopKind === 'disconnect') {
+                return { status: 'failed', detail: '[MCP_TASK_SERVER_ERROR] MCP transport closed while task was running' }
+              }
+              if (error instanceof McpTaskError && error.code === 'MCP_TASK_CANCELLED') {
+                return { status: 'killed', detail: error.message }
+              }
+              return { status: 'failed', detail: formatTaskError(error) }
+            } finally {
+              backgroundDrivers.delete(driver)
+            }
+          })()
+          trackPending(done)
+          return {
+            cancel: (reason) => { driver.abort('kill', reason) },
+            done,
+          }
+        },
+      })
+      call.promoted = { jobId, taskId: seed.taskId }
+      receive?.({
+        jsonrpc: '2.0',
+        id: messageId,
+        error: { code: RPC_PROMOTED_SENTINEL, message: 'promoted to background job' },
+      }, extra)
+    } catch (error: unknown) {
+      call.promotionError = error
+      trackPending(cancelRemoteTask(seed.taskId, meta))
+      receive?.({
+        jsonrpc: '2.0',
+        id: messageId,
+        error: { code: -32603, message: formatTaskError(error) },
+      }, extra)
+    }
+  }
+
+  async function runForegroundTask(
+    messageId: string | number,
+    seed: z.infer<typeof seedSchema>,
+    meta: Record<string, unknown>,
+    call: ActiveToolCall | undefined,
+    controller: AbortController,
+    extra: Parameters<NonNullable<Transport['onmessage']>>[1],
+  ): Promise<void> {
+    let response: JSONRPCResponse
+    try {
+      const result = await poll(seed, controller.signal, meta, policy.maxDurationMs, {
+        rawName: call?.rawName ?? 'task',
+        agent: call?.execution.agent,
+      })
+      response = { jsonrpc: '2.0', id: messageId, result: { ...result, resultType: 'complete' } }
+    } catch (error: unknown) {
+      const code = error instanceof McpTaskError && error.rpcCode !== undefined ? error.rpcCode : -32603
+      response = {
+        jsonrpc: '2.0',
+        id: messageId,
+        error: { code, message: formatTaskError(error) },
+      }
+    }
+    driving.delete(messageId)
+    requests.delete(messageId)
+    const cancelled = controller.signal.aborted
+    controller.abort()
+    if (!stopped && !cancelled) receive?.(response, extra)
+  }
+
   async function request<T>(
-    method: string, params: Record<string, unknown>, schema: z.ZodType<T>, meta: Record<string, unknown>, signal?: AbortSignal,
+    method: string,
+    params: Record<string, unknown>,
+    schema: z.ZodType<T>,
+    meta: Record<string, unknown>,
+    signal?: AbortSignal,
   ): Promise<T> {
     const id = `dsh-task-${randomUUID()}`
-    const deadline = AbortSignal.timeout(timeoutMs)
+    const deadline = AbortSignal.timeout(requestTimeoutMs)
     const cancelled = AbortSignal.any([disconnected.signal, deadline, ...signal === undefined ? [] : [signal]])
     cancelled.throwIfAborted()
     return new Promise<T>((resolve, reject) => {
@@ -187,60 +615,223 @@ export function installTasks(
     })
   }
 
+  async function cancelRemoteTask(taskId: McpTaskId, meta: Record<string, unknown>): Promise<void> {
+    try {
+      await request('tasks/cancel', { taskId }, acknowledgement, meta)
+    } catch (error: unknown) {
+      reportCancelFailure(error)
+    }
+  }
+
   async function poll(
-    seed: z.infer<typeof seedSchema>, signal: AbortSignal, meta: Record<string, unknown>,
+    seed: z.infer<typeof seedSchema>,
+    signal: AbortSignal,
+    meta: Record<string, unknown>,
+    maxDurationMs: number,
+    context: {
+      readonly rawName: string
+      readonly jobId?: JobId
+      readonly agent: Agent | undefined
+      readonly onProgress?: (line: string) => void
+    },
   ): Promise<Record<string, unknown>> {
-    let interval = seed.pollIntervalMs
-    let task: z.infer<typeof taskSchema>
+    const startedAt = now()
+    const maxDeadlineAt = startedAt + maxDurationMs
+    let expiresAt: number | undefined = seed.ttlMs === null ? undefined : startedAt + seed.ttlMs
+    let serverInterval = seed.pollIntervalMs
+    let polls = 0
+    let consecutiveWorking = 0
     const answered = new Set<string>()
     let terminal = false
+
+    const assertWithinLimits = (): void => {
+      signal.throwIfAborted()
+      const current = now()
+      if (expiresAt !== undefined && current >= expiresAt) {
+        terminal = true
+        throw new McpTaskError('MCP_TASK_EXPIRED', `MCP task "${seed.taskId}" expired before completion`, {
+          taskId: seed.taskId,
+        })
+      }
+      if (current >= maxDeadlineAt) {
+        throw new McpTaskError(
+          'MCP_TASK_TIMEOUT',
+          `MCP task "${seed.taskId}" exceeded maximum duration (${maxDurationMs}ms)`,
+          { taskId: seed.taskId },
+        )
+      }
+    }
+
     try {
       while (true) {
-        signal.throwIfAborted()
-        await delay(Math.max(pollIntervalMs, interval ?? pollIntervalMs), undefined, { signal })
-        task = await request('tasks/get', { taskId: seed.taskId }, taskSchema, meta, signal)
-        if (task.taskId !== seed.taskId) throw new ProtocolError(-32603, 'MCP task response changed taskId')
-        interval = task.pollIntervalMs
+        assertWithinLimits()
+        if (polls >= policy.maxPollAttempts) {
+          throw new McpTaskError(
+            'MCP_TASK_POLL_LIMIT',
+            `MCP task "${seed.taskId}" exceeded maximum poll attempts (${policy.maxPollAttempts})`,
+            { taskId: seed.taskId },
+          )
+        }
+        const remainingDuration = Math.max(0, maxDeadlineAt - now())
+        const remainingTtl = expiresAt === undefined ? remainingDuration : Math.max(0, expiresAt - now())
+        const boundedWait = Math.min(
+          computePollDelayMs(policy, consecutiveWorking, serverInterval),
+          remainingDuration,
+          remainingTtl,
+        )
+        if (boundedWait > 0) await delay(boundedWait, undefined, { signal })
+        assertWithinLimits()
+
+        polls += 1
+        let task: z.infer<typeof taskSchema>
+        try {
+          task = await request('tasks/get', { taskId: seed.taskId }, taskSchema, meta, signal)
+        } catch (error: unknown) {
+          if (error instanceof ProtocolError) {
+            if (error.code === RPC_INVALID_PARAMS) {
+              terminal = true
+              throw new McpTaskError('MCP_TASK_EXPIRED', `MCP task "${seed.taskId}" is unknown or expired: ${error.message}`, {
+                taskId: seed.taskId,
+                rpcCode: error.code,
+                cause: error,
+              })
+            }
+            throw new McpTaskError('MCP_TASK_SERVER_ERROR', error.message, {
+              taskId: seed.taskId,
+              rpcCode: error.code,
+              cause: error,
+            })
+          }
+          if (error instanceof z.ZodError) {
+            throw new McpTaskError(
+              'MCP_TASK_PROTOCOL_ERROR',
+              `Invalid tasks/get reply for "${seed.taskId}": ${error.issues.map(issue => issue.message).join('; ')}`,
+              { taskId: seed.taskId, cause: error },
+            )
+          }
+          throw error
+        }
+
+        if (task.taskId !== seed.taskId) {
+          throw new McpTaskError('MCP_TASK_PROTOCOL_ERROR', 'MCP task response changed taskId', { taskId: seed.taskId })
+        }
+        serverInterval = task.pollIntervalMs
+        if (task.ttlMs !== null) expiresAt = startedAt + task.ttlMs
+
         switch (task.status) {
-          case 'completed': terminal = true; return task.result
-          case 'failed': terminal = true; throw new ProtocolError(task.error.code, task.error.message)
-          case 'cancelled': terminal = true; throw new ProtocolError(-32603, 'MCP task was cancelled by the server')
+          case 'completed':
+            terminal = true
+            return task.result
+          case 'failed':
+            terminal = true
+            throw new McpTaskError('MCP_TASK_FAILED', task.error.message, {
+              taskId: seed.taskId,
+              rpcCode: task.error.code,
+            })
+          case 'cancelled':
+            terminal = true
+            throw new McpTaskError('MCP_TASK_CANCELLED', 'MCP task was cancelled by the server', { taskId: seed.taskId })
           case 'input_required': {
-            const inputResponses = Object.fromEntries(Object.entries(task.inputRequests)
-              .filter(([key]) => !answered.has(key))
-              .map(([key, input]) => {
+            const pendingInputs = Object.entries(task.inputRequests).filter(([key]) => !answered.has(key))
+            if (pendingInputs.length > 0) {
+              const inputResponses: Record<string, unknown> = {}
+              for (const [key, input] of pendingInputs) {
                 if (input.method !== 'elicitation/create') {
-                  throw new ProtocolError(-32601, `Unsupported client input method: ${input.method}`)
+                  throw new McpTaskError(
+                    'MCP_TASK_UNSUPPORTED_INPUT',
+                    `Unsupported client input method: ${input.method}`,
+                    { taskId: seed.taskId, rpcCode: -32601 },
+                  )
                 }
-                return [key, { action: 'decline' }]
-              }))
-            if (Object.keys(inputResponses).length > 0) {
-              await request('tasks/update', { taskId: task.taskId, inputResponses }, acknowledgement, meta, signal)
-              for (const key of Object.keys(inputResponses)) answered.add(key)
+                const remainingMs = Math.max(
+                  1,
+                  Math.min(
+                    maxDeadlineAt - now(),
+                    expiresAt === undefined ? maxDeadlineAt - now() : expiresAt - now(),
+                  ),
+                )
+                const inputBudget = AbortSignal.timeout(remainingMs)
+                const inputSignal = AbortSignal.any([signal, inputBudget])
+                try {
+                  inputResponses[key] = await resolveTaskElicitation({
+                    ctx,
+                    serverName,
+                    rawName: context.rawName,
+                    taskId: seed.taskId,
+                    ...context.jobId === undefined ? {} : { jobId: context.jobId },
+                    inputKey: key,
+                    params: input.params,
+                    ...context.agent === undefined ? {} : { agent: context.agent },
+                    inputTimeoutMs: policy.inputTimeoutMs,
+                    signal: inputSignal,
+                    ...context.onProgress === undefined ? {} : { onProgress: context.onProgress },
+                  })
+                } catch (error: unknown) {
+                  assertWithinLimits()
+                  throw error
+                }
+                assertWithinLimits()
+              }
+              try {
+                await request('tasks/update', { taskId: task.taskId, inputResponses }, acknowledgement, meta, signal)
+              } catch (error: unknown) {
+                if (error instanceof ProtocolError) {
+                  throw new McpTaskError('MCP_TASK_SERVER_ERROR', error.message, {
+                    taskId: seed.taskId,
+                    rpcCode: error.code,
+                    cause: error,
+                  })
+                }
+                throw error
+              }
+              for (const [key] of pendingInputs) answered.add(key)
+              consecutiveWorking = 0
+              context.onProgress?.('working')
+            } else {
+              consecutiveWorking += 1
             }
             break
           }
-          case 'working': break
+          case 'working':
+            consecutiveWorking += 1
+            context.onProgress?.('working')
+            break
           /* v8 ignore next -- taskSchema rejects unknown statuses before this closed switch. */
           default: assertNever(task)
         }
       }
     } finally {
       if (!terminal && !stopped) {
-        try {
-          await request('tasks/cancel', { taskId: seed.taskId }, acknowledgement, meta)
-        } catch (error) {
-          report(error)
-        }
+        await cancelRemoteTask(seed.taskId, meta)
       }
     }
   }
 
-  return async () => {
-    stopping = true
-    for (const { controller } of requests.values()) controller.abort()
-    await Promise.all(pending)
-    stopped = true
-    requests.clear()
+  return {
+    async callTool(tool, args, execution, timeoutMs): Promise<McpCallOutcome> {
+      const state: ActiveToolCall = { rawName: tool.name, execution }
+      try {
+        const result = await activeCall.run(state, () => client.callTool(
+          { name: tool.name, arguments: args },
+          { signal: execution.signal, timeout: timeoutMs, toolDefinition: tool },
+        ))
+        return { kind: 'complete', result }
+      } catch (error: unknown) {
+        if (state.promoted !== undefined) {
+          return { kind: 'background', jobId: state.promoted.jobId, taskId: state.promoted.taskId }
+        }
+        // oxlint-disable-next-line typescript/only-throw-error -- Rethrow the exact admission error thrown by ctx.jobs.start.
+        if (state.promotionError !== undefined) throw state.promotionError
+        throw error
+      }
+    },
+    async dispose(): Promise<void> {
+      stopping = true
+      for (const { controller } of requests.values()) controller.abort()
+      for (const driver of backgroundDrivers) driver.abort('dispose')
+      await Promise.all(pending)
+      stopped = true
+      requests.clear()
+    },
   }
 }

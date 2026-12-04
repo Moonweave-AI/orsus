@@ -22,8 +22,8 @@ import type { McpServerState } from '@moonweaveai/dsh-mcp-resources'
 import type { ServerContext } from './server-context.ts'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
 import { createTransport } from './transport.ts'
-import { syncTools } from './tools.ts'
-import { DEFAULT_TASK_POLL_INTERVAL_MS, installTasks, TASKS_EXTENSION } from './tasks.ts'
+import { renderTaskToolResult, syncTools } from './tools.ts'
+import { installTasks, resolveTaskPolicy, TASKS_EXTENSION, type TaskController } from './tasks.ts'
 import type { ToolBridgeOptions, ToolDisposers } from './tools.ts'
 import type { Config } from './index.ts'
 
@@ -163,6 +163,7 @@ export function startConnection(
 ): ConnectionHandle {
   const label = `mcp-client(${config.serverName})`
   const protocol = resolveProtocolPolicy(config, label)
+  const taskPolicy = resolveTaskPolicy(config, label)
   const incompleteDisposalMessage = `${label}: transport closure could not be confirmed during disposal — server shutdown may be incomplete`
   const opts: ToolBridgeOptions = {
     registrationFailure: 'contain',
@@ -321,7 +322,7 @@ export function startConnection(
     let attemptSettled = false
     let closeObserved = false
     let transport: Transport | undefined
-    let stopTasks: (() => Promise<void>) | undefined
+    let taskController: TaskController | undefined
     const hasClosed = (): boolean => closeObserved
     client = generation
     closeClient = closeGeneration
@@ -334,7 +335,7 @@ export function startConnection(
     }
     /** Unattached probes close through their transport; attached clients must also report transport closure. */
     async function closeGeneration(): Promise<boolean> {
-      await stopTasks?.()
+      await taskController?.dispose()
       const attached = generation.transport !== undefined
       try {
         await (attached ? generation.close() : transport?.close())
@@ -347,7 +348,7 @@ export function startConnection(
       if (!isCurrent(generation)) return
       ctx.logger.info(`${label}: tool list changed, re-syncing`)
       try {
-        await enqueueSync(generation)
+        await enqueueSync(generation, taskController === undefined ? opts : { ...opts, taskController })
       } catch (error) {
         if (!disposed) ctx.logger.error(`${label}: tool re-sync failed: ${String(error)}`)
       }
@@ -365,15 +366,25 @@ export function startConnection(
         if (!await closeGeneration()) ctx.logger.error(incompleteDisposalMessage)
         return
       }
-      stopTasks = installTasks(
-        generation, transport, config.taskPollIntervalMs ?? DEFAULT_TASK_POLL_INTERVAL_MS, config.toolCallTimeoutMs,
-        (error) => { ctx.logger.warn(`${label}: task cancellation failed; remote outcome is unknown: ${String(error)}`) })
+      taskController = installTasks({
+        ctx,
+        client: generation,
+        transport,
+        serverName: config.serverName,
+        policy: taskPolicy,
+        requestTimeoutMs: config.toolCallTimeoutMs,
+        renderResult: renderTaskToolResult,
+        reportCancelFailure: (error) => {
+          ctx.logger.warn(`${label}: task cancellation failed; remote outcome is unknown: ${String(error)}`)
+        },
+      })
       const serverText = generation.getInstructions()?.trimEnd() ?? ''
       instructions = serverText ? `### MCP server: ${config.serverName}\n\n${serverText}` : ''
       if (Buffer.byteLength(instructions) > maxInstructionBytes) {
         throw new Error(`${label}: server instructions exceed maxInstructionBytes (${maxInstructionBytes})`)
       }
-      await enqueueSync(generation, startup ? startupOpts : opts)
+      const syncBase = startup ? startupOpts : opts
+      await enqueueSync(generation, { ...syncBase, taskController })
     } catch (error) {
       if (firstAttemptError === undefined) firstAttemptError = error
       lastError = String(error)

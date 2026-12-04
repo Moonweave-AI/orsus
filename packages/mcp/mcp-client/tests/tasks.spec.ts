@@ -7,7 +7,8 @@ import ToolRuntime from '@moonweaveai/dsh-tools'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { apply, Config } from '../src/index.ts'
 import { startConnection, resolveReconnectPolicy } from '../src/connection.ts'
-import { installTasks, TASKS_EXTENSION } from '../src/tasks.ts'
+import { installTasks, resolveTaskPolicy, TASKS_EXTENSION } from '../src/tasks.ts'
+import { renderTaskToolResult } from '../src/tools.ts'
 
 const { mockTransport } = vi.hoisted(() => ({ mockTransport: vi.fn<() => Transport>() }))
 vi.mock('../src/transport.ts', () => ({ createTransport: mockTransport }))
@@ -184,9 +185,21 @@ async function adapter(options: {
       }
     },
   }
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
   const client = new Client({ name: 'tasks-adapter-test', version: '1' })
   vi.spyOn(client, 'getServerCapabilities').mockReturnValue({ extensions: { [TASKS_EXTENSION]: {} } })
-  const stop = installTasks(client, transport, 1, 100, report)
+  const controllerHandle = installTasks({
+    ctx,
+    client,
+    transport,
+    serverName: 'tasks',
+    policy: resolveTaskPolicy({ taskPollIntervalMs: 1 }, 'tasks'),
+    requestTimeoutMs: 100,
+    renderResult: renderTaskToolResult,
+    reportCancelFailure: report,
+  })
+  const stop = () => controllerHandle.dispose()
   onTestFinished(stop)
   const controller = new AbortController()
   await transport.send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {} }, { requestSignal: controller.signal })
