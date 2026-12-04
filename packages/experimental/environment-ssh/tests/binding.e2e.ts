@@ -54,7 +54,14 @@ describe.skipIf(!enabled)('POSIX SSH runtime through the environment binding', (
       await ctx.plugin(RemoteHelperService)
       ctx.remoteHelper.registerConnection('environment', bound.connection)
       expect(ctx.remoteHelper.requireConnection('environment')).toBe(bound.connection)
-      await expect(bound.connection.ready).resolves.toEqual(await direct.ssh.ready)
+      // Each connection starts its own helper process, whose `root` is a fresh temporary directory under `/tmp`.
+      const { root: boundRoot, ...boundHello } = await bound.connection.ready
+      const { root: directRoot, ...directHello } = await direct.ssh.ready
+      expect(boundHello).toEqual(directHello)
+      const rootPrefix = '/tmp/dsh-ssh-'
+      expect(boundRoot.startsWith(rootPrefix)).toBe(true)
+      expect(directRoot.startsWith(rootPrefix)).toBe(true)
+      expect(boundRoot).not.toBe(directRoot)
       expect(bound.connection.ptcLaunch).toEqual(direct.ssh.ptcLaunch)
 
       const request = async (method: string, params: unknown) => ({
