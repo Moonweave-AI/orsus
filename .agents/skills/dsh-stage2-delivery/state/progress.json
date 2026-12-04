@@ -225,10 +225,6 @@
   }
  },
  "inProgress": {
-  "S5-4": {
-   "branch": "s2/S5/S5-4",
-   "started": "2026-12-03"
-  },
   "S1-10-fix-5": {
    "branch": "s2/S1/S1-10-fix-5",
    "started": "2026-12-03"
@@ -239,6 +235,10 @@
   },
   "S3-1": {
    "branch": "s2/S3/S3-1",
+   "started": "2026-12-03"
+  },
+  "S8-1-fix-1": {
+   "branch": "s2/S8/S8-1-fix-1",
    "started": "2026-12-03"
   }
  },
@@ -314,6 +314,15 @@
    "recommended": "allow",
    "blocks": [
     "S2-8"
+   ]
+  },
+  "S5-4": {
+   "condition": "owner decision (same as S1-8); builder edit to scripts/ was refused by the permission check",
+   "evidence": "built on s2/S5/S5-4: 109 tests, 100% coverage, typecheck 5 gates; verify-cordis-catalog and verify-doc-graphs fail until a channels service page, ten link-map rows and a doc-graph service entry exist",
+   "needed": "Owner allows registration lines in scripts/gen-cordis-catalog.ts and scripts/gen-doc-graphs.ts for channels",
+   "recommended": "allow",
+   "blocks": [
+    "S5-5"
    ]
   }
  },
@@ -768,6 +777,11 @@
    "date": "2026-12-03",
    "event": "D12 review of S8-1 rejected it: 8 blocking, 4 non-blocking",
    "detail": "S8-1-fix-1 queued on s2/S8/S8-1-fix-1 (S8-1 + integration + S4-1); review at agy/reviews/review-S8-1.findings.md; starts at the next free lane-B slot"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S5-4 built; held",
+   "detail": "registration lines in scripts/ needed (permission check refused the builder); email needs an IMAP/SMTP dependency decision; owner trust stays untrusted until duty changes"
   }
  ]
 }
