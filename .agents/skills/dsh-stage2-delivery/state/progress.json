@@ -422,17 +422,17 @@
   "S3-4": {
    "branch": "s2/S3/S3-4",
    "merged": "2026-12-04"
-  }
- },
- "inProgress": {
-  "G-S1-fix-4": {
-   "branch": "s2/G/G-S1-fix-4",
-   "started": "2026-12-04"
   },
   "S8-5": {
    "branch": "s2/S8/S8-5",
-   "started": "2026-12-04"
+   "merged": "2026-12-04"
   },
+  "G-S1-fix-4": {
+   "branch": "s2/G/G-S1-fix-4",
+   "merged": "2026-12-04"
+  }
+ },
+ "inProgress": {
   "S0-1-snapshots-fix-4": {
    "branch": "s2/S0/S0-1-snapshots-fix-4",
    "started": "2026-12-04"
@@ -1382,6 +1382,11 @@
    "date": "2026-12-04",
    "event": "G-S1",
    "detail": "verification pass: install, build:artifacts, build:check, lint, duplication pass; 78 files / 1054 S1 tests pass with coverage; doc-sync 7 failures: client catalog, persistence formats, subsystem index (bench, evidence, verify, scholar) and verify README Dev Note heading fixed on integration; persistence catalog already current there; CLI help and two doc spec timeouts were load (reran clean)"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "S8-4",
+   "detail": "Lead accepted placement: span and metric channels in packages/telemetry/otel; GenAI plugin as packages/experimental/otel-genai because it reads experimental environment and egress packages and release packages may not depend on experimental ones"
   }
  ]
 }
