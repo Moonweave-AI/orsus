@@ -11842,6 +11842,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the canonical absolute directory, committed before fulfillment. A notice failure is warned; the next request still receives the committed directory.',
         throws: ['when the requested path is not an existing directory.'],
       },
+      {
+        signature: 'registerAgentDirectory(provider: (agent: Agent) => string | undefined): () => void',
+        description: 'Name another directory in the model context for Agents whose tools run outside the Host, for example in an isolated environment. The Session record still holds the Host directory.',
+        parameters: [{ name: 'provider', description: 'returns the directory to name for an Agent, or undefined to name the Host directory. The first provider that returns a directory wins.' }],
+        returns: 'the disposer that removes the provider.',
+      },
     ],
   },
   {
@@ -12445,8 +12451,8 @@ export const EVENT_API: readonly EventApiEntry[] = [
     name: 'autonomy/untrusted-send-drafted',
     mode: 'emit',
     signature: '\'autonomy/untrusted-send-drafted\'(residentId: ResidentId, sessionId: string, toolName: string): void',
-    summary: 'A resident turn that carried untrusted input attempted an external send and the call was stored as an inbox draft without running.',
-    description: 'A resident turn that carried untrusted input attempted an external send and the call was stored as an inbox draft without running. Observers must not block: the tool denial does not wait for them.',
+    summary: 'A resident turn that carried untrusted input attempted an external send and the call was stored as an inbox draft or held as an inbox approval without running.',
+    description: 'A resident turn that carried untrusted input attempted an external send and the call was stored as an inbox draft or held as an inbox approval without running. Observers must not block: the tool denial does not wait for them.',
     parameters: [{ name: 'residentId', description: 'resident that attempted the send.' }, { name: 'sessionId', description: 'calling Session id.' }, { name: 'toolName', description: 'the drafted external-send tool.' }],
   },
   {

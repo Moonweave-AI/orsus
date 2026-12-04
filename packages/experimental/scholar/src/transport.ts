@@ -6,6 +6,7 @@
  * @module @moonweaveai/dsh-experimental-scholar/transport
  */
 
+import { readBoundedBody } from './body.ts'
 import { ScholarError } from './errors.ts'
 import type { ScholarHttpRequest, ScholarHttpResponse, ScholarTransport } from './types.ts'
 
@@ -59,31 +60,7 @@ async function readResponse(
   request: ScholarHttpRequest,
   caller: AbortSignal | undefined,
 ): Promise<ScholarHttpResponse> {
-  const declared = Number(response.headers.get('content-length'))
-  if (declared > request.maxBytes) {
-    await response.body?.cancel()
-    throw tooLarge(request)
-  }
-  const chunks: Uint8Array[] = []
-  let total = 0
-  try {
-    if (response.body !== null) {
-      for await (const chunk of response.body) {
-        total += chunk.byteLength
-        if (total > request.maxBytes) throw tooLarge(request)
-        chunks.push(chunk)
-      }
-    }
-  } catch (error: unknown) {
-    if (error instanceof ScholarError) throw error
-    throw failure(error, request, caller)
-  }
-  const body = new Uint8Array(total)
-  let offset = 0
-  for (const chunk of chunks) {
-    body.set(chunk, offset)
-    offset += chunk.byteLength
-  }
+  const body = await readBoundedBody(response, request.maxBytes, () => tooLarge(request), error => failure(error, request, caller))
   return { status: response.status, headers: Object.fromEntries(response.headers), body }
 }
 

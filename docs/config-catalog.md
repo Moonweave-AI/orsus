@@ -2035,6 +2035,14 @@ export interface Config {
   user: string
   /** In-container workspace path. */
   workspacePath: string
+  /**
+   * Mount a named volume of the environment at `workspaceVolumePath` so the workspace is writable over the read-only
+   * root; a request volume for that path replaces it. The volume lives with the environment: kept on suspend,
+   * removed when the environment is destroyed without keeping its volumes.
+   */
+  workspaceVolume: boolean
+  /** In-container mount path of the default workspace volume. */
+  workspaceVolumePath: string
   /** In-image helper path. */
   helperPath: string
   /** In-image helper SHA-256 file path. */

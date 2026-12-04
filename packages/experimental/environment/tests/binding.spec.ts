@@ -152,14 +152,16 @@ describe('environment binding', () => {
   })
 
   it.each([
-    ['own', { kind: 'session', id: 's1' }],
-    ['ephemeral', { kind: 'session', id: 's1' }],
-    ['project', { kind: 'project', id: expect.stringMatching(/^[0-9a-f]{32}$/u) }],
-  ] as const)('binds %s mode to an isolated environment owned by %j', async (mode, owner) => {
+    ['own', 'session', 's1'],
+    ['ephemeral', 'session', 's1'],
+    ['project', 'project', undefined],
+  ] as const)('binds %s mode to an isolated environment owned by a %s', async (mode, kind, id) => {
     await mount({ mode })
     const { agent, events } = fakeAgent('s1')
     await created(agent)
-    expect(events[0]?.data).toMatchObject({ mode, provider: 'docker', isolation: 'container', os: 'linux', workspacePath: '/workspace', display: 'available', owner, egress: { posture: 'balanced', allow: 0, deny: 0 } })
+    expect(events[0]?.data).toMatchObject({ mode, provider: 'docker', isolation: 'container', os: 'linux', workspacePath: '/workspace', display: 'available', egress: { posture: 'balanced', allow: 0, deny: 0 } })
+    expect(events[0]?.data).toHaveProperty('owner.kind', kind)
+    expect(events[0]?.data).toHaveProperty('owner.id', id ?? expect.stringMatching(/^[0-9a-f]{32}$/u))
   })
 
   it('reuses the owned environment and uses the resident as owner', async () => {
@@ -387,7 +389,9 @@ describe('environment binding', () => {
       fakes[missing] = false
       const bindings = await mount({ mode: 'none' })
       const { agent, events } = fakeAgent('s1')
-      await expect(bindings.bind(agent, { mode: 'ephemeral' }, { source: 'command' })).rejects.toMatchObject({ code: 'ENVIRONMENT_INVALID_STATE', message: expect.stringContaining(message) })
+      const refused = bindings.bind(agent, { mode: 'ephemeral' }, { source: 'command' })
+      await expect(refused).rejects.toMatchObject({ code: 'ENVIRONMENT_INVALID_STATE' })
+      await expect(refused).rejects.toThrow(message)
       expect(events).toEqual([])
       expect(ctx.environments.list().map(record => record.state)).toEqual(['destroyed'])
     })

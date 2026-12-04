@@ -12,7 +12,7 @@ Changes are local to one Session. Relative filesystem operations, newly started 
 
 ## Model context
 
-The initial value and subsequent current values reach the model as required user-context snapshots, even when optional runtime context is disabled. Each committed change attempts to queue a notice through the ordinary Agent inbox; cancellation or disposal can discard notices before request admission. The directory event survives, and the next admitted request receives the current value. Directory context never enters the system prompt. [`working_directory`](../../packages/session/tool-working-directory/README.md) exposes one optional `cd` argument.
+The initial value and subsequent current values reach the model as required user-context snapshots, even when optional runtime context is disabled. Each committed change attempts to queue a notice through the ordinary Agent inbox; cancellation or disposal can discard notices before request admission. The directory event survives, and the next admitted request receives the current value. For an Agent whose tools run in an isolated environment, a provider registered with `registerAgentDirectory` names the environment directory instead of the Host directory. Directory context never enters the system prompt. [`working_directory`](../../packages/session/tool-working-directory/README.md) exposes one optional `cd` argument.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -56,6 +56,15 @@ ensure(agent: Agent, signal?: AbortSignal): Promise<string>
  * @throws when the requested path is not an existing directory.
  */
 set(agent: Agent, path: string, signal?: AbortSignal): Promise<string>
+
+/**
+ * Name another directory in the model context for Agents whose tools run outside the Host, for example in an
+ * isolated environment. The Session record still holds the Host directory.
+ * @param provider - returns the directory to name for an Agent, or undefined to name the Host directory.
+ *   The first provider that returns a directory wins.
+ * @returns the disposer that removes the provider.
+ */
+registerAgentDirectory(provider: (agent: Agent) => string | undefined): () => void
 ```
 
 Types: [Agent](core.md) · [Session](session.md)

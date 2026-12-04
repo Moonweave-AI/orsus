@@ -72,10 +72,24 @@ describe('TerminalController', () => {
   it('spawns terminals through the subprocess provider of the Agent preset when one is mounted', async () => {
     const { ctx, controller, agent, subprocess } = fixture({ shell: undefined })
     const own = { terminalEnvironment: vi.fn(async (): Promise<SubprocessTerminalEnvironment> => ({ platform: 'posix', defaultShell: '/bin/sh' })), resolveExecutable: vi.fn(async (path: string) => path), spawnTerminal: subprocess.spawnTerminal }
-    ctx.provide('agentPresets', { serviceFor: vi.fn(() => own) } as never)
+    ctx.provide('agentPresets', { serviceFor: vi.fn((_agent: unknown, name: string) => name === 'subprocess' ? own : undefined) } as never)
     await controller.create(agent, request, signal())
     expect(own.terminalEnvironment).toHaveBeenCalled()
     expect(subprocess.terminalEnvironment).not.toHaveBeenCalled()
+  })
+
+  it('reads the working directory and sandbox policy of the Agent preset when one is mounted', async () => {
+    const { ctx, controller, agent, subprocess, workingDirectory, sandboxPolicy } = fixture({ shell: undefined })
+    const own = {
+      workingDirectory: { get: vi.fn(() => '/environment/workspace'), ensure: vi.fn(async () => '/environment/workspace') },
+      sandboxPolicy: { ...sandboxPolicy },
+    }
+    ctx.provide('agentPresets', { serviceFor: vi.fn((_agent: unknown, name: string) => name === 'subprocess' ? subprocess : own[name as keyof typeof own]) } as never)
+    expect(controller.environment(agent, signal())).toMatchObject({ cwd: '/environment/workspace' })
+    await controller.create(agent, request, signal())
+    expect(subprocess.spawnTerminal).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/environment/workspace' }))
+    expect(workingDirectory.get).not.toHaveBeenCalled()
+    expect(workingDirectory.ensure).not.toHaveBeenCalled()
   })
 
   it('creates the environment default shell and keeps an existing identity when that default changes', async () => {

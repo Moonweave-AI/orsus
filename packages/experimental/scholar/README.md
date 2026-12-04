@@ -1,5 +1,5 @@
 ---
-description: "Polite-pool scholarly metadata client for ten sources with per-source rate limits, backoff, a scholar_cache storage domain, ctx.scholar, and an MCP stdio server."
+description: "Polite-pool scholarly metadata client for ten sources with per-source rate limits, backoff, a scholar_cache storage domain, ctx.scholar, an MCP stdio server, and an approval-gated Zotero Web API connector, ctx.zotero."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Searches and looks up scholarly records in OpenAlex, Semantic Scholar, Crossref, arXiv, Europe PMC, PubMed, OpenReview, DBLP, Hugging Face papers, and Unpaywall through one normalized record. Each source has its own request spacing, retries on `429` and `503` honor `Retry-After`, and responses are cached in the `scholar_cache` storage domain. The same operations run as `ctx.scholar` and as an MCP stdio server that an environment can launch. Choose it when agents need citable metadata, open-access locations, or arXiv source archives without API keys.
+Searches and looks up scholarly records in OpenAlex, Semantic Scholar, Crossref, arXiv, Europe PMC, PubMed, OpenReview, DBLP, Hugging Face papers, and Unpaywall through one normalized record. Each source has its own request spacing, retries on `429` and `503` honor `Retry-After`, and responses are cached in the `scholar_cache` storage domain. The same operations run as `ctx.scholar` and as an MCP stdio server that an environment can launch. Choose it when agents need citable metadata, open-access locations, or arXiv source archives without API keys. A second plugin, `@moonweaveai/dsh-experimental-scholar/zotero`, reads one Zotero library with incremental sync and changes it only after a person approves the exact content.
 
 ## Table of Contents
 
@@ -81,6 +81,43 @@ const location = await ctx.scholar.openAccess({ doi: '10.1000/example' })
 
 The server reads its configuration from `DSH_SCHOLAR_MCP_CONFIG`, a JSON object checked by the same `Config`. The `mcp-client` entry treats `env` values as secrets.
 
+### Connecting a Zotero library
+
+Load the second plugin to read and change one Zotero library through the Zotero Web API v3. It needs `credentials` and `tools`, and declares its tools to `autonomy` when that is mounted. The API key stays in the credential store under the reference named by `apiKeyRef`; the plugin resolves it on every request and sends it only in the `Zotero-API-Key` header.
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-scholar/zotero'
+  config:
+    libraryType: user
+    libraryId: 123456
+    apiKeyRef: ZOTERO_API_KEY
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `libraryType`, `libraryId` | `user`, none, required | The user or group library to use. |
+| `apiKeyRef` | none, required | Credential reference name that holds the API key. |
+| `baseUrl` | `https://api.zotero.org` | Origin of the API: `https`, or `http` for a loopback host; no path or credentials. |
+| `pageSize`, `maxResults` | `50`, `500` | Objects per request (at most 100) and per read call. |
+| `minIntervalMs` | `200` | Minimum spacing between requests. |
+| `requestTimeoutMs`, `maxResponseBytes` | `30000`, 5 MiB | Per-request limits. |
+| `maxRetries`, `baseBackoffMs`, `maxBackoffMs` | `3`, `1000`, `60000` | Retry policy for `429` and `503`; also the longest `Backoff` the service waits for. |
+| `maxWriteChars` | `20000` | Longest write the approval view can show in full. |
+
+A read follows `Total-Results` pagination up to the limit and reports `truncated` when more exists. `changes({ since })` sends `If-Modified-Since-Version`, so an unchanged library costs one request, and otherwise returns the changed items and collections, the deleted keys, and the `version` to pass next time; it does not advance past a truncated read. A `Backoff` header holds every later request, and `Retry-After` on `429` or `503` is waited for within the retry budget. Attachment results are metadata only.
+
+Every write is a `publish`-class action. `zotero_write` asks a person to approve the exact content, and `ctx.zotero.write` refuses a write whose content digest the gate did not record for that call, before it reads the credential or sends a request. Each approval covers one write. A create carries an idempotency token that its retries repeat; an update carries the item version it read and fails with `ZOTERO_CONFLICT` when the item changed since.
+
+```ts
+import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-experimental-scholar/zotero'
+
+declare const ctx: Context
+
+const changes = await ctx.zotero.changes({ since: 42 })
+const next = changes.truncated ? 42 : changes.version
+```
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -94,6 +131,7 @@ Each source has an adapter that builds URLs and parses the response with zod int
 | [`src/service.ts`](src/service.ts) | `ctx.scholar`: operations, cache use, cutoff |
 | [`src/fetcher.ts`](src/fetcher.ts) | Per-source gate, retry, `User-Agent` |
 | [`src/transport.ts`](src/transport.ts) | Fetch-based transport with limits |
+| [`src/zotero.ts`](src/zotero.ts), [`src/zotero/`](src/zotero/) | Zotero plugin: client, pagination and sync, write approval, parsing, tools |
 | [`src/cache.ts`](src/cache.ts), [`src/schema.ts`](src/schema.ts) | Response cache and `scholar_cache` domain |
 | [`src/sources/`](src/sources/) | One adapter per source |
 | [`src/mcp-server.ts`](src/mcp-server.ts) | MCP stdio server |
@@ -105,7 +143,7 @@ Each source has an adapter that builds URLs and parses the response with zod int
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [Scholar subsystem](../../../docs/subsystems/scholar.md): sources, record fields, rate limits, cache, errors, and the generated `ctx.scholar` Cordis API reference.
+- [Scholar subsystem](../../../docs/subsystems/scholar.md): sources, record fields, rate limits, cache, the Zotero connector, errors, and the generated `ctx.scholar` and `ctx.zotero` Cordis API references.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -114,7 +152,7 @@ Each source has an adapter that builds URLs and parses the response with zod int
 
 #### What the model sees
 
-The plugin registers no prompt text and no model tools. When an MCP server entry launches `lib/mcp-server.js`, the model sees four read-only tools named `mcp__<serverName>__scholar_search`, `scholar_lookup`, `scholar_open_access`, and `scholar_daily_papers`. Failures return `<code>: <message>` without credentials or Host paths.
+The scholar plugin registers no prompt text and no model tools. When an MCP server entry launches `lib/mcp-server.js`, the model sees four read-only tools named `mcp__<serverName>__scholar_search`, `scholar_lookup`, `scholar_open_access`, and `scholar_daily_papers`. Failures return `<code>: <message>` without credentials or Host paths.
 
 #### Token effect
 
@@ -124,11 +162,30 @@ None from the plugin. Each MCP tool adds its schema to the tool list once the se
 
 The plugin appends or modifies no system prompt or prior Session messages. Adding the MCP server changes the tool list, as any MCP server does.
 
+### Zotero tools
+
+#### What the model sees
+
+The Zotero plugin registers `zotero_read` and `zotero_write`. `zotero_read` takes an `action` (`collections`, `items`, `item`, `children`, or `changes`) and returns one line per collection or item with its key, type, version, title, creators, date, DOI, tags, and attachment metadata; every result begins with a label that says the content is untrusted library content. `zotero_write` takes an `action` (`add_item`, `add_note`, or `update_item`) and runs only after a person approves the exact content shown; the result is one confirmation line with the item key and library version. A denial, an invalid argument, a stale version, or a missing approval service reaches the model as `<code>: <message>` and changes nothing. Failures never contain the API key or the request URL.
+
+#### Token effect
+
+The two tool descriptions cost a fixed amount per request while the plugin is mounted. A read adds at most `maxResults` short lines, and a write call adds its arguments and one short result.
+
+#### KV Cache effect
+
+Unchanged tool descriptions keep their request prefix. Results append after earlier history.
+
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
 
 - **No API keys.** Only anonymous polite-pool access is supported; sources that need a key are not reachable.
+- **Zotero is not served over MCP.** The API key must stay in the Host, so `ctx.zotero` and its tools exist only in a Host that mounts the plugin.
+- **One library per plugin entry.** Load the plugin once per library.
+- **No file transfer and no deletion.** The connector reads attachment metadata only and cannot upload, download, or delete.
+- **Writes cover three actions.** `add_item`, `add_note`, and `update_item`; item types and fields the library schema rejects fail with `ZOTERO_WRITE_REJECTED`.
+- **The caller stores the sync cursor.** `changes` returns the next `version`; the service keeps none.
 - **No archive download over MCP.** `arxivSource` returns bytes through `ctx.scholar` only.
 - **PubMed records have no abstract.** The summary endpoint carries none.
 - **DBLP has no lookup.** Only search is available.

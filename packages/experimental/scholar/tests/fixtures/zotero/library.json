@@ -1,0 +1,1373 @@
+{
+  "library": {
+    "type": "user",
+    "id": 12345
+  },
+  "recordedAgainst": "Zotero Web API v3 response format; hand-assembled library of five items, three collections and two children",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/collections",
+        "query": {
+          "limit": "2",
+          "start": "0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json",
+          "total-results": "3"
+        },
+        "body": [
+          {
+            "key": "KAAA2222",
+            "version": 36,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "meta": {
+              "numCollections": 1,
+              "numItems": 2
+            },
+            "data": {
+              "key": "KAAA2222",
+              "version": 36,
+              "name": "Transformers",
+              "parentCollection": false,
+              "relations": {}
+            }
+          },
+          {
+            "key": "KBBB3333",
+            "version": 35,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "meta": {
+              "numCollections": 0,
+              "numItems": 1
+            },
+            "data": {
+              "key": "KBBB3333",
+              "version": 35,
+              "name": "Language models",
+              "parentCollection": false,
+              "relations": {}
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/collections",
+        "query": {
+          "limit": "2",
+          "start": "2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json",
+          "total-results": "3"
+        },
+        "body": [
+          {
+            "key": "KCCC4444",
+            "version": 34,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "meta": {
+              "numCollections": 0,
+              "numItems": 0
+            },
+            "data": {
+              "key": "KCCC4444",
+              "version": 34,
+              "name": "Sub topic",
+              "parentCollection": "KAAA2222",
+              "relations": {}
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/collections/KAAA2222/collections",
+        "query": {
+          "limit": "2",
+          "start": "0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json",
+          "total-results": "1"
+        },
+        "body": [
+          {
+            "key": "KCCC4444",
+            "version": 34,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "meta": {
+              "numCollections": 0,
+              "numItems": 0
+            },
+            "data": {
+              "key": "KCCC4444",
+              "version": 34,
+              "name": "Sub topic",
+              "parentCollection": "KAAA2222",
+              "relations": {}
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/items/top",
+        "query": {
+          "limit": "2",
+          "start": "0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json",
+          "total-results": "3"
+        },
+        "body": [
+          {
+            "key": "PAPR2222",
+            "version": 41,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "data": {
+              "key": "PAPR2222",
+              "version": 41,
+              "itemType": "journalArticle",
+              "title": "Attention Is All You Need",
+              "creators": [
+                {
+                  "creatorType": "author",
+                  "firstName": "Ashish",
+                  "lastName": "Vaswani"
+                },
+                {
+                  "creatorType": "author",
+                  "firstName": "Noam",
+                  "lastName": "Shazeer"
+                }
+              ],
+              "abstractNote": "The dominant sequence transduction models are based on complex recurrent networks.",
+              "date": "2017",
+              "DOI": "10.48550/arXiv.1706.03762",
+              "url": "",
+              "tags": [
+                {
+                  "tag": "transformers",
+                  "type": 1
+                }
+              ],
+              "collections": [
+                "KAAA2222"
+              ],
+              "relations": {},
+              "dateAdded": "2026-01-02T03:04:05Z",
+              "dateModified": "2026-02-03T04:05:06Z"
+            },
+            "meta": {
+              "numChildren": 2,
+              "creatorSummary": "x"
+            }
+          },
+          {
+            "key": "PAPR3333",
+            "version": 40,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "data": {
+              "key": "PAPR3333",
+              "version": 40,
+              "itemType": "preprint",
+              "title": "BERT:  Pre-training of Deep\nBidirectional Transformers",
+              "creators": [
+                {
+                  "creatorType": "author",
+                  "firstName": "Jacob",
+                  "lastName": "Devlin"
+                },
+                {
+                  "creatorType": "author",
+                  "name": "Google AI Language"
+                }
+              ],
+              "abstractNote": "We introduce BERT.",
+              "date": "2018-10-11",
+              "url": "https://arxiv.org/abs/1810.04805",
+              "tags": [
+                {
+                  "tag": "nlp",
+                  "type": 1
+                },
+                {
+                  "tag": "transformers",
+                  "type": 0
+                }
+              ],
+              "collections": [
+                "KAAA2222",
+                "KBBB3333"
+              ],
+              "relations": {},
+              "dateAdded": "2026-01-03T00:00:00Z",
+              "dateModified": "2026-01-03T00:00:00Z"
+            },
+            "meta": {
+              "numChildren": 0,
+              "creatorSummary": "x"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/items/top",
+        "query": {
+          "limit": "2",
+          "start": "2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json",
+          "total-results": "3"
+        },
+        "body": [
+          {
+            "key": "PAPR4444",
+            "version": 38,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "data": {
+              "key": "PAPR4444",
+              "version": 38,
+              "itemType": "book",
+              "title": "Deep Learning",
+              "creators": [
+                {
+                  "creatorType": "author",
+                  "name": "Goodfellow et al."
+                },
+                {
+                  "creatorType": "editor",
+                  "firstName": "",
+                  "lastName": ""
+                }
+              ],
+              "date": "2016",
+              "tags": [],
+              "collections": [],
+              "relations": {}
+            },
+            "meta": {
+              "numChildren": 0,
+              "creatorSummary": "x"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/items/top",
+        "query": {
+          "limit": "1",
+          "start": "0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json",
+          "total-results": "3"
+        },
+        "body": [
+          {
+            "key": "PAPR2222",
+            "version": 41,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "data": {
+              "key": "PAPR2222",
+              "version": 41,
+              "itemType": "journalArticle",
+              "title": "Attention Is All You Need",
+              "creators": [
+                {
+                  "creatorType": "author",
+                  "firstName": "Ashish",
+                  "lastName": "Vaswani"
+                },
+                {
+                  "creatorType": "author",
+                  "firstName": "Noam",
+                  "lastName": "Shazeer"
+                }
+              ],
+              "abstractNote": "The dominant sequence transduction models are based on complex recurrent networks.",
+              "date": "2017",
+              "DOI": "10.48550/arXiv.1706.03762",
+              "url": "",
+              "tags": [
+                {
+                  "tag": "transformers",
+                  "type": 1
+                }
+              ],
+              "collections": [
+                "KAAA2222"
+              ],
+              "relations": {},
+              "dateAdded": "2026-01-02T03:04:05Z",
+              "dateModified": "2026-02-03T04:05:06Z"
+            },
+            "meta": {
+              "numChildren": 2,
+              "creatorSummary": "x"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/items",
+        "query": {
+          "limit": "2",
+          "start": "0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json",
+          "total-results": "5"
+        },
+        "body": [
+          {
+            "key": "PAPR2222",
+            "version": 41,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "data": {
+              "key": "PAPR2222",
+              "version": 41,
+              "itemType": "journalArticle",
+              "title": "Attention Is All You Need",
+              "creators": [
+                {
+                  "creatorType": "author",
+                  "firstName": "Ashish",
+                  "lastName": "Vaswani"
+                },
+                {
+                  "creatorType": "author",
+                  "firstName": "Noam",
+                  "lastName": "Shazeer"
+                }
+              ],
+              "abstractNote": "The dominant sequence transduction models are based on complex recurrent networks.",
+              "date": "2017",
+              "DOI": "10.48550/arXiv.1706.03762",
+              "url": "",
+              "tags": [
+                {
+                  "tag": "transformers",
+                  "type": 1
+                }
+              ],
+              "collections": [
+                "KAAA2222"
+              ],
+              "relations": {},
+              "dateAdded": "2026-01-02T03:04:05Z",
+              "dateModified": "2026-02-03T04:05:06Z"
+            },
+            "meta": {
+              "numChildren": 2,
+              "creatorSummary": "x"
+            }
+          },
+          {
+            "key": "PAPR3333",
+            "version": 40,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "data": {
+              "key": "PAPR3333",
+              "version": 40,
+              "itemType": "preprint",
+              "title": "BERT:  Pre-training of Deep\nBidirectional Transformers",
+              "creators": [
+                {
+                  "creatorType": "author",
+                  "firstName": "Jacob",
+                  "lastName": "Devlin"
+                },
+                {
+                  "creatorType": "author",
+                  "name": "Google AI Language"
+                }
+              ],
+              "abstractNote": "We introduce BERT.",
+              "date": "2018-10-11",
+              "url": "https://arxiv.org/abs/1810.04805",
+              "tags": [
+                {
+                  "tag": "nlp",
+                  "type": 1
+                },
+                {
+                  "tag": "transformers",
+                  "type": 0
+                }
+              ],
+              "collections": [
+                "KAAA2222",
+                "KBBB3333"
+              ],
+              "relations": {},
+              "dateAdded": "2026-01-03T00:00:00Z",
+              "dateModified": "2026-01-03T00:00:00Z"
+            },
+            "meta": {
+              "numChildren": 0,
+              "creatorSummary": "x"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/collections/KAAA2222/items/top",
+        "query": {
+          "limit": "2",
+          "start": "0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json",
+          "total-results": "2"
+        },
+        "body": [
+          {
+            "key": "PAPR2222",
+            "version": 41,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "data": {
+              "key": "PAPR2222",
+              "version": 41,
+              "itemType": "journalArticle",
+              "title": "Attention Is All You Need",
+              "creators": [
+                {
+                  "creatorType": "author",
+                  "firstName": "Ashish",
+                  "lastName": "Vaswani"
+                },
+                {
+                  "creatorType": "author",
+                  "firstName": "Noam",
+                  "lastName": "Shazeer"
+                }
+              ],
+              "abstractNote": "The dominant sequence transduction models are based on complex recurrent networks.",
+              "date": "2017",
+              "DOI": "10.48550/arXiv.1706.03762",
+              "url": "",
+              "tags": [
+                {
+                  "tag": "transformers",
+                  "type": 1
+                }
+              ],
+              "collections": [
+                "KAAA2222"
+              ],
+              "relations": {},
+              "dateAdded": "2026-01-02T03:04:05Z",
+              "dateModified": "2026-02-03T04:05:06Z"
+            },
+            "meta": {
+              "numChildren": 2,
+              "creatorSummary": "x"
+            }
+          },
+          {
+            "key": "PAPR3333",
+            "version": 40,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "data": {
+              "key": "PAPR3333",
+              "version": 40,
+              "itemType": "preprint",
+              "title": "BERT:  Pre-training of Deep\nBidirectional Transformers",
+              "creators": [
+                {
+                  "creatorType": "author",
+                  "firstName": "Jacob",
+                  "lastName": "Devlin"
+                },
+                {
+                  "creatorType": "author",
+                  "name": "Google AI Language"
+                }
+              ],
+              "abstractNote": "We introduce BERT.",
+              "date": "2018-10-11",
+              "url": "https://arxiv.org/abs/1810.04805",
+              "tags": [
+                {
+                  "tag": "nlp",
+                  "type": 1
+                },
+                {
+                  "tag": "transformers",
+                  "type": 0
+                }
+              ],
+              "collections": [
+                "KAAA2222",
+                "KBBB3333"
+              ],
+              "relations": {},
+              "dateAdded": "2026-01-03T00:00:00Z",
+              "dateModified": "2026-01-03T00:00:00Z"
+            },
+            "meta": {
+              "numChildren": 0,
+              "creatorSummary": "x"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/items/top",
+        "query": {
+          "limit": "2",
+          "start": "0",
+          "q": "attention",
+          "tag": "transformers",
+          "itemType": "journalArticle"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json",
+          "total-results": "1"
+        },
+        "body": [
+          {
+            "key": "PAPR2222",
+            "version": 41,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "data": {
+              "key": "PAPR2222",
+              "version": 41,
+              "itemType": "journalArticle",
+              "title": "Attention Is All You Need",
+              "creators": [
+                {
+                  "creatorType": "author",
+                  "firstName": "Ashish",
+                  "lastName": "Vaswani"
+                },
+                {
+                  "creatorType": "author",
+                  "firstName": "Noam",
+                  "lastName": "Shazeer"
+                }
+              ],
+              "abstractNote": "The dominant sequence transduction models are based on complex recurrent networks.",
+              "date": "2017",
+              "DOI": "10.48550/arXiv.1706.03762",
+              "url": "",
+              "tags": [
+                {
+                  "tag": "transformers",
+                  "type": 1
+                }
+              ],
+              "collections": [
+                "KAAA2222"
+              ],
+              "relations": {},
+              "dateAdded": "2026-01-02T03:04:05Z",
+              "dateModified": "2026-02-03T04:05:06Z"
+            },
+            "meta": {
+              "numChildren": 2,
+              "creatorSummary": "x"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/items/PAPR2222",
+        "query": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json"
+        },
+        "body": {
+          "key": "PAPR2222",
+          "version": 41,
+          "library": {
+            "type": "user",
+            "id": 12345,
+            "name": "owner"
+          },
+          "links": {},
+          "data": {
+            "key": "PAPR2222",
+            "version": 41,
+            "itemType": "journalArticle",
+            "title": "Attention Is All You Need",
+            "creators": [
+              {
+                "creatorType": "author",
+                "firstName": "Ashish",
+                "lastName": "Vaswani"
+              },
+              {
+                "creatorType": "author",
+                "firstName": "Noam",
+                "lastName": "Shazeer"
+              }
+            ],
+            "abstractNote": "The dominant sequence transduction models are based on complex recurrent networks.",
+            "date": "2017",
+            "DOI": "10.48550/arXiv.1706.03762",
+            "url": "",
+            "tags": [
+              {
+                "tag": "transformers",
+                "type": 1
+              }
+            ],
+            "collections": [
+              "KAAA2222"
+            ],
+            "relations": {},
+            "dateAdded": "2026-01-02T03:04:05Z",
+            "dateModified": "2026-02-03T04:05:06Z"
+          },
+          "meta": {
+            "numChildren": 2,
+            "creatorSummary": "x"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/items/PAPR2222/children",
+        "query": {
+          "limit": "2",
+          "start": "0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json",
+          "total-results": "2"
+        },
+        "body": [
+          {
+            "key": "ATCH2222",
+            "version": 39,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "data": {
+              "key": "ATCH2222",
+              "version": 39,
+              "itemType": "attachment",
+              "parentItem": "PAPR2222",
+              "linkMode": "linked_file",
+              "title": "Full Text PDF",
+              "contentType": "application/pdf",
+              "filename": "Vaswani - 2017.pdf",
+              "md5": "d41d8cd98f00b204e9800998ecf8427e",
+              "path": "/Users/someone/Zotero/Vaswani - 2017.pdf",
+              "tags": [],
+              "relations": {}
+            }
+          },
+          {
+            "key": "NTTE2222",
+            "version": 37,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "data": {
+              "key": "NTTE2222",
+              "version": 37,
+              "itemType": "note",
+              "parentItem": "PAPR2222",
+              "note": "<p>Key idea: <b>self-attention</b> replaces recurrence.</p>",
+              "tags": [],
+              "relations": {}
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/items",
+        "query": {
+          "since": "42",
+          "limit": "2",
+          "start": "0"
+        },
+        "headers": {
+          "if-modified-since-version": "42"
+        }
+      },
+      "response": {
+        "status": 304,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/items",
+        "query": {
+          "since": "30",
+          "limit": "2",
+          "start": "0"
+        },
+        "headers": {
+          "if-modified-since-version": "30"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json",
+          "total-results": "2"
+        },
+        "body": [
+          {
+            "key": "PAPR2222",
+            "version": 41,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "data": {
+              "key": "PAPR2222",
+              "version": 41,
+              "itemType": "journalArticle",
+              "title": "Attention Is All You Need",
+              "creators": [
+                {
+                  "creatorType": "author",
+                  "firstName": "Ashish",
+                  "lastName": "Vaswani"
+                },
+                {
+                  "creatorType": "author",
+                  "firstName": "Noam",
+                  "lastName": "Shazeer"
+                }
+              ],
+              "abstractNote": "The dominant sequence transduction models are based on complex recurrent networks.",
+              "date": "2017",
+              "DOI": "10.48550/arXiv.1706.03762",
+              "url": "",
+              "tags": [
+                {
+                  "tag": "transformers",
+                  "type": 1
+                }
+              ],
+              "collections": [
+                "KAAA2222"
+              ],
+              "relations": {},
+              "dateAdded": "2026-01-02T03:04:05Z",
+              "dateModified": "2026-02-03T04:05:06Z"
+            },
+            "meta": {
+              "numChildren": 2,
+              "creatorSummary": "x"
+            }
+          },
+          {
+            "key": "PAPR3333",
+            "version": 40,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "data": {
+              "key": "PAPR3333",
+              "version": 40,
+              "itemType": "preprint",
+              "title": "BERT:  Pre-training of Deep\nBidirectional Transformers",
+              "creators": [
+                {
+                  "creatorType": "author",
+                  "firstName": "Jacob",
+                  "lastName": "Devlin"
+                },
+                {
+                  "creatorType": "author",
+                  "name": "Google AI Language"
+                }
+              ],
+              "abstractNote": "We introduce BERT.",
+              "date": "2018-10-11",
+              "url": "https://arxiv.org/abs/1810.04805",
+              "tags": [
+                {
+                  "tag": "nlp",
+                  "type": 1
+                },
+                {
+                  "tag": "transformers",
+                  "type": 0
+                }
+              ],
+              "collections": [
+                "KAAA2222",
+                "KBBB3333"
+              ],
+              "relations": {},
+              "dateAdded": "2026-01-03T00:00:00Z",
+              "dateModified": "2026-01-03T00:00:00Z"
+            },
+            "meta": {
+              "numChildren": 0,
+              "creatorSummary": "x"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/collections",
+        "query": {
+          "since": "30",
+          "limit": "2",
+          "start": "0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json",
+          "total-results": "1"
+        },
+        "body": [
+          {
+            "key": "KAAA2222",
+            "version": 36,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "meta": {
+              "numCollections": 1,
+              "numItems": 2
+            },
+            "data": {
+              "key": "KAAA2222",
+              "version": 36,
+              "name": "Transformers",
+              "parentCollection": false,
+              "relations": {}
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/deleted",
+        "query": {
+          "since": "30"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json"
+        },
+        "body": {
+          "collections": [],
+          "searches": [],
+          "items": [
+            "PAPR4444"
+          ],
+          "tags": [],
+          "settings": []
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/items",
+        "query": {
+          "since": "41",
+          "limit": "1",
+          "start": "0"
+        },
+        "headers": {
+          "if-modified-since-version": "41"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json",
+          "total-results": "2"
+        },
+        "body": [
+          {
+            "key": "PAPR2222",
+            "version": 41,
+            "library": {
+              "type": "user",
+              "id": 12345,
+              "name": "owner"
+            },
+            "links": {},
+            "data": {
+              "key": "PAPR2222",
+              "version": 41,
+              "itemType": "journalArticle",
+              "title": "Attention Is All You Need",
+              "creators": [
+                {
+                  "creatorType": "author",
+                  "firstName": "Ashish",
+                  "lastName": "Vaswani"
+                },
+                {
+                  "creatorType": "author",
+                  "firstName": "Noam",
+                  "lastName": "Shazeer"
+                }
+              ],
+              "abstractNote": "The dominant sequence transduction models are based on complex recurrent networks.",
+              "date": "2017",
+              "DOI": "10.48550/arXiv.1706.03762",
+              "url": "",
+              "tags": [
+                {
+                  "tag": "transformers",
+                  "type": 1
+                }
+              ],
+              "collections": [
+                "KAAA2222"
+              ],
+              "relations": {},
+              "dateAdded": "2026-01-02T03:04:05Z",
+              "dateModified": "2026-02-03T04:05:06Z"
+            },
+            "meta": {
+              "numChildren": 2,
+              "creatorSummary": "x"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/collections",
+        "query": {
+          "since": "41",
+          "limit": "1",
+          "start": "0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json",
+          "total-results": "0"
+        },
+        "body": []
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/users/12345/deleted",
+        "query": {
+          "since": "41"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "42",
+          "content-type": "application/json"
+        },
+        "body": {
+          "collections": [
+            "KCCC4444"
+          ],
+          "searches": [],
+          "items": [],
+          "tags": [],
+          "settings": []
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/users/12345/items",
+        "query": {},
+        "body": [
+          {
+            "itemType": "preprint",
+            "title": "Mamba: Linear-Time Sequence Modeling",
+            "date": "2023-12-01",
+            "url": "https://arxiv.org/abs/2312.00752",
+            "tags": [
+              {
+                "tag": "ssm"
+              }
+            ],
+            "creators": [
+              {
+                "creatorType": "author",
+                "firstName": "Albert",
+                "lastName": "Gu"
+              },
+              {
+                "creatorType": "author",
+                "firstName": "Tri",
+                "lastName": "Dao"
+              }
+            ],
+            "collections": [
+              "KAAA2222"
+            ]
+          }
+        ],
+        "headers": {
+          "zotero-write-token": "0123456789abcdef0123456789abcdef"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "43",
+          "content-type": "application/json"
+        },
+        "body": {
+          "successful": {
+            "0": {
+              "key": "NEWW2222",
+              "version": 43,
+              "library": {
+                "type": "user",
+                "id": 12345,
+                "name": "owner"
+              },
+              "links": {},
+              "data": {
+                "key": "NEWW2222",
+                "version": 43,
+                "itemType": "preprint",
+                "title": "Mamba: Linear-Time Sequence Modeling",
+                "creators": [
+                  {
+                    "creatorType": "author",
+                    "firstName": "Albert",
+                    "lastName": "Gu"
+                  },
+                  {
+                    "creatorType": "author",
+                    "firstName": "Tri",
+                    "lastName": "Dao"
+                  }
+                ],
+                "date": "2023-12-01",
+                "url": "https://arxiv.org/abs/2312.00752",
+                "tags": [
+                  {
+                    "tag": "ssm"
+                  }
+                ],
+                "collections": [
+                  "KAAA2222"
+                ]
+              }
+            }
+          },
+          "success": {
+            "0": "NEWW2222"
+          },
+          "unchanged": {},
+          "failed": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/users/12345/items",
+        "query": {},
+        "body": [
+          {
+            "itemType": "note",
+            "parentItem": "PAPR2222",
+            "note": "<p>Read section 3.2 first.</p><p>Compare &amp; contrast with RNNs.</p>"
+          }
+        ],
+        "headers": {
+          "zotero-write-token": "0123456789abcdef0123456789abcdef"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "44",
+          "content-type": "application/json"
+        },
+        "body": {
+          "successful": {
+            "0": {
+              "key": "NTTE3333",
+              "version": 44,
+              "library": {
+                "type": "user",
+                "id": 12345,
+                "name": "owner"
+              },
+              "links": {},
+              "data": {
+                "key": "NTTE3333",
+                "version": 44,
+                "itemType": "note",
+                "parentItem": "PAPR2222",
+                "note": "<p>Read section 3.2 first.</p><p>Compare &amp; contrast with RNNs.</p>"
+              }
+            }
+          },
+          "success": {
+            "0": "NTTE3333"
+          },
+          "unchanged": {},
+          "failed": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "PATCH",
+        "path": "/users/12345/items/PAPR2222",
+        "query": {},
+        "body": {
+          "title": "Attention Is All You Need (NeurIPS 2017)"
+        },
+        "headers": {
+          "if-unmodified-since-version": "41"
+        }
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "last-modified-version": "45",
+          "content-type": "application/json"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "PATCH",
+        "path": "/users/12345/items/PAPR3333",
+        "query": {},
+        "body": {
+          "title": "Stale"
+        },
+        "headers": {
+          "if-unmodified-since-version": "40"
+        }
+      },
+      "response": {
+        "status": 412,
+        "headers": {
+          "last-modified-version": "46",
+          "content-type": "application/json"
+        },
+        "body": ""
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/users/12345/items",
+        "query": {},
+        "body": [
+          {
+            "itemType": "book",
+            "title": "Bad DOI",
+            "DOI": "10.1/x"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "last-modified-version": "46",
+          "content-type": "application/json"
+        },
+        "body": {
+          "successful": {},
+          "success": {},
+          "unchanged": {},
+          "failed": {
+            "0": {
+              "key": "",
+              "code": 400,
+              "message": "'DOI' is not a valid field for type 'book'"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

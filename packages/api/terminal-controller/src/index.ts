@@ -304,10 +304,11 @@ export class TerminalController extends TypertRemoteService {
   private execution(agent: Agent): { subprocess: Context['subprocess']; sandboxPolicy: Context['sandboxPolicy']; workingDirectory: Context['workingDirectory'] } {
     // The Agent context selects execution providers but does not inject consumer services.
     // An Agent bound to an environment has its own subprocess provider in its preset realm.
-    const subprocess = agent.ctx.get('agentPresets')?.serviceFor(agent, 'subprocess') ?? agent.ctx.get('subprocess')
-    const sandboxPolicy = agent.ctx.get('sandboxPolicy')
+    const presets = agent.ctx.get('agentPresets')
+    const subprocess = presets?.serviceFor(agent, 'subprocess') ?? agent.ctx.get('subprocess')
+    const sandboxPolicy = presets?.serviceFor(agent, 'sandboxPolicy') ?? agent.ctx.get('sandboxPolicy')
     if (subprocess === undefined || sandboxPolicy === undefined) throw new Error('The Session execution environment requires subprocess and sandbox policy providers')
-    const workingDirectory = agent.ctx.get('workingDirectory')
+    const workingDirectory = presets?.serviceFor(agent, 'workingDirectory') ?? agent.ctx.get('workingDirectory')
     if (workingDirectory === undefined) throw new Error('The Session execution environment requires a working-directory provider')
     return { subprocess, sandboxPolicy, workingDirectory }
   }

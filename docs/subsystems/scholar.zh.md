@@ -2,7 +2,7 @@
 
 [English](scholar.md) | 中文
 
-学术子系统（`ctx.scholar`，由 [`@moonweaveai/dsh-experimental-scholar`](../../packages/experimental/scholar/README.zh.md) 提供）是十个学术元数据来源的礼貌池客户端，带按来源的速率限制和持久响应缓存。它为每个来源返回同一种规范化记录，并为 as-of 战役应用发表日期截止。同样的操作也由 `lib/mcp-server.js` 通过 MCP stdio 提供，供不含 Host 服务的环境使用。该服务背后的决策记录在[研究引擎 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.zh.md)中。
+学术子系统（`ctx.scholar`，由 [`@moonweaveai/dsh-experimental-scholar`](../../packages/experimental/scholar/README.zh.md) 提供）是十个学术元数据来源的礼貌池客户端，带按来源的速率限制和持久响应缓存。它为每个来源返回同一种规范化记录，并为 as-of 战役应用发表日期截止。同样的操作也由 `lib/mcp-server.js` 通过 MCP stdio 提供，供不含 Host 服务的环境使用。第二个插件 `@moonweaveai/dsh-experimental-scholar/zotero` 提供 `ctx.zotero`：以增量同步读取一个 Zotero 文库，写入则需要批准。该服务背后的决策记录在[研究引擎 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.zh.md)中。
 
 <a id="sources-and-operations"></a>
 ## 来源与操作
@@ -48,6 +48,25 @@
 ## MCP 服务器
 
 `lib/mcp-server.js` 是自包含的打包文件，通过 stdio 提供四个只读工具：`scholar_search`、`scholar_lookup`、`scholar_open_access` 和 `scholar_daily_papers`。它从环境变量 `DSH_SCHOLAR_MCP_CONFIG` 读取一个 JSON 对象作为配置，并由同一个 `Config` schema 校验；进程没有存储域，缓存保存在内存中。它没有 bin，由 MCP 客户端条目启动，例如 `command: node`、以打包文件路径为参数并设置 `placement: environment`，这样 [`mcp-environment`](../../packages/experimental/mcp-environment/README.zh.md) 就能在绑定到 Agent 的环境内运行它。服务失败以 `<code>: <message>` 形式的工具错误到达模型，不含 URL 和联系邮箱。
+
+<a id="zotero-connector"></a>
+## Zotero 连接器
+
+`ctx.zotero` 与 Zotero Web API v3 的一个文库通信。`libraryType`（`user` 或 `group`）、`libraryId`、`baseUrl`（一个源：`https`，本地测试服务器可在回环主机上用 `http`）、`pageSize`（至多 100）、`maxResults`、`minIntervalMs`、`requestTimeoutMs`、`maxResponseBytes`、`maxRetries`、`baseBackoffMs`、`maxBackoffMs` 与 `maxWriteChars` 都是经校验的 `Config` 字段；错误的值、带路径或凭据的 `baseUrl`、未知的键都会在加载时失败。传输层只停留在配置的源上，不跟随重定向，并限制每个响应体的大小。`ZoteroTransport` 是宿主或测试替换的端口。
+
+读取：`collections`、`items`（默认只含顶层条目，也可含子条目）、`item` 与 `children` 按 `Total-Results` 以 `pageSize` 为页大小分页，直到 `limit` 或末尾，并报告 `total` 与 `truncated`。每个结果都带文库的 `Last-Modified-Version`；各页版本不一致时以 `ZOTERO_CONFLICT` 失败，因此结果不会混合两个文库版本。条目被规范化为 `ZoteroItem`；附件只含 `linkMode`、`contentType`、`filename` 与 `md5`，从不含 Host 路径，标题与笔记等文库文本是不可信数据。
+
+增量同步：`changes({ since })` 在第一个请求上发送 `If-Modified-Since-Version`。收到 `304 Not Modified` 时返回 `modified: false` 与相同的 `version`。否则返回 `since` 之后修改的条目与集合、来自 `/deleted` 的键，以及所读条目的 `version`，调用方保存它并在下次传入。结果为 `truncated` 时调用方不得推进游标。服务本身不保存游标。
+
+速率限制：任何响应上的 `Backoff` 头都会让之后的每个请求等待相应秒数。`429` 或 `503` 上的 `Retry-After` 会被等待，否则使用 `baseBackoffMs` 并每次重试加倍，至多 `maxRetries` 次。无论来自 `Retry-After` 还是持续的 `Backoff`，超过 `maxBackoffMs` 的等待都以 `ZOTERO_RATE_LIMITED` 与 `retryAfterMs` 失败，而不是等待。等待使用注入的时钟，并在调用方的 `AbortSignal` 触发时结束。
+
+凭据：`apiKeyRef` 指定一个凭据引用，在每次请求前通过 `ctx.credentials` 解析，所以轮换后的密钥立即生效，被访问授权拒绝的调用方没有凭据。密钥只进入 `Zotero-API-Key` 请求头，不出现在任何 URL、配置、错误、工具结果、批准提示或日志行中；错误不带 `cause`，因为传输失败对象可能持有请求。缺少凭据时以 `ZOTERO_CREDENTIAL_MISSING` 失败，并指明引用名。
+
+写入属于 `publish` 类动作（[交付计划](../../.agents/skills/dsh-stage2-delivery/references/plan.md)中的决定 D13）。`zotero_write` 向 `ctx.autonomy` 声明 `publish`，并注册一个 `tools/pre-execute` 闸门，向批准者展示完整的写入内容（文库、动作与每个字段），并为调用 id 记录其 SHA-256 摘要。`ctx.zotero.write(request, { callId })` 准备同一次写入，只取一次已记录的摘要，没有匹配项时以 `ZOTERO_APPROVAL_REQUIRED` 拒绝，发生在读取凭据和发送请求之前。长于 `maxWriteChars` 或字段格式错误的写入在闸门处被拒绝，不会去询问任何人。`add-item` 与 `add-note` 发送一个对象，并带重试时重复使用的 `Zotero-Write-Token`；`update-item` 发送带有调用方所读版本的 `If-Unmodified-Since-Version`，条目已变化时以 `ZOTERO_CONFLICT` 失败。笔记以转义后的 HTML 段落存储。Zotero 接受请求但拒绝该对象时，写入以 `ZOTERO_WRITE_REJECTED` 和 Zotero 给出的原因失败。
+
+工具：`zotero_read`（`collections`、`items`、`item`、`children`、`changes`）是读取效果，声明为 `read`；`zotero_write`（`add_item`、`add_note`、`update_item`）是写入效果，声明为 `publish`。失败以 `<code>: <message>` 到达模型。
+
+Zotero 失败抛出 `ZoteroError`，码为 `ZOTERO_INPUT_INVALID`、`ZOTERO_APPROVAL_REQUIRED`、`ZOTERO_CREDENTIAL_MISSING`、`ZOTERO_FORBIDDEN`、`ZOTERO_NOT_FOUND`、`ZOTERO_CONFLICT`、`ZOTERO_WRITE_REJECTED`、`ZOTERO_RATE_LIMITED`、`ZOTERO_HTTP_ERROR`、`ZOTERO_RESPONSE_INVALID`、`ZOTERO_TOO_LARGE`、`ZOTERO_TRANSPORT_FAILED`、`ZOTERO_ABORTED` 或 `ZOTERO_CLOSED`。消息指明状态与凭据引用，从不携带 URL、API 密钥或文库内容。
 
 ## 错误码
 

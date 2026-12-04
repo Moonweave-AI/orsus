@@ -167,7 +167,7 @@ Host 上下文消息不改变信任度。其他任何消息，包括聊天投递
 
 ### 接缝
 
-`tools/pre-execute` 处理草稿和审批。`tools.guardBody()` 检查确切的持久绑定、当前章程、正在运行的轮次权限实际工具定义的效果租约、插件权限和已批准的参数。Session 脱离存储后，或已跟踪轮次的最新已提交事件尚未传到自治观察器时，策略会拒绝工具调用，也不会保存草稿。每项授权最多使用一次。提供方负责其注册，并在定义或授权变化时撤销注册。 当携带不可信输入的轮次发起的外部发送被存为草稿时，插件会发出 `autonomy/untrusted-send-drafted` 事件并附带常驻智能体标识、Session 标识和工具名；看门狗把它记为事件。`registerSinkGate` 让污点等提供方点名因级别之外的原因需要决定的调用；`sinkAskOf` 汇总各闸门（拒绝优先），`noteSinkApproved` 与 `sinkApproved` 让提供方得知人类已批准该调用。
+`tools/pre-execute` 处理草稿和审批。`tools.guardBody()` 检查确切的持久绑定、当前章程、正在运行的轮次权限实际工具定义的效果租约、插件权限和已批准的参数。Session 脱离存储后，或已跟踪轮次的最新已提交事件尚未传到自治观察器时，策略会拒绝工具调用，也不会保存草稿。每项授权最多使用一次。提供方负责其注册，并在定义或授权变化时撤销注册。 当携带不可信输入的轮次发起的外部发送被存为草稿或被无人值守激活存为收件箱审批时，插件会发出 `autonomy/untrusted-send-drafted` 事件并附带常驻智能体标识、Session 标识和工具名；看门狗把它记为事件。`registerSinkGate` 让污点等提供方点名因级别之外的原因需要决定的调用；`sinkAskOf` 汇总各闸门（拒绝优先），`noteSinkApproved` 与 `sinkApproved` 让提供方得知人类已批准该调用。
 
 <a id="further-exploration"></a>
 ## 延伸阅读

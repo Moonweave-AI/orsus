@@ -430,23 +430,47 @@
   "G-S1-fix-4": {
    "branch": "s2/G/G-S1-fix-4",
    "merged": "2026-12-04"
-  }
- },
- "inProgress": {
-  "S0-1-snapshots-fix-4": {
-   "branch": "s2/S0/S0-1-snapshots-fix-4",
-   "started": "2026-12-04"
   },
   "S8-4": {
    "branch": "s2/S8/S8-4",
-   "started": "2026-12-04"
+   "merged": "2026-12-04"
   },
+  "S0-1-snapshots-fix-4": {
+   "branch": "s2/S0/S0-1-snapshots-fix-4",
+   "merged": "2026-12-04"
+  },
+  "S4-6": {
+   "branch": "s2/S4/S4-6",
+   "merged": "2026-12-04"
+  },
+  "G-S8-fix-1": {
+   "branch": "s2/G/G-S8-fix-1",
+   "merged": "2026-12-04"
+  },
+  "G-S1-fix-5": {
+   "branch": "s2/G/G-S1-fix-5",
+   "merged": "2026-12-04"
+  }
+ },
+ "inProgress": {
   "S2-5": {
    "branch": "s2/S2/S2-5",
    "started": "2026-12-04"
   },
-  "S4-6": {
-   "branch": "s2/S4/S4-6",
+  "S0-1-snapshots-fix-5": {
+   "branch": "s2/S0/S0-1-snapshots-fix-5",
+   "started": "2026-12-04"
+  },
+  "S5-5": {
+   "branch": "s2/S5/S5-5",
+   "started": "2026-12-04"
+  },
+  "G-int-fix-2": {
+   "branch": "s2/G/G-int-fix-2",
+   "started": "2026-12-04"
+  },
+  "S2-6": {
+   "branch": "s2/S2/S2-6",
    "started": "2026-12-04"
   }
  },
@@ -1387,6 +1411,11 @@
    "date": "2026-12-04",
    "event": "S8-4",
    "detail": "Lead accepted placement: span and metric channels in packages/telemetry/otel; GenAI plugin as packages/experimental/otel-genai because it reads experimental environment and egress packages and release packages may not depend on experimental ones"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "G-S1-fix-5",
+   "detail": "snapshot case environment-bound-isolated hand-edited from environment-bound-own and passes keyless replay; queue for Lead recording within the D1 recordings sub-cap with the plugin-manager cases"
   }
  ]
 }

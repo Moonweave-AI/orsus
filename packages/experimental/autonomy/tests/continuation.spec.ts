@@ -129,6 +129,22 @@ describe('inbox continuations of unattended activations', () => {
     expect(r.host.calls).toEqual(['mcp_send'])
   })
 
+  it('reports an external send held for an unattended activation, not other held classes', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const sends: string[][] = []
+    r.host.ctx.on('autonomy/untrusted-send-drafted', (resident, session, tool) => { sends.push([resident, session, tool]) })
+    const other = heartbeatTurn(r.host, 's3')
+    expect((await r.host.run(other, 'environment', CHANGE)).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    expect(sends).toEqual([])
+    const sender = agentOf('s4', r.host.ctx)
+    r.host.bind(sender, charter({ 'external-send': 1 }))
+    sender.session.append('turn/start', { turn: 1 })
+    r.host.service.noteInput(sender.session, turnToken(r.host.service, sender.session), 'internal')
+    r.host.service.applyTriggerLimits?.(sender.session, { dutyId: DutyId('heartbeat'), dutyAutonomy: 4, autonomyCap: 4, budgetCap: 1_000_000 })
+    expect((await r.host.run(sender, 'mcp_send', { to: 'x' })).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    expect(sends).toEqual([['ada', sender.id, 'mcp_send']])
+  })
+
   it('keeps the reason of a tool that asks for itself and asks the human once', async () => {
     const r = await rig(new MemoryStorageMedia())
     const diff = 'Environment change: + network api.example.com'
