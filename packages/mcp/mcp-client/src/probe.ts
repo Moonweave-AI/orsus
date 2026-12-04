@@ -5,6 +5,7 @@
  */
 
 import { Client } from '@modelcontextprotocol/client'
+import { PINNED_PROTOCOL_VERSION } from './connection.ts'
 import { createTransport } from './transport.ts'
 import type { Config } from './index.ts'
 
@@ -14,7 +15,7 @@ export type McpProbeResult =
     readonly ok: true
     /** Tools the server lists; none are registered. */
     readonly tools: readonly { readonly name: string; readonly description?: string }[]
-    /** `modern` for the 2026-07-28 protocol era, `legacy` for session-initialized servers. */
+    /** `modern` for the pinned 2026-07-28 revision; a server that needs a session handshake fails the test instead. */
     readonly protocolEra: string
     readonly durationMs: number
   }
@@ -34,7 +35,7 @@ export type McpProbeResult =
  */
 export async function testMcpServer(config: Config): Promise<McpProbeResult> {
   const started = Date.now()
-  const client = new Client({ name: 'dsh-mcp-client-test', version: '0.0.1' }, { versionNegotiation: { mode: 'auto' } })
+  const client = new Client({ name: 'dsh-mcp-client-test', version: '0.0.1' }, { versionNegotiation: { mode: { pin: PINNED_PROTOCOL_VERSION } } })
   const transport = createTransport(config)
   const signal = AbortSignal.timeout(config.toolCallTimeoutMs)
   try {

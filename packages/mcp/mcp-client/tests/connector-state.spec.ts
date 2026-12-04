@@ -20,6 +20,7 @@ const { mockConnect, mockClose, mockListTools, MockClient, instances, caps, era 
     connect = mockConnect
     close = mockClose
     getServerCapabilities = () => caps.value
+    setRequestHandler = vi.fn()
     getProtocolEra = (): string | undefined => era.value
     getInstructions(): string | undefined { return undefined }
     listTools = mockListTools
@@ -32,10 +33,10 @@ const { mockConnect, mockClose, mockListTools, MockClient, instances, caps, era 
 vi.mock('@modelcontextprotocol/client', async importOriginal => ({
   ...await importOriginal<typeof import('@modelcontextprotocol/client')>(),
   Client: MockClient,
-  StreamableHTTPClientTransport: vi.fn(function () { return { close: () => Promise.resolve() } }),
+  StreamableHTTPClientTransport: vi.fn(function () { return { close: () => Promise.resolve(), send: () => Promise.resolve() } }),
 }))
 vi.mock('@modelcontextprotocol/client/stdio', () => ({
-  StdioClientTransport: vi.fn(function () { return { close: () => Promise.resolve() } }),
+  StdioClientTransport: vi.fn(function () { return { close: () => Promise.resolve(), send: () => Promise.resolve() } }),
 }))
 
 import { resolveReconnectPolicy, startConnection } from '@moonweaveai/dsh-mcp-client/src/connection.ts'

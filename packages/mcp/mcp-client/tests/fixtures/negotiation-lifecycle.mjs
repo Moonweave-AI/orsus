@@ -1,4 +1,4 @@
-/** Legacy stdio server with a file barrier around protocol discovery. */
+/** Modern stdio server with a file barrier around protocol discovery. */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { setTimeout } from 'node:timers/promises'
@@ -27,12 +27,11 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
   if (request.method === 'server/discover') {
     while (!existsSync(releasePath)) await setTimeout(10)
     process.stdout.write(`${JSON.stringify({
-      jsonrpc: '2.0', id: request.id, error: { code: -32601, message: 'Legacy server' },
+      jsonrpc: '2.0', id: request.id,
+      result: { resultType: 'complete', supportedVersions: ['2026-07-28'], capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } },
     })}\n`)
     return
   }
-  const result = request.method === 'initialize'
-    ? { protocolVersion: request.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } }
-    : { tools: [] }
+  const result = { resultType: 'complete', tools: [], ttlMs: 0, cacheScope: 'public' }
   process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: request.id, result })}\n`)
 })

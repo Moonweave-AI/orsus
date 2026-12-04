@@ -18,7 +18,10 @@ import z from '@moonweaveai/schemastery'
 import { scopeOf } from '@moonweaveai/dsh-scope'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
-import { DEFAULT_MAX_INSTRUCTION_BYTES, RECONNECT_DEFAULTS, resolveReconnectPolicy, startConnection } from './connection.ts'
+import {
+  DEFAULT_MAX_INPUT_ROUNDS, DEFAULT_MAX_INSTRUCTION_BYTES, PINNED_PROTOCOL_VERSION, RECONNECT_DEFAULTS, resolveProtocolPolicy,
+  resolveReconnectPolicy, startConnection,
+} from './connection.ts'
 import type { ReconnectConfig } from './connection.ts'
 import { DEFAULT_TASK_POLL_INTERVAL_MS } from './tasks.ts'
 import { registerServerContext } from './server-context.ts'
@@ -87,6 +90,10 @@ export interface StdioConfig {
   reconnect?: ReconnectConfig
   /** Minimum and fallback Tasks polling interval in milliseconds (default 1000). */
   taskPollIntervalMs?: number
+  /** MCP specification revision the connection is pinned to; only {@link PINNED_PROTOCOL_VERSION} is accepted (default). */
+  protocolVersion?: string
+  /** Maximum Multi Round-Trip Request rounds per call (default 10). */
+  maxInputRounds?: number
 }
 
 /** Config for connecting to an MCP server over Streamable HTTP (SSE). */
@@ -118,6 +125,10 @@ export interface StreamableHttpConfig {
   reconnect?: ReconnectConfig
   /** Minimum and fallback Tasks polling interval in milliseconds (default 1000). */
   taskPollIntervalMs?: number
+  /** MCP specification revision the connection is pinned to; only {@link PINNED_PROTOCOL_VERSION} is accepted (default). */
+  protocolVersion?: string
+  /** Maximum Multi Round-Trip Request rounds per call (default 10). */
+  maxInputRounds?: number
 }
 
 /** OAuth sign-in settings of one Streamable HTTP server. */
@@ -128,6 +139,11 @@ export interface OAuthConfig {
   scope?: string
   /** Name shown on the consent screen. */
   clientName?: string
+  /**
+   * HTTPS URL of this client's Client ID Metadata Document. When the authorization server supports it, the URL is the
+   * client identifier and no dynamic registration happens.
+   */
+  clientMetadataUrl?: string
 }
 
 /** Configuration for one stdio or Streamable HTTP MCP server. */
@@ -160,6 +176,8 @@ export const Config = z.union([
     maxInstructionBytes: z.number().step(1).min(1).default(DEFAULT_MAX_INSTRUCTION_BYTES),
     reconnect: Reconnect,
     taskPollIntervalMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_TASK_POLL_INTERVAL_MS),
+    protocolVersion: z.string().default(PINNED_PROTOCOL_VERSION),
+    maxInputRounds: z.number().step(1).min(1).max(1000).default(DEFAULT_MAX_INPUT_ROUNDS),
   }),
   z.object({
     transport: z.const('streamable-http'),
@@ -170,12 +188,15 @@ export const Config = z.union([
       redirectUrl: z.string().required(),
       scope: z.string(),
       clientName: z.string(),
+      clientMetadataUrl: z.string(),
     }).default(undefined as never),
     toolCallTimeoutMs: z.number().default(DEFAULT_TOOL_CALL_TIMEOUT_MS),
     failOnStartupError: z.boolean().default(false),
     maxInstructionBytes: z.number().step(1).min(1).default(DEFAULT_MAX_INSTRUCTION_BYTES),
     reconnect: Reconnect,
     taskPollIntervalMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_TASK_POLL_INTERVAL_MS),
+    protocolVersion: z.string().default(PINNED_PROTOCOL_VERSION),
+    maxInputRounds: z.number().step(1).min(1).max(1000).default(DEFAULT_MAX_INPUT_ROUNDS),
   }),
 ]) as z<ConfigInput, Config>
 /* jscpd:ignore-end */
@@ -195,6 +216,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   // construction that bypassed Schemastery) rejects THIS instance before any
   // effect registers.
   const reconnect = resolveReconnectPolicy(config.reconnect, `mcp-client(${config.serverName}): reconnect`)
+
+  resolveProtocolPolicy(config, `mcp-client(${config.serverName})`)
 
   if (config.taskPollIntervalMs !== undefined && (!Number.isInteger(config.taskPollIntervalMs)
     || config.taskPollIntervalMs < 1 || config.taskPollIntervalMs > MAX_TIMER_DELAY_MS)) {
@@ -267,5 +290,6 @@ function oauthOptionsOf(ctx: Context, config: Config): McpOAuthOptions | undefin
     serverUrl: config.url, store: credentialOAuthStore(credentials, config.serverName), redirectUrl: config.oauth.redirectUrl,
     ...config.oauth.scope === undefined ? {} : { scope: config.oauth.scope },
     ...config.oauth.clientName === undefined ? {} : { clientName: config.oauth.clientName },
+    ...config.oauth.clientMetadataUrl === undefined ? {} : { clientMetadataUrl: config.oauth.clientMetadataUrl },
   }
 }

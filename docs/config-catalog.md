@@ -3809,7 +3809,7 @@ export interface LspLocalServerConfig {
 ## `@moonweaveai/dsh-mcp-client`
 
 - `inject`: `tools`
-- `source`: [`packages/mcp/mcp-client/src/index.ts:134`](../packages/mcp/mcp-client/src/index.ts)
+- `source`: [`packages/mcp/mcp-client/src/index.ts:150`](../packages/mcp/mcp-client/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for one stdio or Streamable HTTP MCP server. */
@@ -3843,6 +3843,10 @@ export interface StdioConfig {
   reconnect?: ReconnectConfig
   /** Minimum and fallback Tasks polling interval in milliseconds (default 1000). */
   taskPollIntervalMs?: number
+  /** MCP specification revision the connection is pinned to; only {@link PINNED_PROTOCOL_VERSION} is accepted (default). */
+  protocolVersion?: string
+  /** Maximum Multi Round-Trip Request rounds per call (default 10). */
+  maxInputRounds?: number
 }
 
 /** Config for connecting to an MCP server over Streamable HTTP (SSE). */
@@ -3874,6 +3878,10 @@ export interface StreamableHttpConfig {
   reconnect?: ReconnectConfig
   /** Minimum and fallback Tasks polling interval in milliseconds (default 1000). */
   taskPollIntervalMs?: number
+  /** MCP specification revision the connection is pinned to; only {@link PINNED_PROTOCOL_VERSION} is accepted (default). */
+  protocolVersion?: string
+  /** Maximum Multi Round-Trip Request rounds per call (default 10). */
+  maxInputRounds?: number
 }
 
 /** Automatic reconnect policy for one MCP server connection. */
@@ -3896,6 +3904,11 @@ export interface OAuthConfig {
   scope?: string
   /** Name shown on the consent screen. */
   clientName?: string
+  /**
+   * HTTPS URL of this client's Client ID Metadata Document. When the authorization server supports it, the URL is the
+   * client identifier and no dynamic registration happens.
+   */
+  clientMetadataUrl?: string
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-mcp-client -->

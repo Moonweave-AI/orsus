@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-当模型需要像调用原生工具一样调用外部 MCP 服务器时，添加 `dsh-mcp-client`。为每台服务器指定唯一名称和传输方式。官方 SDK 优先选择可用的 2026-07-28 协议，并回退到支持的旧版协议。本地程序使用 stdio，远端服务使用 Streamable HTTP；stdio 协商会先启动临时探测进程，再启动实际服务进程。
+当模型需要像调用原生工具一样调用外部 MCP 服务器时，添加 `dsh-mcp-client`。为每台服务器指定唯一名称和传输方式。客户端固定使用 MCP 规范版本 2026-07-28，不会回退到会话握手；要求 `initialize` 的服务器无法连接。本地程序使用 stdio，远端服务使用 Streamable HTTP；stdio 协商会先启动临时探测进程，再启动实际服务进程。
 
 ### 最小配置
 
@@ -60,6 +60,8 @@ kind: "package-reference"
 | `url` / `headers` | — | streamable-http：端点 URL 与额外请求标头 |
 | `toolCallTimeoutMs` | `60,000` | 完整工具调用（含 Tasks 轮询）或单次资源请求的超时 |
 | `taskPollIntervalMs` | `1,000` | Tasks 轮询的正整数最小及默认间隔；最大 2,147,483,647 毫秒 |
+| `protocolVersion` | `2026-07-28` | 固定的规范版本；其他值在加载时失败 |
+| `maxInputRounds` | `10` | 每次调用的多轮往返请求最大轮数；服务器索取更多轮时调用失败 |
 | `maxInstructionBytes` | `32,768` | 包括服务器归属信息在内的服务器指令 UTF-8 字节上限；超出时连接失败 |
 | `failOnStartupError` | `false` | 初始连接或工具同步失败时拒绝插件激活 |
 | `reconnect.enabled` | `true` | 连接丢失后自动重新连接 |
@@ -93,7 +95,7 @@ kind: "package-reference"
 
 服务器连接断开时——例如本地服务器进程崩溃——插件会以从 500 ms 起逐次翻倍、上限 30 s 的延迟自动重连，并刷新工具集；重连进度在日志中可见。中断期间最后已知的工具仍会列出，但对它们的调用会失败，直到服务器恢复。连续失败十次后，该服务器的工具会被移除，重连停止，直到你重载配置或重启 harness；服务器持续连接一段时间后，该计数会重置。设置 `reconnect.enabled: false` 可禁用自动重连——此时工具在断开后仍会列出，但调用失败，直到你重载。编辑配置项会在原地重载服务器连接，未变的名称保持不变。
 
-可流式 HTTP 配置项可设置 `oauth`（`redirectUrl`，可选 `scope`、`clientName`），以 OAuth 2.1 与 PKCE 登录；将 `redirectUrl` 设为 `<Host 源>/api/mcp.oauth-callback`，由 Host 自行完成登录；令牌以授权记录保存在 credentials 服务中，不写入配置。`headers` 与 `env` 的值是 `role('secret')`：配置视图、插件配置页和所有界面只显示是否已设置。Host 可读取每个服务器的状态、手动重连、用 `testMcpServer` 测试草稿配置项、开始或完成登录，并按 RFC 7009 吊销令牌。
+可流式 HTTP 配置项可设置 `oauth`（`redirectUrl`，可选 `scope`、`clientName`、`clientMetadataUrl`），以 OAuth 2.1 与 PKCE 登录；将 `redirectUrl` 设为 `<Host 源>/api/mcp.oauth-callback`，由 Host 自行完成登录；令牌以授权记录保存在 credentials 服务中，不写入配置。将 `clientMetadataUrl` 设为本客户端标识元数据文档的 HTTPS URL，授权服务器支持时以其作为客户端标识；否则 SDK 动态注册。`headers` 与 `env` 的值是 `role('secret')`：配置视图、插件配置页和所有界面只显示是否已设置。Host 可读取每个服务器的状态、手动重连、用 `testMcpServer` 测试草稿配置项、开始或完成登录，并按 RFC 7009 吊销令牌。
 
 -----
 
@@ -138,11 +140,11 @@ SDK 通过旧版通知或现代协议订阅接收工具列表变化。监督器�
 
 ### 协议版本与 Tasks
 
-SDK 协商 MCP 2026-07-28，通过每次请求的 `_meta` 发送协议版本与能力，并可回退至 2025-11-25 握手。协商旧版协议会记录弃用警告。现有同步工具与资源结果仍由 SDK 校验。 固定版本 SDK 的结果解码器尚不支持现代 Tasks，因此桥接器在协商完成后直接通过该连接的传输发送 Tasks 请求，并在将最终工具结果交还 SDK 前校验回复。
+客户端固定 `protocolVersion`（`2026-07-28`），SDK 在每次请求的 `_meta` 中发送版本与客户端能力；不初始化会话，仅应答 `initialize` 的服务器会使连接尝试失败。列表结果带有 `ttlMs` 与 `cacheScope`；SDK 在新鲜期内用每连接缓存响应重复的列表请求，`list_changed` 通知使其失效。请求由 SDK 的 `Mcp-Method` 与 `Mcp-Name` 头路由。现有同步工具与资源结果仍由 SDK 校验。 固定版本 SDK 的结果解码器尚不支持现代 Tasks，因此桥接器在协商完成后直接通过该连接的传输发送 Tasks 请求，并在将最终工具结果交还 SDK 前校验回复。
 
 客户端能力声明 [Tasks 扩展](https://tasks.extensions.modelcontextprotocol.io/specification/2026-07-28/tasks)。声明支持的服务端可为 `tools/call` 返回任务句柄；桥接器轮询 `tasks/get` 直至完成，再通过现有工具渲染器投影最终结果。轮询间隔取 `taskPollIntervalMs` 与服务端间隔的较大值。无效任务数据、任务 ID 改变、远端失败和取消均使工具调用失败。原始工具截止时间覆盖整个操作。
 
-本插件不挂载交互、sampling 或 roots 处理器：elicitation 请求通过 `tasks/update` 收到 `decline`，每个输入键仅回复一次；其他输入方法使调用失败并请求取消任务。调用者取消、超时、无效轮询回复和插件卸载会请求 `tasks/cancel`；确认回复不保证远端工作已停止。取消失败会记录远端结果未知的警告。
+客户端只声明 elicitation 与 Tasks 扩展，不提供 Roots、Sampling 与 Logging。多轮往返请求（`input_required` 结果）会原样回传不透明的 `requestState` 并重试，所有内嵌 elicitation 均答复 `decline`，最多 `maxInputRounds` 轮；内嵌的采样或 roots 请求使调用失败。任务的 elicitation 请求通过 `tasks/update` 收到 `decline`，每个输入键仅回复一次；其他任务输入方法使调用失败并请求取消任务。调用者取消、超时、无效轮询回复和插件卸载会请求 `tasks/cancel`；确认回复不保证远端工作已停止。取消失败会记录远端结果未知的警告。
 
 ### 环境清洗（stdio）
 
@@ -222,6 +224,7 @@ SDK 协商 MCP 2026-07-28，通过每次请求的 `_meta` 发送协议版本与�
 - **重连处理协商失败与传输关闭**——初始探测失败或 stdio 子进程崩溃都会使用配置的重连预算。HTTP 建立连接后，请求失败使用 SDK 传输的恢复机制，而非重新创建连接。
 - **图片是唯一的持久丰富结果桥接**——PNG、JPEG、WebP 与 GIF 在确切能力得到证明后进入 Native 上下文。音频与嵌入资源载荷仍只存在于执行局部并带明确诊断，资源链接只以文本保留名称与 URI。
 - **无效的协议结果或输出 schema 由 SDK 拒绝**——桥接器不接受旧式 `toolResult` 替代结果，也不绕过已声明的 schema 校验。
+- **拒绝会话握手服务器**——只实现 2026-07-28 之前版本的服务器无法连接；请升级服务器。交互式 elicitation 答复不会被收集：每个请求都被拒绝。
 - **不支持旧版核心 Tasks**——要求使用任务的 2025-11-25 工具在调用时被拒绝。现代 Tasks 使用 `tasks/get` 与 `tasks/update`；elicitation 被拒绝，其他不支持的输入方法使调用失败并请求取消任务。任务句柄仅保留在本次执行中，重连或重启后不会恢复。
 
 <a id="dev-note"></a>
