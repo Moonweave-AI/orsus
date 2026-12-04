@@ -69,6 +69,7 @@ export default class EnvironmentSandboxPolicy extends Service {
 
   /**
    * Host paths a Session must not read; the environment has none.
+   * @param _session - the calling Session.
    * @returns `undefined`.
    */
   readDenyOf(_session: Session): undefined {
@@ -77,6 +78,7 @@ export default class EnvironmentSandboxPolicy extends Service {
 
   /**
    * Host-secret protection of a Session; the environment holds no Host secrets.
+   * @param _session - the calling Session.
    * @returns `undefined`.
    */
   protectionOf(_session: Session): undefined {
@@ -94,7 +96,7 @@ export default class EnvironmentSandboxPolicy extends Service {
 
   /**
    * Report the Host-secret protection of an execution policy.
-   * @param policy - a policy from {@link resolve}.
+   * @param _policy - a policy from {@link resolve}.
    * @returns `undefined`, because an environment policy carries no Host-secret protection.
    */
   shellProtectionOf(_policy: SandboxExecutionPolicy): undefined {

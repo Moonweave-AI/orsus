@@ -6,7 +6,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { Context } from '@moonweaveai/cordis'
+import { Context, Service } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Group from '@moonweaveai/cordis-plugin-group'
 import type { Agent } from '@moonweaveai/dsh-agent'
@@ -22,6 +22,7 @@ import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
 import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
 import { SessionId } from '@moonweaveai/dsh-session'
 import WorkingDirectory from '@moonweaveai/dsh-working-directory'
+import TerminalSessionService from '@moonweaveai/dsh-terminal'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { Config, createEnvironmentPlugin, EnvironmentBindings, EnvironmentBindingConfig } from '../src/index.ts'
 import { environmentOverlay } from '../src/binding.ts'
@@ -59,7 +60,7 @@ function recordingHelper(
     },
     connectStream: () => Promise.reject(new Error('the recording helper opens no streams')),
     dispose: () => Promise.resolve(),
-  } as HelperConnection & { readonly requests: string[] }
+  }
 }
 
 describe('environment binding mounts the Agent tools in the environment', () => {
@@ -210,6 +211,19 @@ describe('environment binding mounts the Agent tools in the environment', () => 
     expect(full.rows.map(row => row.id)).toEqual([...plain.rows.map(row => row.id), 'environment-terminals', 'environment-terminal-bash', 'environment-ptc-runtime'])
     expect(full.rows.at(-1)?.config).toEqual({ launch: { kind: 'embedded', executable: '/opt/cantilune/helper' } })
     expect(full.rows[0]?.config).toEqual({ workspacePath: '/workspace' })
+  })
+
+  it('mounts terminals and the PTC runtime in the environment when the Host has them', async () => {
+    await ctx.plugin(TerminalSessionService, {})
+    // The Host's own PTC runtime needs a sandbox provider; its presence is what the overlay reads.
+    class HostPtc extends Service { constructor(host: Context) { super(host, 'ptcRuntime') } }
+    await ctx.plugin(HostPtc)
+    expect(ctx.get('ptcRuntime')).toBeDefined()
+    expect(ctx.agentPresets.serviceFor(agent, 'terminals')).toBeUndefined()
+    await ctx.environmentBindings.bind(agent, { mode: 'own' }, { source: 'command' })
+    expect(ctx.agentPresets.serviceFor(agent, 'terminals')).toBeDefined()
+    expect(ctx.agentPresets.serviceFor(agent, 'ptcRuntime')).toBeDefined()
+    expect(ctx.agentPresets.serviceFor(agent, 'ptcRuntime')).not.toBe(ctx.get('ptcRuntime'))
   })
 
   it('sends bash to the environment helper while bound and to the Host after release', async () => {

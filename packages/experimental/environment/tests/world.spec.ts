@@ -80,9 +80,9 @@ describe('environment world services', () => {
     const directory = world.workingDirectory
     expect(directory.defaultDirectory).toBe(environment)
     expect(directory.get(session)).toBe(environment)
-    expect(await directory.ensure(agent)).toBe(environment)
+    expect(await directory.ensure(agent, new AbortController().signal)).toBe(environment)
 
-    expect(await directory.set(agent, 'dir')).toBe(join(environment, 'dir'))
+    expect(await directory.set(agent, 'dir', new AbortController().signal)).toBe(join(environment, 'dir'))
     expect(directory.get(session)).toBe(join(environment, 'dir'))
     expect(await directory.ensure(agent)).toBe(join(environment, 'dir'))
     expect(await directory.set(agent, '..')).toBe(environment)
