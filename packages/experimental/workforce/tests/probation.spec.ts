@@ -96,7 +96,7 @@ describe('probation spawner', () => {
       ctx.provide('residents', { registerAdmissionPrecondition: () => () => undefined, get: () => undefined } as
         Partial<ResidentService> as ResidentService)
       const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
-      await apply(ctx, { probation: {}, ownerPrincipal: 'owner' } as never)
+      await apply(ctx, { probation: {}, ownerPrincipal: 'owner' })
       expect(warn.mock.calls.flat().join(' ')).toContain('ownerPrincipal')
       expect(warn.mock.calls.flat().join(' ')).not.toContain('probation')
     })

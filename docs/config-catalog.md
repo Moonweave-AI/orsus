@@ -3253,14 +3253,15 @@ export interface Config {
 - `source`: [`packages/experimental/workforce/src/index.ts:69`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
-/** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
-export type ConfigInput = Partial<Config>
-
-/** Deployment configuration of `@moonweaveai/dsh-experimental-workforce`. */
-export interface Config {
+/** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. Keys of removed settings are accepted. */
+export interface ConfigInput {
   /** Probation spawner settings. */
-  probation: ProbationConfig
+  probation?: ProbationConfigInput
+  [removedKey: string]: unknown
 }
+
+/** Probation settings as written in `cordis.yml`; absent fields receive the defaults of {@link ProbationConfig}. */
+export type ProbationConfigInput = Partial<ProbationConfig>
 
 /** Settings of the probation spawner; `enabled: false` mounts nothing. */
 export interface ProbationConfig {

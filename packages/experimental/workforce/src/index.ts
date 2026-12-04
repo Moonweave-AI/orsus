@@ -14,7 +14,7 @@ import { roleTemplateDomainSpec } from './assembly-progress.ts'
 import { openCredentialGrants, type OpenedCredentialGrants } from './credential-access.ts'
 import type { ResidentCredentialGrants } from './credential-grants.ts'
 import { openChecked } from './domain-open.ts'
-import { ProbationConfig } from './probation-config.ts'
+import { ProbationConfig, type ProbationConfigInput } from './probation-config.ts'
 import { mountProbation, resolveProbation } from './probation-host.ts'
 import type { ProbationSpawner } from './probation.ts'
 import { WorkforceRecords } from './records.ts'
@@ -65,8 +65,12 @@ export interface Config {
   probation: ProbationConfig
 }
 
-/** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
-export type ConfigInput = Partial<Config>
+/** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. Keys of removed settings are accepted. */
+export interface ConfigInput {
+  /** Probation spawner settings. */
+  probation?: ProbationConfigInput
+  [removedKey: string]: unknown
+}
 
 /** Loader config validator. Keys of removed settings are accepted and reported at startup. */
 export const Config: z<ConfigInput, Config> = z.object({

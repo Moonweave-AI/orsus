@@ -4412,13 +4412,15 @@ SHA-256: `60742c497525019b9b71cf5bf577bf1086ac94daeb8474af9843d6554564eabd`
 
 <a id="persistence-type-environmentbindingmode"></a>
 
+<a id="persistence-type-packagesexperimentalenvironmentlibtypesbinding-typesdtsenvironmentbindingmode"></a>
+
 <a id="persistence-type-packagesexperimentalenvironmentsrcbinding-typestsenvironmentbindingmode"></a>
 
 ### `EnvironmentBindingMode`
 
 SHA-256: `51bbf9ac8b134a05aa925212b78045a895e387fa8cb1335c33239a85b4534ca0`
 
-来源：[`packages/experimental/environment/src/binding-types.ts:23`](../packages/experimental/environment/src/binding-types.ts)
+来源：[`packages/experimental/environment/lib/types/binding-types.d.ts:20`](../packages/experimental/environment/lib/types/binding-types.d.ts) · [`packages/experimental/environment/src/binding-types.ts:23`](../packages/experimental/environment/src/binding-types.ts)
 
 以下类型之一：
 
