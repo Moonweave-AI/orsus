@@ -2,6 +2,7 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import { Config, createZoteroPlugin, type ZoteroTransport } from '@moonweaveai/dsh-experimental-scholar/zotero'
+import { MemoryCredentials } from '../../../packages/credentials/credentials/tests/memory.ts'
 
 export const name = 'zotero-read-fixture'
 
@@ -38,10 +39,17 @@ const transport: ZoteroTransport = request => {
 export const inject = []
 
 /**
- * Mount the Zotero plugin with the recorded transport and a made-up API key that the local credential source reads from the environment.
+ * Mount the Zotero plugin with the recorded transport over an in-memory credential store holding a made-up API key.
+ * The one-shot headless profile disables the credential store, so the scenario provides its own; both mount when the
+ * first agent exists, because the plugin injects `credentials` and `tools`, which the Host provides after this fixture starts.
  * @param ctx - the scenario's Host context.
  */
-export async function apply(ctx: Context): Promise<void> {
-  process.env['ZOTERO_API_KEY'] = 'zk-snapshot-made-up-key'
-  await ctx.plugin(createZoteroPlugin({ transport }), Config({ libraryId: 12345, apiKeyRef: 'ZOTERO_API_KEY', minIntervalMs: 0 }))
+export function apply(ctx: Context): void {
+  let mounted = false
+  ctx.on('agent/created', async () => {
+    if (mounted) return
+    mounted = true
+    await ctx.plugin(MemoryCredentials, { ZOTERO_API_KEY: 'zk-snapshot-made-up-key' })
+    await ctx.plugin(createZoteroPlugin({ transport }), Config({ libraryId: 12345, apiKeyRef: 'ZOTERO_API_KEY', minIntervalMs: 0 }))
+  })
 }

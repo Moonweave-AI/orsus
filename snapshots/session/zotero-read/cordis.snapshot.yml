@@ -52,4 +52,4 @@
 
 - insert:
     - id: zotero-read-fixture
-      name: './notify-fixture.ts'
+      name: './zotero-fixture.ts'
