@@ -11261,6 +11261,69 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'userModel',
+    summary: 'The `ctx.userModel` service.',
+    description: 'The `ctx.userModel` service.',
+    methods: [
+      {
+        signature: 'setPreference(request: PreferenceRequest): Promise<PreferenceItem>',
+        description: 'Store a preference the owner stated, replacing the earlier item with the same key.',
+        parameters: [{ name: 'request', description: 'resident, key, value, human actor, and the Session event.' }],
+        returns: 'the stored item, `verified`.',
+        throws: ['{UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor; `USER_MODEL_INVALID_REQUEST` for a malformed key, an empty or over-long value, or an invalid date.'],
+      },
+      {
+        signature: 'setBoundary(request: BoundaryRequest): Promise<BoundaryItem>',
+        description: 'Store a boundary the owner stated, replacing the earlier item with the same key.',
+        parameters: [{ name: 'request', description: 'resident, key, rule, human actor, and the Session event.' }],
+        returns: 'the stored item, `verified`.',
+        throws: ['{UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor; `USER_MODEL_INVALID_REQUEST` for a malformed key, topic, window, or time zone.'],
+      },
+      {
+        signature: 'inferRoutine(request: RoutineRequest): Promise<RoutineItem>',
+        description: 'Record an inferred routine. It is stored `untrusted` and stays so until confirm; it never replaces a confirmed routine of the same key.',
+        parameters: [{ name: 'request', description: 'resident, key, category, origin, description, and the Session event.' }],
+        returns: 'the stored item, `untrusted`.',
+        throws: ['{UserModelError} `USER_MODEL_SENSITIVE` for a category or term that is never inferred; `USER_MODEL_INVALID_REQUEST` for a malformed key or text.'],
+      },
+      {
+        signature: 'confirm(request: ConfirmRequest): Promise<UserModelItem>',
+        description: 'Raise an unconfirmed item to `verified` as a logged human action.',
+        parameters: [{ name: 'request', description: 'resident, item, human actor, optional confirmation event.' }],
+        returns: 'the verified item; an already verified item is returned unchanged.',
+        throws: ['{UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor or a call inside an agent turn; `USER_MODEL_NOT_FOUND` for a missing item.'],
+      },
+      {
+        signature: 'retract(request: RetractRequest): Promise<void>',
+        description: 'Withdraw an item. A human may retract any item; an agent only an unconfirmed item of its own resident.',
+        parameters: [{ name: 'request', description: 'resident, item, actor, and reason.' }],
+        returns: 'after the item no longer holds.',
+        throws: ['{UserModelError} `USER_MODEL_HUMAN_ONLY` when the actor may not retract the item; `USER_MODEL_NOT_FOUND` for a missing item.'],
+      },
+      {
+        signature: 'list(resident: ResidentId, query?: UserModelQuery): Promise<readonly UserModelItem[]>',
+        description: 'List the current items of a resident, including unconfirmed routines, ordered by kind then key.',
+        parameters: [{ name: 'resident', description: 'whose model.' }, { name: 'query', description: 'optional kind filter.' }],
+        returns: 'the items.',
+        throws: ['{UserModelError} `USER_MODEL_CORRUPT` when a stored item does not parse.'],
+      },
+      {
+        signature: 'checkBoundaries(resident: ResidentId, query: BoundaryQuery): Promise<readonly BoundaryMatch[]>',
+        description: 'Test whether an interruption crosses a boundary. The intervention policy calls this through the optional `userModel` service.',
+        parameters: [{ name: 'resident', description: 'whose boundaries.' }, { name: 'query', description: 'topic and/or instant of the interruption.' }],
+        returns: 'every crossed boundary; empty when none is crossed.',
+        throws: ['{UserModelError} `USER_MODEL_INVALID_REQUEST` for an invalid date or a blank topic; `USER_MODEL_CORRUPT` when a stored boundary does not parse, because an unreadable boundary must not read as absent.'],
+      },
+      {
+        signature: 'inject(agent: InjectTarget, request: InjectRequest): Promise<InjectReceipt>',
+        description: 'Queue the verified items as logged context with `agent.inject()`. Unconfirmed routines never enter a prompt.',
+        parameters: [{ name: 'agent', description: 'the agent that receives the message.' }, { name: 'request', description: 'resident and task stage.' }],
+        returns: 'what was queued, or why nothing was.',
+        throws: ['{UserModelError} `USER_MODEL_CORRUPT` when a stored item does not parse; `USER_MODEL_INVALID_REQUEST` for an invalid stage.'],
+      },
+    ],
+  },
+  {
     key: 'userQuestions',
     summary: '`ctx.userQuestions`: validation plus the scoped answerer waterfall.',
     description: '`ctx.userQuestions`: validation plus the scoped answerer waterfall.',
@@ -12861,6 +12924,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'exec', description: 'the execution object that traversed the pipeline.' }, { name: 'result', description: 'a deep-frozen snapshot of the final returned result.' }],
   },
   {
+    name: 'user-model/confirmed',
+    mode: 'emit',
+    signature: '\'user-model/confirmed\'(resident: ResidentId, item: UserModelItem, principal: string): void',
+    summary: 'A human confirmed an inferred item, which is now `verified`.',
+    description: 'A human confirmed an inferred item, which is now `verified`.',
+    parameters: [{ name: 'resident', description: 'resident whose model changed.' }, { name: 'item', description: 'the verified item.' }, { name: 'principal', description: 'the human who confirmed it.' }],
+  },
+  {
     name: 'user-questions/request',
     mode: 'waterfall',
     signature: '\'user-questions/request\'( this: Scoped<Agent>, request: AskUserQuestionRequestEvent, next: () => Promise<AskUserQuestionAnswer>, ): Promise<AskUserQuestionAnswer>',
@@ -13773,6 +13844,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface BlockAuthor {\n    readonly blockId: string;\n    readonly authorId: string | null;\n    readonly revisionId: string;\n}',
   },
   {
+    name: 'BoundaryItem',
+    declaration: 'export interface BoundaryItem extends ItemBase {\n    readonly kind: \'boundary\';\n    readonly rule: BoundaryRule;\n    readonly reason?: string;\n}',
+  },
+  {
+    name: 'BoundaryMatch',
+    declaration: 'export interface BoundaryMatch {\n    readonly id: FactId;\n    readonly key: string;\n    readonly matched: \'topic\' | \'hours\';\n    readonly reason?: string;\n}',
+  },
+  {
+    name: 'BoundaryQuery',
+    declaration: 'export interface BoundaryQuery {\n    readonly topic?: string;\n    readonly text?: string;\n    readonly at?: Date;\n}',
+  },
+  {
+    name: 'BoundaryRequest',
+    declaration: 'export interface BoundaryRequest {\n    readonly resident: ResidentId;\n    readonly key: string;\n    readonly rule: BoundaryRule;\n    readonly reason?: string;\n    readonly statedBy: UserModelActor;\n    readonly source: MemorySource;\n    readonly at?: Date;\n}',
+  },
+  {
+    name: 'BoundaryRule',
+    declaration: 'export type BoundaryRule = {\n    readonly kind: \'topics\';\n    readonly topics: readonly string[];\n} | {\n    readonly kind: \'hours\';\n    readonly windows: readonly HoursWindow[];\n    readonly timeZone: string;\n};',
+  },
+  {
     name: 'BoxProps',
     declaration: 'export interface BoxProps {\n    readonly flexDirection?: \'row\' | \'column\' | undefined;\n    readonly paddingX?: number | undefined;\n    readonly paddingY?: number | undefined;\n    readonly padding?: number | undefined;\n    readonly gap?: number | undefined;\n    readonly border?: boolean | string | undefined;\n    readonly borderColor?: string | undefined;\n    readonly children?: UiNode | undefined;\n}',
   },
@@ -14439,6 +14530,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ConfirmableFactId',
     declaration: 'export type ConfirmableFactId = NonNullable<InboxBasis[\'facts\']>[number];',
+  },
+  {
+    name: 'ConfirmRequest',
+    declaration: 'export interface ConfirmRequest {\n    readonly resident: ResidentId;\n    readonly item: FactId;\n    readonly actor: UserModelActor;\n    readonly confirmation?: MemorySource;\n    readonly at?: Date;\n}',
   },
   {
     name: 'ConnectionAdmission',
@@ -16101,6 +16196,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type HostSecretProtectionStatus = \'enforced\' | \'absent\';',
   },
   {
+    name: 'HoursWindow',
+    declaration: 'export interface HoursWindow {\n    readonly days?: readonly Weekday[];\n    readonly start: string;\n    readonly end: string;\n}',
+  },
+  {
     name: 'HttpClient',
     declaration: 'export type HttpClient = (request: HttpRequest) => Promise<HttpResponse>;',
   },
@@ -16303,6 +16402,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InferArgs',
     declaration: 'export type InferArgs<S> = InferProperties<S, [\n]>;',
+  },
+  {
+    name: 'InjectReceipt',
+    declaration: 'export interface InjectReceipt {\n    readonly injected: boolean;\n    readonly skipped?: \'empty\' | \'unchanged\';\n    readonly items: readonly FactId[];\n    readonly text?: string;\n}',
+  },
+  {
+    name: 'InjectRequest',
+    declaration: 'export interface InjectRequest {\n    readonly resident: ResidentId;\n    readonly stage: string;\n}',
+  },
+  {
+    name: 'InjectTarget',
+    declaration: 'export type InjectTarget = Pick<Agent, \'inject\'>;',
   },
   {
     name: 'InputTrust',
@@ -17909,6 +18020,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PostToolDecision = {\n    kind: \'accept\';\n    content?: ContentBlock[];\n    value?: never;\n    additionalContexts?: UserMessage[];\n} | {\n    kind: \'accept\';\n    value: JsonValue;\n    content?: never;\n    additionalContexts?: UserMessage[];\n} | {\n    kind: \'block\';\n    feedback: ContentBlock[];\n    additionalContexts?: UserMessage[];\n};',
   },
   {
+    name: 'PreferenceItem',
+    declaration: 'export interface PreferenceItem extends ItemBase {\n    readonly kind: \'preference\';\n    readonly value: string;\n}',
+  },
+  {
+    name: 'PreferenceRequest',
+    declaration: 'export interface PreferenceRequest {\n    readonly resident: ResidentId;\n    readonly key: string;\n    readonly value: string;\n    readonly statedBy: UserModelActor;\n    readonly source: MemorySource;\n    readonly at?: Date;\n}',
+  },
+  {
     name: 'PreparedAdapterCall',
     declaration: 'export interface PreparedAdapterCall {\n    readonly model: LlmResolvedModelInfo;\n    stream(options: GenerateOptions): AsyncIterable<StreamChunk>;\n}',
   },
@@ -18917,6 +19036,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ResumeAgentOptions {\n    readonly resumeSessionId: SessionId;\n    readonly parentAgent?: Agent;\n    readonly agentOptions?: AgentOptions;\n    readonly signal?: AbortSignal;\n    readonly setup?: AgentSetup;\n}',
   },
   {
+    name: 'RetractRequest',
+    declaration: 'export interface RetractRequest {\n    readonly resident: ResidentId;\n    readonly item: FactId;\n    readonly actor: UserModelActor;\n    readonly reason: string;\n    readonly at?: Date;\n}',
+  },
+  {
     name: 'ReviewOutcome',
     declaration: 'export type ReviewOutcome = (typeof REVIEW_OUTCOMES)[number];',
   },
@@ -18959,6 +19082,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RoleRef',
     declaration: 'export interface RoleRef {\n    readonly title: string;\n    readonly roleId?: string | undefined;\n}',
+  },
+  {
+    name: 'RoutineCategory',
+    declaration: 'export type RoutineCategory = \'sleep\' | \'work\' | \'commute\' | \'exercise\' | \'meals\' | \'social\' | \'errands\' | \'travel\' | \'leisure\' | \'other\';',
+  },
+  {
+    name: 'RoutineItem',
+    declaration: 'export interface RoutineItem extends ItemBase {\n    readonly kind: \'routine\';\n    readonly category: RoutineCategory;\n    readonly origin: RoutineOrigin;\n    readonly description: string;\n    readonly confirmedBy?: string;\n}',
+  },
+  {
+    name: 'RoutineOrigin',
+    declaration: 'export type RoutineOrigin = \'calendar\' | \'activity\';',
+  },
+  {
+    name: 'RoutineRequest',
+    declaration: 'export interface RoutineRequest {\n    readonly resident: ResidentId;\n    readonly key: string;\n    readonly category: RoutineCategory;\n    readonly origin: RoutineOrigin;\n    readonly description: string;\n    readonly source: MemorySource;\n    readonly at?: Date;\n}',
   },
   {
     name: 'RpcId',
@@ -21861,6 +22000,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface UserMessage extends MessageBase {\n    readonly role: \'user\';\n}',
   },
   {
+    name: 'UserModelActor',
+    declaration: 'export type UserModelActor = {\n    readonly kind: \'human\';\n    readonly principal: string;\n} | {\n    readonly kind: \'agent\';\n    readonly resident: ResidentId;\n} | {\n    readonly kind: \'tool\';\n    readonly name: string;\n};',
+  },
+  {
+    name: 'UserModelItem',
+    declaration: 'export type UserModelItem = PreferenceItem | RoutineItem | BoundaryItem;',
+  },
+  {
+    name: 'UserModelKind',
+    declaration: 'export type UserModelKind = \'preference\' | \'routine\' | \'boundary\';',
+  },
+  {
+    name: 'UserModelQuery',
+    declaration: 'export interface UserModelQuery {\n    readonly kind?: UserModelKind;\n}',
+  },
+  {
     name: 'Verdict',
     declaration: 'export interface Verdict {\n    readonly status: VerdictStatus;\n    readonly confidence: number;\n    readonly findings: readonly Finding[];\n    readonly subject?: VerdictSubject | undefined;\n}',
   },
@@ -22115,6 +22270,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WechatSetupUnavailableReason',
     declaration: 'export type WechatSetupUnavailableReason = \'unsupported-host\' | \'native-runtime-missing\' | \'permission-required\' | \'no-local-account\' | \'setup-failed\' | \'authorization-required\' | \'provider-disabled\' | \'restart-required\' | \'profile-read-only\' | \'profile-conflict\' | \'needs-supported-authorization\' | \'configured-not-connected\';',
+  },
+  {
+    name: 'Weekday',
+    declaration: 'export type Weekday = \'mon\' | \'tue\' | \'wed\' | \'thu\' | \'fri\' | \'sat\' | \'sun\';',
   },
   {
     name: 'WeeklyInput',

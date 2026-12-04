@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/user-model/README.md
+/:
+  en: 216370a70935dbbb
+  zh: babc8c372a0451e2
+/moonweaveai-dsh-experimental-user-model:
+  en: d40cbb4c2e3f5162
+  zh: 476f6a316ab37110
+/moonweaveai-dsh-experimental-user-model/summary:
+  en: 26aed6e1866f2dd5
+  zh: ba6f5143fdbdfc7d
+/moonweaveai-dsh-experimental-user-model/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/moonweaveai-dsh-experimental-user-model/use-this-package:
+  en: f89046010bbd5d70
+  zh: f0fca2447cd21711
+/moonweaveai-dsh-experimental-user-model/use-this-package/boundary-query-for-the-intervention-policy:
+  en: 130dee2fddb16452
+  zh: 9a2a2bf34c6f3ff6
+/moonweaveai-dsh-experimental-user-model/use-this-package/intervention-policy:
+  en: 992be867611e865c
+  zh: 9b1d862ee683a4e3
+/moonweaveai-dsh-experimental-user-model/use-this-package/trust-and-consent:
+  en: 84bec72b7ad1139c
+  zh: a669825ec9102c6d
+/moonweaveai-dsh-experimental-user-model/use-this-package/failures:
+  en: 157af715f6976778
+  zh: 23c09399e70fc87b
+/moonweaveai-dsh-experimental-user-model/understand-the-implementation:
+  en: d931c36da5f3ce9b
+  zh: 04ec424dcd8cbe80
+/moonweaveai-dsh-experimental-user-model/further-exploration:
+  en: 210334770d38a2c1
+  zh: ed6f5169fd0f6ea1
+/moonweaveai-dsh-experimental-user-model/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-user-model/model-experience/personalization-context:
+  en: dd335a579df56e76
+  zh: b26124a7caf14549
+/moonweaveai-dsh-experimental-user-model/model-experience/personalization-context/what-the-model-sees:
+  en: a400da354bc6ff37
+  zh: 136b63094ffa74b8
+/moonweaveai-dsh-experimental-user-model/model-experience/personalization-context/token-effect:
+  en: e2b1c12d3e056e4a
+  zh: df13efb29441ac97
+/moonweaveai-dsh-experimental-user-model/model-experience/personalization-context/kv-cache-effect:
+  en: 193fb21cb1dd422e
+  zh: a66ff83ca15abe50
+/moonweaveai-dsh-experimental-user-model/known-limitations-and-deferred-work:
+  en: 2881f868fa8a7944
+  zh: f12fee9ce2a47d01
+/moonweaveai-dsh-experimental-user-model/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: bd8a8936229e035e

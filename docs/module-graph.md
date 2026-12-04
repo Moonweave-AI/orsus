@@ -337,6 +337,7 @@ flowchart TD
     pkg_experimental_tool_resident["experimental-tool-resident"]
     pkg_experimental_tool_worktree["experimental-tool-worktree"]
     pkg_experimental_translator["experimental-translator"]
+    pkg_experimental_user_model["experimental-user-model"]
     pkg_experimental_verify["experimental-verify"]
     pkg_experimental_voice_input_bundle["experimental-voice-input-bundle"]
     pkg_experimental_watchdog["experimental-watchdog"]
@@ -1870,6 +1871,12 @@ flowchart TD
   pkg_experimental_mcp_environment --> pkg_session
   pkg_experimental_mcp_environment --> pkg_subprocess
   pkg_experimental_mcp_environment --> pkg_subprocess_remote_helper
+  pkg_experimental_user_model --> pkg_agent
+  pkg_experimental_user_model --> pkg_experimental_intervention
+  pkg_experimental_user_model --> pkg_experimental_memory
+  pkg_experimental_user_model --> pkg_experimental_resident
+  pkg_experimental_user_model --> pkg_llm
+  pkg_experimental_user_model --> pkg_session
   pkg_experimental_workforce --> pkg_agent
   pkg_experimental_workforce --> pkg_credentials
   pkg_experimental_workforce --> pkg_experimental_agent_bus
@@ -2397,6 +2404,7 @@ flowchart TD
 | [`experimental-environment-images`](../packages/experimental/environment-images) | `experimental` | [`experimental-environment`](../packages/experimental/environment) |
 | [`experimental-environment-ssh`](../packages/experimental/environment-ssh) | `experimental` | [`experimental-environment`](../packages/experimental/environment), [`ssh`](../packages/ssh/ssh) |
 | [`experimental-mcp-environment`](../packages/experimental/mcp-environment) | `experimental` | [`agent`](../packages/core/agent), [`experimental-environment`](../packages/experimental/environment), [`mcp-client`](../packages/mcp/mcp-client), [`remote-helper`](../packages/ssh/remote-helper), [`session`](../packages/core/session), [`subprocess`](../packages/subprocess/subprocess), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper) |
+| [`experimental-user-model`](../packages/experimental/user-model) | `experimental` | [`agent`](../packages/core/agent), [`experimental-intervention`](../packages/experimental/intervention), [`experimental-memory`](../packages/experimental/memory), [`experimental-resident`](../packages/experimental/resident), [`llm`](../packages/llm/llm), [`session`](../packages/core/session) |
 | [`experimental-workforce`](../packages/experimental/workforce) | `experimental` | [`agent`](../packages/core/agent), [`credentials`](../packages/credentials/credentials), [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-duty`](../packages/experimental/duty), [`experimental-environment`](../packages/experimental/environment), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain) |
 | [`experimental-computer-use-env`](../packages/experimental/computer-use-env) | `experimental` | [`agent`](../packages/core/agent), [`attachment`](../packages/attachment/attachment), [`computer-use`](../packages/computer-use/computer-use), [`cua`](../packages/experimental/cua), [`experimental-browser-use-env`](../packages/experimental/browser-use-env), [`experimental-browser-use-runtime`](../packages/experimental/browser-use-runtime), [`experimental-environment`](../packages/experimental/environment), [`llm`](../packages/llm/llm), [`remote-helper`](../packages/ssh/remote-helper), [`subprocess`](../packages/subprocess/subprocess), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools) |
 | [`experimental-environment-egress`](../packages/experimental/environment-egress) | `experimental` | [`credentials`](../packages/credentials/credentials), [`experimental-environment`](../packages/experimental/environment), [`experimental-resident`](../packages/experimental/resident), [`experimental-workforce`](../packages/experimental/workforce), [`llm`](../packages/llm/llm), [`storage-domain`](../packages/storage/storage-domain) |

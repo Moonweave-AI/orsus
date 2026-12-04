@@ -1,0 +1,3 @@
+- insert:
+    - id: user-model-context-fixture
+      name: './user-model-context.fixture.ts'

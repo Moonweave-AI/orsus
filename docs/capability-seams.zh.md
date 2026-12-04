@@ -269,6 +269,8 @@ flowchart LR
   svc_scholar["ctx.scholar<br/>Scholar service"]
   pkg_heartbeat["heartbeat"]
   svc_heartbeat["ctx.heartbeat<br/>Resident heartbeat"]
+  pkg_user_model["user-model"]
+  svc_userModel["ctx.userModel<br/>User model"]
   pkg_intervention["intervention"]
   svc_intervention["ctx.intervention<br/>Intervention policy"]
   pkg_verify["verify"]
@@ -657,6 +659,7 @@ flowchart LR
   pkg_tools --> svc_tools
   pkg_typert_registry --> svc_typert
   pkg_user_approval --> svc_approval
+  pkg_user_model --> svc_userModel
   pkg_user_questions --> svc_userQuestions
   pkg_verify --> svc_verifiers
   pkg_web --> svc_web
@@ -975,6 +978,7 @@ flowchart LR
 | `ctx.evidence` | `core` | `evidence` | - | - | - | 管理内容寻址的主张与来源、约束结果主张的实验运行可复现元组，以及 PROV-O、RO-Crate 1.2、BibTeX 与 CSL JSON 导出。 |
 | `ctx.scholar` | `core` | `scholar` | - | - | - | 管理按来源的礼貌池请求间隔与退避、scholar_cache 响应缓存、十个来源适配器以及 MCP stdio 服务器。 |
 | `ctx.heartbeat` | `core` | `heartbeat` | - | - | - | 管理每个常驻智能体的 tick（轻量上下文、静默确认、忙碌延后、五类议程与闲置预算）以及 tick 日志。 |
+| `ctx.userModel` | `core` | `user-model` | - | - | - | 管理保存在记忆中的所有者偏好、可确认的推断作息和打扰边界，以及边界查询和可记录的个性化上下文。 |
 | `ctx.intervention` | `core` | `intervention` | - | - | - | 管理 notify 工具、含成本项与每日预算的送达、摘要或丢弃决策、按常驻智能体与类别的阈值，以及 intervention_feedback 记录。 |
 | `ctx.verifiers` | `core` | `verify` | - | - | - | 持有具名验证器，在会话环境中检查产物，并把每个结论记录为设置了验证器的证据主张。 |
 | `ctx.bench` | `core` | `bench` | - | - | - | 通过无头配置在全新的临时环境中运行固定的任务套件，按运行、任务、模型和包版本存储结果，拒绝超出成本上限的运行，并按已存基线对通过率回归设闸。 |

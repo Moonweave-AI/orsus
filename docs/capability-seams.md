@@ -267,6 +267,8 @@ flowchart LR
   svc_scholar["ctx.scholar<br/>Scholar service"]
   pkg_heartbeat["heartbeat"]
   svc_heartbeat["ctx.heartbeat<br/>Resident heartbeat"]
+  pkg_user_model["user-model"]
+  svc_userModel["ctx.userModel<br/>User model"]
   pkg_intervention["intervention"]
   svc_intervention["ctx.intervention<br/>Intervention policy"]
   pkg_verify["verify"]
@@ -655,6 +657,7 @@ flowchart LR
   pkg_tools --> svc_tools
   pkg_typert_registry --> svc_typert
   pkg_user_approval --> svc_approval
+  pkg_user_model --> svc_userModel
   pkg_user_questions --> svc_userQuestions
   pkg_verify --> svc_verifiers
   pkg_web --> svc_web
@@ -973,6 +976,7 @@ flowchart LR
 | `ctx.evidence` | `core` | `evidence` | - | - | - | Owns content-addressed claims and sources, experiment run reproducibility tuples that gate result claims, and the PROV-O, RO-Crate 1.2, BibTeX and CSL JSON exports. |
 | `ctx.scholar` | `core` | `scholar` | - | - | - | Owns per-source polite-pool request spacing and backoff, the scholar_cache response cache, ten source adapters, and the MCP stdio server. |
 | `ctx.heartbeat` | `core` | `heartbeat` | - | - | - | Owns per-resident ticks with light context, silent acknowledgement, busy deferral, five agenda classes and the idle budget, and the heartbeat tick log. |
+| `ctx.userModel` | `core` | `user-model` | - | - | - | Owns the owner preferences, confirmable inferred routines and interruption boundaries kept in memory, the boundary query, and the logged personalization context. |
 | `ctx.intervention` | `core` | `intervention` | - | - | - | Owns the notify tool, the deliver, digest or drop decision with its cost terms and daily budget, per-resident and per-class thresholds, and the intervention_feedback log. |
 | `ctx.verifiers` | `core` | `verify` | - | - | - | Holds named verifiers that check an artifact in the Session environment and record each verdict as an evidence claim with the verifier set. |
 | `ctx.bench` | `core` | `bench` | - | - | - | Runs fixed task suites in fresh ephemeral environments through the headless profile, stores results per run, task, model and pack version, refuses runs over the cost cap, and gates pass-rate regressions against a stored baseline. |
