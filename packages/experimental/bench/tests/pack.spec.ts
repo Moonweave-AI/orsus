@@ -77,8 +77,7 @@ describe('exactAnswerGrade and checkThresholds', () => {
   })
 
   it('compares the trimmed answer with the expected value', async () => {
-    const context = { task: tasks[0] } as Parameters<typeof exactAnswerGrade>[0]['context']
-    const input = (answer: string) => ({ context, transcript: transcriptOf('smoke', 0, answer) })
+    const input = (answer: string) => ({ context: { task: tasks[0] ?? {} }, transcript: transcriptOf('smoke', 0, answer) })
     expect(await exactAnswerGrade(input(' ok\n'))).toEqual({ passed: true, score: 1 })
     expect(await exactAnswerGrade(input('no'))).toEqual({ passed: false, score: 0 })
   })

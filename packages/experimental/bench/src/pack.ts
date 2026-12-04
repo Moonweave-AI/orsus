@@ -89,7 +89,10 @@ function invalidPack(message: string, cause?: unknown): BenchError {
  * @param input - the task context and the transcript.
  * @returns a passing grade with score 1 on a match, a failing grade with score 0 otherwise.
  */
-export function exactAnswerGrade(input: GradeInput): Promise<Grade> {
+export function exactAnswerGrade(input: {
+  readonly context: { readonly task: Pick<BenchTask, 'data'> }
+  readonly transcript: Pick<GradeInput['transcript'], 'answer'>
+}): Promise<Grade> {
   const passed = input.transcript.answer.trim() === input.context.task.data?.['expected']
   return Promise.resolve({ passed, score: passed ? 1 : 0 })
 }
