@@ -73,9 +73,10 @@ describe('tunnelTransport', () => {
     await expect(transport({ maxResponseBytes: 100 })({ method: 'GET', path: '/big' }, new AbortController().signal)).rejects.toThrow()
   })
 
-  it('fails with the opener error when the stream cannot be opened', async () => {
+  it('fails with the opener error as the cause when the stream cannot be opened', async () => {
     const failing = transport({ connect: () => { throw new Error('relay refused') } })
-    await expect(failing({ method: 'GET', path: '/' }, new AbortController().signal)).rejects.toThrow('relay refused')
+    await expect(failing({ method: 'GET', path: '/' }, new AbortController().signal))
+      .rejects.toMatchObject({ message: 'could not open a stream to the server', cause: { message: 'relay refused' } })
   })
 
   it('fails when the connection breaks before an answer', async () => {
