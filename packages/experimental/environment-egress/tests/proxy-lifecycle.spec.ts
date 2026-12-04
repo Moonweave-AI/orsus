@@ -48,7 +48,7 @@ describe('forward proxy exchange ownership', () => {
 
   async function boot(
     options: Parameters<typeof bootEgressHarness>[0] = {},
-  ): Promise<{ harness: BootedEgressHarness; port: number; dialed: string[]; release: () => Promise<void> }> {
+  ): Promise<{ harness: BootedEgressHarness; port: string; dialed: string[]; release: () => Promise<void> }> {
     const dialed: string[] = []
     const harness = await bootEgressHarness({
       connectAddress: (target) => {
@@ -73,7 +73,7 @@ describe('forward proxy exchange ownership', () => {
       await attachment.release()
     }
     cleanups.push(async () => { if (!released) await attachment.release() })
-    return { harness, port: harness.ctx.egress.getForwardProxyAddress(ENV)!.port, dialed, release }
+    return { harness, port: harness.ctx.egress.getForwardProxyAddress(ENV)!.socketPath, dialed, release }
   }
 
   function revoked(harness: BootedEgressHarness): readonly string[] {

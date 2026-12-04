@@ -1,7 +1,9 @@
 /** DNS wire parsing, answer encoding, and the UDP forwarder lifecycle against loopback sockets. */
 
-import { createSocket } from 'node:dgram'
-import { networkInterfaces } from 'node:os'
+import { access, mkdtemp, rm } from 'node:fs/promises'
+import { connect as netConnect } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   buildDnsAnswerResponse,
@@ -13,20 +15,12 @@ import {
   type DnsForwarderOptions,
 } from '../src/dns.ts'
 import { EgressError } from '../src/errors.ts'
+import { askDnsSocket } from './support/dns-client.ts'
 
-const HAS_IPV6_LOOPBACK = Object.values(networkInterfaces()).some(list => list?.some(info => info.address === '::1'))
-
-async function ask(port: number, packet: Buffer, host = '127.0.0.1', timeoutMs = 1000): Promise<Buffer | undefined> {
-  const socket = createSocket(host.includes(':') ? 'udp6' : 'udp4')
-  try {
-    return await new Promise<Buffer | undefined>((resolve, reject) => {
-      const timer = setTimeout(() => { resolve(undefined) }, timeoutMs)
-      socket.once('message', (message) => { clearTimeout(timer); resolve(message) })
-      socket.send(packet, port, host, (error) => { if (error !== null) reject(error) })
-    })
-  } finally {
-    socket.close()
-  }
+/** Ask one query; `undefined` when the connection closes or `timeoutMs` passes without a reply. */
+async function ask(socketPath: string, packet: Buffer, timeoutMs = 1000): Promise<Buffer | undefined> {
+  const timeout = new Promise<undefined>((resolve) => { setTimeout(() => { resolve(undefined) }, timeoutMs) })
+  return await Promise.race([askDnsSocket(socketPath, packet).catch(() => undefined), timeout])
 }
 
 describe('DNS wire format', () => {
@@ -93,17 +87,18 @@ describe('DNS wire format', () => {
   })
 })
 
-describe('UDP DNS forwarder', () => {
+describe('DNS forwarder over a Unix socket', () => {
   const cleanups: Array<() => Promise<void>> = []
   afterEach(async () => {
     while (cleanups.length > 0) await cleanups.pop()?.()
   })
 
   async function start(overrides: Partial<DnsForwarderOptions> = {}): Promise<DnsForwarderHandle> {
+    const directory = await mkdtemp(join(tmpdir(), 'dsh-dns-'))
+    cleanups.push(() => rm(directory, { recursive: true, force: true }))
     const handle = await startDnsForwarder({
-      bindHost: '127.0.0.1',
-      bindPort: 0,
-      advertiseHost: '',
+      socketPath: join(directory, 'd.sock'),
+      idleTimeoutMs: 1000,
       ttlSeconds: 9,
       resolve: async () => ['93.184.216.34'],
       ...overrides,
@@ -114,43 +109,63 @@ describe('UDP DNS forwarder', () => {
 
   it('answers, refuses policy denials, reports other failures as SERVFAIL, and answers garbage with FORMERR', async () => {
     const forwarder = await start({
-      advertiseHost: 'gateway.internal',
       resolve: async (hostname) => {
         if (hostname === 'denied.test') throw new EgressError('denied', 'EGRESS_DENIED')
         if (hostname === 'broken.test') throw new Error('resolver down')
         return ['93.184.216.34']
       },
     })
-    expect(forwarder.endpoint.host).toBe('gateway.internal')
-    const { port } = forwarder.endpoint
+    const { socketPath } = forwarder.endpoint
 
-    const ok = await ask(port, buildDnsQueryPacket(1, 'ok.test'))
+    const ok = await ask(socketPath, buildDnsQueryPacket(1, 'ok.test'))
     expect(ok?.readUInt16BE(6)).toBe(1)
     expect(ok?.readUInt32BE(buildDnsQueryPacket(1, 'ok.test').length + 6)).toBe(9)
-    expect((await ask(port, buildDnsQueryPacket(2, 'denied.test')))!.readUInt16BE(2) & 0x000f).toBe(5)
-    expect((await ask(port, buildDnsQueryPacket(3, 'broken.test')))!.readUInt16BE(2) & 0x000f).toBe(2)
-    expect((await ask(port, Buffer.from([1, 2, 3])))!.readUInt16BE(2) & 0x000f).toBe(1)
+    expect((await ask(socketPath, buildDnsQueryPacket(2, 'denied.test')))!.readUInt16BE(2) & 0x000f).toBe(5)
+    expect((await ask(socketPath, buildDnsQueryPacket(3, 'broken.test')))!.readUInt16BE(2) & 0x000f).toBe(2)
+    expect((await ask(socketPath, Buffer.from([1, 2, 3])))!.readUInt16BE(2) & 0x000f).toBe(1)
   })
 
-  it('reports the bound address when none is advertised and refuses to share a port', async () => {
-    const first = await start()
-    expect(first.endpoint.host).toBe('127.0.0.1')
-    await expect(startDnsForwarder({
-      bindHost: '127.0.0.1',
-      bindPort: first.endpoint.port,
-      advertiseHost: '',
-      ttlSeconds: 1,
-      resolve: async () => [],
-    })).rejects.toThrow()
+  it('serves several messages per connection, including ones split across writes', async () => {
+    const forwarder = await start()
+    const replies: Buffer[] = []
+    const socket = netConnect({ path: forwarder.endpoint.socketPath })
+    socket.on('data', (chunk: Buffer) => { replies.push(chunk) })
+    const frame = (id: number): Buffer => {
+      const packet = buildDnsQueryPacket(id, 'ok.test')
+      const framed = Buffer.alloc(2 + packet.length)
+      framed.writeUInt16BE(packet.length, 0)
+      packet.copy(framed, 2)
+      return framed
+    }
+    const first = frame(1)
+    const second = frame(2)
+    socket.write(Buffer.concat([first, second.subarray(0, 1)]))
+    await new Promise<void>((resolve) => { setTimeout(resolve, 50) })
+    socket.write(second.subarray(1))
+    await new Promise<void>((resolve) => { setTimeout(resolve, 100) })
+    socket.destroy()
+    const all = Buffer.concat(replies)
+    const length = all.readUInt16BE(0)
+    expect(all.readUInt16BE(2)).toBe(1)
+    expect(all.readUInt16BE(2 + length + 2)).toBe(2)
   })
 
-  it.skipIf(!HAS_IPV6_LOOPBACK)('serves over IPv6 loopback', async () => {
-    const forwarder = await start({ bindHost: '::1' })
-    const answer = await ask(forwarder.endpoint.port, buildDnsQueryPacket(5, 'v6.test'), '::1')
-    expect(answer?.readUInt16BE(6)).toBe(1)
+  it('listens on the Unix socket only, unlinks it on close, and closes idle and reset connections', async () => {
+    const forwarder = await start({ idleTimeoutMs: 100 })
+    const { socketPath } = forwarder.endpoint
+    const idle = netConnect({ path: socketPath })
+    const idleClosed = new Promise<void>((resolve) => { idle.once('close', () => { resolve() }) })
+    const reset = netConnect({ path: socketPath })
+    await new Promise<void>((resolve) => { reset.once('connect', () => { resolve() }) })
+    reset.destroy()
+    await idleClosed
+    const closing = forwarder.close()
+    expect(forwarder.close()).toBe(closing)
+    await closing
+    await expect(access(socketPath)).rejects.toThrow()
   })
 
-  it('aborts in-flight resolutions on close, drops their replies, and ignores datagrams that arrive while closing', async () => {
+  it('aborts in-flight resolutions on close, drops their replies, and ignores messages that arrive while closing', async () => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => { release = resolve })
     const aborted: boolean[] = []
@@ -161,25 +176,32 @@ describe('UDP DNS forwarder', () => {
         return ['93.184.216.34']
       },
     })
-    const { port } = forwarder.endpoint
-    const first = ask(port, buildDnsQueryPacket(1, 'slow.test'), '127.0.0.1', 300)
+    const { socketPath } = forwarder.endpoint
+    const late = netConnect({ path: socketPath })
+    // The forwarder destroys this connection while closing, so the write below may fail with EPIPE.
+    late.on('error', () => undefined)
+    await new Promise<void>((resolve) => { late.once('connect', () => { resolve() }) })
+    const first = ask(socketPath, buildDnsQueryPacket(1, 'slow.test'), 300)
     await new Promise<void>((resolve) => { setTimeout(resolve, 50) })
     const closing = forwarder.close()
-    expect(forwarder.close()).toBe(closing)
-    const late = ask(port, buildDnsQueryPacket(2, 'late.test'), '127.0.0.1', 300)
+    const packet = buildDnsQueryPacket(2, 'late.test')
+    const framed = Buffer.alloc(2 + packet.length)
+    framed.writeUInt16BE(packet.length, 0)
+    packet.copy(framed, 2)
+    late.write(framed)
     await new Promise<void>((resolve) => { setTimeout(resolve, 50) })
     release()
     await closing
     expect(await first).toBeUndefined()
-    expect(await late).toBeUndefined()
     expect(aborted).toEqual([true])
+    late.destroy()
   })
 
   it('drops the error reply of a resolution that fails after close', async () => {
     let fail!: () => void
     const gate = new Promise<void>((_resolve, reject) => { fail = () => { reject(new Error('late failure')) } })
     const forwarder = await start({ resolve: async () => { await gate; return [] } })
-    const pending = ask(forwarder.endpoint.port, buildDnsQueryPacket(1, 'fails.test'), '127.0.0.1', 300)
+    const pending = ask(forwarder.endpoint.socketPath, buildDnsQueryPacket(1, 'fails.test'), 300)
     await new Promise<void>((resolve) => { setTimeout(resolve, 50) })
     const closing = forwarder.close()
     fail()

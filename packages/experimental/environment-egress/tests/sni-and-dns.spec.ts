@@ -1,10 +1,13 @@
-import { createSocket } from 'node:dgram'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createServer as createTcpServer, type AddressInfo } from 'node:net'
 import { connect as tlsConnect } from 'node:tls'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildDnsAnswerResponse, buildDnsErrorResponse, buildDnsQueryPacket, parseDnsQueryPacket, startDnsForwarder, type DnsForwarderHandle } from '../src/dns.ts'
 import { EgressError } from '../src/errors.ts'
 import { parseTlsClientHelloSni } from '../src/sni.ts'
+import { askDnsSocket } from './support/dns-client.ts'
 
 async function captureRealClientHello(servername: string | undefined): Promise<Buffer> {
   const chunks: Buffer[] = []
@@ -41,19 +44,6 @@ async function captureRealClientHello(servername: string | undefined): Promise<B
   } finally {
     client.destroy()
     await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
-  }
-}
-
-async function sendUdpQuery(port: number, packet: Buffer): Promise<Buffer> {
-  const client = createSocket('udp4')
-  try {
-    return await new Promise<Buffer>((resolve, reject) => {
-      client.once('error', reject)
-      client.once('message', (msg) => { resolve(msg) })
-      client.send(packet, port, '127.0.0.1')
-    })
-  } finally {
-    await new Promise<void>((resolve) => { client.close(() => { resolve() }) })
   }
 }
 
@@ -125,11 +115,11 @@ describe('DNS wire parser and UDP forwarder', () => {
     expect(parseDnsQueryPacket(Buffer.alloc(4))).toBeUndefined()
   })
 
-  it('serves allowed lookups and returns REFUSED for denied domains over real loopback UDP', async () => {
+  it('serves allowed lookups and returns REFUSED for denied domains over a Unix socket', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'dsh-dns-'))
     const forwarder = await startDnsForwarder({
-      bindHost: '127.0.0.1',
-      bindPort: 0,
-      advertiseHost: '',
+      socketPath: join(directory, 'd.sock'),
+      idleTimeoutMs: 1000,
       ttlSeconds: 5,
       resolve: async (hostname) => {
         if (hostname === 'allowed.example.test') return ['198.51.100.10']
@@ -138,19 +128,20 @@ describe('DNS wire parser and UDP forwarder', () => {
       },
     })
     handles.push(forwarder)
+    handles.push({ endpoint: forwarder.endpoint, close: () => rm(directory, { recursive: true, force: true }) })
 
-    const okResp = await sendUdpQuery(forwarder.endpoint.port, buildDnsQueryPacket(0x0001, 'allowed.example.test', 1))
+    const okResp = await askDnsSocket(forwarder.endpoint.socketPath, buildDnsQueryPacket(0x0001, 'allowed.example.test', 1))
     expect(okResp.readUInt16BE(2) & 0x0f).toBe(0) // NOERROR
     expect(okResp.readUInt16BE(6)).toBe(1) // ANCOUNT=1
 
-    const deniedResp = await sendUdpQuery(forwarder.endpoint.port, buildDnsQueryPacket(0x0002, 'denied.evil.test', 1))
+    const deniedResp = await askDnsSocket(forwarder.endpoint.socketPath, buildDnsQueryPacket(0x0002, 'denied.evil.test', 1))
     expect(deniedResp.readUInt16BE(2) & 0x0f).toBe(5) // REFUSED
     expect(deniedResp.readUInt16BE(6)).toBe(0)
 
-    const failResp = await sendUdpQuery(forwarder.endpoint.port, buildDnsQueryPacket(0x0003, 'broken.example.test', 1))
+    const failResp = await askDnsSocket(forwarder.endpoint.socketPath, buildDnsQueryPacket(0x0003, 'broken.example.test', 1))
     expect(failResp.readUInt16BE(2) & 0x0f).toBe(2) // SERVFAIL
 
-    const badResp = await sendUdpQuery(forwarder.endpoint.port, Buffer.from([0x00, 0x04]))
+    const badResp = await askDnsSocket(forwarder.endpoint.socketPath, Buffer.from([0x00, 0x04]))
     expect(badResp.readUInt16BE(2) & 0x0f).toBe(1) // FORMERR
 
     await forwarder.close()

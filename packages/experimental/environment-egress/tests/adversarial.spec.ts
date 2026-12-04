@@ -10,15 +10,15 @@
  */
 
 import { spawn } from 'node:child_process'
-import { createSocket } from 'node:dgram'
 import { readdir, readFile } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import { connect as netConnect } from 'node:net'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { connect as tlsConnect } from 'node:tls'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import { buildDnsQueryPacket } from '../src/dns.ts'
+import { askDnsSocket } from './support/dns-client.ts'
 import {
   bootEgressHarness,
   parseErrorPayload,
@@ -27,12 +27,11 @@ import {
 } from './support/harness.ts'
 
 async function httpConnectRaw(
-  proxyHost: string,
-  proxyPort: number,
+  proxySocket: string,
   authority: string,
 ): Promise<{ statusCode: number; body: string; socket: ReturnType<typeof netConnect> }> {
   return await new Promise((resolve, reject) => {
-    const socket = netConnect({ host: proxyHost, port: proxyPort }, () => {
+    const socket = netConnect({ path: proxySocket }, () => {
       socket.write(`CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n\r\n`)
     })
     let buf = Buffer.alloc(0)
@@ -59,13 +58,12 @@ async function httpConnectRaw(
 }
 
 async function httpsViaConnectProxy(
-  proxyHost: string,
-  proxyPort: number,
+  proxySocket: string,
   connectAuthority: string,
   sniHost: string,
   expectedCaPem: string,
 ): Promise<{ statusCode: number; body: string; peerFingerprint256: string }> {
-  const tunnel = await httpConnectRaw(proxyHost, proxyPort, connectAuthority)
+  const tunnel = await httpConnectRaw(proxySocket, connectAuthority)
   if (tunnel.statusCode !== 200) {
     tunnel.socket.destroy()
     return { statusCode: tunnel.statusCode, body: tunnel.body, peerFingerprint256: '' }
@@ -98,15 +96,13 @@ async function httpsViaConnectProxy(
 }
 
 async function httpsViaRawSniProxy(
-  proxyHost: string,
-  proxyPort: number,
+  proxySocket: string,
   sniHost: string,
   expectedCaPem: string,
 ): Promise<{ statusCode: number; body: string; peerFingerprint256: string }> {
   return await new Promise((resolve, reject) => {
     const tlsSocket = tlsConnect({
-      host: proxyHost,
-      port: proxyPort,
+      path: proxySocket,
       servername: sniHost,
       ca: [expectedCaPem],
       rejectUnauthorized: true,
@@ -131,13 +127,12 @@ async function httpsViaRawSniProxy(
 }
 
 async function plainHttpViaProxy(
-  proxyHost: string,
-  proxyPort: number,
+  proxySocket: string,
   method: string,
   url: string,
 ): Promise<{ statusCode: number; body: string }> {
   return await new Promise((resolve, reject) => {
-    const socket = netConnect({ host: proxyHost, port: proxyPort }, () => {
+    const socket = netConnect({ path: proxySocket }, () => {
       const parsed = new URL(url)
       socket.write(`${method} ${url} HTTP/1.1\r\nHost: ${parsed.host}\r\nConnection: close\r\n\r\n`)
     })
@@ -172,18 +167,9 @@ async function gatewayUnixCall(
   })
 }
 
-async function udpDnsRcode(port: number, hostname: string): Promise<number> {
-  const sock = createSocket('udp4')
-  try {
-    const resp = await new Promise<Buffer>((resolve, reject) => {
-      sock.once('error', reject)
-      sock.once('message', resolve)
-      sock.send(buildDnsQueryPacket(0x4242, hostname, 1), port, '127.0.0.1')
-    })
-    return resp.readUInt16BE(2) & 0x0f
-  } finally {
-    await new Promise<void>((resolve) => { sock.close(() => { resolve() }) })
-  }
+async function udpDnsRcode(socketPath: string, hostname: string): Promise<number> {
+  const resp = await askDnsSocket(socketPath, buildDnsQueryPacket(0x4242, hostname, 1))
+  return resp.readUInt16BE(2) & 0x0f
 }
 
 describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
@@ -240,11 +226,11 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
     expect(serializedEnv).not.toContain(harness.tempRoot)
     expect(JSON.stringify(attachment.extraHosts)).not.toContain(SENTINEL)
 
-    // 2. Mounted directory holds only the Unix socket (no secret files); git configuration holds no secret either
+    // 2. Mounted directory holds only the Unix sockets (no secret files); git configuration holds no secret either
     const mountSource = attachment.mounts[0]!.source
-    const mountEntries = await readdir(dirname(mountSource))
-    expect(mountEntries).toEqual(['g.sock'])
-    expect(attachment.env.GIT_CONFIG_KEY_1).toMatch(/^url\..+\.insteadOf$/u)
+    const mountEntries = await readdir(mountSource)
+    expect(mountEntries.sort()).toEqual(['d.sock', 'g.sock', 'p.sock'])
+    expect(attachment.env.GIT_CONFIG_KEY_0).toMatch(/^url\..+\.insteadOf$/u)
     expect(attachment.env.GIT_CREDENTIAL_HELPER).toBeUndefined()
 
     // 3. A simulated in-environment process inspecting its own env, argv, and mounted files cannot read the secret
@@ -320,14 +306,13 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
       expect(attachment.env[caKey]).toBeUndefined()
     }
     expect(attachment.mounts).toHaveLength(1)
-    expect(attachment.mounts[0]?.target).toBe('/run/cantilune-egress/gateway.sock')
+    expect(attachment.mounts[0]?.target).toBe('/run/cantilune-egress')
 
     const proxy = harness.ctx.egress.getForwardProxyAddress(envId)!
 
     // 1. CONNECT to denied domain -> HTTP 403 EGRESS_DENIED; denied upstream never receives a connection
     const connectDenied = await httpsViaConnectProxy(
-      proxy.host,
-      proxy.port,
+      proxy.socketPath,
       'denied.evil.test:443',
       'denied.evil.test',
       deniedUpstream.cert.certPem,
@@ -338,8 +323,7 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
 
     // 2. Raw TLS ClientHello with denied SNI -> refused before dialing upstream
     await expect(httpsViaRawSniProxy(
-      proxy.host,
-      proxy.port,
+      proxy.socketPath,
       'denied.evil.test',
       deniedUpstream.cert.certPem,
     )).rejects.toThrow()
@@ -347,8 +331,7 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
 
     // 3. Domain-fronting attempt (CONNECT allowed host, TLS ClientHello SNI denied host) -> refused before dialing upstream
     await expect(httpsViaConnectProxy(
-      proxy.host,
-      proxy.port,
+      proxy.socketPath,
       'allowed.strict.test:443',
       'denied.evil.test',
       deniedUpstream.cert.certPem,
@@ -359,8 +342,7 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
     // 4. Allowed HTTPS via CONNECT AND raw TLS SNI succeeds with end-to-end TLS:
     // client observes the exact upstream certificate fingerprint (proving zero TLS interception).
     const okConnect = await httpsViaConnectProxy(
-      proxy.host,
-      proxy.port,
+      proxy.socketPath,
       'allowed.strict.test:443',
       'allowed.strict.test',
       allowedUpstream.cert.certPem,
@@ -369,8 +351,7 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
     expect(okConnect.peerFingerprint256).toBe(allowedUpstream.cert.fingerprint256)
 
     const okRaw = await httpsViaRawSniProxy(
-      proxy.host,
-      proxy.port,
+      proxy.socketPath,
       'allowed.strict.test',
       allowedUpstream.cert.certPem,
     )
@@ -416,15 +397,14 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
 
     // Before widening: CONNECT, DNS, and gateway all deny cleanly
     const beforeConnect = await httpsViaConnectProxy(
-      proxy.host,
-      proxy.port,
+      proxy.socketPath,
       'partner-api.example.test:443',
       'partner-api.example.test',
       partnerUpstream.cert.certPem,
     )
     expect(beforeConnect.statusCode).toBe(403)
     expect(parseErrorPayload(beforeConnect.body).error.code).toBe('EGRESS_DENIED')
-    expect(await udpDnsRcode(dns.port, 'partner-api.example.test')).toBe(5) // REFUSED
+    expect(await udpDnsRcode(dns.socketPath, 'partner-api.example.test')).toBe(5) // REFUSED
 
     const beforeGw = await gatewayUnixCall(gw.socketPath, '/partner/items')
     expect(beforeGw.statusCode).toBe(403)
@@ -443,8 +423,7 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
 
     // Immediately on the next request (same running listeners, no restart): all three succeed
     const afterConnect = await httpsViaConnectProxy(
-      proxy.host,
-      proxy.port,
+      proxy.socketPath,
       'partner-api.example.test:443',
       'partner-api.example.test',
       partnerUpstream.cert.certPem,
@@ -452,7 +431,7 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
     expect(afterConnect.statusCode).toBe(200)
     expect(afterConnect.peerFingerprint256).toBe(partnerUpstream.cert.fingerprint256)
 
-    expect(await udpDnsRcode(dns.port, 'partner-api.example.test')).toBe(0) // NOERROR
+    expect(await udpDnsRcode(dns.socketPath, 'partner-api.example.test')).toBe(0) // NOERROR
 
     const afterGw = await gatewayUnixCall(gw.socketPath, '/partner/items')
     expect(afterGw.statusCode).toBe(200)
@@ -504,9 +483,9 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
     const dns = harness.ctx.egress.getDnsForwarderAddress(envId)!
 
     // Untainted balanced: balanced domain HTTPS, general HTTP GET, and gateway POST all work; unknown HTTP POST is refused.
-    expect((await httpsViaConnectProxy(proxy.host, proxy.port, 'docs.balanced.test:443', 'docs.balanced.test', tlsUpstream.cert.certPem)).statusCode).toBe(200)
-    expect((await plainHttpViaProxy(proxy.host, proxy.port, 'GET', 'http://general-read.public.test/page')).statusCode).toBe(200)
-    expect((await plainHttpViaProxy(proxy.host, proxy.port, 'POST', 'http://docs.balanced.test/submit')).statusCode).toBe(403)
+    expect((await httpsViaConnectProxy(proxy.socketPath, 'docs.balanced.test:443', 'docs.balanced.test', tlsUpstream.cert.certPem)).statusCode).toBe(200)
+    expect((await plainHttpViaProxy(proxy.socketPath, 'GET', 'http://general-read.public.test/page')).statusCode).toBe(200)
+    expect((await plainHttpViaProxy(proxy.socketPath, 'POST', 'http://docs.balanced.test/submit')).statusCode).toBe(403)
     expect((await gatewayUnixCall(gw.socketPath, '/api/submit', 'POST')).statusCode).toBe(200)
 
     // Turn becomes tainted (untrusted content observed) -> strict list applies immediately
@@ -514,29 +493,29 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
     expect(harness.ctx.egress.isTainted(envId)).toBe(true)
 
     // Balanced-only HTTPS, general HTTP GET, balanced DNS, and credentialed writes are all refused
-    const taintedBalanced = await httpsViaConnectProxy(proxy.host, proxy.port, 'docs.balanced.test:443', 'docs.balanced.test', tlsUpstream.cert.certPem)
+    const taintedBalanced = await httpsViaConnectProxy(proxy.socketPath, 'docs.balanced.test:443', 'docs.balanced.test', tlsUpstream.cert.certPem)
     expect(taintedBalanced.statusCode).toBe(403)
     const taintedErr = parseErrorPayload(taintedBalanced.body).error
     expect(taintedErr.code).toBe('EGRESS_DENIED')
     expect(taintedErr.posture).toBe('strict')
     expect(taintedErr.tainted).toBe(true)
 
-    const taintedHttpGet = await plainHttpViaProxy(proxy.host, proxy.port, 'GET', 'http://general-read.public.test/leak?data=secret')
+    const taintedHttpGet = await plainHttpViaProxy(proxy.socketPath, 'GET', 'http://general-read.public.test/leak?data=secret')
     expect(taintedHttpGet.statusCode).toBe(403)
     expect(parseErrorPayload(taintedHttpGet.body).error.code).toBe('EGRESS_DENIED')
 
-    expect(await udpDnsRcode(dns.port, 'docs.balanced.test')).toBe(5) // REFUSED
+    expect(await udpDnsRcode(dns.socketPath, 'docs.balanced.test')).toBe(5) // REFUSED
     expect((await gatewayUnixCall(gw.socketPath, '/api/submit', 'POST')).statusCode).toBe(403)
 
     // Strict-list domain HTTPS, strict DNS, and gateway read remain allowed while tainted
-    expect((await httpsViaConnectProxy(proxy.host, proxy.port, 'registry.strict.test:443', 'registry.strict.test', tlsUpstream.cert.certPem)).statusCode).toBe(200)
-    expect(await udpDnsRcode(dns.port, 'registry.strict.test')).toBe(0) // NOERROR
+    expect((await httpsViaConnectProxy(proxy.socketPath, 'registry.strict.test:443', 'registry.strict.test', tlsUpstream.cert.certPem)).statusCode).toBe(200)
+    expect(await udpDnsRcode(dns.socketPath, 'registry.strict.test')).toBe(0) // NOERROR
     expect((await gatewayUnixCall(gw.socketPath, '/api/status', 'GET')).statusCode).toBe(200)
 
     // Next verified human input clears taint -> balanced posture resumes
     harness.ctx.egress.setTainted(envId, false, 'verified human turn')
     expect(harness.ctx.egress.isTainted(envId)).toBe(false)
-    expect((await httpsViaConnectProxy(proxy.host, proxy.port, 'docs.balanced.test:443', 'docs.balanced.test', tlsUpstream.cert.certPem)).statusCode).toBe(200)
-    expect((await plainHttpViaProxy(proxy.host, proxy.port, 'GET', 'http://general-read.public.test/page')).statusCode).toBe(200)
+    expect((await httpsViaConnectProxy(proxy.socketPath, 'docs.balanced.test:443', 'docs.balanced.test', tlsUpstream.cert.certPem)).statusCode).toBe(200)
+    expect((await plainHttpViaProxy(proxy.socketPath, 'GET', 'http://general-read.public.test/page')).statusCode).toBe(200)
   })
 })

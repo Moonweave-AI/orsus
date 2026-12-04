@@ -18,9 +18,9 @@ import {
   startLoopbackHttpsUpstream,
 } from './support/harness.ts'
 
-async function sendRawTcp(port: number, payload: string | Buffer): Promise<string> {
+async function sendRawTcp(socketPath: string, payload: string | Buffer): Promise<string> {
   return await new Promise((resolve, reject) => {
-    const sock = netConnect({ host: '127.0.0.1', port }, () => {
+    const sock = netConnect({ path: socketPath }, () => {
       sock.write(payload)
     })
     const chunks: Buffer[] = []
@@ -106,27 +106,27 @@ describe('environment-egress edge cases and failure containment', () => {
     const proxy = harness.ctx.egress.getForwardProxyAddress(envId)!
 
     // Malformed HTTP request line
-    expect(await sendRawTcp(proxy.port, 'BADLINE\r\n\r\n')).toContain('400 Bad Request')
+    expect(await sendRawTcp(proxy.socketPath, 'BADLINE\r\n\r\n')).toContain('400 Bad Request')
 
     // Malformed CONNECT authorities & IPv6 literal refusal
-    expect(await sendRawTcp(proxy.port, 'CONNECT [bad HTTP/1.1\r\n\r\n')).toContain('400 Bad Request')
-    expect(await sendRawTcp(proxy.port, 'CONNECT frag.strict.test:99999 HTTP/1.1\r\n\r\n')).toContain('400 Bad Request')
-    expect(await sendRawTcp(proxy.port, 'CONNECT [::1]:443 HTTP/1.1\r\n\r\n')).toContain('403 Forbidden')
+    expect(await sendRawTcp(proxy.socketPath, 'CONNECT [bad HTTP/1.1\r\n\r\n')).toContain('400 Bad Request')
+    expect(await sendRawTcp(proxy.socketPath, 'CONNECT frag.strict.test:99999 HTTP/1.1\r\n\r\n')).toContain('400 Bad Request')
+    expect(await sendRawTcp(proxy.socketPath, 'CONNECT [::1]:443 HTTP/1.1\r\n\r\n')).toContain('403 Forbidden')
 
     // Invalid plain HTTP proxy URLs
-    expect(await sendRawTcp(proxy.port, 'GET /relative HTTP/1.1\r\n\r\n')).toContain('400 Bad Request')
-    expect(await sendRawTcp(proxy.port, 'GET https://frag.strict.test/x HTTP/1.1\r\n\r\n')).toContain('400 Bad Request')
+    expect(await sendRawTcp(proxy.socketPath, 'GET /relative HTTP/1.1\r\n\r\n')).toContain('400 Bad Request')
+    expect(await sendRawTcp(proxy.socketPath, 'GET https://frag.strict.test/x HTTP/1.1\r\n\r\n')).toContain('400 Bad Request')
 
     // Raw TLS without SNI is refused and audited
     await expect(new Promise<void>((resolve, reject) => {
-      const s = tlsConnect({ host: proxy.host, port: proxy.port, rejectUnauthorized: false })
+      const s = tlsConnect({ path: proxy.socketPath, rejectUnauthorized: false })
       s.once('secureConnect', () => { s.destroy(); resolve() })
       s.once('error', reject)
     })).rejects.toThrow()
 
     // CONNECT to allowed host followed by TLS ClientHello without SNI is refused
     await expect(new Promise<void>((resolve, reject) => {
-      const raw = netConnect({ host: proxy.host, port: proxy.port }, () => {
+      const raw = netConnect({ path: proxy.socketPath }, () => {
         raw.write('CONNECT frag.strict.test:443 HTTP/1.1\r\nHost: frag.strict.test:443\r\n\r\n')
       })
       raw.once('data', () => {
@@ -139,7 +139,7 @@ describe('environment-egress edge cases and failure containment', () => {
 
     // CONNECT tunnels carry TLS only: a cleartext HTTP payload is refused and nothing reaches the upstream
     const plainTunnel = await new Promise<string>((resolve, reject) => {
-      const sock = netConnect({ host: proxy.host, port: proxy.port }, () => {
+      const sock = netConnect({ path: proxy.socketPath }, () => {
         sock.write('CONNECT plain.strict.test:80 HTTP/1.1\r\nHost: plain.strict.test:80\r\n\r\n')
       })
       let phase: 'connect' | 'http' = 'connect'

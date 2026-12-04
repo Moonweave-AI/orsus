@@ -41,32 +41,6 @@ async function unixHttpRequest(
   })
 }
 
-async function tcpHttpRequest(
-  baseUrl: string,
-  path: string,
-  options: { method?: string; headers?: Record<string, string>; body?: string } = {},
-): Promise<{ statusCode: number; body: string }> {
-  const target = new URL(path, baseUrl)
-  return await new Promise((resolve, reject) => {
-    const req = httpRequest({
-      hostname: target.hostname,
-      port: Number(target.port),
-      path: `${target.pathname}${target.search}`,
-      method: options.method ?? 'GET',
-      headers: options.headers,
-    }, (res) => {
-      const chunks: Buffer[] = []
-      res.on('data', (c: Buffer) => { chunks.push(c) })
-      res.on('end', () => {
-        resolve({ statusCode: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') })
-      })
-    })
-    req.on('error', reject)
-    if (options.body !== undefined) req.write(options.body)
-    req.end()
-  })
-}
-
 describe('credential gateway, persistence, and lifecycle', () => {
   const cleanups: Array<() => Promise<void>> = []
 
@@ -127,7 +101,6 @@ describe('credential gateway, persistence, and lifecycle', () => {
 
     const gwAddr = harness.ctx.egress.getGatewayAddress(envId)
     expect(gwAddr).toBeDefined()
-    expect(gwAddr?.tcpUrl).toBeDefined()
 
     // 1. Header injection over Unix socket; spoofed Authorization and stripped headers are removed.
     const r1 = await unixHttpRequest(gwAddr!.socketPath, '/header_svc/models?limit=5', {
@@ -148,7 +121,7 @@ describe('credential gateway, persistence, and lifecycle', () => {
 
     // 2. Credential rotation takes effect on the very next request without restart.
     await harness.ctx.credentials.rotate(credentialRef('API_HEADER_SECRET'), 'tok-v2-rotated')
-    const r2 = await tcpHttpRequest(gwAddr!.tcpUrl!, '/header_svc/models', { headers: { 'x-cantilune-gateway-token': attachment.env.CANTILUNE_GATEWAY_TOKEN! } })
+    const r2 = await unixHttpRequest(gwAddr!.socketPath, '/header_svc/models')
     expect(r2.statusCode).toBe(200)
     expect(upstream.requests[1]?.headers.authorization).toBe('Bearer tok-v2-rotated')
 

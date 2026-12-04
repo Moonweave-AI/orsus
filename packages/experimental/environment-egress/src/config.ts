@@ -12,7 +12,7 @@ import type { EgressPosture } from '@moonweaveai/dsh-experimental-environment'
 import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import z from '@moonweaveai/schemastery'
-import { gatewaySocketPath, MAX_UNIX_SOCKET_PATH_BYTES } from './gateway.ts'
+import { environmentSocketPaths, MAX_UNIX_SOCKET_PATH_BYTES } from './sockets.ts'
 import { isValidServiceName, normalizeDomainList, normalizeHostname, normalizeRepositoryPath } from './policy.ts'
 import type {
   CredentialInjectionRule,
@@ -67,30 +67,18 @@ export interface Config {
   posture: EgressPosture
   /** Host directory holding per-environment gateway Unix sockets; empty uses `$XDG_RUNTIME_DIR` or tmpdir. */
   socketRoot: string
-  /** In-container mount path for the per-environment credential gateway Unix socket. */
-  containerSocketPath: string
-  /** Hostname exposed in container `/etc/hosts` for HTTP gateway access. */
+  /** In-container directory where the per-environment socket directory is mounted. */
+  containerSocketDirectory: string
+  /** Hostname exposed in container `/etc/hosts` (as `127.0.0.1`) for HTTP gateway access. */
   gatewayHostname: string
-  /** Bind address for optional per-environment TCP gateway listeners; empty disables TCP gateway listeners. */
-  gatewayTcpHost: string
-  /** TCP port for the gateway TCP listener (`0` allocates an ephemeral port). */
-  gatewayTcpPort: number
-  /** IP advertised for `gatewayHostname` in `extraHosts`; empty derives from `gatewayTcpHost` or `127.0.0.1`. */
-  gatewayAdvertiseIp: string
-  /** Bind address for per-environment SNI/CONNECT forward proxy listeners. */
-  proxyBindHost: string
-  /** TCP port for the forward proxy listener (`0` allocates an ephemeral port). */
-  proxyBindPort: number
-  /** Address environments use to reach the forward proxy; empty advertises the bound address. */
-  proxyAdvertiseHost: string
-  /** Whether to bind a per-environment UDP DNS forwarder enforcing domain policy. */
+  /** Loopback TCP port inside the environment where the relay serves the forward proxy. */
+  containerProxyPort: number
+  /** Whether to run a per-environment DNS forwarder enforcing domain policy. */
   dnsForwarderEnabled: boolean
-  /** Bind address for per-environment UDP DNS forwarder listeners. */
-  dnsBindHost: string
-  /** UDP port for the DNS forwarder listener (`0` allocates an ephemeral port). */
-  dnsBindPort: number
-  /** Address environments use to reach the DNS forwarder; empty advertises the bound address. */
-  dnsAdvertiseHost: string
+  /** Loopback UDP port inside the environment where the relay serves the DNS forwarder. */
+  containerDnsPort: number
+  /** Loopback TCP port inside the environment where the relay serves the credential gateway and git remotes. */
+  containerGatewayPort: number
   /** TTL in seconds of DNS answers returned by the forwarder; kept short so answers do not outlive policy changes. */
   dnsTtlSeconds: number
   /** Domain patterns permitted under `'strict'` posture and during tainted turns. */
@@ -165,18 +153,12 @@ const gitServiceSchema: z<GitCredentialServiceInput> = z.object({
 export const Config: z<ConfigInput, Config> = z.object({
   posture: z.union([z.const('balanced'), z.const('strict'), z.const('disabled')]).default('balanced'),
   socketRoot: z.string().default(''),
-  containerSocketPath: z.string().default('/run/cantilune-egress/gateway.sock'),
+  containerSocketDirectory: z.string().default('/run/cantilune-egress'),
   gatewayHostname: z.string().default('gateway.cantilune.internal'),
-  gatewayTcpHost: z.string().default('127.0.0.1'),
-  gatewayTcpPort: z.number().step(1).default(0),
-  gatewayAdvertiseIp: z.string().default(''),
-  proxyBindHost: z.string().default('127.0.0.1'),
-  proxyBindPort: z.number().step(1).default(0),
-  proxyAdvertiseHost: z.string().default(''),
+  containerProxyPort: z.number().step(1).default(3128),
   dnsForwarderEnabled: z.boolean().default(true),
-  dnsBindHost: z.string().default('127.0.0.1'),
-  dnsBindPort: z.number().step(1).default(0),
-  dnsAdvertiseHost: z.string().default(''),
+  containerDnsPort: z.number().step(1).default(5353),
+  containerGatewayPort: z.number().step(1).default(8123),
   dnsTtlSeconds: z.number().step(1).default(5),
   strictAllowDomains: z.array(z.string()).default([...DEFAULT_STRICT_ALLOW_DOMAINS]),
   balancedAllowDomains: z.array(z.string()).default([...DEFAULT_BALANCED_ALLOW_DOMAINS]),
@@ -198,18 +180,12 @@ export const Config: z<ConfigInput, Config> = z.object({
 export const CONFIG_KEYS: readonly string[] = [
   'posture',
   'socketRoot',
-  'containerSocketPath',
+  'containerSocketDirectory',
   'gatewayHostname',
-  'gatewayTcpHost',
-  'gatewayTcpPort',
-  'gatewayAdvertiseIp',
-  'proxyBindHost',
-  'proxyBindPort',
-  'proxyAdvertiseHost',
+  'containerProxyPort',
   'dnsForwarderEnabled',
-  'dnsBindHost',
-  'dnsBindPort',
-  'dnsAdvertiseHost',
+  'containerDnsPort',
+  'containerGatewayPort',
   'dnsTtlSeconds',
   'strictAllowDomains',
   'balancedAllowDomains',
@@ -267,15 +243,6 @@ function absolutePath(field: string, value: string): string {
   ) {
     fail(`\`${field}\` must be a normalized absolute path`)
   }
-  return value
-}
-
-function bindHost(field: string, value: string, allowEmpty: boolean): string {
-  if (value === '') {
-    if (allowEmpty) return ''
-    fail(`\`${field}\` must be a valid IPv4 or IPv6 bind address`)
-  }
-  if (isIP(value) === 0) fail(`\`${field}\` must be an IPv4 or IPv6 address`)
   return value
 }
 
@@ -446,29 +413,23 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
   const socketRoot = config.socketRoot !== ''
     ? absolutePath('socketRoot', config.socketRoot)
     : absolutePath('socketRoot', join(host.runtimeDir ?? host.tmpDir, 'cantilune-egress'))
-  const longestSocketPath = Buffer.byteLength(gatewaySocketPath(socketRoot, 'x'.repeat(256)))
+  const longestSocketPath = Buffer.byteLength(environmentSocketPaths(socketRoot, 'x'.repeat(256)).gateway)
   if (longestSocketPath > MAX_UNIX_SOCKET_PATH_BYTES) {
     fail(`\`socketRoot\` is too long: gateway Unix socket paths would take ${longestSocketPath} bytes, above the ${MAX_UNIX_SOCKET_PATH_BYTES}-byte limit`)
   }
-  const containerSocketPath = absolutePath('containerSocketPath', config.containerSocketPath)
+  const containerSocketDirectory = absolutePath('containerSocketDirectory', config.containerSocketDirectory)
 
   const gatewayHostname = normalizeHostname(config.gatewayHostname)
   if (gatewayHostname === undefined || isIP(gatewayHostname) !== 0) {
     fail('`gatewayHostname` must be a valid DNS hostname')
   }
 
-  const gatewayTcpHost = bindHost('gatewayTcpHost', config.gatewayTcpHost, true)
-  const gatewayTcpPort = integer('gatewayTcpPort', config.gatewayTcpPort, 0, 65_535)
-  const gatewayAdvertiseIp = config.gatewayAdvertiseIp !== ''
-    ? bindHost('gatewayAdvertiseIp', config.gatewayAdvertiseIp, false)
-    : (gatewayTcpHost !== '' ? gatewayTcpHost : '127.0.0.1')
-
-  const proxyBindHost = bindHost('proxyBindHost', config.proxyBindHost, false)
-  const proxyBindPort = integer('proxyBindPort', config.proxyBindPort, 0, 65_535)
-  const proxyAdvertiseHost = bindHost('proxyAdvertiseHost', config.proxyAdvertiseHost, true)
-  const dnsBindHost = bindHost('dnsBindHost', config.dnsBindHost, false)
-  const dnsBindPort = integer('dnsBindPort', config.dnsBindPort, 0, 65_535)
-  const dnsAdvertiseHost = bindHost('dnsAdvertiseHost', config.dnsAdvertiseHost, true)
+  const containerProxyPort = integer('containerProxyPort', config.containerProxyPort, 1024, 65_535)
+  const containerDnsPort = integer('containerDnsPort', config.containerDnsPort, 1024, 65_535)
+  const containerGatewayPort = integer('containerGatewayPort', config.containerGatewayPort, 1024, 65_535)
+  if (new Set([containerProxyPort, containerDnsPort, containerGatewayPort]).size !== 3) {
+    fail('`containerProxyPort`, `containerDnsPort`, and `containerGatewayPort` must be distinct')
+  }
   const dnsTtlSeconds = integer('dnsTtlSeconds', config.dnsTtlSeconds, 0, 3600)
 
   if (config.allowedPorts.length === 0) fail('`allowedPorts` must list at least one TCP port')
@@ -503,10 +464,6 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
     gitServices.push(entry)
   }
 
-  if (gitServices.length > 0 && gatewayTcpHost === '') {
-    fail('`gitServices` need the gateway TCP listener because git cannot dial a Unix socket; set `gatewayTcpHost`')
-  }
-
   const upstreamCaPems = config.upstreamCaPems.map((pem, index) => {
     try {
       return new X509Certificate(pem).toString()
@@ -520,18 +477,12 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
   return {
     posture: config.posture,
     socketRoot,
-    containerSocketPath,
+    containerSocketDirectory,
     gatewayHostname,
-    gatewayTcpHost,
-    gatewayTcpPort,
-    gatewayAdvertiseIp,
-    proxyBindHost,
-    proxyBindPort,
-    proxyAdvertiseHost,
+    containerProxyPort,
     dnsForwarderEnabled: config.dnsForwarderEnabled,
-    dnsBindHost,
-    dnsBindPort,
-    dnsAdvertiseHost,
+    containerDnsPort,
+    containerGatewayPort,
     dnsTtlSeconds,
     strictAllowDomains,
     balancedAllowDomains,

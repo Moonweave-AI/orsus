@@ -1,4 +1,5 @@
-import { networkInterfaces } from 'node:os'
+import { readdir } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import { request as httpRequest } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
 import { credentialRef } from '@moonweaveai/dsh-credentials'
@@ -15,15 +16,12 @@ import {
 interface Reply { readonly statusCode: number; readonly headers: Record<string, string | string[] | undefined>; readonly body: string }
 
 async function send(
-  target: { readonly socketPath: string } | { readonly url: string },
+  target: { readonly socketPath: string },
   path: string,
   options: { method?: string; headers?: Record<string, string | string[]>; body?: string } = {},
 ): Promise<Reply> {
   return await new Promise((resolve, reject) => {
-    const where = 'socketPath' in target
-      ? { socketPath: target.socketPath }
-      : { hostname: new URL(target.url).hostname.replace(/^\[|\]$/g, ''), port: Number(new URL(target.url).port) }
-    const req = httpRequest({ ...where, path, method: options.method ?? 'GET', headers: { ...(options.body === undefined ? {} : { 'content-length': String(Buffer.byteLength(options.body)) }), ...options.headers } }, (res) => {
+    const req = httpRequest({ socketPath: target.socketPath, path, method: options.method ?? 'GET', headers: { ...(options.body === undefined ? {} : { 'content-length': String(Buffer.byteLength(options.body)) }), ...options.headers } }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', (chunk: Buffer) => { chunks.push(chunk) })
       res.on('end', () => {
@@ -37,7 +35,6 @@ async function send(
   })
 }
 
-const HAS_IPV6_LOOPBACK = Object.values(networkInterfaces()).some(list => list?.some(info => info.address === '::1'))
 const SECRET = 'sec ret+/=value'
 
 describe('credential gateway hardening', () => {
@@ -131,7 +128,7 @@ describe('credential gateway hardening', () => {
     expect(upstream.requests).toHaveLength(0)
   })
 
-  it('strips caller authorization and gateway token, replaces injected names case-insensitively, and redacts echoed secrets', async () => {
+  it('strips caller authorization, replaces injected names case-insensitively, and redacts echoed secrets', async () => {
     const upstream = await startLoopbackHttpsUpstream(['api.upstream.test'], (_req, res) => {
       res.writeHead(200, {
         'content-type': 'text/plain',
@@ -148,12 +145,11 @@ describe('credential gateway hardening', () => {
     const { address, attachment } = await attach(harness, 'env-inject')
 
     const header = await send(address, '/svc/items', {
-      headers: { authorization: 'Bearer spoof', 'x-api-key': 'spoof', 'x-cantilune-gateway-token': 'x', 'x-keep': 'k' },
+      headers: { authorization: 'Bearer spoof', 'x-api-key': 'spoof', 'x-keep': 'k' },
     })
     expect(header.statusCode).toBe(200)
     expect(upstream.requests[0]?.headers.authorization).toBeUndefined()
     expect(upstream.requests[0]?.headers['x-api-key']).toBe(SECRET)
-    expect(upstream.requests[0]?.headers['x-cantilune-gateway-token']).toBeUndefined()
     expect(upstream.requests[0]?.headers['x-keep']).toBe('k')
     expect(header.headers['x-echo-raw']).toBe('v=[redacted]')
     expect(header.headers['x-echo-url']).toBe('v=[redacted]')
@@ -172,7 +168,7 @@ describe('credential gateway hardening', () => {
     expect(basic.statusCode).toBe(200)
     expect(upstream.requests[2]?.headers.authorization).toBe(`Basic ${Buffer.from(`u:${SECRET}`).toString('base64')}`)
     expect(upstream.requests[2]?.url).toBe('/b')
-    expect(attachment.env.CANTILUNE_GATEWAY_TOKEN).toBeDefined()
+    expect(attachment.env.CANTILUNE_GATEWAY_TOKEN).toBeUndefined()
     expect(attachment.env.GIT_TERMINAL_PROMPT).toBe('0')
     expect(attachment.env.GIT_CONFIG_COUNT).toBeUndefined()
     expect(attachment.env.GIT_CREDENTIAL_HELPER).toBeUndefined()
@@ -207,40 +203,31 @@ describe('credential gateway hardening', () => {
     expect(parseErrorPayload(disabled.body).error.message).toContain('disabled')
   })
 
-  it('requires the per-attachment token on the TCP listener and binds IPv6 loopback when asked', async () => {
-    const upstream = await startLoopbackHttpsUpstream(['api.upstream.test'])
-    cleanups.push(() => upstream.close())
-    const harness = await boot(upstream)
-    const { address, attachment } = await attach(harness, 'env-tcp')
-    const url = address.tcpUrl!
-    expect((await send({ url }, '/svc/x')).statusCode).toBe(403)
-    expect((await send({ url }, '/svc/x', { headers: { 'x-cantilune-gateway-token': 'wrong' } })).statusCode).toBe(403)
-    expect((await send({ url }, '/svc/x', { headers: { 'x-cantilune-gateway-token': attachment.env.CANTILUNE_GATEWAY_TOKEN! } })).statusCode).toBe(200)
-    // A header repeated by the client is not a string and never matches.
-    const repeated = await send({ url }, '/svc/x', { headers: { 'x-cantilune-gateway-token': [attachment.env.CANTILUNE_GATEWAY_TOKEN!, 'x'] } })
-    expect(repeated.statusCode).toBe(403)
-    expect(JSON.stringify(harness.ctx.egress.listAudit({ environmentId: EnvironmentId('env-tcp') }))).not.toContain(attachment.env.CANTILUNE_GATEWAY_TOKEN!)
-
-    if (HAS_IPV6_LOOPBACK) {
-      const v6 = await bootEgressHarness({ config: { dnsForwarderEnabled: false, gatewayTcpHost: '::1', gatewayAdvertiseIp: '::1' } })
-      cleanups.push(() => v6.dispose())
-      const v6Env = EnvironmentId('env-v6')
-      const v6Attachment = await v6.ctx.egress.attach({ environmentId: v6Env, networkName: 'net-v6', policy: { posture: 'balanced' } })
-      cleanups.push(() => v6Attachment.release())
-      expect(v6.ctx.egress.getGatewayAddress(v6Env)?.tcpUrl).toMatch(/^http:\/\/\[::1\]:\d+$/)
-    }
-  })
-
-  it('fails attach and releases the Unix listener when the TCP listener cannot bind', async () => {
-    const busy = await bootEgressHarness({ config: { dnsForwarderEnabled: false, gatewayTcpHost: '127.0.0.1' } })
-    cleanups.push(() => busy.dispose())
-    const first = await busy.ctx.egress.attach({ environmentId: EnvironmentId('env-busy-1'), networkName: 'n1', policy: { posture: 'balanced' } })
-    cleanups.push(() => first.release())
-    const port = Number(new URL(busy.ctx.egress.getGatewayAddress(EnvironmentId('env-busy-1'))!.tcpUrl!).port)
-    const clash = await bootEgressHarness({ config: { dnsForwarderEnabled: false, gatewayTcpHost: '127.0.0.1', gatewayTcpPort: port } })
-    cleanups.push(() => clash.dispose())
-    await expect(clash.ctx.egress.attach({ environmentId: EnvironmentId('env-busy-2'), networkName: 'n2', policy: { posture: 'balanced' } })).rejects.toThrow()
-    expect(clash.ctx.egress.getGatewayAddress(EnvironmentId('env-busy-2'))).toBeUndefined()
+  it('opens no listener except Unix sockets in the environment directory and unlinks them on release', async () => {
+    const harness = await bootEgressHarness({ config: { dnsForwarderEnabled: true } })
+    cleanups.push(() => harness.dispose())
+    const open = (kind: string): number => process.getActiveResourcesInfo().filter(name => name === kind).length
+    const before = { tcp: open('TCPServerWrap'), udp: open('UDPWrap'), pipe: open('PipeWrap') }
+    const attachment = await harness.ctx.egress.attach({ environmentId: EnvironmentId('env-sockets'), networkName: 'net-sockets', policy: { posture: 'balanced' } })
+    const address = harness.ctx.egress.getGatewayAddress(EnvironmentId('env-sockets'))!
+    const directory = dirname(address.socketPath)
+    expect((await readdir(directory)).sort()).toEqual(['d.sock', 'g.sock', 'p.sock'])
+    // The attachment adds one Unix server per socket and no TCP server or UDP socket.
+    expect(open('TCPServerWrap')).toBe(before.tcp)
+    expect(open('UDPWrap')).toBe(before.udp)
+    expect(open('PipeWrap')).toBe(before.pipe + 3)
+    expect(attachment.relays).toEqual([
+      { kind: 'tcp', port: 3128, socket: '/run/cantilune-egress/p.sock' },
+      { kind: 'tcp', port: 8123, socket: '/run/cantilune-egress/g.sock' },
+      { kind: 'dns', port: 5353, socket: '/run/cantilune-egress/d.sock' },
+    ])
+    expect(attachment.env.CANTILUNE_GATEWAY_URL).toBe('http://gateway.cantilune.internal:8123')
+    expect(attachment.env.HTTPS_PROXY).toBe('http://127.0.0.1:3128')
+    expect(attachment.env.CANTILUNE_DNS_SERVER).toBe('127.0.0.1:5353')
+    expect(attachment.extraHosts).toEqual(['gateway.cantilune.internal:127.0.0.1'])
+    await attachment.release()
+    expect(open('PipeWrap')).toBe(before.pipe)
+    expect(await readdir(dirname(directory))).toEqual([])
   })
 
   it('answers 502 without upstream detail, 504 on timeout, and aborts upstream work when the client leaves or the gateway closes', async () => {
@@ -331,13 +318,11 @@ describe('credential gateway hardening', () => {
       upstreamCaPems: [upstream.cert.certPem],
       config: {
         dnsForwarderEnabled: false,
-        gatewayTcpHost: '',
         services: { local: { upstream: `https://localhost:${upstream.port}/d`, credentialRef: 'API_SECRET', inject: { kind: 'header', name: 'X-Api-Key' }, allowedAgents: ['agent-1'] } },
       },
     })
     cleanups.push(() => direct.dispose())
     const directEnv = await attach(direct, 'env-direct')
-    expect(directEnv.address.tcpUrl).toBeUndefined()
     expect((await send(directEnv.address, '/local/x')).statusCode).toBe(200)
     expect(upstream.requests[2]?.url).toBe('/d/x')
   })

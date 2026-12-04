@@ -6,6 +6,7 @@
  * @module @moonweaveai/dsh-experimental-environment-egress/forward-proxy
  */
 
+import { chmod, rm } from 'node:fs/promises'
 import {
   createServer as createHttpServer,
   request as httpRequest,
@@ -13,7 +14,7 @@ import {
   type Server as HttpServer,
   type ServerResponse,
 } from 'node:http'
-import { connect as netConnect, createServer as createTcpServer, isIP, type AddressInfo, type Server as TcpServer, type Socket } from 'node:net'
+import { connect as netConnect, createServer as createTcpServer, isIP, type Server as TcpServer, type Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import { assertNever } from '@moonweaveai/dsh-util-values'
@@ -40,6 +41,8 @@ export interface ForwardProxyRuntimeContext {
   readonly environmentId: EnvironmentId
   /** Validated deployment settings. */
   readonly spec: EgressSpec
+  /** Host path of the Unix socket the proxy listens on. */
+  readonly socketPath: string
   /** Read the environment's bound agent id for audit records. */
   readonly readAgentId: () => string
   /** Evaluate a domain against the live policy and taint state. */
@@ -62,7 +65,7 @@ export interface ForwardProxyHandle {
    */
   revalidate(): void
   /**
-   * Close the TCP listener and destroy all active client and upstream sockets to quiescence.
+   * Close the Unix socket listener and destroy all active client and upstream sockets to quiescence.
    * @returns resolution once the server, every tracked socket, and every in-flight handler have closed.
    */
   close(): Promise<void>
@@ -151,16 +154,10 @@ export async function startForwardProxy(runtime: ForwardProxyRuntimeContext): Pr
     }, () => { clientSocket.destroy() })
   })
 
-  await listenServer(server, { host: runtime.spec.proxyBindHost, port: runtime.spec.proxyBindPort })
-
-  const addr = server.address() as AddressInfo
-  const advertised = runtime.spec.proxyAdvertiseHost !== '' ? runtime.spec.proxyAdvertiseHost : addr.address
-  const formattedHost = isIP(advertised) === 6 ? `[${advertised}]` : advertised
-  const endpoint: ForwardProxyEndpointInfo = {
-    host: advertised,
-    port: addr.port,
-    url: `http://${formattedHost}:${addr.port}`,
-  }
+  await rm(runtime.socketPath, { force: true })
+  await listenServer(server, runtime.socketPath)
+  await chmod(runtime.socketPath, 0o666)
+  const endpoint: ForwardProxyEndpointInfo = { socketPath: runtime.socketPath }
 
   let closing: Promise<void> | undefined
   return {
@@ -194,6 +191,7 @@ export async function startForwardProxy(runtime: ForwardProxyRuntimeContext): Pr
         })
         await Promise.allSettled([...inFlight])
         await Promise.all([...closed])
+        await rm(runtime.socketPath, { force: true })
       })()
       return closing
     },

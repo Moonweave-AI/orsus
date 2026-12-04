@@ -5,9 +5,8 @@
  * @module @moonweaveai/dsh-experimental-environment-egress/service
  */
 
-import { randomBytes } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
-import { isIP } from 'node:net'
+import { rm } from 'node:fs/promises'
 import type { Context } from '@moonweaveai/cordis'
 import type { CredentialProvider, CredentialUsage } from '@moonweaveai/dsh-credentials'
 import type { EgressPosture, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
@@ -18,14 +17,16 @@ import { startDnsForwarder, type DnsForwarderHandle } from './dns.ts'
 import { EgressError } from './errors.ts'
 import { startForwardProxy, type ForwardProxyHandle } from './forward-proxy.ts'
 import { startGatewayServer, type GatewayServerHandle } from './gateway.ts'
-import { evaluateEgressDomain, isLoopbackAddress, isNonPublicIpAddress, isUnspecifiedAddress, isValidServiceName, normalizeDomainList, resolvePolicyRequest } from './policy.ts'
+import { evaluateEgressDomain, isNonPublicIpAddress, isValidServiceName, normalizeDomainList, resolvePolicyRequest } from './policy.ts'
 import type { EgressPolicyDomain } from './schema.ts'
+import { environmentSocketPaths, socketFilesIn } from './sockets.ts'
 import type {
   AddressConnector,
   DnsForwarderEndpointInfo,
   DnsResolver,
   EgressAttachRequest,
   EgressAttachment,
+  EgressRelay,
   EgressAuditEvent,
   EgressAuditFilter,
   EgressDecision,
@@ -411,7 +412,6 @@ export class EgressServiceImpl implements EgressService {
     this.assertOpen()
     if (signal?.aborted) throw abortError(signal)
 
-    const listenSpec = this.resolveListenSpec(request)
     await this.reconcilePolicy(request)
 
     const previous = this.attachments.get(request.environmentId)
@@ -421,7 +421,7 @@ export class EgressServiceImpl implements EgressService {
     if (signal?.aborted) throw abortError(signal)
     this.assertOpen()
 
-    const tcpToken = randomBytes(32).toString('hex')
+    const sockets = environmentSocketPaths(this.spec.socketRoot, request.environmentId)
     let gateway: GatewayServerHandle | undefined
     let forwardProxy: ForwardProxyHandle | undefined
     let dnsForwarder: DnsForwarderHandle | undefined
@@ -429,12 +429,12 @@ export class EgressServiceImpl implements EgressService {
     try {
       gateway = await startGatewayServer({
         environmentId: request.environmentId,
-        spec: listenSpec,
+        spec: this.spec,
+        sockets,
         credentials: this.credentials,
         readPolicy: () => this.readPolicyOrDefault(request.environmentId),
         isTainted: () => this.taintedEnvironments.has(request.environmentId),
         recordAudit: (event) => { this.recordAudit(event) },
-        tcpToken,
         authorizeCredential: credential => this.residentCredentialRefusal(request.environmentId, credential),
         dialUpstream: this.dialUpstream,
       })
@@ -442,7 +442,8 @@ export class EgressServiceImpl implements EgressService {
 
       forwardProxy = await startForwardProxy({
         environmentId: request.environmentId,
-        spec: listenSpec,
+        spec: this.spec,
+        socketPath: sockets.proxy,
         readAgentId: () => this.readPolicyOrDefault(request.environmentId).agentId,
         evaluateDomain: (host, opts) => this.evaluateDomain(request.environmentId, host, opts),
         recordAudit: (event) => { this.recordAudit(event) },
@@ -451,11 +452,10 @@ export class EgressServiceImpl implements EgressService {
       })
       if (signal?.aborted) throw abortError(signal)
 
-      if (listenSpec.dnsForwarderEnabled) {
+      if (this.spec.dnsForwarderEnabled) {
         dnsForwarder = await startDnsForwarder({
-          bindHost: listenSpec.dnsBindHost,
-          bindPort: listenSpec.dnsBindPort,
-          advertiseHost: listenSpec.dnsAdvertiseHost,
+          socketPath: sockets.dns,
+          idleTimeoutMs: this.spec.upstreamTimeoutMs,
           ttlSeconds: this.spec.dnsTtlSeconds,
           resolve: (hostname, resolveSignal) => this.resolveDns(request.environmentId, hostname, resolveSignal),
         })
@@ -469,7 +469,7 @@ export class EgressServiceImpl implements EgressService {
       ])
       if (signal?.aborted || error instanceof EgressError) throw error
       throw new EgressError(
-        `Egress listeners for environment '${request.environmentId}' could not be opened${request.listen === undefined ? '' : ` on ${request.listen.host}`}.`,
+        `Egress listeners for environment '${request.environmentId}' could not be opened.`,
         'EGRESS_UPSTREAM_ERROR',
         { environmentId: request.environmentId, cause: error },
       )
@@ -496,7 +496,11 @@ export class EgressServiceImpl implements EgressService {
       },
       // A release that runs beside an `attach` of the same environment would remove the successor's socket directory.
       release: async (): Promise<void> => {
-        await this.serializeAttach(request.environmentId, () => active.teardown())
+        await this.serializeAttach(request.environmentId, async () => {
+          await active.teardown()
+          // A later attachment of the environment already serves the same directory.
+          if (!this.attachments.has(request.environmentId)) await rm(sockets.directory, { recursive: true, force: true })
+        })
       },
     }
 
@@ -506,23 +510,21 @@ export class EgressServiceImpl implements EgressService {
     }
     this.attachments.set(request.environmentId, active)
 
-    const gatewayTcpPort = gateway.endpoint.tcpUrl !== undefined ? new URL(gateway.endpoint.tcpUrl).port : ''
-    const gatewayUrl = gatewayTcpPort !== '' && gatewayTcpPort !== '80'
-      ? `http://${this.spec.gatewayHostname}:${gatewayTcpPort}`
-      : `http://${this.spec.gatewayHostname}`
+    const gatewayUrl = `http://${this.spec.gatewayHostname}:${this.spec.containerGatewayPort}`
+    const container = socketFilesIn(this.spec.containerSocketDirectory)
+    const proxyUrl = `http://127.0.0.1:${this.spec.containerProxyPort}`
 
-    // Container environment variables contain ONLY in-container paths, proxy addresses, service hostnames, git remote
-    // rewrites, and the per-environment TCP gateway token — never credential values and never Host filesystem paths.
+    // Container environment variables contain ONLY in-container paths, loopback addresses of the relay, service
+    // hostnames, and git remote rewrites — never credential values and never Host filesystem paths.
     const noProxy = `localhost,127.0.0.1,${this.spec.gatewayHostname}`
     const env: Record<string, string> = {
-      CANTILUNE_GATEWAY_SOCKET: this.spec.containerSocketPath,
+      CANTILUNE_GATEWAY_SOCKET: container.gateway,
       CANTILUNE_GATEWAY_URL: gatewayUrl,
-      CANTILUNE_GATEWAY_TOKEN: tcpToken,
-      HTTP_PROXY: forwardProxy.endpoint.url,
-      HTTPS_PROXY: forwardProxy.endpoint.url,
+      HTTP_PROXY: proxyUrl,
+      HTTPS_PROXY: proxyUrl,
       NO_PROXY: noProxy,
-      http_proxy: forwardProxy.endpoint.url,
-      https_proxy: forwardProxy.endpoint.url,
+      http_proxy: proxyUrl,
+      https_proxy: proxyUrl,
       no_proxy: noProxy,
       GIT_TERMINAL_PROMPT: '0',
     }
@@ -530,52 +532,22 @@ export class EgressServiceImpl implements EgressService {
     const grantedGitServices = this.spec.gitServices.filter(
       entry => entry.allowedAgents.has(principal.agentId) || principal.grantedServices.includes(entry.name),
     )
-    Object.assign(env, gitConfigEnv(grantedGitServices, gatewayUrl, tcpToken))
+    Object.assign(env, gitConfigEnv(grantedGitServices, gatewayUrl))
     if (dnsForwarder !== undefined) {
-      env.CANTILUNE_DNS_SERVER = `${dnsForwarder.endpoint.host}:${dnsForwarder.endpoint.port}`
+      env.CANTILUNE_DNS_SERVER = `127.0.0.1:${this.spec.containerDnsPort}`
     }
+    const relays: EgressRelay[] = [
+      { kind: 'tcp', port: this.spec.containerProxyPort, socket: container.proxy },
+      { kind: 'tcp', port: this.spec.containerGatewayPort, socket: container.gateway },
+      ...(dnsForwarder === undefined ? [] : [{ kind: 'dns' as const, port: this.spec.containerDnsPort, socket: container.dns }]),
+    ]
 
     return {
       env: Object.freeze(env),
-      extraHosts: Object.freeze([`${listenSpec.gatewayHostname}:${listenSpec.gatewayAdvertiseIp}`]),
-      mounts: Object.freeze([
-        {
-          source: gateway.endpoint.socketPath,
-          target: this.spec.containerSocketPath,
-          readOnly: false,
-        },
-      ]),
+      extraHosts: Object.freeze([`${this.spec.gatewayHostname}:127.0.0.1`]),
+      mounts: Object.freeze([{ source: sockets.directory, target: this.spec.containerSocketDirectory, readOnly: false }]),
+      relays: Object.freeze(relays),
       release: active.release,
-    }
-  }
-
-  /**
-   * Apply the request's per-attachment listen address over the deployment settings: the proxy, TCP gateway, and DNS
-   * forwarder bind to and advertise that address.
-   * @throws EgressError `EGRESS_INPUT_INVALID` when the address is not an IP literal, is unspecified, or is loopback
-   * while the deployment's `proxyBindHost` is not loopback.
-   */
-  private resolveListenSpec(request: EgressAttachRequest): EgressSpec {
-    if (request.listen === undefined) return this.spec
-    const { host } = request.listen
-    const invalid = (reason: string): EgressError => new EgressError(
-      `\`listen.host\` ${reason}.`,
-      'EGRESS_INPUT_INVALID',
-      { environmentId: request.environmentId },
-    )
-    if (isIP(host) === 0) throw invalid('must be an IPv4 or IPv6 address literal')
-    if (isUnspecifiedAddress(host)) throw invalid('must not be an unspecified address')
-    if (isLoopbackAddress(host) && !isLoopbackAddress(this.spec.proxyBindHost)) {
-      throw invalid('must not be a loopback address unless the deployment binds the proxy to loopback')
-    }
-    return {
-      ...this.spec,
-      gatewayTcpHost: this.spec.gatewayTcpHost === '' ? '' : host,
-      gatewayAdvertiseIp: host,
-      proxyBindHost: host,
-      proxyAdvertiseHost: host,
-      dnsBindHost: host,
-      dnsAdvertiseHost: host,
     }
   }
 
@@ -810,24 +782,19 @@ export async function defaultDnsResolver(hostname: string, signal?: AbortSignal)
 
 /**
  * Git configuration, as `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n` environment entries, that sends
- * `https://<host>/<pathPrefix>` remotes through the gateway route of the matching git service and presents the
- * per-attachment TCP gateway token to the gateway. The entries hold no credential value. A prefixed service is
+ * `https://<host>/<pathPrefix>` remotes through the gateway route of the matching git service. The entries hold no credential value. A prefixed service is
  * rewritten only at a path-segment boundary (`<pathPrefix>/` and `<pathPrefix>.git`), so a sibling such as
  * `<pathPrefix>-docs` or `<pathPrefix>anization` keeps its own URL and its public clone does not reach the gateway.
  * @param gitServices - git remotes granted to the environment; ungranted remotes get no entry.
- * @param gatewayUrl - in-container `http://` address of the gateway TCP listener, without a trailing slash.
- * @param tcpToken - per-attachment token the TCP listener requires.
+ * @param gatewayUrl - in-container `http://` address of the gateway relay, without a trailing slash.
  * @returns the entries, or an empty object when no git remote is granted.
  */
 export function gitConfigEnv(
   gitServices: readonly GitCredentialServiceSpec[],
   gatewayUrl: string,
-  tcpToken: string,
 ): Readonly<Record<string, string>> {
   if (gitServices.length === 0) return {}
-  const entries: Array<readonly [key: string, value: string]> = [
-    [`http.${gatewayUrl}/.extraHeader`, `x-cantilune-gateway-token: ${tcpToken}`],
-  ]
+  const entries: Array<readonly [key: string, value: string]> = []
   for (const entry of gitServices) {
     const route = `${gatewayUrl}/${entry.name}`
     if (entry.pathPrefix === undefined) {

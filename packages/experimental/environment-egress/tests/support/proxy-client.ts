@@ -1,11 +1,11 @@
-/** Raw-socket clients for the forward proxy: byte-exact requests, tunnels, and waiting for the proxy to close. */
+/** Raw-socket clients for the forward proxy's Unix socket: byte-exact requests, tunnels, and waiting for the proxy to close. */
 
 import { connect as netConnect, type Socket } from 'node:net'
 
 /** Write `payload`, then collect everything the proxy sends until it closes the connection. */
-export async function rawExchange(port: number, payload: string | Buffer, host = '127.0.0.1'): Promise<string> {
+export async function rawExchange(socketPath: string, payload: string | Buffer): Promise<string> {
   return await new Promise<string>((resolve, reject) => {
-    const socket = netConnect({ host, port }, () => { socket.write(payload) })
+    const socket = netConnect({ path: socketPath }, () => { socket.write(payload) })
     const chunks: Buffer[] = []
     socket.on('data', (chunk: Buffer) => { chunks.push(chunk) })
     socket.once('close', () => { resolve(Buffer.concat(chunks).toString('latin1')) })
@@ -14,9 +14,9 @@ export async function rawExchange(port: number, payload: string | Buffer, host =
 }
 
 /** Open a connection that stays open; resolves once the socket is connected. */
-export async function openSocket(port: number, host = '127.0.0.1'): Promise<Socket> {
+export async function openSocket(socketPath: string): Promise<Socket> {
   return await new Promise<Socket>((resolve, reject) => {
-    const socket = netConnect({ host, port }, () => { resolve(socket) })
+    const socket = netConnect({ path: socketPath }, () => { resolve(socket) })
     socket.once('error', reject)
   })
 }
@@ -41,9 +41,9 @@ export function statusCodes(text: string): number[] {
 }
 
 /** Write `payload` and collect the reply until the proxy has been quiet for `idleMs`, then close; for kept-alive replies. */
-export async function rawExchangeIdle(port: number, payload: string | Buffer, idleMs = 200): Promise<string> {
+export async function rawExchangeIdle(socketPath: string, payload: string | Buffer, idleMs = 200): Promise<string> {
   return await new Promise<string>((resolve, reject) => {
-    const socket = netConnect({ host: '127.0.0.1', port }, () => { socket.write(payload) })
+    const socket = netConnect({ path: socketPath }, () => { socket.write(payload) })
     const chunks: Buffer[] = []
     let timer: NodeJS.Timeout | undefined
     const finish = (): void => {
