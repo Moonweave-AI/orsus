@@ -28,7 +28,7 @@ import {
   type RemoteHelperConnection as HelperConnection,
   type RemoteHelperConnectionConfig,
 } from '@moonweaveai/dsh-remote-helper'
-import { containerBody, ENVIRONMENT_LABEL, environmentIdOf, labelsOf, namesOf, volumeNameOf } from './containers.ts'
+import { containerBody, ENVIRONMENT_LABEL, environmentIdOf, labelsOf, namesOf, volumeLabelsOf, volumeNameOf } from './containers.ts'
 import { EngineClient } from './engine.ts'
 import { EngineError } from './errors.ts'
 import { describeEngine, engineLabel } from './runtime.ts'
@@ -189,9 +189,10 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         await this.engine.createInternalNetwork(names.network, labelsOf(this.docker.namePrefix, id), signal)
         undo.push(() => this.engine.removeNetwork(names.network))
         for (const volume of spec.volumes) {
-          const name = volumeNameOf(this.docker.namePrefix, id, volume.name)
-          await this.engine.createVolume(name, labelsOf(this.docker.namePrefix, id), signal)
-          undo.push(() => this.engine.removeVolume(name))
+          const name = volumeNameOf(this.docker.namePrefix, id, volume)
+          await this.engine.createVolume(name, volumeLabelsOf(this.docker.namePrefix, id, volume), signal)
+          // An owner volume may already hold another environment's data, so a failed creation never removes it.
+          if (volume.scope !== 'owner') undo.push(() => this.engine.removeVolume(name))
         }
         await this.buildContainer(instance, spec, egress, signal)
       })
@@ -367,8 +368,8 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       await this.ensureImage(spec.image)
       for (const volume of spec.volumes) {
         await this.engine.createVolume(
-          volumeNameOf(this.docker.namePrefix, instance.id, volume.name),
-          labelsOf(this.docker.namePrefix, instance.id),
+          volumeNameOf(this.docker.namePrefix, instance.id, volume),
+          volumeLabelsOf(this.docker.namePrefix, instance.id, volume),
         )
       }
       await this.cancelReattach(instance)

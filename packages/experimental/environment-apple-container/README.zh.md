@@ -126,6 +126,7 @@ async function run(): Promise<void> {
 
 - **所有者本机验收等待安装 Apple `container`（D3）。** 单元测试与隔离探测测试通过伪 CLI 运行器在所有宿主机上运行；真实虚拟机的所有者本机预期测试在 Apple 芯片 macOS 26 及以上系统安装并启动 Apple `container` 之前自动跳过。
 - **不支持 GPU 直通。** Apple container Linux 微虚拟机不暴露宿主机 GPU；请求 `resources.gpus > 0` 的创建或重配会以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败。
+- **所有者卷不共享。** `scope: 'owner'` 的卷从实例自己的卷目录挂载，因此每个环境各有一份；只有 `environment-docker` 共享它。
 - **不支持虚拟机快照或在线暂停。** 未实现 `snapshot()`、`restore()` 与 `pause()`；空闲挂起会停止容器虚拟机同时保留持久卷，`snapshot()` 与 `restore()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败。
 - **断开的辅助程序会话不会自动重连。** `RemoteHelperClient` 不会重连，因此辅助程序崩溃或虚拟机重启后请求会持续失败，直到环境被挂起并重新租用。
 - **原生 XPC 控制桥延后。** 当前控制层调用 `container` CLI 的机器可读命令；进程内 XPC 或 Virtualization.framework vsock 拨号器可通过 `vsockDialerFactory` 接入，无需修改提供方接口。

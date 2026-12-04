@@ -6,7 +6,7 @@
  */
 
 import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/dsh-remote-helper'
-import type { EnvironmentId, EnvironmentSpec } from '@moonweaveai/dsh-experimental-environment'
+import type { EnvironmentId, EnvironmentSpec, EnvironmentVolumeSpec } from '@moonweaveai/dsh-experimental-environment'
 import type { DockerSpec, EgressAttachment, EgressRelay } from './types.ts'
 
 const MIB = 1024 * 1024
@@ -49,11 +49,24 @@ export function environmentIdOf(prefix: string, instanceId: string): string | un
  * Name the Engine volume backing a logical volume of an environment.
  * @param prefix - configured name prefix.
  * @param id - environment id.
- * @param volume - logical volume name from the spec.
- * @returns the Engine volume name; volumes are scoped to one environment.
+ * @param volume - volume of the spec; an `owner` volume already carries the owner suffix in its name.
+ * @returns `<prefix>-vol-<id>-<name>` for an environment volume, so it belongs to one environment, or
+ *   `<prefix>-ovol-<name>` for an owner volume, so every environment of that owner mounts the same Engine volume.
  */
-export function volumeNameOf(prefix: string, id: EnvironmentId, volume: string): string {
-  return `${prefix}-vol-${id}-${volume}`
+export function volumeNameOf(prefix: string, id: EnvironmentId, volume: Pick<EnvironmentVolumeSpec, 'name' | 'scope'>): string {
+  return volume.scope === 'owner' ? `${prefix}-ovol-${volume.name}` : `${prefix}-vol-${id}-${volume.name}`
+}
+
+/**
+ * Labels of the Engine volume backing a logical volume.
+ * @param prefix - configured name prefix.
+ * @param id - environment id.
+ * @param volume - volume of the spec.
+ * @returns the prefix label only for an owner volume, so removing one environment never matches it by environment label;
+ *   {@link labelsOf} otherwise.
+ */
+export function volumeLabelsOf(prefix: string, id: EnvironmentId, volume: Pick<EnvironmentVolumeSpec, 'scope'>): Record<string, string> {
+  return volume.scope === 'owner' ? { [PREFIX_LABEL]: prefix } : labelsOf(prefix, id)
 }
 
 /**
@@ -148,10 +161,10 @@ export function containerBody(plan: ContainerPlan): Record<string, unknown> {
       Mounts: [
         ...spec.volumes.map(volume => ({
           Type: 'volume',
-          Source: volumeNameOf(docker.namePrefix, id, volume.name),
+          Source: volumeNameOf(docker.namePrefix, id, volume),
           Target: volume.mountPath,
           ReadOnly: volume.readOnly,
-          VolumeOptions: { Labels: labelsOf(docker.namePrefix, id) },
+          VolumeOptions: { Labels: volumeLabelsOf(docker.namePrefix, id, volume) },
         })),
         { Type: 'bind', Source: plan.socketDirectory, Target: EXEC_STDIO_GUEST_SOCKET_DIRECTORY, ReadOnly: false },
         ...(egress?.mounts ?? []).map(mount => ({ Type: 'bind', Source: mount.source, Target: mount.target, ReadOnly: mount.readOnly })),

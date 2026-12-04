@@ -48,10 +48,21 @@ export interface EgressPolicyRef {
   readonly deny?: readonly string[] | undefined
 }
 
+/**
+ * Lifetime of a volume's data. `'environment'` keeps it with one environment; `'owner'` shares it between every
+ * environment of one owner, and no environment destroy removes it.
+ */
+export type EnvironmentVolumeScope = 'environment' | 'owner'
+
 /** Persistent or shared volume mount declared for an environment. */
 export interface EnvironmentVolumeSpec {
-  /** Logical volume name scoped by owner or deployment (for example `'workspace'` or `'cache'`). */
+  /**
+   * Logical volume name (for example `'workspace'` or `'cache'`). For scope `'owner'` the service appends the
+   * owner suffix at provision, so the stored name is already unique to the owner.
+   */
   readonly name: string
+  /** Data lifetime; absent means `'environment'`. */
+  readonly scope?: EnvironmentVolumeScope | undefined
   /** Absolute POSIX mount path inside the environment (for example `'/workspace'`). */
   readonly mountPath: string
   /** Whether the volume is mounted read-only inside the environment. */

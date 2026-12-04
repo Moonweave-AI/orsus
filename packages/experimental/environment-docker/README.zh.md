@@ -99,7 +99,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 
 **基于 Engine 的出站用例。** `tests/egress-adversarial.e2e.ts` 通过容器内中继，在真实容器中运行密钥、HTTPS 拒绝、即时放宽、污染切换与抓取页面注入用例；Host 名称解析到回环服务器，因此没有流量离开本机。没有 Engine 套接字响应或未设置 `DSH_ENV_IMAGE` 时会跳过，`tests/egress-host.spec.ts` 在没有 Engine 的情况下覆盖其 Host 侧。
 
-**名称与卷。** 容器、网络与卷的名称由环境 id 派生（`<prefix>-<id>`、`<prefix>-net-<id>`、`<prefix>-vol-<id>-<name>`），并带有 `cantilune.prefix` 与 `cantilune.environment` 标签，因此无需保存状态即可移除。卷只属于一个环境；以 `keepVolumes` 保留的卷以该名称留在 Engine 中。
+**名称与卷。** 容器、网络与卷的名称由环境 id 派生（`<prefix>-<id>`、`<prefix>-net-<id>`、`<prefix>-vol-<id>-<name>`），并带有 `cantilune.prefix` 与 `cantilune.environment` 标签，因此无需保存状态即可移除。卷只属于一个环境；以 `keepVolumes` 保留的卷以该名称留在 Engine 中。`scope: 'owner'` 的卷（名称已带有环境服务追加的所有者后缀）命名为 `<prefix>-ovol-<name>` 且只带前缀标签，因此同一所有者的全部环境挂载同一个 Engine 卷；移除环境或创建失败都不会删除它。
 
 **生命周期。** `start()` 启动容器；`stop()` 与空闲挂起先释放辅助程序会话，再停止容器，这会结束其进程但保留卷。`remove()` 先移除容器，失败则就此停止，然后依次处理网络、未保留的卷与套接字目录，逐项尝试并一并报告所有失败。`reconfigure()` 为替换后的镜像、卷列表或资源重建已停止的容器。`dispose()` 关闭会话、停止容器并释放出站接入；网络、卷与容器保留，持久为运行中的记录会在下一次 `connect()` 时重启其容器。
 
@@ -141,7 +141,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 - **辅助程序的数据流需要共享的 Host 目录。** Docker Desktop、OrbStack、Colima 或 Podman machine 的 Engine 运行在虚拟机中，其绑定挂载无法把 Unix 套接字带回 Host，`connect()` 在那里失败；请使用原生 Linux Engine，或在 macOS 上使用 Apple container 提供方。
 - **GPU 透传需要 NVIDIA 硬件才能端到端验证。** 单元测试检查 Engine 请求与拒绝消息；在 GPU 容器中运行 `nvidia-smi -L` 是所有者本机测试（`tests/gpu.e2e.ts` 配合 `DSH_ENV_GPU_IMAGE`）。`gpuSeconds` 统计预留的 GPU 时间，而非利用率。
 - **没有快照。** `snapshot()` 与 `restore()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败；容器 commit 会漏掉保存工作成果的卷。
-- **卷只属于一个环境。** 提供方收不到所有者，因此镜像目录的每所有者 `/cache` 卷按环境各建一份，以 `keepVolumes` 保留的卷也不会被之后的环境接管。
+- **环境卷只属于一个环境。** 以 `keepVolumes` 保留的卷不会被之后的环境接管；要跨环境共享，使用 `scope: 'owner'` 的卷。
 - **丢失的辅助程序会话不会被修复。** 辅助程序崩溃后请求持续失败，直到环境被挂起并重新租用；Engine API 没有 exec 终止操作，因此忽略 stdin EOF 的辅助程序会运行到其容器停止。
 - **镜像完整性依赖镜像本身。** 预期的辅助程序摘要读取自只读镜像根，非 root 用户无法修改；它并不证明镜像由可信配方构建。
 - **不支持私有注册表。** 拉取不发送注册表凭据；请先把私有镜像加载进 Engine，并设置 `pull: never`。
