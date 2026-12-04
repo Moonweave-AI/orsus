@@ -134,7 +134,7 @@ describe('CdpContextScope browser messages', () => {
     expect(foreign.deliver).toBeUndefined()
     expect(foreign.toBrowser.map(message => message.method)).toEqual(['Runtime.runIfWaitingForDebugger', 'Target.detachFromTarget'])
     expect(foreign.toBrowser.every(message => (message.id ?? 0) >= 0x4000_0000)).toBe(true)
-    expect(scope.fromBrowser({ id: foreign.toBrowser[0]?.id, result: {} }).deliver).toBeUndefined()
+    expect(scope.fromBrowser({ id: foreign.toBrowser[0]?.id ?? -1, result: {} }).deliver).toBeUndefined()
     expect(scope.fromBrowser({ method: 'Target.attachedToTarget', params: { targetInfo: { targetId: 'f', browserContextId: OTHER } } }).toBrowser).toEqual([])
     expect(scope.fromBrowser({ method: 'Target.attachedToTarget', params: { sessionId: 'x' } }).deliver).toBeUndefined()
     expect(scope.fromBrowser({ method: 'Target.detachedFromTarget', params: { sessionId: 's1' } }).deliver).toBeDefined()
