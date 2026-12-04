@@ -248,6 +248,7 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   appleNewsCachedChannelProvider: 'Host-injected provider without a named catalog entrypoint export; docs/subsystems/workspace.md#native-feed-authorization and packages/workspace/feed-collector/src/apple-news-cache-provider.ts own its protocol',
   appleNewsCachedFollowingProvider: 'Host-injected provider alias without a named catalog entrypoint export; docs/subsystems/workspace.md#native-feed-authorization and packages/workspace/feed-collector/src/apple-news-following-cache-provider.ts own its protocol',
   appleNewsEditorialCacheProvider: 'Host-injected provider without a named catalog entrypoint export; docs/subsystems/workspace.md#native-feed-authorization and packages/workspace/feed-collector/src/apple-news-editorial-cache-provider.ts own its protocol',
+  zotero: 'Host service of the optional ./zotero subpath plugin, outside the analyzed package entrypoint; docs/subsystems/scholar.md#zotero-connector owns its contract',
   approvalDecisionCard: 'Client approval decision presenter owned by packages/client/ui-approval/README.md',
   goalsDomain: 'Host-only workspace-kind provider owned by packages/experimental/client-ui-goals-dashboards/README.md',
   homeDomain: 'Host-only workspace-kind provider owned by packages/experimental/client-ui-home-inbox/README.md',
