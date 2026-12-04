@@ -8624,6 +8624,9 @@ importers:
       '@moonweaveai/dsh-experimental-environment':
         specifier: workspace:*
         version: link:../environment
+      '@moonweaveai/dsh-mcp-client':
+        specifier: workspace:*
+        version: link:../../mcp/mcp-client
       '@moonweaveai/dsh-remote-helper':
         specifier: workspace:*
         version: link:../../ssh/remote-helper

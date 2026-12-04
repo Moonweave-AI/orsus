@@ -178,7 +178,7 @@ describe('EnvironmentBrowser', () => {
     rig.browser.refuse = 1
     await expect(browser.readVersion()).rejects.toThrow('HTTP 503')
     await rig.browser.close()
-    await expect(browser.readVersion()).rejects.toThrow(/not reachable \(relay exit code 1\) relay: ECONNREFUSED/u)
+    await expect(browser.readVersion()).rejects.toThrow(/port forward to 127\.0\.0\.1:\d+ failed: relay: ECONNREFUSED/u)
     await browser.stop()
   })
 

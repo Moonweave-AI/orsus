@@ -12,6 +12,7 @@
     { "path": "../../../vendor/schemastery" },
     { "path": "../../core/agent" },
     { "path": "../../core/session" },
+    { "path": "../../mcp/mcp-client" },
     { "path": "../../ssh/remote-helper" },
     { "path": "../../ssh/subprocess-remote-helper" },
     { "path": "../../subprocess/subprocess" },
