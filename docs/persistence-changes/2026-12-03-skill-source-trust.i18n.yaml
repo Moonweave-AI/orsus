@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-03-skill-source-trust.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-12-03-skill-source-trust.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-12-03-skill-source-trust:
+  en: 9a0792352edffe65
+  zh: 9b2561c315f759c4
+/2026-12-03-skill-source-trust/summary:
+  en: ea345296c59850d3
+  zh: 4a6084372c41ced0
+/2026-12-03-skill-source-trust/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-12-03-skill-source-trust/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-12-03-skill-source-trust/compatibility:
+  en: 025ea096e8b3eaed
+  zh: f1b280283e0f6536
+/2026-12-03-skill-source-trust/verification:
+  en: e9124f25311d9b04
+  zh: af7ac861a2a4c185
+/2026-12-03-skill-source-trust/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

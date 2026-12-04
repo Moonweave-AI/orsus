@@ -637,6 +637,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'agent', description: 'the live agent whose policy is changing.' }, { name: 'policy', description: 'the new effective policy.' }],
       },
       {
+        signature: 'requireFreshApproval(sessionId: SessionId, callId: ToolCallId): () => void',
+        description: 'Mark one pending tool call as requiring a fresh human decision of that call alone, even when the approval request is routed through the tool runtime without passing `freshApproval` directly.',
+        parameters: [{ name: 'sessionId', description: 'Session owning the tool call.' }, { name: 'callId', description: 'exact tool call id.' }],
+        returns: 'idempotent disposer that clears this mark.',
+      },
+      {
         signature: 'listPending(sessionId?: SessionId): PendingApprovalSnapshot[]',
         description: 'List active in-flight approval requests, optionally filtered to one Session or its descendants.',
         parameters: [{ name: 'sessionId', description: 'when supplied, returns requests belonging to this Session or rooted at it.' }],
@@ -5255,9 +5261,15 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the summary, empty before the first successful consolidation.',
       },
       {
-        signature: 'async writeSummary(id: ResidentId, summary: string): Promise<void>',
+        signature: 'readSummaryTrust(id: ResidentId): \'internal\' | \'untrusted\'',
+        description: 'Read the trust of the durable summary without opening a Session. An empty summary carries no untrusted content (`internal`); a non-empty summary without a stored trust stamp fails closed as `untrusted`.',
+        parameters: [{ name: 'id', description: 'resident to read.' }],
+        returns: '`internal` when the summary is empty or built only from trusted facts, otherwise `untrusted`.',
+      },
+      {
+        signature: 'async writeSummary(id: ResidentId, summary: string, trust: \'internal\' | \'untrusted\' = \'untrusted\'): Promise<void>',
         description: 'Replace a summary after checking the resident and the 200-word limit. Rejection writes nothing.',
-        parameters: [{ name: 'id', description: 'resident to update.' }, { name: 'summary', description: 'plain summary text, at most 200 whitespace-separated words and 8000 characters.' }],
+        parameters: [{ name: 'id', description: 'resident to update.' }, { name: 'summary', description: 'plain summary text, at most 200 whitespace-separated words and 8000 characters.' }, { name: 'trust', description: 'trust of the facts that produced the summary; defaults to `untrusted` for non-empty summaries.' }],
         returns: 'after the replacement is durable.',
       },
       {
@@ -12423,7 +12435,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ApprovalRequestEvent',
-    declaration: 'export interface ApprovalRequestEvent {\n    readonly agent: Agent;\n    readonly requestId?: ApprovalRequestId;\n    readonly sourceSessionId?: SessionId;\n    readonly replayed?: boolean;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly actorName?: string;\n    readonly pluginId?: string;\n    readonly capability?: string;\n    readonly signal?: AbortSignal;\n}',
+    declaration: 'export interface ApprovalRequestEvent {\n    readonly agent: Agent;\n    readonly requestId?: ApprovalRequestId;\n    readonly sourceSessionId?: SessionId;\n    readonly replayed?: boolean;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly actorName?: string;\n    readonly pluginId?: string;\n    readonly capability?: string;\n    readonly freshApproval?: boolean;\n    readonly signal?: AbortSignal;\n}',
   },
   {
     name: 'ApprovalScope',
@@ -16155,7 +16167,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PendingApprovalSnapshot',
-    declaration: 'export interface PendingApprovalSnapshot {\n    readonly requestId: ApprovalRequestId;\n    readonly sessionId: SessionId;\n    readonly rootSessionId: SessionId;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly actorName?: string;\n    readonly pluginId?: string;\n    readonly capability?: string;\n}',
+    declaration: 'export interface PendingApprovalSnapshot {\n    readonly requestId: ApprovalRequestId;\n    readonly sessionId: SessionId;\n    readonly rootSessionId: SessionId;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly actorName?: string;\n    readonly pluginId?: string;\n    readonly capability?: string;\n    readonly freshApproval?: boolean;\n}',
   },
   {
     name: 'PendingModule',

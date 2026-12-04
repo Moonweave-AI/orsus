@@ -41,9 +41,9 @@
 <a id="taint-and-sinks"></a>
 ## 污点与出口
 
-`ctx.taint`（[包契约](../../packages/experimental/taint/README.zh.md)）为每个会话保存自上次人工验证输入以来影响过模型的最低信任。它独立于上文仅适用于常驻智能体的轮次信任：适用于所有智能体，并由会话日志折叠得出（已接收的消息标签与 `plugin:taint/observed` 记录），因此恢复的会话状态相同。网页、浏览器、MCP、频道、召回记忆、非自己写入的文件、空间、智能体中继聊天、未标记工作运行、未标记总线输入及委派工作的输出会使其变为 `untrusted`；只有真人自己的已验证消息会将其清除，计划触发不会。
+`ctx.taint`（[包契约](../../packages/experimental/taint/README.zh.md)）为每个会话保存自上次人工验证输入以来影响过模型的最低信任。它独立于上文仅适用于常驻智能体的轮次信任：适用于所有智能体，并由会话日志折叠得出（已接收的消息标签与 `plugin:taint/observed` 记录），因此恢复的会话状态相同。网页、浏览器、MCP、频道、信息流、插件市场、召回记忆、常驻智能体自我摘要（`selfSummaryTrust: 'untrusted'`）、不可信技能、非自己写入的文件、空间、数据/项目图、作业/终端输出、智能体中继聊天、未标记工作运行、未标记总线输入及委派工作的输出会使其变为 `untrusted`；只有真人自己的已验证消息会将其清除，计划触发不会。
 
-状态为 `untrusted` 期间，工具调用仅在已声明只读或归类为 `routine` 时免审批运行；其余调用归入九类出口之一（外部发送、含 shell 与 `run_code` 的外部写入、出站放宽、凭据使用、能力安装、环境放宽、要求 `verified` 信任的记忆写入、共享空间写入或 `unclassified-tool`），并执行所配置的策略：允许、询问审批服务，或以带类型的拒绝终止。对常驻智能体，由自治闸门自己发出这一次询问（`registerSinkGate`），展示完整调用，不应用任何常驻授权额度，且前台界面、收件箱或策略放宽路径均不会由此存储常驻额度或章程授权。已执行的被污染 shell 与 `run_code` 调用还会在 `taint_file` 中按文件系统或环境 id 污染工作目录树。决定在执行器中作出，因此模式或提示词无法绕过。同一状态还会把该会话所租用环境的出站切换为 `strict`。非前台轮次的批准沿用现有审批路径；收件箱续接暂不属于本子系统。
+状态为 `untrusted` 期间，出口规则与工作区/技能路径闸门先于任何只读捷径执行；工具调用仅在未命中出口规则且已声明只读或列入精确 `routineTools`（拒绝通配符）时免审批运行。其余调用——包括对外抓取/搜索/信息流/MCP 资源工具、`plugin_manager` 的 `review_update`、工作区外文件写入/`working_directory`、技能定义写入以及 `write`/`edit` 放宽 `sandbox_permissions`——归入九类出口之一（`external-send`、`external-write`、`egress-widen`、`credential-use`、`capability-install`、`environment-widen`、要求 `verified` 信任的 `memory-write`、`space-write-shared` 或 `unclassified-tool`），并执行所配置的策略：允许、询问审批服务，或以带类型的拒绝终止。出口询问通过 `ctx.approval.requireFreshApproval` 注册 `freshApproval: true` 并持久化在收件箱条目上：`ui-approval`、`workspace-comms` 与 `InlineApprovalBar` 省略 `pluginId` 与多轮范围，`human-inbox.decide` 拒绝非 `once` 范围，`approveOpenMatching` 与 `autonomy` 的 `disposeAsyncCredits` 跳过 `freshApproval` 条目，且 `ApprovalService.unblockForSession` 绝不会在 `danger-full-access` 或 `setPolicy('never')` 时自动放行。已执行的被污染 shell 与 `run_code` 调用会在 `taint_file` 中按单个文件系统或租用环境 id 污染 `cwd`、`workdir`、工作区根目录、包含它的宿主机 `trustedFileRoots` 根目录及工作目录外的路径标记。决定在执行器中作出，因此模式或提示词无法绕过。同一状态还会把该会话所租用环境的出站切换为 `strict`。非前台轮次的批准沿用现有审批路径；收件箱续接暂不属于本子系统。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

@@ -2712,8 +2712,9 @@ export interface Config {
   /** Tool names or `*` patterns whose results are untrusted. */
   untrustedTools?: string[] | undefined
   /**
-   * Tool names or `*` patterns that are routine under taint: they run without a decision. A tool is also routine when
-   * its provider attested it read-only or a registered classifier answers `routine`; any other tool is an `unclassified-tool` sink.
+   * Exact tool names that are routine under taint: they run without a decision unless a sink rule or path check
+   * selects the call first. Wildcards are rejected. A tool is also routine when its provider attested it read-only
+   * (and no sink rule selects it) or a registered classifier answers `routine`; any other tool is an `unclassified-tool` sink.
    */
   routineTools?: string[] | undefined
   /** Tools whose result lists recalled facts with their trust. Default `memory_recall`. */
@@ -4896,7 +4897,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-skill`
 
-- `source`: [`packages/skill/skill/src/index.ts:296`](../packages/skill/skill/src/index.ts)
+- `source`: [`packages/skill/skill/src/index.ts:298`](../packages/skill/skill/src/index.ts)
 
 ```ts config-catalog
 /** Skill registry configuration. */
@@ -5863,7 +5864,7 @@ export interface Config {
 ## `@moonweaveai/dsh-tool-skill`
 
 - `inject`: `agents` · `tools` · `skills` · `workingDirectory`
-- `source`: [`packages/skill/tool-skill/src/index.ts:62`](../packages/skill/tool-skill/src/index.ts)
+- `source`: [`packages/skill/tool-skill/src/index.ts:64`](../packages/skill/tool-skill/src/index.ts)
 
 ```ts config-catalog
 /** Model-facing skill catalog configuration. */
@@ -6124,7 +6125,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-user-approval`
 
-- `source`: [`packages/interaction/user-approval/src/index.ts:157`](../packages/interaction/user-approval/src/index.ts)
+- `source`: [`packages/interaction/user-approval/src/index.ts:164`](../packages/interaction/user-approval/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config. All optional — `static Config` supplies the defaults. */
