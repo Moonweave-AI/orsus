@@ -210,7 +210,12 @@ export class HumanInboxProvider implements HumanInboxService {
     return added.length === 0 ? item : { ...item, to: [...item.to, ...added] }
   }
 
-  /** @inheritDoc */
+  /**
+   * Whether the call's description demands a decision of its own.
+   * @param sessionId - Session of the call.
+   * @param callId - the call.
+   * @returns true while a description with `freshApproval` is held for the call.
+   */
   requiresFreshApproval(sessionId: SessionId, callId: ToolCallId | undefined): boolean {
     return callId !== undefined && this.described.get(callKey(sessionId, callId))?.detail.freshApproval === true
   }

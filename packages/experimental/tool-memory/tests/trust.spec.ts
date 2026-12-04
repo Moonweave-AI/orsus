@@ -107,7 +107,7 @@ describe('memory_remember stored trust', () => {
     const fixture = await withAutonomy()
     const now: { label?: TaintLevel; level: TaintLevel } = { level: 'internal' }
     const taint: Pick<TaintService, 'stateOf' | 'labelOf'> = {
-      stateOf: () => ({ level: now.level, cause: { kind: 'none' } }),
+      stateOf: () => ({ level: now.level, cause: { kind: 'tool-result', ref: 'web_fetch', seq: 0 } }),
       labelOf: () => now.label,
     }
     fixture.ctx.provide('taint', taint as TaintService)

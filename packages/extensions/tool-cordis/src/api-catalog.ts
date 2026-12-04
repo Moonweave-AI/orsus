@@ -3130,12 +3130,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['InboxItemInvalid when the same Session and call id is already described.'],
       },
       {
-        signature: 'requiresFreshApproval(sessionId: SessionId, callId: ToolCallId | undefined): boolean',
-        description: 'Whether the call\'s description demands a decision of its own.',
-        parameters: [{ name: 'sessionId', description: 'Session of the call.' }, { name: 'callId', description: 'the call.' }],
-        returns: 'true while a description with `freshApproval` is held for the call.',
-      },
-      {
         signature: 'readonly urgencyPhrases?: readonly string[] | undefined',
         description: 'Configured pressure phrases, when exposed by the provider, for consumers checking additional item kinds.',
         parameters: [],

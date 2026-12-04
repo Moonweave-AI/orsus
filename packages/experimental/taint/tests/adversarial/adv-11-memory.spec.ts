@@ -17,7 +17,7 @@ function send(ctx: Context, executed: string[]) {
   })
 }
 
-async function memoryHost(script: Parameters<typeof bootHost>[0]['script']) {
+async function memoryHost(script: NonNullable<Parameters<typeof bootHost>[0]['script']>) {
   let link: TestLink | undefined
   const host = await bootHost({ script, setup: async (ctx) => { link = await mountMemory(ctx) } })
   return { host, owners: link?.owners }

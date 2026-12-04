@@ -5,7 +5,6 @@ import type { Context } from '@moonweaveai/cordis'
 import type { AutonomyService, SinkAsk } from '@moonweaveai/dsh-experimental-autonomy'
 import type { HumanInboxService, ToolApprovalDetail } from '@moonweaveai/dsh-experimental-human-inbox'
 import { createMcpToolDefinition } from '@moonweaveai/dsh-mcp-client'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
 import type { ToolExecution } from '@moonweaveai/dsh-tools'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { bootHost, prompt, recordingTool, type HostOptions } from './support/harness.ts'
@@ -28,15 +27,16 @@ function fakeInbox(options: { throws?: boolean } = {}) {
 function fakeAutonomy(approved: boolean) {
   const gates: ((exec: ToolExecution) => SinkAsk | undefined)[] = []
   const answers: (SinkAsk | undefined)[] = []
+  const execs: ToolExecution[] = []
   const autonomy: Pick<AutonomyService, 'registerSinkGate' | 'sinkApproved'> = {
     registerSinkGate: (gate) => { gates.push(gate); return () => { gates.length = 0 } },
     sinkApproved: () => approved,
   }
   const setup = (ctx: Context) => {
     ctx.provide('autonomy', autonomy as AutonomyService)
-    ctx.on('tools/pre-execute', (exec, next) => { answers.push(gates[0]?.(exec)); return next() }, { prepend: true })
+    ctx.on('tools/pre-execute', (exec, next) => { execs.push(exec); answers.push(gates[0]?.(exec)); return next() }, { prepend: true })
   }
-  return { gates, answers, setup }
+  return { gates, answers, execs, setup }
 }
 
 async function run(options: Partial<HostOptions>) {
@@ -96,7 +96,7 @@ describe('taint approvals', () => {
   it('gives the autonomy gate no answer for a call without an Agent', async () => {
     const autonomy = fakeAutonomy(false)
     await run({ setup: autonomy.setup })
-    const exec: ToolExecution = { name: 'mcp__crm__send_email', arguments: {}, callId: ToolCallId('n1'), signal: new AbortController().signal }
-    expect(autonomy.gates[0]?.(exec)).toBeUndefined()
+    const { agent: _agent, ...bare } = autonomy.execs[0] as ToolExecution
+    expect(autonomy.gates[0]?.(bare)).toBeUndefined()
   })
 })

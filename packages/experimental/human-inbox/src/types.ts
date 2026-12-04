@@ -476,13 +476,6 @@ export interface HumanInboxService {
    * @throws InboxItemInvalid when the same Session and call id is already described.
    */
   describeToolApproval(detail: ToolApprovalDetail): ToolApprovalClaim
-  /**
-   * Whether the call's description demands a decision of its own.
-   * @param sessionId - Session of the call.
-   * @param callId - the call.
-   * @returns true while a description with `freshApproval` is held for the call.
-   */
-  requiresFreshApproval(sessionId: SessionId, callId: ToolCallId | undefined): boolean
 
   /** Configured pressure phrases, when exposed by the provider, for consumers checking additional item kinds. */
   readonly urgencyPhrases?: readonly string[] | undefined

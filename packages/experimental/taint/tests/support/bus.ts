@@ -36,7 +36,7 @@ export async function mountBus(ctx: Context): Promise<BusThreads> {
     },
   }
   const inbox: Pick<HumanInboxService, 'post'> = {
-    post: (item: NewInboxItem) => Promise.resolve({ ...item, id: InboxItemId('in-1'), state: 'open', createdAt: 0, basis: item.basis ?? {} }),
+    post: (item: NewInboxItem) => Promise.resolve({ ...item, id: InboxItemId('in-1'), state: 'open', createdAt: 0, basis: item.basis ?? {}, section: item.section ?? 'inbox' }),
   }
   const bindings: Pick<ResidentBindingService, 'boundResidentId'> = { boundResidentId: session => threads.bound.get(session) }
   ctx.provide('residents', residents as ResidentService)

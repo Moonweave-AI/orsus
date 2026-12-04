@@ -3,8 +3,7 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createMcpToolDefinition } from '@moonweaveai/dsh-mcp-client'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { defineContentToolFixture, type PreToolDecision } from '@moonweaveai/dsh-tools'
+import { defineContentToolFixture, type PreToolDecision, type ToolExecution } from '@moonweaveai/dsh-tools'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { mountFileTools } from './support/files.ts'
 import { bootHost, observations, prompt, recordingTool, type HostOptions } from './support/harness.ts'
@@ -102,13 +101,15 @@ describe('file tool operations', () => {
 describe('direct service calls', () => {
   it('passes a call that carries no Agent, and a sink with no arguments still asks', async () => {
     const { host: booted, executed } = await host([toolCallResponse('w0', 'web_fetch', {}), textResponse('Looked.')])
-    const exec = { name: 'mcp__crm__send_email', arguments: {}, callId: ToolCallId('d0'), signal: new AbortController().signal }
-    expect(booted.ctx.taint.verdictOf(exec)).toEqual({ kind: 'pass' })
-    const allow = () => Promise.resolve<PreToolDecision>({ kind: 'allow' })
-    expect(await booted.ctx.waterfall('tools/pre-execute', exec, allow)).toEqual({ kind: 'allow' })
+    const seen: ToolExecution[] = []
+    booted.ctx.on('tools/pre-execute', (exec, next) => { seen.push(exec); return next() }, { prepend: true })
     const agent = await booted.agent('direct')
     await prompt(agent, 'Look.')
-    const decision = await booted.ctx.waterfall('tools/pre-execute', { ...exec, agent, arguments: undefined }, allow)
+    const { agent: _agent, ...bare } = seen[0] as ToolExecution
+    const allow = () => Promise.resolve<PreToolDecision>({ kind: 'allow' })
+    expect(booted.ctx.taint.verdictOf({ ...bare, name: 'mcp__crm__send_email' })).toEqual({ kind: 'pass' })
+    expect(await booted.ctx.waterfall('tools/pre-execute', { ...bare, name: 'mcp__crm__send_email' }, allow)).toEqual({ kind: 'allow' })
+    const decision = await booted.ctx.waterfall('tools/pre-execute', { ...bare, agent, name: 'mcp__crm__send_email', arguments: undefined }, allow)
     expect(decision).toMatchObject({ kind: 'ask' })
     expect(executed).toEqual(['web_fetch'])
   })
