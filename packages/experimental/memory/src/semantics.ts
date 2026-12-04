@@ -79,6 +79,8 @@ export function scoreFact(fact: MemoryFact, relevance: number, untrustedWeight: 
     id: fact.id,
     statement: fact.statement,
     entities: fact.entities,
+    ...(fact.entity === undefined ? {} : { entity: fact.entity }),
+    ...(fact.predicate === undefined ? {} : { predicate: fact.predicate }),
     validFrom: fact.validFrom,
     ...(fact.invalidAt === undefined ? {} : { invalidAt: fact.invalidAt }),
     source: fact.source,

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`ctx.memory` stores what a resident knows as facts with a validity interval, a source Session event, and a trust level. Recall evaluates facts at any instant, so an invalidated fact disappears from current recall yet stays readable for the past. This package defines the abstract service, the shared value types, and the pure functions that every provider applies; it stores nothing itself.
+`ctx.memory` stores what a resident knows as facts with a validity interval, a source Session event, and a trust level. Recall evaluates facts at any instant, so an invalidated fact disappears from current recall yet stays readable for the past, and `compile` turns a query into one bundle of facts, episode summaries, and contradictions within a token budget. This package defines the abstract service, the shared value types, and the pure functions that every provider applies; it stores nothing itself.
 
 ## Table of Contents
 
@@ -32,6 +32,7 @@ This is a library-style Service Definition with no default provider. The package
 | Method | Purpose |
 |---|---|
 | `recall(query)` | Facts relevant to `text` and `entities`, as they held at `asOf` |
+| `compile(query, { asOf?, tokenBudget })` | A `MemoryBundle`: `facts`, `episodes`, `contradictions`, and the `trustFloor` of what fits the budget |
 | `remember(write)` | Store one fact; returns its `FactId` |
 | `invalidate(id, at, reason, actor)` | Withdraw a fact from `at` onward without deleting it |
 | `confirmFact(resident, fact, at)` | Replace a current fact with a `verified` copy after a human confirmed it, and rejects an invalid `at` or a fact with a scheduled end with `MEMORY_INVALID_REQUEST`; `leastTrusted(levels)` combines origin trust |
@@ -39,6 +40,9 @@ This is a library-style Service Definition with no default provider. The package
 | `listCurrent(resident, page)` | Facts that hold now, newest first, in pages |
 | `hasCurrentFact(resident, fact)` | Whether the exact fact belongs to the resident and holds at the provider’s current time |
 | `recordEpisode(episode)` | Store the summary of a Session event range |
+| `recordProcedure(write)`, `recordProcedureOutcome(resident, procedure, outcome, at)`, `listProcedures(resident, query)` | Link a name to a learned skill and count its successes and failures |
+| `snapshotNotes(notes)`, `latestNotes(resident, asOf)` | Store the agent's notes file text and read the snapshot current at an instant |
+| `maintain(request)` | One idle-time pass: snapshot the notes, then consolidate since the previous pass |
 | `commitExtraction(extraction)` | Store one episode and its facts atomically by extraction id. Use only when `supportsExtraction` is true. |
 
 Host consumers can use `ctx.memoryExtractionEvidence.verifyCommittedExtraction(expected)` when a provider supplies it. Reconstruct the original extraction from its retained job and maintenance Session before verifying it. Missing, foreign, and unreceipted episodes return false. A same-resident episode and receipt that disagree with the reconstructed input raise `MEMORY_EXTRACTION_INCONSISTENT`. The caller owns any approval required to act on the evidence.
@@ -51,7 +55,7 @@ A fact holds from `validFrom` inclusive until `invalidAt` exclusive. `validFrom`
 
 Every fact names its source: the Session and the event sequence number it was derived from.
 
-Facts may carry optional `entity` and `predicate` metadata for an explicitly single-valued relationship. Providers may detect conflicts only when both fields are present; absent metadata never licenses inference from prose. A newer `validFrom` wins, with higher trust breaking timestamp ties; equal time and trust remain unresolved.
+Facts may carry optional `entity` and `predicate` metadata for an explicitly single-valued relationship. Providers may detect conflicts only when both fields are present; absent metadata never licenses inference from prose. A write that states something else about a relationship ends the current older facts of that relationship at its own `validFrom` only when its trust is at least as high; otherwise both stay current and `compile` reports the conflict, preferring the most trusted, then the latest.
 
 ### Trust levels
 
@@ -76,6 +80,7 @@ Failures are `MemoryError` values with a stable `code`; every code leaves stored
 | `MEMORY_FACT_NOT_FOUND` | A fact id, including `supersedes` or `after`, is unknown |
 | `MEMORY_FACT_ALREADY_INVALID` | The fact already has an `invalidAt` |
 | `MEMORY_FORBIDDEN` | The actor may not change the fact |
+| `MEMORY_PROCEDURE_NOT_FOUND` | A procedure id is unknown or belongs to another resident |
 
 ### Writing a provider
 
@@ -84,6 +89,8 @@ Extend `MemoryService`, implement the required methods and override `hasCurrentF
 - `resolveRecallQuery(query, now)` applies the defaults (`asOf`, `entities`, `minTrust`) and rejects a non-positive `limit` or an invalid `asOf`.
 - `scoreFact(fact, relevance, untrustedWeight)` builds a `MemoryItem` with the trust weighting and marker.
 - `selectRecall(candidates, spec)` is the last step of `recall`: it drops facts that do not hold at `asOf` or fall below `minTrust`, orders them, and truncates to `limit`.
+- `resolveCompile(query, options, now)`, `packBundle(input)`, `selectEpisodes(items, minTrust, limit)`, and `conflictingGroups(facts)` build a bundle: the provider gathers ranked facts, the current facts of each relationship they touch, and ranked episodes, and `packBundle` applies the budget, keeps each contradiction whole, and sets `trustFloor`. `estimateTokens(text, charsPerToken)` is the shared estimate.
+- The methods for compiled recall, procedures, notes, and `maintain` have defaults that reject with `MEMORY_INVALID_REQUEST`; a provider overrides those it supports.
 - `compareListedFacts` orders `listCurrent`. Because the order does not depend on the listing instant, `after` stays valid when a listed fact is invalidated between pages.
 - `formatActor(actor)` renders the text stored with an invalidation.
 
@@ -107,8 +114,9 @@ The trust weight is applied by the provider because the weight is provider confi
 |---|---|
 | [`src/index.ts`](src/index.ts) | Abstract `MemoryService` and the package exports |
 | [`src/types.ts`](src/types.ts) | Requests, records, and results; types only |
-| [`src/ids.ts`](src/ids.ts) | `FactId` and `ResidentId` brands and constructors |
+| [`src/ids.ts`](src/ids.ts) | `FactId`, `ResidentId`, `EpisodeId`, `ProcedureId`, and `NotesSnapshotId` brands and constructors |
 | [`src/semantics.ts`](src/semantics.ts) | As-of visibility, trust weighting, ordering, request resolution |
+| [`src/compile.ts`](src/compile.ts) | Compile request resolution, token estimate, contradiction grouping, budget packing |
 | [`src/errors.ts`](src/errors.ts) | `MemoryError` and its code taxonomy |
 
 </details>
@@ -138,8 +146,10 @@ No direct effect; the consuming packages own any request-prefix changes.
 <a id="known-limitations-and-deferred-work"></a>
 
 - **No transaction-time queries** — `asOf` selects a validity instant only; a caller cannot ask what the memory contained at a past moment, and a retroactive invalidation changes past-instant results from then on.
-- **No episode read** — `recordEpisode` has no matching read method, and commitments in an episode are carried for the commitment ledger rather than queried here.
-- **No procedural skills or person models** — the service stores facts and episodes only.
+- **No episode listing** — episodes are returned only inside a `compile` bundle; commitments in an episode are carried for the commitment ledger rather than queried here.
+- **No skill bodies or person models** — a procedure stores the link to a learned skill and its counts, never the skill; the user model is a separate service.
+- **Scheduling and taint wiring are later work** — no heartbeat calls `maintain` yet and no taint service consumes `trustFloor`; `memory_recall` marks the turn from the bundle's `trustFloor` until then.
+- **Retrieval quality is unmeasured** — the LongMemEval-S baseline needs paid model calls and waits for the model-spend caps.
 - **`supersedes` on `MemoryWrite`** — the field extends the Agent Note's `MemoryWrite` so extraction can name the fact a new one replaces; the Note's interface does not list it yet.
 
 -----

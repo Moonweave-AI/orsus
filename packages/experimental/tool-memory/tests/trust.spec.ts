@@ -263,7 +263,8 @@ describe('memory_recall marks the turn', () => {
   it('leaves the turn alone when no recalled fact is untrusted', async () => {
     const fixture = await seeded()
     const result = await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'tuesday' })
-    expect(recallValue(result).items.map(item => item.id)).toEqual(['fact-2'])
+    expect(recallValue(result).facts.map(item => item.id)).toEqual(['fact-2'])
+    expect(recallValue(result).trustFloor).toBe('verified')
     expect(fixture.stub.noted).toEqual([])
   })
 
@@ -282,10 +283,10 @@ describe('memory_recall marks the turn', () => {
         charter: { capabilities: { plugins: ['@moonweaveai/dsh-experimental-tool-memory'], pluginPermissions: { '@moonweaveai/dsh-experimental-tool-memory': 'write' } } },
       }),
     } as never)
-    const recallSpy = vi.spyOn(fixture.memory, 'recall')
+    const recallSpy = vi.spyOn(fixture.memory, 'compile')
     fixture.stub.token = undefined
     const result = await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'staging' })
     expect(result.isError).toBe(true)
-    expect(recallSpy).toHaveBeenCalledWith(expect.objectContaining({ recordUse: false }))
+    expect(recallSpy).toHaveBeenCalledWith(expect.objectContaining({ recordUse: false }), expect.anything())
   })
 })

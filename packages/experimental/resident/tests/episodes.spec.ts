@@ -124,7 +124,9 @@ describe('episode extraction', () => {
     const report = await host.ctx.memory.consolidate(id, {
       from: new Date('2026-11-07T00:00:00Z'), to: new Date('2026-11-09T00:00:00Z'),
     })
-    expect(report.invalidated).toEqual([old])
+    expect(report.invalidated).toEqual([])
+    const current = await host.ctx.memory.listCurrent(id, { limit: 5 })
+    expect(current.items.map(fact => fact.id)).not.toContain(old)
     await stopHost(host.ctx)
     const next = await bootHost(disk, { config, setup: compose(disk) })
     expect(next.adapter.requests).toHaveLength(0)

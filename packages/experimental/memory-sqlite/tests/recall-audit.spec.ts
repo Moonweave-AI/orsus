@@ -175,7 +175,8 @@ it('preserves labelled recall while consolidation resolves metadata conflicts, f
     { text: 'Legacy archive', entities: ['Archive'], expected: unused },
   ]
   const report = await memory.consolidate(alice, { from: day(1), to: day(10) })
-  expect(report).toMatchObject({ merged: 1, invalidated: [stale], decayed: 3 })
+  // The 9090 write already ended the 8080 fact at its own validFrom, so consolidation finds no conflict left.
+  expect(report).toMatchObject({ merged: 1, invalidated: [], decayed: 3 })
   for (const { expected, ...query } of queries) {
     const recalled = await memory.recall({ resident: alice, ...query, limit: 5 })
     expect(recalled.map(fact => fact.id)).toContain(expected)

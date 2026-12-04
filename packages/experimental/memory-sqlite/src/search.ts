@@ -3,6 +3,7 @@
  * @module @moonweaveai/dsh-experimental-memory-sqlite/src/search
  */
 
+import { conflictPart } from '@moonweaveai/dsh-experimental-memory'
 import { MemorySqliteError } from './errors.ts'
 
 /** Weights of the recall blend: `0.6 * text + 0.3 * vector + 0.1 * recency`. A disabled vector index contributes 0. */
@@ -19,6 +20,16 @@ const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hang
  */
 export function entityKey(name: string): string {
   return name.normalize('NFC').trim().toLowerCase()
+}
+
+/**
+ * Build the stored key that groups facts of one single-valued relationship.
+ * @param entity - subject as written.
+ * @param predicate - predicate as written.
+ * @returns a JSON array of the normalized subject and predicate, so no delimiter can collide.
+ */
+export function conflictKey(entity: string, predicate: string): string {
+  return JSON.stringify([conflictPart(entity), conflictPart(predicate)])
 }
 
 /**

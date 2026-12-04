@@ -398,7 +398,7 @@ async run<T>(id: ResidentId, day: string, request: MaintenanceRequest, run: (age
 async close(): Promise<void>
 ```
 
-Types: [Agent](core.md)
+Types: [Agent](core.md) · [MaintenanceRequest](memory.md)
 
 Source: [`packages/experimental/resident/src/maintenance.ts`](../../packages/experimental/resident/src/maintenance.ts)
 

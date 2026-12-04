@@ -2070,7 +2070,7 @@ export interface InspectorOptions {
 
 ## `@moonweaveai/dsh-experimental-memory-sqlite`
 
-- `source`: [`packages/experimental/memory-sqlite/src/index.ts:76`](../packages/experimental/memory-sqlite/src/index.ts)
+- `source`: [`packages/experimental/memory-sqlite/src/index.ts:89`](../packages/experimental/memory-sqlite/src/index.ts)
 
 ```ts config-catalog
 /** Provider configuration. */
@@ -2086,10 +2086,19 @@ export interface Config {
   journalMode?: JournalMode
   /** Factor in [0, 1] applied to the score of `untrusted` facts at recall. Defaults to 0.3. */
   untrustedRecallWeight?: number
+  /**
+   * `nightly` runs the cron job below; `external` starts no job and leaves consolidation to callers of `maintain`, such
+   * as a heartbeat. Defaults to `nightly`.
+   */
+  consolidationMode?: ConsolidationMode
   /** Five-field cron rule for the nightly consolidation of every resident. Defaults to `0 3 * * *`. */
   consolidationCron?: string
   /** IANA time zone that `consolidationCron` is evaluated in. Defaults to `UTC`. */
   consolidationTimeZone?: string
+  /** Characters per estimated token when `compile` measures statements and summaries against its budget. Defaults to 4. */
+  charsPerToken?: number
+  /** Longest notes snapshot, in UTF-16 code units. Defaults to 65536. */
+  maxNotesChars?: number
   /** Maximum candidates each of the text and vector indexes contributes to one recall. Defaults to 200. */
   candidateLimit?: number
   /** Age in days at which the recency term of the recall blend halves. Defaults to 30. */
@@ -2110,6 +2119,12 @@ export interface Config {
 
 /** Supported SQLite journal modes; `wal` is the default and the others serve filesystems without shared memory. */
 export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
+
+/**
+ * Who runs idle-time consolidation: the provider's own cron job (`nightly`) or a scheduler that calls
+ * `MemoryService.maintain` (`external`, which starts no job).
+ */
+export type ConsolidationMode = 'nightly' | 'external'
 
 /** Explicit model route and bounded input for self-summary turns. */
 export interface ConsolidationSummaryConfig {
@@ -2731,6 +2746,10 @@ export interface Config {
   maxTextChars: number
   /** Most entities one remembered fact may name. */
   maxEntities: number
+  /** Estimated tokens a recall bundle may use when the call omits `tokenBudget`. */
+  defaultTokenBudget: number
+  /** Most estimated tokens one recall may request. */
+  maxTokenBudget: number
   /** Tool names whose results may support an `internal` fact when cited; any other cited result makes it `untrusted`. */
   trustedResultTools: string[]
 }
