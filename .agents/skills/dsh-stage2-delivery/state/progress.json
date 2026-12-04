@@ -233,10 +233,6 @@
   }
  },
  "inProgress": {
-  "S8-1-fix-1": {
-   "branch": "s2/S8/S8-1-fix-1",
-   "started": "2026-12-03"
-  },
   "S1-10-fix-6": {
    "branch": "s2/S1/S1-10-fix-6",
    "started": "2026-12-03"
@@ -359,6 +355,13 @@
    "recommendation": "allow",
    "branch": "s2/S4/S4-3",
    "note": "package named @moonweaveai/dsh-experimental-evidence; RO-Crate 1.2 checked by in-test profile validator (ro-crate npm is GPL and 1.1 only)"
+  },
+  "S8-1-fix-1": {
+   "condition": "scripts/ line refused to builder",
+   "evidence": "typecheck: scripts/gen-tool-catalog.ts fake AgentBusService lacks registerTrustSource",
+   "action": "owner yes on scripts/ lines (same entry as S1-8, S8-1)",
+   "recommendation": "allow",
+   "branch": "s2/S8/S8-1-fix-1"
   }
  },
  "skipped": {
@@ -854,6 +857,11 @@
    "date": "2026-12-03",
    "event": "S4-3",
    "detail": "built on its branch (81 tests, coverage TOTAL 0); parked behind the scripts/ answer"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S8-1-fix-1",
+   "detail": "built: seven blocking findings and finding 11 fixed, six packages tested, coverage TOTAL 0; parked with S8-1 behind the scripts/ answer (one gen-tool-catalog fake needs registerTrustSource); D12 re-review started"
   }
  ]
 }
