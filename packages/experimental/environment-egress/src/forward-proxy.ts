@@ -9,9 +9,7 @@
 import {
   createServer as createHttpServer,
   request as httpRequest,
-  type IncomingHttpHeaders,
   type IncomingMessage,
-  type OutgoingHttpHeaders,
   type Server as HttpServer,
   type ServerResponse,
 } from 'node:http'
@@ -21,6 +19,7 @@ import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import { EgressError, toEgressErrorPayload } from './errors.ts'
 import { listenServer } from './gateway.ts'
+import { endToEndHeaders } from './headers.ts'
 import { isNonPublicIpAddress, normalizeHostname } from './policy.ts'
 import { parseTlsClientHelloSni, type SniParseResult } from './sni.ts'
 import type {
@@ -34,20 +33,6 @@ import type {
 } from './types.ts'
 
 const TLS_CONTENT_TYPE_HANDSHAKE = 0x16
-
-/** Hop-by-hop request and response headers a proxy must not forward (RFC 9110 section 7.6.1), plus `host` and `proxy-*`. */
-const HOP_BY_HOP_HEADERS = new Set([
-  'connection',
-  'keep-alive',
-  'proxy-authenticate',
-  'proxy-authorization',
-  'proxy-connection',
-  'te',
-  'trailer',
-  'transfer-encoding',
-  'upgrade',
-  'host',
-])
 
 /** Runtime dependencies consulted by one per-environment forward proxy listener. */
 export interface ForwardProxyRuntimeContext {
@@ -83,13 +68,21 @@ export interface ForwardProxyHandle {
   close(): Promise<void>
 }
 
-/** One open tunnel or HTTP exchange whose destination is re-checked when policy or taint changes. */
-interface LiveExchange {
+/** Destination of one tunnel or HTTP exchange, re-checked whenever policy or taint changes. */
+interface ExchangeDestination {
   readonly host: string
   readonly port: number
   readonly options: EvaluateDomainOptions
   readonly action: 'tls-sni' | 'http-connect' | 'http-proxy'
-  readonly sockets: readonly Socket[]
+}
+
+/**
+ * One tunnel or HTTP exchange from the moment its destination is allowed, including the handshake and name
+ * resolution that precede the upstream connection. Revalidation destroys every socket it holds.
+ */
+interface LiveExchange extends ExchangeDestination {
+  /** The client socket first; the upstream socket is appended once it exists. */
+  readonly sockets: Socket[]
 }
 
 interface ProxyState {
@@ -142,7 +135,7 @@ export async function startForwardProxy(runtime: ForwardProxyRuntimeContext): Pr
     track(clientSocket)
     clientSocket.on('error', () => { clientSocket.destroy() })
     runTask(inFlight, async () => {
-      const initial = await readInitialChunk(clientSocket, runtime.spec.maxClientHelloBytes, runtime.spec.handshakeTimeoutMs)
+      const initial = await readInitialChunk(clientSocket, runtime.spec.handshakeTimeoutMs)
       if (initial === undefined || initial.length === 0) {
         clientSocket.destroy()
         return
@@ -204,6 +197,25 @@ export async function startForwardProxy(runtime: ForwardProxyRuntimeContext): Pr
       })()
       return closing
     },
+  }
+}
+
+/**
+ * Register `destination` as a live exchange for the duration of `work`, so a policy or taint change that no longer
+ * allows it destroys its sockets while it is still handshaking or resolving its name.
+ */
+async function withLiveExchange(
+  state: ProxyState,
+  destination: ExchangeDestination,
+  client: Socket,
+  work: (exchange: LiveExchange) => Promise<void>,
+): Promise<void> {
+  const exchange: LiveExchange = { ...destination, sockets: [client] }
+  state.live.add(exchange)
+  try {
+    await work(exchange)
+  } finally {
+    state.live.delete(exchange)
   }
 }
 
@@ -303,7 +315,9 @@ async function handleRawTlsSni(state: ProxyState, client: Socket, firstChunk: Bu
   }
 
   // Forward exact unmodified ClientHello bytes directly to upstream — no TLS termination.
-  await relayTunnel(state, client, { host: decision.host, port: 443, options, action: 'tls-sni' }, buffered)
+  await withLiveExchange(state, { host: decision.host, port: 443, options, action: 'tls-sni' }, client, async (exchange) => {
+    await relayTunnel(state, client, exchange, buffered)
+  })
 }
 
 async function handleConnectTunnel(state: ProxyState, authority: string, client: Socket, head: Buffer): Promise<void> {
@@ -323,18 +337,35 @@ async function handleConnectTunnel(state: ProxyState, authority: string, client:
     return
   }
 
+  await withLiveExchange(
+    state,
+    { host: connectDecision.host, port: parsedTarget.port, options, action: 'http-connect' },
+    client,
+    async (exchange) => { await establishConnectTunnel(state, client, head, parsedTarget.port, connectDecision, exchange) },
+  )
+}
+
+async function establishConnectTunnel(
+  state: ProxyState,
+  client: Socket,
+  head: Buffer,
+  port: number,
+  connectDecision: EgressDecision,
+  exchange: LiveExchange,
+): Promise<void> {
+  const { runtime } = state
   // Acknowledge CONNECT so the client sends its TLS ClientHello.
   client.write('HTTP/1.1 200 Connection Established\r\n\r\n')
 
   const firstPayload = head.length > 0
     ? head
-    : await readInitialChunk(client, runtime.spec.maxClientHelloBytes, runtime.spec.handshakeTimeoutMs)
+    : await readInitialChunk(client, runtime.spec.handshakeTimeoutMs)
   if (firstPayload === undefined || firstPayload.length === 0) {
     client.destroy()
     return
   }
 
-  const target = `${connectDecision.host}:${parsedTarget.port}`
+  const target = `${connectDecision.host}:${port}`
   const stance = auditStance(runtime, 'tls-sni')
   // A tunnel carries TLS only: cleartext protocols and mismatched names would skip the per-request checks.
   if (firstPayload[0] !== TLS_CONTENT_TYPE_HANDSHAKE) {
@@ -369,7 +400,7 @@ async function handleConnectTunnel(state: ProxyState, authority: string, client:
     auditRefusal(
       runtime,
       'tls-sni',
-      `${sniHost ?? inspected.parsed.hostname}:${parsedTarget.port}`,
+      `${sniHost ?? inspected.parsed.hostname}:${port}`,
       'CONNECT',
       stance,
       `TLS SNI '${shown}' does not match CONNECT host '${connectDecision.host}'.`,
@@ -379,7 +410,7 @@ async function handleConnectTunnel(state: ProxyState, authority: string, client:
   }
 
   auditDecision(runtime, 'http-connect', target, 'CONNECT', connectDecision)
-  await relayTunnel(state, client, { host: connectDecision.host, port: parsedTarget.port, options, action: 'http-connect' }, inspected.buffered)
+  await relayTunnel(state, client, exchange, inspected.buffered)
 }
 
 /** Evaluate and forward one plain HTTP request; every request on a kept-alive connection passes through here. */
@@ -418,29 +449,47 @@ async function handlePlainHttp(state: ProxyState, req: IncomingMessage, res: Ser
     return
   }
 
+  await withLiveExchange(state, { host: decision.host, port, options, action: 'http-proxy' }, req.socket, async (exchange) => {
+    await forwardPlainHttp(state, req, res, { url, decision, port, method, exchange })
+  })
+}
+
+/** Facts of one plain HTTP request already approved by policy. */
+interface PlainHttpRequestFacts {
+  readonly url: URL
+  readonly decision: EgressDecision
+  readonly port: number
+  readonly method: string
+  readonly exchange: LiveExchange
+}
+
+async function forwardPlainHttp(
+  state: ProxyState,
+  req: IncomingMessage,
+  res: ServerResponse,
+  facts: PlainHttpRequestFacts,
+): Promise<void> {
+  const { runtime } = state
+  const { url, decision, port, method, exchange } = facts
   let upstream: Socket
   try {
-    upstream = state.track(await dialPublic(state, decision.host, port))
+    upstream = await dialPublic(state, decision.host, port, () => !req.socket.destroyed)
   } catch (error: unknown) {
     writeDialFailure(state, res, decision, port, 'http-proxy', method, error)
     return
   }
   upstream.setTimeout(runtime.spec.upstreamTimeoutMs)
+  exchange.sockets.push(upstream)
 
-  const exchange: LiveExchange = { host: decision.host, port, options, action: 'http-proxy', sockets: [req.socket, upstream] }
-  state.live.add(exchange)
   await new Promise<void>((resolve) => {
-    const finish = (): void => {
-      state.live.delete(exchange)
-      resolve()
-    }
+    const finish = (): void => { resolve() }
     const upstreamReq = httpRequest({
       createConnection: () => upstream,
       method,
       path: `${url.pathname}${url.search}`,
-      headers: forwardableHeaders(req.headers, url.host),
+      headers: { ...endToEndHeaders(req.headers), host: url.host, connection: 'close' },
     }, (upstreamRes) => {
-      res.writeHead(upstreamRes.statusCode as number, forwardableHeaders(upstreamRes.headers))
+      res.writeHead(upstreamRes.statusCode as number, endToEndHeaders(upstreamRes.headers))
       upstreamRes.pipe(res)
       // An upstream that drops mid-response must not leave the client waiting for the rest of the body.
       upstreamRes.once('close', () => {
@@ -461,23 +510,6 @@ async function handlePlainHttp(state: ProxyState, req: IncomingMessage, res: Ser
   })
 }
 
-/** Copy end-to-end headers, dropping hop-by-hop ones and any header the `Connection` header names. */
-function forwardableHeaders(headers: IncomingHttpHeaders, host?: string): OutgoingHttpHeaders {
-  const named = new Set(
-    (headers.connection ?? '').split(',').map(token => token.trim().toLowerCase()).filter(token => token !== ''),
-  )
-  const out: OutgoingHttpHeaders = {}
-  for (const [key, value] of Object.entries(headers)) {
-    if (value === undefined || HOP_BY_HOP_HEADERS.has(key) || named.has(key)) continue
-    out[key] = value
-  }
-  if (host !== undefined) {
-    out.host = host
-    out.connection = 'close'
-  }
-  return out
-}
-
 function writeDialFailure(
   state: ProxyState,
   res: ServerResponse,
@@ -493,15 +525,21 @@ function writeDialFailure(
     writeHttpError(res, 403, error)
     return
   }
+  // The client left or the proxy closed while the name resolved; nobody is waiting for a reply.
+  if (res.destroyed || res.socket?.destroyed === true) return
   writeHttpError(res, 502, new EgressError(`Upstream connection to '${decision.host}' failed.`, 'EGRESS_UPSTREAM_ERROR', { domain: decision.host }))
 }
 
 /**
  * Resolve `host` once, refuse any non-public address, and connect to the first resolved address so a second
- * resolution can never redirect the connection.
+ * resolution can never redirect the connection. The connection is tracked for `close()` as soon as it exists and
+ * is never opened once the proxy closed or `clientAlive` reports that the client left during the resolution.
  */
-async function dialPublic(state: ProxyState, host: string, port: number): Promise<Socket> {
+async function dialPublic(state: ProxyState, host: string, port: number, clientAlive: () => boolean): Promise<Socket> {
   const addresses = await state.runtime.resolveHost(host, state.shutdown)
+  if (state.shutdown.aborted || !clientAlive()) {
+    throw new EgressError(`Connection to '${host}' abandoned: the client or the proxy closed during name resolution.`, 'EGRESS_CLOSED', { domain: host })
+  }
   const address = addresses[0]
   if (address === undefined || addresses.some(candidate => isIP(candidate) === 0)) {
     throw new EgressError(`Name resolution for '${host}' returned no usable address.`, 'EGRESS_UPSTREAM_ERROR', { domain: host })
@@ -513,27 +551,27 @@ async function dialPublic(state: ProxyState, host: string, port: number): Promis
       { domain: host },
     )
   }
-  return state.connect({ host: address, port })
+  return state.track(state.connect({ host: address, port }))
 }
 
 async function relayTunnel(
   state: ProxyState,
   client: Socket,
-  destination: Pick<LiveExchange, 'host' | 'port' | 'options' | 'action'>,
+  exchange: LiveExchange,
   initialBytes: Buffer,
 ): Promise<void> {
   const { runtime } = state
   let upstream: Socket
   try {
-    upstream = state.track(await dialPublic(state, destination.host, destination.port))
+    upstream = await dialPublic(state, exchange.host, exchange.port, () => !client.destroyed)
   } catch (error: unknown) {
     if (error instanceof EgressError && error.code === 'EGRESS_DENIED') {
       auditRefusal(
         runtime,
-        destination.action,
-        `${destination.host}:${destination.port}`,
+        exchange.action,
+        `${exchange.host}:${exchange.port}`,
         undefined,
-        runtime.evaluateDomain(destination.host, destination.options),
+        runtime.evaluateDomain(exchange.host, exchange.options),
         error.message,
       )
     }
@@ -541,15 +579,13 @@ async function relayTunnel(
     return
   }
   upstream.setTimeout(runtime.spec.upstreamTimeoutMs)
+  exchange.sockets.push(upstream)
 
-  const exchange: LiveExchange = { ...destination, sockets: [client, upstream] }
-  state.live.add(exchange)
   await new Promise<void>((resolve) => {
     let settled = false
     const finish = (): void => {
       if (settled) return
       settled = true
-      state.live.delete(exchange)
       client.destroy()
       upstream.destroy()
       resolve()
@@ -622,7 +658,8 @@ function writeHttpError(res: ServerResponse, statusCode: number, error: EgressEr
   res.end(body)
 }
 
-async function readInitialChunk(socket: Socket, maxBytes: number, timeoutMs: number): Promise<Buffer | undefined> {
+/** Read the next chunk the socket delivers, leaving it paused; `undefined` on timeout, close, or error. */
+async function readInitialChunk(socket: Socket, timeoutMs: number): Promise<Buffer | undefined> {
   return await new Promise<Buffer | undefined>((resolve) => {
     const done = (value: Buffer | undefined): void => {
       clearTimeout(timer)
@@ -635,10 +672,6 @@ async function readInitialChunk(socket: Socket, maxBytes: number, timeoutMs: num
     const timer = setTimeout(() => { done(undefined) }, timeoutMs)
     const onData = (chunk: Buffer): void => {
       socket.pause()
-      if (chunk.length > maxBytes) {
-        done(undefined)
-        return
-      }
       done(chunk)
     }
     const onEnd = (): void => { done(undefined) }
@@ -657,6 +690,7 @@ async function readUntilClientHello(
   maxBytes: number,
   timeoutMs: number,
 ): Promise<{ readonly parsed: SniParseResult; readonly buffered: Buffer } | undefined> {
+  if (firstChunk.length > maxBytes) return undefined
   let buffered = firstChunk
   while (true) {
     const parsed = parseTlsClientHelloSni(buffered)
@@ -668,8 +702,8 @@ async function readUntilClientHello(
         return { parsed, buffered }
       case 'need-more': {
         if (buffered.length >= maxBytes) return undefined
-        const next = await readInitialChunk(socket, maxBytes - buffered.length, timeoutMs)
-        if (next === undefined || next.length === 0) return undefined
+        const next = await readInitialChunk(socket, timeoutMs)
+        if (next === undefined || next.length === 0 || buffered.length + next.length > maxBytes) return undefined
         buffered = Buffer.concat([buffered, next])
         break
       }

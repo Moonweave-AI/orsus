@@ -34,6 +34,12 @@
     },
     {
       "path": "../environment"
+    },
+    {
+      "path": "../resident"
+    },
+    {
+      "path": "../workforce"
     }
   ]
 }

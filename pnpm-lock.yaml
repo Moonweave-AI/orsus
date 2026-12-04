@@ -10648,6 +10648,12 @@ importers:
       '@moonweaveai/dsh-experimental-environment':
         specifier: workspace:*
         version: link:../environment
+      '@moonweaveai/dsh-experimental-resident':
+        specifier: workspace:*
+        version: link:../resident
+      '@moonweaveai/dsh-experimental-workforce':
+        specifier: workspace:*
+        version: link:../workforce
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm

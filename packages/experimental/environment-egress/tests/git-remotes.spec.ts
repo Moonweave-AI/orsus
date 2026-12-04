@@ -331,13 +331,15 @@ describe('git remotes through the credential gateway', () => {
     }), { runtimeDir: undefined, tmpDir: tmpdir() })
     expect(gitConfigEnv([], 'http://gw.test', 'tok')).toEqual({})
     expect(gitConfigEnv(gitServices, 'http://gw.test:8080', 'tok')).toEqual({
-      GIT_CONFIG_COUNT: '3',
+      GIT_CONFIG_COUNT: '4',
       GIT_CONFIG_KEY_0: 'http.http://gw.test:8080/.extraHeader',
       GIT_CONFIG_VALUE_0: 'x-cantilune-gateway-token: tok',
-      GIT_CONFIG_KEY_1: 'url.http://gw.test:8080/gh/org.insteadOf',
-      GIT_CONFIG_VALUE_1: 'https://github.com/org',
-      GIT_CONFIG_KEY_2: 'url.http://gw.test:8080/gl/.insteadOf',
-      GIT_CONFIG_VALUE_2: 'https://gitlab.test/',
+      GIT_CONFIG_KEY_1: 'url.http://gw.test:8080/gh/org/.insteadOf',
+      GIT_CONFIG_VALUE_1: 'https://github.com/org/',
+      GIT_CONFIG_KEY_2: 'url.http://gw.test:8080/gh/org.git.insteadOf',
+      GIT_CONFIG_VALUE_2: 'https://github.com/org.git',
+      GIT_CONFIG_KEY_3: 'url.http://gw.test:8080/gl/.insteadOf',
+      GIT_CONFIG_VALUE_3: 'https://gitlab.test/',
     })
   })
 

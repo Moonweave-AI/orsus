@@ -150,11 +150,11 @@ export interface EgressSpec {
   readonly strictAllowDomains: readonly string[]
   /** Additional domain patterns allowed under untainted `'balanced'` posture. */
   readonly balancedAllowDomains: readonly string[]
-  /** Domain patterns where non-GET/HEAD plain HTTP writes are allowed under `'balanced'`. */
+  /** Domain patterns where plain HTTP writes other than `GET`, `HEAD`, and `OPTIONS` are allowed under `'balanced'`. */
   readonly balancedWriteDomains: readonly string[]
   /** Globally denied domain patterns (always take precedence over allow lists). */
   readonly denyDomains: readonly string[]
-  /** Whether untainted `'balanced'` posture allows plain HTTP `GET`/`HEAD` to non-denied public domains. */
+  /** Whether untainted `'balanced'` posture allows plain HTTP `GET`, `HEAD`, and `OPTIONS` to non-denied public domains. */
   readonly balancedAllowGeneralHttpRead: boolean
   /** TCP destination ports permitted through the forward proxy. */
   readonly allowedPorts: readonly number[]
@@ -489,10 +489,13 @@ export interface EgressService {
   /**
    * Attach one environment to its per-environment Host credential gateway, SNI/CONNECT forward proxy,
    * and optional UDP DNS forwarder.
-   * @param request - environment id, network name, policy reference, and optional agent id.
+   * @param request - environment id, network name, policy reference, optional agent id, and optional `listen` address
+   * the proxy, TCP gateway, and DNS forwarder bind to and advertise.
    * @param signal - cancels attachment setup before listeners bind.
    * @returns container environment variables, hosts entries, socket mount, and quiescent `release()` handle.
-   * @throws EgressError `EGRESS_INPUT_INVALID` or `EGRESS_CLOSED`.
+   * `GIT_CONFIG_*` entries cover only the git remotes granted to the environment when it attaches.
+   * @throws EgressError `EGRESS_INPUT_INVALID` (network name, agent id, or listen address), `EGRESS_UPSTREAM_ERROR`
+   * (a listener could not bind), or `EGRESS_CLOSED`.
    */
   attach(request: EgressAttachRequest, signal?: AbortSignal): Promise<EgressAttachment>
 

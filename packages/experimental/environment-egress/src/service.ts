@@ -11,6 +11,8 @@ import { isIP } from 'node:net'
 import type { Context } from '@moonweaveai/cordis'
 import type { CredentialProvider, CredentialUsage } from '@moonweaveai/dsh-credentials'
 import type { EgressPosture, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import type { ResidentId } from '@moonweaveai/dsh-experimental-resident'
+import type {} from '@moonweaveai/dsh-experimental-workforce'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { startDnsForwarder, type DnsForwarderHandle } from './dns.ts'
 import { EgressError } from './errors.ts'
@@ -66,8 +68,14 @@ interface ActiveAttachment {
   readonly gateway: GatewayServerHandle
   readonly forwardProxy: ForwardProxyHandle
   readonly dnsForwarder: DnsForwarderHandle | undefined
+  /** Release serialized with `attach` for the same environment; the handle returned to callers. */
   readonly release: () => Promise<void>
+  /** Idempotent teardown of the listeners; runs inside the per-environment attach serialization. */
+  readonly teardown: () => Promise<void>
 }
+
+/** Policy principal prefix of a resident-owned environment. */
+const RESIDENT_PRINCIPAL_PREFIX = 'resident:'
 
 /** Provider of `ctx.egress`: owns per-environment egress listeners, policies, taint state, and audit records. */
 export class EgressServiceImpl implements EgressService {
@@ -253,7 +261,7 @@ export class EgressServiceImpl implements EgressService {
       })
 
       this.policies.set(environmentId, committed)
-      this.attachments.get(environmentId)?.forwardProxy.revalidate()
+      this.revalidateAttachment(environmentId)
       this.recordAudit({
         component: 'policy',
         environmentId,
@@ -276,7 +284,7 @@ export class EgressServiceImpl implements EgressService {
     else this.taintedEnvironments.delete(environmentId)
 
     const policy = this.readPolicyOrDefault(environmentId)
-    if (tainted) this.attachments.get(environmentId)?.forwardProxy.revalidate()
+    if (tainted) this.revalidateAttachment(environmentId)
     this.recordAudit({
       component: 'policy',
       environmentId,
@@ -290,6 +298,41 @@ export class EgressServiceImpl implements EgressService {
         ? reason.trim()
         : (tainted ? 'Turn marked tainted; enforcing strict egress allow list.' : 'Turn cleared taint on verified input.'),
     })
+  }
+
+  private revalidateAttachment(environmentId: EnvironmentId): void {
+    const active = this.attachments.get(environmentId)
+    active?.forwardProxy.revalidate()
+    active?.gateway.revalidate()
+  }
+
+  /**
+   * Refusal reason when the environment's owning resident may not use `credential`, or undefined when it may or the
+   * environment has no resident owner. A resident-owned environment without the `residents` service is refused.
+   */
+  private residentCredentialRefusal(environmentId: EnvironmentId, credential: string): string | undefined {
+    const residentId = this.owningResident(environmentId)
+    if (residentId === undefined) return undefined
+    const residents = this.ctx.get('residents')
+    if (residents === undefined) return `Resident '${residentId}' cannot be verified because the residents service is not mounted.`
+    const resident = residents.get(residentId)
+    if (resident === undefined) return `Resident '${residentId}' does not exist.`
+    if (resident.state === 'archived') return `Resident '${residentId}' is archived.`
+    if (this.ctx.get('residentControls')?.isResidentFrozen(residentId) === true) return `Resident '${residentId}' is frozen.`
+    const admission = this.ctx.get('workforceAdmission')?.refusal(residentId, 'thread')
+    if (admission !== undefined) return admission
+    const ledger = this.ctx.get('workforceCredentialGrants')
+    if (ledger?.manages(credential) !== true) return undefined
+    const held = ledger.grantsFor(residentId).some(row => row.credential === credential && ledger.allows(residentId, row.id))
+    return held ? undefined : `Resident '${residentId}' holds no active grant for credential '${credential}'.`
+  }
+
+  /** The resident that owns the environment, from its owner record or its resident principal, or undefined. */
+  private owningResident(environmentId: EnvironmentId): ResidentId | undefined {
+    const owner = this.ctx.get('environments')?.get(environmentId)?.owner
+    if (owner?.kind === 'resident') return owner.id as ResidentId
+    const { agentId } = this.readPolicyOrDefault(environmentId)
+    return agentId.startsWith(RESIDENT_PRINCIPAL_PREFIX) ? agentId.slice(RESIDENT_PRINCIPAL_PREFIX.length) as ResidentId : undefined
   }
 
   /** @inheritdoc */
@@ -373,7 +416,7 @@ export class EgressServiceImpl implements EgressService {
 
     const previous = this.attachments.get(request.environmentId)
     if (previous !== undefined) {
-      await previous.release()
+      await previous.teardown()
     }
     if (signal?.aborted) throw abortError(signal)
     this.assertOpen()
@@ -392,6 +435,7 @@ export class EgressServiceImpl implements EgressService {
         isTainted: () => this.taintedEnvironments.has(request.environmentId),
         recordAudit: (event) => { this.recordAudit(event) },
         tcpToken,
+        authorizeCredential: credential => this.residentCredentialRefusal(request.environmentId, credential),
         dialUpstream: this.dialUpstream,
       })
       if (signal?.aborted) throw abortError(signal)
@@ -431,14 +475,14 @@ export class EgressServiceImpl implements EgressService {
       )
     }
 
-    let releasePromise: Promise<void> | undefined
+    let teardownPromise: Promise<void> | undefined
     const active: ActiveAttachment = {
       environmentId: request.environmentId,
       gateway,
       forwardProxy,
       dnsForwarder,
-      release: (): Promise<void> => {
-        releasePromise ??= (async () => {
+      teardown: (): Promise<void> => {
+        teardownPromise ??= (async () => {
           if (this.attachments.get(request.environmentId) === active) {
             this.attachments.delete(request.environmentId)
           }
@@ -448,12 +492,16 @@ export class EgressServiceImpl implements EgressService {
             gateway.close(),
           ])
         })()
-        return releasePromise
+        return teardownPromise
+      },
+      // A release that runs beside an `attach` of the same environment would remove the successor's socket directory.
+      release: async (): Promise<void> => {
+        await this.serializeAttach(request.environmentId, () => active.teardown())
       },
     }
 
     if (this.disposed) {
-      await active.release()
+      await active.teardown()
       throw this.closedError()
     }
     this.attachments.set(request.environmentId, active)
@@ -478,7 +526,11 @@ export class EgressServiceImpl implements EgressService {
       no_proxy: noProxy,
       GIT_TERMINAL_PROMPT: '0',
     }
-    Object.assign(env, gitConfigEnv(this.spec.gitServices, gatewayUrl, tcpToken))
+    const principal = this.readPolicyOrDefault(request.environmentId)
+    const grantedGitServices = this.spec.gitServices.filter(
+      entry => entry.allowedAgents.has(principal.agentId) || principal.grantedServices.includes(entry.name),
+    )
+    Object.assign(env, gitConfigEnv(grantedGitServices, gatewayUrl, tcpToken))
     if (dnsForwarder !== undefined) {
       env.CANTILUNE_DNS_SERVER = `${dnsForwarder.endpoint.host}:${dnsForwarder.endpoint.port}`
     }
@@ -600,7 +652,7 @@ export class EgressServiceImpl implements EgressService {
     await Promise.allSettled([...this.attachLocks.values()])
     const active = [...this.attachments.values()]
     this.attachments.clear()
-    await Promise.allSettled(active.map(item => item.release()))
+    await Promise.allSettled(active.map(item => item.teardown()))
     await Promise.allSettled([...this.writeLocks.values()])
     this.auditListeners.clear()
     this.taintedEnvironments.clear()
@@ -742,6 +794,8 @@ export async function defaultDnsResolver(hostname: string, signal?: AbortSignal)
   if (signal?.aborted) throw abortError(signal)
   const pending = lookup(hostname, { all: true })
   if (signal === undefined) return (await pending).map(record => record.address)
+  // After an abort the race below no longer observes `pending`; its late rejection must not become an unhandled rejection.
+  void pending.then(undefined, (error: unknown) => { void error })
   // `getaddrinfo` cannot be cancelled; stop waiting for it as soon as the caller aborts.
   let rejectOnAbort!: (reason: Error) => void
   const aborted = new Promise<never>((_resolve, reject) => { rejectOnAbort = reject })
@@ -757,11 +811,13 @@ export async function defaultDnsResolver(hostname: string, signal?: AbortSignal)
 /**
  * Git configuration, as `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n` environment entries, that sends
  * `https://<host>/<pathPrefix>` remotes through the gateway route of the matching git service and presents the
- * per-attachment TCP gateway token to the gateway. The entries hold no credential value.
- * @param gitServices - validated git remotes served by the gateway.
+ * per-attachment TCP gateway token to the gateway. The entries hold no credential value. A prefixed service is
+ * rewritten only at a path-segment boundary (`<pathPrefix>/` and `<pathPrefix>.git`), so a sibling such as
+ * `<pathPrefix>-docs` or `<pathPrefix>anization` keeps its own URL and its public clone does not reach the gateway.
+ * @param gitServices - git remotes granted to the environment; ungranted remotes get no entry.
  * @param gatewayUrl - in-container `http://` address of the gateway TCP listener, without a trailing slash.
  * @param tcpToken - per-attachment token the TCP listener requires.
- * @returns the entries, or an empty object when no git remote is configured.
+ * @returns the entries, or an empty object when no git remote is granted.
  */
 export function gitConfigEnv(
   gitServices: readonly GitCredentialServiceSpec[],
@@ -773,8 +829,15 @@ export function gitConfigEnv(
     [`http.${gatewayUrl}/.extraHeader`, `x-cantilune-gateway-token: ${tcpToken}`],
   ]
   for (const entry of gitServices) {
-    const path = entry.pathPrefix ?? ''
-    entries.push([`url.${gatewayUrl}/${entry.name}/${path}.insteadOf`, `https://${entry.host}/${path}`])
+    const route = `${gatewayUrl}/${entry.name}`
+    if (entry.pathPrefix === undefined) {
+      entries.push([`url.${route}/.insteadOf`, `https://${entry.host}/`])
+      continue
+    }
+    entries.push(
+      [`url.${route}/${entry.pathPrefix}/.insteadOf`, `https://${entry.host}/${entry.pathPrefix}/`],
+      [`url.${route}/${entry.pathPrefix}.git.insteadOf`, `https://${entry.host}/${entry.pathPrefix}.git`],
+    )
   }
   const env: Record<string, string> = { GIT_CONFIG_COUNT: String(entries.length) }
   entries.forEach(([key, value], index) => {
