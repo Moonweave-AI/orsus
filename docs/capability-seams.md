@@ -403,6 +403,8 @@ flowchart LR
   svc_autonomyCaps["ctx.autonomyCaps<br/>Autonomy ceiling controls"]
   svc_residentControls["ctx.residentControls<br/>Resident thread controls"]
   svc_autonomy["ctx.autonomy<br/>Resident tool authorization"]
+  pkg_experimental_taint["experimental-taint"]
+  svc_taint["ctx.taint<br/>Session taint and sink gate"]
   svc_residentToolPolicy["ctx.residentToolPolicy<br/>Resident tool policy seat"]
   pkg_lsp["lsp"]
   svc_lsp["ctx.lsp<br/>Language-server navigation seam"]
@@ -518,6 +520,7 @@ flowchart LR
   pkg_experimental_space_peer_auth --> svc_spaceMemberSearch
   pkg_experimental_speech_to_text --> svc_speechToText
   pkg_experimental_speech_to_text_sensevoice --> svc_speechToText
+  pkg_experimental_taint --> svc_taint
   pkg_experimental_translator --> svc_translator
   pkg_experimental_watchdog --> svc_watchdog
   pkg_experimental_workforce --> svc_residentRevocation
@@ -998,6 +1001,7 @@ flowchart LR
 | `ctx.autonomyCaps` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | Stores owner-confirmed autonomy ceilings that only lower a resident level until the owner releases them. |
 | `ctx.residentControls` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | Freezes and releases resident threads durably and keeps pending input across restarts. |
 | `ctx.autonomy` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | - | - | Classifies resident tool calls, computes the effective autonomy level, turns out-of-level calls into inbox drafts, and rechecks the grant at the tool body. |
+| `ctx.taint` | `core` | [`experimental-taint`](../packages/experimental/taint) | - | - | - | Folds the lowest trust that influenced the model from the Session log, asks or refuses sensitive tool calls while it is untrusted, and switches leased environments to strict egress. |
 | `ctx.residentToolPolicy` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-autonomy`](../packages/experimental/autonomy) | - | Holds the single body-time authorization delegate and denies bound resident calls while none is installed. |
 | `ctx.lsp` | `seam` | [`lsp`](../packages/lsp/lsp) | [`lsp-stdio`](../packages/lsp/lsp-stdio) | [`tool-lsp`](../packages/lsp/tool-lsp) | - | Provider registration and selection plus normalized query execution over exactly four operations; the seam offers no protocol escape hatch, so a backend translates into the normalized request and result. |
 | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Owns the in-memory definition registry, the vm sandbox for host halves, and the request-run round trip; browser pages reach the same service over the wire through its remote namespace. |

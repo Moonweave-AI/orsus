@@ -271,6 +271,8 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
         const provider = inboxCtx.humanInbox instanceof HumanInboxProvider ? inboxCtx.humanInbox : undefined
 
         if (change.item.kind === 'approval' && change.item.toolCall !== undefined) {
+          // A sink call that demanded a fresh human decision never creates an asynchronous standing allowance.
+          if (change.item.toolCall.freshApproval === true) return
           const { sessionId, callId, toolName } = change.item.toolCall
           if (callId !== undefined && activeWaits.has(approvalWaitKey(sessionId, callId))) return
           if (provider?.wasSettledByWaiter(change.item.id) === true) return
@@ -295,6 +297,7 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
         }
 
         if (change.item.kind === 'draft') {
+          if (change.item.toolCall?.freshApproval === true) return
           const draftedTool = change.item.toolCall?.toolName
             ?? (change.item.title.startsWith('Draft: ') ? change.item.title.slice('Draft: '.length).trim() : undefined)
           const trigger = change.item.basis.trigger

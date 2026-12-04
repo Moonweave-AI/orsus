@@ -51,7 +51,8 @@ Choose this package when an agent needs a persistent computer of its own on a ma
 | `runtimeClass` | `''` | OCI runtime such as `runsc` (gVisor) or `kata`; empty selects the Engine default. The probe fails when the Engine lacks it. |
 | `platform` | `''` | `linux/amd64` or `linux/arm64` for pulls and creation; empty selects the Engine's own. |
 | `pull` | `missing` | `never` fails instead of pulling an absent image. |
-| `gpuDriver` | `nvidia` | Device driver used when an environment requests GPUs. |
+| `gpuDriver` | `nvidia` | Device driver used when an environment requests GPUs; a plain driver name, for example `nvidia` or `cdi`. |
+| `gpuCapabilities` | `[]` | Capabilities requested next to `gpu`, such as `compute`, `utility`, or `video`; empty keeps the driver's own defaults. `gpu` itself and repeated entries fail at load. |
 | `pidsLimit`, `tmpfs`, `tmpfsSizeMiB` | `512`, `['/tmp', '/var/tmp']`, `256` | Process limit and writable tmpfs mounts over the read-only root. |
 | `requestTimeoutMs`, `pullTimeoutMs`, `stopTimeoutSeconds` | `30000`, `600000`, `10` | Deadline of one Engine request, of one pull, and the stop grace period. |
 | `maxFrameBytes`, `maxPending`, `leaseMs` | `4194304`, `32`, `60000` | Helper framing, concurrency, and lease settings. |
@@ -79,6 +80,8 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 ```
 
 `provision()` pulls a missing image (unless `pull` is `never`), then creates the network, volumes, socket directory, and a stopped container. A creation failure removes what was created; if that cleanup also fails, the error says how many objects remain and `provider.listOwned()` names them.
+
+**GPU passthrough.** An environment whose `resources.gpus` is greater than zero gets one Engine device request, `{ Driver: gpuDriver, Count: gpus, Capabilities: [['gpu', ...gpuCapabilities]] }`, so the Engine host needs the NVIDIA Container Toolkit and the image must be `env-gpu` or another CUDA-ready image. The Engine checks the request when the container starts: on a host without that support `start()` fails with `ENVIRONMENT_PROVIDER_UNAVAILABLE` and a message that names the driver and the fix, and the environment becomes `failed`; request 0 GPUs to run without one. While the container runs, `stats()` reports `gpuSeconds`, the GPU count times the seconds since the container's latest start, which the environment service meters as GPU time. Jobs started in a GPU environment run in it through the bound environment's processes and are collected across turns as described in the [environments subsystem](../../../docs/subsystems/environments.md#gpu-and-remote-compute).
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -136,6 +139,7 @@ This package appends or modifies no model-visible messages, so an existing promp
 <a id="known-limitations-and-deferred-work"></a>
 
 - **The helper's data streams need a shared Host directory.** A Docker Desktop, OrbStack, Colima, or Podman-machine Engine runs in a virtual machine, so its bind mounts cannot carry Unix sockets back to the Host and `connect()` fails there; use a native Linux Engine, or the Apple container provider on macOS.
+- **GPU passthrough needs NVIDIA hardware to verify end to end.** The unit tests check the Engine request and the refusal message; running `nvidia-smi -L` in a GPU container is an owner-local test (`tests/gpu.e2e.ts` with `DSH_ENV_GPU_IMAGE`). `gpuSeconds` counts reserved GPU time, not utilization.
 - **No snapshots.** `snapshot()` and `restore()` fail with `ENVIRONMENT_UNSUPPORTED_OPERATION`; a container commit would miss the volumes that hold the work.
 - **Volumes belong to one environment.** The provider receives no owner, so the per-owner `/cache` volume of the image catalog is created per environment, and a volume kept by `keepVolumes` is not adopted by a later environment.
 - **A lost helper session is not repaired.** After a helper crash requests fail until the environment is suspended and leased again, and the Engine API has no exec kill, so a helper that ignores stdin EOF runs until its container stops.

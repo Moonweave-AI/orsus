@@ -89,7 +89,7 @@ A tab type registers in two stages, and the shipped guide type goes through exac
 
 Which type opens a resource follows the editor-resolver convention: the types whose `patterns` match are ranked by `priority` band — `extension` (a type from outside the product, the highest, and the default when none is named), `builtin`, `fallback` (plain viewers anything more specific should beat) — then by the length of the matched pattern, then by registration order; `canOpen` removes a candidate. The bands are string literals so a type in another package needs no runtime import from here. `candidates(address)` returns the ranking, `claim(address, kind?)` the decision; naming a `kind` skips its globs but keeps its `canOpen`.
 
-Two more seats extend what is already there: `sidebar.right.tab.guide` (chain) replaces the guide tab's body without replacing the tab, and `sidebar.right.tab.menu.item` (list) appends content-level actions to a tab's menu after the kit's own layout actions. No seat exists for pane-level actions or for collapsed-state controls yet, because nothing needs one.
+Three more seats extend what is already there: `sidebar.right.tab.guide` (chain) replaces the guide tab's body without replacing the tab, `sidebar.right.tab.menu.item` (list) appends content-level actions to a tab's menu after the kit's own layout actions, and `sidebar.right.pane.tab.context` (keyed by tab `kind`, not type `id`) draws an optional line above every body of that kind, such as the environment a Terminal tab runs in; a kind without a registration draws nothing. No seat exists for pane-level actions or for collapsed-state controls yet, because nothing needs one.
 
 <a id="ctxsidebarright"></a>
 ## `ctx.sidebarRight`

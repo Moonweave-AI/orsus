@@ -180,6 +180,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'a disposer that restores the previous directory.',
       },
       {
+        signature: 'registerTrustSource(source: (session: SessionId) => \'internal\' | \'untrusted\' | undefined): () => void',
+        description: 'Register the producer of envelope trust stamps. Each sent envelope is stamped with the first answer for its sending Session; an envelope no source answers for carries no stamp and reads as untrusted.',
+        parameters: [{ name: 'source', description: 'maps the sending Session to its stamp (see {@link BusTrustSource}).' }],
+        returns: 'a disposer that removes the source.',
+      },
+      {
         signature: 'observe(session: BusSessionRef, event: SessionEvent): Promise<void>',
         description: 'Record one committed session event. The plugin registers this on `session/event`. Token charges apply when the turn\'s user message source is `bus_envelope`. AgentLoop runtime-context snapshots preserve the reply cause and paying envelope. An envelope observed while no turn is open, or while the open turn already has a charged envelope, is charged from the next `turn/start`. Turns whose user message is not a bus envelope are not charged.',
         parameters: [{ name: 'session', description: 'session that appended the event.' }, { name: 'event', description: 'the appended event.' }],
@@ -631,6 +637,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'agent', description: 'the live agent whose policy is changing.' }, { name: 'policy', description: 'the new effective policy.' }],
       },
       {
+        signature: 'requireFreshApproval(sessionId: SessionId, callId: ToolCallId): () => void',
+        description: 'Mark one pending tool call as requiring a fresh human decision of that call alone, even when the approval request is routed through the tool runtime without passing `freshApproval` directly.',
+        parameters: [{ name: 'sessionId', description: 'Session owning the tool call.' }, { name: 'callId', description: 'exact tool call id.' }],
+        returns: 'idempotent disposer that clears this mark.',
+      },
+      {
         signature: 'listPending(sessionId?: SessionId): PendingApprovalSnapshot[]',
         description: 'List active in-flight approval requests, optionally filtered to one Session or its descendants.',
         parameters: [{ name: 'sessionId', description: 'when supplied, returns requests belonging to this Session or rooted at it.' }],
@@ -958,6 +970,29 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'port', description: 'the inbox operations.' }],
         returns: 'an idempotent disposer for this provider registration.',
         throws: ['AutonomyInboxConflict when a provider is already registered.'],
+      },
+      {
+        signature: 'registerSinkGate(gate: (exec: ToolExecution) => { readonly policy: \'refuse\' | \'approve\' readonly reason?: string readonly displayReason?: { readonly en: string; readonly [locale: string]: string } } | undefined): () => void',
+        description: 'Add a provider that names calls needing a decision for a reason outside the autonomy level, such as untrusted input. The autonomy gate then asks once with the provider\'s reason, with the whole call shown and no standing allowance applied, or defers a refusal to the provider without prompting or changing a charter.',
+        parameters: [{ name: 'gate', description: 'returns the decision for a pending call (see {@link SinkAsk}), or undefined when the provider has none.' }],
+        returns: 'an idempotent disposer.',
+      },
+      {
+        signature: 'sinkAskOf(exec: ToolExecution): { readonly policy: \'refuse\' | \'approve\' readonly reason?: string readonly displayReason?: { readonly en: string; readonly [locale: string]: string } } | undefined',
+        description: 'The decision of the registered sink gates for one call.',
+        parameters: [{ name: 'exec', description: 'the pending call.' }],
+        returns: 'the decision (see {@link SinkAsk}): `refuse` when any gate refuses, else the first `approve`, else undefined.',
+      },
+      {
+        signature: 'noteSinkApproved(exec: ToolExecution): void',
+        description: 'Record that a human approved this call through the autonomy gate with its sink reason shown.',
+        parameters: [{ name: 'exec', description: 'the approved call.' }],
+      },
+      {
+        signature: 'sinkApproved(exec: ToolExecution): boolean',
+        description: 'Whether noteSinkApproved recorded this call, so the sink provider need not ask again.',
+        parameters: [{ name: 'exec', description: 'the pending call.' }],
+        returns: 'true when a human approved it through the autonomy gate.',
       },
       {
         signature: 'classify(agent: Agent, toolName: string, input: unknown, charter: Charter, tool?: Readonly<ToolDefinition>): ActionClassification',
@@ -5685,9 +5720,15 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the summary, empty before the first successful consolidation.',
       },
       {
-        signature: 'async writeSummary(id: ResidentId, summary: string): Promise<void>',
+        signature: 'readSummaryTrust(id: ResidentId): \'internal\' | \'untrusted\'',
+        description: 'Read the trust of the durable summary without opening a Session. An empty summary carries no untrusted content (`internal`); a non-empty summary without a stored trust stamp fails closed as `untrusted`.',
+        parameters: [{ name: 'id', description: 'resident to read.' }],
+        returns: '`internal` when the summary is empty or built only from trusted facts, otherwise `untrusted`.',
+      },
+      {
+        signature: 'async writeSummary(id: ResidentId, summary: string, trust: \'internal\' | \'untrusted\' = \'untrusted\'): Promise<void>',
         description: 'Replace a summary after checking the resident and the 200-word limit. Rejection writes nothing.',
-        parameters: [{ name: 'id', description: 'resident to update.' }, { name: 'summary', description: 'plain summary text, at most 200 whitespace-separated words and 8000 characters.' }],
+        parameters: [{ name: 'id', description: 'resident to update.' }, { name: 'summary', description: 'plain summary text, at most 200 whitespace-separated words and 8000 characters.' }, { name: 'trust', description: 'trust of the facts that produced the summary; defaults to `untrusted` for non-empty summaries.' }],
         returns: 'after the replacement is durable.',
       },
       {
@@ -10372,6 +10413,61 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'taint',
+    summary: 'Per-Session taint state and sink decisions.',
+    description: 'Per-Session taint state and sink decisions.',
+    methods: [
+      {
+        signature: 'stateOf(session: Session): TaintState',
+        description: 'Read the taint of a Session.',
+        parameters: [{ name: 'session', description: 'the Session.' }],
+        returns: 'the lowest trust that influenced the model since the last human-verified input.',
+      },
+      {
+        signature: 'isTainted(session: Session): boolean',
+        description: 'Whether the Session carries untrusted influence.',
+        parameters: [{ name: 'session', description: 'the Session.' }],
+        returns: 'true while the level is `untrusted`.',
+      },
+      {
+        signature: 'observe(session: Session, observation: TaintObservation): boolean',
+        description: 'Report an input a producer labeled. Lowers the level when the label is lower; never raises it.',
+        parameters: [{ name: 'session', description: 'the Session the input reached.' }, { name: 'observation', description: 'label, source tool, call id, and rule.' }],
+        returns: 'true when the level was lowered.',
+      },
+      {
+        signature: 'labelOf(exec: ToolExecution): TaintLevel | undefined',
+        description: 'Read the label that arguments of a call carried when the call was admitted.',
+        parameters: [{ name: 'exec', description: 'the execution the call ran under.' }],
+        returns: 'the level, or undefined when the call was not seen by the gate.',
+      },
+      {
+        signature: 'envelopeTrust(session: Session): \'internal\' | \'untrusted\'',
+        description: 'Trust an agent-bus producer stamps on an outgoing envelope so the recipient inherits the sender\'s taint.',
+        parameters: [{ name: 'session', description: 'the sending Session.' }],
+        returns: '`untrusted` when the sender carries untrusted influence, otherwise `internal`.',
+      },
+      {
+        signature: 'verdictOf(exec: ToolExecution): SinkVerdict',
+        description: 'Decide whether a call is a sink and what its policy is under the current taint.',
+        parameters: [{ name: 'exec', description: 'the pending call.' }],
+        returns: '`pass` when the call is not a sink or the Session is not tainted.',
+      },
+      {
+        signature: 'registerSinkClassifier(classifier: SinkClassifier): () => void',
+        description: 'Add a sink classifier, asked before configured rules.',
+        parameters: [{ name: 'classifier', description: 'the classifier.' }],
+        returns: 'a disposer that removes it.',
+      },
+      {
+        signature: 'registerResultLabeler(labeler: ResultLabeler): () => void',
+        description: 'Add a result labeler, asked before configured rules.',
+        parameters: [{ name: 'labeler', description: 'the labeler.' }],
+        returns: 'a disposer that removes it.',
+      },
+    ],
+  },
+  {
     key: 'teamController',
     summary: 'Owns member projections and committed message dispatch; reads never start execution.',
     description: 'Owns member projections and committed message dispatch; reads never start execution.',
@@ -12874,7 +12970,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ApprovalRequestEvent',
-    declaration: 'export interface ApprovalRequestEvent {\n    readonly agent: Agent;\n    readonly requestId?: ApprovalRequestId;\n    readonly sourceSessionId?: SessionId;\n    readonly replayed?: boolean;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly actorName?: string;\n    readonly pluginId?: string;\n    readonly capability?: string;\n    readonly signal?: AbortSignal;\n}',
+    declaration: 'export interface ApprovalRequestEvent {\n    readonly agent: Agent;\n    readonly requestId?: ApprovalRequestId;\n    readonly sourceSessionId?: SessionId;\n    readonly replayed?: boolean;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly actorName?: string;\n    readonly pluginId?: string;\n    readonly capability?: string;\n    readonly freshApproval?: boolean;\n    readonly signal?: AbortSignal;\n}',
   },
   {
     name: 'ApprovalScope',
@@ -13326,11 +13422,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BusEnvelope',
-    declaration: 'export interface BusEnvelope {\n    readonly id: EnvelopeId;\n    readonly threadId: ThreadId;\n    readonly from: MemberRef;\n    readonly to: BusTarget;\n    readonly act: BusAct;\n    readonly content: string;\n    readonly refs: readonly BusRef[];\n    readonly deadline?: string | undefined;\n    readonly priority?: BusPriority | undefined;\n    readonly hop: number;\n    readonly causedBy?: EnvelopeId | undefined;\n    readonly budgetRef: string;\n    readonly createdAt: number;\n    readonly delivery: EnvelopeDelivery;\n}',
+    declaration: 'export interface BusEnvelope {\n    readonly id: EnvelopeId;\n    readonly threadId: ThreadId;\n    readonly from: MemberRef;\n    readonly to: BusTarget;\n    readonly act: BusAct;\n    readonly content: string;\n    readonly refs: readonly BusRef[];\n    readonly deadline?: string | undefined;\n    readonly priority?: BusPriority | undefined;\n    readonly hop: number;\n    readonly causedBy?: EnvelopeId | undefined;\n    readonly budgetRef: string;\n    readonly trust?: BusEnvelopeTrust | undefined;\n    readonly createdAt: number;\n    readonly delivery: EnvelopeDelivery;\n}',
   },
   {
     name: 'BusEnvelopeListener',
     declaration: 'export type BusEnvelopeListener = (envelope: BusEnvelope) => void;',
+  },
+  {
+    name: 'BusEnvelopeTrust',
+    declaration: 'export type BusEnvelopeTrust = \'internal\' | \'untrusted\';',
   },
   {
     name: 'BusPriority',
@@ -15622,7 +15722,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'InboxToolCall',
-    declaration: 'export interface InboxToolCall {\n    readonly sessionId: SessionId;\n    readonly callId?: ToolCallId | undefined;\n    readonly toolName: string;\n    readonly pluginId?: string | undefined;\n    readonly arguments?: string | undefined;\n}',
+    declaration: 'export interface InboxToolCall {\n    readonly sessionId: SessionId;\n    readonly callId?: ToolCallId | undefined;\n    readonly toolName: string;\n    readonly pluginId?: string | undefined;\n    readonly arguments?: string | undefined;\n    readonly freshApproval?: boolean | undefined;\n}',
   },
   {
     name: 'IncompatiblePlugin',
@@ -17042,7 +17142,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PendingApprovalSnapshot',
-    declaration: 'export interface PendingApprovalSnapshot {\n    readonly requestId: ApprovalRequestId;\n    readonly sessionId: SessionId;\n    readonly rootSessionId: SessionId;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly actorName?: string;\n    readonly pluginId?: string;\n    readonly capability?: string;\n}',
+    declaration: 'export interface PendingApprovalSnapshot {\n    readonly requestId: ApprovalRequestId;\n    readonly sessionId: SessionId;\n    readonly rootSessionId: SessionId;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly actorName?: string;\n    readonly pluginId?: string;\n    readonly capability?: string;\n    readonly freshApproval?: boolean;\n}',
   },
   {
     name: 'PendingModule',
@@ -18161,6 +18261,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RestoredSessionOptions {\n    readonly seed: SessionEvent[];\n    readonly meta: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    readonly eventState: SessionSeedEventState;\n}',
   },
   {
+    name: 'ResultCall',
+    declaration: 'export interface ResultCall extends SinkCall {\n    readonly isError: boolean;\n    readonly value: JsonValue | undefined;\n}',
+  },
+  {
+    name: 'ResultLabeler',
+    declaration: 'export type ResultLabeler = (call: ResultCall) => TaintLevel | undefined;',
+  },
+  {
     name: 'ResumeAgentOptions',
     declaration: 'export interface ResumeAgentOptions {\n    readonly resumeSessionId: SessionId;\n    readonly parentAgent?: Agent;\n    readonly agentOptions?: AgentOptions;\n    readonly signal?: AbortSignal;\n    readonly setup?: AgentSetup;\n}',
   },
@@ -19261,6 +19369,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SignInErrorCode = \'no-response\' | \'network\' | \'protocol\' | \'expired\' | \'storage\' | \'oauth-not-configured\';',
   },
   {
+    name: 'SinkCall',
+    declaration: 'export interface SinkCall {\n    readonly toolName: string;\n    readonly input: unknown;\n    readonly tool: Readonly<ToolDefinition> | undefined;\n    readonly effect: ToolEffect | undefined;\n}',
+  },
+  {
+    name: 'SinkClass',
+    declaration: 'export type SinkClass = (typeof SINK_CLASSES)[number];',
+  },
+  {
+    name: 'SinkClassifier',
+    declaration: 'export type SinkClassifier = (call: SinkCall) => SinkClass | \'routine\' | undefined;',
+  },
+  {
+    name: 'SinkPolicy',
+    declaration: 'export type SinkPolicy = (typeof SINK_POLICIES)[number];',
+  },
+  {
+    name: 'SinkVerdict',
+    declaration: 'export type SinkVerdict = {\n    readonly kind: \'pass\';\n} | {\n    readonly kind: \'sink\';\n    readonly sink: SinkClass;\n    readonly policy: SinkPolicy;\n};',
+  },
+  {
     name: 'SkillCandidate',
     declaration: 'export interface SkillCandidate extends SkillSummary {\n    readonly rank: number;\n    readonly locator: unknown;\n    readonly metadata?: Readonly<Record<string, unknown>>;\n}',
   },
@@ -20141,6 +20269,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type TableValueOf<S extends DomainSpec, N extends keyof S[\'tables\']> = S[\'tables\'][N] extends DomainTableSpec<string, infer V> ? V : never;',
   },
   {
+    name: 'TaintCause',
+    declaration: 'export interface TaintCause {\n    readonly kind: \'message\' | \'tool-result\';\n    readonly ref: string;\n    readonly seq: number;\n}',
+  },
+  {
+    name: 'TaintLevel',
+    declaration: 'export type TaintLevel = (typeof TAINT_LEVELS)[number];',
+  },
+  {
+    name: 'TaintObservation',
+    declaration: 'export interface TaintObservation {\n    readonly trust: TaintLevel;\n    readonly tool: string;\n    readonly callId: string;\n    readonly reason: TaintReason;\n}',
+  },
+  {
+    name: 'TaintReason',
+    declaration: 'export type TaintReason = (typeof TAINT_REASONS)[number];',
+  },
+  {
+    name: 'TaintState',
+    declaration: 'export type TaintState = {\n    readonly level: \'verified\';\n    readonly cause: null;\n} | {\n    readonly level: \'internal\' | \'untrusted\';\n    readonly cause: TaintCause;\n};',
+  },
+  {
     name: 'TaskAcceptanceBaseline',
     declaration: 'export type TaskAcceptanceBaseline = readonly {\n    readonly pageId: string;\n    readonly revisionId: string;\n}[];',
   },
@@ -20518,7 +20666,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolApprovalDetail',
-    declaration: 'export interface ToolApprovalDetail {\n    readonly sessionId: SessionId;\n    readonly callId: ToolCallId;\n    readonly toolName: string;\n    readonly pluginId?: string | undefined;\n    readonly arguments: string;\n}',
+    declaration: 'export interface ToolApprovalDetail {\n    readonly sessionId: SessionId;\n    readonly callId: ToolCallId;\n    readonly toolName: string;\n    readonly pluginId?: string | undefined;\n    readonly arguments: string;\n    readonly freshApproval?: boolean;\n}',
   },
   {
     name: 'ToolBodyGuard',

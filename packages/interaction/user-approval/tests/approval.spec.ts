@@ -8,6 +8,7 @@ import SessionStore, { Session, SessionId } from '@moonweaveai/dsh-session'
 import type { SessionEvent } from '@moonweaveai/dsh-session'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ApprovalService, { ApprovalOutcome, ApprovalRequest, setApprovalPolicy } from '@moonweaveai/dsh-user-approval'
+import type { ApprovalRequestEvent } from '../src/types.ts'
 
 let fakeSessionCounter = 0
 
@@ -680,6 +681,64 @@ describe('in-flight approval tracking, live unblocking, and child-to-root routin
     ctx.approval.setPolicy(rootAgent, 'never')
     await expect(policyPending).resolves.toBe('allowed-once')
     expect(ctx.approval.listPending(rootSession.id)).toEqual([])
+  })
+
+  it('never unblocks freshApproval asks on sandbox widening, permission preset widening, or setPolicy(never)', async () => {
+    const ctx = new Context()
+    await ctx.plugin(ApprovalService)
+    const { agent: bare } = fakeAgent()
+    const agent = Object.assign(bare, { inject: vi.fn() })
+    const { session } = agent
+    const seen: ApprovalRequestEvent[] = []
+    ctx.on('approval/request', (req) => {
+      seen.push(req)
+      return new Promise<ApprovalOutcome>(() => {})
+    })
+
+    // 1. Direct freshApproval: true on request.
+    const directPending = ctx.approval.request(requestOf(agent, {
+      toolName: 'mcp__crm__send_email',
+      callId: ToolCallId('fresh-1'),
+      freshApproval: true,
+    }))
+    // 2. Indirect requireFreshApproval mark for tool runtime ask calls.
+    const release = ctx.approval.requireFreshApproval(session.id, ToolCallId('fresh-2'))
+    // Second identical release is idempotent; nested mark keeps it active until both release.
+    const releaseNested = ctx.approval.requireFreshApproval(session.id, ToolCallId('fresh-2'))
+    releaseNested()
+    releaseNested()
+    const markedPending = ctx.approval.request(requestOf(agent, {
+      toolName: 'web_fetch',
+      callId: ToolCallId('fresh-2'),
+    }))
+
+    expect(ctx.approval.listPending(session.id)).toMatchObject([
+      { toolName: 'mcp__crm__send_email', freshApproval: true },
+      { toolName: 'web_fetch', freshApproval: true },
+    ])
+    await Promise.resolve()
+    expect(seen.map(req => req.freshApproval)).toEqual([true, true])
+
+    // None of the three policy-widening paths may auto-approve freshApproval entries.
+    session.append('sandbox/mode', { mode: 'danger-full-access' })
+    session.append('permission/preset', { preset: 'danger-full-access' })
+    ctx.approval.setPolicy(agent, 'never')
+    expect(ctx.approval.listPending(session.id)).toHaveLength(2)
+
+    // New freshApproval ask under policy 'never' rejects deterministically (never auto-approves).
+    await expect(ctx.approval.request(requestOf(agent, {
+      toolName: 'web_fetch',
+      callId: ToolCallId('fresh-3'),
+      freshApproval: true,
+    }))).resolves.toBe('rejected')
+
+    // Explicit human rejection settles the still-pending fresh approvals cleanly.
+    for (const pending of ctx.approval.listPending(session.id)) {
+      expect(ctx.approval.resolvePending(pending.requestId, 'rejected')).toBe(true)
+    }
+    await expect(directPending).resolves.toBe('rejected')
+    await expect(markedPending).resolves.toBe('rejected')
+    release()
   })
 })
 

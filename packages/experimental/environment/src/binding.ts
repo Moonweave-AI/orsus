@@ -86,7 +86,11 @@ interface Pending {
 
 const OPEN_RECORD_STATES: ReadonlySet<EnvironmentRecord['state']> = new Set(['provisioning', 'running', 'suspended', 'stopped'])
 
-/** Latest logged facts of a Session, read from its `environment/*` records. */
+/**
+ * Latest logged facts of a Session, read from its `environment/*` records.
+ * @param session - the Session whose event log is read.
+ * @returns the facts of the newest `environment/bound` or `environment/changed` record, or undefined when none is logged.
+ */
 export function loggedBinding(session: Session): EnvironmentBoundData | undefined {
   // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
   const events = session.snapshotEvents()
@@ -98,7 +102,11 @@ export function loggedBinding(session: Session): EnvironmentBoundData | undefine
   return undefined
 }
 
-/** Render environment facts as the runtime-context text shown to the model. */
+/**
+ * Render environment facts as the runtime-context text shown to the model.
+ * @param data - the logged environment facts, or undefined when the Agent has no binding.
+ * @returns the multi-line text, or the empty string when `data` is undefined.
+ */
 export function formatEnvironment(data: EnvironmentBoundData | undefined): string {
   if (data === undefined) return ''
   return [

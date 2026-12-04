@@ -103,6 +103,7 @@ kind: "package-group"
 | [`budget`](budget/README.zh.md) | 常驻智能体、圈子与项目的模型花费账本，以及只作用于本账户的花费速率熔断 | `ctx.budget` |
 | [`human-inbox`](human-inbox/README.zh.md) | 常驻 agent 的人类收件箱队列、决定审计与审批桥接 | `ctx.humanInbox` |
 | [`autonomy`](autonomy/README.zh.md) | 常驻智能体自治矩阵执行：动作类别、pre-execute 闸门，以及越级动作转为收件箱草稿或审批 | `ctx.autonomy` |
+| [`taint`](taint/README.zh.md) | 按会话的污点状态与出口闸门：自上次人工验证输入以来影响过模型的最低信任，以及对敏感操作的批准或拒绝决定 | `ctx.taint` |
 | [`org`](org/README.zh.md) | 圈子、角色、任命与整合决策记录 | `ctx.org` |
 | [`workforce`](workforce/README.zh.md) | 基于已存生命周期记录的常驻成员准入与凭据授权、访问撤销，以及在临时环境中的试用期运行 | `ctx.workforce`、`ctx.workforceProbation` |
 | [`objectives`](objectives/README.zh.md) | 目标树：带参与者和关联项目的目标，以及取值跟随绑定记录的关键结果 | `ctx.objectives` |

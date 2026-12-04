@@ -191,6 +191,7 @@ export const residentRecordSchema = z.object({
   createdAt: epochMs,
   archivedAt: epochMs.optional(),
   selfSummary: z.string().trim().max(8000).refine(text => text === '' || text.split(/\s+/u).length <= 200).optional(),
+  selfSummaryTrust: z.enum(['internal', 'untrusted']).optional(),
   archivedBy: approvalRecordSchema.optional(),
   reactivation: z.object({ approvedBy: approvalRecordSchema, reason: z.string().trim().min(1) }).optional(),
 }).refine(

@@ -281,6 +281,29 @@ function element(container: HTMLElement, selector: string): HTMLElement {
   return node
 }
 
+describe('RightbarSeat tab context seat', () => {
+  it('draws a kind-keyed context line above matching bodies and nothing for other kinds', async () => {
+    const h = await mountSeat()
+    function Context({ useTabInfo }: PropsRuntime<'sidebar.right.pane.tab.context'>) {
+      return <span data-context-line={useTabInfo().tab.kind} />
+    }
+    await act(async () => {
+      h.registerPage('shell')
+      h.registerPage('plain')
+      h.runtime.slots.register({ name: 'sidebar.right.pane.tab.context', key: 'shell' }, Context)
+    })
+    act(() => { h.controller.openTab('shell') })
+    const body = document.querySelector('[data-tab-body]')!
+    const wrapper = body.closest('div[data-sidebar-right-tab]')!
+    expect(wrapper.firstElementChild?.querySelector('[data-context-line]')?.getAttribute('data-context-line')).toBe('shell')
+    expect(wrapper.lastElementChild?.contains(body)).toBe(true)
+    act(() => { h.controller.openTab('plain') })
+    const plain = document.querySelector(`div[data-sidebar-right-tab="${h.controller.active()!.id}"]`)
+    expect(plain?.querySelector('[data-tab-body]')).not.toBeNull()
+    expect(plain?.querySelector('[data-context-line]')).toBeNull()
+  })
+})
+
 describe('RightbarSeat presentation', () => {
   it('keeps a background retained body through standard-source registration and removal', async () => {
     const h = await mountSeat(1440, true, 0, false, true)

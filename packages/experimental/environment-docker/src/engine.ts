@@ -33,7 +33,7 @@ const idSchema = z.object({ Id: z.string().min(1) })
 
 const inspectSchema = z.object({
   Id: z.string().min(1),
-  State: z.object({ Running: z.boolean() }),
+  State: z.object({ Running: z.boolean(), StartedAt: z.string().optional() }),
   Config: z.object({ Labels: z.record(z.string(), z.string()).nullable().optional() }),
 })
 
@@ -223,7 +223,14 @@ export class EngineClient {
     const response = await this.call('inspect container', 'GET', `/containers/${name}/json`, { signal, ok: [200, 404] })
     if (response.status === 404) return undefined
     const parsed = this.parse('inspect container', response, inspectSchema)
-    return { id: parsed.Id, running: parsed.State.Running, labels: parsed.Config.Labels ?? {} }
+    const startedAt = Date.parse(parsed.State.StartedAt ?? '')
+    // A container that never started reports the zero time `0001-01-01`, which is negative in epoch milliseconds.
+    return {
+      id: parsed.Id,
+      running: parsed.State.Running,
+      labels: parsed.Config.Labels ?? {},
+      startedAt: startedAt > 0 ? startedAt : undefined,
+    }
   }
 
   /**

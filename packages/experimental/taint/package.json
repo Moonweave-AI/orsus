@@ -1,0 +1,97 @@
+{
+  "name": "@moonweaveai/dsh-experimental-taint",
+  "description": "Per-Session taint state and sink gating: the lowest trust that influenced the model since the last human-verified input, and an allow, approve, or refuse decision for sensitive operations",
+  "version": "0.2.1-rc.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/experimental/taint"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@moonweaveai/schemastery": "workspace:~",
+    "zod": "4.4.3"
+  },
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-api-session-controller": "workspace:*",
+    "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
+    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment-egress": "workspace:*",
+    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-session-projection": "workspace:*",
+    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-user-approval": "workspace:*",
+    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/dsh-working-directory": "workspace:*"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/cordis-plugin-include": "workspace:~",
+    "@moonweaveai/cordis-plugin-loader": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-agent-loop": "workspace:*",
+    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-api-session-controller": "workspace:*",
+    "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
+    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment-egress": "workspace:*",
+    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/dsh-experimental-memory": "workspace:*",
+    "@moonweaveai/dsh-experimental-memory-sqlite": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-experimental-tool-agent-bus": "workspace:*",
+    "@moonweaveai/dsh-experimental-tool-memory": "workspace:*",
+    "@moonweaveai/dsh-fs-local": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-lsp": "workspace:*",
+    "@moonweaveai/dsh-mcp-client": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-session-projection": "workspace:*",
+    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/dsh-skill-filesystem": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-subagent": "workspace:*",
+    "@moonweaveai/dsh-subprocess-local": "workspace:*",
+    "@moonweaveai/dsh-tool-fs": "workspace:*",
+    "@moonweaveai/dsh-tool-fs-search": "workspace:*",
+    "@moonweaveai/dsh-tool-lsp": "workspace:*",
+    "@moonweaveai/dsh-tool-skill": "workspace:*",
+    "@moonweaveai/dsh-tool-str-replace-editor": "workspace:*",
+    "@moonweaveai/dsh-tool-subagent": "workspace:*",
+    "@moonweaveai/dsh-tool-web": "workspace:*",
+    "@moonweaveai/dsh-tool-working-directory": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-user-approval": "workspace:*",
+    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/dsh-working-directory": "workspace:*",
+    "tsdown": "^0.15.0",
+    "typescript": "^5.8.2"
+  }
+}

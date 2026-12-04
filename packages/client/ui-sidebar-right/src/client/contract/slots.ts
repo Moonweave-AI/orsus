@@ -1,7 +1,7 @@
 /**
  * The right Sidebar's extension seats and its copy namespace.
  *
- * Four seats, each with a different reason to exist:
+ * Five seats, each with a different reason to exist:
  * - `sidebar.right.pane.tab` is how a tab type contributes a body. It is keyed by
  *   the type definition's `id`, so adding a type is a registration, never an
  *   edit here. The key domain stays the open string space because a tab type may
@@ -9,6 +9,9 @@
  * - `sidebar.right.pane.tab.title` is the same dispatch for what the chip shows
  *   as the tab's title. Registering is optional: without an entry the chip shows
  *   the title the registry captured when the tab opened.
+ * - `sidebar.right.pane.tab.context` is a keyed seat dispatched by tab kind that draws an optional
+ *   line above a body, such as the environment a Terminal tab runs in. A kind without a
+ *   registration draws nothing.
  * - `sidebar.right.tab.guide` lets a product replace the guide tab's contents
  *   without replacing the tab. It is a chain because the replacement decides for
  *   itself whether it applies, and the shipped guide is the owner's fallback.
@@ -71,6 +74,17 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
      * at open time.
      */
     'sidebar.right.pane.tab.title': {
+      kind: 'keyed'
+      scope: 'session'
+      hookContext: TabHookContext
+      inject: SidebarRightTabInjected
+    }
+    /**
+     * An optional context line above the body of every tab of one kind, dispatched with the tab's
+     * `kind` (not the type's `id`) and the same information hook as the body. It draws nothing for
+     * a kind without a registration.
+     */
+    'sidebar.right.pane.tab.context': {
       kind: 'keyed'
       scope: 'session'
       hookContext: TabHookContext

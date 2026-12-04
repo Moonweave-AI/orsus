@@ -103,6 +103,11 @@ export const en = {
   'files.action.edit': 'Edit',
   'files.action.editTooltip': 'Edit file in workbench',
   'files.rootLabel': 'Workspace',
+  'files.environmentRoot': '{provider} environment · {path}',
+  'files.error.environment': 'The Session environment could not be reached.',
+  'terminal.environment.inside': 'Runs in the {provider} environment · {path}',
+  'terminal.environment.outside': 'This terminal runs on this computer, not in the {provider} environment.',
+  'terminal.environment.unreachable': 'The Session environment could not be reached.',
 
   'sideChat.title': 'Side Question',
   'sideChat.openMain': 'Open in main view',
@@ -224,6 +229,11 @@ export const zh: Record<WorkbenchLocaleKey, string> = {
   'files.action.edit': '编辑',
   'files.action.editTooltip': '在工作台编辑器中打开',
   'files.rootLabel': '工作区',
+  'files.environmentRoot': '{provider} 环境 · {path}',
+  'files.error.environment': '无法连接会话环境。',
+  'terminal.environment.inside': '运行于 {provider} 环境 · {path}',
+  'terminal.environment.outside': '此终端运行在本机，不在 {provider} 环境中。',
+  'terminal.environment.unreachable': '无法连接会话环境。',
 
   'sideChat.title': '旁白提问',
   'sideChat.openMain': '在主视图打开',

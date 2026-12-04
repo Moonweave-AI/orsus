@@ -4,9 +4,9 @@ The owner accepted decisions D1 to D13 of the plan on 2026-12-03 ([plan section 
 
 ## Waiting for the owner
 
-1. **D1 cap amounts.** Set the monthly cap and its sub-caps (recordings, the Stage 1 trial and drill, pack trials, nightly benchmarks) and the daily idle cap per resident. Until then no paid model, media or benchmark call runs. Recommendation: a monthly total with a fixed share per suite, and a per-resident idle cap of 20% of that resident's daily budget.
-2. **D9 hosted image provider.** Name the provider the owner already pays for (OpenAI, Google, or BFL or fal). Until then `media-cloud` is built and tested with recorded responses only.
-3. **D10 Figma Dev seats.** Say whether the owner has them. Until then the design pack uses Penpot only.
+1. **D1 cap amounts (answered 2026-12-03: $200 per month).** The Lead splits it (owner may veto): recordings $50, the Stage 1 trial and drill together with the `pack-life` trial $40, other pack trials $30, benchmarks $80 (weekly full suites, nightly only for cheap suites). The daily idle cap per resident is 20% of that resident's daily budget. The Lead keeps a spend ledger in `state/spend.json` from the usage each run reports and stops paid calls at a sub-cap or the total. Paid runs start only once the owner has put the API keys in the root `.env`, which does not exist yet.
+2. **D9 hosted image provider (answered 2026-12-03: OpenAI).** `media-cloud` enables OpenAI image generation first, reading `OPENAI_API_KEY` from the root `.env`; ComfyUI stays the local option where a GPU exists. Image calls count against the D1 benchmark and trial sub-caps of the run that makes them.
+3. **D10 Figma Dev seats (answered 2026-12-03: no).** The owner has no Figma Dev seats. The design pack uses Penpot only, which is open source and runs on every OS; a Figma adapter is not built.
 4. **D3 owner action (answered 2026-12-03).** The owner chose Docker over Apple `container` so the product runs on every OS, and pre-approved installs. The Lead installed Colima with the Docker CLI, buildx and compose through Homebrew; Docker Engine runs in a Colima VM. The Docker provider is the acceptance path on macOS as on Linux and Windows; the Apple `container` provider (S1-5) stays an optional provider outside the acceptance path.
 
 5. **Stage 1 decisions (S0-5).** Five Stage 1 items still need an answer. Each has a recommended answer; reply with "accept S0-5" or change any of them.
@@ -104,3 +104,11 @@ The owner asked that every choice favour support on all operating systems over M
 ## S8-1 fourth review (2026-12-03)
 
 The fourth independent review (Claude Opus; Antigravity is paused to save credit) rejected on three narrow paths: another hook's `ask` can replace the taint ask so a stored allowance runs a tainted sink, letter case bypasses the skill-file gate on case-insensitive filesystems, and `lsp` output is not labeled. Earlier findings are fixed. Because each round narrows, the Lead continues with S8-1-fix-4. You may instead choose to ship taint now with a documented residual-risk list and the egress strict switch.
+
+## Lead decision: new Stage 2 packages add their own scripts/ registration lines (owner may veto)
+
+After the owner allowed the registration and exemption lines for the twelve parked packages, the Lead lets every later Stage 2 builder add the same kind of lines for its own package surfaces (catalog page and exemption maps, tool catalog entries, doc-graph service entries, README model-experience entries, release family names). Builders may not change generator logic. This removes the per-package parking the earlier refusals caused.
+
+## Real-API testing with the owner's keys (2026-12-03)
+
+The owner put `OPENAI_API_KEY` and `DEEPSEEK_API_KEY` in the root `.env` and asked for real end-to-end testing with cheap models. The `cantilune-official` route is DeepSeek's official API, so runs export `CANTILUNE_API_KEY` from `DEEPSEEK_API_KEY` for the command only; no key is written to any file other than the owner's `.env`. A headless smoke through the shipped profile returned the expected answer. The DeepSeek balance is 35.81 CNY (about 5 USD), so DeepSeek runs are limited to focused real-API tests of the packages Stage 2 changes and are metered by the balance change; larger trial and benchmark runs use OpenAI's small models (`gpt-5.4-nano`, `gpt-5.4-mini`) through the pi-ai route, metered from reported token usage, and image generation uses `gpt-image-2`. All of it stays inside the D1 caps in `state/spend.json`. The snapshot baseline repair (S0-1-snapshots) still needs the owner's choice: re-recording writes new Session generations.

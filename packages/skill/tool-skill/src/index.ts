@@ -39,6 +39,8 @@ export interface SkillCatalogSource {
   readonly update?: true
   /** Exactly the entries this message published, in catalog order. */
   readonly entries: readonly { readonly name: string; readonly description: string }[]
+  /** Trust label stamped when any listed skill file carries untrusted content; omitted on older or trusted records. */
+  readonly trust?: 'internal' | 'untrusted'
 }
 
 declare module '@moonweaveai/dsh-llm' {

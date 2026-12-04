@@ -270,7 +270,7 @@ describe('ui-sidebar-right apply', () => {
     ])
     // The panel declares the extension seats; the chrome declares its leading slot; the guide declares its chain child.
     expect(Object.keys(seat('rightbar.session').children as object)).toEqual([
-      'sidebar.right.pane.tab', 'sidebar.right.pane.tab.title', 'sidebar.right.tab.menu.item',
+      'sidebar.right.pane.tab', 'sidebar.right.pane.tab.title', 'sidebar.right.pane.tab.context', 'sidebar.right.tab.menu.item',
     ])
     expect(seat('shell.overlay').children).toMatchObject({ 'sidebar.right.chrome.leading': { kind: 'list', scope: 'root' } })
     expect(seat('sidebar.right.pane.tab').children).toMatchObject({ 'sidebar.right.tab.guide': { kind: 'chain', scope: 'session' } })

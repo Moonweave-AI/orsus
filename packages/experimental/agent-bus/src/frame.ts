@@ -18,6 +18,8 @@ declare module '@moonweaveai/dsh-llm' {
       readonly threadId: string
       readonly act: string
       readonly sender: string
+      /** The sender's taint when it was sent; an absent stamp reads as `untrusted`. */
+      readonly trust?: 'internal' | 'untrusted'
     }
   }
 }
@@ -29,6 +31,7 @@ export interface BusEnvelopeSource {
   readonly threadId: string
   readonly act: string
   readonly sender: string
+  readonly trust?: 'internal' | 'untrusted'
 }
 
 /**
@@ -110,12 +113,13 @@ export function frameEnvelope(envelope: Pick<BusEnvelope, 'from' | 'act' | 'thre
  * @param envelope - envelope being delivered.
  * @returns the `bus_envelope` source.
  */
-export function envelopeSource(envelope: Pick<BusEnvelope, 'id' | 'threadId' | 'act' | 'from'>): BusEnvelopeSource {
+export function envelopeSource(envelope: Pick<BusEnvelope, 'id' | 'threadId' | 'act' | 'from' | 'trust'>): BusEnvelopeSource {
   return {
     kind: 'bus_envelope',
     envelopeId: envelope.id,
     threadId: envelope.threadId,
     act: envelope.act,
     sender: memberKey(envelope.from),
+    ...envelope.trust === undefined ? {} : { trust: envelope.trust },
   }
 }

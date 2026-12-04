@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/taint/README.md
+/:
+  en: 39a011b5c9eb8499
+  zh: fae06acc253c0650
+/moonweaveai-dsh-experimental-taint:
+  en: 0d6c190aec12a254
+  zh: 297fc096549c05a6
+/moonweaveai-dsh-experimental-taint/summary:
+  en: d6d0717ddd2cc46c
+  zh: fd883acee1c23564
+/moonweaveai-dsh-experimental-taint/table-of-contents:
+  en: 1148488a65cf4379
+  zh: 85f9bba5d7b9133e
+/moonweaveai-dsh-experimental-taint/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-taint/use-this-package/when-to-choose-it:
+  en: 509a372faf19675f
+  zh: c8d6ca42fbace2a0
+/moonweaveai-dsh-experimental-taint/use-this-package/minimal-configuration:
+  en: 44b8a5ddfa14d334
+  zh: db08f51d279c8a0c
+/moonweaveai-dsh-experimental-taint/use-this-package/tool-classification-under-taint:
+  en: f79f328ded02ad54
+  zh: 8d59df253d250a28
+/moonweaveai-dsh-experimental-taint/use-this-package/reading-the-state-and-extending-the-rules:
+  en: d298ec51f2d561ff
+  zh: 88f20b9abd51a2a2
+/moonweaveai-dsh-experimental-taint/understand-the-implementation:
+  en: a8e709541f60debb
+  zh: 78bcec0e987b99e9
+/moonweaveai-dsh-experimental-taint/further-exploration:
+  en: fa2381c86c0a45b2
+  zh: a06333b79a552240
+/moonweaveai-dsh-experimental-taint/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-taint/model-experience/taint-and-sink-gating:
+  en: 1846e7349a80d47b
+  zh: 62083a76f6313551
+/moonweaveai-dsh-experimental-taint/model-experience/taint-and-sink-gating/what-the-model-sees:
+  en: 5821d375dd2084b3
+  zh: 0fe20e0a140f8560
+/moonweaveai-dsh-experimental-taint/model-experience/taint-and-sink-gating/token-effect:
+  en: b313c5d2a1cfbb7e
+  zh: 6308b3bbf7c322a8
+/moonweaveai-dsh-experimental-taint/model-experience/taint-and-sink-gating/kv-cache-effect:
+  en: bfb02cf20e04c1a0
+  zh: b1b217809e708776
+/moonweaveai-dsh-experimental-taint/known-limitations-and-deferred-work:
+  en: 4af706cc9e3ee63a
+  zh: 99017d658a967c6e
+/moonweaveai-dsh-experimental-taint/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

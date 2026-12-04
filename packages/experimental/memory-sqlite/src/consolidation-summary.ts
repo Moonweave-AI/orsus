@@ -107,7 +107,8 @@ export async function consolidateSummary(
       throw new MemorySqliteError('Self-summary must contain 1–200 words; prior summary retained. Inspect the maintenance Session.',
         'MEMORY_SQLITE_SUMMARY_INVALID')
     }
-    await maintenance.writeSummary(resident, summary)
+    const summaryTrust = facts.some(fact => fact.trust === 'untrusted') ? 'untrusted' : 'internal'
+    await maintenance.writeSummary(resident, summary, summaryTrust)
     return summary
   })
 }

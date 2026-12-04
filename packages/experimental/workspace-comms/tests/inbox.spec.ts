@@ -185,4 +185,35 @@ describe('inbox kind', () => {
     })
     await expect(host.act(actor, 'allowRequest', { id: failId })).rejects.toThrow('replay boom')
   })
+
+  it('propagates freshApproval as non-repeatable without pluginId and refuses non-once scopes', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const freshId = await post(host, {
+      kind: 'approval',
+      toolCall: {
+        sessionId: 'sess-fresh' as never,
+        toolName: 'mcp__crm__send_email',
+        pluginId: 'mcp:crm',
+        arguments: '{"to":"a@example.test"}',
+        freshApproval: true,
+      },
+    })
+    const entity = host.domain.get('inbox', freshId as never, actor)
+    expect(entity).toMatchObject({
+      repeatable: false,
+      toolCall: { toolName: 'mcp__crm__send_email', sessionId: 'sess-fresh', freshApproval: true },
+    })
+    expect(entity?.['plugin']).toBeUndefined()
+    expect((entity?.['toolCall'] as { pluginId?: unknown } | undefined)?.pluginId).toBeUndefined()
+
+    for (const scope of ['session', 'hour', 'always'] as const) {
+      expect(await host.act(actor, 'allowRequest', { id: freshId, scope })).toMatchObject({
+        ok: false,
+        status: 'invalid',
+        reason: { key: 'inbox.scope-not-offered' },
+      })
+    }
+    expect(await host.act(actor, 'allowRequest', { id: freshId, scope: 'once' })).toMatchObject({ ok: true })
+  })
 })

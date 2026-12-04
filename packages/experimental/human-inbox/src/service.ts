@@ -210,6 +210,16 @@ export class HumanInboxProvider implements HumanInboxService {
     return added.length === 0 ? item : { ...item, to: [...item.to, ...added] }
   }
 
+  /**
+   * Whether the call's description demands a decision of its own.
+   * @param sessionId - Session of the call.
+   * @param callId - the call.
+   * @returns true while a description with `freshApproval` is held for the call.
+   */
+  requiresFreshApproval(sessionId: SessionId, callId: ToolCallId | undefined): boolean {
+    return callId !== undefined && this.described.get(callKey(sessionId, callId))?.detail.freshApproval === true
+  }
+
   /** @inheritDoc */
   describeToolApproval(detail: ToolApprovalDetail): ToolApprovalClaim {
     const key = callKey(detail.sessionId, detail.callId)
@@ -237,13 +247,18 @@ export class HumanInboxProvider implements HumanInboxService {
    * @returns the stored open item.
    */
   async postToolApproval(
-    item: NewInboxItem, call: Pick<ToolApprovalDetail, 'sessionId' | 'toolName'> & { readonly callId?: ToolApprovalDetail['callId'] | undefined },
+    item: NewInboxItem,
+    call: Pick<ToolApprovalDetail, 'sessionId' | 'toolName'> & {
+      readonly callId?: ToolApprovalDetail['callId'] | undefined
+      readonly freshApproval?: boolean | undefined
+    },
   ): Promise<HumanInboxItem> {
     const entry = call.callId === undefined ? undefined : this.described.get(callKey(call.sessionId, call.callId))
     // A second request for a described call cannot borrow its description or satisfy its claim.
     const detail = entry?.itemId === undefined && entry?.posting !== true && entry?.detail.toolName === call.toolName ? entry : undefined
     if (detail !== undefined) detail.posting = true
     const risk = item.risk ?? this.options.riskOf(call.sessionId)
+    const freshApproval = call.freshApproval === true || detail?.detail.freshApproval === true
     const stored = await this.post({
       ...item,
       ...risk === undefined ? {} : { risk },
@@ -255,6 +270,7 @@ export class HumanInboxProvider implements HumanInboxService {
           arguments: detail.detail.arguments,
           ...detail.detail.pluginId === undefined ? {} : { pluginId: detail.detail.pluginId },
         },
+        ...freshApproval ? { freshApproval: true } : {},
       },
     })
     if (detail !== undefined) detail.itemId = stored.id
@@ -328,8 +344,12 @@ export class HumanInboxProvider implements HumanInboxService {
         }
         const isToolDraft = item.kind === 'draft' && (item.toolCall !== undefined || item.title.startsWith('Draft: '))
         const grantsScope = decision === 'approved' && (item.kind === 'approval' || isToolDraft)
+        const freshApproval = item.toolCall?.freshApproval === true
+          || (item.toolCall !== undefined && this.requiresFreshApproval(item.toolCall.sessionId, item.toolCall.callId))
         if (DECISION_KINDS.includes(item.kind) === (decision === 'done') || item.kind === 'question'
-          || (item.mirrored === true && item.kind !== 'approval') || (scope !== undefined && !grantsScope)) {
+          || (item.mirrored === true && item.kind !== 'approval')
+          || (scope !== undefined && !grantsScope)
+          || (freshApproval && scope !== undefined && scope !== 'once')) {
           throw new InboxDecisionInvalid(id, decision)
         }
         const reach = decision === 'approved'
@@ -561,7 +581,12 @@ export class HumanInboxProvider implements HumanInboxService {
    */
   async approveOpenMatching(predicate: (item: HumanInboxItem) => boolean, note: string): Promise<number> {
     if (this.closed) return 0
-    const open = this.listOpen(item => item.kind === 'approval' && predicate(item))
+    const open = this.listOpen(item =>
+      item.kind === 'approval'
+      && item.toolCall?.freshApproval !== true
+      && !(item.toolCall !== undefined && this.requiresFreshApproval(item.toolCall.sessionId, item.toolCall.callId))
+      && predicate(item),
+    )
     let settledCount = 0
     for (const item of open) {
       const approver = item.to.find(principal =>

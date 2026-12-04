@@ -57,6 +57,8 @@ export interface DockerSpec {
   readonly pull: PullPolicy
   /** Engine device driver used when an environment requests GPUs. */
   readonly gpuDriver: string
+  /** Device capabilities requested next to `gpu`, for example `compute` or `utility`; empty keeps the driver's own defaults. */
+  readonly gpuCapabilities: readonly string[]
   /** Maximum processes per container. */
   readonly pidsLimit: number
   /** In-container paths mounted as writable tmpfs over the read-only root. */
@@ -124,6 +126,8 @@ export interface ContainerState {
   readonly running: boolean
   /** Labels set at creation. */
   readonly labels: Readonly<Record<string, string>>
+  /** Epoch milliseconds of the latest start, or `undefined` when the container never started. */
+  readonly startedAt: number | undefined
 }
 
 /** Names of the Engine objects labeled as owned by this provider's name prefix. */

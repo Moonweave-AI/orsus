@@ -126,10 +126,12 @@ describe('containers', () => {
     const id = await client.createContainer('c1', { Labels: { a: 'b' } }, 'linux/amd64')
     expect(id).toMatch(/^container-/u)
     expect(engine.requests.at(-1)?.query.get('platform')).toBe('linux/amd64')
-    expect(await client.inspectContainer('c1')).toEqual({ id, running: false, labels: { a: 'b' } })
+    expect(await client.inspectContainer('c1')).toEqual({ id, running: false, labels: { a: 'b' }, startedAt: undefined })
+    engine.startClock = () => new Date('2026-12-03T10:00:00Z')
     await client.startContainer('c1')
     await client.startContainer('c1')
     expect((await client.inspectContainer('c1'))?.running).toBe(true)
+    expect((await client.inspectContainer('c1'))?.startedAt).toBe(Date.parse('2026-12-03T10:00:00Z'))
     await client.stopContainer('c1', 7)
     expect(engine.requestsMatching('POST', /stop/u).at(-1)?.query.get('t')).toBe('7')
     await client.stopContainer('c1', 7)
@@ -138,6 +140,17 @@ describe('containers', () => {
     await expect(client.stopContainer('c1', 1)).resolves.toBeUndefined()
     expect(await client.inspectContainer('c1')).toBeUndefined()
     expect((await failure(client.startContainer('c1'))).status).toBe(404)
+  })
+
+  it('treats an inspect answer without a start time as never started', async () => {
+    await client.createContainer('c4', {}, '')
+    engine.rules.push({
+      match: request => request.method === 'GET' && request.path === '/containers/c4/json',
+      status: 200,
+      body: JSON.stringify({ Id: 'x', State: { Running: false }, Config: {} }),
+      once: true,
+    })
+    expect((await client.inspectContainer('c4'))?.startedAt).toBeUndefined()
   })
 
   it('reads empty labels and omits the platform when none is configured', async () => {

@@ -17,7 +17,7 @@ import {
   type ProviderCreateResult,
   type RemoteHelperConnection,
 } from '@moonweaveai/dsh-experimental-environment'
-import { sshAliasOfImage, type SshAliasConfig } from './alias.ts'
+import { aliasConnectionOf, sshAliasOfImage, type SshAliasConfig } from './alias.ts'
 import type { SshHelperLink, SshHelperLinkFactory } from './link.ts'
 
 interface SshInstance {
@@ -28,6 +28,8 @@ interface SshInstance {
   /** `true` between `start()` and `stop()`, and after hydrating a record persisted as running. */
   running: boolean
   link: SshHelperLink | undefined
+  /** Epoch milliseconds of the latest start, or of hydration for a record persisted as running; `undefined` while stopped. */
+  startedAt: number | undefined
   /** Handshake in flight; shared by every caller and owned by the instance, never by one caller's signal. */
   opening: Promise<SshHelperLink> | undefined
   /** Cancels `opening` when the instance is released. */
@@ -43,6 +45,8 @@ export interface SshEnvironmentProviderOptions {
   readonly links: SshHelperLinkFactory
   /** Client platform reported by the probe; defaults to `process.platform`. */
   readonly platform?: NodeJS.Platform | undefined
+  /** Clock in epoch milliseconds used for GPU-time accounting; defaults to `Date.now`. */
+  readonly now?: (() => number) | undefined
 }
 
 /**
@@ -61,6 +65,7 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
   private readonly aliases: ReadonlyMap<string, SshAliasConfig>
   private readonly links: SshHelperLinkFactory
   private readonly platform: NodeJS.Platform
+  private readonly now: () => number
   private disposed = false
 
   /**
@@ -70,6 +75,7 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
     this.aliases = options.aliases
     this.links = options.links
     this.platform = options.platform ?? process.platform
+    this.now = options.now ?? Date.now
   }
 
   /**
@@ -100,7 +106,8 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
    * @param id - durable environment identifier.
    * @param signal - cancels creation.
    * @returns the provider instance id and the alias's configured remote workspace.
-   * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when the image names no configured alias.
+   * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when the image names no configured alias or the
+   *   specification asks for more GPUs than the alias offers.
    */
   create(spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal): Promise<ProviderCreateResult> {
     if (signal?.aborted) return Promise.reject(abortErrorOf(signal))
@@ -114,8 +121,10 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
         { environmentId: id, provider: this.kind },
       ))
     }
+    const excess = this.gpuExcess(alias, config, spec, id)
+    if (excess !== undefined) return Promise.reject(excess)
     const instanceId = `ssh:${alias}:${id}`
-    this.instances.set(instanceId, newInstance(id, instanceId, alias, spec, false))
+    this.instances.set(instanceId, newInstance(id, instanceId, alias, spec, false, undefined))
     return Promise.resolve({ instanceId, workspacePath: config.workspace })
   }
 
@@ -133,6 +142,7 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
     try {
       const link = await this.openLink(instance, signal)
       if (instance.link !== link) throw this.releasedWhileOpening(instance)
+      instance.startedAt ??= this.now()
     } catch (error: unknown) {
       instance.running = false
       throw error
@@ -221,16 +231,22 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
    * Report allocation statistics; the remote host's real usage is not sampled.
    * @param id - provider instance identifier.
    * @param signal - cancels stats collection.
-   * @returns the spec's memory while running, zero CPU seconds.
+   * @returns the spec's memory while running and zero CPU seconds. An environment with GPUs also reports
+   *   `gpuSeconds`: the requested GPU count times the seconds since it started, the time the GPUs were reserved.
    */
   stats(id: string, signal?: AbortSignal): Promise<EnvironmentStats> {
     if (signal?.aborted) return Promise.reject(abortErrorOf(signal))
     if (this.disposed) return Promise.reject(this.closed())
     const instance = this.instances.get(id)
     if (instance === undefined) return Promise.reject(notFound(id))
+    const gpus = instance.spec.resources.gpus
+    const gpuSeconds = instance.running && gpus > 0 && instance.startedAt !== undefined
+      ? gpus * Math.max(0, this.now() - instance.startedAt) / 1000
+      : undefined
     return Promise.resolve({
       memoryMiB: instance.running ? instance.spec.resources.memoryMiB : 0,
       cpuSeconds: 0,
+      ...(gpuSeconds === undefined ? {} : { gpuSeconds }),
       running: instance.running,
     })
   }
@@ -240,10 +256,14 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
    * @param id - provider instance identifier.
    * @param spec - complete specification the record holds after the update.
    * @returns resolution once the instance holds `spec`.
+   * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when `spec` asks for more GPUs than the alias offers.
    */
   reconfigure(id: string, spec: EnvironmentSpec): Promise<void> {
     return Promise.resolve().then(() => {
-      this.require(id).spec = spec
+      const instance = this.require(id)
+      const excess = this.gpuExcess(instance.alias, this.aliases.get(instance.alias), spec, instance.id)
+      if (excess !== undefined) throw excess
+      instance.spec = spec
     })
   }
 
@@ -258,7 +278,7 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
   hydrate(instanceId: string, id: EnvironmentId, spec: EnvironmentSpec, running: boolean): void {
     const alias = sshAliasOfImage(spec.image)
     if (this.instances.has(instanceId) || alias === undefined) return
-    this.instances.set(instanceId, newInstance(id, instanceId, alias, spec, running))
+    this.instances.set(instanceId, newInstance(id, instanceId, alias, spec, running, running ? this.now() : undefined))
   }
 
   /**
@@ -280,6 +300,22 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
     const instance = this.instances.get(id)
     if (instance === undefined) throw notFound(id)
     return instance
+  }
+
+  /** The refusal for a specification that asks for more GPUs than `config` offers, or `undefined` when it fits. */
+  private gpuExcess(
+    alias: string,
+    config: SshAliasConfig | undefined,
+    spec: EnvironmentSpec,
+    id: EnvironmentId,
+  ): EnvironmentError | undefined {
+    const offered = config?.gpus ?? 0
+    if (spec.resources.gpus <= offered) return undefined
+    return new EnvironmentError(
+      `SSH alias '${alias}' offers ${offered} GPU(s) to environments but the environment asks for ${spec.resources.gpus}; set \`aliases.${alias}.gpus\` to the count the host can serve, or request fewer.`,
+      'ENVIRONMENT_INPUT_INVALID',
+      { environmentId: id, provider: this.kind },
+    )
   }
 
   private closed(): EnvironmentError {
@@ -321,7 +357,7 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
 
   private async openOnce(instance: SshInstance, config: SshAliasConfig, signal: AbortSignal): Promise<SshHelperLink> {
     try {
-      const link = await this.links.open(instance.alias, config, signal)
+      const link = await this.links.open(instance.alias, aliasConnectionOf(config), signal)
       if (signal.aborted) {
         await link.dispose()
         throw this.releasedWhileOpening(instance)
@@ -347,6 +383,7 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
     if (pending !== undefined) await pending.catch(() => undefined)
     const link = instance.link
     instance.link = undefined
+    instance.startedAt = undefined
     await link?.dispose()
   }
 }
@@ -357,8 +394,20 @@ function newInstance(
   alias: string,
   spec: EnvironmentSpec,
   running: boolean,
+  startedAt: number | undefined,
 ): SshInstance {
-  return { id, instanceId, alias, spec, running, link: undefined, opening: undefined, openAbort: undefined, connections: new Set() }
+  return {
+    id,
+    instanceId,
+    alias,
+    spec,
+    running,
+    startedAt,
+    link: undefined,
+    opening: undefined,
+    openAbort: undefined,
+    connections: new Set(),
+  }
 }
 
 function notFound(id: string): EnvironmentError {

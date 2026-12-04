@@ -37,6 +37,8 @@ import type { DockerSpec, EgressAttachment, EgressRequest, EgressSeam, EgressSou
 
 const MIB = 1024 * 1024
 const HELPER_HASH = /^[0-9a-f]{64}$/
+/** Engine wording of a failed GPU device request (`nvidia` driver, CDI, or `nvml`). */
+const GPU_REFUSAL = /gpu|device driver|cdi|nvidia|nvml/iu
 
 /**
  * Builds the helper client of one exec session; the provider disposes every client it builds.
@@ -92,6 +94,8 @@ export interface DockerEnvironmentProviderOptions {
   readonly egress?: EgressSource | undefined
   /** Client platform reported by the probe; defaults to `process.platform`. */
   readonly platform?: NodeJS.Platform | undefined
+  /** Clock in epoch milliseconds used for GPU-time accounting; defaults to `Date.now`. */
+  readonly now?: (() => number) | undefined
 }
 
 /**
@@ -112,6 +116,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   private readonly helpers: HelperClientFactory
   private readonly egress: EgressSource | undefined
   private readonly platform: NodeJS.Platform
+  private readonly now: () => number
   private disposed = false
 
   /**
@@ -123,6 +128,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     this.helpers = options.helpers ?? remoteHelperClients
     this.egress = options.egress
     this.platform = options.platform ?? process.platform
+    this.now = options.now ?? Date.now
   }
 
   /**
@@ -322,7 +328,8 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
    * Sample the container's working-set memory and cumulative CPU time.
    * @param id - provider instance identifier.
    * @param signal - cancels the sample.
-   * @returns zero usage and `running: false` while the container is stopped.
+   * @returns zero usage and `running: false` while the container is stopped. An environment with GPUs also reports
+   *   `gpuSeconds`: the GPU count times the seconds since the container's latest start, the time the GPUs were reserved.
    */
   async stats(id: string, signal?: AbortSignal): Promise<EnvironmentStats> {
     if (signal?.aborted) throw abortErrorOf(signal)
@@ -331,7 +338,14 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       const state = await this.engine.inspectContainer(instance.name, signal)
       if (state?.running !== true) return { memoryMiB: 0, cpuSeconds: 0, running: false }
       const usage = await this.engine.containerUsage(instance.name, signal)
-      return { memoryMiB: Math.round(usage.memoryBytes / MIB), cpuSeconds: usage.cpuNanoseconds / 1e9, running: true }
+      const gpus = instance.spec.resources.gpus
+      const gpuSeconds = gpus === 0 || state.startedAt === undefined ? undefined : gpus * Math.max(0, this.now() - state.startedAt) / 1000
+      return {
+        memoryMiB: Math.round(usage.memoryBytes / MIB),
+        cpuSeconds: usage.cpuNanoseconds / 1e9,
+        ...(gpuSeconds === undefined ? {} : { gpuSeconds }),
+        running: true,
+      }
     })
   }
 
@@ -631,8 +645,23 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         { environmentId: instance.id, provider: this.kind },
       )
     }
-    if (!state.running) await this.engine.startContainer(instance.name, signal)
+    if (!state.running) await this.startWithGpus(instance, signal)
     instance.running = true
+  }
+
+  /** Start the container; an Engine refusal of a GPU environment becomes an error that says how to fix the GPU setup. */
+  private async startWithGpus(instance: DockerInstance, signal?: AbortSignal): Promise<void> {
+    try {
+      await this.engine.startContainer(instance.name, signal)
+    } catch (error: unknown) {
+      const gpus = instance.spec.resources.gpus
+      if (gpus === 0 || !(error instanceof EngineError) || !GPU_REFUSAL.test(error.detail ?? '')) throw error
+      throw new EnvironmentError(
+        `Docker environment '${instance.id}' could not start: the Engine cannot provide ${gpus} GPU(s) through device driver '${this.docker.gpuDriver}'. Install the NVIDIA Container Toolkit on the Engine host, check that the Engine lists a GPU, set \`gpuDriver\` to a driver the Engine offers, or request 0 GPUs.`,
+        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+        { environmentId: instance.id, provider: this.kind, cause: error },
+      )
+    }
   }
 
   /** Close handles, cancel pending re-attachment and helper session, then stop the container even when release failed. */

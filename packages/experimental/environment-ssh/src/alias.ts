@@ -8,10 +8,32 @@ import { ImageRef } from '@moonweaveai/dsh-experimental-environment'
 import type { Config as SshConnectionConfig } from '@moonweaveai/dsh-ssh'
 
 /**
- * Deployment-owned SSH identity and installed helper for one alias. These are the
- * `@moonweaveai/dsh-ssh` connection fields except `host`, which is the alias itself.
+ * Connection fields of one alias: the `@moonweaveai/dsh-ssh` connection fields except `host`,
+ * which is the alias itself. This is what a helper link receives.
  */
-export type SshAliasConfig = Omit<SshConnectionConfig, 'host'>
+export type SshAliasConnectionConfig = Omit<SshConnectionConfig, 'host'>
+
+/**
+ * Deployment-owned SSH identity, installed helper, and compute offer for one alias.
+ */
+export type SshAliasConfig = SshAliasConnectionConfig & {
+  /**
+   * GPUs the remote host offers to the environments bound to this alias; absent means none. An
+   * environment may request at most this many, and the provider refuses a larger request when
+   * the environment is created. The host's GPUs are shared by every environment bound to the alias.
+   */
+  gpus?: number
+}
+
+/**
+ * Split the connection fields out of an alias configuration.
+ * @param config - alias configuration as loaded.
+ * @returns the fields a helper link needs, without the compute offer.
+ */
+export function aliasConnectionOf(config: SshAliasConfig): SshAliasConnectionConfig {
+  const { gpus: _gpus, ...connection } = config
+  return connection
+}
 
 /** Repository prefix that marks an image reference as an SSH alias binding. */
 export const SSH_IMAGE_REPOSITORY_PREFIX = 'ssh/'

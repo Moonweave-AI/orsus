@@ -8,7 +8,7 @@
 import type { Branded } from '@moonweaveai/dsh-brand'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Session, SessionId } from '@moonweaveai/dsh-session'
-import type { ToolDefinition, ToolEffect } from '@moonweaveai/dsh-tools'
+import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/dsh-tools'
 import type { InboxBasis, InboxItemId, ToolApprovalDetail } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import type { ApprovalScope } from './allowance-types.ts'
 import type {
@@ -263,6 +263,16 @@ export interface AutonomyInboxPort {
   postMemoryConfirmation?(request: MemoryConfirmationRequest): Promise<InboxItemId>
 }
 
+/** A provider's decision that a call is a sensitive operation (a sink) needing a human, or refusal, before it runs. */
+export interface SinkAsk {
+  /** `refuse` denies the call without a prompt; `approve` needs a human decision on this call. */
+  readonly policy: 'refuse' | 'approve'
+  /** Audited approval reason; set with `approve`. */
+  readonly reason?: string
+  /** Localized prompt text; set with `approve`. */
+  readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
+}
+
 /** Action-class classification, turn context, and the inbox seam for resident Agents. */
 export interface AutonomyService {
   /**
@@ -291,6 +301,39 @@ export interface AutonomyService {
    * @throws AutonomyInboxConflict when a provider is already registered.
    */
   registerInbox(port: AutonomyInboxPort): () => void
+  /**
+   * Add a provider that names calls needing a decision for a reason outside the autonomy level, such as untrusted input.
+   * The autonomy gate then asks once with the provider's reason, with the whole call shown and no standing allowance
+   * applied, or defers a refusal to the provider without prompting or changing a charter.
+   * @param gate - returns the decision for a pending call (see {@link SinkAsk}), or undefined when the provider has none.
+   * @returns an idempotent disposer.
+   */
+  registerSinkGate(gate: (exec: ToolExecution) => {
+    readonly policy: 'refuse' | 'approve'
+    readonly reason?: string
+    readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
+  } | undefined): () => void
+  /**
+   * The decision of the registered sink gates for one call.
+   * @param exec - the pending call.
+   * @returns the decision (see {@link SinkAsk}): `refuse` when any gate refuses, else the first `approve`, else undefined.
+   */
+  sinkAskOf(exec: ToolExecution): {
+    readonly policy: 'refuse' | 'approve'
+    readonly reason?: string
+    readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
+  } | undefined
+  /**
+   * Record that a human approved this call through the autonomy gate with its sink reason shown.
+   * @param exec - the approved call.
+   */
+  noteSinkApproved(exec: ToolExecution): void
+  /**
+   * Whether {@link noteSinkApproved} recorded this call, so the sink provider need not ask again.
+   * @param exec - the pending call.
+   * @returns true when a human approved it through the autonomy gate.
+   */
+  sinkApproved(exec: ToolExecution): boolean
   /**
    * Classify one call in the context of a Session.
    * @param agent - calling Agent, for write scope lookup.

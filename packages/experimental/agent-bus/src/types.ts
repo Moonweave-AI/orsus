@@ -147,6 +147,16 @@ export interface EnvelopeDelivery {
   readonly charges: readonly TokenCharge[]
 }
 
+/** Trust a sender's taint gives an envelope: `internal` when the sending Session carried no untrusted input, else `untrusted`. */
+export type BusEnvelopeTrust = 'internal' | 'untrusted'
+
+/**
+ * Names the taint stamp of a sending Session.
+ * @param session - the Session that sent the envelope.
+ * @returns the stamp, or undefined when this source does not know the Session.
+ */
+export type BusTrustSource = (session: SessionId) => BusEnvelopeTrust | undefined
+
 /** One stored envelope, including delivery. */
 export interface BusEnvelope {
   readonly id: EnvelopeId
@@ -165,6 +175,11 @@ export interface BusEnvelope {
   /** Envelope that caused this one, when it is a reply. */
   readonly causedBy?: EnvelopeId | undefined
   readonly budgetRef: string
+  /**
+   * Taint of the sending Session when the envelope was sent. Absent when no taint service was mounted or the sender
+   * was not a Session; an absent stamp reads as `untrusted` to every consumer.
+   */
+  readonly trust?: BusEnvelopeTrust | undefined
   /** Epoch milliseconds. */
   readonly createdAt: number
   readonly delivery: EnvelopeDelivery
@@ -402,6 +417,14 @@ export interface AgentBusService {
    * @returns a disposer that restores the previous directory.
    */
   registerDirectory(directory: BusDirectory): () => void
+
+  /**
+   * Register the producer of envelope trust stamps. Each sent envelope is stamped with the first answer for its
+   * sending Session; an envelope no source answers for carries no stamp and reads as untrusted.
+   * @param source - maps the sending Session to its stamp (see {@link BusTrustSource}).
+   * @returns a disposer that removes the source.
+   */
+  registerTrustSource(source: (session: SessionId) => 'internal' | 'untrusted' | undefined): () => void
 
   /**
    * Record one committed session event. The plugin registers this on `session/event`.
