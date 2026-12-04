@@ -1997,7 +1997,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-environment`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/environment/src/index.ts:61`](../packages/experimental/environment/src/index.ts)
+- `source`: [`packages/experimental/environment/src/index.ts:63`](../packages/experimental/environment/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment`. */
@@ -2018,6 +2018,8 @@ export interface Config {
   leaseWaitSeconds: number
   /** Minutes a lazy GUI display stack stays idle before stopping. */
   guiIdleStopMinutes: number
+  /** Milliseconds the helper waits between the terminate signal and the forced kill of an on-demand GUI service. */
+  guiProcessGraceMs: number
   /** Optional default digest-pinned image reference used by `resolve()` for non-host providers. */
   defaultImage?: string | undefined
   /** Default virtual CPU count filled by `resolve()` when omitted from a request. */

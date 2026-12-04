@@ -83,7 +83,7 @@ GPU 工作与远程集群通过与其他工作相同的环境租约到达智能�
 1. **销毁清扫任务。** 已挂起的环境在 `suspendedAt`（缺省取 `lastLeaseAt`，再缺省取 `createdAt`）加 `destroyAfterDays` 过去后被销毁，卷予以保留。一个计时器服务最早到期的环境，并拆分为短于 24.8 天计时器上限的步长。清扫任务在生命周期闸门内重新确认环境仍处于挂起且已到期，因此销毁前快照期间获批的租约会使其保持运行。销毁失败后在 `destroyRetryMinutes` 后重试。服务时钟拥有全部计时器，销毁服务时清除它们。
 2. **快照。** `snapshotBeforeActions` 列出须先调用 `snapshotBeforeAction()` 的动作类别（`environment-widen`、`environment-destroy`、`egress-widen`、`capability-install`）；清扫任务对 `environment-destroy` 同样如此。快照失败会拒绝该动作。`snapshot()` 与 `restore()` 调用提供方的同名可选操作；测试替身已实现，具体提供方尚未实现。
 3. **经批准的恢复。** `restore()` 先校验，再在生命周期闸门之外触发瀑布事件 `environment/restore-approval`。只有 `allowed-once` 才会恢复；其他答复、没有监听器、监听器抛错以及中止都会以 `ENVIRONMENT_RESTORE_NOT_APPROVED` 失败并触发 `restore-refused`。
-4. **按需 GUI。** `ensureGui()` 通过已注册的进程启动器，按顺序启动镜像声明的服务（`env-gui`：显示、VNC、Chromium），并为每个服务等待 `settleMs`。它们在 `guiIdleStopMinutes` 后或任一服务退出时按相反顺序停止。期间由一个持有者租约保持环境运行。
+4. **按需 GUI。** `ensureGui()` 通过环境插件为 `remote-helper` 连接注册的进程启动器（后注册者优先），按顺序启动镜像声明的服务（`env-gui`：显示、VNC、Chromium），并为每个服务等待 `settleMs`。它们在 `guiIdleStopMinutes` 后或任一服务退出时按相反顺序停止。期间由一个持有者租约保持环境运行。
 5. **配额准入。** 设置 `admission: 'refuse'` 的租约持有者会立即以 `ENVIRONMENT_CAPACITY` 失败，并带有指明受限项与当前用量的 `capacity` 类型化详情；`capacityStatus()` 读取相同数字。四个 1536 MiB 的 `env-gui` 环境与六个 768 MiB 的 `env-core` 环境可容纳在默认 `maxTotalMemoryMiB` 与默认 `maxRunningEnvironments`（`10`）之内。
 6. **计量。** 启用 `metering.enabled` 后，`ctx.budget.recordEnvironmentUsage()` 会定时并在挂起或销毁时，收到每个运行中环境的 CPU 秒数与 GPU 秒数增量以及当前磁盘用量。缺少 `ctx.budget` 会在加载时失败。
 7. **生命周期事件。** 挂起、恢复运行、销毁、快照、恢复、被拒绝的恢复以及 GUI 启停都会触发 `environment/lifecycle`。它不是 Session 事件，由绑定插件投射。
@@ -556,6 +556,7 @@ registerLazyServiceSource(source: EnvironmentLazyServiceSource): () => void
 /**
  * Register a resolver that maps a lease connection to its process service.
  * @param resolver - returns a launcher for connections it serves, else `undefined`.
+ *   The plugin registers one for `remote-helper` connections first; later registrations are asked first.
  * @returns a disposer; calling it again has no effect.
  * @throws EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.
  */

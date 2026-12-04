@@ -29,7 +29,7 @@ export interface GuiControllerDeps {
   readonly record: (id: EnvironmentId) => EnvironmentRecord
   /** Lists the lazy services an image declares, in start order. */
   readonly lazyServices: (image: ImageRef) => readonly EnvironmentLazyService[]
-  /** Resolvers registered with the service. */
+  /** Resolvers registered with the service, newest first so a later registration overrides the built-in one. */
   readonly launchers: () => readonly EnvironmentProcessLauncherResolver[]
   /** Acquires the lease that keeps the environment running while its services run. */
   readonly lease: (id: EnvironmentId, holder: EnvironmentLeaseHolder, signal?: AbortSignal) => Promise<EnvironmentLease>
