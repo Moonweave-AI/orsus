@@ -226,13 +226,13 @@
   "S3-1": {
    "branch": "s2/S3/S3-1",
    "merged": "2026-12-03"
+  },
+  "S1-10-fix-5": {
+   "branch": "s2/S1/S1-10-fix-5",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "S1-10-fix-5": {
-   "branch": "s2/S1/S1-10-fix-5",
-   "started": "2026-12-03"
-  },
   "S5-6": {
    "branch": "s2/S5/S5-6",
    "started": "2026-12-03"
@@ -243,6 +243,10 @@
   },
   "S4-7": {
    "branch": "s2/S4/S4-7",
+   "started": "2026-12-03"
+  },
+  "S4-3": {
+   "branch": "s2/S4/S4-3",
    "started": "2026-12-03"
   }
  },
@@ -791,6 +795,11 @@
    "date": "2026-12-03",
    "event": "S3-1 merged 3a34af102; mcp 235 tests, 5 gates, typecheck clean",
    "detail": "x"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-10-fix-5",
+   "detail": "merged 0a2e3c50d; env packages 494 tests, gates and typecheck clean. Coverage gaps environment-images catalog.ts:42,68 recipe.ts:127 predate fix-5; carried to the S1 gate coverage pass. D12 re-review running."
   }
  ]
 }
