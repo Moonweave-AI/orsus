@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/duty-webhook-cloudevents/guide.md
+/:
+  en: ff81257a835fff9e
+  zh: 5fc30fc5dc78789b
+/duty-webhook-triggers-carry-cloudevents-envelopes:
+  en: 04e6640251fee353
+  zh: 17197ed6d1dba517
+/duty-webhook-triggers-carry-cloudevents-envelopes/change:
+  en: 895b9f7cab86d2c9
+  zh: 12a262931a5992af
+/duty-webhook-triggers-carry-cloudevents-envelopes/migration:
+  en: 913685373de5f52c
+  zh: bb596f8a37765911
