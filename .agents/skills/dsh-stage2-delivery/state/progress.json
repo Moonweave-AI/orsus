@@ -466,6 +466,10 @@
   "S0-1-snapshots-fix-5": {
    "branch": "s2/S0/S0-1-snapshots-fix-5",
    "merged": "2026-12-04"
+  },
+  "S9-1-fix-1": {
+   "branch": "s2/S9/S9-1-fix-1",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
@@ -473,12 +477,16 @@
    "branch": "s2/S2/S2-5",
    "started": "2026-12-04"
   },
-  "S9-1-fix-1": {
-   "branch": "s2/S9/S9-1-fix-1",
-   "started": "2026-12-04"
-  },
   "S0-1-snapshots-fix-6": {
    "branch": "s2/S0/S0-1-snapshots-fix-6",
+   "started": "2026-12-04"
+  },
+  "G-S1-fix-6": {
+   "branch": "s2/G/G-S1-fix-6",
+   "started": "2026-12-04"
+  },
+  "G-S1-fix-7": {
+   "branch": "s2/G/G-S1-fix-7",
    "started": "2026-12-04"
   }
  },
@@ -500,7 +508,7 @@
    "decision": "Lead: later phases start on local evidence; owner may veto in decisions.md"
   },
   "G-S1": {
-   "status": "running",
+   "status": "failed-round-1",
    "started": "2026-12-04",
    "worktree": "s2-gate-S1-v2",
    "verification": "gate verifier on Opus over integration with G-S1-fix-1..5: X2 across docker, ssh and host; X3 four residents; ADV-15..18; SSH e2e; rename guide; build:check, lint, duplication, doc-sync",
@@ -520,7 +528,34 @@
     ],
     "S1-10": "accepted on D12 re-review 3"
    },
-   "notes": "X3 browser and virtual desktop parts depend on S2-1 and S2-3; ADV-15 to ADV-18 belong to S8-3; Linux CI is replaced by Docker Linux runs until the owner allows CI spend"
+   "notes": "X3 browser and virtual desktop parts depend on S2-1 and S2-3; ADV-15 to ADV-18 belong to S8-3; Linux CI is replaced by Docker Linux runs until the owner allows CI spend",
+   "round1": {
+    "date": "2026-12-04",
+    "evidence": "scratchpad gs1/ logs; macOS on Colima (admin-only) and Linux sockets-mode engine in a labelled privileged container",
+    "pass": [
+     "tool-catalog diff empty across docker, ssh, host on macOS and Linux (12 identical dumps)",
+     "X2 on Linux with a short socketRoot 15/15",
+     "ADV-15..18 on Linux Docker",
+     "rename upgrade guide",
+     "build:artifacts, build:check, duplication, 1308 package tests"
+    ],
+    "fail": [
+     "X2 Docker bash on macOS (admin-only streams)",
+     "X2 Linux with default socketRoot (socket path over 107 bytes)",
+     "X3 (no Docker process on macOS, no production GUI launcher, no four-resident real-binding probe)",
+     "ADV-15..18 on Colima (Host sockets unreachable from VM-backed engines)",
+     "injection case POST deny empty reply",
+     "environment-ssh binding.e2e compares per-process root",
+     "ssh live.e2e pid and cgroup cases need a systemd Linux host",
+     "lint and doc-sync regressions from S2-6 and G-int merges"
+    ],
+    "fixes": {
+     "G-S1-fix-6": "admin-only streams over Engine exec attach; socket path length; API version; default socketRoot creation",
+     "G-S1-fix-7": "egress deny drain for requests with a body; ssh e2e root comparison",
+     "G-S1-fix-8 (after fix-6)": "egress relay over exec attach on VM-backed engines; production GUI process launcher; four-resident real-binding X3 probe",
+     "Lead": "media-comfyui lint, gen-plugin-packages"
+    }
+   }
   }
  },
  "defects": [
@@ -704,6 +739,12 @@
    "where": "packages/experimental/environment/tests/binding.spec.ts",
    "what": "2 oxlint no-unsafe-assignment any errors",
    "fix": "G-S1-fix-5"
+  },
+  {
+   "gate": "G-S1",
+   "where": "packages/experimental/environment-docker admin-only mode",
+   "what": "withoutDataStreams rejects every stream, so process.prepare cannot run any process in a Docker environment on Colima, Docker Desktop, OrbStack or rootless Engines; bound-Agent tools and bench exec fail (found by S9-1-fix-1)",
+   "fix": "G-S1-fix-6"
   }
  ],
  "extra": {
@@ -1027,6 +1068,21 @@
    "lane": "B",
    "deps": [
     "S0-1-snapshots-fix-5"
+   ]
+  },
+  "G-S1-fix-6": {
+   "title": "Docker admin-only process streams over Engine exec attach so environment-bound Agents run processes on macOS and Windows",
+   "lane": "B",
+   "deps": [
+    "G-S1-fix-5",
+    "S9-1-fix-1"
+   ]
+  },
+  "G-S1-fix-7": {
+   "title": "Egress deny drain for requests with a body; environment-ssh binding e2e root comparison",
+   "lane": "B",
+   "deps": [
+    "G-S1-fix-5"
    ]
   }
  },
