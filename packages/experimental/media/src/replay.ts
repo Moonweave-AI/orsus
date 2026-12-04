@@ -168,34 +168,51 @@ export function createReplayProvider(options: Config): MediaProvider & MediaProv
   return {
     id: options.id,
     models: REPLAY_MODELS,
-    async generateImage(request: ProviderGenerateRequest): Promise<ProviderImages> {
-      refuses(request.prompt)
-      const [width, height] = dimensions(request.size)
-      return {
-        outputs: Array.from({ length: request.count }, (_unused, index) => image(
-          digest([request.prompt, request.size, request.style ?? '', index]), width, height,
-        )),
-      }
+    generateImage(request: ProviderGenerateRequest): Promise<ProviderImages> {
+      return settle(() => {
+        refuses(request.prompt)
+        const [width, height] = dimensions(request.size)
+        return {
+          outputs: Array.from({ length: request.count }, (_unused, index) => image(
+            digest([request.prompt, request.size, request.style ?? '', index]), width, height,
+          )),
+        }
+      })
     },
-    async editImage(request: ProviderEditRequest): Promise<ProviderImages> {
-      refuses(request.prompt)
-      const seed = digest([request.prompt, request.image.bytes.byteLength, request.mask === undefined ? 'nomask' : 'mask'])
-      return { outputs: [image(seed, 64, 64)] }
+    editImage(request: ProviderEditRequest): Promise<ProviderImages> {
+      return settle(() => {
+        refuses(request.prompt)
+        const seed = digest([request.prompt, request.image.bytes.byteLength, request.mask === undefined ? 'nomask' : 'mask'])
+        return { outputs: [image(seed, 64, 64)] }
+      })
     },
-    async upscale(request: ProviderUpscaleRequest): Promise<ProviderImages> {
-      const seed = digest(['upscale', request.factor, request.image.bytes.byteLength])
-      return { outputs: [image(seed, 64 * request.factor, 64 * request.factor)] }
+    upscale(request: ProviderUpscaleRequest): Promise<ProviderImages> {
+      return settle(() => {
+        const seed = digest(['upscale', request.factor, request.image.bytes.byteLength])
+        return { outputs: [image(seed, 64 * request.factor, 64 * request.factor)] }
+      })
     },
-    async synthesizeSpeech(request: ProviderSpeechRequest): Promise<ProviderSpeech> {
-      refuses(request.text)
-      const seed = digest([request.text, request.voice])
-      return {
-        bytes: silentWav(Math.min(8000, request.text.length * 80)),
-        mediaType: 'audio/wav',
-        ...options.c2pa ? { c2pa: manifestFor(seed) } : {},
-      }
+    synthesizeSpeech(request: ProviderSpeechRequest): Promise<ProviderSpeech> {
+      return settle(() => {
+        refuses(request.text)
+        const seed = digest([request.text, request.voice])
+        return {
+          bytes: silentWav(Math.min(8000, request.text.length * 80)),
+          mediaType: 'audio/wav',
+          ...options.c2pa ? { c2pa: manifestFor(seed) } : {},
+        }
+      })
     },
   }
+}
+
+/**
+ * Run a synchronous provider body so its throw becomes a rejection.
+ * @param run - body that returns the value or throws.
+ * @returns a promise of the body's value.
+ */
+function settle<T>(run: () => T): Promise<T> {
+  return new Promise((resolve) => { resolve(run()) })
 }
 
 /**

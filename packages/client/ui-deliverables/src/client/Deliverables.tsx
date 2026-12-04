@@ -1,21 +1,28 @@
 /** The changed-files card, shown only while the Host serves the turn's summary, and explicitly declared files for a closing turn. */
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import type { ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { TurnTailOwnerProps } from '@moonweaveai/dsh-client-ui-chat/client'
 import { Button, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import type { GlobalStandardProps, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, SessionStandardProps } from '@moonweaveai/dsh-client-ui-slots'
+import type { GlobalStandardProps, InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime, SessionStandardProps } from '@moonweaveai/dsh-client-ui-slots'
 import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import type { PresentedOpenController } from './present-open.ts'
 import type { ChangesDiffStore } from './changes-diff.ts'
 import type { ChangesSummaryStore } from './changes-summary.ts'
 import { ChangedFiles } from './ChangedFiles.tsx'
-import { changesForClosing, presentedForClosing, type ChangesTurnData, type PresentedPath } from './turn-deliverables.ts'
+import { changesForClosing, generatedImagesForClosing, presentedForClosing, type ChangesTurnData, type PresentedPath } from './turn-deliverables.ts'
 import type { NS } from './locales.ts'
 import { changesSummaryUrl, type ChangesReviewCoordinates } from '../changes.ts'
 import { presentedFileUrl } from '../presented.ts'
+import type {} from '@moonweaveai/dsh-client-ui-attachment/client'
 import { PresentedFileCard } from './PresentedFileCard.tsx'
 import css from './Deliverables.module.css'
 
-interface DeliverablesMatch { changes: ChangesTurnData | null; presented: readonly PresentedPath[] }
+interface DeliverablesMatch {
+  changes: ChangesTurnData | null
+  presented: readonly PresentedPath[]
+  images: readonly ImageAttachmentRef[]
+}
 
 const COLLAPSED_PRESENTED_COUNT = 4
 
@@ -35,17 +42,20 @@ export interface DeliverablesInjected {
   openChanged: PresentedOpenController['openChanged']
   /** Open one turn's review in the right Sidebar on the file at an index. */
   openChangesReview: (coordinates: ChangesReviewCoordinates, index: number) => void
+  /** Load a Session-authorized URL for one stored image. */
+  loadImageUrl: (sessionId: SessionId, attachment: ImageAttachmentRef) => Promise<string>
 }
 
 /**
- * Claim turns with a change announcement or declared files.
+ * Claim turns with a change announcement, declared files, or generated images.
  * @param owner - closing turn.
- * @returns matched announcement and deliveries, or null for a turn with neither.
+ * @returns matched announcement, deliveries, and images, or null for a turn with none.
  */
 export function selectDeliverables(owner: TurnTailOwnerProps): DeliverablesMatch | null {
   const changes = changesForClosing(owner)
   const presented = presentedForClosing(owner)
-  return changes === null && presented.length === 0 ? null : { changes, presented }
+  const images = generatedImagesForClosing(owner)
+  return changes === null && presented.length === 0 && images.length === 0 ? null : { changes, presented, images }
 }
 
 /**
@@ -53,7 +63,7 @@ export function selectDeliverables(owner: TurnTailOwnerProps): DeliverablesMatch
  * @param props - closing Turn, file actions, and localized copy.
  * @returns file rows, or null when the Turn declares none.
  */
-export function DeliverablesTail(props: PropsRuntime<'conversation.chat.turnTail'> & PropsLocale<typeof NS> & InjectFace<DeliverablesInjected> & PropsRenderSlots<'deliverables.file.actions'>) {
+export function DeliverablesTail(props: PropsRuntime<'conversation.chat.turnTail'> & PropsLocale<typeof NS> & InjectFace<DeliverablesInjected> & PropsRenderSlots<'deliverables.file.actions'> & PropsRenderFactories) {
   const matched = selectDeliverables(props)
   const capped = stepCapLimit(props.turn.end)
   if (matched === null && capped === undefined) return null
@@ -90,9 +100,10 @@ function StepCapNotice({ limit, t }: { readonly limit: number } & PropsLocale<ty
 export function Deliverables({
   matched, openFile, t, sessionId, useSessions, openPresented, openChangesReview, usePresentedOpen, usePresentedHost,
   useChangesDiff, loadChangesDiff, useChangesSummary, reloadPresentedHost, loadChangesSummary, useShowCodeDiff, renderSlot,
+  loadImageUrl, renderFactorySlot,
 }: Pick<TurnTailOwnerProps, 'openFile'> & {
   matched: DeliverablesMatch
-} & PropsLocale<typeof NS> & Pick<SessionStandardProps, 'sessionId'> & Pick<GlobalStandardProps, 'useSessions'> & InjectFace<DeliverablesInjected> & PropsRenderSlots<'deliverables.file.actions'>) {
+} & PropsLocale<typeof NS> & Pick<SessionStandardProps, 'sessionId'> & Pick<GlobalStandardProps, 'useSessions'> & InjectFace<DeliverablesInjected> & PropsRenderSlots<'deliverables.file.actions'> & PropsRenderFactories) {
   const [expanded, setExpanded] = useState(false)
   const showCodeDiff = useShowCodeDiff(value => value)
   const cwd = useSessions(state => state.byId[sessionId]?.cwd)
@@ -106,6 +117,7 @@ export function Deliverables({
   const changes = announced !== null && typeof summary === 'object' && summary.files.length > 0
     ? { seq: announced.seq, ...summary }
     : null
+  const loadImage = useMemo(() => (attachment: ImageAttachmentRef) => loadImageUrl(sessionId, attachment), [loadImageUrl, sessionId])
   const collapsible = matched.presented.length > COLLAPSED_PRESENTED_COUNT
   const presented = collapsible && !expanded
     ? matched.presented.slice(0, COLLAPSED_PRESENTED_COUNT)
@@ -114,6 +126,9 @@ export function Deliverables({
     if (host === null) void reloadPresentedHost()
   }, [host, reloadPresentedHost])
   return <>
+    {matched.images.length > 0 && <div className={css.images}>
+      {renderFactorySlot('attachment.gallery.content', { images: matched.images.map(attachment => ({ attachment })), loadImage })}
+    </div>}
     {changes !== null && <ChangedFiles changes={changes} cwd={cwd} t={t}
       sessionId={sessionId} useChangesDiff={useChangesDiff} loadChangesDiff={loadChangesDiff}
       openReview={(index) => { openChangesReview({ sessionId, seq: changes.seq, turn: changes.turn }, index) }} />}

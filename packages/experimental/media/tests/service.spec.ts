@@ -34,7 +34,9 @@ async function mountWith(overrides: Partial<MediaProvider>, options: Parameters<
 describe('provider registration', () => {
   it('rejects unusable declarations at registration', () => {
     const base: MediaProvider = replayBase()
-    const bad = (provider: MediaProvider, text: string) => expect(() => validateProvider(provider)).toThrow(text)
+    const bad = (provider: MediaProvider, text: string) => {
+      expect(() => { validateProvider(provider) }).toThrow(text)
+    }
     bad({ ...base, id: ' ' }, 'id must not be empty')
     bad({ ...base, models: [] }, 'declares no models')
     bad({ ...base, models: [imageModel, imageModel] }, 'empty or repeated')
@@ -50,7 +52,7 @@ describe('provider registration', () => {
     bad({ ...base, models: [{ ...imageModel, operations: ['upscale'], factors: [1] }] }, 'integer factors')
     bad({ ...base, models: [{ ...imageModel, operations: ['upscale'], factors: [2], formats: ['audio/wav'] }] }, 'image media-type formats')
     bad({ ...base, models: [{ ...speechModel, voices: [] }] }, 'needs voices and formats')
-    expect(() => validateProvider(base)).not.toThrow()
+    expect(() => { validateProvider(base) }).not.toThrow()
   })
 
   it('refuses a repeated id and unregisters through the disposer', async () => {

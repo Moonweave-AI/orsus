@@ -64,14 +64,14 @@ function dimensionsOf(image: MessageImageSpec): { readonly width: number; readon
  *
  * @param props.image - the durable reference to load, or the local preview to display.
  * @param props.load - session-authorized URL loader for the durable arm.
- * @param props.variant - lone image, cropped gallery tile, or uncropped list thumbnail.
+ * @param props.variant - lone image, cropped gallery tile, uncropped list thumbnail, or a grid cell that fills its column.
  * @param props.labels - resolved strings (tooltip, loading, retry, lightbox).
  * @returns the bounded thumbnail button, or the retry control on failure.
  */
 export function MessageImage({ image, load, variant, labels }: {
   image: MessageImageSpec
   load: ImageLoader
-  variant: 'single' | 'tile' | 'thumbnail'
+  variant: 'single' | 'tile' | 'thumbnail' | 'grid'
   labels: MessageImageLabels
 }) {
   const preview = 'preview' in image ? image.preview : undefined

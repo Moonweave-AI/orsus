@@ -31,3 +31,4 @@
 .secondaryText[data-success] { animation-name: success-fade; animation-timing-function: ease-out; animation-fill-mode: forwards; }
 @keyframes success-fade { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .secondaryText[data-success] { animation-name: none; } }
+.images { display: flex; min-width: 0; margin-top: 4px; }

@@ -37,6 +37,10 @@ In Chat, one user message presents files and images in a right-aligned wrapping 
 
 Trajectory attachment rows request 48px square thumbnails that contain the complete image without cropping. Loading and retry icons keep the same box, with localized tooltips and accessible names; the image opens the same lightbox. A slot owner may supply a presentation-only image label for the thumbnail and lightbox without changing the durable reference or the cache lookup.
 
+### Generated-image grid
+
+A batch of generated images renders as a titled grid ("3 generated images") through the root-scoped `attachment.gallery.content` Factory. Cells are square, wrap by available width (one column in a narrow pane), and open the same lightbox. A failed cell shows its own retry control. Hosts that render a batch, such as the turn-tail card of [`ui-deliverables`](../ui-deliverables/README.md), pass image references and an authorized loader; when this plugin is not mounted the host's fallback applies.
+
 ### Drop overlay
 
 While a file drag is over the page, the full-viewport overlay announces the drop: illustration, title, and a limits line when drops are accepted. The overlay only shows state — the owner's document-level listeners decide accept or reject, and the drop handler reports which dropped members are directories through the entry API so the owner can cite or refuse them.
@@ -57,6 +61,8 @@ The plugin provides the root-scoped `conversation.images.content` Factory. Its o
 | [`src/client/drop-events.ts`](src/client/drop-events.ts) | Document drag-and-drop listeners installed by each mounted attachment view's effect |
 | [`src/AttachmentRail.tsx`](src/AttachmentRail.tsx) | Horizontal attachment overflow, wheel translation, edge arrows |
 | [`src/client/MessageImages.tsx`](src/client/MessageImages.tsx) | Per-message gallery + lightbox assembly |
+| [`src/client/GeneratedGallery.tsx`](src/client/GeneratedGallery.tsx) | `attachment.gallery.content` Factory, its `attachment-gallery` dictionaries ([`locales.ts`](src/client/locales.ts)) |
+| [`src/ImageGrid.tsx`](src/ImageGrid.tsx) | Titled responsive grid of `grid`-variant image cells |
 | [`src/MessageImage.tsx`](src/MessageImage.tsx) | Single image sizing, load/retry, click-to-open; local submission-echo previews render their object URL directly |
 | [`ImageLightbox`](../ui-primitives/src/ImageLightbox.tsx) | Document-level modal preview over the shared mask |
 | [`src/DropOverlay.tsx`](src/DropOverlay.tsx) | Pointer-inert drag invitation portal |

@@ -111,13 +111,7 @@ const result = await ctx.media.generateImage({ prompt: 'a lighthouse at dusk', c
 
 #### 模型看到什么
 
-三个工具，描述中均注明会产生费用。
-
-- `image_generate { prompt, size?, count?, style?, references? }` 返回一个文本块和每张图像一个图像块。文本写明提供方、模型、费用和附件 id。
-- `image_edit { image, prompt, mask?, references? }` 接受同一会话中先前由媒体工具生成的图像的附件 id，并以同样方式返回编辑后的图像。
-- `speech_synthesize { text, voice?, format? }` 返回一个文本块和一个音频文件块。
-
-拒绝、费用上限或预算上限会作为工具错误到达模型，消息说明应当修改什么，且绝不点出被拒人物或凭据。
+三个工具，描述中均注明会产生费用。 `image_generate { prompt, size?, count?, style?, references? }` 返回一个文本块和每张图像一个图像块。文本写明提供方、模型、费用和附件 id。 `image_edit { image, prompt, mask?, references? }` 接受同一会话中先前由媒体工具生成的图像的附件 id，并以同样方式返回编辑后的图像。 `speech_synthesize { text, voice?, format? }` 返回一个文本块和一个音频文件块。 拒绝、费用上限或预算上限会作为工具错误到达模型，消息说明应当修改什么，且绝不点出被拒人物或凭据。
 
 #### Token 影响
 
@@ -127,8 +121,9 @@ const result = await ctx.media.generateImage({ prompt: 'a lighthouse at dusk', c
 
 三个工具只注册一次且文本固定，因此提示词前缀保持稳定。结果只追加，从不改写。
 
-<a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与延后工作
+
+<a id="known-limitations-and-deferred-work"></a>
 
 - **尚无托管提供方。** 本包定义提供方接口和一个测试提供方。托管适配器在 `media-cloud` 和 `media-comfyui` 中发布。
 - **第二阶段的操作类别尚未进入自主性矩阵。** 在治理工作加入 `media-generate` 之前，工具使用 `spend`。

@@ -5,6 +5,7 @@
  * summary, and deliveries from `present`; never from presentation data or
  * the closing prose.
  */
+import { AttachmentId, type ImageAttachmentRef, type ImageMediaType } from '@moonweaveai/dsh-attachment'
 import { isAbsoluteWorkspacePath } from '@moonweaveai/dsh-util-workspace-path'
 import { isAppendSurfaceEvent } from '@moonweaveai/dsh-session/surface'
 import type { TurnTailOwnerProps } from '@moonweaveai/dsh-client-ui-chat/client'
@@ -26,6 +27,22 @@ interface ProducedPath {
   readonly argumentPath?: string
 }
 
+/** One image a successful media tool call stored, with the seq of its result. */
+export interface GeneratedImage {
+  readonly seq: number
+  readonly attachment: ImageAttachmentRef
+}
+
+/** Tools whose successful results carry `meta.images`, in generation order. */
+const IMAGE_TOOLS: ReadonlySet<string> = new Set(['image_generate', 'image_edit'])
+
+const IMAGE_MEDIA_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+
+/** Narrow a recorded media type to the image types an attachment admits. */
+function isImageMediaType(value: string): value is ImageMediaType {
+  return IMAGE_MEDIA_TYPES.includes(value)
+}
+
 /** The latest `workspace/changes` announcement of one Turn; the Host serves its summary by this sequence. */
 export interface ChangesTurnData {
   readonly seq: number
@@ -36,6 +53,7 @@ export interface DeliverablesTurnData {
   readonly produced: readonly ProducedPath[]
   readonly presented?: readonly PresentedPath[]
   readonly changes?: ChangesTurnData
+  readonly images?: readonly GeneratedImage[]
 }
 
 declare module '@moonweaveai/dsh-client-ui-conversation/client' {
@@ -48,6 +66,7 @@ declare module '@moonweaveai/dsh-client-ui-conversation/client' {
 interface DeliverablesState extends DeliverablesTurnData {
   readonly turn: number
   readonly calls: ReadonlyMap<string, string | null>
+  readonly imageCalls: ReadonlySet<string>
 }
 
 /**
@@ -124,6 +143,32 @@ function mutationResultPath(argumentPath: string, meta: unknown): string | null 
   return isAbsoluteWorkspacePath(argumentPath) ? argumentPath : null
 }
 
+/**
+ * Read stored image references from a media tool result's recorded metadata.
+ * Entries that are not complete image references are skipped.
+ * @param meta - the `tool/result` event's recorded metadata.
+ * @returns the references in recorded order.
+ */
+function metaImages(meta: unknown): ImageAttachmentRef[] {
+  if (!isRecord(meta) || !Array.isArray(meta.images)) return []
+  const images: ImageAttachmentRef[] = []
+  for (const entry of meta.images) {
+    if (!isRecord(entry)) continue
+    const { attachmentId, mediaType, bytes, width, height, name } = entry
+    if (typeof attachmentId !== 'string' || typeof mediaType !== 'string' || !isImageMediaType(mediaType)) continue
+    if (typeof bytes !== 'number' || typeof width !== 'number' || typeof height !== 'number') continue
+    images.push({
+      attachmentId: AttachmentId(attachmentId),
+      mediaType,
+      bytes,
+      width,
+      height,
+      ...typeof name === 'string' ? { name } : {},
+    })
+  }
+  return images
+}
+
 /** Narrow parsed JSON to an argument object. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -186,7 +231,7 @@ export const deliverablesDefinition: ConversationNodeDefinition<DeliverablesStat
   },
   start: (_context, match) => {
     if (match.event.type !== 'turn/start') throw new Error('deliverables start requires turn/start')
-    return { turn: match.event.data.turn, calls: new Map(), produced: [] }
+    return { turn: match.event.data.turn, calls: new Map(), imageCalls: new Set(), produced: [] }
   },
   update: (context, match) => {
     if (match.event.type === 'workspace/changes') return { ...context.state, changes: { seq: match.event.seq } }
@@ -203,15 +248,21 @@ export const deliverablesDefinition: ConversationNodeDefinition<DeliverablesStat
     }
     if (match.event.type === 'tool/call') {
       const calls = new Map(context.state.calls)
-      calls.set(
-        String(match.event.data.callId),
-        mutationPath(match.event.data.name, match.event.data.arguments),
-      )
-      return { ...context.state, calls }
+      const callId = String(match.event.data.callId)
+      calls.set(callId, mutationPath(match.event.data.name, match.event.data.arguments))
+      if (!IMAGE_TOOLS.has(match.event.data.name)) return { ...context.state, calls }
+      return { ...context.state, calls, imageCalls: new Set(context.state.imageCalls).add(callId) }
     }
     if (match.event.type !== 'tool/result') return context.state
     if (match.event.data.message.isError === true) return context.state
     const callId = String(match.event.data.message.source.callId)
+    if (context.state.imageCalls.has(callId)) {
+      const seq = match.event.seq
+      const images = metaImages(match.event.data.meta).map(attachment => ({ seq, attachment }))
+      return images.length === 0
+        ? context.state
+        : { ...context.state, images: [...context.state.images ?? [], ...images] }
+    }
     const argumentPath = context.state.calls.get(callId)
     if (argumentPath === null || argumentPath === undefined) return context.state
     const path = mutationResultPath(argumentPath, match.event.data.meta)
@@ -231,7 +282,8 @@ export const deliverablesDefinition: ConversationNodeDefinition<DeliverablesStat
       && previous.key === 'deliverables'
       && previous.value.produced === context.state.produced
       && previous.value.presented === context.state.presented
-      && previous.value.changes === context.state.changes) return previous
+      && previous.value.changes === context.state.changes
+      && previous.value.images === context.state.images) return previous
     return {
       kind: 'turn',
       turn: context.state.turn,
@@ -240,6 +292,7 @@ export const deliverablesDefinition: ConversationNodeDefinition<DeliverablesStat
         produced: context.state.produced,
         ...context.state.presented === undefined ? {} : { presented: context.state.presented },
         ...context.state.changes === undefined ? {} : { changes: context.state.changes },
+        ...context.state.images === undefined ? {} : { images: context.state.images },
       },
     }
   },
@@ -265,6 +318,21 @@ export function presentedForClosing(owner: TurnTailOwnerProps): PresentedPath[] 
     if (file.seq < owner.seq) files.set(file.path, file)
   }
   return [...files.values()]
+}
+
+/**
+ * Select the images media tools stored before the closing reply, once each.
+ * @param owner - closing turn and sequence.
+ * @returns references in generation order, deduplicated by attachment id.
+ */
+export function generatedImagesForClosing(owner: TurnTailOwnerProps): ImageAttachmentRef[] {
+  const images = new Map<string, ImageAttachmentRef>()
+  for (const image of owner.turn.data.get('deliverables')?.images ?? []) {
+    if (image.seq < owner.seq && !images.has(image.attachment.attachmentId)) {
+      images.set(image.attachment.attachmentId, image.attachment)
+    }
+  }
+  return [...images.values()]
 }
 
 export { basename } from '../presented.ts'

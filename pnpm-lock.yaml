@@ -4277,6 +4277,9 @@ importers:
       '@moonweaveai/dsh-api-workspace-files':
         specifier: workspace:*
         version: link:../../api/workspace-files
+      '@moonweaveai/dsh-attachment':
+        specifier: workspace:*
+        version: link:../../attachment/attachment
       '@moonweaveai/dsh-client-connection':
         specifier: workspace:*
         version: link:../connection
@@ -4289,6 +4292,9 @@ importers:
       '@moonweaveai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
+      '@moonweaveai/dsh-client-ui-attachment':
+        specifier: workspace:*
+        version: link:../ui-attachment
       '@moonweaveai/dsh-client-ui-chat':
         specifier: workspace:*
         version: link:../ui-chat

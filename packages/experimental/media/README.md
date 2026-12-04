@@ -111,13 +111,7 @@ A provider is `{ id, models, ...methods }`. Each `MediaModel` declares `operatio
 
 #### What the model sees
 
-Three tools, each described as costing money.
-
-- `image_generate { prompt, size?, count?, style?, references? }` returns one text block and one image block per image. The text names the provider, model, cost and the attachment ids.
-- `image_edit { image, prompt, mask?, references? }` takes the attachment id of an image that a media tool made earlier in the same Session and returns the edited image the same way.
-- `speech_synthesize { text, voice?, format? }` returns one text block and one audio file block.
-
-A refusal, a cost limit or a budget limit reaches the model as a tool error whose message says what to change and never names the refused person or a credential.
+Three tools, each described as costing money. `image_generate { prompt, size?, count?, style?, references? }` returns one text block and one image block per image. The text names the provider, model, cost and the attachment ids. `image_edit { image, prompt, mask?, references? }` takes the attachment id of an image that a media tool made earlier in the same Session and returns the edited image the same way. `speech_synthesize { text, voice?, format? }` returns one text block and one audio file block. A refusal, a cost limit or a budget limit reaches the model as a tool error whose message says what to change and never names the refused person or a credential.
 
 #### Token effect
 
@@ -127,8 +121,9 @@ Each result costs the text block plus the route-priced tokens of every image blo
 
 The three tools are registered once with fixed text, so the prompt prefix is stable. Results are appended and never rewritten.
 
-<a id="known-limitations-and-deferred-work"></a>
 ## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
 
 - **No hosted provider yet.** This package defines the provider interface and a test provider. The hosted adapters ship in `media-cloud` and `media-comfyui`.
 - **The Stage 2 action class is not in the autonomy matrix.** The tools use `spend` until the governance work adds `media-generate`.
