@@ -27,6 +27,9 @@
   },
   "dsh": {
     "client": {
+      "external": [
+        "@moonweaveai/dsh-client-ui-approval/client"
+      ],
       "inject": [
         "@moonweaveai/dsh-client-locale",
         "@moonweaveai/dsh-client-ui-approval",

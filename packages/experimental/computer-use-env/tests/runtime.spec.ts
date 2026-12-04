@@ -1,0 +1,254 @@
+/** Provider registration, the `cua` tool, Agent placement, and screenshot handling over fake services. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import type { ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
+import { brandString } from '@moonweaveai/dsh-brand'
+import ComputerUseRegistry from '@moonweaveai/dsh-computer-use'
+import { ComputerUseProviderName } from '@moonweaveai/dsh-computer-use/brand'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { EnvironmentBinding, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import type { ToolDefinition, ToolRunContext } from '@moonweaveai/dsh-tools'
+import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import * as ComputerEnvironment from '../src/index.ts'
+import { Config, createComputerEnvironmentPlugin } from '../src/index.ts'
+import { parseRequest } from '../src/session.ts'
+import { pngHeader, fakeWorld, type FakeWorld } from './support/fake-world.ts'
+
+function fakeOf<T>(members: { [K in keyof T]?: unknown }): T {
+  return members as T
+}
+
+const sid = (value: string): SessionId => brandString<SessionId>(value)
+const env = (value: string): EnvironmentId => brandString<EnvironmentId>(value)
+
+interface Place { environmentId: EnvironmentId; isolation: 'container' | 'same-world' }
+
+describe('computer-use-env plugin', () => {
+  let ctx: Context
+  let tool: ToolDefinition | undefined
+  let sections: string[]
+  let worlds: FakeWorld[]
+  let places: Map<Agent, Place>
+  let requested: { width: number; height: number }[]
+  let withImages = true
+  let live: Agent[] = []
+  let routed = true
+  let modalities = ['text', 'image']
+  let sizes = true
+  const clock = createFakeClock(new Date('2026-12-04T08:00:00.000Z'))
+
+  function agentOf(id: string, place: Place | null = { environmentId: env('env-a'), isolation: 'container' }): Agent {
+    const agent = fakeOf<Agent>({
+      id: sid(id), ctx: new Context(),
+      session: { requestHeader: () => routed ? { config: { provider: 'p', model: 'm' } } : undefined },
+      options: { provider: 'q', model: 'n' },
+    })
+    live.push(agent)
+    if (place !== null) places.set(agent, place)
+    return agent
+  }
+
+  function execute(agent: Agent | undefined, args: unknown): Promise<unknown> {
+    if (tool === undefined) throw new Error('tool not registered')
+    return Promise.resolve(tool.execute(args, fakeOf<ToolRunContext>({ agent, signal: new AbortController().signal })))
+  }
+
+  async function mount(config: Partial<Config> = {}, bare = false): Promise<void> {
+    ctx.provide('agents', fakeOf<Context['agents']>({ get: (value: SessionId) => live.find(candidate => candidate.id === value) }))
+    ctx.provide('environments', fakeOf<Context['environments']>({}))
+    ctx.provide('remoteHelper', fakeOf<Context['remoteHelper']>({}))
+    ctx.provide('environmentBindings', fakeOf<Context['environmentBindings']>({
+      current: (agent: Agent) => {
+        const place = places.get(agent)
+        return place === undefined ? undefined : fakeOf<EnvironmentBinding>({ data: { ...place, workspacePath: '/work' } })
+      },
+    }))
+    ctx.provide('tools', fakeOf<Context['tools']>({ register: (definition: ToolDefinition) => { tool = definition; return () => { tool = undefined } } }))
+    ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({
+      getSectionOrder: () => 1,
+      section: (section: { text: () => string }) => { sections.push(section.text()); return () => {} },
+    }))
+    if (withImages) {
+      ctx.provide('attachments', fakeOf<Context['attachments']>({
+        saveImages: () => Promise.resolve([fakeOf<ImageAttachmentRef>(
+          sizes ? { width: 800, height: 600, originalDimensions: { width: 800, height: 600 } } : { width: 800, height: 600 },
+        )]),
+        readImageRequest: (_ref: unknown, target: { maxWidth?: number }) => {
+          requested.push({ width: target.maxWidth ?? 0, height: 0 })
+          return Promise.resolve({ mediaType: 'image/png', data: pngHeader(400, 300), width: 400, height: 300 })
+        },
+      }))
+      ctx.provide('llm', fakeOf<Context['llm']>({
+        resolveModelInfo: () => Promise.resolve({ inputModalities: modalities }),
+        imageRequestTarget: () => ({ maxWidth: 400 }),
+      }))
+    }
+    await ctx.plugin(ComputerUseRegistry)
+    await ctx.plugin(createComputerEnvironmentPlugin(bare ? {} : {
+      clock,
+      worlds: () => {
+        const world = fakeWorld('/work')
+        world.respond = (argv) => {
+          if (argv[0] === 'import') return { stdout: pngHeader(800, 600) }
+          if (argv[0] === 'python3') return { stdout: JSON.stringify(argv[3] === 'apps' ? { apps: [{ pid: 4, name: 'Files' }] } : { elements: [], truncated: false }) }
+          if (argv[0] === 'xdotool' && argv[1] === 'getwindowgeometry') return { stdout: 'X=0\nY=0\nWIDTH=800\nHEIGHT=600\n' }
+          return {}
+        }
+        worlds.push(world)
+        return Promise.resolve(world.world)
+      },
+    }), Config({ pollIntervalMs: 1, startTimeoutMs: 2000, idleStopMs: 600_000, ...config }))
+  }
+
+  beforeEach(() => {
+    ctx = new Context()
+    tool = undefined
+    sections = []
+    worlds = []
+    places = new Map()
+    live = []
+    requested = []
+    withImages = true
+    routed = true
+    modalities = ['text', 'image']
+    sizes = true
+  })
+  afterEach(async () => {
+    await ctx.fiber.dispose()
+  })
+
+  it('registers the provider, the cua tool, and prompt guidance', async () => {
+    await mount()
+    expect(ctx.computerUse.providerName).toBe('dsh-computer-use-env')
+    expect(tool?.name).toBe('cua')
+    expect(tool?.description).toContain('inside the Agent')
+    expect(sections[0]).toContain('runs inside your bound environment')
+    expect(ComputerEnvironment.name).toBe('experimental-computer-use-env')
+    expect(worlds).toHaveLength(0)
+  })
+
+  it('adds PTC initialization to the guidance in a persistent REPL', async () => {
+    ctx.provide('ptcRuntime', fakeOf<Context['ptcRuntime']>({ programFormat: 'repl' }))
+    await mount()
+    expect(sections[0]).toContain('connectCua(() => tools.cua')
+  })
+
+  it('refuses a second provider and invalid configuration before registering', async () => {
+    await mount()
+    expect(() => ctx.computerUse.register(ComputerUseProviderName('another'))).toThrow('already registered')
+    const bare = new Context()
+    expect(() => { createComputerEnvironmentPlugin({ clock }).apply(bare, Config({ runtimeDir: 'relative' })) }).toThrow('runtimeDir')
+    expect(() => { ComputerEnvironment.apply(bare, Config({ displayName: 'x' })) }).toThrow('displayName')
+  })
+
+  it('starts the desktop on the first call and serves the Agent', async () => {
+    await mount()
+    const agent = agentOf('alice')
+    expect(worlds).toHaveLength(0)
+    expect(await execute(agent, { method: 'listApps', params: {} })).toEqual([{ pid: 4, name: 'Files' }])
+    expect(worlds).toHaveLength(1)
+    expect(worlds[0]?.commands()[0]).toBe('mkdir -p /tmp/cantilune-desktop')
+  })
+
+  it('refuses Agents without an environment and Agents bound to the Host', async () => {
+    await mount()
+    await expect(execute(agentOf('loose', null), { method: 'listApps', params: {} })).rejects.toMatchObject({ code: 'COMPUTER_ENV_NOT_BOUND' })
+    await expect(execute(agentOf('host', { environmentId: env('host'), isolation: 'same-world' }), { method: 'listApps', params: {} }))
+      .rejects.toMatchObject({ code: 'COMPUTER_ENV_UNSUPPORTED' })
+    await expect(execute(undefined, { method: 'listApps', params: {} })).rejects.toThrow('agent-owned')
+    expect(worlds).toHaveLength(0)
+  })
+
+  it('defaults to the system clock and the leased world opener', async () => {
+    await mount({}, true)
+    await expect(execute(agentOf('loose', null), { method: 'listApps', params: {} })).rejects.toMatchObject({ code: 'COMPUTER_ENV_NOT_BOUND' })
+  })
+
+  it('rejects malformed requests', async () => {
+    await mount()
+    await expect(execute(agentOf('alice'), { method: 'nope', params: {} })).rejects.toThrow()
+    expect(() => parseRequest({ method: 'getApp', params: {} })).toThrow()
+  })
+
+  it('forgets application handles when the Agent changes environment', async () => {
+    await mount()
+    const agent = agentOf('alice')
+    const app = await execute(agent, { method: 'getApp', params: { selector: 'Files' } }) as { appHandle: string }
+    expect(app.appHandle).toBe('app:1:4')
+    ctx.emit('environment/changed', sid('nobody'), { reason: 'command', previous: undefined as never })
+    await execute(agent, { method: 'listWindows', params: { appHandle: app.appHandle } })
+    ctx.emit('environment/changed', agent.id, { reason: 'command', previous: undefined as never })
+    await execute(agent, { method: 'getState', params: { appHandle: app.appHandle } }).then(() => {}, () => {})
+    await expect(execute(agent, { method: 'click', params: { appHandle: app.appHandle, snapshotId: 'snapshot-1', elementIndex: 0 } })).rejects.toMatchObject({ code: 'STALE_SNAPSHOT' })
+  })
+
+  it('returns screenshots resized for the model with an attachment', async () => {
+    await mount()
+    const agent = agentOf('alice')
+    const app = await execute(agent, { method: 'getApp', params: { selector: 'Files' } }) as { appHandle: string }
+    const shot = await execute(agent, { method: 'screenshot', params: { appHandle: app.appHandle, windowId: 5 } }) as Record<string, unknown>
+    expect(shot).toMatchObject({ pixelWidth: 400, pixelHeight: 300, coordinateSpace: 'screenshot-pixels', mimeType: 'image/png', windowId: 5 })
+    expect(requested).toEqual([{ width: 400, height: 0 }])
+    const blocks = tool?.output.render?.({ method: 'screenshot' }, shot as never)
+    expect(blocks?.map(block => block.type)).toEqual(['text', 'image'])
+    expect(JSON.stringify(blocks?.[0])).not.toContain('"data"')
+    expect(tool?.output.render?.({ method: 'listApps' }, [] as never)).toEqual([{ type: 'text', text: '[]' }])
+  })
+
+  it('rejects a screenshot whose pixels disagree with the decoded image', async () => {
+    await mount()
+    const agent = agentOf('alice')
+    const app = await execute(agent, { method: 'getApp', params: { selector: 'Files' } }) as { appHandle: string }
+    const world = worlds[0]
+    if (world === undefined) throw new Error('no world')
+    const previous = world.respond
+    world.respond = argv => argv[0] === 'import' ? { stdout: pngHeader(10, 10) } : previous(argv)
+    await expect(execute(agent, { method: 'screenshot', params: { appHandle: app.appHandle, windowId: 5 } })).rejects.toMatchObject({ code: 'NATIVE_PROTOCOL' })
+  })
+
+  it('falls back to the Agent options for the route and accepts an image without original dimensions', async () => {
+    routed = false
+    sizes = false
+    await mount()
+    const agent = agentOf('alice')
+    const app = await execute(agent, { method: 'getApp', params: { selector: 'Files' } }) as { appHandle: string }
+    expect(await execute(agent, { method: 'screenshot', params: { appHandle: app.appHandle, windowId: 5 } })).toMatchObject({ pixelWidth: 400 })
+  })
+
+  it('refuses a model that does not declare image input', async () => {
+    modalities = ['text']
+    await mount()
+    const agent = agentOf('alice')
+    const app = await execute(agent, { method: 'getApp', params: { selector: 'Files' } }) as { appHandle: string }
+    await expect(execute(agent, { method: 'screenshot', params: { appHandle: app.appHandle, windowId: 5 } })).rejects.toThrow('declare image input')
+  })
+
+  it('refuses screenshots without an image-capable route', async () => {
+    withImages = false
+    await mount()
+    const agent = agentOf('alice')
+    const app = await execute(agent, { method: 'getApp', params: { selector: 'Files' } }) as { appHandle: string }
+    await expect(execute(agent, { method: 'screenshot', params: { appHandle: app.appHandle, windowId: 5 } })).rejects.toMatchObject({ code: 'SCREENSHOT_UNAVAILABLE' })
+  })
+
+  it('reports a desktop that does not stop cleanly through the logger', async () => {
+    await mount()
+    const warn = vi.spyOn(ctx.logger, 'warn')
+    await execute(agentOf('alice'), { method: 'listApps', params: {} })
+    const world = worlds[0]
+    if (world === undefined) throw new Error('no world')
+    world.world.close = () => Promise.reject(new Error('lease release failed'))
+    await ctx.fiber.dispose()
+    expect(warn).toHaveBeenCalledWith('An environment desktop did not stop cleanly.', expect.anything())
+  })
+
+  it('stops the desktop and releases the world when the plugin is disposed', async () => {
+    await mount()
+    await execute(agentOf('alice'), { method: 'listApps', params: {} })
+    await ctx.fiber.dispose()
+    expect(worlds[0]?.closed).toBe(1)
+    expect(worlds[0]?.started.filter(entry => entry.argv[0] === 'Xvfb').every(entry => entry.terminated)).toBe(true)
+    expect(ctx.computerUse).toBeUndefined()
+  })
+})

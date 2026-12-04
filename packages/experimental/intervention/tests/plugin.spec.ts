@@ -124,7 +124,8 @@ describe('intervention plugin composition', () => {
     const h = await boot()
     await h.plugin.dispose()
     const send = vi.fn<ChannelService['send']>(() => Promise.resolve({ status: 'sent', route: 'routine', messageId: 'm1' }))
-    h.ctx.provide('channels', { send } as ChannelService)
+    const channels: Partial<ChannelService> = { send }
+    h.ctx.provide('channels', channels as ChannelService)
     await h.ctx.plugin(createInterventionPlugin({ clock: h.clock }), Config({ channelThreads: ['thread-1'] }))
     const result = await call(h.ctx, { ...strong, urgency: 1, value: 1, confidence: 1 }, h.agent)
     expect((JSON.parse(text(result)) as { routes: string[] }).routes).toEqual(['inbox', 'channel:thread-1'])

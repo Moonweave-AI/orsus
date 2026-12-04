@@ -28,12 +28,13 @@ export type WorldOpener = (request: WorldRequest) => Promise<BrowserWorld>
 /**
  * Build the opener that leases the environment and mounts a remote-helper subprocess runtime over its connection.
  * @param ctx - Host context supplying environments and the remote-helper registry.
+ * @param label - names the lease and connection of this consumer; defaults to the browser runtime's.
  * @returns the opener.
  */
-export function leasedWorldOpener(ctx: Context): WorldOpener {
+export function leasedWorldOpener(ctx: Context, label = 'browser'): WorldOpener {
   let sequence = 0
   return async ({ environmentId, workspace, signal }) => {
-    const lease = await ctx.environments.lease(environmentId, { id: `browser:${environmentId}`, kind: 'system', priority: 'work' }, signal)
+    const lease = await ctx.environments.lease(environmentId, { id: `${label}:${environmentId}`, kind: 'system', priority: 'work' }, signal)
     const { connection } = lease
     if (connection.kind !== 'remote-helper') {
       await lease.release()
@@ -42,7 +43,7 @@ export function leasedWorldOpener(ctx: Context): WorldOpener {
         'BROWSER_ENV_UNSUPPORTED',
       )
     }
-    const name = `browser-use-env:${environmentId}:${++sequence}`
+    const name = `${label}-use-env:${environmentId}:${++sequence}`
     const unregister = ctx.remoteHelper.registerConnection(name, connection.connection)
     const realm = ctx.isolate('subprocess')
     const fiber = realm.plugin(RemoteHelperSubprocessRuntime, { connection: name })

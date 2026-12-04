@@ -39,7 +39,7 @@ describe.skipIf(!dockerAvailable())('browser environment in a container', () => 
     docker('exec', '-u', 'root', containerName, 'sh', '-c', 'mkdir -p /etc/chromium/policies/managed && chown chrome /etc/chromium/policies/managed')
     docker('cp', FIXTURE, `${containerName}:/tmp/fixture-server.mjs`)
     docker('exec', '-d', containerName, 'node', '/tmp/fixture-server.mjs', String(FIXTURE_PORT))
-    const runtime = dockerExecRuntime(containerName, 'chromium-browser')
+    const runtime = dockerExecRuntime(containerName, argv => argv[0] === 'chromium-browser' ? ['pkill', '-TERM', '-f', 'remote-debugging-port'] : undefined)
     ctx = new Context()
     ctx.provide('agents', fakeOf<Context['agents']>({ get: (id: SessionId) => agents.get(id) }))
     ctx.provide('environments', fakeOf<Context['environments']>({}))
