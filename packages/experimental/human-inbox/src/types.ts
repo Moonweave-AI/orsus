@@ -10,9 +10,11 @@ import type { MemberRef, PrincipalId } from '@moonweaveai/dsh-experimental-resid
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { ToolCallId } from '@moonweaveai/dsh-llm/brand'
 import type { AskUserQuestionAnswer } from '@moonweaveai/dsh-user-questions/types'
+import type { AuditStreamService } from './audit-stream-types.ts'
 
 export type { MemberRef, PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
 export type { FactId } from '@moonweaveai/dsh-experimental-memory/types'
+export * from './audit-stream-types.ts'
 
 /** Identifies one inbox item. */
 export type InboxItemId = Branded<'InboxItemId'>
@@ -743,6 +745,12 @@ export interface HumanInboxService {
    * @returns every entry for the item; empty when it has none.
    */
   audit(id: InboxItemId): readonly InboxAuditEntry[]
+
+  /**
+   * Append-only stream of approvals, egress decisions, capability installs, environment lifecycle, takeovers, and
+   * control operations. Providers that predate the stream omit it; a consumer that must audit fails closed without it.
+   */
+  readonly auditStream?: AuditStreamService | undefined
 
   /**
    * Observe committed posts, decisions, reopens, and expirations. Verify recipient access before forwarding a change.

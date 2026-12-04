@@ -1,0 +1,237 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { MemoryStorageMedia, createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { brandString } from '@moonweaveai/dsh-brand'
+import type { ToolCallId } from '@moonweaveai/dsh-llm'
+import { SessionId } from '@moonweaveai/dsh-session'
+import {
+  AuditStreamInvalid, AuditStreamRewriteRefused, InboxClosed, argumentsHashOf, auditKey, inboxItemDomainSpec,
+  type AuditStreamService, type NewAuditStreamRecord, type ToolSuspension,
+} from '../src/index.ts'
+import { alice, bootAuditInbox, scout, type AuditHarness } from './audit-harness.ts'
+
+const contexts: Context[] = []
+const clockTime = 0
+
+async function boot(media = new MemoryStorageMedia(), config: Parameters<typeof bootAuditInbox>[2] = {}): Promise<AuditHarness> {
+  const harness = await bootAuditInbox(media, createFakeClock(new Date(clockTime || '2026-12-04T09:00:00.000Z')), config)
+  contexts.push(harness.ctx)
+  return harness
+}
+
+afterEach(async () => {
+  for (const ctx of contexts.splice(0).reverse()) await ctx.fiber.dispose()
+})
+
+function streamOf(harness: AuditHarness): AuditStreamService {
+  const { auditStream } = harness.ctx.humanInbox
+  if (auditStream === undefined) throw new Error('the inbox has no audit stream')
+  return auditStream
+}
+
+const control = (overrides: Partial<NewAuditStreamRecord> = {}): NewAuditStreamRecord => ({
+  kind: 'environment-control',
+  actor: { kind: 'system', source: 'watchdog' },
+  subject: 'env-1',
+  summary: 'suspend requested',
+  detail: { operation: 'suspend', requestedBy: 'watchdog', reason: 'cpu above limit' },
+  ...overrides,
+})
+
+describe('append and read', () => {
+  it('stores records in order with a sequence and timestamp the inbox assigns', async () => {
+    const h = await boot()
+    const stream = streamOf(h)
+    const first = await stream.append(control())
+    await h.clock.advance(1000)
+    const second = await stream.append({ kind: 'capability-install', actor: alice, subject: 'cap-1', summary: 'installed cap-1' })
+    expect([first.seq, second.seq]).toEqual([1, 2])
+    expect(second.at - first.at).toBe(1000)
+    expect(second.detail).toEqual({})
+    expect(stream.read().map(record => record.kind)).toEqual(['environment-control', 'capability-install'])
+  })
+
+  it('stores a takeover as separate start and end records, the end carrying the summary', async () => {
+    const h = await boot()
+    const stream = streamOf(h)
+    const takeover = (phase: 'started' | 'ended', summary: string): NewAuditStreamRecord => ({
+      kind: 'environment-takeover', actor: alice, subject: 'env-1', summary, detail: { phase, takeoverId: 't1' },
+    })
+    await stream.append(takeover('started', 'alice took over env-1'))
+    await h.clock.advance(60_000)
+    await stream.append(takeover('ended', 'alice finished: rotated the browser profile'))
+    const records = stream.read({ kind: 'environment-takeover', subject: 'env-1' })
+    expect(records.map(record => [record.detail['phase'], record.actor])).toEqual([['started', alice], ['ended', alice]])
+    expect(records[1]?.summary).toBe('alice finished: rotated the browser profile')
+    expect(records[1]!.at - records[0]!.at).toBe(60_000)
+  })
+
+  it('filters by kind, subject, and resume point and applies the configured page size', async () => {
+    const h = await boot(new MemoryStorageMedia(), { auditPageSize: 2 })
+    const stream = streamOf(h)
+    for (const subject of ['a', 'b', 'a']) await stream.append(control({ subject }))
+    await stream.append({ kind: 'capability-install', actor: alice, subject: 'a', summary: 'installed' })
+    expect(stream.read().map(record => record.seq)).toEqual([1, 2])
+    expect(stream.read({ limit: 10, subject: 'a' }).map(record => record.seq)).toEqual([1, 3, 4])
+    expect(stream.read({ limit: 10, kind: 'capability-install' }).map(record => record.seq)).toEqual([4])
+    expect(stream.read({ afterSeq: 2 }).map(record => record.seq)).toEqual([3, 4])
+  })
+
+  it('returns detached copies', async () => {
+    const h = await boot()
+    const stream = streamOf(h)
+    const input = control()
+    const stored = await stream.append(input)
+    Reflect.set(input.detail ?? {}, 'reason', 'changed')
+    Reflect.set(stored.detail, 'reason', 'changed')
+    expect(stream.read()[0]?.detail['reason']).toBe('cpu above limit')
+  })
+
+  it('offers no update or delete operation', async () => {
+    const stream = streamOf(await boot())
+    expect(Object.keys(stream).sort()).toEqual(['append', 'read'])
+  })
+
+  it('refuses an append once the inbox is closed', async () => {
+    const h = await boot()
+    const stream = streamOf(h)
+    await h.ctx.fiber.dispose()
+    await expect(stream.append(control())).rejects.toBeInstanceOf(InboxClosed)
+  })
+})
+
+describe('refusals', () => {
+  it.each<[string, NewAuditStreamRecord]>([
+    ['a blank summary', control({ summary: '  ' })],
+    ['a long subject', control({ subject: 'x'.repeat(257) })],
+    ['a long detail text', control({ detail: { operation: 'x'.repeat(2001), requestedBy: 'w', reason: 'r' } })],
+    ['a Host path in the summary', control({ summary: 'wrote /Users/someone/project/file.txt' })],
+    ['a Windows path in a detail', control({ detail: { operation: 'suspend', requestedBy: 'w', reason: 'at C:\\Users\\x' } })],
+    ['a bearer token', control({ summary: 'sent Authorization: Bearer abcdefghijklmnop' })],
+    ['a provider key', control({ summary: 'key sk-abcdefghijklmnopqrstuv' })],
+    ['a secret-named detail field', control({ detail: { operation: 'suspend', requestedBy: 'w', reason: 'r', apiKey: 'x' } })],
+    ['an empty detail name', control({ detail: { operation: 'suspend', requestedBy: 'w', reason: 'r', '': 'x' } })],
+    ['a nonfinite number', control({ detail: { operation: 'suspend', requestedBy: 'w', reason: 'r', cpu: Number.NaN } })],
+    ['too many detail fields', control({
+      detail: Object.fromEntries(Array.from({ length: 33 }, (_, index) => [`f${index}`, index])),
+    })],
+    ['a control record without a reason', control({ detail: { operation: 'suspend', requestedBy: 'watchdog' } })],
+    ['a takeover without a phase', { ...control(), kind: 'environment-takeover', detail: { takeoverId: 't1' } }],
+    ['a takeover with an unknown phase', { ...control(), kind: 'environment-takeover', detail: { phase: 'paused', takeoverId: 't1' } }],
+    ['a takeover without an id', { ...control(), kind: 'environment-takeover', detail: { phase: 'started' } }],
+  ])('rejects %s and stores nothing', async (_label, record) => {
+    const h = await boot()
+    const stream = streamOf(h)
+    await expect(stream.append(record)).rejects.toBeInstanceOf(AuditStreamInvalid)
+    expect(stream.read()).toEqual([])
+    expect(h.media.records('inbox_item', 'audit_stream')).toEqual({})
+  })
+
+  it('never repeats a refused value in the error', async () => {
+    const stream = streamOf(await boot())
+    const error = await stream.append(control({ summary: 'Bearer abcdefghijklmnop' })).catch((e: unknown) => e)
+    expect(String(error)).not.toContain('abcdefghijklmnop')
+  })
+
+  it('refuses an append whose sequence slot is already occupied and stores nothing', async () => {
+    const media = new MemoryStorageMedia()
+    const first = await boot(media)
+    await streamOf(first).append(control())
+    await first.ctx.fiber.dispose()
+    const offline = new Context()
+    contexts.push(offline)
+    await mountMemoryStorageDomain(offline, { media })
+    const tampered = await offline.storageDomain.open(inboxItemDomainSpec)
+    const existing = tampered.table('audit_stream').get(auditKey(1))
+    await tampered.table('audit_stream').delete(auditKey(1))
+    await tampered.table('audit_stream').put(auditKey(2), { ...existing!, seq: 2 })
+    await tampered.close()
+
+    const second = await boot(media)
+    await expect(streamOf(second).append(control())).rejects.toBeInstanceOf(AuditStreamRewriteRefused)
+    expect(Object.keys(media.records('inbox_item', 'audit_stream'))).toEqual([auditKey(2)])
+  })
+
+  it('stores nothing after a failed write and continues the sequence', async () => {
+    const h = await boot()
+    const stream = streamOf(h)
+    h.media.failNextWrites(1)
+    await expect(stream.append(control())).rejects.toThrow('injected write failure')
+    expect(stream.read()).toEqual([])
+    await expect(stream.append(control())).resolves.toMatchObject({ seq: 1 })
+  })
+})
+
+describe('restart ordering', () => {
+  it('continues the sequence and keeps the order after a Host restart', async () => {
+    const media = new MemoryStorageMedia()
+    const before = await boot(media)
+    for (const subject of ['a', 'b', 'c']) await streamOf(before).append(control({ subject }))
+    await before.ctx.fiber.dispose()
+
+    const after = await boot(media)
+    const stream = streamOf(after)
+    expect(stream.read().map(record => record.subject)).toEqual(['a', 'b', 'c'])
+    const next = await stream.append(control({ subject: 'd' }))
+    expect(next.seq).toBe(4)
+    const all = stream.read()
+    expect(all.map(record => record.seq)).toEqual([1, 2, 3, 4])
+    expect(all.map(record => record.at)).toEqual([...all.map(record => record.at)].sort((left, right) => left - right))
+  })
+
+  it('numbers concurrent appends without gaps or duplicates', async () => {
+    const h = await boot()
+    const stream = streamOf(h)
+    const stored = await Promise.all(Array.from({ length: 20 }, (_, index) => stream.append(control({ subject: `s${index}` }))))
+    expect(stored.map(record => record.seq)).toEqual(Array.from({ length: 20 }, (_, index) => index + 1))
+    expect(stream.read({ limit: 100 }).map(record => record.subject)).toEqual(stored.map(record => record.subject))
+  })
+})
+
+describe('approvals', () => {
+  const sessionId = SessionId('sess-1')
+  const args = '{"action":"restore"}'
+  const suspension = (overrides: Partial<ToolSuspension['call']> = {}): ToolSuspension => ({
+    item: { kind: 'approval', to: ['alice'], from: scout, title: 'Approve restore', body: 'Restore the snapshot.', section: 'environment-change' },
+    activationId: 'act-1',
+    call: { sessionId, toolName: 'environment', arguments: args, callId: brandString<ToolCallId>('call-1'), pluginId: 'environment', ...overrides },
+  })
+
+  it('records the request, the decision with its scope, and the continuation admission without item text or arguments', async () => {
+    const h = await boot()
+    const { humanInbox } = h.ctx
+    const item = await humanInbox.suspendToolCall!(suspension())
+    await h.clock.advance(1000)
+    await humanInbox.decide(item.id, 'approved', alice, 'ok', undefined, 'once')
+    await humanInbox.consumeContinuation!({ sessionId, toolName: 'environment', argumentsHash: argumentsHashOf(args) })
+    const records = streamOf(h).read({ kind: 'approval' })
+    expect(records.map(record => record.summary)).toEqual([
+      'approval requested for environment in section environment-change',
+      'approval approved for environment in section environment-change',
+      'approval continuation admitted for environment in section environment-change',
+    ])
+    expect(records.map(record => record.actor)).toEqual([scout, alice, { kind: 'system', source: 'continuation' }])
+    expect(records[1]?.detail).toMatchObject({ itemId: item.id, action: 'approved', scope: 'once', continuation: true, activationId: 'act-1' })
+    const text = JSON.stringify(records)
+    expect(text).not.toContain('Restore the snapshot')
+    expect(text).not.toContain('restore"')
+  })
+
+  it('records rejections, expiries, and Session-settled approvals, and ignores items that are not approvals', async () => {
+    const h = await boot()
+    const { humanInbox } = h.ctx
+    const plain = await humanInbox.post({ kind: 'approval', to: ['alice'], from: scout, title: 'Plain', body: 'Plain approval.' })
+    await humanInbox.decide(plain.id, 'rejected', alice)
+    const expiring = await humanInbox.post({
+      kind: 'approval', to: ['alice'], from: scout, title: 'Soon', body: 'Expires.', expiresAt: h.clock.now().getTime() + 2000,
+    })
+    await humanInbox.post({ kind: 'draft', to: ['alice'], from: scout, title: 'Draft', body: 'Not an approval.' })
+    await h.clock.advance(60_000)
+    const records = streamOf(h).read({ limit: 100 })
+    expect(records.map(record => [record.subject, record.detail['action']])).toEqual([
+      [plain.id, 'posted'], [plain.id, 'rejected'], [expiring.id, 'posted'], [expiring.id, 'expired'],
+    ])
+    expect(records[0]?.detail).not.toHaveProperty('toolName')
+    expect(records[0]?.detail).not.toHaveProperty('continuation')
+  })
+})

@@ -13,6 +13,8 @@ import {
   INBOX_AUDIT_ACTIONS, INBOX_DECISION_SCOPES, INBOX_DECISIONS, INBOX_ITEM_KINDS, INBOX_ITEM_STATES, INBOX_RISK_LEVELS,
   INBOX_RISK_MODES, InboxItemId,
 } from './types.ts'
+import { AUDIT_STREAM_KINDS } from './audit-stream-types.ts'
+import type { AuditStreamRecord } from './audit-stream-types.ts'
 import type { InboxAuditEntry, HumanInboxItem } from './types.ts'
 
 const epochMs = z.number().int().nonnegative()
@@ -123,7 +125,21 @@ export const inboxAuditEntrySchema: z.ZodType<InboxAuditEntry> = z.object({
   scope: z.enum(INBOX_DECISION_SCOPES).optional(),
 })
 
-/** Atomic storage domain for items keyed by id and audit entries keyed by zero-padded sequence. */
+/** Schema of a stored {@link AuditStreamRecord}. */
+export const auditStreamRecordSchema: z.ZodType<AuditStreamRecord> = z.object({
+  seq: z.number().int().positive(),
+  at: epochMs,
+  kind: z.enum(AUDIT_STREAM_KINDS),
+  actor: z.union([memberRefSchema, z.object({ kind: z.literal('system'), source: z.string().min(1).optional() })]),
+  subject: z.string().min(1),
+  summary: z.string().min(1),
+  detail: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
+})
+
+/**
+ * Atomic storage domain for items keyed by id, item audit entries and audit stream records keyed by zero-padded sequence.
+ * A stream record of an approval commits in the transaction that changes the item.
+ */
 export const inboxItemDomainSpec = defineDomain({
   name: 'inbox_item',
   version: 1,
@@ -131,6 +147,7 @@ export const inboxItemDomainSpec = defineDomain({
   tables: {
     items: domainTable<InboxItemId, HumanInboxItem>(inboxItemSchema),
     inbox_audit: domainTable<string, InboxAuditEntry>(inboxAuditEntrySchema),
+    audit_stream: domainTable<string, AuditStreamRecord>(auditStreamRecordSchema),
   },
 })
 
