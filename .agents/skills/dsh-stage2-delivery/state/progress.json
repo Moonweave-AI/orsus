@@ -406,6 +406,29 @@
     "3 darwin-only apple-news cache tests time out in the agent sandbox; run on the owner Mac"
    ],
    "decision": "Lead: later phases start on local evidence; owner may veto in decisions.md"
+  },
+  "G-S1": {
+   "status": "running",
+   "started": "2026-12-04",
+   "worktree": "s2-gate-S1",
+   "verification": "build:artifacts, build:check, lint, duplication, doc-sync, environment and MCP package tests with coverage",
+   "reviews": {
+    "wave1": [
+     "S1-8",
+     "S1-9",
+     "S1-12",
+     "S1-13"
+    ],
+    "wave2": [
+     "S1-7",
+     "S1-11",
+     "S1-14",
+     "S1-15",
+     "S1-1..S1-6 earlier-findings check (opus)"
+    ],
+    "S1-10": "accepted on D12 re-review 3"
+   },
+   "notes": "X3 browser and virtual desktop parts depend on S2-1 and S2-3; ADV-15 to ADV-18 belong to S8-3; Linux CI is replaced by Docker Linux runs until the owner allows CI spend"
   }
  },
  "defects": [
