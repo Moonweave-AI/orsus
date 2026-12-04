@@ -107,6 +107,8 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 
 领域包把套件放在 `eval/manifest.json` 和 `eval/tasks.json` 中，并导出一个调用 `loadPackSuite({ manifest, grade })` 的套件模块。清单给出套件、镜像、预设、阈值（`minPassRate`、`maxCostUsd`）以及单个任务的成本上限。`evaluatePack(ctx.bench, suite)` 运行已注册的套件，并返回该运行和由 `checkThresholds` 给出的结论；未完成、低于 `minPassRate` 或成本高于 `maxCostUsd` 的运行不通过。`exactAnswerGrade` 是面向带 `expected` 答案的任务的现成评分器。完整的领域包布局见[编写领域包](../../../docs/cookbook/writing-a-domain-pack.zh.md)。
 
+<a id="proactive-evaluation"></a>
+
 ### 主动性评测
 
 三类套件度量驻留智能体何时应当打断其人类。它们对 `notify-now`、`digest` 和 `silent` 三种决定评分：`notify-now` 的精确率与召回率、混淆矩阵，以及退出标准 X7 是否成立（精确率至少 0.8，召回率至少 0.6）。

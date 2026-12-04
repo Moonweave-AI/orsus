@@ -107,6 +107,8 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 
 A domain pack keeps its suite in `eval/manifest.json` and `eval/tasks.json` and exports a suite module that calls `loadPackSuite({ manifest, grade })`. The manifest names the suite, image, preset, thresholds (`minPassRate`, `maxCostUsd`), and the upper-bound cost of one task. `evaluatePack(ctx.bench, suite)` runs the registered suite and returns the run with a verdict from `checkThresholds`; a run that did not complete, fell below `minPassRate`, or cost more than `maxCostUsd` fails. `exactAnswerGrade` is a ready grader for tasks with an `expected` answer. [Writing a domain pack](../../../docs/cookbook/writing-a-domain-pack.md) describes the full pack layout.
 
+<a id="proactive-evaluation"></a>
+
 ### Proactive evaluation
 
 Three suite families measure when a resident should interrupt its human. They score `notify-now`, `digest`, and `silent` decisions: precision and recall of `notify-now`, a confusion matrix, and whether exit criterion X7 holds (precision at least 0.8 and recall at least 0.6).
