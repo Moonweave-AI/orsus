@@ -83,7 +83,7 @@ function makeSpec(overrides: Partial<EnvironmentSpec> = {}): EnvironmentSpec {
     isolation: 'vm',
     image: TEST_IMAGE,
     volumes: [{ name: 'workspace', mountPath: '/workspace', readOnly: false }],
-    network: { posture: 'balanced' },
+    network: { posture: 'disabled' },
     resources: { cpus: 2, memoryMiB: 1024, gpus: 0 },
     idleSuspendMinutes: IDLE_MINUTES,
     destroyAfterDays: 30,
@@ -214,6 +214,7 @@ describe('apple-container provider through ctx.environments', () => {
     await ctx.plugin(createEnvironmentPlugin({ clock }), EnvironmentConfig({
       providers: ['apple-container'],
       defaultImage: TEST_IMAGE,
+      defaultEgressPosture: 'disabled',
       idleSuspendMinutes: IDLE_MINUTES,
     }))
     await ctx.plugin(
@@ -256,6 +257,7 @@ describe('apple-container provider through ctx.environments', () => {
     await ctx.plugin(createEnvironmentPlugin({ clock }), EnvironmentConfig({
       providers: ['apple-container'],
       defaultImage: TEST_IMAGE,
+      defaultEgressPosture: 'disabled',
     }))
     await ctx.plugin(
       { name, inject, Config, apply },
@@ -519,6 +521,15 @@ describe('apple-container provider through ctx.environments', () => {
       provider.create(makeSpec({ resources: { cpus: 2, memoryMiB: 1024, gpus: 1 } }), EnvironmentId('env_gpu')),
       'ENVIRONMENT_UNSUPPORTED_OPERATION',
     )
+    for (const posture of ['balanced', 'strict'] as const) {
+      const refused = await expectCode(
+        provider.create(makeSpec({ network: { posture } }), EnvironmentId(`env_net_${posture}`)),
+        'ENVIRONMENT_UNSUPPORTED_OPERATION',
+      )
+      expect(refused.message).toContain('offline-only')
+      expect(refused.message).toContain(posture)
+    }
+    expect(fakeCli.calls.some(call => call[0] === 'create')).toBe(false)
     await expectCode(
       provider.create(makeSpec({ image: ImageRef('cantilune/env-core:latest') }), EnvironmentId('env_unpinned')),
       'IMAGE_NOT_PINNED',
@@ -587,6 +598,14 @@ describe('apple-container provider through ctx.environments', () => {
     await gated.connection.dispose()
     await expectCode(gated.connection.request('echo', {}, z.unknown()), 'ENVIRONMENT_INVALID_STATE')
     await provider.stop(created.instanceId)
+
+    // Reconfigure refuses networked postures before touching the container.
+    const callsBeforeRefusal = fakeCli.calls.length
+    await expectCode(
+      provider.reconfigure(created.instanceId, makeSpec({ network: { posture: 'strict' } })),
+      'ENVIRONMENT_UNSUPPORTED_OPERATION',
+    )
+    expect(fakeCli.calls).toHaveLength(callsBeforeRefusal)
 
     // Reconfigure delete and recreate failures surface ENVIRONMENT_PROVIDER_UNAVAILABLE.
     fakeCli.deleteResult = { exitCode: 1, stderr: 'delete failed during reconfigure' }

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-向 `ctx.environments` 注册 `apple-container` 提供方（`isolation: 'vm'`）。每个容器通过 `container` CLI 在 Apple 芯片的 macOS 26 及以上系统运行于独立的 Linux 微虚拟机中，挂载均为显式声明且绝不默认包含宿主机主目录。`connect()` 在可用时返回经 `vsock` 连接的 `remote-helper` 连接，否则回退到 `exec-stdio`，并将数据流置于每个实例私有的 `/run/cantilune-helper` 套接字目录中。
+向 `ctx.environments` 注册 `apple-container` 提供方（`isolation: 'vm'`）。每个容器通过 `container` CLI 在 Apple 芯片的 macOS 26 及以上系统运行于独立的 Linux 微虚拟机中，挂载均为显式声明且绝不默认包含宿主机主目录。环境仅支持离线：每个虚拟机都以 `--network none` 创建，`balanced` 或 `strict` 出站姿态会被拒绝。`connect()` 在可用时返回经 `vsock` 连接的 `remote-helper` 连接，否则回退到 `exec-stdio`，并将数据流置于每个实例私有的 `/run/cantilune-helper` 套接字目录中。
 
 ## 目录
 
@@ -51,7 +51,6 @@ kind: "package-reference"
 | `helperLaunch` | `{ kind: 'executable' }` | `{ kind: 'executable' }` 或 `{ kind: 'node-script', node, bootstrapPath?, bootstrapHash? }`。 |
 | `workspace` | `'/workspace'` | 容器内默认工作区的 POSIX 绝对路径。 |
 | `readOnlyRootfs` | `true` | 以只读方式挂载容器根文件系统，并附加可写 `/tmp` tmpfs。 |
-| `networkName` | 省略 | 非禁用出站姿态下使用的可选容器网络名；`'disabled'` 始终传入 `--network none`。 |
 | `volumesDirectory` | `~/.dsh/environments/apple-container/volumes` | 存放各环境持久卷子目录的宿主机根目录；若等于或包含宿主机主目录则拒绝加载。 |
 | `socketDirectory` | `'/tmp/dsh-ac-<uid>'` | 存放各环境 `/run/cantilune-helper` Unix 套接字挂载的宿主机短路径目录（最多 64 字节）。 |
 | `defaultCpus`、`defaultMemoryMiB` | `2`、`1024` | 提供方配置中经校验的资源默认值。 |
@@ -125,6 +124,7 @@ async function run(): Promise<void> {
 <a id="known-limitations-and-deferred-work"></a>
 
 - **所有者本机验收等待安装 Apple `container`（D3）。** 单元测试与隔离探测测试通过伪 CLI 运行器在所有宿主机上运行；真实虚拟机的所有者本机预期测试在 Apple 芯片 macOS 26 及以上系统安装并启动 Apple `container` 之前自动跳过。
+- **仅支持离线。** 本提供方没有出站接缝（无转发代理、DNS 转发器、凭据网关或污染切换），因此每个虚拟机都以 `--network none` 创建。规格的出站姿态为 `balanced` 或 `strict` 时，`create()` 与 `reconfigure()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败；请使用姿态 `disabled`（`environment` 服务默认为 `balanced`，因此需设置 `defaultEgressPosture: disabled` 或显式传入 `network.posture`）。需要联网的环境请使用 Docker 提供方。
 - **不支持 GPU 直通。** Apple container Linux 微虚拟机不暴露宿主机 GPU；请求 `resources.gpus > 0` 的创建或重配会以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败。
 - **所有者卷不共享。** `scope: 'owner'` 的卷从实例自己的卷目录挂载，因此每个环境各有一份；只有 `environment-docker` 共享它。
 - **不支持虚拟机快照或在线暂停。** 未实现 `snapshot()`、`restore()` 与 `pause()`；空闲挂起会停止容器虚拟机同时保留持久卷，`snapshot()` 与 `restore()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败。

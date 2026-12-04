@@ -38,8 +38,6 @@ export interface AppleContainerSpec {
   readonly workspace: string
   /** Whether containers mount a read-only root filesystem plus a writable `/tmp` tmpfs. */
   readonly readOnlyRootfs: boolean
-  /** Optional container network name for non-disabled egress postures. */
-  readonly networkName?: string | undefined
   /** Resolved absolute host root directory owning per-environment volume subdirectories. */
   readonly volumesDirectory: string
   /** Resolved short absolute host root directory owning per-environment `/run/cantilune-helper` socket mounts. */

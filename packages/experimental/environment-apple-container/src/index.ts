@@ -52,8 +52,6 @@ export interface Config {
   workspace: string
   /** Mount container root filesystems read-only with a writable `/tmp` tmpfs. */
   readOnlyRootfs: boolean
-  /** Optional container network name used for non-disabled egress postures. */
-  networkName?: string
   /** Host directory storing per-environment persistent volume subdirectories; omit to resolve under the user home. */
   volumesDirectory?: string
   /** Short host directory storing per-environment `/run/cantilune-helper` Unix socket mounts; omit for a per-user `/tmp` path. */
@@ -106,7 +104,6 @@ export const Config: z<ConfigInput, Config> = z.object({
   helperLaunch: helperLaunchSchema.default({ kind: 'executable' }),
   workspace: z.string().default('/workspace'),
   readOnlyRootfs: z.boolean().default(true),
-  networkName: z.string(),
   volumesDirectory: z.string(),
   socketDirectory: z.string(),
   defaultCpus: z.number().min(0.1).default(2),
