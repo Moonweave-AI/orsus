@@ -149,6 +149,8 @@ export interface SkillInvocationSource {
   readonly name: string
   /** Injected skill bodies are instructions for the model to follow. */
   readonly form: 'instructions'
+  /** Trust label stamped when the backing skill file carries untrusted content; omitted on older or trusted records. */
+  readonly trust?: 'internal' | 'untrusted'
 }
 
 declare module '@moonweaveai/dsh-llm' {

@@ -7,6 +7,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/dsh-experimental-autonomy'
+import type {} from '@moonweaveai/dsh-experimental-taint'
 import type { ResidentId } from '@moonweaveai/dsh-experimental-memory'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import { pluginPermission } from '@moonweaveai/dsh-experimental-resident/types'
@@ -80,6 +81,7 @@ export function apply(ctx: Context, config: Config): void {
     now: () => new Date(),
     recordsUse,
     autonomy: () => ctx.get('autonomy'),
+    taint: () => ctx.get('taint'),
     trustedResultTools: new Set(config.trustedResultTools),
   })
   ctx.tools.register(recall)

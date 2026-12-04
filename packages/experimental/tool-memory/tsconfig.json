@@ -15,6 +15,7 @@
     { "path": "../../core/tools" },
     { "path": "../memory" },
     { "path": "../resident" },
-    { "path": "../autonomy" }
+    { "path": "../autonomy" },
+    { "path": "../taint" }
   ]
 }

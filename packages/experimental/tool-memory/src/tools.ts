@@ -6,6 +6,7 @@ import {
   FactId, leastTrusted, type MemoryBundle, type MemoryEpisodeItem, type MemoryItem, type MemoryService, type MemorySource, type ResidentId,
   type Trust,
 } from '@moonweaveai/dsh-experimental-memory'
+import type { TaintService } from '@moonweaveai/dsh-experimental-taint'
 import { ToolCallId } from '@moonweaveai/dsh-llm/brand'
 import type { Session, SessionEvent, SessionSeq } from '@moonweaveai/dsh-session'
 import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
@@ -48,6 +49,11 @@ export interface MemoryToolDeps {
    * `internal`, a recall marks nothing, and a confirmation request fails.
    */
   readonly autonomy: () => Pick<AutonomyService, 'turnToken' | 'noteInput' | 'turnInputTrust' | 'inbox' | 'requestMemoryConfirmation'> | undefined
+  /**
+   * The taint service, read at each call. A fact written while the turn carries untrusted input is stored `untrusted`,
+   * whatever the turn's autonomy input trust says. Without it the stored trust follows autonomy alone.
+   */
+  readonly taint: () => Pick<TaintService, 'stateOf' | 'labelOf'> | undefined
   /** Tools whose results may support an `internal` fact when a call cites them; every other cited result is `untrusted`. */
   readonly trustedResultTools: ReadonlySet<string>
 }
@@ -203,14 +209,17 @@ function recalledBundle(limit: number, bundle: MemoryBundle) {
 }
 
 /**
- * Decide the trust a remembered fact is stored at: the least trusted of the turn's inputs and every cited result,
+ * Decide the trust a remembered fact is stored at: the least trusted of the turn's inputs, every cited result, and the taint of the turn,
  * never above `internal`. Only a human confirmation raises it to `verified`.
  */
-function storedTrust(deps: MemoryToolDeps, session: Session, cites: readonly string[]): Trust {
+function storedTrust(deps: MemoryToolDeps, session: Session, exec: ToolRunContext, cites: readonly string[]): Trust {
   const autonomy = deps.autonomy()
   const turn: Trust = autonomy === undefined ? 'internal' : autonomy.turnInputTrust(session)
   const cited = cites.map(id => deps.sources.resultTrustOf(session, ToolCallId(id), deps.trustedResultTools))
-  return leastTrusted(['internal', turn, ...cited])
+  const taint = deps.taint()
+  // The label stamped when the call was admitted and the level now: arguments derived under either may carry untrusted content.
+  const tainted: Trust[] = taint === undefined ? [] : [taint.labelOf(exec) ?? 'verified', taint.stateOf(session).level]
+  return leastTrusted(['internal', turn, ...cited, ...tainted])
 }
 
 /** Post the confirmation item; a failure names the fact that was already stored. */
@@ -303,7 +312,7 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
           'MEMORY_TOOL_CONFIRMATION_UNAVAILABLE',
         )
       }
-      const trust = storedTrust(deps, agent.session, args.cites ?? [])
+      const trust = storedTrust(deps, agent.session, exec, args.cites ?? [])
       exec.signal.throwIfAborted()
       const id = await services.memory.remember({ resident, statement, entities, validFrom, source, trust })
       const confirmation = args.requestVerified === true && autonomy !== undefined

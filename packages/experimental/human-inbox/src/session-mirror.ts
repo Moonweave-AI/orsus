@@ -156,18 +156,21 @@ export function registerSessionMirrors(
       if (decision === undefined || decision.by.kind !== 'human') return
       const by = decision.by.principal
       const scope = decision.scope ?? 'once'
+      // A call that demanded its own decision stores no allowance for later calls.
+      const call = change.item.toolCall
+      const fresh = call !== undefined && (call.freshApproval === true || inbox.requiresFreshApproval(call.sessionId, call.callId))
       const outcome: ApprovalOutcome = decision.verdict === 'approved' ? 'allowed-once' : 'rejected'
       const active = activeMirrors.get(change.item.id)
       if (active !== undefined) {
         activeMirrors.delete(change.item.id)
         inbox.markSettledByWaiter(change.item.id)
-        if (decision.verdict === 'approved') {
+        if (decision.verdict === 'approved' && !fresh) {
           recordAllowance(active.principal, active.sessionId, active.toolName, by, scope, decision.at, false)
         }
         active.resolve({ outcome, by, scope })
         return
       }
-      if (decision.verdict === 'approved' && change.item.toolCall !== undefined) {
+      if (decision.verdict === 'approved' && change.item.toolCall !== undefined && !fresh) {
         const principal = change.item.to[0]
         if (principal !== undefined) {
           recordAllowance(principal, change.item.toolCall.sessionId, change.item.toolCall.toolName, by, scope, decision.at, true)
@@ -181,7 +184,8 @@ export function registerSessionMirrors(
       const to = owner(session) === undefined ? recipients(undefined) : []
       if (to.length === 0) return next()
       const principal = to[0]
-      if (principal !== undefined && ctx.get('approval')?.effectivePolicy(session) !== 'never') {
+      const fresh = req.freshApproval === true || inbox.requiresFreshApproval(session.id, req.callId)
+      if (principal !== undefined && !fresh && ctx.get('approval')?.effectivePolicy(session) !== 'never') {
         const grantedBy = consumeAllowance(principal, session.id, req.toolName, Date.now())
         if (grantedBy !== undefined) {
           ctx.get('approval')?.noteDecision(req, { by: grantedBy, source: 'allowance' })
@@ -199,7 +203,7 @@ export function registerSessionMirrors(
           basis: { trigger: `${SESSION_APPROVAL_TRIGGER}${req.callId ?? session.id}` },
           section: 'approvals',
           mirrored: true,
-        }, { sessionId: session.id, toolName: req.toolName, callId: req.callId })
+        }, { sessionId: session.id, toolName: req.toolName, callId: req.callId, ...(fresh ? { freshApproval: true } : {}) })
         itemId = item.id
       } catch (error) {
         if (!(error instanceof InboxUrgencyRejected)) ctx.logger.warn(`human-inbox: mirroring '${req.toolName}' failed: ${String(error)}`)
@@ -226,7 +230,7 @@ export function registerSessionMirrors(
         if (existing.state === 'approved') {
           const decision = existing.decision
           if (decision !== undefined && decision.by.kind === 'human') {
-            if (principal !== undefined) {
+            if (principal !== undefined && !fresh) {
               recordAllowance(principal, session.id, req.toolName, decision.by.principal, decision.scope ?? 'once', decision.at, false)
             }
             ctx.get('approval')?.noteDecision(req, { by: decision.by.principal, source: 'inbox' })

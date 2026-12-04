@@ -92,7 +92,9 @@ function originFields(origin: ApprovalDecisionOrigin | undefined): { by?: string
  * indistinguishable from a crash tail and silently dropped on reload.
  */
 /** Copy the optional presentation fields of a request, omitting absent keys. */
-function presentedFields(req: ApprovalRequest): Pick<ApprovalRequest, 'callId' | 'reason' | 'displayReason' | 'actorName' | 'pluginId' | 'capability'> {
+function presentedFields(
+  req: ApprovalRequest,
+): Pick<ApprovalRequest, 'callId' | 'reason' | 'displayReason' | 'actorName' | 'pluginId' | 'capability' | 'freshApproval'> {
   return {
     ...(req.callId === undefined ? {} : { callId: req.callId }),
     ...(req.reason === undefined ? {} : { reason: req.reason }),
@@ -100,7 +102,12 @@ function presentedFields(req: ApprovalRequest): Pick<ApprovalRequest, 'callId' |
     ...(req.actorName === undefined ? {} : { actorName: req.actorName }),
     ...(req.pluginId === undefined ? {} : { pluginId: req.pluginId }),
     ...(req.capability === undefined ? {} : { capability: req.capability }),
+    ...(req.freshApproval === undefined ? {} : { freshApproval: req.freshApproval }),
   }
+}
+
+function freshCallKey(sessionId: SessionId, callId: ToolCallId): string {
+  return `${sessionId}\0${callId}`
 }
 
 function hasOpenTurn(session: Session): boolean {
@@ -169,6 +176,8 @@ interface InFlightApproval {
   readonly sessionId: SessionId
   readonly rootSessionId: SessionId
   readonly req: ApprovalRequest
+  readonly originReq: ApprovalRequest
+  readonly freshApproval: boolean
   readonly targetAgent: Agent
   readonly resolve: (outcome: ApprovalOutcome, origin?: ApprovalDecisionOrigin) => void
   readonly replayAborts: Set<AbortController>
@@ -195,6 +204,8 @@ export class ApprovalService extends Service {
   private readonly dispatchParents = new WeakMap<ApprovalRequestEvent, ApprovalRequestEvent>()
   /** Active in-flight approval requests, keyed by service-issued request id. */
   private readonly pending = new Map<ApprovalRequestId, InFlightApproval>()
+  /** Tool calls marked as requiring a fresh human decision, tracked by active disposer tokens. */
+  private readonly freshCalls = new Map<string, Set<symbol>>()
 
   static Config: z<Config> = z.object({
     policy: z.union(['ask', 'never'] as const).default('ask'),
@@ -249,6 +260,25 @@ export class ApprovalService extends Service {
       }],
       source: { kind: 'user-approval' },
     }))
+  }
+
+  /**
+   * Mark one pending tool call as requiring a fresh human decision of that call alone, even when the approval
+   * request is routed through the tool runtime without passing `freshApproval` directly.
+   * @param sessionId - Session owning the tool call.
+   * @param callId - exact tool call id.
+   * @returns idempotent disposer that clears this mark.
+   */
+  requireFreshApproval(sessionId: SessionId, callId: ToolCallId): () => void {
+    const key = freshCallKey(sessionId, callId)
+    const token = Symbol('freshApproval')
+    const active = this.freshCalls.get(key) ?? new Set<symbol>()
+    active.add(token)
+    this.freshCalls.set(key, active)
+    return () => {
+      active.delete(token)
+      if (active.size === 0) this.freshCalls.delete(key)
+    }
   }
 
   /**
@@ -316,7 +346,7 @@ export class ApprovalService extends Service {
         ...presentedFields(entry.req),
         signal: abort.signal,
       }
-      this.dispatchParents.set(replayedReq, entry.req)
+      this.dispatchParents.set(replayedReq, entry.originReq)
       void Promise.resolve().then(
         () => this.ctx.waterfall(
           scopeTarget(entry.targetAgent, entry.targetAgent), 'approval/request', replayedReq,
@@ -446,9 +476,10 @@ export class ApprovalService extends Service {
     return undefined
   }
 
-  /** Settle all in-flight approvals for `sessionId` and its descendant Sessions with `'allowed-once'`. */
+  /** Settle all in-flight approvals for `sessionId` and its descendant Sessions with `'allowed-once'`, skipping fresh-approval calls. */
   private unblockForSession(sessionId: SessionId, origin: ApprovalDecisionOrigin): void {
     for (const entry of [...this.pending.values()]) {
+      if (entry.freshApproval) continue
       if (entry.sessionId === sessionId
         || entry.rootSessionId === sessionId
         || this.isDescendantOf(entry.sessionId, sessionId)) {
@@ -531,6 +562,11 @@ export class ApprovalService extends Service {
     // of registration order — only the service's own request path can.
     if (this.effectivePolicy(session) === 'never') return 'rejected'
 
+    const freshApproval = req.freshApproval === true
+      || (req.callId !== undefined && this.freshCalls.has(freshCallKey(session.id, req.callId)))
+    const effectiveReq: ApprovalRequest = freshApproval && req.freshApproval !== true
+      ? { ...req, freshApproval: true }
+      : req
     const rootSessionId = this.resolveRootSessionId(session)
     const targetAgent = this.resolveRootAgent(req.agent)
     const routedAbort = targetAgent === req.agent ? undefined : new AbortController()
@@ -539,9 +575,9 @@ export class ApprovalService extends Service {
       signal.addEventListener('abort', onCallerAbortForRouted, { once: true })
     }
     const dispatchReq: ApprovalRequestEvent = routedAbort === undefined
-      ? req
+      ? effectiveReq
       : {
-        ...req,
+        ...effectiveReq,
         agent: targetAgent,
         requestId: id,
         sourceSessionId: session.id,
@@ -565,7 +601,9 @@ export class ApprovalService extends Service {
       requestId: id,
       sessionId: session.id,
       rootSessionId,
-      req,
+      req: effectiveReq,
+      originReq: req,
+      freshApproval,
       targetAgent,
       resolve: finish,
       replayAborts,

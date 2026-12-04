@@ -103,6 +103,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`budget`](budget/README.md) | Budget ledger for resident, circle, and project model spend, with a per-account spending-rate breaker | `ctx.budget` |
 | [`human-inbox`](human-inbox/README.md) | Human inbox queue, decision audit, and approval bridge for resident agents | `ctx.humanInbox` |
 | [`autonomy`](autonomy/README.md) | Autonomy matrix enforcement for resident agents: action classes, the pre-execute gate, and out-of-level actions as inbox drafts or approvals | `ctx.autonomy` |
+| [`taint`](taint/README.md) | Per-Session taint state and sink gating: the lowest trust that influenced the model since the last human-verified input, and an approve or refuse decision for sensitive operations | `ctx.taint` |
 | [`org`](org/README.md) | Circles, roles, assignments, and integrative decision records | `ctx.org` |
 | [`workforce`](workforce/README.md) | Resident admission and credential grants over stored lifecycle records, and access revocation | `ctx.workforce` |
 | [`objectives`](objectives/README.md) | Objective tree: objectives with participants and linked projects, and key results whose values follow bound records | `ctx.objectives` |

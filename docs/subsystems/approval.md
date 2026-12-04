@@ -116,6 +116,15 @@ Approval service that applies session policy before answerers and logs every ask
 setPolicy(agent: Agent, policy: ApprovalPolicy): void
 
 /**
+ * Mark one pending tool call as requiring a fresh human decision of that call alone, even when the approval
+ * request is routed through the tool runtime without passing `freshApproval` directly.
+ * @param sessionId - Session owning the tool call.
+ * @param callId - exact tool call id.
+ * @returns idempotent disposer that clears this mark.
+ */
+requireFreshApproval(sessionId: SessionId, callId: ToolCallId): () => void
+
+/**
  * List active in-flight approval requests, optionally filtered to one Session or its descendants.
  * @param sessionId - when supplied, returns requests belonging to this Session or rooted at it.
  * @returns detached snapshots of matching pending requests.

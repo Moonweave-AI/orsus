@@ -404,6 +404,8 @@ flowchart LR
   svc_autonomyCaps["ctx.autonomyCaps<br/>Autonomy ceiling controls"]
   svc_residentControls["ctx.residentControls<br/>Resident thread controls"]
   svc_autonomy["ctx.autonomy<br/>Resident tool authorization"]
+  pkg_experimental_taint["experimental-taint"]
+  svc_taint["ctx.taint<br/>Session taint and sink gate"]
   svc_residentToolPolicy["ctx.residentToolPolicy<br/>Resident tool policy seat"]
   pkg_lsp["lsp"]
   svc_lsp["ctx.lsp<br/>Language-server navigation seam"]
@@ -519,6 +521,7 @@ flowchart LR
   pkg_experimental_space_peer_auth --> svc_spaceMemberSearch
   pkg_experimental_speech_to_text --> svc_speechToText
   pkg_experimental_speech_to_text_sensevoice --> svc_speechToText
+  pkg_experimental_taint --> svc_taint
   pkg_experimental_translator --> svc_translator
   pkg_experimental_watchdog --> svc_watchdog
   pkg_experimental_workforce --> svc_residentRevocation
@@ -997,6 +1000,7 @@ flowchart LR
 | `ctx.autonomyCaps` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | 保存经所有者确认的自治上限，只会降低常驻 Agent 的等级，直到所有者解除。 |
 | `ctx.residentControls` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | 持久地冻结和解除常驻线程，并在重启后保留待处理输入。 |
 | `ctx.autonomy` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | - | - | 对常驻智能体的工具调用分类，计算有效自治级别，把越级调用转为收件箱草稿，并在工具主体处再次检查授权。 |
+| `ctx.taint` | `core` | [`experimental-taint`](../packages/experimental/taint) | - | - | - | 从会话日志折叠出影响过模型的最低信任，在其不可信期间对敏感工具调用要求批准或直接拒绝，并把租用的环境切换为严格出站。 |
 | `ctx.residentToolPolicy` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-autonomy`](../packages/experimental/autonomy) | - | 保存唯一的主体执行时授权委托，在未安装时拒绝已绑定的常驻调用。 |
 | `ctx.lsp` | `seam` | [`lsp`](../packages/lsp/lsp) | [`lsp-stdio`](../packages/lsp/lsp-stdio) | [`tool-lsp`](../packages/lsp/tool-lsp) | - | 提供方注册与选择，加上恰好四种操作的标准化查询执行；该 seam 不提供协议逃生口，后端必须转换为标准化请求和结果。 |
 | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | 拥有内存定义注册表、Host 半的 vm 沙箱和 request-run 往返流程；浏览器页面通过其 Remote 命名空间在线访问同一服务。 |

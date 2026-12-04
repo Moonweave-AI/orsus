@@ -96,7 +96,12 @@ export function registerApprovalAnswerer(
         basis: req.callId === undefined ? {} : { trigger: `tool call ${req.callId}` },
         section: 'approvals',
         expiresAt: options.clock.now().getTime() + options.approvalTtlMinutes * 60_000,
-      }, { sessionId: session.id, toolName: req.toolName, callId: req.callId })
+      }, {
+        sessionId: session.id,
+        toolName: req.toolName,
+        callId: req.callId,
+        ...(req.freshApproval === true ? { freshApproval: true } : {}),
+      })
 
       if (req.signal?.aborted) {
         return await inbox.awaitOutcome(item.id, req.signal)

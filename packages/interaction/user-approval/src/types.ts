@@ -104,6 +104,8 @@ export interface PendingApprovalSnapshot {
   readonly pluginId?: string
   /** Capability or tool identifier requested, when supplied by the asker. */
   readonly capability?: string
+  /** True when the call requires a fresh human decision of this exact call and cannot be unblocked by policy widening. */
+  readonly freshApproval?: boolean
 }
 
 /** Client-safe payload declared for the approval answerer waterfall. */
@@ -130,6 +132,11 @@ export interface ApprovalRequestEvent {
   readonly pluginId?: string
   /** Capability or tool identifier requested; wire-ephemeral and never persisted in audit events. */
   readonly capability?: string
+  /**
+   * True when the call requires a fresh human decision of this exact call; policy widening never unblocks it and UI surfaces offer no
+   * standing grant.
+   */
+  readonly freshApproval?: boolean
   /** Cancellation lifetime of the pending request. */
   readonly signal?: AbortSignal
 }

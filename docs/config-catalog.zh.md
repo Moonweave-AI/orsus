@@ -3022,6 +3022,115 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-speech-to-text-sensevoice -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-taint -->
+<a id="moonweaveaidsh-experimental-taint"></a>
+
+## `@moonweaveai/dsh-experimental-taint`
+
+- `inject`: `tools` · `sessionProjections` · `storageDomain`
+- `source`: [`packages/experimental/taint/src/config.ts:51`](../packages/experimental/taint/src/config.ts)
+
+```ts config-catalog
+/** Deployment settings of the taint gate. Every field is optional; {@link resolveTaintSpec} owns the defaults. */
+export interface Config {
+  /**
+   * Policy per sink class while the turn carries untrusted influence; an absent class takes its default (`approve`,
+   * except `refuse` for `egress-widen` and `environment-widen`).
+   */
+  sinks?: Partial<Record<SinkClass, SinkPolicy>>
+  /**
+   * Rules that make named tools sinks; the default makes shell, terminal, and code tools `external-write` and gates
+   * installs, shared writes, and environment widening.
+   */
+  sinkTools?: SinkToolRule[] | undefined
+  /** Sink class of an MCP tool that no provider attested read-only; `none` disables the rule. Default `external-send`. */
+  mcpSink?: SinkClass | 'none'
+  /** Tool names or `*` patterns whose results are untrusted. */
+  untrustedTools?: string[] | undefined
+  /**
+   * Exact tool names that are routine under taint: they run without a decision unless a sink rule or path check
+   * selects the call first. Wildcards are rejected. A tool is also routine when its provider attested it read-only
+   * (and no sink rule selects it) or a registered classifier answers `routine`; any other tool is an `unclassified-tool` sink.
+   */
+  routineTools?: string[] | undefined
+  /** Tools whose result lists recalled facts with their trust. Default `memory_recall`. */
+  memoryRecallTools?: string[] | undefined
+  /** Tools that read files; the result carries the file's label. */
+  fileReadTools?: string[] | undefined
+  /** Tools that replace a whole file; the file takes the writer's label. */
+  fileWriteTools?: string[] | undefined
+  /** Tools that change part of a file; the file keeps the lower of its old label and the writer's label. */
+  fileEditTools?: string[] | undefined
+  /** Tools that read, replace, or edit a file depending on one argument. */
+  fileCommandRules?: FileCommandRule[] | undefined
+  /** Argument names that hold a file path. Default `file_path` and `path`. */
+  pathArguments?: string[] | undefined
+  /**
+   * Tools that run shell, terminal, or program text; their results are untrusted when the text may read untrusted
+   * files, and a tainted call may write any file under the working directory.
+   */
+  shellTools?: ShellToolRule[] | undefined
+  /** Longest argument JSON, in characters, a human is shown in a taint approval; a longer call is refused. Default 100000. */
+  maxApprovalArgumentChars?: number
+  /**
+   * Absolute Host directories whose files the agent did not write but whose content is `internal`; they never apply
+   * inside an environment.
+   */
+  trustedFileRoots?: string[] | undefined
+  /**
+   * Most `internal` file labels kept in memory; an evicted label reads as unlabeled. `untrusted` labels are never
+   * evicted. Default 10000.
+   */
+  maxTrackedFiles?: number
+  /** Whether a tainted Session switches the egress of its leased environments to `strict`. Default true. */
+  signalEgress?: boolean
+}
+
+/** A sensitive operation class that taint gates. */
+export type SinkClass = (typeof SINK_CLASSES)[number]
+
+/** What a sink call does while the turn carries untrusted influence. */
+export type SinkPolicy = (typeof SINK_POLICIES)[number]
+
+/** One rule that makes a named tool a sink. */
+export interface SinkToolRule {
+  /** Exact registered tool name. */
+  tool: string
+  /** Sink class the call belongs to. */
+  sink: SinkClass
+  /** When set, the rule applies only when this argument equals one of `values`. */
+  argument?: string
+  /** Argument values that select the rule; required with `argument`. */
+  values?: (string | boolean)[]
+}
+
+/** A tool whose `argument` selects one of several operations on a file path. */
+export interface FileCommandRule {
+  /** Exact registered tool name. */
+  tool: string
+  /** Argument that names the operation. */
+  argument: string
+  /** Operations that only read the file. */
+  read: string[]
+  /** Operations that replace the whole file; any other operation edits part of it. */
+  write: string[]
+}
+
+/** A tool that runs text in a shell, terminal, or code runtime, so the files it touches cannot be tracked. */
+export interface ShellToolRule {
+  /** Exact registered tool name. */
+  tool: string
+  /** Argument that holds the command or program text. */
+  argument: string
+  /**
+   * Whether the text is a program that computes paths and opens files by its own means; its result is then always
+   * untrusted. Default false.
+   */
+  dynamic?: boolean
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-taint -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-tool-agent-team -->
 <a id="moonweaveaidsh-experimental-tool-agent-team"></a>
 
@@ -3049,7 +3158,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-tool-memory`
 
 - `inject`: `tools` · `memory` · `residentMemory`
-- `source`: [`packages/experimental/tool-memory/src/index.ts:28`](../packages/experimental/tool-memory/src/index.ts)
+- `source`: [`packages/experimental/tool-memory/src/index.ts:29`](../packages/experimental/tool-memory/src/index.ts)
 
 ```ts config-catalog
 /** Bounds on tool arguments and results. */
@@ -5157,7 +5266,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-skill`
 
-- `source`: [`packages/skill/skill/src/index.ts:296`](../packages/skill/skill/src/index.ts)
+- `source`: [`packages/skill/skill/src/index.ts:298`](../packages/skill/skill/src/index.ts)
 
 ```ts config-catalog
 /** Skill registry configuration. */
@@ -6148,7 +6257,7 @@ export interface Config {
 ## `@moonweaveai/dsh-tool-skill`
 
 - `inject`: `agents` · `tools` · `skills` · `workingDirectory`
-- `source`: [`packages/skill/tool-skill/src/index.ts:62`](../packages/skill/tool-skill/src/index.ts)
+- `source`: [`packages/skill/tool-skill/src/index.ts:64`](../packages/skill/tool-skill/src/index.ts)
 
 ```ts config-catalog
 /** Model-facing skill catalog configuration. */
@@ -6409,7 +6518,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-user-approval`
 
-- `source`: [`packages/interaction/user-approval/src/index.ts:157`](../packages/interaction/user-approval/src/index.ts)
+- `source`: [`packages/interaction/user-approval/src/index.ts:164`](../packages/interaction/user-approval/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config. All optional — `static Config` supplies the defaults. */

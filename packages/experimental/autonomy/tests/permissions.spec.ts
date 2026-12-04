@@ -848,6 +848,34 @@ describe('an MCP tool whose class comes from its definition', () => {
     expect(host.ctx.autonomyAllowances.list()).toHaveLength(0)
   })
 
+  it('never grants an asynchronous credit when a freshApproval sink approval or draft settles after its waiter ended', async () => {
+    const host = await bootPermissions()
+    files(host.ctx)
+    const agent = residentWith(host, granted({ [FS]: 'ask' }), 's-async-fresh')
+    const item = await host.inbox.post({
+      kind: 'approval',
+      to: ['alice'],
+      from: { kind: 'agent', resident: ResidentId('ada') },
+      title: 'Approve save',
+      body: 'tainted sink',
+      section: 'approvals',
+      toolCall: { sessionId: agent.session.id, toolName: 'save', callId: ToolCallId('async-fresh-1'), freshApproval: true },
+    })
+    await host.inbox.decide(item.id, 'approved', alice, undefined, undefined, 'once')
+    const draft = await host.inbox.post({
+      kind: 'draft',
+      to: ['alice'],
+      from: { kind: 'agent', resident: ResidentId('ada') },
+      title: 'Draft: save',
+      body: 'tainted draft',
+      section: 'approvals',
+      toolCall: { sessionId: agent.session.id, toolName: 'save', callId: ToolCallId('async-fresh-2'), freshApproval: true },
+    })
+    await host.inbox.decide(draft.id, 'approved', alice, undefined, undefined, 'once')
+    await new Promise(resolve => setTimeout(resolve, 25))
+    expect(host.ctx.autonomyAllowances.list()).toHaveLength(0)
+  })
+
   it('inherits verified trust from a verified parent session for child subagents without clamping to L1', async () => {
     const host = await bootPermissions()
     const tools = files(host.ctx)

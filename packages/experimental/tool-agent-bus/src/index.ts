@@ -6,11 +6,12 @@
 import type { Context } from '@moonweaveai/cordis'
 import type { AutonomyService } from '@moonweaveai/dsh-experimental-autonomy'
 import type {} from '@moonweaveai/dsh-experimental-agent-bus'
+import type {} from '@moonweaveai/dsh-experimental-taint'
 import type {} from '@moonweaveai/dsh-tools'
-import { classifyBusCall } from './classify.ts'
+import { classifyBusCall, classifyBusSink, labelBusResult } from './classify.ts'
 import { createBusTools } from './tools.ts'
 
-export { classifyBusCall } from './classify.ts'
+export { classifyBusCall, classifyBusSink, labelBusResult } from './classify.ts'
 export { topicFrom } from './tools.ts'
 
 /** Cordis plugin name. */
@@ -31,6 +32,11 @@ export function apply(ctx: Context): void {
     ctx.tools.register(tool)
     ctx.tools.attestEffect(tool, { plugin, effect: tool.name === 'bus_send' ? 'write' : 'read' })
   }
+  // Reading envelopes brings in what other residents wrote, and a send is read by others: both feed the taint of the Session.
+  ctx.inject(['taint'], (scope) => {
+    scope.effect(() => scope.taint.registerSinkClassifier(classifyBusSink), 'tool-agent-bus.taint-sink')
+    scope.effect(() => scope.taint.registerResultLabeler(labelBusResult), 'tool-agent-bus.taint-label')
+  })
   ctx.inject(['autonomy'], (scope) => {
     const autonomy: AutonomyService = scope.autonomy
     scope.effect(function* () {

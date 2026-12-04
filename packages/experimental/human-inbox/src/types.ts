@@ -195,6 +195,8 @@ export interface ToolApprovalDetail {
   readonly pluginId?: string | undefined
   /** Complete JSON text of the call's arguments. */
   readonly arguments: string
+  /** When true, no standing allowance answers the approval and its decision stores none: the call needs a human decision of its own. */
+  readonly freshApproval?: boolean
 }
 
 /** The one tool call an `approval` item decides. The decision applies to no other call. */
@@ -207,6 +209,8 @@ export interface InboxToolCall {
   readonly pluginId?: string | undefined
   /** Complete JSON text of the call's arguments; absent when the requesting policy did not describe the call. */
   readonly arguments?: string | undefined
+  /** True when the call needed a decision of its own: its approval stores no allowance or charter grant, even when decided late. */
+  readonly freshApproval?: boolean | undefined
 }
 
 /** What a human decided about the item of one described call; the autonomy gate stores the allowance this names. */

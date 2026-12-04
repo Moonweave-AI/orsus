@@ -13,7 +13,7 @@ import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client
 import { ApprovalDecisionCard, ApprovalPanel } from './ApprovalPanel.tsx'
 import { ApprovalResolvedRow } from './ApprovalResolvedRow.tsx'
 import { ResolvedApprovals } from './resolved-approvals.ts'
-import { PendingApproval, type ApprovalDecision } from './contract/slots.ts'
+import { PendingApproval, type ApprovalDecision, type ApprovalPresentationRequest } from './contract/slots.ts'
 import { en, zh } from './locales.ts'
 
 export type {
@@ -56,17 +56,10 @@ type ClientApprovalRequest = Parameters<ApprovalListener>[0]
 type ClientApprovalNext = Parameters<ApprovalListener>[1]
 type ClientApprovalOutcome = Awaited<ReturnType<ApprovalListener>>
 
-interface PendingApprovalSnapshotWire {
+interface PendingApprovalSnapshotWire extends Omit<ApprovalPresentationRequest, 'signal'> {
   readonly requestId: string
   readonly sessionId: SessionId
   readonly rootSessionId: SessionId
-  readonly toolName: string
-  readonly callId?: ToolCallId
-  readonly reason?: string
-  readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
-  readonly actorName?: string
-  readonly pluginId?: string
-  readonly capability?: string
 }
 
 interface OptionalWorkspaceStoreFace {
@@ -91,6 +84,8 @@ async function persistApprovalScopeGrant(
   pending: PendingApproval,
   scope: 'session' | 'always',
 ): Promise<void> {
+  // A request without a capability or marked freshApproval needed a decision of its own; no grant follows from it.
+  if (pending.capability === undefined || pending.freshApproval) return
   const store = optionalWorkspaceStoreOf(ctx)
   if (store === undefined) return
   try {
@@ -106,7 +101,7 @@ async function persistApprovalScopeGrant(
     if (agentId === undefined) return
     await store.act('grantAllowance', {
       agent: agentId,
-      capability: pending.capability ?? pending.toolName,
+      capability: pending.capability,
       scope,
       ...(scope === 'session' ? { session: pending.sessionId } : {}),
     })
@@ -185,6 +180,7 @@ async function answerApproval(
     ...(request.actorName === undefined ? {} : { actorName: request.actorName }),
     ...(request.pluginId === undefined ? {} : { pluginId: request.pluginId }),
     ...(request.capability === undefined ? {} : { capability: request.capability }),
+    ...(request.freshApproval === undefined ? {} : { freshApproval: request.freshApproval }),
     ...(request.signal === undefined ? {} : { signal: request.signal }),
   })
   const completed = Promise.withResolvers<void>()
@@ -261,6 +257,7 @@ function syncPendingApprovals(
           ...(item.actorName === undefined ? {} : { actorName: item.actorName }),
           ...(item.pluginId === undefined ? {} : { pluginId: item.pluginId }),
           ...(item.capability === undefined ? {} : { capability: item.capability }),
+          ...(item.freshApproval === undefined ? {} : { freshApproval: item.freshApproval }),
         })
         const remove = registerPendingInteraction(pending, async () => {
           pending.abort(new Error('pending approval unloaded'))

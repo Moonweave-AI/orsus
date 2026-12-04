@@ -58,6 +58,7 @@ kind: "package-reference"
 | `activity(threadIds)` | 读取所选线程的最新送达记录和配置的跳数上限。Host 消费者须核验每个线程和端点的查看权限。 |
 | `triggering(sessionId, sender)` | 该会话可以回复的信封，前提是发送者曾被成功投递。 |
 | `onEnvelope(listener)` | 投递记录写入后调用。 |
+| `registerTrustSource(source)` | 添加一个从发送会话 id 到 `internal`、`untrusted` 或 undefined 的函数。带 `origin` 会话的 `send` 把第一个答复作为 `trust` 写在存储的信封上；污点包会注册一个。 |
 | `registerDirectory(directory)` | 提供 `members`、`coordinatorOf` 和 `owner`。 |
 | `observe(session, event)` | 插件把它注册到 `session/event` 上，用于计入 token。 |
 
@@ -66,7 +67,7 @@ kind: "package-reference"
 
 `revokeResident` 持久拒绝常驻成员发送与接收消息并移除线程订阅；`restoreResident` 允许新工作，但不恢复旧订阅。仅供 Host 使用的 `handoff` 以持久操作键保存通知，并拒绝冲突重用。它遵守线程和成员对限制。发送失败时重试已保留的信封；发送回执写入中断可能造成重复投递。
 
-域 `bus_thread` 和 `bus_envelope` 彼此分开。一个事务不会同时写两者。`bus_thread` 保存 `id`、`topic`、`participants`、`starter`、`budgetRef`、`state`（`open`、`frozen` 或 `closed`）、`tokensUsed`、`createdAt`，以及冻结时的原因。`bus_envelope` 保存信封、投递回执和 token 记账。
+域 `bus_thread` 和 `bus_envelope` 彼此分开。一个事务不会同时写两者。`bus_thread` 保存 `id`、`topic`、`participants`、`starter`、`budgetRef`、`state`（`open`、`frozen` 或 `closed`）、`tokensUsed`、`createdAt`，以及冻结时的原因。`bus_envelope` 保存信封、其可选的 `trust` 标记、投递回执和 token 记账。
 
 对每个常驻接收者，服务以主题键 `bus:` 加线程 id 调用 `ctx.residents.openThread(recipient, topicKey)`，然后放入固定框的消息。正在运行的 Agent 用 `steer` 接收。空闲的 Agent 用 `followup` 接收，从而唤醒已恢复的会话。人类接收者从 `ctx.humanInbox` 得到一条收件箱事项。`hop` 从 0 开始。回复使用引发它的信封的 hop 加一，并把 `causedBy` 设为那封信封。 AgentLoop 的运行时上下文快照会保留回复来源和 token 归属。
 
