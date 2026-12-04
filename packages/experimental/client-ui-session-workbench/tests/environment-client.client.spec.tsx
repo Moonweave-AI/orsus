@@ -202,11 +202,12 @@ describe('WorkspaceFilesTab in a bound environment', () => {
   })
 
   it('fails closed with the lookup refusal instead of listing Host files', async () => {
-    const fetcher = router({ 'api/workbench.environment': () => ({ status: 503, body: { ok: false, error: 'the Session environment is not running' } }) })
+    const fetcher = router({ 'api/workbench.environment': () => ({ status: 503, body: { ok: false, error: 'the Session environment is not running', code: 'environment-not-running' } }) })
     const props = filesProps(fetcher)
     const view = render(<WorkspaceFilesTab {...props} />)
-    await waitFor(() => { expect(view.getByRole('alert').textContent).toBe('the Session environment is not running') })
+    await waitFor(() => { expect(view.getByRole('alert').textContent).toBe(en['files.error.environmentNotRunning']) })
     expect(props.listDirectory).not.toHaveBeenCalled()
+    expect(view.container.querySelector('[data-workbench-files-root]')).toBeNull()
   })
 
   it('uses the localized message when the lookup fails without text', async () => {
@@ -288,5 +289,7 @@ describe('EnvironmentContext', () => {
     await waitFor(() => { expect(hostWorld.container.textContent).toBe('') })
     const down = render(<EnvironmentContext {...contextProps(router({ 'api/workbench.environment': () => ({ status: 503, body: { ok: false, error: 'down' } }) }))} />)
     await waitFor(() => { expect(down.container.querySelector('[data-workbench-environment="unreachable"]')).not.toBeNull() })
+    const stopped = render(<EnvironmentContext {...contextProps(router({ 'api/workbench.environment': () => ({ status: 503, body: { ok: false, error: 'stopped', code: 'environment-not-running' } }) }))} />)
+    await waitFor(() => { expect(stopped.container.querySelector('[data-workbench-environment="not-running"]')?.textContent).toBe(en['terminal.environment.notRunning']) })
   })
 })

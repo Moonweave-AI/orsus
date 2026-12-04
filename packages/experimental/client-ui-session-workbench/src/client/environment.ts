@@ -12,6 +12,7 @@ export type SessionEnvironmentState =
   | { readonly status: 'loading' }
   | { readonly status: 'host' }
   | { readonly status: 'environment'; readonly environment: WorkbenchEnvironment }
+  | { readonly status: 'not-running' }
   | { readonly status: 'error'; readonly message: string }
 
 /**
@@ -30,7 +31,7 @@ export function useSessionEnvironment(sessionId: string, refreshKey: unknown, fe
     fetchEnvironment(sessionId, controller.signal, fetcher)
       .then((response) => {
         if (controller.signal.aborted) return
-        if (!response.ok) setState({ status: 'error', message: response.error })
+        if (!response.ok) setState(response.code === 'environment-not-running' ? { status: 'not-running' } : { status: 'error', message: response.error })
         else setState(response.environment === null ? { status: 'host' } : { status: 'environment', environment: response.environment })
       })
       .catch((cause: unknown) => {

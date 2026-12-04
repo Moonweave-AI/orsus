@@ -30,7 +30,7 @@ Dual-face Host and Client experimental plugin providing the Session right-sideba
 All routes are registered on `ctx.connection.fetch.register` and require authenticated requests. All filesystem and Git operations confine target paths strictly within the Session's resolved workspace `cwd`.
 
 - `POST /api/workbench.file`: UTF-8 `write`, `create`, `mkdir`, and `delete` inside `cwd`. For a Session bound to an isolated environment, `write` and `create` go through the environment's helper connection, and `mkdir` and `delete` answer 501.
-- `GET /api/workbench.environment?sessionId=...`: the environment the Session's Agent is bound to (id, provider, operating system, workspace path, where user terminals run, and supported file operations), or `environment: null` for the Host world. A bound Agent whose lease ended answers 503.
+- `GET /api/workbench.environment?sessionId=...`: the environment the Session's Agent is bound to (id, provider, operating system, workspace path, where user terminals run, and supported file operations), or `environment: null` for the Host world. A bound Agent whose lease ended, and a Session whose log or resident charter names an isolated environment but has no live Agent or binding, answer 503 with code `environment-not-running`; the Files and Terminal tabs then show that the environment is not running and never list Host files.
 - `GET /api/workbench.environment.list?sessionId=...&path=...` and `GET /api/workbench.environment.read?sessionId=...&path=...`: directory listing and UTF-8 file text (at most 4 MiB) inside the bound environment's workspace. Paths are confined to that workspace; a Session in the Host world answers 409.
 - `GET /api/workbench.git.status?sessionId=...`: Branch, upstream, ahead/behind, and staged/unstaged/untracked status with `--numstat` counts.
 - `GET /api/workbench.git.diff?sessionId=...&path=...&staged=0|1`: Structured unified diff hunks and raw diff output.
@@ -82,7 +82,7 @@ None directly; submitted review comments append ordinary user turns without rewr
 
 - **Size limit** — File writes and the preview proxy each cap content at 4 MiB.
 - **Preview proxy** — The proxy serves HTML previews only and is a fallback for pages that refuse embedding.
-- **Environment files** — Folder creation and deletion are unavailable inside an environment because the helper protocol has no such operations. A Session without a live Agent reads the Host workspace; the Terminal tab runs in the environment only when the Agent's realm mounts the environment's subprocess provider, which the context line reports.
+- **Environment files** — Folder creation and deletion are unavailable inside an environment because the helper protocol has no such operations. A Session without a live Agent reads the Host workspace only when neither its log nor its resident charter names an isolated environment; the Terminal tab runs in the environment only when the Agent's realm mounts the environment's subprocess provider, which the context line reports.
 
 <a id="dev-note"></a>
 ### Dev Note

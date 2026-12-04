@@ -69,6 +69,15 @@ describe('TerminalController', () => {
     await controller.close(agent, id)
   })
 
+  it('spawns terminals through the subprocess provider of the Agent preset when one is mounted', async () => {
+    const { ctx, controller, agent, subprocess } = fixture({ shell: undefined })
+    const own = { terminalEnvironment: vi.fn(async (): Promise<SubprocessTerminalEnvironment> => ({ platform: 'posix', defaultShell: '/bin/sh' })), resolveExecutable: vi.fn(async (path: string) => path), spawnTerminal: subprocess.spawnTerminal }
+    ctx.provide('agentPresets', { serviceFor: vi.fn(() => own) } as never)
+    await controller.create(agent, request, signal())
+    expect(own.terminalEnvironment).toHaveBeenCalled()
+    expect(subprocess.terminalEnvironment).not.toHaveBeenCalled()
+  })
+
   it('creates the environment default shell and keeps an existing identity when that default changes', async () => {
     const { controller, agent, subprocess } = fixture({ shell: undefined })
     subprocess.terminalEnvironment.mockResolvedValue({ platform: 'posix', defaultShell: '/usr/local/bin/zsh' })
