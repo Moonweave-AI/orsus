@@ -261,8 +261,12 @@ flowchart LR
   svc_imapCaldavTransports["ctx.imapCaldavTransports<br/>IMAP, SMTP and CalDAV transports"]
   pkg_evidence["evidence"]
   svc_evidence["ctx.evidence<br/>Evidence ledger"]
+  pkg_heartbeat["heartbeat"]
+  svc_heartbeat["ctx.heartbeat<br/>Resident heartbeat"]
   pkg_mcp_apps_host["mcp-apps-host"]
   svc_mcpApps["ctx.mcpApps<br/>MCP Apps host"]
+  svc_mcpPlacement["ctx.mcpPlacement<br/>MCP server placement"]
+  pkg_mcp_environment["mcp-environment"]
   pkg_media["media"]
   svc_media["ctx.media<br/>Media generation"]
   pkg_environment_egress["environment-egress"]
@@ -543,6 +547,7 @@ flowchart LR
   pkg_fs_remote_helper --> svc_fs
   pkg_fs_sandbox --> svc_fs
   pkg_goal --> svc_goals
+  pkg_heartbeat --> svc_heartbeat
   pkg_hmr --> svc_hmr
   pkg_host_directory_picker --> svc_directoryPicker
   pkg_host_directory_picker_browse --> svc_directoryPicker
@@ -559,7 +564,9 @@ flowchart LR
   pkg_lsp --> svc_lsp
   pkg_lsp_stdio --> svc_lsp
   pkg_mcp_apps_host --> svc_mcpApps
+  pkg_mcp_client --> svc_mcpPlacement
   pkg_mcp_client --> svc_mcpResources
+  pkg_mcp_environment --> svc_mcpPlacement
   pkg_mcp_resources --> svc_mcpResources
   pkg_media --> svc_media
   pkg_member_preferences --> svc_memberPreferences
@@ -943,7 +950,9 @@ flowchart LR
 | `ctx.connectors` | `core` | `connectors` | - | - | - | 管理 Gmail 与 Google Calendar、Microsoft Graph 以及 IMAP 配 CalDAV 的连接器账户、其职责来源、推送接入和模型工具。 |
 | `ctx.imapCaldavTransports` | `core` | `connectors` | - | - | - | 保存 IMAP 与 CalDAV 连接器账户为每个已配置服务器打开的传输工厂。 |
 | `ctx.evidence` | `core` | `evidence` | - | - | - | 管理内容寻址的主张与来源、约束结果主张的实验运行可复现元组，以及 PROV-O、RO-Crate 1.2、BibTeX 与 CSL JSON 导出。 |
+| `ctx.heartbeat` | `core` | `heartbeat` | - | - | - | 管理每个常驻智能体的 tick（轻量上下文、静默确认、忙碌延后、五类议程与闲置预算）以及 tick 日志。 |
 | `ctx.mcpApps` | `core` | `mcp-apps-host` | - | - | - | 保存 MCP App 文档与审计事件，并通过 MCP 客户端执行应用发起的工具调用和资源读取。 |
+| `ctx.mcpPlacement` | `seam` | [`mcp-client`](../packages/mcp/mcp-client) | `mcp-environment` | - | - | 定义 MCP 服务器进程的运行位置；mcp-client 连接监督器消费它，mcp-environment 授予智能体所绑定环境的执行世界。 |
 | `ctx.media` | `core` | `media` | - | - | - | 管理通过已注册提供方进行的图像与语音生成、编辑和放大，并处理策略、预算与重放。 |
 | `ctx.egress` | `core` | `environment-egress` | - | - | - | 管理宿主机侧反向代理凭据网关、经网关的带凭据 git 远程、无拦截 SNI/DNS 正向代理、出站策略、污染切换与审计流。 |
 | `ctx.ssh` | `core` | [`ssh`](../packages/ssh/ssh) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | 通过 `HelperTransport` 负责一条经过认证的 OpenSSH 连接、已安装辅助程序身份、独立程序流，以及配套远端提供方的断连清理。 |

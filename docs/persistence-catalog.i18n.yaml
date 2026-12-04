@@ -9,8 +9,8 @@
   en: 1387c4505dde2faf
   zh: 48570fa1c13d6910
 /session-persistence-event-catalog/persistence-type-fingerprints:
-  en: 28dfb4a421073b7c
-  zh: 3ed937fdcc719a11
+  en: ced2148bacdc633b
+  zh: 3f581a922506b80f
 /session-persistence-event-catalog/event-envelope:
   en: f354a5051346ac41
   zh: 38eb6bcf6910dd0c
@@ -113,6 +113,12 @@
 /session-persistence-event-catalog/events/goal/goal-change-log-only:
   en: 7e0afb095dd19448
   zh: 03f4adce713dc24a
+/session-persistence-event-catalog/events/heartbeat:
+  en: 33f9fbf0eebe4a08
+  zh: 33f9fbf0eebe4a08
+/session-persistence-event-catalog/events/heartbeat/heartbeat-tick-log-only:
+  en: ecafb6e0c0b3f43b
+  zh: 06793380cc685f1f
 /session-persistence-event-catalog/events/hook:
   en: 8d6fa78d450a0e56
   zh: 8d6fa78d450a0e56
@@ -552,8 +558,11 @@
   en: 075ca547e7c03c88
   zh: 075ca547e7c03c88
 /session-persistence-event-catalog/resolved-persistence-types/default:
-  en: dd97d0f6a181a0d2
-  zh: dd97d0f6a181a0d2
+  en: abed4cc8f691be10
+  zh: abed4cc8f691be10
+/session-persistence-event-catalog/resolved-persistence-types/deferred:
+  en: 55c1d3b0c55b12ed
+  zh: 55c1d3b0c55b12ed
 /session-persistence-event-catalog/resolved-persistence-types/delegation:
   en: d0f200fc842d9e7f
   zh: d0f200fc842d9e7f
@@ -582,8 +591,11 @@
   en: 5f81f067633eef0b
   zh: 5f81f067633eef0b
 /session-persistence-event-catalog/resolved-persistence-types/done:
-  en: a09be5999b857b60
-  zh: a09be5999b857b60
+  en: 0cc81b442e9c542d
+  zh: 0cc81b442e9c542d
+/session-persistence-event-catalog/resolved-persistence-types/dropped:
+  en: e86f7476a8a87ac3
+  zh: e86f7476a8a87ac3
 /session-persistence-event-catalog/resolved-persistence-types/dsh-session-title-llm:
   en: 0e48ddca7a61c656
   zh: 0e48ddca7a61c656
@@ -660,8 +672,11 @@
   en: ac44a90fc0e48a3b
   zh: ac44a90fc0e48a3b
 /session-persistence-event-catalog/resolved-persistence-types/handoff:
-  en: 6c00104681e2046e
-  zh: 6c00104681e2046e
+  en: 27cd7fcb6d165858
+  zh: 27cd7fcb6d165858
+/session-persistence-event-catalog/resolved-persistence-types/heartbeat-tick:
+  en: e02a40d5d637cf64
+  zh: e02a40d5d637cf64
 /session-persistence-event-catalog/resolved-persistence-types/hook:
   en: eb614396259fcf54
   zh: eb614396259fcf54
@@ -771,8 +786,11 @@
   en: f6c416293d6bdbfd
   zh: f6c416293d6bdbfd
 /session-persistence-event-catalog/resolved-persistence-types/memory-recall:
-  en: b3f190ac980c2c41
-  zh: b3f190ac980c2c41
+  en: f6fbafe126cfb024
+  zh: f6fbafe126cfb024
+/session-persistence-event-catalog/resolved-persistence-types/misconfigured:
+  en: 74fcf7ec490e0c58
+  zh: 74fcf7ec490e0c58
 /session-persistence-event-catalog/resolved-persistence-types/model:
   en: 723c81c82a20b283
   zh: 723c81c82a20b283
@@ -801,8 +819,11 @@
   en: 3f8e2f458d4229de
   zh: 3f8e2f458d4229de
 /session-persistence-event-catalog/resolved-persistence-types/normal:
-  en: 005dea2ea78fc1d6
-  zh: 005dea2ea78fc1d6
+  en: 22d646b8e1c60819
+  zh: 22d646b8e1c60819
+/session-persistence-event-catalog/resolved-persistence-types/nothing-to-report:
+  en: 97ad775af1c7a676
+  zh: 97ad775af1c7a676
 /session-persistence-event-catalog/resolved-persistence-types/notice:
   en: 5b6812024cabf3bb
   zh: 5b6812024cabf3bb
@@ -921,8 +942,11 @@
   en: 2727d267683babd5
   zh: 2727d267683babd5
 /session-persistence-event-catalog/resolved-persistence-types/replace:
-  en: 90be60848afccb52
-  zh: 90be60848afccb52
+  en: 327dd1225c0851b7
+  zh: 327dd1225c0851b7
+/session-persistence-event-catalog/resolved-persistence-types/reported:
+  en: eadd6423a2f8d8cf
+  zh: eadd6423a2f8d8cf
 /session-persistence-event-catalog/resolved-persistence-types/request-context:
   en: fe34ed0bde832d9e
   zh: fe34ed0bde832d9e
@@ -1290,8 +1314,11 @@
   en: d462b9a5e0855776
   zh: d462b9a5e0855776
 /session-persistence-event-catalog/resolved-persistence-types/4:
-  en: 9ec6b8bd755f3e33
-  zh: 9ec6b8bd755f3e33
+  en: 3b71d6f4e68d3134
+  zh: 3b71d6f4e68d3134
+/session-persistence-event-catalog/resolved-persistence-types/agendacounts:
+  en: 202c8aa0ad70f78c
+  zh: a74c7347ee754cff
 /session-persistence-event-catalog/resolved-persistence-types/agentinstructionchange:
   en: 98710438ecb65dd6
   zh: 82c06bda2056f000
@@ -1422,8 +1449,11 @@
   en: d13de5c951afd4e5
   zh: 44069b6d0f3b8303
 /session-persistence-event-catalog/resolved-persistence-types/headerline:
-  en: d0e4b453af58af7f
-  zh: 8209d2206840b137
+  en: 250b8ea0b2fde770
+  zh: acbf361663fabbe0
+/session-persistence-event-catalog/resolved-persistence-types/heartbeattickdata:
+  en: 718eac0e81e3cafa
+  zh: b7b0add41aed6ffc
 /session-persistence-event-catalog/resolved-persistence-types/hookdialect:
   en: c5418d1e906e9114
   zh: 0bc528427386d8a4
@@ -1683,8 +1713,11 @@
   en: ff7b515765cc9188
   zh: 9ba2e711bc2df8ec
 /session-persistence-event-catalog/resolved-persistence-types/textblock:
-  en: 359cfb24f057ca06
-  zh: 847d2fc6edd0e5f6
+  en: dcb1a5c619a70dd1
+  zh: 07ae641fe82b517e
+/session-persistence-event-catalog/resolved-persistence-types/tickoutcome:
+  en: 8fdbd31d84db0435
+  zh: fba8591238d6f185
 /session-persistence-event-catalog/resolved-persistence-types/todoitem:
   en: 06a9fe36dd3ff120
   zh: bf8f6fdeb666c1df
@@ -1767,11 +1800,11 @@
   en: 0223d7ffb67ac272
   zh: c2a8221caab6d350
 /session-persistence-event-catalog/resolved-persistence-types/number~2:
-  en: fa688cf25dd99e43
-  zh: 0588689a237d4f13
+  en: 4330393d725413c9
+  zh: 4bfa698c0a78bbe8
 /session-persistence-event-catalog/resolved-persistence-types/string:
-  en: 3b5fbebcdf4ba3db
-  zh: 0f06c6e774b290e5
+  en: a7c290853388df86
+  zh: 187fc0132762e67a
 /session-persistence-event-catalog/resolved-persistence-types/string~2:
   en: 0089620bf4638263
   zh: 1922bef1713094bb
@@ -2544,8 +2577,11 @@
   en: 5667df14a63b8354
   zh: 39a8cc96fd3e9729
 /session-persistence-event-catalog/resolved-persistence-types/type-goal-change:
-  en: aad2516b62d3ee83
-  zh: e7204c4dc4e8e408
+  en: b9c654665b6d24bb
+  zh: 4315703673c90660
+/session-persistence-event-catalog/resolved-persistence-types/type-heartbeat-tick:
+  en: a481cdcc63fea321
+  zh: 21eefb886d6981f5
 /session-persistence-event-catalog/resolved-persistence-types/type-hook-invoked:
   en: 842db5f476294b7c
   zh: d32a12954b73ef9a
