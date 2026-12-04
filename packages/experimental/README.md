@@ -91,6 +91,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`environment-docker`](environment-docker/README.md) | Docker-compatible Engine API provider running rootless, non-privileged containers on per-environment internal networks | — |
 | [`environment-egress`](environment-egress/README.md) | Credential reverse-proxy gateway, credentialed git remotes through the gateway, SNI/DNS forward proxy, egress policy, and audit stream for isolated environments | `ctx.egress` |
 | [`environment-images`](environment-images/README.md) | Multi-architecture env-core, env-gui, and env-gpu image recipes, digest-pinned catalog, SBOM manifest, and shared cache plan | `ctx.environmentImages` |
+| [`evidence`](evidence/README.md) | Claim ledger of content-addressed claims and sources, run reproducibility tuples that gate result claims, and PROV-O, RO-Crate 1.2, BibTeX, and CSL JSON exports | `ctx.evidence` |
 | [`agent-bus`](agent-bus/README.md) | Envelopes, threads, hop and budget limits, and delivery between residents, circles, and humans | `ctx.agentBus` |
 | [`space-chat`](space-chat/README.md) | Chat channels, resident chat delivery, bus projection, and card actions that write back to the bus | `ctx.spaceChat` |
 | [`tool-agent-bus`](tool-agent-bus/README.md) | Model tools to send, read, and list agent-bus threads | registers tools on `ctx.tools`; consumes `ctx.agentBus` |

@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for evidence.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/evidence.md
+/evidence-ledger:
+  en: 16add7b9aea3b6f5
+  zh: 56f773d7fbde1501
+/evidence-ledger/records-and-storage-domain:
+  en: f02f6d8bfccce349
+  zh: 029971c98e40c36e
+/evidence-ledger/content-addressing:
+  en: a13933914681f71b
+  zh: 9443a4f72540ad65
+/evidence-ledger/result-claims-and-the-run-tuple:
+  en: 0b551bbc8e895d18
+  zh: 7ce709346c9a52ab
+/evidence-ledger/exports:
+  en: 79f42afb01c92b99
+  zh: 32c611062b826d20
+/evidence-ledger/error-codes:
+  en: 8650b45381cdb2a2
+  zh: 334ee2bd20e67a19
