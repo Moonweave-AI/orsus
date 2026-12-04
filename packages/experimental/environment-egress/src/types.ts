@@ -40,7 +40,10 @@ export interface GatewayServiceInput {
   credentialRef: string
   /** Rule describing how the resolved secret is attached to the upstream request. */
   inject: CredentialInjectionRule
-  /** Agent or owner identifiers allowed to invoke this service by default. */
+  /**
+   * Principals allowed to invoke this service by default. Each entry is `<owner.kind>:<owner.id>` of the environment's
+   * owner (for example `resident:researcher-1`), or the `agentId` given to `attach()`.
+   */
   allowedAgents: string[]
   /** Optional list of permitted HTTP methods (uppercase); omitted allows standard methods. */
   allowedMethods?: string[]
@@ -60,7 +63,7 @@ export interface GatewayServiceSpec {
   readonly credentialRef: CredentialRef
   /** Validated credential injection rule. */
   readonly inject: CredentialInjectionRule
-  /** Agent identifiers granted access by deployment configuration. */
+  /** Principals granted access by deployment configuration, in the `<owner.kind>:<owner.id>` form of the policy `agentId`. */
   readonly allowedAgents: ReadonlySet<string>
   /** Permitted uppercase HTTP methods, or `undefined` when all standard methods are allowed. */
   readonly allowedMethods: ReadonlySet<string> | undefined
@@ -80,7 +83,10 @@ export interface GitCredentialServiceInput {
   credentialRef: string
   /** HTTP Basic username the gateway pairs with the resolved secret upstream (defaults to `'x-access-token'`). */
   username?: string
-  /** Agent or owner identifiers permitted to use this remote. */
+  /**
+   * Principals permitted to use this remote. Each entry is `<owner.kind>:<owner.id>` of the environment's owner
+   * (for example `resident:researcher-1`), or the `agentId` given to `attach()`.
+   */
   allowedAgents: string[]
   /** Whether git requests are still forwarded during tainted turns; defaults to `false` because a push and a fetch share one service. */
   allowWhenTainted?: boolean
@@ -100,7 +106,7 @@ export interface GitCredentialServiceSpec {
   readonly credentialRef: CredentialRef
   /** HTTP Basic username the gateway pairs with the secret on upstream requests. */
   readonly username: string
-  /** Agent identifiers permitted to use this remote. */
+  /** Principals permitted to use this remote, in the `<owner.kind>:<owner.id>` form of the policy `agentId`. */
   readonly allowedAgents: ReadonlySet<string>
   /** Whether git requests are still forwarded during tainted turns. */
   readonly allowWhenTainted: boolean
@@ -120,30 +126,18 @@ export interface EgressSpec {
   readonly posture: EgressPosture
   /** Host directory holding per-environment Unix socket subdirectories. */
   readonly socketRoot: string
-  /** In-container mount path of the per-environment credential gateway Unix socket. */
-  readonly containerSocketPath: string
+  /** In-container directory where the per-environment socket directory is mounted. */
+  readonly containerSocketDirectory: string
   /** Hostname exposed inside environments for HTTP gateway access (default `'gateway.cantilune.internal'`). */
   readonly gatewayHostname: string
-  /** IPv4/IPv6 bind address for optional loopback TCP gateway listeners; empty disables TCP gateway listeners. */
-  readonly gatewayTcpHost: string
-  /** TCP port for the gateway TCP listener (`0` allocates an ephemeral loopback port). */
-  readonly gatewayTcpPort: number
-  /** IP advertised in `extraHosts` for `gatewayHostname` (defaults to `gatewayTcpHost` or `'127.0.0.1'`). */
-  readonly gatewayAdvertiseIp: string
-  /** Bind address for per-environment SNI/CONNECT forward proxy listeners. */
-  readonly proxyBindHost: string
-  /** TCP port for the forward proxy listener (`0` allocates an ephemeral port). */
-  readonly proxyBindPort: number
-  /** Address environments use to reach the forward proxy; empty advertises the bound address. */
-  readonly proxyAdvertiseHost: string
-  /** Whether to bind a per-environment UDP DNS forwarder enforcing domain policy. */
+  /** Loopback TCP port inside the environment where the relay serves the forward proxy. */
+  readonly containerProxyPort: number
+  /** Whether to run a per-environment DNS forwarder enforcing domain policy. */
   readonly dnsForwarderEnabled: boolean
-  /** Bind address for per-environment UDP DNS forwarder listeners. */
-  readonly dnsBindHost: string
-  /** UDP port for the DNS forwarder listener (`0` allocates an ephemeral port). */
-  readonly dnsBindPort: number
-  /** Address environments use to reach the DNS forwarder; empty advertises the bound address. */
-  readonly dnsAdvertiseHost: string
+  /** Loopback UDP port inside the environment where the relay serves the DNS forwarder. */
+  readonly containerDnsPort: number
+  /** Loopback TCP port inside the environment where the relay serves the credential gateway. */
+  readonly containerGatewayPort: number
   /** TTL in seconds of DNS answers returned by the forwarder. */
   readonly dnsTtlSeconds: number
   /** Domain patterns allowed under `'strict'` posture and during tainted turns. */
@@ -188,7 +182,7 @@ export interface EgressPolicyApprover {
 export interface EgressPolicyRecord {
   /** Target environment identifier. */
   readonly environmentId: EnvironmentId
-  /** Agent or owner identifier evaluated against gateway service `allowedAgents`. */
+  /** Principal evaluated against gateway service `allowedAgents`: `<owner.kind>:<owner.id>`, for example `resident:researcher-1`. */
   readonly agentId: string
   /** Base egress posture (`'balanced'`, `'strict'`, or `'disabled'`). */
   readonly posture: EgressPosture
@@ -362,6 +356,20 @@ export interface EgressAuditFilter {
   readonly decision?: 'allow' | 'deny' | undefined
 }
 
+/**
+ * One loopback forward of an egress attachment, run inside the container.
+ * `'tcp'` copies a TCP stream to a Unix stream socket; `'dns'` receives UDP datagrams and exchanges each with the
+ * Unix socket as one length-prefixed message (RFC 1035 section 4.2.2). Structurally matches `environment-docker`'s `EgressRelay`.
+ */
+export interface EgressRelay {
+  /** Forward kind. */
+  readonly kind: 'tcp' | 'dns'
+  /** Loopback port (`127.0.0.1`) the relay listens on, TCP for `'tcp'` and UDP for `'dns'`. */
+  readonly port: number
+  /** Absolute in-container path of the Unix socket the relay connects to. */
+  readonly socket: string
+}
+
 /** Bind mount an egress attachment adds to a container (structurally matches `environment-docker`'s `EgressMount`). */
 export interface EgressMount {
   /** Absolute Host path. */
@@ -385,21 +393,6 @@ export interface EgressAttachRequest {
   readonly policy: EgressPolicyRef
   /** Optional agent identifier; falls back to stored policy, `ctx.environments` owner, or `environmentId`. */
   readonly agentId?: string | undefined
-  /**
-   * Address this attachment's forward proxy, TCP gateway, and DNS forwarder bind to and advertise, for example the
-   * Host-side gateway address of the environment's internal network. Omitted: the deployment settings
-   * (`proxyBindHost`, `gatewayTcpHost`, `dnsBindHost` and their advertise fields) apply.
-   */
-  readonly listen?: EgressListenAddress | undefined
-}
-
-/** Per-attachment listener address of an {@link EgressAttachRequest}. */
-export interface EgressListenAddress {
-  /**
-   * IPv4 or IPv6 literal. Unspecified addresses (`0.0.0.0`, `::`) are refused; loopback addresses are accepted only
-   * when the deployment's `proxyBindHost` is itself loopback.
-   */
-  readonly host: string
 }
 
 /**
@@ -407,43 +400,45 @@ export interface EgressListenAddress {
  * Structurally compatible with `@moonweaveai/dsh-experimental-environment-docker`'s `EgressAttachment`.
  */
 export interface EgressAttachment {
-  /** Container environment variables: proxy URLs, gateway socket path and token, git remote rewrites; never credential values. */
+  /**
+   * Container environment variables: loopback proxy, DNS and gateway addresses, gateway socket path, git remote
+   * rewrites; never credential values.
+   */
   readonly env: Readonly<Record<string, string>>
   /** `host:ip` entries added to the container hosts file (for example `gateway.cantilune.internal:127.0.0.1`). */
   readonly extraHosts: readonly string[]
-  /** Bind mounts added to the container (the per-environment credential gateway Unix socket). */
+  /** Bind mounts added to the container: the per-environment socket directory. */
   readonly mounts: readonly EgressMount[]
   /**
-   * Detach the environment and close all listeners and sockets owned for it.
-   * @returns resolution once every listener and socket has settled.
+   * Loopback forwards the container must run: each listens on `127.0.0.1:<port>` inside the container and connects
+   * to `socket`. No egress listener binds a Host or bridge address.
+   */
+  readonly relays: readonly EgressRelay[]
+  /**
+   * Detach the environment, close all listeners and sockets owned for it, and remove its socket directory.
+   * The directory stays when the service is disposed or the environment is attached again, so a container that
+   * already mounts it keeps reaching the sockets of the next attachment.
+   * @returns resolution once every listener and socket has settled and the directory is gone.
    */
   release(): Promise<void>
 }
 
-/** Bound addresses of one attached environment's Host credential gateway. */
+/** Unix socket of one attached environment's Host credential gateway. */
 export interface GatewayEndpointInfo {
   /** Absolute Host path of the Unix domain socket. */
   readonly socketPath: string
-  /** Bound TCP HTTP address (`http://host:port`), when the TCP gateway listener is enabled. */
-  readonly tcpUrl: string | undefined
 }
 
-/** Bound address of one attached environment's SNI/CONNECT forward proxy. */
+/** Unix socket of one attached environment's SNI/CONNECT forward proxy. */
 export interface ForwardProxyEndpointInfo {
-  /** Bound IP address. */
-  readonly host: string
-  /** Bound TCP port. */
-  readonly port: number
-  /** HTTP proxy URL (`http://host:port`). */
-  readonly url: string
+  /** Absolute Host path of the Unix domain socket. */
+  readonly socketPath: string
 }
 
-/** Bound address of one attached environment's UDP DNS forwarder. */
+/** Unix socket of one attached environment's DNS forwarder (length-prefixed DNS messages). */
 export interface DnsForwarderEndpointInfo {
-  /** Bound IP address. */
-  readonly host: string
-  /** Bound UDP port. */
-  readonly port: number
+  /** Absolute Host path of the Unix domain socket. */
+  readonly socketPath: string
 }
 
 /**
@@ -488,13 +483,13 @@ export interface EgressService {
 
   /**
    * Attach one environment to its per-environment Host credential gateway, SNI/CONNECT forward proxy,
-   * and optional UDP DNS forwarder.
-   * @param request - environment id, network name, policy reference, optional agent id, and optional `listen` address
-   * the proxy, TCP gateway, and DNS forwarder bind to and advertise.
+   * and optional DNS forwarder.
+   * @param request - environment id, network name, policy reference, and optional agent id.
    * @param signal - cancels attachment setup before listeners bind.
-   * @returns container environment variables, hosts entries, socket mount, and quiescent `release()` handle.
+   * @returns container environment variables, hosts entries, socket directory mount, loopback relays, and quiescent
+   * `release()` handle. Listeners are Unix sockets in the environment's socket directory only.
    * `GIT_CONFIG_*` entries cover only the git remotes granted to the environment when it attaches.
-   * @throws EgressError `EGRESS_INPUT_INVALID` (network name, agent id, or listen address), `EGRESS_UPSTREAM_ERROR`
+   * @throws EgressError `EGRESS_INPUT_INVALID` (network name or agent id), `EGRESS_UPSTREAM_ERROR`
    * (a listener could not bind), or `EGRESS_CLOSED`.
    */
   attach(request: EgressAttachRequest, signal?: AbortSignal): Promise<EgressAttachment>
@@ -579,23 +574,23 @@ export interface EgressService {
   listAudit(filter?: EgressAuditFilter): readonly EgressAuditEvent[]
 
   /**
-   * Inspect the bound Host gateway addresses for a currently attached environment.
+   * Inspect the credential gateway socket of a currently attached environment.
    * @param environmentId - attached environment id.
-   * @returns Unix socket path and optional TCP URL, or `undefined` when not attached.
+   * @returns Unix socket path, or `undefined` when not attached.
    */
   getGatewayAddress(environmentId: EnvironmentId): GatewayEndpointInfo | undefined
 
   /**
-   * Inspect the bound forward-proxy address for a currently attached environment.
+   * Inspect the forward-proxy socket of a currently attached environment.
    * @param environmentId - attached environment id.
-   * @returns host, port, and proxy URL, or `undefined` when not attached.
+   * @returns Unix socket path, or `undefined` when not attached.
    */
   getForwardProxyAddress(environmentId: EnvironmentId): ForwardProxyEndpointInfo | undefined
 
   /**
-   * Inspect the bound UDP DNS forwarder address for a currently attached environment.
+   * Inspect the DNS forwarder socket of a currently attached environment.
    * @param environmentId - attached environment id.
-   * @returns host and UDP port, or `undefined` when not attached or disabled.
+   * @returns Unix socket path, or `undefined` when not attached or disabled.
    */
   getDnsForwarderAddress(environmentId: EnvironmentId): DnsForwarderEndpointInfo | undefined
 }

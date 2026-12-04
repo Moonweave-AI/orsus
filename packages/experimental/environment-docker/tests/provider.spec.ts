@@ -1,5 +1,4 @@
-import { chmod, mkdir, stat, writeFile } from 'node:fs/promises'
-import { createServer, type Server } from 'node:net'
+import { chmod, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -9,6 +8,7 @@ import {
   DockerEnvironmentProvider,
   type ConfigInput,
   type EgressMount,
+  type EgressRelay,
   type EgressRequest,
   type EgressSeam,
   type HelperClientFactory,
@@ -46,7 +46,14 @@ interface FakeEgress {
   readonly releases: { count: number; fails: boolean }
 }
 
-function fakeEgress(overrides: { env?: Record<string, string>; mounts?: EgressMount[] } = {}): FakeEgress {
+interface FakeEgressOverrides {
+  env?: Record<string, string>
+  mounts?: EgressMount[]
+  relays?: EgressRelay[]
+  fails?: () => Error | undefined
+}
+
+function fakeEgress(overrides: FakeEgressOverrides = {}): FakeEgress {
   const attaches: EgressRequest[] = []
   const releases = { count: 0, fails: false }
   return {
@@ -55,10 +62,16 @@ function fakeEgress(overrides: { env?: Record<string, string>; mounts?: EgressMo
     seam: {
       attach: (request) => {
         attaches.push(request)
+        const failure = overrides.fails?.()
+        if (failure !== undefined) return Promise.reject(failure)
         return Promise.resolve({
-          env: overrides.env ?? { HTTPS_PROXY: 'http://gateway.cantilune.internal:3128' },
-          extraHosts: ['gateway.cantilune.internal:10.0.0.2'],
-          mounts: overrides.mounts ?? [],
+          env: overrides.env ?? { HTTPS_PROXY: 'http://127.0.0.1:3128' },
+          extraHosts: ['gateway.cantilune.internal:127.0.0.1'],
+          mounts: overrides.mounts ?? [{ source: '/host/egress/abc', target: '/run/cantilune-egress', readOnly: false }],
+          relays: overrides.relays ?? [
+            { kind: 'tcp', port: 3128, socket: '/run/cantilune-egress/p.sock' },
+            { kind: 'dns', port: 5353, socket: '/run/cantilune-egress/d.sock' },
+          ],
           release: () => {
             releases.count++
             return releases.fails ? Promise.reject(new Error('detach failed')) : Promise.resolve()
@@ -236,24 +249,17 @@ describe('create', () => {
     const gated = build({ egress: egress.seam })
     await gated.create(specFor({ network: { posture: 'strict' } }), ENV_ID)
     expect(egress.attaches).toEqual([
-      { environmentId: ENV_ID, networkName: 'cantilune-net-env_1', policy: { posture: 'strict' }, listen: { host: '172.30.0.1' } },
+      { environmentId: ENV_ID, networkName: 'cantilune-net-env_1', policy: { posture: 'strict' } },
     ])
-    expect(engine.containers.get(NAME)?.body).toMatchObject({ Env: ['HTTPS_PROXY=http://gateway.cantilune.internal:3128'] })
+    const body = engine.containers.get(NAME)?.body
+    expect(body).toMatchObject({
+      Env: ['HTTPS_PROXY=http://127.0.0.1:3128'],
+      Cmd: ['node', '/opt/cantilune/egress-relay.mjs', 'tcp:3128=/run/cantilune-egress/p.sock', 'dns:5353=/run/cantilune-egress/d.sock'],
+    })
+    expect(body?.HostConfig).toMatchObject({
+      Mounts: [{ Type: 'volume' }, { Type: 'bind', Target: '/run/cantilune-helper' }, { Type: 'bind', Source: '/host/egress/abc', Target: '/run/cantilune-egress', ReadOnly: false }],
+    })
     expect(egress.releases.count).toBe(0)
-  })
-
-  it('fails loud and removes everything when the Engine reports no gateway for the internal network', async () => {
-    engine.networkIpam = { Config: [{ Subnet: '172.30.0.0/16' }] }
-    const egress = fakeEgress()
-    const gated = build({ egress: egress.seam })
-    const error = await expectCode(gated.create(specFor({ network: { posture: 'strict' } }), ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
-    expect(error.message).toContain('no gateway address')
-    expect(egress.attaches).toEqual([])
-    expect(engine.networks.size + engine.volumes.size + engine.containers.size).toBe(0)
-  })
-
-  it('does not read the network gateway without an egress seam', async () => {
-    await provider.create(specFor(), ENV_ID)
     expect(engine.requests.some(request => request.method === 'GET' && request.path === '/networks/cantilune-net-env_1')).toBe(false)
   })
 
@@ -280,69 +286,6 @@ describe('create', () => {
     await expectCode(gated.create(specFor({ network: { posture: 'strict' } }), EnvironmentId('env_2')), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
     await gated.create(specFor(), EnvironmentId('env_3'))
     expect(egress.attaches).toHaveLength(1)
-  })
-
-  it('refuses an attachment that advertises the container loopback and releases it', async () => {
-    const egress = fakeEgress({ env: { HTTPS_PROXY: 'http://127.0.0.1:3128' } })
-    const gated = build({ egress: egress.seam })
-    const error = await expectCode(gated.create(specFor({ network: { posture: 'strict' } }), ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
-    expect(error.message).toContain('HTTPS_PROXY advertises http://127.0.0.1:3128')
-    expect(egress.releases.count).toBe(1)
-    expect(engine.networks.size + engine.volumes.size + engine.containers.size).toBe(0)
-  })
-
-  describe('gateway socket mounts', () => {
-    let socketDirectory: string
-    let socketPath: string
-    let server: Server
-
-    beforeEach(async () => {
-      socketDirectory = join(root, 'egress', 'abc')
-      await mkdir(socketDirectory, { recursive: true, mode: 0o700 })
-      await chmod(socketDirectory, 0o700)
-      socketPath = join(socketDirectory, 'g.sock')
-      server = createServer()
-      await new Promise<void>((resolve) => { server.listen(socketPath, resolve) })
-      await chmod(socketPath, 0o600)
-    })
-
-    afterEach(async () => {
-      await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
-    })
-
-    const mounted = (): EgressMount[] => [{ source: socketPath, target: '/run/cantilune-egress/gateway.sock', readOnly: false }]
-
-    it('opens the socket to the container user and mounts it', async () => {
-      const gated = build({ egress: fakeEgress({ mounts: mounted() }).seam })
-      await gated.create(specFor(), ENV_ID)
-      expect((await stat(socketPath)).mode & 0o777).toBe(0o666)
-      expect((await stat(socketDirectory)).mode & 0o777).toBe(0o700)
-      expect(engine.containers.get(NAME)?.body.HostConfig).toMatchObject({
-        Mounts: [
-          { Type: 'volume' },
-          { Type: 'bind', Target: '/run/cantilune-helper' },
-          { Type: 'bind', Source: socketPath, Target: '/run/cantilune-egress/gateway.sock', ReadOnly: false },
-        ],
-      })
-    })
-
-    it('keeps the socket closed and releases the attachment when its directory is open to other Host users', async () => {
-      await chmod(socketDirectory, 0o755)
-      const egress = fakeEgress({ mounts: mounted() })
-      const gated = build({ egress: egress.seam })
-      await expectCode(gated.create(specFor(), ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
-      expect((await stat(socketPath)).mode & 0o777).toBe(0o600)
-      expect(egress.releases.count).toBe(1)
-      expect(engine.networks.size + engine.volumes.size + engine.containers.size).toBe(0)
-    })
-
-    it('leaves a mount that is not a socket unchanged', async () => {
-      const file = join(socketDirectory, 'plain')
-      await writeFile(file, 'x', { mode: 0o600 })
-      const gated = build({ egress: fakeEgress({ mounts: [{ source: file, target: '/etc/x', readOnly: true }] }).seam })
-      await gated.create(specFor(), ENV_ID)
-      expect((await stat(file)).mode & 0o777).toBe(0o600)
-    })
   })
 
   it('releases the egress attachment when the container cannot be created', async () => {
@@ -733,10 +676,96 @@ describe('inventory and teardown', () => {
     expect(egress.releases.count).toBe(2)
   })
 
-  it('tracks a hydrated instance without any engine call', async () => {
+  it('tracks a hydrated instance with network posture disabled without any engine call', async () => {
     const before = engine.requests.length
     provider.hydrate(NAME, ENV_ID, specFor(), false)
     expect(engine.requests.length).toBe(before)
     await expectCode(provider.start(NAME), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+  })
+
+  describe('egress after a restart', () => {
+    const strict = (): ReturnType<typeof specFor> => specFor({ network: { posture: 'strict' } })
+
+    async function persisted(egress: FakeEgress): Promise<DockerEnvironmentProvider> {
+      const previous = build({ egress: egress.seam })
+      await previous.create(strict(), ENV_ID)
+      await previous.start(NAME)
+      return build({ egress: egress.seam })
+    }
+
+    it('re-attaches egress for a hydrated environment before its container starts and again after the provider is released', async () => {
+      const egress = fakeEgress()
+      const restarted = await persisted(egress)
+      restarted.hydrate(NAME, ENV_ID, strict(), true)
+      await vi.waitFor(() => { expect(egress.attaches).toHaveLength(2) })
+      expect(egress.attaches[1]).toEqual({ environmentId: ENV_ID, networkName: 'cantilune-net-env_1', policy: { posture: 'strict' } })
+      await restarted.connect(NAME)
+      expect(engine.containers.get(NAME)?.running).toBe(true)
+      expect(egress.attaches).toHaveLength(2)
+      await restarted.dispose()
+      expect(egress.releases.count).toBe(1)
+    })
+
+    it('waits for a re-attachment in flight and releases it when the provider is released first', async () => {
+      const egress = fakeEgress()
+      const restarted = await persisted(egress)
+      restarted.hydrate(NAME, ENV_ID, strict(), true)
+      await restarted.dispose()
+      expect(egress.attaches).toHaveLength(2)
+      expect(egress.releases.count).toBe(1)
+    })
+
+    it('releases an attachment that completes after the provider was released', async () => {
+      let finish!: () => void
+      const gate = new Promise<void>((resolve) => { finish = resolve })
+      const egress = fakeEgress()
+      const slow: EgressSeam = { attach: async (request, signal) => { await gate; return egress.seam.attach(request, signal) } }
+      const restarted = build({ egress: slow })
+      restarted.hydrate(NAME, ENV_ID, strict(), true)
+      const released = restarted.dispose()
+      finish()
+      await released
+      expect(egress.releases.count).toBe(1)
+    })
+
+    it('stops the container, reports why on connect, and retries the attachment on start when the re-attachment fails', async () => {
+      let fail = true
+      const egress = fakeEgress({ fails: () => (fail ? new Error('egress down') : undefined) })
+      const previous = build({ egress: fakeEgress().seam })
+      await previous.create(strict(), ENV_ID)
+      await previous.start(NAME)
+      const restarted = build({ egress: egress.seam })
+      restarted.hydrate(NAME, ENV_ID, strict(), true)
+      await vi.waitFor(() => { expect(engine.containers.get(NAME)?.running).toBe(false) })
+      const error = await expectCode(restarted.connect(NAME), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+      expect(error.message).toContain('egress could not be re-attached')
+      expect((error.cause as Error).message).toBe('egress down')
+      fail = false
+      await restarted.start(NAME)
+      expect(engine.containers.get(NAME)?.running).toBe(true)
+      await restarted.connect(NAME)
+      await restarted.dispose()
+    })
+
+    it('stops the container when no egress service is available for a hydrated environment', async () => {
+      const previous = build({ egress: fakeEgress().seam })
+      await previous.create(strict(), ENV_ID)
+      await previous.start(NAME)
+      const restarted = build()
+      restarted.hydrate(NAME, ENV_ID, strict(), true)
+      await vi.waitFor(() => { expect(engine.containers.get(NAME)?.running).toBe(false) })
+      await expectCode(restarted.connect(NAME), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    })
+
+    it('still reports the failure when the container cannot be stopped', async () => {
+      const previous = build({ egress: fakeEgress().seam })
+      await previous.create(strict(), ENV_ID)
+      await previous.start(NAME)
+      engine.rules.push({ match: request => request.path.endsWith('/stop'), status: 500 })
+      const restarted = build()
+      restarted.hydrate(NAME, ENV_ID, strict(), true)
+      await vi.waitFor(() => { expect(engine.requests.some(request => request.path.endsWith('/stop'))).toBe(true) })
+      await expectCode(restarted.connect(NAME), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    })
   })
 })

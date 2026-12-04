@@ -4,7 +4,7 @@
  */
 
 import { chmod, lstat, mkdir, rm } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { EnvironmentError, type EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 
 /**
@@ -43,31 +43,4 @@ export async function prepareSocketDirectory(root: string, id: EnvironmentId): P
  */
 export async function removeSocketDirectory(root: string, id: EnvironmentId): Promise<void> {
   await rm(join(root, id), { recursive: true, force: true })
-}
-
-/**
- * Let the container user connect to an egress gateway Unix socket that is bind-mounted into its container.
- * The gateway creates the socket `0o600` for the Host user, which a container user mapped to a different
- * uid cannot open, so the mode is widened to `0o666`. The access boundary is the socket's own per-environment
- * directory: it must be closed to group and others, so no other Host user can reach the socket, and only
- * this environment's container receives the path. A mount that is not a socket is left unchanged.
- * @param path - Host path of the mount source.
- * @param id - environment id.
- * @returns resolution once the socket is connectable by the container user.
- * @throws EnvironmentError `ENVIRONMENT_PROVIDER_UNAVAILABLE` when the socket's directory is open to other Host users
- *   or the socket cannot be changed.
- */
-export async function openGatewaySocket(path: string, id: EnvironmentId): Promise<void> {
-  await (async () => {
-    if (!(await lstat(path)).isSocket()) return
-    const parent = await lstat(dirname(path))
-    if ((parent.mode & 0o077) !== 0) throw new Error('the socket directory is accessible to other Host users')
-    await chmod(path, 0o666)
-  })().catch((cause: unknown) => {
-    throw new EnvironmentError(
-      'The egress gateway socket cannot be opened to the container user; its directory must be accessible to the Host user only.',
-      'ENVIRONMENT_PROVIDER_UNAVAILABLE',
-      { environmentId: id, cause },
-    )
-  })
 }

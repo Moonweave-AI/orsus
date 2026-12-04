@@ -29,12 +29,11 @@ import {
   type RemoteHelperConnectionConfig,
 } from '@moonweaveai/dsh-remote-helper'
 import { containerBody, ENVIRONMENT_LABEL, environmentIdOf, labelsOf, namesOf, volumeNameOf } from './containers.ts'
-import { unreachableEgressAddress } from './egress.ts'
 import { EngineClient } from './engine.ts'
 import { EngineError } from './errors.ts'
 import { describeEngine, engineLabel } from './runtime.ts'
-import { openGatewaySocket, prepareSocketDirectory, removeSocketDirectory } from './socket-directory.ts'
-import type { DockerSpec, EgressAttachment, EgressSeam, EgressSource, EngineDescription, OwnedObjects } from './types.ts'
+import { prepareSocketDirectory, removeSocketDirectory } from './socket-directory.ts'
+import type { DockerSpec, EgressAttachment, EgressRequest, EgressSeam, EgressSource, EngineDescription, OwnedObjects } from './types.ts'
 
 const MIB = 1024 * 1024
 const HELPER_HASH = /^[0-9a-f]{64}$/
@@ -62,6 +61,10 @@ interface DockerInstance {
   /** `true` between `start()` and `stop()`, and after hydrating a record persisted as running. */
   running: boolean
   egress: EgressAttachment | undefined
+  /** Egress re-attachment started by {@link DockerEnvironmentProvider.hydrate}; never rejects. */
+  reattach: Promise<void> | undefined
+  /** Why the last re-attachment failed and stopped the container; cleared by the next successful attachment. */
+  egressFailure: unknown
   helper: HelperConnection | undefined
   /** Handshake in flight; shared by every caller and owned by the instance, never by one caller's signal. */
   opening: Promise<HelperConnection> | undefined
@@ -156,8 +159,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
    * @returns the container name as instance id and the configured workspace path.
    * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when the image is absent and `pull` is `never`;
    *   `ENVIRONMENT_PROVIDER_UNAVAILABLE` when the Engine or the socket root refuses, when the network
-   *   posture is not `disabled` and no egress gateway is available, or when the egress attachment
-   *   advertises an address a container on an internal network cannot reach.
+   *   posture is not `disabled` and no egress gateway is available.
    */
   async create(spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal): Promise<ProviderCreateResult> {
     if (signal?.aborted) throw abortErrorOf(signal)
@@ -269,7 +271,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   async connect(id: string, signal?: AbortSignal): Promise<RemoteHelperConnection> {
     if (signal?.aborted) throw abortErrorOf(signal)
     const instance = this.require(id)
-    if (!instance.running) throw this.notRunning(instance)
+    if (!instance.running) throw instance.egressFailure === undefined ? this.notRunning(instance) : this.egressUnavailable(instance)
     const helper = await this.openHelper(instance, signal)
     /* v8 ignore next -- only a stop that lands between the shared open settling and this resumption reaches it. */
     if (instance.helper !== helper) throw this.releasedWhileOpening(instance)
@@ -343,8 +345,11 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   }
 
   /**
-   * Restore tracking for a persisted record after a process restart. A record persisted as running
-   * reconnects on the next {@link connect}, which starts the container if the Engine stopped it.
+   * Restore tracking for a persisted record after a process restart, and re-attach egress in the background when its
+   * posture is not `disabled`: the container keeps its mounted socket directory and fixed loopback relay ports, so
+   * the new attachment's sockets serve it again. When the re-attachment fails, the container is stopped and the next
+   * {@link connect} fails with `ENVIRONMENT_PROVIDER_UNAVAILABLE`; {@link start} retries the attachment. A record
+   * persisted as running reconnects on the next {@link connect}, which starts the container if the Engine stopped it.
    * @param instanceId - stored provider instance id.
    * @param id - durable environment id.
    * @param spec - reconstructed spec.
@@ -352,7 +357,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
    */
   hydrate(instanceId: string, id: EnvironmentId, spec: EnvironmentSpec, running: boolean): void {
     if (this.instances.has(instanceId)) return
-    this.instances.set(instanceId, newInstance(id, instanceId, spec, running))
+    const instance = newInstance(id, instanceId, spec, running)
+    this.instances.set(instanceId, instance)
+    if (spec.network.posture !== 'disabled') instance.reattach = this.reattachEgress(instance)
   }
 
   /**
@@ -377,6 +384,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       try {
         await this.halt(instance)
       } finally {
+        await instance.reattach
         await instance.egress?.release()
         instance.egress = undefined
       }
@@ -476,7 +484,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     return seam
   }
 
-  /** Attach egress and open its mounts to the container user, then create the container; the attachment is released on failure. */
+  /** Attach egress, then create the container with its mounts, environment, and relay command; the attachment is released on failure. */
   private async buildContainer(
     instance: DockerInstance,
     spec: EnvironmentSpec,
@@ -484,16 +492,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     signal?: AbortSignal,
   ): Promise<void> {
     const names = namesOf(this.docker.namePrefix, instance.id)
-    // `?.` skips evaluating the arguments, so no gateway address is read without a seam.
-    const egress = await seam?.attach({
-      environmentId: instance.id,
-      networkName: names.network,
-      policy: spec.network,
-      listen: await this.listenAddress(instance.id, names.network, signal),
-    }, signal)
-    const socketDirectory = join(this.docker.socketRoot, instance.id)
+    const egress = await seam?.attach(this.egressRequest(instance.id, spec), signal)
     try {
-      if (egress !== undefined) await this.admitEgress(instance.id, egress)
+      const socketDirectory = join(this.docker.socketRoot, instance.id)
       const body = containerBody({ docker: this.docker, spec, id: instance.id, socketDirectory, egress })
       await this.engine.createContainer(names.container, body, this.docker.platform, signal)
     } catch (error: unknown) {
@@ -503,33 +504,46 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     instance.egress = egress
   }
 
-  /** Read the network's Host-side gateway address; an `Internal` network without one has no address the egress listeners could serve. */
-  private async listenAddress(id: EnvironmentId, network: string, signal?: AbortSignal): Promise<{ readonly host: string }> {
-    const host = await this.engine.networkGateway(network, signal)
-    if (host === undefined) {
-      throw new EnvironmentError(
-        `Docker environment '${id}' cannot use egress: the container engine reports no gateway address for its internal network, so no address is available for the egress listeners.`,
-        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
-        { environmentId: id, provider: this.kind },
-      )
-    }
-    return { host }
+  private egressRequest(id: EnvironmentId, spec: EnvironmentSpec): EgressRequest {
+    return { environmentId: id, networkName: namesOf(this.docker.namePrefix, id).network, policy: spec.network }
   }
 
-  /** Refuse an attachment whose advertised addresses a container cannot reach, then let the container user open its sockets. */
-  private async admitEgress(id: EnvironmentId, egress: EgressAttachment): Promise<void> {
-    const unreachable = unreachableEgressAddress(egress)
-    if (unreachable !== undefined) {
-      throw new EnvironmentError(
-        `Docker environment '${id}' cannot use the egress attachment: ${unreachable}. On an internal network that address is the container's own loopback; configure the egress service to bind and advertise an address the network can reach.`,
-        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
-        { environmentId: id, provider: this.kind },
-      )
+  /** Attach egress to an existing container whose attachment was lost with the previous process or provider. */
+  private async attachEgress(instance: DockerInstance, signal?: AbortSignal): Promise<void> {
+    const seam = this.egressFor(instance.spec, instance.id)
+    const attachment = await seam?.attach(this.egressRequest(instance.id, instance.spec), signal)
+    if (this.disposed) {
+      await attachment?.release()
+      throw this.closed()
     }
-    for (const mount of egress.mounts) await openGatewaySocket(mount.source, id)
+    instance.egress = attachment
+    instance.egressFailure = undefined
+  }
+
+  /** Re-attach egress after hydration; a failure stops the container instead of leaving it running without egress. */
+  private async reattachEgress(instance: DockerInstance): Promise<void> {
+    try {
+      await this.attachEgress(instance)
+    } catch (error: unknown) {
+      instance.egressFailure = error
+      instance.running = false
+      await this.engine.stopContainer(instance.name, this.docker.stopTimeoutSeconds)
+        // A stop that fails leaves the container as the Engine has it; `egressFailure` already reports the cause to `connect()`.
+        .catch((stopError: unknown) => { void stopError })
+    }
+  }
+
+  private egressUnavailable(instance: DockerInstance): EnvironmentError {
+    return new EnvironmentError(
+      `Docker environment instance '${instance.name}' was stopped because its egress could not be re-attached after a restart; start it again once the egress service is available.`,
+      'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+      { environmentId: instance.id, provider: this.kind, cause: instance.egressFailure },
+    )
   }
 
   private async ensureContainerRunning(instance: DockerInstance, signal?: AbortSignal): Promise<void> {
+    await instance.reattach
+    if (instance.egress === undefined && instance.spec.network.posture !== 'disabled') await this.attachEgress(instance, signal)
     const state = await this.engine.inspectContainer(instance.name, signal)
     if (state === undefined) {
       throw new EnvironmentError(
@@ -630,7 +644,10 @@ function unavailable(reason: string): ProbeResult {
 }
 
 function newInstance(id: EnvironmentId, name: string, spec: EnvironmentSpec, running: boolean): DockerInstance {
-  return { id, name, spec, running, egress: undefined, helper: undefined, opening: undefined, openAbort: undefined, connections: new Set() }
+  return {
+    id, name, spec, running, egress: undefined, reattach: undefined, egressFailure: undefined,
+    helper: undefined, opening: undefined, openAbort: undefined, connections: new Set(),
+  }
 }
 
 /** Run one cleanup step and record its failure instead of throwing, so independent steps all run. */

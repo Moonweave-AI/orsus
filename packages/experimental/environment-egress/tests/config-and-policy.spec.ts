@@ -28,22 +28,20 @@ describe('Config schema and resolveEgressSpec', () => {
     const spec = specWith()
     expect(spec.posture).toBe('balanced')
     expect(spec.socketRoot).toBe('/run/user/1000/cantilune-egress')
-    expect(spec.containerSocketPath).toBe('/run/cantilune-egress/gateway.sock')
+    expect(spec.containerSocketDirectory).toBe('/run/cantilune-egress')
     expect(spec.gatewayHostname).toBe('gateway.cantilune.internal')
-    expect(spec.gatewayAdvertiseIp).toBe('127.0.0.1')
+    expect([spec.containerProxyPort, spec.containerDnsPort, spec.containerGatewayPort]).toEqual([3128, 5353, 8123])
     expect(spec.allowedPorts).toEqual([80, 443])
     expect(spec.strictAllowDomains).toContain('pypi.org')
     expect(spec.balancedAllowDomains).toContain('api.github.com')
 
-    const fallbackHost = resolveEgressSpec(Config({ gatewayTcpHost: '' }), { runtimeDir: undefined, tmpDir: '/tmp' })
+    const fallbackHost = resolveEgressSpec(Config({}), { runtimeDir: undefined, tmpDir: '/tmp' })
     expect(fallbackHost.socketRoot).toBe('/tmp/cantilune-egress')
-    expect(fallbackHost.gatewayAdvertiseIp).toBe('127.0.0.1')
   })
 
   it('validates configured gateway and git services', () => {
     const spec = specWith({
       socketRoot: '/var/run/egress',
-      gatewayAdvertiseIp: '10.88.0.1',
       services: {
         openai: {
           upstream: 'https://api.openai.com/v1',
@@ -79,7 +77,6 @@ describe('Config schema and resolveEgressSpec', () => {
     })
 
     expect(spec.socketRoot).toBe('/var/run/egress')
-    expect(spec.gatewayAdvertiseIp).toBe('10.88.0.1')
     const openai = spec.services.get('openai')
     expect(openai?.allowedMethods).toEqual(new Set(['GET', 'POST']))
     expect(openai?.stripRequestHeaders).toEqual(new Set(['x-internal-secret']))
@@ -94,11 +91,12 @@ describe('Config schema and resolveEgressSpec', () => {
   it('fails loud on misconfiguration at load', () => {
     expect(() => resolveEgressSpec(Object.assign({}, Config({}), { extraKey: 1 }) as Config, HOST)).toThrow(/unknown config key/)
     expect(() => specWith({ socketRoot: 'relative/path' })).toThrow(/normalized absolute path/)
-    expect(() => specWith({ containerSocketPath: '/run/../gateway.sock' })).toThrow(/normalized absolute path/)
+    expect(() => specWith({ containerSocketDirectory: '/run/../egress' })).toThrow(/normalized absolute path/)
     expect(() => specWith({ gatewayHostname: '127.0.0.1' })).toThrow(/gatewayHostname/)
-    expect(() => specWith({ gatewayTcpHost: 'not-an-ip' })).toThrow(/gatewayTcpHost/)
-    expect(() => specWith({ proxyBindHost: '' })).toThrow(/proxyBindHost/)
-    expect(() => specWith({ proxyBindPort: 70000 })).toThrow(/proxyBindPort/)
+    expect(() => specWith({ containerProxyPort: 80 })).toThrow(/containerProxyPort/)
+    expect(() => specWith({ containerDnsPort: 70000 })).toThrow(/containerDnsPort/)
+    expect(() => specWith({ containerGatewayPort: 1.5 })).toThrow(/containerGatewayPort/)
+    expect(() => specWith({ containerGatewayPort: 3128 })).toThrow(/must be distinct/)
     expect(() => specWith({ allowedPorts: [] })).toThrow(/allowedPorts/)
     expect(() => specWith({ allowedPorts: [0] })).toThrow(/allowedPorts/)
     expect(() => specWith({ upstreamTimeoutMs: 50 })).toThrow(/upstreamTimeoutMs/)
@@ -462,14 +460,12 @@ describe('load-time validation of new settings and hostile address forms', () =>
     expect(specWith({ services: { svc: { ...service, stripRequestHeaders: ['X-Trace'] } } }).services.get('svc')?.stripRequestHeaders.has('x-trace')).toBe(true)
   })
 
-  it('bounds socket paths, advertised hosts, TTL, git routes, and CA bundles', async () => {
+  it('bounds socket paths, TTL, git routes, and CA bundles', async () => {
     const { createLoopbackTlsCertificate } = await import('./support/tls.ts')
     const { certPem } = createLoopbackTlsCertificate(['ca.test'])
 
     expect(() => specWith({ socketRoot: `/tmp/${'a'.repeat(90)}` })).toThrow(/socketRoot.*too long/)
     expect(specWith({ socketRoot: '/tmp/cantilune-egress' }).socketRoot).toBe('/tmp/cantilune-egress')
-    expect(() => specWith({ proxyAdvertiseHost: 'proxy.internal' })).toThrow(/proxyAdvertiseHost/)
-    expect(() => specWith({ dnsAdvertiseHost: 'dns.internal' })).toThrow(/dnsAdvertiseHost/)
     expect(() => specWith({ dnsTtlSeconds: 99_999 })).toThrow(/dnsTtlSeconds/)
     expect(() => specWith({ upstreamCaPems: ['not a certificate'] })).toThrow(/upstreamCaPems.*\[0\]/)
     expect(specWith({ upstreamCaPems: [certPem] }).upstreamCaPems).toHaveLength(1)
@@ -481,8 +477,6 @@ describe('load-time validation of new settings and hostile address forms', () =>
     expect(spec.gitServices[0]?.upstream.href).toBe('https://github.com/')
     expect(() => specWith({ services: { one: { upstream: 'https://api.example.com', credentialRef: 'K', inject: { kind: 'header', name: 'x-key' }, allowedAgents: ['a'] } }, gitServices: { one: repo } }))
       .toThrow(/gitService "one" repeats the route name/)
-    expect(() => specWith({ gatewayTcpHost: '', gitServices: { one: repo } })).toThrow(/gitServices.*gatewayTcpHost/)
-    expect(specWith({ gatewayTcpHost: '' }).gitServices).toEqual([])
     for (const unsafe of ['org/../x', 'org//x', 'org/./x', 'org\\x', 'org/%2e%2e/x', 'org/x?y', '///']) {
       expect(() => specWith({ gitServices: { bad: { ...repo, pathPrefix: unsafe } } }), unsafe).toThrow(/pathPrefix/)
     }

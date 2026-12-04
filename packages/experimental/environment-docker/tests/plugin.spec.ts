@@ -72,7 +72,7 @@ describe('docker provider through ctx.environments', () => {
     const seam: EgressSeam = {
       attach: (request) => {
         attaches.push(request)
-        return Promise.resolve({ env: { HTTPS_PROXY: 'http://172.20.0.1:3128' }, extraHosts: [], mounts: [], release: () => Promise.resolve() })
+        return Promise.resolve({ env: { HTTPS_PROXY: 'http://127.0.0.1:3128' }, extraHosts: [], mounts: [], relays: [], release: () => Promise.resolve() })
       },
     }
     return { seam, attaches }
@@ -164,8 +164,8 @@ describe('docker provider through ctx.environments', () => {
     ctx.provide('egress' as string, egress.seam)
     const spec = await ctx.environments.resolve({ provider: 'docker', network: { posture: 'strict' } })
     const record = await ctx.environments.provision(spec, OWNER, ACTOR)
-    expect(egress.attaches).toEqual([{ environmentId: record.id, networkName: `cantilune-net-${record.id}`, policy: { posture: 'strict' }, listen: { host: '172.30.0.1' } }])
-    expect(engine.containers.get(`cantilune-${record.id}`)?.body).toMatchObject({ Env: ['HTTPS_PROXY=http://172.20.0.1:3128'] })
+    expect(egress.attaches).toEqual([{ environmentId: record.id, networkName: `cantilune-net-${record.id}`, policy: { posture: 'strict' } }])
+    expect(engine.containers.get(`cantilune-${record.id}`)?.body).toMatchObject({ Env: ['HTTPS_PROXY=http://127.0.0.1:3128'] })
   })
 
   it('prefers the egress option over the mounted service', async () => {

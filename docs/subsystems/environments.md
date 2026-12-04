@@ -56,7 +56,7 @@ The `docker` provider of [`@moonweaveai/dsh-experimental-environment-docker`](..
 
 - **Control.** The Engine HTTP API over a configured Unix socket (`socketPath` or `DOCKER_HOST`), never a CLI. `probe()` identifies Docker Engine, rootless Podman, OrbStack, Colima, and Docker Desktop from `/version` and `/info`; `rootlessDaemon: 'require'` refuses a rootful daemon, and `runtimeClass` selects a runtime such as gVisor or Kata.
 - **Defaults.** A non-root user, no privileged mode or host network, all capabilities dropped, `no-new-privileges`, the Engine's default seccomp and AppArmor profiles, a read-only root plus named volumes and tmpfs mounts, and memory, CPU, and process limits from the spec.
-- **Network.** One `Internal` bridge network per environment, so the container has no default route and no external DNS. The egress gateway attaches through the provider's `EgressSeam` (the plugin option, else the mounted `ctx.egress`); a posture other than `disabled` without one fails creation; the provider passes the network's gateway address as the listen address of the egress proxy, TCP gateway, and DNS forwarder, and an attachment advertising a loopback address is refused.
+- **Network.** One `Internal` bridge network per environment, so the container has no default route and no external DNS. The egress service attaches through the provider's `EgressSeam` (the plugin option, else the mounted `ctx.egress`); a posture other than `disabled` without one fails creation. It serves Unix sockets in a per-environment directory that the provider mounts, and an in-container loopback relay (`egress-relay.mjs` of `env-core`, started as the container's first process) forwards the proxy, DNS, and gateway ports to them, so no Host or bridge listener exists. After a Host restart, `hydrate()` re-attaches live environments, and an environment that cannot be re-attached is stopped and refuses `connect()`.
 - **Lifecycle.** `create()` makes the network, volumes, socket directory, and a stopped container, and removes them again when it fails. Stop and idle suspend end the container's processes and keep volumes. `remove()` deletes the container, network, socket directory, and, unless `keepVolumes`, the volumes. Every object is named from the environment id and labeled with the name prefix. `snapshot()` and `restore()` are unsupported.
 - **Connection.** `connect()` verifies the helper digest recorded in the image, opens one exec of the in-image helper per environment, and returns a `remote-helper` connection with transport `exec-stdio`; data streams use a Host directory bind-mounted at `/run/cantilune-helper`.
 
@@ -64,8 +64,8 @@ The `docker` provider of [`@moonweaveai/dsh-experimental-environment-docker`](..
 
 [`@moonweaveai/dsh-experimental-environment-egress`](../../packages/experimental/environment-egress/README.md) mounts `ctx.egress` (`EgressService`), whose `attach()` has the same request and result fields as the Docker provider's `EgressSeam`; the provider takes it from its plugin option or the mounted service, and no TLS interception or CA is installed inside environments:
 
-- **Credential gateway.** Each attached environment owns a private Host Unix socket (bind-mounted at `/run/cantilune-egress/gateway.sock`) and an optional TCP listener advertised as `gateway.cantilune.internal` that requires a per-attachment token. Requests to `/<service>/…` verify agent grants (`CREDENTIAL_NOT_GRANTED` for unknown services or ungranted agents, and for a resident owner that is missing, archived, frozen, refused by workforce admission, or without an active credential grant; open streams are closed when that changes), refuse traversal and encoded separators in the path, resolve `CredentialRef` per request from `ctx.credentials`, inject the secret only on the Host-to-upstream HTTPS hop, and return sanitized errors with no secret values or Host paths. Configured git remotes use the same route and checks: `attach()` returns `GIT_CONFIG_*` entries for the granted remotes that rewrite `https://<host>/<pathPrefix>/` and `https://<host>/<pathPrefix>.git` to the gateway's `/<name>/…` route and send the attachment token, and the gateway adds the credential as HTTP Basic authentication on the upstream hop while streaming smart-HTTP requests and responses without buffering. No response or setting the environment can read holds the credential.
-- **SNI/DNS forward proxy.** A per-environment forward proxy evaluates every plain HTTP request on a connection, `CONNECT` tunnels that must open with a ClientHello whose SNI matches the `CONNECT` host, raw TLS by SNI (refusing ECH, ESNI, and missing names), and UDP DNS queries, without decrypting TLS. It resolves each name once, refuses loopback, private, and metadata answers, dials the address it checked, and enforces `balanced`, `strict`, or `disabled` postures, global and per-environment allow/deny lists, and permitted destination ports, failing refused requests with `EGRESS_DENIED`.
+- **Credential gateway.** Each attached environment owns a Host Unix socket `g.sock` in its socket directory (bind-mounted at `/run/cantilune-egress`) that the relay serves on the container's loopback as `gateway.cantilune.internal`. Requests to `/<service>/…` verify agent grants (`CREDENTIAL_NOT_GRANTED` for unknown services or ungranted agents, and for a resident owner that is missing, archived, frozen, refused by workforce admission, or without an active credential grant; open streams are closed when that changes), refuse traversal and encoded separators in the path, resolve `CredentialRef` per request from `ctx.credentials`, inject the secret only on the Host-to-upstream HTTPS hop, and return sanitized errors with no secret values or Host paths. Configured git remotes use the same route and checks: `attach()` returns `GIT_CONFIG_*` entries for the granted remotes that rewrite `https://<host>/<pathPrefix>/` and `https://<host>/<pathPrefix>.git` to the gateway's `/<name>/…` route, and the gateway adds the credential as HTTP Basic authentication on the upstream hop while streaming smart-HTTP requests and responses without buffering. No response or setting the environment can read holds the credential.
+- **SNI/DNS forward proxy.** A per-environment forward proxy evaluates every plain HTTP request on a connection, `CONNECT` tunnels that must open with a ClientHello whose SNI matches the `CONNECT` host, raw TLS by SNI (refusing ECH, ESNI, and missing names), and DNS queries (UDP in the container, length-prefixed over a Unix stream on the Host), without decrypting TLS. It resolves each name once, refuses loopback, private, and metadata answers, dials the address it checked, and enforces `balanced`, `strict`, or `disabled` postures, global and per-environment allow/deny lists, and permitted destination ports, failing refused requests with `EGRESS_DENIED`.
 - **Live widening, taint, and audit.** Policies persist in the `egress_policy` storage domain (`egress_policies` table, compare-and-swap on `revision`). Approved widenings via `widenPolicy()` apply immediately on the next request; `setTainted(id, true)` switches the environment immediately to the `strict` allow list, closes open connections that the stricter list refuses, and blocks credentialed writes until cleared. Every decision is emitted to `onAudit()` subscribers and `egress/audit` with contained listener failures.
 
 ## Error codes
@@ -97,13 +97,13 @@ resolve(request: EgressPolicyRequest): ResolvedEgressPolicy
 
 /**
  * Attach one environment to its per-environment Host credential gateway, SNI/CONNECT forward proxy,
- * and optional UDP DNS forwarder.
- * @param request - environment id, network name, policy reference, optional agent id, and optional `listen` address
- * the proxy, TCP gateway, and DNS forwarder bind to and advertise.
+ * and optional DNS forwarder.
+ * @param request - environment id, network name, policy reference, and optional agent id.
  * @param signal - cancels attachment setup before listeners bind.
- * @returns container environment variables, hosts entries, socket mount, and quiescent `release()` handle.
+ * @returns container environment variables, hosts entries, socket directory mount, loopback relays, and quiescent
+ * `release()` handle. Listeners are Unix sockets in the environment's socket directory only.
  * `GIT_CONFIG_*` entries cover only the git remotes granted to the environment when it attaches.
- * @throws EgressError `EGRESS_INPUT_INVALID` (network name, agent id, or listen address), `EGRESS_UPSTREAM_ERROR`
+ * @throws EgressError `EGRESS_INPUT_INVALID` (network name or agent id), `EGRESS_UPSTREAM_ERROR`
  * (a listener could not bind), or `EGRESS_CLOSED`.
  */
 attach(request: EgressAttachRequest, signal?: AbortSignal): Promise<EgressAttachment>
@@ -184,23 +184,23 @@ onAudit(listener: (event: EgressAuditEvent) => void): () => void
 listAudit(filter?: EgressAuditFilter): readonly EgressAuditEvent[]
 
 /**
- * Inspect the bound Host gateway addresses for a currently attached environment.
+ * Inspect the credential gateway socket of a currently attached environment.
  * @param environmentId - attached environment id.
- * @returns Unix socket path and optional TCP URL, or `undefined` when not attached.
+ * @returns Unix socket path, or `undefined` when not attached.
  */
 getGatewayAddress(environmentId: EnvironmentId): GatewayEndpointInfo | undefined
 
 /**
- * Inspect the bound forward-proxy address for a currently attached environment.
+ * Inspect the forward-proxy socket of a currently attached environment.
  * @param environmentId - attached environment id.
- * @returns host, port, and proxy URL, or `undefined` when not attached.
+ * @returns Unix socket path, or `undefined` when not attached.
  */
 getForwardProxyAddress(environmentId: EnvironmentId): ForwardProxyEndpointInfo | undefined
 
 /**
- * Inspect the bound UDP DNS forwarder address for a currently attached environment.
+ * Inspect the DNS forwarder socket of a currently attached environment.
  * @param environmentId - attached environment id.
- * @returns host and UDP port, or `undefined` when not attached or disabled.
+ * @returns Unix socket path, or `undefined` when not attached or disabled.
  */
 getDnsForwarderAddress(environmentId: EnvironmentId): DnsForwarderEndpointInfo | undefined
 ```

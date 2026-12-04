@@ -3,6 +3,9 @@
  * DNS rebinding, tunnel framing, tainting of open connections, and teardown, all against loopback listeners.
  */
 
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { connect as netConnect, createServer, Socket, type AddressInfo } from 'node:net'
 import { connect as tlsConnect } from 'node:tls'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -28,7 +31,7 @@ describe('forward proxy policy enforcement', () => {
     while (cleanups.length > 0) await cleanups.pop()?.()
   })
 
-  async function boot(options: BootEgressOptions = {}, posture: 'balanced' | 'strict' = 'strict'): Promise<{ harness: BootedEgressHarness; port: number }> {
+  async function boot(options: BootEgressOptions = {}, posture: 'balanced' | 'strict' = 'strict'): Promise<{ harness: BootedEgressHarness; port: string }> {
     const harness = await bootEgressHarness({
       ...options,
       config: {
@@ -43,7 +46,7 @@ describe('forward proxy policy enforcement', () => {
     cleanups.push(() => harness.dispose())
     const attachment = await harness.ctx.egress.attach({ environmentId: ENV, networkName: 'net', policy: { posture }, agentId: 'res-proxy' })
     cleanups.push(() => attachment.release())
-    return { harness, port: harness.ctx.egress.getForwardProxyAddress(ENV)!.port }
+    return { harness, port: harness.ctx.egress.getForwardProxyAddress(ENV)!.socketPath }
   }
 
   it('evaluates every request on a kept-alive connection and refuses mismatched Host headers', async () => {
@@ -265,16 +268,15 @@ describe('forward proxy policy enforcement', () => {
     harness.ctx.egress.setTainted(ENV, false)
   })
 
-  it('reports forward proxy address from the advertised host and tears down open sockets on release', async () => {
+  it('serves the proxy on a Unix socket only and tears down open sockets on release', async () => {
     const hang = await startLoopbackHttpUpstream()
     cleanups.push(() => hang.close())
     const { harness, port } = await boot({
       routes: new Map([['ok.strict.test:80', hang.port]]),
-      config: { proxyAdvertiseHost: '::1', balancedWriteDomains: ['ok.strict.test'] },
+      config: { balancedWriteDomains: ['ok.strict.test'] },
     })
     const address = harness.ctx.egress.getForwardProxyAddress(ENV)!
-    expect(address.host).toBe('::1')
-    expect(address.url).toBe(`http://[::1]:${port}`)
+    expect(address).toEqual({ socketPath: port })
 
     const idle = await openSocket(port)
     const busy = await openSocket(port)
@@ -302,10 +304,13 @@ describe('forward proxy policy enforcement', () => {
   })
   it('closes only the affected connection when a request handler fails, and survives client resets', async () => {
     let failing = true
-    const spec = resolveEgressSpec(Config({ proxyBindPort: 0, socketRoot: '/tmp/eg' }), { runtimeDir: undefined, tmpDir: '/tmp' })
+    const socketDirectory = await mkdtemp(join(tmpdir(), 'dsh-fp-'))
+    cleanups.push(() => rm(socketDirectory, { recursive: true, force: true }))
+    const spec = resolveEgressSpec(Config({ socketRoot: '/tmp/eg' }), { runtimeDir: undefined, tmpDir: '/tmp' })
     const handle = await startForwardProxy({
       environmentId: ENV,
       spec,
+      socketPath: join(socketDirectory, 'p.sock'),
       readAgentId: () => 'res-proxy',
       evaluateDomain: (host) => {
         if (failing) throw new Error('policy store unavailable')
@@ -315,14 +320,14 @@ describe('forward proxy policy enforcement', () => {
       resolveHost: async () => [],
     })
     cleanups.push(() => handle.close())
-    const { port } = handle.endpoint
+    const port = handle.endpoint.socketPath
 
     expect(await rawExchange(port, 'GET http://a.test/ HTTP/1.1\r\nHost: a.test\r\n\r\n')).toBe('')
     expect(await rawExchange(port, 'CONNECT a.test:443 HTTP/1.1\r\nHost: a.test:443\r\n\r\n')).toBe('')
     expect(await rawExchange(port, clientHello(sniExtension('a.test')))).toBe('')
 
     const reset = await openSocket(port)
-    reset.resetAndDestroy()
+    reset.destroy()
     await closed(reset)
     failing = false
     expect(statusCodes(await rawExchange(port, 'GET http://a.test/ HTTP/1.1\r\nHost: a.test\r\n\r\n'))).toEqual([403])

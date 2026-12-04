@@ -1,11 +1,12 @@
 /**
- * Minimal RFC 1035 DNS wire parser/responder and per-environment UDP DNS forwarder
+ * Minimal RFC 1035 DNS wire parser/responder and per-environment DNS forwarder
  * that enforces egress domain policy before resolving names.
  * @module @moonweaveai/dsh-experimental-environment-egress/dns
  */
 
-import { createSocket, type RemoteInfo, type Socket as DgramSocket } from 'node:dgram'
-import { isIP } from 'node:net'
+import { chmod, rm } from 'node:fs/promises'
+import { createServer, isIP, type Socket } from 'node:net'
+import { listenServer } from './gateway.ts'
 import type { DnsForwarderEndpointInfo } from './types.ts'
 
 const DNS_HEADER_LEN = 12
@@ -190,113 +191,106 @@ function encodeIpv6Bytes(addr: string): Buffer {
   return out
 }
 
-/** Options for starting one per-environment UDP DNS forwarder listener. */
+/** Options for starting one per-environment DNS forwarder listener. */
 export interface DnsForwarderOptions {
-  /** IPv4 or IPv6 bind host (for example `'127.0.0.1'`). */
-  readonly bindHost: string
-  /** UDP bind port (`0` allocates an ephemeral port). */
-  readonly bindPort: number
-  /** Address reported in the endpoint; empty reports the bound address. */
-  readonly advertiseHost: string
+  /** Host path of the Unix socket the forwarder listens on. */
+  readonly socketPath: string
   /** TTL in seconds of every answer record. */
   readonly ttlSeconds: number
+  /** Milliseconds a connection may stay idle before it is closed. */
+  readonly idleTimeoutMs: number
   /** Policy-enforcing resolver invoked for each DNS query; rejects with `EGRESS_DENIED` on refusal. */
   readonly resolve: (hostname: string, signal?: AbortSignal) => Promise<readonly string[]>
 }
 
-/** Running per-environment UDP DNS forwarder owned by `ctx.egress`. */
+/** Running per-environment DNS forwarder owned by `ctx.egress`. */
 export interface DnsForwarderHandle {
-  /** Bound host and UDP port. */
+  /** Bound Unix socket path. */
   readonly endpoint: DnsForwarderEndpointInfo
   /**
-   * Close the UDP socket and await all in-flight query handlers to settle.
-   * @returns resolution once the UDP socket is closed.
+   * Close the listener and every connection, await all in-flight query handlers, and unlink the socket.
+   * @returns resolution once the socket is closed.
    */
   close(): Promise<void>
 }
 
 /**
- * Start a UDP DNS forwarder enforcing egress policy on every DNS query.
- * Denied queries receive DNS `REFUSED` (`RCODE 5`); allowed queries return resolved A/AAAA records.
- * @param options - bind address and policy-enforcing resolver.
+ * Start a DNS forwarder enforcing egress policy on every query. The socket carries DNS over a stream: each message
+ * is a two-byte big-endian length followed by the DNS packet (RFC 1035 section 4.2.2), many per connection, replies
+ * in completion order. Denied queries receive `REFUSED` (`RCODE 5`); allowed queries return resolved A/AAAA records.
+ * @param options - socket path and policy-enforcing resolver.
  * @returns bound endpoint info and quiescent close handle.
  */
 export async function startDnsForwarder(options: DnsForwarderOptions): Promise<DnsForwarderHandle> {
-  const socketType = isIP(options.bindHost) === 6 ? 'udp6' : 'udp4'
-  const socket: DgramSocket = createSocket(socketType)
   const inFlight = new Set<Promise<void>>()
+  const sockets = new Set<Socket>()
   const shutdown = new AbortController()
   let closed = false
 
-  const handleMessage = async (msg: Buffer, rinfo: RemoteInfo): Promise<void> => {
+  const reply = (socket: Socket, payload: Buffer): void => {
+    if (socket.destroyed) return
+    const frame = Buffer.alloc(2 + payload.length)
+    frame.writeUInt16BE(payload.length, 0)
+    payload.copy(frame, 2)
+    socket.write(frame)
+  }
+
+  const handleMessage = async (socket: Socket, msg: Buffer): Promise<void> => {
     const query = parseDnsQueryPacket(msg)
     if (query === undefined) {
-      sendSafe(socket, buildDnsErrorResponse(msg, undefined, DNS_RCODE_FORMERR), rinfo)
+      reply(socket, buildDnsErrorResponse(msg, undefined, DNS_RCODE_FORMERR))
       return
     }
     try {
       const addresses = await options.resolve(query.hostname, shutdown.signal)
       if (closed) return
-      sendSafe(socket, buildDnsAnswerResponse(msg, query, addresses, options.ttlSeconds), rinfo)
+      reply(socket, buildDnsAnswerResponse(msg, query, addresses, options.ttlSeconds))
     } catch (error: unknown) {
       if (closed) return
       const isDenied = typeof error === 'object' && error !== null && 'code' in error && error.code === 'EGRESS_DENIED'
-      sendSafe(socket, buildDnsErrorResponse(msg, query, isDenied ? DNS_RCODE_REFUSED : DNS_RCODE_SERVFAIL), rinfo)
+      reply(socket, buildDnsErrorResponse(msg, query, isDenied ? DNS_RCODE_REFUSED : DNS_RCODE_SERVFAIL))
     }
   }
 
-  socket.on('message', (msg, rinfo) => {
-    if (closed) return
-    const task = handleMessage(msg, rinfo).finally(() => { inFlight.delete(task) })
-    inFlight.add(task)
+  const server = createServer((socket) => {
+    sockets.add(socket)
+    socket.setTimeout(options.idleTimeoutMs, () => { socket.destroy() })
+    socket.on('error', () => { socket.destroy() })
+    socket.on('close', () => { sockets.delete(socket) })
+    let pending: Buffer = Buffer.alloc(0)
+    socket.on('data', (chunk: Buffer) => {
+      pending = Buffer.concat([pending, chunk])
+      while (pending.length >= 2) {
+        const length = pending.readUInt16BE(0)
+        if (pending.length < 2 + length) break
+        const message = pending.subarray(2, 2 + length)
+        pending = pending.subarray(2 + length)
+        const task = handleMessage(socket, message).finally(() => { inFlight.delete(task) })
+        inFlight.add(task)
+      }
+    })
   })
 
-  await new Promise<void>((resolve, reject) => {
-    const onError = (error: Error): void => {
-      socket.removeListener('listening', onListening)
-      reject(error)
-    }
-    const onListening = (): void => {
-      socket.removeListener('error', onError)
-      resolve()
-    }
-    socket.once('error', onError)
-    socket.once('listening', onListening)
-    socket.bind(options.bindPort, options.bindHost)
-  })
-
-  // Ignore late socket errors during/after close without crashing the Host process.
-  socket.on('error', ignoreSendResult)
-
-  const address = socket.address()
-  const endpoint: DnsForwarderEndpointInfo = {
-    host: options.advertiseHost !== '' ? options.advertiseHost : address.address,
-    port: address.port,
-  }
+  await rm(options.socketPath, { force: true })
+  await listenServer(server, options.socketPath)
+  await chmod(options.socketPath, 0o666)
 
   let closing: Promise<void> | undefined
   return {
-    endpoint,
+    endpoint: { socketPath: options.socketPath },
     close(): Promise<void> {
       if (closing !== undefined) return closing
       closed = true
       shutdown.abort(new Error('DNS forwarder closed.'))
       closing = (async () => {
-        await Promise.allSettled([...inFlight])
         await new Promise<void>((resolve) => {
-          socket.close(() => { resolve() })
+          server.close(() => { resolve() })
+          for (const socket of [...sockets]) socket.destroy()
         })
+        await Promise.allSettled([...inFlight])
+        await rm(options.socketPath, { force: true })
       })()
       return closing
     },
   }
-}
-
-/** Send callback: a reply that cannot be delivered to a UDP peer has nobody to report to. */
-function ignoreSendResult(): void {
-  // Nothing to do: see the doc comment.
-}
-
-function sendSafe(socket: DgramSocket, payload: Buffer, rinfo: RemoteInfo): void {
-  socket.send(payload, rinfo.port, rinfo.address, ignoreSendResult)
 }

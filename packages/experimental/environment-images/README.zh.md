@@ -73,7 +73,7 @@ const spec = await ctx.environments.resolve({
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-**镜像。** `env-core` 含辅助程序、shell 工具、git、ripgrep、Node 22、带 CPython 3.12 的 `uv` 以及 `pixi`。`env-gui` 基于 `env-core`，增加 Chromium、虚拟显示、VNC、字体、LibreOffice、Pandoc、Graphviz 与 PlantUML；显示、VNC 与 Chromium 已安装但在首次使用时才启动。`env-gpu` 基于 `env-core`，增加 CUDA 运行时库；宿主机驱动库由容器运行时注入。辅助程序安装在 `/opt/cantilune/helper`，其 SHA-256 位于 `/opt/cantilune/helper.sha256`，辅助程序连接在就绪前会校验它。大型语言栈不内置：它们来自共享 `/cache` 卷之上的 `uv` 或 `pixi` 锁文件。
+**镜像。** `env-core` 含辅助程序、shell 工具、git、ripgrep、Node 22、带 CPython 3.12 的 `uv` 以及 `pixi`。`env-gui` 基于 `env-core`，增加 Chromium、虚拟显示、VNC、字体、LibreOffice、Pandoc、Graphviz 与 PlantUML；显示、VNC 与 Chromium 已安装但在首次使用时才启动。`env-gpu` 基于 `env-core`，增加 CUDA 运行时库；宿主机驱动库由容器运行时注入。辅助程序安装在 `/opt/cantilune/helper`，其 SHA-256 位于 `/opt/cantilune/helper.sha256`，辅助程序连接在就绪前会校验它。`env-core` 还把零依赖的 `egress-relay.mjs` 安装在 `/opt/cantilune/egress-relay.mjs`（`COPY --chmod=0555`，冒烟测试执行 `node --check`），`environment-docker` 将其作为第一个进程运行，把容器环回端口转发到出站服务的 Unix 套接字。大型语言栈不内置：它们来自共享 `/cache` 卷之上的 `uv` 或 `pixi` 锁文件。
 
 **配方。** `images/<name>/recipe.json` 列出平台、`sourceDateEpoch`、构建输入与冒烟测试工具；Dockerfile 位于其旁。每个 `FROM` 与 `COPY --from` 引用都以按摘要固定的构建参数传入：要么是 `images/base-pins.json` 中的第三方基础镜像，要么是目录中的父镜像。`apt` 从源日期对应的 Debian 快照安装，因此重建时看到相同的软件源。当某个固定项仍无摘要或父镜像尚未构建时，`parseRecipe` 与 `resolveRecipeInputs` 以 `IMAGE_NOT_PINNED` 失败。
 
@@ -127,6 +127,7 @@ const spec = await ctx.environments.resolve({
 - **未使用 `environment_image` 存储域。** 目录是已提交的文件，因此没有域或表；若部署需要按部署保存的镜像记录，则需要修改 `environment` 包。
 - **`env-gpu` 的 GPU 访问未经测试。** 配方复制 CUDA 运行时库；GPU 直通属于 `environment-docker`（S1-15），仅有本机冒烟。
 - **缓存内容不做完整性校验。** `uv` 与 `pixi` 自行校验其下载内容；卷本身在同一所有者内被信任。
+- **中继文件不在配方摘要内。** `buildCatalogEntry` 对配方、Dockerfile 文本与解析后的输入取摘要，不包含 Dockerfile 所复制文件的内容，因此仅修改 `egress-relay.mjs` 不会改变条目，直到 Dockerfile 或配方改变。
 - **`images/build.sh` 尚未运行。** 脚本与 Dockerfile 已编写但未执行；首次构建可能需要小幅修正。
 
 <a id="dev-note"></a>

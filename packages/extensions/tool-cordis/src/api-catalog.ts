@@ -2185,10 +2185,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'attach(request: EgressAttachRequest, signal?: AbortSignal): Promise<EgressAttachment>',
-        description: 'Attach one environment to its per-environment Host credential gateway, SNI/CONNECT forward proxy, and optional UDP DNS forwarder.',
-        parameters: [{ name: 'request', description: 'environment id, network name, policy reference, optional agent id, and optional `listen` address the proxy, TCP gateway, and DNS forwarder bind to and advertise.' }, { name: 'signal', description: 'cancels attachment setup before listeners bind.' }],
-        returns: 'container environment variables, hosts entries, socket mount, and quiescent `release()` handle. `GIT_CONFIG_*` entries cover only the git remotes granted to the environment when it attaches.',
-        throws: ['EgressError `EGRESS_INPUT_INVALID` (network name, agent id, or listen address), `EGRESS_UPSTREAM_ERROR` (a listener could not bind), or `EGRESS_CLOSED`.'],
+        description: 'Attach one environment to its per-environment Host credential gateway, SNI/CONNECT forward proxy, and optional DNS forwarder.',
+        parameters: [{ name: 'request', description: 'environment id, network name, policy reference, and optional agent id.' }, { name: 'signal', description: 'cancels attachment setup before listeners bind.' }],
+        returns: 'container environment variables, hosts entries, socket directory mount, loopback relays, and quiescent `release()` handle. Listeners are Unix sockets in the environment\'s socket directory only. `GIT_CONFIG_*` entries cover only the git remotes granted to the environment when it attaches.',
+        throws: ['EgressError `EGRESS_INPUT_INVALID` (network name or agent id), `EGRESS_UPSTREAM_ERROR` (a listener could not bind), or `EGRESS_CLOSED`.'],
       },
       {
         signature: 'getPolicy(environmentId: EnvironmentId): EgressPolicyRecord | undefined',
@@ -2247,21 +2247,21 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'getGatewayAddress(environmentId: EnvironmentId): GatewayEndpointInfo | undefined',
-        description: 'Inspect the bound Host gateway addresses for a currently attached environment.',
+        description: 'Inspect the credential gateway socket of a currently attached environment.',
         parameters: [{ name: 'environmentId', description: 'attached environment id.' }],
-        returns: 'Unix socket path and optional TCP URL, or `undefined` when not attached.',
+        returns: 'Unix socket path, or `undefined` when not attached.',
       },
       {
         signature: 'getForwardProxyAddress(environmentId: EnvironmentId): ForwardProxyEndpointInfo | undefined',
-        description: 'Inspect the bound forward-proxy address for a currently attached environment.',
+        description: 'Inspect the forward-proxy socket of a currently attached environment.',
         parameters: [{ name: 'environmentId', description: 'attached environment id.' }],
-        returns: 'host, port, and proxy URL, or `undefined` when not attached.',
+        returns: 'Unix socket path, or `undefined` when not attached.',
       },
       {
         signature: 'getDnsForwarderAddress(environmentId: EnvironmentId): DnsForwarderEndpointInfo | undefined',
-        description: 'Inspect the bound UDP DNS forwarder address for a currently attached environment.',
+        description: 'Inspect the DNS forwarder socket of a currently attached environment.',
         parameters: [{ name: 'environmentId', description: 'attached environment id.' }],
-        returns: 'host and UDP port, or `undefined` when not attached or disabled.',
+        returns: 'Unix socket path, or `undefined` when not attached or disabled.',
       },
     ],
   },
@@ -13766,7 +13766,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DnsForwarderEndpointInfo',
-    declaration: 'export interface DnsForwarderEndpointInfo {\n    readonly host: string;\n    readonly port: number;\n}',
+    declaration: 'export interface DnsForwarderEndpointInfo {\n    readonly socketPath: string;\n}',
   },
   {
     name: 'Domain',
@@ -13918,7 +13918,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EgressAttachRequest',
-    declaration: 'export interface EgressAttachRequest {\n    readonly environmentId: EnvironmentId;\n    readonly networkName: string;\n    readonly policy: EgressPolicyRef;\n    readonly agentId?: string | undefined;\n    readonly listen?: EgressListenAddress | undefined;\n}',
+    declaration: 'export interface EgressAttachRequest {\n    readonly environmentId: EnvironmentId;\n    readonly networkName: string;\n    readonly policy: EgressPolicyRef;\n    readonly agentId?: string | undefined;\n}',
   },
   {
     name: 'EgressAuditAction',
@@ -13947,10 +13947,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EgressErrorCode',
     declaration: 'export type EgressErrorCode = \'EGRESS_DENIED\' | \'CREDENTIAL_NOT_GRANTED\' | \'EGRESS_POLICY_NOT_FOUND\' | \'EGRESS_CONFLICT\' | \'EGRESS_INPUT_INVALID\' | \'EGRESS_UPSTREAM_ERROR\' | \'EGRESS_CLOSED\';',
-  },
-  {
-    name: 'EgressListenAddress',
-    declaration: 'export interface EgressListenAddress {\n    readonly host: string;\n}',
   },
   {
     name: 'EgressPolicyApprover',
@@ -14358,7 +14354,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ForwardProxyEndpointInfo',
-    declaration: 'export interface ForwardProxyEndpointInfo {\n    readonly host: string;\n    readonly port: number;\n    readonly url: string;\n}',
+    declaration: 'export interface ForwardProxyEndpointInfo {\n    readonly socketPath: string;\n}',
   },
   {
     name: 'FreezeReceipt',
@@ -14422,7 +14418,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'GatewayEndpointInfo',
-    declaration: 'export interface GatewayEndpointInfo {\n    readonly socketPath: string;\n    readonly tcpUrl: string | undefined;\n}',
+    declaration: 'export interface GatewayEndpointInfo {\n    readonly socketPath: string;\n}',
   },
   {
     name: 'GenerateOptions',

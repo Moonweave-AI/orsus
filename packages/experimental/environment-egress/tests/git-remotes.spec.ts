@@ -15,6 +15,7 @@ import {
   parseErrorPayload,
   type BootedEgressHarness,
 } from './support/harness.ts'
+import { freeLoopbackPort, startLoopbackRelay } from './support/loopback-relay.ts'
 import {
   SCRIPTED_ADVERTISEMENT,
   startGitBackedUpstream,
@@ -28,7 +29,7 @@ const ADVERTISE = '/github/org/repo.git/info/refs?service=git-upload-pack'
 
 interface Reply { readonly statusCode: number; readonly headers: IncomingHttpHeaders; readonly body: Buffer }
 
-type Target = { readonly socketPath: string } | { readonly url: string }
+type Target = { readonly socketPath: string }
 
 function open(
   target: Target,
@@ -37,10 +38,7 @@ function open(
   headers: Record<string, string>,
   onResponse: (reply: Omit<Reply, 'body'>, stream: NodeJS.ReadableStream) => void,
 ): ReturnType<typeof httpRequest> {
-  const where = 'socketPath' in target
-    ? { socketPath: target.socketPath }
-    : { hostname: new URL(target.url).hostname, port: Number(new URL(target.url).port) }
-  return httpRequest({ ...where, path, method, headers }, (res) => {
+  return httpRequest({ socketPath: target.socketPath, path, method, headers }, (res) => {
     onResponse({ statusCode: res.statusCode ?? 0, headers: res.headers }, res)
   })
 }
@@ -113,7 +111,6 @@ describe('git remotes through the credential gateway', () => {
       attachment,
       address,
       socket: { socketPath: address.socketPath } as const,
-      tcp: { url: address.tcpUrl! } as const,
     }
   }
 
@@ -121,11 +118,10 @@ describe('git remotes through the credential gateway', () => {
     const upstream = await startScriptedSmartHttpUpstream(['github.com'])
     cleanups.push(() => upstream.close())
     const harness = await boot(upstream)
-    const { environmentId, attachment, socket, tcp } = await attach(harness, 'env-clone')
-    const token = { 'x-cantilune-gateway-token': attachment.env.CANTILUNE_GATEWAY_TOKEN! }
+    const { environmentId, attachment, socket } = await attach(harness, 'env-clone')
 
     const discovery = await send(socket, ADVERTISE, {
-      headers: { authorization: 'Bearer spoofed', 'git-protocol': 'version=2', ...token, expect: '100-continue' },
+      headers: { authorization: 'Bearer spoofed', 'git-protocol': 'version=2', expect: '100-continue' },
     })
     expect(discovery.statusCode).toBe(200)
     expect(discovery.headers['content-type']).toBe('application/x-git-upload-pack-advertisement')
@@ -133,26 +129,22 @@ describe('git remotes through the credential gateway', () => {
     expect(upstream.requests[0]).toMatchObject({ method: 'GET', url: '/org/repo.git/info/refs?service=git-upload-pack' })
     expect(upstream.requests[0]?.headers.authorization).toBe(BASIC)
     expect(upstream.requests[0]?.headers['git-protocol']).toBe('version=2')
-    expect(upstream.requests[0]?.headers['x-cantilune-gateway-token']).toBeUndefined()
     expect(upstream.requests[0]?.headers.expect).toBeUndefined()
 
     const fetchBody = Buffer.from('0032want aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n00000009done\n')
-    const fetched = await send(tcp, '/github/org/repo.git/git-upload-pack', {
+    const fetched = await send(socket, '/github/org/repo.git/git-upload-pack', {
       method: 'POST',
-      headers: { ...token, 'content-type': 'application/x-git-upload-pack-request' },
+      headers: { 'content-type': 'application/x-git-upload-pack-request' },
       body: fetchBody,
     })
     expect(fetched.statusCode).toBe(200)
     expect(fetched.body.toString('utf8')).toBe(`ack\ndone ${fetchBody.length} ${createHash('sha256').update(fetchBody).digest('hex')}\n`)
     expect(upstream.requests[1]?.headers.authorization).toBe(BASIC)
 
-    // The TCP listener still demands the attachment token.
-    const untokened = await send(tcp, ADVERTISE)
-    expect(untokened.statusCode).toBe(403)
     expect(upstream.requests).toHaveLength(2)
 
     // No response the environment can read, and nothing it was configured with, holds the credential.
-    const seen = everythingReceived([discovery, fetched, untokened]) + JSON.stringify(attachment.env)
+    const seen = everythingReceived([discovery, fetched]) + JSON.stringify(attachment.env)
     for (const needle of [SECRET, BASIC, BASIC.slice('Basic '.length), Buffer.from(SECRET).toString('base64')]) {
       expect(seen).not.toContain(needle)
     }
@@ -322,24 +314,22 @@ describe('git remotes through the credential gateway', () => {
     expect(upstream.requests).toHaveLength(0)
   })
 
-  it('describes each remote to git as a rewrite onto its gateway route plus the scoped gateway token', () => {
+  it('describes each remote to git as a rewrite onto its gateway route', () => {
     const { gitServices } = resolveEgressSpec(Config({
       gitServices: {
         gh: { host: 'github.com', pathPrefix: 'org', credentialRef: 'GH', allowedAgents: ['a'] },
         gl: { host: 'gitlab.test', credentialRef: 'GL', allowedAgents: ['a'] },
       },
     }), { runtimeDir: undefined, tmpDir: tmpdir() })
-    expect(gitConfigEnv([], 'http://gw.test', 'tok')).toEqual({})
-    expect(gitConfigEnv(gitServices, 'http://gw.test:8080', 'tok')).toEqual({
-      GIT_CONFIG_COUNT: '4',
-      GIT_CONFIG_KEY_0: 'http.http://gw.test:8080/.extraHeader',
-      GIT_CONFIG_VALUE_0: 'x-cantilune-gateway-token: tok',
-      GIT_CONFIG_KEY_1: 'url.http://gw.test:8080/gh/org/.insteadOf',
-      GIT_CONFIG_VALUE_1: 'https://github.com/org/',
-      GIT_CONFIG_KEY_2: 'url.http://gw.test:8080/gh/org.git.insteadOf',
-      GIT_CONFIG_VALUE_2: 'https://github.com/org.git',
-      GIT_CONFIG_KEY_3: 'url.http://gw.test:8080/gl/.insteadOf',
-      GIT_CONFIG_VALUE_3: 'https://gitlab.test/',
+    expect(gitConfigEnv([], 'http://gw.test')).toEqual({})
+    expect(gitConfigEnv(gitServices, 'http://gw.test:8080')).toEqual({
+      GIT_CONFIG_COUNT: '3',
+      GIT_CONFIG_KEY_0: 'url.http://gw.test:8080/gh/org/.insteadOf',
+      GIT_CONFIG_VALUE_0: 'https://github.com/org/',
+      GIT_CONFIG_KEY_1: 'url.http://gw.test:8080/gh/org.git.insteadOf',
+      GIT_CONFIG_VALUE_1: 'https://github.com/org.git',
+      GIT_CONFIG_KEY_2: 'url.http://gw.test:8080/gl/.insteadOf',
+      GIT_CONFIG_VALUE_2: 'https://gitlab.test/',
     })
   })
 
@@ -391,8 +381,12 @@ describe('git remotes through the credential gateway', () => {
 
       const upstream = await startGitBackedUpstream(['github.com'], bare)
       cleanups.push(() => upstream.close())
-      const harness = await boot(upstream, { gatewayHostname: 'localhost', upstreamTimeoutMs: 20_000 })
-      const { attachment } = await attach(harness, 'env-real-git')
+      const gatewayPort = await freeLoopbackPort()
+      const harness = await boot(upstream, { gatewayHostname: 'localhost', containerGatewayPort: gatewayPort, upstreamTimeoutMs: 20_000 })
+      const { attachment, address } = await attach(harness, 'env-real-git')
+      // Stands in for the in-container relay: git dials the loopback gateway port, which reaches the gateway socket.
+      const relay = await startLoopbackRelay(gatewayPort, address.socketPath)
+      cleanups.push(() => relay.close())
       const env = { ...attachment.env }
 
       const cloned = await git(root, home, env, 'clone', 'https://github.com/org/repo.git', clone)

@@ -72,8 +72,6 @@ export class FakeEngine {
     Platform: { Name: 'Docker Engine - Community' },
   }
   info: Record<string, unknown> = { Name: 'host', OperatingSystem: 'Debian', SecurityOptions: ['name=seccomp,profile=builtin'], Runtimes: { runc: {} } }
-  /** `IPAM` document networks report when inspected; `undefined` omits it. */
-  networkIpam: Record<string, unknown> | undefined = { Config: [{ Subnet: '172.30.0.0/16', Gateway: '172.30.0.1' }] }
   /** Lines appended to the pull stream. */
   pullLines: string[] = []
   /** Plain execs do not record an exit status, so inspect reports a finished exec with `ExitCode: null`. */
@@ -235,11 +233,6 @@ export class FakeEngine {
     }
     if (method === 'GET' && path === '/networks') {
       return reply(200, [...this.networks].filter(([, network]) => matches(network.labels)).map(([name]) => ({ Name: name })))
-    }
-    if (method === 'GET' && (m = /^\/networks\/(.+)$/u.exec(path)) !== null) {
-      return this.networks.has(m[1] as string)
-        ? reply(200, { Name: m[1], ...(this.networkIpam === undefined ? {} : { IPAM: this.networkIpam }) })
-        : reply(404, { message: 'no such network' })
     }
     if (method === 'DELETE' && (m = /^\/networks\/(.+)$/u.exec(path)) !== null) {
       return this.networks.delete(m[1] as string) ? reply(204) : reply(404, { message: 'no such network' })

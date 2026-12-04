@@ -80,7 +80,7 @@ export interface Stack {
   readonly prefix: string
   readonly owner: EnvironmentOwner
   readonly actor: EnvironmentActor
-  /** Provision an environment of the e2e image with one `workspace` volume. */
+  /** Provision an environment of the e2e image with one `workspace` volume and posture `disabled`, so it needs no egress service. */
   provision(): Promise<EnvironmentRecord>
   /** Stop everything and remove every object under the prefix, even after a failed test. */
   close(): Promise<void>
@@ -120,6 +120,7 @@ export async function openStack(target: RuntimeTarget): Promise<Stack> {
       const spec = await ctx.environments.resolve({
         provider: 'docker',
         image: ImageRef(E2E_IMAGE as string),
+        network: { posture: 'disabled' },
         volumes: [{ name: 'workspace', mountPath: '/workspace', readOnly: false }],
       })
       return ctx.environments.provision(spec, owner, actor)

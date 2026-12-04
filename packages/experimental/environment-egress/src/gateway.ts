@@ -1,18 +1,16 @@
 /**
  * Per-environment Host reverse-proxy credential gateway.
- * Listens on a private Unix domain socket (mounted into the environment) and an optional
- * loopback TCP endpoint (`gateway.cantilune.internal`), routes `/<service>/…` to configured
- * HTTPS upstreams while injecting per-request credentials from `ctx.credentials`. Configured git remotes are
- * served on the same `/<name>/…` routes, restricted to smart-HTTP requests and streamed in both directions.
+ * Listens only on a private Unix domain socket in the environment's socket directory, which the provider mounts
+ * into the environment, and routes `/<service>/…` to configured HTTPS upstreams while injecting per-request
+ * credentials from `ctx.credentials`. Configured git remotes are served on the same `/<name>/…` routes, restricted to
+ * smart-HTTP requests and streamed in both directions.
  * @module @moonweaveai/dsh-experimental-environment-egress/gateway
  */
 
-import { createHash, timingSafeEqual } from 'node:crypto'
-import { chmod, mkdir, rm } from 'node:fs/promises'
+import { chmod, rm } from 'node:fs/promises'
 import { createServer, type ClientRequest, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { request as httpsRequest, type RequestOptions as HttpsRequestOptions } from 'node:https'
-import type { AddressInfo, Server as TcpServer, Socket } from 'node:net'
-import { dirname, join } from 'node:path'
+import type { Server as NetServer, Socket } from 'node:net'
 import { Transform, type Readable } from 'node:stream'
 import type { CredentialProvider } from '@moonweaveai/dsh-credentials'
 import type { EgressPosture, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
@@ -20,6 +18,7 @@ import { assertNever } from '@moonweaveai/dsh-util-values'
 import { EgressError, toEgressErrorPayload } from './errors.ts'
 import { endToEndHeaders } from './headers.ts'
 import { isValidServiceName, normalizeRepositoryPath } from './policy.ts'
+import { prepareSocketDirectory } from './sockets.ts'
 import type {
   EgressAuditEvent,
   EgressPolicyRecord,
@@ -31,24 +30,6 @@ import type {
 } from './types.ts'
 
 const READ_ONLY_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
-const GATEWAY_TOKEN_HEADER = 'x-cantilune-gateway-token'
-const GATEWAY_SOCKET_FILE = 'g.sock'
-const SOCKET_DIRECTORY_KEY_BYTES = 16
-
-/** Longest Unix socket path that fits `sun_path` on macOS (104 bytes) and Linux (108 bytes), leaving room for the terminator. */
-export const MAX_UNIX_SOCKET_PATH_BYTES = 103
-
-/**
- * Host path of one environment's gateway Unix socket. The directory name is a fixed-length digest of the
- * environment id so the path length does not depend on the id length.
- * @param socketRoot - Host directory holding per-environment socket directories.
- * @param environmentId - environment identifier.
- * @returns absolute socket path.
- */
-export function gatewaySocketPath(socketRoot: string, environmentId: string): string {
-  const key = createHash('sha256').update(environmentId).digest('hex').slice(0, SOCKET_DIRECTORY_KEY_BYTES)
-  return join(socketRoot, key, GATEWAY_SOCKET_FILE)
-}
 
 /** Request body above the configured limit; answered with HTTP 413. */
 class RequestBodyTooLargeError extends EgressError {}
@@ -67,8 +48,8 @@ export interface GatewayRuntimeContext {
   readonly isTainted: () => boolean
   /** Record one audit event (never includes secret values or Host paths). */
   readonly recordAudit: (event: Omit<EgressAuditEvent, 'seq' | 'timestamp'>) => void
-  /** Per-attachment token the TCP listener requires in `x-cantilune-gateway-token`; the Unix socket relies on file permissions. */
-  readonly tcpToken: string
+  /** Host socket directory of the environment and the gateway socket path in it. */
+  readonly sockets: { readonly directory: string; readonly gateway: string }
   /**
    * Refusal reason when the environment's owner may not use the named credential now, or undefined when it may.
    * Consulted on every request and on every streamed chunk; the reason is shown to the environment and audited.
@@ -80,7 +61,7 @@ export interface GatewayRuntimeContext {
 
 /** Running per-environment credential gateway handle. */
 export interface GatewayServerHandle {
-  /** Bound Unix socket path and optional TCP URL. */
+  /** Bound Unix socket path. */
   readonly endpoint: GatewayEndpointInfo
   /**
    * Re-check every request being served against the current policy, taint, and resident authorization, destroying
@@ -88,7 +69,7 @@ export interface GatewayServerHandle {
    */
   revalidate(): void
   /**
-   * Close all servers, destroy active sockets and upstream requests, unlink the Unix socket, and remove its directory.
+   * Close the server, destroy active sockets and upstream requests, and unlink the Unix socket; the directory stays.
    * @returns resolution once every server, socket, upstream request, and in-flight handler has settled.
    */
   close(): Promise<void>
@@ -101,28 +82,24 @@ interface ParsedServiceRoute {
 }
 
 /**
- * Start a per-environment credential gateway on a private Unix socket and optional TCP listener.
+ * Start a per-environment credential gateway on a Unix socket in the environment's socket directory.
  * @param runtime - per-environment policy, credentials, audit sink, and TLS options.
  * @returns bound endpoint addresses and quiescent close handle.
  */
 export async function startGatewayServer(runtime: GatewayRuntimeContext): Promise<GatewayServerHandle> {
-  const socketPath = gatewaySocketPath(runtime.spec.socketRoot, runtime.environmentId)
-  const envDir = dirname(socketPath)
-
-  await mkdir(runtime.spec.socketRoot, { recursive: true, mode: 0o700 })
-  await mkdir(envDir, { recursive: true, mode: 0o700 })
+  const socketPath = runtime.sockets.gateway
+  await prepareSocketDirectory(runtime.spec.socketRoot, runtime.sockets.directory)
   await rm(socketPath, { force: true })
 
   const unixSockets = new Set<Socket>()
-  const tcpSockets = new Set<Socket>()
   const upstreamRequests = new Set<ClientRequest>()
   const inFlight = new Set<Promise<void>>()
   const shutdown = new AbortController()
   const live = new Set<GatewayExchange>()
   const state: GatewayConnectionState = { upstreamRequests, live, shutdown: shutdown.signal }
 
-  const makeHandler = (requireToken: boolean) => (req: IncomingMessage, res: ServerResponse): void => {
-    const task: Promise<void> = handleGatewayRequest(runtime, state, requireToken, req, res)
+  const makeHandler = () => (req: IncomingMessage, res: ServerResponse): void => {
+    const task: Promise<void> = handleGatewayRequest(runtime, state, req, res)
       .catch((error: unknown) => {
         // A revoked exchange already destroyed its connection; nobody is waiting for a reply.
         if (res.destroyed) return
@@ -141,32 +118,19 @@ export async function startGatewayServer(runtime: GatewayRuntimeContext): Promis
     inFlight.add(task)
   }
 
-  const unixServer = createTrackedServer(makeHandler(false), unixSockets)
-  let tcpServer: Server | undefined
-  let tcpUrl: string | undefined
+  const unixServer = createTrackedServer(makeHandler(), unixSockets)
 
   const closeAll = async (): Promise<void> => {
     shutdown.abort(new Error('Credential gateway closed.'))
     for (const upstreamReq of [...upstreamRequests]) upstreamReq.destroy()
-    await Promise.allSettled([
-      closeTrackedServer(tcpServer, tcpSockets),
-      closeTrackedServer(unixServer, unixSockets),
-    ])
+    await closeTrackedServer(unixServer, unixSockets)
     await Promise.allSettled([...inFlight])
-    await rm(envDir, { recursive: true, force: true })
+    await rm(socketPath, { force: true })
   }
 
   try {
-    await listenServer(unixServer, { path: socketPath })
-    await chmod(socketPath, 0o600)
-
-    if (runtime.spec.gatewayTcpHost !== '') {
-      tcpServer = createTrackedServer(makeHandler(true), tcpSockets)
-      await listenServer(tcpServer, { host: runtime.spec.gatewayTcpHost, port: runtime.spec.gatewayTcpPort })
-      const addr = tcpServer.address() as AddressInfo
-      const formattedHost = addr.family === 'IPv6' ? `[${addr.address}]` : addr.address
-      tcpUrl = `http://${formattedHost}:${addr.port}`
-    }
+    await listenServer(unixServer, socketPath)
+    await chmod(socketPath, 0o666)
   } catch (error: unknown) {
     await closeAll()
     throw error
@@ -174,7 +138,7 @@ export async function startGatewayServer(runtime: GatewayRuntimeContext): Promis
 
   let closing: Promise<void> | undefined
   return {
-    endpoint: { socketPath, tcpUrl },
+    endpoint: { socketPath },
     revalidate(): void {
       for (const exchange of [...live]) exchange.revokeIfRefused()
     },
@@ -357,7 +321,6 @@ function revocationGuard(exchange: GatewayExchange): Transform {
 async function handleGatewayRequest(
   runtime: GatewayRuntimeContext,
   state: GatewayConnectionState,
-  requireToken: boolean,
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<void> {
@@ -366,22 +329,6 @@ async function handleGatewayRequest(
   const policy = runtime.readPolicy()
   const tainted = runtime.isTainted()
   const effectivePosture = effectivePostureOf(policy, tainted)
-
-  if (requireToken && !tokenMatches(req.headers[GATEWAY_TOKEN_HEADER], runtime.tcpToken)) {
-    denyGateway(runtime, res, {
-      statusCode: 403,
-      component: 'gateway',
-      action: 'http-forward',
-      agentId: policy.agentId,
-      target: 'tcp-listener',
-      method,
-      posture: effectivePosture,
-      tainted,
-      code: 'CREDENTIAL_NOT_GRANTED',
-      message: 'The TCP gateway listener requires this environment\'s gateway token.',
-    })
-    return
-  }
 
   const route = parseServiceRoute(rawUrl)
   if (route === undefined) {
@@ -706,7 +653,7 @@ function buildUpstreamRequest(
     : (service.inject.kind === 'basic' ? 'authorization' : undefined)
 
   for (const [key, value] of Object.entries(endToEndHeaders(incomingHeaders))) {
-    if (key === 'authorization' || key === GATEWAY_TOKEN_HEADER) continue
+    if (key === 'authorization') continue
     if (service.stripRequestHeaders.has(key)) continue
     if (injectedHeaderName !== undefined && key === injectedHeaderName) continue
     headers[key] = value
@@ -956,13 +903,6 @@ function writeJsonError(res: ServerResponse, statusCode: number, error: EgressEr
   res.end(payload)
 }
 
-function tokenMatches(presented: string | string[] | undefined, expected: string): boolean {
-  if (typeof presented !== 'string') return false
-  const left = createHash('sha256').update(presented).digest()
-  const right = createHash('sha256').update(expected).digest()
-  return timingSafeEqual(left, right)
-}
-
 function createTrackedServer(
   handler: (req: IncomingMessage, res: ServerResponse) => void,
   sockets: Set<Socket>,
@@ -976,14 +916,14 @@ function createTrackedServer(
 }
 
 /**
- * Bind a Node HTTP or TCP server to a Unix socket path or TCP host and port.
+ * Bind a Node HTTP or stream server to a Unix socket path.
  * @param server - server instance to bind.
- * @param target - Unix socket path or TCP host/port target.
+ * @param socketPath - Unix socket path.
  * @returns resolution once the server emits `listening`.
  */
 export async function listenServer(
-  server: TcpServer,
-  target: { readonly path: string } | { readonly host: string; readonly port: number },
+  server: NetServer,
+  socketPath: string,
 ): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const onError = (error: Error): void => {
@@ -996,13 +936,11 @@ export async function listenServer(
     }
     server.once('error', onError)
     server.once('listening', onListening)
-    if ('path' in target) server.listen(target.path)
-    else server.listen(target.port, target.host)
+    server.listen(socketPath)
   })
 }
 
-async function closeTrackedServer(server: Server | undefined, sockets: Set<Socket>): Promise<void> {
-  if (server === undefined) return
+async function closeTrackedServer(server: Server, sockets: Set<Socket>): Promise<void> {
   await new Promise<void>((resolve) => {
     server.close(() => { resolve() })
     server.closeAllConnections()
