@@ -431,6 +431,8 @@
       "@moonweaveai/dsh-experimental-environment-docker": ["./packages/experimental/environment-docker/src"],
       "@moonweaveai/dsh-experimental-environment-egress": ["./packages/experimental/environment-egress/src"],
       "@moonweaveai/dsh-experimental-environment-images": ["./packages/experimental/environment-images/src"],
+      "@moonweaveai/dsh-experimental-channels": ["./packages/experimental/channels/src"],
+      "@moonweaveai/dsh-experimental-channels/types": ["./packages/experimental/channels/src/types.ts"],
       "@moonweaveai/dsh-experimental-watchdog": ["./packages/experimental/watchdog/src"],
       "@moonweaveai/dsh-experimental-watchdog/monitor": ["./packages/experimental/watchdog/src/monitor.ts"],
       "@moonweaveai/dsh-experimental-watchdog/types": ["./packages/experimental/watchdog/src/types.ts"],

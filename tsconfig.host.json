@@ -567,6 +567,7 @@
     { "path": "./packages/experimental/environment-docker" },
     { "path": "./packages/experimental/environment-egress" },
     { "path": "./packages/experimental/environment-images" },
+    { "path": "./packages/experimental/channels" },
     { "path": "./packages/experimental/watchdog" },
     { "path": "./packages/experimental/watchdog-profile" },
     { "path": "./packages/experimental/human-inbox" },
