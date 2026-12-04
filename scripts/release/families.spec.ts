@@ -106,6 +106,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-human-inbox',
       '@moonweaveai/dsh-experimental-inspector-profile',
       '@moonweaveai/dsh-experimental-inspector',
+      '@moonweaveai/dsh-experimental-intervention',
       '@moonweaveai/dsh-experimental-mcp-apps-host',
       '@moonweaveai/dsh-experimental-mcp-environment',
       '@moonweaveai/dsh-experimental-media',

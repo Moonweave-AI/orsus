@@ -1,0 +1,10 @@
+version: 1
+scenario: notify-tool
+profile: headless
+composition: notify-tool
+recording: authored
+header:
+  class: notify-tool
+  pin: true
+replay:
+  override: true

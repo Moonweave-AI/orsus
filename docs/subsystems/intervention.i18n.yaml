@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for intervention.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/intervention.md
+/intervention-policy:
+  en: 486ae7423583397e
+  zh: 71d250b7dfea90fa
+/intervention-policy/decision:
+  en: a121d9deb7a45fc1
+  zh: c7ff86a53f5e1b8f
+/intervention-policy/cost:
+  en: 43526668ca52c00a
+  zh: 9f9479d57aa4e0d6
+/intervention-policy/context-sources:
+  en: 5dd07a8fc533bedd
+  zh: 64140acf389ae983
+/intervention-policy/feedback-and-thresholds:
+  en: 8d3491b5ba184793
+  zh: 82486ac97315129c
+/intervention-policy/routing:
+  en: fd32c05f2c68e5e8
+  zh: ee82bc5a9a1f3855
+/intervention-policy/digest:
+  en: d25219ecfc4be0b9
+  zh: 8e346899502e3ef2
+/intervention-policy/storage-domain:
+  en: d62da4d8f3e9c115
+  zh: bb6d8e4d6ca0f560
+/intervention-policy/the-notify-tool:
+  en: d36d5ad3e3e34ae8
+  zh: 7684b04304b5471b
+/intervention-policy/errors:
+  en: c113d2d48512da2a
+  zh: 039f425f6b96080a

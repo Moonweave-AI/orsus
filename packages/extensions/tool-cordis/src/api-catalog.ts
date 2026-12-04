@@ -3812,6 +3812,69 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'intervention',
+    summary: 'Public service interface provided at `ctx.intervention`.',
+    description: 'Public service interface provided at `ctx.intervention`.',
+    methods: [
+      {
+        signature: 'notify(request: NotifyRequest): Promise<NotifyResult>',
+        description: 'Decide a message and deliver it now, queue it for the next digest, or drop it. Calls run one after another, so the daily budget cannot be spent twice.',
+        parameters: [{ name: 'request', description: 'the message and its signal.' }],
+        returns: 'the decision and where an immediate message went.',
+        throws: ['InterventionError `INTERVENTION_INVALID_SIGNAL` when the text, a signal field, the evidence, or the deadline is out of range.', 'InterventionError `INTERVENTION_CONTEXT_FAILED` when a registered context source throws.', 'InterventionError `INTERVENTION_DELIVERY_FAILED` when the inbox refuses an immediate message; nothing is stored then.'],
+      },
+      {
+        signature: 'feedback(notification: NotificationId, verdict: FeedbackVerdict): Promise<ThresholdRecord>',
+        description: 'Record a human\'s rating of a notification and move the threshold of its resident and class by one bounded step. `snooze` also returns an undelivered-again copy to the next digest.',
+        parameters: [{ name: 'notification', description: 'id from {@link NotifyResult}.' }, { name: 'verdict', description: 'the rating.' }],
+        returns: 'the updated threshold record.',
+        throws: ['InterventionError `INTERVENTION_UNKNOWN_NOTIFICATION` when the id is not stored.', 'InterventionError `INTERVENTION_FEEDBACK_RECORDED` when the notification already has a rating.'],
+      },
+      {
+        signature: 'runDigest(): Promise<number>',
+        description: 'Post the digest of every human with pending messages now, as at a digest time.',
+        parameters: [],
+        returns: 'the number of messages that left in a digest.',
+      },
+      {
+        signature: 'registerContext(source: HumanContextSource): () => void',
+        description: 'Add a source of quiet hours, focus blocks, presence, or boundaries.',
+        parameters: [{ name: 'source', description: 'the source.' }],
+        returns: 'a disposer that removes it.',
+      },
+      {
+        signature: 'registerClassResolver(resolver: ClassResolver): () => void',
+        description: 'Add a resolver that names the class of a resident\'s notifications, for example the agenda class of the running tick.',
+        parameters: [{ name: 'resolver', description: 'the resolver.' }],
+        returns: 'a disposer that removes it.',
+      },
+      {
+        signature: 'classOf(resident: ResidentId): InterventionClass',
+        description: 'Name the class of a resident\'s next notification.',
+        parameters: [{ name: 'resident', description: 'sending resident.' }],
+        returns: 'the class from the latest resolver that has one, otherwise `other`.',
+      },
+      {
+        signature: 'threshold(resident: ResidentId, agendaClass: InterventionClass): ThresholdRecord',
+        description: 'Read a delivery threshold.',
+        parameters: [{ name: 'resident', description: 'resident to read.' }, { name: 'agendaClass', description: 'class to read.' }],
+        returns: 'the stored record, or the initial one a first rating would change.',
+      },
+      {
+        signature: 'notifications(range?: NotificationRange): readonly NotificationRecord[]',
+        description: 'Read stored notifications.',
+        parameters: [{ name: 'range', description: 'optional filters and limit.' }],
+        returns: 'records newest first.',
+      },
+      {
+        signature: 'notification(id: NotificationId): NotificationRecord | undefined',
+        description: 'Read one stored notification.',
+        parameters: [{ name: 'id', description: 'notification id.' }],
+        returns: 'the record, or `undefined` when none is stored.',
+      },
+    ],
+  },
+  {
     key: 'jobController',
     summary: 'Host service backing the generated `ctx.remote.job` namespace.',
     description: 'Host service backing the generated `ctx.remote.job` namespace.',
@@ -14234,6 +14297,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ClassifierCall {\n    readonly toolName: string;\n    readonly input: unknown;\n    readonly writeRoots: readonly string[];\n    readonly residentId: ResidentId;\n    readonly tool?: Readonly<ToolDefinition> | undefined;\n}',
   },
   {
+    name: 'ClassResolver',
+    declaration: 'export interface ClassResolver {\n    classOf(resident: ResidentId): InterventionClass | undefined;\n}',
+  },
+  {
     name: 'ClientArtifactBaseline',
     declaration: 'export interface ClientArtifactBaseline {\n    readonly path: string;\n    readonly mtimeMs: number;\n    readonly ctimeMs: number;\n    readonly size: number;\n}',
   },
@@ -14848,6 +14915,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DecisionOutcome',
     declaration: 'export type DecisionOutcome = (typeof DECISION_OUTCOMES)[number];',
+  },
+  {
+    name: 'DecisionReason',
+    declaration: 'export type DecisionReason = \'positive-score\' | \'below-threshold\' | \'budget-exhausted\' | \'low-signal\' | \'deadline-before-digest\';',
   },
   {
     name: 'DecisionRecord',
@@ -15766,6 +15837,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface FinishReasonMap {\n    \'stop\': {\n        kind: \'stop\';\n    };\n    \'tool-calls\': {\n        kind: \'tool-calls\';\n    };\n    \'max-tokens\': {\n        kind: \'max-tokens\';\n    };\n    \'aborted\': {\n        kind: \'aborted\';\n        failure: LlmFailure;\n    };\n    \'error\': {\n        kind: \'error\';\n        failure: LlmFailure;\n    };\n}',
   },
   {
+    name: 'FocusBlock',
+    declaration: 'export interface FocusBlock {\n    readonly until: number;\n    readonly label?: string | undefined;\n}',
+  },
+  {
     name: 'ForgetReceipt',
     declaration: 'export interface ForgetReceipt {\n    readonly id: ForgetRequestId;\n    readonly status: ForgetRequestStatus;\n}',
   },
@@ -16030,6 +16105,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface HttpRequest {\n    readonly method: \'GET\' | \'POST\' | \'PATCH\' | \'PUT\' | \'DELETE\';\n    readonly url: string;\n    readonly headers: Readonly<Record<string, string>>;\n    readonly body?: string | undefined;\n    readonly signal: AbortSignal;\n}',
   },
   {
+    name: 'HumanContextSource',
+    declaration: 'export interface HumanContextSource {\n    quietHours?(human: PrincipalId): readonly HeartbeatWindow[] | undefined;\n    focusBlock?(human: PrincipalId, at: number): FocusBlock | undefined;\n    presence?(human: PrincipalId, at: number): Presence | undefined;\n    boundaries?(human: PrincipalId, request: NotifyRequest): readonly InterruptionBoundary[];\n}',
+  },
+  {
     name: 'HumanInboxItem',
     declaration: 'export interface HumanInboxItem {\n    readonly id: InboxItemId;\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis: InboxBasis;\n    readonly section: string;\n    readonly deferredFor?: readonly PrincipalId[] | undefined;\n    readonly snoozedFor?: readonly {\n        readonly principal: PrincipalId;\n        readonly until: number;\n    }[] | undefined;\n    readonly completion?: number | undefined;\n    readonly state: InboxItemState;\n    readonly createdAt: number;\n    readonly toolCall?: InboxToolCall | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly readBy?: readonly PrincipalId[] | undefined;\n    readonly decision?: InboxDecisionRecord | undefined;\n    readonly risk?: InboxRisk | undefined;\n    readonly draft?: InboxDraftPayload | undefined;\n    readonly question?: InboxQuestionPayload | undefined;\n    readonly review?: InboxReviewBridge | undefined;\n    readonly actions?: readonly InboxAction[] | undefined;\n    readonly mirrored?: boolean | undefined;\n    readonly continuation?: InboxContinuation | undefined;\n}',
   },
@@ -16262,8 +16341,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface InternalScheduleError {\n    readonly code: \'internal_error\';\n    readonly message: string;\n}',
   },
   {
+    name: 'InterruptionBoundary',
+    declaration: 'export interface InterruptionBoundary {\n    readonly reason: string;\n    readonly cost: number;\n}',
+  },
+  {
     name: 'IntervalSchedule',
     declaration: 'export interface IntervalSchedule {\n    readonly everyMinutes: number;\n}',
+  },
+  {
+    name: 'InterventionClass',
+    declaration: 'export type InterventionClass = AgendaClass | \'other\';',
   },
   {
     name: 'InvalidPromptError',
@@ -17438,8 +17525,40 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type NoticeRecord = z.infer<typeof noticeRecord>;',
   },
   {
+    name: 'NotificationAudience',
+    declaration: 'export type NotificationAudience = \'owner\' | \'member\';',
+  },
+  {
+    name: 'NotificationId',
+    declaration: 'export type NotificationId = Branded<\'NotificationId\'>;',
+  },
+  {
+    name: 'NotificationOutcome',
+    declaration: 'export type NotificationOutcome = \'delivered\' | \'digest\' | \'dropped\';',
+  },
+  {
+    name: 'NotificationRange',
+    declaration: 'export interface NotificationRange {\n    readonly resident?: ResidentId | undefined;\n    readonly human?: PrincipalId | undefined;\n    readonly outcome?: NotificationOutcome | undefined;\n    readonly limit?: number | undefined;\n}',
+  },
+  {
+    name: 'NotificationRecord',
+    declaration: 'export interface NotificationRecord {\n    readonly id: NotificationId;\n    readonly resident: ResidentId;\n    readonly agendaClass: InterventionClass;\n    readonly human: PrincipalId;\n    readonly audience: NotificationAudience;\n    readonly title: string;\n    readonly body: string;\n    readonly evidence: readonly string[];\n    readonly signal: NotifySignal;\n    readonly score: number;\n    readonly threshold: number;\n    readonly outcome: NotificationOutcome;\n    readonly reason: DecisionReason;\n    readonly decidedAt: number;\n    readonly deadline?: number | undefined;\n    readonly deliveredDay?: string | undefined;\n    readonly digestedAt?: number | undefined;\n    readonly routes: readonly string[];\n    readonly feedback?: {\n        readonly verdict: FeedbackVerdict;\n        readonly at: number;\n    } | undefined;\n}',
+  },
+  {
     name: 'NotifyParams',
     declaration: 'export interface NotifyParams {\n    readonly item: WatchdogNotificationItem;\n}',
+  },
+  {
+    name: 'NotifyRequest',
+    declaration: 'export interface NotifyRequest extends NotifySignal {\n    readonly resident: ResidentId;\n    readonly human: PrincipalId;\n    readonly audience: NotificationAudience;\n    readonly agendaClass?: InterventionClass | undefined;\n    readonly title: string;\n    readonly body: string;\n    readonly evidence?: readonly string[] | undefined;\n    readonly deadline?: number | undefined;\n}',
+  },
+  {
+    name: 'NotifyResult',
+    declaration: 'export interface NotifyResult {\n    readonly id: NotificationId;\n    readonly outcome: NotificationOutcome;\n    readonly reason: DecisionReason;\n    readonly score: number;\n    readonly threshold: number;\n    readonly routes: readonly string[];\n    readonly digestAt?: number | undefined;\n}',
+  },
+  {
+    name: 'NotifySignal',
+    declaration: 'export interface NotifySignal {\n    readonly value: number;\n    readonly urgency: number;\n    readonly confidence: number;\n}',
   },
   {
     name: 'Objective',
@@ -17808,6 +17927,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PrepareSessionOptions',
     declaration: 'export type PrepareSessionOptions = (CreateSessionOptions & {\n    readonly eventState?: undefined;\n}) | RestoredSessionOptions;',
+  },
+  {
+    name: 'Presence',
+    declaration: 'export type Presence = \'active\' | \'away\' | \'unknown\';',
   },
   {
     name: 'PresetDefinition',
@@ -21192,6 +21315,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ThreadState',
     declaration: 'export type ThreadState = (typeof THREAD_STATES)[number];',
+  },
+  {
+    name: 'ThresholdRecord',
+    declaration: 'export interface ThresholdRecord {\n    readonly resident: ResidentId;\n    readonly agendaClass: InterventionClass;\n    readonly threshold: number;\n    readonly accepts: number;\n    readonly dismisses: number;\n    readonly snoozes: number;\n    readonly notUseful: number;\n    readonly updatedAt: number;\n}',
   },
   {
     name: 'TickOutcome',

@@ -48,6 +48,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@moonweaveai/dsh-tool-working-directory` | `working_directory` | `ctx.tools`, `ctx.workingDirectory` | `tool/call`, `working-directory/change`, `user context for directory changes`, `tool/result` | - | Reads or changes the calling Session directory. Existing shells and processes retain their own directories; origin metadata and permission roots stay fixed. |
 | `@moonweaveai/dsh-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | Explicit experimental composition only. Creates a new branch and checkout from a pinned local commit under existing write permissions, then changes the Session directory. Leaving retains the branch and checkout. |
 | `@moonweaveai/dsh-experimental-tool-memory` | `memory_recall`, `memory_remember`, `memory_request_forget` | `ctx.tools`, `ctx.memory`, `ctx.residentMemory`, `a calling Agent whose Session a resident owns` | `tool/call`, `memory facts`, `forget requests`, `tool/result` | - | Explicit experimental composition only. The three tools read and write the calling resident's own facts: `memory_remember` stores at the least trusted of the turn's admitted inputs and cited tool results (never above `internal`), cites the model-requested `tool/call` event of the calling Session, and can request human confirmation for `verified` storage; `memory_recall` returns a compiled bundle of facts, episodes, and contradictions and marks the turn untrusted when its `trustFloor` is `untrusted`; `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused. |
+| `@moonweaveai/dsh-experimental-intervention` | `notify` | `ctx.tools`, `ctx.residentCharters`, `ctx.intervention`, `a calling Agent whose Session a resident owns` | `tool/call`, `tool/result`, `human inbox items` | - | Explicit experimental composition. `notify` sends a proactive message through the intervention policy, which delivers it to the inbox now, holds it for a digest, or drops it; the autonomy gate classifies a call to the owner as `message-human` and a call to another member as `external-send`. |
 | `@moonweaveai/dsh-experimental-tool-resident` | `resident_charter_read` | `ctx.tools`, `ctx.residentCharters`, `a calling Agent whose Session a resident owns` | `tool/call`, `tool/result` | - | Explicit experimental composition. Reads the calling resident’s applied charter. |
 | `@moonweaveai/dsh-experimental-tool-environment` | `environment` | `ctx.tools`, `ctx.environments`, `ctx.environmentBindings`, `a calling Agent bound to an environment`, `ctx.approval for restore and request_change`, `ctx.egress for widen_network`, `ctx.mcpPlacement for forward_port` | `tool/call`, `environment snapshots`, `environment/changed`, `egress policy`, `tool/result` | - | Explicit experimental composition. `status` and `snapshot` run under ordinary permissions; `restore` and `request_change` are `environment-widen` calls that always ask for approval with an environment change diff before they run. Network widening applies at the next request; restore, GPU and image changes run between leases when the next turn starts. `forward_port` opens a Host loopback listener that relays to a port inside the environment and needs a placement provider. |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | Explicit experimental composition. Sends an envelope for the calling resident, reads one thread the resident is on, and lists that resident’s threads. The model does not supply hop or causedBy. |
@@ -7822,6 +7823,69 @@ Ask for a stored fact to be withdrawn because it is wrong or outdated. A reviewe
 Source: [`packages/experimental/tool-memory/src/index.ts`](../packages/experimental/tool-memory/src/index.ts)
 
 Explicit experimental composition only. The three tools read and write the calling resident's own facts: `memory_remember` stores at the least trusted of the turn's admitted inputs and cited tool results (never above `internal`), cites the model-requested `tool/call` event of the calling Session, and can request human confirmation for `verified` storage; `memory_recall` returns a compiled bundle of facts, episodes, and contradictions and marks the turn untrusted when its `trustFloor` is `untrusted`; `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused.
+
+<a id="moonweaveaidsh-experimental-intervention"></a>
+
+## `@moonweaveai/dsh-experimental-intervention`
+
+### `notify`
+
+Send the person you answer to, or another member, a message nobody asked for. The policy weighs your value, urgency and confidence against the cost of interrupting them now and their daily budget, then delivers it now, holds it for the next digest, or drops it. Give honest numbers: a low-value or low-confidence message is dropped. Do not retry a held or dropped message; the result says why.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "One line the human reads first."
+    },
+    "body": {
+      "type": "string",
+      "description": "The message: what happened, what it means, and what you suggest."
+    },
+    "value": {
+      "type": "number",
+      "description": "0 to 1: how much the human gains from seeing this."
+    },
+    "urgency": {
+      "type": "number",
+      "description": "0 to 1: how soon the message loses its value. 1 means within minutes."
+    },
+    "confidence": {
+      "type": "number",
+      "description": "0 to 1: how sure you are that it is correct and relevant."
+    },
+    "evidence": {
+      "type": "array",
+      "description": "Links or short citations that support the message.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "deadline": {
+      "type": "string",
+      "description": "ISO 8601 instant after which the message is worthless."
+    },
+    "audience": {
+      "type": "string",
+      "description": "`owner` for the person you answer to, or the principal id of another member."
+    }
+  },
+  "required": [
+    "title",
+    "body",
+    "value",
+    "urgency",
+    "confidence",
+    "audience"
+  ]
+}
+```
+
+Source: [`packages/experimental/intervention/src/tool.ts`](../packages/experimental/intervention/src/tool.ts)
+
+Explicit experimental composition. `notify` sends a proactive message through the intervention policy, which delivers it to the inbox now, holds it for a digest, or drops it; the autonomy gate classifies a call to the owner as `message-human` and a call to another member as `external-send`.
 
 <a id="moonweaveaidsh-experimental-tool-resident"></a>
 

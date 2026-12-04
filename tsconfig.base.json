@@ -430,6 +430,8 @@
       "@moonweaveai/dsh-experimental-duty/types": ["./packages/experimental/duty/src/types.ts"],
       "@moonweaveai/dsh-experimental-heartbeat": ["./packages/experimental/heartbeat/src"],
       "@moonweaveai/dsh-experimental-heartbeat/types": ["./packages/experimental/heartbeat/src/types.ts"],
+      "@moonweaveai/dsh-experimental-intervention": ["./packages/experimental/intervention/src"],
+      "@moonweaveai/dsh-experimental-intervention/types": ["./packages/experimental/intervention/src/types.ts"],
       "@moonweaveai/dsh-experimental-environment": ["./packages/experimental/environment/src"],
       "@moonweaveai/dsh-experimental-environment/types": ["./packages/experimental/environment/src/types.ts"],
       "@moonweaveai/dsh-experimental-environment-apple-container": ["./packages/experimental/environment-apple-container/src"],
