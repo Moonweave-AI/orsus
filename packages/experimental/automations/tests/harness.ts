@@ -171,6 +171,7 @@ export class FakeDuties {
     isPaused: () => false,
     setTriageHandler: () => undefined,
     beforeDelivery: () => () => undefined,
+    pendingTopics: () => [],
   }
 }
 

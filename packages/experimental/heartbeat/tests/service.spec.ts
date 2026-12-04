@@ -109,7 +109,7 @@ describe('gate', () => {
     r.threads.set(a, [
       thread(a, { topicKey: TopicKey('heartbeat') }),
       thread(a, { state: 'closed' }),
-      thread(a, { kind: 'conversation' }),
+      thread(a, { kind: 'main' }),
     ])
     expect(await r.service.gate(a, r.clock.now())).toEqual({ run: true })
     r.threads.set(a, [thread(a, {})])
@@ -354,7 +354,7 @@ describe('dispatch and observe', () => {
     const r = await rig()
     const a = r.addResident('a', { heartbeat: {} })
     const first = await dispatched(r, a)
-    r.setDecision(event => ({ decision: 'coalesced', eventId: event.id, residentId: a, sessionId: SessionId(`thread-${a}`), topicKey: TopicKey('heartbeat') }))
+    r.setDecision(event => ({ decision: 'coalesced', eventId: event.id, residentId: a, dutyId: heartbeatDutySpec.id, sessionId: SessionId(`thread-${a}`), topicKey: TopicKey('heartbeat') }))
     await r.clock.advance(1_800_000)
     r.threads.clear()
     const second = beatEvent(a, r.clock.now())
