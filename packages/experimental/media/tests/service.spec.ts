@@ -93,7 +93,7 @@ describe('generateImage', () => {
     const mounted = await mountMedia({ replay: { c2pa: true } })
     const result = await mounted.media.generateImage({ prompt: 'a fox' }, live())
     const c2pa = result.images[0]?.c2pa
-    expect(c2pa?.name).toBe(`${result.jobId}-1.c2pa`)
+    expect(c2pa?.name).toBe('image-1.c2pa')
     const stored = mounted.attachments.files.get(c2pa?.attachmentId ?? '')
     expect(Buffer.from(stored?.data ?? []).toString('ascii')).toMatch(/^replay-c2pa:/)
     expect(mounted.media.job(result.jobId)?.files).toEqual([c2pa])
@@ -141,9 +141,9 @@ describe('synthesizeSpeech', () => {
     const mounted = await mountMedia({ replay: { c2pa: true } })
     const result = await mounted.media.synthesizeSpeech({ text: 'x'.repeat(1500) }, live())
     expect(result).toMatchObject({ units: 2, costMicros: 30_000, mediaType: 'audio/wav', format: 'wav' })
-    expect(result.audio.name).toBe(`${result.jobId}.wav`)
+    expect(result.audio.name).toBe('speech.wav')
     expect(mounted.attachments.files.get(result.audio.attachmentId)?.data.byteLength).toBeGreaterThan(44)
-    expect(result.c2pa?.name).toBe(`${result.jobId}.c2pa`)
+    expect(result.c2pa?.name).toBe('speech.c2pa')
     expect(mounted.media.job(result.jobId)?.files).toHaveLength(2)
   })
 
@@ -153,7 +153,7 @@ describe('synthesizeSpeech', () => {
       synthesizeSpeech: async (request, signal) => ({ bytes: (await base.synthesizeSpeech(request, signal)).bytes, mediaType: 'audio/x-unknown' }),
     })
     const result = await mounted.media.synthesizeSpeech({ text: 'hi', format: 'wav' }, live())
-    expect(result.audio.name).toBe(`${result.jobId}.wav`)
+    expect(result.audio.name).toBe('speech.wav')
     expect(result.c2pa).toBeUndefined()
   })
 })

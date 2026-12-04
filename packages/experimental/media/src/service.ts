@@ -418,7 +418,7 @@ export class MediaService {
         const ref = refs[index] as ImageAttachmentRef
         let c2pa: FileAttachmentRef | undefined
         if (manifest !== undefined) {
-          c2pa = await attachments.saveFile({ data: manifest, name: `${job.id}-${index + 1}.c2pa` })
+          c2pa = await attachments.saveFile({ data: manifest, name: `image-${index + 1}.c2pa` })
           files.push(c2pa)
         }
         results.push({ attachment: ref, c2pa })
@@ -438,9 +438,9 @@ export class MediaService {
     }
     const attachments = this.ctx.attachments
     try {
-      const audio = await attachments.saveFile({ data: speech.bytes, name: `${job.id}.${EXTENSIONS[speech.mediaType] ?? format}` })
+      const audio = await attachments.saveFile({ data: speech.bytes, name: `speech.${EXTENSIONS[speech.mediaType] ?? format}` })
       const c2pa = speech.c2pa === undefined ? undefined
-        : await attachments.saveFile({ data: speech.c2pa, name: `${job.id}.c2pa` })
+        : await attachments.saveFile({ data: speech.c2pa, name: 'speech.c2pa' })
       return {
         units: job.resolved.units, images: [], files: c2pa === undefined ? [audio] : [audio, c2pa],
         build: summary => ({ ...summary, audio, mediaType: speech.mediaType, format, c2pa }),

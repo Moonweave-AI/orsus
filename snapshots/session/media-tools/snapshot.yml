@@ -1,0 +1,10 @@
+version: 1
+scenario: media-tools
+profile: headless
+composition: media-tools
+recording: authored
+header:
+  class: media-tools
+  pin: true
+replay:
+  override: true
