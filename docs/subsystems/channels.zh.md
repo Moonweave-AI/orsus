@@ -2,7 +2,7 @@
 
 [English](channels.md) | 中文
 
-渠道子系统（`ctx.channels`，由 [`@moonweaveai/dsh-experimental-channels`](../../packages/experimental/channels/README.zh.md) 提供）把驻留智能体连接到外部聊天平台。`ChannelAdapter` 是一个会话渠道的平台侧：它验证平台签名，向服务交出与平台无关的 `InboundChannelMessage`，并发送服务已批准的文本。服务把每个发送者映射为主体，把消息转为 [duty](duty.zh.md) 触发事件，并决定出站文本是例行回复还是需要审批。本包附带 Telegram 适配器与电子邮件适配器；每个适配器除非配置启用，否则关闭。
+渠道子系统（`ctx.channels`，由 [`@moonweaveai/dsh-experimental-channels`](../../packages/experimental/channels/README.zh.md) 提供）把驻留智能体连接到外部聊天平台。`ChannelAdapter` 是一个会话渠道的平台侧：它验证平台签名，向服务交出与平台无关的 `InboundChannelMessage`，并发送服务已批准的文本。服务把每个发送者映射为主体，把消息转为 [duty](duty.zh.md) 触发事件，并决定出站文本是例行回复还是需要审批。本包附带 Telegram、电子邮件、企业微信（微信）、QQ 机器人、Slack 与 Discord 适配器；每个适配器除非配置启用，否则关闭。
 
 <a id="records-and-storage-domains"></a>
 ## 记录与存储域
@@ -33,7 +33,7 @@
 <a id="inbound-path"></a>
 ## 入站路径
 
-1. 适配器在读取或处理请求体之前先认证平台请求（Telegram 使用常量时间密钥令牌比较，电子邮件使用 DKIM 结果）。
+1. 适配器在处理请求体之前先认证平台请求（Telegram 使用常量时间密钥令牌比较，电子邮件使用 DKIM 结果，企业微信、QQ、Slack 与 Discord 使用消息签名与重放窗口）。
 2. `ingest(adapter, message)` 记录发送者身份与线程，然后通过 duty 解析器的 `channel` 方法构造事件数据中带发送者角色的 CloudEvent。
 3. `ctx.duties.deliver` 准入、去重或丢弃该事件并返回 `AdmissionDecision`，`ingest` 将其连同线程 id 与角色一并返回。
 
@@ -58,13 +58,21 @@ CloudEvents 解析器拒绝的消息（例如超过 `maxMessageBytes`）以 `CHA
 
 **电子邮件。** 注入时钟上的轮询循环以已持久化的游标与 `fetchLimit` 调用 `MailTransport.fetchNew`。设置 `requireDkim` 时，没有通过 DKIM 结果的消息被拒绝。游标越过每条已获取的消息，包括被拒绝的消息。回复使用 `MailTransport.send`，主题为 `Re:` 加线程主题，并带上最近入站消息 id。IMAP 与 SMTP 密码在每次调用时通过 `ctx.credentials` 解析并交给传输；配置只保存凭据引用。
 
+**企业微信（微信）。** 一条路由承载企业微信自建应用的回调；每个凭据都是按请求解析的引用。`GET` 是 URL 验证，返回解密后的 `echostr`。`POST` 只读取 `Encrypt` 元素，以常量时间检查 `msg_signature`（对排序后的 Token、时间戳、nonce 与密文做 SHA-1），再检查重放窗口，之后才用 AES-256-CBC 解密（IV 取密钥前 16 字节，PKCS#7 填充到 32 字节，布局为 `random(16) | length(4) | message | receive id`），并要求接收方 id 等于企业 id。XML 读取器不展开任何实体。只有发送者列于 `principals`（角色为 `owner` 或 `member`）、发给已配置 agent 的文本消息被准入；其他一切消息（包括外部联系人）得到空的 200。发送时先以企业 id 与应用 secret 从 `gettoken` 获取访问令牌，再向 `message/send` 为该成员发送文本；上限为 682 个字符，因此 2048 字节的 API 上限始终成立。
+
+**QQ 机器人。** QQ 机器人开放平台 webhook。机器人 secret 重复到 32 字节即为签名与验证共用的 ed25519 种子。事件需要对时间戳头加原始请求体的有效 `X-Signature-Ed25519`，且时间戳位于 `replayWindowSeconds` 内。`op` 13 校验挑战是对 `event_ts` 加 `plain_token` 的签名，这等于为调用方选定的文本签名；因此仅当 `plain_token` 为 URL 安全文本且 `event_ts` 为窗口内的十进制数时才应答，使被签名的文本绝不可能含有有效事件请求体的 `{`。`C2C_MESSAGE_CREATE` 消息被准入，每个事件都以 `{"op":12,"d":0}` 确认。回复是被动的：每次发送请求一个访问令牌，并以递增的 `msg_seq` 回复线程最近的入站 id；没有入站 id 的线程无法回复。
+
+**Slack。** Events API 路由。适配器要求恰好一个 `X-Slack-Signature` 与一个 `X-Slack-Request-Timestamp`，对照重放窗口检查时间戳，读取受限的请求体，并在解析之前以常量时间比较 `v0=` 加上以签名密钥对 `v0:{timestamp}:{body}` 计算的 HMAC-SHA256。`url_verification` 返回 `{ "challenge": ... }`。来自真人、无子类型且无 bot id 的私信（`channel_type` 为 `im`）被准入，成员 id 为发送者，频道 id 为会话。回复以 `Authorization: Bearer` 调用 `chat.postMessage`。
+
+**Discord。** 交互端点。适配器要求恰好一个 `X-Signature-Ed25519` 与一个 `X-Signature-Timestamp`，检查窗口，并在解析之前以应用公钥验证对时间戳加原始请求体的签名；任何失败都返回 401。PING 返回 `{ "type": 1 }`。带字符串选项的应用命令被准入为调用用户的消息（服务器中取 member 的用户，私信中取 user），并以包含 `acknowledgementText` 的临时消息确认；会话为用户 id，时间取自交互的 snowflake。回复通过 `POST /users/@me/channels` 打开私信频道并在其中发送文本，且不允许任何提及，因此回复绝不会落入共享频道。
+
 ## 凭据与审计
 
-bot 令牌、webhook 密钥与邮件密码只存在于 `ctx.credentials`。配置保存的是加载时校验的引用名。错误与日志行记录适配器、线程与错误码；不包含令牌、头值、带令牌的 URL，也不包含会话已记录内容之外的消息文本。
+bot 令牌、webhook 密钥、签名密钥、公钥、企业微信的企业 id、agent id、应用 secret、Token 与 EncodingAESKey，以及邮件密码只存在于 `ctx.credentials`。配置保存的是加载时校验的引用名。错误与日志行记录适配器、线程与错误码；不包含令牌、头值、带令牌的 URL，也不包含会话已记录内容之外的消息文本。
 
 ## 生命周期
 
-`registerAdapter(adapter)` 返回移除该注册的释放函数；同名的第二个适配器以 `CHANNEL_ADAPTER_DUPLICATE` 失败。插件通过副作用注册其适配器、轮询循环、webhook 路由与服务。释放会中止进行中的发送并等待其结束、停止轮询定时器、移除路由，并释放两个存储域。
+`registerAdapter(adapter)` 返回移除该注册的释放函数；同名的第二个适配器以 `CHANNEL_ADAPTER_DUPLICATE` 失败。插件通过副作用注册其适配器、轮询循环、webhook 路由与服务。释放会中止进行中的发送并等待其结束、停止轮询定时器、移除各路由，并释放两个存储域。
 
 ## 配置
 
@@ -77,6 +85,20 @@ bot 令牌、webhook 密钥与邮件密码只存在于 `ctx.credentials`。配�
 | `adapters.telegram.apiBaseUrl` | `https://api.telegram.org` | `https`，或回环主机上的 `http`。 |
 | `adapters.telegram.maxBodyBytes` | `262144` | 接受的最大 webhook 请求体。 |
 | `adapters.telegram.requestTimeoutMs` | `15000` | Bot API 请求超时。 |
+| `adapters.wecomWechat.enabled` | `false` | 启动企业微信（微信）适配器。 |
+| `adapters.wecomWechat.path`、`corpIdCredential`、`agentIdCredential`、`secretCredential`、`tokenCredential`、`encodingAesKeyCredential` | 启用时必填 | 回调路径与凭据引用；每个启用的 webhook 适配器都需要自己的路径。 |
+| `adapters.wecomWechat.principals` | 无 | 使用企业微信用户 id、角色为 `owner` 或 `member` 的 `{ externalId, role }` 条目；只有这些发送者被准入。 |
+| `adapters.qq.enabled` | `false` | 启动 QQ 机器人适配器。 |
+| `adapters.qq.path`、`appIdCredential`、`appSecretCredential` | 启用时必填 | 回调路径，以及 app id 与机器人 secret 的凭据引用。 |
+| `adapters.qq.principals`、`tokenUrl` | 无、`https://bots.qq.com/app/getAppAccessToken` | 使用 QQ 用户 openid 的条目，以及签发访问令牌的 URL。 |
+| `adapters.slack.enabled` | `false` | 启动 Slack 适配器。 |
+| `adapters.slack.path`、`botTokenCredential`、`signingSecretCredential` | 启用时必填 | 事件路径，以及 bot 令牌与签名密钥的凭据引用。 |
+| `adapters.slack.principals` | 无 | 使用 Slack 成员 id 的 `{ externalId, role }` 条目。 |
+| `adapters.discord.enabled` | `false` | 启动 Discord 适配器。 |
+| `adapters.discord.path`、`botTokenCredential`、`publicKeyCredential` | 启用时必填 | 交互路径，以及 bot 令牌与应用公钥的凭据引用。 |
+| `adapters.discord.principals`、`acknowledgementText` | 无、`Received.` | 使用 Discord 用户 id 的条目，以及对命令的私密确认。 |
+| `adapters.<platform>.apiBaseUrl` | `https://qyapi.weixin.qq.com`、`https://api.sgroup.qq.com`、`https://slack.com`、`https://discord.com/api/v10` | `wecomWechat`、`qq`、`slack` 与 `discord` 的平台 API 基础 URL：`https`，或回环主机上的 `http`。 |
+| `adapters.<platform>.maxBodyBytes`、`requestTimeoutMs`、`replayWindowSeconds` | `262144`、`15000`、`300` | 接受的最大回调请求体、API 请求被中止前的毫秒数，以及已签名时间戳与时钟之间允许的最大秒数差。 |
 | `adapters.email.enabled` | `false` | 启动电子邮件适配器；需要 `mailTransport` 插件选项。 |
 | `adapters.email.address`、`imap`、`smtp` | 启用时必填 | 邮箱与两个服务器及其密码凭据引用；`secure` 默认为 `true`。 |
 | `adapters.email.principals` | 无 | 使用小写邮件地址的 `{ externalId, role }` 条目。 |
@@ -108,6 +130,9 @@ bot 令牌、webhook 密钥与邮件密码只存在于 `ctx.credentials`。配�
 - **所有者标签不会提升信任。** 把所有者消息提升到 `untrusted` 之上需要 duty 所有者验证。
 - **没有面向模型的发送工具。** `send` 是服务方法。
 - **仅私聊与纯文本。** 群聊、编辑、附件与 HTML 邮件正文会被丢弃。
+- **企业微信只触达成员；回复路径未经确认。** 经微信插件把在个人微信中键入的回复送达回调，尚未在真实租户上测试；channels README 提供测试流程。
+- **平台范围。** Discord 准入斜杠命令文本，因为交互端点不携带消息事件；QQ 回复是被动的，并随入站消息 id 过期；Slack 只准入私信。
+- **没有访问令牌缓存。** 企业微信与 QQ 每次发送都获取新的访问令牌。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

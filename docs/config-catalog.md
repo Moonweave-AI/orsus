@@ -1402,7 +1402,7 @@ export interface ResidentAccountTerms {
 ## `@moonweaveai/dsh-experimental-channels`
 
 - `inject`: `storageDomain` · `duties` · `approval` · `credentials`
-- `source`: [`packages/experimental/channels/src/config.ts:86`](../packages/experimental/channels/src/config.ts)
+- `source`: [`packages/experimental/channels/src/config.ts:126`](../packages/experimental/channels/src/config.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-channels`. */
@@ -1419,6 +1419,14 @@ export interface AdaptersConfig {
   email?: EmailConfig | undefined
   /** The Telegram adapter. */
   telegram?: TelegramConfig | undefined
+  /** The WeCom WeChat adapter. */
+  wecomWechat?: WecomWechatConfig | undefined
+  /** The QQ bot adapter. */
+  qq?: QqConfig | undefined
+  /** The Slack adapter. */
+  slack?: SlackConfig | undefined
+  /** The Discord adapter. */
+  discord?: DiscordConfig | undefined
 }
 
 /** Settings of the email adapter. */
@@ -1459,6 +1467,104 @@ export interface TelegramConfig {
   maxBodyBytes?: number | undefined
   /** Milliseconds before a Bot API request is aborted. Absent means 15000. */
   requestTimeoutMs?: number | undefined
+}
+
+/** Settings of the WeCom WeChat adapter: a WeCom self-built app that reaches members through the WeChat plugin. */
+export interface WecomWechatConfig {
+  /** Whether the adapter starts. Absent means `false`. */
+  enabled?: boolean | undefined
+  /** Exact absolute path of the callback route on the web server. Required when enabled. */
+  path?: string | undefined
+  /** Credential reference holding the corp id. Required when enabled. */
+  corpIdCredential?: string | undefined
+  /** Credential reference holding the numeric agent id of the app. Required when enabled. */
+  agentIdCredential?: string | undefined
+  /** Credential reference holding the app secret. Required when enabled. */
+  secretCredential?: string | undefined
+  /** Credential reference holding the callback Token. Required when enabled. */
+  tokenCredential?: string | undefined
+  /** Credential reference holding the callback EncodingAESKey. Required when enabled. */
+  encodingAesKeyCredential?: string | undefined
+  /** Members that may write to the app: WeCom user ids with the role `owner` or `member`. Absent means nobody. */
+  principals?: PrincipalConfig[] | undefined
+  /** WeCom API base URL: `https`, or `http` on a loopback host. Absent means `https://qyapi.weixin.qq.com`. */
+  apiBaseUrl?: string | undefined
+  /** Largest accepted callback body in bytes. Absent means 262144. */
+  maxBodyBytes?: number | undefined
+  /** Milliseconds before a WeCom API request is aborted. Absent means 15000. */
+  requestTimeoutMs?: number | undefined
+  /** Largest accepted difference in seconds between the callback timestamp and the clock. Absent means 300. */
+  replayWindowSeconds?: number | undefined
+}
+
+/** Settings of the QQ bot adapter (QQ Bot open platform webhook). */
+export interface QqConfig {
+  /** Whether the adapter starts. Absent means `false`. */
+  enabled?: boolean | undefined
+  /** Exact absolute path of the callback route on the web server. Required when enabled. */
+  path?: string | undefined
+  /** Credential reference holding the bot app id. Required when enabled. */
+  appIdCredential?: string | undefined
+  /** Credential reference holding the bot secret; it derives the signing keys. Required when enabled. */
+  appSecretCredential?: string | undefined
+  /** Senders with a standing above `unknown`: QQ user openids. Absent means none: nobody is the owner. */
+  principals?: PrincipalConfig[] | undefined
+  /** QQ bot API base URL: `https`, or `http` on a loopback host. Absent means `https://api.sgroup.qq.com`. */
+  apiBaseUrl?: string | undefined
+  /** URL that issues access tokens. Absent means `https://bots.qq.com/app/getAppAccessToken`. */
+  tokenUrl?: string | undefined
+  /** Largest accepted callback body in bytes. Absent means 262144. */
+  maxBodyBytes?: number | undefined
+  /** Milliseconds before an API request is aborted. Absent means 15000. */
+  requestTimeoutMs?: number | undefined
+  /** Largest accepted difference in seconds between the signed timestamp and the clock. Absent means 300. */
+  replayWindowSeconds?: number | undefined
+}
+
+/** Settings of the Slack adapter (Events API). */
+export interface SlackConfig {
+  /** Whether the adapter starts. Absent means `false`. */
+  enabled?: boolean | undefined
+  /** Exact absolute path of the events route on the web server. Required when enabled. */
+  path?: string | undefined
+  /** Credential reference holding the bot token. Required when enabled. */
+  botTokenCredential?: string | undefined
+  /** Credential reference holding the signing secret. Required when enabled. */
+  signingSecretCredential?: string | undefined
+  /** Senders with a standing above `unknown`: Slack member ids. Absent means none: nobody is the owner. */
+  principals?: PrincipalConfig[] | undefined
+  /** Slack Web API base URL: `https`, or `http` on a loopback host. Absent means `https://slack.com`. */
+  apiBaseUrl?: string | undefined
+  /** Largest accepted request body in bytes. Absent means 262144. */
+  maxBodyBytes?: number | undefined
+  /** Milliseconds before a Web API request is aborted. Absent means 15000. */
+  requestTimeoutMs?: number | undefined
+  /** Largest accepted difference in seconds between the signed timestamp and the clock. Absent means 300. */
+  replayWindowSeconds?: number | undefined
+}
+
+/** Settings of the Discord adapter (interactions endpoint). */
+export interface DiscordConfig {
+  /** Whether the adapter starts. Absent means `false`. */
+  enabled?: boolean | undefined
+  /** Exact absolute path of the interactions route on the web server. Required when enabled. */
+  path?: string | undefined
+  /** Credential reference holding the bot token. Required when enabled. */
+  botTokenCredential?: string | undefined
+  /** Credential reference holding the application public key as 64 hex characters. Required when enabled. */
+  publicKeyCredential?: string | undefined
+  /** Senders with a standing above `unknown`: Discord user ids. Absent means none: nobody is the owner. */
+  principals?: PrincipalConfig[] | undefined
+  /** Discord REST API base URL: `https`, or `http` on a loopback host. Absent means `https://discord.com/api/v10`. */
+  apiBaseUrl?: string | undefined
+  /** Largest accepted request body in bytes. Absent means 262144. */
+  maxBodyBytes?: number | undefined
+  /** Milliseconds before a REST request is aborted. Absent means 15000. */
+  requestTimeoutMs?: number | undefined
+  /** Largest accepted difference in seconds between the signed timestamp and the clock. Absent means 300. */
+  replayWindowSeconds?: number | undefined
+  /** Text of the private acknowledgement shown to a user who invoked the command. Absent means `Received.`. */
+  acknowledgementText?: string | undefined
 }
 
 /** One mail server of the email adapter. */

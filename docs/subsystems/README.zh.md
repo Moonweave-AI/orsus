@@ -73,7 +73,7 @@
 | [watchdog.md](watchdog.zh.md) | 受限监控控制接口：`watchdog.*` 方法、事件记录、线程冻结与自主性下调 |
 | [environments.md](environments.zh.md) | 持久化与临时智能体环境：`EnvironmentProvider`、`ctx.environments` 生命周期、引用计数租约、快照与主机容量限制 |
 | [render.md](render.zh.md) | 在会话环境内渲染：`ctx.render` 上的 `RenderRequest`、`RenderResult`、`RenderWorld` 提供者与 `RENDER_*` 错误 |
-| [channels.md](channels.zh.md) | 外部聊天渠道：`ChannelAdapter`、`ctx.channels` 主体、不可信的 duty 事件、对所有者的例行回复、需审批的发送，以及 Telegram 与电子邮件适配器 |
+| [channels.md](channels.zh.md) | 外部聊天渠道：`ChannelAdapter`、`ctx.channels` 主体、不可信的 duty 事件、对所有者的例行回复、需审批的发送，以及 Telegram、电子邮件、企业微信（微信）、QQ、Slack 与 Discord 适配器 |
 | [media.md](media.zh.md) | 由提供方支持的图像与语音生成：`ctx.media` 操作、提供方选择、调用顺序、`media_job` 存储域、工具与图库卡片 |
 | [evidence.md](evidence.zh.md) | 证据账本：`ctx.evidence` 与 `evidence` 存储域：论断、来源、论断与来源的关联，以及运行记录 |
 | [verify.md](verify.zh.md) | 校验器注册表：`ctx.verifiers` 注册、记录为证据论断的判定，以及内置校验器 |

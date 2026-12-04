@@ -104,7 +104,7 @@ describe('resolveChannelsConfig', () => {
 
   it.each<[string, ChannelsConfig, RegExp]>([
     ['unknown top-level key', JSON.parse('{"nope":1}') as ChannelsConfig, /unknown key "nope"/],
-    ['unknown adapter', { adapters: JSON.parse('{"slack":{}}') as ChannelsConfig['adapters'] }, /adapters.*unknown key "slack"/],
+    ['unknown adapter', { adapters: JSON.parse('{"irc":{}}') as ChannelsConfig['adapters'] }, /adapters.*unknown key "irc"/],
     [
       'unknown Telegram key',
       { adapters: { telegram: JSON.parse('{"enabled":true,"nope":1}') as NonNullable<ChannelsConfig['adapters']>['telegram'] } },
@@ -141,10 +141,129 @@ describe('resolveChannelsConfig', () => {
   })
 })
 
+const wecom = {
+  enabled: true,
+  path: '/channels/wecom',
+  corpIdCredential: 'WECOM_CORP_ID',
+  agentIdCredential: 'WECOM_AGENT_ID',
+  secretCredential: 'WECOM_SECRET',
+  tokenCredential: 'WECOM_TOKEN',
+  encodingAesKeyCredential: 'WECOM_AES_KEY',
+}
+const qq = { enabled: true, path: '/channels/qq', appIdCredential: 'QQ_APP_ID', appSecretCredential: 'QQ_APP_SECRET' }
+const slack = { enabled: true, path: '/channels/slack', botTokenCredential: 'SLACK_BOT_TOKEN', signingSecretCredential: 'SLACK_SIGNING_SECRET' }
+const discord = { enabled: true, path: '/channels/discord', botTokenCredential: 'DISCORD_BOT_TOKEN', publicKeyCredential: 'DISCORD_PUBLIC_KEY' }
+
+describe('chat platform adapters', () => {
+  it('starts none of them by default', () => {
+    const disabled = { adapters: { wecomWechat: { enabled: false }, qq: {}, slack: { path: '/x' }, discord: { enabled: false } } }
+    expect(resolveChannelsConfig(disabled)).toEqual({ maxMessageBytes: 65_536 })
+  })
+
+  it('applies the defaults only in the resolve step', () => {
+    const common = { principals: [], maxBodyBytes: 262_144, requestTimeoutMs: 15_000, replayWindowSeconds: 300 }
+    const resolved = resolveChannelsConfig({ adapters: { wecomWechat: wecom, qq, slack, discord } })
+    expect(resolved.wecomWechat).toEqual({
+      ...common,
+      path: '/channels/wecom',
+      apiBaseUrl: 'https://qyapi.weixin.qq.com',
+      corpIdCredential: 'WECOM_CORP_ID',
+      agentIdCredential: 'WECOM_AGENT_ID',
+      secretCredential: 'WECOM_SECRET',
+      tokenCredential: 'WECOM_TOKEN',
+      encodingAesKeyCredential: 'WECOM_AES_KEY',
+    })
+    expect(resolved.qq).toEqual({
+      ...common,
+      path: '/channels/qq',
+      apiBaseUrl: 'https://api.sgroup.qq.com',
+      tokenUrl: 'https://bots.qq.com/app/getAppAccessToken',
+      appIdCredential: 'QQ_APP_ID',
+      appSecretCredential: 'QQ_APP_SECRET',
+    })
+    expect(resolved.slack).toEqual({
+      ...common,
+      path: '/channels/slack',
+      apiBaseUrl: 'https://slack.com',
+      botTokenCredential: 'SLACK_BOT_TOKEN',
+      signingSecretCredential: 'SLACK_SIGNING_SECRET',
+    })
+    expect(resolved.discord).toEqual({
+      ...common,
+      path: '/channels/discord',
+      apiBaseUrl: 'https://discord.com/api/v10',
+      botTokenCredential: 'DISCORD_BOT_TOKEN',
+      publicKeyCredential: 'DISCORD_PUBLIC_KEY',
+      acknowledgementText: 'Received.',
+    })
+  })
+
+  it('keeps explicit values', () => {
+    const tuned = { maxBodyBytes: 5, requestTimeoutMs: 9, replayWindowSeconds: 60, apiBaseUrl: 'http://127.0.0.1:9000/' }
+    const resolved = resolveChannelsConfig({
+      adapters: {
+        wecomWechat: { ...wecom, ...tuned, principals: [{ externalId: 'boss.1@corp', role: 'owner' }, { externalId: 'alice', role: 'member' }] },
+        qq: { ...qq, ...tuned, tokenUrl: 'https://token.example.test/path/', principals: [{ externalId: 'OPENID0123456789', role: 'contact' }] },
+        slack: { ...slack, ...tuned, principals: [{ externalId: 'U012ABC', role: 'owner' }, { externalId: 'W0ENTERPR', role: 'unknown' }] },
+        discord: { ...discord, ...tuned, acknowledgementText: 'On it', principals: [{ externalId: '123456789012345678', role: 'owner' }] },
+      },
+    })
+    expect(resolved.wecomWechat).toMatchObject({ ...tuned, apiBaseUrl: 'http://127.0.0.1:9000', principals: [{ externalId: 'boss.1@corp', role: 'owner' }, { externalId: 'alice', role: 'member' }] })
+    expect(resolved.qq).toMatchObject({ tokenUrl: 'https://token.example.test/path', principals: [{ externalId: 'OPENID0123456789', role: 'contact' }] })
+    expect(resolved.slack?.principals).toEqual([{ externalId: 'U012ABC', role: 'owner' }, { externalId: 'W0ENTERPR', role: 'unknown' }])
+    expect(resolved.discord).toMatchObject({ acknowledgementText: 'On it', replayWindowSeconds: 60 })
+  })
+
+  it.each<[string, ChannelsConfig, RegExp]>([
+    ['unknown WeCom key', { adapters: { wecomWechat: JSON.parse('{"enabled":true,"nope":1}') as typeof wecom } }, /unknown key "nope"/],
+    ['zero replay window', { adapters: { slack: { ...slack, replayWindowSeconds: 0 } } }, /replayWindowSeconds/],
+    ['replay window above the clock limit', { adapters: { discord: { ...discord, replayWindowSeconds: 2 ** 40 } } }, /replayWindowSeconds/],
+    ['timeout above the clock limit', { adapters: { qq: { ...qq, requestTimeoutMs: 2 ** 40 } } }, /requestTimeoutMs/],
+    ['zero body limit', { adapters: { wecomWechat: { ...wecom, maxBodyBytes: 0 } } }, /maxBodyBytes/],
+    ['missing WeCom path', { adapters: { wecomWechat: { ...wecom, path: undefined } } }, /wecomWechat needs `path`/],
+    ['relative QQ path', { adapters: { qq: { ...qq, path: 'qq' } } }, /adapters\.qq path must be an absolute/],
+    ['missing WeCom corp id', { adapters: { wecomWechat: { ...wecom, corpIdCredential: undefined } } }, /needs `corpIdCredential`/],
+    ['missing WeCom agent id', { adapters: { wecomWechat: { ...wecom, agentIdCredential: undefined } } }, /needs `agentIdCredential`/],
+    ['missing WeCom secret', { adapters: { wecomWechat: { ...wecom, secretCredential: undefined } } }, /needs `secretCredential`/],
+    ['missing WeCom Token', { adapters: { wecomWechat: { ...wecom, tokenCredential: undefined } } }, /needs `tokenCredential`/],
+    ['missing WeCom EncodingAESKey', { adapters: { wecomWechat: { ...wecom, encodingAesKeyCredential: undefined } } }, /needs `encodingAesKeyCredential`/],
+    ['missing QQ app id', { adapters: { qq: { ...qq, appIdCredential: undefined } } }, /needs `appIdCredential`/],
+    ['missing QQ secret', { adapters: { qq: { ...qq, appSecretCredential: undefined } } }, /needs `appSecretCredential`/],
+    ['missing Slack bot token', { adapters: { slack: { ...slack, botTokenCredential: undefined } } }, /needs `botTokenCredential`/],
+    ['missing Slack signing secret', { adapters: { slack: { ...slack, signingSecretCredential: undefined } } }, /needs `signingSecretCredential`/],
+    ['missing Discord bot token', { adapters: { discord: { ...discord, botTokenCredential: undefined } } }, /needs `botTokenCredential`/],
+    ['missing Discord public key', { adapters: { discord: { ...discord, publicKeyCredential: undefined } } }, /needs `publicKeyCredential`/],
+    ['bad WeCom credential name', { adapters: { wecomWechat: { ...wecom, tokenCredential: 'not valid' } } }, /wecomWechat\.tokenCredential is not a credential reference name/],
+    ['bad QQ credential name', { adapters: { qq: { ...qq, appSecretCredential: 'a b' } } }, /qq\.appSecretCredential is not a credential reference name/],
+    ['bad Slack credential name', { adapters: { slack: { ...slack, botTokenCredential: 'a b' } } }, /slack\.botTokenCredential is not a credential reference name/],
+    ['bad Discord credential name', { adapters: { discord: { ...discord, publicKeyCredential: 'a b' } } }, /discord\.publicKeyCredential is not a credential reference name/],
+    ['plain http WeCom API', { adapters: { wecomWechat: { ...wecom, apiBaseUrl: 'http://qyapi.weixin.qq.com' } } }, /apiBaseUrl must be an https URL/],
+    ['plain http QQ token URL', { adapters: { qq: { ...qq, tokenUrl: 'http://bots.qq.com/token' } } }, /tokenUrl must be an https URL/],
+    ['Slack API URL with credentials', { adapters: { slack: { ...slack, apiBaseUrl: 'https://u:p@slack.com' } } }, /apiBaseUrl must not carry credentials/],
+    ['Discord API URL with a query', { adapters: { discord: { ...discord, apiBaseUrl: 'https://discord.com/api?x=1' } } }, /apiBaseUrl must not carry credentials/],
+    ['blank acknowledgement', { adapters: { discord: { ...discord, acknowledgementText: '  ' } } }, /acknowledgementText must be 1 to 2000 characters/],
+    ['long acknowledgement', { adapters: { discord: { ...discord, acknowledgementText: 'x'.repeat(2001) } } }, /acknowledgementText must be 1 to 2000 characters/],
+    ['WeCom contact', { adapters: { wecomWechat: { ...wecom, principals: [{ externalId: 'ext', role: 'contact' }] } } }, /principals must have the role owner or member/],
+    ['WeCom unknown', { adapters: { wecomWechat: { ...wecom, principals: [{ externalId: 'ext', role: 'unknown' }] } } }, /principals must have the role owner or member/],
+    ['WeCom user id with spaces', { adapters: { wecomWechat: { ...wecom, principals: [{ externalId: 'a b', role: 'owner' }] } } }, /WeCom user ids/],
+    ['QQ openid that is too short', { adapters: { qq: { ...qq, principals: [{ externalId: 'abc', role: 'owner' }] } } }, /QQ user openids/],
+    ['lowercase Slack id', { adapters: { slack: { ...slack, principals: [{ externalId: 'u012abc', role: 'owner' }] } } }, /Slack member ids/],
+    ['non-numeric Discord id', { adapters: { discord: { ...discord, principals: [{ externalId: 'grace', role: 'owner' }] } } }, /Discord user ids/],
+    ['duplicate Slack sender', { adapters: { slack: { ...slack, principals: [{ externalId: 'U012ABC', role: 'owner' }, { externalId: 'U012ABC', role: 'member' }] } } }, /twice/],
+    ['two adapters on one path', { adapters: { slack: { ...slack, path: '/shared' }, discord: { ...discord, path: '/shared' } } }, /discord path is already used by another adapter/],
+    ['Telegram and WeCom on one path', { adapters: { telegram: { ...telegram, path: '/shared' }, wecomWechat: { ...wecom, path: '/shared' } } }, /wecomWechat path is already used/],
+  ])('fails loud on %s', (_label, config, message) => {
+    expect(() => resolveChannelsConfig(config)).toThrow(message)
+  })
+})
+
 describe('Config schema', () => {
   it('accepts a full document and an empty one', () => {
     expect(Config({})).toEqual({})
     const parsed = Config({ adapters: { telegram, email: { ...email, principals: [{ externalId: 'boss@example.test', role: 'owner' }] } } })
     expect(parsed.adapters?.telegram?.path).toBe('/channels/telegram')
+    const platforms = Config({ adapters: { wecomWechat: wecom, qq, slack, discord } })
+    expect(platforms.adapters?.discord?.publicKeyCredential).toBe('DISCORD_PUBLIC_KEY')
+    expect(platforms.adapters?.wecomWechat?.encodingAesKeyCredential).toBe('WECOM_AES_KEY')
   })
 })

@@ -168,3 +168,80 @@ export async function fakeTelegramApi(): Promise<FakeTelegramApi> {
     }),
   }
 }
+
+export interface FakePlatformApi {
+  baseUrl: string
+  requests: Array<{ method: string; url: string; body: string; headers: IncomingMessage['headers'] }>
+  /** Scripted answers by request path; a missing path answers 404. */
+  replies: Map<string, { status: number; body: string }>
+  /** Holds every response back until the client gives up. */
+  hang: boolean
+  close(): Promise<void>
+}
+
+/** A platform HTTP API stand-in on a loopback port the test owns. */
+export async function fakePlatformApi(): Promise<FakePlatformApi> {
+  const requests: FakePlatformApi['requests'] = []
+  const replies: FakePlatformApi['replies'] = new Map()
+  const state = { hang: false }
+  const sockets = new Set<import('node:net').Socket>()
+  const server = createServer((request: IncomingMessage, response: ServerResponse) => {
+    const chunks: Buffer[] = []
+    request.on('data', (chunk: Buffer) => chunks.push(chunk))
+    request.on('end', () => {
+      requests.push({ method: request.method ?? '', url: request.url ?? '', body: Buffer.concat(chunks).toString('utf8'), headers: request.headers })
+      if (state.hang) return
+      const path = (request.url ?? '').split('?')[0] ?? ''
+      const reply = replies.get(path) ?? { status: 404, body: '{}' }
+      response.writeHead(reply.status, { 'content-type': 'application/json' })
+      response.end(reply.body)
+    })
+  })
+  server.on('connection', (socket) => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)) })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as AddressInfo
+  return {
+    baseUrl: `http://127.0.0.1:${port}`,
+    requests,
+    replies,
+    get hang() { return state.hang },
+    set hang(value: boolean) { state.hang = value },
+    close: () => new Promise<void>((resolve) => {
+      for (const socket of sockets) socket.destroy()
+      server.close(() => { resolve() })
+    }),
+  }
+}
+
+export interface Listening {
+  url: string
+  server: Server
+  handled: Array<Promise<void>>
+}
+
+/** Serve one webhook handler on a loopback port; the returned `close` ends the server and every connection. */
+export async function listen(
+  handler: (request: IncomingMessage, response: ServerResponse) => Promise<void>,
+  path: string,
+): Promise<Listening & { close(): Promise<void> }> {
+  const handled: Array<Promise<void>> = []
+  const server = createServer((request, response) => { handled.push(handler(request, response)) })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as AddressInfo
+  return {
+    url: `http://127.0.0.1:${port}${path}`,
+    server,
+    handled,
+    close: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => { resolve() }) }),
+  }
+}
+
+/** Reads the one JSON text block of a delivered trigger. */
+export function envelopeOf(event: TriggerEvent): Envelope {
+  const [block] = event.payload
+  return JSON.parse(block?.type === 'text' ? block.text : '{}') as Envelope
+}
+
+export interface Envelope {
+  data: { principal: string; text: string; sender: { id: string; name?: string }; thread: string }
+}

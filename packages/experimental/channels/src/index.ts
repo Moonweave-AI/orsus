@@ -1,10 +1,12 @@
 /**
  * External chat channels for resident agents (`ctx.channels`): adapters verify platform signatures, map senders to
  * principals, and emit CloudEvents into duty admission; replies to the verified owner are routine and every other
- * send waits for approval of its exact text. Ships the `telegram` and `email` adapters, both off by default.
+ * send waits for approval of its exact text. Ships the `telegram`, `email`, `wecom-wechat`, `qq`, `slack`, and `discord`
+ * adapters, all off by default.
  * @module @moonweaveai/dsh-experimental-channels
  */
 
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-credentials'
 import type {} from '@moonweaveai/dsh-host-webserver'
@@ -12,24 +14,36 @@ import type {} from '@moonweaveai/dsh-storage-domain'
 import type {} from '@moonweaveai/dsh-user-approval'
 import { createCloudEventParser } from '@moonweaveai/dsh-experimental-duty'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
-import { resolveChannelsConfig, Config, type ConfigInput } from './config.ts'
+import { resolveChannelsConfig, Config, type ConfigInput, type ResolvedChannelsConfig } from './config.ts'
+import { createDiscordAdapter, createDiscordWebhook } from './discord.ts'
 import { createEmailAdapter, EMAIL_ADAPTER_ID, type EmailCursorStore } from './email.ts'
 import { fetchHttpClient } from './http-client.ts'
+import { createQqAdapter, createQqWebhook } from './qq.ts'
 import { openChannelIdentityDomain, openChannelThreadDomain } from './schema.ts'
 import { ChannelServiceImpl } from './service.ts'
-import { createTelegramAdapter, createTelegramWebhook, TELEGRAM_ADAPTER_ID } from './telegram.ts'
-import type { ChannelHttpClient, ChannelService, MailTransport } from './types.ts'
+import { createSlackAdapter, createSlackWebhook } from './slack.ts'
+import { createTelegramAdapter, createTelegramWebhook } from './telegram.ts'
+import type { ChannelAdapter, ChannelHttpClient, ChannelService, InboundChannelMessage, MailTransport } from './types.ts'
+import { createWecomWechatAdapter, createWecomWechatWebhook } from './wecom-wechat.ts'
 
 export * from './ids.ts'
 export type * from './types.ts'
 export * from './errors.ts'
 export * from './schema.ts'
 export * from './config.ts'
+export * from './config-platforms.ts'
 export * from './service.ts'
 export * from './telegram.ts'
 export * from './email.ts'
 export * from './http-client.ts'
 export * from './webhook-http.ts'
+export * from './platform-http.ts'
+export * from './signatures.ts'
+export * from './wecom-wechat.ts'
+export * from './wecom-readiness.ts'
+export * from './qq.ts'
+export * from './slack.ts'
+export * from './discord.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -105,6 +119,68 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 }
 /* jscpd:ignore-end */
 
+/** One adapter that listens on a webhook route. */
+interface WebhookPlan {
+  readonly adapter: ChannelAdapter
+  readonly principals: Parameters<ChannelServiceImpl['syncPrincipals']>[1]
+  readonly path: string
+  readonly handler: (request: IncomingMessage, response: ServerResponse) => Promise<void>
+}
+
+function webhookPlans(
+  resolved: ResolvedChannelsConfig,
+  ctx: Context,
+  options: ChannelsPluginOptions,
+  ingest: (adapter: string, message: InboundChannelMessage) => Promise<unknown>,
+): readonly WebhookPlan[] {
+  const { clock, httpClient: http } = options
+  const credentials = ctx.credentials
+  const logger = ctx.logger
+  const plans: WebhookPlan[] = []
+  const { telegram, wecomWechat, qq, slack, discord } = resolved
+  if (telegram !== undefined) {
+    plans.push({
+      adapter: createTelegramAdapter({ config: telegram, credentials, http, clock }),
+      principals: telegram.principals,
+      path: telegram.path,
+      handler: createTelegramWebhook({ config: telegram, credentials, ingest, logger }),
+    })
+  }
+  if (wecomWechat !== undefined) {
+    plans.push({
+      adapter: createWecomWechatAdapter({ config: wecomWechat, credentials, http, clock }),
+      principals: wecomWechat.principals,
+      path: wecomWechat.path,
+      handler: createWecomWechatWebhook({ config: wecomWechat, credentials, clock, ingest, logger }),
+    })
+  }
+  if (qq !== undefined) {
+    plans.push({
+      adapter: createQqAdapter({ config: qq, credentials, http, clock }),
+      principals: qq.principals,
+      path: qq.path,
+      handler: createQqWebhook({ config: qq, credentials, clock, ingest, logger }),
+    })
+  }
+  if (slack !== undefined) {
+    plans.push({
+      adapter: createSlackAdapter({ config: slack, credentials, http, clock }),
+      principals: slack.principals,
+      path: slack.path,
+      handler: createSlackWebhook({ config: slack, credentials, clock, ingest, logger }),
+    })
+  }
+  if (discord !== undefined) {
+    plans.push({
+      adapter: createDiscordAdapter({ config: discord, credentials, http, clock }),
+      principals: discord.principals,
+      path: discord.path,
+      handler: createDiscordWebhook({ config: discord, credentials, clock, ingest, logger }),
+    })
+  }
+  return plans
+}
+
 async function start(ctx: Context, config: Config, options: ChannelsPluginOptions): Promise<void> {
   const resolved = resolveChannelsConfig(config)
   if (resolved.email !== undefined && options.mailTransport === undefined) {
@@ -123,12 +199,7 @@ async function start(ctx: Context, config: Config, options: ChannelsPluginOption
     parser: createCloudEventParser({ maxDataBytes: resolved.maxMessageBytes }),
     clock: options.clock,
   })
-  const telegram = resolved.telegram === undefined ? undefined : createTelegramAdapter({
-    config: resolved.telegram,
-    credentials: ctx.credentials,
-    http: options.httpClient,
-    clock: options.clock,
-  })
+  const plans = webhookPlans(resolved, ctx, options, (adapter, message) => service.ingest(adapter, message))
   const cursors: EmailCursorStore = {
     read: () => threadDomain.table('cursors').get(EMAIL_ADAPTER_ID)?.cursor,
     write: cursor => threadDomain.table('cursors').put(EMAIL_ADAPTER_ID, { cursor, updatedAt: options.clock.now().getTime() }),
@@ -147,7 +218,7 @@ async function start(ctx: Context, config: Config, options: ChannelsPluginOption
   // Everything between opening the domains and registering teardown can fail or find the fiber already disposed;
   // the service and the domains must not outlive that.
   try {
-    if (resolved.telegram !== undefined) await service.syncPrincipals(TELEGRAM_ADAPTER_ID, resolved.telegram.principals)
+    for (const plan of plans) await service.syncPrincipals(plan.adapter.id, plan.principals)
     if (resolved.email !== undefined) await service.syncPrincipals(EMAIL_ADAPTER_ID, resolved.email.principals)
     ctx.effect(function* () {
       yield async () => {
@@ -155,26 +226,17 @@ async function start(ctx: Context, config: Config, options: ChannelsPluginOption
         await threadDomain.close()
         await identityDomain.close()
       }
-      if (telegram !== undefined) yield service.registerAdapter(telegram)
+      for (const plan of plans) yield service.registerAdapter(plan.adapter)
       if (email !== undefined) {
         yield service.registerAdapter(email)
         yield email.start()
       }
       yield ctx.provide('channels', service)
     }, 'channels.service')
-    if (resolved.telegram !== undefined) {
-      const route = {
-        kind: 'exact' as const,
-        path: resolved.telegram.path,
-        handler: createTelegramWebhook({
-          config: resolved.telegram,
-          credentials: ctx.credentials,
-          ingest: (adapter, message) => service.ingest(adapter, message),
-          logger: ctx.logger,
-        }),
-      }
+    for (const plan of plans) {
+      const route = { kind: 'exact' as const, path: plan.path, handler: plan.handler }
       ctx.inject(['webServer'], (webCtx) => {
-        webCtx.effect(() => webCtx.webServer.register(route), `channels.telegram:${route.path}`)
+        webCtx.effect(() => webCtx.webServer.register(route), `channels.${plan.adapter.id}:${route.path}`)
       })
     }
   } catch (error: unknown) {
