@@ -7,7 +7,7 @@ import ApprovalService from '@moonweaveai/dsh-user-approval'
 import { createHumanInboxPlugin, Config as InboxConfig } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { HumanInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
-import { DutyId, agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
+import { DutyId, ResidentId, agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
 
 const alice = { kind: 'human' as const, principal: 'alice' }
 const CHANGE = { action: 'request_change', memoryMiB: 4096 }
@@ -21,7 +21,9 @@ interface Rig {
 }
 
 /** Boot autonomy over the real human inbox on shared storage, so a second boot is a Host restart. */
-async function rig(media: MemoryStorageMedia, grantMinutes = 60): Promise<Rig> {
+async function rig(
+  media: MemoryStorageMedia, grantMinutes = 60, tweak: (inbox: Context['humanInbox']) => void = () => undefined,
+): Promise<Rig> {
   const clock = createFakeClock(new Date('2026-11-13T09:00:00.000Z'))
   const followups: UserMessage[] = []
   const host = await boot({ fallbackApprovers: ['alice'] }, ['environment', 'campaign'], 'native', async (ctx) => {
@@ -35,6 +37,7 @@ async function rig(media: MemoryStorageMedia, grantMinutes = 60): Promise<Rig> {
     }
     ctx.provide('residents', residents as ResidentService)
     await ctx.plugin(createHumanInboxPlugin({ clock }), InboxConfig({ continuationGrantMinutes: grantMinutes }))
+    tweak(ctx.humanInbox)
   }, media)
   return { host, inbox: host.ctx.humanInbox, clock, followups }
 }
@@ -150,7 +153,8 @@ describe('inbox continuations of unattended activations', () => {
     const live: Pick<Agent, 'status' | 'session' | 'followup'> = {
       status: 'idle', session: agent.session, followup: (message) => { r.followups.push(message) },
     }
-    r.host.ctx.provide('agents' as 'sessions', { get: () => live } as never)
+    const agents: Partial<Pick<Context['agents'], 'get'>> = { get: () => live as Agent }
+    r.host.ctx.provide('agents', agents as Context['agents'])
     await r.host.run(agent, 'environment', CHANGE)
     const id = itemsOf(r)[0]!.id
     agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
@@ -171,6 +175,88 @@ describe('inbox continuations of unattended activations', () => {
     await r.inbox.decide(itemsOf(r)[0]!.id, 'approved', alice)
     expect((await pending).isError).toBe(false)
     expect(r.host.calls).toEqual(['environment'])
+  })
+})
+
+describe('continuation failures and entry points', () => {
+  it('refuses a call whose approval store cannot be read, on the approval path and the L1 path', async () => {
+    const r = await rig(new MemoryStorageMedia(), 60, (inbox) => {
+      vi.spyOn(inbox, 'consumeContinuation').mockRejectedValue(new Error('store down'))
+    })
+    const agent = heartbeatTurn(r.host)
+    expect((await r.host.run(agent, 'environment', CHANGE)).error?.info?.code).toBe('AUTONOMY_SUSPEND_FAILED')
+    const l1 = agentOf('l1', r.host.ctx)
+    r.host.bind(l1, charter({ 'external-send': 1 }))
+    l1.session.append('turn/start', { turn: 1 })
+    r.host.service.noteInput(l1.session, turnToken(r.host.service, l1.session), 'internal')
+    expect((await r.host.run(l1, 'mcp_send', { to: 'x' })).error?.info?.code).toBe('AUTONOMY_SUSPEND_FAILED')
+    expect(r.host.calls).toEqual([])
+  })
+
+  it('refuses a call it cannot hold in the inbox', async () => {
+    const r = await rig(new MemoryStorageMedia(), 60, (inbox) => {
+      vi.spyOn(inbox, 'suspendToolCall').mockRejectedValue(new Error('store down'))
+    })
+    const agent = heartbeatTurn(r.host)
+    expect((await r.host.run(agent, 'environment', CHANGE)).error?.info?.code).toBe('AUTONOMY_SUSPEND_FAILED')
+  })
+
+  it('refuses an approved call whose use cannot be logged and does not run it', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const agent = heartbeatTurn(r.host)
+    await r.host.run(agent, 'environment', CHANGE)
+    await r.inbox.decide(itemsOf(r)[0]!.id, 'approved', alice)
+    vi.spyOn(r.host.ctx.approval, 'record').mockImplementation(() => { throw new Error('log down') })
+    expect((await r.host.run(agent, 'environment', CHANGE)).error?.info?.code).toBe('AUTONOMY_ALLOWANCE_UNLOGGED')
+    expect(r.host.calls).toEqual([])
+  })
+
+  /** A verified turn, which no input trust caps at L1, optionally bound to a duty. */
+  function verifiedTurn(host: Host, id: string, duty: boolean): Agent {
+    const agent = agentOf(id, host.ctx)
+    host.bind(agent, charter({ workforce: 4 }))
+    agent.session.append('turn/start', { turn: 1 })
+    if (duty) host.service.applyTriggerLimits?.(agent.session, { dutyId: DutyId('heartbeat'), dutyAutonomy: 4, autonomyCap: 4, budgetCap: 1_000_000 })
+    host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
+    return agent
+  }
+
+  it('admits an approved call of a verified turn through the approval path, once', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const agent = verifiedTurn(r.host, 'v1', false)
+    await r.inbox.suspendToolCall!({
+      item: { kind: 'approval', to: ['alice'], from: { kind: 'agent', resident: ResidentId('ada') }, title: 'Approve environment', body: 'x' },
+      activationId: 'act-v1',
+      call: { sessionId: agent.id, toolName: 'environment', arguments: JSON.stringify(CHANGE) },
+    })
+    await r.inbox.decide(itemsOf(r)[0]!.id, 'approved', alice)
+    expect((await r.host.run(agent, 'environment', CHANGE)).isError).toBe(false)
+    expect(r.host.calls).toEqual(['environment'])
+  })
+
+  it('refuses an unreadable approval store on the approval path and suspends a verified duty turn', async () => {
+    const r = await rig(new MemoryStorageMedia(), 60, (inbox) => {
+      vi.spyOn(inbox, 'consumeContinuation').mockRejectedValueOnce(new Error('store down'))
+    })
+    const stored = verifiedTurn(r.host, 'v2', false)
+    expect((await r.host.run(stored, 'environment', CHANGE)).error?.info?.code).toBe('AUTONOMY_SUSPEND_FAILED')
+    const duty = verifiedTurn(r.host, 'v3', true)
+    expect((await r.host.run(duty, 'environment', CHANGE)).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    expect(r.host.calls).toEqual([])
+  })
+
+  it('logs a failed wake and ignores approved items that carry no tool call', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const agent = heartbeatTurn(r.host)
+    const warn = vi.spyOn(r.host.ctx.logger, 'warn').mockImplementation(() => undefined)
+    const broken: Partial<Pick<Context['agents'], 'get'>> = { get: () => { throw new Error('no live agents') } }
+    r.host.ctx.provide('agents', broken as Context['agents'])
+    await r.host.run(agent, 'environment', CHANGE)
+    await r.inbox.decide(itemsOf(r)[0]!.id, 'approved', alice)
+    await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith(expect.stringContaining('waking the suspended activation')) })
+    const proposal = await r.inbox.post({ kind: 'proposal', to: ['alice'], from: { kind: 'agent', resident: ResidentId('ada') }, title: 'Idea', body: 'x' })
+    await r.inbox.decide(proposal.id, 'approved', alice)
+    expect(r.inbox.get(proposal.id)?.state).toBe('approved')
   })
 })
 

@@ -69,8 +69,8 @@ function createContinuationPort(
         activationId: suspension.activation.id,
         call: {
           sessionId: SessionId(suspension.session), callId: suspension.callId, toolName: suspension.toolName,
-          arguments: suspension.arguments, ...suspension.pluginId === undefined ? {} : { pluginId: suspension.pluginId },
-          ...suspension.freshApproval ? { freshApproval: true } : {},
+          // The approval admits exactly this call, so it never becomes a standing allowance.
+          arguments: suspension.arguments, freshApproval: true,
         },
       })
       return item.id
@@ -81,7 +81,7 @@ function createContinuationPort(
       })
       const decision = item?.decision
       if (item === undefined || decision === undefined || decision.by.kind !== 'human') return undefined
-      return { scope: decision.scope ?? 'once', by: decision.by.principal, itemId: item.id, at: decision.at }
+      return { scope: 'once', by: decision.by.principal, itemId: item.id, at: decision.at }
     },
   }
 }

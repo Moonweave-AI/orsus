@@ -527,7 +527,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     try {
       const item = await continuations.suspend({
         residentId: held.resident, activation, toolName: exec.name, callId: exec.callId, arguments: held.argumentsJson,
-        freshApproval: true, actionClass: held.actionClass, reason: held.reason, session: agent.id,
+        actionClass: held.actionClass, reason: held.reason, session: agent.id,
       })
       return deny('AUTONOMY_SUSPENDED', `Not executed: ${held.where} needs a human approval. It was held as inbox item ${item}. `
         + 'End this turn now; when a human approves, you are woken and may repeat this exact call once.')

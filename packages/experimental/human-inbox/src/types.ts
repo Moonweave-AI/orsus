@@ -406,8 +406,6 @@ export interface NewInboxItem {
   readonly actions?: readonly InboxAction[] | undefined
   /** Marks a mirrored Session request; see {@link HumanInboxItem.mirrored}. */
   readonly mirrored?: boolean | undefined
-  /** Continuation of a suspended activation; only {@link HumanInboxService.suspendToolCall} sets it. */
-  readonly continuation?: InboxContinuation | undefined
 }
 
 /**

@@ -20,7 +20,8 @@ import {
   InboxClosed, InboxDecisionForbidden, InboxDecisionInvalid,
   InboxItemId, InboxItemInvalid, InboxItemNotFound, InboxItemNotOpen, InboxUrgencyRejected,
   createHumanInboxPlugin, inboxItemDomainSpec, isInboxDeferred, inboxSnoozedUntil,
-  type HumanInboxService, type InboxChange, type HumanInboxItem, type NewInboxItem,
+  argumentsHashOf, continuationStateOf,
+  type ContinuationQuery, type HumanInboxService, type InboxChange, type HumanInboxItem, type NewInboxItem, type ToolSuspension,
 } from '../src/index.ts'
 
 const alice: MemberRef = { kind: 'human', principal: 'alice' }
@@ -1021,4 +1022,119 @@ it('expires open decisions of a removed request process and leaves other items',
   expect(inbox.get(notice.id)?.state).toBe('open')
   expect(inbox.get(other.id)?.state).toBe('open')
   await expect(inbox.expireRetiredRequests('', 'x')).rejects.toBeInstanceOf(InboxItemInvalid)
+})
+
+describe('tool continuations', () => {
+  const sessionId = SessionId('sess-scout')
+  const args = '{"action":"request_change","memoryMiB":4096}'
+  const suspension = (overrides: Partial<ToolSuspension['call']> = {}): ToolSuspension => ({
+    item: { kind: 'approval', to: ['alice'], from: scout, title: 'Approve environment change', body: 'Raise memory.' },
+    activationId: 'act-1',
+    call: { sessionId, toolName: 'environment', arguments: args, callId: brandString<'ToolCallId'>('call-1') as ToolCallId, ...overrides },
+  })
+  const query = (): ContinuationQuery => ({ sessionId, toolName: 'environment', argumentsHash: argumentsHashOf(args) })
+
+  function providerOf(harness: Harness): HumanInboxProvider {
+    const provider = harness.ctx.humanInbox
+    if (!(provider instanceof HumanInboxProvider)) throw new Error('the inbox is not the durable provider')
+    return provider
+  }
+
+  async function bootWithGrant(media = new MemoryStorageMedia()): Promise<Harness> {
+    h = await boot(media, { continuationGrantMinutes: 30 })
+    return h
+  }
+
+  it('posts one open item per identical call and returns the same item while it is open', async () => {
+    await bootWithGrant()
+    const inbox = h.ctx.humanInbox
+    const first = await inbox.suspendToolCall!(suspension({ pluginId: 'environment', freshApproval: true }))
+    expect(first).toMatchObject({
+      kind: 'approval', state: 'open', section: 'approvals',
+      toolCall: { toolName: 'environment', callId: 'call-1', pluginId: 'environment', freshApproval: true },
+      continuation: { activationId: 'act-1', argumentsHash: argumentsHashOf(args) },
+    })
+    expect(continuationStateOf(first, h.clock.now().getTime())).toBe('pending')
+    expect((await inbox.suspendToolCall!(suspension())).id).toBe(first.id)
+    expect(inbox.list('alice', undefined, { limit: 10 }).total).toBe(1)
+    const bare = await inbox.suspendToolCall!(suspension({ arguments: '{"action":"restore"}', callId: undefined }))
+    expect(bare.id).not.toBe(first.id)
+    expect(bare.toolCall).not.toHaveProperty('callId')
+    const risk = { level: 'high', sandboxMode: 'danger-full-access', note: 'No sandbox.' } as const
+    const risky = await inbox.suspendToolCall!({ ...suspension({ arguments: '{"x":1}' }), item: { ...suspension().item, risk } })
+    expect(risky.risk).toEqual(risk)
+  })
+
+  it('rejects an empty arguments text and an invalid item', async () => {
+    await bootWithGrant()
+    await expect(h.ctx.humanInbox.suspendToolCall!(suspension({ arguments: '' }))).rejects.toBeInstanceOf(InboxItemInvalid)
+    const bad = suspension()
+    await expect(h.ctx.humanInbox.suspendToolCall!({ ...bad, item: { ...bad.item, title: '' } })).rejects.toBeInstanceOf(InboxItemInvalid)
+    await expect(h.ctx.humanInbox.suspendToolCall!({ ...bad, activationId: '' })).rejects.toBeInstanceOf(InboxItemInvalid)
+  })
+
+  it('admits an approved call once, within the grant window, and reports it as acted', async () => {
+    await bootWithGrant()
+    const inbox = h.ctx.humanInbox
+    const item = await inbox.suspendToolCall!(suspension())
+    expect(await inbox.consumeContinuation!(query())).toBeUndefined()
+    await inbox.decide(item.id, 'approved', alice)
+    const acted = nextChange(inbox, 'acted')
+    const consumed = await inbox.consumeContinuation!(query())
+    expect(consumed?.continuation?.consumedAt).toBe(h.clock.now().getTime())
+    expect((await acted).id).toBe(item.id)
+    expect(continuationStateOf(inbox.get(item.id)!, h.clock.now().getTime())).toBe('consumed')
+    expect(await inbox.consumeContinuation!(query())).toBeUndefined()
+    expect(await inbox.consumeContinuation!({ ...query(), toolName: 'other' })).toBeUndefined()
+  })
+
+  it('closes an approval that lapses unused and a rejected item', async () => {
+    await bootWithGrant()
+    const inbox = h.ctx.humanInbox
+    const item = await inbox.suspendToolCall!(suspension())
+    await inbox.decide(item.id, 'approved', alice)
+    await h.clock.advance(31 * 60_000)
+    expect(continuationStateOf(inbox.get(item.id)!, h.clock.now().getTime())).toBe('closed')
+    expect(await inbox.consumeContinuation!(query())).toBeUndefined()
+    const rejected = await inbox.suspendToolCall!(suspension({ arguments: '{"a":1}' }))
+    await inbox.decide(rejected.id, 'rejected', alice)
+    expect(continuationStateOf(inbox.get(rejected.id)!, h.clock.now().getTime())).toBe('closed')
+  })
+
+  it('reports no state for an item without a continuation and closes an open one past its expiry', async () => {
+    await bootWithGrant()
+    const plain = await h.ctx.humanInbox.post(draft({ kind: 'approval' }))
+    expect(continuationStateOf(plain, 0)).toBeUndefined()
+    const expiring = await h.ctx.humanInbox.suspendToolCall!({
+      ...suspension(), item: { ...suspension().item, expiresAt: h.clock.now().getTime() + 1000 },
+    })
+    expect(continuationStateOf(expiring, expiring.expiresAt! + 1)).toBe('closed')
+  })
+
+  it('grants a continuation approved from the inline Session answer and keeps it across a restart', async () => {
+    const media = new MemoryStorageMedia()
+    await bootWithGrant(media)
+    const item = await h.ctx.humanInbox.suspendToolCall!(suspension())
+    await providerOf(h).settleToolApproval(item.id, 'allowed-once', 'alice')
+    expect(h.ctx.humanInbox.get(item.id)?.continuation?.validUntil).toBe(h.clock.now().getTime() + 30 * 60_000)
+    await h.ctx.fiber.dispose()
+    const restarted = await boot(media, { continuationGrantMinutes: 30 })
+    await providerOf(restarted).expireOrphanedToolApprovals()
+    expect(restarted.ctx.humanInbox.get(item.id)?.state).toBe('approved')
+    expect((await restarted.ctx.humanInbox.consumeContinuation!(query()))?.id).toBe(item.id)
+  })
+
+  it('keeps an open continuation through the orphan sweep while a plain tool approval expires', async () => {
+    const media = new MemoryStorageMedia()
+    await bootWithGrant(media)
+    const held = await h.ctx.humanInbox.suspendToolCall!(suspension())
+    const orphan = await h.ctx.humanInbox.post(draft({
+      kind: 'approval', toolCall: { sessionId, toolName: 'send_email', arguments: '{}' },
+    }))
+    await h.ctx.fiber.dispose()
+    const restarted = await boot(media, { continuationGrantMinutes: 30 })
+    await providerOf(restarted).expireOrphanedToolApprovals()
+    expect(restarted.ctx.humanInbox.get(held.id)?.state).toBe('open')
+    expect(restarted.ctx.humanInbox.get(orphan.id)?.state).toBe('expired')
+  })
 })

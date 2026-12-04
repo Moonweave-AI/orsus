@@ -36,8 +36,8 @@ export interface HumanInboxProviderOptions {
   readonly urgencyPhrases: readonly string[]
   /** Seconds between expiry sweeps. */
   readonly expirySweepSeconds: number
-  /** Milliseconds an approved continuation stays usable before it closes unused; without it, `suspendToolCall` rejects. */
-  readonly continuationGrantMs?: number | undefined
+  /** Milliseconds an approved continuation stays usable before it closes unused after the decision. */
+  readonly continuationGrantMs: number
   /** Derives the risk note of a tool approval from the call's Session sandbox policy; `undefined` when none applies. */
   readonly riskOf: (sessionId: SessionId) => InboxRisk | undefined
   /**
@@ -69,7 +69,7 @@ interface DescribedApproval {
 }
 
 /** The optional structured payload fields of a new item, without the absent ones. */
-function payloadOf(item: NewInboxItem): Partial<Pick<HumanInboxItem, 'risk' | 'draft' | 'question' | 'review' | 'actions' | 'mirrored' | 'continuation'>> {
+function payloadOf(item: NewInboxItem): Partial<Pick<HumanInboxItem, 'risk' | 'draft' | 'question' | 'review' | 'actions' | 'mirrored'>> {
   return {
     ...item.risk === undefined ? {} : { risk: item.risk },
     ...item.draft === undefined ? {} : { draft: item.draft },
@@ -77,7 +77,6 @@ function payloadOf(item: NewInboxItem): Partial<Pick<HumanInboxItem, 'risk' | 'd
     ...item.review === undefined ? {} : { review: item.review },
     ...item.actions === undefined ? {} : { actions: item.actions },
     ...item.mirrored === undefined ? {} : { mirrored: item.mirrored },
-    ...item.continuation === undefined ? {} : { continuation: item.continuation },
   }
 }
 
@@ -296,7 +295,6 @@ export class HumanInboxProvider implements HumanInboxService {
   suspendToolCall(suspension: ToolSuspension): Promise<HumanInboxItem> {
     const { call, activationId } = suspension
     if (call.arguments.length === 0) return Promise.reject(new InboxItemInvalid('its suspended call has no arguments text'))
-    if (this.options.continuationGrantMs === undefined) return Promise.reject(new InboxItemInvalid('continuations are not configured'))
     const argumentsHash = argumentsHashOf(call.arguments)
     return this.serial(async () => {
       const open = this.findContinuation(call.sessionId, call.toolName, argumentsHash, item => item.state === 'open')
@@ -370,7 +368,7 @@ export class HumanInboxProvider implements HumanInboxService {
 
   /** An approved continuation gets its expiry, counted from the decision. */
   private withGrant(item: HumanInboxItem, now: number): HumanInboxItem {
-    if (item.continuation === undefined || item.state !== 'approved' || this.options.continuationGrantMs === undefined) return item
+    if (item.continuation === undefined || item.state !== 'approved') return item
     return { ...item, continuation: { ...item.continuation, validUntil: now + this.options.continuationGrantMs } }
   }
 

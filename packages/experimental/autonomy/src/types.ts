@@ -251,9 +251,6 @@ export interface AutonomySuspension {
   readonly callId: ToolCallId
   /** Complete JSON text of the call's arguments. */
   readonly arguments: string
-  readonly pluginId?: string | undefined
-  /** True when the call needs a decision of its own, so approving stores no allowance. */
-  readonly freshApproval?: boolean | undefined
   /** Class the call resolved to. */
   readonly actionClass: AutonomyActionClass
   /** Why the call needs a decision. */
