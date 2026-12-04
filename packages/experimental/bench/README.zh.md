@@ -131,6 +131,7 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 | [`src/service.ts`](src/service.ts) | `ctx.bench`：注册表、运行循环、上限、结果、基线、闸门、导出 |
 | [`src/bound-session.ts`](src/bound-session.ts) | 默认任务运行器：绑定到任务环境的宿主智能体 |
 | [`src/exec.ts`](src/exec.ts) | 基于环境 helper 连接的默认 exec 端口 |
+| [`src/setup.ts`](src/setup.ts) | 两个任务运行器共用的 setup 脚本步骤 |
 | [`src/artifacts.ts`](src/artifacts.ts) | 产物存储，以及从环境读取已声明文件 |
 | [`src/headless.ts`](src/headless.ts) | 可选的任务运行器，在镜像内运行 `dsh --profile headless --json` |
 | [`src/schema.ts`](src/schema.ts) | 存储域 `bench_run` 与 `bench_result` |

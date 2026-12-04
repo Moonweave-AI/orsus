@@ -131,6 +131,7 @@ A domain pack keeps its suite in `eval/manifest.json` and `eval/tasks.json` and 
 | [`src/service.ts`](src/service.ts) | `ctx.bench`: registry, run loop, cap, results, baseline, gate, export |
 | [`src/bound-session.ts`](src/bound-session.ts) | Default task runner: a Host Agent bound to the task environment |
 | [`src/exec.ts`](src/exec.ts) | Default exec port over the environment helper connection |
+| [`src/setup.ts`](src/setup.ts) | Setup-script step shared by both task runners |
 | [`src/artifacts.ts`](src/artifacts.ts) | Artifact store and reads of declared files from the environment |
 | [`src/headless.ts`](src/headless.ts) | Optional task runner over `dsh --profile headless --json` in the image |
 | [`src/schema.ts`](src/schema.ts) | Storage domains `bench_run` and `bench_result` |

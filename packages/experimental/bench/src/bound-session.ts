@@ -17,9 +17,10 @@ import type {} from '@moonweaveai/dsh-agent-preset-registry'
 import type {} from '@moonweaveai/dsh-session-query'
 import type {} from '@moonweaveai/dsh-subagent'
 import type {} from '@moonweaveai/dsh-fs'
-import type {} from '@moonweaveai/dsh-experimental-environment/binding'
+import type {} from '@moonweaveai/dsh-experimental-environment'
 import { readEnvironmentFile, resolveDeclared, type ArtifactStore } from './artifacts.ts'
 import { BenchError } from './errors.ts'
+import { runSetup } from './setup.ts'
 import type { BenchArtifact, BenchSuite, TaskContext, TaskRunner, TaskRunRequest, TaskTranscript, TaskUsage } from './types.ts'
 
 /** Settings and hooks of {@link createBoundSessionRunner}. */
@@ -141,11 +142,13 @@ async function drive(ctx: Context, agent: Agent, prompt: string, signal: AbortSi
   try {
     agent.followup(createUserMessage({ content: [{ type: 'text', text: prompt }], source: { kind: 'user' } }))
     const subagents = ctx.get('subagents')
+    /* jscpd:ignore-start */ // The idle loop of the headless profile; sharing needs an export from that bundle.
     while (true) {
       await agent.whenIdle()
       const idleSeq = agent.session.seq
       if (!await subagents?.waitForChildren(agent) && agent.status === 'idle' && agent.session.seq === idleSeq) break
     }
+    /* jscpd:ignore-end */
   } finally {
     signal.removeEventListener('abort', cancel)
   }
@@ -185,14 +188,9 @@ export function createBoundSessionRunner(ctx: Context, options: BoundSessionRunn
       parseModel(suite.preset.model)
     },
     async run(request: TaskRunRequest): Promise<TaskTranscript> {
-      const { context, setup } = request
-      const { task, preset, workspacePath, runId } = context
-      if (setup !== '') {
-        const prepared = await context.exec({ argv: ['sh', '-c', setup], cwd: workspacePath, timeoutMs: options.stepTimeoutMs })
-        if (prepared.exitCode !== 0 || prepared.timedOut) {
-          throw new BenchError(`The setup script of task ${task.id} failed (exit ${prepared.exitCode ?? 'signal'}).`, 'BENCH_SETUP_FAILED')
-        }
-      }
+      const { context } = request
+      const { task, preset, runId } = context
+      await runSetup(request, options.stepTimeoutMs)
       const host = services(ctx)
       const selection = parseModel(preset.model)
       const sessionId = newSessionId()

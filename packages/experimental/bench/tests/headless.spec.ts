@@ -36,7 +36,7 @@ function requestWith(exec: (request: ExecRequest) => Promise<ExecResult>, setup 
     signal: new AbortController().signal,
     exec,
   }
-  return { context, suite: { id: 'two-task', version: '1' }, setup }
+  return { context, suite: { id: 'two-task', version: '1' }, setup, artifacts: [] }
 }
 
 function options(overrides: Partial<HeadlessRunnerOptions> = {}): HeadlessRunnerOptions {

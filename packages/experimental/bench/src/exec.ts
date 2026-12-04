@@ -187,6 +187,7 @@ export class EnvironmentExecPort implements ExecPort {
     const realm = this.ctx.isolate('subprocess')
     const fiber = realm.plugin(RemoteHelperSubprocessRuntime, { connection: name })
     let closing: Promise<void> | undefined
+    /* jscpd:ignore-start */ // The same teardown as browser-use-env's leased world; sharing needs an export from that package.
     const close = (): Promise<void> => closing ??= (async () => {
       try {
         await fiber.dispose()
@@ -194,6 +195,7 @@ export class EnvironmentExecPort implements ExecPort {
         await unregister()
       }
     })()
+    /* jscpd:ignore-end */
     try {
       await fiber
     } catch (error: unknown) {
