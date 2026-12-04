@@ -240,7 +240,12 @@
    "merged": "2026-12-03"
   }
  },
- "inProgress": {},
+ "inProgress": {
+  "S8-1-fix-3": {
+   "branch": "s2/S8/S8-1-fix-3",
+   "started": "2026-12-03"
+  }
+ },
  "parked": {
   "S0-5": {
    "condition": "owner decision",
@@ -637,6 +642,13 @@
    "deps": [
     "S8-1-fix-1"
    ]
+  },
+  "S8-1-fix-3": {
+   "title": "taint third review fixes (routine classifications, episode trust, skill files, shell workdir, untrusted readers, approval widening)",
+   "lane": "B",
+   "deps": [
+    "S8-1-fix-2"
+   ]
   }
  },
  "approvedDecisions": {
@@ -940,6 +952,11 @@
    "date": "2026-12-03",
    "event": "S8-1-fix-2",
    "detail": "built on Antigravity after the Claude subagent hit its usage limit; six packages 686 tests, coverage TOTAL 0; third S8-1 re-review started"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S8-1 D12 re-review 3",
+   "detail": "REJECT: 6 blocking (routine/read shortcuts allow exfiltration, episode and consolidation trust, skill files, shell workdir and multi-environment labels, missing untrusted readers, five approval-widening paths); fix-3 started on Antigravity"
   }
  ]
 }
