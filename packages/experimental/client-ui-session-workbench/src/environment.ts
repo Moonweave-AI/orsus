@@ -234,7 +234,7 @@ export function handleWorkbenchEnvironment(request: Request, ctx: Context): Resp
   return json({ ok: true, environment: world.kind === 'environment' ? world.facts : null })
 }
 
-async function withEnvironment<T extends { readonly ok: boolean }>(
+async function withEnvironment<T extends EnvironmentBody>(
   request: Request,
   ctx: Context,
   run: (workspace: EnvironmentWorkspace, query: URLSearchParams) => Promise<T>,

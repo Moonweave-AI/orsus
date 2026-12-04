@@ -14,7 +14,6 @@ import {
   WorkspaceFilesTab,
   type EnvironmentContextProps,
   type WorkbenchFetch,
-  type WorkbenchLocaleKey,
   type WorkspaceFilesTabProps,
 } from '../src/client/index.ts'
 import type { WorkbenchEnvironment } from '../src/types.ts'
@@ -23,8 +22,10 @@ afterEach(() => { cleanup() })
 
 const SESSION = 's1' as SessionId
 
-function translate(key: WorkbenchLocaleKey, vars?: Readonly<Record<string, string | number>>): string {
-  let text: string = en[key]
+const ENGLISH = new Map<string, string>(Object.entries(en))
+
+function translate(key: string, vars?: Readonly<Record<string, unknown>>): string {
+  let text = ENGLISH.get(key) ?? key
   for (const [name, value] of Object.entries(vars ?? {})) text = text.replace(`{${name}}`, String(value))
   return text
 }
@@ -62,9 +63,13 @@ function json(reply: Reply): Response {
   return new Response(JSON.stringify(reply.body), { status: reply.status ?? 200 })
 }
 
+function bodyOf(init: unknown): string {
+  return typeof init === 'object' && init !== null && 'body' in init && typeof init.body === 'string' ? init.body : ''
+}
+
 /** Concatenated request bodies the fake carrier has received. */
 function sentBody(fetcher: ReturnType<typeof vi.fn>): string {
-  return fetcher.mock.calls.map((call: [string, RequestInit | undefined]) => (typeof call[1]?.body === 'string' ? call[1].body : '')).join('\n')
+  return fetcher.mock.calls.map((call: readonly unknown[]) => (bodyOf(call[1]))).join('\n')
 }
 
 function router(routes: Record<string, () => Reply>): WorkbenchFetch & ReturnType<typeof vi.fn> {
