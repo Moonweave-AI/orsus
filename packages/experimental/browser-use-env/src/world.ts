@@ -1,0 +1,69 @@
+/** Opens the execution world of an environment for the browser runtime. @module */
+
+import type { Context } from '@moonweaveai/cordis'
+import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import RemoteHelperSubprocessRuntime from '@moonweaveai/dsh-subprocess-remote-helper'
+import type { BrowserWorld } from './chromium.ts'
+import { BrowserEnvironmentError } from './errors.ts'
+import type {} from '@moonweaveai/dsh-remote-helper'
+
+/** What a world opener is asked for. */
+export interface WorldRequest {
+  /** Environment the browser runs in. */
+  readonly environmentId: EnvironmentId
+  /** Working directory inside the environment. */
+  readonly workspace: string
+  /** Cancels the request. */
+  readonly signal: AbortSignal
+}
+
+/**
+ * Acquire the execution world of one environment.
+ * @param request - environment, workspace, and cancellation.
+ * @returns the world; the caller closes it exactly once.
+ * @throws BrowserEnvironmentError `BROWSER_ENV_UNSUPPORTED` when the environment is the Host's own world.
+ */
+export type WorldOpener = (request: WorldRequest) => Promise<BrowserWorld>
+
+/**
+ * Build the opener that leases the environment and mounts a remote-helper subprocess runtime over its connection.
+ * @param ctx - Host context supplying environments and the remote-helper registry.
+ * @returns the opener.
+ */
+export function leasedWorldOpener(ctx: Context): WorldOpener {
+  let sequence = 0
+  return async ({ environmentId, workspace, signal }) => {
+    const lease = await ctx.environments.lease(environmentId, { id: `browser:${environmentId}`, kind: 'system', priority: 'work' }, signal)
+    const { connection } = lease
+    if (connection.kind !== 'remote-helper') {
+      await lease.release()
+      throw new BrowserEnvironmentError(
+        'The browser runs only inside an isolated environment; the Agent is bound to the Host environment.',
+        'BROWSER_ENV_UNSUPPORTED',
+      )
+    }
+    const name = `browser-use-env:${environmentId}:${++sequence}`
+    const unregister = ctx.remoteHelper.registerConnection(name, connection.connection)
+    const realm = ctx.isolate('subprocess')
+    const fiber = realm.plugin(RemoteHelperSubprocessRuntime, { connection: name })
+    let closing: Promise<void> | undefined
+    const close = (): Promise<void> => closing ??= (async () => {
+      try {
+        await fiber.dispose()
+      } finally {
+        try {
+          await unregister()
+        } finally {
+          await lease.release()
+        }
+      }
+    })()
+    try {
+      await fiber
+    } catch (error) {
+      await close()
+      throw error
+    }
+    return { subprocess: realm.subprocess, workspace, close }
+  }
+}

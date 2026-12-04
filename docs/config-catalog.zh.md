@@ -1264,6 +1264,51 @@ export type Config = BrowserMcpConfig
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-browser-use-env -->
+<a id="moonweaveaidsh-experimental-browser-use-env"></a>
+
+## `@moonweaveai/dsh-experimental-browser-use-env`
+
+- `inject`: `agents` · `environments` · `environmentBindings` · `remoteHelper`
+- `source`: [`packages/experimental/browser-use-env/src/config.ts:6`](../packages/experimental/browser-use-env/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration of the environment browser runtime. */
+export interface Config {
+  /** Chromium executable inside the environment. */
+  chromiumCommand: string
+  /** Executable inside the environment that runs the relay source (`node`). */
+  relayCommand: string
+  /** Persistent Chromium profile directory inside the environment. */
+  profileDir: string
+  /** Chromium managed-policy directory inside the environment; it must be writable by the environment user. */
+  policyDir: string
+  /** File name of the profile policy inside `policyDir`. */
+  policyFileName: string
+  /** Chromium remote-debugging port on the environment's loopback. */
+  cdpPort: number
+  /** X display (`:99`) for a headed browser; absent runs Chromium headless. */
+  display?: string | undefined
+  /** Whether Chromium keeps its own process sandbox; the container is the isolation boundary, so the default passes `--no-sandbox`. */
+  chromiumSandbox: boolean
+  /** Host loopback port of each session endpoint; `0` lets the system choose and makes the endpoint known only through the session. */
+  listenPort: number
+  /** Milliseconds Chromium may take to answer on its debugging port. */
+  startTimeoutMs: number
+  /** Milliseconds between readiness probes. */
+  pollIntervalMs: number
+  /** Milliseconds a relay or browser process may take to exit after termination before it is abandoned. */
+  stopGraceMs: number
+  /** Maximum simultaneously open relay processes per environment browser. */
+  maxRelays: number
+  /** Maximum simultaneous CDP connections per Agent endpoint. */
+  maxConnections: number
+  /** Largest CDP message accepted from a client or the browser, in bytes. */
+  maxMessageBytes: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-browser-use-env -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-browser-use-playwright-mcp -->
 <a id="moonweaveaidsh-experimental-browser-use-playwright-mcp"></a>
 

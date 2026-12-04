@@ -1,0 +1,153 @@
+/**
+ * Browser runtime inside the environment bound to an Agent. Chromium starts in the environment on first use with a
+ * persistent profile and a managed policy that saves no cards, payment addresses, or passwords. Each Agent gets one
+ * browser context in that browser and a Host loopback CDP endpoint confined to it, which the browser-use providers
+ * attach to.
+ * @module @moonweaveai/dsh-experimental-browser-use-env
+ */
+
+import type { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import { SessionResources } from '@moonweaveai/dsh-experimental-browser-use-runtime'
+import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { BrowserPool } from './browsers.ts'
+import { Config, resolveConfig } from './config.ts'
+import { BrowserEnvironmentError } from './errors.ts'
+import { AgentBrowserSession, type BrowserEndpoint, type BrowserPlacement } from './session.ts'
+import { leasedWorldOpener, type WorldOpener } from './world.ts'
+import type {} from '@moonweaveai/dsh-experimental-environment'
+
+export { BrowserEnvironmentError } from './errors.ts'
+export type { BrowserEnvironmentErrorCode } from './errors.ts'
+export { Config, resolveConfig } from './config.ts'
+export type { ConfigInput } from './config.ts'
+export { PROFILE_POLICY } from './policy.ts'
+export type { BrowserEndpoint, BrowserPlacement, BrowserReady } from './session.ts'
+export type { BrowserWorld } from './chromium.ts'
+export type { WorldOpener, WorldRequest } from './world.ts'
+
+/** Service Definition of `ctx.browserEnvironment`. */
+export interface BrowserEnvironmentService {
+  /**
+   * Open the Agent's browser endpoint. The call binds a loopback listener; Chromium starts on first use.
+   * @param agent - exact live Agent that owns the endpoint.
+   * @param signal - stops this caller waiting; the endpoint stays Agent-owned.
+   * @returns the endpoint, the same one for every call while the Agent lives.
+   * @throws BrowserEnvironmentError `BROWSER_ENV_NOT_BOUND` or `BROWSER_ENV_UNSUPPORTED` when the Agent has no isolated environment.
+   */
+  open(agent: Agent, signal?: AbortSignal): Promise<BrowserEndpoint>
+  /**
+   * Run an operation on the Agent's endpoint after its earlier operations settle; other Agents proceed independently.
+   * @param agent - exact live Agent that owns the endpoint.
+   * @param signal - cancels this operation.
+   * @param operation - work that uses the endpoint; it must keep ownership until it settles.
+   * @returns the operation's result.
+   */
+  run<R>(agent: Agent, signal: AbortSignal, operation: (endpoint: BrowserEndpoint, signal: AbortSignal) => Promise<R>): Promise<R>
+}
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Per-Agent browser endpoints served from one Chromium per environment. */
+    browserEnvironment: BrowserEnvironmentService
+  }
+}
+
+/** Cordis plugin name. */
+export const name = 'experimental-browser-use-env'
+
+/** Services required before the runtime registers. */
+export const inject = ['agents', 'environments', 'environmentBindings', 'remoteHelper']
+
+/** Same-process dependencies accepted by {@link createBrowserEnvironmentPlugin}. */
+export interface BrowserEnvironmentPluginOptions {
+  /** Clock owning readiness and stop timers; defaults to the system clock. */
+  readonly clock?: Clock | undefined
+  /** Opens environment execution worlds; defaults to leasing the environment over its remote-helper connection. */
+  readonly worlds?: WorldOpener | undefined
+}
+
+/** Cordis plugin object providing `ctx.browserEnvironment`. */
+export interface BrowserEnvironmentPlugin {
+  /** Cordis plugin name. */
+  readonly name: typeof name
+  /** Required Cordis services. */
+  readonly inject: typeof inject
+  /** Validated configuration schema. */
+  readonly Config: typeof Config
+  /**
+   * Mount `ctx.browserEnvironment`.
+   * @param ctx - Host Cordis context.
+   * @param config - validated plugin configuration.
+   * @throws Error when the configuration is invalid, before anything registers.
+   */
+  apply(ctx: Context, config: Config): void
+}
+
+/**
+ * Build the plugin over explicit dependencies; the module itself is the plugin over the system clock.
+ * @param options - clock and world opener.
+ * @returns Cordis plugin object.
+ */
+export function createBrowserEnvironmentPlugin(options: BrowserEnvironmentPluginOptions = {}): BrowserEnvironmentPlugin {
+  return { name, inject, Config, apply: (ctx, config) => { start(ctx, config, options) } }
+}
+
+/**
+ * Mount `ctx.browserEnvironment` over the system clock.
+ * @param ctx - Host Cordis context.
+ * @param config - validated plugin configuration.
+ */
+export function apply(ctx: Context, config: Config): void {
+  start(ctx, config, {})
+}
+
+function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOptions): void {
+  const config = resolveConfig(input)
+  const warn = (message: string, error: unknown): void => { ctx.logger.warn(message, { error }) }
+  const pool = new BrowserPool(options.worlds ?? leasedWorldOpener(ctx), config, options.clock ?? systemClock, warn)
+  const sessions = new Map<SessionId, AgentBrowserSession>()
+  const place = (agent: Agent): BrowserPlacement => {
+    const binding = ctx.environmentBindings.current(agent)
+    if (binding === undefined) {
+      throw new BrowserEnvironmentError(
+        `Agent ${agent.id} is not bound to an environment; bind it before it browses (the /environment command or a charter environment section).`,
+        'BROWSER_ENV_NOT_BOUND',
+      )
+    }
+    if (binding.data.isolation === 'same-world') {
+      throw new BrowserEnvironmentError('The browser runs only inside an isolated environment; the Agent is bound to the Host environment.', 'BROWSER_ENV_UNSUPPORTED')
+    }
+    return { environmentId: binding.data.environmentId, workspace: binding.data.workspacePath }
+  }
+  const resources = new SessionResources<AgentBrowserSession>(ctx, {
+    label: name,
+    exclusive: false,
+    async open(agent) {
+      const session = await AgentBrowserSession.open({ place: () => place(agent), pool, config, warn })
+      sessions.set(agent.id, session)
+      return {
+        value: session,
+        close: async () => {
+          sessions.delete(agent.id)
+          await session.close()
+        },
+      }
+    },
+  })
+  const service: BrowserEnvironmentService = {
+    open: (agent, signal) => resources.get(agent, signal),
+    run: (agent, signal, operation) => resources.run(agent, signal, (session, combined) => operation(session, combined)),
+  }
+  ctx.effect(function* () {
+    yield ctx.on('environment/changed', (sessionId) => {
+      void sessions.get(sessionId)?.reset()
+    })
+    yield async () => {
+      await resources.dispose()
+      await pool.dispose()
+    }
+  }, `${name}.runtime`)
+  ctx.provide('browserEnvironment', service)
+}

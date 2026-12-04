@@ -250,6 +250,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'One provider-owned name per service instance. Providers own their tools and browser resources per live Session; the shared service has no browser operation API.',
   },
   {
+    key: 'browserEnvironment',
+    pkg: 'experimental-browser-use-env',
+    title: 'Environment browser runtime',
+    mode: 'service',
+    note: 'Starts Chromium inside the bound environment and serves each Agent a context-confined loopback DevTools endpoint for the browser-use providers.',
+  },
+  {
     key: 'computerUse',
     pkg: 'computer-use',
     title: 'Computer-use provider registration',

@@ -192,6 +192,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-automations` | yes | Space automation engine: triggers, conditions, and data, agent, and external actions with the authorizer rechecked at dispatch |
 | `@moonweaveai/dsh-experimental-bench` | yes | Benchmark runner: suites run each task in a fresh ephemeral environment, results are stored per run, task, model and pack version, and a regression gate and cost cap guard nightly runs |
 | `@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp` | yes | Experimental per-Session Chromium browser tools through chrome-devtools-mcp |
+| `@moonweaveai/dsh-experimental-browser-use-env` | yes | Chromium runtime inside the environment bound to an Agent, with one browser context per Agent behind a Host loopback CDP endpoint |
 | `@moonweaveai/dsh-experimental-browser-use-playwright-mcp` | yes | Experimental per-Session Chromium browser tools through @playwright/mcp |
 | `@moonweaveai/dsh-experimental-browser-use-stagehand-native` | yes | Experimental Stagehand browser tools with separately configured native models |
 | `@moonweaveai/dsh-experimental-budget` | yes | Budget ledger and spending-rate breakers for resident, circle, and project accounts |
