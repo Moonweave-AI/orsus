@@ -175,25 +175,40 @@ Result. About 70 unpinned cases no longer fail the prompt comparison. A second k
 
 Still failing and why (36): `session/notify-tool` (new in 0d722220d; no prompt sidecar and no recorded request model, owned by the intervention package, also fails the corpus file); `account-provider-signout` (real account provider, needs an owner decision on the replay adapter); the 12 live cases below; the unexplained-difference authored cases listed under "Refresh result" (cwd and working-directory rows, job ids, approval source, provider-qualified names, hook duration), `team-targets`/`team-direct-inbox` (new `dispatch_swarm_wave` tool, a Stage 2 product change), `cua-native` and `worktree` (host state), and the SDK cases whose notifications still carry the hand-renamed `cantilune` header (`serial-created`, `session-title-stability`, `subagent-dsh-sdk-dynamic-route`, `subagent-spawn-in-process`).
 
+## Remaining failures (S0-1-snapshots-fix-5)
+
+Replay with `DSH_SNAPSHOT_MAX_CONCURRENCY=3`, keyless: before 43 failed, 207 passed, 2 skipped of 252 (start of fix-5, before merging S4-6 and its `zotero-read`); after 16 failed, 236 passed, 2 skipped of 254. `scripts/session-snapshot-corpus.corpus.ts` and the corpus policy spec pass.
+
+Fixed at the root cause:
+
+- llm-replay settled `session-log-cantilune/delivery-accepted` only for `cantilune-official`; replayed `deepseek-official` responses now settle it too (`CANTILUNE_API_PROVIDERS`), which restores the dropped event row of `sdk/text-turn` and the other SDK notification cases.
+- The replay harness and the loader smoke harness set `DSH_DISABLE_SYSTEM_PROXY=1`, so the launcher no longer falls back to the OS system proxy (it returned a 502 to `web-fetch` and `web-page-injection`).
+- The snapshot normalizer tokenizes the unprefixed spelling of a macOS `/private` cwd, which made `heartbeat-tick` host independent.
+- Authored inputs: `notify-tool`, `user-model-context` and `zotero-read` carry a request header, a model script and sidecars; `zotero-read` mounts `MemoryCredentials` and the Zotero plugin from its own fixture; `web-search-endpoint-guidance` selects `cantilune-official` search explicitly (the base bundle pins SearXNG); the environment-tool presets stand-in provides `serviceFor`.
+- Keyless refresh of the approved classes: ACP escalation (x3, session and stdout), SDK `serial-created`, `session-title-stability`, `subagent-dsh-sdk-diagnostic`, `subagent-dsh-sdk-dynamic-route`, `text-turn`, `multi-turn` (writer oracle only), `hook-cc-pretool-ask`, `model-switch-notice`, `plugin-manager`, `plugin-manager-mcp`, `team-targets`, `team-direct-inbox`, `web-search-endpoint-guidance`, and the three background-job cases (job ids stay `{{id:1}}`).
+
+Still failing (16), each reverted to HEAD and not committed:
+
+| Case | Cause |
+|---|---|
+| sdk/account-provider-signout | The recorded route is `deepseek-account` and no replay adapter is registered for it; needs an owner decision on an adapter alias or a re-record. |
+| sdk/subagent-spawn-in-process | Children inherit the parent's effective approval policy (312cfc2b2): delegation policy `never` becomes `ask` and a `permission/preset` row appears. Product change outside the approved list. |
+| session/chat-direct-delivery, duty-experiment-identity, duty-triage, duty-trigger-framing, resident-episode-extraction, resident-inbox-approval | Child Session headers now carry `cwd` and the startup `working-directory/change` row is gone (the `working-directory` plugin takes `header.cwd`); `resident-inbox-approval` also gains `approval/decided` `source`/`by` (approved class). The `cwd` header is not on the approved list. |
+| session/subagent-child-question-rejection | The delegated question now reaches the UI tripwire instead of the "human interaction is unavailable" rejection: a behavior change, not noise. |
+| session/headless-credentials | `plugin_manager` reports no `credentials` entry (`entries: []`, total 0), so the headless profile no longer lists the credentials plugin. Unexplained. |
+| session/mcp-tasks-job | New `job/settled` and background-job inbox rows. Unapproved. |
+| session/recallable-compaction | `history_recall` result size 1792 to 1795 characters. Unapproved. |
+| session/cua-native, feed-mailbox-native-denial | Host state: the fixture host returns `NATIVE_IO: Writing a helper request failed` and `unavailable` instead of `permission-required` in this environment; the committed generation is also a stub. A keyless refresh would record the host failure, so it was reverted. |
+| session/worktree | The workspace comparison finds `.agents/worktrees/` files absent from `workspace.expected`, and the Session predates the secret line and the header rename. |
+| session/subagent-multi | Pinned `sessionFormat`: the rename (`cantilune-v4-flash` to `deepseek-v4-flash` headers), secret line and `effectKind`; the fixture cannot be rewritten and the shared sidecar owner differs. Needs a successor case. |
+
 ## Live cases for the Lead
 
-Rebuilt after fix-4. The list holds only live cases that still fail, with what fixes each one. Prices (USD per million tokens, as the Lead stated; no price table exists in the repository): `deepseek-v4-flash` 0.28 cache-miss input, 0.028 cache-hit input, 0.42 output; pro at three times. Cost is the recorded usage of the committed generation plus 10 percent for the longer current prompt; all recorded models are flash except `model-switch-notice`, whose pro turn is priced at 3x.
+Rebuilt after fix-5. A keyless refresh fixes every difference a re-record would produce for replayed model output (the recorded responses are the replay script), so the cases below are the only ones where a paid re-record, or an owner decision, is the remaining path. Prices (USD per million tokens, as the Lead stated; no price table exists in the repository): `deepseek-v4-flash` 0.28 cache-miss input, 0.028 cache-hit input, 0.42 output; pro at three times. Costs use the recorded usage plus 10 percent for the longer current prompt.
 
-A paid re-record is the only fix for none of these. Every difference a re-record would produce for the replayed model output is already produced by a keyless refresh, because the recorded model responses are the replay script. A re-record would only matter if the Lead wants the model to answer a changed model-visible input; that applies to the two `plugin-manager` cases (the tool description the model sees changed on 2026-11-28 and 2026-11-29, before Stage 2) and to none that Stage 2 changed.
+| Case | Provider and model | Model requests | Est. re-record cost (USD) | Why a re-record |
+|---|---|---|---|---|
+| session/subagent-multi | deepseek-official deepseek-v4-flash | 5 | 0.0005 | pinned `sessionFormat`; a successor case is the only path |
+| sdk/account-provider-signout | deepseek-account deepseek-v4-flash | 1 | 0.0001 | no replay adapter for the account route; alternative is an adapter alias (owner decision) |
 
-| Case | Provider and model | Model requests | Est. re-record cost (USD) | Stage 2 changed the recorded behavior | Fix |
-|---|---|---|---|---|---|
-| acp/escalation-approved | deepseek-official deepseek-v4-flash | 2 | 0.0002 | no | keyless refresh of `stdout.expected.jsonl` (model option list gains the replay-registered route; needs the Lead's approval of that class) |
-| acp/escalation-rejected | deepseek-official deepseek-v4-flash | 2 | 0.0002 | no | same |
-| acp/fs-escalation-approved | deepseek-official deepseek-v4-flash | 2 | 0.0002 | no | same |
-| session/hook-cc-pretool-ask | deepseek-official deepseek-v4-flash | 2 | 0.0002 | yes: `approval/decided` gains `source` (ee0400c09, c66943d76, 2026-12-04) | keyless refresh once `source` is approved; re-record not needed |
-| session/model-switch-notice | deepseek-official deepseek-v4-flash, deepseek-v4-pro | 2 | 0.0151 | no (rename 9531d2b50, 2026-11-07: provider-qualified names) | keyless refresh once the rename text is approved |
-| session/plugin-manager | deepseek-official deepseek-v4-flash | 3 | 0.0006 | no (5896cf2a6, ab18e0540) | keyless refresh with the new tool-schema sidecar, or re-record to show the model the new tool description |
-| session/plugin-manager-mcp | deepseek-official deepseek-v4-flash | 3 | 0.0022 | no | same |
-| session/web-search-endpoint-guidance | deepseek-official deepseek-v4-flash | 2 | 0.0005 | no (rename 9531d2b50: `web/deepseek-search-llm-request` event) | keyless refresh once the event rename is approved |
-| sdk/subagent-dsh-sdk-diagnostic | deepseek-official deepseek-v4-flash | 3 | 0.0000 | no (`session-log-*` event rename) | keyless refresh once the rename is approved |
-| sdk/text-turn | deepseek-official deepseek-v4-flash | 1 | 0.0006 | no (same rename and header provider) | same |
-| session/subagent-multi | deepseek-official deepseek-v4-flash | 5 | 0.0005 | no | pinned `sessionFormat`: cannot be refreshed or re-recorded under the rules; needs a successor case |
-| sdk/multi-turn | deepseek-official deepseek-v4-flash | 2 | 0.0001 | no | pinned `sessionFormat`: same |
-
-Total if the Lead re-records all 12: 30 model requests, about 0.02 USD (planning ceiling 12k cache-miss input and 1k output tokens per request: about 0.05 USD on flash, 0.12 USD with the pro turn at 3x), far inside the D1 recordings sub-cap. Recommended: re-record only `plugin-manager` and `plugin-manager-mcp`, if at all.
+Total: 6 requests, about 0.001 USD. The remaining unlisted failures need owner approval of the product change or a host-independent fixture, not a paid recording.
