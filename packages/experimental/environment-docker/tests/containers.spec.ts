@@ -1,16 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import { containerBody, effectiveVolumes, environmentIdOf, gpuDeviceRequest, labelsOf, namesOf, volumeLabelsOf, volumeNameOf, type EgressAttachment } from '../src/index.ts'
+import { containerBody, effectiveVolumes, environmentIdOf, gpuDeviceRequest, labelsOf, namesOf, tunnelRelayCommand, volumeLabelsOf, volumeNameOf, type EgressAttachment } from '../src/index.ts'
 import { dockerSpec, ENV_ID, IMAGE, specFor } from './support/fixtures.ts'
 
 const docker = dockerSpec('/run/docker.sock', '/run/user/1/cantilune-environments')
 
-function bodyOf(options: { egress?: EgressAttachment; spec?: ReturnType<typeof specFor>; docker?: typeof docker } = {}) {
+interface BodyOptions {
+  egress?: EgressAttachment
+  spec?: ReturnType<typeof specFor>
+  docker?: typeof docker
+  socketDirectory?: string | undefined
+}
+
+function bodyOf(options: BodyOptions = {}) {
   return containerBody({
     docker: options.docker ?? docker,
     spec: options.spec ?? specFor(),
     id: ENV_ID,
-    socketDirectory: '/run/user/1/cantilune-environments/env_1',
+    socketDirectory: 'socketDirectory' in options ? options.socketDirectory : '/run/user/1/cantilune-environments/env_1',
     egress: options.egress,
   }) as { HostConfig: Record<string, unknown> } & Record<string, unknown>
 }
@@ -149,6 +156,7 @@ describe('container create document', () => {
         { kind: 'tcp', port: 3128, socket: '/run/cantilune-egress/p.sock' },
         { kind: 'dns', port: 5353, socket: '/run/cantilune-egress/d.sock' },
       ],
+      connect: () => { throw new Error('unused') },
       release: () => Promise.resolve(),
     }
     const body = bodyOf({ egress })
@@ -158,8 +166,33 @@ describe('container create document', () => {
     expect(body.HostConfig.Mounts).toContainEqual({ Type: 'bind', Source: '/run/cantilune/egress/abc', Target: '/run/cantilune-egress', ReadOnly: true })
   })
 
+  it('leaves the relay to the tunnel exec and mounts no Host path with `admin-only`', () => {
+    const docker = dockerSpec('/run/docker.sock', '/srv/s', { dataStreams: 'admin-only', egressTunnelMaxStreams: 8, egressTunnelWindowBytes: 32_768 })
+    const relays: EgressAttachment['relays'] = [
+      { kind: 'tcp', port: 3128, socket: '/run/cantilune-egress/p.sock' },
+      { kind: 'dns', port: 5353, socket: '/run/cantilune-egress/d.sock' },
+    ]
+    const egress: EgressAttachment = {
+      env: { HTTPS_PROXY: 'http://127.0.0.1:3128' },
+      extraHosts: ['gateway.cantilune.internal:127.0.0.1'],
+      mounts: [{ source: '/run/cantilune/egress/abc', target: '/run/cantilune-egress', readOnly: true }],
+      relays,
+      connect: () => { throw new Error('unused') },
+      release: () => Promise.resolve(),
+    }
+    const body = bodyOf({ egress, docker, socketDirectory: undefined })
+    expect(body.Cmd).toBeUndefined()
+    expect(body.Env).toEqual(['HTTPS_PROXY=http://127.0.0.1:3128'])
+    expect(JSON.stringify(body)).not.toContain('/run/cantilune/egress/abc')
+    expect((body.HostConfig.Mounts as { Type: string }[]).filter(mount => mount.Type === 'bind')).toEqual([])
+    expect(tunnelRelayCommand(docker, relays)).toEqual([
+      'node', '/opt/cantilune/egress-relay.mjs', '--tunnel', '--max-streams=8', '--window=32768',
+      'tcp:3128=/run/cantilune-egress/p.sock', 'dns:5353=/run/cantilune-egress/d.sock',
+    ])
+  })
+
   it('keeps the image command when there is no egress or no relay to run', () => {
     expect(bodyOf().Cmd).toBeUndefined()
-    expect(bodyOf({ egress: { env: {}, extraHosts: [], mounts: [], relays: [], release: () => Promise.resolve() } }).Cmd).toBeUndefined()
+    expect(bodyOf({ egress: { env: {}, extraHosts: [], mounts: [], relays: [], connect: () => { throw new Error('unused') }, release: () => Promise.resolve() } }).Cmd).toBeUndefined()
   })
 })

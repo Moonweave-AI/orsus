@@ -3,35 +3,35 @@
   "images": [
     {
       "name": "env-core",
-      "ref": "cantilune/env-core@sha256:c6b655a76f36abaaa1d1b8118559fe589dafe5b62498f574c080de6a9cd7229c",
+      "ref": "cantilune/env-core@sha256:8883d65b5f68b25c47af4634530b57b7295a9885abb337a4e19f797f821ea70e",
       "version": "0.1.0",
       "platforms": {
         "linux/arm64": {
-          "digest": "sha256:c6b655a76f36abaaa1d1b8118559fe589dafe5b62498f574c080de6a9cd7229c",
+          "digest": "sha256:8883d65b5f68b25c47af4634530b57b7295a9885abb337a4e19f797f821ea70e",
           "sbom": {
             "path": "sbom/env-core/linux-arm64.spdx.json",
-            "sha256": "a2a3d4d1b1689d2166c186acfdf5505363671771fa139ea7ed789cfd33a30aee"
+            "sha256": "9a71fb3ddbe635b2585c8f9dc44039176309442e91bc253c84f15ccc85b63d57"
           }
         }
       },
-      "recipeDigest": "56ae327ed408c880e79c544c24b2816d5c186b8bb22a066ba62105438b246d96",
+      "recipeDigest": "bb902fb0eed0361c6e3643c195f0f94bcb4d4305e9fd352e4f96067b1161b543",
       "buildDate": "2026-12-01T00:00:00.000Z",
       "lazyServices": []
     },
     {
       "name": "env-gui",
-      "ref": "cantilune/env-gui@sha256:d96c684fbd29399b28f438f50c7ddefe66ba50d98778e4d639fe552427f40bde",
+      "ref": "cantilune/env-gui@sha256:32f026a97de7f0142c404497caaad6582ff7cbe3748b640ce3eb0c919830acf1",
       "version": "0.1.0",
       "platforms": {
         "linux/arm64": {
-          "digest": "sha256:d96c684fbd29399b28f438f50c7ddefe66ba50d98778e4d639fe552427f40bde",
+          "digest": "sha256:32f026a97de7f0142c404497caaad6582ff7cbe3748b640ce3eb0c919830acf1",
           "sbom": {
             "path": "sbom/env-gui/linux-arm64.spdx.json",
-            "sha256": "1d863cb3ec05c98e4d0a59a9770d29d5d043455df5ab9c03415ff4ab640ec6f1"
+            "sha256": "0afcee7484c337ded824fefb99bd79a971b1076b109f31971ab8df202da28e57"
           }
         }
       },
-      "recipeDigest": "a0d2c5f4953a870ff49ae29897cf947e1d1310407ea7bc2ab68c74cade2832ed",
+      "recipeDigest": "d3c42443940a47338d29ca0eefa9a651748db5bcf1ae57de11a9367f0cecb9e3",
       "buildDate": "2026-12-01T00:00:00.000Z",
       "lazyServices": [
         {

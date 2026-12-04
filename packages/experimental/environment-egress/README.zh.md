@@ -72,7 +72,7 @@ kind: "package-reference"
 
 ### 挂载环境与实时更新策略
 
-`ctx.egress.attach()` 的请求与结果字段与 `@moonweaveai/dsh-experimental-environment-docker` 的 `EgressSeam` 相同，提供方可将 `ctx.egress` 作为该接缝传入。对同一环境再次挂载只能收窄其已存储的策略；来自不同主体的请求会替换策略并丢弃先前的授权。`agentId` 与每个 `allowedAgents` 条目采用主体格式 `<owner.kind>:<owner.id>`，例如 `resident:researcher-1`。结果包含指向中继目标的 `env` 条目、套接字目录的只读 `mounts` 条目、`extraHosts`，以及 `relays`，即提供方必须在环境内提供的环回端口（参见 `environment-docker`）。启动失败会释放全部套接字并以 `EGRESS_UPSTREAM_ERROR` 失败。`release()` 删除套接字，并在没有后继挂载使用该目录且出站服务尚未卸载时删除目录。
+`ctx.egress.attach()` 的请求与结果字段与 `@moonweaveai/dsh-experimental-environment-docker` 的 `EgressSeam` 相同，提供方可将 `ctx.egress` 作为该接缝传入。对同一环境再次挂载只能收窄其已存储的策略；来自不同主体的请求会替换策略并丢弃先前的授权。`agentId` 与每个 `allowedAgents` 条目采用主体格式 `<owner.kind>:<owner.id>`，例如 `resident:researcher-1`。结果包含指向中继目标的 `env` 条目、套接字目录的只读 `mounts` 条目、`extraHosts`、`relays`（提供方必须在环境内提供的环回端口），以及 `connect(socket)`，它为无法挂载该目录的提供方打开一个中继套接字的 Host 连接（参见 `environment-docker`）。启动失败会释放全部套接字并以 `EGRESS_UPSTREAM_ERROR` 失败。`release()` 删除套接字，并在没有后继挂载使用该目录且出站服务尚未卸载时删除目录。
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
@@ -107,7 +107,7 @@ await attachment.release()
 <details>
 <summary>实现内部机制——点击展开</summary>
 
-**按环境隔离与身份绑定。** `attach()` 为一个 `EnvironmentId` 绑定专属监听器：位于 `<socketRoot>/<sha256(id) 的前 16 位十六进制>/`（定长路径，满足 `sun_path` 限制）的 Unix 套接字 `g.sock`（凭据网关）、`p.sock`（正向代理），启用 DNS 时还有 `d.sock`（DNS 转发器）。`socketRoot` 与按环境目录都经过 `lstat` 校验，确保不是符号链接且归宿主机有效 UID 所有（`socketRoot` 为 `0o700`，环境目录为 `0o711`），每个已绑定套接字在 `chmod 0o666` 前经 `lstat().isSocket()` 校验，目录以 `readOnly: true` 挂载到容器内，因此容器进程可以 `connect()`，即使容器与宿主机 UID 相同，内核也会拒绝 `unlink`、`symlink` 与 `rename`。身份属于套接字，环境无法冒用其他智能体的授权，宿主机上也没有任何监听器绑定 TCP 或 UDP 地址。提供方以只读方式挂载该目录，并按 `attach()` 返回的 `relays` 把中继作为容器的第一个进程启动：它在容器内监听 `127.0.0.1`，在保留半关闭与空闲超时的前提下把 TCP 端口转发到套接字，并把收到的 DNS UDP 数据报按 RFC 1035 的两字节长度前缀封装到 `d.sock`；`d.sock` 强制执行 `dnsMaxMessageBytes`（拒绝短于 12 字节 DNS 头或超过上限的帧）、`dnsMaxPendingBytes`、`dnsMaxInFlightPerSocket`、`dnsMaxConnections` 与写背压。同一环境的并发挂载与释放逐个执行，`AbortSignal` 取消会释放已启动的全部资源。
+**按环境隔离与身份绑定。** `attach()` 为一个 `EnvironmentId` 绑定专属监听器：位于 `<socketRoot>/<sha256(id) 的前 16 位十六进制>/`（定长路径，满足 `sun_path` 限制）的 Unix 套接字 `g.sock`（凭据网关）、`p.sock`（正向代理），启用 DNS 时还有 `d.sock`（DNS 转发器）。`socketRoot` 与按环境目录都经过 `lstat` 校验，确保不是符号链接且归宿主机有效 UID 所有（`socketRoot` 为 `0o700`，环境目录为 `0o711`），每个已绑定套接字在 `chmod 0o666` 前经 `lstat().isSocket()` 校验，目录以 `readOnly: true` 挂载到容器内，因此容器进程可以 `connect()`，即使容器与宿主机 UID 相同，内核也会拒绝 `unlink`、`symlink` 与 `rename`。身份属于套接字，环境无法冒用其他智能体的授权，宿主机上也没有任何监听器绑定 TCP 或 UDP 地址。提供方按 `attach()` 返回的 `relays` 在容器内运行中继（`environment-docker` 在 `sockets` 模式下以只读方式挂载该目录并把中继作为第一个进程启动，在 `admin-only` 模式下把每个中继连接经 exec 隧道交给 `connect(socket)`）：它在容器内监听 `127.0.0.1`，在保留半关闭与空闲超时的前提下把 TCP 端口转发到套接字，并把收到的 DNS UDP 数据报按 RFC 1035 的两字节长度前缀封装到 `d.sock`；`d.sock` 强制执行 `dnsMaxMessageBytes`（拒绝短于 12 字节 DNS 头或超过上限的帧）、`dnsMaxPendingBytes`、`dnsMaxInFlightPerSocket`、`dnsMaxConnections` 与写背压。同一环境的并发挂载与释放逐个执行，`AbortSignal` 取消会释放已启动的全部资源。
 
 **凭据网关。** 路由形如 `/<service>/<path>`。每个路径段先做百分号解码，若为 `.`、`..` 或含分隔符、反斜杠、NUL 字节则拒绝。网关丢弃逐跳头、调用方的所有 `Authorization` 头以及被注入的头或查询参数（不区分大小写匹配），每次请求现解析 `credentialRef` 使轮换立即生效，仅在通往上游的 HTTPS 跳上注入密钥，并从上游响应头中遮蔽密钥的原文、百分号编码、表单编码（`+`）、Base64 以及 Basic 头 Base64 形式。请求与响应中的逐跳头和被 `Connection` 点名的头由同一个过滤器移除。超过 `maxGatewayBodyBytes` 的请求体得到带 `Connection: close` 的 `413`。转发代理与网关在发送带类型错误之前，先在 `deniedBodyDrainBytes` 与 `deniedBodyDrainTimeoutMs` 内读取被拒绝请求的请求体，因此关闭连接不会触发重置而丢失该回复；超出任一上限则带 `Connection: close` 发送该错误。上游请求会被跟踪，客户端离开或网关关闭时即销毁。
 
@@ -161,7 +161,7 @@ await attachment.release()
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **中继由提供方负责。** 本包只提供套接字。提供方必须挂载 `mounts` 并在环境内为 `relays` 运行环回中继，`environment-docker` 使用 `env-core` 镜像中的 `egress-relay.mjs` 做到这一点。不启动中继的提供方会让环境没有出站访问。
+- **中继由提供方负责。** 本包只提供套接字。提供方必须在环境内为 `relays` 运行环回中继，并挂载 `mounts` 或把每个中继连接交给 `connect(socket)`，`environment-docker` 使用 `env-core` 镜像中的 `egress-relay.mjs` 做到这一点。不启动中继的提供方会让环境没有出站访问。
 - **无法自定义基础 URL 的客户端留在宿主机侧。** 由于不安装 TLS 拦截根 CA，任何需要密钥且无法修改基础 URL 的 SDK 或 CLI 必须作为宿主机侧 MCP 服务器运行，而非放入隔离环境内。
 - **污染信号需显式触发。** 调用方直接调用 `ctx.egress.setTainted(environmentId, boolean)`；目前没有子系统自动传播轮次污染。
 - **git 远端只覆盖经中继的智能 HTTP。** git 无法连接 Unix 套接字，因此通过 `gatewayHostname` 与 `GIT_CONFIG_PARAMETERS` 中的中继环回端口访问网关。哑 HTTP、Git LFS 与 `ssh://` 远端会被拒绝或不被改写，上游重定向也不会被改写，被重定向的请求会不带凭据离开网关。仅对其凭据可承受污染风险的仓库设置 `allowWhenTainted`，因为同一远端同时服务拉取与推送。

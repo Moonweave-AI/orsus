@@ -21,6 +21,10 @@ describe('docker provider configuration', () => {
       socketRoot: '/home/dsh/.cantilune/environment-sockets',
       socketRootIsDefault: true,
       relayCommand: ['node', '/opt/cantilune/egress-relay.mjs'],
+      egressTunnelMaxStreams: 64,
+      egressTunnelWindowBytes: 65_536,
+      egressTunnelRestarts: 3,
+      egressTunnelRestartDelayMs: 1000,
       user: '1000:1000',
       workspacePath: '/workspace',
       workspaceVolume: true,
@@ -119,6 +123,10 @@ describe('docker provider configuration', () => {
     ['negative stop timeout', { stopTimeoutSeconds: -1 }, HOST, '`stopTimeoutSeconds`'],
     ['zero frame limit', { maxFrameBytes: 0 }, HOST, '`maxFrameBytes`'],
     ['too many pending', { maxPending: 129 }, HOST, '`maxPending`'],
+    ['no tunnel streams', { egressTunnelMaxStreams: 0 }, HOST, '`egressTunnelMaxStreams` must be an integer from 1 to 4096'],
+    ['a tunnel window below one frame', { egressTunnelWindowBytes: 16_383 }, HOST, '`egressTunnelWindowBytes` must be an integer from 16384'],
+    ['negative tunnel restarts', { egressTunnelRestarts: -1 }, HOST, '`egressTunnelRestarts`'],
+    ['no tunnel restart delay', { egressTunnelRestartDelayMs: 0 }, HOST, '`egressTunnelRestartDelayMs`'],
     ['short lease', { leaseMs: 100 }, HOST, '`leaseMs`'],
   ] satisfies [string, ConfigInput, HostFacts, string][])('fails at load for %s', (_label, input, host, message) => {
     expect(() => resolve(input, host)).toThrow(message)

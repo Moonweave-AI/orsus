@@ -47,3 +47,33 @@ const MESSAGES: Record<EngineErrorKind, (operation: string, status: number | und
 function describe(operation: string, kind: EngineErrorKind, status: number | undefined): string {
   return MESSAGES[kind](operation, status)
 }
+
+/** Failure classes of the egress tunnel. */
+export type TunnelErrorKind = 'exec' | 'exited' | 'ready-timeout' | 'protocol' | 'lost'
+
+/**
+ * Failure of the egress tunnel of one environment. `message` names the failure class only; it carries no Host path, no
+ * in-container path, and no Engine text, so it is safe to show to a model.
+ */
+export class TunnelError extends Error {
+  /** Failure class. */
+  readonly kind: TunnelErrorKind
+
+  /**
+   * @param kind - failure class.
+   * @param options - causal error, kept for operators.
+   */
+  constructor(kind: TunnelErrorKind, options?: { readonly cause?: unknown }) {
+    super(TUNNEL_MESSAGES[kind], options?.cause === undefined ? undefined : { cause: options.cause })
+    this.name = 'TunnelError'
+    this.kind = kind
+  }
+}
+
+const TUNNEL_MESSAGES: Record<TunnelErrorKind, string> = {
+  exec: 'The egress relay could not be started in the container.',
+  exited: 'The egress relay exited before it was ready.',
+  'ready-timeout': 'The egress relay did not become ready in time.',
+  protocol: 'The egress relay sent an invalid frame.',
+  lost: 'The egress relay ended and could not be restarted.',
+}

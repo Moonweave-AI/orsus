@@ -75,7 +75,7 @@ const spec = await ctx.environments.resolve({
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-**镜像。** `env-core` 含辅助程序、shell 工具、git、ripgrep、Node 22、带 CPython 3.12 的 `uv` 以及 `pixi`。`env-gui` 基于 `env-core`，增加 Chromium、虚拟显示、VNC、带 D-Bus 的 Xfce 桌面、`xdotool`、ImageMagick、Thunar、`libgtk-3-bin`、AT-SPI 与 Debian 的 `python3-gi`（请用 `/usr/bin/python3`；路径上的 `python3` 是不带 `gi` 的 uv 托管 CPython 3.12）、字体、LibreOffice、Pandoc、Graphviz 与 PlantUML；显示、VNC 与 Chromium 已安装但在首次使用时才启动。`env-gpu` 基于 `env-core`，增加 CUDA 运行时库；宿主机驱动库由容器运行时注入。辅助程序安装在 `/opt/cantilune/helper`，其 SHA-256 位于 `/opt/cantilune/helper.sha256`，辅助程序连接在就绪前会校验它。`env-core` 还把零依赖的 `egress-relay.mjs` 安装在 `/opt/cantilune/egress-relay.mjs`（`COPY --chmod=0555`，冒烟测试执行 `node --check`），`environment-docker` 将其作为第一个进程运行，把容器环回端口转发到出站服务的 Unix 套接字。大型语言栈不内置：它们来自共享 `/cache` 卷之上的 `uv` 或 `pixi` 锁文件。
+**镜像。** `env-core` 含辅助程序、shell 工具、git、ripgrep、Node 22、带 CPython 3.12 的 `uv` 以及 `pixi`。`env-gui` 基于 `env-core`，增加 Chromium、虚拟显示、VNC、带 D-Bus 的 Xfce 桌面、`xdotool`、ImageMagick、Thunar、`libgtk-3-bin`、AT-SPI 与 Debian 的 `python3-gi`（请用 `/usr/bin/python3`；路径上的 `python3` 是不带 `gi` 的 uv 托管 CPython 3.12）、字体、LibreOffice、Pandoc、Graphviz 与 PlantUML；显示、VNC 与 Chromium 已安装但在首次使用时才启动。`env-gpu` 基于 `env-core`，增加 CUDA 运行时库；宿主机驱动库由容器运行时注入。辅助程序安装在 `/opt/cantilune/helper`，其 SHA-256 位于 `/opt/cantilune/helper.sha256`，辅助程序连接在就绪前会校验它。`env-core` 还把零依赖的 `egress-relay.mjs` 安装在 `/opt/cantilune/egress-relay.mjs`（`COPY --chmod=0555`，冒烟测试执行 `node --check`），`environment-docker` 运行它，把容器环回端口转发到出站服务：作为第一个进程经挂载的 Unix 套接字转发，或在 `--tunnel` 模式下于 Engine exec 中运行，把每个连接作为其 stdio 上的帧传输。中继与 Host 隧道各自保留一份帧格式，测试用真实中继对照 Host 一侧。大型语言栈不内置：它们来自共享 `/cache` 卷之上的 `uv` 或 `pixi` 锁文件。
 
 **配方。** `images/<name>/recipe.json` 列出平台、`sourceDateEpoch`、`contextFiles`（Dockerfile 复制其内容的文件，哈希记入构建报告）、构建输入、冒烟测试工具与 `lazyServices`；Dockerfile 位于其旁。`lazyServices` 按启动顺序列出按需进程（`name`、`argv` 与 `settleMs`，即确认进程仍存活的等待时间）；只有 `env-gui` 声明了它们：显示、VNC 与 Chromium。目录会复制这些声明，`lazyServicesOf(image)` 按索引或平台引用作答，插件通过 `ctx.environments.registerLazyServiceSource()` 注册目录，使 `ensureGui()` 能启动它们。Chromium 条目带有容器参数 `--no-sandbox --disable-dev-shm-usage --disable-gpu`。每个 `FROM` 与 `COPY --from` 引用都以按摘要固定的构建参数传入：要么是 `images/base-pins.json` 中的第三方基础镜像，要么是目录中的父镜像。`apt` 从源日期对应的 Debian 快照安装，因此重建时看到相同的软件源。当某个固定项仍无摘要或父镜像尚未构建时，`parseRecipe` 与 `resolveRecipeInputs` 以 `IMAGE_NOT_PINNED` 失败。
 
@@ -98,7 +98,7 @@ const spec = await ctx.environments.resolve({
 | `env-gui` | `linux/amd64` | 未测量：未在本机构建，没有 amd64 仿真 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 |
 | `env-gpu` | `linux/amd64` | 未测量：未在本机构建，没有 amd64 仿真，本机也没有 GPU | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 不适用 |
 
-固定的摘要为 `env-core` `sha256:c6b655a76f36abaaa1d1b8118559fe589dafe5b62498f574c080de6a9cd7229c` 与 `env-gui` `sha256:d96c684fbd29399b28f438f50c7ddefe66ba50d98778e4d639fe552427f40bde`，均为 `linux/arm64`。对使用占位辅助程序文件的 `env-core` 两次冷启动 `--no-cache` 构建得到相同的镜像摘要；上述摘要包含由源码构建的真实辅助程序，各只构建了一次，其可复现性未经检查。两次运行的 SBOM 字节不同，因为 Syft 记录了创建时间，所以已提交的报告保存其中一次的哈希。`env-gpu` 有配方与基础镜像固定项，但没有报告，因此不在目录中。
+固定的摘要为 `env-core` `sha256:8883d65b5f68b25c47af4634530b57b7295a9885abb337a4e19f797f821ea70e` 与 `env-gui` `sha256:32f026a97de7f0142c404497caaad6582ff7cbe3748b640ce3eb0c919830acf1`，均为 `linux/arm64`。对使用占位辅助程序文件的 `env-core` 两次冷启动 `--no-cache` 构建得到相同的镜像摘要；上述摘要包含由源码构建的真实辅助程序，各只构建了一次，其可复现性未经检查。两次运行的 SBOM 字节不同，因为 Syft 记录了创建时间，所以已提交的报告保存其中一次的哈希。`env-gpu` 有配方与基础镜像固定项，但没有报告，因此不在目录中。上文的体积、启动、空闲内存与辅助程序就绪数据，测自中继获得隧道模式之前固定的镜像；该模式只改动一个脚本（`egress-relay.mjs`，约 17 KiB），不增加镜像层。
 
 <a id="further-exploration"></a>
 ## 延伸阅读

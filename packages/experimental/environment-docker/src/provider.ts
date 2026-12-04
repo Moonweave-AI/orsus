@@ -29,12 +29,13 @@ import {
 } from '@moonweaveai/dsh-remote-helper'
 import { withEngineStreams } from './admin-only.ts'
 import { MIN_API_MINOR } from './config.ts'
-import { containerBody, effectiveVolumes, ENVIRONMENT_LABEL, environmentIdOf, labelsOf, namesOf, volumeLabelsOf, volumeNameOf } from './containers.ts'
+import { containerBody, effectiveVolumes, ENVIRONMENT_LABEL, environmentIdOf, labelsOf, namesOf, tunnelRelayCommand, volumeLabelsOf, volumeNameOf } from './containers.ts'
 import { EngineClient } from './engine.ts'
-import { EngineError } from './errors.ts'
+import { EngineError, TunnelError } from './errors.ts'
 import { describeEngine, engineLabel } from './runtime.ts'
 import { prepareSocketDirectory, removeSocketDirectory, socketDirectoryOf } from './socket-directory.ts'
-import type { DockerSpec, EgressAttachment, EgressRequest, EgressSeam, EgressSource, EngineDescription, OwnedObjects } from './types.ts'
+import { EgressTunnelLease } from './tunnel.ts'
+import type { DockerSpec, EgressAttachment, EgressRelay, EgressRequest, EgressSeam, EgressSource, EngineDescription, OwnedObjects } from './types.ts'
 
 const MIB = 1024 * 1024
 /** Environment of every helper process the provider starts in a container. */
@@ -78,6 +79,12 @@ interface DockerInstance {
   reattachAbort: AbortController | undefined
   /** Why the last re-attachment failed and stopped the container; cleared by the next successful attachment. */
   egressFailure: unknown
+  /** Egress relay exec of an `admin-only` environment, from the first start or connect until the container stops. */
+  tunnel: EgressTunnelLease | undefined
+  /** Tunnel start in flight; shared by every caller and owned by the instance. */
+  tunnelOpening: Promise<void> | undefined
+  /** Cancels `tunnelOpening` and the tunnel's restarts when the instance is released. */
+  tunnelAbort: AbortController | undefined
   helper: HelperConnection | undefined
   /** Handshake in flight; shared by every caller and owned by the instance, never by one caller's signal. */
   opening: Promise<HelperConnection> | undefined
@@ -621,6 +628,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   private async reattachEgress(instance: DockerInstance, signal: AbortSignal): Promise<void> {
     try {
       await this.attachEgress(instance, signal)
+      // A hydrated running container lost its relay exec with the previous process.
+      const state = instance.running ? await this.engine.inspectContainer(instance.name, signal) : undefined
+      if (state?.running === true) await this.ensureTunnel(instance, signal)
     } catch (error: unknown) {
       if (signal.aborted || this.disposed || instance.removed) return
       instance.egressFailure = error
@@ -633,7 +643,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
 
   private egressUnavailable(instance: DockerInstance): EnvironmentError {
     return new EnvironmentError(
-      `Docker environment instance '${instance.name}' was stopped because its egress could not be re-attached after a restart; start it again once the egress service is available.`,
+      instance.egressFailure instanceof TunnelError
+        ? `Docker environment instance '${instance.name}' was stopped because its egress relay ended and could not be restarted; start it again.`
+        : `Docker environment instance '${instance.name}' was stopped because its egress could not be re-attached after a restart; start it again once the egress service is available.`,
       'ENVIRONMENT_PROVIDER_UNAVAILABLE',
       { environmentId: instance.id, provider: this.kind, cause: instance.egressFailure },
     )
@@ -651,7 +663,57 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       )
     }
     if (!state.running) await this.startWithGpus(instance, signal)
+    await this.ensureTunnel(instance, signal)
     instance.running = true
+    instance.egressFailure = undefined
+  }
+
+  /**
+   * Start the egress relay exec of an `admin-only` environment once per container run, and wait until it is ready.
+   * A start that fails is reported to every caller waiting on it and leaves no relay behind.
+   */
+  private async ensureTunnel(instance: DockerInstance, signal: AbortSignal | undefined): Promise<void> {
+    const relays = instance.egress?.relays ?? []
+    if (this.docker.dataStreams !== 'admin-only' || relays.length === 0 || instance.tunnel !== undefined) return
+    instance.tunnelOpening ??= this.openTunnel(instance, relays).finally(() => { instance.tunnelOpening = undefined })
+    await waitUnlessAborted(instance.tunnelOpening, signal)
+  }
+
+  private async openTunnel(instance: DockerInstance, relays: readonly EgressRelay[]): Promise<void> {
+    const abort = new AbortController()
+    instance.tunnelAbort = abort
+    const command = tunnelRelayCommand(this.docker, relays)
+    try {
+      instance.tunnel = await EgressTunnelLease.open({
+        openExec: signal => this.engine.openExecSession(instance.name, command, { env: HELPER_ENV }, signal),
+        routes: relays.map(relay => relay.socket),
+        // Read at every connection, so a re-attached egress service takes effect without restarting the relay.
+        connect: (socket) => {
+          if (instance.egress === undefined) throw new TunnelError('lost')
+          return instance.egress.connect(socket)
+        },
+        maxStreams: this.docker.egressTunnelMaxStreams,
+        windowBytes: this.docker.egressTunnelWindowBytes,
+        readyTimeoutMs: this.docker.requestTimeoutMs,
+        restarts: this.docker.egressTunnelRestarts,
+        restartDelayMs: this.docker.egressTunnelRestartDelayMs,
+        onFailure: (error) => { this.tunnelLost(instance, error) },
+      }, abort.signal)
+    } catch (error: unknown) {
+      if (abort.signal.aborted) throw this.releasedWhileOpening(instance)
+      throw new EnvironmentError(
+        `Docker environment instance '${instance.name}' could not start its egress relay: ${String(error)}`,
+        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+        { environmentId: instance.id, provider: this.kind, cause: error },
+      )
+    }
+  }
+
+  /** The relay exec ended and could not be restarted: stop the environment instead of leaving it without egress. */
+  private tunnelLost(instance: DockerInstance, error: TunnelError): void {
+    instance.egressFailure = error
+    // A stop that fails leaves the container as the Engine has it; `egressFailure` already reports the cause to `connect()`.
+    void Promise.allSettled([this.halt(instance)])
   }
 
   /** Start the container; an Engine refusal of a GPU environment becomes an error that says how to fix the GPU setup. */
@@ -672,9 +734,16 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   /** Close handles, cancel pending re-attachment and helper session, then stop the container even when release failed. */
   private async halt(instance: DockerInstance): Promise<void> {
     instance.running = false
+    // Closing the relay first stops its restarts, so a lost relay cannot report into an instance that is already stopping.
+    const tunnel = instance.tunnel
+    instance.tunnel = undefined
+    const tunnelClosed = Promise.allSettled([tunnel?.close()])
     for (const close of [...instance.connections]) close()
     instance.openAbort?.abort(new Error('Docker environment instance was released.'))
     await this.cancelReattach(instance)
+    instance.tunnelAbort?.abort(new Error('Docker environment instance was released.'))
+    await instance.tunnelOpening?.then(undefined, () => undefined)
+    await tunnelClosed
     // A cancelled or failed open already reported its error to the callers waiting on it.
     if (instance.opening !== undefined) await instance.opening.then(undefined, () => undefined)
     const helper = instance.helper
@@ -780,7 +849,8 @@ function unavailable(reason: string): ProbeResult {
 function newInstance(id: EnvironmentId, name: string, spec: EnvironmentSpec, running: boolean): DockerInstance {
   return {
     id, name, spec, running, removed: false, egress: undefined, reattach: undefined, reattachAbort: undefined,
-    egressFailure: undefined, helper: undefined, opening: undefined, openAbort: undefined, connections: new Set(),
+    egressFailure: undefined, tunnel: undefined, tunnelOpening: undefined, tunnelAbort: undefined, helper: undefined,
+    opening: undefined, openAbort: undefined, connections: new Set(),
   }
 }
 

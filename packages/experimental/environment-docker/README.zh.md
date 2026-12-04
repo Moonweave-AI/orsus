@@ -48,7 +48,11 @@ kind: "package-reference"
 | `workspacePath` | `/workspace` | 工作目录及上报的工作区路径。 |
 | `workspaceVolume`、`workspaceVolumePath` | `true`、`/workspace` | 在 `workspaceVolumePath` 挂载一个默认命名卷，使工作区在只读根文件系统之上可写。针对该挂载路径或名为 `workspace-default` 的请求卷会取代它。该卷与环境的其他对象使用同样的标签，挂起时保留，随环境删除（`keepVolumes` 时除外）。`workspaceVolumePath` 必须是规范化的绝对路径，且不在辅助进程保留目录内。 |
 | `helperPath`、`helperIntegrityPath` | `/opt/cantilune/helper`、`/opt/cantilune/helper.sha256` | 镜像内的辅助程序及保存其 SHA-256 的文件。 |
-| `relayCommand` | `['node', '/opt/cantilune/egress-relay.mjs']` | 挂载出站接入时容器第一个进程的程序与参数；提供方为每个中继追加一条 `<kind>:<port>=<socket>` 路由。镜像必须提供它。 |
+| `relayCommand` | `['node', '/opt/cantilune/egress-relay.mjs']` | 出站中继的程序与参数；提供方为每个中继追加一条 `<kind>:<port>=<socket>` 路由。`sockets` 下它是容器的第一个进程；`admin-only` 下它在 Engine exec 中运行，路由之前带 `--tunnel --max-streams=<n> --window=<bytes>`。镜像必须提供它。 |
+| `egressTunnelMaxStreams` | `64` | 仅 `admin-only`：一个环境的出站隧道的并发连接数，1 到 4096；中继拒绝更多连接。 |
+| `egressTunnelWindowBytes` | `65536` | 仅 `admin-only`：每条隧道连接每个方向可未确认的数据字节数，16384 到 16 MiB；它限定每条连接缓冲的字节数。 |
+| `egressTunnelRestarts` | `3` | 仅 `admin-only`：出站中继的 exec 结束后的重启次数，以及其首次启动的重试次数，0 到 100。全部重启都失败时环境停止，`connect()` 以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败。 |
+| `egressTunnelRestartDelayMs` | `1000` | 仅 `admin-only`：每次中继重启或重试之前的停顿，1 毫秒到 2147483647 毫秒。 |
 | `rootlessDaemon` | `any` | `require` 使探测拒绝以 root 运行的守护进程。 |
 | `runtimeClass` | `''` | OCI 运行时，例如 `runsc`（gVisor）或 `kata`；为空时选用 Engine 默认值。Engine 缺少它时探测失败。 |
 | `platform` | `''` | 拉取与创建所用的 `linux/amd64` 或 `linux/arm64`；为空时选用 Engine 自身的平台。 |
@@ -91,15 +95,17 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 <details>
 <summary>实现内部机制——点击展开</summary>
 
-**隔离默认值。** 每个容器创建时都带有 `Privileged: false`、使用用户自定义内部网络而非宿主网络、`CapDrop: ['ALL']`、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置（绝不使用 `unconfined`）、只读根文件系统、私有 IPC、init 进程、进程数上限，以及来自规格的内存（无 swap）与 CPU 限制。可写空间只有规格中的具名卷、默认工作区卷和配置的 tmpfs 挂载。挂载的 Host 路径是位于 `/run/cantilune-helper` 的每环境辅助程序套接字目录，以及仅在挂载出站接入时以只读方式挂载的出站服务每环境套接字目录；`socketRoot` 以 `0700` 模式创建并经 `lstat` 校验（非符号链接、归 Host 有效 UID 所有、其他用户不可访问），每个环境辅助目录同样在设为可写前校验为归 Host 有效 UID 所有的非符号链接目录，使映射后的无 root 用户能创建套接字，同时经由根目录仍不可被他人访问。
+**隔离默认值。** 每个容器创建时都带有 `Privileged: false`、使用用户自定义内部网络而非宿主网络、`CapDrop: ['ALL']`、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置（绝不使用 `unconfined`）、只读根文件系统、私有 IPC、init 进程、进程数上限，以及来自规格的内存（无 swap）与 CPU 限制。可写空间只有规格中的具名卷、默认工作区卷和配置的 tmpfs 挂载。挂载的 Host 路径是位于 `/run/cantilune-helper` 的每环境辅助程序套接字目录，以及仅在 `sockets` 模式挂载出站接入时以只读方式挂载的出站服务每环境套接字目录；`socketRoot` 以 `0700` 模式创建并经 `lstat` 校验（非符号链接、归 Host 有效 UID 所有、其他用户不可访问），每个环境辅助目录同样在设为可写前校验为归 Host 有效 UID 所有的非符号链接目录，使映射后的无 root 用户能创建套接字，同时经由根目录仍不可被他人访问。
 
 **网络。** 每个环境拥有一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。出站服务通过 `EgressSeam` 接入：创建或重建容器时，它收到网络名称与规格中的策略，返回要添加的环境变量、hosts 条目、挂载与中继，以及一个释放句柄。接入点取自 `createEnvironmentDockerPlugin` 的 `egress` 选项，否则取自已挂载 `@moonweaveai/dsh-experimental-environment-egress` 时的 `ctx.egress` 服务（每次接入时读取，因此与挂载顺序无关）。`network.posture` 不是 `disabled` 却没有接入点时，`create()` 与 `reconfigure()` 会在任何 Engine 对象变化之前以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；容器绝不会在出站开放或缺失的情况下运行。接入失败（包括 `EGRESS_UPSTREAM_ERROR`）同样使创建失败。Host 与网桥上不存在任何出站监听器。
 
-**出站中继。** 出站服务只在每环境目录中的 Unix 套接字上监听，提供方以只读方式将该目录绑定挂载进容器。带出站接入的容器的 `Cmd` 为 `relayCommand` 加每个中继一个路由参数（`tcp:<port>=<socket>` 或 `dns:<port>=<socket>`），因此中继作为 init 进程之下的第一个进程运行，监听容器自己的 `127.0.0.1` 并转发到套接字；`HTTP_PROXY`、`HTTPS_PROXY`、`CANTILUNE_DNS_SERVER` 与网关 hosts 条目都指向该环回地址。中继是 `env-core` 镜像中的 `egress-relay.mjs`，该镜像没有 `socat`。由于绑定挂载为只读（`readOnly: true`），容器进程可以连接 `0666` 套接字，而即使容器与 Host UID 相同，内核也会拒绝 `unlink`、`symlink` 或 `rename`，每个容器也只会拿到自己的目录。
+**出站中继。** 出站服务只在每环境目录中的 Unix 套接字上监听，提供方以只读方式将该目录绑定挂载进容器。带出站接入的容器的 `Cmd` 为 `relayCommand` 加每个中继一个路由参数（`tcp:<port>=<socket>` 或 `dns:<port>=<socket>`），因此中继作为 init 进程之下的第一个进程运行，监听容器自己的 `127.0.0.1` 并转发到套接字；`HTTP_PROXY`、`HTTPS_PROXY`、`CANTILUNE_DNS_SERVER` 与网关 hosts 条目都指向该环回地址。中继是 `env-core` 镜像中的 `egress-relay.mjs`，该镜像没有 `socat`。由于绑定挂载为只读（`readOnly: true`），容器进程可以连接 `0666` 套接字，而即使容器与 Host UID 相同，内核也会拒绝 `unlink`、`symlink` 或 `rename`，每个容器也只会拿到自己的目录。该路径是 `sockets` 模式；`admin-only` 使用下面的隧道。
 
-**重启。** 当出站接入点已挂载时，`hydrate()` 在后台为每个姿态不是 `disabled` 的已恢复环境重新接入出站服务；若 `ctx.egress` 尚未挂载（例如 `environment-egress` 仍在异步启动），则不会提前停止运行中的容器，并在 `ctx.egress` 挂载后自动接入（或在 `start()`/`connect()` 时惰性接入，仅在使用时出站确实缺席才以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 显式失败）。被挂载的目录在 Host 重启后依然存在，因此仍在运行的容器无需重建即可使用新的接入。已停止的容器只在其接入存在之后才启动，因为 Engine 在启动时才解析绑定挂载源。若已挂载的出站服务接入失败，提供方会停止容器并保持停止，`connect()` 以带原因的 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；下一次 `start()`（或恢复中的 `connect()`）会重试接入并恢复 `running`。`stop()`、`reconfigure()`、`remove()` 与 `dispose()` 都会中止并等待进行中的重新接入，并释放落到已移除或已释放实例上的接入。同一进程内 `ctx.egress` 卸载后再次挂载时，提供方会丢弃过期的接入，并把每个姿态不是 `disabled` 的实例重新接入新服务。
+**出站隧道。** `dataStreams: admin-only` 下，容器不挂载出站目录并保留镜像自己的命令，因为虚拟机 Engine（Colima、Docker Desktop、OrbStack）中的容器无法连接绑定挂载上的 Host Unix 套接字。容器运行且其接入存在后，`start()` 与 `connect()` 在每次容器运行中通过一个 Engine exec 运行 `relayCommand --tunnel --max-streams=<n> --window=<bytes> <routes>`，并最多等待 `requestTimeoutMs` 以收到它的 `READY` 帧。中继监听相同的环回端口，它接受的每个连接成为 exec 的 stdin 与 stdout 上带帧协议的一条子流：9 字节头（类型、流 id、载荷长度）加至多 16 KiB 的载荷，帧类型有 `OPEN`（路由序号）、`DATA`、`END`（半关闭）、`RESET`、`WINDOW`（额度）与 `READY`。每条子流每个方向有 `egressTunnelWindowBytes` 的额度，同时至多运行 `egressTunnelMaxStreams` 条，因此缓冲区有界。Host 用接入的 `connect(socket)` 应答 `OPEN`，它与 Unix 套接字中继一样打开到代理、网关或 DNS 套接字的连接，因此策略、审计、凭据注入与污染保持不变；每次 `OPEN` 都读取当前接入，因此重新接入的出站服务无需重启中继即可生效。违反协议的帧会结束隧道。exec 结束时，隧道在 `egressTunnelRestartDelayMs` 之后重启，最多 `egressTunnelRestarts` 次；全部重启都失败时，提供方停止容器，`connect()` 以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败，其原因是种类为 `lost` 的 `TunnelError`。隧道失败不包含 Host 路径与 Engine 文本。`stop()`、`remove()` 与 `dispose()` 会关闭隧道。
 
-**基于 Engine 的出站用例。** `tests/egress-adversarial.e2e.ts` 通过容器内中继，在真实容器中运行密钥、HTTPS 拒绝、即时放宽、污染切换与抓取页面注入用例；Host 名称解析到回环服务器，因此没有流量离开本机。没有 Engine 套接字响应或未设置 `DSH_ENV_IMAGE` 时会跳过，`tests/egress-host.spec.ts` 在没有 Engine 的情况下覆盖其 Host 侧。
+**重启。** 当出站接入点已挂载时，`hydrate()` 在后台为每个姿态不是 `disabled` 的已恢复环境重新接入出站服务；若 `ctx.egress` 尚未挂载（例如 `environment-egress` 仍在异步启动），则不会提前停止运行中的容器，并在 `ctx.egress` 挂载后自动接入（或在 `start()`/`connect()` 时惰性接入，仅在使用时出站确实缺席才以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 显式失败）。被挂载的目录在 Host 重启后依然存在，因此仍在运行的容器无需重建即可使用新的接入；`admin-only` 模式下中继 exec 随 Host 进程结束，因此接入存在后由提供方启动新的 exec。已停止的容器只在其接入存在之后才启动，因为 Engine 在启动时才解析绑定挂载源。若已挂载的出站服务接入失败，提供方会停止容器并保持停止，`connect()` 以带原因的 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；下一次 `start()`（或恢复中的 `connect()`）会重试接入并恢复 `running`。`stop()`、`reconfigure()`、`remove()` 与 `dispose()` 都会中止并等待进行中的重新接入，并释放落到已移除或已释放实例上的接入。同一进程内 `ctx.egress` 卸载后再次挂载时，提供方会丢弃过期的接入，并把每个姿态不是 `disabled` 的实例重新接入新服务。
+
+**基于 Engine 的出站用例。** `tests/egress-adversarial.e2e.ts` 通过容器内中继，在真实容器中运行密钥、HTTPS 拒绝、即时放宽、污染切换与抓取页面注入用例；Host 名称解析到回环服务器，因此没有流量离开本机；在 Colima、Docker Desktop 与 OrbStack 上这些用例通过隧道运行，在 Linux Engine 的 `sockets` 模式下通过挂载的套接字运行。没有 Engine 套接字响应或未设置 `DSH_ENV_IMAGE` 时会跳过，`tests/egress-host.spec.ts` 在没有 Engine 的情况下覆盖其 Host 侧。
 
 **名称与卷。** 容器、网络与卷的名称由环境 id 派生（`<prefix>-<id>`、`<prefix>-net-<id>`、`<prefix>-vol-<id>-<name>`），并带有 `cantilune.prefix` 与 `cantilune.environment` 标签，因此无需保存状态即可移除。默认工作区卷名为 `<prefix>-vol-<id>-workspace-default`。卷只属于一个环境；以 `keepVolumes` 保留的卷以该名称留在 Engine 中。`scope: 'owner'` 的卷（名称已带有环境服务追加的所有者后缀）命名为 `<prefix>-ovol-<name>` 且只带前缀标签，因此同一所有者的全部环境挂载同一个 Engine 卷；移除环境或创建失败都不会删除它。
 
@@ -147,7 +153,8 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 - **丢失的辅助程序会话不会被修复。** 辅助程序崩溃后请求持续失败，直到环境被挂起并重新租用；Engine API 没有 exec 终止操作，因此忽略 stdin EOF 的辅助程序会运行到其容器停止。
 - **镜像完整性依赖镜像本身。** 预期的辅助程序摘要读取自只读镜像根，非 root 用户无法修改；它并不证明镜像由可信配方构建。
 - **不支持私有注册表。** 拉取不发送注册表凭据；请先把私有镜像加载进 Engine，并设置 `pull: never`。
-- **出站配置变更需要新容器。** 中继端口、`relayCommand` 与出站 `socketRoot` 在容器创建时固定；修改它们不会影响已有容器。
+- **隧道需要中继带隧道模式的镜像。** `admin-only` 运行 `egress-relay.mjs --tunnel`；该模式出现之前构建的镜像（较旧的 `env-core`）会使 `start()` 以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败。同一环境的所有连接共用一个 exec 的 stdio，因此吞吐量取决于一个 Engine exec 能承载的量。
+- **出站配置变更需要新容器。** `sockets` 模式下，中继端口、`relayCommand` 与出站 `socketRoot` 在容器创建时固定。`admin-only` 模式下，端口或 `relayCommand` 的变更在下一次中继启动，也就是下一次容器启动时生效。
 - **`reconfigure()` 失败会留下没有容器的环境。** 旧容器在创建新容器之前被移除，因此请销毁该环境后重新创建。
 
 <a id="dev-note"></a>

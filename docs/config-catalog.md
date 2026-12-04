@@ -2124,7 +2124,7 @@ export type AppleContainerTransportPreference = 'auto' | 'vsock' | 'exec-stdio'
 ## `@moonweaveai/dsh-experimental-environment-docker`
 
 - `inject`: `environments`
-- `source`: [`packages/experimental/environment-docker/src/config.ts:21`](../packages/experimental/environment-docker/src/config.ts)
+- `source`: [`packages/experimental/environment-docker/src/config.ts:22`](../packages/experimental/environment-docker/src/config.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment-docker`. */
@@ -2150,8 +2150,24 @@ export interface Config {
    * longest helper socket path stays under the Unix limit (107 bytes on Linux, 103 on macOS); a VM Engine must share it.
    */
   socketRoot: string
-  /** Command that starts the in-image egress relay as the container's first process; the relay routes are appended as arguments. */
+  /**
+   * Command that starts the in-image egress relay; the relay routes are appended as arguments. With `dataStreams: sockets` it
+   * is the container's first process and reaches the Host's egress sockets through a bind mount. With `admin-only` it runs
+   * in an Engine exec with `--tunnel --max-streams=<n> --window=<bytes>` before the routes and reaches the Host through
+   * the exec's stdio.
+   */
   relayCommand: string[]
+  /** Maximum concurrent connections of one environment's egress tunnel (`admin-only` only); further connections are reset. */
+  egressTunnelMaxStreams: number
+  /** Bytes of data each side may have outstanding per tunnel connection (`admin-only` only); at least 16384. */
+  egressTunnelWindowBytes: number
+  /**
+   * Restarts of an egress relay whose exec ended, one per `egressTunnelRestartDelayMs`, before the environment stops with a
+   * typed failure; also the retries of its first start.
+   */
+  egressTunnelRestarts: number
+  /** Pause in milliseconds before each egress relay restart. */
+  egressTunnelRestartDelayMs: number
   /** Non-root user (and optional group) the helper and tools run as. */
   user: string
   /** In-container workspace path. */

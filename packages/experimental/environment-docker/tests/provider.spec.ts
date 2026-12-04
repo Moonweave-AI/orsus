@@ -68,6 +68,7 @@ function fakeEgress(overrides: FakeEgressOverrides = {}): FakeEgress {
           env: overrides.env ?? { HTTPS_PROXY: 'http://127.0.0.1:3128' },
           extraHosts: ['gateway.cantilune.internal:127.0.0.1'],
           mounts: overrides.mounts ?? [{ source: '/host/egress/abc', target: '/run/cantilune-egress', readOnly: true }],
+          connect: () => { throw new Error('unused') },
           relays: overrides.relays ?? [
             { kind: 'tcp', port: 3128, socket: '/run/cantilune-egress/p.sock' },
             { kind: 'dns', port: 5353, socket: '/run/cantilune-egress/d.sock' },

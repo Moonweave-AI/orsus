@@ -4,6 +4,7 @@
  * @module @moonweaveai/dsh-experimental-environment-docker/types
  */
 
+import type { Duplex } from 'node:stream'
 import type { EgressPolicyRef, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 
 /** Platforms the Engine can be asked to pull and run. */
@@ -42,8 +43,19 @@ export interface DockerSpec {
   readonly socketRoot: string
   /** Whether `socketRoot` is the default under the Host home directory, which load creates when absent. */
   readonly socketRootIsDefault: boolean
-  /** Command that starts the egress relay as the container's first process; the relay routes are appended as arguments. */
+  /**
+   * Command that starts the egress relay; the relay routes are appended as arguments. The container's first process with
+   * `sockets`, an exec in tunnel mode with `admin-only`.
+   */
   readonly relayCommand: readonly string[]
+  /** Maximum concurrent connections of one environment's egress tunnel. */
+  readonly egressTunnelMaxStreams: number
+  /** Bytes of data each side may have outstanding per tunnel connection. */
+  readonly egressTunnelWindowBytes: number
+  /** Restarts of an egress relay whose exec ended before the environment stops with a typed failure. */
+  readonly egressTunnelRestarts: number
+  /** Pause in milliseconds before each egress relay restart. */
+  readonly egressTunnelRestartDelayMs: number
   /** User and optional group the helper and tools run as; never root. */
   readonly user: string
   /** Absolute in-container working directory reported as the environment workspace. */
@@ -149,7 +161,7 @@ export interface OwnedObjects {
   readonly volumes: readonly string[]
 }
 
-/** Bind mount an egress attachment adds to the container. */
+/** Bind mount an egress attachment adds to the container; the provider omits it with `dataStreams: admin-only`. */
 export interface EgressMount {
   /** Absolute Host path. */
   readonly source: string
@@ -191,8 +203,15 @@ export interface EgressAttachment {
   readonly extraHosts: readonly string[]
   /** Bind mounts added to the container, for example the directory of the egress Unix sockets. */
   readonly mounts: readonly EgressMount[]
-  /** Loopback forwards the container runs as its first process; the provider passes them to the relay. */
+  /** Loopback forwards the container runs; the provider passes them to the relay, as its first process or as a tunnel exec. */
   readonly relays: readonly EgressRelay[]
+  /**
+   * Open the Host side of one relay connection, exactly as a connection to the route's Unix socket would arrive.
+   * @param socket - in-container socket path of a relay; any other path is refused.
+   * @returns a half-open-capable connection to the egress listener serving that route.
+   * @throws EgressError `EGRESS_INPUT_INVALID` for an unknown path, `EGRESS_CLOSED` once the attachment was released.
+   */
+  connect(socket: string): Duplex
   /**
    * Detach the network from the gateway.
    * @returns resolution once the gateway no longer routes for the network.
