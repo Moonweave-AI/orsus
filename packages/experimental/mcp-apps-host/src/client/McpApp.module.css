@@ -1,0 +1,4 @@
+.root { display: flex; flex-direction: column; gap: 6px; max-width: 100%; margin-block: 8px; }
+.title { color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frame { box-sizing: border-box; display: block; width: 100%; min-height: 80px; max-height: 1000px; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-layer-1); color-scheme: normal; }
+.status { display: flex; align-items: center; gap: 8px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }

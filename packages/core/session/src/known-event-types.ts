@@ -46,6 +46,8 @@ export const KNOWN_SESSION_EVENT_TYPES: ReadonlySet<string> = new Set([
   'job/settled',
   'llm/retry',
   'llm/retry-started',
+  'mcp-apps/call',
+  'mcp-apps/resource',
   'model/selection',
   'page/used',
   'permission/preset',
