@@ -1,7 +1,7 @@
 /** One-shot commands: output bounds, timeouts, and failure reporting. */
 import { describe, expect, it } from 'vitest'
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import { runChecked, runCommand, sleep, type CommandLimits } from '../src/commands.ts'
+import { runChecked, runCommand, type CommandLimits } from '../src/commands.ts'
 import { fakeWorld } from './support/fake-world.ts'
 
 const limits: CommandLimits = { timeoutMs: 100, maxOutputBytes: 8, graceMs: 10 }
@@ -66,18 +66,5 @@ describe('runChecked', () => {
     expect((await runChecked(world.world.subprocess, '/work', ['good'], {}, limits, clock, never)).stdout.toString()).toBe('ok')
     await expect(runChecked(world.world.subprocess, '/work', ['bad'], {}, limits, clock, never)).rejects.toThrow('bad failed with exit code 1: nope')
     await expect(runChecked(world.world.subprocess, '/work', ['quiet'], {}, limits, clock, never)).rejects.toThrow('quiet failed with exit code 4')
-  })
-})
-
-describe('sleep', () => {
-  it('resolves after the delay and rejects with the reason when cancelled first', async () => {
-    const clock = createFakeClock(new Date(0))
-    const done = sleep(clock, 100, never)
-    await clock.advance(100)
-    await done
-    const abort = new AbortController()
-    const waiting = sleep(clock, 100, abort.signal)
-    abort.abort(new Error('stop waiting'))
-    await expect(waiting).rejects.toThrow('stop waiting')
   })
 })

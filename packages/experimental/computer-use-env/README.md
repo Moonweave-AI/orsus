@@ -82,8 +82,9 @@ Adds one prompt section of about 500 words, replacing the macOS provider section
 
 The section and tool schema are fixed for a configuration, so they extend the stable prefix once and keep later turns reusable.
 
-<a id="known-limitations-and-deferred-work"></a>
 ## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
 
 - **One provider slot.** `ctx.computerUse` accepts one provider; a deployment cannot mount this package and a macOS provider together.
 - **Needs the desktop image.** The environment image must contain the display, session, VNC, AT-SPI, input, and screenshot programs named in the configuration; the `env-gui` Dockerfile has Xvfb, x11vnc, and LibreOffice but not XFCE, `xdotool`, ImageMagick, AT-SPI bindings, or `gtk-launch` yet.

@@ -42,9 +42,6 @@
       "path": "../../ssh/remote-helper"
     },
     {
-      "path": "../../ssh/subprocess-remote-helper"
-    },
-    {
       "path": "../../subprocess/subprocess"
     },
     {

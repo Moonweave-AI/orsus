@@ -5,9 +5,12 @@ import type { Clock } from '@moonweaveai/dsh-util-time'
 import { CuaCoordinates } from '@moonweaveai/dsh-cua/src/coordinates.ts'
 import { Request, StateResult, WindowsResult } from '@moonweaveai/dsh-cua/protocol'
 import type { CuaAppHandle, CuaOperation } from '@moonweaveai/dsh-cua/api'
+import type { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
 import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import type { ResolvedConfig } from './config.ts'
 import type { DesktopPool } from './desktop.ts'
+import { ComputerEnvironmentError } from './errors.ts'
 import { AgentOperations } from './operations.ts'
 
 /** Where an Agent's desktop runs. */
@@ -16,6 +19,29 @@ export interface DesktopPlacement {
   readonly environmentId: EnvironmentId
   /** Working directory inside it. */
   readonly workspace: string
+}
+
+/**
+ * Resolve where an Agent's desktop runs.
+ * @param bindings - the environment binding service.
+ * @param agent - the Agent whose binding is read.
+ * @returns the bound environment and workspace.
+ * @throws ComputerEnvironmentError `COMPUTER_ENV_NOT_BOUND` without a binding, `COMPUTER_ENV_UNSUPPORTED` for the Host's own world.
+ */
+export function placementOf(bindings: Context['environmentBindings'], agent: Agent): DesktopPlacement {
+  const binding = bindings.current(agent)
+  if (binding === undefined) {
+    throw new ComputerEnvironmentError(
+      `Agent ${agent.id} is not bound to an environment; bind it before it uses the desktop (the /environment command or a charter environment section).`,
+      'COMPUTER_ENV_NOT_BOUND',
+    )
+  }
+  if (binding.data.isolation === 'same-world') {
+    throw new ComputerEnvironmentError(
+      'Computer use runs only inside an isolated environment; the Agent is bound to the Host environment.', 'COMPUTER_ENV_UNSUPPORTED',
+    )
+  }
+  return { environmentId: binding.data.environmentId, workspace: binding.data.workspacePath }
 }
 
 /** Collaborators of one {@link AgentDesktopSession}. */

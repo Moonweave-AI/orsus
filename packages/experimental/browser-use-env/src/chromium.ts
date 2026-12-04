@@ -34,6 +34,21 @@ export interface BrowserVersion {
 
 const MAX_DIAGNOSTIC_CHARS = 200
 
+/**
+ * Wait on a clock.
+ * @param clock - clock owning the timer.
+ * @param ms - milliseconds to wait.
+ * @param signal - cancels the wait.
+ * @returns resolution after the wait; rejects with the signal's reason when cancelled first.
+ */
+export function sleep(clock: Clock, ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = clock.setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve() }, ms)
+    const onAbort = (): void => { clock.clearTimeout(timer); reject(signal.reason as Error) }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 function chromiumArgv(config: Readonly<Config>): string[] {
   return [
     config.chromiumCommand,
@@ -143,16 +158,8 @@ export class EnvironmentBrowser {
         if (exitDetail !== undefined) throw fail(exitDetail, error)
         if (clock.now().getTime() >= deadline) throw fail(`no answer within ${config.startTimeoutMs} ms`, error)
       }
-      await EnvironmentBrowser.sleep(clock, config.pollIntervalMs, signal)
+      await sleep(clock, config.pollIntervalMs, signal)
     }
-  }
-
-  private static sleep(clock: Clock, ms: number, signal: AbortSignal): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const timer = clock.setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve() }, ms)
-      const onAbort = (): void => { clock.clearTimeout(timer); reject(signal.reason as Error) }
-      signal.addEventListener('abort', onAbort, { once: true })
-    })
   }
 
   /**

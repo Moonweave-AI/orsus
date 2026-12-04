@@ -10487,9 +10487,6 @@ importers:
       '@moonweaveai/dsh-subprocess':
         specifier: workspace:*
         version: link:../../subprocess/subprocess
-      '@moonweaveai/dsh-subprocess-remote-helper':
-        specifier: workspace:*
-        version: link:../../ssh/subprocess-remote-helper
       '@moonweaveai/dsh-system-prompt':
         specifier: workspace:*
         version: link:../../core/system-prompt

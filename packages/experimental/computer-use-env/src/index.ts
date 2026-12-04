@@ -11,22 +11,22 @@ import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { admitEncodedImages, type ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
 import { ComputerUseProviderName } from '@moonweaveai/dsh-computer-use/brand'
-import { Request, NativeScreenshotResult, ScreenshotResult } from '@moonweaveai/dsh-cua/protocol'
+import { Request, NativeScreenshotResult } from '@moonweaveai/dsh-cua/protocol'
 import type { CuaAppHandle, CuaOperation } from '@moonweaveai/dsh-cua/api'
+import { renderResult } from '@moonweaveai/dsh-cua'
 import { NativeError } from '@moonweaveai/dsh-cua/native-client'
 import { leasedWorldOpener } from '@moonweaveai/dsh-experimental-browser-use-env/src/world.ts'
 import type { WorldOpener } from '@moonweaveai/dsh-experimental-browser-use-env'
 import { SessionResources } from '@moonweaveai/dsh-experimental-browser-use-runtime'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import { z } from 'zod'
-import { Config, resolveConfig } from './config.ts'
+import { Config, resolveConfig, type ResolvedConfig } from './config.ts'
 import { DesktopPool } from './desktop.ts'
-import { ComputerEnvironmentError } from './errors.ts'
 import { DESCRIPTION, GUIDANCE } from './guidance.ts'
-import { AgentDesktopSession } from './session.ts'
+import { AgentDesktopSession, placementOf } from './session.ts'
 import type {} from '@moonweaveai/dsh-computer-use'
+import type {} from '@moonweaveai/dsh-llm'
 import type {} from '@moonweaveai/dsh-experimental-environment'
 import type {} from '@moonweaveai/dsh-remote-helper'
 import type {} from '@moonweaveai/dsh-system-prompt'
@@ -77,7 +77,7 @@ export interface ComputerEnvironmentPlugin {
  * @returns Cordis plugin object.
  */
 export function createComputerEnvironmentPlugin(options: ComputerEnvironmentPluginOptions = {}): ComputerEnvironmentPlugin {
-  return { name, inject, Config, apply: (ctx, config) => { start(ctx, config, options) } }
+  return { name, inject, Config, apply: (ctx, config) => { mount(ctx, resolveConfig(config), options) } }
 }
 
 /**
@@ -86,41 +86,19 @@ export function createComputerEnvironmentPlugin(options: ComputerEnvironmentPlug
  * @param config - validated plugin configuration.
  */
 export function apply(ctx: Context, config: Config): void {
-  start(ctx, config, {})
+  mount(ctx, resolveConfig(config), {})
 }
 
-type ScreenshotValue = z.infer<typeof ScreenshotResult> & { attachment: { [K in keyof ImageAttachmentRef]: ImageAttachmentRef[K] } }
-
-function renderResult(args: unknown, value: JsonValue): ContentBlock[] {
-  if ((args as CuaOperation).method !== 'screenshot') return [{ type: 'text', text: JSON.stringify(value) }]
-  const { data: _data, mimeType: _mimeType, attachment, ...metadata } = value as ScreenshotValue
-  return [{ type: 'text', text: JSON.stringify(metadata) }, { type: 'image', attachment }]
-}
-
-function start(ctx: Context, input: Config, options: ComputerEnvironmentPluginOptions): void {
-  const config = resolveConfig(input)
+function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmentPluginOptions): void {
   const clock = options.clock ?? systemClock
   const warn = (message: string, error: unknown): void => { ctx.logger.warn(message, { error }) }
   const pool = new DesktopPool(options.worlds ?? leasedWorldOpener(ctx), config, clock, warn)
   const sessions = new Map<Agent, AgentDesktopSession>()
-  const place = (agent: Agent) => {
-    const binding = ctx.environmentBindings.current(agent)
-    if (binding === undefined) {
-      throw new ComputerEnvironmentError(
-        `Agent ${agent.id} is not bound to an environment; bind it before it uses the desktop (the /environment command or a charter environment section).`,
-        'COMPUTER_ENV_NOT_BOUND',
-      )
-    }
-    if (binding.data.isolation === 'same-world') {
-      throw new ComputerEnvironmentError('Computer use runs only inside an isolated environment; the Agent is bound to the Host environment.', 'COMPUTER_ENV_UNSUPPORTED')
-    }
-    return { environmentId: binding.data.environmentId, workspace: binding.data.workspacePath }
-  }
   const resources = new SessionResources<AgentDesktopSession>(ctx, {
     label: name,
     exclusive: false,
     open(agent) {
-      const session = new AgentDesktopSession({ place: () => place(agent), pool, config, clock })
+      const session = new AgentDesktopSession({ place: () => placementOf(ctx.environmentBindings, agent), pool, config, clock })
       sessions.set(agent, session)
       return Promise.resolve({ value: session, close: () => { sessions.delete(agent); return Promise.resolve() } })
     },

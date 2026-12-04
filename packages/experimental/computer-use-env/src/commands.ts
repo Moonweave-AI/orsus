@@ -95,18 +95,3 @@ export async function runChecked(...args: Parameters<typeof runCommand>): Promis
   }
   return output
 }
-
-/**
- * Wait on a clock.
- * @param clock - clock owning the timer.
- * @param ms - milliseconds to wait.
- * @param signal - cancels the wait.
- * @returns resolution after the wait; rejects with the signal's reason when cancelled first.
- */
-export function sleep(clock: Clock, ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const timer = clock.setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve() }, ms)
-    const onAbort = (): void => { clock.clearTimeout(timer); reject(signal.reason as Error) }
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
-}

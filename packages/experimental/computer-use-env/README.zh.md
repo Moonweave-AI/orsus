@@ -82,8 +82,9 @@ kind: "package-reference"
 
 该提示段和工具模式对一种配置是固定的，因此只一次性延长稳定前缀，后续轮次仍可复用。
 
-<a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与延后工作
+
+<a id="known-limitations-and-deferred-work"></a>
 
 - **只有一个提供方位置。** `ctx.computerUse` 只接受一个提供方；部署不能同时挂载本包和 macOS 提供方。
 - **需要桌面镜像。** 环境镜像必须包含配置中命名的显示、会话、VNC、AT-SPI、输入和截图程序；`env-gui` Dockerfile 目前有 Xvfb、x11vnc 和 LibreOffice，但还没有 XFCE、`xdotool`、ImageMagick、AT-SPI 绑定或 `gtk-launch`。

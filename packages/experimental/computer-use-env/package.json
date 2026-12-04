@@ -44,7 +44,6 @@
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-remote-helper": "workspace:*",
     "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-subprocess-remote-helper": "workspace:*",
     "@moonweaveai/dsh-system-prompt": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*"
   },
@@ -61,7 +60,6 @@
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-remote-helper": "workspace:*",
     "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-subprocess-remote-helper": "workspace:*",
     "@moonweaveai/dsh-system-prompt": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
     "tsdown": "^0.15.0",

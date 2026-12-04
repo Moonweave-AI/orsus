@@ -108,10 +108,16 @@ interface CuaExecution extends ToolExecution {
 }
 
 
-type ScreenshotValue = z.infer<typeof ScreenshotResult> & { attachment: { [K in keyof ImageAttachmentRef]: ImageAttachmentRef[K] } }
+/** Stored-screenshot result as the tool returns it. */
+export type ScreenshotValue = z.infer<typeof ScreenshotResult> & { attachment: { [K in keyof ImageAttachmentRef]: ImageAttachmentRef[K] } }
 
-/** Native values stay available to programs; only metadata and the stored image enter model content. */
-function renderResult(args: unknown, value: JsonValue): ContentBlock[] {
+/**
+ * Native values stay available to programs; only metadata and the stored image enter model content.
+ * @param args - the tool call arguments.
+ * @param value - the JSON result of the call.
+ * @returns the model-visible content blocks.
+ */
+export function renderResult(args: unknown, value: JsonValue): ContentBlock[] {
   if ((args as CuaOperation).method !== 'screenshot') return [{ type: 'text', text: JSON.stringify(value) }]
   const { data: _data, mimeType: _mimeType, attachment, ...metadata } = value as ScreenshotValue
   return [{ type: 'text', text: JSON.stringify(metadata) }, { type: 'image', attachment }]
