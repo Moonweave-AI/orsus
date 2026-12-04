@@ -202,13 +202,37 @@ Still failing (16), each reverted to HEAD and not committed:
 | session/worktree | The workspace comparison finds `.agents/worktrees/` files absent from `workspace.expected`, and the Session predates the secret line and the header rename. |
 | session/subagent-multi | Pinned `sessionFormat`: the rename (`cantilune-v4-flash` to `deepseek-v4-flash` headers), secret line and `effectKind`; the fixture cannot be rewritten and the shared sidecar owner differs. Needs a successor case. |
 
+## Remaining failures (S0-1-snapshots-fix-6)
+
+Replay with `DSH_SNAPSHOT_MAX_CONCURRENCY=3`, keyless: before 18 failed, 235 passed, 2 skipped of 255 (the 16 cases of fix-5 plus `media-comfyui`, whose authored inputs arrived with the S2-6 merge, and the corpus file that rejects its missing sidecars); after 1 failed, 253 passed, 2 skipped of 256 (the successor case `subagent-multi-current` is new). `scripts/session-snapshot-corpus.corpus.ts` and the corpus policy spec pass.
+
+Attribution and classification, per case:
+
+| Case | Cause | Introduced by | Class and action |
+|---|---|---|---|
+| session/chat-direct-delivery, duty-experiment-identity, duty-triage, duty-trigger-framing, resident-episode-extraction, resident-inbox-approval | Child Session headers carry `cwd` (the per-Space resident workspace, `.dsh/workspaces/research` in the fixture), so the `working-directory` projection starts non-null and no `working-directory/change` row is written; the runtime-context text names that directory | "feat(v7): unify invariant window chrome, multi-platform responsiveness, and v7 org/comms/space integration" (`ResidentThreads.create` passes `meta.cwd`, documented in its JSDoc). The `registerAgentDirectory` change is not the cause | Intended; refreshed. The fixture writer tokenized the child header cwd as the run's cwd, which collapsed `.dsh/workspaces/research` into `{{cwd}}`; `tokenizeSessionFixtureCwd` now prefers the run's workspace path when the caller passes it (harness fix with a unit test) |
+| duty-experiment-identity | Trigger trust `verified` becomes `untrusted` for a `feed` source | "fix(duty): assign admission trust by trigger source kind" (README and `trust.ts` list `feed` as untrusted) | Intended; refreshed |
+| chat-direct-delivery | Chat message source gains `trust: untrusted` | "fix(chat): fail closed on unverified chat author trust and tag recalled memory as non-owner input" | Intended; refreshed |
+| resident-inbox-approval | `approval/decided` gains `source` and `by` | "fix(tool-environment): report teardown failures, hide provider text, audit the approving principal" and the approved class | Intended; refreshed |
+| session/headless-credentials | The authored prompt and tool call name `@deepseek-ai/dsh-credentials-local`, the package is `@moonweaveai/dsh-credentials-local`, so `listConfigs` returns no entry | "feat: integrate Cantilune workspace, feeds and messaging" (package rename) | Not a credential default-deny change (that is resident-only). The authored name was updated and the result again lists `include:credentials` as inactive; refreshed |
+| session/mcp-tasks-job | The mock task completes after two 10 ms polls, so the job settles before step 2 starts and a `job/settled` row plus a `tool-jobs` notice appear (deterministic under the current step timing, not a product change) | Case design (added by "test(snapshots): add keyless mcp-tasks-job background collection snapshot") | Fixture fix: the task server completes only 1000 ms after `tools/call`, so `job_output` always waits; the committed Session is unchanged |
+| session/recallable-compaction | `history_recall` `returned` and `totalChars` count the host's real cwd length (1792 on the recording host, 1795 here) | Case design | Harness fix: the case uses the fixed-length cwd of `compaction-recovery`; refreshed (1909 characters, 490 tokens, host independent) |
+| sdk/subagent-spawn-in-process | A delegated child inherits the parent's effective approval policy: `ask` instead of `never`, plus a `permission/preset` row | "feat(v7): unify invariant window chrome, multi-platform responsiveness, and v7 org/comms/space integration" (`captureDelegatedPolicyOverrides` JSDoc and `activation-policy.spec.ts`) | Intended by the code contract; refreshed. No upgrade guide or subsystem page states the new child policy; see below |
+| sdk/account-provider-signout | The shipped provider is `cantilune-account` and the fixture hooks that name; the authored Session named `deepseek-account` | The Cantilune rename | A replay route for `deepseek-account` would bypass the provider whose sign-out abort the case covers, so the authored v4 Session names `cantilune-account` (V3 untouched); refreshed |
+| session/media-comfyui | Authored inputs lacked a request header and sidecars | "test(snapshots): author the media-comfyui session case inputs" | Authored the header rows; refreshed from the override script; sidecars written; no paid call |
+| session/cua-native | `spawn native-helper.mjs EACCES` (the fixture helper was committed mode 644), reported as `NATIVE_IO: Writing a helper request failed` | Fixture | Mode 755; the remaining drift (secret line) refreshed. Not host state |
+| session/feed-mailbox-native-denial | The committed denial depended on a Gmail app password stored on the recording machine; without it `modelAccess` is not protected and the search is `unavailable` | Fixture | The scenario mounts `MemoryCredentials` seeded with a made-up grant; refreshed (secret line, effect kinds, current tool schemas) |
+| session/worktree | The workspace oracle omitted the retained checkout that the worktree service documents under `.agents/worktrees` | Fixture | Oracle lists the pool `.gitignore` and checkout files (force-added because the pool `.gitignore` and the repository ignore rules both match them) |
+| session/subagent-multi | Pinned V0 generation | Pin | Successor `session/subagent-multi-current` (same composition, same script, current-format Sessions written by keyless refresh); the pinned case keeps its V0 files and only its current-writer oracle is refreshed |
+
+Still failing (1):
+
+| Case | Cause | Class |
+|---|---|---|
+| session/subagent-child-question-rejection | The delegated question reaches the UI answerer (tripwire) instead of the `DELEGATED_CALLER` rejection. `UserQuestionService.resolveLiveRoot` now routes a child whose `parentSession` chain reaches a live root to that root (JSDoc and `user-questions.spec.ts` in "feat(v7): unify invariant window chrome, multi-platform responsiveness, and v7 org/comms/space integration"). `tool-ask-user` README lines on `DELEGATED_CALLER` still say a child is rejected | Intended by the code, but the case's premise (rejection) no longer holds and a refresh would commit the tripwire error as expected output. Not refreshed. Needs the owner's confirmation of routing and then a re-authored case (an answering UI) plus README correction |
+
+Open observations: the approval inheritance above changes what a delegated child does without an upgrade guide; and the Python SDK expected outputs were not reviewed for the new child policy.
+
 ## Live cases for the Lead
 
-Rebuilt after fix-5. A keyless refresh fixes every difference a re-record would produce for replayed model output (the recorded responses are the replay script), so the cases below are the only ones where a paid re-record, or an owner decision, is the remaining path. Prices (USD per million tokens, as the Lead stated; no price table exists in the repository): `deepseek-v4-flash` 0.28 cache-miss input, 0.028 cache-hit input, 0.42 output; pro at three times. Costs use the recorded usage plus 10 percent for the longer current prompt.
-
-| Case | Provider and model | Model requests | Est. re-record cost (USD) | Why a re-record |
-|---|---|---|---|---|
-| session/subagent-multi | deepseek-official deepseek-v4-flash | 5 | 0.0005 | pinned `sessionFormat`; a successor case is the only path |
-| sdk/account-provider-signout | deepseek-account deepseek-v4-flash | 1 | 0.0001 | no replay adapter for the account route; alternative is an adapter alias (owner decision) |
-
-Total: 6 requests, about 0.001 USD. The remaining unlisted failures need owner approval of the product change or a host-independent fixture, not a paid recording.
+None. Every remaining difference was fixed keylessly (refresh of the current role, successor case, or fixture and harness setup), so no paid recording is needed. The one failing case needs an owner decision and a re-authored script, not a recording.
