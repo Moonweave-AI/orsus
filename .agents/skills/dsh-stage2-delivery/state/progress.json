@@ -964,6 +964,11 @@
    "date": "2026-12-03",
    "event": "S8-1-fix-3",
    "detail": "built on Antigravity: 848 tests in 11 packages, coverage TOTAL 0; fourth S8-1 re-review started"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "owner-answer",
+   "detail": "scripts registration lines allowed for S1-8, S1-11, S4-1, S8-1 and fixes, S2-7, S5-4, S5-6, S4-7, S4-3, S3-3, S2-4, S3-2; Antigravity paused for credit, fourth taint review moved to a Claude opus subagent"
   }
  ]
 }
