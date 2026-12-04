@@ -123,6 +123,8 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
+**CloudEvents。** `createCloudEventParser({ maxDataBytes })` 把 webhook 投递、频道消息、连接器推送和信息源条目统一为一个 CloudEvents 1.0 信封，以及承载它的 `untrusted` `TriggerEvent`。其 `webhook`、`channel`、`connector`、`feed` 方法是来源适配器调用的入口；`parse(raw, binding)` 校验收到的信封。信封含 `source`（`cantilune:<kind>/<instance>`）、`type`、`subject`、`time`（UTC RFC 3339）、`data`、`trust` 标签和两个扩展：`dedupkey`（`[type, source, id]` 的 JSON）与 `clusterkey`（规范化 `subject` 的哈希，会去掉 URL 片段、跟踪参数并统一参数顺序，用于跨来源聚合同一对象的事件）。触发事件的 `dedupeKey` 即 `dedupkey`，载荷是序列化后的信封。`trust` 标签由来源种类决定，收到的信封中的声明只能降低它；声明的 `dedupkey` 与 `clusterkey` 会被重新计算。信封格式错误、扩展名不是小写字母数字、含 `data_base64`、`data` 不是 JSON、来源不是绑定的实例，或 `data` 超过 `maxDataBytes`，都会抛出带稳定 `code` 的 `CloudEventError`；其消息只写属性名，不含生产方的值。
+
 ### 准入管线阶段
 
 1. **规范化 (Normalize)：** 字段缺失或无效的事件以 `invalid-event` 丢弃。
@@ -138,7 +140,7 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 
 <a id="trigger-framing"></a>
 
-模型以一个写入日志的文本块接收已准入的职责触发消息；私信路由原样排入调用方的消息。前两行是 `[DUTY TRIGGER]` 和 `This message is a trigger delivered to your duty <dutyId> from <origin.source>`，随后是 `trust: <trust>`、`dedupe_key_json` 和 `payload_json`。准入按事件种类和核验身份指定 `<trust>`（webhook、feed、channel、page 内容为 `untrusted`；heartbeat、schedule、space-event 和 automation 最高为 `internal`；`chat` 或 `owner` 条目仅在准入核实品牌化的 `principal` 为有效所有者时为 `verified`，无人类 `principal` 且带已核验未归档同伴 `authorResident` 的 `chat` 条目最高为 `internal`），生产方的声明只能降低它。图像和文件块以 JSON 数据呈现在 payload 中。原生附件需要通过单独的消息投递。
+模型以一个写入日志的文本块接收已准入的职责触发消息；私信路由原样排入调用方的消息。前两行是 `[DUTY TRIGGER]` 和 `This message is a trigger delivered to your duty <dutyId> from <origin.source>`，随后是 `trust: <trust>`、`dedupe_key_json` 和 `payload_json`。准入按事件种类和核验身份指定 `<trust>`（webhook、feed、channel、connector、page 内容为 `untrusted`；heartbeat、schedule、space-event 和 automation 最高为 `internal`；`chat` 或 `owner` 条目仅在准入核实品牌化的 `principal` 为有效所有者时为 `verified`，无人类 `principal` 且带已核验未归档同伴 `authorResident` 的 `chat` 条目最高为 `internal`），生产方的声明只能降低它。图像和文件块以 JSON 数据呈现在 payload 中。原生附件需要通过单独的消息投递。
 
 <a id="further-exploration"></a>
 ## 延伸阅读

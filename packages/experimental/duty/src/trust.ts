@@ -9,7 +9,7 @@ import type { ResidentId, TriggerEvent, TriggerPrincipalId, TriggerTrust } from 
 
 /**
  * Source kinds with an admission trust rule.
- * - `webhook`, `feed`, `channel`, `page`: content written outside the harness.
+ * - `webhook`, `feed`, `channel`, `connector`, `page`: content written outside the harness.
  * - `heartbeat`, `schedule`, `space-event`: events the harness builds itself; capped at `internal`.
  * - `automation`: a rule fired by another event; it passes the originating event's trust at most up to `internal`.
  * - `owner`: items an owner authored; `verified` only when admission verifies `principal` has owner standing.
@@ -17,7 +17,7 @@ import type { ResidentId, TriggerEvent, TriggerPrincipalId, TriggerTrust } from 
  *   verified peer `authorResident` without a human `principal`, and `untrusted` otherwise.
  */
 export type TriggerSourceKind =
-  | 'webhook' | 'feed' | 'channel' | 'page'
+  | 'webhook' | 'feed' | 'channel' | 'connector' | 'page'
   | 'heartbeat' | 'schedule' | 'space-event'
   | 'automation'
   | 'chat' | 'owner'
@@ -47,7 +47,7 @@ export interface AdmissionTrustVerifiers {
 }
 
 const SOURCE_KINDS: ReadonlySet<string> = new Set<TriggerSourceKind>([
-  'webhook', 'feed', 'channel', 'page', 'heartbeat', 'schedule', 'space-event', 'automation', 'chat', 'owner',
+  'webhook', 'feed', 'channel', 'connector', 'page', 'heartbeat', 'schedule', 'space-event', 'automation', 'chat', 'owner',
 ])
 
 function capAtInternal(supplied: TriggerTrust): TriggerTrust {
@@ -69,7 +69,7 @@ export function triggerSourceKindOf(kind: string): TriggerSourceKind | undefined
  * @param supplied - the trust the producer asked for; it can only lower the result, never raise it.
  * @param principal - branded human principal id when a human authored the item.
  * @param verifiers - admission-side owner and resident verifiers; omitted verifiers fail closed.
- * @returns `untrusted` for webhook, feed, channel, page and unknown kinds; at most `internal` for harness-built
+ * @returns `untrusted` for webhook, feed, channel, connector, page and unknown kinds; at most `internal` for harness-built
  * kinds and automations; for `owner`, `supplied` only when `isOwner(principal)` holds; for `chat`, `supplied`
  * when `isOwner(principal)` holds, at most `internal` for a verified `authorResident` without a human `principal`,
  * and `untrusted` otherwise.
@@ -85,6 +85,7 @@ export function admissionTrustFor(
     case 'webhook':
     case 'feed':
     case 'channel':
+    case 'connector':
     case 'page':
       return 'untrusted'
     case 'heartbeat':
