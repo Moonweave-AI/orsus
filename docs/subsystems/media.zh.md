@@ -4,6 +4,7 @@
 
 媒体子系统（`ctx.media`，由 [`@moonweaveai/dsh-experimental-media`](../../packages/experimental/media/README.zh.md) 提供）通过一个已配置的提供方生成和编辑图像、合成语音，把每个输出保存为附件，并把费用记到调用方 resident 名下。
 
+<a id="operations-and-provider-contract"></a>
 ## 操作与提供方约定
 
 `ctx.media` 有四个操作：`generateImage`、`editImage`、`upscale` 和 `synthesizeSpeech`。每个操作接收一个请求和一个 `MediaCall`（`signal`，可选 `session`），返回带有 `jobId`、`provider`、`model`、`units` 和 `costMicros` 的结果，其中 `costMicros` 以百万分之一美元计。
@@ -23,6 +24,7 @@
 5. **保存。** 图像用 `saveImages` 保存；音频和提供方给出的 C2PA 清单用 `saveFile` 保存。清单字节按提供方给出的原样保留，不做校验。
 6. **计费与记录。** 费用通过 `budget.recordUsage()` 写入，作业记录随后持久化。
 
+<a id="records-and-storage-domain"></a>
 ## 记录与存储域
 
 作业状态存放在 `media_job` 存储域（版本 1）的 `jobs` 表中，键为带品牌的 `MediaJobId`。记录包含操作、状态（`succeeded`、`refused`、`failed`）、提供方、模型、完成时间、Session id、用量、费用、账本回合，以及已保存的图像和文件引用。该存储域归存储层所有，不是 Session 事件类型，因此不需要 Session 持久化确认记录。

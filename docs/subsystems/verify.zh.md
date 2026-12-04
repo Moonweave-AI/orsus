@@ -4,10 +4,12 @@
 
 验证器子系统（`ctx.verifiers`，由 [`@moonweaveai/dsh-experimental-verify`](../../packages/experimental/verify/README.zh.md) 提供）对产物运行具名检查，并把每个结论记录为设置了 `verifier` 的[证据](evidence.zh.md)主张。[研究引擎 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.zh.md)记录了该注册表背后的决策。
 
+<a id="registry-and-verdicts"></a>
 ## 注册表与结论
 
 `register(kind, verifier)` 把 `Verifier`（一个 Zod 产物模式和一个 `run` 函数）存放在小写 kebab-case 类型下，并返回移除它的释放函数。`verify(kind, artifact, options)` 拒绝已撤回的主张，按模式校验产物，运行验证器并记录结论。`Verdict` 包含 `status`（`supported`、`contradicted` 或 `unverified`）、`[0, 1]` 内的 `confidence`、`Finding` 列表，以及可选的被检对象。确定性验证器报告置信度 1。
 
+<a id="recording-as-evidence-claims"></a>
 ## 记录为证据主张
 
 结论成为一条类型为 `claimKind`（默认 `fact`）的主张，文本为 `options.claim`，由 `options.createdBy` 在 `options.session` 的 `options.seq` 处创建。带有被检对象的 supported 或 contradicted 结论还会记录一个 `file` 来源（相对标签作定位符、被检对象的 SHA-256、发现作摘录），并以 `supports` 或 `contradicts` 关联。再次验证同一陈述会通过 `setStatus` 更新已存储的主张。在运行之前或运行期间被撤回的主张永远不会被覆盖。

@@ -4,6 +4,7 @@ English | [中文](media.zh.md)
 
 The media subsystem (`ctx.media`, provided by [`@moonweaveai/dsh-experimental-media`](../../packages/experimental/media/README.md)) generates and edits images and synthesizes speech through one configured provider, stores every output as an attachment, and charges the cost to the calling resident.
 
+<a id="operations-and-provider-contract"></a>
 ## Operations and provider contract
 
 `ctx.media` has four operations: `generateImage`, `editImage`, `upscale` and `synthesizeSpeech`. Each takes a request and a `MediaCall` (`signal`, optional `session`) and returns a result with `jobId`, `provider`, `model`, `units` and `costMicros`, where `costMicros` is in millionths of a US dollar.
@@ -23,6 +24,7 @@ A `MediaProvider` is `{ id, models, ...methods }`. Each `MediaModel` declares it
 5. **Store.** Images are saved with `saveImages`; audio and a supplied C2PA manifest are saved with `saveFile`. The manifest bytes are kept as the provider supplied them and are not verified.
 6. **Charge and record.** The cost is written with `budget.recordUsage()` and the job record is persisted.
 
+<a id="records-and-storage-domain"></a>
 ## Records and storage domain
 
 Job state lives in the `media_job` storage domain (version 1), table `jobs`, keyed by the branded `MediaJobId`. A record holds operation, status (`succeeded`, `refused`, `failed`), provider, model, finish time, Session id, units, cost, ledger turn, and the stored image and file references. The domain is storage-owned and is not a Session event type, so it needs no Session persistence acknowledgement.

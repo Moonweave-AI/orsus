@@ -4,6 +4,7 @@ English | [中文](channels.zh.md)
 
 The channels subsystem (`ctx.channels`, provided by [`@moonweaveai/dsh-experimental-channels`](../../packages/experimental/channels/README.md)) connects residents to outside chat platforms. A `ChannelAdapter` is the platform side of one conversation channel: it verifies the platform's signature, hands the service a platform-neutral `InboundChannelMessage`, and sends text that the service has already approved. The service maps each sender to a principal, turns the message into a [duty](duty.md) trigger event, and decides whether an outbound text is a routine reply or needs approval. The package ships a Telegram adapter and an email adapter; every adapter is off unless its configuration enables it.
 
+<a id="records-and-storage-domains"></a>
 ## Records and storage domains
 
 Two storage domains hold state, both version 1.
@@ -29,6 +30,7 @@ A sender has one of four roles.
 
 Duty labels every `channel` event `untrusted`, whatever the role. The role travels as a label in the event data; the service attaches no `principal` to the trigger, so a message from the owner is not trusted above any other channel message until a duty owner verification exists.
 
+<a id="inbound-path"></a>
 ## Inbound path
 
 1. The adapter authenticates the platform request (a constant-time secret-token comparison for Telegram, a DKIM result for email) before it reads or acts on the body.
@@ -37,6 +39,7 @@ Duty labels every `channel` event `untrusted`, whatever the role. The role trave
 
 A message that the CloudEvents parser refuses, for example because it exceeds `maxMessageBytes`, fails with `CHANNEL_MESSAGE_REJECTED` and leaves no event. Ingest after disposal fails with `CHANNEL_CLOSED`.
 
+<a id="outbound-path"></a>
 ## Outbound path
 
 `send({ threadId, text, agent?, signal? })` resolves the thread's counterpart and applies one rule.
@@ -48,6 +51,7 @@ A message that the CloudEvents parser refuses, for example because it exceeds `m
 
 A `rejected` or `cancelled` outcome returns `{ status: 'denied', outcome }`. An `unavailable` outcome, or a non-owner send without an `agent` in an open turn, throws `CHANNEL_APPROVAL_REQUIRED`. Nothing reaches the platform before approval. Empty text, or text longer than the adapter's `maxTextLength`, fails with `CHANNEL_MESSAGE_INVALID` before approval is requested.
 
+<a id="adapters"></a>
 ## Adapters
 
 **Telegram.** A Bot API webhook mounted on `ctx.webServer` at the configured exact path. The route accepts POST only, compares the `X-Telegram-Bot-Api-Secret-Token` header with the stored secret in constant time over SHA-256 digests, and refuses a mismatch with 401 before it reads the body. Bodies above `maxBodyBytes` get 413. Only private, non-bot, text, non-edited messages are admitted; other updates get 200 and are dropped. A message that admission rejects gets 200 so Telegram does not retry it, and any other failure gets 503. Outbound text goes through `sendMessage` on the injected HTTP client with `redirect: 'error'`; the bot token appears in that URL, so the adapter drops the cause of a transport error.

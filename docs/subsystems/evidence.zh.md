@@ -4,6 +4,7 @@
 
 证据子系统（`ctx.evidence`，由 [`@moonweaveai/dsh-experimental-evidence`](../../packages/experimental/evidence/README.zh.md) 提供）记录每条主张的来历。主张引用来源，来源记录读了什么、在哪里读到，`result` 主张还需要一个持有完整可复现元组的运行。账本背后的决策记录在[研究引擎 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.zh.md)中。
 
+<a id="records-and-storage-domain"></a>
 ## 记录与存储域
 
 `evidence` 存储域（版本 1）包含四张表。所有标识符都是字符串[品牌类型](core.zh.md#branded-ids)。
@@ -23,6 +24,7 @@
 
 可复现元组为 `commit`、`imageDigest`、`lockfileHash`、`seed`、`command`、`datasetHash`、`metricsHash`、`startedAt` 与 `endedAt`；`patchHash` 可选。`recordRun` 存储已知内容，`updateRun` 填充缺失字段，因此运行可以随实验结束而补全。只有当 `result` 主张引用了一个支持它的 `experiment-run` 来源，且该运行持有全部元组字段时，主张才会被创建。检查与主张写入共享同一个事务。失败以 `EvidenceError` 表示：未引用支持性运行来源时为 `EVIDENCE_RUN_SOURCE_REQUIRED`，所引用的运行缺少字段时为 `EVIDENCE_RUN_TUPLE_INCOMPLETE`，缺失字段名在 `missingFields` 中。
 
+<a id="exports"></a>
 ## 导出
 
 每次导出都由同一份快照提供数据，内容包括范围内的主张、它们的关联、被引用的来源以及这些来源指向的运行，均按 id 排序：

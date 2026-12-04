@@ -60,6 +60,7 @@ The `docker` provider of [`@moonweaveai/dsh-experimental-environment-docker`](..
 - **Lifecycle.** `create()` makes the network, volumes, socket directory, and a stopped container, and removes them again when it fails. Stop and idle suspend end the container's processes and keep volumes. `remove()` deletes the container, network, socket directory, and, unless `keepVolumes`, the volumes. Every object is named from the environment id and labeled with the name prefix. `snapshot()` and `restore()` are unsupported.
 - **Connection.** `connect()` verifies the helper digest recorded in the image, opens one exec of the in-image helper per environment, and returns a `remote-helper` connection with transport `exec-stdio`; data streams use a Host directory bind-mounted at `/run/cantilune-helper`.
 
+<a id="gpu-and-remote-compute"></a>
 ## GPU and remote compute
 
 GPU work and remote clusters reach an agent through the same environment lease as any other work; no separate execution path exists:
