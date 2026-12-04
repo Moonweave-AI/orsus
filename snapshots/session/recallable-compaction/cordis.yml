@@ -1,0 +1,11 @@
+# Context-overflow composition with the compacted-history recall tool mounted.
+
+- id: compaction-basic
+  config:
+    thresholdRatio: 0.99
+    retainTokens: 20
+    maxTokens: 32
+
+- insert:
+    - id: tool-recall
+      name: '@moonweaveai/dsh-tool-recall'
