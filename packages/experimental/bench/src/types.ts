@@ -45,6 +45,8 @@ export interface ExecRequest {
   readonly cwd?: string | undefined
   /** Text written to standard input, then closed. */
   readonly stdin?: string | undefined
+  /** Environment entries added to the environment's own; absent adds none. */
+  readonly env?: Readonly<Record<string, string>> | undefined
   /** Milliseconds before the process is terminated. */
   readonly timeoutMs: number
 }
@@ -59,6 +61,8 @@ export interface ExecResult {
   readonly stderr: string
   /** Whether the timeout ended the process. */
   readonly timedOut: boolean
+  /** Whether either stream exceeded the output bound, so `stdout` or `stderr` hold only its retained tail. */
+  readonly truncated: boolean
 }
 
 /** Runs processes inside a leased environment. */
@@ -69,8 +73,15 @@ export interface ExecPort {
    * @param request - program, directory, input, and timeout.
    * @param signal - terminates the process when aborted.
    * @returns exit facts and output.
+   * @throws BenchError `BENCH_EXEC_INVALID`, `BENCH_EXEC_UNAVAILABLE`, `BENCH_EXEC_FAILED`, or `BENCH_ABORTED`.
    */
   exec(lease: EnvironmentLease, request: ExecRequest, signal: AbortSignal): Promise<ExecResult>
+  /**
+   * Release what the port holds for a lease; the service calls it before it ends the lease's environment.
+   * @param lease - lease whose processes and connection registration are released.
+   * @returns resolution once nothing remains for the lease; absent when the port holds nothing per lease.
+   */
+  release?(lease: EnvironmentLease): Promise<void>
 }
 
 /** What a runner and a grader receive for one task. */
@@ -93,7 +104,6 @@ export interface TaskContext {
    * Run one process in the task environment through the configured exec port.
    * @param request - program, directory, input, and timeout.
    * @returns exit facts and output.
-   * @throws BenchError `BENCH_EXEC_MISSING` when the plugin has no exec port.
    */
   exec(request: ExecRequest): Promise<ExecResult>
 }
@@ -136,6 +146,8 @@ export interface TaskRunRequest {
   readonly suite: { readonly id: string; readonly version: string }
   /** The suite's setup script; empty when the suite has none. */
   readonly setup: string
+  /** The suite's declared artifact paths; empty when it declares none. */
+  readonly artifacts: readonly string[]
 }
 
 /** Runs one task through the headless profile in its fresh environment. */
@@ -146,6 +158,12 @@ export interface TaskRunner {
    * @returns the transcript the grader reads.
    */
   run(request: TaskRunRequest): Promise<TaskTranscript>
+  /**
+   * Refuse a suite this runner cannot run, before a run starts and before any environment exists.
+   * @param suite - the suite about to run.
+   * @throws BenchError `BENCH_RUNNER_UNAVAILABLE` when the runner or the suite's preset cannot be served.
+   */
+  check?(suite: BenchSuite): void
 }
 
 /** What a grader receives. */
@@ -174,6 +192,11 @@ export interface BenchSuite {
   readonly image: string
   /** Shell script run in the environment before the agent; empty for none. */
   readonly setup: string
+  /**
+   * Files the runner copies out of the environment before it is destroyed, each an absolute POSIX path or a path
+   * relative to the task workspace; a file that does not exist is not kept. Absent keeps none.
+   */
+  readonly artifacts?: readonly string[] | undefined
   /** Agent the suite runs its tasks with. */
   readonly preset: AgentPreset
   /**

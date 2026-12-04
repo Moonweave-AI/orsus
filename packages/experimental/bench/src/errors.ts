@@ -14,7 +14,14 @@ import type { BenchRunId } from './ids.ts'
  * - `BENCH_SUITE_UNKNOWN`: no suite is registered under the requested id.
  * - `BENCH_OPTIONS_INVALID`: the call options are malformed.
  * - `BENCH_RUNNER_MISSING`: no task runner is registered, or one is registered already.
- * - `BENCH_EXEC_MISSING`: a suite step asked for a process in the environment and no exec port is configured.
+ * - `BENCH_EXEC_INVALID`: an exec request is malformed: an empty argv, a NUL byte, an unusable timeout, or oversized input.
+ * - `BENCH_EXEC_UNAVAILABLE`: the environment cannot carry processes: it is the Host world, the environment's helper
+ *   cannot open process streams (an administrative-only Docker Engine), or the remote-helper service is not mounted.
+ * - `BENCH_EXEC_FAILED`: the helper could not run the process, or its connection failed.
+ * - `BENCH_RUNNER_UNAVAILABLE`: the production runner cannot serve a suite: a Host service it needs is not mounted,
+ *   or the suite's preset names overlay patches that a Host Session cannot apply.
+ * - `BENCH_MODEL_INVALID`: the preset model is not `<provider>/<model>`.
+ * - `BENCH_ARTIFACT_FAILED`: a Session log or declared file could not be kept.
  * - `BENCH_CAP_EXCEEDED`: the estimated cost exceeds the remaining cap; nothing was started.
  * - `BENCH_RUN_NOT_FOUND`: the run id names no stored run.
  * - `BENCH_RUN_INCOMPLETE`: the run did not complete, so it cannot be a baseline or be gated.
@@ -23,7 +30,8 @@ import type { BenchRunId } from './ids.ts'
  * - `BENCH_ENVIRONMENT_NOT_DESTROYED`: a task environment could not be destroyed; the run stopped.
  * - `BENCH_ABORTED`: the caller's signal or service disposal stopped the run.
  * - `BENCH_SETUP_FAILED`: the suite's setup script exited with an error or timed out in the task environment.
- * - `BENCH_AGENT_FAILED`: the headless run exited with an error or timed out.
+ * - `BENCH_AGENT_FAILED`: the Agent run ended without completing or did not bind to the task environment, or the headless run
+ *   exited with an error or timed out.
  * - `BENCH_AGENT_OUTPUT_INVALID`: the headless run's JSON stream lacks a `session` or `final` event.
  * - `BENCH_TASK_TIMEOUT`: a task exceeded `taskTimeoutSeconds`; recorded on the task result.
  * - `BENCH_TASK_FAILED`: a task raised a failure without a code; recorded on the task result.
@@ -35,7 +43,12 @@ export type BenchErrorCode =
   | 'BENCH_SUITE_UNKNOWN'
   | 'BENCH_OPTIONS_INVALID'
   | 'BENCH_RUNNER_MISSING'
-  | 'BENCH_EXEC_MISSING'
+  | 'BENCH_EXEC_INVALID'
+  | 'BENCH_EXEC_UNAVAILABLE'
+  | 'BENCH_EXEC_FAILED'
+  | 'BENCH_RUNNER_UNAVAILABLE'
+  | 'BENCH_MODEL_INVALID'
+  | 'BENCH_ARTIFACT_FAILED'
   | 'BENCH_CAP_EXCEEDED'
   | 'BENCH_RUN_NOT_FOUND'
   | 'BENCH_RUN_INCOMPLETE'

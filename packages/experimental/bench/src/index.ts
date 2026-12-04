@@ -12,7 +12,10 @@ import type {} from '@moonweaveai/dsh-storage-domain'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import z from '@moonweaveai/schemastery'
 import type { EgressPosture } from '@moonweaveai/dsh-experimental-environment'
+import { ArtifactStore, prepareArtifactDirectory } from './artifacts.ts'
+import { createBoundSessionRunner } from './bound-session.ts'
 import { BenchError } from './errors.ts'
+import { createEnvironmentExecPort, type EnvironmentExecPort } from './exec.ts'
 import type { BenchRunId } from './ids.ts'
 import { openBenchResultDomain, openBenchRunDomain } from './schema.ts'
 import { BenchServiceImpl } from './service.ts'
@@ -22,6 +25,9 @@ import type { BenchService, BenchSuite, ExecPort, TaskRunner } from './types.ts'
 export * from './errors.ts'
 export * from './ids.ts'
 export * from './schema.ts'
+export { createEnvironmentExecPort, EnvironmentExecPort, MAX_EXEC_STDIN_BYTES, type EnvironmentExecOptions } from './exec.ts'
+export { createBoundSessionRunner, type BoundSessionRunnerOptions } from './bound-session.ts'
+export { ArtifactStore } from './artifacts.ts'
 export { headlessRunner, type HeadlessRunnerOptions, type SessionHandle } from './headless.ts'
 export { checkThresholds, evaluatePack, exactAnswerGrade, loadPackSuite, type PackEvalManifest, type PackEvaluation, type PackSuite, type PackThresholds, type PackVerdict } from './pack.ts'
 export { resolveSettings, type BenchSettings, type SettingsInput } from './settings.ts'
@@ -59,6 +65,18 @@ export interface Config {
   workspacePath: string
   /** Module specifiers whose default export is a suite; each loads when the plugin starts. */
   suites: string[]
+  /** `bound-session` runs each task's Agent on the Host bound to the task environment; `external` expects a registered runner. */
+  runner: 'bound-session' | 'external'
+  /** Agent preset of the Host's `agentPresets` registry that task Agents mount; absent uses its default. */
+  agentPreset: string | undefined
+  /** Absolute Host directory that keeps Session logs and declared files; required with `bound-session`. */
+  artifactDirectory: string | undefined
+  /** Largest declared file kept, in bytes. */
+  artifactMaxBytes: number
+  /** Largest number of bytes kept per output stream of one process in an environment. */
+  execOutputMaxBytes: number
+  /** Seconds a terminated process has to exit before the helper stops waiting. */
+  execGraceSeconds: number
 }
 
 /** Config as written in `cordis.yml`; only `costCapUsd` is required, the other fields receive the defaults of {@link Config}. */
@@ -77,10 +95,17 @@ export const Config: z<ConfigInput, Config> = z.object({
   network: z.union([z.const('disabled'), z.const('strict'), z.const('balanced')]).default('disabled'),
   workspacePath: z.string().min(1).default('/workspace'),
   suites: z.array(z.string().min(1)).default([]),
+  runner: z.union([z.const('bound-session'), z.const('external')]).default('bound-session'),
+  agentPreset: z.union([z.string().min(1), z.const(undefined)]),
+  artifactDirectory: z.union([z.string().min(1), z.const(undefined)]),
+  artifactMaxBytes: z.number().step(1).min(1).max(1_073_741_824).default(8_388_608),
+  execOutputMaxBytes: z.number().step(1).min(1).max(67_108_864).default(1_048_576),
+  execGraceSeconds: z.number().step(1).min(1).max(MAX_TASK_TIMEOUT_SECONDS).default(5),
 })
 
 const KNOWN_CONFIG_KEYS: readonly string[] = [
   'costCapUsd', 'capWindowHours', 'regressionTolerance', 'taskTimeoutSeconds', 'providers', 'network', 'workspacePath', 'suites',
+  'runner', 'agentPreset', 'artifactDirectory', 'artifactMaxBytes', 'execOutputMaxBytes', 'execGraceSeconds',
 ]
 
 /**
@@ -94,9 +119,9 @@ export function defineSuite(suite: BenchSuite): BenchSuite {
 
 /** Same-process dependencies accepted by {@link createBenchPlugin}. */
 export interface BenchPluginOptions {
-  /** Task runner registered at load; absent leaves runs refused until a provider calls `registerRunner`. */
+  /** Task runner registered at load; absent builds the production runner when `runner` is `bound-session`. */
   readonly runner?: TaskRunner | undefined
-  /** Process runner behind `TaskContext.exec`; absent makes it fail with `BENCH_EXEC_MISSING`. */
+  /** Process runner behind `TaskContext.exec`; absent uses the production port over the environment helper. */
   readonly exec?: ExecPort | undefined
   /** Clock stamping records and the cap window; defaults to `systemClock`. */
   readonly clock?: Clock | undefined
@@ -174,14 +199,36 @@ async function start(ctx: Context, config: Config, options: BenchPluginOptions):
   const unknownKey = Object.keys(config).find(key => !KNOWN_CONFIG_KEYS.includes(key))
   if (unknownKey !== undefined) throw new Error(`bench: unknown config key "${unknownKey}"`)
   const settings = resolveSettings(config satisfies SettingsInput)
-  const owned: { service?: BenchServiceImpl | undefined; domains: { close(): Promise<void> }[] } = { domains: [] }
+  const owned: {
+    service?: BenchServiceImpl | undefined
+    exec?: EnvironmentExecPort | undefined
+    domains: { close(): Promise<void> }[]
+  } = { domains: [] }
   // One disposer orders the teardown: running runs finish before the domains they write close.
   ctx.effect(function* () {
     yield async () => {
       await owned.service?.dispose()
+      await owned.exec?.dispose()
       for (const domain of owned.domains.reverse()) await domain.close()
     }
   }, 'bench.lifecycle')
+  const exec: ExecPort = options.exec ?? (owned.exec = createEnvironmentExecPort(ctx, {
+    outputMaxBytes: settings.execOutputMaxBytes,
+    graceMs: settings.execGraceMs,
+    workspacePath: settings.workspacePath,
+  }))
+  let runner = options.runner
+  if (runner === undefined && settings.runner === 'bound-session') {
+    const { artifactDirectory: directory } = settings
+    if (directory === undefined) throw new Error('bench: runner "bound-session" needs artifactDirectory; set it or use runner "external".')
+    await prepareArtifactDirectory(directory)
+    runner = createBoundSessionRunner(ctx, {
+      artifacts: new ArtifactStore(directory),
+      agentPreset: settings.agentPreset,
+      stepTimeoutMs: settings.taskTimeoutMs,
+      artifactMaxBytes: settings.artifactMaxBytes,
+    })
+  }
   const runs = await openBenchRunDomain(ctx.storageDomain)
   owned.domains.push(runs)
   const results = await openBenchResultDomain(ctx.storageDomain)
@@ -192,7 +239,7 @@ async function start(ctx: Context, config: Config, options: BenchPluginOptions):
     environments: ctx.environments,
     settings,
     clock: options.clock ?? systemClock,
-    exec: options.exec,
+    exec,
     newRunId: options.newRunId,
   })
   const importModule = options.importModule ?? ((specifier: string) => import(specifier))
@@ -202,7 +249,7 @@ async function start(ctx: Context, config: Config, options: BenchPluginOptions):
   owned.service = service
   ctx.effect(function* () {
     for (const suite of suites) yield service.register(suite)
-    if (options.runner !== undefined) yield service.registerRunner(options.runner)
+    if (runner !== undefined) yield service.registerRunner(runner)
   }, 'bench.registrations')
   ctx.effect(function* () {
     yield ctx.provide('bench', service)

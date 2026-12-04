@@ -217,10 +217,10 @@ describe('a run', () => {
     expect((await h.ctx.bench.run({ suite: 'two-task' })).status).toBe('complete')
   })
 
-  it('routes task exec through the configured port and fails loudly without one', async () => {
+  it('routes task exec through the configured port and refuses a Host-world lease on the default port', async () => {
     const calls: string[] = []
     const h = await host({
-      plugin: { exec: { exec: (lease, request) => { calls.push(`${lease.environmentId}:${request.argv.join(' ')}`); return Promise.resolve({ exitCode: 0, stdout: 'x', stderr: '', timedOut: false }) } } },
+      plugin: { exec: { exec: (lease, request) => { calls.push(`${lease.environmentId}:${request.argv.join(' ')}`); return Promise.resolve({ exitCode: 0, stdout: 'x', stderr: '', timedOut: false, truncated: false }) } } },
     })
     h.runner.run = async (request) => {
       expect((await request.context.exec({ argv: ['echo', 'hi'], timeoutMs: 1000 })).stdout).toBe('x')
@@ -233,7 +233,25 @@ describe('a run', () => {
     const bare = await host()
     bare.runner.run = request => request.context.exec({ argv: ['echo'], timeoutMs: 1 }).then(() => { throw new Error('unreachable') })
     const run = await bare.ctx.bench.run({ suite: 'two-task', taskLimit: 1 })
-    expect(bare.ctx.bench.results(run.id)[0]).toMatchObject({ status: 'error', errorCode: 'BENCH_EXEC_MISSING' })
+    expect(bare.ctx.bench.results(run.id)[0]).toMatchObject({ status: 'error', errorCode: 'BENCH_EXEC_UNAVAILABLE' })
+  })
+})
+
+describe('exec port release', () => {
+  it('still destroys the environment when the exec port cannot release its connection', async () => {
+    const released: string[] = []
+    const h = await host({
+      plugin: {
+        exec: {
+          exec: () => Promise.resolve({ exitCode: 0, stdout: '', stderr: '', timedOut: false, truncated: false }),
+          release: (lease) => { released.push(lease.environmentId); return Promise.reject(new Error('release failed')) },
+        },
+      },
+    })
+    const run = await h.ctx.bench.run({ suite: 'two-task', taskLimit: 1 })
+    expect(run.status).toBe('complete')
+    expect(released).toHaveLength(1)
+    expectNoEnvironmentLeft(h)
   })
 })
 
@@ -246,6 +264,8 @@ describe('suite validation', () => {
     ['an empty preset model', { preset: { id: 'p', model: '', packVersion: 'v', patches: [] } }],
     ['an empty patch', { preset: { id: 'p', model: 'm', packVersion: 'v', patches: [''] } }],
     ['no grader', malformedSuite('{"grade":null}')],
+    ['an empty declared artifact', { artifacts: [''] }],
+    ['declared artifacts that are not a list', malformedSuite('{"artifacts":"out"}')],
   ])('refuses %s', async (_case, overrides) => {
     const h = await host({ suites: [] })
     expect(() => h.ctx.bench.register(twoTaskSuite(overrides))).toThrow(expect.objectContaining({ code: 'BENCH_SUITE_INVALID' }))
