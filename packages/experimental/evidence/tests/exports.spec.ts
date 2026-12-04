@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Cite } from '@citation-js/core'
 import '@citation-js/plugin-bibtex'
 import jsonld from 'jsonld'
+import type { JsonLdDocument } from 'jsonld'
+import type { JsonLdObj, RemoteDocument } from 'jsonld/jsonld-spec'
 import { RO_CRATE_CONTEXT, hashContent, type JsonLdNode, type RoCrateDocument, type RoCrateOptions, type SourceInput } from '../src/index.ts'
 import { bootEvidence, urlSource, claimInput, type BootedEvidence } from './support/harness.ts'
 import { seedLedger, type SeededLedger } from './support/ledger-fixture.ts'
@@ -17,6 +19,18 @@ const CRATE_OPTIONS: RoCrateOptions = {
   name: 'Benchmark evidence',
   description: 'Claims and sources recorded while reproducing the benchmark.',
   license: { id: 'https://creativecommons.org/licenses/by/4.0/', name: 'CC BY 4.0' },
+}
+
+/**
+ * `safe` is a jsonld.js option the bundled type declarations omit; a named constant with a declared
+ * option keeps the object literal out of excess-property checking.
+ */
+const SAFE = { safe: true, base: undefined }
+const SAFE_RDF = { safe: true, format: 'application/n-quads' as const }
+
+/** Deep copy into the mutable JSON-LD input type the jsonld library declares. */
+function asJsonLd(document: JsonLdNode): JsonLdDocument {
+  return structuredClone(document)
 }
 
 function fixture(name: string): string {
@@ -44,10 +58,17 @@ async function seeded(): Promise<{ readonly booted: BootedEvidence; readonly ids
   return { booted, ids: await seedLedger(booted) }
 }
 
+/** The stand-in RO-Crate context as the document type jsonld.js loads. */
+function standInContext(): JsonLdObj {
+  const parsed: unknown = jsonFixture('ro-crate-stand-in-context.json')
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('stand-in context fixture is not an object')
+  return { ...parsed }
+}
+
 /** Document loader serving only the stand-in RO-Crate context; any other URL fails instead of reaching the network. */
-function crateDocumentLoader(url: string): Promise<{ contextUrl: null; document: unknown; documentUrl: string }> {
+function crateDocumentLoader(url: string): Promise<RemoteDocument> {
   if (url !== RO_CRATE_CONTEXT) return Promise.reject(new Error(`unexpected remote document ${url}`))
-  return Promise.resolve({ contextUrl: null, document: jsonFixture('ro-crate-stand-in-context.json'), documentUrl: url })
+  return Promise.resolve({ document: standInContext(), documentUrl: url })
 }
 
 describe('PROV-O JSON-LD', () => {
@@ -59,19 +80,20 @@ describe('PROV-O JSON-LD', () => {
   it('expands in safe mode without dropping a term and yields PROV relations', async () => {
     const { booted: { evidence }, ids } = await seeded()
     const document = evidence.exportProvJsonLd()
-    const expanded = await jsonld.expand(document, { safe: true })
-    const nquads = await jsonld.toRDF(document, { format: 'application/n-quads', safe: true })
+    const expanded = await jsonld.expand(asJsonLd(document), SAFE)
+    const nquads = await jsonld.toRDF(asJsonLd(document), SAFE_RDF)
+    const text = typeof nquads === 'string' ? nquads : JSON.stringify(nquads)
     const claim = `<urn:cantilune:evidence:claim:${encodeURIComponent(ids.claims.citation)}>`
     const doi = `<urn:cantilune:evidence:source:${encodeURIComponent(ids.sources.doi)}>`
     const web = `<urn:cantilune:evidence:source:${encodeURIComponent(ids.sources.web)}>`
 
     expect(expanded).toHaveLength(document['@graph'].length)
-    expect(String(nquads)).toContain(`${claim} <http://www.w3.org/ns/prov#wasDerivedFrom> ${doi} .`)
-    expect(String(nquads)).toContain(`<urn:cantilune:evidence:claim:${encodeURIComponent(ids.claims.contradicted)}> <urn:cantilune:evidence#contradictedBy> ${web} .`)
-    expect(String(nquads)).toContain('<http://www.w3.org/ns/prov#Activity>')
-    expect(String(nquads)).toContain('<http://www.w3.org/ns/prov#wasGeneratedBy>')
-    expect(String(nquads)).toContain('"2023-11-14T22:15:20.000Z"^^<http://www.w3.org/2001/XMLSchema#dateTime>')
-    expect(String(nquads)).toContain('<http://www.w3.org/ns/prov#wasAttributedTo> <urn:cantilune:evidence:agent:human%3Aowner>')
+    expect(text).toContain(`${claim} <http://www.w3.org/ns/prov#wasDerivedFrom> ${doi} .`)
+    expect(text).toContain(`<urn:cantilune:evidence:claim:${encodeURIComponent(ids.claims.contradicted)}> <urn:cantilune:evidence#contradictedBy> ${web} .`)
+    expect(text).toContain('<http://www.w3.org/ns/prov#Activity>')
+    expect(text).toContain('<http://www.w3.org/ns/prov#wasGeneratedBy>')
+    expect(text).toContain('"2023-11-14T22:15:20.000Z"^^<http://www.w3.org/2001/XMLSchema#dateTime>')
+    expect(text).toContain('<http://www.w3.org/ns/prov#wasAttributedTo> <urn:cantilune:evidence:agent:human%3Aowner>')
   })
 
   it('exports a source that both supports and contradicts one claim', async () => {
@@ -118,7 +140,7 @@ describe('PROV-O JSON-LD', () => {
       '@type': 'Activity',
       command: 'make eval',
     })
-    await jsonld.expand(document, { safe: true })
+    await jsonld.expand(asJsonLd(document), SAFE)
     const crate = evidence.exportRoCrate({ ...CRATE_OPTIONS, claimIds: [claim.id] })
     expect(checkRoCrate12(crate)).toEqual([])
     expect(crate['@graph'].find(node => node.name === 'make eval')).toMatchObject({ '@type': 'CreateAction' })
@@ -152,7 +174,7 @@ describe('RO-Crate 1.2', () => {
   it('expands in safe mode over a context that defines every term the export uses', async () => {
     const { booted: { evidence } } = await seeded()
     const document = evidence.exportRoCrate(CRATE_OPTIONS)
-    const expanded = await jsonld.expand(document, { safe: true, base: 'https://crate.example/', documentLoader: crateDocumentLoader })
+    const expanded = await jsonld.expand(asJsonLd(document), { ...SAFE, base: 'https://crate.example/', documentLoader: crateDocumentLoader })
 
     expect(expanded).toHaveLength(document['@graph'].length)
   })

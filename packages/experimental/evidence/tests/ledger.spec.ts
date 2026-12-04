@@ -386,7 +386,8 @@ describe('configuration, persistence, and teardown', () => {
   })
 
   it('fails at load on an unknown configuration key', async () => {
-    await expect(bootEvidence({ config: { maxClaimsTextChars: 1 } })).rejects.toThrow('unknown config key "maxClaimsTextChars"')
+    const misspelled = { maxClaimTextChars: 1, maxClaimsTextChars: 1 }
+    await expect(bootEvidence({ config: misspelled })).rejects.toThrow('unknown config key "maxClaimsTextChars"')
   })
 
   it('keeps ledger state across a restart', async () => {
