@@ -7,6 +7,7 @@ import { lstat, mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import { confinePath, PathConfinementError, resolveSessionCwd } from './cwd.ts'
+import { executeEnvironmentFileOp, resolveSessionWorld } from './environment.ts'
 import type { WorkbenchFileOp, WorkbenchFileResponse } from './types.ts'
 
 const MAX_CONTENT_BYTES = 4 * 1024 * 1024
@@ -108,6 +109,12 @@ export async function handleWorkbenchFile(request: Request, ctx: Context): Promi
   }
   if (op === 'write' && content === undefined) {
     return jsonResponse({ ok: false, error: 'content is required for write' }, 400)
+  }
+  const world = resolveSessionWorld(ctx, sessionId)
+  if (world.kind === 'unavailable') return jsonResponse({ ok: false, error: world.reason }, 503)
+  if (world.kind === 'environment') {
+    const outcome = await executeEnvironmentFileOp(world.workspace, op, path, content, request.signal)
+    return jsonResponse(outcome.body, outcome.status)
   }
   const cwd = await resolveSessionCwd(ctx, sessionId)
   if (cwd === undefined) {

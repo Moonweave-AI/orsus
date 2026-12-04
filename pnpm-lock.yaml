@@ -9900,10 +9900,17 @@ importers:
         version: 18.3.1(react@18.3.1)
 
   packages/experimental/client-ui-session-workbench:
+    dependencies:
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-agent':
+        specifier: workspace:*
+        version: link:../../core/agent
       '@moonweaveai/dsh-api-job-controller':
         specifier: workspace:*
         version: link:../../api/job-controller
@@ -9967,6 +9974,12 @@ importers:
       '@moonweaveai/dsh-client-ui-workspace':
         specifier: workspace:*
         version: link:../../client/ui-workspace
+      '@moonweaveai/dsh-experimental-environment':
+        specifier: workspace:*
+        version: link:../environment
+      '@moonweaveai/dsh-remote-helper':
+        specifier: workspace:*
+        version: link:../../ssh/remote-helper
       '@moonweaveai/dsh-sandbox-policy':
         specifier: workspace:*
         version: link:../../sandbox/sandbox-policy
