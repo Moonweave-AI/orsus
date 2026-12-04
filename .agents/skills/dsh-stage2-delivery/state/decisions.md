@@ -161,3 +161,10 @@ The owner put `OPENAI_API_KEY` and `DEEPSEEK_API_KEY` in the root `.env` and ask
 - Evidence: S0-1-snapshots-fix-6 traced the last keyless snapshot failure, `session/subagent-child-question-rejection`, to the v7 commit "feat(v7): unify invariant window chrome, multi-platform responsiveness, and v7 org/comms/space integration". `UserQuestionService.resolveLiveRoot` now routes a question from a delegated child whose parent chain reaches a live root Session to that root, and its JSDoc and tests say so. The `tool-ask-user` README still says a child's question is rejected.
 - Lead decision: the routing is intended v7 behavior, because the code, its JSDoc and its tests agree, and it matches the owner's rule that agents can do what members can under approvals. Fix package S0-1-snapshots-fix-7 corrects the README, re-authors the case with an answering UI instead of the tripwire, and checks the Python SDK expected output for the inherited approval policy.
 - If you veto: the routing is reverted to rejection instead, and the case keeps its original premise.
+
+### More parallel work within the entry gates (Lead decision 2026-12-04, owner may veto)
+
+- On the owner's request for more parallel work at the same quality, the Lead runs independent reviews of merged packages before their phase is complete (S4-1, S4-2, S4-3, S4-5, S4-6, S4-7), so blocking findings are fixed while S4-4 and S4-8 wait. Each package is still checked at its gate.
+- G-S8 starts now: every S8 package is merged, and S8-1 was accepted on its sixth re-review.
+- S9-3 (trace graders) starts now. The S9 entry rule says S9-2 and S9-3 follow the phases they measure; the graders read the core loop, approval, heartbeat and intervention events, all of which are merged. S9-2 (benchmark suites) waits, because most of its suites measure phases that are not built.
+- To veto, say so; the Lead stops S9-3 and the early reviews.
