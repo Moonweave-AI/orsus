@@ -91,6 +91,7 @@ kind: "package-group"
 | [`environment-docker`](environment-docker/README.zh.md) | 兼容 Docker Engine API 的提供方，在每个环境独立的内部网络中运行无 root、非特权容器 | — |
 | [`environment-egress`](environment-egress/README.zh.md) | 面向隔离环境的凭据反向代理网关、经网关的带凭据 git 远程、SNI/DNS 正向代理、出站策略与审计流 | `ctx.egress` |
 | [`environment-images`](environment-images/README.zh.md) | env-core、env-gui、env-gpu 多架构镜像配方、按摘要固定的目录、SBOM 清单与共享缓存方案 | `ctx.environmentImages` |
+| [`channels`](channels/README.zh.md) | Telegram 与电子邮件渠道适配器：带签名的入站消息成为不可信的 duty 事件，对所有者的回复为例行发送，其他出站文本需等待审批 | `ctx.channels` |
 | [`agent-bus`](agent-bus/README.zh.md) | 常驻智能体、圈子和人之间的信封、线程、跳数与预算限制，以及投递 | `ctx.agentBus` |
 | [`space-chat`](space-chat/README.zh.md) | 聊天频道、常驻智能体聊天投递、总线投影，以及写回总线的卡片操作 | `ctx.spaceChat` |
 | [`tool-agent-bus`](tool-agent-bus/README.zh.md) | 供模型发送、读取和列出 agent-bus 线程的工具 | 在 `ctx.tools` 上注册工具；使用 `ctx.agentBus` |

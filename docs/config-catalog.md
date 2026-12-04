@@ -1319,6 +1319,104 @@ export interface ResidentAccountTerms {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-budget -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-channels -->
+<a id="moonweaveaidsh-experimental-channels"></a>
+
+## `@moonweaveai/dsh-experimental-channels`
+
+- `inject`: `storageDomain` · `duties` · `approval` · `credentials`
+- `source`: [`packages/experimental/channels/src/config.ts:86`](../packages/experimental/channels/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-channels`. */
+export interface Config {
+  /** Largest accepted message text in UTF-8 bytes of the serialized event data. Absent means 65536. */
+  maxMessageBytes?: number | undefined
+  /** Adapter settings. Absent means no adapter starts. */
+  adapters?: AdaptersConfig | undefined
+}
+
+/** Adapters that can start. Every adapter is off unless its `enabled` is `true`. */
+export interface AdaptersConfig {
+  /** The email adapter. */
+  email?: EmailConfig | undefined
+  /** The Telegram adapter. */
+  telegram?: TelegramConfig | undefined
+}
+
+/** Settings of the email adapter. */
+export interface EmailConfig {
+  /** Whether the adapter starts. Absent means `false`. */
+  enabled?: boolean | undefined
+  /** Mailbox address; replies are sent from it. Required when enabled. */
+  address?: string | undefined
+  /** Incoming server. Required when enabled. */
+  imap?: MailServerConfig | undefined
+  /** Outgoing server. Required when enabled. */
+  smtp?: MailServerConfig | undefined
+  /** Senders with a standing above `unknown`. Absent means none: nobody is the owner. */
+  principals?: PrincipalConfig[] | undefined
+  /** Seconds between polls. Absent means 60. */
+  pollSeconds?: number | undefined
+  /** Largest number of messages per poll. Absent means 20. */
+  fetchLimit?: number | undefined
+  /** Whether a message without a passing DKIM result is refused. Absent means `true`. */
+  requireDkim?: boolean | undefined
+}
+
+/** Settings of the Telegram adapter. */
+export interface TelegramConfig {
+  /** Whether the adapter starts. Absent means `false`. */
+  enabled?: boolean | undefined
+  /** Exact absolute path of the webhook route on the web server. Required when enabled. */
+  path?: string | undefined
+  /** Credential reference holding the bot token. Required when enabled. */
+  botTokenCredential?: string | undefined
+  /** Credential reference holding the webhook secret token that Telegram echoes in a header. Required when enabled. */
+  secretTokenCredential?: string | undefined
+  /** Senders with a standing above `unknown`. Absent means none: nobody is the owner. */
+  principals?: PrincipalConfig[] | undefined
+  /** Bot API base URL: `https`, or `http` on a loopback host. Absent means `https://api.telegram.org`. */
+  apiBaseUrl?: string | undefined
+  /** Largest accepted webhook body in bytes. Absent means 262144. */
+  maxBodyBytes?: number | undefined
+  /** Milliseconds before a Bot API request is aborted. Absent means 15000. */
+  requestTimeoutMs?: number | undefined
+}
+
+/** One mail server of the email adapter. */
+export interface MailServerConfig {
+  /** Server host name. */
+  host: string
+  /** TCP port. */
+  port: number
+  /** Whether TLS starts with the connection. Absent means `true`. */
+  secure?: boolean | undefined
+  /** Login name. */
+  user: string
+  /** Credential reference holding the password. */
+  passwordCredential: string
+}
+
+/** Standing that configuration assigns to one sender. */
+export interface PrincipalConfig {
+  /** Platform sender id: a Telegram user id, or a lowercase mail address. */
+  externalId: string
+  /** Standing; `owner` is assigned only here. */
+  role: PrincipalRole
+}
+
+/**
+ * Standing of an external sender.
+ * - `owner`: the verified owner; replies to this principal are routine.
+ * - `member`: a member of the owner's organization.
+ * - `contact`: a person the owner knows.
+ * - `unknown`: any other sender; the default for a first message.
+ */
+export type PrincipalRole = (typeof PRINCIPAL_ROLES)[number]
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-channels -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-claude-code-mods -->
 <a id="moonweaveaidsh-experimental-claude-code-mods"></a>
 
