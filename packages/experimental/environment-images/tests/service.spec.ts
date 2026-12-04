@@ -14,10 +14,12 @@ import {
   inject,
   name,
   parseCatalog,
+  sbomManifest,
   type CacheConfig,
   type ImageCatalog,
   type ImagePlatform,
 } from '../src/index.ts'
+import { canonicalJson } from '../src/recipe.ts'
 import { fakeDigest, fakeHex } from './support.ts'
 
 const CACHE: CacheConfig = { volumeName: 'cache', mountPath: '/cache', uvDir: 'uv', pixiDir: 'pixi' }
@@ -179,5 +181,19 @@ describe('on-demand services', () => {
     expect(register.mock.calls[0]?.[0].lazyServicesOf(ImageRef(`cantilune/env-core@${fakeDigest('x')}`))).toEqual([])
     await ctx.fiber.dispose()
     expect(withdrawn).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('catalog and recipe helpers', () => {
+  it('rejects a catalog document that is not a catalog', () => {
+    expect(() => parseCatalog({ version: 2, images: [] })).toThrow(EnvironmentError)
+  })
+
+  it('lists only the platforms an image was built for', () => {
+    expect(sbomManifest(catalog(['linux/arm64'])).map(row => row.platform)).toEqual(['linux/arm64'])
+  })
+
+  it('orders object keys in both directions for the canonical form', () => {
+    expect(canonicalJson({ b: 1, a: 2, c: { z: 1, y: 2 } })).toBe('{"a":2,"b":1,"c":{"y":2,"z":1}}')
   })
 })

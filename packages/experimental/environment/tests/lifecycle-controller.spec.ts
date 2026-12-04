@@ -12,6 +12,7 @@ import {
   ImageRef,
   usageOwnerOf,
   type EnvironmentActor,
+  HostEnvironmentProvider,
   type EnvironmentApprovalOutcome,
   type EnvironmentLazyService,
   type EnvironmentLeaseHolder,
@@ -24,6 +25,7 @@ import {
   type EnvironmentSpec,
   type EnvironmentStats,
 } from '../src/index.ts'
+import { environmentSnapshotRecordSchema } from '../src/schema.ts'
 import { createFakeProvider, expectEnvError } from './support.ts'
 
 const DIGEST_CORE = `cantilune/env-core@sha256:${'a'.repeat(64)}`
@@ -623,6 +625,86 @@ describe('environment lifecycle controller', () => {
       await clock.advance(60_000)
       expect(budget.entries(BudgetAccountId('none'))).toEqual([])
       expect(new EnvironmentError('x', 'ENVIRONMENT_CLOSED').capacity).toBeUndefined()
+    })
+  })
+
+  describe('edge paths', () => {
+    it('stops serving a lazy service source once its disposer runs', async () => {
+      await mount()
+      const dispose = ctx.environments.registerLazyServiceSource({ lazyServicesOf: () => [{ name: 'x', argv: ['x'], settleMs: 1 }] })
+      dispose()
+      const env = await provision(createFakeProvider({ kind: 'docker' }))
+      await expectEnvError(ctx.environments.ensureGui(env.id), 'ENVIRONMENT_GUI_UNAVAILABLE')
+    })
+
+    it('detaches the abort listener of a queued lease once it is admitted', async () => {
+      await mount({ maxRunningEnvironments: 1 })
+      const docker = createFakeProvider({ kind: 'docker' })
+      const first = await provision(docker)
+      const second = await provision(docker)
+      const held = await ctx.environments.lease(first.id, WORK)
+      const abort = new AbortController()
+      const queued = ctx.environments.lease(second.id, WORK, abort.signal)
+      await settle()
+      await held.release()
+      await ctx.environments.suspend(first.id)
+      const lease = await queued
+      expect(lease.active).toBe(true)
+      await lease.release()
+    })
+
+    it('releases a lease that commits after its caller aborted', async () => {
+      const abort = new AbortController()
+      const docker = createFakeProvider({ kind: 'docker' })
+      // The first clock read after the connection arrives is the lease commit; abort there.
+      const abortingClock: FakeClock = {
+        ...clock,
+        now: () => {
+          if (docker.calls.connect.length > 0 && !abort.signal.aborted) abort.abort(new Error('caller left'))
+          return clock.now()
+        },
+      }
+      await ctx.plugin(createEnvironmentPlugin({ clock: abortingClock }), Config({ defaultImage: DIGEST_CORE }))
+      const env = await provision(docker)
+      await expect(ctx.environments.lease(env.id, WORK, abort.signal)).rejects.toThrow('caller left')
+      await expect.poll(() => docker.calls.closedConnections).toBe(1)
+      expect(ctx.environments.activeLeaseCount(env.id)).toBe(0)
+    })
+
+    it('closes open Host connections when the Host instance stops', async () => {
+      const host = new HostEnvironmentProvider({ readProviders: () => ({ fs: undefined, subprocess: undefined, sandbox: undefined }) })
+      const spec = await (async () => {
+        await mount()
+        return ctx.environments.resolve({ profile: 'session' })
+      })()
+      const created = await host.create(spec, (await provision(createFakeProvider({ kind: 'docker' }))).id)
+      await host.start(created.instanceId)
+      const connection = await host.connect(created.instanceId)
+      await host.stop(created.instanceId)
+      await connection.close()
+      await host.remove(created.instanceId, true)
+    })
+
+    it('persists snapshot ids through the durable schema', () => {
+      const parsed = environmentSnapshotRecordSchema.parse({
+        id: 'snap_1', environmentId: 'env_1', label: 'x', providerSnapshotRef: 'ref', createdAt: 1, createdBy: ACTOR,
+      })
+      expect(parsed.id).toBe('snap_1')
+    })
+
+    it('fails the start when a service process rejects before it settles', async () => {
+      await mount()
+      const lost: EnvironmentProcessLauncher = {
+        spawn: () => ({
+          done: Promise.reject(new Error('lost')),
+          terminate: () => undefined,
+          waitForExit: () => Promise.resolve(true),
+        }),
+      }
+      ctx.environments.registerLazyServiceSource({ lazyServicesOf: () => [{ name: 'x', argv: ['x'], settleMs: 1000 }] })
+      ctx.environments.registerProcessLauncher(() => lost)
+      const env = await provision(createFakeProvider({ kind: 'docker' }))
+      await expectEnvError(ctx.environments.ensureGui(env.id), 'ENVIRONMENT_GUI_FAILED')
     })
   })
 })

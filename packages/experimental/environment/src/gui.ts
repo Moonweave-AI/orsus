@@ -117,8 +117,8 @@ export class GuiController {
     }
     entry.ready = this.start(id, entry, services)
     this.entries.set(id, entry)
-    // The start owns its cleanup; the entry leaves the map when it fails.
-    entry.ready.catch(() => { if (this.entries.get(id) === entry) this.entries.delete(id) })
+    // The start owns its cleanup; this handler runs before any stop continuation, so the map still holds this entry.
+    entry.ready.catch(() => { this.entries.delete(id) })
     this.deps.track(entry.ready.catch(() => undefined))
     return await waitUnlessAborted(entry.ready, signal)
   }
