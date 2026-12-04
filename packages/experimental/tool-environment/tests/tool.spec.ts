@@ -1,6 +1,7 @@
 /** The `environment` tool over the real environment service, bindings, and tool registry. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ToolRunContext } from '@moonweaveai/dsh-tools'
 import { ENVIRONMENT_ACTION_CLASSES, ENVIRONMENT_ACTIONS } from '../src/index.ts'
 import { boot, fakeAgent, fakeOf, IMAGE, OTHER_IMAGE, provideEgress, type Harness } from './harness.ts'
 
@@ -31,7 +32,7 @@ describe('environment tool: status and snapshot', () => {
   it('needs a calling Agent and honors cancellation', async () => {
     harness = await boot()
     const tool = harness.tool()
-    await expect(tool.execute({ action: 'status' }, fakeOf({ signal: new AbortController().signal }))).rejects.toThrow('calling Agent')
+    await expect(tool.execute({ action: 'status' }, fakeOf<ToolRunContext>({ signal: new AbortController().signal }))).rejects.toThrow('calling Agent')
     const { agent } = fakeAgent('s1')
     await expect(harness.run(agent, { action: 'status' }, AbortSignal.abort())).rejects.toThrow()
   })
