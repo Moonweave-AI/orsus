@@ -6,5 +6,4 @@ recording: authored
 header:
   class: resident-identity
   pin: true
-  systemPromptSource: cordis-inspect-resident
   toolSchemasSource: cordis-inspect-jsdoc
