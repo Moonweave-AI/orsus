@@ -44,6 +44,7 @@ export * from './templates/duties.ts'
 export * from './templates/service.ts'
 export * from './trial/types.ts'
 export * from './trial/runner.ts'
+export * from './market.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {

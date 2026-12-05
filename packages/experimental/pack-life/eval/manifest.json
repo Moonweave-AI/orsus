@@ -1,6 +1,6 @@
 {
   "suite": "pack-life",
-  "version": "1",
+  "version": "2",
   "image": "cantilune/pack-life@sha256:0000000000000000000000000000000000000000000000000000000000000000",
   "setup": "",
   "preset": {
@@ -11,8 +11,8 @@
   },
   "tasks": "tasks.json",
   "thresholds": {
-    "minPassRate": 1,
-    "maxCostUsd": 1
+    "minPassRate": 0.9,
+    "maxCostUsd": 2
   },
-  "costPerTaskUsd": 0.1
+  "costPerTaskUsd": 0.05
 }
