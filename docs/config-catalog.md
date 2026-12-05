@@ -2186,6 +2186,11 @@ export interface Config {
   helperPath: string
   /** In-image helper SHA-256 file path. */
   helperIntegrityPath: string
+  /**
+   * `admin-only` only: in-image Node executable that runs the built-in stream bridge; empty runs the helper's own
+   * `stream-bridge` mode, whose startup is far slower.
+   */
+  bridgeRuntime: string
   /** `require` refuses rootful daemons at probe time. */
   rootlessDaemon: RootlessDaemonPolicy
   /** OCI runtime such as `runsc` or `kata`; empty selects the Engine default. */

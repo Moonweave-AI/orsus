@@ -31,6 +31,7 @@ describe('docker provider configuration', () => {
       workspaceVolumePath: '/workspace',
       helperPath: '/opt/cantilune/helper',
       helperIntegrityPath: '/opt/cantilune/helper.sha256',
+      bridgeRuntime: 'node',
       rootlessDaemon: 'any',
       runtimeClass: '',
       platform: '',
@@ -47,6 +48,12 @@ describe('docker provider configuration', () => {
       maxPending: 32,
       leaseMs: 60_000,
     })
+  })
+
+  it('accepts a bridge program name, an absolute path, or empty for the helper bridge', () => {
+    expect(resolve({ bridgeRuntime: '' }).bridgeRuntime).toBe('')
+    expect(resolve({ bridgeRuntime: '/usr/local/bin/node' }).bridgeRuntime).toBe('/usr/local/bin/node')
+    expect(resolve({ bridgeRuntime: 'nodejs' }).bridgeRuntime).toBe('nodejs')
   })
 
   it('selects data streams by Host platform and honors an explicit mode', () => {
@@ -108,6 +115,7 @@ describe('docker provider configuration', () => {
     ['empty relay command', { relayCommand: [] }, HOST, '`relayCommand`'],
     ['empty relay command part', { relayCommand: ['node', ''] }, HOST, '`relayCommand`'],
     ['helper in the reserved socket directory', { helperPath: '/run/cantilune-helper/helper' }, HOST, '`helperPath`'],
+    ['bridge runtime that is neither a program name nor a normalized path', { bridgeRuntime: 'a b' }, HOST, '`bridgeRuntime`'],
     ['relative integrity path', { helperIntegrityPath: 'sha' }, HOST, '`helperIntegrityPath`'],
     ['bad runtime class', { runtimeClass: '-runsc' }, HOST, '`runtimeClass` must be a plain runtime name'],
     ['bad GPU driver', { gpuDriver: '' }, HOST, '`gpuDriver` must be a plain driver name'],

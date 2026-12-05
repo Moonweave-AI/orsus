@@ -308,14 +308,15 @@ describe('interactive exec session', () => {
     await session.terminate()
   })
 
-  it('ignores stderr frames and ends the input when the engine closes the stream', async () => {
+  it('keeps stderr frames out of the input, reports their tail as the diagnostic, and ends the input when the engine closes the stream', async () => {
     engine.session = (socket) => {
-      socket.write(Buffer.concat([frame('stderr', 'noise'), frame('stdout', 'data')]))
+      socket.write(Buffer.concat([frame('stderr', 'noise'), frame('stdout', 'data'), frame('stderr', 'x'.repeat(3000))]))
       socket.end()
     }
     const session = await client.openExecSession('c', ['h'], {}, new AbortController().signal)
     expect(await read(session.input, 4)).toBe('data')
     await session.exited
+    expect(session.diagnostic?.()).toBe('x'.repeat(2048))
   })
 
   it('stops reading when the consumer is slow and resumes without losing bytes', async () => {

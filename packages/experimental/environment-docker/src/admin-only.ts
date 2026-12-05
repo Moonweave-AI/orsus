@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { abortErrorOf } from '@moonweaveai/dsh-experimental-environment'
 import { RemoteHelperTransportError, STREAM_BRIDGE_COMMAND } from '@moonweaveai/dsh-remote-helper'
 import type { ExecSession, HelperChannel, HelperTransport, SshStreamEndpoint } from '@moonweaveai/dsh-remote-helper'
+import { bridgeCommandOf } from './bridge-script.ts'
 import { EngineError } from './errors.ts'
 
 /** What {@link withEngineStreams} needs from one environment's container. */
@@ -24,6 +25,8 @@ export interface EngineStreamOptions {
   readonly openExec: (command: readonly string[], signal: AbortSignal) => Promise<ExecSession>
   /** In-image helper path; its `stream-bridge` mode connects the exec's stdio to the stream socket. */
   readonly helperPath: string
+  /** In-image Node executable that runs the built-in bridge script; empty runs the helper's `stream-bridge` mode instead. */
+  readonly bridgeRuntime: string
   /** Deadline in milliseconds for an exec to end when its stream closes. */
   readonly requestTimeoutMs: number
   /** Host platform; Windows listens on a named pipe, other platforms on a socket in a private temporary directory. */
@@ -95,7 +98,7 @@ class StreamBridges {
     if (socketRoot !== undefined && !endpoint.path.startsWith(`${socketRoot}/`)) throw invalidPath()
     let session: ExecSession
     try {
-      session = await this.options.openExec([this.options.helperPath, STREAM_BRIDGE_COMMAND, endpoint.path], combined)
+      session = await this.options.openExec(this.bridgeCommand(endpoint.path), combined)
     } catch (error: unknown) {
       if (combined.aborted) throw error
       throw new RemoteHelperTransportError(
@@ -111,6 +114,11 @@ class StreamBridges {
       await this.end(session)
       throw error
     }
+  }
+
+  private bridgeCommand(path: string): readonly string[] {
+    const { bridgeRuntime, helperPath } = this.options
+    return bridgeRuntime === '' ? [helperPath, STREAM_BRIDGE_COMMAND, path] : bridgeCommandOf(bridgeRuntime, path)
   }
 
   /** Destroy every stream and wait for its exec to end. */
@@ -134,8 +142,20 @@ class StreamBridges {
     const released = Promise.withResolvers<void>()
     this.live.add(released.promise)
     // The exec ends the stream when the stream ends and vice versa; a failure on either side tears down both.
+    let answered = false
+    session.input.once('data', () => { answered = true })
     session.input.pipe(far)
     far.pipe(session.output)
+    // A bridge that ends before sending a byte never reached the helper (its TLS server speaks first after the client
+    // hello), so the stream fails with the bridge's own reason instead of an unexplained disconnect.
+    session.input.once('end', () => {
+      if (answered || near.destroyed) return
+      const reason = session.diagnostic?.().trim() ?? ''
+      near.destroy(new RemoteHelperTransportError(
+        reason === '' ? 'Docker helper stream bridge ended before the helper answered' : `Docker helper stream bridge ended before the helper answered: ${reason}`,
+        'TRANSPORT_STREAM_FAILED',
+      ))
+    })
     const destroyFar = (): void => { far.destroy() }
     far.on('error', destroyFar)
     session.input.on('error', destroyFar)

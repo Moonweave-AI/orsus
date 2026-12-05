@@ -75,6 +75,11 @@ export interface Config {
   helperPath: string
   /** In-image helper SHA-256 file path. */
   helperIntegrityPath: string
+  /**
+   * `admin-only` only: in-image Node executable that runs the built-in stream bridge; empty runs the helper's own
+   * `stream-bridge` mode, whose startup is far slower.
+   */
+  bridgeRuntime: string
   /** `require` refuses rootful daemons at probe time. */
   rootlessDaemon: RootlessDaemonPolicy
   /** OCI runtime such as `runsc` or `kata`; empty selects the Engine default. */
@@ -128,6 +133,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   workspaceVolumePath: z.string().default('/workspace'),
   helperPath: z.string().default('/opt/cantilune/helper'),
   helperIntegrityPath: z.string().default('/opt/cantilune/helper.sha256'),
+  bridgeRuntime: z.string().default('node'),
   rootlessDaemon: z.union([z.const('any'), z.const('require')]).default('any'),
   runtimeClass: z.string().default(''),
   platform: z.union([z.const(''), z.const('linux/amd64'), z.const('linux/arm64')]).default(''),
@@ -163,6 +169,7 @@ export const CONFIG_KEYS: readonly string[] = [
   'workspaceVolumePath',
   'helperPath',
   'helperIntegrityPath',
+  'bridgeRuntime',
   'rootlessDaemon',
   'runtimeClass',
   'platform',
@@ -213,6 +220,11 @@ function imageFilePath(field: string, value: string): string {
   if (!normalized) fail(`\`${field}\` must be a normalized absolute path`)
   if (value.startsWith(`${EXEC_STDIO_GUEST_SOCKET_DIRECTORY}/`)) fail(`\`${field}\` must not be inside ${EXEC_STDIO_GUEST_SOCKET_DIRECTORY}`)
   return value
+}
+
+/** Validates the bridge runtime: a bare program name resolved on the image's PATH, or an absolute normalized path. */
+function bridgeRuntimeOf(value: string): string {
+  return TOKEN.test(value) ? value : imageFilePath('bridgeRuntime', value)
 }
 
 const WINDOWS_PIPE = /^\\\\[.?]\\pipe\\[^\\/\0]+$/u
@@ -298,6 +310,7 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
     workspaceVolumePath: inImagePath('workspaceVolumePath', config.workspaceVolumePath),
     helperPath: imageFilePath('helperPath', config.helperPath),
     helperIntegrityPath: imageFilePath('helperIntegrityPath', config.helperIntegrityPath),
+    bridgeRuntime: config.bridgeRuntime === '' ? '' : bridgeRuntimeOf(config.bridgeRuntime),
     rootlessDaemon: config.rootlessDaemon,
     runtimeClass: config.runtimeClass,
     platform: config.platform,

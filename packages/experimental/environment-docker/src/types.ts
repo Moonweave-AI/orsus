@@ -68,6 +68,8 @@ export interface DockerSpec {
   readonly helperPath: string
   /** Absolute in-image path of the helper's SHA-256 file. */
   readonly helperIntegrityPath: string
+  /** Node program of the built-in stream bridge (`admin-only`); empty selects the helper's `stream-bridge` mode. */
+  readonly bridgeRuntime: string
   /** Whether a rootful daemon is refused by the probe. */
   readonly rootlessDaemon: RootlessDaemonPolicy
   /** OCI runtime name such as `runsc` or `kata`; empty selects the Engine default. */

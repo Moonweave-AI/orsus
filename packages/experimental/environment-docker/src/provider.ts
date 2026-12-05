@@ -808,6 +808,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       : withEngineStreams(transport, {
         openExec: (command, signal) => this.engine.openExecSession(instance.name, command, { env: HELPER_ENV }, signal),
         helperPath: this.docker.helperPath,
+        bridgeRuntime: this.docker.bridgeRuntime,
         requestTimeoutMs: this.docker.requestTimeoutMs,
         platform: process.platform,
       })

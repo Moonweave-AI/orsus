@@ -31,6 +31,11 @@ export interface ExecSession {
   /** Settles when the exec session has ended for any reason, including a helper crash. */
   readonly exited: Promise<void>
   /**
+   * Tail of the command's standard error, for failure reports; absent when the provider does not capture it.
+   * @returns the most recent diagnostic text, which can be empty.
+   */
+  readonly diagnostic?: () => string
+  /**
    * Ask the environment to end the exec session.
    * @returns after the session has ended; safe to call repeatedly.
    */

@@ -59,6 +59,9 @@ export type EngineInfo = z.infer<typeof infoSchema>
 /** Largest multiplexed-stream frame accepted from the Engine, in bytes. */
 export const MAX_STREAM_FRAME_BYTES = 64 * 1024 * 1024
 
+/** Characters of an exec's standard error kept for failure reports. */
+const MAX_DIAGNOSTIC_CHARS = 2048
+
 /** Wire stream a multiplexed frame belongs to. */
 export type FrameStream = 'stdout' | 'stderr'
 
@@ -494,12 +497,14 @@ function messageOf(body: Buffer): string {
 
 /** Wrap an upgraded raw-stream socket as a helper exec session. */
 function sessionOf(socket: Socket, head: Buffer): ExecSession {
+  let diagnostic = ''
   const input = new PassThrough()
   const output = new PassThrough()
   const parser = new FrameParser()
   const closed = Promise.withResolvers<void>()
   const feed = (chunk: Buffer): void => {
     const malformed = parser.push(chunk, (stream, payload) => {
+      if (stream === 'stderr') diagnostic = (diagnostic + payload.toString('utf8')).slice(-MAX_DIAGNOSTIC_CHARS)
       if (stream === 'stdout' && !input.write(payload)) {
         socket.pause()
         input.once('drain', () => { socket.resume() })
@@ -522,6 +527,7 @@ function sessionOf(socket: Socket, head: Buffer): ExecSession {
     input,
     output,
     exited: closed.promise,
+    diagnostic: () => diagnostic,
     terminate: async () => {
       output.end()
       socket.destroy()
