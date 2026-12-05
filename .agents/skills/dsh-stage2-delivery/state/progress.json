@@ -654,6 +654,13 @@
         "S8-3": "REJECT 1 blocking",
         "S8-4": "ACCEPT (non-blocking: host-path scrub gaps, teardown deadline)",
         "S8-5": "REJECT 2 blocking"
+      },
+      "rereview": {
+        "date": "2026-12-04",
+        "S8-3": "ACCEPT",
+        "S8-5": "ACCEPT",
+        "S8-2": "pending",
+        "open": "record web-page-injection-sink, autonomy-external-send; watchdog hold on already-suspended environment and hold.reason redaction (fix)"
       }
     },
     "G-S4": {
@@ -675,6 +682,17 @@
         "S4-5": "REJECT 2 blocking",
         "S4-6": "REJECT 2 blocking",
         "S4-7": "REJECT 1 blocking"
+      },
+      "rereview": {
+        "date": "2026-12-04",
+        "S4-1": "ACCEPT",
+        "S4-2": "ACCEPT",
+        "S4-3": "ACCEPT",
+        "S4-5": "ACCEPT",
+        "S4-6": "ACCEPT",
+        "S4-7": "ACCEPT",
+        "findings": "scratchpad rereview-G-S4-*.findings.md",
+        "open": "LongMemEval-S baseline and literature funnel replay at the gate run; S4-4 and S4-8 not built (wait for S2-10 after G-S1); follow-ups: heartbeat maintain call (S5-1), EvidenceActorId brand (S4-4), RO-Crate validator in the acceptance run, scholar docs .mjs and image-shipped bundle, taint custom untrustedTools drops defaults (doc), recallable-compaction proposal note status"
       }
     }
   },
