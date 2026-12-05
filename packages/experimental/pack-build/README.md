@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Domain pack build (construction, CAD, BIM). The plugin provides `ctx.buildPack` with an ISO 10303-21 (STEP / IFC-SPF) parser, query engine, non-destructive property/attribute editor, and schema/reference validator; a configurable rule-based building compliance checker (egress door clear width, corridor clearance, ceiling height, and fire-rating completeness); a code-CAD part dimension and constraint checker paired with a `ctx.evolve` parameter-search hook; a safety guard unconditionally refusing `stamp-design` and `professional-seal` requests; three role templates (`cad-engineer`, `bim-coordinator`, `structural-analyst`), three duty templates, and five bundled Agent Skills. Choose it for agents authoring parametric code-CAD parts, auditing or editing IFC building models, screening preliminary code compliance, and running early-stage FEA.
+Domain pack build (construction, CAD, BIM) provides `ctx.buildPack` with an ISO 10303-21 (STEP / IFC-SPF) parser, query engine, non-destructive editor, and schema/reference validator; a configurable building compliance checker (egress width, corridor clearance, ceiling height, fire ratings); a code-CAD dimension and constraint checker paired with a `ctx.evolve` parameter-search hook; a safety guard unconditionally refusing `stamp-design` and `professional-seal` requests; three role templates, three duty templates, and five bundled Agent Skills. Choose it for agents authoring parametric code-CAD parts, auditing or editing IFC models, screening preliminary code compliance, and running early-stage FEA.
 
 ## Table of Contents
 

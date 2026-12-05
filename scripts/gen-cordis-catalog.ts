@@ -1742,6 +1742,7 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
+  PublishedVersion: 'published skill version records on `harness-learning/published` are owned by packages/experimental/harness-learning/README.md',
   AllowanceChange: 'allowance change notices are owned by packages/experimental/autonomy/README.md',
   MemberPreferencesChange: 'preference change notices are owned by packages/settings/member-preferences/README.md',
   ActOptions: 'workspace domain wire and registration types are owned by packages/experimental/workspace-domain/README.md',

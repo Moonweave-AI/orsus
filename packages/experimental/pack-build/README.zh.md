@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-建造领域包（施工、CAD、BIM）。本插件提供 `ctx.buildPack`，包含 ISO 10303-21（STEP / IFC-SPF）解析器、查询引擎、无损属性与字段编辑器以及模式与引用完整性验证器；可配置的基于规则的建筑合规检查器（疏散门最小净宽、走廊净宽、层高净空与防火等级完整性）；配套 `ctx.evolve` 参数搜索钩子的代码 CAD 零件尺寸与约束检查器；无条件拒绝 `stamp-design` 与 `professional-seal` 请求的安全闸门；三个角色模板（`cad-engineer`、`bim-coordinator`、`structural-analyst`）、三个职责模板与五个内置 Agent Skills。适用于编写参数化代码 CAD 零件、审计或编辑 IFC 建筑模型、开展初步规范合规筛查以及执行早期有限元分析的智能体。
+建造领域包（施工、CAD、BIM）提供 `ctx.buildPack`，包含 ISO 10303-21（STEP / IFC-SPF）解析器、查询引擎、无损编辑器与模式和引用校验器；可配置的建筑合规检查器（疏散门净宽、走廊净宽、层高净空与防火等级）；配套 `ctx.evolve` 参数搜索钩子的代码 CAD 尺寸与约束检查器；无条件拒绝 `stamp-design` 与 `professional-seal` 请求的安全闸门；三个角色模板、三个职责模板与五个内置 Agent Skills。适用于编写参数化代码 CAD 零件、审计或编辑 IFC 模型、开展初步规范合规筛查以及执行早期有限元分析的智能体。
 
 ## 目录
 
