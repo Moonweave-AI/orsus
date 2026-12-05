@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/pack-science/README.md
+/:
+  en: 1743e8d0304e0050
+  zh: c9975680e9a2d691
+/moonweaveai-dsh-experimental-pack-science:
+  en: 5672df0b179cf7a4
+  zh: f947cb79984a071e
+/moonweaveai-dsh-experimental-pack-science/summary:
+  en: 8c43102e97e6e960
+  zh: 3a30913392106b5c
+/moonweaveai-dsh-experimental-pack-science/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/moonweaveai-dsh-experimental-pack-science/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-pack-science/use-this-package/when-to-choose-it:
+  en: 24a0569febf529bd
+  zh: d5a6519d92492715
+/moonweaveai-dsh-experimental-pack-science/use-this-package/capability-table:
+  en: 330f802cd16e56d6
+  zh: c576ba438d13e552
+/moonweaveai-dsh-experimental-pack-science/use-this-package/latest-evaluation-results:
+  en: 57180c28976abd0e
+  zh: 7444923e2b2194b1
+/moonweaveai-dsh-experimental-pack-science/understand-the-implementation:
+  en: b3163e6492014a71
+  zh: 4f58814c2fe2e8d2
+/moonweaveai-dsh-experimental-pack-science/further-exploration:
+  en: eee1173a532bc42c
+  zh: 9d61e991a8f926ad
+/moonweaveai-dsh-experimental-pack-science/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-pack-science/model-experience/science-pack:
+  en: 403a0852ee7f81ec
+  zh: 58d50d737f508c49
+/moonweaveai-dsh-experimental-pack-science/model-experience/science-pack/what-the-model-sees:
+  en: 7031526b5de23475
+  zh: aa3e3b49ce34072f
+/moonweaveai-dsh-experimental-pack-science/model-experience/science-pack/token-effect:
+  en: f49c24285174d990
+  zh: 870534699204c557
+/moonweaveai-dsh-experimental-pack-science/model-experience/science-pack/kv-cache-effect:
+  en: e9f7c471f110fadd
+  zh: 7e0c7133bb4ef5d2
+/moonweaveai-dsh-experimental-pack-science/known-limitations-and-deferred-work:
+  en: 3fa78f22589b5ad5
+  zh: 81584f3cb9dc6a47
+/moonweaveai-dsh-experimental-pack-science/known-limitations-and-deferred-work/dev-note:
+  en: c2c2b32424733ca1
+  zh: 5a97d748bf591710
