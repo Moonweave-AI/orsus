@@ -4,7 +4,7 @@ import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/dsh-subpr
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import type { Config } from './config.ts'
 import { BrowserEnvironmentError } from './errors.ts'
-import { installProfilePolicy } from './policy.ts'
+import { verifyProfilePolicy } from './policy.ts'
 import { frameText, Relays } from './relay.ts'
 
 /** Execution world of one environment: its process service, workspace, and release. */
@@ -109,7 +109,7 @@ export class EnvironmentBrowser {
   }
 
   /**
-   * Write the profile policy, start Chromium, and wait until it answers on its debugging port.
+   * Verify the profile policy, start Chromium, and wait until it answers on its debugging port.
    * @param world - execution world of the environment; closed again when startup fails.
    * @param config - resolved settings.
    * @param clock - clock owning the readiness timers.
@@ -124,7 +124,7 @@ export class EnvironmentBrowser {
     })
     let handle: SubprocessHandle | undefined
     try {
-      await installProfilePolicy(world.subprocess, world.workspace, config.policyDir, config.policyFileName, config.stopGraceMs, signal)
+      await verifyProfilePolicy(world.subprocess, world.workspace, config.policyDir, config.policyFileName, config.stopGraceMs, signal)
       handle = world.subprocess.spawn({
         argv: chromiumArgv(config), cwd: world.workspace, graceMs: config.stopGraceMs,
         env: chromiumEnv(config),

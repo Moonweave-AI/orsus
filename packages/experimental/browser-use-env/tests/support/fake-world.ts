@@ -1,5 +1,5 @@
 /**
- * An environment world for tests: relay and policy-writer processes run as real local processes, so the relays reach
+ * An environment world for tests: relay and policy-reader processes run as real local processes, so the relays reach
  * a `FakeBrowser` on the test machine's loopback; the Chromium process is a controllable fake.
  */
 import { spawn } from 'node:child_process'
@@ -26,8 +26,8 @@ export interface FakeWorld {
   readonly world: BrowserWorld
   readonly launches: Launch[]
   closed: number
-  /** Makes the policy writer's outcome unobservable. */
-  failWriter: boolean
+  /** Makes the policy reader's outcome unobservable. */
+  failReader: boolean
   /** Makes `close` of the world reject. */
   failClose: boolean
   /** Count of relay processes started. */
@@ -69,7 +69,7 @@ function handleOf(
  */
 export function fakeWorld(workspace: string, chromiumCommand = 'fake-chromium', relayPort?: number): FakeWorld {
   const state: FakeWorld = {
-    launches: [], closed: 0, relays: 0, failWriter: false, failClose: false,
+    launches: [], closed: 0, relays: 0, failReader: false, failClose: false,
     world: {
       workspace,
       subprocess: {
@@ -96,7 +96,7 @@ export function fakeWorld(workspace: string, chromiumCommand = 'fake-chromium', 
           }
           const stdin = spec.stdio.stdin
           const handle = realProcess(command as string, rest, spec.cwd, typeof stdin === 'object' ? stdin.data : undefined)
-          return state.failWriter ? { ...handle, done: Promise.reject(new Error('lost')) } : handle
+          return state.failReader ? { ...handle, done: Promise.reject(new Error('lost')) } : handle
         },
       } as SubprocessRuntime,
       close: () => { state.closed += 1; return state.failClose ? Promise.reject(new Error('lease release failed')) : Promise.resolve() },

@@ -6,7 +6,7 @@ describe('resolveConfig', () => {
   it('freezes the defaults of the image layout', () => {
     const config = resolveConfig(Config({}))
     expect(config).toMatchObject({
-      chromiumCommand: 'chromium', profileDir: '/home/agent/.config/chromium', policyDir: '/etc/chromium/policies/managed',
+      chromiumCommand: 'chromium', profileDir: '/workspace/.chromium-profile', policyDir: '/etc/chromium/policies/managed',
       cdpPort: 9222, chromiumSandbox: false, listenPort: 0,
     })
     expect(Object.isFrozen(config)).toBe(true)
