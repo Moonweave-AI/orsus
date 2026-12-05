@@ -32,7 +32,7 @@ This is a library-style Service Definition with no default provider. The package
 | Method | Purpose |
 |---|---|
 | `recall(query)` | Facts relevant to `text` and `entities`, as they held at `asOf` |
-| `compile(query, { asOf?, tokenBudget })` | A `MemoryBundle`: `facts`, `episodes`, `contradictions`, and the `trustFloor` of what fits the budget |
+| `compile(query, { asOf?, recordedBy?, tokenBudget })` | A `MemoryBundle`: `facts`, `episodes`, `contradictions`, and the `trustFloor` of what fits the budget |
 | `remember(write)` | Store one fact; returns its `FactId` |
 | `invalidate(id, at, reason, actor)` | Withdraw a fact from `at` onward without deleting it |
 | `confirmFact(resident, fact, at)` | Replace a current fact with a `verified` copy after a human confirmed it, and rejects an invalid `at` or a fact with a scheduled end with `MEMORY_INVALID_REQUEST`; `leastTrusted(levels)` combines origin trust |
@@ -49,9 +49,9 @@ Host consumers can use `ctx.memoryExtractionEvidence.verifyCommittedExtraction(e
 
 ### Facts and time
 
-A fact holds from `validFrom` inclusive until `invalidAt` exclusive. `validFrom` is when the statement became true, not when it was written. With `recordUse: false`, a provider changes no stored state for the call; the default records that the returned facts were used. `recall` evaluates at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`, so `recall` with a past `asOf` returns facts that have since been invalidated. Results are ordered by descending `score`; ties rank the later `validFrom` first, then the smaller `FactId`.
+A fact holds from `validFrom` inclusive until `invalidAt` exclusive. `validFrom` is when the statement became true, not when it was written. With `recordUse: false`, a provider changes no stored state for the call; the default records that the returned facts were used. `recall` evaluates at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`, so `recall` with a past `asOf` returns facts that have since been invalidated. `recordedBy` is the knowledge cutoff and defaults to `asOf`: a fact the provider recorded after it is hidden even when its `validFrom` is earlier, and an invalidation recorded after it is ignored, so an as-of query never sees later knowledge and a backtest at `asOf` cannot look ahead. Pass a later `recordedBy` to ask what held at `asOf` according to what is known by then. Results are ordered by descending `score`; ties rank the later `validFrom` first, then the smaller `FactId`.
 
-`invalidate` sets `invalidAt` and keeps the row. `at` may be in the past or the future and must not precede the fact's `validFrom`. A fact is invalidated once; the first invalidation is kept. A write that carries `supersedes` invalidates the named fact at the new fact's `validFrom` in the same step, with the system actor `supersession`.
+`invalidate` sets `invalidAt` and keeps the row. `at` may be in the past or the future and must not precede the fact's `validFrom`. A fact is invalidated once; the first invalidation is kept. A write that carries `supersedes` invalidates the named fact at the new fact's `validFrom` in the same step, with the system actor `supersession`, and only when the new fact is at least as trusted as the named one; a less trusted write fails with `MEMORY_FORBIDDEN` and stores nothing.
 
 Every fact names its source: the Session and the event sequence number it was derived from.
 
@@ -106,7 +106,7 @@ Extend `MemoryService`, implement the required methods and override `hasCurrentF
 
 The package is the Service Definition role of a capability seam: the abstract `MemoryService`, its value types, and the provider-facing functions. Providers and consumers live in other packages, so none of them dictates this API ([capability seams](../../../docs/capability-seams.md)).
 
-Time is valid time only. `asOf` selects a validity instant; the service has no query for what the system knew at a past moment, so an invalidation set retroactively with a past `at` also hides the fact from later recalls at instants after `at`. Rows are never deleted, so a `MemoryPageRequest.after` identifier always resolves.
+Time has two axes. `asOf` selects a validity instant and `recordedBy` selects what the provider had recorded; a provider stores the recording time of each fact and of each invalidation, so an as-of query with the default cutoff reproduces what the memory knew then. Rows are never deleted, so a `MemoryPageRequest.after` identifier always resolves.
 
 The trust weight is applied by the provider because the weight is provider configuration. The functions in `src/semantics.ts` hold the shared rules; they are pure, take the current instant as an argument, and read no clock.
 
@@ -145,11 +145,11 @@ No direct effect; the consuming packages own any request-prefix changes.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **No transaction-time queries** — `asOf` selects a validity instant only; a caller cannot ask what the memory contained at a past moment, and a retroactive invalidation changes past-instant results from then on.
+- **Listings read now** — `listCurrent` and `hasCurrentFact` evaluate at the provider's current time; only `recall` and `compile` take `asOf` and `recordedBy`.
 - **No episode listing** — episodes are returned only inside a `compile` bundle; commitments in an episode are carried for the commitment ledger rather than queried here.
 - **No skill bodies or person models** — a procedure stores the link to a learned skill and its counts, never the skill; the user model is a separate service.
-- **Scheduling and taint wiring are later work** — no heartbeat calls `maintain` yet and no taint service consumes `trustFloor`; `memory_recall` marks the turn from the bundle's `trustFloor` until then.
-- **Retrieval quality is unmeasured** — the LongMemEval-S baseline needs paid model calls and waits for the model-spend caps.
+- **Scheduling is later work** — no heartbeat calls `maintain` yet; the taint service reads the `trustFloor` of a `memory_recall` result through its recall-tool list, and `memory_recall` also marks the turn from it.
+- **Retrieval quality is unmeasured** — the LongMemEval-S question-answering baseline needs paid model calls and waits for the model-spend caps; a retrieval-only recall@k baseline needs the dataset files and a runner in the benchmark suite.
 - **`supersedes` on `MemoryWrite`** — the field extends the Agent Note's `MemoryWrite` so extraction can name the fact a new one replaces; the Note's interface does not list it yet.
 
 -----

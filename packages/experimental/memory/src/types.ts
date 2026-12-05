@@ -42,7 +42,8 @@ export interface MemoryWrite {
   readonly trust: Trust
   /**
    * An earlier fact of the same resident that this one replaces. The provider invalidates it at {@link validFrom}
-   * as part of the same write, with the system actor and job `supersession`.
+   * as part of the same write, with the system actor and job `supersession`. The write must be at least as trusted
+   * as the replaced fact; otherwise the provider rejects it with `MEMORY_FORBIDDEN`.
    */
   readonly supersedes?: FactId
 }
@@ -80,6 +81,12 @@ export interface RecallQuery {
   readonly entities?: readonly string[]
   /** The instant to evaluate facts at. Defaults to the current time. */
   readonly asOf?: Date
+  /**
+   * Knowledge cutoff: only facts and invalidations the provider had recorded by this instant count, so a fact learned
+   * after `asOf` with an earlier `validFrom` stays hidden. Defaults to the resolved `asOf`, so an as-of query never
+   * sees later knowledge; pass a later instant to ask what held at `asOf` according to what is known by then.
+   */
+  readonly recordedBy?: Date
   /** Maximum number of items returned; a positive safe integer. */
   readonly limit: number
   /** Least trusted level admitted. Defaults to `untrusted`, which admits every fact. */
@@ -97,6 +104,7 @@ export interface RecallSpec {
   readonly text: string
   readonly entities: readonly string[]
   readonly asOf: Date
+  readonly recordedBy: Date
   readonly limit: number
   readonly minTrust: Trust
   readonly recordUse: boolean
@@ -202,6 +210,8 @@ export interface CompileQuery {
 export interface CompileOptions {
   /** The instant to evaluate facts and episodes at. Defaults to the current time. */
   readonly asOf?: Date
+  /** Knowledge cutoff for facts, invalidations, and episodes; defaults to the resolved `asOf`. See {@link RecallQuery.recordedBy}. */
+  readonly recordedBy?: Date
   /** Estimated tokens the bundle's statements and summaries may use in total; a positive safe integer. */
   readonly tokenBudget: number
 }
@@ -222,7 +232,7 @@ export interface MemoryEpisodeItem {
   readonly toSeq: number
   readonly summary: string
   readonly trust: Trust
-  /** When the provider stored the episode; an as-of compile never returns an episode recorded after its instant. */
+  /** When the provider stored the episode; a compile never returns an episode recorded after its knowledge cutoff (`recordedBy`). */
   readonly recordedAt: Date
   /** Relevance after trust weighting; larger is more relevant. Comparable only within one bundle. */
   readonly score: number

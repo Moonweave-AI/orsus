@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包在 `ctx.memory` 之上为 resident 的模型提供三个工具：`memory_recall` 搜索当前成立的事实，`memory_remember` 以本轮输入、引用结果与调用污点中最低的可信等级存入一条事实（不高于 internal），`memory_request_forget` 请求撤回一条错误事实。每次调用都作用于拥有调用方 Session 的 resident；其他 Session 会被拒绝。每个结果都是 Session 日志保存的规范 JSON，因此模型可见文本与界面卡片都能从日志重建。本包以实验性名称发布，不提供稳定性保证。
+本包在 `ctx.memory` 之上为 resident 的模型提供三个工具：`memory_recall` 搜索在某一时刻（默认当前）成立的事实，以及相关的 episode 摘要与矛盾，`memory_remember` 以本轮输入、引用结果与调用污点中最低的可信等级存入一条事实（不高于 internal），`memory_request_forget` 请求撤回一条错误事实。每次调用都作用于拥有调用方 Session 的 resident；其他 Session 会被拒绝。每个结果都是 Session 日志保存的规范 JSON，因此模型可见文本与界面卡片都能从日志重建。本包以实验性名称发布，不提供稳定性保证。
 
 ## 目录
 
@@ -49,7 +49,7 @@ kind: "package-reference"
 
 ### 工具的行为
 
-- **`memory_recall { query, limit?, asOf?, tokenBudget? }`** 返回由 `ctx.memory.compile` 编译的一个 bundle：在 `asOf`（默认为调用时刻）成立的事实，按匹配程度从高到低排列，每条带有来源 Session 事件、可信等级、`untrusted` 标记和取整后的分数；相关的 episode 摘要；所返回事实之间的矛盾；以及 `trustFloor`。`limit` 与 `tokenBudget` 参数的描述写明配置中的默认值与最大值。结果写明所用的 limit、已使用的估算 `tokens`，以及因超出预算而被舍弃的匹配数 `omitted`。`memory_recall` 被证明为读取：除非常驻智能体对本插件的权限是 `write`，该调用要求提供方不记录此次使用，因此被召回的事实不会因此免于衰减。查询仍会发送给提供方，提供方可能把它发送给嵌入服务。当 bundle 的 `trustFloor` 为 `untrusted` 时，工具通过 `ctx.autonomy.noteInput` 把本轮标记为不可信，本轮余下部分的有效自治等级上限为 L1；若无法标记本轮，调用失败且不返回任何内容。
+- **`memory_recall { query, limit?, asOf?, tokenBudget? }`** 返回由 `ctx.memory.compile` 编译的一个 bundle：在 `asOf`（默认为调用时刻）成立且按当时记忆所知的事实：在 `asOf` 之后记录的事实或 episode 即使描述更早的时间也会被排除，在 `asOf` 之后才被撤回的事实仍会出现（此时其 `invalidAt` 不出现），按匹配程度从高到低排列，每条带有来源 Session 事件、可信等级、`untrusted` 标记和取整后的分数；相关的 episode 摘要；所返回事实之间的矛盾；以及 `trustFloor`。`limit` 与 `tokenBudget` 参数的描述写明配置中的默认值与最大值。结果写明所用的 limit、已使用的估算 `tokens`，以及因超出预算而被舍弃的匹配数 `omitted`。`memory_recall` 被证明为读取：除非常驻智能体对本插件的权限是 `write`，该调用要求提供方不记录此次使用，因此被召回的事实不会因此免于衰减。查询仍会发送给提供方，提供方可能把它发送给嵌入服务。当 bundle 的 `trustFloor` 为 `untrusted` 时，工具通过 `ctx.autonomy.noteInput` 把本轮标记为不可信，本轮余下部分的有效自治等级上限为 L1；若无法标记本轮，调用失败且不返回任何内容。
 - **`memory_remember { statement, entities, validFrom?, cites?, requestVerified? }`** 为调用方 resident 存入一条事实。工具根据调用方 Session 及承载该调用的 `tool/call` 事件填写来源。存入的可信等级取本轮已接纳输入（`ctx.autonomy.turnInputTrust`）、`cites` 所列每个结果，以及（挂载 `ctx.taint` 时）该调用的污点标签与会话污点级别中最低者，且不高于 `internal`。被引用的结果只有在其工具列于 `trustedResultTools` 且结果不含不可信的召回事实时才是 `internal`；其他被引用的结果（包括 Session 从未记录的调用）会使事实成为 `untrusted`。`requestVerified: true` 通过自治层向 resident 的人类接收人发出确认提案，并以计算出的可信等级存入事实；人类批准该条目后，事实会被替换为 `verified` 副本。没有确认收件箱，或指定了未来的 `validFrom` 时，调用在存入前失败。`entities` 可以是空数组。`validFrom` 默认为当前时刻，接受 ISO 8601 日期或日期时间。实体名称会去除首尾空白，并在不区分大小写的前提下去重。
 - **`memory_request_forget { factId, reason }`** 请 `ctx.residentMemory` 记录一条待处理请求。它从不使事实失效。对同一事实的重复请求会报告 `already-pending`。
 
@@ -147,10 +147,12 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - **遗忘请求只被记录**——模型无法读取请求的状态或撤回它，在人工收件箱出现之前，没有任何组件处理待处理请求。
-- **引用取决于模型的声明**——可信等级取决于本轮输入和 `cites` 所列的调用。模型若在只接收可信输入的一轮中复制页面文本而不引用，仍会存为 `internal`。完整的污点跟踪尚未实现。
+- **引用取决于模型的声明**——可信等级取决于本轮输入和 `cites` 所列的调用。模型若在只接收可信输入的一轮中复制页面文本而不引用，仍会存为 `internal`，除非挂载了污点服务，其调用标签与 Session 等级也会降低存储的可信等级。
 - **写入需要已观察到的 `tool/call` 事件**——插件未观察到其 `tool/call` 事件的调用，例如插件加载之前发出的调用或从未经过 agent loop 调用日志的调用，会以 `MEMORY_TOOL_NO_SOURCE_EVENT` 失败且不写入任何内容。
 - **召回没有实体过滤与最低可信等级**——工具提供 `asOf` 与 token 预算，而 `ctx.memory` 还支持实体与 `minTrust`。
-- **token 预算是估算值**——它按提供方的每 token 字符数计算陈述与摘要，不含每个条目的 JSON 开销，也不是任何模型分词器的结果。
+- **token 预算是估算值**——它按提供方的每 token 字符数计算陈述与摘要，不含每个条目的 JSON 开销（id、日期、来源、分数）或任何模型分词器，因此结果比预算更大；`limit` 限制每类条目的数量，工具描述也这样说明。
+- **矛盾需要主体与谓词**——只有由提取或用户模型存入、同时带有两者的事实才参与矛盾规则并出现在 `contradictions` 中；`memory_remember` 没有这些参数，因此模型自己的事实不会按规则冲突。
+- **标记回合失败仍会记录使用**——bundle 不可信而 `ctx.autonomy.noteInput` 随后拒绝时，调用失败，但 `compile` 已把匹配的事实标记为已使用，这只会推迟它们的衰减。
 - **召回同时经自治包标记回合**——bundle 的 `trustFloor` 通过 `ctx.autonomy.noteInput` 标记回合；挂载 `ctx.taint` 时，它从结果读取同一个 `trustFloor` 并降低会话的污点级别。
 - **模型不能提交取代关系**——事实变化时需要新的 `memory_remember` 加一次遗忘请求；只有提取任务才会指明新事实所取代的事实。
 - **仅有通用卡片**——Host 呈现器返回通用卡片，Web Client 没有专门的记忆卡片。

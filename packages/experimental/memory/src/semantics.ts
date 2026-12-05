@@ -46,8 +46,8 @@ export function isCurrentAt(fact: Pick<MemoryFact, 'validFrom' | 'invalidAt'>, a
  * Apply recall defaults and range checks to a request.
  * @param query - the caller's request.
  * @param now - the instant that replaces an omitted `asOf`.
- * @returns the request with `asOf`, `entities`, `minTrust`, and `recordUse` filled in.
- * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when `limit` is not a positive safe integer or `asOf` is an invalid date.
+ * @returns the request with `asOf`, `recordedBy` (default `asOf`), `entities`, `minTrust`, and `recordUse` filled in.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when `limit` is not a positive safe integer or `asOf` or `recordedBy` is an invalid date.
  */
 export function resolveRecallQuery(query: RecallQuery, now: Date): RecallSpec {
   if (!Number.isSafeInteger(query.limit) || query.limit < 1) {
@@ -55,11 +55,14 @@ export function resolveRecallQuery(query: RecallQuery, now: Date): RecallSpec {
   }
   const asOf = query.asOf ?? now
   if (Number.isNaN(asOf.getTime())) throw new MemoryError('memory: recall asOf is an invalid date', 'MEMORY_INVALID_REQUEST')
+  const recordedBy = query.recordedBy ?? asOf
+  if (Number.isNaN(recordedBy.getTime())) throw new MemoryError('memory: recall recordedBy is an invalid date', 'MEMORY_INVALID_REQUEST')
   return {
     resident: query.resident,
     text: query.text,
     entities: query.entities ?? [],
     asOf,
+    recordedBy,
     limit: query.limit,
     minTrust: query.minTrust ?? 'untrusted',
     recordUse: query.recordUse ?? true,

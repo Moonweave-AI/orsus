@@ -87,7 +87,7 @@ describe('as-of recall', () => {
     const id = await memory.remember(write('alice lives in paris', { validFrom: day(1) }))
     await memory.invalidate(id, day(5), 'moved', owner)
     expect(await memory.recall({ resident: alice, text: 'paris', limit: 5 })).toEqual([])
-    const past = await memory.recall({ resident: alice, text: 'paris', limit: 5, asOf: day(3) })
+    const past = await memory.recall({ resident: alice, text: 'paris', limit: 5, asOf: day(3), recordedBy: day(28) })
     expect(statements(past)).toEqual(['alice lives in paris'])
     expect(past[0]).toMatchObject({ id, invalidAt: day(5), validFrom: day(1) })
   })
@@ -96,7 +96,7 @@ describe('as-of recall', () => {
     const { memory } = await mount()
     const id = await memory.remember(write('alice lives in paris', { validFrom: day(2) }))
     await memory.invalidate(id, day(5), 'moved', owner)
-    const at = async (asOf: Date) => (await memory.recall({ resident: alice, text: 'paris', limit: 5, asOf })).length
+    const at = async (asOf: Date) => (await memory.recall({ resident: alice, text: 'paris', limit: 5, asOf, recordedBy: day(28) })).length
     expect([await at(day(1)), await at(day(2)), await at(day(4)), await at(day(5)), await at(day(6))]).toEqual([0, 1, 1, 0, 0])
   })
 
@@ -117,7 +117,7 @@ describe('as-of recall', () => {
     const id = await memory.remember(write('contract runs until december'))
     await memory.invalidate(id, day(20), 'expiry', { kind: 'system', job: 'consolidation' })
     expect(await memory.recall({ resident: alice, text: 'contract', limit: 5 })).toHaveLength(1)
-    expect(await memory.recall({ resident: alice, text: 'contract', limit: 5, asOf: day(21) })).toHaveLength(0)
+    expect(await memory.recall({ resident: alice, text: 'contract', limit: 5, asOf: day(21), recordedBy: day(28) })).toHaveLength(0)
   })
 
   it('records each actor kind', async () => {
@@ -161,7 +161,7 @@ describe('invalidation rules', () => {
     const { memory } = await mount()
     const id = await memory.remember(write('never held', { validFrom: day(3) }))
     await memory.invalidate(id, day(3), 'void', owner)
-    expect(await memory.recall({ resident: alice, text: 'never held', limit: 5, asOf: day(3) })).toEqual([])
+    expect(await memory.recall({ resident: alice, text: 'never held', limit: 5, asOf: day(3), recordedBy: day(28) })).toEqual([])
   })
 
   it('corrects a resident fact and uniformly rejects absent, foreign, and inactive facts', async () => {
@@ -200,7 +200,7 @@ describe('supersession', () => {
     const old = await memory.remember(write('alice lives in paris', { entities: ['Alice', 'Paris'], validFrom: day(1) }))
     const next = await memory.remember(write('alice lives in berlin', { entities: [' alice ', 'Berlin'], validFrom: day(6), supersedes: old }))
     expect(statements(await memory.recall({ resident: alice, text: 'alice lives', limit: 5 }))).toEqual(['alice lives in berlin'])
-    expect(statements(await memory.recall({ resident: alice, text: 'alice lives', limit: 5, asOf: day(3) }))).toEqual(['alice lives in paris'])
+    expect(statements(await memory.recall({ resident: alice, text: 'alice lives', limit: 5, asOf: day(3), recordedBy: day(28) }))).toEqual(['alice lives in paris'])
     const row = inspect(join(home, 'm.sqlite')).prepare('SELECT invalid_at, invalidated_by, invalid_reason FROM facts WHERE id = ?').get(old)
     expect(row).toMatchObject({ invalid_at: day(6).getTime(), invalidated_by: 'system:supersession', invalid_reason: `superseded by ${next}` })
   })
@@ -446,7 +446,7 @@ describe('durability', () => {
     await first.fiber.dispose()
     const second = await mount({ dshHome: home })
     expect(statements(await second.memory.recall({ resident: alice, text: 'alice lives', limit: 5 }))).toEqual(['alice lives in paris'])
-    expect(statements(await second.memory.recall({ resident: alice, text: 'alice lives', limit: 5, asOf: day(2) })).sort()).toEqual(['alice lives in paris', 'alice lives in rome'])
+    expect(statements(await second.memory.recall({ resident: alice, text: 'alice lives', limit: 5, asOf: day(2), recordedBy: day(28) })).sort()).toEqual(['alice lives in paris', 'alice lives in rome'])
     expect((await second.memory.listCurrent(alice, { limit: 5 })).items[0]?.id).toBe(id)
   })
 

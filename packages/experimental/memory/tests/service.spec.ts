@@ -74,8 +74,8 @@ describe('as-of recall through a provider', () => {
     const id = await memory.remember(write('alice lives in paris', { validFrom: at(1) }))
     await memory.invalidate(id, at(5), 'moved', human)
     expect(await memory.recall({ resident: alice, text: 'paris', limit: 5 })).toEqual([])
-    expect((await memory.recall({ resident: alice, text: 'paris', limit: 5, asOf: at(4) })).map(entry => entry.id)).toEqual([id])
-    expect(await memory.recall({ resident: alice, text: 'paris', limit: 5, asOf: at(5) })).toEqual([])
+    expect((await memory.recall({ resident: alice, text: 'paris', limit: 5, asOf: at(4), recordedBy: at(10) })).map(entry => entry.id)).toEqual([id])
+    expect(await memory.recall({ resident: alice, text: 'paris', limit: 5, asOf: at(5), recordedBy: at(10) })).toEqual([])
   })
 
   it('does not return a fact before its validFrom', async () => {
@@ -89,7 +89,7 @@ describe('as-of recall through a provider', () => {
     const { memory } = await provider()
     const old = await memory.remember(write('alice lives in paris', { validFrom: at(1) }))
     const next = await memory.remember(write('alice lives in rome', { validFrom: at(6), supersedes: old }))
-    const city = async (asOf: Date): Promise<string[]> => (await memory.recall({ resident: alice, text: 'alice', limit: 5, asOf })).map(entry => entry.statement)
+    const city = async (asOf: Date): Promise<string[]> => (await memory.recall({ resident: alice, text: 'alice', limit: 5, asOf, recordedBy: at(10) })).map(entry => entry.statement)
     expect(await city(at(5))).toEqual(['alice lives in paris'])
     expect(await city(at(6))).toEqual(['alice lives in rome'])
     expect(memory.rows.get(old)?.invalidatedBy).toBe('system:supersession')
@@ -258,5 +258,40 @@ describe('confirmFact', () => {
     } finally {
       await fiber.dispose()
     }
+  })
+})
+
+describe('knowledge cutoff', () => {
+  it('hides a fact recorded after asOf even when its validFrom is earlier, unless the cutoff is moved', async () => {
+    const { memory, now } = await provider({ value: at(2) })
+    const early = await memory.remember(write('alice uses tea', { validFrom: at(1) }))
+    now.value = at(9)
+    const late = await memory.remember(write('alice uses coffee', { validFrom: at(1) }))
+    const seen = async (extra: { recordedBy?: Date } = {}) =>
+      (await memory.recall({ resident: alice, text: 'alice uses', limit: 5, asOf: at(3), ...extra })).map(item => item.id)
+    expect(await seen()).toEqual([early])
+    expect((await seen({ recordedBy: at(9) })).sort()).toEqual([early, late].sort())
+  })
+
+  it('ignores an invalidation recorded after the cutoff', async () => {
+    const { memory, now } = await provider({ value: at(2) })
+    const id = await memory.remember(write('alice lives in paris', { validFrom: at(1) }))
+    now.value = at(9)
+    await memory.invalidate(id, at(3), 'backdated correction', human)
+    const seen = async (recordedBy?: Date) =>
+      (await memory.recall({ resident: alice, text: 'paris', limit: 5, asOf: at(5), ...recordedBy === undefined ? {} : { recordedBy } })).length
+    expect(await seen()).toBe(1)
+    expect(await seen(at(9))).toBe(0)
+  })
+
+  it('applies the cutoff to episodes and contradictions in compile', async () => {
+    const { memory, now } = await provider({ value: at(2) })
+    await memory.recordEpisode({ resident: alice, session: source.session, fromSeq: 1, toSeq: 2, summary: 'early tea notes', commitments: [] })
+    now.value = at(9)
+    await memory.recordEpisode({ resident: alice, session: source.session, fromSeq: 3, toSeq: 4, summary: 'late tea notes', commitments: [] })
+    const bundle = await memory.compile({ resident: alice, text: 'tea', limit: 5 }, { asOf: at(3), tokenBudget: 100 })
+    expect(bundle.episodes.map(item => item.summary)).toEqual(['early tea notes'])
+    const wider = await memory.compile({ resident: alice, text: 'tea', limit: 5 }, { asOf: at(3), recordedBy: at(9), tokenBudget: 100 })
+    expect(wider.episodes).toHaveLength(2)
   })
 })

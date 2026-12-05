@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/memory-knowledge-cutoff/guide.md
+/:
+  en: 8a453eea68847b02
+  zh: 653fb780b3b1f734
+/memory-knowledge-cutoff-and-schema-4:
+  en: b0784bd67f3fe119
+  zh: 8c888b3330343505
+/memory-knowledge-cutoff-and-schema-4/change:
+  en: 5910528d203b1879
+  zh: ba73def3b0d80440
+/memory-knowledge-cutoff-and-schema-4/migration:
+  en: c3f7fa388fe32eb7
+  zh: 517f138f98bc9149

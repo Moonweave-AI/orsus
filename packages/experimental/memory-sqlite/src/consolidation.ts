@@ -33,9 +33,10 @@ function nameSimilarity(left: string, right: string): number {
  * @param resident - resident whose names and facts may change.
  * @param at - pass instant; future facts are excluded.
  * @param threshold - minimum normalized name similarity, in [0, 1].
+ * @param recordedAt - recording time of the pass in epoch milliseconds, stored with every invalidation.
  * @returns ids invalidated by structured conflicts; alias links retain original entity names and fact rows.
  */
-export function consolidateFacts(db: DatabaseSync, resident: ResidentId, at: number, threshold: number): FactId[] {
+export function consolidateFacts(db: DatabaseSync, resident: ResidentId, at: number, threshold: number, recordedAt: number): FactId[] {
   const rows = db.prepare(`SELECT f.id, f.statement, f.entity, f.predicate, f.valid_from, f.trust,
     e.entity_key FROM facts f LEFT JOIN fact_entities e ON e.fact_id = f.id
     WHERE f.resident = ? AND f.invalid_at IS NULL AND f.valid_from <= ? ORDER BY f.valid_from DESC, f.id`)
@@ -117,8 +118,8 @@ export function consolidateFacts(db: DatabaseSync, resident: ResidentId, at: num
       if (loser['valid_from'] === winner['valid_from'] && loser['trust'] === winner['trust']) continue
       if (!isTrustAtLeast(winner['trust'] as Trust, loser['trust'] as Trust)) continue
       const id = FactId(String(loser['id']))
-      db.prepare('UPDATE facts SET invalid_at = ?, invalidated_by = \'system:consolidation\', invalid_reason = ? WHERE id = ?')
-        .run(Number(winner['valid_from']), `contradicted by ${String(winner['id'])}`, id)
+      db.prepare('UPDATE facts SET invalid_at = ?, invalidated_by = \'system:consolidation\', invalid_reason = ?, invalidation_recorded_at = ? WHERE id = ?')
+        .run(Number(winner['valid_from']), `contradicted by ${String(winner['id'])}`, recordedAt, id)
       invalidated.push(id)
     }
   }

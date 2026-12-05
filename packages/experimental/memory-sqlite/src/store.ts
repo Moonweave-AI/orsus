@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite'
 import { SessionId } from '@moonweaveai/dsh-session'
 import {
-  EpisodeId, FactId, MemoryError, NotesSnapshotId, ProcedureId, ResidentId, TRUST_LEVELS, conflictPart, formatActor, isTrustAtLeast,
+  EpisodeId, FactId, MemoryError, NotesSnapshotId, ProcedureId, ResidentId, conflictPart, formatActor, isTrustAtLeast,
   type ExtractionId, type MemoryActor, type MemoryEpisode, type MemoryExtraction, type MemoryExtractionReceipt,
   type MemoryFact, type MemoryNotes, type MemoryProcedure, type MemoryWrite, type NotesReceipt, type NotesWrite, type ProcedureOutcome,
   type ProcedureQuery, type ProcedureWrite, type Trust,
@@ -37,6 +37,8 @@ export interface RecallPlan {
   readonly resident: ResidentId
   /** Epoch milliseconds the facts are evaluated at. */
   readonly asOf: number
+  /** Epoch milliseconds of the knowledge cutoff: facts and invalidations recorded later are ignored. */
+  readonly recordedBy: number
   /** Trust levels admitted. */
   readonly trusts: readonly Trust[]
   /** FTS5 `MATCH` expression, absent when the text has no usable token. */
@@ -76,16 +78,26 @@ export interface DecayPolicy {
   readonly afterMs: number
   readonly factor: number
   readonly floor: number
+  /** A fact decays at most once in this many milliseconds, however often passes run. */
+  readonly intervalMs: number
 }
 
-const FACT_COLUMNS = `f.id, f.entity, f.predicate, f.statement, f.valid_from, f.invalid_at, f.source_session, f.source_seq, f.trust, f.recall_weight,
+const FACT_COLUMNS = `f.id, f.entity, f.predicate, f.statement, f.valid_from, f.invalid_at, f.source_session, f.source_seq, f.trust, f.recall_weight, f.invalidation_recorded_at,
   (SELECT json_group_array(e.entity ORDER BY e.position) FROM fact_entities e WHERE e.fact_id = f.id) AS entities_json`
 
-const HOLDS_AT = `f.resident = ? AND f.valid_from <= ? AND (f.invalid_at IS NULL OR f.invalid_at > ?)
+/**
+ * A fact is visible when it was valid at the instant, the provider had recorded it by the knowledge cutoff, and no
+ * invalidation that ended it by then had been recorded by the cutoff. Parameters: resident, asOf, recordedBy, asOf,
+ * recordedBy, trusts.
+ */
+const HOLDS_AT = `f.resident = ? AND f.valid_from <= ? AND f.created_at <= ?
+  AND (f.invalid_at IS NULL OR f.invalid_at > ? OR f.invalidation_recorded_at > ?)
   AND f.trust IN (SELECT value FROM json_each(?))`
 
-function toFact(row: Row): MemoryFact {
-  const invalidAt = row['invalid_at']
+/** @param recordedBy - knowledge cutoff; an end recorded after it is not known yet, so the fact reads as open. */
+function toFact(row: Row, recordedBy = Number.POSITIVE_INFINITY): MemoryFact {
+  const unknownEnd = Number(row['invalidation_recorded_at']) > recordedBy
+  const invalidAt = unknownEnd ? null : row['invalid_at']
   return {
     id: FactId(String(row['id'])),
     statement: String(row['statement']),
@@ -118,7 +130,8 @@ export class MemoryStore {
    * @param write - the fact to store.
    * @param createdAt - recording time in epoch milliseconds.
    * @param vector - the statement's embedding when the vector index is on.
-   * @throws {MemoryError} when `supersedes` cannot be invalidated at `validFrom`; nothing is stored.
+   * @throws {MemoryError} when `supersedes` cannot be invalidated at `validFrom`, or `MEMORY_FORBIDDEN` when it is more
+   * trusted than the write; nothing is stored.
    * @throws {MemorySqliteError} `MEMORY_SQLITE_SUPERSEDES_UNRELATED` when `supersedes` shares no entity with the write
    * and at least one of them names an entity; nothing is stored or invalidated.
    */
@@ -129,16 +142,18 @@ export class MemoryStore {
   private writeFact(id: FactId, write: MemoryWrite, createdAt: number, vector: StoredVector | undefined): void {
     if (write.supersedes !== undefined) {
       const actor = formatActor({ kind: 'system', job: 'supersession' })
-      this.invalidateRow(write.supersedes, write.validFrom.getTime(), `superseded by ${id}`, actor, write.resident)
+      this.assertSupersessionTrust(write, write.supersedes)
+      this.invalidateRow(write.supersedes, write.validFrom.getTime(), `superseded by ${id}`, actor, write.resident, createdAt)
       this.assertSharesEntity(write.supersedes, write.entities)
     }
     const key = write.entity === undefined || write.predicate === undefined ? undefined : conflictKey(write.entity, write.predicate)
-    const ending = key === undefined ? undefined : this.resolveContradictions(id, write, key)
+    const ending = key === undefined ? undefined : this.resolveContradictions(id, write, key, createdAt)
     const actor = ending === undefined ? null : formatActor({ kind: 'system', job: 'supersession' })
     this.db.prepare(`INSERT INTO facts (id, resident, statement, valid_from, source_session, source_seq, trust, created_at, entity, predicate,
-      conflict_key, invalid_at, invalidated_by, invalid_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      conflict_key, invalid_at, invalidated_by, invalid_reason, invalidation_recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(id, write.resident, write.statement, write.validFrom.getTime(), write.source.session, write.source.seq, write.trust, createdAt,
-        write.entity ?? null, write.predicate ?? null, key ?? null, ending?.at ?? null, actor, ending?.reason ?? null)
+        write.entity ?? null, write.predicate ?? null, key ?? null, ending?.at ?? null, actor, ending?.reason ?? null,
+        ending === undefined ? null : createdAt)
     write.entities.forEach((entity, position) => {
       const key = entityKey(entity)
       this.db.prepare('INSERT INTO fact_entities (fact_id, position, entity, entity_key) VALUES (?, ?, ?, ?)').run(id, position, entity, key)
@@ -153,15 +168,19 @@ export class MemoryStore {
 
   /**
    * Apply the trust-ordered contradiction rule for a new fact of one relationship, inside the caller's transaction.
-   * An older current fact that states something else ends at the new fact's `validFrom` when the new fact is at least
-   * as trusted; otherwise both stay. A newer fact that is at least as trusted as the new one ends the new fact where
+   * An older fact that is still open and states something else ends at the new fact's `validFrom` when the new fact is
+   * at least as trusted; otherwise both stay. A fact that already has an end, scheduled or recorded, keeps the actor,
+   * reason, and instant of that end. A newer fact that is at least as trusted as the new one ends the new fact where
    * it begins.
    * @param id - the new fact's id.
    * @param write - the new fact.
    * @param key - its {@link conflictKey}.
+   * @param recordedAt - recording time of the write in epoch milliseconds.
    * @returns when and why the new fact itself ends, or undefined when it stays open.
    */
-  private resolveContradictions(id: FactId, write: MemoryWrite, key: string): { at: number; reason: string } | undefined {
+  private resolveContradictions(
+    id: FactId, write: MemoryWrite, key: string, recordedAt: number,
+  ): { at: number; reason: string } | undefined {
     const rows = this.db.prepare('SELECT id, statement, trust, valid_from, invalid_at FROM facts WHERE resident = ? AND conflict_key = ?')
       .all(write.resident, key)
     const from = write.validFrom.getTime()
@@ -175,10 +194,10 @@ export class MemoryStore {
       if (end !== undefined && end <= start) continue
       const trust = row['trust'] as Trust
       if (start <= from) {
-        if (end !== undefined && end <= from) continue
+        if (end !== undefined) continue
         if (!isTrustAtLeast(write.trust, trust)) continue
-        this.db.prepare('UPDATE facts SET invalid_at = ?, invalidated_by = ?, invalid_reason = ? WHERE id = ?')
-          .run(from, actor, `contradicted by ${id}`, String(row['id']))
+        this.db.prepare('UPDATE facts SET invalid_at = ?, invalidated_by = ?, invalid_reason = ?, invalidation_recorded_at = ? WHERE id = ?')
+          .run(from, actor, `contradicted by ${id}`, recordedAt, String(row['id']))
       } else if (isTrustAtLeast(trust, write.trust) && (ending === undefined || start < ending.at)) {
         ending = { at: start, reason: `contradicted by ${String(row['id'])}` }
       }
@@ -192,12 +211,13 @@ export class MemoryStore {
    * @param at - epoch milliseconds from which the fact no longer holds.
    * @param reason - stored with the invalidation.
    * @param actor - who invalidates it.
+   * @param recordedAt - recording time of the invalidation in epoch milliseconds.
    * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND`, `MEMORY_FORBIDDEN` for an agent of another resident,
    * `MEMORY_FACT_ALREADY_INVALID`, or `MEMORY_INVALID_INTERVAL`; nothing changes.
    */
-  invalidate(id: FactId, at: number, reason: string, actor: MemoryActor): void {
+  invalidate(id: FactId, at: number, reason: string, actor: MemoryActor, recordedAt: number): void {
     runInTransaction(this.db, () => {
-      this.invalidateRow(id, at, reason, formatActor(actor), actor.kind === 'agent' ? actor.resident : undefined)
+      this.invalidateRow(id, at, reason, formatActor(actor), actor.kind === 'agent' ? actor.resident : undefined, recordedAt)
     })
   }
 
@@ -208,13 +228,14 @@ export class MemoryStore {
    * @param at - epoch milliseconds from which the fact no longer holds.
    * @param reason - stored with the invalidation.
    * @param actor - formatted actor string.
+   * @param recordedAt - recording time of the withdrawal in epoch milliseconds.
    * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, foreign, or inactive.
    */
-  correctFact(resident: ResidentId, fact: FactId, at: number, reason: string, actor: string): void {
+  correctFact(resident: ResidentId, fact: FactId, at: number, reason: string, actor: string, recordedAt: number): void {
     const result = this.db.prepare(
-      `UPDATE facts SET invalid_at = ?, invalidated_by = ?, invalid_reason = ?
+      `UPDATE facts SET invalid_at = ?, invalidated_by = ?, invalid_reason = ?, invalidation_recorded_at = ?
        WHERE id = ? AND resident = ? AND valid_from <= ? AND (invalid_at IS NULL OR invalid_at > ?)`,
-    ).run(at, actor, reason, fact, resident, at, at)
+    ).run(at, actor, reason, recordedAt, fact, resident, at, at)
     if (result.changes === 0) {
       throw new MemoryError(
         `memory: fact ${fact} for resident "${resident}" is missing, belongs to another resident, or is inactive`,
@@ -242,7 +263,7 @@ export class MemoryStore {
   }
 
   /** Runs inside the caller's transaction. `owner` restricts the fact to one resident. */
-  private invalidateRow(id: FactId, at: number, reason: string, actor: string, owner: ResidentId | undefined): void {
+  private invalidateRow(id: FactId, at: number, reason: string, actor: string, owner: ResidentId | undefined, recordedAt: number): void {
     const row = this.db.prepare('SELECT resident, valid_from, invalid_at FROM facts WHERE id = ?').get(id)
     if (row === undefined) throw new MemoryError(`memory: unknown fact ${id}`, 'MEMORY_FACT_NOT_FOUND', { fact: id })
     if (owner !== undefined && row['resident'] !== owner) {
@@ -254,7 +275,8 @@ export class MemoryStore {
     if (at < Number(row['valid_from'])) {
       throw new MemoryError(`memory: fact ${id} cannot be invalidated before it became valid`, 'MEMORY_INVALID_INTERVAL', { fact: id })
     }
-    this.db.prepare('UPDATE facts SET invalid_at = ?, invalidated_by = ?, invalid_reason = ? WHERE id = ?').run(at, actor, reason, id)
+    this.db.prepare('UPDATE facts SET invalid_at = ?, invalidated_by = ?, invalid_reason = ?, invalidation_recorded_at = ? WHERE id = ?')
+      .run(at, actor, reason, recordedAt, id)
   }
 
   /**
@@ -282,7 +304,7 @@ export class MemoryStore {
       WHERE f.resident = ? AND f.valid_from <= ? AND (f.invalid_at IS NULL OR f.invalid_at > ?)
         AND (? IS NULL OR f.valid_from < ? OR (f.valid_from = ? AND f.id > ?))
       ORDER BY f.valid_from DESC, f.id ASC LIMIT ?`).all(resident, now, now, anchor, anchor, anchor, after ?? null, limit + 1)
-    const facts = rows.slice(0, limit).map(toFact)
+    const facts = rows.slice(0, limit).map(row => toFact(row))
     const last = facts.at(-1)
     return { facts, next: rows.length > limit && last !== undefined ? last.id : undefined }
   }
@@ -307,10 +329,10 @@ export class MemoryStore {
    */
   candidates(plan: RecallPlan): Candidate[] {
     const found = new Map<string, Candidate>()
-    const holds = [plan.resident, plan.asOf, plan.asOf, JSON.stringify(plan.trusts)]
+    const holds = [plan.resident, plan.asOf, plan.recordedBy, plan.asOf, plan.recordedBy, JSON.stringify(plan.trusts)]
     const merge = (row: Row, signals: Partial<Pick<Candidate, 'rank' | 'similarity' | 'entityHit'>>): void => {
       const id = String(row['id'])
-      const known = found.get(id) ?? { fact: toFact(row), recallWeight: Number(row['recall_weight']), rank: 0, similarity: 0, entityHit: false }
+      const known = found.get(id) ?? { fact: toFact(row, plan.recordedBy), recallWeight: Number(row['recall_weight']), rank: 0, similarity: 0, entityHit: false }
       found.set(id, { ...known, ...signals })
     }
     if (plan.match !== undefined) {
@@ -341,20 +363,20 @@ export class MemoryStore {
    * Collect the episode summaries the text index surfaces, restricted to the resident, the recording time, and the
    * trust levels.
    * @param resident - whose episodes.
-   * @param asOf - epoch milliseconds; episodes recorded later are excluded.
+   * @param recordedBy - epoch milliseconds of the knowledge cutoff; episodes recorded later are excluded.
    * @param trusts - admitted trust levels.
    * @param match - FTS5 `MATCH` expression; absent means no candidates.
    * @param limit - most candidates returned.
    * @returns candidates best rank first.
    */
   episodeCandidates(
-    resident: ResidentId, asOf: number, trusts: readonly Trust[], match: string | undefined, limit: number,
+    resident: ResidentId, recordedBy: number, trusts: readonly Trust[], match: string | undefined, limit: number,
   ): EpisodeCandidate[] {
     if (match === undefined) return []
     return this.db.prepare(`SELECT e.id, e.session, e.from_seq, e.to_seq, e.summary, e.created_at, e.trust, -bm25(episodes_fts) AS rank
       FROM episodes_fts JOIN episodes e ON e.id = episodes_fts.episode_id
       WHERE episodes_fts MATCH ? AND e.resident = ? AND e.created_at <= ? AND e.trust IN (SELECT value FROM json_each(?))
-      ORDER BY rank DESC LIMIT ?`).all(match, resident, asOf, JSON.stringify(trusts), limit).map(row => ({
+      ORDER BY rank DESC LIMIT ?`).all(match, resident, recordedBy, JSON.stringify(trusts), limit).map(row => ({
       id: EpisodeId(String(row['id'])),
       session: SessionId(String(row['session'])),
       fromSeq: Number(row['from_seq']),
@@ -370,14 +392,17 @@ export class MemoryStore {
    * Read every fact that holds at an instant for the given relationships.
    * @param resident - whose facts.
    * @param asOf - epoch milliseconds the facts must hold at.
+   * @param recordedBy - epoch milliseconds of the knowledge cutoff.
    * @param trusts - admitted trust levels.
    * @param keys - {@link conflictKey} values of the relationships.
    * @returns the facts, unordered.
    */
-  factsForConflictKeys(resident: ResidentId, asOf: number, trusts: readonly Trust[], keys: readonly string[]): MemoryFact[] {
+  factsForConflictKeys(
+    resident: ResidentId, asOf: number, recordedBy: number, trusts: readonly Trust[], keys: readonly string[],
+  ): MemoryFact[] {
     if (keys.length === 0) return []
     return this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f WHERE ${HOLDS_AT} AND f.conflict_key IN (SELECT value FROM json_each(?))`)
-      .all(resident, asOf, asOf, JSON.stringify(trusts), JSON.stringify(keys)).map(toFact)
+      .all(resident, asOf, recordedBy, asOf, recordedBy, JSON.stringify(trusts), JSON.stringify(keys)).map(row => toFact(row, recordedBy))
   }
 
   /**
@@ -631,16 +656,23 @@ export class MemoryStore {
     })
   }
 
+  /** An extraction reports a foreign or unknown target as missing, without revealing another resident's fact. */
   private assertExtractionSupersession(write: MemoryWrite): void {
     if (write.supersedes === undefined) return
-    const row = this.db.prepare('SELECT trust FROM facts WHERE id = ? AND resident = ?')
-      .get(write.supersedes, write.resident)
+    const row = this.db.prepare('SELECT 1 FROM facts WHERE id = ? AND resident = ?').get(write.supersedes, write.resident)
     if (row === undefined) {
       throw new MemoryError('memory-sqlite: no fact matches the extraction supersession target', 'MEMORY_FACT_NOT_FOUND', { fact: write.supersedes })
     }
-    const target = TRUST_LEVELS.findIndex(level => level === row['trust'])
-    if (TRUST_LEVELS.indexOf(write.trust) > target) {
-      throw new MemoryError('memory-sqlite: the extraction fact has lower trust than its supersession target', 'MEMORY_FORBIDDEN')
+  }
+
+  /** Runs inside the caller's transaction. An unknown or foreign target is left to {@link invalidateRow} to report. */
+  private assertSupersessionTrust(write: MemoryWrite, target: FactId): void {
+    const row = this.db.prepare('SELECT trust FROM facts WHERE id = ? AND resident = ?').get(target, write.resident)
+    if (row !== undefined && !isTrustAtLeast(write.trust, row['trust'] as Trust)) {
+      throw new MemoryError(
+        `memory: a ${write.trust} fact cannot supersede fact ${target}, which is ${String(row['trust'])}`,
+        'MEMORY_FORBIDDEN', { fact: target },
+      )
     }
   }
 
@@ -662,6 +694,7 @@ export class MemoryStore {
    * @param to - window end, epoch milliseconds, exclusive.
    * @param decay - decay settings; decay is not limited to the window because use is measured by recall time.
    * @param aliasSimilarity - minimum name similarity with shared-fact evidence.
+   * @param recordedAt - recording time of the pass in epoch milliseconds, stored with every invalidation.
    * @returns folded and decayed counts plus structured-conflict invalidations.
    */
   consolidate(
@@ -670,9 +703,10 @@ export class MemoryStore {
     to: number,
     decay: DecayPolicy,
     aliasSimilarity: number,
+    recordedAt: number,
   ): { merged: number; decayed: number; invalidated: FactId[] } {
     return runInTransaction(this.db, () => {
-      const invalidated = consolidateFacts(this.db, resident, to, aliasSimilarity)
+      const invalidated = consolidateFacts(this.db, resident, to, aliasSimilarity, recordedAt)
       const rows = this.db.prepare(`SELECT ${FACT_COLUMNS}, f.created_at FROM facts f WHERE f.resident = ? AND f.invalid_at IS NULL
         ORDER BY f.valid_from, f.created_at, f.id`).all(resident)
       const inWindow = (row: Row): boolean => Number(row['created_at']) >= from && Number(row['created_at']) < to
@@ -695,14 +729,15 @@ export class MemoryStore {
         if (!examined) continue
         for (const duplicate of duplicates) {
           const reason = `merged into ${String(survivor['id'])}`
-          this.invalidateRow(FactId(String(duplicate['id'])), Number(duplicate['valid_from']), reason, actor, undefined)
+          this.invalidateRow(FactId(String(duplicate['id'])), Number(duplicate['valid_from']), reason, actor, undefined, recordedAt)
           merged += 1
         }
       }
       const threshold = to - decay.afterMs
-      const { changes } = this.db.prepare(`UPDATE facts SET recall_weight = MAX(?, recall_weight * ?)
-        WHERE resident = ? AND invalid_at IS NULL AND created_at <= ? AND COALESCE(last_used_at, created_at) <= ? AND recall_weight > ?`)
-        .run(decay.floor, decay.factor, resident, threshold, threshold, decay.floor)
+      const { changes } = this.db.prepare(`UPDATE facts SET recall_weight = MAX(?, recall_weight * ?), last_decayed_at = ?
+        WHERE resident = ? AND invalid_at IS NULL AND created_at <= ? AND COALESCE(last_used_at, created_at) <= ? AND recall_weight > ?
+          AND (last_decayed_at IS NULL OR last_decayed_at <= ?)`)
+        .run(decay.floor, decay.factor, to, resident, threshold, threshold, decay.floor, to - decay.intervalMs)
       return { merged, decayed: Number(changes), invalidated }
     })
   }

@@ -17,7 +17,7 @@ it('resolves conflicts that only an alias link reveals, newest at-least-as-trust
   const current = (await memory.listCurrent(alice, { limit: 20 })).items.map(fact => fact.id)
   expect(current).toEqual(expect.arrayContaining([latest, verified, lowerTrust, unknown]))
   expect(current).not.toContain(old)
-  expect((await memory.recall({ resident: alice, text: 'Tea', asOf: day(1), limit: 20 })).map(fact => fact.id)).toContain(old)
+  expect((await memory.recall({ resident: alice, text: 'Tea', asOf: day(1), recordedBy: day(28), limit: 20 })).map(fact => fact.id)).toContain(old)
   expect((await memory.listCurrent(bob, { limit: 20 })).items.map(fact => fact.id)).toContain(foreign)
   expect((await memory.consolidate(alice, { from: day(9), to: day(11) })).invalidated).toEqual([])
   expect(future).toBeDefined()

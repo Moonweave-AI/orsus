@@ -10,6 +10,7 @@ afterEach(teardown)
 const NAMES = ['memory_recall', 'memory_remember', 'memory_request_forget']
 const CANDIDATES = 'Most candidate facts and, separately, candidate episodes to consider,'
 const BUDGET = 'Estimated tokens the returned statements and summaries may use,'
+const UNCOUNTED = 'Ids, dates, and other fields of each item are not counted, so the result is larger than the budget; limit bounds how many items carry them.'
 const RETRY = 'When omitted is above 0 in the result, raise it and retry.'
 
 describe('plugin', () => {
@@ -41,7 +42,7 @@ describe('plugin', () => {
     expect(tools[0]?.parameters).toMatchObject({
       properties: {
         limit: { description: `${CANDIDATES} from 1 to 25. Defaults to 8.` },
-        tokenBudget: { description: `${BUDGET} from 1 to 8000. Defaults to 1500. ${RETRY}` },
+        tokenBudget: { description: `${BUDGET} from 1 to 8000. Defaults to 1500. ${UNCOUNTED} ${RETRY}` },
         asOf: { type: 'string' },
       },
     })

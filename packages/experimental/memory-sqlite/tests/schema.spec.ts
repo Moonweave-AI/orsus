@@ -92,7 +92,7 @@ describe('upgrades', () => {
         { id: 'f2', statement: 'No metadata', trust: 'internal', conflict_key: null },
       ])
     expect(upgraded.prepare('SELECT entity_key FROM fact_entities').all().map(row => row['entity_key'])).toEqual(['ada'])
-    expect(upgraded.prepare('SELECT summary, trust FROM episodes').all().map(row => ({ ...row }))).toEqual([{ summary: 'Met Ada', trust: 'internal' }])
+    expect(upgraded.prepare('SELECT summary, trust FROM episodes').all().map(row => ({ ...row }))).toEqual([{ summary: 'Met Ada', trust: 'untrusted' }])
     upgraded.close()
   })
 

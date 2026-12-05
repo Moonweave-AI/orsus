@@ -41,7 +41,8 @@ export function estimateTokens(text: string, charsPerToken: number): number {
  * @param options - the instant and token budget.
  * @param now - the instant that replaces an omitted `asOf`.
  * @returns the recall request with every default, and the budget.
- * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when `tokenBudget` or `limit` is not a positive safe integer or `asOf` is invalid.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when `tokenBudget` or `limit` is not a positive safe integer, or `asOf` or
+ * `recordedBy` is invalid.
  */
 export function resolveCompile(query: CompileQuery, options: CompileOptions, now: Date): CompileSpec {
   if (!Number.isSafeInteger(options.tokenBudget) || options.tokenBudget < 1) {
@@ -54,6 +55,7 @@ export function resolveCompile(query: CompileQuery, options: CompileOptions, now
       limit: query.limit,
       ...query.entities === undefined ? {} : { entities: query.entities },
       ...options.asOf === undefined ? {} : { asOf: options.asOf },
+      ...options.recordedBy === undefined ? {} : { recordedBy: options.recordedBy },
       ...query.minTrust === undefined ? {} : { minTrust: query.minTrust },
       ...query.recordUse === undefined ? {} : { recordUse: query.recordUse },
     }, now),

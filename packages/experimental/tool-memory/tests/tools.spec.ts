@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FactId } from '@moonweaveai/dsh-experimental-memory'
 import { createToolResultMessage, ToolCallId } from '@moonweaveai/dsh-llm'
 import { SessionId, type SessionSeq } from '@moonweaveai/dsh-session'
-import { alice, call, commitEvent, NOW, setup, teardown, textOf, toolCallSeqs, recallValue, rememberValue } from './harness.ts'
+import { alice, call, commitEvent, NOW, recordingClock, setup, teardown, textOf, toolCallSeqs, recallValue, rememberValue } from './harness.ts'
 
 afterEach(teardown)
 
@@ -204,14 +204,20 @@ describe('memory_recall', () => {
   it('recalls as of an earlier instant and returns episodes within the token budget', async () => {
     const fixture = await setup()
     const source = { session: SessionId('older'), seq: 1 }
+    recordingClock.value = at(2)
     const old = await fixture.memory.remember({ resident: alice, statement: 'owner is dana', entities: [], validFrom: at(1), source, trust: 'internal' })
+    recordingClock.value = at(6)
     await fixture.memory.invalidate(old, at(5), 'replaced', { kind: 'human', principal: 'owner' })
     await fixture.memory.remember({ resident: alice, statement: 'owner is erin', entities: [], validFrom: at(5), source, trust: 'internal' })
+    await fixture.memory.remember({ resident: alice, statement: 'owner was frank back then', entities: [], validFrom: at(1), source, trust: 'internal' })
+    recordingClock.value = NOW
     await fixture.memory.recordEpisode({ resident: alice, session: SessionId('older'), fromSeq: 1, toSeq: 2, summary: 'owner handover discussed', commitments: [] })
     const past = recallValue(await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'owner', asOf: at(3).toISOString() }))
+    // The fact recorded on day 6 with an earlier validFrom and the day 5 end are later knowledge, so neither shows.
     expect(past.facts.map(item => item.id)).toEqual([old])
+    expect(past.facts[0]).not.toHaveProperty('invalidAt')
     const tight = recallValue(await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'owner', tokenBudget: 4 }))
-    expect(tight).toMatchObject({ count: 1, omitted: 1, tokens: 4 })
+    expect(tight).toMatchObject({ count: 1, omitted: 2, tokens: 4 })
     const wide = recallValue(await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'owner', tokenBudget: 100 }))
     expect(wide.episodes.map(item => item.summary)).toEqual(['owner handover discussed'])
   })
