@@ -327,7 +327,7 @@ describe('window targets', () => {
 })
 
 describe('captureUrl', () => {
-  it('stops while the browser connection is still opening when the caller aborts', async () => {
+  async function stalledOpening(): Promise<Parameters<typeof captureUrl>[0]['endpoint']> {
     const held = new Set<Socket>()
     const silent = createNetServer((socket) => { held.add(socket) })
     await new Promise<void>((resolve) => { silent.listen(0, '127.0.0.1', resolve) })
@@ -344,12 +344,24 @@ describe('captureUrl', () => {
       discovery.close(() => { resolve() })
       discovery.closeAllConnections()
     }))
+    return `http://127.0.0.1:${(discovery.address() as AddressInfo).port}`
+  }
+
+  const capture = (endpoint: string, signal: AbortSignal) => captureUrl({
+    endpoint, url: 'https://example.test/', width: 10, height: 10, settleMs: 1, closeMs: 10, signal,
+  })
+
+  it('stops while the browser connection is still opening when the caller aborts', async () => {
     const control = new AbortController()
-    const pending = captureUrl({
-      endpoint: `http://127.0.0.1:${(discovery.address() as AddressInfo).port}`,
-      url: 'https://example.test/', width: 10, height: 10, settleMs: 1, closeMs: 10, signal: control.signal,
-    })
+    const pending = capture(await stalledOpening(), control.signal)
     setTimeout(() => { control.abort(new Error('stop connecting')) }, 100)
     await expect(pending).rejects.toThrow('stop connecting')
+  })
+
+  it('rejects with a plain abort reason as given', async () => {
+    const control = new AbortController()
+    const pending = capture(await stalledOpening(), control.signal)
+    setTimeout(() => { control.abort('plain reason') }, 100)
+    await expect(pending).rejects.toBe('plain reason')
   })
 })

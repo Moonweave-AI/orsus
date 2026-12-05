@@ -5966,6 +5966,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['RenderError with a `RENDER_*` code; `RENDER_SYNTAX_ERROR` carries the line and column the renderer reported.'],
       },
       {
+        signature: 'look(request: LookRequest, scope: LookScope): Promise<LookResult>',
+        description: 'Produce the image of one target for the model: a workspace file, a PDF page, a render result, a URL, or a window. Files, PDF pages, and render results are read through the caller\'s environment world; a URL goes through the Agent\'s environment browser and a window through the desktop of the mounted computer-use provider. The image is cropped and scaled to the configured bounds and stored as an attachment.',
+        parameters: [{ name: 'request', description: 'target, optional size, and optional crop.' }, { name: 'scope', description: 'calling agent, calling tool execution, and cancellation.' }],
+        returns: 'the stored image with the full-size dimensions.',
+        throws: ['RenderError `LOOK_*` for an invalid target, size, or crop, an unmounted service, or a failed capture; `RENDER_*` for a failed render step.'],
+      },
+      {
         signature: 'registerWorld(provider: RenderWorldProvider): () => void',
         description: 'Register a world provider; the most recently registered provider that answers wins.',
         parameters: [{ name: 'provider', description: 'supplies environment seams per caller.' }],
@@ -17227,6 +17234,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'LogExporterOptions',
     declaration: 'export type LogExporterOptions = Omit<OTLPExporterNodeConfigBase, \'selfObsMeterProvider\'> & {\n    url: string;\n};',
+  },
+  {
+    name: 'LookCrop',
+    declaration: 'export interface LookCrop {\n    readonly x: number;\n    readonly y: number;\n    readonly width: number;\n    readonly height: number;\n}',
+  },
+  {
+    name: 'LookRequest',
+    declaration: 'export interface LookRequest {\n    readonly target: string;\n    readonly size?: number | undefined;\n    readonly crop?: LookCrop | undefined;\n}',
+  },
+  {
+    name: 'LookResult',
+    declaration: 'export interface LookResult {\n    readonly kind: LookTargetKind;\n    readonly target: string;\n    readonly fullWidth: number;\n    readonly fullHeight: number;\n    readonly cropped: boolean;\n    readonly image: ImageAttachmentRef;\n}',
+  },
+  {
+    name: 'LookScope',
+    declaration: 'export interface LookScope extends RenderScope {\n    readonly execution?: Pick<ToolExecution, \'callId\' | \'rootCallId\' | \'token\'> | undefined;\n}',
+  },
+  {
+    name: 'LookTargetKind',
+    declaration: 'export type LookTargetKind = \'file\' | \'url\' | \'render\' | \'pdf-page\' | \'window\';',
   },
   {
     name: 'LoopFinding',

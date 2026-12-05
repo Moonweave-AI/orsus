@@ -54,7 +54,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@moonweaveai/dsh-experimental-tool-environment` | `environment` | `ctx.tools`, `ctx.environments`, `ctx.environmentBindings`, `a calling Agent bound to an environment`, `ctx.approval for restore and request_change`, `ctx.egress for widen_network`, `ctx.mcpPlacement for forward_port` | `tool/call`, `environment snapshots`, `environment/changed`, `egress policy`, `tool/result` | - | Explicit experimental composition. `status` and `snapshot` run under ordinary permissions; `restore` and `request_change` are `environment-widen` calls that always ask for approval with an environment change diff before they run. Network widening applies at the next request; restore, GPU and image changes run between leases when the next turn starts. `forward_port` opens a Host loopback listener that relays to a port inside the environment and needs a placement provider. |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | Explicit experimental composition. Sends an envelope for the calling resident, reads one thread the resident is on, and lists that resident’s threads. The model does not supply hop or causedBy. |
 | `@moonweaveai/dsh-tool-recall` | `history_recall` | `ctx.tools`, `ctx.sessionQuery`, `a calling Agent (exec.agent selects the Session log)` | `tool/call`, `tool/result` | - | - |
-| `@moonweaveai/dsh-experimental-render` | `render` | `ctx.tools`, `ctx.attachments`, `an environment world (`world: realm`, or a provider registered with ctx.render.registerWorld)` | `tool/call`, `workspace files under the render output directory`, `tool/result` | - | Explicit experimental composition. Renders run in the Session’s environment only; without a bound environment the call fails with RENDER_ENVIRONMENT_UNAVAILABLE. |
+| `@moonweaveai/dsh-experimental-render` | `look`, `render` | `ctx.tools`, `ctx.attachments`, `an environment world (`world: realm`, or a provider registered with ctx.render.registerWorld)`, `for `look` URL targets, ctx.browserEnvironment; for `look` window targets, a computer-use provider with the `cua` tool` | `tool/call`, `workspace files under the render output directory`, `attachments for each rendered or viewed image`, `tool/result` | - | Explicit experimental composition. Renders and file, PDF and render-result looks run in the Session’s environment only; without a bound environment the call fails with RENDER_ENVIRONMENT_UNAVAILABLE. A `look` URL or window target whose service is not mounted fails with LOOK_SERVICE_UNAVAILABLE. |
 | `@moonweaveai/dsh-tool-workflow` | `workflow` | `ctx.tools`, `ctx.workflowEngine`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents the script children)` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-tool-web` | `web_fetch`, `web_search` | `ctx.tools`, `ctx.web`, `ctx.systemPrompt` | `tool/call`, `tool/result` | - | web_search and web_fetch keep provider selection behind ctx.web so model-visible schemas stay stable across backend swaps. |
@@ -8236,6 +8236,60 @@ Source: [`packages/compaction/tool-recall/src/index.ts`](../packages/compaction/
 
 ## `@moonweaveai/dsh-experimental-render`
 
+### `look`
+
+Look at an image of something you made or need to see, and receive it as an image you can inspect. target is one of: a workspace file path (png, jpg, webp, gif, svg, html, or pdf; a pdf shows page 1), a PDF page as path.pdf#page=N, an http or https URL (opened in your environment browser), render:<name> for a result of the render tool (the file name stem it reported, optionally #page=N), or window:<appHandle>#<windowId> for a desktop window listed by the cua tool. size caps the longest edge in pixels; crop keeps a region (x, y, width, height in pixels of the full-size image) so you can inspect a small detail at full resolution. Every result states the full-size dimensions. Paths outside the workspace are refused.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "target": {
+      "type": "string",
+      "description": "Workspace path, path.pdf#page=N, http(s) URL, render:<name>, or window:<appHandle>#<windowId>."
+    },
+    "size": {
+      "type": "integer",
+      "description": "Longest edge of the returned image in pixels; images are never enlarged. Defaults to the deployment maximum."
+    },
+    "crop": {
+      "type": "object",
+      "description": "Region of the full-size image to keep, applied before size.",
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "integer",
+          "description": "Left edge in pixels."
+        },
+        "y": {
+          "type": "integer",
+          "description": "Top edge in pixels."
+        },
+        "width": {
+          "type": "integer",
+          "description": "Width in pixels."
+        },
+        "height": {
+          "type": "integer",
+          "description": "Height in pixels."
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ]
+    }
+  },
+  "required": [
+    "target"
+  ]
+}
+```
+
+Source: [`packages/experimental/render/src/tool.ts`](../packages/experimental/render/src/tool.ts)
+
 ### `render`
 
 Render source text into an image with a deterministic renderer inside your environment, and save it in the workspace. kind: mermaid, graphviz (DOT), d2, vega-lite (JSON), wavedrom (JSON), svg, html (screenshot), latex (complete document), excalidraw (JSON), matplotlib or plotly (Python script that saves its figure to the path in the RENDER_OUTPUT environment variable), pdf-page (source is the workspace path of a PDF; renders the pages in options.pages). PNG comes back as an image; SVG is saved to the workspace and attached as a file. A rejected source fails with RENDER_SYNTAX_ERROR and the line and column; fix that line and call render again.
@@ -8322,7 +8376,7 @@ Render source text into an image with a deterministic renderer inside your envir
 
 Source: [`packages/experimental/render/src/tool.ts`](../packages/experimental/render/src/tool.ts)
 
-Explicit experimental composition. Renders run in the Session’s environment only; without a bound environment the call fails with RENDER_ENVIRONMENT_UNAVAILABLE.
+Explicit experimental composition. Renders and file, PDF and render-result looks run in the Session’s environment only; without a bound environment the call fails with RENDER_ENVIRONMENT_UNAVAILABLE. A `look` URL or window target whose service is not mounted fails with LOOK_SERVICE_UNAVAILABLE.
 
 <a id="moonweaveaidsh-tool-workflow"></a>
 

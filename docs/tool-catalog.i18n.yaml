@@ -9,8 +9,8 @@
   en: 6cc2cd9ced70bb09
   zh: 1c0e6cb4ba2ed637
 /tool-schema-catalog/tool-package-map:
-  en: 3eaaa032d146a145
-  zh: 152bd89bb9489003
+  en: d75c2aca1441cfec
+  zh: 9904c5ded5e65d71
 /tool-schema-catalog/moonweaveai-dsh-cantilune-tools:
   en: 739df9ce474aafe9
   zh: 739df9ce474aafe9
@@ -524,9 +524,12 @@
 /tool-schema-catalog/moonweaveai-dsh-experimental-render:
   en: c3a8a9f00bf1d6a8
   zh: c3a8a9f00bf1d6a8
+/tool-schema-catalog/moonweaveai-dsh-experimental-render/look:
+  en: 78e39d7693ed8f73
+  zh: 68b0b352662a4d10
 /tool-schema-catalog/moonweaveai-dsh-experimental-render/render:
-  en: 70b3f29b5c82490b
-  zh: 62528d5e28ca64f4
+  en: c662555f3cfc6b50
+  zh: 78caad23e6987f7b
 /tool-schema-catalog/moonweaveai-dsh-tool-workflow:
   en: 9421ea185b64a5f9
   zh: 9421ea185b64a5f9

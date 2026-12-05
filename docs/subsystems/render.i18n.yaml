@@ -3,14 +3,17 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/render.md
 /render:
-  en: 924c6afac76a2326
-  zh: 6486aebf2e951a5b
+  en: 4767525e1f3348ad
+  zh: 8804e13ac35b16e8
 /render/request-and-result:
   en: 1cbcd1cb70783299
   zh: 783d7724f02a9538
 /render/execution-world:
   en: 84c4e854a1237314
   zh: 0c33a511286da177
+/render/look:
+  en: 770d4c27029aacb7
+  zh: 3b97001c411c9dc4
 /render/errors:
-  en: 3a0cc4687bb73958
-  zh: e18345c749f53392
+  en: 6e2e80030f08927a
+  zh: 401c8ac8083d746f

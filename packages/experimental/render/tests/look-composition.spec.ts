@@ -97,20 +97,19 @@ describe('look through the real Loader', () => {
 })
 
 describe('visualCheckSkill', () => {
-  const FILE = '---\nname: check-your-visual-work\ndescription:  Look before you deliver.  \n---\n\nStop after {{maxRounds}} rounds, then {{maxRounds}}.\n'
-
-  it('substitutes every round placeholder and trims the description', () => {
-    const skill = visualCheckSkill({ maxRounds: 4 }, () => FILE)
-    expect(skill).toMatchObject({ name: VISUAL_CHECK_SKILL, description: 'Look before you deliver.', content: 'Stop after 4 rounds, then 4.' })
+  it('states the configured round limit and has no placeholder left', () => {
+    const skill = visualCheckSkill({ maxRounds: 4 })
+    expect(skill).toMatchObject({ name: VISUAL_CHECK_SKILL, source: 'bundled', invocation: { modelInvocable: true, userInvocable: true } })
+    expect(skill.content).toContain('Stop after 4 rounds of render, look, and fix')
+    expect(skill.content).not.toContain('{{')
+    expect(skill.content.startsWith('# Check your visual work')).toBe(true)
   })
 
-  it('reads the file shipped with the package by default', () => {
-    expect(visualCheckSkill({ maxRounds: 2 }).content).toContain('Stop after 2 rounds')
-  })
-
-  it('fails loud for a file without a description or a round limit', () => {
-    expect(() => visualCheckSkill({ maxRounds: 3 }, () => 'no frontmatter')).toThrow(/no frontmatter description/u)
-    expect(() => visualCheckSkill({ maxRounds: 3 }, () => '---\nname: x\n---\nbody')).toThrow(/no frontmatter description/u)
-    expect(() => visualCheckSkill({ maxRounds: 3 }, () => '---\ndescription: d\n---\nno limit')).toThrow(/\{\{maxRounds\}\}/u)
+  it('teaches the whole loop in the order render, look, list, zoom, fix, render again', () => {
+    const { content } = visualCheckSkill({ maxRounds: 3 })
+    const positions = ['**Render.**', '**Look.**', '**List defects against the request.**', '**Zoom where unsure.**', '**Fix.**', '**Render again**']
+      .map(step => content.indexOf(step))
+    expect(positions.every(position => position >= 0)).toBe(true)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
   })
 })
