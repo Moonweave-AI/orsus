@@ -24,9 +24,12 @@ export { BrowserEnvironmentError } from './errors.ts'
 export type { BrowserEnvironmentErrorCode } from './errors.ts'
 export { Config, resolveConfig } from './config.ts'
 export type { ConfigInput } from './config.ts'
-export { PROFILE_POLICY } from './policy.ts'
+export { PROFILE_POLICY, validateProfilePolicy } from './policy.ts'
+export { residentProfileDir } from './chromium.ts'
+export type { BrowserStartOptions, BrowserWorld } from './chromium.ts'
+export { browserScopeKey, ownerScopeKey } from './browsers.ts'
+export type { SupervisedBrowserRegistration } from './browsers.ts'
 export type { BrowserEndpoint, BrowserPlacement, BrowserReady } from './session.ts'
-export type { BrowserWorld } from './chromium.ts'
 export type { WorldOpener, WorldRequest } from './world.ts'
 export { redactUrl, renderTakeoverSummary, TakeoverRecorder } from './takeover-summary.ts'
 export type { TakeoverFacts, TakeoverObservation, TakeoverSummarySeam } from './takeover-summary.ts'
@@ -114,7 +117,13 @@ export function apply(ctx: Context, config: Config): void {
 function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOptions): void {
   const config = resolveConfig(input)
   const warn = (message: string): void => { ctx.logger.warn(message) }
-  const pool = new BrowserPool(options.worlds ?? leasedWorldOpener(ctx), config, options.clock ?? systemClock, warn)
+  const pool = new BrowserPool(
+    options.worlds ?? leasedWorldOpener(ctx),
+    config,
+    options.clock ?? systemClock,
+    warn,
+    browser => ctx.environments.registerSupervisedBrowser(browser),
+  )
   const sessions = new Map<SessionId, AgentBrowserSession>()
   const place = (agent: Agent): BrowserPlacement => {
     const binding = ctx.environmentBindings.current(agent)
@@ -127,7 +136,12 @@ function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOpt
     if (binding.data.isolation === 'same-world') {
       throw new BrowserEnvironmentError('The browser runs only inside an isolated environment; the Agent is bound to the Host environment.', 'BROWSER_ENV_UNSUPPORTED')
     }
-    return { environmentId: binding.data.environmentId, workspace: binding.data.workspacePath }
+    return {
+      environmentId: binding.data.environmentId,
+      workspace: binding.data.workspacePath,
+      owner: binding.data.owner,
+      agentId: agent.id,
+    }
   }
   const resources = new SessionResources<AgentBrowserSession>(ctx, {
     label: name,
@@ -146,7 +160,18 @@ function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOpt
   })
   const service: BrowserEnvironmentService = {
     open: (agent, signal) => resources.get(agent, signal),
-    run: (agent, signal, operation) => resources.run(agent, signal, (session, combined) => operation(session, combined)),
+    run: async (agent, signal, operation) => {
+      const placement = place(agent)
+      const guard = ctx.environments.acquireInputLease(placement.environmentId, {
+        provider: 'browser',
+        holderId: agent.id,
+      })
+      try {
+        return await resources.run(agent, signal, (session, combined) => operation(session, combined))
+      } finally {
+        guard.release()
+      }
+    },
   }
   ctx.effect(function* () {
     yield ctx.on('environment/changed', (sessionId) => {

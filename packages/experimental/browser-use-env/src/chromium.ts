@@ -1,5 +1,7 @@
 /** One Chromium process inside an environment and the CDP calls the runtime makes on it. @module */
 
+import { createHash } from 'node:crypto'
+import type { EnvironmentOwner } from '@moonweaveai/dsh-experimental-environment'
 import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import type { RawData, WebSocket } from 'ws'
@@ -8,6 +10,31 @@ import type { Config } from './config.ts'
 import { BrowserEnvironmentError } from './errors.ts'
 import { verifyProfilePolicy } from './policy.ts'
 import { frameText, Relays } from './relay.ts'
+
+/** Per-instance launch overrides accepted by {@link EnvironmentBrowser.start}. */
+export interface BrowserStartOptions {
+  /** Owning principal (for example a resident) scoping this Chromium process and its persistent profile directory. */
+  readonly owner?: EnvironmentOwner | undefined
+  /** Explicit persistent profile directory override inside the environment. */
+  readonly profileDir?: string | undefined
+  /** Explicit loopback CDP port override inside the environment. */
+  readonly cdpPort?: number | undefined
+}
+
+/**
+ * Derive the persistent Chromium profile directory inside an environment for an owner.
+ * Distinct owners receive deterministic, collision-resistant subdirectories under `baseProfileDir` that survive
+ * context close/reopen across turns without sharing state.
+ * @param baseProfileDir - configured base persistent profile path inside the environment.
+ * @param owner - owning principal, or `undefined` to use `baseProfileDir` directly.
+ * @returns normalized POSIX profile directory path inside the environment.
+ */
+export function residentProfileDir(baseProfileDir: string, owner?: EnvironmentOwner): string {
+  const normalized = baseProfileDir.replace(/\/+$/u, '')
+  if (owner === undefined) return normalized
+  const digest = createHash('sha256').update(`${owner.kind}:${owner.id}`).digest('hex').slice(0, 16)
+  return `${normalized}/${owner.kind}-${digest}`
+}
 
 /** Execution world of one environment: its process service, workspace, and release. */
 export interface BrowserWorld {
@@ -65,11 +92,12 @@ async function stopProcess(handle: SubprocessHandle, clock: Clock, graceMs: numb
   }
 }
 
-function chromiumArgv(config: Readonly<Config>): string[] {
+function chromiumArgv(config: Readonly<Config>, profileDir: string, cdpPort: number): string[] {
   return [
     config.chromiumCommand,
-    `--remote-debugging-port=${config.cdpPort}`,
-    `--user-data-dir=${config.profileDir}`,
+    '--remote-debugging-address=127.0.0.1',
+    `--remote-debugging-port=${cdpPort}`,
+    `--user-data-dir=${profileDir}`,
     '--no-first-run',
     '--no-default-browser-check',
     ...config.display === undefined ? ['--headless=new'] : [],
@@ -82,10 +110,10 @@ function chromiumArgv(config: Readonly<Config>): string[] {
  * Environment of the Chromium process. Crashpad and Fontconfig write under the XDG directories, and a read-only
  * root file system leaves the profile directory as the only place the environment user can write, so both point there.
  */
-function chromiumEnv(config: Readonly<Config>): Record<string, string> {
+function chromiumEnv(config: Readonly<Config>, profileDir: string): Record<string, string> {
   return {
-    XDG_CONFIG_HOME: `${config.profileDir}/xdg-config`,
-    XDG_CACHE_HOME: `${config.profileDir}/xdg-cache`,
+    XDG_CONFIG_HOME: `${profileDir}/xdg-config`,
+    XDG_CACHE_HOME: `${profileDir}/xdg-cache`,
     ...config.display === undefined ? {} : { DISPLAY: config.display },
   }
 }
@@ -110,8 +138,19 @@ export class EnvironmentBrowser {
     readonly wsPath: string,
     /** Version document read when the browser became ready. */
     readonly version: BrowserVersion,
+    /** Persistent Chromium profile directory inside the environment. */
+    readonly profileDir: string,
+    /** Loopback-only CDP debugging port inside the environment. */
+    readonly cdpPort: number,
+    /** Owning principal scoping this browser instance, when present. */
+    readonly owner: EnvironmentOwner | undefined,
   ) {
     void handle.done.then(() => { this.exited = true }, () => { this.exited = true })
+  }
+
+  /** X display (`:99`) when running headed; `undefined` when headless. */
+  get display(): string | undefined {
+    return this.config.display
   }
 
   /** Whether the Chromium process is still running. */
@@ -130,28 +169,40 @@ export class EnvironmentBrowser {
    * @param config - resolved settings.
    * @param clock - clock owning the readiness timers.
    * @param signal - cancels startup.
+   * @param options - optional owner scope, persistent profile path, and loopback CDP port overrides.
    * @returns the ready browser; the caller stops it exactly once.
    * @throws BrowserEnvironmentError `BROWSER_ENV_POLICY` or `BROWSER_ENV_START`.
    */
-  static async start(world: BrowserWorld, config: Readonly<Config>, clock: Clock, signal: AbortSignal): Promise<EnvironmentBrowser> {
+  static async start(
+    world: BrowserWorld,
+    config: Readonly<Config>,
+    clock: Clock,
+    signal: AbortSignal,
+    options: BrowserStartOptions = {},
+  ): Promise<EnvironmentBrowser> {
+    const profileDir = options.profileDir ?? residentProfileDir(config.profileDir, options.owner)
+    const cdpPort = options.cdpPort ?? config.cdpPort
     const relays = new Relays({
       runtime: world.subprocess, relayCommand: config.relayCommand, cwd: world.workspace,
-      port: config.cdpPort, graceMs: config.stopGraceMs, maxRelays: config.maxRelays,
+      port: cdpPort, graceMs: config.stopGraceMs, maxRelays: config.maxRelays,
     })
     let handle: SubprocessHandle | undefined
     try {
       await verifyProfilePolicy(world.subprocess, world.workspace, config.policyFileName, config.stopGraceMs, signal)
       signal.throwIfAborted()
       handle = world.subprocess.spawn({
-        argv: chromiumArgv(config), cwd: world.workspace, graceMs: config.stopGraceMs,
-        env: chromiumEnv(config),
+        argv: chromiumArgv(config, profileDir, cdpPort), cwd: world.workspace, graceMs: config.stopGraceMs,
+        env: chromiumEnv(config, profileDir),
         stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
       })
       let diagnostic = ''
       handle.stderr?.on('data', (chunk: Buffer) => { diagnostic = (diagnostic + chunk.toString('utf8')).slice(-MAX_DIAGNOSTIC_CHARS) })
       handle.stdout?.resume()
       const version = await EnvironmentBrowser.awaitReady(relays, handle, config, clock, signal, () => diagnostic)
-      return new EnvironmentBrowser(world, handle, relays, config, clock, new URL(version.webSocketDebuggerUrl).pathname, version)
+      return new EnvironmentBrowser(
+        world, handle, relays, config, clock, new URL(version.webSocketDebuggerUrl).pathname, version,
+        profileDir, cdpPort, options.owner,
+      )
     } catch (error) {
       // Cleanup failures must not hide why the start failed.
       await Promise.allSettled([handle === undefined ? undefined : stopProcess(handle, clock, config.stopGraceMs), relays.close()])

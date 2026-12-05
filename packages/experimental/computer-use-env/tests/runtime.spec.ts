@@ -7,7 +7,13 @@ import { brandString } from '@moonweaveai/dsh-brand'
 import ComputerUseRegistry from '@moonweaveai/dsh-computer-use'
 import { ComputerUseProviderName } from '@moonweaveai/dsh-computer-use/brand'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { EnvironmentBinding, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import {
+  InputLeaseController,
+  SupervisedBrowserRegistry,
+  type EnvironmentBinding,
+  type EnvironmentId,
+  type EnvironmentOwner,
+} from '@moonweaveai/dsh-experimental-environment'
 import type { ToolDefinition, ToolRunContext } from '@moonweaveai/dsh-tools'
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import * as ComputerEnvironment from '../src/index.ts'
@@ -60,6 +66,8 @@ describe('computer-use-env plugin', () => {
   }
 
   async function mount(config: Partial<Config> = {}, bare = false): Promise<void> {
+    const inputLeases = new InputLeaseController(clock)
+    const supervisedBrowsers = new SupervisedBrowserRegistry()
     ctx.provide('agents', fakeOf<Context['agents']>({ get: (value: SessionId) => live.find(candidate => candidate.id === value) }))
     ctx.provide('environments', fakeOf<Context['environments']>({
       ensureGui: (id: EnvironmentId, signal?: AbortSignal) => {
@@ -72,6 +80,22 @@ describe('computer-use-env plugin', () => {
       },
       guiStatus: () => ({ running: gui === 'running', services: [] }),
       touchGui: () => { touches += 1; return true },
+      acquireInputLease: (id: EnvironmentId, op: { provider: string; holderId?: string }) =>
+        inputLeases.acquireInputLease(id, op),
+      beginExclusiveInput: (
+        id: EnvironmentId,
+        owner: string,
+        opts?: { drainTimeoutMs?: number; signal?: AbortSignal },
+      ) => inputLeases.beginExclusiveInput(id, owner, opts),
+      endExclusiveInput: (
+        id: EnvironmentId,
+        token: Parameters<InputLeaseController['endExclusiveInput']>[1],
+      ) => inputLeases.endExclusiveInput(id, token),
+      isInputBlocked: (id: EnvironmentId) => inputLeases.isInputBlocked(id),
+      activeInputCount: (id: EnvironmentId) => inputLeases.activeInputCount(id),
+      registerSupervisedBrowser: (browser: Parameters<SupervisedBrowserRegistry['register']>[0]) => supervisedBrowsers.register(browser),
+      getSupervisedBrowser: (id: EnvironmentId, owner?: EnvironmentOwner) => supervisedBrowsers.get(id, owner),
+      listSupervisedBrowsers: (id: EnvironmentId) => supervisedBrowsers.list(id),
     }))
     ctx.provide('remoteHelper', fakeOf<Context['remoteHelper']>({}))
     ctx.provide('environmentBindings', fakeOf<Context['environmentBindings']>({

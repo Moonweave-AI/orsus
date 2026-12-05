@@ -54,6 +54,8 @@ export interface Config {
   summaryIgnoredDirectories: string[]
   /** Milliseconds one request to the Agent's own browser may take while a takeover is recorded or summarized. */
   summaryRequestTimeoutMs: number
+  /** When `true`, require an `Authorization: Bearer <secret>` header on every CDP gateway HTTP and WebSocket request. */
+  requireBearerAuth: boolean
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
@@ -87,6 +89,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   summaryScanDepth: z.number().step(1).min(0).default(6),
   summaryIgnoredDirectories: z.array(z.string().pattern(/^[^/\\\0]+$/u)).default(['.git', 'node_modules']),
   summaryRequestTimeoutMs: positiveInt().default(5000),
+  requireBearerAuth: z.boolean().default(false),
 })
 
 const ABSOLUTE_POSIX = /^\/(?:[^\0/]+\/?)*$/u

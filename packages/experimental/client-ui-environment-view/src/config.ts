@@ -8,6 +8,8 @@ export interface Config {
   maxTakeoverMinutes: number
   /** Milliseconds allowed for baseline collection and, separately, for the return summary. */
   summaryTimeoutMs: number
+  /** Milliseconds takeover waits for in-flight agent operations to drain before granting human input. */
+  inputDrainTimeoutMs: number
   /** Tool names that keep running during a takeover (for example a tool that lets the Agent ask the human a question). */
   exemptTools: string[]
   /** Maximum simultaneously attached view streams on this Host. */
@@ -43,6 +45,7 @@ const positiveInt = (): z<number, number> => z.number().step(1).min(1)
 export const Config: z<ConfigInput, Config> = z.object({
   maxTakeoverMinutes: positiveInt().max(24 * 60).default(60),
   summaryTimeoutMs: positiveInt().default(5000),
+  inputDrainTimeoutMs: positiveInt().default(10_000),
   exemptTools: z.array(z.string().pattern(/\S/u)).default([]),
   maxViewers: positiveInt().default(4),
   screencastQuality: positiveInt().max(100).default(70),

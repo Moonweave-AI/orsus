@@ -10,7 +10,7 @@ import type { ViewId } from '../src/types.ts'
 import { EnvironmentTakeover, takeoverView } from '../src/takeover.ts'
 import type { ToolDispatchExecution, ToolExecutionResult } from '@moonweaveai/dsh-tools'
 import type { EnvironmentChangedData } from '@moonweaveai/dsh-experimental-environment'
-import { agentOf, bindingsOf, fakeOf, provideRequestContext, sid, type FakeAgent, type Place } from './support/helpers.ts'
+import { agentOf, bindingsOf, eid, environmentsOf, fakeOf, provideRequestContext, sid, type FakeAgent, type Place } from './support/helpers.ts'
 
 const RAN = fakeOf<ToolExecutionResult>({ isError: false, value: 'ran' })
 const CHANGED = fakeOf<EnvironmentChangedData>({})
@@ -25,6 +25,7 @@ describe('EnvironmentTakeover', () => {
 
   async function mount(config: Parameters<typeof Config>[0] = {}): Promise<void> {
     ctx = new Context()
+    ctx.provide('environments', environmentsOf(clock).service)
     ctx.provide('environmentBindings', bindingsOf(places))
     provideRequestContext(ctx)
     service = new EnvironmentTakeover(ctx, Config(config), clock)
@@ -206,6 +207,7 @@ describe('EnvironmentTakeover', () => {
     await ctx.fiber.dispose()
     const inbox = await bootAuditInbox(new MemoryStorageMedia(), clock)
     ctx = inbox.ctx
+    ctx.provide('environments', environmentsOf(clock).service)
     ctx.provide('environmentBindings', bindingsOf(places))
     provideRequestContext(ctx)
     service = new EnvironmentTakeover(ctx, Config({}), clock)
@@ -290,7 +292,7 @@ describe('EnvironmentTakeover', () => {
 
   it('returns every takeover when the plugin stops and refuses new ones meanwhile', async () => {
     const second = agentOf('s2')
-    places.set(second.agent, { isolation: 'vm', display: 'available' })
+    places.set(second.agent, { isolation: 'vm', display: 'available', environmentId: eid('env-b') })
     service.start(fake.agent, 'browser')
     service.start(second.agent, 'desktop')
     await ctx.fiber.dispose()

@@ -11,6 +11,7 @@ import type { SandboxProvider } from '@moonweaveai/dsh-sandbox'
 import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
 import type {
   EnvironmentId,
+  EnvironmentInputLeaseToken,
   EnvironmentLeaseId,
   EnvironmentSnapshotId,
   ImageRef,
@@ -22,8 +23,11 @@ import type {
   EnvironmentApprovalOutcome,
   EnvironmentCapacityStatus,
   EnvironmentDestroyOptions,
+  EnvironmentExclusiveInputLease,
   EnvironmentFilter,
   EnvironmentGuiStatus,
+  EnvironmentInputGuard,
+  EnvironmentInputOperation,
   EnvironmentIsolation,
   EnvironmentLazyService,
   EnvironmentLeaseHolder,
@@ -39,8 +43,10 @@ import type {
   EnvironmentSnapshotRecord,
   EnvironmentSpec,
   EnvironmentStats,
+  EnvironmentSupervisedBrowser,
   EnvironmentSuspendOptions,
   EnvironmentUsageSample,
+  ExclusiveInputOptions,
   ProbeResult,
   ProviderCreateResult,
 } from './types.ts'
@@ -504,4 +510,63 @@ export interface EnvironmentService {
    * @returns registered provider kind identifiers.
    */
   listProviders(): readonly EnvironmentProviderKind[]
+  /**
+   * Acquire a shared in-flight guard for one agent operation (browser or desktop). Fails closed immediately
+   * with `ENVIRONMENT_INPUT_LEASED` when human takeover holds or is draining exclusive input.
+   * @param id - target environment id.
+   * @param operation - dispatching provider and optional caller id.
+   * @returns an idempotent guard released in `finally`.
+   */
+  acquireInputLease(id: EnvironmentId, operation: EnvironmentInputOperation): EnvironmentInputGuard
+  /**
+   * Request exclusive human input on `id`. Synchronously blocks all new agent input dispatches and drains
+   * every already-admitted in-flight agent operation up to `drainTimeoutMs` before granting human input.
+   * @param id - target environment id.
+   * @param owner - exclusive owner identifier (such as a takeover id).
+   * @param options - bounded drain timeout and optional cancellation signal.
+   * @returns the granted exclusive input lease carrying its release token.
+   */
+  beginExclusiveInput(
+    id: EnvironmentId,
+    owner: string,
+    options?: ExclusiveInputOptions,
+  ): Promise<EnvironmentExclusiveInputLease>
+  /**
+   * Release an active exclusive human input lease matching `token`, allowing agent operations to resume.
+   * @param id - target environment id.
+   * @param token - token returned by {@link beginExclusiveInput}.
+   * @returns `true` when the matching lease was released, `false` otherwise.
+   */
+  endExclusiveInput(id: EnvironmentId, token: EnvironmentInputLeaseToken): boolean
+  /**
+   * Report whether agent input dispatches on `id` are currently blocked by a draining or active exclusive lease.
+   * @param id - target environment id.
+   * @returns `true` while exclusive human input is draining or active.
+   */
+  isInputBlocked(id: EnvironmentId): boolean
+  /**
+   * Count currently admitted in-flight shared agent input operations on `id`.
+   * @param id - target environment id.
+   * @returns active shared operation count.
+   */
+  activeInputCount(id: EnvironmentId): number
+  /**
+   * Register a supervised Chromium instance running inside an environment so browser and desktop views share it.
+   * @param browser - live supervised browser handle.
+   * @returns an idempotent disposer that unregisters this handle.
+   */
+  registerSupervisedBrowser(browser: EnvironmentSupervisedBrowser): () => void
+  /**
+   * Look up the live supervised Chromium instance for an environment and optional owner/resident scope.
+   * @param id - target environment id.
+   * @param owner - optional owner/resident scope.
+   * @returns the live supervised browser handle, or `undefined` when absent.
+   */
+  getSupervisedBrowser(id: EnvironmentId, owner?: EnvironmentOwner): EnvironmentSupervisedBrowser | undefined
+  /**
+   * List all live supervised Chromium instances registered for an environment.
+   * @param id - target environment id.
+   * @returns live supervised browser handles for `id`.
+   */
+  listSupervisedBrowsers(id: EnvironmentId): readonly EnvironmentSupervisedBrowser[]
 }

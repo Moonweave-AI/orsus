@@ -4,6 +4,7 @@
  * @module
  */
 
+import { timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
 import type { WebSocket as ClientSocket } from 'ws'
@@ -12,6 +13,13 @@ import { CdpContextScope, parseCdpMessage, type CdpMessage } from './cdp-scope.t
 import type { EnvironmentBrowser } from './chromium.ts'
 import { BrowserEnvironmentError } from './errors.ts'
 import { frameText } from './relay.ts'
+
+function constantTimeEqual(expected: string, actual: string): boolean {
+  const expectedBuf = Buffer.from(expected, 'utf8')
+  const actualBuf = Buffer.from(actual, 'utf8')
+  if (expectedBuf.length !== actualBuf.length) return false
+  return timingSafeEqual(expectedBuf, actualBuf)
+}
 
 /** The browser and context a connection is served from. */
 export interface GatewayTarget {
@@ -27,6 +35,10 @@ export interface GatewayOptions {
   readonly port: number
   /** Unguessable path segment required for discovery and WebSocket upgrades. */
   readonly token: string
+  /** Optional per-instance bearer secret required via `Authorization: Bearer <secret>` on HTTP and WebSocket requests. */
+  readonly bearerSecret?: string | undefined
+  /** Optional owning Agent identifier enforced by {@link CdpGateway.authorizeAgent}. */
+  readonly agentId?: string | undefined
   /** Maximum simultaneous WebSocket connections, including upgrades waiting for the browser. */
   readonly maxConnections: number
   /** Largest message accepted from a client, in bytes. */
@@ -88,6 +100,33 @@ export class CdpGateway {
     return `http://${LOOPBACK}:${this.port}/${this.options.token}`
   }
 
+  /** Per-instance bearer secret when header authentication is required, else `undefined`. */
+  get bearerSecret(): string | undefined {
+    return this.options.bearerSecret
+  }
+
+  /** Owning Agent identifier bound to this gateway, when configured. */
+  get agentId(): string | undefined {
+    return this.options.agentId
+  }
+
+  /**
+   * Verify that a caller matches this gateway's bound Agent identity and secret credentials in constant time.
+   * @param agentId - candidate Agent identifier.
+   * @param token - candidate path token.
+   * @param bearerSecret - candidate bearer secret when header authentication is enabled.
+   * @returns `true` only when Agent identity, path token, and required bearer secret all match.
+   */
+  authorizeAgent(agentId: string, token: string, bearerSecret?: string): boolean {
+    if (this.options.agentId !== undefined && this.options.agentId !== agentId) return false
+    if (!constantTimeEqual(this.options.token, token)) return false
+    if (this.options.bearerSecret !== undefined) {
+      if (bearerSecret === undefined) return false
+      return constantTimeEqual(this.options.bearerSecret, bearerSecret)
+    }
+    return true
+  }
+
   /** Number of open client connections. */
   get openConnections(): number {
     return this.connections.size
@@ -121,11 +160,20 @@ export class CdpGateway {
     return host === `${LOOPBACK}:${this.port}` || host === `localhost:${this.port}` || host === `[::1]:${this.port}`
   }
 
+  private authorizedBearer(request: IncomingMessage): boolean {
+    if (this.options.bearerSecret === undefined) return true
+    const header = request.headers.authorization
+    if (typeof header !== 'string' || !header.startsWith('Bearer ')) return false
+    return constantTimeEqual(this.options.bearerSecret, header.slice('Bearer '.length))
+  }
+
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (!this.allowedHost(request) || request.headers.origin !== undefined) { sendJson(response, 403, { error: 'host not allowed' }); return }
-    const path = String(request.url).split('?')[0]
+    if (!this.authorizedBearer(request)) { sendJson(response, 401, { error: 'unauthorized' }); return }
+    const path = String(request.url).split('?')[0] ?? ''
     const versionPath = `/${this.options.token}/json/version`
-    if (request.method !== 'GET' || (path !== versionPath && path !== `${versionPath}/`)) { sendJson(response, 404, { error: 'not found' }); return }
+    const matchesPath = constantTimeEqual(versionPath, path) || constantTimeEqual(`${versionPath}/`, path)
+    if (request.method !== 'GET' || !matchesPath) { sendJson(response, 404, { error: 'not found' }); return }
     try {
       const { browser } = await this.options.ready()
       const version = await browser.readVersion()
@@ -146,8 +194,9 @@ export class CdpGateway {
     const refuse = (status: string): void => { socket.end(`HTTP/1.1 ${status}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`) }
     // A client that resets the connection while the browser starts has nothing left to be told.
     socket.on('error', () => {})
-    if (!this.allowedHost(request) || request.headers.origin !== undefined) {  refuse('403 Forbidden'); return }
-    if (request.url !== `/devtools/browser/${this.options.token}`) {  refuse('404 Not Found'); return }
+    if (!this.allowedHost(request) || request.headers.origin !== undefined) { refuse('403 Forbidden'); return }
+    if (!this.authorizedBearer(request)) { refuse('401 Unauthorized'); return }
+    if (!constantTimeEqual(`/devtools/browser/${this.options.token}`, request.url ?? '')) { refuse('404 Not Found'); return }
     if (this.connections.size + this.upgrading.size >= this.options.maxConnections) { refuse('503 Service Unavailable'); return }
     this.upgrading.add(socket)
     socket.once('close', () => { this.upgrading.delete(socket) })

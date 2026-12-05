@@ -32,6 +32,9 @@ import type {
  * - `ENVIRONMENT_RESTORE_NOT_APPROVED`: no answerer allowed the snapshot restore (`approvalOutcome` names the outcome).
  * - `ENVIRONMENT_GUI_UNAVAILABLE`: the image declares no lazy services, or no process launcher serves the environment's connection.
  * - `ENVIRONMENT_GUI_FAILED`: a lazy service exited before it settled, so none keeps running.
+ * - `ENVIRONMENT_INPUT_LEASED`: exclusive human input is draining or active on this environment;
+ *   agent dispatches and competing exclusive requests fail closed.
+ * - `ENVIRONMENT_INPUT_DRAIN_TIMEOUT`: in-flight agent operations did not finish draining before the drain timeout elapsed.
  */
 export type EnvironmentErrorCode =
   | 'ENVIRONMENT_PROVIDER_UNAVAILABLE'
@@ -49,6 +52,8 @@ export type EnvironmentErrorCode =
   | 'ENVIRONMENT_RESTORE_NOT_APPROVED'
   | 'ENVIRONMENT_GUI_UNAVAILABLE'
   | 'ENVIRONMENT_GUI_FAILED'
+  | 'ENVIRONMENT_INPUT_LEASED'
+  | 'ENVIRONMENT_INPUT_DRAIN_TIMEOUT'
 
 /** Structured diagnostic context attached to an {@link EnvironmentError}. */
 export interface EnvironmentErrorOptions extends ErrorOptions {
@@ -74,6 +79,8 @@ export interface EnvironmentErrorOptions extends ErrorOptions {
   readonly approvalOutcome?: EnvironmentApprovalOutcome | undefined
   /** Egress posture no candidate provider could satisfy, for `ENVIRONMENT_PROVIDER_UNAVAILABLE` from `resolve()`. */
   readonly unsupportedPosture?: EgressPosture | undefined
+  /** Exclusive input lease owner that rejected or timed out an input operation. */
+  readonly inputLeaseOwner?: string | undefined
 }
 
 /** Structured failure raised by `ctx.environments` and environment providers. */
@@ -101,6 +108,8 @@ export class EnvironmentError extends HarnessError {
   readonly approvalOutcome: EnvironmentApprovalOutcome | undefined
   /** Egress posture that a provider skipped for it could not satisfy, or `undefined` for other errors. */
   readonly unsupportedPosture: EgressPosture | undefined
+  /** Exclusive input lease owner, or `undefined` for non-input-lease errors. */
+  readonly inputLeaseOwner: string | undefined
 
   /**
    * @param message - actionable description of what failed.
@@ -121,5 +130,6 @@ export class EnvironmentError extends HarnessError {
     this.capacity = options?.capacity
     this.unsupportedPosture = options?.unsupportedPosture
     this.approvalOutcome = options?.approvalOutcome
+    this.inputLeaseOwner = options?.inputLeaseOwner
   }
 }

@@ -43,6 +43,18 @@ export function EnvironmentSnapshotId(value: string): EnvironmentSnapshotId {
   return brandString<EnvironmentSnapshotId>(value)
 }
 
+/** Identifies one active exclusive human input lease on an environment. */
+export type EnvironmentInputLeaseToken = Branded<'EnvironmentInputLeaseToken'>
+
+/**
+ * Brand an exclusive input lease token.
+ * @param value - opaque token minted by {@link EnvironmentService.beginExclusiveInput}.
+ * @returns the same string carrying the `EnvironmentInputLeaseToken` brand.
+ */
+export function EnvironmentInputLeaseToken(value: string): EnvironmentInputLeaseToken {
+  return brandString<EnvironmentInputLeaseToken>(value)
+}
+
 /**
  * Digest-pinned OCI image reference (for example `cantilune/env-core@sha256:...`),
  * or {@link HOST_IMAGE_REF} for same-world `host` environments.

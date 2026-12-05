@@ -7,7 +7,11 @@
 import { Service, type Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { brandString } from '@moonweaveai/dsh-brand'
-import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import type {
+  EnvironmentExclusiveInputLease,
+  EnvironmentId,
+  EnvironmentInputLeaseToken,
+} from '@moonweaveai/dsh-experimental-environment'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
@@ -74,6 +78,9 @@ interface ActiveTakeover {
   readonly record: TakeoverRecord
   readonly agent: Agent
   readonly timer: TimerHandle
+  readonly drainAbort: AbortController
+  inputLease: Promise<EnvironmentExclusiveInputLease | undefined>
+  inputLeaseToken: EnvironmentInputLeaseToken | undefined
   viewId: ViewId | undefined
   ready: boolean
   preparation: Promise<void> | undefined
@@ -113,7 +120,7 @@ function untilAborted(signal: AbortSignal): Promise<never> {
  * the Agent goes away. Each start and return is a logged `environment/takeover` Session event.
  */
 export class EnvironmentTakeover extends Service {
-  static inject = ['environmentBindings', 'systemPrompt', 'sessionProjections']
+  static inject = ['environments', 'environmentBindings', 'systemPrompt', 'sessionProjections']
 
   private readonly starting = new Set<SessionId>()
   private readonly active = new Map<SessionId, ActiveTakeover>()
@@ -240,6 +247,9 @@ export class EnvironmentTakeover extends Service {
       return active.record
     }
     if (active !== undefined || this.starting.has(agent.id)) throw new EnvironmentViewError('A takeover is already in progress for this Session.', 'VIEW_TAKEOVER_ACTIVE')
+    if (this.ctx.environments.isInputBlocked(binding.data.environmentId)) {
+      throw new EnvironmentViewError('A takeover is already in progress for this environment.', 'VIEW_TAKEOVER_ACTIVE')
+    }
     const record: TakeoverRecord = {
       id: brandString<TakeoverId>(randomUUID()),
       sessionId: agent.id,
@@ -254,15 +264,27 @@ export class EnvironmentTakeover extends Service {
     } finally {
       this.starting.delete(agent.id)
     }
+    const needsDrain = this.ctx.environments.activeInputCount(record.environmentId) > 0
+    const drainAbort = new AbortController()
     const timer = this.clock.setTimeout(() => { this.returnQuietly(agent.id, 'timeout') }, this.config.maxTakeoverMinutes * 60_000)
     const entry: ActiveTakeover = {
-      record, agent, timer, viewId, done: Promise.withResolvers<void>(), returning: undefined,
-      ready: this.startListeners.size === 0, preparation: undefined,
+      record, agent, timer, drainAbort,
+      inputLease: Promise.resolve(undefined),
+      inputLeaseToken: undefined,
+      viewId, done: Promise.withResolvers<void>(), returning: undefined,
+      ready: !needsDrain && this.startListeners.size === 0, preparation: undefined,
       input: undefined, revoked: false, returnData: undefined, shutdownFailure: undefined,
     }
+    entry.inputLease = this.ctx.environments.beginExclusiveInput(record.environmentId, record.id, {
+      drainTimeoutMs: this.config.inputDrainTimeoutMs,
+      signal: drainAbort.signal,
+    }).then((lease) => {
+      entry.inputLeaseToken = lease.token
+      return lease
+    })
     this.active.set(agent.id, entry)
     void this.enqueueAudit(record, data)
-    if (!entry.ready) entry.preparation = this.prepare(entry)
+    if (!entry.ready) entry.preparation = this.prepare(entry, needsDrain)
     this.publish(record, data)
     return record
   }
@@ -363,6 +385,7 @@ export class EnvironmentTakeover extends Service {
 
   private async finish(entry: ActiveTakeover, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord> {
     const { record } = entry
+    if (entry.inputLeaseToken === undefined) entry.drainAbort.abort()
     if (entry.input !== undefined) await entry.input
     if (entry.returnData === undefined) {
       if (record.surface === 'desktop' && this.releaseDesktopInput !== undefined) {
@@ -385,6 +408,7 @@ export class EnvironmentTakeover extends Service {
     const returned = entry.returnData
     this.append(entry.agent, returned)
     const audit = this.enqueueAudit(record, returned)
+    await this.releaseInputLease(entry)
     this.active.delete(record.sessionId)
     entry.done.resolve()
     this.publish(record, returned)
@@ -392,24 +416,48 @@ export class EnvironmentTakeover extends Service {
     return record
   }
 
-  private async prepare(entry: ActiveTakeover): Promise<void> {
-    const abort = new AbortController()
-    const timer = this.clock.setTimeout(() => { abort.abort(new Error('The takeover baseline timed out.')) }, this.config.summaryTimeoutMs)
-    const timeout = untilAborted(abort.signal)
-    try {
-      await Promise.all([...this.startListeners].map(async (listener) => {
-        try {
-          await Promise.race([timeout, listener(entry.record, abort.signal)])
-        } catch (_baselineFailed) {
-          // Baseline failures can contain credentials or paths.
-          this.ctx.logger.warn('A takeover start listener failed.')
-        }
-      }))
-    } finally {
-      this.clock.clearTimeout(timer)
+  private async releaseInputLease(entry: ActiveTakeover): Promise<void> {
+    const lease = await entry.inputLease.catch(() => undefined)
+    const token = entry.inputLeaseToken ?? lease?.token
+    entry.inputLeaseToken = undefined
+    if (token !== undefined) {
+      this.ctx.environments.endExclusiveInput(entry.record.environmentId, token)
     }
+  }
+
+  private async prepare(entry: ActiveTakeover, needsDrain: boolean): Promise<void> {
+    if (needsDrain) {
+      try {
+        await entry.inputLease
+      } catch (_drainFailed) {
+        if (!entry.revoked) {
+          this.ctx.logger.warn('In-flight environment operations did not drain before the takeover timeout.')
+          this.returnQuietly(entry.record.sessionId, 'released')
+        }
+        return
+      }
+      if (entry.revoked) return
+    }
+    if (this.startListeners.size > 0) {
+      const abort = new AbortController()
+      const timer = this.clock.setTimeout(() => { abort.abort(new Error('The takeover baseline timed out.')) }, this.config.summaryTimeoutMs)
+      const timeout = untilAborted(abort.signal)
+      try {
+        await Promise.all([...this.startListeners].map(async (listener) => {
+          try {
+            await Promise.race([timeout, listener(entry.record, abort.signal)])
+          } catch (_baselineFailed) {
+            // Baseline failures can contain credentials or paths.
+            this.ctx.logger.warn('A takeover start listener failed.')
+          }
+        }))
+      } finally {
+        this.clock.clearTimeout(timer)
+      }
+    }
+    if (entry.revoked) return
     entry.ready = true
-    if (!entry.revoked && entry.viewId !== undefined) this.notifyInput(entry.record.sessionId, 'environment/takeover-input-ready')
+    if (entry.viewId !== undefined) this.notifyInput(entry.record.sessionId, 'environment/takeover-input-ready')
   }
 
   private notifyInput(sessionId: SessionId, event: 'environment/takeover-input-ready' | 'environment/takeover-input-revoked'): void {

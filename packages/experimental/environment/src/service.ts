@@ -13,7 +13,9 @@ import { abortErrorOf, CapacityScheduler } from './capacity.ts'
 import { DestroySweeper, destroyDueAt } from './destroy-sweeper.ts'
 import { EPHEMERAL_ACTOR, isEphemeralRecord } from './ephemeral.ts'
 import { GuiController } from './gui.ts'
+import { DEFAULT_INPUT_DRAIN_TIMEOUT_MS, InputLeaseController } from './input-lease.ts'
 import { EnvironmentMeter } from './metering.ts'
+import { SupervisedBrowserRegistry } from './supervised-browser.ts'
 import type {
   EnvironmentLazyServiceSource,
   EnvironmentLease,
@@ -25,6 +27,7 @@ import type {
 } from './host-types.ts'
 import {
   EnvironmentId,
+  type EnvironmentInputLeaseToken,
   EnvironmentLeaseId,
   EnvironmentSnapshotId,
   HOST_IMAGE_REF,
@@ -47,8 +50,11 @@ import type {
   EnvironmentApprovalOutcome,
   EnvironmentCapacityStatus,
   EnvironmentDestroyOptions,
+  EnvironmentExclusiveInputLease,
   EnvironmentFilter,
   EnvironmentGuiStatus,
+  EnvironmentInputGuard,
+  EnvironmentInputOperation,
   EnvironmentLifecycleDetail,
   EnvironmentLeaseHolder,
   EnvironmentLeaseRecord,
@@ -61,9 +67,11 @@ import type {
   EnvironmentSnapshotRecord,
   EnvironmentSpec,
   EnvironmentStats,
+  EnvironmentSupervisedBrowser,
   EnvironmentHold,
   EnvironmentSuspendOptions,
   EnvironmentVolumeSpec,
+  ExclusiveInputOptions,
   ProbeResult,
   ProviderProbeOutcome,
 } from './types.ts'
@@ -102,6 +110,8 @@ export interface EnvironmentServiceConfig {
   readonly destroyRetryMinutes: number
   /** Seconds between resource samples of a running environment; ignored without a usage sink. */
   readonly meteringIntervalSeconds: number
+  /** Default milliseconds exclusive human input waits for in-flight agent operations to drain. */
+  readonly inputDrainTimeoutMs?: number | undefined
 }
 
 /** Same-process collaborators of {@link EnvironmentServiceImpl}. */
@@ -367,6 +377,8 @@ export class EnvironmentServiceImpl implements EnvironmentService {
   private readonly lazySources = new Set<EnvironmentLazyServiceSource>()
   private readonly launchers = new Set<EnvironmentProcessLauncherResolver>()
   private readonly gui: GuiController
+  private readonly inputLeases: InputLeaseController
+  private readonly supervisedBrowsers = new SupervisedBrowserRegistry()
   private readonly meter: EnvironmentMeter | undefined
   private readonly sweeper: DestroySweeper
   private readonly orphanedEphemeral = new Set<EnvironmentId>()
@@ -397,6 +409,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       track: (operation) => { void this.trackOp(operation) },
       warn,
     })
+    this.inputLeases = new InputLeaseController(clock, config.inputDrainTimeoutMs ?? DEFAULT_INPUT_DRAIN_TIMEOUT_MS)
     this.meter = options.usageSink === undefined
       ? undefined
       : new EnvironmentMeter({
@@ -1587,6 +1600,47 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     return this.activeLeases.get(id)?.size ?? 0
   }
 
+  acquireInputLease(id: EnvironmentId, operation: EnvironmentInputOperation): EnvironmentInputGuard {
+    this.assertOpen()
+    return this.inputLeases.acquireInputLease(id, operation)
+  }
+
+  beginExclusiveInput(
+    id: EnvironmentId,
+    owner: string,
+    options?: ExclusiveInputOptions,
+  ): Promise<EnvironmentExclusiveInputLease> {
+    if (this.disposed) {
+      return Promise.reject(new EnvironmentError('Environment service is closed.', 'ENVIRONMENT_CLOSED'))
+    }
+    return this.inputLeases.beginExclusiveInput(id, owner, options)
+  }
+
+  endExclusiveInput(id: EnvironmentId, token: EnvironmentInputLeaseToken): boolean {
+    return this.inputLeases.endExclusiveInput(id, token)
+  }
+
+  isInputBlocked(id: EnvironmentId): boolean {
+    return this.inputLeases.isInputBlocked(id)
+  }
+
+  activeInputCount(id: EnvironmentId): number {
+    return this.inputLeases.activeInputCount(id)
+  }
+
+  registerSupervisedBrowser(browser: EnvironmentSupervisedBrowser): () => void {
+    this.assertOpen()
+    return this.supervisedBrowsers.register(browser)
+  }
+
+  getSupervisedBrowser(id: EnvironmentId, owner?: EnvironmentOwner): EnvironmentSupervisedBrowser | undefined {
+    return this.supervisedBrowsers.get(id, owner)
+  }
+
+  listSupervisedBrowsers(id: EnvironmentId): readonly EnvironmentSupervisedBrowser[] {
+    return this.supervisedBrowsers.list(id)
+  }
+
   async stats(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentStats> {
     this.assertOpen()
     if (signal?.aborted) throw abortErrorOf(signal)
@@ -1614,6 +1668,8 @@ export class EnvironmentServiceImpl implements EnvironmentService {
 
   private async disposeOnce(): Promise<void> {
     this.disposed = true
+    this.inputLeases.dispose()
+    this.supervisedBrowsers.dispose()
     this.sweeper.dispose()
     this.meter?.dispose()
     await this.gui.dispose()
