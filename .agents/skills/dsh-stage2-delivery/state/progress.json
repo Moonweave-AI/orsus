@@ -707,7 +707,12 @@
       "merged": "2026-12-05"
     }
   },
-  "inProgress": {},
+  "inProgress": {
+    "S5-8": {
+      "branch": "s2/S5/S5-8",
+      "started": "2026-12-05"
+    }
+  },
   "parked": {
     "G-S3-A": {
       "condition": "gate item open after two fix rounds",
