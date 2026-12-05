@@ -582,14 +582,13 @@
   "G-S1-fix-13": {
    "branch": "s2/G/G-S1-fix-13",
    "merged": "2026-12-05"
-  }
- },
- "inProgress": {
+  },
   "S3-7": {
    "branch": "s2/S3/S3-7",
-   "started": "2026-12-04"
+   "merged": "2026-12-05"
   }
  },
+ "inProgress": {},
  "parked": {},
  "skipped": {
   "S1-16": "D3 accepted 2026-12-03: hosted sandboxes only when a user needs them",
@@ -608,7 +607,7 @@
    "decision": "Lead: later phases start on local evidence; owner may veto in decisions.md"
   },
   "G-S1": {
-   "status": "verifying-round-3",
+   "status": "verifying-round-4",
    "started": "2026-12-04",
    "worktree": "s2-gate-S1-v2",
    "verification": "gate verifier on Opus over integration with G-S1-fix-1..5: X2 across docker, ssh and host; X3 four residents; ADV-15..18; SSH e2e; rename guide; build:check, lint, duplication, doc-sync",
@@ -758,6 +757,20 @@
     "findings": "scratchpad rereview-G-S4-*.findings.md",
     "open": "LongMemEval-S baseline and literature funnel replay at the gate run; S4-4 and S4-8 not built (wait for S2-10 after G-S1); follow-ups: heartbeat maintain call (S5-1), EvidenceActorId brand (S4-4), RO-Crate validator in the acceptance run, scholar docs .mjs and image-shipped bundle, taint custom untrustedTools drops defaults (doc), recallable-compaction proposal note status"
    }
+  },
+  "G-S3": {
+   "status": "reviewing",
+   "started": "2026-12-05",
+   "reviews": [
+    "S3-1",
+    "S3-2",
+    "S3-3",
+    "S3-4",
+    "S3-6",
+    "S3-7",
+    "S3-8"
+   ],
+   "notes": "S3-5 skipped (D7). Criteria: X8; MCP conformance; MCP Apps sandbox escape tests. Review worktree s2-review at the S3-7 merge."
   }
  },
  "defects": [
@@ -1843,6 +1856,16 @@
    "date": "2026-12-05",
    "event": "merge",
    "detail": "G-S1-fix-13 (environment owns the X display; desktop attaches; Save As focus wait; smoke argv; probe appHandle, diagnostics, pidsLimit 1024, prefix) merged. Finding C root cause: pid exhaustion at the 512 default"
+  },
+  {
+   "date": "2026-12-05",
+   "event": "merge",
+   "detail": "S3-7 (capability_find, capability_request, plugin installer, capability/installed) merged; both snapshot cases replay. All S3 packages merged (S3-5 skipped): G-S3 starts"
+  },
+  {
+   "date": "2026-12-05",
+   "event": "gate",
+   "detail": "G-S3 reviews started (7, sonnet); G-S1 round 4 verification started (opus)"
   }
  ],
  "notes": {
