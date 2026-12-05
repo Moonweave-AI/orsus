@@ -683,6 +683,30 @@
     "S4-8": {
       "branch": "s2/S4/S4-8",
       "started": "2026-12-05"
+    },
+    "G-S2-fix2-S2-3": {
+      "branch": "s2/G/G-S2-fix2-S2-3",
+      "started": "2026-12-05"
+    },
+    "G-S2-fix2-S2-4": {
+      "branch": "s2/G/G-S2-fix2-S2-4",
+      "started": "2026-12-05"
+    },
+    "G-S2-fix2-S2-5": {
+      "branch": "s2/G/G-S2-fix2-S2-5",
+      "started": "2026-12-05"
+    },
+    "G-S2-fix2-S2-6": {
+      "branch": "s2/G/G-S2-fix2-S2-6",
+      "started": "2026-12-05"
+    },
+    "G-S2-fix2-S2-10": {
+      "branch": "s2/G/G-S2-fix2-S2-10",
+      "started": "2026-12-05"
+    },
+    "G-S2-fix2-render": {
+      "branch": "s2/G/G-S2-fix2-render",
+      "started": "2026-12-05"
     }
   },
   "parked": {
@@ -2163,6 +2187,11 @@
     {
       "event": "gate",
       "detail": "G-S2 reviews started early on Codex astra; round-1 fixes launched for six packages"
+    },
+    {
+      "date": "2026-12-05",
+      "event": "handoff",
+      "detail": "Lead role handed to a new agent; see state/handoff.md. G-S2 round-2 fixes done uncommitted in their worktrees; G-S2-fix-S2-2 and S5-9 ready to merge; S4-8 builder running."
     }
   ],
   "notes": {
