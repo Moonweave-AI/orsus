@@ -148,7 +148,7 @@ describe('plugin over relay processes in an environment', () => {
     }, Config({ environment: id }))
     await child
     const running = ctx.media.generateImage({ prompt: 'x' }, { signal: signal() })
-    const outcome = expect(running).rejects.toMatchObject({ message: 'The ComfyUI provider is shutting down.' })
+    const outcome = expect(running).rejects.toMatchObject({ code: 'MEDIA_PROVIDER_FAILED' })
     await waiting.promise
     await child.dispose()
     await outcome
