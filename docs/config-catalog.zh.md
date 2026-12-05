@@ -1449,7 +1449,7 @@ export interface ResidentAccountTerms {
 
 ## `@moonweaveai/dsh-experimental-capability-catalog`
 
-- `source`: [`packages/experimental/capability-catalog/src/index.ts:86`](../packages/experimental/capability-catalog/src/index.ts)
+- `source`: [`packages/experimental/capability-catalog/src/index.ts:121`](../packages/experimental/capability-catalog/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-capability-catalog`. */
@@ -1466,6 +1466,10 @@ export interface Config {
   trust: TrustConfig
   /** Ranking weights. */
   ranking: RankingConfig
+  /** `capability_find` settings. */
+  find: FindConfig
+  /** `capability_request` settings. */
+  install: InstallConfig
 }
 
 /** MCP registry source settings. */
@@ -1500,6 +1504,20 @@ export interface RankingConfig {
   evaluator: number
   /** Weight of the publisher trust. */
   trust: number
+}
+
+/** `capability_find` settings. */
+export interface FindConfig {
+  /** Largest number of entries one search returns. */
+  maxResults: number
+}
+
+/** `capability_request` settings. */
+export interface InstallConfig {
+  /** Whether a request may name the `deployment` scope; the owner's choice. */
+  allowDeploymentScope: boolean
+  /** Seconds one install may last before it is aborted. */
+  timeoutSeconds: number
 }
 
 /** Trust a deployment places in a publisher. */

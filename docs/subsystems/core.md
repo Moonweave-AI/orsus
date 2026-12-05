@@ -561,11 +561,13 @@ async mountSelection(ctx: Context, id: string, allowed: readonly string[]): Prom
  * Agent's preset rows register shadow the global ones and resolve the overlay's services; tools the preset does not
  * declare keep using the services of the Host.
  * @param ctx - Agent context with a mounted preset.
- * @param overlay - rows and isolated service names, or undefined to drop the Agent's overlay.
+ * @param overlay - rows and isolated service names, or undefined to drop the Agent's overlay of this layer.
+ * @param layer - independent owner of the overlay. Layers compose in the order they were first set, each layer's rows
+ *   ahead of the next layer's, so one owner's overlay never replaces another's. Defaults to {@link DEFAULT_OVERLAY_LAYER}.
  * @throws RemoteError `agent-preset/invalid` when the overlay rows do not mount; the previous composition stays.
  * @throws Error when the Agent has no preset composition.
  */
-async overlay(ctx: Context, overlay: PresetOverlay | undefined): Promise<void>
+async overlay(ctx: Context, overlay: PresetOverlay | undefined, layer: string = DEFAULT_OVERLAY_LAYER): Promise<void>
 
 /** Join a child to the exact revision retained by its parent.
  * @param ctx Child Agent context.

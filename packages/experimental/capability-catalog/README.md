@@ -1,5 +1,5 @@
 ---
-description: "Capability catalog: one ranked index of plugin market entries, allow-listed MCP registry servers, skills, environment images, and domain packs, with per-source reports and a shared scheduled refresh."
+description: "Capability catalog: one ranked index of plugin market entries, allow-listed MCP registry servers, skills, environment images, and domain packs, with per-source reports, a shared scheduled refresh, and the capability_find and capability_request tools."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Provides `ctx.capabilities`, an index of what an agent could install or enable: plugin market entries, MCP registry servers on a curated allow list, skills, environment images, and domain packs. Each source is a registered provider; a failing source is reported on its own and never empties the others. Entries are ranked by text relevance, bench verdicts, and publisher trust, and the index refreshes on a schedule and on demand. The package registers no model tools: `capability_find` and `capability_request` read this service in a later work package.
+Provides `ctx.capabilities`, an index of what an agent could install or enable: plugin market entries, MCP registry servers on a curated allow list, skills, environment images, and domain packs. Each source is a registered provider; a failing source is reported on its own and never empties the others. Entries are ranked by text relevance, bench verdicts, and publisher trust, and the index refreshes on a schedule and on demand. It also registers two model tools: `capability_find` searches the index, and `capability_request` asks a person to approve installing one entry into the requesting agent's own composition, then installs it and logs `capability/installed`.
 
 ## Table of Contents
 
@@ -59,6 +59,9 @@ Mount this plugin on a deployment where agents or people should discover a capab
 | `trust.defaultLevel` | `unknown` | Level of a publisher that is not listed. |
 | `trust.weights` | `1`, `0.75`, `0.4`, `0` | Score contribution of each level, in the order above; a level never weighs more than a more trusted one. |
 | `ranking` | `0.6`, `0.2`, `0.2` | Weights of `relevance`, `evaluator`, and `trust` in the score. They must not all be zero. |
+| `find.maxResults` | `10` | Most entries one `capability_find` call returns (1 to 100). |
+| `install.allowDeploymentScope` | `false` | Whether `capability_request` may name the `deployment` scope. Without it the scope is refused as `CAPABILITY_SCOPE_DENIED`. |
+| `install.timeoutSeconds` | `600` | Seconds one install may last before it is aborted as `CAPABILITY_INSTALL_FAILED`. |
 
 Unknown keys, a registry URL that is not `https` or carries credentials, an empty or repeated allow list, a relative or repeated pack directory, trust weights that rise toward `unknown`, and all-zero ranking weights fail at load before anything registers.
 
@@ -78,6 +81,20 @@ const sources = ctx.capabilities.snapshot().reports // one report per source: st
 
 `find` returns `{ entry, score, relevance, trust }`, best first. `get` answers `undefined` and `require` throws `CAPABILITY_NOT_FOUND` for an unknown id.
 
+### Finding and installing
+
+`capability_find(query, kind?)` and `capability_request(entry, scope?, reason)` mount with the plugin; `capability_request` writes, so it needs an approval channel (an approval answerer, or the human inbox of a resident). The plugin installs `plugin` entries through `ctx.pluginManager` and mounts them in the requesting agent's preset composition through `ctx.agentPresets`; other kinds are refused as `CAPABILITY_INSTALL_UNSUPPORTED` until their installer registers through `ctx.capabilityInstalls.registerInstaller()`.
+
+```ts
+import type { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
+
+declare const ctx: Context
+declare const agent: Agent
+
+const plan = ctx.capabilityInstalls.plan({ entry: 'plugin:diagram-render@1.0.0', scope: 'agent', agent, reason: 'draw the architecture' })
+```
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -91,7 +108,11 @@ const sources = ctx.capabilities.snapshot().reports // one report per source: st
 
 **Ranking.** Score = `ranking.relevance` times text relevance + `ranking.evaluator` times the verdict + `ranking.trust` times the weight of the publisher's level. Each query token scores 1 for a name word, 0.8 inside the name, 0.5 in the description or cost notes, 0.4 in the publisher; relevance is the mean over distinct tokens, and an entry that matches no token is dropped. The verdict part is the pass rate of a passing run, the shortfall below 1 of a failing run, and 0 without a run. Scores are rounded to nine decimals and ties order by id, so the order is the same on every run.
 
-**Teardown.** Disposal clears the timer, aborts every read through its signal, waits for the running refresh, and rejects it and later calls with `CAPABILITY_CLOSED`.
+**Install.** `capability_request` resolves the entry and scope into an `InstallPlan` (entry, agent, preset, environment, the model's reason, and the installer's changes). A `tools/pre-execute` listener denies an impossible request with its typed failure before anyone is asked, and otherwise asks with the exact diff: kind, name, version, publisher, id, agent, preset, environment, scope, reason, permissions, network domains, credentials, content pin, cost notes, and each change. The approval service decides; the plan shown is pinned for that call, and the install step fails closed with `CAPABILITY_APPROVAL_REQUIRED` unless an `approval/decided` allow for the same call was recorded. The install then rechecks that the catalog still holds the entry with the approved digest (`CAPABILITY_DIGEST_MISMATCH`), runs the installer under `install.timeoutSeconds`, appends `capability/installed` to the Session, and appends a `capability-install` record to the human-inbox audit stream. Denial, rejection, cancellation, and a failed or timed-out install leave the profile and the tool set unchanged and reach the model as a typed error. With no approval channel the request is denied before installing; a resident's request is suspended into its inbox and continues when a person decides.
+
+**Plugin installs.** The plugin installer calls `installBundle` with `enabled: false` for the `agent` scope, so the package lands in the profile without joining other Sessions, then reads its rows through `pluginManager.scopedRows()` and mounts them as the `capabilities` overlay layer of the Agent's preset composition. The overlay emits `tools/change`, so the next step lists the new tools and the request header is logged again. The `deployment` scope installs with `enabled: true`. A version other than the approved one, or a mount failure, removes the package again.
+
+**Teardown.** Disposal clears the timer, aborts every read and every install in flight through its signal, waits for the running refresh, and rejects it and later calls with `CAPABILITY_CLOSED`.
 
 See the [capabilities subsystem](../../../docs/subsystems/capabilities.md) for the failure codes and the report fields.
 
@@ -110,22 +131,25 @@ See the [capabilities subsystem](../../../docs/subsystems/capabilities.md) for t
 
 #### What the model sees
 
-Nothing yet. This package registers no prompt text and no tool schemas; `capability_find` and `capability_request` arrive in a later work package and will return entries from this index.
+Two tool schemas, `capability_find` and `capability_request`, each with a short description. `capability_find` results list per entry: `id`, `kind`, `name`, `version`, `publisher`, `trust`, `score`, `description`, `permissions`, `network`, `credentials`, `costNotes`, `digest`, and `evaluator` when known, plus `total`, `truncated`, and the sources that were unavailable. `capability_request` returns `{ status: "installed", entry, scope, packageName, version, availableFrom }` or a typed error whose `code` is one of `CAPABILITY_NOT_FOUND`, `CAPABILITY_SCOPE_DENIED`, `CAPABILITY_INSTALL_UNSUPPORTED`, `CAPABILITY_APPROVAL_REQUIRED`, `CAPABILITY_DIGEST_MISMATCH`, `CAPABILITY_ALREADY_INSTALLED`, `CAPABILITY_INSTALL_FAILED`, or an approval denial. After an install the Agent's tool list grows from its next step, which logs one more request header.
 
 #### Token effect
 
-Zero direct token effect.
+Both schemas add a fixed cost to every request header. A `capability_find` result costs tokens in proportion to `find.maxResults`; the default of 10 keeps it to a few thousand tokens at most.
 
 #### KV Cache effect
 
-This package appends or modifies no model-visible messages, so an existing prompt prefix stays reusable.
+Registering the tools at start changes the tool list once. An install changes the tool list at the next step, so the prompt prefix after the tool list is rebuilt once for that Agent; other Agents and Sessions are unaffected.
 
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
 
 - **The `capability_index` storage domain is not used.** The snapshot lives in memory and is rebuilt at start, so a restart serves an empty index until the first refresh ends; persisting it needs a storage domain with its own acknowledgement.
-- **The index is not model-visible.** `capability_find`, `capability_request`, and the `capability/installed` event belong to a later work package.
+- **Only `plugin` entries install.** MCP servers, skills, environment images, and domain packs are refused as `CAPABILITY_INSTALL_UNSUPPORTED` until their installers register.
+- **An agent-scope install lasts for the process.** The package stays in the profile and `capability/installed` stays in the Session log, but the preset overlay is not mounted again when the Session resumes in a new process; request the capability again; the package is already in the profile, so the request asks for approval and mounts it without installing.
+- **No Web card yet.** The host presenters and persisted result metadata exist; the Web client renders both tools with the generic card.
+- **The `agent` scope reaches presets, not environments.** Environment-scoped mounting waits for an environment installer.
 - **Pack verdicts come from `ctx.bench` only.** Packs without a finished run for their package version have no `evaluator`; other kinds never have one.
 - **npm plugins carry no digest.** The plugin market index pins git sources by commit and npm versions by nothing, so those entries have `digest: undefined`.
 - **The registry listing is read in full.** The registry has no filter by name, so a read follows pages until every allowed name was seen or `registry.maxPages` ends it as `CAPABILITY_SOURCE_INCOMPLETE`.

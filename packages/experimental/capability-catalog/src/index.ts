@@ -9,10 +9,21 @@ import type { Context } from '@moonweaveai/cordis'
 import { MAX_CLOCK_DELAY_MS, systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/dsh-experimental-bench'
+import type {} from '@moonweaveai/dsh-agent-preset-registry'
+import type {} from '@moonweaveai/dsh-experimental-environment'
+import type {} from '@moonweaveai/dsh-experimental-human-inbox'
+import type {} from '@moonweaveai/dsh-plugin-manager'
+import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/dsh-user-approval'
 import type {} from '@moonweaveai/dsh-experimental-environment-images'
 import type {} from '@moonweaveai/dsh-plugin-market'
 import type {} from '@moonweaveai/dsh-skill'
+import { ApprovalLedger } from './approvals.ts'
+import { CapabilityInstallations } from './install-service.ts'
+import type { CapabilityInstallService } from './install-types.ts'
+import { createPluginInstaller } from './plugin-installer.ts'
 import { CapabilityCatalog } from './service.ts'
+import { createFindTool, createRequestTool, registerRequestGate } from './tools.ts'
 import { benchEvaluator } from './sources/evaluator.ts'
 import { imagesSource } from './sources/images.ts'
 import { marketSource } from './sources/market.ts'
@@ -28,6 +39,12 @@ export * from './ids.ts'
 export * from './rank.ts'
 export * from './service.ts'
 export * from './transport.ts'
+export * from './install-types.ts'
+export * from './install-service.ts'
+export * from './plugin-installer.ts'
+export * from './approvals.ts'
+export * from './tools.ts'
+import './session-events.ts'
 export * from './sources/evaluator.ts'
 export * from './sources/images.ts'
 export * from './sources/market.ts'
@@ -39,11 +56,15 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     /** Ranked index of installable and enableable capabilities. */
     capabilities: CapabilityCatalogService
+    /** Plans and applies approved installs of catalog entries. */
+    capabilityInstalls: CapabilityInstallService
   }
 }
 
 /** Cordis plugin name. */
 export const name = 'capability-catalog'
+
+const PLUGIN = '@moonweaveai/dsh-experimental-capability-catalog'
 
 /** Services required before `ctx.capabilities` starts; every source mounts when its own service is present. */
 export const inject: string[] = []
@@ -82,6 +103,20 @@ export interface RankingConfig {
   trust: number
 }
 
+/** `capability_find` settings. */
+export interface FindConfig {
+  /** Largest number of entries one search returns. */
+  maxResults: number
+}
+
+/** `capability_request` settings. */
+export interface InstallConfig {
+  /** Whether a request may name the `deployment` scope; the owner's choice. */
+  allowDeploymentScope: boolean
+  /** Seconds one install may last before it is aborted. */
+  timeoutSeconds: number
+}
+
 /** Deployment configuration of `@moonweaveai/dsh-experimental-capability-catalog`. */
 export interface Config {
   /** Seconds between scheduled refreshes. */
@@ -96,6 +131,10 @@ export interface Config {
   trust: TrustConfig
   /** Ranking weights. */
   ranking: RankingConfig
+  /** `capability_find` settings. */
+  find: FindConfig
+  /** `capability_request` settings. */
+  install: InstallConfig
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
@@ -109,6 +148,8 @@ const DEFAULT_TRUST: TrustConfig = {
   weights: { official: 1, verified: 0.75, listed: 0.4, unknown: 0 },
 }
 const DEFAULT_RANKING: RankingConfig = { relevance: 0.6, evaluator: 0.2, trust: 0.2 }
+const DEFAULT_FIND: FindConfig = { maxResults: 10 }
+const DEFAULT_INSTALL: InstallConfig = { allowDeploymentScope: false, timeoutSeconds: 600 }
 
 /** Validated loader configuration schema. */
 export const Config: z<ConfigInput, Config> = z.object({
@@ -140,9 +181,14 @@ export const Config: z<ConfigInput, Config> = z.object({
     evaluator: z.number().min(0).max(1).default(0.2),
     trust: z.number().min(0).max(1).default(0.2),
   }).default(DEFAULT_RANKING),
+  find: z.object({ maxResults: z.number().step(1).min(1).max(100).default(10) }).default(DEFAULT_FIND),
+  install: z.object({
+    allowDeploymentScope: z.boolean().default(false),
+    timeoutSeconds: z.number().step(1).min(1).max(MAX_TIMER_SECONDS).default(600),
+  }).default(DEFAULT_INSTALL),
 })
 
-const KNOWN_CONFIG_KEYS: readonly string[] = ['refreshIntervalSeconds', 'sourceTimeoutSeconds', 'registry', 'packs', 'trust', 'ranking']
+const KNOWN_CONFIG_KEYS: readonly string[] = ['refreshIntervalSeconds', 'sourceTimeoutSeconds', 'registry', 'packs', 'trust', 'ranking', 'find', 'install']
 
 function fail(message: string): never {
   throw new Error(`capability-catalog: ${message}`)
@@ -234,7 +280,42 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
     refreshIntervalMs: config.refreshIntervalSeconds * 1000,
     sourceTimeoutMs: config.sourceTimeoutSeconds * 1000,
   })
+  const approvals = new ApprovalLedger()
+  const installs = new CapabilityInstallations(
+    catalog,
+    { allowDeploymentScope: config.install.allowDeploymentScope, timeoutMs: config.install.timeoutSeconds * 1000 },
+    options.clock,
+    {
+      presetOf: agent => ctx.get('agentPresets')?.composedPreset(agent.ctx),
+      environmentOf: agent => ctx.get('environmentBindings')?.current(agent)?.data.environmentId,
+      audit: async (data, approval) => {
+        const stream = ctx.get('humanInbox')?.auditStream
+        if (stream === undefined) return
+        try {
+          await stream.append({
+            kind: 'capability-install', actor: approval.approver.kind === 'human' ? { kind: 'human', principal: approval.approver.id } : { kind: 'system', source: approval.approver.id },
+            subject: data.entry, summary: `Installed ${data.kind} ${data.name} ${data.installedVersion} for scope ${data.scope}.`,
+            detail: { scope: data.scope, approval: data.approval, publisher: data.publisher, digest: data.digest },
+          }, { redact: true })
+        } catch (error: unknown) {
+          ctx.logger.warn('capability-catalog: the install audit record was not stored.', error)
+        }
+      },
+    },
+  )
   const handles = [
+    ctx.inject(['tools'], (scope) => {
+      scope.effect(function* () {
+        const find = createFindTool(catalog, config.find.maxResults)
+        const request = createRequestTool({ installs, approvals })
+        yield scope.tools.register(find)
+        yield scope.tools.attestEffect(find, { plugin: PLUGIN, effect: 'read' })
+        yield scope.tools.register(request)
+        yield scope.tools.attestEffect(request, { plugin: PLUGIN, effect: 'write' })
+        yield registerRequestGate(scope, installs, approvals)
+        yield scope.on('session/event', (_session, event) => { approvals.observe(event) })
+      }, 'capability-catalog.tools')
+    }),
     ctx.inject(['pluginMarket'], (scope) => {
       scope.effect(() => catalog.registerSource(marketSource(scope.pluginMarket)), 'capability-catalog.plugin-market')
     }),
@@ -249,6 +330,12 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
     catalog.start()
     yield () => catalog.dispose()
     yield ctx.provide('capabilities', catalog)
+    yield () => { installs.dispose(); approvals.clear() }
+    yield ctx.provide('capabilityInstalls', installs)
+    yield installs.registerInstaller(createPluginInstaller({
+      manager: () => ctx.get('pluginManager'),
+      presets: () => ctx.get('agentPresets'),
+    }))
     if (config.registry !== undefined) {
       yield catalog.registerSource(registrySource({ ...config.registry, transport: options.transport }))
     }

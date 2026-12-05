@@ -64,6 +64,22 @@ export interface PresetOverlay {
   readonly rows: PresetDefinition['plugins']
 }
 
+/** Layer that `overlay` uses when its caller names none; the environment binding owns it. */
+export const DEFAULT_OVERLAY_LAYER = 'default'
+
+/**
+ * Join the overlays of every layer into the one overlay a composition mounts.
+ * @param layers - overlays by layer in first-set order.
+ * @returns rows of every layer in that order and the union of their isolated service names.
+ */
+function mergeLayers(layers: ReadonlyMap<string, PresetOverlay>): PresetOverlay {
+  const overlays = [...layers.values()]
+  return {
+    isolate: [...new Set(overlays.flatMap(overlay => overlay.isolate))],
+    rows: overlays.flatMap(overlay => overlay.rows),
+  }
+}
+
 /** Registry of YAML-declared presets and the revisions live Agents retain. */
 export class AgentPresetRegistry extends TypertRemoteService {
   static inject = ['loader', 'sessionProjections']
@@ -76,7 +92,7 @@ export class AgentPresetRegistry extends TypertRemoteService {
   private readonly definitions = new Map<string, Definition>()
   private readonly generations = new Map<ScopeKey, Generation>()
   private readonly bindings = new WeakMap<ScopeKey, Binding>()
-  private readonly overlays = new WeakMap<ScopeKey, PresetOverlay>()
+  private readonly overlays = new WeakMap<ScopeKey, Map<string, PresetOverlay>>()
   private readonly switches = new Map<string, Promise<unknown>>()
   private readonly managed = new Map<string, { preset: ManagedAgentPreset; dispose: () => Promise<void> }>()
   private managedSnapshot: readonly ManagedAgentPreset[] | undefined
@@ -327,8 +343,8 @@ export class AgentPresetRegistry extends TypertRemoteService {
   private async bind(ctx: Context, requested: Generation): Promise<void> {
     const key = scopeOf(ctx)
     if (key === undefined) throw new Error('Agent preset binding requires a scoped context')
-    const overlay = this.overlays.get(key)
-    const generation = overlay === undefined ? requested : await this.overlaid(requested, overlay)
+    const layers = this.overlays.get(key)
+    const generation = layers === undefined || layers.size === 0 ? requested : await this.overlaid(requested, mergeLayers(layers))
     const binding = this.bindings.get(key)
     if (binding?.generation === generation) return
     try {
@@ -445,25 +461,32 @@ export class AgentPresetRegistry extends TypertRemoteService {
    * Agent's preset rows register shadow the global ones and resolve the overlay's services; tools the preset does not
    * declare keep using the services of the Host.
    * @param ctx - Agent context with a mounted preset.
-   * @param overlay - rows and isolated service names, or undefined to drop the Agent's overlay.
+   * @param overlay - rows and isolated service names, or undefined to drop the Agent's overlay of this layer.
+   * @param layer - independent owner of the overlay. Layers compose in the order they were first set, each layer's rows
+   *   ahead of the next layer's, so one owner's overlay never replaces another's. Defaults to {@link DEFAULT_OVERLAY_LAYER}.
    * @throws RemoteError `agent-preset/invalid` when the overlay rows do not mount; the previous composition stays.
    * @throws Error when the Agent has no preset composition.
    */
-  async overlay(ctx: Context, overlay: PresetOverlay | undefined): Promise<void> {
+  async overlay(ctx: Context, overlay: PresetOverlay | undefined, layer: string = DEFAULT_OVERLAY_LAYER): Promise<void> {
     const key = scopeOf(ctx)
     const current = this.generationFor(ctx)
     if (key === undefined || current === undefined) throw new Error('Agent overlay requires a mounted preset composition')
-    const previous = this.overlays.get(key)
+    const layers = this.overlays.get(key) ?? new Map<string, PresetOverlay>()
+    this.overlays.set(key, layers)
+    const previous = layers.get(layer)
     if (isDeepStrictEqual(previous, overlay)) return
-    if (overlay === undefined) this.overlays.delete(key)
-    else this.overlays.set(key, overlay)
+    const restore = (): void => {
+      if (previous === undefined) layers.delete(layer)
+      else layers.set(layer, previous)
+    }
+    if (overlay === undefined) layers.delete(layer)
+    else layers.set(layer, overlay)
     const base = current.base ?? current
     base.users++
     try {
       await this.bind(ctx, base)
     } catch (error) {
-      if (previous === undefined) this.overlays.delete(key)
-      else this.overlays.set(key, previous)
+      restore()
       throw error
     } finally {
       base.users--

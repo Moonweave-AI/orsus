@@ -50,6 +50,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@moonweaveai/dsh-experimental-tool-memory` | `memory_recall`, `memory_remember`, `memory_request_forget` | `ctx.tools`, `ctx.memory`, `ctx.residentMemory`, `a calling Agent whose Session a resident owns` | `tool/call`, `memory facts`, `forget requests`, `tool/result` | - | Explicit experimental composition only. The three tools read and write the calling resident's own facts: `memory_remember` stores at the least trusted of the turn's admitted inputs and cited tool results (never above `internal`), cites the model-requested `tool/call` event of the calling Session, and can request human confirmation for `verified` storage; `memory_recall` returns a compiled bundle of facts, episodes, and contradictions and marks the turn untrusted when its `trustFloor` is `untrusted`; `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused. |
 | `@moonweaveai/dsh-experimental-intervention` | `notify` | `ctx.tools`, `ctx.residentCharters`, `ctx.intervention`, `a calling Agent whose Session a resident owns` | `tool/call`, `tool/result`, `human inbox items` | - | Explicit experimental composition. `notify` sends a proactive message through the intervention policy, which delivers it to the inbox now, holds it for a digest, or drops it; the autonomy gate classifies a call to the owner as `message-human` and a call to another member as `external-send`. |
 | `@moonweaveai/dsh-experimental-tool-resident` | `resident_charter_read` | `ctx.tools`, `ctx.residentCharters`, `a calling Agent whose Session a resident owns` | `tool/call`, `tool/result` | - | Explicit experimental composition. Reads the calling resident’s applied charter. |
+| `@moonweaveai/dsh-experimental-capability-catalog` | `capability_find`, `capability_request` | `ctx.tools`, `ctx.capabilities`, `ctx.capabilityInstalls`, `ctx.approval and an approval answerer, or a resident human inbox`, `ctx.pluginManager and ctx.agentPresets for plugin installs` | `tool/call`, `approval/asked`, `approval/decided`, `capability/installed`, `plugin profile`, `tool/result` | - | Explicit experimental composition. `capability_find` ranks catalog entries and changes nothing. `capability_request` is a `capability-install` call that always asks for approval with the exact install diff (kind, version, publisher, agent, preset, environment, scope, permissions, network domains, credentials, content pin); a resident's request waits in its human inbox. On approval the package is installed into the requesting agent's own composition and its tools appear at the next step; a denial or failed install leaves the tool set unchanged. The `deployment` scope needs the owner's `install.allowDeploymentScope` setting. |
 | `@moonweaveai/dsh-experimental-tool-environment` | `environment` | `ctx.tools`, `ctx.environments`, `ctx.environmentBindings`, `a calling Agent bound to an environment`, `ctx.approval for restore and request_change`, `ctx.egress for widen_network`, `ctx.mcpPlacement for forward_port` | `tool/call`, `environment snapshots`, `environment/changed`, `egress policy`, `tool/result` | - | Explicit experimental composition. `status` and `snapshot` run under ordinary permissions; `restore` and `request_change` are `environment-widen` calls that always ask for approval with an environment change diff before they run. Network widening applies at the next request; restore, GPU and image changes run between leases when the next turn starts. `forward_port` opens a Host loopback listener that relays to a port inside the environment and needs a placement provider. |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | Explicit experimental composition. Sends an envelope for the calling resident, reads one thread the resident is on, and lists that resident’s threads. The model does not supply hop or causedBy. |
 | `@moonweaveai/dsh-tool-recall` | `history_recall` | `ctx.tools`, `ctx.sessionQuery`, `a calling Agent (exec.agent selects the Session log)` | `tool/call`, `tool/result` | - | - |
@@ -7905,6 +7906,83 @@ Read your current applied charter, including your duties, autonomy, and permissi
 Source: [`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts)
 
 Explicit experimental composition. Reads the calling resident’s applied charter.
+
+<a id="moonweaveaidsh-experimental-capability-catalog"></a>
+
+## `@moonweaveai/dsh-experimental-capability-catalog`
+
+### `capability_find`
+
+Search the catalog of installable capabilities (plugins, MCP servers, skills, environment images, domain packs) when your tools cannot do what the task needs.
+Returns ranked entries with id, publisher, version, trust, permissions, network domains, credentials, cost notes, and evaluator results where known.
+Pass an entry id to capability_request to ask for installation. Finding an entry installs nothing.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "What you need, in a few words, for example \"render diagrams\"."
+    },
+    "kind": {
+      "type": "string",
+      "description": "Restrict to one kind of capability.",
+      "enum": [
+        "plugin",
+        "mcp-server",
+        "skill",
+        "environment-image",
+        "pack"
+      ]
+    }
+  },
+  "required": [
+    "query"
+  ]
+}
+```
+
+Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/experimental/capability-catalog/src/tools.ts)
+
+### `capability_request`
+
+Ask a person to install one capability from capability_find into your own composition. A person reviews the exact change and approves or denies it.
+On approval its tools are available from your next step; on denial or failure your tool set is unchanged.
+scope "agent" (default) adds it for you alone. scope "deployment" enables it for every Session and needs the owner's setting.
+reason is shown to the approver: say what task needs it.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "entry": {
+      "type": "string",
+      "description": "Entry id returned by capability_find."
+    },
+    "scope": {
+      "type": "string",
+      "description": "agent (default): only you. deployment: every Session; needs an owner setting.",
+      "enum": [
+        "agent",
+        "deployment"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why the task needs it; shown to the approver."
+    }
+  },
+  "required": [
+    "entry",
+    "reason"
+  ]
+}
+```
+
+Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/experimental/capability-catalog/src/tools.ts)
+
+Explicit experimental composition. `capability_find` ranks catalog entries and changes nothing. `capability_request` is a `capability-install` call that always asks for approval with the exact install diff (kind, version, publisher, agent, preset, environment, scope, permissions, network domains, credentials, content pin); a resident's request waits in its human inbox. On approval the package is installed into the requesting agent's own composition and its tools appear at the next step; a denial or failed install leaves the tool set unchanged. The `deployment` scope needs the owner's `install.allowDeploymentScope` setting.
 
 <a id="moonweaveaidsh-experimental-tool-environment"></a>
 

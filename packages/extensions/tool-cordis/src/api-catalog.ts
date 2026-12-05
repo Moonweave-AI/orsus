@@ -370,9 +370,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Bound preset identity.',
       },
       {
-        signature: 'async overlay(ctx: Context, overlay: PresetOverlay | undefined): Promise<void>',
+        signature: 'async overlay(ctx: Context, overlay: PresetOverlay | undefined, layer: string = DEFAULT_OVERLAY_LAYER): Promise<void>',
         description: 'Wrap the rows of an Agent\'s composition with isolated service rows, or restore the unwrapped composition. The overlay stays with the Agent: a later AgentPresetRegistry.mount or AgentPresetRegistry.mountSelection composes its rows inside it, until the overlay is cleared. Tools the Agent\'s preset rows register shadow the global ones and resolve the overlay\'s services; tools the preset does not declare keep using the services of the Host.',
-        parameters: [{ name: 'ctx', description: 'Agent context with a mounted preset.' }, { name: 'overlay', description: 'rows and isolated service names, or undefined to drop the Agent\'s overlay.' }],
+        parameters: [{ name: 'ctx', description: 'Agent context with a mounted preset.' }, { name: 'overlay', description: 'rows and isolated service names, or undefined to drop the Agent\'s overlay of this layer.' }, { name: 'layer', description: 'independent owner of the overlay. Layers compose in the order they were first set, each layer\'s rows ahead of the next layer\'s, so one owner\'s overlay never replaces another\'s. Defaults to {@link DEFAULT_OVERLAY_LAYER}.' }],
         throws: ['RemoteError `agent-preset/invalid` when the overlay rows do not mount; the previous composition stays.', 'Error when the Agent has no preset composition.'],
       },
       {
@@ -1708,6 +1708,34 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'id', description: 'entry id.' }],
         returns: 'the entry.',
         throws: ['CapabilityError `CAPABILITY_NOT_FOUND`.'],
+      },
+    ],
+  },
+  {
+    key: 'capabilityInstalls',
+    summary: 'Service mounted on `ctx.capabilityInstalls`.',
+    description: 'Service mounted on `ctx.capabilityInstalls`.',
+    methods: [
+      {
+        signature: 'registerInstaller(installer: CapabilityInstaller): () => void',
+        description: 'Register the installer of one kind.',
+        parameters: [{ name: 'installer', description: 'installer to add.' }],
+        returns: 'the disposer that removes it.',
+        throws: ['Error when an installer of that kind is registered.'],
+      },
+      {
+        signature: 'plan(request: PlanRequest): InstallPlan',
+        description: 'Resolve a request into the exact change a person approves, without changing anything.',
+        parameters: [{ name: 'request', description: 'entry id, scope, the requesting Agent, and the model\'s reason.' }],
+        returns: 'the plan.',
+        throws: ['CapabilityError `CAPABILITY_NOT_FOUND`, `CAPABILITY_SCOPE_DENIED`, or `CAPABILITY_INSTALL_UNSUPPORTED`.'],
+      },
+      {
+        signature: 'install(plan: InstallPlan, agent: Agent, approval: InstallApproval | undefined, signal: AbortSignal): Promise<CapabilityInstalledData>',
+        description: 'Install an approved plan and log `capability/installed` to the requesting Agent\'s Session.',
+        parameters: [{ name: 'plan', description: 'the plan that was approved.' }, { name: 'agent', description: 'the requesting Agent.' }, { name: 'approval', description: 'the recorded approval of this call; absent fails closed.' }, { name: 'signal', description: 'cancellation of the call.' }],
+        returns: 'the logged record.',
+        throws: ['CapabilityError `CAPABILITY_APPROVAL_REQUIRED`, `CAPABILITY_NOT_FOUND`, `CAPABILITY_DIGEST_MISMATCH`, `CAPABILITY_ALREADY_INSTALLED`, or `CAPABILITY_INSTALL_FAILED`; the tool set is unchanged after each.'],
       },
     ],
   },
@@ -5547,6 +5575,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Unload and remove a profile-owned bundle dependency through dsh plugin\'s pnpm path; a selected name no dependency holds is only deselected.',
         parameters: [{ name: 'name', description: 'Installed dependency or selected bundle name.' }],
         returns: 'Removal diagnostics and the remaining profile state.',
+      },
+      {
+        signature: 'scopedRows(name: string): EntryOptions[]',
+        description: 'Read the plugin rows an installed bundle declares, with module names resolved, so one caller can mount them in a single Agent\'s composition instead of enabling the bundle for the whole profile.',
+        parameters: [{ name: 'name', description: 'installed bundle package name; it may be disabled.' }],
+        returns: 'the bundle\'s top-level rows in declaration order.',
+        throws: ['ManagementFailure `not-bundle` when the package declares no bundle patch, `management-required` when the bundle carries plugin management itself; any patch read failure is thrown as it occurred.'],
       },
     ],
   },
@@ -14297,12 +14332,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CapabilityEvaluator {\n    readonly suite: string;\n    readonly runId: string;\n    readonly packVersion: string;\n    readonly passed: boolean;\n    readonly passRate: number;\n    readonly failures: readonly string[];\n}',
   },
   {
+    name: 'CapabilityInstalledData',
+    declaration: 'export interface CapabilityInstalledData {\n    readonly entry: CapabilityEntryId;\n    readonly kind: CapabilityKind;\n    readonly name: string;\n    readonly version: string;\n    readonly digest: string | null;\n    readonly publisher: string;\n    readonly scope: CapabilityScope;\n    readonly preset: string | null;\n    readonly environment: string | null;\n    readonly packageName: string;\n    readonly installedVersion: string;\n    readonly approval: string;\n    readonly approvedBy: string;\n    readonly reason: string;\n}',
+  },
+  {
+    name: 'CapabilityInstaller',
+    declaration: 'export interface CapabilityInstaller {\n    readonly kind: CapabilityKind;\n    preview(request: InstallRequest): InstallPreview;\n    install(request: InstallRequest, signal: AbortSignal): Promise<InstalledPackage>;\n}',
+  },
+  {
     name: 'CapabilityKind',
     declaration: 'export type CapabilityKind = (typeof CAPABILITY_KINDS)[number];',
   },
   {
     name: 'CapabilityQuery',
     declaration: 'export interface CapabilityQuery {\n    readonly text?: string;\n    readonly kind?: CapabilityKind;\n    readonly limit?: number;\n}',
+  },
+  {
+    name: 'CapabilityScope',
+    declaration: 'export type CapabilityScope = (typeof CAPABILITY_SCOPES)[number];',
   },
   {
     name: 'CapabilitySnapshot',
@@ -16701,8 +16748,28 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type InspectorJsonValue = InspectorJsonPrimitive | readonly InspectorJsonValue[] | InspectorJsonObject;',
   },
   {
+    name: 'InstallApproval',
+    declaration: 'export interface InstallApproval {\n    readonly requestId: string;\n    readonly approver: {\n        readonly kind: \'human\' | \'system\';\n        readonly id: string;\n    };\n}',
+  },
+  {
     name: 'InstallBundleOptions',
     declaration: 'export interface InstallBundleOptions {\n    enabled?: boolean;\n    saveExact?: boolean;\n    requestId?: PluginInstallRequestId;\n    approvedBuilds?: string[];\n    registry?: Registry;\n}',
+  },
+  {
+    name: 'InstalledPackage',
+    declaration: 'export interface InstalledPackage {\n    readonly packageName: string;\n    readonly version: string;\n}',
+  },
+  {
+    name: 'InstallPlan',
+    declaration: 'export interface InstallPlan {\n    readonly entry: CapabilityEntry;\n    readonly scope: CapabilityScope;\n    readonly agentId: string;\n    readonly preset: string | undefined;\n    readonly environmentId: string | undefined;\n    readonly reason: string;\n    readonly changes: readonly string[];\n}',
+  },
+  {
+    name: 'InstallPreview',
+    declaration: 'export interface InstallPreview {\n    readonly changes: readonly string[];\n}',
+  },
+  {
+    name: 'InstallRequest',
+    declaration: 'export interface InstallRequest {\n    readonly entry: CapabilityEntry;\n    readonly scope: CapabilityScope;\n    readonly agent: Agent;\n}',
   },
   {
     name: 'InstallSpecKind',
@@ -18199,6 +18266,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PlanItemRecord',
     declaration: 'export type PlanItemRecord = z.infer<typeof planItemRecord>;',
+  },
+  {
+    name: 'PlanRequest',
+    declaration: 'export interface PlanRequest {\n    readonly entry: string;\n    readonly scope: CapabilityScope;\n    readonly agent: Agent;\n    readonly reason: string;\n}',
   },
   {
     name: 'PlatformAccountConnection',

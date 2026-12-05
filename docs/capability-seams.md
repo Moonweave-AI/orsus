@@ -256,6 +256,7 @@ flowchart LR
   svc_environmentImages["ctx.environmentImages<br/>Environment image catalog"]
   pkg_capability_catalog["capability-catalog"]
   svc_capabilities["ctx.capabilities<br/>Capability catalog index"]
+  svc_capabilityInstalls["ctx.capabilityInstalls<br/>Capability install service"]
   pkg_render["render"]
   svc_render["ctx.render<br/>Environment render service"]
   pkg_channels["channels"]
@@ -468,6 +469,7 @@ flowchart LR
   pkg_cantilune_llm_api_extensions --> svc_cantiluneLlmApiExtensions
   pkg_cantilune_tools --> svc_cantiluneTools
   pkg_capability_catalog --> svc_capabilities
+  pkg_capability_catalog --> svc_capabilityInstalls
   pkg_channels --> svc_channels
   pkg_client_connection --> svc_connection
   pkg_client_file_upload --> svc_fileUploads
@@ -973,6 +975,7 @@ flowchart LR
 | `ctx.environmentBindings` | `core` | `environment` | - | [`experimental-tool-environment`](../packages/experimental/tool-environment) | - | Owns binding Agents and residents to environments, the environment/bound and environment/changed Session events, resident charter environment sections claimed through resident/charter-attach, and the maintenance steps (restore, GPU and image changes) that run between an Agent's leases. |
 | `ctx.environmentImages` | `core` | `environment-images` | - | - | - | Owns the digest-pinned image catalog, SBOM manifest and shared cache plan that environment providers read to resolve env-core, env-gui and env-gpu. |
 | `ctx.capabilities` | `core` | `capability-catalog` | - | - | - | Owns the ranked index of plugin market entries, allow-listed MCP registry servers, skills, environment images and domain packs, with per-source reports and a shared scheduled refresh; capability_find and capability_request read it. |
+| `ctx.capabilityInstalls` | `core` | `capability-catalog` | - | - | - | Owns the installer per capability kind and the approved install of one catalog entry into the requesting agent, which logs capability/installed; capability_request calls it. |
 | `ctx.render` | `core` | `render` | - | - | - | Owns rendering of diagram, chart, document and PDF source to PNG or SVG attachments through the Session environment’s process seam; consumers register environment worlds. |
 | `ctx.channels` | `core` | `channels` | - | - | - | Owns channel adapters, sender identities and roles, threads, admission of inbound messages and approval-gated outbound sends. |
 | `ctx.connectors` | `core` | `connectors` | - | - | - | Owns connector accounts for Gmail and Google Calendar, Microsoft Graph, and IMAP with CalDAV, their duty sources, push intake and model tools. |

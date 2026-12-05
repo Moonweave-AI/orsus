@@ -57,6 +57,31 @@ describe('per-Agent overlay rows', () => {
     expect(ctx.agentPresets.serviceFor({ ctx: fresh.ctx }, SERVICE)).toBeUndefined()
   })
 
+  it('composes independent layers and clears one without touching the others', async () => {
+    const { ctx, scope } = await mounted()
+    const second = { id: 'overlay-second', name: plugin('global-service'), config: { service: 'secondService', label: 'second' } }
+    await ctx.agentPresets.overlay(scope.ctx, { isolate: ['fixtureService'], rows: [row('first')] })
+    await ctx.agentPresets.overlay(scope.ctx, { isolate: ['secondService'], rows: [second] }, 'capabilities')
+    expect(ctx.agentPresets.serviceFor({ ctx: scope.ctx }, SERVICE)).toEqual({ label: 'first' })
+    expect(ctx.agentPresets.serviceFor({ ctx: scope.ctx }, 'secondService' as string & keyof Context)).toEqual({ label: 'second' })
+
+    await ctx.agentPresets.overlay(scope.ctx, undefined)
+    expect(ctx.agentPresets.serviceFor({ ctx: scope.ctx }, SERVICE)).toBeUndefined()
+    expect(ctx.agentPresets.serviceFor({ ctx: scope.ctx }, 'secondService' as string & keyof Context)).toEqual({ label: 'second' })
+
+    await ctx.agentPresets.overlay(scope.ctx, undefined, 'capabilities')
+    expect(ctx.agentPresets.serviceFor({ ctx: scope.ctx }, 'secondService' as string & keyof Context)).toBeUndefined()
+    expect(ctx.agentPresets.composedPreset(scope.ctx)).toBe('standard')
+  })
+
+  it('keeps the other layers when a new layer fails to mount', async () => {
+    const { ctx, scope } = await mounted()
+    await ctx.agentPresets.overlay(scope.ctx, { isolate: ['fixtureService'], rows: [row('first')] })
+    const failing = { id: 'overlay-throws', name: plugin('throws'), config: { message: 'refused' } }
+    await expect(ctx.agentPresets.overlay(scope.ctx, { isolate: [], rows: [failing] }, 'capabilities')).rejects.toMatchObject({ code: 'agent-preset/invalid' })
+    expect(ctx.agentPresets.serviceFor({ ctx: scope.ctx }, SERVICE)).toEqual({ label: 'first' })
+  })
+
   it('rejects an overlay row that leaks a service outside its isolated realms', async () => {
     const { ctx, scope } = await mounted()
     await expect(ctx.agentPresets.overlay(scope.ctx, { isolate: [], rows: [row('leak')] })).rejects.toMatchObject({ code: 'agent-preset/invalid' })
