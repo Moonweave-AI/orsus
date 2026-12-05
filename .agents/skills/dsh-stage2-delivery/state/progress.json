@@ -32,7 +32,17 @@
     "S8-2",
     "S8-3",
     "S8-4",
-    "S8-5"
+    "S8-5",
+    "S2-1",
+    "S2-2",
+    "S2-3",
+    "S2-4",
+    "S2-5",
+    "S2-6",
+    "S2-7",
+    "S2-8",
+    "S2-9",
+    "S2-10"
   ],
   "merged": {
     "S0-1": {
@@ -271,10 +281,6 @@
       "branch": "+s2/S4/S4-1",
       "merged": "2026-12-03"
     },
-    "S2-7": {
-      "branch": "+s2/S2/S2-7",
-      "merged": "2026-12-03"
-    },
     "S5-4": {
       "branch": "+s2/S5/S5-4",
       "merged": "2026-12-03"
@@ -293,10 +299,6 @@
     },
     "S3-3": {
       "branch": "+s2/S3/S3-3",
-      "merged": "2026-12-03"
-    },
-    "S2-4": {
-      "branch": "+s2/S2/S2-4",
       "merged": "2026-12-03"
     },
     "S3-2": {
@@ -395,10 +397,6 @@
       "branch": "s2/S4/S4-5",
       "merged": "2026-12-04"
     },
-    "S2-1": {
-      "branch": "s2/S2/S2-1",
-      "merged": "2026-12-04"
-    },
     "S0-1-snapshots-fix-2": {
       "branch": "s2/S0/S0-1-snapshots-fix-2",
       "merged": "2026-12-04"
@@ -425,10 +423,6 @@
     },
     "S0-1-snapshots-fix-3": {
       "branch": "s2/S0/S0-1-snapshots-fix-3",
-      "merged": "2026-12-04"
-    },
-    "S2-3": {
-      "branch": "s2/S2/S2-3",
       "merged": "2026-12-04"
     },
     "S4-2": {
@@ -467,10 +461,6 @@
       "branch": "s2/G/G-int-fix-2",
       "merged": "2026-12-04"
     },
-    "S2-6": {
-      "branch": "s2/S2/S2-6",
-      "merged": "2026-12-04"
-    },
     "S0-1-snapshots-fix-5": {
       "branch": "s2/S0/S0-1-snapshots-fix-5",
       "merged": "2026-12-04"
@@ -493,10 +483,6 @@
     },
     "S0-1-snapshots-fix-7": {
       "branch": "s2/S0/S0-1-snapshots-fix-7",
-      "merged": "2026-12-04"
-    },
-    "S2-5": {
-      "branch": "s2/S2/S2-5",
       "merged": "2026-12-04"
     },
     "S5-3": {
@@ -615,22 +601,6 @@
       "branch": "s2/G/G-S1-fix-14",
       "merged": "2026-12-05"
     },
-    "S2-8": {
-      "branch": "s2/S2/S2-8",
-      "merged": "2026-12-05"
-    },
-    "S2-9": {
-      "branch": "s2/S2/S2-9",
-      "merged": "2026-12-05"
-    },
-    "S2-10": {
-      "branch": "s2/S2/S2-10",
-      "merged": "2026-12-05"
-    },
-    "S2-2": {
-      "branch": "s2/S2/S2-2",
-      "merged": "2026-12-05"
-    },
     "G-S3-fix-5": {
       "branch": "s2/G/G-S3-fix-5",
       "merged": "2026-12-05"
@@ -710,6 +680,38 @@
     "S6-5": {
       "branch": "s2/S6/S6-5",
       "merged": "2026-12-05"
+    },
+    "G-S2-fix2-S2-1": {
+      "branch": "s2/G/G-S2-fix2-S2-1",
+      "merged": "2026-12-05"
+    },
+    "G-S2-fix2-S2-2": {
+      "branch": "s2/G/G-S2-fix2-S2-2",
+      "merged": "2026-12-05"
+    },
+    "G-S2-fix2-S2-9": {
+      "branch": "s2/G/G-S2-fix2-S2-9",
+      "merged": "2026-12-05"
+    },
+    "S7-3": {
+      "branch": "s2/S7/S7-3",
+      "merged": "2026-12-05"
+    },
+    "S7-6": {
+      "branch": "s2/S7/S7-6",
+      "merged": "2026-12-05"
+    },
+    "S7-10": {
+      "branch": "s2/S7/S7-10",
+      "merged": "2026-12-05"
+    },
+    "S7-4": {
+      "branch": "s2/S7/S7-4",
+      "merged": "2026-12-05"
+    },
+    "G-S4-fix-S4-4": {
+      "branch": "s2/G/G-S4-fix-S4-4",
+      "merged": "2026-12-05"
     }
   },
   "inProgress": {
@@ -754,6 +756,31 @@
       "evidence": "terminal_close hangs: remote-helper terminate() destroys output (close without end); terminal-bash session waits for end",
       "blocks": [],
       "decisions": "state/decisions.md: G-S1 finding I"
+    },
+    "G-S2-S2-1": {
+      "date": "2026-12-05",
+      "gate": "G-S2",
+      "summary": "S2-1 #1/#2/#3/#7: multi-resident browser supervision, persistent isolated login profiles, CDP boundary, shared browser/desktop lifecycle (see decisions.md)"
+    },
+    "G-S2-S2-9": {
+      "date": "2026-12-05",
+      "gate": "G-S2",
+      "summary": "S2-9 #3 (also S2-3 #3): cross-provider environment-scoped exclusive input lease (see decisions.md)"
+    },
+    "G-S2-S2-6": {
+      "date": "2026-12-05",
+      "gate": "G-S2",
+      "summary": "S2-6 #4: ComfyUI v0.3.26 overwrites caller prompt_id; running-workflow cancellation deferred (see decisions.md)"
+    },
+    "G-S2-S2-10": {
+      "date": "2026-12-05",
+      "gate": "G-S2",
+      "summary": "S2-10 #6/#7/#9/#10/#11: env-docparse-grobid image rebuild/repin and GROBID LaTeX math gate policy (see decisions.md)"
+    },
+    "G-S2-U1-live": {
+      "date": "2026-12-05",
+      "gate": "G-S2",
+      "summary": "U1 live Electron desktop GUI walkthrough/GIF deferred; unit/client/host/ADV-20/snapshot/SDK takeover checks all pass (see decisions.md)"
     }
   },
   "skipped": {
@@ -1019,7 +1046,7 @@
       "extraFix": "plan digest omits the per-run agent id so recorded-session replay is reproducible (confirmed safe in final check B)"
     },
     "G-S2": {
-      "status": "reviewing",
+      "status": "passed-with-parked",
       "started": "2026-12-05",
       "reviewer": "codex gpt-6.2-astra high, read-only, worktree s2-review-S2",
       "reviews": [
@@ -1044,7 +1071,32 @@
         "S2-8": "REJECT"
       },
       "round1": "Codex gpt-6.2-sol fixes G-S2-fix-S2-3, -S2-4, -S2-5, -S2-6, -S2-10, -render (S2-7+S2-8); S2-1 waits for S2-2 (same paths); S2-2 reviewed when merged",
-      "notes": "criteria X4, X5, U1 desktop acceptance"
+      "notes": "criteria X4, X5, U1 desktop acceptance",
+      "closed": "2026-12-05",
+      "round2": {
+        "date": "2026-12-05",
+        "verifiedPass": [
+          "S2-3",
+          "S2-4",
+          "S2-5",
+          "S2-7",
+          "S2-8"
+        ],
+        "fixedAndMerged": [
+          "S2-1",
+          "S2-2",
+          "S2-9",
+          "Finding-13 (TS+Python SDK takeover projections)"
+        ],
+        "parked": [
+          "G-S2-S2-1",
+          "G-S2-S2-9",
+          "G-S2-S2-6",
+          "G-S2-S2-10",
+          "G-S2-U1-live"
+        ],
+        "snapshots": "X4/X5 keyless snapshots (environment-takeover-summary, render-look-visual-check, media, commerce) and TS/Python SDK takeover projections pass"
+      }
     }
   },
   "defects": [
@@ -2233,6 +2285,11 @@
       "date": "2026-12-05",
       "event": "gate-passed",
       "detail": "G-S8 closed (passed): ADV-11..ADV-20 and X6 all verified; S8-1..S8-5 marked done."
+    },
+    {
+      "date": "2026-12-05",
+      "event": "gate-passed",
+      "detail": "G-S2 closed (passed-with-parked): S2-1..S2-10 marked done; 5 items parked in decisions.md."
     }
   ],
   "notes": {

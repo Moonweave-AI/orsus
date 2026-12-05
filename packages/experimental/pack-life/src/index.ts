@@ -105,12 +105,14 @@ export function apply(ctx: Context, config: Config): void {
     yield ctx.provide('billsLedger', ledger)
     yield ctx.provide('commerceGuard', guard)
     yield ctx.provide('packLife', packLife)
-    yield ctx.residents.registerRoleTitles((residentId) => {
-      const role = ctx.residents.get(residentId)?.charter.role
-      if (role === undefined) return undefined
-      const template = packLife.role(role.roleId ?? role.title)
-      return template === undefined ? undefined : [template.title]
-    })
+    if (typeof ctx.residents.registerRoleTitles === 'function') {
+      yield ctx.residents.registerRoleTitles((residentId) => {
+        const role = ctx.residents.get(residentId)?.charter.role
+        if (role === undefined) return undefined
+        const template = packLife.role(role.roleId ?? role.title)
+        return template === undefined ? undefined : [template.title]
+      })
+    }
     const importTool = createImportTool(ctx, ledger)
     const reviewTool = createReviewTool(ctx, ledger, (actor, now) => localDay(now, actor.kind === 'agent' ? zoneOf(ResidentId(actor.id)) : settings.timeZone))
     const checkoutTool = createCheckoutTool(guard, settings)

@@ -60,7 +60,7 @@ export { HarnessLearningServiceImpl, type HarnessLearningServiceOptions } from '
 export const name = 'harness-learning'
 
 /** Services required before `ctx.harnessLearning` mounts; optional Cordis services are looked up lazily per stage. */
-export const inject = [] as const
+export const inject: readonly string[] = []
 
 /** Deployment configuration of `@moonweaveai/dsh-experimental-harness-learning`. */
 export interface Config {

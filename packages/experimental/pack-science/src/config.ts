@@ -89,21 +89,37 @@ export interface Config {
 
 /** Input accepted from `cordis.yml` or `DSH_SCIENCE_MCP_CONFIG`; omitted fields take schema defaults. */
 export interface ConfigInput {
+  /** Contact email forwarded to NCBI Entrez and polite-pool endpoints. */
   contact?: string
+  /** User-Agent header sent on all read-only connector requests. */
   userAgent?: string
+  /** Tool identifier passed to NCBI E-utilities requests. */
   ncbiTool?: string
+  /** Subset of science connectors enabled for this deployment. */
   enabledConnectors?: string[]
+  /** Override base URLs for one or more scientific API endpoints. */
   baseUrls?: Partial<ScienceBaseUrls>
+  /** Minimum delay between sequential requests per connector, in milliseconds. */
   minIntervalMs?: Record<string, number>
+  /** Per-request timeout in milliseconds. */
   requestTimeoutMs?: number
+  /** Maximum response body size in bytes before aborting the download. */
   maxResponseBytes?: number
+  /** Maximum bounded retries on HTTP 429/503 responses. */
   maxRetries?: number
+  /** Initial retry backoff delay in milliseconds. */
   baseBackoffMs?: number
+  /** Maximum retry backoff delay in milliseconds. */
   maxBackoffMs?: number
+  /** Default item limit used when a search omits `limit`. */
   defaultLimit?: number
+  /** Maximum item limit accepted by any search method. */
   maxLimit?: number
+  /** Optional Galaxy API key sent exclusively via the `x-api-key` header. */
   galaxyApiKey?: string
+  /** Shared cache root directory mounted inside science environments. */
   cacheRoot?: string
+  /** Document parsing server references (MinerU, Docling, GROBID). */
   docparseServers?: Partial<DocparseServerRefs>
 }
 

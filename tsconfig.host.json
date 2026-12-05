@@ -661,9 +661,9 @@
     { "path": "./apps/desktop/tsconfig.host.json" },
     { "path": "./packages/experimental/api-messages" },
     { "path": "./packages/experimental/pack-life" },
-    { "path": "./packages/experimental/pack-science" }
-    { "path": "./packages/experimental/pack-systems" }
-    { "path": "./packages/experimental/pack-hardware" }
+    { "path": "./packages/experimental/pack-science" },
+    { "path": "./packages/experimental/pack-systems" },
+    { "path": "./packages/experimental/pack-hardware" },
     { "path": "./packages/experimental/pack-design" }
   ]
 }

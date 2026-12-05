@@ -370,6 +370,10 @@ async function runCorrectnessStage(
   return { passed: true }
 }
 
+function assertLive(signal: AbortSignal): void {
+  if (signal.aborted) throw new EvolveError('evolution was aborted', 'EVOLVE_ABORTED')
+}
+
 /**
  * Execute correctness checks (property tests and brute-force differential oracle) followed by
  * repeated deterministic performance measurements (`perf stat` instruction counts and cgroup/time peak RSS)
@@ -381,10 +385,6 @@ async function runCorrectnessStage(
  * @returns deterministic measurement report with correctness, statistics, and stability verdict.
  * @throws EvolveError on invalid spec, missing tools, missing deterministic metrics, or abort.
  */
-function assertLive(signal: AbortSignal): void {
-  if (signal.aborted) throw new EvolveError('evolution was aborted', 'EVOLVE_ABORTED')
-}
-
 export async function measureCandidate(
   spec: EvaluatorSpec,
   cwd: string,
