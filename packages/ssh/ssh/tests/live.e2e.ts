@@ -63,6 +63,29 @@ async function removeOwned(test: Awaited<ReturnType<typeof setup>>) {
   } finally { await test.dispose() }
 }
 
+/** Remote script that reports whether pid 1 is systemd and whether the user manager grants a delegated scope. */
+const SYSTEMD_PROBE = 'const{readFileSync}=require(\'node:fs\');const{spawnSync}=require(\'node:child_process\');let comm=\'\';'
+  + 'try{comm=readFileSync(\'/proc/1/comm\',\'utf8\').trim()}catch(_missing){}'
+  + 'const scope=spawnSync(\'systemd-run\',[\'--user\',\'--scope\',\'--quiet\',\'true\'],{stdio:\'ignore\'});'
+  + 'process.stdout.write(JSON.stringify({comm,scope:scope.status}))'
+
+/**
+ * Explain why the remote host cannot give a managed process a `dsh-subprocess-*.scope` cgroup, or `undefined` when it can:
+ * systemd must be pid 1 and its user manager must grant a delegated scope (a container or a non-systemd host cannot).
+ */
+async function remoteScopeProblem(test: Awaited<ReturnType<typeof setup>>): Promise<string | undefined> {
+  if (test.hello.platform !== 'linux') return 'the remote host is not Linux, which has no cgroup scopes'
+  const handle = test.ctx.subprocess.spawn({
+    argv: [test.hello.executable, '-e', SYSTEMD_PROBE], cwd: test.root,
+    stdio: { stdin: 'ignore', stdout: { maxBytes: 1024 }, stderr: { maxBytes: 1024 } }, graceMs: 500,
+  })
+  const result = await processResult(handle)
+  const facts = JSON.parse(result.stdout as string) as { comm: string; scope: number | null }
+  if (facts.comm !== 'systemd') return `pid 1 of the remote host is "${facts.comm}", not systemd`
+  if (facts.scope !== 0) return 'the remote systemd user manager grants no delegated scope (systemd-run --user --scope failed)'
+  return undefined
+}
+
 describe.skipIf(!enabled)('POSIX SSH runtime acceptance', () => {
   it('refuses same-user sandboxed connectors before granting a process stream', async () => {
     const test = await setup()
@@ -136,9 +159,11 @@ describe.skipIf(!enabled)('POSIX SSH runtime acceptance', () => {
     } finally { await removeOwned(test) }
   }, 60_000)
 
-  it('preserves binary fd 7 through native ownership and read-only confinement', async () => {
+  it('preserves binary fd 7 through native ownership and read-only confinement', async ({ skip }) => {
     const test = await setup()
     try {
+      const scopeProblem = await remoteScopeProblem(test)
+      if (scopeProblem !== undefined && test.hello.platform === 'linux') skip(`needs a systemd scope: ${scopeProblem}`)
       const code = 'const fs=require(\'node:fs\');const s=new(require(\'node:net\').Socket)({fd:7,readable:true,writable:true,allowHalfOpen:true});let a=[];s.on(\'data\',b=>a.push(b));s.on(\'end\',()=>{let denied;try{fs.writeFileSync(\'forbidden\',\'bad\')}catch(e){denied=e.code}process.stdout.write(JSON.stringify({pid:process.pid,denied,cgroup:process.platform===\'linux\'?fs.readFileSync(\'/proc/self/cgroup\',\'utf8\'):\'\'}));process.stderr.write(\'stderr\');s.end(Buffer.concat(a))});'
       const argv = (await test.ctx.sandbox.confine([test.hello.executable, '-e', code], { mode: 'read-only', workspaceRoot: test.root })).argv
       const handle = test.ctx.subprocess.spawn({
@@ -209,11 +234,13 @@ describe.skipIf(!enabled)('POSIX SSH runtime acceptance', () => {
     } finally { await removeOwned(test) }
   }, 60_000)
 
-  it('reports unknown outcomes on disconnect and stops the remote managed descendants without replay', async () => {
+  it('reports unknown outcomes on disconnect and stops the remote managed descendants without replay', async ({ skip }) => {
     const observer = await setup()
     const victim = await setup()
     const victimConnection = victim.ctx.ssh
     try {
+      const scopeProblem = await remoteScopeProblem(victim)
+      if (scopeProblem !== undefined) skip(`needs a systemd scope: ${scopeProblem}`)
       const code = 'const fs=require(\'node:fs\');require(\'node:child_process\').spawn(process.execPath,[\'-e\',\'setInterval(()=>{},1000)\'],{detached:true,stdio:\'ignore\'}).unref();fs.appendFileSync(\'launches\',\'one\\n\');process.stdout.write(fs.readFileSync(\'/proc/self/cgroup\',\'utf8\'));setInterval(()=>{},1000);'
       const handle = victim.ctx.subprocess.spawn({
         argv: [victim.hello.executable, '-e', code], cwd: victim.root,
