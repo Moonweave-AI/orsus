@@ -2286,6 +2286,11 @@ export interface Config {
    * `stream-bridge` mode, whose startup is far slower.
    */
   bridgeRuntime: string
+  /**
+   * `admin-only` only: milliseconds a stream bridge waits for the helper to close its socket after the Host ends the
+   * stream; the Host waits up to twice this for the bridge exec to stop before it ends the process through the container.
+   */
+  streamLingerMs: number
   /** `require` refuses rootful daemons at probe time. */
   rootlessDaemon: RootlessDaemonPolicy
   /** OCI runtime such as `runsc` or `kata`; empty selects the Engine default. */
