@@ -13,11 +13,12 @@ const never = new AbortController().signal
 const request = (method: string, params: Record<string, unknown>): CuaOperation => Request.parse({ method, params })
 
 const TREE = {
+  status: 'tree',
   elements: [
-    { index: 0, depth: 0, role: 'application', name: 'Writer', text: null, states: [], actions: [], bounds: [0, 0, 800, 600] },
-    { index: 1, depth: 1, role: 'push button', name: 'Save', text: null, states: ['enabled', 'showing'], actions: ['click'], bounds: [100, 200, 40, 20] },
-    { index: 3, depth: 1, role: 'push button', name: 'Hidden', text: null, states: ['enabled'], actions: ['click'], bounds: [1, 2, 3, 4] },
-    { index: 2, depth: 1, role: 'text', name: 'Body', text: 'hello', states: ['editable'], actions: [], bounds: null },
+    { index: 0, depth: 0, reference: ':1.2:/app', role: 'application', name: 'Writer', text: null, states: [], actions: [], bounds: [0, 0, 800, 600] },
+    { index: 1, depth: 1, reference: ':1.2:/save', role: 'push button', name: 'Save', text: null, states: ['enabled', 'showing'], actions: ['click'], bounds: [100, 200, 40, 20] },
+    { index: 3, depth: 1, reference: ':1.2:/hidden', role: 'push button', name: 'Hidden', text: null, states: ['enabled'], actions: ['click'], bounds: [1, 2, 3, 4] },
+    { index: 2, depth: 1, reference: ':1.2:/body', role: 'text', name: 'Body', text: 'hello', states: ['editable'], actions: [], bounds: null },
   ],
   truncated: false,
 }
@@ -38,9 +39,14 @@ function script(): Script {
 function replyFor(state: Script): (argv: readonly string[]) => Reply {
   return (argv) => {
     const [program, ...rest] = argv
-    if (program === 'python3') {
-      const command = argv[3]
-      return { stdout: JSON.stringify(command === 'apps' ? { apps: state.apps } : command === 'tree' ? state.tree : { ok: state.ok }) }
+    if (program === '/usr/bin/python3') {
+      switch (argv[3]) {
+        case 'apps': return { stdout: JSON.stringify({ apps: state.apps }) }
+        case 'tree': return { stdout: JSON.stringify(state.tree) }
+        case 'inspect': return { stdout: JSON.stringify({ status: 'element', element: TREE.elements.find(element => element.reference === argv[9]) }) }
+        case 'set-value':
+        case 'do-action': return { stdout: JSON.stringify({ status: 'action', ok: state.ok }) }
+      }
     }
     if (program === 'xdotool' || program === 'grim') {
       if (rest[0] === 'search') return { exitCode: state.windows === '' ? 1 : 0, stdout: state.windows }
@@ -298,6 +304,30 @@ describe('input', () => {
     h.state.ok = false
     await expect(h.run(request('setValue', { ...target, elementIndex: 2, value: 'new' }))).rejects.toMatchObject({ code: 'ACTION_REFUSED' })
     await expect(h.run(request('performSecondaryAction', { ...target, elementIndex: 1, action: 'nope' }))).rejects.toThrow('the action "nope"')
+    await h.rig.pool.dispose()
+  })
+
+  it('sends the observed window scope and AT-SPI references on retained element calls', async () => {
+    const h = harness()
+    const reply = replyFor(h.state)
+    const seen: (readonly string[])[] = []
+    h.rig.hooks.onWorld = (world) => {
+      world.respond = (argv) => {
+        if (argv[3] === 'tree' || argv[3] === 'set-value') seen.push(argv.slice(3))
+        if (argv[3] === 'set-value') return { stdout: JSON.stringify({ status: 'stale-element' }) }
+        return reply(argv)
+      }
+    }
+    const appHandle = await select(h)
+    const { snapshotId, tree } = await h.run(request('getState', { appHandle, windowId: 100 })) as { snapshotId: string; tree: string }
+    expect(tree).not.toContain(':1.2:')
+    await expect(h.run(request('setValue', { appHandle, snapshotId, elementIndex: 2, value: 'new' })))
+      .rejects.toMatchObject({ code: 'STALE_SNAPSHOT' })
+    const scope = JSON.stringify({ title: 'Doc - Writer', bounds: [10, 20, 800, 600] })
+    expect(seen).toEqual([
+      ['tree', '42', '2000', '25', scope],
+      ['set-value', '42', '2000', '25', scope, ':1.2:/app', ':1.2:/body', 'new'],
+    ])
     await h.rig.pool.dispose()
   })
 

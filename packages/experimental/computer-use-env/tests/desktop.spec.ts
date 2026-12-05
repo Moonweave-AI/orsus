@@ -7,6 +7,7 @@ import { createRig, drive, ENVIRONMENT, fakeOwnedDisplay } from './support/rig.t
 
 const never = new AbortController().signal
 const names = (rig: ReturnType<typeof createRig>, index = 0): string[] => rig.worlds[index]?.started.map(entry => entry.argv[0] ?? '') ?? []
+const isVncProbe = (argv: readonly string[]): boolean => argv[1] === '-c' && argv[2]?.includes('invalid RFB greeting') === true
 
 describe('DesktopPool', () => {
   it('starts nothing until the first operation, then starts the stack in order', async () => {
@@ -17,7 +18,7 @@ describe('DesktopPool', () => {
     await drive(rig, rig.pool.use(ENVIRONMENT, '/work', never, (desktop) => { generations.push(desktop.generation); return Promise.resolve() }))
 
     expect(generations).toEqual([1])
-    expect(names(rig)).toEqual(['mkdir', 'dbus-daemon', 'Xvfb', 'xdotool', 'startxfce4', 'x11vnc'])
+    expect(names(rig)).toEqual(['mkdir', 'dbus-daemon', 'Xvfb', 'xdotool', 'startxfce4', 'x11vnc', 'xdotool', '/usr/bin/python3'])
     expect(rig.worlds[0]?.started[3]?.env).toMatchObject({ DISPLAY: ':99' })
     await rig.pool.dispose()
   })
@@ -68,11 +69,43 @@ describe('DesktopPool', () => {
     await rig.pool.dispose()
   })
 
+  it('waits for idle teardown before reopening the same environment', async () => {
+    const rig = createRig()
+    const teardown = Promise.withResolvers<undefined>()
+    const closing = Promise.withResolvers<undefined>()
+    rig.hooks.onWorld = (world) => {
+      if (rig.worlds.length !== 0) return
+      world.world.close = async () => { closing.resolve(undefined); await teardown.promise; world.closed += 1 }
+    }
+    await drive(rig, rig.pool.use(ENVIRONMENT, '/work', never, () => Promise.resolve()))
+    await rig.clock.advance(rig.config.idleStopMs)
+    await closing.promise
+    const next = rig.pool.use(ENVIRONMENT, '/work', never, desktop => Promise.resolve(desktop.generation))
+    await rig.clock.advance(rig.config.pollIntervalMs)
+    expect(rig.worlds).toHaveLength(1)
+    teardown.resolve(undefined)
+    expect(await drive(rig, next)).toBe(2)
+    expect(rig.worlds[0]?.closed).toBe(1)
+    await rig.pool.dispose()
+  })
+
+  it('refuses to replace an idle stack when a process may still be running', async () => {
+    const rig = createRig()
+    rig.hooks.onWorld = (world) => { world.stubborn.add('Xvfb') }
+    await drive(rig, rig.pool.use(ENVIRONMENT, '/work', never, () => Promise.resolve()))
+    await rig.clock.advance(rig.config.idleStopMs + rig.config.stopGraceMs)
+    await expect(drive(rig, rig.pool.use(ENVIRONMENT, '/work', never, () => Promise.resolve())))
+      .rejects.toMatchObject({ code: 'COMPUTER_ENV_STOP' })
+    expect(rig.worlds).toHaveLength(1)
+    await rig.pool.dispose()
+  })
+
   it('does not stop the stack while an operation is still running', async () => {
     const rig = createRig()
     const release = Promise.withResolvers<undefined>()
-    const running = rig.pool.use(ENVIRONMENT, '/work', never, () => release.promise)
-    await drive(rig, Promise.resolve())
+    const entered = Promise.withResolvers<undefined>()
+    const running = rig.pool.use(ENVIRONMENT, '/work', never, () => { entered.resolve(undefined); return release.promise })
+    await drive(rig, entered.promise)
     await rig.clock.advance(5000)
     expect(rig.worlds[0]?.closed).toBe(0)
     release.resolve(undefined)
@@ -83,7 +116,7 @@ describe('DesktopPool', () => {
   it('probes until the display answers', async () => {
     const rig = createRig()
     let probes = 0
-    rig.hooks.onWorld = (world) => { world.respond = argv => ({ exitCode: argv[0] === 'xdotool' && ++probes < 3 ? 1 : 0 }) }
+    rig.hooks.onWorld = (world) => { world.respond = argv => ({ exitCode: argv[1] === 'getdisplaygeometry' && ++probes < 3 ? 1 : 0 }) }
     await drive(rig, rig.pool.use(ENVIRONMENT, '/work', never, () => Promise.resolve()))
     expect(probes).toBe(3)
     await rig.pool.dispose()
@@ -92,7 +125,7 @@ describe('DesktopPool', () => {
   it('keeps probing when the probe command itself cannot run', async () => {
     const rig = createRig()
     let probes = 0
-    rig.hooks.onWorld = (world) => { world.respond = argv => argv[0] === 'xdotool' && ++probes < 2 ? Promise.reject(new Error('helper hiccup')) : {} }
+    rig.hooks.onWorld = (world) => { world.respond = argv => argv[1] === 'getdisplaygeometry' && ++probes < 2 ? Promise.reject(new Error('helper hiccup')) : {} }
     await drive(rig, rig.pool.use(ENVIRONMENT, '/work', never, () => Promise.resolve()))
     expect(probes).toBe(2)
     await rig.pool.dispose()
@@ -114,7 +147,8 @@ describe('DesktopPool', () => {
     rig.hooks.onWorld = (world) => { world.respond = (argv) => { if (argv[0] === 'xdotool') world.started.find(entry => entry.argv[0] === 'Xvfb')?.exit(1, 'Server is already active'); return { exitCode: argv[0] === 'xdotool' ? 1 : 0 } } }
     const failure = await drive(rig, rig.pool.use(ENVIRONMENT, '/work', never, () => Promise.resolve())).catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(ComputerEnvironmentError)
-    expect((failure as Error).message).toContain('Xvfb exited early: Server is already active')
+    expect(failure).toMatchObject({ code: 'COMPUTER_ENV_START', cause: { command: 'Xvfb', stderr: 'Server is already active' } })
+    expect((failure as Error).message).not.toContain('Server is already active')
     await rig.pool.dispose()
   })
 
@@ -146,7 +180,48 @@ describe('DesktopPool', () => {
     const rig = createRig()
     rig.hooks.onWorld = (world) => { world.respond = (argv) => { if (argv[0] === 'xdotool') world.started.find(entry => entry.argv[0] === 'Xvfb')?.exit(1); return { exitCode: argv[0] === 'xdotool' ? 1 : 0 } } }
     const failure = await drive(rig, rig.pool.use(ENVIRONMENT, '/work', never, () => Promise.resolve())).catch((error: unknown) => error)
-    expect((failure as Error).message).toMatch(/Xvfb exited early$/u)
+    expect(failure).toMatchObject({ code: 'COMPUTER_ENV_START', cause: { command: 'Xvfb', stderr: '' } })
+    await rig.pool.dispose()
+  })
+
+  it('waits for the window manager and the VNC greeting before dispatching the first operation', async () => {
+    const rig = createRig()
+    let windowProbes = 0
+    let vncProbes = 0
+    rig.hooks.onWorld = (world) => {
+      world.respond = (argv) => {
+        if (argv[1] === 'get_desktop') return { exitCode: ++windowProbes === 1 ? 1 : 0 }
+        if (isVncProbe(argv)) return { exitCode: ++vncProbes === 1 ? 1 : 0 }
+        return {}
+      }
+    }
+    const firstOperation = await drive(rig, rig.pool.use(ENVIRONMENT, '/work', never, () => Promise.resolve({ windowProbes, vncProbes })))
+    expect(firstOperation).toEqual({ windowProbes: 2, vncProbes: 2 })
+    await rig.pool.dispose()
+  })
+
+  it.each(['startxfce4', 'x11vnc'])('rejects the first operation when %s exits during its readiness probe', async (program) => {
+    const rig = createRig()
+    let dispatched = false
+    rig.hooks.onWorld = (world) => {
+      world.respond = (argv) => {
+        if (argv[1] === 'get_desktop' || isVncProbe(argv)) world.started.find(entry => entry.argv[0] === program)?.exit(1, 'startup failure')
+        return {}
+      }
+    }
+    await expect(drive(rig, rig.pool.use(ENVIRONMENT, '/work', never, () => { dispatched = true; return Promise.resolve() })))
+      .rejects.toMatchObject({ code: 'COMPUTER_ENV_START', cause: { command: program, stderr: 'startup failure' } })
+    expect(dispatched).toBe(false)
+    expect(rig.worlds[0]?.closed).toBe(1)
+    await rig.pool.dispose()
+  })
+
+  it('rejects startup when a live VNC process never sends a greeting', async () => {
+    const rig = createRig()
+    rig.hooks.onWorld = (world) => { world.respond = argv => ({ exitCode: isVncProbe(argv) ? 1 : 0 }) }
+    await expect(drive(rig, rig.pool.use(ENVIRONMENT, '/work', never, () => Promise.resolve())))
+      .rejects.toMatchObject({ code: 'COMPUTER_ENV_START', message: expect.stringContaining('VNC server') as string })
+    expect(rig.worlds[0]?.closed).toBe(1)
     await rig.pool.dispose()
   })
 
@@ -222,7 +297,7 @@ describe('DesktopPool with the environment display', () => {
     const rig = createRig({}, display)
     await drive(rig, useOnce(rig))
 
-    expect(names(rig)).toEqual(['mkdir', 'dbus-daemon', 'xdotool', 'startxfce4'])
+    expect(names(rig)).toEqual(['mkdir', 'dbus-daemon', 'xdotool', 'startxfce4', 'xdotool'])
     expect(display.servers).toBe(1)
     await rig.pool.dispose()
   })
@@ -256,7 +331,7 @@ describe('DesktopPool with the environment display', () => {
   it('keeps starting x11vnc when the environment display has no VNC service', async () => {
     const rig = createRig({}, fakeOwnedDisplay(['display']))
     await drive(rig, useOnce(rig))
-    expect(names(rig)).toEqual(['mkdir', 'dbus-daemon', 'xdotool', 'startxfce4', 'x11vnc'])
+    expect(names(rig)).toEqual(['mkdir', 'dbus-daemon', 'xdotool', 'startxfce4', 'x11vnc', 'xdotool', '/usr/bin/python3'])
     await rig.pool.dispose()
   })
 
@@ -264,7 +339,7 @@ describe('DesktopPool with the environment display', () => {
     const display = fakeOwnedDisplay([])
     const rig = createRig({}, display)
     await drive(rig, useOnce(rig))
-    expect(names(rig)).toEqual(['mkdir', 'dbus-daemon', 'Xvfb', 'xdotool', 'startxfce4', 'x11vnc'])
+    expect(names(rig)).toEqual(['mkdir', 'dbus-daemon', 'Xvfb', 'xdotool', 'startxfce4', 'x11vnc', 'xdotool', '/usr/bin/python3'])
     expect(display.calls).toEqual({ ensure: 1, touch: 0 })
     await rig.pool.dispose()
   })
