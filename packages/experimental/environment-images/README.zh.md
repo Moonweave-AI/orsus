@@ -90,7 +90,7 @@ const spec = await ctx.environments.resolve({
 
 **GROBID 层。** GROBID 读取 PDF 文本层且不做 OCR，因此扫描页以 `NO_TEXT_LAYER` 失败；它不输出 LaTeX，公式在 `document.md` 中保持纯文本。其 `pdfalto` 可执行文件需要 glibc 2.38，而 `env-gui` 是 Debian bookworm（glibc 2.36）；本层把 Ubuntu 24.04 的加载器和 `pdfalto` 所链接的那几个库复制到 `/opt/grobid/compat`，并通过 `pdfalto-wrapper.sh` 启动它，所以本层不需要包管理器。GROBID 每次调用都在回环端口 `8070` 与 `8071` 上启动，堆为 2048 MiB，上传文件写在 `/tmp/grobid`（`grobid-home/tmp` 是指向它的链接，因此根文件系统保持只读），调用结束时停止。
 
-**文档证据。** 挂载 `ctx.evidence` 后，工具运行时检查实际执行的解析工具的 MCP 身份，并在报告成功前等待 `ctx.evidence.addSource({ kind: 'file', locator: <输入路径>, contentHash: <sha256> })` 完成。服务器对实际解析的字节计算哈希。账本按类型、定位符与哈希给来源编址，因此同一份文档解析两次或由两个引擎解析只算一个来源。校验或写入账本失败时，工具返回 `DOCUMENT_EVIDENCE_FAILED`。此时解析器可能已发布产出文件。
+**文档证据。** 挂载 `ctx.evidence` 后，工具运行时检查实际执行的解析工具的 MCP 身份，并在执行后策略运行前等待 `ctx.evidence.addSource({ kind: 'file', locator: <输入路径>, contentHash: <sha256> })` 完成。后续策略即使阻止结果，已提交的来源仍保留在账本中。服务器对实际解析的字节计算哈希。账本按类型、定位符与哈希给来源编址，因此同一份文档解析两次或由两个引擎解析只算一个来源。校验或写入账本失败时，工具执行阶段返回 `DOCUMENT_EVIDENCE_FAILED`。此时解析器可能已发布产出文件。
 
 <a id="measured-startup-time-and-idle-memory"></a>
 ## 实测启动时间与空闲内存

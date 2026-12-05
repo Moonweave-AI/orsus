@@ -24,8 +24,8 @@ class DocumentEvidenceError extends Error {
 }
 
 /**
- * Mount the evidence hook when the ledger and tool runtime are available. A successful call to the configured
- * MCP parser requires a committed evidence source. Output files may already exist if the ledger refuses the write.
+ * Mount the evidence hook when the ledger and tool runtime are available. A successful parser dispatch must
+ * commit its source before post-execute policy runs. Output files may already exist if the ledger refuses the write.
  * @param ctx - plugin context.
  * @param settings - resolved parser tool name.
  */
@@ -43,10 +43,11 @@ export function mountDocumentEvidence(ctx: Context, settings: DocumentParsingSet
     scope.effect(() => {
       const pending = new Set<Promise<SourceRecord>>()
       let closing = false
-      const unregister = scope.on('tools/post-execute', async (exec, result, next) => {
+      const unregister = scope.on('tools/execute', async (exec, next) => {
+        if (exec.name !== settings.toolName) return next()
+        const result = await next()
         const parserExecuted = parserExecutions.delete(exec)
-        const decision = await next()
-        if (!parserExecuted || result.isError || decision.kind === 'block' || exec.signal.aborted) return decision
+        if (!parserExecuted || result.isError || exec.signal.aborted) return result
         try {
           if (closing) throw new Error('the document evidence hook is closing')
           const text = resultText(result)
@@ -58,10 +59,15 @@ export function mountDocumentEvidence(ctx: Context, settings: DocumentParsingSet
           } finally {
             pending.delete(write)
           }
-        } catch (error) {
-          throw new DocumentEvidenceError(error)
+        } catch (cause) {
+          const error = new DocumentEvidenceError(cause)
+          return {
+            isError: true,
+            content: [{ type: 'text', text: `Error: ${error.message}` }],
+            error: { message: error.message, info: { name: error.name, code: error.code } },
+          }
         }
-        return decision
+        return result
       })
       return async () => {
         closing = true
