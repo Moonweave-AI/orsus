@@ -5,36 +5,56 @@
  */
 
 import type { EgressPolicyApprover } from '@moonweaveai/dsh-experimental-environment-egress'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
+import type { Session, SessionEvent } from '@moonweaveai/dsh-session'
+import type { ToolRunContext } from '@moonweaveai/dsh-tools'
+
+type CallId = ToolRunContext['callId']
+type RequestId = Extract<SessionEvent, { type: 'approval/asked' }>['data']['id']
 
 /** The decision that unblocked one call. */
 export interface CallApproval {
   /** Principal that approved. */
   readonly approver: EgressPolicyApprover
   /** Approval request id, which pairs the audit events. */
-  readonly requestId: string
+  readonly requestId: RequestId
+}
+
+interface SessionApprovals {
+  readonly asked: Map<RequestId, CallId>
+  readonly approved: Map<CallId, CallApproval>
 }
 
 /** Tracks asks and allowed decisions of the `environment` tool until the call consumes its approval. */
 export class ApprovalLedger {
-  private readonly asked = new Map<string, string>()
-  private readonly approved = new Map<string, CallApproval>()
+  private sessions = new WeakMap<Session, SessionApprovals>()
+
+  /** @param toolName - the tool whose approval this ledger records. */
+  constructor(private readonly toolName: string) {}
 
   /**
    * Record one approval audit event; other events are ignored.
+   * @param session - the exact Session that owns the call.
    * @param event - a Session event.
    */
-  observe(event: SessionEvent): void {
+  observe(session: Session, event: SessionEvent): void {
     if (event.type === 'approval/asked') {
-      if (event.data.callId !== undefined) this.asked.set(event.data.id, event.data.callId)
+      if (event.data.toolName !== this.toolName || event.data.callId === undefined) return
+      let state = this.sessions.get(session)
+      if (state === undefined) {
+        state = { asked: new Map(), approved: new Map() }
+        this.sessions.set(session, state)
+      }
+      state.asked.set(event.data.id, event.data.callId)
       return
     }
     if (event.type !== 'approval/decided') return
-    const callId = this.asked.get(event.data.id)
-    this.asked.delete(event.data.id)
+    const state = this.sessions.get(session)
+    if (state === undefined) return
+    const callId = state.asked.get(event.data.id)
+    state.asked.delete(event.data.id)
     if (callId === undefined || event.data.outcome !== 'allowed-once') return
     const { by, source } = event.data
-    this.approved.set(callId, {
+    state.approved.set(callId, {
       requestId: event.data.id,
       approver: by === undefined
         ? { kind: 'system', id: `approval:${source ?? 'unknown'}` }
@@ -44,24 +64,25 @@ export class ApprovalLedger {
 
   /**
    * Read the approval of a call.
+   * @param session - the exact Session that owns the call.
    * @param callId - tool call id.
    * @returns the approval, or `undefined` when none was logged for the call.
    */
-  approvalOf(callId: string): CallApproval | undefined {
-    return this.approved.get(callId)
+  approvalOf(session: Session, callId: CallId): CallApproval | undefined {
+    return this.sessions.get(session)?.approved.get(callId)
   }
 
   /**
    * Forget the approval of a finished call.
+   * @param session - the exact Session that owns the call.
    * @param callId - tool call id.
    */
-  forget(callId: string): void {
-    this.approved.delete(callId)
+  forget(session: Session, callId: CallId): void {
+    this.sessions.get(session)?.approved.delete(callId)
   }
 
   /** Forget everything. */
   clear(): void {
-    this.asked.clear()
-    this.approved.clear()
+    this.sessions = new WeakMap()
   }
 }

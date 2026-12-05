@@ -1,6 +1,6 @@
 /**
  * Failures of the `environment` tool. Every message that reaches the model is fixed text; provider, egress, and
- * placement error text (which can name Host paths, sockets, and volumes) goes to the Host log only.
+ * placement error text is private to the Host. Takeover diagnostics may include credentials and are omitted.
  * @module @moonweaveai/dsh-experimental-tool-environment/errors
  */
 
@@ -35,15 +35,17 @@ const SERVICE_FAILURES: Readonly<Record<EnvironmentErrorCode, string>> = {
 const UNKNOWN_FAILURE = 'The provider could not complete the request; the Host log has the details.'
 
 /**
- * Turn any failure of an environment operation into an error safe to show the model, keeping the original in the log.
+ * Turn an operation failure into an error safe to show the model.
  * @param ctx - context whose logger receives the detail.
  * @param error - the failure; an {@link EnvironmentToolError} passes through unchanged.
  * @param what - short description of the operation, used in the log line and as the message prefix.
+ * @param redactDiagnostic - true for takeover requests, whose original diagnostics can contain credentials or paths.
  * @returns the error to throw or record.
  */
-export function reportFailure(ctx: Context, error: unknown, what: string): EnvironmentToolError {
+export function reportFailure(ctx: Context, error: unknown, what: string, redactDiagnostic = false): EnvironmentToolError {
   if (error instanceof EnvironmentToolError) return error
-  ctx.logger.warn(`environment tool: ${what} failed.`, error)
+  if (redactDiagnostic) ctx.logger.warn(`environment tool: ${what} failed.`)
+  else ctx.logger.warn(`environment tool: ${what} failed.`, error)
   const detail = error instanceof EnvironmentError ? SERVICE_FAILURES[error.code] : UNKNOWN_FAILURE
   return new EnvironmentToolError(`${what} failed: ${detail}`)
 }

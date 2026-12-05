@@ -47,7 +47,7 @@ kind: "package-reference"
 
 `resolveRequest` 是唯一校验或补全参数的地方，同一个预检（绑定、提供方模式、快照归属、出口策略、是否无变化）在批准关卡和工具主体中都会运行，因此主体会拒绝的调用不会发起询问。动作类别遵循 Stage 2 标识符表：`restore` 与 `request_change` 为 `environment-widen`，其余为 routine。`tools/pre-execute` 监听器在其他监听器都放行之后，对前两者发起批准，并以差异作为批准理由；其他监听器的拒绝保持为拒绝；其他监听器（例如 taint）已给出的 `ask` 保留其文本并追加差异。taint 包已把此工具的这两个动作列为它的 `environment-widen` 汇点。
 
-`request_change` 带 `takeover: browser` 时，请求人接管浏览器，例如登录。批准卡片显示“在接管中打开”。批准后，工具通过环境视图的 `ctx.environmentTakeover` 启动接管，该服务会挂起 Agent 之后的工具调用，直到人交还控制权；工具从不输入密码。在无人值守的激活中，询问和其他批准一样成为收件箱条目，调用等待它。该服务按名称读取，因此环境视图未挂载、会话未绑定或绑定的是 Host 世界时，请求会以固定消息失败。
+`request_change` 带 `takeover: browser` 时，请求人接管浏览器，例如登录。会话必须绑定有虚拟显示器的隔离环境，并挂载环境视图。批准后，工具通过 `ctx.environmentTakeover` 启动接管，后续工具调用等待交还控制权。“在接管中打开”会选择浏览器，用户可在已连接的视图中接收控制权。在无人值守的激活中，询问和其他审批一样成为收件箱条目。
 
 当 `snapshotBeforeActions` 列出 `environment-widen` 时，`widen_network` 先为环境做快照，再通过 `ctx.egress.widenPolicy` 放宽出口策略（下一次请求生效），并把得到的允许列表复制到环境记录。域名在显示或写入前会转为小写并去掉末尾的点。出口审计记录批准该调用的主体，取自该调用的 `approval/decided` 事件（`human:<id>`，由策略或授权决定时为 `system:approval:<source>`）以及批准请求 id；没有批准记录的调用会被拒绝。恢复、GPU 与镜像变更不能在 Agent 持有租约时执行，因此各自是 `ctx.environmentBindings` 的一个维护步骤：绑定在下一个回合边界释放租约，步骤先关闭该 Agent 的转发（每个转发持有一个放置租约），再挂起环境、按配置做快照并应用变更，随后绑定重新租用环境，以新设置启动它。恢复步骤只为那一个快照回答 `environment/restore-approval` 询问，因为工具批准已覆盖它；其他恢复仍无人回答并被拒绝。变更会记录带新事实的 `environment/changed`，`status` 列出排队的步骤和上次运行的结果。
 
