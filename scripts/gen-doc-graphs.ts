@@ -863,6 +863,20 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns binding Agents and residents to environments, the environment/bound and environment/changed Session events, resident charter environment sections claimed through resident/charter-attach, and the maintenance steps (restore, GPU and image changes) that run between an Agent\'s leases.',
   },
   {
+    key: 'environmentView',
+    pkg: 'client-ui-environment-view',
+    title: 'Environment view and takeover stream',
+    mode: 'core',
+    note: 'Owns the Remote stream that carries an isolated environment\'s browser screencast or VNC bytes to the Environment tab and the human\'s input back, with its viewer limit and relay lifetimes.',
+  },
+  {
+    key: 'environmentTakeover',
+    pkg: 'client-ui-environment-view',
+    title: 'Human takeover of an Agent environment',
+    mode: 'core',
+    note: 'Owns the per-Session takeover state, the tool gate that holds the Agent\'s calls while a human is in control, the maximum duration, the summarizer seam, and the logged environment/takeover Session event.',
+  },
+  {
     key: 'environmentImages',
     pkg: 'environment-images',
     title: 'Environment image catalog',

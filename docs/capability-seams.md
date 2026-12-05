@@ -252,6 +252,9 @@ flowchart LR
   pkg_environment_ssh["environment-ssh"]
   svc_environmentBindings["ctx.environmentBindings<br/>Agent environment binding"]
   pkg_experimental_tool_environment["experimental-tool-environment"]
+  pkg_client_ui_environment_view["client-ui-environment-view"]
+  svc_environmentView["ctx.environmentView<br/>Environment view and takeover stream"]
+  svc_environmentTakeover["ctx.environmentTakeover<br/>Human takeover of an Agent environment"]
   pkg_environment_images["environment-images"]
   svc_environmentImages["ctx.environmentImages<br/>Environment image catalog"]
   pkg_capability_catalog["capability-catalog"]
@@ -475,6 +478,8 @@ flowchart LR
   pkg_client_file_upload --> svc_fileUploads
   pkg_client_modules --> svc_clientModules
   pkg_client_product_analytics --> svc_productAnalytics
+  pkg_client_ui_environment_view --> svc_environmentTakeover
+  pkg_client_ui_environment_view --> svc_environmentView
   pkg_client_ui_plugin_manager --> svc_pluginRegistryProbe
   pkg_command_feedback --> svc_sessionFeedback
   pkg_commands --> svc_commands
@@ -973,6 +978,8 @@ flowchart LR
 | `ctx.remoteHelper` | `core` | [`remote-helper`](../packages/ssh/remote-helper) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | Owns the helper wire protocol, schemas, TLS-PSK stream authentication, artifact verification, lease expiry, HelperTransport seam and named connection registry. |
 | `ctx.environments` | `seam` | `environment` | `environment-apple-container`, `environment-docker`, `environment-ssh` | - | - | Owns environment records, leases, the capacity queue and the built-in same-world host provider; isolated and remote providers such as environment-apple-container, environment-docker and environment-ssh register through ctx.environments. |
 | `ctx.environmentBindings` | `core` | `environment` | - | [`experimental-tool-environment`](../packages/experimental/tool-environment) | - | Owns binding Agents and residents to environments, the environment/bound and environment/changed Session events, resident charter environment sections claimed through resident/charter-attach, and the maintenance steps (restore, GPU and image changes) that run between an Agent's leases. |
+| `ctx.environmentView` | `core` | `client-ui-environment-view` | - | - | - | Owns the Remote stream that carries an isolated environment's browser screencast or VNC bytes to the Environment tab and the human's input back, with its viewer limit and relay lifetimes. |
+| `ctx.environmentTakeover` | `core` | `client-ui-environment-view` | - | - | - | Owns the per-Session takeover state, the tool gate that holds the Agent's calls while a human is in control, the maximum duration, the summarizer seam, and the logged environment/takeover Session event. |
 | `ctx.environmentImages` | `core` | `environment-images` | - | - | - | Owns the digest-pinned image catalog, SBOM manifest and shared cache plan that environment providers read to resolve env-core, env-gui and env-gpu. |
 | `ctx.capabilities` | `core` | `capability-catalog` | - | - | - | Owns the ranked index of plugin market entries, allow-listed MCP registry servers, skills, environment images and domain packs, with per-source reports and a shared scheduled refresh; capability_find and capability_request read it. |
 | `ctx.capabilityInstalls` | `core` | `capability-catalog` | - | - | - | Owns the installer per capability kind and the approved install of one catalog entry into the requesting agent, which logs capability/installed; capability_request calls it. |

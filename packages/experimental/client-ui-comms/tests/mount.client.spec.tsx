@@ -10,7 +10,7 @@ import { apply as applyClient, INBOX_PANEL, inject, MESSAGES_PANEL } from '../sr
 import { createInboxContainer } from '../src/inbox/container.ts'
 import { createMessagesContainer } from '../src/messages/container.ts'
 import { createSessionContainer } from '../src/session/container.ts'
-import type { PersonEntity } from '../src/kinds.ts'
+import type { InboxEntity, PersonEntity } from '../src/kinds.ts'
 
 afterEach(cleanup)
 
@@ -51,6 +51,7 @@ function createMockContext(options: {
   people?: readonly PersonEntity[]
   hasSettingsNavigation?: boolean
   configFormsMode?: 'present' | 'undefined'
+  environmentViewTab?: { open: (options?: { sessionId?: string }) => Promise<void> }
 } = {}) {
   const { store } = createMockStore(options.people)
   const cleanups: (() => void)[] = []
@@ -105,6 +106,7 @@ function createMockContext(options: {
     get: (key: string) => {
       if (key === 'layout') return { selectPanel }
       if (key === 'settingsNavigation') return options.hasSettingsNavigation ? { openSection } : undefined
+      if (key === 'environmentViewTab') return options.environmentViewTab
       if (key === 'configForms') return options.configFormsMode === 'undefined' ? undefined : configForms
       return undefined
     },
@@ -260,6 +262,24 @@ describe('client mount', () => {
     expect(sessionChrome?.meta.inject?.().hooks).toBeTruthy()
 
     for (const dispose of env.cleanups) dispose()
+  })
+
+  it('offers Open in takeover only while the Environment tab plugin is loaded, in the approval\'s own Session', () => {
+    const takeoverOf = (env: ReturnType<typeof createMockContext>) => {
+      const mainMessages = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === MESSAGES_PANEL)
+      return (mainMessages?.meta.inject?.().cards as { onOpenTakeover?: (item: InboxEntity) => void }).onOpenTakeover
+    }
+    const without = createMockContext()
+    applyClient(without.ctx)
+    expect(takeoverOf(without)).toBeUndefined()
+    const open = vi.fn(() => Promise.resolve())
+    const loaded = createMockContext({ environmentViewTab: { open } })
+    applyClient(loaded.ctx)
+    const onOpenTakeover = takeoverOf(loaded)
+    onOpenTakeover?.({ toolCall: { sessionId: 'session-9' } } as InboxEntity)
+    expect(open).toHaveBeenLastCalledWith({ sessionId: 'session-9' })
+    onOpenTakeover?.({} as InboxEntity)
+    expect(open).toHaveBeenLastCalledWith({})
   })
 
   it('handles missing self person, missing settingsNavigation, and missing configForms', () => {

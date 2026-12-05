@@ -284,6 +284,7 @@
   ],
   "references": [
     { "path": "./packages/experimental/client-ui-cot-translation/tsconfig.host.json" },
+    { "path": "./packages/experimental/client-ui-environment-view/tsconfig.host.json" },
     { "path": "./packages/experimental/cot-translation-bundle" },
     { "path": "./packages/experimental/mcp-apps-host/tsconfig.host.json" },
     { "path": "./packages/experimental/session-search" },

@@ -245,6 +245,10 @@
     - id: client-ui-session-workbench
       name: '@moonweaveai/dsh-experimental-client-ui-session-workbench'
 
+    # The Environment tab reads the Host bindings, so it follows the environment rows above.
+    - id: client-ui-environment-view
+      name: '@moonweaveai/dsh-experimental-client-ui-environment-view'
+
     # Goals needs the Space it works in.
     - id: client-ui-goals-dashboards
       name: '@moonweaveai/dsh-experimental-client-ui-goals-dashboards'

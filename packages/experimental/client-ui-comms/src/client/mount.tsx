@@ -229,6 +229,11 @@ function activityOfPerson(person: PersonEntity): lab.Activity {
   }
 }
 
+/** The part of the Environment tab opener (client-ui-environment-view) this plugin calls. */
+interface EnvironmentTabOpener {
+  open(options?: { readonly sessionId?: string }): Promise<void>
+}
+
 /**
  * Register the Messages and Inbox pages and their sidebar entries over the workspace store.
  * @param ctx - Client Context with the declared `inject` services available.
@@ -247,7 +252,18 @@ export function apply(ctx: ClientContext): void {
   const tMessages = ctx.locale.bind(MESSAGES_NS)
   const tInbox = ctx.locale.bind(INBOX_NS)
   // The cards of sensitive calls read the copy of the approval namespace that ui-approval registers.
-  const cards: ApprovalCards = { t: ctx.locale.bind('approval') }
+  // Open in takeover shows only while the Environment tab plugin is loaded.
+  const cards: ApprovalCards = {
+    t: ctx.locale.bind('approval'),
+    get onOpenTakeover() {
+      const tab = ctx.get('environmentViewTab') as EnvironmentTabOpener | undefined
+      if (tab === undefined) return undefined
+      return (item: InboxEntity) => {
+        const sessionId = item.toolCall?.sessionId
+        void tab.open(sessionId === undefined ? {} : { sessionId })
+      }
+    },
+  }
   registerPagePath(ctx, MESSAGES_PANEL, () => tMessages('messages'))
   registerPagePath(ctx, INBOX_PANEL, () => tInbox('inbox'))
   const externalSources = {

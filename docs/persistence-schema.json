@@ -11707,6 +11707,182 @@
       }
     },
     {
+      "key": "event:environment/takeover",
+      "kind": "event",
+      "event": "environment/takeover",
+      "surface": false,
+      "digest": "9c03ece443724c6403844ef98fa16d1d580c3ad8af3828ea7a063febd973b9ef",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 15,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 16,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              2,
+              13
+            ]
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "durationMs",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "environmentId",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "phase",
+                "type": 5,
+                "optional": false
+              },
+              {
+                "name": "reason",
+                "type": 6,
+                "optional": false
+              },
+              {
+                "name": "summary",
+                "type": 4,
+                "optional": true
+              },
+              {
+                "name": "surface",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "takeoverId",
+                "type": 4,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "literal",
+            "value": "returned"
+          },
+          {
+            "kind": "union",
+            "types": [
+              7,
+              8,
+              9
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "human"
+          },
+          {
+            "kind": "literal",
+            "value": "released"
+          },
+          {
+            "kind": "literal",
+            "value": "timeout"
+          },
+          {
+            "kind": "union",
+            "types": [
+              11,
+              12
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "browser"
+          },
+          {
+            "kind": "literal",
+            "value": "desktop"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "environmentId",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "phase",
+                "type": 14,
+                "optional": false
+              },
+              {
+                "name": "surface",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "takeoverId",
+                "type": 4,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "started"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "environment/takeover"
+          }
+        ]
+      }
+    },
+    {
       "key": "event:feedback/message-delete",
       "kind": "event",
       "event": "feedback/message-delete",
@@ -28405,6 +28581,11 @@
       "sources": []
     },
     {
+      "digest": "0ed9059cbde5b197e9a606c104f9ed477b53af3eb901f3215ab62b06113a0650",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "0eeb17e1df89b1ebc2902116fe7145e0d321ef0db26e6bdebc802cb8513a01c1",
       "names": [],
       "sources": []
@@ -28580,6 +28761,15 @@
       "sources": []
     },
     {
+      "digest": "16061752267e357f802ebdb333fe6584d8a143262a44343082485070d488b3c6",
+      "names": [
+        "packages/experimental/client-ui-environment-view/src/session-events.ts#EnvironmentTakeoverReturnReason"
+      ],
+      "sources": [
+        "packages/experimental/client-ui-environment-view/src/session-events.ts:11"
+      ]
+    },
+    {
       "digest": "16d0507cb94b4cfc84a87446b1ba7652d6ec1d65ee1684789e747e30d542800e",
       "names": [],
       "sources": []
@@ -28660,6 +28850,15 @@
       "digest": "19651672579668d63ce1e3d752616d345ebe90d85138088e7cfd05aad6a49037",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "197e55ce2cb7bce4d0fc5108c416cd7b6e7f548bac4e04ada61a268785c60e09",
+      "names": [
+        "packages/experimental/client-ui-environment-view/src/session-events.ts#EnvironmentTakeoverReturnedData"
+      ],
+      "sources": [
+        "packages/experimental/client-ui-environment-view/src/session-events.ts:26"
+      ]
     },
     {
       "digest": "1986c2664009c99155e44795676c887fa67f7c55cd2d5e6b648ff763e0ab033a",
@@ -29103,6 +29302,11 @@
       ]
     },
     {
+      "digest": "2d431b50b572702b7c17e6dfb5c235f9cb1677a264eaccb154be8e80e383018f",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "2d6db77fd7ee3cc6bd246f2f5f2a516a6c00bf946e9c4ba69efd3a3d12feb1a7",
       "names": [],
       "sources": [
@@ -29293,6 +29497,11 @@
     },
     {
       "digest": "35203ba7ad5ef6f97d556b85df20ae98f04f09c65748cecdf8eefdb8b6405ffc",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "354a5d6cd1a5f1b2963d7ceb3aa8662e1a25d15a0f2e788f1b0c8f80544a126c",
       "names": [],
       "sources": []
     },
@@ -29798,6 +30007,7 @@
         "packages/experimental/agent-team/src/types.ts#TeamTaskId",
         "packages/experimental/agent-team/src/types.ts#TeamWaveId",
         "packages/experimental/capability-catalog/src/ids.ts#CapabilityEntryId",
+        "packages/experimental/client-ui-environment-view/src/types.ts#TakeoverId",
         "packages/experimental/environment/src/ids.ts#EnvironmentId",
         "packages/experimental/heartbeat/src/ids.ts#HeartbeatTickId",
         "packages/experimental/human-inbox/src/types.ts#InboxItemId",
@@ -29835,6 +30045,7 @@
         "packages/experimental/agent-team/src/types.ts:81",
         "packages/experimental/agent-team/src/types.ts:9",
         "packages/experimental/capability-catalog/src/ids.ts:9",
+        "packages/experimental/client-ui-environment-view/src/types.ts:16",
         "packages/experimental/environment/src/ids.ts:11",
         "packages/experimental/heartbeat/src/ids.ts:21",
         "packages/experimental/human-inbox/src/types.ts:26",
@@ -31158,6 +31369,15 @@
       ]
     },
     {
+      "digest": "95253e3c1866fa2158d19cd23a14eacb5545a18eb8c46ced1623e771ef7bc304",
+      "names": [
+        "packages/experimental/client-ui-environment-view/src/session-events.ts#EnvironmentTakeoverData"
+      ],
+      "sources": [
+        "packages/experimental/client-ui-environment-view/src/session-events.ts:44"
+      ]
+    },
+    {
       "digest": "95a3ffccbf3c8afcf9a2f3b355f724da8e07e98dc47ee741166dde7f9ea058bd",
       "names": [],
       "sources": []
@@ -31301,6 +31521,11 @@
       "sources": [
         "packages/web/web-search-cantilune/src/provider.ts:61"
       ]
+    },
+    {
+      "digest": "9c03ece443724c6403844ef98fa16d1d580c3ad8af3828ea7a063febd973b9ef",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "9d571fd5a3065c08e9b2caf3cc8ad145a7e6d245d10f639d7d27496a61c72300",
@@ -32423,6 +32648,11 @@
       "sources": []
     },
     {
+      "digest": "d6bca82d9b20462ee9ec86c30c4aee9b23e341ef5d75664d2e3d0065d95d92a0",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "d6d8591d485cd9f2aa642de334ba05a88420c46e4db0287c514d458df0932470",
       "names": [],
       "sources": []
@@ -32940,6 +33170,11 @@
       "sources": []
     },
     {
+      "digest": "f4956f5f1380710c44ffd08408671195531da3ea0227f083de85d73eba754b51",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "f4a66f654996c093aae700ea4c434ff2ee3569fea9c0e5813ccf6afdccabd163",
       "names": [],
       "sources": []
@@ -33120,6 +33355,24 @@
       "digest": "fd0d91a1f9dd2efb8959bdf5e07f8f0a98b1cdfa38ce8d4732ebde0b44c3abd4",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "fd2564d8f4d092c04ad9abda015b30e60d60ab5a5884d80f89438a05d38ac82f",
+      "names": [
+        "packages/experimental/client-ui-environment-view/src/session-events.ts#EnvironmentTakeoverStartedData"
+      ],
+      "sources": [
+        "packages/experimental/client-ui-environment-view/src/session-events.ts:14"
+      ]
+    },
+    {
+      "digest": "fdb7712e7bfe0d9f8a004b969f158734f0138188b72a45fdc6a71367349896f2",
+      "names": [
+        "packages/experimental/client-ui-environment-view/src/types.ts#ViewSurface"
+      ],
+      "sources": [
+        "packages/experimental/client-ui-environment-view/src/types.ts:13"
+      ]
     },
     {
       "digest": "fe1a7acdeed4d0f5ab483396eaa5b3dc97263b7c10eb4da2f0028cb01728bfc9",

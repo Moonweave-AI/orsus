@@ -1,0 +1,182 @@
+{
+  "formatVersion": 2,
+  "roots": [
+    {
+      "key": "event:environment/takeover",
+      "kind": "event",
+      "event": "environment/takeover",
+      "surface": false,
+      "digest": "9c03ece443724c6403844ef98fa16d1d580c3ad8af3828ea7a063febd973b9ef",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 15,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 16,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              2,
+              13
+            ]
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "durationMs",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "environmentId",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "phase",
+                "type": 5,
+                "optional": false
+              },
+              {
+                "name": "reason",
+                "type": 6,
+                "optional": false
+              },
+              {
+                "name": "summary",
+                "type": 4,
+                "optional": true
+              },
+              {
+                "name": "surface",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "takeoverId",
+                "type": 4,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "literal",
+            "value": "returned"
+          },
+          {
+            "kind": "union",
+            "types": [
+              7,
+              8,
+              9
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "human"
+          },
+          {
+            "kind": "literal",
+            "value": "released"
+          },
+          {
+            "kind": "literal",
+            "value": "timeout"
+          },
+          {
+            "kind": "union",
+            "types": [
+              11,
+              12
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "browser"
+          },
+          {
+            "kind": "literal",
+            "value": "desktop"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "environmentId",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "phase",
+                "type": 14,
+                "optional": false
+              },
+              {
+                "name": "surface",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "takeoverId",
+                "type": 4,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "started"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "environment/takeover"
+          }
+        ]
+      }
+    }
+  ],
+  "types": []
+}

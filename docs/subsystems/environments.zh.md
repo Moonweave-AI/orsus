@@ -590,6 +590,114 @@ listProviders(): readonly EnvironmentProviderKind[]
 
 Source: [`packages/experimental/environment/src/host-types.ts`](../../packages/experimental/environment/src/host-types.ts)
 
+<a id="ctxenvironmenttakeover--environmenttakeover"></a>
+
+### `ctx.environmentTakeover` — `EnvironmentTakeover`
+
+Tracks takeovers per Session. A takeover starts only on a Session bound to an isolated environment, pauses the Agent's new tool calls, and ends by an explicit return, by the configured maximum duration, or when the binding or the Agent goes away. Each start and return is a logged `environment/takeover` Session event.
+
+```ts cordis-catalog
+/**
+ * Read the takeover of one Session.
+ * @param sessionId - Session to look up.
+ * @returns the takeover in progress, or `undefined` when the Agent has control.
+ */
+current(sessionId: SessionId): TakeoverRecord | undefined
+
+/**
+ * List every takeover in progress, so a scheduler can treat the owner of a taken-over environment as busy.
+ * @returns the records, oldest first.
+ */
+list(): readonly TakeoverRecord[]
+
+/**
+ * Add a summary producer that runs when control returns; the texts of all producers are joined in registration order.
+ * @param summarizer - the producer.
+ * @returns a disposer that removes the producer.
+ */
+registerSummarizer(summarizer: TakeoverSummarizer): () => void
+
+/**
+ * Give the environment of an Agent to a human. The Agent's later tool calls wait until control returns.
+ * @param agent - the Agent whose Session is bound to the environment.
+ * @param surface - what the human takes over.
+ * @returns the new takeover.
+ * @throws EnvironmentViewError `VIEW_NOT_BOUND` or `VIEW_UNSUPPORTED` when the Agent has no isolated environment,
+ *   `VIEW_TAKEOVER_ACTIVE` when a takeover is already in progress, and `VIEW_CLOSED` while the plugin stops.
+ */
+start(agent: Agent, surface: ViewSurface): TakeoverRecord
+
+/**
+ * Hand control back to the Agent: run the summarizers, log the return, and release the paused tool calls.
+ * Concurrent calls for one Session share the first return.
+ * @param sessionId - Session whose takeover ends.
+ * @param reason - why control returns.
+ * @returns the ended takeover.
+ * @throws EnvironmentViewError `VIEW_NO_TAKEOVER` when no takeover is in progress.
+ */
+returnControl(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord>
+
+/**
+ * Wait while a human controls the Session's environment. Used by the tool gate; callable by any Host code that must not
+ * act on the environment during a takeover.
+ * @param sessionId - Session to wait on.
+ * @param signal - stops this caller waiting.
+ * @returns resolution once no takeover is in progress for the Session.
+ */
+async waitForReturn(sessionId: SessionId, signal: AbortSignal): Promise<void>
+```
+
+Types: [Agent](core.zh.md) · [SessionId](core.zh.md)
+
+Source: [`packages/experimental/client-ui-environment-view/src/takeover.ts`](../../packages/experimental/client-ui-environment-view/src/takeover.ts)
+
+<a id="ctxenvironmentview--environmentviewcontroller"></a>
+
+### `ctx.environmentView` — `EnvironmentViewController`
+
+Typed Remote control of the environment view; it also owns the EnvironmentTakeover service.
+
+```ts cordis-catalog
+/**
+ * Read what the Environment tab shows: the bound environment and any takeover.
+ * @param agent - Session owner supplied by the Gateway.
+ * @param signal - cancels the read.
+ * @returns the environment facts and the takeover in progress; `environment` is `null` in the Host world.
+ */
+@Remote status(agent: Agent, signal: AbortSignal): EnvironmentViewStatus
+
+/**
+ * Give the Session's environment to the human; the Agent's later tool calls wait until control returns.
+ * @param agent - Session owner supplied by the Gateway.
+ * @param surface - the surface the human takes over.
+ * @param signal - cancels the call before it changes anything.
+ * @returns the takeover that started.
+ */
+@Remote startTakeover(agent: Agent, surface: ViewSurface, signal: AbortSignal): TakeoverView
+
+/**
+ * Hand control back to the Agent.
+ * @param agent - Session owner supplied by the Gateway.
+ * @param signal - cancels this caller's wait; the return itself still completes.
+ * @returns resolution once the return is logged and the Agent's paused tool calls are released.
+ */
+@Remote async returnTakeover(agent: Agent, signal: AbortSignal): Promise<void>
+
+/**
+ * Attach one surface of the Session's environment to a stream: screen frames and takeover changes flow down, and the
+ * human's input flows up. The Host applies browser input only while the human has taken the browser over.
+ * @param agent - Session owner supplied by the Gateway.
+ * @param surface - the surface to show.
+ * @param signal - physical Remote stream cancellation; the environment keeps running.
+ * @returns the ready frame, then screen and takeover frames until the stream ends.
+ */
+@Remote({ mode: 'stream' }) attach(agent: Agent, surface: ViewSurface, signal: AbortSignal): RemoteStream<ViewFrame, ViewInput>
+```
+
+Types: [Agent](core.zh.md) · [RemoteStream](typert.zh.md)
+
+Source: [`packages/experimental/client-ui-environment-view/src/index.ts`](../../packages/experimental/client-ui-environment-view/src/index.ts)
+
 <a id="egress-events"></a>
 
 ### `egress/*` events
@@ -693,4 +801,24 @@ Ask composed answerers whether a snapshot restore may replace an environment's s
 ```
 
 Source: [`packages/experimental/environment/src/host-types.ts`](../../packages/experimental/environment/src/host-types.ts)
+
+<a id="environmenttakeover--emit"></a>
+
+#### `environment/takeover` — emit
+
+A Session committed `environment/takeover` to its durable log.
+
+```ts cordis-catalog
+/**
+ * A Session committed `environment/takeover` to its durable log.
+ * @mode emit
+ * @param sessionId - the Session whose environment changed hands.
+ * @param data - the logged takeover record.
+ */
+'environment/takeover'(sessionId: SessionId, data: EnvironmentTakeoverData): void
+```
+
+Types: [SessionId](core.zh.md)
+
+Source: [`packages/experimental/client-ui-environment-view/src/session-events.ts`](../../packages/experimental/client-ui-environment-view/src/session-events.ts)
 <!-- END GENERATED cordis-surface -->

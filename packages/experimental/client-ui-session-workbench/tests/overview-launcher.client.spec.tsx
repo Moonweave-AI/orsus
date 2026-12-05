@@ -149,6 +149,10 @@ describe('OverviewLauncher', () => {
     expect(document.querySelector('[data-workbench-overview-panel]')).toBeNull()
 
     act(() => { fireEvent.click(trigger) })
+    act(() => { fireEvent.click(document.querySelector<HTMLButtonElement>('[data-workbench-overview-item="environment"]')!) })
+    expect(openWorkbenchTab).toHaveBeenCalledWith('environment')
+
+    act(() => { fireEvent.click(trigger) })
     expect(document.querySelector('[data-workbench-overview-panel]')).not.toBeNull()
     act(() => { fireEvent.keyDown(document, { key: 'Escape' }) })
     expect(document.querySelector('[data-workbench-overview-panel]')).toBeNull()

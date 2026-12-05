@@ -1,0 +1,24 @@
+/** Failures of the environment view and takeover. @module */
+
+/** Stable failure classes; messages carry no Host paths or credentials. */
+export type EnvironmentViewErrorCode =
+  | 'VIEW_NOT_BOUND'
+  | 'VIEW_UNSUPPORTED'
+  | 'VIEW_SURFACE_UNAVAILABLE'
+  | 'VIEW_TAKEOVER_ACTIVE'
+  | 'VIEW_NO_TAKEOVER'
+  | 'VIEW_CONNECT'
+  | 'VIEW_CLOSED'
+
+/** A view or takeover request that cannot be served. */
+export class EnvironmentViewError extends Error {
+  /**
+   * @param message - actionable description without Host paths.
+   * @param code - stable failure class.
+   * @param options - underlying cause.
+   */
+  constructor(message: string, readonly code: EnvironmentViewErrorCode, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'EnvironmentViewError'
+  }
+}

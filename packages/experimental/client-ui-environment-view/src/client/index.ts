@@ -1,0 +1,19 @@
+/** Browser entry of the Environment tab: live browser or desktop view of the Session's environment with takeover. */
+import type { Context } from '@moonweaveai/cordis'
+import remote from '@moonweaveai/dsh-experimental-client-ui-environment-view/remote'
+import { mountEnvironmentView } from './mount.ts'
+
+export { inject, ENVIRONMENT_KIND, ENVIRONMENT_ID, type EnvironmentViewOpener } from './mount.ts'
+export type { EnvironmentViewKey } from './locales.ts'
+export type { EnvironmentTabInjected, EnvironmentTabProps } from './EnvironmentTab.tsx'
+
+declare module '@moonweaveai/dsh-client-ui-slots' {
+  interface LocaleNamespaceMap { environmentView: import('./locales.ts').EnvironmentViewKey }
+}
+
+/**
+ * Mount the Environment tab and its Remote methods.
+ * @param ctx - browser plugin context.
+ * @returns disposer withdrawing the tab and the Remote.
+ */
+export async function apply(ctx: Context): Promise<() => Promise<void>> { return await mountEnvironmentView(ctx, remote) }
