@@ -93,7 +93,7 @@ kind: "package-reference"
 
 **批次。** OpenAI 每次请求最多返回 10 张图像，Imagen 最多 4 张；更大的数量会拆成多次请求。Gemini 和 BFL 每张图像一次请求。
 
-**BFL 任务。** 提交后，`pollTimeoutMs` 限制轮询、重试与获取结果记录的总耗时。轮询和结果记录请求仅发往配置的源。直连 BFL 官方端点时，也允许使用 BFL 官方 API 的其他源。签名图像仅通过标准端口上的 HTTPS 从对应路由的交付主机下载（`delivery[-region].bfl.ai`，或 `fal.media` 及其子域名）。下载不携带 API 密钥。
+**BFL 任务。** 提交后，`pollTimeoutMs` 限制轮询、重试与获取结果记录的总耗时。轮询和结果记录请求仅发往配置的源。直连 BFL 官方端点时，也允许使用 BFL 官方 API 的其他源。签名图像仅通过标准端口上的 HTTPS 从对应路由的交付主机下载（直连 BFL 时为 `delivery.bfl.ai`、`delivery.<region>.bfl.ai` 或 `delivery-<region>.bfl.ai`，经由 fal 时为 `fal.media` 及其子域名）。下载不携带 API 密钥。
 
 **价格。** 目录中的价格是对提供方标价的估计。计费按 media 服务定义的单位进行；实际价格不同时（例如更换 `imageQuality`）请设置 `priceMicros`。
 
