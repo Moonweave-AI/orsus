@@ -21,7 +21,7 @@ export interface ApprovalCardProps {
   readonly onAllow: (scope: AllowScope) => void
   /** Deny the request. */
   readonly onDeny: () => void
-  /** Exact-change cards of sensitive calls; absent, the raw arguments show. */
+  /** Cards of sensitive calls, each with its complete arguments; absent, the raw arguments show. */
   readonly cards?: ApprovalCards | undefined
 }
 
@@ -62,7 +62,9 @@ export function ApprovalCard({ item, agent, t, busy, globalKeys = true, onAllow,
   if (item.risk?.note !== undefined && item.risk.note !== '') rows.push([t('riskNote'), item.risk.note])
   const scopes = scopesOf(item)
   const call = item.toolCall
-  const card = cards === undefined || call === undefined ? undefined : approvalCardOf(call.toolName, call.arguments)
+  const card = cards === undefined || call === undefined
+    ? undefined
+    : approvalCardOf(call.toolName, call.arguments, { generic: call.freshApproval === true })
   const takeover = cards?.onOpenTakeover
   return (
     <div className={css.apv} data-risk={risk === 'low' ? undefined : risk} role="group" aria-label={item.title}>
