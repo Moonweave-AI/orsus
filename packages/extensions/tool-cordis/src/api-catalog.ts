@@ -4219,7 +4219,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'mcpApps',
     summary: 'Stores MCP Apps documents from MCP tool results and runs the tool calls an app requests.',
-    description: 'Stores MCP Apps documents from MCP tool results and runs the tool calls an app requests. An app can call only tools its own MCP server supplied and its Session\'s Agent can see; the Session\'s approval policy decides every call exactly as for a model-issued call.',
+    description: 'Stores MCP Apps documents from MCP tool results and runs the tool calls an app requests. An app can call only tools its own MCP server supplied and its Session\'s Agent can see; the Session\'s approval policy decides every call as for a model-issued call. Every forwarded call carries `origin: \'mcp-app\'`, so `taint` (when loaded) asks a human before each sink or non-read call whatever the Session\'s taint level is.',
     methods: [
       {
         signature: '@Remote async resource(request: McpAppResourceRequest, signal: AbortSignal): Promise<McpAppResourceView>',
@@ -21950,11 +21950,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolExecutionInput',
-    declaration: 'export interface ToolExecutionInput {\n    readonly callId: ToolCallId;\n    readonly rootCallId?: ToolCallId;\n    readonly name: string;\n    readonly schema?: ToolSchema;\n    readonly arguments: unknown;\n    readonly agent?: Agent;\n    readonly parent?: ToolExecutionToken;\n    readonly signal: AbortSignal;\n}',
+    declaration: 'export interface ToolExecutionInput {\n    readonly callId: ToolCallId;\n    readonly rootCallId?: ToolCallId;\n    readonly name: string;\n    readonly origin?: ToolExecutionOrigin;\n    readonly schema?: ToolSchema;\n    readonly arguments: unknown;\n    readonly agent?: Agent;\n    readonly parent?: ToolExecutionToken;\n    readonly signal: AbortSignal;\n}',
   },
   {
     name: 'ToolExecutionMode',
     declaration: 'export type ToolExecutionMode = {\n    kind: \'parallel\';\n} | {\n    kind: \'exclusive\';\n};',
+  },
+  {
+    name: 'ToolExecutionOrigin',
+    declaration: 'export type ToolExecutionOrigin = \'mcp-app\';',
   },
   {
     name: 'ToolExecutionResult',

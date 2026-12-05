@@ -2027,6 +2027,26 @@ describe('the run_code dispatch bridge', () => {
     expect(calls).toEqual([])
   })
 
+  it('carries the origin of a run_code call to its sub-dispatches', async () => {
+    const { ctx, runtime } = await setup({ mode: 'ptc' })
+    registerEcho(ctx)
+    const origins: unknown[] = []
+    ctx.on('tools/pre-execute', (exec, next) => {
+      if (exec.name === 'echo') origins.push(exec.origin)
+      return next()
+    })
+    runtime.behavior = async (request) => {
+      await request.bindings[0]!.functions.echo!({ value: 'x' })
+      return { logs: [], value: 'done' }
+    }
+    await ctx.tools.execute({
+      signal: testToolSignal, callId: ToolCallId('call-origin'), name: RUN_CODE_NAME, origin: 'mcp-app',
+      arguments: { code: 'program', description: 'Run the test program' },
+    })
+    await runCode(ctx, 'program')
+    expect(origins).toEqual(['mcp-app', undefined])
+  })
+
   it('a tool/ptc-dispatch event never derives a model message', () => {
     const session = Session.create(SessionId('ptc-derive'))
     session.append('user/message', createUserMessage({

@@ -114,7 +114,7 @@ interface McpResourceProvider {
 
 内嵌 `ui://` 资源且媒体类型为 `text/html;profile=mcp-app` 的 MCP 工具结果携带一个交互式应用。实验性的 [MCP 应用宿主](../../packages/experimental/mcp-apps-host/README.zh.md)通过 `ctx.attachments` 保存每个文档，将其记录为可忽略的 `mcp-apps/resource` 会话事件，聊天界面在接收它的轮次末尾以沙盒框架渲染。仅读取内嵌资源，不读取工具 `_meta.ui.resourceUri` 和 `resource_link` 间接引用。
 
-应用的 `tools/call` 请求作为 Remote 调用到达宿主，并通过 `ctx.tools.execute` 以会话的 Agent 身份运行，因此审批、钩子和策略与模型发起的调用一致。工具必须对该 Agent 可见且由应用自己的 MCP 服务器提供；其他请求以类型化代码拒绝，每个结果都记录为不含参数和结果的 `mcp-apps/call` 事件。
+应用的 `tools/call` 请求作为 Remote 调用到达宿主，并通过 `ctx.tools.execute` 以会话的 Agent 身份运行，因此审批、钩子和策略与模型发起的调用一致。转发的调用带有 `origin: 'mcp-app'`：挂载 taint 插件后，每次出口或非只读调用前都会询问人，即使已验证的消息清除了 Session 的污点，其结果也会降低 Session 的信任。工具必须对该 Agent 可见且由应用自己的 MCP 服务器提供；其他请求以类型化代码拒绝，每个结果都记录为不含参数和结果的 `mcp-apps/call` 事件。
 
 框架沙盒仅授予 `allow-scripts`，因此文档具有不透明来源，无法访问存储、Cookie、父页面、顶层窗口、弹窗、表单或模态框。内容安全策略拒绝网络、框架、base 和表单目标。聊天界面仅接受来自该框架自身窗口且来源为 `null` 的消息，应答 `ui/initialize`、`ping` 和 `tools/call`，并拒绝其他所有请求。
 
@@ -148,7 +148,7 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ### `ctx.mcpApps` — `McpAppsHost`
 
-Stores MCP Apps documents from MCP tool results and runs the tool calls an app requests. An app can call only tools its own MCP server supplied and its Session's Agent can see; the Session's approval policy decides every call exactly as for a model-issued call.
+Stores MCP Apps documents from MCP tool results and runs the tool calls an app requests. An app can call only tools its own MCP server supplied and its Session's Agent can see; the Session's approval policy decides every call as for a model-issued call. Every forwarded call carries `origin: 'mcp-app'`, so `taint` (when loaded) asks a human before each sink or non-read call whatever the Session's taint level is.
 
 ```ts cordis-catalog
 /**

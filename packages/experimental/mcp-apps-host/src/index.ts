@@ -110,7 +110,8 @@ declare module '@moonweaveai/cordis' {
 /**
  * Stores MCP Apps documents from MCP tool results and runs the tool calls an app requests.
  * An app can call only tools its own MCP server supplied and its Session's Agent can see; the Session's
- * approval policy decides every call exactly as for a model-issued call.
+ * approval policy decides every call as for a model-issued call. Every forwarded call carries `origin: 'mcp-app'`,
+ * so `taint` (when loaded) asks a human before each sink or non-read call whatever the Session's taint level is.
  */
 export default class McpAppsHost extends TypertRemoteService {
   static inject = ['tools', 'attachments', 'typert', 'sessionController', 'sessionProjections', 'agents']
@@ -203,7 +204,7 @@ export default class McpAppsHost extends TypertRemoteService {
     if (definition === undefined) return refuse('tool-unavailable', `The Session has no tool named ${name}`)
     if (definition.mcpServer !== record.server) return refuse('foreign-server', 'The tool belongs to a different MCP server')
     const outcome = await this.ctx.tools.execute({
-      callId: forwarded, name, arguments: parsed.data.arguments, agent, signal,
+      callId: forwarded, name, arguments: parsed.data.arguments, agent, signal, origin: 'mcp-app',
     })
     signal.throwIfAborted()
     const result = this.toCallToolResult(outcome)

@@ -258,6 +258,17 @@ describe('forwarded tool calls', () => {
     expect(events(t.agent, 'mcp-apps/call').at(-1)).toMatchObject({ outcome: 'error' })
   })
 
+  it('marks the forwarded call as app-originated for policy listeners', async () => {
+    const t = await withApp()
+    const origins: unknown[] = []
+    t.ctx.on('tools/pre-execute', (exec, next) => {
+      if (exec.name === 'mcp__demo__echo') origins.push(exec.origin)
+      return next()
+    })
+    await t.call('mcp__demo__echo')
+    expect(origins).toEqual(['mcp-app'])
+  })
+
   it('withholds a result larger than the configured bound', async () => {
     const t = await fixture({ maxCallResultBytes: 40 })
     t.ctx.tools.register(mcpTool(t.ctx, 'demo', 'render', () => appResult('<p/>')))

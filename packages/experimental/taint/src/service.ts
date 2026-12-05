@@ -113,15 +113,25 @@ function recalledLevel(value: unknown): TaintLevel {
 interface SinkDecision {
   readonly sink: SinkClass
   readonly policy: Exclude<SinkPolicy, 'allow'>
-  readonly cause: TaintCause
+  readonly cause: DecisionCause
 }
 
-function causeText(cause: TaintCause): string {
-  return cause.kind === 'tool-result' ? `the result of '${cause.ref}'` : `a '${cause.ref}' message`
+/** Why a call is treated as untrusted: the Session's taint, or the call's own origin in server-controlled content. */
+type DecisionCause = TaintCause | { readonly kind: 'mcp-app' }
+
+/** The cause a call's own origin gives it, whatever the Session's taint level is. */
+function originCause(exec: ToolExecution): DecisionCause | undefined {
+  return exec.origin === 'mcp-app' ? { kind: 'mcp-app' } : undefined
 }
 
-function causeTextZh(cause: TaintCause): string {
-  return cause.kind === 'tool-result' ? `「${cause.ref}」的结果` : `「${cause.ref}」消息`
+function causeText(cause: DecisionCause): string {
+  if (cause.kind === 'mcp-app') return 'an MCP App, whose document and requests come from its MCP server'
+  return cause.kind === 'tool-result' ? `the result of '${cause.ref}'` : `an unverified '${cause.ref}' message`
+}
+
+function causeTextZh(cause: DecisionCause): string {
+  if (cause.kind === 'mcp-app') return 'MCP 应用（其文档与请求来自对应的 MCP 服务器）'
+  return cause.kind === 'tool-result' ? `「${cause.ref}」的结果` : `未验证的「${cause.ref}」消息`
 }
 
 /** Provider of `ctx.taint`. Extends Cordis `Service` so classifier and labeler registrations dispose with the caller's fiber. */
@@ -190,7 +200,7 @@ export class TaintServiceImpl extends Service implements TaintService {
   /** @inheritdoc */
   verdictOf(exec: ToolExecution): SinkVerdict {
     const agent = exec.agent
-    if (agent === undefined || !this.isTainted(agent.session)) return PASS
+    if (agent === undefined || (!this.isTainted(agent.session) && originCause(exec) === undefined)) return PASS
     const sink = this.sinkOf(exec, agent)
     return sink === undefined ? PASS : { kind: 'sink', sink, policy: this.spec.sinks[sink] }
   }
@@ -228,10 +238,12 @@ export class TaintServiceImpl extends Service implements TaintService {
     const agent = exec.agent
     if (agent === undefined) return undefined
     const state = this.stateOf(agent.session)
-    if (state.level !== 'untrusted') return undefined
+    // A call an MCP App asked for is server-controlled content, so it needs the decision under any Session level.
+    const cause: DecisionCause | undefined = originCause(exec) ?? (state.level === 'untrusted' ? state.cause : undefined)
+    if (cause === undefined) return undefined
     const verdict = this.verdictOf(exec)
     if (verdict.kind === 'pass' || verdict.policy === 'allow') return undefined
-    return { sink: verdict.sink, policy: verdict.policy, cause: state.cause }
+    return { sink: verdict.sink, policy: verdict.policy, cause }
   }
 
   /**
@@ -270,14 +282,14 @@ export class TaintServiceImpl extends Service implements TaintService {
     if (agent === undefined) return next()
     this.flushPendingSelfSummaryTaint(agent.session)
     const state = this.stateOf(agent.session)
-    this.callLabels.set(exec, state.level)
+    this.callLabels.set(exec, originCause(exec) === undefined ? state.level : 'untrusted')
     // A lease taken since the last event is marked before this call can use it.
     if (state.level === 'untrusted') this.syncEgress(agent.session)
     const decision = this.decide(exec)
     if (decision === undefined) return next()
     if (decision.policy === 'refuse') {
       const reason = `Not executed: '${exec.name}' (${decision.sink}) cannot run while this turn carries untrusted input from `
-        + `${causeText(decision.cause)}. Ask the user to send a new message before retrying.`
+        + `${causeText(decision.cause)}.${decision.cause.kind === 'mcp-app' ? '' : ' Ask the user to send a new message before retrying.'}`
       return { kind: 'deny', reason, info: { name: TAINT_DENIAL_NAME, code: TAINT_SINK_REFUSED, reason } }
     }
     const downstream = await next()
