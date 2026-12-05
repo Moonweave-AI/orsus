@@ -1,0 +1,78 @@
+/**
+ * Typed structured errors of `@moonweaveai/dsh-experimental-research-loop`, including `CUTOFF_VIOLATION`.
+ * @module @moonweaveai/dsh-experimental-research-loop/errors
+ */
+
+import { HarnessError } from '@moonweaveai/dsh-llm'
+import type { CampaignId, CampaignNodeId, CheckpointId, PathFingerprint } from './ids.ts'
+
+/** Machine-readable failure codes thrown by `ctx.researchLoop`, cutoff hooks, and the `campaign` tool. */
+export type ResearchLoopErrorCode =
+  | 'RESEARCH_LOOP_CONFIG_INVALID'
+  | 'RESEARCH_LOOP_INPUT_INVALID'
+  | 'RESEARCH_LOOP_CLOSED'
+  | 'RESEARCH_LOOP_CAMPAIGN_NOT_FOUND'
+  | 'RESEARCH_LOOP_NODE_NOT_FOUND'
+  | 'RESEARCH_LOOP_CHECKPOINT_NOT_FOUND'
+  | 'RESEARCH_LOOP_CHECKPOINT_ALREADY_DECIDED'
+  | 'RESEARCH_LOOP_INVALID_TRANSITION'
+  | 'RESEARCH_LOOP_EXCLUDED_PATH'
+  | 'RESEARCH_LOOP_EXPERIMENT_KINDS_MISSING'
+  | 'RESEARCH_LOOP_LIMIT_EXCEEDED'
+  | 'RESEARCH_LOOP_TOOL_NO_AGENT'
+  | 'CUTOFF_VIOLATION'
+
+/** Optional structured details carried by {@link ResearchLoopError}. */
+export interface ResearchLoopErrorDetails {
+  /** Related campaign id, when known. */
+  readonly campaignId?: CampaignId | undefined
+  /** Related node id, when known. */
+  readonly nodeId?: CampaignNodeId | undefined
+  /** Related checkpoint id, when known. */
+  readonly checkpointId?: CheckpointId | undefined
+  /** Excluded path fingerprint that caused rejection. */
+  readonly pathKey?: PathFingerprint | undefined
+  /** Active `YYYY-MM-DD` cutoff when a point-in-time violation occurred. */
+  readonly cutoff?: string | undefined
+  /** Violating date or URL reported by a cutoff check. */
+  readonly offendingSource?: string | undefined
+  /** Tool name that triggered a cutoff refusal. */
+  readonly toolName?: string | undefined
+  /** Underlying error cause. */
+  readonly cause?: unknown
+}
+
+/** Structured error raised by the research-loop service, cutoff hooks, and `campaign` tool. */
+export class ResearchLoopError extends HarnessError {
+  /** Related campaign id, when known. */
+  readonly campaignId?: CampaignId | undefined
+  /** Related node id, when known. */
+  readonly nodeId?: CampaignNodeId | undefined
+  /** Related checkpoint id, when known. */
+  readonly checkpointId?: CheckpointId | undefined
+  /** Excluded path fingerprint that caused rejection. */
+  readonly pathKey?: PathFingerprint | undefined
+  /** Active `YYYY-MM-DD` cutoff when a point-in-time violation occurred. */
+  readonly cutoff?: string | undefined
+  /** Violating date or URL reported by a cutoff check. */
+  readonly offendingSource?: string | undefined
+  /** Tool name that triggered a cutoff refusal. */
+  readonly toolName?: string | undefined
+
+  /**
+   * @param message - actionable human-readable failure message.
+   * @param code - stable machine-readable code.
+   * @param details - optional structured identifiers and cause.
+   */
+  constructor(message: string, code: ResearchLoopErrorCode, details: ResearchLoopErrorDetails = {}) {
+    super(message, code, { cause: details.cause })
+    this.name = 'ResearchLoopError'
+    this.campaignId = details.campaignId
+    this.nodeId = details.nodeId
+    this.checkpointId = details.checkpointId
+    this.pathKey = details.pathKey
+    this.cutoff = details.cutoff
+    this.offendingSource = details.offendingSource
+    this.toolName = details.toolName
+  }
+}
