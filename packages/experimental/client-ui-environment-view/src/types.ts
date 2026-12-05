@@ -15,6 +15,9 @@ export type ViewSurface = (typeof VIEW_SURFACES)[number]
 /** Identifies one takeover from its start until its return. */
 export type TakeoverId = Branded<'TakeoverId'>
 
+/** Identifies one attached view stream until it ends. */
+export type ViewId = Branded<'EnvironmentViewId'>
+
 /** A takeover in progress, as the Client sees it. */
 export interface TakeoverView {
   /** Identity of the takeover. */
@@ -53,12 +56,18 @@ export type ViewFrame =
     readonly type: 'ready'
     /** Surface the stream shows. */
     readonly surface: ViewSurface
+    /** This attached stream's id, used to request control. */
+    readonly viewId: ViewId | null
+    /** Whether this stream is accepting human input. */
+    readonly controlling: boolean
     /** Takeover in progress when the stream opened. */
     readonly takeover: TakeoverView | null
   }
   | {
     /** The takeover state changed. */
     readonly type: 'takeover'
+    /** Whether this stream is accepting human input. */
+    readonly controlling: boolean
     /** Takeover now in progress; `null` after the return. */
     readonly takeover: TakeoverView | null
   }
@@ -169,6 +178,8 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'environmentView/limit': { readonly limit: number }
     /** The view cannot be served now; the message says why without Host paths. */
     'environmentView/unavailable': Record<string, never>
+    /** A takeover transition could not be saved to the Session. */
+    'environmentView/log-failed': Record<string, never>
     /** The Client sent input outside the accepted ranges. */
     'environmentView/invalid-input': Record<string, never>
   }

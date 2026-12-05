@@ -9,6 +9,8 @@ export type EnvironmentViewErrorCode =
   | 'VIEW_NO_TAKEOVER'
   | 'VIEW_CONNECT'
   | 'VIEW_CLOSED'
+  | 'VIEW_INVALID_INPUT'
+  | 'VIEW_LOG_FAILED'
 
 /** A view or takeover request that cannot be served. */
 export class EnvironmentViewError extends Error {

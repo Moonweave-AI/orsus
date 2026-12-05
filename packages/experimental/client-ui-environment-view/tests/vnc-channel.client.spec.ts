@@ -4,23 +4,24 @@ import { describe, expect, it, vi } from 'vitest'
 import { PipeChannel } from '../src/client/vnc-channel.ts'
 import type { VncPipe } from '../src/client/model.ts'
 
-function pipeOf() {
+function pipeOf(greeting?: Uint8Array) {
   let listener: ((bytes: Uint8Array) => void) | undefined
   const stop = vi.fn()
   const send = vi.fn<(bytes: Uint8Array) => void>()
-  const pipe: VncPipe = { onBytes: (next) => { listener = next; return stop }, send }
+  const pipe: VncPipe = { onBytes: (next) => { listener = next; if (greeting !== undefined) next(greeting); return stop }, send }
   return { pipe, send, stop, deliver: (bytes: Uint8Array) => { listener?.(bytes) } }
 }
 
 describe('PipeChannel', () => {
-  it('delivers server bytes as array buffers and stays quiet without a message handler', () => {
-    const fake = pipeOf()
+  it('replays the early RFB greeting after noVNC installs its handler', async () => {
+    const fake = pipeOf(new Uint8Array([1]))
     const channel = new PipeChannel(fake.pipe)
-    fake.deliver(new Uint8Array([1]))
     const onmessage = vi.fn<(event: { readonly data: ArrayBuffer }) => void>()
     channel.onmessage = onmessage
+    expect(onmessage).not.toHaveBeenCalled()
+    await Promise.resolve()
     fake.deliver(new Uint8Array([4, 5]))
-    expect(new Uint8Array(onmessage.mock.calls[0]?.[0].data ?? new ArrayBuffer(0))).toEqual(new Uint8Array([4, 5]))
+    expect(onmessage.mock.calls.map(([event]) => [...new Uint8Array(event.data)])).toEqual([[1], [4, 5]])
     expect(channel).toMatchObject({ readyState: 'open', binaryType: 'arraybuffer' })
   })
 
@@ -33,11 +34,13 @@ describe('PipeChannel', () => {
     expect(fake.send.mock.calls.map(call => [...call[0]])).toEqual([[7, 8], [9]])
   })
 
-  it('closes once: stops listening and reports the close', () => {
+  it('closes once: stops listening and reports the close', async () => {
     const fake = pipeOf()
     const channel = new PipeChannel(fake.pipe)
     const onclose = vi.fn()
     channel.onclose = onclose
+    channel.onmessage = vi.fn()
+    await Promise.resolve()
     channel.close()
     channel.close()
     expect(fake.stop).toHaveBeenCalledOnce()

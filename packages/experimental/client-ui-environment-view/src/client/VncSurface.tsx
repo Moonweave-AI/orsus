@@ -18,22 +18,32 @@ export interface VncViewer {
  * Start a viewer over a channel.
  * @param target - element the viewer draws into.
  * @param channel - raw byte channel to the VNC server.
+ * @param onReady - reports completion of the RFB handshake.
+ * @param onFailed - reports a viewer protocol failure.
  * @returns the running viewer.
  */
-export type VncViewerFactory = (target: HTMLElement, channel: RfbChannel) => Promise<VncViewer>
+export type VncViewerFactory = (
+  target: HTMLElement, channel: RfbChannel, onReady: () => void, onFailed: () => void,
+) => Promise<VncViewer>
 
 /**
  * Load noVNC on first use and start a scaled viewer.
  * @param target - element the viewer draws into.
  * @param channel - raw byte channel to the VNC server.
+ * @param onReady - reports completion of the RFB handshake.
+ * @param onFailed - reports a viewer protocol failure.
  * @returns the running viewer, view-only.
  */
-export const loadNoVnc: VncViewerFactory = async (target, channel) => {
+export const loadNoVnc: VncViewerFactory = async (target, channel, onReady, onFailed) => {
   const { default: RFB } = await import('@novnc/novnc/lib/rfb.js')
   const viewer = new RFB(target, channel)
   viewer.scaleViewport = true
   viewer.focusOnClick = true
   viewer.viewOnly = true
+  viewer.addEventListener('connect', onReady)
+  viewer.addEventListener('disconnect', onFailed)
+  viewer.addEventListener('securityfailure', onFailed)
+  viewer.addEventListener('credentialsrequired', onFailed)
   return viewer
 }
 
@@ -47,7 +57,9 @@ export interface VncSurfaceProps {
   readonly controlling: boolean
   /** Starts the viewer; tests pass a fake. */
   readonly createViewer?: VncViewerFactory | undefined
-  /** Report that the viewer failed to start. */
+  /** Report that the viewer completed the RFB handshake. */
+  readonly onReady?: (() => void) | undefined
+  /** Report that the viewer failed to start or disconnected. */
   readonly onFailed: () => void
 }
 
@@ -56,12 +68,14 @@ export interface VncSurfaceProps {
  * @param props - pipe, label, control state, and the viewer factory.
  * @returns the viewer container.
  */
-export function VncSurface({ pipe, label, controlling, createViewer = loadNoVnc, onFailed }: VncSurfaceProps): ReactNode {
+export function VncSurface({ pipe, label, controlling, createViewer = loadNoVnc, onReady, onFailed }: VncSurfaceProps): ReactNode {
   const target = useRef<HTMLDivElement>(null)
   const viewer = useRef<VncViewer | undefined>(undefined)
   const wantControl = useRef(controlling)
   wantControl.current = controlling
   // Callers pass a new closure each render; the viewer restarts only for a new pipe or factory.
+  const ready = useRef(onReady)
+  ready.current = onReady
   const failed = useRef(onFailed)
   failed.current = onFailed
 
@@ -71,11 +85,13 @@ export function VncSurface({ pipe, label, controlling, createViewer = loadNoVnc,
     if (element === null) return
     const channel = new PipeChannel(pipe)
     let stopped = false
-    createViewer(element, channel).then((started) => {
+    const reportReady = (): void => { if (!stopped) ready.current?.() }
+    const reportFailed = (): void => { if (!stopped) failed.current() }
+    createViewer(element, channel, reportReady, reportFailed).then((started) => {
       if (stopped) { started.disconnect(); return }
       started.viewOnly = !wantControl.current
       viewer.current = started
-    }, () => { if (!stopped) failed.current() })
+    }, reportFailed)
     return () => {
       stopped = true
       viewer.current?.disconnect()

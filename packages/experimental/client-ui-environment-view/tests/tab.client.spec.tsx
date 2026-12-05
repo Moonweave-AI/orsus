@@ -2,13 +2,13 @@
 /** The Environment tab: empty, loading, error, and live states, the Take over toggle, and the narrow layout rules. */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { EnvironmentTab, type EnvironmentTabProps } from '../src/client/EnvironmentTab.tsx'
 import { EnvironmentViewModel } from '../src/client/model.ts'
 import { en } from '../src/client/locales.ts'
-import { failure, FakeRemote, ok, SESSION, takeoverOf } from './support/client-fakes.client.ts'
+import { failure, FakeRemote, ok, SESSION, takeoverOf, VIEW } from './support/client-fakes.client.ts'
 
 afterEach(cleanup)
 
@@ -41,6 +41,14 @@ describe('EnvironmentTab states', () => {
     await view.findByText(en['noDisplay.title'])
   })
 
+  it('can retry Return control after the old environment has detached', async () => {
+    const { view, remote } = mount(remote => remote.status.mockResolvedValue(ok({ environment: null, takeover: takeoverOf() })))
+    remote.returnTakeover.mockResolvedValue(ok(undefined))
+    fireEvent.click(await view.findByRole('button', { name: en['action.return'] }))
+    await waitFor(() => { expect(view.queryByRole('button', { name: en['action.return'] })).toBeNull() })
+    expect(remote.returnTakeover).toHaveBeenCalledOnce()
+  })
+
   it('shows a read failure with a retry that reads again', async () => {
     const { view, remote } = mount(remote => remote.status.mockResolvedValueOnce(failure('environmentView/unavailable')))
     await view.findByText(en['error.status'])
@@ -57,7 +65,7 @@ describe('EnvironmentTab live view', () => {
     expect(view.getByRole('tab', { name: en['surface.browser'] }).getAttribute('aria-selected')).toBe('true')
     expect(view.getByText(en['control.agent'])).toBeTruthy()
     expect(view.getByText(en['connection.connecting'])).toBeTruthy()
-    act(() => { remote.handle.emit({ type: 'ready', surface: 'browser', takeover: null }) })
+    act(() => { remote.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover: null, controlling: false }) })
     await view.findByText(en['connection.waiting'])
     act(() => { remote.handle.emit({ type: 'frame', data: 'IMG', width: 10, height: 10 }) })
     await waitFor(() => { expect(view.container.querySelector('img')?.getAttribute('src')).toContain('IMG') })
@@ -80,6 +88,9 @@ describe('EnvironmentTab live view', () => {
 
   it('toggles control with aria-pressed, says the agent waits, and returns control', async () => {
     const { view, remote, model } = mount()
+    await view.findByText(en['connection.connecting'])
+    act(() => { remote.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover: null, controlling: false }) })
+    await view.findByText(en['connection.waiting'])
     const take = await view.findByRole('button', { name: en['action.takeover'] })
     expect(take.getAttribute('aria-pressed')).toBe('false')
     fireEvent.click(take)
@@ -97,9 +108,9 @@ describe('EnvironmentTab live view', () => {
   it('reflects a takeover started elsewhere and an input refusal', async () => {
     const { view, remote } = mount()
     await view.findByRole('button', { name: en['action.takeover'] })
-    act(() => { remote.handle.emit({ type: 'takeover', takeover: takeoverOf() }) })
-    await view.findByText(en['control.human'])
-    act(() => { remote.handle.emit({ type: 'takeover', takeover: null }) })
+    act(() => { remote.handle.emit({ type: 'takeover', takeover: takeoverOf(), controlling: false }) })
+    await view.findByText(en['control.paused'])
+    act(() => { remote.handle.emit({ type: 'takeover', takeover: null, controlling: false }) })
     await view.findByText(en['control.agent'])
     fireEvent.keyDown(view.getByRole('application'), { key: 'a', code: 'KeyA' })
     await view.findByText(en['notice.refused'])
@@ -107,6 +118,9 @@ describe('EnvironmentTab live view', () => {
 
   it('shows copy for each failed takeover', async () => {
     const { view, remote } = mount()
+    await view.findByText(en['connection.connecting'])
+    act(() => { remote.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover: null, controlling: false }) })
+    await view.findByText(en['connection.waiting'])
     const take = await view.findByRole('button', { name: en['action.takeover'] })
     remote.startTakeover.mockResolvedValueOnce(failure('environmentView/takeover-active'))
     fireEvent.click(take)
@@ -130,27 +144,52 @@ describe('EnvironmentTab live view', () => {
     expect(view.getByRole('button', { name: en['action.takeover'] }).hasAttribute('disabled')).toBe(true)
   })
 
+  it('starts a fresh viewer after desktop reconnect', async () => {
+    const remote = new FakeRemote()
+    remote.status.mockResolvedValue(ok(desktopOnly))
+    const model = new EnvironmentViewModel(SESSION, remote, 'desktop', () => {})
+    const createViewer = vi.fn<NonNullable<EnvironmentTabProps['createViewer']>>((_element, _channel, ready) => {
+      ready()
+      return Promise.resolve({ viewOnly: true, disconnect: vi.fn() })
+    })
+    const props = {
+      model, useView: bindSnapshotSelector(model.state), t: makeTranslate(en), sessionId: SESSION, createViewer,
+    } as EnvironmentTabProps
+    const view = render(<EnvironmentTab {...props} />)
+    await waitFor(() => { expect(createViewer).toHaveBeenCalledOnce() })
+    act(() => { model.reconnect() })
+    await waitFor(() => { expect(createViewer).toHaveBeenCalledTimes(2) })
+    expect(createViewer.mock.calls[0]?.[1]).not.toBe(createViewer.mock.calls[1]?.[1])
+    expect(view.getByRole('application', { name: en['screen.desktop'] })).toBeTruthy()
+  })
+
   it('shows a desktop whose viewer cannot start as failed and detaches the stream when the tab closes', async () => {
-    const { view, remote, model } = mount(remote => remote.status.mockResolvedValue(ok(desktopOnly)), 'desktop')
-    await view.findByRole('application', { name: en['screen.desktop'] })
-    view.unmount()
+    const { view, remote, model } = mount(remote => remote.status.mockResolvedValue(ok(desktopOnly)), 'desktop', true)
+    await view.findByText(en['connection.failed'])
     expect(remote.handle.disposed).toBe(1)
-    expect(model.state.getSnapshot().connection).toBe('connecting')
+    view.unmount()
+    expect(model.state.getSnapshot().vnc).toBeUndefined()
   })
 })
 
 describe('EnvironmentTab input', () => {
   it('forwards the human\'s keys to the Host once they took over', async () => {
     const { view, remote } = mount()
-    fireEvent.click(await view.findByRole('button', { name: en['action.takeover'] }))
+    await view.findByText(en['connection.connecting'])
+    act(() => { remote.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover: null, controlling: false }) })
+    await view.findByText(en['connection.waiting'])
+    fireEvent.click(view.getByRole('button', { name: en['action.takeover'] }))
     await view.findByRole('button', { name: en['action.return'] })
     fireEvent.keyDown(view.getByRole('application'), { key: 'a', code: 'KeyA' })
     expect(remote.handle.sent).toEqual([{ type: 'key', action: 'down', key: 'a', code: 'KeyA', modifiers: 0, text: 'a' }])
   })
 
-  it('reconnects when the desktop viewer cannot start', async () => {
-    const { remote } = mount(remote => remote.status.mockResolvedValue(ok(desktopOnly)), 'desktop', true)
-    await waitFor(() => { expect(remote.handles.length).toBeGreaterThan(1) })
+  it('offers a fresh connection when the desktop viewer cannot start', async () => {
+    const { view, remote } = mount(remote => remote.status.mockResolvedValue(ok(desktopOnly)), 'desktop', true)
+    const reconnect = await view.findByRole('button', { name: en['action.reconnect'] })
+    expect(remote.handles).toHaveLength(1)
+    fireEvent.click(reconnect)
+    expect(remote.handles).toHaveLength(2)
   })
 })
 

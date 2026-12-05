@@ -7,7 +7,7 @@
 import type { Duplex } from 'node:stream'
 import type { WorldOpener } from '@moonweaveai/dsh-experimental-browser-use-env'
 import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import { RelayTunnel } from '@moonweaveai/dsh-mcp-client/src/relay.ts'
+import { RelayTunnel } from '@moonweaveai/dsh-mcp-client'
 
 /** Address the VNC server listens on inside the environment; the server binds loopback only. */
 const LOOPBACK_HOST = '127.0.0.1'

@@ -64,6 +64,7 @@
   },
   "dependencies": {
     "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-subprocess-remote-helper": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@moonweaveai/dsh-util-crypto": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
@@ -85,6 +86,7 @@
     "@moonweaveai/dsh-client-ui-workspace": "workspace:*",
     "@moonweaveai/dsh-experimental-browser-use-env": "workspace:*",
     "@moonweaveai/dsh-experimental-environment": "workspace:*",
+    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-mcp-client": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-projection": "workspace:*",

@@ -1,9 +1,12 @@
 /** Takeover state: start and return seam, tool gate, timeout, release, and the logged events. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { brandString } from '@moonweaveai/dsh-brand'
 import { Context, type Events } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
-import { createFakeClock, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createFakeClock, type FakeClock, MemoryStorageMedia } from '@moonweaveai/dsh-agent-loop-testkit'
+import { bootAuditInbox } from '../../human-inbox/tests/audit-harness.ts'
 import { Config } from '../src/config.ts'
+import type { ViewId } from '../src/types.ts'
 import { EnvironmentTakeover, takeoverView } from '../src/takeover.ts'
 import type { ToolDispatchExecution, ToolExecutionResult } from '@moonweaveai/dsh-tools'
 import type { EnvironmentChangedData } from '@moonweaveai/dsh-experimental-environment'
@@ -62,7 +65,7 @@ describe('EnvironmentTakeover', () => {
     const off = service.onStart((started) => { seen.push(started.id) })
     const record = service.start(fake.agent, 'browser')
     expect(seen).toEqual([record.id])
-    expect(warn).toHaveBeenCalledWith('A takeover start listener failed.', { error: new Error('listener down') })
+    expect(warn).toHaveBeenCalledWith('A takeover start listener failed.')
     off()
     return service.returnControl(sid('s1'), 'human').then(() => {
       service.start(fake.agent, 'browser')
@@ -148,6 +151,43 @@ describe('EnvironmentTakeover', () => {
     expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', summary: 'second' })
   })
 
+  it('drains already accepted human input before summarizing and refuses any new input', async () => {
+    const viewId = brandString<ViewId>('viewer')
+    const id = sid('s1')
+    const dispatched = Promise.withResolvers<undefined>()
+    const summarize = vi.fn(() => 'input settled')
+    service.registerSummarizer(summarize)
+    service.start(fake.agent, 'browser', viewId)
+    const input = service.applyInput(id, viewId, () => dispatched.promise)
+    const returning = service.returnControl(id, 'human')
+    expect(service.inputAuthority(id, viewId)).toBeUndefined()
+    await expect(service.applyInput(id, viewId, () => Promise.reject(new Error('unexpected input')))).resolves.toBe(false)
+    expect(summarize).not.toHaveBeenCalled()
+    dispatched.resolve(undefined)
+    await expect(input).resolves.toBe(true)
+    await returning
+    expect(summarize).toHaveBeenCalledOnce()
+  })
+
+  it('stores takeover audit phases and summary in the mounted human inbox', async () => {
+    await ctx.fiber.dispose()
+    const inbox = await bootAuditInbox(new MemoryStorageMedia(), clock)
+    ctx = inbox.ctx
+    ctx.provide('environmentBindings', bindingsOf(places))
+    provideRequestContext(ctx)
+    service = new EnvironmentTakeover(ctx, Config({}), clock)
+    service.registerSummarizer(() => 'Opened the sign-in page.\nCreated sign-in.txt.')
+    const record = service.start(fake.agent, 'browser')
+    await service.returnControl(record.sessionId, 'human')
+    const stream = ctx.humanInbox.auditStream
+    if (stream === undefined) throw new Error('The human inbox audit stream did not mount.')
+    const entries = stream.read({ kind: 'environment-takeover', subject: 'env-a' })
+    expect(entries).toMatchObject([
+      { seq: 1, detail: { phase: 'started', takeoverId: record.id } },
+      { seq: 2, detail: { phase: 'ended', takeoverId: record.id }, summary: 'Opened the sign-in page. Created sign-in.txt.' },
+    ])
+  })
+
   it('omits the summary when no summarizer reports anything', async () => {
     service.registerSummarizer(() => undefined)
     service.start(fake.agent, 'browser')
@@ -177,13 +217,42 @@ describe('EnvironmentTakeover', () => {
     await vi.waitFor(() => { expect(service.current(sid('s1'))).toBeUndefined() })
   })
 
-  it('logs and survives a failing log write during a quiet return', async () => {
+  it('leaves the Agent running and starts no timer when the start append fails', async () => {
     const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
-    service.start(fake.agent, 'browser')
-    fakeOf<{ session: { append: unknown } }>(fake.agent).session.append = () => { throw new Error('disk full') }
-    ctx.emit('environment/changed', sid('s1'), CHANGED)
-    await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith('A takeover could not be recorded as returned.', expect.anything()) })
+    const saved = vi.spyOn(fake.agent.session, 'append').mockImplementationOnce(() => { throw new Error('disk full') })
+    expect(() => service.start(fake.agent, 'browser')).toThrow(expect.objectContaining({ code: 'VIEW_LOG_FAILED' }))
     expect(service.current(sid('s1'))).toBeUndefined()
+    await expect(execute('browser', fake.agent)).resolves.toBe(RAN)
+    await clock.advance(60 * 60_000)
+    expect(saved).toHaveBeenCalledTimes(1)
+    expect(warn).not.toHaveBeenCalled()
+    expect(service.start(fake.agent, 'browser')).toBeDefined()
+  })
+
+  it('keeps tools paused after a failed quiet return and releases them only after the same return is logged', async () => {
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+    const started = service.start(fake.agent, 'browser')
+    const summarized = vi.fn(() => 'observed work')
+    service.registerSummarizer(summarized)
+    const saved = vi.spyOn(fake.agent.session, 'append').mockImplementationOnce(() => { throw new Error('disk full') })
+    const ran = vi.fn()
+    const held = execute('browser', fake.agent).then(ran)
+    ctx.emit('environment/changed', sid('s1'), CHANGED)
+    await vi.waitFor(() => {
+      expect(warn).toHaveBeenCalledWith(
+        'A takeover could not be recorded as returned. Environment actions remain paused. Retry Return control.',
+        { sessionId: 's1' },
+      )
+    })
+    expect(service.current(sid('s1'))).toBe(started)
+    expect(ran).not.toHaveBeenCalled()
+    const failedRecord = saved.mock.calls[0]?.[1]
+    await service.returnControl(sid('s1'), 'human')
+    await held
+    expect(fake.appended.at(-1)?.data).toEqual(failedRecord)
+    expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', reason: 'released', summary: 'observed work' })
+    expect(summarized).toHaveBeenCalledOnce()
+    expect(ran).toHaveBeenCalledWith(RAN)
   })
 
   it('returns every takeover when the plugin stops and refuses new ones meanwhile', async () => {
@@ -201,7 +270,10 @@ describe('EnvironmentTakeover', () => {
     const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
     service.start(fake.agent, 'browser')
     fakeOf<{ session: { append: unknown } }>(fake.agent).session.append = () => { throw new Error('disk full') }
+    const waiting = execute('browser', fake.agent)
+    const refused = expect(waiting).rejects.toMatchObject({ code: 'VIEW_LOG_FAILED' })
     await ctx.fiber.dispose()
-    expect(warn).toHaveBeenCalledWith('A takeover could not be recorded as returned while the plugin stopped.', expect.anything())
+    await refused
+    expect(warn).toHaveBeenCalledWith('A takeover could not be recorded as returned while the plugin stopped.')
   })
 })

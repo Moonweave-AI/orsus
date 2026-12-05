@@ -24,6 +24,7 @@ vi.mock('@novnc/novnc/lib/rfb.js', () => ({
     focusOnClick = false
     constructor(public target: HTMLElement, public channel: RfbChannel) { rfb.instances.push(this) }
     disconnect(): void {}
+    addEventListener(): void {}
   },
 }))
 
@@ -178,7 +179,7 @@ describe('VncSurface', () => {
   it('loads noVNC lazily as a scaled, view-only viewer', async () => {
     const target = document.createElement('div')
     const channel = new (await import('../src/client/vnc-channel.ts')).PipeChannel(pipeOf())
-    const viewer = await loadNoVnc(target, channel)
+    const viewer = await loadNoVnc(target, channel, vi.fn(), vi.fn())
     expect(rfb.instances[0]).toMatchObject({ target, channel, viewOnly: true, scaleViewport: true, focusOnClick: true })
     expect(viewer.viewOnly).toBe(true)
   })

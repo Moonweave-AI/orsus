@@ -36,6 +36,17 @@ export class FrameMailbox {
   }
 
   /**
+   * Drop queued frames and replace the stream's outcome with a final frame.
+   * @param frame - the final frame from the stream owner.
+   */
+  endWith(frame: Extract<ViewFrame, { type: 'closed' }>): void {
+    this.queue.length = 0
+    this.queue.push(frame)
+    this.failure = undefined
+    this.end()
+  }
+
+  /**
    * Finish the stream after the queued frames; later pushes are dropped. Idempotent.
    * @param error - makes the consumer throw once it has read the queued frames.
    */

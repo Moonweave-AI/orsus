@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { base64Of, bytesOf, EnvironmentViewModel } from '../src/client/model.ts'
 import type { ViewInput, ViewSurface } from '../src/types.ts'
-import { BOTH, failure, FakeRemote, ok, SESSION, takeoverOf } from './support/client-fakes.client.ts'
+import { BOTH, failure, FakeRemote, ok, SESSION, takeoverOf, VIEW } from './support/client-fakes.client.ts'
 
 const move: ViewInput = { type: 'pointer', action: 'move', x: 1, y: 1, button: 'none', clicks: 0, modifiers: 0 }
 
@@ -26,6 +26,12 @@ describe('EnvironmentViewModel', () => {
     await vi.waitFor(() => { expect(state().phase).toBe('ready'); expect(remote.handles).toHaveLength(1) })
   }
 
+  const browserReady = async (): Promise<void> => {
+    await ready()
+    remote.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover: null, controlling: false })
+    await vi.waitFor(() => { expect(state().connection).toBe('waiting') })
+  }
+
   it('encodes and decodes bytes', () => {
     const bytes = new Uint8Array(70_000).map((_, index) => index % 251)
     expect(bytesOf(base64Of(bytes))).toEqual(bytes)
@@ -35,24 +41,26 @@ describe('EnvironmentViewModel', () => {
     expect(state()).toMatchObject({ phase: 'loading', connection: 'idle', surface: 'browser' })
     await ready()
     expect(state().connection).toBe('connecting')
-    remote.handle.emit({ type: 'ready', surface: 'browser', takeover: null })
+    remote.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover: null, controlling: false })
     await vi.waitFor(() => { expect(state().connection).toBe('waiting') })
     remote.handle.emit({ type: 'frame', data: 'IMG', width: 800, height: 600 })
     await vi.waitFor(() => { expect(state().screen).toEqual({ data: 'IMG', width: 800, height: 600 }) })
     expect(state().connection).toBe('live')
     remote.handle.emit({ type: 'waiting' })
     await vi.waitFor(() => { expect(state().screen).toBeUndefined() })
-    remote.handle.emit({ type: 'takeover', takeover: takeoverOf() })
+    remote.handle.emit({ type: 'takeover', takeover: takeoverOf(), controlling: true })
     await vi.waitFor(() => { expect(state().takeover).toEqual(takeoverOf()) })
   })
 
-  it('goes live as soon as a desktop is ready, and starts on the first surface the environment offers', async () => {
+  it('waits for the desktop handshake and starts on the first surface the environment offers', async () => {
     remote.status.mockResolvedValue(ok({ environment: { provider: 'docker', os: 'linux', surfaces: ['desktop'] }, takeover: takeoverOf('desktop') }))
     await ready()
     expect(state()).toMatchObject({ surface: 'desktop', takeover: takeoverOf('desktop') })
     expect(remote.attached).toEqual(['desktop'])
-    remote.handle.emit({ type: 'ready', surface: 'desktop', takeover: takeoverOf('desktop') })
-    await vi.waitFor(() => { expect(state().connection).toBe('live') })
+    remote.handle.emit({ type: 'ready', surface: 'desktop', viewId: VIEW, takeover: takeoverOf('desktop'), controlling: false })
+    await vi.waitFor(() => { expect(state().connection).toBe('connecting') })
+    model.desktopReady()
+    expect(state().connection).toBe('live')
   })
 
   it('shows the empty state without attaching when no environment or display exists', async () => {
@@ -108,9 +116,9 @@ describe('EnvironmentViewModel', () => {
   })
 
   it('takes over and returns control, and blocks switching while the human controls the surface', async () => {
-    await ready()
+    await browserReady()
     await model.takeOver()
-    expect(remote.startTakeover).toHaveBeenCalledWith(SESSION, 'browser', expect.any(AbortSignal))
+    expect(remote.startTakeover).toHaveBeenCalledWith(SESSION, 'browser', VIEW, expect.any(AbortSignal))
     expect(state()).toMatchObject({ takeover: takeoverOf(), busy: false, notice: undefined })
     model.select('desktop')
     expect(state().surface).toBe('browser')
@@ -123,7 +131,7 @@ describe('EnvironmentViewModel', () => {
     ['the Host refuses', () => Promise.resolve(failure('environmentView/unavailable')), 'takeover-failed'],
     ['the call fails', () => Promise.reject(new Error('offline')), 'takeover-failed'],
   ])('keeps the agent in control when %s', async (_, outcome, notice) => {
-    await ready()
+    await browserReady()
     remote.startTakeover.mockImplementationOnce(outcome)
     await model.takeOver()
     expect(state()).toMatchObject({ takeover: null, busy: false, notice })
@@ -132,7 +140,7 @@ describe('EnvironmentViewModel', () => {
   it('ignores a command before start, while another is in flight, and after the tab closed', async () => {
     await model.takeOver()
     expect(remote.startTakeover).not.toHaveBeenCalled()
-    await ready()
+    await browserReady()
     const pending = Promise.withResolvers<ReturnType<typeof ok<ReturnType<typeof takeoverOf>>>>()
     remote.startTakeover.mockReturnValueOnce(pending.promise)
     const first = model.takeOver()
@@ -145,7 +153,7 @@ describe('EnvironmentViewModel', () => {
   })
 
   it('sends input only while the human controls the viewed surface', async () => {
-    await ready()
+    await browserReady()
     model.send(move)
     expect(remote.handle.sent).toEqual([])
     expect(state().notice).toBe('refused')
@@ -197,17 +205,60 @@ describe('EnvironmentViewModel', () => {
     remote.handle.emit({ type: 'vnc', data: base64Of(new Uint8Array([1, 2])) })
     await vi.waitFor(() => { expect(state().connection).not.toBe('idle') })
     const first = vi.fn()
-    const stop = model.vnc.onBytes(first)
+    const pipe = state().vnc
+    if (pipe === undefined) throw new Error('desktop pipe did not attach')
+    const stop = pipe.onBytes(first)
     await vi.waitFor(() => { expect(first).toHaveBeenCalledWith(new Uint8Array([1, 2])) })
     remote.handle.emit({ type: 'vnc', data: base64Of(new Uint8Array([3])) })
     await vi.waitFor(() => { expect(first).toHaveBeenCalledWith(new Uint8Array([3])) })
     stop()
-    model.vnc.send(new Uint8Array([9]))
+    pipe.send(new Uint8Array([9]))
     expect(remote.handle.sent).toEqual([{ type: 'vnc', data: base64Of(new Uint8Array([9])) }])
   })
 
-  it('maps an unexpected error code as a failed takeover', async () => {
+  it.each(['start', 'return'] as const)('re-enables control when a pending %s settles after close and reopen', async (action) => {
+    const takeover = takeoverOf()
+    const starting = Promise.withResolvers<ReturnType<typeof ok<typeof takeover>>>()
+    const returning = Promise.withResolvers<ReturnType<typeof ok<undefined>>>()
+    await browserReady()
+    if (action === 'start') remote.startTakeover.mockReturnValueOnce(starting.promise)
+    else remote.returnTakeover.mockReturnValueOnce(returning.promise)
+    const pending = action === 'start' ? model.takeOver() : model.giveBack()
+    expect(state().busy).toBe(true)
+    model.dispose()
+    remote.status.mockResolvedValueOnce(ok({ ...BOTH, takeover }))
+    model.start()
+    await vi.waitFor(() => { expect(state()).toMatchObject({ phase: 'ready', busy: false, takeover }) })
+    starting.resolve(ok(takeover))
+    returning.resolve(ok(undefined))
+    await pending
+    expect(state()).toMatchObject({ busy: false, takeover, controlling: false })
+    await model.giveBack()
+    await vi.waitFor(() => { expect(state().takeover).toBeNull() })
+  })
+
+  it('reconnects the desktop with a new pipe and keeps late bytes and writes on the old stream', async () => {
+    model = new EnvironmentViewModel(SESSION, remote, 'desktop', () => {})
     await ready()
+    const old = state().vnc
+    if (old === undefined) throw new Error('desktop pipe did not attach')
+    const oldListener = vi.fn()
+    old.onBytes(oldListener)
+    model.reconnect()
+    const fresh = state().vnc
+    if (fresh === undefined) throw new Error('desktop pipe did not reconnect')
+    expect(fresh).not.toBe(old)
+    remote.handle.emit({ type: 'vnc', data: base64Of(new Uint8Array([4])) })
+    old.send(new Uint8Array([9]))
+    const newListener = vi.fn()
+    fresh.onBytes(newListener)
+    await vi.waitFor(() => { expect(newListener).toHaveBeenCalledWith(new Uint8Array([4])) })
+    expect(oldListener).not.toHaveBeenCalled()
+    expect(remote.handle.sent).toEqual([])
+  })
+
+  it('maps an unexpected error code as a failed takeover', async () => {
+    await browserReady()
     remote.startTakeover.mockResolvedValueOnce({ ok: false, error: new RemoteError('environmentView/not-bound', 'x', {}) })
     await model.takeOver()
     expect(state().notice).toBe('takeover-failed')
