@@ -39,7 +39,7 @@ Trajectory attachment rows request 48px square thumbnails that contain the compl
 
 ### Generated-image grid
 
-A batch of generated images renders as a titled grid ("3 generated images") through the root-scoped `attachment.gallery.content` Factory. Cells are square, wrap by available width (one column in a narrow pane), and open the same lightbox. A failed cell shows its own retry control. Media tool cards and the turn-tail card of [`ui-deliverables`](../ui-deliverables/README.md) pass image references and a Session-authorized loader. The three media tool cards use the active locale for call and result titles.
+A batch of generated images renders as a titled grid ("3 generated images") through the root-scoped `attachment.gallery.content` Factory. Cells are square, wrap by available width (one column in a narrow pane), and open the same lightbox. A failed cell shows its own retry control. Media tool cards and the turn-tail card of [`ui-deliverables`](../ui-deliverables/README.md) pass image references and a Session-authorized loader. Media tool cards localize call and result titles and show Stopped for interrupted calls.
 
 ### Drop overlay
 

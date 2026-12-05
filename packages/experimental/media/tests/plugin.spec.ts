@@ -130,4 +130,52 @@ describe('media plugin', () => {
     expect(storage.records('media_job', 'jobs')[(await result).jobId]).toMatchObject({ status: 'succeeded' })
     await ctx.fiber.dispose()
   })
+
+  it('withdraws media while a provider shutdown is waiting for its pending call', async () => {
+    const ctx = new Context()
+    const { media: storage } = await mountMemoryStorageDomain(ctx)
+    new MemoryAttachments(ctx)
+    ctx.provide('tools', { register: () => () => undefined, attestEffect: () => () => undefined })
+    const fiber = ctx.plugin({ name, inject, apply }, Config({ provider: 'replay' }))
+    await fiber.await()
+    const started = Promise.withResolvers<undefined>()
+    const channel = Promise.withResolvers<never>()
+    const stop = vi.fn(async () => { await Promise.allSettled([channel.promise]) })
+    const replay = createReplayProvider(ReplayConfig({}))
+    const providerFiber = ctx.plugin({
+      inject: ['media'],
+      apply(scope: Context) {
+        scope.effect(function* () {
+          yield scope.media.registerProvider({
+            ...replay,
+            generateImage() {
+              started.resolve(undefined)
+              return channel.promise
+            },
+          })
+          yield stop
+        })
+      },
+    })
+    await providerFiber.await()
+    const outcome = ctx.media.generateImage({ prompt: 'in flight' }, { signal: new AbortController().signal })
+      .catch((error: unknown) => error)
+    await started.promise
+    const disposed = fiber.dispose()
+    try {
+      // The strict lookup already hides services owned by a fiber that has begun unloading.
+      await vi.waitFor(() => {
+        expect(stop).toHaveBeenCalledOnce()
+        expect(ctx.get('media', false) === undefined).toBe(true)
+      })
+    } finally {
+      channel.reject(new Error('provider channel closed'))
+      await Promise.all([outcome, disposed])
+      await ctx.fiber.dispose()
+    }
+    expect(await outcome).toMatchObject({ code: 'MEDIA_PROVIDER_FAILED' })
+    expect(Object.values(storage.records('media_job', 'jobs'))).toEqual([
+      expect.objectContaining({ status: 'failed' }),
+    ])
+  })
 })
