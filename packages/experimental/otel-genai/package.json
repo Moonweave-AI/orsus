@@ -37,16 +37,20 @@
     "@moonweaveai/dsh-experimental-environment-egress": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-otel": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/cordis-plugin-include": "workspace:~",
+    "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
     "@moonweaveai/dsh-experimental-environment": "workspace:*",
     "@moonweaveai/dsh-experimental-environment-egress": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-otel": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
     "@opentelemetry/core": "2.11.0",
     "@opentelemetry/sdk-metrics": "2.11.0",
     "@opentelemetry/sdk-trace": "2.11.0",

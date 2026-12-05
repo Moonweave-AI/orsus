@@ -5,7 +5,7 @@
 
 import type { Attributes, BatchObservableCallback, Counter, Meter } from '@opentelemetry/api'
 import type { EgressAuditEvent } from '@moonweaveai/dsh-experimental-environment-egress'
-import type { EnvironmentService } from '@moonweaveai/dsh-experimental-environment'
+import type { EnvironmentId, EnvironmentService } from '@moonweaveai/dsh-experimental-environment'
 
 /** Bytes in one MiB; provider statistics report memory and disk in MiB. */
 const BYTES_PER_MIB = 1024 * 1024
@@ -14,7 +14,7 @@ const BYTES_PER_MIB = 1024 * 1024
 export type EnvironmentReader = Pick<EnvironmentService, 'list' | 'stats'>
 
 /** Receives each failure of one environment's statistics read; the other environments still report. */
-export type StatsFailureSink = (environmentId: string, error: unknown) => void
+export type StatsFailureSink = (environmentId: EnvironmentId, error: unknown) => void
 
 /**
  * Create the CPU time, memory, and disk instruments on a meter. They are read from the environment

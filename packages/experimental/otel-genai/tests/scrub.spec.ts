@@ -22,6 +22,10 @@ describe('scrubCaptured', () => {
     ['at C:\\Users\\ada\\a.ts', 'at [host-path]'],
     ['at \\\\server\\share\\file', 'at [host-path]'],
     ['{"path":"/home/ada/.ssh/id"}', '{"path":"[host-path]"}'],
+    ['open /Users/小明/project/a.ts now', 'open [host-path] now'],
+    ['see /home/josé/notes/x', 'see [host-path]'],
+    ['file:///Users/ada/x.md', '[host-path]'],
+    ['read FILE://localhost/home/ada/a.txt now', 'read [host-path] now'],
   ])('removes the Host path in %j', (input, expected) => {
     expect(scrubCaptured(input, 500)).toBe(expected)
   })
@@ -29,6 +33,12 @@ describe('scrubCaptured', () => {
   it('keeps URLs, ratios, and ordinary prose', () => {
     const text = 'See https://example.com/a/b and use and/or 3/4 of the time.'
     expect(scrubCaptured(text, 500)).toBe(text)
+  })
+
+  it('never splits a surrogate pair when it cuts', () => {
+    expect(scrubCaptured('ab😀', 3)).toBe(`ab${TRUNCATION_MARK}`)
+    expect(scrubCaptured('ab😀', 4)).toBe('ab😀')
+    expect(scrubCaptured('a😀😀', 3)).toBe(`a😀${TRUNCATION_MARK}`)
   })
 
   it('bounds the length', () => {

@@ -31,10 +31,11 @@ const CREDENTIALS: readonly (readonly [RegExp, string])[] = [
 
 /** Host path patterns, applied in order; each replaces its whole match. */
 const HOST_PATHS: readonly RegExp[] = [
+  /\bfile:\/\/[^\s"'`<>|*?]*/gi,
   /(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s"'`<>|*?]*/g,
   /\\\\[\w.$-]+\\[^\s"'`<>|*?]*/g,
   /(?<![\w:/.~-])~\/[^\s"'`<>|*?]*/g,
-  /(?<![\w:/.-])\/(?:[\w.@+-]+\/)+[\w.@+-]*/g,
+  /(?<![\p{L}\p{N}\p{M}_:/.-])\/(?:[\p{L}\p{N}\p{M}_.@+-]+\/)+[\p{L}\p{N}\p{M}_.@+-]*/gu,
 ]
 
 /**
@@ -43,11 +44,14 @@ const HOST_PATHS: readonly RegExp[] = [
  * which is why content capture stays off unless an operator enables it.
  * @param text - captured prompt, completion, tool argument, or tool result text.
  * @param maxChars - maximum length of the result before the truncation mark.
- * @returns the scrubbed text, cut at `maxChars` code units when longer.
+ * @returns the scrubbed text, cut at `maxChars` code units when longer; a cut never splits a surrogate pair.
  */
 export function scrubCaptured(text: string, maxChars: number): string {
   let scrubbed = text
   for (const [pattern, replacement] of CREDENTIALS) scrubbed = scrubbed.replace(pattern, replacement)
   for (const pattern of HOST_PATHS) scrubbed = scrubbed.replace(pattern, REDACTED_HOST_PATH)
-  return scrubbed.length > maxChars ? `${scrubbed.slice(0, maxChars)}${TRUNCATION_MARK}` : scrubbed
+  if (scrubbed.length <= maxChars) return scrubbed
+  const lastKept = scrubbed.charCodeAt(maxChars - 1)
+  const cut = lastKept >= 0xD800 && lastKept <= 0xDBFF ? maxChars - 1 : maxChars
+  return `${scrubbed.slice(0, cut)}${TRUNCATION_MARK}`
 }

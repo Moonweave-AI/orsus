@@ -30,6 +30,9 @@
       "path": "../../telemetry/otel"
     },
     {
+      "path": "../../core/tools"
+    },
+    {
       "path": "../environment"
     },
     {

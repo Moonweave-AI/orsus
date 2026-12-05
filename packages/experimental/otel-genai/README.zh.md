@@ -50,6 +50,7 @@ kind: "package-reference"
 | `timeoutMillis` | `10000` | 单次导出请求允许的毫秒数。 |
 | `captureContent` | `false` | 清洗后把提示、回复及工具参数或结果文本附加到 span。需要 `tracesUrl`。 |
 | `maxContentChars` | `4096` | 每个被捕获文本值保留的字符数。 |
+| `shutdownTimeoutMillis` | `5000` | 拆除时等待最终指标采集与两个通道排空的毫秒数；超时则告警并放弃其余导出。 |
 | `processor.maxQueueSize`、`processor.maxExportBatchSize`、`processor.scheduledDelayMillis` | `2048`、`512`、`5000` | span 批处理；批大小不得超过队列大小。 |
 | `metrics.intervalSeconds` | `60` | 对每个运行中环境两次采集之间的秒数。 |
 
@@ -66,7 +67,7 @@ span 遵循 OpenTelemetry GenAI 语义约定 `1.37.0` 版（`GENAI_SEMCONV_VERSI
 | 模型调用 | `chat <model>` | `step/start` 到 `assistant/message` | `gen_ai.provider.name`、`gen_ai.request.model`、`gen_ai.response.model`、`gen_ai.response.finish_reasons`、`gen_ai.usage.input_tokens`、`gen_ai.usage.output_tokens` |
 | 工具调用 | `execute_tool <name>` | `tool/call` 到 `tool/result` | `gen_ai.tool.name`、`gen_ai.tool.call.id`、`gen_ai.tool.type`、`dsh.tool.effect_kind`、`error.type` |
 
-`gen_ai.usage.input_tokens` 把未缓存、缓存读取与缓存写入的输入 token 合计。以错误结束的 span 状态为 `ERROR`，并带低基数的 `error.type`（工具的失败码、`model_call_failed`、`turn_error` 或 `session_closed`）；自由文本的失败原因绝不导出。
+`<name>` 仅当该工具已在 `ctx.tools` 注册时才是工具名；调用其他名称一律导出为 `unknown_tool`，因此模型生成的文本不会成为 span 名称或属性。`gen_ai.usage.input_tokens` 把未缓存、缓存读取与缓存写入的输入 token 合计。以错误结束的 span 状态为 `ERROR`，并带低基数的 `error.type`（工具的失败码、`model_call_failed`、`turn_error` 或 `session_closed`）；自由文本的失败原因绝不导出。
 
 ### 指标
 
@@ -83,7 +84,7 @@ span 遵循 OpenTelemetry GenAI 语义约定 `1.37.0` 版（`GENAI_SEMCONV_VERSI
 
 ### 内容捕获
 
-设置 `captureContent: true` 后，span 增加 `gen_ai.input.messages`（上一次模型回复以来的用户与工具结果文本）、`gen_ai.output.messages`（助手文本与工具调用；推理块不导出）、`gen_ai.tool.call.arguments` 与 `gen_ai.tool.call.result`。每个值先经过 `scrubCaptured`：bearer 令牌、API 密钥形态、JWT、私钥块、URL 凭据、含密钥名的赋值以及绝对 Host 路径都被替换，文本在 `maxContentChars` 处截断。图片与文件绝不导出。
+设置 `captureContent: true` 后，span 增加 `gen_ai.input.messages`（上一次模型回复以来的用户文本，以及按调用 id 区分的 `tool_call_response` 部分）、`gen_ai.output.messages`（助手文本与工具调用；推理块不导出）、`gen_ai.tool.call.arguments` 与 `gen_ai.tool.call.result`。每个值先经过 `scrubCaptured`：bearer 令牌、API 密钥形态、JWT、私钥块、URL 凭据、含密钥名的赋值以及绝对 Host 路径（含非 ASCII 段与 `file://` URL）都被替换，文本在 `maxContentChars` 处截断且不拆开代理对。图片与文件绝不导出。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -120,7 +121,8 @@ span 遵循 OpenTelemetry GenAI 语义约定 `1.37.0` 版（`GENAI_SEMCONV_VERSI
 
 - **出站是决策次数，不是字节数。** 出站服务记录允许与拒绝决策，但不记录传输字节，因此 `dsh.environment.egress.decisions` 是唯一的出站指标。
 - **约定版本已固定。** GenAI 约定在上游处于 Development 状态；属性名遵循 `1.37.0`，约定变化时可能需要修订。
-- **捕获基于模式匹配。** 开启 `captureContent` 时，没有可识别前缀或字段名的凭据可能进入 span；处理特殊密钥的会话请保持关闭。
+- **捕获基于模式匹配。** 开启 `captureContent` 时，没有可识别前缀或字段名的凭据，或不以分隔符或 `file://` 开头的路径，可能进入 span；处理特殊密钥的会话请保持关闭。
+- **工具名取全局注册表视图。** 仅为某个智能体作用域注册的工具会导出为 `unknown_tool`。
 - **崩溃时未结束的 span 会丢失。** span 只在结束时导出；未经拆除就停止的 Host 会丢弃仍打开的 span。
 - **不重放 Session 历史。** 只追踪插件挂载期间追加的事件，不导出恢复的历史。
 
