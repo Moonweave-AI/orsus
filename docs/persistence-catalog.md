@@ -29,6 +29,7 @@ The [format references](persistence-changes/historical-formats/README.md) cover 
 | `event:approval/policy` | event | `26718e15e7e395bce9642dba5bbe09b3b1a4ce2213d20d566cd9207d7fc5fb78` | [`{ type: "approval/policy" }`](#persistence-type-sha256-26718e15e7e395bce9642dba5bbe09b3b1a4ce2213d20d566cd9207d7fc5fb78) |
 | `event:assistant/attempt` | event | `39aea4918333186466d0ef13e5e330d432c2e5f679709684037119207b9ec39a` | [`{ type: "assistant/attempt" }`](#persistence-type-sha256-39aea4918333186466d0ef13e5e330d432c2e5f679709684037119207b9ec39a) |
 | `event:assistant/message` | event | `b33384cad1bb37fde7462b897a6147555998e990aeff8240758b606bee2ba568` | [`{ type: "assistant/message" }`](#persistence-type-sha256-b33384cad1bb37fde7462b897a6147555998e990aeff8240758b606bee2ba568) |
+| `event:capability/installed` | event | `8fa6475b97a4f442d7922b77101a746bb874f617a91593dbd70fe9d81522caac` | [`{ type: "capability/installed" }`](#persistence-type-sha256-8fa6475b97a4f442d7922b77101a746bb874f617a91593dbd70fe9d81522caac) |
 | `event:command/done` | event | `15196447222782e773eb943c92b18316ce96b9af0f0cfddb6e57ba8274ecc5ff` | [`{ type: "command/done" }`](#persistence-type-sha256-15196447222782e773eb943c92b18316ce96b9af0f0cfddb6e57ba8274ecc5ff) |
 | `event:command/run` | event | `37184378c6439257d105c4e2022d80fc9c3a3f7c7f6ac661b00bc9f18d871006` | [`{ type: "command/run" }`](#persistence-type-sha256-37184378c6439257d105c4e2022d80fc9c3a3f7c7f6ac661b00bc9f18d871006) |
 | `event:compaction/end` | event | `b0127044ab31a702bddfd785d345f5abd7a70876746e895ce443afa3e60ddf2d` | [`{ type: "compaction/end" }`](#persistence-type-sha256-b0127044ab31a702bddfd785d345f5abd7a70876746e895ce443afa3e60ddf2d) |
@@ -342,6 +343,24 @@ Source: [`packages/core/session/src/types.ts:368`](../packages/core/session/src/
 Types: [TokenUsage](subsystems/llm-streaming.md)
 
 Source: [`packages/core/session/src/types.ts:354`](../packages/core/session/src/types.ts)
+
+### `capability/*`
+
+<a id="capabilityinstalled--log-only"></a>
+
+#### `capability/installed` — log-only
+
+```ts persistence-catalog
+/**
+ * A capability was installed for this Agent after an approval. Required on read: the record states which
+ * packages the Agent's composition gained, so a reader that does not know the event must refuse the Session
+ * instead of resuming it with a different tool set. The tool set the next request shows is logged separately
+ * by the request header.
+ */
+'capability/installed': CapabilityInstalledData
+```
+
+Source: [`packages/experimental/capability-catalog/src/session-events.ts:16`](../packages/experimental/capability-catalog/src/session-events.ts)
 
 ### `command/*`
 
@@ -1894,6 +1913,14 @@ SHA-256: `2142e391b9ccb60d487afcf373ce74db98d952f69e8289eddb352a7e16e996c5`
 
 `"cancelled"`
 
+<a id="persistence-type-sha256-13ba085cba5f5bf39afe66d59776f6a14be2b1f7d39e51e06aaaa2bcb753a6ae"></a>
+
+### `"capability/installed"`
+
+SHA-256: `13ba085cba5f5bf39afe66d59776f6a14be2b1f7d39e51e06aaaa2bcb753a6ae`
+
+`"capability/installed"`
+
 <a id="persistence-type-sha256-aec150797b655c5f15ebb7a501454b0c208fbaccec9ace49d7de2171fc02f47d"></a>
 
 ### `"catalog"`
@@ -2142,6 +2169,14 @@ SHA-256: `1a2718b00937b236a0d0910ef5dab2f9f8b65e4bde410cc21f15fbbf29f584d3`
 
 `"deliverables/presented"`
 
+<a id="persistence-type-sha256-d6912feb6f48054c5de9c74db50ae7c48a78ae396c4a183791f87a7659668d04"></a>
+
+### `"deployment"`
+
+SHA-256: `d6912feb6f48054c5de9c74db50ae7c48a78ae396c4a183791f87a7659668d04`
+
+`"deployment"`
+
 <a id="persistence-type-sha256-589d0d91239681f89ee485459dc8c2f73ea47183b5534289d966637024a2c35d"></a>
 
 ### `"developer"`
@@ -2229,6 +2264,14 @@ SHA-256: `237dd289622d461a98fdd0eada6d3a66622a330e0e7008903c4a319ba7ab1be9`
 SHA-256: `ad22a5ca5bbaab2e1440779cd3648e85ddfc6f73b5207394eda699555cf31430`
 
 `"edit"`
+
+<a id="persistence-type-sha256-140a1f3c532556d5e012c0b4e2825326fdf5ad1c9dfee6cee7e1e876d94513e2"></a>
+
+### `"environment-image"`
+
+SHA-256: `140a1f3c532556d5e012c0b4e2825326fdf5ad1c9dfee6cee7e1e876d94513e2`
+
+`"environment-image"`
 
 <a id="persistence-type-sha256-b051a13f34dc8253cfca7ebc4d040bfb97b1e4d0581241e70b35f9cbe78783fc"></a>
 
@@ -2708,6 +2751,14 @@ SHA-256: `06d0ad6e3b7c2e3d94d587eb286598da32c453c5640cec396ebdd65868f83b3f`
 
 `"mcp-apps/resource"`
 
+<a id="persistence-type-sha256-3316e79c04006495fe3eec09e7da1d37a1e5a1867da0f374b823a6b58d612446"></a>
+
+### `"mcp-server"`
+
+SHA-256: `3316e79c04006495fe3eec09e7da1d37a1e5a1867da0f374b823a6b58d612446`
+
+`"mcp-server"`
+
 <a id="persistence-type-sha256-25df81289fd94850ac57cba9869790cd3e9438753ff883975fa99fccecbc5e95"></a>
 
 ### `"memory-recall"`
@@ -2876,6 +2927,14 @@ SHA-256: `95a3ffccbf3c8afcf9a2f3b355f724da8e07e98dc47ee741166dde7f9ea058bd`
 
 `"owner"`
 
+<a id="persistence-type-sha256-3728fbcc3498ea8dbf4f9fc903c951e37915a3c7f74062c168ffc39a5b5718d7"></a>
+
+### `"pack"`
+
+SHA-256: `3728fbcc3498ea8dbf4f9fc903c951e37915a3c7f74062c168ffc39a5b5718d7`
+
+`"pack"`
+
 <a id="persistence-type-sha256-a56df7ec6d9cf9adfec636dd817e93000e21b2a0a2a1dc4877e20286190a8b12"></a>
 
 ### `"page/used"`
@@ -2947,6 +3006,14 @@ SHA-256: `f634871d1e18b1eb199497ac8ab72d3964f48d03fbf611dc7521a1970cf429d9`
 SHA-256: `36928de08cf25028d590e64280e9c4c28fc614f0099e677dbf8101522e102348`
 
 `"planning"`
+
+<a id="persistence-type-sha256-e654d28d1e6c471147310d2fba396d00969cfe6ed9022626d3f2c2312e0b1cbb"></a>
+
+### `"plugin"`
+
+SHA-256: `e654d28d1e6c471147310d2fba396d00969cfe6ed9022626d3f2c2312e0b1cbb`
+
+`"plugin"`
 
 <a id="persistence-type-sha256-79bce65bac21d705ede80fdc1b0f8b29658d593b2857a80a4d13623e6717780c"></a>
 
@@ -3379,6 +3446,14 @@ SHA-256: `587bb11da730e06aa52b62c087d217d6f8f22459b25f31cb9e1e1baf17944e5e`
 SHA-256: `b765ee31033cea463863faf3fc6a0a1b85c47c6a2f13fe1ce833abe56105114b`
 
 `"set"`
+
+<a id="persistence-type-sha256-41d0671eac86848f8b02ff54901f39f434c24ad4cf189d8f6912dcc1fc943a9a"></a>
+
+### `"skill"`
+
+SHA-256: `41d0671eac86848f8b02ff54901f39f434c24ad4cf189d8f6912dcc1fc943a9a`
+
+`"skill"`
 
 <a id="persistence-type-sha256-6ebcc2dbec9f2dabca9f668ae6d39e877899b180740570f453409db339221df3"></a>
 
@@ -4316,6 +4391,72 @@ Sources: [`packages/web/web-search-cantilune/src/provider.ts:55`](../packages/we
 | `apiVersion` | required | `string` |
 | `body` | required | [`{ max_tokens, messages, model, thinking?, … }`](#persistence-type-sha256-9c001ecb5e1d3c3894410db2a1e383842e5f8454fb52182338686158abc1b3ee) |
 | `endpoint` | required | `string` |
+
+<a id="persistence-type-sha256-c8d9e9f27fe5707fbab91e697f6cb29ecc016b640e50b73d1fdb2d85dbc1e58b"></a>
+
+<a id="persistence-type-capabilityinstalleddata"></a>
+
+<a id="persistence-type-packagesexperimentalcapability-catalogsrcinstall-typestscapabilityinstalleddata"></a>
+
+### `CapabilityInstalledData`
+
+SHA-256: `c8d9e9f27fe5707fbab91e697f6cb29ecc016b640e50b73d1fdb2d85dbc1e58b`
+
+Sources: [`packages/experimental/capability-catalog/src/install-types.ts:92`](../packages/experimental/capability-catalog/src/install-types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `approval` | required | `string` |
+| `approvedBy` | required | `string` |
+| `digest` | required | [`union (2 variants)`](#persistence-type-sha256-799231ac91869a6695666505343003905638e1b4d11349bff953d4dbfe3191ba) |
+| `entry` | required | `string` |
+| `environment` | required | [`union (2 variants)`](#persistence-type-sha256-799231ac91869a6695666505343003905638e1b4d11349bff953d4dbfe3191ba) |
+| `installedVersion` | required | `string` |
+| `kind` | required | [`CapabilityKind`](#persistence-type-sha256-3272b5e439f935113ea4003b27f0575aa992d43ba36d970a7f0510e16d220c3d) |
+| `name` | required | `string` |
+| `packageName` | required | `string` |
+| `preset` | required | [`union (2 variants)`](#persistence-type-sha256-799231ac91869a6695666505343003905638e1b4d11349bff953d4dbfe3191ba) |
+| `publisher` | required | `string` |
+| `reason` | required | `string` |
+| `scope` | required | [`CapabilityScope`](#persistence-type-sha256-d64871ec8e00f26072a17c66717126a079ab1a4a9b9a2ae2136cc7f6618132bd) |
+| `version` | required | `string` |
+
+<a id="persistence-type-sha256-3272b5e439f935113ea4003b27f0575aa992d43ba36d970a7f0510e16d220c3d"></a>
+
+<a id="persistence-type-capabilitykind"></a>
+
+<a id="persistence-type-packagesexperimentalcapability-catalogsrctypestscapabilitykind"></a>
+
+### `CapabilityKind`
+
+SHA-256: `3272b5e439f935113ea4003b27f0575aa992d43ba36d970a7f0510e16d220c3d`
+
+Sources: [`packages/experimental/capability-catalog/src/types.ts:13`](../packages/experimental/capability-catalog/src/types.ts)
+
+One of:
+
+- `"environment-image"`
+- `"mcp-server"`
+- `"pack"`
+- `"plugin"`
+- `"skill"`
+
+<a id="persistence-type-sha256-d64871ec8e00f26072a17c66717126a079ab1a4a9b9a2ae2136cc7f6618132bd"></a>
+
+<a id="persistence-type-capabilityscope"></a>
+
+<a id="persistence-type-packagesexperimentalcapability-catalogsrcinstall-typestscapabilityscope"></a>
+
+### `CapabilityScope`
+
+SHA-256: `d64871ec8e00f26072a17c66717126a079ab1a4a9b9a2ae2136cc7f6618132bd`
+
+Sources: [`packages/experimental/capability-catalog/src/install-types.ts:18`](../packages/experimental/capability-catalog/src/install-types.ts)
+
+One of:
+
+- `"agent"`
+- `"deployment"`
 
 <a id="persistence-type-sha256-ada310bf0bdb8fed51f3b56ea63f6ea6b18bbd587f04fccb63a14ab0b2a24e05"></a>
 
@@ -7198,6 +7339,8 @@ Array of `number`.
 
 <a id="persistence-type-attachmentid"></a>
 
+<a id="persistence-type-capabilityentryid"></a>
+
 <a id="persistence-type-commandid"></a>
 
 <a id="persistence-type-compactionid"></a>
@@ -7239,6 +7382,8 @@ Array of `number`.
 <a id="persistence-type-packagesexperimentalagent-teamsrctypeststeamtaskid"></a>
 
 <a id="persistence-type-packagesexperimentalagent-teamsrctypeststeamwaveid"></a>
+
+<a id="persistence-type-packagesexperimentalcapability-catalogsrcidstscapabilityentryid"></a>
 
 <a id="persistence-type-packagesexperimentalenvironmentsrcidstsenvironmentid"></a>
 
@@ -7332,7 +7477,7 @@ Array of `number`.
 
 SHA-256: `4cd48f3e5108bd6ebedf7301c3638839b8b2b9db8dbd493974177fbdeb91a01b`
 
-Sources: [`packages/api/session-controller/src/types.ts:525`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:21`](../packages/core/session/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:21`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:33`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:45`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:57`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:69`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:81`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:9`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/environment/src/ids.ts:11`](../packages/experimental/environment/src/ids.ts) · [`packages/experimental/heartbeat/src/ids.ts:21`](../packages/experimental/heartbeat/src/ids.ts) · [`packages/experimental/human-inbox/src/types.ts:26`](../packages/experimental/human-inbox/src/types.ts) · [`packages/experimental/memory/src/ids.ts:6`](../packages/experimental/memory/src/ids.ts) · [`packages/experimental/resident/src/types.ts:14`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/resident/src/types.ts:50`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/commands/src/brand.ts:31`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:18`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:19`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/schedule/schedule/src/types.ts:15`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/index.ts:42`](../packages/session/session-title/src/index.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/workflow/workflow/src/types.ts:13`](../packages/workflow/workflow/src/types.ts)
+Sources: [`packages/api/session-controller/src/types.ts:525`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:21`](../packages/core/session/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:21`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:33`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:45`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:57`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:69`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:81`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:9`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/capability-catalog/src/ids.ts:9`](../packages/experimental/capability-catalog/src/ids.ts) · [`packages/experimental/environment/src/ids.ts:11`](../packages/experimental/environment/src/ids.ts) · [`packages/experimental/heartbeat/src/ids.ts:21`](../packages/experimental/heartbeat/src/ids.ts) · [`packages/experimental/human-inbox/src/types.ts:26`](../packages/experimental/human-inbox/src/types.ts) · [`packages/experimental/memory/src/ids.ts:6`](../packages/experimental/memory/src/ids.ts) · [`packages/experimental/resident/src/types.ts:14`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/resident/src/types.ts:50`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/commands/src/brand.ts:31`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:18`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:19`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/schedule/schedule/src/types.ts:15`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/index.ts:42`](../packages/session/session-title/src/index.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/workflow/workflow/src/types.ts:13`](../packages/workflow/workflow/src/types.ts)
 
 `string`
 
@@ -10412,6 +10557,22 @@ Sources: [`packages/llm/llm/src/types.ts:480`](../packages/llm/llm/src/types.ts)
 | `blockType` | required | [`ContentBlockType`](#persistence-type-sha256-7d65acf0a3a43a8f445ce5d3320b42eca492739fc931b2a7516bfb8368dc2c68) |
 | `index` | required | `number` |
 | `type` | required | `"block-start"` |
+
+<a id="persistence-type-sha256-8fa6475b97a4f442d7922b77101a746bb874f617a91593dbd70fe9d81522caac"></a>
+
+<a id="persistence-type-eventcapabilityinstalled"></a>
+
+### `{ type: "capability/installed" }`
+
+SHA-256: `8fa6475b97a4f442d7922b77101a746bb874f617a91593dbd70fe9d81522caac`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`CapabilityInstalledData`](#persistence-type-sha256-c8d9e9f27fe5707fbab91e697f6cb29ecc016b640e50b73d1fdb2d85dbc1e58b) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"capability/installed"` |
 
 <a id="persistence-type-sha256-3426da561ac46526273466d347f78485a7df8ecd3cb77ae2badb949787c4e2a3"></a>
 
