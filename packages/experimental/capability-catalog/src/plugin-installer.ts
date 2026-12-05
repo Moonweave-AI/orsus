@@ -56,6 +56,13 @@ function targetOf(request: InstallRequest): { spec: string; registry?: string } 
  */
 export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityInstaller {
   const mounted = new WeakMap<Agent, Map<string, OverlayRows>>()
+  let pending: Promise<unknown> = Promise.resolve()
+  // The package and overlay layer can be shared by concurrent calls. A rollback must finish before the next install.
+  const serial = (work: () => Promise<InstalledPackage>): Promise<InstalledPackage> => {
+    const run = pending.then(work)
+    pending = run.catch(() => undefined)
+    return run
+  }
   return {
     kind: 'plugin',
     preview(request): InstallPreview {
@@ -87,7 +94,8 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
         ],
       }
     },
-    async install(request, signal): Promise<InstalledPackage> {
+    install: (request, signal) => serial(async () => {
+      signal.throwIfAborted()
       const manager = ports.manager()
       const presets = ports.presets()
       if (manager === undefined || (request.scope === 'agent' && presets === undefined)) {
@@ -99,16 +107,20 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
       const { name, version, digest } = request.entry
       const own = mounted.get(request.agent)?.has(name) === true
       const existing = (await manager.listBundles()).find(bundle => bundle.name === name && bundle.installed)
+      signal.throwIfAborted()
       if (own || existing?.enabled === true) {
         throw installFailure('CAPABILITY_ALREADY_INSTALLED', {
           en: `${name} is already available to this Agent; use its tools directly.`,
           zh: `${name} 已对该智能体可用，请直接使用它的工具。`,
         })
       }
-      signal.throwIfAborted()
       const placed = existing === undefined
       const rollback = async (): Promise<void> => {
-        if (placed) await manager.removeBundle(name)
+        if (!placed) return
+        await restoreActivation(name, async () => {
+          const removed = await manager.removeBundle(name)
+          if (changeFailed(removed)) throw new Error(removed.error?.code ?? removed.application)
+        })
       }
       let installedVersion = existing?.version
       if (placed) {
@@ -128,10 +140,13 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
         await rollback()
         throw signal.reason
       }
-      if (request.scope === 'agent') await mount(manager, presets as PresetPort, request, mounted, rollback)
-      else if (!placed) await enableExisting(manager, name)
+      if (request.scope === 'agent') {
+        await mount(manager, presets as PresetPort, request, mounted, rollback, signal)
+      } else if (!placed) {
+        await enableExisting(manager, name, signal)
+      }
       return { packageName: name, version }
-    },
+    }),
   }
 }
 
@@ -184,9 +199,31 @@ async function place(manager: PluginManagerPort, request: InstallRequest, signal
   return result.version
 }
 
-async function enableExisting(manager: PluginManagerPort, name: string): Promise<void> {
+function changeFailed(result: Awaited<ReturnType<PluginManagerPort['setBundleEnabled']>>): boolean {
+  return result.application === 'failed' || result.application === 'cancelled' || result.application === 'overridden'
+}
+
+async function restoreActivation(name: string, restore: () => Promise<void>): Promise<void> {
+  try {
+    await restore()
+  } catch (error: unknown) {
+    throw installFailure('CAPABILITY_INSTALL_FAILED', {
+      en: `Could not restore the previous state of ${name}. Ask the deployment owner to check whether it is still installed or active.`,
+      zh: `无法恢复 ${name} 的先前状态。请让部署所有者检查它是否仍已安装或处于启用状态。`,
+    }, error)
+  }
+}
+
+async function enableExisting(manager: PluginManagerPort, name: string, signal: AbortSignal): Promise<void> {
   const result = await manager.setBundleEnabled(name, true)
-  if (result.application === 'failed' || result.application === 'cancelled') {
+  if (signal.aborted) {
+    await restoreActivation(name, async () => {
+      const disabled = await manager.setBundleEnabled(name, false)
+      if (changeFailed(disabled)) throw new Error(disabled.error?.code ?? disabled.application)
+    })
+    throw signal.reason
+  }
+  if (changeFailed(result)) {
     throw installFailure('CAPABILITY_INSTALL_FAILED', {
       en: `The package manager did not enable ${name} (${result.error?.code ?? result.application}); nothing changed.`,
       zh: `包管理器未能启用 ${name}（${result.error?.code ?? result.application}），未做任何更改。`,
@@ -196,18 +233,26 @@ async function enableExisting(manager: PluginManagerPort, name: string): Promise
 
 async function mount(
   manager: PluginManagerPort, presets: PresetPort, request: InstallRequest,
-  mounted: WeakMap<Agent, Map<string, OverlayRows>>, rollback: () => Promise<void>,
+  mounted: WeakMap<Agent, Map<string, OverlayRows>>, rollback: () => Promise<void>, signal: AbortSignal,
 ): Promise<void> {
-  const rows = new Map(mounted.get(request.agent))
+  const previous = mounted.get(request.agent)
+  const rows = new Map(previous)
   try {
     rows.set(request.entry.name, manager.scopedRows(request.entry.name))
     await presets.overlay(request.agent.ctx, { isolate: [], rows: [...rows.values()].flat() }, CAPABILITY_OVERLAY_LAYER)
   } catch (error: unknown) {
     await rollback()
+    signal.throwIfAborted()
     throw installFailure('CAPABILITY_INSTALL_FAILED', {
       en: `${request.entry.name} could not be added to this Agent's composition; the package was removed and the tool set is unchanged.`,
       zh: `无法将 ${request.entry.name} 加入该智能体的组合；已移除该包，工具集未改变。`,
     }, error)
+  }
+  if (signal.aborted) {
+    const restored = previous === undefined ? undefined : { isolate: [], rows: [...previous.values()].flat() }
+    await restoreActivation(request.entry.name, () => presets.overlay(request.agent.ctx, restored, CAPABILITY_OVERLAY_LAYER))
+    await rollback()
+    throw signal.reason
   }
   mounted.set(request.agent, rows)
 }

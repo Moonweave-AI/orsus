@@ -7,7 +7,7 @@ import ToolRuntime from '@moonweaveai/dsh-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Config, createCapabilityCatalogPlugin, REQUEST_TOOL_NAME } from '../src/index.ts'
 import { fetchTransport } from '../src/transport.ts'
-import { APPROVAL, fakeAgent, NOW, scriptedInstaller, SKILL_ENTRY } from './install-support.ts'
+import { approvePlan, fakeAgent, NOW, scriptedInstaller, SKILL_ENTRY } from './install-support.ts'
 
 let ctx: Context | undefined
 afterEach(async () => { await ctx?.fiber.dispose(); ctx = undefined })
@@ -54,23 +54,21 @@ describe('Host reads of the install service', () => {
     const context = await boot((target) => { target.provide('humanInbox', fakeOf<Context['humanInbox']>({ auditStream: stream })) })
     const { agent, events } = fakeAgent()
     const plan = context.capabilityInstalls.plan({ entry: SKILL_ENTRY.id, scope: 'agent', agent, reason: 'r' })
-    await context.capabilityInstalls.install(plan, agent, APPROVAL, new AbortController().signal)
-    await context.capabilityInstalls.install(plan, agent, { requestId: 'p', approver: { kind: 'system', id: 'approval:policy' } }, new AbortController().signal)
+    await context.capabilityInstalls.install(plan, agent, approvePlan(plan), new AbortController().signal)
     expect(records.map(record => [record.kind, record.actor, record.subject])).toEqual([
       ['capability-install', { kind: 'human', principal: 'alice' }, SKILL_ENTRY.id],
-      ['capability-install', { kind: 'system', source: 'approval:policy' }, SKILL_ENTRY.id],
     ])
     expect(records[0]?.summary).toBe('Installed skill diagram-kit 2.1.0 for scope agent.')
     refuse = true
-    await context.capabilityInstalls.install(plan, agent, APPROVAL, new AbortController().signal)
-    expect(events.filter(event => event.type === 'capability/installed')).toHaveLength(3)
+    await context.capabilityInstalls.install(plan, agent, approvePlan(plan), new AbortController().signal)
+    expect(events.filter(event => event.type === 'capability/installed')).toHaveLength(2)
   })
 
   it('installs without an audit stream when the inbox has none', async () => {
     const context = await boot((target) => { target.provide('humanInbox', fakeOf<Context['humanInbox']>({})) })
     const { agent, events } = fakeAgent()
     const plan = context.capabilityInstalls.plan({ entry: SKILL_ENTRY.id, scope: 'agent', agent, reason: 'r' })
-    await context.capabilityInstalls.install(plan, agent, APPROVAL, new AbortController().signal)
+    await context.capabilityInstalls.install(plan, agent, approvePlan(plan), new AbortController().signal)
     expect(events).toHaveLength(1)
   })
 })

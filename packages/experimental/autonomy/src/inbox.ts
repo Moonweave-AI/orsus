@@ -64,7 +64,7 @@ function createContinuationPort(
           to: recipientsOf(suspension.residentId),
           from: { kind: 'agent', resident: suspension.residentId },
           title: `Approve ${suspension.toolName}`,
-          body: suspension.untrusted ? `${suspension.reason}\n${UNTRUSTED_NOTICE}` : suspension.reason,
+          body: suspension.untrusted ? `${UNTRUSTED_NOTICE}\n${suspension.reason}` : suspension.reason,
           basis: { trigger: `activation ${suspension.activation.id}` },
           section: 'approvals',
           expiresAt: options.now() + options.ttlMs,
@@ -84,7 +84,7 @@ function createContinuationPort(
       })
       const decision = item?.decision
       if (item === undefined || decision === undefined || decision.by.kind !== 'human') return undefined
-      return { scope: 'once', by: decision.by.principal, itemId: item.id, at: decision.at }
+      return { scope: 'once', by: decision.by.principal, itemId: item.id, at: decision.at, reviewedReason: item.body }
     },
   }
 }

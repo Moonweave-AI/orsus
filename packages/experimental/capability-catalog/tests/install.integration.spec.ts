@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setImmediate } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
@@ -342,6 +343,84 @@ describe('timeout, cancellation, and teardown stop the real install', () => {
     expect(result.isError).toBe(true)
     await expectUnchanged(h, requester, before)
   }, 60_000)
+})
+
+describe('cancellation at activation', () => {
+  function expectNotInstalled(requester: Agent) {
+    expect(requester.session.snapshotEvents().some(event => event.type === 'capability/installed')).toBe(false)
+  }
+
+  it('does not mount or enable a bundle when cancelled before activation', async () => {
+    const h = await boot()
+    h.preinstall(COMMIT)
+    h.answer('allowed-once')
+    const requester = await agent(h.ctx, 'requester')
+    const controller = new AbortController()
+    const listBundles = h.ctx.pluginManager.listBundles.bind(h.ctx.pluginManager)
+    vi.spyOn(h.ctx.pluginManager, 'listBundles').mockImplementationOnce(async () => {
+      const bundles = await listBundles()
+      controller.abort(new Error('cancelled before activation'))
+      return bundles
+    })
+    const mount = vi.spyOn(h.ctx.agentPresets, 'overlay')
+    const enable = vi.spyOn(h.ctx.pluginManager, 'setBundleEnabled')
+
+    expect((await call(h.ctx, requester, 'capability_request', REQUEST, controller.signal)).isError).toBe(true)
+    expect(controller.signal.aborted).toBe(true)
+    expect(mount).not.toHaveBeenCalled()
+    expect(enable).not.toHaveBeenCalled()
+    expect(toolNames(h.ctx, requester)).not.toContain('diagram_render')
+    expectNotInstalled(requester)
+  })
+
+  it.each(['agent', 'deployment'] as const)('rolls back %s activation before reporting cancellation', async (scope) => {
+    const h = await boot({ allowDeployment: true })
+    if (scope === 'deployment') h.preinstall(COMMIT)
+    h.answer('allowed-once')
+    const requester = await agent(h.ctx, 'requester')
+    const controller = new AbortController()
+    const activated = Promise.withResolvers<undefined>()
+    const finish = Promise.withResolvers<undefined>()
+
+    if (scope === 'agent') {
+      const overlay = h.ctx.agentPresets.overlay.bind(h.ctx.agentPresets)
+      vi.spyOn(h.ctx.agentPresets, 'overlay').mockImplementationOnce(async (...args) => {
+        await overlay(...args)
+        activated.resolve(undefined)
+        await finish.promise
+      })
+    } else {
+      const enable = h.ctx.pluginManager.setBundleEnabled.bind(h.ctx.pluginManager)
+      vi.spyOn(h.ctx.pluginManager, 'setBundleEnabled').mockImplementationOnce(async (...args) => {
+        const result = await enable(...args)
+        activated.resolve(undefined)
+        await finish.promise
+        return result
+      })
+    }
+
+    let settled = false
+    const running = call(h.ctx, requester, 'capability_request', { ...REQUEST, scope }, controller.signal).then((result) => {
+      settled = true
+      return result
+    })
+    try {
+      await Promise.race([activated.promise, running.then((result) => { throw new Error(JSON.stringify(result)) })])
+      if (scope === 'agent') expect(toolNames(h.ctx, requester)).toContain('diagram_render')
+      else expect(readProfileManifest('test', h.dir).dsh?.profile?.bundles).toContain('diagram-kit')
+      controller.abort(new Error('cancelled during activation'))
+      await setImmediate()
+      expect(settled).toBe(false)
+    } finally {
+      finish.resolve(undefined)
+    }
+
+    expect((await running).isError).toBe(true)
+    expect(toolNames(h.ctx, requester)).not.toContain('diagram_render')
+    expect(readProfileManifest('test', h.dir).dsh?.profile?.bundles).toEqual(['core'])
+    expect(h.filesOf().placed).toBe(scope === 'deployment')
+    expectNotInstalled(requester)
+  })
 })
 
 describe('approval cannot be granted without a person', () => {

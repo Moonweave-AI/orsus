@@ -170,6 +170,8 @@ export interface AutonomyApprovalDecision {
   readonly itemId: string
   /** Epoch milliseconds when the human decided. */
   readonly at: number
+  /** Original reason shown on a suspended call's Inbox item. */
+  readonly reviewedReason?: string | undefined
 }
 
 /** Held by the gate while one described call waits for approval. */

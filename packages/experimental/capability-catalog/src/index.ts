@@ -324,7 +324,7 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
         if (stream === undefined) return
         try {
           await stream.append({
-            kind: 'capability-install', actor: approval.approver.kind === 'human' ? { kind: 'human', principal: approval.approver.id } : { kind: 'system', source: approval.approver.id },
+            kind: 'capability-install', actor: { kind: 'human', principal: approval.approver.id },
             subject: data.entry, summary: `Installed ${data.kind} ${data.name} ${data.installedVersion} for scope ${data.scope}.`,
             detail: { scope: data.scope, approval: data.approval, publisher: data.publisher, digest: data.digest },
           }, { redact: true })

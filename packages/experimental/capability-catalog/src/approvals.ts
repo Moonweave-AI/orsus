@@ -5,11 +5,13 @@
 
 import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session'
 import type { InstallApproval, InstallPlan } from './install-types.ts'
+import { approvedPlanDigest } from './plan-digest.ts'
 import { REQUEST_TOOL_NAME } from './tools.ts'
 
 interface Asked {
   readonly key: string
   readonly sessionId: SessionId
+  readonly planDigest: string
 }
 
 function callKey(sessionId: SessionId, callId: string): string {
@@ -21,10 +23,7 @@ function callKey(sessionId: SessionId, callId: string): string {
  * consumes it. Entries are scoped to the Session and call id, and are freed when the call ends, the turn ends, or the
  * ledger is cleared.
  *
- * Only a decision that no policy produced counts. A decision whose origin is a stored allowance, the agent's autonomy
- * level, or the Session approval policy is not recorded, so the install fails closed with
- * `CAPABILITY_APPROVAL_REQUIRED`. A decision that reports no origin comes from an interactive answerer that does not
- * say who decided; one that reports `inbox` names the deciding person.
+ * Only a named human's Inbox decision about a recorded install diff counts.
  */
 export class ApprovalLedger {
   readonly #asked = new Map<string, Asked>()
@@ -39,9 +38,10 @@ export class ApprovalLedger {
    */
   observe(sessionId: SessionId, event: SessionEvent): void {
     if (event.type === 'approval/asked') {
-      if (event.data.toolName === REQUEST_TOOL_NAME && event.data.callId !== undefined) {
-        this.#asked.set(event.data.id, { key: callKey(sessionId, event.data.callId), sessionId })
-      }
+      if (event.data.toolName !== REQUEST_TOOL_NAME || event.data.callId === undefined) return
+      const digest = approvedPlanDigest(event.data.reason)
+      if (digest === undefined) return
+      this.#asked.set(event.data.id, { key: callKey(sessionId, event.data.callId), sessionId, planDigest: digest })
       return
     }
     if (event.type === 'turn/end') {
@@ -50,13 +50,15 @@ export class ApprovalLedger {
     }
     if (event.type !== 'approval/decided') return
     const asked = this.#asked.get(event.data.id)
+    if (asked === undefined || asked.sessionId !== sessionId) return
     this.#asked.delete(event.data.id)
-    if (asked === undefined || asked.sessionId !== sessionId || event.data.outcome !== 'allowed-once') return
+    if (event.data.outcome !== 'allowed-once') return
     const { by, source } = event.data
-    if (source !== undefined && source !== 'inbox') return
+    if (source !== 'inbox' || !by) return
     this.#approved.set(asked.key, {
       requestId: event.data.id,
-      approver: by === undefined ? { kind: 'system', id: 'approval:unknown' } : { kind: 'human', id: by },
+      approver: { kind: 'human', id: by },
+      planDigest: asked.planDigest,
     })
   }
 

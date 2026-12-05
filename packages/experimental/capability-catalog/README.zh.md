@@ -62,7 +62,7 @@ kind: "package-reference"
 | `ranking.fields` | `1`、`0.8`、`0.5`、`0.4` | 查询词元命中名称整词（`nameToken`）、名称内部（`nameSubstring`）、描述或费用说明（`description`）、发布者（`publisher`）时的相关度，按此顺序；较弱的命中不得比较强的权重更大，且不得全为零。 |
 | `find.maxResults` | `10` | 一次 `capability_find` 最多返回的条目数（1 到 100）。 |
 | `install.allowDeploymentScope` | `false` | `capability_request` 能否指定 `deployment` 范围。未开启时该范围以 `CAPABILITY_SCOPE_DENIED` 拒绝。 |
-| `install.timeoutSeconds` | `600` | 一次安装最长持续的秒数，超时以 `CAPABILITY_INSTALL_FAILED` 中止。 |
+| `install.timeoutSeconds` | `600` | 达到该秒数后请求取消，返回 `CAPABILITY_INSTALL_FAILED`。调用会等待回滚结束。 |
 
 未知键、不是 `https` 或带凭据的注册表 URL、为空或重复的白名单、相对或重复的包目录、向较弱等级递增的信任权重或字段权重，以及全为零的排序权重或字段权重，都会在加载时失败，此时尚未注册任何内容。
 
@@ -84,7 +84,7 @@ const sources = ctx.capabilities.snapshot().reports // one report per source: st
 
 ### 查找与安装
 
-`capability_find(query, kind?)` 与 `capability_request(entry, scope?, reason)` 随插件挂载；`capability_request` 会写入，因此需要审批通道（审批应答方，或常驻智能体的人类收件箱）。插件通过 `ctx.pluginManager` 安装 `plugin` 条目，并通过 `ctx.agentPresets` 把它挂进请求方智能体的预设组合；其他类型在其安装器经 `ctx.capabilityInstalls.registerInstaller()` 注册之前，以 `CAPABILITY_INSTALL_UNSUPPORTED` 拒绝。
+`capability_find(query, kind?)` 和 `capability_request(entry, scope?, reason)` 随插件挂载。安装能力需要通过收件箱取得人工批准。插件通过 `ctx.pluginManager` 安装 `plugin` 条目，并通过 `ctx.agentPresets` 将其挂载到请求方智能体的预设组合。其他类型需要通过 `ctx.capabilityInstalls.registerInstaller()` 注册安装器，否则返回 `CAPABILITY_INSTALL_UNSUPPORTED`。
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
@@ -109,11 +109,11 @@ const plan = ctx.capabilityInstalls.plan({ entry: 'plugin:diagram-render@1.0.0',
 
 **排序。** 得分 = `ranking.relevance` × 文本相关度 + `ranking.evaluator` × 评测结论 + `ranking.trust` × 发布者等级的权重，等级除非 `publisherEvidence` 验证了发布者，否则为 `unknown`。查询的每个词元取 `ranking.fields` 为其命中的最佳字段（名称整词、名称内部、描述或费用说明、发布者）所给的权重；相关度是各不同词元的平均值，一个词元都未命中的条目被丢弃。评测部分对通过的运行取通过率，对失败的运行取其与 1 的差值的负数，没有运行则为 0。得分四舍五入到九位小数，并列时按 id 排序，因此每次运行顺序一致。
 
-**安装。** `capability_request` 把条目与范围解析为 `InstallPlan`（条目、智能体、预设、环境、模型给出的理由，以及安装器的变更）。`tools/pre-execute` 监听器在无法安装的请求被询问之前以其类型化失败拒绝；否则带着准确的差异发起询问：类型、名称、版本、带证据的发布者、id、智能体、预设、环境、范围、理由、权限、网络域名、凭据、内容固定值、费用说明与每项变更。信任只显示为已验证的证据。该询问被标记为需要全新审批，因此权限放宽事件、策略变更和对匹配询问的批量批准都不能通过它；只有人对这次确切调用的回答才算数。来源为策略、已存许可或自治等级的决定，以及记录在另一会话中的决定，都被忽略。账本按会话与调用建键，调用返回或回合结束时释放条目。除非记录了这样的决定，安装步骤以 `CAPABILITY_APPROVAL_REQUIRED` 失败关闭。随后安装会再次确认目录仍持有摘要与安装目标和获批一致的该条目（`CAPABILITY_DIGEST_MISMATCH`），在 `install.timeoutSeconds` 内运行安装器，向会话追加 `capability/installed`，并向人类收件箱审计流追加一条 `capability-install` 记录。服务让安装器与其守卫竞速，因此超时、调用方中止和拆除都会停止安装并回滚。拒绝、驳回、取消，以及失败或超时的安装都不改变配置和工具集，并以类型化错误到达模型。没有审批通道时，请求在安装前被拒绝；常驻智能体的请求会挂起进它的收件箱，待人决定后继续。
+**安装。** `capability_request` 将条目与范围解析为 `InstallPlan`。审批会显示具体变更，包括内容固定值、安装目标、范围、智能体、预设、环境、权限、网络域名和凭据名称。只有同一会话中明确记录审批人身份的新收件箱决定才能授权安装。账本将决定绑定到计划的 SHA-256 摘要，并在调用或轮次结束时释放记录。常驻智能体恢复调用时，授权仍对应收件箱中原先展示的计划。缺少决定或计划已变更时，返回 `CAPABILITY_APPROVAL_REQUIRED`。安装成功后，会话追加 `capability/installed`，已挂载的收件箱审计流追加 `capability-install` 记录。
 
-**插件安装。** 对 `agent` 范围，插件安装器以 `enabled: false`、请求 id、中止信号和条目的 `git:<commit>` 固定值调用 `installBundle`，包进入配置但不加入其他会话，且只有锁文件把它解析到获批提交时才成立；其他内容以 `content-mismatch` 失败，恢复配置文件，并报告为 `CAPABILITY_DIGEST_MISMATCH`。安装后会再次校验该固定值。配置中已有的包只有在 `verifyBundlePin` 确认固定值时才会复用；没有固定值的条目从不复用已有的包。中止会调用 `cancelInstall`，停止包管理器。随后安装器通过 `pluginManager.scopedRows()` 读取其行，并把它们作为该智能体预设组合的 `capabilities` 叠加层挂载。叠加层触发 `tools/change`，因此下一步会列出新工具并再次记录请求头。`deployment` 范围以 `enabled: true` 安装，或启用已验证的现有包。版本与获批版本不同、摘要不符或挂载失败，都会移除本次安装放置的包。
+**插件安装。** 安装器先对照配置文件的锁文件校验 `git:<commit>` 内容固定值，再启用包。版本或内容固定值不符时，返回 `CAPABILITY_DIGEST_MISMATCH`。只有固定值通过校验，才会复用已有的包。智能体范围将包的插件挂载到该智能体的 `capabilities` 叠加层。部署范围在配置文件中选中该插件包。调用方中止、超时或卸载都会请求取消。安装器会取消待完成的包管理器操作，恢复先前的叠加层或停用取消期间已启用的插件包，并移除本次取消的安装所放置的包。回滚完成后才报告取消。若回滚失败，错误会提示部署所有者检查包的状态。
 
-**卸载。** 释放时清除定时器，通过信号中止所有读取与进行中的安装，等待正在运行的刷新，并让它与之后的调用以 `CAPABILITY_CLOSED` 拒绝。
+**卸载。** 卸载会清除定时器，向正在进行的读取和安装发出取消信号，并等待这些操作结束。后续调用以 `CAPABILITY_CLOSED` 拒绝。
 
 失败代码与报告字段见[能力子系统](../../../docs/subsystems/capabilities.zh.md)。
 

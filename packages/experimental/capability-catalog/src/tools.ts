@@ -13,6 +13,7 @@ import { CapabilityError } from './errors.ts'
 import {
   CAPABILITY_SCOPES, type CapabilityInstallService, type CapabilityScope, type InstallPlan,
 } from './install-types.ts'
+import { bindPlanReason } from './plan-digest.ts'
 import { CAPABILITY_KINDS, type CapabilityCatalogService, type CapabilityEntry, type PublisherEvidence } from './types.ts'
 
 /** Registered name of the search tool. */
@@ -243,7 +244,7 @@ function withDiff(ask: Extract<PreToolDecision, { kind: 'ask' }>, diff: string):
 export function registerRequestGate(ctx: Context, installs: CapabilityInstallService, approvals: ApprovalLedger): () => void {
   const gate = ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> => {
     const decision = await next()
-    if (decision.kind === 'deny' || exec.name !== REQUEST_TOOL_NAME || exec.agent === undefined) return decision
+    if (decision.kind === 'deny' || decision.kind === 'cancel' || exec.name !== REQUEST_TOOL_NAME || exec.agent === undefined) return decision
     const request = readRequest(exec.arguments)
     if (request === undefined) return decision
     let plan: InstallPlan
@@ -255,7 +256,7 @@ export function registerRequestGate(ctx: Context, installs: CapabilityInstallSer
       return { kind: 'deny', reason: error.message, info: error.localized === undefined ? info : { ...info, reason: error.localized.zh } }
     }
     approvals.pin(exec.agent.session.id, exec.callId, plan, ctx.get('approval')?.requireFreshApproval(exec.agent.session.id, exec.callId))
-    const prompt = describePlan(plan)
+    const prompt = bindPlanReason(describePlan(plan), plan)
     return decision.kind === 'ask' ? withDiff(decision, prompt) : { kind: 'ask', reason: prompt, displayReason: { en: prompt } }
   })
   // A refusal before the tool body never reaches `execute`, so its mark is cleared here too.

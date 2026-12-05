@@ -53,10 +53,10 @@ export interface CapabilityInstaller {
    */
   preview(request: InstallRequest): InstallPreview
   /**
-   * Install the entry. A failed or cancelled install leaves the tool set and the profile as they were.
+   * Install the entry and restore its previous state if cancellation interrupts activation.
    * @param request - the resolved request.
-   * @param signal - aborted by the install timeout, the caller's cancellation, or teardown; the installer stops its
-   *   work and restores what it changed when it fires.
+   * @param signal - aborted by the install timeout, the caller's cancellation, or teardown. The installer waits for
+   *   activation to settle and reverses it before reporting cancellation. A rollback failure reports unconfirmed state.
    * @returns what was installed.
    * @throws CapabilityError `CAPABILITY_ALREADY_INSTALLED`, `CAPABILITY_DIGEST_MISMATCH`, or `CAPABILITY_INSTALL_FAILED`.
    */
@@ -85,8 +85,10 @@ export interface InstallPlan {
 export interface InstallApproval {
   /** Approval request id, which pairs `approval/asked` and `approval/decided`. */
   readonly requestId: string
-  /** The approving principal: `human` for a person's decision, `system` for a policy. */
-  readonly approver: { readonly kind: 'human' | 'system'; readonly id: string }
+  /** The human principal recorded by the Inbox. */
+  readonly approver: { readonly kind: 'human'; readonly id: string }
+  /** SHA-256 digest of the install plan that the human reviewed. */
+  readonly planDigest: string
 }
 
 /** Payload of the `capability/installed` Session event. */
@@ -125,7 +127,7 @@ export interface CapabilityInstalledData {
 export interface InstallSettings {
   /** Whether a request may name the `deployment` scope. */
   readonly allowDeploymentScope: boolean
-  /** Milliseconds one install may last before it is aborted. */
+  /** Milliseconds before requesting cancellation. The call waits for rollback to settle. */
   readonly timeoutMs: number
 }
 
@@ -161,11 +163,11 @@ export interface CapabilityInstallService {
    * Install an approved plan and log `capability/installed` to the requesting Agent's Session.
    * @param plan - the plan that was approved.
    * @param agent - the requesting Agent.
-   * @param approval - the recorded approval of this call; absent fails closed.
+   * @param approval - the recorded human approval of this call and its exact plan; absent or stale fails closed.
    * @param signal - cancellation of the call.
    * @returns the logged record.
    * @throws CapabilityError `CAPABILITY_APPROVAL_REQUIRED`, `CAPABILITY_NOT_FOUND`, `CAPABILITY_DIGEST_MISMATCH`,
-   *   `CAPABILITY_ALREADY_INSTALLED`, or `CAPABILITY_INSTALL_FAILED`; the tool set is unchanged after each.
+   *   `CAPABILITY_ALREADY_INSTALLED`, or `CAPABILITY_INSTALL_FAILED`. Rollback failures report unconfirmed state.
    */
   install(plan: InstallPlan, agent: Agent, approval: InstallApproval | undefined, signal: AbortSignal): Promise<CapabilityInstalledData>
 }
