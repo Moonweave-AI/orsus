@@ -40,6 +40,7 @@ The [format references](persistence-changes/historical-formats/README.md) cover 
 | `event:developer/message` | event | `53a76e3a77e55c5b20f1888691469b36a9ecbe3a6b503e1845bd25f43aec7163` | [`{ type: "developer/message" }`](#persistence-type-sha256-53a76e3a77e55c5b20f1888691469b36a9ecbe3a6b503e1845bd25f43aec7163) |
 | `event:environment/bound` | event | `e4c7a4c5912554f9e4582961bfd75706c8e81050170ffb993c8f7075e5cc82d7` | [`{ type: "environment/bound" }`](#persistence-type-sha256-e4c7a4c5912554f9e4582961bfd75706c8e81050170ffb993c8f7075e5cc82d7) |
 | `event:environment/changed` | event | `e2631a577c48f3aff6573c4e8f09f4e611b9b2d67cad6b10499b2575fe1dd534` | [`{ type: "environment/changed" }`](#persistence-type-sha256-e2631a577c48f3aff6573c4e8f09f4e611b9b2d67cad6b10499b2575fe1dd534) |
+| `event:environment/takeover` | event | `9c03ece443724c6403844ef98fa16d1d580c3ad8af3828ea7a063febd973b9ef` | [`{ type: "environment/takeover" }`](#persistence-type-sha256-9c03ece443724c6403844ef98fa16d1d580c3ad8af3828ea7a063febd973b9ef) |
 | `event:feedback/message-delete` | event | `3ee93b06f3a125850337602bcdf155d2538c43a5c944ec55b1b3c365152d6796` | [`{ type: "feedback/message-delete" }`](#persistence-type-sha256-3ee93b06f3a125850337602bcdf155d2538c43a5c944ec55b1b3c365152d6796) |
 | `event:feedback/message-put` | event | `b5086d249e8502e9ead1d39156bb8d559bde7951cac0f14ce150345b4e42a2bf` | [`{ type: "feedback/message-put" }`](#persistence-type-sha256-b5086d249e8502e9ead1d39156bb8d559bde7951cac0f14ce150345b4e42a2bf) |
 | `event:feedback/record` | event | `b54940ff095c17e874c5be03815f4c2145a256cf3a1d34dae4ab2f7769dfffe8` | [`{ type: "feedback/record" }`](#persistence-type-sha256-b54940ff095c17e874c5be03815f4c2145a256cf3a1d34dae4ab2f7769dfffe8) |
@@ -582,6 +583,22 @@ Source: [`packages/experimental/environment/src/session-events.ts:17`](../packag
 ```
 
 Source: [`packages/experimental/environment/src/session-events.ts:22`](../packages/experimental/environment/src/session-events.ts)
+
+<a id="environmenttakeover--log-only"></a>
+
+#### `environment/takeover` — log-only
+
+```ts persistence-catalog
+/**
+ * A human took over the Agent's environment, or control returned to the Agent. A `started` record without a
+ * later `returned` record means the Host stopped during the takeover. Required on read: the record decides
+ * whether the environment changed outside the Agent's own actions, so a reader that does not know it must
+ * refuse the Session.
+ */
+'environment/takeover': EnvironmentTakeoverData
+```
+
+Source: [`packages/experimental/client-ui-environment-view/src/session-events.ts:54`](../packages/experimental/client-ui-environment-view/src/session-events.ts)
 
 ### `feedback/*`
 
@@ -1906,6 +1923,14 @@ SHA-256: `254dce209e735f9cb6f6b7aec0354712b1611759ec02af4d35a96f2081e666f6`
 
 `"blocked"`
 
+<a id="persistence-type-sha256-d6bca82d9b20462ee9ec86c30c4aee9b23e341ef5d75664d2e3d0065d95d92a0"></a>
+
+### `"browser"`
+
+SHA-256: `d6bca82d9b20462ee9ec86c30c4aee9b23e341ef5d75664d2e3d0065d95d92a0`
+
+`"browser"`
+
 <a id="persistence-type-sha256-1ac5c5b63bd5e9cb4af6778b944d540b3ca780bcf097cd18e4f4e271426878f1"></a>
 
 ### `"bus_envelope"`
@@ -2194,6 +2219,14 @@ SHA-256: `d6912feb6f48054c5de9c74db50ae7c48a78ae396c4a183791f87a7659668d04`
 
 `"deployment"`
 
+<a id="persistence-type-sha256-354a5d6cd1a5f1b2963d7ceb3aa8662e1a25d15a0f2e788f1b0c8f80544a126c"></a>
+
+### `"desktop"`
+
+SHA-256: `354a5d6cd1a5f1b2963d7ceb3aa8662e1a25d15a0f2e788f1b0c8f80544a126c`
+
+`"desktop"`
+
 <a id="persistence-type-sha256-589d0d91239681f89ee485459dc8c2f73ea47183b5534289d966637024a2c35d"></a>
 
 ### `"developer"`
@@ -2305,6 +2338,14 @@ SHA-256: `b051a13f34dc8253cfca7ebc4d040bfb97b1e4d0581241e70b35f9cbe78783fc`
 SHA-256: `c4f136ffd8465f0d4b68dfb6c5b660dadcbd9649e3831ed840871506bb7840b6`
 
 `"environment/changed"`
+
+<a id="persistence-type-sha256-f4956f5f1380710c44ffd08408671195531da3ea0227f083de85d73eba754b51"></a>
+
+### `"environment/takeover"`
+
+SHA-256: `f4956f5f1380710c44ffd08408671195531da3ea0227f083de85d73eba754b51`
+
+`"environment/takeover"`
 
 <a id="persistence-type-sha256-f76d439a598ab1eaa2f732b4b9c7dca415e6a6a69411c4b9e55908bf5afc8189"></a>
 
@@ -3296,6 +3337,14 @@ SHA-256: `34d1ab5c5df378186d6054b1a1beea9a41e41965d6f336f0bc0025c441a82e66`
 
 `"resume"`
 
+<a id="persistence-type-sha256-0ed9059cbde5b197e9a606c104f9ed477b53af3eb901f3215ab62b06113a0650"></a>
+
+### `"returned"`
+
+SHA-256: `0ed9059cbde5b197e9a606c104f9ed477b53af3eb901f3215ab62b06113a0650`
+
+`"returned"`
+
 <a id="persistence-type-sha256-17ddf95efba095d929a12259d67274cadbd9645ceb5918499a2fa1177058b859"></a>
 
 ### `"risk"`
@@ -3783,6 +3832,14 @@ SHA-256: `5abab3a27fd2736660ecddd94b28d6bbf114986dd894880153bd1be3ccacb563`
 SHA-256: `8067b0d232c350f189738e60ee3c9939d46ca3b32b45db5525237b077893f649`
 
 `"time-context"`
+
+<a id="persistence-type-sha256-2d431b50b572702b7c17e6dfb5c235f9cb1677a264eaccb154be8e80e383018f"></a>
+
+### `"timeout"`
+
+SHA-256: `2d431b50b572702b7c17e6dfb5c235f9cb1677a264eaccb154be8e80e383018f`
+
+`"timeout"`
 
 <a id="persistence-type-sha256-78a9be340090b735a39980e7222ce730c972fbcf1de7c9e0aef2125884b7caee"></a>
 
@@ -4848,6 +4905,82 @@ Sources: [`packages/experimental/environment/src/types.ts:18`](../packages/exper
 | `project` | not declared | `id`: `string` | [`{ kind: "project" }`](#persistence-type-sha256-486e217562973323dccfe06c0f84ffce496aa530578a4eb34d5521607da193f6) |
 | `resident` | not declared | `id`: `string` | [`{ kind: "resident" }`](#persistence-type-sha256-530b978f449e6551e90130f62e313d81d3957852afc4224a49c060cc25ed9664) |
 | `session` | not declared | `id`: `string` | [`{ kind: "session" }`](#persistence-type-sha256-473024fb92339c70c5a2364d32191503cddb1f08cf05f4c59984cf6bc5b5414d) |
+
+<a id="persistence-type-sha256-95253e3c1866fa2158d19cd23a14eacb5545a18eb8c46ced1623e771ef7bc304"></a>
+
+<a id="persistence-type-environmenttakeoverdata"></a>
+
+<a id="persistence-type-packagesexperimentalclient-ui-environment-viewsrcsession-eventstsenvironmenttakeoverdata"></a>
+
+### `EnvironmentTakeoverData`
+
+SHA-256: `95253e3c1866fa2158d19cd23a14eacb5545a18eb8c46ced1623e771ef7bc304`
+
+Sources: [`packages/experimental/client-ui-environment-view/src/session-events.ts:44`](../packages/experimental/client-ui-environment-view/src/session-events.ts)
+
+One of:
+
+- [`EnvironmentTakeoverReturnedData`](#persistence-type-sha256-197e55ce2cb7bce4d0fc5108c416cd7b6e7f548bac4e04ada61a268785c60e09)
+- [`EnvironmentTakeoverStartedData`](#persistence-type-sha256-fd2564d8f4d092c04ad9abda015b30e60d60ab5a5884d80f89438a05d38ac82f)
+
+<a id="persistence-type-sha256-16061752267e357f802ebdb333fe6584d8a143262a44343082485070d488b3c6"></a>
+
+<a id="persistence-type-environmenttakeoverreturnreason"></a>
+
+<a id="persistence-type-packagesexperimentalclient-ui-environment-viewsrcsession-eventstsenvironmenttakeoverreturnreason"></a>
+
+### `EnvironmentTakeoverReturnReason`
+
+SHA-256: `16061752267e357f802ebdb333fe6584d8a143262a44343082485070d488b3c6`
+
+Sources: [`packages/experimental/client-ui-environment-view/src/session-events.ts:11`](../packages/experimental/client-ui-environment-view/src/session-events.ts)
+
+One of:
+
+- `"human"`
+- `"released"`
+- `"timeout"`
+
+<a id="persistence-type-sha256-197e55ce2cb7bce4d0fc5108c416cd7b6e7f548bac4e04ada61a268785c60e09"></a>
+
+<a id="persistence-type-environmenttakeoverreturneddata"></a>
+
+<a id="persistence-type-packagesexperimentalclient-ui-environment-viewsrcsession-eventstsenvironmenttakeoverreturneddata"></a>
+
+### `EnvironmentTakeoverReturnedData`
+
+SHA-256: `197e55ce2cb7bce4d0fc5108c416cd7b6e7f548bac4e04ada61a268785c60e09`
+
+Sources: [`packages/experimental/client-ui-environment-view/src/session-events.ts:26`](../packages/experimental/client-ui-environment-view/src/session-events.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `durationMs` | required | `number` |
+| `environmentId` | required | `string` |
+| `phase` | required | `"returned"` |
+| `reason` | required | [`EnvironmentTakeoverReturnReason`](#persistence-type-sha256-16061752267e357f802ebdb333fe6584d8a143262a44343082485070d488b3c6) |
+| `summary` | optional | `string` |
+| `surface` | required | [`ViewSurface`](#persistence-type-sha256-fdb7712e7bfe0d9f8a004b969f158734f0138188b72a45fdc6a71367349896f2) |
+| `takeoverId` | required | `string` |
+
+<a id="persistence-type-sha256-fd2564d8f4d092c04ad9abda015b30e60d60ab5a5884d80f89438a05d38ac82f"></a>
+
+<a id="persistence-type-environmenttakeoverstarteddata"></a>
+
+<a id="persistence-type-packagesexperimentalclient-ui-environment-viewsrcsession-eventstsenvironmenttakeoverstarteddata"></a>
+
+### `EnvironmentTakeoverStartedData`
+
+SHA-256: `fd2564d8f4d092c04ad9abda015b30e60d60ab5a5884d80f89438a05d38ac82f`
+
+Sources: [`packages/experimental/client-ui-environment-view/src/session-events.ts:14`](../packages/experimental/client-ui-environment-view/src/session-events.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `environmentId` | required | `string` |
+| `phase` | required | `"started"` |
+| `surface` | required | [`ViewSurface`](#persistence-type-sha256-fdb7712e7bfe0d9f8a004b969f158734f0138188b72a45fdc6a71367349896f2) |
+| `takeoverId` | required | `string` |
 
 <a id="persistence-type-sha256-9a930283b91d493d6347146f2475bb107294b379415ca02162354f46a64164f7"></a>
 
@@ -7260,6 +7393,23 @@ SHA-256: `d6d8591d485cd9f2aa642de334ba05a88420c46e4db0287c514d458df0932470`
 
 Array of [`UserMessage`](#persistence-type-sha256-22604e9ba002449294b9479cee135eb386046a584586ffab5e24b99bdf2be498).
 
+<a id="persistence-type-sha256-fdb7712e7bfe0d9f8a004b969f158734f0138188b72a45fdc6a71367349896f2"></a>
+
+<a id="persistence-type-packagesexperimentalclient-ui-environment-viewsrctypestsviewsurface"></a>
+
+<a id="persistence-type-viewsurface"></a>
+
+### `ViewSurface`
+
+SHA-256: `fdb7712e7bfe0d9f8a004b969f158734f0138188b72a45fdc6a71367349896f2`
+
+Sources: [`packages/experimental/client-ui-environment-view/src/types.ts:13`](../packages/experimental/client-ui-environment-view/src/types.ts)
+
+One of:
+
+- `"browser"`
+- `"desktop"`
+
 <a id="persistence-type-sha256-c2deb7c9183735d4e0fffddf5c623f4e34daa1c8e96b111982e957dfcbbcf896"></a>
 
 <a id="persistence-type-packagesworkflowworkflowsrctypestsworkflowagentoutcome"></a>
@@ -7419,6 +7569,8 @@ Array of `number`.
 
 <a id="persistence-type-packagesexperimentalcapability-catalogsrcidstscapabilityentryid"></a>
 
+<a id="persistence-type-packagesexperimentalclient-ui-environment-viewsrctypeststakeoverid"></a>
+
 <a id="persistence-type-packagesexperimentalenvironmentsrcidstsenvironmentid"></a>
 
 <a id="persistence-type-packagesexperimentalheartbeatsrcidstsheartbeattickid"></a>
@@ -7483,6 +7635,8 @@ Array of `number`.
 
 <a id="persistence-type-sessiontitleproviderid"></a>
 
+<a id="persistence-type-takeoverid"></a>
+
 <a id="persistence-type-teamhandoffid"></a>
 
 <a id="persistence-type-teamid"></a>
@@ -7511,7 +7665,7 @@ Array of `number`.
 
 SHA-256: `4cd48f3e5108bd6ebedf7301c3638839b8b2b9db8dbd493974177fbdeb91a01b`
 
-Sources: [`packages/api/session-controller/src/types.ts:525`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:21`](../packages/core/session/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:21`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:33`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:45`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:57`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:69`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:81`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:9`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/capability-catalog/src/ids.ts:9`](../packages/experimental/capability-catalog/src/ids.ts) · [`packages/experimental/environment/src/ids.ts:11`](../packages/experimental/environment/src/ids.ts) · [`packages/experimental/heartbeat/src/ids.ts:21`](../packages/experimental/heartbeat/src/ids.ts) · [`packages/experimental/human-inbox/src/types.ts:26`](../packages/experimental/human-inbox/src/types.ts) · [`packages/experimental/memory/src/ids.ts:6`](../packages/experimental/memory/src/ids.ts) · [`packages/experimental/resident/src/types.ts:14`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/resident/src/types.ts:50`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/commands/src/brand.ts:31`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:18`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:19`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/schedule/schedule/src/types.ts:15`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/index.ts:42`](../packages/session/session-title/src/index.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/workflow/workflow/src/types.ts:13`](../packages/workflow/workflow/src/types.ts)
+Sources: [`packages/api/session-controller/src/types.ts:525`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:21`](../packages/core/session/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:21`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:33`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:45`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:57`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:69`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:81`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:9`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/capability-catalog/src/ids.ts:9`](../packages/experimental/capability-catalog/src/ids.ts) · [`packages/experimental/client-ui-environment-view/src/types.ts:16`](../packages/experimental/client-ui-environment-view/src/types.ts) · [`packages/experimental/environment/src/ids.ts:11`](../packages/experimental/environment/src/ids.ts) · [`packages/experimental/heartbeat/src/ids.ts:21`](../packages/experimental/heartbeat/src/ids.ts) · [`packages/experimental/human-inbox/src/types.ts:26`](../packages/experimental/human-inbox/src/types.ts) · [`packages/experimental/memory/src/ids.ts:6`](../packages/experimental/memory/src/ids.ts) · [`packages/experimental/resident/src/types.ts:14`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/resident/src/types.ts:50`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/commands/src/brand.ts:31`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:18`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:19`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/schedule/schedule/src/types.ts:15`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/index.ts:42`](../packages/session/session-title/src/index.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/workflow/workflow/src/types.ts:13`](../packages/workflow/workflow/src/types.ts)
 
 `string`
 
@@ -10799,6 +10953,22 @@ SHA-256: `e2631a577c48f3aff6573c4e8f09f4e611b9b2d67cad6b10499b2575fe1dd534`
 | `seq` | required | `number` |
 | `time` | required | `number` |
 | `type` | required | `"environment/changed"` |
+
+<a id="persistence-type-sha256-9c03ece443724c6403844ef98fa16d1d580c3ad8af3828ea7a063febd973b9ef"></a>
+
+<a id="persistence-type-eventenvironmenttakeover"></a>
+
+### `{ type: "environment/takeover" }`
+
+SHA-256: `9c03ece443724c6403844ef98fa16d1d580c3ad8af3828ea7a063febd973b9ef`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`EnvironmentTakeoverData`](#persistence-type-sha256-95253e3c1866fa2158d19cd23a14eacb5545a18eb8c46ced1623e771ef7bc304) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"environment/takeover"` |
 
 <a id="persistence-type-sha256-3ee93b06f3a125850337602bcdf155d2538c43a5c944ec55b1b3c365152d6796"></a>
 
