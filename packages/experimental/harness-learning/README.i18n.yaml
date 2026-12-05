@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/harness-learning/README.md
+/:
+  en: 785718a1747f52cc
+  zh: 1b27c492375c48c6
+/moonweaveai-dsh-experimental-harness-learning:
+  en: 88b5d6122ac04406
+  zh: bbdd11e5658129f9
+/moonweaveai-dsh-experimental-harness-learning/summary:
+  en: a38d9052a1f1eac0
+  zh: 8fe1c5582c97875d
+/moonweaveai-dsh-experimental-harness-learning/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/moonweaveai-dsh-experimental-harness-learning/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-harness-learning/use-this-package/when-to-choose-it:
+  en: 9ac1e8ea3b0ac089
+  zh: 041668f9131f5445
+/moonweaveai-dsh-experimental-harness-learning/use-this-package/minimal-configuration:
+  en: c15d6c408c039224
+  zh: 4ab0c20f206c4d8e
+/moonweaveai-dsh-experimental-harness-learning/use-this-package/running-a-learning-cycle:
+  en: 7217d4891e8a0f17
+  zh: 810abf9f7c66ee19
+/moonweaveai-dsh-experimental-harness-learning/understand-the-implementation:
+  en: ae4181f8e77aea2b
+  zh: b4b736e8e3eaa827
+/moonweaveai-dsh-experimental-harness-learning/further-exploration:
+  en: f8c1d241d2e5760d
+  zh: 046ad5c7df43db09
+/moonweaveai-dsh-experimental-harness-learning/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-harness-learning/model-experience/harness-learning:
+  en: 6e060ea6a17cc5ef
+  zh: 47a9d95a5d107579
+/moonweaveai-dsh-experimental-harness-learning/model-experience/harness-learning/what-the-model-sees:
+  en: 86b75c0b0e8d4183
+  zh: 4fcb9c00b3e03f6b
+/moonweaveai-dsh-experimental-harness-learning/model-experience/harness-learning/token-effect:
+  en: 82db201074e1499e
+  zh: 99ccc9ff6139a248
+/moonweaveai-dsh-experimental-harness-learning/model-experience/harness-learning/kv-cache-effect:
+  en: 5a0cb277465b5f11
+  zh: 2124702b5c4ada67
+/moonweaveai-dsh-experimental-harness-learning/known-limitations-and-deferred-work:
+  en: 23893e46745b5306
+  zh: 2127c99f01622c25
+/moonweaveai-dsh-experimental-harness-learning/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 975625e42085937f
