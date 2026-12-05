@@ -12,7 +12,7 @@ export interface Config {
   environment: string
   /** Provider id that the `media` config selects. */
   providerId: string
-  /** Host name or address of the server as seen from inside the environment. */
+  /** Numeric loopback address of the server inside the environment. */
   host: string
   /** TCP port of the server inside the environment. */
   port: number
@@ -28,7 +28,7 @@ export interface Config {
   pollIntervalMs: number
   /** Milliseconds one HTTP request may take. */
   requestTimeoutMs: number
-  /** Milliseconds a job may take from submission to its last output before it is cancelled. */
+  /** Milliseconds a job may take from submission to its last output, excluding cancellation cleanup. */
   jobTimeoutMs: number
   /** Largest HTTP response body accepted from the server, in bytes. */
   maxOutputBytes: number
@@ -54,8 +54,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxConnections: positiveInt().max(64).default(4),
   templateDirectory: z.union([z.const(undefined), z.string()]),
   pollIntervalMs: positiveInt().min(50).default(1000),
-  requestTimeoutMs: positiveInt().default(60_000),
-  jobTimeoutMs: positiveInt().default(600_000),
+  requestTimeoutMs: positiveInt().max(2 ** 31 - 1).default(60_000),
+  jobTimeoutMs: positiveInt().max(2 ** 31 - 1).default(600_000),
   maxOutputBytes: positiveInt().default(64 * 1024 * 1024),
   maxUploadBytes: positiveInt().default(32 * 1024 * 1024),
   imageMicros: z.number().step(1).min(0).default(0),
@@ -66,7 +66,16 @@ const KNOWN_KEYS = [
   'pollIntervalMs', 'requestTimeoutMs', 'jobTimeoutMs', 'maxOutputBytes', 'maxUploadBytes', 'imageMicros',
 ]
 
-const HOST_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/u
+/**
+ * Enforce the relay's destination before it can open a connection.
+ * @param host - proposed server address.
+ * @throws Error if the address is not a supported loopback literal.
+ */
+export function assertLoopbackHost(host: string): void {
+  if (host !== '127.0.0.1' && host !== '::1') {
+    throw new Error('media-comfyui: `host` must be the environment loopback address 127.0.0.1 or ::1.')
+  }
+}
 
 /**
  * Refuse settings the schema would silently keep or that cannot reach a server.
@@ -83,9 +92,7 @@ export function resolveConfig(config: Config): Readonly<Config> {
   for (const field of ['providerId', 'relayCommand'] as const) {
     if (config[field].trim().length === 0) throw new Error(`media-comfyui: \`${field}\` must not be empty.`)
   }
-  if (!HOST_PATTERN.test(config.host)) {
-    throw new Error('media-comfyui: `host` must be a bare host name or address without a scheme, port, or path.')
-  }
+  assertLoopbackHost(config.host)
   if (config.templateDirectory !== undefined && !isAbsolute(config.templateDirectory)) {
     throw new Error('media-comfyui: `templateDirectory` must be an absolute path.')
   }

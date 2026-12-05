@@ -160,6 +160,22 @@ describe('editImage', () => {
   })
 })
 
+describe('output count', () => {
+  it.each(['generation', 'editing'] as const)('rejects excess %s outputs before the first download', async (operation) => {
+    const images = Array.from({ length: 200 }, (_value, index) => ({ filename: `out_${index}.png`, subfolder: '', type: 'output' }))
+    const recording = replay([
+      ...operation === 'editing' ? recorded('image-to-image.json').slice(0, 1) : [],
+      { request: { method: 'POST', path: '/prompt' }, response: { status: 200, json: { prompt_id: ID } } },
+      { request: { method: 'GET', path: `/history/${ID}` }, response: { status: 200, json: { [ID]: { outputs: { 9: { images } } } } } },
+    ])
+    const { provider } = rig(recording.transport).comfy
+    const result = operation === 'editing' ? provider.editImage(edit(), signal()) : provider.generateImage(generate({ count: 1 }), signal())
+    await expect(result).rejects.toMatchObject({ code: 'MEDIA_PROVIDER_FAILED', message: 'ComfyUI returned more images than requested.' })
+    expect(recording.requests.some(request => request.path.startsWith('/view?'))).toBe(false)
+    expect(recording.remaining()).toBe(0)
+  })
+})
+
 describe('shutdown and cancellation', () => {
   it('stops a job that is opening its channel and refuses later jobs', async () => {
     const opening = Promise.withResolvers<undefined>()
@@ -182,7 +198,10 @@ describe('shutdown and cancellation', () => {
     const transport: ComfyTransport = (request) => {
       requests.push(`${request.method} ${request.path}`)
       if (request.path === '/prompt') return Promise.resolve({ status: 200, body: Buffer.from(JSON.stringify({ prompt_id: ID })) })
-      if (request.path === '/queue' && request.method === 'GET') return Promise.resolve({ status: 200, body: Buffer.from('{"queue_running":[[1,"' + ID + '"]]}') })
+      if (request.path === '/queue' && request.method === 'GET') {
+        const running = requests.includes('POST /interrupt') ? [] : [[1, ID]]
+        return Promise.resolve({ status: 200, body: Buffer.from(JSON.stringify({ queue_running: running, queue_pending: [] })) })
+      }
       if (request.path === '/interrupt') return Promise.resolve({ status: 200, body: Buffer.from('{}') })
       return Promise.resolve({ status: 200, body: Buffer.from('{}') })
     }

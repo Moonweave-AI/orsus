@@ -1,10 +1,11 @@
 /**
- * HTTP to the ComfyUI server over relay streams of an environment. Nothing listens on the Host and no Host network
- * path is used: each request runs over its own relay process that connects to the server inside the environment.
+ * HTTP to the ComfyUI server over relay streams. Each request uses its own relay process to open a TCP connection
+ * inside the leased environment.
  * @module @moonweaveai/dsh-experimental-media-comfyui/transport
  */
 
 import { request as httpRequest } from 'node:http'
+import { isIPv6 } from 'node:net'
 import type { Duplex } from 'node:stream'
 
 /** One HTTP request to the server. */
@@ -66,7 +67,7 @@ export function tunnelTransport(options: TunnelTransportOptions): ComfyTransport
       return
     }
     const body = request.body
-    const headers: Record<string, string> = { ...request.headers, host: `${host}:${port}`, connection: 'close' }
+    const headers: Record<string, string> = { ...request.headers, host: `${isIPv6(host) ? `[${host}]` : host}:${port}`, connection: 'close' }
     if (body !== undefined) headers['content-length'] = String(body.byteLength)
     const outgoing = httpRequest({ createConnection: () => socket, method: request.method, path: request.path, headers }, (incoming) => {
       const chunks: Buffer[] = []

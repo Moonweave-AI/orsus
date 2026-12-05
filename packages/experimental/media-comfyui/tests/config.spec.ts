@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { relayChannelOpener } from '../src/channel.ts'
 import { Config, resolveConfig, type ConfigInput } from '../src/config.ts'
 
 function settings(input: Partial<ConfigInput> = {}): Config {
@@ -16,9 +17,17 @@ describe('config', () => {
     expect(Object.isFrozen(config)).toBe(true)
   })
 
-  it('accepts an absolute template directory and a named host', () => {
+  it('accepts an absolute template directory and an IPv6 loopback address', () => {
     const directory = process.platform === 'win32' ? 'C:\\templates' : '/templates'
-    expect(resolveConfig(settings({ templateDirectory: directory, host: 'comfy.internal', port: 9000 }))).toMatchObject({ templateDirectory: directory, host: 'comfy.internal', port: 9000 })
+    expect(resolveConfig(settings({ templateDirectory: directory, host: '::1', port: 9000 }))).toMatchObject({ templateDirectory: directory, host: '::1', port: 9000 })
+  })
+
+  it.each(['comfy.internal', 'localhost', '192.0.2.9', 'http://comfy', '127.0.0.1:8188'])('rejects %s before the relay can acquire an environment', (host) => {
+    const config = settings({ host })
+    const open = vi.fn()
+    expect(() => resolveConfig(config)).toThrow('must be the environment loopback address')
+    expect(() => relayChannelOpener(open, config)).toThrow('must be the environment loopback address')
+    expect(open).not.toHaveBeenCalled()
   })
 
   it('requires an environment', () => {
@@ -40,11 +49,9 @@ describe('config', () => {
     expect(() => settings({ jobTimeoutMs: 0 })).toThrow()
   })
 
-  it('rejects blank names, bad hosts, relative directories, and a poll slower than the job', () => {
+  it('rejects blank names, relative directories, and a poll slower than the job', () => {
     expect(() => resolveConfig(settings({ providerId: ' ' }))).toThrow('`providerId` must not be empty')
     expect(() => resolveConfig(settings({ relayCommand: '' }))).toThrow('`relayCommand` must not be empty')
-    expect(() => resolveConfig(settings({ host: 'http://comfy' }))).toThrow('bare host name')
-    expect(() => resolveConfig(settings({ host: 'comfy:8188' }))).toThrow('bare host name')
     expect(() => resolveConfig(settings({ templateDirectory: 'templates' }))).toThrow('absolute path')
     expect(() => resolveConfig(settings({ pollIntervalMs: 5000, jobTimeoutMs: 1000 }))).toThrow('shorter than `jobTimeoutMs`')
   })

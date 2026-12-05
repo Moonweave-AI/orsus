@@ -25,6 +25,7 @@ export class FakeComfyui {
   readonly requests: { method: string; url: string; body: string }[] = []
   private readonly server: Server
   private checks = 0
+  private interrupted = false
   private png = Buffer.alloc(0)
 
   /** @param options - status-check delay and image count. */
@@ -69,8 +70,9 @@ export class FakeComfyui {
     } else if (url.startsWith('/view?')) {
       response.writeHead(200, { 'content-type': 'image/png' }).end(this.png)
     } else if (request.method === 'GET' && url === '/queue') {
-      json({ queue_running: [[1, PROMPT_ID]], queue_pending: [] })
+      json({ queue_running: this.interrupted ? [] : [[1, PROMPT_ID]], queue_pending: [] })
     } else if (url === '/interrupt') {
+      this.interrupted = true
       json({})
     } else {
       response.writeHead(404).end('not found')

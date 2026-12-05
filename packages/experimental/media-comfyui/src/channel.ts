@@ -4,7 +4,7 @@
  */
 
 import { RelayTunnel } from '@moonweaveai/dsh-mcp-client/src/relay.ts'
-import type { Config } from './config.ts'
+import { assertLoopbackHost, type Config } from './config.ts'
 import { tunnelTransport, type ComfyTransport } from './transport.ts'
 import type { WorldOpener } from './world.ts'
 
@@ -34,8 +34,10 @@ export type ChannelSettings = Pick<Config, 'host' | 'port' | 'relayCommand' | 'r
  * @param open - acquires the environment world.
  * @param settings - server address, relay command, limits, and timeout.
  * @returns the opener.
+ * @throws Error if the server address is outside the environment's loopback.
  */
 export function relayChannelOpener(open: WorldOpener, settings: ChannelSettings): ChannelOpener {
+  assertLoopbackHost(settings.host)
   return async (signal) => {
     const world = await open(signal)
     const tunnel = new RelayTunnel({
