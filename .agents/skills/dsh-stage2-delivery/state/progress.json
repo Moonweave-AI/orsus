@@ -27,7 +27,12 @@
     "S1-12",
     "S1-13",
     "S1-14",
-    "S1-15"
+    "S1-15",
+    "S8-1",
+    "S8-2",
+    "S8-3",
+    "S8-4",
+    "S8-5"
   ],
   "merged": {
     "S0-1": {
@@ -258,10 +263,6 @@
       "branch": "s2/S1/S1-10-fix-6",
       "merged": "2026-12-03"
     },
-    "S8-3": {
-      "branch": "s2/S8/S8-3",
-      "merged": "2026-12-03"
-    },
     "S1-11": {
       "branch": "+s2/S1/S1-11",
       "merged": "2026-12-03"
@@ -308,10 +309,6 @@
     },
     "S0-6": {
       "branch": "s2/integration",
-      "merged": "2026-12-03"
-    },
-    "S8-1": {
-      "branch": "s2/S8/S8-1",
       "merged": "2026-12-03"
     },
     "S8-1-fix-1": {
@@ -402,10 +399,6 @@
       "branch": "s2/S2/S2-1",
       "merged": "2026-12-04"
     },
-    "S8-2": {
-      "branch": "s2/S8/S8-2",
-      "merged": "2026-12-04"
-    },
     "S0-1-snapshots-fix-2": {
       "branch": "s2/S0/S0-1-snapshots-fix-2",
       "merged": "2026-12-04"
@@ -446,16 +439,8 @@
       "branch": "s2/S3/S3-4",
       "merged": "2026-12-04"
     },
-    "S8-5": {
-      "branch": "s2/S8/S8-5",
-      "merged": "2026-12-04"
-    },
     "G-S1-fix-4": {
       "branch": "s2/G/G-S1-fix-4",
-      "merged": "2026-12-04"
-    },
-    "S8-4": {
-      "branch": "s2/S8/S8-4",
       "merged": "2026-12-04"
     },
     "S0-1-snapshots-fix-4": {
@@ -859,7 +844,7 @@
       }
     },
     "G-S8": {
-      "status": "failed-verification-1",
+      "status": "passed",
       "started": "2026-12-04",
       "reviews": [
         "S8-2",
@@ -911,6 +896,16 @@
             "test:snapshot 3 failures, lint 1, duplication 1 (G-int-fix-5)"
           ],
           "recordings": "live recording is unsuitable for the injection case (the model refuses on its own) and the rubric case (Host-dependent); both become keyless authored cases; spend below balance resolution"
+        }
+      },
+      "closed": "2026-12-05",
+      "reverification": {
+        "date": "2026-12-05",
+        "result": {
+          "ADV-14": "PASS (adv-14-mcp.spec.ts 29/29 including clean-session between-Turns case from G-S8-fix-7)",
+          "ADV-20": "PASS (S2-2 check-S2-2 Finding 1 VERIFIED; takeover-audit.host.spec.ts reads paired start/return + summary from mounted human inbox audit stream)",
+          "X6": "PASS (web-page-injection-sink replays with owner-verified prompt and refuses sink on web_fetch taint; S8-3 injection + secrets + egress passed)",
+          "snapshots": "PASS (cordis-inspect-jsdoc and gen-tool-catalog.spec.ts fixed in G-S8-fix-7; headless replay green)"
         }
       }
     },
@@ -2201,6 +2196,11 @@
       "date": "2026-12-05",
       "event": "handoff-update",
       "detail": "S4-8 builder finished; branch s2/S4/S4-8 ready to merge after merging integration forward and a full typecheck."
+    },
+    {
+      "date": "2026-12-05",
+      "event": "gate-passed",
+      "detail": "G-S8 closed (passed): ADV-11..ADV-20 and X6 all verified; S8-1..S8-5 marked done."
     }
   ],
   "notes": {
