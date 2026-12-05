@@ -1,0 +1,21 @@
+{
+  "name": "env-docparse-mineru",
+  "repository": "cantilune/env-docparse-mineru",
+  "version": "0.1.0",
+  "dockerfile": "Dockerfile",
+  "platforms": ["linux/amd64", "linux/arm64"],
+  "sourceDateEpoch": 1796083200,
+  "inputs": [
+    { "arg": "PARENT_IMAGE", "source": { "kind": "catalog", "name": "env-gui" } }
+  ],
+  "contextFiles": ["../docparse/docparse-mcp-server.mjs", "../docparse/mineru-adapter.py", "../docparse/mineru.requirements.lock", "docparse.json"],
+  "helper": { "path": "/opt/cantilune/helper", "integrityPath": "/opt/cantilune/helper.sha256" },
+  "tools": [
+    { "name": "docparse-server-syntax", "argv": ["node", "--check", "/opt/cantilune/docparse/docparse-mcp-server.mjs"] },
+    { "name": "docparse-server-discover", "argv": ["sh", "-c", "printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\"}' | node /opt/cantilune/docparse/docparse-mcp-server.mjs --config /opt/cantilune/docparse/docparse.json | grep -q '\"name\":\"docparse\"'"] },
+    { "name": "mineru-cli", "argv": ["/opt/docparse/venv/bin/mineru", "--version"] },
+    { "name": "mineru-models", "argv": ["sh", "-c", "test -n \"$(ls -A /opt/docparse/models/pdf-extract-kit/models)\""] },
+    { "name": "mineru-local-models", "argv": ["sh", "-c", "test \"$MINERU_MODEL_SOURCE\" = local && test \"$HF_HUB_OFFLINE\" = 1"] }
+  ],
+  "lazyServices": []
+}

@@ -1,0 +1,24 @@
+{
+  "name": "env-docparse-grobid",
+  "repository": "cantilune/env-docparse-grobid",
+  "version": "0.1.0",
+  "dockerfile": "Dockerfile",
+  "platforms": ["linux/amd64", "linux/arm64"],
+  "sourceDateEpoch": 1796083200,
+  "inputs": [
+    { "arg": "PARENT_IMAGE", "source": { "kind": "catalog", "name": "env-gui" } },
+    { "arg": "GROBID_IMAGE", "source": { "kind": "pin", "key": "grobid-crf" } }
+  ],
+  "contextFiles": ["../docparse/docparse-mcp-server.mjs", "../docparse/grobid-adapter.mjs", "../docparse/pdfalto-wrapper.sh", "docparse.json"],
+  "helper": { "path": "/opt/cantilune/helper", "integrityPath": "/opt/cantilune/helper.sha256" },
+  "tools": [
+    { "name": "docparse-server-syntax", "argv": ["node", "--check", "/opt/cantilune/docparse/docparse-mcp-server.mjs"] },
+    { "name": "grobid-adapter-syntax", "argv": ["node", "--check", "/opt/cantilune/docparse/grobid-adapter.mjs"] },
+    { "name": "docparse-server-discover", "argv": ["sh", "-c", "printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\"}' | node /opt/cantilune/docparse/docparse-mcp-server.mjs --config /opt/cantilune/docparse/docparse.json | grep -q '\"name\":\"docparse\"'"] },
+    { "name": "grobid-java", "argv": ["/opt/java/openjdk/bin/java", "-version"] },
+    { "name": "grobid-pdfalto", "argv": ["sh", "-c", "d=/opt/grobid/grobid-home/pdfalto/$(case $(uname -m) in aarch64) echo lin_arm-64;; *) echo lin-64;; esac); \"$d/pdfalto\" 2>&1 | grep -qi pdfalto"] },
+    { "name": "grobid-models", "argv": ["sh", "-c", "test -s /opt/grobid/grobid-home/models/fulltext/model.wapiti && test -s /opt/grobid/grobid-home/models/header/model.wapiti"] },
+    { "name": "grobid-read-only", "argv": ["sh", "-c", "test ! -w /opt/grobid/grobid-home/config/grobid.yaml"] }
+  ],
+  "lazyServices": []
+}

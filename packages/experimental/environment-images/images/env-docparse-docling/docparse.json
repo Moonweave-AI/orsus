@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "workspace": "/workspace",
+  "outputRoot": "/workspace/parsed",
+  "maxInputBytes": 104857600,
+  "maxOutputFiles": 2000,
+  "maxConcurrent": 1,
+  "killGraceMs": 15000,
+  "defaultEngine": "docling",
+  "engines": {
+    "docling": {
+      "version": "2.156.0",
+      "summary": "PDFs including scanned pages (OCR): Markdown with display formulas as LaTeX, cropped figures, table CSV files; no reference list.",
+      "argv": [
+        "/opt/docparse/venv/bin/python", "/opt/cantilune/docparse/docling-adapter.py",
+        "--artifacts", "/opt/docparse/models", "--images-scale", "2.0"
+      ],
+      "extensions": [".pdf"],
+      "timeoutMs": 1800000
+    }
+  }
+}

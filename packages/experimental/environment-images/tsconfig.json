@@ -19,6 +19,12 @@
     },
     {
       "path": "../environment"
+    },
+    {
+      "path": "../../core/tools"
+    },
+    {
+      "path": "../evidence"
     }
   ]
 }

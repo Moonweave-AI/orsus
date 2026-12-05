@@ -12,8 +12,19 @@ export const IMAGE_PLATFORMS = ['linux/amd64', 'linux/arm64'] as const
 /** OCI platform an image variant runs on. */
 export type ImagePlatform = (typeof IMAGE_PLATFORMS)[number]
 
-/** Names of the images this package publishes. */
-export const IMAGE_NAMES = ['env-core', 'env-gui', 'env-gpu'] as const
+/**
+ * Names of the images this package publishes: the three base images and the document-parsing layers. A layer is declared by
+ * a recipe; it is in the catalog only after a build report exists, so `env-docparse-olmocr` (GPU) stays declared.
+ */
+export const IMAGE_NAMES = [
+  'env-core',
+  'env-gui',
+  'env-gpu',
+  'env-docparse-grobid',
+  'env-docparse-docling',
+  'env-docparse-mineru',
+  'env-docparse-olmocr',
+] as const
 
 /** Short name of a published image. */
 export type ImageName = (typeof IMAGE_NAMES)[number]
