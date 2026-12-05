@@ -414,12 +414,13 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
       }
       return
     }
-    let survivors = await this.stopDescendants()
-    if (survivors.length > 0) {
-      throw new Error(`terminal cleanup failed; surviving pids: ${survivors.map(member => member.pid).join(', ')}`)
+    // Give the shell a chance to reap its children. It can still fork until it exits.
+    try {
+      await this.stopDescendants()
+    } finally {
+      await this.stopShell()
     }
-    await this.stopShell()
-    survivors = await this.stopDescendants()
+    const survivors = await this.stopDescendants()
     if (survivors.length > 0) {
       throw new Error(`terminal cleanup failed; surviving pids: ${survivors.map(member => member.pid).join(', ')}`)
     }

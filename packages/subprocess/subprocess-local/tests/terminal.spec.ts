@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IDisposable, IPty } from 'node-pty'
+import { createLazyRequire } from '@moonweaveai/dsh-lazy-require'
 import { LocalTerminalHandle } from '@moonweaveai/dsh-subprocess-local/src/terminal.ts'
 import { createProcessInspector } from '@moonweaveai/dsh-subprocess-local/src/process-inspector.ts'
 import type {
@@ -649,6 +650,55 @@ describe('LocalTerminalHandle', () => {
     expect(pty.kills).toEqual(['SIGTERM'])
   })
 
+  it('stops the shell and sweeps a child forked at the end of the first descendant sweep', async () => {
+    const pty = new FakePty()
+    const inspector = new FakeInspector()
+    const child = { pid: 124, started: 'first sleep' }
+    const replacement = { pid: 125, started: 'replacement sleep' }
+    inspector.members = [child]
+    inspector.alive.add(child.pid)
+    inspector.removeOnSignal = false
+    inspector.signalProcess = (identity, signal) => {
+      inspector.processes.push([identity.pid, signal])
+      if (identity === child && signal === 'SIGKILL') {
+        inspector.alive.delete(child.pid)
+        inspector.members = [replacement]
+        inspector.alive.add(replacement.pid)
+      }
+      if (identity === replacement) inspector.alive.delete(replacement.pid)
+    }
+    pty.onKill = () => {
+      inspector.root = undefined
+      inspector.members = []
+    }
+    const handle = makeHandle(pty, inspector, 1)
+
+    await expect(handle.terminate()).resolves.toBeUndefined()
+    await expect(handle.done).resolves.toMatchObject({ signal: 'SIGTERM' })
+    expect(inspector.alive.size).toBe(0)
+    expect(inspector.processes).toEqual([[124, 'SIGTERM'], [124, 'SIGKILL'], [125, 'SIGTERM']])
+  })
+
+  it.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('terminates a looping shell and its sleep child', async () => {
+    const requireNodePty = createLazyRequire<typeof import('node-pty')>('node-pty', import.meta.url)
+    const terminal = requireNodePty().spawn('sh', ['-c', 'while :; do sleep 0.1; done'], { cwd: process.cwd() })
+    const inspector = createProcessInspector()
+    const handle = new LocalTerminalHandle(terminal, inspector, 200)
+    try {
+      const members = await vi.waitFor(() => {
+        const observed = inspector.snapshot().tree(handle.pid)
+        expect(observed.some(member => member.pid !== handle.pid)).toBe(true)
+        return observed
+      })
+      await handle.terminate()
+      await handle.done
+      expect(members.filter(member => inspector.isAlive(member))).toEqual([])
+    } finally {
+      handle.terminateForHostExit()
+      await handle.done
+    }
+  })
+
   it('retries failed cleanup after a surviving descendant leaves', async () => {
     vi.useFakeTimers()
     const pty = new FakePty()
@@ -710,13 +760,13 @@ describe('LocalTerminalHandle', () => {
 
   it('contains process races while reporting surviving descendants', async () => {
     const pty = new FakePty()
-    pty.throwKill = true
     const inspector = new FakeInspector()
     inspector.members = [{ pid: 124, started: 'child' }]
     inspector.alive.add(124)
     inspector.throwProcess = true
     const handle = makeHandle(pty, inspector, 1)
     await expect(handle.terminate()).rejects.toThrow('surviving pids: 124')
+    await expect(handle.done).resolves.toMatchObject({ signal: 'SIGTERM' })
   })
 })
 

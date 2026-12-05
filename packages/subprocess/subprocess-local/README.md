@@ -127,7 +127,7 @@ Read these pages when the provider-level contract is not enough. They move from 
 
 -----
 
-Terminal allocation advertises the caller-provided `terminalType` through TERM and node-pty. Dynamic resize updates the existing PTY. Output backpressure pauses native reads until the consumer drains; explicit termination resumes a paused reader to receive the exit notification.
+Terminal allocation advertises the caller-provided `terminalType` through TERM and node-pty. Dynamic resize updates the existing PTY. Output backpressure pauses native reads until the consumer drains; explicit termination resumes a paused reader to receive the exit notification. Fallback termination gives the shell a chance to reap its children, stops the shell, then checks for and terminates any remaining observed descendants.
 
 <a id="model-experience"></a>
 ## Model Experience
