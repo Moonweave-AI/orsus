@@ -20,6 +20,7 @@ import { BenchError } from './errors.ts'
 import { BenchRunId, benchBaselineKey, benchResultKey } from './ids.ts'
 import type { BenchResultDomain, BenchRunDomain } from './schema.ts'
 import type { BenchSettings } from './settings.ts'
+import { reportRunTraces, type BenchTraceReport, type TraceReportInputs } from './traces/report.ts'
 import type {
   AgentPreset,
   BenchBaselineRecord,
@@ -37,6 +38,7 @@ import type {
   ExecPort,
   Grade,
   TaskContext,
+  TaskJudge,
   TaskRunner,
   TaskTranscript,
 } from './types.ts'
@@ -60,6 +62,11 @@ export interface BenchServiceOptions {
   readonly exec: ExecPort
   /** Run id minter; defaults to a random UUID. */
   readonly newRunId?: (() => BenchRunId) | undefined
+  /**
+   * Resolves what trace grading reads when `traceReport` is called.
+   * @throws BenchError `BENCH_TRACE_UNAVAILABLE` when a needed service is not mounted.
+   */
+  readonly traces: () => Omit<TraceReportInputs, 'now'>
 }
 
 const SUITE_ID_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
@@ -154,6 +161,16 @@ interface Prepared {
   readonly preset: AgentPreset
   readonly tasks: readonly BenchTask[]
   readonly estimateUsd: number
+}
+
+/** Cost and tokens of a task: the agent run plus every judge run that grading made. */
+function spent(transcript: TaskTranscript | undefined, judged: readonly TaskTranscript[]): Pick<BenchResultRecord, 'costUsd' | 'inputTokens' | 'outputTokens'> {
+  const runs = [...transcript === undefined ? [] : [transcript], ...judged]
+  return {
+    costUsd: runs.reduce((sum, run) => sum + run.usage.costUsd, 0),
+    inputTokens: runs.reduce((sum, run) => sum + run.usage.inputTokens, 0),
+    outputTokens: runs.reduce((sum, run) => sum + run.usage.outputTokens, 0),
+  }
 }
 
 /** Service implementation behind `ctx.bench`. */
@@ -275,6 +292,13 @@ export class BenchServiceImpl implements BenchService {
       exportedAt: this.options.clock.now().getTime(),
       runs: this.listRuns(filter).map(run => ({ run, results: this.results(run.id) })),
     }
+  }
+
+  async traceReport(runId: BenchRunId): Promise<BenchTraceReport> {
+    this.assertOpen()
+    const run = this.getRun(runId)
+    if (run === undefined) throw new BenchError(`Run ${runId} is not stored.`, 'BENCH_RUN_NOT_FOUND', { runId })
+    return reportRunTraces(run, this.results(runId), { ...this.options.traces(), now: this.options.clock.now().getTime() })
   }
 
   /**
@@ -466,7 +490,7 @@ export class BenchServiceImpl implements BenchService {
     } catch (error: unknown) {
       if (signal.aborted) return { kind: 'aborted', destroyFailure: undefined }
       if (timeoutOf(limit.signal, TASK_TIMEOUT_CODE) === undefined) return { kind: 'open-failed', error }
-      return { kind: 'result', result: this.failed(run, task, startedAt, TASK_TIMEOUT_CODE, undefined), destroyFailure: undefined }
+      return { kind: 'result', result: this.failed(run, task, startedAt, TASK_TIMEOUT_CODE, undefined, []), destroyFailure: undefined }
     }
     const context: TaskContext = {
       runId: run.id,
@@ -483,11 +507,22 @@ export class BenchServiceImpl implements BenchService {
     let transcript: TaskTranscript | undefined
     let grade: Grade | undefined
     let failure: unknown
+    const judged: TaskTranscript[] = []
+    const judge: TaskJudge = async (request) => {
+      const reply = await runner.run({
+        context: { ...context, task: { id: `${task.id}~${request.id}`, prompt: request.prompt } },
+        suite: { id: suite.id, version: suite.version },
+        setup: '',
+        artifacts: [],
+      })
+      judged.push(reply)
+      return reply
+    }
     try {
       transcript = await runner.run({
         context, suite: { id: suite.id, version: suite.version }, setup: suite.setup, artifacts: suite.artifacts ?? [],
       })
-      grade = await suite.grade({ context, transcript })
+      grade = await suite.grade({ context, transcript, judge })
     } catch (error: unknown) {
       failure = error
     }
@@ -495,38 +530,37 @@ export class BenchServiceImpl implements BenchService {
     await this.options.exec.release?.(environment.lease).catch((releaseError: unknown) => { void releaseError })
     const destroyFailure = await environment.end().then(() => undefined, (error: unknown) => ({ error }))
     if (grade !== undefined && transcript !== undefined) {
-      return { kind: 'result', result: this.graded(run, task, startedAt, transcript, grade), destroyFailure }
+      return { kind: 'result', result: this.graded(run, task, startedAt, transcript, grade, judged), destroyFailure }
     }
     if (signal.aborted) return { kind: 'aborted', destroyFailure }
     const code = timeoutOf(limit.signal, TASK_TIMEOUT_CODE) === undefined ? failureCode(failure) : TASK_TIMEOUT_CODE
-    return { kind: 'result', result: this.failed(run, task, startedAt, code, transcript), destroyFailure }
+    return { kind: 'result', result: this.failed(run, task, startedAt, code, transcript, judged), destroyFailure }
   }
 
-  private graded(run: BenchRunRecord, task: BenchTask, startedAt: number, transcript: TaskTranscript, grade: Grade): BenchResultRecord {
+  private graded(
+    run: BenchRunRecord, task: BenchTask, startedAt: number, transcript: TaskTranscript, grade: Grade, judged: readonly TaskTranscript[],
+  ): BenchResultRecord {
     return {
       ...this.base(run, task, startedAt),
       status: grade.passed ? 'passed' : 'failed',
       score: grade.score,
-      costUsd: transcript.usage.costUsd,
-      inputTokens: transcript.usage.inputTokens,
-      outputTokens: transcript.usage.outputTokens,
+      ...spent(transcript, judged),
       sessionId: transcript.sessionId,
-      artifacts: transcript.artifacts,
+      artifacts: [...transcript.artifacts, ...judged.flatMap(reply => reply.artifacts)],
     }
   }
 
   private failed(
     run: BenchRunRecord, task: BenchTask, startedAt: number, errorCode: string, transcript: TaskTranscript | undefined,
+    judged: readonly TaskTranscript[],
   ): BenchResultRecord {
     return {
       ...this.base(run, task, startedAt),
       status: 'error',
       score: 0,
-      costUsd: transcript?.usage.costUsd ?? 0,
-      inputTokens: transcript?.usage.inputTokens ?? 0,
-      outputTokens: transcript?.usage.outputTokens ?? 0,
+      ...spent(transcript, judged),
       sessionId: transcript?.sessionId,
-      artifacts: transcript?.artifacts ?? [],
+      artifacts: [...transcript?.artifacts ?? [], ...judged.flatMap(reply => reply.artifacts)],
       errorCode,
     }
   }

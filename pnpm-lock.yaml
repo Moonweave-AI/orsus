@@ -8538,9 +8538,15 @@ importers:
       '@moonweaveai/dsh-experimental-environment-docker':
         specifier: workspace:*
         version: link:../environment-docker
+      '@moonweaveai/dsh-experimental-heartbeat':
+        specifier: workspace:*
+        version: link:../heartbeat
       '@moonweaveai/dsh-experimental-intervention':
         specifier: workspace:*
         version: link:../intervention
+      '@moonweaveai/dsh-experimental-media':
+        specifier: workspace:*
+        version: link:../media
       '@moonweaveai/dsh-fs':
         specifier: workspace:*
         version: link:../../fs/fs
@@ -8571,6 +8577,9 @@ importers:
       '@moonweaveai/dsh-subprocess-remote-helper':
         specifier: workspace:*
         version: link:../../ssh/subprocess-remote-helper
+      '@moonweaveai/dsh-user-approval':
+        specifier: workspace:*
+        version: link:../../interaction/user-approval
       tsdown:
         specifier: ^0.15.0
         version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)

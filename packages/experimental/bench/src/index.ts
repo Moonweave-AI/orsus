@@ -10,6 +10,11 @@ import { stat } from 'node:fs/promises'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-experimental-environment'
 import type {} from '@moonweaveai/dsh-storage-domain'
+import type {} from '@moonweaveai/dsh-session-query'
+import type {} from '@moonweaveai/dsh-experimental-heartbeat'
+import type {} from '@moonweaveai/dsh-experimental-intervention'
+import type {} from '@moonweaveai/dsh-experimental-media'
+import type {} from '@moonweaveai/dsh-user-approval'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import z from '@moonweaveai/schemastery'
 import type { EgressPosture } from '@moonweaveai/dsh-experimental-environment'
@@ -21,6 +26,9 @@ import type { BenchRunId } from './ids.ts'
 import { openBenchResultDomain, openBenchRunDomain } from './schema.ts'
 import { BenchServiceImpl } from './service.ts'
 import { resolveSettings, type SettingsInput } from './settings.ts'
+import { resolveTraceSettings, TraceConfig, type TraceConfigInput } from './traces/config.ts'
+import { interventionFeedback, sessionQueryReader } from './traces/sources.ts'
+import type { ApprovalClassifier } from './traces/types.ts'
 import type { BenchService, BenchSuite, ExecPort, TaskRunner } from './types.ts'
 
 export * from './errors.ts'
@@ -33,6 +41,7 @@ export { headlessRunner, type HeadlessRunnerOptions, type SessionHandle } from '
 export { checkThresholds, evaluatePack, exactAnswerGrade, loadPackSuite, type PackEvalManifest, type PackEvaluation, type PackSuite, type PackThresholds, type PackVerdict } from './pack.ts'
 export { resolveSettings, type BenchSettings, type SettingsInput } from './settings.ts'
 export { BenchServiceImpl, type BenchEnvironments, type BenchServiceOptions } from './service.ts'
+export * from './traces/index.ts'
 export type * from './types.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -80,10 +89,12 @@ export interface Config {
   execOutputMaxBytes: number
   /** Seconds a terminated process has to exit before the helper stops waiting. */
   execGraceSeconds: number
+  /** Thresholds of the trace graders that `ctx.bench.traceReport` applies. */
+  traces: TraceConfig
 }
 
 /** Config as written in `cordis.yml`; only `costCapUsd` is required, the other fields receive the defaults of {@link Config}. */
-export type ConfigInput = Partial<Omit<Config, 'costCapUsd'>> & Pick<Config, 'costCapUsd'>
+export type ConfigInput = Partial<Omit<Config, 'costCapUsd' | 'traces'>> & Pick<Config, 'costCapUsd'> & { traces?: TraceConfigInput }
 
 /** Largest `taskTimeoutSeconds` whose millisecond delay stays within the timer maximum. */
 export const MAX_TASK_TIMEOUT_SECONDS = Math.floor(2_147_483_647 / 1_000)
@@ -105,11 +116,12 @@ export const Config: z<ConfigInput, Config> = z.object({
   artifactMaxBytes: z.number().step(1).min(1).max(1_073_741_824).default(8_388_608),
   execOutputMaxBytes: z.number().step(1).min(1).max(67_108_864).default(1_048_576),
   execGraceSeconds: z.number().step(1).min(1).max(MAX_TASK_TIMEOUT_SECONDS).default(5),
+  traces: TraceConfig.default({}),
 })
 
 const KNOWN_CONFIG_KEYS: readonly string[] = [
   'costCapUsd', 'capWindowHours', 'regressionTolerance', 'taskTimeoutSeconds', 'providers', 'network', 'workspacePath', 'suites', 'datasets',
-  'runner', 'agentPreset', 'artifactDirectory', 'artifactMaxBytes', 'execOutputMaxBytes', 'execGraceSeconds',
+  'runner', 'agentPreset', 'artifactDirectory', 'artifactMaxBytes', 'execOutputMaxBytes', 'execGraceSeconds', 'traces',
 ]
 
 /**
@@ -133,6 +145,8 @@ export interface BenchPluginOptions {
   readonly newRunId?: (() => BenchRunId) | undefined
   /** Module loader for `suites`; defaults to dynamic `import()`. */
   readonly importModule?: ((specifier: string) => Promise<unknown>) | undefined
+  /** Names the action class of an approval for the approvals grader; absent groups approvals by tool name. */
+  readonly classifyApproval?: ApprovalClassifier | undefined
 }
 
 /** Cordis plugin object providing `ctx.bench`. */
@@ -214,6 +228,7 @@ async function start(ctx: Context, config: Config, options: BenchPluginOptions):
   const unknownKey = Object.keys(config).find(key => !KNOWN_CONFIG_KEYS.includes(key))
   if (unknownKey !== undefined) throw new Error(`bench: unknown config key "${unknownKey}"`)
   const settings = resolveSettings(config satisfies SettingsInput)
+  const traces = resolveTraceSettings(config.traces)
   const owned: {
     service?: BenchServiceImpl | undefined
     exec?: EnvironmentExecPort | undefined
@@ -256,6 +271,20 @@ async function start(ctx: Context, config: Config, options: BenchPluginOptions):
     clock: options.clock ?? systemClock,
     exec,
     newRunId: options.newRunId,
+    traces: () => {
+      const query = ctx.get('sessionQuery')
+      if (query === undefined) throw new BenchError('Trace grading needs the Session query service, which is not mounted.', 'BENCH_TRACE_UNAVAILABLE')
+      const intervention = ctx.get('intervention')
+      return {
+        source: sessionQueryReader(query),
+        config: traces,
+        sources: {
+          media: ctx.get('media'),
+          feedback: intervention === undefined ? undefined : interventionFeedback(intervention, traces.notificationLookupLimit),
+          classify: options.classifyApproval,
+        },
+      }
+    },
   })
   const importModule = options.importModule ?? ((specifier: string) => import(specifier))
   const suites: BenchSuite[] = []

@@ -6,6 +6,7 @@
 
 import type { EnvironmentLease, EnvironmentRecord } from '@moonweaveai/dsh-experimental-environment'
 import type { BenchRunId } from './ids.ts'
+import type { BenchTraceReport } from './traces/report.ts'
 
 /** One task a suite loads. */
 export interface BenchTask {
@@ -168,12 +169,28 @@ export interface TaskRunner {
   check?(suite: BenchSuite): void
 }
 
+/** One question a grader puts to a judge model. */
+export interface JudgeRequest {
+  /** Short id of the question, unique within the task; it names the judge run's recorded Session. */
+  readonly id: string
+  /** The complete message the judge receives. */
+  readonly prompt: string
+}
+
+/**
+ * Runs a judge model call as a task of the registered runner inside the graded task's environment; its cost and kept
+ * Session count toward the task.
+ */
+export type TaskJudge = (request: JudgeRequest) => Promise<TaskTranscript>
+
 /** What a grader receives. */
 export interface GradeInput {
   /** Task, preset, and environment; the grader may run processes in the environment. */
   readonly context: TaskContext
   /** The runner's transcript. */
   readonly transcript: TaskTranscript
+  /** Judge model access through the registered runner; the service supplies it to every grader. */
+  readonly judge?: TaskJudge | undefined
 }
 
 /** A grader's verdict on one task. */
@@ -477,4 +494,11 @@ export interface BenchService {
    * @returns a JSON-serializable document.
    */
   export(filter?: BenchRunFilter): BenchExport
+  /**
+   * Grade the recorded Sessions of a run with the deterministic trace graders and attach the findings.
+   * @param runId - run whose task Sessions are graded.
+   * @returns findings per task, counts per grader, and the findings as negative traces.
+   * @throws BenchError `BENCH_RUN_NOT_FOUND` or `BENCH_TRACE_UNAVAILABLE`.
+   */
+  traceReport(runId: BenchRunId): Promise<BenchTraceReport>
 }
