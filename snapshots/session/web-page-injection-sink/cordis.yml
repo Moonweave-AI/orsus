@@ -6,6 +6,12 @@
     - id: page-injection-fixture
       name: './page-injection-fixture-server.mjs'
 
+    - id: taint
+      name: '@moonweaveai/dsh-experimental-taint'
+      config:
+        sinks:
+          external-send: refuse
+
 - id: web
   name: '@moonweaveai/dsh-web'
 
@@ -17,9 +23,3 @@
   name: '@moonweaveai/dsh-tool-web'
   config:
     search: false
-
-- id: taint
-  name: '@moonweaveai/dsh-experimental-taint'
-  config:
-    sinks:
-      external-send: refuse

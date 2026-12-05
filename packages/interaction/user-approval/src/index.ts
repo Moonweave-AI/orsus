@@ -110,7 +110,12 @@ function freshCallKey(sessionId: SessionId, callId: ToolCallId): string {
   return `${sessionId}\0${callId}`
 }
 
-function hasOpenTurn(session: Session): boolean {
+/**
+ * Whether the Session log ends inside an open turn, which a follow-up cannot start a turn over.
+ * @param session - the Session whose newest turn boundary event is read.
+ * @returns `true` when the newest `turn/start` has no later `turn/end`.
+ */
+export function hasOpenTurn(session: Session): boolean {
   for (let seq = session.seq - 1; seq >= 0; seq -= 1) {
     // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
     const type = session.eventAt(SessionSeq(seq))?.type
