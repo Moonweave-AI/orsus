@@ -32,7 +32,7 @@ kind: "package-reference"
 | 方法 | 用途 |
 |---|---|
 | `recall(query)` | 与 `text` 和 `entities` 相关、在 `asOf` 时成立的事实 |
-| `compile(query, { asOf?, tokenBudget })` | 一个 `MemoryBundle`：在预算内放得下的 `facts`、`episodes`、`contradictions` 以及 `trustFloor` |
+| `compile(query, { asOf?, recordedBy?, tokenBudget })` | 一个 `MemoryBundle`：在预算内放得下的 `facts`、`episodes`、`contradictions` 以及 `trustFloor` |
 | `remember(write)` | 存储一条事实，返回其 `FactId` |
 | `invalidate(id, at, reason, actor)` | 自 `at` 起使事实退出召回，但不删除 |
 | `confirmFact(resident, fact, at)` | 人类确认后，把当前事实替换为 `verified` 副本，`at` 无效或事实已设定终止时间时以 `MEMORY_INVALID_REQUEST` 拒绝；`leastTrusted(levels)` 合并多个来源的可信等级 |
@@ -49,9 +49,9 @@ kind: "package-reference"
 
 ### 事实与时间
 
-事实自 `validFrom`（含）起成立，至 `invalidAt`（不含）止。`validFrom` 是陈述变为真的时刻，而不是写入时刻。设置 `recordUse: false` 时，提供方在该调用中不改变任何存储状态；默认记录返回的事实已被使用。`recall` 在 `asOf`（默认：当前时刻）求值，从不返回 `validFrom > asOf` 或 `invalidAt <= asOf` 的事实，因此以过去的 `asOf` 召回会返回后来已被失效的事实。结果按 `score` 降序排列；同分时 `validFrom` 较晚者优先，其次是 `FactId` 较小者。
+事实自 `validFrom`（含）起成立，至 `invalidAt`（不含）止。`validFrom` 是陈述变为真的时刻，而不是写入时刻。设置 `recordUse: false` 时，提供方在该调用中不改变任何存储状态；默认记录返回的事实已被使用。`recall` 在 `asOf`（默认：当前时刻）求值，从不返回 `validFrom > asOf` 或 `invalidAt <= asOf` 的事实，因此以过去的 `asOf` 召回会返回后来已被失效的事实。`recordedBy` 是知识截止时刻，默认等于 `asOf`：提供方在其之后记录的事实即使 `validFrom` 更早也会被隐藏，在其之后记录的失效会被忽略，因此按时点查询永远看不到之后的知识，`asOf` 时刻的回测无法偷看未来。传入更晚的 `recordedBy` 可以询问按当时已知信息，`asOf` 时刻什么成立。结果按 `score` 降序排列；同分时 `validFrom` 较晚者优先，其次是 `FactId` 较小者。
 
-`invalidate` 设置 `invalidAt` 并保留记录。`at` 可以在过去或未来，且不得早于该事实的 `validFrom`。事实只会被失效一次，首次失效被保留。携带 `supersedes` 的写入会在同一步骤中于新事实的 `validFrom` 使被指明的事实失效，操作者为系统任务 `supersession`。
+`invalidate` 设置 `invalidAt` 并保留记录。`at` 可以在过去或未来，且不得早于该事实的 `validFrom`。事实只会被失效一次，首次失效被保留。携带 `supersedes` 的写入会在同一步骤中于新事实的 `validFrom` 使被指明的事实失效，操作者为系统任务 `supersession`，且仅当新事实的可信等级不低于被指明事实时才会生效；可信等级更低的写入以 `MEMORY_FORBIDDEN` 失败且不存储任何内容。
 
 每条事实都记录来源：派生它的 Session 与事件序号。
 
@@ -106,7 +106,7 @@ kind: "package-reference"
 
 本包是能力 seam 的 Service Definition 角色：抽象的 `MemoryService`、其值类型，以及面向 provider 的函数。Provider 与消费方位于其他包中，因此没有哪一方决定本 API（[capability seams](../../../docs/capability-seams.zh.md)）。
 
-时间仅指有效时间。`asOf` 选取一个有效时刻；服务没有“系统在过去某时刻知道什么”的查询，因此以过去的 `at` 追溯设置的失效，也会使该事实在 `at` 之后各时刻的召回中被隐藏。记录从不删除，所以 `MemoryPageRequest.after` 标识总能解析。
+时间有两条轴。`asOf` 选取有效时刻，`recordedBy` 选取提供方已记录的内容；提供方存储每条事实和每次失效的记录时间，因此使用默认截止时刻的按时点查询能还原当时记忆所知。记录从不删除，所以 `MemoryPageRequest.after` 标识总能解析。
 
 可信度权重由 provider 应用，因为权重是 provider 配置。`src/semantics.ts` 中的函数承载共享规则；它们是纯函数，以当前时刻为参数，不读取时钟。
 
@@ -145,11 +145,11 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **不支持事务时间查询**——`asOf` 只选取有效时刻；调用方无法询问记忆在过去某一时刻包含什么，追溯失效会从此改变过去时刻的结果。
+- **列表读取当前时刻**——`listCurrent` 与 `hasCurrentFact` 在提供方当前时刻求值；只有 `recall` 与 `compile` 接受 `asOf` 和 `recordedBy`。
 - **没有 episode 列表**——episode 只在 `compile` bundle 中返回；episode 中的承诺是为承诺账本传递的，不在此处查询。
 - **没有技能正文或人物模型**——procedure 只存储到已学会技能的链接及其计数，不存储技能本身；用户模型是另一个服务。
-- **调度与污染标记的接入留待后续**——目前没有心跳调用 `maintain`，也没有污染服务消费 `trustFloor`；在此之前由 `memory_recall` 依据 bundle 的 `trustFloor` 标记回合。
-- **检索质量尚未度量**——LongMemEval-S 基线需要付费模型调用，等待模型开销上限确定。
+- **调度留待后续**——目前没有心跳调用 `maintain`；污染服务通过其召回工具列表读取 `memory_recall` 结果的 `trustFloor`，`memory_recall` 也依据它标记回合。
+- **检索质量尚未度量**——LongMemEval-S 问答基线需要付费模型调用，等待模型开销上限确定；仅检索的 recall@k 基线需要数据集文件和基准套件中的运行器。
 - **`MemoryWrite` 上的 `supersedes`**——该字段扩展了 Agent Note 的 `MemoryWrite`，使提取流程能指明新事实所取代的事实；Note 中的接口尚未列出该字段。
 
 -----

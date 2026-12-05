@@ -56,7 +56,8 @@ interface MemoryWrite {
   readonly trust: Trust
   /**
    * An earlier fact of the same resident that this one replaces. The provider invalidates it at {@link validFrom}
-   * as part of the same write, with the system actor and job `supersession`.
+   * as part of the same write, with the system actor and job `supersession`. The write must be at least as trusted
+   * as the replaced fact; otherwise the provider rejects it with `MEMORY_FORBIDDEN`.
    */
   readonly supersedes?: FactId
 }
@@ -102,6 +103,12 @@ interface RecallQuery {
   readonly entities?: readonly string[]
   /** The instant to evaluate facts at. Defaults to the current time. */
   readonly asOf?: Date
+  /**
+   * Knowledge cutoff: only facts and invalidations the provider had recorded by this instant count, so a fact learned
+   * after `asOf` with an earlier `validFrom` stays hidden. Defaults to the resolved `asOf`, so an as-of query never
+   * sees later knowledge; pass a later instant to ask what held at `asOf` according to what is known by then.
+   */
+  readonly recordedBy?: Date
   /** Maximum number of items returned; a positive safe integer. */
   readonly limit: number
   /** Least trusted level admitted. Defaults to `untrusted`, which admits every fact. */
@@ -121,21 +128,22 @@ interface RecallSpec {
   readonly text: string
   readonly entities: readonly string[]
   readonly asOf: Date
+  readonly recordedBy: Date
   readonly limit: number
   readonly minTrust: Trust
   readonly recordUse: boolean
 }
 ```
 
-`resolveRecallQuery` turns a `RecallQuery` into a `RecallSpec` with `asOf`, `entities`, `minTrust`, and `recordUse` filled in, and rejects a `limit` that is not a positive safe integer and an invalid `asOf`. A provider searches with the spec, builds items with `scoreFact`, and returns `selectRecall(items, spec)`.
+`resolveRecallQuery` turns a `RecallQuery` into a `RecallSpec` with `asOf`, `recordedBy` (default `asOf`), `entities`, `minTrust`, and `recordUse` filled in, and rejects a `limit` that is not a positive safe integer and an invalid `asOf` or `recordedBy`. A provider searches with the spec, builds items with `scoreFact`, and returns `selectRecall(items, spec)`.
 
 `selectRecall` keeps an item only when `validFrom <= asOf` and (`invalidAt` is absent or `invalidAt > asOf`), and its trust meets `minTrust`. It orders items by descending `score`, then later `validFrom`, then smaller `FactId`, and keeps at most `limit`. A recall with a past `asOf` therefore returns a fact that was later invalidated, and a recall at or after `invalidAt` does not.
 
-Time is valid time only: the service has no query for the facts a resident held at a past moment of knowledge.
+Time has two axes. `asOf` selects a validity instant and `recordedBy` selects the knowledge cutoff: a fact the provider recorded after it is hidden even when its `validFrom` is earlier, and an invalidation recorded after it is ignored. With the default cutoff an as-of query reproduces what the memory knew then, so a backtest cannot look ahead; a later `recordedBy` asks what held at `asOf` according to what is known by then.
 
 ## Invalidation and actors
 
-`invalidate(id, at, reason, actor)` sets `invalidAt` to `at`, which may be past or future and must not precede `validFrom`. The first invalidation is kept. A `MemoryWrite` that carries `supersedes` invalidates the named fact at its own `validFrom` in the same step.
+`invalidate(id, at, reason, actor)` sets `invalidAt` to `at`, which may be past or future and must not precede `validFrom`. The first invalidation is kept. A `MemoryWrite` that carries `supersedes` invalidates the named fact at its own `validFrom` in the same step, only when the write is at least as trusted as the named fact.
 
 `correctFact(resident, fact, at, reason, actor)` is the human correction path. It invalidates the fact only when it belongs to the addressed resident and holds at `at`, in one update, and reports missing, foreign, and already invalid facts with the same `MEMORY_FACT_NOT_FOUND` error. Correcting a fact that already has a scheduled future `invalidAt` overwrites that earlier invalidation and its attribution. The corrected fact is absent from `recall` and `listCurrent` from `at` on.
 
@@ -238,19 +246,19 @@ An extraction joins one episode, its facts, and an extraction id. A supporting p
 
 ## Compiled recall
 
-`compile(query, { asOf?, tokenBudget })` replaces a ranked list with one bundle: the facts and episode summaries that fit a token budget, the contradictions among the returned facts, and the least trusted level present.
+`compile(query, { asOf?, recordedBy?, tokenBudget })` replaces a ranked list with one bundle: the facts and episode summaries that fit a token budget, the contradictions among the returned facts, and the least trusted level present.
 
 | Bundle field | Meaning |
 |---|---|
 | `facts` | `MemoryItem` values in rank order. Every member of a returned contradiction is among them, with score `0` when it was not itself a match. |
-| `episodes` | Episode summaries recorded at or before `asOf`, ranked by text match, `untrusted` ones weighted like `untrusted` facts. |
+| `episodes` | Episode summaries recorded at or before `recordedBy`, ranked by text match, `untrusted` ones weighted like `untrusted` facts. |
 | `contradictions` | `MemoryContradiction` values: `entity`, `predicate`, the `preferred` fact id, and the ids of all members. |
 | `trustFloor` | The least trusted level among the returned facts and episodes; `verified` for an empty bundle. A consumer that taints a turn by recalled trust reads this field. |
 | `tokens`, `omitted` | Estimated tokens used, and the number of facts, contradictions, and episodes dropped because they did not fit. |
 
 `resolveCompile` applies the recall defaults and rejects a `tokenBudget` that is not a positive safe integer. A token estimate is `ceil(length / charsPerToken)` of each statement or summary; the provider configures `charsPerToken`. `packBundle` places facts first, each contradiction as one unit with all members, then episodes. A unit that does not fit is dropped whole and later, smaller units are still tried, so `tokens` never exceeds the budget. A fact is never returned without the rest of its contradiction.
 
-`CompileQuery` carries `resident`, `text`, optional `entities`, a candidate `limit` applied to facts and episodes separately, `minTrust`, and `recordUse`; `CompileOptions` carries `asOf` and `tokenBudget`. `MemoryBundle`, `MemoryContradiction`, and `MemoryEpisodeItem` are the result types in [`types.ts`](../../packages/experimental/memory/src/types.ts).
+`CompileQuery` carries `resident`, `text`, optional `entities`, a candidate `limit` applied to facts and episodes separately, `minTrust`, and `recordUse`; `CompileOptions` carries `asOf`, `recordedBy`, and `tokenBudget`. `MemoryBundle`, `MemoryContradiction`, and `MemoryEpisodeItem` are the result types in [`types.ts`](../../packages/experimental/memory/src/types.ts).
 
 ## Contradictions
 
@@ -299,9 +307,9 @@ Facts carry a validity interval: a fact holds from `validFrom` inclusive until `
 
 Implementations must honor these semantics:
 
-- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by the provider's configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts. The helpers resolveRecallQuery, scoreFact, and selectRecall implement these rules.
+- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. It also applies a knowledge cutoff, `recordedBy` (default: `asOf`): a fact the provider recorded after the cutoff is hidden, and an invalidation recorded after it is ignored, so an as-of query never sees later knowledge. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by the provider's configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts. The helpers resolveRecallQuery, scoreFact, and selectRecall implement these rules.
 - Recall and listing return only the addressed resident's facts. Facts never move between residents.
-- remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact's `validFrom` in the same atomic step.
+- remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact's `validFrom` in the same atomic step, and only when the new fact is at least as trusted as the named one.
 - invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.
 - correctFact withdraws a currently valid fact of the addressed resident, rejecting missing, foreign, and inactive facts uniformly.
 - listCurrent lists facts that hold now in the order of compareListedFacts.
@@ -334,8 +342,8 @@ compile(query: CompileQuery, options: CompileOptions): Promise<MemoryBundle>
  * @param write - the fact, its source event, and its trust level.
  * @returns the id of the stored fact.
  * @throws {MemoryError} when `supersedes` cannot be invalidated at `validFrom` (`MEMORY_FACT_NOT_FOUND`,
- * `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or `MEMORY_FORBIDDEN` for another resident's fact); no
- * fact is stored.
+ * `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or `MEMORY_FORBIDDEN` for another resident's fact, or
+ * for a `supersedes` target more trusted than the write); no fact is stored.
  */
 abstract remember(write: MemoryWrite): Promise<FactId>
 

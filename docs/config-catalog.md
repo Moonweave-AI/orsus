@@ -2766,7 +2766,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-experimental-memory-sqlite`
 
-- `source`: [`packages/experimental/memory-sqlite/src/index.ts:89`](../packages/experimental/memory-sqlite/src/index.ts)
+- `source`: [`packages/experimental/memory-sqlite/src/index.ts:90`](../packages/experimental/memory-sqlite/src/index.ts)
 
 ```ts config-catalog
 /** Provider configuration. */
@@ -2801,8 +2801,14 @@ export interface Config {
   recencyHalfLifeDays?: number
   /** A fact must be created and last recalled at least this many days before the pass to decay. Defaults to 60. */
   decayAfterDays?: number
-  /** Factor in [0.01, 1] multiplied into a decaying fact's recall weight at each pass. Defaults to 0.5. */
+  /** Factor in [0.01, 1] multiplied into a decaying fact's recall weight at each decay. Defaults to 0.5. */
   decayFactor?: number
+  /**
+   * A fact decays at most once in this many hours, however often passes run, so recall ranking does not depend on how
+   * often a scheduler calls `maintain`. Defaults to 20, which lets a nightly pass decay every night despite clock
+   * changes of an hour or two.
+   */
+  decayIntervalHours?: number
   /** Lowest recall weight decay reaches, in [0.01, 1]. Defaults to 0.1. */
   decayFloor?: number
   /** Minimum name similarity for alias discovery supported by two distinct, alone-attributable statements. Defaults to 0.85. */

@@ -56,7 +56,8 @@ interface MemoryWrite {
   readonly trust: Trust
   /**
    * An earlier fact of the same resident that this one replaces. The provider invalidates it at {@link validFrom}
-   * as part of the same write, with the system actor and job `supersession`.
+   * as part of the same write, with the system actor and job `supersession`. The write must be at least as trusted
+   * as the replaced fact; otherwise the provider rejects it with `MEMORY_FORBIDDEN`.
    */
   readonly supersedes?: FactId
 }
@@ -102,6 +103,12 @@ interface RecallQuery {
   readonly entities?: readonly string[]
   /** The instant to evaluate facts at. Defaults to the current time. */
   readonly asOf?: Date
+  /**
+   * Knowledge cutoff: only facts and invalidations the provider had recorded by this instant count, so a fact learned
+   * after `asOf` with an earlier `validFrom` stays hidden. Defaults to the resolved `asOf`, so an as-of query never
+   * sees later knowledge; pass a later instant to ask what held at `asOf` according to what is known by then.
+   */
+  readonly recordedBy?: Date
   /** Maximum number of items returned; a positive safe integer. */
   readonly limit: number
   /** Least trusted level admitted. Defaults to `untrusted`, which admits every fact. */
@@ -121,21 +128,22 @@ interface RecallSpec {
   readonly text: string
   readonly entities: readonly string[]
   readonly asOf: Date
+  readonly recordedBy: Date
   readonly limit: number
   readonly minTrust: Trust
   readonly recordUse: boolean
 }
 ```
 
-`resolveRecallQuery` 把 `RecallQuery` 转为已填充 `asOf`、`entities`、`minTrust` 与 `recordUse` 的 `RecallSpec`，并拒绝不是正安全整数的 `limit` 和无效的 `asOf`。provider 用该 spec 搜索，以 `scoreFact` 构造条目，并返回 `selectRecall(items, spec)`。
+`resolveRecallQuery` 把 `RecallQuery` 转为已填充 `asOf`、`recordedBy`（默认 `asOf`）、`entities`、`minTrust` 与 `recordUse` 的 `RecallSpec`，并拒绝不是正安全整数的 `limit` 和无效的 `asOf` 或 `recordedBy`。provider 用该 spec 搜索，以 `scoreFact` 构造条目，并返回 `selectRecall(items, spec)`。
 
 `selectRecall` 仅当 `validFrom <= asOf`，且 `invalidAt` 不存在或 `invalidAt > asOf`，并且可信等级满足 `minTrust` 时保留条目。排序依次为 `score` 降序、`validFrom` 较晚者优先、`FactId` 较小者优先，最多保留 `limit` 条。因此以过去的 `asOf` 召回会返回后来被失效的事实，而在 `invalidAt` 或之后召回则不会。
 
-时间仅指有效时间：服务不提供“某个过去认知时刻 resident 持有哪些事实”的查询。
+时间有两条轴。`asOf` 选取有效时刻，`recordedBy` 选取知识截止时刻：提供方在其之后记录的事实即使 `validFrom` 更早也会被隐藏，在其之后记录的失效会被忽略。使用默认截止时刻时，按时点查询能还原记忆当时所知，因此回测无法偷看未来；更晚的 `recordedBy` 则询问按当时已知信息，`asOf` 时刻什么成立。
 
 ## 失效与操作者
 
-`invalidate(id, at, reason, actor)` 把 `invalidAt` 设为 `at`；`at` 可以在过去或未来，但不得早于 `validFrom`。首次失效会被保留。携带 `supersedes` 的 `MemoryWrite` 会在同一步骤中，于自身的 `validFrom` 使被指明的事实失效。
+`invalidate(id, at, reason, actor)` 把 `invalidAt` 设为 `at`；`at` 可以在过去或未来，但不得早于 `validFrom`。首次失效会被保留。携带 `supersedes` 的 `MemoryWrite` 会在同一步骤中，于自身的 `validFrom` 使被指明的事实失效，且仅当写入的可信等级不低于被指明的事实。
 
 `correctFact(resident, fact, at, reason, actor)` 是人工纠正路径。仅当事实属于被指明的常驻 agent 且在 `at` 时仍然成立时，它才在一次更新中使该事实失效；缺失、属于其他常驻 agent 以及已失效的事实都以同一个 `MEMORY_FACT_NOT_FOUND` 错误报告。纠正一个已安排未来 `invalidAt` 的事实会覆盖先前的失效及其归属记录。被纠正的事实自 `at` 起不再出现在 `recall` 和 `listCurrent` 中。
 
@@ -238,19 +246,19 @@ interface ConsolidationReport {
 
 ## 编译召回
 
-`compile(query, { asOf?, tokenBudget })` 用一个 bundle 取代排序列表：包含在 token 预算内的事实与 episode 摘要、返回事实之间的矛盾，以及其中最低的可信等级。
+`compile(query, { asOf?, recordedBy?, tokenBudget })` 用一个 bundle 取代排序列表：包含在 token 预算内的事实与 episode 摘要、返回事实之间的矛盾，以及其中最低的可信等级。
 
 | Bundle 字段 | 含义 |
 |---|---|
 | `facts` | 按排名排列的 `MemoryItem`。所返回矛盾的每个成员都在其中；若某成员自身未命中查询，其分数为 `0`。 |
-| `episodes` | 在 `asOf` 当时或之前记录的 episode 摘要，按文本匹配排名，`untrusted` 的摘要与 `untrusted` 事实采用相同的权重。 |
+| `episodes` | 在 `recordedBy` 当时或之前记录的 episode 摘要，按文本匹配排名，`untrusted` 的摘要与 `untrusted` 事实采用相同的权重。 |
 | `contradictions` | `MemoryContradiction`：`entity`、`predicate`、`preferred` 事实 id，以及所有成员的 id。 |
 | `trustFloor` | 所返回事实与 episode 中最低的可信等级；空 bundle 为 `verified`。按召回可信度标记回合污染的消费方读取此字段。 |
 | `tokens`、`omitted` | 估算的已用 token 数，以及因放不进预算而被舍弃的事实、矛盾与 episode 数量。 |
 
 `resolveCompile` 应用召回默认值，并拒绝不是正安全整数的 `tokenBudget`。每条陈述或摘要的 token 估算为 `ceil(length / charsPerToken)`，`charsPerToken` 由提供方配置。`packBundle` 先放置事实（每个矛盾连同全部成员作为一个单元），再放置 episode。放不下的单元整体舍弃，之后更小的单元仍会尝试，因此 `tokens` 不会超过预算。一条事实不会脱离其矛盾的其余成员单独返回。
 
-`CompileQuery` 包含 `resident`、`text`、可选的 `entities`、分别作用于事实与 episode 的候选 `limit`、`minTrust` 和 `recordUse`；`CompileOptions` 包含 `asOf` 与 `tokenBudget`。结果类型 `MemoryBundle`、`MemoryContradiction` 与 `MemoryEpisodeItem` 见 [`types.ts`](../../packages/experimental/memory/src/types.ts)。
+`CompileQuery` 包含 `resident`、`text`、可选的 `entities`、分别作用于事实与 episode 的候选 `limit`、`minTrust` 和 `recordUse`；`CompileOptions` 包含 `asOf`、`recordedBy` 与 `tokenBudget`。结果类型 `MemoryBundle`、`MemoryContradiction` 与 `MemoryEpisodeItem` 见 [`types.ts`](../../packages/experimental/memory/src/types.ts)。
 
 ## 矛盾
 
@@ -299,9 +307,9 @@ Facts carry a validity interval: a fact holds from `validFrom` inclusive until `
 
 Implementations must honor these semantics:
 
-- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by the provider's configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts. The helpers resolveRecallQuery, scoreFact, and selectRecall implement these rules.
+- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. It also applies a knowledge cutoff, `recordedBy` (default: `asOf`): a fact the provider recorded after the cutoff is hidden, and an invalidation recorded after it is ignored, so an as-of query never sees later knowledge. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by the provider's configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts. The helpers resolveRecallQuery, scoreFact, and selectRecall implement these rules.
 - Recall and listing return only the addressed resident's facts. Facts never move between residents.
-- remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact's `validFrom` in the same atomic step.
+- remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact's `validFrom` in the same atomic step, and only when the new fact is at least as trusted as the named one.
 - invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.
 - correctFact withdraws a currently valid fact of the addressed resident, rejecting missing, foreign, and inactive facts uniformly.
 - listCurrent lists facts that hold now in the order of compareListedFacts.
@@ -334,8 +342,8 @@ compile(query: CompileQuery, options: CompileOptions): Promise<MemoryBundle>
  * @param write - the fact, its source event, and its trust level.
  * @returns the id of the stored fact.
  * @throws {MemoryError} when `supersedes` cannot be invalidated at `validFrom` (`MEMORY_FACT_NOT_FOUND`,
- * `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or `MEMORY_FORBIDDEN` for another resident's fact); no
- * fact is stored.
+ * `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or `MEMORY_FORBIDDEN` for another resident's fact, or
+ * for a `supersedes` target more trusted than the write); no fact is stored.
  */
 abstract remember(write: MemoryWrite): Promise<FactId>
 
