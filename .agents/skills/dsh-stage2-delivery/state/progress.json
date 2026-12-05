@@ -669,17 +669,17 @@
     "S9-2": {
       "branch": "s2/S9/S9-2",
       "merged": "2026-12-05"
-    }
-  },
-  "inProgress": {
-    "S5-9": {
-      "branch": "s2/S5/S5-9",
-      "started": "2026-12-05"
     },
     "G-S2-fix-S2-2": {
       "branch": "s2/G/G-S2-fix-S2-2",
-      "started": "2026-12-05"
+      "merged": "2026-12-05"
     },
+    "S5-9": {
+      "branch": "s2/S5/S5-9",
+      "merged": "2026-12-05"
+    }
+  },
+  "inProgress": {
     "S4-8": {
       "branch": "s2/S4/S4-8",
       "started": "2026-12-05"
@@ -2192,6 +2192,11 @@
       "date": "2026-12-05",
       "event": "handoff",
       "detail": "Lead role handed to a new agent; see state/handoff.md. G-S2 round-2 fixes done uncommitted in their worktrees; G-S2-fix-S2-2 and S5-9 ready to merge; S4-8 builder running."
+    },
+    {
+      "date": "2026-12-05",
+      "event": "handoff-update",
+      "detail": "S4-8 builder finished; branch s2/S4/S4-8 ready to merge after merging integration forward and a full typecheck."
     }
   ],
   "notes": {

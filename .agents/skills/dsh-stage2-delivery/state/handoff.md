@@ -13,7 +13,7 @@ This book hands the Stage 2 Lead role to a new agent. It states where delivery s
 
 84 work packages: 22 done (gate passed), 40 merged on `s2/integration` but waiting for their phase gate, 2 skipped (S1-16 under D3, S3-5 under D7), 20 not merged. Counting merged and skipped work, 64 of 84 (76 percent) are in.
 
-Not merged yet: S4-8 (builder running, see 3.4), S5-8, S5-9 (built, see 3.3), S6-2 to S6-7, S7-1 to S7-10, S9-4.
+Not merged yet: S4-8 (built, see 3.4), S5-8, S5-9 (built, see 3.3), S6-2 to S6-7, S7-1 to S7-10, S9-4.
 
 Gates:
 
@@ -70,9 +70,11 @@ S2-1 and S2-9 round-1 checks reported blockers (S2-1: 4 and 11; S2-9: 14 and 15,
 
 Branch `s2/S5/S5-9`, worktree `.worktrees/s2-S5-9`, four commits. Builder checks passed except the full typecheck, which failed only on the environment-images test already fixed on integration. Snapshot case `commerce-staging-handoff` was produced keylessly. Limits are in the package README (no PDF-to-text service; click gating relies on the control description unless a probe is registered). To land: mergeloop, `state.py merged S5-9`, post-merge step. Then S5-8 (life templates) becomes ready.
 
-### 3.4 S4-8 literature funnel: builder still running at handoff
+### 3.4 S4-8 literature funnel: built, not merged
 
-Branch `s2/S4/S4-8`, worktree `.worktrees/s2-S4-8`. The Claude builder had committed the package and was running its checks. Before you touch this worktree, check that nothing is still running there (`ps aux | grep s2-S4-8`) and that its last commit is not changing. If the builder never reported, run the full builder checklist from `prompts/build-S4-8.md` yourself, then land it. S4-8 makes G-S4 runnable.
+Branch `s2/S4/S4-8`, worktree `.worktrees/s2-S4-8`, four commits, clean tree; the builder has finished. Passed: package `tsc`, 414 scholar tests with 0 changed-line coverage gaps, oxlint, no-unknown-casts, export JSDoc, README checks, translation pairing, type-equiv, concrete terms, persistence checks, `test:docs`, and keyless replay of the authored snapshot case `literature-watch-digest`. Not done on the branch: the full `typecheck` (blocked by the `sleep` export, already fixed on integration) and `verify-cordis-catalog`, `verify-config-catalog`, `verify-doc-graphs`, `verify-package-dependencies` (drift from environment-view changes, already fixed on integration). Merge `s2/integration` into the branch, run `build:artifacts` and `pnpm run -s typecheck` there, then land it with mergeloop and the post-merge step.
+
+Check before landing: the builder made eight literature peers required (duty, evidence, heartbeat, intervention, resident, user-model, workspace-domain, web) to satisfy `verify-optional-dependency-imports`; confirm that is correct for the scholar package. The builder reported that its last commit already existed under a different message when it ran `git commit`; read that commit's diff before merging. Known limits (in the README): no production PDF reader, so the Unpaywall and Zotero routes need an injected `PdfExtractor`; a heuristic analyzer; a `feed` watch needs `feeds` passed in. The snapshot case is authored, not recorded; it may stay authored (keyless) like the other authored cases.
 
 ### 3.5 Merged but needing follow-up
 
