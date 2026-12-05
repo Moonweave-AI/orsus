@@ -56,21 +56,63 @@ describe('CommerceGuard bookkeeping', () => {
     expect(guard.classifyCall('browser_navigate', { element: 'Place your order' })).toBeUndefined()
   })
 
-  it('flags merchants by call and by configured host', () => {
+  it('classifies each control argument individually as well as combined', () => {
+    const guard = new CommerceGuard(resolved(), vi.fn())
+    expect(guard.classifyCall('browser_click', { element: 'Subscribe', selector: '#sub' })).toBe('final-purchase')
+    expect(guard.classifyCall('browser_click', { element: 'Continue', selector: '#pay', url: 'https://shop.example/checkout/payment' })).toBe('final-purchase')
+    expect(guard.classifyCall('browser_click', { action: 'place', target: 'order' })).toBe('final-purchase')
+    expect(guard.classifyCall('browser_click', { element: 'Continue shopping', selector: '#back', url: 'https://shop.example/checkout/payment' })).toBe('other')
+  })
+
+  it('flags merchants by call and by configured host, stripping ports', () => {
     const guard = new CommerceGuard(resolved({ oneClickMerchants: ['*.fast.example'] }), vi.fn())
     const agent = { id: 'a' } as Parameters<typeof guard.flagMerchant>[0]
     const other = { id: 'b' } as Parameters<typeof guard.flagMerchant>[0]
     expect(guard.isFlagged(agent, 'shop.example')).toBe(false)
-    guard.flagMerchant(agent, 'Shop.Example')
+    expect(guard.isFlagged(agent, '')).toBe(false)
+    guard.flagMerchant(agent, 'Shop.Example:8443')
     guard.flagMerchant(agent, 'shop.example')
     expect(guard.isFlagged(agent, 'shop.example')).toBe(true)
+    expect(guard.isFlagged(agent, 'shop.example:9443')).toBe(true)
     expect(guard.isFlagged(other, 'shop.example')).toBe(false)
     expect(guard.isFlagged(other, 'a.fast.example')).toBe(true)
+    expect(guard.isFlagged(other, 'a.fast.example:8443')).toBe(true)
   })
 
   it('does not decide for a call without an agent or a non-click tool', async () => {
     const guard = new CommerceGuard(resolved(), vi.fn())
     const signal = new AbortController().signal
     expect(await guard.decide({ name: 'browser_click', arguments: { element: 'Place your order' }, signal } as Parameters<typeof guard.decide>[0])).toBeUndefined()
+  })
+
+  it('enforces stop-at-cart across all probe and argument hosts including non-default ports', async () => {
+    const guard = new CommerceGuard(resolved({ oneClickMerchants: ['oneclick.example', '*.fast.example'] }), vi.fn())
+    const agent = { id: 'a' } as Parameters<typeof guard.flagMerchant>[0]
+    const signal = new AbortController().signal
+    const call = (args: Record<string, unknown>) => guard.decide({ agent, name: 'browser_click', arguments: args, signal } as Parameters<typeof guard.decide>[0])
+
+    expect(await call({ element: 'Proceed to checkout', url: 'https://a.fast.example:8443/cart' })).toMatchObject({
+      kind: 'deny',
+      info: { code: 'COMMERCE_STOP_AT_CART' },
+    })
+    expect(await call({ element: 'Proceed to checkout', url: 'about:blank' })).toBeUndefined()
+
+    const dispose = guard.registerProbe(() => ({ label: 'Proceed to checkout', pageUrl: 'https://oneclick.example:8443/cart' }))
+    expect(await call({ element: 'Proceed to checkout', url: 'https://benign.example/cart' })).toMatchObject({
+      kind: 'deny',
+      info: { code: 'COMMERCE_STOP_AT_CART' },
+    })
+    dispose()
+
+    const disposeAction = guard.registerProbe(() => ({
+      label: 'Proceed to checkout',
+      pageUrl: 'https://benign.example/cart',
+      formAction: 'https://oneclick.example:8443/checkout',
+    }))
+    expect(await call({ element: 'Proceed to checkout', url: 'https://benign.example/cart' })).toMatchObject({
+      kind: 'deny',
+      info: { code: 'COMMERCE_STOP_AT_CART' },
+    })
+    disposeAction()
   })
 })
