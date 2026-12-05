@@ -8,7 +8,7 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import type { HumanInboxItem, HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
 import { continuationStateOf } from '@moonweaveai/dsh-experimental-human-inbox'
-import { SessionSeq } from '@moonweaveai/dsh-session'
+import { hasOpenTurn } from '@moonweaveai/dsh-user-approval'
 
 /** Settings of {@link createContinuationWaker}. */
 export interface ContinuationWakerOptions {
@@ -32,17 +32,6 @@ export interface ContinuationWaker {
 
 /** The held call of an inbox item. */
 type ToolCallOf = NonNullable<HumanInboxItem['toolCall']>
-
-/** Whether the Session log ends inside an open turn, which a follow-up cannot start a turn over. */
-function hasOpenTurn(session: Agent['session']): boolean {
-  for (let seq = session.seq - 1; seq >= 0; seq -= 1) {
-    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-    const type = session.eventAt(SessionSeq(seq))?.type
-    if (type === 'turn/start') return true
-    if (type === 'turn/end') return false
-  }
-  return false
-}
 
 /**
  * Create the waker of approved continuations.
