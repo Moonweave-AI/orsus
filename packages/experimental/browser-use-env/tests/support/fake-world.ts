@@ -3,9 +3,11 @@
  * a `FakeBrowser` on the test machine's loopback; the Chromium process is a controllable fake.
  */
 import { spawn } from 'node:child_process'
+import { join, posix } from 'node:path'
 import { PassThrough } from 'node:stream'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/dsh-subprocess'
 import type { BrowserWorld } from '../../src/chromium.ts'
+import { CHROMIUM_MANAGED_POLICY_DIR } from '../../src/policy.ts'
 
 /** One Chromium launch the fake world saw. */
 export interface Launch {
@@ -95,7 +97,11 @@ export function fakeWorld(workspace: string, chromiumCommand = 'fake-chromium', 
             return realProcess(process.execPath, relayPort === undefined ? rest : [...rest.slice(0, -1), String(relayPort)], spec.cwd)
           }
           const stdin = spec.stdio.stdin
-          const handle = realProcess(command as string, rest, spec.cwd, typeof stdin === 'object' ? stdin.data : undefined)
+          const [path] = rest
+          const args = command === 'cat' && path !== undefined && posix.dirname(path) === CHROMIUM_MANAGED_POLICY_DIR
+            ? [join(workspace, 'policies', posix.basename(path))]
+            : rest
+          const handle = realProcess(command as string, args, spec.cwd, typeof stdin === 'object' ? stdin.data : undefined)
           return state.failReader ? { ...handle, done: Promise.reject(new Error('lost')) } : handle
         },
       } as SubprocessRuntime,

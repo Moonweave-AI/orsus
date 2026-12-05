@@ -1,8 +1,8 @@
 /** Starting, probing, calling, and stopping one environment browser. */
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { systemClock } from '@moonweaveai/dsh-util-time'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import { BrowserEnvironmentError } from '../src/errors.ts'
 import { EnvironmentBrowser } from '../src/chromium.ts'
 import { PROFILE_POLICY } from '../src/policy.ts'
@@ -55,7 +55,7 @@ describe('EnvironmentBrowser', () => {
     expect(failure).toBeInstanceOf(BrowserEnvironmentError)
     expect(failure).toMatchObject({ code: 'BROWSER_ENV_START' })
     expect((failure as Error).message).toContain('exit code 3')
-    expect((failure as Error).message).toContain('no display')
+    expect((failure as Error).cause).toMatchObject({ message: 'no display' })
     expect(rig.world.closed).toBe(1)
   })
 
@@ -81,13 +81,13 @@ describe('EnvironmentBrowser', () => {
   it('never writes the policy: a missing file stops the start before anything launches', async () => {
     await rig.dispose()
     rig = await createRig({ policyFileName: 'other.json' })
-    await rm(join(rig.config.policyDir, 'other.json'))
+    await rm(rig.policyPath)
     const failure = await startBrowser(rig).catch((error: unknown) => error)
     expect(failure).toMatchObject({ code: 'BROWSER_ENV_POLICY' })
     expect((failure as Error).message).toContain('owned by root and not writable by the environment user')
     expect(rig.world.launches).toEqual([])
     expect(rig.world.closed).toBe(1)
-    await expect(readFile(join(rig.config.policyDir, 'other.json'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(readFile(rig.policyPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
   it.each([
@@ -97,7 +97,7 @@ describe('EnvironmentBrowser', () => {
     ['a policy that leaves password saving on', JSON.stringify({ ...PROFILE_POLICY, PasswordManagerEnabled: true }), 'PasswordManagerEnabled not set as required'],
     ['a policy that omits sign-in settings', JSON.stringify({ PasswordManagerEnabled: false, AutofillCreditCardEnabled: false, AutofillAddressEnabled: false, PaymentMethodQueryEnabled: false }), 'BrowserSignin, SyncDisabled not set as required'],
   ])('rejects %s before launching Chromium', async (_name, content, detail) => {
-    await writeFile(join(rig.config.policyDir, rig.config.policyFileName), content)
+    await writeFile(rig.policyPath, content)
     const failure = await startBrowser(rig).catch((error: unknown) => error)
     expect(failure).toMatchObject({ code: 'BROWSER_ENV_POLICY' })
     expect((failure as Error).message).toContain(detail)
@@ -105,12 +105,12 @@ describe('EnvironmentBrowser', () => {
   })
 
   it('accepts a policy file that adds further policies', async () => {
-    await writeFile(join(rig.config.policyDir, rig.config.policyFileName), JSON.stringify({ ...PROFILE_POLICY, HomepageLocation: 'about:blank' }))
+    await writeFile(rig.policyPath, JSON.stringify({ ...PROFILE_POLICY, HomepageLocation: 'about:blank' }))
     await expect(startBrowser(rig)).resolves.toBeDefined()
   })
 
   it('reads only a bounded prefix of an oversized policy file', async () => {
-    await writeFile(join(rig.config.policyDir, rig.config.policyFileName), ' '.repeat(200 * 1024))
+    await writeFile(rig.policyPath, ' '.repeat(200 * 1024))
     await expect(startBrowser(rig)).rejects.toMatchObject({ code: 'BROWSER_ENV_POLICY' })
   })
 
@@ -136,6 +136,45 @@ describe('EnvironmentBrowser', () => {
     const browser = await pending
     expect(browser.alive).toBe(true)
     await browser.stop()
+  })
+
+  it.each(['incomplete document', 'stalled response'])('enforces the startup deadline for a %s', async (kind) => {
+    const clock = createFakeClock(new Date(0))
+    const schedule = vi.spyOn(clock, 'setTimeout')
+    const controller = new AbortController()
+    rig.browser.versionOverride = { Browser: 'booting' }
+    rig.browser.stallVersion = kind === 'stalled response'
+    let failure: unknown
+    void EnvironmentBrowser.start(rig.world.world, rig.config, clock, controller.signal).catch((error: unknown) => { failure = error })
+    try {
+      await expect.poll(() => rig.browser.versionRequests).toBe(1)
+      if (!rig.browser.stallVersion) {
+        await expect.poll(() => schedule.mock.calls.some(([, delay]) => delay === rig.config.pollIntervalMs)).toBe(true)
+      }
+      await clock.advance(rig.config.startTimeoutMs)
+      await expect.poll(() => failure).toMatchObject({
+        code: 'BROWSER_ENV_START', message: expect.stringContaining(`no answer within ${rig.config.startTimeoutMs} ms`) as string,
+      })
+      expect(rig.world.launches[0]?.terminated).toBe(true)
+      expect(rig.world.closed).toBe(1)
+      expect(clock.pendingTimers).toBe(0)
+    } finally {
+      controller.abort()
+      schedule.mockRestore()
+    }
+  })
+
+  it('cancels startup while the browser has left the discovery response open', async () => {
+    rig.browser.stallVersion = true
+    const controller = new AbortController()
+    const pending = startBrowser(rig, controller.signal)
+    const outcome = pending.catch((error: unknown) => error)
+    await expect.poll(() => rig.browser.versionRequests).toBe(1)
+    const reason = new Error('startup cancelled')
+    controller.abort(reason)
+    await expect(outcome).resolves.toBe(reason)
+    expect(rig.world.launches[0]?.terminated).toBe(true)
+    expect(rig.world.closed).toBe(1)
   })
 
   it('stops waiting when the caller cancels', async () => {
@@ -173,9 +212,12 @@ describe('EnvironmentBrowser', () => {
     rig.browser.noResult.add('Test.noMessage')
     await expect(browser.call('Test.noMessage', {})).rejects.toThrow('was refused: no result')
     rig.browser.ignored.add('Test.ignored')
-    const fastConfig = { ...rig.config, startTimeoutMs: 80 }
-    const fastBrowser = await EnvironmentBrowser.start(rig.world.world, fastConfig, systemClock, new AbortController().signal)
-    await expect(fastBrowser.call('Test.ignored', {})).rejects.toThrow('Test.ignored timed out')
+    const clock = createFakeClock(new Date(0))
+    const fastBrowser = await EnvironmentBrowser.start(rig.world.world, rig.config, clock, new AbortController().signal)
+    const ignored = expect(fastBrowser.call('Test.ignored', {})).rejects.toThrow('Test.ignored timed out')
+    await expect.poll(() => rig.browser.requests.some(request => request.method === 'Test.ignored')).toBe(true)
+    await clock.advance(rig.config.startTimeoutMs)
+    await ignored
     rig.browser.dropMethods.add('Test.dropped')
     await expect(browser.call('Test.dropped', {})).rejects.toThrow('lost its connection')
     await fastBrowser.stop()

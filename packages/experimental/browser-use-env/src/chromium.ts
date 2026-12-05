@@ -2,6 +2,7 @@
 
 import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
 import type { Clock } from '@moonweaveai/dsh-util-time'
+import { parseCdpMessage } from './cdp-scope.ts'
 import type { Config } from './config.ts'
 import { BrowserEnvironmentError } from './errors.ts'
 import { verifyProfilePolicy } from './policy.ts'
@@ -34,19 +35,24 @@ export interface BrowserVersion {
 
 const MAX_DIAGNOSTIC_CHARS = 200
 
-/**
- * Wait on a clock.
- * @param clock - clock owning the timer.
- * @param ms - milliseconds to wait.
- * @param signal - cancels the wait.
- * @returns resolution after the wait; rejects with the signal's reason when cancelled first.
- */
-export function sleep(clock: Clock, ms: number, signal: AbortSignal): Promise<void> {
+async function sleep(clock: Clock, ms: number, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted()
   return new Promise((resolve, reject) => {
     const timer = clock.setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve() }, ms)
     const onAbort = (): void => { clock.clearTimeout(timer); reject(signal.reason as Error) }
     signal.addEventListener('abort', onAbort, { once: true })
   })
+}
+
+async function stopProcess(handle: SubprocessHandle, clock: Clock, graceMs: number): Promise<void> {
+  handle.terminate()
+  const grace = new AbortController()
+  const timer = clock.setTimeout(() => { grace.abort() }, graceMs)
+  try {
+    await handle.waitForExit(grace.signal)
+  } finally {
+    clock.clearTimeout(timer)
+  }
 }
 
 function chromiumArgv(config: Readonly<Config>): string[] {
@@ -124,7 +130,8 @@ export class EnvironmentBrowser {
     })
     let handle: SubprocessHandle | undefined
     try {
-      await verifyProfilePolicy(world.subprocess, world.workspace, config.policyDir, config.policyFileName, config.stopGraceMs, signal)
+      await verifyProfilePolicy(world.subprocess, world.workspace, config.policyFileName, config.stopGraceMs, signal)
+      signal.throwIfAborted()
       handle = world.subprocess.spawn({
         argv: chromiumArgv(config), cwd: world.workspace, graceMs: config.stopGraceMs,
         env: chromiumEnv(config),
@@ -136,9 +143,8 @@ export class EnvironmentBrowser {
       const version = await EnvironmentBrowser.awaitReady(relays, handle, config, clock, signal, () => diagnostic)
       return new EnvironmentBrowser(world, handle, relays, config, clock, new URL(version.webSocketDebuggerUrl).pathname, version)
     } catch (error) {
-      handle?.terminate()
       // Cleanup failures must not hide why the start failed.
-      await Promise.allSettled([handle?.waitForExit(), relays.close()])
+      await Promise.allSettled([handle === undefined ? undefined : stopProcess(handle, clock, config.stopGraceMs), relays.close()])
       await Promise.allSettled([world.close()])
       throw error
     }
@@ -155,31 +161,49 @@ export class EnvironmentBrowser {
     const fail = (detail: string, cause: unknown): BrowserEnvironmentError => new BrowserEnvironmentError(
       `Chromium did not become ready inside the environment: ${detail}`, 'BROWSER_ENV_START', { cause },
     )
-    let exitDetail: string | undefined
+    const budget = new AbortController()
+    const pending = AbortSignal.any([signal, budget.signal])
+    let lastFailure: unknown
+    const timer = clock.setTimeout(() => {
+      budget.abort(fail(`no answer within ${config.startTimeoutMs} ms`, lastFailure))
+    }, config.startTimeoutMs)
     void handle.done.then(
-      (outcome) => { exitDetail = `exit code ${String(outcome.exitCode)}${diagnostic().trim() === '' ? '' : `, ${diagnostic().trim()}`}` },
-      () => { exitDetail = 'the process could not be observed' },
+      (outcome) => {
+        const detail = diagnostic().trim()
+        budget.abort(fail(`exit code ${String(outcome.exitCode)}`, detail === '' ? lastFailure : new Error(detail, { cause: lastFailure })))
+      },
+      (error: unknown) => { budget.abort(fail('the process could not be observed', error)) },
     )
-    const deadline = clock.now().getTime() + config.startTimeoutMs
-    for (;;) {
-      signal.throwIfAborted()
-      try {
-        const version: unknown = await relays.getJson('/json/version')
-        if (isVersion(version)) return version
-      } catch (error) {
-        if (exitDetail !== undefined) throw fail(exitDetail, error)
-        if (clock.now().getTime() >= deadline) throw fail(`no answer within ${config.startTimeoutMs} ms`, error)
+    try {
+      for (;;) {
+        pending.throwIfAborted()
+        try {
+          const version = await relays.getJson('/json/version', pending)
+          pending.throwIfAborted()
+          if (isVersion(version)) return version
+          lastFailure = new Error('The browser returned an unexpected version document.')
+        } catch (error) {
+          pending.throwIfAborted()
+          lastFailure = error
+        }
+        await sleep(clock, config.pollIntervalMs, pending)
       }
-      await sleep(clock, config.pollIntervalMs, signal)
+    } finally {
+      clock.clearTimeout(timer)
     }
   }
 
   /**
    * Open a relay-backed WebSocket to the browser target of the debugging port.
    * @returns the connecting socket.
+   * @throws BrowserEnvironmentError `BROWSER_ENV_CONTEXT` if the relay cannot open.
    */
   connect(): ReturnType<Relays['connect']> {
-    return this.relays.connect(this.wsPath, this.config.maxMessageBytes)
+    try {
+      return this.relays.connect(this.wsPath, this.config.maxMessageBytes)
+    } catch (error) {
+      throw new BrowserEnvironmentError('The browser connection could not be opened. Close unused connections and try again.', 'BROWSER_ENV_CONTEXT', { cause: error })
+    }
   }
 
   /**
@@ -187,9 +211,19 @@ export class EnvironmentBrowser {
    * @returns the version document.
    */
   async readVersion(): Promise<BrowserVersion> {
-    const version = await this.relays.getJson('/json/version')
-    if (!isVersion(version)) throw new BrowserEnvironmentError('The browser returned an unexpected version document.', 'BROWSER_ENV_CONTEXT')
-    return version
+    const abort = new AbortController()
+    const timeout = new BrowserEnvironmentError('The browser version request timed out.', 'BROWSER_ENV_CONTEXT')
+    const timer = this.clock.setTimeout(() => { abort.abort(timeout) }, this.config.startTimeoutMs)
+    try {
+      const version = await this.relays.getJson('/json/version', abort.signal)
+      if (!isVersion(version)) throw new BrowserEnvironmentError('The browser returned an unexpected version document.', 'BROWSER_ENV_CONTEXT')
+      return version
+    } catch (error) {
+      abort.signal.throwIfAborted()
+      throw error
+    } finally {
+      this.clock.clearTimeout(timer)
+    }
   }
 
   /**
@@ -205,8 +239,12 @@ export class EnvironmentBrowser {
       const timer = this.clock.setTimeout(() => { ws.terminate(); reject(new BrowserEnvironmentError(`${method} timed out.`, 'BROWSER_ENV_CONTEXT')) }, this.config.startTimeoutMs)
       const settle = (finish: () => void): void => { this.clock.clearTimeout(timer); ws.terminate(); finish() }
       ws.once('open', () => { ws.send(JSON.stringify({ id: 1, method, params })) })
-      ws.on('message', (data) => {
-        const reply = JSON.parse(frameText(data)) as { id?: number; result?: Record<string, unknown>; error?: { message: string } }
+      ws.on('message', (data, binary) => {
+        const reply = binary ? undefined : parseCdpMessage(frameText(data))
+        if (reply === undefined) {
+          settle(() => { reject(new BrowserEnvironmentError(`${method} received an invalid browser response.`, 'BROWSER_ENV_CONTEXT')) })
+          return
+        }
         if (reply.id !== 1) return
         settle(() => {
           if (reply.result === undefined) reject(new BrowserEnvironmentError(`${method} was refused: ${reply.error?.message ?? 'no result'}`, 'BROWSER_ENV_CONTEXT'))
@@ -224,13 +262,9 @@ export class EnvironmentBrowser {
    */
   stop(): Promise<void> {
     return this.stopping ??= (async () => {
-      this.handle.terminate()
-      const grace = new AbortController()
-      const timer = this.clock.setTimeout(() => { grace.abort() }, this.config.stopGraceMs)
       try {
-        await this.handle.waitForExit(grace.signal)
+        await stopProcess(this.handle, this.clock, this.config.stopGraceMs)
       } finally {
-        this.clock.clearTimeout(timer)
         try {
           await this.relays.close()
         } finally {

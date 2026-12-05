@@ -14,6 +14,7 @@ export interface Rig {
   readonly browser: FakeBrowser
   readonly dir: string
   readonly config: Readonly<Config>
+  readonly policyPath: string
   readonly world: FakeWorld
   /** Remove everything the rig created. */
   dispose(): Promise<void>
@@ -30,14 +31,16 @@ export async function createRig(overrides: Partial<Config> = {}): Promise<Rig> {
   const dir = await mkdtemp(join(tmpdir(), 'browser-env-'))
   const config = resolveConfig(Config({
     chromiumCommand: 'fake-chromium', cdpPort: port, pollIntervalMs: 5, startTimeoutMs: 2000, stopGraceMs: 500,
-    policyDir: join(dir, 'policies'), profileDir: join(dir, 'profile'), ...overrides,
+    profileDir: join(dir, 'profile'), ...overrides,
   }))
   // The image carries the policy; the runtime only reads it.
-  await mkdir(config.policyDir, { recursive: true })
-  await writeFile(`${config.policyDir}/${config.policyFileName}`, JSON.stringify(PROFILE_POLICY))
+  const policyDir = join(dir, 'policies')
+  const policyPath = join(policyDir, config.policyFileName)
+  await mkdir(policyDir, { recursive: true })
+  await writeFile(policyPath, JSON.stringify(PROFILE_POLICY))
   const world = fakeWorld(dir)
   return {
-    browser, dir, config, world,
+    browser, dir, config, policyPath, world,
     dispose: async () => { await browser.close(); await rm(dir, { recursive: true, force: true }) },
   }
 }

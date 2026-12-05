@@ -13,6 +13,8 @@ export class FakeBrowser {
   readonly clients = new Set<WebSocket>()
   versionOverride: object | undefined
   rawVersion: string | undefined
+  /** Send an incomplete discovery response until the relay closes. */
+  stallVersion = false
   contextless = false
   /** Number of `/json/version` requests answered with a document. */
   versionRequests = 0
@@ -22,6 +24,8 @@ export class FakeBrowser {
   readonly replies = new Map<string, object>()
   readonly ignored = new Set<string>()
   readonly dropMethods = new Set<string>()
+  /** Hold the reply after Chromium creates a context. */
+  contextCreated?: (contextId: string) => Promise<void>
   autoAttach: { waitForDebuggerOnStart: boolean } | undefined
   resumed: string[] = []
   detached: string[] = []
@@ -38,6 +42,7 @@ export class FakeBrowser {
       if (request.url !== '/json/version') { response.writeHead(404); response.end(); return }
       this.versionRequests += 1
       response.writeHead(200, { 'content-type': 'application/json' })
+      if (this.stallVersion) { response.write('{'); return }
       if (this.rawVersion !== undefined) { response.end(this.rawVersion); return }
       response.end(JSON.stringify(this.versionOverride ?? {
         Browser: 'FakeChrome/1.0', 'Protocol-Version': '1.3', 'User-Agent': 'fake',
@@ -50,7 +55,10 @@ export class FakeBrowser {
   }
 
   async listen(): Promise<number> {
-    await new Promise<void>(resolve => this.server.listen({ host: '127.0.0.1', port: 0 }, resolve))
+    await new Promise<void>((resolve, reject) => {
+      this.server.once('error', reject)
+      this.server.listen({ host: '127.0.0.1', port: 0 }, () => { this.server.off('error', reject); resolve() })
+    })
     this.port = (this.server.address() as { port: number }).port
     return this.port
   }
@@ -100,7 +108,10 @@ export class FakeBrowser {
           if (this.contextless) {  send({ result: {} }); return }
           const id = `context-${++this.sequence}`
           this.contexts.add(id)
-          send({ result: { browserContextId: id } }); return
+          const sendContext = (): void => { send({ result: { browserContextId: id } }) }
+          if (this.contextCreated === undefined) sendContext()
+          else void this.contextCreated(id).then(sendContext)
+          return
         }
         case 'Target.disposeBrowserContext':
           this.contexts.delete(params.browserContextId as string)
