@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "workspace": "/workspace",
+  "outputRoot": "/workspace/parsed",
+  "maxInputBytes": 104857600,
+  "maxOutputFiles": 2000,
+  "maxConcurrent": 1,
+  "killGraceMs": 15000,
+  "defaultEngine": "grobid",
+  "engines": {
+    "grobid": {
+      "version": "0.9.1",
+      "summary": "scholarly PDFs with a text layer: title, authors, abstract, sections, tables, figures, references and citation contexts; no OCR and no LaTeX, so a scanned page fails with NO_TEXT_LAYER and formulas stay plain text.",
+      "argv": [
+        "node", "/opt/cantilune/docparse/grobid-adapter.mjs",
+        "--home", "/opt/grobid", "--java-home", "/opt/java/openjdk", "--heap-mib", "2048",
+        "--port", "8070", "--admin-port", "8071", "--temp-dir", "/tmp/grobid",
+        "--startup-timeout-ms", "180000", "--request-timeout-ms", "300000", "--max-asset-bytes", "209715200"
+      ],
+      "extensions": [".pdf"],
+      "timeoutMs": 600000
+    }
+  }
+}

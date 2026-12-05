@@ -1,5 +1,5 @@
 ---
-description: "Environment images: multi-architecture recipes for env-core, env-gui, and env-gpu, a digest-pinned catalog, SBOM manifest, and the shared per-owner cache plan."
+description: "Environment images: multi-architecture recipes for env-core, env-gui, and env-gpu, the env-docparse-* document-parsing layers with their MCP server and evidence hook, a digest-pinned catalog, SBOM manifest, and the shared per-owner cache plan."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Holds the build recipes of the three environment images (`cantilune/env-core`, `cantilune/env-gui`, `cantilune/env-gpu`, each for `linux/amd64` and `linux/arm64`), the catalog `images/images.json` that records every built image by digest with its Syft SBOM, and `ctx.environmentImages`, the validated read API that the Docker and Apple container providers use to resolve an image. A catalog reference without a `sha256` digest fails at load with `IMAGE_NOT_PINNED`.
+Holds the build recipes of the three environment images (`cantilune/env-core`, `cantilune/env-gui`, `cantilune/env-gpu`, each for `linux/amd64` and `linux/arm64`), the catalog `images/images.json` that records every built image by digest with its Syft SBOM, and `ctx.environmentImages`, the validated read API that the Docker and Apple container providers use to resolve an image. A catalog reference without a `sha256` digest fails at load with `IMAGE_NOT_PINNED`. Four layers on top of them (`env-docparse-grobid`, `env-docparse-docling`, `env-docparse-mineru`, `env-docparse-olmocr`) parse documents through one MCP server, and the plugin records each parsed document as evidence.
 
 ## Table of Contents
 
@@ -48,6 +48,7 @@ Mount this plugin on any deployment that runs isolated environments from the ima
 | `cache.volumeName` | `cache` | Logical volume name; the environment service appends the owner suffix at provision. |
 | `cache.mountPath` | `/cache` | Absolute mount path inside the environment. |
 | `cache.uvDir`, `cache.pixiDir` | `uv`, `pixi` | Distinct subdirectories of the mount for `UV_CACHE_DIR` and `PIXI_CACHE_DIR`. |
+| `documentParsing.serverName` | `docparse` | Name the MCP client plugin gives the document-parsing server. The evidence hook listens to `mcp__<serverName>__parse_document`; the name is 1 to 32 letters, digits, underscores, or hyphens, and any other value fails at load. |
 
 Unknown keys, a relative `catalogPath`, a registry with a trailing slash, empty or repeated platforms, a malformed cache location, an unpinned catalog reference, a missing or altered SBOM, and an image that lacks a configured platform all fail at load before anything registers.
 
@@ -85,6 +86,12 @@ const spec = await ctx.environments.resolve({
 
 **Cache.** `cachePlan()` returns one volume plus `UV_CACHE_DIR` and `PIXI_CACHE_DIR` under its mount path. The image creates `/cache` owned by the `agent` user, so a fresh named volume is writable. The volume has `scope: 'owner'`: at `provision()` the environment service appends the owner suffix to its name, and `environment-docker` mounts one Engine volume per resulting name, so all environments of one owner share the cache and no two owners do. The caller puts `cachePlan().volume` in the request; no binding path adds it yet.
 
+**Document-parsing layers.** `env-docparse-grobid`, `env-docparse-docling`, and `env-docparse-mineru` build on `env-gui`; `env-docparse-olmocr` builds on `env-gpu` and lists `linux/amd64` only. They share the build context `images/docparse/` (named context `docparse`, passed by `build.sh`): the zero-dependency MCP server `docparse-mcp-server.mjs` and one adapter per engine. The server exposes one tool, `parse_document({ path, engine? })`, over MCP protocol `2026-07-28` on stdio. It copies the input into a private directory, hashes the copied bytes, runs the engine adapter with `--input` and `--output`, checks the produced layout, writes `manifest.json` with the SHA-256 and size of every file, and renames the result atomically to `<outputRoot>/<sha256>/<engine>/` (default `/workspace/parsed`): `document.md` (Markdown with `$...$` and `$$...$$` LaTeX where the engine produces it), `figures/` (cropped images), `tables/table-NNNN.csv`, and `references.json` (references and citation contexts, from GROBID). `/opt/cantilune/docparse/docparse.json` in each image sets the limits (input size, file count, concurrency, per-engine timeout) and is validated when the server starts; an engine failure returns a coded error such as `NO_TEXT_LAYER`, `ENGINE_FAILED`, or `ENGINE_TIMEOUT`, and an adapter that writes anything outside the layout fails the call. Nothing is fetched when a container runs: the Python layers install from hash-pinned lock files (`images/docparse/<engine>.requirements.lock`, compiled with uv 0.13.9 from `<engine>.requirements.in`: `docling==2.156.0`, `mineru[pipeline]==2.7.6`, `olmocr[gpu]==0.4.27`), download their models at build time at fixed revisions, and set `HF_HUB_OFFLINE=1`; the GROBID layer copies GROBID 0.9.1 (CRF models) and its JDK from the digest-pinned `grobid/grobid:0.9.1-crf` index (`grobid-crf` in `base-pins.json`).
+
+**GROBID layer.** GROBID reads the PDF text layer and runs no OCR, so a scanned page fails with `NO_TEXT_LAYER`, and it writes no LaTeX, so formulas stay plain text in `document.md`. Its `pdfalto` executable needs glibc 2.38 and `env-gui` is Debian bookworm (glibc 2.36); the layer copies the Ubuntu 24.04 loader and exactly the libraries `pdfalto` links into `/opt/grobid/compat` and starts it through `pdfalto-wrapper.sh`, so the layer needs no package manager. GROBID starts for every call on loopback ports `8070` and `8071` with a 2048 MiB heap, writes uploads under `/tmp/grobid` (`grobid-home/tmp` is a link to it, so the root file system stays read-only), and is stopped when the call ends.
+
+**Document evidence.** The plugin mounts a `tools/result` listener once `ctx.evidence` exists. For each successful `mcp__<serverName>__parse_document` result it calls `ctx.evidence.addSource({ kind: 'file', locator: <input path>, contentHash: <sha256> })`, where the hash is the one the server computed over the bytes it parsed. The ledger addresses a source by kind, locator, and hash, so the same document parsed twice or by two engines is one source. A result that does not validate, or a ledger refusal (for example a path outside `agentPathPrefixes`), is logged with the tool and failure name only and does not change the tool result.
+
 <a id="measured-startup-time-and-idle-memory"></a>
 ## Measured startup time and idle memory
 
@@ -94,11 +101,15 @@ All numbers come from one machine on 2026-12-04: Apple M5, macOS 27.2, Colima (V
 |---|---|---|---|---|---|---|---|---|
 | `env-core` | `linux/arm64` | 237.8 MiB | 675.6 MiB | 714 s | 460 to 1356 ms | 2843 to 12905 ms | 2 to 84 MiB | not applicable |
 | `env-gui` | `linux/arm64` | 903.3 MiB (665.5 MiB beyond `env-core`) | 2.35 GiB | 304 s | 498 ms | not measured: only `env-core` was run through the helper handshake | 2 to 13 MiB; 129 to 186 MiB with all three services running | 265 to 685 ms, 189 to 363 ms, 314 to 388 ms; Chromium stays alive past its settle time |
+| `env-docparse-grobid` | `linux/arm64` | 1.31 GiB (440.6 MiB beyond `env-gui`) | 3.31 GiB | 47 s (parent layers cached) | 112 ms | not measured | 372 MiB | not applicable |
 | `env-core` | `linux/amd64` | not measured: not built locally, the Colima VM has no amd64 emulation | not measured: not built | not measured: not built | not measured: not built | not measured: not built | not measured: not built | not applicable |
 | `env-gui` | `linux/amd64` | not measured: not built locally, no amd64 emulation | not measured: not built | not measured: not built | not measured: not built | not measured: not built | not measured: not built | not measured: not built |
 | `env-gpu` | `linux/amd64` | not measured: not built locally, no amd64 emulation and no GPU on this machine | not measured: not built | not measured: not built | not measured: not built | not measured: not built | not measured: not built | not applicable |
+| `env-docparse-docling`, `env-docparse-mineru`, `env-docparse-olmocr`, and `env-docparse-grobid` for `linux/amd64` | `linux/arm64`, `linux/amd64` | not measured: not built, see Known Limitations | not measured: not built | not measured: not built | not measured: not built | not measured: not built | not measured: not built | not measured: not built |
 
 The pinned digests are `env-core` `sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b` and `env-gui` `sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc`, both `linux/arm64`. Two cold `--no-cache` builds of `env-core` with a stand-in helper file produced the same image digest; the digests above include the real helper built from source and were each built once, so their reproducibility is unchecked. The SBOM bytes differ between runs because Syft records its creation time, so the committed report keeps the hash of one run. `env-gpu` has its recipe and base pin but no report, so it is not in the catalog. The size, start, idle-memory, and helper-ready figures above were measured on the images pinned before the relay gained its tunnel mode; that mode changes one script (`egress-relay.mjs`, about 17 KiB) and adds no layer. The pinned digests also include the terminal-smoke and scholar-bundle files in `env-core` and the baked Chromium policy in `env-gui`; the figures were not measured again for them (the build times of this rebuild were 445 s for `env-core`, with its package layers served from the builder cache, and 222 s for `env-gui`, with its package layer built fresh).
+
+The `env-docparse-grobid` figures come from the same machine on 2026-12-05. Its pinned digest is `sha256:daa9ca6cd5e7fda936805138175695102ca0589461bae04ce6d5625a88a06d86` (`linux/arm64`, built once). The image is 1,409,532,268 compressed bytes in 26 layers, of which the 20 layers of `env-gui` are 947,521,515 bytes, so the layer adds 462,010,753 bytes (440.6 MiB); the upstream `grobid/grobid:0.9.1-crf` image it copies from is about 506 MB compressed and is read only at build time. Uncompressed, `/opt/grobid` is 823 MiB and `/opt/java` 158 MiB. A parse of the 2 KB born-digital fixture took 26.7 s and of the scanned fixture 21.6 s (a JVM start per call, in a container with `--network none`, a read-only root, and a 4 GiB limit), with GROBID at about 3 GiB resident under its default heap, which is why the layer sets 2048 MiB. The smoke test measures the idle container, not a parse. The Docling, MinerU, and olmOCR layers were not built, so no size of theirs is measured.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -106,6 +117,7 @@ The pinned digests are `env-core` `sha256:13cc8607cfd7607c3c8686229ce78902c24d63
 - [Environment package](../environment/README.md): `ctx.environments`, `ImageRef`, and the `IMAGE_NOT_PINNED` rule applied at provision.
 - [SSH environment provider](../environment-ssh/README.md): the provider that binds hosts instead of images.
 - [Agent environments design](../../../.agents/notes/proposed/architecture/2026-12-03-agent-environments.md): the image and cache decisions behind this package.
+- [Evidence ledger](../evidence/README.md): `ctx.evidence.addSource()`, the source addressing, and `agentPathPrefixes` that the document hook relies on.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -124,6 +136,20 @@ Zero direct token effect.
 
 This package appends or modifies no model-visible messages, so an existing prompt prefix stays reusable.
 
+### Document-parsing layers
+
+#### What the model sees
+
+The MCP client plugin names the server's tool `mcp__<serverName>__parse_document` (`mcp__docparse__parse_document` by default) with one required parameter, `path` (an absolute path inside `/workspace`), and an optional `engine` limited to the engines of the image. The tool description lists those engines with their file types and limits, states the output location, and marks document text as untrusted content. The result is one text block of JSON: the engine and version, the input path, name, SHA-256, and size, and the output directory, `document.md` and `manifest.json` paths, and the figure, table, reference, and citation counts. The model reads `document.md`, the table CSV files, and `references.json` through the ordinary file tools. A failed call returns the error code and a short message without Host paths. This package registers no tool schema itself and no prompt text.
+
+#### Token effect
+
+The schema and description of one tool are part of the request while the MCP server is connected, about 250 tokens with one engine (a four-characters-per-token estimate of the 974-character `tools/list` entry) and about 60 more for each further engine. A call appends one JSON result of about 180 tokens; the parsed text enters the context only when the model reads it.
+
+#### KV Cache effect
+
+The tool list is fixed by the image, so an unchanged server keeps its request prefix. Results append after earlier history, and the evidence hook adds no model-visible message.
+
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
@@ -132,7 +158,7 @@ This package appends or modifies no model-visible messages, so an existing promp
 - **`env-gpu` GPU access is untested.** The recipe copies the CUDA runtime libraries; passing GPUs through belongs to `environment-docker` (S1-15) and has an owner-local smoke only.
 - **Cache contents are not integrity-checked.** `uv` and `pixi` verify their own downloads; the volume itself is trusted within one owner.
 - **The helper build downloads a Node 24 executable.** `scripts/build-exe-for-ssh-helper.ts` (pkg SEA) fetches `node-v24.x-linux-<arch>.tar.gz` from nodejs.org and checks it against the published checksums, so the helper bytes are pinned by the Node release the build tool selects, not by a digest in `base-pins.json`; the helper hash is recorded in the image and the image digest in the report. Replacing it changes the helper hash, the `recipeDigest`, and every digest.
-- **Only `linux/arm64` of `env-core` and `env-gui` is built.** The local engine has no amd64 emulation; `env-gpu` and every `linux/amd64` variant are recipes without reports, and the default `platforms` is `[linux/arm64]` for that reason.
+- **Only `linux/arm64` of `env-core`, `env-gui`, and `env-docparse-grobid` is built.** The local engine has no amd64 emulation; `env-gpu` and every `linux/amd64` variant are recipes without reports, and the default `platforms` is `[linux/arm64]` for that reason.
 - **The pinned digests were built into a local registry that no longer exists.** Push the same manifests to the deployment registry (for example `docker buildx imagetools create`) or rebuild with `REGISTRY` set; a rebuild reproduces the digests only with the same helper file and the same pinned bases.
 - **Nothing adds the cache volume automatically.** A caller or charter must list `cachePlan().volume` in the environment request; the Apple container provider does not share owner volumes.
 - **Chromium runs with `--no-sandbox`.** Its own sandbox needs user namespaces, which the container drops; the container (read-only root, no capabilities, `no-new-privileges`) is the sandbox, and the smoke test starts it to confirm it stays alive.
@@ -140,6 +166,10 @@ This package appends or modifies no model-visible messages, so an existing promp
 - **`env-core` ships a copy of the scholar MCP bundle.** `images/env-core/scholar-mcp-server.mjs` is `packages/experimental/scholar/lib/mcp-server.js` at the time of the build, installed as `/opt/cantilune/scholar-mcp-server.mjs`; refresh the copy and rebuild whenever the scholar bundle changes. A smoke tool runs `node --check` on it. A bundle that contains unprocessed decorators does not parse under plain Node and fails that check; the bundle must be built so that it does.
 - **`env-core` carries a terminal smoke check.** `helper-terminal-smoke.mjs` drives `/opt/cantilune/helper` through one pseudo-terminal command; it fails when the packed node-pty addon cannot load. The helper loads the addon from `native/node-pty/pty.node` beside it, because a single-executable package otherwise extracts it into `$HOME/.cache`, which a read-only home refuses.
 - **The lazy `browser` service keeps its profile in `/tmp`.** `/tmp/gui-browser` lives on the provider's tmpfs, so cookies and settings of the desktop browser end with the container; a deployment without a `/tmp` tmpfs gets no writable profile.
+- **The Docling, MinerU, and olmOCR layers are defined but not built, and only the GROBID layer has an e2e result.** The Colima VM that built the GROBID layer ran out of disk, and CPU PyTorch plus the layout, table, formula, and OCR models of Docling and MinerU are far above the 1 GB limit that the owner set for this machine, so only their recipes, lock files, server configuration, and unit tests exist; the adapters `docling-adapter.py`, `mineru-adapter.py`, and `olmocr-adapter.py` were compiled and never run against the real engines. `tests/docparse.e2e.ts` runs them when `DSH_DOCPARSE_E2E_ENGINES` names them (default `grobid`) and `DSH_ENV_IMAGE_REGISTRY` serves the images; olmOCR also needs an NVIDIA GPU and its recipe lists `linux/amd64` only. Their catalog entries appear only after a build report exists.
+- **MinerU is pinned to 2.7.6, not 4.x.** MinerU 4.x is a different product (a document center with a daemon and remote tiers); 2.7.6 with the `pipeline` extra is the local engine that matches this layer's offline, one-process design.
+- **The GROBID layer cannot run `pdfalto` on `env-gui`'s glibc without the copied Ubuntu libraries.** `/opt/grobid/compat` carries a loader and libraries that match the upstream image's `linux/arm64` build; a new GROBID release needs its `ldd` list checked again. GROBID restarts for every call (about 20 s) and holds about 2 GiB of heap, so run it in an environment with at least 4 GiB.
+- **The content hash is computed inside the environment.** The server hashes the bytes it copied, and the evidence hook trusts that value because the server is part of the digest-pinned image; a hook cannot re-read the file on the Host. The ledger records the path as the agent sees it and accepts only paths under its `agentPathPrefixes` (default `/workspace`), so an environment that mounts the workspace elsewhere needs that setting changed.
 
 <a id="dev-note"></a>
 ### Dev Note

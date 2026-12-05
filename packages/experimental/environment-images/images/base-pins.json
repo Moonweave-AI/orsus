@@ -4,5 +4,6 @@
   "node-24-bookworm": { "image": "docker.io/library/node:24-bookworm", "digest": "sha256:cc20f01f0ea153efb1ec65804424f45637920784bba93874171d228c386fcb5f" },
   "uv": { "image": "ghcr.io/astral-sh/uv:latest", "digest": "sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb" },
   "pixi": { "image": "ghcr.io/prefix-dev/pixi:latest", "digest": "sha256:6cfb5a02a0574a627495fd4b31e639342f8888d4fd54430072e09307c10f8a50" },
-  "cuda-runtime": { "image": "docker.io/nvidia/cuda:12.6.3-runtime-ubuntu22.04", "digest": "sha256:63a18dd805367dacfb077aeced8384ab2fb569598ec5f5f5220c3f90a5c23650" }
+  "cuda-runtime": { "image": "docker.io/nvidia/cuda:12.6.3-runtime-ubuntu22.04", "digest": "sha256:63a18dd805367dacfb077aeced8384ab2fb569598ec5f5f5220c3f90a5c23650" },
+  "grobid-crf": { "image": "docker.io/grobid/grobid:0.9.1-crf", "digest": "sha256:223957791ac2bbe48609dcc58a689b16b60baeae13a8734ef440ae6bfb38f4cd" }
 }

@@ -116,7 +116,7 @@ describe('environment-images plugin', () => {
     ctx = new Context()
     const catalogPath = new URL('../images/images.json', import.meta.url).pathname
     apply(ctx, Config({ catalogPath }))
-    expect(ctx.get('environmentImages')?.list().map(entry => entry.name)).toEqual(['env-core', 'env-gui'])
+    expect(ctx.get('environmentImages')?.list().map(entry => entry.name)).toEqual(['env-core', 'env-docparse-grobid', 'env-gui'])
     expect(ctx.get('environmentImages')?.cachePlan().volume.mountPath).toBe('/cache')
     await ctx.fiber.dispose()
     expect(ctx.get('environmentImages')).toBeUndefined()

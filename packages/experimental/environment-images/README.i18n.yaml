@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/environment-images/README.md
 /:
-  en: da83989d10118715
-  zh: 990a2dae3107abc2
+  en: d42a8806ab3d5b9f
+  zh: 2c97c19c8be898c2
 /moonweaveai-dsh-experimental-environment-images:
   en: 9d7b831d4b235f0b
   zh: 04e0e952748fb463
 /moonweaveai-dsh-experimental-environment-images/summary:
-  en: b4ebb6623bbb000a
-  zh: 75faeaed3406028d
+  en: f1793389aeefcbf8
+  zh: 2619afc69bdb83ad
 /moonweaveai-dsh-experimental-environment-images/table-of-contents:
   en: e0f2e003ad7eb4ee
   zh: beee609ec8700366
@@ -21,20 +21,20 @@
   en: ed81b46b3eb5335d
   zh: 22e418cf47fa9e2f
 /moonweaveai-dsh-experimental-environment-images/use-this-package/minimal-configuration:
-  en: 894fcbf773156be6
-  zh: 056bbe67a1ebdf37
+  en: cbffb6667039c4b1
+  zh: 464439ffd5d0a0d6
 /moonweaveai-dsh-experimental-environment-images/use-this-package/resolving-an-image:
   en: e67a8ed292416403
   zh: 670d18f1542b6f54
 /moonweaveai-dsh-experimental-environment-images/understand-the-implementation:
-  en: 440ba01ed840bcd6
-  zh: d8613031cf7322dc
+  en: 1832571fcdc73bcd
+  zh: ca0e98345b1c1185
 /moonweaveai-dsh-experimental-environment-images/measured-startup-time-and-idle-memory:
-  en: 21fa8b4f0ad39541
-  zh: 37666396b2b40d09
+  en: d9e76df36196c06e
+  zh: b1cd00718ae29864
 /moonweaveai-dsh-experimental-environment-images/further-exploration:
-  en: 198f8ed7142215c5
-  zh: 968ea64c1e00a281
+  en: 2800e6ed755fb63f
+  zh: 588393d4658df6e5
 /moonweaveai-dsh-experimental-environment-images/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -50,9 +50,21 @@
 /moonweaveai-dsh-experimental-environment-images/model-experience/environment-images/kv-cache-effect:
   en: 0942a88e8d0f0546
   zh: a92b788fcc8c3978
+/moonweaveai-dsh-experimental-environment-images/model-experience/document-parsing-layers:
+  en: ed308aaa97dceede
+  zh: 0b46800ca79d82ab
+/moonweaveai-dsh-experimental-environment-images/model-experience/document-parsing-layers/what-the-model-sees:
+  en: 982e3bc0d76045c2
+  zh: b724f258ac9ca71e
+/moonweaveai-dsh-experimental-environment-images/model-experience/document-parsing-layers/token-effect:
+  en: e672b25ab77add8d
+  zh: 9bd4914f4b393918
+/moonweaveai-dsh-experimental-environment-images/model-experience/document-parsing-layers/kv-cache-effect:
+  en: 6445116cfa5b42c2
+  zh: e537864e6a2f2f0c
 /moonweaveai-dsh-experimental-environment-images/known-limitations-and-deferred-work:
-  en: 91bc8637f9ebecc4
-  zh: 6198d699b2062d42
+  en: b9cd907a909e9298
+  zh: c31c542ff3b567f8
 /moonweaveai-dsh-experimental-environment-images/known-limitations-and-deferred-work/dev-note:
   en: 5645d55297a3ccc1
   zh: 47bd1686afb3b568

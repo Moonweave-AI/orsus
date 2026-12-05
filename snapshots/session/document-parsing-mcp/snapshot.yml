@@ -1,0 +1,10 @@
+version: 1
+scenario: document-parsing-mcp
+profile: headless
+composition: document-parsing-mcp
+recording: authored
+header:
+  class: document-parsing-mcp
+  pin: true
+replay:
+  override: true

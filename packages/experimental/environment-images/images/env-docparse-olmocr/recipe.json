@@ -1,0 +1,21 @@
+{
+  "name": "env-docparse-olmocr",
+  "repository": "cantilune/env-docparse-olmocr",
+  "version": "0.1.0",
+  "dockerfile": "Dockerfile",
+  "platforms": ["linux/amd64"],
+  "sourceDateEpoch": 1796083200,
+  "inputs": [
+    { "arg": "PARENT_IMAGE", "source": { "kind": "catalog", "name": "env-gpu" } }
+  ],
+  "contextFiles": ["../docparse/docparse-mcp-server.mjs", "../docparse/olmocr-adapter.py", "../docparse/olmocr.requirements.lock", "docparse.json"],
+  "helper": { "path": "/opt/cantilune/helper", "integrityPath": "/opt/cantilune/helper.sha256" },
+  "tools": [
+    { "name": "docparse-server-syntax", "argv": ["node", "--check", "/opt/cantilune/docparse/docparse-mcp-server.mjs"] },
+    { "name": "docparse-server-discover", "argv": ["sh", "-c", "printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\"}' | node /opt/cantilune/docparse/docparse-mcp-server.mjs --config /opt/cantilune/docparse/docparse.json | grep -q '\"name\":\"docparse\"'"] },
+    { "name": "olmocr-import", "argv": ["/opt/docparse/venv/bin/python", "-c", "import olmocr"] },
+    { "name": "olmocr-model", "argv": ["sh", "-c", "test -s /opt/docparse/models/olmocr/config.json"] },
+    { "name": "olmocr-offline", "argv": ["sh", "-c", "test \"$HF_HUB_OFFLINE\" = 1"] }
+  ],
+  "lazyServices": []
+}

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Build the image chain env-core -> env-gui -> env-gpu from digest-pinned parents, push it to $REGISTRY, run Syft,
+# Build the image chain env-core -> env-gui -> env-gpu, and the env-docparse-* layers on them, from digest-pinned parents, push it to $REGISTRY, run Syft,
 # write images/reports/<name>.json, and regenerate images/images.json from the reports.
 #
-# Usage: REGISTRY=<host[:port][/namespace]> [PLATFORMS=<p1,p2>] images/build.sh [env-core env-gui env-gpu]
+# Usage: REGISTRY=<host[:port][/namespace]> [PLATFORMS=<p1,p2>] images/build.sh [env-core env-gui env-gpu env-docparse-grobid ...]
 #   REGISTRY   required; the registry prefix that receives the images and serves parent images to later builds. No default.
 #   The helper executable is built inside the env-core build from the committed repository tree (`git archive HEAD`, passed as
 #   the named build context `repo`, without this images directory). Commit first: uncommitted changes outside images/ stop the build.
@@ -30,7 +30,7 @@ rm -rf "${repo_context:?}/$repo_prefix"
 helper_hash="$(git -C "$root" ls-tree -r HEAD | grep -v "	$repo_prefix" | shasum -a 256 | cut -d' ' -f1)"
 [ "${REGISTRY%/}" = "$REGISTRY" ] || { echo "REGISTRY must not end with a slash" >&2; exit 1; }
 names=("$@")
-[ ${#names[@]} -gt 0 ] || names=(env-core env-gui env-gpu)
+[ ${#names[@]} -gt 0 ] || names=(env-core env-gui env-gpu)  # the env-docparse-* layers are built by name; they are large and the olmOCR layer needs a GPU
 
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
@@ -72,6 +72,7 @@ for name in "${names[@]}"; do
     --file "$here/$name/$(jq -r .dockerfile "$recipe")" \
     --platform "$platforms" \
     --build-context "repo=$repo_context" \
+    --build-context "docparse=$here/docparse" \
     --build-arg "SOURCE_DATE_EPOCH=$epoch" \
     --sbom=false ${BUILDX_EXTRA_ARGS:-} \
     ${input_args[@]+"${input_args[@]}"} \

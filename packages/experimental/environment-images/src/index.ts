@@ -6,8 +6,12 @@
 
 import { isAbsolute } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-experimental-evidence'
+import type {} from '@moonweaveai/dsh-tools'
 import z from '@moonweaveai/schemastery'
 import { loadCatalog } from './catalog.ts'
+import { mountDocumentEvidence } from './document-evidence.ts'
+import { resolveDocumentParsing } from './document-parsing.ts'
 import { ImageCatalogService } from './service.ts'
 import { type CacheConfig, type EnvironmentImageService, type ImagePlatform } from './types.ts'
 
@@ -16,6 +20,8 @@ export * from './errors.ts'
 export * from './recipe.ts'
 export * from './catalog.ts'
 export * from './service.ts'
+export * from './document-parsing.ts'
+export { mountDocumentEvidence } from './document-evidence.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -40,6 +46,14 @@ export interface Config {
   platforms: ImagePlatform[]
   /** Location of the shared per-owner cache volume. */
   cache: CacheConfig
+  /** Evidence recording of documents parsed by the `env-docparse-*` images. */
+  documentParsing: DocumentParsingConfig
+}
+
+/** Settings of the document-parsing evidence hook. */
+export interface DocumentParsingConfig {
+  /** Name the MCP client plugin gives the document-parsing server; its `parse_document` results are recorded as evidence sources. */
+  serverName: string
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
@@ -56,9 +70,12 @@ export const Config: z<ConfigInput, Config> = z.object({
     uvDir: z.string().default('uv'),
     pixiDir: z.string().default('pixi'),
   }).default({ volumeName: 'cache', mountPath: '/cache', uvDir: 'uv', pixiDir: 'pixi' }),
+  documentParsing: z.object({
+    serverName: z.string().default('docparse'),
+  }).default({ serverName: 'docparse' }),
 })
 
-const KNOWN_CONFIG_KEYS: readonly string[] = ['catalogPath', 'registry', 'platforms', 'cache']
+const KNOWN_CONFIG_KEYS: readonly string[] = ['catalogPath', 'registry', 'platforms', 'cache', 'documentParsing']
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 function validateConfigAtLoad(config: Config): void {
@@ -75,6 +92,7 @@ function validateConfigAtLoad(config: Config): void {
   if (!/^\/[^\s]+$/.test(mountPath) || mountPath.endsWith('/')) throw new Error('environment-images: `cache.mountPath` must be an absolute path without a trailing slash')
   if (!SEGMENT.test(uvDir) || !SEGMENT.test(pixiDir)) throw new Error('environment-images: `cache.uvDir` and `cache.pixiDir` must be single directory names')
   if (uvDir === pixiDir) throw new Error('environment-images: `cache.uvDir` and `cache.pixiDir` must differ')
+  resolveDocumentParsing(config.documentParsing.serverName)
 }
 
 /**
@@ -95,6 +113,7 @@ export function apply(ctx: Context, config: Config): void {
   ctx.effect(function* () {
     yield ctx.provide('environmentImages', service)
   }, 'environment-images.service')
+  mountDocumentEvidence(ctx, resolveDocumentParsing(config.documentParsing.serverName))
   // The environment service reads on-demand services from the catalog when it is mounted, in either order.
   void ctx.inject(['environments'], (scope) => {
     scope.effect(() => scope.environments.registerLazyServiceSource(service))

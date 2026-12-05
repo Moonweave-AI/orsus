@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "workspace": "/workspace",
+  "outputRoot": "/workspace/parsed",
+  "maxInputBytes": 104857600,
+  "maxOutputFiles": 2000,
+  "maxConcurrent": 1,
+  "killGraceMs": 15000,
+  "defaultEngine": "mineru",
+  "engines": {
+    "mineru": {
+      "version": "2.7.6",
+      "summary": "PDFs including scanned pages (OCR): Markdown with display and inline LaTeX formulas, cropped figures, table CSV files; no reference list.",
+      "argv": [
+        "/opt/docparse/venv/bin/python", "/opt/cantilune/docparse/mineru-adapter.py",
+        "--mineru-bin", "/opt/docparse/venv/bin/mineru", "--timeout-s", "1700"
+      ],
+      "extensions": [".pdf"],
+      "timeoutMs": 1800000
+    }
+  }
+}

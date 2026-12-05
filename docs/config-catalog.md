@@ -2555,7 +2555,7 @@ export type CredentialInjectionRule =
 
 ## `@moonweaveai/dsh-experimental-environment-images`
 
-- `source`: [`packages/experimental/environment-images/src/index.ts:34`](../packages/experimental/environment-images/src/index.ts)
+- `source`: [`packages/experimental/environment-images/src/index.ts:40`](../packages/experimental/environment-images/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment-images`. */
@@ -2568,6 +2568,8 @@ export interface Config {
   platforms: ImagePlatform[]
   /** Location of the shared per-owner cache volume. */
   cache: CacheConfig
+  /** Evidence recording of documents parsed by the `env-docparse-*` images. */
+  documentParsing: DocumentParsingConfig
 }
 
 /** OCI platform an image variant runs on. */
@@ -2583,6 +2585,12 @@ export interface CacheConfig {
   readonly uvDir: string
   /** Subdirectory of the mount used by `pixi`. */
   readonly pixiDir: string
+}
+
+/** Settings of the document-parsing evidence hook. */
+export interface DocumentParsingConfig {
+  /** Name the MCP client plugin gives the document-parsing server; its `parse_document` results are recorded as evidence sources. */
+  serverName: string
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-images -->

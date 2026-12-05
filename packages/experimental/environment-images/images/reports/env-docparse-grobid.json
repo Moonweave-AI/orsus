@@ -1,0 +1,19 @@
+{
+  "contextFiles": {
+    "../docparse/docparse-mcp-server.mjs": "fb11fed485198f0b21d1f375cb5f5a7bd98966bef925cea97215d16e82a07ba7",
+    "../docparse/grobid-adapter.mjs": "57f7717c6b3f155e50bb01ac0479a68e81f322374e65992d26ce642f20263761",
+    "../docparse/pdfalto-wrapper.sh": "b1a7113fca0331b3fd2b93c16cde82b8aa8b8f85b1fec997d7673ec495b88043",
+    "docparse.json": "713f7633a4f848b125c775291228fd101b8ce98f5a67cd7060e38506cc008cb1",
+    "helper": "524f52de073696166c1a57d2e116e999fae1c3875d2951d0a7b63597449befbc"
+  },
+  "index": "sha256:daa9ca6cd5e7fda936805138175695102ca0589461bae04ce6d5625a88a06d86",
+  "platforms": {
+    "linux/arm64": {
+      "digest": "sha256:daa9ca6cd5e7fda936805138175695102ca0589461bae04ce6d5625a88a06d86",
+      "sbom": {
+        "path": "sbom/env-docparse-grobid/linux-arm64.spdx.json",
+        "sha256": "2e2dbadaa50f8fa2e6829516847864a0ed88dc499823575b09e72bb29b0ca5f3"
+      }
+    }
+  }
+}
