@@ -180,13 +180,25 @@ function presentJobCall(title: string, kind: 'read' | 'execute', rawInput?: stri
   return { card: 'generic', title, kind, ...rawInput !== undefined ? { rawInput } : {} }
 }
 
-/** The consuming read as the model sees it: the delta, then the result once, then the status line. */
-function readBody(read: JobRead): { text: string; job: PublicJobSnapshot } {
+/** The consuming read as the model sees it: the delta, then the result once, then any non-text blocks and the status line. */
+function readBody(read: JobRead): { text: string; job: PublicJobSnapshot; extraContent?: readonly ContentBlock[] } {
   const delta = renderModelDelta(read.chunks, read.lossy, read.job.output.spillPaths ?? [])
-  const text = read.result === undefined
+  const contentText = read.content === undefined
+    ? ''
+    : read.content
+      .filter((block): block is Extract<ContentBlock, { type: 'text' }> => block.type === 'text')
+      .map(block => block.text)
+      .join('\n')
+  const finalText = read.result ?? (contentText.length > 0 ? contentText : undefined)
+  const text = finalText === undefined
     ? delta
-    : `${delta}${delta.length > 0 && !delta.endsWith('\n') ? '\n' : ''}${read.result}`
-  return { text, job: publicJob(read.job) }
+    : `${delta}${delta.length > 0 && !delta.endsWith('\n') ? '\n' : ''}${finalText}`
+  const extraContent = read.content?.filter(block => block.type !== 'text')
+  return {
+    text,
+    job: publicJob(read.job),
+    ...extraContent !== undefined && extraContent.length > 0 ? { extraContent } : {},
+  }
 }
 
 export function apply(ctx: Context, config: Config): void {
@@ -218,6 +230,7 @@ export function apply(ctx: Context, config: Config): void {
   }
 
   const outputLimits = new WeakMap<ToolExecution, number>()
+  const extraJobContent = new WeakMap<ToolExecution, readonly ContentBlock[]>()
   ctx.on('tools/pre-execute', (exec, next) => {
     const maxBytes = visibleOutputLimit(ctx, exec)
     if (maxBytes !== undefined) outputLimits.set(exec, maxBytes)
@@ -226,22 +239,31 @@ export function apply(ctx: Context, config: Config): void {
   const finalizeJobContent: NonNullable<ToolDefinition['finalizeContent']> = (exec, result) => {
     const maxBytes = outputLimits.get(exec) ?? visibleOutputLimit(ctx, exec)
     outputLimits.delete(exec)
-    if (maxBytes === undefined) return undefined
+    const extraBlocks = extraJobContent.get(exec)
+    extraJobContent.delete(exec)
+    if (maxBytes === undefined && extraBlocks === undefined) return undefined
     if (exec.name === 'job_output' && !result.isError) {
       // This definition owns and schema-validates the canonical value. Preserve
       // its output/status split only while policy left the default rendering intact.
       const value = result.value as unknown as { text: string; job: PublicJobSnapshot }
       const body = value.text.length > 0 ? value.text : '(no new output)'
       const content = body.endsWith('\n') ? body.slice(0, -1) : body
-      const suffix = `\n${statusLine(value.job)}`
+      const status = statusLine(value.job)
+      const suffix = `\n${status}`
       if (rawSingleText(result.content) === `${content}${suffix}`) {
+        if (extraBlocks !== undefined) {
+          const text = value.text.length > 0
+            ? fitWithSuffix(content, suffix, maxBytes, '\n[output truncated]')
+            : fitWithSuffix('', status, maxBytes, '\n[output truncated]')
+          return [{ type: 'text', text }, ...extraBlocks]
+        }
         return [{
           type: 'text',
           text: fitWithSuffix(content, suffix, maxBytes, '\n[output truncated]'),
         }]
       }
     }
-    return boundSingleText(result.content, maxBytes)
+    return maxBytes === undefined ? undefined : boundSingleText(result.content, maxBytes)
   }
 
   // Producers may start work only while a controller is attached.
@@ -344,7 +366,9 @@ export function apply(ctx: Context, config: Config): void {
         // set before any later settlement, which then notifies as usual.
         await jobs.wait(id, Math.min(args.timeout_ms ?? waitDefault, waitCap), exec.agent?.id, exec.signal)
       }
-      return readBody(jobs.read(id, exec.agent?.id))
+      const { extraContent, ...body } = readBody(jobs.read(id, exec.agent?.id))
+      if (extraContent !== undefined) extraJobContent.set(exec, extraContent)
+      return body
     },
     presentCall: args => presentJobCall(`Read output from background job ${args.job_id}`, 'read', args.job_id),
   })

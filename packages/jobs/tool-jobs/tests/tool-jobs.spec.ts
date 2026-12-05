@@ -5,7 +5,7 @@ import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime from '@moonweaveai/dsh-tools'
 import AgentRegistry, { emitAgentEvent } from '@moonweaveai/dsh-agent'
 import type { Agent } from '@moonweaveai/dsh-agent'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { createUserMessage, type ContentBlock, type ImageBlock } from '@moonweaveai/dsh-llm'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { bindScopeParent, createScope, scopeOf } from '@moonweaveai/dsh-scope'
 import { JobId } from '@moonweaveai/dsh-jobs'
@@ -525,6 +525,103 @@ describe('job_output', () => {
     // promptly (≤ the 20ms cap), not after ten minutes.
     const result = await call(ctx, 'job_output', { job_id: startedId(ctx, 'bash-1'), wait: true, timeout_ms: 600_000 })
     expect(text(result)).toBe('(no new output)\n[status: running]')
+  })
+
+  it('surfaces multimodal ContentBlock results (including images) through job_output without changing its output schema', async () => {
+    const { ctx } = await setup()
+    const imageBlock: ImageBlock = {
+      type: 'image',
+      attachment: {
+        attachmentId: 'b'.repeat(64) as ImageBlock['attachment']['attachmentId'],
+        mediaType: 'image/png',
+        bytes: 256,
+        width: 120,
+        height: 80,
+        name: 'chart.png',
+      },
+    }
+
+    // Wrap `ctx.jobs.read` to simulate a registry delivering `JobRead.content` once on first post-settlement read.
+    const pendingContent = new Map<JobId, readonly ContentBlock[]>()
+    const realRead = ctx.jobs.read.bind(ctx.jobs)
+    ctx.jobs.read = (id, caller) => {
+      const base = realRead(id, caller)
+      const content = pendingContent.get(id)
+      if (content === undefined || base.job.status === 'running' || base.job.status === 'stopping') return base
+      pendingContent.delete(id)
+      return { ...base, content }
+    }
+
+    // 1. Mixed text + image blocks (no `result` string): text feeds `value.text`, image rides in ToolResult.content.
+    const mixed = producer({ kind: 'test-task', label: 'plot' })
+    const mixedId = ctx.jobs.start(mixed.spec)
+    pendingContent.set(mixedId, [{ type: 'text', text: 'Plot ready' }, imageBlock])
+    mixed.settle({ status: 'completed', content: [{ type: 'text', text: 'Plot ready' }, imageBlock] })
+    await tick()
+
+    const mixedResult = await call(ctx, 'job_output', { job_id: mixedId })
+    expect(mixedResult.isError).toBe(false)
+    if (mixedResult.isError) throw new Error('expected success')
+    expect(mixedResult.value).toMatchObject({ text: 'Plot ready', job: { id: mixedId, status: 'completed' } })
+    expect(mixedResult.content).toEqual([
+      { type: 'text', text: 'Plot ready\n[status: completed]' },
+      imageBlock,
+    ])
+    // Second read sees no repeated content blocks (delivered once).
+    const secondRead = await call(ctx, 'job_output', { job_id: mixedId })
+    expect(secondRead.content).toEqual([{ type: 'text', text: '(no new output)\n[status: completed]' }])
+
+    // 2. Image-only block with no text or stream delta omits "(no new output)" and preserves the image block.
+    const imageOnly = producer({ kind: 'test-task', label: 'screenshot' })
+    const imageOnlyId = ctx.jobs.start(imageOnly.spec)
+    pendingContent.set(imageOnlyId, [imageBlock])
+    imageOnly.settle({ status: 'completed', content: [imageBlock] })
+    await tick()
+
+    const imageOnlyResult = await call(ctx, 'job_output', { job_id: imageOnlyId })
+    expect(imageOnlyResult.isError).toBe(false)
+    expect(imageOnlyResult.content).toEqual([
+      { type: 'text', text: '[status: completed]' },
+      imageBlock,
+    ])
+
+    // 3. Combined `result` + `content` under `outputLimitBytes` bounds the text block and keeps the image block.
+    const bounded = producer({ kind: 'test-task', label: 'bounded-plot', outputLimitBytes: 48 })
+    const boundedId = ctx.jobs.start(bounded.spec)
+    pendingContent.set(boundedId, [{ type: 'text', text: 'ignored duplicate text' }, imageBlock])
+    bounded.settle({ status: 'completed', result: 'x'.repeat(200), content: [{ type: 'text', text: 'ignored duplicate text' }, imageBlock] })
+    await tick()
+
+    const boundedResult = await call(ctx, 'job_output', { job_id: boundedId })
+    expect(boundedResult.isError).toBe(false)
+    expect(boundedResult.content).toHaveLength(2)
+    expect(boundedResult.content[0]?.type).toBe('text')
+    expect(Buffer.byteLength(text(boundedResult))).toBeLessThanOrEqual(48)
+    expect(text(boundedResult)).toContain('[status: completed]')
+    expect(boundedResult.content[1]).toEqual(imageBlock)
+
+    // 4. Text-only `content` (no image) renders identically to a text-only result.
+    const textOnly = producer({ kind: 'test-task', label: 'text-blocks' })
+    const textOnlyId = ctx.jobs.start(textOnly.spec)
+    pendingContent.set(textOnlyId, [{ type: 'text', text: 'line A' }, { type: 'text', text: 'line B' }])
+    textOnly.settle({ status: 'completed', content: [{ type: 'text', text: 'line A' }, { type: 'text', text: 'line B' }] })
+    await tick()
+
+    const textOnlyResult = await call(ctx, 'job_output', { job_id: textOnlyId })
+    expect(textOnlyResult.content).toEqual([{ type: 'text', text: 'line A\nline B\n[status: completed]' }])
+
+    // 5. Post-execute policy replacement without `outputLimitBytes` is respected without re-injecting image blocks.
+    const overridden = producer({ kind: 'test-task', label: 'policy-override' })
+    const overriddenId = ctx.jobs.start(overridden.spec)
+    pendingContent.set(overriddenId, [imageBlock])
+    overridden.settle({ status: 'completed', content: [imageBlock] })
+    await tick()
+    ctx.on('tools/post-execute', (exec, _result, next) => {
+      if (exec.name !== 'job_output') return next()
+      return Promise.resolve({ kind: 'accept', content: [{ type: 'text', text: 'policy replaced' }] })
+    })
+    const policyResult = await call(ctx, 'job_output', { job_id: overriddenId })
+    expect(policyResult.content).toEqual([{ type: 'text', text: 'policy replaced' }])
   })
 
   it('rejects an empty or unknown job id as an errored result', async () => {

@@ -22,7 +22,19 @@ export * from './run-tuple.ts'
 export * from './redact.ts'
 export { createClaimReports } from './claim-reports.ts'
 export { CallSeqs } from './call-seqs.ts'
-export { createEnvironmentRerunner, type EnvironmentRerunnerOptions } from './rerunner.ts'
+export {
+  EnvironmentRerunnerPluginConfigSchema,
+  createEnvironmentEvidenceRerunner,
+  createEnvironmentEvidenceRerunnerPlugin,
+  createEnvironmentRerunner,
+  evaluateRerunOutcome,
+  resolveEnvironmentRerunnerOptions,
+  type EnvironmentEvidenceRerunnerPlugin,
+  type EnvironmentRerunnerOptions,
+  type EnvironmentRerunnerPluginConfig,
+  type EnvironmentRerunnerPluginConfigInput,
+  type RerunComparison,
+} from './rerunner.ts'
 export { createEvidenceTools, type EvidenceToolDeps, type EvidenceToolLimits } from './tools.ts'
 export { mountEvidenceTools, type EvidenceRetrievalLimits } from './tool-plugin.ts'
 export {
