@@ -46,6 +46,30 @@
     },
     {
       "path": "../../interaction/user-approval"
+    },
+    {
+      "path": "../../web/web"
+    },
+    {
+      "path": "../duty"
+    },
+    {
+      "path": "../evidence"
+    },
+    {
+      "path": "../heartbeat"
+    },
+    {
+      "path": "../intervention"
+    },
+    {
+      "path": "../resident"
+    },
+    {
+      "path": "../user-model"
+    },
+    {
+      "path": "../workspace-domain"
     }
   ]
 }

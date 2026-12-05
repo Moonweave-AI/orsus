@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article>
+  <front>
+    <article-meta>
+      <abstract><p>Gene panels guide screening. We propose a calibrated panel score that reaches 88.4% sensitivity on the CohortA dataset.</p></abstract>
+    </article-meta>
+  </front>
+  <body>
+    <sec>
+      <title>Introduction</title>
+      <p>Screening programs rely on <italic>panel</italic> scores.</p>
+    </sec>
+    <sec>
+      <title>Results</title>
+      <p>The panel score reaches 88.4% sensitivity on the CohortA dataset. It outperforms BaselineScore in every stratum.</p>
+      <sec>
+        <title>Subgroups</title>
+        <p>Sensitivity is 85.0% in the oldest stratum.</p>
+      </sec>
+      <fig><label>Figure 1</label><caption><p>Sensitivity by stratum.</p></caption></fig>
+      <table-wrap><label>Table 1</label><caption><p>Panel score at 88.4% sensitivity.</p></caption></table-wrap>
+      <disp-formula>score = a + b</disp-formula>
+    </sec>
+  </body>
+</article>

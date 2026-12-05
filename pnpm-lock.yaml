@@ -13259,15 +13259,36 @@ importers:
       '@moonweaveai/dsh-experimental-autonomy':
         specifier: workspace:*
         version: link:../autonomy
+      '@moonweaveai/dsh-experimental-duty':
+        specifier: workspace:*
+        version: link:../duty
+      '@moonweaveai/dsh-experimental-evidence':
+        specifier: workspace:*
+        version: link:../evidence
+      '@moonweaveai/dsh-experimental-heartbeat':
+        specifier: workspace:*
+        version: link:../heartbeat
       '@moonweaveai/dsh-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox
+      '@moonweaveai/dsh-experimental-intervention':
+        specifier: workspace:*
+        version: link:../intervention
+      '@moonweaveai/dsh-experimental-memory':
+        specifier: workspace:*
+        version: link:../memory
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
       '@moonweaveai/dsh-experimental-taint':
         specifier: workspace:*
         version: link:../taint
+      '@moonweaveai/dsh-experimental-user-model':
+        specifier: workspace:*
+        version: link:../user-model
+      '@moonweaveai/dsh-experimental-workspace-domain':
+        specifier: workspace:*
+        version: link:../workspace-domain
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
@@ -13286,6 +13307,9 @@ importers:
       '@moonweaveai/dsh-user-approval':
         specifier: workspace:*
         version: link:../../interaction/user-approval
+      '@moonweaveai/dsh-web':
+        specifier: workspace:*
+        version: link:../../web/web
       '@moonweaveai/dsh-working-directory':
         specifier: workspace:*
         version: link:../../session/working-directory

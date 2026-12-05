@@ -1,0 +1,43 @@
+{
+  "arxiv": [
+    {
+      "source": "arxiv", "id": "2412.00001", "title": "Routed Sparse Attention for Long Context",
+      "authors": ["A. Author", "B. Author"], "publishedAt": "2026-12-01", "arxivId": "2412.00001",
+      "abstract": "Long context language models need cheaper attention. We propose block routing for sparse attention that reaches 91.2% accuracy on LongBench.",
+      "url": "https://arxiv.org/abs/2412.00001", "openAccessUrl": "https://arxiv.org/pdf/2412.00001"
+    },
+    {
+      "source": "arxiv", "id": "2412.00002", "title": "A Study of Protein Folding Kernels",
+      "authors": ["C. Author"], "publishedAt": "2026-12-02", "arxivId": "2412.00002",
+      "abstract": "We study kernels for protein structure prediction.",
+      "url": "https://arxiv.org/abs/2412.00002"
+    },
+    {
+      "source": "arxiv", "id": "2412.00003", "title": "Sparse Attention Kernels on Accelerators",
+      "authors": ["D. Author"], "publishedAt": "2026-12-03", "arxivId": "2412.00003",
+      "abstract": "We implement sparse attention kernels for long context inference.",
+      "url": "https://arxiv.org/abs/2412.00003"
+    }
+  ],
+  "huggingface": [
+    {
+      "source": "huggingface", "id": "2412.00001", "title": "Routed Sparse Attention for Long Context",
+      "authors": ["A. Author"], "publishedAt": "2026-12-01", "arxivId": "2412.00001",
+      "abstract": "Long context language models need cheaper attention. We propose block routing for sparse attention that reaches 91.2% accuracy on LongBench.",
+      "url": "https://huggingface.co/papers/2412.00001"
+    },
+    {
+      "source": "huggingface", "id": "2412.00004", "title": "Quantum Chemistry Notes",
+      "authors": ["E. Author"], "publishedAt": "2026-12-03", "arxivId": "2412.00004",
+      "abstract": "A note on quantum chemistry.",
+      "url": "https://huggingface.co/papers/2412.00004"
+    }
+  ],
+  "openreview": [
+    {
+      "source": "openreview", "id": "note-77", "title": "Routing for Long Context Transformers",
+      "authors": ["F. Author"], "publishedAt": "2026-11-20", "venue": "ICLR 2027",
+      "abstract": "Block routing for long context transformers."
+    }
+  ]
+}
