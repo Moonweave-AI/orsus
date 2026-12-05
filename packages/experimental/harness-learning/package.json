@@ -1,0 +1,68 @@
+{
+  "name": "@moonweaveai/dsh-experimental-harness-learning",
+  "description": "Gated harness learning: mine failed or costly turns, negative feedback, and watchdog incidents into eval cases, propose skill or charter prompt edits, gate against regressions, and publish approved new versions",
+  "version": "0.2.1-rc.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/experimental/harness-learning"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-util-crypto": "workspace:*",
+    "@moonweaveai/dsh-util-time": "workspace:*",
+    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~",
+    "zod": "4.4.3"
+  },
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-experimental-bench": "workspace:*",
+    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/dsh-experimental-intervention": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-experimental-watchdog": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-session-query": "workspace:*",
+    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/dsh-subagent": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-experimental-bench": "workspace:*",
+    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/dsh-experimental-intervention": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-experimental-watchdog": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-session-query": "workspace:*",
+    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/dsh-subagent": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "tsdown": "^0.15.0",
+    "typescript": "^5.8.2"
+  }
+}

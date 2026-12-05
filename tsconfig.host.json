@@ -589,6 +589,7 @@
     { "path": "./packages/experimental/verify" },
     { "path": "./packages/experimental/deep-research" },
     { "path": "./packages/experimental/evolve" },
+    { "path": "./packages/experimental/harness-learning" },
     { "path": "./packages/experimental/bench" },
     { "path": "./packages/experimental/media" },
     { "path": "./packages/experimental/media-comfyui" },
