@@ -3005,6 +3005,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the takeover in progress, or `undefined` when the Agent has control.',
       },
       {
+        signature: 'view(sessionId: SessionId): TakeoverView | null',
+        description: 'Read the takeover state for a view.',
+        parameters: [{ name: 'sessionId', description: 'Session being viewed.' }],
+        returns: 'the active takeover, including whether an attached viewer may claim it.',
+      },
+      {
         signature: 'list(): readonly TakeoverRecord[]',
         description: 'List every takeover in progress, so a scheduler can treat the owner of a taken-over environment as busy.',
         parameters: [],
@@ -3017,17 +3023,17 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'a disposer that removes the producer.',
       },
       {
-        signature: 'onStart(listener: (takeover: TakeoverRecord) => void): () => void',
-        description: 'Add a listener that runs synchronously when a takeover starts, after its `started` record is logged, so a summarizer can record the state the human begins from. A listener that throws is logged and does not stop the takeover.',
+        signature: 'onStart(listener: (takeover: TakeoverRecord, signal: AbortSignal) => void | Promise<void>): () => void',
+        description: 'Add a listener that collects a baseline after the start is logged. Human input waits for all listeners to settle or for the configured summary timeout. Listeners receive a signal that aborts on timeout.',
         parameters: [{ name: 'listener', description: 'receives the new takeover.' }],
         returns: 'a disposer that removes the listener.',
       },
       {
         signature: 'start(agent: Agent, surface: ViewSurface, viewId?: ViewId): TakeoverRecord',
         description: 'Give the environment of an Agent to a human. The Agent\'s later tool calls wait until control returns.',
-        parameters: [{ name: 'agent', description: 'the Agent whose Session is bound to the environment.' }, { name: 'surface', description: 'what the human takes over.' }, { name: 'viewId', description: 'attached stream allowed to submit human input, when started from a view.' }],
-        returns: 'the new takeover.',
-        throws: ['EnvironmentViewError `VIEW_NOT_BOUND` or `VIEW_UNSUPPORTED` when the Agent has no isolated environment, `VIEW_TAKEOVER_ACTIVE` when a takeover is already in progress, `VIEW_CLOSED` while the plugin stops, and `VIEW_LOG_FAILED` if the start could not be logged.'],
+        parameters: [{ name: 'agent', description: 'the Agent whose Session is bound to the environment.' }, { name: 'surface', description: 'what the human takes over.' }, { name: 'viewId', description: 'attached stream allowed to submit human input, including when claiming an approved takeover.' }],
+        returns: 'the started or claimed takeover.',
+        throws: ['EnvironmentViewError `VIEW_NOT_BOUND` or `VIEW_UNSUPPORTED` when the Agent has no isolated environment, `VIEW_SURFACE_UNAVAILABLE` without a display, `VIEW_TAKEOVER_ACTIVE` if another viewer owns input, `VIEW_CLOSED` while the plugin stops, or `VIEW_LOG_FAILED` if the start could not be logged.'],
       },
       {
         signature: 'returnControl(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord>',
@@ -3074,9 +3080,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote startTakeover(agent: Agent, surface: ViewSurface, viewId: ViewId, signal: AbortSignal): TakeoverView',
-        description: 'Give the Session\'s environment to the human; the Agent\'s later tool calls wait until control returns.',
+        description: 'Start or claim a takeover from an attached view. The Agent\'s later tool calls wait until control returns.',
         parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'surface', description: 'the surface the human takes over.' }, { name: 'viewId', description: 'id sent in the attached view\'s ready frame.' }, { name: 'signal', description: 'cancels the call before it changes anything.' }],
-        returns: 'the takeover that started.',
+        returns: 'the started or claimed takeover.',
       },
       {
         signature: '@Remote async returnTakeover(agent: Agent, signal: AbortSignal): Promise<void>',
@@ -3086,7 +3092,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote({ mode: \'stream\' }) attach(agent: Agent, surface: ViewSurface, signal: AbortSignal): RemoteStream<ViewFrame, ViewInput>',
-        description: 'Attach one surface of the Session\'s environment to a stream: screen frames and takeover changes flow down, and the human\'s input flows up. Only the stream which started a takeover can send human input.',
+        description: 'Attach one surface of the Session\'s environment to a stream: screen frames and takeover changes flow down, and the human\'s input flows up. Only the stream that started or claimed a takeover can send human input.',
         parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'surface', description: 'the surface to show.' }, { name: 'signal', description: 'physical Remote stream cancellation; the environment keeps running.' }],
         returns: 'the ready frame, then screen and takeover frames until the stream ends.',
       },
@@ -12997,6 +13003,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'sessionId', description: 'the Session whose environment changed hands.' }, { name: 'data', description: 'the logged takeover record.' }],
   },
   {
+    name: 'environment/takeover-input-ready',
+    mode: 'emit',
+    signature: '\'environment/takeover-input-ready\'(sessionId: SessionId): void',
+    summary: 'A takeover\'s attached viewer can begin submitting input.',
+    description: 'A takeover\'s attached viewer can begin submitting input.',
+    parameters: [{ name: 'sessionId', description: 'Session whose viewer can now submit input.' }],
+  },
+  {
     name: 'environment/takeover-input-revoked',
     mode: 'emit',
     signature: '\'environment/takeover-input-revoked\'(sessionId: SessionId): void',
@@ -16250,7 +16264,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentTakeover',
-    declaration: 'export class EnvironmentTakeover extends Service {\n    static inject;\n    constructor(ctx: Context, private readonly config: Config, private readonly clock: Clock);\n    current(sessionId: SessionId): TakeoverRecord | undefined;\n    list(): readonly TakeoverRecord[];\n    registerSummarizer(summarizer: TakeoverSummarizer): () => void;\n    onStart(listener: (takeover: TakeoverRecord) => void): () => void;\n    start(agent: Agent, surface: ViewSurface, viewId?: ViewId): TakeoverRecord;\n    returnControl(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord>;\n    inputAuthority(sessionId: SessionId, viewId: ViewId): TakeoverId | undefined;\n    async applyInput(sessionId: SessionId, viewId: ViewId, apply: () => Promise<void>): Promise<boolean>;\n    async waitForReturn(sessionId: SessionId, signal: AbortSignal): Promise<void>;\n}',
+    declaration: 'export class EnvironmentTakeover extends Service {\n    static inject;\n    constructor(ctx: Context, private readonly config: Config, private readonly clock: Clock);\n    current(sessionId: SessionId): TakeoverRecord | undefined;\n    view(sessionId: SessionId): TakeoverView | null;\n    list(): readonly TakeoverRecord[];\n    registerSummarizer(summarizer: TakeoverSummarizer): () => void;\n    onStart(listener: (takeover: TakeoverRecord, signal: AbortSignal) => void | Promise<void>): () => void;\n    start(agent: Agent, surface: ViewSurface, viewId?: ViewId): TakeoverRecord;\n    returnControl(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord>;\n    inputAuthority(sessionId: SessionId, viewId: ViewId): TakeoverId | undefined;\n    async applyInput(sessionId: SessionId, viewId: ViewId, apply: () => Promise<void>): Promise<boolean>;\n    async waitForReturn(sessionId: SessionId, signal: AbortSignal): Promise<void>;\n}',
   },
   {
     name: 'EnvironmentTakeoverData',
@@ -21938,7 +21952,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TakeoverView',
-    declaration: 'export interface TakeoverView {\n    readonly id: TakeoverId;\n    readonly surface: ViewSurface;\n    readonly startedAt: number;\n}',
+    declaration: 'export interface TakeoverView {\n    readonly id: TakeoverId;\n    readonly surface: ViewSurface;\n    readonly startedAt: number;\n    readonly claimable?: true;\n}',
   },
   {
     name: 'TaskAcceptanceBaseline',

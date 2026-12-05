@@ -9,8 +9,8 @@
   en: 6cc2cd9ced70bb09
   zh: 1c0e6cb4ba2ed637
 /tool-schema-catalog/tool-package-map:
-  en: c0638914802327aa
-  zh: 9ed0bf2e1e58627d
+  en: d6c2b1ac4ea05852
+  zh: a2ccaa15f8f2cb09
 /tool-schema-catalog/moonweaveai-dsh-cantilune-tools:
   en: 739df9ce474aafe9
   zh: 739df9ce474aafe9
@@ -513,8 +513,20 @@
   en: 722ffd2abed508e9
   zh: 45a3275b9b81df8d
 /tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-bus/bus-thread-read:
-  en: ae06439115aaaa45
-  zh: f4ad83c5829342cb
+  en: 0974cdd3f2b0d3dd
+  zh: 02adb839902ad8b5
+/tool-schema-catalog/moonweaveai-dsh-experimental-pack-life:
+  en: cc506139780566cb
+  zh: cc506139780566cb
+/tool-schema-catalog/moonweaveai-dsh-experimental-pack-life/commerce-checkout:
+  en: 7c588c58441fa05d
+  zh: 82343d4eb32009ef
+/tool-schema-catalog/moonweaveai-dsh-experimental-pack-life/ledger-import:
+  en: e25e4c0666cac393
+  zh: 4d8fadac4f6d20b9
+/tool-schema-catalog/moonweaveai-dsh-experimental-pack-life/ledger-review:
+  en: 3dded32d30eca874
+  zh: ae3531b3cda3b066
 /tool-schema-catalog/moonweaveai-dsh-tool-recall:
   en: 41f5108132032ff1
   zh: 41f5108132032ff1

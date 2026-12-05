@@ -244,6 +244,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-objectives` | yes | Objective tree: objectives, participants, and key results whose values follow bound records |
 | `@moonweaveai/dsh-experimental-org` | yes | Circles, roles, assignments, and integrative decision records |
 | `@moonweaveai/dsh-experimental-otel-genai` | yes | OpenTelemetry GenAI spans and environment metrics over the shared OTLP channels, off by default |
+| `@moonweaveai/dsh-experimental-pack-life` | yes | Daily-life pack: a Bills and Subscriptions ledger with statement and receipt parsers and heartbeat checks, commerce staging that stops at the cart, and a checkout handoff the owner completes |
 | `@moonweaveai/dsh-experimental-ptc-runtime-python` | yes | CPython subprocess implementation of the Cantilune PTC execution seam |
 | `@moonweaveai/dsh-experimental-render` | yes | Render and look services and tools: diagrams, charts, documents, and PDF pages rendered in the Session's environment to PNG or SVG attachments, and images of files, pages, render results, URLs, and windows for the model |
 | `@moonweaveai/dsh-experimental-resident` | yes | Resident agent identities with revisioned charters over the domain data form |

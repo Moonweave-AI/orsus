@@ -1852,7 +1852,7 @@ export interface CotTranslationPreferences {
 export interface Config {
   /** Minutes after which a takeover returns control by itself; a human who walked away must not stall the Agent forever. */
   maxTakeoverMinutes: number
-  /** Milliseconds a takeover summarizer may take before the return proceeds without its text. */
+  /** Milliseconds allowed for baseline collection and, separately, for the return summary. */
   summaryTimeoutMs: number
   /** Tool names that keep running during a takeover (for example a tool that lets the Agent ask the human a question). */
   exemptTools: string[]
