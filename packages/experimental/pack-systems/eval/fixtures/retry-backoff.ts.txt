@@ -1,0 +1,13 @@
+export interface RetryPolicy {
+  readonly baseDelayMs: number
+  readonly maxDelayMs: number
+}
+
+/**
+ * Compute retry delay for a zero-based retry attempt.
+ * BUG: delay grows without cap and applies no jitter, causing synchronized retry storms.
+ */
+export function computeRetryDelayMs(attempt: number, policy: RetryPolicy, randomUnit: () => number): number {
+  const raw = policy.baseDelayMs * (2 ** attempt)
+  return raw
+}

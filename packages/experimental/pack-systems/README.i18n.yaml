@@ -1,0 +1,70 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/pack-systems/README.md
+/:
+  en: cad8ed7bac374938
+  zh: 32a95ede55f00cd5
+/moonweaveai-dsh-experimental-pack-systems:
+  en: 696e3ec1e82234e2
+  zh: 1d0c38348b3b8cbd
+/moonweaveai-dsh-experimental-pack-systems/summary:
+  en: f69cb9686ccb9b9c
+  zh: c23c0002ff8355c1
+/moonweaveai-dsh-experimental-pack-systems/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/moonweaveai-dsh-experimental-pack-systems/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-pack-systems/use-this-package/when-to-choose-it:
+  en: 972b5609160befa7
+  zh: bc783c970be2ffe5
+/moonweaveai-dsh-experimental-pack-systems/use-this-package/capability-table:
+  en: 4c4ca636e647339a
+  zh: f91a84be5a1d021d
+/moonweaveai-dsh-experimental-pack-systems/use-this-package/configuration:
+  en: d94f447d94581ae7
+  zh: f5ef6caa1602401c
+/moonweaveai-dsh-experimental-pack-systems/use-this-package/latest-evaluation-results:
+  en: e385b302a6b335f2
+  zh: 1aa82d5230d20802
+/moonweaveai-dsh-experimental-pack-systems/understand-the-implementation:
+  en: e79c4c8abf5d055a
+  zh: faed5e37fd481a04
+/moonweaveai-dsh-experimental-pack-systems/further-exploration:
+  en: a0cb1ade407d5d85
+  zh: af014f9b7cf0748b
+/moonweaveai-dsh-experimental-pack-systems/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-pack-systems/model-experience/systems-analysis-tools:
+  en: 3bccb704c64a0028
+  zh: 833e6338a7918da7
+/moonweaveai-dsh-experimental-pack-systems/model-experience/systems-analysis-tools/what-the-model-sees:
+  en: 1e70f0a4d9f50367
+  zh: 428cd4932986fb37
+/moonweaveai-dsh-experimental-pack-systems/model-experience/systems-analysis-tools/token-effect:
+  en: 96c842d8dcb15744
+  zh: 0d9ac3b5019115bc
+/moonweaveai-dsh-experimental-pack-systems/model-experience/systems-analysis-tools/kv-cache-effect:
+  en: db8a2aae4ee5b43c
+  zh: f9b1b4ddbf0853fc
+/moonweaveai-dsh-experimental-pack-systems/model-experience/bundled-systems-skills:
+  en: 78081044fb2b5bd4
+  zh: d13b201b9d58ccde
+/moonweaveai-dsh-experimental-pack-systems/model-experience/bundled-systems-skills/what-the-model-sees:
+  en: eac52320f40b0219
+  zh: 0630abc76ed87086
+/moonweaveai-dsh-experimental-pack-systems/model-experience/bundled-systems-skills/token-effect:
+  en: 9084c03986750976
+  zh: d3675e9b86906d73
+/moonweaveai-dsh-experimental-pack-systems/model-experience/bundled-systems-skills/kv-cache-effect:
+  en: 45eaeaeb88162521
+  zh: 7128a59a1c296d57
+/moonweaveai-dsh-experimental-pack-systems/known-limitations-and-deferred-work:
+  en: c04433d13bfb0444
+  zh: 0535816ecaab5409
+/moonweaveai-dsh-experimental-pack-systems/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 975625e42085937f

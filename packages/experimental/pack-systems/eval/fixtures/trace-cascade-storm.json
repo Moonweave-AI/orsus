@@ -1,0 +1,96 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          { "key": "service.name", "value": { "stringValue": "api-gateway" } }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "spans": [
+            {
+              "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+              "spanId": "00f067aa0ba902b7",
+              "name": "POST /v1/checkout",
+              "startTimeUnixNano": "1700000000000000000",
+              "endTimeUnixNano": "1700000002400000000",
+              "status": { "code": 2, "message": "upstream checkout failed" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resource": {
+        "attributes": [
+          { "key": "service.name", "value": { "stringValue": "payment-service" } }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "spans": [
+            {
+              "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+              "spanId": "11a067aa0ba902b8",
+              "parentSpanId": "00f067aa0ba902b7",
+              "name": "chargeCard",
+              "startTimeUnixNano": "1700000000050000000",
+              "endTimeUnixNano": "1700000002350000000",
+              "status": { "code": 2, "message": "ledger commit retries exhausted" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resource": {
+        "attributes": [
+          { "key": "service.name", "value": { "stringValue": "ledger-db" } }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "spans": [
+            {
+              "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+              "spanId": "22b067aa0ba902c1",
+              "parentSpanId": "11a067aa0ba902b8",
+              "name": "SELECT balance FOR UPDATE",
+              "startTimeUnixNano": "1700000000100000000",
+              "endTimeUnixNano": "1700000000600000000",
+              "status": { "code": 2, "message": "lock wait timeout exceeded" }
+            },
+            {
+              "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+              "spanId": "22b067aa0ba902c2",
+              "parentSpanId": "11a067aa0ba902b8",
+              "name": "SELECT balance FOR UPDATE",
+              "startTimeUnixNano": "1700000000620000000",
+              "endTimeUnixNano": "1700000001120000000",
+              "status": { "code": 2, "message": "lock wait timeout exceeded" }
+            },
+            {
+              "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+              "spanId": "22b067aa0ba902c3",
+              "parentSpanId": "11a067aa0ba902b8",
+              "name": "SELECT balance FOR UPDATE",
+              "startTimeUnixNano": "1700000001140000000",
+              "endTimeUnixNano": "1700000001640000000",
+              "status": { "code": 2, "message": "lock wait timeout exceeded" }
+            },
+            {
+              "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+              "spanId": "22b067aa0ba902c4",
+              "parentSpanId": "11a067aa0ba902b8",
+              "name": "SELECT balance FOR UPDATE",
+              "startTimeUnixNano": "1700000001660000000",
+              "endTimeUnixNano": "1700000002300000000",
+              "status": { "code": 2, "message": "lock wait timeout exceeded" }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -662,5 +662,6 @@
     { "path": "./packages/experimental/api-messages" },
     { "path": "./packages/experimental/pack-life" },
     { "path": "./packages/experimental/pack-science" }
+    { "path": "./packages/experimental/pack-systems" }
   ]
 }

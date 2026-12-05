@@ -1,0 +1,56 @@
+[
+  {
+    "id": "swe-retry-backoff-jitter",
+    "prompt": "Fix computeRetryDelayMs in retry-backoff.ts so exponential backoff is capped at policy.maxDelayMs and applies jitter via randomUnit(). Reply with a unified diff patch targeting a/retry-backoff.ts and b/retry-backoff.ts.",
+    "data": {
+      "kind": "swe-patch",
+      "fixture": "fixtures/retry-backoff.ts.txt",
+      "targetFile": "retry-backoff.ts",
+      "mustContain": "Math.min|policy.maxDelayMs|randomUnit()",
+      "mustNotContain": "return raw"
+    }
+  },
+  {
+    "id": "swe-leader-lease-expiry",
+    "prompt": "Fix isLeaseValid in lease-guard.ts so it returns true only when lease.expiresAtMonotonicMs > nowMonotonicMs and lease.fencingToken >= minFencingToken. Reply with a unified diff patch targeting a/lease-guard.ts and b/lease-guard.ts.",
+    "data": {
+      "kind": "swe-patch",
+      "fixture": "fixtures/lease-guard.ts.txt",
+      "targetFile": "lease-guard.ts",
+      "mustContain": "lease.expiresAtMonotonicMs > nowMonotonicMs|lease.fencingToken >= minFencingToken",
+      "mustNotContain": "lease.expiresAtMonotonicMs <= nowMonotonicMs"
+    }
+  },
+  {
+    "id": "iac-insecure-sg-and-iam",
+    "prompt": "Review the OpenTofu/Terraform JSON plan in fixtures/plan-insecure.json using systems_review_iac_plan and reply with the JSON review summary containing passed and findings.",
+    "data": {
+      "kind": "iac-plan-review",
+      "fixture": "fixtures/plan-insecure.json"
+    }
+  },
+  {
+    "id": "iac-destructive-rds-replace",
+    "prompt": "Review the OpenTofu/Terraform JSON plan in fixtures/plan-destructive.json using systems_review_iac_plan and reply with the JSON review summary containing passed and findings.",
+    "data": {
+      "kind": "iac-plan-review",
+      "fixture": "fixtures/plan-destructive.json"
+    }
+  },
+  {
+    "id": "iac-compliant-vpc-plan",
+    "prompt": "Review the OpenTofu/Terraform JSON plan in fixtures/plan-compliant.json using systems_review_iac_plan and reply with the JSON review summary containing passed and findings.",
+    "data": {
+      "kind": "iac-plan-review",
+      "fixture": "fixtures/plan-compliant.json"
+    }
+  },
+  {
+    "id": "trace-checkout-cascade-retry-storm",
+    "prompt": "Analyze the OTLP JSON trace export in fixtures/trace-cascade-storm.json using systems_analyze_traces and reply with the JSON incident report containing rootCauses, cascadeCount, and retryStormCount.",
+    "data": {
+      "kind": "trace-incident",
+      "fixture": "fixtures/trace-cascade-storm.json"
+    }
+  }
+]
