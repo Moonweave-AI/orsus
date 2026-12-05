@@ -42,20 +42,31 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
 
   const environment = state.status?.environment ?? null
   const surfaces = environment?.surfaces ?? []
-  const controlling = state.takeover?.surface === state.surface
+  const { controlling } = state
+  const takenOver = state.takeover !== null
   const failed = state.connection === 'failed' || state.connection === 'ended'
 
   if (state.phase === 'loading') return <Empty title={t('loading')} loading />
   if (state.phase === 'error') {
     return <Empty title={t('error.status')} action={<Button size="sm" variant="ghost" onClick={() => { model.reload() }}>{t('action.retry')}</Button>} />
   }
-  if (environment === null) return <Empty title={t('empty.title')} body={t('empty.body')} />
-  if (surfaces.length === 0) return <Empty title={t('noDisplay.title')} body={t('noDisplay.body')} />
+  if (environment === null || surfaces.length === 0) {
+    const emptyBody = environment === null ? t('empty.body') : t('noDisplay.body')
+    const body = state.notice === 'return-log-failed' ? t('error.returnLog')
+      : state.notice === 'takeover-failed' ? t('error.takeover') : emptyBody
+    return <Empty
+      title={environment === null ? t('empty.title') : t('noDisplay.title')} body={body}
+      action={takenOver ? (
+        <Button size="sm" variant="ghost" disabled={state.busy} onClick={() => { void model.giveBack() }}>{t('action.return')}</Button>
+      ) : undefined}
+    />
+  }
 
   const notice = state.notice === 'refused' ? t('notice.refused')
     : state.notice === 'takeover-failed' ? t('error.takeover')
       : state.notice === 'takeover-active' ? t('error.takeoverActive')
-        : controlling ? t('notice.paused') : undefined
+        : state.notice === 'return-log-failed' ? t('error.returnLog')
+          : controlling ? t('notice.paused') : undefined
   const connection = state.connection === 'connecting' ? t('connection.connecting')
     : state.connection === 'waiting' ? t('connection.waiting')
       : state.connection === 'ended' ? t('connection.ended')
@@ -68,21 +79,21 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
       <header className={css.toolbar}>
         {surfaces.length > 1 && (
           <SegmentedControl<ViewSurface>
-            id="environment-surface" className={css.surfaces} label={t('surface.label')} value={state.surface} disabled={controlling}
+            id="environment-surface" className={css.surfaces} label={t('surface.label')} value={state.surface} disabled={takenOver}
             options={surfaces.map(value => ({ value, label: t(value === 'browser' ? 'surface.browser' : 'surface.desktop') }))}
             onChange={(next) => { model.select(next) }}
           />
         )}
-        <span className={css.control} role="status" data-state={controlling ? 'human' : 'agent'}>
+        <span className={css.control} role="status" data-state={takenOver ? 'human' : 'agent'}>
           <span className={css.dot} aria-hidden="true" />
-          {t(controlling ? 'control.human' : 'control.agent')}
+          {t(controlling ? 'control.human' : takenOver ? 'control.paused' : 'control.agent')}
         </span>
         <Button
-          className={css.toggle} size="sm" variant={controlling ? 'outline' : 'primary'} aria-pressed={controlling}
-          disabled={state.busy || state.connection === 'unavailable'}
-          onClick={() => { void (controlling ? model.giveBack() : model.takeOver()) }}
+          className={css.toggle} size="sm" variant={takenOver ? 'outline' : 'primary'} aria-pressed={takenOver}
+          disabled={state.busy || (!takenOver && state.connection !== 'live' && state.connection !== 'waiting')}
+          onClick={() => { void (takenOver ? model.giveBack() : model.takeOver()) }}
         >
-          {t(controlling ? 'action.return' : 'action.takeover')}
+          {t(takenOver ? 'action.return' : 'action.takeover')}
         </Button>
       </header>
       {notice !== undefined && <p className={css.notice} role="status">{notice}</p>}
@@ -94,10 +105,10 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
               send={(input) => { model.send(input) }} blocked={() => { model.blocked() }}
             />
           )
-          : (
+          : state.vnc !== undefined && (
             <VncSurface
-              pipe={model.vnc} label={label} controlling={controlling} createViewer={createViewer}
-              onFailed={() => { model.reconnect() }}
+              pipe={state.vnc} label={label} controlling={controlling} createViewer={createViewer}
+              onReady={() => { model.desktopReady() }} onFailed={() => { model.desktopFailed() }}
             />
           )}
         {(connection !== undefined && !(state.connection === 'waiting' && state.screen !== undefined)) && (

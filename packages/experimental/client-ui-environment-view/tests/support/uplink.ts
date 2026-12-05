@@ -1,5 +1,6 @@
 /** A hand-driven uplink and a frame collector for stream tests. */
-import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import { brandString } from '@moonweaveai/dsh-brand'
+import type { PeerId, RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
 import { fakeOf } from './helpers.ts'
 
 /** Uplink the test feeds item by item. */
@@ -44,10 +45,11 @@ export class FakeUplink<T> implements AsyncIterable<T> {
 /**
  * Build the invocation a Remote stream method reads its uplink from.
  * @param uplink - the test's uplink.
+ * @param peer - identity shared across a viewer's calls.
  * @returns the invocation.
  */
-export function invocationOf<T>(uplink: FakeUplink<T>): RemoteInvocation {
-  return fakeOf<RemoteInvocation>({ uplink: () => uplink })
+export function invocationOf<T>(uplink: AsyncIterable<T>, peer = 'viewer'): RemoteInvocation {
+  return fakeOf<RemoteInvocation>({ peer: { id: brandString<PeerId>(peer) }, uplink: () => uplink })
 }
 
 /** Reads a stream in the background so a test can wait for what it needs. */

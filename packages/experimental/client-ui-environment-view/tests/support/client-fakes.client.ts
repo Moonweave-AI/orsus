@@ -4,7 +4,9 @@ import { RemoteError, type RemoteResult, type RemoteStreamHandle } from '@moonwe
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { EnvironmentViewRemote } from '../../src/client/model.ts'
-import type { EnvironmentViewStatus, TakeoverId, TakeoverView, ViewFrame, ViewInput, ViewSurface } from '../../src/types.ts'
+import type { EnvironmentViewStatus, TakeoverId, TakeoverView, ViewFrame, ViewId, ViewInput, ViewSurface } from '../../src/types.ts'
+
+export const VIEW = brandString<ViewId>('view-1')
 
 export const SESSION = brandString<SessionId>('session-1')
 
@@ -16,7 +18,7 @@ export const failure = (code: 'environmentView/takeover-active' | 'environmentVi
 export const BOTH: EnvironmentViewStatus = { environment: { provider: 'docker', os: 'linux', surfaces: ['browser', 'desktop'] }, takeover: null }
 
 /** A stream handle the test feeds frames into. */
-export class FakeHandle implements RemoteStreamHandle<ViewFrame, ViewInput> {
+export class FakeHandle implements RemoteStreamHandle<ViewFrame, ViewId, ViewInput> {
   readonly sent: ViewInput[] = []
   disposed = 0
   sendError: Error | undefined
@@ -58,8 +60,15 @@ export class FakeHandle implements RemoteStreamHandle<ViewFrame, ViewInput> {
 /** A Client namespace over scripted results. */
 export class FakeRemote implements EnvironmentViewRemote {
   status = vi.fn<EnvironmentViewRemote['status']>(() => Promise.resolve(ok(BOTH)))
-  startTakeover = vi.fn<EnvironmentViewRemote['startTakeover']>((_id, surface) => Promise.resolve(ok(takeoverOf(surface))))
-  returnTakeover = vi.fn<EnvironmentViewRemote['returnTakeover']>(() => Promise.resolve(ok(undefined)))
+  startTakeover = vi.fn<EnvironmentViewRemote['startTakeover']>((_id, surface) => {
+    const takeover = takeoverOf(surface)
+    this.handle.emit({ type: 'takeover', takeover, controlling: true })
+    return Promise.resolve(ok(takeover))
+  })
+  returnTakeover = vi.fn<EnvironmentViewRemote['returnTakeover']>(() => {
+    this.handle.emit({ type: 'takeover', takeover: null, controlling: false })
+    return Promise.resolve(ok(undefined))
+  })
   readonly handles: FakeHandle[] = []
   readonly attached: ViewSurface[] = []
 

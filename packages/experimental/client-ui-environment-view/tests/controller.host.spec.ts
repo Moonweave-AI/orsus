@@ -2,19 +2,26 @@
 import { createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { PassThrough } from 'node:stream'
+import { Duplex } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { brandString } from '@moonweaveai/dsh-brand'
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
-import { type RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import type { EnvironmentChangedData, EnvironmentLease } from '@moonweaveai/dsh-experimental-environment'
+import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
 import { Config } from '../src/config.ts'
 import EnvironmentViewController from '../src/index.ts'
+import { takeoverView } from '../src/takeover.ts'
 import type { VncChannel } from '../src/vnc.ts'
-import type { ViewFrame, ViewInput } from '../src/types.ts'
+import type { ViewFrame, ViewId, ViewInput } from '../src/types.ts'
 import { FakeCdpBrowser } from './support/fake-browser.ts'
 import { agentOf, bindingsOf, eid, fakeOf, provideRequestContext, sid, type FakeAgent, type Place } from './support/helpers.ts'
 import { relayWorld } from './support/relay-world.ts'
 import { Collector, FakeUplink, invocationOf } from './support/uplink.ts'
+
+function desktopSocket(): Duplex {
+  return new Duplex({ read() {}, write(_chunk, _encoding, done) { done() } })
+}
 
 const isolated: Place = { isolation: 'container', display: 'available' }
 
@@ -22,11 +29,13 @@ describe('EnvironmentViewController', () => {
   let ctx: Context
   let places: Map<Agent, Place>
   let fake: FakeAgent
-  let browser: FakeCdpBrowser
+  let browser: FakeCdpBrowser | undefined
+  let openingBrowser: Promise<FakeCdpBrowser> | undefined
   let uplink: FakeUplink<ViewInput>
   let current: RemoteInvocation | undefined
   let guiServices: string[]
-  let channel: PassThrough
+  let channel: Duplex
+  let vnc: () => Promise<VncChannel>
   let channelClosed: number
   let touched: string[]
   let withBrowserService: boolean
@@ -46,37 +55,58 @@ describe('EnvironmentViewController', () => {
       touchGui: (id: string) => { touched.push(id) },
     }))
     if (withBrowserService) ctx.provide('browserEnvironment', fakeOf<Context['browserEnvironment']>({ open: () => openBrowser() }))
-    const vnc = (): Promise<VncChannel> => Promise.resolve({
-      socket: channel,
-      close: () => { channelClosed += 1; return Promise.resolve() },
-    })
-    controller = new EnvironmentViewController(ctx, Config(config), { vnc })
+    controller = new EnvironmentViewController(ctx, Config(config), { vnc: () => vnc() })
   }
 
   beforeEach(async () => {
-    browser = await FakeCdpBrowser.start()
-    browser.pages.push('p1')
+    browser = undefined
+    openingBrowser = undefined
     places = new Map()
     fake = agentOf('s1')
     places.set(fake.agent, isolated)
     uplink = new FakeUplink<ViewInput>()
     current = invocationOf(uplink)
     guiServices = ['vnc']
-    channel = new PassThrough()
+    channel = desktopSocket()
     channelClosed = 0
+    vnc = () => Promise.resolve({
+      socket: channel,
+      close: () => { channelClosed += 1; return Promise.resolve() },
+    })
     touched = []
     withBrowserService = true
-    openBrowser = () => Promise.resolve({ endpoint: browser.endpoint })
+    openBrowser = async () => ({ endpoint: (await startBrowser()).endpoint })
     await mount()
   })
   afterEach(async () => {
     for (const abort of signals.splice(0)) abort.abort()
     await ctx.fiber.dispose()
-    await browser.stop()
+    await browser?.stop()
   })
+
+  function startBrowser(): Promise<FakeCdpBrowser> {
+    return openingBrowser ??= FakeCdpBrowser.start().then((connected) => {
+      browser = connected
+      connected.pages.push('p1')
+      return connected
+    })
+  }
+
+  function cdp(): FakeCdpBrowser {
+    if (browser === undefined) throw new Error('fake browser did not start')
+    return browser
+  }
 
   const attach = (surface: 'browser' | 'desktop', abort = signal()): Collector<ViewFrame> => new Collector(controller.attach(fake.agent, surface, abort))
   const kinds = (collector: Collector<ViewFrame>): string[] => collector.items.map(frame => frame.type)
+  const noView = brandString<ViewId>('no-view')
+  async function viewIdOf(collector: Collector<ViewFrame>): Promise<ViewId> {
+    return vi.waitFor(() => {
+      const ready = collector.items.find(frame => frame.type === 'ready')
+      if (ready?.viewId == null) throw new Error('view did not become ready')
+      return ready.viewId
+    })
+  }
   const move: ViewInput = { type: 'pointer', action: 'move', x: 1, y: 1, button: 'none', clicks: 0, modifiers: 0 }
 
   describe('status and takeover calls', () => {
@@ -92,7 +122,8 @@ describe('EnvironmentViewController', () => {
     })
 
     it('starts and returns a takeover and shows it in the status', async () => {
-      const started = controller.startTakeover(fake.agent, 'browser', signal())
+      const viewId = await viewIdOf(attach('browser'))
+      const started = controller.startTakeover(fake.agent, 'browser', viewId, signal())
       expect(started).toMatchObject({ surface: 'browser' })
       expect(controller.status(fake.agent, signal()).takeover).toEqual(started)
       await controller.returnTakeover(fake.agent, signal())
@@ -106,22 +137,23 @@ describe('EnvironmentViewController', () => {
     ])('maps a takeover of a Session %s to a Remote error', (_, place, code) => {
       const other = agentOf('s2')
       if (place !== undefined) places.set(other.agent, place)
-      expect(() => controller.startTakeover(other.agent, 'browser', signal())).toThrow(expect.objectContaining({ code }))
+      expect(() => controller.startTakeover(other.agent, 'browser', noView, signal())).toThrow(expect.objectContaining({ code }))
     })
 
     it('maps a second takeover and a return without takeover, and refuses an aborted call', async () => {
-      controller.startTakeover(fake.agent, 'browser', signal())
-      expect(() => controller.startTakeover(fake.agent, 'desktop', signal())).toThrow(expect.objectContaining({ code: 'environmentView/takeover-active' }))
+      const id = await viewIdOf(attach('browser'))
+      controller.startTakeover(fake.agent, 'browser', id, signal())
+      expect(() => controller.startTakeover(fake.agent, 'browser', id, signal())).toThrow(expect.objectContaining({ code: 'environmentView/takeover-active' }))
       await controller.returnTakeover(fake.agent, signal())
       await expect(controller.returnTakeover(fake.agent, signal())).rejects.toMatchObject({ code: 'environmentView/no-takeover' })
       const aborted = new AbortController(); aborted.abort(new Error('stop'))
-      expect(() => controller.startTakeover(fake.agent, 'browser', aborted.signal)).toThrow('stop')
+      expect(() => controller.startTakeover(fake.agent, 'browser', noView, aborted.signal)).toThrow('stop')
       await expect(controller.returnTakeover(fake.agent, aborted.signal)).rejects.toThrow('stop')
     })
 
     it('lets a failure that is not a view failure through unchanged', () => {
       vi.spyOn(ctx.environmentBindings, 'current').mockImplementation(() => { throw new TypeError('broken') })
-      expect(() => controller.startTakeover(fake.agent, 'browser', signal())).toThrow(TypeError)
+      expect(() => controller.startTakeover(fake.agent, 'browser', noView, signal())).toThrow(TypeError)
     })
   })
 
@@ -161,45 +193,47 @@ describe('EnvironmentViewController', () => {
     it('streams the browser: ready, waiting or frame, takeover changes, and releases the connection on abort', async () => {
       const abort = new AbortController()
       const collector = attach('browser', abort.signal)
-      await vi.waitFor(() => { expect(browser.sent('Page.startScreencast')).toHaveLength(1) })
-      browser.frame('S-p1', 'IMG', 640, 480)
+      await vi.waitFor(() => { expect(cdp().sent('Page.startScreencast')).toHaveLength(1) })
+      cdp().frame('S-p1', 'IMG', 640, 480)
       await vi.waitFor(() => { expect(collector.items).toContainEqual({ type: 'frame', data: 'IMG', width: 640, height: 480 }) })
-      expect(collector.items[0]).toEqual({ type: 'ready', surface: 'browser', takeover: null })
-      const started = controller.startTakeover(fake.agent, 'browser', signal())
-      await vi.waitFor(() => { expect(collector.items).toContainEqual({ type: 'takeover', takeover: started }) })
+      const viewId = await viewIdOf(collector)
+      expect(collector.items[0]).toEqual({ type: 'ready', surface: 'browser', viewId, takeover: null, controlling: false })
+      const started = controller.startTakeover(fake.agent, 'browser', viewId, signal())
+      await vi.waitFor(() => { expect(collector.items).toContainEqual({ type: 'takeover', takeover: started, controlling: true }) })
       ctx.emit('environment/takeover', sid('other'), { phase: 'started', takeoverId: started.id, surface: 'browser', environmentId: eid('env-a') })
       await controller.returnTakeover(fake.agent, signal())
-      await vi.waitFor(() => { expect(collector.items.at(-1)).toEqual({ type: 'takeover', takeover: null }) })
+      await vi.waitFor(() => { expect(collector.items.at(-1)).toEqual({ type: 'takeover', takeover: null, controlling: false }) })
       abort.abort()
       await collector.settled()
       expect(collector.error).toBeUndefined()
-      await vi.waitFor(() => { expect(browser.open).toBe(0) })
+      await vi.waitFor(() => { expect(cdp().open).toBe(0) })
       expect(uplink.returned).toBe(1)
     })
 
     it('shows an existing takeover in the ready frame', async () => {
-      const started = controller.startTakeover(fake.agent, 'browser', signal())
+      const started = controller.takeover.start(fake.agent, 'browser')
       const collector = attach('browser')
-      await vi.waitFor(() => { expect(collector.items[0]).toEqual({ type: 'ready', surface: 'browser', takeover: started }) })
+      const viewId = await viewIdOf(collector)
+      expect(collector.items[0]).toEqual({ type: 'ready', surface: 'browser', viewId, takeover: takeoverView(started), controlling: false })
     })
 
     it('refuses browser input while the human only watches and applies it after a takeover', async () => {
       const collector = attach('browser')
-      await vi.waitFor(() => { expect(browser.sent('Page.startScreencast')).toHaveLength(1) })
+      await vi.waitFor(() => { expect(cdp().sent('Page.startScreencast')).toHaveLength(1) })
       uplink.push(move)
       await vi.waitFor(() => { expect(kinds(collector)).toContain('refused') })
-      expect(browser.sent('Input.dispatchMouseEvent')).toHaveLength(0)
-      controller.startTakeover(fake.agent, 'browser', signal())
+      expect(cdp().sent('Input.dispatchMouseEvent')).toHaveLength(0)
+      controller.startTakeover(fake.agent, 'browser', await viewIdOf(collector), signal())
       uplink.push(move)
       uplink.push({ type: 'vnc', data: 'AA==' })
-      await vi.waitFor(() => { expect(browser.sent('Input.dispatchMouseEvent')).toHaveLength(1) })
+      await vi.waitFor(() => { expect(cdp().sent('Input.dispatchMouseEvent')).toHaveLength(1) })
       await controller.returnTakeover(fake.agent, signal())
     })
 
     it('treats a takeover of the other surface as watching', async () => {
       const collector = attach('browser')
-      await vi.waitFor(() => { expect(browser.sent('Page.startScreencast')).toHaveLength(1) })
-      controller.startTakeover(fake.agent, 'desktop', signal())
+      await vi.waitFor(() => { expect(cdp().sent('Page.startScreencast')).toHaveLength(1) })
+      controller.takeover.start(fake.agent, 'desktop')
       uplink.push(move)
       await vi.waitFor(() => { expect(kinds(collector)).toContain('refused') })
     })
@@ -214,19 +248,23 @@ describe('EnvironmentViewController', () => {
 
     it('wraps an uplink failure that is not an Error', async () => {
       const failing: AsyncIterable<ViewInput> = { [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(JSON.parse('"plain"') as Error), return: () => Promise.resolve({ value: undefined, done: true }) }) }
-      current = fakeOf<RemoteInvocation>({ uplink: () => failing })
+      current = invocationOf(failing)
       const collector = attach('browser')
       await collector.settled()
       expect(collector.error).toMatchObject({ message: 'plain' })
     })
 
     it('ends a browser stream that cannot reach the browser, or has no browser service', async () => {
-      openBrowser = () => Promise.reject(new Error('no browser'))
+      const path = '/Users/private/Host-installation'
+      openBrowser = () => Promise.reject(new Error('could not open browser', { cause: new Error(path) }))
       const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
       const failed = attach('browser')
       await failed.settled()
-      expect(failed.items).toEqual([{ type: 'ready', surface: 'browser', takeover: null }, { type: 'closed', reason: 'failed' }])
-      expect(warn).toHaveBeenCalled()
+      expect(failed.items).toEqual([
+        { type: 'ready', surface: 'browser', viewId: null, takeover: null, controlling: false },
+        { type: 'closed', reason: 'failed' },
+      ])
+      expect(warn.mock.calls).toEqual([['The environment view could not connect its surface.', { surface: 'browser' }]])
       await ctx.fiber.dispose()
       withBrowserService = false
       await mount()
@@ -245,8 +283,8 @@ describe('EnvironmentViewController', () => {
 
     it('reports a closed browser as ended', async () => {
       const collector = attach('browser')
-      await vi.waitFor(() => { expect(browser.sent('Page.startScreencast')).toHaveLength(1) })
-      browser.dropClients()
+      await vi.waitFor(() => { expect(cdp().sent('Page.startScreencast')).toHaveLength(1) })
+      cdp().dropClients()
       await collector.settled()
       expect(collector.items.at(-1)).toEqual({ type: 'closed', reason: 'ended' })
     })
@@ -264,16 +302,121 @@ describe('EnvironmentViewController', () => {
       expect(warn).not.toHaveBeenCalledWith('An environment view resource did not close cleanly.', expect.anything())
     })
 
-    it('streams the desktop both ways and keeps the environment lease warm', async () => {
+    it('forwards desktop negotiation while watching and requires takeover for complete RFB input', async () => {
       const collector = attach('desktop')
-      await vi.waitFor(() => { expect(collector.items[0]).toEqual({ type: 'ready', surface: 'desktop', takeover: null }) })
-      channel.write(Buffer.from('RFB'))
-      await vi.waitFor(() => { expect(collector.items).toContainEqual({ type: 'vnc', data: Buffer.from('RFB').toString('base64') }) })
-      const written = new Promise<string>((resolve) => { channel.once('data', (data: Buffer) => { resolve(data.toString('utf8')) }) })
-      uplink.push(move)
-      uplink.push({ type: 'vnc', data: Buffer.from('hi').toString('base64') })
-      expect(await written).toBe('hi')
+      const viewId = await viewIdOf(collector)
+      const write = vi.spyOn(channel, 'write')
+      const send = (bytes: Buffer): void => { uplink.push({ type: 'vnc', data: bytes.toString('base64') }) }
+      const greeting = Buffer.from('RFB 003.008\n')
+      const security = Buffer.from([1, 1])
+      const pointer = Buffer.from([5, 1, 0, 1, 0, 1])
+      const update = Buffer.from([3, 1, 0, 0, 0, 0, 0, 8, 0, 8])
+
+      channel.emit('data', greeting)
+      await vi.waitFor(() => { expect(collector.items).toContainEqual({ type: 'vnc', data: greeting.toString('base64') }) })
+      send(greeting)
+      await vi.waitFor(() => { expect(write).toHaveBeenCalledWith(greeting, expect.any(Function)) })
+      channel.emit('data', security)
+      send(Buffer.from([1]))
+      await vi.waitFor(() => { expect(write).toHaveBeenCalledTimes(2) })
+      channel.emit('data', Buffer.alloc(4))
+      send(Buffer.from([1]))
+      await vi.waitFor(() => { expect(write).toHaveBeenCalledTimes(3) })
+      send(pointer.subarray(0, 3))
+      send(Buffer.concat([pointer.subarray(3), update]))
+      await vi.waitFor(() => { expect(kinds(collector)).toContain('refused') })
+      expect(write.mock.calls.map((args): unknown => args[0])).toEqual([greeting, Buffer.from([1]), Buffer.from([1]), update])
+      expect(touched).toEqual([])
+
+      controller.startTakeover(fake.agent, 'desktop', viewId, signal())
+      send(pointer)
+      await vi.waitFor(() => { expect(write).toHaveBeenLastCalledWith(pointer, expect.any(Function)) })
       expect(touched).toEqual(['env-a'])
+    })
+
+    it('refuses input from another attached viewer during the initiating viewer’s takeover', async () => {
+      const owner = attach('browser')
+      const id = await viewIdOf(owner)
+      const observerUplink = new FakeUplink<ViewInput>()
+      current = invocationOf(observerUplink, 'observer')
+      const observer = attach('browser')
+      await viewIdOf(observer)
+      expect(() => controller.startTakeover(fake.agent, 'browser', id, signal())).toThrow(expect.objectContaining({ code: 'environmentView/unavailable' }))
+      current = invocationOf(uplink)
+      const takeover = controller.startTakeover(fake.agent, 'browser', id, signal())
+      await vi.waitFor(() => { expect(observer.items).toContainEqual({ type: 'takeover', takeover, controlling: false }) })
+      observerUplink.push(move)
+      await vi.waitFor(() => { expect(kinds(observer)).toContain('refused') })
+      expect(cdp().sent('Input.dispatchMouseEvent')).toHaveLength(0)
+      uplink.push(move)
+      await vi.waitFor(() => { expect(cdp().sent('Input.dispatchMouseEvent')).toHaveLength(1) })
+    })
+
+    it('revokes human input before the return summary reads the browser', async () => {
+      const collector = attach('browser')
+      const viewId = await viewIdOf(collector)
+      const takeover = controller.startTakeover(fake.agent, 'browser', viewId, signal())
+      const summaryStarted = Promise.withResolvers<undefined>()
+      const summary = Promise.withResolvers<string>()
+      controller.takeover.registerSummarizer(() => {
+        summaryStarted.resolve(undefined)
+        return summary.promise
+      })
+      const returning = controller.returnTakeover(fake.agent, signal())
+      await summaryStarted.promise
+      uplink.push(move)
+      await vi.waitFor(() => { expect(kinds(collector)).toContain('refused') })
+      expect(collector.items).toContainEqual({ type: 'takeover', takeover, controlling: false })
+      expect(cdp().sent('Input.dispatchMouseEvent')).toHaveLength(0)
+      summary.resolve('Captured before return.')
+      await returning
+    })
+
+    it('closes the previous desktop and rejects takeover on its stream after rebinding', async () => {
+      const collector = attach('desktop')
+      const oldId = await viewIdOf(collector)
+      controller.startTakeover(fake.agent, 'desktop', oldId, signal())
+      places.set(fake.agent, { ...isolated, environmentId: eid('env-b') })
+      ctx.emit('environment/changed', fake.agent.id, fakeOf<EnvironmentChangedData>({ reason: 'command' }))
+      await collector.settled()
+      expect(collector.items.at(-1)).toEqual({ type: 'closed', reason: 'unbound' })
+      expect(channelClosed).toBe(1)
+      expect(uplink.returned).toBe(1)
+      expect(() => controller.startTakeover(fake.agent, 'desktop', oldId, signal())).toThrow(expect.objectContaining({ code: 'environmentView/unavailable' }))
+      current = invocationOf(new FakeUplink<ViewInput>())
+      const freshId = await viewIdOf(attach('desktop'))
+      controller.startTakeover(fake.agent, 'desktop', freshId, signal())
+      expect(controller.takeover.current(fake.agent.id)?.environmentId).toBe('env-b')
+    })
+
+    it('releases the old desktop relay even when the downlink is paused', async () => {
+      const abort = new AbortController()
+      const iterator = controller.attach(fake.agent, 'desktop', abort.signal)[Symbol.asyncIterator]()
+      expect((await iterator.next()).value).toMatchObject({ type: 'ready' })
+      try {
+        places.set(fake.agent, { ...isolated, environmentId: eid('env-b') })
+        ctx.emit('environment/changed', fake.agent.id, fakeOf<EnvironmentChangedData>({ reason: 'command' }))
+        await vi.waitFor(() => { expect(channelClosed).toBe(1) })
+        expect(await iterator.next()).toMatchObject({ value: { type: 'closed', reason: 'unbound' } })
+      } finally {
+        abort.abort()
+        await iterator.return?.(undefined)
+      }
+    })
+
+    it('closes a desktop relay that finishes opening after its binding changed', async () => {
+      const opening = Promise.withResolvers<undefined>()
+      const late = Promise.withResolvers<VncChannel>()
+      vnc = () => { opening.resolve(undefined); return late.promise }
+      const collector = attach('desktop')
+      await opening.promise
+      places.set(fake.agent, { ...isolated, environmentId: eid('env-b') })
+      ctx.emit('environment/changed', fake.agent.id, fakeOf<EnvironmentChangedData>({ reason: 'command' }))
+      const close = vi.fn(() => Promise.resolve())
+      late.resolve({ socket: channel, close })
+      await collector.settled()
+      expect(collector.items).toEqual([{ type: 'closed', reason: 'unbound' }])
+      expect(close).toHaveBeenCalledOnce()
     })
 
     it('ends a desktop stream when the socket closes or fails', async () => {
@@ -283,7 +426,7 @@ describe('EnvironmentViewController', () => {
       await closed.settled()
       expect(closed.items.at(-1)).toEqual({ type: 'closed', reason: 'ended' })
       await ctx.fiber.dispose()
-      channel = new PassThrough()
+      channel = desktopSocket()
       await mount()
       const failed = attach('desktop')
       await vi.waitFor(() => { expect(kinds(failed)).toContain('ready') })
@@ -292,11 +435,21 @@ describe('EnvironmentViewController', () => {
       expect(failed.items.at(-1)).toEqual({ type: 'closed', reason: 'failed' })
     })
 
-    it('reports a desktop without a VNC server as unavailable', async () => {
-      guiServices = []
+    it('opens the VNC provider on a display-only image', async () => {
+      guiServices = ['display']
+      const collector = attach('desktop')
+      await viewIdOf(collector)
+      const greeting = Buffer.from('RFB 003.008\n').toString('base64')
+      channel.emit('data', Buffer.from(greeting, 'base64'))
+      await vi.waitFor(() => { expect(collector.items).toContainEqual({ type: 'vnc', data: greeting }) })
+    })
+
+    it('reports a failed VNC open on a display-only image', async () => {
+      guiServices = ['display']
+      vnc = () => Promise.reject(new Error('VNC server unavailable'))
       const collector = attach('desktop')
       await collector.settled()
-      expect(collector.items.at(-1)).toEqual({ type: 'closed', reason: 'unavailable' })
+      expect(collector.items.at(-1)).toEqual({ type: 'closed', reason: 'failed' })
       expect(channelClosed).toBe(0)
     })
 
@@ -324,7 +477,8 @@ describe('EnvironmentViewController', () => {
     })
 
     it('announces a browser with no page yet', async () => {
-      browser.pages.length = 0
+      const empty = await startBrowser()
+      empty.pages.length = 0
       const collector = attach('browser')
       await vi.waitFor(() => { expect(kinds(collector)).toContain('waiting') })
     })
@@ -332,7 +486,7 @@ describe('EnvironmentViewController', () => {
     it('logs a resource that fails to close', async () => {
       const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
       await ctx.fiber.dispose()
-      channel = new PassThrough()
+      channel = desktopSocket()
       ctx = new Context()
       ctx.root.accessor('invocation', { get: () => current })
       ctx.provide('environmentBindings', bindingsOf(places))
@@ -351,7 +505,7 @@ describe('EnvironmentViewController', () => {
   })
 
   describe('default collaborators', () => {
-    it('reaches the desktop through the configured world and relay command when no opener is injected', async () => {
+    it('relays the computer-use VNC greeting when the image only advertises a display', async () => {
       const server = createServer((socket) => { socket.write('RFB 003.008\n'); socket.on('error', () => {}) })
       await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
       const world = relayWorld(tmpdir(), (server.address() as AddressInfo).port)
@@ -360,7 +514,7 @@ describe('EnvironmentViewController', () => {
       ctx.root.accessor('invocation', { get: () => current })
       ctx.provide('environmentBindings', bindingsOf(places))
       provideRequestContext(ctx)
-      ctx.provide('environments', fakeOf<Context['environments']>({ ensureGui: () => Promise.resolve({ services: ['vnc'] }), touchGui: () => {} }))
+      ctx.provide('environments', fakeOf<Context['environments']>({ ensureGui: () => Promise.resolve({ services: ['display'] }), touchGui: () => {} }))
       controller = new EnvironmentViewController(ctx, Config({}), { worlds: () => Promise.resolve(world.world) })
       const abort = new AbortController()
       const collector = attach('desktop', abort.signal)
@@ -369,6 +523,28 @@ describe('EnvironmentViewController', () => {
       await collector.settled()
       await vi.waitFor(() => { expect(world.closed).toBe(1) })
       server.close()
+    })
+
+    it.each([false, true])('keeps no default relay lease when remote-helper registration is unavailable (%s)', async (registered) => {
+      await ctx.fiber.dispose()
+      ctx = new Context()
+      ctx.root.accessor('invocation', { get: () => current })
+      ctx.provide('environmentBindings', bindingsOf(places))
+      provideRequestContext(ctx)
+      const release = vi.fn(() => Promise.resolve())
+      const lease = vi.fn(() => Promise.resolve(fakeOf<EnvironmentLease>({
+        connection: { kind: 'remote-helper', connection: {} }, release,
+      })))
+      ctx.provide('environments', fakeOf<Context['environments']>({ ensureGui: () => Promise.resolve({ services: ['vnc'] }), lease }))
+      if (registered) ctx.provide('remoteHelper', fakeOf<Context['remoteHelper']>({
+        registerConnection: () => { throw new Error('registration failed') },
+      }))
+      controller = new EnvironmentViewController(ctx, Config({}))
+      const viewer = attach('desktop')
+      await viewer.settled()
+      expect(viewer.items.at(-1)).toEqual({ type: 'closed', reason: 'failed' })
+      expect(lease).toHaveBeenCalledTimes(registered ? 1 : 0)
+      expect(release).toHaveBeenCalledTimes(registered ? 1 : 0)
     })
 
     it('builds without options', () => {

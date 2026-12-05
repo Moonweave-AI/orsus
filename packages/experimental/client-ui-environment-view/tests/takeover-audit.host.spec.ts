@@ -9,12 +9,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { FsTargetKey, FsVersion, type FileSystem, type FsDirEntry, type FsTarget } from '@moonweaveai/dsh-fs'
-import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia } from '@moonweaveai/dsh-agent-loop-testkit'
 import { Config as BrowserConfig, createBrowserEnvironmentPlugin } from '@moonweaveai/dsh-experimental-browser-use-env'
 import { systemClock } from '@moonweaveai/dsh-util-time'
 import { createRig, type Rig } from '../../browser-use-env/tests/support/harness.ts'
 import { CdpClient } from '../../browser-use-env/tests/support/cdp-client.ts'
 import { fakeWorld } from '../../browser-use-env/tests/support/fake-world.ts'
+import { bootAuditInbox } from '../../human-inbox/tests/audit-harness.ts'
 import { Config } from '../src/config.ts'
 import { takeoverSummaryProjection, type TakeoverSummaryState } from '../src/summary-context.ts'
 import { EnvironmentTakeover } from '../src/takeover.ts'
@@ -53,7 +54,9 @@ describe('browser takeover audit', () => {
     log = []
     files = ['notes.md']
     agent = fakeOf<Agent>({ id: sid('s1'), ctx: new Context(), session: { append: (type: string, data: Record<string, unknown>) => { log.push({ type, data }) } } })
-    ctx = new Context()
+    const clock = createFakeClock(new Date('2026-12-05T00:00:00Z'))
+    const inbox = await bootAuditInbox(new MemoryStorageMedia(), clock)
+    ctx = inbox.ctx
     ctx.provide('agents', fakeOf<Context['agents']>({ get: () => agent }))
     ctx.provide('environments', fakeOf<Context['environments']>({}))
     ctx.provide('remoteHelper', fakeOf<Context['remoteHelper']>({}))
@@ -62,7 +65,7 @@ describe('browser takeover audit', () => {
       filesystemOf: () => workspace,
     }))
     request = provideRequestContext(ctx, () => fold())
-    takeover = new EnvironmentTakeover(ctx, Config({}), createFakeClock(new Date('2026-12-05T00:00:00Z')))
+    takeover = new EnvironmentTakeover(ctx, Config({}), clock)
     await ctx.plugin(createBrowserEnvironmentPlugin({
       clock: systemClock,
       worlds: () => Promise.resolve(fakeWorld(rig.dir).world),
@@ -78,7 +81,7 @@ describe('browser takeover audit', () => {
     await rig.dispose()
   })
 
-  it('takeover audited with start, end and summary', async () => {
+  it('reads back paired takeover records and the summary from the human audit stream', async () => {
     const endpoint = await ctx.browserEnvironment.open(agent, new AbortController().signal)
     await endpoint.ready()
     const started = takeover.start(agent, 'browser')
@@ -109,6 +112,17 @@ describe('browser takeover audit', () => {
     expect(summary).toContain('created statement.pdf')
     expect(summary).not.toContain('notes.md')
     for (const forbidden of [SECRET, 'token=', '#frag', rig.dir, '/Users/']) expect(JSON.stringify(log)).not.toContain(forbidden)
+
+    const stream = ctx.humanInbox.auditStream
+    if (stream === undefined) throw new Error('The human inbox audit stream did not mount.')
+    const audit = stream.read({ kind: 'environment-takeover', subject: 'env-a' })
+    expect(audit.map(entry => entry.detail)).toEqual([
+      { phase: 'started', takeoverId: started.id, surface: 'browser' },
+      { phase: 'ended', takeoverId: started.id, surface: 'browser', reason: 'human', durationMs: 0 },
+    ])
+    expect(audit[1]?.summary).toContain('created statement.pdf')
+    expect(audit[1]?.summary).toContain('Cookies set by domain (1): 127.0.0.1: session')
+    expect(JSON.stringify(audit)).not.toContain(SECRET)
 
     // The next step shows exactly the logged summary.
     const [entry] = request.contexts

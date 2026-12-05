@@ -9649,6 +9649,9 @@ importers:
       '@moonweaveai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
+      '@moonweaveai/dsh-subprocess-remote-helper':
+        specifier: workspace:*
+        version: link:../../ssh/subprocess-remote-helper
       '@moonweaveai/dsh-typert-protocol':
         specifier: workspace:*
         version: link:../../typert/protocol
@@ -9707,6 +9710,9 @@ importers:
       '@moonweaveai/dsh-experimental-environment':
         specifier: workspace:*
         version: link:../environment
+      '@moonweaveai/dsh-experimental-human-inbox':
+        specifier: workspace:*
+        version: link:../human-inbox
       '@moonweaveai/dsh-mcp-client':
         specifier: workspace:*
         version: link:../../mcp/mcp-client

@@ -636,21 +636,40 @@ onStart(listener: (takeover: TakeoverRecord) => void): () => void
  * Give the environment of an Agent to a human. The Agent's later tool calls wait until control returns.
  * @param agent - the Agent whose Session is bound to the environment.
  * @param surface - what the human takes over.
+ * @param viewId - attached stream allowed to submit human input, when started from a view.
  * @returns the new takeover.
  * @throws EnvironmentViewError `VIEW_NOT_BOUND` or `VIEW_UNSUPPORTED` when the Agent has no isolated environment,
- *   `VIEW_TAKEOVER_ACTIVE` when a takeover is already in progress, and `VIEW_CLOSED` while the plugin stops.
+ *   `VIEW_TAKEOVER_ACTIVE` when a takeover is already in progress, `VIEW_CLOSED` while the plugin stops, and `VIEW_LOG_FAILED` if the start could not be logged.
  */
-start(agent: Agent, surface: ViewSurface): TakeoverRecord
+start(agent: Agent, surface: ViewSurface, viewId?: ViewId): TakeoverRecord
 
 /**
  * Hand control back to the Agent: run the summarizers, log the return, and release the paused tool calls.
- * Concurrent calls for one Session share the first return.
+ * Concurrent calls share the first return. If the Session append fails, human input stays revoked and
+ * Agent calls stay paused. A later call retries the same return record.
  * @param sessionId - Session whose takeover ends.
  * @param reason - why control returns.
  * @returns the ended takeover.
- * @throws EnvironmentViewError `VIEW_NO_TAKEOVER` when no takeover is in progress.
+ * @throws EnvironmentViewError `VIEW_NO_TAKEOVER` when no takeover is in progress, or `VIEW_LOG_FAILED` on a failed append.
  */
 returnControl(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord>
+
+/**
+ * Read this viewer's authority to apply human input.
+ * @param sessionId - Session whose environment is viewed.
+ * @param viewId - attached stream requesting input.
+ * @returns the takeover id while this stream owns input.
+ */
+inputAuthority(sessionId: SessionId, viewId: ViewId): TakeoverId | undefined
+
+/**
+ * Dispatch one input operation after rechecking ownership. Return waits for the operation to settle.
+ * @param sessionId - Session whose environment receives input.
+ * @param viewId - attached stream submitting input.
+ * @param apply - dispatches the input.
+ * @returns false when input was refused, or true when it was applied.
+ */
+async applyInput(sessionId: SessionId, viewId: ViewId, apply: () => Promise<void>): Promise<boolean>
 
 /**
  * Wait while a human controls the Session's environment. Used by the tool gate; callable by any Host code that must not
@@ -685,10 +704,11 @@ Typed Remote control of the environment view; it also owns the EnvironmentTakeov
  * Give the Session's environment to the human; the Agent's later tool calls wait until control returns.
  * @param agent - Session owner supplied by the Gateway.
  * @param surface - the surface the human takes over.
+ * @param viewId - id sent in the attached view's ready frame.
  * @param signal - cancels the call before it changes anything.
  * @returns the takeover that started.
  */
-@Remote startTakeover(agent: Agent, surface: ViewSurface, signal: AbortSignal): TakeoverView
+@Remote startTakeover(agent: Agent, surface: ViewSurface, viewId: ViewId, signal: AbortSignal): TakeoverView
 
 /**
  * Hand control back to the Agent.
@@ -700,7 +720,7 @@ Typed Remote control of the environment view; it also owns the EnvironmentTakeov
 
 /**
  * Attach one surface of the Session's environment to a stream: screen frames and takeover changes flow down, and the
- * human's input flows up. The Host applies browser input only while the human has taken the browser over.
+ * human's input flows up. Only the stream which started a takeover can send human input.
  * @param agent - Session owner supplied by the Gateway.
  * @param surface - the surface to show.
  * @param signal - physical Remote stream cancellation; the environment keeps running.
@@ -836,4 +856,23 @@ A Session committed `environment/takeover` to its durable log.
 Types: [SessionId](core.zh.md)
 
 Source: [`packages/experimental/client-ui-environment-view/src/session-events.ts`](../../packages/experimental/client-ui-environment-view/src/session-events.ts)
+
+<a id="environmenttakeover-input-revoked--emit"></a>
+
+#### `environment/takeover-input-revoked` — emit
+
+Human input was revoked while a takeover return is pending.
+
+```ts cordis-catalog
+/**
+ * Human input was revoked while a takeover return is pending.
+ * @mode emit
+ * @param sessionId - Session whose takeover is returning.
+ */
+'environment/takeover-input-revoked'(sessionId: SessionId): void
+```
+
+Types: [SessionId](core.zh.md)
+
+Source: [`packages/experimental/client-ui-environment-view/src/takeover.ts`](../../packages/experimental/client-ui-environment-view/src/takeover.ts)
 <!-- END GENERATED cordis-surface -->

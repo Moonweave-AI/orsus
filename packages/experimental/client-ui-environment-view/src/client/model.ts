@@ -5,7 +5,7 @@ import { assertNever } from '@moonweaveai/dsh-util-values'
 import type { RemoteResult, RemoteStreamHandle } from '@moonweaveai/dsh-typert-protocol'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type {
-  EnvironmentViewStatus, TakeoverView, ViewFrame, ViewInput, ViewSurface,
+  EnvironmentViewStatus, TakeoverView, ViewFrame, ViewId, ViewInput, ViewSurface,
 } from '../types.ts'
 
 /** The generated Client namespace of the Host's `environmentView` service, as the model uses it. */
@@ -13,7 +13,7 @@ export interface EnvironmentViewRemote {
   /** Read the bound environment and any takeover. */
   status(sessionId: SessionId, signal: AbortSignal): Promise<RemoteResult<EnvironmentViewStatus>>
   /** Take the surface over for the human. */
-  startTakeover(sessionId: SessionId, surface: ViewSurface, signal: AbortSignal): Promise<RemoteResult<TakeoverView>>
+  startTakeover(sessionId: SessionId, surface: ViewSurface, viewId: ViewId, signal: AbortSignal): Promise<RemoteResult<TakeoverView>>
   /** Hand control back to the Agent. */
   returnTakeover(sessionId: SessionId, signal: AbortSignal): Promise<RemoteResult<void>>
   /** Attach one surface; the handle carries frames down and input up. */
@@ -34,7 +34,7 @@ export interface ViewScreen {
 }
 
 /** Why the last user action did not go through; the view shows copy for it. */
-export type ViewNotice = 'refused' | 'takeover-failed' | 'takeover-active'
+export type ViewNotice = 'refused' | 'takeover-failed' | 'takeover-active' | 'return-log-failed'
 
 /** Observable state of the Environment tab. */
 export interface EnvironmentViewState {
@@ -48,6 +48,10 @@ export interface EnvironmentViewState {
   readonly connection: ViewConnection
   /** Takeover in progress; `null` when the agent has control. */
   readonly takeover: TakeoverView | null
+  /** Whether the attached stream can send human input. */
+  readonly controlling: boolean
+  /** Byte pipe of the current desktop attachment. */
+  readonly vnc: VncPipe | undefined
   /** Latest browser frame. */
   readonly screen: ViewScreen | undefined
   /** Whether a takeover or return call is in flight. */
@@ -99,13 +103,14 @@ export function base64Of(bytes: Uint8Array): string {
 export class EnvironmentViewModel {
   /** Observable state. */
   readonly state: SnapshotStore<EnvironmentViewState>
-  /** Byte channel of the VNC surface. */
-  readonly vnc: VncPipe
-  private readonly vncListeners = new Set<(bytes: Uint8Array) => void>()
-  /** Server bytes that arrived before a viewer listened: the RFB greeting the server sends first. */
-  private vncBacklog: Uint8Array[] = []
   private lifetime: AbortController | undefined
-  private attachment: { readonly handle: RemoteStreamHandle<ViewFrame, ViewInput>; readonly abort: AbortController } | undefined
+  private attachment: {
+    readonly handle: RemoteStreamHandle<ViewFrame, ViewInput>
+    readonly abort: AbortController
+    readonly vnc?: VncAttachment
+    viewId?: ViewId
+  } | undefined
+  private bindingChanged = false
 
   /**
    * @param sessionId - the Session whose environment the tab shows.
@@ -120,16 +125,9 @@ export class EnvironmentViewModel {
     private readonly remember: (surface: ViewSurface) => void,
   ) {
     this.state = createSnapshotStore<EnvironmentViewState>({
-      phase: 'loading', status: undefined, surface, connection: 'idle', takeover: null, screen: undefined, busy: false, notice: undefined,
+      phase: 'loading', status: undefined, surface, connection: 'idle', takeover: null, controlling: false, vnc: undefined,
+      screen: undefined, busy: false, notice: undefined,
     })
-    this.vnc = {
-      onBytes: (listener) => {
-        this.vncListeners.add(listener)
-        for (const bytes of this.vncBacklog.splice(0)) listener(bytes)
-        return () => { this.vncListeners.delete(listener) }
-      },
-      send: (bytes) => { this.send({ type: 'vnc', data: base64Of(bytes) }) },
-    }
   }
 
   /** Read the status and attach the surface. Restartable after {@link EnvironmentViewModel.dispose}. */
@@ -171,17 +169,24 @@ export class EnvironmentViewModel {
 
   /** Reattach the current surface after it ended or failed. */
   reconnect(): void {
-    if (this.lifetime !== undefined) this.attach(this.lifetime)
+    if (this.lifetime === undefined) return
+    if (this.bindingChanged) this.reload()
+    else this.attach(this.lifetime)
   }
 
   /** Give the surface to the human; the agent pauses its environment actions. */
   async takeOver(): Promise<void> {
-    await this.change(signal => this.remote.startTakeover(this.sessionId, this.state.getSnapshot().surface, signal), takeover => takeover)
+    const viewId = this.attachment?.viewId
+    if (viewId === undefined) return
+    await this.change(signal => this.remote.startTakeover(this.sessionId, this.state.getSnapshot().surface, viewId, signal))
   }
 
   /** Hand control back to the agent. */
   async giveBack(): Promise<void> {
-    await this.change(signal => this.remote.returnTakeover(this.sessionId, signal), () => null)
+    const id = this.state.getSnapshot().takeover?.id
+    await this.change(signal => this.remote.returnTakeover(this.sessionId, signal), () => {
+      if (this.state.getSnapshot().takeover?.id === id) this.patch({ takeover: null, controlling: false })
+    })
   }
 
   /**
@@ -189,9 +194,7 @@ export class EnvironmentViewModel {
    * @param input - pointer, wheel, key, or text input.
    */
   send(input: ViewInput): void {
-    const { takeover, surface } = this.state.getSnapshot()
-    // VNC bytes carry the protocol handshake, so they always flow; the viewer is view-only until the human takes over.
-    if (input.type !== 'vnc' && takeover?.surface !== surface) {
+    if (input.type !== 'vnc' && !this.state.getSnapshot().controlling) {
       this.patch({ notice: 'refused' })
       return
     }
@@ -207,7 +210,7 @@ export class EnvironmentViewModel {
     this.state.set({ ...this.state.getSnapshot(), ...next })
   }
 
-  private async change<T>(call: (signal: AbortSignal) => Promise<RemoteResult<T>>, next: (value: T) => TakeoverView | null): Promise<void> {
+  private async change<T>(call: (signal: AbortSignal) => Promise<RemoteResult<T>>, onSuccess?: () => void): Promise<void> {
     const lifetime = this.lifetime
     if (lifetime === undefined || this.state.getSnapshot().busy) return
     this.patch({ busy: true, notice: undefined })
@@ -219,13 +222,23 @@ export class EnvironmentViewModel {
     }
     if (this.lifetime !== lifetime) return
     if (result === undefined) this.patch({ busy: false, notice: 'takeover-failed' })
-    else if (result.ok) this.patch({ busy: false, takeover: next(result.value) })
-    else this.patch({ busy: false, notice: result.error.code === 'environmentView/takeover-active' ? 'takeover-active' : 'takeover-failed' })
+    else if (result.ok) {
+      onSuccess?.()
+      this.patch({ busy: false })
+    }
+    else {
+      const { code } = result.error
+      const notice = code === 'environmentView/takeover-active' ? 'takeover-active'
+        : code === 'environmentView/log-failed' && this.state.getSnapshot().takeover !== null ? 'return-log-failed'
+          : 'takeover-failed'
+      this.patch({ busy: false, notice })
+    }
   }
 
   private async load(lifetime: AbortController): Promise<void> {
     this.detach()
-    this.patch({ phase: 'loading', connection: 'idle' })
+    this.bindingChanged = false
+    this.patch({ phase: 'loading', connection: 'idle', busy: false, notice: undefined })
     let result: RemoteResult<EnvironmentViewStatus> | undefined
     try {
       result = await this.remote.status(this.sessionId, lifetime.signal)
@@ -247,11 +260,13 @@ export class EnvironmentViewModel {
   private attach(lifetime: AbortController): void {
     this.detach()
     const abort = new AbortController()
-    lifetime.signal.addEventListener('abort', () => { abort.abort() }, { once: true })
-    const handle = this.remote.attach(this.sessionId, this.state.getSnapshot().surface, abort.signal)
-    this.attachment = { handle, abort }
-    this.vncBacklog = []
-    this.patch({ connection: 'connecting' })
+    const surface = this.state.getSnapshot().surface
+    const handle = this.remote.attach(this.sessionId, surface, AbortSignal.any([abort.signal, lifetime.signal]))
+    const vnc = surface === 'desktop' ? new VncAttachment((bytes) => {
+      if (!abort.signal.aborted) this.send({ type: 'vnc', data: base64Of(bytes) })
+    }) : undefined
+    this.attachment = { handle, abort, ...(vnc === undefined ? {} : { vnc }) }
+    this.patch({ connection: 'connecting', vnc, controlling: false, screen: undefined })
     void this.consume(handle, abort)
   }
 
@@ -260,6 +275,18 @@ export class EnvironmentViewModel {
     this.attachment = undefined
     attachment?.abort.abort()
     attachment?.handle.dispose()
+    this.patch({ vnc: undefined, screen: undefined, controlling: false })
+  }
+
+  /** Mark the current desktop live after its viewer completes the RFB handshake. */
+  desktopReady(): void {
+    if (this.attachment?.vnc !== undefined && this.state.getSnapshot().connection === 'connecting') this.patch({ connection: 'live' })
+  }
+
+  /** Detach a desktop whose viewer failed and offer a fresh connection. */
+  desktopFailed(): void {
+    this.detach()
+    this.patch({ connection: 'failed' })
   }
 
   private async consume(handle: RemoteStreamHandle<ViewFrame, ViewInput>, abort: AbortController): Promise<void> {
@@ -277,16 +304,25 @@ export class EnvironmentViewModel {
 
   private end(connection: 'ended' | 'failed'): void {
     const current = this.state.getSnapshot().connection
-    if (current === 'live' || current === 'connecting' || current === 'waiting') this.patch({ connection })
+    if (current === 'live' || current === 'connecting' || current === 'waiting') this.connectionEnded(connection)
+  }
+
+  private connectionEnded(connection: 'ended' | 'failed' | 'unavailable'): void {
+    if (this.attachment !== undefined) delete this.attachment.viewId
+    this.patch({ connection, controlling: false, vnc: undefined, screen: undefined })
   }
 
   private apply(frame: ViewFrame): void {
     switch (frame.type) {
       case 'ready':
-        this.patch({ takeover: frame.takeover, connection: frame.surface === 'browser' ? 'waiting' : 'live' })
+        if (frame.viewId !== null && this.attachment !== undefined) this.attachment.viewId = frame.viewId
+        this.patch({
+          controlling: frame.controlling, takeover: frame.takeover,
+          connection: frame.surface === 'browser' ? 'waiting' : 'connecting',
+        })
         return
       case 'takeover':
-        this.patch({ takeover: frame.takeover })
+        this.patch({ takeover: frame.takeover, controlling: frame.controlling })
         return
       case 'waiting':
         this.patch({ connection: 'waiting', screen: undefined })
@@ -294,20 +330,37 @@ export class EnvironmentViewModel {
       case 'frame':
         this.patch({ connection: 'live', screen: { data: frame.data, width: frame.width, height: frame.height } })
         return
-      case 'vnc': {
-        const bytes = bytesOf(frame.data)
-        if (this.vncListeners.size === 0) this.vncBacklog.push(bytes)
-        else for (const listener of this.vncListeners) listener(bytes)
+      case 'vnc':
+        this.attachment?.vnc?.receive(bytesOf(frame.data))
         return
-      }
       case 'refused':
         this.patch({ notice: 'refused' })
         return
       case 'closed':
-        this.patch({ connection: frame.reason === 'unavailable' ? 'unavailable' : frame.reason === 'failed' ? 'failed' : 'ended' })
+        if (frame.reason === 'unbound') this.bindingChanged = true
+        this.connectionEnded(frame.reason === 'unavailable' ? 'unavailable' : frame.reason === 'failed' ? 'failed' : 'ended')
         return
       /* v8 ignore next -- the closed union is exhaustive. */
       default: assertNever(frame, 'ViewFrame')
     }
+  }
+}
+
+/** Buffers the unsolicited greeting until this attachment's viewer starts listening. */
+class VncAttachment implements VncPipe {
+  private listener: ((bytes: Uint8Array) => void) | undefined
+  private backlog: Uint8Array[] = []
+
+  constructor(readonly send: (bytes: Uint8Array) => void) {}
+
+  onBytes(listener: (bytes: Uint8Array) => void): () => void {
+    this.listener = listener
+    for (const bytes of this.backlog.splice(0)) listener(bytes)
+    return () => { this.listener = undefined }
+  }
+
+  receive(bytes: Uint8Array): void {
+    if (this.listener === undefined) this.backlog.push(bytes)
+    else this.listener(bytes)
   }
 }

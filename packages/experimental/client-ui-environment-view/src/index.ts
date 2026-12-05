@@ -7,21 +7,23 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
-import { leasedWorldOpener } from '@moonweaveai/dsh-experimental-browser-use-env/src/world.ts'
+import { brandString } from '@moonweaveai/dsh-brand'
 import type { WorldOpener } from '@moonweaveai/dsh-experimental-browser-use-env'
 import type { EnvironmentBinding } from '@moonweaveai/dsh-experimental-environment'
-import { Remote, RemoteError, TypertRemoteService, type RemoteStream } from '@moonweaveai/dsh-typert-protocol'
+import { Remote, RemoteError, TypertRemoteService, type PeerId, type RemoteStream } from '@moonweaveai/dsh-typert-protocol'
+import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import { CdpScreencast } from './cdp.ts'
 import { Config } from './config.ts'
 import { EnvironmentViewError } from './errors.ts'
 import { isAcceptableInput } from './input.ts'
 import { FrameMailbox } from './mailbox.ts'
+import { RfbInput } from './rfb-input.ts'
 import { EnvironmentTakeover, takeoverView } from './takeover.ts'
-import type { EnvironmentViewStatus, TakeoverView, ViewFrame, ViewInput, ViewSurface } from './types.ts'
+import type { EnvironmentViewStatus, TakeoverId, TakeoverView, ViewFrame, ViewId, ViewInput, ViewSurface } from './types.ts'
 import { VIEW_SURFACES } from './types.ts'
 import { relayVncOpener, type VncOpener } from './vnc.ts'
-import type {} from '@moonweaveai/dsh-experimental-browser-use-env'
+import { leasedDesktopWorld } from './world.ts'
 import type {} from '@moonweaveai/dsh-experimental-environment'
 
 export { Config } from './config.ts'
@@ -63,9 +65,22 @@ interface Surface {
   /**
    * Apply one input item.
    * @param input - an accepted item.
-   * @returns resolution once the item reached the environment.
+   * @returns whether the item was accepted.
    */
-  apply(input: ViewInput): Promise<void>
+  apply(input: ViewInput): Promise<boolean>
+}
+
+interface AttachedView {
+  readonly agent: Agent
+  readonly peer: PeerId
+  readonly surface: ViewSurface
+  readonly environmentId: EnvironmentBinding['data']['environmentId']
+  readonly signal: AbortSignal
+}
+
+interface HumanInput {
+  current(): TakeoverId | undefined
+  apply(operation: () => Promise<void>): Promise<boolean>
 }
 
 function asError(error: unknown): Error {
@@ -79,6 +94,8 @@ function remoteOf(error: unknown): unknown {
     case 'VIEW_NOT_BOUND': return new RemoteError('environmentView/not-bound', error.message, {})
     case 'VIEW_UNSUPPORTED': return new RemoteError('environmentView/unsupported', error.message, {})
     case 'VIEW_TAKEOVER_ACTIVE': return new RemoteError('environmentView/takeover-active', error.message, {})
+    case 'VIEW_INVALID_INPUT': return new RemoteError('environmentView/invalid-input', error.message, {})
+    case 'VIEW_LOG_FAILED': return new RemoteError('environmentView/log-failed', error.message, {})
     case 'VIEW_NO_TAKEOVER': return new RemoteError('environmentView/no-takeover', error.message, {})
     case 'VIEW_SURFACE_UNAVAILABLE':
     case 'VIEW_CONNECT':
@@ -95,6 +112,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
   readonly takeover: EnvironmentTakeover
   private readonly clock: Clock
   private readonly vnc: VncOpener
+  private readonly attached = new Map<ViewId, AttachedView>()
   private viewers = 0
 
   /**
@@ -106,7 +124,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
     super(ctx, 'environmentView', { namespace: 'environmentView' })
     this.clock = options.clock ?? systemClock
     this.takeover = new EnvironmentTakeover(ctx, config, this.clock)
-    this.vnc = options.vnc ?? relayVncOpener(options.worlds ?? leasedWorldOpener(ctx, 'view'), {
+    this.vnc = options.vnc ?? relayVncOpener(options.worlds ?? leasedDesktopWorld(ctx), {
       relayCommand: config.relayCommand, port: config.vncPort, graceMs: config.stopGraceMs,
     })
   }
@@ -132,15 +150,22 @@ export default class EnvironmentViewController extends TypertRemoteService {
    * Give the Session's environment to the human; the Agent's later tool calls wait until control returns.
    * @param agent - Session owner supplied by the Gateway.
    * @param surface - the surface the human takes over.
+   * @param viewId - id sent in the attached view's ready frame.
    * @param signal - cancels the call before it changes anything.
    * @returns the takeover that started.
    */
   @Remote
-  startTakeover(agent: Agent, surface: ViewSurface, signal: AbortSignal): TakeoverView {
+  startTakeover(agent: Agent, surface: ViewSurface, viewId: ViewId, signal: AbortSignal): TakeoverView {
     signal.throwIfAborted()
     try {
-      this.requireSurface(this.isolatedBinding(agent), surface)
-      return takeoverView(this.takeover.start(agent, surface))
+      const binding = this.isolatedBinding(agent)
+      this.requireSurface(binding, surface)
+      const view = this.attached.get(viewId)
+      if (view === undefined || view.signal.aborted || view.agent !== agent || view.surface !== surface
+        || view.peer !== this.ctx.invocation?.peer.id || view.environmentId !== binding.data.environmentId) {
+        throw new EnvironmentViewError('Connect the environment view before taking control.', 'VIEW_CLOSED')
+      }
+      return takeoverView(this.takeover.start(agent, surface, viewId))
     } catch (error) {
       throw remoteOf(error)
     }
@@ -164,7 +189,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
 
   /**
    * Attach one surface of the Session's environment to a stream: screen frames and takeover changes flow down, and the
-   * human's input flows up. The Host applies browser input only while the human has taken the browser over.
+   * human's input flows up. Only the stream which started a takeover can send human input.
    * @param agent - Session owner supplied by the Gateway.
    * @param surface - the surface to show.
    * @param signal - physical Remote stream cancellation; the environment keeps running.
@@ -174,7 +199,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
   attach(agent: Agent, surface: ViewSurface, signal: AbortSignal): RemoteStream<ViewFrame, ViewInput> {
     const invocation = this.ctx.invocation
     if (invocation === undefined) throw new Error('The environment view requires a Remote invocation')
-    return this.view(agent, surface, invocation.uplink<ViewInput>(), signal)
+    return this.view(agent, surface, invocation.peer.id, invocation.uplink<ViewInput>(), signal)
   }
 
   private isolatedBinding(agent: Agent): EnvironmentBinding {
@@ -193,7 +218,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
   }
 
   private async *view(
-    agent: Agent, surface: ViewSurface, uplink: AsyncIterable<ViewInput>, signal: AbortSignal,
+    agent: Agent, surface: ViewSurface, peer: PeerId, uplink: AsyncIterable<ViewInput>, signal: AbortSignal,
   ): AsyncGenerator<ViewFrame> {
     let binding: EnvironmentBinding
     try {
@@ -210,29 +235,77 @@ export default class EnvironmentViewController extends TypertRemoteService {
     let resume = (): void => {}
     const mailbox = new FrameMailbox(HIGH_WATER_FRAMES, () => { resume() })
     const input = uplink[Symbol.asyncIterator]()
-    let pump: Promise<void> | undefined
-    try {
-      const connected = await this.connect(agent, binding, surface, mailbox, signal, cleanups, (next) => { resume = next })
-      const unsubscribe = this.ctx.on('environment/takeover', (sessionId) => {
-        if (sessionId !== agent.id) return
-        const current = this.takeover.current(agent.id)
-        mailbox.push({ type: 'takeover', takeover: current === undefined ? null : takeoverView(current) })
-      })
-      cleanups.push(() => { unsubscribe() })
+    const viewId = brandString<ViewId>(randomUUID())
+    const invalidated = new AbortController()
+    const connectionSignal = AbortSignal.any([signal, invalidated.signal])
+    const currentBinding = (): boolean => this.ctx.environmentBindings.current(agent)?.data.environmentId === binding.data.environmentId
+    const authority: HumanInput = {
+      current: () => connectionSignal.aborted || !currentBinding() ? undefined : this.takeover.inputAuthority(agent.id, viewId),
+      apply: operation => connectionSignal.aborted || !currentBinding()
+        ? Promise.resolve(false) : this.takeover.applyInput(agent.id, viewId, operation),
+    }
+    const takeState = (): { takeover: TakeoverView | null; controlling: boolean } => {
       const current = this.takeover.current(agent.id)
-      yield { type: 'ready', surface, takeover: current === undefined ? null : takeoverView(current) }
-      if (connected !== undefined) pump = this.pump(input, agent, surface, connected, mailbox, signal)
-      yield* mailbox.drain(signal)
-    } finally {
-      this.viewers -= 1
-      mailbox.end()
+      return { takeover: current === undefined ? null : takeoverView(current), controlling: authority.current() !== undefined }
+    }
+    let opening: Promise<Surface | undefined> | undefined
+    let closing: Promise<void> | undefined
+    const closeResources = (): Promise<void> => closing ??= (async () => {
+      // An opener can acquire a resource just before observing cancellation.
+      await opening?.catch(() => undefined)
       for (const cleanup of cleanups.reverse()) {
         try {
           await cleanup()
-        } catch (error) {
-          this.ctx.logger.warn('An environment view resource did not close cleanly.', { error })
+        } catch {
+          // Helper diagnostics can contain private transport paths.
+          this.ctx.logger.warn('An environment view resource did not close cleanly.', { surface })
         }
       }
+    })()
+    const invalidate = (): void => {
+      this.attached.delete(viewId)
+      mailbox.endWith({ type: 'closed', reason: 'unbound' })
+      invalidated.abort()
+      void closeResources()
+    }
+    const offBinding = this.ctx.on('environment/changed', (sessionId) => {
+      if (sessionId === agent.id) invalidate()
+    })
+    const offAgent = this.ctx.on('agent/disposed', ({ agent: disposed }) => {
+      if (disposed === agent) invalidate()
+    })
+    const emitTakeover = (sessionId: Agent['id']): void => {
+      if (sessionId === agent.id) mailbox.push({ type: 'takeover', ...takeState() })
+    }
+
+    let pump: Promise<void> | undefined
+    try {
+      opening = this.connect(agent, binding, surface, authority, mailbox, connectionSignal, cleanups, (next) => { resume = next })
+      const connected = await opening
+      if (!currentBinding() && !invalidated.signal.aborted) invalidate()
+      if (!connectionSignal.aborted) {
+        const readyId = connected === undefined ? null : viewId
+        if (readyId !== null) {
+          this.attached.set(viewId, { agent, surface, peer, environmentId: binding.data.environmentId, signal: connectionSignal })
+          const offTakeover = this.ctx.on('environment/takeover', emitTakeover)
+          const offInput = this.ctx.on('environment/takeover-input-revoked', emitTakeover)
+          cleanups.push(() => { offTakeover(); offInput() })
+        }
+        yield { type: 'ready', surface, viewId: readyId, ...takeState() }
+        if (connected !== undefined) pump = this.pump(input, connected, mailbox, connectionSignal)
+      }
+      yield* mailbox.drain(signal)
+    } catch (error) {
+      if (!invalidated.signal.aborted) throw error
+      yield* mailbox.drain(signal)
+    } finally {
+      this.attached.delete(viewId)
+      invalidated.abort()
+      offBinding()
+      offAgent()
+      this.viewers -= 1
+      mailbox.end()
+      await closeResources()
       // The Gateway's uplink return wakes a pending read before the pump is joined.
       await input.return?.()
       await pump
@@ -241,7 +314,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
 
   /** Connect the surface; a surface that cannot be served ends the stream with a `closed` frame instead of an error. */
   private async connect(
-    agent: Agent, binding: EnvironmentBinding, surface: ViewSurface, mailbox: FrameMailbox, signal: AbortSignal,
+    agent: Agent, binding: EnvironmentBinding, surface: ViewSurface, authority: HumanInput, mailbox: FrameMailbox, signal: AbortSignal,
     cleanups: Array<() => void | Promise<void>>, onResume: (resume: () => void) => void,
   ): Promise<Surface | undefined> {
     const close = (reason: 'unavailable' | 'ended' | 'failed'): void => {
@@ -249,18 +322,18 @@ export default class EnvironmentViewController extends TypertRemoteService {
       mailbox.end()
     }
     try {
-      if (surface === 'browser') return await this.connectBrowser(agent, mailbox, signal, cleanups, close)
-      return await this.connectDesktop(binding, mailbox, signal, cleanups, close, onResume)
+      if (surface === 'browser') return await this.connectBrowser(agent, authority, mailbox, signal, cleanups, close)
+      return await this.connectDesktop(binding, authority, mailbox, signal, cleanups, close, onResume)
     } catch (error) {
       if (signal.aborted) throw error
-      this.ctx.logger.warn('The environment view could not connect its surface.', { surface, error })
+      this.ctx.logger.warn('The environment view could not connect its surface.', { surface })
       close('failed')
       return undefined
     }
   }
 
   private async connectBrowser(
-    agent: Agent, mailbox: FrameMailbox, signal: AbortSignal, cleanups: Array<() => void | Promise<void>>,
+    agent: Agent, authority: HumanInput, mailbox: FrameMailbox, signal: AbortSignal, cleanups: Array<() => void | Promise<void>>,
     close: (reason: 'unavailable' | 'ended' | 'failed') => void,
   ): Promise<Surface | undefined> {
     const browserEnvironment = this.ctx.get('browserEnvironment')
@@ -278,37 +351,51 @@ export default class EnvironmentViewController extends TypertRemoteService {
       },
     }, signal)
     cleanups.push(() => cdp.close())
-    return { apply: async (input) => { await cdp.input(input) } }
+    return { apply: input => input.type === 'vnc' ? Promise.resolve(true) : authority.apply(async () => { await cdp.input(input) }) }
   }
 
   private async connectDesktop(
-    binding: EnvironmentBinding, mailbox: FrameMailbox, signal: AbortSignal, cleanups: Array<() => void | Promise<void>>,
+    binding: EnvironmentBinding, authority: HumanInput, mailbox: FrameMailbox, signal: AbortSignal,
+    cleanups: Array<() => void | Promise<void>>,
     close: (reason: 'unavailable' | 'ended' | 'failed') => void, onResume: (resume: () => void) => void,
   ): Promise<Surface | undefined> {
     const { environmentId, workspacePath } = binding.data
-    const gui = await this.ctx.environments.ensureGui(environmentId, signal)
-    if (!gui.services.includes('vnc')) { close('unavailable'); return undefined }
+    await this.ctx.environments.ensureGui(environmentId, signal)
+    signal.throwIfAborted()
+    // The computer-use provider can serve the configured port on an image with only a display service.
     const channel = await this.vnc(environmentId, workspacePath, signal)
     cleanups.push(() => channel.close())
     const { socket } = channel
     onResume(() => { socket.resume() })
-    socket.on('data', (chunk: Buffer) => { if (mailbox.push({ type: 'vnc', data: chunk.toString('base64') })) socket.pause() })
+    const rfb = new RfbInput(this.config.maxVncChunkBytes)
+    socket.on('data', (chunk: Buffer) => {
+      rfb.observe(chunk)
+      if (mailbox.push({ type: 'vnc', data: chunk.toString('base64') })) socket.pause()
+    })
     socket.once('error', () => { close('failed') })
     socket.once('close', () => { close('ended') })
+    const write = (bytes: Buffer): Promise<void> => new Promise((resolve, reject) => {
+      signal.throwIfAborted()
+      socket.write(bytes, (error) => { if (error == null) resolve(); else reject(error) })
+    })
     return {
       apply: async (input) => {
-        if (input.type !== 'vnc') return
-        this.ctx.environments.touchGui(environmentId)
-        await new Promise<void>((resolve, reject) => {
-          socket.write(Buffer.from(input.data, 'base64'), (error) => { if (error === null || error === undefined) resolve(); else reject(error) })
+        if (input.type !== 'vnc') return true
+        const refused = await rfb.accept(Buffer.from(input.data, 'base64'), () => authority.current(), async (bytes, privileged) => {
+          if (!privileged) { await write(bytes); return true }
+          return authority.apply(() => {
+            this.ctx.environments.touchGui(environmentId)
+            return write(bytes)
+          })
         })
+        return !refused
       },
     }
   }
 
   /** Apply the uplink until it ends; a failure ends the stream. */
   private async pump(
-    input: AsyncIterator<ViewInput>, agent: Agent, surface: ViewSurface, connected: Surface, mailbox: FrameMailbox, signal: AbortSignal,
+    input: AsyncIterator<ViewInput>, connected: Surface, mailbox: FrameMailbox, signal: AbortSignal,
   ): Promise<void> {
     const limits = { maxTextChars: this.config.maxInputTextChars, maxVncChunkBytes: this.config.maxVncChunkBytes }
     try {
@@ -317,13 +404,10 @@ export default class EnvironmentViewController extends TypertRemoteService {
         if (!isAcceptableInput(item, limits)) {
           throw new RemoteError('environmentView/invalid-input', 'The input is outside the accepted ranges.', {})
         }
-        // VNC bytes include the protocol handshake, so they flow while the human only watches; the view enforces view-only.
-        const watching = this.takeover.current(agent.id)?.surface !== surface
-        if (surface === 'browser' && watching && item.type !== 'vnc') { mailbox.push({ type: 'refused' }); continue }
-        await connected.apply(item)
+        if (!await connected.apply(item)) mailbox.push({ type: 'refused' })
       }
     } catch (error) {
-      mailbox.end(asError(error))
+      mailbox.end(asError(remoteOf(error)))
     }
   }
 }
