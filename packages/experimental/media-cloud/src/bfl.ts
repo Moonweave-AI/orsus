@@ -12,12 +12,12 @@ import {
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
 import {
-  isLoopbackHost, rejectUnknownKeys, selectModels, transportFields, validateHosted,
+  rejectUnknownKeys, selectModels, transportFields, validateHosted,
   type CatalogModel, type ImageProvider, type TransportConfig,
 } from './config.ts'
 import {
   CloudClient, contextDeps, parseBody, parseErrorBody, providerRefusal, sniffImageType,
-  type CloudDeps, type CloudHttpRequest, type FailureDetail,
+  type CloudDeps, type CloudHttpRequest,
 } from './http.ts'
 
 /** Cordis plugin name. */
@@ -102,7 +102,7 @@ export interface Config extends TransportConfig {
   safetyTolerance: number
   /** Wait between status polls, in milliseconds. */
   pollIntervalMs: number
-  /** Longest wait for a job to finish, in milliseconds. */
+  /** Deadline in milliseconds for polling and reading the job result after submission. */
   pollTimeoutMs: number
 }
 
@@ -153,23 +153,36 @@ export function validateConfig(config: Config): void {
 }
 
 const errorSchema = zod.object({
-  detail: zod.union([zod.string(), zod.array(zod.object({ msg: zod.string().optional(), type: zod.string().optional() }))]).optional(),
+  detail: zod.array(zod.object({ type: zod.string().optional() })).optional(),
 })
 
-function readError(body: Uint8Array): FailureDetail {
+function readError(body: Uint8Array): boolean {
   const detail = parseErrorBody(errorSchema, body)?.detail
-  if (typeof detail === 'string') return { message: detail, refused: false }
-  return { message: detail?.[0]?.msg, refused: detail?.some(entry => entry.type === 'content_policy_violation') ?? false }
+  return detail?.some(entry => entry.type === 'content_policy_violation') ?? false
 }
 
 const directSubmit = zod.object({ polling_url: zod.string() })
-const directPoll = zod.object({ status: zod.string(), result: zod.object({ sample: zod.string().optional() }).optional() })
+const directPoll = zod.object({ status: zod.string(), result: zod.object({ sample: zod.string().optional() }).nullish() })
 const falSubmit = zod.object({ status_url: zod.string(), response_url: zod.string() })
 const falStatus = zod.object({ status: zod.string() })
 const falResult = zod.object({ images: zod.array(zod.object({ url: zod.string() })) })
 
 const DIRECT_MODERATED: readonly string[] = ['Request Moderated', 'Content Moderated']
 const DIRECT_FAILED: readonly string[] = ['Error', 'Task not found']
+
+const DIRECT_API_HOST = /^api(?:\.[a-z0-9-]+)?\.bfl\.ai$/u
+const DIRECT_DELIVERY_HOST = /^delivery(?:-[a-z0-9-]+)?\.bfl\.ai$/u
+const FAL_DELIVERY_HOST = /^(?:[a-z0-9-]+\.)?fal\.media$/u
+
+function defaultHttpsPort(url: URL): boolean {
+  return url.protocol === 'https:' && url.port === ''
+}
+
+function parseProviderUrl(value: string): URL | undefined {
+  const url = URL.parse(value)
+  if (url === null || url.username !== '' || url.password !== '' || url.hash !== '') return undefined
+  return url
+}
 
 /** One submitted job: where to poll and, for fal, where the finished result lives. */
 interface Handles {
@@ -227,34 +240,36 @@ function requestBody(resolved: ResolvedRoute, tolerance: number, job: Job): Reco
 export function createBflProvider(config: Config, deps: CloudDeps): ImageProvider {
   const resolved = resolveRoute(config)
   const base = resolved.baseUrl.replace(/\/+$/u, '')
-  const origin = new URL(base).origin
+  const endpoint = new URL(base)
   const fal = resolved.route === 'fal'
   const client = new CloudClient(config.id, resolved.apiKeyRef, config, deps, readError)
-  const maxPolls = Math.ceil(config.pollTimeoutMs / config.pollIntervalMs)
   const failed = (message: string): MediaError => new MediaError('MEDIA_PROVIDER_FAILED', `${config.id} ${message}`)
   const auth = (key: string): Record<string, string> => (fal ? { authorization: `Key ${key}` } : { 'x-key': key })
 
-  const sameOrigin = (url: string): string => {
-    if (!URL.canParse(url) || new URL(url).origin !== origin) throw failed('returned a status URL outside the configured endpoint.')
-    return url
+  const statusUrl = (value: string): string => {
+    const url = parseProviderUrl(value)
+    if (url !== undefined && ((url.protocol === endpoint.protocol && url.origin === endpoint.origin)
+      || (!fal && defaultHttpsPort(endpoint) && DIRECT_API_HOST.test(endpoint.hostname)
+        && defaultHttpsPort(url) && DIRECT_API_HOST.test(url.hostname)))) return url.href
+    throw failed('returned a status URL outside the configured endpoint.')
   }
 
   const submit = async (key: string, job: Job, signal: AbortSignal): Promise<Handles> => {
-    const response = await client.fetchOk(key, `${base}${job.model.paths[resolved.route]}`, {
+    const response = await client.fetchOk(`${base}${job.model.paths[resolved.route]}`, {
       method: 'POST',
       headers: { ...auth(key), 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify(requestBody(resolved, config.safetyTolerance, job)),
     }, signal)
     if (fal) {
       const parsed = parseBody(config.id, falSubmit, response)
-      return { statusUrl: sameOrigin(parsed.status_url), resultUrl: sameOrigin(parsed.response_url) }
+      return { statusUrl: statusUrl(parsed.status_url), resultUrl: statusUrl(parsed.response_url) }
     }
-    return { statusUrl: sameOrigin(parseBody(config.id, directSubmit, response).polling_url), resultUrl: undefined }
+    return { statusUrl: statusUrl(parseBody(config.id, directSubmit, response).polling_url), resultUrl: undefined }
   }
 
   const poll = async (key: string, url: string, signal: AbortSignal): Promise<'pending' | { readonly imageUrl: string | undefined }> => {
     const request: CloudHttpRequest = { method: 'GET', headers: auth(key), idempotent: true }
-    const body = await client.fetchOk(key, url, request, signal)
+    const body = await client.fetchOk(url, request, signal)
     if (fal) return parseBody(config.id, falStatus, body).status === 'COMPLETED' ? { imageUrl: undefined } : 'pending'
     const parsed = parseBody(config.id, directPoll, body)
     if (DIRECT_MODERATED.includes(parsed.status)) throw providerRefusal(config.id)
@@ -264,28 +279,38 @@ export function createBflProvider(config: Config, deps: CloudDeps): ImageProvide
   }
 
   const finish = async (key: string, handles: Handles, signal: AbortSignal): Promise<string> => {
-    for (let attempt = 0; attempt < maxPolls; attempt += 1) {
-      const state = await poll(key, handles.statusUrl, signal)
-      if (state !== 'pending') {
-        if (state.imageUrl !== undefined) return state.imageUrl
-        if (handles.resultUrl === undefined) throw failed('finished the job without an image URL.')
-        const result = parseBody(config.id, falResult, await client.fetchOk(key, handles.resultUrl, { method: 'GET', headers: auth(key), idempotent: true }, signal))
-        const [first] = result.images
-        if (first === undefined) throw failed('finished the job without an image.')
-        return first.url
+    const deadline = new AbortController()
+    const timer = setTimeout(() => {
+      deadline.abort(failed(`did not finish the job within ${config.pollTimeoutMs} ms.`))
+    }, config.pollTimeoutMs)
+    const polling = AbortSignal.any([signal, deadline.signal])
+    try {
+      for (;;) {
+        const state = await poll(key, handles.statusUrl, polling)
+        if (state !== 'pending') {
+          if (state.imageUrl !== undefined) return state.imageUrl
+          if (handles.resultUrl === undefined) throw failed('finished the job without an image URL.')
+          const result = parseBody(config.id, falResult, await client.fetchOk(handles.resultUrl, { method: 'GET', headers: auth(key), idempotent: true }, polling))
+          const [first] = result.images
+          if (first === undefined) throw failed('finished the job without an image.')
+          return first.url
+        }
+        await deps.sleep(config.pollIntervalMs, polling)
       }
-      await deps.sleep(config.pollIntervalMs, signal)
+    } finally {
+      clearTimeout(timer)
     }
-    throw failed(`did not finish the job within ${config.pollTimeoutMs} ms.`)
   }
 
   const run = async (job: Job, signal: AbortSignal): Promise<ProviderImageOutput> => {
     const key = await client.key()
     const imageUrl = await finish(key, await submit(key, job, signal), signal)
-    const url = new URL(imageUrl)
-    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLoopbackHost(url.hostname))) throw failed('returned a result URL that is not https.')
-    // The signed result URL goes to a different host than the API: it never receives the credential.
-    const bytes = await client.fetchOk(key, imageUrl, { method: 'GET', headers: {}, idempotent: true }, signal)
+    const url = parseProviderUrl(imageUrl)
+    const deliveryHost = fal ? FAL_DELIVERY_HOST : DIRECT_DELIVERY_HOST
+    if (url === undefined || !defaultHttpsPort(url) || !deliveryHost.test(url.hostname)) {
+      throw failed('returned an image URL outside its trusted delivery hosts.')
+    }
+    const bytes = await client.fetchOk(url.href, { method: 'GET', headers: {}, idempotent: true }, signal)
     return { bytes, mediaType: sniffImageType(config.id, bytes) }
   }
 

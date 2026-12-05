@@ -54,7 +54,7 @@ Every adapter takes these settings. Unknown keys, an unknown model and out-of-ra
 | `models` | all of the catalog | Model ids offered. The first enabled model that serves an operation is its default. |
 | `priceMicros` | `{}` | Price override in millionths of a US dollar per model id: per image, or per 1000 speech characters. |
 | `timeoutMs` | 120000 | Longest wait for one HTTP request, 1000 to 600000. |
-| `maxRetries` | 2 | Retries of a rate-limit or unavailable answer, 0 to 5. |
+| `maxRetries` | 2 | Retries for repeatable requests, 0 to 5. |
 | `retryDelayMs` | 1000 | Delay before the first retry; each later retry doubles it. Up to 60000. |
 | `maxResponseBytes` | 33554432 | Largest response body, in bytes. |
 
@@ -64,7 +64,7 @@ The plugins need `media` and `credentials`.
 
 ### Credentials
 
-Each call resolves `apiKeyRef` through `ctx.credentials.resolve()`, so a rotated key applies to the next call without a restart. A missing key fails the call with `MEDIA_PROVIDER_NOT_CONFIGURED` before any request. The key goes only into the request header of the provider's own API host. Error messages, logs and recorded fixtures never contain it, and error text that a provider returns is scrubbed of the key and cut to 200 characters.
+Each call resolves `apiKeyRef` through `ctx.credentials.resolve()`, so a rotated key applies to the next call without a restart. A missing key fails with `MEDIA_PROVIDER_NOT_CONFIGURED` before any request. Requests send the key in an API header and reject redirects.
 
 ### Failures
 
@@ -72,20 +72,20 @@ Each call resolves `apiKeyRef` through `ctx.credentials.resolve()`, so a rotated
 |---|---|
 | Provider content policy blocks the request | `MEDIA_PROVIDER_REFUSED`, reason `provider` |
 | Missing key, or HTTP 401 or 403 | `MEDIA_PROVIDER_NOT_CONFIGURED`; the message names the credential reference |
-| HTTP 400, 413 or 422 | `MEDIA_INVALID_REQUEST` with the scrubbed provider message |
+| HTTP 400, 413 or 422 | `MEDIA_INVALID_REQUEST` with the HTTP status and a prompt to check the requested settings |
 | A mask the model cannot use, or a fill model without a mask | `MEDIA_UNSUPPORTED` or `MEDIA_INVALID_REQUEST`, before any request |
-| Rate limit after the retries, other HTTP errors, timeout, network failure, oversized or unreadable response, a job that does not finish | `MEDIA_PROVIDER_FAILED` |
+| Rate limit, redirect, other HTTP error, timeout, network failure, oversized or unreadable response, a job that does not finish | `MEDIA_PROVIDER_FAILED` |
 
 Cancelling the call aborts the request in flight, a retry delay or a poll delay, and rejects with the abort reason.
 
 ### Recorded tests
 
-The tests replay documented provider responses through an injected `fetch`. They make no network call and hold no key. The real-API suites `tests/*.e2e.ts` skip unless `CANTILUNE_MEDIA_CLOUD_E2E=1` is set and the provider's key is in the environment; they spend money.
+Recorded exchanges replace provider HTTP responses. The built Loader smoke boots a test-only `cordis.yml` and runs `image_generate` through each published adapter. The paid adapter suites use `CANTILUNE_MEDIA_CLOUD_E2E=1` and the provider key. The Lead controls those runs under D1 and D9.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-**Transport.** `CloudHttp` sends one request under an own timer and the caller's signal, reads the body with a size limit, and retries only what cannot bill twice: HTTP 429 and 503 for every request, and any server error or network failure for repeatable requests (status polls and downloads). A timeout is never retried, because the provider may still be working. `CloudClient` adds the credential read and the mapping of non-2xx answers through `httpFailure`.
+**Transport.** Each request has a configured timeout and response-size limit. Fetch cancels an oversized body when its declared length or received bytes exceed that limit. Status polls and downloads retry network failures and HTTP 429, 500, 502, 503 and 504. A billable submission or a timed-out request makes one attempt.
 
 **Wire parsing.** Each adapter parses provider JSON with a schema and treats the bytes of every image as untrusted: the media type comes from the file signature, not from a header or field.
 
@@ -93,7 +93,7 @@ The tests replay documented provider responses through an injected `fetch`. They
 
 **Batches.** OpenAI returns up to 10 images per request and Imagen up to 4; larger counts become several requests. Gemini and BFL make one request per image.
 
-**BFL jobs.** A job is submitted, polled every `pollIntervalMs` for at most `pollTimeoutMs`, and its signed result URL is downloaded without the key. The status and result URLs must share the origin of `baseUrl`, so the key cannot be sent to another host. Through fal the job is submitted to the queue, polled at its status URL and read at its response URL.
+**BFL jobs.** After submission, `pollTimeoutMs` bounds polling, retries, and retrieval of the result record. Poll and result-record requests stay on the configured origin, with official BFL API origins also eligible when using an official direct endpoint. Signed image downloads use HTTPS on the standard port and the route’s delivery hostnames (`delivery[-region].bfl.ai` or `fal.media` and its subdomains). The download carries no API key.
 
 **Prices.** Prices in the catalogs are estimates of the providers' list prices. Billing is per unit as the media service defines it; set `priceMicros` when the real price differs, for example for another `imageQuality`.
 
@@ -111,7 +111,7 @@ The tests replay documented provider responses through an injected `fetch`. They
 
 #### What the model sees
 
-The providers register no prompt text or tool schemas. The `image_generate`, `image_edit` and `speech_synthesize` tools of the media package keep their names and schemas. A failure reaches the model as that tool's error; its message names the provider and what to change and never a credential value.
+The providers register no prompt text or tool schemas. The media package supplies `image_generate`, `image_edit` and `speech_synthesize`. Tool errors use adapter-authored messages. Provider diagnostics only classify policy refusals.
 
 #### Token effect
 
@@ -128,7 +128,7 @@ This package appends or modifies no model-visible messages, so an existing promp
 - **No upscaling.** None of the three adapters declares `upscale`. A provider for it ships separately.
 - **Fixtures are documented wire formats.** The recorded exchanges follow each provider's public API reference; they were not captured from live calls, which need paid keys. The real-API suites check the live formats once the Lead enables them.
 - **Prices are estimates.** Providers bill by quality, resolution and tokens; the media service bills a flat price per image or per 1000 characters.
-- **Retries are conservative.** A server error on a submit is not retried, so a transient 500 fails the call. `Retry-After` headers are not read.
+- **Backoff.** Repeatable requests use the configured exponential delay. The adapters ignore `Retry-After` headers.
 - **Google edits take no mask.** `gemini-2.5-flash-image` follows instructions only; a mask fails with `MEDIA_UNSUPPORTED`. The model declares PNG output and the adapter keeps whatever image bytes Gemini returns.
 - **BFL edits choose a model.** `flux-kontext-pro` edits by instruction and `flux-pro-1.0-fill` edits inside a mask; the default edit model is Kontext, and `models.editImage` of the media config selects the other.
 - **No gateway mode.** The adapters run on the Host and read `ctx.credentials`. Pointing `baseUrl` at an environment credential gateway is not supported.

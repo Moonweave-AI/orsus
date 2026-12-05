@@ -52,7 +52,7 @@ Web 客户端把两张及以上的生成图像显示为网格。`@moonweaveai/ds
 
 ## 托管适配器
 
-[`@moonweaveai/dsh-experimental-media-cloud`](../../packages/experimental/media-cloud/README.zh.md) 注册提供方 `openai`、`google` 和 `bfl`（直连或经由 fal），每个都是各自子路径下的插件。适配器在每次调用开始时从 `ctx.credentials` 读取其 API 密钥，且只把它发往自己的 API 主机。它在配置的超时、重试和响应大小限制下运行，只重试不会重复计费的请求。它把提供方应答映射为 `MediaError`：内容策略拦截映射为 `MEDIA_PROVIDER_REFUSED`（原因 `provider`），缺少或被拒绝的密钥映射为 `MEDIA_PROVIDER_NOT_CONFIGURED`，被拒绝的请求映射为 `MEDIA_INVALID_REQUEST`，其余失败映射为 `MEDIA_PROVIDER_FAILED`。
+[`@moonweaveai/dsh-experimental-media-cloud`](../../packages/experimental/media-cloud/README.zh.md) 注册提供方 `openai`、`google` 和 `bfl`（直连或经由 fal），每个都是各自子路径下的插件。适配器从 `ctx.credentials` 读取密钥，并把提供方失败归类为 `MediaError`，使用适配器编写的消息。请求与凭据规则见包参考。
 
 ## 错误码
 

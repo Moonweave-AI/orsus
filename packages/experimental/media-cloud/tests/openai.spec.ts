@@ -176,10 +176,12 @@ describe('error mapping', () => {
     env.done()
   })
 
-  it('maps an invalid request and redacts a key echoed by the provider', async () => {
-    const env = harness([], BASE, { fetch: () => Promise.resolve(jsonResponse(400, { error: { message: `bad size for ${TEST_KEY}`, code: null } })) })
-    const error = await createOpenAiProvider(settings(), env.deps).generateImage(generate, NEVER).catch((caught: unknown) => caught)
-    expect(error).toMatchObject({ code: 'MEDIA_INVALID_REQUEST', message: 'openai rejected the request (HTTP 400): bad size for [redacted]' })
+  it('keeps gateway diagnostics out of the model-visible error', async () => {
+    const message = `Could not read /Users/test/private.png; cookie=session-canary; https://example.test/image?signature=signed-canary; key ${TEST_KEY}`
+    const env = harness([], BASE, { fetch: () => Promise.resolve(jsonResponse(400, { error: { message, code: null } })) })
+    await expect(createOpenAiProvider(settings(), env.deps).generateImage(generate, NEVER)).rejects.toMatchObject({
+      code: 'MEDIA_INVALID_REQUEST', message: 'openai rejected the request (HTTP 400). Check the requested media settings.',
+    })
   })
 
   it('maps an error body that is not the provider format to a bare status failure', async () => {
@@ -189,20 +191,13 @@ describe('error mapping', () => {
     })
   })
 
-  it('retries a rate limit with doubling delays and then succeeds', async () => {
-    const answers = [jsonResponse(429, { error: { message: 'slow down' } }), jsonResponse(503, {}), jsonResponse(200, { data: [{ b64_json: Buffer.from(png.bytes).toString('base64') }] })]
-    const env = harness([], BASE, { fetch: () => Promise.resolve(answers.shift() as Response) })
-    const result = await createOpenAiProvider(settings(), env.deps).generateImage(generate, NEVER)
-    expect(result.outputs).toHaveLength(1)
-    expect(env.sleeps).toEqual([10, 20])
-  })
-
-  it('reports rate limiting after the retries are spent', async () => {
-    const env = harness([], BASE, { fetch: () => Promise.resolve(jsonResponse(429, {})) })
-    await expect(createOpenAiProvider(settings({ maxRetries: 1 }), env.deps).generateImage(generate, NEVER)).rejects.toMatchObject({
-      code: 'MEDIA_PROVIDER_FAILED', message: 'openai is rate limiting requests (HTTP 429). Try again later.',
+  it.each([429, 503])('reports HTTP %i without submitting another generation', async (status) => {
+    const env = harness([], BASE, { fetch: () => Promise.resolve(jsonResponse(status, {})) })
+    await expect(createOpenAiProvider(settings(), env.deps).generateImage(generate, NEVER)).rejects.toMatchObject({
+      code: 'MEDIA_PROVIDER_FAILED', message: expect.stringContaining(`HTTP ${status}`) as string,
     })
-    expect(env.sleeps).toEqual([10])
+    expect(env.calls).toHaveLength(1)
+    expect(env.sleeps).toEqual([])
   })
 
   it.each([

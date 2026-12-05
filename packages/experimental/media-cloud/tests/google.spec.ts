@@ -144,6 +144,17 @@ describe('Gemini images', () => {
     await expect(createGoogleProvider(settings(), env.deps).generateImage(gemini, NEVER)).rejects.toMatchObject({ code: 'MEDIA_PROVIDER_REFUSED' })
   })
 
+  it.each(['prompt block', 'safety finish'])('refuses a %s even with inline image bytes', async (blocked) => {
+    const parts = [{ inlineData: { mimeType: 'image/png', data: Buffer.from(png.bytes).toString('base64') } }]
+    const response = blocked === 'prompt block'
+      ? { ...candidate(parts), promptFeedback: { blockReason: 'SAFETY' } }
+      : candidate(parts, 'IMAGE_SAFETY')
+    const env = harness([], BASE, { fetch: () => Promise.resolve(jsonResponse(200, response)) })
+    await expect(createGoogleProvider(settings(), env.deps).generateImage(gemini, NEVER)).rejects.toMatchObject({
+      code: 'MEDIA_PROVIDER_REFUSED', reason: 'provider',
+    })
+  })
+
   it.each([
     ['text only', jsonResponse(200, candidate([{ text: 'I cannot draw that.' }])), 'returned no image'],
     ['no candidates', jsonResponse(200, {}), 'returned no image'],
@@ -198,7 +209,7 @@ describe('errors, credentials and cancellation', () => {
   it('maps other invalid requests with the provider message', async () => {
     const env = harness([], BASE, { fetch: () => Promise.resolve(jsonResponse(400, { error: { message: 'aspect ratio unsupported' } })) })
     await expect(createGoogleProvider(settings(), env.deps).generateImage(imagen, NEVER)).rejects.toMatchObject({
-      code: 'MEDIA_INVALID_REQUEST', message: 'google rejected the request (HTTP 400): aspect ratio unsupported',
+      code: 'MEDIA_INVALID_REQUEST', message: 'google rejected the request (HTTP 400). Check the requested media settings.',
     })
   })
 

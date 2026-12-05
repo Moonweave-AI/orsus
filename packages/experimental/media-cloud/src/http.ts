@@ -42,14 +42,8 @@ export interface CloudHttpResponse {
   readonly body: Uint8Array
 }
 
-/** Statuses whose request the provider rejected before doing any work, so retrying cannot bill twice. */
-const SAFE_RETRY_STATUSES: readonly number[] = [429, 503]
-
 /** Statuses a repeatable request retries. */
 const IDEMPOTENT_RETRY_STATUSES: readonly number[] = [429, 500, 502, 503, 504]
-
-/** Longest provider text copied into an error message. */
-const DETAIL_LIMIT = 200
 
 function abortError(signal: AbortSignal): Error {
   const reason: unknown = signal.reason
@@ -80,34 +74,11 @@ export function timerSleep(ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
-/**
- * Remove secrets and control characters from provider text and cut it to a short length.
- * @param text - provider text, possibly echoing a credential.
- * @param secrets - credential values to blank out.
- * @returns text that is safe to place in an error message.
- */
-export function sanitizeDetail(text: string, secrets: readonly string[]): string {
-  let clean = text
-  for (const secret of secrets) if (secret.length > 0) clean = clean.split(secret).join('[redacted]')
-  clean = clean.replace(/[\u0000-\u001f\u007f]+/gu, ' ').trim()
-  return clean.length > DETAIL_LIMIT ? `${clean.slice(0, DETAIL_LIMIT)}...` : clean
-}
-
-/** What an adapter learned from an error response. */
-export interface FailureDetail {
-  /** Provider message, if the body had one. */
-  readonly message?: string | undefined
-  /** The provider refused the request under its content policy. */
-  readonly refused: boolean
-}
-
 /** Who is calling, for messages that never carry a credential. */
 export interface FailureContext {
   readonly provider: string
   /** Credential reference name; a name, never a value. */
   readonly credentialRef: string
-  /** Credential values to blank out of provider text. */
-  readonly secrets: readonly string[]
 }
 
 /**
@@ -121,25 +92,23 @@ export function providerRefusal(provider: string): MediaError {
 
 /**
  * Map a failed HTTP answer to a media error.
- * @param context - provider id, credential reference and secret values.
+ * @param context - provider id and credential reference.
  * @param status - HTTP status.
- * @param detail - what the adapter read from the body.
+ * @param refused - whether the adapter recognized a provider policy refusal.
  * @returns `MEDIA_PROVIDER_REFUSED` for a content-policy refusal, `MEDIA_PROVIDER_NOT_CONFIGURED` when the credential is
  *   rejected, `MEDIA_INVALID_REQUEST` for a rejected request, and `MEDIA_PROVIDER_FAILED` otherwise.
  */
-export function httpFailure(context: FailureContext, status: number, detail: FailureDetail): MediaError {
+export function httpFailure(context: FailureContext, status: number, refused: boolean): MediaError {
   const { provider } = context
-  if (detail.refused) return providerRefusal(provider)
+  if (refused) return providerRefusal(provider)
   if (status === 401 || status === 403) {
     return new MediaError('MEDIA_PROVIDER_NOT_CONFIGURED', `${provider} rejected the credential (HTTP ${status}). Check the key stored under ${context.credentialRef}.`)
   }
-  const text = detail.message === undefined ? '' : sanitizeDetail(detail.message, context.secrets)
-  const suffix = text.length === 0 ? '' : `: ${text}`
   if (status === 400 || status === 413 || status === 422) {
-    return new MediaError('MEDIA_INVALID_REQUEST', `${provider} rejected the request (HTTP ${status})${suffix}`)
+    return new MediaError('MEDIA_INVALID_REQUEST', `${provider} rejected the request (HTTP ${status}). Check the requested media settings.`)
   }
   if (status === 429) return new MediaError('MEDIA_PROVIDER_FAILED', `${provider} is rate limiting requests (HTTP 429). Try again later.`)
-  return new MediaError('MEDIA_PROVIDER_FAILED', `${provider} failed to complete the request (HTTP ${status})${suffix}`)
+  return new MediaError('MEDIA_PROVIDER_FAILED', `${provider} failed to complete the request (HTTP ${status})`)
 }
 
 /**
@@ -236,7 +205,7 @@ export function batches(count: number, size: number): number[] {
   return Array.from({ length: Math.ceil(count / size) }, (_unused, index) => Math.min(size, count - index * size))
 }
 
-type Attempt = { readonly kind: 'response'; readonly response: CloudHttpResponse } | { readonly kind: 'network'; readonly name: string }
+type Attempt = { readonly kind: 'response'; readonly response: CloudHttpResponse } | { readonly kind: 'network' }
 
 /** Sends HTTP requests for one provider under its {@link TransportConfig}. */
 export class CloudHttp {
@@ -252,49 +221,57 @@ export class CloudHttp {
   ) {}
 
   /**
-   * Send one request, retrying a rate-limited or unavailable answer.
+   * Send a request without following redirects. Only repeatable requests are retried.
    * @param url - absolute URL.
    * @param request - method, headers, body and repeatability.
    * @param signal - caller cancellation.
-   * @returns the final status and body, whatever the status.
-   * @throws MediaError `MEDIA_PROVIDER_FAILED` on a timeout, a network failure that is not retried, or an oversized body.
+   * @returns the final non-redirect status and body.
+   * @throws MediaError `MEDIA_PROVIDER_FAILED` on a redirect, timeout, terminal network failure, or oversized body.
    * @throws the signal's reason when the caller cancels.
    */
   async send(url: string, request: CloudHttpRequest, signal: AbortSignal): Promise<CloudHttpResponse> {
     for (let attempt = 0; ; attempt += 1) {
       const outcome = await this.attempt(url, request, signal)
-      const retryable = outcome.kind === 'network'
-        ? request.idempotent === true
-        : (request.idempotent === true ? IDEMPOTENT_RETRY_STATUSES : SAFE_RETRY_STATUSES).includes(outcome.response.status)
+      const retryable = request.idempotent === true
+        && (outcome.kind === 'network' || IDEMPOTENT_RETRY_STATUSES.includes(outcome.response.status))
       if (retryable && attempt < this.settings.maxRetries) {
         await this.deps.sleep(this.settings.retryDelayMs * 2 ** attempt, signal)
         continue
       }
       if (outcome.kind === 'network') {
-        throw new MediaError('MEDIA_PROVIDER_FAILED', `${this.provider} could not be reached (${outcome.name}).`)
+        throw new MediaError('MEDIA_PROVIDER_FAILED', `${this.provider} could not be reached.`)
       }
       return outcome.response
     }
   }
 
   private async attempt(url: string, request: CloudHttpRequest, signal: AbortSignal): Promise<Attempt> {
+    signal.throwIfAborted()
     const timeout = new AbortController()
     const timer = setTimeout(() => { timeout.abort() }, this.settings.timeoutMs)
     try {
       const response = await this.deps.fetch(url, {
         method: request.method,
         headers: request.headers,
+        redirect: 'manual',
         ...request.body === undefined ? {} : { body: request.body },
         signal: AbortSignal.any([signal, timeout.signal]),
       })
-      return { kind: 'response', response: { status: response.status, body: await this.read(response) } }
+      if (response.status >= 300 && response.status < 400) {
+        discardBody(response.body)
+        throw new MediaError('MEDIA_PROVIDER_FAILED', `${this.provider} returned an HTTP redirect (${response.status}). Check the provider endpoint.`)
+      }
+      const body = await this.read(response)
+      signal.throwIfAborted()
+      timeout.signal.throwIfAborted()
+      return { kind: 'response', response: { status: response.status, body } }
     } catch (error) {
       signal.throwIfAborted()
       if (isMediaError(error)) throw error
       if (timeout.signal.aborted) {
         throw new MediaError('MEDIA_PROVIDER_FAILED', `${this.provider} did not answer within ${this.settings.timeoutMs} ms.`)
       }
-      return { kind: 'network', name: error instanceof Error ? error.name : 'Error' }
+      return { kind: 'network' }
     } finally {
       clearTimeout(timer)
     }
@@ -303,7 +280,10 @@ export class CloudHttp {
   private async read(response: Response): Promise<Uint8Array> {
     const limit = this.settings.maxResponseBytes
     const tooLarge = (): MediaError => new MediaError('MEDIA_PROVIDER_FAILED', `${this.provider} sent a response larger than ${limit} bytes.`)
-    if (Number(response.headers.get('content-length')) > limit) throw tooLarge()
+    if (Number(response.headers.get('content-length')) > limit) {
+      discardBody(response.body)
+      throw tooLarge()
+    }
     if (response.body === null) return new Uint8Array(0)
     const reader = response.body.getReader()
     const chunks: Uint8Array[] = []
@@ -313,7 +293,7 @@ export class CloudHttp {
       if (done) break
       total += value.byteLength
       if (total > limit) {
-        await reader.cancel()
+        discardBody(reader)
         throw tooLarge()
       }
       chunks.push(value)
@@ -322,8 +302,14 @@ export class CloudHttp {
   }
 }
 
-/** Reads what a provider's error body says. */
-export type ErrorReader = (body: Uint8Array) => FailureDetail
+function discardBody(body: ReadableStream | ReadableStreamDefaultReader | null): void {
+  void body?.cancel().catch((_error: unknown) => {
+    // A cancellation failure must not mask the error that abandoned the response.
+  })
+}
+
+/** Classifies a provider error body as a content-policy refusal or another failure. */
+export type ErrorReader = (body: Uint8Array) => boolean
 
 /** Everything one provider adds around {@link CloudHttp}: its credential and its error format. */
 export class CloudClient {
@@ -357,17 +343,16 @@ export class CloudClient {
 
   /**
    * Send a request and require a 2xx answer.
-   * @param key - credential value from {@link key}, blanked out of any error text.
    * @param url - absolute URL.
    * @param request - method, headers, body and repeatability.
    * @param signal - caller cancellation.
    * @returns the response body.
    * @throws MediaError mapped by {@link httpFailure} for a non-2xx answer.
    */
-  async fetchOk(key: string, url: string, request: CloudHttpRequest, signal: AbortSignal): Promise<Uint8Array> {
+  async fetchOk(url: string, request: CloudHttpRequest, signal: AbortSignal): Promise<Uint8Array> {
     const response = await this.http.send(url, request, signal)
     if (response.status >= 200 && response.status < 300) return response.body
-    const context = { provider: this.provider, credentialRef: this.credentialRef, secrets: [key] }
+    const context = { provider: this.provider, credentialRef: this.credentialRef }
     throw httpFailure(context, response.status, this.readError(response.body))
   }
 }
