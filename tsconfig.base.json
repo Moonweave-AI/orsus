@@ -531,6 +531,8 @@
       "@moonweaveai/dsh-experimental-pack-design/suite": ["./packages/experimental/pack-design/src/suite.ts"],
       "@moonweaveai/dsh-experimental-pack-build": ["./packages/experimental/pack-build/src"],
       "@moonweaveai/dsh-experimental-pack-build/suite": ["./packages/experimental/pack-build/src/suite.ts"],
+      "@moonweaveai/dsh-experimental-pack-algorithms": ["./packages/experimental/pack-algorithms/src"],
+      "@moonweaveai/dsh-experimental-pack-algorithms/suite": ["./packages/experimental/pack-algorithms/src/suite.ts"],
       "@moonweaveai/dsh-util-crypto": ["./packages/util/crypto/src"],
       "@moonweaveai/dsh-util-values": ["./packages/util/values/src"],
       "@moonweaveai/dsh-util-code-language": ["./packages/util/code-language/src"],

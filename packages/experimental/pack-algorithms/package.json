@@ -1,0 +1,83 @@
+{
+  "name": "@moonweaveai/dsh-experimental-pack-algorithms",
+  "description": "Domain pack algorithms: C++23 and Rust counter-measured optimization, differential oracles and property tests for evolve and verify, complexity plot specs for render, SAT/SMT/MIP solver helpers, skills, templates, and evaluation suite",
+  "version": "0.2.1-rc.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/experimental/pack-algorithms"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./suite": {
+      "types": "./lib/types/suite.d.ts",
+      "default": "./lib/suite.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/suite.js",
+    "cordis.patch.yml",
+    "eval",
+    "image",
+    "pixi.toml",
+    "skills",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~",
+    "zod": "4.4.3"
+  },
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-experimental-bench": "workspace:*",
+    "@moonweaveai/dsh-experimental-evolve": "workspace:*",
+    "@moonweaveai/dsh-experimental-render": "workspace:*",
+    "@moonweaveai/dsh-experimental-verify": "workspace:*",
+    "@moonweaveai/dsh-skill": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@moonweaveai/dsh-experimental-bench": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-experimental-evolve": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-experimental-render": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-experimental-verify": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-skill": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-experimental-bench": "workspace:*",
+    "@moonweaveai/dsh-experimental-evidence": "workspace:*",
+    "@moonweaveai/dsh-experimental-evolve": "workspace:*",
+    "@moonweaveai/dsh-experimental-render": "workspace:*",
+    "@moonweaveai/dsh-experimental-verify": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/dsh-util-time": "workspace:*",
+    "tsdown": "^0.15.0",
+    "typescript": "^5.8.2"
+  }
+}

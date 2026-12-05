@@ -666,6 +666,7 @@
     { "path": "./packages/experimental/pack-systems" },
     { "path": "./packages/experimental/pack-hardware" },
     { "path": "./packages/experimental/pack-design" },
-    { "path": "./packages/experimental/pack-build" }
+    { "path": "./packages/experimental/pack-build" },
+    { "path": "./packages/experimental/pack-algorithms" }
   ]
 }
