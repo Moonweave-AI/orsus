@@ -20,18 +20,18 @@
     },
     {
       "name": "env-gui",
-      "ref": "cantilune/env-gui@sha256:be0d1d9ad3841c2e3ad807581354e102a36bb264552daeb887f75194deb27f69",
+      "ref": "cantilune/env-gui@sha256:bf2857d6b9ba592bbaf94aba2daee2e5a091a4fe0cf259145e3c8608b959575f",
       "version": "0.1.0",
       "platforms": {
         "linux/arm64": {
-          "digest": "sha256:be0d1d9ad3841c2e3ad807581354e102a36bb264552daeb887f75194deb27f69",
+          "digest": "sha256:bf2857d6b9ba592bbaf94aba2daee2e5a091a4fe0cf259145e3c8608b959575f",
           "sbom": {
             "path": "sbom/env-gui/linux-arm64.spdx.json",
-            "sha256": "15699e46f7fdeae81fabb0d845bd9f2d36f67339469e80c52bee18081a2f749f"
+            "sha256": "83014ef932c1f5219df219df006d815cfe29178334b3a0115c8853d331c38462"
           }
         }
       },
-      "recipeDigest": "c07e22f865ca94f0f89c5a6158de1e0bf80200fe6eff8ab12da3fd198087e2dc",
+      "recipeDigest": "753e106ce02507dbd59ad634f04e09ea482f81b4df53e3df41993e6099e4485f",
       "buildDate": "2026-12-01T00:00:00.000Z",
       "lazyServices": [
         {
