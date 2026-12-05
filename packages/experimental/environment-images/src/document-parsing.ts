@@ -96,7 +96,9 @@ function parseJson(text: string, what: string): unknown {
   try {
     return JSON.parse(text)
   } catch (error) {
-    throw invalid(`${what} is not JSON: ${error instanceof Error ? error.name : 'parse failure'}`)
+    // JSON.parse throws only SyntaxError, whose message echoes the document text and so stays out of the report.
+    void error
+    throw invalid(`${what} is not JSON`)
   }
 }
 

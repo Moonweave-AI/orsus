@@ -69,7 +69,7 @@ async function boot(config: Images.ConfigInput = {}): Promise<Booted> {
         name,
         description: 'A document-parsing stand-in.',
         parameters: {},
-        output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+        output: { schema: { type: 'string' }, render: (_args, value) => (value === '' ? [] : [{ type: 'text', text: value }]) },
         execute: () => Promise.resolve(replies.get(name)!()),
       }))
       return ctx.tools.execute({ signal: new AbortController().signal, callId: ToolCallId(`call-${++calls}`), name, arguments: {} })
@@ -122,6 +122,17 @@ describe('document evidence hook', () => {
     expect(fields.tool).toBe(TOOL)
     expect(JSON.stringify(warn.mock.calls)).not.toContain('/workspace')
     expect(JSON.stringify(warn.mock.calls)).not.toContain('passwd')
+  })
+
+  it('logs a result without a text block and a ledger refusal that is not an Error', async () => {
+    const { evidence, call, warn } = await boot()
+    await call(TOOL, () => '')
+    await vi.waitFor(() => { expect(warn).toHaveBeenCalledTimes(1) })
+    expect(warn.mock.calls[0]?.[1]).toEqual({ tool: TOOL, failure: 'TypeError' })
+    vi.spyOn(evidence, 'addSource').mockRejectedValueOnce('refused')
+    await call(TOOL, () => parsed())
+    await vi.waitFor(() => { expect(warn).toHaveBeenCalledTimes(2) })
+    expect(warn.mock.calls[1]?.[1]).toEqual({ tool: TOOL, failure: 'failure' })
   })
 
   it('listens to the configured server name', async () => {

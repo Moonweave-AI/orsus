@@ -8,8 +8,9 @@ import type { ToolExecutionResult } from '@moonweaveai/dsh-tools'
 import { parseParsedDocument, recordParsedDocument, type DocumentParsingSettings } from './document-parsing.ts'
 
 function resultText(result: Readonly<ToolExecutionResult>): string | undefined {
-  const block = result.content.find(candidate => candidate.type === 'text')
-  return block?.type === 'text' ? block.text : undefined
+  type Block = Readonly<ToolExecutionResult>['content'][number]
+  const block = result.content.find((candidate): candidate is Extract<Block, { type: 'text' }> => candidate.type === 'text')
+  return block?.text
 }
 
 function failureName(error: unknown): string {
