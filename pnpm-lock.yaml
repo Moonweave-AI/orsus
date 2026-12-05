@@ -8949,6 +8949,9 @@ importers:
       '@moonweaveai/dsh-util-time':
         specifier: workspace:*
         version: link:../../util/time
+      '@moonweaveai/dsh-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -8959,24 +8962,63 @@ importers:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-agent':
+        specifier: workspace:*
+        version: link:../../core/agent
       '@moonweaveai/dsh-agent-loop-testkit':
         specifier: workspace:*
         version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/dsh-agent-preset-registry':
+        specifier: workspace:*
+        version: link:../../preset/agent-preset-registry
+      '@moonweaveai/dsh-app-boot':
+        specifier: workspace:*
+        version: link:../../boot/app-boot
+      '@moonweaveai/dsh-experimental-autonomy':
+        specifier: workspace:*
+        version: link:../autonomy
       '@moonweaveai/dsh-experimental-bench':
         specifier: workspace:*
         version: link:../bench
+      '@moonweaveai/dsh-experimental-environment':
+        specifier: workspace:*
+        version: link:../environment
       '@moonweaveai/dsh-experimental-environment-images':
         specifier: workspace:*
         version: link:../environment-images
+      '@moonweaveai/dsh-experimental-human-inbox':
+        specifier: workspace:*
+        version: link:../human-inbox
+      '@moonweaveai/dsh-hmr':
+        specifier: workspace:*
+        version: link:../../boot/hmr
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
+      '@moonweaveai/dsh-plugin-manager':
+        specifier: workspace:*
+        version: link:../../boot/plugin-manager
       '@moonweaveai/dsh-plugin-market':
         specifier: workspace:*
         version: link:../../boot/plugin-market
+      '@moonweaveai/dsh-scope':
+        specifier: workspace:*
+        version: link:../../core/scope
+      '@moonweaveai/dsh-session':
+        specifier: workspace:*
+        version: link:../../core/session
       '@moonweaveai/dsh-skill':
         specifier: workspace:*
         version: link:../../skill/skill
+      '@moonweaveai/dsh-system-prompt':
+        specifier: workspace:*
+        version: link:../../core/system-prompt
+      '@moonweaveai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
+      '@moonweaveai/dsh-user-approval':
+        specifier: workspace:*
+        version: link:../../interaction/user-approval
       tsdown:
         specifier: ^0.15.0
         version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)
