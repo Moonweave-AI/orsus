@@ -1,0 +1,10 @@
+version: 1
+scenario: bench-rubric-judge
+profile: headless
+composition: default
+recording: authored
+header:
+  class: bench-rubric-judge
+  pin: true
+  systemPromptSource: cantilune-messages-replay
+  toolSchemasSource: text-turn
