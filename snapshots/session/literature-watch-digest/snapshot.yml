@@ -1,0 +1,10 @@
+version: 1
+scenario: literature-watch-digest
+profile: headless
+composition: default
+recording: authored
+header:
+  class: literature-watch-digest
+  pin: true
+  systemPromptSource: cantilune-messages-replay
+  toolSchemasSource: text-turn
