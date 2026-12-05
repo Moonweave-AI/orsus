@@ -468,6 +468,7 @@
       "@moonweaveai/dsh-experimental-scholar/zotero": ["./packages/experimental/scholar/src/zotero.ts"],
       "@moonweaveai/dsh-experimental-scholar/literature": ["./packages/experimental/scholar/src/literature.ts"],
       "@moonweaveai/dsh-experimental-verify": ["./packages/experimental/verify/src"],
+      "@moonweaveai/dsh-experimental-evolve": ["./packages/experimental/evolve/src"],
       "@moonweaveai/dsh-experimental-bench": ["./packages/experimental/bench/src"],
       "@moonweaveai/dsh-experimental-media": ["./packages/experimental/media/src"],
       "@moonweaveai/dsh-experimental-media/replay": ["./packages/experimental/media/src/replay.ts"],
