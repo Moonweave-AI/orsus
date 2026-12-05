@@ -1,5 +1,5 @@
 ---
-description: "环境镜像：env-core、env-gui、env-gpu 的多架构配方、按摘要固定的目录、SBOM 清单与按所有者共享的缓存方案。"
+description: "环境镜像：env-core、env-gui、env-gpu 的多架构配方，带 MCP 服务器与证据钩子的 env-docparse-* 文档解析层，按摘要固定的目录、SBOM 清单与按所有者共享的缓存方案。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-保存三个环境镜像（`cantilune/env-core`、`cantilune/env-gui`、`cantilune/env-gpu`，各含 `linux/amd64` 与 `linux/arm64`）的构建配方，记录每个已构建镜像摘要及其 Syft SBOM 的目录 `images/images.json`，以及 `ctx.environmentImages`：Docker 与 Apple container 提供方用来解析镜像的、经过校验的只读 API。目录中不带 `sha256` 摘要的引用在加载时以 `IMAGE_NOT_PINNED` 失败。
+保存三个环境镜像（`cantilune/env-core`、`cantilune/env-gui`、`cantilune/env-gpu`，各含 `linux/amd64` 与 `linux/arm64`）的构建配方，记录每个已构建镜像摘要及其 Syft SBOM 的目录 `images/images.json`，以及 `ctx.environmentImages`：Docker 与 Apple container 提供方用来解析镜像的、经过校验的只读 API。目录中不带 `sha256` 摘要的引用在加载时以 `IMAGE_NOT_PINNED` 失败。其上的四个层（`env-docparse-grobid`、`env-docparse-docling`、`env-docparse-mineru`、`env-docparse-olmocr`）通过同一个 MCP 服务器解析文档，插件把每份解析过的文档记为证据。
 
 ## 目录
 
@@ -48,6 +48,7 @@ kind: "package-reference"
 | `cache.volumeName` | `cache` | 逻辑卷名；环境服务在创建时追加所有者后缀。 |
 | `cache.mountPath` | `/cache` | 环境内的绝对挂载路径。 |
 | `cache.uvDir`、`cache.pixiDir` | `uv`、`pixi` | 挂载点下分别供 `UV_CACHE_DIR` 与 `PIXI_CACHE_DIR` 使用的不同子目录。 |
+| `documentParsing.serverName` | `docparse` | MCP 客户端插件给文档解析服务器起的名字。证据钩子监听 `mcp__<serverName>__parse_document`；名字由 1 到 32 个字母、数字、下划线或连字符组成，其他取值在加载时失败。 |
 
 未知键、相对的 `catalogPath`、带结尾斜杠的仓库前缀、空或重复的平台、格式错误的缓存位置、未固定的目录引用、缺失或被改动的 SBOM，以及缺少已配置平台的镜像，都会在加载时失败，且不注册任何内容。
 
@@ -85,6 +86,12 @@ const spec = await ctx.environments.resolve({
 
 **缓存。** `cachePlan()` 返回一个卷，以及其挂载路径下的 `UV_CACHE_DIR` 与 `PIXI_CACHE_DIR`。镜像创建归 `agent` 用户所有的 `/cache`，因此新的命名卷可写。该卷的 `scope` 为 `'owner'`：`provision()` 时环境服务在其名称后追加所有者后缀，`environment-docker` 对每个最终名称挂载一个 Engine 卷，因此同一所有者的全部环境共享缓存，不同所有者互不共享。调用方把 `cachePlan().volume` 放进请求；目前没有绑定路径自动添加它。
 
+**文档解析层。** `env-docparse-grobid`、`env-docparse-docling`、`env-docparse-mineru` 构建在 `env-gui` 之上；`env-docparse-olmocr` 构建在 `env-gpu` 之上，只列出 `linux/amd64`。它们共用构建上下文 `images/docparse/`（命名上下文 `docparse`，由 `build.sh` 传入）：零依赖的 MCP 服务器 `docparse-mcp-server.mjs` 和每个引擎一个适配器。服务器通过 stdio 以 MCP 协议 `2026-07-28` 提供一个工具 `parse_document({ path, engine? })`。它把输入复制到私有目录并对复制后的字节计算哈希，用 `--input` 与 `--output` 运行引擎适配器，检查产出布局，写入记录每个文件 SHA-256 与大小的 `manifest.json`，再原子地重命名为 `<outputRoot>/<sha256>/<engine>/`（默认 `/workspace/parsed`）：`document.md`（引擎能产出时含 `$...$` 与 `$$...$$` LaTeX 的 Markdown）、`figures/`（裁剪的图片）、`tables/table-NNNN.csv`，以及 `references.json`（参考文献与引用上下文，来自 GROBID）。每个镜像中的 `/opt/cantilune/docparse/docparse.json` 设定限制（输入大小、文件数、并发、各引擎超时），在服务器启动时校验；引擎失败返回带编码的错误，例如 `NO_TEXT_LAYER`、`ENGINE_FAILED`、`ENGINE_TIMEOUT`，适配器在布局之外写入任何内容都会使调用失败。容器运行时不获取任何内容：Python 层从带哈希固定的锁文件（`images/docparse/<engine>.requirements.lock`，由 uv 0.13.9 从 `<engine>.requirements.in` 编译：`docling==2.156.0`、`mineru[pipeline]==2.7.6`、`olmocr[gpu]==0.4.27`）安装，在构建时按固定修订下载模型，并设置 `HF_HUB_OFFLINE=1`；GROBID 层从按摘要固定的 `grobid/grobid:0.9.1-crf` 索引（`base-pins.json` 中的 `grobid-crf`）复制 GROBID 0.9.1（CRF 模型）及其 JDK。
+
+**GROBID 层。** GROBID 读取 PDF 文本层且不做 OCR，因此扫描页以 `NO_TEXT_LAYER` 失败；它不输出 LaTeX，公式在 `document.md` 中保持纯文本。其 `pdfalto` 可执行文件需要 glibc 2.38，而 `env-gui` 是 Debian bookworm（glibc 2.36）；本层把 Ubuntu 24.04 的加载器和 `pdfalto` 所链接的那几个库复制到 `/opt/grobid/compat`，并通过 `pdfalto-wrapper.sh` 启动它，所以本层不需要包管理器。GROBID 每次调用都在回环端口 `8070` 与 `8071` 上启动，堆为 2048 MiB，上传文件写在 `/tmp/grobid`（`grobid-home/tmp` 是指向它的链接，因此根文件系统保持只读），调用结束时停止。
+
+**文档证据。** `ctx.evidence` 出现后，插件挂载一个 `tools/result` 监听器。每个成功的 `mcp__<serverName>__parse_document` 结果都会调用 `ctx.evidence.addSource({ kind: 'file', locator: <输入路径>, contentHash: <sha256> })`，其中哈希是服务器对其解析的字节计算的值。账本按类型、定位符与哈希给来源编址，因此同一份文档解析两次或由两个引擎解析只算一个来源。无法通过校验的结果或账本拒绝（例如路径在 `agentPathPrefixes` 之外）只记录工具名与失败名，不改变工具结果。
+
 <a id="measured-startup-time-and-idle-memory"></a>
 ## 实测启动时间与空闲内存
 
@@ -94,11 +101,15 @@ const spec = await ctx.environments.resolve({
 |---|---|---|---|---|---|---|---|---|
 | `env-core` | `linux/arm64` | 237.8 MiB | 675.6 MiB | 714 秒 | 460 到 1356 毫秒 | 2843 到 12905 毫秒 | 2 到 84 MiB | 不适用 |
 | `env-gui` | `linux/arm64` | 903.3 MiB（比 `env-core` 多 665.5 MiB） | 2.35 GiB | 304 秒 | 498 毫秒 | 未测量：只有 `env-core` 走过辅助程序握手 | 2 到 13 MiB；三个服务全部运行时 129 到 186 MiB | 265 到 685 毫秒、189 到 363 毫秒、314 到 388 毫秒；Chromium 在稳定等待时间后仍存活 |
+| `env-docparse-grobid` | `linux/arm64` | 1.31 GiB（比 `env-gui` 多 440.6 MiB） | 3.31 GiB | 47 秒（父层已缓存） | 112 毫秒 | 未测量 | 372 MiB | 不适用 |
 | `env-core` | `linux/amd64` | 未测量：未在本机构建，Colima 虚拟机没有 amd64 仿真 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 不适用 |
 | `env-gui` | `linux/amd64` | 未测量：未在本机构建，没有 amd64 仿真 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 |
 | `env-gpu` | `linux/amd64` | 未测量：未在本机构建，没有 amd64 仿真，本机也没有 GPU | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 不适用 |
+| `env-docparse-docling`、`env-docparse-mineru`、`env-docparse-olmocr`，以及 `linux/amd64` 的 `env-docparse-grobid` | `linux/arm64`、`linux/amd64` | 未测量：未构建，见已知限制 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 |
 
 固定的摘要为 `env-core` `sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b` 与 `env-gui` `sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc`，均为 `linux/arm64`。对使用占位辅助程序文件的 `env-core` 两次冷启动 `--no-cache` 构建得到相同的镜像摘要；上述摘要包含由源码构建的真实辅助程序，各只构建了一次，其可复现性未经检查。两次运行的 SBOM 字节不同，因为 Syft 记录了创建时间，所以已提交的报告保存其中一次的哈希。`env-gpu` 有配方与基础镜像固定项，但没有报告，因此不在目录中。上文的体积、启动、空闲内存与辅助程序就绪数据，测自中继获得隧道模式之前固定的镜像；该模式只改动一个脚本（`egress-relay.mjs`，约 17 KiB），不增加镜像层。固定的摘要还包含 `env-core` 中的终端冒烟与 scholar 包文件以及 `env-gui` 中固化的 Chromium 策略；对它们未重新测量上述数据（本次重建耗时：`env-core` 445 秒，其软件包层来自构建缓存；`env-gui` 222 秒，其软件包层重新构建）。
+
+`env-docparse-grobid` 的数据来自同一台机器，日期为 2026-12-05。其固定摘要为 `sha256:daa9ca6cd5e7fda936805138175695102ca0589461bae04ce6d5625a88a06d86`（`linux/arm64`，构建一次）。该镜像压缩后共 1,409,532,268 字节、26 层，其中 `env-gui` 的 20 层为 947,521,515 字节，因此本层新增 462,010,753 字节（440.6 MiB）；它复制内容的上游 `grobid/grobid:0.9.1-crf` 镜像压缩后约 506 MB，只在构建时读取。未压缩时 `/opt/grobid` 为 823 MiB，`/opt/java` 为 158 MiB。解析 2 KB 的原生数字论文夹具用时 26.7 秒，解析扫描夹具用时 21.6 秒（每次调用启动一次 JVM，容器使用 `--network none`、只读根文件系统和 4 GiB 限制），GROBID 在默认堆下常驻约 3 GiB，所以本层把堆设为 2048 MiB。冒烟测试测的是空闲容器，不是一次解析。Docling、MinerU 与 olmOCR 层没有构建，因此没有它们的体积实测值。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -106,6 +117,7 @@ const spec = await ctx.environments.resolve({
 - [环境包](../environment/README.zh.md)：`ctx.environments`、`ImageRef` 以及在创建时应用的 `IMAGE_NOT_PINNED` 规则。
 - [SSH 环境提供方](../environment-ssh/README.zh.md)：绑定主机而非镜像的提供方。
 - [智能体环境设计](../../../.agents/notes/proposed/architecture/2026-12-03-agent-environments.zh.md)：本包背后的镜像与缓存决策。
+- [证据账本](../evidence/README.zh.md)：文档钩子所依赖的 `ctx.evidence.addSource()`、来源编址与 `agentPathPrefixes`。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -124,6 +136,20 @@ const spec = await ctx.environments.resolve({
 
 本包不追加或修改任何模型可见消息，因此已有的提示前缀仍可复用。
 
+### 文档解析层
+
+#### 模型看到什么
+
+MCP 客户端插件把服务器的工具命名为 `mcp__<serverName>__parse_document`（默认 `mcp__docparse__parse_document`），带一个必填参数 `path`（`/workspace` 内的绝对路径）和一个可选参数 `engine`，取值限于该镜像的引擎。工具描述列出这些引擎及其文件类型与限制，说明输出位置，并把文档文本标为不可信内容。结果是一个 JSON 文本块：引擎与版本、输入路径、名称、SHA-256 与大小，以及输出目录、`document.md` 与 `manifest.json` 的路径，还有图、表、参考文献与引用的数量。模型通过普通文件工具读取 `document.md`、表格 CSV 文件与 `references.json`。调用失败时返回错误码和一条不含主机路径的简短消息。本包自身不注册工具模式，也不注册提示文本。
+
+#### Token 影响
+
+MCP 服务器连接期间，一个工具的模式与描述计入请求，含一个引擎时约 250 个 token（按每 token 四个字符估算 974 个字符的 `tools/list` 条目），每多一个引擎约多 60 个。一次调用追加一个约 180 个 token 的 JSON 结果；只有模型读取时，解析出的文本才进入上下文。
+
+#### KV Cache 影响
+
+工具列表由镜像固定，因此服务器不变时请求前缀可复用。结果追加在已有历史之后，证据钩子不添加任何模型可见消息。
+
 ## 已知限制与延后工作
 
 <a id="known-limitations-and-deferred-work"></a>
@@ -132,7 +158,7 @@ const spec = await ctx.environments.resolve({
 - **`env-gpu` 的 GPU 访问未经测试。** 配方复制 CUDA 运行时库；GPU 直通属于 `environment-docker`（S1-15），仅有本机冒烟。
 - **缓存内容不做完整性校验。** `uv` 与 `pixi` 自行校验其下载内容；卷本身在同一所有者内被信任。
 - **辅助程序构建会下载 Node 24 可执行文件。** `scripts/build-exe-for-ssh-helper.ts`（pkg SEA）从 nodejs.org 获取 `node-v24.x-linux-<arch>.tar.gz` 并对照已发布校验和检查，因此辅助程序字节由构建工具选定的 Node 版本固定，而不是由 `base-pins.json` 中的摘要固定；辅助程序哈希记录在镜像中，镜像摘要记录在报告中。
-- **只构建了 `env-core` 与 `env-gui` 的 `linux/arm64`。** 本地引擎没有 amd64 仿真；`env-gpu` 与所有 `linux/amd64` 变体只有配方而无报告，默认 `platforms` 因此为 `[linux/arm64]`。
+- **只构建了 `env-core`、`env-gui` 与 `env-docparse-grobid` 的 `linux/arm64`。** 本地引擎没有 amd64 仿真；`env-gpu` 与所有 `linux/amd64` 变体只有配方而无报告，默认 `platforms` 因此为 `[linux/arm64]`。
 - **已固定的摘要构建到了一个已不存在的本地仓库。** 把同样的清单推送到部署仓库（例如 `docker buildx imagetools create`），或设置 `REGISTRY` 重建；只有辅助程序文件与固定的基础镜像都相同，重建才会复现这些摘要。
 - **没有任何路径自动添加缓存卷。** 调用方或章程必须在环境请求中列出 `cachePlan().volume`；Apple container 提供方不共享所有者卷。
 - **Chromium 以 `--no-sandbox` 运行。** 它自带的沙箱需要用户命名空间，而容器会去掉它；容器本身（只读根、无能力、`no-new-privileges`）就是沙箱，冒烟测试会启动它并确认其保持存活。
@@ -140,6 +166,10 @@ const spec = await ctx.environments.resolve({
 - **`env-core` 附带 scholar MCP 包的副本。** `images/env-core/scholar-mcp-server.mjs` 是构建时的 `packages/experimental/scholar/lib/mcp-server.js`，安装为 `/opt/cantilune/scholar-mcp-server.mjs`；scholar 包变化时需刷新该副本并重建。冒烟工具对其运行 `node --check`。含有未处理装饰器的包无法被普通 Node 解析，会使该检查失败；该包必须构建为可解析。
 - **`env-core` 带有终端冒烟检查。** `helper-terminal-smoke.mjs` 通过一条伪终端命令驱动 `/opt/cantilune/helper`；打包的 node-pty 插件无法加载时它会失败。helper 从其旁边的 `native/node-pty/pty.node` 加载该插件，因为单文件可执行包默认把它解压到 `$HOME/.cache`，而只读主目录会拒绝写入。
 - **按需 `browser` 服务的配置保存在 `/tmp`。** `/tmp/gui-browser` 位于提供方的 tmpfs 上，桌面浏览器的 Cookie 与设置随容器结束；没有 `/tmp` tmpfs 的部署得不到可写配置。
+- **Docling、MinerU 与 olmOCR 层只有定义、没有构建，且只有 GROBID 层有 e2e 结果。** 构建 GROBID 层的 Colima 虚拟机磁盘已满，而 Docling 与 MinerU 的 CPU 版 PyTorch 加上版面、表格、公式与 OCR 模型，远超所有者为这台机器设定的 1 GB 上限，所以只有它们的配方、锁文件、服务器配置与单元测试；适配器 `docling-adapter.py`、`mineru-adapter.py` 与 `olmocr-adapter.py` 只编译过，从未对真实引擎运行。`DSH_DOCPARSE_E2E_ENGINES` 指名它们（默认 `grobid`）且 `DSH_ENV_IMAGE_REGISTRY` 提供镜像时，`tests/docparse.e2e.ts` 会运行它们；olmOCR 还需要 NVIDIA GPU，其配方只列出 `linux/amd64`。它们的目录条目只在存在构建报告后才出现。
+- **MinerU 固定为 2.7.6，而不是 4.x。** MinerU 4.x 是另一个产品（带守护进程与远程层级的文档中心）；带 `pipeline` 额外依赖的 2.7.6 才是符合本层离线、单进程设计的本地引擎。
+- **GROBID 层需要复制来的 Ubuntu 库才能在 `env-gui` 的 glibc 上运行 `pdfalto`。** `/opt/grobid/compat` 中的加载器与库对应上游镜像的 `linux/arm64` 构建；新的 GROBID 版本需要重新检查其 `ldd` 列表。GROBID 每次调用都重启（约 20 秒）并占用约 2 GiB 堆，因此应在至少 4 GiB 内存的环境中运行。
+- **内容哈希在环境内部计算。** 服务器对其复制的字节计算哈希，证据钩子信任该值，因为服务器属于按摘要固定的镜像；钩子无法在主机上重新读取该文件。账本记录智能体看到的路径，且只接受 `agentPathPrefixes`（默认 `/workspace`）之下的路径，所以把工作区挂载到别处的环境需要修改该设置。
 
 <a id="dev-note"></a>
 ### 开发备注

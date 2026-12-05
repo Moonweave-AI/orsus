@@ -1889,6 +1889,8 @@ flowchart TD
   pkg_experimental_environment_docker --> pkg_experimental_environment
   pkg_experimental_environment_docker --> pkg_remote_helper
   pkg_experimental_environment_images --> pkg_experimental_environment
+  pkg_experimental_environment_images --> pkg_experimental_evidence
+  pkg_experimental_environment_images --> pkg_tools
   pkg_experimental_environment_ssh --> pkg_experimental_environment
   pkg_experimental_environment_ssh --> pkg_ssh
   pkg_experimental_mcp_environment --> pkg_agent
@@ -2469,7 +2471,7 @@ flowchart TD
 | [`experimental-browser-use-env`](../packages/experimental/browser-use-env) | `experimental` | [`agent`](../packages/core/agent), [`experimental-browser-use-runtime`](../packages/experimental/browser-use-runtime), [`experimental-environment`](../packages/experimental/environment), [`mcp-client`](../packages/mcp/mcp-client), [`remote-helper`](../packages/ssh/remote-helper), [`session`](../packages/core/session), [`subprocess`](../packages/subprocess/subprocess), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper) |
 | [`experimental-environment-apple-container`](../packages/experimental/environment-apple-container) | `experimental` | [`experimental-environment`](../packages/experimental/environment), [`remote-helper`](../packages/ssh/remote-helper) |
 | [`experimental-environment-docker`](../packages/experimental/environment-docker) | `experimental` | [`experimental-environment`](../packages/experimental/environment), [`remote-helper`](../packages/ssh/remote-helper) |
-| [`experimental-environment-images`](../packages/experimental/environment-images) | `experimental` | [`experimental-environment`](../packages/experimental/environment) |
+| [`experimental-environment-images`](../packages/experimental/environment-images) | `experimental` | [`experimental-environment`](../packages/experimental/environment), [`experimental-evidence`](../packages/experimental/evidence), [`tools`](../packages/core/tools) |
 | [`experimental-environment-ssh`](../packages/experimental/environment-ssh) | `experimental` | [`experimental-environment`](../packages/experimental/environment), [`ssh`](../packages/ssh/ssh) |
 | [`experimental-mcp-environment`](../packages/experimental/mcp-environment) | `experimental` | [`agent`](../packages/core/agent), [`experimental-environment`](../packages/experimental/environment), [`mcp-client`](../packages/mcp/mcp-client), [`remote-helper`](../packages/ssh/remote-helper), [`session`](../packages/core/session), [`subprocess`](../packages/subprocess/subprocess), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper) |
 | [`experimental-media-cloud`](../packages/experimental/media-cloud) | `experimental` | [`attachment`](../packages/attachment/attachment), [`credentials`](../packages/credentials/credentials), [`experimental-media`](../packages/experimental/media) |
