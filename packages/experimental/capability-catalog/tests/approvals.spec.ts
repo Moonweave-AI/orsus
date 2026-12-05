@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApprovalLedger, REQUEST_TOOL_NAME } from '../src/index.ts'
 import { ENTRY } from './install-support.ts'
 import type { InstallPlan } from '../src/index.ts'
+import { bindPlanReason, planDigest } from '../src/plan-digest.ts'
 
 function fakeOf<T>(members: { [K in keyof T]?: unknown }): T {
   return members as T
@@ -12,15 +13,17 @@ const event = (type: string, data: object) => fakeOf<SessionEvent>({ type, data 
 const S1 = SessionId('session-1')
 const S2 = SessionId('session-2')
 const asked = (id: string, callId: string | undefined, toolName: string = REQUEST_TOOL_NAME) =>
-  event('approval/asked', { id, toolName, ...callId === undefined ? {} : { callId } })
-const PLAN = fakeOf<InstallPlan>({ entry: ENTRY })
+  event('approval/asked', { id, toolName, reason: bindPlanReason('Install diagram-kit', PLAN), ...callId === undefined ? {} : { callId } })
+const PLAN: InstallPlan = {
+  entry: ENTRY, scope: 'agent', agentId: S1, preset: 'standard', environmentId: undefined, reason: 'draw', changes: [],
+}
 
 describe('ApprovalLedger', () => {
   it('keeps allowed decisions per Session and call and ignores other outcomes and unrelated events', () => {
     const ledger = new ApprovalLedger()
     ledger.observe(S1, asked('a', 'c1'))
     ledger.observe(S1, event('approval/decided', { id: 'a', outcome: 'allowed-once', by: 'alice', source: 'inbox' }))
-    expect(ledger.approvalOf(S1, 'c1')).toEqual({ requestId: 'a', approver: { kind: 'human', id: 'alice' } })
+    expect(ledger.approvalOf(S1, 'c1')).toEqual({ requestId: 'a', approver: { kind: 'human', id: 'alice' }, planDigest: planDigest(PLAN) })
     expect(ledger.approvalOf(S2, 'c1')).toBeUndefined()
     ledger.observe(S1, asked('b', 'c2'))
     ledger.observe(S1, event('approval/decided', { id: 'b', outcome: 'rejected' }))
@@ -31,7 +34,7 @@ describe('ApprovalLedger', () => {
     ledger.observe(S1, asked('p', 'c3'))
     ledger.observe(S1, event('approval/decided', { id: 'p', outcome: 'allowed-once' }))
     expect(ledger.approvalOf(S1, 'c2')).toBeUndefined()
-    expect(ledger.approvalOf(S1, 'c3')?.approver).toEqual({ kind: 'system', id: 'approval:unknown' })
+    expect(ledger.approvalOf(S1, 'c3')).toBeUndefined()
     ledger.forget(S1, 'c1')
     expect(ledger.approvalOf(S1, 'c1')).toBeUndefined()
     ledger.clear()
@@ -41,7 +44,7 @@ describe('ApprovalLedger', () => {
   it('records the approvals of capability_request calls only', () => {
     const ledger = new ApprovalLedger()
     ledger.observe(S1, asked('a', 'c1', 'bash'))
-    ledger.observe(S1, event('approval/decided', { id: 'a', outcome: 'allowed-once', by: 'alice' }))
+    ledger.observe(S1, event('approval/decided', { id: 'a', outcome: 'allowed-once', by: 'alice', source: 'inbox' }))
     expect(ledger.approvalOf(S1, 'c1')).toBeUndefined()
   })
 
@@ -62,12 +65,19 @@ describe('ApprovalLedger', () => {
     expect(ledger.approvalOf(S2, 'call_1')).toBeUndefined()
   })
 
+  it('requires the human decision to refer to a recorded plan diff', () => {
+    const ledger = new ApprovalLedger()
+    ledger.observe(S1, event('approval/asked', { id: 'a', callId: 'c1', toolName: REQUEST_TOOL_NAME }))
+    ledger.observe(S1, event('approval/decided', { id: 'a', outcome: 'allowed-once', by: 'alice', source: 'inbox' }))
+    expect(ledger.approvalOf(S1, 'c1')).toBeUndefined()
+  })
+
   it('frees a Session\'s entries and releases its fresh-approval marks when its turn ends', () => {
     const ledger = new ApprovalLedger()
     const release = vi.fn()
     const other = vi.fn()
     ledger.observe(S1, asked('a', 'c1'))
-    ledger.observe(S1, event('approval/decided', { id: 'a', outcome: 'allowed-once', by: 'alice' }))
+    ledger.observe(S1, event('approval/decided', { id: 'a', outcome: 'allowed-once', by: 'alice', source: 'inbox' }))
     ledger.pin(S1, 'c1', PLAN, release)
     ledger.observe(S1, asked('open', 'c2'))
     ledger.observe(S2, asked('elsewhere', 'c9'))
@@ -79,10 +89,10 @@ describe('ApprovalLedger', () => {
     expect(ledger.planOf(S1, 'c1')).toBeUndefined()
     expect(ledger.planOf(S2, 'c1')).toBe(PLAN)
     // The ask that never got a decision left nothing behind to answer a later event with the same id.
-    ledger.observe(S1, event('approval/decided', { id: 'open', outcome: 'allowed-once', by: 'alice' }))
+    ledger.observe(S1, event('approval/decided', { id: 'open', outcome: 'allowed-once', by: 'alice', source: 'inbox' }))
     expect(ledger.approvalOf(S1, 'c2')).toBeUndefined()
     // Another Session's open ask survives the turn end of this one.
-    ledger.observe(S2, event('approval/decided', { id: 'elsewhere', outcome: 'allowed-once', by: 'bob' }))
+    ledger.observe(S2, event('approval/decided', { id: 'elsewhere', outcome: 'allowed-once', by: 'bob', source: 'inbox' }))
     expect(ledger.approvalOf(S2, 'c9')?.approver.id).toBe('bob')
   })
 

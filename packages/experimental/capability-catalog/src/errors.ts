@@ -19,10 +19,10 @@ import type { LocalizedMessage, SourceFailure } from './types.ts'
  * - `CAPABILITY_CLOSED`: the catalog was disposed.
  * - `CAPABILITY_SCOPE_DENIED`: the request names a scope the agent may not install into without an owner setting.
  * - `CAPABILITY_INSTALL_UNSUPPORTED`: no installer is registered for the entry's kind.
- * - `CAPABILITY_APPROVAL_REQUIRED`: the call reached the install step without an approval recorded for it.
- * - `CAPABILITY_DIGEST_MISMATCH`: the entry's pinned content, or the installed package, differs from what was approved.
+ * - `CAPABILITY_APPROVAL_REQUIRED`: the call has no recorded human approval for the current install plan.
+ * - `CAPABILITY_DIGEST_MISMATCH`: the installed package differs from the approved version or content pin.
  * - `CAPABILITY_ALREADY_INSTALLED`: the capability is already present in the requested scope.
- * - `CAPABILITY_INSTALL_FAILED`: the install did not complete; the tool set is unchanged.
+ * - `CAPABILITY_INSTALL_FAILED`: the install or its rollback did not complete.
  */
 export type CapabilityErrorCode =
   | 'CAPABILITY_NOT_FOUND'

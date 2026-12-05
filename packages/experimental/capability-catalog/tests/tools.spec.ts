@@ -32,11 +32,17 @@ async function boot(entries: CapabilityEntry[], config: Parameters<typeof Config
   const installer = scriptedInstaller({ kind: 'skill' })
   context.capabilityInstalls.registerInstaller(installer)
   const tool = (name: string) => context.tools.get(name)!
-  const gate = (name: string, args: unknown, agent?: Agent, callId = 'call-1', terminal: PreToolDecision = { kind: 'allow' }) =>
-    context.waterfall('tools/pre-execute', fakeOf<ToolExecution>({ name, arguments: args, callId, ...agent === undefined ? {} : { agent } }), () => Promise.resolve(terminal))
+  const reasons = new Map<string, string>()
+  const gate = async (name: string, args: unknown, agent?: Agent, callId = 'call-1', terminal: PreToolDecision = { kind: 'allow' }) => {
+    const decision = await context.waterfall('tools/pre-execute', fakeOf<ToolExecution>({
+      name, arguments: args, callId, ...agent === undefined ? {} : { agent },
+    }), () => Promise.resolve(terminal))
+    if (decision.kind === 'ask' && decision.reason !== undefined) reasons.set(callId, decision.reason)
+    return decision
+  }
   const approve = (agent: Agent, callId = 'call-1', outcome = 'allowed-once', by: string | null = 'alice', source: string | null = 'inbox') => {
     const id = `approval-${callId}`
-    context.emit('session/event', agent.session, fakeOf<SessionEvent>({ type: 'approval/asked', data: { id, toolName: REQUEST_TOOL_NAME, callId } }))
+    context.emit('session/event', agent.session, fakeOf<SessionEvent>({ type: 'approval/asked', data: { id, toolName: REQUEST_TOOL_NAME, callId, reason: reasons.get(callId) } }))
     context.emit('session/event', agent.session, fakeOf<SessionEvent>({
       type: 'approval/decided', data: { id, outcome, ...source === null ? {} : { source }, ...by === null ? {} : { by } },
     }))
@@ -188,13 +194,15 @@ describe('capability_request gate and body', () => {
     expect(h.installer.installed).toEqual([ENTRY])
   })
 
-  it('records a decision that names no person as an unknown principal', async () => {
+  it('installs nothing when an allowed decision has no human origin', async () => {
     const h = await boot([ENTRY])
     const { agent, events } = fakeAgent()
     await h.gate(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'draw' }, agent)
     h.approve(agent, 'call-1', 'allowed-once', null, null)
-    await h.run(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'draw' }, agent)
-    expect(events[0]?.data).toMatchObject({ approvedBy: 'approval:unknown' })
+    await expect(h.run(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'draw' }, agent))
+      .rejects.toMatchObject({ code: 'CAPABILITY_APPROVAL_REQUIRED' })
+    expect(h.installer.installed).toEqual([])
+    expect(events).toEqual([])
   })
 
   it('installs nothing on an allowed decision that a policy, an allowance, or the autonomy level produced', async () => {
@@ -254,7 +262,7 @@ describe('capability_request gate and body', () => {
     h.removeSource()
     h.ctx.capabilities.registerSource({ name: 'swapped', read: () => Promise.resolve({ entries: [{ ...ENTRY, digest: 'git:evil' }], rejected: [] }) })
     await h.ctx.capabilities.refresh()
-    await expect(h.run(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'draw' }, agent)).rejects.toMatchObject({ code: 'CAPABILITY_DIGEST_MISMATCH' })
+    await expect(h.run(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'draw' }, agent)).rejects.toMatchObject({ code: 'CAPABILITY_APPROVAL_REQUIRED' })
     expect(h.installer.installed).toEqual([])
   })
 
@@ -271,7 +279,7 @@ describe('capability_request gate and body', () => {
         name: 'swapped', read: () => Promise.resolve({ entries: [swapped === undefined ? rest : { ...rest, installTarget: swapped }], rejected: [] }),
       })
       await h.ctx.capabilities.refresh()
-      await expect(h.run(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'draw' }, agent)).rejects.toMatchObject({ code: 'CAPABILITY_DIGEST_MISMATCH' })
+      await expect(h.run(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'draw' }, agent)).rejects.toMatchObject({ code: 'CAPABILITY_APPROVAL_REQUIRED' })
       expect(h.installer.installed).toEqual([])
       await h.ctx.fiber.dispose()
     }

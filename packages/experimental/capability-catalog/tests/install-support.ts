@@ -8,6 +8,7 @@ import {
   type InstallHost, type InstallPlan, type InstallSettings,
 } from '../src/index.ts'
 import { capabilityEntryId } from '../src/index.ts'
+import { planDigest } from '../src/plan-digest.ts'
 import { entry, RANKING } from './support.ts'
 
 export const NOW = new Date('2026-12-04T10:00:00.000Z')
@@ -31,7 +32,10 @@ export function fakeAgent(ctx: Context = new Context()): { agent: Agent; events:
   return { agent: agent as Agent, events }
 }
 
-export const APPROVAL: InstallApproval = { requestId: 'approval-1', approver: { kind: 'human', id: 'alice' } }
+/** Record a human approval for this fixture's plan. */
+export function approvePlan(plan: InstallPlan): InstallApproval {
+  return { requestId: 'approval-1', approver: { kind: 'human', id: 'alice' }, planDigest: planDigest(plan) }
+}
 
 /** Commit the fixture plugin is pinned to. */
 export const COMMIT = 'a'.repeat(40)

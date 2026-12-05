@@ -8,8 +8,10 @@ import type { Clock } from '@moonweaveai/dsh-util-time'
 import { CapabilityError, installFailure } from './errors.ts'
 import { CapabilityEntryId } from './ids.ts'
 import type {
-  CapabilityInstallService, CapabilityInstalledData, CapabilityInstaller, InstallApproval, InstallPlan, InstallSettings, PlanRequest,
+  CapabilityInstallService, CapabilityInstalledData, CapabilityInstaller, InstallApproval, InstallPlan, InstallRequest, InstallSettings,
+  PlanRequest,
 } from './install-types.ts'
+import { planDigest } from './plan-digest.ts'
 import type { CapabilityCatalogService, CapabilityKind } from './types.ts'
 
 /** Reads of the Host the service plans against. */
@@ -94,10 +96,14 @@ export class CapabilityInstallations implements CapabilityInstallService {
         zh: `此处无法安装“${entry.kind}”类能力。请告知用户你需要什么，由用户来配置。`,
       })
     }
-    const { changes } = installer.preview({ entry, scope: request.scope, agent: request.agent })
+    return this.#preview(installer, { entry, scope: request.scope, agent: request.agent }, request.reason)
+  }
+
+  #preview(installer: CapabilityInstaller, request: InstallRequest, reason: string): InstallPlan {
+    const { entry, scope, agent } = request
     return {
-      entry, scope: request.scope, agentId: request.agent.id, preset: this.#host.presetOf(request.agent),
-      environmentId: this.#host.environmentOf(request.agent), reason: request.reason, changes,
+      entry, scope, agentId: agent.id, preset: this.#host.presetOf(agent),
+      environmentId: this.#host.environmentOf(agent), reason, changes: installer.preview(request).changes,
     }
   }
 
@@ -117,13 +123,6 @@ export class CapabilityInstallations implements CapabilityInstallService {
         zh: `能力 ${plan.entry.id} 在获批后已从目录中消失，未安装任何内容。`,
       })
     }
-    if (current.digest !== plan.entry.digest || current.installTarget?.spec !== plan.entry.installTarget?.spec
-      || current.installTarget?.registry !== plan.entry.installTarget?.registry) {
-      throw installFailure('CAPABILITY_DIGEST_MISMATCH', {
-        en: `The content of ${plan.entry.id} changed after it was approved; nothing was installed. Request it again to review the change.`,
-        zh: `${plan.entry.id} 的内容在获批后发生了变化，未安装任何内容。请重新请求以审阅变更。`,
-      })
-    }
     // An installer removed after `plan()` fails the same way as one that never existed.
     const installer = this.#installers.get(current.kind)
     if (installer === undefined) {
@@ -132,6 +131,18 @@ export class CapabilityInstallations implements CapabilityInstallService {
         zh: `“${current.kind}”类能力的安装器已不可用，未安装任何内容。`,
       })
     }
+    const request = { entry: current, scope: plan.scope, agent }
+    const requireApprovedDigest = (candidate: InstallPlan): void => {
+      if (planDigest(candidate) !== approval.planDigest) {
+        throw installFailure('CAPABILITY_APPROVAL_REQUIRED', {
+          en: `The install plan for ${current.id} differs from the approved plan. Request it again for a new approval.`,
+          zh: `${current.id} 的安装计划与获批的计划不同。请重新请求审批。`,
+        })
+      }
+    }
+    requireApprovedDigest({ ...plan, entry: current })
+    const reviewed = this.#preview(installer, request, plan.reason)
+    requireApprovedDigest(reviewed)
     const guard = new AbortController()
     const abort = (): void => { guard.abort(signal.aborted ? signal.reason : this.#lifetime.signal.reason) }
     signal.addEventListener('abort', abort, { once: true })
@@ -143,16 +154,15 @@ export class CapabilityInstallations implements CapabilityInstallService {
       }))
     }, this.#settings.timeoutMs)
     let installed
-    const stopped = Promise.withResolvers<never>()
-    const onGuard = (): void => { stopped.reject(guard.signal.reason) }
     try {
       guard.signal.throwIfAborted()
-      const running = installer.install({ entry: current, scope: plan.scope, agent }, guard.signal)
+      const running = installer.install(request, guard.signal)
       this.#running.add(running)
-      void running.then(() => undefined, () => undefined).finally(() => { this.#running.delete(running) })
-      // An installer that ignores the signal still cannot hold the call past a timeout, a cancellation, or teardown.
-      guard.signal.addEventListener('abort', onGuard, { once: true })
-      installed = await Promise.race([running, stopped.promise])
+      try {
+        installed = await running
+      } finally {
+        this.#running.delete(running)
+      }
     } catch (error: unknown) {
       if (error instanceof CapabilityError || guard.signal.aborted) throw error
       throw installFailure('CAPABILITY_INSTALL_FAILED', {
@@ -160,13 +170,12 @@ export class CapabilityInstallations implements CapabilityInstallService {
       }, error)
     } finally {
       this.#clock.clearTimeout(timer)
-      guard.signal.removeEventListener('abort', onGuard)
       signal.removeEventListener('abort', abort)
       this.#lifetime.signal.removeEventListener('abort', abort)
     }
     const data: CapabilityInstalledData = {
       entry: current.id, kind: current.kind, name: current.name, version: current.version, digest: current.digest ?? null,
-      publisher: current.publisher, scope: plan.scope, preset: plan.preset ?? null, environment: plan.environmentId ?? null,
+      publisher: current.publisher, scope: reviewed.scope, preset: reviewed.preset ?? null, environment: reviewed.environmentId ?? null,
       packageName: installed.packageName, installedVersion: installed.version, approval: approval.requestId,
       approvedBy: approval.approver.id, reason: plan.reason,
     }
