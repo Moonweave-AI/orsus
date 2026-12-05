@@ -20,6 +20,12 @@ export interface JobToolCall {
   readonly rootCallId: SessionEventMap['tool/call']['callId']
 }
 
+/**
+ * Model-facing content block carried by a job's terminal outcome (same
+ * vocabulary as tool results — text, images, files, and extensions).
+ */
+export type JobContentBlock = SessionEventMap['tool/result']['message']['content'][number]
+
 /** Durable identity and registration time of one owned job execution. */
 export interface JobRegisteredData {
   /** Unique execution id accepted by job controls and retained in Session history. */
@@ -81,6 +87,12 @@ export interface JobOutcome {
    * the stream; this is handed out once by the model's next {@link JobRegistry.read}.
    */
   result?: string
+  /**
+   * Structured model-facing content blocks (such as text and images) returned
+   * by jobs whose terminal output is multimodal rather than plain text. Handed
+   * out once by the model's next {@link JobRegistry.read}.
+   */
+  content?: readonly JobContentBlock[]
 }
 
 /** One incremental read from a {@link JobOutputSource}. */
@@ -220,6 +232,8 @@ export interface JobRead {
   lossy: boolean
   /** The producer's {@link JobOutcome.result}, handed out by the first read after settlement only. */
   result?: string
+  /** The producer's {@link JobOutcome.content}, handed out by the first read after settlement only. */
+  content?: readonly JobContentBlock[]
   /** The job's state at read time. */
   job: JobView
 }

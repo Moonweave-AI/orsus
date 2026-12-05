@@ -20,6 +20,7 @@ export type {
   JobAppendOptions,
   JobChannel,
   JobChunk,
+  JobContentBlock,
   JobEvent,
   JobEventFilter,
   JobEventListener,
@@ -132,10 +133,10 @@ export abstract class JobRegistry extends Service {
   /**
    * Consume the ring from the model cursor and advance it to the current
    * total. After settlement the first read also carries the producer's
-   * result. Throws for an unknown or foreign job.
+   * result and content blocks when supplied. Throws for an unknown or foreign job.
    * @param id - job to read.
    * @param caller - reading session checked against the owner.
-   * @returns the chunks since the cursor, the lossy flag, the result once, and the post-read projection.
+   * @returns the chunks since the cursor, the lossy flag, the result and content blocks once, and the post-read projection.
    */
   abstract read(id: JobId, caller?: SessionId): JobRead
 

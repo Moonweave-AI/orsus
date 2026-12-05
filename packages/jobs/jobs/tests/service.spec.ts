@@ -3,7 +3,8 @@ import { Context } from '@moonweaveai/cordis'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { JobId, JobRegistry } from '@moonweaveai/dsh-jobs'
 import type {
-  JobEvent, JobEventFilter, JobEventListener, JobHooks, JobOutputSource, JobOutputRead, JobRead, JobSpec, JobView,
+  JobContentBlock, JobEvent, JobEventFilter, JobEventListener, JobHooks, JobOutcome,
+  JobOutputSource, JobOutputRead, JobRead, JobSpec, JobView,
 } from '@moonweaveai/dsh-jobs'
 
 /** Compile-time probe: does `Shape` carry a `Key` member? */
@@ -148,5 +149,44 @@ describe('JobRegistry seam', () => {
     const ctx = new Context()
     await expect(ctx.plugin(JobRegistry as typeof StubJobRegistry))
       .rejects.toThrow(/abstract job registry seam; load an implementation such as @moonweaveai\/dsh-jobs-local/)
+  })
+
+  it('allows JobOutcome and JobRead to carry optional multimodal ContentBlock arrays while keeping text-only jobs valid', () => {
+    type ImageBlock = Extract<JobContentBlock, { type: 'image' }>
+    const imageBlock: ImageBlock = {
+      type: 'image',
+      attachment: {
+        attachmentId: 'a'.repeat(64) as ImageBlock['attachment']['attachmentId'],
+        mediaType: 'image/png',
+        bytes: 128,
+        width: 64,
+        height: 64,
+        name: 'plot.png',
+      },
+    }
+    const multimodalOutcome: JobOutcome = {
+      status: 'completed',
+      result: 'Chart generated',
+      content: [{ type: 'text', text: 'Chart generated' }, imageBlock],
+    }
+    const textOnlyOutcome: JobOutcome = { status: 'completed', result: 'plain text' }
+    const multimodalRead: JobRead = {
+      chunks: [],
+      lossy: false,
+      result: multimodalOutcome.result,
+      content: multimodalOutcome.content,
+      job: {
+        id: JobId('bash-1'),
+        kind: 'bash',
+        label: 'render',
+        status: 'completed',
+        startedAt: 0,
+        finishedAt: 10,
+        output: { total: 0, earliest: 0 },
+      },
+    }
+    expect(multimodalOutcome.content).toHaveLength(2)
+    expect(textOnlyOutcome.content).toBeUndefined()
+    expect(multimodalRead.content?.[1]).toEqual(imageBlock)
   })
 })

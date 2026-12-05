@@ -13,6 +13,7 @@ import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-experimental-user-model'
 import type {} from '@moonweaveai/dsh-experimental-workspace-domain'
 import type {} from '@moonweaveai/dsh-storage-domain'
+import type {} from '@moonweaveai/dsh-tools'
 import type {} from '@moonweaveai/dsh-web'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from './index.ts'
@@ -20,6 +21,12 @@ import { literatureCheckAgenda, literatureLearnAgenda } from './literature/agend
 import { createHeuristicAnalyzer } from './literature/analyze.ts'
 import { Config, resolveLiteratureSpec } from './literature/config.ts'
 import { createLiteratureDatabase } from './literature/database.ts'
+import {
+  createDocparseMcpPdfExtractor,
+  createToolsDocparseMcpClients,
+  type DocparseMcpPdfExtractorOptions,
+  type ToolsDocparseClientOptions,
+} from './literature/docparse-pdf.ts'
 import { rowKey } from './literature/ids.ts'
 import { openLiteratureDomain } from './literature/schema.ts'
 import { LiteratureServiceImpl } from './literature/service.ts'
@@ -31,6 +38,30 @@ export { Config, EXTRACTION_ROUTES, WATCH_KINDS, normalizeWatchSpec, resolveLite
 export { createHeuristicAnalyzer, type AnalyzerLimits } from './literature/analyze.ts'
 export { digestItems, failureItems, literatureCheckAgenda, literatureLearnAgenda } from './literature/agenda.ts'
 export { createLiteratureDatabase, LITERATURE_COLUMNS, type DatabaseOptions, type DatabaseStore, type LiteratureDatabase, type RowMeta } from './literature/database.ts'
+export {
+  DOCPARSE_DEFAULT_ENGINE_ORDER,
+  DOCPARSE_ENGINES,
+  DOCPARSE_MANIFEST_KIND,
+  DOCPARSE_MANIFEST_VERSION,
+  DOCPARSE_TOOL_NAME,
+  DocparseMcpPdfExtractor,
+  createDocparseMcpPdfExtractor,
+  createLocalDocparseWorkspace,
+  createToolsDocparseMcpClients,
+  fetchPdfBytes,
+  isDocparseEngine,
+  parseDocparseMarkdown,
+  type DocparseEngine,
+  type DocparseMcpClient,
+  type DocparseMcpPdfExtractorOptions,
+  type DocparseMcpToolResult,
+  type DocparsePdfLimits,
+  type DocparseToolDescriptor,
+  type DocparseWorkspace,
+  type LocalDocparseWorkspaceOptions,
+  type StagedPdf,
+  type ToolsDocparseClientOptions,
+} from './literature/docparse-pdf.ts'
 export * from './literature/errors.ts'
 export { extractPaper, type Extraction, type ExtractionPorts } from './literature/extract.ts'
 export * from './literature/ids.ts'
@@ -61,8 +92,15 @@ export interface LiteraturePluginOptions {
   readonly clock?: Clock | undefined
   /** The feed collector's subscriptions; without it `feed` watches fail with `LITERATURE_SOURCE_FAILED`. */
   readonly feeds?: FeedReader | undefined
-  /** PDF reader; without it the PDF routes fail with `LITERATURE_EXTRACTOR_UNAVAILABLE`. */
+  /** PDF reader; without it (and without `docparse` / `docparseFromTools`) the PDF routes fail with `LITERATURE_EXTRACTOR_UNAVAILABLE`. */
   readonly pdf?: PdfExtractor | undefined
+  /** Explicit S2-10 docparse MCP extractor wiring; used when `pdf` is omitted. */
+  readonly docparse?: DocparseMcpPdfExtractorOptions | undefined
+  /**
+   * Automatic S2-10 docparse wiring over `ctx.tools` (`parse_document` / `*__parse_document`); used when `pdf`
+   * and `docparse` are omitted and at least one docparse MCP tool is registered on `ctx.tools`.
+   */
+  readonly docparseFromTools?: (Omit<DocparseMcpPdfExtractorOptions, 'clients'> & ToolsDocparseClientOptions) | undefined
   /** Field and claim derivation; defaults to the heuristic analyzer. */
   readonly analyzer?: PaperAnalyzer | undefined
   /** Session that claims cite; defaults to the resident's most recently active open thread at event sequence 0. */
@@ -128,6 +166,13 @@ function residentClaimOrigin(ctx: Context): ClaimOriginSource {
 
 async function start(ctx: Context, config: Config, options: LiteraturePluginOptions): Promise<void> {
   const spec = resolveLiteratureSpec(config)
+  const staticPdf = options.pdf
+    ?? (options.docparse === undefined ? undefined : createDocparseMcpPdfExtractor(options.docparse))
+  const docparseTools = staticPdf === undefined ? options.docparseFromTools : undefined
+  if (docparseTools !== undefined) {
+    // Validate limits and engineOrder at load before opening storage.
+    createDocparseMcpPdfExtractor({ ...docparseTools, clients: [] })
+  }
   const domain = await openLiteratureDomain(ctx.storageDomain)
   const databases = domain.table('databases')
   const service = new LiteratureServiceImpl({
@@ -138,7 +183,14 @@ async function start(ctx: Context, config: Config, options: LiteraturePluginOpti
     web: ctx.web,
     get zotero() { return ctx.get('zotero') },
     feeds: options.feeds,
-    pdf: options.pdf,
+    get pdf() {
+      if (staticPdf !== undefined) return staticPdf
+      if (docparseTools === undefined) return undefined
+      const tools = ctx.get('tools')
+      if (tools === undefined) return undefined
+      const clients = createToolsDocparseMcpClients(tools, { toolNames: docparseTools.toolNames })
+      return clients.length === 0 ? undefined : createDocparseMcpPdfExtractor({ ...docparseTools, clients })
+    },
     evidence: ctx.evidence,
     intervention: ctx.intervention,
     userModel: ctx.userModel,
