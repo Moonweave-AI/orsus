@@ -94,7 +94,10 @@ rl.on('line', (line) => {
           createdAt: TIMESTAMP,
           lastUpdatedAt: TIMESTAMP,
           ttlMs: null,
-          result: { content: [{ type: 'text', text: 'MCP_TASK_JOB_RESULT' }] },
+          result: {
+            content: [{ type: 'text', text: 'MCP_TASK_JOB_RESULT' }],
+            structuredContent: { label: 'report', rows: 3 },
+          },
         },
       })
       return
