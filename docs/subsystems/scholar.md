@@ -2,7 +2,7 @@
 
 English | [中文](scholar.zh.md)
 
-The scholar subsystem (`ctx.scholar`, provided by [`@moonweaveai/dsh-experimental-scholar`](../../packages/experimental/scholar/README.md)) is a polite-pool client for ten scholarly metadata sources with per-source rate limits and a durable response cache. It returns one normalized record shape for every source and applies a publication cutoff for as-of campaigns. The same operations are served over MCP stdio by `lib/mcp-server.js` for environments that hold no Host services. A second plugin, `@moonweaveai/dsh-experimental-scholar/zotero`, provides `ctx.zotero`: reads of one Zotero library with incremental sync, and writes that need an approval. The [research engines Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.md) records the decision behind the service.
+The scholar subsystem (`ctx.scholar`, provided by [`@moonweaveai/dsh-experimental-scholar`](../../packages/experimental/scholar/README.md)) is a polite-pool client for ten scholarly metadata sources with per-source rate limits and a durable response cache. It returns one normalized record shape for every source and applies a publication cutoff for as-of campaigns. The same operations are served over MCP stdio by `lib/mcp-server.js` for environments that hold no Host services. A second plugin, `@moonweaveai/dsh-experimental-scholar/zotero`, provides `ctx.zotero`: reads of one Zotero library with incremental sync, and writes that need an approval. A third plugin, `@moonweaveai/dsh-experimental-scholar/literature`, provides `ctx.literature`: the [literature funnel](#literature-funnel) that ranks the papers a resident watches into notifications, a digest, Space database rows, and located evidence claims. The [research engines Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.md) records the decision behind the service.
 
 <a id="sources-and-operations"></a>
 ## Sources and operations
@@ -68,6 +68,25 @@ Tools: `zotero_read` (`collections`, `items`, `item`, `children`, `changes`; `co
 
 Zotero failures raise `ZoteroError` with `ZOTERO_INPUT_INVALID`, `ZOTERO_APPROVAL_REQUIRED`, `ZOTERO_CREDENTIAL_MISSING`, `ZOTERO_FORBIDDEN`, `ZOTERO_NOT_FOUND`, `ZOTERO_CONFLICT`, `ZOTERO_WRITE_REJECTED`, `ZOTERO_RATE_LIMITED`, `ZOTERO_HTTP_ERROR`, `ZOTERO_RESPONSE_INVALID`, `ZOTERO_TOO_LARGE`, `ZOTERO_TRANSPORT_FAILED`, `ZOTERO_ABORTED`, or `ZOTERO_CLOSED`. Messages name the status and the credential reference and never carry URLs or the API key. `ZOTERO_WRITE_REJECTED` quotes up to 200 characters of Zotero's reason, which can echo library content.
 
+<a id="literature-funnel"></a>
+## Literature funnel
+
+`ctx.literature` is provided by the optional `@moonweaveai/dsh-experimental-scholar/literature` plugin (`scholar-literature`). It turns watched sources into ranked reading for a resident: it polls the watches, scores each unseen paper against the resident's active campaigns and user-model interests, notifies the owner about papers at or above `notifyThreshold` with a one-paragraph takeaway, queues the others as a digest, reads the full text of notified papers, writes one row per paper to a Space database, and records located claims in the evidence ledger. It needs `storageDomain`, `scholar`, `evidence`, `intervention`, `userModel`, `workspaceDomain`, `heartbeat`, `web`, and `residents`; `zotero` is used when mounted.
+
+A watch belongs to one resident, optionally names a campaign, and has one of six specs: `arxiv` (categories and an optional query), `openreview` (venue id), `author` (Semantic Scholar author id), `citations` (Semantic Scholar paper id), `daily-papers` (Hugging Face daily papers), or `feed` (a feed-collector source, flow, and optional resource, read only while the owner holds an enabled subscription). Equal specs of one resident and campaign share one id. Watches come from `addWatch` or from the `watches` Config list, at most `maxWatchesPerResident` per resident, and live in the `literature_watch` storage domain (tables `watches`, `papers`, `databases`, and `digests`).
+
+The plugin registers one agenda provider in the heartbeat `check` class, which polls and lists failed sources and papers, and one in the `learn` class, which also hands out the digest. A watch is polled at most once per `pollIntervalMinutes`, counted from its last poll or last failure, and concurrent calls for one resident share one poll. A poll keeps at most `maxPapersPerPoll` unseen papers; a paper seen before is never scored again. A failing source records its typed code on the watch and appears as an agenda item while the other sources continue. Every Config field named here, and every endpoint, size bound, and timeout the funnel adds (`europePmcFullTextUrl`, `fetchTimeoutMs`, `maxFullTextChars`, `maxArchiveEntries`), is validated at load. A bad value, an unknown key, or an inconsistent digest bound fails at load.
+
+Scoring combines two kinds of terms by noisy-OR into a score in `[0, 1]`: the title and keywords of each active campaign, listed by sources added with `registerCampaigns` (weight `campaignWeight`), and the user-model preferences whose key starts with `interestKeyPrefix` (weight `interestWeight`). A paper at or above `notifyThreshold` is sent to the intervention service for the owner, up to `maxNotifiesPerPoll` per poll, with its title, a takeaway of at most `takeawayChars` characters that states why it matched, and the configured `notifyUrgency` and `notifyConfidence`. A paper below the threshold and at or above `digestMinScore` is queued as a digest; one below `digestMinScore` is stored as seen and ignored. A refused notification is reported as a `notify` paper failure and the paper joins the digest. `takeDigest` returns at most `digestMaxPapers` queued papers, best score first, once at least `digestMinPapers` wait and `digestIntervalHours` have passed since the last digest, and marks them as handed out in one transaction.
+
+With `indexNotified`, a poll reads the full text of up to `maxIndexPerPoll` notified papers. The routes in `extractionOrder` are tried in order and the first that yields text wins: `arxiv-source` (the TeX source archive, so equations and captions are exact), `unpaywall` (an open-access PDF), `europe-pmc` (JATS full text fetched through `ctx.web`), and `zotero` (a PDF attachment of the paper's library item). A route that does not apply to the paper is skipped; when every route fails, indexing fails with `LITERATURE_NO_FULL_TEXT` and the message lists each route's code. PDF routes need a `PdfExtractor` passed to `createLiteraturePlugin`; without one they fail with `LITERATURE_EXTRACTOR_UNAVAILABLE`.
+
+A deterministic analyzer reads the extracted text and fills the database fields without a model call. The database is created in the Space named by `spaceId` on first use, titled `databaseTitle`, with the columns Paper, Problem, Core idea, Key equations, Datasets, Baselines, Headline numbers, Limitations, Code, Figures and tables, Link, Full text from, and Relevance; a later index of the same paper updates its row. Each located claim becomes an evidence claim through `ctx.evidence`, with a source whose locator names the page, section, figure, or table. The claim cites the Session of the resident's most recently active open thread at event sequence 0, unless the host passes another origin; when the resident has no open thread, indexing fails with `LITERATURE_CLAIM_ORIGIN_UNAVAILABLE`. Claims are stored unverified at `claimConfidence`.
+
+The funnel adds no tool. A resident sees a notification through the intervention service and the digest as agenda items in its heartbeat tick, each item one line of at most 400 characters: `literature-digest: 1. <title> (relevance <score>): <takeaway> [literature-paper:<key>]`. Titles, abstracts, and takeaways come from public sources and stay untrusted data.
+
+Literature failures raise `LiteratureError` with `LITERATURE_INPUT_INVALID`, `LITERATURE_WATCH_NOT_FOUND`, `LITERATURE_PAPER_NOT_FOUND`, `LITERATURE_SOURCE_FAILED`, `LITERATURE_CAMPAIGN_INACTIVE`, `LITERATURE_NO_FULL_TEXT`, `LITERATURE_EXTRACTOR_UNAVAILABLE`, `LITERATURE_ARCHIVE_INVALID`, `LITERATURE_FETCH_FAILED`, `LITERATURE_CLAIM_ORIGIN_UNAVAILABLE`, `LITERATURE_DATABASE_FAILED`, `LITERATURE_NOTIFY_FAILED`, or `LITERATURE_CLOSED`. Messages never carry URLs, credentials, or Host paths.
+
 ## Error codes
 
 Failures raise `ScholarError` (subclass of `HarnessError`) with `SCHOLAR_INPUT_INVALID`, `SCHOLAR_SOURCE_DISABLED`, `SCHOLAR_OPERATION_UNSUPPORTED`, `SCHOLAR_NOT_FOUND`, `SCHOLAR_RATE_LIMITED`, `SCHOLAR_HTTP_ERROR`, `SCHOLAR_RESPONSE_INVALID`, `SCHOLAR_TOO_LARGE`, `SCHOLAR_TRANSPORT_FAILED`, `SCHOLAR_CACHE_FAILED`, `SCHOLAR_ABORTED`, or `SCHOLAR_CLOSED`. Messages name the source and status and never carry URLs, query text, the contact address, or Host paths.
@@ -79,6 +98,92 @@ Failures raise `ScholarError` (subclass of `HarnessError`) with `SCHOLAR_INPUT_I
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxliterature--literatureservice"></a>
+
+### `ctx.literature` — `LiteratureService`
+
+The `ctx.literature` service.
+
+```ts cordis-catalog
+/**
+ * Add a watch, or return the stored one with the same content.
+ * @param request - resident, optional campaign, and what to poll.
+ * @returns the stored watch.
+ * @throws {LiteratureError} `LITERATURE_INPUT_INVALID` for a malformed spec or a resident over the watch limit.
+ */
+addWatch(request: WatchRequest): Promise<WatchRecord>
+
+/**
+ * Remove a watch; papers it found stay.
+ * @param resident - owning resident.
+ * @param id - watch id.
+ * @returns after the watch is gone.
+ * @throws {LiteratureError} `LITERATURE_WATCH_NOT_FOUND` when no such watch exists.
+ */
+removeWatch(resident: ResidentId, id: LiteratureWatchId): Promise<void>
+
+/**
+ * List a resident's watches.
+ * @param resident - owning resident.
+ * @returns the watches ordered by creation time.
+ */
+watches(resident: ResidentId): readonly WatchRecord[]
+
+/**
+ * Poll the due watches, score new papers, notify above the threshold, keep the rest for the digest, and index notified papers.
+ * A failing watch or paper is reported in the result and never hides the others.
+ * @param resident - resident to poll for.
+ * @param signal - aborts the poll.
+ * @returns what the poll did.
+ * @throws {LiteratureError} `LITERATURE_CLOSED` after disposal.
+ */
+poll(resident: ResidentId, signal?: AbortSignal): Promise<PollReport>
+
+/**
+ * List the papers waiting for a digest, best first.
+ * @param resident - owning resident.
+ * @returns papers with triage `digest`, ordered by score then recency.
+ */
+digest(resident: ResidentId): readonly PaperRecord[]
+
+/**
+ * Hand out the best waiting papers and mark them `digested`.
+ * @param resident - owning resident.
+ * @returns the handed-out papers, best first; empty when fewer than `digestMinPapers` wait or the digest interval has not passed.
+ */
+takeDigest(resident: ResidentId): Promise<readonly PaperRecord[]>
+
+/**
+ * List stored papers.
+ * @param resident - owning resident.
+ * @param filter - triage state and limit.
+ * @returns papers, newest first.
+ */
+papers(resident: ResidentId, filter?: PaperFilter): readonly PaperRecord[]
+
+/**
+ * Extract one paper, write its Space database row, and record its located claims in the evidence ledger.
+ * Indexing a paper again updates nothing and returns the stored result.
+ * @param resident - owning resident.
+ * @param key - paper key.
+ * @returns the stored index state.
+ * @throws {LiteratureError} `LITERATURE_PAPER_NOT_FOUND`, `LITERATURE_NO_FULL_TEXT`,
+ * `LITERATURE_CLAIM_ORIGIN_UNAVAILABLE`, or `LITERATURE_DATABASE_FAILED`.
+ */
+index(resident: ResidentId, key: PaperKey): Promise<IndexState>
+
+/**
+ * Add a source of active campaigns. An effect: pass the disposer to `ctx.effect`.
+ * @param source - the campaign source.
+ * @returns a disposer that removes the source.
+ */
+registerCampaigns(source: CampaignInterestSource): () => void
+```
+
+Types: [CampaignInterestSource](scholar.md#literature-funnel) · [IndexState](scholar.md#literature-funnel) · [LiteratureWatchId](scholar.md#literature-funnel) · [PaperFilter](scholar.md#literature-funnel) · [PaperKey](scholar.md#literature-funnel) · [PaperRecord](scholar.md#literature-funnel) · [PollReport](scholar.md#literature-funnel) · [ResidentId](resident.md) · [WatchRecord](scholar.md#literature-funnel) · [WatchRequest](scholar.md#literature-funnel)
+
+Source: [`packages/experimental/scholar/src/literature/types.ts`](../../packages/experimental/scholar/src/literature/types.ts)
 
 <a id="ctxscholar--scholarservice"></a>
 

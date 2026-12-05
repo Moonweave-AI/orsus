@@ -1,0 +1,34 @@
+[
+  {
+    "id": "post-1",
+    "url": "https://lab-blog.example.invalid/posts/routed-sparse-attention",
+    "title": "Routed sparse attention explained",
+    "summary": "A walkthrough of sparse attention with learned block routing for long context language models.",
+    "publishedAt": 1796000000000,
+    "outlet": "Lab Blog"
+  },
+  {
+    "id": "post-2",
+    "url": "https://arxiv.org/abs/2412.00001v2",
+    "title": "Routed Sparse Attention for Long Context",
+    "summary": "We propose block routing for sparse attention in long context language models.",
+    "publishedAt": 1796000100000,
+    "outlet": "arXiv feed"
+  },
+  {
+    "id": "post-3",
+    "url": "https://doi.org/10.1234/panel.2026.9",
+    "title": "Calibrated gene panel scores",
+    "summary": "A panel score for screening programs.",
+    "publishedAt": 1796000200000,
+    "outlet": "Journal Feed"
+  },
+  {
+    "id": "post-4",
+    "url": "https://cooking.example.invalid/soup",
+    "title": "A soup recipe",
+    "summary": "Onions and stock.",
+    "publishedAt": 1796000300000,
+    "outlet": "Cooking"
+  }
+]

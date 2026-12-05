@@ -1,0 +1,3 @@
+- insert:
+    - id: literature-watch-digest-fixture
+      name: './literature-watch-digest.fixture.ts'

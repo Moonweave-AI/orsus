@@ -277,6 +277,7 @@ flowchart LR
   svc_evidenceRerunner["ctx.evidenceRerunner<br/>Experiment run rerunner"]
   pkg_scholar["scholar"]
   svc_scholar["ctx.scholar<br/>Scholar service"]
+  svc_literature["ctx.literature<br/>Literature funnel"]
   pkg_heartbeat["heartbeat"]
   svc_heartbeat["ctx.heartbeat<br/>Resident heartbeat"]
   pkg_pack_life["pack-life"]
@@ -632,6 +633,7 @@ flowchart LR
   pkg_sandbox_windows_acl --> svc_skills
   pkg_schedule --> svc_schedule
   pkg_schedule --> svc_scheduleDispatch
+  pkg_scholar --> svc_literature
   pkg_scholar --> svc_scholar
   pkg_session --> svc_sessions
   pkg_session_log_cantilune --> svc_cantiluneLlmApiExtensions
@@ -1007,6 +1009,7 @@ flowchart LR
 | `ctx.claimReports` | `seam` | [`tool-present`](../packages/deliverables/tool-present) | [`experimental-evidence`](../packages/experimental/evidence) | [`tool-present`](../packages/deliverables/tool-present) | - | 描述证据账本中的主张及其状态和来源定位，使 present 能把它们与交付文件一同展示。 |
 | `ctx.evidenceRerunner` | `seam` | `evidence` | - | [`experimental-evidence`](../packages/experimental/evidence) | - | 在分支环境中重新运行 experiment-run 来源并报告 metrics 哈希；未挂载提供方时，evidence_verify 以失败告终（fail closed）。 |
 | `ctx.scholar` | `core` | `scholar` | - | - | - | 管理按来源的礼貌池请求间隔与退避、scholar_cache 响应缓存、十个来源适配器以及 MCP stdio 服务器。 |
+| `ctx.literature` | `core` | `scholar` | - | - | - | 管理按驻留者的监视、按战役与兴趣打分、通知与摘要分流、全文提取、Space 文献数据库行以及带定位的证据论断。 |
 | `ctx.heartbeat` | `core` | `heartbeat` | - | - | - | 管理每个常驻智能体的 tick（轻量上下文、静默确认、忙碌延后、五类议程与闲置预算）以及 tick 日志。 |
 | `ctx.billsLedger` | `core` | `pack-life` | - | - | - | 管理“账单与订阅”数据库的导入、五项账本检查以及心跳 `check` 议程提供者。 |
 | `ctx.commerceGuard` | `core` | `pack-life` | - | - | - | 管理控件分类、工具管线上对购买确认和停在购物车的拒绝，以及结账交接工具。 |

@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-scholar",
-  "description": "Polite-pool scholarly metadata client with per-source rate limits and a durable response cache, exposed as ctx.scholar and as an MCP stdio server, plus an approval-gated Zotero Web API connector",
+  "description": "Polite-pool scholarly metadata client with per-source rate limits and a durable response cache, exposed as ctx.scholar and as an MCP stdio server, plus an approval-gated Zotero Web API connector and a literature funnel that watches feeds, scores papers, and indexes them into a Space database and the evidence ledger",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -23,6 +23,10 @@
       "types": "./lib/types/zotero.d.ts",
       "default": "./lib/types/zotero.js"
     },
+    "./literature": {
+      "types": "./lib/types/literature.d.ts",
+      "default": "./lib/types/literature.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -44,11 +48,19 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-credentials": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
+    "@moonweaveai/dsh-experimental-duty": "workspace:*",
+    "@moonweaveai/dsh-experimental-evidence": "workspace:*",
+    "@moonweaveai/dsh-experimental-heartbeat": "workspace:*",
+    "@moonweaveai/dsh-experimental-intervention": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-experimental-user-model": "workspace:*",
+    "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-user-approval": "workspace:*"
+    "@moonweaveai/dsh-user-approval": "workspace:*",
+    "@moonweaveai/dsh-web": "workspace:*"
   },
   "devDependencies": {
     "@modelcontextprotocol/server": "2.2.0",
@@ -58,15 +70,23 @@
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
     "@moonweaveai/dsh-credentials": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
+    "@moonweaveai/dsh-experimental-duty": "workspace:*",
+    "@moonweaveai/dsh-experimental-evidence": "workspace:*",
+    "@moonweaveai/dsh-experimental-heartbeat": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/dsh-experimental-intervention": "workspace:*",
+    "@moonweaveai/dsh-experimental-memory": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-taint": "workspace:*",
+    "@moonweaveai/dsh-experimental-user-model": "workspace:*",
+    "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-system-prompt": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/dsh-user-approval": "workspace:*",
+    "@moonweaveai/dsh-web": "workspace:*",
     "@moonweaveai/dsh-working-directory": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"

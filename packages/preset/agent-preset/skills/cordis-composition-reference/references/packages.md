@@ -249,7 +249,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-render` | yes | Render and look services and tools: diagrams, charts, documents, and PDF pages rendered in the Session's environment to PNG or SVG attachments, and images of files, pages, render results, URLs, and windows for the model |
 | `@moonweaveai/dsh-experimental-resident` | yes | Resident agent identities with revisioned charters over the domain data form |
 | `@moonweaveai/dsh-experimental-resident-profile-controller` | yes | Host controller for resident profiles, memory corrections, and charter drafts |
-| `@moonweaveai/dsh-experimental-scholar` | yes | Polite-pool scholarly metadata client with per-source rate limits and a durable response cache, exposed as ctx.scholar and as an MCP stdio server, plus an approval-gated Zotero Web API connector |
+| `@moonweaveai/dsh-experimental-scholar` | yes | Polite-pool scholarly metadata client with per-source rate limits and a durable response cache, exposed as ctx.scholar and as an MCP stdio server, plus an approval-gated Zotero Web API connector and a literature funnel that watches feeds, scores papers, and indexes them into a Space database and the evidence ledger |
 | `@moonweaveai/dsh-experimental-session-inspector` | no | Experimental virtualized Session log and live Chat group/node inspectors |
 | `@moonweaveai/dsh-experimental-space-chat` | yes | Chat channels, resident chat delivery, bus projection, and card actions that write back to the agent bus |
 | `@moonweaveai/dsh-experimental-space-peer-auth` | yes | Space-authenticated Connection peers for resident profile RPCs |
