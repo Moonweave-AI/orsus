@@ -663,6 +663,8 @@ start(agent: Agent, surface: ViewSurface, viewId?: ViewId): TakeoverRecord
  * @param reason - why control returns.
  * @returns the ended takeover.
  * @throws EnvironmentViewError `VIEW_NO_TAKEOVER` when no takeover is in progress, or `VIEW_LOG_FAILED` on a failed append.
+ * @remarks A desktop release failure rejects with `VIEW_INPUT_RELEASE_FAILED` before summarization or logging.
+ * Human input stays revoked and Agent calls stay paused until the release is sent.
  */
 returnControl(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord>
 
@@ -727,6 +729,7 @@ Typed Remote control of the environment view; it also owns the EnvironmentTakeov
  * @param agent - Session owner supplied by the Gateway.
  * @param signal - cancels this caller's wait; the return itself still completes.
  * @returns resolution once the return is logged and the Agent's paused tool calls are released.
+ * @remarks A desktop button release failure rejects with `environmentView/input-release-failed` and keeps tools paused.
  */
 @Remote async returnTakeover(agent: Agent, signal: AbortSignal): Promise<void>
 

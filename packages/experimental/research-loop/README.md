@@ -144,7 +144,7 @@ The `campaign` tool schema is static across turns, preserving system and tool pr
 - **Experiment execution uses injectable ports.** Default branch environments allocate deterministic worktree/snapshot descriptors and attach `ctx.jobs` entries when a job controller is active; production deployments plug concrete container/worktree runners via `BranchEnvironmentPort` and `ExperimentRunnerPort`.
 
 <a id="dev-note"></a>
-### Dev Note
+## Dev Note
 
 <details>
 <summary>Working context for maintainers — click to expand</summary>

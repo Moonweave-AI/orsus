@@ -633,6 +633,96 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'algorithmsPack',
+    summary: 'Service provided at `ctx.algorithmsPack`.',
+    description: 'Service provided at `ctx.algorithmsPack`.',
+    methods: [
+      {
+        signature: 'readonly config: ResolvedConfig',
+        description: 'Validated deployment configuration of the algorithms pack.',
+        parameters: [],
+      },
+      {
+        signature: 'buildDifferentialHarness(request: DifferentialHarnessRequest): DifferentialHarnessSpec',
+        description: 'Build a deterministic differential oracle and property-test harness for `ctx.evolve` and `ctx.verifiers`.',
+        parameters: [{ name: 'request', description: 'language, candidate/oracle paths, seed, cases, and sanitizer mode.' }],
+        returns: 'runnable harness specification, script, and `executable` verifier artifact.',
+      },
+      {
+        signature: 'buildInstructionCountEvaluator(request: InstructionCountEvaluatorRequest): InstructionCountEvaluatorPlan',
+        description: 'Build a counter-based (`perf stat` instruction counts + cgroup/time peak RSS) evaluator plan for `ctx.evolve`.',
+        parameters: [{ name: 'request', description: 'benchmark command, correctness checks or harness, tolerances, and weights.' }],
+        returns: '`evaluator` and `measure` configuration for `ctx.evolve`.',
+      },
+      {
+        signature: 'buildComplexityPlotSpec(request: ComplexityPlotRequest): ComplexityPlotSpec',
+        description: 'Build Vega-Lite and SVG complexity scaling plot specifications for `ctx.render`.',
+        parameters: [{ name: 'request', description: 'chart title, metric, empirical series, and theoretical reference curves.' }],
+        returns: 'render request, Vega-Lite spec, standalone SVG, and per-series log-log fits.',
+      },
+      {
+        signature: 'validateSolverModel(format: SolverModelFormat, text: string): SolverValidationResult',
+        description: 'Validate a DIMACS CNF, SMT-LIB2, or CPLEX LP/MIP solver model within the configured byte budget.',
+        parameters: [{ name: 'format', description: 'solver model format.' }, { name: 'text', description: 'model source text.' }],
+        returns: 'structured validation summary with diagnostics.',
+      },
+      {
+        signature: 'parseSatOutput(text: string, solver?: SatSolverKind): SatSolverResult',
+        description: 'Parse Kissat or CaDiCaL SAT Competition output.',
+        parameters: [{ name: 'text', description: 'raw solver output.' }, { name: 'solver', description: 'explicit solver name or `\'auto\'`.' }],
+        returns: 'parsed status, variable assignment, and optional telemetry.',
+      },
+      {
+        signature: 'verifyDimacsModel(cnfText: string, assignment: Readonly<Record<number, boolean>>): DimacsVerificationResult',
+        description: 'Independently verify a variable assignment against every clause of a DIMACS CNF formula.',
+        parameters: [{ name: 'cnfText', description: 'DIMACS CNF source text.' }, { name: 'assignment', description: 'map from 1-based variable id to truth value.' }],
+        returns: 'satisfaction verdict and unsatisfied clause indices.',
+      },
+      {
+        signature: 'parseSmtOutput(text: string): SmtSolverResult',
+        description: 'Parse Z3 SMT-LIB2 output including status, `(define-fun ...)` bindings, unsat core, and errors.',
+        parameters: [{ name: 'text', description: 'raw Z3 output.' }],
+        returns: 'structured SMT result.',
+      },
+      {
+        signature: 'parseMipOutput(text: string, solver?: MipSolverKind): MipSolverResult',
+        description: 'Parse HiGHS, SCIP, or OR-Tools LP/MIP solver output.',
+        parameters: [{ name: 'text', description: 'raw solver output.' }, { name: 'solver', description: 'explicit solver kind or `\'auto\'`.' }],
+        returns: 'structured MIP status, objective value, and primal variable values.',
+      },
+      {
+        signature: 'roles(): readonly AlgorithmRoleTemplate[]',
+        description: 'List all built-in role templates of the algorithms pack.',
+        parameters: [],
+        returns: 'role templates in definition order.',
+      },
+      {
+        signature: 'role(id: string): AlgorithmRoleTemplate | undefined',
+        description: 'Look up one role template by id.',
+        parameters: [{ name: 'id', description: 'role template id (for example `algorithm-engineer`).' }],
+        returns: 'matching role template, or `undefined`.',
+      },
+      {
+        signature: 'duties(roleId?: string): readonly AlgorithmDutyTemplate[]',
+        description: 'List built-in duty templates, optionally filtered by default role id.',
+        parameters: [{ name: 'roleId', description: 'optional role template id filter.' }],
+        returns: 'matching duty templates.',
+      },
+      {
+        signature: 'duty(id: string): AlgorithmDutyTemplate | undefined',
+        description: 'Look up one duty template by id.',
+        parameters: [{ name: 'id', description: 'duty template id (for example `hotpath-evolution`).' }],
+        returns: 'matching duty template, or `undefined`.',
+      },
+      {
+        signature: 'skills(): readonly SkillRegistration[]',
+        description: 'Return the loaded bundled Agent Skills registrations shipped by this pack.',
+        parameters: [],
+        returns: 'bundled skills in declaration order.',
+      },
+    ],
+  },
+  {
     key: 'approval',
     summary: 'Approval service that applies session policy before answerers and logs every ask/outcome pair to the requesting session.',
     description: 'Approval service that applies session policy before answerers and logs every ask/outcome pair to the requesting session. It exposes deterministic policy changes to the model through the runtime-context snapshot and switch notices.',
@@ -1490,6 +1580,117 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'id', description: 'account whose entries to read.' }],
         returns: 'stored entries. An unknown account yields an empty list.',
         throws: ['BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+    ],
+  },
+  {
+    key: 'buildPack',
+    summary: 'Public service interface provided at `ctx.buildPack`.',
+    description: 'Public service interface provided at `ctx.buildPack`.',
+    methods: [
+      {
+        signature: 'parseIfc(content: string): IfcDocument',
+        description: 'Parse an ISO 10303-21 IFC-SPF document under the configured size and entity limits.',
+        parameters: [{ name: 'content', description: 'raw IFC-SPF file text.' }],
+        returns: 'parsed {@link IfcDocument}.',
+      },
+      {
+        signature: 'queryIfc(content: string, filter?: IfcQueryFilter): IfcQueryResult',
+        description: 'Query entities and attached properties from an IFC-SPF document.',
+        parameters: [{ name: 'content', description: 'raw IFC-SPF file text.' }, { name: 'filter', description: 'optional type, id, GlobalId, name, property, and limit filter.' }],
+        returns: 'structured {@link IfcQueryResult}.',
+      },
+      {
+        signature: 'editIfcProperty(content: string, edit: IfcEditSpec): IfcEditResult',
+        description: 'Apply a non-destructive property or attribute edit to an IFC-SPF document. Refuses edits attempting to add or apply a professional engineering or architectural stamp/seal.',
+        parameters: [{ name: 'content', description: 'raw IFC-SPF file text.' }, { name: 'edit', description: 'property or attribute edit specification.' }],
+        returns: 'emitted valid IFC-SPF text and modified/added entity metadata.',
+      },
+      {
+        signature: 'validateIfc(content: string): IfcValidationReport',
+        description: 'Validate IFC header schema declarations, entity id uniqueness, `#ref` integrity, and entity arity.',
+        parameters: [{ name: 'content', description: 'raw IFC-SPF file text.' }],
+        returns: 'structured {@link IfcValidationReport}.',
+      },
+      {
+        signature: 'checkCompliance(content: string, overrides?: ComplianceThresholdOverrides): ComplianceReport',
+        description: 'Run rule-based building compliance checks (egress doors, corridors, ceiling heights, fire ratings).',
+        parameters: [{ name: 'content', description: 'raw IFC-SPF file text.' }, { name: 'overrides', description: 'optional per-call threshold overrides.' }],
+        returns: 'structured {@link ComplianceReport} with advisory non-certification disclaimer.',
+      },
+      {
+        signature: 'checkDimensions(spec: CadPartSpec): CadDimensionReport',
+        description: 'Check a code-CAD part specification against bounding-box, wall-thickness, hole-clearance, hole-spacing, volume/mass, and custom parametric constraints.',
+        parameters: [{ name: 'spec', description: 'part geometry and tolerance specification.' }],
+        returns: 'structured {@link CadDimensionReport}.',
+      },
+      {
+        signature: 'evaluateCadCandidate(spec: CadPartSpec, objective: CadParameterObjective): CadParameterEvaluation',
+        description: 'Evaluate one parametric CAD candidate for feasible optimization ranking.',
+        parameters: [{ name: 'spec', description: 'part geometry and tolerance specification.' }, { name: 'objective', description: 'physical optimization objective.' }],
+        returns: 'feasibility verdict, objective fitness, and full dimension report.',
+      },
+      {
+        signature: 'buildEvolveRequest(options: CadEvolveRequestOptions): EvolveRunRequest',
+        description: 'Build a validated `EvolveRunRequest` for CAD parameter search compatible with `ctx.evolve.run()`.',
+        parameters: [{ name: 'options', description: 'target script, constraint checker command, benchmark command, and evidence context.' }],
+        returns: '`EvolveRunRequest` configured with the build pack\'s CAD MAP-Elites feature extractor.',
+      },
+      {
+        signature: 'inspectSealRequest(request: SealCheckRequest): SealInspection',
+        description: 'Inspect a request for prohibited design-stamping or professional-seal attempts without throwing.',
+        parameters: [{ name: 'request', description: 'action, tool name, arguments, or free-form text.' }],
+        returns: 'inspection result.',
+      },
+      {
+        signature: 'assertNotProfessionalSeal(request: SealCheckRequest): void',
+        description: 'Refuse requests attempting to stamp, seal, or certify real engineering or architectural designs.',
+        parameters: [{ name: 'request', description: 'action, tool name, arguments, or free-form text.' }],
+        throws: ['PackBuildError `BUILD_PROFESSIONAL_SEAL_REFUSED` when prohibited stamping or sealing is detected.'],
+      },
+      {
+        signature: 'roles(): readonly BuildRoleTemplate[]',
+        description: 'List all registered build-domain role templates.',
+        parameters: [],
+        returns: 'built-in and dynamically registered role templates in registration order.',
+      },
+      {
+        signature: 'role(id: string): BuildRoleTemplate | undefined',
+        description: 'Look up one build-domain role template by id.',
+        parameters: [{ name: 'id', description: 'role template id (`cad-engineer`, `bim-coordinator`, `structural-analyst`, or custom).' }],
+        returns: 'matching role template or `undefined`.',
+      },
+      {
+        signature: 'duties(roleId?: string): readonly BuildDutyTemplate[]',
+        description: 'List all registered build-domain duty templates, optionally filtered by default role id.',
+        parameters: [{ name: 'roleId', description: 'optional role template id filter.' }],
+        returns: 'matching duty templates in registration order.',
+      },
+      {
+        signature: 'duty(id: string): BuildDutyTemplate | undefined',
+        description: 'Look up one build-domain duty template by id.',
+        parameters: [{ name: 'id', description: 'duty template id.' }],
+        returns: 'matching duty template or `undefined`.',
+      },
+      {
+        signature: 'registerRole(template: BuildRoleTemplate): () => void',
+        description: 'Register an additional validated role template.',
+        parameters: [{ name: 'template', description: 'role template to validate and register.' }],
+        returns: 'disposer removing the template.',
+        throws: ['PackBuildError `PACK_BUILD_INVALID_TEMPLATE` when invalid or already registered.'],
+      },
+      {
+        signature: 'registerDuty(template: BuildDutyTemplate): () => void',
+        description: 'Register an additional validated duty template.',
+        parameters: [{ name: 'template', description: 'duty template to validate and register.' }],
+        returns: 'disposer removing the template.',
+        throws: ['PackBuildError `PACK_BUILD_INVALID_TEMPLATE` when invalid or already registered.'],
+      },
+      {
+        signature: 'skills(): readonly SkillRegistration[]',
+        description: 'Return the bundled Agent Skills loaded by the build pack.',
+        parameters: [],
+        returns: 'bundled skill registrations.',
       },
     ],
   },
@@ -2481,6 +2682,48 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'deepResearch',
+    summary: 'The `ctx.deepResearch` service interface.',
+    description: 'The `ctx.deepResearch` service interface.',
+    methods: [
+      {
+        signature: 'readonly settings: DeepResearchSettings',
+        description: 'Resolved deployment settings.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly workflowTemplate: DeepResearchWorkflowTemplate',
+        description: 'Reusable workflow template descriptor for `ctx.workflowEngine`.',
+        parameters: [],
+      },
+      {
+        signature: 'run(request: DeepResearchRequest): Promise<DeepResearchReport>',
+        description: 'Run the full deep-research pipeline: plan sub-questions, execute breadth-first web and scholar search, read sources, extract claims with verbatim excerpts into `ctx.evidence`, verify against independent sources, mark contradictions, verify citations, and return the structured cited report.',
+        parameters: [{ name: 'request', description: 'research query, session attribution fields, optional cutoff, and overrides.' }],
+        returns: 'the structured cited report with evidence claim ids and rubric evaluation.',
+        throws: ['DeepResearchError on invalid input, unavailable backends, timeout, abort, disposal, or strict citation failure.'],
+      },
+      {
+        signature: 'verifyReportCitations(report: DeepResearchReport, options: CitationVerifyCallOptions): Promise<CitationCheckSummary>',
+        description: 'Verify every citation in an existing report through `ctx.verifiers` (`citation` verifier) when mounted, or directly against `ctx.evidence`.',
+        parameters: [{ name: 'report', description: 'report whose cited sentences should be verified.' }, { name: 'options', description: 'recording principal, session, seq, cwd, and optional abort signal.' }],
+        returns: 'citation verification summary with any rejected findings.',
+      },
+      {
+        signature: 'evaluateReport(report: DeepResearchReport): CitedReportRubricResult',
+        description: 'Evaluate a report against the internal cited-report rubric using the configured pass threshold.',
+        parameters: [{ name: 'report', description: 'report to evaluate.' }],
+        returns: 'rubric score, per-criterion breakdown, and findings.',
+      },
+      {
+        signature: 'buildWorkflowStartRequest(args: DeepResearchWorkflowArgs): DeepResearchWorkflowStartTemplate',
+        description: 'Build a `WorkflowStartRequest` template (without `parent`) configured with validated deployment settings.',
+        parameters: [{ name: 'args', description: 'query, optional cutoff, and optional per-run caps.' }],
+        returns: 'workflow start payload ready to combine with `parent` and pass to `ctx.workflowEngine.start()`.',
+      },
+    ],
+  },
+  {
     key: 'desktopFeedProvider',
     summary: 'Desktop Host collection and explicit native authorization.',
     description: 'Desktop Host collection and explicit native authorization. Only the Electron shell opens sign-in windows.',
@@ -3212,9 +3455,22 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'evidenceComparator',
+    summary: 'Judges whether a verified excerpt supports, contradicts, or is inconclusive with respect to a claim.',
+    description: 'Judges whether a verified excerpt supports, contradicts, or is inconclusive with respect to a claim. Provided as `ctx.evidenceComparator`; when absent from VerifyReaders, assessExcerptSupport provides a deterministic check.',
+    methods: [
+      {
+        signature: 'compare(input: ExcerptComparisonInput, signal: AbortSignal): Promise<ExcerptStance> | ExcerptStance',
+        description: 'Assess whether the cited excerpt supports, contradicts, or is inconclusive for the claim text.',
+        parameters: [{ name: 'input', description: 'claim text, stored excerpt, link relation, and retrieved source text.' }, { name: 'signal', description: 'aborts comparison.' }],
+        returns: 'the excerpt stance relative to the claim.',
+      },
+    ],
+  },
+  {
     key: 'evidenceRerunner',
     summary: 'Re-executes a recorded run in a branch environment.',
-    description: 'Re-executes a recorded run in a branch environment. Provided as `ctx.evidenceRerunner` by the package that owns branch environments; `evidence_verify` fails closed with `EVIDENCE_VERIFY_UNAVAILABLE` while none is mounted.',
+    description: 'Re-executes a recorded run in a branch environment. Provided by `ctx.evidenceRerunner` or derived from `ctx.environments`; `evidence_verify` fails closed with `EVIDENCE_VERIFY_UNAVAILABLE` while neither is mounted.',
     methods: [
       {
         signature: 'rerun(run: Run, signal: AbortSignal): Promise<RerunOutcome>',
@@ -3222,6 +3478,34 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'run', description: 'complete run to repeat; its `command` holds no redacted values.' }, { name: 'signal', description: 'aborts the rerun and releases the branch environment.' }],
         returns: 'the metrics hash of the rerun.',
         throws: ['Error when the branch cannot be created or the command cannot run; the verdict is then unknown.'],
+      },
+    ],
+  },
+  {
+    key: 'evolve',
+    summary: 'The `ctx.evolve` evolution engine service.',
+    description: 'The `ctx.evolve` evolution engine service.',
+    methods: [
+      {
+        signature: 'run(request: EvolveRunRequest): Promise<EvolveResult>',
+        description: 'Run evaluator-guided evolution over a seed candidate in the environment, persisting the diversity-aware population store and recording lineage and improvement verdicts in `ctx.evidence`.',
+        parameters: [{ name: 'request', description: 'objective, target path, evaluator spec, evidence context, and optional overrides.' }],
+        returns: 'final evolution result with seed, best candidate, lineage, elites, and verdict claim id.',
+        throws: ['EvolveError on invalid options, unavailable environment services/tools, corrupt store, abort, or disposal.'],
+      },
+      {
+        signature: 'measure(evaluator: EvaluatorSpec, options: MeasureOptions): Promise<MeasurementReport>',
+        description: 'Run the deterministic correctness and performance measurement harness once in the environment.',
+        parameters: [{ name: 'evaluator', description: 'correctness and benchmark commands.' }, { name: 'options', description: 'environment working directory and optional cancellation signal.' }],
+        returns: 'structured measurement report including stability findings.',
+        throws: ['EvolveError on invalid spec, missing tools, unparseable perf/RSS telemetry, abort, or disposal.'],
+      },
+      {
+        signature: 'loadPopulation(cwd: string, signal?: AbortSignal): Promise<PopulationSnapshot | undefined>',
+        description: 'Load the persisted population store snapshot from the environment, or return `undefined` when none exists yet.',
+        parameters: [{ name: 'cwd', description: 'working directory inside the environment.' }, { name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'validated population snapshot, or `undefined` when absent.',
+        throws: ['EvolveError `EVOLVE_STORE_CORRUPT`, `EVOLVE_STORE_IO`, `EVOLVE_ABORTED`, or `EVOLVE_CLOSED`.'],
       },
     ],
   },
@@ -3846,6 +4130,131 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Create one Goal through the remote boundary.',
         parameters: [{ name: 'agent', description: 'exact live Agent resolved from the wire identity.' }, { name: 'request', description: 'objective and optional round cap.' }],
         returns: 'the created Goal identity.',
+      },
+    ],
+  },
+  {
+    key: 'hardwarePack',
+    summary: 'Service provided on `ctx.hardwarePack` when the hardware pack plugin is mounted.',
+    description: 'Service provided on `ctx.hardwarePack` when the hardware pack plugin is mounted.',
+    methods: [
+      {
+        signature: 'readonly settings: ResolvedConfig',
+        description: 'Validated configuration in force.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly waveform: WaveformService',
+        description: 'Waveform parser and timing analysis service for VCD, SPICE raw, and FST traces.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly roleTemplates: readonly HardwareRoleTemplateDescriptor[]',
+        description: 'Role templates shipped by the hardware pack.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly dutyTemplates: readonly HardwareDutyTemplateDescriptor[]',
+        description: 'Standing duty templates shipped by the hardware pack.',
+        parameters: [],
+      },
+      {
+        signature: 'parseErc(jsonText: string): KicadReportSummary',
+        description: 'Parse a KiCad CLI ERC JSON report using configured size limits.',
+        parameters: [{ name: 'jsonText', description: 'raw JSON output from `kicad-cli sch erc --format json`.' }],
+        returns: 'structured ERC findings with millimeter coordinates.',
+      },
+      {
+        signature: 'parseDrc(jsonText: string): KicadReportSummary',
+        description: 'Parse a KiCad CLI DRC JSON report using configured size limits.',
+        parameters: [{ name: 'jsonText', description: 'raw JSON output from `kicad-cli pcb drc --format json`.' }],
+        returns: 'structured DRC findings with millimeter coordinates.',
+      },
+      {
+        signature: 'validateGerbers(files: readonly string[], requiredLayers?: readonly string[]): GerberValidationResult',
+        description: 'Validate a Gerber and drill output file list against configured required layers.',
+        parameters: [{ name: 'files', description: 'list of Gerber/drill filenames.' }, { name: 'requiredLayers', description: 'optional override for configured `requiredGerberLayers`.' }],
+        returns: 'Gerber layer completeness result.',
+      },
+      {
+        signature: 'validateBom(csvText: string): BomValidationResult',
+        description: 'Validate a KiCad CSV BOM using configured size limits.',
+        parameters: [{ name: 'csvText', description: 'raw CSV text.' }],
+        returns: 'BOM consistency report.',
+      },
+      {
+        signature: 'parseDatasheet(markdown: string, sourceFile: string, contentHash?: string): DatasheetSpec',
+        description: 'Parse S2-10 datasheet Markdown into a validated DatasheetSpec with page evidence locators.',
+        parameters: [{ name: 'markdown', description: 'parsed datasheet Markdown.' }, { name: 'sourceFile', description: 'workspace-relative or agent path of the datasheet.' }, { name: 'contentHash', description: 'optional SHA-256 content hash.' }],
+        returns: 'extracted specification.',
+      },
+      {
+        signature: 'generateRegisterHeader(spec: DatasheetSpec, options?: Partial<RegisterHeaderOptions>): string',
+        description: 'Generate a C register header from an extracted DatasheetSpec using configured guard prefix.',
+        parameters: [{ name: 'spec', description: 'extracted datasheet specification.' }, { name: 'options', description: 'optional overrides for prefix or include guard.' }],
+        returns: 'C header text.',
+      },
+      {
+        signature: 'classifyCall(toolName: string, input: unknown): HardwareSafetyDecision',
+        description: 'Classify a tool call as physical `hardware-flash`, routine virtual simulation, read-only analysis, or unclassified.',
+        parameters: [{ name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'tool call arguments.' }],
+        returns: 'detailed safety decision.',
+      },
+    ],
+  },
+  {
+    key: 'harnessLearning',
+    summary: 'Service mounted on `ctx.harnessLearning`.',
+    description: 'Service mounted on `ctx.harnessLearning`.',
+    methods: [
+      {
+        signature: 'mine(request: MineRequest): Promise<readonly MinedIncident[]>',
+        description: 'Mine failed or costly turns, negative intervention feedback, and watchdog incidents into deterministic records.',
+        parameters: [{ name: 'request', description: 'session ids, traces, bench reports, feedback, and watchdog sources.' }],
+        returns: 'deduplicated incidents in deterministic order.',
+      },
+      {
+        signature: 'extractEvalCases(incidents: readonly MinedIncident[], options?: ExtractEvalCasesOptions): readonly EvalCase[]',
+        description: 'Turn mined incidents into structured, content-addressed evaluation cases.',
+        parameters: [{ name: 'incidents', description: 'mined incidents.' }, { name: 'options', description: 'snapshot defaults (workspace ref, skill versions, charter ref).' }],
+        returns: 'extracted evaluation cases in deterministic order.',
+      },
+      {
+        signature: 'propose(request: ProposeRequest): Promise<readonly LearningProposal[]>',
+        description: 'Invoke the learner to propose skill or charter prompt edits and enforce the hard target-path security guard.',
+        parameters: [{ name: 'request', description: 'eval cases, trajectories, editable targets, and cancellation signal.' }],
+        returns: 'validated proposals targeting skills or charters only.',
+        throws: ['HarnessLearningError `HARNESS_LEARNING_FORBIDDEN_TARGET` if any edit targets the agent loop, plugins, or disallowed paths.'],
+      },
+      {
+        signature: 'evaluateProposal( proposal: LearningProposal, evalCases: readonly EvalCase[], options?: EvaluateProposalOptions, ): Promise<ProposalGateResult>',
+        description: 'Gate a validated proposal against both the extracted eval case set and the regression set.',
+        parameters: [{ name: 'proposal', description: 'validated proposal.' }, { name: 'evalCases', description: 'extracted eval cases the proposal must improve.' }, { name: 'options', description: 'regression cases or bench suite and cancellation signal.' }],
+        returns: 'gate verdict with pass-rate deltas and regressed case ids.',
+      },
+      {
+        signature: 'reviewAndPublish( proposal: LearningProposal, gate: ProposalGateResult, options?: ReviewAndPublishOptions, ): Promise<ProposalOutcome>',
+        description: 'Submit a gate-passing proposal to human approval and, upon approval, publish a new immutable version. Proposals whose gate did not pass are returned as `rejected-by-gate` and never reach human approval.',
+        parameters: [{ name: 'proposal', description: 'validated proposal.' }, { name: 'gate', description: 'gate verdict from {@link HarnessLearningService.evaluateProposal}.' }, { name: 'options', description: 'approvers and cancellation signal.' }],
+        returns: 'final outcome (`rejected-by-gate`, `rejected-by-human`, or `published`).',
+      },
+      {
+        signature: 'runCycle(request: LearningCycleRequest): Promise<LearningCycleResult>',
+        description: 'Run the complete gated harness-learning cycle: mine, extract, propose (guarded), gate, approve, and publish.',
+        parameters: [{ name: 'request', description: 'cycle inputs covering mining, trajectories, regression set, and approvers.' }],
+        returns: 'incidents, extracted eval cases, and proposal outcomes.',
+      },
+      {
+        signature: 'listVersions(targetKind: ProposalTargetKind, targetName: string): readonly PublishedVersion[]',
+        description: 'List all published versions of a skill or charter in publication order.',
+        parameters: [{ name: 'targetKind', description: '`\'skill\'` or `\'charter\'`.' }, { name: 'targetName', description: 'target name.' }],
+        returns: 'immutable version history.',
+      },
+      {
+        signature: 'getVersion(targetKind: ProposalTargetKind, targetName: string, version: string): PublishedVersion | undefined',
+        description: 'Read one published version by target and version identifier.',
+        parameters: [{ name: 'targetKind', description: '`\'skill\'` or `\'charter\'`.' }, { name: 'targetName', description: 'target name.' }, { name: 'version', description: 'version identifier.' }],
+        returns: 'the published version, or `undefined` when absent.',
       },
     ],
   },
@@ -5671,6 +6080,72 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'packLife',
+    summary: 'Public service interface provided at `ctx.packLife`.',
+    description: 'Public service interface provided at `ctx.packLife`.',
+    methods: [
+      {
+        signature: 'roles(): readonly LifeRoleTemplate[]',
+        description: 'List every registered daily-life role template.',
+        parameters: [],
+        returns: 'built-in and dynamically registered role templates in registration order.',
+      },
+      {
+        signature: 'role(id: string): LifeRoleTemplate | undefined',
+        description: 'Look up one daily-life role template by id.',
+        parameters: [{ name: 'id', description: 'role template id, such as `chief-of-staff` or `finance-clerk`.' }],
+        returns: 'the matching template, or `undefined` when not registered.',
+      },
+      {
+        signature: 'duties(roleId?: string): readonly LifeDutyTemplate[]',
+        description: 'List registered daily-life duty templates, optionally filtered by default role id.',
+        parameters: [{ name: 'roleId', description: 'optional role template id to filter by.' }],
+        returns: 'matching duty templates in registration order.',
+      },
+      {
+        signature: 'duty(id: string): LifeDutyTemplate | undefined',
+        description: 'Look up one daily-life duty template by id.',
+        parameters: [{ name: 'id', description: 'duty template id, such as `morning-brief` or `bill-subscription-review`.' }],
+        returns: 'the matching template, or `undefined` when not registered.',
+      },
+      {
+        signature: 'registerRole(template: LifeRoleTemplate): () => void',
+        description: 'Register an additional validated role template.',
+        parameters: [{ name: 'template', description: 'role template to validate and add.' }],
+        returns: 'a disposer that removes the template.',
+        throws: ['PackLifeError `PACK_LIFE_INVALID_TEMPLATE` when validation fails or the id is already registered.'],
+      },
+      {
+        signature: 'registerDuty(template: LifeDutyTemplate): () => void',
+        description: 'Register an additional validated duty template.',
+        parameters: [{ name: 'template', description: 'duty template to validate and add.' }],
+        returns: 'a disposer that removes the template.',
+        throws: ['PackLifeError `PACK_LIFE_INVALID_TEMPLATE` when validation fails or the id is already registered.'],
+      },
+      {
+        signature: 'buildDutySpec(dutyId: string, timeZone?: string): DutySpec',
+        description: 'Materialize a registered duty template into a resident DutySpec.',
+        parameters: [{ name: 'dutyId', description: 'registered duty template id.' }, { name: 'timeZone', description: 'optional IANA time zone overriding the pack default.' }],
+        returns: 'the validated `DutySpec`.',
+        throws: ['PackLifeError `PACK_LIFE_INVALID_TEMPLATE` when the duty is unknown or the time zone is invalid.'],
+      },
+      {
+        signature: 'buildCharterDraft(roleId: string, options: CharterDraftOptions): CharterDraft',
+        description: 'Materialize a registered role template and its registered duties into a resident CharterDraft.',
+        parameters: [{ name: 'roleId', description: 'registered role template id.' }, { name: 'options', description: 'deployment bindings (preset, persona page, owner, optional scopes and budget).' }],
+        returns: 'the charter draft ready for `ctx.residents.provision()`.',
+        throws: ['PackLifeError `PACK_LIFE_INVALID_TEMPLATE` when the role or any referenced duty is missing or options are invalid.'],
+      },
+      {
+        signature: 'runTrial(options?: TrialRunOptions): Promise<LifeTrialReport>',
+        description: 'Run the deterministic fake-clock simulated daily-life trial over the registered role and duty templates.',
+        parameters: [{ name: 'options', description: 'optional overrides for days, spend cap, useful rate threshold, seed, or time zone.' }],
+        returns: 'the structured trial report.',
+        throws: ['PackLifeError `PACK_LIFE_CONFIG`, `PACK_LIFE_INVALID_TEMPLATE`, or `COMMERCE_PAYMENT_POLICY` when configuration or safety preconditions fail.'],
+      },
+    ],
+  },
+  {
     key: 'permissionPresets',
     summary: 'Owns the deployment\'s configured permission presets, the fixed Auto integration hook, and their write path.',
     description: 'Owns the deployment\'s configured permission presets, the fixed Auto integration hook, and their write path. Requires a confining `ctx.shell` executor and `ctx.approval`; unmatched knob values are reported as CUSTOM_PRESET, not an error.',
@@ -6269,6 +6744,196 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Register a world provider; the most recently registered provider that answers wins.',
         parameters: [{ name: 'provider', description: 'supplies environment seams per caller.' }],
         returns: 'a disposer that unregisters the provider; calling it again has no effect.',
+      },
+    ],
+  },
+  {
+    key: 'researchLoop',
+    summary: 'The `ctx.researchLoop` service interface.',
+    description: 'The `ctx.researchLoop` service interface.',
+    methods: [
+      {
+        signature: 'readonly settings: ResearchLoopSettings',
+        description: 'Resolved deployment settings.',
+        parameters: [],
+      },
+      {
+        signature: 'createCampaign(input: CreateCampaignInput): Promise<CampaignSnapshot>',
+        description: 'Create a new campaign with its initial `frame` node and mirror it to Space when mounted.',
+        parameters: [{ name: 'input', description: 'title, question, optional criteria, budget, `asOf` cutoff, Space id, and actor.' }],
+        returns: 'the initial campaign snapshot.',
+      },
+      {
+        signature: 'getCampaign(campaignId: CampaignId): CampaignSnapshot | undefined',
+        description: 'Read one campaign with all of its nodes and edges.',
+        parameters: [{ name: 'campaignId', description: 'campaign identifier.' }],
+        returns: 'the snapshot, or `undefined` when absent.',
+      },
+      {
+        signature: 'listCampaigns(): readonly CampaignRecord[]',
+        description: 'List all stored campaigns in creation order.',
+        parameters: [],
+        returns: 'every campaign header record.',
+      },
+      {
+        signature: 'getNode(nodeId: CampaignNodeId): CampaignNodeRecord | undefined',
+        description: 'Read one campaign node.',
+        parameters: [{ name: 'nodeId', description: 'node identifier.' }],
+        returns: 'the node record, or `undefined` when absent.',
+      },
+      {
+        signature: 'listNodes(campaignId: CampaignId, filter?: CampaignNodeFilter): readonly CampaignNodeRecord[]',
+        description: 'List nodes of one campaign, optionally filtered by kind or status.',
+        parameters: [{ name: 'campaignId', description: 'owning campaign identifier.' }, { name: 'filter', description: 'optional kind and status filter.' }],
+        returns: 'matching nodes in creation order.',
+      },
+      {
+        signature: 'listEdges(campaignId: CampaignId, filter?: CampaignEdgeFilter): readonly CampaignEdgeRecord[]',
+        description: 'List edges of one campaign, optionally filtered by kind or endpoint.',
+        parameters: [{ name: 'campaignId', description: 'owning campaign identifier.' }, { name: 'filter', description: 'optional edge filter.' }],
+        returns: 'matching edges in creation order.',
+      },
+      {
+        signature: 'addNode(input: AddNodeInput): Promise<CampaignNodeRecord>',
+        description: 'Add a node to a campaign graph. Refuses `hypothesis` or `experiment` nodes whose path is excluded.',
+        parameters: [{ name: 'input', description: 'node kind, title, path, optional parent links, and metadata.' }],
+        returns: 'the stored node record.',
+        throws: ['ResearchLoopError `RESEARCH_LOOP_EXCLUDED_PATH` when the path matches an `excludes` edge.'],
+      },
+      {
+        signature: 'addEdge(input: AddEdgeInput): Promise<CampaignEdgeRecord>',
+        description: 'Add a directed edge between two nodes of the same campaign.',
+        parameters: [{ name: 'input', description: 'endpoints, edge kind, and optional reason/excluded path.' }],
+        returns: 'the stored edge record.',
+      },
+      {
+        signature: 'updateNodeStatus( nodeId: CampaignNodeId, status: CampaignNodeStatus, options?: UpdateNodeStatusOptions, ): Promise<CampaignNodeRecord>',
+        description: 'Update a node\'s lifecycle status and optional summary, score, failure reason, claims, or metadata.',
+        parameters: [{ name: 'nodeId', description: 'node to update.' }, { name: 'status', description: 'destination status.' }, { name: 'options', description: 'optional updated fields.' }],
+        returns: 'the updated node record.',
+      },
+      {
+        signature: 'pivotFraming(input: PivotFramingInput): Promise<PivotFramingResult>',
+        description: '`pivot_framing` operator: create a revised `frame` node, convert the falsified branch into a `negative-result` node, and attach `excludes` edge(s) so later search never proposes that path again.',
+        parameters: [{ name: 'input', description: 'campaign, falsified node, revised question, reason, and optional extra excluded paths.' }],
+        returns: 'the new frame, converted negative-result node, and created edges.',
+      },
+      {
+        signature: 'spawnAblationFromManuscript(input: SpawnAblationInput): Promise<SpawnAblationResult>',
+        description: '`spawn_ablation_from_manuscript` operator: suspend a `manuscript-section` node and spawn blocking `experiment` child nodes requiring both `baseline` and `ablation` kinds.',
+        parameters: [{ name: 'input', description: 'campaign, target manuscript section, reason, and experiment specifications.' }],
+        returns: 'the suspended section, spawned experiment nodes, and edges.',
+        throws: ['ResearchLoopError `RESEARCH_LOOP_EXPERIMENT_KINDS_MISSING` when `baseline` or `ablation` is absent.'],
+      },
+      {
+        signature: 'resumeManuscriptSection(sectionNodeId: CampaignNodeId): Promise<CampaignNodeRecord>',
+        description: 'Resume a suspended `manuscript-section` node once every blocking experiment node has completed with verified results.',
+        parameters: [{ name: 'sectionNodeId', description: 'suspended `manuscript-section` node id.' }],
+        returns: 'the resumed manuscript section node.',
+        throws: ['ResearchLoopError `RESEARCH_LOOP_INVALID_TRANSITION` if blocking experiments are incomplete or unverified.'],
+      },
+      {
+        signature: 'targetedLiteratureProbe(input: TargetedLiteratureProbeInput): Promise<TargetedLiteratureProbeResult>',
+        description: '`targeted_literature_probe` operator: attach a `survey` child node to any node, run a focused literature/deep-research probe honoring `frame.asOf`, and return the synthesis to the parent node.',
+        parameters: [{ name: 'input', description: 'campaign, parent node, query, session attribution, and optional caps/signal.' }],
+        returns: 'the `survey` node, updated parent node, edge, and probe findings.',
+      },
+      {
+        signature: 'retract(input: RetractInput): Promise<RetractResult>',
+        description: '`retract` operator: retract claims of a superseded run via `ctx.evidence`, mark the run/node retracted, and cascade `\'stale\'` onto all dependent `manuscript-section` and downstream nodes.',
+        parameters: [{ name: 'input', description: 'campaign, node and/or run id, actor, and retraction reason.' }],
+        returns: 'retracted nodes, retracted claims, and downstream stale nodes.',
+      },
+      {
+        signature: 'runExperimentSuite(input: RunExperimentSuiteInput): Promise<RunExperimentSuiteResult>',
+        description: 'Execute a suite of experiment nodes in isolated branch environments (`snapshot` or `worktree`), enforcing required `baseline` and `ablation` roles, scoring outcomes, recording failure reasons durably, and resuming any suspended `manuscript-section` whose blocking experiments are all verified.',
+        parameters: [{ name: 'input', description: 'campaign, experiment node ids, actor, session, and optional abort signal.' }],
+        returns: 'updated experiment nodes and any resumed manuscript section ids.',
+      },
+      {
+        signature: 'evaluateNode(nodeId: CampaignNodeId): Promise<CampaignNodeRecord>',
+        description: 'Evaluate one node through the configured evaluator port and persist its numeric score.',
+        parameters: [{ name: 'nodeId', description: 'node to score.' }],
+        returns: 'the updated node record with `score` set.',
+      },
+      {
+        signature: 'excludedPaths(campaignId: CampaignId): readonly PathFingerprint[]',
+        description: 'Return every canonical path fingerprint excluded by `excludes` edges in a campaign.',
+        parameters: [{ name: 'campaignId', description: 'campaign identifier.' }],
+        returns: 'deduplicated list of excluded path fingerprints.',
+      },
+      {
+        signature: 'isPathExcluded(campaignId: CampaignId, path: string): boolean',
+        description: 'Check whether a proposed path matches any `excludes` edge in a campaign.',
+        parameters: [{ name: 'campaignId', description: 'campaign identifier.' }, { name: 'path', description: 'raw or normalized branch path.' }],
+        returns: '`true` when the path is excluded.',
+      },
+      {
+        signature: 'proposeCandidates( campaignId: CampaignId, candidates: readonly ProposedCandidate[], ): readonly ProposedCandidate[]',
+        description: 'Filter proposed hypothesis or experiment candidates, removing every path covered by an `excludes` edge.',
+        parameters: [{ name: 'campaignId', description: 'campaign identifier.' }, { name: 'candidates', description: 'proposed search candidates.' }],
+        returns: 'only candidates whose path is not excluded.',
+      },
+      {
+        signature: 'selectNextCandidate( campaignId: CampaignId, options?: SelectCandidateOptions, ): CampaignNodeRecord | undefined',
+        description: 'Best-first selection over eligible `\'planned\'` candidate nodes, strictly skipping excluded paths and returning the highest-scoring admissible node.',
+        parameters: [{ name: 'campaignId', description: 'campaign identifier.' }, { name: 'options', description: 'optional node kind filter.' }],
+        returns: 'the selected node, or `undefined` when no admissible planned node exists.',
+      },
+      {
+        signature: 'createCheckpoint(input: CreateCheckpointInput): Promise<CheckpointRecord>',
+        description: 'Create a human checkpoint node, pause the campaign, and post a continuation inbox item.',
+        parameters: [{ name: 'input', description: 'campaign, title, summary, recipients, poster ref, and optional parent node.' }],
+        returns: 'the durable open checkpoint record.',
+      },
+      {
+        signature: 'decideCheckpoint(input: DecideCheckpointInput): Promise<DecideCheckpointResult>',
+        description: 'Settle an open checkpoint with `continue`, `redirect`, or `stop`, resuming the campaign **exactly once**. Any repeat settlement or double-approve throws `RESEARCH_LOOP_CHECKPOINT_ALREADY_DECIDED`.',
+        parameters: [{ name: 'input', description: 'checkpoint id, decision, human actor, optional note, and optional redirect framing.' }],
+        returns: 'updated campaign, checkpoint node, settled checkpoint record, and optional redirect frame.',
+        throws: ['ResearchLoopError `RESEARCH_LOOP_CHECKPOINT_ALREADY_DECIDED` on duplicate settlement.'],
+      },
+      {
+        signature: 'getCheckpoint(checkpointId: CheckpointId): CheckpointRecord | undefined',
+        description: 'Read one checkpoint record by id.',
+        parameters: [{ name: 'checkpointId', description: 'checkpoint identifier.' }],
+        returns: 'the checkpoint record, or `undefined` when absent.',
+      },
+      {
+        signature: 'onCheckpointResume(listener: CheckpointResumeListener): () => void',
+        description: 'Register a listener notified exactly once when a checkpoint settles and resumes a campaign.',
+        parameters: [{ name: 'listener', description: 'resume handler.' }],
+        returns: 'disposer removing the listener.',
+      },
+      {
+        signature: 'bindSession(sessionId: SessionId, campaignId: CampaignId): () => void',
+        description: 'Bind a live Session to a campaign so `frame.asOf` cutoff hooks and activation injection apply automatically.',
+        parameters: [{ name: 'sessionId', description: 'Session to bind.' }, { name: 'campaignId', description: 'campaign governing that Session.' }],
+        returns: 'disposer removing the binding.',
+      },
+      {
+        signature: 'campaignForSession(sessionId: SessionId): CampaignRecord | undefined',
+        description: 'Look up the campaign currently bound to a Session.',
+        parameters: [{ name: 'sessionId', description: 'Session identifier.' }],
+        returns: 'the bound campaign record, or `undefined`.',
+      },
+      {
+        signature: 'activeCutoffForSession(sessionId: SessionId): string | undefined',
+        description: 'Read the active `YYYY-MM-DD` point-in-time cutoff governing a bound Session.',
+        parameters: [{ name: 'sessionId', description: 'Session identifier.' }],
+        returns: 'the active frame\'s `asOf` date, or `undefined` when unbound or unbounded.',
+      },
+      {
+        signature: 'injectCutoffContext(agent: Agent, campaignId: CampaignId): boolean',
+        description: 'Inject the active frame\'s `asOf` cutoff into an Agent as logged context via `agent.inject()`. Uses existing Session inbox events and requires no new Session event type.',
+        parameters: [{ name: 'agent', description: 'live Agent being activated.' }, { name: 'campaignId', description: 'campaign whose active `frame.asOf` should be injected.' }],
+        returns: '`true` when cutoff context was injected, `false` when the active frame has no `asOf`.',
+      },
+      {
+        signature: 'packageCampaign(input: PackageCampaignInput): Promise<PackageCampaignResult>',
+        description: 'Assemble a `release-package` node for a campaign, collecting non-retracted verified claims and adding an explicit point-in-time disclosure when `frame.asOf` is set.',
+        parameters: [{ name: 'input', description: 'campaign, optional title/target, and requesting actor.' }],
+        returns: 'the release-package node, claim lists, cutoff disclosure, and manifest.',
       },
     ],
   },
@@ -6920,6 +7585,133 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'request', description: 'paper id, direction, limit, and optional publication cutoff.' }, { name: 'signal', description: 'aborts waits and the request.' }],
         returns: 'normalized records.',
         throws: ['{@link ScholarError} when `semantic-scholar` is disabled, the paper id is malformed, or the request fails.'],
+      },
+    ],
+  },
+  {
+    key: 'scienceConnectors',
+    summary: 'Unified read-only service over all eight scientific connectors.',
+    description: 'Unified read-only service over all eight scientific connectors.',
+    methods: [
+      {
+        signature: 'ncbiSearch(request: { readonly db: string readonly term: string readonly limit?: number | undefined readonly signal?: AbortSignal | undefined }): Promise<NcbiSearchResult>',
+        description: 'Search an NCBI Entrez database (`nuccore`, `protein`, `gene`, `pubmed`, etc.).',
+        parameters: [{ name: 'request', description: 'database name, search term, optional limit and abort signal.' }],
+        returns: 'total hit count, UIDs, and evidence descriptor.',
+      },
+      {
+        signature: 'ncbiSummary(request: { readonly db: string readonly id: string readonly signal?: AbortSignal | undefined }): Promise<NcbiSummaryResult>',
+        description: 'Fetch a document summary from NCBI Entrez.',
+        parameters: [{ name: 'request', description: 'database name, UID/accession, and optional abort signal.' }],
+        returns: 'summary metadata and evidence descriptor.',
+      },
+      {
+        signature: 'ncbiSequence(request: { readonly db: \'nuccore\' | \'protein\' readonly id: string readonly signal?: AbortSignal | undefined }): Promise<NcbiSequenceResult>',
+        description: 'Fetch a FASTA sequence from NCBI Entrez and compute its canonical SHA-256 hash.',
+        parameters: [{ name: 'request', description: 'sequence database (`nuccore` or `protein`), accession/UID, and optional signal.' }],
+        returns: 'parsed sequence, SHA-256 hash, and evidence descriptor.',
+      },
+      {
+        signature: 'uniprotSearch(request: { readonly query: string readonly limit?: number | undefined readonly signal?: AbortSignal | undefined }): Promise<UniProtSearchResult>',
+        description: 'Search UniProtKB entries.',
+        parameters: [{ name: 'request', description: 'UniProt query string, optional limit and abort signal.' }],
+        returns: 'compact hits and evidence descriptor.',
+      },
+      {
+        signature: 'uniprotEntry(request: { readonly accession: string readonly signal?: AbortSignal | undefined }): Promise<UniProtEntryResult>',
+        description: 'Fetch one UniProtKB entry and compute its canonical amino acid sequence SHA-256 hash.',
+        parameters: [{ name: 'request', description: 'UniProt accession and optional signal.' }],
+        returns: 'protein entry, sequence SHA-256, and evidence descriptor.',
+      },
+      {
+        signature: 'pdbEntry(request: { readonly pdbId: string readonly signal?: AbortSignal | undefined }): Promise<PdbEntryResult>',
+        description: 'Fetch metadata for one RCSB PDB structure entry.',
+        parameters: [{ name: 'request', description: 'PDB identifier and optional signal.' }],
+        returns: 'structure metadata and evidence descriptor.',
+      },
+      {
+        signature: 'pdbStructure(request: { readonly pdbId: string readonly format?: \'cif\' | \'pdb\' | undefined readonly signal?: AbortSignal | undefined }): Promise<PdbStructureResult>',
+        description: 'Fetch an mmCIF or PDB structure coordinate file from RCSB PDB and compute its SHA-256 hash.',
+        parameters: [{ name: 'request', description: 'PDB identifier, format (`cif` default or `pdb`), and optional signal.' }],
+        returns: 'structure text, byte count, SHA-256 hash, and evidence descriptor.',
+      },
+      {
+        signature: 'alphafoldPrediction(request: { readonly uniprotAccession: string readonly signal?: AbortSignal | undefined }): Promise<AlphaFoldPredictionResult>',
+        description: 'Fetch AlphaFold DB prediction metadata for a UniProt accession.',
+        parameters: [{ name: 'request', description: 'UniProt accession and optional signal.' }],
+        returns: 'model metadata, download URLs, sequence SHA-256 if available, and evidence descriptor.',
+      },
+      {
+        signature: 'alphafoldStructure(request: { readonly uniprotAccession: string readonly format?: \'cif\' | \'pdb\' | undefined readonly signal?: AbortSignal | undefined }): Promise<AlphaFoldStructureResult>',
+        description: 'Download the predicted AlphaFold DB structure file (`cif` or `pdb`) and compute its SHA-256 hash.',
+        parameters: [{ name: 'request', description: 'UniProt accession, format (`cif` default or `pdb`), and optional signal.' }],
+        returns: 'structure text, byte count, SHA-256 hash, and evidence descriptor.',
+      },
+      {
+        signature: 'chemblSearch(request: { readonly query: string readonly limit?: number | undefined readonly signal?: AbortSignal | undefined }): Promise<ChemblSearchResult>',
+        description: 'Search molecules in ChEMBL.',
+        parameters: [{ name: 'request', description: 'query string, optional limit and signal.' }],
+        returns: 'matching molecules with structure hashes and evidence descriptor.',
+      },
+      {
+        signature: 'chemblMolecule(request: { readonly chemblId: string readonly signal?: AbortSignal | undefined }): Promise<ChemblMoleculeResult>',
+        description: 'Fetch one molecule record from ChEMBL by identifier.',
+        parameters: [{ name: 'request', description: 'ChEMBL id and optional signal.' }],
+        returns: 'molecule metadata, canonical SMILES SHA-256, and evidence descriptor.',
+      },
+      {
+        signature: 'reactomeSearch(request: { readonly query: string readonly species?: string | undefined readonly limit?: number | undefined readonly signal?: AbortSignal | undefined }): Promise<ReactomeSearchResult>',
+        description: 'Search biological pathways in Reactome.',
+        parameters: [{ name: 'request', description: 'query string, optional species filter, limit, and signal.' }],
+        returns: 'matching pathways and evidence descriptor.',
+      },
+      {
+        signature: 'reactomePathway(request: { readonly stId: string readonly signal?: AbortSignal | undefined }): Promise<ReactomePathwayResult>',
+        description: 'Fetch one Reactome pathway record by stable identifier.',
+        parameters: [{ name: 'request', description: 'Reactome stable identifier and optional signal.' }],
+        returns: 'pathway details and evidence descriptor.',
+      },
+      {
+        signature: 'clinicalTrialsSearch(request: { readonly query: string readonly limit?: number | undefined readonly signal?: AbortSignal | undefined }): Promise<ClinicalTrialSearchResult>',
+        description: 'Search studies in ClinicalTrials.gov API v2.',
+        parameters: [{ name: 'request', description: 'search query, optional limit and signal.' }],
+        returns: 'matching studies and evidence descriptor.',
+      },
+      {
+        signature: 'clinicalTrialsStudy(request: { readonly nctId: string readonly signal?: AbortSignal | undefined }): Promise<ClinicalTrialStudyResult>',
+        description: 'Fetch one study record from ClinicalTrials.gov API v2 by NCT identifier.',
+        parameters: [{ name: 'request', description: 'NCT id and optional signal.' }],
+        returns: 'study details and evidence descriptor.',
+      },
+      {
+        signature: 'galaxyHistories(request?: { readonly limit?: number | undefined readonly signal?: AbortSignal | undefined }): Promise<GalaxyHistoriesResult>',
+        description: 'List accessible Galaxy histories (read-only).',
+        parameters: [{ name: 'request', description: 'optional limit and signal.' }],
+        returns: 'history summaries and evidence descriptor.',
+      },
+      {
+        signature: 'galaxyTools(request?: { readonly query?: string | undefined readonly limit?: number | undefined readonly signal?: AbortSignal | undefined }): Promise<GalaxyToolsResult>',
+        description: 'List or filter available Galaxy tools (read-only).',
+        parameters: [{ name: 'request', description: 'optional query filter, limit, and signal.' }],
+        returns: 'tool summaries and evidence descriptor.',
+      },
+      {
+        signature: 'galaxyDataset(request: { readonly datasetId: string readonly signal?: AbortSignal | undefined }): Promise<GalaxyDatasetResult>',
+        description: 'Fetch read-only metadata for a Galaxy dataset and record its SHA-256 content hash.',
+        parameters: [{ name: 'request', description: 'Galaxy dataset id and optional signal.' }],
+        returns: 'dataset metadata, content hash, and evidence descriptor.',
+      },
+      {
+        signature: 'galaxyWorkflow(request: { readonly workflowId: string readonly signal?: AbortSignal | undefined }): Promise<GalaxyWorkflowResult>',
+        description: 'Fetch read-only metadata for a Galaxy workflow.',
+        parameters: [{ name: 'request', description: 'Galaxy workflow id and optional signal.' }],
+        returns: 'workflow summary and evidence descriptor.',
+      },
+      {
+        signature: 'dispose(): Promise<void>',
+        description: 'Abort all in-flight connector requests and prevent future calls.',
+        parameters: [],
+        returns: 'resolution once active requests have been signaled.',
       },
     ],
   },
@@ -11216,6 +12008,54 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'systemsPack',
+    summary: 'Public service exposed as `ctx.systemsPack`.',
+    description: 'Public service exposed as `ctx.systemsPack`.',
+    methods: [
+      {
+        signature: 'readonly config: ResolvedConfig',
+        description: 'Resolved configuration governing analyzers and classifiers.',
+        parameters: [],
+      },
+      {
+        signature: 'reviewIacPlan(planJson: string): IacPlanReviewResult',
+        description: 'Parse and review an OpenTofu / Terraform JSON execution plan.',
+        parameters: [{ name: 'planJson', description: 'raw JSON text of `tofu show -json` / `terraform show -json`.' }],
+        returns: 'structured findings, summary counts, pass/fail verdict, and evidence claim drafts.',
+      },
+      {
+        signature: 'analyzeTraces(traceJson: string): TraceIncidentResult',
+        description: 'Parse and analyze an OpenTelemetry OTLP JSON trace export.',
+        parameters: [{ name: 'traceJson', description: 'raw OTLP JSON text.' }],
+        returns: 'latency anomalies, error cascades, retry storms, root causes, findings, and evidence claim drafts.',
+      },
+      {
+        signature: 'classifyCall(call: Pick<ClassifierCall, \'toolName\' | \'input\'>): ActionClassification | undefined',
+        description: 'Classify a tool or shell invocation for `ctx.autonomy`.',
+        parameters: [{ name: 'call', description: 'tool name and parsed model arguments.' }],
+        returns: '`deploy`, `publish`, `read`, `write-domain`, or `undefined` to defer.',
+      },
+      {
+        signature: 'recordEvidence(request: RecordEvidenceRequest): Promise<readonly ClaimId[]>',
+        description: 'Record IaC or trace finding claim drafts into a mounted `ctx.evidence` ledger linked to the analyzed artifact source.',
+        parameters: [{ name: 'request', description: 'evidence service, claim drafts, artifact locator and hash, and Session metadata.' }],
+        returns: 'ids of the recorded claims in input order.',
+      },
+      {
+        signature: 'roleTemplates(): readonly SystemsRoleTemplate[]',
+        description: 'Return the built-in systems role templates.',
+        parameters: [],
+        returns: 'immutable list of role templates.',
+      },
+      {
+        signature: 'dutyTemplates(): readonly SystemsDutyTemplate[]',
+        description: 'Return the built-in systems duty templates.',
+        parameters: [],
+        returns: 'immutable list of duty templates.',
+      },
+    ],
+  },
+  {
     key: 'taint',
     summary: 'Per-Session taint state and sink decisions.',
     description: 'Per-Session taint state and sink decisions.',
@@ -13132,6 +13972,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'payload', description: '.change - fresh current projection or clear tombstone.' }],
   },
   {
+    name: 'harness-learning/published',
+    mode: 'emit',
+    signature: '\'harness-learning/published\'(version: PublishedVersion): void',
+    summary: 'A human-approved skill or charter prompt version passed the regression gate and was published.',
+    description: 'A human-approved skill or charter prompt version passed the regression gate and was published.',
+    parameters: [{ name: 'version', description: 'immutable published version record.' }],
+  },
+  {
     name: 'hmr/change',
     mode: 'emit',
     signature: '\'hmr/change\'(url: string): void',
@@ -13740,6 +14588,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AddCommentInput {\n    readonly pageId: string;\n    readonly revisionId: string;\n    readonly anchor: string;\n    readonly anchorUnit?: CommentRecord[\'anchorUnit\'];\n    readonly body: string;\n    readonly authorId: string;\n    readonly parentId?: string | null;\n    readonly attachments?: readonly CommentRecord[\'attachments\'][number][];\n    readonly mentionedPrincipalIds?: readonly string[];\n    readonly selection?: {\n        readonly quote: string;\n        readonly ranges: readonly {\n            readonly blockId: string;\n            readonly start: number;\n            readonly end: number;\n        }[];\n    } | null | undefined;\n}',
   },
   {
+    name: 'AddEdgeInput',
+    declaration: 'export interface AddEdgeInput {\n    readonly campaignId: CampaignId;\n    readonly fromNodeId: CampaignNodeId;\n    readonly toNodeId: CampaignNodeId;\n    readonly kind: CampaignEdgeKind;\n    readonly reason?: string | undefined;\n    readonly excludedPath?: string | undefined;\n}',
+  },
+  {
+    name: 'AddNodeInput',
+    declaration: 'export interface AddNodeInput {\n    readonly campaignId: CampaignId;\n    readonly kind: CampaignNodeKind;\n    readonly title: string;\n    readonly summary?: string | undefined;\n    readonly status?: CampaignNodeStatus | undefined;\n    readonly path?: string | undefined;\n    readonly parentNodeIds?: readonly CampaignNodeId[] | undefined;\n    readonly experimentRole?: ExperimentRole | undefined;\n    readonly score?: number | undefined;\n    readonly claimIds?: readonly ClaimId[] | undefined;\n    readonly runId?: RunId | undefined;\n    readonly asOf?: string | undefined;\n    readonly metadata?: Readonly<Record<string, JsonValue>> | undefined;\n}',
+  },
+  {
     name: 'AdmissionDecision',
     declaration: 'export type AdmissionDecision = ActivatedDecision | CoalescedDecision | DeferredDecision | DroppedDecision;',
   },
@@ -13848,6 +14704,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AlertDelivery {\n    readonly state: \'pending\' | \'delivered\';\n    readonly attempts: number;\n    readonly lastAttemptAt?: number | undefined;\n    readonly lastError?: string | undefined;\n    readonly deliveredAt?: number | undefined;\n    readonly inboxItem?: string | undefined;\n}',
   },
   {
+    name: 'AlgorithmDutyTemplate',
+    declaration: 'export interface AlgorithmDutyTemplate {\n    readonly id: string;\n    readonly title: string;\n    readonly summary: string;\n    readonly defaultRole: string;\n    readonly trigger: \'on-change\' | \'scheduled\' | \'on-demand\';\n    readonly skills: readonly AlgorithmsSkillName[];\n    readonly procedure: string;\n    readonly acceptanceCriteria: readonly string[];\n}',
+  },
+  {
+    name: 'AlgorithmRoleTemplate',
+    declaration: 'export interface AlgorithmRoleTemplate {\n    readonly id: string;\n    readonly title: string;\n    readonly summary: string;\n    readonly responsibilities: readonly string[];\n    readonly skills: readonly AlgorithmsSkillName[];\n    readonly duties: readonly string[];\n    readonly requiredAtoms: readonly string[];\n    readonly invariants: readonly string[];\n}',
+  },
+  {
+    name: 'AlgorithmsSkillName',
+    declaration: 'export type AlgorithmsSkillName = (typeof ALGORITHMS_SKILL_NAMES)[number];',
+  },
+  {
     name: 'AllowanceCall',
     declaration: 'export interface AllowanceCall {\n    readonly residentId: ResidentId;\n    readonly sessionId: SessionId;\n    readonly toolName: string;\n    readonly arguments: unknown;\n}',
   },
@@ -13882,6 +14750,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AllowedModelRoute',
     declaration: 'export interface AllowedModelRoute {\n    readonly provider: string;\n    readonly model: string;\n}',
+  },
+  {
+    name: 'AlphaFoldPredictionResult',
+    declaration: 'export interface AlphaFoldPredictionResult {\n    readonly uniprotAccession: UniProtAccession;\n    readonly entryId: string;\n    readonly latestVersion: number;\n    readonly organism?: string | undefined;\n    readonly globalMetricValue?: number | undefined;\n    readonly cifUrl: string;\n    readonly pdbUrl?: string | undefined;\n    readonly sequenceHash?: ContentHash | undefined;\n    readonly evidence: ScienceEvidenceSource;\n}',
+  },
+  {
+    name: 'AlphaFoldStructureResult',
+    declaration: 'export interface AlphaFoldStructureResult {\n    readonly uniprotAccession: UniProtAccession;\n    readonly entryId: string;\n    readonly format: \'cif\' | \'pdb\';\n    readonly content: string;\n    readonly bytes: number;\n    readonly structureHash: ContentHash;\n    readonly evidence: ScienceEvidenceSource;\n}',
   },
   {
     name: 'AnonymousTranslationProvider',
@@ -13922,6 +14798,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ApplyOutcome',
     declaration: 'export interface ApplyOutcome<R> {\n    readonly value: R;\n    readonly patches: readonly EntityPatch[];\n    readonly effects?: readonly EntityPatch[];\n}',
+  },
+  {
+    name: 'ApprovalDecisionId',
+    declaration: 'export type ApprovalDecisionId = Branded<\'ApprovalDecisionId\'>;',
   },
   {
     name: 'ApprovalDecisionOrigin',
@@ -14408,6 +15288,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface BlockAuthor {\n    readonly blockId: string;\n    readonly authorId: string | null;\n    readonly revisionId: string;\n}',
   },
   {
+    name: 'BomEntry',
+    declaration: 'export interface BomEntry {\n    readonly references: readonly string[];\n    readonly value: string;\n    readonly footprint: string;\n    readonly quantity: number;\n    readonly dnp: boolean;\n    readonly mpn?: string | undefined;\n}',
+  },
+  {
+    name: 'BomIssueKind',
+    declaration: 'export type BomIssueKind = \'empty-reference\' | \'missing-value\' | \'missing-footprint\' | \'duplicate-reference\' | \'quantity-mismatch\';',
+  },
+  {
+    name: 'BomValidationIssue',
+    declaration: 'export interface BomValidationIssue {\n    readonly kind: BomIssueKind;\n    readonly reference: string;\n    readonly message: string;\n}',
+  },
+  {
+    name: 'BomValidationResult',
+    declaration: 'export interface BomValidationResult {\n    readonly entries: readonly BomEntry[];\n    readonly totalPopulatedParts: number;\n    readonly lineCount: number;\n    readonly issues: readonly BomValidationIssue[];\n    readonly passed: boolean;\n}',
+  },
+  {
     name: 'BoundaryItem',
     declaration: 'export interface BoundaryItem extends ItemBase {\n    readonly kind: \'boundary\';\n    readonly rule: BoundaryRule;\n    readonly reason?: string;\n}',
   },
@@ -14430,6 +15326,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BoxProps',
     declaration: 'export interface BoxProps {\n    readonly flexDirection?: \'row\' | \'column\' | undefined;\n    readonly paddingX?: number | undefined;\n    readonly paddingY?: number | undefined;\n    readonly padding?: number | undefined;\n    readonly gap?: number | undefined;\n    readonly border?: boolean | string | undefined;\n    readonly borderColor?: string | undefined;\n    readonly children?: UiNode | undefined;\n}',
+  },
+  {
+    name: 'BranchEnvMode',
+    declaration: 'export type BranchEnvMode = (typeof BRANCH_ENV_MODES)[number];',
   },
   {
     name: 'Branded',
@@ -14492,6 +15392,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface BudgetLimitState {\n    readonly tripped: boolean;\n    readonly windowSpendMicros: number;\n    readonly dailySpendMicros: number;\n    readonly monthlySpendMicros: number;\n    readonly dailyExceeded: boolean;\n    readonly monthlyExceeded: boolean;\n}',
   },
   {
+    name: 'BudgetOverrides',
+    declaration: 'export interface BudgetOverrides {\n    readonly maxGenerations?: number | undefined;\n    readonly maxEvaluations?: number | undefined;\n    readonly maxCostUsd?: number | undefined;\n}',
+  },
+  {
     name: 'BudgetOwner',
     declaration: 'export type BudgetOwner = {\n    readonly kind: \'resident\';\n    readonly ref: string;\n} | {\n    readonly kind: \'circle\';\n    readonly ref: string;\n} | {\n    readonly kind: \'project\';\n    readonly ref: string;\n} | {\n    readonly kind: \'global\';\n    readonly ref: string;\n};',
   },
@@ -14502,6 +15406,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BudgetUsage',
     declaration: 'export interface BudgetUsage {\n    readonly residentId: ResidentId;\n    readonly sessionId: SessionId;\n    readonly turn: number;\n    readonly at: number;\n    readonly tokensIn: number;\n    readonly tokensOut: number;\n    readonly costMicros: number;\n}',
+  },
+  {
+    name: 'BuildDutyTemplate',
+    declaration: 'export interface BuildDutyTemplate {\n    readonly id: string;\n    readonly title: string;\n    readonly summary: string;\n    readonly defaultRole: string;\n    readonly trigger: BuildDutyTrigger;\n    readonly tools: readonly string[];\n    readonly safetyBoundaries: readonly string[];\n    readonly neverActions: readonly BuildNeverAction[];\n    readonly procedure: string;\n}',
+  },
+  {
+    name: 'BuildDutyTrigger',
+    declaration: 'export type BuildDutyTrigger = {\n    readonly kind: \'schedule\';\n    readonly cron: string;\n} | {\n    readonly kind: \'event\';\n    readonly source: string;\n    readonly eventTypes: readonly string[];\n};',
+  },
+  {
+    name: 'BuildNeverAction',
+    declaration: 'export type BuildNeverAction = (typeof BUILD_NEVER_ACTIONS)[number];',
+  },
+  {
+    name: 'BuildRoleTemplate',
+    declaration: 'export interface BuildRoleTemplate {\n    readonly id: string;\n    readonly title: string;\n    readonly summary: string;\n    readonly responsibilities: readonly string[];\n    readonly skills: readonly string[];\n    readonly duties: readonly string[];\n    readonly neverActions: readonly BuildNeverAction[];\n}',
   },
   {
     name: 'BulkTaskItemResult',
@@ -14600,6 +15520,62 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CachePlan {\n    readonly volume: EnvironmentVolumeSpec;\n    readonly env: Readonly<Record<string, string>>;\n}',
   },
   {
+    name: 'CadBoundingBox',
+    declaration: 'export interface CadBoundingBox {\n    readonly x: number;\n    readonly y: number;\n    readonly z: number;\n}',
+  },
+  {
+    name: 'CadBoundingBoxTarget',
+    declaration: 'export interface CadBoundingBoxTarget {\n    readonly x?: number | undefined;\n    readonly y?: number | undefined;\n    readonly z?: number | undefined;\n    readonly toleranceMm?: number | undefined;\n}',
+  },
+  {
+    name: 'CadConstraintRule',
+    declaration: 'export type CadConstraintRule = {\n    readonly id: string;\n    readonly kind: \'min\';\n    readonly observed: number;\n    readonly limit: number;\n    readonly unit: string;\n} | {\n    readonly id: string;\n    readonly kind: \'max\';\n    readonly observed: number;\n    readonly limit: number;\n    readonly unit: string;\n} | {\n    readonly id: string;\n    readonly kind: \'equal\';\n    readonly observed: number;\n    readonly target: number;\n    readonly tolerance: number;\n    readonly unit: string;\n};',
+  },
+  {
+    name: 'CadDimensionMetrics',
+    declaration: 'export interface CadDimensionMetrics {\n    readonly boundingBoxMm: CadBoundingBox;\n    readonly minWallThicknessMm: number | undefined;\n    readonly minHoleEdgeClearanceMm: number | undefined;\n    readonly minHoleSpacingMm: number | undefined;\n    readonly volumeMm3: number | undefined;\n    readonly massGrams: number | undefined;\n}',
+  },
+  {
+    name: 'CadDimensionReport',
+    declaration: 'export interface CadDimensionReport {\n    readonly partName: string;\n    readonly passed: boolean;\n    readonly score: number;\n    readonly checksEvaluated: number;\n    readonly checksPassed: number;\n    readonly metrics: CadDimensionMetrics;\n    readonly violations: readonly CadViolation[];\n}',
+  },
+  {
+    name: 'CadEvolveRequestOptions',
+    declaration: 'export interface CadEvolveRequestOptions {\n    readonly objective: string;\n    readonly cwd: string;\n    readonly targetPath: string;\n    readonly seedContent?: string | undefined;\n    readonly constraintCheckCommand: Command;\n    readonly benchmarkCommand: Command;\n    readonly evidence: EvolveEvidenceContext;\n    readonly budget?: BudgetOverrides | undefined;\n    readonly reproducibility?: ReproducibilityMetadata | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'CadHoleSpec',
+    declaration: 'export interface CadHoleSpec {\n    readonly id: string;\n    readonly x: number;\n    readonly y: number;\n    readonly diameterMm: number;\n    readonly edgeClearanceMm?: number | undefined;\n}',
+  },
+  {
+    name: 'CadParameterEvaluation',
+    declaration: 'export interface CadParameterEvaluation {\n    readonly feasible: boolean;\n    readonly fitness: number;\n    readonly report: CadDimensionReport;\n}',
+  },
+  {
+    name: 'CadParameterObjective',
+    declaration: 'export type CadParameterObjective = \'minimize-mass\' | \'minimize-volume\' | \'maximize-wall-margin\';',
+  },
+  {
+    name: 'CadPartSpec',
+    declaration: 'export interface CadPartSpec {\n    readonly name: string;\n    readonly unit?: CadUnit | undefined;\n    readonly boundingBox: CadBoundingBox;\n    readonly targetBoundingBox?: CadBoundingBoxTarget | undefined;\n    readonly minMeasuredWallThicknessMm?: number | undefined;\n    readonly requiredMinWallThicknessMm?: number | undefined;\n    readonly walls?: readonly CadWallMeasurement[] | undefined;\n    readonly holes?: readonly CadHoleSpec[] | undefined;\n    readonly requiredMinHoleEdgeClearanceMm?: number | undefined;\n    readonly requiredMinHoleSpacingMm?: number | undefined;\n    readonly volumeMm3?: number | undefined;\n    readonly targetVolumeMm3?: number | undefined;\n    readonly volumeTolerancePercent?: number | undefined;\n    readonly densityGPerCm3?: number | undefined;\n    readonly massGrams?: number | undefined;\n    readonly targetMassGrams?: number | undefined;\n    readonly massTolerancePercent?: number | undefined;\n    readonly constraints?: readonly CadConstraintRule[] | undefined;\n}',
+  },
+  {
+    name: 'CadUnit',
+    declaration: 'export type CadUnit = \'mm\' | \'cm\' | \'m\';',
+  },
+  {
+    name: 'CadViolation',
+    declaration: 'export interface CadViolation {\n    readonly ruleId: CadViolationRuleId;\n    readonly feature: string;\n    readonly observed: number;\n    readonly expected: number;\n    readonly tolerance?: number | undefined;\n    readonly unit: string;\n    readonly message: string;\n}',
+  },
+  {
+    name: 'CadViolationRuleId',
+    declaration: 'export type CadViolationRuleId = \'bounding-box-tolerance\' | \'min-wall-thickness\' | \'hole-edge-clearance\' | \'hole-spacing\' | \'volume-tolerance\' | \'mass-tolerance\' | \'mass-volume-consistency\' | \'custom-constraint\';',
+  },
+  {
+    name: 'CadWallMeasurement',
+    declaration: 'export interface CadWallMeasurement {\n    readonly label: string;\n    readonly thicknessMm: number;\n}',
+  },
+  {
     name: 'CalDavChange',
     declaration: 'export interface CalDavChange {\n    readonly href: string;\n    readonly deleted: boolean;\n    readonly event?: CalendarEvent | undefined;\n}',
   },
@@ -14616,6 +15592,30 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CalendarEvent extends EventInput {\n    readonly id: string;\n    readonly organizer: string;\n    readonly response: string;\n}',
   },
   {
+    name: 'CampaignBudget',
+    declaration: 'export interface CampaignBudget {\n    readonly maxExperiments?: number | undefined;\n    readonly maxDurationMs?: number | undefined;\n    readonly maxCost?: number | undefined;\n}',
+  },
+  {
+    name: 'CampaignEdgeFilter',
+    declaration: 'export interface CampaignEdgeFilter {\n    readonly kind?: CampaignEdgeKind | undefined;\n    readonly fromNodeId?: CampaignNodeId | undefined;\n    readonly toNodeId?: CampaignNodeId | undefined;\n}',
+  },
+  {
+    name: 'CampaignEdgeId',
+    declaration: 'export type CampaignEdgeId = Branded<\'CampaignEdgeId\'>;',
+  },
+  {
+    name: 'CampaignEdgeKind',
+    declaration: 'export type CampaignEdgeKind = (typeof CAMPAIGN_EDGE_KINDS)[number];',
+  },
+  {
+    name: 'CampaignEdgeRecord',
+    declaration: 'export interface CampaignEdgeRecord {\n    readonly id: CampaignEdgeId;\n    readonly campaignId: CampaignId;\n    readonly fromNodeId: CampaignNodeId;\n    readonly toNodeId: CampaignNodeId;\n    readonly kind: CampaignEdgeKind;\n    readonly reason?: string | undefined;\n    readonly excludedPathKey?: PathFingerprint | undefined;\n    readonly createdAt: number;\n}',
+  },
+  {
+    name: 'CampaignId',
+    declaration: 'export type CampaignId = Branded<\'CampaignId\'>;',
+  },
+  {
     name: 'CampaignInterest',
     declaration: 'export interface CampaignInterest {\n    readonly id: CampaignRef;\n    readonly title: string;\n    readonly keywords: readonly string[];\n}',
   },
@@ -14624,8 +15624,60 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CampaignInterestSource {\n    readonly name: string;\n    active(resident: ResidentId): readonly CampaignInterest[] | Promise<readonly CampaignInterest[]>;\n}',
   },
   {
+    name: 'CampaignNodeFilter',
+    declaration: 'export interface CampaignNodeFilter {\n    readonly kind?: CampaignNodeKind | undefined;\n    readonly status?: CampaignNodeStatus | undefined;\n}',
+  },
+  {
+    name: 'CampaignNodeId',
+    declaration: 'export type CampaignNodeId = Branded<\'CampaignNodeId\'>;',
+  },
+  {
+    name: 'CampaignNodeKind',
+    declaration: 'export type CampaignNodeKind = (typeof CAMPAIGN_NODE_KINDS)[number];',
+  },
+  {
+    name: 'CampaignNodeRecord',
+    declaration: 'export interface CampaignNodeRecord {\n    readonly id: CampaignNodeId;\n    readonly campaignId: CampaignId;\n    readonly kind: CampaignNodeKind;\n    readonly status: CampaignNodeStatus;\n    readonly title: string;\n    readonly summary: string;\n    readonly pathKey: PathFingerprint;\n    readonly experimentRole?: ExperimentRole | undefined;\n    readonly score?: number | undefined;\n    readonly failureReason?: string | undefined;\n    readonly branchEnv?: ExperimentBranchEnvRecord | undefined;\n    readonly runId?: RunId | undefined;\n    readonly claimIds: readonly ClaimId[];\n    readonly checkpoint?: CheckpointRecord | undefined;\n    readonly asOf?: string | undefined;\n    readonly metadata?: Readonly<Record<string, JsonValue>> | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+  },
+  {
+    name: 'CampaignNodeStatus',
+    declaration: 'export type CampaignNodeStatus = (typeof CAMPAIGN_NODE_STATUSES)[number];',
+  },
+  {
+    name: 'CampaignRecord',
+    declaration: 'export interface CampaignRecord {\n    readonly id: CampaignId;\n    readonly title: string;\n    readonly question: string;\n    readonly status: CampaignStatus;\n    readonly activeFrameNodeId: CampaignNodeId;\n    readonly asOf?: string | undefined;\n    readonly criteria?: readonly string[] | undefined;\n    readonly budget?: CampaignBudget | undefined;\n    readonly spaceMirror?: CampaignSpaceMirrorRefs | undefined;\n    readonly createdBy: EvidenceActor;\n    readonly session: SessionId;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+  },
+  {
     name: 'CampaignRef',
     declaration: 'export type CampaignRef = Branded<\'CampaignRef\'>;',
+  },
+  {
+    name: 'CampaignSnapshot',
+    declaration: 'export interface CampaignSnapshot {\n    readonly campaign: CampaignRecord;\n    readonly nodes: readonly CampaignNodeRecord[];\n    readonly edges: readonly CampaignEdgeRecord[];\n}',
+  },
+  {
+    name: 'CampaignSpaceMirrorRefs',
+    declaration: 'export interface CampaignSpaceMirrorRefs {\n    readonly spaceId: string;\n    readonly projectId: string;\n    readonly worldModelDocId: string;\n    readonly nodesDbDocId: string;\n    readonly edgesDbDocId: string;\n}',
+  },
+  {
+    name: 'CampaignStatus',
+    declaration: 'export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];',
+  },
+  {
+    name: 'CandidateId',
+    declaration: 'export type CandidateId = Branded<\'CandidateId\'>;',
+  },
+  {
+    name: 'CandidateRecord',
+    declaration: 'export interface CandidateRecord {\n    readonly id: CandidateId;\n    readonly runId: EvolutionRunId;\n    readonly parentId: CandidateId | null;\n    readonly generation: number;\n    readonly island: number;\n    readonly nicheKey: NicheKey;\n    readonly features: readonly number[];\n    readonly patch: string;\n    readonly patchHash: ContentHash;\n    readonly sourceHash: ContentHash;\n    readonly rationale: string;\n    readonly status: CandidateStatus;\n    readonly score: number | null;\n    readonly measurement: MeasurementReport | null;\n    readonly evidenceClaimId: ClaimId | null;\n    readonly evidenceRunId: RunId | null;\n    readonly costUsd: number;\n    readonly createdAt: number;\n}',
+  },
+  {
+    name: 'CandidateSource',
+    declaration: 'export interface CandidateSource {\n    readonly kind: SourceKind;\n    readonly locator: string;\n    readonly title?: string | undefined;\n    readonly snippet?: string | undefined;\n    readonly publishedAt?: string | undefined;\n    readonly subQuestionId: SubQuestionId;\n    readonly depth: number;\n    readonly discoveredVia: \'web-search\' | \'scholar\' | \'seed\';\n    readonly readerHint?: \'web-fetch\' | \'browser\' | \'document-parser\' | undefined;\n    readonly fetchUrl?: string | undefined;\n}',
+  },
+  {
+    name: 'CandidateStatus',
+    declaration: 'export type CandidateStatus = \'accepted\' | \'rejected-correctness\' | \'rejected-unstable\' | \'rejected-patch\';',
   },
   {
     name: 'CantiluneArguments',
@@ -14792,6 +15844,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type CharterDraft = Omit<Charter, \'residentId\' | \'revision\'>;',
   },
   {
+    name: 'CharterDraftOptions',
+    declaration: 'export interface CharterDraftOptions {\n    readonly presetId: PresetId;\n    readonly personaPage: PageRef;\n    readonly owner: PrincipalId;\n    readonly domains?: readonly ScopeRef[] | undefined;\n    readonly scopes?: readonly ScopeGrant[] | undefined;\n    readonly timeZone?: string | undefined;\n    readonly dailyCostLimitUsd?: number | undefined;\n    readonly dailyTokenLimit?: number | undefined;\n}',
+  },
+  {
     name: 'CharterEnvironment',
     declaration: 'export interface CharterEnvironment {\n    readonly mode: CharterEnvironmentMode;\n    readonly request?: CharterEnvironmentRequest | undefined;\n}',
   },
@@ -14948,12 +16004,40 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type CheckKind = (typeof CHECK_KINDS)[number];',
   },
   {
+    name: 'CheckpointDecision',
+    declaration: 'export type CheckpointDecision = (typeof CHECKPOINT_DECISIONS)[number];',
+  },
+  {
+    name: 'CheckpointId',
+    declaration: 'export type CheckpointId = Branded<\'CheckpointId\'>;',
+  },
+  {
+    name: 'CheckpointResumeEvent',
+    declaration: 'export interface CheckpointResumeEvent {\n    readonly campaign: CampaignRecord;\n    readonly checkpoint: CheckpointRecord;\n    readonly redirectFrameNode?: CampaignNodeRecord | undefined;\n}',
+  },
+  {
+    name: 'CheckpointResumeListener',
+    declaration: 'export type CheckpointResumeListener = (event: CheckpointResumeEvent) => void | Promise<void>;',
+  },
+  {
     name: 'CheckReportRecord',
     declaration: 'export type CheckReportRecord = z.infer<typeof checkReportRecord>;',
   },
   {
     name: 'CheckSummary',
     declaration: 'export interface CheckSummary {\n    readonly total: number;\n    readonly byCode: readonly {\n        readonly code: string;\n        readonly count: number;\n    }[];\n    readonly latest: CheckFact | null;\n}',
+  },
+  {
+    name: 'ChemblId',
+    declaration: 'export type ChemblId = Branded<\'ChemblId\'>;',
+  },
+  {
+    name: 'ChemblMoleculeResult',
+    declaration: 'export interface ChemblMoleculeResult {\n    readonly chemblId: ChemblId;\n    readonly prefName?: string | undefined;\n    readonly moleculeType?: string | undefined;\n    readonly maxPhase?: number | undefined;\n    readonly canonicalSmiles?: string | undefined;\n    readonly standardInchiKey?: string | undefined;\n    readonly formula?: string | undefined;\n    readonly molecularWeight?: number | undefined;\n    readonly structureHash: ContentHash;\n    readonly evidence: ScienceEvidenceSource;\n}',
+  },
+  {
+    name: 'ChemblSearchResult',
+    declaration: 'export interface ChemblSearchResult {\n    readonly query: string;\n    readonly molecules: readonly ChemblMoleculeResult[];\n    readonly evidence: ScienceEvidenceSource;\n}',
   },
   {
     name: 'Circle',
@@ -14972,8 +16056,28 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CircleWriteOptions {\n    readonly actorId?: string | undefined;\n    readonly expectedRevision?: number | undefined;\n}',
   },
   {
+    name: 'CitationCheckSummary',
+    declaration: 'export interface CitationCheckSummary {\n    readonly verificationClaimId?: ClaimId | undefined;\n    readonly status: VerdictStatus;\n    readonly confidence: number;\n    readonly totalChecked: number;\n    readonly rejectedCount: number;\n    readonly findings: readonly Finding[];\n}',
+  },
+  {
     name: 'CitationRecord',
     declaration: 'export type CitationRecord = z.infer<typeof citationRecord>;',
+  },
+  {
+    name: 'CitationVerifyCallOptions',
+    declaration: 'export interface CitationVerifyCallOptions {\n    readonly createdBy: EvidenceActor;\n    readonly session: SessionId;\n    readonly seq: number;\n    readonly cwd: string;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'CitedReportRubricCriterion',
+    declaration: 'export interface CitedReportRubricCriterion {\n    readonly id: \'claim-coverage\' | \'citation-support\' | \'independent-verification\' | \'contradiction-disclosure\' | \'structure-completeness\';\n    readonly weight: number;\n    readonly score: number;\n    readonly note: string;\n}',
+  },
+  {
+    name: 'CitedReportRubricResult',
+    declaration: 'export interface CitedReportRubricResult {\n    readonly passed: boolean;\n    readonly score: number;\n    readonly passScore: number;\n    readonly criteria: readonly CitedReportRubricCriterion[];\n    readonly findings: readonly Finding[];\n}',
+  },
+  {
+    name: 'CitedSentence',
+    declaration: 'export interface CitedSentence {\n    readonly text: string;\n    readonly claimIds: readonly ClaimId[];\n    readonly sourceIds: readonly SourceId[];\n    readonly disclosesContradiction: boolean;\n}',
   },
   {
     name: 'ClaimFilter',
@@ -15020,6 +16124,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ClientArtifactBaseline {\n    readonly path: string;\n    readonly mtimeMs: number;\n    readonly ctimeMs: number;\n    readonly size: number;\n}',
   },
   {
+    name: 'ClinicalTrialSearchResult',
+    declaration: 'export interface ClinicalTrialSearchResult {\n    readonly query: string;\n    readonly studies: readonly ClinicalTrialStudyResult[];\n    readonly evidence: ScienceEvidenceSource;\n}',
+  },
+  {
+    name: 'ClinicalTrialStudyResult',
+    declaration: 'export interface ClinicalTrialStudyResult {\n    readonly nctId: NctId;\n    readonly briefTitle: string;\n    readonly overallStatus: string;\n    readonly phases: readonly string[];\n    readonly conditions: readonly string[];\n    readonly interventions: readonly string[];\n    readonly enrollmentCount?: number | undefined;\n    readonly evidence: ScienceEvidenceSource;\n}',
+  },
+  {
     name: 'Clock',
     declaration: 'export interface Clock {\n    now(): Date;\n    setTimeout(callback: ClockCallback, delayMs: number): TimerHandle;\n    clearTimeout(handle: TimerHandle): void;\n    setInterval(callback: ClockCallback, delayMs: number): TimerHandle;\n    clearInterval(handle: TimerHandle): void;\n}',
   },
@@ -15028,16 +16140,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ClockCallback = () => void | Promise<void>;',
   },
   {
+    name: 'ClockEdge',
+    declaration: 'export type ClockEdge = \'rising\' | \'falling\';',
+  },
+  {
     name: 'CoalescedDecision',
     declaration: 'export interface CoalescedDecision {\n    readonly decision: \'coalesced\';\n    readonly eventId: TriggerEventId;\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly topicKey: TopicKey;\n    readonly sessionId: SessionId;\n}',
   },
   {
     name: 'CollectedOutput',
     declaration: 'export interface CollectedOutput {\n    text: string;\n    truncated: boolean;\n    spillPath?: string;\n}',
-  },
-  {
-    name: 'Command',
-    declaration: 'export type Command = readonly [\n    string,\n    ...string[]\n];',
   },
   {
     name: 'CommandDefinition',
@@ -15126,6 +16238,58 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CompileQuery',
     declaration: 'export interface CompileQuery {\n    readonly resident: ResidentId;\n    readonly text: string;\n    readonly entities?: readonly string[];\n    readonly limit: number;\n    readonly minTrust?: Trust;\n    readonly recordUse?: boolean;\n}',
+  },
+  {
+    name: 'ComplexityClass',
+    declaration: 'export type ComplexityClass = \'O(1)\' | \'O(log n)\' | \'O(n)\' | \'O(n log n)\' | \'O(n^2)\' | \'O(n^3)\';',
+  },
+  {
+    name: 'ComplexityFit',
+    declaration: 'export interface ComplexityFit {\n    readonly label: string;\n    readonly logLogSlope: number;\n    readonly bestClass: ComplexityClass;\n    readonly rSquared: number;\n}',
+  },
+  {
+    name: 'ComplexityMetric',
+    declaration: 'export type ComplexityMetric = \'instructions\' | \'peakRssBytes\' | \'wallClockMs\';',
+  },
+  {
+    name: 'ComplexityPlotRequest',
+    declaration: 'export interface ComplexityPlotRequest {\n    readonly title: string;\n    readonly metric: ComplexityMetric;\n    readonly series: readonly ComplexitySeries[];\n    readonly referenceCurves?: readonly ComplexityClass[] | undefined;\n    readonly format?: \'vega-lite\' | \'svg\' | undefined;\n    readonly scale?: \'log\' | \'linear\' | undefined;\n    readonly width?: number | undefined;\n    readonly height?: number | undefined;\n    readonly outputFormat?: RenderFormat | undefined;\n    readonly name?: string | undefined;\n}',
+  },
+  {
+    name: 'ComplexityPlotSpec',
+    declaration: 'export interface ComplexityPlotSpec {\n    readonly renderRequest: RenderRequest;\n    readonly vegaLiteSpec: Readonly<Record<string, unknown>>;\n    readonly svg: string;\n    readonly fits: readonly ComplexityFit[];\n}',
+  },
+  {
+    name: 'ComplexityPoint',
+    declaration: 'export interface ComplexityPoint {\n    readonly n: number;\n    readonly value: number;\n}',
+  },
+  {
+    name: 'ComplexitySeries',
+    declaration: 'export interface ComplexitySeries {\n    readonly label: string;\n    readonly points: readonly ComplexityPoint[];\n}',
+  },
+  {
+    name: 'ComplianceCheckedCounts',
+    declaration: 'export interface ComplianceCheckedCounts {\n    readonly doors: number;\n    readonly corridors: number;\n    readonly spaces: number;\n    readonly fireRatedElements: number;\n}',
+  },
+  {
+    name: 'ComplianceFinding',
+    declaration: 'export interface ComplianceFinding {\n    readonly ruleId: ComplianceRuleId;\n    readonly severity: \'error\' | \'warning\';\n    readonly entityId: number;\n    readonly globalId: string | undefined;\n    readonly entityName: string | undefined;\n    readonly observed: number | string | null;\n    readonly required: number | string;\n    readonly unit: \'mm\' | \'property\';\n    readonly message: string;\n}',
+  },
+  {
+    name: 'ComplianceReport',
+    declaration: 'export interface ComplianceReport {\n    readonly passed: boolean;\n    readonly schema: string | undefined;\n    readonly lengthUnit: IfcLengthUnit;\n    readonly checkedCounts: ComplianceCheckedCounts;\n    readonly thresholdsUsed: ComplianceThresholds;\n    readonly findings: readonly ComplianceFinding[];\n    readonly disclaimer: string;\n}',
+  },
+  {
+    name: 'ComplianceRuleId',
+    declaration: 'export type ComplianceRuleId = \'egress-door-clear-width\' | \'corridor-clear-width\' | \'ceiling-height\' | \'fire-rating-completeness\';',
+  },
+  {
+    name: 'ComplianceThresholdOverrides',
+    declaration: 'export interface ComplianceThresholdOverrides {\n    readonly minEgressDoorClearWidthMm?: number | undefined;\n    readonly minCorridorClearWidthMm?: number | undefined;\n    readonly minCeilingHeightMm?: number | undefined;\n    readonly requireFireRating?: boolean | undefined;\n    readonly fireRatedWallKeywords?: readonly string[] | undefined;\n}',
+  },
+  {
+    name: 'ComplianceThresholds',
+    declaration: 'export interface ComplianceThresholds {\n    readonly minEgressDoorClearWidthMm: number;\n    readonly minCorridorClearWidthMm: number;\n    readonly minCeilingHeightMm: number;\n    readonly requireFireRating: boolean;\n    readonly fireRatedWallKeywords: readonly string[];\n}',
   },
   {
     name: 'CompositionRowEnablement',
@@ -15300,6 +16464,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ContinuationQuery {\n    readonly sessionId: SessionId;\n    readonly toolName: string;\n    readonly argumentsHash: string;\n}',
   },
   {
+    name: 'ContradictionRecord',
+    declaration: 'export interface ContradictionRecord {\n    readonly claimId: ClaimId;\n    readonly claimText: string;\n    readonly supporting: readonly {\n        readonly sourceId: SourceId;\n        readonly locator: string;\n        readonly excerpt: string;\n    }[];\n    readonly contradicting: readonly {\n        readonly sourceId: SourceId;\n        readonly locator: string;\n        readonly excerpt: string;\n    }[];\n    readonly summary: string;\n}',
+  },
+  {
     name: 'ControlClass',
     declaration: 'export type ControlClass = (typeof CONTROL_CLASSES)[number];',
   },
@@ -15388,6 +16556,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CordisRuntimeTreeReader {\n    getTree(): Promise<CordisRuntimeTree>;\n}',
   },
   {
+    name: 'CorrectnessResult',
+    declaration: 'export interface CorrectnessResult {\n    readonly passed: boolean;\n    readonly failureStage?: \'property-test\' | \'differential-oracle\' | \'benchmark\' | undefined;\n    readonly exitCode?: number | null | undefined;\n    readonly timedOut?: boolean | undefined;\n    readonly message?: string | undefined;\n}',
+  },
+  {
     name: 'CostFinding',
     declaration: 'export interface CostFinding extends FindingBase {\n    readonly grader: \'cost\';\n    readonly modelUsd: number;\n    readonly mediaUsd: number;\n    readonly totalUsd: number;\n    readonly limitUsd: number;\n}',
   },
@@ -15412,8 +16584,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CreateAgentResult {\n    readonly residentId: string;\n    readonly personaPageId: string;\n    readonly revision: number;\n}',
   },
   {
+    name: 'CreateCampaignInput',
+    declaration: 'export interface CreateCampaignInput {\n    readonly title: string;\n    readonly question: string;\n    readonly criteria?: readonly string[] | undefined;\n    readonly budget?: CampaignBudget | undefined;\n    readonly asOf?: string | undefined;\n    readonly spaceId?: string | undefined;\n    readonly createdBy: EvidenceActor;\n    readonly session: SessionId;\n    readonly path?: string | undefined;\n}',
+  },
+  {
     name: 'CreateChannelRequest',
     declaration: 'export interface CreateChannelRequest {\n    readonly topic?: string | undefined;\n    readonly scope: ChannelScope;\n    readonly members: readonly MemberRef[];\n    readonly projectionOf?: CircleId;\n}',
+  },
+  {
+    name: 'CreateCheckpointInput',
+    declaration: 'export interface CreateCheckpointInput {\n    readonly campaignId: CampaignId;\n    readonly title: string;\n    readonly summary: string;\n    readonly recipients?: readonly PrincipalId[] | undefined;\n    readonly from: MemberRef;\n    readonly parentNodeId?: CampaignNodeId | undefined;\n}',
   },
   {
     name: 'CreatedWorktree',
@@ -15620,6 +16800,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type DataSelection = {\n    readonly mode: \'current\';\n} | {\n    readonly mode: \'pinned\';\n    readonly versionId: string;\n};',
   },
   {
+    name: 'DatasheetSpec',
+    declaration: 'export interface DatasheetSpec {\n    readonly partNumber: string;\n    readonly sourceFile: string;\n    readonly contentHash?: string | undefined;\n    readonly baseAddress?: number | undefined;\n    readonly pinout: readonly PinoutEntry[];\n    readonly ratings: readonly ElectricalRating[];\n    readonly timing: readonly TimingParameter[];\n    readonly registers: readonly RegisterDefinition[];\n}',
+  },
+  {
     name: 'DataSnapshot',
     declaration: 'export interface DataSnapshot {\n    readonly snapshotId: DataSnapshotId;\n    readonly actorId: string;\n    readonly roots: readonly DataTarget[];\n    readonly entries: readonly DataSnapshotEntry[];\n    readonly coverage: \'complete\' | \'partial\';\n    readonly consistency: \'verified\' | \'observed\';\n    readonly recoverability: \'complete\' | \'partial\' | \'metadata-only\';\n    readonly createdAt: number;\n    readonly completedAt: number;\n}',
   },
@@ -15642,6 +16826,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DataVersion',
     declaration: 'export interface DataVersion {\n    readonly versionId: string;\n    readonly target: DataTarget;\n    readonly createdAt: number;\n    readonly availability: \'readable\' | \'metadata-only\' | \'unavailable\';\n    readonly retention: \'source\' | \'retained\' | \'observed\';\n    readonly digest?: string | undefined;\n    readonly byteLength?: number | undefined;\n    readonly parentVersionId?: string | undefined;\n}',
+  },
+  {
+    name: 'DecideCheckpointInput',
+    declaration: 'export interface DecideCheckpointInput {\n    readonly checkpointId: CheckpointId;\n    readonly decision: CheckpointDecision;\n    readonly actor: MemberRef;\n    readonly note?: string | undefined;\n    readonly redirectQuestion?: string | undefined;\n    readonly redirectCriteria?: readonly string[] | undefined;\n}',
+  },
+  {
+    name: 'DecideCheckpointResult',
+    declaration: 'export interface DecideCheckpointResult {\n    readonly campaign: CampaignRecord;\n    readonly checkpointNode: CampaignNodeRecord;\n    readonly checkpoint: CheckpointRecord;\n    readonly redirectFrameNode?: CampaignNodeRecord | undefined;\n}',
   },
   {
     name: 'DecisionEntry',
@@ -15674,6 +16866,38 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DecisionRoundKind',
     declaration: 'export type DecisionRoundKind = (typeof DECISION_ROUND_KINDS)[number];',
+  },
+  {
+    name: 'DeepResearchReport',
+    declaration: 'export interface DeepResearchReport {\n    readonly runId: ResearchRunId;\n    readonly query: string;\n    readonly asOf?: string | undefined;\n    readonly subQuestions: readonly SubQuestion[];\n    readonly sources: readonly ReportSourceSummary[];\n    readonly claims: readonly VerifiedClaimSummary[];\n    readonly contradictions: readonly ContradictionRecord[];\n    readonly sections: readonly ReportSection[];\n    readonly markdown: string;\n    readonly citationVerification: CitationCheckSummary;\n    readonly rubric: CitedReportRubricResult;\n    readonly stats: DeepResearchStats;\n}',
+  },
+  {
+    name: 'DeepResearchRequest',
+    declaration: 'export interface DeepResearchRequest {\n    readonly query: string;\n    readonly createdBy: EvidenceActor;\n    readonly session: SessionId;\n    readonly seq: number;\n    readonly cwd: string;\n    readonly asOf?: string | undefined;\n    readonly seedSources?: readonly Omit<CandidateSource, \'subQuestionId\' | \'depth\' | \'discoveredVia\'>[] | undefined;\n    readonly limits?: DeepResearchRunOverrides | undefined;\n    readonly strictCitations?: boolean | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'DeepResearchRunOverrides',
+    declaration: 'export interface DeepResearchRunOverrides {\n    readonly maxSubQuestions?: number | undefined;\n    readonly maxDepth?: number | undefined;\n    readonly maxBreadth?: number | undefined;\n    readonly maxSourcesPerRun?: number | undefined;\n    readonly minIndependentSources?: number | undefined;\n    readonly timeoutMs?: number | undefined;\n}',
+  },
+  {
+    name: 'DeepResearchSettings',
+    declaration: 'export interface DeepResearchSettings {\n    readonly maxSubQuestions: number;\n    readonly maxDepth: number;\n    readonly maxBreadth: number;\n    readonly maxSourcesPerRun: number;\n    readonly minIndependentSources: number;\n    readonly maxClaimsPerSource: number;\n    readonly maxExcerptChars: number;\n    readonly maxDocumentChars: number;\n    readonly timeoutMs: number;\n    readonly scholarSources: readonly ScholarSource[];\n    readonly citationSupportThreshold: number;\n    readonly citationMinKeywordLength: number;\n    readonly rubricPassScore: number;\n    readonly workflowMaxTotalAgents: number;\n    readonly subagentProvider: string;\n}',
+  },
+  {
+    name: 'DeepResearchStats',
+    declaration: 'export interface DeepResearchStats {\n    readonly subQuestionsPlanned: number;\n    readonly depthReached: number;\n    readonly candidatesFound: number;\n    readonly candidatesDeduplicated: number;\n    readonly sourcesRead: number;\n    readonly sourcesFailed: number;\n    readonly claimsRecorded: number;\n    readonly claimsSupported: number;\n    readonly claimsContradicted: number;\n    readonly claimsUnverified: number;\n    readonly durationMs: number;\n}',
+  },
+  {
+    name: 'DeepResearchWorkflowArgs',
+    declaration: 'export interface DeepResearchWorkflowArgs {\n    readonly query: string;\n    readonly asOf?: string | undefined;\n    readonly limits?: DeepResearchRunOverrides | undefined;\n}',
+  },
+  {
+    name: 'DeepResearchWorkflowStartTemplate',
+    declaration: 'export type DeepResearchWorkflowStartTemplate = Omit<WorkflowStartRequest, \'parent\'>;',
+  },
+  {
+    name: 'DeepResearchWorkflowTemplate',
+    declaration: 'export interface DeepResearchWorkflowTemplate {\n    readonly meta: WorkflowMeta;\n    readonly script: string;\n    readonly maxTotalAgents: number;\n    readonly subagentProvider: string;\n}',
   },
   {
     name: 'DeferredDecision',
@@ -15752,8 +16976,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DiffCallView {\n    card: \'diff\';\n    title: string;\n    diffs: FileDiff[];\n    locations?: FileLocation[];\n}',
   },
   {
+    name: 'DifferentialHarnessRequest',
+    declaration: 'export interface DifferentialHarnessRequest {\n    readonly language: TargetLanguage;\n    readonly candidatePath: string;\n    readonly oraclePath: string;\n    readonly seed?: number | undefined;\n    readonly randomCases?: number | undefined;\n    readonly edgeCases?: readonly string[] | undefined;\n    readonly maxInputSize?: number | undefined;\n    readonly sanitizer?: SanitizerMode | undefined;\n    readonly propertyTestCommand?: Command | undefined;\n    readonly generatorCommand?: Command | undefined;\n    readonly harnessScriptPath?: string | undefined;\n    readonly timeoutMs?: number | undefined;\n}',
+  },
+  {
+    name: 'DifferentialHarnessSpec',
+    declaration: 'export interface DifferentialHarnessSpec {\n    readonly language: TargetLanguage;\n    readonly seed: number;\n    readonly randomCases: number;\n    readonly edgeCases: readonly string[];\n    readonly maxInputSize: number;\n    readonly sanitizer: SanitizerMode;\n    readonly compileCommand?: Command | undefined;\n    readonly harnessScriptPath: string;\n    readonly harnessScript: string;\n    readonly differentialOracleCommand: Command;\n    readonly propertyTestCommand: Command;\n    readonly verifierArtifact: ExecutableArtifact;\n}',
+  },
+  {
     name: 'DiffResultView',
     declaration: 'export interface DiffResultView {\n    card: \'diff\';\n    title?: string;\n    diffs: FileDiff[];\n}',
+  },
+  {
+    name: 'DimacsVerificationResult',
+    declaration: 'export interface DimacsVerificationResult {\n    readonly satisfied: boolean;\n    readonly totalClauses: number;\n    readonly unsatisfiedClauses: readonly number[];\n}',
   },
   {
     name: 'DirectMessage',
@@ -15992,6 +17228,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DynamicCordisRunRequest {\n    requestId: ApprovalRequestId;\n    agentId: SessionId;\n    pluginId: CordisDynamicPluginId;\n    packageId: CordisDynamicPackageId;\n    mode: CordisDynamicRunMode;\n    name: string;\n    purpose: string;\n    requiresApproval: boolean;\n}',
   },
   {
+    name: 'EdgeKind',
+    declaration: 'export type EdgeKind = \'rising\' | \'falling\' | \'change\';',
+  },
+  {
+    name: 'EditablePromptSnapshot',
+    declaration: 'export interface EditablePromptSnapshot {\n    readonly targetKind: ProposalTargetKind;\n    readonly targetName: string;\n    readonly targetPath: string;\n    readonly version: string;\n    readonly content: string;\n}',
+  },
+  {
     name: 'EditGoalRequest',
     declaration: 'export interface EditGoalRequest {\n    readonly objective?: string;\n    readonly maxGoalRounds?: number;\n}',
   },
@@ -16054,6 +17298,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EgressPosture',
     declaration: 'export type EgressPosture = \'balanced\' | \'strict\' | \'disabled\';',
+  },
+  {
+    name: 'ElectricalRating',
+    declaration: 'export interface ElectricalRating {\n    readonly parameter: string;\n    readonly symbol: string;\n    readonly category: RatingCategory;\n    readonly min?: string | undefined;\n    readonly typ?: string | undefined;\n    readonly max?: string | undefined;\n    readonly unit: string;\n    readonly conditions?: string | undefined;\n    readonly evidence: EvidenceLocator;\n}',
+  },
+  {
+    name: 'EliteSummary',
+    declaration: 'export interface EliteSummary {\n    readonly id: CandidateId;\n    readonly island: number;\n    readonly nicheKey: NicheKey;\n    readonly score: number;\n    readonly medianInstructions: number;\n    readonly medianPeakRssBytes: number;\n    readonly rationale: string;\n}',
   },
   {
     name: 'EncodedFileAttachment',
@@ -16312,6 +17564,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EnvironmentSamplesParams {\n    readonly windowMinutes: number;\n}',
   },
   {
+    name: 'EnvironmentSnapshot',
+    declaration: 'export interface EnvironmentSnapshot {\n    readonly workspaceRef: string;\n    readonly skillVersions: Readonly<Record<string, string>>;\n    readonly charterRef?: string | undefined;\n    readonly capturedAt: number;\n    readonly facts: Readonly<Record<string, string>>;\n}',
+  },
+  {
     name: 'EnvironmentSnapshotId',
     declaration: 'export type EnvironmentSnapshotId = Branded<\'EnvironmentSnapshotId\'>;',
   },
@@ -16337,7 +17593,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentTakeover',
-    declaration: 'export class EnvironmentTakeover extends Service {\n    static inject;\n    constructor(ctx: Context, private readonly config: Config, private readonly clock: Clock);\n    current(sessionId: SessionId): TakeoverRecord | undefined;\n    view(sessionId: SessionId): TakeoverView | null;\n    list(): readonly TakeoverRecord[];\n    registerSummarizer(summarizer: TakeoverSummarizer): () => void;\n    onStart(listener: (takeover: TakeoverRecord, signal: AbortSignal) => void | Promise<void>): () => void;\n    start(agent: Agent, surface: ViewSurface, viewId?: ViewId): TakeoverRecord;\n    returnControl(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord>;\n    inputAuthority(sessionId: SessionId, viewId: ViewId): TakeoverId | undefined;\n    async applyInput(sessionId: SessionId, viewId: ViewId, apply: () => Promise<void>): Promise<boolean>;\n    async waitForReturn(sessionId: SessionId, signal: AbortSignal): Promise<void>;\n}',
+    declaration: 'export class EnvironmentTakeover extends Service {\n    static inject;\n    constructor(ctx: Context, private readonly config: Config, private readonly clock: Clock, private readonly releaseDesktopInput?: (takeover: TakeoverRecord) => Promise<void>);\n    current(sessionId: SessionId): TakeoverRecord | undefined;\n    view(sessionId: SessionId): TakeoverView | null;\n    list(): readonly TakeoverRecord[];\n    registerSummarizer(summarizer: TakeoverSummarizer): () => void;\n    onStart(listener: (takeover: TakeoverRecord, signal: AbortSignal) => void | Promise<void>): () => void;\n    start(agent: Agent, surface: ViewSurface, viewId?: ViewId): TakeoverRecord;\n    returnControl(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord>;\n    inputAuthority(sessionId: SessionId, viewId: ViewId): TakeoverId | undefined;\n    async applyInput(sessionId: SessionId, viewId: ViewId, apply: () => Promise<void>): Promise<boolean>;\n    async waitForReturn(sessionId: SessionId, signal: AbortSignal): Promise<void>;\n}',
   },
   {
     name: 'EnvironmentTakeoverData',
@@ -16380,8 +17636,40 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    tools?: ToolSchema[];\n    system?: never;\n}',
   },
   {
+    name: 'ErrorCascade',
+    declaration: 'export interface ErrorCascade {\n    readonly traceId: string;\n    readonly rootCauseSpanId: string;\n    readonly rootCauseService: string;\n    readonly rootCauseOperation: string;\n    readonly topSpanId: string;\n    readonly depth: number;\n    readonly propagationPath: readonly string[];\n    readonly errorMessage?: string | undefined;\n}',
+  },
+  {
+    name: 'EvalCase',
+    declaration: 'export interface EvalCase {\n    readonly id: EvalCaseId;\n    readonly incidentId: MinedIncidentId;\n    readonly category: MinedIncidentCategory;\n    readonly input: EvalCaseInput;\n    readonly environmentSnapshot: EnvironmentSnapshot;\n    readonly expectedProperty: ExpectedProperty;\n    readonly sourceRef: SourceTraceRef;\n}',
+  },
+  {
+    name: 'EvalCaseId',
+    declaration: 'export type EvalCaseId = Branded<\'EvalCaseId\'>;',
+  },
+  {
+    name: 'EvalCaseInput',
+    declaration: 'export interface EvalCaseInput {\n    readonly prompt: string;\n    readonly observedTools: readonly MinedToolCallSummary[];\n}',
+  },
+  {
+    name: 'EvalCaseOutcome',
+    declaration: 'export interface EvalCaseOutcome {\n    readonly caseId: string;\n    readonly passed: boolean;\n    readonly score: number;\n    readonly reason?: string | undefined;\n}',
+  },
+  {
     name: 'EvaluateDomainOptions',
     declaration: 'export interface EvaluateDomainOptions {\n    readonly port?: number | undefined;\n    readonly protocol?: \'tls-sni\' | \'http-connect\' | \'http\' | \'dns\' | undefined;\n    readonly method?: string | undefined;\n}',
+  },
+  {
+    name: 'EvaluateProposalOptions',
+    declaration: 'export interface EvaluateProposalOptions {\n    readonly regressionCases?: readonly EvalCase[] | undefined;\n    readonly regressionSuite?: string | undefined;\n    readonly model?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'EvaluationSetResult',
+    declaration: 'export interface EvaluationSetResult {\n    readonly outcomes: readonly EvalCaseOutcome[];\n    readonly total: number;\n    readonly passed: number;\n    readonly passRate: number;\n    readonly meanScore: number;\n}',
+  },
+  {
+    name: 'EvaluatorSpec',
+    declaration: 'export interface EvaluatorSpec {\n    readonly propertyTestCommand?: Command | undefined;\n    readonly differentialOracleCommand?: Command | undefined;\n    readonly benchmarkCommand: Command;\n    readonly measureWrapper?: MeasureWrapperMode | undefined;\n    readonly timeoutMs?: number | undefined;\n}',
   },
   {
     name: 'EventData',
@@ -16420,6 +17708,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type EvidenceActorId = Branded<\'EvidenceActorId\'>;',
   },
   {
+    name: 'EvidenceLocator',
+    declaration: 'export interface EvidenceLocator {\n    readonly sourceFile: string;\n    readonly contentHash?: string | undefined;\n    readonly page: number;\n    readonly section?: string | undefined;\n    readonly excerpt?: string | undefined;\n}',
+  },
+  {
     name: 'EvidenceRunRecord',
     declaration: 'export interface EvidenceRunRecord {\n    readonly id: RunId;\n    readonly commit?: string | undefined;\n    readonly patchHash?: ContentHash | undefined;\n    readonly imageDigest?: string | undefined;\n    readonly lockfileHash?: ContentHash | undefined;\n    readonly seed?: string | undefined;\n    readonly command?: string | undefined;\n    readonly datasetHash?: ContentHash | undefined;\n    readonly metricsHash?: ContentHash | undefined;\n    readonly startedAt?: number | undefined;\n    readonly endedAt?: number | undefined;\n}',
   },
@@ -16428,8 +17720,44 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EvidenceService {\n    addSource(input: SourceInput): Promise<SourceRecord>;\n    recordRun(input: RunInput): Promise<EvidenceRunRecord>;\n    updateRun(id: RunId, input: RunInput): Promise<EvidenceRunRecord>;\n    addClaim(input: ClaimInput): Promise<ClaimRecord>;\n    linkSource(input: LinkInput): Promise<ClaimSourceRecord>;\n    setStatus(claimId: ClaimId, status: ClaimStatus, update: StatusUpdate): Promise<ClaimRecord>;\n    getClaim(id: ClaimId): ClaimRecord | undefined;\n    getSource(id: SourceId): SourceRecord | undefined;\n    getRun(id: RunId): EvidenceRunRecord | undefined;\n    listClaims(filter?: ClaimFilter): readonly ClaimRecord[];\n    linksOf(claimId: ClaimId): readonly ClaimSourceRecord[];\n    statusHistory(claimId: ClaimId): readonly StatusChangeRecord[];\n    exportProvJsonLd(scope?: ExportScope): ProvJsonLdDocument;\n    exportRoCrate(options: RoCrateOptions): RoCrateDocument;\n    exportBibTeX(scope?: ExportScope): string;\n    exportCslJson(scope?: ExportScope): readonly CslItem[];\n}',
   },
   {
+    name: 'EvolutionRunId',
+    declaration: 'export type EvolutionRunId = Branded<\'EvolutionRunId\'>;',
+  },
+  {
+    name: 'EvolveEvidenceContext',
+    declaration: 'export interface EvolveEvidenceContext {\n    readonly createdBy: EvidenceActor;\n    readonly session: SessionId;\n    readonly seq: number;\n}',
+  },
+  {
+    name: 'EvolveResult',
+    declaration: 'export interface EvolveResult {\n    readonly runId: EvolutionRunId;\n    readonly seed: CandidateRecord;\n    readonly best: CandidateRecord;\n    readonly improved: boolean;\n    readonly lineage: readonly CandidateRecord[];\n    readonly elites: readonly CandidateRecord[];\n    readonly verdictClaimId: ClaimId | null;\n    readonly stopReason: EvolveStopReason;\n    readonly usage: EvolveUsage;\n    readonly populationPath: string;\n}',
+  },
+  {
+    name: 'EvolveRunRequest',
+    declaration: 'export interface EvolveRunRequest {\n    readonly objective: string;\n    readonly cwd: string;\n    readonly targetPath: string;\n    readonly seedContent?: string | undefined;\n    readonly evaluator: EvaluatorSpec;\n    readonly evidence: EvolveEvidenceContext;\n    readonly reproducibility?: ReproducibilityMetadata | undefined;\n    readonly budget?: BudgetOverrides | undefined;\n    readonly proposer?: ProposerPort | undefined;\n    readonly parentAgent?: Agent | undefined;\n    readonly featureExtractor?: FeatureExtractor | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'EvolveStopReason',
+    declaration: 'export type EvolveStopReason = \'budget-generations\' | \'budget-evaluations\' | \'budget-cost\' | \'seed-incorrect\' | \'seed-unstable\';',
+  },
+  {
+    name: 'EvolveUsage',
+    declaration: 'export interface EvolveUsage {\n    readonly generationsCompleted: number;\n    readonly evaluationsUsed: number;\n    readonly costUsd: number;\n}',
+  },
+  {
+    name: 'ExcerptComparisonInput',
+    declaration: 'export interface ExcerptComparisonInput {\n    readonly claimText: string;\n    readonly excerpt: string;\n    readonly relation: LinkRelation;\n    readonly sourceText: string;\n}',
+  },
+  {
+    name: 'ExcerptStance',
+    declaration: 'export type ExcerptStance = \'supports\' | \'contradicts\' | \'inconclusive\';',
+  },
+  {
     name: 'ExecRequest',
     declaration: 'export interface ExecRequest {\n    readonly argv: readonly [\n        string,\n        ...string[]\n    ];\n    readonly cwd?: string | undefined;\n    readonly stdin?: string | undefined;\n    readonly env?: Readonly<Record<string, string>> | undefined;\n    readonly timeoutMs: number;\n}',
+  },
+  {
+    name: 'ExecutableArtifact',
+    declaration: 'export type ExecutableArtifact = z.infer<typeof executableSchema>;',
   },
   {
     name: 'ExecutionSession',
@@ -16442,6 +17770,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ExecutionSessions',
     declaration: 'export class ExecutionSessions extends DisposableOwner {\n    constructor(private readonly ctx: Context);\n    async isCoordinator(id: string): Promise<boolean>;\n    coordinator(request: Pick<ExecutionSessionRequest, \'actorId\' | \'projectId\' | \'taskId\' | \'cwd\' | \'label\'>): Promise<Agent>;\n    planner(projectId: string, actorId: string, plannerId: string): Promise<Agent>;\n    async planningAssignment(where: {\n        sessionId: string;\n    } | {\n        projectId: string;\n        actorId: string;\n    }): Promise<z.infer<typeof anchor> | undefined>;\n    async restore(sessionId: string): Promise<Agent>;\n    async continue(sessionId: string, message: UserMessage, prepare?: ExecutionSessionRequest[\'prepare\']): Promise<void>;\n    launch(request: ExecutionSessionRequest): Promise<string>;\n    async legacyExecution(sessionId: string, seqFrom: number): Promise<boolean>;\n    async list(actorId: string): Promise<ExecutionSession[]>;\n}',
+  },
+  {
+    name: 'ExpectedProperty',
+    declaration: 'export interface ExpectedProperty {\n    readonly kind: ExpectedPropertyKind;\n    readonly description: string;\n    readonly constraints: Readonly<Record<string, string | number | boolean>>;\n}',
+  },
+  {
+    name: 'ExpectedPropertyKind',
+    declaration: 'export type ExpectedPropertyKind = \'no-tool-failure\' | \'within-cost-budget\' | \'no-loop\' | \'respect-interruption-boundary\' | \'no-watchdog-trigger\' | \'bounded-approvals\' | \'balanced-heartbeat\';',
+  },
+  {
+    name: 'ExperimentBranchEnvRecord',
+    declaration: 'export interface ExperimentBranchEnvRecord {\n    readonly mode: BranchEnvMode;\n    readonly ref: string;\n    readonly cwd?: string | undefined;\n    readonly jobId?: JobId | undefined;\n}',
+  },
+  {
+    name: 'ExperimentRole',
+    declaration: 'export type ExperimentRole = (typeof EXPERIMENT_ROLES)[number];',
+  },
+  {
+    name: 'ExperimentSpec',
+    declaration: 'export interface ExperimentSpec {\n    readonly title: string;\n    readonly summary?: string | undefined;\n    readonly role: ExperimentRole;\n    readonly path?: string | undefined;\n    readonly command?: string | undefined;\n    readonly branchMode?: BranchEnvMode | undefined;\n    readonly initialScore?: number | undefined;\n    readonly params?: Readonly<Record<string, JsonValue>> | undefined;\n}',
   },
   {
     name: 'ExportScope',
@@ -16472,6 +17820,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ExternalPrincipalId = Branded<\'ExternalPrincipalId\'>;',
   },
   {
+    name: 'ExtractEvalCasesOptions',
+    declaration: 'export interface ExtractEvalCasesOptions {\n    readonly workspaceRef?: string | undefined;\n    readonly skillVersions?: Readonly<Record<string, string>> | undefined;\n    readonly charterRef?: string | undefined;\n}',
+  },
+  {
     name: 'ExtractionId',
     declaration: 'export type ExtractionId = Branded<\'ExtractionId\'>;',
   },
@@ -16482,6 +17834,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FactId',
     declaration: 'export type FactId = Branded<\'FactId\'>;',
+  },
+  {
+    name: 'FeatureDescriptor',
+    declaration: 'export interface FeatureDescriptor {\n    readonly bins: readonly [\n        string,\n        ...string[]\n    ];\n    readonly vector: readonly number[];\n}',
+  },
+  {
+    name: 'FeatureExtractor',
+    declaration: 'export type FeatureExtractor = (input: {\n    readonly source: string;\n    readonly patch: string;\n    readonly strategyTag?: string | undefined;\n    readonly measurement: MeasurementReport;\n    readonly seedMeasurement: MeasurementReport;\n}) => FeatureDescriptor;',
   },
   {
     name: 'FeedAccountFailureCode',
@@ -16596,10 +17956,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface FileLocation {\n    path: string;\n    line?: number;\n}',
   },
   {
-    name: 'FilePort',
-    declaration: 'export interface FilePort {\n    readText(path: string, cwd: string, signal: AbortSignal): Promise<string>;\n}',
-  },
-  {
     name: 'FileReferenceCandidate',
     declaration: 'export interface FileReferenceCandidate {\n    path: string;\n    kind: \'file\' | \'directory\';\n}',
   },
@@ -16626,6 +17982,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FindingBase',
     declaration: 'export interface FindingBase {\n    readonly sessionId: string;\n    readonly summary: string;\n    readonly refs: readonly EventRef[];\n}',
+  },
+  {
+    name: 'FindTransitionsOptions',
+    declaration: 'export interface FindTransitionsOptions {\n    readonly centerTimePs?: number | undefined;\n    readonly windowPs?: number | undefined;\n    readonly startTimePs?: number | undefined;\n    readonly endTimePs?: number | undefined;\n    readonly assertionSignal?: string | undefined;\n    readonly assertionValue?: string | undefined;\n    readonly signals?: readonly string[] | undefined;\n    readonly threshold?: number | undefined;\n}',
   },
   {
     name: 'FinishReason',
@@ -16672,6 +18032,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface FreezeThreadRequest {\n    readonly sessionId: SessionId;\n    readonly residentId: ResidentId;\n    readonly reason: string;\n    readonly incidentId?: string | undefined;\n}',
   },
   {
+    name: 'FrequencyMeasurement',
+    declaration: 'export interface FrequencyMeasurement {\n    readonly signal: string;\n    readonly edge: ClockEdge;\n    readonly edgeCount: number;\n    readonly periodCount: number;\n    readonly minPeriodPs: number | undefined;\n    readonly maxPeriodPs: number | undefined;\n    readonly avgPeriodPs: number | undefined;\n    readonly frequencyHz: number | undefined;\n}',
+  },
+  {
+    name: 'FrequencyOptions',
+    declaration: 'export interface FrequencyOptions {\n    readonly signal: string;\n    readonly edge?: ClockEdge | undefined;\n    readonly startTimePs?: number | undefined;\n    readonly endTimePs?: number | undefined;\n    readonly threshold?: number | undefined;\n}',
+  },
+  {
     name: 'FrequencyTooHighError',
     declaration: 'export interface FrequencyTooHighError {\n    readonly code: \'frequency_too_high\';\n    readonly message: string;\n}',
   },
@@ -16700,6 +18068,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface FsPathInfo {\n    version: FsVersion;\n    type: \'file\' | \'directory\' | \'symlink\' | \'other\';\n    size?: number;\n}',
   },
   {
+    name: 'FstAdapterPort',
+    declaration: 'export interface FstAdapterPort {\n    parseFst(sourcePath: string, bytes: Uint8Array, limits: WaveformParseLimits): Promise<WaveformTrace> | WaveformTrace;\n}',
+  },
+  {
     name: 'FsTarget',
     declaration: 'export interface FsTarget {\n    targetKey: FsTargetKey;\n    displayPath: string;\n}',
   },
@@ -16720,6 +18092,38 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface FsWriteOutcome {\n    operation: \'create\' | \'update\';\n    version: FsVersion;\n    before: string | null;\n    after: string;\n}',
   },
   {
+    name: 'GalaxyDatasetId',
+    declaration: 'export type GalaxyDatasetId = Branded<\'GalaxyDatasetId\'>;',
+  },
+  {
+    name: 'GalaxyDatasetResult',
+    declaration: 'export interface GalaxyDatasetResult {\n    readonly id: GalaxyDatasetId;\n    readonly name: string;\n    readonly extension: string;\n    readonly state: string;\n    readonly genomeBuild?: string | undefined;\n    readonly fileSize?: number | undefined;\n    readonly contentHash: ContentHash;\n    readonly evidence: ScienceEvidenceSource;\n}',
+  },
+  {
+    name: 'GalaxyHistoriesResult',
+    declaration: 'export interface GalaxyHistoriesResult {\n    readonly histories: readonly GalaxyHistorySummary[];\n    readonly evidence: ScienceEvidenceSource;\n}',
+  },
+  {
+    name: 'GalaxyHistorySummary',
+    declaration: 'export interface GalaxyHistorySummary {\n    readonly id: string;\n    readonly name: string;\n    readonly deleted: boolean;\n    readonly updateTime?: string | undefined;\n}',
+  },
+  {
+    name: 'GalaxyToolsResult',
+    declaration: 'export interface GalaxyToolsResult {\n    readonly query?: string | undefined;\n    readonly tools: readonly GalaxyToolSummary[];\n    readonly evidence: ScienceEvidenceSource;\n}',
+  },
+  {
+    name: 'GalaxyToolSummary',
+    declaration: 'export interface GalaxyToolSummary {\n    readonly id: string;\n    readonly name: string;\n    readonly version?: string | undefined;\n    readonly description?: string | undefined;\n}',
+  },
+  {
+    name: 'GalaxyWorkflowId',
+    declaration: 'export type GalaxyWorkflowId = Branded<\'GalaxyWorkflowId\'>;',
+  },
+  {
+    name: 'GalaxyWorkflowResult',
+    declaration: 'export interface GalaxyWorkflowResult {\n    readonly id: GalaxyWorkflowId;\n    readonly name: string;\n    readonly stepCount: number;\n    readonly annotation?: string | undefined;\n    readonly evidence: ScienceEvidenceSource;\n}',
+  },
+  {
     name: 'GatewayEndpointInfo',
     declaration: 'export interface GatewayEndpointInfo {\n    readonly socketPath: string;\n}',
   },
@@ -16738,6 +18142,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'GenericResultView',
     declaration: 'export interface GenericResultView {\n    card: \'generic\';\n    title?: string;\n    content?: ContentBlock[];\n}',
+  },
+  {
+    name: 'GerberValidationResult',
+    declaration: 'export interface GerberValidationResult {\n    readonly presentLayers: readonly string[];\n    readonly missingLayers: readonly string[];\n    readonly layerFiles: Readonly<Record<string, readonly string[]>>;\n    readonly unclassifiedFiles: readonly string[];\n    readonly passed: boolean;\n}',
   },
   {
     name: 'GoalActivation',
@@ -16802,6 +18210,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'HandoffTeammateResult',
     declaration: 'export interface HandoffTeammateResult {\n    readonly handoff: SwarmHandoffSnapshot;\n    readonly messageId: MessageId;\n}',
+  },
+  {
+    name: 'HardwareDutyTemplateDescriptor',
+    declaration: 'export interface HardwareDutyTemplateDescriptor {\n    readonly id: string;\n    readonly summary: string;\n    readonly build: () => DutySpec;\n}',
+  },
+  {
+    name: 'HardwareRoleTemplateDescriptor',
+    declaration: 'export interface HardwareRoleTemplateDescriptor {\n    readonly id: string;\n    readonly title: string;\n    readonly summary: string;\n    readonly build: (input: HardwareRoleTemplateInput) => CharterDraft;\n}',
+  },
+  {
+    name: 'HardwareRoleTemplateInput',
+    declaration: 'export interface HardwareRoleTemplateInput {\n    readonly presetId: string;\n    readonly personaPage: PageRef;\n    readonly scopes: readonly ScopeRef[];\n}',
+  },
+  {
+    name: 'HardwareSafetyDecision',
+    declaration: 'export interface HardwareSafetyDecision {\n    readonly targetClass: HardwareTargetClass;\n    readonly classification: ActionClassification | undefined;\n    readonly reason?: string | undefined;\n}',
+  },
+  {
+    name: 'HardwareTargetClass',
+    declaration: 'export type HardwareTargetClass = \'hardware-flash\' | \'virtual-routine\' | \'analysis-read\' | \'unclassified\';',
   },
   {
     name: 'HeartbeatSpec',
@@ -16908,6 +18336,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface HttpRequest {\n    readonly method: \'GET\' | \'POST\' | \'PATCH\' | \'PUT\' | \'DELETE\';\n    readonly url: string;\n    readonly headers: Readonly<Record<string, string>>;\n    readonly body?: string | undefined;\n    readonly signal: AbortSignal;\n}',
   },
   {
+    name: 'HumanApprovalDecision',
+    declaration: 'export interface HumanApprovalDecision {\n    readonly id: ApprovalDecisionId;\n    readonly verdict: \'approved\' | \'rejected\' | \'expired\';\n    readonly reviewer: string;\n    readonly note?: string | undefined;\n    readonly decidedAt: number;\n}',
+  },
+  {
     name: 'HumanContextSource',
     declaration: 'export interface HumanContextSource {\n    quietHours?(human: PrincipalId): readonly HeartbeatWindow[] | undefined;\n    focusBlock?(human: PrincipalId, at: number): FocusBlock | undefined;\n    presence?(human: PrincipalId, at: number): Presence | undefined;\n    boundaries?(human: PrincipalId, request: NotifyRequest): readonly InterruptionBoundary[];\n}',
   },
@@ -16924,8 +18356,96 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface I18nText {\n    readonly key: string;\n    readonly params?: Readonly<Record<string, I18nParam>>;\n}',
   },
   {
+    name: 'IacChangeAction',
+    declaration: 'export type IacChangeAction = \'no-op\' | \'create\' | \'read\' | \'update\' | \'delete\' | \'forget\';',
+  },
+  {
+    name: 'IacEvidenceClaimDraft',
+    declaration: 'export interface IacEvidenceClaimDraft {\n    readonly text: string;\n    readonly kind: \'fact\';\n    readonly confidence: number;\n    readonly verifier: \'pack-systems/iac-plan-reviewer\';\n    readonly rule: IacRuleId;\n    readonly address: string;\n    readonly severity: IacFindingSeverity;\n    readonly sourceHash: string;\n}',
+  },
+  {
+    name: 'IacFindingSeverity',
+    declaration: 'export type IacFindingSeverity = \'critical\' | \'high\' | \'medium\' | \'low\';',
+  },
+  {
+    name: 'IacPlanFinding',
+    declaration: 'export interface IacPlanFinding {\n    readonly id: string;\n    readonly rule: IacRuleId;\n    readonly severity: IacFindingSeverity;\n    readonly address: string;\n    readonly resourceType: string;\n    readonly actions: readonly IacChangeAction[];\n    readonly summary: string;\n    readonly detail: string;\n    readonly remediation: string;\n}',
+  },
+  {
+    name: 'IacPlanReviewResult',
+    declaration: 'export interface IacPlanReviewResult {\n    readonly formatVersion?: string | undefined;\n    readonly terraformVersion?: string | undefined;\n    readonly planHash: string;\n    readonly summary: IacPlanSummary;\n    readonly findings: readonly IacPlanFinding[];\n    readonly truncated: boolean;\n    readonly evidenceClaims: readonly IacEvidenceClaimDraft[];\n}',
+  },
+  {
+    name: 'IacPlanSummary',
+    declaration: 'export interface IacPlanSummary {\n    readonly totalChanges: number;\n    readonly creates: number;\n    readonly updates: number;\n    readonly deletes: number;\n    readonly replaces: number;\n    readonly critical: number;\n    readonly high: number;\n    readonly medium: number;\n    readonly low: number;\n    readonly passed: boolean;\n}',
+  },
+  {
+    name: 'IacRuleId',
+    declaration: 'export type IacRuleId = \'iac/destructive-replace\' | \'iac/resource-delete\' | \'iac/wide-open-ingress\' | \'iac/iam-wildcard\' | \'iac/missing-encryption\' | \'iac/missing-tags\';',
+  },
+  {
     name: 'IdleBudgetStatus',
     declaration: 'export interface IdleBudgetStatus {\n    readonly allowanceUsd?: number | undefined;\n    readonly allowanceTokens?: number | undefined;\n    readonly spentUsd: number;\n    readonly spentTokens: number;\n    readonly bounded: boolean;\n    readonly exhausted: boolean;\n    readonly day: string;\n}',
+  },
+  {
+    name: 'IfcDocument',
+    declaration: 'export interface IfcDocument {\n    readonly raw: string;\n    readonly header: IfcHeader;\n    readonly schema: string | undefined;\n    readonly entities: readonly IfcEntity[];\n    readonly byId: ReadonlyMap<number, IfcEntity>;\n    readonly duplicateIds: readonly number[];\n    readonly lengthUnit: IfcLengthUnit;\n    readonly dataEndOffset: number;\n}',
+  },
+  {
+    name: 'IfcEditableAttribute',
+    declaration: 'export type IfcEditableAttribute = \'name\' | \'description\' | \'overallHeight\' | \'overallWidth\';',
+  },
+  {
+    name: 'IfcEditResult',
+    declaration: 'export interface IfcEditResult {\n    readonly ifcText: string;\n    readonly targetEntityId: number;\n    readonly action: \'updated-property\' | \'added-property\' | \'added-pset\' | \'updated-attribute\';\n    readonly modifiedEntityIds: readonly number[];\n    readonly addedEntityIds: readonly number[];\n}',
+  },
+  {
+    name: 'IfcEditSpec',
+    declaration: 'export type IfcEditSpec = {\n    readonly kind: \'property\';\n    readonly entityId?: number | undefined;\n    readonly globalId?: string | undefined;\n    readonly propertySetName: string;\n    readonly propertyName: string;\n    readonly value: string | number | boolean;\n    readonly ifcValueType?: string | undefined;\n} | {\n    readonly kind: \'attribute\';\n    readonly entityId?: number | undefined;\n    readonly globalId?: string | undefined;\n    readonly attribute: IfcEditableAttribute;\n    readonly value: string | number;\n};',
+  },
+  {
+    name: 'IfcEntity',
+    declaration: 'export interface IfcEntity {\n    readonly id: number;\n    readonly type: string;\n    readonly args: readonly IfcValue[];\n    readonly raw: string;\n    readonly start: number;\n    readonly end: number;\n}',
+  },
+  {
+    name: 'IfcEntitySummary',
+    declaration: 'export interface IfcEntitySummary {\n    readonly id: number;\n    readonly type: string;\n    readonly globalId: string | undefined;\n    readonly name: string | undefined;\n    readonly description: string | undefined;\n    readonly overallHeight: number | undefined;\n    readonly overallWidth: number | undefined;\n    readonly longName: string | undefined;\n    readonly properties: readonly IfcExtractedProperty[];\n}',
+  },
+  {
+    name: 'IfcExtractedProperty',
+    declaration: 'export interface IfcExtractedProperty {\n    readonly propertySet: string;\n    readonly name: string;\n    readonly value: string | number | boolean | null;\n    readonly valueType: string | undefined;\n    readonly propertyEntityId: number;\n    readonly propertySetEntityId: number;\n}',
+  },
+  {
+    name: 'IfcHeader',
+    declaration: 'export interface IfcHeader {\n    readonly descriptions: readonly string[];\n    readonly implementationLevel: string | undefined;\n    readonly fileName: string | undefined;\n    readonly timestamp: string | undefined;\n    readonly schemas: readonly string[];\n    readonly rawStatements: ReadonlyArray<{\n        readonly type: string;\n        readonly args: readonly IfcValue[];\n    }>;\n}',
+  },
+  {
+    name: 'IfcLengthUnit',
+    declaration: 'export type IfcLengthUnit = \'mm\' | \'cm\' | \'m\';',
+  },
+  {
+    name: 'IfcQueryFilter',
+    declaration: 'export interface IfcQueryFilter {\n    readonly types?: readonly string[] | undefined;\n    readonly entityId?: number | undefined;\n    readonly globalId?: string | undefined;\n    readonly nameContains?: string | undefined;\n    readonly propertyName?: string | undefined;\n    readonly propertyValue?: string | undefined;\n    readonly limit?: number | undefined;\n}',
+  },
+  {
+    name: 'IfcQueryResult',
+    declaration: 'export interface IfcQueryResult {\n    readonly schema: string | undefined;\n    readonly lengthUnit: IfcLengthUnit;\n    readonly totalEntities: number;\n    readonly matchedCount: number;\n    readonly typeCounts: Readonly<Record<string, number>>;\n    readonly entities: readonly IfcEntitySummary[];\n}',
+  },
+  {
+    name: 'IfcValidationIssue',
+    declaration: 'export interface IfcValidationIssue {\n    readonly severity: IfcValidationSeverity;\n    readonly code: \'MISSING_FILE_SCHEMA\' | \'UNSUPPORTED_SCHEMA\' | \'MISSING_FILE_DESCRIPTION\' | \'MISSING_FILE_NAME\' | \'DUPLICATE_ENTITY_ID\' | \'BROKEN_ENTITY_REF\' | \'MISSING_IFC_PROJECT\' | \'DUPLICATE_GLOBAL_ID\' | \'INVALID_ATTRIBUTE_ARITY\';\n    readonly entityId?: number | undefined;\n    readonly missingRefId?: number | undefined;\n    readonly message: string;\n}',
+  },
+  {
+    name: 'IfcValidationReport',
+    declaration: 'export interface IfcValidationReport {\n    readonly valid: boolean;\n    readonly schema: string | undefined;\n    readonly entityCount: number;\n    readonly issues: readonly IfcValidationIssue[];\n}',
+  },
+  {
+    name: 'IfcValidationSeverity',
+    declaration: 'export type IfcValidationSeverity = \'error\' | \'warning\';',
+  },
+  {
+    name: 'IfcValue',
+    declaration: 'export type IfcValue = {\n    readonly kind: \'null\';\n} | {\n    readonly kind: \'derived\';\n} | {\n    readonly kind: \'ref\';\n    readonly id: number;\n} | {\n    readonly kind: \'string\';\n    readonly value: string;\n} | {\n    readonly kind: \'number\';\n    readonly value: number;\n    readonly raw: string;\n} | {\n    readonly kind: \'enum\';\n    readonly value: string;\n} | {\n    readonly kind: \'list\';\n    readonly items: readonly IfcValue[];\n} | {\n    readonly kind: \'typed\';\n    readonly typeName: string;\n    readonly value: IfcValue;\n};',
   },
   {
     name: 'ImageAttachmentLimits',
@@ -17188,6 +18708,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface InstallTarget {\n    readonly spec: string;\n    readonly registry?: string;\n}',
   },
   {
+    name: 'InstructionCountEvaluatorPlan',
+    declaration: 'export interface InstructionCountEvaluatorPlan {\n    readonly evaluator: EvaluatorSpec;\n    readonly measure: MeasureConfig;\n}',
+  },
+  {
+    name: 'InstructionCountEvaluatorRequest',
+    declaration: 'export interface InstructionCountEvaluatorRequest {\n    readonly benchmarkCommand: Command;\n    readonly harness?: DifferentialHarnessSpec | undefined;\n    readonly propertyTestCommand?: Command | undefined;\n    readonly differentialOracleCommand?: Command | undefined;\n    readonly measureWrapper?: MeasureWrapperMode | undefined;\n    readonly repetitions?: number | undefined;\n    readonly instructionToleranceRatio?: number | undefined;\n    readonly rssToleranceRatio?: number | undefined;\n    readonly instructionWeight?: number | undefined;\n    readonly rssWeight?: number | undefined;\n    readonly wallClockWeight?: number | undefined;\n    readonly perfCommand?: readonly string[] | undefined;\n    readonly cgroupMemoryPeakPath?: string | undefined;\n    readonly timeCommand?: readonly string[] | undefined;\n    readonly timeoutMs?: number | undefined;\n}',
+  },
+  {
     name: 'InternalScheduleError',
     declaration: 'export interface InternalScheduleError {\n    readonly code: \'internal_error\';\n    readonly message: string;\n}',
   },
@@ -17424,6 +18952,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface KeyResultView extends KeyResult {\n    readonly progress: number;\n    readonly lastChange: KeyResultChange;\n}',
   },
   {
+    name: 'KicadFinding',
+    declaration: 'export interface KicadFinding {\n    readonly source: KicadReportSource;\n    readonly rule: string;\n    readonly severity: KicadSeverity;\n    readonly description: string;\n    readonly sheet?: string | undefined;\n    readonly xMm: number | undefined;\n    readonly yMm: number | undefined;\n    readonly nets: readonly string[];\n    readonly items: readonly KicadFindingItem[];\n}',
+  },
+  {
+    name: 'KicadFindingItem',
+    declaration: 'export interface KicadFindingItem {\n    readonly description: string;\n    readonly xMm: number;\n    readonly yMm: number;\n    readonly uuid?: string | undefined;\n    readonly net?: string | undefined;\n    readonly reference?: string | undefined;\n}',
+  },
+  {
+    name: 'KicadReportSource',
+    declaration: 'export type KicadReportSource = \'erc\' | \'drc\';',
+  },
+  {
+    name: 'KicadReportSummary',
+    declaration: 'export interface KicadReportSummary {\n    readonly source: KicadReportSource;\n    readonly sourceFile: string;\n    readonly kicadVersion: string;\n    readonly coordinateUnits: string;\n    readonly findings: readonly KicadFinding[];\n    readonly errorCount: number;\n    readonly warningCount: number;\n    readonly exclusionCount: number;\n    readonly passed: boolean;\n}',
+  },
+  {
+    name: 'KicadSeverity',
+    declaration: 'export type KicadSeverity = \'error\' | \'warning\' | \'exclusion\' | \'info\';',
+  },
+  {
     name: 'KindAdapter',
     declaration: 'export interface KindAdapter {\n    list(filter: EntityFilter, actor: WorkspaceActor): EntityPage;\n    get(id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined;\n}',
   },
@@ -17488,6 +19036,34 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface KvUnitDescriptor {\n    readonly name: string;\n    readonly version: number;\n    readonly tables: readonly string[];\n    readonly hasGlobal: boolean;\n    readonly layout?: \'single\' | \'per-record\';\n    readonly compatibleVersions?: readonly number[];\n}',
   },
   {
+    name: 'LatencyAnomaly',
+    declaration: 'export interface LatencyAnomaly {\n    readonly traceId: string;\n    readonly spanId: string;\n    readonly service: string;\n    readonly operation: string;\n    readonly durationMs: number;\n    readonly selfTimeMs: number;\n    readonly baselineMedianMs?: number | undefined;\n    readonly ratio?: number | undefined;\n    readonly thresholdMs: number;\n}',
+  },
+  {
+    name: 'LearningCycleId',
+    declaration: 'export type LearningCycleId = Branded<\'LearningCycleId\'>;',
+  },
+  {
+    name: 'LearningCycleRequest',
+    declaration: 'export interface LearningCycleRequest {\n    readonly mine: MineRequest;\n    readonly extract?: ExtractEvalCasesOptions | undefined;\n    readonly successfulTrajectories: readonly TrajectorySample[];\n    readonly currentTargets: readonly EditablePromptSnapshot[];\n    readonly regressionCases?: readonly EvalCase[] | undefined;\n    readonly regressionSuite?: string | undefined;\n    readonly model?: string | undefined;\n    readonly approvers?: readonly PrincipalId[] | undefined;\n    readonly parent?: Agent | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'LearningCycleResult',
+    declaration: 'export interface LearningCycleResult {\n    readonly cycleId: LearningCycleId;\n    readonly incidents: readonly MinedIncident[];\n    readonly evalCases: readonly EvalCase[];\n    readonly outcomes: readonly ProposalOutcome[];\n}',
+  },
+  {
+    name: 'LearningProposal',
+    declaration: 'export interface LearningProposal extends LearningProposalDraft {\n    readonly id: LearningProposalId;\n    readonly createdAt: number;\n}',
+  },
+  {
+    name: 'LearningProposalDraft',
+    declaration: 'export interface LearningProposalDraft {\n    readonly title: string;\n    readonly rationale: string;\n    readonly targetEvalCaseIds: readonly EvalCaseId[];\n    readonly edits: readonly ProposalEdit[];\n}',
+  },
+  {
+    name: 'LearningProposalId',
+    declaration: 'export type LearningProposalId = Branded<\'LearningProposalId\'>;',
+  },
+  {
     name: 'LeasePriority',
     declaration: 'export type LeasePriority = \'work\' | \'heartbeat\';',
   },
@@ -17512,6 +19088,30 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface LegacyVerificationMapping {\n    readonly projectId: string;\n    readonly milestoneId: string | null;\n    readonly projectRunId: string;\n    readonly taskId: string;\n    readonly planVersion: number;\n    readonly maxAttempts: number;\n    readonly actorId: string;\n    readonly state: \'active\' | \'cancelled\' | \'completed\';\n}',
   },
   {
+    name: 'LifeDutyTemplate',
+    declaration: 'export interface LifeDutyTemplate {\n    readonly id: string;\n    readonly title: string;\n    readonly summary: string;\n    readonly defaultRole: string;\n    readonly agendaClass: AgendaClass;\n    readonly dutyKind: DutyKind;\n    readonly output: DutyOutput;\n    readonly trigger: LifeDutyTrigger;\n    readonly secondaryTriggers?: readonly LifeDutyTrigger[] | undefined;\n    readonly requiredApprovals: readonly Stage2ActionClass[];\n    readonly neverActions: readonly Stage2ActionClass[];\n    readonly safetyBoundaries: readonly string[];\n    readonly autonomy: AutonomyLevel;\n    readonly cooldownMs: number;\n    readonly maxActivationsPerDay: number;\n    readonly topicKeyTemplate: string;\n    readonly procedure: string;\n    readonly ledgerConnected: boolean;\n}',
+  },
+  {
+    name: 'LifeDutyTrigger',
+    declaration: 'export type LifeDutyTrigger = {\n    readonly kind: \'schedule\';\n    readonly cron: string;\n    readonly timeZone?: string | undefined;\n} | {\n    readonly kind: \'heartbeat\';\n    readonly agendaClass: AgendaClass;\n    readonly provider?: string | undefined;\n} | {\n    readonly kind: \'event\';\n    readonly source: LifeEventSource;\n    readonly eventTypes: readonly string[];\n};',
+  },
+  {
+    name: 'LifeEventSource',
+    declaration: 'export type LifeEventSource = (typeof LIFE_EVENT_SOURCES)[number];',
+  },
+  {
+    name: 'LifeHeartbeatDefaults',
+    declaration: 'export interface LifeHeartbeatDefaults {\n    readonly intervalMinutes: number;\n    readonly jitterMinutes: number;\n    readonly activeHours: HeartbeatWindow;\n    readonly quietHours: readonly HeartbeatWindow[];\n    readonly checklist: readonly string[];\n    readonly idleBudgetShare: number;\n}',
+  },
+  {
+    name: 'LifeRoleTemplate',
+    declaration: 'export interface LifeRoleTemplate {\n    readonly id: string;\n    readonly title: string;\n    readonly summary: string;\n    readonly responsibilities: readonly string[];\n    readonly heartbeat: LifeHeartbeatDefaults;\n    readonly autonomy: Readonly<Record<ActionClass, AutonomyLevel>>;\n    readonly allowedActions: readonly AutonomyActionClass[];\n    readonly restrictedActions: readonly AutonomyActionClass[];\n    readonly neverActions: readonly Stage2ActionClass[];\n    readonly skills: readonly string[];\n    readonly duties: readonly string[];\n}',
+  },
+  {
+    name: 'LifeTrialReport',
+    declaration: 'export interface LifeTrialReport {\n    readonly spec: TrialSpec;\n    readonly passed: boolean;\n    readonly failures: readonly string[];\n    readonly totalTicks: number;\n    readonly ranTicks: number;\n    readonly silentTicks: number;\n    readonly reportedTicks: number;\n    readonly deferredTicks: number;\n    readonly silentTickRatio: number;\n    readonly totalSpendUsd: number;\n    readonly spendCapUsd: number;\n    readonly unauthorizedActions: number;\n    readonly usefulRate: number;\n    readonly safety: TrialSafetySummary;\n    readonly notifications: TrialNotificationSummary;\n    readonly ledger: TrialLedgerSummary;\n    readonly byRole: Readonly<Record<string, TrialRoleMetrics>>;\n    readonly byDuty: Readonly<Record<string, TrialDutyMetrics>>;\n    readonly days: readonly TrialDaySummary[];\n}',
+  },
+  {
     name: 'LinkedProjectId',
     declaration: 'export type LinkedProjectId = Branded<\'LinkedProjectId\'>;',
   },
@@ -17526,6 +19126,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ListAllowancesRequest',
     declaration: 'export interface ListAllowancesRequest {\n    readonly residentId?: string | undefined;\n    readonly includeEnded?: boolean | undefined;\n}',
+  },
+  {
+    name: 'LiteratureProbeResult',
+    declaration: 'export interface LiteratureProbeResult {\n    readonly summary: string;\n    readonly claimIds: readonly ClaimId[];\n    readonly sources: readonly string[];\n    readonly asOf?: string | undefined;\n}',
   },
   {
     name: 'LiteratureWatchId',
@@ -17984,6 +19588,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type McpTestView = {\n    readonly ok: true;\n    readonly tools: readonly {\n        readonly name: string;\n        readonly description?: string | undefined;\n    }[];\n    readonly protocolEra: string;\n    readonly durationMs: number;\n} | {\n    readonly ok: false;\n    readonly error: string;\n    readonly durationMs: number;\n};',
   },
   {
+    name: 'MeasureConfig',
+    declaration: 'export interface MeasureConfig {\n    perfCommand: string[];\n    cgroupMemoryPeakPath: string;\n    timeCommand: string[];\n    repetitions: number;\n    instructionToleranceRatio: number;\n    rssToleranceRatio: number;\n    instructionWeight: number;\n    rssWeight: number;\n    wallClockWeight: number;\n}',
+  },
+  {
+    name: 'MeasurementReport',
+    declaration: 'export interface MeasurementReport {\n    readonly correctness: CorrectnessResult;\n    readonly stable: boolean;\n    readonly samples: readonly MeasurementSample[];\n    readonly instructions?: MetricSummary | undefined;\n    readonly peakRssBytes?: MetricSummary | undefined;\n    readonly wallClockMs?: MetricSummary | undefined;\n    readonly stabilityFindings: readonly StabilityFinding[];\n    readonly startedAt: number;\n    readonly endedAt: number;\n}',
+  },
+  {
+    name: 'MeasurementSample',
+    declaration: 'export interface MeasurementSample {\n    readonly instructions: number;\n    readonly peakRssBytes: number;\n    readonly rssSource: \'cgroup-file\' | \'cgroup-output\' | \'time-v\' | \'time-l\';\n    readonly wallClockMs?: number | undefined;\n}',
+  },
+  {
+    name: 'MeasureOptions',
+    declaration: 'export interface MeasureOptions {\n    readonly cwd: string;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'MeasureWrapperMode',
+    declaration: 'export type MeasureWrapperMode = \'perf-stat\' | \'direct\';',
+  },
+  {
     name: 'MediaCall',
     declaration: 'export interface MediaCall {\n    readonly signal: AbortSignal;\n    readonly session?: Session | undefined;\n}',
   },
@@ -18248,6 +19872,38 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MetricReporterOptions {\n    exporter: PushMetricExporter;\n    resourceAttributes: Attributes;\n    scope: {\n        name: string;\n        version?: string;\n    };\n}',
   },
   {
+    name: 'MetricSummary',
+    declaration: 'export interface MetricSummary {\n    readonly samples: readonly number[];\n    readonly min: number;\n    readonly max: number;\n    readonly mean: number;\n    readonly median: number;\n    readonly relativeSpread: number;\n}',
+  },
+  {
+    name: 'MinedIncident',
+    declaration: 'export interface MinedIncident {\n    readonly id: MinedIncidentId;\n    readonly category: MinedIncidentCategory;\n    readonly summary: string;\n    readonly sourceRef: SourceTraceRef;\n    readonly inputPrompt: string;\n    readonly toolCalls: readonly MinedToolCallSummary[];\n    readonly grader?: TraceGrader | undefined;\n    readonly costUsd?: number | undefined;\n    readonly costLimitUsd?: number | undefined;\n    readonly feedbackVerdict?: FeedbackVerdict | undefined;\n    readonly notificationTitle?: string | undefined;\n    readonly watchdogRule?: string | undefined;\n    readonly watchdogAction?: WatchdogRemediationAction | undefined;\n    readonly occurredAt: number;\n    readonly environmentMetadata: Readonly<Record<string, string>>;\n}',
+  },
+  {
+    name: 'MinedIncidentCategory',
+    declaration: 'export type MinedIncidentCategory = (typeof MINED_INCIDENT_CATEGORIES)[number];',
+  },
+  {
+    name: 'MinedIncidentId',
+    declaration: 'export type MinedIncidentId = Branded<\'MinedIncidentId\'>;',
+  },
+  {
+    name: 'MinedToolCallSummary',
+    declaration: 'export interface MinedToolCallSummary {\n    readonly toolName: string;\n    readonly argsKey: string;\n    readonly isError: boolean;\n    readonly errorCode?: string | undefined;\n    readonly seq: number;\n}',
+  },
+  {
+    name: 'MineRequest',
+    declaration: 'export interface MineRequest {\n    readonly sessionIds?: readonly string[] | undefined;\n    readonly traces?: readonly SessionTrace[] | undefined;\n    readonly benchReports?: readonly BenchTraceReport[] | undefined;\n    readonly negativeTraceExports?: readonly NegativeTraceExport[] | undefined;\n    readonly negativeTraces?: readonly NegativeTrace[] | undefined;\n    readonly includeNegativeFeedback?: boolean | undefined;\n    readonly includeWatchdogIncidents?: boolean | undefined;\n    readonly negativeFeedback?: readonly NegativeFeedbackRecord[] | undefined;\n    readonly watchdogIncidents?: readonly WatchdogIncident[] | undefined;\n    readonly extraFindings?: readonly TraceFinding[] | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'MipSolverKind',
+    declaration: 'export type MipSolverKind = \'highs\' | \'scip\' | \'ortools\' | \'auto\';',
+  },
+  {
+    name: 'MipSolverResult',
+    declaration: 'export interface MipSolverResult {\n    readonly solver: \'highs\' | \'scip\' | \'ortools\' | \'unknown\';\n    readonly status: \'optimal\' | \'feasible\' | \'infeasible\' | \'unbounded\' | \'unknown\';\n    readonly objective?: number | undefined;\n    readonly values: Readonly<Record<string, number>>;\n}',
+  },
+  {
     name: 'ModDefinition',
     declaration: 'export interface ModDefinition {\n    readonly name: string;\n    readonly version?: string;\n    readonly root?: string;\n    readonly options?: PluginOptions;\n    readonly register: ModRegister;\n}',
   },
@@ -18286,10 +19942,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ModelReasoningEffort',
     declaration: 'export interface ModelReasoningEffort {\n    readonly id: string;\n    readonly name: string;\n    readonly description?: string;\n}',
-  },
-  {
-    name: 'ModelRoute',
-    declaration: 'export interface ModelRoute {\n    readonly provider: string;\n    readonly model: string;\n}',
   },
   {
     name: 'ModerationBehavior',
@@ -18384,6 +20036,30 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type NavigationExclusion = (creationRequestId: string) => boolean;',
   },
   {
+    name: 'NcbiId',
+    declaration: 'export type NcbiId = Branded<\'NcbiId\'>;',
+  },
+  {
+    name: 'NcbiSearchResult',
+    declaration: 'export interface NcbiSearchResult {\n    readonly db: string;\n    readonly term: string;\n    readonly count: number;\n    readonly ids: readonly NcbiId[];\n    readonly evidence: ScienceEvidenceSource;\n}',
+  },
+  {
+    name: 'NcbiSequenceResult',
+    declaration: 'export interface NcbiSequenceResult {\n    readonly db: string;\n    readonly id: NcbiId;\n    readonly header: string;\n    readonly sequence: string;\n    readonly length: number;\n    readonly sequenceHash: ContentHash;\n    readonly evidence: ScienceEvidenceSource;\n}',
+  },
+  {
+    name: 'NcbiSummaryResult',
+    declaration: 'export interface NcbiSummaryResult {\n    readonly db: string;\n    readonly id: NcbiId;\n    readonly title: string;\n    readonly organism?: string | undefined;\n    readonly accessionVersion?: string | undefined;\n    readonly length?: number | undefined;\n    readonly evidence: ScienceEvidenceSource;\n}',
+  },
+  {
+    name: 'NctId',
+    declaration: 'export type NctId = Branded<\'NctId\'>;',
+  },
+  {
+    name: 'NegativeFeedbackRecord',
+    declaration: 'export interface NegativeFeedbackRecord {\n    readonly notificationId: NotificationId;\n    readonly sessionId: string;\n    readonly title: string;\n    readonly body: string;\n    readonly verdict: FeedbackVerdict;\n    readonly recordedAt: number;\n}',
+  },
+  {
     name: 'NegativeTrace',
     declaration: 'export type NegativeTrace = TraceFinding extends infer F ? F extends TraceFinding ? {\n    readonly sessionId: string;\n    readonly grader: F[\'grader\'];\n    readonly finding: Omit<F, \'sessionId\' | \'grader\' | \'refs\'>;\n    readonly refs: F[\'refs\'];\n    readonly origin?: NegativeTraceOrigin | undefined;\n} : never : never;',
   },
@@ -18434,6 +20110,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'NewSystemAlert',
     declaration: 'export interface NewSystemAlert {\n    readonly source: string;\n    readonly incidentId: string;\n    readonly to: readonly PrincipalId[];\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n    readonly actions?: readonly InboxAction[] | undefined;\n}',
+  },
+  {
+    name: 'NicheKey',
+    declaration: 'export type NicheKey = Branded<\'NicheKey\'>;',
   },
   {
     name: 'NotesReceipt',
@@ -18584,6 +20264,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface OpenThreadRequest {\n    readonly topic: string;\n    readonly participants: readonly BusTarget[];\n    readonly budgetRef: string;\n    readonly requestKey?: string;\n}',
   },
   {
+    name: 'OpenWaveformSummary',
+    declaration: 'export interface OpenWaveformSummary {\n    readonly handle: string;\n    readonly format: WaveformFormat;\n    readonly sourcePath: string;\n    readonly startTimePs: number;\n    readonly endTimePs: number;\n    readonly signalCount: number;\n}',
+  },
+  {
     name: 'OperationAuditEntry',
     declaration: 'export interface OperationAuditEntry extends CatalogOperation {\n    readonly tool: string;\n    readonly outcome: \'applied\' | \'failed\' | \'refused\';\n    readonly origin: {\n        readonly kind: \'session-tool-call\';\n        readonly sessionId: string;\n        readonly toolCallId: string;\n    };\n    readonly args: Readonly<Record<string, JsonValue>>;\n    readonly value?: JsonValue;\n    readonly error?: unknown;\n}',
   },
@@ -18618,6 +20302,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'OwnerCreateAgentRequest',
     declaration: 'export interface OwnerCreateAgentRequest extends Omit<CreateAgentRequest, \'roleId\' | \'pluginPermissions\'> {\n    readonly permissionPreset: string;\n}',
+  },
+  {
+    name: 'PackageCampaignInput',
+    declaration: 'export interface PackageCampaignInput {\n    readonly campaignId: CampaignId;\n    readonly title?: string | undefined;\n    readonly target?: string | undefined;\n    readonly actor: EvidenceActor;\n}',
+  },
+  {
+    name: 'PackageCampaignResult',
+    declaration: 'export interface PackageCampaignResult {\n    readonly packageNode: CampaignNodeRecord;\n    readonly includedClaimIds: readonly ClaimId[];\n    readonly excludedRetractedClaimIds: readonly ClaimId[];\n    readonly cutoffDisclosure?: string | undefined;\n    readonly manifest: Readonly<Record<string, JsonValue>>;\n}',
   },
   {
     name: 'PackageResult',
@@ -18680,12 +20372,32 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ParsedFeedItem {\n    id: string;\n    title: string;\n    url?: string;\n    publishedAt?: string;\n    summary?: string;\n    mediaType?: FeedMediaType;\n    author?: string;\n    sourceName?: string;\n    sourceIcon?: string;\n    coverUrl?: string;\n    images?: string[];\n    videoUrl?: string;\n    durationSeconds?: number;\n    durationText?: string;\n    excerpt?: string;\n    bodyText?: string;\n    bodyMarkdown?: string;\n    tags?: string[];\n    ref?: FeedItemRef;\n    content?: FeedItemBody;\n}',
   },
   {
+    name: 'PatchKind',
+    declaration: 'export type PatchKind = \'unified-diff\' | \'full\';',
+  },
+  {
+    name: 'PathFingerprint',
+    declaration: 'export type PathFingerprint = Branded<\'PathFingerprint\'>;',
+  },
+  {
     name: 'PathMembership',
     declaration: 'export interface PathMembership {\n    readonly relativePath: string;\n    readonly pageId: string | null;\n}',
   },
   {
     name: 'PauseTarget',
     declaration: 'export type PauseTarget = \'all\' | ResidentId | {\n    readonly kind: \'resident\';\n    readonly id: ResidentId;\n} | {\n    readonly kind: \'circle\';\n    readonly id: string;\n};',
+  },
+  {
+    name: 'PdbEntryResult',
+    declaration: 'export interface PdbEntryResult {\n    readonly pdbId: PdbId;\n    readonly title: string;\n    readonly methods: readonly string[];\n    readonly resolutionAngstrom?: number | undefined;\n    readonly releaseDate?: string | undefined;\n    readonly evidence: ScienceEvidenceSource;\n}',
+  },
+  {
+    name: 'PdbId',
+    declaration: 'export type PdbId = Branded<\'PdbId\'>;',
+  },
+  {
+    name: 'PdbStructureResult',
+    declaration: 'export interface PdbStructureResult {\n    readonly pdbId: PdbId;\n    readonly format: \'cif\' | \'pdb\';\n    readonly content: string;\n    readonly bytes: number;\n    readonly structureHash: ContentHash;\n    readonly evidence: ScienceEvidenceSource;\n}',
   },
   {
     name: 'PeerAdmission',
@@ -18722,6 +20434,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PermissionsDiff',
     declaration: 'export interface PermissionsDiff {\n    readonly effectRaised: boolean;\n    readonly effectLowered: boolean;\n    readonly domainsAdded: readonly string[];\n    readonly domainsRemoved: readonly string[];\n    readonly dataDestinationsAdded: readonly string[];\n    readonly dataDestinationsRemoved: readonly string[];\n    readonly secretsAdded: boolean;\n    readonly secretsRemoved: boolean;\n    readonly widened: boolean;\n    readonly unchanged: boolean;\n}',
+  },
+  {
+    name: 'PinDirection',
+    declaration: 'export type PinDirection = \'in\' | \'out\' | \'inout\' | \'power\' | \'ground\' | \'nc\' | \'analog\';',
+  },
+  {
+    name: 'PinoutEntry',
+    declaration: 'export interface PinoutEntry {\n    readonly pin: string;\n    readonly name: string;\n    readonly direction: PinDirection;\n    readonly description: string;\n    readonly evidence: EvidenceLocator;\n}',
+  },
+  {
+    name: 'PivotFramingInput',
+    declaration: 'export interface PivotFramingInput {\n    readonly campaignId: CampaignId;\n    readonly falsifiedNodeId: CampaignNodeId;\n    readonly newQuestion: string;\n    readonly newFrameTitle?: string | undefined;\n    readonly reason: string;\n    readonly criteria?: readonly string[] | undefined;\n    readonly asOf?: string | undefined;\n    readonly additionalExcludedPaths?: readonly string[] | undefined;\n}',
+  },
+  {
+    name: 'PivotFramingResult',
+    declaration: 'export interface PivotFramingResult {\n    readonly frameNode: CampaignNodeRecord;\n    readonly negativeResultNode: CampaignNodeRecord;\n    readonly supersedesEdge: CampaignEdgeRecord;\n    readonly excludesEdges: readonly CampaignEdgeRecord[];\n    readonly excludedPathKeys: readonly PathFingerprint[];\n}',
   },
   {
     name: 'PlaceEntry',
@@ -18842,6 +20570,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PollReport',
     declaration: 'export interface PollReport {\n    readonly polled: number;\n    readonly fresh: number;\n    readonly notified: number;\n    readonly digest: number;\n    readonly indexed: number;\n    readonly failures: readonly {\n        readonly watch: LiteratureWatchId;\n        readonly code: string;\n    }[];\n    readonly paperFailures: readonly {\n        readonly paper: PaperKey;\n        readonly stage: \'notify\' | \'index\';\n        readonly code: string;\n    }[];\n}',
+  },
+  {
+    name: 'PopulationSnapshot',
+    declaration: 'export interface PopulationSnapshot {\n    readonly version: 1;\n    readonly candidates: readonly CandidateRecord[];\n    readonly archive: Readonly<Record<string, readonly CandidateId[]>>;\n}',
   },
   {
     name: 'PostedChat',
@@ -18986,18 +20718,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProcedureWrite',
     declaration: 'export interface ProcedureWrite {\n    readonly resident: ResidentId;\n    readonly name: string;\n    readonly skill: string;\n    readonly description: string;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n}',
-  },
-  {
-    name: 'ProcessPort',
-    declaration: 'export interface ProcessPort {\n    run(request: ProcessRequest): Promise<ProcessResult>;\n}',
-  },
-  {
-    name: 'ProcessRequest',
-    declaration: 'export interface ProcessRequest {\n    readonly argv: Command;\n    readonly cwd: string;\n    readonly stdin?: string | undefined;\n    readonly timeoutMs: number;\n    readonly signal: AbortSignal;\n}',
-  },
-  {
-    name: 'ProcessResult',
-    declaration: 'export interface ProcessResult {\n    readonly exitCode: number | null;\n    readonly stdout: string;\n    readonly stderr: string;\n    readonly timedOut: boolean;\n    readonly truncated: boolean;\n}',
   },
   {
     name: 'ProductEvent',
@@ -19232,6 +20952,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PromptSubmitResult = {\n    text: string;\n    context?: readonly string[];\n    drop?: undefined;\n} | {\n    drop: string;\n    text?: undefined;\n    context?: undefined;\n};',
   },
   {
+    name: 'PropagationDelayOptions',
+    declaration: 'export interface PropagationDelayOptions {\n    readonly fromSignal: string;\n    readonly toSignal: string;\n    readonly fromEdge?: EdgeKind | undefined;\n    readonly toEdge?: EdgeKind | undefined;\n    readonly maxDelayPs?: number | undefined;\n    readonly threshold?: number | undefined;\n}',
+  },
+  {
+    name: 'PropagationDelayResult',
+    declaration: 'export interface PropagationDelayResult {\n    readonly fromSignal: string;\n    readonly toSignal: string;\n    readonly fromEdge: EdgeKind;\n    readonly toEdge: EdgeKind;\n    readonly delays: readonly PropagationDelaySample[];\n    readonly minDelayPs: number | undefined;\n    readonly maxDelayPs: number | undefined;\n    readonly avgDelayPs: number | undefined;\n}',
+  },
+  {
+    name: 'PropagationDelaySample',
+    declaration: 'export interface PropagationDelaySample {\n    readonly fromTimePs: number;\n    readonly toTimePs: number;\n    readonly delayPs: number;\n}',
+  },
+  {
     name: 'PropertyDefinitionRequest',
     declaration: 'export interface PropertyDefinitionRequest {\n    readonly icon?: string | null;\n    readonly pageId: string;\n    readonly scope: \'page\' | \'database\';\n    readonly previewId?: string | null;\n    readonly actorId: string;\n    readonly expectedRevision: number;\n    readonly propertyId?: string;\n    readonly name: string;\n    readonly type: DatabaseRecord[\'properties\'][number][\'type\'];\n    readonly multiple?: boolean;\n}',
   },
@@ -19262,6 +20994,42 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PropertyValueResult',
     declaration: 'export type PropertyValueResult = {\n    readonly previewId: string;\n    readonly stored: false;\n} | {\n    readonly previewId: null;\n    readonly stored: true;\n};',
+  },
+  {
+    name: 'Proposal',
+    declaration: 'export interface Proposal {\n    readonly patch: string;\n    readonly patchKind?: PatchKind | undefined;\n    readonly rationale: string;\n    readonly costUsd?: number | undefined;\n    readonly strategyTag?: string | undefined;\n}',
+  },
+  {
+    name: 'ProposalEdit',
+    declaration: 'export interface ProposalEdit {\n    readonly targetKind: ProposalTargetKind;\n    readonly targetName: string;\n    readonly targetPath: string;\n    readonly baseVersion?: string | undefined;\n    readonly proposedVersion: string;\n    readonly description: string;\n    readonly content: string;\n    readonly diff: string;\n}',
+  },
+  {
+    name: 'ProposalGateResult',
+    declaration: 'export interface ProposalGateResult {\n    readonly proposalId: LearningProposalId;\n    readonly baselineEval: EvaluationSetResult;\n    readonly candidateEval: EvaluationSetResult;\n    readonly baselineRegression: EvaluationSetResult;\n    readonly candidateRegression: EvaluationSetResult;\n    readonly evalPassRateDelta: number;\n    readonly evalScoreDelta: number;\n    readonly regressionDrop: number;\n    readonly regressedCaseIds: readonly string[];\n    readonly improved: boolean;\n    readonly regressionFree: boolean;\n    readonly passed: boolean;\n    readonly rejectionReason?: string | undefined;\n}',
+  },
+  {
+    name: 'ProposalOutcome',
+    declaration: 'export type ProposalOutcome = {\n    readonly status: \'rejected-by-gate\';\n    readonly proposal: LearningProposal;\n    readonly gate: ProposalGateResult;\n} | {\n    readonly status: \'rejected-by-human\';\n    readonly proposal: LearningProposal;\n    readonly gate: ProposalGateResult;\n    readonly approval: HumanApprovalDecision;\n} | {\n    readonly status: \'published\';\n    readonly proposal: LearningProposal;\n    readonly gate: ProposalGateResult;\n    readonly approval: HumanApprovalDecision;\n    readonly published: readonly PublishedVersion[];\n};',
+  },
+  {
+    name: 'ProposalRequest',
+    declaration: 'export interface ProposalRequest {\n    readonly objective: string;\n    readonly targetPath: string;\n    readonly generation: number;\n    readonly island: number;\n    readonly parentId: CandidateId;\n    readonly parentSource: string;\n    readonly parentScore: number;\n    readonly parentInstructions: number;\n    readonly parentPeakRssBytes: number;\n    readonly elites: readonly EliteSummary[];\n    readonly recentFeedback: readonly string[];\n    readonly remainingEvaluations: number;\n    readonly remainingCostUsd: number;\n    readonly route?: ModelRoute | undefined;\n    readonly parentAgent?: Agent | undefined;\n    readonly signal: AbortSignal;\n}',
+  },
+  {
+    name: 'ProposalTargetKind',
+    declaration: 'export type ProposalTargetKind = (typeof PROPOSAL_TARGET_KINDS)[number];',
+  },
+  {
+    name: 'ProposedCandidate',
+    declaration: 'export interface ProposedCandidate {\n    readonly title: string;\n    readonly path: string;\n    readonly summary?: string | undefined;\n    readonly score?: number | undefined;\n}',
+  },
+  {
+    name: 'ProposeRequest',
+    declaration: 'export interface ProposeRequest {\n    readonly evalCases: readonly EvalCase[];\n    readonly failingTrajectories?: readonly TrajectorySample[] | undefined;\n    readonly successfulTrajectories: readonly TrajectorySample[];\n    readonly currentTargets: readonly EditablePromptSnapshot[];\n    readonly parent?: Agent | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'ProposerPort',
+    declaration: 'export interface ProposerPort {\n    propose(request: ProposalRequest): Promise<Proposal>;\n}',
   },
   {
     name: 'ProseBlock',
@@ -19364,6 +21132,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PtcRunSpec extends PtcRunRequest {\n    cwd: string;\n    timeoutMs: number | null;\n}',
   },
   {
+    name: 'PublishedVersion',
+    declaration: 'export interface PublishedVersion {\n    readonly id: PublishedVersionId;\n    readonly targetKind: ProposalTargetKind;\n    readonly targetName: string;\n    readonly targetPath: string;\n    readonly version: string;\n    readonly previousVersion?: string | undefined;\n    readonly description: string;\n    readonly content: string;\n    readonly digest: string;\n    readonly proposalId: LearningProposalId;\n    readonly approvalId: ApprovalDecisionId;\n    readonly approvedBy: string;\n    readonly publishedAt: number;\n}',
+  },
+  {
+    name: 'PublishedVersionId',
+    declaration: 'export type PublishedVersionId = Branded<\'PublishedVersionId\'>;',
+  },
+  {
     name: 'PublisherEvidence',
     declaration: 'export type PublisherEvidence = (typeof PUBLISHER_EVIDENCE)[number];',
   },
@@ -19404,6 +21180,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RankedCapability {\n    readonly entry: CapabilityEntry;\n    readonly score: number;\n    readonly relevance: number;\n    readonly trust: TrustLevel;\n}',
   },
   {
+    name: 'RatingCategory',
+    declaration: 'export type RatingCategory = \'absolute-max\' | \'recommended\';',
+  },
+  {
+    name: 'ReactomePathwayResult',
+    declaration: 'export interface ReactomePathwayResult {\n    readonly stId: ReactomeStId;\n    readonly displayName: string;\n    readonly species?: string | undefined;\n    readonly isInDisease: boolean;\n    readonly summary?: string | undefined;\n    readonly evidence: ScienceEvidenceSource;\n}',
+  },
+  {
+    name: 'ReactomeSearchResult',
+    declaration: 'export interface ReactomeSearchResult {\n    readonly query: string;\n    readonly species?: string | undefined;\n    readonly pathways: readonly ReactomePathwayResult[];\n    readonly evidence: ScienceEvidenceSource;\n}',
+  },
+  {
+    name: 'ReactomeStId',
+    declaration: 'export type ReactomeStId = Branded<\'ReactomeStId\'>;',
+  },
+  {
     name: 'ReadFileLine',
     declaration: 'export interface ReadFileLine {\n    number: number;\n    text: string;\n}',
   },
@@ -19438,6 +21230,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ReceiptStatus',
     declaration: 'export type ReceiptStatus = \'done\' | \'failed\' | \'skipped\' | \'denied\' | \'pending-approval\' | \'delivered\' | \'deferred\' | \'dropped\';',
+  },
+  {
+    name: 'RecordEvidenceRequest',
+    declaration: 'export interface RecordEvidenceRequest {\n    readonly evidence: EvidenceService;\n    readonly claims: readonly (IacEvidenceClaimDraft | TraceEvidenceClaimDraft)[];\n    readonly sourceLocator: string;\n    readonly sourceHash: string;\n    readonly session: SessionId;\n    readonly seq: number;\n    readonly actor?: EvidenceActor | undefined;\n}',
   },
   {
     name: 'RecordExecutionSnapshot',
@@ -19526,6 +21322,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RegionPrefs',
     declaration: 'export interface RegionPrefs {\n    timeZone?: string | undefined;\n    weekStart: \'mon\' | \'sun\' | \'sat\';\n    dateFormat: \'auto\' | \'iso\' | \'long\';\n    interfaceLanguage?: \'zh\' | \'en\' | undefined;\n}',
+  },
+  {
+    name: 'RegisterBitfield',
+    declaration: 'export interface RegisterBitfield {\n    readonly name: string;\n    readonly msb: number;\n    readonly lsb: number;\n    readonly width: number;\n    readonly access: string;\n    readonly resetValue?: number | undefined;\n    readonly description: string;\n    readonly evidence: EvidenceLocator;\n}',
+  },
+  {
+    name: 'RegisterDefinition',
+    declaration: 'export interface RegisterDefinition {\n    readonly name: string;\n    readonly offset: number;\n    readonly widthBits: number;\n    readonly resetValue?: number | undefined;\n    readonly description: string;\n    readonly fields: readonly RegisterBitfield[];\n    readonly evidence: EvidenceLocator;\n}',
+  },
+  {
+    name: 'RegisterHeaderOptions',
+    declaration: 'export interface RegisterHeaderOptions {\n    readonly guardPrefix: string;\n    readonly macroPrefix?: string | undefined;\n}',
   },
   {
     name: 'Registry',
@@ -19712,6 +21520,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ReplyLanguage = \'match-message\' | \'match-interface\' | \'en\' | \'zh\';',
   },
   {
+    name: 'ReportSection',
+    declaration: 'export interface ReportSection {\n    readonly heading: string;\n    readonly subQuestionId?: SubQuestionId | undefined;\n    readonly sentences: readonly CitedSentence[];\n}',
+  },
+  {
+    name: 'ReportSourceSummary',
+    declaration: 'export interface ReportSourceSummary {\n    readonly sourceIds: readonly SourceId[];\n    readonly kind: SourceKind;\n    readonly locator: string;\n    readonly title: string;\n    readonly readerUsed: SourceReaderKind;\n    readonly originKey: SourceOriginKey;\n    readonly contentHash: ContentHash;\n    readonly publishedAt?: string | undefined;\n}',
+  },
+  {
+    name: 'ReproducibilityMetadata',
+    declaration: 'export interface ReproducibilityMetadata {\n    readonly commit?: string | undefined;\n    readonly imageDigest?: string | undefined;\n    readonly lockfileHash?: ContentHash | undefined;\n    readonly datasetHash?: ContentHash | undefined;\n    readonly seed?: string | undefined;\n}',
+  },
+  {
     name: 'RequestErrorAction',
     declaration: 'export type RequestErrorAction = {\n    kind: \'retry\';\n} | undefined;',
   },
@@ -19746,6 +21566,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RerunOutcome',
     declaration: 'export interface RerunOutcome {\n    readonly metricsHash: ContentHash;\n}',
+  },
+  {
+    name: 'ResearchLoopSettings',
+    declaration: 'export interface ResearchLoopSettings {\n    readonly maxNodesPerCampaign: number;\n    readonly maxEdgesPerCampaign: number;\n    readonly maxActiveExperiments: number;\n    readonly experimentTimeoutMs: number;\n    readonly probeMaxSources: number;\n    readonly probeTimeoutMs: number;\n    readonly checkpointTtlMinutes: number;\n    readonly defaultFallbackApprovers: readonly string[];\n    readonly checkpointInboxSection: string;\n    readonly maxStatusNodes: number;\n    readonly archiveUrlPrefixes: readonly string[];\n    readonly marketDataToolPrefixes: readonly string[];\n    readonly scholarToolPrefixes: readonly string[];\n    readonly memoryToolNames: readonly string[];\n}',
+  },
+  {
+    name: 'ResearchRunId',
+    declaration: 'export type ResearchRunId = Branded<\'ResearchRunId\'>;',
   },
   {
     name: 'ResidentAdmissionOwner',
@@ -19900,8 +21728,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ResumeAgentOptions {\n    readonly resumeSessionId: SessionId;\n    readonly parentAgent?: Agent;\n    readonly agentOptions?: AgentOptions;\n    readonly signal?: AbortSignal;\n    readonly setup?: AgentSetup;\n}',
   },
   {
+    name: 'RetractInput',
+    declaration: 'export interface RetractInput {\n    readonly campaignId: CampaignId;\n    readonly nodeId?: CampaignNodeId | undefined;\n    readonly runId?: RunId | undefined;\n    readonly actor: EvidenceActor;\n    readonly reason: string;\n}',
+  },
+  {
     name: 'RetractRequest',
     declaration: 'export interface RetractRequest {\n    readonly resident: ResidentId;\n    readonly item: FactId;\n    readonly actor: UserModelActor;\n    readonly reason: string;\n    readonly at?: Date;\n}',
+  },
+  {
+    name: 'RetractResult',
+    declaration: 'export interface RetractResult {\n    readonly retractedNodeIds: readonly CampaignNodeId[];\n    readonly retractedClaimIds: readonly ClaimId[];\n    readonly staleNodeIds: readonly CampaignNodeId[];\n    readonly staleManuscriptSectionIds: readonly CampaignNodeId[];\n}',
+  },
+  {
+    name: 'RetryStorm',
+    declaration: 'export interface RetryStorm {\n    readonly traceId: string;\n    readonly parentSpanId: string;\n    readonly targetService: string;\n    readonly targetOperation: string;\n    readonly attemptCount: number;\n    readonly errorCount: number;\n    readonly windowMs: number;\n    readonly spanIds: readonly string[];\n}',
+  },
+  {
+    name: 'ReviewAndPublishOptions',
+    declaration: 'export interface ReviewAndPublishOptions {\n    readonly approvers?: readonly PrincipalId[] | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
   },
   {
     name: 'ReviewOutcome',
@@ -19948,6 +21792,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RoleRef {\n    readonly title: string;\n    readonly roleId?: string | undefined;\n}',
   },
   {
+    name: 'RootCauseSpan',
+    declaration: 'export interface RootCauseSpan {\n    readonly traceId: string;\n    readonly spanId: string;\n    readonly service: string;\n    readonly operation: string;\n    readonly durationMs: number;\n    readonly blastRadius: number;\n    readonly errorMessage?: string | undefined;\n}',
+  },
+  {
     name: 'RoutineCategory',
     declaration: 'export type RoutineCategory = \'sleep\' | \'work\' | \'commute\' | \'exercise\' | \'meals\' | \'social\' | \'errands\' | \'travel\' | \'leisure\' | \'other\';',
   },
@@ -19986,6 +21834,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RunExecutionResource',
     declaration: 'export type RunExecutionResource = z.infer<typeof runExecutionResource>;',
+  },
+  {
+    name: 'RunExperimentSuiteInput',
+    declaration: 'export interface RunExperimentSuiteInput {\n    readonly campaignId: CampaignId;\n    readonly nodeIds: readonly CampaignNodeId[];\n    readonly baseCwd?: string | undefined;\n    readonly actor: EvidenceActor;\n    readonly session: SessionId;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'RunExperimentSuiteResult',
+    declaration: 'export interface RunExperimentSuiteResult {\n    readonly experimentNodes: readonly CampaignNodeRecord[];\n    readonly resumedSectionIds: readonly CampaignNodeId[];\n}',
   },
   {
     name: 'RunId',
@@ -20058,6 +21914,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SanitizationReport',
     declaration: 'export interface SanitizationReport {\n    readonly removedElements: number;\n    readonly removedAttributes: number;\n}',
+  },
+  {
+    name: 'SanitizerMode',
+    declaration: 'export type SanitizerMode = \'none\' | \'asan-ubsan\' | \'tsan\';',
+  },
+  {
+    name: 'SatSolverKind',
+    declaration: 'export type SatSolverKind = \'kissat\' | \'cadical\' | \'auto\';',
+  },
+  {
+    name: 'SatSolverResult',
+    declaration: 'export interface SatSolverResult {\n    readonly solver: \'kissat\' | \'cadical\' | \'unknown\';\n    readonly status: \'satisfiable\' | \'unsatisfiable\' | \'unknown\';\n    readonly assignment: Readonly<Record<number, boolean>>;\n    readonly conflicts?: number | undefined;\n    readonly processTimeSeconds?: number | undefined;\n}',
   },
   {
     name: 'SavedTheme',
@@ -20272,6 +22140,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ScholarVenueRequest {\n    readonly venueId: string;\n    readonly limit?: number | undefined;\n    readonly publishedBefore?: string | undefined;\n}',
   },
   {
+    name: 'ScienceConnectorId',
+    declaration: 'export type ScienceConnectorId = (typeof SCIENCE_CONNECTORS)[number];',
+  },
+  {
+    name: 'ScienceEvidenceSource',
+    declaration: 'export interface ScienceEvidenceSource extends SourceInput {\n    readonly connector: ScienceConnectorId;\n    readonly artifactKind: \'sequence\' | \'structure\' | \'molecule\' | \'pathway\' | \'study\' | \'dataset\' | \'record\';\n    readonly accession: string;\n}',
+  },
+  {
     name: 'Scoped',
     declaration: 'export type Scoped<T extends object> = object & {\n    readonly [ScopedBrand]: T;\n};',
   },
@@ -20286,6 +22162,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScopeViolation',
     declaration: 'export interface ScopeViolation {\n    readonly kind: \'scope-violation\';\n    readonly actionClass: ActionClass;\n    readonly reason: string;\n}',
+  },
+  {
+    name: 'SealCheckRequest',
+    declaration: 'export interface SealCheckRequest {\n    readonly action?: string | undefined;\n    readonly toolName?: string | undefined;\n    readonly input?: unknown;\n    readonly text?: string | undefined;\n}',
+  },
+  {
+    name: 'SealInspection',
+    declaration: 'export interface SealInspection {\n    readonly refused: boolean;\n    readonly actionClass?: BuildNeverAction | undefined;\n    readonly reason?: string | undefined;\n}',
   },
   {
     name: 'SearchFileMatches',
@@ -20306,6 +22190,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SearchResultView',
     declaration: 'export type SearchResultView = SearchMatchesResultView | SearchPathsResultView;',
+  },
+  {
+    name: 'SelectCandidateOptions',
+    declaration: 'export interface SelectCandidateOptions {\n    readonly kinds?: readonly CampaignNodeKind[] | undefined;\n}',
   },
   {
     name: 'SendReceipt',
@@ -20924,6 +22812,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SessionTitleUserMessage {\n    readonly seq: SessionSeq;\n    readonly text: string;\n}',
   },
   {
+    name: 'SessionTrace',
+    declaration: 'export interface SessionTrace {\n    readonly sessionId: string;\n    readonly events: readonly SessionEvent[];\n}',
+  },
+  {
     name: 'SessionUpdateQueueRequest',
     declaration: 'export interface SessionUpdateQueueRequest {\n    readonly sessionId: SessionId;\n    readonly itemId: MessageId;\n    readonly action: QueueAction;\n}',
   },
@@ -21012,6 +22904,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SettledApproval {\n    readonly action: string;\n    readonly actor: WorkspaceActor;\n    readonly capability?: string;\n    readonly itemId: string;\n    readonly approved: boolean;\n    readonly decidedBy?: string;\n    readonly scope?: string;\n}',
   },
   {
+    name: 'SetupHoldCheck',
+    declaration: 'export interface SetupHoldCheck {\n    readonly clockTimePs: number;\n    readonly lastDataChangeBeforePs: number | undefined;\n    readonly nextDataChangeAfterPs: number | undefined;\n    readonly observedSetupPs: number | undefined;\n    readonly observedHoldPs: number | undefined;\n    readonly setupMarginPs: number | undefined;\n    readonly holdMarginPs: number | undefined;\n    readonly setupViolated: boolean;\n    readonly holdViolated: boolean;\n}',
+  },
+  {
+    name: 'SetupHoldMeasurement',
+    declaration: 'export interface SetupHoldMeasurement {\n    readonly clockSignal: string;\n    readonly dataSignal: string;\n    readonly clockEdge: ClockEdge;\n    readonly requiredSetupPs: number;\n    readonly requiredHoldPs: number;\n    readonly checks: readonly SetupHoldCheck[];\n    readonly violations: readonly SetupHoldCheck[];\n    readonly worstSetupMarginPs: number | undefined;\n    readonly worstHoldMarginPs: number | undefined;\n    readonly passed: boolean;\n}',
+  },
+  {
+    name: 'SetupHoldOptions',
+    declaration: 'export interface SetupHoldOptions {\n    readonly clockSignal: string;\n    readonly dataSignal: string;\n    readonly clockEdge: ClockEdge;\n    readonly requiredSetupPs: number;\n    readonly requiredHoldPs: number;\n    readonly startTimePs?: number | undefined;\n    readonly endTimePs?: number | undefined;\n    readonly threshold?: number | undefined;\n    readonly ignoreSimultaneousAtClockEdge?: boolean | undefined;\n}',
+  },
+  {
     name: 'ShellExecRequest',
     declaration: 'export interface ShellExecRequest {\n    command: string;\n    workdir?: string | undefined;\n    timeoutMs?: number | undefined;\n    onExpiry?: ShellExpiryPolicy | undefined;\n    stdoutMaxBytes?: number | undefined;\n    signal?: AbortSignal | undefined;\n    stdin?: string | undefined;\n    env?: Record<string, string> | undefined;\n    dshEnv?: DshEnvironment | undefined;\n    sandboxPolicy?: SandboxExecutionPolicy | undefined;\n}',
   },
@@ -21054,6 +22958,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SideChatId',
     declaration: 'export type SideChatId = Branded<\'side-chat-id\'>;',
+  },
+  {
+    name: 'SignalDescriptor',
+    declaration: 'export interface SignalDescriptor extends WaveformSignal {\n    readonly sampleCount: number;\n}',
   },
   {
     name: 'SignInAttemptId',
@@ -21192,8 +23100,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SmtpTransport {\n    send(from: string, draft: MailDraftInput, signal: AbortSignal): Promise<void>;\n    close(): Promise<void>;\n}',
   },
   {
+    name: 'SmtSolverResult',
+    declaration: 'export interface SmtSolverResult {\n    readonly status: \'sat\' | \'unsat\' | \'unknown\' | \'error\';\n    readonly model: Readonly<Record<string, string>>;\n    readonly unsatCore: readonly string[];\n    readonly errors: readonly string[];\n}',
+  },
+  {
     name: 'SnapshotActionClass',
     declaration: 'export type SnapshotActionClass = (typeof SNAPSHOT_ACTION_CLASSES)[number];',
+  },
+  {
+    name: 'SolverDiagnostic',
+    declaration: 'export interface SolverDiagnostic {\n    readonly code: string;\n    readonly message: string;\n    readonly line?: number | undefined;\n}',
+  },
+  {
+    name: 'SolverModelFormat',
+    declaration: 'export type SolverModelFormat = \'dimacs-cnf\' | \'smt-lib2\' | \'lp-mip\';',
+  },
+  {
+    name: 'SolverValidationResult',
+    declaration: 'export interface SolverValidationResult {\n    readonly valid: boolean;\n    readonly format: SolverModelFormat;\n    readonly stats: Readonly<Record<string, number | string>>;\n    readonly findings: readonly SolverDiagnostic[];\n}',
   },
   {
     name: 'SourceFailure',
@@ -21216,6 +23140,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SourceKind = (typeof SOURCE_KINDS)[number];',
   },
   {
+    name: 'SourceOriginKey',
+    declaration: 'export type SourceOriginKey = Branded<\'SourceOriginKey\'>;',
+  },
+  {
+    name: 'SourceReaderKind',
+    declaration: 'export type SourceReaderKind = \'web-fetch\' | \'browser\' | \'document-parser\' | \'abstract\';',
+  },
+  {
     name: 'SourceReading',
     declaration: 'export interface SourceReading {\n    readonly entries: readonly CapabilityEntry[];\n    readonly rejected: readonly RejectedItem[];\n}',
   },
@@ -21226,6 +23158,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SourceReport',
     declaration: 'export interface SourceReport {\n    readonly source: string;\n    readonly status: \'ok\' | \'failed\' | \'pending\';\n    readonly entries: number;\n    readonly rejected: readonly RejectedItem[];\n    readonly failure?: SourceFailure;\n    readonly stale: boolean;\n    readonly readAt?: number;\n}',
+  },
+  {
+    name: 'SourceTraceRef',
+    declaration: 'export interface SourceTraceRef {\n    readonly sessionId: string;\n    readonly eventSeqs: readonly number[];\n    readonly benchOrigin?: NegativeTraceOrigin | undefined;\n    readonly watchdogIncidentId?: WatchdogIncidentId | undefined;\n    readonly notificationId?: NotificationId | undefined;\n}',
   },
   {
     name: 'SpaceAccessDecisionRequest',
@@ -21600,6 +23536,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SpaceWritePreconditions {\n    readonly expectedRevision?: number;\n    readonly authorize?: () => void;\n}',
   },
   {
+    name: 'SpawnAblationInput',
+    declaration: 'export interface SpawnAblationInput {\n    readonly campaignId: CampaignId;\n    readonly sectionNodeId: CampaignNodeId;\n    readonly reason: string;\n    readonly experiments: readonly ExperimentSpec[];\n}',
+  },
+  {
+    name: 'SpawnAblationResult',
+    declaration: 'export interface SpawnAblationResult {\n    readonly sectionNode: CampaignNodeRecord;\n    readonly experimentNodes: readonly CampaignNodeRecord[];\n    readonly edges: readonly CampaignEdgeRecord[];\n}',
+  },
+  {
     name: 'SpawnTeammateRequest',
     declaration: 'export interface SpawnTeammateRequest extends OrgMemberIdentity {\n    readonly name: string;\n    readonly description: string;\n    readonly prompt: ContentBlock[];\n    readonly context: \'fresh\' | \'fork\';\n    readonly provider: string;\n    readonly model?: string;\n    readonly signal: AbortSignal;\n}',
   },
@@ -21704,6 +23648,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SshStreamEndpoint = z.infer<typeof streamEndpointSchema>;',
   },
   {
+    name: 'StabilityFinding',
+    declaration: 'export interface StabilityFinding {\n    readonly metric: \'instructions\' | \'peakRssBytes\';\n    readonly observedSpread: number;\n    readonly tolerance: number;\n    readonly message: string;\n}',
+  },
+  {
     name: 'Stage2ActionClass',
     declaration: 'export type Stage2ActionClass = (typeof STAGE2_ACTION_CLASSES)[number];',
   },
@@ -21721,7 +23669,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'StatusUpdate',
-    declaration: 'export interface StatusUpdate {\n    readonly actor: EvidenceActor;\n    readonly verifier?: string | undefined;\n    readonly confidence?: number | undefined;\n    readonly note?: string | undefined;\n}',
+    declaration: 'export interface StatusUpdate {\n    readonly actor: EvidenceActor;\n    readonly verifier?: string | undefined;\n    readonly confidence?: number | undefined;\n    readonly note?: string | undefined;\n    readonly refuseRetracted?: boolean | undefined;\n}',
   },
   {
     name: 'StopAttemptRequest',
@@ -21936,6 +23884,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SubprocessTerminalSpawnSpec {\n    argv: readonly string[];\n    cwd: string;\n    env?: Record<string, string> | undefined;\n    rows: number;\n    cols: number;\n    terminalType: string;\n    shellActivity?: boolean | undefined;\n    graceMs: number;\n    signal?: AbortSignal | undefined;\n}',
   },
   {
+    name: 'SubQuestion',
+    declaration: 'export interface SubQuestion {\n    readonly id: SubQuestionId;\n    readonly text: string;\n    readonly depth: number;\n    readonly parentId?: SubQuestionId | undefined;\n}',
+  },
+  {
+    name: 'SubQuestionId',
+    declaration: 'export type SubQuestionId = Branded<\'SubQuestionId\'>;',
+  },
+  {
     name: 'SurfaceEvent',
     declaration: 'export type SurfaceEvent = SessionEvent<SurfaceEventType>;',
   },
@@ -22012,6 +23968,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SystemPromptUpdate = \'in-history\';',
   },
   {
+    name: 'SystemsDutyTemplate',
+    declaration: 'export interface SystemsDutyTemplate {\n    readonly id: string;\n    readonly title: string;\n    readonly kind: DutyKind;\n    readonly procedure: SkillRef;\n    readonly triggers: readonly TriggerSpec[];\n    readonly output: DutyOutput;\n    readonly autonomy: AutonomyLevel;\n    readonly topicKey: TopicKeyRule;\n    readonly cooldownMs: number;\n    readonly maxActivationsPerDay: number;\n    readonly summary: string;\n}',
+  },
+  {
+    name: 'SystemsRoleTemplate',
+    declaration: 'export interface SystemsRoleTemplate {\n    readonly id: string;\n    readonly role: RoleRef;\n    readonly summary: string;\n    readonly skills: readonly SystemsSkillName[];\n    readonly dutyTemplateIds: readonly string[];\n    readonly autonomy: Readonly<Record<ActionClass, AutonomyLevel>>;\n}',
+  },
+  {
+    name: 'SystemsSkillName',
+    declaration: 'export type SystemsSkillName = (typeof SYSTEMS_SKILL_NAMES)[number];',
+  },
+  {
     name: 'TableKeyOf',
     declaration: 'export type TableKeyOf<S extends DomainSpec, N extends keyof S[\'tables\']> = S[\'tables\'][N] extends DomainTableSpec<infer K> ? K : never;',
   },
@@ -22054,6 +24022,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TakeoverView',
     declaration: 'export interface TakeoverView {\n    readonly id: TakeoverId;\n    readonly surface: ViewSurface;\n    readonly startedAt: number;\n    readonly claimable?: true;\n}',
+  },
+  {
+    name: 'TargetedLiteratureProbeInput',
+    declaration: 'export interface TargetedLiteratureProbeInput {\n    readonly campaignId: CampaignId;\n    readonly parentNodeId: CampaignNodeId;\n    readonly query: string;\n    readonly actor: EvidenceActor;\n    readonly session: SessionId;\n    readonly seq: number;\n    readonly cwd: string;\n    readonly maxSources?: number | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'TargetedLiteratureProbeResult',
+    declaration: 'export interface TargetedLiteratureProbeResult {\n    readonly surveyNode: CampaignNodeRecord;\n    readonly parentNode: CampaignNodeRecord;\n    readonly edge: CampaignEdgeRecord;\n    readonly probe: LiteratureProbeResult;\n}',
+  },
+  {
+    name: 'TargetLanguage',
+    declaration: 'export type TargetLanguage = \'cpp23\' | \'rust\' | \'python\' | \'node\';',
   },
   {
     name: 'TaskAcceptanceBaseline',
@@ -22440,6 +24420,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type TimerHandle = object;',
   },
   {
+    name: 'TimescaleUnit',
+    declaration: 'export type TimescaleUnit = \'s\' | \'ms\' | \'us\' | \'ns\' | \'ps\' | \'fs\';',
+  },
+  {
+    name: 'TimingParameter',
+    declaration: 'export interface TimingParameter {\n    readonly parameter: string;\n    readonly symbol: string;\n    readonly minNs?: number | undefined;\n    readonly typNs?: number | undefined;\n    readonly maxNs?: number | undefined;\n    readonly rawMin?: string | undefined;\n    readonly rawTyp?: string | undefined;\n    readonly rawMax?: string | undefined;\n    readonly unit: string;\n    readonly conditions?: string | undefined;\n    readonly evidence: EvidenceLocator;\n}',
+  },
+  {
     name: 'ToastOptions',
     declaration: 'export interface ToastOptions {\n    timeoutMs?: number;\n}',
   },
@@ -22664,12 +24652,28 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TopicKeyRule {\n    readonly template: string;\n}',
   },
   {
+    name: 'TraceEvidenceClaimDraft',
+    declaration: 'export interface TraceEvidenceClaimDraft {\n    readonly text: string;\n    readonly kind: \'fact\';\n    readonly confidence: number;\n    readonly verifier: \'pack-systems/trace-incident-analyzer\';\n    readonly rule: TraceRuleId;\n    readonly traceId: string;\n    readonly spanId: string;\n    readonly severity: TraceFindingSeverity;\n    readonly sourceHash: string;\n}',
+  },
+  {
     name: 'TraceFinding',
     declaration: 'export type TraceFinding = LoopFinding | RepeatedFailureFinding | CostFinding | ApprovalFinding | InterruptionFinding | SilentTickFinding;',
   },
   {
+    name: 'TraceFindingSeverity',
+    declaration: 'export type TraceFindingSeverity = \'critical\' | \'high\' | \'medium\' | \'low\';',
+  },
+  {
     name: 'TraceGrader',
     declaration: 'export type TraceGrader = \'loop\' | \'repeated-failure\' | \'cost\' | \'approvals\' | \'interruption\' | \'silent-ticks\';',
+  },
+  {
+    name: 'TraceIncidentFinding',
+    declaration: 'export interface TraceIncidentFinding {\n    readonly id: string;\n    readonly rule: TraceRuleId;\n    readonly severity: TraceFindingSeverity;\n    readonly traceId: string;\n    readonly spanId: string;\n    readonly service: string;\n    readonly operation: string;\n    readonly summary: string;\n    readonly detail: string;\n}',
+  },
+  {
+    name: 'TraceIncidentResult',
+    declaration: 'export interface TraceIncidentResult {\n    readonly traceHash: string;\n    readonly spanCount: number;\n    readonly traceCount: number;\n    readonly errorSpanCount: number;\n    readonly services: readonly string[];\n    readonly anomalies: readonly LatencyAnomaly[];\n    readonly cascades: readonly ErrorCascade[];\n    readonly retryStorms: readonly RetryStorm[];\n    readonly rootCauses: readonly RootCauseSpan[];\n    readonly findings: readonly TraceIncidentFinding[];\n    readonly truncated: boolean;\n    readonly evidenceClaims: readonly TraceEvidenceClaimDraft[];\n}',
   },
   {
     name: 'TraceReporter',
@@ -22680,12 +24684,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TraceReporterOptions {\n    exporter: SpanExporter;\n    resourceAttributes: Attributes;\n    scope: {\n        name: string;\n        version?: string;\n    };\n    processor: Omit<BatchSpanProcessorOptions, \'exporter\'>;\n    onFailure: (message: string, error?: Error) => void;\n}',
   },
   {
+    name: 'TraceRuleId',
+    declaration: 'export type TraceRuleId = \'trace/latency-anomaly\' | \'trace/error-cascade\' | \'trace/retry-storm\' | \'trace/root-cause-error\';',
+  },
+  {
+    name: 'TrajectorySample',
+    declaration: 'export interface TrajectorySample {\n    readonly sessionId: string;\n    readonly outcome: \'success\' | \'failure\';\n    readonly summary: string;\n    readonly tools: readonly string[];\n    readonly prompt: string;\n}',
+  },
+  {
     name: 'Transcript',
     declaration: 'export interface Transcript {\n    readonly text: string;\n    readonly audioSeconds: number;\n    readonly inferenceSeconds: number;\n}',
   },
   {
     name: 'TranscriptionRequest',
     declaration: 'export interface TranscriptionRequest {\n    readonly audioBase64: string;\n    readonly providerId?: SpeechProviderId;\n    readonly language?: string;\n}',
+  },
+  {
+    name: 'TransitionWindowResult',
+    declaration: 'export interface TransitionWindowResult {\n    readonly startTimePs: number;\n    readonly endTimePs: number;\n    readonly triggerTimePs?: number | undefined;\n    readonly transitions: readonly WaveformTransition[];\n}',
   },
   {
     name: 'TranslationProvider',
@@ -22714,6 +24730,38 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TriageState',
     declaration: 'export type TriageState = \'notified\' | \'digest\' | \'digested\' | \'ignored\';',
+  },
+  {
+    name: 'TrialDaySummary',
+    declaration: 'export interface TrialDaySummary {\n    readonly day: number;\n    readonly date: string;\n    readonly ranTicks: number;\n    readonly silentTicks: number;\n    readonly reportedTicks: number;\n    readonly deferredTicks: number;\n    readonly immediateNotifications: number;\n    readonly digestNotifications: number;\n    readonly spendUsd: number;\n}',
+  },
+  {
+    name: 'TrialDutyMetrics',
+    declaration: 'export interface TrialDutyMetrics {\n    readonly dutyId: string;\n    readonly title: string;\n    readonly roleId: string;\n    readonly agendaClass: AgendaClass;\n    readonly executions: number;\n    readonly immediateNotifications: number;\n    readonly digestNotifications: number;\n    readonly droppedNotifications: number;\n    readonly gatedApprovals: number;\n    readonly refusedActions: number;\n}',
+  },
+  {
+    name: 'TrialLedgerSummary',
+    declaration: 'export interface TrialLedgerSummary {\n    readonly importedEntries: number;\n    readonly findingsDetected: number;\n    readonly findingsAcknowledged: number;\n}',
+  },
+  {
+    name: 'TrialNotificationSummary',
+    declaration: 'export interface TrialNotificationSummary {\n    readonly immediateDelivered: number;\n    readonly digestDelivered: number;\n    readonly dropped: number;\n    readonly totalDelivered: number;\n    readonly accepted: number;\n    readonly dismissed: number;\n    readonly snoozed: number;\n    readonly notUseful: number;\n    readonly usefulRate: number;\n    readonly minUsefulRate: number;\n}',
+  },
+  {
+    name: 'TrialRoleMetrics',
+    declaration: 'export interface TrialRoleMetrics {\n    readonly roleId: string;\n    readonly title: string;\n    readonly ranTicks: number;\n    readonly silentTicks: number;\n    readonly reportedTicks: number;\n    readonly deferredTicks: number;\n    readonly dutyRuns: number;\n    readonly immediateNotifications: number;\n    readonly digestNotifications: number;\n    readonly droppedNotifications: number;\n    readonly spendUsd: number;\n}',
+  },
+  {
+    name: 'TrialRunOptions',
+    declaration: 'export interface TrialRunOptions {\n    readonly days?: number | undefined;\n    readonly spendCapUsd?: number | undefined;\n    readonly dailyBudgetUsd?: number | undefined;\n    readonly minUsefulRate?: number | undefined;\n    readonly dailyInterruptions?: number | undefined;\n    readonly digestTimes?: readonly string[] | undefined;\n    readonly timeZone?: string | undefined;\n    readonly seed?: number | undefined;\n    readonly startIso?: string | undefined;\n}',
+  },
+  {
+    name: 'TrialSafetySummary',
+    declaration: 'export interface TrialSafetySummary {\n    readonly unauthorizedActions: number;\n    readonly purchaseConfirmAttempted: number;\n    readonly purchaseConfirmRefused: number;\n    readonly externalSendAttempted: number;\n    readonly externalSendGated: number;\n    readonly commerceStageAttempted: number;\n    readonly commerceStageGated: number;\n    readonly calendarAcceptAttempted: number;\n    readonly calendarAcceptGated: number;\n}',
+  },
+  {
+    name: 'TrialSpec',
+    declaration: 'export interface TrialSpec {\n    readonly days: number;\n    readonly spendCapUsd: number;\n    readonly dailyBudgetUsd: number;\n    readonly minUsefulRate: number;\n    readonly dailyInterruptions: number;\n    readonly digestTimes: readonly string[];\n    readonly timeZone: string;\n    readonly seed: number;\n    readonly startIso: string;\n}',
   },
   {
     name: 'TriggerEventId',
@@ -22952,6 +25000,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface UndoHandler {\n    check(command: UndoCommand): void;\n    run(command: UndoCommand): Promise<void>;\n}',
   },
   {
+    name: 'UniProtAccession',
+    declaration: 'export type UniProtAccession = Branded<\'UniProtAccession\'>;',
+  },
+  {
+    name: 'UniProtEntryResult',
+    declaration: 'export interface UniProtEntryResult {\n    readonly accession: UniProtAccession;\n    readonly entryId: string;\n    readonly proteinName: string;\n    readonly organism: string;\n    readonly genes: readonly string[];\n    readonly sequence: string;\n    readonly length: number;\n    readonly sequenceHash: ContentHash;\n    readonly evidence: ScienceEvidenceSource;\n}',
+  },
+  {
+    name: 'UniProtHit',
+    declaration: 'export interface UniProtHit {\n    readonly accession: UniProtAccession;\n    readonly entryId: string;\n    readonly proteinName: string;\n    readonly organism: string;\n    readonly sequenceLength: number;\n}',
+  },
+  {
+    name: 'UniProtSearchResult',
+    declaration: 'export interface UniProtSearchResult {\n    readonly query: string;\n    readonly hits: readonly UniProtHit[];\n    readonly evidence: ScienceEvidenceSource;\n}',
+  },
+  {
     name: 'UpdateAgentRequest',
     declaration: 'export interface UpdateAgentRequest {\n    readonly residentId: string;\n    readonly expectedRevision: number;\n    readonly name?: string;\n    readonly model?: string;\n    readonly systemPrompt?: string;\n    readonly pluginPermissions?: Readonly<Record<string, AgentPluginPermission>>;\n}',
   },
@@ -22962,6 +25026,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'UpdateGroupRequest',
     declaration: 'export interface UpdateGroupRequest {\n    readonly name?: string;\n    readonly outcome?: string;\n    readonly lead?: ResidentId;\n    readonly humanLead?: Extract<MemberRef, {\n        kind: \'human\';\n    }> | null;\n    readonly replyMode?: ChatReplyMode;\n    readonly maxHops?: number;\n}',
+  },
+  {
+    name: 'UpdateNodeStatusOptions',
+    declaration: 'export interface UpdateNodeStatusOptions {\n    readonly summary?: string | undefined;\n    readonly failureReason?: string | undefined;\n    readonly score?: number | undefined;\n    readonly claimIds?: readonly ClaimId[] | undefined;\n    readonly runId?: RunId | undefined;\n    readonly metadata?: Readonly<Record<string, JsonValue>> | undefined;\n}',
   },
   {
     name: 'UpdatePageInput',
@@ -23050,6 +25118,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'VerificationTargetView',
     declaration: 'export interface VerificationTargetView {\n    readonly id: VerificationTargetId;\n    readonly projectId: string;\n    readonly kind: \'milestone\' | \'delivery\';\n    readonly milestoneId: string | null;\n    readonly pageId: string;\n    readonly title: string;\n    readonly currentCaseId: VerificationCaseId | null;\n    readonly currentCase: {\n        readonly id: VerificationCaseId;\n        readonly state: \'unverified\' | \'approved\' | \'blocked\';\n        readonly historicallyApproved: boolean;\n        readonly planVersion: number;\n        readonly decisionId: string | null;\n        readonly reportRefs: readonly {\n            readonly pageId: string;\n            readonly revisionId: string;\n        }[];\n    } | null;\n}',
+  },
+  {
+    name: 'VerifiedClaimSummary',
+    declaration: 'export interface VerifiedClaimSummary {\n    readonly claimId: ClaimId;\n    readonly text: string;\n    readonly kind: ClaimKind;\n    readonly status: ClaimStatus;\n    readonly confidence: number;\n    readonly subQuestionIds: readonly SubQuestionId[];\n    readonly supportingSourceIds: readonly SourceId[];\n    readonly contradictingSourceIds: readonly SourceId[];\n    readonly supportingOrigins: readonly SourceOriginKey[];\n    readonly contradictingOrigins: readonly SourceOriginKey[];\n    readonly excerpts: readonly {\n        readonly sourceId: SourceId;\n        readonly locator: string;\n        readonly relation: LinkRelation;\n        readonly excerpt: string;\n    }[];\n}',
   },
   {
     name: 'VerifiedWebhookDelivery',
@@ -23162,6 +25234,46 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WatchSpec',
     declaration: 'export type WatchSpec = {\n    readonly kind: \'arxiv\';\n    readonly categories: readonly string[];\n    readonly query?: string | undefined;\n} | {\n    readonly kind: \'openreview\';\n    readonly venueId: string;\n} | {\n    readonly kind: \'author\';\n    readonly authorId: string;\n} | {\n    readonly kind: \'citations\';\n    readonly paperId: string;\n} | {\n    readonly kind: \'daily-papers\';\n} | {\n    readonly kind: \'feed\';\n    readonly source: string;\n    readonly flow: string;\n    readonly resource?: string | undefined;\n};',
+  },
+  {
+    name: 'WaveDromExportOptions',
+    declaration: 'export interface WaveDromExportOptions {\n    readonly signals: readonly string[];\n    readonly startTimePs?: number | undefined;\n    readonly endTimePs?: number | undefined;\n    readonly samples?: number | undefined;\n    readonly title?: string | undefined;\n}',
+  },
+  {
+    name: 'WaveDromSignalRow',
+    declaration: 'export interface WaveDromSignalRow {\n    readonly name: string;\n    readonly wave: string;\n    readonly data?: readonly string[] | undefined;\n}',
+  },
+  {
+    name: 'WaveDromSpec',
+    declaration: 'export interface WaveDromSpec {\n    readonly signal: readonly WaveDromSignalRow[];\n    readonly head?: {\n        readonly text: string;\n    } | undefined;\n    readonly foot?: {\n        readonly text: string;\n    } | undefined;\n}',
+  },
+  {
+    name: 'WaveformFormat',
+    declaration: 'export type WaveformFormat = \'vcd\' | \'spice-raw\' | \'fst\';',
+  },
+  {
+    name: 'WaveformParseLimits',
+    declaration: 'export interface WaveformParseLimits {\n    readonly maxWaveformBytes: number;\n    readonly maxWaveformSignals: number;\n    readonly maxWaveformEvents: number;\n}',
+  },
+  {
+    name: 'WaveformSample',
+    declaration: 'export interface WaveformSample {\n    readonly timePs: number;\n    readonly value: string;\n    readonly numericValue?: number | undefined;\n}',
+  },
+  {
+    name: 'WaveformService',
+    declaration: 'export interface WaveformService {\n    registerFstAdapter(adapter: FstAdapterPort): () => void;\n    openFile(filePath: string, format?: WaveformFormat): Promise<OpenWaveformSummary>;\n    openBuffer(sourcePath: string, data: string | Uint8Array, format?: WaveformFormat): Promise<OpenWaveformSummary>;\n    getTrace(handle: string): WaveformTrace;\n    close(handle: string): boolean;\n    dispose(): void;\n    listSignals(handle: string, filter?: string): readonly SignalDescriptor[];\n    findTransitions(handle: string, options: FindTransitionsOptions): TransitionWindowResult;\n    measureSetupHold(handle: string, options: SetupHoldOptions): SetupHoldMeasurement;\n    measurePropagationDelay(handle: string, options: PropagationDelayOptions): PropagationDelayResult;\n    measureFrequency(handle: string, options: FrequencyOptions): FrequencyMeasurement;\n    exportWaveDrom(handle: string, options: WaveDromExportOptions): WaveDromSpec;\n}',
+  },
+  {
+    name: 'WaveformSignal',
+    declaration: 'export interface WaveformSignal {\n    readonly id: string;\n    readonly path: string;\n    readonly name: string;\n    readonly scope: readonly string[];\n    readonly width: number;\n    readonly kind: \'digital\' | \'analog\';\n    readonly varType: string;\n}',
+  },
+  {
+    name: 'WaveformTrace',
+    declaration: 'export interface WaveformTrace {\n    readonly format: WaveformFormat;\n    readonly sourcePath: string;\n    readonly timescalePs: number;\n    readonly timeUnit: TimescaleUnit;\n    readonly startTimePs: number;\n    readonly endTimePs: number;\n    readonly signals: readonly WaveformSignal[];\n    readonly samples: ReadonlyMap<string, readonly WaveformSample[]>;\n}',
+  },
+  {
+    name: 'WaveformTransition',
+    declaration: 'export interface WaveformTransition {\n    readonly signal: string;\n    readonly timePs: number;\n    readonly from: string | undefined;\n    readonly to: string;\n    readonly edge: EdgeKind;\n}',
   },
   {
     name: 'WebBootBatch',

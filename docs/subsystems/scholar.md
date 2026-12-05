@@ -99,6 +99,49 @@ Failures raise `ScholarError` (subclass of `HarnessError`) with `SCHOLAR_INPUT_I
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxdeepresearch--deepresearchservice"></a>
+
+### `ctx.deepResearch` — `DeepResearchService`
+
+The `ctx.deepResearch` service interface.
+
+```ts cordis-catalog
+/**
+ * Run the full deep-research pipeline: plan sub-questions, execute breadth-first web and scholar search,
+ * read sources, extract claims with verbatim excerpts into `ctx.evidence`, verify against independent sources,
+ * mark contradictions, verify citations, and return the structured cited report.
+ * @param request - research query, session attribution fields, optional cutoff, and overrides.
+ * @returns the structured cited report with evidence claim ids and rubric evaluation.
+ * @throws DeepResearchError on invalid input, unavailable backends, timeout, abort, disposal, or strict citation failure.
+ */
+run(request: DeepResearchRequest): Promise<DeepResearchReport>
+
+/**
+ * Verify every citation in an existing report through `ctx.verifiers` (`citation` verifier) when mounted,
+ * or directly against `ctx.evidence`.
+ * @param report - report whose cited sentences should be verified.
+ * @param options - recording principal, session, seq, cwd, and optional abort signal.
+ * @returns citation verification summary with any rejected findings.
+ */
+verifyReportCitations(report: DeepResearchReport, options: CitationVerifyCallOptions): Promise<CitationCheckSummary>
+
+/**
+ * Evaluate a report against the internal cited-report rubric using the configured pass threshold.
+ * @param report - report to evaluate.
+ * @returns rubric score, per-criterion breakdown, and findings.
+ */
+evaluateReport(report: DeepResearchReport): CitedReportRubricResult
+
+/**
+ * Build a `WorkflowStartRequest` template (without `parent`) configured with validated deployment settings.
+ * @param args - query, optional cutoff, and optional per-run caps.
+ * @returns workflow start payload ready to combine with `parent` and pass to `ctx.workflowEngine.start()`.
+ */
+buildWorkflowStartRequest(args: DeepResearchWorkflowArgs): DeepResearchWorkflowStartTemplate
+```
+
+Source: [`packages/experimental/deep-research/src/types.ts`](../../packages/experimental/deep-research/src/types.ts)
+
 <a id="ctxliterature--literatureservice"></a>
 
 ### `ctx.literature` — `LiteratureService`
@@ -186,6 +229,243 @@ Types: [CampaignInterestSource](scholar.md#literature-funnel) · [IndexState](sc
 
 Source: [`packages/experimental/scholar/src/literature/types.ts`](../../packages/experimental/scholar/src/literature/types.ts)
 
+<a id="ctxresearchloop--researchloopservice"></a>
+
+### `ctx.researchLoop` — `ResearchLoopService`
+
+The `ctx.researchLoop` service interface.
+
+```ts cordis-catalog
+/**
+ * Create a new campaign with its initial `frame` node and mirror it to Space when mounted.
+ * @param input - title, question, optional criteria, budget, `asOf` cutoff, Space id, and actor.
+ * @returns the initial campaign snapshot.
+ */
+createCampaign(input: CreateCampaignInput): Promise<CampaignSnapshot>
+
+/**
+ * Read one campaign with all of its nodes and edges.
+ * @param campaignId - campaign identifier.
+ * @returns the snapshot, or `undefined` when absent.
+ */
+getCampaign(campaignId: CampaignId): CampaignSnapshot | undefined
+
+/**
+ * List all stored campaigns in creation order.
+ * @returns every campaign header record.
+ */
+listCampaigns(): readonly CampaignRecord[]
+
+/**
+ * Read one campaign node.
+ * @param nodeId - node identifier.
+ * @returns the node record, or `undefined` when absent.
+ */
+getNode(nodeId: CampaignNodeId): CampaignNodeRecord | undefined
+
+/**
+ * List nodes of one campaign, optionally filtered by kind or status.
+ * @param campaignId - owning campaign identifier.
+ * @param filter - optional kind and status filter.
+ * @returns matching nodes in creation order.
+ */
+listNodes(campaignId: CampaignId, filter?: CampaignNodeFilter): readonly CampaignNodeRecord[]
+
+/**
+ * List edges of one campaign, optionally filtered by kind or endpoint.
+ * @param campaignId - owning campaign identifier.
+ * @param filter - optional edge filter.
+ * @returns matching edges in creation order.
+ */
+listEdges(campaignId: CampaignId, filter?: CampaignEdgeFilter): readonly CampaignEdgeRecord[]
+
+/**
+ * Add a node to a campaign graph. Refuses `hypothesis` or `experiment` nodes whose path is excluded.
+ * @param input - node kind, title, path, optional parent links, and metadata.
+ * @returns the stored node record.
+ * @throws ResearchLoopError `RESEARCH_LOOP_EXCLUDED_PATH` when the path matches an `excludes` edge.
+ */
+addNode(input: AddNodeInput): Promise<CampaignNodeRecord>
+
+/**
+ * Add a directed edge between two nodes of the same campaign.
+ * @param input - endpoints, edge kind, and optional reason/excluded path.
+ * @returns the stored edge record.
+ */
+addEdge(input: AddEdgeInput): Promise<CampaignEdgeRecord>
+
+/**
+ * Update a node's lifecycle status and optional summary, score, failure reason, claims, or metadata.
+ * @param nodeId - node to update.
+ * @param status - destination status.
+ * @param options - optional updated fields.
+ * @returns the updated node record.
+ */
+updateNodeStatus( nodeId: CampaignNodeId, status: CampaignNodeStatus, options?: UpdateNodeStatusOptions, ): Promise<CampaignNodeRecord>
+
+/**
+ * `pivot_framing` operator: create a revised `frame` node, convert the falsified branch into a
+ * `negative-result` node, and attach `excludes` edge(s) so later search never proposes that path again.
+ * @param input - campaign, falsified node, revised question, reason, and optional extra excluded paths.
+ * @returns the new frame, converted negative-result node, and created edges.
+ */
+pivotFraming(input: PivotFramingInput): Promise<PivotFramingResult>
+
+/**
+ * `spawn_ablation_from_manuscript` operator: suspend a `manuscript-section` node and spawn blocking
+ * `experiment` child nodes requiring both `baseline` and `ablation` kinds.
+ * @param input - campaign, target manuscript section, reason, and experiment specifications.
+ * @returns the suspended section, spawned experiment nodes, and edges.
+ * @throws ResearchLoopError `RESEARCH_LOOP_EXPERIMENT_KINDS_MISSING` when `baseline` or `ablation` is absent.
+ */
+spawnAblationFromManuscript(input: SpawnAblationInput): Promise<SpawnAblationResult>
+
+/**
+ * Resume a suspended `manuscript-section` node once every blocking experiment node has completed with verified results.
+ * @param sectionNodeId - suspended `manuscript-section` node id.
+ * @returns the resumed manuscript section node.
+ * @throws ResearchLoopError `RESEARCH_LOOP_INVALID_TRANSITION` if blocking experiments are incomplete or unverified.
+ */
+resumeManuscriptSection(sectionNodeId: CampaignNodeId): Promise<CampaignNodeRecord>
+
+/**
+ * `targeted_literature_probe` operator: attach a `survey` child node to any node, run a focused
+ * literature/deep-research probe honoring `frame.asOf`, and return the synthesis to the parent node.
+ * @param input - campaign, parent node, query, session attribution, and optional caps/signal.
+ * @returns the `survey` node, updated parent node, edge, and probe findings.
+ */
+targetedLiteratureProbe(input: TargetedLiteratureProbeInput): Promise<TargetedLiteratureProbeResult>
+
+/**
+ * `retract` operator: retract claims of a superseded run via `ctx.evidence`, mark the run/node retracted,
+ * and cascade `'stale'` onto all dependent `manuscript-section` and downstream nodes.
+ * @param input - campaign, node and/or run id, actor, and retraction reason.
+ * @returns retracted nodes, retracted claims, and downstream stale nodes.
+ */
+retract(input: RetractInput): Promise<RetractResult>
+
+/**
+ * Execute a suite of experiment nodes in isolated branch environments (`snapshot` or `worktree`),
+ * enforcing required `baseline` and `ablation` roles, scoring outcomes, recording failure reasons durably,
+ * and resuming any suspended `manuscript-section` whose blocking experiments are all verified.
+ * @param input - campaign, experiment node ids, actor, session, and optional abort signal.
+ * @returns updated experiment nodes and any resumed manuscript section ids.
+ */
+runExperimentSuite(input: RunExperimentSuiteInput): Promise<RunExperimentSuiteResult>
+
+/**
+ * Evaluate one node through the configured evaluator port and persist its numeric score.
+ * @param nodeId - node to score.
+ * @returns the updated node record with `score` set.
+ */
+evaluateNode(nodeId: CampaignNodeId): Promise<CampaignNodeRecord>
+
+/**
+ * Return every canonical path fingerprint excluded by `excludes` edges in a campaign.
+ * @param campaignId - campaign identifier.
+ * @returns deduplicated list of excluded path fingerprints.
+ */
+excludedPaths(campaignId: CampaignId): readonly PathFingerprint[]
+
+/**
+ * Check whether a proposed path matches any `excludes` edge in a campaign.
+ * @param campaignId - campaign identifier.
+ * @param path - raw or normalized branch path.
+ * @returns `true` when the path is excluded.
+ */
+isPathExcluded(campaignId: CampaignId, path: string): boolean
+
+/**
+ * Filter proposed hypothesis or experiment candidates, removing every path covered by an `excludes` edge.
+ * @param campaignId - campaign identifier.
+ * @param candidates - proposed search candidates.
+ * @returns only candidates whose path is not excluded.
+ */
+proposeCandidates( campaignId: CampaignId, candidates: readonly ProposedCandidate[], ): readonly ProposedCandidate[]
+
+/**
+ * Best-first selection over eligible `'planned'` candidate nodes, strictly skipping excluded paths
+ * and returning the highest-scoring admissible node.
+ * @param campaignId - campaign identifier.
+ * @param options - optional node kind filter.
+ * @returns the selected node, or `undefined` when no admissible planned node exists.
+ */
+selectNextCandidate( campaignId: CampaignId, options?: SelectCandidateOptions, ): CampaignNodeRecord | undefined
+
+/**
+ * Create a human checkpoint node, pause the campaign, and post a continuation inbox item.
+ * @param input - campaign, title, summary, recipients, poster ref, and optional parent node.
+ * @returns the durable open checkpoint record.
+ */
+createCheckpoint(input: CreateCheckpointInput): Promise<CheckpointRecord>
+
+/**
+ * Settle an open checkpoint with `continue`, `redirect`, or `stop`, resuming the campaign **exactly once**.
+ * Any repeat settlement or double-approve throws `RESEARCH_LOOP_CHECKPOINT_ALREADY_DECIDED`.
+ * @param input - checkpoint id, decision, human actor, optional note, and optional redirect framing.
+ * @returns updated campaign, checkpoint node, settled checkpoint record, and optional redirect frame.
+ * @throws ResearchLoopError `RESEARCH_LOOP_CHECKPOINT_ALREADY_DECIDED` on duplicate settlement.
+ */
+decideCheckpoint(input: DecideCheckpointInput): Promise<DecideCheckpointResult>
+
+/**
+ * Read one checkpoint record by id.
+ * @param checkpointId - checkpoint identifier.
+ * @returns the checkpoint record, or `undefined` when absent.
+ */
+getCheckpoint(checkpointId: CheckpointId): CheckpointRecord | undefined
+
+/**
+ * Register a listener notified exactly once when a checkpoint settles and resumes a campaign.
+ * @param listener - resume handler.
+ * @returns disposer removing the listener.
+ */
+onCheckpointResume(listener: CheckpointResumeListener): () => void
+
+/**
+ * Bind a live Session to a campaign so `frame.asOf` cutoff hooks and activation injection apply automatically.
+ * @param sessionId - Session to bind.
+ * @param campaignId - campaign governing that Session.
+ * @returns disposer removing the binding.
+ */
+bindSession(sessionId: SessionId, campaignId: CampaignId): () => void
+
+/**
+ * Look up the campaign currently bound to a Session.
+ * @param sessionId - Session identifier.
+ * @returns the bound campaign record, or `undefined`.
+ */
+campaignForSession(sessionId: SessionId): CampaignRecord | undefined
+
+/**
+ * Read the active `YYYY-MM-DD` point-in-time cutoff governing a bound Session.
+ * @param sessionId - Session identifier.
+ * @returns the active frame's `asOf` date, or `undefined` when unbound or unbounded.
+ */
+activeCutoffForSession(sessionId: SessionId): string | undefined
+
+/**
+ * Inject the active frame's `asOf` cutoff into an Agent as logged context via `agent.inject()`.
+ * Uses existing Session inbox events and requires no new Session event type.
+ * @param agent - live Agent being activated.
+ * @param campaignId - campaign whose active `frame.asOf` should be injected.
+ * @returns `true` when cutoff context was injected, `false` when the active frame has no `asOf`.
+ */
+injectCutoffContext(agent: Agent, campaignId: CampaignId): boolean
+
+/**
+ * Assemble a `release-package` node for a campaign, collecting non-retracted verified claims and
+ * adding an explicit point-in-time disclosure when `frame.asOf` is set.
+ * @param input - campaign, optional title/target, and requesting actor.
+ * @returns the release-package node, claim lists, cutoff disclosure, and manifest.
+ */
+packageCampaign(input: PackageCampaignInput): Promise<PackageCampaignResult>
+```
+
+Types: [Agent](core.md) · [SessionId](core.md)
+
+Source: [`packages/experimental/research-loop/src/types.ts`](../../packages/experimental/research-loop/src/types.ts)
+
 <a id="ctxscholar--scholarservice"></a>
 
 ### `ctx.scholar` — `ScholarService`
@@ -269,4 +549,153 @@ citations(request: ScholarCitationsRequest, signal?: AbortSignal): Promise<Schol
 Types: [ScholarArchive](scholar.md#sources-and-operations) · [ScholarArxivSourceRequest](scholar.md#sources-and-operations) · [ScholarAuthorRequest](scholar.md#sources-and-operations) · [ScholarCitationsRequest](scholar.md#sources-and-operations) · [ScholarDailyRequest](scholar.md#sources-and-operations) · [ScholarLookupRequest](scholar.md#sources-and-operations) · [ScholarLookupResult](scholar.md#sources-and-operations) · [ScholarOpenAccessRequest](scholar.md#sources-and-operations) · [ScholarOpenAccessResult](scholar.md#sources-and-operations) · [ScholarSearchRequest](scholar.md#sources-and-operations) · [ScholarSearchResult](scholar.md#sources-and-operations) · [ScholarVenueRequest](scholar.md#sources-and-operations)
 
 Source: [`packages/experimental/scholar/src/types.ts`](../../packages/experimental/scholar/src/types.ts)
+
+<a id="ctxscienceconnectors--scienceconnectorsservice"></a>
+
+### `ctx.scienceConnectors` — `ScienceConnectorsService`
+
+Unified read-only service over all eight scientific connectors.
+
+```ts cordis-catalog
+/**
+ * Search an NCBI Entrez database (`nuccore`, `protein`, `gene`, `pubmed`, etc.).
+ * @param request - database name, search term, optional limit and abort signal.
+ * @returns total hit count, UIDs, and evidence descriptor.
+ */
+ncbiSearch(request: { readonly db: string readonly term: string readonly limit?: number | undefined readonly signal?: AbortSignal | undefined }): Promise<NcbiSearchResult>
+
+/**
+ * Fetch a document summary from NCBI Entrez.
+ * @param request - database name, UID/accession, and optional abort signal.
+ * @returns summary metadata and evidence descriptor.
+ */
+ncbiSummary(request: { readonly db: string readonly id: string readonly signal?: AbortSignal | undefined }): Promise<NcbiSummaryResult>
+
+/**
+ * Fetch a FASTA sequence from NCBI Entrez and compute its canonical SHA-256 hash.
+ * @param request - sequence database (`nuccore` or `protein`), accession/UID, and optional signal.
+ * @returns parsed sequence, SHA-256 hash, and evidence descriptor.
+ */
+ncbiSequence(request: { readonly db: 'nuccore' | 'protein' readonly id: string readonly signal?: AbortSignal | undefined }): Promise<NcbiSequenceResult>
+
+/**
+ * Search UniProtKB entries.
+ * @param request - UniProt query string, optional limit and abort signal.
+ * @returns compact hits and evidence descriptor.
+ */
+uniprotSearch(request: { readonly query: string readonly limit?: number | undefined readonly signal?: AbortSignal | undefined }): Promise<UniProtSearchResult>
+
+/**
+ * Fetch one UniProtKB entry and compute its canonical amino acid sequence SHA-256 hash.
+ * @param request - UniProt accession and optional signal.
+ * @returns protein entry, sequence SHA-256, and evidence descriptor.
+ */
+uniprotEntry(request: { readonly accession: string readonly signal?: AbortSignal | undefined }): Promise<UniProtEntryResult>
+
+/**
+ * Fetch metadata for one RCSB PDB structure entry.
+ * @param request - PDB identifier and optional signal.
+ * @returns structure metadata and evidence descriptor.
+ */
+pdbEntry(request: { readonly pdbId: string readonly signal?: AbortSignal | undefined }): Promise<PdbEntryResult>
+
+/**
+ * Fetch an mmCIF or PDB structure coordinate file from RCSB PDB and compute its SHA-256 hash.
+ * @param request - PDB identifier, format (`cif` default or `pdb`), and optional signal.
+ * @returns structure text, byte count, SHA-256 hash, and evidence descriptor.
+ */
+pdbStructure(request: { readonly pdbId: string readonly format?: 'cif' | 'pdb' | undefined readonly signal?: AbortSignal | undefined }): Promise<PdbStructureResult>
+
+/**
+ * Fetch AlphaFold DB prediction metadata for a UniProt accession.
+ * @param request - UniProt accession and optional signal.
+ * @returns model metadata, download URLs, sequence SHA-256 if available, and evidence descriptor.
+ */
+alphafoldPrediction(request: { readonly uniprotAccession: string readonly signal?: AbortSignal | undefined }): Promise<AlphaFoldPredictionResult>
+
+/**
+ * Download the predicted AlphaFold DB structure file (`cif` or `pdb`) and compute its SHA-256 hash.
+ * @param request - UniProt accession, format (`cif` default or `pdb`), and optional signal.
+ * @returns structure text, byte count, SHA-256 hash, and evidence descriptor.
+ */
+alphafoldStructure(request: { readonly uniprotAccession: string readonly format?: 'cif' | 'pdb' | undefined readonly signal?: AbortSignal | undefined }): Promise<AlphaFoldStructureResult>
+
+/**
+ * Search molecules in ChEMBL.
+ * @param request - query string, optional limit and signal.
+ * @returns matching molecules with structure hashes and evidence descriptor.
+ */
+chemblSearch(request: { readonly query: string readonly limit?: number | undefined readonly signal?: AbortSignal | undefined }): Promise<ChemblSearchResult>
+
+/**
+ * Fetch one molecule record from ChEMBL by identifier.
+ * @param request - ChEMBL id and optional signal.
+ * @returns molecule metadata, canonical SMILES SHA-256, and evidence descriptor.
+ */
+chemblMolecule(request: { readonly chemblId: string readonly signal?: AbortSignal | undefined }): Promise<ChemblMoleculeResult>
+
+/**
+ * Search biological pathways in Reactome.
+ * @param request - query string, optional species filter, limit, and signal.
+ * @returns matching pathways and evidence descriptor.
+ */
+reactomeSearch(request: { readonly query: string readonly species?: string | undefined readonly limit?: number | undefined readonly signal?: AbortSignal | undefined }): Promise<ReactomeSearchResult>
+
+/**
+ * Fetch one Reactome pathway record by stable identifier.
+ * @param request - Reactome stable identifier and optional signal.
+ * @returns pathway details and evidence descriptor.
+ */
+reactomePathway(request: { readonly stId: string readonly signal?: AbortSignal | undefined }): Promise<ReactomePathwayResult>
+
+/**
+ * Search studies in ClinicalTrials.gov API v2.
+ * @param request - search query, optional limit and signal.
+ * @returns matching studies and evidence descriptor.
+ */
+clinicalTrialsSearch(request: { readonly query: string readonly limit?: number | undefined readonly signal?: AbortSignal | undefined }): Promise<ClinicalTrialSearchResult>
+
+/**
+ * Fetch one study record from ClinicalTrials.gov API v2 by NCT identifier.
+ * @param request - NCT id and optional signal.
+ * @returns study details and evidence descriptor.
+ */
+clinicalTrialsStudy(request: { readonly nctId: string readonly signal?: AbortSignal | undefined }): Promise<ClinicalTrialStudyResult>
+
+/**
+ * List accessible Galaxy histories (read-only).
+ * @param request - optional limit and signal.
+ * @returns history summaries and evidence descriptor.
+ */
+galaxyHistories(request?: { readonly limit?: number | undefined readonly signal?: AbortSignal | undefined }): Promise<GalaxyHistoriesResult>
+
+/**
+ * List or filter available Galaxy tools (read-only).
+ * @param request - optional query filter, limit, and signal.
+ * @returns tool summaries and evidence descriptor.
+ */
+galaxyTools(request?: { readonly query?: string | undefined readonly limit?: number | undefined readonly signal?: AbortSignal | undefined }): Promise<GalaxyToolsResult>
+
+/**
+ * Fetch read-only metadata for a Galaxy dataset and record its SHA-256 content hash.
+ * @param request - Galaxy dataset id and optional signal.
+ * @returns dataset metadata, content hash, and evidence descriptor.
+ */
+galaxyDataset(request: { readonly datasetId: string readonly signal?: AbortSignal | undefined }): Promise<GalaxyDatasetResult>
+
+/**
+ * Fetch read-only metadata for a Galaxy workflow.
+ * @param request - Galaxy workflow id and optional signal.
+ * @returns workflow summary and evidence descriptor.
+ */
+galaxyWorkflow(request: { readonly workflowId: string readonly signal?: AbortSignal | undefined }): Promise<GalaxyWorkflowResult>
+
+/**
+ * Abort all in-flight connector requests and prevent future calls.
+ * @returns resolution once active requests have been signaled.
+ */
+dispose(): Promise<void>
+```
+
+Source: [`packages/experimental/pack-science/src/types.ts`](../../packages/experimental/pack-science/src/types.ts)
 <!-- END GENERATED cordis-surface -->

@@ -235,11 +235,29 @@ Types: [ClaimFilter](evidence.zh.md#records-and-storage-domain) · [ClaimId](evi
 
 Source: [`packages/experimental/evidence/src/types.ts`](../../packages/experimental/evidence/src/types.ts)
 
+<a id="ctxevidencecomparator--excerptcomparator"></a>
+
+### `ctx.evidenceComparator` — `ExcerptComparator`
+
+Judges whether a verified excerpt supports, contradicts, or is inconclusive with respect to a claim. Provided as `ctx.evidenceComparator`; when absent from VerifyReaders, assessExcerptSupport provides a deterministic check.
+
+```ts cordis-catalog
+/**
+ * Assess whether the cited excerpt supports, contradicts, or is inconclusive for the claim text.
+ * @param input - claim text, stored excerpt, link relation, and retrieved source text.
+ * @param signal - aborts comparison.
+ * @returns the excerpt stance relative to the claim.
+ */
+compare(input: ExcerptComparisonInput, signal: AbortSignal): Promise<ExcerptStance> | ExcerptStance
+```
+
+Source: [`packages/experimental/evidence/src/verify-routine.ts`](../../packages/experimental/evidence/src/verify-routine.ts)
+
 <a id="ctxevidencererunner--runrerunner"></a>
 
 ### `ctx.evidenceRerunner` — `RunRerunner`
 
-Re-executes a recorded run in a branch environment. Provided as `ctx.evidenceRerunner` by the package that owns branch environments; `evidence_verify` fails closed with `EVIDENCE_VERIFY_UNAVAILABLE` while none is mounted.
+Re-executes a recorded run in a branch environment. Provided by `ctx.evidenceRerunner` or derived from `ctx.environments`; `evidence_verify` fails closed with `EVIDENCE_VERIFY_UNAVAILABLE` while neither is mounted.
 
 ```ts cordis-catalog
 /**

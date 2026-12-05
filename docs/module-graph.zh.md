@@ -324,6 +324,8 @@ flowchart TD
     pkg_experimental_org_profile["experimental-org-profile"]
     pkg_experimental_org_system_profile["experimental-org-system-profile"]
     pkg_experimental_otel_genai["experimental-otel-genai"]
+    pkg_experimental_pack_algorithms["experimental-pack-algorithms"]
+    pkg_experimental_pack_build["experimental-pack-build"]
     pkg_experimental_pack_design["experimental-pack-design"]
     pkg_experimental_pack_hardware["experimental-pack-hardware"]
     pkg_experimental_pack_life["experimental-pack-life"]
@@ -333,6 +335,7 @@ flowchart TD
     pkg_experimental_ptc_runtime_python["experimental-ptc-runtime-python"]
     pkg_experimental_ralph_bundle["experimental-ralph-bundle"]
     pkg_experimental_render["experimental-render"]
+    pkg_experimental_research_loop["experimental-research-loop"]
     pkg_experimental_resident["experimental-resident"]
     pkg_experimental_resident_profile_controller["experimental-resident-profile-controller"]
     pkg_experimental_scholar["experimental-scholar"]
@@ -2139,6 +2142,29 @@ flowchart TD
   pkg_experimental_harness_learning --> pkg_skill
   pkg_experimental_harness_learning --> pkg_subagent
   pkg_experimental_harness_learning --> pkg_tools
+  pkg_experimental_pack_algorithms --> pkg_experimental_bench
+  pkg_experimental_pack_algorithms --> pkg_experimental_evolve
+  pkg_experimental_pack_algorithms --> pkg_experimental_render
+  pkg_experimental_pack_algorithms --> pkg_experimental_verify
+  pkg_experimental_pack_algorithms --> pkg_skill
+  pkg_experimental_pack_build --> pkg_experimental_autonomy
+  pkg_experimental_pack_build --> pkg_experimental_evolve
+  pkg_experimental_pack_build --> pkg_experimental_resident
+  pkg_experimental_pack_build --> pkg_skill
+  pkg_experimental_pack_build --> pkg_tools
+  pkg_experimental_research_loop --> pkg_agent
+  pkg_experimental_research_loop --> pkg_experimental_autonomy
+  pkg_experimental_research_loop --> pkg_experimental_deep_research
+  pkg_experimental_research_loop --> pkg_experimental_evidence
+  pkg_experimental_research_loop --> pkg_experimental_human_inbox
+  pkg_experimental_research_loop --> pkg_experimental_resident
+  pkg_experimental_research_loop --> pkg_experimental_scholar
+  pkg_experimental_research_loop --> pkg_experimental_workspace_domain
+  pkg_experimental_research_loop --> pkg_jobs
+  pkg_experimental_research_loop --> pkg_llm
+  pkg_experimental_research_loop --> pkg_session
+  pkg_experimental_research_loop --> pkg_storage_domain
+  pkg_experimental_research_loop --> pkg_tools
   pkg_experimental_tool_agent_bus --> pkg_agent
   pkg_experimental_tool_agent_bus --> pkg_experimental_agent_bus
   pkg_experimental_tool_agent_bus --> pkg_experimental_autonomy
@@ -2590,6 +2616,9 @@ flowchart TD
 | [`experimental-watchdog`](../packages/experimental/watchdog) | `experimental` | [`agent`](../packages/core/agent), [`api-remote-access`](../packages/api/remote-access), [`client-connection`](../packages/client/connection), [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-duty`](../packages/experimental/duty), [`experimental-environment`](../packages/experimental/environment), [`experimental-environment-egress`](../packages/experimental/environment-egress), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-resident`](../packages/experimental/resident), [`session`](../packages/core/session), [`session-query`](../packages/session-query/session-query), [`storage-domain`](../packages/storage/storage-domain), [`typert-protocol`](../packages/typert/protocol) |
 | [`experimental-workspace-people`](../packages/experimental/workspace-people) | `experimental` | [`experimental-automations`](../packages/experimental/automations), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-objectives`](../packages/experimental/objectives), [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller), [`experimental-workspace-domain`](../packages/experimental/workspace-domain), [`mcp-resources`](../packages/mcp/mcp-resources), [`member-preferences`](../packages/settings/member-preferences), [`plugin-manager`](../packages/boot/plugin-manager), [`skill`](../packages/skill/skill), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain) |
 | [`experimental-harness-learning`](../packages/experimental/harness-learning) | `experimental` | [`agent`](../packages/core/agent), [`experimental-bench`](../packages/experimental/bench), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-intervention`](../packages/experimental/intervention), [`experimental-resident`](../packages/experimental/resident), [`experimental-watchdog`](../packages/experimental/watchdog), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-query`](../packages/session-query/session-query), [`skill`](../packages/skill/skill), [`subagent`](../packages/subagent/subagent), [`tools`](../packages/core/tools) |
+| [`experimental-pack-algorithms`](../packages/experimental/pack-algorithms) | `experimental` | [`experimental-bench`](../packages/experimental/bench), [`experimental-evolve`](../packages/experimental/evolve), [`experimental-render`](../packages/experimental/render), [`experimental-verify`](../packages/experimental/verify), [`skill`](../packages/skill/skill) |
+| [`experimental-pack-build`](../packages/experimental/pack-build) | `experimental` | [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-evolve`](../packages/experimental/evolve), [`experimental-resident`](../packages/experimental/resident), [`skill`](../packages/skill/skill), [`tools`](../packages/core/tools) |
+| [`experimental-research-loop`](../packages/experimental/research-loop) | `experimental` | [`agent`](../packages/core/agent), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-deep-research`](../packages/experimental/deep-research), [`experimental-evidence`](../packages/experimental/evidence), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-resident`](../packages/experimental/resident), [`experimental-scholar`](../packages/experimental/scholar), [`experimental-workspace-domain`](../packages/experimental/workspace-domain), [`jobs`](../packages/jobs/jobs), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`storage-domain`](../packages/storage/storage-domain), [`tools`](../packages/core/tools) |
 | [`experimental-tool-agent-bus`](../packages/experimental/tool-agent-bus) | `experimental` | [`agent`](../packages/core/agent), [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-resident`](../packages/experimental/resident), [`experimental-taint`](../packages/experimental/taint), [`session`](../packages/core/session), [`tools`](../packages/core/tools) |
 | [`experimental-tool-memory`](../packages/experimental/tool-memory) | `experimental` | [`agent`](../packages/core/agent), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-memory`](../packages/experimental/memory), [`experimental-resident`](../packages/experimental/resident), [`experimental-taint`](../packages/experimental/taint), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`tools`](../packages/core/tools), [`util-values`](../packages/util/values) |
 <!-- END GENERATED module-graph:packages -->

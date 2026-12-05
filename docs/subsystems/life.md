@@ -181,4 +181,86 @@ decide(exec: ToolExecution): Promise<PreToolDecision | undefined>
 Types: [Agent](core.md) · [ControlClass](life.md#commerce-guard) · [ControlProbe](life.md#commerce-guard) · [PreToolDecision](tools.md) · [ToolExecution](tools.md)
 
 Source: [`packages/experimental/pack-life/src/commerce/guard.ts`](../../packages/experimental/pack-life/src/commerce/guard.ts)
+
+<a id="ctxpacklife--packlifeservice"></a>
+
+### `ctx.packLife` — `PackLifeService`
+
+Public service interface provided at `ctx.packLife`.
+
+```ts cordis-catalog
+/**
+ * List every registered daily-life role template.
+ * @returns built-in and dynamically registered role templates in registration order.
+ */
+roles(): readonly LifeRoleTemplate[]
+
+/**
+ * Look up one daily-life role template by id.
+ * @param id - role template id, such as `chief-of-staff` or `finance-clerk`.
+ * @returns the matching template, or `undefined` when not registered.
+ */
+role(id: string): LifeRoleTemplate | undefined
+
+/**
+ * List registered daily-life duty templates, optionally filtered by default role id.
+ * @param roleId - optional role template id to filter by.
+ * @returns matching duty templates in registration order.
+ */
+duties(roleId?: string): readonly LifeDutyTemplate[]
+
+/**
+ * Look up one daily-life duty template by id.
+ * @param id - duty template id, such as `morning-brief` or `bill-subscription-review`.
+ * @returns the matching template, or `undefined` when not registered.
+ */
+duty(id: string): LifeDutyTemplate | undefined
+
+/**
+ * Register an additional validated role template.
+ * @param template - role template to validate and add.
+ * @returns a disposer that removes the template.
+ * @throws PackLifeError `PACK_LIFE_INVALID_TEMPLATE` when validation fails or the id is already registered.
+ */
+registerRole(template: LifeRoleTemplate): () => void
+
+/**
+ * Register an additional validated duty template.
+ * @param template - duty template to validate and add.
+ * @returns a disposer that removes the template.
+ * @throws PackLifeError `PACK_LIFE_INVALID_TEMPLATE` when validation fails or the id is already registered.
+ */
+registerDuty(template: LifeDutyTemplate): () => void
+
+/**
+ * Materialize a registered duty template into a resident {@link DutySpec}.
+ * @param dutyId - registered duty template id.
+ * @param timeZone - optional IANA time zone overriding the pack default.
+ * @returns the validated `DutySpec`.
+ * @throws PackLifeError `PACK_LIFE_INVALID_TEMPLATE` when the duty is unknown or the time zone is invalid.
+ */
+buildDutySpec(dutyId: string, timeZone?: string): DutySpec
+
+/**
+ * Materialize a registered role template and its registered duties into a resident {@link CharterDraft}.
+ * @param roleId - registered role template id.
+ * @param options - deployment bindings (preset, persona page, owner, optional scopes and budget).
+ * @returns the charter draft ready for `ctx.residents.provision()`.
+ * @throws PackLifeError `PACK_LIFE_INVALID_TEMPLATE` when the role or any referenced duty is missing or options are invalid.
+ */
+buildCharterDraft(roleId: string, options: CharterDraftOptions): CharterDraft
+
+/**
+ * Run the deterministic fake-clock simulated daily-life trial over the registered role and duty templates.
+ * @param options - optional overrides for days, spend cap, useful rate threshold, seed, or time zone.
+ * @returns the structured trial report.
+ * @throws PackLifeError `PACK_LIFE_CONFIG`, `PACK_LIFE_INVALID_TEMPLATE`, or `COMMERCE_PAYMENT_POLICY` when configuration
+ *   or safety preconditions fail.
+ */
+runTrial(options?: TrialRunOptions): Promise<LifeTrialReport>
+```
+
+Types: [CharterDraft](resident.md)
+
+Source: [`packages/experimental/pack-life/src/templates/service.ts`](../../packages/experimental/pack-life/src/templates/service.ts)
 <!-- END GENERATED cordis-surface -->

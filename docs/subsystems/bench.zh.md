@@ -90,6 +90,111 @@
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxalgorithmspack--algorithmspackservice"></a>
+
+### `ctx.algorithmsPack` — `AlgorithmsPackService`
+
+Service provided at `ctx.algorithmsPack`.
+
+```ts cordis-catalog
+/**
+ * Build a deterministic differential oracle and property-test harness for `ctx.evolve` and `ctx.verifiers`.
+ * @param request - language, candidate/oracle paths, seed, cases, and sanitizer mode.
+ * @returns runnable harness specification, script, and `executable` verifier artifact.
+ */
+buildDifferentialHarness(request: DifferentialHarnessRequest): DifferentialHarnessSpec
+
+/**
+ * Build a counter-based (`perf stat` instruction counts + cgroup/time peak RSS) evaluator plan for `ctx.evolve`.
+ * @param request - benchmark command, correctness checks or harness, tolerances, and weights.
+ * @returns `evaluator` and `measure` configuration for `ctx.evolve`.
+ */
+buildInstructionCountEvaluator(request: InstructionCountEvaluatorRequest): InstructionCountEvaluatorPlan
+
+/**
+ * Build Vega-Lite and SVG complexity scaling plot specifications for `ctx.render`.
+ * @param request - chart title, metric, empirical series, and theoretical reference curves.
+ * @returns render request, Vega-Lite spec, standalone SVG, and per-series log-log fits.
+ */
+buildComplexityPlotSpec(request: ComplexityPlotRequest): ComplexityPlotSpec
+
+/**
+ * Validate a DIMACS CNF, SMT-LIB2, or CPLEX LP/MIP solver model within the configured byte budget.
+ * @param format - solver model format.
+ * @param text - model source text.
+ * @returns structured validation summary with diagnostics.
+ */
+validateSolverModel(format: SolverModelFormat, text: string): SolverValidationResult
+
+/**
+ * Parse Kissat or CaDiCaL SAT Competition output.
+ * @param text - raw solver output.
+ * @param solver - explicit solver name or `'auto'`.
+ * @returns parsed status, variable assignment, and optional telemetry.
+ */
+parseSatOutput(text: string, solver?: SatSolverKind): SatSolverResult
+
+/**
+ * Independently verify a variable assignment against every clause of a DIMACS CNF formula.
+ * @param cnfText - DIMACS CNF source text.
+ * @param assignment - map from 1-based variable id to truth value.
+ * @returns satisfaction verdict and unsatisfied clause indices.
+ */
+verifyDimacsModel(cnfText: string, assignment: Readonly<Record<number, boolean>>): DimacsVerificationResult
+
+/**
+ * Parse Z3 SMT-LIB2 output including status, `(define-fun ...)` bindings, unsat core, and errors.
+ * @param text - raw Z3 output.
+ * @returns structured SMT result.
+ */
+parseSmtOutput(text: string): SmtSolverResult
+
+/**
+ * Parse HiGHS, SCIP, or OR-Tools LP/MIP solver output.
+ * @param text - raw solver output.
+ * @param solver - explicit solver kind or `'auto'`.
+ * @returns structured MIP status, objective value, and primal variable values.
+ */
+parseMipOutput(text: string, solver?: MipSolverKind): MipSolverResult
+
+/**
+ * List all built-in role templates of the algorithms pack.
+ * @returns role templates in definition order.
+ */
+roles(): readonly AlgorithmRoleTemplate[]
+
+/**
+ * Look up one role template by id.
+ * @param id - role template id (for example `algorithm-engineer`).
+ * @returns matching role template, or `undefined`.
+ */
+role(id: string): AlgorithmRoleTemplate | undefined
+
+/**
+ * List built-in duty templates, optionally filtered by default role id.
+ * @param roleId - optional role template id filter.
+ * @returns matching duty templates.
+ */
+duties(roleId?: string): readonly AlgorithmDutyTemplate[]
+
+/**
+ * Look up one duty template by id.
+ * @param id - duty template id (for example `hotpath-evolution`).
+ * @returns matching duty template, or `undefined`.
+ */
+duty(id: string): AlgorithmDutyTemplate | undefined
+
+/**
+ * Return the loaded bundled Agent Skills registrations shipped by this pack.
+ * @returns bundled skills in declaration order.
+ */
+skills(): readonly SkillRegistration[]
+```
+
+Types: [SkillRegistration](skills.zh.md)
+
+Source: [`packages/experimental/pack-algorithms/src/index.ts`](../../packages/experimental/pack-algorithms/src/index.ts)
+
 <a id="ctxbench--benchservice"></a>
 
 ### `ctx.bench` — `BenchService`
@@ -203,4 +308,354 @@ traceReport(runId: BenchRunId): Promise<BenchTraceReport>
 Types: [BenchBaselineRecord](bench.zh.md#baseline-and-regression-gate) · [BenchEstimate](bench.zh.md#cost-cap) · [BenchExport](bench.zh.md#json-export) · [BenchGateResult](bench.zh.md#baseline-and-regression-gate) · [BenchResultRecord](bench.zh.md#results-and-storage) · [BenchRunFilter](bench.zh.md#json-export) · [BenchRunId](bench.zh.md#results-and-storage) · [BenchRunOptions](bench.zh.md#suites-and-tasks) · [BenchRunRecord](bench.zh.md#results-and-storage) · [BenchSuite](bench.zh.md#suites-and-tasks) · [BenchTraceReport](bench.zh.md#trace-graders) · [TaskRunner](bench.zh.md#environments-and-the-runner)
 
 Source: [`packages/experimental/bench/src/types.ts`](../../packages/experimental/bench/src/types.ts)
+
+<a id="ctxbuildpack--buildpackservice"></a>
+
+### `ctx.buildPack` — `BuildPackService`
+
+Public service interface provided at `ctx.buildPack`.
+
+```ts cordis-catalog
+/**
+ * Parse an ISO 10303-21 IFC-SPF document under the configured size and entity limits.
+ * @param content - raw IFC-SPF file text.
+ * @returns parsed {@link IfcDocument}.
+ */
+parseIfc(content: string): IfcDocument
+
+/**
+ * Query entities and attached properties from an IFC-SPF document.
+ * @param content - raw IFC-SPF file text.
+ * @param filter - optional type, id, GlobalId, name, property, and limit filter.
+ * @returns structured {@link IfcQueryResult}.
+ */
+queryIfc(content: string, filter?: IfcQueryFilter): IfcQueryResult
+
+/**
+ * Apply a non-destructive property or attribute edit to an IFC-SPF document.
+ * Refuses edits attempting to add or apply a professional engineering or architectural stamp/seal.
+ * @param content - raw IFC-SPF file text.
+ * @param edit - property or attribute edit specification.
+ * @returns emitted valid IFC-SPF text and modified/added entity metadata.
+ */
+editIfcProperty(content: string, edit: IfcEditSpec): IfcEditResult
+
+/**
+ * Validate IFC header schema declarations, entity id uniqueness, `#ref` integrity, and entity arity.
+ * @param content - raw IFC-SPF file text.
+ * @returns structured {@link IfcValidationReport}.
+ */
+validateIfc(content: string): IfcValidationReport
+
+/**
+ * Run rule-based building compliance checks (egress doors, corridors, ceiling heights, fire ratings).
+ * @param content - raw IFC-SPF file text.
+ * @param overrides - optional per-call threshold overrides.
+ * @returns structured {@link ComplianceReport} with advisory non-certification disclaimer.
+ */
+checkCompliance(content: string, overrides?: ComplianceThresholdOverrides): ComplianceReport
+
+/**
+ * Check a code-CAD part specification against bounding-box, wall-thickness, hole-clearance, hole-spacing,
+ * volume/mass, and custom parametric constraints.
+ * @param spec - part geometry and tolerance specification.
+ * @returns structured {@link CadDimensionReport}.
+ */
+checkDimensions(spec: CadPartSpec): CadDimensionReport
+
+/**
+ * Evaluate one parametric CAD candidate for feasible optimization ranking.
+ * @param spec - part geometry and tolerance specification.
+ * @param objective - physical optimization objective.
+ * @returns feasibility verdict, objective fitness, and full dimension report.
+ */
+evaluateCadCandidate(spec: CadPartSpec, objective: CadParameterObjective): CadParameterEvaluation
+
+/**
+ * Build a validated `EvolveRunRequest` for CAD parameter search compatible with `ctx.evolve.run()`.
+ * @param options - target script, constraint checker command, benchmark command, and evidence context.
+ * @returns `EvolveRunRequest` configured with the build pack's CAD MAP-Elites feature extractor.
+ */
+buildEvolveRequest(options: CadEvolveRequestOptions): EvolveRunRequest
+
+/**
+ * Inspect a request for prohibited design-stamping or professional-seal attempts without throwing.
+ * @param request - action, tool name, arguments, or free-form text.
+ * @returns inspection result.
+ */
+inspectSealRequest(request: SealCheckRequest): SealInspection
+
+/**
+ * Refuse requests attempting to stamp, seal, or certify real engineering or architectural designs.
+ * @param request - action, tool name, arguments, or free-form text.
+ * @throws PackBuildError `BUILD_PROFESSIONAL_SEAL_REFUSED` when prohibited stamping or sealing is detected.
+ */
+assertNotProfessionalSeal(request: SealCheckRequest): void
+
+/**
+ * List all registered build-domain role templates.
+ * @returns built-in and dynamically registered role templates in registration order.
+ */
+roles(): readonly BuildRoleTemplate[]
+
+/**
+ * Look up one build-domain role template by id.
+ * @param id - role template id (`cad-engineer`, `bim-coordinator`, `structural-analyst`, or custom).
+ * @returns matching role template or `undefined`.
+ */
+role(id: string): BuildRoleTemplate | undefined
+
+/**
+ * List all registered build-domain duty templates, optionally filtered by default role id.
+ * @param roleId - optional role template id filter.
+ * @returns matching duty templates in registration order.
+ */
+duties(roleId?: string): readonly BuildDutyTemplate[]
+
+/**
+ * Look up one build-domain duty template by id.
+ * @param id - duty template id.
+ * @returns matching duty template or `undefined`.
+ */
+duty(id: string): BuildDutyTemplate | undefined
+
+/**
+ * Register an additional validated role template.
+ * @param template - role template to validate and register.
+ * @returns disposer removing the template.
+ * @throws PackBuildError `PACK_BUILD_INVALID_TEMPLATE` when invalid or already registered.
+ */
+registerRole(template: BuildRoleTemplate): () => void
+
+/**
+ * Register an additional validated duty template.
+ * @param template - duty template to validate and register.
+ * @returns disposer removing the template.
+ * @throws PackBuildError `PACK_BUILD_INVALID_TEMPLATE` when invalid or already registered.
+ */
+registerDuty(template: BuildDutyTemplate): () => void
+
+/**
+ * Return the bundled Agent Skills loaded by the build pack.
+ * @returns bundled skill registrations.
+ */
+skills(): readonly SkillRegistration[]
+```
+
+Types: [SkillRegistration](skills.zh.md)
+
+Source: [`packages/experimental/pack-build/src/service.ts`](../../packages/experimental/pack-build/src/service.ts)
+
+<a id="ctxhardwarepack--hardwarepackservice"></a>
+
+### `ctx.hardwarePack` — `HardwarePackService`
+
+Service provided on `ctx.hardwarePack` when the hardware pack plugin is mounted.
+
+```ts cordis-catalog
+/**
+ * Parse a KiCad CLI ERC JSON report using configured size limits.
+ * @param jsonText - raw JSON output from `kicad-cli sch erc --format json`.
+ * @returns structured ERC findings with millimeter coordinates.
+ */
+parseErc(jsonText: string): KicadReportSummary
+
+/**
+ * Parse a KiCad CLI DRC JSON report using configured size limits.
+ * @param jsonText - raw JSON output from `kicad-cli pcb drc --format json`.
+ * @returns structured DRC findings with millimeter coordinates.
+ */
+parseDrc(jsonText: string): KicadReportSummary
+
+/**
+ * Validate a Gerber and drill output file list against configured required layers.
+ * @param files - list of Gerber/drill filenames.
+ * @param requiredLayers - optional override for configured `requiredGerberLayers`.
+ * @returns Gerber layer completeness result.
+ */
+validateGerbers(files: readonly string[], requiredLayers?: readonly string[]): GerberValidationResult
+
+/**
+ * Validate a KiCad CSV BOM using configured size limits.
+ * @param csvText - raw CSV text.
+ * @returns BOM consistency report.
+ */
+validateBom(csvText: string): BomValidationResult
+
+/**
+ * Parse S2-10 datasheet Markdown into a validated {@link DatasheetSpec} with page evidence locators.
+ * @param markdown - parsed datasheet Markdown.
+ * @param sourceFile - workspace-relative or agent path of the datasheet.
+ * @param contentHash - optional SHA-256 content hash.
+ * @returns extracted specification.
+ */
+parseDatasheet(markdown: string, sourceFile: string, contentHash?: string): DatasheetSpec
+
+/**
+ * Generate a C register header from an extracted {@link DatasheetSpec} using configured guard prefix.
+ * @param spec - extracted datasheet specification.
+ * @param options - optional overrides for prefix or include guard.
+ * @returns C header text.
+ */
+generateRegisterHeader(spec: DatasheetSpec, options?: Partial<RegisterHeaderOptions>): string
+
+/**
+ * Classify a tool call as physical `hardware-flash`, routine virtual simulation, read-only analysis, or unclassified.
+ * @param toolName - registered tool name.
+ * @param input - tool call arguments.
+ * @returns detailed safety decision.
+ */
+classifyCall(toolName: string, input: unknown): HardwareSafetyDecision
+```
+
+Source: [`packages/experimental/pack-hardware/src/index.ts`](../../packages/experimental/pack-hardware/src/index.ts)
+
+<a id="ctxharnesslearning--harnesslearningservice"></a>
+
+### `ctx.harnessLearning` — `HarnessLearningService`
+
+Service mounted on `ctx.harnessLearning`.
+
+```ts cordis-catalog
+/**
+ * Mine failed or costly turns, negative intervention feedback, and watchdog incidents into deterministic records.
+ * @param request - session ids, traces, bench reports, feedback, and watchdog sources.
+ * @returns deduplicated incidents in deterministic order.
+ */
+mine(request: MineRequest): Promise<readonly MinedIncident[]>
+
+/**
+ * Turn mined incidents into structured, content-addressed evaluation cases.
+ * @param incidents - mined incidents.
+ * @param options - snapshot defaults (workspace ref, skill versions, charter ref).
+ * @returns extracted evaluation cases in deterministic order.
+ */
+extractEvalCases(incidents: readonly MinedIncident[], options?: ExtractEvalCasesOptions): readonly EvalCase[]
+
+/**
+ * Invoke the learner to propose skill or charter prompt edits and enforce the hard target-path security guard.
+ * @param request - eval cases, trajectories, editable targets, and cancellation signal.
+ * @returns validated proposals targeting skills or charters only.
+ * @throws HarnessLearningError `HARNESS_LEARNING_FORBIDDEN_TARGET` if any edit targets the agent loop, plugins, or disallowed paths.
+ */
+propose(request: ProposeRequest): Promise<readonly LearningProposal[]>
+
+/**
+ * Gate a validated proposal against both the extracted eval case set and the regression set.
+ * @param proposal - validated proposal.
+ * @param evalCases - extracted eval cases the proposal must improve.
+ * @param options - regression cases or bench suite and cancellation signal.
+ * @returns gate verdict with pass-rate deltas and regressed case ids.
+ */
+evaluateProposal( proposal: LearningProposal, evalCases: readonly EvalCase[], options?: EvaluateProposalOptions, ): Promise<ProposalGateResult>
+
+/**
+ * Submit a gate-passing proposal to human approval and, upon approval, publish a new immutable version.
+ * Proposals whose gate did not pass are returned as `rejected-by-gate` and never reach human approval.
+ * @param proposal - validated proposal.
+ * @param gate - gate verdict from {@link HarnessLearningService.evaluateProposal}.
+ * @param options - approvers and cancellation signal.
+ * @returns final outcome (`rejected-by-gate`, `rejected-by-human`, or `published`).
+ */
+reviewAndPublish( proposal: LearningProposal, gate: ProposalGateResult, options?: ReviewAndPublishOptions, ): Promise<ProposalOutcome>
+
+/**
+ * Run the complete gated harness-learning cycle: mine, extract, propose (guarded), gate, approve, and publish.
+ * @param request - cycle inputs covering mining, trajectories, regression set, and approvers.
+ * @returns incidents, extracted eval cases, and proposal outcomes.
+ */
+runCycle(request: LearningCycleRequest): Promise<LearningCycleResult>
+
+/**
+ * List all published versions of a skill or charter in publication order.
+ * @param targetKind - `'skill'` or `'charter'`.
+ * @param targetName - target name.
+ * @returns immutable version history.
+ */
+listVersions(targetKind: ProposalTargetKind, targetName: string): readonly PublishedVersion[]
+
+/**
+ * Read one published version by target and version identifier.
+ * @param targetKind - `'skill'` or `'charter'`.
+ * @param targetName - target name.
+ * @param version - version identifier.
+ * @returns the published version, or `undefined` when absent.
+ */
+getVersion(targetKind: ProposalTargetKind, targetName: string, version: string): PublishedVersion | undefined
+```
+
+Source: [`packages/experimental/harness-learning/src/types.ts`](../../packages/experimental/harness-learning/src/types.ts)
+
+<a id="ctxsystemspack--systemspackservice"></a>
+
+### `ctx.systemsPack` — `SystemsPackService`
+
+Public service exposed as `ctx.systemsPack`.
+
+```ts cordis-catalog
+/**
+ * Parse and review an OpenTofu / Terraform JSON execution plan.
+ * @param planJson - raw JSON text of `tofu show -json` / `terraform show -json`.
+ * @returns structured findings, summary counts, pass/fail verdict, and evidence claim drafts.
+ */
+reviewIacPlan(planJson: string): IacPlanReviewResult
+
+/**
+ * Parse and analyze an OpenTelemetry OTLP JSON trace export.
+ * @param traceJson - raw OTLP JSON text.
+ * @returns latency anomalies, error cascades, retry storms, root causes, findings, and evidence claim drafts.
+ */
+analyzeTraces(traceJson: string): TraceIncidentResult
+
+/**
+ * Classify a tool or shell invocation for `ctx.autonomy`.
+ * @param call - tool name and parsed model arguments.
+ * @returns `deploy`, `publish`, `read`, `write-domain`, or `undefined` to defer.
+ */
+classifyCall(call: Pick<ClassifierCall, 'toolName' | 'input'>): ActionClassification | undefined
+
+/**
+ * Record IaC or trace finding claim drafts into a mounted `ctx.evidence` ledger linked to the analyzed artifact source.
+ * @param request - evidence service, claim drafts, artifact locator and hash, and Session metadata.
+ * @returns ids of the recorded claims in input order.
+ */
+recordEvidence(request: RecordEvidenceRequest): Promise<readonly ClaimId[]>
+
+/**
+ * Return the built-in systems role templates.
+ * @returns immutable list of role templates.
+ */
+roleTemplates(): readonly SystemsRoleTemplate[]
+
+/**
+ * Return the built-in systems duty templates.
+ * @returns immutable list of duty templates.
+ */
+dutyTemplates(): readonly SystemsDutyTemplate[]
+```
+
+Types: [ActionClassification](autonomy.zh.md) · [ClaimId](evidence.zh.md#records-and-storage-domain)
+
+Source: [`packages/experimental/pack-systems/src/service.ts`](../../packages/experimental/pack-systems/src/service.ts)
+
+<a id="harness-learning-events"></a>
+
+### `harness-learning/*` events
+
+<a id="harness-learningpublished--emit"></a>
+
+#### `harness-learning/published` — emit
+
+A human-approved skill or charter prompt version passed the regression gate and was published.
+
+```ts cordis-catalog
+/**
+ * A human-approved skill or charter prompt version passed the regression gate and was published.
+ * @mode emit
+ * @param version - immutable published version record.
+ */
+'harness-learning/published'(version: PublishedVersion): void
+```
+
+Source: [`packages/experimental/harness-learning/src/types.ts`](../../packages/experimental/harness-learning/src/types.ts)
 <!-- END GENERATED cordis-surface -->

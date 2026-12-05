@@ -2176,6 +2176,54 @@ export type Config = CuaConfig
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-cua-macos -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-deep-research -->
+<a id="moonweaveaidsh-experimental-deep-research"></a>
+
+## `@moonweaveai/dsh-experimental-deep-research`
+
+- `inject`: `evidence`
+- `source`: [`packages/experimental/deep-research/src/settings.ts:29`](../packages/experimental/deep-research/src/settings.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-deep-research`. */
+export interface Config {
+  /** Maximum planned sub-questions per research run across all BFS depths. */
+  maxSubQuestions: number
+  /** Maximum breadth-first expansion depth (1 runs initial sub-questions only; 2 adds one follow-up frontier). */
+  maxDepth: number
+  /** Maximum search hits inspected per sub-question per search backend. */
+  maxBreadth: number
+  /** Overall cap on deduplicated sources read in one research run. */
+  maxSourcesPerRun: number
+  /** Minimum distinct independent source origins required to mark a claim `supported`. */
+  minIndependentSources: number
+  /** Maximum claims extracted from one read source. */
+  maxClaimsPerSource: number
+  /** Maximum UTF-16 code units stored per source excerpt. */
+  maxExcerptChars: number
+  /** Maximum UTF-16 code units retained from one read page or parsed document. */
+  maxDocumentChars: number
+  /** Cooperative time budget for one research run, in milliseconds. */
+  timeoutMs: number
+  /** Scholarly backends queried during breadth-first search when `ctx.scholar` is mounted. */
+  scholarSources: SearchableScholarSource[]
+  /** Minimum deterministic support score in `(0, 1]` required for an excerpt to support a citing sentence. */
+  citationSupportThreshold: number
+  /** Minimum character length of content keywords evaluated by the citation verifier. */
+  citationMinKeywordLength: number
+  /** Minimum weighted score in `(0, 1]` required for a report to pass the cited-report rubric. */
+  rubricPassScore: number
+  /** Agent ceiling declared in the generated workflow template. */
+  workflowMaxTotalAgents: number
+  /** Subagent provider name declared in the generated workflow template. */
+  subagentProvider: string
+}
+
+/** Subset of {@link ScholarSource} that supports `search()`. */
+export type SearchableScholarSource = (typeof SEARCHABLE_SCHOLAR_SOURCES)[number]
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-deep-research -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-duty -->
 <a id="moonweaveaidsh-experimental-duty"></a>
 
@@ -2684,7 +2732,7 @@ export type SshAliasConnectionConfig = Omit<SshConnectionConfig, 'host'>
 ## `@moonweaveai/dsh-experimental-evidence`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/evidence/src/index.ts:49`](../packages/experimental/evidence/src/index.ts)
+- `source`: [`packages/experimental/evidence/src/index.ts:55`](../packages/experimental/evidence/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-evidence`. */
@@ -2717,13 +2765,133 @@ export interface Config {
   maxToolSources: number
   /** Cooperative time budget of one `evidence_verify`, in milliseconds. */
   verifyTimeoutMs: number
-  /** Largest file `evidence_verify` reads, in bytes. */
+  /** Largest file or rerun metrics artifact `evidence_verify` reads, in bytes. */
   maxVerifyBytes: number
   /** Most source characters `evidence_verify` converts from one fetched page. */
   maxVerifyChars: number
+  /** OCI image repository paired with `run.imageDigest` for branch-environment reruns when no existing environment carries that digest. */
+  rerunImageRepository: string
+  /** Workspace-relative or environment path of the metrics artifact hashed after a branch-environment rerun. */
+  rerunMetricsPath: string
+  /** Milliseconds the environment helper waits between terminating a rerun process and killing it. */
+  rerunGraceMs: number
+  /** Maximum stdout/stderr bytes retained per stream during a branch-environment rerun. */
+  rerunOutputMaxBytes: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-evidence -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-evolve -->
+<a id="moonweaveaidsh-experimental-evolve"></a>
+
+## `@moonweaveai/dsh-experimental-evolve`
+
+- `inject`: `evidence`
+- `source`: [`packages/experimental/evolve/src/index.ts:113`](../packages/experimental/evolve/src/index.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-evolve`. */
+export interface Config {
+  /** Hard cap on evolution generations per run. */
+  maxGenerations: number
+  /** Hard cap on total candidate evaluations (including seed) per run. */
+  maxEvaluations: number
+  /** Hard cap on cumulative proposer spend in US dollars per run. */
+  maxCostUsd: number
+  /** Relative POSIX path inside the environment where the population store JSON is persisted. */
+  populationPath: string
+  /** Number of islands partitioned in the diversity archive. */
+  islandCount: number
+  /** Maximum elites retained per island-and-feature niche. */
+  elitesPerNiche: number
+  /** Maximum candidates retained in persisted population history (elites and ancestors are always kept). */
+  maxPopulationSize: number
+  /** Proposals attempted per generation. */
+  proposalsPerGeneration: number
+  /** Generations between cross-island elite sharing during parent selection. */
+  migrationInterval: number
+  /** Deterministic measurement configuration (`perf stat`, cgroup/time peak RSS, repetitions, tolerances, and weights). */
+  measure: MeasureConfig
+  /** Milliseconds before an evaluation subprocess is terminated. */
+  processTimeoutMs: number
+  /** Milliseconds a terminated subprocess has to exit cleanly. */
+  processGraceMs: number
+  /** Bytes of each subprocess output stream retained from the tail. */
+  maxOutputBytes: number
+  /** Largest file read from the environment, in bytes. */
+  maxFileBytes: number
+  /** Largest candidate patch accepted from a proposer, in UTF-8 bytes. */
+  maxDiffBytes: number
+  /** Registered subagent provider that runs proposer activations in this process. */
+  subagentProvider: string
+  /** Model provider route of the diff proposer; empty with empty `proposerModel` leaves model proposing unconfigured. */
+  proposerProvider: string
+  /** Model id of the diff proposer. */
+  proposerModel: string
+}
+
+/** Deployment measurement configuration nested under `measure`. */
+export interface MeasureConfig {
+  /** Program and arguments that wrap a benchmark with `perf stat` instruction counting. */
+  perfCommand: string[]
+  /** Absolute POSIX path to cgroup v2 `memory.peak` inside the environment; empty string disables direct cgroup file lookup. */
+  cgroupMemoryPeakPath: string
+  /** Fallback command (such as `/usr/bin/time -v`) used to capture peak RSS when cgroup `memory.peak` is unavailable. */
+  timeCommand: string[]
+  /** Repeated benchmark executions per candidate used for stability verification (at least 2). */
+  repetitions: number
+  /** Maximum relative spread `(max - min) / median` accepted for instruction counts, in `(0, 1]`. */
+  instructionToleranceRatio: number
+  /** Maximum relative spread `(max - min) / median` accepted for peak RSS bytes, in `(0, 1]`. */
+  rssToleranceRatio: number
+  /** Positive weight applied to normalized instruction count in the composite score. */
+  instructionWeight: number
+  /** Non-negative weight applied to normalized peak RSS bytes in the composite score. */
+  rssWeight: number
+  /** Optional non-negative secondary weight applied to wall-clock time; never used alone. */
+  wallClockWeight: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-evolve -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-harness-learning -->
+<a id="moonweaveaidsh-experimental-harness-learning"></a>
+
+## `@moonweaveai/dsh-experimental-harness-learning`
+
+- `refs`: [`TraceConfig`](../packages/experimental/bench/src/index.ts)
+- `source`: [`packages/experimental/harness-learning/src/index.ts:66`](../packages/experimental/harness-learning/src/index.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-harness-learning`. */
+export interface Config {
+  /** Thresholds used when mining Session logs with the bench deterministic trace graders. */
+  traceThresholds: TraceConfig
+  /** Largest accepted pass-rate drop on the regression set, in `[0, 1]`; `0` requires zero regressions. */
+  regressionTolerance: number
+  /** Smallest required pass-rate or score gain on the extracted eval set, in `(0, 1]`. */
+  minEvalImprovement: number
+  /** Maximum incidents returned by one mining pass. */
+  maxMinedIncidents: number
+  /** Maximum eval cases extracted in one pass. */
+  maxEvalCases: number
+  /** Allowed relative POSIX path prefixes for skill or charter prompt edits; loop, plugin, and code paths are refused. */
+  allowedTargetPrefixes: string[]
+  /** Registered subagent provider that runs the learner in this process. */
+  subagentProvider: string
+  /** Model provider route of the learner subagent; empty with an empty `learnerModel` leaves it unconfigured. */
+  learnerProvider: string
+  /** Model id of the learner subagent. */
+  learnerModel: string
+  /** Optional default `ctx.bench` regression suite id. */
+  regressionSuite: string
+  /** Milliseconds an inbox approval request may wait before expiring. */
+  approvalTimeoutMs: number
+  /** Maximum stored notifications inspected when mining negative intervention feedback. */
+  feedbackLookupLimit: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-harness-learning -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-heartbeat -->
 <a id="moonweaveaidsh-experimental-heartbeat"></a>
@@ -3425,6 +3593,181 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-otel-genai -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-algorithms -->
+<a id="moonweaveaidsh-experimental-pack-algorithms"></a>
+
+## `@moonweaveai/dsh-experimental-pack-algorithms`
+
+- `source`: [`packages/experimental/pack-algorithms/src/config.ts:10`](../packages/experimental/pack-algorithms/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-pack-algorithms`; every field has a default. */
+export interface Config {
+  /** Program and arguments that wrap benchmark execution with `perf stat` instruction counting. */
+  perfCommand: string[]
+  /** Absolute POSIX path to cgroup v2 `memory.peak` inside the environment; empty string disables direct cgroup reads. */
+  cgroupMemoryPeakPath: string
+  /** Fallback command (such as `/usr/bin/time -v`) capturing peak RSS when cgroup `memory.peak` is unavailable. */
+  timeCommand: string[]
+  /** Default repeated benchmark executions per candidate (at least 2 for stability checks). */
+  defaultRepetitions: number
+  /** Maximum accepted relative spread `(max - min) / median` for instruction counts, in `(0, 1]`. */
+  instructionToleranceRatio: number
+  /** Maximum accepted relative spread `(max - min) / median` for peak RSS bytes, in `(0, 1]`. */
+  rssToleranceRatio: number
+  /** Positive composite score weight for normalized instruction counts. */
+  instructionWeight: number
+  /** Non-negative composite score weight for normalized peak RSS bytes. */
+  rssWeight: number
+  /** Optional non-negative secondary weight for wall-clock duration; never used alone. */
+  wallClockWeight: number
+  /** Default subprocess timeout in milliseconds for harness and benchmark commands. */
+  defaultTimeoutMs: number
+  /** Default deterministic PRNG seed used by differential oracle harnesses. */
+  defaultOracleSeed: number
+  /** Default number of random differential test cases generated per oracle run. */
+  defaultOracleCases: number
+  /** Default width in pixels for generated complexity plots. */
+  defaultPlotWidth: number
+  /** Default height in pixels for generated complexity plots. */
+  defaultPlotHeight: number
+  /** Maximum accepted solver model input size in UTF-8 bytes. */
+  maxSolverInputBytes: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-algorithms -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-build -->
+<a id="moonweaveaidsh-experimental-pack-build"></a>
+
+## `@moonweaveai/dsh-experimental-pack-build`
+
+- `inject`: `tools`
+- `source`: [`packages/experimental/pack-build/src/config.ts:11`](../packages/experimental/pack-build/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-pack-build`; every field has a validated default. */
+export interface Config {
+  /** Largest IFC-SPF text document accepted in UTF-16 code units. */
+  maxIfcChars: number
+  /** Largest number of entities accepted in one IFC-SPF DATA section. */
+  maxIfcEntities: number
+  /** Maximum entities returned by one `build_ifc_query` query action. */
+  maxQueryResults: number
+  /** Minimum clear width required for egress doors, in millimeters. */
+  minEgressDoorClearWidthMm: number
+  /** Minimum clear width required for corridors and egress passages, in millimeters. */
+  minCorridorClearWidthMm: number
+  /** Minimum clear ceiling height required for habitable and egress spaces, in millimeters. */
+  minCeilingHeightMm: number
+  /** Whether walls, doors, and slabs matching fire-rated assembly keywords require a non-empty `FireRating` property. */
+  requireFireRating: boolean
+  /** Case-insensitive keywords identifying elements expected to declare a `FireRating` property. */
+  fireRatedWallKeywords: string[]
+  /** Default symmetric linear tolerance applied to code-CAD bounding-box checks when a spec omits one, in millimeters. */
+  defaultLengthToleranceMm: number
+  /** Default minimum wall thickness enforced on code-CAD parts when a spec omits an override, in millimeters. */
+  minWallThicknessMm: number
+  /** Default minimum distance from a hole perimeter to a bounding-box edge, in millimeters. */
+  minHoleEdgeClearanceMm: number
+  /** Default minimum web spacing between adjacent hole perimeters, in millimeters. */
+  minHoleSpacingMm: number
+  /** Default percentage tolerance applied to code-CAD volume and mass checks when a spec omits an override. */
+  defaultMassTolerancePercent: number
+  /** Extra case-insensitive regular expression sources refused as professional-seal or design-stamping requests. */
+  extraSealRefusalPatterns: string[]
+  /** IANA time zone used when materializing scheduled build duty templates. */
+  timeZone: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-build -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-design -->
+<a id="moonweaveaidsh-experimental-pack-design"></a>
+
+## `@moonweaveai/dsh-experimental-pack-design`
+
+- `inject`: `tools`
+- `source`: [`packages/experimental/pack-design/src/config.ts:14`](../packages/experimental/pack-design/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-pack-design`; every field has a default. */
+export interface Config {
+  /** Largest DTCG token JSON document accepted in UTF-8 bytes. */
+  maxTokenJsonBytes: number
+  /** Maximum nesting depth of DTCG token groups. */
+  maxTokenDepth: number
+  /** Maximum transitive hops when resolving DTCG token aliases. */
+  maxAliasDepth: number
+  /** Maximum total leaf tokens accepted in one DTCG document. */
+  maxTokens: number
+  /** Prefix applied to exported CSS custom properties (for example `ds` yields `--ds-color-primary`). */
+  cssVariablePrefix: string
+  /** Default WCAG 2.1 conformance level when a contrast request omits one. */
+  defaultWcagLevel: WcagLevel
+  /** Minimum absolute APCA Lc value required for normal body text. */
+  minApcaBodyLc: number
+  /** Minimum absolute APCA Lc value required for large text and UI elements. */
+  minApcaLargeLc: number
+  /** Largest SVG payload accepted for asset inspection in UTF-8 bytes. */
+  maxSvgBytes: number
+  /** Maximum element count allowed in a checked SVG asset before flagging bloat. */
+  maxSvgElements: number
+  /** Regular expression patterns matching tool names that publish to shared design files (`publish` action class). */
+  publishToolPatterns: string[]
+  /** Whether the Figma MCP integration is explicitly enabled after owner Dev-seat confirmation (D10). */
+  enableFigmaMcp: boolean
+}
+
+/** WCAG 2.1 conformance target level. */
+export type WcagLevel = 'AA' | 'AAA'
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-design -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-hardware -->
+<a id="moonweaveaidsh-experimental-pack-hardware"></a>
+
+## `@moonweaveai/dsh-experimental-pack-hardware`
+
+- `source`: [`packages/experimental/pack-hardware/src/config.ts:11`](../packages/experimental/pack-hardware/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration as written in `cordis.yml`; every field has a default. */
+export interface Config {
+  /** Largest waveform file accepted in bytes. */
+  maxWaveformBytes: number
+  /** Most signal definitions accepted in one waveform file. */
+  maxWaveformSignals: number
+  /** Most value-change samples accepted in one waveform file. */
+  maxWaveformEvents: number
+  /** Default half-window in picoseconds used by transition queries when omitted. */
+  defaultWindowPs: number
+  /** Default sample count used when exporting WaveDrom specs. */
+  defaultWaveDromSamples: number
+  /** Maximum sample count permitted in one WaveDrom export. */
+  maxWaveDromSamples: number
+  /** Maximum signal rows permitted in one WaveDrom export. */
+  maxWaveDromSignals: number
+  /** Largest KiCad report, BOM, or datasheet document accepted in bytes. */
+  maxReportBytes: number
+  /** Gerber and drill layer names required for fabrication completeness checks. */
+  requiredGerberLayers: string[]
+  /** Tool-name regular expression sources classified as `hardware-flash`. */
+  flashToolPatterns: string[]
+  /** Shell command regular expression sources that flash physical hardware over USB, serial, or JTAG. */
+  flashCommandPatterns: string[]
+  /** Shell command regular expression sources for virtual simulation, synthesis, and EDA targets. */
+  virtualCommandPatterns: string[]
+  /** Tool names that execute shell commands inspected by the safety classifier. */
+  shellToolNames: string[]
+  /** Argument keys on shell tools that carry command text. */
+  commandArguments: string[]
+  /** Include-guard and macro prefix prepended to generated C register headers. */
+  registerHeaderGuardPrefix: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-hardware -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-life -->
 <a id="moonweaveaidsh-experimental-pack-life"></a>
 
@@ -3478,12 +3821,160 @@ export interface Config {
   oneClickMerchants: string[]
   /** Most item lines in one checkout handoff. */
   maxCheckoutItems: number
+  /** Days simulated by a daily-life trial run. */
+  trialDays: number
+  /** Total spend cap in US dollars for a daily-life trial run (D1 cap). */
+  trialSpendCapUsd: number
+  /** Per-resident daily budget in US dollars whose idle share bounds daily idle heartbeat spend in a trial. */
+  trialDailyBudgetUsd: number
+  /** Minimum useful intervention rate (`accepted / totalDelivered`) required for a trial run to pass. */
+  trialMinUsefulRate: number
+  /** Maximum immediate notifications delivered per local day during a trial run. */
+  trialDailyInterruptions: number
+  /** Local `HH:MM` digest delivery times during a trial run. */
+  trialDigestTimes: string[]
+  /** Deterministic pseudo-random seed for a simulated trial run. */
+  trialSeed: number
 }
 
 /** Order of the numbers in a date written with slashes. */
 export type SlashDateOrder = 'mdy' | 'dmy'
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-life -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-science -->
+<a id="moonweaveaidsh-experimental-pack-science"></a>
+
+## `@moonweaveai/dsh-experimental-pack-science`
+
+- `source`: [`packages/experimental/pack-science/src/config.ts:91`](../packages/experimental/pack-science/src/config.ts)
+
+```ts config-catalog
+/** Input accepted from `cordis.yml` or `DSH_SCIENCE_MCP_CONFIG`; omitted fields take schema defaults. */
+export interface ConfigInput {
+  /** Contact email forwarded to NCBI Entrez and polite-pool endpoints. */
+  contact?: string
+  /** User-Agent header sent on all read-only connector requests. */
+  userAgent?: string
+  /** Tool identifier passed to NCBI E-utilities requests. */
+  ncbiTool?: string
+  /** Subset of science connectors enabled for this deployment. */
+  enabledConnectors?: string[]
+  /** Override base URLs for one or more scientific API endpoints. */
+  baseUrls?: Partial<ScienceBaseUrls>
+  /** Minimum delay between sequential requests per connector, in milliseconds. */
+  minIntervalMs?: Record<string, number>
+  /** Per-request timeout in milliseconds. */
+  requestTimeoutMs?: number
+  /** Maximum response body size in bytes before aborting the download. */
+  maxResponseBytes?: number
+  /** Maximum bounded retries on HTTP 429/503 responses. */
+  maxRetries?: number
+  /** Initial retry backoff delay in milliseconds. */
+  baseBackoffMs?: number
+  /** Maximum retry backoff delay in milliseconds. */
+  maxBackoffMs?: number
+  /** Default item limit used when a search omits `limit`. */
+  defaultLimit?: number
+  /** Maximum item limit accepted by any search method. */
+  maxLimit?: number
+  /** Optional Galaxy API key sent exclusively via the `x-api-key` header. */
+  galaxyApiKey?: string
+  /** Shared cache root directory mounted inside science environments. */
+  cacheRoot?: string
+  /** Document parsing server references (MinerU, Docling, GROBID). */
+  docparseServers?: Partial<DocparseServerRefs>
+}
+
+/** Configurable base URLs for each scientific connector and RCSB coordinate downloads. */
+export interface ScienceBaseUrls {
+  /** NCBI E-utilities base URL. */
+  ncbiEntrez: string
+  /** UniProt REST API base URL. */
+  uniprot: string
+  /** RCSB PDB Data API base URL. */
+  rcsbPdb: string
+  /** RCSB PDB coordinate file download base URL. */
+  rcsbPdbFiles: string
+  /** AlphaFold DB REST API base URL. */
+  alphafoldDb: string
+  /** ChEMBL REST API base URL. */
+  chembl: string
+  /** Reactome Content Service base URL. */
+  reactome: string
+  /** ClinicalTrials.gov API v2 base URL. */
+  clinicaltrials: string
+  /** Galaxy server base URL. */
+  galaxy: string
+}
+
+/** References to the three document parsing servers used for scientific PDF extraction. */
+export interface DocparseServerRefs {
+  /** MinerU image or server reference. */
+  mineru: string
+  /** Docling image or server reference. */
+  docling: string
+  /** GROBID image or server reference. */
+  grobid: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-science -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-systems -->
+<a id="moonweaveaidsh-experimental-pack-systems"></a>
+
+## `@moonweaveai/dsh-experimental-pack-systems`
+
+- `source`: [`packages/experimental/pack-systems/src/config.ts:11`](../packages/experimental/pack-systems/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-pack-systems`; every field has a default. */
+export interface Config {
+  /** Largest IaC JSON plan accepted in UTF-16 code units. */
+  maxPlanBytes: number
+  /** Most resource changes inspected in one IaC plan. */
+  maxPlanResources: number
+  /** Tag keys required on taggable cloud resources; empty disables missing-tag findings. */
+  requiredTags: string[]
+  /** Cloud resource type prefixes checked for required tags. */
+  taggableResourcePrefixes: string[]
+  /** Stateful or high-impact resource types whose replacement or destruction is flagged as critical. */
+  sensitiveResourceTypes: string[]
+  /** CIDR blocks flagged as wide-open ingress when matched in security or firewall rules. */
+  wideOpenCidrs: string[]
+  /** Ports allowed on wide-open ingress rules at reduced severity; empty flags every port as critical. */
+  wideOpenAllowedPorts: number[]
+  /** Resource types checked for explicit encryption-at-rest settings. */
+  encryptedResourceTypes: string[]
+  /** Largest OTLP JSON trace export accepted in UTF-16 code units. */
+  maxTraceBytes: number
+  /** Most spans inspected in one trace export. */
+  maxTraceSpans: number
+  /** Multiple of per-operation median duration above which a span is flagged as a latency anomaly. */
+  latencyAnomalyMultiplier: number
+  /** Absolute span duration threshold in milliseconds above which a span is flagged as slow. */
+  latencyAbsoluteMs: number
+  /** Minimum repeated calls to the same `(service, operation)` inside one window to flag a retry storm. */
+  retryStormMinCount: number
+  /** Sliding time window in milliseconds for grouping repeated calls into a retry storm. */
+  retryStormWindowMs: number
+  /** Minimum failing parent-to-child span chain depth to flag an error cascade. */
+  cascadeMinDepth: number
+  /** Shell tool names whose command arguments are inspected for sensitive apply, deploy, and push operations. */
+  shellToolNames: string[]
+  /** Regular expression sources matching shell commands classified as `deploy`. */
+  deployCommandPatterns: string[]
+  /** Regular expression sources matching shell commands classified as `publish`. */
+  publishCommandPatterns: string[]
+  /** Dedicated tool names classified directly as `deploy`. */
+  deployToolNames: string[]
+  /** Dedicated tool names classified directly as `publish`. */
+  publishToolNames: string[]
+  /** Most findings returned in one IaC or trace analysis result. */
+  maxFindings: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-systems -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-ptc-runtime-python -->
 <a id="moonweaveaidsh-experimental-ptc-runtime-python"></a>
@@ -3672,6 +4163,49 @@ export interface CommandsConfig {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-render -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-research-loop -->
+<a id="moonweaveaidsh-experimental-research-loop"></a>
+
+## `@moonweaveai/dsh-experimental-research-loop`
+
+- `inject`: `storageDomain`
+- `source`: [`packages/experimental/research-loop/src/config.ts:11`](../packages/experimental/research-loop/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-research-loop`. */
+export interface Config {
+  /** Maximum number of nodes stored in one campaign graph. */
+  maxNodesPerCampaign: number
+  /** Maximum number of edges stored in one campaign graph. */
+  maxEdgesPerCampaign: number
+  /** Maximum concurrent experiment executions admitted per campaign suite. */
+  maxActiveExperiments: number
+  /** Cooperative timeout budget for one experiment run, in milliseconds. */
+  experimentTimeoutMs: number
+  /** Maximum sources examined by one `targeted_literature_probe`. */
+  probeMaxSources: number
+  /** Cooperative timeout budget for one `targeted_literature_probe`, in milliseconds. */
+  probeTimeoutMs: number
+  /** Minutes before an unanswered checkpoint inbox item expires. */
+  checkpointTtlMinutes: number
+  /** Fallback human principal ids notified for checkpoints when a request names no recipients. */
+  defaultFallbackApprovers: string[]
+  /** Inbox section name used when posting checkpoint approval items. */
+  checkpointInboxSection: string
+  /** Maximum nodes summarized in one `campaign` `status` tool response. */
+  maxStatusNodes: number
+  /** Allowed web archive URL prefixes accepted by `web_fetch` when `frame.asOf` is active. */
+  archiveUrlPrefixes: string[]
+  /** Case-insensitive tool name prefixes treated as market-data tools under `frame.asOf`. */
+  marketDataToolPrefixes: string[]
+  /** Case-insensitive tool name prefixes treated as scholarly literature tools under `frame.asOf`. */
+  scholarToolPrefixes: string[]
+  /** Exact tool names treated as memory recall tools under `frame.asOf`. */
+  memoryToolNames: string[]
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-research-loop -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-resident -->
 <a id="moonweaveaidsh-experimental-resident"></a>

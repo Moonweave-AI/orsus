@@ -42,6 +42,43 @@
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxevolve--evolveservice"></a>
+
+### `ctx.evolve` — `EvolveService`
+
+The `ctx.evolve` evolution engine service.
+
+```ts cordis-catalog
+/**
+ * Run evaluator-guided evolution over a seed candidate in the environment, persisting the
+ * diversity-aware population store and recording lineage and improvement verdicts in `ctx.evidence`.
+ * @param request - objective, target path, evaluator spec, evidence context, and optional overrides.
+ * @returns final evolution result with seed, best candidate, lineage, elites, and verdict claim id.
+ * @throws EvolveError on invalid options, unavailable environment services/tools, corrupt store, abort, or disposal.
+ */
+run(request: EvolveRunRequest): Promise<EvolveResult>
+
+/**
+ * Run the deterministic correctness and performance measurement harness once in the environment.
+ * @param evaluator - correctness and benchmark commands.
+ * @param options - environment working directory and optional cancellation signal.
+ * @returns structured measurement report including stability findings.
+ * @throws EvolveError on invalid spec, missing tools, unparseable perf/RSS telemetry, abort, or disposal.
+ */
+measure(evaluator: EvaluatorSpec, options: MeasureOptions): Promise<MeasurementReport>
+
+/**
+ * Load the persisted population store snapshot from the environment, or return `undefined` when none exists yet.
+ * @param cwd - working directory inside the environment.
+ * @param signal - optional cancellation signal.
+ * @returns validated population snapshot, or `undefined` when absent.
+ * @throws EvolveError `EVOLVE_STORE_CORRUPT`, `EVOLVE_STORE_IO`, `EVOLVE_ABORTED`, or `EVOLVE_CLOSED`.
+ */
+loadPopulation(cwd: string, signal?: AbortSignal): Promise<PopulationSnapshot | undefined>
+```
+
+Source: [`packages/experimental/evolve/src/types.ts`](../../packages/experimental/evolve/src/types.ts)
+
 <a id="ctxverifiers--verifierservice"></a>
 
 ### `ctx.verifiers` — `VerifierService`

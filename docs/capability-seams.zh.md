@@ -275,6 +275,7 @@ flowchart LR
   svc_claimReports["ctx.claimReports<br/>Claim reports for presented deliveries"]
   pkg_experimental_evidence["experimental-evidence"]
   svc_evidenceRerunner["ctx.evidenceRerunner<br/>Experiment run rerunner"]
+  svc_evidenceComparator["ctx.evidenceComparator<br/>Evidence excerpt comparator"]
   pkg_scholar["scholar"]
   svc_scholar["ctx.scholar<br/>Scholar service"]
   svc_literature["ctx.literature<br/>Literature funnel"]
@@ -282,6 +283,25 @@ flowchart LR
   svc_heartbeat["ctx.heartbeat<br/>Resident heartbeat"]
   pkg_pack_life["pack-life"]
   svc_billsLedger["ctx.billsLedger<br/>Bills ledger"]
+  svc_packLife["ctx.packLife<br/>Daily-life pack templates and trial"]
+  pkg_deep_research["deep-research"]
+  svc_deepResearch["ctx.deepResearch<br/>Deep research workflow"]
+  pkg_evolve["evolve"]
+  svc_evolve["ctx.evolve<br/>Evaluator-guided evolution engine"]
+  pkg_harness_learning["harness-learning"]
+  svc_harnessLearning["ctx.harnessLearning<br/>Gated harness learning"]
+  pkg_research_loop["research-loop"]
+  svc_researchLoop["ctx.researchLoop<br/>Research campaign loop"]
+  pkg_pack_algorithms["pack-algorithms"]
+  svc_algorithmsPack["ctx.algorithmsPack<br/>Algorithms domain pack"]
+  pkg_pack_build["pack-build"]
+  svc_buildPack["ctx.buildPack<br/>Build domain pack"]
+  pkg_pack_hardware["pack-hardware"]
+  svc_hardwarePack["ctx.hardwarePack<br/>Hardware domain pack"]
+  pkg_pack_science["pack-science"]
+  svc_scienceConnectors["ctx.scienceConnectors<br/>Science domain pack connectors"]
+  pkg_pack_systems["pack-systems"]
+  svc_systemsPack["ctx.systemsPack<br/>Systems domain pack"]
   svc_commerceGuard["ctx.commerceGuard<br/>Commerce guard"]
   pkg_user_model["user-model"]
   svc_userModel["ctx.userModel<br/>User model"]
@@ -507,6 +527,7 @@ flowchart LR
   pkg_data_files --> svc_dataTree
   pkg_data_sources --> svc_dataTree
   pkg_data_tree --> svc_dataTree
+  pkg_deep_research --> svc_deepResearch
   pkg_desktop_host --> svc_desktopFeedProvider
   pkg_environment --> svc_environmentBindings
   pkg_environment --> svc_environments
@@ -516,7 +537,9 @@ flowchart LR
   pkg_environment_images --> svc_environmentImages
   pkg_environment_ssh --> svc_environments
   pkg_evidence --> svc_evidence
+  pkg_evidence --> svc_evidenceComparator
   pkg_evidence --> svc_evidenceRerunner
+  pkg_evolve --> svc_evolve
   pkg_experimental_agent_bus --> svc_agentBus
   pkg_experimental_agent_team --> svc_agentTeams
   pkg_experimental_api_messages --> svc_messageController
@@ -586,6 +609,7 @@ flowchart LR
   pkg_fs_remote_helper --> svc_fs
   pkg_fs_sandbox --> svc_fs
   pkg_goal --> svc_goals
+  pkg_harness_learning --> svc_harnessLearning
   pkg_heartbeat --> svc_heartbeat
   pkg_hmr --> svc_hmr
   pkg_host_directory_picker --> svc_directoryPicker
@@ -613,8 +637,14 @@ flowchart LR
   pkg_message_feedback --> svc_messageFeedback
   pkg_office_to_pdf --> svc_officeToPdf
   pkg_otel --> svc_otel
+  pkg_pack_algorithms --> svc_algorithmsPack
+  pkg_pack_build --> svc_buildPack
+  pkg_pack_hardware --> svc_hardwarePack
   pkg_pack_life --> svc_billsLedger
   pkg_pack_life --> svc_commerceGuard
+  pkg_pack_life --> svc_packLife
+  pkg_pack_science --> svc_scienceConnectors
+  pkg_pack_systems --> svc_systemsPack
   pkg_permission_presets --> svc_permissionPresets
   pkg_plan_mode --> svc_planMode
   pkg_plugin_manager --> svc_pluginManager
@@ -626,6 +656,7 @@ flowchart LR
   pkg_pwsh_local --> svc_shell
   pkg_remote_helper --> svc_remoteHelper
   pkg_render --> svc_render
+  pkg_research_loop --> svc_researchLoop
   pkg_sandbox --> svc_sandbox
   pkg_sandbox_local --> svc_sandbox
   pkg_sandbox_policy --> svc_sandboxPolicy
@@ -746,6 +777,7 @@ flowchart LR
   svc_directoryPicker --> pkg_api_workspace_controller
   svc_dynamicCordisRunner --> pkg_tool_cordis
   svc_environmentBindings --> pkg_experimental_tool_environment
+  svc_evidenceComparator --> pkg_experimental_evidence
   svc_evidenceRerunner --> pkg_experimental_evidence
   svc_feedController --> pkg_client_ui_feed
   svc_fileReferences --> pkg_api_session_controller
@@ -1008,10 +1040,21 @@ flowchart LR
 | `ctx.evidence` | `core` | `evidence` | - | - | - | 管理内容寻址的主张与来源、约束结果主张的实验运行可复现元组，以及 PROV-O、RO-Crate 1.2、BibTeX 与 CSL JSON 导出。 |
 | `ctx.claimReports` | `seam` | [`tool-present`](../packages/deliverables/tool-present) | [`experimental-evidence`](../packages/experimental/evidence) | [`tool-present`](../packages/deliverables/tool-present) | - | 描述证据账本中的主张及其状态和来源定位，使 present 能把它们与交付文件一同展示。 |
 | `ctx.evidenceRerunner` | `seam` | `evidence` | - | [`experimental-evidence`](../packages/experimental/evidence) | - | 在分支环境中重新运行 experiment-run 来源并报告 metrics 哈希；未挂载提供方时，evidence_verify 以失败告终（fail closed）。 |
+| `ctx.evidenceComparator` | `seam` | `evidence` | - | [`experimental-evidence`](../packages/experimental/evidence) | - | 可选的摘录与论断支持度比较器，与 `evidence_verify` 内置的确定性极性与矛盾检查协同工作。 |
 | `ctx.scholar` | `core` | `scholar` | - | - | - | 管理按来源的礼貌池请求间隔与退避、scholar_cache 响应缓存、十个来源适配器以及 MCP stdio 服务器。 |
 | `ctx.literature` | `core` | `scholar` | - | - | - | 管理按驻留者的监视、按战役与兴趣打分、通知与摘要分流、全文提取、Space 文献数据库行以及带定位的证据论断。 |
 | `ctx.heartbeat` | `core` | `heartbeat` | - | - | - | 管理每个常驻智能体的 tick（轻量上下文、静默确认、忙碌延后、五类议程与闲置预算）以及 tick 日志。 |
 | `ctx.billsLedger` | `core` | `pack-life` | - | - | - | 管理“账单与订阅”数据库的导入、五项账本检查以及心跳 `check` 议程提供者。 |
+| `ctx.packLife` | `core` | `pack-life` | - | - | - | 持有四个生活角色模板、九个生活职责模板，以及在 D1 上限下运行的确定性 14 天模拟试运行器。 |
+| `ctx.deepResearch` | `core` | `deep-research` | - | - | - | 规划子问题、广度优先执行网页与学术检索、在证据账本记录论断、核验独立来源并标记矛盾。 |
+| `ctx.evolve` | `core` | `evolve` | - | - | - | 运行 MAP-Elites 与多岛候选搜索，结合差分预言机与确定性指令数及峰值 RSS 度量。 |
+| `ctx.harnessLearning` | `core` | `harness-learning` | - | - | - | 从失败或高成本轮次挖掘评测用例、提出仅限提示词的技能或章程更新、经回归门禁与人工审批后发布新版本。 |
+| `ctx.researchLoop` | `core` | `research-loop` | - | - | - | 持有持久化战役状态图、框架切换/消融/文献探测/撤回算子、一次性检查点与时间截断点强制机制。 |
+| `ctx.algorithmsPack` | `core` | `pack-algorithms` | - | - | - | 提供差分预言机测试构建器、指令数演化度量配置、求解器校验器与复杂度曲线绘图规范。 |
+| `ctx.buildPack` | `core` | `pack-build` | - | - | - | 提供 STEP/IFC-SPF 解析与无损编辑、可配置合规筛查、代码 CAD 尺寸校验与专业签章拒绝闸门。 |
+| `ctx.hardwarePack` | `core` | `pack-hardware` | - | - | - | 提供 VCD/SPICE 波形时序分析、KiCad ERC/DRC 与 Gerber/BOM 检查、数据手册 C 寄存器头提取及硬件烧录分级。 |
+| `ctx.scienceConnectors` | `core` | `pack-science` | - | - | - | 提供只读礼貌池科学 API 连接器、SHA-256 序列与结构证据描述符及形式化证明辅助器。 |
+| `ctx.systemsPack` | `core` | `pack-systems` | - | - | - | 提供 OpenTofu/Terraform 计划审查、OTLP 链路事故分析及 deploy/publish 操作类安全分级。 |
 | `ctx.commerceGuard` | `core` | `pack-life` | - | - | - | 管理控件分类、工具管线上对购买确认和停在购物车的拒绝，以及结账交接工具。 |
 | `ctx.userModel` | `core` | `user-model` | - | - | - | 管理保存在记忆中的所有者偏好、可确认的推断作息和打扰边界，以及边界查询和可记录的个性化上下文。 |
 | `ctx.intervention` | `core` | `intervention` | - | - | - | 管理 notify 工具、含成本项与每日预算的送达、摘要或丢弃决策、按常驻智能体与类别的阈值，以及 intervention_feedback 记录。 |

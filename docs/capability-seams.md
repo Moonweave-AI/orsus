@@ -273,6 +273,7 @@ flowchart LR
   svc_claimReports["ctx.claimReports<br/>Claim reports for presented deliveries"]
   pkg_experimental_evidence["experimental-evidence"]
   svc_evidenceRerunner["ctx.evidenceRerunner<br/>Experiment run rerunner"]
+  svc_evidenceComparator["ctx.evidenceComparator<br/>Evidence excerpt comparator"]
   pkg_scholar["scholar"]
   svc_scholar["ctx.scholar<br/>Scholar service"]
   svc_literature["ctx.literature<br/>Literature funnel"]
@@ -280,6 +281,25 @@ flowchart LR
   svc_heartbeat["ctx.heartbeat<br/>Resident heartbeat"]
   pkg_pack_life["pack-life"]
   svc_billsLedger["ctx.billsLedger<br/>Bills ledger"]
+  svc_packLife["ctx.packLife<br/>Daily-life pack templates and trial"]
+  pkg_deep_research["deep-research"]
+  svc_deepResearch["ctx.deepResearch<br/>Deep research workflow"]
+  pkg_evolve["evolve"]
+  svc_evolve["ctx.evolve<br/>Evaluator-guided evolution engine"]
+  pkg_harness_learning["harness-learning"]
+  svc_harnessLearning["ctx.harnessLearning<br/>Gated harness learning"]
+  pkg_research_loop["research-loop"]
+  svc_researchLoop["ctx.researchLoop<br/>Research campaign loop"]
+  pkg_pack_algorithms["pack-algorithms"]
+  svc_algorithmsPack["ctx.algorithmsPack<br/>Algorithms domain pack"]
+  pkg_pack_build["pack-build"]
+  svc_buildPack["ctx.buildPack<br/>Build domain pack"]
+  pkg_pack_hardware["pack-hardware"]
+  svc_hardwarePack["ctx.hardwarePack<br/>Hardware domain pack"]
+  pkg_pack_science["pack-science"]
+  svc_scienceConnectors["ctx.scienceConnectors<br/>Science domain pack connectors"]
+  pkg_pack_systems["pack-systems"]
+  svc_systemsPack["ctx.systemsPack<br/>Systems domain pack"]
   svc_commerceGuard["ctx.commerceGuard<br/>Commerce guard"]
   pkg_user_model["user-model"]
   svc_userModel["ctx.userModel<br/>User model"]
@@ -505,6 +525,7 @@ flowchart LR
   pkg_data_files --> svc_dataTree
   pkg_data_sources --> svc_dataTree
   pkg_data_tree --> svc_dataTree
+  pkg_deep_research --> svc_deepResearch
   pkg_desktop_host --> svc_desktopFeedProvider
   pkg_environment --> svc_environmentBindings
   pkg_environment --> svc_environments
@@ -514,7 +535,9 @@ flowchart LR
   pkg_environment_images --> svc_environmentImages
   pkg_environment_ssh --> svc_environments
   pkg_evidence --> svc_evidence
+  pkg_evidence --> svc_evidenceComparator
   pkg_evidence --> svc_evidenceRerunner
+  pkg_evolve --> svc_evolve
   pkg_experimental_agent_bus --> svc_agentBus
   pkg_experimental_agent_team --> svc_agentTeams
   pkg_experimental_api_messages --> svc_messageController
@@ -584,6 +607,7 @@ flowchart LR
   pkg_fs_remote_helper --> svc_fs
   pkg_fs_sandbox --> svc_fs
   pkg_goal --> svc_goals
+  pkg_harness_learning --> svc_harnessLearning
   pkg_heartbeat --> svc_heartbeat
   pkg_hmr --> svc_hmr
   pkg_host_directory_picker --> svc_directoryPicker
@@ -611,8 +635,14 @@ flowchart LR
   pkg_message_feedback --> svc_messageFeedback
   pkg_office_to_pdf --> svc_officeToPdf
   pkg_otel --> svc_otel
+  pkg_pack_algorithms --> svc_algorithmsPack
+  pkg_pack_build --> svc_buildPack
+  pkg_pack_hardware --> svc_hardwarePack
   pkg_pack_life --> svc_billsLedger
   pkg_pack_life --> svc_commerceGuard
+  pkg_pack_life --> svc_packLife
+  pkg_pack_science --> svc_scienceConnectors
+  pkg_pack_systems --> svc_systemsPack
   pkg_permission_presets --> svc_permissionPresets
   pkg_plan_mode --> svc_planMode
   pkg_plugin_manager --> svc_pluginManager
@@ -624,6 +654,7 @@ flowchart LR
   pkg_pwsh_local --> svc_shell
   pkg_remote_helper --> svc_remoteHelper
   pkg_render --> svc_render
+  pkg_research_loop --> svc_researchLoop
   pkg_sandbox --> svc_sandbox
   pkg_sandbox_local --> svc_sandbox
   pkg_sandbox_policy --> svc_sandboxPolicy
@@ -744,6 +775,7 @@ flowchart LR
   svc_directoryPicker --> pkg_api_workspace_controller
   svc_dynamicCordisRunner --> pkg_tool_cordis
   svc_environmentBindings --> pkg_experimental_tool_environment
+  svc_evidenceComparator --> pkg_experimental_evidence
   svc_evidenceRerunner --> pkg_experimental_evidence
   svc_feedController --> pkg_client_ui_feed
   svc_fileReferences --> pkg_api_session_controller
@@ -1006,10 +1038,21 @@ flowchart LR
 | `ctx.evidence` | `core` | `evidence` | - | - | - | Owns content-addressed claims and sources, experiment run reproducibility tuples that gate result claims, and the PROV-O, RO-Crate 1.2, BibTeX and CSL JSON exports. |
 | `ctx.claimReports` | `seam` | [`tool-present`](../packages/deliverables/tool-present) | [`experimental-evidence`](../packages/experimental/evidence) | [`tool-present`](../packages/deliverables/tool-present) | - | Describes evidence-ledger claims with their status and source locators so present can show them next to the delivered files. |
 | `ctx.evidenceRerunner` | `seam` | `evidence` | - | [`experimental-evidence`](../packages/experimental/evidence) | - | Reruns an experiment-run source in a branch environment and reports the metrics hash; evidence_verify fails closed when no provider is mounted. |
+| `ctx.evidenceComparator` | `seam` | `evidence` | - | [`experimental-evidence`](../packages/experimental/evidence) | - | Optional excerpt-to-claim support comparator used by evidence_verify alongside its built-in deterministic polarity and contradiction check. |
 | `ctx.scholar` | `core` | `scholar` | - | - | - | Owns per-source polite-pool request spacing and backoff, the scholar_cache response cache, ten source adapters, and the MCP stdio server. |
 | `ctx.literature` | `core` | `scholar` | - | - | - | Owns per-resident watches, scoring against campaigns and interests, notification and digest triage, full-text extraction, the Space literature database rows, and located evidence claims. |
 | `ctx.heartbeat` | `core` | `heartbeat` | - | - | - | Owns per-resident ticks with light context, silent acknowledgement, busy deferral, five agenda classes and the idle budget, and the heartbeat tick log. |
 | `ctx.billsLedger` | `core` | `pack-life` | - | - | - | Owns the Bills and Subscriptions database imports, the five ledger checks, and the heartbeat check agenda provider. |
+| `ctx.packLife` | `core` | `pack-life` | - | - | - | Owns the four life role templates, nine life duty templates, and deterministic 14-day simulated trial runner under the D1 cap. |
+| `ctx.deepResearch` | `core` | `deep-research` | - | - | - | Plans sub-questions, runs breadth-first web and scholar retrieval, records claims in evidence, verifies independent sources, and flags contradictions. |
+| `ctx.evolve` | `core` | `evolve` | - | - | - | Runs MAP-Elites and multi-island candidate search verified by differential oracles and deterministic instruction-count and peak-RSS measurement. |
+| `ctx.harnessLearning` | `core` | `harness-learning` | - | - | - | Mines failed or costly turns into eval cases, proposes prompt-only skill or charter updates, gates against regressions, and publishes versioned skills after approval. |
+| `ctx.researchLoop` | `core` | `research-loop` | - | - | - | Owns the durable campaign state graph, framing/ablation/probe/retract operators, exactly-once checkpoints, and point-in-time cutoff enforcement. |
+| `ctx.algorithmsPack` | `core` | `pack-algorithms` | - | - | - | Provides differential-oracle harness builders, instruction-count evolution configs, solver validators, and complexity-plot specs. |
+| `ctx.buildPack` | `core` | `pack-build` | - | - | - | Provides STEP/IFC-SPF parsing and non-destructive editing, configurable compliance screening, CAD dimension checks, and professional-seal refusal. |
+| `ctx.hardwarePack` | `core` | `pack-hardware` | - | - | - | Provides VCD/SPICE waveform timing analysis, KiCad ERC/DRC and Gerber/BOM checks, datasheet C register header extraction, and hardware-flash gating. |
+| `ctx.scienceConnectors` | `core` | `pack-science` | - | - | - | Provides read-only polite-pool scientific API connectors with SHA-256 sequence and structure evidence descriptors and formal proof helpers. |
+| `ctx.systemsPack` | `core` | `pack-systems` | - | - | - | Provides OpenTofu/Terraform plan review, OTLP trace incident analysis, and deploy/publish action-class safety classification. |
 | `ctx.commerceGuard` | `core` | `pack-life` | - | - | - | Owns the control classification, the purchase-confirm and stop-at-cart refusals on the tool pipeline, and the checkout handoff tool. |
 | `ctx.userModel` | `core` | `user-model` | - | - | - | Owns the owner preferences, confirmable inferred routines and interruption boundaries kept in memory, the boundary query, and the logged personalization context. |
 | `ctx.intervention` | `core` | `intervention` | - | - | - | Owns the notify tool, the deliver, digest or drop decision with its cost terms and daily budget, per-resident and per-class thresholds, and the intervention_feedback log. |

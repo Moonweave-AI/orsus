@@ -7,7 +7,7 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-## 摘要
+## 概述
 
 将长期科学和实证研究建模为 `campaign` 存储域（`campaigns`、`campaign_nodes`、`campaign_edges`）中的持久状态图，并支持可选的 Space 项目镜像。通过 `ctx.researchLoop` 提供四个非线性研究算子（`pivot_framing`、`spawn_ablation_from_manuscript`、`targeted_literature_probe`、`retract`）、带最佳优先候选选择的分支隔离实验套件、带一次性续接的人类收件箱检查点、跨工具钩子的 `frame.asOf` 时间截断点强制执行（`CUTOFF_VIOLATION`），以及 `campaign` 模型工具。
 
@@ -144,7 +144,7 @@ const next = ctx.researchLoop.selectNextCandidate(created.campaign.id)
 - **实验执行依赖可注入端口。** 默认分支环境适配器生成确定性的 worktree/snapshot 描述并在存在作业控制器时挂载 `ctx.jobs` 记录；生产环境可通过 `BranchEnvironmentPort` 与 `ExperimentRunnerPort` 接入容器或 worktree 执行器。
 
 <a id="dev-note"></a>
-### 开发笔记
+## 开发备注
 
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>
