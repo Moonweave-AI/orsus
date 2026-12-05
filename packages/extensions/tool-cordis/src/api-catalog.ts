@@ -4465,7 +4465,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'memory',
     summary: 'Abstract resident memory service.',
-    description: 'Abstract resident memory service. Subclass, implement the abstract methods, and load the subclass as a plugin; it registers as `ctx.memory` (one provider per context).\n\nFacts carry a validity interval: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without erasure. Every fact names the Session event it came from and carries a Trust level.\n\nImplementations must honor these semantics:\n\n- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by the provider\'s configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts. The helpers resolveRecallQuery, scoreFact, and selectRecall implement these rules.\n- Recall and listing return only the addressed resident\'s facts. Facts never move between residents.\n- remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact\'s `validFrom` in the same atomic step.\n- invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.\n- correctFact withdraws a currently valid fact of the addressed resident, rejecting missing, foreign, and inactive facts uniformly.\n- listCurrent lists facts that hold now in the order of compareListedFacts.\n- remember closes a current fact of the same `entity` and `predicate` that states something else, at the new fact\'s `validFrom`, only when the new fact is at least as trusted. Otherwise both stay current and compile reports the conflict.\n\nThe service holds four kinds of memory: facts (remember, recall), episodes (recordEpisode), procedures (recordProcedure), and notes (snapshotNotes). compile reads facts and episodes; procedures and notes have their own reads.',
+    description: 'Abstract resident memory service. Subclass, implement the abstract methods, and load the subclass as a plugin; it registers as `ctx.memory` (one provider per context).\n\nFacts carry a validity interval: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without erasure. Every fact names the Session event it came from and carries a Trust level.\n\nImplementations must honor these semantics:\n\n- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. It also applies a knowledge cutoff, `recordedBy` (default: `asOf`): a fact the provider recorded after the cutoff is hidden, and an invalidation recorded after it is ignored, so an as-of query never sees later knowledge. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by the provider\'s configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts. The helpers resolveRecallQuery, scoreFact, and selectRecall implement these rules.\n- Recall and listing return only the addressed resident\'s facts. Facts never move between residents.\n- remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact\'s `validFrom` in the same atomic step, and only when the new fact is at least as trusted as the named one.\n- invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.\n- correctFact withdraws a currently valid fact of the addressed resident, rejecting missing, foreign, and inactive facts uniformly.\n- listCurrent lists facts that hold now in the order of compareListedFacts.\n- remember closes a current fact of the same `entity` and `predicate` that states something else, at the new fact\'s `validFrom`, only when the new fact is at least as trusted. Otherwise both stay current and compile reports the conflict.\n\nThe service holds four kinds of memory: facts (remember, recall), episodes (recordEpisode), procedures (recordProcedure), and notes (snapshotNotes). compile reads facts and episodes; procedures and notes have their own reads.',
     methods: [
       {
         signature: 'abstract recall(query: RecallQuery): Promise<readonly MemoryItem[]>',
@@ -4486,7 +4486,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Store one fact.',
         parameters: [{ name: 'write', description: 'the fact, its source event, and its trust level.' }],
         returns: 'the id of the stored fact.',
-        throws: ['{MemoryError} when `supersedes` cannot be invalidated at `validFrom` (`MEMORY_FACT_NOT_FOUND`, `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or `MEMORY_FORBIDDEN` for another resident\'s fact); no fact is stored.'],
+        throws: ['{MemoryError} when `supersedes` cannot be invalidated at `validFrom` (`MEMORY_FACT_NOT_FOUND`, `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or `MEMORY_FORBIDDEN` for another resident\'s fact, or for a `supersedes` target more trusted than the write); no fact is stored.'],
       },
       {
         signature: 'abstract invalidate(id: FactId, at: Date, reason: string, actor: MemoryActor): Promise<void>',
@@ -14593,7 +14593,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CompileOptions',
-    declaration: 'export interface CompileOptions {\n    readonly asOf?: Date;\n    readonly tokenBudget: number;\n}',
+    declaration: 'export interface CompileOptions {\n    readonly asOf?: Date;\n    readonly recordedBy?: Date;\n    readonly tokenBudget: number;\n}',
   },
   {
     name: 'CompileQuery',
@@ -18689,7 +18689,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RecallQuery',
-    declaration: 'export interface RecallQuery {\n    readonly resident: ResidentId;\n    readonly text: string;\n    readonly entities?: readonly string[];\n    readonly asOf?: Date;\n    readonly limit: number;\n    readonly minTrust?: Trust;\n    readonly recordUse?: boolean;\n}',
+    declaration: 'export interface RecallQuery {\n    readonly resident: ResidentId;\n    readonly text: string;\n    readonly entities?: readonly string[];\n    readonly asOf?: Date;\n    readonly recordedBy?: Date;\n    readonly limit: number;\n    readonly minTrust?: Trust;\n    readonly recordUse?: boolean;\n}',
   },
   {
     name: 'ReceiptRecord',
