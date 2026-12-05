@@ -19,6 +19,15 @@ import type { RenderKind } from './types.ts'
  * - `RENDER_INPUT_INVALID`: an option or source is not valid for the kind.
  * - `RENDER_ENVIRONMENT_UNAVAILABLE`: no execution world is registered; the renderer never runs on the Host.
  * - `RENDER_CLOSED`: the service disposed while the render was running or before it started.
+ * - `LOOK_TARGET_INVALID`: the `look` target is empty, malformed, or names an unsupported scheme.
+ * - `LOOK_TARGET_NOT_FOUND`: the workspace file or render result the target names does not exist.
+ * - `LOOK_TARGET_OUTSIDE_WORKSPACE`: the target path resolves outside the Session workspace.
+ * - `LOOK_UNSUPPORTED_TYPE`: the file is not an image, SVG, HTML, or PDF.
+ * - `LOOK_INPUT_INVALID`: `size` or `crop` is not a valid value within the configured bounds.
+ * - `LOOK_CROP_INVALID`: the crop region does not lie inside the image.
+ * - `LOOK_SERVICE_UNAVAILABLE`: the service a target kind needs (browser or computer-use) is not mounted or not usable for the caller.
+ * - `LOOK_CAPTURE_FAILED`: the browser or the desktop could not produce an image of the target.
+ * - `LOOK_IMAGE_TOO_LARGE`: the source file exceeds `look.maxSourceBytes` or the image cannot be encoded within `look.maxBytes`.
  */
 export type RenderErrorCode =
   | 'RENDER_SYNTAX_ERROR'
@@ -30,6 +39,15 @@ export type RenderErrorCode =
   | 'RENDER_INPUT_INVALID'
   | 'RENDER_ENVIRONMENT_UNAVAILABLE'
   | 'RENDER_CLOSED'
+  | 'LOOK_TARGET_INVALID'
+  | 'LOOK_TARGET_NOT_FOUND'
+  | 'LOOK_TARGET_OUTSIDE_WORKSPACE'
+  | 'LOOK_UNSUPPORTED_TYPE'
+  | 'LOOK_INPUT_INVALID'
+  | 'LOOK_CROP_INVALID'
+  | 'LOOK_SERVICE_UNAVAILABLE'
+  | 'LOOK_CAPTURE_FAILED'
+  | 'LOOK_IMAGE_TOO_LARGE'
 
 /** Structured diagnostic context attached to a {@link RenderError}. */
 export interface RenderErrorOptions extends ErrorOptions {

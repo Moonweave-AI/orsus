@@ -13,6 +13,24 @@ describe('resolveSettings', () => {
     expect(settings.limits).toEqual({ maxDimension: 4096, maxDpi: 600, maxScale: 4, maxPages: 8 })
     expect(settings.defaults).toEqual({ format: 'png', width: 1024, height: 768, scale: 1, dpi: 144, background: 'white' })
     expect(settings.renderers).toEqual(DEFAULT_RENDERERS)
+    expect(settings.look).toEqual({
+      maxEdge: 1568,
+      maxBytes: 4_194_304,
+      maxSourceBytes: 33_554_432,
+      maxRounds: 3,
+      timeoutMs: 90_000,
+      settleMs: 500,
+      viewport: { width: 1280, height: 800 },
+    })
+  })
+
+  it('applies look overrides', () => {
+    const look = {
+      maxEdge: 800, maxBytes: 1000, maxSourceBytes: 2000, maxRounds: 5, timeoutMs: 3000, settleMs: 10,
+      viewport: { width: 640, height: 480 },
+    }
+    expect(resolveSettings({ look }).look).toEqual(look)
+    expect(resolveSettings({ look: { viewport: { width: 640 } } }).look.viewport).toEqual({ width: 640, height: 800 })
   })
 
   it('applies overrides per kind and keeps the other kinds', () => {
@@ -48,6 +66,18 @@ describe('resolveSettings', () => {
     ['a timeout beyond the timer range', { renderers: { d2: { timeoutMs: 3_000_000_000 } } }, /renderers.d2.timeoutMs/u],
     ['a zero source limit', { renderers: { d2: { maxSourceBytes: 0 } } }, /renderers.d2.maxSourceBytes/u],
     ['a zero output limit', { renderers: { d2: { maxOutputBytes: 0 } } }, /renderers.d2.maxOutputBytes/u],
+    ['an unknown look key', { look: { maxEdges: 1 } as Config['look'] }, /unknown config key "look.maxEdges"/u],
+    ['an unknown viewport key', { look: { viewport: { depth: 1 } as never } }, /unknown config key "look.viewport.depth"/u],
+    ['a zero look edge', { look: { maxEdge: 0 } }, /look.maxEdge/u],
+    ['a look edge above the ceiling', { look: { maxEdge: 20000 } }, /look.maxEdge/u],
+    ['a fractional look byte limit', { look: { maxBytes: 1.5 } }, /look.maxBytes/u],
+    ['a zero look source limit', { look: { maxSourceBytes: 0 } }, /look.maxSourceBytes/u],
+    ['a zero round limit', { look: { maxRounds: 0 } }, /look.maxRounds/u],
+    ['a round limit above the ceiling', { look: { maxRounds: 21 } }, /look.maxRounds/u],
+    ['a look timeout beyond the timer range', { look: { timeoutMs: 3_000_000_000 } }, /look.timeoutMs/u],
+    ['a zero settle time', { look: { settleMs: 0 } }, /look.settleMs/u],
+    ['a zero viewport width', { look: { viewport: { width: 0 } } }, /look.viewport.width/u],
+    ['a viewport height above the ceiling', { look: { viewport: { height: 20000 } } }, /look.viewport.height/u],
     ['a zero grace', { graceMs: 0 }, /graceMs/u],
     ['a zero diagnostic size', { diagnosticBytes: 0 }, /diagnosticBytes/u],
     ['a limit above its ceiling', { limits: { maxDpi: 5000 } }, /limits.maxDpi/u],

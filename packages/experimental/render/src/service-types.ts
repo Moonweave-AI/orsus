@@ -7,7 +7,8 @@
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { FileSystem } from '@moonweaveai/dsh-fs'
 import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
-import type { RenderRequest, RenderResult, RenderSpec } from './types.ts'
+import type { ToolExecution } from '@moonweaveai/dsh-tools'
+import type { LookRequest, LookResult, RenderRequest, RenderResult, RenderSpec } from './types.ts'
 
 /** Caller facts for one render. */
 export interface RenderScope {
@@ -15,6 +16,12 @@ export interface RenderScope {
   readonly agent?: Agent | undefined
   /** Cancels the render; the renderer process range terminates and the call rejects with the abort reason. */
   readonly signal: AbortSignal
+}
+
+/** Caller facts for one `look`. */
+export interface LookScope extends RenderScope {
+  /** Tool execution of the calling `look` call; window targets dispatch the desktop capture as its nested call. */
+  readonly execution?: Pick<ToolExecution, 'callId' | 'rootCallId' | 'token'> | undefined
 }
 
 /**
@@ -60,6 +67,18 @@ export interface RenderService {
    * @throws RenderError with a `RENDER_*` code; `RENDER_SYNTAX_ERROR` carries the line and column the renderer reported.
    */
   render(request: RenderRequest, scope: RenderScope): Promise<RenderResult>
+  /**
+   * Produce the image of one target for the model: a workspace file, a PDF page, a render result, a URL, or a window.
+   * Files, PDF pages, and render results are read through the caller's environment world; a URL goes through the
+   * Agent's environment browser and a window through the desktop of the mounted computer-use provider.
+   * The image is cropped and scaled to the configured bounds and stored as an attachment.
+   * @param request - target, optional size, and optional crop.
+   * @param scope - calling agent, calling tool execution, and cancellation.
+   * @returns the stored image with the full-size dimensions.
+   * @throws RenderError `LOOK_*` for an invalid target, size, or crop, an unmounted service, or a failed capture;
+   *   `RENDER_*` for a failed render step.
+   */
+  look(request: LookRequest, scope: LookScope): Promise<LookResult>
   /**
    * Register a world provider; the most recently registered provider that answers wins.
    * @param provider - supplies environment seams per caller.

@@ -4,7 +4,7 @@
  * @module @moonweaveai/dsh-experimental-render/defaults
  */
 
-import type { RenderCommandTemplate, RenderDefaults, RenderKind, RenderLimits, RendererSpec } from './types.ts'
+import type { LookSettings, RenderCommandTemplate, RenderDefaults, RenderKind, RenderLimits, RendererSpec } from './types.ts'
 
 /** Placeholders an argv template may contain, substituted per request. */
 export const PLACEHOLDERS: readonly string[] = [
@@ -106,3 +106,14 @@ export const DEFAULT_GRACE_MS = 2_000
 
 /** Built-in bytes of renderer output kept for diagnostics. */
 export const DEFAULT_DIAGNOSTIC_BYTES = 32_768
+
+/** Built-in settings of `look`. */
+export const DEFAULT_LOOK: LookSettings = {
+  maxEdge: 1568,
+  maxBytes: 4 * MIB,
+  maxSourceBytes: 32 * MIB,
+  maxRounds: 3,
+  timeoutMs: 90_000,
+  settleMs: 500,
+  viewport: { width: 1280, height: 800 },
+}

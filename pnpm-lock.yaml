@@ -12729,12 +12729,18 @@ importers:
 
   packages/experimental/render:
     dependencies:
+      '@moonweaveai/dsh-lazy-require':
+        specifier: workspace:*
+        version: link:../../util/lazy-require
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
       parse5:
         specifier: 8.0.1
         version: 8.0.1
+      sharp:
+        specifier: 0.35.5
+        version: 0.35.5(@types/node@22.20.1)
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~
@@ -12757,6 +12763,12 @@ importers:
       '@moonweaveai/dsh-attachment-local':
         specifier: workspace:*
         version: link:../../attachment/attachment-local
+      '@moonweaveai/dsh-computer-use':
+        specifier: workspace:*
+        version: link:../../computer-use/computer-use
+      '@moonweaveai/dsh-experimental-browser-use-env':
+        specifier: workspace:*
+        version: link:../browser-use-env
       '@moonweaveai/dsh-fs':
         specifier: workspace:*
         version: link:../../fs/fs
@@ -12781,6 +12793,9 @@ importers:
       '@moonweaveai/dsh-session-projection':
         specifier: workspace:*
         version: link:../../session/session-projection
+      '@moonweaveai/dsh-skill':
+        specifier: workspace:*
+        version: link:../../skill/skill
       '@moonweaveai/dsh-subprocess':
         specifier: workspace:*
         version: link:../../subprocess/subprocess
@@ -12796,12 +12811,18 @@ importers:
       '@moonweaveai/dsh-working-directory':
         specifier: workspace:*
         version: link:../../session/working-directory
+      '@types/ws':
+        specifier: ^8.18.1
+        version: 8.18.1
       tsdown:
         specifier: ^0.15.0
         version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
+      ws:
+        specifier: ^8.21.3
+        version: 8.21.3
 
   packages/experimental/resident:
     dependencies:
