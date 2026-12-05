@@ -78,7 +78,7 @@ kind: "package-reference"
 <a id="model-experience"></a>
 ## 模型体验
 
-### 建造工具模式
+### 建造工具
 
 #### 模型看到什么
 

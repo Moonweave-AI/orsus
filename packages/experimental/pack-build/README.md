@@ -78,7 +78,7 @@ The keyless evaluation suite (`eval/manifest.json`, `eval/tasks.json`, `src/suit
 <a id="model-experience"></a>
 ## Model Experience
 
-### Build tool schemas
+### Build tools
 
 #### What the model sees
 

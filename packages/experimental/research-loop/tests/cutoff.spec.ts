@@ -375,17 +375,14 @@ describe('point-in-time cutoff (frame.asOf) activation injection and tool hooks'
     const res = await executeToolCall(ctx, agent!, 'web_search', { queries: ['momentum factor'] })
     expect(res.isError).toBe(false)
     if (!res.isError) {
-      const value = res.value as {
-        readonly content?: string
-        readonly sources: readonly { readonly url: string; readonly publishedAt?: string }[]
-        readonly truncated: boolean
-      }
-      expect(value.content).toBeUndefined()
-      expect(Object.hasOwn(value, 'content')).toBe(false)
-      expect(value.sources).toEqual([
+      expect(typeof res.value === 'object' && res.value !== null && !Array.isArray(res.value)).toBe(true)
+      const record = res.value as Readonly<Record<string, unknown>>
+      expect(record.content).toBeUndefined()
+      expect(Object.hasOwn(record, 'content')).toBe(false)
+      expect(record.sources).toEqual([
         { url: 'https://example.org/pre', title: 'Pre-cutoff source', publishedAt: '2023-08-15' },
       ])
-      expect(value.truncated).toBe(false)
+      expect(record.truncated).toBe(false)
     }
   })
 })

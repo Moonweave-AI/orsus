@@ -38,16 +38,16 @@
 /moonweaveai-dsh-experimental-pack-build/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-pack-build/model-experience/build-tool-schemas:
-  en: 531d2a874330e328
-  zh: baef5953a5932249
-/moonweaveai-dsh-experimental-pack-build/model-experience/build-tool-schemas/what-the-model-sees:
+/moonweaveai-dsh-experimental-pack-build/model-experience/build-tools:
+  en: ae57c0ab59b61d9b
+  zh: bcd9e5bd7a196202
+/moonweaveai-dsh-experimental-pack-build/model-experience/build-tools/what-the-model-sees:
   en: b8920e4ea68e3a12
   zh: eac5923aa7f85526
-/moonweaveai-dsh-experimental-pack-build/model-experience/build-tool-schemas/token-effect:
+/moonweaveai-dsh-experimental-pack-build/model-experience/build-tools/token-effect:
   en: cb7638ac001dc068
   zh: 752c33c95cdc7965
-/moonweaveai-dsh-experimental-pack-build/model-experience/build-tool-schemas/kv-cache-effect:
+/moonweaveai-dsh-experimental-pack-build/model-experience/build-tools/kv-cache-effect:
   en: 4d54f6890e4d5cd9
   zh: a0b6fe8fcf4ee277
 /moonweaveai-dsh-experimental-pack-build/model-experience/bundled-build-skills:

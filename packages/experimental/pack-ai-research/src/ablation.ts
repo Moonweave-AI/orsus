@@ -118,7 +118,7 @@ export interface AblationMatrixPlan {
   readonly experimentSpecs: readonly ExperimentSpec[]
 }
 
-/** Provenance inputs combined with an {@link AblationMatrixEntry} to produce an `evidence` `RunInput`. */
+/** Reproducibility inputs combined with an {@link AblationMatrixEntry} to produce an `evidence` `RunInput`. */
 export interface AblationRunMetadata {
   /** 40- or 64-character lowercase hex Git commit hash. */
   readonly commit: string
@@ -489,7 +489,7 @@ export function dispatchAblationGrid(
 
 /**
  * Construct a complete `evidence` {@link RunInput} reproducibility tuple from one matrix entry and
- * its measured provenance hashes. Fails loudly if any tuple field is malformed or incomplete.
+ * its measured reproducibility hashes. Fails loudly if any tuple field is malformed or incomplete.
  * @param entry - planned matrix entry carrying the deterministic `seed` and `command`.
  * @param metadata - git commit, image digest, lockfile hash, dataset hash, metrics hash, and timestamps.
  * @returns validated complete {@link RunInput} ready for `ctx.evidence.recordRun()`.
@@ -550,7 +550,7 @@ export function buildEvidenceRunInput(
  * complete {@link Run} reproducibility tuple.
  * @param evidence - mounted `ctx.evidence` service.
  * @param entry - matrix entry that executed.
- * @param metadata - provenance hashes and timestamps captured during execution.
+ * @param metadata - reproducibility hashes and timestamps captured during execution.
  * @returns stored complete {@link Run} record.
  */
 export async function recordAblationEvidenceRun(

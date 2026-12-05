@@ -182,7 +182,7 @@ const neurips = ctx.researchLoop.venueTemplates.neurips
 - **实验执行与视觉评判依赖可注入端口。** 默认分支环境适配器生成确定性的 worktree/snapshot 描述，默认编译与视觉渲染严格经由 `ctx.subprocess` 与 `ctx.render` 在环境内运行，生产环境可通过 `ManuscriptPageVisualJudgePort` 与 `ManuscriptReviserPort` 接入自定义视觉评审与自动修订器。
 
 <a id="dev-note"></a>
-## 开发备注
+### 开发备注
 
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>

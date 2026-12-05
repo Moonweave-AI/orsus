@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import {
   assertCcxtPublicEndpoint,
   MarketDataServiceImpl,
@@ -30,7 +31,8 @@ function createMockTransport(handler: (request: FinanceHttpRequest) => FinanceHt
   }
 }
 
-const FIXED_CLOCK = {
+const FIXED_CLOCK: Clock = {
+  ...systemClock,
   now: () => new Date('2025-03-15T12:00:00Z'),
   monotonicMs: () => 0,
 }

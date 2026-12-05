@@ -182,7 +182,7 @@ The `campaign` tool schema and the seven venue skill catalog entries are static 
 - **Experiment and visual-judgment execution use injectable ports.** Default branch environments allocate deterministic worktree/snapshot descriptors, default compilation and visual rendering run strictly inside the environment through `ctx.subprocess` and `ctx.render`, and production deployments can plug custom vision judges or automated revisers via `ManuscriptPageVisualJudgePort` and `ManuscriptReviserPort`.
 
 <a id="dev-note"></a>
-## Dev Note
+### Dev Note
 
 <details>
 <summary>Working context for maintainers — click to expand</summary>
