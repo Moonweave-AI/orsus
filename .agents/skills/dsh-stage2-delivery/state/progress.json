@@ -602,14 +602,13 @@
   "G-S3-fix-4": {
    "branch": "s2/G/G-S3-fix-4",
    "merged": "2026-12-05"
-  }
- },
- "inProgress": {
+  },
   "G-S1-fix-14": {
    "branch": "s2/G/G-S1-fix-14",
-   "started": "2026-12-05"
+   "merged": "2026-12-05"
   }
  },
+ "inProgress": {},
  "parked": {},
  "skipped": {
   "S1-16": "D3 accepted 2026-12-03: hosted sandboxes only when a user needs them",
@@ -1966,6 +1965,11 @@
    "date": "2026-12-05",
    "event": "merge",
    "detail": "G-S3-fix-3 (pinned installs, cancellable install, fresh human approval, verified publisher trust) and G-S3-fix-4 (Host skill_script confined, HMAC review ledger, /skill-review) merged; mcp-apps/call acknowledgement recorded"
+  },
+  {
+   "date": "2026-12-05",
+   "event": "merge",
+   "detail": "G-S1-fix-14 (Codex: linger only for Host-input streams, terminal cleanup stops the shell, pidsLimit 768) merged; Lead committed for Codex because its sandbox cannot write the git index"
   }
  ],
  "notes": {
