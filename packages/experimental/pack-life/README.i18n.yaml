@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/pack-life/README.md
 /:
-  en: b020fb037d3bed55
-  zh: bc9b47c770bcc5cb
+  en: 4df46632ee381ead
+  zh: 484281c6c5822aca
 /moonweaveai-dsh-experimental-pack-life:
   en: c6396257e99ffbff
   zh: f11c5668a2473f9f
 /moonweaveai-dsh-experimental-pack-life/summary:
-  en: fde0bc795a089a1d
-  zh: 313ba29466eda0f7
+  en: 858c3c6e43f1b2c8
+  zh: ae0a753ea9ab334e
 /moonweaveai-dsh-experimental-pack-life/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
@@ -21,17 +21,17 @@
   en: 16350a10613f0345
   zh: 3f14e14c46d1b985
 /moonweaveai-dsh-experimental-pack-life/use-this-package/capability-table:
-  en: a51921ac90dd3000
-  zh: 44659f944531bb54
+  en: acb969edf278a374
+  zh: b6fe1bd3cf603b98
 /moonweaveai-dsh-experimental-pack-life/use-this-package/configuration:
-  en: 1b3eed072d2c6718
-  zh: c2706f91ed3cdba6
+  en: 139c555c9390f92d
+  zh: 8b0dd57edededed0
 /moonweaveai-dsh-experimental-pack-life/use-this-package/latest-evaluation-results:
   en: b408e679a95490e5
   zh: b768ac1f5df2a27e
 /moonweaveai-dsh-experimental-pack-life/understand-the-implementation:
-  en: d6671366583c08af
-  zh: f5a35c05612a71f6
+  en: c31f18c427dcd267
+  zh: 8f3c92e960422a0a
 /moonweaveai-dsh-experimental-pack-life/further-exploration:
   en: b91ad539a1fd3201
   zh: 29aff930319ede19
@@ -75,8 +75,8 @@
   en: 6863fcb6b8f64710
   zh: a75661b5761b860e
 /moonweaveai-dsh-experimental-pack-life/known-limitations-and-deferred-work:
-  en: b0ae7594f2a00d43
-  zh: ec8d796799292d2c
+  en: e0078888128f1f61
+  zh: 4e8960cc3876b5b3
 /moonweaveai-dsh-experimental-pack-life/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 975625e42085937f
