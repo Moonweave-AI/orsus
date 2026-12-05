@@ -10,6 +10,8 @@ const DIGEST_PREFIX = 'Install plan SHA-256: '
 
 /**
  * Hash the review facts and the resolved install target in a fixed field order.
+ * The agent id is left out: the approval ledger already binds the decision to the requesting Session,
+ * and install recomputes the plan for the calling Agent.
  * @param plan - the install plan.
  * @returns the hexadecimal SHA-256 digest.
  */
@@ -18,7 +20,7 @@ export function planDigest(plan: InstallPlan): string {
   return createHash('sha256').update(JSON.stringify([
     entry.id, entry.kind, entry.name, entry.version, entry.publisher, entry.publisherEvidence, entry.digest,
     entry.installTarget?.spec, entry.installTarget?.registry,
-    plan.scope, plan.agentId, plan.preset, plan.environmentId, plan.reason,
+    plan.scope, plan.preset, plan.environmentId, plan.reason,
     entry.permissions, entry.network, entry.credentials, entry.costNotes, plan.changes,
   ])).digest('hex')
 }
