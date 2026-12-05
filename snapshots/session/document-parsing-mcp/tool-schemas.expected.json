@@ -108,6 +108,343 @@
       }
     },
     {
+      "name": "evidence_add",
+      "description": "Record a claim in the evidence ledger with the sources that support or contradict it, so a reader can trace it. Copy the passage you rely on into excerpt verbatim; evidence_verify later re-checks it. A result claim (a measured outcome) needs a supporting experiment-run source whose run holds commit, imageDigest, lockfileHash, seed, command, datasetHash, metricsHash, startedAt, and endedAt. Recording the same kind and text again adds only the new sources.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The claim as one self-contained statement."
+          },
+          "kind": {
+            "type": "string",
+            "description": "fact, number, citation, result (a measured outcome; it needs a supporting experiment-run source with a complete run), or hypothesis.",
+            "enum": [
+              "fact",
+              "number",
+              "citation",
+              "result",
+              "hypothesis"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "description": "Your confidence from 0 to 1."
+          },
+          "sources": {
+            "type": "array",
+            "description": "Sources to cite now; more can be linked later with evidence_link.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "description": "What the source is.",
+                  "enum": [
+                    "url",
+                    "doi",
+                    "arxiv",
+                    "file",
+                    "session-event",
+                    "experiment-run",
+                    "dataset"
+                  ]
+                },
+                "locator": {
+                  "type": "string",
+                  "description": "URL, DOI, arXiv id, file path (relative to the working directory or inside the environment), dataset reference, or Session event reference. For experiment-run, the id of a recorded run; omit it when `run` creates one."
+                },
+                "excerpt": {
+                  "type": "string",
+                  "description": "The passage that supports or contradicts the claim, copied verbatim. evidence_verify later checks that it is still present."
+                },
+                "page": {
+                  "type": "integer",
+                  "description": "One-based page of the passage."
+                },
+                "section": {
+                  "type": "string",
+                  "description": "Section of the passage."
+                },
+                "figure": {
+                  "type": "string",
+                  "description": "Figure or table label of the passage."
+                },
+                "contentHash": {
+                  "type": "string",
+                  "description": "SHA-256 of the cited content as 64 lowercase hexadecimal digits. Omit it to hash the excerpt."
+                },
+                "run": {
+                  "type": "object",
+                  "description": "Reproducibility tuple of an experiment-run source: creates the run, or fills fields that the run named by `locator` does not hold yet. A result claim needs every field except patchHash.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "commit": {
+                      "type": "string",
+                      "description": "Code commit the run executed, 40 or 64 lowercase hexadecimal digits."
+                    },
+                    "patchHash": {
+                      "type": "string",
+                      "description": "SHA-256 of uncommitted changes applied on top of the commit; optional."
+                    },
+                    "imageDigest": {
+                      "type": "string",
+                      "description": "Environment image digest, `sha256:` and 64 lowercase hexadecimal digits."
+                    },
+                    "lockfileHash": {
+                      "type": "string",
+                      "description": "SHA-256 of the dependency lockfile."
+                    },
+                    "seed": {
+                      "type": "string",
+                      "description": "Random seed, as text."
+                    },
+                    "command": {
+                      "type": "string",
+                      "description": "Command line that produced the metrics. Credential-like values are replaced with [REDACTED]; pass secrets through the environment instead, because a redacted command cannot be rerun."
+                    },
+                    "datasetHash": {
+                      "type": "string",
+                      "description": "SHA-256 of the input dataset."
+                    },
+                    "metricsHash": {
+                      "type": "string",
+                      "description": "SHA-256 of the metrics artifact."
+                    },
+                    "startedAt": {
+                      "type": "integer",
+                      "description": "Epoch milliseconds when the run started."
+                    },
+                    "endedAt": {
+                      "type": "integer",
+                      "description": "Epoch milliseconds when the run ended."
+                    }
+                  }
+                },
+                "relation": {
+                  "type": "string",
+                  "description": "supports (default) or contradicts.",
+                  "enum": [
+                    "supports",
+                    "contradicts"
+                  ]
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            }
+          }
+        },
+        "required": [
+          "text",
+          "kind",
+          "confidence"
+        ]
+      }
+    },
+    {
+      "name": "evidence_link",
+      "description": "Link a source to a recorded claim as support or as a contradiction. Give the id of a stored source, or describe a new source. A contradicting source whose excerpt is still present makes evidence_verify mark the claim contradicted.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "claimId": {
+            "type": "string",
+            "description": "Id of the claim to extend."
+          },
+          "sourceId": {
+            "type": "string",
+            "description": "Id of a stored source. Give this or `source`, not both."
+          },
+          "source": {
+            "type": "object",
+            "description": "A new source to record and link. Give this or `sourceId`, not both.",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "description": "What the source is.",
+                "enum": [
+                  "url",
+                  "doi",
+                  "arxiv",
+                  "file",
+                  "session-event",
+                  "experiment-run",
+                  "dataset"
+                ]
+              },
+              "locator": {
+                "type": "string",
+                "description": "URL, DOI, arXiv id, file path (relative to the working directory or inside the environment), dataset reference, or Session event reference. For experiment-run, the id of a recorded run; omit it when `run` creates one."
+              },
+              "excerpt": {
+                "type": "string",
+                "description": "The passage that supports or contradicts the claim, copied verbatim. evidence_verify later checks that it is still present."
+              },
+              "page": {
+                "type": "integer",
+                "description": "One-based page of the passage."
+              },
+              "section": {
+                "type": "string",
+                "description": "Section of the passage."
+              },
+              "figure": {
+                "type": "string",
+                "description": "Figure or table label of the passage."
+              },
+              "contentHash": {
+                "type": "string",
+                "description": "SHA-256 of the cited content as 64 lowercase hexadecimal digits. Omit it to hash the excerpt."
+              },
+              "run": {
+                "type": "object",
+                "description": "Reproducibility tuple of an experiment-run source: creates the run, or fills fields that the run named by `locator` does not hold yet. A result claim needs every field except patchHash.",
+                "additionalProperties": false,
+                "properties": {
+                  "commit": {
+                    "type": "string",
+                    "description": "Code commit the run executed, 40 or 64 lowercase hexadecimal digits."
+                  },
+                  "patchHash": {
+                    "type": "string",
+                    "description": "SHA-256 of uncommitted changes applied on top of the commit; optional."
+                  },
+                  "imageDigest": {
+                    "type": "string",
+                    "description": "Environment image digest, `sha256:` and 64 lowercase hexadecimal digits."
+                  },
+                  "lockfileHash": {
+                    "type": "string",
+                    "description": "SHA-256 of the dependency lockfile."
+                  },
+                  "seed": {
+                    "type": "string",
+                    "description": "Random seed, as text."
+                  },
+                  "command": {
+                    "type": "string",
+                    "description": "Command line that produced the metrics. Credential-like values are replaced with [REDACTED]; pass secrets through the environment instead, because a redacted command cannot be rerun."
+                  },
+                  "datasetHash": {
+                    "type": "string",
+                    "description": "SHA-256 of the input dataset."
+                  },
+                  "metricsHash": {
+                    "type": "string",
+                    "description": "SHA-256 of the metrics artifact."
+                  },
+                  "startedAt": {
+                    "type": "integer",
+                    "description": "Epoch milliseconds when the run started."
+                  },
+                  "endedAt": {
+                    "type": "integer",
+                    "description": "Epoch milliseconds when the run ended."
+                  }
+                }
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "relation": {
+            "type": "string",
+            "description": "supports (default) or contradicts.",
+            "enum": [
+              "supports",
+              "contradicts"
+            ]
+          }
+        },
+        "required": [
+          "claimId"
+        ]
+      }
+    },
+    {
+      "name": "evidence_query",
+      "description": "List claims in the evidence ledger, filtered by text, kind, status, or this Session, or read one claim by id with its sources (locator, excerpt, page, section, figure, who linked them), its runs, and its status history with each verifier.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "claimId": {
+            "type": "string",
+            "description": "Id of one claim; returns it with its sources, runs, and status history."
+          },
+          "text": {
+            "type": "string",
+            "description": "Keep claims whose text contains this, ignoring case."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Keep claims of this kind.",
+            "enum": [
+              "fact",
+              "number",
+              "citation",
+              "result",
+              "hypothesis"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "Keep claims with this status.",
+            "enum": [
+              "supported",
+              "contradicted",
+              "unverified",
+              "retracted"
+            ]
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Keep only claims recorded in this Session."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Most claims to list."
+          }
+        }
+      }
+    },
+    {
+      "name": "evidence_verify",
+      "description": "Check a recorded claim against its sources and record the verdict with the verifier and time. URL and file sources are fetched again and must still contain the stored excerpt; an experiment-run source is rerun in a branch environment and must reproduce the stored metrics hash. A confirmed contradicting source or a failed rerun marks the claim contradicted; a lost excerpt marks it unverified. Nothing is deleted. With retract, withdraw a claim you now know is wrong: it stays recorded with status retracted. Fails when a service the sources need is not mounted.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "claimId": {
+            "type": "string",
+            "description": "Id of the claim."
+          },
+          "sourceIds": {
+            "type": "array",
+            "description": "Optional subset of linked source ids to check in this batch (at most maxToolSources). Omit to check every linked source.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "retract": {
+            "type": "boolean",
+            "description": "Withdraw the claim instead of verifying it. The claim and its sources stay recorded with status retracted."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the claim is withdrawn; required with retract."
+          }
+        },
+        "required": [
+          "claimId"
+        ]
+      }
+    },
+    {
       "name": "exit_plan_mode",
       "description": "Use only in plan mode. Present your plan for the user's review and, on approval, leave plan mode. The user may approve (carry out the plan from your next step) or keep planning — their feedback comes back in the tool result; revise and present again.",
       "parameters": {

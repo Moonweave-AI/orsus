@@ -101,7 +101,7 @@ export async function apply(ctx: Context): Promise<void> {
   await ctx.plugin(toolEnvironment, toolEnvironment.Config({}))
   ctx.plugin({
     name: 'environment-takeover-summary-human',
-    inject: ['environmentBindings', 'systemPrompt', 'sessionProjections'],
+    inject: ['environments', 'environmentBindings', 'systemPrompt', 'sessionProjections'],
     apply: (inner: Context) => {
     const pending = new Set<SessionId>()
     const takeover = new EnvironmentTakeover(inner, ViewConfig({}), { ...systemClock, now: () => new Date(Date.UTC(2026, 11, 5)) })
