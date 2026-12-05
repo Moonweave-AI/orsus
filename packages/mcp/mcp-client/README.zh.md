@@ -104,6 +104,8 @@ kind: "package-reference"
 
 在智能体作用域的条目上设置 `placement: environment`，并挂载 `@moonweaveai/dsh-experimental-mcp-environment` 作为提供方，服务器即运行在绑定给其智能体的环境内。stdio 服务器通过环境的子进程运行时启动，只在该环境内可见；`env` 成为环境内的进程环境，不转发宿主机环境。streamable-http 服务器必须已在环境内监听回环地址（`url` 主机为 `127.0.0.1`、`localhost` 或 `[::1]`，协议为 `http`）；每个连接经由在环境内启动的中继进程，因此宿主机上没有任何监听器。条目在没有提供方、没有所属智能体作用域、带有 `oauth` 或 URL 非回环时加载即失败。服务器在其智能体绑定后连接，重新绑定会使其在新环境内重连。`testMcpServer` 将采用此放置的草稿报告为不可测试。
 
+包根导出 `RelayTunnel`，供需要连接到环境内服务的 Host 使用 TCP 流。使用方须先关闭隧道，再释放子进程运行时。
+
 可流式 HTTP 配置项可设置 `oauth`（`redirectUrl`，可选 `scope`、`clientName`、`clientMetadataUrl`），以 OAuth 2.1 与 PKCE 登录；将 `redirectUrl` 设为 `<Host 源>/api/mcp.oauth-callback`，由 Host 自行完成登录；令牌以授权记录保存在 credentials 服务中，不写入配置。将 `clientMetadataUrl` 设为本客户端标识元数据文档的 HTTPS URL，授权服务器支持时以其作为客户端标识；否则 SDK 动态注册。`headers` 与 `env` 的值是 `role('secret')`：配置视图、插件配置页和所有界面只显示是否已设置。Host 可读取每个服务器的状态、手动重连、用 `testMcpServer` 测试草稿配置项、开始或完成登录，并按 RFC 7009 吊销令牌。
 
 -----
