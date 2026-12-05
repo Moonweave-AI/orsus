@@ -9,11 +9,11 @@
   en: 91468445b5323664
   zh: 73bd3aae8884839d
 /agent-environments/lifecycle-state-machine:
-  en: e06b9c1ced5313fe
-  zh: ac027b56b505fa0d
+  en: 563916c3cce2af37
+  zh: 9e0b9cd00e9970be
 /agent-environments/provider-selection-and-isolation:
-  en: c8264247f658373d
-  zh: 483e8542286c2c30
+  en: 0550a30a14812b2b
+  zh: 4c2410cd47ac5589
 /agent-environments/leases-idle-suspend-and-host-limits:
   en: 212e90bec2537059
   zh: f1079eb8de4a02a1
@@ -27,8 +27,8 @@
   en: e7fd202fdf9086ed
   zh: d32754b302f85847
 /agent-environments/lifecycle-controller-snapshots-on-demand-gui-and-metering:
-  en: 3fb8a5bf6c8192ae
-  zh: 082866766e88a9d7
+  en: a91f719aaf1c6d05
+  zh: c2132d4444a2b871
 /agent-environments/workbench-files-and-terminal-tabs:
   en: 73332c890113a61d
   zh: fdb6d547a75573a3

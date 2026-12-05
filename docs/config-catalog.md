@@ -2508,7 +2508,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-human-inbox`
 
 - `inject`: `storageDomain` · `residents` · `residentBindings`
-- `source`: [`packages/experimental/human-inbox/src/index.ts:55`](../packages/experimental/human-inbox/src/index.ts)
+- `source`: [`packages/experimental/human-inbox/src/index.ts:58`](../packages/experimental/human-inbox/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the human inbox plugin. */
@@ -2523,6 +2523,10 @@ export interface Config {
   continuationGrantMinutes: number
   /** Records an audit stream read returns when its query sets no `limit`. */
   auditPageSize: number
+  /** Absolute paths inside environments; an audit record may name a path under one (a takeover's touched files), unlike a Host path. */
+  auditEnvironmentPathRoots: string[]
+  /** Days an audit stream record is kept before the expiry sweep removes it; absent keeps every record. The newest record always stays. */
+  auditRetentionDays?: number | undefined
   /** Principals that receive approvals of a resident whose charter escalation names no human. */
   fallbackApprovers: string[]
 }
