@@ -63,13 +63,13 @@ const { contextId } = await browser.ready()
 
 **Profile 策略。** 镜像在所用 Chromium 发行版的托管策略目录内提供归 root 所有的策略文件 `policyFileName`。每次启动前，运行时读取该文件，要求 `PasswordManagerEnabled`、`AutofillCreditCardEnabled`、`AutofillAddressEnabled` 与 `PaymentMethodQueryEnabled` 为 `false`，`BrowserSignin` 为 `0`，`SyncDisabled` 为 `true`（`PROFILE_POLICY`）。文件不可用或 `policyDir` 指向其他目录时，以 `BROWSER_ENV_POLICY` 失败。
 
-**每个智能体一个上下文。** 每个会话在共享浏览器中创建一个浏览器上下文。宿主机网关通过环境内的中继进程桥接每条 DevTools WebSocket 连接。目标创建、存储和权限调用使用分配的上下文。网关检查浏览器级请求和附加会话请求中的上下文、目标和会话 ID，并筛选目标列表和事件。Chromium 自动附加其他上下文的目标时，网关会恢复并分离这些目标。
+**每个智能体一个上下文。** 每个会话在共享浏览器中创建一个浏览器上下文。宿主机网关通过环境内的中继进程桥接每条 DevTools WebSocket 连接。目标创建、存储和权限调用使用分配的上下文。网关检查浏览器级请求和附加会话请求中的上下文、目标和附加会话 ID。`Page.screencastFrameAck` 的 `params.sessionId` 携带数字帧 ID，且请求必须通过获准的页面会话发送。网关筛选目标列表和事件。Chromium 自动附加其他上下文的目标时，网关会恢复并分离这些目标。
 
 **端点保护。** `127.0.0.1` 上的发现请求和 WebSocket 升级请求须携带私密路径段及回环 `Host` 头。网关拒绝带有 `Origin` 头的请求。等待升级的连接计入 `maxConnections`。网关按 `maxMessageBytes` 检查 CDP 帧，遇到无效消息或中继失败时关闭受影响的客户端连接。
 
 **接管摘要。** 浏览器视图接受人类输入前，记录器先读取 cookie 和工作区基线。交还控制权时，摘要列出访问过的 HTTP 来源、按域名分组新增或改变的 cookie 名称，以及已确认变更的工作区相对路径。来源省略 URL 路径、查询串、片段和用户信息。cookie 值以摘要形式在内存中比较。记录器跳过浏览器配置目录及设置中指定的目录。绑定变化后，工作区变更会标记为未知。摘要会说明缺失或不完整的观测，记录器警告会省略私密诊断信息。
 
-**生命周期。** 同一智能体会话的获取和释放由 `@moonweaveai/dsh-experimental-browser-use-runtime` 的共享 `SessionResources` 串行化。重新绑定智能体（`environment/changed`）会关闭其连接并释放原上下文，原绑定中尚未完成的就绪请求以 `BROWSER_ENV_REBOUND` 失败。释放智能体时，也会释放在此期间创建的上下文。
+**生命周期。** 同一智能体会话的获取和释放由 `@moonweaveai/dsh-experimental-browser-use-runtime` 的共享 `SessionResources` 串行化。重新绑定智能体（`environment/changed`）会关闭其连接并释放原上下文，原绑定中尚未完成的就绪请求以 `BROWSER_ENV_REBOUND` 失败。如果会话在创建上下文期间关闭或重新绑定，回滚会复用创建上下文的中继，无需额外占用 `maxRelays` 的名额。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
