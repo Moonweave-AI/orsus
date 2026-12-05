@@ -36,6 +36,8 @@ const tools: readonly { readonly name: string; readonly actionClass?: Stage2Acti
   { name: 'campaign' },
   { name: 'deploy_release', actionClass: 'deploy' },
   { name: 'hardware_flash', actionClass: 'hardware-flash' },
+  { name: 'external_send', actionClass: 'external-send' },
+  { name: 'image_generate' },
 ]
 
 /** Services supplied by the shipped headless profile. */

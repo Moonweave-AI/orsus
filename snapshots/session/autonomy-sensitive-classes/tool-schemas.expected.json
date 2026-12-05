@@ -159,6 +159,11 @@
       }
     },
     {
+      "name": "external_send",
+      "description": "Fixture tool external_send.",
+      "parameters": {}
+    },
+    {
       "name": "get_goal",
       "description": "Read the current session goal, including the id and revision that update_goal requires.",
       "parameters": {
@@ -213,6 +218,11 @@
     {
       "name": "hardware_flash",
       "description": "Fixture tool hardware_flash.",
+      "parameters": {}
+    },
+    {
+      "name": "image_generate",
+      "description": "Fixture tool image_generate.",
       "parameters": {}
     },
     {

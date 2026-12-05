@@ -54,8 +54,8 @@ function hasOpenTurn(session: Agent['session']): boolean {
 export function createContinuationWaker(
   ctx: Context, inbox: Pick<HumanInboxService, 'get'>, options: ContinuationWakerOptions,
 ): ContinuationWaker {
-  /** Approved items whose Session was busy, by the Session that must repeat the call. */
-  const waiting = new Map<ToolCallOf['sessionId'], HumanInboxItem>()
+  /** Approved items whose Session was busy, by inbox item id; one Session may have several. */
+  const waiting = new Map<HumanInboxItem['id'], HumanInboxItem>()
 
   /** The originating Session as a live Agent, reopening its resident thread when it is not live. */
   async function originOf(item: HumanInboxItem, sessionId: ToolCallOf['sessionId']): Promise<Agent | undefined> {
@@ -77,19 +77,19 @@ export function createContinuationWaker(
     const call = item.toolCall
     if (call === undefined) return
     if (!stillReady(item)) {
-      waiting.delete(call.sessionId)
+      waiting.delete(item.id)
       return
     }
     const agent = await originOf(item, call.sessionId)
     if (agent === undefined) {
-      waiting.delete(call.sessionId)
+      waiting.delete(item.id)
       return
     }
     if (agent.status !== 'idle' || hasOpenTurn(agent.session)) {
-      waiting.set(call.sessionId, item)
+      waiting.set(item.id, item)
       return
     }
-    waiting.delete(call.sessionId)
+    waiting.delete(item.id)
     agent.followup(createUserMessage({
       content: [{
         type: 'text',
@@ -101,11 +101,13 @@ export function createContinuationWaker(
   }
 
   const stopWatching = ctx.on('agent/status', ({ agent, status }) => {
-    const item = status === 'idle' ? waiting.get(agent.id) : undefined
-    if (item === undefined) return
-    attempt(item).catch((error: unknown) => {
-      ctx.logger.warn(`autonomy: waking the suspended activation of '${item.id}' after it went idle failed: ${String(error)}`)
-    })
+    if (status !== 'idle') return
+    for (const item of [...waiting.values()]) {
+      if (item.toolCall?.sessionId !== agent.id) continue
+      attempt(item).catch((error: unknown) => {
+        ctx.logger.warn(`autonomy: waking the suspended activation of '${item.id}' after it went idle failed: ${String(error)}`)
+      })
+    }
   })
   return {
     wake: attempt,

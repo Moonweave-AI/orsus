@@ -517,6 +517,35 @@ describe('waking the Session of an approved continuation', () => {
     expect(r.followups).toHaveLength(1)
   })
 
+  it('wakes every approval queued on one busy Session, each exactly once', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const { agent, live } = await suspended(r, 'running')
+    await r.host.run(agent, 'environment', { ...CHANGE, memoryMiB: 8192 })
+    const ids = itemsOf(r).map(item => item.id)
+    expect(ids).toHaveLength(2)
+    for (const id of ids) await r.inbox.decide(id, 'approved', alice)
+    expect(r.followups).toEqual([])
+    agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    live.status = 'idle'
+    r.host.ctx.emit('agent/status', { agent: live as Agent, status: 'idle' })
+    await vi.waitFor(() => { expect(r.followups).toHaveLength(2) })
+    const woken = r.followups.map(message => JSON.stringify(message.content))
+    for (const id of ids) expect(woken.filter(text => text.includes(`inbox item ${id}`))).toHaveLength(1)
+    r.host.ctx.emit('agent/status', { agent: live as Agent, status: 'idle' })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(r.followups).toHaveLength(2)
+  })
+
+  it('does not wake a queued approval when another Session goes idle', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const { itemId, live } = await suspended(r, 'running')
+    await r.inbox.decide(itemId, 'approved', alice)
+    const other: LiveAgent = { id: 'other' as LiveAgent['id'], status: 'idle', session: live.session, followup: () => {} }
+    r.host.ctx.emit('agent/status', { agent: other as Agent, status: 'idle' })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(r.followups).toEqual([])
+  })
+
   it('keeps waiting while the turn is still open, and stops once the call was admitted or the grant lapsed', async () => {
     const r = await rig(new MemoryStorageMedia(), 30)
     const { agent, itemId, live } = await suspended(r, 'idle')
