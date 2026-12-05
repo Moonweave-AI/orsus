@@ -84,9 +84,12 @@ function renderBlock(block: ContentBlock): string {
 }
 
 /**
- * Render a segment's original events exactly as the model once saw them.
- * Events that derive no message are skipped; every other event becomes a
- * `#<seq> <role>` header followed by one line per content block.
+ * Render a segment's original logged messages as text. Events that derive no
+ * message are skipped; every other event becomes a `#<seq> <role>` header
+ * followed by one line per content block. The rendering reads the original
+ * message content: it applies no logged message projection, names image and
+ * file blocks by type, and omits the tool-call id and error flag of a tool
+ * result, so it is not a byte-exact copy of what the model received.
  * @param events - the complete Session log in seq order.
  * @param segment - the segment to render.
  * @returns the complete transcript; it is a pure function of the log.

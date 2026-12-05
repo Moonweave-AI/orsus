@@ -51,11 +51,11 @@ kind: "package-reference"
 | 带 `id` 的 `history_recall` | 该历史段的原始消息，形如 `#<seq> <role>` 的条目，最多 `pageChars` 个字符 |
 | 带 `id` 和 `offset` 的 `history_recall` | 下一页，使用上一页返回的 `nextOffset` |
 
-历史段编号就是创建它的 `compaction/*` 事件的 `compactionId`，永不改变：之后的压缩即使遮蔽了较早的检查点，也只会新增一个历史段，较早的编号及其原始消息仍可召回。召回较晚的历史段时，较早检查点的文本与模型当时看到的完全一致。
+历史段编号就是创建它的 `compaction/*` 事件的 `compactionId`，永不改变：之后的压缩即使遮蔽了较早的检查点，也只会新增一个历史段，较早的编号及其原始消息仍可召回。召回较晚的历史段时，显示的是较早检查点已记录的文本。
 
 ### 失败与恢复
 
-不属于调用方会话的已提交压缩的编号会被 `RECALL_UNKNOWN_SEGMENT` 拒绝，无论它从未存在还是属于其他会话。落在转录之外或代理对内部的 `offset` 会被 `RECALL_INVALID_OFFSET` 拒绝。没有 agent 的调用方会被 `RECALL_MISSING_AGENT` 拒绝。无法读取会话日志时，模型收到固定消息的 `RECALL_READ_FAILED`，原因只写入内部日志。取消会原样保留。
+不属于调用方会话的已提交压缩的编号会被 `RECALL_UNKNOWN_SEGMENT` 拒绝，无论它从未存在还是属于其他会话。落在转录之外、代理对内部或没有 `id` 的 `offset` 会被 `RECALL_INVALID_OFFSET` 拒绝。没有 agent 的调用方会被 `RECALL_MISSING_AGENT` 拒绝。无法读取会话日志时，模型收到固定消息的 `RECALL_READ_FAILED`，原因只写入内部日志。取消会原样保留。
 
 -----
 
@@ -65,7 +65,7 @@ kind: "package-reference"
 <details>
 <summary>实现内部——点击展开</summary>
 
-该工具是会话日志的纯函数。它通过 `ctx.sessionQuery.observeSession` 观察调用方会话，这是[同步读取弃用](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.zh.md)所规定的异步切面，并在返回前释放租约。
+该工具是会话日志的纯函数。它通过 `ctx.sessionQuery.observeSession` 以异步读取取得调用方会话的精确切片，并在返回前释放租约；不使用[同步读取弃用](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.zh.md)所禁止的同步读取方法。该切片暴露完整事件数组，每次调用都会扫描它来重建历史段索引，因为 `ctx.sessionQuery` 不提供只读取某一历史段事件的窗口读取，日志中也没有历史段投影；因此弃用说明中“每次读取只覆盖所请求窗口”的要求尚未满足（见已知限制）。该工具声明 `effect: 'read'`，其结果对 `dsh-experimental-taint` 而言是不可信输入，会在本轮余下部分降低会话信任度，因为被召回的片段可能包含抓取的网页、MCP 结果或其他外部内容。
 
 当一个 `compaction/summary` 事件之后跟着携带相同 `compactionId` 的检查点 `user/message` 时，历史段才存在。替换从未落地的摘要没有替换任何内容，不会列出。转录按表层顺序渲染摘要 `shadowedSeqs` 中每个能派生出消息的事件：文本块原样输出，推理块为 `[reasoning] …`，工具调用为 `[tool-call <name>] <arguments>`，其他块只输出类型名。
 
@@ -132,7 +132,8 @@ kind: "package-reference"
 
 - **编号靠列表获知**——检查点文本尚未写明其历史段编号，模型通过列表调用获知编号。
 - **没有搜索**——工具按编号读取一个历史段，不跨历史段搜索。
-- **仅限原始事件**——召回渲染已记录的消息事件，忽略之后的图片省略选择。
+- **仅限原始事件**——召回渲染已记录的消息事件，忽略之后的图片省略选择。工具结果渲染时不带调用编号和错误标志，因此对同一工具的两个并行调用无法与各自的结果对应。
+- **每次调用读取整份日志**——历史段索引在每次调用时由完整事件数组重建；窗口读取和历史段投影推迟到 `ctx.sessionQuery` 提供只读取选定事件的有界读取之后。
 
 <a id="dev-note"></a>
 ### 开发备注

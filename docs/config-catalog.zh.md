@@ -6938,7 +6938,7 @@ export type ConfigInput = Config
 export interface Config {
   /** Maximum characters of recalled transcript per call; longer segments continue through `offset`. Defaults to 12000. */
   pageChars?: number
-  /** Maximum segments one listing returns, newest first. Defaults to 50. */
+  /** Maximum segments one listing returns: the newest `maxSegments`, listed oldest to newest. Defaults to 50. */
   maxSegments?: number
   /** Maximum characters of each segment's summary shown in a listing. Defaults to 160. */
   previewChars?: number
