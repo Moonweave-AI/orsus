@@ -251,7 +251,19 @@ describe('validation and digest pinning errors', () => {
       () => {
         const c = cloneCatalog()
         const packs = c.packs as Array<Record<string, unknown>>
-        packs[0] = { ...packs[0], name: 'pack-not-real' }
+        packs[0] = { ...packs[0], name: 'Invalid Pack Name!' }
+        return c
+      },
+      () => {
+        const c = cloneCatalog()
+        const packs = c.packs as Array<Record<string, unknown>>
+        packs[0] = { ...packs[0], packageName: 'not a valid npm pkg' }
+        return c
+      },
+      () => {
+        const c = cloneCatalog()
+        const packs = c.packs as Array<Record<string, unknown>>
+        packs[0] = { ...packs[0], patchPath: '../escape/cordis.patch.yml' }
         return c
       },
       () => {
@@ -275,7 +287,7 @@ describe('validation and digest pinning errors', () => {
       () => {
         const c = cloneCatalog()
         const packs = c.packs as Array<Record<string, unknown>>
-        packs[0] = { ...packs[0], image: { ...(packs[0]?.image as Record<string, unknown>), baseImage: 'env-gpu' } }
+        packs[0] = { ...packs[0], image: { ...(packs[0]?.image as Record<string, unknown>), baseImage: 'Bad Base!' } }
         return c
       },
       () => {
@@ -345,7 +357,7 @@ describe('validation and digest pinning errors', () => {
       () => {
         const c = cloneCatalog()
         const images = c.images as Array<Record<string, unknown>>
-        images[0] = { ...images[0], name: 'env-unknown' }
+        images[0] = { ...images[0], name: 'Invalid Image!' }
         return c
       },
       () => {
@@ -395,5 +407,91 @@ describe('validation and digest pinning errors', () => {
     for (const makeBad of cases) {
       expect(() => validateStage2MarketCatalog(makeBad())).toThrow(MarketBundleError)
     }
+  })
+
+  it('validates and exposes an open 10th domain pack (pack-robotics) and 8th image (env-robotics) without code edits', async () => {
+    const roboticsImageHex = 'b'.repeat(64)
+    const roboticsImageDigest = `sha256:${roboticsImageHex}`
+    const roboticsPackDigest = `sha256:${'c'.repeat(64)}`
+
+    const rawExtended = cloneCatalog()
+    const packs = rawExtended.packs as Array<Record<string, unknown>>
+    const images = rawExtended.images as Array<Record<string, unknown>>
+    images.push({
+      id: 'environment-image:env-robotics@0.1.0',
+      name: 'env-robotics',
+      kind: 'image',
+      publisher: '@moonweaveai',
+      version: '0.1.0',
+      description: 'ROS 2 and kinematic simulation environment image.',
+      ref: `cantilune/env-robotics@${roboticsImageDigest}`,
+      digest: roboticsImageDigest,
+      recipeDigest: roboticsImageHex,
+      buildStatus: 'recipe-pinned',
+      platforms: ['linux/amd64', 'linux/arm64'],
+      lazyServices: ['simulator'],
+      permissions: {
+        routine: ['execute-in-environment'],
+        sensitive: [],
+        never: ['physical-actuator-control'],
+        network: [],
+        filesystem: ['workspace'],
+        capabilityTags: ['runs-in-environment'],
+      },
+    })
+    packs.push({
+      id: 'pack:@moonweaveai/dsh-experimental-pack-robotics@0.1.0',
+      name: 'pack-robotics',
+      kind: 'pack',
+      publisher: '@moonweaveai',
+      packageName: '@moonweaveai/dsh-experimental-pack-robotics',
+      version: '0.1.0',
+      description: 'Robotics kinematics, trajectory verification, and simulation pack.',
+      digest: roboticsPackDigest,
+      image: {
+        ref: `cantilune/pack-robotics@${roboticsPackDigest}`,
+        baseImage: 'env-robotics',
+        baseImageDigest: roboticsImageDigest,
+      },
+      patchPath: 'packages/experimental/pack-robotics/cordis.patch.yml',
+      cordisPatch: './cordis.patch.yml',
+      suiteExport: './eval',
+      skills: ['trajectory-safety'],
+      permissions: {
+        routine: ['simulate-kinematics'],
+        sensitive: ['publish'],
+        never: ['physical-actuator-control'],
+        network: [],
+        filesystem: ['workspace'],
+        capabilityTags: ['runs-in-environment'],
+      },
+      evaluatorResults: {
+        suiteId: 'pack-robotics',
+        suiteVersion: '1.0.0',
+        mode: 'keyless-deterministic',
+        verdict: 'pass',
+        passed: true,
+        passRate: 1,
+        taskCount: 8,
+        passedTasks: 8,
+        costPerTaskUsd: 0.05,
+        thresholds: { minPassRate: 0.85, maxCostUsd: 0.5 },
+      },
+    })
+
+    const validated = validateStage2MarketCatalog(rawExtended)
+    expect(validated.packs).toHaveLength(10)
+    expect(validated.images).toHaveLength(8)
+    expect(requireStage2PackEntry('pack-robotics', validated).digest).toBe(roboticsPackDigest)
+    expect(requireStage2ImageEntry('env-robotics', validated).digest).toBe(roboticsImageDigest)
+    expect(getStage2MarketEntry('pack-robotics', validated)?.id).toBe('pack:@moonweaveai/dsh-experimental-pack-robotics@0.1.0')
+    expect(getStage2MarketEntry('env-robotics', validated)?.id).toBe('environment-image:env-robotics@0.1.0')
+
+    const source = createStage2MarketCapabilitySource(validated)
+    const { entries, rejected } = await source.read(new AbortController().signal)
+    expect(rejected).toEqual([])
+    expect(entries).toHaveLength(18)
+    expect(entries.some(e => e.id === 'pack:@moonweaveai/dsh-experimental-pack-robotics@0.1.0' && e.kind === 'pack')).toBe(true)
+    expect(entries.some(e => e.id === 'environment-image:env-robotics@0.1.0' && e.kind === 'environment-image')).toBe(true)
   })
 })

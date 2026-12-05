@@ -3,7 +3,7 @@
  * @module @moonweaveai/dsh-experimental-plugin-market-bundle/types
  */
 
-/** Canonical names of all nine Stage 2 domain packs. */
+/** Convenience reference names of the nine built-in Stage 2 domain packs. */
 export const STAGE2_PACK_NAMES = [
   'pack-ai-research',
   'pack-algorithms',
@@ -16,10 +16,13 @@ export const STAGE2_PACK_NAMES = [
   'pack-systems',
 ] as const
 
-/** One of {@link STAGE2_PACK_NAMES}. */
-export type Stage2PackName = (typeof STAGE2_PACK_NAMES)[number]
+/** One of the nine built-in {@link STAGE2_PACK_NAMES}. */
+export type BuiltinStage2PackName = (typeof STAGE2_PACK_NAMES)[number]
 
-/** Canonical names of all seven Stage 2 environment images. */
+/** Domain pack name: any built-in {@link BuiltinStage2PackName} or a valid kebab-case / scoped custom pack name. */
+export type Stage2PackName = BuiltinStage2PackName | (string & {})
+
+/** Convenience reference names of the seven built-in Stage 2 environment images. */
 export const STAGE2_IMAGE_NAMES = [
   'env-core',
   'env-gui',
@@ -30,8 +33,11 @@ export const STAGE2_IMAGE_NAMES = [
   'env-docparse-olmocr',
 ] as const
 
-/** One of {@link STAGE2_IMAGE_NAMES}. */
-export type Stage2ImageName = (typeof STAGE2_IMAGE_NAMES)[number]
+/** One of the seven built-in {@link STAGE2_IMAGE_NAMES}. */
+export type BuiltinStage2ImageName = (typeof STAGE2_IMAGE_NAMES)[number]
+
+/** Environment image name: any built-in {@link BuiltinStage2ImageName} or a valid kebab-case custom image name. */
+export type Stage2ImageName = BuiltinStage2ImageName | (string & {})
 
 /** Entry kinds published in the Stage 2 market catalog. */
 export type MarketEntryKind = 'pack' | 'image'
@@ -94,9 +100,9 @@ export interface PackEvaluatorResults {
 export interface PackImageReference {
   /** Digest-pinned container reference (`<repo>@sha256:<64 hex>`). */
   readonly ref: string
-  /** Base environment image name (`env-core` or `env-gui`). */
-  readonly baseImage: 'env-core' | 'env-gui'
-  /** Pinned SHA-256 digest of {@link baseImage} from `environment-images/images/images.json`. */
+  /** Base environment image name (for example `env-core`, `env-gui`, or a custom `env-*` image). */
+  readonly baseImage: Stage2ImageName
+  /** Pinned SHA-256 digest of {@link baseImage}. */
   readonly baseImageDigest: string
 }
 

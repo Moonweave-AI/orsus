@@ -26,7 +26,7 @@ import type { Clock } from '@moonweaveai/dsh-util-time'
 import { HEARTBEAT_EVENT_PREFIX, idleAllowance, idleSpend, isExhausted } from './budget.ts'
 import { countByClass, renderTickContext, type ClassifiedItem } from './context.ts'
 import { HeartbeatError } from './errors.ts'
-import { AGENDA_CLASSES, HeartbeatTickId, NOTHING_TO_REPORT, type AgendaClass } from './ids.ts'
+import { DEFAULT_AGENDA_CLASSES, HeartbeatTickId, NOTHING_TO_REPORT, isValidAgendaClass, type AgendaClass } from './ids.ts'
 import { resolveHeartbeatSpec, type HeartbeatDefaults } from './resolve.ts'
 import { clockMinutes, evaluateWindows, localDayStart, localTime, minutesUntilNextDay } from './schedule.ts'
 import type { heartbeatDomainSpec } from './schema.ts'
@@ -75,6 +75,8 @@ export interface HeartbeatServiceOptions {
   readonly episodeMaxChars: number
   /** Topic hint of heartbeat events; a heartbeat duty's topic key template reads it as `{topicHint}`. */
   readonly topicHint: string
+  /** Optional custom lowercase kebab-case agenda classes pre-registered after the five built-in classes. */
+  readonly customAgendaClasses?: readonly AgendaClass[] | undefined
 }
 
 /** Pending knowledge about one dispatched event, kept from the compose step until the turn ends. */
@@ -98,7 +100,7 @@ const PRUNE_INTERVAL_MS = 6 * 3_600_000
 
 /** Implementation of `ctx.heartbeat` and the duty-source hooks that drive it. */
 export class HeartbeatServiceImpl implements HeartbeatService {
-  private readonly agendas = new Map<AgendaClass, Set<AgendaProvider>>(AGENDA_CLASSES.map(name => [name, new Set()]))
+  private readonly agendas = new Map<AgendaClass, Set<AgendaProvider>>(DEFAULT_AGENDA_CLASSES.map(name => [name, new Set()]))
   private readonly probes = new Set<BusyProbe>()
   private readonly plans = new Map<string, TickPlan>()
   private readonly watches = new Map<SessionId, SessionWatch>()
@@ -111,13 +113,60 @@ export class HeartbeatServiceImpl implements HeartbeatService {
    * @param ports - services the heartbeat reads and calls.
    * @param options - validated settings.
    */
-  constructor(private readonly ports: HeartbeatPorts, private readonly options: HeartbeatServiceOptions) {}
+  constructor(private readonly ports: HeartbeatPorts, private readonly options: HeartbeatServiceOptions) {
+    for (const customClass of options.customAgendaClasses ?? []) {
+      this.registerAgendaClass(customClass)
+    }
+  }
+
+  /** @inheritDoc */
+  registerAgendaClass(agendaClass: AgendaClass): () => void {
+    if (!isValidAgendaClass(agendaClass)) {
+      throw new HeartbeatError(
+        `heartbeat agenda class '${agendaClass}' must be a non-empty lowercase kebab-case identifier`,
+        'HEARTBEAT_INVALID_SPEC',
+      )
+    }
+    if (this.agendas.has(agendaClass)) {
+      throw new HeartbeatError(
+        `heartbeat agenda class '${agendaClass}' is already registered`,
+        'HEARTBEAT_INVALID_SPEC',
+      )
+    }
+    const providers = new Set<AgendaProvider>()
+    this.agendas.set(agendaClass, providers)
+    let disposed = false
+    return () => {
+      if (disposed) return
+      disposed = true
+      if (this.agendas.get(agendaClass) === providers) {
+        this.agendas.delete(agendaClass)
+      }
+    }
+  }
+
+  /** @inheritDoc */
+  agendaClasses(): readonly AgendaClass[] {
+    return [...this.agendas.keys()]
+  }
 
   /** @inheritDoc */
   registerAgenda(agendaClass: AgendaClass, provider: AgendaProvider): () => void {
+    if (!isValidAgendaClass(agendaClass)) {
+      throw new HeartbeatError(
+        `heartbeat agenda class '${agendaClass}' must be a non-empty lowercase kebab-case identifier`,
+        'HEARTBEAT_INVALID_SPEC',
+      )
+    }
     const providers = this.agendas.get(agendaClass)
-    providers?.add(provider)
-    return () => { providers?.delete(provider) }
+    if (providers === undefined) {
+      throw new HeartbeatError(
+        `heartbeat agenda class '${agendaClass}' is not registered; register it with registerAgendaClass() or config.customAgendaClasses first`,
+        'HEARTBEAT_INVALID_SPEC',
+      )
+    }
+    providers.add(provider)
+    return () => { providers.delete(provider) }
   }
 
   /** @inheritDoc */
@@ -293,7 +342,15 @@ export class HeartbeatServiceImpl implements HeartbeatService {
     })
     return [{
       type: 'text',
-      text: renderTickContext({ now, spec, items, notes, memory: bundle, notesMaxChars: this.options.notesMaxChars }),
+      text: renderTickContext({
+        now,
+        spec,
+        items,
+        agendaClasses: this.agendaClasses(),
+        notes,
+        memory: bundle,
+        notesMaxChars: this.options.notesMaxChars,
+      }),
     }]
   }
 

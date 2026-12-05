@@ -895,6 +895,141 @@ describe('end-to-end release packaging, RO-Crate 1.2 validation, and gated uploa
       ),
       'RESEARCH_LOOP_CONFIG_INVALID',
     )
+    await rejectedWith(
+      ctx.plugin(
+        createResearchLoopPlugin({}),
+        Object.assign({}, Config({}), { allowedUploadTargets: ['bad target!'] }),
+      ),
+      'RESEARCH_LOOP_CONFIG_INVALID',
+    )
     await ctx.fiber.dispose()
+  })
+
+  it('supports custom allowlisted upload targets while still strictly enforcing human publish approval, digest binding, and non-ambient credentials', async () => {
+    const uploadRequests: ReleaseUploadTransportRequest[] = []
+    const booted = await bootResearchLoop({
+      config: {
+        allowedUploadTargets: ['arxiv', 'internal-registry'],
+      },
+      ports: {
+        releaseUploader: {
+          upload(request) {
+            uploadRequests.push(request)
+            return Promise.resolve({
+              target: request.target,
+              remoteId: `${request.target}-sub-001`,
+              url: `https://registry.internal.example/releases/${request.target}-sub-001`,
+              uploadedAt: 1_720_000_090_000,
+              approvalId: request.approval.approvalId,
+              credentialId: request.credential.credentialId,
+              packageDigest: request.packageDigest,
+            })
+          },
+        },
+      },
+    })
+    fixtures.push(booted)
+
+    const credProvider = new TestCredentialProvider(booted.ctx)
+    credProvider.seedRef('AMBIENT_CUSTOM_TOKEN', 'ambient-secret', 'env')
+    credProvider.seedRecord(credentialKey('research-loop', 'internal-registry'), {
+      kind: 'api-key',
+      key: 'owner-custom-registry-secret',
+    })
+
+    const created = await booted.researchLoop.createCampaign({
+      title: 'Custom Upload Target Campaign',
+      question: 'Publish to internal registry with full approval and digest binding',
+      createdBy: TEST_ACTOR,
+      session: TEST_SESSION,
+    })
+    const packaged = await booted.researchLoop.packageCampaign({
+      campaignId: created.campaign.id,
+      title: 'Internal Registry Release',
+      target: 'internal-registry',
+      actor: TEST_ACTOR,
+    })
+
+    const validApproval: PublishApprovalRecord = {
+      approvalId: 'appr-internal-1',
+      actionClass: 'publish',
+      approvedBy: TEST_HUMAN,
+      campaignId: created.campaign.id,
+      target: 'internal-registry',
+      packageDigest: packaged.packageDigest,
+      approvedAt: 1_720_000_000_000,
+      expiresAt: 1_720_003_600_000,
+      token: 'sig-internal-1',
+    }
+    const validGrant: ReleaseCredentialGrant = {
+      credentialId: 'research-loop/internal-registry',
+      grantedBy: TEST_HUMAN,
+      allowedTargets: ['internal-registry'],
+    }
+
+    // Missing approval is refused even on a custom target.
+    await rejectedWith(
+      booted.researchLoop.uploadReleasePackage({
+        campaignId: created.campaign.id,
+        packageNodeId: packaged.packageNode.id,
+        target: 'internal-registry',
+        credentialGrant: validGrant,
+      }),
+      'RESEARCH_LOOP_PUBLISH_UNAPPROVED',
+    )
+
+    // Tampered digest binding is refused on a custom target.
+    await rejectedWith(
+      booted.researchLoop.uploadReleasePackage({
+        campaignId: created.campaign.id,
+        packageNodeId: packaged.packageNode.id,
+        target: 'internal-registry',
+        approval: { ...validApproval, packageDigest: 'f'.repeat(64) },
+        credentialGrant: validGrant,
+      }),
+      'RESEARCH_LOOP_PUBLISH_UNAPPROVED',
+    )
+
+    // Ambient credential is refused on a custom target.
+    await rejectedWith(
+      booted.researchLoop.uploadReleasePackage({
+        campaignId: created.campaign.id,
+        packageNodeId: packaged.packageNode.id,
+        target: 'internal-registry',
+        approval: validApproval,
+        credentialGrant: {
+          credentialId: 'AMBIENT_CUSTOM_TOKEN',
+          grantedBy: TEST_HUMAN,
+          allowedTargets: ['internal-registry'],
+        },
+      }),
+      'RESEARCH_LOOP_CREDENTIAL_DENIED',
+    )
+
+    // Unlisted custom target is refused.
+    await rejectedWith(
+      booted.researchLoop.uploadReleasePackage({
+        campaignId: created.campaign.id,
+        packageNodeId: packaged.packageNode.id,
+        target: 'unlisted-registry',
+        approval: { ...validApproval, target: 'unlisted-registry' },
+        credentialGrant: { ...validGrant, allowedTargets: ['unlisted-registry'] },
+      }),
+      'RESEARCH_LOOP_UPLOAD_TARGET_DISALLOWED',
+    )
+
+    expect(uploadRequests).toHaveLength(0)
+
+    // Valid human publish approval + exact digest + owner-granted non-ambient credential succeeds.
+    const uploaded = await booted.researchLoop.uploadReleasePackage({
+      campaignId: created.campaign.id,
+      packageNodeId: packaged.packageNode.id,
+      target: 'internal-registry',
+      approval: validApproval,
+      credentialGrant: validGrant,
+    })
+    expect(uploaded.receipt.target).toBe('internal-registry')
+    expect(uploaded.receipt.packageDigest).toBe(packaged.packageDigest)
+    expect(uploadRequests).toHaveLength(1)
   })
 })

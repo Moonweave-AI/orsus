@@ -6,14 +6,14 @@
 import type { HeartbeatWindow, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { AgendaProvider } from '@moonweaveai/dsh-experimental-duty'
 import type { SessionId } from '@moonweaveai/dsh-session'
-import type { AgendaClass, HeartbeatTickId } from './ids.ts'
+import type { AgendaClass, DefaultAgendaClass, HeartbeatTickId } from './ids.ts'
 
-export type { AgendaClass, HeartbeatTickId }
+export type { AgendaClass, DefaultAgendaClass, HeartbeatTickId }
 
 export type { HeartbeatWindow }
 
-/** Number of agenda items of each class in one tick. */
-export type AgendaCounts = Readonly<Record<AgendaClass, number>>
+/** Number of agenda items of each class in one tick (always includes the five defaults plus any active custom classes). */
+export type AgendaCounts = Readonly<Record<DefaultAgendaClass, number> & Record<string, number>>
 
 /**
  * How a finished tick ended.
@@ -116,10 +116,26 @@ export interface HeartbeatTickRange {
 /** Public service interface provided at `ctx.heartbeat`. */
 export interface HeartbeatService {
   /**
+   * Register a custom lowercase kebab-case agenda class (for example `'audit'` or `'curate'`) after the built-in
+   * priority classes.
+   * @param agendaClass - validated non-empty lowercase kebab-case class name not already registered.
+   * @returns an idempotent disposer that unregisters the class and its attached providers.
+   * @throws HeartbeatError `HEARTBEAT_INVALID_SPEC` when the class name is malformed or already registered.
+   */
+  registerAgendaClass(agendaClass: AgendaClass): () => void
+
+  /**
+   * List all active agenda classes in priority order (the five built-ins followed by any registered custom classes).
+   * @returns ordered agenda class identifiers.
+   */
+  agendaClasses(): readonly AgendaClass[]
+
+  /**
    * Add a source of agenda items to one class. The service asks every provider of a class at each tick that is not deferred.
-   * @param agendaClass - class the provider's items belong to.
+   * @param agendaClass - built-in or registered custom class the provider's items belong to.
    * @param provider - code-side collector; a failure is reported for that tick and skips it.
    * @returns a disposer that removes the provider.
+   * @throws HeartbeatError `HEARTBEAT_INVALID_SPEC` when `agendaClass` is malformed or not registered.
    */
   registerAgenda(agendaClass: AgendaClass, provider: AgendaProvider): () => void
 

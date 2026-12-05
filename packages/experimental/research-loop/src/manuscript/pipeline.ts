@@ -28,19 +28,27 @@ import { SubprocessExecutableNotFoundError, type SubprocessRuntime } from '@moon
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { ResearchLoopSettings } from '../config.ts'
 import { ResearchLoopError } from '../errors.ts'
-import type { CampaignId, CampaignNodeId, ManuscriptVenueId } from '../ids.ts'
+import {
+  MANUSCRIPT_POLISH_STAGES,
+  type CampaignId,
+  type CampaignNodeId,
+  type ManuscriptPolishStage,
+  type ManuscriptReviewerRole,
+  type ManuscriptVenueId,
+} from '../ids.ts'
 import type { ManuscriptFilePort } from './macros.ts'
 import {
+  REVIEWER_ROLE_SPECS,
   runAllManuscriptReviewers,
   type ManuscriptReviewerPort,
   type ManuscriptReviewResult,
+  type ReviewerRoleSpec,
   type VisualPageFinding,
 } from './reviewers.ts'
 import { getVenueTemplate, type VenueTemplateSpec } from './venues.ts'
 
 const OUTPUT_PAGES_PATTERN = /Output written on .*? \((\d+) pages?/u
-const DEFAULT_COMPILER_GRACE_MS = 5000
-const DEFAULT_COMPILER_MAX_OUTPUT_BYTES = 262_144
+const VALID_POLISH_STAGE_SET: ReadonlySet<string> = new Set(MANUSCRIPT_POLISH_STAGES)
 
 /** One labeled TeX source passed to verification and review stages. */
 export interface ManuscriptTextSource {
@@ -62,6 +70,10 @@ export interface ManuscriptCompileRequest {
   readonly round: number
   /** Cooperative compile timeout in milliseconds. */
   readonly timeoutMs: number
+  /** Termination grace period after SIGTERM before force-killing the compiler subprocess, in milliseconds. */
+  readonly graceMs: number
+  /** Maximum stdout/stderr bytes collected per stream from the compiler subprocess. */
+  readonly maxOutputBytes: number
   /** Aborts the compiler subprocess when triggered. */
   readonly signal: AbortSignal
 }
@@ -172,8 +184,10 @@ export interface VerifierStageReport {
   readonly confidence: number
   /** Concrete findings emitted by the verifier. */
   readonly findings: readonly Finding[]
-  /** Campaign `review` node id created for this verifier stage. */
-  readonly reviewNodeId: CampaignNodeId
+  /** Campaign `review` node id created for this verifier stage; absent when `skipped` is `true`. */
+  readonly reviewNodeId?: CampaignNodeId | undefined
+  /** `true` when this stage was omitted by caller stage selection for the round. */
+  readonly skipped?: boolean | undefined
 }
 
 /** Summary of visual inspection across every rendered page of one build round. */
@@ -184,10 +198,12 @@ export interface VisualStageReport {
   readonly pages: readonly PageVisualInspection[]
   /** All visual findings aggregated across every page. */
   readonly findings: readonly VisualPageFinding[]
-  /** Whether zero blocking (`severity === 'error'`) visual defects were observed. */
+  /** Whether zero blocking (`severity === 'error'`) visual defects were observed (or the stage was skipped). */
   readonly passed: boolean
-  /** Campaign `review` node id created for visual page inspection. */
-  readonly reviewNodeId: CampaignNodeId
+  /** Campaign `review` node id created for visual page inspection; absent when `skipped` is `true`. */
+  readonly reviewNodeId?: CampaignNodeId | undefined
+  /** `true` when this stage was omitted by caller stage selection for the round. */
+  readonly skipped?: boolean | undefined
 }
 
 /** One reviewer subagent verdict paired with the campaign `review` node recording it. */
@@ -198,10 +214,12 @@ export interface RecordedReviewerVerdict extends ManuscriptReviewResult {
   readonly passed: boolean
 }
 
-/** Complete report of one build + verify + visual + four-reviewer polish round. */
+/** Complete report of one manuscript polish round. */
 export interface ManuscriptPolishRoundReport {
   /** One-based round number. */
   readonly round: number
+  /** Stages executed in this round. */
+  readonly stagesExecuted: readonly ManuscriptPolishStage[]
   /** Compiler exit code for this round. */
   readonly compileExitCode: number | null
   /** Compiled PDF path. */
@@ -247,8 +265,14 @@ export interface RunManuscriptPolishLoopInput {
   readonly title: string
   /** Workspace-relative entrypoint TeX file compiled each round (for example `main.tex`). */
   readonly manuscriptFile: string
-  /** Target bundled venue template, supplying default `maxPages` and `requiredStyleFiles`. */
+  /** Target built-in or registered custom venue template, supplying default `maxPages` and `requiredStyleFiles`. */
   readonly venue?: ManuscriptVenueId | undefined
+  /** Optional explicit subset of registered reviewer roles to run during the `review` stage; defaults to all registered roles. */
+  readonly reviewerRoles?: readonly ManuscriptReviewerRole[] | undefined
+  /** Optional static subset of polish stages to run each round; defaults to all four stages. */
+  readonly stages?: readonly ManuscriptPolishStage[] | undefined
+  /** Optional per-round stage selector `(round, maxRounds)` returning the stages for that round (overrides `stages`). */
+  readonly stagesForRound?: ((round: number, maxRounds: number) => readonly ManuscriptPolishStage[]) | undefined
   /** Initial manuscript sources checked by `latex-claim-consistency` and reviewers; compiler output may refresh them per round. */
   readonly manuscriptSources: readonly ManuscriptTextSource[]
   /** Generated `generated/*.tex` macro/table sources backing claim consistency checks. */
@@ -324,6 +348,8 @@ export interface ManuscriptPipelineDeps {
   readonly reviser?: ManuscriptReviserPort | undefined
   readonly getVerifiers: () => VerifierService | undefined
   readonly getEvidence: () => EvidenceService | undefined
+  readonly resolveVenue?: ((venueId: ManuscriptVenueId) => VenueTemplateSpec | undefined) | undefined
+  readonly reviewerRoleSpecs?: ReadonlyMap<string, ReviewerRoleSpec> | undefined
   readonly recordReviewNode: (input: RecordReviewNodeInput) => Promise<CampaignNodeId>
   readonly signal: AbortSignal
 }
@@ -413,10 +439,10 @@ export function createSubprocessCompilerPort(
           cwd: request.cwd,
           stdio: {
             stdin: 'ignore',
-            stdout: { maxBytes: DEFAULT_COMPILER_MAX_OUTPUT_BYTES },
-            stderr: { maxBytes: DEFAULT_COMPILER_MAX_OUTPUT_BYTES },
+            stdout: { maxBytes: request.maxOutputBytes },
+            stderr: { maxBytes: request.maxOutputBytes },
           },
-          graceMs: DEFAULT_COMPILER_GRACE_MS,
+          graceMs: request.graceMs,
           signal: AbortSignal.any([request.signal, timeout.signal]),
         })
         const outcome = await handle.done
@@ -707,13 +733,70 @@ function collectRemainingIssues(round: ManuscriptPolishRoundReport, minReviewSco
   return issues
 }
 
+function normalizePolishStages(
+  stages: readonly ManuscriptPolishStage[],
+  campaignId: CampaignId,
+): readonly ManuscriptPolishStage[] {
+  if (stages.length === 0) {
+    throw new ResearchLoopError('polish stages must contain at least one stage', 'RESEARCH_LOOP_INPUT_INVALID', { campaignId })
+  }
+  const seen = new Set<ManuscriptPolishStage>()
+  const normalized: ManuscriptPolishStage[] = []
+  for (const stage of stages) {
+    if (!VALID_POLISH_STAGE_SET.has(stage)) {
+      throw new ResearchLoopError(`unsupported polish stage "${stage}"`, 'RESEARCH_LOOP_INPUT_INVALID', { campaignId })
+    }
+    if (!seen.has(stage)) {
+      seen.add(stage)
+      normalized.push(stage)
+    }
+  }
+  return normalized
+}
+
+function buildRoleSpecMap(provided?: ReadonlyMap<string, ReviewerRoleSpec>): ReadonlyMap<string, ReviewerRoleSpec> {
+  if (provided !== undefined) return provided
+  return new Map<string, ReviewerRoleSpec>(Object.entries(REVIEWER_ROLE_SPECS))
+}
+
+function resolveActiveReviewerRoles(
+  requested: readonly ManuscriptReviewerRole[] | undefined,
+  roleSpecs: ReadonlyMap<string, ReviewerRoleSpec>,
+  campaignId: CampaignId,
+): readonly ManuscriptReviewerRole[] {
+  if (requested === undefined) {
+    return [...roleSpecs.keys()]
+  }
+  const seen = new Set<string>()
+  const resolved: ManuscriptReviewerRole[] = []
+  for (const role of requested) {
+    if (!roleSpecs.has(role)) {
+      throw new ResearchLoopError(
+        `reviewer role "${role}" is not registered`,
+        'RESEARCH_LOOP_INPUT_INVALID',
+        { campaignId },
+      )
+    }
+    if (seen.has(role)) {
+      throw new ResearchLoopError(
+        `duplicate reviewer role "${role}" in reviewerRoles`,
+        'RESEARCH_LOOP_INPUT_INVALID',
+        { campaignId },
+      )
+    }
+    seen.add(role)
+    resolved.push(role)
+  }
+  return resolved
+}
+
 /**
- * Execute the full manuscript build, multi-stage verification (`latex-compile-log`, `latex-claim-consistency`),
- * page-by-page `render('pdf-page')` + `look` inspection, and four-reviewer polish loop, recording every finding
+ * Execute the full or staged manuscript build, verification (`latex-compile-log`, `latex-claim-consistency`),
+ * page-by-page `render('pdf-page')` + `look` inspection, and multi-reviewer polish loop, recording every finding
  * as `review` nodes in the campaign graph and stopping once thresholds pass or `polishMaxRounds` is reached.
  * @param input - campaign, manuscript sources, generated macros, claims map, venue, and execution parameters.
  * @param parentNodeId - verified parent node id inside `input.campaignId` for attaching `review` nodes.
- * @param deps - validated settings, environment ports, Cordis lookups, and campaign graph recorder.
+ * @param deps - validated settings, environment ports, open venue/reviewer registries, Cordis lookups, and campaign graph recorder.
  * @returns complete round-by-round results, persisted `review` node ids, and pass/stop verdict.
  */
 export async function executeManuscriptPolishLoop(
@@ -747,7 +830,24 @@ export async function executeManuscriptPolishLoop(
     throw new ResearchLoopError('overfullBoundPt must be a non-negative finite number', 'RESEARCH_LOOP_INPUT_INVALID', { campaignId: input.campaignId })
   }
 
-  const venueSpec = input.venue === undefined ? undefined : getVenueTemplate(input.venue)
+  const resolveVenue = deps.resolveVenue ?? ((id: ManuscriptVenueId) => getVenueTemplate(id))
+  let venueSpec: VenueTemplateSpec | undefined
+  if (input.venue !== undefined) {
+    venueSpec = resolveVenue(input.venue)
+    if (venueSpec === undefined) {
+      throw new ResearchLoopError(
+        `manuscript venue "${input.venue}" is not registered; register it with registerVenue() or config.venues`,
+        'RESEARCH_LOOP_INPUT_INVALID',
+        { campaignId: input.campaignId },
+      )
+    }
+  }
+  const roleSpecs = buildRoleSpecMap(deps.reviewerRoleSpecs)
+  const activeReviewerRoles = resolveActiveReviewerRoles(input.reviewerRoles, roleSpecs, input.campaignId)
+  const staticStages = input.stages === undefined
+    ? MANUSCRIPT_POLISH_STAGES
+    : normalizePolishStages(input.stages, input.campaignId)
+
   const requiredStyleFiles = [...(input.requiredStyleFiles ?? venueSpec?.requiredStyleFiles ?? [])]
   const maxPages = input.maxPages ?? venueSpec?.maxMainPages
   const stem = stemOfTexFile(input.manuscriptFile)
@@ -759,231 +859,295 @@ export async function executeManuscriptPolishLoop(
   const rounds: ManuscriptPolishRoundReport[] = []
   const allReviewNodeIds: CampaignNodeId[] = []
 
+  const stagesPerRound: readonly (readonly ManuscriptPolishStage[])[] = Array.from({ length: maxRounds }, (_, idx) => {
+    const roundNumber = idx + 1
+    return input.stagesForRound === undefined
+      ? staticStages
+      : normalizePolishStages(input.stagesForRound(roundNumber, maxRounds), input.campaignId)
+  })
+
   for (let round = 1; round <= maxRounds; round++) {
     if (combinedSignal.aborted) {
       throw new ResearchLoopError('manuscript polish loop aborted', 'RESEARCH_LOOP_MANUSCRIPT_ERROR', { campaignId: input.campaignId })
     }
 
-    // 1. Compile inside the environment with configured latexmk or tectonic command.
-    const compiled = await deps.compiler.compile({
-      compilerCommand: deps.settings.latexCompiler,
-      manuscriptFile: input.manuscriptFile,
-      cwd: input.cwd,
-      round,
-      timeoutMs: deps.settings.latexCompileTimeoutMs,
-      signal: combinedSignal,
-    })
+    const roundStages = stagesPerRound[round - 1] ?? staticStages
+    const runCompile = roundStages.includes('compile')
+    const runVerify = roundStages.includes('verify')
+    const runVisual = roundStages.includes('visual')
+    const runReview = roundStages.includes('review')
 
-    const pageCount = compiled.pageCount ?? parsePageCountFromLog(compiled.logText)
-    const manuscriptSources = compiled.manuscriptSources ?? input.manuscriptSources
-    const generatedSources = compiled.generatedSources ?? input.generatedSources
-    const claimsMap = compiled.claimsMap ?? input.claimsMap
+    // 1. Compile inside the environment with configured latexmk or tectonic command.
+    let compiled: ManuscriptCompileOutput | undefined
+    if (runCompile) {
+      compiled = await deps.compiler.compile({
+        compilerCommand: deps.settings.latexCompiler,
+        manuscriptFile: input.manuscriptFile,
+        cwd: input.cwd,
+        round,
+        timeoutMs: deps.settings.latexCompileTimeoutMs,
+        graceMs: deps.settings.compilerGraceMs,
+        maxOutputBytes: deps.settings.compilerMaxOutputBytes,
+        signal: combinedSignal,
+      })
+    }
+
+    const compileExitCode = compiled?.exitCode ?? null
+    const pdfPath = compiled?.pdfPath ?? `${stem}.pdf`
+    const pageCount = compiled === undefined ? 0 : (compiled.pageCount ?? parsePageCountFromLog(compiled.logText))
+    const manuscriptSources = compiled?.manuscriptSources ?? input.manuscriptSources
+    const generatedSources = compiled?.generatedSources ?? input.generatedSources
+    const claimsMap = compiled?.claimsMap ?? input.claimsMap
 
     const [primarySource, ...otherSources] = manuscriptSources
     if (primarySource === undefined) {
       throw new ResearchLoopError('manuscriptSources cannot become empty during compilation', 'RESEARCH_LOOP_MANUSCRIPT_ERROR', { campaignId: input.campaignId })
     }
 
-    // 2. Run `latex-compile-log` verifier.
-    const logArtifact: LatexLogArtifact = {
-      log: { text: compiled.logText, label: `${stem}.log` },
-      ...compiled.blgText === undefined ? {} : { blg: { text: compiled.blgText, label: `${stem}.blg` } },
-      ...input.minPages === undefined ? {} : { minPages: input.minPages },
-      ...maxPages === undefined ? {} : { maxPages },
-      requiredStyleFiles,
-      overfullBoundPt,
-    }
-    const logVerdict = await runLatexLogCheck(
-      logArtifact,
-      `Manuscript "${input.title}" round ${round} passes latex-compile-log`,
-      deps,
-      input,
-      overfullBoundPt,
-      combinedSignal,
-    )
-    const logReviewNodeId = await deps.recordReviewNode({
-      campaignId: input.campaignId,
-      parentNodeId,
-      title: `Compile-log check (round ${round}): ${input.title}`,
-      summary: logVerdict.status === 'supported'
-        ? `Clean LaTeX build (${pageCount} page(s), zero compile-log findings).`
-        : `${logVerdict.findings.length} compile-log finding(s): ${logVerdict.findings.map(f => f.code).join(', ')}.`,
-      status: logVerdict.status === 'supported' ? 'completed' : 'blocked',
-      score: logVerdict.status === 'supported' ? 1 : 0,
-      claimIds: logVerdict.claimId === undefined ? [] : [logVerdict.claimId],
-      metadata: {
-        stage: 'latex-compile-log',
-        round,
-        status: logVerdict.status,
-        pageCount,
-        findings: serializeFindings(logVerdict.findings),
-      },
-    })
-    const compileLogStage: VerifierStageReport = {
-      verifier: 'latex-compile-log',
-      ...logVerdict.claimId === undefined ? {} : { claimId: logVerdict.claimId },
-      status: logVerdict.status,
-      confidence: logVerdict.confidence,
-      findings: logVerdict.findings,
-      reviewNodeId: logReviewNodeId,
-    }
+    const roundReviewNodeIds: CampaignNodeId[] = []
 
-    // 3. Run `latex-claim-consistency` verifier.
-    const claimsArtifact: LatexClaimsArtifact = {
-      files: [
-        { text: primarySource.text, label: primarySource.label },
-        ...otherSources.map(source => ({ text: source.text, label: source.label })),
-      ],
-      generated: generatedSources.map(source => ({ text: source.text, label: source.label })),
-      claims: { ...claimsMap },
-    }
-    const claimsVerdict = await runLatexClaimsCheck(
-      claimsArtifact,
-      `Manuscript "${input.title}" round ${round} passes latex-claim-consistency`,
-      deps,
-      input,
-      overfullBoundPt,
-      combinedSignal,
-    )
-    const claimsReviewNodeId = await deps.recordReviewNode({
-      campaignId: input.campaignId,
-      parentNodeId,
-      title: `Claim-consistency check (round ${round}): ${input.title}`,
-      summary: claimsVerdict.status === 'supported'
-        ? 'All table and headline numbers come from verified evidence macros.'
-        : `${claimsVerdict.findings.length} claim-consistency finding(s): ${claimsVerdict.findings.map(f => f.code).join(', ')}.`,
-      status: claimsVerdict.status === 'supported' ? 'completed' : 'blocked',
-      score: claimsVerdict.status === 'supported' ? 1 : 0,
-      claimIds: claimsVerdict.claimId === undefined ? [] : [claimsVerdict.claimId],
-      metadata: {
-        stage: 'latex-claim-consistency',
-        round,
-        status: claimsVerdict.status,
-        findings: serializeFindings(claimsVerdict.findings),
-      },
-    })
-    const claimConsistencyStage: VerifierStageReport = {
-      verifier: 'latex-claim-consistency',
-      ...claimsVerdict.claimId === undefined ? {} : { claimId: claimsVerdict.claimId },
-      status: claimsVerdict.status,
-      confidence: claimsVerdict.confidence,
-      findings: claimsVerdict.findings,
-      reviewNodeId: claimsReviewNodeId,
-    }
+    // 2 & 3. Run `latex-compile-log` and `latex-claim-consistency` verifiers when `verify` is enabled.
+    let compileLogStage: VerifierStageReport
+    let claimConsistencyStage: VerifierStageReport
+    if (runVerify) {
+      if (compiled !== undefined) {
+        const logArtifact: LatexLogArtifact = {
+          log: { text: compiled.logText, label: `${stem}.log` },
+          ...compiled.blgText === undefined ? {} : { blg: { text: compiled.blgText, label: `${stem}.blg` } },
+          ...input.minPages === undefined ? {} : { minPages: input.minPages },
+          ...maxPages === undefined ? {} : { maxPages },
+          requiredStyleFiles,
+          overfullBoundPt,
+        }
+        const logVerdict = await runLatexLogCheck(
+          logArtifact,
+          `Manuscript "${input.title}" round ${round} passes latex-compile-log`,
+          deps,
+          input,
+          overfullBoundPt,
+          combinedSignal,
+        )
+        const logReviewNodeId = await deps.recordReviewNode({
+          campaignId: input.campaignId,
+          parentNodeId,
+          title: `Compile-log check (round ${round}): ${input.title}`,
+          summary: logVerdict.status === 'supported'
+            ? `Clean LaTeX build (${pageCount} page(s), zero compile-log findings).`
+            : `${logVerdict.findings.length} compile-log finding(s): ${logVerdict.findings.map(f => f.code).join(', ')}.`,
+          status: logVerdict.status === 'supported' ? 'completed' : 'blocked',
+          score: logVerdict.status === 'supported' ? 1 : 0,
+          claimIds: logVerdict.claimId === undefined ? [] : [logVerdict.claimId],
+          metadata: {
+            stage: 'latex-compile-log',
+            round,
+            status: logVerdict.status,
+            pageCount,
+            findings: serializeFindings(logVerdict.findings),
+          },
+        })
+        roundReviewNodeIds.push(logReviewNodeId)
+        compileLogStage = {
+          verifier: 'latex-compile-log',
+          ...logVerdict.claimId === undefined ? {} : { claimId: logVerdict.claimId },
+          status: logVerdict.status,
+          confidence: logVerdict.confidence,
+          findings: logVerdict.findings,
+          reviewNodeId: logReviewNodeId,
+        }
+      } else {
+        compileLogStage = {
+          verifier: 'latex-compile-log',
+          status: 'supported',
+          confidence: 1,
+          findings: [],
+          skipped: true,
+        }
+      }
 
-    // 4. Render and inspect every page via `render('pdf-page', ...)` + `look(...)`.
-    const pages = pageCount > 0
-      ? await deps.visualInspector.inspectPages({
-        pdfPath: compiled.pdfPath,
-        pageCount,
-        venue: venueSpec,
-        round,
-        agent: input.agent,
-        signal: combinedSignal,
-      })
-      : []
-    const visualFindings: VisualPageFinding[] = pages.flatMap(page => [...page.findings])
-    const visualBlockingErrors = visualFindings.filter(finding => finding.severity === 'error')
-    const visualPassed = pageCount > 0 && pages.length === pageCount && visualBlockingErrors.length === 0
-    const visualReviewNodeId = await deps.recordReviewNode({
-      campaignId: input.campaignId,
-      parentNodeId,
-      title: `Visual page inspection (round ${round}): ${input.title}`,
-      summary: visualPassed
-        ? `Inspected all ${pages.length} rendered page(s) via render(pdf-page) + look with zero blocking visual defects.`
-        : pageCount === 0
-          ? 'Visual inspection skipped because compilation produced no PDF pages.'
-          : `${visualBlockingErrors.length} blocking visual defect(s) across ${pages.length} inspected page(s).`,
-      status: visualPassed ? 'completed' : 'blocked',
-      score: visualPassed ? 1 : 0,
-      metadata: {
-        stage: 'visual-inspection',
-        round,
-        pdfPath: compiled.pdfPath,
-        pagesInspected: pages.length,
-        findings: serializeVisualFindings(visualFindings),
-      },
-    })
-    const visualStage: VisualStageReport = {
-      pagesInspected: pages.length,
-      pages,
-      findings: visualFindings,
-      passed: visualPassed,
-      reviewNodeId: visualReviewNodeId,
-    }
-
-    // 5. Run the four independent reviewer subagents.
-    const reviewerTimeout = new AbortController()
-    const reviewerTimer = setTimeout(() => { reviewerTimeout.abort() }, deps.settings.reviewerTimeoutMs)
-    let rawReviews: readonly ManuscriptReviewResult[]
-    try {
-      rawReviews = await runAllManuscriptReviewers(deps.reviewer, {
-        round,
-        manuscriptTitle: input.title,
-        venue: venueSpec,
-        manuscriptText: manuscriptSources.map(s => `% --- ${s.label} ---\n${s.text}`).join('\n\n'),
-        compileFindings: logVerdict.findings,
-        claimFindings: claimsVerdict.findings,
-        visualFindings,
-        reviewerRoutes: deps.settings.reviewerRoutes,
-        parent: input.agent,
-        signal: AbortSignal.any([combinedSignal, reviewerTimeout.signal]),
-      })
-    } finally {
-      clearTimeout(reviewerTimer)
-    }
-
-    const recordedReviews: RecordedReviewerVerdict[] = []
-    for (const review of rawReviews) {
-      const majorCount = review.findings.filter(f => f.severity === 'major').length
-      const passed = review.score >= minReviewScore && majorCount === 0
-      const reviewNodeId = await deps.recordReviewNode({
+      const claimsArtifact: LatexClaimsArtifact = {
+        files: [
+          { text: primarySource.text, label: primarySource.label },
+          ...otherSources.map(source => ({ text: source.text, label: source.label })),
+        ],
+        generated: generatedSources.map(source => ({ text: source.text, label: source.label })),
+        claims: { ...claimsMap },
+      }
+      const claimsVerdict = await runLatexClaimsCheck(
+        claimsArtifact,
+        `Manuscript "${input.title}" round ${round} passes latex-claim-consistency`,
+        deps,
+        input,
+        overfullBoundPt,
+        combinedSignal,
+      )
+      const claimsReviewNodeId = await deps.recordReviewNode({
         campaignId: input.campaignId,
         parentNodeId,
-        title: `Reviewer [${review.role}] (round ${round}): ${input.title}`,
-        summary: review.summary,
-        status: passed ? 'completed' : 'blocked',
-        score: review.score,
+        title: `Claim-consistency check (round ${round}): ${input.title}`,
+        summary: claimsVerdict.status === 'supported'
+          ? 'All table and headline numbers come from verified evidence macros.'
+          : `${claimsVerdict.findings.length} claim-consistency finding(s): ${claimsVerdict.findings.map(f => f.code).join(', ')}.`,
+        status: claimsVerdict.status === 'supported' ? 'completed' : 'blocked',
+        score: claimsVerdict.status === 'supported' ? 1 : 0,
+        claimIds: claimsVerdict.claimId === undefined ? [] : [claimsVerdict.claimId],
         metadata: {
-          stage: 'subagent-review',
-          role: review.role,
+          stage: 'latex-claim-consistency',
           round,
-          score: review.score,
-          passed,
-          ...review.modelRoute === undefined
-            ? {}
-            : { modelRoute: { provider: review.modelRoute.provider, model: review.modelRoute.model } },
-          findings: review.findings.map(item => ({
-            severity: item.severity,
-            message: item.message,
-            ...item.location === undefined ? {} : { location: item.location },
-          })),
+          status: claimsVerdict.status,
+          findings: serializeFindings(claimsVerdict.findings),
         },
       })
-      recordedReviews.push({
-        ...review,
-        reviewNodeId,
-        passed,
-      })
+      roundReviewNodeIds.push(claimsReviewNodeId)
+      claimConsistencyStage = {
+        verifier: 'latex-claim-consistency',
+        ...claimsVerdict.claimId === undefined ? {} : { claimId: claimsVerdict.claimId },
+        status: claimsVerdict.status,
+        confidence: claimsVerdict.confidence,
+        findings: claimsVerdict.findings,
+        reviewNodeId: claimsReviewNodeId,
+      }
+    } else {
+      compileLogStage = {
+        verifier: 'latex-compile-log',
+        status: 'supported',
+        confidence: 1,
+        findings: [],
+        skipped: true,
+      }
+      claimConsistencyStage = {
+        verifier: 'latex-claim-consistency',
+        status: 'supported',
+        confidence: 1,
+        findings: [],
+        skipped: true,
+      }
     }
 
-    const roundReviewNodeIds: readonly CampaignNodeId[] = [
-      logReviewNodeId,
-      claimsReviewNodeId,
-      visualReviewNodeId,
-      ...recordedReviews.map(r => r.reviewNodeId),
-    ]
+    // 4. Render and inspect every page via `render('pdf-page', ...)` + `look(...)` when `visual` is enabled.
+    let visualStage: VisualStageReport
+    if (runVisual) {
+      const pages = pageCount > 0
+        ? await deps.visualInspector.inspectPages({
+          pdfPath,
+          pageCount,
+          venue: venueSpec,
+          round,
+          agent: input.agent,
+          signal: combinedSignal,
+        })
+        : []
+      const visualFindings: VisualPageFinding[] = pages.flatMap(page => [...page.findings])
+      const visualBlockingErrors = visualFindings.filter(finding => finding.severity === 'error')
+      const visualPassed = pageCount > 0 && pages.length === pageCount && visualBlockingErrors.length === 0
+      const visualReviewNodeId = await deps.recordReviewNode({
+        campaignId: input.campaignId,
+        parentNodeId,
+        title: `Visual page inspection (round ${round}): ${input.title}`,
+        summary: visualPassed
+          ? `Inspected all ${pages.length} rendered page(s) via render(pdf-page) + look with zero blocking visual defects.`
+          : pageCount === 0
+            ? 'Visual inspection skipped because compilation produced no PDF pages.'
+            : `${visualBlockingErrors.length} blocking visual defect(s) across ${pages.length} inspected page(s).`,
+        status: visualPassed ? 'completed' : 'blocked',
+        score: visualPassed ? 1 : 0,
+        metadata: {
+          stage: 'visual-inspection',
+          round,
+          pdfPath,
+          pagesInspected: pages.length,
+          findings: serializeVisualFindings(visualFindings),
+        },
+      })
+      roundReviewNodeIds.push(visualReviewNodeId)
+      visualStage = {
+        pagesInspected: pages.length,
+        pages,
+        findings: visualFindings,
+        passed: visualPassed,
+        reviewNodeId: visualReviewNodeId,
+      }
+    } else {
+      visualStage = {
+        pagesInspected: 0,
+        pages: [],
+        findings: [],
+        passed: true,
+        skipped: true,
+      }
+    }
+
+    // 5. Run active independent reviewer subagents when `review` is enabled.
+    const recordedReviews: RecordedReviewerVerdict[] = []
+    if (runReview && activeReviewerRoles.length > 0) {
+      const reviewerTimeout = new AbortController()
+      const reviewerTimer = setTimeout(() => { reviewerTimeout.abort() }, deps.settings.reviewerTimeoutMs)
+      let rawReviews: readonly ManuscriptReviewResult[]
+      try {
+        rawReviews = await runAllManuscriptReviewers(deps.reviewer, {
+          round,
+          manuscriptTitle: input.title,
+          venue: venueSpec,
+          manuscriptText: manuscriptSources.map(s => `% --- ${s.label} ---\n${s.text}`).join('\n\n'),
+          compileFindings: compileLogStage.findings,
+          claimFindings: claimConsistencyStage.findings,
+          visualFindings: visualStage.findings,
+          reviewerRoutes: deps.settings.reviewerRoutes,
+          roles: activeReviewerRoles,
+          roleSpecs,
+          parent: input.agent,
+          signal: AbortSignal.any([combinedSignal, reviewerTimeout.signal]),
+        })
+      } finally {
+        clearTimeout(reviewerTimer)
+      }
+
+      for (const review of rawReviews) {
+        const majorCount = review.findings.filter(f => f.severity === 'major').length
+        const passed = review.score >= minReviewScore && majorCount === 0
+        const reviewNodeId = await deps.recordReviewNode({
+          campaignId: input.campaignId,
+          parentNodeId,
+          title: `Reviewer [${review.role}] (round ${round}): ${input.title}`,
+          summary: review.summary,
+          status: passed ? 'completed' : 'blocked',
+          score: review.score,
+          metadata: {
+            stage: 'subagent-review',
+            role: review.role,
+            round,
+            score: review.score,
+            passed,
+            ...review.modelRoute === undefined
+              ? {}
+              : { modelRoute: { provider: review.modelRoute.provider, model: review.modelRoute.model } },
+            findings: review.findings.map(item => ({
+              severity: item.severity,
+              message: item.message,
+              ...item.location === undefined ? {} : { location: item.location },
+            })),
+          },
+        })
+        roundReviewNodeIds.push(reviewNodeId)
+        recordedReviews.push({
+          ...review,
+          reviewNodeId,
+          passed,
+        })
+      }
+    }
+
     allReviewNodeIds.push(...roundReviewNodeIds)
 
-    const roundPassed = logVerdict.status === 'supported'
-      && claimsVerdict.status === 'supported'
-      && visualPassed
+    const roundPassed = compileLogStage.status === 'supported'
+      && claimConsistencyStage.status === 'supported'
+      && visualStage.passed
       && recordedReviews.every(review => review.passed)
 
     const roundReport: ManuscriptPolishRoundReport = {
       round,
-      compileExitCode: compiled.exitCode,
-      pdfPath: compiled.pdfPath,
+      stagesExecuted: roundStages,
+      compileExitCode,
+      pdfPath,
       pageCount,
       compileLog: compileLogStage,
       claimConsistency: claimConsistencyStage,
@@ -994,7 +1158,11 @@ export async function executeManuscriptPolishLoop(
     }
     rounds.push(roundReport)
 
-    if (roundPassed) {
+    const futureStagesPending = input.stagesForRound !== undefined
+      && round < maxRounds
+      && stagesPerRound.slice(round).some(laterStages => laterStages.some(stage => !roundStages.includes(stage)))
+
+    if (roundPassed && !futureStagesPending) {
       return {
         passed: true,
         stopReason: 'thresholds-passed',

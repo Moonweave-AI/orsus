@@ -26,8 +26,8 @@ import type {
   RunManuscriptPolishLoopInput,
   RunManuscriptPolishLoopResult,
 } from './manuscript/pipeline.ts'
-import type { ManuscriptReviewerPort } from './manuscript/reviewers.ts'
-import type { VenueTemplateSpec } from './manuscript/venues.ts'
+import type { ManuscriptReviewerPort, ReviewerRoleSpec } from './manuscript/reviewers.ts'
+import type { VenueTemplateInput, VenueTemplateRegistryView, VenueTemplateSpec } from './manuscript/venues.ts'
 import type {
   ArxivCleanerPort,
   ArxivCompilerPort,
@@ -57,6 +57,7 @@ import type {
   CheckpointId,
   CheckpointStatus,
   ExperimentRole,
+  ManuscriptReviewerRole,
   ManuscriptVenueId,
   PathFingerprint,
 } from './ids.ts'
@@ -841,8 +842,52 @@ export interface ResearchLoopPorts {
 export interface ResearchLoopService {
   /** Resolved deployment settings. */
   readonly settings: ResearchLoopSettings
-  /** Typed registry of the seven bundled publication venue templates (`neurips`, `icml`, `iclr`, `acl`, `cvpr`, `ieee`, `acm`). */
-  readonly venueTemplates: Readonly<Record<ManuscriptVenueId, VenueTemplateSpec>>
+  /** Live registry view of the seven bundled publication venue templates plus any registered custom venues. */
+  readonly venueTemplates: VenueTemplateRegistryView
+
+  /**
+   * Register a custom publication or document venue template (such as `'journal-nature'`, `'patent-uspto'`,
+   * `'whitepaper'`, or `'due-diligence'`) alongside the seven built-in venues.
+   * @param template - venue template specification (`skillName` defaults to `venue-<id>`).
+   * @returns idempotent disposer removing the registered venue.
+   * @throws ResearchLoopError `RESEARCH_LOOP_INPUT_INVALID` on malformed fields or duplicate venue id.
+   */
+  registerVenue(template: VenueTemplateInput): () => void
+
+  /**
+   * Look up a built-in or registered custom venue template by id.
+   * @param venueId - venue identifier.
+   * @returns the matching venue template specification, or `undefined` when unregistered.
+   */
+  getVenue(venueId: ManuscriptVenueId): VenueTemplateSpec | undefined
+
+  /**
+   * List all currently registered venue templates (built-ins followed by custom venues).
+   * @returns registered venue specifications.
+   */
+  listVenues(): readonly VenueTemplateSpec[]
+
+  /**
+   * Register a custom manuscript reviewer role rubric (for example `'legal-compliance'` or `'system-security'`)
+   * alongside the four built-in reviewer roles.
+   * @param roleDef - reviewer role rubric specification.
+   * @returns idempotent disposer removing the registered reviewer role.
+   * @throws ResearchLoopError `RESEARCH_LOOP_INPUT_INVALID` on malformed fields or duplicate role id.
+   */
+  registerReviewerRole(roleDef: ReviewerRoleSpec): () => void
+
+  /**
+   * Look up a built-in or registered custom reviewer role rubric by role id.
+   * @param role - reviewer role identifier.
+   * @returns the matching rubric specification, or `undefined` when unregistered.
+   */
+  getReviewerRole(role: ManuscriptReviewerRole): ReviewerRoleSpec | undefined
+
+  /**
+   * List all currently registered reviewer role rubrics (built-ins followed by custom roles).
+   * @returns registered reviewer role specifications.
+   */
+  listReviewerRoles(): readonly ReviewerRoleSpec[]
 
   /**
    * Create a new campaign with its initial `frame` node and mirror it to Space when mounted.

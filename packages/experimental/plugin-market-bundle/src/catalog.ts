@@ -9,8 +9,6 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MarketBundleError } from './errors.ts'
 import {
-  STAGE2_IMAGE_NAMES,
-  STAGE2_PACK_NAMES,
   type ImagePlatform,
   type MarketEntryKind,
   type MarketPermissions,
@@ -18,12 +16,10 @@ import {
   type PackImageReference,
   type Stage2CapabilityEntry,
   type Stage2ImageMarketEntry,
-  type Stage2ImageName,
   type Stage2MarketCatalog,
   type Stage2MarketCapabilitySource,
   type Stage2MarketEntry,
   type Stage2PackMarketEntry,
-  type Stage2PackName,
 } from './types.ts'
 
 /** Strict pattern for a pinned lowercase SHA-256 content digest. */
@@ -36,9 +32,10 @@ export const PLACEHOLDER_SHA256_DIGEST = `sha256:${'0'.repeat(64)}`
 export const STAGE2_MARKET_CAPABILITY_SOURCE = 'stage2-market'
 
 const HEX64_PATTERN = /^[0-9a-f]{64}$/u
+const PACK_NAME_PATTERN = /^(?:@[a-z0-9]+(?:-[a-z0-9]+)*\/)?[a-z0-9]+(?:-[a-z0-9]+)*$/u
+const IMAGE_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
+const NPM_PACKAGE_NAME_PATTERN = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/u
 const DEFAULT_CATALOG_URL = new URL('../market/stage2-catalog.json', import.meta.url)
-const PACK_NAME_SET: ReadonlySet<string> = new Set<string>(STAGE2_PACK_NAMES)
-const IMAGE_NAME_SET: ReadonlySet<string> = new Set<string>(STAGE2_IMAGE_NAMES)
 const PLATFORM_SET: ReadonlySet<string> = new Set<ImagePlatform>(['linux/amd64', 'linux/arm64'])
 
 function invalidCatalog(path: string, reason: string, cause?: unknown): never {
@@ -147,15 +144,32 @@ function parseEvaluatorResults(value: unknown, path: string): PackEvaluatorResul
   return { suiteId, suiteVersion, mode, verdict, passed: object.passed, passRate, taskCount, passedTasks, costPerTaskUsd, thresholds }
 }
 
+function cleanRelativePath(value: unknown, path: string, allowDotPrefix: boolean): string {
+  const raw = nonEmptyString(value, path)
+  const normalized = allowDotPrefix && raw.startsWith('./') ? raw.slice(2) : raw
+  const segments = normalized.split('/')
+  if (
+    normalized.length === 0
+    || raw.startsWith('/')
+    || raw.includes('\\')
+    || raw.includes('\0')
+    || segments.some(segment => segment === '' || segment === '.' || segment === '..')
+  ) {
+    invalidCatalog(path, 'must be a clean relative file path without traversal segments')
+  }
+  return raw
+}
+
 function parsePackImage(value: unknown, path: string, expectedDigest: string): PackImageReference {
   const object = asRecord(value, path)
   const ref = nonEmptyString(object.ref, `${path}.ref`)
-  if (!ref.endsWith(`@${expectedDigest}`)) {
-    invalidCatalog(`${path}.ref`, 'must end with @<digest> matching the pack digest')
+  const expectedSuffix = `@${expectedDigest}`
+  if (!ref.endsWith(expectedSuffix) || ref.length <= expectedSuffix.length || /\s/u.test(ref)) {
+    invalidCatalog(`${path}.ref`, 'must be <repository>@<digest> matching the pack digest')
   }
-  const baseImage = object.baseImage
-  if (baseImage !== 'env-core' && baseImage !== 'env-gui') {
-    invalidCatalog(`${path}.baseImage`, 'must be "env-core" or "env-gui"')
+  const baseImage = nonEmptyString(object.baseImage, `${path}.baseImage`)
+  if (!IMAGE_NAME_PATTERN.test(baseImage)) {
+    invalidCatalog(`${path}.baseImage`, `must be a valid lowercase kebab-case image name (got "${baseImage}")`)
   }
   const baseImageDigest = assertPinnedDigest(object.baseImageDigest, `${path}.baseImageDigest`)
   return { ref, baseImage, baseImageDigest }
@@ -165,15 +179,21 @@ function parsePackEntry(value: unknown, path: string): Stage2PackMarketEntry {
   const object = asRecord(value, path)
   const id = nonEmptyString(object.id, `${path}.id`)
   const name = nonEmptyString(object.name, `${path}.name`)
-  if (!PACK_NAME_SET.has(name)) {
-    invalidCatalog(`${path}.name`, `unknown Stage 2 pack "${name}"`)
+  if (!PACK_NAME_PATTERN.test(name)) {
+    invalidCatalog(`${path}.name`, `must be a valid lowercase kebab-case or scoped pack name (got "${name}")`)
   }
   if (object.kind !== 'pack') {
     invalidCatalog(`${path}.kind`, 'must be "pack"')
   }
   const packageName = nonEmptyString(object.packageName, `${path}.packageName`)
+  if (!NPM_PACKAGE_NAME_PATTERN.test(packageName)) {
+    invalidCatalog(`${path}.packageName`, `must be a valid npm package name (got "${packageName}")`)
+  }
   const publisher = nonEmptyString(object.publisher, `${path}.publisher`)
   const version = nonEmptyString(object.version, `${path}.version`)
+  if (/\s|\0/u.test(version)) {
+    invalidCatalog(`${path}.version`, 'must not contain whitespace')
+  }
   const expectedId = `pack:${packageName}@${version}`
   if (id !== expectedId) {
     invalidCatalog(`${path}.id`, `must equal "${expectedId}"`)
@@ -181,15 +201,15 @@ function parsePackEntry(value: unknown, path: string): Stage2PackMarketEntry {
   const description = nonEmptyString(object.description, `${path}.description`)
   const digest = assertPinnedDigest(object.digest, `${path}.digest`)
   const image = parsePackImage(object.image, `${path}.image`, digest)
-  const patchPath = nonEmptyString(object.patchPath, `${path}.patchPath`)
-  const cordisPatch = nonEmptyString(object.cordisPatch, `${path}.cordisPatch`)
+  const patchPath = cleanRelativePath(object.patchPath, `${path}.patchPath`, false)
+  const cordisPatch = cleanRelativePath(object.cordisPatch, `${path}.cordisPatch`, true)
   const suiteExport = nonEmptyString(object.suiteExport, `${path}.suiteExport`)
   const skills = stringArray(object.skills, `${path}.skills`, 1)
   const permissions = parsePermissions(object.permissions, `${path}.permissions`)
   const evaluatorResults = parseEvaluatorResults(object.evaluatorResults, `${path}.evaluatorResults`)
   return {
     id,
-    name: name as Stage2PackName,
+    name,
     kind: 'pack',
     packageName,
     publisher,
@@ -210,14 +230,17 @@ function parseImageEntry(value: unknown, path: string): Stage2ImageMarketEntry {
   const object = asRecord(value, path)
   const id = nonEmptyString(object.id, `${path}.id`)
   const name = nonEmptyString(object.name, `${path}.name`)
-  if (!IMAGE_NAME_SET.has(name)) {
-    invalidCatalog(`${path}.name`, `unknown Stage 2 image "${name}"`)
+  if (!IMAGE_NAME_PATTERN.test(name)) {
+    invalidCatalog(`${path}.name`, `must be a valid lowercase kebab-case image name (got "${name}")`)
   }
   if (object.kind !== 'image') {
     invalidCatalog(`${path}.kind`, 'must be "image"')
   }
   const publisher = nonEmptyString(object.publisher, `${path}.publisher`)
   const version = nonEmptyString(object.version, `${path}.version`)
+  if (/\s|\0/u.test(version)) {
+    invalidCatalog(`${path}.version`, 'must not contain whitespace')
+  }
   const expectedId = `environment-image:${name}@${version}`
   if (id !== expectedId) {
     invalidCatalog(`${path}.id`, `must equal "${expectedId}"`)
@@ -225,8 +248,9 @@ function parseImageEntry(value: unknown, path: string): Stage2ImageMarketEntry {
   const description = nonEmptyString(object.description, `${path}.description`)
   const digest = assertPinnedDigest(object.digest, `${path}.digest`)
   const ref = nonEmptyString(object.ref, `${path}.ref`)
-  if (!ref.endsWith(`@${digest}`)) {
-    invalidCatalog(`${path}.ref`, 'must end with @<digest> matching the image digest')
+  const expectedSuffix = `@${digest}`
+  if (!ref.endsWith(expectedSuffix) || ref.length <= expectedSuffix.length || /\s/u.test(ref)) {
+    invalidCatalog(`${path}.ref`, 'must be <repository>@<digest> matching the image digest')
   }
   const recipeDigest = nonEmptyString(object.recipeDigest, `${path}.recipeDigest`)
   if (!HEX64_PATTERN.test(recipeDigest)) {
@@ -247,7 +271,7 @@ function parseImageEntry(value: unknown, path: string): Stage2ImageMarketEntry {
   const permissions = parsePermissions(object.permissions, `${path}.permissions`)
   return {
     id,
-    name: name as Stage2ImageName,
+    name,
     kind: 'image',
     publisher,
     version,
@@ -263,8 +287,8 @@ function parseImageEntry(value: unknown, path: string): Stage2ImageMarketEntry {
 }
 
 /**
- * Validate a parsed Stage 2 plugin market catalog document, verifying all nine domain pack entries, all seven
- * environment image entries, digest pinning, uniqueness, and permission invariants.
+ * Validate a parsed plugin market catalog document using structural schema rules for every pack and image entry
+ * (valid identifiers, digest pinning, uniqueness, permissions, and evaluator results).
  * @param input - raw parsed JSON object.
  * @returns the validated {@link Stage2MarketCatalog}.
  * @throws MarketBundleError `MARKET_CATALOG_INVALID` or `MARKET_DIGEST_INVALID` when any invariant fails.
@@ -283,13 +307,15 @@ export function validateStage2MarketCatalog(input: unknown): Stage2MarketCatalog
   }
   const seenIds = new Set<string>()
   const seenPackNames = new Set<string>()
+  const seenPackageNames = new Set<string>()
   const packs = root.packs.map((entry, index) => {
     const parsed = parsePackEntry(entry, `$.packs[${String(index)}]`)
-    if (seenIds.has(parsed.id) || seenPackNames.has(parsed.name)) {
+    if (seenIds.has(parsed.id) || seenPackNames.has(parsed.name) || seenPackageNames.has(parsed.packageName)) {
       invalidCatalog(`$.packs[${String(index)}]`, `duplicate pack entry "${parsed.name}"`)
     }
     seenIds.add(parsed.id)
     seenPackNames.add(parsed.name)
+    seenPackageNames.add(parsed.packageName)
     return parsed
   })
   const seenImageNames = new Set<string>()

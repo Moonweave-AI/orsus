@@ -168,7 +168,19 @@ export const CAMPAIGN_TRANSITION_OPERATORS = [
 /** One transition operator name accepted by `campaign` (`action: 'transition'`). */
 export type CampaignTransitionOperator = (typeof CAMPAIGN_TRANSITION_OPERATORS)[number]
 
-/** Supported conference and journal venue template identifiers bundled as Agent Skills. */
+/** Kebab-case identifier pattern enforced for custom registered venue, reviewer-role, and upload-target names. */
+export const CUSTOM_REGISTRY_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
+
+/**
+ * Check whether a string is a valid lowercase kebab-case registry identifier (for example `journal-nature` or `legal-compliance`).
+ * @param value - candidate identifier string.
+ * @returns `true` when `value` matches {@link CUSTOM_REGISTRY_ID_PATTERN}.
+ */
+export function isValidRegistryId(value: string): boolean {
+  return CUSTOM_REGISTRY_ID_PATTERN.test(value)
+}
+
+/** Bundled conference and journal venue template identifiers shipped with Agent Skills. */
 export const MANUSCRIPT_VENUE_IDS = [
   'neurips',
   'icml',
@@ -179,10 +191,22 @@ export const MANUSCRIPT_VENUE_IDS = [
   'acm',
 ] as const
 
-/** One bundled manuscript venue identifier. */
-export type ManuscriptVenueId = (typeof MANUSCRIPT_VENUE_IDS)[number]
+/** One of the seven bundled manuscript venue identifiers. */
+export type BuiltinManuscriptVenueId = (typeof MANUSCRIPT_VENUE_IDS)[number]
 
-/** Four independent reviewer subagent roles executed during each manuscript polish round. */
+/**
+ * Manuscript venue identifier: any of the seven bundled venues (`neurips`, `icml`, `iclr`, `acl`, `cvpr`, `ieee`, `acm`)
+ * or a registered custom venue name such as `'journal-nature'`, `'patent-uspto'`, `'whitepaper'`, or `'due-diligence'`.
+ */
+export type ManuscriptVenueId = BuiltinManuscriptVenueId | (string & {})
+
+/** Convenience alias for {@link ManuscriptVenueId}. */
+export type VenueId = ManuscriptVenueId
+
+/** Convenience alias for {@link ManuscriptVenueId}. */
+export type ManuscriptVenue = ManuscriptVenueId
+
+/** Four default reviewer subagent roles pre-registered for manuscript polish rounds. */
 export const MANUSCRIPT_REVIEWER_ROLES = [
   'novelty-positioning',
   'methodology-statistics',
@@ -190,8 +214,25 @@ export const MANUSCRIPT_REVIEWER_ROLES = [
   'prose-clarity',
 ] as const
 
-/** One manuscript reviewer subagent role. */
-export type ManuscriptReviewerRole = (typeof MANUSCRIPT_REVIEWER_ROLES)[number]
+/** One of the four default manuscript reviewer subagent roles. */
+export type BuiltinManuscriptReviewerRole = (typeof MANUSCRIPT_REVIEWER_ROLES)[number]
+
+/**
+ * Manuscript reviewer role identifier: any of the four built-in roles or a registered custom review role
+ * (for example `'legal-compliance'` or `'system-security'`).
+ */
+export type ManuscriptReviewerRole = BuiltinManuscriptReviewerRole | (string & {})
+
+/** Ordered stages executed in a manuscript polish round. */
+export const MANUSCRIPT_POLISH_STAGES = [
+  'compile',
+  'verify',
+  'visual',
+  'review',
+] as const
+
+/** One selectable stage of {@link ResearchLoopService.runManuscriptPolishLoop}. */
+export type ManuscriptPolishStage = (typeof MANUSCRIPT_POLISH_STAGES)[number]
 
 /** Structured visual defect categories detected during `render('pdf-page')` + `look` inspection. */
 export const VISUAL_DEFECT_KINDS = [
@@ -206,17 +247,26 @@ export const VISUAL_DEFECT_KINDS = [
 /** One structured visual defect category on a rendered manuscript page. */
 export type VisualDefectKind = (typeof VISUAL_DEFECT_KINDS)[number]
 
-/** Supported external publication upload targets for release packaging. */
-export type ReleaseUploadTarget = 'arxiv' | 'github' | 'huggingface' | 'openreview' | 'zenodo'
-
-/** Closed list of supported release upload targets. */
-export const RELEASE_UPLOAD_TARGETS: readonly ReleaseUploadTarget[] = [
+/** Default external publication upload targets enabled in `Config.allowedUploadTargets`. */
+export const DEFAULT_RELEASE_UPLOAD_TARGETS = [
   'arxiv',
   'github',
   'huggingface',
   'openreview',
   'zenodo',
 ] as const
+
+/** One of the five built-in external publication upload targets. */
+export type BuiltinReleaseUploadTarget = (typeof DEFAULT_RELEASE_UPLOAD_TARGETS)[number]
+
+/**
+ * External publication upload target identifier: any of the five defaults (`arxiv`, `github`, `huggingface`,
+ * `openreview`, `zenodo`) or a custom target allowlisted in `Config.allowedUploadTargets`.
+ */
+export type ReleaseUploadTarget = BuiltinReleaseUploadTarget | (string & {})
+
+/** Convenience reference list of the five default release upload targets. */
+export const RELEASE_UPLOAD_TARGETS: readonly BuiltinReleaseUploadTarget[] = DEFAULT_RELEASE_UPLOAD_TARGETS
 
 /** Hygiene violation categories reported by `scanArxivPackage`. */
 export const ARXIV_HYGIENE_VIOLATION_KINDS = [

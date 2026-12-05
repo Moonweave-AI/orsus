@@ -16,7 +16,7 @@ import {
 import type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { ResearchLoopError } from '../errors.ts'
-import { RELEASE_UPLOAD_TARGETS, type CampaignId, type CampaignNodeId, type ReleaseUploadTarget } from '../ids.ts'
+import { isValidRegistryId, type CampaignId, type CampaignNodeId, type ReleaseUploadTarget } from '../ids.ts'
 
 /** Credential source layer names representing ambient environment variables that release uploads MUST refuse. */
 const AMBIENT_CREDENTIAL_SOURCES = new Set(['env', 'project-env', 'user-env', 'ambient', 'process-env'])
@@ -426,7 +426,7 @@ export async function executeReleaseUpload(
   input: UploadReleasePackageInput,
   deps: ExecuteReleaseUploadDeps,
 ): Promise<ReleaseUploadReceipt> {
-  if (!RELEASE_UPLOAD_TARGETS.includes(input.target) || !deps.allowedTargets.includes(input.target)) {
+  if (!isValidRegistryId(input.target) || !deps.allowedTargets.includes(input.target)) {
     throw new ResearchLoopError(
       `release upload target "${input.target}" is not enabled in allowedUploadTargets`,
       'RESEARCH_LOOP_UPLOAD_TARGET_DISALLOWED',

@@ -29,9 +29,12 @@ import {
   CampaignId,
   CampaignNodeId,
   CheckpointId,
+  MANUSCRIPT_REVIEWER_ROLES,
+  MANUSCRIPT_VENUE_IDS,
   fingerprintPath,
   type CampaignNodeKind,
   type CampaignNodeStatus,
+  type ManuscriptReviewerRole,
   type ManuscriptVenueId,
   type PathFingerprint,
 } from './ids.ts'
@@ -54,11 +57,20 @@ import {
   type RunManuscriptPolishLoopResult,
 } from './manuscript/pipeline.ts'
 import {
+  REVIEWER_ROLE_SPECS,
   createSubagentReviewerPort,
+  validateReviewerRoleSpec,
   type ManuscriptReviewerPort,
   type ManuscriptSubagentStarter,
+  type ReviewerRoleSpec,
 } from './manuscript/reviewers.ts'
-import { VENUE_TEMPLATES, type VenueTemplateSpec } from './manuscript/venues.ts'
+import {
+  VENUE_TEMPLATES,
+  validateVenueTemplate,
+  type VenueTemplateInput,
+  type VenueTemplateRegistryView,
+  type VenueTemplateSpec,
+} from './manuscript/venues.ts'
 import { noopSpaceMirror } from './mirror.ts'
 import { createSubprocessArxivCompilerPort, sha256Hex } from './release/arxiv.ts'
 import { DefaultReleasePackager } from './release/packager.ts'
@@ -323,7 +335,12 @@ function defaultPageVisualJudgePort(): ManuscriptPageVisualJudgePort {
 /** Implementation backing `ctx.researchLoop`. */
 export class ResearchLoopServiceImpl implements ResearchLoopService {
   readonly settings: ResearchLoopSettings
-  readonly venueTemplates: Readonly<Record<ManuscriptVenueId, VenueTemplateSpec>> = VENUE_TEMPLATES
+  private readonly venues = new Map<string, VenueTemplateSpec>(
+    MANUSCRIPT_VENUE_IDS.map(id => [id, VENUE_TEMPLATES[id]]),
+  )
+  private readonly reviewerRoles = new Map<string, ReviewerRoleSpec>(
+    MANUSCRIPT_REVIEWER_ROLES.map(role => [role, REVIEWER_ROLE_SPECS[role]]),
+  )
   private readonly domain: CampaignDomain
   private readonly clock: Clock
   private readonly spaceMirror: SpaceMirrorPort
@@ -365,6 +382,9 @@ export class ResearchLoopServiceImpl implements ResearchLoopService {
   constructor(options: ResearchLoopServiceOptions) {
     this.domain = options.domain
     this.settings = options.settings
+    for (const customVenue of options.settings.venues) {
+      this.venues.set(customVenue.id, customVenue)
+    }
     this.clock = options.clock
     this.getEvidence = options.services?.evidence ?? (() => undefined)
     this.getHumanInbox = options.services?.humanInbox ?? (() => undefined)
@@ -410,6 +430,77 @@ export class ResearchLoopServiceImpl implements ResearchLoopService {
     this.newEdgeId = options.idMinters?.edge ?? (() => CampaignEdgeId(`edge-${randomUUID().slice(0, 8)}`))
     this.newCheckpointId = options.idMinters?.checkpoint ?? (() => CheckpointId(`chk-${randomUUID().slice(0, 8)}`))
     this.newToken = options.idMinters?.token ?? (() => randomUUID())
+  }
+
+  /** @inheritDoc */
+  get venueTemplates(): VenueTemplateRegistryView {
+    const view: Record<string, VenueTemplateSpec> = {}
+    for (const [id, spec] of this.venues) {
+      view[id] = spec
+    }
+    return view as VenueTemplateRegistryView
+  }
+
+  /** @inheritDoc */
+  registerVenue(template: VenueTemplateInput): () => void {
+    this.assertOpen()
+    const validated = validateVenueTemplate(template, 'RESEARCH_LOOP_INPUT_INVALID')
+    if (this.venues.has(validated.id)) {
+      throw new ResearchLoopError(
+        `manuscript venue "${validated.id}" is already registered`,
+        'RESEARCH_LOOP_INPUT_INVALID',
+      )
+    }
+    this.venues.set(validated.id, validated)
+    let disposed = false
+    return () => {
+      if (disposed) return
+      disposed = true
+      if (this.venues.get(validated.id) === validated) {
+        this.venues.delete(validated.id)
+      }
+    }
+  }
+
+  /** @inheritDoc */
+  getVenue(venueId: ManuscriptVenueId): VenueTemplateSpec | undefined {
+    return this.venues.get(venueId)
+  }
+
+  /** @inheritDoc */
+  listVenues(): readonly VenueTemplateSpec[] {
+    return [...this.venues.values()]
+  }
+
+  /** @inheritDoc */
+  registerReviewerRole(roleDef: ReviewerRoleSpec): () => void {
+    this.assertOpen()
+    const validated = validateReviewerRoleSpec(roleDef, 'RESEARCH_LOOP_INPUT_INVALID')
+    if (this.reviewerRoles.has(validated.role)) {
+      throw new ResearchLoopError(
+        `reviewer role "${validated.role}" is already registered`,
+        'RESEARCH_LOOP_INPUT_INVALID',
+      )
+    }
+    this.reviewerRoles.set(validated.role, validated)
+    let disposed = false
+    return () => {
+      if (disposed) return
+      disposed = true
+      if (this.reviewerRoles.get(validated.role) === validated) {
+        this.reviewerRoles.delete(validated.role)
+      }
+    }
+  }
+
+  /** @inheritDoc */
+  getReviewerRole(role: ManuscriptReviewerRole): ReviewerRoleSpec | undefined {
+    return this.reviewerRoles.get(role)
+  }
+
+  /** @inheritDoc */
+  listReviewerRoles(): readonly ReviewerRoleSpec[] {
+    return [...this.reviewerRoles.values()]
   }
 
   /**
@@ -2162,6 +2253,8 @@ export class ResearchLoopServiceImpl implements ResearchLoopService {
         reviser: this.manuscriptReviser,
         getVerifiers: this.getVerifiers,
         getEvidence: this.getEvidence,
+        resolveVenue: venueId => this.venues.get(venueId),
+        reviewerRoleSpecs: new Map(this.reviewerRoles),
         signal: this.lifetime.signal,
         recordReviewNode: async (reviewInput) => {
           const created = await this.addNode({
