@@ -50,15 +50,27 @@ export interface StackProcess {
   readonly argv: readonly string[]
 }
 
-/** Display stack of one configuration: processes in start order and the probe that shows the display accepts commands. */
+/** Processes and readiness probes in start order. */
 export interface StackPlan {
   /** Started first, together. */
   readonly first: readonly StackProcess[]
   /** Exits 0 once the display accepts clients. */
   readonly probe: readonly string[]
-  /** Started after the probe succeeds, together. */
+  /** Started after the display probe succeeds, together. */
   readonly second: readonly StackProcess[]
+  /** Probe for the X window manager, absent when the compositor is itself the window manager. */
+  readonly windowManagerProbe?: readonly string[]
+  /** Probe for the VNC server this stack starts, absent when the environment owns VNC. */
+  readonly vncProbe?: readonly string[]
 }
+
+const VNC_GREETING = String.raw`
+import re, socket, sys
+with socket.create_connection(('127.0.0.1', int(sys.argv[1]))) as conn:
+    with conn.makefile('rb') as reader:
+        if not re.fullmatch(rb'RFB [0-9]{3}\.[0-9]{3}\n', reader.read(12)):
+            raise SystemExit('invalid RFB greeting')
+`
 
 /**
  * Environment variables every desktop process and command receives.
@@ -92,6 +104,7 @@ export function desktopEnv(config: ResolvedConfig): Record<string, string> {
  */
 export function planStack(config: ResolvedConfig, shared?: Pick<SharedDisplay, 'vnc'>): StackPlan {
   const bus: StackProcess = { argv: [config.dbusCommand, '--session', `--address=unix:path=${config.runtimeDir}/bus`, '--nofork'] }
+  const vncProbe = [config.pythonCommand, '-c', VNC_GREETING, String(config.vncPort)]
   if (config.display === 'x11') {
     const vnc: StackProcess = { argv: [config.vncCommand, '-display', config.displayName, '-forever', '-shared', '-nopw', '-localhost', '-rfbport', String(config.vncPort)] }
     return {
@@ -100,12 +113,15 @@ export function planStack(config: ResolvedConfig, shared?: Pick<SharedDisplay, '
         : [bus],
       probe: [config.xdotoolCommand, 'getdisplaygeometry'],
       second: shared?.vnc === true ? [{ argv: [config.sessionCommand] }] : [{ argv: [config.sessionCommand] }, vnc],
+      windowManagerProbe: [config.xdotoolCommand, 'get_desktop'],
+      ...shared?.vnc === true ? {} : { vncProbe },
     }
   }
   return {
     first: [bus, { argv: [config.compositorCommand] }, { argv: [config.ydotooldCommand] }],
     probe: [config.grimCommand, '-'],
     second: [{ argv: [config.waylandVncCommand, '127.0.0.1', String(config.vncPort)] }],
+    vncProbe,
   }
 }
 
@@ -133,16 +149,17 @@ export class EnvironmentDesktop {
 
   /** Whether every process of the display stack is still running, and the environment's display too when the stack uses it. */
   get alive(): boolean {
-    return !this.exited && (this.shared === undefined || this.shared.owner.running(this.shared.environmentId))
+    if (this.stopping !== undefined || this.exited) return false
+    return this.shared === undefined || this.shared.owner.running(this.shared.environmentId)
   }
 
-  /** Restarts the idle timer of the environment's display when this stack uses it, so it outlives the operations on it. */
+  /** Restarts the environment display's idle timer when this stack uses it. */
   touchDisplay(): void {
     this.shared?.owner.touch(this.shared.environmentId)
   }
 
   /**
-   * Start the display stack and wait until the display accepts commands.
+   * Wait for the display, X window manager if configured, and provider-owned VNC before admitting operations.
    * @param world - execution world of the environment; closed again when startup fails.
    * @param config - resolved settings.
    * @param clock - clock owning the readiness timers.
@@ -150,7 +167,7 @@ export class EnvironmentDesktop {
    * @param signal - cancels startup.
    * @param shared - the display the environment already serves; absent when this stack starts its own.
    * @returns the ready display stack; the caller stops it exactly once.
-   * @throws ComputerEnvironmentError `COMPUTER_ENV_START` when a process exits early or the display never answers.
+   * @throws ComputerEnvironmentError `COMPUTER_ENV_START` when a process exits early or a probe times out.
    */
   static async start(
     world: BrowserWorld, config: ResolvedConfig, clock: Clock, generation: number, signal: AbortSignal,
@@ -159,7 +176,7 @@ export class EnvironmentDesktop {
     const plan = planStack(config, shared)
     const env = desktopEnv(config)
     const handles: SubprocessHandle[] = []
-    const running: { handle: SubprocessHandle; name: string; detail: string; exited: boolean }[] = []
+    const running: { name: string; detail: string; exited: boolean }[] = []
     const launchAll = (processes: readonly StackProcess[]): void => {
       for (const process of processes) {
         const handle = world.subprocess.spawn({
@@ -167,7 +184,7 @@ export class EnvironmentDesktop {
           stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
         })
         handles.push(handle)
-        const record = { handle, name: process.argv[0] as string, detail: '', exited: false }
+        const record = { name: process.argv[0] as string, detail: '', exited: false }
         running.push(record)
         handle.stderr?.on('data', (chunk: Buffer) => { record.detail = (record.detail + chunk.toString('utf8')).slice(-200) })
         handle.stdout?.resume()
@@ -175,50 +192,70 @@ export class EnvironmentDesktop {
         void handle.done.then(mark, mark)
       }
     }
-    const early = (): string | undefined => {
+    const checkRunning = (): void => {
+      signal.throwIfAborted()
       const dead = running.find(record => record.exited)
-      if (dead === undefined) return undefined
-      const detail = dead.detail.trim()
-      return `${dead.name} exited early${detail === '' ? '' : `: ${detail}`}`
+      if (dead !== undefined) {
+        throw new ComputerEnvironmentError('A desktop process exited before the desktop was ready.', 'COMPUTER_ENV_START', {
+          cause: { command: dead.name, stderr: dead.detail.trim() },
+        })
+      }
+      if (shared !== undefined && !shared.owner.running(shared.environmentId)) {
+        throw new ComputerEnvironmentError('The environment display stopped before the desktop was ready.', 'COMPUTER_ENV_START')
+      }
     }
+    const deadline = clock.now().getTime() + config.startTimeoutMs
     try {
       await runChecked(world.subprocess, world.workspace, ['mkdir', '-p', `${config.runtimeDir}/home`], {}, commandLimits(config), clock, signal)
       launchAll(plan.first)
-      await EnvironmentDesktop.awaitProbe(world, plan.probe, env, config, clock, signal, early)
+      await EnvironmentDesktop.awaitProbe(world, plan.probe, 'display', env, config, clock, signal, deadline, checkRunning)
       launchAll(plan.second)
+      if (plan.windowManagerProbe !== undefined) {
+        await EnvironmentDesktop.awaitProbe(world, plan.windowManagerProbe, 'window manager', env, config, clock, signal, deadline, checkRunning)
+      }
+      if (plan.vncProbe !== undefined) {
+        await EnvironmentDesktop.awaitProbe(world, plan.vncProbe, 'VNC server', env, config, clock, signal, deadline, checkRunning)
+      }
+      checkRunning()
       return new EnvironmentDesktop(world, config, clock, handles, generation, shared)
     } catch (error) {
       for (const handle of handles) handle.terminate()
       // Cleanup failures must not hide why the start failed.
       await Promise.allSettled(handles.map(handle => handle.waitForExit()))
       await Promise.allSettled([world.close()])
-      throw error
+      signal.throwIfAborted()
+      if (error instanceof ComputerEnvironmentError && error.code === 'COMPUTER_ENV_START') throw error
+      throw new ComputerEnvironmentError('The desktop stack could not start inside the environment.', 'COMPUTER_ENV_START', { cause: error })
     }
   }
 
   private static async awaitProbe(
-    world: BrowserWorld, probe: readonly string[], env: Readonly<Record<string, string>>, config: ResolvedConfig,
-    clock: Clock, signal: AbortSignal, early: () => string | undefined,
+    world: BrowserWorld, probe: readonly string[], service: string, env: Readonly<Record<string, string>>, config: ResolvedConfig,
+    clock: Clock, signal: AbortSignal, deadline: number, checkRunning: () => void,
   ): Promise<void> {
-    const fail = (detail: string, cause?: unknown): ComputerEnvironmentError => new ComputerEnvironmentError(
-      `The desktop did not become ready inside the environment: ${detail}`, 'COMPUTER_ENV_START', cause === undefined ? undefined : { cause },
-    )
-    const deadline = clock.now().getTime() + config.startTimeoutMs
+    const limits = commandLimits(config)
+    let cause: unknown
     for (;;) {
-      signal.throwIfAborted()
-      const exitedEarly = early()
-      if (exitedEarly !== undefined) throw fail(exitedEarly)
-      let cause: unknown
+      checkRunning()
+      const remaining = deadline - clock.now().getTime()
+      if (remaining <= 0) {
+        throw new ComputerEnvironmentError(
+          `The desktop ${service} gave no answer within ${config.startTimeoutMs} ms.`, 'COMPUTER_ENV_START', { cause },
+        )
+      }
+      let ready = false
       try {
-        const output = await runCommand(world.subprocess, world.workspace, probe, env, commandLimits(config), clock, signal)
-        if (output.exitCode === 0) return
+        const probeLimits = { ...limits, timeoutMs: Math.min(remaining, limits.timeoutMs) }
+        const output = await runCommand(world.subprocess, world.workspace, probe, env, probeLimits, clock, signal)
+        ready = output.exitCode === 0
         cause = output.stderr
       } catch (error) {
         signal.throwIfAborted()
         cause = error
       }
-      if (clock.now().getTime() >= deadline) throw fail(`no answer within ${config.startTimeoutMs} ms`, cause)
-      await sleep(clock, config.pollIntervalMs, signal)
+      checkRunning()
+      if (ready) return
+      await sleep(clock, Math.min(config.pollIntervalMs, Math.max(0, deadline - clock.now().getTime())), signal)
     }
   }
 
@@ -248,18 +285,22 @@ export class EnvironmentDesktop {
 
   /**
    * Stop every process of the display stack and release the world. Idempotent.
-   * @returns resolution once no process of this display stack remains.
+   * @returns resolution after the processes exit and the world is released.
+   * @throws ComputerEnvironmentError `COMPUTER_ENV_STOP` when process exit or world release could not be confirmed.
    */
   stop(): Promise<void> {
     return this.stopping ??= (async () => {
       for (const handle of [...this.handles].reverse()) handle.terminate()
       const grace = new AbortController()
       const timer = this.clock.setTimeout(() => { grace.abort() }, this.config.stopGraceMs)
-      try {
-        await Promise.all(this.handles.map(handle => handle.waitForExit(grace.signal)))
-      } finally {
-        this.clock.clearTimeout(timer)
-        await this.world.close()
+      const exits = await Promise.allSettled(this.handles.map(handle => handle.waitForExit(grace.signal)))
+      this.clock.clearTimeout(timer)
+      const [release] = await Promise.allSettled([this.world.close()])
+      if (exits.some(exit => exit.status === 'rejected' || !exit.value) || release.status === 'rejected') {
+        throw new ComputerEnvironmentError(
+          'Desktop teardown could not be confirmed. Ask the operator to reset the environment and desktop provider.',
+          'COMPUTER_ENV_STOP', { cause: { exits, release } },
+        )
       }
     })()
   }
@@ -275,7 +316,6 @@ interface Entry {
 /** One display stack per environment, started by the first operation and stopped after the configured idle time. */
 export class DesktopPool {
   private readonly entries = new Map<EnvironmentId, Entry>()
-  private readonly stopping = new Set<Promise<void>>()
   private readonly lifetime = new AbortController()
   private generation = 0
 
@@ -301,7 +341,8 @@ export class DesktopPool {
    * @param signal - cancels this operation.
    * @param operation - work that uses the display; it must finish before the call settles.
    * @returns the operation's result.
-   * @throws ComputerEnvironmentError `COMPUTER_ENV_CLOSED` after disposal, or the start failures of {@link EnvironmentDesktop.start}.
+   * @throws ComputerEnvironmentError when the pool is closed or the previous stack could not stop before startup.
+   * @throws ComputerEnvironmentError `COMPUTER_ENV_START` when a new desktop cannot become ready.
    */
   use<R>(
     environmentId: EnvironmentId, workspace: string, signal: AbortSignal,
@@ -335,9 +376,11 @@ export class DesktopPool {
   private async ensure(entry: Entry, environmentId: EnvironmentId, workspace: string, signal: AbortSignal): Promise<EnvironmentDesktop> {
     if (entry.desktop?.alive === true) return entry.desktop
     const dead = entry.desktop
-    entry.desktop = undefined
     // The replacement binds the same display name, runtime directory, and VNC port, so it starts only after the dead stack released them.
-    if (dead !== undefined) await this.track(dead.stop())
+    if (dead !== undefined) {
+      await dead.stop()
+      entry.desktop = undefined
+    }
     const shared = await this.shareDisplay(environmentId, signal)
     const world = await this.worlds({ environmentId, workspace, signal })
     entry.desktop = await EnvironmentDesktop.start(world, this.config, this.clock, ++this.generation, signal, shared)
@@ -356,8 +399,10 @@ export class DesktopPool {
     const desktop = entry.desktop
     entry.idle = this.clock.setTimeout(() => {
       entry.idle = undefined
-      entry.desktop = undefined
-      void this.track(desktop.stop())
+      entry.tail = desktop.stop().then(
+        () => { entry.desktop = undefined },
+        (error: unknown) => { this.warn('An environment desktop did not stop cleanly.', error) },
+      )
     }, this.config.idleStopMs)
   }
 
@@ -374,19 +419,11 @@ export class DesktopPool {
     this.lifetime.abort()
     const tails = [...this.entries.values()].map((entry) => { this.disarm(entry); return entry.tail })
     await Promise.all(tails)
-    for (const entry of this.entries.values()) {
-      if (entry.desktop !== undefined) void this.track(entry.desktop.stop())
-      entry.desktop = undefined
-    }
+    const desktops = [...this.entries.values()].flatMap(entry => entry.desktop === undefined ? [] : [entry.desktop])
     this.entries.clear()
-    await Promise.all([...this.stopping])
-  }
-
-  private track(operation: Promise<void>): Promise<void> {
-    const tracked = operation
-      .catch((error: unknown) => { this.warn('An environment desktop did not stop cleanly.', error) })
-      .finally(() => { this.stopping.delete(tracked) })
-    this.stopping.add(tracked)
-    return tracked
+    const stopped = await Promise.allSettled(desktops.map(desktop => desktop.stop()))
+    for (const result of stopped) {
+      if (result.status === 'rejected') this.warn('An environment desktop did not stop cleanly.', result.reason)
+    }
   }
 }

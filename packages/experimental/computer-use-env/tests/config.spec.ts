@@ -4,6 +4,11 @@ import { Config, resolveConfig } from '../src/config.ts'
 import { desktopEnv, planStack } from '../src/desktop.ts'
 
 describe('resolveConfig', () => {
+  it('defaults to the interpreter that provides gi in env-gui and allows an explicit override', () => {
+    expect(resolveConfig(Config({})).pythonCommand).toBe('/usr/bin/python3')
+    expect(resolveConfig(Config({ pythonCommand: '/opt/python-with-gi' })).pythonCommand).toBe('/opt/python-with-gi')
+  })
+
   it('defaults to an X display driven by xdotool', () => {
     const config = resolveConfig(Config({}))
     expect(config).toMatchObject({ display: 'x11', displayName: ':99', inputBackend: 'xdotool', width: 1280, height: 800, idleStopMs: 600_000 })

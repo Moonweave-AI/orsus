@@ -23,11 +23,11 @@ export interface Config {
   inputBackend?: 'xdotool' | 'ydotool' | undefined
   /** Milliseconds without a desktop operation after which the display stack stops; the next operation starts it again. */
   idleStopMs: number
-  /** Milliseconds the display stack may take to accept its first command. */
+  /** Milliseconds for the display, window manager, and provider-owned VNC server to become ready. */
   startTimeoutMs: number
   /** Milliseconds between readiness probes. */
   pollIntervalMs: number
-  /** Milliseconds a process may take to exit after termination before it is abandoned. */
+  /** Milliseconds allowed to confirm process exit after requesting termination. */
   stopGraceMs: number
   /** Milliseconds one command (capture, input, accessibility read) may run. */
   commandTimeoutMs: number
@@ -106,7 +106,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   ydotoolCommand: command('ydotool'),
   ydotooldCommand: command('ydotoold'),
   launchCommand: command('gtk-launch'),
-  pythonCommand: command('python3'),
+  pythonCommand: command('/usr/bin/python3'),
 })
 
 /** Settings after resolution: the input backend is always known. */

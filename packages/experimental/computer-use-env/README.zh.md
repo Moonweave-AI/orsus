@@ -44,13 +44,13 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-**延迟启动，空闲停止。** 在绑定到该环境的智能体发出第一次 `cua` 调用之前，什么都不运行。该调用租用环境，在其连接上挂载远程辅助程序子进程运行时，启动会话总线和显示服务器，探测到显示器应答后启动桌面会话和 VNC 服务器（`x11vnc -localhost`，或在 `127.0.0.1` 上的 `wayvnc`）。当 `idleStopMs` 内没有操作运行时，所有进程按相反顺序停止并释放租约；下一次调用启动新一代。应用句柄带有代数（`app:<generation>:<pid>`），因此停止前的句柄会以 `STALE_APP` 失败，模型需要重新选择应用。已经退出的进程会在下一次调用时被发现并替换。
+**延迟启动，空闲停止。** 第一次 `cua` 调用租用环境，并通过远程辅助程序启动显示栈。启动过程等待显示器就绪、已配置的 X 窗口管理器就绪，并等待提供方启动的 VNC 服务器发送协议问候。进程提前退出或就绪探测超时时，调用返回 `COMPUTER_ENV_START`。连续 `idleStopMs` 未运行操作后，提供方停止显示栈并释放租约，再由下一次调用重新启动。无法确认清理完成时，下一次调用返回 `COMPUTER_ENV_STOP`。每次启动产生新的代数，因此此前的应用句柄会返回 `STALE_APP`。
 
-**每个环境一个显示器，每个环境一个队列。** 绑定到同一环境的智能体共享一个桌面，其操作逐个运行。每个智能体保留自己的应用名称、可访问性快照和截图坐标映射。重新绑定智能体（`environment/changed`）会清除它们。
+**每个环境一个显示器，每个环境一个队列。** 绑定到同一环境的智能体共享一个桌面，其操作逐个运行。
 
-**每个显示器名称只有一个 X 服务器。** 镜像声明了按需服务（`env-gui`：`display`、`vnc`、`browser`）的环境通过 `ctx.environments.ensureGui()` 拥有 X 显示器。桌面在 X 显示器上启动其栈之前先调用 `ensureGui()`：无论哪个使用者先到，环境都会启动显示器（或报告已在运行的显示器），桌面再附着到它。随后桌面只启动会话总线和桌面会话，只有环境未提供 `vnc` 服务时才启动 `x11vnc`。操作在运行前后调用 `touchGui()`，使环境的空闲计时器不会在操作运行期间停掉显示器。环境服务停止（空闲或某个服务退出）会使该栈被视为已终止，下一次调用先释放旧栈再启动新一代。桌面自身的空闲停止不停止环境的显示器，由环境自己的计时器处理。没有按需服务的镜像（`ENVIRONMENT_GUI_UNAVAILABLE`）和所有 Wayland 桌面使用桌面自己的显示栈，此时 `width`、`height` 和 `vncPort` 生效；`displayName` 必须与镜像的显示器一致，附着才能工作。
+**每个显示器名称只有一个 X 服务器。** 声明按需服务的环境（如 `env-gui` 的 `display`、`vnc` 和 `browser`）通过 `ctx.environments.ensureGui()` 管理 X 显示器。提供方附着到此显示器，并启动会话总线和桌面会话。只有环境未提供 `vnc` 服务时，提供方才启动 `x11vnc`。环境和提供方分别计时。`cua` 操作在运行前后刷新环境的空闲计时器。环境停止服务后，下一次调用会先释放旧栈再启动新栈。没有按需服务的镜像和 Wayland 部署使用提供方自己的显示栈，此时 `width`、`height` 和 `vncPort` 生效。附着到环境的 X 服务器时，`displayName` 必须与镜像中的显示名一致。每个智能体保留自己的应用名称、可访问性快照和截图坐标映射。重新绑定智能体会清除它们。
 
-**观察。** 可访问性树来自使用 AT-SPI 的 Python 程序（`python3-gi`、`gir1.2-atspi-2.0`），它输出一行 JSON；元素索引遵循访问顺序，且只与其 `snapshotId` 一起有效。窗口和边界来自 `xdotool search`、`getwindowgeometry` 和 `getwindowname`；Wayland 桌面报告一个全屏窗口。截图是 ImageMagick `import`（X）或 `grim`（Wayland）输出的 PNG；宿主机通过附件存储接收它们，并用模型路由的 `imageRequestTarget()` 缩放，与 macOS 提供方完全一致，截图像素通过共享坐标映射回到窗口点。
+**观察。** 提供方读取 AT-SPI 可访问性树。在 X 上按窗口读取时，应用、标题和屏幕边界必须唯一匹配一个顶层对象。Wayland 报告一个全屏窗口，当应用只有一个可见的顶层可访问性对象时才允许按窗口读取。匹配缺失或不唯一时返回 `STALE_WINDOW`。每个快照将元素索引绑定到观察时的 AT-SPI 对象。使用已有索引执行操作时，提供方在观察范围内查找同一对象，对象标识已失效时返回 `STALE_SNAPSHOT`。X 使用 ImageMagick `import` 截图，Wayland 使用 `grim`。宿主机将 PNG 存入附件存储，应用 `imageRequestTarget()` 后再将截图像素映射回窗口坐标。
 
 **输入。** 指针和键盘输入在 X 上是 `xdotool` 命令行，在 Wayland 上是 `ydotool` 命令行。`setValue` 和 `performSecondaryAction` 改为调用 AT-SPI。没有命令被插入 shell。每个命令受 `commandTimeoutMs` 和 `maxOutputBytes` 限制。
 
@@ -89,7 +89,7 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - **只有一个提供方位置。** `ctx.computerUse` 只接受一个提供方；部署不能同时挂载本包和 macOS 提供方。
-- **需要桌面镜像。** 环境镜像必须包含配置中命名的显示、会话、VNC、AT-SPI、输入和截图程序。会话及其应用以位于 `runtimeDir/home` 下的 `HOME` 与 XDG 目录运行，因为 Docker 根文件系统只读。`env-gui` 镜像把不含 AT-SPI 绑定的 uv 托管 `python3` 放在 `PATH` 最前，需在那里把 `pythonCommand` 设为 `/usr/bin/python3`。
+- **需要桌面镜像。** 环境镜像必须包含配置指定的程序。`pythonCommand` 默认为 `/usr/bin/python3`，该解释器在 `env-gui` 中提供 AT-SPI 绑定。使用其他镜像时，可将它指向提供 `gi` 和 `Atspi` 类型库的解释器。Docker 根文件系统只读时，会话及其应用使用 `runtimeDir/home` 下的 `HOME` 和 XDG 目录。
 - **重启会丢失窗口。** 空闲停止会结束桌面会话和所有打开的应用；模型应先把工作保存到文件。
 - **Wayland 的能力更小。** `ydotool` 只支持 `src/input.ts` 中列出的键名，窗口激活不可用，窗口列表就是整个输出。
 - **没有 `selectText`、HTML 粘贴或 `fn` 修饰键。** 它们返回 `UNSUPPORTED`。

@@ -6,7 +6,7 @@ import type { Clock } from '@moonweaveai/dsh-util-time'
 import { NativeError } from '@moonweaveai/dsh-cua/native-client'
 import type { CuaOperation } from '@moonweaveai/dsh-cua/api'
 import { sleep } from '@moonweaveai/dsh-experimental-browser-use-env/src/chromium.ts'
-import { AppsReply, OkReply, TreeReply, ATSPI_SOURCE, renderTree, type Element } from './atspi.ts'
+import { AppsReply, ElementReply, TreeReply, ATSPI_SOURCE, renderTree, type Element } from './atspi.ts'
 import type { ResolvedConfig } from './config.ts'
 import type { EnvironmentDesktop } from './desktop.ts'
 import { ComputerEnvironmentError } from './errors.ts'
@@ -30,8 +30,12 @@ type WindowInfo = {
 
 interface Snapshot {
   readonly pid: number
+  readonly windowId: number | undefined
+  readonly root: string
   readonly elements: readonly Element[]
 }
+
+type AccessibilityScope = { title: string; bounds: readonly number[] } | { singleWindow: true } | null
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
@@ -123,7 +127,11 @@ export class AgentOperations {
 
   private async python(run: Run, args: readonly string[]): Promise<unknown> {
     const output = await run.desktop.execChecked([this.config.pythonCommand, '-c', ATSPI_SOURCE, ...args], run.signal)
-    return JSON.parse(output.stdout.toString('utf8'))
+    try {
+      return JSON.parse(output.stdout.toString('utf8'))
+    } catch (error) {
+      throw new NativeError('NATIVE_PROTOCOL', 'The desktop accessibility service returned an invalid reply', { cause: error })
+    }
   }
 
   private async apps(run: Run): Promise<{ pid: number; name: string }[]> {
@@ -178,7 +186,7 @@ export class AgentOperations {
       const bounds = await this.geometry(run, windowId)
       if (bounds.width <= 0 || bounds.height <= 0) continue
       const title = await run.desktop.exec([tool, 'getwindowname', String(windowId)], run.signal)
-      windows.push({ windowId, pid, appName, title: title.stdout.toString('utf8').trim(), bounds, isOnScreen: true, onCurrentSpace: true })
+      windows.push({ windowId, pid, appName, title: title.stdout.toString('utf8').replace(/\n$/u, ''), bounds, isOnScreen: true, onCurrentSpace: true })
     }
     return windows
   }
@@ -197,15 +205,17 @@ export class AgentOperations {
 
   private async state(run: Run, handle: string, windowId: number | undefined, details: boolean): Promise<JsonValue> {
     const pid = this.pid(run, handle)
-    const tree = TreeReply.parse(await this.python(run, ['tree', String(pid), String(this.config.maxElements), String(this.config.maxDepth)]))
     const windows = await this.windows(run, pid)
-    if (windowId !== undefined && !windows.some(window => window.windowId === windowId)) {
-      throw new NativeError('STALE_WINDOW', 'The window no longer exists; list windows again')
+    const scope = this.scopeOf(windows, windowId)
+    const tree = TreeReply.parse(await this.python(run, ['tree', ...this.treeArgs(pid, scope)]))
+    if (tree.status === 'stale-scope') {
+      if (windowId === undefined) throw new NativeError('STALE_APP', 'The application is no longer available; select it again with getApp')
+      throw new NativeError('STALE_WINDOW', 'The accessibility tree could not be matched to this window; list windows again')
     }
     const active = this.config.display === 'x11' ? await run.desktop.exec([this.config.xdotoolCommand, 'getactivewindow'], run.signal) : undefined
     const focused = Number(active?.stdout.toString('utf8').trim() ?? windows[0]?.windowId)
     const snapshotId = `snapshot-${++this.sequence}`
-    this.snapshots.set(snapshotId, { pid, elements: tree.elements })
+    this.snapshots.set(snapshotId, { pid, windowId, root: tree.elements[0].reference, elements: tree.elements })
     return {
       appHandle: handle, pid, windowId: windowId ?? null,
       focusedWindowId: windows.some(window => window.windowId === focused) ? focused : null,
@@ -213,12 +223,40 @@ export class AgentOperations {
     }
   }
 
-  private element(run: Run, handle: string, snapshotId: string, index: number): Element {
+  private scopeOf(windows: readonly WindowInfo[], windowId: number | undefined): AccessibilityScope {
+    if (windowId === undefined) return null
+    const target = windows.find(window => window.windowId === windowId)
+    if (target === undefined) throw new NativeError('STALE_WINDOW', 'The window no longer exists; list windows again')
+    if (this.config.display === 'wayland') return { singleWindow: true }
+    const { title, bounds: { x, y, width, height } } = target
+    if (title === '') throw new NativeError('STALE_WINDOW', 'The window has no accessible title match; list windows again')
+    if (windows.some(window => window !== target && window.title === title && window.bounds.x === x && window.bounds.y === y
+      && window.bounds.width === width && window.bounds.height === height)) {
+      throw new NativeError('STALE_WINDOW', 'Several windows match the same title and bounds; distinguish the windows and read state again')
+    }
+    return { title, bounds: [x, y, width, height] }
+  }
+
+  private treeArgs(pid: number, scope: AccessibilityScope): string[] {
+    return [String(pid), String(this.config.maxElements), String(this.config.maxDepth), JSON.stringify(scope)]
+  }
+
+  private async element(
+    run: Run, handle: string, snapshotId: string, index: number,
+    command: 'inspect' | 'set-value' | 'do-action', args: readonly string[],
+  ): Promise<Extract<ReturnType<typeof ElementReply.parse>, { status: 'element' | 'action' }>> {
     const pid = this.pid(run, handle)
     const snapshot = this.snapshots.get(snapshotId)
-    const element = snapshot?.pid === pid ? snapshot.elements[index] : undefined
-    if (element === undefined) throw new NativeError('STALE_SNAPSHOT', 'Read fresh application state before using element indices')
-    return element
+    const element = snapshot?.elements.find(candidate => candidate.index === index)
+    const stale = (): NativeError => new NativeError('STALE_SNAPSHOT', 'Read fresh application state before using element indices')
+    if (snapshot?.pid !== pid || element === undefined) throw stale()
+    if (command === 'inspect') this.center(element)
+    const windows = snapshot.windowId === undefined ? [] : await this.windows(run, pid)
+    const scope = this.scopeOf(windows, snapshot.windowId)
+    const argv = [command, ...this.treeArgs(pid, scope), snapshot.root, element.reference, ...args]
+    const reply = ElementReply.parse(await this.python(run, argv))
+    if (reply.status === 'stale-element' || reply.status === 'stale-scope') throw stale()
+    return reply
   }
 
   private center(element: Element): readonly [number, number] {
@@ -233,7 +271,9 @@ export class AgentOperations {
     native: Record<string, JsonValue>,
   ): Promise<readonly [number, number]> {
     if (params.elementIndex !== undefined) {
-      return this.center(this.element(run, params.appHandle, params.snapshotId as string, params.elementIndex))
+      const reply = await this.element(run, params.appHandle, params.snapshotId as string, params.elementIndex, 'inspect', [])
+      if (reply.status !== 'element') throw new NativeError('NATIVE_PROTOCOL', 'The desktop accessibility service did not return element geometry')
+      return this.center(reply.element)
     }
     this.pid(run, params.appHandle)
     const [x, y] = await this.origin(run, native.windowId as number)
@@ -282,10 +322,8 @@ export class AgentOperations {
   }
 
   private async edit(run: Run, handle: string, snapshotId: string, index: number, command: 'set-value' | 'do-action', argument: string): Promise<JsonValue> {
-    const element = this.element(run, handle, snapshotId, index)
-    const { maxElements, maxDepth } = this.config
-    const args = [command, String(this.pid(run, handle)), String(maxElements), String(maxDepth), String(element.index), argument]
-    const reply = OkReply.parse(await this.python(run, args))
+    const reply = await this.element(run, handle, snapshotId, index, command, [argument])
+    if (reply.status !== 'action') throw new NativeError('NATIVE_PROTOCOL', 'The desktop accessibility service did not return the action outcome')
     if (!reply.ok) throw new NativeError('ACTION_REFUSED', `The element refused ${command === 'set-value' ? 'the new value' : `the action "${argument}"`}`)
     return { dispatched: true, verified: false }
   }

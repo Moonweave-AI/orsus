@@ -107,7 +107,12 @@ describe('computer-use-env plugin', () => {
         const world = fakeWorld('/work')
         world.respond = (argv) => {
           if (argv[0] === 'import') return { stdout: pngHeader(800, 600) }
-          if (argv[0] === 'python3') return { stdout: JSON.stringify(argv[3] === 'apps' ? { apps: [{ pid: 4, name: 'Files' }] } : { elements: [], truncated: false }) }
+          if (argv[0] === '/usr/bin/python3' && argv[3] === 'apps') return { stdout: JSON.stringify({ apps: [{ pid: 4, name: 'Files' }] }) }
+          if (argv[0] === '/usr/bin/python3' && argv[3] === 'tree') {
+            return { stdout: JSON.stringify({ status: 'tree', truncated: false, elements: [{
+              index: 0, depth: 0, reference: ':1.4:/app', role: 'application', name: 'Files', text: null, states: [], actions: [], bounds: null,
+            }] }) }
+          }
           if (argv[0] === 'xdotool' && argv[1] === 'getwindowgeometry') return { stdout: 'X=0\nY=0\nWIDTH=800\nHEIGHT=600\n' }
           return {}
         }
@@ -170,6 +175,14 @@ describe('computer-use-env plugin', () => {
     expect(worlds[0]?.commands()[0]).toBe('mkdir -p /tmp/cantilune-desktop/home')
   })
 
+  it('observes applications with the env-gui system interpreter using the default config', async () => {
+    await mount()
+    const agent = agentOf('alice')
+    expect(await execute(agent, { method: 'listApps', params: {} })).toEqual([{ pid: 4, name: 'Files' }])
+    const { appHandle } = await execute(agent, { method: 'getApp', params: { selector: 'Files' } }) as { appHandle: string }
+    expect(await execute(agent, { method: 'getState', params: { appHandle } })).toMatchObject({ tree: '[0] application "Files"' })
+  })
+
   it('attaches to the environment display when its image serves one and keeps it awake', async () => {
     gui = 'running'
     await mount()
@@ -215,16 +228,16 @@ describe('computer-use-env plugin', () => {
     expect(() => parseRequest({ method: 'getApp', params: {} })).toThrow()
   })
 
-  it('forgets application handles when the Agent changes environment', async () => {
+  it('forgets accessibility snapshots when the Agent changes environment', async () => {
     await mount()
     const agent = agentOf('alice')
     const app = await execute(agent, { method: 'getApp', params: { selector: 'Files' } }) as { appHandle: string }
     expect(app.appHandle).toBe('app:1:4')
     ctx.emit('environment/changed', sid('nobody'), { reason: 'command', previous: undefined as never })
     await execute(agent, { method: 'listWindows', params: { appHandle: app.appHandle } })
+    const prior = await execute(agent, { method: 'getState', params: { appHandle: app.appHandle } }) as { snapshotId: string }
     ctx.emit('environment/changed', agent.id, { reason: 'command', previous: undefined as never })
-    await execute(agent, { method: 'getState', params: { appHandle: app.appHandle } }).then(() => {}, () => {})
-    await expect(execute(agent, { method: 'click', params: { appHandle: app.appHandle, snapshotId: 'snapshot-1', elementIndex: 0 } })).rejects.toMatchObject({ code: 'STALE_SNAPSHOT' })
+    await expect(execute(agent, { method: 'click', params: { appHandle: app.appHandle, snapshotId: prior.snapshotId, elementIndex: 0 } })).rejects.toMatchObject({ code: 'STALE_SNAPSHOT' })
   })
 
   it('returns screenshots resized for the model with an attachment', async () => {
