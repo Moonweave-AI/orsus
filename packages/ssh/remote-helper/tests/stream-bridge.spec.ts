@@ -13,14 +13,20 @@ describe('parseBridgeArguments', () => {
     expect(parseBridgeArguments([])).toBeUndefined()
   })
 
-  it('returns the socket path of a bridge invocation', () => {
-    expect(parseBridgeArguments([STREAM_BRIDGE_COMMAND, '/run/h-1/s1'])).toBe('/run/h-1/s1')
+  it('returns the socket path of a bridge invocation, with the linger when given', () => {
+    expect(parseBridgeArguments([STREAM_BRIDGE_COMMAND, '/run/h-1/s1'])).toEqual({ path: '/run/h-1/s1', lingerMs: undefined })
+    expect(parseBridgeArguments([STREAM_BRIDGE_COMMAND, '/run/h-1/s1', '2500'])).toEqual({ path: '/run/h-1/s1', lingerMs: 2500 })
   })
 
   it.each([
     [['other']],
     [[STREAM_BRIDGE_COMMAND]],
-    [[STREAM_BRIDGE_COMMAND, '/a/b', 'extra']],
+    [[STREAM_BRIDGE_COMMAND, '/a/b', '5', 'extra']],
+    [[STREAM_BRIDGE_COMMAND, '/a/b', '0']],
+    [[STREAM_BRIDGE_COMMAND, '/a/b', '-1']],
+    [[STREAM_BRIDGE_COMMAND, '/a/b', '1.5']],
+    [[STREAM_BRIDGE_COMMAND, '/a/b', 'soon']],
+    [[STREAM_BRIDGE_COMMAND, '/a/b', '2147483648']],
     [[STREAM_BRIDGE_COMMAND, 'relative/s1']],
     [[STREAM_BRIDGE_COMMAND, '/a/../s1']],
     [[STREAM_BRIDGE_COMMAND, '/a/./s1']],
@@ -78,6 +84,35 @@ describe.skipIf(process.platform === 'win32')('runStreamBridge', () => {
     await done
     expect(received()).toBe('\u0000\nÿa!')
     expect(output.writableEnded).toBe(false)
+  })
+
+  it('finishes when the socket peer ends it, without waiting for the input to end', async () => {
+    const path = join(await directory(), 's')
+    await listen(path, (socket) => { socket.end('last words') })
+    const input = new PassThrough()
+    const output = new PassThrough()
+    const received = collect(output)
+    await runStreamBridge(path, { input, output, signal: new AbortController().signal })
+    expect(received()).toBe('last words')
+    expect(input.readableEnded).toBe(false)
+  })
+
+  it('destroys a socket whose peer ignores the end after the linger', async () => {
+    const path = join(await directory(), 's')
+    const closed = Promise.withResolvers<undefined>()
+    const ended: string[] = []
+    await listen(path, (socket) => {
+      socket.resume()
+      socket.once('end', () => { ended.push('end') })
+      socket.once('close', () => { closed.resolve(undefined) })
+    })
+    const input = new PassThrough()
+    const done = runStreamBridge(path, { input, output: new PassThrough(), signal: new AbortController().signal, lingerMs: 30 })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    input.end()
+    // The peer saw the end but never answered it; the linger gives up on it.
+    await expect.poll(() => ended).toEqual(['end'])
+    await done
   })
 
   it('ends the socket when the input closes without ending', async () => {

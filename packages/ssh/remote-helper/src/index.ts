@@ -71,7 +71,7 @@ export {
   parseBridgeArguments,
   runStreamBridge,
 } from './stream-bridge.ts'
-export type { StreamBridgeIo } from './stream-bridge.ts'
+export type { StreamBridgeIo, StreamBridgeRequest } from './stream-bridge.ts'
 export type {
   HelperChannel,
   HelperTransport,
