@@ -22,13 +22,13 @@ A later item with the same key replaces the earlier one under memory's rule that
 
 ## Trust and confirmation
 
-Stated items need a `human` actor. Inferred routines stay `untrusted`, never replace a confirmed routine, and are refused when their category or text falls in a sensitive subject. Confirmation stores a `verified` copy that supersedes the inferred fact and records the confirming principal. It is refused for an `agent` or `tool` actor and for any call made inside an agent turn. The service emits `user-model/confirmed` after the copy is durable.
+Stated items need a `human` actor outside any agent turn, like confirmations. Inferred routines stay `untrusted`, never replace a confirmed routine, and are refused when their category or text falls in a sensitive subject. Confirmation stores a `verified` copy that supersedes the inferred fact and records the confirming principal. It is refused for an `agent` or `tool` actor and for any call made inside an agent turn. The service emits `user-model/confirmed` after the copy is durable.
 
 <a id="boundary-query"></a>
 
 ## Boundary query
 
-`checkBoundaries(resident, { topic?, at? })` returns the boundaries an interruption would cross. A topics boundary matches a topic equal to its own or a `/`-separated child, ignoring case. An hours boundary holds windows in a stated IANA time zone; a window whose start is later than its end crosses midnight and belongs to the day it starts. `text` adds free text in which a topics boundary also matches a topic named as a whole word or phrase. The plugin also registers a context source with the intervention service, which reports each crossed boundary at `boundaryCost` for notifications to the owner and answers from a mirror of each resident's boundaries that the service keeps current. An unparseable stored item raises `USER_MODEL_CORRUPT` instead of reading as absent.
+`checkBoundaries(resident, { topic?, text?, at? })` returns the boundaries an interruption would cross. A topics boundary matches a topic equal to its own or a `/`-separated child, ignoring case. An hours boundary holds windows in a stated IANA time zone; a window whose start is later than its end crosses midnight and belongs to the day it starts. `text` adds free text in which a topics boundary also matches a topic named as a whole word or phrase. The plugin also registers a context source with the intervention service, which reports each crossed boundary at a fixed cost of 1 for notifications to the owner, so one crossed boundary always holds a message back for the digest, and answers from a mirror of each resident's boundaries that the service keeps current. An unparseable stored item raises `USER_MODEL_CORRUPT` instead of reading as absent.
 
 <a id="injected-context"></a>
 
@@ -61,8 +61,8 @@ The `ctx.userModel` service.
  * Store a preference the owner stated, replacing the earlier item with the same key.
  * @param request - resident, key, value, human actor, and the Session event.
  * @returns the stored item, `verified`.
- * @throws {UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor; `USER_MODEL_INVALID_REQUEST` for a malformed
- * key, an empty or over-long value, or an invalid date.
+ * @throws {UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor or a call inside an agent turn;
+ * `USER_MODEL_INVALID_REQUEST` for a malformed key, an empty or over-long value, or an invalid date.
  */
 setPreference(request: PreferenceRequest): Promise<PreferenceItem>
 
@@ -70,8 +70,8 @@ setPreference(request: PreferenceRequest): Promise<PreferenceItem>
  * Store a boundary the owner stated, replacing the earlier item with the same key.
  * @param request - resident, key, rule, human actor, and the Session event.
  * @returns the stored item, `verified`.
- * @throws {UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor; `USER_MODEL_INVALID_REQUEST` for a malformed
- * key, topic, window, or time zone.
+ * @throws {UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor or a call inside an agent turn;
+ * `USER_MODEL_INVALID_REQUEST` for a malformed key, topic, window, or time zone.
  */
 setBoundary(request: BoundaryRequest): Promise<BoundaryItem>
 
@@ -90,7 +90,7 @@ inferRoutine(request: RoutineRequest): Promise<RoutineItem>
  * @param request - resident, item, human actor, optional confirmation event.
  * @returns the verified item; an already verified item is returned unchanged.
  * @throws {UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor or a call inside an agent turn;
- * `USER_MODEL_NOT_FOUND` for a missing item.
+ * `USER_MODEL_NOT_FOUND` for a missing item; `USER_MODEL_INVALID_REQUEST` for an item with a scheduled end.
  */
 confirm(request: ConfirmRequest): Promise<UserModelItem>
 
@@ -112,7 +112,8 @@ retract(request: RetractRequest): Promise<void>
 list(resident: ResidentId, query?: UserModelQuery): Promise<readonly UserModelItem[]>
 
 /**
- * Test whether an interruption crosses a boundary. The intervention policy calls this through the optional `userModel` service.
+ * Test whether an interruption crosses a boundary. The intervention source the plugin registers answers the policy from
+ * a mirror of the same boundaries, not through this method.
  * @param resident - whose boundaries.
  * @param query - topic and/or instant of the interruption.
  * @returns every crossed boundary; empty when none is crossed.

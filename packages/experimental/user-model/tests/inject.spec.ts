@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import type { Agent } from '@moonweaveai/dsh-agent'
+import { CompactionId, compactCheckpointSource } from '@moonweaveai/dsh-compaction'
 import { alice, human, setup, source, teardown } from './harness.ts'
 
 afterEach(teardown)
@@ -70,6 +71,29 @@ describe('personalization context', () => {
     expect((await model.inject(agent, { resident: alice, stage: 'planning' })).injected).toBe(true)
     await runTurn(agent)
     expect(loggedContext(agent)).toHaveLength(2)
+  })
+
+  it('queues the same text again after a compaction summarized the log', async () => {
+    const { model, agent } = await setup()
+    await model.setPreference({ resident: alice, key: 'tone', value: 'brief', statedBy: human, source })
+    const first = await model.inject(agent, { resident: alice, stage: 'planning' })
+    await runTurn(agent)
+    const injected = agent.session.snapshotEvents().find(event => event.type === 'user/message' && event.data.source.kind === 'user_model')
+    if (injected === undefined) throw new Error('the injected message is logged')
+    const compactionId = CompactionId('user-model-checkpoint')
+    const summary = [{ type: 'text' as const, text: 'Earlier context.' }]
+    agent.session.append('compaction/start', { compactionId, turn: null })
+    agent.session.append('compaction/summary', {
+      compactionId, summary, shadowedRange: { start: injected.seq, end: injected.seq }, shadowedSeqs: [injected.seq],
+      shadowedTokenCount: 1, provider: 'mock', model: 'mock',
+    })
+    agent.session.append('user/message', createUserMessage({ content: summary, source: compactCheckpointSource(compactionId) }), {
+      surfaceOp: { op: 'replace', startSeq: injected.seq, endSeq: injected.seq }, sourceEventSeqs: [injected.seq],
+    })
+    agent.session.append('compaction/end', { compactionId, turn: null })
+    const again = await model.inject(agent, { resident: alice, stage: 'planning' })
+    expect(again).toMatchObject({ injected: true, text: first.text })
+    expect((await model.inject(agent, { resident: alice, stage: 'planning' })).injected).toBe(false)
   })
 
   it('rejects an invalid stage', async () => {

@@ -32,6 +32,7 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/dsh-util-time": "workspace:*",
+    "@moonweaveai/dsh-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
@@ -49,6 +50,7 @@
     "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-agent-loop": "workspace:*",
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-compaction": "workspace:*",
     "@moonweaveai/dsh-experimental-intervention": "workspace:*",
     "@moonweaveai/dsh-experimental-memory": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",

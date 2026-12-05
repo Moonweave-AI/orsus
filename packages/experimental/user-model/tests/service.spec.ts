@@ -207,3 +207,103 @@ describe('boundary queries', () => {
     expect(await model.checkBoundaries(alice, {})).toHaveLength(1)
   })
 })
+
+describe('stated items inside an agent turn', () => {
+  it('refuses a forged human actor for a preference and a boundary and writes no fact', async () => {
+    const { model, ctx, agent, memory } = await setup()
+    await ctx.agents.withInitiator(agent, async () => {
+      await expect(model.setPreference({ resident: alice, key: 'routine-run', value: 'injected text', statedBy: human, source }))
+        .rejects.toMatchObject({ code: 'USER_MODEL_HUMAN_ONLY' })
+      await expect(model.setBoundary({ resident: alice, key: 'night', rule: nightRule, statedBy: human, source }))
+        .rejects.toMatchObject({ code: 'USER_MODEL_HUMAN_ONLY' })
+    })
+    expect(memory.rows.size).toBe(0)
+    await expect(model.setPreference({ resident: alice, key: 'routine-run', value: 'owner text', statedBy: human, source }))
+      .resolves.toMatchObject({ trust: 'verified' })
+  })
+})
+
+describe('restating an item', () => {
+  const routine = { resident: alice, key: 'wake', category: 'sleep', origin: 'calendar', description: 'Wakes at 07:00', source } as const
+
+  it('keeps one current item when the same statement is stored again', async () => {
+    const { model, memory } = await setup()
+    const first = await model.setPreference({ resident: alice, key: 'language', value: 'Chinese', statedBy: human, source })
+    const again = await model.setPreference({ resident: alice, key: 'language', value: 'Chinese', statedBy: human, source })
+    const boundary = await model.setBoundary({ resident: alice, key: 'night', rule: nightRule, statedBy: human, source })
+    const boundaryAgain = await model.setBoundary({ resident: alice, key: 'night', rule: nightRule, statedBy: human, source })
+    const inferred = await model.inferRoutine(routine)
+    const inferredAgain = await model.inferRoutine(routine)
+    expect([again.id, boundaryAgain.id, inferredAgain.id]).toEqual([first.id, boundary.id, inferred.id])
+    expect(await model.list(alice)).toHaveLength(3)
+    expect(memory.rows.size).toBe(3)
+  })
+
+  it('retracting the one item removes the statement', async () => {
+    const { model } = await setup()
+    await model.setPreference({ resident: alice, key: 'language', value: 'Chinese', statedBy: human, source })
+    const again = await model.setPreference({ resident: alice, key: 'language', value: 'Chinese', statedBy: human, source })
+    await model.retract({ resident: alice, item: again.id, actor: human, reason: 'changed' })
+    expect(await model.list(alice)).toEqual([])
+  })
+})
+
+describe('stored boundary records', () => {
+  const write = (memory: Awaited<ReturnType<typeof setup>>['memory'], record: object) => memory.remember({
+    resident: alice, statement: JSON.stringify({ scope: 'user-model', key: 'k', kind: 'boundary', ...record }), entities: ['user-model'],
+    entity: 'user-model/boundary', predicate: 'k', validFrom: NOW, source, trust: 'verified',
+  })
+
+  it.each([
+    ['an unknown time zone', { rule: { kind: 'hours', timeZone: 'Mars/Base', windows: [{ start: '10:00', end: '11:00' }] } }],
+    ['a malformed clock time', { rule: { kind: 'hours', timeZone: 'UTC', windows: [{ start: '25:00', end: '11:00' }] } }],
+    ['an empty day list', { rule: { kind: 'hours', timeZone: 'UTC', windows: [{ days: [], start: '10:00', end: '11:00' }] } }],
+    ['no topics', { rule: { kind: 'topics', topics: [] } }],
+    ['a newer record version', { v: 2, rule: { kind: 'topics', topics: ['x'] } }],
+  ])('refuse %s as corrupt instead of failing in a query', async (_label, record) => {
+    const { model, memory } = await setup()
+    await write(memory, record)
+    await expect(model.checkBoundaries(alice, { at: NOW })).rejects.toMatchObject({ code: 'USER_MODEL_CORRUPT' })
+  })
+
+  it('read a record stored without a version and write the version on new records', async () => {
+    const { model, memory } = await setup()
+    await write(memory, { rule: { kind: 'topics', topics: ['x'] } })
+    expect(await model.checkBoundaries(alice, { topic: 'x' })).toHaveLength(1)
+    await model.setPreference({ resident: alice, key: 'tone', value: 'brief', statedBy: human, source })
+    const stored = [...memory.rows.values()].map(row => JSON.parse(row.fact.statement) as { v?: number })
+    expect(stored.map(record => record.v)).toEqual([undefined, 1])
+  })
+})
+
+describe('confirmation guards', () => {
+  it('rejects an item with a scheduled end as a typed error and changes nothing', async () => {
+    const { model, memory } = await setup()
+    const id = await memory.remember({
+      resident: alice, statement: JSON.stringify({ scope: 'user-model', kind: 'preference', key: 'tone', value: 'brief' }), entities: ['user-model'],
+      entity: 'user-model/preference', predicate: 'tone', validFrom: NOW, source, trust: 'untrusted',
+    })
+    await memory.invalidate(id, new Date(NOW.getTime() + 86_400_000), 'scheduled end', { kind: 'human', principal: 'owner' })
+    await expect(model.confirm({ resident: alice, item: id, actor: human })).rejects.toMatchObject({ code: 'USER_MODEL_INVALID_REQUEST' })
+    expect(memory.rows.size).toBe(1)
+  })
+
+  it('stays confirmed and announced when the boundary reread fails after the write', async () => {
+    const { model, memory, ctx } = await setup()
+    const lost: unknown[] = []
+    ctx.on('user-model/confirmed', (_resident, item) => { lost.push(item.key) })
+    const inferred = await model.inferRoutine({ resident: alice, key: 'wake', category: 'sleep', origin: 'calendar', description: 'Wakes at 07:00', source })
+    const original = memory.listCurrent.bind(memory)
+    let reads = 0
+    vi.spyOn(memory, 'listCurrent').mockImplementation(async (...args) => {
+      reads += 1
+      if (reads > 1) throw new Error('disk gone')
+      return original(...args)
+    })
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+    const item = await model.confirm({ resident: alice, item: inferred.id, actor: human })
+    expect(item.trust).toBe('verified')
+    expect(lost).toEqual(['wake'])
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('could not be reread'), expect.any(Error))
+  })
+})

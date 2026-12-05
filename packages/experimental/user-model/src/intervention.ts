@@ -11,11 +11,15 @@ import type { ResidentId } from '@moonweaveai/dsh-experimental-memory'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import type { UserModelServiceImpl } from './service.ts'
 
+/**
+ * Cost of each crossed boundary. The policy delivers a message only when its score `value * urgency * confidence - cost`
+ * exceeds a threshold of at least 0, and that product is at most 1, so one crossed boundary always holds the message
+ * back for the digest. A boundary is a veto, not a tunable weight.
+ */
+export const BOUNDARY_COST = 1
+
 /** Settings of the intervention source. */
-export interface InterventionSourceSettings {
-  /** Cost in `[0, 1]` that each crossed boundary adds to an interruption. */
-  readonly boundaryCost: number
-  /** Seconds between rereads of every resident's boundaries from memory. */
+export interface InterventionSourceSettings {  /** Seconds between rereads of every resident's boundaries from memory. */
   readonly refreshSeconds: number
 }
 
@@ -23,15 +27,14 @@ export interface InterventionSourceSettings {
  * Build the context source: a notification for the owner crosses a boundary when its agenda class or its text names a
  * topics boundary's topic, or when now falls inside an hours boundary. Notifications for another member cross none.
  * @param model - the service whose mirror answers.
- * @param cost - cost of each crossed boundary.
  * @returns the source for `ctx.intervention.registerContext`.
  */
-export function createBoundarySource(model: Pick<UserModelServiceImpl, 'boundariesNow'>, cost: number): HumanContextSource {
+export function createBoundarySource(model: Pick<UserModelServiceImpl, 'boundariesNow'>): HumanContextSource {
   return {
     boundaries: (_human, request) => {
       if (request.audience !== 'owner') return []
       const query = { text: `${request.title}\n${request.body}`, ...request.agendaClass === undefined ? {} : { topic: request.agendaClass } }
-      return model.boundariesNow(request.resident, query).map(match => ({ reason: `${match.key}: ${match.reason ?? match.matched}`, cost }))
+      return model.boundariesNow(request.resident, query).map(match => ({ reason: `${match.key}: ${match.reason ?? match.matched}`, cost: BOUNDARY_COST }))
     },
   }
 }
@@ -40,11 +43,12 @@ export function createBoundarySource(model: Pick<UserModelServiceImpl, 'boundari
  * Keep the mirror loaded and current, and register the source while the intervention service is present. Every
  * resident's boundaries load before the first notification can read them; later changes of the resident list and a
  * periodic reread cover residents added and boundaries edited outside the service. A resident whose boundaries fail
- * to load stays unloaded, so the policy refuses its notifications instead of ignoring boundaries.
+ * to load, or to reload after an earlier load, is unloaded, so the policy refuses its notifications instead of ignoring
+ * boundaries or answering from stale ones.
  * @param ctx - plugin context.
  * @param model - the service.
  * @param clock - timer source for the periodic reread.
- * @param settings - cost and reread period.
+ * @param settings - reread period.
  */
 export function mountInterventionSource(
   ctx: Context, model: UserModelServiceImpl, clock: Clock, settings: InterventionSourceSettings,
@@ -64,7 +68,7 @@ export function mountInterventionSource(
       const timer = clock.setInterval(() => { void reload() }, settings.refreshSeconds * 1000)
       yield () => { clock.clearInterval(timer) }
       yield scope.residents.onChange(reload)
-      yield scope.intervention.registerContext(createBoundarySource(model, settings.boundaryCost))
+      yield scope.intervention.registerContext(createBoundarySource(model))
       void reload()
     }, 'user-model.intervention-source')
   })

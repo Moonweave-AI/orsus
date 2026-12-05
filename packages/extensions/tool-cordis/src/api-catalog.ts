@@ -11319,14 +11319,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Store a preference the owner stated, replacing the earlier item with the same key.',
         parameters: [{ name: 'request', description: 'resident, key, value, human actor, and the Session event.' }],
         returns: 'the stored item, `verified`.',
-        throws: ['{UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor; `USER_MODEL_INVALID_REQUEST` for a malformed key, an empty or over-long value, or an invalid date.'],
+        throws: ['{UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor or a call inside an agent turn; `USER_MODEL_INVALID_REQUEST` for a malformed key, an empty or over-long value, or an invalid date.'],
       },
       {
         signature: 'setBoundary(request: BoundaryRequest): Promise<BoundaryItem>',
         description: 'Store a boundary the owner stated, replacing the earlier item with the same key.',
         parameters: [{ name: 'request', description: 'resident, key, rule, human actor, and the Session event.' }],
         returns: 'the stored item, `verified`.',
-        throws: ['{UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor; `USER_MODEL_INVALID_REQUEST` for a malformed key, topic, window, or time zone.'],
+        throws: ['{UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor or a call inside an agent turn; `USER_MODEL_INVALID_REQUEST` for a malformed key, topic, window, or time zone.'],
       },
       {
         signature: 'inferRoutine(request: RoutineRequest): Promise<RoutineItem>',
@@ -11340,7 +11340,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Raise an unconfirmed item to `verified` as a logged human action.',
         parameters: [{ name: 'request', description: 'resident, item, human actor, optional confirmation event.' }],
         returns: 'the verified item; an already verified item is returned unchanged.',
-        throws: ['{UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor or a call inside an agent turn; `USER_MODEL_NOT_FOUND` for a missing item.'],
+        throws: ['{UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor or a call inside an agent turn; `USER_MODEL_NOT_FOUND` for a missing item; `USER_MODEL_INVALID_REQUEST` for an item with a scheduled end.'],
       },
       {
         signature: 'retract(request: RetractRequest): Promise<void>',
@@ -11358,7 +11358,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'checkBoundaries(resident: ResidentId, query: BoundaryQuery): Promise<readonly BoundaryMatch[]>',
-        description: 'Test whether an interruption crosses a boundary. The intervention policy calls this through the optional `userModel` service.',
+        description: 'Test whether an interruption crosses a boundary. The intervention source the plugin registers answers the policy from a mirror of the same boundaries, not through this method.',
         parameters: [{ name: 'resident', description: 'whose boundaries.' }, { name: 'query', description: 'topic and/or instant of the interruption.' }],
         returns: 'every crossed boundary; empty when none is crossed.',
         throws: ['{UserModelError} `USER_MODEL_INVALID_REQUEST` for an invalid date or a blank topic; `USER_MODEL_CORRUPT` when a stored boundary does not parse, because an unreadable boundary must not read as absent.'],
@@ -16513,7 +16513,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'InjectTarget',
-    declaration: 'export type InjectTarget = Pick<Agent, \'inject\'>;',
+    declaration: 'export type InjectTarget = Pick<Agent, \'inject\' | \'session\'>;',
   },
   {
     name: 'InputTrust',

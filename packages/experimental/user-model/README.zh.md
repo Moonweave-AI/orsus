@@ -32,18 +32,17 @@ kind: "package-reference"
 | `maxTextChars` | `400` | 偏好值、作息描述和边界原因的最大长度 |
 | `pageSize` | `100` | 扫描常驻智能体时每页读取的事实数 |
 | `sensitiveTerms` | 凭据、健康、财务、身份、信仰 | 阻止推断作息的整词或短语，忽略大小写匹配 |
-| `boundaryCost` | `0.5` | 介入策略中每个被越过的边界增加的 `[0, 1]` 范围内的成本 |
 | `boundaryRefreshSeconds` | `60` | 为介入策略重新读取所有常驻智能体边界的间隔秒数 |
 
 | 方法 | 用途 |
 |---|---|
-| `setPreference(request)` | 保存由人声明的偏好，`verified`；之后同键条目会替换它 |
-| `setBoundary(request)` | 保存由人声明的话题或时段边界，`verified` |
+| `setPreference(request)` | 保存由人在智能体回合之外声明的偏好，`verified`；之后同键且值不同的条目会替换它，再次声明相同值则保留现有条目 |
+| `setBoundary(request)` | 保存由人在智能体回合之外声明的话题或时段边界，`verified` |
 | `inferRoutine(request)` | 保存由 `calendar` 或 `activity` 推断的作息，`untrusted`，类别固定 |
 | `confirm(request)` | 以仅限人类、可记录的操作把未确认条目升为 `verified` |
 | `retract(request)` | 撤回条目；人可撤回任何条目，智能体只能撤回自己常驻智能体的未确认条目 |
 | `list(resident, { kind? })` | 当前条目，按类别再按键排序，包含未确认的作息 |
-| `checkBoundaries(resident, { topic?, at? })` | 关于 `topic`、发生在 `at` 的打扰会越过的边界 |
+| `checkBoundaries(resident, { topic?, text?, at? })` | 关于 `topic` 或提到 `text`、发生在 `at` 的打扰会越过的边界 |
 | `inject(agent, { resident, stage })` | 用 `agent.inject()` 把已验证条目作为可记录的消息入队 |
 
 ### 供介入策略使用的边界查询
@@ -52,17 +51,17 @@ kind: "package-reference"
 
 ### 介入策略
 
-当 `ctx.intervention` 和 `ctx.residents` 存在时，插件用 `registerContext` 注册一个上下文来源。对发给所有者的通知，它按通知的议程类别、标题和正文中提到的话题，以及当前时间所处的时段，报告每个被越过的边界，成本均为 `boundaryCost`。发给其他成员的通知不越过任何边界。策略同步读取来源，所以来源从每个常驻智能体边界的镜像回答：镜像在启动时加载，在常驻智能体变化时和每隔 `boundaryRefreshSeconds` 重新加载，并在通过本服务的每次写入后刷新。镜像未加载的常驻智能体会让策略拒绝其通知，而不是忽略边界。来源不回答 `quietHours`，因为边界窗口自带时区。
+当 `ctx.intervention` 和 `ctx.residents` 存在时，插件用 `registerContext` 注册一个上下文来源。对发给所有者的通知，它按通知的议程类别、标题和正文中提到的话题，以及当前时间所处的时段，报告每个被越过的边界，成本固定为 1。策略只有在 `value * urgency * confidence` 减去各项成本后的得分超过不小于 0 的阈值时才立即送达，而该乘积至多为 1，所以越过一个边界总会让消息进入摘要或被丢弃；该成本不可配置。发给其他成员的通知不越过任何边界。策略同步读取来源，所以来源从每个常驻智能体边界的镜像回答：镜像在启动时加载，在常驻智能体变化时和每隔 `boundaryRefreshSeconds` 重新加载，并在通过本服务的每次写入后刷新。镜像未加载或最近一次重新读取失败的常驻智能体会让策略拒绝其通知，而不是忽略边界或使用过期边界回答。来源不回答 `quietHours`，因为边界窗口自带时区。
 
 ### 信任与同意
 
 | 条目 | 写入者 | 信任 |
 |---|---|---|
-| 偏好、边界 | `human` 行为者，并引用所有者声明它的 Session 事件 | `verified` |
+| 偏好、边界 | 智能体回合之外的 `human` 行为者，并引用所有者声明它的 Session 事件 | `verified` |
 | 作息 | 推断，并引用推断所依据的 Session 事件 | 确认前为 `untrusted` |
-| 已确认作息 | 智能体回合之外的 `human` 行为者 | `verified`，带 `confirmedBy` |
+| 已确认作息 | 智能体回合之外的 `human` 行为者 | `verified`；通过 `confirm` 确认时带 `confirmedBy`，通过记忆视图验证的作息没有 |
 
-`confirm` 保存取代推断事实的已验证副本，给出 `confirmation` 时引用该 Session 事件，并发出 `user-model/confirmed`。它拒绝 `agent` 或 `tool` 行为者、空白主体，以及 `ctx.agents.currentInitiator()` 已设置时的任何调用，因此工具调用不能冒充所有者。推断的作息不会替换同键的已确认作息；两者都保持当前，记忆会报告冲突。
+`setPreference`、`setBoundary`、`confirm` 以及 `retract` 的人类分支都拒绝 `agent` 或 `tool` 行为者、空白主体，以及 `ctx.agents.currentInitiator()` 已设置时的任何调用，因此工具调用或扩展不能冒充所有者，智能体回合内也写不进任何声明条目。`confirm` 还会拒绝带有计划结束时间的条目（`USER_MODEL_INVALID_REQUEST`）。它保存取代推断事实的已验证副本，给出 `confirmation` 时引用该 Session 事件，并发出 `user-model/confirmed`。推断的作息不会替换同键的已确认作息；两者都保持当前，记忆会报告冲突。
 
 作息有封闭的类别列表（`sleep`、`work`、`commute`、`exercise`、`meals`、`social`、`errands`、`travel`、`leisure`、`other`）。凭据、健康、财务和其他敏感主题没有类别，键或描述含有 `sensitiveTerms` 条目时会以 `USER_MODEL_SENSITIVE` 拒绝。所有者仍然可以自己声明这类偏好。
 
@@ -74,7 +73,7 @@ kind: "package-reference"
 | `USER_MODEL_HUMAN_ONLY` | 操作需要智能体回合之外的人 |
 | `USER_MODEL_SENSITIVE` | 推断的作息含有绝不推断的词 |
 | `USER_MODEL_NOT_FOUND` | 条目不存在、属于其他常驻智能体或已不是当前 |
-| `USER_MODEL_CORRUPT` | 作用域内某个当前事实无法解析；在更正前 `list`、`checkBoundaries` 和 `inject` 都会拒绝 |
+| `USER_MODEL_CORRUPT` | 作用域内某个当前事实无法解析、含有无法生效的边界规则（未知时区、格式错误的 `HH:MM`、空 `days`、没有话题）或记录版本更新；在更正前 `list`、`checkBoundaries` 和 `inject` 都会拒绝 |
 
 -----
 
@@ -84,9 +83,9 @@ kind: "package-reference"
 <details>
 <summary>维护者详情——点击展开</summary>
 
-每个条目是一条记忆事实。其 `entity` 为 `user-model/<kind>`，`predicate` 为条目键，`entities` 列表包含 `user-model` 作用域，陈述是每次读取都会校验的 JSON 记录。因此按键替换使用记忆自己的规则：新事实只有在信任不低于旧事实时才会关闭旧事实。服务通过 `listCurrent` 读取常驻智能体的事实，所以一次调用要扫描该常驻智能体的全部当前事实。无法解析的事实会使读取失败而不是被跳过，因为被跳过的边界会放行打扰。
+每个条目是一条记忆事实。其 `entity` 为 `user-model/<kind>`，`predicate` 为条目键，`entities` 列表包含 `user-model` 作用域，陈述是每次读取都会校验的 JSON 记录。因此按键替换使用记忆自己的规则：新事实只有在陈述不同且信任不低于旧事实时才会关闭旧事实。服务自身在同一信任级别再次保存相同陈述时保留现有条目。陈述带有记录版本 `v`（缺省为 1）；其他版本的记录为 `USER_MODEL_CORRUPT`，所以以后改动字段需要带版本名的后继读取器。服务通过 `listCurrent` 读取常驻智能体的事实，所以一次调用要扫描该常驻智能体的全部当前事实。无法解析的事实会使读取失败而不是被跳过，因为被跳过的边界会放行打扰。
 
-`inject` 的消息是来源为 `{ kind: 'user_model', stage, items }` 的 `user/message`。文本只由已验证条目构成，所有者写的值以 JSON 字符串给出。服务按智能体记住上一次文本，文本未变时不再入队。
+`inject` 的消息是来源为 `{ kind: 'user_model', stage, items }` 的 `user/message`。文本只由已验证条目构成，所有者写的值以 JSON 字符串给出。服务按智能体记住上一次文本，文本未变且 Session 日志此后没有压缩摘要或裁剪时不再入队；发生过压缩后会再次入队。送达前被丢弃的消息不会被检测到。
 
 | 文件 | 作用 |
 |---|---|

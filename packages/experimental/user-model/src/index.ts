@@ -56,8 +56,6 @@ export interface Config {
   pageSize: number
   /** Words or phrases that block an inferred routine, matched whole and ignoring case. */
   sensitiveTerms: string[]
-  /** Cost in `[0, 1]` that each crossed boundary adds when the intervention policy weighs a notification. */
-  boundaryCost: number
   /** Seconds between rereads of every resident's boundaries for the intervention policy. */
   boundaryRefreshSeconds: number
 }
@@ -78,7 +76,6 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxTextChars: z.number().step(1).min(1).default(400),
   pageSize: z.number().step(1).min(1).default(100),
   sensitiveTerms: z.array(z.string().min(1)).default(DEFAULT_SENSITIVE_TERMS),
-  boundaryCost: z.number().min(0).max(1).default(0.5),
   boundaryRefreshSeconds: z.number().step(1).min(1).default(60),
 })
 
@@ -121,6 +118,9 @@ function start(ctx: Context, config: Config, options: UserModelPluginOptions): v
     memory: ctx.memory,
     clock: options.clock,
     inAgentTurn: () => ctx.get('agents')?.currentInitiator() !== undefined,
+    onMirrorLost: (resident, error) => {
+      ctx.logger.warn(`user-model: the boundaries of resident '${resident}' could not be reread after a write; interventions for it are refused until they can.`, error)
+    },
     onConfirmed: (resident, item, principal) => {
       ctx.logger.info(`user-model: ${principal} confirmed ${item.kind} '${item.key}' of resident '${resident}'.`)
       ctx.emit('user-model/confirmed', resident, item, principal)
@@ -133,5 +133,5 @@ function start(ctx: Context, config: Config, options: UserModelPluginOptions): v
   ctx.effect(function* () {
     yield ctx.provide('userModel', service)
   }, 'user-model.service')
-  mountInterventionSource(ctx, service, options.clock, { boundaryCost: config.boundaryCost, refreshSeconds: config.boundaryRefreshSeconds })
+  mountInterventionSource(ctx, service, options.clock, { refreshSeconds: config.boundaryRefreshSeconds })
 }

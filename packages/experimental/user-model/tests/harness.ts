@@ -5,7 +5,7 @@ import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import AgentLoop from '@moonweaveai/dsh-agent-loop'
 import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
-import { FactId, ResidentId, isCurrentAt, isTrustAtLeast, type MemorySource, type MemoryWrite } from '@moonweaveai/dsh-experimental-memory'
+import { FactId, ResidentId, conflictPart, isCurrentAt, isTrustAtLeast, type MemorySource, type MemoryWrite } from '@moonweaveai/dsh-experimental-memory'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { InMemoryMemory } from '../../memory/tests/in-memory-memory.ts'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
@@ -17,7 +17,10 @@ export const NOW = new Date('2026-12-04T12:00:00.000Z')
 export const human: UserModelActor = { kind: 'human', principal: 'owner' }
 export const source: MemorySource = { session: SessionId('owner-chat'), seq: 3 }
 
-/** In-memory provider on the fake clock that applies the Service Definition's conflict rule on write. */
+/**
+ * In-memory provider on the fake clock that applies the Service Definition's conflict rule on write: a current fact is
+ * closed only by a write that states something else.
+ */
 class ConflictRuleMemory extends InMemoryMemory {
   constructor(ctx: Context) {
     super(ctx, () => new Date())
@@ -28,7 +31,8 @@ class ConflictRuleMemory extends InMemoryMemory {
     if (write.entity !== undefined && write.predicate !== undefined) {
       for (const [id, row] of this.rows) {
         const same = row.resident === write.resident && row.fact.entity === write.entity && row.fact.predicate === write.predicate
-        if (same && id !== write.supersedes && isCurrentAt(row.fact, now) && isTrustAtLeast(write.trust, row.fact.trust)) {
+        const states = conflictPart(row.fact.statement) !== conflictPart(write.statement)
+        if (same && states && id !== write.supersedes && isCurrentAt(row.fact, now) && isTrustAtLeast(write.trust, row.fact.trust)) {
           await this.invalidate(id, write.validFrom, 'superseded', { kind: 'system', job: 'supersession' })
         }
       }

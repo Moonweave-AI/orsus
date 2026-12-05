@@ -3825,8 +3825,6 @@ export interface Config {
   pageSize: number
   /** Words or phrases that block an inferred routine, matched whole and ignoring case. */
   sensitiveTerms: string[]
-  /** Cost in `[0, 1]` that each crossed boundary adds when the intervention policy weighs a notification. */
-  boundaryCost: number
   /** Seconds between rereads of every resident's boundaries for the intervention policy. */
   boundaryRefreshSeconds: number
 }

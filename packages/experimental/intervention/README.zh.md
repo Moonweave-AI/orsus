@@ -107,7 +107,7 @@ Host 与其他插件用 `ctx.intervention.registerContext` 添加关于用户的
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **用户模型尚未构建。** 用户模型服务（S4-2）尚不存在，因此没有边界进入策略。本包通过 `registerContext` 消费它，该服务将调用其 `boundaries` 方法，本包自身不注册任何来源。
+- **边界只来自用户模型。** 本包自身不注册任何边界来源。加载 `@moonweaveai/dsh-experimental-user-model` 后，所有者声明的边界通过 `registerContext` 以成本 1 进入策略，总会让消息留到摘要；未加载时策略看不到任何边界。
 - **没有自带专注或在线来源。** 日历专注时段来自邮件与日历连接器（S5-6），在线状态来自客户端；在它们注册来源之前，策略看不到专注时段，在线状态为 `unknown`，渠道路由按离开处理。
 - **尚无界面发送评价。** `feedback` 是服务方法；没有收件箱动作或客户端组件调用它，因此阈值停留在 `baseThreshold`，直到有调用方出现。
 - **心跳不命名其议程类别。** 除非 Host 注册类别解析器，通知使用类别 `other`，按类别学习此时才开始。
