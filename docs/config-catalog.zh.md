@@ -1316,7 +1316,7 @@ export type Config = BrowserMcpConfig
 ## `@moonweaveai/dsh-experimental-browser-use-env`
 
 - `inject`: `agents` · `environments` · `environmentBindings` · `remoteHelper`
-- `source`: [`packages/experimental/browser-use-env/src/config.ts:6`](../packages/experimental/browser-use-env/src/config.ts)
+- `source`: [`packages/experimental/browser-use-env/src/config.ts:8`](../packages/experimental/browser-use-env/src/config.ts)
 
 ```ts config-catalog
 /** Deployment configuration of the environment browser runtime. */
@@ -1327,7 +1327,7 @@ export interface Config {
   relayCommand: string
   /** Persistent Chromium profile directory inside the environment; it must be writable by the environment user. */
   profileDir: string
-  /** Chromium managed-policy directory inside the environment; the image fills it, and the runtime only reads it. */
+  /** Managed policy directory of the Chromium distribution in env-gui. */
   policyDir: string
   /** File name of the profile policy the image carries inside `policyDir`. */
   policyFileName: string
@@ -5268,7 +5268,7 @@ export interface LspLocalServerConfig {
 ## `@moonweaveai/dsh-mcp-client`
 
 - `inject`: `tools`
-- `source`: [`packages/mcp/mcp-client/src/index.ts:183`](../packages/mcp/mcp-client/src/index.ts)
+- `source`: [`packages/mcp/mcp-client/src/index.ts:184`](../packages/mcp/mcp-client/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for one stdio or Streamable HTTP MCP server. */

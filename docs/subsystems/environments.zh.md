@@ -639,7 +639,8 @@ onStart(listener: (takeover: TakeoverRecord) => void): () => void
  * @param viewId - attached stream allowed to submit human input, when started from a view.
  * @returns the new takeover.
  * @throws EnvironmentViewError `VIEW_NOT_BOUND` or `VIEW_UNSUPPORTED` when the Agent has no isolated environment,
- *   `VIEW_TAKEOVER_ACTIVE` when a takeover is already in progress, `VIEW_CLOSED` while the plugin stops, and `VIEW_LOG_FAILED` if the start could not be logged.
+ *   `VIEW_TAKEOVER_ACTIVE` when a takeover is already in progress, `VIEW_CLOSED` while the plugin stops,
+ *   and `VIEW_LOG_FAILED` if the start could not be logged.
  */
 start(agent: Agent, surface: ViewSurface, viewId?: ViewId): TakeoverRecord
 
