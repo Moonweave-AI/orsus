@@ -35,7 +35,14 @@ export interface BrowserVersion {
 
 const MAX_DIAGNOSTIC_CHARS = 200
 
-async function sleep(clock: Clock, ms: number, signal: AbortSignal): Promise<void> {
+/**
+ * Wait on a clock.
+ * @param clock - clock owning the timer.
+ * @param ms - milliseconds to wait.
+ * @param signal - cancels the wait.
+ * @returns resolution after the wait; rejects with the signal's reason when cancelled, including when it is already cancelled.
+ */
+export async function sleep(clock: Clock, ms: number, signal: AbortSignal): Promise<void> {
   signal.throwIfAborted()
   return new Promise((resolve, reject) => {
     const timer = clock.setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve() }, ms)
