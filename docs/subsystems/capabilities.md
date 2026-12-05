@@ -41,6 +41,12 @@ A source is `{ name, read(signal) }`. `registerSource(source)` returns its dispo
 
 `find({ text, kind, limit })` scores each entry as `ranking.relevance` times relevance, plus `ranking.evaluator` times the verdict, plus `ranking.trust` times the weight of the publisher's trust level. A query token scores 1 as a word of the name, 0.8 inside the name, 0.5 in the description or cost notes, and 0.4 in the publisher name; relevance is the mean over distinct tokens, and an entry matching no token is dropped. The verdict is the pass rate of a passing run, the negative shortfall of a failing run, and 0 without a run. Scores are rounded to nine decimals; equal scores order by ascending id.
 
+## Tools and install
+
+`capability_find(query, kind?)` returns at most `find.maxResults` ranked entries with the fields of the entry table, the publisher's trust level, and the score; it changes nothing. `capability_request(entry, scope?, reason)` installs one entry and is a sensitive `capability-install` action: a `tools/pre-execute` listener plans the request, denies an impossible one with a typed failure, and otherwise asks through the approval service with the exact diff (kind, name, version, publisher, agent, preset, environment, scope, reason, permissions, network domains, credentials, content pin, cost notes, each change). An approval answerer decides a foreground request; the autonomy plugin turns a resident's request into a human-inbox continuation; with neither, the request is denied before anything is installed.
+
+`ctx.capabilityInstalls` holds the installers, one per entry kind. `plan` resolves entry and scope and refuses an unknown entry, a `deployment` scope without `install.allowDeploymentScope`, and a kind without an installer. `install` requires the recorded approval of the call, rechecks the entry digest against the approved plan, runs the installer under `install.timeoutSeconds`, appends the `capability/installed` Session event (entry, kind, name, version, digest, publisher, scope, preset, environment, package, installed version, approval id, approver, reason), and appends a `capability-install` record to the human-inbox audit stream. The `plugin` installer puts the package in the profile through `ctx.pluginManager` (disabled for the `agent` scope) and mounts its rows as the `capabilities` layer of the requesting Agent's preset overlay, which emits `tools/change`; the Agent sees the tools at its next step. A denial, rejection, cancellation, failed install, or timeout leaves the profile and the tool set unchanged.
+
 ## Errors
 
 Failures raise `CapabilityError` (subclass of `HarnessError`). Messages and reports contain no Host path and no credential value.
@@ -55,6 +61,12 @@ Failures raise `CapabilityError` (subclass of `HarnessError`). Messages and repo
 | `CAPABILITY_SOURCE_INCOMPLETE` | The source could not list everything it holds. |
 | `CAPABILITY_SOURCE_FAILED` | The source raised a failure without a code. |
 | `CAPABILITY_CLOSED` | The catalog is disposed. |
+| `CAPABILITY_SCOPE_DENIED` | The request names the `deployment` scope without `install.allowDeploymentScope`. |
+| `CAPABILITY_INSTALL_UNSUPPORTED` | No installer is registered for the entry's kind. |
+| `CAPABILITY_APPROVAL_REQUIRED` | The install step ran without an approval recorded for the call. |
+| `CAPABILITY_DIGEST_MISMATCH` | The entry's digest or the installed package version differs from what was approved. |
+| `CAPABILITY_ALREADY_INSTALLED` | The capability is already available to the Agent. |
+| `CAPABILITY_INSTALL_FAILED` | The install did not complete, timed out, or could not be mounted; nothing changed. |
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -116,4 +128,44 @@ require(id: CapabilityEntryId): CapabilityEntry
 ```
 
 Source: [`packages/experimental/capability-catalog/src/types.ts`](../../packages/experimental/capability-catalog/src/types.ts)
+
+<a id="ctxcapabilityinstalls--capabilityinstallservice"></a>
+
+### `ctx.capabilityInstalls` — `CapabilityInstallService`
+
+Service mounted on `ctx.capabilityInstalls`.
+
+```ts cordis-catalog
+/**
+ * Register the installer of one kind.
+ * @param installer - installer to add.
+ * @returns the disposer that removes it.
+ * @throws Error when an installer of that kind is registered.
+ */
+registerInstaller(installer: CapabilityInstaller): () => void
+
+/**
+ * Resolve a request into the exact change a person approves, without changing anything.
+ * @param request - entry id, scope, the requesting Agent, and the model's reason.
+ * @returns the plan.
+ * @throws CapabilityError `CAPABILITY_NOT_FOUND`, `CAPABILITY_SCOPE_DENIED`, or `CAPABILITY_INSTALL_UNSUPPORTED`.
+ */
+plan(request: PlanRequest): InstallPlan
+
+/**
+ * Install an approved plan and log `capability/installed` to the requesting Agent's Session.
+ * @param plan - the plan that was approved.
+ * @param agent - the requesting Agent.
+ * @param approval - the recorded approval of this call; absent fails closed.
+ * @param signal - cancellation of the call.
+ * @returns the logged record.
+ * @throws CapabilityError `CAPABILITY_APPROVAL_REQUIRED`, `CAPABILITY_NOT_FOUND`, `CAPABILITY_DIGEST_MISMATCH`,
+ *   `CAPABILITY_ALREADY_INSTALLED`, or `CAPABILITY_INSTALL_FAILED`; the tool set is unchanged after each.
+ */
+install(plan: InstallPlan, agent: Agent, approval: InstallApproval | undefined, signal: AbortSignal): Promise<CapabilityInstalledData>
+```
+
+Types: [Agent](core.md)
+
+Source: [`packages/experimental/capability-catalog/src/install-types.ts`](../../packages/experimental/capability-catalog/src/install-types.ts)
 <!-- END GENERATED cordis-surface -->

@@ -47,6 +47,9 @@ importers:
       '@moonweaveai/dsh-experimental-browser-use-stagehand-native':
         specifier: workspace:*
         version: link:packages/experimental/browser-use-stagehand-native
+      '@moonweaveai/dsh-experimental-capability-catalog':
+        specifier: workspace:*
+        version: link:packages/experimental/capability-catalog
       '@moonweaveai/dsh-experimental-claude-code-mods':
         specifier: workspace:*
         version: link:packages/experimental/claude-code-mods

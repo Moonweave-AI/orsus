@@ -36,6 +36,7 @@ import { ResidentMemoryLink } from '@moonweaveai/dsh-experimental-resident'
 import * as ToolMemory from '@moonweaveai/dsh-experimental-tool-memory'
 import { createNotifyTool } from '@moonweaveai/dsh-experimental-intervention'
 import * as ToolResident from '@moonweaveai/dsh-experimental-tool-resident'
+import { ApprovalLedger, createFindTool, createRequestTool, type CapabilityCatalogService, type CapabilityInstallService } from '@moonweaveai/dsh-experimental-capability-catalog'
 import * as ToolEnvironment from '@moonweaveai/dsh-experimental-tool-environment'
 import type { EnvironmentBindings, EnvironmentService } from '@moonweaveai/dsh-experimental-environment'
 import * as ToolAgentBus from '@moonweaveai/dsh-experimental-tool-agent-bus'
@@ -797,6 +798,23 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolResident)
     },
     note: 'Explicit experimental composition. Reads the calling resident’s applied charter.',
+  },
+  {
+    pkg: '@moonweaveai/dsh-experimental-capability-catalog',
+    dir: 'capability-catalog',
+    source: 'packages/experimental/capability-catalog/src/tools.ts',
+    requires: ['ctx.tools', 'ctx.capabilities', 'ctx.capabilityInstalls', 'ctx.approval and an approval answerer, or a resident human inbox', 'ctx.pluginManager and ctx.agentPresets for plugin installs'],
+    writes: ['tool/call', 'approval/asked', 'approval/decided', 'capability/installed', 'plugin profile', 'tool/result'],
+    mount: (ctx) => {
+      const unavailable = (): never => { throw new Error('gen-tool-catalog: capability operations are unavailable during schema harvest') }
+      ctx.tools.register(createFindTool({ find: unavailable } as Partial<CapabilityCatalogService> as CapabilityCatalogService, 10))
+      ctx.tools.register(createRequestTool({
+        installs: { plan: unavailable, install: unavailable } as Partial<CapabilityInstallService> as CapabilityInstallService,
+        approvals: new ApprovalLedger(),
+      }))
+      return Promise.resolve()
+    },
+    note: 'Explicit experimental composition. `capability_find` ranks catalog entries and changes nothing. `capability_request` is a `capability-install` call that always asks for approval with the exact install diff (kind, version, publisher, agent, preset, environment, scope, permissions, network domains, credentials, content pin); a resident\'s request waits in its human inbox. On approval the package is installed into the requesting agent\'s own composition and its tools appear at the next step; a denial or failed install leaves the tool set unchanged. The `deployment` scope needs the owner\'s `install.allowDeploymentScope` setting.',
   },
   {
     pkg: '@moonweaveai/dsh-experimental-tool-environment',

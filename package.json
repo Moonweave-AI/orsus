@@ -296,6 +296,7 @@
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-tool-memory": "workspace:*",
     "@moonweaveai/dsh-experimental-tool-resident": "workspace:*",
+    "@moonweaveai/dsh-experimental-capability-catalog": "workspace:*",
     "@moonweaveai/dsh-experimental-tool-environment": "workspace:*",
     "@moonweaveai/dsh-experimental-cua-macos": "workspace:*"
   }

@@ -54,6 +54,7 @@
 | `@moonweaveai/dsh-experimental-tool-memory` | `memory_recall`, `memory_remember`, `memory_request_forget` | `ctx.tools`, `ctx.memory`, `ctx.residentMemory`, `a calling Agent whose Session a resident owns` | `tool/call`, `memory facts`, `forget requests`, `tool/result` | - | Explicit experimental composition only. The three tools read and write the calling resident's own facts: `memory_remember` stores at the least trusted of the turn's admitted inputs and cited tool results (never above `internal`), cites the model-requested `tool/call` event of the calling Session, and can request human confirmation for `verified` storage; `memory_recall` returns a compiled bundle of facts, episodes, and contradictions and marks the turn untrusted when its `trustFloor` is `untrusted`; `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused. |
 | `@moonweaveai/dsh-experimental-intervention` | `notify` | `ctx.tools`, `ctx.residentCharters`, `ctx.intervention`, `a calling Agent whose Session a resident owns` | `tool/call`, `tool/result`, `human inbox items` | - | 通过显式实验组合加载。`notify` 经干预策略发送主动消息：策略立即送入收件箱、留待摘要或丢弃；自主性门控把发给所有者的调用归为 `message-human`，发给其他成员的调用归为 `external-send`。 |
 | `@moonweaveai/dsh-experimental-tool-resident` | `resident_charter_read` | `ctx.tools`, `ctx.residentCharters`, `a calling Agent whose Session a resident owns` | `tool/call`, `tool/result` | - | 通过显式实验组合加载。读取调用方常驻 Agent 的生效章程。 |
+| `@moonweaveai/dsh-experimental-capability-catalog` | `capability_find`, `capability_request` | `ctx.tools`, `ctx.capabilities`, `ctx.capabilityInstalls`, `ctx.approval and an approval answerer, or a resident human inbox`, `ctx.pluginManager and ctx.agentPresets for plugin installs` | `tool/call`, `approval/asked`, `approval/decided`, `capability/installed`, `plugin profile`, `tool/result` | - | 显式实验性组合。`capability_find` 对目录条目排序，不改变任何内容。`capability_request` 是 `capability-install` 调用，始终带着准确的安装差异（类型、版本、发布者、智能体、预设、环境、范围、权限、网络域名、凭据、内容固定值）请求审批；常驻智能体的请求在其人类收件箱中等待。批准后，包被安装进请求方智能体自己的组合，其工具在下一步出现；拒绝或安装失败不改变工具集。`deployment` 范围需要所有者的 `install.allowDeploymentScope` 设置。 |
 | `@moonweaveai/dsh-experimental-tool-environment` | `environment` | `ctx.tools`, `ctx.environments`, `ctx.environmentBindings`, `a calling Agent bound to an environment`, `ctx.approval for restore and request_change`, `ctx.egress for widen_network`, `ctx.mcpPlacement for forward_port` | `tool/call`, `environment snapshots`, `environment/changed`, `egress policy`, `tool/result` | - | Explicit experimental composition. `status` and `snapshot` run under ordinary permissions; `restore` and `request_change` are `environment-widen` calls that always ask for approval with an environment change diff before they run. Network widening applies at the next request; restore, GPU and image changes run between leases when the next turn starts. `forward_port` opens a Host loopback listener that relays to a port inside the environment and needs a placement provider. |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | 通过显式实验组合加载。为调用方常驻智能体发送信封，读取该常驻智能体所在的一条线程，并列出该常驻智能体的线程。模型不提供 hop 或 causedBy。 |
 | `@moonweaveai/dsh-tool-recall` | `history_recall` | `ctx.tools`, `ctx.sessionQuery`, `a calling Agent (exec.agent selects the Session log)` | `tool/call`, `tool/result` | - | - |
@@ -7911,6 +7912,83 @@ Source: [`packages/experimental/intervention/src/tool.ts`](../packages/experimen
 来源：[`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts)
 
 通过显式实验组合加载。读取调用方常驻 Agent 的生效章程。
+
+<a id="moonweaveaidsh-experimental-capability-catalog"></a>
+
+## `@moonweaveai/dsh-experimental-capability-catalog`
+
+### `capability_find`
+
+Search the catalog of installable capabilities (plugins, MCP servers, skills, environment images, domain packs) when your tools cannot do what the task needs.
+Returns ranked entries with id, publisher, version, trust, permissions, network domains, credentials, cost notes, and evaluator results where known.
+Pass an entry id to capability_request to ask for installation. Finding an entry installs nothing.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "What you need, in a few words, for example \"render diagrams\"."
+    },
+    "kind": {
+      "type": "string",
+      "description": "Restrict to one kind of capability.",
+      "enum": [
+        "plugin",
+        "mcp-server",
+        "skill",
+        "environment-image",
+        "pack"
+      ]
+    }
+  },
+  "required": [
+    "query"
+  ]
+}
+```
+
+Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/experimental/capability-catalog/src/tools.ts)
+
+### `capability_request`
+
+Ask a person to install one capability from capability_find into your own composition. A person reviews the exact change and approves or denies it.
+On approval its tools are available from your next step; on denial or failure your tool set is unchanged.
+scope "agent" (default) adds it for you alone. scope "deployment" enables it for every Session and needs the owner's setting.
+reason is shown to the approver: say what task needs it.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "entry": {
+      "type": "string",
+      "description": "Entry id returned by capability_find."
+    },
+    "scope": {
+      "type": "string",
+      "description": "agent (default): only you. deployment: every Session; needs an owner setting.",
+      "enum": [
+        "agent",
+        "deployment"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why the task needs it; shown to the approver."
+    }
+  },
+  "required": [
+    "entry",
+    "reason"
+  ]
+}
+```
+
+Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/experimental/capability-catalog/src/tools.ts)
+
+显式实验性组合。`capability_find` 对目录条目排序，不改变任何内容。`capability_request` 是 `capability-install` 调用，始终带着准确的安装差异（类型、版本、发布者、智能体、预设、环境、范围、权限、网络域名、凭据、内容固定值）请求审批；常驻智能体的请求在其人类收件箱中等待。批准后，包被安装进请求方智能体自己的组合，其工具在下一步出现；拒绝或安装失败不改变工具集。`deployment` 范围需要所有者的 `install.allowDeploymentScope` 设置。
 
 <a id="moonweaveaidsh-experimental-tool-environment"></a>
 

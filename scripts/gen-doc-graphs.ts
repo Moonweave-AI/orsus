@@ -877,6 +877,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns the ranked index of plugin market entries, allow-listed MCP registry servers, skills, environment images and domain packs, with per-source reports and a shared scheduled refresh; capability_find and capability_request read it.',
   },
   {
+    key: 'capabilityInstalls',
+    pkg: 'capability-catalog',
+    title: 'Capability install service',
+    mode: 'core',
+    note: 'Owns the installer per capability kind and the approved install of one catalog entry into the requesting agent, which logs capability/installed; capability_request calls it.',
+  },
+  {
     key: 'render',
     pkg: 'render',
     title: 'Environment render service',

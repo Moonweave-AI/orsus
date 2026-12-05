@@ -258,6 +258,7 @@ flowchart LR
   svc_environmentImages["ctx.environmentImages<br/>Environment image catalog"]
   pkg_capability_catalog["capability-catalog"]
   svc_capabilities["ctx.capabilities<br/>Capability catalog index"]
+  svc_capabilityInstalls["ctx.capabilityInstalls<br/>Capability install service"]
   pkg_render["render"]
   svc_render["ctx.render<br/>Environment render service"]
   pkg_channels["channels"]
@@ -470,6 +471,7 @@ flowchart LR
   pkg_cantilune_llm_api_extensions --> svc_cantiluneLlmApiExtensions
   pkg_cantilune_tools --> svc_cantiluneTools
   pkg_capability_catalog --> svc_capabilities
+  pkg_capability_catalog --> svc_capabilityInstalls
   pkg_channels --> svc_channels
   pkg_client_connection --> svc_connection
   pkg_client_file_upload --> svc_fileUploads
@@ -975,6 +977,7 @@ flowchart LR
 | `ctx.environmentBindings` | `core` | `environment` | - | [`experimental-tool-environment`](../packages/experimental/tool-environment) | - | 管理 Agent 与常驻成员到环境的绑定、environment/bound 与 environment/changed 会话事件、通过 resident/charter-attach 认领的常驻章程环境段，以及在 Agent 两次租约之间运行的维护步骤（恢复、GPU 与镜像变更）。 |
 | `ctx.environmentImages` | `core` | `environment-images` | - | - | - | 管理按摘要固定的镜像目录、SBOM 清单与共享缓存方案，供环境 Provider 解析 env-core、env-gui 与 env-gpu。 |
 | `ctx.capabilities` | `core` | `capability-catalog` | - | - | - | 管理插件市场条目、白名单内的 MCP 注册表服务器、技能、环境镜像与领域包的排序索引，逐来源报告并共享定时刷新；capability_find 与 capability_request 读取它。 |
+| `ctx.capabilityInstalls` | `core` | `capability-catalog` | - | - | - | 管理每种能力类型的安装器，以及把一个获批目录条目安装进请求方智能体并记录 capability/installed；capability_request 调用它。 |
 | `ctx.render` | `core` | `render` | - | - | - | 管理把图表、图形、文档和 PDF 源文件经会话环境的进程 seam 渲染为 PNG 或 SVG 附件；使用方注册环境 world。 |
 | `ctx.channels` | `core` | `channels` | - | - | - | 管理渠道适配器、发送者身份与角色、线程、入站消息的准入，以及需要审批的出站发送。 |
 | `ctx.connectors` | `core` | `connectors` | - | - | - | 管理 Gmail 与 Google Calendar、Microsoft Graph 以及 IMAP 配 CalDAV 的连接器账户、其职责来源、推送接入和模型工具。 |
