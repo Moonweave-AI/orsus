@@ -71,7 +71,7 @@ kind: "package-reference"
 | `microsoft` | Graph 的邮件与日历变更通知。 | 验证令牌握手、`clientState` 检查、订阅续订、delta 链接，以及遇到 410 时的有界重新同步。 |
 | `imap-caldav` | IMAP IDLE 与带同步令牌的 CalDAV 轮询。 | 每个 `UIDVALIDITY` 一套 UID 游标；有效性变化或同步令牌失效时运行有界重新同步。IDLE 在服务器断开之前重启。 |
 
-IMAP、SMTP 和 CalDAV 协议位于带类型的 `ImapCaldavTransports` 接口之后，以 `ctx.imapCaldavTransports` 提供。由提供方包实现它；此包不附带实现。
+IMAP、SMTP 和 CalDAV 协议位于带类型的 `ImapCaldavTransports` 接口之后，以 `ctx.imapCaldavTransports` 提供。`@moonweaveai/dsh-experimental-connectors/imap-caldav-provider` 子路径附带基于 `imapflow`、`nodemailer` 和 `tsdav` 的纯 JavaScript 提供方实现；自定义部署也可以挂载其他提供方。
 
 ### 工具
 
@@ -147,7 +147,6 @@ IMAP、SMTP 和 CalDAV 协议位于带类型的 `ImapCaldavTransports` 接口之
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **没有内置 IMAP、SMTP 或 CalDAV 客户端** — `imap-caldav` 运行在 `ctx.imapCaldavTransports` 之上；封装成熟客户端的提供方包推迟实现。
 - **使用预先签发的凭据** — OAuth 访问令牌从 `ctx.credentials` 读取；此包不运行 OAuth 流程，也不刷新令牌。
 - **公共推送端点属于部署工作** — Gmail 和 Graph 推送需要通往监听器的公共 HTTPS 路由，Gmail 还需要 Pub/Sub 主题和订阅。
 - **仅纯文本草稿** — 草稿只携带文本；不读取也不发送附件。

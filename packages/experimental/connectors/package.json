@@ -30,6 +30,10 @@
       "types": "./lib/types/imap-caldav.d.ts",
       "default": "./lib/types/imap-caldav.js"
     },
+    "./imap-caldav-provider": {
+      "types": "./lib/types/imap-caldav-provider.d.ts",
+      "default": "./lib/types/imap-caldav-provider.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -43,6 +47,9 @@
     "@moonweaveai/dsh-util-time": "workspace:*",
     "@moonweaveai/dsh-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
+    "imapflow": "2.12.2",
+    "nodemailer": "10.6.3",
+    "tsdav": "2.5.2",
     "zod": "4.4.3"
   },
   "peerDependencies": {
