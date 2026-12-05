@@ -1,0 +1,51 @@
+# Profile overlay of the finance pack: mounts the evidence ledger, verifiers (`data` and `finance-backtest`),
+# the point-in-time research-loop cutoff hooks, the pack-finance plugin (read-only market-data service,
+# load-time trading-key refusal, never-class trade/payment/transfer guard, bundled skills), and the read-only
+# `market-data` stdio MCP server. Trading, payments, and fund transfers stay permanently never-class.
+- insert:
+    - id: finance-evidence
+      name: '@moonweaveai/dsh-experimental-evidence'
+
+    - id: finance-verify
+      name: '@moonweaveai/dsh-experimental-verify'
+      config:
+        pythonCommand:
+          - pixi
+          - run
+          - python
+
+    - id: finance-research-loop
+      name: '@moonweaveai/dsh-experimental-research-loop'
+      config:
+        marketDataToolPrefixes:
+          - market_
+          - mcp__market-data__
+          - finance_
+          - edgar_
+          - fred_
+          - polygon_
+          - databento_
+          - ccxt_
+          - akshare_
+          - baostock_
+          - tushare_
+
+    - id: pack-finance
+      name: '@moonweaveai/dsh-experimental-pack-finance'
+      config:
+        secUserAgent: CantiluneFinancePack/0.2.1-rc.2 (research@cantilune.invalid)
+        cacheRoot: /cache
+        requireAsOf: true
+        inspectProcessEnvKeys: true
+
+    - id: finance-market-data-mcp
+      name: '@moonweaveai/dsh-mcp-client'
+      disabled: !!js "!process.env.DSH_FINANCE_MCP_CONFIG"
+      config:
+        serverName: market-data
+        transport: stdio
+        command: node
+        args:
+          - /opt/cantilune/pack-finance/mcp-server.js
+        placement: environment
+        failOnStartupError: false

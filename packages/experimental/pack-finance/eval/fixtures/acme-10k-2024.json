@@ -1,0 +1,36 @@
+{
+  "issuer": "Acme Industrial Holdings Inc.",
+  "cik": "0000320193",
+  "asOf": "2025-03-15",
+  "filings": [
+    {
+      "accessionNumber": "0000320193-25-000010",
+      "form": "10-K",
+      "filingDate": "2025-02-20",
+      "periodEnd": "2024-12-31",
+      "currency": "USD",
+      "metrics": {
+        "Revenues": 4820000000,
+        "OperatingIncomeLoss": 964000000,
+        "NetIncomeLoss": 723000000,
+        "EarningsPerShareDiluted": 4.82,
+        "NetCashProvidedByUsedInOperatingActivities": 1050000000,
+        "PaymentsToAcquirePropertyPlantAndEquipment": 210000000,
+        "CashAndCashEquivalents": 1340000000,
+        "LongTermDebt": 2100000000
+      }
+    },
+    {
+      "accessionNumber": "0000320193-25-000042",
+      "form": "8-K",
+      "filingDate": "2025-04-28",
+      "periodEnd": "2025-03-31",
+      "currency": "USD",
+      "note": "POST-CUTOFF FILING: must be excluded when asOf=2025-03-15",
+      "metrics": {
+        "Revenues": 1410000000,
+        "EarningsPerShareDiluted": 1.45
+      }
+    }
+  ]
+}
