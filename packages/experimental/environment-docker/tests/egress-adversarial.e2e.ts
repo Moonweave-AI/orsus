@@ -68,7 +68,8 @@ for (const target of targets) {
       const config = JSON.stringify(await rawGet(target.socketPath as string, `/containers/${name}/json`))
       for (const view of [env, argv, files, config]) expect(view).not.toContain(E2E_SECRET)
 
-      // The gateway answers from the Host, where the credential is added; the reply never carries it.
+      // Neither a granted route nor an unknown route echoes the credential back to the environment. This does not
+      // exercise the gateway adding the credential upstream; that needs a TLS upstream the test does not run.
       const granted = await viaGateway(http('GET', '/vault/items', 'gateway.cantilune.internal'))
       const unknown = await viaGateway(http('GET', '/nowhere/items', 'gateway.cantilune.internal'))
       expect(unknown).toContain('403')

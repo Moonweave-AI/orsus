@@ -7,6 +7,7 @@ import { PassThrough } from 'node:stream'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { RemoteHelperTransportError, type ExecSession, type HelperChannel, type HelperTransport } from '@moonweaveai/dsh-remote-helper'
 import { EngineError, bridgeAddress, withEngineStreams } from '../src/index.ts'
+import { STREAM_BRIDGE_SCRIPT } from '../src/bridge-script.ts'
 
 const connection = vi.hoisted(() => ({ afterConnect: undefined as (() => void) | undefined }))
 
@@ -60,7 +61,11 @@ function echoExec(options: { readonly hang?: boolean } = {}): FakeExec {
   }
 }
 
-function transportWith(commands: string[][], exec: () => Promise<ExecSession>, extra: { closed?: string[] } = {}): HelperTransport {
+function transportWith(
+  commands: string[][],
+  exec: () => Promise<ExecSession>,
+  extra: { closed?: string[]; bridgeRuntime?: string } = {},
+): HelperTransport {
   const closed = extra.closed ?? []
   const inner: HelperChannel = {
     input: new PassThrough(),
@@ -75,6 +80,7 @@ function transportWith(commands: string[][], exec: () => Promise<ExecSession>, e
     {
       openExec: async (command) => { commands.push([...command]); return exec() },
       helperPath: '/opt/cantilune/helper',
+      bridgeRuntime: extra.bridgeRuntime ?? '',
       requestTimeoutMs: 100,
       platform: process.platform,
     },
@@ -105,11 +111,46 @@ describe.skipIf(process.platform === 'win32')('Engine exec data streams', () => 
     await expect.poll(() => fake.terminated()).toBe(true)
   })
 
+  it('runs the built-in Node bridge script when a bridge runtime is configured', async () => {
+    const commands: string[][] = []
+    const fake = echoExec()
+    const channel = await transportWith(commands, async () => fake.session, { bridgeRuntime: 'node' }).open()
+    const socket = await channel.openStream({ path: PATH, capability: CAPABILITY })
+    expect(commands).toEqual([['node', '-e', STREAM_BRIDGE_SCRIPT, PATH]])
+    socket.destroy()
+  })
+
+  it('fails a stream whose bridge ends before it sends a byte with the bridge diagnostic, not a bare disconnect', async () => {
+    const fake = echoExec()
+    const session: ExecSession = { ...fake.session, diagnostic: () => 'stream bridge path "/x" is not a socket owned by the current user\n' }
+    const channel = await transportWith([], async () => session).open()
+    const socket = await channel.openStream({ path: PATH, capability: CAPABILITY })
+    const failed = once(socket, 'error')
+    fake.stdout.end()
+    const [error] = await failed as [RemoteHelperTransportError]
+    expect(error).toMatchObject({ code: 'TRANSPORT_STREAM_FAILED' })
+    expect(error.message).toBe('Docker helper stream bridge ended before the helper answered: stream bridge path "/x" is not a socket owned by the current user')
+    await expect.poll(() => fake.terminated()).toBe(true)
+  })
+
+  it('fails an unanswered stream without a reason when the provider captures no diagnostic', async () => {
+    const fake = echoExec()
+    const channel = await transportWith([], async () => fake.session).open()
+    const socket = await channel.openStream({ path: PATH, capability: CAPABILITY })
+    const failed = once(socket, 'error')
+    fake.stdout.end()
+    const [error] = await failed as [Error]
+    expect(error.message).toBe('Docker helper stream bridge ended before the helper answered')
+  })
+
   it('ends the stream when the exec ends and releases the exec when the stream closes', async () => {
     const fake = echoExec()
     const channel = await transportWith([], async () => fake.session).open()
     const socket = await channel.openStream({ path: PATH, capability: CAPABILITY })
     socket.resume()
+    const answered = once(socket, 'data')
+    fake.stdout.write('hello')
+    await answered
     const ended = once(socket, 'end')
     fake.stdout.end()
     await ended
@@ -200,7 +241,7 @@ describe.skipIf(process.platform === 'win32')('Engine exec data streams', () => 
         open: async () => ({ input: new PassThrough(), output: new PassThrough(), openStream: () => Promise.reject(new Error('no')), onClose: () => () => {}, close: async () => {} }),
         close: async () => {},
       },
-      { openExec: async (command) => { commands.push([...command]); return echoExec().session }, helperPath: '/h', requestTimeoutMs: 100, platform: process.platform },
+      { openExec: async (command) => { commands.push([...command]); return echoExec().session }, helperPath: '/h', bridgeRuntime: '', requestTimeoutMs: 100, platform: process.platform },
     )
     onTestFinished(async () => { await wrapped.close() })
     const channel = await wrapped.open()

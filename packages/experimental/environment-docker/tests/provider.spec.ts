@@ -15,6 +15,7 @@ import {
   type EgressSeam,
   type HelperClientFactory,
 } from '../src/index.ts'
+import { bridgeCommandOf } from '../src/bridge-script.ts'
 import { FakeEngine, HELPER_HASH } from './support/fake-engine.ts'
 import { dockerSpec, ENV_ID, expectCode, IMAGE, privateRoot, removeRoot, specFor } from './support/fixtures.ts'
 import { createFakeHelpers, type FakeHelpers } from './support/helpers.ts'
@@ -365,7 +366,7 @@ describe('admin-only data streams', () => {
 })
 
 describe('admin-only data streams through Engine execs', () => {
-  it('opens a stream by running the in-image helper bridge over the container exec', async () => {
+  it('opens a stream by running the built-in Node bridge over the container exec', async () => {
     const adminOnly = build({ config: { dataStreams: 'admin-only' } })
     await adminOnly.create(specFor(), ENV_ID)
     await adminOnly.start(NAME)
@@ -378,7 +379,7 @@ describe('admin-only data streams through Engine execs', () => {
     socket.on('data', (chunk: Buffer) => { received.push(chunk) })
     socket.write('ping')
     await vi.waitFor(() => { expect(Buffer.concat(received).toString()).toBe('ping') })
-    expect([...engine.execs.values()].map(exec => exec.cmd)).toContainEqual(['/opt/cantilune/helper', 'stream-bridge', path])
+    expect([...engine.execs.values()].map(exec => exec.cmd)).toContainEqual(bridgeCommandOf('node', path))
     socket.destroy()
     await transport.close()
   })
