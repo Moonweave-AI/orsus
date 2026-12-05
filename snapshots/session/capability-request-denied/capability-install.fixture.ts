@@ -13,6 +13,7 @@ const ENTRY: CapabilityEntry = {
   name: 'diagram-render',
   description: 'Render a text diagram description as ASCII art.',
   publisher: 'cantilune',
+  publisherEvidence: 'signature',
   version: '1.0.0',
   digest: `sha256:${'b'.repeat(64)}`,
   permissions: ['effect:read'],
