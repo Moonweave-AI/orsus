@@ -50,14 +50,17 @@ function toEntry(plugin: MarketListingEntry): CapabilityEntry | undefined {
   const verified = version.trust === 'verified'
   const declared = version.permissions
   const tags = declared === undefined ? ['undeclared'] : permissionTags(declared, verified)
+  const signedBy = verified ? version.permissionsSignature?.publisher : undefined
   return {
     id: capabilityEntryId('plugin', plugin.name, version.version),
     kind: 'plugin',
     name: plugin.name,
     description: text(plugin.description),
-    publisher: verified && version.permissionsSignature !== undefined ? version.permissionsSignature.publisher : plugin.author ?? 'unknown',
+    publisher: signedBy ?? plugin.author ?? 'unknown',
+    publisherEvidence: signedBy === undefined ? 'none' : 'signature',
     version: version.version,
     digest: version.source.type === 'git' ? `git:${version.source.commit}` : undefined,
+    installTarget: version.install,
     permissions: tags,
     network: declared?.domains ?? [],
     credentials: declared?.secrets === true ? ['secret-store'] : [],

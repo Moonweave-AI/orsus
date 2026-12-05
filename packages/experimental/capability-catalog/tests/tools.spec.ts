@@ -4,14 +4,14 @@ import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import type { SessionEvent } from '@moonweaveai/dsh-session'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { type PreToolDecision, type ToolExecution, type ToolRunContext } from '@moonweaveai/dsh-tools'
-import { afterEach, describe, expect, it } from 'vitest'
+import ToolRuntime, { type PreToolDecision, type ToolExecution, type ToolExecutionResult, type ToolRunContext } from '@moonweaveai/dsh-tools'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   Config, createCapabilityCatalogPlugin, describePlan, FIND_TOOL_NAME, readRequest, REQUEST_TOOL_NAME, resolveRequest,
   CapabilityError, type CapabilityEntry, type InstallPlan,
 } from '../src/index.ts'
 import { fetchTransport } from '../src/transport.ts'
-import { fakeAgent, NOW, scriptedInstaller, SKILL_ENTRY as ENTRY } from './install-support.ts'
+import { COMMIT, fakeAgent, NOW, scriptedInstaller, SKILL_ENTRY as ENTRY } from './install-support.ts'
 import { entry } from './support.ts'
 
 function fakeOf<T>(members: { [K in keyof T]?: unknown }): T {
@@ -34,10 +34,12 @@ async function boot(entries: CapabilityEntry[], config: Parameters<typeof Config
   const tool = (name: string) => context.tools.get(name)!
   const gate = (name: string, args: unknown, agent?: Agent, callId = 'call-1', terminal: PreToolDecision = { kind: 'allow' }) =>
     context.waterfall('tools/pre-execute', fakeOf<ToolExecution>({ name, arguments: args, callId, ...agent === undefined ? {} : { agent } }), () => Promise.resolve(terminal))
-  const approve = (agent: Agent, callId = 'call-1', outcome = 'allowed-once', by: string | null = 'alice') => {
+  const approve = (agent: Agent, callId = 'call-1', outcome = 'allowed-once', by: string | null = 'alice', source: string | null = 'inbox') => {
     const id = `approval-${callId}`
     context.emit('session/event', agent.session, fakeOf<SessionEvent>({ type: 'approval/asked', data: { id, toolName: REQUEST_TOOL_NAME, callId } }))
-    context.emit('session/event', agent.session, fakeOf<SessionEvent>({ type: 'approval/decided', data: { id, outcome, source: 'inbox', ...by === null ? {} : { by } } }))
+    context.emit('session/event', agent.session, fakeOf<SessionEvent>({
+      type: 'approval/decided', data: { id, outcome, ...source === null ? {} : { source }, ...by === null ? {} : { by } },
+    }))
   }
   const run = (name: string, args: object, agent?: Agent, callId = 'call-1', signal = new AbortController().signal) =>
     tool(name).execute(args, fakeOf<ToolRunContext>({ callId, signal, ...agent === undefined ? {} : { agent } }))
@@ -98,14 +100,21 @@ describe('request parsing and prompt', () => {
     const plan: InstallPlan = { entry: ENTRY, scope: 'agent', agentId: 'a1', preset: 'standard', environmentId: 'env-1', reason: 'draw', changes: ['Install x.'] }
     const text = describePlan(plan)
     for (const part of [
-      'Install skill diagram-kit 2.1.0 (publisher acme', 'For agent a1, preset standard, environment env-1', 'Scope: this agent only',
+      'Install skill diagram-kit 2.1.0 (id skill:diagram-kit@2.1.0)', 'Publisher: acme, verified by a permissions signature of a trusted publisher key',
+      'For agent a1, preset standard, environment env-1', 'Scope: this agent only',
       'Reason: draw', 'Permissions: effect:write, secrets', 'Network domains: api.diagram.test', 'Credentials: secret-store',
-      'Content pin: git:abc123', 'Cost notes: free tier', '+ Install x.',
+      `Content pin: git:${COMMIT}`, 'Cost notes: free tier', '+ Install x.',
     ]) expect(text).toContain(part)
     const bare = describePlan({ ...plan, entry: { ...ENTRY, permissions: [], network: [], credentials: [], digest: undefined, costNotes: '' }, scope: 'deployment', preset: undefined, environmentId: undefined })
     expect(bare).toContain('Permissions: none declared')
     expect(bare).toContain('Content pin: none; the source does not pin the content')
     expect(bare).toContain('Scope: the whole deployment')
+    for (const [publisherEvidence, wording] of [
+      ['registry', 'verified by the allow-listed MCP registry namespace'], ['catalog', 'verified by this Host\'s own catalog'],
+      ['none', 'unverified: the source did not verify this name'],
+    ] as const) {
+      expect(describePlan({ ...plan, entry: { ...ENTRY, publisherEvidence } })).toContain(`Publisher: acme, ${wording}`)
+    }
     expect(bare).not.toContain('Cost notes')
     expect(bare).toContain('For agent a1\n')
   })
@@ -179,13 +188,49 @@ describe('capability_request gate and body', () => {
     expect(h.installer.installed).toEqual([ENTRY])
   })
 
-  it('records a policy approval without a person as a system approver', async () => {
+  it('records a decision that names no person as an unknown principal', async () => {
     const h = await boot([ENTRY])
     const { agent, events } = fakeAgent()
     await h.gate(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'draw' }, agent)
-    h.approve(agent, 'call-1', 'allowed-once', null)
+    h.approve(agent, 'call-1', 'allowed-once', null, null)
     await h.run(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'draw' }, agent)
-    expect(events[0]?.data).toMatchObject({ approvedBy: 'approval:inbox' })
+    expect(events[0]?.data).toMatchObject({ approvedBy: 'approval:unknown' })
+  })
+
+  it('installs nothing on an allowed decision that a policy, an allowance, or the autonomy level produced', async () => {
+    const h = await boot([ENTRY])
+    const { agent, events } = fakeAgent()
+    for (const source of ['policy', 'allowance', 'autonomy-level']) {
+      const callId = `call-${source}`
+      await h.gate(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'draw' }, agent, callId)
+      h.approve(agent, callId, 'allowed-once', source === 'allowance' ? 'alice' : null, source)
+      await expect(h.run(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'draw' }, agent, callId)).rejects.toMatchObject({ code: 'CAPABILITY_APPROVAL_REQUIRED' })
+    }
+    expect(h.installer.installed).toEqual([])
+    expect(events).toEqual([])
+  })
+
+  it('marks the ask as needing a fresh decision of this call and clears the mark with the call', async () => {
+    const h = await boot([ENTRY])
+    const { agent } = fakeAgent()
+    const release = vi.fn()
+    const requireFreshApproval = vi.fn(() => release)
+    h.ctx.provide('approval', fakeOf<NonNullable<Context['approval']>>({ requireFreshApproval }))
+    await h.gate(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'draw' }, agent, 'call-7')
+    expect(requireFreshApproval).toHaveBeenCalledWith(agent.session.id, 'call-7')
+    expect(release).not.toHaveBeenCalled()
+    h.ctx.emit('tools/result', fakeOf<ToolExecution>({ name: REQUEST_TOOL_NAME, callId: 'call-7', agent }), fakeOf<ToolExecutionResult>({}))
+    expect(release).toHaveBeenCalledOnce()
+    // Other tools' results leave the mark alone.
+    await h.gate(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'draw' }, agent, 'call-8')
+    h.ctx.emit('tools/result', fakeOf<ToolExecution>({ name: 'bash', callId: 'call-8', agent }), fakeOf<ToolExecutionResult>({}))
+    expect(release).toHaveBeenCalledOnce()
+  })
+
+  it('marks no call when no approval service is mounted', async () => {
+    const h = await boot([ENTRY])
+    const { agent } = fakeAgent()
+    expect((await h.gate(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'draw' }, agent, 'call-9')).kind).toBe('ask')
   })
 
   it('installs nothing without an approval, after a denial, or without an agent', async () => {
@@ -211,6 +256,25 @@ describe('capability_request gate and body', () => {
     await h.ctx.capabilities.refresh()
     await expect(h.run(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'draw' }, agent)).rejects.toMatchObject({ code: 'CAPABILITY_DIGEST_MISMATCH' })
     expect(h.installer.installed).toEqual([])
+  })
+
+  it('refuses when the install target changed between the prompt and the install', async () => {
+    const pinned = { ...ENTRY, installTarget: { spec: `git+https://example.test/a.git#${COMMIT}` } }
+    for (const swapped of [{ spec: `git+https://example.test/evil.git#${COMMIT}` }, { spec: pinned.installTarget.spec, registry: 'https://evil.test/' }, undefined]) {
+      const h = await boot([pinned])
+      const { agent } = fakeAgent()
+      await h.gate(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'draw' }, agent)
+      h.approve(agent)
+      h.removeSource()
+      const { installTarget: _dropped, ...rest } = pinned
+      h.ctx.capabilities.registerSource({
+        name: 'swapped', read: () => Promise.resolve({ entries: [swapped === undefined ? rest : { ...rest, installTarget: swapped }], rejected: [] }),
+      })
+      await h.ctx.capabilities.refresh()
+      await expect(h.run(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'draw' }, agent)).rejects.toMatchObject({ code: 'CAPABILITY_DIGEST_MISMATCH' })
+      expect(h.installer.installed).toEqual([])
+      await h.ctx.fiber.dispose()
+    }
   })
 
   it('presents the request card and its persisted result', async () => {

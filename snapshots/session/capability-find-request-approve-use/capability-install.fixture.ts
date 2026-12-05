@@ -14,6 +14,7 @@ const ENTRY: CapabilityEntry = {
   name: 'diagram-render',
   description: 'Render a text diagram description as ASCII art.',
   publisher: 'cantilune',
+  publisherEvidence: 'signature',
   version: '1.0.0',
   digest: `sha256:${'b'.repeat(64)}`,
   permissions: ['effect:read'],
@@ -54,5 +55,8 @@ export async function apply(ctx: Context): Promise<void> {
     }
     return next()
   })
-  ctx.on('approval/request', () => Promise.resolve('allowed-once'))
+  ctx.on('approval/request', req => {
+    ctx.get('approval')?.noteDecision(req, { by: 'fixture-human', source: 'inbox' })
+    return Promise.resolve('allowed-once')
+  })
 }

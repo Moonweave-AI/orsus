@@ -10,8 +10,10 @@
 |---|---|
 | `id` | `CapabilityEntryId`，`<kind>:<name>@<version>`。 |
 | `kind` | `plugin`、`mcp-server`、`skill`、`environment-image` 或 `pack`。 |
-| `name`、`description`、`publisher`、`version` | 来源所述的身份与文本；来源未给出时 `description` 为空。 |
-| `digest` | `sha256:<hex>` 或 `git:<commit>`；来源没有固定内容时为 `undefined`。 |
+| `name`、`description`、`publisher`、`version` | 来源所述的标识与文本；来源没有给出时 `description` 为空。 |
+| `publisherEvidence` | 发布者为何可信：`signature`（已验证的权限签名）、`registry`（白名单内的官方注册表）、`catalog`（镜像目录）或 `none`（条目只是自称）。信任只来自已验证的证据；`none` 在排序与展示中视为 `unknown`。 |
+| `installTarget` | 与 `<name>@<version>` 不同时安装器拉取的 `spec`（及可选的 `registry`），例如已固定的 git 插件的 `git+<repo>.git#<commit>`。 |
+| `digest` | `sha256:<hex>`、`git:<commit>`，或含多个包的注册表服务器以逗号连接的 `sha256:<hex>`；来源没有固定内容时为 `undefined`。插件安装器只校验 `git:<commit>`。 |
 | `permissions` | 标签：`effect:read`、`effect:write`、`secrets`、`data:<destination>`、`tool:<pattern>`、`transport:<type>`、`runs-in-environment`、`unverified`（已声明但未通过签名验证）、`undeclared`。 |
 | `network`、`credentials` | 声明的主机名与凭据名称，从不包含值。 |
 | `costNotes` | 来源声明的费用说明；没有则为空。 |
@@ -24,7 +26,7 @@
 | 来源名 | 读取内容 | 失败代码 |
 |---|---|---|
 | `plugin-market` | `ctx.pluginMarket` 的每个索引，每个插件的默认版本 | 全部已配置索引都失败时为 `UNREACHABLE`；单个失败的索引记为一个被拒绝项 |
-| `mcp-registry` | `/v0/servers?version=latest` 各页，仅白名单内名称 | `UNREACHABLE`（网络或非 2xx）、`INVALID`（不是 JSON、不是服务器列表、超出大小限制）、`INCOMPLETE`（达到页数上限） |
+| `mcp-registry` | `/v0/servers?version=latest` 各页，只取白名单内的名称；白名单中从未列出的名称是一个被驳回项；标为密钥的远程 `headers` 成为凭据名称 | `UNREACHABLE`（网络或非 2xx）、`INVALID`（不是 JSON、不是服务器列表、超过大小限制）、`INCOMPLETE`（达到页数上限） |
 | `skills` | `ctx.skills.snapshot()` | 发现未完成时为 `INCOMPLETE` |
 | `environment-images` | `ctx.environmentImages.list()` | 无 |
 | `packs` | 每个已配置目录的 `package.json` 与 `eval/manifest.json`，以及 bench 评测结论 | 无；无效目录记为一个被拒绝项 |
@@ -39,13 +41,13 @@
 
 ## 排序
 
-`find({ text, kind, limit })` 把每个条目的得分计为 `ranking.relevance` × 相关度 + `ranking.evaluator` × 评测结论 + `ranking.trust` × 发布者信任等级的权重。查询词元作为名称中的一个词得 1，位于名称内部得 0.8，位于描述或费用说明得 0.5，位于发布者名得 0.4；相关度是各不同词元的平均值，一个词元都未命中的条目被丢弃。评测结论对通过的运行取通过率，对失败的运行取其与 1 之差的负数，没有运行则为 0。得分四舍五入到九位小数；得分相同按 id 升序。
+`find({ text, kind, limit })` 把每个条目的得分计为 `ranking.relevance` × 相关度，加 `ranking.evaluator` × 评测结论，再加 `ranking.trust` × 发布者信任等级的权重，条目的 `publisherEvidence` 为 `none` 时该等级为 `unknown`。查询的每个词元取它命中的最佳字段在 `ranking.fields` 中的权重：`nameToken`（名称中的词，默认 1）、`nameSubstring`（名称内部，0.8）、`description`（描述或费用说明，0.5）、`publisher`（0.4）；相关度是各不同词元的平均值，一个词元都未命中的条目被丢弃。评测结论对通过的运行取通过率，对失败的运行取其与 1 的差值的负数，没有运行则为 0。得分四舍五入到九位小数；得分相同按 id 升序。
 
 ## 工具与安装
 
-`capability_find(query, kind?)` 最多返回 `find.maxResults` 个排序条目，含条目表中的字段、发布者信任等级与得分；它不改变任何内容。`capability_request(entry, scope?, reason)` 安装一个条目，属于敏感的 `capability-install` 操作：`tools/pre-execute` 监听器规划请求，对无法安装的请求以类型化失败拒绝，否则通过审批服务带着准确差异发起询问（类型、名称、版本、发布者、智能体、预设、环境、范围、理由、权限、网络域名、凭据、内容固定值、费用说明、每项变更）。前台请求由审批应答方决定；自治插件把常驻智能体的请求变成人类收件箱的延续；两者都没有时，请求在安装任何内容之前被拒绝。
+`capability_find(query, kind?)` 最多返回 `find.maxResults` 个已排序条目，含条目表中的字段、发布者的信任等级与得分；它不改变任何内容。`capability_request(entry, scope?, reason)` 安装一个条目，属于敏感的 `capability-install` 操作：`tools/pre-execute` 监听器为请求制定计划，以类型化失败拒绝无法安装的请求，否则通过审批服务带着准确的差异发起询问（类型、名称、版本、带证据的发布者、智能体、预设、环境、范围、理由、权限、网络域名、凭据、内容固定值、费用说明与每项变更）。该询问需要全新审批，因此权限放宽事件、策略变更和对匹配询问的批量批准都不能通过它。审批应答方决定前台请求；自治插件把常驻智能体的请求变成人类收件箱的续接；两者都没有时，请求在安装任何内容之前被拒绝。
 
-`ctx.capabilityInstalls` 持有安装器，每种条目类型一个。`plan` 解析条目与范围，并拒绝未知条目、未开启 `install.allowDeploymentScope` 的 `deployment` 范围，以及没有安装器的类型。`install` 要求该次调用的审批记录，对照获批计划复核条目摘要，在 `install.timeoutSeconds` 内运行安装器，追加 `capability/installed` 会话事件（条目、类型、名称、版本、摘要、发布者、范围、预设、环境、包、已安装版本、审批 id、批准者、理由），并向人类收件箱审计流追加一条 `capability-install` 记录。`plugin` 安装器通过 `ctx.pluginManager` 把包放进配置（`agent` 范围下为禁用状态），并把它的行作为请求方智能体预设叠加层的 `capabilities` 层挂载，叠加层触发 `tools/change`，智能体在下一步看到这些工具。拒绝、驳回、取消、失败的安装或超时都不改变配置和工具集。
+`ctx.capabilityInstalls` 持有安装器，每种条目类型一个。`plan` 解析条目与范围，并拒绝未知条目、未设置 `install.allowDeploymentScope` 的 `deployment` 范围，以及没有安装器的类型。`install` 要求审批账本中有针对该次调用的人类决定；账本按会话与调用建键，忽略来源为策略、许可或自治等级的决定，并在调用返回或回合结束时释放条目。它会对照获批计划再次确认条目摘要与安装目标，在 `install.timeoutSeconds` 内让安装器与守卫竞速，超时、调用方中止和拆除都会触发该守卫，随后追加 `capability/installed` 会话事件（条目、类型、名称、版本、摘要、发布者、范围、预设、环境、包、已安装版本、审批 id、批准人、理由），并向人类收件箱审计流追加一条 `capability-install` 记录。该事件是可忽略的审计条目，恢复时不会重放。`plugin` 安装器把 `git:<commit>` 摘要作为内容固定值交给 `ctx.pluginManager`，安装后以及复用已安装组合包之前再次校验，任何差异都以 `CAPABILITY_DIGEST_MISMATCH` 失败且不启用任何内容；它把包放入配置（`agent` 范围下为禁用），中止时取消包管理器，并把各行挂载为请求方智能体预设叠加层的 `capabilities` 层，该层触发 `tools/change`；智能体在下一步看到这些工具。拒绝、驳回、取消、失败的安装或超时都不改变配置与工具集。Web 客户端用通用工具卡片渲染两个工具：审批询问已以文本给出完整差异，专用卡片暂时没有可补充的内容。
 
 ## 错误
 
@@ -64,7 +66,7 @@
 | `CAPABILITY_SCOPE_DENIED` | 请求指定了 `deployment` 范围，但未开启 `install.allowDeploymentScope`。 |
 | `CAPABILITY_INSTALL_UNSUPPORTED` | 该条目的类型没有已注册的安装器。 |
 | `CAPABILITY_APPROVAL_REQUIRED` | 安装步骤运行时没有该次调用的审批记录。 |
-| `CAPABILITY_DIGEST_MISMATCH` | 条目摘要或已安装包版本与获批内容不一致。 |
+| `CAPABILITY_DIGEST_MISMATCH` | 条目的摘要或安装目标，或已安装包的内容或版本，与获批内容不同；不启用任何内容。 |
 | `CAPABILITY_ALREADY_INSTALLED` | 该能力已对该智能体可用。 |
 | `CAPABILITY_INSTALL_FAILED` | 安装未完成、超时或无法挂载；未做任何更改。 |
 

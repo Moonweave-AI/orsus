@@ -13,7 +13,7 @@ import { CapabilityError } from './errors.ts'
 import {
   CAPABILITY_SCOPES, type CapabilityInstallService, type CapabilityScope, type InstallPlan,
 } from './install-types.ts'
-import { CAPABILITY_KINDS, type CapabilityCatalogService, type CapabilityEntry } from './types.ts'
+import { CAPABILITY_KINDS, type CapabilityCatalogService, type CapabilityEntry, type PublisherEvidence } from './types.ts'
 
 /** Registered name of the search tool. */
 export const FIND_TOOL_NAME = 'capability_find'
@@ -86,6 +86,13 @@ function list(label: string, values: readonly string[], none: string): string {
   return `${label}: ${values.length === 0 ? none : values.join(', ')}`
 }
 
+const EVIDENCE_TEXT: Readonly<Record<PublisherEvidence, string>> = {
+  signature: 'verified by a permissions signature of a trusted publisher key',
+  registry: 'verified by the allow-listed MCP registry namespace',
+  catalog: 'verified by this Host\'s own catalog',
+  none: 'unverified: the source did not verify this name, and it is the publisher\'s own claim',
+}
+
 /**
  * Write the approval prompt: every fact a person needs to decide.
  * @param plan - the resolved plan.
@@ -94,7 +101,8 @@ function list(label: string, values: readonly string[], none: string): string {
 export function describePlan(plan: InstallPlan): string {
   const { entry } = plan
   return [
-    `Install ${entry.kind} ${entry.name} ${entry.version} (publisher ${entry.publisher}, id ${entry.id})`,
+    `Install ${entry.kind} ${entry.name} ${entry.version} (id ${entry.id})`,
+    `Publisher: ${entry.publisher}, ${EVIDENCE_TEXT[entry.publisherEvidence]}`,
     `For agent ${plan.agentId}${plan.preset === undefined ? '' : `, preset ${plan.preset}`}${plan.environmentId === undefined ? '' : `, environment ${plan.environmentId}`}`,
     plan.scope === 'agent' ? 'Scope: this agent only; the deployment is not changed.' : 'Scope: the whole deployment (every Session of the profile).',
     `Reason: ${plan.reason}`,
@@ -111,7 +119,8 @@ export function describePlan(plan: InstallPlan): string {
 
 function describeEntry(entry: CapabilityEntry, trust: string, score: number): JsonValue {
   return {
-    id: entry.id, kind: entry.kind, name: entry.name, version: entry.version, publisher: entry.publisher, trust, score,
+    id: entry.id, kind: entry.kind, name: entry.name, version: entry.version, publisher: entry.publisher,
+    publisherEvidence: entry.publisherEvidence, trust, score,
     description: entry.description, permissions: [...entry.permissions], network: [...entry.network], credentials: [...entry.credentials],
     costNotes: entry.costNotes, digest: entry.digest ?? null,
     ...entry.evaluator === undefined ? {} : {
@@ -196,15 +205,16 @@ export function createRequestTool(deps: RequestToolDeps): ToolDefinition {
     async execute(args, exec) {
       const agent = agentOf(exec)
       const request = resolveRequest(args)
+      const sessionId = agent.session.id
       try {
-        const plan = deps.approvals.planOf(exec.callId) ?? deps.installs.plan({ ...request, agent })
-        const installed = await deps.installs.install(plan, agent, deps.approvals.approvalOf(exec.callId), exec.signal)
+        const plan = deps.approvals.planOf(sessionId, exec.callId) ?? deps.installs.plan({ ...request, agent })
+        const installed = await deps.installs.install(plan, agent, deps.approvals.approvalOf(sessionId, exec.callId), exec.signal)
         return {
           status: 'installed', entry: installed.entry, scope: installed.scope, packageName: installed.packageName,
           version: installed.installedVersion, availableFrom: 'your next step',
         }
       } finally {
-        deps.approvals.forget(exec.callId)
+        deps.approvals.forget(sessionId, exec.callId)
       }
     },
     presentCall: args => ({ card: 'generic', kind: 'other', title: `Request capability ${args.entry}` }),
@@ -222,14 +232,16 @@ function withDiff(ask: Extract<PreToolDecision, { kind: 'ask' }>, diff: string):
 
 /**
  * Gate `capability_request`: an impossible request is denied with its typed failure before anyone is asked, and a
- * possible one asks with the exact install diff, appended to any earlier listener's ask.
- * @param ctx - context whose `tools/pre-execute` waterfall receives the listener.
+ * possible one asks with the exact install diff, appended to any earlier listener's ask. The ask needs a fresh decision
+ * of this call alone, so no policy change, permission-widening event, allowance, or batch approval can grant it. The
+ * mark and the kept plan are cleared when the call's result is produced, whatever it is.
+ * @param ctx - context whose `tools/pre-execute` and `tools/result` events receive the listeners.
  * @param installs - install service that plans the request.
- * @param approvals - ledger that keeps the shown plan for the call.
- * @returns the listener's disposer.
+ * @param approvals - ledger that keeps the shown plan and the fresh-approval mark for the call.
+ * @returns the disposer of both listeners.
  */
 export function registerRequestGate(ctx: Context, installs: CapabilityInstallService, approvals: ApprovalLedger): () => void {
-  return ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> => {
+  const gate = ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> => {
     const decision = await next()
     if (decision.kind === 'deny' || exec.name !== REQUEST_TOOL_NAME || exec.agent === undefined) return decision
     const request = readRequest(exec.arguments)
@@ -242,8 +254,13 @@ export function registerRequestGate(ctx: Context, installs: CapabilityInstallSer
       const info = { name: error.name, code: error.code }
       return { kind: 'deny', reason: error.message, info: error.localized === undefined ? info : { ...info, reason: error.localized.zh } }
     }
-    approvals.pin(exec.callId, plan)
+    approvals.pin(exec.agent.session.id, exec.callId, plan, ctx.get('approval')?.requireFreshApproval(exec.agent.session.id, exec.callId))
     const prompt = describePlan(plan)
     return decision.kind === 'ask' ? withDiff(decision, prompt) : { kind: 'ask', reason: prompt, displayReason: { en: prompt } }
   })
+  // A refusal before the tool body never reaches `execute`, so its mark is cleared here too.
+  const result = ctx.on('tools/result', (exec) => {
+    if (exec.name === REQUEST_TOOL_NAME && exec.agent !== undefined) approvals.forget(exec.agent.session.id, exec.callId)
+  })
+  return () => { gate(); result() }
 }

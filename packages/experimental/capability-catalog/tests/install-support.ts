@@ -33,8 +33,11 @@ export function fakeAgent(ctx: Context = new Context()): { agent: Agent; events:
 
 export const APPROVAL: InstallApproval = { requestId: 'approval-1', approver: { kind: 'human', id: 'alice' } }
 
+/** Commit the fixture plugin is pinned to. */
+export const COMMIT = 'a'.repeat(40)
+
 export const ENTRY: CapabilityEntry = entry('diagram-kit', {
-  publisher: 'acme', version: '2.1.0', digest: 'git:abc123', permissions: ['effect:write', 'secrets'], network: ['api.diagram.test'],
+  publisher: 'acme', version: '2.1.0', digest: `git:${COMMIT}`, permissions: ['effect:write', 'secrets'], network: ['api.diagram.test'],
   credentials: ['secret-store'], description: 'Render diagrams', costNotes: 'free tier',
 })
 

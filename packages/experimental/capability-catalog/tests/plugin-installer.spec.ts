@@ -1,21 +1,24 @@
-import type { SessionEvent } from '@moonweaveai/dsh-session'
 import { describe, expect, it } from 'vitest'
 import {
-  ApprovalLedger, CAPABILITY_OVERLAY_LAYER, capabilityEntryId, CapabilityError, createPluginInstaller, type InstallRequest,
+  CAPABILITY_OVERLAY_LAYER, capabilityEntryId, CapabilityError, createPluginInstaller, type InstallRequest,
   type PluginManagerPort, type PresetPort,
 } from '../src/index.ts'
-import { ENTRY, fakeAgent } from './install-support.ts'
+import { COMMIT, ENTRY, fakeAgent } from './install-support.ts'
 
 type ChangeResult = Awaited<ReturnType<PluginManagerPort['installBundle']>>
 type Bundle = Awaited<ReturnType<PluginManagerPort['listBundles']>>[number]
+type InstallOptions = NonNullable<Parameters<PluginManagerPort['installBundle']>[1]>
 
 function fakeOf<T>(members: { [K in keyof T]?: unknown }): T {
   return members as T
 }
 
 interface Calls {
-  installs: { spec: string; enabled: boolean | undefined }[]
+  installs: { spec: string; options: InstallOptions | undefined }[]
   removals: string[]
+  enables: string[]
+  cancels: string[]
+  verified: { name: string; pin: string }[]
   overlays: { rows: unknown[]; layer: string | undefined }[]
 }
 
@@ -25,15 +28,28 @@ function ports(options: {
   rows?: () => unknown[]
   overlay?: () => Promise<void>
   mounted?: boolean
+  /** Answers of `verifyBundlePin` in order; the last one repeats. Default: always true. */
+  pins?: boolean[]
+  enable?: { [K in keyof ChangeResult]?: ChangeResult[K] | undefined }
+  /** Runs inside `installBundle`, so a test can abort while the package manager works. */
+  during?: (installOptions: InstallOptions | undefined) => Promise<void>
 } = {}) {
-  const calls: Calls = { installs: [], removals: [], overlays: [] }
+  const calls: Calls = { installs: [], removals: [], enables: [], cancels: [], verified: [], overlays: [] }
+  const answers = [...options.pins ?? [true]]
   const manager = fakeOf<PluginManagerPort>({
     listBundles: () => Promise.resolve(options.bundles ?? []),
-    installBundle: (spec: string, installOptions?: { enabled?: boolean }) => {
-      calls.installs.push({ spec, enabled: installOptions?.enabled })
-      return Promise.resolve({ changed: true, application: 'applied', stage: 'enable', target: spec, bundle: spec.split('@')[0], version: spec.split('@')[1], ...options.result })
+    installBundle: async (spec: string, installOptions?: InstallOptions) => {
+      calls.installs.push({ spec, options: installOptions })
+      await options.during?.(installOptions)
+      return { changed: true, application: 'applied', stage: 'enable', target: spec, bundle: spec.split('@')[0], version: spec.split('@')[1], ...options.result }
     },
     removeBundle: (name: string) => { calls.removals.push(name); return Promise.resolve({}) },
+    setBundleEnabled: (name: string) => { calls.enables.push(name); return Promise.resolve({ changed: true, application: 'applied', ...options.enable }) },
+    cancelInstall: (requestId: string) => { calls.cancels.push(requestId); return Promise.resolve({ status: 'cancelled' }) },
+    verifyBundlePin: (name: string, pin: string) => {
+      calls.verified.push({ name, pin })
+      return answers.length > 1 ? answers.shift() === true : answers[0] === true
+    },
     scopedRows: options.rows ?? (() => [{ id: 'diagram-kit-row', name: 'file:///bundle/plugin.mjs' }]),
   })
   const presets = fakeOf<PresetPort>({
@@ -51,8 +67,8 @@ function ports(options: {
   }
 }
 
-function requestOf(scope: InstallRequest['scope'] = 'agent'): InstallRequest {
-  return { entry: ENTRY, scope, agent: fakeAgent().agent }
+function requestOf(scope: InstallRequest['scope'] = 'agent', entry: InstallRequest['entry'] = ENTRY): InstallRequest {
+  return { entry, scope, agent: fakeAgent().agent }
 }
 
 async function failure(run: () => Promise<unknown>): Promise<CapabilityError> {
@@ -66,31 +82,66 @@ async function failure(run: () => Promise<unknown>): Promise<CapabilityError> {
 }
 
 const signal = new AbortController().signal
+const PIN = `git:${COMMIT}`
 
 describe('plugin installer preview', () => {
   it('describes the agent-scoped install as profile-disabled and mounted for one Agent', () => {
     const { installer } = ports()
     const { changes } = installer.preview(requestOf())
     expect(changes[0]).toBe('Install package diagram-kit@2.1.0 into the profile, disabled for the deployment.')
-    expect(changes[1]).toMatch(/requesting Agent's own composition only/)
+    expect(changes[1]).toBe(`Verify the installed package against ${PIN} before it is enabled; any other content is removed.`)
+    expect(changes[2]).toMatch(/requesting Agent's own composition only/)
   })
 
   it('describes the deployment install and refuses agent scope without presets', () => {
     const { installer } = ports()
-    expect(installer.preview(requestOf('deployment')).changes).toEqual(['Install package diagram-kit@2.1.0 into the profile and enable it for every Session of the profile.'])
+    expect(installer.preview(requestOf('deployment')).changes[0]).toBe('Install package diagram-kit@2.1.0 into the profile and enable it for every Session of the profile.')
     const bare = ports({ mounted: false }).installer
     expect(() => bare.preview(requestOf())).toThrow(expect.objectContaining({ code: 'CAPABILITY_SCOPE_DENIED' }))
+  })
+
+  it('names the install target of the entry and says when nothing can be verified', () => {
+    const { installer } = ports()
+    const target = { spec: `git+https://example.test/acme/diagram-kit.git#${COMMIT}` }
+    expect(installer.preview(requestOf('agent', { ...ENTRY, installTarget: target })).changes[0]).toContain(target.spec)
+    const unpinned = installer.preview(requestOf('agent', { ...ENTRY, digest: undefined })).changes[1]
+    expect(unpinned).toMatch(/pins no content.*never reused/)
+  })
+
+  it('refuses before anyone is asked a content pin that is not a git commit', () => {
+    const { installer } = ports()
+    for (const digest of ['sha256:abc', 'git:abc123', `git:${COMMIT.toUpperCase()}`]) {
+      expect(() => installer.preview(requestOf('agent', { ...ENTRY, digest }))).toThrow(expect.objectContaining({ code: 'CAPABILITY_INSTALL_UNSUPPORTED' }))
+    }
   })
 })
 
 describe('plugin installer install', () => {
-  it('installs disabled and mounts the rows in the capabilities layer for the Agent', async () => {
+  it('installs disabled with the pin and a request id, and mounts the rows in the capabilities layer for the Agent', async () => {
     const { installer, calls } = ports()
     const request = requestOf()
     expect(await installer.install(request, signal)).toEqual({ packageName: 'diagram-kit', version: '2.1.0' })
-    expect(calls.installs).toEqual([{ spec: 'diagram-kit@2.1.0', enabled: false }])
+    expect(calls.installs).toHaveLength(1)
+    expect(calls.installs[0]).toMatchObject({ spec: 'diagram-kit@2.1.0', options: { enabled: false, pin: PIN } })
+    expect(calls.installs[0]?.options?.requestId).toMatch(/^[0-9a-f-]{36}$/)
+    expect(calls.verified).toEqual([{ name: 'diagram-kit', pin: PIN }])
     expect(calls.overlays).toEqual([{ rows: [{ id: 'diagram-kit-row', name: 'file:///bundle/plugin.mjs' }], layer: CAPABILITY_OVERLAY_LAYER }])
     expect((await failure(() => installer.install(request, signal))).code).toBe('CAPABILITY_ALREADY_INSTALLED')
+  })
+
+  it('installs from the target the entry names, with its registry', async () => {
+    const { installer, calls } = ports({ result: { bundle: 'diagram-kit', version: '2.1.0' } })
+    const entry = { ...ENTRY, installTarget: { spec: `git+https://example.test/acme/diagram-kit.git#${COMMIT}`, registry: 'https://registry.example.test/' } }
+    await installer.install(requestOf('agent', entry), signal)
+    expect(calls.installs[0]?.spec).toBe(entry.installTarget.spec)
+    expect(calls.installs[0]?.options).toMatchObject({ registry: 'https://registry.example.test/', pin: PIN })
+  })
+
+  it('installs an entry without a pin unpinned', async () => {
+    const { installer, calls } = ports()
+    await installer.install(requestOf('agent', { ...ENTRY, digest: undefined }), signal)
+    expect(calls.installs[0]?.options).not.toHaveProperty('pin')
+    expect(calls.verified).toEqual([])
   })
 
   it('accumulates the rows of later installs of the same Agent', async () => {
@@ -106,31 +157,102 @@ describe('plugin installer install', () => {
   it('enables the package for the deployment without mounting', async () => {
     const { installer, calls } = ports()
     await installer.install(requestOf('deployment'), signal)
-    expect(calls.installs).toEqual([{ spec: 'diagram-kit@2.1.0', enabled: true }])
+    expect(calls.installs[0]?.options).toMatchObject({ enabled: true })
     expect(calls.overlays).toEqual([])
+    expect(calls.enables).toEqual([])
   })
 
-  it('reuses a package that is installed but disabled and refuses one that is already enabled', async () => {
-    const reuse = ports({ bundles: [{ name: 'diagram-kit', installed: true, enabled: false, version: '2.1.0' }] })
-    await reuse.installer.install(requestOf(), signal)
-    expect(reuse.calls.installs).toEqual([])
-    expect(reuse.calls.overlays).toHaveLength(1)
+  it('refuses a package that is already enabled', async () => {
     const present = ports({ bundles: [{ name: 'diagram-kit', installed: true, enabled: true, version: '2.1.0' }] })
     expect((await failure(() => present.installer.install(requestOf(), signal))).code).toBe('CAPABILITY_ALREADY_INSTALLED')
-    const staleVersion = ports({ bundles: [{ name: 'diagram-kit', installed: true, enabled: false, version: '1.0.0' }] })
-    expect((await failure(() => staleVersion.installer.install(requestOf(), signal))).code).toBe('CAPABILITY_DIGEST_MISMATCH')
-    expect(staleVersion.calls.removals).toEqual([])
+  })
+
+  describe('a package that is already in the profile, disabled', () => {
+    const disabled = [{ name: 'diagram-kit', installed: true, enabled: false, version: '2.1.0' }]
+
+    it('is reused only after its content matches the pin', async () => {
+      const reuse = ports({ bundles: disabled })
+      await reuse.installer.install(requestOf(), signal)
+      expect(reuse.calls.installs).toEqual([])
+      expect(reuse.calls.verified).toEqual([{ name: 'diagram-kit', pin: PIN }])
+      expect(reuse.calls.overlays).toHaveLength(1)
+    })
+
+    it('is refused, and left in place, when its content is not the pin', async () => {
+      const other = ports({ bundles: disabled, pins: [false] })
+      const error = await failure(() => other.installer.install(requestOf(), signal))
+      expect(error.code).toBe('CAPABILITY_DIGEST_MISMATCH')
+      expect(other.calls.removals).toEqual([])
+      expect(other.calls.overlays).toEqual([])
+    })
+
+    it('is refused when the entry has no pin to verify it against', async () => {
+      const unpinned = ports({ bundles: disabled })
+      const error = await failure(() => unpinned.installer.install(requestOf('agent', { ...ENTRY, digest: undefined }), signal))
+      expect(error.code).toBe('CAPABILITY_DIGEST_MISMATCH')
+      expect(unpinned.calls.verified).toEqual([])
+      expect(unpinned.calls.overlays).toEqual([])
+    })
+
+    it('is refused when its version differs from the approved one, and is not removed', async () => {
+      const stale = ports({ bundles: [{ name: 'diagram-kit', installed: true, enabled: false, version: '1.0.0' }] })
+      expect((await failure(() => stale.installer.install(requestOf(), signal))).code).toBe('CAPABILITY_DIGEST_MISMATCH')
+      expect(stale.calls.removals).toEqual([])
+    })
+
+    it('is enabled for the deployment after its content was verified', async () => {
+      const wide = ports({ bundles: disabled })
+      await wide.installer.install(requestOf('deployment'), signal)
+      expect(wide.calls.enables).toEqual(['diagram-kit'])
+      expect(wide.calls.installs).toEqual([])
+      const refused = ports({ bundles: disabled, enable: { application: 'failed', error: { code: 'operation-error' } } })
+      expect((await failure(() => refused.installer.install(requestOf('deployment'), signal))).code).toBe('CAPABILITY_INSTALL_FAILED')
+      const cancelled = ports({ bundles: disabled, enable: { application: 'cancelled' } })
+      expect((await failure(() => cancelled.installer.install(requestOf('deployment'), signal))).message).toMatch(/\(cancelled\)/)
+      const mismatched = ports({ bundles: disabled, pins: [false] })
+      await failure(() => mismatched.installer.install(requestOf('deployment'), signal))
+      expect(mismatched.calls.enables).toEqual([])
+    })
+
+    it('does not remove a package it did not place when mounting fails', async () => {
+      const { installer, calls } = ports({ bundles: disabled, overlay: () => Promise.reject(new Error('refused')) })
+      await failure(() => installer.install(requestOf(), signal))
+      expect(calls.removals).toEqual([])
+    })
   })
 
   it('fails typed without touching anything when services are missing or the manager fails', async () => {
     expect((await failure(() => ports({ mounted: false }).installer.install(requestOf(), signal))).code).toBe('CAPABILITY_INSTALL_FAILED')
-    for (const result of [{ application: 'failed' as const, error: { code: 'network' as never } }, { application: 'cancelled' as const }, { bundle: 'other' }]) {
+    for (const result of [{ application: 'failed' as const, error: { code: 'network' as never } }, { application: 'cancelled' as const }]) {
       const { installer, calls } = ports({ result })
       const error = await failure(() => installer.install(requestOf(), signal))
       expect(error.code).toBe('CAPABILITY_INSTALL_FAILED')
       expect(calls.overlays).toEqual([])
       expect(calls.removals).toEqual([])
     }
+  })
+
+  it('removes a package the manager placed under another name', async () => {
+    const { installer, calls } = ports({ result: { bundle: 'other' } })
+    expect((await failure(() => installer.install(requestOf(), signal))).code).toBe('CAPABILITY_INSTALL_FAILED')
+    expect(calls.removals).toEqual(['other'])
+    expect(calls.overlays).toEqual([])
+  })
+
+  it('reports a pin the manager refused as a digest mismatch and enables nothing', async () => {
+    const { installer, calls } = ports({ result: { application: 'failed', error: { code: 'content-mismatch' } } })
+    const error = await failure(() => installer.install(requestOf(), signal))
+    expect(error.code).toBe('CAPABILITY_DIGEST_MISMATCH')
+    expect(calls.overlays).toEqual([])
+    expect(calls.removals).toEqual([])
+  })
+
+  it('removes a package whose lockfile content differs from the pin once the manager returned', async () => {
+    const { installer, calls } = ports({ pins: [false] })
+    const error = await failure(() => installer.install(requestOf(), signal))
+    expect(error.code).toBe('CAPABILITY_DIGEST_MISMATCH')
+    expect(calls.removals).toEqual(['diagram-kit'])
+    expect(calls.overlays).toEqual([])
   })
 
   it('removes a package whose installed version differs from the approved one', async () => {
@@ -153,41 +275,41 @@ describe('plugin installer install', () => {
     }
   })
 
-  it('does not remove a package it did not place when mounting fails', async () => {
-    const { installer, calls } = ports({ bundles: [{ name: 'diagram-kit', installed: true, enabled: false, version: '2.1.0' }], overlay: () => Promise.reject(new Error('refused')) })
-    await failure(() => installer.install(requestOf(), signal))
-    expect(calls.removals).toEqual([])
-  })
-
   it('stops before the package manager when already aborted', async () => {
     const { installer, calls } = ports()
     const aborted = AbortSignal.abort(new Error('stop'))
     await expect(installer.install(requestOf(), aborted)).rejects.toThrow('stop')
     expect(calls.installs).toEqual([])
   })
-})
 
-describe('ApprovalLedger', () => {
-  const event = (type: string, data: object) => fakeOf<SessionEvent>({ type, data })
+  describe('cancellation', () => {
+    it('asks the package manager to stop the install it started when the signal fires', async () => {
+      const controller = new AbortController()
+      const { installer, calls } = ports({
+        result: { application: 'cancelled' },
+        during: () => { controller.abort(new Error('timed out')); return Promise.resolve() },
+      })
+      await expect(installer.install(requestOf(), controller.signal)).rejects.toThrow('timed out')
+      expect(calls.cancels).toEqual([calls.installs[0]?.options?.requestId])
+      expect(calls.removals).toEqual([])
+      expect(calls.overlays).toEqual([])
+    })
 
-  it('keeps allowed decisions per call and ignores other outcomes and unrelated events', () => {
-    const ledger = new ApprovalLedger()
-    ledger.observe(event('approval/asked', { id: 'a', callId: 'c1' }))
-    ledger.observe(event('approval/decided', { id: 'a', outcome: 'allowed-once', by: 'alice' }))
-    expect(ledger.approvalOf('c1')).toEqual({ requestId: 'a', approver: { kind: 'human', id: 'alice' } })
-    ledger.observe(event('approval/asked', { id: 'b', callId: 'c2' }))
-    ledger.observe(event('approval/decided', { id: 'b', outcome: 'rejected' }))
-    ledger.observe(event('approval/asked', { id: 'n' }))
-    ledger.observe(event('approval/decided', { id: 'n', outcome: 'allowed-once' }))
-    ledger.observe(event('approval/decided', { id: 'unknown', outcome: 'allowed-once' }))
-    ledger.observe(event('turn/start', {}))
-    ledger.observe(event('approval/asked', { id: 'p', callId: 'c3' }))
-    ledger.observe(event('approval/decided', { id: 'p', outcome: 'allowed-once' }))
-    expect(ledger.approvalOf('c2')).toBeUndefined()
-    expect(ledger.approvalOf('c3')?.approver).toEqual({ kind: 'system', id: 'approval:unknown' })
-    ledger.forget('c1')
-    expect(ledger.approvalOf('c1')).toBeUndefined()
-    ledger.clear()
-    expect(ledger.approvalOf('c3')).toBeUndefined()
+    it('removes a package that finished too late to be stopped', async () => {
+      const controller = new AbortController()
+      const { installer, calls } = ports({ during: () => { controller.abort(new Error('closed')); return Promise.resolve() } })
+      await expect(installer.install(requestOf(), controller.signal)).rejects.toThrow('closed')
+      expect(calls.removals).toEqual(['diagram-kit'])
+      expect(calls.overlays).toEqual([])
+    })
+
+    it('reports the abort, not an install failure, when the manager answers failed after it', async () => {
+      const controller = new AbortController()
+      const { installer } = ports({
+        result: { application: 'failed' },
+        during: () => { controller.abort(new Error('closed')); return Promise.resolve() },
+      })
+      await expect(installer.install(requestOf(), controller.signal)).rejects.toThrow('closed')
+    })
   })
 })

@@ -2,6 +2,7 @@ import { capabilityEntryId, type CapabilityEntry, type CapabilityKind, type Capa
 
 export const RANKING: RankingSettings = {
   weights: { relevance: 0.6, evaluator: 0.2, trust: 0.2 },
+  fieldWeights: { nameToken: 1, nameSubstring: 0.8, description: 0.5, publisher: 0.4 },
   publishers: { cantilune: 'official', acme: 'verified', hobby: 'listed' },
   defaultLevel: 'unknown',
   levelWeights: { official: 1, verified: 0.75, listed: 0.4, unknown: 0 },
@@ -16,6 +17,7 @@ export function entry(name: string, overrides: Partial<CapabilityEntry> = {}): C
     name,
     description: '',
     publisher: 'nobody',
+    publisherEvidence: 'signature',
     version,
     digest: undefined,
     permissions: [],

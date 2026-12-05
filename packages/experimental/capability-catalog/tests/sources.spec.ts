@@ -77,6 +77,7 @@ describe('marketSource', () => {
       version: '2.0.0',
       source: { type: 'git', url: 'https://github.com/acme/tool', commit: 'b'.repeat(40) },
       trust: 'verified',
+      install: { spec: `git+https://github.com/acme/tool.git#${'b'.repeat(40)}`, registry: 'https://registry.example.test/' },
       permissions: { effect: 'write', domains: ['api.acme.example'], dataDestinations: ['model-provider'], secrets: true },
       permissionsSignature: { publisher: 'acme', algorithm: 'ed25519', value: 'AAAA' },
     })
@@ -90,21 +91,39 @@ describe('marketSource', () => {
     const reading = await marketSource(port).read(signal)
     expect(reading.entries).toEqual([
       {
-        id: 'plugin:@acme/tool@2.0.0', kind: 'plugin', name: '@acme/tool', description: 'Acme tool', publisher: 'acme', version: '2.0.0',
-        digest: `git:${'b'.repeat(40)}`, permissions: ['effect:write', 'secrets', 'data:model-provider'], network: ['api.acme.example'],
+        id: 'plugin:@acme/tool@2.0.0', kind: 'plugin', name: '@acme/tool', description: 'Acme tool', publisher: 'acme', publisherEvidence: 'signature',
+        version: '2.0.0', digest: `git:${'b'.repeat(40)}`,
+        installTarget: { spec: `git+https://github.com/acme/tool.git#${'b'.repeat(40)}`, registry: 'https://registry.example.test/' }, permissions: ['effect:write', 'secrets', 'data:model-provider'], network: ['api.acme.example'],
         credentials: ['secret-store'], costNotes: '',
       },
       {
-        id: 'plugin:plain@1.0.0', kind: 'plugin', name: 'plain', description: 'Plain', publisher: 'someone', version: '1.0.0',
-        digest: undefined, permissions: ['effect:read', 'unverified'], network: [], credentials: [], costNotes: '',
+        id: 'plugin:plain@1.0.0', kind: 'plugin', name: 'plain', description: 'Plain', publisher: 'someone', publisherEvidence: 'none',
+        version: '1.0.0', digest: undefined, installTarget: { spec: 'pkg@1.0.0' }, permissions: ['effect:read', 'unverified'], network: [], credentials: [], costNotes: '',
       },
       {
-        id: 'plugin:bare@1.0.0', kind: 'plugin', name: 'bare', description: '', publisher: 'unknown', version: '1.0.0',
-        digest: undefined, permissions: ['undeclared'], network: [], credentials: [], costNotes: '',
+        id: 'plugin:bare@1.0.0', kind: 'plugin', name: 'bare', description: '', publisher: 'unknown', publisherEvidence: 'none',
+        version: '1.0.0', digest: undefined, installTarget: { spec: 'pkg@1.0.0' }, permissions: ['undeclared'], network: [], credentials: [], costNotes: '',
       },
     ])
     expect(reading.rejected).toEqual([{ item: 'index 1 stale', reason: 'no version is compatible with this installation' }])
     expect(port.queries.map(query => [query.offset, query.fetchedAt])).toEqual([[0, undefined], [2, 10]])
+  })
+
+  it('takes the publisher of an entry on trust only from a verified signature, whatever the author field claims', async () => {
+    const claim = (trust: MarketListingVersion['trust']) => plugin(`claimed-${trust}`, {
+      author: 'cantilune',
+      versions: [version({ trust, permissions: { effect: 'read', domains: [], dataDestinations: [], secrets: false },
+        permissionsSignature: { publisher: 'acme', algorithm: 'ed25519', value: 'AAAA' } })],
+    })
+    const port = marketPort([{ url: 'https://market.example.test/index.json' }],
+      () => page(['unsigned', 'unknown-publisher', 'invalid', 'verified'].map(trust => claim(trust as MarketListingVersion['trust'])), null))
+    const { entries } = await marketSource(port).read(signal)
+    expect(entries.map(entry => [entry.name, entry.publisher, entry.publisherEvidence])).toEqual([
+      ['claimed-unsigned', 'cantilune', 'none'],
+      ['claimed-unknown-publisher', 'cantilune', 'none'],
+      ['claimed-invalid', 'cantilune', 'none'],
+      ['claimed-verified', 'acme', 'signature'],
+    ])
   })
 
   it('rejects an unusable or failing index as one item and fails only when every index failed', async () => {
@@ -158,8 +177,8 @@ describe('skillsSource', () => {
       }),
     }).read(signal)
     expect(reading.entries).toEqual([
-      { id: 'skill:local-one@local', kind: 'skill', name: 'local-one', description: 'Skill local-one', publisher: 'local:project-dsh', version: 'local', digest: undefined, permissions: ['tool:Bash', 'tool:Read'], network: [], credentials: [], costNotes: '' },
-      { id: 'skill:vendor-two@3.1.0', kind: 'skill', name: 'vendor-two', description: 'Skill vendor-two', publisher: 'vendor', version: '3.1.0', digest: `sha256:${'c'.repeat(64)}`, permissions: [], network: [], credentials: [], costNotes: '' },
+      { id: 'skill:local-one@local', kind: 'skill', name: 'local-one', description: 'Skill local-one', publisher: 'local:project-dsh', publisherEvidence: 'none', version: 'local', digest: undefined, permissions: ['tool:Bash', 'tool:Read'], network: [], credentials: [], costNotes: '' },
+      { id: 'skill:vendor-two@3.1.0', kind: 'skill', name: 'vendor-two', description: 'Skill vendor-two', publisher: 'vendor', publisherEvidence: 'none', version: '3.1.0', digest: `sha256:${'c'.repeat(64)}`, permissions: [], network: [], credentials: [], costNotes: '' },
     ])
     expect(reading.rejected).toEqual([])
   })
@@ -194,7 +213,7 @@ describe('imagesSource', () => {
     const reading = await imagesSource({ list: () => [image] }).read(signal)
     expect(reading.entries).toEqual([{
       id: 'environment-image:env-core@0.1.0', kind: 'environment-image', name: 'env-core',
-      description: 'Environment image env-core for linux/amd64, linux/arm64', publisher: 'cantilune', version: '0.1.0',
+      description: 'Environment image env-core for linux/amd64, linux/arm64', publisher: 'cantilune', publisherEvidence: 'catalog', version: '0.1.0',
       digest: `sha256:${'d'.repeat(64)}`, permissions: ['runs-in-environment'], network: [], credentials: [], costNotes: '',
     }])
   })
@@ -240,11 +259,11 @@ describe('packsSource', () => {
     expect(reading.entries).toEqual([
       {
         id: 'pack:@moonweaveai/dsh-experimental-pack-finance@0.3.0', kind: 'pack', name: '@moonweaveai/dsh-experimental-pack-finance',
-        description: 'Finance research pack', publisher: 'moonweaveai', version: '0.3.0', digest: `sha256:${'9'.repeat(64)}`,
+        description: 'Finance research pack', publisher: 'moonweaveai', publisherEvidence: 'none', version: '0.3.0', digest: `sha256:${'9'.repeat(64)}`,
         permissions: ['runs-in-environment'], network: [], credentials: [], costNotes: 'Evaluation costs up to 0.25 USD per task.', evaluator: verdict,
       },
       {
-        id: 'pack:pack-law@0.0.1', kind: 'pack', name: 'pack-law', description: '', publisher: 'unknown', version: '0.0.1', digest: undefined,
+        id: 'pack:pack-law@0.0.1', kind: 'pack', name: 'pack-law', description: '', publisher: 'unknown', publisherEvidence: 'none', version: '0.0.1', digest: undefined,
         permissions: ['runs-in-environment'], network: [], credentials: [], costNotes: 'Evaluation costs up to 0.25 USD per task.',
       },
     ])

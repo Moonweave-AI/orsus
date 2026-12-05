@@ -55,7 +55,8 @@ export interface CapabilityInstaller {
   /**
    * Install the entry. A failed or cancelled install leaves the tool set and the profile as they were.
    * @param request - the resolved request.
-   * @param signal - aborted by the install timeout or by teardown.
+   * @param signal - aborted by the install timeout, the caller's cancellation, or teardown; the installer stops its
+   *   work and restores what it changed when it fires.
    * @returns what was installed.
    * @throws CapabilityError `CAPABILITY_ALREADY_INSTALLED`, `CAPABILITY_DIGEST_MISMATCH`, or `CAPABILITY_INSTALL_FAILED`.
    */
@@ -98,7 +99,7 @@ export interface CapabilityInstalledData {
   readonly name: string
   /** Entry version as approved. */
   readonly version: string
-  /** Content pin of the entry as approved, or `null` when the source pins none. */
+  /** Content pin the installed package was verified against, or `null` when the source pinned none and nothing was verified. */
   readonly digest: string | null
   /** Publisher of the entry. */
   readonly publisher: string

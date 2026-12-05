@@ -35,7 +35,12 @@ describe('Config', () => {
         defaultLevel: 'unknown',
         weights: { official: 1, verified: 0.75, listed: 0.4, unknown: 0 },
       },
-      ranking: { relevance: 0.6, evaluator: 0.2, trust: 0.2 },
+      ranking: {
+        relevance: 0.6,
+        evaluator: 0.2,
+        trust: 0.2,
+        fields: { nameToken: 1, nameSubstring: 0.8, description: 0.5, publisher: 0.4 },
+      },
       find: { maxResults: 10 },
       install: { allowDeploymentScope: false, timeoutSeconds: 600 },
     })
@@ -61,8 +66,18 @@ describe('Config', () => {
       .toBe('capability-catalog: `trust.weights.official` must not be below `trust.weights.verified`')
     expect(configFailure({ trust: { publishers: {}, defaultLevel: 'unknown', weights: { official: 1, verified: 0.5, listed: 0.6, unknown: 0 } } }))
       .toMatch(/`trust.weights.verified` must not be below `trust.weights.listed`/)
-    expect(configFailure({ trust: { publishers: { ' ': 'listed' }, defaultLevel: 'unknown', weights: { official: 1, verified: 0.75, listed: 0.4, unknown: 0 } } })).toMatch(/names must not be empty/)
-    expect(configFailure({ ranking: { relevance: 0, evaluator: 0, trust: 0 } })).toMatch(/must not all be zero/)
+    expect(configFailure({ trust: { publishers: { ' ': 'listed' }, defaultLevel: 'unknown', weights: { official: 1, verified: 0.75, listed: 0.4, unknown: 0 } } }))
+      .toMatch(/names must not be empty/)
+    const fields = { nameToken: 1, nameSubstring: 0.8, description: 0.5, publisher: 0.4 }
+    expect(configFailure({ ranking: { relevance: 0, evaluator: 0, trust: 0, fields } })).toMatch(/must not all be zero/)
+    expect(configFailure({ ranking: { relevance: 1, evaluator: 0, trust: 0, fields: { ...fields, nameToken: 0.5 } } }))
+      .toBe('capability-catalog: `ranking.fields.nameToken` must not be below `ranking.fields.nameSubstring`')
+    expect(configFailure({ ranking: { relevance: 1, evaluator: 0, trust: 0, fields: { ...fields, description: 0.2 } } }))
+      .toMatch(/`ranking.fields.description` must not be below `ranking.fields.publisher`/)
+    const zero = { nameToken: 0, nameSubstring: 0, description: 0, publisher: 0 }
+    expect(configFailure({ ranking: { relevance: 1, evaluator: 0, trust: 0, fields: zero } }))
+      .toBe('capability-catalog: `ranking.fields` weights must not all be zero')
+    expect(() => Config({ ranking: { relevance: 1, evaluator: 0, trust: 0, fields: { ...fields, nameToken: 1.5 } } })).toThrow()
     expect(() => { apply(new Context(), Object.assign(Config({}), { bogus: 1 })) }).toThrow('capability-catalog: unknown config key "bogus"')
   })
 })

@@ -4,19 +4,25 @@
  * @module @moonweaveai/dsh-experimental-capability-catalog/plugin-installer
  */
 
+import { randomUUID } from 'node:crypto'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { PresetOverlay } from '@moonweaveai/dsh-agent-preset-registry'
-import type {} from '@moonweaveai/dsh-plugin-manager'
+import { brandString } from '@moonweaveai/dsh-brand'
+import type { PluginInstallRequestId } from '@moonweaveai/dsh-plugin-manager'
 import type { Context } from '@moonweaveai/cordis'
-import { installFailure } from './errors.ts'
+import { installFailure, type CapabilityError } from './errors.ts'
 import type { CapabilityInstaller, InstallPreview, InstallRequest, InstalledPackage } from './install-types.ts'
 
 /** Overlay layer that holds every capability mounted in one Agent. */
 export const CAPABILITY_OVERLAY_LAYER = 'capabilities'
 
+/** The only content pin an installed plugin can be verified against: the git commit the profile's lockfile records. */
+const PLUGIN_PIN = /^git:[0-9a-f]{40}$/
+
 /** The part of `ctx.pluginManager` the installer uses. */
 export type PluginManagerPort = Pick<
-  Context['pluginManager'], 'installBundle' | 'removeBundle' | 'listBundles' | 'scopedRows'
+  Context['pluginManager'],
+  'installBundle' | 'removeBundle' | 'listBundles' | 'scopedRows' | 'setBundleEnabled' | 'verifyBundlePin' | 'cancelInstall'
 >
 
 /** The part of `ctx.agentPresets` the installer uses. */
@@ -38,12 +44,13 @@ export interface PluginInstallerPorts {
 
 type OverlayRows = PresetOverlay['rows']
 
-function packageSpec(request: InstallRequest): string {
-  return `${request.entry.name}@${request.entry.version}`
+function targetOf(request: InstallRequest): { spec: string; registry?: string } {
+  return request.entry.installTarget ?? { spec: `${request.entry.name}@${request.entry.version}` }
 }
 
 /**
- * Build the installer of plugin entries.
+ * Build the installer of plugin entries. A pinned entry installs only content the profile's lockfile resolves to the
+ * pin, and an entry without a pin never reuses a package that is already in the profile.
  * @param ports - lazy reads of `pluginManager` and `agentPresets`.
  * @returns the installer; it keeps the rows it mounted per Agent so later installs add to them.
  */
@@ -52,9 +59,19 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
   return {
     kind: 'plugin',
     preview(request): InstallPreview {
-      const spec = packageSpec(request)
+      const { spec } = targetOf(request)
+      const { digest } = request.entry
+      if (digest !== undefined && !PLUGIN_PIN.test(digest)) {
+        throw installFailure('CAPABILITY_INSTALL_UNSUPPORTED', {
+          en: `The content pin of ${request.entry.name} is not a git commit, so the installed package cannot be verified against it; nothing was installed.`,
+          zh: `${request.entry.name} 的内容固定值不是 git 提交，无法据此校验已安装的包，未安装任何内容。`,
+        })
+      }
+      const verification = digest === undefined
+        ? 'The source pins no content, so the installed package cannot be verified and an existing copy is never reused.'
+        : `Verify the installed package against ${digest} before it is enabled; any other content is removed.`
       if (request.scope === 'deployment') {
-        return { changes: [`Install package ${spec} into the profile and enable it for every Session of the profile.`] }
+        return { changes: [`Install package ${spec} into the profile and enable it for every Session of the profile.`, verification] }
       }
       if (ports.presets() === undefined) {
         throw installFailure('CAPABILITY_SCOPE_DENIED', {
@@ -65,6 +82,7 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
       return {
         changes: [
           `Install package ${spec} into the profile, disabled for the deployment.`,
+          verification,
           'Mount the plugins the package declares in the requesting Agent\'s own composition only; no other Agent or Session sees them.',
         ],
       }
@@ -78,7 +96,7 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
           zh: '插件管理器或智能体预设注册表不可用，未安装任何内容。',
         })
       }
-      const { name, version } = request.entry
+      const { name, version, digest } = request.entry
       const own = mounted.get(request.agent)?.has(name) === true
       const existing = (await manager.listBundles()).find(bundle => bundle.name === name && bundle.installed)
       if (own || existing?.enabled === true) {
@@ -89,19 +107,14 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
       }
       signal.throwIfAborted()
       const placed = existing === undefined
-      let installedVersion = existing?.version
-      if (placed) {
-        const result = await manager.installBundle(packageSpec(request), { enabled: request.scope === 'deployment' })
-        if (result.application === 'failed' || result.application === 'cancelled' || result.bundle !== name) {
-          throw installFailure('CAPABILITY_INSTALL_FAILED', {
-            en: `The package manager did not install ${name} (${result.error?.code ?? result.application}); nothing changed.`,
-            zh: `包管理器未能安装 ${name}（${result.error?.code ?? result.application}），未做任何更改。`,
-          })
-        }
-        installedVersion = result.version
-      }
       const rollback = async (): Promise<void> => {
         if (placed) await manager.removeBundle(name)
+      }
+      let installedVersion = existing?.version
+      if (placed) {
+        installedVersion = await place(manager, request, signal)
+      } else if (digest === undefined || !manager.verifyBundlePin(name, digest)) {
+        throw mismatch(name, 'it is already in the profile and its content cannot be verified against the approved pin')
       }
       if (installedVersion !== version) {
         await rollback()
@@ -110,9 +123,74 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
           zh: `已安装的 ${name} 版本为 ${installedVersion ?? '未知'}，不是获批的 ${version}，已移除，未做任何更改。`,
         })
       }
+      // A cancellation that came too late for the package manager still leaves the profile as it was.
+      if (signal.aborted) {
+        await rollback()
+        throw signal.reason
+      }
       if (request.scope === 'agent') await mount(manager, presets as PresetPort, request, mounted, rollback)
+      else if (!placed) await enableExisting(manager, name)
       return { packageName: name, version }
     },
+  }
+}
+
+function mismatch(name: string, why: string): CapabilityError {
+  return installFailure('CAPABILITY_DIGEST_MISMATCH', {
+    en: `${name} does not match the content that was approved (${why}); nothing was enabled.`,
+    zh: `${name} 与获批的内容不一致（${why}），未启用任何内容。`,
+  })
+}
+
+/**
+ * Install the package through the plugin manager, which kills its pnpm process on `signal` and restores the profile
+ * files, and verify the pin again once the call returned.
+ * @returns the installed version.
+ */
+async function place(manager: PluginManagerPort, request: InstallRequest, signal: AbortSignal): Promise<string | undefined> {
+  const { name, digest } = request.entry
+  const target = targetOf(request)
+  const requestId = brandString<PluginInstallRequestId>(randomUUID())
+  const stop = (): void => { void manager.cancelInstall(requestId) }
+  signal.addEventListener('abort', stop, { once: true })
+  let result
+  try {
+    // The manager registers the request id before its first await, so an abort after this call always reaches the install.
+    result = await manager.installBundle(target.spec, {
+      enabled: request.scope === 'deployment', requestId,
+      ...target.registry === undefined ? {} : { registry: target.registry },
+      ...digest === undefined ? {} : { pin: digest },
+    })
+  } finally {
+    signal.removeEventListener('abort', stop)
+  }
+  const installed = result.application !== 'failed' && result.application !== 'cancelled' && result.bundle === name
+  if (!installed) {
+    // A package the manager placed under another name is ours to remove; nothing else changed.
+    if (result.bundle !== undefined && result.bundle !== name && result.application !== 'failed' && result.application !== 'cancelled') {
+      await manager.removeBundle(result.bundle)
+    }
+    if (signal.aborted) throw signal.reason
+    if (result.error?.code === 'content-mismatch') throw mismatch(name, 'the installed package is not the pinned content')
+    throw installFailure('CAPABILITY_INSTALL_FAILED', {
+      en: `The package manager did not install ${name} (${result.error?.code ?? result.application}); nothing changed.`,
+      zh: `包管理器未能安装 ${name}（${result.error?.code ?? result.application}），未做任何更改。`,
+    })
+  }
+  if (digest !== undefined && !manager.verifyBundlePin(name, digest)) {
+    await manager.removeBundle(name)
+    throw mismatch(name, 'the installed package is not the pinned content')
+  }
+  return result.version
+}
+
+async function enableExisting(manager: PluginManagerPort, name: string): Promise<void> {
+  const result = await manager.setBundleEnabled(name, true)
+  if (result.application === 'failed' || result.application === 'cancelled') {
+    throw installFailure('CAPABILITY_INSTALL_FAILED', {
+      en: `The package manager did not enable ${name} (${result.error?.code ?? result.application}); nothing changed.`,
+      zh: `包管理器未能启用 ${name}（${result.error?.code ?? result.application}），未做任何更改。`,
+    })
   }
 }
 

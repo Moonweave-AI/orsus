@@ -35,12 +35,12 @@ changes:
 <a id="compatibility"></a>
 ## 兼容性
 
-没有安装记录的日志不变，因此新读取方可读取全部既有记录。该事件在读取时必需且不带 ignorable 标记，因为它决定 Agent 拥有哪些工具。遇到该类型的旧读取方不认识这一事件词汇；validateStoredEvents 会在采纳任何事件之前以 SessionFormatUnsupportedError 拒绝该日志，因此不会执行、修改，也不会按损坏恢复截断。从未安装能力的会话仍可被旧读取方读取。SESSION_FORMAT_VERSION 不提升。
+没有安装记录的日志不变，因此新读取方可读取全部既有记录。该事件是标记为 ignorable 的审计条目：没有模型请求读取它，请求显示的工具集由请求头和工具新增的开发者消息记录。不认识该类型的旧读取方会跳过它。恢复时没有任何机制重放该事件，因为 Agent 的组合覆盖层只存在于内存；恢复后的会话只有在新的获批请求再次校验包的内容固定值之后，才重新拥有已安装的工具。SESSION_FORMAT_VERSION 不提升。
 
 <a id="verification"></a>
 ## 验证
 
-./node_modules/.bin/vitest run packages/experimental/capability-catalog --maxWorkers=2：105 个测试通过，包括经由真实审批服务和插件管理器记录该事件的集成测试。对未知非 ignorable 事件类型的拒绝由 packages/session/session-persistence/tests/storage-contract.spec.ts 覆盖。
+./node_modules/.bin/vitest run packages/experimental/capability-catalog --maxWorkers=2：测试套件通过，包括经由真实审批服务和插件管理器记录该事件的集成测试，以及以 ignorable 标记记录该事件的快照用例 capability-find-request-approve-use。
 
 <a id="dev-note"></a>
 ## 开发备注

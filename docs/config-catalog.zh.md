@@ -1449,7 +1449,7 @@ export interface ResidentAccountTerms {
 
 ## `@moonweaveai/dsh-experimental-capability-catalog`
 
-- `source`: [`packages/experimental/capability-catalog/src/index.ts:121`](../packages/experimental/capability-catalog/src/index.ts)
+- `source`: [`packages/experimental/capability-catalog/src/index.ts:135`](../packages/experimental/capability-catalog/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-capability-catalog`. */
@@ -1496,7 +1496,7 @@ export interface TrustConfig {
   weights: Record<TrustLevel, number>
 }
 
-/** Weights of the three parts of an entry's score. */
+/** Weights of the three parts of an entry's score and of each matched field. */
 export interface RankingConfig {
   /** Weight of the text relevance. */
   relevance: number
@@ -1504,6 +1504,8 @@ export interface RankingConfig {
   evaluator: number
   /** Weight of the publisher trust. */
   trust: number
+  /** Relevance of each matched field. */
+  fields: FieldWeightsConfig
 }
 
 /** `capability_find` settings. */
@@ -1522,6 +1524,18 @@ export interface InstallConfig {
 
 /** Trust a deployment places in a publisher. */
 export type TrustLevel = (typeof TRUST_LEVELS)[number]
+
+/** Relevance of each field a query token matches; between 0 and 1, never rising from `nameToken` down to `publisher`. */
+export interface FieldWeightsConfig {
+  /** The token is a whole token of the entry name. */
+  nameToken: number
+  /** The token occurs inside the entry name. */
+  nameSubstring: number
+  /** The token occurs in the description or cost notes. */
+  description: number
+  /** The token occurs in the publisher name. */
+  publisher: number
+}
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-capability-catalog -->
 
@@ -5447,7 +5461,7 @@ export interface PlanModeConfig {
 ## `@moonweaveai/dsh-plugin-manager`
 
 - `inject`: `loader` · `profileContext`
-- `source`: [`packages/boot/plugin-manager/src/index.ts:45`](../packages/boot/plugin-manager/src/index.ts)
+- `source`: [`packages/boot/plugin-manager/src/index.ts:46`](../packages/boot/plugin-manager/src/index.ts)
 
 ```ts config-catalog
 /** The pnpm executable, registries, and limits for diagnostics, lookups and connection checks. */

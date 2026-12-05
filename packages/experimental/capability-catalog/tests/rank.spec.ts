@@ -45,6 +45,16 @@ describe('rankEntries', () => {
     ])
   })
 
+  it('scores each matched field with the configured field weights', () => {
+    const pool = [entry('alpha', { publisher: 'zeta-labs' }), entry('beta', { description: 'zeta tools' }), entry('zeta-kit'), entry('zeta-extra-kit')]
+    const fieldWeights = { nameToken: 0.9, nameSubstring: 0.7, description: 0.3, publisher: 0.1 }
+    expect(rankEntries(pool, { text: 'zeta' }, { ...RANKING, fieldWeights }).map(result => [result.entry.name, result.relevance])).toEqual([
+      ['zeta-extra-kit', 0.9], ['zeta-kit', 0.9], ['beta', 0.3], ['alpha', 0.1],
+    ])
+    const substring = rankEntries([entry('zetakit')], { text: 'zeta' }, { ...RANKING, fieldWeights })
+    expect(substring[0]?.relevance).toBe(0.7)
+  })
+
   it('averages the relevance over the distinct tokens of the query', () => {
     const [result] = rankEntries(CATALOG, { text: 'search github search' }, RANKING)
     expect(result?.entry.name).toBe('github-search')
@@ -92,6 +102,22 @@ describe('rankEntries', () => {
 })
 
 describe('publisher trust', () => {
+  it('gives a publisher name nobody verified the lowest level, even when it names an official publisher', () => {
+    const impostor = entry('impostor', { publisher: 'cantilune', publisherEvidence: 'none', description: 'diagram renderer' })
+    const genuine = entry('genuine', { publisher: 'acme', publisherEvidence: 'signature', description: 'diagram renderer' })
+    const ranked = rankEntries([impostor, genuine], { text: 'diagram' }, RANKING)
+    expect(ranked.map(result => [result.entry.name, result.trust])).toEqual([['genuine', 'verified'], ['impostor', 'unknown']])
+    const lowest = { ...RANKING, defaultLevel: 'listed' as const }
+    expect(rankEntries([impostor], {}, lowest)[0]?.trust).toBe('unknown')
+    expect(rankEntries([entry('x', { publisher: 'stranger', publisherEvidence: 'registry' })], {}, lowest)[0]?.trust).toBe('listed')
+  })
+
+  it('reads every kind of evidence as verification', () => {
+    for (const publisherEvidence of ['signature', 'registry', 'catalog'] as const) {
+      expect(rankEntries([entry('x', { publisher: 'cantilune', publisherEvidence })], {}, RANKING)[0]?.trust).toBe('official')
+    }
+  })
+
   it('uses the configured level, the default for others, and never reads inherited keys', () => {
     const trustOf = (publisher: string, settings = RANKING) => rankEntries([entry('x', { publisher })], {}, settings)[0]?.trust
     expect(trustOf('acme')).toBe('verified')

@@ -352,15 +352,16 @@ Source: [`packages/core/session/src/types.ts:354`](../packages/core/session/src/
 
 ```ts persistence-catalog
 /**
- * A capability was installed for this Agent after an approval. Required on read: the record states which
- * packages the Agent's composition gained, so a reader that does not know the event must refuse the Session
- * instead of resuming it with a different tool set. The tool set the next request shows is logged separately
- * by the request header.
+ * A capability was installed for this Agent after an approval. Ignorable: the record is an audit entry and no
+ * model request reads it, so a reader that does not know the type skips it. The tool set the next request
+ * shows is logged separately by the request header and the tool-addition developer message. Nothing replays the
+ * record on resume: the Agent's composition overlay lives in memory, so a resumed Session has the tool again only
+ * after a new approved `capability_request`, which verifies the package's content pin once more.
  */
 'capability/installed': CapabilityInstalledData
 ```
 
-Source: [`packages/experimental/capability-catalog/src/session-events.ts:16`](../packages/experimental/capability-catalog/src/session-events.ts)
+Source: [`packages/experimental/capability-catalog/src/session-events.ts:17`](../packages/experimental/capability-catalog/src/session-events.ts)
 
 ### `command/*`
 
@@ -4434,7 +4435,7 @@ Sources: [`packages/web/web-search-cantilune/src/provider.ts:55`](../packages/we
 
 SHA-256: `c8d9e9f27fe5707fbab91e697f6cb29ecc016b640e50b73d1fdb2d85dbc1e58b`
 
-Sources: [`packages/experimental/capability-catalog/src/install-types.ts:92`](../packages/experimental/capability-catalog/src/install-types.ts)
+Sources: [`packages/experimental/capability-catalog/src/install-types.ts:93`](../packages/experimental/capability-catalog/src/install-types.ts)
 
 | Property | Presence | Type |
 |---|---|---|

@@ -43,6 +43,7 @@ export class CapabilityInstallations implements CapabilityInstallService {
   readonly #host: InstallHost
   readonly #installers = new Map<CapabilityKind, CapabilityInstaller>()
   readonly #lifetime = new AbortController()
+  readonly #running = new Set<Promise<unknown>>()
 
   /**
    * @param catalog - the index the entries come from.
@@ -57,9 +58,13 @@ export class CapabilityInstallations implements CapabilityInstallService {
     this.#host = host
   }
 
-  /** Abort installs in flight. */
-  dispose(): void {
+  /**
+   * Abort installs in flight and wait until every installer has stopped, so none changes the profile after teardown.
+   * @returns a promise that settles once each running installer returned or rejected.
+   */
+  async dispose(): Promise<void> {
     this.#lifetime.abort(new CapabilityError('The capability catalog is closed.', 'CAPABILITY_CLOSED'))
+    await Promise.allSettled([...this.#running])
   }
 
   registerInstaller(installer: CapabilityInstaller): () => void {
@@ -112,7 +117,8 @@ export class CapabilityInstallations implements CapabilityInstallService {
         zh: `能力 ${plan.entry.id} 在获批后已从目录中消失，未安装任何内容。`,
       })
     }
-    if (current.digest !== plan.entry.digest) {
+    if (current.digest !== plan.entry.digest || current.installTarget?.spec !== plan.entry.installTarget?.spec
+      || current.installTarget?.registry !== plan.entry.installTarget?.registry) {
       throw installFailure('CAPABILITY_DIGEST_MISMATCH', {
         en: `The content of ${plan.entry.id} changed after it was approved; nothing was installed. Request it again to review the change.`,
         zh: `${plan.entry.id} 的内容在获批后发生了变化，未安装任何内容。请重新请求以审阅变更。`,
@@ -127,17 +133,26 @@ export class CapabilityInstallations implements CapabilityInstallService {
       })
     }
     const guard = new AbortController()
-    const abort = (): void => { guard.abort(signal.reason ?? this.#lifetime.signal.reason) }
+    const abort = (): void => { guard.abort(signal.aborted ? signal.reason : this.#lifetime.signal.reason) }
     signal.addEventListener('abort', abort, { once: true })
     this.#lifetime.signal.addEventListener('abort', abort, { once: true })
+    if (signal.aborted || this.#lifetime.signal.aborted) abort()
     const timer = this.#clock.setTimeout(() => {
       guard.abort(installFailure('CAPABILITY_INSTALL_FAILED', {
         en: 'The install timed out; nothing was installed.', zh: '安装超时，未安装任何内容。',
       }))
     }, this.#settings.timeoutMs)
     let installed
+    const stopped = Promise.withResolvers<never>()
+    const onGuard = (): void => { stopped.reject(guard.signal.reason) }
     try {
-      installed = await installer.install({ entry: current, scope: plan.scope, agent }, guard.signal)
+      guard.signal.throwIfAborted()
+      const running = installer.install({ entry: current, scope: plan.scope, agent }, guard.signal)
+      this.#running.add(running)
+      void running.then(() => undefined, () => undefined).finally(() => { this.#running.delete(running) })
+      // An installer that ignores the signal still cannot hold the call past a timeout, a cancellation, or teardown.
+      guard.signal.addEventListener('abort', onGuard, { once: true })
+      installed = await Promise.race([running, stopped.promise])
     } catch (error: unknown) {
       if (error instanceof CapabilityError || guard.signal.aborted) throw error
       throw installFailure('CAPABILITY_INSTALL_FAILED', {
@@ -145,6 +160,7 @@ export class CapabilityInstallations implements CapabilityInstallService {
       }, error)
     } finally {
       this.#clock.clearTimeout(timer)
+      guard.signal.removeEventListener('abort', onGuard)
       signal.removeEventListener('abort', abort)
       this.#lifetime.signal.removeEventListener('abort', abort)
     }
@@ -154,7 +170,7 @@ export class CapabilityInstallations implements CapabilityInstallService {
       packageName: installed.packageName, installedVersion: installed.version, approval: approval.requestId,
       approvedBy: approval.approver.id, reason: plan.reason,
     }
-    agent.session.append('capability/installed', data)
+    agent.session.append('capability/installed', data, { ignorable: true })
     await this.#host.audit(data, approval)
     return data
   }

@@ -50,6 +50,7 @@ const server = z.object({
   remotes: z.array(z.object({
     type: z.string().min(1),
     url: z.string().refine(value => URL.canParse(value), 'must be a URL'),
+    headers: z.array(z.object({ name: z.string().min(1), isSecret: z.boolean().optional() })).default([]),
   })).default([]),
 })
 
@@ -72,12 +73,19 @@ function sorted(values: Iterable<string>): string[] {
   return [...new Set(values)].sort()
 }
 
+/** Pin over every package: each package's `sha256:<hex>`, sorted and joined by commas; none when any package declares no digest. */
+function pinOf(digests: readonly (string | undefined)[]): string | undefined {
+  const declared = digests.flatMap(digest => digest === undefined ? [] : [`sha256:${digest}`])
+  return declared.length === 0 || declared.length < digests.length ? undefined : declared.sort().join(',')
+}
+
 function toEntry(parsed: z.output<typeof server>): CapabilityEntry {
   const separator = parsed.name.indexOf('/')
-  const secrets = parsed.packages.flatMap(
-    pack => pack.environmentVariables.filter(variable => variable.isSecret === true).map(variable => variable.name),
-  )
-  const digest = parsed.packages.find(pack => pack.fileSha256 !== undefined)?.fileSha256
+  const secrets = [
+    ...parsed.packages.flatMap(pack => pack.environmentVariables),
+    ...parsed.remotes.flatMap(remote => remote.headers),
+  ].filter(input => input.isSecret === true).map(input => input.name)
+  const digests = parsed.packages.map(pack => pack.fileSha256)
   const transports = parsed.packages.map(pack => `transport:${pack.transport?.type ?? 'stdio'}`)
     .concat(parsed.remotes.map(remote => `transport:${remote.type}`))
   return {
@@ -86,8 +94,9 @@ function toEntry(parsed: z.output<typeof server>): CapabilityEntry {
     name: parsed.name,
     description: parsed.description,
     publisher: separator > 0 ? parsed.name.slice(0, separator) : parsed.name,
+    publisherEvidence: 'registry',
     version: parsed.version,
-    digest: digest === undefined ? undefined : `sha256:${digest}`,
+    digest: pinOf(digests),
     permissions: sorted(['runs-in-environment', ...transports, ...secrets.length > 0 ? ['secrets'] : []]),
     network: sorted(parsed.remotes.map(remote => new URL(remote.url).hostname)),
     credentials: sorted(secrets),
@@ -97,7 +106,8 @@ function toEntry(parsed: z.output<typeof server>): CapabilityEntry {
 
 /**
  * Build the MCP registry source. A read lists servers page by page, keeps those whose name is on the allow list, and
- * stops once every allowed name was seen.
+ * stops once every allowed name was seen. An allowed name the finished listing never showed is rejected as one item.
+ * Secret environment variables of packages and secret headers of remotes become credentials.
  * @param options - registry location, allow list, limits, and transport.
  * @returns the source; its reads reject with `CAPABILITY_SOURCE_UNREACHABLE` for a network failure or non-2xx status,
  *   `CAPABILITY_SOURCE_INVALID` for a page that is not the registry's list format, and `CAPABILITY_SOURCE_INCOMPLETE`
@@ -133,11 +143,17 @@ export function registrySource(options: RegistrySourceOptions): CapabilitySource
           else rejected.push({ item: name.data.name, reason: describeIssue(parsed.error) })
         }
         cursor = body.metadata?.nextCursor ?? undefined
-        if (cursor === undefined || seen.size === allowed.size) return { entries, rejected }
+        if (seen.size === allowed.size) return { entries, rejected }
+        if (cursor === undefined) return { entries, rejected: [...rejected, ...missing(allowed, seen)] }
       }
       throw new CapabilityError(`The MCP registry listing exceeds ${options.maxPages} pages.`, 'CAPABILITY_SOURCE_INCOMPLETE')
     },
   }
+}
+
+/** One rejection per allowed server name the finished listing never showed, so a misspelled or renamed entry is reported. */
+function missing(allowed: ReadonlySet<string>, seen: ReadonlySet<string>): RejectedItem[] {
+  return [...allowed].filter(name => !seen.has(name)).sort().map(name => ({ item: name, reason: 'allowed server is not listed by the registry' }))
 }
 
 function describeIssue(error: z.ZodError): string {

@@ -93,7 +93,19 @@ export interface TrustConfig {
   weights: Record<TrustLevel, number>
 }
 
-/** Weights of the three parts of an entry's score. */
+/** Relevance of each field a query token matches; between 0 and 1, never rising from `nameToken` down to `publisher`. */
+export interface FieldWeightsConfig {
+  /** The token is a whole token of the entry name. */
+  nameToken: number
+  /** The token occurs inside the entry name. */
+  nameSubstring: number
+  /** The token occurs in the description or cost notes. */
+  description: number
+  /** The token occurs in the publisher name. */
+  publisher: number
+}
+
+/** Weights of the three parts of an entry's score and of each matched field. */
 export interface RankingConfig {
   /** Weight of the text relevance. */
   relevance: number
@@ -101,6 +113,8 @@ export interface RankingConfig {
   evaluator: number
   /** Weight of the publisher trust. */
   trust: number
+  /** Relevance of each matched field. */
+  fields: FieldWeightsConfig
 }
 
 /** `capability_find` settings. */
@@ -147,7 +161,8 @@ const DEFAULT_TRUST: TrustConfig = {
   defaultLevel: 'unknown',
   weights: { official: 1, verified: 0.75, listed: 0.4, unknown: 0 },
 }
-const DEFAULT_RANKING: RankingConfig = { relevance: 0.6, evaluator: 0.2, trust: 0.2 }
+const DEFAULT_FIELD_WEIGHTS: FieldWeightsConfig = { nameToken: 1, nameSubstring: 0.8, description: 0.5, publisher: 0.4 }
+const DEFAULT_RANKING: RankingConfig = { relevance: 0.6, evaluator: 0.2, trust: 0.2, fields: DEFAULT_FIELD_WEIGHTS }
 const DEFAULT_FIND: FindConfig = { maxResults: 10 }
 const DEFAULT_INSTALL: InstallConfig = { allowDeploymentScope: false, timeoutSeconds: 600 }
 
@@ -180,6 +195,12 @@ export const Config: z<ConfigInput, Config> = z.object({
     relevance: z.number().min(0).max(1).default(0.6),
     evaluator: z.number().min(0).max(1).default(0.2),
     trust: z.number().min(0).max(1).default(0.2),
+    fields: z.object({
+      nameToken: z.number().min(0).max(1).default(1),
+      nameSubstring: z.number().min(0).max(1).default(0.8),
+      description: z.number().min(0).max(1).default(0.5),
+      publisher: z.number().min(0).max(1).default(0.4),
+    }).default(DEFAULT_FIELD_WEIGHTS),
   }).default(DEFAULT_RANKING),
   find: z.object({ maxResults: z.number().step(1).min(1).max(100).default(10) }).default(DEFAULT_FIND),
   install: z.object({
@@ -192,6 +213,16 @@ const KNOWN_CONFIG_KEYS: readonly string[] = ['refreshIntervalSeconds', 'sourceT
 
 function fail(message: string): never {
   throw new Error(`capability-catalog: ${message}`)
+}
+
+const FIELD_ORDER = ['nameToken', 'nameSubstring', 'description', 'publisher'] as const
+
+/** Fail when a weight is below the weight of the entry after it, so a weaker match never outranks a stronger one. */
+function failIfRising<K extends string>(path: string, order: readonly K[], weights: Readonly<Record<K, number>>): void {
+  for (const [position, higher] of order.slice(0, -1).entries()) {
+    const lower = order[position + 1]
+    if (lower !== undefined && weights[higher] < weights[lower]) fail(`\`${path}.${higher}\` must not be below \`${path}.${lower}\``)
+  }
 }
 
 function validateRegistry(registry: RegistryConfig): void {
@@ -217,13 +248,12 @@ function validateConfigAtLoad(config: Config): void {
   if (config.registry !== undefined) validateRegistry(config.registry)
   if (config.packs.some(directory => !isAbsolute(directory))) fail('`packs` entries must be absolute directories')
   if (new Set(config.packs).size !== config.packs.length) fail('`packs` repeats a directory')
-  const { weights } = config.trust
-  for (const [higher, lower] of TRUST_LEVELS.slice(0, -1).map((level, position) => [level, TRUST_LEVELS[position + 1]] as const)) {
-    if (lower !== undefined && weights[higher] < weights[lower]) fail(`\`trust.weights.${higher}\` must not be below \`trust.weights.${lower}\``)
-  }
+  failIfRising('trust.weights', TRUST_LEVELS, config.trust.weights)
   if (Object.keys(config.trust.publishers).some(publisher => publisher.trim() === '')) fail('`trust.publishers` names must not be empty')
-  const { relevance, evaluator, trust } = config.ranking
+  const { relevance, evaluator, trust, fields } = config.ranking
   if (relevance + evaluator + trust <= 0) fail('`ranking` weights must not all be zero')
+  failIfRising('ranking.fields', FIELD_ORDER, fields)
+  if (FIELD_ORDER.every(field => fields[field] === 0)) fail('`ranking.fields` weights must not all be zero')
 }
 
 /** Same-process dependencies of a catalog plugin with a test clock or recorded transport. */
@@ -272,7 +302,8 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
   validateConfigAtLoad(config)
   const catalog = new CapabilityCatalog(options.clock, {
     ranking: {
-      weights: config.ranking,
+      weights: { relevance: config.ranking.relevance, evaluator: config.ranking.evaluator, trust: config.ranking.trust },
+      fieldWeights: config.ranking.fields,
       publishers: config.trust.publishers,
       defaultLevel: config.trust.defaultLevel,
       levelWeights: config.trust.weights,
@@ -313,7 +344,7 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
         yield scope.tools.register(request)
         yield scope.tools.attestEffect(request, { plugin: PLUGIN, effect: 'write' })
         yield registerRequestGate(scope, installs, approvals)
-        yield scope.on('session/event', (_session, event) => { approvals.observe(event) })
+        yield scope.on('session/event', (session, event) => { approvals.observe(session.id, event) })
       }, 'capability-catalog.tools')
     }),
     ctx.inject(['pluginMarket'], (scope) => {
@@ -330,7 +361,7 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
     catalog.start()
     yield () => catalog.dispose()
     yield ctx.provide('capabilities', catalog)
-    yield () => { installs.dispose(); approvals.clear() }
+    yield async () => { await installs.dispose(); approvals.clear() }
     yield ctx.provide('capabilityInstalls', installs)
     yield installs.registerInstaller(createPluginInstaller({
       manager: () => ctx.get('pluginManager'),
