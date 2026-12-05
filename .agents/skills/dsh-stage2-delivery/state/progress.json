@@ -608,7 +608,16 @@
    "merged": "2026-12-05"
   }
  },
- "inProgress": {},
+ "inProgress": {
+  "G-S3-fix-5": {
+   "branch": "s2/G/G-S3-fix-5",
+   "started": "2026-12-05"
+  },
+  "G-S3-fix-6": {
+   "branch": "s2/G/G-S3-fix-6",
+   "started": "2026-12-05"
+  }
+ },
  "parked": {},
  "skipped": {
   "S1-16": "D3 accepted 2026-12-03: hosted sandboxes only when a user needs them",
@@ -627,7 +636,7 @@
    "decision": "Lead: later phases start on local evidence; owner may veto in decisions.md"
   },
   "G-S1": {
-   "status": "failed-verification-4",
+   "status": "targeted-check-5 (X3 x3, stream-close x3, linger repro, terminal on Linux)",
    "started": "2026-12-04",
    "worktree": "s2-gate-S1-v2",
    "verification": "gate verifier on Opus over integration with G-S1-fix-1..5: X2 across docker, ssh and host; X3 four residents; ADV-15..18; SSH e2e; rename guide; build:check, lint, duplication, doc-sync",
@@ -808,7 +817,7 @@
    }
   },
   "G-S3": {
-   "status": "fixing-1",
+   "status": "fixing-2 (final round)",
    "started": "2026-12-05",
    "reviews": [
     "S3-1",
@@ -828,6 +837,11 @@
     "S3-6": "ACCEPT (5 non-blocking; unverified publisher trust fixed in G-S3-fix-3)",
     "S3-7": "REJECT 3 blocking (digest not pinned; install ignores abort; approval auto-grantable)",
     "S3-8": "ACCEPT (4 non-blocking)"
+   },
+   "check1": {
+    "runner": "codex gpt-6.2-sol high, read-only",
+    "result": "fix-1 item 2, fix-2 items 1 and 3, fix-3 items 1-4, fix-4 items 1 and 3 partly fixed",
+    "round2": "G-S3-fix-5 (approval origin required, decision bound to plan digest, activation abort consistency) and G-S3-fix-6 (skill_script without sandbox provider, review paths under Harness home, inbox answer after expiresAt, mcp-apps README)"
    }
   }
  },
@@ -1482,6 +1496,16 @@
    "gate": "G-S1",
    "finding": "G bridge linger cuts helper-only streams; H terminal cleanup order; pidsLimit 768",
    "runner": "codex gpt-6.2-sol high"
+  },
+  "G-S3-fix-5": {
+   "gate": "G-S3",
+   "round": 2,
+   "runner": "codex gpt-6.2-sol high"
+  },
+  "G-S3-fix-6": {
+   "gate": "G-S3",
+   "round": 2,
+   "runner": "codex gpt-6.2-sol high"
   }
  },
  "approvedDecisions": {
@@ -1970,6 +1994,11 @@
    "date": "2026-12-05",
    "event": "merge",
    "detail": "G-S1-fix-14 (Codex: linger only for Host-input streams, terminal cleanup stops the shell, pidsLimit 768) merged; Lead committed for Codex because its sandbox cannot write the git index"
+  },
+  {
+   "date": "2026-12-05",
+   "event": "gate",
+   "detail": "G-S3 Codex check 1 failed partly; round 2 (final) started on Codex: fix-5, fix-6. G-S1 targeted check 5 started"
   }
  ],
  "notes": {
@@ -1993,6 +2022,18 @@
   {
    "from": "G-S3-fix-2",
    "item": "verify-optional-dependency-imports flags autonomy/src/continuation-wake.ts module-scope load"
+  },
+  {
+   "from": "G-S3 check",
+   "item": "Market signature covers name, version and permissions only, not the install source or digest; bind it before letting it raise publisher trust"
+  },
+  {
+   "from": "G-S3 check",
+   "item": "Plugin loader resolves the application installation before the profile, so a same-name, same-version app copy can load in place of the pinned profile copy"
+  },
+  {
+   "from": "G-S3 check",
+   "item": "MCP task input in a duty activation takes the foreground path when a UI answerer exists (routing checks only agent.status); task timer can beat the inbox sweep without logging the decline"
   }
  ]
 }
