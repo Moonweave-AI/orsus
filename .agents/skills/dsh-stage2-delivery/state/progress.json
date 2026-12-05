@@ -604,6 +604,10 @@
   "G-S3-fix-4": {
    "branch": "s2/G/G-S3-fix-4",
    "started": "2026-12-05"
+  },
+  "G-S1-fix-14": {
+   "branch": "s2/G/G-S1-fix-14",
+   "started": "2026-12-05"
   }
  },
  "parked": {},
@@ -1474,6 +1478,11 @@
   "G-S3-fix-4": {
    "gate": "G-S3",
    "brief": "prompts/build-G-S3-fix-4.md"
+  },
+  "G-S1-fix-14": {
+   "gate": "G-S1",
+   "finding": "G bridge linger cuts helper-only streams; H terminal cleanup order; pidsLimit 768",
+   "runner": "codex gpt-6.2-sol high"
   }
  },
  "approvedDecisions": {
