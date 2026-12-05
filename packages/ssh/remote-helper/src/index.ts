@@ -66,12 +66,14 @@ export {
   authenticateStream,
 } from './stream-security.ts'
 export {
+  STREAMS_ENDED_BY_HELPER,
   STREAM_BRIDGE_COMMAND,
+  endsWithHelper,
   StreamBridgeError,
   parseBridgeArguments,
   runStreamBridge,
 } from './stream-bridge.ts'
-export type { StreamBridgeIo } from './stream-bridge.ts'
+export type { StreamBridgeIo, StreamBridgeRequest } from './stream-bridge.ts'
 export type {
   HelperChannel,
   HelperTransport,

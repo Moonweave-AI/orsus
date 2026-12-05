@@ -82,6 +82,8 @@ export class FakeEngine {
   forgetExitCodes = false
   /** Inspect answers `Running: true` this many times before reporting the exec finished. */
   execRunningPolls = 0
+  /** Ids of execs that inspect always reports running, as a process that ignores stdin EOF is. */
+  readonly stuckExecs = new Set<string>()
   /** Time the Engine reports for a container start. */
   startClock: () => Date = () => new Date()
   /** Memory and CPU reported by the stats endpoint. */
@@ -301,7 +303,7 @@ export class FakeEngine {
     if (method === 'GET' && (m = /^\/exec\/([^/]+)\/json$/u.exec(path)) !== null) {
       const seen = (this.inspections.get(m[1] as string) ?? 0) + 1
       this.inspections.set(m[1] as string, seen)
-      if (seen <= this.execRunningPolls) return reply(200, { Running: true, ExitCode: null })
+      if (seen <= this.execRunningPolls || this.stuckExecs.has(m[1] as string)) return reply(200, { Running: true, ExitCode: null })
       return reply(200, { Running: false, ExitCode: this.exitCodes.get(m[1] as string) ?? null })
     }
     return reply(404, { message: `unhandled ${method} ${path}` })

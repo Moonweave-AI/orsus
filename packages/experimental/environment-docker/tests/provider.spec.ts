@@ -1,9 +1,10 @@
 import { chmod, mkdir, stat, symlink } from 'node:fs/promises'
+import type { Socket } from 'node:net'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { EnvironmentId, ImageRef, type RemoteHelperConnection } from '@moonweaveai/dsh-experimental-environment'
-import { ExecStdioTransport, SSH_PROTOCOL_VERSION } from '@moonweaveai/dsh-remote-helper'
+import { ExecStdioTransport, SSH_PROTOCOL_VERSION, type HelperTransport } from '@moonweaveai/dsh-remote-helper'
 import {
   DockerEnvironmentProvider,
   prepareSocketDirectory,
@@ -15,7 +16,7 @@ import {
   type EgressSeam,
   type HelperClientFactory,
 } from '../src/index.ts'
-import { bridgeCommandOf } from '../src/bridge-script.ts'
+import { bridgeCommandOf, STREAM_BRIDGE_REAP_SCRIPT } from '../src/bridge-script.ts'
 import { FakeEngine, HELPER_HASH } from './support/fake-engine.ts'
 import { dockerSpec, ENV_ID, expectCode, IMAGE, privateRoot, removeRoot, specFor } from './support/fixtures.ts'
 import { createFakeHelpers, type FakeHelpers } from './support/helpers.ts'
@@ -379,9 +380,41 @@ describe('admin-only data streams through Engine execs', () => {
     socket.on('data', (chunk: Buffer) => { received.push(chunk) })
     socket.write('ping')
     await vi.waitFor(() => { expect(Buffer.concat(received).toString()).toBe('ping') })
-    expect([...engine.execs.values()].map(exec => exec.cmd)).toContainEqual(bridgeCommandOf('node', path))
+    expect([...engine.execs.values()].map(exec => exec.cmd)).toContainEqual(bridgeCommandOf('node', path, 3000))
     socket.destroy()
     await transport.close()
+  })
+
+  async function openBridge(config: Record<string, unknown>): Promise<{ transport: HelperTransport; socket: Socket; execId: string }> {
+    const adminOnly = build({ config: { dataStreams: 'admin-only', streamLingerMs: 40, ...config } })
+    await adminOnly.create(specFor(), ENV_ID)
+    await adminOnly.start(NAME)
+    await adminOnly.connect(NAME)
+    const transport = helpers.clients.at(-1)!.transport
+    const channel = await transport.open()
+    const socket = await channel.openStream({ path: `${channel.socketRoot}/h-1/abc/stdout`, capability: '0'.repeat(64) })
+    socket.on('error', () => undefined)
+    const execId = [...engine.execs].filter(([, exec]) => exec.cmd.includes('stream-bridge') || exec.cmd.includes('-e')).at(-1)![0]
+    return { transport, socket, execId }
+  }
+
+  it('ends a bridge process that outlives the stream through the container', async () => {
+    const { transport, socket, execId } = await openBridge({})
+    engine.stuckExecs.add(execId)
+    socket.destroy()
+    await vi.waitFor(() => {
+      expect([...engine.execs.values()].some(exec => exec.cmd[2] === STREAM_BRIDGE_REAP_SCRIPT)).toBe(true)
+    })
+    engine.stuckExecs.delete(execId)
+    await transport.close()
+  })
+
+  it('reports at close a helper-mode bridge process that outlives the stream, since only the Node runtime can end it', async () => {
+    const { transport, socket, execId } = await openBridge({ bridgeRuntime: '' })
+    engine.stuckExecs.add(execId)
+    socket.destroy()
+    await expect(transport.close()).rejects.toThrow('could not be ended')
+    expect([...engine.execs.values()].some(exec => exec.cmd[2] === STREAM_BRIDGE_REAP_SCRIPT)).toBe(false)
   })
 })
 

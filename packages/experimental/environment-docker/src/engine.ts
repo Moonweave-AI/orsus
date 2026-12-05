@@ -51,6 +51,12 @@ const networkListSchema = z.array(z.object({ Name: z.string() }))
 const containerListSchema = z.array(z.object({ Names: z.array(z.string()) }))
 const pullLineSchema = z.object({ error: z.string().optional() })
 
+/** Exec session of an Engine exec, which keeps the exec's Engine id to ask whether its process stopped. */
+export interface EngineExecSession extends ExecSession {
+  /** Engine id of the exec, as `/exec/<id>/json` names it. */
+  readonly execId: string
+}
+
 /** Parsed `/version` document. */
 export type EngineVersion = z.infer<typeof versionSchema>
 /** Parsed `/info` document. */
@@ -347,11 +353,16 @@ export class EngineClient {
    * @param options - user, working directory, and environment.
    * @param signal - cancels opening only; the session never observes it afterwards.
    * @returns a session whose `input` carries the command's stdout, `output` its stdin, and `exited` settles when the stream closes.
-   *   `terminate()` ends stdin and closes the connection; the Engine API has no exec kill, so a process that ignores stdin EOF
-   *   runs until the container stops.
+   *   `terminate()` ends stdin and closes the connection; the Engine API has no exec kill and does not stop a process that
+   *   ignores stdin EOF, so {@link EngineClient.stopExec} ends such a process through the container.
    * @throws EngineError when the Engine does not upgrade the connection to a raw stream.
    */
-  async openExecSession(container: string, command: readonly string[], options: ExecOptions, signal: AbortSignal): Promise<ExecSession> {
+  async openExecSession(
+    container: string,
+    command: readonly string[],
+    options: ExecOptions,
+    signal: AbortSignal,
+  ): Promise<EngineExecSession> {
     const id = await this.createExec(container, command, { ...options, signal }, true)
     const version = await this.apiVersion(signal)
     const payload = Buffer.from(JSON.stringify({ Detach: false, Tty: false }))
@@ -390,7 +401,39 @@ export class EngineClient {
       })
       request.end(payload)
     })
-    return sessionOf(socket, head)
+    return { ...sessionOf(socket, head), execId: id }
+  }
+
+  /**
+   * Make sure the process of an exec has stopped: wait up to `lingerMs` for it to stop by itself, then run `reap` in the
+   * container, which must end that process, and wait up to the request deadline.
+   * @param container - container name.
+   * @param session - session of the exec to stop.
+   * @param reap - command run in the container to end the exec's process; `undefined` only waits.
+   * @param lingerMs - milliseconds the process gets to stop by itself.
+   * @returns `true` when the Engine reports the exec stopped, `false` when it is still running.
+   * @throws EngineError when an Engine request fails.
+   */
+  async stopExec(
+    container: string,
+    session: EngineExecSession,
+    reap: readonly string[] | undefined,
+    lingerMs: number,
+  ): Promise<boolean> {
+    if (await this.awaitExecStopped(session.execId, lingerMs)) return true
+    if (reap === undefined) return false
+    await this.exec(container, reap)
+    return this.awaitExecStopped(session.execId, this.spec.requestTimeoutMs)
+  }
+
+  private async awaitExecStopped(id: string, timeoutMs: number): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs
+    for (;;) {
+      const state = this.parse('inspect exec', await this.call('inspect exec', 'GET', `/exec/${id}/json`, {}), execInspectSchema)
+      if (!state.Running) return true
+      if (Date.now() >= deadline) return false
+      await sleep(25)
+    }
   }
 
   private async createExec(container: string, command: readonly string[], options: ExecOptions, stdin: boolean): Promise<string> {

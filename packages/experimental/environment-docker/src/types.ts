@@ -70,6 +70,11 @@ export interface DockerSpec {
   readonly helperIntegrityPath: string
   /** Node program of the built-in stream bridge (`admin-only`); empty selects the helper's `stream-bridge` mode. */
   readonly bridgeRuntime: string
+  /**
+   * Milliseconds a stream bridge waits for the helper to close after the Host ends the stream; the Host waits twice that
+   * for a bridge exec to stop (`admin-only`).
+   */
+  readonly streamLingerMs: number
   /** Whether a rootful daemon is refused by the probe. */
   readonly rootlessDaemon: RootlessDaemonPolicy
   /** OCI runtime name such as `runsc` or `kata`; empty selects the Engine default. */

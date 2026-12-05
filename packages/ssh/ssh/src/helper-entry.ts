@@ -14,9 +14,14 @@ async function main(): Promise<void> {
   const stop = (): void => { controller.abort(new Error('SSH helper process terminated')) }
   for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT'] as const) process.once(signal, stop)
   try {
-    const bridgePath = parseBridgeArguments(process.argv.slice(2))
-    if (bridgePath !== undefined) {
-      await runStreamBridge(bridgePath, { input: process.stdin, output: process.stdout, signal: controller.signal })
+    const bridge = parseBridgeArguments(process.argv.slice(2))
+    if (bridge !== undefined) {
+      await runStreamBridge(bridge.path, {
+        input: process.stdin,
+        output: process.stdout,
+        signal: controller.signal,
+        ...(bridge.lingerMs === undefined ? {} : { lingerMs: bridge.lingerMs }),
+      })
       process.stdin.destroy()
       return
     }

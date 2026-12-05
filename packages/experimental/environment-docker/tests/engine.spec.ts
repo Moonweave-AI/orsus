@@ -357,6 +357,54 @@ describe('interactive exec session', () => {
     expect((await failure(fast.openExecSession('c', ['h'], {}, new AbortController().signal))).kind).toBe('timeout')
   })
 
+  it('names the exec by its Engine id', async () => {
+    const session = await client.openExecSession('c', ['h'], {}, new AbortController().signal)
+    expect(engine.execs.has(session.execId)).toBe(true)
+    await session.terminate()
+  })
+
+  describe('stopExec', () => {
+    it('reports an exec that stopped by itself without running the reaper', async () => {
+      const session = await client.openExecSession('c', ['h'], {}, new AbortController().signal)
+      await expect(client.stopExec('c', session, ['reap'], 200)).resolves.toBe(true)
+      expect([...engine.execs.values()].some(exec => exec.cmd[0] === 'reap')).toBe(false)
+      await session.terminate()
+    })
+
+    it('waits for a slow exec within the linger', async () => {
+      const session = await client.openExecSession('c', ['h'], {}, new AbortController().signal)
+      engine.execRunningPolls = 3
+      await expect(client.stopExec('c', session, undefined, 2000)).resolves.toBe(true)
+      await session.terminate()
+    })
+
+    it('reports a running exec as not stopped when there is no reaper', async () => {
+      const session = await client.openExecSession('c', ['h'], {}, new AbortController().signal)
+      engine.stuckExecs.add(session.execId)
+      await expect(client.stopExec('c', session, undefined, 60)).resolves.toBe(false)
+      expect([...engine.execs.values()].map(exec => exec.cmd[0])).toEqual(['h'])
+      await session.terminate()
+    })
+
+    it('runs the reaper in the container for an exec still running after the linger', async () => {
+      const session = await client.openExecSession('c', ['h'], {}, new AbortController().signal)
+      engine.stuckExecs.add(session.execId)
+      const reaped = client.stopExec('c', session, ['reap', 'it'], 60)
+      await expect.poll(() => [...engine.execs.values()].some(exec => exec.cmd[0] === 'reap')).toBe(true)
+      engine.stuckExecs.delete(session.execId)
+      await expect(reaped).resolves.toBe(true)
+      await session.terminate()
+    })
+
+    it('reports an exec that outlives its reaper as not stopped', async () => {
+      const session = await client.openExecSession('c', ['h'], {}, new AbortController().signal)
+      engine.stuckExecs.add(session.execId)
+      const short = new EngineClient({ socketPath: engine.socketPath, apiVersion: '1.41', requestTimeoutMs: 80 })
+      await expect(short.stopExec('c', session, ['reap'], 40)).resolves.toBe(false)
+      await session.terminate()
+    })
+  })
+
   it('stops opening when the caller aborts and never observes the signal afterwards', async () => {
     const controller = new AbortController()
     engine.rules.push({ match: request => /\/start$/u.test(request.path), status: 0, hang: true, once: true })
