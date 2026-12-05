@@ -38,6 +38,12 @@ import type { BenchRunId } from './ids.ts'
  * - `BENCH_TASK_TIMEOUT`: a task exceeded `taskTimeoutSeconds`; recorded on the task result.
  * - `BENCH_TASK_FAILED`: a task raised a failure without a code; recorded on the task result.
  * - `BENCH_CLOSED`: the service was disposed.
+ * - `BENCH_TRACE_UNAVAILABLE`: trace grading needs the Session query service, which is not mounted.
+ * - `BENCH_TRACE_READ_FAILED`: a Session log could not be read for trace grading.
+ * - `BENCH_NEGATIVE_TRACES_INVALID`: a negative-trace export is not JSON or does not match its format.
+ * - `BENCH_RUBRIC_INVALID`: rubric data is malformed.
+ * - `BENCH_JUDGE_UNAVAILABLE`: a rubric grader ran without a judge from the service.
+ * - `BENCH_JUDGE_UNREADABLE`: the judge's reply does not score the rubric's criteria.
  */
 export type BenchErrorCode =
   | 'BENCH_SUITE_INVALID'
@@ -65,6 +71,12 @@ export type BenchErrorCode =
   | 'BENCH_TASK_TIMEOUT'
   | 'BENCH_TASK_FAILED'
   | 'BENCH_CLOSED'
+  | 'BENCH_TRACE_UNAVAILABLE'
+  | 'BENCH_TRACE_READ_FAILED'
+  | 'BENCH_NEGATIVE_TRACES_INVALID'
+  | 'BENCH_RUBRIC_INVALID'
+  | 'BENCH_JUDGE_UNAVAILABLE'
+  | 'BENCH_JUDGE_UNREADABLE'
 
 /** Structured diagnostic fields attached to a {@link BenchError}. */
 export interface BenchErrorOptions extends ErrorOptions {

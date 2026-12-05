@@ -27,8 +27,11 @@
   en: 1129799fe5ba52a8
   zh: 6f5d2aeb6baa5834
 /bench-runner/proactive-evaluation:
-  en: 641a97849b2715a9
-  zh: d652d6af3c586b84
+  en: acfd4c0fc9ff6f60
+  zh: dbb05b293d770be7
+/bench-runner/trace-graders:
+  en: 6ba9cf4114dd8a9f
+  zh: 014936efbabe1217
 /bench-runner/error-codes:
-  en: 823ed66ed2b1e033
-  zh: d93c5c806538dcd3
+  en: f721409594158526
+  zh: d8b340cbf47c018d

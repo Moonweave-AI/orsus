@@ -58,11 +58,21 @@
 
 干预策略以默认配置在 66 个已提交场景上的无密钥结果：`notify-now` 精确率 0.857，召回率 0.947，准确率 0.803，因此 X7 对该策略成立。差异在于：策略把每日预算也用于安全紧急情况，投递了标签留给摘要的已延后提醒和中等价值的到期日变更，并把标签要求保持沉默的重复告警留给了摘要。
 
+<a id="trace-graders"></a>
+
+## 轨迹评分器
+
+除套件的通过率之外，`traceReport(runId)` 依据每个任务所记录的 Session 评分智能体的工作方式。它只通过 `ctx.sessionQuery.readSession` 读取日志，因此 Session 与别处一样经过同样的重放校验。六个确定性评分器返回带类型的发现（`loop`、`repeated-failure`、`cost`、`approvals`、`interruption`、`silent-ticks`），每条发现的 `refs` 指向其依据的 Session 事件；阈值是插件配置的 `traces` 段。成本把已记录的 `assistant/message` 费用与 `ctx.media` 开销合并。审批统计 `approval/asked` 事件，并按插件选项 `classifyApproval` 给出的动作类别分组，否则按工具名分组。打扰把已送达的 `notify` 调用与 `ctx.intervention` 中人类的评价关联，静默 tick 读取 `heartbeat/tick` 事件。无法读取的 Session 在报告中记为带错误码的条目，而不会中断。
+
+细则评分器为没有标准答案的输出评分。细则是经校验的数据，含带权重的评分项和通过分数。评分器通过 `GradeInput.judge` 询问评审，服务以已注册运行器在被评分任务自己的环境中支持它；评审的成本和 Session 计入任务结果，`defineRubricSuite` 把评审估算加入套件估算，使成本上限检查覆盖它。无法读取的评审回复是带 `BENCH_JUDGE_UNREADABLE` 的 `error` 结果。
+
+被标记的 Session 以负样本轨迹的形式导出：版本 1 的 `dsh-negative-traces` JSON 文档，含 Session id、评分器、发现、事件引用，以及运行、套件和任务。Harness 学习从中挖掘；本包在读取时校验它，不存储任何内容。
+
 <a id="error-codes"></a>
 
 ## 错误码
 
-失败抛出 `BenchError`（`HarnessError` 的子类），码为 `BENCH_SUITE_INVALID`、`BENCH_SUITE_REGISTERED`、`BENCH_SUITE_UNKNOWN`、`BENCH_OPTIONS_INVALID`、`BENCH_RUNNER_MISSING`、`BENCH_RUNNER_UNAVAILABLE`、`BENCH_MODEL_INVALID`、`BENCH_DATASET_INVALID`、`BENCH_CAP_EXCEEDED`、`BENCH_RUN_NOT_FOUND`、`BENCH_RUN_INCOMPLETE`、`BENCH_BASELINE_MISSING`、`BENCH_BASELINE_STALE`、`BENCH_ENVIRONMENT_NOT_DESTROYED`、`BENCH_ABORTED` 或 `BENCH_CLOSED`；运行器适配器另有 `BENCH_SETUP_FAILED`、`BENCH_AGENT_FAILED`、`BENCH_AGENT_OUTPUT_INVALID` 与 `BENCH_ARTIFACT_FAILED`；exec 端口另有 `BENCH_EXEC_INVALID`、`BENCH_EXEC_UNAVAILABLE` 与 `BENCH_EXEC_FAILED`；任务结果记录 `BENCH_TASK_TIMEOUT`、`BENCH_TASK_FAILED`，或终止任务的那次失败的码。消息只携带 id 和金额，绝不含进程输出、宿主路径或凭据。
+失败抛出 `BenchError`（`HarnessError` 的子类），码为 `BENCH_SUITE_INVALID`、`BENCH_SUITE_REGISTERED`、`BENCH_SUITE_UNKNOWN`、`BENCH_OPTIONS_INVALID`、`BENCH_RUNNER_MISSING`、`BENCH_RUNNER_UNAVAILABLE`、`BENCH_MODEL_INVALID`、`BENCH_DATASET_INVALID`、`BENCH_CAP_EXCEEDED`、`BENCH_RUN_NOT_FOUND`、`BENCH_RUN_INCOMPLETE`、`BENCH_BASELINE_MISSING`、`BENCH_BASELINE_STALE`、`BENCH_ENVIRONMENT_NOT_DESTROYED`、`BENCH_ABORTED` 或 `BENCH_CLOSED`；运行器适配器另有 `BENCH_SETUP_FAILED`、`BENCH_AGENT_FAILED`、`BENCH_AGENT_OUTPUT_INVALID` 与 `BENCH_ARTIFACT_FAILED`；exec 端口另有 `BENCH_EXEC_INVALID`、`BENCH_EXEC_UNAVAILABLE` 与 `BENCH_EXEC_FAILED`；轨迹评分另有 `BENCH_TRACE_UNAVAILABLE`、`BENCH_TRACE_READ_FAILED`、`BENCH_NEGATIVE_TRACES_INVALID`、`BENCH_RUBRIC_INVALID`、`BENCH_JUDGE_UNAVAILABLE` 与 `BENCH_JUDGE_UNREADABLE`；任务结果记录 `BENCH_TASK_TIMEOUT`、`BENCH_TASK_FAILED`，或终止任务的那次失败的码。消息只携带 id 和金额，绝不含进程输出、宿主路径或凭据。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -172,9 +182,17 @@ gate(runId: BenchRunId): BenchGateResult
  * @returns a JSON-serializable document.
  */
 export(filter?: BenchRunFilter): BenchExport
+
+/**
+ * Grade the recorded Sessions of a run with the deterministic trace graders and attach the findings.
+ * @param runId - run whose task Sessions are graded.
+ * @returns findings per task, counts per grader, and the findings as negative traces.
+ * @throws BenchError `BENCH_RUN_NOT_FOUND` or `BENCH_TRACE_UNAVAILABLE`.
+ */
+traceReport(runId: BenchRunId): Promise<BenchTraceReport>
 ```
 
-Types: [BenchBaselineRecord](bench.zh.md#baseline-and-regression-gate) · [BenchEstimate](bench.zh.md#cost-cap) · [BenchExport](bench.zh.md#json-export) · [BenchGateResult](bench.zh.md#baseline-and-regression-gate) · [BenchResultRecord](bench.zh.md#results-and-storage) · [BenchRunFilter](bench.zh.md#json-export) · [BenchRunId](bench.zh.md#results-and-storage) · [BenchRunOptions](bench.zh.md#suites-and-tasks) · [BenchRunRecord](bench.zh.md#results-and-storage) · [BenchSuite](bench.zh.md#suites-and-tasks) · [TaskRunner](bench.zh.md#environments-and-the-runner)
+Types: [BenchBaselineRecord](bench.zh.md#baseline-and-regression-gate) · [BenchEstimate](bench.zh.md#cost-cap) · [BenchExport](bench.zh.md#json-export) · [BenchGateResult](bench.zh.md#baseline-and-regression-gate) · [BenchResultRecord](bench.zh.md#results-and-storage) · [BenchRunFilter](bench.zh.md#json-export) · [BenchRunId](bench.zh.md#results-and-storage) · [BenchRunOptions](bench.zh.md#suites-and-tasks) · [BenchRunRecord](bench.zh.md#results-and-storage) · [BenchSuite](bench.zh.md#suites-and-tasks) · [BenchTraceReport](bench.zh.md#trace-graders) · [TaskRunner](bench.zh.md#environments-and-the-runner)
 
 Source: [`packages/experimental/bench/src/types.ts`](../../packages/experimental/bench/src/types.ts)
 <!-- END GENERATED cordis-surface -->

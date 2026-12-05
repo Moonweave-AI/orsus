@@ -59,6 +59,7 @@ kind: "package-reference"
 | `artifactMaxBytes` | `8388608` | 保留的已声明文件的最大字节数。 |
 | `execOutputMaxBytes` | `1048576` | 环境中一个进程每个输出流保留的字节数；更长的流返回其尾部并加以标记。 |
 | `execGraceSeconds` | `5` | 被终止的进程在 helper 停止等待之前退出所允许的秒数。 |
+| `traces` | 段 | 轨迹评分器的阈值；见评分轨迹。 |
 
 [配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-bench)列出每个可接受的字段。未知键、缺少 `costCapUsd`、`host` 提供方、相对工作区路径、使用 `bound-session` 却没有绝对 `artifactDirectory`、重复的套件模块，以及无法加载或无效的套件模块，都会在加载时、`ctx.bench` 挂载之前失败。
 
@@ -102,6 +103,37 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 ```
 
 估算超过剩余上限时，`run` 抛出 `BenchError` `BENCH_CAP_EXCEEDED` 且不启动任何内容。任务失败是已存储的 `error` 结果，而不是异常；无法销毁的环境会终止运行。
+
+### 评分轨迹
+
+`ctx.bench.traceReport(runId)` 对一次运行中每个任务所记录的 Session 评分，返回每个任务的发现、每个评分器的计数，以及同样的发现所构成的负样本轨迹。它通过 `ctx.sessionQuery` 读取每个 Session，因此需要该服务。无法读取的 Session 会连同其错误码列出，不会中断其余评分。六个确定性评分器不调用模型，所有阈值都是插件 `traces` 段的字段。
+
+| 评分器 | 标记 | 字段（默认值） |
+|---|---|---|
+| `loop` | 同一工具调用带相同参数连续重复，或 2 到 `cycleMaxLength` 个不同调用组成的循环连续重复 | `loopRepeatThreshold`（4）、`cycleMaxLength`（6）、`cycleRepetitions`（3） |
+| `repeated-failure` | 同一工具连续失败且其间没有该工具的成功调用 | `failureRepeatThreshold`（3） |
+| `cost` | 已记录的模型 `costUsd` 加上 `ctx.media` 开销超过上限 | `maxCostUsd`（5） |
+| `approvals` | `approval/asked` 事件在整个 Session 或某个动作类别内超过上限 | `maxApprovalsPerTask`（10）、`maxApprovalsPerClass`（5） |
+| `interruption` | 已送达的 `notify` 调用，其通知被人类以所列裁决评价 | `interruptionVerdicts`（`dismiss`、`not-useful`）、`notificationLookupLimit`（1000） |
+| `silent-ticks` | 以 `nothing-to-report` 结束的 `heartbeat/tick` 事件占比高于或低于界限，从 `minTicksForRatio` 个 tick 起评判 | `maxSilentTickRatio`（0.95）、`minSilentTickRatio`（0）、`minTicksForRatio`（5） |
+
+每条发现都带有 `sessionId`、一句 `summary` 和 `refs`：它所依据事件的 Session id 与 `seq`，至多 `maxEventRefs`（20）条。审批按工具名分组，除非插件选项 `classifyApproval` 给出动作类别。`notify` 的结果不含通知 id，因此一次送达匹配标题与正文相同且决定时间最接近的已送达记录。
+
+没有标准答案的输出使用评分细则：由 `parseRubric` 校验的数据（带权重的评分项和 `passScore`）。`defineRubricSuite` 构建的套件，其评分器通过 `GradeInput.judge` 把细则、任务和答案发给评审模型。评审是已注册运行器在被评分任务的环境中运行的一个任务，其 id 为 `<task>~judge-<rubric>`。它用一个 JSON 对象回复，对每个评分项给出 0 到 1 的分数，加权得分达到 `passScore` 即通过。空答案不经调用即判失败；回复没有恰好给出各评分项分数时，任务以 `BENCH_JUDGE_UNREADABLE` 记为 `error`。评审的成本与 Session 计入该任务和上限。套件作者给出 `pricing` 和 `agentCostPerTaskUsd`；估算对每个任务加上 `estimateRubricItemUsd`，因此 `run` 在任何调用之前以 `BENCH_CAP_EXCEEDED` 拒绝超预算的细则评分运行。
+
+`traceReport(...).negativeTraces` 是版本 1 的 `dsh-negative-traces` 文档。`traces` 的每个条目包含 `sessionId`、`grader`、`finding`（评分器的字段）、`refs` 和 `origin`（运行、套件和任务）。`parseNegativeTraces` 校验从文件或进程读入的文档，遇到未知字段或其他版本时抛出 `BENCH_NEGATIVE_TRACES_INVALID`。Harness 学习读取它；本包不存储它。
+
+```ts
+import type { Context } from '@moonweaveai/cordis'
+import { serializeNegativeTraces, type BenchRunId } from '@moonweaveai/dsh-experimental-bench'
+
+declare const ctx: Context
+declare const runId: BenchRunId
+
+const report = await ctx.bench.traceReport(runId)
+console.log(report.counts)
+const exported = serializeNegativeTraces(report.negativeTraces)
+```
 
 ### 评测领域包
 
@@ -159,6 +191,7 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 | [`src/settings.ts`](src/settings.ts) | 解析为服务设置的配置 |
 | [`src/pack.ts`](src/pack.ts) | 领域包评测清单、阈值和 `evaluatePack` |
 | [`src/suites/`](src/suites/) | 主动性评测：场景文件、评分器、策略运行和数据集加载器 |
+| [`src/traces/`](src/traces/) | 轨迹评分器、细则评分器、负样本轨迹导出与运行报告 |
 
 </details>
 
@@ -177,11 +210,11 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 
 #### 模型看到什么
 
-本包不注册提示文本，也不注册模型工具。每个任务启动一次智能体运行，其唯一的用户消息是套件提供的任务 `prompt`；智能体的工具在任务环境中运行，该运行记录自己的会话，因此模型看到的一切都在该会话日志中，运行器把它保存为产物。任务环境中的智能体永远看不到套件的评分器、基线或成本上限。送达调用方的错误是带稳定 `code` 的 `BenchError`，其消息只写 id 与金额，绝不含进程输出、主机路径或凭据。
+本包不注册模型工具。每个任务启动一次智能体运行，其唯一的用户消息是套件提供的任务 `prompt`；细则评分器对每个被评分项再增加一次评审运行，其唯一的用户消息是评审提示（细则、任务，以及位于 answer 标签之间并被当作数据的答案），并记录为自己的会话；智能体的工具在任务环境中运行，该运行记录自己的会话，因此模型看到的一切都在该会话日志中，运行器把它保存为产物。任务环境中的智能体永远看不到套件的评分器、基线或成本上限。送达调用方的错误是带稳定 `code` 的 `BenchError`，其消息只写 id 与金额，绝不含进程输出、主机路径或凭据。
 
 #### Token 影响
 
-对其他任何会话的提示与工具模式没有直接的 token 影响。每个任务增加一个完整的智能体会话，其成本由结果记录并受上限约束。
+对其他任何会话的提示与工具模式没有直接的 token 影响。每个任务增加一个完整的智能体会话，每个按细则评分的任务再为评审增加一个；结果记录其成本，上限对其约束。轨迹评分器不调用模型。
 
 #### KV 缓存影响
 
@@ -195,6 +228,9 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 - **宿主会话忽略覆盖补丁。** `bound-session` 运行器挂载宿主的智能体预设；列出 `preset.patches` 的套件会被拒绝。`headlessRunner` 仍然应用它们，但需要带有 `dsh` 的镜像。
 - **用量是提供方报告的值。** 运行器统计已提交助手消息的 `costUsd` 与 token；不报告费用的提供方计为零，在消息提交之前失败的回合不增加任何内容。
 - **只保留已声明的文件。** 只保留会话日志和套件声明的文件；环境中的其他文件随环境一起销毁。
+- **`notify` 的结果不含通知 id。** `interruption` 评分器按标题、正文和最接近的决定时间把一次送达匹配到已存储记录，因此几乎同一时刻决定的两条相同消息可能共用一个评价。
+- **评审是一次完整的 Agent 运行。** 细则评分器的评审通过已注册运行器运行，因此在 `bound-session` 下评审 Agent 拥有任务环境的工具；提示要求它用一个 JSON 对象回答，回复无法读取时任务记为 `error`。
+- **负样本轨迹不被存储。** 导出的是一个值；保存它以及 Harness 学习如何使用它，由调用方负责。
 - **提供的套件很少。** 目前只有主动性套件；其他具名基准（SWE-bench Verified、OSWorld-Verified 等）将在后续工作中以子路径套件模块的形式到来。
 - **数据集的行是规范化导出。** ProAgentBench 和 Pi-Bench 加载器读取由各自发布版本派生的 JSONL；转换器未随附，加载器在没有任一发布版本副本的情况下编写。
 - **内部集由一人标注。** 66 个场景的标签和信号只有一位作者，因此度量的是与该判断的一致程度，而不是与评审小组的一致程度。

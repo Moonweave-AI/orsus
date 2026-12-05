@@ -59,6 +59,7 @@ Choose this package for nightly or pre-merge measurement: the same suite, run on
 | `artifactMaxBytes` | `8388608` | Largest declared file kept, in bytes. |
 | `execOutputMaxBytes` | `1048576` | Bytes kept per output stream of one process in an environment; the tail of a longer stream is returned and flagged. |
 | `execGraceSeconds` | `5` | Seconds a terminated process has to exit before the helper stops waiting. |
+| `traces` | section | Thresholds of the trace graders; see Grading traces. |
 
 The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-bench) lists every accepted field. An unknown key, a missing `costCapUsd`, a `host` provider, a relative workspace path, `bound-session` without an absolute `artifactDirectory`, a repeated suite module, and a suite module that cannot be loaded or is invalid fail at load before `ctx.bench` mounts.
 
@@ -102,6 +103,37 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 ```
 
 `run` throws `BenchError` `BENCH_CAP_EXCEEDED` when the estimate exceeds the remaining cap and starts nothing. A task failure is a stored `error` result, not an exception; an environment that cannot be destroyed stops the run.
+
+### Grading traces
+
+`ctx.bench.traceReport(runId)` grades the recorded Session of every task of a run and returns findings per task, counts per grader, and the same findings as negative traces. It reads each Session through `ctx.sessionQuery` and needs that service. A Session that cannot be read is listed with its error code and does not stop the others. Six deterministic graders make no model call, and every threshold is a field of the plugin's `traces` section.
+
+| Grader | Flags | Fields (default) |
+|---|---|---|
+| `loop` | One tool call with the same arguments repeated back to back, or a cycle of 2 to `cycleMaxLength` distinct calls repeated back to back | `loopRepeatThreshold` (4), `cycleMaxLength` (6), `cycleRepetitions` (3) |
+| `repeated-failure` | Failures of one tool with no success of that tool in between | `failureRepeatThreshold` (3) |
+| `cost` | Logged model `costUsd` plus `ctx.media` spend above the limit | `maxCostUsd` (5) |
+| `approvals` | `approval/asked` events above the limit for the Session or for one action class | `maxApprovalsPerTask` (10), `maxApprovalsPerClass` (5) |
+| `interruption` | A delivered `notify` call whose notification the human rated with a listed verdict | `interruptionVerdicts` (`dismiss`, `not-useful`), `notificationLookupLimit` (1000) |
+| `silent-ticks` | A share of `heartbeat/tick` events that ended `nothing-to-report` above or below its bounds, judged from `minTicksForRatio` ticks | `maxSilentTickRatio` (0.95), `minSilentTickRatio` (0), `minTicksForRatio` (5) |
+
+Every finding carries `sessionId`, a one-sentence `summary`, and `refs`: Session id and `seq` of the events it rests on, at most `maxEventRefs` (20). Approvals group by tool name unless the plugin option `classifyApproval` names the action class. A `notify` result carries no notification id, so a delivery matches the delivered record with the same title and body whose decision time is closest.
+
+Outputs without a golden answer use a rubric: data that `parseRubric` validates (weighted criteria and a `passScore`). `defineRubricSuite` builds a suite whose grader sends the rubric, the task, and the answer to a judge through `GradeInput.judge`. The judge is a task of the registered runner in the graded task's environment, with the id `<task>~judge-<rubric>`. It replies with one JSON object that scores each criterion from 0 to 1, and the weighted score passes at `passScore`. An empty answer fails without a call; a reply that does not score exactly the criteria ends the task as `error` with `BENCH_JUDGE_UNREADABLE`. The judge's cost and Session count toward the task and the cap. The suite author gives `pricing` and `agentCostPerTaskUsd`; the estimate adds `estimateRubricItemUsd` per task, so `run` refuses an over-budget rubric run with `BENCH_CAP_EXCEEDED` before any call.
+
+`traceReport(...).negativeTraces` is a `dsh-negative-traces` document of version 1. Each entry of `traces` holds `sessionId`, `grader`, `finding` (the grader's fields), `refs`, and `origin` (run, suite, and task). `parseNegativeTraces` validates a document read from a file or process and throws `BENCH_NEGATIVE_TRACES_INVALID` on an unknown field or another version. Harness learning reads it; this package does not store it.
+
+```ts
+import type { Context } from '@moonweaveai/cordis'
+import { serializeNegativeTraces, type BenchRunId } from '@moonweaveai/dsh-experimental-bench'
+
+declare const ctx: Context
+declare const runId: BenchRunId
+
+const report = await ctx.bench.traceReport(runId)
+console.log(report.counts)
+const exported = serializeNegativeTraces(report.negativeTraces)
+```
 
 ### Evaluating a domain pack
 
@@ -159,6 +191,7 @@ A model run lists `suites/proactive-internal`, keeps the `bound-session` runner,
 | [`src/settings.ts`](src/settings.ts) | Configuration resolved to service settings |
 | [`src/pack.ts`](src/pack.ts) | Pack evaluation manifest, thresholds, and `evaluatePack` |
 | [`src/suites/`](src/suites/) | Proactive evaluation: scenario files, grader, policy run, and dataset loaders |
+| [`src/traces/`](src/traces/) | Trace graders, rubric grader, negative-trace export, and the run report |
 
 </details>
 
@@ -177,11 +210,11 @@ A model run lists `suites/proactive-internal`, keeps the `bound-session` runner,
 
 #### What the model sees
 
-This package registers no prompt text and no model tools. Each task starts one Agent run whose only user message is the task `prompt` the suite supplies; the Agent's tools run in the task environment, and the run records its own Session, so everything the model saw is in that Session log, which the runner keeps as an artifact. The agent in the task environment never sees the suite's grader, baseline, or cost cap. Errors that reach a caller are `BenchError` values with a stable `code` and messages that name ids and amounts, never process output, Host paths, or credentials.
+This package registers no model tools. Each task starts one Agent run whose only user message is the task `prompt` the suite supplies; a rubric grader adds one judge run per graded item whose only user message is the judge prompt (the rubric, the task, and the answer between answer tags, treated as data), recorded as its own Session; the Agent's tools run in the task environment, and the run records its own Session, so everything the model saw is in that Session log, which the runner keeps as an artifact. The agent in the task environment never sees the suite's grader, baseline, or cost cap. Errors that reach a caller are `BenchError` values with a stable `code` and messages that name ids and amounts, never process output, Host paths, or credentials.
 
 #### Token effect
 
-Zero direct token effect on prompts or tool schemas of any other Session. Each task adds one complete Agent Session, whose cost the result records and the cap bounds.
+Zero direct token effect on prompts or tool schemas of any other Session. Each task adds one complete Agent Session, and each rubric-graded task one more for the judge; the result records their cost and the cap bounds it. The trace graders make no model call.
 
 #### KV Cache effect
 
@@ -195,6 +228,9 @@ This package appends or modifies no system prompt or prior Session messages, so 
 - **Host Sessions ignore overlay patches.** The `bound-session` runner mounts the Host's agent preset; a suite that lists `preset.patches` is refused. `headlessRunner` still applies them, in an image that carries `dsh`.
 - **Usage is what the provider reported.** The runner counts `costUsd` and tokens of committed assistant messages; a provider that reports no fee counts as zero, and a turn that fails before its message commits adds nothing.
 - **Declared files only.** Only the Session log and the files a suite declares are kept; other files in the environment are destroyed with it.
+- **A `notify` result carries no notification id.** The `interruption` grader matches a delivery to a stored record by title, body, and the closest decision time, so two identical messages decided at nearly the same instant may share one rating.
+- **The judge is a full Agent run.** A rubric grader's judge runs the registered runner, so under `bound-session` the judge Agent has the task environment's tools; its prompt tells it to answer with one JSON object, and an unreadable reply ends the task as `error`.
+- **Negative traces are not stored.** The export is a value; keeping it, and what harness learning does with it, belong to the caller.
 - **Few suites ship.** Only the proactive suites exist; the other named benchmarks (SWE-bench Verified, OSWorld-Verified, and the rest) arrive as subpath suite modules in later work.
 - **Dataset rows are a normalized export.** The ProAgentBench and Pi-Bench loaders read a JSONL derived from each release; the converter is not shipped, and the loaders were written without a copy of either release.
 - **One author labelled the internal set.** The labels and signals of the 66 scenarios have a single author, so they measure agreement with that judgment, not with a panel.

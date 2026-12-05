@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import {
-  apply, benchResultDomainSpec, benchResultKey, benchRunDomainSpec, BenchRunId, Config, inject, name, resolveSettings,
+  apply, benchResultDomainSpec, benchResultKey, benchRunDomainSpec, BenchRunId, Config, inject, name, resolveSettings, TraceConfig,
   type BenchRunRecord, type SettingsInput,
 } from '../src/index.ts'
 import { disposeHosts, host, twoTaskSuite } from './support.ts'
@@ -21,6 +21,7 @@ describe('configuration', () => {
     expect(Config({ costCapUsd: 3 })).toEqual({
       costCapUsd: 3, capWindowHours: 24, regressionTolerance: 0.03, taskTimeoutSeconds: 3600, providers: undefined, network: 'disabled', workspacePath: '/workspace', suites: [], datasets: {},
       runner: 'bound-session', agentPreset: undefined, artifactDirectory: undefined, artifactMaxBytes: 8_388_608, execOutputMaxBytes: 1_048_576, execGraceSeconds: 5,
+      traces: TraceConfig({}),
     })
     // @ts-expect-error costCapUsd is required.
     expect(() => Config({})).toThrow()
