@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto'
 import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import type { BrowserHandle, BrowserPool } from './browsers.ts'
+import type { EnvironmentBrowser } from './chromium.ts'
 import type { Config } from './config.ts'
 import { BrowserEnvironmentError } from './errors.ts'
 import { CdpGateway, type GatewayTarget } from './gateway.ts'
@@ -149,18 +150,24 @@ export class AgentBrowserSession implements BrowserEndpoint {
     await this.drop()
     this.checkCurrent(generation)
     const handle = await this.deps.pool.acquire(environmentId, workspace, this.abort.signal)
-    let contextId: string | undefined
+    const { browser } = handle
     try {
       this.checkCurrent(generation)
-      const created = await handle.browser.call('Target.createBrowserContext', { disposeOnDetach: false })
-      if (typeof created.browserContextId !== 'string') throw new BrowserEnvironmentError('The browser returned no context id.', 'BROWSER_ENV_CONTEXT')
-      contextId = created.browserContextId
-      this.checkCurrent(generation)
-      const target = { browser: handle.browser, contextId }
-      this.active = { handle, target, environmentId }
-      return this.active
+      return await browser.withConnection(async (call) => {
+        const { browserContextId: contextId } = await call('Target.createBrowserContext', { disposeOnDetach: false })
+        if (typeof contextId !== 'string') throw new BrowserEnvironmentError('The browser returned no context id.', 'BROWSER_ENV_CONTEXT')
+        try {
+          this.checkCurrent(generation)
+        } catch (error) {
+          await this.disposeContext(browser, contextId, call)
+          throw error
+        }
+        const active = { handle, target: { browser, contextId }, environmentId }
+        this.active = active
+        return active
+      })
     } catch (error) {
-      await this.release(handle, contextId)
+      handle.release()
       throw error
     }
   }
@@ -170,18 +177,20 @@ export class AgentBrowserSession implements BrowserEndpoint {
     this.active = undefined
     if (active === undefined) return
     this.gateway.terminateConnections()
-    await this.release(active.handle, active.target.contextId)
+    try {
+      await this.disposeContext(active.handle.browser, active.target.contextId)
+    } finally {
+      active.handle.release()
+    }
   }
 
-  private async release(handle: BrowserHandle, contextId: string | undefined): Promise<void> {
+  private async disposeContext(browser: EnvironmentBrowser, contextId: string, call = browser.call.bind(browser)): Promise<void> {
     try {
-      if (contextId !== undefined && handle.browser.alive) {
-        await handle.browser.call('Target.disposeBrowserContext', { browserContextId: contextId })
+      if (browser.alive) {
+        await call('Target.disposeBrowserContext', { browserContextId: contextId })
       }
     } catch (error) {
       this.deps.warn('An Agent browser context could not be disposed; it ends with the browser.', error)
-    } finally {
-      handle.release()
     }
   }
 }
