@@ -1490,7 +1490,7 @@ export interface ResidentAccountTerms {
 
 ## `@moonweaveai/dsh-experimental-capability-catalog`
 
-- `source`: [`packages/experimental/capability-catalog/src/index.ts:135`](../packages/experimental/capability-catalog/src/index.ts)
+- `source`: [`packages/experimental/capability-catalog/src/index.ts:136`](../packages/experimental/capability-catalog/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-capability-catalog`. */

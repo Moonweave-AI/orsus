@@ -228,6 +228,8 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@moonweaveai/dsh-experimental-inspector': ['lib/client.*.js', 'lib/worker.js', 'lib/devtools/**'],
   // Creator's composition guidance travels with the declaration package.
   '@moonweaveai/dsh-agent-preset': ['skills'],
+  // Venue style skills ship alongside the research-loop plugin.
+  '@moonweaveai/dsh-experimental-research-loop': ['skills'],
   // The Web Host mounts the default-off settings owner independently of each
   // Agent-scoped delegation-tool instance.
   '@moonweaveai/dsh-tool-subagent': ['lib/model-selection-settings.js'],

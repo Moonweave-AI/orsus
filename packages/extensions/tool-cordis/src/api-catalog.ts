@@ -18960,10 +18960,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ImageName = (typeof IMAGE_NAMES)[number];',
   },
   {
-    name: 'ImagePlatform',
-    declaration: 'export type ImagePlatform = (typeof IMAGE_PLATFORMS)[number];',
-  },
-  {
     name: 'ImageRef',
     declaration: 'export type ImageRef = Branded<\'ImageRef\'>;',
   },
