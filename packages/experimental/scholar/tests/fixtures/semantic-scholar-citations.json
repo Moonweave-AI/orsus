@@ -1,0 +1,68 @@
+{
+  "offset": 0,
+  "data": [
+    {
+      "contexts": [],
+      "intents": [],
+      "isInfluential": false,
+      "citingPaper": {
+        "paperId": "df2b0e26d0599ce3e70df8a9da02e51594e0e992",
+        "url": "https://www.semanticscholar.org/paper/df2b0e26d0599ce3e70df8a9da02e51594e0e992",
+        "title": "BERT: Pre-training of Deep Bidirectional Transformers",
+        "abstract": null,
+        "venue": "NAACL",
+        "year": 2019,
+        "publicationDate": "2019-06-02",
+        "citationCount": 80000,
+        "externalIds": {
+          "DOI": "10.18653/v1/N19-1423",
+          "ArXiv": "1810.04805"
+        },
+        "openAccessPdf": null,
+        "authors": [
+          {
+            "authorId": "39172707",
+            "name": "Jacob Devlin"
+          }
+        ]
+      }
+    },
+    {
+      "contexts": [],
+      "intents": [],
+      "isInfluential": true,
+      "citingPaper": {
+        "paperId": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "url": "https://www.semanticscholar.org/paper/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "title": "Sparse Transformers at Scale",
+        "abstract": "We scale sparse attention.",
+        "venue": "ICLR",
+        "year": 2025,
+        "publicationDate": "2025-01-22",
+        "citationCount": 3,
+        "externalIds": {
+          "ArXiv": "2501.01234"
+        },
+        "openAccessPdf": {
+          "url": "https://arxiv.org/pdf/2501.01234"
+        },
+        "authors": [
+          {
+            "authorId": "1",
+            "name": "Ada Lovelace"
+          }
+        ]
+      }
+    },
+    {
+      "contexts": [],
+      "citingPaper": {
+        "paperId": null,
+        "title": "Unresolved"
+      }
+    },
+    {
+      "contexts": []
+    }
+  ]
+}

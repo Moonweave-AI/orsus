@@ -7,8 +7,11 @@ import { z } from 'zod'
 import type { ScholarPaper } from '../types.ts'
 import { absent, buildUrl, encodePath, invalidIdentifier, names, normalizeDate, normalizeDoi, optionalText, parseJson, textOf, type SourceAdapter } from './common.ts'
 
-const BASE = 'https://api.semanticscholar.org/graph/v1/paper'
+const GRAPH = 'https://api.semanticscholar.org/graph/v1'
+const BASE = `${GRAPH}/paper`
+const AUTHOR_ID = /^\d{1,15}$/
 const FIELDS = 'title,authors,year,venue,externalIds,abstract,publicationDate,citationCount,openAccessPdf,url'
+const ID_FORMS = 'a 40-character paper id or DOI:, ARXIV:, PMID:, PMCID:, CorpusId:, MAG:, ACL: followed by the id'
 const ID_PATTERN = /^(?:[0-9a-f]{40}|(?:DOI|ARXIV|PMID|PMCID|CorpusId|MAG|ACL):\S+)$/
 
 const paperSchema = z.object({
@@ -26,6 +29,12 @@ const paperSchema = z.object({
 })
 
 const searchSchema = z.object({ data: z.array(paperSchema).default([]) })
+
+/** A citation edge names a paper that Semantic Scholar may not have resolved, so its id is optional. */
+const nodeSchema = paperSchema.extend({ paperId: z.string().nullish() })
+const citationsSchema = z.object({
+  data: z.array(z.object({ citingPaper: nodeSchema.nullish(), citedPaper: nodeSchema.nullish() })).default([]),
+})
 
 function toPaper(paper: z.infer<typeof paperSchema>): ScholarPaper {
   return {
@@ -53,8 +62,24 @@ export const semanticScholar: SourceAdapter = {
     const text = await context.getText(buildUrl(`${BASE}/search`, { query, limit, fields: FIELDS }))
     return parseJson(searchSchema, text, 'semantic-scholar').data.map(toPaper)
   },
+  async authorPapers(context, authorId, limit) {
+    if (!AUTHOR_ID.test(authorId)) throw invalidIdentifier('semantic-scholar', 'a numeric author id such as 1741101')
+    const text = await context.getText(buildUrl(`${GRAPH}/author/${authorId}/papers`, { fields: FIELDS, limit }))
+    return parseJson(searchSchema, text, 'semantic-scholar').data.map(toPaper)
+  },
+  async citations(context, paperId, direction, limit) {
+    if (!ID_PATTERN.test(paperId)) throw invalidIdentifier('semantic-scholar', ID_FORMS)
+    const text = await context.getText(buildUrl(`${BASE}/${encodePath(paperId)}/${direction}`, { fields: FIELDS, limit }))
+    const edges = parseJson(citationsSchema, text, 'semantic-scholar').data
+    return edges.flatMap((edge) => {
+      const node = direction === 'citations' ? edge.citingPaper : edge.citedPaper
+      const paperId = node?.paperId
+      // A reference Semantic Scholar could not resolve has no paper id and nothing to normalize.
+      return node === undefined || node === null || paperId === undefined || paperId === null ? [] : [toPaper({ ...node, paperId })]
+    })
+  },
   async lookup(context, id) {
-    if (!ID_PATTERN.test(id)) throw invalidIdentifier('semantic-scholar', 'a 40-character paper id or DOI:, ARXIV:, PMID:, PMCID:, CorpusId:, MAG:, ACL: followed by the id')
+    if (!ID_PATTERN.test(id)) throw invalidIdentifier('semantic-scholar', ID_FORMS)
     const text = await context.getText(buildUrl(`${BASE}/${encodePath(id)}`, { fields: FIELDS }))
     return toPaper(parseJson(paperSchema, text, 'semantic-scholar'))
   },

@@ -12954,6 +12954,15 @@ importers:
       '@moonweaveai/dsh-experimental-autonomy':
         specifier: workspace:*
         version: link:../autonomy
+      '@moonweaveai/dsh-experimental-human-inbox':
+        specifier: workspace:*
+        version: link:../human-inbox
+      '@moonweaveai/dsh-experimental-resident':
+        specifier: workspace:*
+        version: link:../resident
+      '@moonweaveai/dsh-experimental-taint':
+        specifier: workspace:*
+        version: link:../taint
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
@@ -12963,12 +12972,18 @@ importers:
       '@moonweaveai/dsh-storage-domain':
         specifier: workspace:*
         version: link:../../storage/storage-domain
+      '@moonweaveai/dsh-system-prompt':
+        specifier: workspace:*
+        version: link:../../core/system-prompt
       '@moonweaveai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools
       '@moonweaveai/dsh-user-approval':
         specifier: workspace:*
         version: link:../../interaction/user-approval
+      '@moonweaveai/dsh-working-directory':
+        specifier: workspace:*
+        version: link:../../session/working-directory
       tsdown:
         specifier: ^0.15.0
         version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)

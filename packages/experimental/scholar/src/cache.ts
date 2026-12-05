@@ -36,6 +36,14 @@ export interface CacheLimits {
   readonly maxEntries: number
 }
 
+/** A fresh cache row: its payload and the time it was stored. */
+export interface CacheHit {
+  /** Cached normalized result. */
+  readonly payload: ScholarCachePayload
+  /** Epoch milliseconds the row was stored. */
+  readonly storedAt: number
+}
+
 /** Freshness and eviction policy over a store. */
 export class ResponseCache {
   /**
@@ -52,12 +60,12 @@ export class ResponseCache {
   /**
    * Read a fresh payload; a stale row is deleted.
    * @param key - row key.
-   * @returns the payload, or `undefined` when absent or stale.
+   * @returns the payload with its storage time, or `undefined` when absent or stale.
    */
-  async read(key: ScholarCacheKey): Promise<ScholarCachePayload | undefined> {
+  async read(key: ScholarCacheKey): Promise<CacheHit | undefined> {
     const entry = this.store.get(key)
     if (entry === undefined) return undefined
-    if (entry.expiresAt > this.clock.now().getTime()) return entry.payload
+    if (entry.expiresAt > this.clock.now().getTime()) return { payload: entry.payload, storedAt: entry.storedAt }
     await this.store.delete(key)
     return undefined
   }

@@ -9,6 +9,12 @@ import { SCHOLAR_SOURCES, isScholarSource, type ScholarSource } from './ids.ts'
 /** Longest delay, in milliseconds, any configured wait may name; keeps every timer inside the platform's range. */
 const MAX_WAIT_MS = 3_600_000
 
+/** Longest timer delay the platform accepts; a larger `AbortSignal.timeout` fires at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1
+
+/** Longest cache freshness, 100 years, which keeps `storedAt + cacheTtlMs` a safe integer in the durable row. */
+const MAX_CACHE_TTL_MS = 100 * 365 * 24 * 60 * 60 * 1000
+
 /** Deployment configuration of `@moonweaveai/dsh-experimental-scholar`. */
 export interface Config {
   /**
@@ -52,14 +58,14 @@ export const Config: z<ConfigInput, Config> = z.object({
   contact: z.string().required(),
   enabledSources: z.array(z.string()).default([...SCHOLAR_SOURCES]),
   minIntervalMs: z.dict(z.number().step(1).min(0).max(MAX_WAIT_MS)).default({}),
-  requestTimeoutMs: z.number().step(1).min(1).default(30_000),
+  requestTimeoutMs: z.number().step(1).min(1).max(MAX_TIMER_MS).default(30_000),
   maxResponseBytes: z.number().step(1).min(1).default(5 * 1024 * 1024),
   maxArchiveBytes: z.number().step(1).min(1).default(50 * 1024 * 1024),
   maxRetries: z.number().step(1).min(0).default(3),
   baseBackoffMs: z.number().step(1).min(1).max(MAX_WAIT_MS).default(1000),
   maxBackoffMs: z.number().step(1).min(1).max(MAX_WAIT_MS).default(60_000),
   maxRedirects: z.number().step(1).min(0).default(3),
-  cacheTtlMs: z.number().step(1).min(0).default(24 * 60 * 60 * 1000),
+  cacheTtlMs: z.number().step(1).min(0).max(MAX_CACHE_TTL_MS).default(24 * 60 * 60 * 1000),
   cacheMaxEntries: z.number().step(1).min(1).default(5000),
   defaultLimit: z.number().step(1).min(1).default(10),
   maxLimit: z.number().step(1).min(1).default(50),

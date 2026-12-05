@@ -46,9 +46,17 @@ export interface ScholarSearchRequest {
   readonly limit?: number | undefined
   /** Drop records published after this `YYYY-MM-DD` date and records with no date; periods count as ending on their last day. */
   readonly publishedBefore?: string | undefined
+  /** `arxiv` only: keep records filed under any of these categories, such as `cs.LG`. With a category the query may be empty. */
+  readonly categories?: readonly string[] | undefined
+  /** `arxiv` only: first submission day, `YYYY-MM-DD`, inclusive. */
+  readonly submittedAfter?: string | undefined
+  /** `arxiv` only: last submission day, `YYYY-MM-DD`, inclusive. */
+  readonly submittedBefore?: string | undefined
+  /** `arxiv` only: `relevance` (default) or `submitted`, newest submission first. */
+  readonly sort?: 'relevance' | 'submitted' | undefined
 }
 
-/** Result of a search or daily listing. */
+/** Result of a search, daily listing, venue listing, author listing, or citation listing. */
 export interface ScholarSearchResult {
   /** Source that answered. */
   readonly source: ScholarSource
@@ -58,6 +66,8 @@ export interface ScholarSearchResult {
   readonly excluded: number
   /** Whether the records came from `scholar_cache` without a network request. */
   readonly cached: boolean
+  /** ISO time the source answered: the time of this call, or the time the cache row was stored when `cached` is true. */
+  readonly retrievedAt: string
 }
 
 /** Lookup of one record by its source-native identifier. */
@@ -78,6 +88,8 @@ export interface ScholarLookupResult {
   readonly paper: ScholarPaper
   /** Whether the record came from `scholar_cache` without a network request. */
   readonly cached: boolean
+  /** ISO time the source answered: the time of this call, or the time the cache row was stored when `cached` is true. */
+  readonly retrievedAt: string
 }
 
 /** Listing of Hugging Face daily papers. */
@@ -126,6 +138,8 @@ export interface ScholarOpenAccessResult {
   readonly openAccess: ScholarOpenAccess
   /** Whether the status came from `scholar_cache` without a network request. */
   readonly cached: boolean
+  /** ISO time the source answered: the time of this call, or the time the cache row was stored when `cached` is true. */
+  readonly retrievedAt: string
 }
 
 /** Download of one arXiv source archive. */
@@ -144,6 +158,40 @@ export interface ScholarArchive {
   readonly contentType?: string | undefined
   /** Lowercase SHA-256 of `bytes`. */
   readonly sha256: string
+  /** ISO time the archive was downloaded. */
+  readonly retrievedAt: string
+}
+
+/** Listing of the notes of one OpenReview venue. */
+export interface ScholarVenueRequest {
+  /** OpenReview venue id such as `ICLR.cc/2025/Conference`. */
+  readonly venueId: string
+  /** Most records to return; defaults to the configured `defaultLimit`. */
+  readonly limit?: number | undefined
+  /** Drop records published after this `YYYY-MM-DD` date and records with no date. */
+  readonly publishedBefore?: string | undefined
+}
+
+/** Listing of the papers of one Semantic Scholar author. */
+export interface ScholarAuthorRequest {
+  /** Semantic Scholar author id, digits only. */
+  readonly authorId: string
+  /** Most records to return; defaults to the configured `defaultLimit`. */
+  readonly limit?: number | undefined
+  /** Drop records published after this `YYYY-MM-DD` date and records with no date. */
+  readonly publishedBefore?: string | undefined
+}
+
+/** Listing of the papers that cite one Semantic Scholar paper, or that it cites. */
+export interface ScholarCitationsRequest {
+  /** Semantic Scholar paper id in the forms {@link ScholarLookupRequest} accepts. */
+  readonly paperId: string
+  /** `citations` lists the papers that cite it (default); `references` lists the papers it cites. */
+  readonly direction?: 'citations' | 'references' | undefined
+  /** Most records to return; defaults to the configured `defaultLimit`. */
+  readonly limit?: number | undefined
+  /** Drop records published after this `YYYY-MM-DD` date and records with no date. */
+  readonly publishedBefore?: string | undefined
 }
 
 /** The `ctx.scholar` service. */
@@ -190,6 +238,30 @@ export interface ScholarService {
    * @throws {@link ScholarError} with `SCHOLAR_TOO_LARGE` when the archive exceeds `maxArchiveBytes`.
    */
   arxivSource(request: ScholarArxivSourceRequest, signal?: AbortSignal): Promise<ScholarArchive>
+  /**
+   * List the notes of one OpenReview venue, newest first.
+   * @param request - venue id, limit, and optional publication cutoff.
+   * @param signal - aborts waits and the request.
+   * @returns normalized records.
+   * @throws {@link ScholarError} when `openreview` is disabled, the venue id is malformed, or the request fails.
+   */
+  venuePapers(request: ScholarVenueRequest, signal?: AbortSignal): Promise<ScholarSearchResult>
+  /**
+   * List the papers of one Semantic Scholar author.
+   * @param request - author id, limit, and optional publication cutoff.
+   * @param signal - aborts waits and the request.
+   * @returns normalized records.
+   * @throws {@link ScholarError} when `semantic-scholar` is disabled, the author id is malformed, or the request fails.
+   */
+  authorPapers(request: ScholarAuthorRequest, signal?: AbortSignal): Promise<ScholarSearchResult>
+  /**
+   * List the papers that cite a Semantic Scholar paper, or the papers it cites.
+   * @param request - paper id, direction, limit, and optional publication cutoff.
+   * @param signal - aborts waits and the request.
+   * @returns normalized records.
+   * @throws {@link ScholarError} when `semantic-scholar` is disabled, the paper id is malformed, or the request fails.
+   */
+  citations(request: ScholarCitationsRequest, signal?: AbortSignal): Promise<ScholarSearchResult>
 }
 
 /** One HTTPS GET the transport performs. */

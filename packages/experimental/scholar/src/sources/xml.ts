@@ -22,11 +22,17 @@ const parser = new XMLParser({
  * @param text - response body.
  * @param source - source for error attribution.
  * @returns the parsed value.
- * @throws {@link ScholarError} with `SCHOLAR_RESPONSE_INVALID` when the parsed document does not match;
- *   the parser tolerates malformed markup.
+ * @throws {@link ScholarError} with `SCHOLAR_RESPONSE_INVALID` when the markup cannot be parsed or the parsed document does
+ *   not match; the error carries no response text.
  */
 export function parseXml<T>(schema: z.ZodType<T>, text: string, source: ScholarSource): T {
-  const value: unknown = parser.parse(text)
+  let value: unknown
+  try {
+    value = parser.parse(text)
+  } catch {
+    // The parser's message quotes the response text, so only that parsing failed is reported.
+    throw new ScholarError('response is not well-formed XML', 'SCHOLAR_RESPONSE_INVALID', { source })
+  }
   const parsed = schema.safeParse(value)
   if (!parsed.success) throw new ScholarError('response fields do not match the documented format', 'SCHOLAR_RESPONSE_INVALID', { source, cause: parsed.error })
   return parsed.data

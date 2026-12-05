@@ -2,7 +2,9 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { Config, prepareWrite, resolveZoteroSpec, writeRequestOf, zoteroCollectionKey, zoteroItemKey, type ZoteroWriteRequest } from '../src/zotero.ts'
-import { BASE_CONFIG, SECRET, TOKEN, bootZotero, call, implOf, rejectedWith, replay, reply, scripted, textOf, type BootZoteroOptions, type ZoteroWorld } from './support/zotero-harness.ts'
+import { SessionId } from '@moonweaveai/dsh-session'
+import { ToolCallId } from '@moonweaveai/dsh-llm'
+import { BASE_CONFIG, SECRET, SESSION, TOKEN, approvalRef, bootZotero, call, implOf, rejectedWith, replay, reply, scripted, textOf, type BootZoteroOptions, type ZoteroWorld } from './support/zotero-harness.ts'
 
 let world: ZoteroWorld | undefined
 
@@ -121,7 +123,7 @@ describe('writes without approval', () => {
     const { world: booted, script } = await boot({ approval: 'allowed-once' })
     const request: ZoteroWriteRequest = { kind: 'add-note', parentItem: zoteroItemKey('PAPR2222'), note: 'hello' }
 
-    const error = await rejectedWith(booted.zotero.write(request, { callId: 'never-gated' }), 'ZOTERO_APPROVAL_REQUIRED')
+    const error = await rejectedWith(booted.zotero.write(request, approvalRef('never-gated')), 'ZOTERO_APPROVAL_REQUIRED')
 
     expect(error.message).not.toContain(SECRET)
     expect(script.seen).toHaveLength(0)
@@ -133,13 +135,13 @@ describe('writes without approval', () => {
     const impl = implOf(booted)
     const approved: ZoteroWriteRequest = { kind: 'add-note', parentItem: zoteroItemKey('PAPR2222'), note: 'approved text' }
     const swapped: ZoteroWriteRequest = { kind: 'add-note', parentItem: zoteroItemKey('PAPR2222'), note: 'something else' }
-    impl.approvals.record('call-1', prepareWrite(approved, impl.spec).digest)
+    impl.approvals.record(SESSION, ToolCallId('call-1'), prepareWrite(approved, impl.spec).digest)
 
-    await rejectedWith(booted.zotero.write(swapped, { callId: 'call-1' }), 'ZOTERO_APPROVAL_REQUIRED')
+    await rejectedWith(booted.zotero.write(swapped, approvalRef('call-1')), 'ZOTERO_APPROVAL_REQUIRED')
 
     expect(script.seen).toHaveLength(0)
     // The refused attempt spent the approval, so even the approved content needs a new one.
-    await rejectedWith(booted.zotero.write(approved, { callId: 'call-1' }), 'ZOTERO_APPROVAL_REQUIRED')
+    await rejectedWith(booted.zotero.write(approved, approvalRef('call-1')), 'ZOTERO_APPROVAL_REQUIRED')
   })
 
   it('uses each approval once', async () => {
@@ -148,22 +150,114 @@ describe('writes without approval', () => {
     const request: ZoteroWriteRequest = {
       kind: 'update-item', key: zoteroItemKey('PAPR2222'), version: 41, fields: { title: 'Attention Is All You Need (NeurIPS 2017)' },
     }
-    impl.approvals.record('call-2', prepareWrite(request, impl.spec).digest)
+    impl.approvals.record(SESSION, ToolCallId('call-2'), prepareWrite(request, impl.spec).digest)
 
-    expect(await booted.zotero.write(request, { callId: 'call-2' })).toEqual({ kind: 'update-item', key: 'PAPR2222', version: 45 })
-    await rejectedWith(booted.zotero.write(request, { callId: 'call-2' }), 'ZOTERO_APPROVAL_REQUIRED')
+    expect(await booted.zotero.write(request, approvalRef('call-2'))).toEqual({ kind: 'update-item', key: 'PAPR2222', version: 45 })
+    await rejectedWith(booted.zotero.write(request, approvalRef('call-2')), 'ZOTERO_APPROVAL_REQUIRED')
     expect(script.seen).toHaveLength(1)
   })
 
-  it('bounds the ledger of recorded approvals, dropping the oldest', async () => {
+  it('bounds the ledger of one Session, dropping its oldest approval and leaving other Sessions alone', async () => {
+    const { world: booted } = await boot({ config: { ...BASE_CONFIG, maxPendingApprovals: 3 } })
+    const { approvals } = implOf(booted)
+    const other = SessionId('other-session')
+    approvals.record(other, ToolCallId('call-0'), 'other-digest')
+    for (let index = 0; index < 6; index += 1) approvals.record(SESSION, ToolCallId(`call-${index}`), `digest-${index}`)
+    expect(approvals.take(SESSION, ToolCallId('call-0'))).toBeUndefined()
+    expect(approvals.take(SESSION, ToolCallId('call-2'))).toBeUndefined()
+    expect(approvals.take(SESSION, ToolCallId('call-5'))).toBe('digest-5')
+    expect(approvals.take(other, ToolCallId('call-0'))).toBe('other-digest')
+    approvals.record(SESSION, ToolCallId('call-5'), 'again')
+    approvals.record(SESSION, ToolCallId('call-5'), 'newest')
+    expect(approvals.take(SESSION, ToolCallId('call-5'))).toBe('newest')
+  })
+
+  it('keeps one call id of two Sessions apart', async () => {
     const { world: booted } = await boot()
     const { approvals } = implOf(booted)
-    for (let index = 0; index < 300; index += 1) approvals.record(`call-${index}`, 'digest')
-    expect(approvals.take('call-0')).toBeUndefined()
-    expect(approvals.take('call-299')).toBe('digest')
-    approvals.record('call-299', 'again')
-    approvals.record('call-299', 'newest')
-    expect(approvals.take('call-299')).toBe('newest')
+    const other = SessionId('other-session')
+    approvals.record(SESSION, ToolCallId('call_0'), 'mine')
+    approvals.record(other, ToolCallId('call_0'), 'theirs')
+    expect(approvals.take(other, ToolCallId('call_0'))).toBe('theirs')
+    expect(approvals.take(SESSION, ToolCallId('call_0'))).toBe('mine')
+    expect(approvals.take(SESSION, ToolCallId('call_0'))).toBeUndefined()
+  })
+})
+
+describe('approval gate', () => {
+  it('keeps the exact content in front of the approver when a later listener asks first', async () => {
+    const { world: booted, script } = await boot({ approval: 'allowed-once' })
+    booted.ctx.on('tools/pre-execute', (exec, next) => exec.name === 'zotero_write' ? Promise.resolve({ kind: 'ask' as const, reason: 'A hook wants to confirm this call.' }) : next())
+
+    const result = await call(booted, 'zotero_write', ADD_NOTE)
+
+    expect(result.isError).toBe(false)
+    expect(booted.prompts).toHaveLength(1)
+    expect(booted.prompts[0]).toContain('A hook wants to confirm this call.')
+    expect(booted.prompts[0]).toContain('Write to the Zotero user library 12345; this is a publish action.')
+    expect(booted.prompts[0]).toContain('Compare &amp; contrast')
+    expect(script.seen).toHaveLength(1)
+  })
+
+  it('shows the view alone when a later listener asks without a reason, and leaves a denial or cancel untouched', async () => {
+    const { world: booted, script } = await boot({ approval: 'allowed-once' })
+    let mode: 'ask' | 'deny' | 'cancel' = 'ask'
+    booted.ctx.on('tools/pre-execute', (exec, next) => {
+      if (exec.name !== 'zotero_write') return next()
+      return Promise.resolve(mode === 'ask' ? { kind: 'ask' as const } : mode === 'deny' ? { kind: 'deny' as const, reason: 'policy says no' } : { kind: 'cancel' as const })
+    })
+
+    expect((await call(booted, 'zotero_write', ADD_NOTE)).isError).toBe(false)
+    expect(booted.prompts[0]?.startsWith('Write to the Zotero')).toBe(true)
+    mode = 'deny'
+    expect(textOf(await call(booted, 'zotero_write', ADD_NOTE))).toContain('policy says no')
+    mode = 'cancel'
+    expect((await call(booted, 'zotero_write', ADD_NOTE)).isError).toBe(true)
+    expect(booted.prompts).toHaveLength(1)
+    expect(script.seen).toHaveLength(1)
+  })
+
+  it('marks the call as needing its own fresh approval, and clears the mark and the entry with the result', async () => {
+    let marksDuringPrompt: string[] = []
+    const live: { world?: ZoteroWorld } = {}
+    const { world: booted } = await boot({
+      approval: () => { marksDuringPrompt = [...live.world?.freshMarks ?? []]; return 'allowed-once' },
+    })
+    live.world = booted
+
+    await call(booted, 'zotero_write', ADD_NOTE, ToolCallId('fresh-1'))
+
+    expect(marksDuringPrompt).toEqual(['zotero-test/fresh-1'])
+    expect(booted.freshMarks.size).toBe(0)
+    expect(implOf(booted).approvals.take(SESSION, ToolCallId('fresh-1'))).toBeUndefined()
+  })
+
+  it('clears the mark and the entry of a rejected write, and of every pending write when the plugin unloads', async () => {
+    const { world: booted, script } = await boot({ approval: 'rejected' })
+
+    const rejected = await call(booted, 'zotero_write', ADD_NOTE, ToolCallId('rej-1'))
+
+    expect(rejected.isError).toBe(true)
+    expect(script.seen).toHaveLength(0)
+    expect(booted.freshMarks.size).toBe(0)
+    const { approvals } = implOf(booted)
+    const marks = booted.freshMarks
+    marks.add('manual')
+    approvals.record(SESSION, ToolCallId('pending'), 'd', () => { marks.delete('pending') })
+    marks.add('pending')
+    await booted.dispose()
+    expect(marks.has('pending')).toBe(false)
+  })
+
+  it('denies a write call that has no Agent, and refuses it again in the body', async () => {
+    const { world: booted, script } = await boot({ approval: 'allowed-once' })
+
+    const result = await booted.ctx.tools.execute({ callId: ToolCallId('anon'), name: 'zotero_write', arguments: ADD_NOTE, signal: new AbortController().signal })
+
+    expect(result.isError).toBe(true)
+    expect(textOf(result)).toContain('a write needs a Session')
+    expect(booted.prompts).toEqual([])
+    expect(script.seen).toHaveLength(0)
   })
 })
 

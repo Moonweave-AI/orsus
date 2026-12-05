@@ -1,0 +1,36 @@
+{
+  "offset": 0,
+  "data": [
+    {
+      "contexts": [],
+      "citedPaper": {
+        "paperId": "df2b0e26d0599ce3e70df8a9da02e51594e0e992",
+        "url": "https://www.semanticscholar.org/paper/df2b0e26d0599ce3e70df8a9da02e51594e0e992",
+        "title": "BERT: Pre-training of Deep Bidirectional Transformers",
+        "abstract": null,
+        "venue": "NAACL",
+        "year": 2019,
+        "publicationDate": "2019-06-02",
+        "citationCount": 80000,
+        "externalIds": {
+          "DOI": "10.18653/v1/N19-1423",
+          "ArXiv": "1810.04805"
+        },
+        "openAccessPdf": null,
+        "authors": [
+          {
+            "authorId": "39172707",
+            "name": "Jacob Devlin"
+          }
+        ]
+      }
+    },
+    {
+      "contexts": [],
+      "citedPaper": {
+        "paperId": null,
+        "title": "Unresolved reference"
+      }
+    }
+  ]
+}

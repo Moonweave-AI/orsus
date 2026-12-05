@@ -1,7 +1,7 @@
 /** The `zotero_read` tool over the recorded library. */
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { bootZotero, call, replay, scripted, reply, textOf, type ZoteroWorld } from './support/zotero-harness.ts'
+import { bootZotero, call, replay, scripted, reply, syntheticLibrary, textOf, type ZoteroWorld } from './support/zotero-harness.ts'
 
 let world: ZoteroWorld | undefined
 
@@ -36,7 +36,7 @@ describe('zotero_read', () => {
   })
 
   it('says when a result is truncated', async () => {
-    expect(await read({ action: 'items', limit: 1 })).toContain('(1 of 3), truncated')
+    expect(await read({ action: 'items', limit: 1 })).toContain('(1 of 3), truncated: call again with continuation=42:1')
   })
 
   it('reads one item and its attachments and notes', async () => {
@@ -86,5 +86,49 @@ describe('zotero_read', () => {
   it('passes an unexpected failure through unchanged', async () => {
     world = await bootZotero({ transport: () => Promise.reject(new Error('socket exploded')) })
     expect(textOf(await call(world, 'zotero_read', { action: 'collections' }))).toContain('socket exploded')
+  })
+})
+
+describe('continuing through the tool', () => {
+  it('walks a sync larger than the limit by passing each continuation back, and advances only after the last part', async () => {
+    const script = syntheticLibrary({ items: 5, collections: 3 })
+    world = await bootZotero({ transport: script.transport })
+    const texts: string[] = []
+    let continuation: string | undefined
+    do {
+      const text = await read({ action: 'changes', since: 10, limit: 2, ...continuation === undefined ? {} : { continuation } })
+      texts.push(text)
+      continuation = /continuation=(\d+:\d+:\d+)/.exec(text)?.[1]
+    } while (continuation !== undefined)
+
+    expect(texts).toHaveLength(3)
+    expect(texts.slice(0, 2).every(text => text.includes('truncated: call again with continuation='))).toBe(true)
+    expect(texts[2]).not.toContain('truncated')
+    expect(texts.join('\n').match(/changed item \[ITEM[A-E]{4}\]/g)).toHaveLength(5)
+    expect(texts.join('\n')).toContain('in trash')
+  })
+
+  it('continues an items listing and refuses a continuation of the wrong form', async () => {
+    const script = syntheticLibrary({ items: 3, collections: 0 })
+    world = await bootZotero({ transport: script.transport })
+    const first = await read({ action: 'items', limit: 2 })
+    expect(first).toContain('continuation=50:2')
+
+    expect(await read({ action: 'items', limit: 2, continuation: '50:2' })).toContain('(1 of 3)')
+    for (const bad of ['x', '50', '50:2:1', '1e3:2', '-1:2']) {
+      const result = await call(world, 'zotero_read', { action: 'items', continuation: bad })
+      expect(result.isError, bad).toBe(true)
+      expect(textOf(result)).toContain('ZOTERO_INPUT_INVALID')
+    }
+    const wrongAction = await call(world, 'zotero_read', { action: 'changes', since: 1, continuation: '50:2' })
+    expect(textOf(wrongAction)).toContain('ZOTERO_INPUT_INVALID')
+  })
+
+  it('tells the model that results are untrusted and that continuations are the way to read on', async () => {
+    world = await bootZotero({ transport: replay().transport })
+    const description = world.ctx.tools.get('zotero_read', world.agent)?.description ?? ''
+    expect(description).toContain('untrusted library content')
+    expect(description).toContain('other group members wrote')
+    expect(description).toContain('continuation')
   })
 })

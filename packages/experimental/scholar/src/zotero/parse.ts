@@ -33,6 +33,7 @@ const itemSchema = z.object({
     contentType: text,
     filename: text,
     md5: text,
+    deleted: z.union([z.number(), z.boolean()]).nullish(),
   }),
 })
 
@@ -43,7 +44,11 @@ const collectionSchema = z.object({
     numItems: z.number().int().nonnegative().nullish(),
     numCollections: z.number().int().nonnegative().nullish(),
   }).nullish(),
-  data: z.object({ name: z.string(), parentCollection: z.union([keySchema, z.literal(false)]).nullish() }),
+  data: z.object({
+    name: z.string(),
+    parentCollection: z.union([keySchema, z.literal(false)]).nullish(),
+    deleted: z.union([z.number(), z.boolean()]).nullish(),
+  }),
 })
 
 const deletedSchema = z.object({
@@ -85,6 +90,11 @@ function squash(value: string | null | undefined): string | undefined {
   return collapse(value?.replace(/\s+/g, ' '))
 }
 
+/** Zotero marks a trashed object with `deleted: 1`; an absent flag, `0`, or `false` means it is not in the trash. */
+function trashed(flag: number | boolean | null | undefined): true | undefined {
+  return flag === undefined || flag === null || flag === 0 || flag === false ? undefined : true
+}
+
 function toItem(raw: z.infer<typeof itemSchema>): ZoteroItem {
   const data = raw.data
   const attachment = data.itemType === 'attachment'
@@ -117,6 +127,7 @@ function toItem(raw: z.infer<typeof itemSchema>): ZoteroItem {
       }
       : undefined,
     note: data.itemType === 'note' ? data.note ?? '' : undefined,
+    deleted: trashed(data.deleted),
   }
 }
 
@@ -129,6 +140,7 @@ function toCollection(raw: z.infer<typeof collectionSchema>): ZoteroCollection {
     parentCollection: typeof parent === 'string' ? zoteroCollectionKey(parent) : undefined,
     numItems: raw.meta?.numItems ?? undefined,
     numCollections: raw.meta?.numCollections ?? undefined,
+    deleted: trashed(raw.data.deleted),
   }
 }
 

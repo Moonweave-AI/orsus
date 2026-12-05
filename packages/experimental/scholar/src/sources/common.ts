@@ -20,6 +20,18 @@ export interface AdapterContext {
   getText(url: string): Promise<string>
 }
 
+/** Search filters only `arxiv` offers; the service validates dates and rejects them for other sources. */
+export interface SearchFilters {
+  /** Categories to match, any of them. */
+  readonly categories?: readonly string[] | undefined
+  /** First submission day, `YYYY-MM-DD`. */
+  readonly submittedAfter?: string | undefined
+  /** Last submission day, `YYYY-MM-DD`. */
+  readonly submittedBefore?: string | undefined
+  /** Result order. */
+  readonly sort?: 'relevance' | 'submitted' | undefined
+}
+
 /** Request and response handling of one source. Methods are absent for operations the source does not offer. */
 export interface SourceAdapter {
   /** Source the adapter serves. */
@@ -27,11 +39,17 @@ export interface SourceAdapter {
   /** Hosts the adapter's requests and redirects may reach. */
   readonly hosts: readonly string[]
   /** Search by free text. */
-  readonly search?: (context: AdapterContext, query: string, limit: number) => Promise<ScholarPaper[]>
+  readonly search?: (context: AdapterContext, query: string, limit: number, filters: SearchFilters) => Promise<ScholarPaper[]>
   /** Fetch one record by native identifier. */
   readonly lookup?: (context: AdapterContext, id: string) => Promise<ScholarPaper>
   /** List one day's papers. */
   readonly daily?: (context: AdapterContext, date: string, limit: number) => Promise<ScholarPaper[]>
+  /** List the notes of one venue. */
+  readonly venue?: (context: AdapterContext, venueId: string, limit: number) => Promise<ScholarPaper[]>
+  /** List the papers of one author. */
+  readonly authorPapers?: (context: AdapterContext, authorId: string, limit: number) => Promise<ScholarPaper[]>
+  /** List the papers that cite a paper, or that it cites. */
+  readonly citations?: (context: AdapterContext, paperId: string, direction: 'citations' | 'references', limit: number) => Promise<ScholarPaper[]>
   /** Look up the open-access status of a DOI. */
   readonly openAccess?: (context: AdapterContext, doi: string) => Promise<ScholarOpenAccess>
 }

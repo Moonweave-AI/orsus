@@ -101,7 +101,7 @@ describe('arXiv source archives', () => {
     const first = await booted.scholar.arxivSource({ id: ' 1706.03762v7 ' })
     await booted.scholar.arxivSource({ id: '1706.03762v7' })
 
-    expect(first).toEqual({ id: '1706.03762v7', bytes: archive, contentType: 'application/gzip', sha256: createHash('sha256').update(archive).digest('hex') })
+    expect(first).toEqual({ id: '1706.03762v7', bytes: archive, contentType: 'application/gzip', sha256: createHash('sha256').update(archive).digest('hex'), retrievedAt: expect.any(String) as string })
     expect(script.seen).toHaveLength(2)
     expect(script.seen[0]!.request.url).toBe('https://arxiv.org/e-print/1706.03762v7')
     expect(script.seen[0]!.request.maxBytes).toBe(1234)

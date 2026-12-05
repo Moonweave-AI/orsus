@@ -68,15 +68,40 @@ export class SpacingGate {
    * @returns resolution when the caller may send.
    */
   acquire(signal: AbortSignal | undefined): Promise<void> {
-    const turn = this.tail.then(async () => {
+    const previous = this.tail
+    const turn = (async () => {
+      await this.untilEarlierWaiters(previous, signal)
       // A hold set while this caller waited moves the slot, so the wait is measured again after each sleep.
       for (let wait = this.nextAt - this.clock.now().getTime(); wait > 0; wait = this.nextAt - this.clock.now().getTime()) {
         await sleep(this.clock, wait, this.aborted, signal)
       }
       this.nextAt = this.clock.now().getTime() + this.minIntervalMs
-    })
-    this.tail = turn.catch(() => undefined)
+    })()
+    // Later callers wait for the earlier ones even when this caller leaves the line early.
+    this.tail = previous.then(() => turn).catch(() => undefined)
     return turn
+  }
+
+  /**
+   * Wait for the callers ahead, rejecting at once when the signal fires.
+   * @param previous - settles when every earlier caller has its slot or left the line.
+   * @param signal - aborts the wait.
+   * @returns resolution once the earlier callers are done.
+   */
+  private untilEarlierWaiters(previous: Promise<void>, signal: AbortSignal | undefined): Promise<void> {
+    if (signal === undefined) return previous
+    return new Promise((resolve, reject) => {
+      if (signal.aborted) {
+        reject(this.aborted())
+        return
+      }
+      const onAbort = (): void => { reject(this.aborted()) }
+      signal.addEventListener('abort', onAbort, { once: true })
+      void previous.then(() => {
+        signal.removeEventListener('abort', onAbort)
+        resolve()
+      })
+    })
   }
 
   /**

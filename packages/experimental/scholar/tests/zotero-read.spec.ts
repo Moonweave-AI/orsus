@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { zoteroCollectionKey, zoteroItemKey } from '../src/zotero.ts'
-import { SECRET, bootZotero, rejectedWith, replay, reply, scripted, type ZoteroWorld } from './support/zotero-harness.ts'
+import { SECRET, bootZotero, rejectedWith, replay, reply, scripted, syntheticLibrary, type ZoteroWorld } from './support/zotero-harness.ts'
 
 let world: ZoteroWorld | undefined
 
@@ -38,9 +38,14 @@ describe('collections', () => {
   })
 
   it('reports a truncated read when the limit is below the total', async () => {
-    const script = scripted(() => reply(200, [], { 'total-results': '9' }))
+    const script = scripted((_request, url) => {
+      const start = Number(url.searchParams.get('start'))
+      return reply(200, [0, 1].map(offset => ({ key: `K${'ABCDEFGH'[start + offset]!.repeat(3)}2222`, version: 5, data: { name: `n${start + offset}` } })), { 'total-results': '9' })
+    })
     world = await bootZotero({ transport: script.transport })
-    expect((await world.zotero.collections({ limit: 4 })).truncated).toBe(true)
+    const result = await world.zotero.collections({ limit: 4 })
+    expect(result).toMatchObject({ truncated: true, total: 9, next: { version: 42, start: 4 } })
+    expect(result.collections).toHaveLength(4)
   })
 })
 
@@ -177,10 +182,10 @@ describe('malformed responses', () => {
     await rejectedWith(world.zotero.collections(), 'ZOTERO_CONFLICT')
   })
 
-  it('ends a read at an empty page and at a missing total', async () => {
+  it('rejects an empty page before the promised total and ends a read at a missing total', async () => {
     const empty = scripted(() => reply(200, [], { 'total-results': '5' }))
     world = await bootZotero({ transport: empty.transport })
-    expect(await world.zotero.items()).toMatchObject({ items: [], total: 5, truncated: true })
+    await rejectedWith(world.zotero.items(), 'ZOTERO_RESPONSE_INVALID')
     await world.dispose()
     const single = scripted(() => reply(200, recordedRows()[0]))
     world = await bootZotero({ transport: single.transport })
@@ -222,10 +227,10 @@ describe('incremental sync', () => {
     expect(script.seen.map(entry => entry.request.headers['if-modified-since-version'])).toEqual(['30', undefined, undefined])
   })
 
-  it('marks a read cut at the limit so the caller does not advance its cursor', async () => {
+  it('marks a read cut at the limit and gives a cursor to continue it', async () => {
     world = await bootZotero()
     const result = await world.zotero.changes({ since: 41, limit: 1 })
-    expect(result).toMatchObject({ truncated: true, items: [{ key: 'PAPR2222' }], collections: [] })
+    expect(result).toMatchObject({ truncated: true, items: [{ key: 'PAPR2222' }], collections: [], next: { version: 42, itemsStart: 1, collectionsStart: 0 } })
     expect(result.deleted.collections).toEqual(['KCCC4444'])
   })
 
@@ -239,5 +244,89 @@ describe('incremental sync', () => {
     const script = scripted(() => reply(304))
     world = await bootZotero({ transport: script.transport })
     await rejectedWith(world.zotero.items(), 'ZOTERO_RESPONSE_INVALID')
+  })
+})
+
+describe('continuing a truncated read', () => {
+  it('completes a sync larger than the limit over several calls without losing a change', async () => {
+    const script = syntheticLibrary({ items: 5, collections: 3 })
+    world = await bootZotero({ transport: script.transport })
+
+    const seen: string[] = []
+    const collections: string[] = []
+    let calls = 0
+    let result = await world.zotero.changes({ since: 10, limit: 2 })
+    for (;;) {
+      calls += 1
+      seen.push(...result.items.map(item => item.key))
+      collections.push(...result.collections.map(collection => collection.key))
+      if (result.next === undefined) break
+      expect(result).toMatchObject({ truncated: true, version: 50 })
+      result = await world.zotero.changes({ since: 10, limit: 2, cursor: result.next })
+    }
+
+    expect(calls).toBe(3)
+    expect(seen).toEqual(['ITEMAAAA', 'ITEMBBBB', 'ITEMCCCC', 'ITEMDDDD', 'ITEMEEEE'])
+    expect(collections).toEqual(['CELLAAAA', 'CELLBBBB', 'CELLCCCC'])
+    expect(result).toMatchObject({ truncated: false, version: 50 })
+  })
+
+  it('reads the deleted keys on the first call only, and sends the conditional header on the first call only', async () => {
+    const script = syntheticLibrary({ items: 3, collections: 0 })
+    world = await bootZotero({ transport: script.transport })
+
+    const first = await world.zotero.changes({ since: 10, limit: 2 })
+    const second = await world.zotero.changes({ since: 10, limit: 2, cursor: first.next })
+
+    expect(first.deleted.items).toEqual(['GXNE2222'])
+    expect(second.deleted).toEqual({ items: [], collections: [] })
+    const itemRequests = script.seen.filter(entry => entry.url.pathname.endsWith('/items'))
+    expect(itemRequests.map(entry => entry.request.headers['if-modified-since-version'])).toEqual(['10', undefined])
+    expect(script.seen.filter(entry => entry.url.pathname.endsWith('/deleted'))).toHaveLength(1)
+  })
+
+  it('fails with a conflict when the library changed since the cursor, instead of mixing two versions', async () => {
+    let version = 50
+    const script = syntheticLibrary({ items: 5, collections: 0 }, () => version)
+    world = await bootZotero({ transport: script.transport })
+    const first = await world.zotero.changes({ since: 10, limit: 2 })
+
+    version = 51
+
+    await rejectedWith(world.zotero.changes({ since: 10, limit: 2, cursor: first.next }), 'ZOTERO_CONFLICT')
+  })
+
+  it('continues an items listing with its cursor and rejects a malformed cursor', async () => {
+    const script = syntheticLibrary({ items: 5, collections: 0 })
+    world = await bootZotero({ transport: script.transport })
+
+    const first = await world.zotero.items({ limit: 3 })
+    const rest = await world.zotero.items({ limit: 3, cursor: first.next })
+
+    expect(first).toMatchObject({ truncated: true, next: { version: 50, start: 3 } })
+    expect(rest.items.map(item => item.key)).toEqual(['ITEMDDDD', 'ITEMEEEE'])
+    expect(rest).toMatchObject({ truncated: false, next: undefined })
+    await rejectedWith(world.zotero.items({ cursor: { version: 50, start: -1 } }), 'ZOTERO_INPUT_INVALID')
+    await rejectedWith(world.zotero.collections({ cursor: { version: 1.5, start: 0 } }), 'ZOTERO_INPUT_INVALID')
+    await rejectedWith(world.zotero.changes({ since: 1, cursor: { version: 50, itemsStart: 0, collectionsStart: -2 } }), 'ZOTERO_INPUT_INVALID')
+  })
+
+  it('lists trashed items and collections with a deleted flag in a sync read', async () => {
+    const script = syntheticLibrary({ items: 3, collections: 3 })
+    world = await bootZotero({ transport: script.transport })
+
+    const result = await world.zotero.changes({ since: 10 })
+
+    expect(result.items.map(item => item.deleted)).toEqual([undefined, true, undefined])
+    expect(result.collections.map(collection => collection.deleted)).toEqual([undefined, true, undefined])
+    const queries = script.seen.filter(entry => !entry.url.pathname.endsWith('/deleted')).map(entry => entry.url.searchParams.get('includeTrashed'))
+    expect(queries).toEqual(['1', '1', '1', '1'])
+  })
+
+  it('does not ask for trashed items in a plain listing', async () => {
+    const script = syntheticLibrary({ items: 1, collections: 0 })
+    world = await bootZotero({ transport: script.transport })
+    await world.zotero.items()
+    expect(script.seen[0]?.url.searchParams.has('includeTrashed')).toBe(false)
   })
 })

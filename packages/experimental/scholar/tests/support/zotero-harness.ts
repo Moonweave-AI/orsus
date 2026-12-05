@@ -21,6 +21,7 @@ import {
   ZoteroError,
   createZoteroPlugin,
   type ConfigInput,
+  type ZoteroApprovalRef,
   type ZoteroErrorCode,
   type ZoteroHttpRequest,
   type ZoteroHttpResponse,
@@ -29,6 +30,18 @@ import {
   type ZoteroTransport,
 } from '../../src/zotero.ts'
 import { AutoClock } from './harness.ts'
+
+/** Session id of the test agent. */
+export const SESSION = SessionId('zotero-test')
+
+/**
+ * The approval reference of a test call.
+ * @param callId - tool call id text.
+ * @returns the reference for the test agent's Session.
+ */
+export function approvalRef(callId: string): ZoteroApprovalRef {
+  return { sessionId: SESSION, callId: ToolCallId(callId) }
+}
 
 /** A made-up key; every test asserts it never leaves the `Zotero-API-Key` header. */
 export const SECRET = 'zk_test_Xy7Q-must-never-leak-0123456789'
@@ -117,6 +130,32 @@ export function replay(exchanges: readonly Exchange[] = recordedLibrary()): Scri
   })
 }
 
+/**
+ * A synthetic library with `items` items and `collections` collections at one library version, served by `start` and `limit`;
+ * the item and the collection at index 1 are in the trash.
+ */
+export function syntheticLibrary(counts: { items: number; collections: number }, version: () => number = () => 50) {
+  const key = (prefix: string, index: number): string => `${prefix}${'ABCDEFGH'[index]!.repeat(4)}`
+  return scripted((request, url) => {
+    const start = Number(url.searchParams.get('start') ?? 0)
+    const limit = Number(url.searchParams.get('limit') ?? 100)
+    const trashed = url.searchParams.get('includeTrashed') === '1'
+    const current = version()
+    const headers = { 'last-modified-version': String(current) }
+    if (url.pathname.endsWith('/deleted')) return reply(200, { items: ['GXNE2222'], collections: [] }, headers)
+    const collectionsPath = url.pathname.endsWith('/collections')
+    const total = collectionsPath ? counts.collections : counts.items
+    const rows = Array.from({ length: Math.max(0, Math.min(limit, total - start)) }, (_unused, offset) => {
+      const index = start + offset
+      const flag = trashed && index === 1 ? { deleted: 1 } : {}
+      return collectionsPath
+        ? { key: key('CELL', index), version: 45, data: { name: `c${index}`, ...flag } }
+        : { key: key('ITEM', index), version: 45, data: { itemType: 'book', title: `t${index}`, ...flag } }
+    })
+    return reply(200, rows, { ...headers, 'total-results': String(total) })
+  })
+}
+
 /** Scripted answer of the approval service double. */
 export type ApprovalAnswer = 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'
 
@@ -145,6 +184,8 @@ export interface ZoteroWorld {
   readonly agent: Agent
   /** Approval prompts the double saw, in order. */
   readonly prompts: string[]
+  /** Calls whose fresh-approval mark is active now, as `<session>/<call>`. */
+  readonly freshMarks: Set<string>
   /** Number of `credentials.resolve` calls so far. */
   resolves(): number
   /** Dispose the context. */
@@ -160,6 +201,7 @@ export async function bootZotero(options: BootZoteroOptions = {}): Promise<Zoter
   const ctx = new Context()
   const clock = options.clock ?? new AutoClock()
   const prompts: string[] = []
+  const freshMarks = new Set<string>()
   await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(AgentLoop, { agents: [] })
   await ctx.plugin(MemoryCredentials, options.secrets ?? { ZOTERO_API_KEY: SECRET })
@@ -171,10 +213,15 @@ export async function bootZotero(options: BootZoteroOptions = {}): Promise<Zoter
   }
   if (options.approval !== undefined) {
     const answer = options.approval
-    const approval: Pick<ApprovalService, 'request'> = {
+    const approval: Pick<ApprovalService, 'request' | 'requireFreshApproval'> = {
       request: (request) => {
         prompts.push(request.reason ?? '')
         return Promise.resolve(typeof answer === 'function' ? answer(request.reason) : answer)
+      },
+      requireFreshApproval: (sessionId, callId) => {
+        const mark = `${sessionId}/${callId}`
+        freshMarks.add(mark)
+        return () => { freshMarks.delete(mark) }
       },
     }
     ctx.provide('approval', approval as ApprovalService)
@@ -192,7 +239,7 @@ export async function bootZotero(options: BootZoteroOptions = {}): Promise<Zoter
   const plugin = createZoteroPlugin({ transport: options.transport ?? replay().transport, clock, newToken: () => TOKEN })
   await ctx.plugin(plugin, Config(options.config ?? BASE_CONFIG))
   ctx.llm.registerAdapter(['mock'], new MockAdapter([]))
-  const agent = await ctx.agentLoop.create(SessionId('zotero-test'), { provider: 'mock', model: 'mock' })
+  const agent = await ctx.agentLoop.create(SESSION, { provider: 'mock', model: 'mock' })
   return {
     ctx,
     clock,
@@ -200,6 +247,7 @@ export async function bootZotero(options: BootZoteroOptions = {}): Promise<Zoter
     zotero: ctx.zotero,
     agent,
     prompts,
+    freshMarks,
     resolves: () => resolves,
     dispose: async () => { await ctx.fiber.dispose() },
   }

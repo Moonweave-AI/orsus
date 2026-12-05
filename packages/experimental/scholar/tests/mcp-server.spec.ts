@@ -96,12 +96,12 @@ async function open(transport: ScholarTransport | undefined, clock: AutoClock | 
 }
 
 describe('tools', () => {
-  it('lists four read-only tools', async () => {
+  it('lists seven read-only tools', async () => {
     const mcp = await open(scripted(() => reply(500)).transport)
 
     const listed = await mcp.request('tools/list', {})
 
-    expect(listed.result?.tools?.map(tool => tool.name)).toEqual(['scholar_search', 'scholar_lookup', 'scholar_open_access', 'scholar_daily_papers'])
+    expect(listed.result?.tools?.map(tool => tool.name)).toEqual(['scholar_search', 'scholar_lookup', 'scholar_open_access', 'scholar_daily_papers', 'scholar_venue_papers', 'scholar_author_papers', 'scholar_citations'])
     expect(listed.result?.tools?.every(tool => tool.annotations?.readOnlyHint === true)).toBe(true)
   })
 
@@ -135,6 +135,24 @@ describe('tools', () => {
     expect(daily.papers).toHaveLength(1)
   })
 
+  it('lists venue, author, and citation papers', async () => {
+    const script = scripted((_request, url) => {
+      if (url.hostname.includes('openreview')) return recorded('openreview-search.json')
+      if (url.pathname.includes('/author/')) return recorded('semantic-scholar-search.json')
+      return recorded(url.pathname.endsWith('/references') ? 'semantic-scholar-references.json' : 'semantic-scholar-citations.json')
+    })
+    const mcp = await open(script.transport)
+
+    const venue = bodyOf(await mcp.call('scholar_venue_papers', { venueId: 'ICLR.cc/2025/Conference', limit: 2 }))
+    const author = bodyOf(await mcp.call('scholar_author_papers', { authorId: '1741101', limit: 2 }))
+    const cited = bodyOf(await mcp.call('scholar_citations', { paperId: 'ARXIV:1706.03762', direction: 'references', limit: 2 }))
+
+    expect(venue.papers).toBeDefined()
+    expect(author.papers).toBeDefined()
+    expect(cited.papers).toBeDefined()
+    expect(script.seen.map(entry => entry.url.hostname)).toContain(script.seen[0]!.url.hostname)
+  })
+
   it('reports a service failure as a tool error that carries its code but no URL or contact', async () => {
     const mcp = await open(scripted(() => reply(404)).transport)
 
@@ -159,7 +177,7 @@ describe('tools', () => {
 describe('start-up', () => {
   it('starts with the production transport and clock when none is injected', async () => {
     const mcp = await open(undefined, null)
-    expect((await mcp.request('tools/list', {})).result?.tools).toHaveLength(4)
+    expect((await mcp.request('tools/list', {})).result?.tools).toHaveLength(7)
   })
 
   it('refuses to start without configuration', async () => {
