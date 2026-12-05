@@ -8,6 +8,7 @@ import { createHumanInboxPlugin, Config as InboxConfig } from '@moonweaveai/dsh-
 import type { HumanInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { TopicKey, type ResidentThreadRecord } from '@moonweaveai/dsh-experimental-resident/types'
+import { createContinuationWaker } from '../src/continuation-wake.ts'
 import { DutyId, ResidentId, agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
 
 const alice = { kind: 'human' as const, principal: 'alice' }
@@ -403,6 +404,33 @@ describe('external sends of unattended activations', () => {
   })
 })
 
+describe('level-1 calls of a routine class', () => {
+  function l1Duty(r: Rig, id: string): Agent {
+    const agent = agentOf(id, r.host.ctx)
+    r.host.bind(agent, charter({ 'write-domain': 1 }))
+    agent.session.append('turn/start', { turn: 1 })
+    r.host.service.applyTriggerLimits?.(agent.session, { dutyId: DutyId('heartbeat'), dutyAutonomy: 4, autonomyCap: 4, budgetCap: 1_000_000 })
+    r.host.service.noteInput(agent.session, turnToken(r.host.service, agent.session), 'verified')
+    return agent
+  }
+
+  it('holds the call, and runs it once after the approval', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const agent = l1Duty(r, 'plain')
+    expect((await r.host.run(agent, 'write', { path: 'a', content: 'b' })).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    await r.inbox.decide(itemsOf(r)[0]!.id, 'approved', alice)
+    expect((await r.host.run(agent, 'write', { path: 'a', content: 'b' })).isError).toBe(false)
+    expect(r.host.calls).toEqual(['write'])
+  })
+
+  it('refuses arguments too long to review before holding them', async () => {
+    const r = await rig(new MemoryStorageMedia(), 60, undefined, { maxApprovalArgumentChars: 32 })
+    const agent = l1Duty(r, 'plain-long')
+    expect((await r.host.run(agent, 'write', { path: 'a', content: 'x'.repeat(200) })).error?.info?.code).toBe('AUTONOMY_APPROVAL_UNREVIEWABLE')
+    expect(itemsOf(r)).toEqual([])
+  })
+})
+
 describe('the waterfall after autonomy', () => {
   it('runs no later listener for a call that autonomy refuses', async () => {
     const r = await rig(new MemoryStorageMedia(), 60, undefined, { maxApprovalArgumentChars: 64 })
@@ -524,6 +552,53 @@ describe('waking the Session of an approved continuation', () => {
     await new Promise(resolve => setTimeout(resolve, 30))
     expect(r.followups).toEqual([])
     expect(r.threads.opened).toEqual([])
+  })
+
+  it('ignores busy statuses, and reports a wake that fails once the Session is idle', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const warn = vi.spyOn(r.host.ctx.logger, 'warn')
+    const { agent, itemId, live } = await suspended(r, 'running')
+    await r.inbox.decide(itemId, 'approved', alice)
+    await vi.waitFor(() => { expect(r.inbox.get(itemId)?.state).toBe('approved') })
+    r.host.ctx.emit('agent/status', { agent: live as Agent, status: 'running' })
+    agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    live.status = 'idle'
+    Object.defineProperty(live, 'followup', { value: () => { throw new Error('closed') } })
+    r.host.ctx.emit('agent/status', { agent: live as Agent, status: 'idle' })
+    await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith(expect.stringContaining('waking the suspended activation')) })
+  })
+
+  it.each([true, false])('wakes a reopened Session whose log has turn events: %s', async (withTurns) => {
+    const r = await rig(new MemoryStorageMedia())
+    const agent = heartbeatTurn(r.host)
+    const fresh = agentOf('fresh', r.host.ctx)
+    if (withTurns) {
+      fresh.session.append('turn/start', { turn: 1 })
+      fresh.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+      fresh.session.append('step/start', { turn: 2, step: 1 })
+    }
+    r.threads.list = [
+      { residentId: ResidentId('ada'), topicKey: TopicKey('work/ops'), sessionId: agent.id, kind: 'work', state: 'open', lastActivityAt: 0 },
+    ]
+    r.threads.agent = { id: agent.id, status: 'idle', session: fresh.session, followup: (message: UserMessage) => { r.followups.push(message) } } as Agent
+    const none: Partial<Pick<Context['agents'], 'get'>> = { get: () => undefined }
+    r.host.ctx.provide('agents', none as Context['agents'])
+    await r.host.run(agent, 'environment', CHANGE)
+    await r.inbox.decide(itemsOf(r)[0]!.id, 'approved', alice)
+    await vi.waitFor(() => { expect(r.followups).toHaveLength(1) })
+  })
+
+  it('does not wake for an item that no agent holds', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const agent = heartbeatTurn(r.host)
+    await r.host.run(agent, 'environment', CHANGE)
+    await r.inbox.decide(itemsOf(r)[0]!.id, 'approved', alice)
+    const approved = r.inbox.get(itemsOf(r)[0]!.id)!
+    const waker = createContinuationWaker(r.host.ctx, { get: () => approved }, { now: () => r.clock.now().getTime() })
+    await waker.wake({ ...approved, from: { kind: 'system' } as HumanInboxItem['from'] })
+    await waker.wake({ ...approved, toolCall: undefined })
+    waker.dispose()
+    expect(r.followups).toEqual([])
   })
 
   it('reopens the thread of a Session that is not live and wakes it', async () => {

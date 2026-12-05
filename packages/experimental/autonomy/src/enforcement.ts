@@ -695,7 +695,6 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       return downstream
     }
     const downstreamRefusal = async (): Promise<PreToolDecision | undefined> => {
-      if (ownAsk === undefined) return undefined
       const decided = await downstreamOf()
       return decided.kind === 'deny' || decided.kind === 'cancel' ? decided : undefined
     }

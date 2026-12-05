@@ -30,9 +30,13 @@ export interface ContinuationWaker {
   dispose(): void
 }
 
+/** The held call of an inbox item. */
+type ToolCallOf = NonNullable<HumanInboxItem['toolCall']>
+
 /** Whether the Session log ends inside an open turn, which a follow-up cannot start a turn over. */
 function hasOpenTurn(session: Agent['session']): boolean {
   for (let seq = session.seq - 1; seq >= 0; seq -= 1) {
+    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
     const type = session.eventAt(SessionSeq(seq))?.type
     if (type === 'turn/start') return true
     if (type === 'turn/end') return false
@@ -51,12 +55,11 @@ export function createContinuationWaker(
   ctx: Context, inbox: Pick<HumanInboxService, 'get'>, options: ContinuationWakerOptions,
 ): ContinuationWaker {
   /** Approved items whose Session was busy, by the Session that must repeat the call. */
-  const waiting = new Map<string, HumanInboxItem>()
+  const waiting = new Map<ToolCallOf['sessionId'], HumanInboxItem>()
 
   /** The originating Session as a live Agent, reopening its resident thread when it is not live. */
-  async function originOf(item: HumanInboxItem): Promise<Agent | undefined> {
-    const sessionId = item.toolCall?.sessionId
-    if (sessionId === undefined || item.from.kind !== 'agent') return undefined
+  async function originOf(item: HumanInboxItem, sessionId: ToolCallOf['sessionId']): Promise<Agent | undefined> {
+    if (item.from.kind !== 'agent') return undefined
     const live = ctx.get('agents')?.get(sessionId)
     if (live !== undefined) return live
     const residents = ctx.get('residents')
@@ -72,11 +75,12 @@ export function createContinuationWaker(
 
   async function attempt(item: HumanInboxItem): Promise<void> {
     const call = item.toolCall
-    if (call === undefined || !stillReady(item)) {
-      waiting.delete(call?.sessionId ?? '')
+    if (call === undefined) return
+    if (!stillReady(item)) {
+      waiting.delete(call.sessionId)
       return
     }
-    const agent = await originOf(item)
+    const agent = await originOf(item, call.sessionId)
     if (agent === undefined) {
       waiting.delete(call.sessionId)
       return
