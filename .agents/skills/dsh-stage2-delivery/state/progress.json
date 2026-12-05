@@ -689,6 +689,10 @@
     "G-S5-fix-1": {
       "branch": "s2/G/G-S5-fix-1",
       "merged": "2026-12-05"
+    },
+    "G-S6-fix-S6-2": {
+      "branch": "s2/G/G-S6-fix-S6-2",
+      "merged": "2026-12-05"
     }
   },
   "inProgress": {
