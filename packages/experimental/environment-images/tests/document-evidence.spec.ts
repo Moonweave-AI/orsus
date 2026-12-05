@@ -140,7 +140,7 @@ describe('document evidence hook', () => {
       await vi.waitFor(() => { expect(add).toHaveBeenCalledTimes(1) })
       expect(settled).toBe(false)
     } finally {
-      resolve()
+      resolve(undefined)
       await result
     }
     expect((await result).isError).toBe(false)
