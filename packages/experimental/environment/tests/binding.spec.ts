@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
+import type { FileSystem } from '@moonweaveai/dsh-fs'
 import type { Session, SessionId } from '@moonweaveai/dsh-session'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import {
@@ -59,6 +60,7 @@ describe('environment binding', () => {
 
   /** Switches of the fake preset composition and helper service that a test flips before mounting. */
   const fakes = { presets: true, helper: true, composed: false, overlayFails: false }
+  const presetFileSystem = fakeOf<FileSystem>({})
   const promptContexts: Array<{ text: (input: { agent?: Agent }) => string }> = []
 
   async function mount(mode: Parameters<typeof EnvironmentBindingConfig>[0] = {}): Promise<EnvironmentBindings> {
@@ -71,6 +73,7 @@ describe('environment binding', () => {
     if (fakes.presets) {
       ctx.provide('agentPresets', fakeOf<Context['agentPresets']>({
         composedPreset: () => fakes.composed ? 'standard' : undefined,
+        serviceFor: (_agent: Agent, name: string) => name === 'fs' ? presetFileSystem : undefined,
         overlay: (_ctx: Context, overlay: unknown) => {
           if (fakes.overlayFails && overlay !== undefined) return Promise.reject(new Error('overlay refused'))
           mounts.push(overlay === undefined ? 'overlay:clear' : 'overlay:set')
@@ -118,6 +121,18 @@ describe('environment binding', () => {
 
   afterEach(async () => {
     await ctx.fiber.dispose()
+  })
+
+  it('reads the filesystem of the Agent preset, and none without a preset composition', async () => {
+    const bindings = await mount()
+    const { agent } = fakeAgent('s1')
+    expect(bindings.filesystemOf(agent)).toBe(presetFileSystem)
+  })
+
+  it('reads no filesystem when no preset composition is mounted', async () => {
+    fakes.presets = false
+    const bindings = await mount()
+    expect(bindings.filesystemOf(fakeAgent('s1').agent)).toBeUndefined()
   })
 
   it('names the four modes', () => {
