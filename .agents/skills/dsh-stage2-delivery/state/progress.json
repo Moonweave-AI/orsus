@@ -558,14 +558,13 @@
   "G-int-fix-4": {
    "branch": "s2/G/G-int-fix-4",
    "merged": "2026-12-04"
-  }
- },
- "inProgress": {
+  },
   "G-S8-fix-5": {
    "branch": "s2/G/G-S8-fix-5",
-   "started": "2026-12-04"
+   "merged": "2026-12-04"
   }
  },
+ "inProgress": {},
  "parked": {},
  "skipped": {
   "S1-16": "D3 accepted 2026-12-03: hosted sandboxes only when a user needs them",
