@@ -43,3 +43,23 @@ export function resolveWindowsNodePtyAddons(
   }
   return addons
 }
+
+/** Location of the unpacked node-pty addon inside a Linux SSH helper payload, relative to the helper executable. */
+export const SSH_HELPER_PTY_ADDON = 'native/node-pty/pty.node'
+
+/**
+ * Source of the statements that make a packaged Linux helper load node-pty's addon from its payload.
+ * A single-executable package otherwise extracts embedded addons to `$HOME/.cache` at first load, which fails on the
+ * read-only home of a container and surfaces as a missing `prebuilds/<platform>-<arch>/pty.node`. The statements expect
+ * `dirname` and `join` from `node:path` in scope and run before node-pty is imported.
+ * @returns JavaScript statements for the helper's runtime bootstrap module.
+ */
+export function nodePtyRedirectSource(): string {
+  return [
+    `const ptyAddon = join(dirname(process.execPath), ${JSON.stringify(SSH_HELPER_PTY_ADDON)});`,
+    'const ancestorDlopen = process.dlopen;',
+    'process.dlopen = function dlopen(module, filename, ...rest) {',
+    '  return ancestorDlopen.call(this, module, /node-pty[\\\\/].*[\\\\/]pty\\.node$/.test(String(filename)) ? ptyAddon : filename, ...rest);',
+    '};',
+  ].join('\n')
+}

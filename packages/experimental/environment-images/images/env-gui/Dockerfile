@@ -19,8 +19,9 @@ RUN set -eu; \
     # Logs and caches that hold timestamps or run order would make two builds differ.
     rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/log/alternatives.log /var/cache/ldconfig/aux-cache
 
-# browser-use-env rewrites the managed Chromium policy here before each start, as the environment user.
-RUN mkdir -p /etc/chromium/policies/managed && chown agent:agent /etc/chromium/policies/managed
+# The managed Chromium policy is part of the image: root-owned, not writable by `agent`, and on the read-only root
+# file system of a container, so no process the Agent runs can weaken it. browser-use-env only reads it.
+COPY --chown=root:root --chmod=0444 chromium-policy.json /etc/chromium/policies/managed/cantilune-profile.json
 
 ENV DISPLAY=:99
 USER agent

@@ -8,7 +8,7 @@
   "inputs": [
     { "arg": "PARENT_IMAGE", "source": { "kind": "catalog", "name": "env-core" } }
   ],
-  "contextFiles": [],
+  "contextFiles": ["chromium-policy.json"],
   "helper": { "path": "/opt/cantilune/helper", "integrityPath": "/opt/cantilune/helper.sha256" },
   "tools": [
     { "name": "chromium", "argv": ["chromium", "--version"] },
@@ -25,12 +25,12 @@
     { "name": "pandoc", "argv": ["pandoc", "--version"] },
     { "name": "graphviz", "argv": ["dot", "-V"] },
     { "name": "plantuml", "argv": ["sh", "-c", "command -v plantuml"] },
-    { "name": "chromium-policy-dir", "argv": ["sh", "-c", "test \"$(stat -c %U /etc/chromium/policies/managed)\" = agent"] },
+    { "name": "chromium-policy", "argv": ["sh", "-c", "f=/etc/chromium/policies/managed/cantilune-profile.json; test \"$(stat -c %U \"$f\")\" = root && test ! -w \"$f\" && test ! -w \"$(dirname \"$f\")\" && jq -e '.PasswordManagerEnabled == false and .AutofillCreditCardEnabled == false and .AutofillAddressEnabled == false' \"$f\""] },
     { "name": "fonts-cjk", "argv": ["sh", "-c", "fc-list | grep -qi 'Noto Sans CJK'"] }
   ],
   "lazyServices": [
     { "name": "display", "argv": ["Xvfb", ":99", "-screen", "0", "1280x800x24", "-nolisten", "tcp"], "settleMs": 1000 },
     { "name": "vnc", "argv": ["x11vnc", "-display", ":99", "-localhost", "-forever", "-shared", "-nopw"], "settleMs": 1000 },
-    { "name": "browser", "argv": ["chromium", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--user-data-dir=/home/agent/.cache/gui-browser", "about:blank"], "settleMs": 2000 }
+    { "name": "browser", "argv": ["env", "XDG_CONFIG_HOME=/tmp/gui-browser/xdg-config", "XDG_CACHE_HOME=/tmp/gui-browser/xdg-cache", "chromium", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--user-data-dir=/tmp/gui-browser/profile", "about:blank"], "settleMs": 2000 }
   ]
 }

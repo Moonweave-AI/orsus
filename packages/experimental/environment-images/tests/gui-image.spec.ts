@@ -1,0 +1,54 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { PROFILE_POLICY } from '../../browser-use-env/src/policy.ts'
+import { IMAGES_DIR, shippedRecipes } from './support.ts'
+
+describe('env-gui image', () => {
+  const { recipe, dockerfile } = shippedRecipes()['env-gui']
+
+  it('carries the managed Chromium policy that browser-use-env requires, hashed into the build report', () => {
+    expect(recipe.contextFiles).toContain('chromium-policy.json')
+    expect(JSON.parse(readFileSync(`${IMAGES_DIR}env-gui/chromium-policy.json`, 'utf8'))).toEqual(PROFILE_POLICY)
+  })
+
+  it('installs the policy root-owned and read-only and never hands the policy directory to the agent user', () => {
+    expect(dockerfile).toMatch(
+      /^COPY --chown=root:root --chmod=0444 chromium-policy\.json \/etc\/chromium\/policies\/managed\/cantilune-profile\.json$/m,
+    )
+    expect(dockerfile).not.toMatch(/chown[^\n]*agent[^\n]*policies/)
+    const check = recipe.tools.find(tool => tool.name === 'chromium-policy')
+    expect(check?.argv.join(' ')).toContain('test ! -w')
+    expect(check?.argv.join(' ')).toContain('= root')
+  })
+
+  it('starts the lazy browser service on a writable profile with XDG directories beside it', () => {
+    const browser = recipe.lazyServices.find(service => service.name === 'browser')
+    expect(browser?.argv.slice(0, 4)).toEqual(['env', 'XDG_CONFIG_HOME=/tmp/gui-browser/xdg-config', 'XDG_CACHE_HOME=/tmp/gui-browser/xdg-cache', 'chromium'])
+    expect(browser?.argv).toContain('--user-data-dir=/tmp/gui-browser/profile')
+    expect(browser?.argv.some(arg => arg.includes('/home/agent'))).toBe(false)
+  })
+})
+
+describe('env-core image', () => {
+  const { recipe, dockerfile } = shippedRecipes()['env-core']
+
+  it('smoke-checks that the helper opens a pseudo-terminal', () => {
+    expect(recipe.contextFiles).toContain('helper-terminal-smoke.mjs')
+    expect(dockerfile).toMatch(/^COPY --chmod=0555 helper-terminal-smoke\.mjs \/opt\/cantilune\/helper-terminal-smoke\.mjs$/m)
+    expect(recipe.tools.find(tool => tool.name === 'helper-terminal')?.argv).toEqual(['node', '/opt/cantilune/helper-terminal-smoke.mjs', '/opt/cantilune/helper'])
+  })
+
+  it('copies the helper payload that carries the unpacked node-pty addon', () => {
+    expect(dockerfile).toContain('COPY --from=helper-build /helper/dsh-ssh-helper/native /opt/cantilune/native')
+  })
+})
+
+describe('env-core scholar MCP bundle', () => {
+  const { recipe, dockerfile } = shippedRecipes()['env-core']
+
+  it('ships the bundle like the egress relay and parse-checks it in the image', () => {
+    expect(recipe.contextFiles).toContain('scholar-mcp-server.mjs')
+    expect(dockerfile).toMatch(/^COPY --chmod=0555 scholar-mcp-server\.mjs \/opt\/cantilune\/scholar-mcp-server\.mjs$/m)
+    expect(recipe.tools.find(tool => tool.name === 'scholar-mcp-server')?.argv).toEqual(['node', '--check', '/opt/cantilune/scholar-mcp-server.mjs'])
+  })
+})

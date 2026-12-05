@@ -1293,11 +1293,11 @@ export interface Config {
   chromiumCommand: string
   /** Executable inside the environment that runs the relay source (`node`). */
   relayCommand: string
-  /** Persistent Chromium profile directory inside the environment. */
+  /** Persistent Chromium profile directory inside the environment; it must be writable by the environment user. */
   profileDir: string
-  /** Chromium managed-policy directory inside the environment; it must be writable by the environment user. */
+  /** Chromium managed-policy directory inside the environment; the image fills it, and the runtime only reads it. */
   policyDir: string
-  /** File name of the profile policy inside `policyDir`. */
+  /** File name of the profile policy the image carries inside `policyDir`. */
   policyFileName: string
   /** Chromium remote-debugging port on the environment's loopback. */
   cdpPort: number

@@ -12,7 +12,7 @@
     { "arg": "PIXI_IMAGE", "source": { "kind": "pin", "key": "pixi" } },
     { "arg": "NODE24_IMAGE", "source": { "kind": "pin", "key": "node-24-bookworm" } }
   ],
-  "contextFiles": ["egress-relay.mjs"],
+  "contextFiles": ["egress-relay.mjs", "helper-terminal-smoke.mjs", "scholar-mcp-server.mjs"],
   "helper": { "path": "/opt/cantilune/helper", "integrityPath": "/opt/cantilune/helper.sha256" },
   "tools": [
     { "name": "bash", "argv": ["bash", "--version"] },
@@ -28,6 +28,8 @@
     { "name": "pixi", "argv": ["pixi", "--version"] },
     { "name": "helper-executable", "argv": ["test", "-x", "/opt/cantilune/helper"] },
     { "name": "helper-integrity", "argv": ["sh", "-c", "test \"$(sha256sum /opt/cantilune/helper | cut -d' ' -f1)\" = \"$(cat /opt/cantilune/helper.sha256)\""] },
+    { "name": "helper-terminal", "argv": ["node", "/opt/cantilune/helper-terminal-smoke.mjs", "/opt/cantilune/helper"] },
+    { "name": "scholar-mcp-server", "argv": ["node", "--check", "/opt/cantilune/scholar-mcp-server.mjs"] },
     { "name": "egress-relay", "argv": ["node", "--check", "/opt/cantilune/egress-relay.mjs"] },
     { "name": "cache-dirs", "argv": ["sh", "-c", "test \"$UV_CACHE_DIR\" = /cache/uv && test \"$PIXI_CACHE_DIR\" = /cache/pixi && test -w /cache"] }
   ],
