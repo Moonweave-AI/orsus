@@ -30,6 +30,8 @@ export { EnvironmentViewError } from './errors.ts'
 export type { EnvironmentViewErrorCode } from './errors.ts'
 export { EnvironmentTakeover, takeoverView } from './takeover.ts'
 export type { TakeoverRecord, TakeoverSummarizer } from './takeover.ts'
+export { renderTakeoverSummary, takeoverSummaryProjection } from './summary-context.ts'
+export type { PendingTakeoverSummary, TakeoverSummaryState } from './summary-context.ts'
 export type {
   EnvironmentTakeoverData, EnvironmentTakeoverReturnedData, EnvironmentTakeoverReturnReason, EnvironmentTakeoverStartedData,
 } from './session-events.ts'
@@ -86,7 +88,7 @@ function remoteOf(error: unknown): unknown {
 
 /** Typed Remote control of the environment view; it also owns the {@link EnvironmentTakeover} service. */
 export default class EnvironmentViewController extends TypertRemoteService {
-  static inject = ['typert', 'environments', 'environmentBindings']
+  static inject = ['typert', 'environments', 'environmentBindings', 'systemPrompt', 'sessionProjections']
   static Config = Config
 
   /** Takeover state of every Session served by this Host. */

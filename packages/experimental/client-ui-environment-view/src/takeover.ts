@@ -14,10 +14,13 @@ import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import type { Config } from './config.ts'
 import { EnvironmentViewError } from './errors.ts'
 import type { EnvironmentTakeoverReturnReason } from './session-events.ts'
+import { registerTakeoverSummaryContext } from './summary-context.ts'
 import type { TakeoverId, TakeoverView, ViewSurface } from './types.ts'
 import './session-events.ts'
 import type {} from '@moonweaveai/dsh-experimental-environment'
 import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/dsh-system-prompt'
+import type {} from '@moonweaveai/dsh-session-projection'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -41,8 +44,8 @@ export interface TakeoverRecord {
 }
 
 /**
- * Produces the text of a takeover summary when control returns. The first line of S2-2 is a summarizer that reports
- * visited URLs, cookies by domain, and touched files.
+ * Produces the text of a takeover summary when control returns; a browser summarizer reports visited URLs,
+ * cookie names by domain, and touched files.
  * @param takeover - the takeover that is returning.
  * @param signal - aborts when the summary timeout elapses; a summarizer that ignores it only loses its text.
  * @returns the summary text, or `undefined` when it has nothing to report.
@@ -85,10 +88,11 @@ function untilAborted(signal: AbortSignal): Promise<never> {
  * the Agent goes away. Each start and return is a logged `environment/takeover` Session event.
  */
 export class EnvironmentTakeover extends Service {
-  static inject = ['environmentBindings']
+  static inject = ['environmentBindings', 'systemPrompt', 'sessionProjections']
 
   private readonly active = new Map<SessionId, ActiveTakeover>()
   private readonly summarizers = new Set<TakeoverSummarizer>()
+  private readonly startListeners = new Set<(takeover: TakeoverRecord) => void>()
   private disposing = false
 
   /**
@@ -98,6 +102,7 @@ export class EnvironmentTakeover extends Service {
    */
   constructor(ctx: Context, private readonly config: Config, private readonly clock: Clock) {
     super(ctx, 'environmentTakeover')
+    registerTakeoverSummaryContext(ctx)
     ctx.effect(() => [
       ctx.on('tools/execute', async (exec, next) => {
         const sessionId = exec.agent?.id
@@ -143,6 +148,17 @@ export class EnvironmentTakeover extends Service {
   }
 
   /**
+   * Add a listener that runs synchronously when a takeover starts, after its `started` record is logged, so a summarizer
+   * can record the state the human begins from. A listener that throws is logged and does not stop the takeover.
+   * @param listener - receives the new takeover.
+   * @returns a disposer that removes the listener.
+   */
+  onStart(listener: (takeover: TakeoverRecord) => void): () => void {
+    this.startListeners.add(listener)
+    return () => { this.startListeners.delete(listener) }
+  }
+
+  /**
    * Give the environment of an Agent to a human. The Agent's later tool calls wait until control returns.
    * @param agent - the Agent whose Session is bound to the environment.
    * @param surface - what the human takes over.
@@ -170,6 +186,13 @@ export class EnvironmentTakeover extends Service {
     const data = { phase: 'started', takeoverId: record.id, surface, environmentId: record.environmentId } as const
     agent.session.append('environment/takeover', data)
     this.ctx.emit('environment/takeover', agent.id, data)
+    for (const listener of this.startListeners) {
+      try {
+        listener(record)
+      } catch (error) {
+        this.ctx.logger.warn('A takeover start listener failed.', { error })
+      }
+    }
     return record
   }
 

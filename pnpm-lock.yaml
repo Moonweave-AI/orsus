@@ -9713,9 +9713,15 @@ importers:
       '@moonweaveai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@moonweaveai/dsh-session-projection':
+        specifier: workspace:*
+        version: link:../../session/session-projection
       '@moonweaveai/dsh-subprocess':
         specifier: workspace:*
         version: link:../../subprocess/subprocess
+      '@moonweaveai/dsh-system-prompt':
+        specifier: workspace:*
+        version: link:../../core/system-prompt
       '@moonweaveai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools

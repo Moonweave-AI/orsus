@@ -7,7 +7,7 @@ import { Config } from '../src/config.ts'
 import { EnvironmentTakeover, takeoverView } from '../src/takeover.ts'
 import type { ToolDispatchExecution, ToolExecutionResult } from '@moonweaveai/dsh-tools'
 import type { EnvironmentChangedData } from '@moonweaveai/dsh-experimental-environment'
-import { agentOf, bindingsOf, fakeOf, sid, type FakeAgent, type Place } from './support/helpers.ts'
+import { agentOf, bindingsOf, fakeOf, provideRequestContext, sid, type FakeAgent, type Place } from './support/helpers.ts'
 
 const RAN = fakeOf<ToolExecutionResult>({ isError: false, value: 'ran' })
 const CHANGED = fakeOf<EnvironmentChangedData>({})
@@ -23,6 +23,7 @@ describe('EnvironmentTakeover', () => {
   async function mount(config: Parameters<typeof Config>[0] = {}): Promise<void> {
     ctx = new Context()
     ctx.provide('environmentBindings', bindingsOf(places))
+    provideRequestContext(ctx)
     service = new EnvironmentTakeover(ctx, Config(config), clock)
   }
 
@@ -52,6 +53,21 @@ describe('EnvironmentTakeover', () => {
     const started = { phase: 'started', takeoverId: record.id, surface: 'browser', environmentId: 'env-a' }
     expect(fake.appended).toEqual([{ type: 'environment/takeover', data: started }])
     expect(emitted).toHaveBeenCalledWith(sid('s1'), started)
+  })
+
+  it('tells start listeners about the new takeover, survives one that throws, and stops after disposal', () => {
+    const seen: unknown[] = []
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+    ctx.effect(() => service.onStart(() => { throw new Error('listener down') }), 'test-failing-listener')
+    const off = service.onStart((started) => { seen.push(started.id) })
+    const record = service.start(fake.agent, 'browser')
+    expect(seen).toEqual([record.id])
+    expect(warn).toHaveBeenCalledWith('A takeover start listener failed.', { error: new Error('listener down') })
+    off()
+    return service.returnControl(sid('s1'), 'human').then(() => {
+      service.start(fake.agent, 'browser')
+      expect(seen).toHaveLength(1)
+    })
   })
 
   it.each<[string, Place | undefined, string]>([

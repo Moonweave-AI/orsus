@@ -60,3 +60,39 @@ export function bindingsOf(places: Map<Agent, Place>): Context['environmentBindi
     },
   })
 }
+
+/** A request-context registration the takeover summary installed, as the fake prompt registry saw it. */
+export interface RegisteredContext {
+  readonly name: string
+  readonly order: number
+  readonly text: (context: { readonly agent?: Agent | undefined }) => string
+}
+
+/** Fakes of `systemPrompt` and `sessionProjections` that remember what the takeover service registers. */
+export interface RequestContextFakes {
+  readonly contexts: RegisteredContext[]
+  readonly projections: Array<{
+    key: string
+    init: () => unknown
+    apply: (state: unknown, event: { type: string; data: unknown }) => unknown
+  }>
+}
+
+/**
+ * Provide the services the takeover service registers its summary context with.
+ * @param ctx - Host context.
+ * @param stateOf - answers projection reads; defaults to no state.
+ * @returns what was registered.
+ */
+export function provideRequestContext(ctx: Context, stateOf: () => unknown = () => undefined): RequestContextFakes {
+  const fakes: RequestContextFakes = { contexts: [], projections: [] }
+  ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({
+    getContextOrder: () => 100,
+    context: (entry: RegisteredContext) => { fakes.contexts.push(entry); return () => {} },
+  }))
+  ctx.provide('sessionProjections', fakeOf<Context['sessionProjections']>({
+    register: (definition: RequestContextFakes['projections'][number]) => { fakes.projections.push(definition); return () => {} },
+    stateOf,
+  }))
+  return fakes
+}
