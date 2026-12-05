@@ -172,7 +172,7 @@ describe('skillsSource', () => {
         complete: true,
         skills: [
           skill('local-one', { allowedTools: ['Bash', 'Read'] }),
-          skill('vendor-two', { source: 'custom', publication: { publisher: 'vendor', publisherEvidence: 'none', version: '3.1.0', digest: `sha256:${'c'.repeat(64)}` } }),
+          skill('vendor-two', { source: 'custom', publication: { publisher: 'vendor', version: '3.1.0', digest: `sha256:${'c'.repeat(64)}` } }),
         ],
       }),
     }).read(signal)
