@@ -180,6 +180,36 @@ describe('environment metrics', () => {
     expect(warn).toHaveBeenCalledWith('OpenTelemetry channel shutdown failed', expect.objectContaining({ message: 'shutdown refused' }))
   })
 
+  it('abandons a drain that outlasts shutdownTimeoutMillis and warns', async () => {
+    booted = await boot(configWith({ shutdownTimeoutMillis: 2_000 }))
+    const warn = vi.spyOn(booted.ctx.logger, 'warn').mockImplementation(() => undefined)
+    let release: () => void = () => undefined
+    MemoryOTel.shutdownGate = new Promise<void>((resolve) => { release = resolve })
+    const { clock } = booted
+    let settled = false
+    const disposing = booted.dispose().then(() => { settled = true })
+    booted = undefined
+    await new Promise(resolve => setImmediate(resolve))
+    await clock.advance(1_999)
+    expect(settled).toBe(false)
+    await clock.advance(1)
+    await disposing
+    expect(warn).toHaveBeenCalledWith('OpenTelemetry drain exceeded 2000ms; remaining exports were abandoned', undefined)
+    release()
+  })
+
+  it('does not warn when the drain finishes inside the deadline', async () => {
+    booted = await boot(configWith({}))
+    const warn = vi.spyOn(booted.ctx.logger, 'warn').mockImplementation(() => undefined)
+    await booted.dispose()
+    booted = undefined
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it.each([0, 600_001, 1.5])('rejects shutdownTimeoutMillis %s', (value) => {
+    expect(() => Config({ shutdownTimeoutMillis: value })).toThrow()
+  })
+
   it('mounts the environment service after the plugin', async () => {
     booted = await boot(metricsConfig)
     await booted.clock.advance(60_000)

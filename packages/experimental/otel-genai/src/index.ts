@@ -9,6 +9,7 @@ import type {} from '@moonweaveai/dsh-experimental-environment-egress'
 import { APP_IDENTITY } from '@moonweaveai/dsh-llm'
 import type { MetricReporter, TraceReporter } from '@moonweaveai/dsh-otel'
 import type {} from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/dsh-tools'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock, type TimerHandle } from '@moonweaveai/dsh-util-time'
 import { createEgressDecisionCounter, observeEnvironments } from './environment-metrics.ts'
@@ -40,6 +41,8 @@ export interface Config {
   captureContent: boolean
   /** Characters kept of each captured text value; applies only with `captureContent`. */
   maxContentChars: number
+  /** Milliseconds teardown waits for the final metric collection and both channel drains before abandoning them. */
+  shutdownTimeoutMillis: number
   /** Count-based span batching. */
   processor: {
     /** Spans waiting for export before new ones are dropped. */
@@ -67,6 +70,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   headers: z.dict(z.string()).default({}),
   timeoutMillis: z.number().step(1).min(1).max(600_000).default(10_000),
   captureContent: z.boolean().default(false),
+  shutdownTimeoutMillis: z.number().step(1).min(1).max(600_000).default(5_000),
   maxContentChars: z.number().step(1).min(1).max(1_000_000).default(4_096),
   processor: z.object({
     maxQueueSize: z.number().step(1).min(1).default(2_048),
@@ -79,7 +83,7 @@ export const Config: z<ConfigInput, Config> = z.object({
 })
 
 const KNOWN_CONFIG_KEYS: readonly string[] = [
-  'enabled', 'tracesUrl', 'metricsUrl', 'headers', 'timeoutMillis', 'captureContent', 'maxContentChars', 'processor', 'metrics',
+  'enabled', 'tracesUrl', 'metricsUrl', 'headers', 'timeoutMillis', 'shutdownTimeoutMillis', 'captureContent', 'maxContentChars', 'processor', 'metrics',
 ]
 
 function checkUrl(key: 'tracesUrl' | 'metricsUrl', value: string | undefined): void {
@@ -167,7 +171,11 @@ function start(ctx: Context, config: Config, options: OtelGenAiPluginOptions): v
   })
 
   const recorder = traces === undefined ? undefined
-    : new GenAiSpanRecorder(traces.tracer, { captureContent: config.captureContent, maxContentChars: config.maxContentChars })
+    : new GenAiSpanRecorder(
+      traces.tracer,
+      { captureContent: config.captureContent, maxContentChars: config.maxContentChars },
+      toolName => ctx.get('tools')?.get(toolName) !== undefined,
+    )
   if (recorder !== undefined) {
     ctx.on('session/event', (session, event) => { recorder.observe({ id: session.id, agentPreset: session.header.agentPreset }, event) })
     ctx.on('session/disposed', (session) => { recorder.closeSession(session.id) })
@@ -205,10 +213,19 @@ function start(ctx: Context, config: Config, options: OtelGenAiPluginOptions): v
       disposed = true
       if (timer !== undefined) clock.clearTimeout(timer)
       recorder?.closeAll()
-      await collect()
-      for (const result of await Promise.allSettled([traces?.shutdown(), metrics?.shutdown()])) {
-        if (result.status === 'rejected') warn('OpenTelemetry channel shutdown failed', result.reason)
+      const drain = async (): Promise<void> => {
+        await collect()
+        for (const result of await Promise.allSettled([traces?.shutdown(), metrics?.shutdown()])) {
+          if (result.status === 'rejected') warn('OpenTelemetry channel shutdown failed', result.reason)
+        }
       }
+      await new Promise<void>((settle) => {
+        const deadline = clock.setTimeout(() => {
+          warn(`OpenTelemetry drain exceeded ${config.shutdownTimeoutMillis}ms; remaining exports were abandoned`)
+          settle()
+        }, config.shutdownTimeoutMillis)
+        void drain().then(() => { clock.clearTimeout(deadline); settle() })
+      })
     }
   }, 'otel-genai.channels')
 }

@@ -12570,6 +12570,12 @@ importers:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/cordis-plugin-include':
+        specifier: workspace:~
+        version: link:../../../vendor/include
+      '@moonweaveai/cordis-plugin-loader':
+        specifier: workspace:~
+        version: link:../../../vendor/loader
       '@moonweaveai/dsh-agent-loop-testkit':
         specifier: workspace:*
         version: link:../../test-support/agent-loop-testkit
@@ -12588,6 +12594,9 @@ importers:
       '@moonweaveai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@moonweaveai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
       '@opentelemetry/core':
         specifier: 2.11.0
         version: 2.11.0(@opentelemetry/api@1.9.1)

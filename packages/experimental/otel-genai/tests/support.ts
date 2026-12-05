@@ -8,6 +8,7 @@ import SessionStore, { SessionId, type Session } from '@moonweaveai/dsh-session'
 import { ExportResultCode } from '@opentelemetry/core'
 import type { PushMetricExporter, ResourceMetrics } from '@opentelemetry/sdk-metrics'
 import type { ReadableSpan, SpanExporter } from '@opentelemetry/sdk-trace'
+import type ToolRuntime from '@moonweaveai/dsh-tools'
 import { createOtelGenAiPlugin, type Config, type ConfigInput } from '../src/index.ts'
 
 /** Builds a test double that implements only the members a test reads. */
@@ -22,6 +23,8 @@ export class MemoryOTel extends OTel {
   static failMetricExport = false
   static failSpanExport = false
   static failShutdown = false
+  /** When set, channel shutdown completes only after this promise settles. */
+  static shutdownGate: Promise<void> | undefined
   /** When set, a metric export completes only after this promise settles. */
   static metricGate: Promise<void> | undefined
 
@@ -31,7 +34,7 @@ export class MemoryOTel extends OTel {
         MemoryOTel.spans.push(...spans)
         callback(MemoryOTel.failSpanExport ? { code: ExportResultCode.FAILED, error: new Error('collector down') } : { code: ExportResultCode.SUCCESS })
       },
-      shutdown: () => (MemoryOTel.failShutdown ? Promise.reject(new Error('shutdown refused')) : Promise.resolve()),
+      shutdown: () => (MemoryOTel.failShutdown ? Promise.reject(new Error('shutdown refused')) : MemoryOTel.shutdownGate ?? Promise.resolve()),
     }
   }
 
@@ -44,7 +47,7 @@ export class MemoryOTel extends OTel {
         else void MemoryOTel.metricGate.then(() => { callback(result) })
       },
       forceFlush: () => Promise.resolve(),
-      shutdown: () => (MemoryOTel.failShutdown ? Promise.reject(new Error('shutdown refused')) : Promise.resolve()),
+      shutdown: () => (MemoryOTel.failShutdown ? Promise.reject(new Error('shutdown refused')) : MemoryOTel.shutdownGate ?? Promise.resolve()),
     }
   }
 }
@@ -56,8 +59,12 @@ export function resetExporters(): void {
   MemoryOTel.failMetricExport = false
   MemoryOTel.failSpanExport = false
   MemoryOTel.failShutdown = false
+  MemoryOTel.shutdownGate = undefined
   MemoryOTel.metricGate = undefined
 }
+
+/** Tool names the fake tool registry of {@link boot} resolves. */
+export const REGISTERED_TOOLS: ReadonlySet<string> = new Set(['read_file', 'run_command', 'late_tool'])
 
 /** A booted Cordis context with the plugin under test. */
 export interface Booted {
@@ -79,6 +86,7 @@ export async function boot(config: ConfigInput): Promise<Booted> {
   const clock = createFakeClock(new Date(1_700_000_000_000))
   ctx.plugin(MemoryOTel)
   await ctx.plugin(SessionStore)
+  ctx.provide('tools', fakeOf<ToolRuntime>({ get: (toolName: string) => REGISTERED_TOOLS.has(toolName) ? {} : undefined }))
   const detachers = new Map<Session, () => void>()
   const plugin = createOtelGenAiPlugin({ clock })
   const fiber = ctx.plugin(plugin, config)

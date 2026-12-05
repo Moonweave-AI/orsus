@@ -35,10 +35,12 @@ interface ModelRoute {
   readonly model: string
 }
 
-interface CapturedInput {
-  readonly role: 'user' | 'tool'
-  readonly text: string
-}
+type CapturedInput =
+  | { readonly role: 'user'; readonly text: string }
+  | { readonly role: 'tool'; readonly callId: string; readonly text: string }
+
+/** `gen_ai.tool.name` of a call whose name is not a registered tool. */
+export const UNKNOWN_TOOL_NAME = 'unknown_tool'
 
 interface OpenStep {
   readonly span: Span
@@ -77,8 +79,13 @@ export class GenAiSpanRecorder {
   /**
    * @param tracer - tracer of the span channel.
    * @param policy - content capture settings.
+   * @param isRegisteredTool - whether a model-emitted tool name is registered; any other name is exported as {@link UNKNOWN_TOOL_NAME}.
    */
-  constructor(private readonly tracer: Tracer, private readonly policy: SpanContentPolicy) {}
+  constructor(
+    private readonly tracer: Tracer,
+    private readonly policy: SpanContentPolicy,
+    private readonly isRegisteredTool: (name: string) => boolean,
+  ) {}
 
   /**
    * Fold one appended Session event into the session's open spans.
@@ -144,11 +151,12 @@ export class GenAiSpanRecorder {
         return
       case 'tool/call': {
         const parent = state.step?.context ?? state.turn?.context ?? ROOT_CONTEXT
-        const span = this.tracer.startSpan(`${OPERATION.tool} ${event.data.name}`, {
+        const toolName = this.isRegisteredTool(event.data.name) ? event.data.name : UNKNOWN_TOOL_NAME
+        const span = this.tracer.startSpan(`${OPERATION.tool} ${toolName}`, {
           kind: SpanKind.INTERNAL, startTime: event.time,
           attributes: {
             'gen_ai.operation.name': OPERATION.tool,
-            'gen_ai.tool.name': event.data.name,
+            'gen_ai.tool.name': toolName,
             'gen_ai.tool.call.id': event.data.callId,
             'gen_ai.tool.type': 'function',
             'gen_ai.conversation.id': session.id,
@@ -162,7 +170,7 @@ export class GenAiSpanRecorder {
         const callId = event.data.message.toolCallId
         const span = state.tools.get(callId)
         const text = textOf(event.data.message.content)
-        if (this.policy.captureContent) state.inputs.push({ role: 'tool', text })
+        if (this.policy.captureContent) state.inputs.push({ role: 'tool', callId, text })
         if (span === undefined) return
         state.tools.delete(callId)
         if (this.policy.captureContent) span.setAttribute('gen_ai.tool.call.result', scrubCaptured(text, this.policy.maxContentChars))
@@ -222,7 +230,8 @@ export class GenAiSpanRecorder {
       'gen_ai.response.model': message.source.model,
     })
     const hasToolCalls = message.content.some(block => block.type === 'tool-call')
-    chat.setAttribute('gen_ai.response.finish_reasons', [event.data.interrupted === true ? 'cancelled' : hasToolCalls ? 'tool_calls' : 'stop'])
+    const finishReason = event.data.interrupted === true ? 'cancelled' : hasToolCalls ? 'tool_calls' : 'stop'
+    chat.setAttribute('gen_ai.response.finish_reasons', [finishReason])
     if (usage !== undefined) {
       chat.setAttributes({
         'gen_ai.usage.input_tokens': usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0),
@@ -232,14 +241,17 @@ export class GenAiSpanRecorder {
     if (this.policy.captureContent) {
       const max = this.policy.maxContentChars
       chat.setAttribute('gen_ai.input.messages', JSON.stringify(state.inputs.map(input => ({
-        role: input.role, parts: [{ type: 'text', content: scrubCaptured(input.text, max) }],
+        role: input.role,
+        parts: [input.role === 'tool'
+          ? { type: 'tool_call_response', id: input.callId, response: scrubCaptured(input.text, max) }
+          : { type: 'text', content: scrubCaptured(input.text, max) }],
       }))))
       const parts: { type: string; [field: string]: unknown }[] = []
       for (const block of message.content) {
         if (block.type === 'text') parts.push({ type: 'text', content: scrubCaptured(block.text, max) })
         else if (block.type === 'tool-call') parts.push({ type: 'tool_call', id: block.id, name: block.name, arguments: scrubCaptured(block.arguments, max) })
       }
-      chat.setAttribute('gen_ai.output.messages', JSON.stringify([{ role: 'assistant', parts, finish_reason: hasToolCalls ? 'tool_calls' : 'stop' }]))
+      chat.setAttribute('gen_ai.output.messages', JSON.stringify([{ role: 'assistant', parts, finish_reason: finishReason }]))
     }
     state.inputs = []
     chat.end(event.time)

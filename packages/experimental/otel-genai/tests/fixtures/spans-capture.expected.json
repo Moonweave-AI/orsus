@@ -79,7 +79,7 @@
     "status": 0,
     "attributes": {
       "gen_ai.conversation.id": "s-2",
-      "gen_ai.input.messages": "[{\"role\":\"tool\",\"parts\":[{\"type\":\"text\",\"content\":\"token: [redacted-credential] in [host-path]\"}]},{\"role\":\"tool\",\"parts\":[{\"type\":\"text\",\"content\":\"failed\"}]}]",
+      "gen_ai.input.messages": "[{\"role\":\"tool\",\"parts\":[{\"type\":\"tool_call_response\",\"id\":\"call-read\",\"response\":\"token: [redacted-credential] in [host-path]\"}]},{\"role\":\"tool\",\"parts\":[{\"type\":\"tool_call_response\",\"id\":\"call-fail\",\"response\":\"failed\"}]}]",
       "gen_ai.operation.name": "chat",
       "gen_ai.output.messages": "[{\"role\":\"assistant\",\"parts\":[{\"type\":\"text\",\"content\":\"Done.\"}],\"finish_reason\":\"stop\"}]",
       "gen_ai.provider.name": "mock-provider",
