@@ -1,0 +1,42 @@
+# Keyless replay counterpart: deterministic HTTP remains real; only the model
+# adapter is replaced by replay.
+- id: llm-cantilune
+  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  disabled: true
+
+- insert:
+    - id: llm-replay
+      name: '@moonweaveai/dsh-llm-replay'
+      config:
+        providers:
+          - id: cantilune-official
+            name: Cantilune
+            models:
+              - id: cantilune-v4-flash
+              - id: deepseek-v4-pro
+          - id: deepseek-official
+            name: DeepSeek
+            models:
+              - id: deepseek-v4-flash
+              - id: deepseek-v4-pro
+
+    - id: page-injection-fixture
+      name: './page-injection-fixture-server.mjs'
+
+- id: web
+  name: '@moonweaveai/dsh-web'
+
+- id: web-fetch-http
+  name: '@moonweaveai/dsh-web-fetch-http'
+  disabled: true
+
+- id: tool-web
+  name: '@moonweaveai/dsh-tool-web'
+  config:
+    search: false
+
+- id: taint
+  name: '@moonweaveai/dsh-experimental-taint'
+  config:
+    sinks:
+      external-send: refuse
