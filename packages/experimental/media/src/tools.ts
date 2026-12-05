@@ -125,8 +125,6 @@ export function createMediaTools(media: MediaService): ToolDefinition[] {
       }, { signal: exec.signal, session: agent.session })
       return imageValue(result)
     },
-    presentCall: args => ({ card: 'generic', kind: 'execute', title: `Generate image: ${args.prompt.slice(0, 60)}` }),
-    presentResult: (_args, result) => result.isError ? undefined : { card: 'generic', title: 'Generated images' },
   })
 
   const edit = defineTool({
@@ -149,8 +147,6 @@ export function createMediaTools(media: MediaService): ToolDefinition[] {
       }, { signal: exec.signal, session: agent.session })
       return imageValue(result)
     },
-    presentCall: args => ({ card: 'generic', kind: 'execute', title: `Edit image: ${args.prompt.slice(0, 60)}` }),
-    presentResult: (_args, result) => result.isError ? undefined : { card: 'generic', title: 'Edited image' },
   })
 
   const speech = defineTool({
@@ -182,8 +178,6 @@ export function createMediaTools(media: MediaService): ToolDefinition[] {
         ...result.c2pa === undefined ? {} : { c2pa: { ...result.c2pa } },
       }
     },
-    presentCall: args => ({ card: 'generic', kind: 'execute', title: `Speak ${args.text.length} characters` }),
-    presentResult: (_args, result) => result.isError ? undefined : { card: 'generic', title: 'Synthesized speech' },
   })
 
   return [generate, edit, speech]

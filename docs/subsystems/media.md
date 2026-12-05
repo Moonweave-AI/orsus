@@ -17,33 +17,33 @@ A `MediaProvider` is `{ id, models, ...methods }`. Each `MediaModel` declares it
 
 ## Call order
 
-1. **Policy.** A prompt or speech text that names a person in `refuseNamedPersons` is refused with `MEDIA_PROVIDER_REFUSED` (reason `policy`) before any provider call; the refusal is stored as a job with status `refused`.
+1. **Policy.** A prompt, generation style or speech text that names a person in `refuseNamedPersons` is refused with `MEDIA_PROVIDER_REFUSED` (reason `policy`) before any provider call; the refusal is stored as a job with status `refused`.
 2. **Cost cap.** An estimate above `maxJobCostUsd` fails with `MEDIA_BUDGET_REFUSED`.
 3. **Budget admission.** When `ctx.budget` is mounted and the Session belongs to a resident, `admissionRefusal(residentId)` gates the call.
-4. **Provider.** Input images are read through `ctx.attachments`. The provider runs under the caller's `AbortSignal`; a provider refusal becomes `MEDIA_PROVIDER_REFUSED` (reason `provider`) and any other failure becomes `MEDIA_PROVIDER_FAILED`.
+4. **Provider.** Input images are read through `ctx.attachments`. The provider runs under the caller's `AbortSignal`; a provider refusal becomes `MEDIA_PROVIDER_REFUSED` (reason `provider`). Media supplies safe messages for provider failures and omits raw provider and storage exceptions from its logs.
 5. **Store.** Images are saved with `saveImages`; audio and a supplied C2PA manifest are saved with `saveFile`. The manifest bytes are kept as the provider supplied them and are not verified.
 6. **Charge and record.** The cost is written with `budget.recordUsage()` and the job record is persisted.
 
 <a id="records-and-storage-domain"></a>
 ## Records and storage domain
 
-Job state lives in the `media_job` storage domain (version 1), table `jobs`, keyed by the branded `MediaJobId`. A record holds operation, status (`succeeded`, `refused`, `failed`), provider, model, finish time, Session id, units, cost, ledger turn, and the stored image and file references. The domain is storage-owned and is not a Session event type, so it needs no Session persistence acknowledgement.
+Job state lives in the `media_job` storage domain (version 1), table `jobs`, keyed by the branded `MediaJobId`. A record holds operation, status (`succeeded`, `refused`, `failed`), provider, model, finish time, Session id, units, cost, ledger turn, and the stored image and file references.
 
 The budget ledger keys a row by account, Session and turn and replaces a later write for the same key, so each media job writes under a synthetic ledger turn starting at `2^40`. The ledger therefore shows media jobs as `model-usage` rows with zero tokens until the budget package has a non-model entry reason.
 
 ## Tools
 
-`image_generate`, `image_edit` and `speech_synthesize` call the service and are attested as write effects. When `ctx.autonomy` is mounted they declare the action class `spend`, the closest existing class to the Stage 2 `media-generate`.
+`image_generate`, `image_edit` and `speech_synthesize` call the service and are attested as write effects. When `ctx.autonomy` is mounted they declare the `media-generate` action class.
 
 - `image_generate { prompt, size?, count?, style?, references? }` returns a text block naming provider, model, cost and attachment ids, and one image block per image.
 - `image_edit { image, prompt, mask?, references? }` takes the attachment id of an image a media tool made earlier in the same Session, looked up in the `jobs` table.
 - `speech_synthesize { text, voice?, format? }` returns a text block and one audio file block.
 
-Successful results carry `presentationMeta.images` so the Web client can show a gallery without reading the model-facing blocks.
+Successful image results carry `presentationMeta.images` for the turn-tail projection.
 
 ## Gallery card
 
-The Web client shows two or more generated images as a grid. `@moonweaveai/dsh-client-ui-attachment` renders the grid in the `tool.call.images` slot of the tool card, and `@moonweaveai/dsh-client-ui-deliverables` renders the images of a turn in the turn-tail slot next to the other deliverables. Both resolve image URLs through `ctx.uiConversation.imageUrl` and fall back to the single-image card when the gallery slot has no factory.
+The localized media cards in `tool.call.toolview` read images from the recorded tool result. They render a single image through `conversation.images.content` and a batch through `attachment.gallery.content`. The turn-tail card in `@moonweaveai/dsh-client-ui-deliverables` uses the same grid Factory for a batch. Both cards use Session-authorized image URL loaders.
 
 <a id="comfyui-provider"></a>
 ## ComfyUI provider
@@ -123,7 +123,7 @@ upscale(request: UpscaleRequest, call: MediaCall): Promise<ImageJobResult>
  * @returns the stored audio file with cost.
  * @throws MediaError for refusals, budget limits, provider failures, and storage failures.
  */
-async synthesizeSpeech(request: SynthesizeSpeechRequest, call: MediaCall): Promise<SpeechJobResult>
+synthesizeSpeech(request: SynthesizeSpeechRequest, call: MediaCall): Promise<SpeechJobResult>
 
 /**
  * Read one stored job record.
@@ -147,8 +147,11 @@ imageByAttachmentId(attachmentId: string, sessionId?: string): ImageAttachmentRe
  */
 spendMicros(sessionId: string): number
 
-/** Stop accepting calls. Registered providers stay registered until their disposers run. */
-close(): void
+/**
+ * Stop accepting calls and drain existing calls before the plugin closes the job domain.
+ * @returns after all calls have settled, including their job writes.
+ */
+async close(): Promise<void>
 ```
 
 Types: [EditImageRequest](media.md#operations-and-provider-contract) · [GenerateImageRequest](media.md#operations-and-provider-contract) · [ImageAttachmentRef](attachment.md) · [ImageJobResult](media.md#operations-and-provider-contract) · [MediaCall](media.md#operations-and-provider-contract) · [MediaJobId](media.md#records-and-storage-domain) · [MediaJobRecord](media.md#records-and-storage-domain) · [MediaProvider](media.md#operations-and-provider-contract) · [MediaRequest](media.md#operations-and-provider-contract) · [ResolvedMedia](media.md#operations-and-provider-contract) · [SpeechJobResult](media.md#operations-and-provider-contract) · [SynthesizeSpeechRequest](media.md#operations-and-provider-contract) · [UpscaleRequest](media.md#operations-and-provider-contract)

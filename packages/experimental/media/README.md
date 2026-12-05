@@ -88,11 +88,11 @@ A provider is `{ id, models, ...methods }`. Each `MediaModel` declares `operatio
 
 **Resolution.** `resolve()` is the only place that defaults. It selects the provider named in config, then the model for the operation, then fills `size`, `count`, `format`, `voice` from the model and checks them against the model's declared values and the config limits. Only after it succeeds does a job id exist.
 
-**Call order.** Policy first: a prompt that names a refused person is refused before any provider call, and the refusal is stored as a job with status `refused`. Then the per-call cost limit, then budget admission. Input images are read from `ctx.attachments`, the provider runs, outputs are stored through `ctx.attachments` (`saveImages` for images, `saveFile` for audio and C2PA manifests), the cost is recorded, and the job record is written. A cancelled call stores no job.
+**Call order.** Policy first: a prompt, generation style or speech text that names a refused person is refused before any provider call, and the refusal is stored as a job with status `refused`. Then the per-call cost limit, then budget admission. Input images are read from `ctx.attachments`, the provider runs, outputs are stored through `ctx.attachments` (`saveImages` for images, `saveFile` for audio and C2PA manifests), the cost is recorded, and the job record is written. A cancelled call stores no job. Plugin disposal stops admission and waits for in-flight calls to settle before closing the job domain.
 
 **Cost.** `costMicros` is units times the model's price, computed from what the provider returned. When `ctx.budget` is mounted and the calling Session belongs to a resident, admission follows `budget.admissionRefusal()` and the cost is written with `budget.recordUsage()`. The ledger keys a row by account, Session and turn and a later write for the same key replaces it, so each media job uses a turn number from `2^40` upward that no model turn reaches, and stores it as `ledgerTurn`. A failed ledger write is logged, the result is still returned, and the job has no `ledgerTurn`. The token meter prices the returned image blocks from the Session log like any other image, so image tokens appear in the next request's pressure.
 
-**Action class.** `media-generate` is a Stage 2 class that `ActionClass` does not contain yet. When `ctx.autonomy` is mounted, the three tools declare the closest existing class, `spend`, which the autonomy matrix already gates. A later change replaces the constant `MEDIA_ACTION_CLASS`.
+**Action class.** When `ctx.autonomy` is mounted, all three tools declare `media-generate`.
 
 **Storage.** Domain `media_job` (version 1), table `jobs`: one record per job with operation, status (`succeeded`, `refused`, `failed`), provider, model, finish time, Session id, units, cost, ledger turn, stored image references and file references. The tools find an image to edit by looking up the attachment id in this table, restricted to the calling Session.
 
@@ -125,10 +125,9 @@ The three tools are registered once with fixed text, so the prompt prefix is sta
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **The Stage 2 action class is not in the autonomy matrix.** The tools use `spend` until the governance work adds `media-generate`.
 - **Media spend is recorded under synthetic ledger turns.** The budget ledger has no non-model entry reason, so the ledger shows media jobs as `model-usage` rows with zero tokens. A dedicated reason needs a budget change.
 - **Tools edit only images that media tools made in the same Session.** An uploaded image or one from a parent Session has no media job record to look up. The service API accepts any `ImageAttachmentRef`.
-- **Policy matching is by name text.** `refuseNamedPersons` matches the prompt, not the picture, and does not catch nicknames or spellings that it does not list.
+- **Policy matching is by name text.** `refuseNamedPersons` checks the prompt, generation style and speech text. Coverage is limited to the listed names and spellings.
 - **Output moderation is the provider's.** The service does not inspect generated pixels.
 - **C2PA manifests are stored, not verified.** The service keeps the bytes the provider supplied and does not validate the signature.
 

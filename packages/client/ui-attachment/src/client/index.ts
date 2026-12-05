@@ -9,13 +9,14 @@ import type {} from '@moonweaveai/dsh-client-ui-trajectory/client'
 import { ComposerAttachments } from './ComposerAttachments.tsx'
 import { GeneratedGallery } from './GeneratedGallery.tsx'
 import { en, NS, zh } from './locales.ts'
+import { MediaToolCard } from './MediaToolCard.tsx'
 import { MessageImages, MessageImagesContent } from './MessageImages.tsx'
 
 /** Slot registry and locale runtime required by the attachment presentation plugin. */
 export const inject = ['slots', 'locale']
 
 /**
- * Register composer attachments, the shared gallery with its domain adapters, and the generated-image grid.
+ * Register composer attachments, image galleries, and the media tool cards.
  * @param ctx - client plugin context with the Slot registry.
  */
 export function apply(ctx: ClientContext): void {
@@ -42,6 +43,11 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('tool.call.images', () => ctx.slots.register({
     name: 'tool.call.images', priority: 100,
   }, MessageImages))
+  ctx.slots.inject('tool.call.toolview', function* () {
+    yield ctx.slots.register({ name: 'tool.call.toolview', key: 'image_generate', locale: NS }, MediaToolCard)
+    yield ctx.slots.register({ name: 'tool.call.toolview', key: 'image_edit', locale: NS }, MediaToolCard)
+    yield ctx.slots.register({ name: 'tool.call.toolview', key: 'speech_synthesize', locale: NS }, MediaToolCard)
+  })
 }
 
 export type { GeneratedGalleryInput } from './GeneratedGallery.tsx'

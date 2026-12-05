@@ -42,6 +42,14 @@ describe('media tools', () => {
     expect(MEDIA_TOOL_NAMES).toEqual(['image_generate', 'image_edit', 'speech_synthesize'])
   })
 
+  it('leaves call and result titles to the localized browser cards', async () => {
+    const mounted = await mountMedia()
+    for (const tool of createMediaTools(mounted.media)) {
+      expect('presentCall' in tool && tool.presentCall !== undefined).toBe(false)
+      expect('presentResult' in tool && tool.presentResult !== undefined).toBe(false)
+    }
+  })
+
   it('image_generate returns image blocks, ids for chaining, cost, and card metadata', async () => {
     const mounted = await mountMedia({ replay: { c2pa: true } })
     const tool = toolsOf(mounted).image_generate as ToolDefinition
@@ -56,9 +64,6 @@ describe('media tools', () => {
     expect(field(meta, 'images')).toHaveLength(2)
     const first = content[1]
     expect(first?.type === 'image' && mounted.attachments.images.has(first.attachment.attachmentId)).toBe(true)
-    expect(tool.presentCall?.({ prompt: 'a red fox' })).toMatchObject({ card: 'generic', title: 'Generate image: a red fox' })
-    expect(tool.presentResult?.({ prompt: 'p' }, { content: [], isError: false })).toMatchObject({ title: 'Generated images' })
-    expect(tool.presentResult?.({ prompt: 'p' }, { content: [], isError: true })).toBeUndefined()
   })
 
   it('says one image in the singular and omits the C2PA line without credentials', async () => {
@@ -79,9 +84,6 @@ describe('media tools', () => {
     const edited = await run(edit, { image: one as string, prompt: 'bluer', mask: two as string, references: [two as string] })
     expect(edited.content.map(block => block.type)).toEqual(['text', 'image'])
     expect(field(edited.meta, 'images')).toHaveLength(1)
-    expect(edit.presentCall?.({ image: 'a', prompt: 'bluer' })).toMatchObject({ title: 'Edit image: bluer' })
-    expect(edit.presentResult?.({ image: 'a', prompt: 'p' }, { content: [], isError: false })).toMatchObject({ title: 'Edited image' })
-    expect(edit.presentResult?.({ image: 'a', prompt: 'p' }, { content: [], isError: true })).toBeUndefined()
     const bare = await run(edit, { image: one as string, prompt: 'plain' })
     expect(bare.content).toHaveLength(2)
   })
@@ -119,9 +121,6 @@ describe('media tools', () => {
     expect(text).toContain('Spoke 1 thousand-character unit with replay/replay-speech-1 as wav for $0.0150.')
     expect(field(value, 'c2pa')).toBeDefined()
     expect(meta).toMatchObject({ mediaType: 'audio/wav', costMicros: 15_000 })
-    expect(tool.presentCall?.({ text: 'hello' })).toMatchObject({ title: 'Speak 5 characters' })
-    expect(tool.presentResult?.({ text: 'hello' }, { content: [], isError: false })).toMatchObject({ title: 'Synthesized speech' })
-    expect(tool.presentResult?.({ text: 'hello' }, { content: [], isError: true })).toBeUndefined()
     const plain = await mountMedia()
     const longer = await run(toolsOf(plain).speech_synthesize as ToolDefinition, { text: 'x'.repeat(1200) })
     expect(longer.content[0]?.type === 'text' && longer.content[0].text).toContain('Spoke 2 thousand-character units')

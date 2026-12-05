@@ -39,7 +39,7 @@ Trajectory 附件行使用 48px 方形缩略图，完整缩放图片而不裁剪
 
 ### 生成图片网格
 
-一批生成的图片通过根作用域的 `attachment.gallery.content` Factory 渲染为带标题的网格（“生成了 3 张图片”）。单元格为方形，按可用宽度换行（窄面板中为单列），并打开同一个灯箱。加载失败的单元格显示自己的重试控件。渲染一批图片的宿主（如 [`ui-deliverables`](../ui-deliverables/README.zh.md) 的回合尾部卡片）传入图片引用和已授权的加载器；未挂载本插件时使用宿主的回退内容。
+一批生成的图片通过根作用域的 `attachment.gallery.content` Factory 渲染为带标题的网格（“生成了 3 张图片”）。单元格为方形，按可用宽度换行（窄面板中为单列），并打开同一个灯箱。加载失败的单元格显示自己的重试控件。媒体工具卡片和 [`ui-deliverables`](../ui-deliverables/README.zh.md) 的回合尾部卡片传入图片引用和经过 Session 授权的加载器。三个媒体工具卡片的调用和结果标题使用当前语言。
 
 ### 拖放遮罩
 
@@ -61,6 +61,7 @@ Trajectory 附件行使用 48px 方形缩略图，完整缩放图片而不裁剪
 | [`src/client/drop-events.ts`](src/client/drop-events.ts) | 每个已挂载附件视图的 effect 安装的 document 拖放监听 |
 | [`src/AttachmentRail.tsx`](src/AttachmentRail.tsx) | 附件横向溢出、滚轮转换、边缘箭头 |
 | [`src/client/MessageImages.tsx`](src/client/MessageImages.tsx) | 每消息画廊＋灯箱的组装 |
+| [`src/client/MediaToolCard.tsx`](src/client/MediaToolCard.tsx) | 媒体工具的键控卡片与图库分发 |
 | [`src/client/GeneratedGallery.tsx`](src/client/GeneratedGallery.tsx) | `attachment.gallery.content` Factory 及其 `attachment-gallery` 词典（[`locales.ts`](src/client/locales.ts)） |
 | [`src/ImageGrid.tsx`](src/ImageGrid.tsx) | 带标题、响应式的 `grid` 变体图片单元格网格 |
 | [`src/MessageImage.tsx`](src/MessageImage.tsx) | 单图尺寸、加载／重试、点击打开；本地提交回显预览直接显示其 object URL |

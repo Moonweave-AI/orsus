@@ -17,33 +17,33 @@
 
 ## 调用顺序
 
-1. **策略。** 提示词或语音文本中含有 `refuseNamedPersons` 里的人名时，在任何提供方调用之前以 `MEDIA_PROVIDER_REFUSED`（原因 `policy`）拒绝；该拒绝作为状态为 `refused` 的作业保存。
+1. **策略。** 提示词、生成风格或语音文本中含有 `refuseNamedPersons` 里的人名时，在任何提供方调用之前以 `MEDIA_PROVIDER_REFUSED`（原因 `policy`）拒绝；该拒绝作为状态为 `refused` 的作业保存。
 2. **费用上限。** 估算超过 `maxJobCostUsd` 时以 `MEDIA_BUDGET_REFUSED` 失败。
 3. **预算准入。** 已挂载 `ctx.budget` 且 Session 属于某个 resident 时，由 `admissionRefusal(residentId)` 决定是否放行。
-4. **提供方。** 输入图像通过 `ctx.attachments` 读取。提供方在调用方的 `AbortSignal` 下运行；提供方拒绝变为 `MEDIA_PROVIDER_REFUSED`（原因 `provider`），其他失败变为 `MEDIA_PROVIDER_FAILED`。
+4. **提供方。** 输入图像通过 `ctx.attachments` 读取。提供方在调用方的 `AbortSignal` 下运行；提供方拒绝时返回 `MEDIA_PROVIDER_REFUSED`（原因 `provider`）。媒体服务为提供方故障提供安全的消息，并从日志中省去提供方和存储的原始异常。
 5. **保存。** 图像用 `saveImages` 保存；音频和提供方给出的 C2PA 清单用 `saveFile` 保存。清单字节按提供方给出的原样保留，不做校验。
 6. **计费与记录。** 费用通过 `budget.recordUsage()` 写入，作业记录随后持久化。
 
 <a id="records-and-storage-domain"></a>
 ## 记录与存储域
 
-作业状态存放在 `media_job` 存储域（版本 1）的 `jobs` 表中，键为带品牌的 `MediaJobId`。记录包含操作、状态（`succeeded`、`refused`、`failed`）、提供方、模型、完成时间、Session id、用量、费用、账本回合，以及已保存的图像和文件引用。该存储域归存储层所有，不是 Session 事件类型，因此不需要 Session 持久化确认记录。
+作业状态存放在 `media_job` 存储域（版本 1）的 `jobs` 表中，键为带品牌的 `MediaJobId`。记录包含操作、状态（`succeeded`、`refused`、`failed`）、提供方、模型、完成时间、Session id、用量、费用、账本回合，以及已保存的图像和文件引用。
 
 预算账本以账户、Session 和回合为键记录一行，同一键的后一次写入会替换前一次，因此每个媒体作业写入从 `2^40` 起的合成账本回合。在预算包提供非模型条目原因之前，账本把媒体作业显示为令牌数为零的 `model-usage` 行。
 
 ## 工具
 
-`image_generate`、`image_edit` 和 `speech_synthesize` 调用该服务，并被声明为写入效果。挂载 `ctx.autonomy` 时，它们声明动作类别 `spend`，这是最接近第二阶段 `media-generate` 的现有类别。
+`image_generate`、`image_edit` 和 `speech_synthesize` 调用该服务，并被声明为写入效果。挂载 `ctx.autonomy` 时，它们声明动作类别 `media-generate`。
 
 - `image_generate { prompt, size?, count?, style?, references? }` 返回一个说明提供方、模型、费用和附件 id 的文本块，以及每张图像一个图像块。
 - `image_edit { image, prompt, mask?, references? }` 接收同一 Session 中此前由媒体工具生成的图像的附件 id，并在 `jobs` 表中查找。
 - `speech_synthesize { text, voice?, format? }` 返回一个文本块和一个音频文件块。
 
-成功结果带有 `presentationMeta.images`，使 Web 客户端无需读取面向模型的块即可显示图库。
+成功的图片结果附有 `presentationMeta.images`，供回合尾部的投影使用。
 
 ## 图库卡片
 
-Web 客户端把两张及以上的生成图像显示为网格。`@moonweaveai/dsh-client-ui-attachment` 在工具卡片的 `tool.call.images` 槽位渲染网格，`@moonweaveai/dsh-client-ui-deliverables` 在回合尾部槽位与其他交付物并列渲染本回合的图像。两者都通过 `ctx.uiConversation.imageUrl` 解析图像地址，图库槽位没有工厂时回退到单图卡片。
+`tool.call.toolview` 中的本地化媒体卡片从工具结果记录读取图片。单张图片使用 `conversation.images.content`，多张图片使用 `attachment.gallery.content`。`@moonweaveai/dsh-client-ui-deliverables` 的回合尾部卡片也使用这个网格 Factory 展示多张图片。两种卡片都使用经过 Session 授权的图片地址加载器。
 
 <a id="comfyui-provider"></a>
 ## ComfyUI 提供方
@@ -123,7 +123,7 @@ upscale(request: UpscaleRequest, call: MediaCall): Promise<ImageJobResult>
  * @returns the stored audio file with cost.
  * @throws MediaError for refusals, budget limits, provider failures, and storage failures.
  */
-async synthesizeSpeech(request: SynthesizeSpeechRequest, call: MediaCall): Promise<SpeechJobResult>
+synthesizeSpeech(request: SynthesizeSpeechRequest, call: MediaCall): Promise<SpeechJobResult>
 
 /**
  * Read one stored job record.
@@ -147,8 +147,11 @@ imageByAttachmentId(attachmentId: string, sessionId?: string): ImageAttachmentRe
  */
 spendMicros(sessionId: string): number
 
-/** Stop accepting calls. Registered providers stay registered until their disposers run. */
-close(): void
+/**
+ * Stop accepting calls and drain existing calls before the plugin closes the job domain.
+ * @returns after all calls have settled, including their job writes.
+ */
+async close(): Promise<void>
 ```
 
 Types: [EditImageRequest](media.zh.md#operations-and-provider-contract) · [GenerateImageRequest](media.zh.md#operations-and-provider-contract) · [ImageAttachmentRef](attachment.zh.md) · [ImageJobResult](media.zh.md#operations-and-provider-contract) · [MediaCall](media.zh.md#operations-and-provider-contract) · [MediaJobId](media.zh.md#records-and-storage-domain) · [MediaJobRecord](media.zh.md#records-and-storage-domain) · [MediaProvider](media.zh.md#operations-and-provider-contract) · [MediaRequest](media.zh.md#operations-and-provider-contract) · [ResolvedMedia](media.zh.md#operations-and-provider-contract) · [SpeechJobResult](media.zh.md#operations-and-provider-contract) · [SynthesizeSpeechRequest](media.zh.md#operations-and-provider-contract) · [UpscaleRequest](media.zh.md#operations-and-provider-contract)
