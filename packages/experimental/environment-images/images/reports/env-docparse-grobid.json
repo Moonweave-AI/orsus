@@ -1,18 +1,18 @@
 {
   "contextFiles": {
-    "../docparse/docparse-mcp-server.mjs": "fb11fed485198f0b21d1f375cb5f5a7bd98966bef925cea97215d16e82a07ba7",
-    "../docparse/grobid-adapter.mjs": "57f7717c6b3f155e50bb01ac0479a68e81f322374e65992d26ce642f20263761",
+    "../docparse/docparse-mcp-server.mjs": "b5364be3b1da9d24595391d89f4be78e3f38cd2d5320cd2268a64b32cf1d8237",
+    "../docparse/grobid-adapter.mjs": "bff0580ff0213c9e6869b1ca8b3adb198f3a318944be13a6c2447afadd082e14",
     "../docparse/pdfalto-wrapper.sh": "b1a7113fca0331b3fd2b93c16cde82b8aa8b8f85b1fec997d7673ec495b88043",
     "docparse.json": "713f7633a4f848b125c775291228fd101b8ce98f5a67cd7060e38506cc008cb1",
-    "helper": "524f52de073696166c1a57d2e116e999fae1c3875d2951d0a7b63597449befbc"
+    "helper": "fc62123a0059d11631b2e94ffb630e6f01e5b47804e1fe2ca664f65e2b46ed1c"
   },
-  "index": "sha256:daa9ca6cd5e7fda936805138175695102ca0589461bae04ce6d5625a88a06d86",
+  "index": "sha256:d06f519ac8946bb90aa43faf90c88cc99cd72e7b52dbcc5cb954179865bb3aa3",
   "platforms": {
     "linux/arm64": {
-      "digest": "sha256:daa9ca6cd5e7fda936805138175695102ca0589461bae04ce6d5625a88a06d86",
+      "digest": "sha256:d06f519ac8946bb90aa43faf90c88cc99cd72e7b52dbcc5cb954179865bb3aa3",
       "sbom": {
         "path": "sbom/env-docparse-grobid/linux-arm64.spdx.json",
-        "sha256": "2e2dbadaa50f8fa2e6829516847864a0ed88dc499823575b09e72bb29b0ca5f3"
+        "sha256": "5d3d34b0e018121f6216bd08ef11edfa8730824388a25807adeab18a8da83ffb"
       }
     }
   }

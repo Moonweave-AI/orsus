@@ -189,6 +189,46 @@ function signalGroup(pid, signal) {
   }
 }
 
+/**
+ * Inspect Linux `/proc/<pid>/stat` entries to determine whether any live (non-zombie, non-dead) process belongs to `pgid`.
+ * Returns `undefined` when `procRoot` cannot be read so the caller can fall back to `kill(-pgid, 0)`.
+ * @param {number} pgid - process group id.
+ * @param {string} [procRoot] - procfs root directory.
+ * @returns {Promise<boolean | undefined>} true if a live process is in `pgid`, false if none is live, or undefined if procfs is unreadable.
+ */
+export async function procGroupHasLiveProcess(pgid, procRoot = '/proc') {
+  let entries
+  try {
+    entries = await readdir(procRoot)
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'EACCES') return undefined
+    throw error
+  }
+  for (const entry of entries) {
+    if (!/^\d+$/.test(entry)) continue
+    let statText
+    try {
+      statText = await readFile(join(procRoot, entry, 'stat'), 'utf8')
+    } catch (error) {
+      if (error.code === 'ENOENT' || error.code === 'ESRCH' || error.code === 'EACCES') continue
+      throw error
+    }
+    const closeParen = statText.lastIndexOf(')')
+    if (closeParen < 0) continue
+    const fields = statText.slice(closeParen + 2).split(' ')
+    const state = fields[0]
+    const pgrp = Number(fields[2])
+    if (pgrp === pgid && state !== 'Z' && state !== 'X' && state !== 'x') return true
+  }
+  return false
+}
+
+async function groupHasLiveProcess(pid) {
+  if (!signalGroup(pid, 0)) return false
+  if (process.platform !== 'linux') return true
+  return (await procGroupHasLiveProcess(pid)) ?? true
+}
+
 /** Run one adapter in a POSIX process group that owns its engine subprocesses. */
 function runAdapter(engine, name, args, signal, killGraceMs) {
   return new Promise((resolveRun, rejectRun) => {
@@ -223,7 +263,7 @@ function runAdapter(engine, name, args, signal, killGraceMs) {
       clearTimeout(timer)
       signal.removeEventListener('abort', onAbort)
       const settle = async () => {
-        if (signalGroup(child.pid, 0)) {
+        if (await groupHasLiveProcess(child.pid)) {
           if (stopped !== undefined) await stopped
           else {
             signalGroup(child.pid, 'SIGKILL')

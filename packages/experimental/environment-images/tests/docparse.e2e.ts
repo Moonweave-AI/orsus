@@ -27,7 +27,7 @@ import ToolRuntime, { defineTool } from '@moonweaveai/dsh-tools'
 import { describe, expect, it } from 'vitest'
 import { IMAGES_DIR } from './support.ts'
 import { bornDigitalPaper, PAPER, scannedPage, SCANNED_TEXT } from './support/pdf-fixtures.ts'
-import { checkPaperMath, checkPaperTables } from './support/paper-acceptance.ts'
+import { checkGrobidPaper, checkPaperMath, checkPaperTables, type GrobidReferencesDocument } from './support/paper-acceptance.ts'
 import * as Images from '../src/index.ts'
 
 const run = promisify(execFile)
@@ -159,18 +159,25 @@ describe.skipIf(skipReason !== undefined)('document parsing images', () => {
 
         const markdown = (await getFile(id, parsed.output.markdown)).toString('utf8')
         expect(markdown).toContain(PAPER.title)
-        if (engine === 'grobid') expect(squash(markdown)).toContain(squash(PAPER.equation))
-        else checkPaperMath(markdown)
-        await checkPaperTables(parsed, manifest, async path => (await getFile(id, `${parsed.output.dir}/${path}`)).toString('utf8'))
-        if (engine === 'grobid') {
-          expect(parsed.output.references).toBeGreaterThanOrEqual(1)
-          const references = JSON.parse((await getFile(id, `${parsed.output.dir}/references.json`)).toString('utf8')) as {
-            references: { title: string | null }[]
-            citations: { context: string }[]
+        switch (engine) {
+          case 'docling':
+          case 'mineru':
+          case 'olmocr':
+            // Structured math-capable engines must emit rendered LaTeX math outside code blocks and inline code spans.
+            checkPaperMath(markdown)
+            break
+          case 'grobid': {
+            // GROBID is metadata/citation/TEI-first and writes no LaTeX math; enforce its TEI-fidelity contract instead.
+            const references = JSON.parse((await getFile(id, `${parsed.output.dir}/references.json`)).toString('utf8')) as GrobidReferencesDocument
+            checkGrobidPaper(parsed, manifest, markdown, references)
+            break
           }
-          expect(references.references.map(reference => reference.title)).toContain('Algebraic connectivity of graphs')
-          expect(references.citations[0]?.context).toContain('graph partitioning')
+          default: {
+            const exhaustive: never = engine
+            throw new Error(`unhandled engine: ${String(exhaustive)}`)
+          }
         }
+        await checkPaperTables(parsed, manifest, async path => (await getFile(id, `${parsed.output.dir}/${path}`)).toString('utf8'))
 
         if (engine === 'grobid') {
           const scanned = await client.callTool({ name: 'parse_document', arguments: { path: '/workspace/scan.pdf' } }, { timeout })

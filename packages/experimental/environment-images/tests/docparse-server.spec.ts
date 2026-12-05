@@ -16,6 +16,7 @@ import {
   loadConfig,
   MANIFEST_KIND,
   parseServerConfig,
+  procGroupHasLiveProcess,
   resolveRequest,
   respond,
   roleOf,
@@ -348,6 +349,22 @@ describe('parse_document', () => {
       expect((await failure(pending)).code).toBe('ENGINE_ABORTED')
       const aborted = AbortSignal.abort()
       expect((await failure(createParser(config).parse({ path: await input() }, aborted))).code).toBe('ENGINE_ABORTED')
+    })
+
+    it('ignores unreaped zombies in procfs while still detecting live process-group members', async () => {
+      const proc = join(root, 'proc')
+      await mkdir(join(proc, '100'), { recursive: true })
+      await mkdir(join(proc, '101'), { recursive: true })
+      await mkdir(join(proc, 'not-a-pid'), { recursive: true })
+      await writeFile(join(proc, '100', 'stat'), '100 (pdfalto_server) Z 1 26 26 0 -1 0\n')
+      await writeFile(join(proc, '101', 'stat'), '101 (other) S 1 99 99 0 -1 0\n')
+      expect(await procGroupHasLiveProcess(26, proc)).toBe(false)
+
+      await mkdir(join(proc, '102'), { recursive: true })
+      await writeFile(join(proc, '102', 'stat'), '102 (worker (1)) S 1 26 26 0 -1 0\n')
+      expect(await procGroupHasLiveProcess(26, proc)).toBe(true)
+
+      expect(await procGroupHasLiveProcess(26, join(root, 'missing-proc'))).toBeUndefined()
     })
   })
 
