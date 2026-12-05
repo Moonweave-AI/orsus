@@ -1,0 +1,19 @@
+# Toolchain of the design pack. Run `pixi lock` after updating dependencies and commit pixi.lock;
+# the lock resolves over the shared /cache volume (`PIXI_CACHE_DIR=/cache/pixi`).
+# Node design packages (svgo, playwright-core, style-dictionary) install into the pixi environment's
+# prefix or run via the tasks below against the system Chromium in env-gui.
+[workspace]
+name = "pack-design"
+channels = ["conda-forge"]
+platforms = ["linux-64", "linux-aarch64"]
+
+[dependencies]
+nodejs = ">=22.19,<23"
+python = ">=3.12,<3.13"
+pillow = ">=11,<12"
+cairosvg = ">=2.7,<3"
+
+[tasks]
+svgo-version = "npx --yes svgo@3.3.2 --version"
+playwright-version = "npx --yes playwright-core@1.51.1 --version"
+inkscape-version = "inkscape --version"

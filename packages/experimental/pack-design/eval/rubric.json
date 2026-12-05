@@ -1,0 +1,141 @@
+{
+  "version": "1",
+  "dimensions": [
+    {
+      "id": "token-validity",
+      "title": "W3C DTCG Token Structure & Alias Integrity",
+      "weight": 0.3,
+      "anchors": [
+        {
+          "score": 1,
+          "label": "Broken or non-DTCG",
+          "criteria": [
+            "Missing $value or $type declarations across tokens or groups.",
+            "Contains unresolved alias references, circular aliases, or invalid token names."
+          ],
+          "example": "{\"primary\": \"#2563eb\", \"text\": {\"$value\": \"{missing.token}\"}}"
+        },
+        {
+          "score": 3,
+          "label": "Valid primitives, weak semantic layering",
+          "criteria": [
+            "Parses cleanly as valid DTCG JSON with valid $type and $value fields.",
+            "Minimal semantic aliasing or missing descriptions on semantic roles."
+          ],
+          "example": "{\"color\": {\"$type\": \"color\", \"bg\": {\"$value\": \"#ffffff\"}, \"ink\": {\"$value\": \"#111827\"}}}"
+        },
+        {
+          "score": 5,
+          "label": "Complete layered DTCG system",
+          "criteria": [
+            "Separates primitive scales and semantic aliases with zero validation errors or cycles.",
+            "Exports deterministic CSS custom properties and resolved JSON with clear $description notes."
+          ],
+          "example": "{\"color\": {\"$type\": \"color\", \"slate900\": {\"$value\": \"#0f172a\"}, \"white\": {\"$value\": \"#ffffff\"}}, \"surface\": {\"$type\": \"color\", \"default\": {\"$value\": \"{color.white}\", \"$description\": \"Primary page canvas\"}}, \"text\": {\"$type\": \"color\", \"primary\": {\"$value\": \"{color.slate900}\", \"$description\": \"Body copy on default surface\"}}}"
+        }
+      ]
+    },
+    {
+      "id": "contrast-accessibility",
+      "title": "WCAG 2.1 & APCA Color Contrast",
+      "weight": 0.3,
+      "anchors": [
+        {
+          "score": 1,
+          "label": "Inaccessible contrast",
+          "criteria": [
+            "Body text fails WCAG 2.1 AA (< 4.5:1) or APCA Lc < 60.",
+            "Low-contrast controls or unverified color pairs on accent buttons."
+          ],
+          "example": "#9ca3af on #ffffff (WCAG 2.54:1, APCA Lc 48.2 — fails AA and body APCA)"
+        },
+        {
+          "score": 3,
+          "label": "Meets AA minimum with tight margins",
+          "criteria": [
+            "All primary body pairs pass WCAG 2.1 AA (>= 4.5:1) and APCA Lc >= 60.",
+            "Secondary muted labels sit close to the 4.5:1 boundary without AAA headroom."
+          ],
+          "example": "#595959 on #ffffff (WCAG 7.0:1, APCA Lc 84.5) and #6b7280 on #ffffff (WCAG 4.83:1, APCA Lc 73.1)"
+        },
+        {
+          "score": 5,
+          "label": "Verified WCAG AA/AAA & APCA across light/dark surfaces",
+          "criteria": [
+            "Every body, muted, heading, and button label pair passes target WCAG 2.1 level and APCA Lc.",
+            "Explicit contrast ratios and APCA Lc values are verified for all semantic surface pairings."
+          ],
+          "example": "#0f172a on #ffffff (WCAG 17.85:1, APCA Lc 103.5) and #ffffff on #1d4ed8 (WCAG 6.70:1, APCA Lc -78.1)"
+        }
+      ]
+    },
+    {
+      "id": "svg-craft",
+      "title": "SVG Vector Craft & SVGO Hygiene",
+      "weight": 0.2,
+      "anchors": [
+        {
+          "score": 1,
+          "label": "Unusable or unsafe SVG",
+          "criteria": [
+            "Missing or malformed viewBox, embedded scripts/event handlers, or external URLs.",
+            "Heavy editor metadata (Inkscape/Sodipodi namespaces) left unoptimized."
+          ],
+          "example": "<svg width=\"24\" height=\"24\" xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\"><script>alert(1)</script><path d=\"M0 0\"/></svg>"
+        },
+        {
+          "score": 3,
+          "label": "Valid geometry with minor hygiene gaps",
+          "criteria": [
+            "Valid viewBox and clean vector primitives with zero security issues.",
+            "Hardcoded hex strokes or unstripped XML comments still present."
+          ],
+          "example": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#111111\" stroke-width=\"2\"><!-- draft --><circle cx=\"11\" cy=\"11\" r=\"7\"/></svg>"
+        },
+        {
+          "score": 5,
+          "label": "Production-ready SVGO-clean icon set",
+          "criteria": [
+            "Uniform viewBox (0 0 24 24), matching stroke weights/caps, currentColor paint, and minimal node count.",
+            "Zero editor bloat, zero security issues, visually consistent on 1x and 2x contact sheets."
+          ],
+          "example": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-3.5-3.5\"/></svg>"
+        }
+      ]
+    },
+    {
+      "id": "visual-hierarchy-spec",
+      "title": "Visual Hierarchy, Layout & Critique Rigor",
+      "weight": 0.2,
+      "anchors": [
+        {
+          "score": 1,
+          "label": "Unverified or cluttered layout",
+          "criteria": [
+            "No screenshot inspection or critique; clipping, overflow, or competing focal points left unresolved.",
+            "Arbitrary inline styles disconnected from the token system."
+          ],
+          "example": "Raw HTML dump without viewport checks, spacing grid, or contrast verification."
+        },
+        {
+          "score": 3,
+          "label": "Clear structure with partial critique",
+          "criteria": [
+            "Uses design tokens for colors and spacing with clean desktop hierarchy.",
+            "Critique notes cover basic alignment but omit responsive mobile overflow or interactive states."
+          ],
+          "example": "Desktop screenshot reviewed; spacing consistent; mobile viewport not inspected."
+        },
+        {
+          "score": 5,
+          "label": "Token-driven layout verified across viewports",
+          "criteria": [
+            "Explicit critique across visual hierarchy, alignment/spacing, overflow/clipping, typography/contrast, and interactive affordance.",
+            "Defects observed in render/look screenshots are fixed and re-verified before delivery."
+          ],
+          "example": "Desktop (1280x800) and mobile (390x844) screenshots inspected via render + look; zero clipping; CTA contrast verified at 6.7:1."
+        }
+      ]
+    }
+  ]
+}

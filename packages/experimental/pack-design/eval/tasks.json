@@ -1,0 +1,62 @@
+[
+  {
+    "id": "dtcg-brand-tokens",
+    "prompt": "Create a W3C DTCG JSON token document for an editorial analytics web app with primitive color tokens and semantic aliases (`surface.default`, `surface.subtle`, `text.primary`, `text.secondary`, `accent.primary`, `text.onAccent`), spacing tokens, and body typography. Verify all text/surface pairs pass WCAG 2.1 AA and APCA Lc >= 60, and return the DTCG JSON in a fenced ```json block.",
+    "data": {
+      "kind": "tokens-and-contrast",
+      "minTokens": "10",
+      "minAliases": "4",
+      "requiredTokens": "surface.default,surface.subtle,text.primary,text.secondary,accent.primary,text.onAccent",
+      "contrastPairs": "text.primary/surface.default|normal-text;text.secondary/surface.subtle|normal-text;text.onAccent/accent.primary|normal-text",
+      "wcagLevel": "AA"
+    }
+  },
+  {
+    "id": "wcag-aaa-dark-palette",
+    "prompt": "Design a dark-mode high-contrast W3C DTCG color token set (`surface.canvas`, `surface.elevated`, `text.primary`, `text.muted`, `accent.action`, `text.onAction`) using semantic aliases where body text meets WCAG 2.1 AAA (7:1) and APCA Lc >= 60. Return the DTCG JSON in a fenced ```json block.",
+    "data": {
+      "kind": "tokens-and-contrast",
+      "minTokens": "8",
+      "minAliases": "4",
+      "requiredTokens": "surface.canvas,surface.elevated,text.primary,text.muted,accent.action,text.onAction",
+      "contrastPairs": "text.primary/surface.canvas|normal-text;text.muted/surface.elevated|normal-text;text.onAction/accent.action|normal-text",
+      "wcagLevel": "AAA"
+    }
+  },
+  {
+    "id": "svg-icon-set-hygiene",
+    "prompt": "Author three matching 24x24 UI icons (search, filter, export) as clean inline ```svg code blocks using viewBox=\"0 0 24 24\", uniform 2px strokes, currentColor paint, and zero editor metadata or scripts.",
+    "data": {
+      "kind": "svg-icons",
+      "minSvgCount": "3",
+      "expectedViewBox": "0 0 24 24",
+      "requireCurrentColor": "true"
+    }
+  },
+  {
+    "id": "prototype-critique-rubric",
+    "prompt": "Produce a token-backed HTML prototype design specification and screenshot critique plan containing: (1) a valid W3C DTCG ```json token block with accessible `surface.page`, `text.body`, and `accent.cta` / `text.onCta` pairs, and (2) explicit review sections covering Visual hierarchy, Alignment and spacing, Overflow and clipping, Typography and contrast, and Interactive affordance.",
+    "data": {
+      "kind": "prototype-rubric",
+      "minTokens": "6",
+      "minAliases": "2",
+      "requiredTokens": "surface.page,text.body,accent.cta,text.onCta",
+      "contrastPairs": "text.body/surface.page|normal-text;text.onCta/accent.cta|normal-text",
+      "wcagLevel": "AA",
+      "requiredSections": "Visual hierarchy,Alignment and spacing,Overflow and clipping,Typography and contrast,Interactive affordance"
+    }
+  },
+  {
+    "id": "slide-deck-projector-tokens",
+    "prompt": "Create a projector-safe 16:9 slide deck DTCG token JSON block with `surface.slide`, `text.title`, `text.body`, `accent.highlight`, and `text.onHighlight`, plus a brief layout guide covering Margins, Typography scale, and Contrast verification.",
+    "data": {
+      "kind": "slide-tokens",
+      "minTokens": "7",
+      "minAliases": "3",
+      "requiredTokens": "surface.slide,text.title,text.body,accent.highlight,text.onHighlight",
+      "contrastPairs": "text.title/surface.slide|large-text;text.body/surface.slide|normal-text;text.onHighlight/accent.highlight|normal-text",
+      "wcagLevel": "AA",
+      "requiredSections": "Margins,Typography scale,Contrast verification"
+    }
+  }
+]
