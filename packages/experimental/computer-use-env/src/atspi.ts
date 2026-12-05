@@ -5,6 +5,7 @@ import { z } from 'zod'
 /**
  * Protocol constant: the Python program run as `<python> -c <source> <command> <arguments...>`. It prints one JSON line.
  * After `apps`, the commands share `<pid> <maxElements> <maxDepth> <scope JSON>`. `tree` observes the scope.
+ * An X11 scope carries the window title and a list of exact screen rectangles for its client area and frame.
  * `inspect`, `set-value`, and `do-action` also take `<root reference> <element reference>` and, for mutations, the value or action.
  */
 export const ATSPI_SOURCE = String.raw`
@@ -55,7 +56,7 @@ def scope_root(app, scope):
         return app
     if 'title' in scope:
         matches = [child for child in children(app)
-                   if child.get_name() == scope['title'] and bounds(child) == scope['bounds']]
+                   if child.get_name() == scope['title'] and bounds(child) in scope['bounds']]
     else:
         matches = [child for child in children(app) if child.get_state_set().contains(Atspi.StateType.SHOWING)]
     return matches[0] if len(matches) == 1 else None

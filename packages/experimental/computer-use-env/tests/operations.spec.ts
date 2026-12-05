@@ -29,12 +29,31 @@ interface Script {
   ok: boolean
   windows: string
   geometry: string
+  frameExtents: string
   active: string
 }
 
 function script(): Script {
-  return { apps: [{ pid: 42, name: 'Writer' }], tree: TREE, ok: true, windows: '100\n', geometry: 'WINDOW=100\nX=10\nY=20\nWIDTH=800\nHEIGHT=600\n', active: '100\n' }
+  return {
+    apps: [{ pid: 42, name: 'Writer' }], tree: TREE, ok: true, windows: '100\n',
+    geometry: 'WINDOW=100\nX=10\nY=20\nWIDTH=800\nHEIGHT=600\n',
+    frameExtents: '_NET_FRAME_EXTENTS:  not found.\n', active: '100\n',
+  }
 }
+
+const X_WINDOW_INFO = `xwininfo: Window id: 0x64 "Doc - Writer"
+
+  Absolute upper-left X:  10
+  Absolute upper-left Y:  20
+  Relative upper-left X:  4
+  Relative upper-left Y:  22
+  Width: 800
+  Height: 600
+  Depth: 24
+  Visual: 0x21
+  Visual Class: TrueColor
+  Border width: 0
+`
 
 function replyFor(state: Script): (argv: readonly string[]) => Reply {
   return (argv) => {
@@ -48,6 +67,8 @@ function replyFor(state: Script): (argv: readonly string[]) => Reply {
         case 'do-action': return { stdout: JSON.stringify({ status: 'action', ok: state.ok }) }
       }
     }
+    if (program === 'xwininfo') return { stdout: X_WINDOW_INFO }
+    if (program === 'xprop') return { stdout: state.frameExtents }
     if (program === 'xdotool' || program === 'grim') {
       if (rest[0] === 'search') return { exitCode: state.windows === '' ? 1 : 0, stdout: state.windows }
       if (rest[0] === 'getwindowgeometry') return { stdout: state.geometry }
@@ -323,11 +344,71 @@ describe('input', () => {
     expect(tree).not.toContain(':1.2:')
     await expect(h.run(request('setValue', { appHandle, snapshotId, elementIndex: 2, value: 'new' })))
       .rejects.toMatchObject({ code: 'STALE_SNAPSHOT' })
-    const scope = JSON.stringify({ title: 'Doc - Writer', bounds: [10, 20, 800, 600] })
+    const scope = JSON.stringify({ title: 'Doc - Writer', bounds: [[10, 20, 800, 600]] })
     expect(seen).toEqual([
       ['tree', '42', '2000', '25', scope],
       ['set-value', '42', '2000', '25', scope, ':1.2:/app', ':1.2:/body', 'new'],
     ])
+    await h.rig.pool.dispose()
+  })
+
+  it('matches decorated GTK windows using the frame bounds on reads and retained actions', async () => {
+    const h = harness()
+    h.state.geometry = 'WINDOW=100\nX=14\nY=42\nWIDTH=800\nHEIGHT=600\n'
+    h.state.frameExtents = '_NET_FRAME_EXTENTS(CARDINAL) = 4, 5, 22, 6\n'
+    const reply = replyFor(h.state)
+    const scope = JSON.stringify({ title: 'Doc - Writer', bounds: [[10, 20, 800, 600], [6, -2, 809, 628]] })
+    const seen: string[] = []
+    h.rig.hooks.onWorld = (world) => {
+      world.respond = (argv) => {
+        if (argv[3] === 'tree' || argv[3] === 'set-value') {
+          seen.push(argv[3])
+          if (argv[7] !== scope) return { stdout: JSON.stringify({ status: 'stale-scope' }) }
+        }
+        return reply(argv)
+      }
+    }
+    const appHandle = await select(h)
+    const state = await h.run(request('getState', { appHandle, windowId: 100 })) as { snapshotId: string }
+    await expect(h.run(request('setValue', { appHandle, snapshotId: state.snapshotId, elementIndex: 2, value: 'new' })))
+      .resolves.toEqual({ dispatched: true, verified: false })
+    expect(seen).toEqual(['tree', 'set-value'])
+    await h.rig.pool.dispose()
+  })
+
+  it('refuses window scoping when a same-title sibling shares the frame bounds', async () => {
+    const h = harness()
+    h.state.windows = '100\n101\n'
+    h.state.frameExtents = '_NET_FRAME_EXTENTS(CARDINAL) = 4, 5, 22, 6\n'
+    const reply = replyFor(h.state)
+    h.rig.hooks.onWorld = (world) => {
+      world.respond = (argv) => {
+        if (argv[2] === '101' && argv[0] === 'xwininfo') return {
+          stdout: X_WINDOW_INFO.replace('0x64', '0x65').replace('X:  10', 'X:  6').replace('Y:  20', 'Y:  -2')
+            .replace('Width: 800', 'Width: 809').replace('Height: 600', 'Height: 628'),
+        }
+        if (argv[2] === '101' && argv[0] === 'xprop') return { stdout: '_NET_FRAME_EXTENTS:  not found.\n' }
+        if (argv[3] === '101' && argv[1] === 'getwindowgeometry') return { stdout: 'WINDOW=101\nX=6\nY=-2\nWIDTH=809\nHEIGHT=628\n' }
+        return reply(argv)
+      }
+    }
+    const appHandle = await select(h)
+    await expect(h.run(request('getState', { appHandle, windowId: 100 }))).rejects.toMatchObject({ code: 'STALE_WINDOW' })
+    await h.rig.pool.dispose()
+  })
+
+  it.each([
+    ['client geometry', 'xwininfo', X_WINDOW_INFO.replace('Width: 800', 'Width: invalid')],
+    ['frame extents', 'xprop', '_NET_FRAME_EXTENTS(CARDINAL) = 4, 5, 22\n'],
+  ])('fails a scoped read when X11 returns malformed %s', async (_field, command, stdout) => {
+    const h = harness()
+    const reply = replyFor(h.state)
+    h.rig.hooks.onWorld = (world) => {
+      world.respond = argv => argv[0] === command ? { stdout } : reply(argv)
+    }
+    const appHandle = await select(h)
+    await expect(h.run(request('getState', { appHandle, windowId: 100 })))
+      .rejects.toMatchObject({ code: 'COMPUTER_ENV_COMMAND' })
     await h.rig.pool.dispose()
   })
 
