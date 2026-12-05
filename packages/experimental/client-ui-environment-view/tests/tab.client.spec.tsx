@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { EnvironmentTab, type EnvironmentTabProps } from '../src/client/EnvironmentTab.tsx'
 import { EnvironmentViewModel } from '../src/client/model.ts'
 import { en } from '../src/client/locales.ts'
@@ -142,6 +143,19 @@ describe('EnvironmentTab live view', () => {
     remote.startTakeover.mockResolvedValueOnce(failure('environmentView/unavailable'))
     fireEvent.click(view.getByRole('button', { name: en['action.takeover'] }))
     await view.findByText(en['error.takeover'])
+  })
+
+  it('explains why the Agent stays paused when Return cannot release a desktop button', async () => {
+    const { view, remote } = mount(
+      remote => remote.status.mockResolvedValue(ok({ ...desktopOnly, takeover: takeoverOf('desktop') })), 'desktop',
+    )
+    remote.returnTakeover.mockResolvedValueOnce({
+      ok: false, error: new RemoteError('environmentView/input-release-failed', 'release failed', {}),
+    })
+    fireEvent.click(await view.findByRole('button', { name: en['action.return'] }))
+    await view.findByText(en['error.inputRelease'])
+    expect(view.getByText(en['control.paused'])).toBeTruthy()
+    expect(view.getByRole('button', { name: en['action.return'] }).hasAttribute('disabled')).toBe(false)
   })
 
   it('offers reconnecting when the view ended or failed, and disables the toggle for a surface that is not running', async () => {

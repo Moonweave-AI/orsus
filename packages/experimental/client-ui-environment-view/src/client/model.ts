@@ -34,7 +34,7 @@ export interface ViewScreen {
 }
 
 /** Why the last user action did not go through; the view shows copy for it. */
-export type ViewNotice = 'refused' | 'takeover-failed' | 'takeover-active' | 'return-log-failed'
+export type ViewNotice = 'refused' | 'takeover-failed' | 'takeover-active' | 'return-log-failed' | 'input-release-failed'
 
 /** Observable state of the Environment tab. */
 export interface EnvironmentViewState {
@@ -238,8 +238,9 @@ export class EnvironmentViewModel {
     else {
       const { code } = result.error
       const notice = code === 'environmentView/takeover-active' ? 'takeover-active'
-        : code === 'environmentView/log-failed' && this.state.getSnapshot().takeover !== null ? 'return-log-failed'
-          : 'takeover-failed'
+        : code === 'environmentView/input-release-failed' ? 'input-release-failed'
+          : code === 'environmentView/log-failed' && this.state.getSnapshot().takeover !== null ? 'return-log-failed'
+            : 'takeover-failed'
       this.patch({ busy: false, notice })
     }
   }

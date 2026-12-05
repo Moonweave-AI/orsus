@@ -182,6 +182,8 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'environmentView/unavailable': Record<string, never>
     /** A takeover transition could not be saved to the Session. */
     'environmentView/log-failed': Record<string, never>
+    /** The Host could not send the desktop pointer release and kept the takeover paused. */
+    'environmentView/input-release-failed': Record<string, never>
     /** The Client sent input outside the accepted ranges. */
     'environmentView/invalid-input': Record<string, never>
   }

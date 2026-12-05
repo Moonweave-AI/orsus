@@ -51,10 +51,11 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   if (state.phase === 'error') {
     return <Empty title={t('error.status')} action={<Button size="sm" variant="ghost" onClick={() => { model.reload() }}>{t('action.retry')}</Button>} />
   }
+  const returnError = state.notice === 'return-log-failed' ? t('error.returnLog')
+    : state.notice === 'input-release-failed' ? t('error.inputRelease') : undefined
   if (environment === null || surfaces.length === 0) {
     const emptyBody = environment === null ? t('empty.body') : t('noDisplay.body')
-    const body = state.notice === 'return-log-failed' ? t('error.returnLog')
-      : state.notice === 'takeover-failed' ? t('error.takeover') : emptyBody
+    const body = returnError ?? (state.notice === 'takeover-failed' ? t('error.takeover') : emptyBody)
     return <Empty
       title={environment === null ? t('empty.title') : t('noDisplay.title')} body={body}
       action={takenOver ? (
@@ -66,8 +67,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   const notice = state.notice === 'refused' ? t('notice.refused')
     : state.notice === 'takeover-failed' ? t('error.takeover')
       : state.notice === 'takeover-active' ? t('error.takeoverActive')
-        : state.notice === 'return-log-failed' ? t('error.returnLog')
-          : controlling ? t('notice.paused') : undefined
+        : returnError ?? (controlling ? t('notice.paused') : undefined)
   const connection = state.connection === 'connecting' ? t('connection.connecting')
     : state.connection === 'waiting' ? t('connection.waiting')
       : state.connection === 'ended' ? t('connection.ended')

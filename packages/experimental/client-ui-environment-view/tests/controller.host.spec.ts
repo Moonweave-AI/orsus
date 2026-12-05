@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { brandString } from '@moonweaveai/dsh-brand'
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
+import { createFakeClock, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import type { EnvironmentChangedData, EnvironmentLease } from '@moonweaveai/dsh-experimental-environment'
 import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
 import { Config } from '../src/config.ts'
@@ -33,6 +34,7 @@ describe('EnvironmentViewController', () => {
   let openingBrowser: Promise<FakeCdpBrowser> | undefined
   let uplink: FakeUplink<ViewInput>
   let current: RemoteInvocation | undefined
+  let clock: FakeClock
   let guiServices: string[]
   let channel: Duplex
   let vnc: () => Promise<VncChannel>
@@ -55,7 +57,7 @@ describe('EnvironmentViewController', () => {
       touchGui: (id: string) => { touched.push(id) },
     }))
     if (withBrowserService) ctx.provide('browserEnvironment', fakeOf<Context['browserEnvironment']>({ open: () => openBrowser() }))
-    controller = new EnvironmentViewController(ctx, Config(config), { vnc: () => vnc() })
+    controller = new EnvironmentViewController(ctx, Config(config), { clock, vnc: () => vnc() })
   }
 
   beforeEach(async () => {
@@ -66,6 +68,7 @@ describe('EnvironmentViewController', () => {
     places.set(fake.agent, isolated)
     uplink = new FakeUplink<ViewInput>()
     current = invocationOf(uplink)
+    clock = createFakeClock(new Date('2026-12-05T00:00:00Z'))
     guiServices = ['vnc']
     channel = desktopSocket()
     channelClosed = 0
@@ -108,6 +111,21 @@ describe('EnvironmentViewController', () => {
     })
   }
   const move: ViewInput = { type: 'pointer', action: 'move', x: 1, y: 1, button: 'none', clicks: 0, modifiers: 0 }
+  const sendVnc = (bytes: Buffer): void => { uplink.push({ type: 'vnc', data: bytes.toString('base64') }) }
+
+  async function negotiateDesktop(): Promise<{ collector: Collector<ViewFrame>; viewId: ViewId }> {
+    const collector = attach('desktop')
+    const viewId = await viewIdOf(collector)
+    const write = vi.spyOn(channel, 'write')
+    const greeting = Buffer.from('RFB 003.003\n')
+    channel.emit('data', greeting)
+    sendVnc(greeting)
+    await vi.waitFor(() => { expect(write).toHaveBeenCalledWith(greeting, expect.any(Function)) })
+    channel.emit('data', Buffer.from([0, 0, 0, 1]))
+    sendVnc(Buffer.from([1]))
+    await vi.waitFor(() => { expect(write).toHaveBeenCalledTimes(2) })
+    return { collector, viewId }
+  }
 
   describe('status and takeover calls', () => {
     it('reports the environment and its surfaces, or none in the Host world, without a display, or unbound', () => {
@@ -322,16 +340,155 @@ describe('EnvironmentViewController', () => {
       channel.emit('data', Buffer.alloc(4))
       send(Buffer.from([1]))
       await vi.waitFor(() => { expect(write).toHaveBeenCalledTimes(3) })
+      expect(touched).toEqual([])
       send(pointer.subarray(0, 3))
       send(Buffer.concat([pointer.subarray(3), update]))
       await vi.waitFor(() => { expect(kinds(collector)).toContain('refused') })
       expect(write.mock.calls.map((args): unknown => args[0])).toEqual([greeting, Buffer.from([1]), Buffer.from([1]), update])
-      expect(touched).toEqual([])
+      expect(touched).toEqual(['env-a'])
+      send(update)
+      await vi.waitFor(() => { expect(touched).toEqual(['env-a', 'env-a']) })
 
       controller.startTakeover(fake.agent, 'desktop', viewId, signal())
       send(pointer)
       await vi.waitFor(() => { expect(write).toHaveBeenLastCalledWith(pointer, expect.any(Function)) })
-      expect(touched).toEqual(['env-a'])
+      expect(touched).toEqual(['env-a', 'env-a', 'env-a'])
+    })
+
+    it.each(['human', 'timeout'] as const)('releases held desktop buttons before resuming the Agent on %s return', async (reason) => {
+      const press = Buffer.from([5, 3, 0, 21, 0, 34])
+      const release = Buffer.from([5, 0, 0, 21, 0, 34])
+      const late = Buffer.from([5, 0, 0, 55, 0, 89])
+      const pressWritten = Promise.withResolvers<undefined>()
+      const releaseWritten = Promise.withResolvers<undefined>()
+      const pointerWrites: Buffer[] = []
+      let buttons = 0
+      channel = new Duplex({
+        read() {},
+        write(bytes: Buffer, _encoding, done) {
+          if (bytes[0] !== 5) { done(); return }
+          pointerWrites.push(Buffer.from(bytes))
+          const written = bytes.equals(press) ? pressWritten.promise : releaseWritten.promise
+          void written.then(() => { buttons = bytes.readUInt8(1); done() })
+        },
+      })
+      const { collector, viewId } = await negotiateDesktop()
+      controller.startTakeover(fake.agent, 'desktop', viewId, signal())
+      const summarize = vi.fn(() => undefined)
+      controller.takeover.registerSummarizer(summarize)
+      const timeoutMs = Config({}).maxTakeoverMinutes * 60_000
+      let returning: Promise<void> | undefined
+      let resumed: Promise<number> | undefined
+      try {
+        sendVnc(press)
+        await vi.waitFor(() => { expect(pointerWrites).toEqual([press]) })
+        if (reason === 'human') returning = controller.returnTakeover(fake.agent, signal())
+        else await clock.advance(timeoutMs)
+        resumed = controller.takeover.waitForReturn(fake.agent.id, signal()).then(() => buttons)
+        expect(controller.takeover.inputAuthority(fake.agent.id, viewId)).toBeUndefined()
+        expect(summarize).not.toHaveBeenCalled()
+        sendVnc(late)
+        pressWritten.resolve(undefined)
+        await vi.waitFor(() => { expect(pointerWrites).toEqual([press, release]) })
+        await vi.waitFor(() => { expect(kinds(collector)).toContain('refused') })
+        expect(buttons).toBe(3)
+        expect(summarize).not.toHaveBeenCalled()
+        expect(fake.appended).toHaveLength(1)
+      } finally {
+        pressWritten.resolve(undefined)
+        releaseWritten.resolve(undefined)
+        await returning
+        await resumed
+      }
+      expect(await resumed).toBe(0)
+      expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', reason })
+      expect(pointerWrites).toEqual([press, release])
+      expect(collector.finished).toBe(false)
+    })
+
+    it('keeps the Agent paused and reports a failed button release after losing the relay', async () => {
+      const { collector, viewId } = await negotiateDesktop()
+      const takeover = controller.startTakeover(fake.agent, 'desktop', viewId, signal())
+      const press = Buffer.from([5, 1, 0, 21, 0, 34])
+      const write = vi.spyOn(channel, 'write')
+      sendVnc(press)
+      await vi.waitFor(() => { expect(write).toHaveBeenCalledWith(press, expect.any(Function)) })
+      channel.destroy()
+      await collector.settled()
+      const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+      await clock.advance(Config({}).maxTakeoverMinutes * 60_000)
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('The desktop button release could not be sent.'), { sessionId: 's1' })
+      await expect(controller.returnTakeover(fake.agent, signal())).rejects.toMatchObject({ code: 'environmentView/input-release-failed' })
+      expect(controller.status(fake.agent, signal()).takeover).toEqual(takeover)
+      expect(fake.appended).toHaveLength(1)
+      const waiting = expect(controller.takeover.waitForReturn(fake.agent.id, signal())).rejects.toMatchObject({ code: 'VIEW_INPUT_RELEASE_FAILED' })
+      await ctx.fiber.dispose()
+      await waiting
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('The desktop button release could not be sent.'))
+    })
+
+    it('returns control after a disconnect when the desktop button-up was already sent', async () => {
+      const { collector, viewId } = await negotiateDesktop()
+      controller.startTakeover(fake.agent, 'desktop', viewId, signal())
+      const write = vi.spyOn(channel, 'write')
+      const press = Buffer.from([5, 1, 0, 21, 0, 34])
+      const release = Buffer.from([5, 0, 0, 21, 0, 34])
+      sendVnc(Buffer.concat([press, release]))
+      await vi.waitFor(() => { expect(write).toHaveBeenLastCalledWith(release, expect.any(Function)) })
+      channel.destroy()
+      await collector.settled()
+      await controller.returnTakeover(fake.agent, signal())
+      expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned' })
+    })
+
+    it('releases a held desktop button once before closing the relay on rebinding', async () => {
+      const press = Buffer.from([5, 1, 0, 21, 0, 34])
+      const release = Buffer.from([5, 0, 0, 21, 0, 34])
+      const releaseWritten = Promise.withResolvers<undefined>()
+      const pointerWrites: Buffer[] = []
+      channel = new Duplex({
+        read() {},
+        write(bytes: Buffer, _encoding, done) {
+          if (bytes[0] !== 5) { done(); return }
+          pointerWrites.push(Buffer.from(bytes))
+          if (bytes.equals(release)) void releaseWritten.promise.then(() => { done() })
+          else done()
+        },
+      })
+      const { collector, viewId } = await negotiateDesktop()
+      controller.startTakeover(fake.agent, 'desktop', viewId, signal())
+      sendVnc(press)
+      await vi.waitFor(() => { expect(pointerWrites).toEqual([press]) })
+      places.set(fake.agent, { ...isolated, environmentId: eid('env-b') })
+      ctx.emit('environment/changed', fake.agent.id, fakeOf<EnvironmentChangedData>({ reason: 'command' }))
+      await vi.waitFor(() => { expect(pointerWrites).toEqual([press, release]) })
+      expect(channelClosed).toBe(0)
+      releaseWritten.resolve(undefined)
+      await collector.settled()
+      await vi.waitFor(() => { expect(controller.takeover.current(fake.agent.id)).toBeUndefined() })
+      expect(channelClosed).toBe(1)
+      expect(pointerWrites).toEqual([press, release])
+      expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', reason: 'released' })
+    })
+
+    it('retries desktop button release after a write error and resumes once the release succeeds', async () => {
+      const { viewId } = await negotiateDesktop()
+      controller.startTakeover(fake.agent, 'desktop', viewId, signal())
+      const press = Buffer.from([5, 1, 0, 21, 0, 34])
+      const release = Buffer.from([5, 0, 0, 21, 0, 34])
+      const write = vi.spyOn(channel, 'write')
+      sendVnc(press)
+      await vi.waitFor(() => { expect(write).toHaveBeenCalledWith(press, expect.any(Function)) })
+      write.mockImplementationOnce((_chunk, callback) => {
+        if (typeof callback === 'function') callback(new Error('write busy'))
+        return false
+      })
+      await expect(controller.returnTakeover(fake.agent, signal())).rejects.toMatchObject({ code: 'environmentView/input-release-failed' })
+      expect(controller.takeover.current(fake.agent.id)).toBeDefined()
+      await controller.returnTakeover(fake.agent, signal())
+      expect(write).toHaveBeenLastCalledWith(release, expect.any(Function))
+      expect(controller.takeover.current(fake.agent.id)).toBeUndefined()
+      expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', reason: 'human' })
     })
 
     it('refuses input from another attached viewer during the initiating viewer’s takeover', async () => {
