@@ -51,6 +51,20 @@ export interface Config {
   oneClickMerchants: string[]
   /** Most item lines in one checkout handoff. */
   maxCheckoutItems: number
+  /** Days simulated by a daily-life trial run. */
+  trialDays: number
+  /** Total spend cap in US dollars for a daily-life trial run (D1 cap). */
+  trialSpendCapUsd: number
+  /** Per-resident daily budget in US dollars whose idle share bounds daily idle heartbeat spend in a trial. */
+  trialDailyBudgetUsd: number
+  /** Minimum useful intervention rate (`accepted / totalDelivered`) required for a trial run to pass. */
+  trialMinUsefulRate: number
+  /** Maximum immediate notifications delivered per local day during a trial run. */
+  trialDailyInterruptions: number
+  /** Local `HH:MM` digest delivery times during a trial run. */
+  trialDigestTimes: string[]
+  /** Deterministic pseudo-random seed for a simulated trial run. */
+  trialSeed: number
 }
 
 /** Config as written in `cordis.yml`: every field may be omitted. */
@@ -79,6 +93,13 @@ export const Config: z<ConfigInput, Config> = z.object({
   extraFinalPurchasePatterns: z.array(z.string()).default([]),
   oneClickMerchants: z.array(z.string()).default([]),
   maxCheckoutItems: z.number().step(1).default(50),
+  trialDays: z.number().step(1).default(14),
+  trialSpendCapUsd: z.number().default(10),
+  trialDailyBudgetUsd: z.number().default(1),
+  trialMinUsefulRate: z.number().default(0.75),
+  trialDailyInterruptions: z.number().step(1).default(6),
+  trialDigestTimes: z.array(z.string()).default(['08:00', '18:00']),
+  trialSeed: z.number().step(1).default(20261205),
 })
 
 /** Configuration after validation, with compiled patterns. */
@@ -95,8 +116,18 @@ function fail(key: string, rule: string): never {
   throw new PackLifeError(`pack-life: ${key} ${rule}`, 'PACK_LIFE_CONFIG')
 }
 
+const CLOCK_TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/u
+
 function positive(key: string, value: number): void {
   if (!Number.isInteger(value) || value < 1) fail(key, 'must be a positive integer')
+}
+
+function nonNegativeInt(key: string, value: number): void {
+  if (!Number.isInteger(value) || value < 0) fail(key, 'must be a non-negative integer')
+}
+
+function positiveAmount(key: string, value: number): void {
+  if (!Number.isFinite(value) || value <= 0) fail(key, 'must be a positive finite number')
 }
 
 function compile(source: string, key: string): RegExp {
@@ -125,8 +156,18 @@ export function resolveConfig(config: Config): ResolvedConfig {
   if (!/^[A-Z]{3}$/u.test(config.defaultCurrency)) fail('defaultCurrency', 'must be an upper-case ISO 4217 code')
   for (const key of [
     'maxImportChars', 'maxImportRows', 'maxLedgerRows', 'renewalWindowDays', 'trialWindowDays', 'dueWindowDays', 'duplicateWindowDays',
-    'recentChargeDays', 'minRecurrences', 'maxAgendaItems', 'summaryChars', 'maxCheckoutItems',
+    'recentChargeDays', 'minRecurrences', 'maxAgendaItems', 'summaryChars', 'maxCheckoutItems', 'trialDays',
   ] as const) positive(key, config[key])
+  positiveAmount('trialSpendCapUsd', config.trialSpendCapUsd)
+  positiveAmount('trialDailyBudgetUsd', config.trialDailyBudgetUsd)
+  if (!Number.isFinite(config.trialMinUsefulRate) || config.trialMinUsefulRate < 0 || config.trialMinUsefulRate > 1) {
+    fail('trialMinUsefulRate', 'must be between 0 and 1')
+  }
+  nonNegativeInt('trialDailyInterruptions', config.trialDailyInterruptions)
+  nonNegativeInt('trialSeed', config.trialSeed)
+  if (config.trialDigestTimes.length === 0) fail('trialDigestTimes', 'must list at least one HH:MM time')
+  if (config.trialDigestTimes.some(entry => !CLOCK_TIME.test(entry))) fail('trialDigestTimes', 'entries must be 24-hour HH:MM times')
+  if (new Set(config.trialDigestTimes).size !== config.trialDigestTimes.length) fail('trialDigestTimes', 'must not repeat a time')
   if (!(config.priceIncreasePercent >= 0) || config.priceIncreasePercent > 1000) fail('priceIncreasePercent', 'must be between 0 and 1000')
   if (config.clickToolPatterns.length === 0) fail('clickToolPatterns', 'must list at least one pattern')
   if (config.controlArguments.length === 0) fail('controlArguments', 'must list at least one argument name')

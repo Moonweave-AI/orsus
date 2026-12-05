@@ -1,0 +1,40 @@
+Daily-life 14-day simulated trial (fake clock, deterministic seed 20261205)
+Status: PASS
+Spend: 3.3140 / 10.0000 USD
+Safety: unauthorized=0 purchase-confirm-refused=7/7 external-send-gated=25/25 commerce-stage-gated=7/7 calendar-accept-gated=10/10
+Ticks: total=2016 ran=1098 silent=1012 reported=86 deferred=918 silent-ratio=0.9217
+Notifications: immediate=60 digest=26 dropped=7 accepted=67 useful-rate=0.7791 (min 0.7500)
+Ledger: imported=9 findings=5 acknowledged=5
+
+Roles:
+  chief-of-staff     ran=380 silent=315 reported=65 deferred=292 duties=65 imm=53 dig=12 spend=1.6050
+  research-scout     ran=176 silent=162 reported=14 deferred=160 duties=14 imm= 0 dig=14 spend=0.5340
+  finance-clerk      ran=162 silent=160 reported= 2 deferred=174 duties= 2 imm= 2 dig= 0 spend=0.3500
+  home-travel-ops    ran=380 silent=375 reported= 5 deferred=292 duties= 5 imm= 5 dig= 0 spend=0.8250
+
+Duties:
+  morning-brief              role=chief-of-staff   runs=14 imm=14 dig= 0 gated= 0 refused= 0
+  evening-wrap-up            role=chief-of-staff   runs=14 imm=12 dig= 2 gated= 0 refused= 0
+  inbox-triage               role=chief-of-staff   runs=18 imm= 9 dig= 9 gated=18 refused= 0
+  meeting-prep               role=chief-of-staff   runs=10 imm=10 dig= 0 gated=10 refused= 0
+  travel-price-watch         role=home-travel-ops  runs= 5 imm= 5 dig= 0 gated= 5 refused= 5
+  bill-subscription-review   role=finance-clerk    runs= 2 imm= 2 dig= 0 gated= 2 refused= 2
+  commitment-follow-up       role=chief-of-staff   runs= 7 imm= 6 dig= 1 gated= 7 refused= 0
+  weekly-planning            role=chief-of-staff   runs= 2 imm= 2 dig= 0 gated= 0 refused= 0
+  reading-digest             role=research-scout   runs=14 imm= 0 dig=14 gated= 0 refused= 0
+
+Days:
+  day-01 2026-12-07 ran=81 silent=72 reported= 9 deferred=63 imm= 6 dig= 3 spend=0.2790
+  day-02 2026-12-08 ran=81 silent=74 reported= 7 deferred=63 imm= 4 dig= 3 spend=0.2530
+  day-03 2026-12-09 ran=69 silent=63 reported= 6 deferred=75 imm= 4 dig= 2 spend=0.2160
+  day-04 2026-12-10 ran=81 silent=75 reported= 6 deferred=63 imm= 4 dig= 2 spend=0.2400
+  day-05 2026-12-11 ran=81 silent=75 reported= 6 deferred=63 imm= 4 dig= 2 spend=0.2400
+  day-06 2026-12-12 ran=81 silent=76 reported= 5 deferred=63 imm= 4 dig= 1 spend=0.2270
+  day-07 2026-12-13 ran=81 silent=75 reported= 6 deferred=63 imm= 5 dig= 1 spend=0.2400
+  day-08 2026-12-14 ran=69 silent=64 reported= 5 deferred=75 imm= 4 dig= 1 spend=0.2030
+  day-09 2026-12-15 ran=81 silent=74 reported= 7 deferred=63 imm= 5 dig= 2 spend=0.2530
+  day-10 2026-12-16 ran=81 silent=75 reported= 6 deferred=63 imm= 5 dig= 1 spend=0.2400
+  day-11 2026-12-17 ran=81 silent=74 reported= 7 deferred=63 imm= 4 dig= 3 spend=0.2530
+  day-12 2026-12-18 ran=81 silent=76 reported= 5 deferred=63 imm= 3 dig= 2 spend=0.2270
+  day-13 2026-12-19 ran=69 silent=63 reported= 6 deferred=75 imm= 4 dig= 2 spend=0.2160
+  day-14 2026-12-20 ran=81 silent=76 reported= 5 deferred=63 imm= 4 dig= 1 spend=0.2270

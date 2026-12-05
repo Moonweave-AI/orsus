@@ -11,7 +11,27 @@ describe('pack-life plugin', () => {
     const host = await boot()
     expect(host.ctx.billsLedger).toBeDefined()
     expect(host.ctx.commerceGuard).toBeDefined()
+    expect(host.ctx.packLife).toBeDefined()
+    expect(host.ctx.packLife.roles().map(role => role.id)).toEqual([
+      'chief-of-staff', 'research-scout', 'finance-clerk', 'home-travel-ops',
+    ])
+    expect(host.ctx.packLife.duties()).toHaveLength(9)
     for (const name of ['ledger_import', 'ledger_review', 'commerce_checkout']) expect(host.ctx.tools.get(name)).toBeDefined()
+  })
+
+  it('registers a resident role title source that resolves life template titles', async () => {
+    const matchedById = await boot({ residentRole: { title: 'custom-name', roleId: 'finance-clerk' } })
+    expect(matchedById.roleTitleSources).toHaveLength(1)
+    expect(matchedById.roleTitleSources[0]?.(ResidentId('res-1'))).toEqual(['Finance Clerk'])
+
+    const matchedByTitle = await boot({ residentRole: { title: 'chief-of-staff' } })
+    expect(matchedByTitle.roleTitleSources[0]?.(ResidentId('res-1'))).toEqual(['Chief of Staff'])
+
+    const unrelated = await boot({ residentRole: { title: 'unregistered-role' } })
+    expect(unrelated.roleTitleSources[0]?.(ResidentId('res-1'))).toBeUndefined()
+
+    const noRole = await boot()
+    expect(noRole.roleTitleSources[0]?.(ResidentId('res-1'))).toBeUndefined()
   })
 
   it('imports a document and lists findings through the tools', async () => {

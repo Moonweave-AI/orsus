@@ -21,6 +21,7 @@ import { Config, resolveConfig } from './config.ts'
 import { LedgerServiceImpl, type LedgerService } from './ledger/service.ts'
 import { SpaceLedgerStore } from './ledger/store.ts'
 import { createImportTool, createReviewTool, LEDGER_IMPORT_TOOL, LEDGER_REVIEW_TOOL } from './ledger/tools.ts'
+import { PackLifeServiceImpl, type PackLifeService } from './templates/service.ts'
 
 export * from './config.ts'
 export * from './errors.ts'
@@ -36,6 +37,13 @@ export * from './commerce/guard.ts'
 export * from './commerce/policy.ts'
 export { CHECKOUT_TOOL_NAME, approvalText, resolveCheckout, type CheckoutSpec } from './commerce/checkout.ts'
 export { COMMERCE_STAGING_SKILL } from './commerce/skill.ts'
+export * from './templates/types.ts'
+export * from './templates/validate.ts'
+export * from './templates/roles.ts'
+export * from './templates/duties.ts'
+export * from './templates/service.ts'
+export * from './trial/types.ts'
+export * from './trial/runner.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -43,6 +51,8 @@ declare module '@moonweaveai/cordis' {
     billsLedger: LedgerService
     /** Commerce guard: control probes and the refusal of purchase and confirmation clicks. */
     commerceGuard: CommerceGuardService
+    /** Daily-life template catalog, charter/duty builders, and 14-day simulated trial runner. */
+    packLife: PackLifeService
   }
 }
 
@@ -84,6 +94,7 @@ export function apply(ctx: Context, config: Config): void {
   const store = new SpaceLedgerStore(ctx.workspaceDomain, settings.databaseTitle)
   const ledger = new LedgerServiceImpl(store, settings, (message) => { ctx.logger.warn(message) })
   const guard = new CommerceGuard(settings, (message, error) => { ctx.logger.warn(message, { error }) })
+  const packLife = new PackLifeServiceImpl(settings, guard)
   const zoneOf = (resident: ResidentId): string => ctx.get('heartbeat')?.spec(resident)?.timeZone ?? settings.timeZone
   const todayOf = (resident: ResidentId, now: Date): string => localDay(now, zoneOf(resident))
   const actorOf = (resident: ResidentId): WorkspaceActor | undefined => {
@@ -93,6 +104,13 @@ export function apply(ctx: Context, config: Config): void {
   ctx.effect(function* () {
     yield ctx.provide('billsLedger', ledger)
     yield ctx.provide('commerceGuard', guard)
+    yield ctx.provide('packLife', packLife)
+    yield ctx.residents.registerRoleTitles((residentId) => {
+      const role = ctx.residents.get(residentId)?.charter.role
+      if (role === undefined) return undefined
+      const template = packLife.role(role.roleId ?? role.title)
+      return template === undefined ? undefined : [template.title]
+    })
     const importTool = createImportTool(ctx, ledger)
     const reviewTool = createReviewTool(ctx, ledger, (actor, now) => localDay(now, actor.kind === 'agent' ? zoneOf(ResidentId(actor.id)) : settings.timeZone))
     const checkoutTool = createCheckoutTool(guard, settings)
