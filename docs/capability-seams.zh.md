@@ -275,6 +275,9 @@ flowchart LR
   svc_scholar["ctx.scholar<br/>Scholar service"]
   pkg_heartbeat["heartbeat"]
   svc_heartbeat["ctx.heartbeat<br/>Resident heartbeat"]
+  pkg_pack_life["pack-life"]
+  svc_billsLedger["ctx.billsLedger<br/>Bills ledger"]
+  svc_commerceGuard["ctx.commerceGuard<br/>Commerce guard"]
   pkg_user_model["user-model"]
   svc_userModel["ctx.userModel<br/>User model"]
   pkg_intervention["intervention"]
@@ -603,6 +606,8 @@ flowchart LR
   pkg_message_feedback --> svc_messageFeedback
   pkg_office_to_pdf --> svc_officeToPdf
   pkg_otel --> svc_otel
+  pkg_pack_life --> svc_billsLedger
+  pkg_pack_life --> svc_commerceGuard
   pkg_permission_presets --> svc_permissionPresets
   pkg_plan_mode --> svc_planMode
   pkg_plugin_manager --> svc_pluginManager
@@ -992,6 +997,8 @@ flowchart LR
 | `ctx.evidence` | `core` | `evidence` | - | - | - | 管理内容寻址的主张与来源、约束结果主张的实验运行可复现元组，以及 PROV-O、RO-Crate 1.2、BibTeX 与 CSL JSON 导出。 |
 | `ctx.scholar` | `core` | `scholar` | - | - | - | 管理按来源的礼貌池请求间隔与退避、scholar_cache 响应缓存、十个来源适配器以及 MCP stdio 服务器。 |
 | `ctx.heartbeat` | `core` | `heartbeat` | - | - | - | 管理每个常驻智能体的 tick（轻量上下文、静默确认、忙碌延后、五类议程与闲置预算）以及 tick 日志。 |
+| `ctx.billsLedger` | `core` | `pack-life` | - | - | - | 管理“账单与订阅”数据库的导入、五项账本检查以及心跳 `check` 议程提供者。 |
+| `ctx.commerceGuard` | `core` | `pack-life` | - | - | - | 管理控件分类、工具管线上对购买确认和停在购物车的拒绝，以及结账交接工具。 |
 | `ctx.userModel` | `core` | `user-model` | - | - | - | 管理保存在记忆中的所有者偏好、可确认的推断作息和打扰边界，以及边界查询和可记录的个性化上下文。 |
 | `ctx.intervention` | `core` | `intervention` | - | - | - | 管理 notify 工具、含成本项与每日预算的送达、摘要或丢弃决策、按常驻智能体与类别的阈值，以及 intervention_feedback 记录。 |
 | `ctx.verifiers` | `core` | `verify` | - | - | - | 持有具名验证器，在会话环境中检查产物，并把每个结论记录为设置了验证器的证据主张。 |
