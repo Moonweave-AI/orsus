@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Domain pack life. The plugin provides `ctx.packLife` with four validated life role templates (`chief-of-staff`, `research-scout`, `finance-clerk`, `home-travel-ops`), nine validated life duty templates, resident role-title registration, and a deterministic 14-day simulated trial runner under the D1 spend cap. It also keeps a Bills and Subscriptions database in a resident's Space via `ctx.billsLedger`, fills it from receipts, invoices, and statements, and reports renewals, price increases, duplicates, converting trials, and due dates through the heartbeat. Through `ctx.commerceGuard` and `commerce_checkout`, a shopping or cancellation agent stops on the cart side of a shop: any click on a control that completes a purchase or binding confirmation is refused in the tool pipeline, and the owner completes the handoff in takeover. The pack never moves money. Choose it for residents that handle daily briefings, mail and meeting workflows, reading digests, household bills, and staged shopping or cancellations.
+Domain pack life provides `ctx.packLife` with four validated life role templates, nine life duty templates, resident role-title registration, and a 14-day simulated trial runner under the D1 spend cap. Through `ctx.billsLedger`, it maintains a Space Bills and Subscriptions database from receipts, invoices, and statements, surfacing renewals, price increases, duplicates, converting trials, and due dates on heartbeat ticks. Through `ctx.commerceGuard` and `commerce_checkout`, shopping and cancellation workflows stop at the cart: purchase-confirmation clicks are refused, and the owner completes checkout in takeover without the pack ever moving money.
 
 ## Table of Contents
 
