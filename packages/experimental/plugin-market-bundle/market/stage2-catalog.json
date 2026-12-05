@@ -662,9 +662,9 @@
       "publisher": "@moonweaveai",
       "version": "0.1.0",
       "description": "Document-parsing environment image layering offline GROBID CRF models and the docparse MCP server over env-gui",
-      "ref": "cantilune/env-docparse-grobid@sha256:daa9ca6cd5e7fda936805138175695102ca0589461bae04ce6d5625a88a06d86",
-      "digest": "sha256:daa9ca6cd5e7fda936805138175695102ca0589461bae04ce6d5625a88a06d86",
-      "recipeDigest": "cd990fd21ebcedc2cbdef59da1e75679fe6d6b6960f8d9d1a67d963717cddbbe",
+      "ref": "cantilune/env-docparse-grobid@sha256:d06f519ac8946bb90aa43faf90c88cc99cd72e7b52dbcc5cb954179865bb3aa3",
+      "digest": "sha256:d06f519ac8946bb90aa43faf90c88cc99cd72e7b52dbcc5cb954179865bb3aa3",
+      "recipeDigest": "7d061b21aad5a41fd8583d464513ee85d2806d709ffd74c5f6fda85cb256d7d5",
       "buildStatus": "built",
       "platforms": [
         "linux/arm64"
