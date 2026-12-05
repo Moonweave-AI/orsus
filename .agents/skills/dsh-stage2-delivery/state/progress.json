@@ -506,17 +506,37 @@
   "G-S4-fix-4": {
    "branch": "s2/G/G-S4-fix-4",
    "merged": "2026-12-04"
-  }
- },
- "inProgress": {
-  "S3-6": {
-   "branch": "s2/S3/S3-6",
-   "started": "2026-12-04"
+  },
+  "G-S4-fix-1": {
+   "branch": "s2/G/G-S4-fix-1",
+   "merged": "2026-12-04"
+  },
+  "G-S4-fix-2": {
+   "branch": "s2/G/G-S4-fix-2",
+   "merged": "2026-12-04"
+  },
+  "G-S4-fix-3": {
+   "branch": "s2/G/G-S4-fix-3",
+   "merged": "2026-12-04"
+  },
+  "G-S8-fix-2": {
+   "branch": "s2/G/G-S8-fix-2",
+   "merged": "2026-12-04"
+  },
+  "G-S8-fix-4": {
+   "branch": "s2/G/G-S8-fix-4",
+   "merged": "2026-12-04"
   },
   "S9-3": {
    "branch": "s2/S9/S9-3",
-   "started": "2026-12-04"
+   "merged": "2026-12-04"
   },
+  "S3-6": {
+   "branch": "s2/S3/S3-6",
+   "merged": "2026-12-04"
+  }
+ },
+ "inProgress": {
   "G-S1-fix-10": {
    "branch": "s2/G/G-S1-fix-10",
    "started": "2026-12-04"
@@ -525,32 +545,12 @@
    "branch": "s2/G/G-S1-fix-11",
    "started": "2026-12-04"
   },
-  "G-S4-fix-1": {
-   "branch": "s2/G/G-S4-fix-1",
-   "started": "2026-12-04"
-  },
-  "G-S4-fix-2": {
-   "branch": "s2/G/G-S4-fix-2",
-   "started": "2026-12-04"
-  },
-  "G-S4-fix-3": {
-   "branch": "s2/G/G-S4-fix-3",
-   "started": "2026-12-04"
-  },
   "G-S4-fix-5": {
    "branch": "s2/G/G-S4-fix-5",
    "started": "2026-12-04"
   },
-  "G-S8-fix-2": {
-   "branch": "s2/G/G-S8-fix-2",
-   "started": "2026-12-04"
-  },
   "G-S8-fix-3": {
    "branch": "s2/G/G-S8-fix-3",
-   "started": "2026-12-04"
-  },
-  "G-S8-fix-4": {
-   "branch": "s2/G/G-S8-fix-4",
    "started": "2026-12-04"
   }
  },
@@ -1684,6 +1684,11 @@
    "date": "2026-12-04",
    "event": "G-S4-fix-4-followups",
    "detail": "recallable-compaction snapshot replay pending a clean build; S4-7 finding 7 (proposal note status line) is a Lead doc follow-up; taint labels for skill_script/space_run_status/space_execute/wait_agent are an open S8 taint design question"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "verification-followups",
+   "detail": "Snapshots to record or replay in the combined pass: web-page-injection-sink, bench-rubric-judge, autonomy-external-send (case in scratchpad), user-model-context (replay hangs), memory-tools and recallable-compaction and zotero-read (replay). Open: apple-container default posture fallthrough (G-S8-fix-3), memory maintain scheduling by heartbeat (S5-1), memory_remember entity args, markUsed race, LongMemEval-S baseline, EvidenceActorId brand, tool class declarations across packages, gen-doc-graphs event-producer staleness check."
   }
  ]
 }

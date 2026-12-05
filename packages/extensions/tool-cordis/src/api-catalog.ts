@@ -13270,7 +13270,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ActionClassification',
-    declaration: 'export type ActionClassification = {\n    readonly kind: \'class\';\n    readonly actionClass: AutonomyActionClass;\n} | ScopeViolation;',
+    declaration: 'export type ActionClassification = {\n    readonly kind: \'class\';\n    readonly actionClass: AutonomyActionClass;\n    readonly fallback?: true;\n} | ScopeViolation;',
   },
   {
     name: 'ActionClassKind',
@@ -13838,7 +13838,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AutonomyActivation',
-    declaration: 'export interface AutonomyActivation {\n    readonly id: string;\n    readonly dutyId: DutyId;\n}',
+    declaration: 'export interface AutonomyActivation {\n    readonly id: AutonomyActivationId;\n    readonly dutyId: DutyId;\n}',
+  },
+  {
+    name: 'AutonomyActivationId',
+    declaration: 'export type AutonomyActivationId = Branded<\'AutonomyActivationId\'>;',
   },
   {
     name: 'AutonomyApprovalClaim',
@@ -13874,7 +13878,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AutonomySuspension',
-    declaration: 'export interface AutonomySuspension {\n    readonly residentId: ResidentId;\n    readonly activation: AutonomyActivation;\n    readonly toolName: string;\n    readonly callId: ToolCallId;\n    readonly arguments: string;\n    readonly actionClass: AutonomyActionClass;\n    readonly reason: string;\n    readonly session: SessionId;\n}',
+    declaration: 'export interface AutonomySuspension {\n    readonly residentId: ResidentId;\n    readonly activation: AutonomyActivation;\n    readonly toolName: string;\n    readonly callId: ToolCallId;\n    readonly arguments: string;\n    readonly actionClass: AutonomyActionClass;\n    readonly reason: string;\n    readonly session: SessionId;\n    readonly untrusted: boolean;\n}',
   },
   {
     name: 'AutonomyTurnToken',
