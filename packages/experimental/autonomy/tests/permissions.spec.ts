@@ -293,17 +293,20 @@ describe('unavailable and unattested tools', () => {
     const mcpRead = provide(host.ctx, 'mcp__docs__get_page', undefined)
     const mcpWrite = provide(host.ctx, 'mcp__docs__update_page', undefined)
 
-    // Auto mode: read-only unattested tool auto-runs; mutating unattested tool asks once and sticks for session.
+    // Auto mode: a read-only unattested tool auto-runs; a mutating one has no declared class, so it is an external send
+    // that needs a human decision of its own on every call, whatever scope the human picks.
     const autoAgent = residentWith(host, granted({ [FS]: 'write' }), 's-auto')
     expect((await host.run(autoAgent, 'mcp__docs__get_page', { id: '1' })).isError).toBe(false)
     expect(mcpRead.ran).toHaveBeenCalledTimes(1)
     const waiting = nextApproval(host.inbox)
     const firstWrite = host.run(autoAgent, 'mcp__docs__update_page', { id: '1' })
     const approval = await waiting
-    await host.inbox.decide(approval.id, 'approved', alice, undefined, undefined, 'session')
+    await host.inbox.decide(approval.id, 'approved', alice)
     expect((await firstWrite).isError).toBe(false)
-    // Second call with different arguments runs without re-prompting.
-    expect((await host.run(autoAgent, 'mcp__docs__update_page', { id: '2' })).isError).toBe(false)
+    const waitingAgain = nextApproval(host.inbox)
+    const secondWrite = host.run(autoAgent, 'mcp__docs__update_page', { id: '2' })
+    await host.inbox.decide((await waitingAgain).id, 'approved', alice)
+    expect((await secondWrite).isError).toBe(false)
     expect(mcpWrite.ran).toHaveBeenCalledTimes(2)
 
     // Ask every time mode: even read-only unattested tool asks for approval.
@@ -315,7 +318,7 @@ describe('unavailable and unattested tools', () => {
     expect((await askPending).isError).toBe(false)
     expect(mcpRead.ran).toHaveBeenCalledTimes(2)
 
-    // Full access mode: mutating unattested tool runs directly without prompting.
+    // Full access mode: the decision of an external send stays, so even then a human decides the call.
     const fullAgent = residentWith(host, {
       ...granted({ [FS]: 'write' }),
       autonomy: {
@@ -323,7 +326,10 @@ describe('unavailable and unattested tools', () => {
         'external-send': 2, 'merge-deploy': 2, 'spend': 0, 'workforce': 3,
       },
     }, 's-full')
-    expect((await host.run(fullAgent, 'mcp__docs__update_page', { id: '4' })).isError).toBe(false)
+    const fullWaiting = nextApproval(host.inbox)
+    const fullWrite = host.run(fullAgent, 'mcp__docs__update_page', { id: '4' })
+    await host.inbox.decide((await fullWaiting).id, 'approved', alice)
+    expect((await fullWrite).isError).toBe(false)
     expect(mcpWrite.ran).toHaveBeenCalledTimes(3)
   })
 

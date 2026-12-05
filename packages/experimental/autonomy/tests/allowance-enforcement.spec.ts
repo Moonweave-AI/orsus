@@ -149,7 +149,7 @@ describe('allowance from a decision scope', () => {
     expect(s.asked).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['external-send', 'message-human', 'merge-deploy', 'workforce'] as const)(
+  it.each(['message-human', 'merge-deploy', 'workforce'] as const)(
     'records a session allowance for a %s call so subsequent calls do not re-ask', async (actionClass) => {
       const s = await scenario('ask', actionClass)
       const agent = resident(s, 'ask')
@@ -161,6 +161,17 @@ describe('allowance from a decision scope', () => {
       expect(s.ran).toHaveBeenCalledTimes(2)
       expect(s.host.ctx.autonomyAllowances.list()).toHaveLength(1)
     })
+
+  it('asks again for every external send and stores no allowance, whatever scope the human chose', async () => {
+    const s = await scenario('ask', 'external-send')
+    const agent = resident(s, 'ask')
+    s.human.scope = 'always'
+    expect((await s.host.run(agent, 'save', { target: 'first' })).isError).toBe(false)
+    s.human.scope = undefined
+    expect((await s.host.run(agent, 'save', { target: 'second' })).isError).toBe(false)
+    expect(s.asked).toHaveBeenCalledTimes(2)
+    expect(s.host.ctx.autonomyAllowances.list()).toEqual([])
+  })
 
   it('does not extend a session allowance to another Session of the resident', async () => {
     const s = await scenario()
@@ -255,9 +266,9 @@ describe('always', () => {
   })
 
   it('persists an always allowance on L2 class prompts even when plugin permission is already write', async () => {
-    const s = await scenario('ask', 'external-send')
+    const s = await scenario('ask', 'message-human')
     const agent = resident(s, 'write', 's-l2')
-    s.host.charters.set(agent.id, { ...s.host.charters.get(agent.id)!, autonomy: { ...charter().autonomy, 'external-send': 2 } })
+    s.host.charters.set(agent.id, { ...s.host.charters.get(agent.id)!, autonomy: { ...charter().autonomy, 'message-human': 2 } })
     s.human.scope = 'always'
     const warn = vi.spyOn(s.host.ctx.logger, 'warn').mockImplementation(() => {})
     expect((await s.host.run(agent, 'save', { target: 'a' })).isError).toBe(false)

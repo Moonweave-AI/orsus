@@ -9,8 +9,8 @@
   en: fc951526dca559c5
   zh: 16ff13ffdfb635b1
 /autonomy/action-classes-and-levels:
-  en: 0599e9039da83ad0
-  zh: 50b318e1dd5980e7
+  en: 47e2cbbd1b0b5ee6
+  zh: 57922b5ef24ebafa
 /autonomy/effective-level:
   en: b0b3b900e6836562
   zh: ae85df211d2e3bb1
@@ -18,11 +18,11 @@
   en: c50997b9bed9dd9d
   zh: 95916651ea9e7f9b
 /autonomy/inbox-continuations:
-  en: 4e85c830b7f32c94
-  zh: 8879c41165587fd6
+  en: f95629957e112924
+  zh: 03e3082c52f82940
 /autonomy/limits:
   en: bdeabb73a35abac8
   zh: 4e879d098d331446
 /autonomy/taint-and-sinks:
-  en: 124f17b43e81eab6
-  zh: 178c68afe66c4d2a
+  en: 30354d5be1cf9b63
+  zh: f1c3016443df5f36

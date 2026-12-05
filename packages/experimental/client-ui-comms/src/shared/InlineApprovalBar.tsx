@@ -79,7 +79,9 @@ export function InlineApprovalBar({
   const reasonText = current.consequence?.trim() || current.body.trim()
   const isBusy = busyId === current.id
   const allowMultiUse = current.repeatable && !freshApproval
-  const card = cards === undefined || toolName === undefined ? undefined : approvalCardOf(toolName, current.toolCall?.arguments)
+  const card = cards === undefined || toolName === undefined
+    ? undefined
+    : approvalCardOf(toolName, current.toolCall?.arguments, { generic: freshApproval })
   const takeover = cards?.onOpenTakeover
 
   const allow = async (scope: 'once' | 'session' | 'always'): Promise<void> => {

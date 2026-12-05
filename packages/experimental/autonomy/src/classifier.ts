@@ -138,7 +138,7 @@ export class ActionClassifier {
     if (SHELL_TOOLS.has(name)) return this.classifyShell(call)
     if (READ_TOOLS.has(name)) return { kind: 'class', actionClass: 'read' }
     if (name === 'todo_write') return { kind: 'class', actionClass: 'task' }
-    return { kind: 'class', actionClass: DEFAULT_ACTION_CLASS }
+    return { kind: 'class', actionClass: DEFAULT_ACTION_CLASS, fallback: true }
   }
 
   /** Merge/deploy patterns win; otherwise a shell command is a domain write inside the worktree. */

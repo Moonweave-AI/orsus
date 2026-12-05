@@ -1,0 +1,117 @@
+/**
+ * Wake of the Session whose call an approved inbox continuation admits.
+ * @module @moonweaveai/dsh-experimental-autonomy/continuation-wake
+ */
+
+import type { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import { createUserMessage } from '@moonweaveai/dsh-llm'
+import type { HumanInboxItem, HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
+import { continuationStateOf } from '@moonweaveai/dsh-experimental-human-inbox'
+import { SessionSeq } from '@moonweaveai/dsh-session'
+
+/** Settings of {@link createContinuationWaker}. */
+export interface ContinuationWakerOptions {
+  /** Epoch milliseconds now; a continuation stops being woken once it is consumed or its grant has lapsed. */
+  readonly now: () => number
+}
+
+/** Wakes the Session that made a suspended call once a human approved it. */
+export interface ContinuationWaker {
+  /**
+   * Wake the Session of an approved continuation item with an instruction to repeat the call. A Session that is
+   * running a turn is woken when it next goes idle, for as long as the continuation can still admit the call.
+   * Only the originating Session is woken: its approval admits calls of that Session alone.
+   * @param item - the approved approval item that carries a continuation and its tool call.
+   * @returns after the first attempt; a busy Session is retried later.
+   */
+  wake(item: HumanInboxItem): Promise<void>
+  /** Stop retrying; a Session still busy is not woken afterwards. */
+  dispose(): void
+}
+
+/** The held call of an inbox item. */
+type ToolCallOf = NonNullable<HumanInboxItem['toolCall']>
+
+/** Whether the Session log ends inside an open turn, which a follow-up cannot start a turn over. */
+function hasOpenTurn(session: Agent['session']): boolean {
+  for (let seq = session.seq - 1; seq >= 0; seq -= 1) {
+    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
+    const type = session.eventAt(SessionSeq(seq))?.type
+    if (type === 'turn/start') return true
+    if (type === 'turn/end') return false
+  }
+  return false
+}
+
+/**
+ * Create the waker of approved continuations.
+ * @param ctx - Host context holding `agents`, `residents`, and the `agent/status` events.
+ * @param inbox - the inbox that holds the continuation, read again before each retry.
+ * @param options - clock.
+ * @returns the waker; dispose it when the plugin stops.
+ */
+export function createContinuationWaker(
+  ctx: Context, inbox: Pick<HumanInboxService, 'get'>, options: ContinuationWakerOptions,
+): ContinuationWaker {
+  /** Approved items whose Session was busy, by the Session that must repeat the call. */
+  const waiting = new Map<ToolCallOf['sessionId'], HumanInboxItem>()
+
+  /** The originating Session as a live Agent, reopening its resident thread when it is not live. */
+  async function originOf(item: HumanInboxItem, sessionId: ToolCallOf['sessionId']): Promise<Agent | undefined> {
+    if (item.from.kind !== 'agent') return undefined
+    const live = ctx.get('agents')?.get(sessionId)
+    if (live !== undefined) return live
+    const residents = ctx.get('residents')
+    const thread = residents?.threads(item.from.resident).find(candidate => candidate.sessionId === sessionId)
+    return thread === undefined ? undefined : await residents?.openThread(item.from.resident, thread.topicKey)
+  }
+
+  /** Whether the item's continuation can still admit the call. */
+  function stillReady(item: HumanInboxItem): boolean {
+    const current = inbox.get(item.id)
+    return current !== undefined && continuationStateOf(current, options.now()) === 'ready'
+  }
+
+  async function attempt(item: HumanInboxItem): Promise<void> {
+    const call = item.toolCall
+    if (call === undefined) return
+    if (!stillReady(item)) {
+      waiting.delete(call.sessionId)
+      return
+    }
+    const agent = await originOf(item, call.sessionId)
+    if (agent === undefined) {
+      waiting.delete(call.sessionId)
+      return
+    }
+    if (agent.status !== 'idle' || hasOpenTurn(agent.session)) {
+      waiting.set(call.sessionId, item)
+      return
+    }
+    waiting.delete(call.sessionId)
+    agent.followup(createUserMessage({
+      content: [{
+        type: 'text',
+        text: `The user approved "${item.title}" (inbox item ${item.id}). Repeat the approved '${call.toolName}' call with exactly `
+          + 'the same arguments; it runs once. Continue the interrupted task now.',
+      }],
+      source: { kind: 'inbox_decision', itemId: item.id, verdict: 'approved' },
+    }))
+  }
+
+  const stopWatching = ctx.on('agent/status', ({ agent, status }) => {
+    const item = status === 'idle' ? waiting.get(agent.id) : undefined
+    if (item === undefined) return
+    attempt(item).catch((error: unknown) => {
+      ctx.logger.warn(`autonomy: waking the suspended activation of '${item.id}' after it went idle failed: ${String(error)}`)
+    })
+  })
+  return {
+    wake: attempt,
+    dispose() {
+      stopWatching()
+      waiting.clear()
+    },
+  }
+}

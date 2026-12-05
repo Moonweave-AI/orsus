@@ -110,7 +110,9 @@ describe('autonomy over the real human inbox', () => {
 
   it('executes an L1 tool immediately after the human approves its inbox draft instead of re-drafting', async () => {
     const host = await bootWithInbox(['alice'], true)
-    const agent = residentIn(host, { 'external-send': 1 })
+    // An external send always needs a decision of its own, so the reusable draft approval is shown with a routine class.
+    host.service.declare('mcp_send', 'task')
+    const agent = residentIn(host, { task: 1 })
     const alice = { kind: 'human' as const, principal: 'alice' }
 
     // Turn 1: untrusted L1 call creates one inbox draft carrying toolCall metadata.

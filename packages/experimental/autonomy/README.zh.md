@@ -134,15 +134,17 @@ Host 上下文消息不改变信任度。其他任何消息，包括聊天投递
 | 工作目录超出允许范围的 shell 命令 | 范围违规 |
 | `read`、`read_image`、`grep`、`glob`、`web_search`、`web_fetch`、`str_replace_editor view` | `read` |
 | `todo_write` | `task` |
-| 其他所有调用，包括未声明类别的 MCP 工具 | `external-send` |
+| 其他所有调用，包括未声明类别的 MCP 工具 | `external-send`（sensitive，见下） |
 
 第二阶段类别（`STAGE2_ACTION_CLASSES`）来自工具声明（`declare`）或对调用的规则：`environment` 的 `request_change` 或 `restore`、`image_generate`、`image_edit`、`speech_synthesize`、`capability_request`，以及 `campaign` 的 `package`。每个类别有一条由 `registerActionClass` 保存、`actionClassPolicy` 读取的策略。
 
 | 种类 | 类别 | 规则 |
 |---|---|---|
 | `routine` | `media-generate`（受 spend 约束）、`commerce-stage`（受 write-domain 约束） | 适用约束它的宪章类别的级别。 |
-| `sensitive` | `environment-widen`、`environment-destroy`、`egress-widen`、`capability-install`、`calendar-accept`（message-human）、`publish`、`deploy`、`hardware-flash`（merge-deploy） | 任何级别都由人类逐次决定，批准不存入许可。没有收件箱时以 `AUTONOMY_NO_INBOX` 失败。 |
+| `sensitive` | `environment-widen`、`environment-destroy`、`egress-widen`（external-send）、`capability-install`、`external-send`、`calendar-accept`（message-human）、`publish`、`deploy`、`hardware-flash`（merge-deploy） | 任何级别都由人类逐次决定，批准不存入许可。没有收件箱时以 `AUTONOMY_NO_INBOX` 失败。参数超过 `maxApprovalArgumentChars` 的调用以 `AUTONOMY_APPROVAL_UNREVIEWABLE` 失败，无人值守激活要保存它时也一样。 |
 | `never` | `trade`、`payment`、`transfer`、`purchase-confirm` | 任何级别、批准之后也以 `AUTONOMY_NEVER_CLASS` 拒绝。`registerActionClass` 对它们设置其他种类时抛出 `AutonomyNeverClassChanged`。 |
+
+`external-send` 既是宪章类别，也是 sensitive 类别：宪章级别仍然约束调用，而且不论级别如何，每次调用都由人类决定。它适用于声明了 `external-send` 的工具（例如 `connector_send`），也适用于没有效果租约且可能写入的未声明工具，例如其服务器未声明类别的 MCP 工具。未声明的工具在持有效果租约、在任务所有者的准入下运行、或其 MCP 注解或名称表明只读时，保留受级别约束的类别，不需要逐次决定。希望某个工具不需要逐次决定的提供方，为它声明一个 routine 类别。`registerActionClass` 对把 sensitive 类别注册为 `routine` 的请求抛出 `AutonomySensitiveClassRelaxed`；sensitive 类别仍可更换约束它的宪章类别，或改为 `never`。
 
 草稿分类按路径文本检查当前工作目录和已注册的根目录。shell 模式匹配可能漏掉间接执行。工具和后端必须在真正改变外部状态的位置执行权限限制。
 
@@ -163,11 +165,11 @@ Host 上下文消息不改变信任度。其他任何消息，包括聊天投递
 <a id="continuations"></a>
 ### 延续
 
-绑定到职责的激活没有等待中的人类。配合实现了 `suspendToolCall` 与 `consumeContinuation` 的 `humanInbox` 提供方，此类激活中需要批准的调用（sensitive 类别，或会起草、会询问的级别）被保存而不是内联询问：收件箱存入带延续（激活 id、工具以及参数文本的 SHA-256）的批准条目，调用以 `AUTONOMY_SUSPENDED` 失败。批准后 Session 被唤醒，并被指示重复完全相同的调用，`consume` 只放行一次。参数变化、重复调用、拒绝、过期，以及比收件箱 `continuationGrantMinutes` 更早的批准，都会使调用再次挂起。批准不存入许可。前台批准不创建这种条目。
+绑定到职责的激活没有等待中的人类。配合实现了 `suspendToolCall` 与 `consumeContinuation` 的 `humanInbox` 提供方，此类激活中需要批准的调用（sensitive 类别，或会起草、会询问的级别）被保存而不是内联询问：收件箱存入带延续（激活 id、工具以及参数文本的 SHA-256）的批准条目，调用以 `AUTONOMY_SUSPENDED` 失败。条目正文给出原因；轮次携带不可信输入时，还有一行“The turn carried untrusted input.”。适用与内联批准相同的参数长度上限。批准后发起调用的 Session 被唤醒，并被指示重复完全相同的调用，`consume` 至多放行一次：闸门放行调用时这次使用即被消耗，此后在本体检查被拒（其间章程变化）或 Host 在两者之间停止，都不会恢复它，下一次重复会再次被挂起。参数变化、重复调用、拒绝、过期，以及比收件箱 `continuationGrantMinutes` 更早的批准，都会使调用再次挂起。批准不存入许可。前台批准不创建延续；常驻智能体的前台批准仍显示为普通批准条目。
 
 ### 接缝
 
-`tools/pre-execute` 处理草稿和审批。`tools.guardBody()` 检查确切的持久绑定、当前章程、正在运行的轮次权限实际工具定义的效果租约、插件权限和已批准的参数。Session 脱离存储后，或已跟踪轮次的最新已提交事件尚未传到自治观察器时，策略会拒绝工具调用，也不会保存草稿。每项授权最多使用一次。提供方负责其注册，并在定义或授权变化时撤销注册。 当携带不可信输入的轮次发起的外部发送被存为草稿或被无人值守激活存为收件箱审批时，插件会发出 `autonomy/untrusted-send-drafted` 事件并附带常驻智能体标识、Session 标识和工具名；看门狗把它记为事件。`registerSinkGate` 让污点等提供方点名因级别之外的原因需要决定的调用；`sinkAskOf` 汇总各闸门（拒绝优先），`noteSinkApproved` 与 `sinkApproved` 让提供方得知人类已批准该调用。
+`tools/pre-execute` 处理草稿和审批；它自己的拒绝（MCP 服务器、插件访问、级别 0、没有收件箱、无法审阅的调用）先于调用 `next()`，所以自治拒绝的调用不会运行后续监听器。`tools.guardBody()` 检查确切的持久绑定、当前章程、正在运行的轮次权限实际工具定义的效果租约、插件权限和已批准的参数。Session 脱离存储后，或已跟踪轮次的最新已提交事件尚未传到自治观察器时，策略会拒绝工具调用，也不会保存草稿。每项授权最多使用一次。提供方负责其注册，并在定义或授权变化时撤销注册。 当携带不可信输入的轮次发起的外部发送被存为草稿或被无人值守激活存为收件箱审批时，插件会发出 `autonomy/untrusted-send-drafted` 事件并附带常驻智能体标识、Session 标识和工具名；看门狗把它记为事件。`registerSinkGate` 让污点等提供方点名因级别之外的原因需要决定的调用；`sinkAskOf` 汇总各闸门（拒绝优先），`noteSinkApproved` 与 `sinkApproved` 让提供方得知人类已批准该调用。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -206,7 +208,7 @@ Host 上下文消息不改变信任度。其他任何消息，包括聊天投递
 - **轮次信任只覆盖输入消息。** 已验证轮次内读取的工具结果不会降低信任度。拥有 shell 或代码访问权限、且能取得本地 Host 所有者凭据的常驻智能体可以冒充所有者提交提示；请用沙箱限制此类访问。
 - **L3 报告**在主体调用之后发布，进程在主体与报告之间停止时不会保留，因此已执行的写入可能缺少报告；Session 日志仍记录该调用。
 - **轮次授权。** 带上限的触发由 duty 准入调用 `applyTriggerLimits`，外部自动化动作由 `decideExternal` 回答。没有生产方调用 `bindTurn`。除非启用 `verifyHumanPrompts` 且提示符合条件，或 Host 生产方调用 `noteInput`，轮次都按不可信处理，有效级别上限为 L1，此时读取也只生成草稿。
-- **延续靠重复调用恢复。** 模型必须在唤醒指示之后重复完全相同的调用；本包不能自行运行被保存的调用，改动参数的模型会得到新条目。唤醒依赖在线的 `agents` 服务，已不存在的 Session 不会被唤醒，但已批准的条目在授权失效前仍可使用。
+- **延续靠重复调用恢复。** 模型必须在唤醒指示之后重复完全相同的调用；本包不能自行运行被保存的调用，改动参数的模型会得到新条目。只唤醒发起调用的 Session，不会唤醒该常驻智能体的其他线程。正在运行轮次的 Session 会在授权有效期内于下次空闲时被唤醒；等待保存在内存中，因此批准在 Host 停止期间到达、或 Session 无法重新打开时不会被唤醒。已批准的条目在授权失效前仍可使用，所以下一次重复完全相同的调用仍会运行一次。
 - 通过 `registerUsePolicy` 注册的 **Session 使用策略**现在会在 Agent 的每次工具调用时看到操作 `execute-tool`，必须能正确处理它。
 
 <a id="dev-note"></a>
