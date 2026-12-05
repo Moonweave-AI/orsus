@@ -181,7 +181,6 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
       socketPath: SOCKET, namePrefix: PREFIX, socketRoot: SOCKET_ROOT,
       // The default of 512 pids is exhausted (`pids.events max`, "Cannot fork") by two Chromium instances, the desktop
       // session, and the stream bridges of one resident; the desktop and its applications then die.
-      pidsLimit: 1024,
     }))
     await ctx.plugin(EnvironmentBindings, EnvironmentBindingConfig({ mode: 'none' }))
     await ctx.plugin(ComputerUseRegistry)

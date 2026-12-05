@@ -31,7 +31,7 @@ export interface EngineStreamOptions<Session extends ExecSession = ExecSession> 
    * @returns `true` when the process stopped, `false` when it could not be ended.
    */
   readonly stop: (session: Session, command: readonly string[]) => Promise<boolean>
-  /** Milliseconds a bridge waits for the helper to close its socket after the Host ends the stream. */
+  /** Milliseconds a bridge waits for the helper to close its socket after the Host ends an input or control stream. */
   readonly lingerMs: number
   /** In-image helper path; its `stream-bridge` mode connects the exec's stdio to the stream socket. */
   readonly helperPath: string
@@ -184,6 +184,7 @@ class StreamBridges<Session extends ExecSession> {
     far.on('error', destroyFar)
     session.input.on('error', destroyFar)
     session.output.on('error', destroyFar)
+    // The local pair allows half-open sockets. Start reaping only after both directions end or the socket is destroyed.
     near.once('close', () => {
       this.sockets.delete(near)
       far.destroy()
@@ -216,8 +217,8 @@ class StreamBridges<Session extends ExecSession> {
 /**
  * Carry data streams through Engine execs: `openStream` starts `<helperPath> stream-bridge <path> <linger ms>` (or the
  * built-in bridge script) in the container, which connects its stdio to the helper's stream socket, and exposes the
- * exec's stdio as a local socket. Half-close runs both ways: the helper ending its socket makes the bridge exit, which
- * ends the local socket; the local socket ending ends the exec's stdin, which makes the bridge end the helper's socket. The
+ * exec's stdio as a local socket. A Host half-close ends the exec's stdin and half-closes the helper's socket. The
+ * bridge carries helper-only output until the helper ends the stream. The
  * administrative channel is unchanged. The helper's TLS-PSK authentication runs over the returned socket as for
  * any other carrier, so the Engine and the local socket are trusted only to move bytes.
  * @param transport - exec-stdio transport of one environment.

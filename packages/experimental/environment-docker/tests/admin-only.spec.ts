@@ -181,20 +181,25 @@ describe.skipIf(process.platform === 'win32')('Engine exec data streams', () => 
     await expect.poll(() => fake.terminated()).toBe(true)
   })
 
-  it('ends the exec input without waiting for the exec output when the local socket ends first', async () => {
+  it('keeps the bridge until exec output ends after a Host half-close', async () => {
     const fake = echoExec({ echo: false })
-    const channel = await transportWith([], async () => fake.session).open()
+    const stop = vi.fn(async () => true)
+    const channel = await transportWith([], async () => fake.session, { stop }).open()
     const socket = await channel.openStream({ path: PATH, capability: CAPABILITY })
     socket.resume()
     const stdinEnded = once(fake.stdin, 'end')
     fake.stdin.resume()
-    fake.stdout.write('hello')
     socket.end()
     await stdinEnded
-    expect(fake.stdout.writableEnded).toBe(false)
+    const lateOutput = once(socket, 'data')
+    fake.stdout.write('late output')
+    expect(await lateOutput).toEqual([Buffer.from('late output')])
+    expect(fake.terminated()).toBe(false)
+    expect(stop).not.toHaveBeenCalled()
     const closed = once(socket, 'close')
     fake.stdout.end()
     await closed
+    await expect.poll(() => stop.mock.calls.length).toBe(1)
   })
 
   it('confirms the exec process is gone after the stream closes, with the exec and its command line', async () => {

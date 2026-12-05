@@ -71,8 +71,8 @@ export interface DockerSpec {
   /** Node program of the built-in stream bridge (`admin-only`); empty selects the helper's `stream-bridge` mode. */
   readonly bridgeRuntime: string
   /**
-   * Milliseconds a stream bridge waits for the helper to close after the Host ends the stream; the Host waits twice that
-   * for a bridge exec to stop (`admin-only`).
+   * Milliseconds a stream bridge waits for the helper to close after the Host ends an input or control stream
+   * (`admin-only`). After a stream closes, the Host waits up to twice this for the bridge exec to stop.
    */
   readonly streamLingerMs: number
   /** Whether a rootful daemon is refused by the probe. */

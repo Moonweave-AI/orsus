@@ -3,10 +3,12 @@
  * helper ending them or by the Host destroying them, finishes within a deadline and leaves no stream bridge process
  * in the container. Skips cleanly without an Engine or `DSH_ENV_IMAGE`.
  */
+import { text } from 'node:stream/consumers'
 import { afterAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { preparedSchema } from '@moonweaveai/dsh-remote-helper'
+import { doneSchema, preparedSchema, streamEndpointSchema } from '@moonweaveai/dsh-remote-helper'
 import type { RemoteHelperConnection } from '@moonweaveai/dsh-experimental-environment'
+import { Config } from '../src/index.ts'
 import { discoverTargets, openStack, type Stack } from './support/runtime.ts'
 
 const targets = await discoverTargets()
@@ -15,13 +17,13 @@ const CLOSE_DEADLINE_MS = 20_000
 const BRIDGES_IN_CONTAINER = 'grep -l "lingerM[s]" /proc/[0-9]*/cmdline 2>/dev/null | wc -l'
 
 /** Fail when `work` outlasts the close deadline; the timer never outlives the call. */
-async function withinDeadline(work: Promise<unknown>): Promise<void> {
+async function withinDeadline<T>(work: Promise<T>): Promise<T> {
   let timer: NodeJS.Timeout | undefined
   const expired = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => { reject(new Error('streams did not close in time')) }, CLOSE_DEADLINE_MS)
   })
   try {
-    await Promise.race([work, expired])
+    return await Promise.race([work, expired])
   } finally {
     clearTimeout(timer)
   }
@@ -101,6 +103,44 @@ for (const target of targets) {
       ['terminal', 'host'],
     ] as const)('closes the %s streams the %s ends and leaves no bridge process', async (kind, how) => {
       await closeStreams(kind, how)
+    }, 180_000)
+
+    it('a long-lived piped process outlives streamLingerMs', async () => {
+      const stack = await openStack({ ...target, dataStreams: 'admin-only' })
+      stacks.push(stack)
+      const record = await stack.provision()
+      const container = `${stack.prefix}-${record.id}`
+      const lease = await stack.ctx.environments.lease(record.id, { id: 'e2e-late-output', kind: 'system', priority: 'work' })
+      try {
+        const { connection } = helper(lease.connection)
+        await connection.ready
+        // The Host gives closed bridges twice the linger to exit before reaping.
+        const seconds = Math.ceil(2 * Config({}).streamLingerMs / 1000) + 1
+        const prepared = await connection.request('process.prepare', {
+          argv: ['sh', '-c', 'sleep "$1"; echo late-stdout; echo late-stderr >&2', 'late-output', String(seconds)],
+          cwd: '/workspace',
+          graceMs: 2000,
+          stdio: { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' },
+        }, preparedSchema)
+        const endpoints = [prepared.streams.stdout, prepared.streams.stderr].map(endpoint => streamEndpointSchema.parse(endpoint))
+        const streams = await Promise.all(endpoints.map(endpoint => connection.connectStream(endpoint)))
+        try {
+          const output = Promise.all(streams.map((stream) => {
+            stream.end()
+            return text(stream)
+          }))
+          const done = connection.request('process.start', { id: prepared.id }, z.object({}).loose())
+            .then(() => connection.request('process.done', { id: prepared.id }, doneSchema, undefined, true))
+          const [received, result] = await withinDeadline(Promise.all([output, done]))
+          expect(result.outcome).toEqual({ exitCode: 0, signal: null })
+          expect(received).toEqual(['late-stdout\n', 'late-stderr\n'])
+          await expect.poll(() => bridgesIn(stack, container), { timeout: CLOSE_DEADLINE_MS, interval: 250 }).toBe(0)
+        } finally {
+          for (const stream of streams) stream.destroy()
+        }
+      } finally {
+        await lease.release()
+      }
     }, 180_000)
   })
 }
