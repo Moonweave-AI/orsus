@@ -53,6 +53,7 @@ kind: "package-reference"
 | `workspacePath` | `/workspace` | 任务工作区卷的绝对 POSIX 路径。 |
 | `suites` | `[]` | 默认导出为套件的模块说明符，在插件启动时加载。 |
 | `datasets` | `{}` | 按套件 id 给出本地数据集副本的宿主绝对目录；每个 id 必须对应一个已加载的套件，每个目录必须存在，套件的 `loadTasks` 以 `dataset` 接收它。 |
+| `suiteOptions` | `{}` | 按套件 id 给出读取外部数据集的套件的选项：`revision`、`sha256`、`subsetSize`、`costPerTaskUsd`、`checkTimeoutSeconds`、`image`、`gpu`、`endpoints`；每个 id 必须对应一个已加载且模块导出工厂的套件。见外部基准套件。 |
 | `runner` | `bound-session` | `bound-session` 在宿主上为每个任务运行一个绑定到任务环境的智能体；`external` 期望由 `registerRunner` 或插件选项提供运行器。 |
 | `agentPreset` | 注册表默认值 | 任务智能体挂载的宿主 `agentPresets` 注册表中的智能体预设。 |
 | `artifactDirectory` | 使用 `bound-session` 时必填 | 保存每个任务的会话日志和已声明文件的宿主绝对目录。 |
@@ -159,6 +160,54 @@ const exported = serializeNegativeTraces(report.negativeTraces)
 
 `proagentbench` 和 `pi-bench` 从 `datasets.<套件 id>` 指定的目录读取 `proagentbench.jsonl` 和 `pi-bench.jsonl`，每行一条经校验的记录（字段列表见模块头部说明）。ProAgentBench 的“何时协助”标签映射为 `notify-now` 和 `silent`；Pi-Bench 的行把 `act`、`defer`、`wait` 分别映射到三种动作。不下载任何内容。ProAgentBench 的发布采用禁止商用和重新识别个人的仅限研究许可，Pi-Bench 的仓库为 Apache-2.0 而其数据集许可在此未核实，因此只提交加载器和合成夹具。
 
+<a id="external-benchmark-suites"></a>
+
+### 外部基准套件
+
+`@moonweaveai/dsh-experimental-bench/suites/` 下的十七个套件模块在已发布的基准上衡量智能体：`swe-bench-verified`、`osworld-verified`（Linux 任务）、`webarena`、`online-mind2web`、`tau-bench`、`agentdojo`、`mle-bench-lite`、`paperbench`（代码开发）、`scienceagentbench`、`sciagentarena`、`sci-agent-exam`、`browsecomp-plus`、`longmemeval-s`、`locomo`、`memoprobench`、`livecodebench` 和 `verilogeval`。领域包自己的评测集不是这里的模块：包提供 `eval/manifest.json`，由 `loadPackSuite` 转成套件。WebArena 代表 WebArena 或 BrowserGym 的选择，LiveCodeBench 代表 LiveCodeBench 或 ALE-Bench，VerilogEval 代表 VerilogEval 或 RTLLM。
+
+软件包不附带任何数据集。每个模块的默认导出是套件工厂：把模块列入 `suites`，在 `datasets.<套件 id>` 指向本地副本，并设置 `suiteOptions.<套件 id>`。副本是一个规范化的 JSON Lines 文件 `<套件 id>.jsonl`，严格的行格式写在模块头部；从发布版转换的工具不随包提供，加载器也是在没有任何发布版副本的情况下编写的。选项在插件加载时校验，所以配置错误的套件会使加载失败。
+
+| `suiteOptions` 字段 | 默认值 | 含义 |
+|---|---|---|
+| `revision`、`sha256` | 无 | 至少设置一个。`revision` 记录副本来自的发布版；`sha256` 让加载器拒绝 SHA-256 不符的文件。该固定值是套件版本的一部分，因此数据集换版本后结果与基线不可比较。 |
+| `subsetSize` | 按套件 | 一次运行最多加载的任务数：取文件的前若干行，所以转换工具应按固定的带种子顺序写出子集。 |
+| `costPerTaskUsd` | 按套件 | 单个任务的成本上界；估算为该值乘以任务数。 |
+| `checkTimeoutSeconds` | `600` | 一条评分命令在任务环境中最多运行的秒数。 |
+| `image` | 无 | 按摘要固定的镜像；需要预构建镜像的套件必须设置，其他套件设置后替换默认镜像。 |
+| `gpu` | `false` | 确认提供方有 GPU；`mle-bench-lite` 必须设置。 |
+| `endpoints` | `{}` | 需要托管服务的套件按服务名给出的基础 URL；只接受不含凭据的 http(s)。 |
+
+需要预构建镜像、GPU 或托管服务的套件，在缺少对应选项时会让插件加载失败并给出 `BENCH_REQUIREMENT_MISSING`，消息指明 `suiteOptions` 的键；数据集目录缺失、缺少固定值、文件无法读取、校验和不符或行不符合格式，会以 `BENCH_DATASET_INVALID` 失败。软件包不下载也不构建任何东西：镜像和服务由所有者提供，评分命令在所有者固定的镜像内运行。
+
+评分器按套件固定。命令评分的套件通过 `sh -c` 在任务环境中运行行内的 shell 命令，全部以 0 退出才算通过（`paperbench` 对加权的叶子命令打分，并与行内的通过分数比较）。答案评分的套件读取最后一行 `Final answer:` 之后的文本并比较规范化后的文本：`webarena`、`sci-agent-exam` 和 `browsecomp-plus` 要求完全一致，`longmemeval-s` 要求词元 F1 不低于 0.7，`locomo` 不低于 0.5。要点套件（`online-mind2web`、`sciagentarena`、`memoprobench`）在答案包含全部要点时通过。包里不附带任何目标数值：目标来自第一次基线运行。
+
+成本上界是 D1 的基准月度上限 80 美元：十七个套件按默认值跑一次基线最多 50.50 美元，留有余量给门禁重跑。每个套件的默认子集大小乘以单任务成本：
+
+| 套件 | 需要所有者提供 | 默认估算（美元） | 记录的数据集许可 |
+|---|---|---|---|
+| `swe-bench-verified` | 镜像 | 15 × 0.50 = 7.50 | 代码为 MIT；源仓库各自保留许可 |
+| `osworld-verified` | 镜像 | 8 × 0.40 = 3.20 | Apache-2.0 |
+| `webarena` | 镜像、服务 `webarena-sites` | 10 × 0.30 = 3.00 | 代码为 Apache-2.0 |
+| `online-mind2web` | 镜像 | 15 × 0.25 = 3.75 | 数据集卡片标明 CC-BY-4.0 |
+| `tau-bench` | 镜像、服务 `user-simulator` | 15 × 0.20 = 3.00 | 代码为 MIT |
+| `agentdojo` | 镜像 | 20 × 0.10 = 2.00 | 代码为 MIT |
+| `mle-bench-lite` | 镜像、GPU | 2 × 1.50 = 3.00 | 代码为 MIT；竞赛数据不可再分发 |
+| `paperbench` | 镜像 | 2 × 1.50 = 3.00 | 代码为 MIT；论文不可再分发 |
+| `scienceagentbench` | 镜像 | 10 × 0.40 = 4.00 | 数据集卡片标明 CC-BY-4.0 |
+| `sciagentarena` | 无 | 10 × 0.20 = 2.00 | 未核实 |
+| `sci-agent-exam` | 无 | 40 × 0.02 = 0.80 | 未核实 |
+| `browsecomp-plus` | 服务 `retriever` | 15 × 0.30 = 4.50 | 未核实 |
+| `longmemeval-s` | 无 | 15 × 0.20 = 3.00 | 维护者标明 MIT |
+| `locomo` | 无 | 20 × 0.10 = 2.00 | CC BY-NC 4.0（仅限非商业） |
+| `memoprobench` | 无 | 15 × 0.15 = 2.25 | 未核实 |
+| `livecodebench` | 镜像（python3） | 20 × 0.10 = 2.00 | 代码为 MIT；题目文本不可再分发 |
+| `verilogeval` | 镜像（Verilog 模拟器） | 30 × 0.05 = 1.50 | 代码为 MIT |
+
+许可是维护者声明、在编写加载器时记录的内容；没有一项对照发布版核实过，所以所有者在第一次下载前逐项确认，并把不可再分发的数据留在仓库之外。
+
+所有者用挂载了环境插件和 bench 插件及上述配置的宿主启动付费基线：先 `ctx.bench.estimate({ suite })`，再 `ctx.bench.run({ suite })`，运行 `complete` 后执行 `ctx.bench.setBaseline(run.id)`。先从 `sci-agent-exam`（0.80 美元）开始，一次只跑一个套件，并把 `costCapUsd` 保持在账本允许的月度上限份额内；估算超过剩余上限时 `run` 会拒绝。本包自己不运行任何基线。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
@@ -191,6 +240,8 @@ const exported = serializeNegativeTraces(report.negativeTraces)
 | [`src/settings.ts`](src/settings.ts) | 解析为服务设置的配置 |
 | [`src/pack.ts`](src/pack.ts) | 领域包评测清单、阈值和 `evaluatePack` |
 | [`src/suites/`](src/suites/) | 主动性评测：场景文件、评分器、策略运行和数据集加载器 |
+| [`src/suite-options.ts`](src/suite-options.ts) | `suiteOptions` 模式、套件需求和套件工厂类型 |
+| [`src/suites/benchmark-suite.ts`](src/suites/benchmark-suite.ts) | 基准套件模块共用的固定数据集加载器、评分器和工厂 |
 | [`src/traces/`](src/traces/) | 轨迹评分器、细则评分器、负样本轨迹导出与运行报告 |
 
 </details>
@@ -231,7 +282,7 @@ const exported = serializeNegativeTraces(report.negativeTraces)
 - **`notify` 的结果不含通知 id。** `interruption` 评分器按标题、正文和最接近的决定时间把一次送达匹配到已存储记录，因此几乎同一时刻决定的两条相同消息可能共用一个评价。
 - **评审是一次完整的 Agent 运行。** 细则评分器的评审通过已注册运行器运行，因此在 `bound-session` 下评审 Agent 拥有任务环境的工具；提示要求它用一个 JSON 对象回答，回复无法读取时任务记为 `error`。
 - **负样本轨迹不被存储。** 导出的是一个值；保存它以及 Harness 学习如何使用它，由调用方负责。
-- **提供的套件很少。** 目前只有主动性套件；其他具名基准（SWE-bench Verified、OSWorld-Verified 等）将在后续工作中以子路径套件模块的形式到来。
+- **依赖数据集的套件只是加载器，不含数据。** 十七个基准套件读取所有者制作的规范化副本；转换工具、镜像、GPU 和托管服务（WebArena 站点、tau-bench 用户模拟器、BrowseComp-Plus 检索器）由所有者提供，目前尚未运行任何基线，记录的许可也未核实。
 - **数据集的行是规范化导出。** ProAgentBench 和 Pi-Bench 加载器读取由各自发布版本派生的 JSONL；转换器未随附，加载器在没有任一发布版本副本的情况下编写。
 - **内部集由一人标注。** 66 个场景的标签和信号只有一位作者，因此度量的是与该判断的一致程度，而不是与评审小组的一致程度。
 - **任务顺序执行。** 一次运行内同一时间只运行一个任务；两次运行可以重叠，各自只在启动时和任务之间检查上限。

@@ -1224,7 +1224,7 @@ export interface Config {
 
 - `inject`: `storageDomain` · `environments`
 - `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts) · [`FeedbackVerdict`](subsystems/intervention.zh.md#feedback)
-- `source`: [`packages/experimental/bench/src/index.ts:61`](../packages/experimental/bench/src/index.ts)
+- `source`: [`packages/experimental/bench/src/index.ts:63`](../packages/experimental/bench/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-bench`. */
@@ -1247,6 +1247,9 @@ export interface Config {
   suites: string[]
   /** Absolute Host directory of a locally provided dataset copy, by id of a suite in `suites`; the suite's loader reads it. */
   datasets: Record<string, string>
+  /** Options by suite id for dataset-backed suites: pin, subset size, image, GPU, hosted services; each id must name a loaded
+   * factory suite. */
+  suiteOptions: Record<string, SuiteOptions>
   /** `bound-session` runs each task's Agent on the Host bound to the task environment; `external` expects a registered runner. */
   runner: 'bound-session' | 'external'
   /** Agent preset of the Host's `agentPresets` registry that task Agents mount; absent uses its default. */
@@ -1261,6 +1264,26 @@ export interface Config {
   execGraceSeconds: number
   /** Thresholds of the trace graders that `ctx.bench.traceReport` applies. */
   traces: TraceConfig
+}
+
+/** Options the owner sets for one dataset-backed suite in `suiteOptions.<suite id>`. */
+export interface SuiteOptions {
+  /** Most tasks one run loads; absent uses the suite's default subset size. */
+  subsetSize: number | undefined
+  /** Upper-bound cost of one task in USD; absent uses the suite's default. */
+  costPerTaskUsd: number | undefined
+  /** Release or commit of the dataset the local copy was made from; part of the suite version. */
+  revision: string | undefined
+  /** Lowercase hexadecimal SHA-256 of the dataset's normalized file; the loader refuses a file that differs. */
+  sha256: string | undefined
+  /** Digest-pinned image the suite's tasks start from; required by suites that declare an `image` requirement. */
+  image: string | undefined
+  /** Seconds one grading command may run in the task environment; absent uses 600. */
+  checkTimeoutSeconds: number
+  /** Confirms that the environment provider offers a GPU; required by suites that declare a `gpu` requirement. */
+  gpu: boolean
+  /** Base URL of each hosted service by requirement name; required by suites that declare a `service` requirement. */
+  endpoints: Record<string, string>
 }
 
 /** Thresholds the deterministic graders compare a Session against. */
@@ -2045,11 +2068,11 @@ export interface Config {
   inputBackend?: 'xdotool' | 'ydotool' | undefined
   /** Milliseconds without a desktop operation after which the display stack stops; the next operation starts it again. */
   idleStopMs: number
-  /** Milliseconds the display stack may take to accept its first command. */
+  /** Milliseconds for the display, window manager, and provider-owned VNC server to become ready. */
   startTimeoutMs: number
   /** Milliseconds between readiness probes. */
   pollIntervalMs: number
-  /** Milliseconds a process may take to exit after termination before it is abandoned. */
+  /** Milliseconds allowed to confirm process exit after requesting termination. */
   stopGraceMs: number
   /** Milliseconds one command (capture, input, accessibility read) may run. */
   commandTimeoutMs: number
@@ -2978,7 +3001,7 @@ export interface Config {
   environment: string
   /** Provider id that the `media` config selects. */
   providerId: string
-  /** Host name or address of the server as seen from inside the environment. */
+  /** Numeric loopback address of the server inside the environment. */
   host: string
   /** TCP port of the server inside the environment. */
   port: number
@@ -2994,7 +3017,7 @@ export interface Config {
   pollIntervalMs: number
   /** Milliseconds one HTTP request may take. */
   requestTimeoutMs: number
-  /** Milliseconds a job may take from submission to its last output before it is cancelled. */
+  /** Milliseconds a job may take from submission to its last output, excluding cancellation cleanup. */
   jobTimeoutMs: number
   /** Largest HTTP response body accepted from the server, in bytes. */
   maxOutputBytes: number
