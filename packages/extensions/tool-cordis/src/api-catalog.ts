@@ -4225,6 +4225,71 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'literature',
+    summary: 'The `ctx.literature` service.',
+    description: 'The `ctx.literature` service.',
+    methods: [
+      {
+        signature: 'addWatch(request: WatchRequest): Promise<WatchRecord>',
+        description: 'Add a watch, or return the stored one with the same content.',
+        parameters: [{ name: 'request', description: 'resident, optional campaign, and what to poll.' }],
+        returns: 'the stored watch.',
+        throws: ['{LiteratureError} `LITERATURE_INPUT_INVALID` for a malformed spec or a resident over the watch limit.'],
+      },
+      {
+        signature: 'removeWatch(resident: ResidentId, id: LiteratureWatchId): Promise<void>',
+        description: 'Remove a watch; papers it found stay.',
+        parameters: [{ name: 'resident', description: 'owning resident.' }, { name: 'id', description: 'watch id.' }],
+        returns: 'after the watch is gone.',
+        throws: ['{LiteratureError} `LITERATURE_WATCH_NOT_FOUND` when no such watch exists.'],
+      },
+      {
+        signature: 'watches(resident: ResidentId): readonly WatchRecord[]',
+        description: 'List a resident\'s watches.',
+        parameters: [{ name: 'resident', description: 'owning resident.' }],
+        returns: 'the watches ordered by creation time.',
+      },
+      {
+        signature: 'poll(resident: ResidentId, signal?: AbortSignal): Promise<PollReport>',
+        description: 'Poll the due watches, score new papers, notify above the threshold, keep the rest for the digest, and index notified papers. A failing watch or paper is reported in the result and never hides the others.',
+        parameters: [{ name: 'resident', description: 'resident to poll for.' }, { name: 'signal', description: 'aborts the poll.' }],
+        returns: 'what the poll did.',
+        throws: ['{LiteratureError} `LITERATURE_CLOSED` after disposal.'],
+      },
+      {
+        signature: 'digest(resident: ResidentId): readonly PaperRecord[]',
+        description: 'List the papers waiting for a digest, best first.',
+        parameters: [{ name: 'resident', description: 'owning resident.' }],
+        returns: 'papers with triage `digest`, ordered by score then recency.',
+      },
+      {
+        signature: 'takeDigest(resident: ResidentId): Promise<readonly PaperRecord[]>',
+        description: 'Hand out the best waiting papers and mark them `digested`.',
+        parameters: [{ name: 'resident', description: 'owning resident.' }],
+        returns: 'the handed-out papers, best first; empty when fewer than `digestMinPapers` wait or the digest interval has not passed.',
+      },
+      {
+        signature: 'papers(resident: ResidentId, filter?: PaperFilter): readonly PaperRecord[]',
+        description: 'List stored papers.',
+        parameters: [{ name: 'resident', description: 'owning resident.' }, { name: 'filter', description: 'triage state and limit.' }],
+        returns: 'papers, newest first.',
+      },
+      {
+        signature: 'index(resident: ResidentId, key: PaperKey): Promise<IndexState>',
+        description: 'Extract one paper, write its Space database row, and record its located claims in the evidence ledger. Indexing a paper again updates nothing and returns the stored result.',
+        parameters: [{ name: 'resident', description: 'owning resident.' }, { name: 'key', description: 'paper key.' }],
+        returns: 'the stored index state.',
+        throws: ['{LiteratureError} `LITERATURE_PAPER_NOT_FOUND`, `LITERATURE_NO_FULL_TEXT`, `LITERATURE_CLAIM_ORIGIN_UNAVAILABLE`, or `LITERATURE_DATABASE_FAILED`.'],
+      },
+      {
+        signature: 'registerCampaigns(source: CampaignInterestSource): () => void',
+        description: 'Add a source of active campaigns. An effect: pass the disposer to `ctx.effect`.',
+        parameters: [{ name: 'source', description: 'the campaign source.' }],
+        returns: 'a disposer that removes the source.',
+      },
+    ],
+  },
+  {
     key: 'llm',
     summary: 'The abstract `llm` service: an adapter registry plus a streaming model-call API, interceptable via the `llm/stream` waterfall.',
     description: 'The abstract `llm` service: an adapter registry plus a streaming model-call API, interceptable via the `llm/stream` waterfall.',
@@ -14456,6 +14521,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CalendarEvent extends EventInput {\n    readonly id: string;\n    readonly organizer: string;\n    readonly response: string;\n}',
   },
   {
+    name: 'CampaignInterest',
+    declaration: 'export interface CampaignInterest {\n    readonly id: CampaignRef;\n    readonly title: string;\n    readonly keywords: readonly string[];\n}',
+  },
+  {
+    name: 'CampaignInterestSource',
+    declaration: 'export interface CampaignInterestSource {\n    readonly name: string;\n    active(resident: ResidentId): readonly CampaignInterest[] | Promise<readonly CampaignInterest[]>;\n}',
+  },
+  {
+    name: 'CampaignRef',
+    declaration: 'export type CampaignRef = Branded<\'CampaignRef\'>;',
+  },
+  {
     name: 'CantiluneArguments',
     declaration: 'export type CantiluneArguments<K extends CantiluneOperation> = InferArgs<(typeof parameters)[K]>;',
   },
@@ -15350,10 +15427,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DataBacklink',
     declaration: 'export interface DataBacklink {\n    readonly linkId: string;\n    readonly source: DataReference;\n    readonly target: DataReference;\n    readonly purpose: string;\n}',
-  },
-  {
-    name: 'DatabaseRecord',
-    declaration: 'export type DatabaseRecord = z.infer<typeof databaseRecord>;',
   },
   {
     name: 'DataCapabilities',
@@ -16284,6 +16357,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ExtractionId = Branded<\'ExtractionId\'>;',
   },
   {
+    name: 'ExtractionRoute',
+    declaration: 'export type ExtractionRoute = \'arxiv-source\' | \'unpaywall\' | \'europe-pmc\' | \'zotero\';',
+  },
+  {
     name: 'FactId',
     declaration: 'export type FactId = Branded<\'FactId\'>;',
   },
@@ -16908,6 +16985,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type IndexInjectionPlacement = \'head\' | \'body\';',
   },
   {
+    name: 'IndexState',
+    declaration: 'export type IndexState = {\n    readonly state: \'indexed\';\n    readonly rowId: string;\n    readonly route: ExtractionRoute;\n    readonly claims: readonly ClaimId[];\n    readonly at: number;\n} | {\n    readonly state: \'failed\';\n    readonly code: string;\n    readonly at: number;\n};',
+  },
+  {
     name: 'InferArgs',
     declaration: 'export type InferArgs<S> = InferProperties<S, [\n]>;',
   },
@@ -17310,6 +17391,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ListAllowancesRequest',
     declaration: 'export interface ListAllowancesRequest {\n    readonly residentId?: string | undefined;\n    readonly includeEnded?: boolean | undefined;\n}',
+  },
+  {
+    name: 'LiteratureWatchId',
+    declaration: 'export type LiteratureWatchId = Branded<\'LiteratureWatchId\'>;',
   },
   {
     name: 'LizhiNativeConnection',
@@ -18444,6 +18529,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PaneOpenResult {\n    id: string;\n    isPlaced: boolean;\n    reason?: string;\n}',
   },
   {
+    name: 'PaperFilter',
+    declaration: 'export interface PaperFilter {\n    readonly triage?: TriageState | undefined;\n    readonly limit?: number | undefined;\n}',
+  },
+  {
+    name: 'PaperKey',
+    declaration: 'export type PaperKey = Branded<\'PaperKey\'>;',
+  },
+  {
+    name: 'PaperRecord',
+    declaration: 'export interface PaperRecord {\n    readonly key: PaperKey;\n    readonly resident: ResidentId;\n    readonly watch: LiteratureWatchId;\n    readonly candidate: Candidate;\n    readonly score: number;\n    readonly matches: readonly string[];\n    readonly takeaway: string;\n    readonly triage: TriageState;\n    readonly firstSeenAt: number;\n    readonly notification?: {\n        readonly id: NotificationId;\n        readonly outcome: NotificationOutcome;\n    } | undefined;\n    readonly digestedAt?: number | undefined;\n    readonly index?: IndexState | undefined;\n}',
+  },
+  {
     name: 'ParsedFeedItem',
     declaration: 'export interface ParsedFeedItem {\n    id: string;\n    title: string;\n    url?: string;\n    publishedAt?: string;\n    summary?: string;\n    mediaType?: FeedMediaType;\n    author?: string;\n    sourceName?: string;\n    sourceIcon?: string;\n    coverUrl?: string;\n    images?: string[];\n    videoUrl?: string;\n    durationSeconds?: number;\n    durationText?: string;\n    excerpt?: string;\n    bodyText?: string;\n    bodyMarkdown?: string;\n    tags?: string[];\n    ref?: FeedItemRef;\n    content?: FeedItemBody;\n}',
   },
@@ -18606,6 +18703,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PluginUpdateReview',
     declaration: 'export type PluginUpdateReview = {\n    readonly status: \'reviewed\';\n    readonly name: string;\n    readonly installed: {\n        readonly version?: string;\n        readonly permissions?: DshPermissionsManifest;\n    };\n    readonly target: {\n        readonly version?: string;\n        readonly permissions?: DshPermissionsManifest;\n    };\n    readonly diff: PermissionsDiff;\n    readonly problems: readonly string[];\n} | {\n    readonly status: \'refused\';\n    readonly reason: string;\n    readonly problem?: PluginInspectProblem;\n};',
+  },
+  {
+    name: 'PollReport',
+    declaration: 'export interface PollReport {\n    readonly polled: number;\n    readonly fresh: number;\n    readonly notified: number;\n    readonly digest: number;\n    readonly indexed: number;\n    readonly failures: readonly {\n        readonly watch: LiteratureWatchId;\n        readonly code: string;\n    }[];\n    readonly paperFailures: readonly {\n        readonly paper: PaperKey;\n        readonly stage: \'notify\' | \'index\';\n        readonly code: string;\n    }[];\n}',
   },
   {
     name: 'PostedChat',
@@ -22476,6 +22577,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type TriageHandler = (candidates: readonly TriageCandidate[]) => Promise<readonly TriageDecision[]>;',
   },
   {
+    name: 'TriageState',
+    declaration: 'export type TriageState = \'notified\' | \'digest\' | \'digested\' | \'ignored\';',
+  },
+  {
     name: 'TriggerEventId',
     declaration: 'export type TriggerEventId = Branded<\'TriggerEventId\'>;',
   },
@@ -22906,6 +23011,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WatchdogRemediationAction',
     declaration: 'export type WatchdogRemediationAction = (typeof WATCHDOG_REMEDIATION_ACTIONS)[number];',
+  },
+  {
+    name: 'WatchFailure',
+    declaration: 'export interface WatchFailure {\n    readonly code: string;\n    readonly at: number;\n}',
+  },
+  {
+    name: 'WatchRecord',
+    declaration: 'export interface WatchRecord {\n    readonly id: LiteratureWatchId;\n    readonly resident: ResidentId;\n    readonly campaign?: CampaignRef | undefined;\n    readonly spec: WatchSpec;\n    readonly createdAt: number;\n    readonly lastPolledAt?: number | undefined;\n    readonly lastFailure?: WatchFailure | undefined;\n}',
+  },
+  {
+    name: 'WatchRequest',
+    declaration: 'export interface WatchRequest {\n    readonly resident: ResidentId;\n    readonly campaign?: CampaignRef | undefined;\n    readonly spec: WatchSpec;\n}',
+  },
+  {
+    name: 'WatchSpec',
+    declaration: 'export type WatchSpec = {\n    readonly kind: \'arxiv\';\n    readonly categories: readonly string[];\n    readonly query?: string | undefined;\n} | {\n    readonly kind: \'openreview\';\n    readonly venueId: string;\n} | {\n    readonly kind: \'author\';\n    readonly authorId: string;\n} | {\n    readonly kind: \'citations\';\n    readonly paperId: string;\n} | {\n    readonly kind: \'daily-papers\';\n} | {\n    readonly kind: \'feed\';\n    readonly source: string;\n    readonly flow: string;\n    readonly resource?: string | undefined;\n};',
   },
   {
     name: 'WebBootBatch',

@@ -275,6 +275,7 @@ flowchart LR
   svc_evidenceRerunner["ctx.evidenceRerunner<br/>Experiment run rerunner"]
   pkg_scholar["scholar"]
   svc_scholar["ctx.scholar<br/>Scholar service"]
+  svc_literature["ctx.literature<br/>Literature funnel"]
   pkg_heartbeat["heartbeat"]
   svc_heartbeat["ctx.heartbeat<br/>Resident heartbeat"]
   pkg_user_model["user-model"]
@@ -625,6 +626,7 @@ flowchart LR
   pkg_sandbox_windows_acl --> svc_skills
   pkg_schedule --> svc_schedule
   pkg_schedule --> svc_scheduleDispatch
+  pkg_scholar --> svc_literature
   pkg_scholar --> svc_scholar
   pkg_session --> svc_sessions
   pkg_session_log_cantilune --> svc_cantiluneLlmApiExtensions
@@ -1000,6 +1002,7 @@ flowchart LR
 | `ctx.claimReports` | `seam` | [`tool-present`](../packages/deliverables/tool-present) | [`experimental-evidence`](../packages/experimental/evidence) | [`tool-present`](../packages/deliverables/tool-present) | - | Describes evidence-ledger claims with their status and source locators so present can show them next to the delivered files. |
 | `ctx.evidenceRerunner` | `seam` | `evidence` | - | [`experimental-evidence`](../packages/experimental/evidence) | - | Reruns an experiment-run source in a branch environment and reports the metrics hash; evidence_verify fails closed when no provider is mounted. |
 | `ctx.scholar` | `core` | `scholar` | - | - | - | Owns per-source polite-pool request spacing and backoff, the scholar_cache response cache, ten source adapters, and the MCP stdio server. |
+| `ctx.literature` | `core` | `scholar` | - | - | - | Owns per-resident watches, scoring against campaigns and interests, notification and digest triage, full-text extraction, the Space literature database rows, and located evidence claims. |
 | `ctx.heartbeat` | `core` | `heartbeat` | - | - | - | Owns per-resident ticks with light context, silent acknowledgement, busy deferral, five agenda classes and the idle budget, and the heartbeat tick log. |
 | `ctx.userModel` | `core` | `user-model` | - | - | - | Owns the owner preferences, confirmable inferred routines and interruption boundaries kept in memory, the boundary query, and the logged personalization context. |
 | `ctx.intervention` | `core` | `intervention` | - | - | - | Owns the notify tool, the deliver, digest or drop decision with its cost terms and daily budget, per-resident and per-class thresholds, and the intervention_feedback log. |

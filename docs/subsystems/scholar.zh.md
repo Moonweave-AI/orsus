@@ -2,7 +2,7 @@
 
 [English](scholar.md) | 中文
 
-学术子系统（`ctx.scholar`，由 [`@moonweaveai/dsh-experimental-scholar`](../../packages/experimental/scholar/README.zh.md) 提供）是十个学术元数据来源的礼貌池客户端，带按来源的速率限制和持久响应缓存。它为每个来源返回同一种规范化记录，并为 as-of 战役应用发表日期截止。同样的操作也由 `lib/mcp-server.js` 通过 MCP stdio 提供，供不含 Host 服务的环境使用。第二个插件 `@moonweaveai/dsh-experimental-scholar/zotero` 提供 `ctx.zotero`：以增量同步读取一个 Zotero 文库，写入则需要批准。该服务背后的决策记录在[研究引擎 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.zh.md)中。
+学术子系统（`ctx.scholar`，由 [`@moonweaveai/dsh-experimental-scholar`](../../packages/experimental/scholar/README.zh.md) 提供）是十个学术元数据来源的礼貌池客户端，带按来源的速率限制和持久响应缓存。它为每个来源返回同一种规范化记录，并为 as-of 战役应用发表日期截止。同样的操作也由 `lib/mcp-server.js` 通过 MCP stdio 提供，供不含 Host 服务的环境使用。第二个插件 `@moonweaveai/dsh-experimental-scholar/zotero` 提供 `ctx.zotero`：以增量同步读取一个 Zotero 文库，写入则需要批准。第三个插件 `@moonweaveai/dsh-experimental-scholar/literature` 提供 `ctx.literature`：[文献漏斗](#literature-funnel)，它把驻留者监视的论文排序为通知、摘要、Space 数据库行和带定位的证据论断。该服务背后的决策记录在[研究引擎 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.zh.md)中。
 
 <a id="sources-and-operations"></a>
 ## 来源与操作
@@ -68,6 +68,25 @@
 
 Zotero 失败抛出 `ZoteroError`，码为 `ZOTERO_INPUT_INVALID`、`ZOTERO_APPROVAL_REQUIRED`、`ZOTERO_CREDENTIAL_MISSING`、`ZOTERO_FORBIDDEN`、`ZOTERO_NOT_FOUND`、`ZOTERO_CONFLICT`、`ZOTERO_WRITE_REJECTED`、`ZOTERO_RATE_LIMITED`、`ZOTERO_HTTP_ERROR`、`ZOTERO_RESPONSE_INVALID`、`ZOTERO_TOO_LARGE`、`ZOTERO_TRANSPORT_FAILED`、`ZOTERO_ABORTED` 或 `ZOTERO_CLOSED`。消息指明状态与凭据引用，从不携带 URL 或 API 密钥。`ZOTERO_WRITE_REJECTED` 引用 Zotero 给出的原因的前 200 个字符，其中可能回显文库内容。
 
+<a id="literature-funnel"></a>
+## 文献漏斗
+
+`ctx.literature` 由可选的 `@moonweaveai/dsh-experimental-scholar/literature` 插件（`scholar-literature`）提供。它把被监视的来源变成驻留者的排序阅读清单：轮询各监视，用驻留者的活跃战役和用户模型兴趣为每篇未见论文打分，对达到 `notifyThreshold` 的论文附一段话要点通知所有者，把其余论文排入摘要，读取已通知论文的全文，向 Space 数据库每篇论文写一行，并在证据账本中记录带定位的论断。它需要 `storageDomain`、`scholar`、`evidence`、`intervention`、`userModel`、`workspaceDomain`、`heartbeat`、`web` 和 `residents`；`zotero` 已挂载时使用。
+
+一个监视属于一个驻留者，可选地指明一个战役，并带六种规格之一：`arxiv`（分类和可选查询）、`openreview`（会场 id）、`author`（Semantic Scholar 作者 id）、`citations`（Semantic Scholar 论文 id）、`daily-papers`（Hugging Face 每日论文）或 `feed`（feed-collector 的来源、流和可选资源，仅当所有者持有已启用的订阅时读取）。同一驻留者和战役下相同的规格共用一个 id。监视来自 `addWatch` 或 `watches` Config 列表，每个驻留者至多 `maxWatchesPerResident` 个，存放在 `literature_watch` 存储域（表 `watches`、`papers`、`databases` 和 `digests`）。
+
+插件在心跳 `check` 类注册一个议程提供者，它轮询并列出失败的来源和论文，在 `learn` 类注册另一个，它同时发放摘要。一个监视每 `pollIntervalMinutes` 至多轮询一次，从上次轮询或上次失败起算，同一驻留者的并发调用共用一次轮询。一次轮询至多保留 `maxPapersPerPoll` 篇未见论文；见过的论文不会再次打分。失败的来源把带类型的码记录在监视上并出现为议程项，其他来源继续。此处提到的每个 Config 字段，以及漏斗新增的每个端点、大小上限和超时（`europePmcFullTextUrl`、`fetchTimeoutMs`、`maxFullTextChars`、`maxArchiveEntries`），都在加载时校验。错误的值、未知的键或相互矛盾的摘要上限会在加载时失败。
+
+打分用 noisy-OR 把两类词项合成 `[0, 1]` 内的分数：每个活跃战役的标题和关键词（由 `registerCampaigns` 添加的来源列出，权重 `campaignWeight`），以及键以 `interestKeyPrefix` 开头的用户模型偏好（权重 `interestWeight`）。达到 `notifyThreshold` 的论文发给 intervention 服务并面向所有者，每次轮询至多 `maxNotifiesPerPoll` 篇，附标题、至多 `takeawayChars` 个字符且说明匹配原因的要点，以及配置的 `notifyUrgency` 和 `notifyConfidence`。低于阈值且达到 `digestMinScore` 的论文排入摘要；低于 `digestMinScore` 的论文记为已见并忽略。被拒绝的通知记为 `notify` 论文失败，论文并入摘要。当至少有 `digestMinPapers` 篇等待且距上次摘要已过 `digestIntervalHours` 时，`takeDigest` 按分数从高到低返回至多 `digestMaxPapers` 篇排队论文，并在一个事务中把它们标为已发放。
+
+启用 `indexNotified` 时，一次轮询读取至多 `maxIndexPerPoll` 篇已通知论文的全文。`extractionOrder` 中的路线按序尝试，第一个产出文本的获胜：`arxiv-source`（TeX 源码归档，公式和图注因此精确）、`unpaywall`（开放获取 PDF）、`europe-pmc`（经 `ctx.web` 取得的 JATS 全文）和 `zotero`（论文所在文库条目的 PDF 附件）。不适用于该论文的路线被跳过；全部路线失败时，索引以 `LITERATURE_NO_FULL_TEXT` 失败，消息列出各路线的码。PDF 路线需要传给 `createLiteraturePlugin` 的 `PdfExtractor`；没有它们时以 `LITERATURE_EXTRACTOR_UNAVAILABLE` 失败。
+
+确定性的分析器读取提取出的文本并填写数据库字段，不调用模型。数据库在首次使用时创建于 `spaceId` 指定的 Space，标题为 `databaseTitle`，列为 Paper、Problem、Core idea、Key equations、Datasets、Baselines、Headline numbers、Limitations、Code、Figures and tables、Link、Full text from 和 Relevance；同一论文之后再索引会更新其行。每条带定位的论断经 `ctx.evidence` 成为一条证据论断，来源的定位名指明页、章节、图或表。论断引用驻留者最近活跃的打开线程所在的 Session，事件序号为 0，除非宿主传入其他来源；驻留者没有打开的线程时，索引以 `LITERATURE_CLAIM_ORIGIN_UNAVAILABLE` 失败。论断以 `claimConfidence` 的置信度存为未验证。
+
+漏斗不新增工具。驻留者通过 intervention 服务看到通知，摘要则作为心跳 tick 中的议程项出现，每项一行，至多 400 个字符：`literature-digest: 1. <title> (relevance <score>): <takeaway> [literature-paper:<key>]`。标题、摘要和要点来自公开来源，仍是不受信任的数据。
+
+文献失败抛出 `LiteratureError`，码为 `LITERATURE_INPUT_INVALID`、`LITERATURE_WATCH_NOT_FOUND`、`LITERATURE_PAPER_NOT_FOUND`、`LITERATURE_SOURCE_FAILED`、`LITERATURE_CAMPAIGN_INACTIVE`、`LITERATURE_NO_FULL_TEXT`、`LITERATURE_EXTRACTOR_UNAVAILABLE`、`LITERATURE_ARCHIVE_INVALID`、`LITERATURE_FETCH_FAILED`、`LITERATURE_CLAIM_ORIGIN_UNAVAILABLE`、`LITERATURE_DATABASE_FAILED`、`LITERATURE_NOTIFY_FAILED` 或 `LITERATURE_CLOSED`。消息从不携带 URL、凭据或 Host 路径。
+
 ## 错误码
 
 失败抛出 `ScholarError`（`HarnessError` 的子类），码为 `SCHOLAR_INPUT_INVALID`、`SCHOLAR_SOURCE_DISABLED`、`SCHOLAR_OPERATION_UNSUPPORTED`、`SCHOLAR_NOT_FOUND`、`SCHOLAR_RATE_LIMITED`、`SCHOLAR_HTTP_ERROR`、`SCHOLAR_RESPONSE_INVALID`、`SCHOLAR_TOO_LARGE`、`SCHOLAR_TRANSPORT_FAILED`、`SCHOLAR_CACHE_FAILED`、`SCHOLAR_ABORTED` 或 `SCHOLAR_CLOSED`。消息只写来源和状态，不含 URL、查询文本、联系邮箱和 Host 路径。
@@ -79,6 +98,92 @@ Zotero 失败抛出 `ZoteroError`，码为 `ZOTERO_INPUT_INVALID`、`ZOTERO_APPR
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxliterature--literatureservice"></a>
+
+### `ctx.literature` — `LiteratureService`
+
+The `ctx.literature` service.
+
+```ts cordis-catalog
+/**
+ * Add a watch, or return the stored one with the same content.
+ * @param request - resident, optional campaign, and what to poll.
+ * @returns the stored watch.
+ * @throws {LiteratureError} `LITERATURE_INPUT_INVALID` for a malformed spec or a resident over the watch limit.
+ */
+addWatch(request: WatchRequest): Promise<WatchRecord>
+
+/**
+ * Remove a watch; papers it found stay.
+ * @param resident - owning resident.
+ * @param id - watch id.
+ * @returns after the watch is gone.
+ * @throws {LiteratureError} `LITERATURE_WATCH_NOT_FOUND` when no such watch exists.
+ */
+removeWatch(resident: ResidentId, id: LiteratureWatchId): Promise<void>
+
+/**
+ * List a resident's watches.
+ * @param resident - owning resident.
+ * @returns the watches ordered by creation time.
+ */
+watches(resident: ResidentId): readonly WatchRecord[]
+
+/**
+ * Poll the due watches, score new papers, notify above the threshold, keep the rest for the digest, and index notified papers.
+ * A failing watch or paper is reported in the result and never hides the others.
+ * @param resident - resident to poll for.
+ * @param signal - aborts the poll.
+ * @returns what the poll did.
+ * @throws {LiteratureError} `LITERATURE_CLOSED` after disposal.
+ */
+poll(resident: ResidentId, signal?: AbortSignal): Promise<PollReport>
+
+/**
+ * List the papers waiting for a digest, best first.
+ * @param resident - owning resident.
+ * @returns papers with triage `digest`, ordered by score then recency.
+ */
+digest(resident: ResidentId): readonly PaperRecord[]
+
+/**
+ * Hand out the best waiting papers and mark them `digested`.
+ * @param resident - owning resident.
+ * @returns the handed-out papers, best first; empty when fewer than `digestMinPapers` wait or the digest interval has not passed.
+ */
+takeDigest(resident: ResidentId): Promise<readonly PaperRecord[]>
+
+/**
+ * List stored papers.
+ * @param resident - owning resident.
+ * @param filter - triage state and limit.
+ * @returns papers, newest first.
+ */
+papers(resident: ResidentId, filter?: PaperFilter): readonly PaperRecord[]
+
+/**
+ * Extract one paper, write its Space database row, and record its located claims in the evidence ledger.
+ * Indexing a paper again updates nothing and returns the stored result.
+ * @param resident - owning resident.
+ * @param key - paper key.
+ * @returns the stored index state.
+ * @throws {LiteratureError} `LITERATURE_PAPER_NOT_FOUND`, `LITERATURE_NO_FULL_TEXT`,
+ * `LITERATURE_CLAIM_ORIGIN_UNAVAILABLE`, or `LITERATURE_DATABASE_FAILED`.
+ */
+index(resident: ResidentId, key: PaperKey): Promise<IndexState>
+
+/**
+ * Add a source of active campaigns. An effect: pass the disposer to `ctx.effect`.
+ * @param source - the campaign source.
+ * @returns a disposer that removes the source.
+ */
+registerCampaigns(source: CampaignInterestSource): () => void
+```
+
+Types: [CampaignInterestSource](scholar.zh.md#literature-funnel) · [IndexState](scholar.zh.md#literature-funnel) · [LiteratureWatchId](scholar.zh.md#literature-funnel) · [PaperFilter](scholar.zh.md#literature-funnel) · [PaperKey](scholar.zh.md#literature-funnel) · [PaperRecord](scholar.zh.md#literature-funnel) · [PollReport](scholar.zh.md#literature-funnel) · [ResidentId](resident.zh.md) · [WatchRecord](scholar.zh.md#literature-funnel) · [WatchRequest](scholar.zh.md#literature-funnel)
+
+Source: [`packages/experimental/scholar/src/literature/types.ts`](../../packages/experimental/scholar/src/literature/types.ts)
 
 <a id="ctxscholar--scholarservice"></a>
 

@@ -95,31 +95,7 @@
     "@moonweaveai/dsh-experimental-autonomy": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-duty": {
-      "optional": true
-    },
-    "@moonweaveai/dsh-experimental-evidence": {
-      "optional": true
-    },
-    "@moonweaveai/dsh-experimental-heartbeat": {
-      "optional": true
-    },
-    "@moonweaveai/dsh-experimental-intervention": {
-      "optional": true
-    },
-    "@moonweaveai/dsh-experimental-resident": {
-      "optional": true
-    },
-    "@moonweaveai/dsh-experimental-user-model": {
-      "optional": true
-    },
-    "@moonweaveai/dsh-experimental-workspace-domain": {
-      "optional": true
-    },
     "@moonweaveai/dsh-user-approval": {
-      "optional": true
-    },
-    "@moonweaveai/dsh-web": {
       "optional": true
     }
   }

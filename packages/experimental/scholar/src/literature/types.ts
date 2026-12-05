@@ -300,7 +300,7 @@ export interface CampaignInterestSource {
 }
 
 /** Names the Session whose log the funnel's claims cite. */
-export interface ProvenanceSource {
+export interface ClaimOriginSource {
   /**
    * Find the Session and event sequence that produced a resident's claims.
    * @param resident - resident that owns the funnel run.
@@ -393,7 +393,7 @@ export interface LiteratureService {
    * @param key - paper key.
    * @returns the stored index state.
    * @throws {LiteratureError} `LITERATURE_PAPER_NOT_FOUND`, `LITERATURE_NO_FULL_TEXT`,
- * `LITERATURE_PROVENANCE_UNAVAILABLE`, or `LITERATURE_DATABASE_FAILED`.
+ * `LITERATURE_CLAIM_ORIGIN_UNAVAILABLE`, or `LITERATURE_DATABASE_FAILED`.
    */
   index(resident: ResidentId, key: PaperKey): Promise<IndexState>
   /**

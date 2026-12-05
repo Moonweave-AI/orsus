@@ -957,6 +957,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns per-source polite-pool request spacing and backoff, the scholar_cache response cache, ten source adapters, and the MCP stdio server.',
   },
   {
+    key: 'literature',
+    pkg: 'scholar',
+    title: 'Literature funnel',
+    mode: 'core',
+    note: 'Owns per-resident watches, scoring against campaigns and interests, notification and digest triage, full-text extraction, the Space literature database rows, and located evidence claims.',
+  },
+  {
     key: 'heartbeat',
     pkg: 'heartbeat',
     title: 'Resident heartbeat',

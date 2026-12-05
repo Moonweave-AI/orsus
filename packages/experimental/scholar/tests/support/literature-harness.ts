@@ -259,7 +259,7 @@ export interface BootFunnelOptions {
   readonly feeds?: FeedReader | undefined
   readonly pdf?: PdfExtractor | undefined
   readonly media?: MemoryStorageMedia
-  readonly provenance?: boolean
+  readonly claimOrigin?: boolean
 }
 
 /**
@@ -285,7 +285,7 @@ export async function bootFunnel(options: BootFunnelOptions = {}): Promise<Boote
     analyzer: createHeuristicAnalyzer({
       maxFieldChars: spec.maxFieldChars, maxClaims: spec.maxClaimsPerPaper, maxEquations: spec.maxEquations,
     }),
-    provenance: { origin: () => options.provenance === false ? undefined : { session: ORIGIN_SESSION, seq: 0 } },
+    claimOrigin: { origin: () => options.claimOrigin === false ? undefined : { session: ORIGIN_SESSION, seq: 0 } },
   }
   const service = new LiteratureServiceImpl(serviceOptions)
   const campaigns = options.campaigns ?? [SPARSE_CAMPAIGN]

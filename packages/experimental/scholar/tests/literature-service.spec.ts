@@ -326,11 +326,11 @@ describe('indexing', () => {
     const t = await noted()
     expect((await codeOf(t.service.index(ADA, paperKey('arxiv:9999.99999')))).code).toBe('LITERATURE_PAPER_NOT_FOUND')
     await t.dispose()
-    const lonely = await boot({ provenance: false, config: { indexNotified: false } })
+    const lonely = await boot({ claimOrigin: false, config: { indexNotified: false } })
     await lonely.service.addWatch(watchOf(ARXIV))
     await lonely.service.poll(ADA)
     const error = await codeOf(lonely.service.index(ADA, paperKey('arxiv:2412.00001')))
-    expect(error.code).toBe('LITERATURE_PROVENANCE_UNAVAILABLE')
+    expect(error.code).toBe('LITERATURE_CLAIM_ORIGIN_UNAVAILABLE')
     expect(lonely.service.papers(ADA).find(paper => paper.key === 'arxiv:2412.00001')?.index).toBeUndefined()
   })
 

@@ -1,5 +1,5 @@
 ---
-description: "Polite-pool scholarly metadata client for ten sources with per-source rate limits, backoff, a scholar_cache storage domain, ctx.scholar, an MCP stdio server, and an approval-gated Zotero Web API connector, ctx.zotero."
+description: "Polite-pool scholarly metadata client for ten sources with per-source rate limits, backoff, a scholar_cache storage domain, ctx.scholar, an MCP stdio server, an approval-gated Zotero Web API connector, ctx.zotero, and a literature funnel, ctx.literature, that ranks watched papers into notifications, a digest, database rows, and located claims."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Searches and looks up scholarly records in OpenAlex, Semantic Scholar, Crossref, arXiv, Europe PMC, PubMed, OpenReview, DBLP, Hugging Face papers, and Unpaywall through one normalized record. Each source has its own request spacing, and responses are cached in the `scholar_cache` storage domain. The same operations run as `ctx.scholar` and as an MCP stdio server that an environment can launch. Choose it when agents need citable metadata, open-access locations, or arXiv source archives without API keys. A second plugin, `@moonweaveai/dsh-experimental-scholar/zotero`, reads one Zotero library and changes it only after a person approves the exact content.
+Searches scholarly records in ten sources through one normalized record, with per-source request spacing and a `scholar_cache` storage domain. It runs as `ctx.scholar` and as an MCP stdio server that an environment can launch. Choose it when agents need citable metadata, open-access locations, or arXiv source archives without API keys. A `zotero` plugin reads one Zotero library and writes only after approval. A `literature` plugin watches sources for a resident and turns new papers into notifications, a digest, Space database rows, and located evidence claims.
 
 ## Table of Contents
 
@@ -125,6 +125,41 @@ const changes = await ctx.zotero.changes({ since: 42 })
 const next = changes.truncated ? 42 : changes.version // a truncated result continues with `cursor: changes.next`
 ```
 
+### Watching the literature
+
+Load the third plugin, `@moonweaveai/dsh-experimental-scholar/literature`, to give residents a ranked reading list. It needs `storageDomain`, `scholar`, `evidence`, `intervention`, `userModel`, `workspaceDomain`, `heartbeat`, `web`, and `residents`; `spaceId` and `owner` have no default. A resident's watches come from the `watches` list or from `ctx.literature.addWatch`.
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-scholar/literature'
+  config:
+    spaceId: research
+    owner: owner-1
+    notifyThreshold: 0.5
+    watches:
+      - resident: ada
+        kind: arxiv
+        categories: [cs.LG]
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `spaceId`, `owner` | none, required | Space that holds the literature database, and the human the notifications address. |
+| `databaseTitle` | `Literature` | Title of the Space database created on first indexing. |
+| `notifyThreshold`, `digestMinScore` | `0.5`, `0.1` | Scores that send a paper to a notification, and that keep it in the digest; a lower score is stored as seen. |
+| `campaignWeight`, `interestWeight`, `interestKeyPrefix` | `1`, `0.6`, `interest.` | Weight of a matched campaign and of a matched user-model preference, and the preference key prefix that states an interest. |
+| `notifyUrgency`, `notifyConfidence` | `0.4`, `0.7` | Values declared to the intervention service. |
+| `pollIntervalMinutes`, `maxPapersPerPoll` | `60`, `50` | Spacing between polls of one watch, and the unseen papers one poll scores. |
+| `maxNotifiesPerPoll`, `maxWatchesPerResident` | `5`, `20` | Notifications per poll, and watches per resident. |
+| `digestMinPapers`, `digestMaxPapers`, `digestIntervalHours` | `3`, `10`, `24` | Papers that must wait, papers one digest hands out, and hours between digests. |
+| `takeawayChars` | `600` | Longest takeaway. |
+| `indexNotified`, `maxIndexPerPoll` | `true`, `2` | Whether a poll reads the full text of notified papers, and how many. |
+| `extractionOrder` | `arxiv-source`, `unpaywall`, `europe-pmc`, `zotero` | Routes tried in order; any subset. |
+| `europePmcFullTextUrl` | Europe PMC `fullTextXML` template | `https` URL containing `{pmcid}`. |
+| `fetchTimeoutMs`, `maxFullTextChars`, `maxArchiveEntries` | `30000`, `4000000`, `500` | Web fetch timeout, text read per paper, and archive entries. |
+| `maxFieldChars`, `maxClaimsPerPaper`, `maxEquations`, `claimConfidence` | `400`, `8`, `6`, `0.5` | Database field length, claims and equations per paper, and the confidence stored with each claim. |
+
+A watch is `arxiv` (`categories`, `query`), `openreview` (`venueId`), `author` (`authorId`), `citations` (`paperId`), `daily-papers`, or `feed` (`feedSource`, `feedFlow`, `feedResource`), with an optional `campaign`. Campaigns and their keywords reach the funnel through `ctx.literature.registerCampaigns`. `createLiteraturePlugin({ feeds, pdf, analyzer, claimOrigin, clock })` passes the feed-collector reader, a PDF reader for the `unpaywall` and `zotero` routes, another analyzer, another claim origin, and a clock. The [subsystem page](../../../docs/subsystems/scholar.md#literature-funnel) describes scoring, digest, extraction, and claims.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -142,6 +177,7 @@ Each source has an adapter that builds URLs and parses the response with zod int
 | [`src/cache.ts`](src/cache.ts), [`src/schema.ts`](src/schema.ts) | Response cache and `scholar_cache` domain |
 | [`src/sources/`](src/sources/) | One adapter per source |
 | [`src/mcp-server.ts`](src/mcp-server.ts) | MCP stdio server |
+| [`src/literature.ts`](src/literature.ts), [`src/literature/`](src/literature/) | Literature plugin: configuration, polling, scoring, extraction, database rows, claims, agenda providers |
 
 </details>
 
@@ -150,7 +186,7 @@ Each source has an adapter that builds URLs and parses the response with zod int
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [Scholar subsystem](../../../docs/subsystems/scholar.md): sources, record fields, rate limits, cache, the Zotero connector, errors, and the generated `ctx.scholar` and `ctx.zotero` Cordis API references.
+- [Scholar subsystem](../../../docs/subsystems/scholar.md): sources, record fields, rate limits, cache, the Zotero connector, errors, and the literature funnel, and the generated `ctx.scholar`, `ctx.zotero`, and `ctx.literature` Cordis API references.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -168,6 +204,20 @@ None from the plugin. Each MCP tool adds its schema to the tool list once the se
 #### KV Cache effect
 
 The plugin appends or modifies no system prompt or prior Session messages. Adding the MCP server changes the tool list, as any MCP server does.
+
+### Literature funnel
+
+#### What the model sees
+
+The plugin registers no prompt text and no model tools. A resident sees its digest as agenda items in the heartbeat tick trigger, one line per paper: `literature-digest: 1. <title> (relevance <score>): <takeaway> [literature-paper:<key>]`, and failed sources as `literature-source-failed` or `literature-paper-failed` items. A notification reaches the owner through the intervention service with the title, the takeaway, and the paper link. Titles, abstracts, and takeaways come from public sources and are untrusted data. Claims enter the evidence ledger through `ctx.evidence`, so `evidence_*` tools show them with their page, section, figure, or table locators.
+
+#### Token effect
+
+A digest adds at most `digestMaxPapers` lines of at most 400 characters to one heartbeat tick per `digestIntervalHours`. Failed sources add one short line each per tick. Nothing is added when no digest is due and no source failed.
+
+#### KV Cache effect
+
+The plugin appends or modifies no system prompt or prior Session messages, and adds no tool, so the tool list and request prefix stay unchanged. Agenda items append to the tick trigger message of the current turn only.
 
 ### Zotero tools
 
@@ -187,6 +237,11 @@ Unchanged tool descriptions keep their request prefix. Results append after earl
 
 <a id="known-limitations-and-deferred-work"></a>
 
+- **No production PDF reader.** The `unpaywall` and `zotero` routes need a `PdfExtractor` passed to `createLiteraturePlugin`; no package ships one, and without it those routes fail with `LITERATURE_EXTRACTOR_UNAVAILABLE`. Only `arxiv-source` and `europe-pmc` read text unaided.
+- **Heuristic analysis.** The default analyzer picks sentences by wording, so fields can be empty or wrong for papers that do not follow the usual structure; another `PaperAnalyzer` can replace it.
+- **Claims cite event sequence 0.** The default claim origin names a resident thread but no event, so claims do not point to the turn that read the paper.
+- **Existing source endpoints stay fixed.** The scholar sources the funnel polls keep their fixed hosts; only the Europe PMC full-text URL is a `Config` field.
+- **Feed watches need the feed collector.** Without `feeds` passed to `createLiteraturePlugin`, a `feed` watch fails with `LITERATURE_SOURCE_FAILED`.
 - **No API keys.** Only anonymous polite-pool access is supported; sources that need a key are not reachable.
 - **Zotero is not served over MCP.** The API key must stay in the Host, so `ctx.zotero` and its tools exist only in a Host that mounts the plugin.
 - **One library per plugin entry.** Load the plugin once per library.

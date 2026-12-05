@@ -110,7 +110,7 @@ describe('literature plugin composition', () => {
     rig.scholar.archive$ = rsaArchive()
     await rig.ctx.plugin(createLiteraturePlugin({}), createLiteraturePlugin({}).Config({ ...CONFIG, indexNotified: true }))
     const items = await rig.providers.get('learn')?.collect(ADA, Date.now())
-    expect(items?.some(item => item.kind === 'literature-paper-failed' && item.summary.includes('LITERATURE_PROVENANCE_UNAVAILABLE'))).toBe(true)
+    expect(items?.some(item => item.kind === 'literature-paper-failed' && item.summary.includes('LITERATURE_CLAIM_ORIGIN_UNAVAILABLE'))).toBe(true)
   })
 
   it('mounts through the module-level apply with production defaults', async () => {

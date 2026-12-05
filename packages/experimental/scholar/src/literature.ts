@@ -23,7 +23,7 @@ import { createLiteratureDatabase } from './literature/database.ts'
 import { rowKey } from './literature/ids.ts'
 import { openLiteratureDomain } from './literature/schema.ts'
 import { LiteratureServiceImpl } from './literature/service.ts'
-import type { LiteratureService, PaperAnalyzer, PdfExtractor, ProvenanceSource } from './literature/types.ts'
+import type { LiteratureService, PaperAnalyzer, PdfExtractor, ClaimOriginSource } from './literature/types.ts'
 import type { FeedReader } from '@moonweaveai/dsh-experimental-duty'
 import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 
@@ -66,7 +66,7 @@ export interface LiteraturePluginOptions {
   /** Field and claim derivation; defaults to the heuristic analyzer. */
   readonly analyzer?: PaperAnalyzer | undefined
   /** Session that claims cite; defaults to the resident's most recently active open thread at event sequence 0. */
-  readonly provenance?: ProvenanceSource | undefined
+  readonly claimOrigin?: ClaimOriginSource | undefined
 }
 
 /** Cordis plugin object providing `ctx.literature`. */
@@ -90,7 +90,7 @@ export interface LiteraturePlugin {
 /* jscpd:ignore-start -- each package declares its own Cordis plugin exports; sharing them would need a new cross-package dependency. */
 /**
  * Build the plugin over explicit same-process dependencies; the module itself is the plugin over the production defaults.
- * @param options - clock, feed reader, PDF reader, analyzer, and provenance source.
+ * @param options - clock, feed reader, PDF reader, analyzer, and claim origin source.
  * @returns Cordis plugin object.
  */
 export function createLiteraturePlugin(options: LiteraturePluginOptions): LiteraturePlugin {
@@ -116,7 +116,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 }
 /* jscpd:ignore-end */
 
-function residentProvenance(ctx: Context): ProvenanceSource {
+function residentClaimOrigin(ctx: Context): ClaimOriginSource {
   return {
     origin: (resident: ResidentId) => {
       const threads = ctx.residents.threads(resident)
@@ -154,7 +154,7 @@ async function start(ctx: Context, config: Config, options: LiteraturePluginOpti
     analyzer: options.analyzer ?? createHeuristicAnalyzer({
       maxFieldChars: spec.maxFieldChars, maxClaims: spec.maxClaimsPerPaper, maxEquations: spec.maxEquations,
     }),
-    provenance: options.provenance ?? residentProvenance(ctx),
+    claimOrigin: options.claimOrigin ?? residentClaimOrigin(ctx),
   })
   try {
     for (const watch of spec.watches) await service.addWatch(watch)

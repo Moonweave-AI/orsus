@@ -1,5 +1,5 @@
 ---
-description: "覆盖十个来源的礼貌池学术元数据客户端：按来源限速、退避、scholar_cache 存储域、ctx.scholar、MCP stdio 服务器，以及需要批准的 Zotero Web API 连接器 ctx.zotero。"
+description: "覆盖十个来源的礼貌池学术元数据客户端：按来源限速、退避、scholar_cache 存储域、ctx.scholar、MCP stdio 服务器，需要批准的 Zotero Web API 连接器 ctx.zotero，以及把被监视论文排序为通知、摘要、数据库行和带定位论断的文献漏斗 ctx.literature。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-通过统一的规范化记录，在 OpenAlex、Semantic Scholar、Crossref、arXiv、Europe PMC、PubMed、OpenReview、DBLP、Hugging Face papers 与 Unpaywall 中检索和查询学术记录。每个来源有独立的请求间隔，响应缓存在 `scholar_cache` 存储域。同样的操作既以 `ctx.scholar` 提供，也以可由环境启动的 MCP stdio 服务器提供。当智能体需要无需 API 密钥的可引用元数据、开放获取位置或 arXiv 源码归档时，选用本包。第二个插件 `@moonweaveai/dsh-experimental-scholar/zotero` 读取一个 Zotero 文库，并且只在人类批准确切内容之后才修改它。
+通过统一的规范化记录检索十个来源的学术记录，带按来源的请求间隔和 `scholar_cache` 存储域。它既以 `ctx.scholar` 提供，也以可由环境启动的 MCP stdio 服务器提供。当智能体需要无需 API 密钥的可引用元数据、开放获取位置或 arXiv 源码归档时，选用本包。`zotero` 插件读取一个 Zotero 文库，仅在批准后写入。`literature` 插件为驻留者监视来源，并把新论文变成通知、摘要、Space 数据库行和带定位的证据论断。
 
 ## 目录
 
@@ -125,6 +125,41 @@ const changes = await ctx.zotero.changes({ since: 42 })
 const next = changes.truncated ? 42 : changes.version // a truncated result continues with `cursor: changes.next`
 ```
 
+### 监视文献
+
+加载第三个插件 `@moonweaveai/dsh-experimental-scholar/literature`，为驻留者提供排序后的阅读清单。它需要 `storageDomain`、`scholar`、`evidence`、`intervention`、`userModel`、`workspaceDomain`、`heartbeat`、`web` 和 `residents`；`spaceId` 与 `owner` 没有默认值。驻留者的监视来自 `watches` 列表或 `ctx.literature.addWatch`。
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-scholar/literature'
+  config:
+    spaceId: research
+    owner: owner-1
+    notifyThreshold: 0.5
+    watches:
+      - resident: ada
+        kind: arxiv
+        categories: [cs.LG]
+```
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `spaceId`、`owner` | 无，必填 | 存放文献数据库的 Space，以及通知所面向的人。 |
+| `databaseTitle` | `Literature` | 首次索引时创建的 Space 数据库的标题。 |
+| `notifyThreshold`、`digestMinScore` | `0.5`、`0.1` | 使论文进入通知的分数，以及使其留在摘要中的分数；更低的分数记为已见。 |
+| `campaignWeight`、`interestWeight`、`interestKeyPrefix` | `1`、`0.6`、`interest.` | 匹配战役与匹配用户模型偏好的权重，以及表明兴趣的偏好键前缀。 |
+| `notifyUrgency`、`notifyConfidence` | `0.4`、`0.7` | 向 intervention 服务声明的值。 |
+| `pollIntervalMinutes`、`maxPapersPerPoll` | `60`、`50` | 同一监视两次轮询的间隔，以及一次轮询打分的未见论文数。 |
+| `maxNotifiesPerPoll`、`maxWatchesPerResident` | `5`、`20` | 每次轮询的通知数，以及每个驻留者的监视数。 |
+| `digestMinPapers`、`digestMaxPapers`、`digestIntervalHours` | `3`、`10`、`24` | 必须等待的论文数、一份摘要发放的论文数，以及两份摘要之间的小时数。 |
+| `takeawayChars` | `600` | 要点的最大长度。 |
+| `indexNotified`、`maxIndexPerPoll` | `true`、`2` | 轮询是否读取已通知论文的全文，以及读取多少篇。 |
+| `extractionOrder` | `arxiv-source`、`unpaywall`、`europe-pmc`、`zotero` | 按序尝试的路线；可取任意子集。 |
+| `europePmcFullTextUrl` | Europe PMC `fullTextXML` 模板 | 含 `{pmcid}` 的 `https` URL。 |
+| `fetchTimeoutMs`、`maxFullTextChars`、`maxArchiveEntries` | `30000`、`4000000`、`500` | 网页抓取超时、每篇论文读取的文本量，以及归档条目数。 |
+| `maxFieldChars`、`maxClaimsPerPaper`、`maxEquations`、`claimConfidence` | `400`、`8`、`6`、`0.5` | 数据库字段长度、每篇论文的论断数和公式数，以及随每条论断存储的置信度。 |
+
+监视为 `arxiv`（`categories`、`query`）、`openreview`（`venueId`）、`author`（`authorId`）、`citations`（`paperId`）、`daily-papers` 或 `feed`（`feedSource`、`feedFlow`、`feedResource`），可带 `campaign`。战役及其关键词通过 `ctx.literature.registerCampaigns` 到达漏斗。`createLiteraturePlugin({ feeds, pdf, analyzer, claimOrigin, clock })` 传入 feed-collector 读取器、供 `unpaywall` 和 `zotero` 路线使用的 PDF 读取器、另一个分析器、另一个论断来源和时钟。[子系统页面](../../../docs/subsystems/scholar.zh.md#literature-funnel)说明打分、摘要、提取和论断。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
@@ -142,6 +177,7 @@ const next = changes.truncated ? 42 : changes.version // a truncated result cont
 | [`src/cache.ts`](src/cache.ts)、[`src/schema.ts`](src/schema.ts) | 响应缓存与 `scholar_cache` 域 |
 | [`src/sources/`](src/sources/) | 每个来源一个适配器 |
 | [`src/mcp-server.ts`](src/mcp-server.ts) | MCP stdio 服务器 |
+| [`src/literature.ts`](src/literature.ts)、[`src/literature/`](src/literature/) | 文献插件：配置、轮询、打分、提取、数据库行、论断、议程提供者 |
 
 </details>
 
@@ -150,7 +186,7 @@ const next = changes.truncated ? 42 : changes.version // a truncated result cont
 <a id="further-exploration"></a>
 ## 延伸阅读
 
-- [学术子系统](../../../docs/subsystems/scholar.zh.md)：来源、记录字段、限速、缓存、Zotero 连接器、错误，以及生成的 `ctx.scholar` 与 `ctx.zotero` Cordis API 参考。
+- [学术子系统](../../../docs/subsystems/scholar.zh.md)：来源、记录字段、限速、缓存、Zotero 连接器、错误，文献漏斗，以及生成的 `ctx.scholar`、`ctx.zotero` 与 `ctx.literature` Cordis API 参考。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -168,6 +204,20 @@ const next = changes.truncated ? 42 : changes.version // a truncated result cont
 #### KV 缓存影响
 
 插件不追加或修改系统提示，也不修改先前的会话消息。添加 MCP 服务器会改变工具列表，与任何 MCP 服务器相同。
+
+### 文献漏斗
+
+#### 模型看到什么
+
+该插件不注册提示文本，也不注册模型工具。驻留者在心跳 tick 触发消息中以议程项看到摘要，每篇论文一行：`literature-digest: 1. <title> (relevance <score>): <takeaway> [literature-paper:<key>]`；失败的来源显示为 `literature-source-failed` 或 `literature-paper-failed` 项。通知经 intervention 服务带着标题、要点和论文链接到达所有者。标题、摘要和要点来自公开来源，是不受信任的数据。论断经 `ctx.evidence` 进入证据账本，因此 `evidence_*` 工具会连同其页、章节、图或表的定位一起显示它们。
+
+#### Token 影响
+
+每 `digestIntervalHours` 一次的心跳 tick 中，摘要至多增加 `digestMaxPapers` 行、每行至多 400 个字符。失败的来源每个 tick 各增加一短行。没有到期的摘要且没有来源失败时不增加任何内容。
+
+#### KV 缓存影响
+
+该插件不追加或修改系统提示和先前的 Session 消息，也不新增工具，因此工具列表和请求前缀保持不变。议程项只追加到当前轮的 tick 触发消息中。
 
 ### Zotero 工具
 
@@ -187,6 +237,11 @@ Zotero 插件注册 `zotero_read` 与 `zotero_write`。`zotero_read` 接收 `act
 
 <a id="known-limitations-and-deferred-work"></a>
 
+- **没有生产用的 PDF 读取器。** `unpaywall` 和 `zotero` 路线需要传给 `createLiteraturePlugin` 的 `PdfExtractor`；没有包提供它，缺少时这些路线以 `LITERATURE_EXTRACTOR_UNAVAILABLE` 失败。只有 `arxiv-source` 和 `europe-pmc` 无需外部读取器即可读取文本。
+- **启发式分析。** 默认分析器按措辞挑选句子，因此对结构不寻常的论文，字段可能为空或有误；可用其他 `PaperAnalyzer` 替换。
+- **论断引用事件序号 0。** 默认论断来源指明驻留者的线程而不指明事件，因此论断不指向读取该论文的那一轮。
+- **既有来源端点保持固定。** 漏斗轮询的学术来源保持固定主机；只有 Europe PMC 全文 URL 是 `Config` 字段。
+- **feed 监视需要 feed collector。** 未向 `createLiteraturePlugin` 传入 `feeds` 时，`feed` 监视以 `LITERATURE_SOURCE_FAILED` 失败。
 - **无 API 密钥。** 只支持匿名礼貌池访问；需要密钥的来源无法访问。
 - **Zotero 不通过 MCP 提供。** API 密钥必须留在 Host 中，所以 `ctx.zotero` 及其工具只存在于挂载该插件的 Host。
 - **每个插件条目对应一个文库。** 每个文库加载一次插件。

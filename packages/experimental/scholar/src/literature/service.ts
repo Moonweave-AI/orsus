@@ -18,7 +18,7 @@ import { scoreCandidate, takeawayOf, words, type ScoringTerm } from './score.ts'
 import type { LiteratureDomain } from './schema.ts'
 import type {
   Candidate, CampaignInterest, CampaignInterestSource, IndexState, LiteratureService, PaperAnalyzer, PaperFilter, PaperRecord,
-  PollReport, ProvenanceSource, WatchRecord, WatchRequest,
+  PollReport, ClaimOriginSource, WatchRecord, WatchRequest,
 } from './types.ts'
 
 const NOTIFY_TITLE_CHARS = 120
@@ -46,7 +46,7 @@ export interface LiteratureServiceOptions extends Omit<PollPorts, 'scholar'>, Om
   /** Field and claim derivation. */
   readonly analyzer: PaperAnalyzer
   /** Session that claims cite. */
-  readonly provenance: ProvenanceSource
+  readonly claimOrigin: ClaimOriginSource
 }
 
 /** Implementation of {@link LiteratureService}. */
@@ -280,13 +280,13 @@ export class LiteratureServiceImpl implements LiteratureService {
   }
 
   private async runIndex(resident: ResidentId, key: PaperKey): Promise<IndexState> {
-    const { spec, clock, domain, evidence, analyzer, database, provenance } = this.options
+    const { spec, clock, domain, evidence, analyzer, database, claimOrigin } = this.options
     const table = domain.table('papers')
     const record = table.get(rowKey(resident, key))
     if (record === undefined) throw new LiteratureError('no paper has that key', 'LITERATURE_PAPER_NOT_FOUND')
     if (record.index?.state === 'indexed') return record.index
-    const origin = provenance.origin(resident)
-    if (origin === undefined) throw new LiteratureError('the resident has no Session whose log the claims can cite', 'LITERATURE_PROVENANCE_UNAVAILABLE')
+    const origin = claimOrigin.origin(resident)
+    if (origin === undefined) throw new LiteratureError('the resident has no Session whose log the claims can cite', 'LITERATURE_CLAIM_ORIGIN_UNAVAILABLE')
     const { candidate } = record
     const locator = sourceOf(candidate)
     if (locator === undefined) throw new LiteratureError('the paper has no identifier or URL a claim can cite', 'LITERATURE_INPUT_INVALID')
