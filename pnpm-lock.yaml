@@ -9649,9 +9649,6 @@ importers:
       '@moonweaveai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
-      '@moonweaveai/dsh-subprocess-remote-helper':
-        specifier: workspace:*
-        version: link:../../ssh/subprocess-remote-helper
       '@moonweaveai/dsh-typert-protocol':
         specifier: workspace:*
         version: link:../../typert/protocol
@@ -9725,6 +9722,9 @@ importers:
       '@moonweaveai/dsh-subprocess':
         specifier: workspace:*
         version: link:../../subprocess/subprocess
+      '@moonweaveai/dsh-subprocess-remote-helper':
+        specifier: workspace:*
+        version: link:../../ssh/subprocess-remote-helper
       '@moonweaveai/dsh-system-prompt':
         specifier: workspace:*
         version: link:../../core/system-prompt

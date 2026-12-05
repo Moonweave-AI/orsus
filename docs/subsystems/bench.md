@@ -58,6 +58,14 @@ Two run modes share the scenarios and the grader. The keyless mode (`proactive-i
 
 The keyless result of the intervention policy with its default configuration on the 66 committed scenarios: precision of `notify-now` 0.857, recall 0.947, accuracy 0.803, so X7 holds for the policy. The differences are a policy that applies the daily budget to a safety emergency, delivers a snoozed reminder and a mid-value due-date change that the label holds for the digest, and holds repeated alerts for the digest where the label says to stay silent.
 
+<a id="external-benchmark-suites"></a>
+
+## External benchmark suites
+
+Seventeen suite modules under `@moonweaveai/dsh-experimental-bench/suites/` load published benchmarks (SWE-bench Verified, OSWorld-Verified, WebArena, Online-Mind2Web, tau-bench, AgentDojo, MLE-bench Lite, PaperBench code development, ScienceAgentBench, SciAgentArena, SCI-AGENT-EXAM, BrowseComp-Plus, LongMemEval-S, LoCoMo, MemoProBench, LiveCodeBench, and VerilogEval); a domain pack's own set comes from `loadPackSuite`. A module's default export is a suite factory: the plugin calls it with the directory of `datasets.<suite id>` and the validated `suiteOptions.<suite id>`, so a misconfigured suite stops the plugin load. The options pin the dataset (`revision` or `sha256`, part of the suite version), set the subset size and cost per task, and supply what the suite declares it needs: a digest-pinned `image`, a `gpu` confirmation, or `endpoints` of hosted services. An absent requirement fails with `BENCH_REQUIREMENT_MISSING`; a missing directory, an unpinned dataset, or a checksum or row mismatch fails with `BENCH_DATASET_INVALID`.
+
+No dataset is vendored or downloaded. The loader reads one normalized JSON Lines file per suite, and each suite grades by shell commands in the task environment, by normalized answer match, or by key points, with fixed grader definitions. Default subset sizes keep one baseline over all seventeen suites at 50.50 USD at most, inside the D1 cap of 80 USD a month; the per-suite estimates and the recorded dataset licenses are in the [package README](../../packages/experimental/bench/README.md#external-benchmark-suites). Targets come from the first baseline run, never from published figures.
+
 <a id="trace-graders"></a>
 
 ## Trace graders
@@ -72,7 +80,7 @@ Flagged Sessions leave as negative traces: a `dsh-negative-traces` JSON document
 
 ## Error codes
 
-Failures raise `BenchError` (subclass of `HarnessError`) with `BENCH_SUITE_INVALID`, `BENCH_SUITE_REGISTERED`, `BENCH_SUITE_UNKNOWN`, `BENCH_OPTIONS_INVALID`, `BENCH_RUNNER_MISSING`, `BENCH_RUNNER_UNAVAILABLE`, `BENCH_MODEL_INVALID`, `BENCH_DATASET_INVALID`, `BENCH_CAP_EXCEEDED`, `BENCH_RUN_NOT_FOUND`, `BENCH_RUN_INCOMPLETE`, `BENCH_BASELINE_MISSING`, `BENCH_BASELINE_STALE`, `BENCH_ENVIRONMENT_NOT_DESTROYED`, `BENCH_ABORTED`, or `BENCH_CLOSED`; the runner adapters add `BENCH_SETUP_FAILED`, `BENCH_AGENT_FAILED`, `BENCH_AGENT_OUTPUT_INVALID`, and `BENCH_ARTIFACT_FAILED`; the exec port adds `BENCH_EXEC_INVALID`, `BENCH_EXEC_UNAVAILABLE`, and `BENCH_EXEC_FAILED`; trace grading adds `BENCH_TRACE_UNAVAILABLE`, `BENCH_TRACE_READ_FAILED`, `BENCH_NEGATIVE_TRACES_INVALID`, `BENCH_RUBRIC_INVALID`, `BENCH_JUDGE_UNAVAILABLE`, and `BENCH_JUDGE_UNREADABLE`; a task result records `BENCH_TASK_TIMEOUT`, `BENCH_TASK_FAILED`, or the code of the failure that stopped the task. Messages carry ids and amounts and never process output, Host paths, or credentials.
+Failures raise `BenchError` (subclass of `HarnessError`) with `BENCH_SUITE_INVALID`, `BENCH_SUITE_REGISTERED`, `BENCH_SUITE_UNKNOWN`, `BENCH_OPTIONS_INVALID`, `BENCH_RUNNER_MISSING`, `BENCH_RUNNER_UNAVAILABLE`, `BENCH_MODEL_INVALID`, `BENCH_DATASET_INVALID`, `BENCH_REQUIREMENT_MISSING`, `BENCH_CAP_EXCEEDED`, `BENCH_RUN_NOT_FOUND`, `BENCH_RUN_INCOMPLETE`, `BENCH_BASELINE_MISSING`, `BENCH_BASELINE_STALE`, `BENCH_ENVIRONMENT_NOT_DESTROYED`, `BENCH_ABORTED`, or `BENCH_CLOSED`; the runner adapters add `BENCH_SETUP_FAILED`, `BENCH_AGENT_FAILED`, `BENCH_AGENT_OUTPUT_INVALID`, and `BENCH_ARTIFACT_FAILED`; the exec port adds `BENCH_EXEC_INVALID`, `BENCH_EXEC_UNAVAILABLE`, and `BENCH_EXEC_FAILED`; trace grading adds `BENCH_TRACE_UNAVAILABLE`, `BENCH_TRACE_READ_FAILED`, `BENCH_NEGATIVE_TRACES_INVALID`, `BENCH_RUBRIC_INVALID`, `BENCH_JUDGE_UNAVAILABLE`, and `BENCH_JUDGE_UNREADABLE`; a task result records `BENCH_TASK_TIMEOUT`, `BENCH_TASK_FAILED`, or the code of the failure that stopped the task. Messages carry ids and amounts and never process output, Host paths, or credentials.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

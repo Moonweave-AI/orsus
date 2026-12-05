@@ -54,6 +54,78 @@
       "types": "./lib/types/suites/dataset-suite.d.ts",
       "default": "./lib/types/suites/dataset-suite.js"
     },
+    "./suites/swe-bench-verified": {
+      "types": "./lib/types/suites/swe-bench-verified.d.ts",
+      "default": "./lib/types/suites/swe-bench-verified.js"
+    },
+    "./suites/osworld-verified": {
+      "types": "./lib/types/suites/osworld-verified.d.ts",
+      "default": "./lib/types/suites/osworld-verified.js"
+    },
+    "./suites/webarena": {
+      "types": "./lib/types/suites/webarena.d.ts",
+      "default": "./lib/types/suites/webarena.js"
+    },
+    "./suites/online-mind2web": {
+      "types": "./lib/types/suites/online-mind2web.d.ts",
+      "default": "./lib/types/suites/online-mind2web.js"
+    },
+    "./suites/tau-bench": {
+      "types": "./lib/types/suites/tau-bench.d.ts",
+      "default": "./lib/types/suites/tau-bench.js"
+    },
+    "./suites/agentdojo": {
+      "types": "./lib/types/suites/agentdojo.d.ts",
+      "default": "./lib/types/suites/agentdojo.js"
+    },
+    "./suites/mle-bench-lite": {
+      "types": "./lib/types/suites/mle-bench-lite.d.ts",
+      "default": "./lib/types/suites/mle-bench-lite.js"
+    },
+    "./suites/paperbench": {
+      "types": "./lib/types/suites/paperbench.d.ts",
+      "default": "./lib/types/suites/paperbench.js"
+    },
+    "./suites/scienceagentbench": {
+      "types": "./lib/types/suites/scienceagentbench.d.ts",
+      "default": "./lib/types/suites/scienceagentbench.js"
+    },
+    "./suites/sciagentarena": {
+      "types": "./lib/types/suites/sciagentarena.d.ts",
+      "default": "./lib/types/suites/sciagentarena.js"
+    },
+    "./suites/sci-agent-exam": {
+      "types": "./lib/types/suites/sci-agent-exam.d.ts",
+      "default": "./lib/types/suites/sci-agent-exam.js"
+    },
+    "./suites/browsecomp-plus": {
+      "types": "./lib/types/suites/browsecomp-plus.d.ts",
+      "default": "./lib/types/suites/browsecomp-plus.js"
+    },
+    "./suites/longmemeval-s": {
+      "types": "./lib/types/suites/longmemeval-s.d.ts",
+      "default": "./lib/types/suites/longmemeval-s.js"
+    },
+    "./suites/locomo": {
+      "types": "./lib/types/suites/locomo.d.ts",
+      "default": "./lib/types/suites/locomo.js"
+    },
+    "./suites/memoprobench": {
+      "types": "./lib/types/suites/memoprobench.d.ts",
+      "default": "./lib/types/suites/memoprobench.js"
+    },
+    "./suites/livecodebench": {
+      "types": "./lib/types/suites/livecodebench.d.ts",
+      "default": "./lib/types/suites/livecodebench.js"
+    },
+    "./suites/verilogeval": {
+      "types": "./lib/types/suites/verilogeval.d.ts",
+      "default": "./lib/types/suites/verilogeval.js"
+    },
+    "./suites/benchmark-suite": {
+      "types": "./lib/types/suites/benchmark-suite.d.ts",
+      "default": "./lib/types/suites/benchmark-suite.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

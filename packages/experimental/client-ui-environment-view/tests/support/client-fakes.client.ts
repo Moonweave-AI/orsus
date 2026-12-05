@@ -18,7 +18,7 @@ export const failure = (code: 'environmentView/takeover-active' | 'environmentVi
 export const BOTH: EnvironmentViewStatus = { environment: { provider: 'docker', os: 'linux', surfaces: ['browser', 'desktop'] }, takeover: null }
 
 /** A stream handle the test feeds frames into. */
-export class FakeHandle implements RemoteStreamHandle<ViewFrame, ViewId, ViewInput> {
+export class FakeHandle implements RemoteStreamHandle<ViewFrame, ViewInput> {
   readonly sent: ViewInput[] = []
   disposed = 0
   sendError: Error | undefined

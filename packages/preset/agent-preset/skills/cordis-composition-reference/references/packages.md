@@ -230,7 +230,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-environment-egress` | yes | Credential reverse-proxy gateway, credentialed git remotes through the gateway, SNI/DNS forward proxy, egress policy, and audit stream for isolated agent environments |
 | `@moonweaveai/dsh-experimental-environment-images` | yes | Multi-architecture environment image recipes, digest-pinned image catalog, SBOM manifest, and shared per-owner cache plan |
 | `@moonweaveai/dsh-experimental-environment-ssh` | yes | SSH environment provider binding configured SSH aliases as persistent environments |
-| `@moonweaveai/dsh-experimental-evidence` | yes | Claim ledger with content-addressed claims and sources, reproducibility-tuple runs, and PROV-O, RO-Crate, BibTeX, and CSL JSON exports |
+| `@moonweaveai/dsh-experimental-evidence` | yes | Claim ledger with content-addressed claims and sources, reproducibility-tuple runs, PROV-O, RO-Crate, BibTeX, and CSL JSON exports, and the evidence_add, evidence_link, evidence_verify, and evidence_query tools |
 | `@moonweaveai/dsh-experimental-heartbeat` | yes | Heartbeat v2: per-resident charter section, light-context ticks, silent acknowledgement, busy deferral, five agenda classes, and an idle budget |
 | `@moonweaveai/dsh-experimental-human-inbox` | yes | Human inbox queue, decision audit, and approval bridge for resident agents |
 | `@moonweaveai/dsh-experimental-inspector` | yes | Experimental cross-realm CDP hub for Host debugging and Client Runtime inspection |
