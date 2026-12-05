@@ -6217,11 +6217,10 @@ export interface Config {
    * and stays invisible until a human approves its digest. Third-party skills rank below every other root.
    */
   thirdPartySkillDirs?: string[]
-  /** Append-only review ledger. Defaults to `skill-reviews.jsonl` under the Cantilune config root. */
+  /** Append-only review ledger inside the Harness home. Defaults to `skill-reviews.jsonl` there. */
   reviewLedgerPath?: string
   /**
-   * Secret that authenticates review ledger lines. Defaults to `skill-review.key` under the Cantilune config root,
-   * which Session read denial covers; keep it outside every workspace.
+   * Secret inside the Harness home that authenticates review ledger lines. Defaults to `skill-review.key` there.
    */
   reviewKeyPath?: string
   /** Most files a third-party skill directory may hold. */

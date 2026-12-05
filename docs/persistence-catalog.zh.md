@@ -4437,7 +4437,7 @@ SHA-256: `abd6ca62a5ab166553848324a23fef90eed7f59c8021bd63e7ea5bc6fd666b0c`
 
 SHA-256: `c8d9e9f27fe5707fbab91e697f6cb29ecc016b640e50b73d1fdb2d85dbc1e58b`
 
-来源：[`packages/experimental/capability-catalog/src/install-types.ts:93`](../packages/experimental/capability-catalog/src/install-types.ts)
+来源：[`packages/experimental/capability-catalog/src/install-types.ts:95`](../packages/experimental/capability-catalog/src/install-types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

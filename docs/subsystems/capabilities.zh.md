@@ -158,11 +158,11 @@ plan(request: PlanRequest): InstallPlan
  * Install an approved plan and log `capability/installed` to the requesting Agent's Session.
  * @param plan - the plan that was approved.
  * @param agent - the requesting Agent.
- * @param approval - the recorded approval of this call; absent fails closed.
+ * @param approval - the recorded human approval of this call and its exact plan; absent or stale fails closed.
  * @param signal - cancellation of the call.
  * @returns the logged record.
  * @throws CapabilityError `CAPABILITY_APPROVAL_REQUIRED`, `CAPABILITY_NOT_FOUND`, `CAPABILITY_DIGEST_MISMATCH`,
- *   `CAPABILITY_ALREADY_INSTALLED`, or `CAPABILITY_INSTALL_FAILED`; the tool set is unchanged after each.
+ *   `CAPABILITY_ALREADY_INSTALLED`, or `CAPABILITY_INSTALL_FAILED`. Rollback failures report unconfirmed state.
  */
 install(plan: InstallPlan, agent: Agent, approval: InstallApproval | undefined, signal: AbortSignal): Promise<CapabilityInstalledData>
 ```

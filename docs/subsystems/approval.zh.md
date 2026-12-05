@@ -326,7 +326,8 @@ decide( id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: strin
  * @param bridge - delivers the answer to the asking Session; returns false when no continued question matches.
  * @param authorize - current recipient authority check at transaction admission.
  * @returns the answered item.
- * @throws InboxDecisionInvalid when the item is not an open question.
+ * @throws InboxDecisionInvalid when the item is not an answerable question.
+ * @throws InboxItemNotOpen when the question has settled or reached its expiry time.
  * @throws InboxItemInvalid when the answer does not name each question of the item exactly once.
  * @throws InboxQuestionClosed when the bridge reports no continued question.
  */

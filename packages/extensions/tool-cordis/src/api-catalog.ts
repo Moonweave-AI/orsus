@@ -1733,9 +1733,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'install(plan: InstallPlan, agent: Agent, approval: InstallApproval | undefined, signal: AbortSignal): Promise<CapabilityInstalledData>',
         description: 'Install an approved plan and log `capability/installed` to the requesting Agent\'s Session.',
-        parameters: [{ name: 'plan', description: 'the plan that was approved.' }, { name: 'agent', description: 'the requesting Agent.' }, { name: 'approval', description: 'the recorded approval of this call; absent fails closed.' }, { name: 'signal', description: 'cancellation of the call.' }],
+        parameters: [{ name: 'plan', description: 'the plan that was approved.' }, { name: 'agent', description: 'the requesting Agent.' }, { name: 'approval', description: 'the recorded human approval of this call and its exact plan; absent or stale fails closed.' }, { name: 'signal', description: 'cancellation of the call.' }],
         returns: 'the logged record.',
-        throws: ['CapabilityError `CAPABILITY_APPROVAL_REQUIRED`, `CAPABILITY_NOT_FOUND`, `CAPABILITY_DIGEST_MISMATCH`, `CAPABILITY_ALREADY_INSTALLED`, or `CAPABILITY_INSTALL_FAILED`; the tool set is unchanged after each.'],
+        throws: ['CapabilityError `CAPABILITY_APPROVAL_REQUIRED`, `CAPABILITY_NOT_FOUND`, `CAPABILITY_DIGEST_MISMATCH`, `CAPABILITY_ALREADY_INSTALLED`, or `CAPABILITY_INSTALL_FAILED`. Rollback failures report unconfirmed state.'],
       },
     ],
   },
@@ -3778,7 +3778,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Answer an open `question` item through the Host\'s bridge to `userQuestions.answer`, then settle it as `done`. The bridge accepts only a question the Session continued after its wait ended; an answer for a live wait is given by the Session\'s own answer UI, and the mirror settles the item when that wait ends. A question that the provider bound to an in-process continuation (an MCP task\'s mid-task input) delivers the answer there and ignores `bridge`.',
         parameters: [{ name: 'id', description: 'the question item.' }, { name: 'answer', description: 'one answer per question of the item.' }, { name: 'actor', description: 'human recipient.' }, { name: 'bridge', description: 'delivers the answer to the asking Session; returns false when no continued question matches.' }, { name: 'authorize', description: 'current recipient authority check at transaction admission.' }],
         returns: 'the answered item.',
-        throws: ['InboxDecisionInvalid when the item is not an open question.', 'InboxItemInvalid when the answer does not name each question of the item exactly once.', 'InboxQuestionClosed when the bridge reports no continued question.'],
+        throws: ['InboxDecisionInvalid when the item is not an answerable question.', 'InboxItemNotOpen when the question has settled or reached its expiry time.', 'InboxItemInvalid when the answer does not name each question of the item exactly once.', 'InboxQuestionClosed when the bridge reports no continued question.'],
       },
       {
         signature: 'performAction( id: InboxItemId, index: number, actor: MemberRef, perform: (action: InboxAction) => Promise<void>, authorize?: () => boolean, ): Promise<HumanInboxItem>',
@@ -13930,7 +13930,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AutonomyApprovalDecision',
-    declaration: 'export interface AutonomyApprovalDecision {\n    readonly scope?: ApprovalScope | undefined;\n    readonly by: PrincipalId;\n    readonly itemId: string;\n    readonly at: number;\n}',
+    declaration: 'export interface AutonomyApprovalDecision {\n    readonly scope?: ApprovalScope | undefined;\n    readonly by: PrincipalId;\n    readonly itemId: string;\n    readonly at: number;\n    readonly reviewedReason?: string | undefined;\n}',
   },
   {
     name: 'AutonomyCapReceipt',
@@ -16762,7 +16762,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'InstallApproval',
-    declaration: 'export interface InstallApproval {\n    readonly requestId: string;\n    readonly approver: {\n        readonly kind: \'human\' | \'system\';\n        readonly id: string;\n    };\n}',
+    declaration: 'export interface InstallApproval {\n    readonly requestId: string;\n    readonly approver: {\n        readonly kind: \'human\';\n        readonly id: string;\n    };\n    readonly planDigest: string;\n}',
   },
   {
     name: 'InstallBundleOptions',

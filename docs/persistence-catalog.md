@@ -4435,7 +4435,7 @@ Sources: [`packages/web/web-search-cantilune/src/provider.ts:55`](../packages/we
 
 SHA-256: `c8d9e9f27fe5707fbab91e697f6cb29ecc016b640e50b73d1fdb2d85dbc1e58b`
 
-Sources: [`packages/experimental/capability-catalog/src/install-types.ts:93`](../packages/experimental/capability-catalog/src/install-types.ts)
+Sources: [`packages/experimental/capability-catalog/src/install-types.ts:95`](../packages/experimental/capability-catalog/src/install-types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
