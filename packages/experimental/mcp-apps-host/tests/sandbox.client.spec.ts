@@ -64,7 +64,7 @@ describe('document wrapper', () => {
     expect(outer.querySelector('iframe')?.getAttribute('sandbox')).toBe(SANDBOX_TOKENS.join(' '))
   })
 
-  it('denies every navigation target to the app frame from the wrapper', () => {
+  it('sets the wrapper directives that block external app frame loads', () => {
     const directives = new Map(WRAPPER_CSP.split('; ').map(part => [part.split(' ')[0]!, part.split(' ').slice(1).join(' ')]))
     expect(directives.get('frame-src')).toBe('\'none\'')
     expect(directives.get('child-src')).toBe('\'none\'')
