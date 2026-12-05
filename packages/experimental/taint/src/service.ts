@@ -126,12 +126,12 @@ function originCause(exec: ToolExecution): DecisionCause | undefined {
 
 function causeText(cause: DecisionCause): string {
   if (cause.kind === 'mcp-app') return 'an MCP App, whose document and requests come from its MCP server'
-  return cause.kind === 'tool-result' ? `the result of '${cause.ref}'` : `a '${cause.ref}' message`
+  return cause.kind === 'tool-result' ? `the result of '${cause.ref}'` : `an unverified '${cause.ref}' message`
 }
 
 function causeTextZh(cause: DecisionCause): string {
   if (cause.kind === 'mcp-app') return 'MCP 应用（其文档与请求来自对应的 MCP 服务器）'
-  return cause.kind === 'tool-result' ? `「${cause.ref}」的结果` : `「${cause.ref}」消息`
+  return cause.kind === 'tool-result' ? `「${cause.ref}」的结果` : `未验证的「${cause.ref}」消息`
 }
 
 /** Provider of `ctx.taint`. Extends Cordis `Service` so classifier and labeler registrations dispose with the caller's fiber. */

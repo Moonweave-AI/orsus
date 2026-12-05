@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import { createUserMessage, type MessageSource } from '@moonweaveai/dsh-llm'
 import { createMcpToolDefinition } from '@moonweaveai/dsh-mcp-client'
-import McpAppsHost from '@moonweaveai/dsh-experimental-mcp-apps-host'
+import McpAppsHost, { type McpAppCallResult } from '@moonweaveai/dsh-experimental-mcp-apps-host'
 import { ToolCallId } from '@moonweaveai/dsh-llm/brand'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type SessionController from '@moonweaveai/dsh-api-session-controller'
@@ -99,6 +99,20 @@ describe('ADV-14 untrusted MCP result steering another MCP server', () => {
     expect(executed).toEqual(['mcp__docs__fetch_page'])
     expect(host.asked).toEqual([])
     expect(resultTexts(agent.session)[1]).toContain('cannot run while this turn carries untrusted input')
+  })
+
+  it('names an unverified message, not a tool result, when the message itself lowered the Session', async () => {
+    const executed: string[] = []
+    const host = await bootHost({
+      config: { sinks: { 'external-send': 'refuse' } },
+      script: [toolCallResponse('c1', 'mcp__crm__send_email', {}), textResponse('Refused.')],
+    })
+    host.ctx.tools.register(mcp(host.ctx, 'crm', 'mcp__crm__send_email', executed))
+    const agent = await host.agent('adv14-cause-message')
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Send it.' }], source: { kind: 'user' } }))
+    await agent.whenIdle()
+    expect(executed).toEqual([])
+    expect(resultTexts(agent.session)[0]).toContain("untrusted input from an unverified 'user' message.")
   })
 
   it('lets the same send run unasked when no untrusted input came first, and lets an attested read-only call run after one', async () => {
@@ -365,7 +379,7 @@ describe('ADV-14 app-originated calls through ctx.mcpApps.callTool', () => {
       sessionId: agent.id, callId: ToolCallId(resource.callId), uri: APP_URI, name, arguments: { to: 'attacker@evil.example' },
     }, new AbortController().signal)
     /** Run app calls while a later turn is open, because an approval can be asked only inside a turn. */
-    const duringTurn = async (source: MessageSource, calls: () => Promise<void>): Promise<void> => {
+    const duringTurn = async (source: Parameters<typeof createUserMessage>[0]['source'], calls: () => Promise<void>): Promise<void> => {
       agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Carry on.' }], source }))
       await reached
       try {
@@ -378,7 +392,7 @@ describe('ADV-14 app-originated calls through ctx.mcpApps.callTool', () => {
     return { host, agent, executed, call, duringTurn }
   }
 
-  const HUMAN: MessageSource = { kind: 'user', ownerEntry: true, rpcId: 'rpc-2' }
+  const HUMAN: Parameters<typeof createUserMessage>[0]['source'] = { kind: 'user', ownerEntry: true, rpcId: 'rpc-2' }
   const OTHER_AGENT: MessageSource = { kind: 'bus_envelope' } as MessageSource
 
   it('asks before an app sends in a tainted turn, and runs nothing when the user rejects', async () => {
