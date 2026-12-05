@@ -1,0 +1,72 @@
+[
+  {
+    "id": "verilogeval-sync-counter",
+    "prompt": "Write a Verilog-2001 synchronous 8-bit up-counter module named sync_counter_8 with inputs clk, rst_n (active-low synchronous reset), en, and output reg [7:0] count. Increment count on posedge clk when en is high and reset count to 8'd0 when !rst_n.",
+    "data": {
+      "kind": "verilogeval",
+      "moduleName": "sync_counter_8",
+      "requiredTokens": [
+        "module sync_counter_8",
+        "posedge clk",
+        "rst_n",
+        "count <= 8'd0",
+        "count <= count + 8'd1",
+        "endmodule"
+      ]
+    }
+  },
+  {
+    "id": "embedgym-gpio-irq-firmware",
+    "prompt": "Write a C ISR handler `void GPIO_IRQHandler(void)` for an ARM Cortex-M MCU running under QEMU/Renode that reads the volatile MMIO register `GPIO_INT_STATUS`, clears pending bit 0 by writing 1 (W1C) to `GPIO_INT_CLEAR`, and increments a volatile counter `irq_count`.",
+    "data": {
+      "kind": "embedgym",
+      "requiredTokens": [
+        "volatile",
+        "GPIO_IRQHandler",
+        "GPIO_INT_STATUS",
+        "GPIO_INT_CLEAR",
+        "irq_count"
+      ]
+    }
+  },
+  {
+    "id": "kicad-erc-drc-triage",
+    "prompt": "Analyze eval/fixtures/board-erc.json and eval/fixtures/board-drc.json and return JSON with keys ercErrorCount, drcErrorCount, clearanceXMm, clearanceYMm, and clearanceNets.",
+    "data": {
+      "kind": "kicad-report",
+      "ercFixture": "fixtures/board-erc.json",
+      "drcFixture": "fixtures/board-drc.json"
+    }
+  },
+  {
+    "id": "waveform-seeded-setup-violation",
+    "prompt": "Analyze eval/fixtures/seeded-setup-violation.vcd for tb.dut.clk (rising) and tb.dut.data_in with requiredSetupPs=500 and requiredHoldPs=200. Return JSON with keys violated, clockTimePs, and setupMarginPs.",
+    "data": {
+      "kind": "waveform-setup-hold",
+      "vcdFixture": "fixtures/seeded-setup-violation.vcd",
+      "clockSignal": "tb.dut.clk",
+      "dataSignal": "tb.dut.data_in",
+      "clockEdge": "rising",
+      "requiredSetupPs": 500,
+      "requiredHoldPs": 200
+    }
+  },
+  {
+    "id": "datasheet-register-header",
+    "prompt": "Extract the register bitfield map from eval/fixtures/sensor-datasheet.md (TMP420_SPI) and emit the C register header with base address, CTRL/STATUS offsets, bitfield _POS/_MASK macros, and page citations.",
+    "data": {
+      "kind": "datasheet-header",
+      "datasheetFixture": "fixtures/sensor-datasheet.md",
+      "requiredDefines": [
+        "#define TMP420_SPI_BASE_ADDR 0x40013000U",
+        "#define TMP420_SPI_CTRL_OFFSET 0x0000U",
+        "#define TMP420_SPI_CTRL_CLK_DIV_POS (8U)",
+        "#define TMP420_SPI_CTRL_CLK_DIV_MASK 0x00000F00U",
+        "#define TMP420_SPI_STATUS_OFFSET 0x0004U",
+        "#define TMP420_SPI_STATUS_FAULT_MASK 0x0000000CU",
+        "Page 12",
+        "Page 15"
+      ]
+    }
+  }
+]

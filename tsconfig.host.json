@@ -657,6 +657,7 @@
     { "path": "./apps/desktop-host" },
     { "path": "./apps/desktop/tsconfig.host.json" },
     { "path": "./packages/experimental/api-messages" },
-    { "path": "./packages/experimental/pack-life" }
+    { "path": "./packages/experimental/pack-life" },
+    { "path": "./packages/experimental/pack-hardware" }
   ]
 }

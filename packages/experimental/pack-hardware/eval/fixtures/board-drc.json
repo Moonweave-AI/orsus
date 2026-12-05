@@ -1,0 +1,42 @@
+{
+  "source": "sensor-carrier.kicad_pcb",
+  "kicad_version": "8.0.6",
+  "coordinate_units": "mm",
+  "violations": [
+    {
+      "type": "clearance",
+      "description": "Clearance violation (netclass 'Default' clearance 0.2000 mm; actual 0.1250 mm)",
+      "severity": "error",
+      "items": [
+        {
+          "description": "Track [VCC_3V3] on F.Cu",
+          "pos": { "x": 112.5, "y": 48.25 },
+          "uuid": "33333333-3333-3333-3333-333333333333"
+        },
+        {
+          "description": "Pad 2 [GND] of C4",
+          "pos": { "x": 112.625, "y": 48.25 },
+          "uuid": "44444444-4444-4444-4444-444444444444"
+        }
+      ]
+    }
+  ],
+  "unconnected_items": [
+    {
+      "type": "unconnected_items",
+      "description": "Missing connection between items",
+      "severity": "error",
+      "items": [
+        {
+          "description": "Pad 6 [SPI_MOSI] of U1",
+          "pos": { "x": 120.0, "y": 55.0 }
+        },
+        {
+          "description": "Pad 3 [SPI_MOSI] of J2",
+          "pos": { "x": 134.5, "y": 55.0 }
+        }
+      ]
+    }
+  ],
+  "schematic_parity": []
+}

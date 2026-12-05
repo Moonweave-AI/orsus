@@ -1,0 +1,65 @@
+$date
+   Dec 05 2026
+$end
+$version
+   Icarus Verilog 12.0
+$end
+$timescale
+   1ps
+$end
+$scope module tb $end
+$scope module dut $end
+$var wire 1 ! clk $end
+$var reg 1 " data_in $end
+$var wire 1 # data_out $end
+$var reg 4 $ bus_state [3:0] $end
+$var wire 1 % assert_fail $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+#0
+$dumpvars
+0!
+0"
+0#
+b0000 $
+0%
+$end
+#2000
+1"
+b0001 $
+#5000
+1!
+#5400
+1#
+#10000
+0!
+#12000
+0"
+b0010 $
+#15000
+1!
+#15400
+0#
+#20000
+0!
+#24800
+1"
+b0101 $
+#25000
+1!
+#25050
+1%
+#25400
+1#
+#30000
+0!
+#31000
+0"
+b0110 $
+#35000
+1!
+#35400
+0#
+#40000
+0!

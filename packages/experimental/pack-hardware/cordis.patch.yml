@@ -1,0 +1,7 @@
+# Profile overlay of the hardware pack: mounts @moonweaveai/dsh-experimental-pack-hardware
+# (waveform service, KiCad ERC/DRC/Gerber/BOM validators, datasheet header extractor,
+# bundled skills, and the hardware-flash vs virtual-routine autonomy classifier).
+- insert:
+    - id: pack-hardware
+      name: '@moonweaveai/dsh-experimental-pack-hardware'
+      config: {}

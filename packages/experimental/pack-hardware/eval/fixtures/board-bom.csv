@@ -1,0 +1,6 @@
+Reference,Value,Footprint,Qty,DNP,MPN
+U1,TMP420_SPI,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,1,,TMP420DR
+"R1, R2",10k,Resistor_SMD:R_0603_1608Metric,2,,RC0603FR-0710KL
+C4,100nF,Capacitor_SMD:C_0603_1608Metric,1,,CL10B104KB8NNNC
+J2,Conn_01x06,Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Vertical,1,,61300611121
+TP1,TestPoint,,1,DNP,
