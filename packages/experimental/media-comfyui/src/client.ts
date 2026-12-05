@@ -1,16 +1,13 @@
 /**
  * ComfyUI HTTP API client: image upload, workflow submission, completion polling, output download, and cancellation.
- * Every failure is a typed {@link MediaError}; messages carry the server's short error text and no Host path.
+ * Provider failures use {@link MediaError} with fixed diagnostics and protocol status codes.
  * @module @moonweaveai/dsh-experimental-media-comfyui/client
  */
 
 import { MediaError, type ProviderImageOutput } from '@moonweaveai/dsh-experimental-media'
 import { z } from 'zod'
-import type { ComfyResponse, ComfyTransport } from './transport.ts'
+import type { ComfyRequest, ComfyResponse, ComfyTransport } from './transport.ts'
 import type { Workflow } from './template.ts'
-
-/** Longest server-supplied text kept in an error message, in characters. */
-const MAX_DETAIL_CHARS = 300
 
 /** Media types of the image files ComfyUI writes, by file extension. */
 const IMAGE_TYPES: Readonly<Record<string, ProviderImageOutput['mediaType']>> = {
@@ -27,13 +24,13 @@ export interface ComfyClientOptions {
   readonly transport: ComfyTransport
   /** Milliseconds between checks of a submitted workflow. */
   readonly pollIntervalMs: number
-  /** Milliseconds a job may take before it is cancelled. */
+  /** Milliseconds from submission through the last output, excluding cancellation cleanup. */
   readonly jobTimeoutMs: number
   /** Epoch milliseconds; the job deadline is measured on it. */
   readonly now: () => number
   /** Resolves after the delay and rejects when the signal aborts. */
   readonly wait: (ms: number, signal: AbortSignal) => Promise<unknown>
-  /** Mints the unique part of the client id and upload boundary. */
+  /** Mints unique client IDs, prompt IDs, and upload boundaries. */
   readonly newId: () => string
   /** Records a failure that no caller can handle, such as a cancellation request that did not get through. */
   readonly warn: (message: string, error: unknown) => void
@@ -57,27 +54,17 @@ const historyEntry = z.object({
   })).optional(),
 })
 const history = z.record(z.string(), historyEntry)
-const queue = z.object({ queue_running: z.array(z.array(z.unknown())).default([]) })
-const rejection = z.object({
-  error: z.object({ message: z.string().optional(), type: z.string().optional() }).optional(),
-  node_errors: z.record(z.string(), z.object({
-    errors: z.array(z.object({ message: z.string().optional(), details: z.string().optional() })).optional(),
-  })).optional(),
+const queueEntry = z.tuple([z.number(), z.string()]).rest(z.unknown())
+const queue = z.object({
+  queue_running: z.array(queueEntry),
+  queue_pending: z.array(queueEntry),
 })
+const JSON_HEADERS = { 'content-type': 'application/json' }
 
 type HistoryEntry = z.infer<typeof historyEntry>
 
 function failed(message: string, cause?: unknown): MediaError {
   return new MediaError('MEDIA_PROVIDER_FAILED', message, undefined, cause === undefined ? undefined : { cause })
-}
-
-function clip(text: string): string {
-  const flat = text.replace(/\s+/gu, ' ').trim()
-  return flat.length > MAX_DETAIL_CHARS ? `${flat.slice(0, MAX_DETAIL_CHARS)}...` : flat
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /** One downloaded output image. */
@@ -125,75 +112,142 @@ export class ComfyClient {
    * Run a workflow and download the images of its output node.
    * @param workflow - API-format workflow with every parameter filled.
    * @param output - id of the node whose images are the result.
-   * @param signal - cancels the job; the server job is cancelled too.
+   * @param maxImages - maximum number of images allowed in the output node.
+   * @param signal - cancels the job and requests cancellation on the server if it may still be running.
    * @returns the images in output order.
    * @throws MediaError `MEDIA_PROVIDER_FAILED` when the server rejects or fails the workflow, times out, or returns no usable image.
    */
-  async execute(workflow: Workflow, output: string, signal: AbortSignal): Promise<readonly ComfyImage[]> {
-    const id = await this.submit(workflow, signal)
-    let entry: HistoryEntry
-    try {
-      entry = await this.finish(id, signal)
-    } catch (error) {
-      await this.cancel(id)
-      throw error
+  async execute(workflow: Workflow, output: string, maxImages: number, signal: AbortSignal): Promise<readonly ComfyImage[]> {
+    signal.throwIfAborted()
+    // A caller-generated prompt ID identifies the job if submission loses its acknowledgement.
+    let id = this.options.newId()
+    const { jobTimeoutMs, now } = this.options
+    const expiration = new AbortController()
+    const guard = AbortSignal.any([signal, expiration.signal])
+    const deadline = now() + jobTimeoutMs
+    const expire = (): void => {
+      expiration.abort(failed(`The ComfyUI job exceeded its ${jobTimeoutMs} ms time limit.`))
     }
-    if (entry.status?.status_str === 'error') throw failed(`ComfyUI failed the workflow: ${this.executionDetail(entry)}`)
+    const timer = setTimeout(expire, jobTimeoutMs)
+    const checkDeadline = (): void => {
+      if (now() >= deadline) expire()
+      guard.throwIfAborted()
+    }
+    let accepted = false
+    let needsCancellation = false
+    try {
+      const body = Buffer.from(JSON.stringify({ prompt: workflow, client_id: this.clientId, prompt_id: id }))
+      checkDeadline()
+      needsCancellation = true
+      const response = await this.send({ method: 'POST', path: '/prompt', headers: JSON_HEADERS, body }, guard, 'the workflow submission')
+      if (response.status !== 200) {
+        if (response.status === 400) needsCancellation = false
+        throw failed(`ComfyUI rejected the workflow (HTTP ${response.status}). Check the workflow and the server's logs.`)
+      }
+      id = this.parse(response, submitted, 'submission').prompt_id
+      accepted = true
+      checkDeadline()
+      const entry = await this.finish(id, guard, checkDeadline)
+      needsCancellation = false
+      if (entry.status?.status_str === 'error') {
+        if (entry.status.messages?.some(message => Array.isArray(message) && message[0] === 'execution_interrupted') === true) {
+          throw failed('ComfyUI interrupted the workflow.')
+        }
+        throw failed('ComfyUI failed to execute the workflow. Check the server logs for the failing node.')
+      }
+      return await this.download(entry, output, maxImages, guard, checkDeadline)
+    } catch (error) {
+      if (needsCancellation) await this.cancel(id, accepted)
+      throw error
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  private async download(
+    entry: HistoryEntry, output: string, maxImages: number, signal: AbortSignal, checkDeadline: () => void,
+  ): Promise<readonly ComfyImage[]> {
     const files = entry.outputs?.[output]?.images ?? []
     if (files.length === 0) throw failed('The ComfyUI workflow finished without images in its output node.')
+    if (files.length > maxImages) throw failed('ComfyUI returned more images than requested.')
     const images: ComfyImage[] = []
     for (const file of files) {
+      checkDeadline()
       const mediaType = IMAGE_TYPES[file.filename.slice(file.filename.lastIndexOf('.') + 1).toLowerCase()]
       if (mediaType === undefined) throw failed('ComfyUI returned a file that is not a supported image type.')
       const query = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder, type: file.type })
       const response = await this.send({ method: 'GET', path: `/view?${query.toString()}` }, signal, 'the image download')
+      checkDeadline()
       if (response.status !== 200) throw failed(`ComfyUI could not return an output image (HTTP ${response.status}).`)
       images.push({ bytes: response.body, mediaType })
     }
     return images
   }
 
-  private async submit(workflow: Workflow, signal: AbortSignal): Promise<string> {
-    const body = Buffer.from(JSON.stringify({ prompt: workflow, client_id: this.clientId }))
-    const response = await this.send(
-      { method: 'POST', path: '/prompt', headers: { 'content-type': 'application/json' }, body }, signal, 'the workflow submission',
-    )
-    if (response.status !== 200) throw failed(`ComfyUI rejected the workflow (HTTP ${response.status}): ${this.rejectionDetail(response)}`)
-    return this.parse(response, submitted, 'submission').prompt_id
-  }
-
-  private async finish(id: string, signal: AbortSignal): Promise<HistoryEntry> {
-    const { jobTimeoutMs, pollIntervalMs, now, wait } = this.options
-    const deadline = now() + jobTimeoutMs
+  private async finish(id: string, signal: AbortSignal, checkDeadline: () => void): Promise<HistoryEntry> {
+    const { pollIntervalMs, wait } = this.options
     for (;;) {
-      signal.throwIfAborted()
+      checkDeadline()
       const response = await this.send({ method: 'GET', path: `/history/${encodeURIComponent(id)}` }, signal, 'the job status check')
+      checkDeadline()
       if (response.status !== 200) throw failed(`ComfyUI could not report the job status (HTTP ${response.status}).`)
       const entry = this.parse(response, history, 'status')[id]
       if (entry !== undefined) return entry
-      if (now() >= deadline) throw failed(`The ComfyUI job did not finish within ${Math.round(jobTimeoutMs / 1000)} seconds and was cancelled.`)
-      await wait(pollIntervalMs, signal)
+      try {
+        await wait(pollIntervalMs, signal)
+      } catch (error) {
+        signal.throwIfAborted()
+        throw error
+      }
     }
   }
 
-  /** Stop the server job: interrupt it when it runs, otherwise remove it from the queue. Failures are reported, not thrown. */
-  private async cancel(id: string): Promise<void> {
+  private async cancel(id: string, accepted: boolean): Promise<void> {
     const detached = new AbortController().signal
-    const json = { 'content-type': 'application/json' }
+    const getQueue = async (): Promise<z.infer<typeof queue>> => {
+      const response = await this.send({ method: 'GET', path: '/queue' }, detached, 'the queue listing')
+      if (response.status !== 200) throw failed(`ComfyUI could not list the queue (HTTP ${response.status}).`)
+      return this.parse(response, queue, 'queue')
+    }
+    const containsJob = (entry: z.infer<typeof queueEntry>): boolean => entry[1] === id
+    const post = async (path: string, fields: object): Promise<void> => {
+      const response = await this.send(
+        { method: 'POST', path, headers: JSON_HEADERS, body: Buffer.from(JSON.stringify(fields)) }, detached, 'the cancellation request',
+      )
+      if (response.status !== 200) throw failed(`ComfyUI refused the cancellation request (HTTP ${response.status}).`)
+    }
     try {
-      const listing = await this.send({ method: 'GET', path: '/queue' }, detached, 'the queue listing')
-      const running = this.parse(listing, queue, 'queue').queue_running.some(entry => entry[1] === id)
-      await (running
-        ? this.send({ method: 'POST', path: '/interrupt', headers: json, body: Buffer.from(JSON.stringify({ prompt_id: id })) }, detached, 'the interrupt')
-        : this.send({ method: 'POST', path: '/queue', headers: json, body: Buffer.from(JSON.stringify({ delete: [id] })) }, detached, 'the queue removal'))
+      let listing = await getQueue()
+      const pending = listing.queue_pending.some(containsJob)
+      const running = listing.queue_running.some(containsJob)
+      if (pending) {
+        await post('/queue', { delete: [id] })
+        listing = await getQueue()
+      }
+      if (listing.queue_running.some(containsJob)) {
+        await post('/interrupt', { prompt_id: id })
+        listing = await getQueue()
+      }
+      if (listing.queue_running.some(containsJob) || listing.queue_pending.some(containsJob)) {
+        throw failed('ComfyUI still lists the job after the cancellation request.')
+      }
+      if (!accepted && !pending && !running) {
+        const response = await this.send({ method: 'GET', path: `/history/${encodeURIComponent(id)}` }, detached, 'the cancellation status check')
+        if (response.status !== 200 || this.parse(response, history, 'status')[id] === undefined) {
+          throw failed('ComfyUI did not confirm whether the workflow was submitted.')
+        }
+      }
     } catch (error) {
-      this.options.warn('media-comfyui: the ComfyUI job could not be cancelled and may keep running on the server.', error)
+      this.options.warn('media-comfyui: cancellation could not be confirmed. Check the ComfyUI queue before retrying.', error)
     }
   }
 
-  private async send(request: Parameters<ComfyTransport>[0], signal: AbortSignal, what: string): Promise<ComfyResponse> {
+  private async send(request: ComfyRequest, signal: AbortSignal, what: string): Promise<ComfyResponse> {
+    signal.throwIfAborted()
     try {
-      return await this.options.transport(request, signal)
+      const response = await this.options.transport(request, signal)
+      signal.throwIfAborted()
+      return response
     } catch (error) {
       signal.throwIfAborted()
       const timedOut = error instanceof Error && error.name === 'TimeoutError'
@@ -211,32 +265,5 @@ export class ComfyClient {
     const parsed = schema.safeParse(json)
     if (!parsed.success) throw failed(`ComfyUI returned an unexpected ${what} response.`, parsed.error)
     return parsed.data
-  }
-
-  private rejectionDetail(response: ComfyResponse): string {
-    let json: unknown
-    try {
-      json = JSON.parse(Buffer.from(response.body).toString('utf8'))
-    } catch (error) {
-      this.options.warn('media-comfyui: the rejection body is not JSON.', error)
-      return 'no detail.'
-    }
-    const parsed = rejection.safeParse(json)
-    if (!parsed.success) return 'no detail.'
-    const first = Object.values(parsed.data.node_errors ?? {}).flatMap(node => node.errors ?? [])[0]
-    const parts = [parsed.data.error?.message, first?.message, first?.details].filter((part): part is string => part !== undefined && part !== '')
-    return parts.length === 0 ? 'no detail.' : clip(parts.join(': '))
-  }
-
-  private executionDetail(entry: HistoryEntry): string {
-    for (const message of entry.status?.messages ?? []) {
-      if (!Array.isArray(message) || !isRecord(message[1])) continue
-      const detail = message[1]
-      if (message[0] === 'execution_error' && typeof detail.exception_message === 'string') {
-        return clip(`${typeof detail.node_type === 'string' ? `${detail.node_type}: ` : ''}${detail.exception_message}`)
-      }
-      if (message[0] === 'execution_interrupted') return 'the job was interrupted on the server.'
-    }
-    return 'no detail.'
   }
 }

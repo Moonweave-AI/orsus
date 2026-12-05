@@ -5,8 +5,9 @@ import type { ToolDefinition } from '@moonweaveai/dsh-tools'
 import { Config, apply, createComfyuiPlugin, inject, name, type ComfyuiPluginOptions } from '../src/index.ts'
 import type { ChannelOpener } from '../src/channel.ts'
 import type { ComfyTransport } from '../src/transport.ts'
+import { leasedWorldOpener } from '../src/world.ts'
 import { MemoryAttachments } from './support/attachments.ts'
-import { mountEnvironment, newContext } from './support/environment.ts'
+import { fakeHelper, mountEnvironment, newContext } from './support/environment.ts'
 import { FakeComfyui, relayRuntime } from './support/fake-comfyui.ts'
 import { recorded, replay } from './support/replay.ts'
 
@@ -67,7 +68,7 @@ describe('plugin over relay processes in an environment', () => {
     expect(ctx.environments.activeLeaseCount(id)).toBe(0)
   })
 
-  it('reports a job that the server never finishes as a timed-out, cancelled provider failure', async () => {
+  it('reports a timed-out provider failure and requests a server interrupt', async () => {
     await mountMedia(ctx)
     const id = await mountEnvironment(ctx, { connection: { kind: 'host', subprocess: relayRuntime().runtime } })
     const slow = new FakeComfyui({ pendingChecks: Number.MAX_SAFE_INTEGER, images: 1 })
@@ -101,6 +102,62 @@ describe('plugin over relay processes in an environment', () => {
     await child.dispose()
     expect(await caught).toMatchObject({ code: 'MEDIA_PROVIDER_FAILED' })
     await expect(ctx.media.generateImage({ prompt: 'x' }, { signal: signal() })).rejects.toMatchObject({ code: 'MEDIA_PROVIDER_NOT_CONFIGURED' })
+  })
+
+  it('keeps the leased remote subprocess runtime alive for an interrupt during plugin disposal', async () => {
+    await mountMedia(ctx)
+    const helper = fakeHelper()
+    const id = await mountEnvironment(ctx, { connection: { kind: 'remote-helper', helper } })
+    const waiting = Promise.withResolvers<undefined>()
+    let interrupted = false
+    let spawnFailure: unknown
+    const child = ctx.plugin({
+      name, inject, Config,
+      apply: async (scope: Context, config: Config) => {
+        const open = leasedWorldOpener(scope, id)
+        const plugin = createComfyuiPlugin({
+          wait: (_ms, guard) => new Promise((_resolve, reject) => {
+            guard.addEventListener('abort', () => { reject(guard.reason as Error) }, { once: true })
+            waiting.resolve(undefined)
+          }),
+          channels: async (guard) => {
+            const world = await open(guard)
+            const transport: ComfyTransport = (request, requestSignal) => {
+              let response: object = {}
+              if (request.path === '/prompt') response = { prompt_id: 'p1' }
+              if (request.path === '/queue') response = { queue_running: interrupted ? [] : [[1, 'p1']], queue_pending: [] }
+              if (request.path === '/interrupt') {
+                try {
+                  world.subprocess.spawn({
+                    argv: ['node'], cwd: world.workspace, graceMs: 20, env: {}, signal: requestSignal,
+                    stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
+                  })
+                } catch (error) {
+                  spawnFailure = error
+                  throw error
+                }
+                interrupted = true
+              }
+              return Promise.resolve({ status: 200, body: Buffer.from(JSON.stringify(response)) })
+            }
+            return { transport, close: () => world.close() }
+          },
+        })
+        await plugin.apply(scope, config)
+      },
+    }, Config({ environment: id }))
+    await child
+    const running = ctx.media.generateImage({ prompt: 'x' }, { signal: signal() })
+    const outcome = expect(running).rejects.toMatchObject({ message: 'The ComfyUI provider is shutting down.' })
+    await waiting.promise
+    await child.dispose()
+    await outcome
+    expect(spawnFailure).toBeUndefined()
+    expect(interrupted).toBe(true)
+    expect(helper.calls).toContain('process.prepare')
+    expect(helper.calls).toContain('process.terminate')
+    expect(ctx.remoteHelper.listConnections()).toEqual([])
+    expect(ctx.environments.activeLeaseCount(id)).toBe(0)
   })
 
   it('logs a cancellation that does not get through and still fails the job', async () => {

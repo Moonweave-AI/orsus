@@ -34,8 +34,8 @@ export interface ProviderOptions {
 export interface ComfyProvider {
   readonly provider: MediaProvider & Pick<MediaProviderMethods, 'generateImage' | 'editImage'>
   /**
-   * Cancel every running job and wait until its channel is released. Later calls fail.
-   * @returns resolution once no job is running.
+   * Abort active jobs and wait for cancellation requests and channel release. Later calls fail.
+   * @returns resolution once all job channels have closed.
    */
   close(): Promise<void>
 }
@@ -102,11 +102,11 @@ export function createComfyProvider(options: ProviderOptions): ComfyProvider {
   }
 
   const run = async (
-    client: ComfyClient, template: ComfyTemplate, values: TemplateValues, request: { readonly format: string }, guard: AbortSignal,
+    client: ComfyClient, template: ComfyTemplate, values: TemplateValues, maxImages: number, format: string, guard: AbortSignal,
   ): Promise<ProviderImages> => {
-    const images = await client.execute(instantiate(template, { ...values, seed: options.seed() }), template.output, guard)
-    if (images.some(image => image.mediaType !== request.format)) {
-      throw new MediaError('MEDIA_PROVIDER_FAILED', `ComfyUI returned an image type other than the requested ${request.format}.`)
+    const images = await client.execute(instantiate(template, { ...values, seed: options.seed() }), template.output, maxImages, guard)
+    if (images.some(image => image.mediaType !== format)) {
+      throw new MediaError('MEDIA_PROVIDER_FAILED', `ComfyUI returned an image type other than the requested ${format}.`)
     }
     return { outputs: images }
   }
@@ -119,7 +119,7 @@ export function createComfyProvider(options: ProviderOptions): ComfyProvider {
       const template = (groups.get(request.model) as ModelTemplates)['text-to-image'] as ComfyTemplate
       const [width, height] = request.size.split('x').map(Number) as [number, number]
       const prompt = request.style === undefined ? request.prompt : `${request.prompt}, ${request.style}`
-      return run(client, template, { prompt, width, height, count: request.count }, request, guard)
+      return run(client, template, { prompt, width, height, count: request.count }, request.count, request.format, guard)
     }),
     editImage: (request: ProviderEditRequest, signal) => job(signal, async (client, guard) => {
       const group = groups.get(request.model) as ModelTemplates
@@ -134,7 +134,7 @@ export function createComfyProvider(options: ProviderOptions): ComfyProvider {
       }
       const image = await upload(client, request.image, 'image', guard)
       const mask = request.mask === undefined ? undefined : await upload(client, request.mask, 'mask', guard)
-      return await run(client, template, { prompt: request.prompt, image, ...mask === undefined ? {} : { mask } }, request, guard)
+      return await run(client, template, { prompt: request.prompt, image, ...mask === undefined ? {} : { mask } }, 1, request.format, guard)
     }),
   }
 

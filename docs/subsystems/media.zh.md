@@ -48,7 +48,7 @@ Web 客户端把两张及以上的生成图像显示为网格。`@moonweaveai/ds
 <a id="comfyui-provider"></a>
 ## ComfyUI 提供方
 
-[`@moonweaveai/dsh-experimental-media-comfyui`](../../packages/experimental/media-comfyui/README.zh.md) 注册 `comfyui` 提供方，它在 GPU 环境内的服务器上运行 ComfyUI 工作流模板。模板文件中的每个 `model` id 对应一个模型；`generateImage` 使用其文生图模板，`editImage` 使用其图生图模板，请求带蒙版时使用其局部重绘模板。提供方上传输入图像、提交工作流、轮询任务历史、下载输出图像，并把服务器的每种失败映射为 `MEDIA_PROVIDER_FAILED`。它只通过环境内的中继进程访问服务器，因此宿主不开放监听端口，也不建立网络路径。被取消的调用会中断正在运行的服务器任务，或把它从队列中删除。价格取自 `imageMicros` 设置，默认值为零。
+[`@moonweaveai/dsh-experimental-media-comfyui`](../../packages/experimental/media-comfyui/README.zh.md) 注册 `comfyui` 提供方，它在 GPU 环境内的服务器上运行 ComfyUI 工作流模板。模板文件中的每个 `model` id 对应一个模型；`generateImage` 使用其文生图模板，`editImage` 使用其图生图模板，请求带蒙版时使用其局部重绘模板。提供方上传输入图像、提交工作流、轮询任务历史、下载输出图像，并把服务器的每种失败映射为 `MEDIA_PROVIDER_FAILED`。中继进程连接环境内的回环地址。提供方在下载图像前检查输出数量。调用取消时，提供方会尝试中断正在运行的任务或删除待运行的任务，并在无法确认取消时记录警告。价格取自 `imageMicros` 设置，默认值为零。
 
 ## 托管适配器
 

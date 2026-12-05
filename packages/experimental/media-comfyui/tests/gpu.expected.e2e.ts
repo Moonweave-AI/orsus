@@ -10,6 +10,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { afterAll, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
@@ -18,8 +19,9 @@ import { Config as DockerConfig, EngineClient, createEnvironmentDockerPlugin } f
 import { apply as applyMedia, Config as MediaConfig } from '@moonweaveai/dsh-experimental-media'
 import { RemoteHelperService } from '@moonweaveai/dsh-remote-helper'
 import type { ToolDefinition } from '@moonweaveai/dsh-tools'
-import { Config, apply } from '../src/index.ts'
+import { Config, apply, leasedWorldOpener, relayChannelOpener } from '../src/index.ts'
 import { MemoryAttachments } from './support/attachments.ts'
+import { runWhenComfyuiReady } from './support/ready.ts'
 
 const IMAGE = process.env.DSH_ENV_COMFYUI_IMAGE
 const OPT_IN = process.env.CANTILUNE_EXPECTED_COMFYUI_GPU === '1' && IMAGE !== undefined
@@ -57,19 +59,16 @@ describe.skipIf(!OPT_IN)('ComfyUI in a GPU environment', () => {
     new MemoryAttachments(ctx)
     ctx.provide('tools', { register: (_tool: ToolDefinition) => () => undefined, attestEffect: () => () => undefined })
     await applyMedia(ctx, MediaConfig({ provider: 'comfyui', maxJobCostUsd: 1 }))
-    await apply(ctx, Config({ environment: record.id, jobTimeoutMs: 300_000 }))
+    const config = Config({ environment: record.id, jobTimeoutMs: 300_000 })
+    await apply(ctx, config)
 
-    // The server may still be loading its checkpoint when the environment starts; retry while it is unreachable.
-    let result: Awaited<ReturnType<typeof ctx.media.generateImage>> | undefined
-    for (let attempt = 0; attempt < 30 && result === undefined; attempt += 1) {
-      try {
-        result = await ctx.media.generateImage({ prompt: 'a red cube on a white table', size: '512x512' }, { signal: AbortSignal.timeout(330_000) })
-      } catch (error) {
-        if (!(error instanceof Error) || !error.message.includes('failed to complete')) throw error
-        await new Promise(resolve => setTimeout(resolve, 5000))
-      }
-    }
-    expect(result?.images).toHaveLength(1)
-    expect(result?.images[0]?.attachment).toMatchObject({ mediaType: 'image/png', width: 512, height: 512 })
+    const result = await runWhenComfyuiReady(
+      relayChannelOpener(leasedWorldOpener(ctx, record.id), config),
+      AbortSignal.timeout(150_000),
+      signal => delay(5000, undefined, { signal }),
+      () => ctx.media.generateImage({ prompt: 'a red cube on a white table', size: '512x512' }, { signal: AbortSignal.timeout(330_000) }),
+    )
+    expect(result.images).toHaveLength(1)
+    expect(result.images[0]?.attachment).toMatchObject({ mediaType: 'image/png', width: 512, height: 512 })
   }, 900_000)
 })

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Registers the `comfyui` provider with `ctx.media`. It turns text-to-image, image-to-image and inpainting requests into ComfyUI API-format workflows, submits them to a ComfyUI server that runs inside a configured environment, follows the job until it finishes, downloads the images and maps failures to media errors. The server is reached through relay processes that run in the environment; the Host opens no listener and no network path to it.
+Registers the `comfyui` provider with `ctx.media`. It turns text-to-image, image-to-image and inpainting requests into ComfyUI API-format workflows, submits them to a ComfyUI server that runs inside a configured environment, follows the job until it finishes, downloads the images and maps failures to media errors. Relay processes connect to the server over loopback inside the leased environment.
 
 ## Table of Contents
 
@@ -45,18 +45,18 @@ Choose this package when image generation should run on a GPU that the deploymen
 |---|---|---|
 | `environment` | required | Id of the environment that runs the server. A missing or blank value fails the load. |
 | `providerId` | `comfyui` | Provider id that the `media` config selects. |
-| `host`, `port` | `127.0.0.1`, `8188` | Server address as seen from inside the environment. `host` is a bare host name or address. |
+| `host`, `port` | `127.0.0.1`, `8188` | Loopback address and port inside the environment. Bind ComfyUI to `127.0.0.1` or `::1` and use the same address for `host`. |
 | `relayCommand` | `node` | Executable inside the environment that runs the relay program. The image needs it. |
 | `relayGraceMs`, `maxConnections` | 2000, 4 | Milliseconds a relay process may take to exit, and most relay processes one job keeps open. |
 | `templateDirectory` | bundled | Absolute directory of template files. Absent selects the three templates this package ships. |
 | `pollIntervalMs` | 1000 | Milliseconds between checks of a submitted workflow, at least 50 and below `jobTimeoutMs`. |
 | `requestTimeoutMs` | 60000 | Milliseconds one HTTP request may take. |
-| `jobTimeoutMs` | 600000 | Milliseconds a job may run before it is cancelled and fails. |
+| `jobTimeoutMs` | 600000 | Milliseconds from workflow submission through the last output download. Server cancellation and resource cleanup follow separately. |
 | `maxOutputBytes` | 64 MiB | Largest HTTP response body accepted, which bounds one downloaded image. |
 | `maxUploadBytes` | 32 MiB | Largest input image uploaded to the server. |
 | `imageMicros` | 0 | Price of one generated image in millionths of a US dollar. The default records no spend. |
 
-The plugin needs `media`, `environments` and `remoteHelper`. Unknown keys, a blank `environment`, `providerId` or `relayCommand`, a `host` with a scheme, port or path, a relative `templateDirectory`, and any invalid or unreadable template fail at load, before the provider registers.
+The plugin needs `media`, `environments` and `remoteHelper`. Unknown keys, a blank `environment`, `providerId` or `relayCommand`, a `host` other than the two loopback literals, a relative `templateDirectory`, and any invalid or unreadable template fail at load, before the provider registers.
 
 ### Templates
 
@@ -91,26 +91,26 @@ Load rejects unknown fields, a kind without its required parameters, a parameter
 | `editImage` without `mask` | the model's `image-to-image` template |
 | `editImage` with `mask` | the model's `inpainting` template |
 
-A model without the template an edit needs fails with `MEDIA_UNSUPPORTED` and names what is missing. `upscale` and `synthesizeSpeech` are not served, and the models accept no reference images. Output is PNG: a workflow that returns another image type fails.
+A model without the template an edit needs fails with `MEDIA_UNSUPPORTED` and names what is missing. `upscale` and `synthesizeSpeech` are not served, and the models accept no reference images. The provider expects PNG output. If generation lists more images than requested or editing lists more than one image, the provider fails before downloading anything.
 
 ### Failures
 
-Every failure is a `MediaError`. A server that rejects the workflow, fails it during execution, answers an unexpected body or status, returns no usable image, cannot be reached, times out, or goes past `jobTimeoutMs` is `MEDIA_PROVIDER_FAILED`; the message carries the server's short error text (at most 300 characters, no traceback) and no address, credential or Host path. An input larger than `maxUploadBytes` is `MEDIA_INVALID_REQUEST`. A Host environment without a mounted subprocess runtime is `MEDIA_PROVIDER_NOT_CONFIGURED`. ComfyUI has no moderation, so the provider never refuses a request itself.
+The provider reports server and job failures as `MEDIA_PROVIDER_FAILED`. It uses fixed diagnostics and HTTP status codes for model-visible messages. For workflow validation and execution details, check the ComfyUI server logs. An input larger than `maxUploadBytes` is `MEDIA_INVALID_REQUEST`. A Host environment without a mounted subprocess runtime is `MEDIA_PROVIDER_NOT_CONFIGURED`. ComfyUI has no moderation, so the provider never refuses a request itself.
 
 ### Cancellation
 
-When the call's signal aborts, the job times out, or the plugin unloads, the provider cancels the server job before it reports the failure: it lists the queue, interrupts the job when it is running, and removes it from the queue otherwise. A cancellation request that fails is logged and does not hide the original failure.
+On abort, timeout, or plugin unload, the provider checks the queue for a workflow that may still be running. It looks up the submitted prompt ID even if the submission response was lost, removes a pending job, and interrupts it if it has started. If the provider cannot confirm cancellation, it keeps the original failure and logs a warning to check the server queue before retrying.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-**Reaching the server.** Each job leases the configured environment with a `system` holder, mounts a subprocess runtime over the lease's remote-helper connection (or uses the mounted runtime of the Host environment), and sends every HTTP request over its own relay process, which copies its standard streams to the server's TCP port from inside the environment. Nothing listens on the Host, so egress policy and isolation of the environment apply unchanged. The relay program is the one `@moonweaveai/dsh-mcp-client` uses for forwarded ports. Closing a job ends every relay process, stops the runtime, drops the connection name and releases the lease, in that order. The relay process runs in the helper's workspace directory, or in the Host process directory for the Host environment.
+**Reaching the server.** Each job leases the configured environment with a `system` holder, mounts a subprocess runtime over the lease's remote-helper connection (or uses the mounted runtime of the Host environment), and sends every HTTP request over its own relay process, which copies its standard streams to the server's TCP port from inside the environment. The relay connects only to numeric loopback in the leased environment. The provider bundles the relay implementation from `@moonweaveai/dsh-mcp-client`. Closing a job ends every relay process, stops the runtime, drops the connection name and releases the lease, in that order. The relay process runs in the helper's workspace directory, or in the Host process directory for the Host environment.
 
-**Job.** The provider uploads each input image with `POST /upload/image` under a generated name, fills the template, submits it with `POST /prompt`, checks `GET /history/<id>` every `pollIntervalMs`, and downloads each image of the output node with `GET /view`. A history entry marks the job finished; its status `error` carries the exception message of the failed node. A job is bound to the call's signal and to the provider's own shutdown signal. Uploaded input files stay in the server's input directory, because ComfyUI has no delete call for them.
+**Job.** The provider uploads each input image with `POST /upload/image` under a generated name, fills the template, submits it with `POST /prompt`, checks `GET /history/<id>` every `pollIntervalMs`, and downloads each image of the output node with `GET /view`. A history entry marks the job finished. The provider checks its status and output count before downloading images. A job is bound to the call's signal and to the provider's own shutdown signal. Uploaded input files stay in the server's input directory, because ComfyUI has no delete call for them.
 
 **Models and price.** One model exists per `model` id found in the templates. Its operations follow its templates, its sizes come from its `text-to-image` template, and its price is `imageMicros` for every operation. The seed of each job is random.
 
-**Teardown.** Unloading the plugin unregisters the provider, aborts running jobs, cancels their server jobs and waits until their relay processes and leases are released.
+**Teardown.** Unloading the plugin unregisters the provider and aborts active jobs. Each job keeps its subprocess runtime and lease until its cancellation requests and relay shutdown finish.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -142,13 +142,13 @@ Nothing is added to the prompt prefix. Results are appended like any tool result
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Progress is polled.** The provider checks the history endpoint and does not open the ComfyUI WebSocket, so it reports no step progress.
-- **The server is not managed.** The environment image must start ComfyUI, hold the checkpoints the templates name, and contain the `relayCommand` executable. A server that is still loading fails the job as unreachable.
+- **The server is not managed.** The environment image must start ComfyUI, hold the checkpoints the templates name, and contain the `relayCommand` executable. For cancellation after a lost submission response, use a server that accepts caller-supplied prompt IDs and supports per-prompt interrupts.
 - **One environment per provider.** `environment` names a single environment; a deployment with several GPU machines mounts one plugin instance per provider id.
 - **Each job leases the environment anew.** A job opens its own lease, runtime and relay processes, so a burst of short jobs pays the setup each time.
 - **Uploads accumulate.** Input images of edit jobs remain in the server's input directory.
 - **Only PNG output and no references.** Templates must end in a PNG-writing node, and the models declare no reference images, upscaling or speech.
 - **Templates are validated, not executed.** The package checks the graph structure and parameters; whether a node class or model file exists is known only when the server runs the workflow.
-- **The GPU test is owner-local.** `tests/gpu.expected.e2e.ts` needs an NVIDIA Docker Engine, an image with ComfyUI, and `CANTILUNE_EXPECTED_COMFYUI_GPU=1`; the recorded exchanges in `tests/fixtures` are written from the documented server API and were not captured from a live server.
+- **The GPU test is owner-local.** `tests/gpu.expected.e2e.ts` needs an NVIDIA Docker Engine, an image with ComfyUI, and `CANTILUNE_EXPECTED_COMFYUI_GPU=1`. It waits for the read-only system stats endpoint before submitting a workflow. The exchanges in `tests/fixtures` are authored API fixtures. Live recordings for all three workflows are still pending.
 
 <a id="dev-note"></a>
 ### Dev Note

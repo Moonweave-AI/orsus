@@ -11,5 +11,6 @@ export default defineConfig([
     fixedExtension: false,
     dts: false,
     clean: false,
+    noExternal: ['@moonweaveai/dsh-mcp-client/src/relay.ts'],
   },
 ])

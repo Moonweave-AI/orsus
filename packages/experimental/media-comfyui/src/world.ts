@@ -3,7 +3,7 @@
  * @module @moonweaveai/dsh-experimental-media-comfyui/world
  */
 
-import type { Context } from '@moonweaveai/cordis'
+import { Context } from '@moonweaveai/cordis'
 import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import { MediaError } from '@moonweaveai/dsh-experimental-media'
 import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
@@ -61,18 +61,20 @@ export function leasedWorldOpener(ctx: Context, environment: EnvironmentId): Wor
         }
         return { subprocess, workspace: process.cwd(), close }
       }
-      const unregister = ctx.remoteHelper.registerConnection(name, connection.connection)
-      const realm = ctx.isolate('subprocess')
+      // The job owns this runtime and needs it for cancellation while the provider fiber unloads.
+      const realm = new Context()
+      stop = () => realm.fiber.dispose()
+      realm.provide('remoteHelper', ctx.remoteHelper)
+      realm.remoteHelper.registerConnection(name, connection.connection)
       const fiber = realm.plugin(RemoteHelperSubprocessRuntime, { connection: name })
       stop = async () => {
         try {
           await fiber.dispose()
         } finally {
-          await unregister()
+          await realm.fiber.dispose()
         }
       }
       await fiber
-      // A plugin-scoped `ctx` cannot read the isolated service as a property; `get` resolves it through the realm.
       const subprocess = realm.get('subprocess')
       /* v8 ignore next 3 -- the plugin awaited above provides the service. */
       if (subprocess === undefined) {

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-向 `ctx.media` 注册 `comfyui` 提供方。它把文生图、图生图和局部重绘请求转换为 ComfyUI API 格式的工作流，提交给运行在已配置环境内的 ComfyUI 服务器，跟踪任务直至完成，下载图像，并把失败映射为媒体错误。服务器通过运行在环境内的中继进程访问；宿主不开放任何监听端口，也不建立通往它的网络路径。
+向 `ctx.media` 注册 `comfyui` 提供方。它把文生图、图生图和局部重绘请求转换为 ComfyUI API 格式的工作流，提交给运行在已配置环境内的 ComfyUI 服务器，跟踪任务直至完成，下载图像，并把失败映射为媒体错误。中继进程通过所租用环境的回环地址连接服务器。
 
 ## 目录
 
@@ -45,18 +45,18 @@ kind: "package-reference"
 |---|---|---|
 | `environment` | 必填 | 运行服务器的环境 id。缺失或为空会使加载失败。 |
 | `providerId` | `comfyui` | `media` 配置所选的提供方 id。 |
-| `host`、`port` | `127.0.0.1`、`8188` | 从环境内部看到的服务器地址。`host` 是不带协议、端口和路径的主机名或地址。 |
+| `host`、`port` | `127.0.0.1`、`8188` | 环境内的回环地址和端口。将 ComfyUI 绑定到 `127.0.0.1` 或 `::1`，并将同一地址填入 `host`。 |
 | `relayCommand` | `node` | 环境内运行中继程序的可执行文件。镜像必须包含它。 |
 | `relayGraceMs`、`maxConnections` | 2000、4 | 中继进程退出可用的毫秒数，以及一个任务同时保持的最大中继进程数。 |
 | `templateDirectory` | 内置 | 模板文件的绝对目录。缺省时使用本包附带的三个模板。 |
 | `pollIntervalMs` | 1000 | 检查已提交工作流的间隔毫秒数，至少 50 且小于 `jobTimeoutMs`。 |
 | `requestTimeoutMs` | 60000 | 一次 HTTP 请求可用的毫秒数。 |
-| `jobTimeoutMs` | 600000 | 任务运行超过该毫秒数即被取消并失败。 |
+| `jobTimeoutMs` | 600000 | 从提交工作流到下载最后一张输出图像的毫秒数。服务器任务取消和资源清理另行进行。 |
 | `maxOutputBytes` | 64 MiB | 接受的最大 HTTP 响应体，同时限定单张下载图像的大小。 |
 | `maxUploadBytes` | 32 MiB | 上传到服务器的最大输入图像。 |
 | `imageMicros` | 0 | 每张生成图像的价格，单位为百万分之一美元。默认值不记录花费。 |
 
-插件需要 `media`、`environments` 和 `remoteHelper`。未知键、空的 `environment`、`providerId` 或 `relayCommand`、带协议、端口或路径的 `host`、相对的 `templateDirectory`，以及任何无效或无法读取的模板，都会在加载时失败，此时提供方尚未注册。
+插件需要 `media`、`environments` 和 `remoteHelper`。未知键、空的 `environment`、`providerId` 或 `relayCommand`、不属于上述两个回环地址的 `host`、相对的 `templateDirectory`，以及任何无效或无法读取的模板，都会在加载时失败，此时提供方尚未注册。
 
 ### 模板
 
@@ -91,26 +91,26 @@ kind: "package-reference"
 | 不带 `mask` 的 `editImage` | 该模型的 `image-to-image` 模板 |
 | 带 `mask` 的 `editImage` | 该模型的 `inpainting` 模板 |
 
-模型缺少编辑所需的模板时，以 `MEDIA_UNSUPPORTED` 失败并指明缺什么。`upscale` 和 `synthesizeSpeech` 不提供，模型也不接受参考图像。输出为 PNG：返回其他图像类型的工作流会失败。
+模型缺少编辑所需的模板时，以 `MEDIA_UNSUPPORTED` 失败并指明缺什么。`upscale` 和 `synthesizeSpeech` 不提供，模型也不接受参考图像。提供方要求输出 PNG。生成列出的图像数超过请求数量，或编辑列出多于一张图像时，提供方会在下载前报告失败。
 
 ### 失败
 
-每个失败都是 `MediaError`。服务器拒绝工作流、执行中失败、返回意外的响应体或状态、没有可用图像、无法访问、超时，或超过 `jobTimeoutMs`，都是 `MEDIA_PROVIDER_FAILED`；消息包含服务器给出的简短错误文本（至多 300 个字符，不含回溯），不含地址、凭据或宿主路径。超过 `maxUploadBytes` 的输入是 `MEDIA_INVALID_REQUEST`。未挂载子进程运行时的宿主环境是 `MEDIA_PROVIDER_NOT_CONFIGURED`。ComfyUI 没有内容审核，因此提供方自身从不拒绝请求。
+提供方将服务器和任务失败报告为 `MEDIA_PROVIDER_FAILED`。模型可见消息使用固定诊断文本和 HTTP 状态码。工作流验证和执行的详细信息见 ComfyUI 服务器日志。超过 `maxUploadBytes` 的输入是 `MEDIA_INVALID_REQUEST`。未挂载子进程运行时的宿主环境是 `MEDIA_PROVIDER_NOT_CONFIGURED`。ComfyUI 没有内容审核，因此提供方自身从不拒绝请求。
 
 ### 取消
 
-调用的信号中止、任务超时或插件卸载时，提供方会先取消服务器任务再报告失败：它列出队列，任务正在运行则中断，否则从队列中删除。失败的取消请求会被记录，不会掩盖原始失败。
+调用中止、任务超时或插件卸载时，提供方会检查队列，查找可能仍在运行的工作流。即使提交响应丢失，也会按提交的提示 ID 查找任务，删除待运行任务，并在任务已开始时请求中断。如果无法确认取消，提供方会保留原始失败并记录警告，提示重试前检查服务器队列。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-**访问服务器。** 每个任务以 `system` 持有者租用配置的环境，在租约的 remote-helper 连接上挂载子进程运行时（宿主环境则使用其已挂载的运行时），并让每个 HTTP 请求走各自的中继进程，该进程在环境内部把标准流复制到服务器的 TCP 端口。宿主上没有任何监听，因此环境的出口策略与隔离保持不变。中继程序与 `@moonweaveai/dsh-mcp-client` 转发端口所用的相同。关闭任务时按顺序结束所有中继进程、停止运行时、移除连接名并释放租约。中继进程在辅助程序的工作区目录中运行，宿主环境则在宿主进程目录中运行。
+**访问服务器。** 每个任务以 `system` 持有者租用配置的环境，在租约的 remote-helper 连接上挂载子进程运行时（宿主环境则使用其已挂载的运行时），并让每个 HTTP 请求走各自的中继进程，该进程在环境内部把标准流复制到服务器的 TCP 端口。中继仅连接所租用环境内的数字回环地址。提供方打包了 `@moonweaveai/dsh-mcp-client` 的中继实现。关闭任务时按顺序结束所有中继进程、停止运行时、移除连接名并释放租约。中继进程在辅助程序的工作区目录中运行，宿主环境则在宿主进程目录中运行。
 
-**任务。** 提供方用 `POST /upload/image` 以生成的名称上传每个输入图像，填充模板，用 `POST /prompt` 提交，每隔 `pollIntervalMs` 检查 `GET /history/<id>`，并用 `GET /view` 下载输出节点的每张图像。出现历史条目即表示任务结束；其状态为 `error` 时带有失败节点的异常消息。任务绑定到调用的信号和提供方自己的关闭信号。上传的输入文件保留在服务器的输入目录中，因为 ComfyUI 没有删除它们的调用。
+**任务。** 提供方用 `POST /upload/image` 以生成的名称上传每个输入图像，填充模板，用 `POST /prompt` 提交，每隔 `pollIntervalMs` 检查 `GET /history/<id>`，并用 `GET /view` 下载输出节点的每张图像。出现历史条目即表示任务结束。提供方在下载图像前检查任务状态和输出数量。任务绑定到调用的信号和提供方自己的关闭信号。上传的输入文件保留在服务器的输入目录中，因为 ComfyUI 没有删除它们的调用。
 
 **模型与价格。** 模板中每个 `model` id 对应一个模型。其操作取决于它的模板，尺寸来自它的 `text-to-image` 模板，每个操作的价格都是 `imageMicros`。每个任务的种子是随机的。
 
-**卸载。** 卸载插件会注销提供方、中止运行中的任务、取消它们在服务器上的任务，并等待其中继进程和租约释放。
+**卸载。** 卸载插件会注销提供方并中止运行中的任务。各任务会保留子进程运行时和租约，直到取消请求与中继关闭完成。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -142,13 +142,13 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - **进度靠轮询。** 提供方检查历史端点，不打开 ComfyUI 的 WebSocket，因此不报告步骤进度。
-- **服务器不受管理。** 环境镜像必须启动 ComfyUI、持有模板所指名的检查点，并包含 `relayCommand` 可执行文件。仍在加载的服务器会使任务因无法访问而失败。
+- **服务器不受管理。** 环境镜像必须启动 ComfyUI、持有模板所指名的检查点，并包含 `relayCommand` 可执行文件。若需在提交响应丢失后取消任务，请使用接受调用方指定的提示 ID 并支持按提示中断的服务器。
 - **每个提供方一个环境。** `environment` 只指定一个环境；有多台 GPU 机器的部署，每个提供方 id 挂载一个插件实例。
 - **每个任务都重新租用环境。** 一个任务打开自己的租约、运行时和中继进程，因此一批短任务每次都要付出这些准备成本。
 - **上传会累积。** 编辑任务的输入图像会留在服务器的输入目录中。
 - **只有 PNG 输出且没有参考图。** 模板必须以写出 PNG 的节点结尾，模型也不声明参考图像、放大或语音。
 - **模板只验证、不执行。** 本包检查图结构和参数；节点类或模型文件是否存在，要到服务器运行工作流时才知道。
-- **GPU 测试只在所有者本地运行。** `tests/gpu.expected.e2e.ts` 需要 NVIDIA Docker Engine、带 ComfyUI 的镜像和 `CANTILUNE_EXPECTED_COMFYUI_GPU=1`；`tests/fixtures` 中的录制交换依据文档化的服务器 API 编写，并非从真实服务器捕获。
+- **GPU 测试只在所有者本地运行。** `tests/gpu.expected.e2e.ts` 需要 NVIDIA Docker Engine、带 ComfyUI 的镜像和 `CANTILUNE_EXPECTED_COMFYUI_GPU=1`。它会等待只读系统统计端点就绪，再提交工作流。`tests/fixtures` 中的交换是人工编写的 API 测试数据。三个工作流的真实录制仍待补齐。
 
 <a id="dev-note"></a>
 ### 开发备注
