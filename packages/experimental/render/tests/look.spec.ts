@@ -176,8 +176,8 @@ describe('workspace files', () => {
     fs.put(`${WORKSPACE}/a.png`, await solid(8, 8))
     const save = vi.spyOn(store, 'saveImage').mockRejectedValueOnce(new AttachmentError('too many pixels', 'IMAGE_TOO_MANY_PIXELS'))
     expect((await failure({ target: 'a.png' })).code).toBe('LOOK_IMAGE_TOO_LARGE')
-    save.mockRejectedValueOnce(new AttachmentError('disk', 'STORAGE_FAILED'))
-    expect(await rejection({ target: 'a.png' })).toMatchObject({ code: 'STORAGE_FAILED' })
+    save.mockRejectedValueOnce(new AttachmentError('disk', 'ATTACHMENT_WRITE_FAILED'))
+    expect(await rejection({ target: 'a.png' })).toMatchObject({ code: 'ATTACHMENT_WRITE_FAILED' })
   })
 
   it('reports a missing file and a directory as not found without naming a Host path', async () => {

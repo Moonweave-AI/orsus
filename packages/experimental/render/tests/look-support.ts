@@ -90,7 +90,7 @@ export async function fakeBrowser(script: BrowserScript): Promise<FakeBrowser> {
     sockets.add(socket)
     socket.on('close', () => { sockets.delete(socket) })
     socket.on('message', (data) => {
-      const message = JSON.parse(Array.isArray(data) ? Buffer.concat(data).toString('utf8') : Buffer.from(data).toString('utf8')) as { id: number; method: string; params: unknown; sessionId?: string }
+      const message = JSON.parse(Array.isArray(data) ? Buffer.concat(data).toString('utf8') : Buffer.from(new Uint8Array(data)).toString('utf8')) as { id: number; method: string; params: unknown; sessionId?: string }
       commands.push({
         method: message.method,
         params: message.params,

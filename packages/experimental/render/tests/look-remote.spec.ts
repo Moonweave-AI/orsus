@@ -17,7 +17,7 @@ import ComputerUseRegistry from '@moonweaveai/dsh-computer-use'
 import { ComputerUseProviderName } from '@moonweaveai/dsh-computer-use/brand'
 import type { BrowserEnvironmentService, BrowserReady } from '@moonweaveai/dsh-experimental-browser-use-env'
 import LlmRuntime, { ToolCallId } from '@moonweaveai/dsh-llm'
-import SessionStore from '@moonweaveai/dsh-session'
+import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
 import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime from '@moonweaveai/dsh-tools'
@@ -31,7 +31,7 @@ import { createEnvironment, WORKSPACE } from './support.ts'
 
 let home: string
 let cleanup: (() => Promise<void>)[] = []
-const AGENT = { id: 'agent-1' } satisfies Partial<Agent> as Agent
+const AGENT = { id: SessionId('agent-1') } satisfies Partial<Agent> as Agent
 const READY = {} as BrowserReady
 
 beforeEach(async () => { home = await mkdtemp(join(tmpdir(), 'dsh-look-remote-')) })
