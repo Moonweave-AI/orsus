@@ -533,7 +533,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 
 类型：[PresentedFile](subsystems/deliverables.zh.md) · [ToolCallId](subsystems/core.zh.md)
 
-来源：[`packages/deliverables/tool-present/src/types.ts:15`](../packages/deliverables/tool-present/src/types.ts)
+来源：[`packages/deliverables/tool-present/src/types.ts:61`](../packages/deliverables/tool-present/src/types.ts)
 
 ### `developer/*`
 
@@ -8115,7 +8115,7 @@ SHA-256: `3add63ac5b127a78448e5af0a2e9f99dde20904773347d3422cad4339666bf8b`
 
 SHA-256: `1528539c63db8b23506f0209a99ce77d8ad138adfbfcee3d4769b7382d93756c`
 
-来源：[`packages/deliverables/tool-present/src/types.ts:15`](../packages/deliverables/tool-present/src/types.ts)
+来源：[`packages/deliverables/tool-present/src/types.ts:61`](../packages/deliverables/tool-present/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

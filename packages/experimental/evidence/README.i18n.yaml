@@ -9,8 +9,8 @@
   en: 1d724b32663582ea
   zh: 00089fd2cd6e6327
 /moonweaveai-dsh-experimental-evidence/summary:
-  en: 7ed35b3f521d479c
-  zh: 14ea26251e600611
+  en: ac063d6b307f2f19
+  zh: 3a7c1688c015c946
 /moonweaveai-dsh-experimental-evidence/table-of-contents:
   en: d152484eb41ac6b4
   zh: 681d42329c5b9ef6
@@ -18,38 +18,41 @@
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
 /moonweaveai-dsh-experimental-evidence/use-this-package/when-to-choose-it:
-  en: bea6edbcfeb73d4b
-  zh: cb4a8e28ff895de9
+  en: 9049954350769383
+  zh: 85794eac93e48362
 /moonweaveai-dsh-experimental-evidence/use-this-package/minimal-configuration:
-  en: 6b5f741ba6e7fe67
-  zh: d7450710a1da25f6
+  en: fb0332a61f07da15
+  zh: 3c3304a6f5cd9a21
 /moonweaveai-dsh-experimental-evidence/use-this-package/recording-a-result-and-exporting-it:
-  en: 3da705189c065a9c
-  zh: 35b73d604fa8cbd8
+  en: 77d418b57fb68100
+  zh: a0bb873d5e542d31
+/moonweaveai-dsh-experimental-evidence/use-this-package/model-tools-and-verification:
+  en: 9ff3f71e2fb7c807
+  zh: bedf4b1abe601647
 /moonweaveai-dsh-experimental-evidence/understand-the-implementation:
-  en: 5415c0d6031aa06d
-  zh: 2a78fdae6cfd5b73
+  en: 7d60afbaba60faa1
+  zh: f7592307c71ba973
 /moonweaveai-dsh-experimental-evidence/further-exploration:
-  en: 2598e7f78db2ef19
-  zh: 9faebb1eba63e37b
+  en: a01afbc894db0cd0
+  zh: 7b7028b18d1209cf
 /moonweaveai-dsh-experimental-evidence/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-evidence/model-experience/evidence-ledger:
-  en: 99be6c6a15a49494
-  zh: 7170a9aee168f9b3
-/moonweaveai-dsh-experimental-evidence/model-experience/evidence-ledger/what-the-model-sees:
-  en: 0948471294e560a3
-  zh: 490e09f78b2bc63e
-/moonweaveai-dsh-experimental-evidence/model-experience/evidence-ledger/token-effect:
-  en: e74df9902011a31c
-  zh: 4711113fe0802b34
-/moonweaveai-dsh-experimental-evidence/model-experience/evidence-ledger/kv-cache-effect:
-  en: bfb02cf20e04c1a0
-  zh: c80368c401ef5f63
+/moonweaveai-dsh-experimental-evidence/model-experience/evidence-tools:
+  en: c1587cc1bc630ca6
+  zh: a1a9197808197c79
+/moonweaveai-dsh-experimental-evidence/model-experience/evidence-tools/what-the-model-sees:
+  en: 29c5868abf2255a4
+  zh: 93b028a25b5ffd36
+/moonweaveai-dsh-experimental-evidence/model-experience/evidence-tools/token-effect:
+  en: 2aafc27ab0eea103
+  zh: 69d45a9a6cfd3bd1
+/moonweaveai-dsh-experimental-evidence/model-experience/evidence-tools/kv-cache-effect:
+  en: d01b0d1e4bc31147
+  zh: a2a7b6e5762d8c22
 /moonweaveai-dsh-experimental-evidence/known-limitations-and-deferred-work:
-  en: be0ec3e80b6f1a6c
-  zh: 1b437e597df64731
+  en: d9a50cdd16d56565
+  zh: 86d057f6c29a3e22
 /moonweaveai-dsh-experimental-evidence/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

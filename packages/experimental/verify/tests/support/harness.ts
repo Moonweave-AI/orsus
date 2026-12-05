@@ -3,6 +3,7 @@
 import { Context } from '@moonweaveai/cordis'
 import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import * as evidencePlugin from '@moonweaveai/dsh-experimental-evidence'
+import { EvidenceActorId } from '@moonweaveai/dsh-experimental-evidence'
 import { SessionId } from '@moonweaveai/dsh-session'
 import {
   Config,
@@ -137,7 +138,7 @@ export async function bootVerify(options: BootVerifyOptions = {}): Promise<Boote
 export function callOptions(overrides: Partial<VerifyOptions> = {}): VerifyOptions {
   return {
     claim: 'The check holds.',
-    createdBy: { kind: 'session', id: 'verify-session' },
+    createdBy: { kind: 'session', id: EvidenceActorId('verify-session') },
     session: SessionId('session-verify-1'),
     seq: 3,
     cwd: '/work',

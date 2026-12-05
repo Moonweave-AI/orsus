@@ -1,6 +1,7 @@
 /**
  * Evidence ledger (`ctx.evidence`): content-addressed claims and sources, run reproducibility tuples,
- * and PROV-O JSON-LD, RO-Crate 1.2, BibTeX, and CSL JSON exports over the `evidence` storage domain.
+ * PROV-O JSON-LD, RO-Crate 1.2, BibTeX, and CSL JSON exports over the `evidence` storage domain, and the model tools
+ * `evidence_add`, `evidence_link`, `evidence_verify`, and `evidence_query`.
  * @module @moonweaveai/dsh-experimental-evidence
  */
 
@@ -9,6 +10,8 @@ import type {} from '@moonweaveai/dsh-storage-domain'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import z from '@moonweaveai/schemastery'
 import { openEvidenceDomain } from './schema.ts'
+import { createClaimReports } from './claim-reports.ts'
+import { mountEvidenceTools } from './tool-plugin.ts'
 import { EvidenceServiceImpl } from './service.ts'
 import type { RunId } from './ids.ts'
 
@@ -16,6 +19,22 @@ export * from './ids.ts'
 export * from './errors.ts'
 export * from './schema.ts'
 export * from './run-tuple.ts'
+export * from './redact.ts'
+export { createClaimReports } from './claim-reports.ts'
+export { CallSeqs } from './call-seqs.ts'
+export { createEvidenceTools, type EvidenceToolDeps, type EvidenceToolLimits } from './tools.ts'
+export { mountEvidenceTools, type EvidenceRetrievalLimits } from './tool-plugin.ts'
+export {
+  verifyClaim,
+  type CheckOutcome,
+  type RerunOutcome,
+  type RunRerunner,
+  type SourceCheck,
+  type VerifyMethod,
+  type VerifyReaders,
+  type VerifyReport,
+  type VerifyRequest,
+} from './verify-routine.ts'
 export { RO_CRATE_CONTEXT, RO_CRATE_DESCRIPTOR_ID, RO_CRATE_SPECIFICATION } from './ro-crate.ts'
 export { EvidenceServiceImpl, type EvidenceLimits, type EvidenceServiceOptions } from './service.ts'
 export type * from './types.ts'
@@ -41,8 +60,25 @@ export interface Config {
    * because they name paths inside an agent environment; any other absolute path is refused as a Host path.
    */
   agentPathPrefixes: string[]
-  /** Case-insensitive URL query and fragment parameter names that refuse a locator because they usually carry credentials. */
+  /**
+   * Case-insensitive names that refuse a URL locator carrying them as query or fragment parameters and whose values are
+   * replaced with `[REDACTED]` in run commands, as `NAME=value` assignments and `--name value` arguments.
+   */
   sensitiveParams: string[]
+  /** Claims `evidence_query` lists when the call omits `limit`. */
+  defaultQueryLimit: number
+  /** Most claims one `evidence_query` may list. */
+  maxQueryLimit: number
+  /** Characters of claim text `evidence_query` shows per listed claim. */
+  queryTextChars: number
+  /** Most sources one `evidence_add` may cite and one `evidence_verify` may check. */
+  maxToolSources: number
+  /** Cooperative time budget of one `evidence_verify`, in milliseconds. */
+  verifyTimeoutMs: number
+  /** Largest file `evidence_verify` reads, in bytes. */
+  maxVerifyBytes: number
+  /** Most source characters `evidence_verify` converts from one fetched page. */
+  maxVerifyChars: number
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
@@ -62,6 +98,13 @@ export const Config: z<ConfigInput, Config> = z.object({
     'passwd', 'password', 'refresh_token', 'secret', 'sig', 'signature', 'token',
     'x-amz-credential', 'x-amz-security-token', 'x-amz-signature',
   ]),
+  defaultQueryLimit: z.number().step(1).min(1).default(20),
+  maxQueryLimit: z.number().step(1).min(1).default(50),
+  queryTextChars: z.number().step(1).min(1).default(300),
+  maxToolSources: z.number().step(1).min(1).default(8),
+  verifyTimeoutMs: z.number().step(1).min(1).default(600_000),
+  maxVerifyBytes: z.number().step(1).min(1).default(4_000_000),
+  maxVerifyChars: z.number().step(1).min(1).default(400_000),
 })
 
 const KNOWN_CONFIG_KEYS: readonly string[] = [
@@ -71,6 +114,13 @@ const KNOWN_CONFIG_KEYS: readonly string[] = [
   'maxFieldChars',
   'agentPathPrefixes',
   'sensitiveParams',
+  'defaultQueryLimit',
+  'maxQueryLimit',
+  'queryTextChars',
+  'maxToolSources',
+  'verifyTimeoutMs',
+  'maxVerifyBytes',
+  'maxVerifyChars',
 ]
 
 /** Same-process dependencies accepted by {@link createEvidencePlugin}. */
@@ -135,6 +185,7 @@ async function start(ctx: Context, config: Config, options: EvidencePluginOption
   const prefixes = config.agentPathPrefixes.map(prefix => prefix.replace(/\/+$/, ''))
   const unsafe = prefixes.find(prefix => prefix.split('/').includes('..'))
   if (unsafe !== undefined) throw new Error('evidence: agentPathPrefixes must not contain ".." segments')
+  if (config.defaultQueryLimit > config.maxQueryLimit) throw new Error('evidence: defaultQueryLimit must not exceed maxQueryLimit')
   const domain = await openEvidenceDomain(ctx.storageDomain)
   const service = new EvidenceServiceImpl({
     domain,
@@ -156,5 +207,15 @@ async function start(ctx: Context, config: Config, options: EvidencePluginOption
       await domain.close()
     }
     yield ctx.provide('evidence', service)
+    yield ctx.provide('claimReports', createClaimReports(service))
   }, 'evidence.service')
+  mountEvidenceTools(ctx, service, {
+    defaultQueryLimit: config.defaultQueryLimit,
+    maxQueryLimit: config.maxQueryLimit,
+    queryTextChars: config.queryTextChars,
+    maxSources: config.maxToolSources,
+    verifyTimeoutMs: config.verifyTimeoutMs,
+    maxVerifyBytes: config.maxVerifyBytes,
+    maxVerifyChars: config.maxVerifyChars,
+  })
 }

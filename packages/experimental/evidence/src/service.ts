@@ -20,6 +20,7 @@ import {
   type RunTupleField,
 } from './ids.ts'
 import { buildProvJsonLd } from './prov.ts'
+import { redactCommand, sensitiveNameMatcher } from './redact.ts'
 import { buildRoCrate } from './ro-crate.ts'
 import { missingRunFields } from './run-tuple.ts'
 import {
@@ -27,6 +28,8 @@ import {
   claimSourceKey,
   claimSourceRecordSchema,
   runRecordSchema,
+  statusChangeKey,
+  statusChangeRecordSchema,
   sourceRecordSchema,
   type EvidenceDomain,
 } from './schema.ts'
@@ -38,8 +41,10 @@ import type {
   ClaimRecord,
   ClaimSourceRecord,
   CslItem,
+  EvidenceActor,
   EvidenceService,
   ExportScope,
+  LinkInput,
   ProvJsonLdDocument,
   RoCrateDocument,
   RoCrateOptions,
@@ -47,6 +52,7 @@ import type {
   EvidenceRunRecord,
   SourceInput,
   SourceRecord,
+  StatusChangeRecord,
   StatusUpdate,
 } from './types.ts'
 
@@ -68,7 +74,7 @@ export interface EvidenceLimits {
   readonly maxFieldChars: number
   /** Absolute POSIX path prefixes accepted in `file` and `dataset` locators as agent-environment paths. */
   readonly agentPathPrefixes: readonly string[]
-  /** Lowercase URL query and fragment parameter names whose presence refuses a locator. */
+  /** Lowercase names that refuse a URL locator carrying them as parameters and whose values are redacted from run commands. */
   readonly sensitiveParams: readonly string[]
 }
 
@@ -139,6 +145,7 @@ export class EvidenceServiceImpl implements EvidenceService {
   private readonly clock: Clock
   private readonly newRunId: () => RunId
   private readonly locatorPolicy: LocatorPolicy
+  private readonly isSensitiveName: (name: string) => boolean
   private closed = false
 
   /**
@@ -152,6 +159,7 @@ export class EvidenceServiceImpl implements EvidenceService {
       agentPathPrefixes: options.limits.agentPathPrefixes,
       sensitiveParams: options.limits.sensitiveParams,
     }
+    this.isSensitiveName = sensitiveNameMatcher(options.limits.sensitiveParams)
     this.clock = options.clock
     this.newRunId = options.newRunId ?? (() => RunId(`run-${randomUUID()}`))
   }
@@ -199,8 +207,9 @@ export class EvidenceServiceImpl implements EvidenceService {
 
   recordRun(input: RunInput): Promise<EvidenceRunRecord> {
     return this.guard(async () => {
-      this.validateRunFields(input)
-      const record = checked(runRecordSchema, 'run', { id: this.newRunId(), ...input })
+      const safe = this.redactRun(input)
+      this.validateRunFields(safe)
+      const record = checked(runRecordSchema, 'run', { id: this.newRunId(), ...safe })
       await this.domain.table('runs').put(record.id, record)
       return record
     })
@@ -208,19 +217,20 @@ export class EvidenceServiceImpl implements EvidenceService {
 
   updateRun(id: RunId, input: RunInput): Promise<EvidenceRunRecord> {
     return this.guard(() => {
-      this.validateRunFields(input)
+      const safe = this.redactRun(input)
+      this.validateRunFields(safe)
       return this.domain.transaction((tx) => {
         const runs = tx.table('runs')
         const current = runs.get(id)
         if (current === undefined) throw new EvidenceError('run does not exist', 'EVIDENCE_RUN_NOT_FOUND', { runId: id })
         for (const field of [...RUN_TUPLE_FIELDS, 'patchHash'] as const) {
-          const value = input[field]
+          const value = safe[field]
           const held = current[field]
           if (value !== undefined && held !== undefined && held !== value) {
             throw new EvidenceError(`run field \`${field}\` already holds a different value`, 'EVIDENCE_RUN_FIELD_SET', { runId: id, field })
           }
         }
-        const next = withDefined(current, input)
+        const next = withDefined(current, safe)
         if (next.startedAt !== undefined && next.endedAt !== undefined && next.endedAt < next.startedAt) {
           throw invalid('endedAt must not precede startedAt')
         }
@@ -240,7 +250,7 @@ export class EvidenceServiceImpl implements EvidenceService {
       if (!(input.confidence >= 0 && input.confidence <= 1)) throw invalid('confidence must be within [0, 1]')
       if (!Number.isInteger(input.seq) || input.seq < 0) throw invalid('seq must be a non-negative integer')
       this.validateText('verifier', input.verifier)
-      this.validateText('createdBy.id', input.createdBy.id, true)
+      this.validateActor('createdBy', input.createdBy)
       this.validateText('session', input.session, true)
       const id = claimIdOf(input.kind, text)
       const linkedAt = this.nowMs()
@@ -269,19 +279,33 @@ export class EvidenceServiceImpl implements EvidenceService {
           createdAt: linkedAt,
           ...(input.verifier === undefined ? {} : { verifier: input.verifier }),
         })
-        if (existing === undefined) claims.put(id, claim)
+        if (existing === undefined) {
+          claims.put(id, claim)
+          const initial = checked(statusChangeRecordSchema, 'status change', {
+            claimId: id,
+            index: 0,
+            status: claim.status,
+            confidence: claim.confidence,
+            changedBy: input.createdBy,
+            changedAt: linkedAt,
+            ...(input.verifier === undefined ? {} : { verifier: input.verifier }),
+          })
+          tx.table('claim_status_changes').put(statusChangeKey(id, 0), initial)
+        }
         for (const { source, relation } of requested) {
-          const link: ClaimSourceRecord = { claimId: id, sourceId: source.id, relation, linkedAt }
+          const link: ClaimSourceRecord = { claimId: id, sourceId: source.id, relation, linkedAt, linkedBy: input.createdBy }
           const key = claimSourceKey(link)
-          if (links.get(key) === undefined) links.put(key, link)
+          if (links.get(key) === undefined) links.put(key, checked(claimSourceRecordSchema, 'link', link))
         }
         return claim
       })
     })
   }
 
-  linkSource(claimId: ClaimId, sourceId: SourceId, relation: LinkRelation = 'supports'): Promise<ClaimSourceRecord> {
+  linkSource(input: LinkInput): Promise<ClaimSourceRecord> {
+    const { claimId, sourceId, relation = 'supports', actor } = input
     return this.guard(() => {
+      this.validateActor('actor', actor)
       const linkedAt = this.nowMs()
       return this.domain.transaction((tx) => {
         const claim = tx.table('claims').get(claimId)
@@ -291,7 +315,7 @@ export class EvidenceServiceImpl implements EvidenceService {
         if (claim.kind === 'result') {
           this.requireCompleteRuns(claimId, [{ source, relation }], runId => tx.table('runs').get(runId), false)
         }
-        const link: ClaimSourceRecord = { claimId, sourceId, relation, linkedAt }
+        const link: ClaimSourceRecord = { claimId, sourceId, relation, linkedAt, linkedBy: actor }
         const key = claimSourceKey(link)
         const links = tx.table('claim_sources')
         const existing = links.get(key)
@@ -303,12 +327,15 @@ export class EvidenceServiceImpl implements EvidenceService {
     })
   }
 
-  setStatus(claimId: ClaimId, status: ClaimStatus, update: StatusUpdate = {}): Promise<ClaimRecord> {
+  setStatus(claimId: ClaimId, status: ClaimStatus, update: StatusUpdate): Promise<ClaimRecord> {
     return this.guard(() => {
       if (update.confidence !== undefined && !(update.confidence >= 0 && update.confidence <= 1)) {
         throw invalid('confidence must be within [0, 1]')
       }
       this.validateText('verifier', update.verifier)
+      this.validateText('note', update.note)
+      this.validateActor('actor', update.actor)
+      const changedAt = this.nowMs()
       return this.domain.transaction((tx) => {
         const claims = tx.table('claims')
         const current = claims.get(claimId)
@@ -320,7 +347,22 @@ export class EvidenceServiceImpl implements EvidenceService {
           confidence: update.confidence ?? current.confidence,
           ...(update.verifier === undefined ? {} : { verifier: update.verifier }),
         })
+        const history = tx.table('claim_status_changes')
+        let index = 0
+        while (history.get(statusChangeKey(claimId, index)) !== undefined) index += 1
+        const change = checked(statusChangeRecordSchema, 'status change', {
+          claimId,
+          index,
+          status,
+          previousStatus: current.status,
+          confidence: next.confidence,
+          changedBy: update.actor,
+          changedAt,
+          ...(update.verifier === undefined ? {} : { verifier: update.verifier }),
+          ...(update.note === undefined ? {} : { note: update.note }),
+        })
         claims.put(claimId, next)
+        history.put(statusChangeKey(claimId, index), change)
         return next
       })
     })
@@ -350,6 +392,14 @@ export class EvidenceServiceImpl implements EvidenceService {
         && (filter.status === undefined || claim.status === filter.status)
         && (filter.session === undefined || claim.session === filter.session))
       .sort(compareClaims)
+  }
+
+  statusHistory(claimId: ClaimId): readonly StatusChangeRecord[] {
+    this.assertOpen()
+    return [...this.domain.table('claim_status_changes').entries()]
+      .map(([, change]) => change)
+      .filter(change => change.claimId === claimId)
+      .sort((a, b) => a.index - b.index)
   }
 
   linksOf(claimId: ClaimId): readonly ClaimSourceRecord[] {
@@ -445,6 +495,16 @@ export class EvidenceServiceImpl implements EvidenceService {
     if (input.retrievedAt !== undefined && (!Number.isInteger(input.retrievedAt) || input.retrievedAt < 0)) {
       throw invalid('retrievedAt must be a non-negative epoch millisecond count')
     }
+  }
+
+  /** Redact credential-like values from the run command so neither storage nor any later projection holds them. */
+  private redactRun(input: RunInput): RunInput {
+    if (input.command === undefined) return input
+    return { ...input, command: redactCommand(input.command, this.isSensitiveName) }
+  }
+
+  private validateActor(field: string, actor: EvidenceActor): void {
+    this.validateText(`${field}.id`, actor.id, true)
   }
 
   private validateRunFields(input: RunInput): void {

@@ -96,6 +96,8 @@ import type { WorkflowRun, WorkflowStartRequest } from '@moonweaveai/dsh-workflo
 import * as ToolRalph from '@moonweaveai/dsh-tool-ralph'
 import * as ToolRecall from '@moonweaveai/dsh-tool-recall'
 import * as Render from '@moonweaveai/dsh-experimental-render'
+import * as Evidence from '@moonweaveai/dsh-experimental-evidence'
+import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import * as ToolWorkflow from '@moonweaveai/dsh-tool-workflow'
 import * as ToolWorkspaceDependencies from '@moonweaveai/dsh-tool-workspace-dependencies'
 import { githubSlug } from './verify-md-links.ts'
@@ -878,6 +880,18 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(Render)
     },
     note: 'Explicit experimental composition. Renders and file, PDF and render-result looks run in the Session’s environment only; without a bound environment the call fails with RENDER_ENVIRONMENT_UNAVAILABLE. A `look` URL or window target whose service is not mounted fails with LOOK_SERVICE_UNAVAILABLE.',
+  },
+  {
+    pkg: '@moonweaveai/dsh-experimental-evidence',
+    dir: 'evidence',
+    source: 'packages/experimental/evidence/src/tools.ts',
+    requires: ['ctx.tools', 'ctx.evidence', 'ctx.fs and ctx.workingDirectory for file re-fetch', 'ctx.web for URL re-fetch', 'ctx.evidenceRerunner for experiment-run reruns', 'a calling Agent'],
+    writes: ['tool/call', 'evidence claims, sources, links, runs, and status changes', 'tool/result'],
+    async mount(ctx) {
+      await mountMemoryStorageDomain(ctx)
+      await ctx.plugin(Evidence)
+    },
+    note: 'Explicit experimental composition only. `evidence_verify` fails with `EVIDENCE_VERIFY_UNAVAILABLE`, naming the missing service, when a URL, file, or experiment-run source needs a service that is not mounted (`web`, `fs`, or `evidenceRerunner`); nothing is recorded then. Run commands are stored with credential-like values replaced by [REDACTED].',
   },
   {
     pkg: '@moonweaveai/dsh-tool-workflow',

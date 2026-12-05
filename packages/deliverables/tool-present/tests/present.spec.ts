@@ -51,7 +51,7 @@ async function agent(ctx: Context, cwd: string | undefined): Promise<Agent> {
 }
 
 
-async function setup() {
+async function setup(maxClaims?: number) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-present-minimal-'))
   cleanups.push(() => rm(root, { recursive: true, force: true }))
   const ctx = new Context()
@@ -63,13 +63,13 @@ async function setup() {
   await ctx.plugin(LocalFileSystem, { cwd: root })
   await ctx.plugin(SessionProjectionRegistry)
   ctx.sessionProjections.register(turnBoundaryProjectionDefinition)
-  const fiber = ctx.plugin(Present, { maxFiles: 2 })
+  const fiber = ctx.plugin(Present, { maxFiles: 2, maxClaims: maxClaims ?? 20 })
   await fiber
   const owner = await agent(ctx, root)
   owner.session.append('turn/start', { turn: 1 })
-  const execute = (files: unknown) => ctx.tools.execute({
+  const execute = (files: unknown, claims?: string[]) => ctx.tools.execute({
     signal: new AbortController().signal, callId: ToolCallId(`call-${++callNumber}`),
-    name: 'present', arguments: { files }, agent: owner,
+    name: 'present', arguments: { files, ...claims === undefined ? {} : { claims } }, agent: owner,
   })
   return { ctx, owner, root, fiber, execute }
 }
@@ -115,7 +115,7 @@ describe('present', () => {
 
   it('records once when ancestor and agent scopes both mount present', async () => {
     const { owner, root, execute } = await setup()
-    await owner.ctx.plugin(Present, { maxFiles: 2 })
+    await owner.ctx.plugin(Present, { maxFiles: 2, maxClaims: 20 })
     await writeFile(join(root, 'a'), 'a')
     expect((await execute([{ path: 'a' }])).isError).toBe(false)
     const deliveries = owner.session.snapshotEvents().filter(event => event.type === 'deliverables/presented')
@@ -149,9 +149,62 @@ describe('present', () => {
 })
 
 
+describe('present claims', () => {
+  const described = [
+    { id: 'claim-1', text: 'Revenue grew.', status: 'supported', sources: [
+      { kind: 'file', locator: 'report.txt', relation: 'supports', page: 2, section: 'Results', figure: 'F1' },
+      { kind: 'url', locator: 'https://example.test/a', relation: 'contradicts' },
+    ] },
+  ]
+
+  it('shows the described claims with the delivery and renders their sources', async () => {
+    const { ctx, root, execute, owner } = await setup()
+    await writeFile(join(root, 'a.txt'), 'x')
+    const describe = vi.fn(() => described)
+    ctx.provide('claimReports', { describe })
+    const result = await execute([{ path: 'a.txt' }], ['claim-1'])
+    if (result.isError) throw new Error('present failed')
+    expect(describe).toHaveBeenCalledWith(['claim-1'])
+    expect(result.value).toEqual(expect.objectContaining({ claims: described }))
+    const rendered = ctx.tools.get('present', owner)?.output?.render?.({ files: [{ path: 'a.txt' }] }, { turn: 1, files: [{ path: 'a.txt' }], claims: described })
+    expect(JSON.stringify(rendered)).toContain('Claim claim-1 [supported]: Revenue grew.')
+    expect(JSON.stringify(rendered)).toContain('supports file report.txt (page 2, section Results, figure F1)')
+    expect(JSON.stringify(rendered)).toContain('contradicts url https://example.test/a')
+  })
+
+  it('omits claims when none are requested', async () => {
+    const { root, execute } = await setup()
+    await writeFile(join(root, 'a.txt'), 'x')
+    const result = await execute([{ path: 'a.txt' }])
+    if (result.isError) throw new Error('present failed')
+    expect(result.value).not.toHaveProperty('claims')
+  })
+
+  it('fails when claims are requested without a mounted ledger', async () => {
+    const { root, execute } = await setup()
+    await writeFile(join(root, 'a.txt'), 'x')
+    const result = await execute([{ path: 'a.txt' }], ['claim-1'])
+    expect(result.isError).toBe(true)
+  })
+
+  it('rejects more claims than maxClaims', async () => {
+    const { ctx, root, execute } = await setup(1)
+    await writeFile(join(root, 'a.txt'), 'x')
+    ctx.provide('claimReports', { describe: () => described })
+    const result = await execute([{ path: 'a.txt' }], ['claim-1', 'claim-2'])
+    expect(result.isError).toBe(true)
+  })
+
+  it('validates maxClaims before registering the tool', () => {
+    for (const config of [{ maxClaims: 0 }, { maxClaims: 1.5 }]) {
+      expect(() => { Present.apply(new Context(), { maxFiles: 1, ...config }) }).toThrow('positive integer maxClaims')
+    }
+  })
+})
+
 it('validates deployment limits before registering the tool', () => {
   for (const config of [{ maxFiles: 0 }, { maxFiles: 1.5 }, { maxFiles: Number.POSITIVE_INFINITY }]) {
-    expect(() => { Present.apply(new Context(), config) }).toThrow('positive integer maxFiles')
+    expect(() => { Present.apply(new Context(), { maxClaims: 1, ...config }) }).toThrow('positive integer maxFiles')
   }
 })
 

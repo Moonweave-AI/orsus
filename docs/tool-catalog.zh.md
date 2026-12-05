@@ -59,6 +59,7 @@
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | 通过显式实验组合加载。为调用方常驻智能体发送信封，读取该常驻智能体所在的一条线程，并列出该常驻智能体的线程。模型不提供 hop 或 causedBy。 |
 | `@moonweaveai/dsh-tool-recall` | `history_recall` | `ctx.tools`, `ctx.sessionQuery`, `a calling Agent (exec.agent selects the Session log)` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-experimental-render` | `look`, `render` | `ctx.tools`, `ctx.attachments`, `an environment world (`world: realm`, or a provider registered with ctx.render.registerWorld)`, `for `look` URL targets, ctx.browserEnvironment; for `look` window targets, a computer-use provider with the `cua` tool` | `tool/call`, `workspace files under the render output directory`, `attachments for each rendered or viewed image`, `tool/result` | - | 通过显式实验组合加载。渲染以及对文件、PDF 与渲染结果的查看只在会话的环境内运行；没有绑定环境时调用以 RENDER_ENVIRONMENT_UNAVAILABLE 失败。服务未挂载的 `look` URL 或窗口目标以 LOOK_SERVICE_UNAVAILABLE 失败。 |
+| `@moonweaveai/dsh-experimental-evidence` | `evidence_add`, `evidence_link`, `evidence_query`, `evidence_verify` | `ctx.tools`, `ctx.evidence`, `ctx.fs and ctx.workingDirectory for file re-fetch`, `ctx.web for URL re-fetch`, `ctx.evidenceRerunner for experiment-run reruns`, `a calling Agent` | `tool/call`, `evidence claims, sources, links, runs, and status changes`, `tool/result` | - | 仅通过显式实验组合加载。URL、文件或 experiment-run 来源所需的服务（`web`、`fs` 或 `evidenceRerunner`）未挂载时，`evidence_verify` 以 `EVIDENCE_VERIFY_UNAVAILABLE` 失败并指明缺失的服务；此时不记录任何内容。运行命令存储时，类似凭据的值被替换为 [REDACTED]。 |
 | `@moonweaveai/dsh-tool-workflow` | `workflow` | `ctx.tools`、`ctx.workflowEngine`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents the script children)` | `tool/call`、`tool/result` | - | - |
 | `@moonweaveai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-tool-web` | `web_fetch`、`web_search` | `ctx.tools`、`ctx.web`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可见 schema 在更换后端时保持稳定。 |
@@ -5490,6 +5491,13 @@ bash 工具是 bash 执行器 seam 面向模型的消费方。组合中有 job �
           "path"
         ]
       }
+    },
+    "claims": {
+      "type": "array",
+      "description": "Ids of evidence-ledger claims the files report, at most 20. Their text, status, and sources with locators are shown with the delivery.",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "required": [
@@ -8386,6 +8394,362 @@ Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/ex
 来源：[`packages/experimental/render/src/tool.ts`](../packages/experimental/render/src/tool.ts)
 
 通过显式实验组合加载。渲染以及对文件、PDF 与渲染结果的查看只在会话的环境内运行；没有绑定环境时调用以 RENDER_ENVIRONMENT_UNAVAILABLE 失败。服务未挂载的 `look` URL 或窗口目标以 LOOK_SERVICE_UNAVAILABLE 失败。
+
+<a id="moonweaveaidsh-experimental-evidence"></a>
+
+## `@moonweaveai/dsh-experimental-evidence`
+
+### `evidence_add`
+
+在证据账本中记录一条论断，并附上支持或反驳它的来源，使读者能够追溯。请把你所依据的段落逐字复制到 excerpt；evidence_verify 之后会重新核对它。结果型论断（一项实测结果）需要一个带支持关系的 experiment-run 来源，其运行须包含 commit、imageDigest、lockfileHash、seed、command、datasetHash、metricsHash、startedAt 和 endedAt。再次记录相同的类别和文本只会添加新的来源。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string",
+      "description": "The claim as one self-contained statement."
+    },
+    "kind": {
+      "type": "string",
+      "description": "fact, number, citation, result (a measured outcome; it needs a supporting experiment-run source with a complete run), or hypothesis.",
+      "enum": [
+        "fact",
+        "number",
+        "citation",
+        "result",
+        "hypothesis"
+      ]
+    },
+    "confidence": {
+      "type": "number",
+      "description": "Your confidence from 0 to 1."
+    },
+    "sources": {
+      "type": "array",
+      "description": "Sources to cite now; more can be linked later with evidence_link.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "What the source is.",
+            "enum": [
+              "url",
+              "doi",
+              "arxiv",
+              "file",
+              "session-event",
+              "experiment-run",
+              "dataset"
+            ]
+          },
+          "locator": {
+            "type": "string",
+            "description": "URL, DOI, arXiv id, file path (relative to the working directory or inside the environment), dataset reference, or Session event reference. For experiment-run, the id of a recorded run; omit it when `run` creates one."
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The passage that supports or contradicts the claim, copied verbatim. evidence_verify later checks that it is still present."
+          },
+          "page": {
+            "type": "integer",
+            "description": "One-based page of the passage."
+          },
+          "section": {
+            "type": "string",
+            "description": "Section of the passage."
+          },
+          "figure": {
+            "type": "string",
+            "description": "Figure or table label of the passage."
+          },
+          "contentHash": {
+            "type": "string",
+            "description": "SHA-256 of the cited content as 64 lowercase hexadecimal digits. Omit it to hash the excerpt."
+          },
+          "run": {
+            "type": "object",
+            "description": "Reproducibility tuple of an experiment-run source: creates the run, or fills fields that the run named by `locator` does not hold yet. A result claim needs every field except patchHash.",
+            "additionalProperties": false,
+            "properties": {
+              "commit": {
+                "type": "string",
+                "description": "Code commit the run executed, 40 or 64 lowercase hexadecimal digits."
+              },
+              "patchHash": {
+                "type": "string",
+                "description": "SHA-256 of uncommitted changes applied on top of the commit; optional."
+              },
+              "imageDigest": {
+                "type": "string",
+                "description": "Environment image digest, `sha256:` and 64 lowercase hexadecimal digits."
+              },
+              "lockfileHash": {
+                "type": "string",
+                "description": "SHA-256 of the dependency lockfile."
+              },
+              "seed": {
+                "type": "string",
+                "description": "Random seed, as text."
+              },
+              "command": {
+                "type": "string",
+                "description": "Command line that produced the metrics. Credential-like values are replaced with [REDACTED]; pass secrets through the environment instead, because a redacted command cannot be rerun."
+              },
+              "datasetHash": {
+                "type": "string",
+                "description": "SHA-256 of the input dataset."
+              },
+              "metricsHash": {
+                "type": "string",
+                "description": "SHA-256 of the metrics artifact."
+              },
+              "startedAt": {
+                "type": "integer",
+                "description": "Epoch milliseconds when the run started."
+              },
+              "endedAt": {
+                "type": "integer",
+                "description": "Epoch milliseconds when the run ended."
+              }
+            }
+          },
+          "relation": {
+            "type": "string",
+            "description": "supports (default) or contradicts.",
+            "enum": [
+              "supports",
+              "contradicts"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      }
+    }
+  },
+  "required": [
+    "text",
+    "kind",
+    "confidence"
+  ]
+}
+```
+
+Source: [`packages/experimental/evidence/src/tools.ts`](../packages/experimental/evidence/src/tools.ts)
+
+### `evidence_link`
+
+把一个来源作为支持或反驳关联到已记录的论断。可给出已存储来源的 id，或描述一个新来源。摘录仍然存在的反驳来源会让 evidence_verify 把该论断标记为 contradicted。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "claimId": {
+      "type": "string",
+      "description": "Id of the claim to extend."
+    },
+    "sourceId": {
+      "type": "string",
+      "description": "Id of a stored source. Give this or `source`, not both."
+    },
+    "source": {
+      "type": "object",
+      "description": "A new source to record and link. Give this or `sourceId`, not both.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "What the source is.",
+          "enum": [
+            "url",
+            "doi",
+            "arxiv",
+            "file",
+            "session-event",
+            "experiment-run",
+            "dataset"
+          ]
+        },
+        "locator": {
+          "type": "string",
+          "description": "URL, DOI, arXiv id, file path (relative to the working directory or inside the environment), dataset reference, or Session event reference. For experiment-run, the id of a recorded run; omit it when `run` creates one."
+        },
+        "excerpt": {
+          "type": "string",
+          "description": "The passage that supports or contradicts the claim, copied verbatim. evidence_verify later checks that it is still present."
+        },
+        "page": {
+          "type": "integer",
+          "description": "One-based page of the passage."
+        },
+        "section": {
+          "type": "string",
+          "description": "Section of the passage."
+        },
+        "figure": {
+          "type": "string",
+          "description": "Figure or table label of the passage."
+        },
+        "contentHash": {
+          "type": "string",
+          "description": "SHA-256 of the cited content as 64 lowercase hexadecimal digits. Omit it to hash the excerpt."
+        },
+        "run": {
+          "type": "object",
+          "description": "Reproducibility tuple of an experiment-run source: creates the run, or fills fields that the run named by `locator` does not hold yet. A result claim needs every field except patchHash.",
+          "additionalProperties": false,
+          "properties": {
+            "commit": {
+              "type": "string",
+              "description": "Code commit the run executed, 40 or 64 lowercase hexadecimal digits."
+            },
+            "patchHash": {
+              "type": "string",
+              "description": "SHA-256 of uncommitted changes applied on top of the commit; optional."
+            },
+            "imageDigest": {
+              "type": "string",
+              "description": "Environment image digest, `sha256:` and 64 lowercase hexadecimal digits."
+            },
+            "lockfileHash": {
+              "type": "string",
+              "description": "SHA-256 of the dependency lockfile."
+            },
+            "seed": {
+              "type": "string",
+              "description": "Random seed, as text."
+            },
+            "command": {
+              "type": "string",
+              "description": "Command line that produced the metrics. Credential-like values are replaced with [REDACTED]; pass secrets through the environment instead, because a redacted command cannot be rerun."
+            },
+            "datasetHash": {
+              "type": "string",
+              "description": "SHA-256 of the input dataset."
+            },
+            "metricsHash": {
+              "type": "string",
+              "description": "SHA-256 of the metrics artifact."
+            },
+            "startedAt": {
+              "type": "integer",
+              "description": "Epoch milliseconds when the run started."
+            },
+            "endedAt": {
+              "type": "integer",
+              "description": "Epoch milliseconds when the run ended."
+            }
+          }
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "relation": {
+      "type": "string",
+      "description": "supports (default) or contradicts.",
+      "enum": [
+        "supports",
+        "contradicts"
+      ]
+    }
+  },
+  "required": [
+    "claimId"
+  ]
+}
+```
+
+Source: [`packages/experimental/evidence/src/tools.ts`](../packages/experimental/evidence/src/tools.ts)
+
+### `evidence_query`
+
+列出证据账本中的论断，可按文本、类别、状态或本会话筛选；也可按 id 读取单条论断，包括其来源（locator、excerpt、page、section、figure、关联者）、其运行，以及带每位核验者的状态历史。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "claimId": {
+      "type": "string",
+      "description": "Id of one claim; returns it with its sources, runs, and status history."
+    },
+    "text": {
+      "type": "string",
+      "description": "Keep claims whose text contains this, ignoring case."
+    },
+    "kind": {
+      "type": "string",
+      "description": "Keep claims of this kind.",
+      "enum": [
+        "fact",
+        "number",
+        "citation",
+        "result",
+        "hypothesis"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "description": "Keep claims with this status.",
+      "enum": [
+        "supported",
+        "contradicted",
+        "unverified",
+        "retracted"
+      ]
+    },
+    "mine": {
+      "type": "boolean",
+      "description": "Keep only claims recorded in this Session."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Most claims to list."
+    }
+  }
+}
+```
+
+Source: [`packages/experimental/evidence/src/tools.ts`](../packages/experimental/evidence/src/tools.ts)
+
+### `evidence_verify`
+
+对照来源检查已记录的论断，并记录裁决及核验者和时间。URL 和文件来源会重新获取，且必须仍包含已存储的摘录；experiment-run 来源会在分支环境中重新运行，且必须复现已存储的 metrics 哈希。被确认的反驳来源或失败的重跑会把论断标记为 contradicted；摘录丢失会标记为 unverified。不会删除任何内容。使用 retract 可撤回你现在知道有误的论断：它保持记录，状态为 retracted。当来源所需的服务未挂载时失败。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "claimId": {
+      "type": "string",
+      "description": "Id of the claim."
+    },
+    "retract": {
+      "type": "boolean",
+      "description": "Withdraw the claim instead of verifying it. The claim and its sources stay recorded with status retracted."
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why the claim is withdrawn; required with retract."
+    }
+  },
+  "required": [
+    "claimId"
+  ]
+}
+```
+
+Source: [`packages/experimental/evidence/src/tools.ts`](../packages/experimental/evidence/src/tools.ts)
+
+仅通过显式实验组合加载。URL、文件或 experiment-run 来源所需的服务（`web`、`fs` 或 `evidenceRerunner`）未挂载时，`evidence_verify` 以 `EVIDENCE_VERIFY_UNAVAILABLE` 失败并指明缺失的服务；此时不记录任何内容。运行命令存储时，类似凭据的值被替换为 [REDACTED]。
 
 <a id="moonweaveaidsh-tool-workflow"></a>
 

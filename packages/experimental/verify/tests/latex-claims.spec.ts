@@ -1,4 +1,4 @@
-import { ClaimId, hashContent, type EvidenceService } from '@moonweaveai/dsh-experimental-evidence'
+import { ClaimId, EvidenceActorId, hashContent, type EvidenceService } from '@moonweaveai/dsh-experimental-evidence'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { parse } from '@unified-latex/unified-latex-util-parse'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -40,7 +40,7 @@ const CLAIM_TEXTS = { accMain: 'Main accuracy is 90.8.', accAblation: 'Ablation 
 async function seedClaims(evidence: EvidenceService, statuses: Partial<Record<keyof typeof CLAIM_TEXTS, 'supported' | 'retracted' | 'contradicted' | 'unverified'>> = {}): Promise<Record<string, string>> {
   const claims: Record<string, string> = {}
   for (const [macro, text] of Object.entries(CLAIM_TEXTS) as [keyof typeof CLAIM_TEXTS, string][]) {
-    const claim = await evidence.addClaim({ text, kind: 'number', confidence: 1, createdBy: { kind: 'system', id: 'analysis' }, session: SessionId('session-analysis'), seq: 1, status: statuses[macro] ?? 'supported', verifier: 'executable' })
+    const claim = await evidence.addClaim({ text, kind: 'number', confidence: 1, createdBy: { kind: 'system', id: EvidenceActorId('analysis') }, session: SessionId('session-analysis'), seq: 1, status: statuses[macro] ?? 'supported', verifier: 'executable' })
     claims[macro] = claim.id
   }
   return claims

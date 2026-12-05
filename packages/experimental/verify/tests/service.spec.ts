@@ -1,8 +1,10 @@
-import { claimIdOf } from '@moonweaveai/dsh-experimental-evidence'
+import { claimIdOf, EvidenceActorId, type EvidenceActor } from '@moonweaveai/dsh-experimental-evidence'
 import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { VerifyError, type Verdict, type Verifier } from '../src/index.ts'
 import { bootVerify, callOptions, finished, rejectedCode, type BootedVerify } from './support/harness.ts'
+
+const ACTOR: EvidenceActor = { kind: 'system', id: EvidenceActorId('tester') }
 
 let booted: BootedVerify | undefined
 
@@ -173,7 +175,7 @@ describe('retracted claims', () => {
     booted = await bootVerify()
     booted.process.next(finished('ok'))
     const claimId = await booted.verifiers.verify('executable', { argv: ['true'] }, callOptions())
-    await booted.ctx.evidence.setStatus(claimId, 'retracted')
+    await booted.ctx.evidence.setStatus(claimId, 'retracted', { actor: ACTOR })
 
     expect(await rejectedCode(booted.verifiers.verify('executable', { argv: ['true'] }, callOptions()))).toBe('VERIFY_CLAIM_RETRACTED')
     expect(booted.process.requests).toHaveLength(1)
@@ -187,7 +189,7 @@ describe('retracted claims', () => {
     booted.verifiers.register('racer', {
       schema: emptyArtifact,
       run: async (_artifact, runtime) => {
-        await runtime.evidence.setStatus(claimId, 'retracted')
+        await runtime.evidence.setStatus(claimId, 'retracted', { actor: ACTOR })
         return SUPPORTED
       },
     })

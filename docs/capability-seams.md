@@ -269,6 +269,10 @@ flowchart LR
   svc_imapCaldavTransports["ctx.imapCaldavTransports<br/>IMAP, SMTP and CalDAV transports"]
   pkg_evidence["evidence"]
   svc_evidence["ctx.evidence<br/>Evidence ledger"]
+  pkg_tool_present["tool-present"]
+  svc_claimReports["ctx.claimReports<br/>Claim reports for presented deliveries"]
+  pkg_experimental_evidence["experimental-evidence"]
+  svc_evidenceRerunner["ctx.evidenceRerunner<br/>Experiment run rerunner"]
   pkg_scholar["scholar"]
   svc_scholar["ctx.scholar<br/>Scholar service"]
   pkg_heartbeat["heartbeat"]
@@ -506,6 +510,7 @@ flowchart LR
   pkg_environment_images --> svc_environmentImages
   pkg_environment_ssh --> svc_environments
   pkg_evidence --> svc_evidence
+  pkg_evidence --> svc_evidenceRerunner
   pkg_experimental_agent_bus --> svc_agentBus
   pkg_experimental_agent_team --> svc_agentTeams
   pkg_experimental_api_messages --> svc_messageController
@@ -527,6 +532,7 @@ flowchart LR
   pkg_experimental_computer_use_cua_driver_native --> svc_computerUse
   pkg_experimental_computer_use_env --> svc_computerUse
   pkg_experimental_duty --> svc_duties
+  pkg_experimental_evidence --> svc_claimReports
   pkg_experimental_human_inbox --> svc_humanInbox
   pkg_experimental_memory --> svc_memory
   pkg_experimental_memory --> svc_memoryExtractionEvidence
@@ -663,6 +669,7 @@ flowchart LR
   pkg_terminal --> svc_terminals
   pkg_terminal_bash --> svc_terminals
   pkg_token_meter --> svc_tokenMeter
+  pkg_tool_present --> svc_claimReports
   pkg_tool_subagent --> svc_subagentModelSelection
   pkg_tools --> svc_tools
   pkg_typert_registry --> svc_typert
@@ -709,6 +716,7 @@ flowchart LR
   svc_cantiluneAccount --> pkg_llm_cantilune
   svc_cantiluneLlmApiExtensions --> pkg_llm_cantilune
   svc_cantiluneTools --> pkg_api_space_controller
+  svc_claimReports --> pkg_tool_present
   svc_clientModules --> pkg_client_hmr
   svc_compaction --> pkg_compaction_basic
   svc_computerUse --> pkg_experimental_computer_use_cua_driver_mcp
@@ -729,6 +737,7 @@ flowchart LR
   svc_directoryPicker --> pkg_api_workspace_controller
   svc_dynamicCordisRunner --> pkg_tool_cordis
   svc_environmentBindings --> pkg_experimental_tool_environment
+  svc_evidenceRerunner --> pkg_experimental_evidence
   svc_feedController --> pkg_client_ui_feed
   svc_fileReferences --> pkg_api_session_controller
   svc_fileUploads --> pkg_api_session_controller
@@ -988,6 +997,8 @@ flowchart LR
 | `ctx.connectors` | `core` | `connectors` | - | - | - | Owns connector accounts for Gmail and Google Calendar, Microsoft Graph, and IMAP with CalDAV, their duty sources, push intake and model tools. |
 | `ctx.imapCaldavTransports` | `core` | `connectors` | - | - | - | Holds the transport factories that the IMAP and CalDAV connector accounts open for each configured server. |
 | `ctx.evidence` | `core` | `evidence` | - | - | - | Owns content-addressed claims and sources, experiment run reproducibility tuples that gate result claims, and the PROV-O, RO-Crate 1.2, BibTeX and CSL JSON exports. |
+| `ctx.claimReports` | `seam` | [`tool-present`](../packages/deliverables/tool-present) | [`experimental-evidence`](../packages/experimental/evidence) | [`tool-present`](../packages/deliverables/tool-present) | - | Describes evidence-ledger claims with their status and source locators so present can show them next to the delivered files. |
+| `ctx.evidenceRerunner` | `seam` | `evidence` | - | [`experimental-evidence`](../packages/experimental/evidence) | - | Reruns an experiment-run source in a branch environment and reports the metrics hash; evidence_verify fails closed when no provider is mounted. |
 | `ctx.scholar` | `core` | `scholar` | - | - | - | Owns per-source polite-pool request spacing and backoff, the scholar_cache response cache, ten source adapters, and the MCP stdio server. |
 | `ctx.heartbeat` | `core` | `heartbeat` | - | - | - | Owns per-resident ticks with light context, silent acknowledgement, busy deferral, five agenda classes and the idle budget, and the heartbeat tick log. |
 | `ctx.userModel` | `core` | `user-model` | - | - | - | Owns the owner preferences, confirmable inferred routines and interruption boundaries kept in memory, the boundary query, and the logged personalization context. |

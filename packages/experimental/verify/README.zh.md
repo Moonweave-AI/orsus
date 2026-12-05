@@ -68,7 +68,7 @@ kind: "package-reference"
 ```ts
 import type { Context } from '@moonweaveai/cordis'
 import { SessionId } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-experimental-evidence'
+import { EvidenceActorId } from '@moonweaveai/dsh-experimental-evidence'
 import type {} from '@moonweaveai/dsh-experimental-verify'
 
 declare const ctx: Context
@@ -78,7 +78,7 @@ const result = await ctx.verifiers.verifyDetailed(
   { argv: ['pytest', '-q', 'tests/test_metrics.py'] },
   {
     claim: 'The metric tests pass.',
-    createdBy: { kind: 'resident', id: 'researcher-1' },
+    createdBy: { kind: 'resident', id: EvidenceActorId('researcher-1') },
     session: SessionId('session-1'),
     seq: 12,
     cwd: '/workspace/project',

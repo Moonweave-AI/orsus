@@ -19,9 +19,10 @@ import {
   sourceIdOf,
   type RunInput,
   type RunTupleField,
+  EvidenceActorId,
 } from '../src/index.ts'
 import { seedLedger } from './support/ledger-fixture.ts'
-import { bootEvidence, claimInput, completeRun, rejectedWith, urlSource, SESSION, type BootedEvidence } from './support/harness.ts'
+import { ACTOR, bootEvidence, claimInput, completeRun, rejectedWith, urlSource, SESSION, type BootedEvidence } from './support/harness.ts'
 
 let booted: BootedEvidence | undefined
 
@@ -291,8 +292,8 @@ describe('result claims and the run tuple', () => {
       evidence.addClaim(claimInput('Accuracy is 90.8.', { kind: 'result', sources: [{ sourceId: incomplete.source.id }] })),
       'EVIDENCE_RUN_TUPLE_INCOMPLETE',
     )
-    const linked = await rejectedWith(evidence.linkSource(claim.id, incomplete.source.id), 'EVIDENCE_RUN_TUPLE_INCOMPLETE')
-    await rejectedWith(evidence.linkSource(claim.id, incomplete.source.id, 'supports'), 'EVIDENCE_RUN_TUPLE_INCOMPLETE')
+    const linked = await rejectedWith(evidence.linkSource({ claimId: claim.id, sourceId: incomplete.source.id, actor: ACTOR }), 'EVIDENCE_RUN_TUPLE_INCOMPLETE')
+    await rejectedWith(evidence.linkSource({ claimId: claim.id, sourceId: incomplete.source.id, relation: 'supports', actor: ACTOR }), 'EVIDENCE_RUN_TUPLE_INCOMPLETE')
 
     expect(again.missingFields).toEqual(['metricsHash'])
     expect(linked).toMatchObject({ claimId: claim.id, runId: incomplete.recorded.id, missingFields: ['metricsHash'] })
@@ -305,9 +306,9 @@ describe('result claims and the run tuple', () => {
     const later = await runSource(evidence, completeRun({ endedAt: undefined }))
     const claim = await evidence.addClaim(claimInput('Stable result.', { kind: 'result', sources: [{ sourceId: complete.source.id }] }))
 
-    await expect(evidence.linkSource(claim.id, later.source.id, 'contradicts')).resolves.toMatchObject({ relation: 'contradicts' })
+    await expect(evidence.linkSource({ claimId: claim.id, sourceId: later.source.id, relation: 'contradicts', actor: ACTOR })).resolves.toMatchObject({ relation: 'contradicts' })
     await evidence.updateRun(later.recorded.id, { endedAt: 1_700_000_060_000 })
-    await expect(evidence.linkSource(claim.id, later.source.id)).resolves.toMatchObject({ relation: 'supports' })
+    await expect(evidence.linkSource({ claimId: claim.id, sourceId: later.source.id, actor: ACTOR })).resolves.toMatchObject({ relation: 'supports' })
   })
 
   it('lets non-run sources support a stored result claim', async () => {
@@ -315,7 +316,7 @@ describe('result claims and the run tuple', () => {
     const complete = await runSource(evidence, completeRun())
     const web = await evidence.addSource(urlSource('context'))
     const claim = await evidence.addClaim(claimInput('Context helps.', { kind: 'result', sources: [{ sourceId: complete.source.id }] }))
-    await expect(evidence.linkSource(claim.id, web.id)).resolves.toMatchObject({ relation: 'supports' })
+    await expect(evidence.linkSource({ claimId: claim.id, sourceId: web.id, actor: ACTOR })).resolves.toMatchObject({ relation: 'supports' })
   })
 
   it('reports the first cited run when every cited run is incomplete', async () => {
@@ -421,9 +422,9 @@ describe('links, status, and reads', () => {
     const { evidence } = await boot()
     const source = await evidence.addSource(urlSource('s'))
     const claim = await evidence.addClaim(claimInput('Linked claim.'))
-    const first = await evidence.linkSource(claim.id, source.id)
-    const again = await evidence.linkSource(claim.id, source.id, 'supports')
-    const contradicts = await evidence.linkSource(claim.id, source.id, 'contradicts')
+    const first = await evidence.linkSource({ claimId: claim.id, sourceId: source.id, actor: ACTOR })
+    const again = await evidence.linkSource({ claimId: claim.id, sourceId: source.id, relation: 'supports', actor: ACTOR })
+    const contradicts = await evidence.linkSource({ claimId: claim.id, sourceId: source.id, relation: 'contradicts', actor: ACTOR })
 
     expect(again).toEqual(first)
     expect(contradicts.relation).toBe('contradicts')
@@ -434,8 +435,8 @@ describe('links, status, and reads', () => {
     const { evidence } = await boot()
     const source = await evidence.addSource(urlSource('s'))
     const claim = await evidence.addClaim(claimInput('Known.'))
-    await rejectedWith(evidence.linkSource(ClaimId('claim-x'), source.id), 'EVIDENCE_CLAIM_NOT_FOUND')
-    await rejectedWith(evidence.linkSource(claim.id, SourceId('source-x')), 'EVIDENCE_SOURCE_NOT_FOUND')
+    await rejectedWith(evidence.linkSource({ claimId: ClaimId('claim-x'), sourceId: source.id, actor: ACTOR }), 'EVIDENCE_CLAIM_NOT_FOUND')
+    await rejectedWith(evidence.linkSource({ claimId: claim.id, sourceId: SourceId('source-x'), actor: ACTOR }), 'EVIDENCE_SOURCE_NOT_FOUND')
     await rejectedWith(evidence.addClaim(claimInput('Dangling.', { sources: [{ sourceId: SourceId('source-x') }] })), 'EVIDENCE_SOURCE_NOT_FOUND')
     expect(evidence.listClaims().map(item => item.text)).toEqual(['Known.'])
   })
@@ -443,20 +444,21 @@ describe('links, status, and reads', () => {
   it('records status, verifier, and confidence changes', async () => {
     const { evidence } = await boot()
     const claim = await evidence.addClaim(claimInput('Checked later.', { verifier: 'first' }))
-    const supported = await evidence.setStatus(claim.id, 'supported', { verifier: 'rubric', confidence: 0.95 })
-    const retracted = await evidence.setStatus(claim.id, 'retracted')
+    const supported = await evidence.setStatus(claim.id, 'supported', { actor: ACTOR, verifier: 'rubric', confidence: 0.95 })
+    const retracted = await evidence.setStatus(claim.id, 'retracted', { actor: ACTOR })
 
     expect(supported).toMatchObject({ status: 'supported', verifier: 'rubric', confidence: 0.95 })
     expect(retracted).toMatchObject({ status: 'retracted', confidence: 0.95 })
     expect(retracted.verifier).toBeUndefined()
+    expect(evidence.statusHistory(claim.id).map(change => change.verifier)).toEqual(['first', 'rubric', undefined])
     expect(evidence.getClaim(claim.id)).toEqual(retracted)
   })
 
   it('refuses invalid status updates and claim fields', async () => {
     const { evidence } = await boot()
     const claim = await evidence.addClaim(claimInput('Bounded.'))
-    await rejectedWith(evidence.setStatus(claim.id, 'supported', { confidence: 1.5 }), 'EVIDENCE_INPUT_INVALID')
-    await rejectedWith(evidence.setStatus(ClaimId('claim-x'), 'supported'), 'EVIDENCE_CLAIM_NOT_FOUND')
+    await rejectedWith(evidence.setStatus(claim.id, 'supported', { actor: ACTOR, confidence: 1.5 }), 'EVIDENCE_INPUT_INVALID')
+    await rejectedWith(evidence.setStatus(ClaimId('claim-x'), 'supported', { actor: ACTOR }), 'EVIDENCE_CLAIM_NOT_FOUND')
     await rejectedWith(evidence.addClaim(claimInput(' ')), 'EVIDENCE_INPUT_INVALID')
     await rejectedWith(evidence.addClaim(claimInput('x'.repeat(2001))), 'EVIDENCE_INPUT_INVALID')
     await rejectedWith(evidence.addClaim(claimInput('Bad confidence.', { confidence: -0.1 })), 'EVIDENCE_INPUT_INVALID')
@@ -508,11 +510,11 @@ describe('configuration, persistence, and teardown', () => {
   it.each([
     ['a blank claim verifier', (evidence: EvidenceService) => evidence.addClaim(claimInput('Blank verifier.', { verifier: ' ' }))],
     ['an empty claim verifier', (evidence: EvidenceService) => evidence.addClaim(claimInput('Empty verifier.', { verifier: '' }))],
-    ['a blank creator id', (evidence: EvidenceService) => evidence.addClaim(claimInput('Blank creator.', { createdBy: { kind: 'human', id: '' } }))],
+    ['a blank creator id', (evidence: EvidenceService) => evidence.addClaim(claimInput('Blank creator.', { createdBy: { kind: 'human', id: EvidenceActorId('') } }))],
     ['an empty session', (evidence: EvidenceService) => evidence.addClaim(claimInput('Empty session.', { session: SessionId('') }))],
-    ['an unknown creator kind', (evidence: EvidenceService) => evidence.addClaim(claimInput('Odd creator.', { createdBy: { kind: 'robot' as 'system', id: 'x' } }))],
-    ['a blank status verifier', async (evidence: EvidenceService) => evidence.setStatus((await evidence.addClaim(claimInput('Seed.'))).id, 'supported', { verifier: '' })],
-    ['an unknown status', async (evidence: EvidenceService) => evidence.setStatus((await evidence.addClaim(claimInput('Seed.'))).id, 'maybe' as 'supported')],
+    ['an unknown creator kind', (evidence: EvidenceService) => evidence.addClaim(claimInput('Odd creator.', { createdBy: { kind: 'robot' as 'system', id: EvidenceActorId('x') } }))],
+    ['a blank status verifier', async (evidence: EvidenceService) => evidence.setStatus((await evidence.addClaim(claimInput('Seed.'))).id, 'supported', { actor: ACTOR, verifier: '' })],
+    ['an unknown status', async (evidence: EvidenceService) => evidence.setStatus((await evidence.addClaim(claimInput('Seed.'))).id, 'maybe' as 'supported', { actor: ACTOR })],
   ])('refuses %s so the ledger still reopens', async (_label, write) => {
     const media = new MemoryStorageMedia()
     const first = await bootEvidence({ media })
@@ -528,7 +530,7 @@ describe('configuration, persistence, and teardown', () => {
     const media = new MemoryStorageMedia()
     const first = await bootEvidence({ media })
     const ids = await seedLedger(first)
-    await first.evidence.setStatus(ids.claims.result, 'supported', { verifier: 'rerun', confidence: 0.99 })
+    await first.evidence.setStatus(ids.claims.result, 'supported', { actor: ACTOR, verifier: 'rerun', confidence: 0.99 })
     const claims = first.evidence.listClaims()
     const links = claims.map(claim => first.evidence.linksOf(claim.id))
     await first.dispose()
