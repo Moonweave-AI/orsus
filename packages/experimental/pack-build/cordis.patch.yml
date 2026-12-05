@@ -1,0 +1,11 @@
+# Profile overlay of the build pack (construction, CAD, BIM):
+# wires evidence, render/look, evolve for parameter search, and the build pack plugin itself.
+- insert:
+    - id: pack-build-evidence
+      name: '@moonweaveai/dsh-experimental-evidence'
+    - id: pack-build-render
+      name: '@moonweaveai/dsh-experimental-render'
+    - id: pack-build-evolve
+      name: '@moonweaveai/dsh-experimental-evolve'
+    - id: pack-build
+      name: '@moonweaveai/dsh-experimental-pack-build'

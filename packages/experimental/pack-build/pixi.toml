@@ -1,0 +1,23 @@
+# Toolchain of the build pack (construction, CAD, BIM).
+# Run `pixi lock` after changing dependencies and commit pixi.lock; packages resolve over the shared /cache volume.
+[workspace]
+name = "pack-build"
+channels = ["conda-forge"]
+platforms = ["linux-64", "linux-aarch64"]
+
+[dependencies]
+python = ">=3.11,<3.13"
+cadquery = "*"
+ifcopenshell = "*"
+open3d = "*"
+fenics-dolfinx = "*"
+numpy = "*"
+scipy = "*"
+meshio = "*"
+trimesh = "*"
+
+[pypi-dependencies]
+build123d = "*"
+
+[tasks]
+check-toolchain = "python -c 'import cadquery, ifcopenshell, open3d, numpy, scipy; print(\"pack-build toolchain ok\")'"

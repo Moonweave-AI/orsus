@@ -208,6 +208,7 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@moonweaveai/dsh-client-shortcuts': ['lib/protocol.js'],
   // The CPython side ships as source .py files, published as-is rather than built.
   '@moonweaveai/dsh-experimental-ptc-runtime-python': ['py/**/*.py'],
+  '@moonweaveai/dsh-experimental-pack-build': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
   '@moonweaveai/dsh-experimental-pack-life': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
   // Existing QQ preparation consumes its sibling probe and the hosted WeChat reader is distributed as source.
   '@moonweaveai/dsh-experimental-messages': ['native/qq/entry.cjs', 'native/qq/prepare_macos.py', 'native/macos/prepare_hosted_wechat_reader.py'],
