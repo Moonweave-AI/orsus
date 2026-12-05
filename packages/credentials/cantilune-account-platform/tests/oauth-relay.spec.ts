@@ -87,11 +87,14 @@ describe('oauth-relay helper', () => {
         expect(preparedProof).toHaveLength(43)
         return json({ ok: true, clientId: 'google-relay-client-id' })
       }
-      if (url === `${RELAY_ORIGIN}/oauth/feeds/status`) {
+      const parsedUrl = new URL(url)
+      if (parsedUrl.origin === RELAY_ORIGIN && parsedUrl.pathname === '/oauth/feeds/status') {
+        expect(init?.method).toBe('GET')
+        expect(init?.body).toBeUndefined()
         expect(headers.get('authorization')).toBe(`Bearer ${preparedProof}`)
-        expect(JSON.parse(bodyText(init))).toEqual({ state: preparedState })
+        expect(parsedUrl.searchParams.get('state')).toBe(preparedState)
         statusCalls += 1
-        if (statusCalls === 1) return json({ pending: true }, 202)
+        if (statusCalls === 1) return json({ account: null }, 202)
         return json({ account: '  Alice.Example@Gmail.com  ' }, 200)
       }
       if (url === `${RELAY_ORIGIN}/oauth/feeds/disconnect`) {
@@ -138,9 +141,12 @@ describe('oauth-relay helper', () => {
         preparedVerifier = body.verifier
         return json({ ok: true, clientId: 'github-relay-client-id' })
       }
-      if (url === `${RELAY_ORIGIN}/oauth/feeds/status`) {
+      const parsedUrl = new URL(url)
+      if (parsedUrl.origin === RELAY_ORIGIN && parsedUrl.pathname === '/oauth/feeds/status') {
+        expect(init?.method).toBe('GET')
+        expect(parsedUrl.searchParams.get('state')?.startsWith('github.')).toBe(true)
         statusCalls += 1
-        if (statusCalls === 1) return json({ pending: true }, 202)
+        if (statusCalls === 1) return json({ account: null }, 202)
         return json({ account: 'octocat' }, 200)
       }
       if (url === `${RELAY_ORIGIN}/oauth/feeds/disconnect`) {
@@ -185,9 +191,14 @@ describe('oauth-relay helper', () => {
   })
 
   it('falls back cleanly when GitHub public profile fails and maps 403/410 relay status errors', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input.href
-      if (url === `${RELAY_ORIGIN}/oauth/feeds/status`) return json({ account: 'OctoFallback' }, 200)
+      const parsedUrl = new URL(url)
+      if (parsedUrl.origin === RELAY_ORIGIN && parsedUrl.pathname === '/oauth/feeds/status') {
+        expect(init?.method).toBe('GET')
+        expect(parsedUrl.searchParams.get('state')).toBe('github.state')
+        return json({ account: 'OctoFallback' }, 200)
+      }
       if (url === `${RELAY_ORIGIN}/oauth/feeds/disconnect`) throw new Error('network down')
       if (url === 'https://api.github.com/users/OctoFallback') throw new Error('rate limited')
       return json({}, 404)
@@ -222,12 +233,13 @@ describe('PlatformAccount first-party OAuth relay integration', () => {
 
   it('advertises Google and GitHub as broker-configured and completes 1-click Google relay sign-in', async () => {
     let statusCalls = 0
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input.href
+      const parsedUrl = new URL(url)
       if (url === `${RELAY_ORIGIN}/oauth/feeds/prepare`) return json({ ok: true, clientId: 'google-cid' })
-      if (url === `${RELAY_ORIGIN}/oauth/feeds/status`) {
+      if (parsedUrl.origin === RELAY_ORIGIN && parsedUrl.pathname === '/oauth/feeds/status' && init?.method === 'GET') {
         statusCalls += 1
-        if (statusCalls === 1) return json({ pending: true }, 202)
+        if (statusCalls === 1) return json({ account: null }, 202)
         return json({ account: 'relay-user@gmail.com' }, 200)
       }
       if (url === `${RELAY_ORIGIN}/oauth/feeds/disconnect`) return json({ ok: true }, 200)
@@ -254,10 +266,13 @@ describe('PlatformAccount first-party OAuth relay integration', () => {
   })
 
   it('completes 1-click GitHub relay sign-in and maps 403 denial to cancelled', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input.href
+      const parsedUrl = new URL(url)
       if (url === `${RELAY_ORIGIN}/oauth/feeds/prepare`) return json({ ok: true, clientId: 'gh-cid' })
-      if (url === `${RELAY_ORIGIN}/oauth/feeds/status`) return json({ account: 'monalisa' }, 200)
+      if (parsedUrl.origin === RELAY_ORIGIN && parsedUrl.pathname === '/oauth/feeds/status' && init?.method === 'GET') {
+        return json({ account: 'monalisa' }, 200)
+      }
       if (url === `${RELAY_ORIGIN}/oauth/feeds/disconnect`) return json({ ok: true }, 200)
       if (url === 'https://api.github.com/users/monalisa') {
         return json({ id: 9001, login: 'monalisa', name: 'Mona Lisa', email: 'mona@github.test', avatar_url: 'https://avatars.githubusercontent.com/u/9001' })
@@ -276,10 +291,13 @@ describe('PlatformAccount first-party OAuth relay integration', () => {
 
     await f.account.signOut(client)
 
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input.href
+      const parsedUrl = new URL(url)
       if (url === `${RELAY_ORIGIN}/oauth/feeds/prepare`) return json({ ok: true, clientId: 'gh-cid' })
-      if (url === `${RELAY_ORIGIN}/oauth/feeds/status`) return json({}, 403)
+      if (parsedUrl.origin === RELAY_ORIGIN && parsedUrl.pathname === '/oauth/feeds/status' && init?.method === 'GET') {
+        return json({}, 403)
+      }
       return json({}, 404)
     }))
     await f.account.startOAuth(client, f.callbackOrigin, 'web', 'github', 'login')
@@ -294,8 +312,9 @@ describe('PlatformAccount first-party OAuth relay integration', () => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
       if (url.startsWith('http://127.0.0.1:')) return realFetch(input, init)
       if (url === `${RELAY_ORIGIN}/oauth/feeds/prepare`) return json({ ok: true, clientId: 'standalone-google-cid' })
-      if (url === `${RELAY_ORIGIN}/oauth/feeds/status`) {
-        if (!allowApprove) return json({ pending: true }, 202)
+      const parsedUrl = new URL(url)
+      if (parsedUrl.origin === RELAY_ORIGIN && parsedUrl.pathname === '/oauth/feeds/status' && init?.method === 'GET') {
+        if (!allowApprove) return json({ account: null }, 202)
         return json({ account: 'standalone@gmail.com' }, 200)
       }
       if (url === `${RELAY_ORIGIN}/oauth/feeds/disconnect`) return json({ ok: true }, 200)
@@ -332,5 +351,41 @@ describe('PlatformAccount first-party OAuth relay integration', () => {
     expect(succeeded.status).toBe('credential-stored')
     const identity = await f.account.getActiveIdentity()
     expect(identity?.email).toBe('standalone@gmail.com')
+  })
+
+  it('propagates standalone relay expiry/protocol failures instead of hanging in waiting-browser', async () => {
+    const realFetch = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url.startsWith('http://127.0.0.1:')) return realFetch(input, init)
+      if (url === `${RELAY_ORIGIN}/oauth/feeds/prepare`) return json({ ok: true, clientId: 'standalone-gh-cid' })
+      const parsedUrl = new URL(url)
+      if (parsedUrl.origin === RELAY_ORIGIN && parsedUrl.pathname === '/oauth/feeds/status' && init?.method === 'GET') {
+        return json({ error: 'authorization-expired' }, 410)
+      }
+      return json({}, 404)
+    }))
+
+    const f = await createRelayFixture()
+    await f.account.startSignIn(client, f.callbackOrigin, 'web')
+    const waiting = await f.waitPhase('waiting-browser')
+    const authorizeUrl = new URL(waiting.attempt!.authorizeUrl!)
+    const state = authorizeUrl.searchParams.get('state')!
+    const nonce = authorizeUrl.searchParams.get('nonce')!
+
+    const redirectResponse = await realFetch(`${f.callbackOrigin}/auth/complete`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        state,
+        nonce,
+        action: 'oauth',
+        provider: 'github',
+      }).toString(),
+      redirect: 'manual',
+    })
+    expect(redirectResponse.status).toBe(302)
+    const expired = await f.waitPhase('expired')
+    expect(expired.attempt?.errorCode).toBe('expired')
   })
 })

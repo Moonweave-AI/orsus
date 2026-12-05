@@ -1144,11 +1144,14 @@ export class PlatformAccount extends CantiluneAccount {
           })
           .catch((error: unknown) => {
             if (pollSignal.aborted || claimed) return
+            claimed = true
             if (error instanceof RelayOAuthError && error.code === 'denied') {
-              claimed = true
               browserDenied = true
               gate.code.reject(new BrowserProofDenied())
+              return
             }
+            const code = error instanceof RelayOAuthError && error.code === 'expired' ? 'expired' : 'protocol'
+            gate.code.reject(new PlatformAuthError(code))
           })
         res.writeHead(302, { location: prepared.authorizeUrl, 'cache-control': 'no-store' }).end()
         return true

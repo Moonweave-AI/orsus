@@ -67,9 +67,10 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     if (!active) return
     active = false
     for (const channel of [
-      WELCOME_IPC.analyticsEnabled, WELCOME_IPC.analytics, WELCOME_IPC.takeNotice, WELCOME_IPC.saveApiKey,
+      WELCOME_IPC.analyticsEnabled, WELCOME_IPC.analytics, WELCOME_IPC.takeNotice, WELCOME_IPC.getState, WELCOME_IPC.saveApiKey,
       WELCOME_IPC.providers, WELCOME_IPC.models,
       WELCOME_IPC.skip, WELCOME_IPC.start, WELCOME_IPC.register, WELCOME_IPC.password, WELCOME_IPC.oauth,
+      WELCOME_IPC.configureOAuth, WELCOME_IPC.verifyToken, WELCOME_IPC.startDeviceFlow,
       WELCOME_IPC.cancel, WELCOME_IPC.copyLink, WELCOME_IPC.requestReset, WELCOME_IPC.resetPassword,
       WELCOME_IPC.reopenLink, WELCOME_IPC.readProfile, WELCOME_IPC.finishProfile,
     ]) {
@@ -98,6 +99,11 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     } else throw new Error('desktop welcome: invalid analytics event')
   })
   ipcMain.handle(WELCOME_IPC.takeNotice, async (event) => { assertSender(event); return operations.takeNotice() })
+  ipcMain.handle(WELCOME_IPC.getState, async (event) => {
+    assertSender(event)
+    if (operations.getAccountState === undefined) throw new Error('desktop welcome: account state unavailable')
+    return operations.getAccountState()
+  })
   ipcMain.handle(WELCOME_IPC.providers, (event) => {
     assertSender(event)
     return operations.listProviders()
@@ -144,6 +150,41 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
       throw new Error('desktop welcome: invalid provider')
     }
     return operations.startOAuth(provider, intent)
+  })
+  ipcMain.handle(WELCOME_IPC.configureOAuth, async (event, input: unknown) => {
+    assertSender(event)
+    if (operations.configureOAuthProvider === undefined) throw new Error('desktop welcome: OAuth configuration unavailable')
+    if (typeof input !== 'object' || input === null || !('provider' in input) || !('clientId' in input)) {
+      throw new Error('desktop welcome: invalid OAuth configuration')
+    }
+    const provider = input.provider
+    const clientId = input.clientId
+    const clientSecret = 'clientSecret' in input ? input.clientSecret : undefined
+    if ((provider !== 'google' && provider !== 'github') || typeof clientId !== 'string'
+      || (clientSecret !== undefined && typeof clientSecret !== 'string')) {
+      throw new Error('desktop welcome: invalid OAuth configuration')
+    }
+    return operations.configureOAuthProvider({
+      provider,
+      clientId,
+      ...(clientSecret === undefined ? {} : { clientSecret }),
+    })
+  })
+  ipcMain.handle(WELCOME_IPC.verifyToken, async (event, provider: unknown, token: unknown) => {
+    assertSender(event)
+    if (operations.signInWithVerifiedToken === undefined) throw new Error('desktop welcome: token verification unavailable')
+    if ((provider !== 'google' && provider !== 'github') || typeof token !== 'string' || token.trim() === '') {
+      throw new Error('desktop welcome: invalid provider token')
+    }
+    return operations.signInWithVerifiedToken(provider, token)
+  })
+  ipcMain.handle(WELCOME_IPC.startDeviceFlow, async (event, provider: unknown, clientId: unknown) => {
+    assertSender(event)
+    if (operations.startDeviceFlow === undefined) throw new Error('desktop welcome: device flow unavailable')
+    if (provider !== 'github' || (clientId !== undefined && typeof clientId !== 'string')) {
+      throw new Error('desktop welcome: invalid device flow request')
+    }
+    return operations.startDeviceFlow(provider, clientId)
   })
   ipcMain.handle(WELCOME_IPC.cancel, async (event, id: unknown) => {
     assertSender(event)

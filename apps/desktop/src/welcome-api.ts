@@ -26,6 +26,7 @@ export const WELCOME_IPC = {
   reopenLink: 'dsh-welcome:reopen-link',
   readProfile: 'dsh-welcome:read-profile',
   finishProfile: 'dsh-welcome:finish-profile',
+  getState: 'dsh-welcome:get-state',
   state: 'dsh-welcome:state',
   takeNotice: 'dsh-welcome:take-notice',
 } as const
@@ -66,6 +67,8 @@ export interface WelcomeOperations {
   analyticsEnabled(): Promise<boolean>
   /** @returns the pending notification, clearing it before another renderer can receive it. */
   takeNotice(): Promise<WelcomeNotice | undefined>
+  /** @returns current account snapshot without waiting for the next watch emission. */
+  getAccountState?(): Promise<AccountView>
   /** @returns account state after starting a login attempt. */
   startSignIn(): Promise<AccountView>
   /** @param email - new account address. @param password - chosen secret. */

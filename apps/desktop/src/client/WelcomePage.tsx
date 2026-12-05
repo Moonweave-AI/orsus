@@ -132,6 +132,11 @@ export function Welcome({ api }: { api: WelcomeApi }) {
       takeNotice()
       showAccount(state)
     })
+    void api.getAccountState?.().then((state) => {
+      if (mounted.current && revision.current === 0) showAccount(state)
+    }).catch((_closedChannel: unknown) => {
+      // Initial state lookup may race with window disposal; live watch updates remain authoritative.
+    })
     return () => { mounted.current = false; stop() }
   }, [api, m.welcomeTitle])
 

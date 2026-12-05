@@ -105,18 +105,17 @@ export async function pollRelayOAuth(
   signal: AbortSignal,
   pollIntervalMs = 1200,
 ): Promise<OAuthIdentity> {
-  const statusUrl = new URL('/oauth/feeds/status', origin).href
+  const statusUrl = new URL('/oauth/feeds/status', origin)
+  statusUrl.searchParams.set('state', state)
   while (!signal.aborted) {
-    const response = await fetch(statusUrl, {
-      method: 'POST',
+    const response = await fetch(statusUrl.href, {
+      method: 'GET',
       redirect: 'error',
       signal,
       headers: {
-        'content-type': 'application/json',
         accept: 'application/json',
         authorization: `Bearer ${proof}`,
       },
-      body: JSON.stringify({ state }),
     })
     if (response.status === 202) {
       await abortableDelay(pollIntervalMs, signal)

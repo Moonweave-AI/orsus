@@ -1,4 +1,4 @@
-import type { AccountAuthIntent, AccountOAuthProvider, AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
+import type { AccountAuthIntent, AccountOAuthProvider, AccountView, ConfigureOAuthClientInput, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 /** Localized welcome copy and write-only credential actions. */
 
 import { contextBridge, ipcRenderer } from 'electron'
@@ -17,6 +17,7 @@ const api: WelcomeApi = {
   },
   analyticsEnabled: () => ipcRenderer.invoke(WELCOME_IPC.analyticsEnabled) as Promise<boolean>,
   takeNotice: () => ipcRenderer.invoke(WELCOME_IPC.takeNotice) as Promise<WelcomeNotice | undefined>,
+  getAccountState: () => ipcRenderer.invoke(WELCOME_IPC.getState) as Promise<AccountView>,
   startSignIn: () => ipcRenderer.invoke(WELCOME_IPC.start) as Promise<AccountView>,
   register: (email: string, password: string) => ipcRenderer.invoke(WELCOME_IPC.register, email, password) as Promise<AccountView>,
   signInWithPassword: (email: string, password: string) => ipcRenderer.invoke(WELCOME_IPC.password, email,
@@ -25,6 +26,12 @@ const api: WelcomeApi = {
   resetPassword: (token, password) => ipcRenderer.invoke(WELCOME_IPC.resetPassword, token, password) as Promise<void>,
   startOAuth: (provider: AccountOAuthProvider, intent: AccountAuthIntent) => ipcRenderer.invoke(WELCOME_IPC.oauth, provider,
     intent) as Promise<AccountView>,
+  configureOAuthProvider: (input: ConfigureOAuthClientInput) => ipcRenderer.invoke(WELCOME_IPC.configureOAuth,
+    input) as Promise<AccountView>,
+  signInWithVerifiedToken: (provider: 'google' | 'github', token: string) => ipcRenderer.invoke(WELCOME_IPC.verifyToken,
+    provider, token) as Promise<AccountView>,
+  startDeviceFlow: (provider: 'github', clientId?: string) => ipcRenderer.invoke(WELCOME_IPC.startDeviceFlow, provider,
+    clientId) as Promise<AccountView>,
   cancelSignIn: (id: SignInAttemptId) => ipcRenderer.invoke(WELCOME_IPC.cancel, id) as Promise<AccountView>,
   copySignInLink: (id: SignInAttemptId) => ipcRenderer.invoke(WELCOME_IPC.copyLink, id) as Promise<void>,
   reopenSignInLink: id => ipcRenderer.invoke(WELCOME_IPC.reopenLink, id) as Promise<void>,

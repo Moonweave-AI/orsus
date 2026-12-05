@@ -236,3 +236,44 @@ it('accepts only permitted event fields and reads the current policy over IPC', 
   await report(own, 'api_key_save_click', {})
   expect(analytics).toHaveBeenLastCalledWith('api_key_save_click', {})
 })
+
+it('wires custom OAuth configuration, verified token sign-in, and GitHub device flow over IPC with frame fencing', async () => {
+  const window = createWindow()
+  electron.create.mockReturnValue(window)
+  const state = { links: { usageUrl: '', topUpUrl: '' }, status: 'signed-out' as const, attempt: null }
+  const configureOAuthProvider = vi.fn(async () => state)
+  const signInWithVerifiedToken = vi.fn(async () => state)
+  const startDeviceFlow = vi.fn(async () => state)
+  const getAccountState = vi.fn(async () => state)
+  await openWelcomeWindow(resolveDesktopLocale('en'), {
+    ...operations,
+    getAccountState,
+    configureOAuthProvider,
+    signInWithVerifiedToken,
+    startDeviceFlow,
+  })
+  const own = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
+  const readState = electron.handlers.get(WELCOME_IPC.getState)!
+  await expect(readState({ ...own, senderFrame: {} })).rejects.toThrow('unowned frame')
+  await expect(readState(own)).resolves.toEqual(state)
+  expect(getAccountState).toHaveBeenCalledOnce()
+  const configure = electron.handlers.get(WELCOME_IPC.configureOAuth)!
+  const verify = electron.handlers.get(WELCOME_IPC.verifyToken)!
+  const device = electron.handlers.get(WELCOME_IPC.startDeviceFlow)!
+
+  await expect(configure({ ...own, senderFrame: {} }, { provider: 'github', clientId: 'cid' })).rejects.toThrow('unowned frame')
+  await expect(configure(own, { provider: 'apple', clientId: 'cid' })).rejects.toThrow('invalid OAuth configuration')
+  await configure(own, { provider: 'github', clientId: 'cid', clientSecret: 'sec' })
+  expect(configureOAuthProvider).toHaveBeenCalledExactlyOnceWith({ provider: 'github', clientId: 'cid', clientSecret: 'sec' })
+
+  await expect(verify(own, 'github', '   ')).rejects.toThrow('invalid provider token')
+  await verify(own, 'google', 'ya29.token')
+  expect(signInWithVerifiedToken).toHaveBeenCalledExactlyOnceWith('google', 'ya29.token')
+
+  await expect(device(own, 'google')).rejects.toThrow('invalid device flow request')
+  await device(own, 'github', 'cid')
+  expect(startDeviceFlow).toHaveBeenCalledExactlyOnceWith('github', 'cid')
+
+  window.once.mock.calls[0]![1]()
+  expect(electron.handlers.size).toBe(0)
+})
