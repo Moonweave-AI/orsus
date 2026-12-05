@@ -93,6 +93,7 @@ describe('EnvironmentBrowser', () => {
   it.each([
     ['text that is not JSON', 'not json', 'not valid JSON'],
     ['a JSON value that is not an object', '[]', 'PasswordManagerEnabled'],
+    ['JSON null', 'null', 'PasswordManagerEnabled'],
     ['a policy that leaves password saving on', JSON.stringify({ ...PROFILE_POLICY, PasswordManagerEnabled: true }), 'PasswordManagerEnabled not set as required'],
     ['a policy that omits sign-in settings', JSON.stringify({ PasswordManagerEnabled: false, AutofillCreditCardEnabled: false, AutofillAddressEnabled: false, PaymentMethodQueryEnabled: false }), 'BrowserSignin, SyncDisabled not set as required'],
   ])('rejects %s before launching Chromium', async (_name, content, detail) => {
@@ -111,6 +112,12 @@ describe('EnvironmentBrowser', () => {
   it('reads only a bounded prefix of an oversized policy file', async () => {
     await writeFile(join(rig.config.policyDir, rig.config.policyFileName), ' '.repeat(200 * 1024))
     await expect(startBrowser(rig)).rejects.toMatchObject({ code: 'BROWSER_ENV_POLICY' })
+  })
+
+  it('reports a policy reader whose outcome cannot be observed', async () => {
+    rig.world.failReader = true
+    await expect(startBrowser(rig)).rejects.toMatchObject({ code: 'BROWSER_ENV_POLICY' })
+    expect(rig.world.closed).toBe(1)
   })
 
   it('fails when the Chromium process cannot be observed', async () => {
