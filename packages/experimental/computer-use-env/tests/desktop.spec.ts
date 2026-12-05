@@ -1,7 +1,9 @@
 /** Lazy start, idle stop, restart, and teardown of the environment display stack. */
 import { describe, expect, it } from 'vitest'
 import { ComputerEnvironmentError } from '../src/errors.ts'
-import { createRig, drive, ENVIRONMENT } from './support/rig.ts'
+import { planStack } from '../src/desktop.ts'
+import { Config, resolveConfig } from '../src/config.ts'
+import { createRig, drive, ENVIRONMENT, fakeOwnedDisplay } from './support/rig.ts'
 
 const never = new AbortController().signal
 const names = (rig: ReturnType<typeof createRig>, index = 0): string[] => rig.worlds[index]?.started.map(entry => entry.argv[0] ?? '') ?? []
@@ -208,5 +210,134 @@ describe('DesktopPool', () => {
       await expect(desktop.execChecked(['fail'], signal)).rejects.toThrow('fail failed with exit code 3: boom')
     }))
     await rig.pool.dispose()
+  })
+})
+
+describe('DesktopPool with the environment display', () => {
+  const useOnce = (rig: ReturnType<typeof createRig>): Promise<void> => rig.pool.use(ENVIRONMENT, '/work', never, () => Promise.resolve())
+
+  it('attaches to a display the environment already runs and starts no second X server or VNC server', async () => {
+    const display = fakeOwnedDisplay()
+    display.servers = 1
+    const rig = createRig({}, display)
+    await drive(rig, useOnce(rig))
+
+    expect(names(rig)).toEqual(['mkdir', 'dbus-daemon', 'xdotool', 'startxfce4'])
+    expect(display.servers).toBe(1)
+    await rig.pool.dispose()
+  })
+
+  it('starts the environment display itself before the desktop when the desktop is used first', async () => {
+    const display = fakeOwnedDisplay()
+    const rig = createRig({}, display)
+    expect(display.servers).toBe(0)
+    await drive(rig, useOnce(rig))
+
+    expect(display.servers).toBe(1)
+    expect(names(rig)).not.toContain('Xvfb')
+    await display.ensure(ENVIRONMENT, never)
+    expect(display.servers).toBe(1)
+    await rig.pool.dispose()
+  })
+
+  it('serves the GUI user and the desktop with one display in either order', async () => {
+    for (const desktopFirst of [true, false]) {
+      const display = fakeOwnedDisplay()
+      const rig = createRig({}, display)
+      if (!desktopFirst) await display.ensure(ENVIRONMENT, never)
+      await drive(rig, useOnce(rig))
+      if (desktopFirst) await display.ensure(ENVIRONMENT, never)
+      expect(display.servers).toBe(1)
+      expect(rig.worlds.flatMap(world => world.started).filter(entry => entry.argv[0] === 'Xvfb')).toEqual([])
+      await rig.pool.dispose()
+    }
+  })
+
+  it('keeps starting x11vnc when the environment display has no VNC service', async () => {
+    const rig = createRig({}, fakeOwnedDisplay(['display']))
+    await drive(rig, useOnce(rig))
+    expect(names(rig)).toEqual(['mkdir', 'dbus-daemon', 'xdotool', 'startxfce4', 'x11vnc'])
+    await rig.pool.dispose()
+  })
+
+  it('starts its own display stack when the image declares no on-demand services', async () => {
+    const display = fakeOwnedDisplay([])
+    const rig = createRig({}, display)
+    await drive(rig, useOnce(rig))
+    expect(names(rig)).toEqual(['mkdir', 'dbus-daemon', 'Xvfb', 'xdotool', 'startxfce4', 'x11vnc'])
+    expect(display.calls).toEqual({ ensure: 1, touch: 0 })
+    await rig.pool.dispose()
+  })
+
+  it('never asks the environment for an X display when the configured display is Wayland', async () => {
+    const display = fakeOwnedDisplay()
+    const rig = createRig({ display: 'wayland', displayName: 'wayland-1' }, display)
+    await drive(rig, useOnce(rig))
+    expect(display.calls.ensure).toBe(0)
+    await rig.pool.dispose()
+  })
+
+  it('fails the operation and starts nothing when the environment display cannot start', async () => {
+    const display = fakeOwnedDisplay()
+    display.ensure = () => Promise.reject(new Error('display exited before it settled'))
+    const rig = createRig({}, display)
+    await expect(drive(rig, useOnce(rig))).rejects.toThrow('display exited before it settled')
+    expect(rig.worlds).toHaveLength(0)
+    await rig.pool.dispose()
+  })
+
+  it('keeps the environment display awake around every operation', async () => {
+    const display = fakeOwnedDisplay()
+    const rig = createRig({}, display)
+    await drive(rig, useOnce(rig))
+    expect(display.calls.touch).toBe(2)
+    await rig.pool.dispose()
+  })
+
+  it('replaces the stack when the environment stops its display, starting the display again', async () => {
+    const display = fakeOwnedDisplay()
+    const rig = createRig({}, display)
+    await drive(rig, useOnce(rig))
+    display.stop()
+
+    let generation = 0
+    await drive(rig, rig.pool.use(ENVIRONMENT, '/work', never, (desktop) => { generation = desktop.generation; return Promise.resolve() }))
+    expect(generation).toBe(2)
+    expect(display.servers).toBe(1)
+    expect(display.calls.ensure).toBe(2)
+    await rig.pool.dispose()
+  })
+
+  it('leaves the environment display running when the desktop stops', async () => {
+    const display = fakeOwnedDisplay()
+    const rig = createRig({}, display)
+    await drive(rig, useOnce(rig))
+    await drive(rig, rig.pool.dispose())
+    expect(rig.worlds[0]?.closed).toBe(1)
+    expect(display.servers).toBe(1)
+  })
+
+  it('releases a dead stack before the replacement starts', async () => {
+    const rig = createRig()
+    let closedWhenReopened: number | undefined
+    await drive(rig, useOnce(rig))
+    rig.worlds[0]?.started.find(entry => entry.argv[0] === 'Xvfb')?.exit(1)
+    rig.hooks.onWorld = () => { closedWhenReopened = rig.worlds[0]?.closed }
+    await drive(rig, useOnce(rig))
+    expect(closedWhenReopened).toBe(1)
+    await rig.pool.dispose()
+  })
+})
+
+describe('planStack with a shared display', () => {
+  const config = resolveConfig(Config({}))
+
+  it('omits Xvfb and, when the environment serves VNC, x11vnc', () => {
+    const own = planStack(config)
+    expect([...own.first, ...own.second].map(entry => entry.argv[0])).toEqual(['dbus-daemon', 'Xvfb', 'startxfce4', 'x11vnc'])
+    const withVnc = planStack(config, { vnc: true })
+    expect([...withVnc.first, ...withVnc.second].map(entry => entry.argv[0])).toEqual(['dbus-daemon', 'startxfce4'])
+    const withoutVnc = planStack(config, { vnc: false })
+    expect([...withoutVnc.first, ...withoutVnc.second].map(entry => entry.argv[0])).toEqual(['dbus-daemon', 'startxfce4', 'x11vnc'])
   })
 })

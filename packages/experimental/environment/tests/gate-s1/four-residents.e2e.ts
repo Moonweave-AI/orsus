@@ -4,7 +4,8 @@
  * real binding, and the cross-environment checks show that none of them observes another's files, processes,
  * cookies or windows. It also starts the image's on-demand GUI services through the production process launcher.
  * No model is called. Skips unless a Docker Engine answers and `DSH_ENV_IMAGE` names a digest-pinned `env-gui` image
- * (set `DSH_ENV_DOCKER_SOCKET` for a non-default socket and `DSH_ENV_E2E_ROOT` to a directory the Engine can bind-mount).
+ * (set `DSH_ENV_DOCKER_SOCKET` for a non-default socket, `DSH_ENV_E2E_ROOT` to a directory the Engine can bind-mount, and
+ * `DSH_ENV_E2E_PREFIX` to a name prefix that no other run on the same Engine uses; the run removes every object with it).
  */
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -44,7 +45,7 @@ import { Config, createEnvironmentPlugin, EnvironmentBindings, EnvironmentBindin
 const SOCKET = process.env.DSH_ENV_DOCKER_SOCKET ?? (process.env.DOCKER_HOST?.startsWith('unix://') === true ? process.env.DOCKER_HOST.slice('unix://'.length) : '/var/run/docker.sock')
 const IMAGE = process.env.DSH_ENV_IMAGE
 const SOCKET_ROOT = process.env.DSH_ENV_E2E_ROOT ?? tmpdir()
-const PREFIX = 'dshg1fix8'
+const PREFIX = process.env.DSH_ENV_E2E_PREFIX ?? 'dshg1fix8'
 const RESIDENTS = 4
 const SITE_PORT = 8765
 const CATALOG = fileURLToPath(new URL('../../../environment-images/images/images.json', import.meta.url))
@@ -107,6 +108,39 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
   const processesOf = (index: number): Promise<string> =>
     outOfBand(index, 'for f in /proc/[0-9]*/cmdline; do tr "\\0" " " < "$f" 2>/dev/null; echo; done')
 
+  /**
+   * Describes the desktop state of one resident's container for a failure report: its processes, memory and pid
+   * counters (`memory.events` shows an out-of-memory kill, `pids.events` a refused fork), the X lock and socket
+   * files, the desktop runtime directory, whether the display answers, and the environment service's on-demand state.
+   */
+  async function desktopDiagnostics(index: number): Promise<string> {
+    const id = resident(index).environmentId
+    const read = async (label: string, command: string): Promise<string> =>
+      `--- ${label}\n${(await outOfBand(index, `${command} 2>&1`).catch((error: unknown) => `unreadable: ${String(error)}`)).trim()}`
+    return [
+      `=== resident ${String(index)} (${containerOf(index)})`,
+      // One line per process: newlines inside a command line become spaces and long command lines are cut.
+      await read('processes', 'for f in /proc/[0-9]*/cmdline; do p=${f%/cmdline}; printf "%s " "${p#/proc/}"; tr "\\0\\n" "  " < "$f" 2>/dev/null | cut -c1-120; echo; done | grep -E "^[0-9]+ ."'),
+      await read('memory and pids (current, limit, events)', 'cd /sys/fs/cgroup && cat memory.current memory.max memory.events pids.current pids.max pids.events'),
+      await read('X locks and sockets', 'ls -la /tmp/.X*-lock /tmp/.X11-unix'),
+      await read('desktop runtime directory', 'ls -la /tmp/cantilune-desktop'),
+      await read('display probe', 'DISPLAY=:99 xdotool getdisplaygeometry'),
+      await read('window names', 'for w in $(DISPLAY=:99 xdotool search --name "."); do DISPLAY=:99 xdotool getwindowname $w; done | sort | uniq -c'),
+      `--- environment GUI services\n${JSON.stringify(ctx.environments.guiStatus(id))}`,
+    ].join('\n')
+  }
+  /** Runs a step and, when it fails, appends every resident's desktop diagnostics to the failure. */
+  async function withDesktopDiagnostics<T>(step: () => Promise<T>): Promise<T> {
+    try {
+      return await step()
+    } catch (error) {
+      const dumps = await Promise.all(residents.map(async index => await desktopDiagnostics(index)))
+      const failure = error instanceof Error ? error : new Error(String(error))
+      failure.message = `${failure.message}\n${dumps.join('\n')}`
+      throw failure
+    }
+  }
+
   beforeAll(async () => {
     hostWorkspace = await mkdtemp(join(tmpdir(), 'gate-s1-x3-'))
     ctx = new Context()
@@ -143,7 +177,12 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
       maxTotalMemoryMiB: RESIDENTS * 1536,
       guiIdleStopMinutes: 10,
     }))
-    await ctx.plugin(createEnvironmentDockerPlugin({}), DockerConfig({ socketPath: SOCKET, namePrefix: PREFIX, socketRoot: SOCKET_ROOT }))
+    await ctx.plugin(createEnvironmentDockerPlugin({}), DockerConfig({
+      socketPath: SOCKET, namePrefix: PREFIX, socketRoot: SOCKET_ROOT,
+      // The default of 512 pids is exhausted (`pids.events max`, "Cannot fork") by two Chromium instances, the desktop
+      // session, and the stream bridges of one resident; the desktop and its applications then die.
+      pidsLimit: 1024,
+    }))
     await ctx.plugin(EnvironmentBindings, EnvironmentBindingConfig({ mode: 'none' }))
     await ctx.plugin(ComputerUseRegistry)
     await ctx.plugin(createBrowserEnvironmentPlugin({}), BrowserConfig({ startTimeoutMs: 90_000 }))
@@ -264,14 +303,15 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
   it('shows a window of each resident\'s own virtual desktop', async () => {
     // The four environments run at once; the desktops are driven one after another because the 4-CPU Colima VM answers
     // the engine's exec requests too late when four desktops start together next to four loaded browsers.
-    await timed('desktopFourMs', async () => { for (const index of residents) {
+    await withDesktopDiagnostics(async () => { await timed('desktopFourMs', async () => { for (const index of residents) {
       const folder = `/workspace/${marker(index, 'screen')}`
       await bash(index, `mkdir -p ${folder}`)
       let app = await cua(index, 'getApp', { selector: 'thunar' }) as { appHandle: string }
       // The accessibility registry can list the application late or under a new handle; the lookup is repeated until it answers.
+      let lastTree = ''
       const state = async (): Promise<string> => {
         try {
-          return ((await cua(index, 'getState', { appHandle: app.appHandle })) as { tree: string }).tree
+          return lastTree = ((await cua(index, 'getState', { appHandle: app.appHandle })) as { tree: string }).tree
         } catch (error) {
           app = await cua(index, 'getApp', { selector: 'thunar' }) as { appHandle: string }
           throw error
@@ -285,10 +325,11 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
       const desktop = '/tmp/cantilune-desktop'
       await bash(index, `DISPLAY=:99 XDG_RUNTIME_DIR=${desktop} DBUS_SESSION_BUS_ADDRESS=unix:path=${desktop}/bus HOME=${desktop}/home setsid thunar ${folder} >/dev/null 2>&1 < /dev/null &`)
       await waitFor('the marker folder', async () => (await state().catch(() => '')).includes(`${marker(index, 'screen')} - Thunar`))
-    } })
+        .catch((error: unknown) => { throw new Error(`${String(error)}\napplication ${JSON.stringify(app)}, last accessibility tree of the application (window lines):\n${lastTree.split('\n').filter(line => /application|frame|window/u.test(line)).join('\n')}`) })
+    } }) })
   }, 600_000)
 
-  it('shows no resident the files, processes, cookies or screens of another', async () => {
+  it('shows no resident the files, processes, cookies or screens of another', () => withDesktopDiagnostics(async () => {
     for (const index of residents) {
       const others = residents.filter(candidate => candidate !== index)
       const mine = await processesOf(index)
@@ -296,7 +337,9 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
       const screen = await outOfBand(index, `DISPLAY=:99 xdotool search --name '${marker(index, 'screen')}' | wc -l`)
       expect(Number(screen.trim()), 'own screen marker').toBeGreaterThan(0)
       const listing = await bash(index, 'ls /workspace')
-      const windows = JSON.stringify(await cua(index, 'listWindows', {}))
+      // `listWindows` needs an application handle; the file manager the desktop test opened is looked up again.
+      const files = await cua(index, 'getApp', { selector: 'thunar' }) as { appHandle: string }
+      const windows = JSON.stringify(await cua(index, 'listWindows', { appHandle: files.appHandle }))
       const jars = await Promise.all(browsers.map(async browser => await browser.contexts()[0]?.cookies() ?? []))
       const cookies = jars.flat().map(cookie => cookie.value)
       for (const other of others) {
@@ -309,7 +352,7 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
       }
       expect(cookies.filter(value => value === marker(index, 'cookie'))).toHaveLength(1)
     }
-  }, 300_000)
+  }), 300_000)
 
   it('installs the managed Chromium policy where Chromium reads it', async () => {
     const policy = await outOfBand(0, 'ls /etc/chromium/policies/managed')

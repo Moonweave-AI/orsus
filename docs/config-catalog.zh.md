@@ -1935,13 +1935,16 @@ export interface Config {
 export interface Config {
   /** Display stack: Xvfb with XFCE (`x11`) or a headless Wayland compositor (`wayland`). */
   display: 'x11' | 'wayland'
-  /** X display name (`:99`) or Wayland socket name; both live only inside the environment. */
+  /**
+   * X display name (`:99`) or Wayland socket name; both live only inside the environment.
+   * An X display name must equal the display of the image's on-demand `display` service when it has one.
+   */
   displayName: string
-  /** Desktop width in pixels. */
+  /** Desktop width in pixels; ignored when the environment's own display serves the desktop. */
   width: number
-  /** Desktop height in pixels. */
+  /** Desktop height in pixels; ignored when the environment's own display serves the desktop. */
   height: number
-  /** Environment loopback port of the VNC server that exposes the desktop to takeover. */
+  /** Environment loopback port of the VNC server that exposes the desktop to takeover; unused when the environment serves VNC. */
   vncPort: number
   /** Directory inside the environment holding the session bus and Wayland sockets. */
   runtimeDir: string

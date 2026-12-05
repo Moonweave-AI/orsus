@@ -48,6 +48,8 @@ kind: "package-reference"
 
 **每个环境一个显示器，每个环境一个队列。** 绑定到同一环境的智能体共享一个桌面，其操作逐个运行。每个智能体保留自己的应用名称、可访问性快照和截图坐标映射。重新绑定智能体（`environment/changed`）会清除它们。
 
+**每个显示器名称只有一个 X 服务器。** 镜像声明了按需服务（`env-gui`：`display`、`vnc`、`browser`）的环境通过 `ctx.environments.ensureGui()` 拥有 X 显示器。桌面在 X 显示器上启动其栈之前先调用 `ensureGui()`：无论哪个使用者先到，环境都会启动显示器（或报告已在运行的显示器），桌面再附着到它。随后桌面只启动会话总线和桌面会话，只有环境未提供 `vnc` 服务时才启动 `x11vnc`。操作在运行前后调用 `touchGui()`，使环境的空闲计时器不会在操作运行期间停掉显示器。环境服务停止（空闲或某个服务退出）会使该栈被视为已终止，下一次调用先释放旧栈再启动新一代。桌面自身的空闲停止不停止环境的显示器，由环境自己的计时器处理。没有按需服务的镜像（`ENVIRONMENT_GUI_UNAVAILABLE`）和所有 Wayland 桌面使用桌面自己的显示栈，此时 `width`、`height` 和 `vncPort` 生效；`displayName` 必须与镜像的显示器一致，附着才能工作。
+
 **观察。** 可访问性树来自使用 AT-SPI 的 Python 程序（`python3-gi`、`gir1.2-atspi-2.0`），它输出一行 JSON；元素索引遵循访问顺序，且只与其 `snapshotId` 一起有效。窗口和边界来自 `xdotool search`、`getwindowgeometry` 和 `getwindowname`；Wayland 桌面报告一个全屏窗口。截图是 ImageMagick `import`（X）或 `grim`（Wayland）输出的 PNG；宿主机通过附件存储接收它们，并用模型路由的 `imageRequestTarget()` 缩放，与 macOS 提供方完全一致，截图像素通过共享坐标映射回到窗口点。
 
 **输入。** 指针和键盘输入在 X 上是 `xdotool` 命令行，在 Wayland 上是 `ydotool` 命令行。`setValue` 和 `performSecondaryAction` 改为调用 AT-SPI。没有命令被插入 shell。每个命令受 `commandTimeoutMs` 和 `maxOutputBytes` 限制。

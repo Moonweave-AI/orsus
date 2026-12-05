@@ -9,7 +9,7 @@
 import { execFile, spawnSync } from 'node:child_process'
 import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
-import { IMAGES_DIR, shippedRecipes } from './support.ts'
+import { IMAGES_DIR, serviceProcessName, shippedRecipes } from './support.ts'
 import { IMAGE_NAMES, loadCatalog, type ImageName, type ImageTool } from '../src/index.ts'
 
 const run = promisify(execFile)
@@ -71,7 +71,7 @@ describe.skipIf(skipReason !== undefined)('built images', () => {
 
   it.each(entries.map(entry => [entry.name, `${registry}/${entry.ref}`] as const))('%s starts, runs every tool and service, relays, and reports its idle memory', async (name, ref) => {
     const exec = (id: string, argv: readonly string[], timeout = 60_000) => run(runtime!, ['exec', id, ...argv], { timeout })
-    const alive = (id: string, command: string) => exec(id, ['pgrep', '-x', command.split('/').pop()!]).then(() => true, () => false)
+    const alive = (id: string, process: string) => exec(id, ['pgrep', '-x', process]).then(() => true, () => false)
     const started = performance.now()
     const { stdout } = await run(runtime!, [
       'run', '-d', '--rm', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
@@ -95,13 +95,14 @@ describe.skipIf(skipReason !== undefined)('built images', () => {
       for (const service of recipes[name].recipe.lazyServices) {
         const begun = performance.now()
         await run(runtime!, ['exec', '-d', id, ...service.argv], { timeout: 30_000 })
-        while (!(await alive(id, service.argv[0]!))) {
+        const process = serviceProcessName(service.argv)
+        while (!(await alive(id, process))) {
           if (performance.now() - begun > 30_000) throw new Error(`lazy service ${service.name} of ${name} did not start`)
           await new Promise(resolve => setTimeout(resolve, POLL_MS))
         }
         lazyMs[service.name] = Math.round(performance.now() - begun)
         await new Promise(resolve => setTimeout(resolve, service.settleMs))
-        expect(await alive(id, service.argv[0]!), `lazy service ${service.name} of ${name} stays alive past ${service.settleMs} ms`).toBe(true)
+        expect(await alive(id, process), `lazy service ${service.name} of ${name} stays alive past ${service.settleMs} ms`).toBe(true)
       }
 
       const servicesMiB = Object.keys(lazyMs).length === 0 ? undefined : await memoryMiB()

@@ -32,6 +32,9 @@ describe('computer-use-env plugin', () => {
   let places: Map<Agent, Place>
   let requested: { width: number; height: number }[]
   let withImages = true
+  let gui: 'unavailable' | 'running' | 'broken' = 'unavailable'
+  let guiCalls: EnvironmentId[] = []
+  let touches = 0
   let live: Agent[] = []
   let routed = true
   let modalities = ['text', 'image']
@@ -49,6 +52,8 @@ describe('computer-use-env plugin', () => {
     return agent
   }
 
+  const longRunning = (): (string | undefined)[] => (worlds[0]?.started ?? []).map(entry => entry.argv[0]).filter(program => ['dbus-daemon', 'Xvfb', 'startxfce4', 'x11vnc'].includes(program ?? ''))
+
   function execute(agent: Agent | undefined, args: unknown): Promise<unknown> {
     if (tool === undefined) throw new Error('tool not registered')
     return Promise.resolve(tool.execute(args, fakeOf<ToolRunContext>({ agent, signal: new AbortController().signal })))
@@ -56,7 +61,18 @@ describe('computer-use-env plugin', () => {
 
   async function mount(config: Partial<Config> = {}, bare = false): Promise<void> {
     ctx.provide('agents', fakeOf<Context['agents']>({ get: (value: SessionId) => live.find(candidate => candidate.id === value) }))
-    ctx.provide('environments', fakeOf<Context['environments']>({}))
+    ctx.provide('environments', fakeOf<Context['environments']>({
+      ensureGui: (id: EnvironmentId, signal?: AbortSignal) => {
+        guiCalls.push(id)
+        if (signal?.aborted === true) return Promise.reject(new Error('aborted'))
+        return gui === 'unavailable'
+          ? Promise.reject(Object.assign(new Error('no on-demand services'), { code: 'ENVIRONMENT_GUI_UNAVAILABLE' }))
+          : gui === 'broken' ? Promise.reject(Object.assign(new Error('display exited'), { code: 'ENVIRONMENT_GUI_FAILED' }))
+            : Promise.resolve({ running: true, services: ['display', 'vnc', 'browser'] })
+      },
+      guiStatus: () => ({ running: gui === 'running', services: [] }),
+      touchGui: () => { touches += 1; return true },
+    }))
     ctx.provide('remoteHelper', fakeOf<Context['remoteHelper']>({}))
     ctx.provide('environmentBindings', fakeOf<Context['environmentBindings']>({
       current: (agent: Agent) => {
@@ -110,6 +126,9 @@ describe('computer-use-env plugin', () => {
     live = []
     requested = []
     withImages = true
+    gui = 'unavailable'
+    guiCalls = []
+    touches = 0
     routed = true
     modalities = ['text', 'image']
     sizes = true
@@ -149,6 +168,31 @@ describe('computer-use-env plugin', () => {
     expect(await execute(agent, { method: 'listApps', params: {} })).toEqual([{ pid: 4, name: 'Files' }])
     expect(worlds).toHaveLength(1)
     expect(worlds[0]?.commands()[0]).toBe('mkdir -p /tmp/cantilune-desktop/home')
+  })
+
+  it('attaches to the environment display when its image serves one and keeps it awake', async () => {
+    gui = 'running'
+    await mount()
+    const alice = agentOf('alice')
+    expect(await execute(alice, { method: 'listApps', params: {} })).toEqual([{ pid: 4, name: 'Files' }])
+    expect(guiCalls).toEqual([env('env-a')])
+    expect(longRunning()).toEqual(['dbus-daemon', 'startxfce4'])
+    expect(touches).toBe(2)
+    await execute(alice, { method: 'listApps', params: {} })
+    expect(worlds).toHaveLength(1)
+  })
+
+  it('starts its own display when the image declares no on-demand services', async () => {
+    await mount()
+    await execute(agentOf('alice'), { method: 'listApps', params: {} })
+    expect(longRunning()).toEqual(['dbus-daemon', 'Xvfb', 'startxfce4', 'x11vnc'])
+  })
+
+  it('reports an environment display that failed to start instead of starting a second one', async () => {
+    gui = 'broken'
+    await mount()
+    await expect(execute(agentOf('alice'), { method: 'listApps', params: {} })).rejects.toMatchObject({ code: 'ENVIRONMENT_GUI_FAILED' })
+    expect(worlds).toHaveLength(0)
   })
 
   it('refuses Agents without an environment and Agents bound to the Host', async () => {

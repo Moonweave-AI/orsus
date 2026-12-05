@@ -22,7 +22,7 @@ import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import { z } from 'zod'
 import { Config, resolveConfig, type ResolvedConfig } from './config.ts'
-import { DesktopPool } from './desktop.ts'
+import { DesktopPool, type OwnedDisplay } from './desktop.ts'
 import { DESCRIPTION, GUIDANCE } from './guidance.ts'
 import { AgentDesktopSession, placementOf } from './session.ts'
 import type {} from '@moonweaveai/dsh-computer-use'
@@ -37,7 +37,7 @@ export type { ComputerEnvironmentErrorCode } from './errors.ts'
 export { Config, resolveConfig } from './config.ts'
 export type { ConfigInput, ResolvedConfig } from './config.ts'
 export { planStack, desktopEnv } from './desktop.ts'
-export type { StackPlan, StackProcess } from './desktop.ts'
+export type { OwnedDisplay, SharedDisplay, StackPlan, StackProcess } from './desktop.ts'
 export type { DesktopPlacement } from './session.ts'
 
 /** Cordis plugin name. */
@@ -52,6 +52,8 @@ export interface ComputerEnvironmentPluginOptions {
   readonly clock?: Clock | undefined
   /** Opens environment execution worlds; defaults to leasing the environment over its remote-helper connection. */
   readonly worlds?: WorldOpener | undefined
+  /** The environment's own on-demand display; defaults to the `ctx.environments` services (`ensureGui`, `touchGui`, `guiStatus`). */
+  readonly display?: OwnedDisplay | undefined
 }
 
 /** Cordis plugin object registering the environment desktop as the computer-use provider. */
@@ -89,10 +91,26 @@ export function apply(ctx: Context, config: Config): void {
   mount(ctx, resolveConfig(config), {})
 }
 
+/** Adapts `ctx.environments` to {@link OwnedDisplay}; an image without on-demand services has no environment display. */
+function environmentDisplayOf(ctx: Context): OwnedDisplay {
+  return {
+    async ensure(environmentId, signal) {
+      try {
+        return (await ctx.environments.ensureGui(environmentId, signal)).services
+      } catch (error) {
+        if ((error as { code?: unknown }).code === 'ENVIRONMENT_GUI_UNAVAILABLE') return undefined
+        throw error
+      }
+    },
+    running: environmentId => ctx.environments.guiStatus(environmentId).running,
+    touch: (environmentId) => { ctx.environments.touchGui(environmentId) },
+  }
+}
+
 function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmentPluginOptions): void {
   const clock = options.clock ?? systemClock
   const warn = (message: string, error: unknown): void => { ctx.logger.warn(message, { error }) }
-  const pool = new DesktopPool(options.worlds ?? leasedWorldOpener(ctx, 'computer'), config, clock, warn)
+  const pool = new DesktopPool(options.worlds ?? leasedWorldOpener(ctx, 'computer'), config, clock, warn, options.display ?? environmentDisplayOf(ctx))
   const sessions = new Map<Agent, AgentDesktopSession>()
   const resources = new SessionResources<AgentDesktopSession>(ctx, {
     label: name,
