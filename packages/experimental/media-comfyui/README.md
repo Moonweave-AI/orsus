@@ -99,7 +99,7 @@ The provider reports server and job failures as `MEDIA_PROVIDER_FAILED`. It uses
 
 ### Cancellation
 
-On abort, timeout, or plugin unload, the provider checks the queue for a workflow that may still be running. It looks up the submitted prompt ID even if the submission response was lost, removes a pending job, and interrupts it if it has started. If the provider cannot confirm cancellation, it keeps the original failure and logs a warning to check the server queue before retrying.
+On abort, timeout, or plugin unload, the provider checks the queue, requests deletion of a matching pending workflow, and checks the queue again. A workflow that has started may continue because some ComfyUI versions apply interrupts server-wide. With a lost submission response, the provider can match only the prompt ID it submitted. Some ComfyUI versions assign their own ID. If the provider cannot confirm cancellation, it keeps the original failure and logs a warning to check the server queue before retrying.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -142,7 +142,7 @@ Nothing is added to the prompt prefix. Results are appended like any tool result
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Progress is polled.** The provider checks the history endpoint and does not open the ComfyUI WebSocket, so it reports no step progress.
-- **The server is not managed.** The environment image must start ComfyUI, hold the checkpoints the templates name, and contain the `relayCommand` executable. For cancellation after a lost submission response, use a server that accepts caller-supplied prompt IDs and supports per-prompt interrupts.
+- **The server is not managed.** The environment image must start ComfyUI, hold the checkpoints the templates name, and contain the `relayCommand` executable.
 - **One environment per provider.** `environment` names a single environment; a deployment with several GPU machines mounts one plugin instance per provider id.
 - **Each job leases the environment anew.** A job opens its own lease, runtime and relay processes, so a burst of short jobs pays the setup each time.
 - **Uploads accumulate.** Input images of edit jobs remain in the server's input directory.
