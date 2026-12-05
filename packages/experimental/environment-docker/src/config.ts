@@ -81,8 +81,8 @@ export interface Config {
    */
   bridgeRuntime: string
   /**
-   * `admin-only` only: milliseconds a stream bridge waits for the helper to close its socket after the Host ends the
-   * stream; the Host waits up to twice this for the bridge exec to stop before it ends the process through the container.
+   * `admin-only` only: milliseconds a stream bridge waits for the helper to close its socket after the Host ends an
+   * input or control stream. After a stream closes, the Host waits up to twice this for the bridge exec to stop.
    */
   streamLingerMs: number
   /** `require` refuses rootful daemons at probe time. */
@@ -97,7 +97,7 @@ export interface Config {
   gpuDriver: string
   /** Device capabilities requested next to `gpu` (`compute`, `utility`, `video`, and so on); empty keeps the driver's defaults. */
   gpuCapabilities: string[]
-  /** Maximum processes per container. */
+  /** Maximum processes per container. Defaults to 768. */
   pidsLimit: number
   /** Writable tmpfs paths over the read-only root. */
   tmpfs: string[]
@@ -146,7 +146,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   pull: z.union([z.const('missing'), z.const('never')]).default('missing'),
   gpuDriver: z.string().default('nvidia'),
   gpuCapabilities: z.array(z.string()).default([]),
-  pidsLimit: z.number().step(1).default(512),
+  pidsLimit: z.number().step(1).default(768),
   tmpfs: z.array(z.string()).default(['/tmp', '/var/tmp']),
   tmpfsSizeMiB: z.number().step(1).default(256),
   requestTimeoutMs: z.number().step(1).default(30_000),

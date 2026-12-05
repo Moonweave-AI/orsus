@@ -39,7 +39,7 @@ describe('docker provider configuration', () => {
       pull: 'missing',
       gpuDriver: 'nvidia',
       gpuCapabilities: [],
-      pidsLimit: 512,
+      pidsLimit: 768,
       tmpfs: ['/tmp', '/var/tmp'],
       tmpfsSizeMiB: 256,
       requestTimeoutMs: 30_000,

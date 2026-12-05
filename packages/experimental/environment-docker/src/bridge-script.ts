@@ -16,7 +16,8 @@ import { STREAMS_ENDED_BY_HELPER } from '@moonweaveai/dsh-remote-helper'
  * `terminal`), the bridge flushes the bytes already received to stdout and exits 0: the Engine reports stdout ended
  * only when the process exits, so the Host learns of the end of the stream only then. The helper ends its side of
  * every other stream at once (`stdin`) or while the Host may still write (`control`), so those wait for the Host. When
- * stdin ends, the bridge ends the socket and exits once the helper closes it, or after the linger.
+ * the Host half-closes, the bridge half-closes the socket. The linger applies to `stdin` and `control`. The output
+ * streams remain open until the helper ends them.
  */
 export const STREAM_BRIDGE_SCRIPT = `
 const { lstatSync } = require('node:fs')
@@ -40,12 +41,12 @@ if (info === undefined || !info.isSocket() || info.uid !== process.getuid()) {
   socket.once('error', (error) => { fail('could not use "' + path + '": ' + error.message) })
   if (endsWithHelper) socket.once('end', finish)
   socket.once('close', finish)
-  let lingering = false
+  let inputDone = false
   const hostEnded = () => {
-    if (lingering) return
-    lingering = true
+    if (inputDone) return
+    inputDone = true
     socket.end()
-    setTimeout(finish, lingerMs)
+    if (!endsWithHelper) setTimeout(finish, lingerMs)
   }
   process.stdin.once('end', hostEnded)
   process.stdin.once('close', hostEnded)
@@ -76,7 +77,7 @@ for (const entry of readdirSync('/proc')) {
  * Command line that runs {@link STREAM_BRIDGE_SCRIPT} for one stream socket.
  * @param runtime - Node executable inside the image.
  * @param path - guest path of the stream socket.
- * @param lingerMs - milliseconds the bridge waits for the helper to close after stdin ends.
+ * @param lingerMs - milliseconds the bridge waits for the helper to close a Host-written stream after the Host ends it.
  * @returns program and arguments, run without a shell.
  */
 export function bridgeCommandOf(runtime: string, path: string, lingerMs: number): readonly string[] {

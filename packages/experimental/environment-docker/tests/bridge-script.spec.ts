@@ -2,10 +2,11 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { createServer, type Socket } from 'node:net'
+import { createServer, Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { assert, describe, expect, it, onTestFinished } from 'vitest'
 import { bridgeCommandOf, bridgeReapCommandOf, STREAM_BRIDGE_REAP_SCRIPT, STREAM_BRIDGE_SCRIPT } from '../src/bridge-script.ts'
 
 interface Outcome { readonly code: number | null; readonly stdout: string; readonly stderr: string }
@@ -70,6 +71,49 @@ describe.skipIf(process.platform === 'win32')('stream bridge script', () => {
       await rm(directory, { recursive: true, force: true })
     }
   }, 30_000)
+
+  it.each(['stdout', 'stderr', 'terminal'])('delivers late %s output after the Host half-closes', async (name) => {
+    // An inherited socket pair supplies real half-close events without depending on a filesystem listener.
+    const script = `
+      const acquire = (name) => {
+        if (name === 'node:fs') return { lstatSync: () => ({ isSocket: () => true, uid: process.getuid() }) }
+        if (name === 'node:net') return { createConnection: () => new (require('node:net').Socket)({ fd: 3, allowHalfOpen: true }) }
+        return require(name)
+      }
+      const runBridge = (require) => { ${STREAM_BRIDGE_SCRIPT} }
+      runBridge(acquire)
+    `
+    const lingerMs = 50
+    const child = spawn(process.execPath, ['-e', script, `/bridge/${name}`, String(lingerMs)], {
+      stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
+    })
+    const peer = child.stdio[3]
+    const closed = once(child, 'close')
+    onTestFinished(async () => {
+      peer?.destroy()
+      child.kill()
+      await closed
+    })
+    assert(peer instanceof Socket && child.stdin !== null && child.stdout !== null)
+    peer.allowHalfOpen = true
+    const hostEnded = once(peer, 'end')
+    peer.resume()
+    child.stdout.setEncoding('utf8')
+    let received = ''
+    child.stdout.on('data', (chunk: string) => { received += chunk })
+    child.stdin.end()
+
+    await hostEnded
+    await sleep(2 * lingerMs)
+    expect(child.exitCode).toBeNull()
+    peer.write('late output')
+    await expect.poll(() => received).toBe('late output')
+    expect(child.exitCode).toBeNull()
+
+    peer.end(' and EOF')
+    expect(await closed).toEqual([0, null])
+    expect(received).toBe('late output and EOF')
+  })
 
   it.each(['stdin', 'control'])('keeps the %s stream open for the Host after the helper ended its side', async (name) => {
     const directory = await mkdtemp(join(tmpdir(), 'bridge-script-'))

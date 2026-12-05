@@ -91,7 +91,7 @@ describe('container create document', () => {
       IpcMode: 'private',
       PidMode: '',
       RestartPolicy: { Name: 'no' },
-      PidsLimit: 512,
+      PidsLimit: 768,
       Memory: 1024 * 1024 * 1024,
       MemorySwap: 1024 * 1024 * 1024,
       NanoCpus: 2_000_000_000,
