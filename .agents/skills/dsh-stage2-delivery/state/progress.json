@@ -578,13 +578,13 @@
   "G-S1-fix-12": {
    "branch": "s2/G/G-S1-fix-12",
    "merged": "2026-12-04"
+  },
+  "G-S1-fix-13": {
+   "branch": "s2/G/G-S1-fix-13",
+   "merged": "2026-12-05"
   }
  },
  "inProgress": {
-  "G-S1-fix-13": {
-   "branch": "s2/G/G-S1-fix-13",
-   "started": "2026-12-04"
-  },
   "S3-7": {
    "branch": "s2/S3/S3-7",
    "started": "2026-12-04"
@@ -1838,6 +1838,11 @@
    "date": "2026-12-04",
    "event": "merge",
    "detail": "G-S1-fix-12 (stream bridge half-close, streamLingerMs, bridge reaper, ssh systemd skips) merged; images need rebuild and repin for the helper stream-bridge mode"
+  },
+  {
+   "date": "2026-12-05",
+   "event": "merge",
+   "detail": "G-S1-fix-13 (environment owns the X display; desktop attaches; Save As focus wait; smoke argv; probe appHandle, diagnostics, pidsLimit 1024, prefix) merged. Finding C root cause: pid exhaustion at the 512 default"
   }
  ],
  "notes": {
