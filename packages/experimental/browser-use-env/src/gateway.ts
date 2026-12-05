@@ -8,7 +8,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Duplex } from 'node:stream'
 import type { WebSocket as ClientSocket } from 'ws'
 import { WebSocketServer } from 'ws'
-import { CdpContextScope, type CdpMessage } from './cdp-scope.ts'
+import { CdpContextScope, parseCdpMessage, type CdpMessage } from './cdp-scope.ts'
 import type { EnvironmentBrowser } from './chromium.ts'
 import { BrowserEnvironmentError } from './errors.ts'
 import { frameText } from './relay.ts'
@@ -25,9 +25,9 @@ export interface GatewayTarget {
 export interface GatewayOptions {
   /** Host loopback port; `0` lets the system choose. */
   readonly port: number
-  /** Unguessable path segment of the WebSocket URL. */
+  /** Unguessable path segment required for discovery and WebSocket upgrades. */
   readonly token: string
-  /** Maximum simultaneous WebSocket connections. */
+  /** Maximum simultaneous WebSocket connections, including upgrades waiting for the browser. */
   readonly maxConnections: number
   /** Largest message accepted from a client, in bytes. */
   readonly maxMessageBytes: number
@@ -38,7 +38,7 @@ export interface GatewayOptions {
   readonly ready: () => Promise<GatewayTarget>
 }
 
-/** Loopback address; a protocol constant, never a tunable: the endpoint carries no authentication of its own. */
+/** Host loopback address of every gateway. */
 const LOOPBACK = '127.0.0.1'
 
 function sendJson(response: ServerResponse, status: number, body: unknown): void {
@@ -54,6 +54,7 @@ function failureOf(error: unknown): { status: number; body: { error: string } } 
 /** A Host loopback endpoint that serves one Agent's context-scoped CDP connections. */
 export class CdpGateway {
   private readonly connections = new Set<ClientSocket>()
+  private readonly upgrading = new Set<Duplex>()
   private readonly sockets: WebSocketServer
 
   private constructor(private readonly server: Server, private readonly options: GatewayOptions, readonly port: number) {
@@ -82,9 +83,9 @@ export class CdpGateway {
     return new CdpGateway(server, options, address.port)
   }
 
-  /** HTTP URL clients attach to. */
+  /** Private HTTP URL clients attach to. */
   get endpoint(): string {
-    return `http://${LOOPBACK}:${this.port}`
+    return `http://${LOOPBACK}:${this.port}/${this.options.token}`
   }
 
   /** Number of open client connections. */
@@ -97,12 +98,18 @@ export class CdpGateway {
     for (const connection of this.connections) connection.terminate()
   }
 
+  /** Cancel upgrades awaiting readiness and close clients of the previous binding. */
+  invalidateConnections(): void {
+    for (const socket of this.upgrading) socket.destroy()
+    this.terminateConnections()
+  }
+
   /**
    * Stop listening and close every connection.
    * @returns resolution once the listener has closed.
    */
   async close(): Promise<void> {
-    this.terminateConnections()
+    this.invalidateConnections()
     this.sockets.close()
     const closed = new Promise<void>(resolve => this.server.close(() => { resolve() }))
     this.server.closeAllConnections()
@@ -115,12 +122,14 @@ export class CdpGateway {
   }
 
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    if (!this.allowedHost(request)) {  sendJson(response, 403, { error: 'host not allowed' }); return }
+    if (!this.allowedHost(request) || request.headers.origin !== undefined) { sendJson(response, 403, { error: 'host not allowed' }); return }
     const path = String(request.url).split('?')[0]
-    if (request.method !== 'GET' || (path !== '/json/version' && path !== '/json/version/')) {  sendJson(response, 404, { error: 'not found' }); return }
+    const versionPath = `/${this.options.token}/json/version`
+    if (request.method !== 'GET' || (path !== versionPath && path !== `${versionPath}/`)) { sendJson(response, 404, { error: 'not found' }); return }
     try {
       const { browser } = await this.options.ready()
       const version = await browser.readVersion()
+      response.setHeader('cache-control', 'no-store')
       sendJson(response, 200, {
         ...version.Browser === undefined ? {} : { Browser: version.Browser },
         ...version['Protocol-Version'] === undefined ? {} : { 'Protocol-Version': version['Protocol-Version'] },
@@ -139,21 +148,33 @@ export class CdpGateway {
     socket.on('error', () => {})
     if (!this.allowedHost(request) || request.headers.origin !== undefined) {  refuse('403 Forbidden'); return }
     if (request.url !== `/devtools/browser/${this.options.token}`) {  refuse('404 Not Found'); return }
-    if (this.connections.size >= this.options.maxConnections) {  refuse('503 Service Unavailable'); return }
-    let target: GatewayTarget
+    if (this.connections.size + this.upgrading.size >= this.options.maxConnections) { refuse('503 Service Unavailable'); return }
+    this.upgrading.add(socket)
+    socket.once('close', () => { this.upgrading.delete(socket) })
     try {
-      target = await this.options.ready()
+      const target = await this.options.ready()
+      if (socket.destroyed) return
+      this.sockets.handleUpgrade(request, socket, head, (client) => {
+        try {
+          this.bridge(client, target)
+        } catch {
+          // A closed or saturated relay prevents this client from browsing.
+          client.close(1011, 'Browser connection unavailable')
+        }
+      })
     } catch {
-      // The failure is already recorded by the readiness owner; the client sees only the refused upgrade.
-      refuse('502 Bad Gateway'); return
+      if (!socket.destroyed) refuse('502 Bad Gateway')
+    } finally {
+      this.upgrading.delete(socket)
     }
-    this.sockets.handleUpgrade(request, socket, head, (client) => { this.bridge(client, target) })
   }
 
   private bridge(client: ClientSocket, target: GatewayTarget): void {
     this.connections.add(client)
-    const scope = new CdpContextScope(target.contextId)
+    client.once('close', () => { this.connections.delete(client) })
+    client.on('error', () => { client.terminate() })
     const upstream = target.browser.connect()
+    const scope = new CdpContextScope(target.contextId)
     const backlog: string[] = []
     let upstreamOpen = false
     const toBrowser = (message: CdpMessage): void => {
@@ -167,35 +188,32 @@ export class CdpGateway {
       for (const text of backlog.splice(0)) upstream.send(text)
     })
     client.on('message', (data, isBinary) => {
-      let message: CdpMessage
-      try {
-        if (isBinary) throw new Error('binary message')
-        message = JSON.parse(frameText(data)) as CdpMessage
-      } catch {
-        // A frame that is not a JSON message cannot be answered; the connection ends.
-        client.close(1003, 'JSON text frames only')
+      const message = isBinary ? undefined : parseCdpMessage(frameText(data), true)
+      if (message === undefined) {
+        client.close(1003, 'Invalid CDP request')
         return
       }
-      const decision = scope.fromClient(message)
-      if (decision.kind === 'forward') toBrowser(decision.message)
-      else client.send(JSON.stringify(decision.message))
-    })
-    upstream.on('message', (data) => {
-      let message: CdpMessage
       try {
-        message = JSON.parse(frameText(data)) as CdpMessage
+        const decision = scope.fromClient(message)
+        if (decision.kind === 'forward') toBrowser(decision.message)
+        else client.send(JSON.stringify(decision.message))
       } catch {
-        // The browser spoke something other than CDP JSON; nothing downstream can use it.
         end()
-        return
       }
-      const decision = scope.fromBrowser(message)
-      for (const reply of decision.toBrowser) toBrowser(reply)
-      if (decision.deliver !== undefined && client.readyState === client.OPEN) client.send(JSON.stringify(decision.deliver))
     })
-    client.once('close', () => { this.connections.delete(client); upstream.terminate() })
+    upstream.on('message', (data, isBinary) => {
+      const message = isBinary ? undefined : parseCdpMessage(frameText(data))
+      if (message === undefined) { end(); return }
+      try {
+        const decision = scope.fromBrowser(message)
+        for (const reply of decision.toBrowser) toBrowser(reply)
+        if (decision.deliver !== undefined && client.readyState === client.OPEN) client.send(JSON.stringify(decision.deliver))
+      } catch {
+        end()
+      }
+    })
+    client.once('close', () => { upstream.terminate() })
     upstream.once('close', () => { client.terminate() })
-    client.on('error', end)
     upstream.on('error', end)
   }
 }

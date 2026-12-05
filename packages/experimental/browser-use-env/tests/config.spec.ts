@@ -17,6 +17,12 @@ describe('resolveConfig', () => {
     expect(resolveConfig(Config({ display: ':1.0' })).display).toBe(':1.0')
   })
 
+  it('rejects an absolute policy directory outside the Chromium managed directory', () => {
+    expect(() => resolveConfig(Config({ policyDir: '/workspace/policies/managed' }))).toThrow(
+      expect.objectContaining({ code: 'BROWSER_ENV_POLICY' }),
+    )
+  })
+
   it.each([
     [{ profileDir: 'relative/profile' }, 'profileDir'],
     [{ policyDir: '/' }, 'policyDir'],

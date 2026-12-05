@@ -73,14 +73,17 @@ export class Relays {
   /**
    * Fetch one JSON document from the browser's HTTP debugging interface.
    * @param path - request path such as `/json/version`.
+   * @param signal - cancels both the request and its relay.
    * @returns the parsed body.
    * @throws when the browser does not answer 200 with JSON.
    */
-  getJson(path: string): Promise<unknown> {
+  getJson(path: string, signal: AbortSignal = this.signal): Promise<unknown> {
     return new Promise((resolve, reject) => {
-      const socket = this.open()
-      const request = httpRequest({ createConnection: () => socket, host: LOOPBACK_HOST, port: this.port, path, method: 'GET' }, (response) => {
+      const socket = this.tunnel.open(signal)
+      const fail = (error: Error): void => { socket.destroy(); reject(error) }
+      const request = httpRequest({ createConnection: () => socket, host: LOOPBACK_HOST, port: this.port, path, method: 'GET', signal }, (response) => {
         const chunks: Buffer[] = []
+        response.on('error', fail)
         response.on('data', (chunk: Buffer) => { chunks.push(chunk) })
         response.on('end', () => {
           socket.destroy()
@@ -95,7 +98,7 @@ export class Relays {
           }
         })
       })
-      request.on('error', (error) => { socket.destroy(); reject(error) })
+      request.on('error', fail)
       request.end()
     })
   }

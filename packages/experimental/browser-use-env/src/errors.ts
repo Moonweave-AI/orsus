@@ -10,6 +10,7 @@ export type BrowserEnvironmentErrorCode =
   | 'BROWSER_ENV_CONTEXT'
   | 'BROWSER_ENV_LISTEN'
   | 'BROWSER_ENV_CLOSED'
+  | 'BROWSER_ENV_REBOUND'
 
 /** A browser request that cannot be served. */
 export class BrowserEnvironmentError extends Error {

@@ -11,6 +11,7 @@ import { BrowserUseProviderName } from '@moonweaveai/dsh-browser-use/brand'
 import { BrowserMcpConfig, validateBrowserMcpConfig } from '@moonweaveai/dsh-experimental-browser-use-runtime/mcp'
 import * as BrowserEnvironment from '../src/index.ts'
 import { Config, createBrowserEnvironmentPlugin, type BrowserEndpoint } from '../src/index.ts'
+import { AgentBrowserSession } from '../src/session.ts'
 import { CdpClient } from './support/cdp-client.ts'
 import { FakeBrowser } from './support/fake-browser.ts'
 import { fakeWorld, type FakeWorld } from './support/fake-world.ts'
@@ -194,10 +195,10 @@ describe('browser environment runtime', () => {
     const alice = agentOf('alice')
     const endpoint = await ctx.browserEnvironment.open(alice, signal())
     rig.browser.refuse = 1000
-    const failing = endpoint.ready()
+    const failing = endpoint.ready().catch((error: unknown) => error)
     await expect.poll(() => worlds.get('env-a')?.launches.length).toBe(1)
     worlds.get('env-a')?.launches[0]?.exit(1, 'crashed on start')
-    await expect(failing).rejects.toThrow('crashed on start')
+    await expect(failing).resolves.toMatchObject({ code: 'BROWSER_ENV_START', cause: { message: 'crashed on start' } })
     rig.browser.refuse = 0
     worlds.delete('env-a')
     expect((await endpoint.ready()).environmentId).toBe('env-a')
@@ -220,7 +221,7 @@ describe('browser environment runtime', () => {
     await ctx.browserEnvironment.run(bob, signal(), () => { order.push('b1'); return Promise.resolve() })
     await expect.poll(() => order).toEqual(['a1 start', 'b1'])
     gate.resolve(undefined)
-    expect(await first).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/u)
+    expect(await first).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[\da-f]{48}$/u)
     expect(await second).toBe('done')
     expect(order).toEqual(['a1 start', 'b1', 'a1 end', 'a2'])
   })
@@ -255,6 +256,57 @@ describe('browser environment runtime', () => {
     await bob.ctx.fiber.dispose()
     expect(await starting).toBeInstanceOf(Error)
     await expect.poll(() => worlds.get('env-a')?.closed).toBe(1)
+  })
+
+  it('rejects late readiness for the previous binding even when Chromium creates the context', async () => {
+    const alice = agentOf('alice')
+    const bob = agentOf('bob')
+    const [endpoint, other] = await Promise.all([ctx.browserEnvironment.open(alice), ctx.browserEnvironment.open(bob)])
+    const retained = await other.ready()
+    const created = Promise.withResolvers<string>()
+    const reply = Promise.withResolvers<undefined>()
+    rig.browser.contextCreated = (id) => { created.resolve(id); return reply.promise }
+    const oldReady = endpoint.ready().catch((error: unknown) => error)
+    try {
+      const staleContext = await created.promise
+      expect(rig.browser.contexts).toContain(staleContext)
+      places.set(alice, { environmentId: env('env-b'), isolation: 'container' })
+      ctx.emit('environment/changed', alice.id, { reason: 'command', previous: undefined as never })
+      const newReady = endpoint.ready()
+      reply.resolve(undefined)
+      await expect(oldReady).resolves.toMatchObject({ code: 'BROWSER_ENV_REBOUND' })
+      await expect(newReady).resolves.toMatchObject({ environmentId: 'env-b' })
+      expect(rig.browser.contexts).toEqual(new Set([retained.contextId]))
+      expect(second.contexts.size).toBe(1)
+    } finally {
+      reply.resolve(undefined)
+    }
+  })
+
+  it('disposes a context created during Agent teardown while another Agent holds the browser', async () => {
+    const alice = agentOf('alice')
+    const bob = agentOf('bob')
+    const [endpoint, other] = await Promise.all([ctx.browserEnvironment.open(alice), ctx.browserEnvironment.open(bob)])
+    const retained = await other.ready()
+    const closing = vi.spyOn(AgentBrowserSession.prototype, 'close')
+    const created = Promise.withResolvers<string>()
+    const reply = Promise.withResolvers<undefined>()
+    rig.browser.contextCreated = (id) => { created.resolve(id); return reply.promise }
+    const pending = endpoint.ready().catch((error: unknown) => error)
+    try {
+      const lateContext = await created.promise
+      expect(rig.browser.contexts).toContain(lateContext)
+      const dispose = alice.ctx.fiber.dispose()
+      await expect.poll(() => closing.mock.calls.length).toBe(1)
+      reply.resolve(undefined)
+      await expect(pending).resolves.toMatchObject({ code: 'BROWSER_ENV_CLOSED' })
+      await dispose
+      expect(rig.browser.contexts).toEqual(new Set([retained.contextId]))
+      expect(worlds.get('env-a')?.launches[0]?.terminated).toBe(false)
+    } finally {
+      reply.resolve(undefined)
+      closing.mockRestore()
+    }
   })
 
   it('loads as a module plugin over the system clock and the leased world opener', async () => {

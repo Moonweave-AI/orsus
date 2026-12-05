@@ -60,8 +60,8 @@ describe('CdpContextScope requests', () => {
     expect(forwarded(scope, { id: 2, method: 'Page.navigate', sessionId: 's1' }).sessionId).toBe('s1')
     expect(forwarded(scope, { id: 3, method: 'Target.getTargetInfo', params: { targetId: 't1' } }).method).toBe('Target.getTargetInfo')
     expect(forwarded(scope, { id: 4, method: 'Target.getTargetInfo' }).method).toBe('Target.getTargetInfo')
-    for (const method of ['Browser.getVersion', 'Target.setDiscoverTargets', 'Target.setAutoAttach', 'SystemInfo.getInfo']) {
-      expect(forwarded(scope, { id: 5, method }).method).toBe(method)
+    for (const [index, method] of ['Browser.getVersion', 'Target.setDiscoverTargets', 'Target.setAutoAttach', 'SystemInfo.getInfo'].entries()) {
+      expect(forwarded(scope, { id: 5 + index, method }).method).toBe(method)
     }
   })
 
@@ -72,12 +72,29 @@ describe('CdpContextScope requests', () => {
     expect(replied(scope, { id: 3, method: 'Storage.clearCookies', params: { browserContextId: OTHER } }).error?.message).toBe('browser context not found')
     expect(forwarded(scope, { id: 4, method: 'Browser.setDownloadBehavior', params: { behavior: 'deny' } }).params).toEqual({ behavior: 'deny', browserContextId: OWN })
   })
+
+  it('applies context, target, and session checks inside an admitted page session', () => {
+    const scope = new CdpContextScope(OWN)
+    admitOwnTarget(scope)
+    expect(replied(scope, {
+      id: 1, sessionId: 's1', method: 'Storage.getCookies', params: { browserContextId: OTHER },
+    })).toMatchObject({ id: 1, sessionId: 's1', error: { message: 'browser context not found' } })
+    expect(replied(scope, {
+      id: 2, sessionId: 's1', method: 'Target.attachToTarget', params: { targetId: 'foreign' },
+    }).error?.message).toBe('target not found')
+    expect(replied(scope, {
+      id: 3, sessionId: 's1', method: 'Target.detachFromTarget', params: { sessionId: 'foreign' },
+    }).error?.message).toBe('session not found')
+    expect(replied(scope, { id: 4, sessionId: 's1', method: 'Target.attachToBrowserTarget' }).error).toBeDefined()
+    expect(forwarded(scope, { id: 5, sessionId: 's1', method: 'Storage.getCookies' }).params).toEqual({ browserContextId: OWN })
+  })
 })
 
 describe('CdpContextScope browser messages', () => {
   it('filters target lists and learns the Agent targets', () => {
     const scope = new CdpContextScope(OWN)
     forwarded(scope, { id: 1, method: 'Target.getTargets' })
+    expect(replied(scope, { id: 1, method: 'Target.createTarget' }).error?.message).toBe('request id is already in use')
     const listed = scope.fromBrowser({
       id: 1,
       result: { targetInfos: [{ targetId: 'a', browserContextId: OWN }, { targetId: 'b', browserContextId: OTHER }, { browserContextId: OWN }] },
@@ -141,5 +158,22 @@ describe('CdpContextScope browser messages', () => {
     expect(scope.fromBrowser({ method: 'Target.detachedFromTarget', params: { sessionId: 's1' } }).deliver).toBeUndefined()
     expect(scope.fromBrowser({ method: 'Target.detachedFromTarget' }).deliver).toBeUndefined()
     expect(replied(scope, { id: 9, method: 'Page.reload', sessionId: 's1' }).error?.message).toBe('session not found')
+  })
+
+  it('releases a foreign nested attachment without exposing or admitting it', () => {
+    const scope = new CdpContextScope(OWN)
+    admitOwnTarget(scope)
+    const decision = scope.fromBrowser({
+      method: 'Target.attachedToTarget', sessionId: 's1',
+      params: { sessionId: 'foreign', targetInfo: { targetId: 'foreign-target', browserContextId: OTHER }, waitingForDebugger: true },
+    })
+    expect(decision.deliver).toBeUndefined()
+    expect(decision.toBrowser).toMatchObject([
+      { method: 'Runtime.runIfWaitingForDebugger', sessionId: 'foreign' },
+      { method: 'Target.detachFromTarget', sessionId: 's1', params: { sessionId: 'foreign' } },
+    ])
+    expect(scope.fromBrowser({ method: 'Runtime.executionContextCreated', sessionId: 'foreign' }).deliver).toBeUndefined()
+    expect(replied(scope, { id: 1, method: 'Page.reload', sessionId: 'foreign' }).error?.message).toBe('session not found')
+    expect(replied(scope, { id: 2, method: 'Target.closeTarget', params: { targetId: 'foreign-target' } }).error?.message).toBe('target not found')
   })
 })

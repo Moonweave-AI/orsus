@@ -3,6 +3,9 @@
 import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
 import { BrowserEnvironmentError } from './errors.ts'
 
+/** Managed policy directory loaded by the Chromium distribution in env-gui. */
+export const CHROMIUM_MANAGED_POLICY_DIR = '/etc/chromium/policies/managed'
+
 /**
  * Chromium enterprise policies every browser start requires in the managed policy directory. They are a security
  * invariant, not a tunable: the Agent never saves or autofills the owner's passwords, cards, or payment addresses.
@@ -24,7 +27,6 @@ const MAX_POLICY_BYTES = 64 * 1024
  * processes could rewrite would not be a control, so the image supplies it root-owned on a read-only root.
  * @param runtime - process service of the environment.
  * @param cwd - working directory inside the environment.
- * @param policyDir - managed-policy directory inside the environment.
  * @param fileName - policy file name.
  * @param graceMs - termination grace of the reader process.
  * @param signal - cancels the read.
@@ -34,12 +36,11 @@ const MAX_POLICY_BYTES = 64 * 1024
 export async function verifyProfilePolicy(
   runtime: SubprocessRuntime,
   cwd: string,
-  policyDir: string,
   fileName: string,
   graceMs: number,
   signal: AbortSignal,
 ): Promise<void> {
-  const path = `${policyDir}/${fileName}`
+  const path = `${CHROMIUM_MANAGED_POLICY_DIR}/${fileName}`
   const failure = (detail: string, cause?: unknown): BrowserEnvironmentError => new BrowserEnvironmentError(
     `The browser profile policy ${path} inside the environment is not usable (${detail}); `
       + 'the image must carry it, owned by root and not writable by the environment user.',

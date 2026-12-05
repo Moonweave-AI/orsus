@@ -25,12 +25,12 @@ export interface BrowserReady {
 
 /** One Agent's browser as providers see it. */
 export interface BrowserEndpoint {
-  /** HTTP debugging URL on Host loopback; attach clients to it as to any remote Chromium. */
+  /** Private HTTP debugging URL on Host loopback. Keep its full path when attaching a client. */
   readonly endpoint: string
   /**
    * Start the environment browser and the Agent's context when they are not running.
    * @returns the serving environment and context.
-   * @throws BrowserEnvironmentError when the Agent is unbound, the browser cannot start, or the session closed.
+   * @throws BrowserEnvironmentError when the Agent is unbound, the browser cannot start, the binding changes, or the session closes.
    */
   ready(): Promise<BrowserReady>
 }
@@ -57,6 +57,8 @@ interface Active {
 export class AgentBrowserSession implements BrowserEndpoint {
   private active: Active | undefined
   private readying: Promise<Active> | undefined
+  private resetting: Promise<void> | undefined
+  private generation = 0
   private closing: Promise<void> | undefined
   private readonly abort = new AbortController()
 
@@ -83,13 +85,15 @@ export class AgentBrowserSession implements BrowserEndpoint {
     return session
   }
 
-  /** HTTP debugging URL on Host loopback. */
+  /** Private HTTP debugging URL on Host loopback. */
   get endpoint(): string {
     return this.gateway.endpoint
   }
 
   async ready(): Promise<BrowserReady> {
+    const generation = this.generation
     const { environmentId, target } = await this.ensure()
+    this.checkCurrent(generation)
     return { environmentId, contextId: target.contextId }
   }
 
@@ -98,9 +102,13 @@ export class AgentBrowserSession implements BrowserEndpoint {
    * disposed is reported and left to end with its browser, so this never rejects.
    * @returns resolution once the stale context is released.
    */
-  async reset(): Promise<void> {
-    await this.readying?.catch(() => undefined)
-    await this.drop()
+  reset(): Promise<void> {
+    this.generation += 1
+    this.gateway.invalidateConnections()
+    return this.resetting ??= (async () => {
+      await this.readying?.catch(() => undefined)
+      await this.drop()
+    })().finally(() => { this.resetting = undefined })
   }
 
   /**
@@ -110,33 +118,49 @@ export class AgentBrowserSession implements BrowserEndpoint {
   close(): Promise<void> {
     return this.closing ??= (async () => {
       this.abort.abort(new BrowserEnvironmentError('The browser session is closing.', 'BROWSER_ENV_CLOSED'))
+      this.gateway.invalidateConnections()
+      await this.resetting
       await this.readying?.catch(() => undefined)
       await this.drop()
       await this.gateway.close()
     })()
   }
 
-  private ensure(): Promise<Active> {
-    return this.readying ??= this.prepare().finally(() => { this.readying = undefined })
+  private async ensure(): Promise<Active> {
+    const generation = this.generation
+    if (this.resetting !== undefined) await this.resetting
+    this.checkCurrent(generation)
+    const active = await (this.readying ??= this.prepare(generation).finally(() => { this.readying = undefined }))
+    this.checkCurrent(generation)
+    return active
   }
 
-  private async prepare(): Promise<Active> {
+  private checkCurrent(generation: number): void {
     this.abort.signal.throwIfAborted()
+    if (generation !== this.generation) {
+      throw new BrowserEnvironmentError('The Agent changed environments while opening the browser. Open it again in the current environment.', 'BROWSER_ENV_REBOUND')
+    }
+  }
+
+  private async prepare(generation: number): Promise<Active> {
     const { environmentId, workspace } = this.deps.place()
     const current = this.active
     if (current?.environmentId === environmentId && current.handle.browser.alive) return current
     await this.drop()
+    this.checkCurrent(generation)
     const handle = await this.deps.pool.acquire(environmentId, workspace, this.abort.signal)
+    let contextId: string | undefined
     try {
+      this.checkCurrent(generation)
       const created = await handle.browser.call('Target.createBrowserContext', { disposeOnDetach: false })
-      const contextId = created.browserContextId
-      if (typeof contextId !== 'string') throw new BrowserEnvironmentError('The browser returned no context id.', 'BROWSER_ENV_CONTEXT')
-      this.abort.signal.throwIfAborted()
+      if (typeof created.browserContextId !== 'string') throw new BrowserEnvironmentError('The browser returned no context id.', 'BROWSER_ENV_CONTEXT')
+      contextId = created.browserContextId
+      this.checkCurrent(generation)
       const target = { browser: handle.browser, contextId }
       this.active = { handle, target, environmentId }
       return this.active
     } catch (error) {
-      handle.release()
+      await this.release(handle, contextId)
       throw error
     }
   }
@@ -146,14 +170,18 @@ export class AgentBrowserSession implements BrowserEndpoint {
     this.active = undefined
     if (active === undefined) return
     this.gateway.terminateConnections()
+    await this.release(active.handle, active.target.contextId)
+  }
+
+  private async release(handle: BrowserHandle, contextId: string | undefined): Promise<void> {
     try {
-      if (active.handle.browser.alive) {
-        await active.handle.browser.call('Target.disposeBrowserContext', { browserContextId: active.target.contextId })
+      if (contextId !== undefined && handle.browser.alive) {
+        await handle.browser.call('Target.disposeBrowserContext', { browserContextId: contextId })
       }
     } catch (error) {
       this.deps.warn('An Agent browser context could not be disposed; it ends with the browser.', error)
     } finally {
-      active.handle.release()
+      handle.release()
     }
   }
 }

@@ -1,6 +1,8 @@
 /** Validated settings of the environment browser runtime and their resolution. @module */
 
 import z from '@moonweaveai/schemastery'
+import { BrowserEnvironmentError } from './errors.ts'
+import { CHROMIUM_MANAGED_POLICY_DIR } from './policy.ts'
 
 /** Deployment configuration of the environment browser runtime. */
 export interface Config {
@@ -10,7 +12,7 @@ export interface Config {
   relayCommand: string
   /** Persistent Chromium profile directory inside the environment; it must be writable by the environment user. */
   profileDir: string
-  /** Chromium managed-policy directory inside the environment; the image fills it, and the runtime only reads it. */
+  /** Managed policy directory of the Chromium distribution in env-gui. */
   policyDir: string
   /** File name of the profile policy the image carries inside `policyDir`. */
   policyFileName: string
@@ -64,7 +66,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   chromiumCommand: z.string().pattern(/\S/u).default('chromium'),
   relayCommand: z.string().pattern(/\S/u).default('node'),
   profileDir: z.string().default('/workspace/.chromium-profile'),
-  policyDir: z.string().default('/etc/chromium/policies/managed'),
+  policyDir: z.string().default(CHROMIUM_MANAGED_POLICY_DIR),
   policyFileName: z.string().default('cantilune-profile.json'),
   cdpPort: positiveInt().max(65535).default(9222),
   display: z.union([z.const(undefined), z.string()]),
@@ -98,10 +100,14 @@ const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/u
  * @throws Error naming the first invalid field.
  */
 export function resolveConfig(config: Config): Readonly<Config> {
-  for (const field of ['profileDir', 'policyDir'] as const) {
-    if (!ABSOLUTE_POSIX.test(config[field]) || config[field] === '/') {
-      throw new Error(`browser-use-env: ${field} must be an absolute POSIX path inside the environment other than "/"`)
-    }
+  if (!ABSOLUTE_POSIX.test(config.profileDir) || config.profileDir === '/') {
+    throw new Error('browser-use-env: profileDir must be an absolute POSIX path inside the environment other than "/"')
+  }
+  if (config.policyDir !== CHROMIUM_MANAGED_POLICY_DIR) {
+    throw new BrowserEnvironmentError(
+      `Set policyDir to ${CHROMIUM_MANAGED_POLICY_DIR} and install the policy in that directory in the Chromium image.`,
+      'BROWSER_ENV_POLICY',
+    )
   }
   if (!FILE_NAME.test(config.policyFileName)) {
     throw new Error('browser-use-env: policyFileName must be a plain file name ending in ".json"')
