@@ -72,7 +72,6 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
   const bound: Resident[] = []
   const browsers: Browser[] = []
   const timings: Record<string, number> = {}
-  let useShippedServices = false
   const resident = (index: number): Resident => bound[index] as Resident
   const containerOf = (index: number): string => `${PREFIX}-${resident(index).environmentId}`
 
@@ -147,12 +146,7 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
     await ctx.plugin(createEnvironmentDockerPlugin({}), DockerConfig({ socketPath: SOCKET, namePrefix: PREFIX, socketRoot: SOCKET_ROOT }))
     await ctx.plugin(EnvironmentBindings, EnvironmentBindingConfig({ mode: 'none' }))
     await ctx.plugin(ComputerUseRegistry)
-    await ctx.plugin(createBrowserEnvironmentPlugin({}), BrowserConfig({
-      startTimeoutMs: 90_000,
-      // The writable volume stands in for the profile and policy directories that the read-only root file system denies.
-      profileDir: '/workspace/.chromium-profile',
-      policyDir: '/workspace/.chromium-policy',
-    }))
+    await ctx.plugin(createBrowserEnvironmentPlugin({}), BrowserConfig({ startTimeoutMs: 90_000 }))
     await ctx.plugin(createComputerEnvironmentPlugin({}), DesktopConfig({
       // The image puts a uv-managed python3 first on PATH, and only the system interpreter has the AT-SPI bindings.
       pythonCommand: '/usr/bin/python3',
@@ -160,17 +154,8 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
     }))
     // The shipped catalog declares the services; the probe image is the catalog's `env-gui` under the registry prefix.
     const guiServices = loadCatalog(CATALOG).images.find(entry => entry.name === 'env-gui')?.lazyServices ?? []
-    // The container's root file system is read-only: the catalog's Chromium profile under /home/agent and the default
-    // XDG directories (where Crashpad writes) cannot be written, so the main run moves both to /tmp
-    // and the shipped-catalog test uses the catalog's own arguments.
-    const relocated = guiServices.map(service => (service.name !== 'browser'
-      ? service
-      : {
-        ...service,
-        argv: ['env', 'XDG_CONFIG_HOME=/tmp/gui-xdg', 'XDG_CACHE_HOME=/tmp/gui-xdg', ...service.argv.map(arg => (arg.startsWith('--user-data-dir=') ? '--user-data-dir=/tmp/gui-browser' : arg))],
-      }))
     ctx.environments.registerLazyServiceSource({
-      lazyServicesOf: image => (image === ImageRef(IMAGE as string) ? (useShippedServices ? guiServices : relocated) : []),
+      lazyServicesOf: image => (image === ImageRef(IMAGE as string) ? guiServices : []),
     })
     const created = await Promise.all(residents.map(async (index) => {
       const { agent } = await ctx.agents.create({
@@ -233,7 +218,7 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
     await timed('terminalFourMs', () => Promise.all(residents.map(async (index) => {
       const agent = resident(index).agent
       const opened = await call(agent, 'terminal_open', { type: 'shell', name: 'main' })
-      const sessionId = /\b(?:[0-9a-f]{8}-[0-9a-f-]{27}|term[-_][\w-]+)\b/u.exec(opened)?.[0]
+      const sessionId = /\b(?:[0-9a-f]{8}-[0-9a-f-]{27}|term[-_][\w-]+|pty-\d+)\b/u.exec(opened)?.[0]
       expect(sessionId, opened).toBeDefined()
       const sent = await call(agent, 'terminal_send', { sessionId, text: `echo ${marker(index, 'terminal')}; ls /workspace` })
       expect(sent).toContain(marker(index, 'terminal'))
@@ -330,7 +315,6 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
   })
 
   it('starts the on-demand GUI services with the shipped catalog arguments', async () => {
-    useShippedServices = true
     const id = resident(3).environmentId
     await ctx.environments.ensureGui(id)
     await ctx.environments.stopGui(id)
