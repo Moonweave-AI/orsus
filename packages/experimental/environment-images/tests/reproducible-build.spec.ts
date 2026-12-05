@@ -50,7 +50,8 @@ describe('reproducible build', () => {
     const second = deriveCatalog()
     expect(JSON.stringify(first)).toBe(JSON.stringify(second))
     expect(JSON.stringify(sbomManifest(first))).toBe(JSON.stringify(sbomManifest(second)))
-    expect(sbomManifest(first)).toHaveLength(IMAGE_NAMES.length * 2)
+    const platformCount = Object.values(shippedRecipes()).reduce((total, { recipe }) => total + recipe.platforms.length, 0)
+    expect(sbomManifest(first)).toHaveLength(platformCount)
   })
 
   it('takes the build date from the recipe source date, not from the clock', () => {
@@ -58,12 +59,13 @@ describe('reproducible build', () => {
     expect(core!.buildDate).toBe(new Date(shippedRecipes()['env-core'].recipe.sourceDateEpoch * 1000).toISOString())
   })
 
-  it('builds every image for linux/amd64 and linux/arm64', () => {
-    for (const { recipe } of Object.values(shippedRecipes())) {
-      expect(recipe.platforms).toEqual(['linux/amd64', 'linux/arm64'])
+  it('builds every image for linux/amd64 and linux/arm64, except the GPU document-parsing layer, which is amd64 only', () => {
+    const expected = (name: string): string[] => (name === 'env-docparse-olmocr' ? ['linux/amd64'] : ['linux/amd64', 'linux/arm64'])
+    for (const [name, { recipe }] of Object.entries(shippedRecipes())) {
+      expect(recipe.platforms).toEqual(expected(name))
     }
     for (const entry of deriveCatalog().images) {
-      expect(Object.keys(entry.platforms)).toEqual(['linux/amd64', 'linux/arm64'])
+      expect(Object.keys(entry.platforms)).toEqual(expected(entry.name))
     }
   })
 
@@ -270,7 +272,7 @@ describe('catalog loading', () => {
 
   it('orders images by name and SBOM rows by image then platform, skipping absent platforms', () => {
     const reversed = parseCatalog({ version: 1, images: [...catalog.images].reverse() })
-    expect(reversed.images.map(entry => entry.name)).toEqual(['env-core', 'env-gpu', 'env-gui'])
+    expect(reversed.images.map(entry => entry.name)).toEqual([...IMAGE_NAMES].sort())
     const rows = sbomManifest(reversed)
     expect(rows.map(row => `${row.image} ${row.platform}`)).toEqual([...rows.map(row => `${row.image} ${row.platform}`)].sort())
     const singlePlatform = parseCatalog({
@@ -288,7 +290,7 @@ describe('catalog loading', () => {
       reads.push(path)
       return path.endsWith('images.json') ? new TextEncoder().encode(text) : sbomBytes
     })
-    expect(loaded.images).toHaveLength(3)
+    expect(loaded.images).toHaveLength(IMAGE_NAMES.length)
     expect(reads).toContain('/catalog/sbom/env-core/linux-amd64.spdx.json')
   })
 
