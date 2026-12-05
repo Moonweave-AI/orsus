@@ -60,7 +60,7 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - **会话面板。** 只有当某个工作会话的 `sessionId` 保存了当前产品会话 id 时，头部才显示该按钮；没有这条记录的会话不显示按钮，创建记录用 `createSession` 动作。
-- **审批卡片。** Session 审批栏、频道审批栏与收件箱审批行根据审批的工具调用参数渲染 client-ui-approval 的操作卡片；没有卡片的审批保留原始参数。收件箱投影不含操作类别或续行记录，因此前台审批与无人值守审批显示同样的卡片。只有在[环境标签页插件](../client-ui-environment-view/README.zh.md)已加载时才出现“在接管中打开”，它会在该审批所属的会话中打开该标签页。
+- **审批卡片。** Session 审批栏、频道审批栏与收件箱审批行根据审批的工具调用参数渲染 client-ui-approval 的操作卡片；没有卡片的审批保留原始参数。收件箱投影不含操作类别或续行记录，因此前台审批与无人值守审批显示同样的卡片。只有在[环境标签页插件](../client-ui-environment-view/README.zh.md)已加载时才出现“在接管中打开”，它会在该审批所属的会话中打开浏览器视图。
 - **已替换的页面。** 消息和收件箱取代了原空间聊天与收件箱页面；主页通过 `workspaceDecider` 读取 `inbox` 类型。
 
 <a id="dev-note"></a>

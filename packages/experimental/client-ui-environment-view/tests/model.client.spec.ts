@@ -52,6 +52,21 @@ describe('EnvironmentViewModel', () => {
     await vi.waitFor(() => { expect(state().takeover).toEqual(takeoverOf()) })
   })
 
+  it.each(['already active', 'starts while watching'] as const)('opens the browser when a takeover %s on a remembered desktop view', async (when) => {
+    model = new EnvironmentViewModel(SESSION, remote, 'desktop', (surface) => { remembered.push(surface) })
+    const takeover = { ...takeoverOf(), claimable: true as const }
+    if (when === 'already active') remote.status.mockResolvedValue(ok({ environment: BOTH.environment, takeover }))
+    await ready()
+    if (when === 'starts while watching') {
+      expect(remote.attached).toEqual(['desktop'])
+      remote.handle.emit({ type: 'takeover', takeover, controlling: false })
+    }
+    await vi.waitFor(() => { expect(remote.attached.at(-1)).toBe('browser') })
+    expect(state()).toMatchObject({ surface: 'browser', takeover })
+    await model.giveBack()
+    expect(remote.returnTakeover).toHaveBeenCalledOnce()
+  })
+
   it('waits for the desktop handshake and starts on the first surface the environment offers', async () => {
     remote.status.mockResolvedValue(ok({ environment: { provider: 'docker', os: 'linux', surfaces: ['desktop'] }, takeover: takeoverOf('desktop') }))
     await ready()

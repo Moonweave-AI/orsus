@@ -214,7 +214,7 @@ describe('EnvironmentViewController', () => {
       const started = controller.takeover.start(fake.agent, 'browser')
       const collector = attach('browser')
       const viewId = await viewIdOf(collector)
-      expect(collector.items[0]).toEqual({ type: 'ready', surface: 'browser', viewId, takeover: takeoverView(started), controlling: false })
+      expect(collector.items[0]).toEqual({ type: 'ready', surface: 'browser', viewId, takeover: { ...takeoverView(started), claimable: true }, controlling: false })
     })
 
     it('refuses browser input while the human only watches and applies it after a takeover', async () => {

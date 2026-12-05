@@ -26,6 +26,8 @@ export interface TakeoverView {
   readonly surface: ViewSurface
   /** Epoch milliseconds when the takeover started. */
   readonly startedAt: number
+  /** Present while an approved takeover awaits its first attached viewer. */
+  readonly claimable?: true
 }
 
 /** Environment facts the empty state and the surface picker need. */

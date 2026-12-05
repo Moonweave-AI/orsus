@@ -167,6 +167,15 @@ export class EnvironmentViewModel {
     if (status?.environment?.surfaces.includes(surface) === true) this.attach(this.lifetime)
   }
 
+  /**
+   * Honor an explicit surface when the tab is opened or already mounted.
+   * @param surface - requested surface, subject to any active takeover.
+   */
+  selectOnOpen(surface: ViewSurface): void {
+    if (this.lifetime === undefined) this.patch({ surface })
+    else this.select(surface)
+  }
+
   /** Reattach the current surface after it ended or failed. */
   reconnect(): void {
     if (this.lifetime === undefined) return
@@ -252,7 +261,7 @@ export class EnvironmentViewModel {
     }
     const status = result.value
     const surfaces = status.environment?.surfaces ?? []
-    const wanted = this.state.getSnapshot().surface
+    const wanted = status.takeover?.surface ?? this.state.getSnapshot().surface
     this.patch({ phase: 'ready', status, takeover: status.takeover, surface: surfaces.includes(wanted) ? wanted : (surfaces[0] ?? wanted) })
     if (surfaces.length > 0) this.attach(lifetime)
   }
@@ -320,9 +329,11 @@ export class EnvironmentViewModel {
           controlling: frame.controlling, takeover: frame.takeover,
           connection: frame.surface === 'browser' ? 'waiting' : 'connecting',
         })
+        this.followTakeover(frame.takeover)
         return
       case 'takeover':
         this.patch({ takeover: frame.takeover, controlling: frame.controlling })
+        this.followTakeover(frame.takeover)
         return
       case 'waiting':
         this.patch({ connection: 'waiting', screen: undefined })
@@ -343,6 +354,14 @@ export class EnvironmentViewModel {
       /* v8 ignore next -- the closed union is exhaustive. */
       default: assertNever(frame, 'ViewFrame')
     }
+  }
+
+  private followTakeover(takeover: TakeoverView | null): void {
+    const { surface, status } = this.state.getSnapshot()
+    if (takeover === null || takeover.surface === surface || this.lifetime === undefined
+      || status?.environment?.surfaces.includes(takeover.surface) !== true) return
+    this.patch({ surface: takeover.surface })
+    this.attach(this.lifetime)
   }
 }
 

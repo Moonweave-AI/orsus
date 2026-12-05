@@ -1,11 +1,11 @@
 /** The takeover summary projection and the request context that shows it to the model. */
 import { describe, expect, it } from 'vitest'
-import { Context } from '@moonweaveai/cordis'
+import { Context, type Events } from '@moonweaveai/cordis'
 import { brandString } from '@moonweaveai/dsh-brand'
 import { renderTakeoverSummary, takeoverSummaryProjection, type TakeoverSummaryState } from '../src/summary-context.ts'
 import type { EnvironmentTakeoverReturnedData } from '../src/session-events.ts'
 import type { TakeoverId } from '../src/types.ts'
-import { registerTakeoverSummaryContext } from '../src/summary-context.ts'
+import { registerTakeoverSummaryContext, TAKEOVER_CONTEXT_NAME } from '../src/summary-context.ts'
 import { agentOf, fakeOf, provideRequestContext } from './support/helpers.ts'
 
 type Folded = Parameters<typeof takeoverSummaryProjection.apply>[1]
@@ -18,25 +18,33 @@ const fold = (...events: Folded[]): TakeoverSummaryState =>
   events.reduce((state, next) => takeoverSummaryProjection.apply(state, next), takeoverSummaryProjection.init())
 
 describe('takeoverSummaryProjection', () => {
-  it('shows a summary logged inside a turn for the rest of that turn only', () => {
-    const during = fold(event('turn/start', { turn: 1 }), returned())
-    expect(during).toMatchObject({ turnOpen: true, armed: true, pending: { takeoverId: 't1', reason: 'human', durationMs: 42_000 } })
-    expect(takeoverSummaryProjection.apply(during, event('turn/end', { turn: 1 }))).toEqual({ turnOpen: false, armed: false, pending: null })
+  const turn = event('turn/start', { turn: 1 })
+  const step = event('step/start', { turn: 1, step: 2 })
+  const assistant = event('assistant/message', { turn: 1, step: 2 })
+  const end = event('turn/end', { turn: 1 })
+  const pending = fold(returned()).pending!
+  const snapshot = event('user/message', {
+    source: { kind: 'runtime-context', form: 'snapshot', sections: [
+      { name: TAKEOVER_CONTEXT_NAME, text: renderTakeoverSummary(pending) },
+    ] },
   })
 
-  it('keeps a summary logged between turns until the next turn ends', () => {
-    const between = fold(returned())
-    expect(between).toMatchObject({ turnOpen: false, armed: false, pending: { takeoverId: 't1' } })
-    const next = takeoverSummaryProjection.apply(between, event('turn/start', { turn: 2 }))
-    expect(next).toMatchObject({ turnOpen: true, armed: true })
-    expect(takeoverSummaryProjection.apply(next, event('turn/end', { turn: 2 })).pending).toBeNull()
+  it('carries a return after request assembly into the next turn', () => {
+    const prior = event('user/message', { source: { kind: 'runtime-context' } })
+    expect(fold(turn, step, prior, returned(), assistant, end).pending).toEqual(pending)
+    expect(fold(turn, step, prior, returned(), assistant, end, turn, step, snapshot, assistant, end).pending).toBeNull()
   })
 
-  it('leaves state unchanged for a started record, other events, and a turn that ends with nothing pending', () => {
+  it('keeps the summary after cancellation and clears it after an assistant response to the retained context', () => {
+    expect(fold(returned(), turn, step, snapshot, end).pending).toEqual(pending)
+    expect(fold(returned(), turn, step, snapshot, end, turn, step, assistant, end).pending).toBeNull()
+  })
+
+  it('leaves state unchanged for a started record and non-context messages', () => {
     const idle = takeoverSummaryProjection.init()
     expect(takeoverSummaryProjection.apply(idle, event('environment/takeover', { phase: 'started' }))).toBe(idle)
-    expect(takeoverSummaryProjection.apply(idle, event('user/message', {}))).toBe(idle)
-    expect(fold(event('turn/start', { turn: 1 }), event('turn/end', { turn: 1 }))).toEqual({ turnOpen: false, armed: false, pending: null })
+    expect(takeoverSummaryProjection.apply(idle, event('user/message', { source: { kind: 'human' } }))).toBe(idle)
+    expect(fold(end)).toEqual(idle)
   })
 
   it('clears an earlier pending summary when a later return has no text', () => {
@@ -64,6 +72,37 @@ describe('renderTakeoverSummary', () => {
 })
 
 describe('registerTakeoverSummaryContext', () => {
+  it('reports an untrusted producer observation before dispatching a request with the takeover section', async () => {
+    const ctx = new Context()
+    const { agent } = agentOf('s1')
+    provideRequestContext(ctx)
+    ctx.provide('agents', fakeOf<Context['agents']>({ get: () => agent }))
+    const observations: unknown[] = []
+    ctx.reflect.provide('taint', { observe: (session: unknown, observation: unknown) => {
+      expect(session).toBe(agent.session)
+      observations.push(observation)
+      return true
+    } })
+    registerTakeoverSummaryContext(ctx)
+    type StreamEvent = Events['llm/stream']
+    const runtime = fakeOf<ThisParameterType<StreamEvent>>({})
+    const context = (sections: Array<{ name: string; text: string }>) => ({
+      role: 'user', id: 'context-id', source: { kind: 'runtime-context', form: 'snapshot', sections },
+    })
+    const dispatch = (messages: unknown[], count: number) => ctx.waterfall(runtime, 'llm/stream',
+      fakeOf<Parameters<StreamEvent>[0]>({ sessionId: agent.id, messages }),
+      () => {
+        expect(observations).toHaveLength(count)
+        return (async function* () {})()
+      },
+    )
+    const withSummary = context([{ name: TAKEOVER_CONTEXT_NAME, text: 'https://a.test' }])
+    dispatch([withSummary], 1)
+    dispatch([withSummary, context([{ name: 'other', text: 'new snapshot' }])], 1)
+    expect(observations).toEqual([{ trust: 'untrusted', tool: TAKEOVER_CONTEXT_NAME, callId: 'context-id', reason: 'producer' }])
+    await ctx.fiber.dispose()
+  })
+
   it('contributes the pending summary of the calling Agent and nothing otherwise', async () => {
     const ctx = new Context()
     let state: TakeoverSummaryState | undefined = fold(returned())
