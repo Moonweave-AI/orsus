@@ -1,0 +1,131 @@
+// @vitest-environment jsdom
+/** Mounting registers the tab type, copy, body, and opener, and leaves with the plugin. */
+import assert from 'node:assert/strict'
+import { describe, expect, it, vi } from 'vitest'
+import { Context, Service } from '@moonweaveai/cordis'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
+import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
+import type { SidebarRightTabDefinition } from '@moonweaveai/dsh-client-ui-sidebar-right/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { TypertRemoteContribution } from '@moonweaveai/dsh-typert-protocol'
+import { apply } from '../src/client/index.ts'
+import { ENVIRONMENT_ID, ENVIRONMENT_KIND, inject, mountEnvironmentView } from '../src/client/mount.ts'
+import type { EnvironmentTabInjected } from '../src/client/EnvironmentTab.tsx'
+import { fakeOf, FakeRemote, SESSION, sid } from './support/client-fakes.client.ts'
+
+const contribution: TypertRemoteContribution = { package: '@moonweaveai/dsh-experimental-client-ui-environment-view', descriptors: [] }
+
+async function fixture(mounted: boolean, autoMount = true) {
+  const ctx = new Context()
+  const unmount = vi.fn(async () => {})
+  class TestRemote extends Service {
+    constructor() { super(ctx, 'remote') }
+    async $mount(_value: TypertRemoteContribution) { return unmount }
+  }
+  new TestRemote()
+  const remote = new FakeRemote()
+  ctx.provide('remote.environmentView', remote)
+  ctx.provide('locale', new LocaleRuntime(ctx))
+  const definitions: SidebarRightTabDefinition[] = []
+  const unregister = vi.fn()
+  ctx.provide('sidebarRightTabs', fakeOf<Context['sidebarRightTabs']>({ register: (definition: SidebarRightTabDefinition) => { definitions.push(definition); return unregister } }))
+  const sidebar = {
+    mounted: createSnapshotStore(mounted ? SESSION : undefined),
+    openTab: vi.fn(), openTabIn: vi.fn(), resolveOrCreateSession: vi.fn(async () => sid('created')),
+  }
+  ctx.provide('sidebarRight', fakeOf<Context['sidebarRight']>(sidebar))
+  const openSession = vi.fn()
+  ctx.provide('uiWorkspace', fakeOf<Context['uiWorkspace']>({ openSession }))
+  await ctx.plugin(SlotRegistry)
+  ctx.slots.register({ name: 'root', children: { 'sidebar.right.pane.tab': { kind: 'keyed', scope: 'session' } } } as never, () => null)
+  const dispose = autoMount ? await mountEnvironmentView(ctx, contribution) : async () => {}
+  return { ctx, dispose, unmount, remote, definitions, unregister, sidebar, openSession }
+}
+
+describe('mountEnvironmentView', () => {
+  it('declares the services it needs', () => {
+    expect(inject).toEqual(['remote', 'slots', 'locale', 'sidebarRight', 'sidebarRightTabs', 'uiWorkspace'])
+  })
+
+  it('registers the tab type with its guide entry and the localized copy', async () => {
+    const b = await fixture(true)
+    const [definition] = b.definitions
+    expect(definition).toMatchObject({ id: ENVIRONMENT_ID, kind: ENVIRONMENT_KIND, priority: 'builtin' })
+    expect(definition?.title('')).toBe('Environment')
+    expect(definition?.guide?.[0]?.title()).toBe('Environment')
+    expect(definition?.guide?.[0]?.description?.()).toContain('browser or desktop')
+    await b.dispose()
+  })
+
+  it('gives each Session one model that survives re-renders and a distinct one per Session', async () => {
+    const b = await fixture(true)
+    const entry = b.ctx.slots.entries('sidebar.right.pane.tab')[0]
+    expect(entry?.locale).toBe('environmentView')
+    expect(entry?.options).toMatchObject({ key: ENVIRONMENT_ID })
+    const face = (sessionId: SessionId): EnvironmentTabInjected => {
+      assert(typeof entry?.inject === 'function')
+      return Reflect.apply(entry.inject, undefined, [sessionId]) as EnvironmentTabInjected
+    }
+    const first = face(sid('a'))
+    expect(face(sid('a')).model).toBe(first.model)
+    expect(face(sid('b')).model).not.toBe(first.model)
+    expect(first.hooks.view).toBe(first.model.state)
+    // The surface the human chose carries over to the next Session's tab.
+    first.model.start()
+    await vi.waitFor(() => { expect(first.model.state.getSnapshot().phase).toBe('ready') })
+    first.model.select('desktop')
+    expect(face(sid('c')).model.state.getSnapshot().surface).toBe('desktop')
+    first.model.dispose()
+    await b.dispose()
+  })
+
+  it('opens the tab in the Session in view, a named Session, or a created one', async () => {
+    const b = await fixture(true)
+    const opener = b.ctx.environmentViewTab
+    await opener.open({ surface: 'desktop' })
+    expect(b.sidebar.openTab).toHaveBeenCalledWith(ENVIRONMENT_KIND)
+    await opener.open({ sessionId: sid('named') })
+    expect(b.openSession).toHaveBeenCalledWith('named')
+    expect(b.sidebar.openTabIn).toHaveBeenCalledWith('named', ENVIRONMENT_KIND)
+    await b.dispose()
+    const none = await fixture(false)
+    await none.ctx.environmentViewTab.open()
+    expect(none.sidebar.openTabIn).toHaveBeenCalledWith('created', ENVIRONMENT_KIND)
+    await none.dispose()
+  })
+
+  it('withdraws the tab before the Remote when the plugin leaves', async () => {
+    const b = await fixture(true)
+    await b.dispose()
+    expect(b.unregister).toHaveBeenCalledOnce()
+    expect(b.unmount).toHaveBeenCalledOnce()
+    expect(b.ctx.get('environmentViewTab')).toBeUndefined()
+  })
+
+  it('withdraws the Remote when the UI cannot register', async () => {
+    const ctx = new Context()
+    const unmount = vi.fn(async () => {})
+    class TestRemote extends Service {
+      constructor() { super(ctx, 'remote') }
+      async $mount() { return unmount }
+    }
+    new TestRemote()
+    ctx.provide('remote.environmentView', new FakeRemote())
+    ctx.provide('locale', new LocaleRuntime(ctx))
+    ctx.provide('sidebarRightTabs', fakeOf<Context['sidebarRightTabs']>({ register: () => { throw new Error('duplicate tab') } }))
+    ctx.provide('sidebarRight', fakeOf<Context['sidebarRight']>({}))
+    ctx.provide('uiWorkspace', fakeOf<Context['uiWorkspace']>({}))
+    await ctx.plugin(SlotRegistry)
+    await expect(mountEnvironmentView(ctx, contribution)).rejects.toThrow('duplicate tab')
+    expect(unmount).toHaveBeenCalledOnce()
+  })
+
+  it('mounts the generated Remote through the plugin entry point', async () => {
+    const b = await fixture(true, false)
+    const dispose = await apply(b.ctx)
+    expect(b.definitions).toHaveLength(1)
+    await dispose()
+    expect(b.unmount).toHaveBeenCalledOnce()
+  })
+})

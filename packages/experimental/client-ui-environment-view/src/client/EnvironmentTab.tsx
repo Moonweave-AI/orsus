@@ -1,0 +1,123 @@
+/** The Environment tab: the live surface of the Session's bound environment with a Take over toggle. @module */
+
+import { useEffect, type ReactNode } from 'react'
+import { Button, SegmentedControl } from '@moonweaveai/dsh-client-ui-primitives'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
+import type { ViewSurface } from '../types.ts'
+import type { EnvironmentViewModel, EnvironmentViewState } from './model.ts'
+import type { NS } from './locales.ts'
+import { ScreencastSurface } from './ScreencastSurface.tsx'
+import { VncSurface, type VncViewerFactory } from './VncSurface.tsx'
+import css from './environment-view.module.css'
+
+/** Values injected per Session into {@link EnvironmentTab}. */
+export interface EnvironmentTabInjected {
+  /** Commands and byte pipe of this Session's view. */
+  readonly model: EnvironmentViewModel
+  /** Viewer factory override for tests. */
+  readonly createViewer?: VncViewerFactory | undefined
+  /** Reactive state read through `useView`. */
+  readonly hooks: { readonly view: HostObservable<EnvironmentViewState> }
+}
+
+/** Props of {@link EnvironmentTab}. */
+export type EnvironmentTabProps =
+  & PropsRuntime<'sidebar.right.pane.tab'>
+  & PropsLocale<typeof NS>
+  & InjectFace<EnvironmentTabInjected>
+
+/**
+ * Render the Environment tab body.
+ * @param props - slot runtime props, locale, and the per-Session model.
+ * @returns the toolbar and the surface, or the empty, loading, or error state.
+ */
+export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
+  const { model, createViewer, t } = props
+  const state = props.useView(value => value)
+  useEffect(() => {
+    model.start()
+    return () => { model.dispose() }
+  }, [model])
+
+  const environment = state.status?.environment ?? null
+  const surfaces = environment?.surfaces ?? []
+  const controlling = state.takeover?.surface === state.surface
+  const failed = state.connection === 'failed' || state.connection === 'ended'
+
+  if (state.phase === 'loading') return <Empty title={t('loading')} loading />
+  if (state.phase === 'error') {
+    return <Empty title={t('error.status')} action={<Button size="sm" variant="ghost" onClick={() => { model.reload() }}>{t('action.retry')}</Button>} />
+  }
+  if (environment === null) return <Empty title={t('empty.title')} body={t('empty.body')} />
+  if (surfaces.length === 0) return <Empty title={t('noDisplay.title')} body={t('noDisplay.body')} />
+
+  const notice = state.notice === 'refused' ? t('notice.refused')
+    : state.notice === 'takeover-failed' ? t('error.takeover')
+      : state.notice === 'takeover-active' ? t('error.takeoverActive')
+        : controlling ? t('notice.paused') : undefined
+  const connection = state.connection === 'connecting' ? t('connection.connecting')
+    : state.connection === 'waiting' ? t('connection.waiting')
+      : state.connection === 'ended' ? t('connection.ended')
+        : state.connection === 'failed' ? t('connection.failed')
+          : state.connection === 'unavailable' ? t('connection.unavailable') : undefined
+  const label = t(state.surface === 'browser' ? 'screen.browser' : 'screen.desktop')
+
+  return (
+    <section className={css.tab} data-environment-view="" data-controlling={controlling ? '' : undefined}>
+      <header className={css.toolbar}>
+        {surfaces.length > 1 && (
+          <SegmentedControl<ViewSurface>
+            id="environment-surface" className={css.surfaces} label={t('surface.label')} value={state.surface} disabled={controlling}
+            options={surfaces.map(value => ({ value, label: t(value === 'browser' ? 'surface.browser' : 'surface.desktop') }))}
+            onChange={(next) => { model.select(next) }}
+          />
+        )}
+        <span className={css.control} role="status" data-state={controlling ? 'human' : 'agent'}>
+          <span className={css.dot} aria-hidden="true" />
+          {t(controlling ? 'control.human' : 'control.agent')}
+        </span>
+        <Button
+          className={css.toggle} size="sm" variant={controlling ? 'outline' : 'primary'} aria-pressed={controlling}
+          disabled={state.busy || state.connection === 'unavailable'}
+          onClick={() => { void (controlling ? model.giveBack() : model.takeOver()) }}
+        >
+          {t(controlling ? 'action.return' : 'action.takeover')}
+        </Button>
+      </header>
+      {notice !== undefined && <p className={css.notice} role="status">{notice}</p>}
+      <div className={css.stage}>
+        {state.surface === 'browser'
+          ? (
+            <ScreencastSurface
+              screen={state.screen} label={label} controlling={controlling}
+              send={(input) => { model.send(input) }} blocked={() => { model.blocked() }}
+            />
+          )
+          : (
+            <VncSurface
+              pipe={model.vnc} label={label} controlling={controlling} createViewer={createViewer}
+              onFailed={() => { model.reconnect() }}
+            />
+          )}
+        {(connection !== undefined && !(state.connection === 'waiting' && state.screen !== undefined)) && (
+          <div className={css.overlay}>
+            <p>{connection}</p>
+            {failed && <Button size="sm" variant="ghost" onClick={() => { model.reconnect() }}>{t('action.reconnect')}</Button>}
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+/** Centered state with a title, optional body and action. */
+function Empty({ title, body, action, loading }: { title: string; body?: string; action?: ReactNode; loading?: boolean }): ReactNode {
+  return (
+    <div className={css.empty} role="status" aria-busy={loading === true ? true : undefined}>
+      <p className={css.emptyTitle}>{title}</p>
+      {body !== undefined && <p className={css.emptyBody}>{body}</p>}
+      {action}
+    </div>
+  )
+}

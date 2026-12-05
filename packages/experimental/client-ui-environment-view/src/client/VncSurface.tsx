@@ -1,0 +1,92 @@
+/** The desktop surface: a noVNC viewer over the model's VNC byte pipe, view-only until the human takes over. @module */
+
+import { useEffect, useRef, type ReactNode } from 'react'
+import type { RfbChannel } from '@novnc/novnc/lib/rfb.js'
+import type { VncPipe } from './model.ts'
+import { PipeChannel } from './vnc-channel.ts'
+import css from './environment-view.module.css'
+
+/** The parts of a noVNC session the surface drives. */
+export interface VncViewer {
+  /** Ignore the local mouse and keyboard. */
+  viewOnly: boolean
+  /** End the session and remove the screen. */
+  disconnect(): void
+}
+
+/**
+ * Start a viewer over a channel.
+ * @param target - element the viewer draws into.
+ * @param channel - raw byte channel to the VNC server.
+ * @returns the running viewer.
+ */
+export type VncViewerFactory = (target: HTMLElement, channel: RfbChannel) => Promise<VncViewer>
+
+/**
+ * Load noVNC on first use and start a scaled viewer.
+ * @param target - element the viewer draws into.
+ * @param channel - raw byte channel to the VNC server.
+ * @returns the running viewer, view-only.
+ */
+export const loadNoVnc: VncViewerFactory = async (target, channel) => {
+  const { default: RFB } = await import('@novnc/novnc/lib/rfb.js')
+  const viewer = new RFB(target, channel)
+  viewer.scaleViewport = true
+  viewer.focusOnClick = true
+  viewer.viewOnly = true
+  return viewer
+}
+
+/** Props of {@link VncSurface}. */
+export interface VncSurfaceProps {
+  /** Byte pipe to the desktop's VNC server. */
+  readonly pipe: VncPipe
+  /** Accessible name of the screen. */
+  readonly label: string
+  /** Whether the human controls the desktop. */
+  readonly controlling: boolean
+  /** Starts the viewer; tests pass a fake. */
+  readonly createViewer?: VncViewerFactory | undefined
+  /** Report that the viewer failed to start. */
+  readonly onFailed: () => void
+}
+
+/**
+ * Show the desktop through noVNC.
+ * @param props - pipe, label, control state, and the viewer factory.
+ * @returns the viewer container.
+ */
+export function VncSurface({ pipe, label, controlling, createViewer = loadNoVnc, onFailed }: VncSurfaceProps): ReactNode {
+  const target = useRef<HTMLDivElement>(null)
+  const viewer = useRef<VncViewer | undefined>(undefined)
+  const wantControl = useRef(controlling)
+  wantControl.current = controlling
+  // Callers pass a new closure each render; the viewer restarts only for a new pipe or factory.
+  const failed = useRef(onFailed)
+  failed.current = onFailed
+
+  useEffect(() => {
+    const element = target.current
+    /* v8 ignore next -- the ref is attached to the always-rendered container before any effect runs. */
+    if (element === null) return
+    const channel = new PipeChannel(pipe)
+    let stopped = false
+    createViewer(element, channel).then((started) => {
+      if (stopped) { started.disconnect(); return }
+      started.viewOnly = !wantControl.current
+      viewer.current = started
+    }, () => { if (!stopped) failed.current() })
+    return () => {
+      stopped = true
+      viewer.current?.disconnect()
+      viewer.current = undefined
+      channel.close()
+    }
+  }, [pipe, createViewer])
+
+  useEffect(() => {
+    if (viewer.current !== undefined) viewer.current.viewOnly = !controlling
+  }, [controlling])
+
+  return <div ref={target} className={css.vnc} role="application" aria-label={label} data-controlling={controlling ? '' : undefined} />
+}

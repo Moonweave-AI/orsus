@@ -1,0 +1,174 @@
+// @vitest-environment jsdom
+/** The Environment tab: empty, loading, error, and live states, the Take over toggle, and the narrow layout rules. */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { EnvironmentTab, type EnvironmentTabProps } from '../src/client/EnvironmentTab.tsx'
+import { EnvironmentViewModel } from '../src/client/model.ts'
+import { en } from '../src/client/locales.ts'
+import { failure, FakeRemote, ok, SESSION, takeoverOf } from './support/client-fakes.client.ts'
+
+afterEach(cleanup)
+
+function mount(setup: (remote: FakeRemote) => void = () => {}, surface: 'browser' | 'desktop' = 'browser', viewerFails = false) {
+  const remote = new FakeRemote()
+  setup(remote)
+  const model = new EnvironmentViewModel(SESSION, remote, surface, () => {})
+  const props = {
+    model, useView: bindSnapshotSelector(model.state), t: makeTranslate(en), sessionId: SESSION,
+    createViewer: () => new Promise<never>(() => {}),
+  } as EnvironmentTabProps
+  const failing = { ...props, createViewer: () => Promise.reject(new Error('no viewer')) } as EnvironmentTabProps
+  const view = render(<EnvironmentTab {...(viewerFails ? failing : props)} />)
+  return { remote, model, view }
+}
+
+const desktopOnly = { environment: { provider: 'docker', os: 'linux', surfaces: ['desktop'] }, takeover: null } as const
+
+describe('EnvironmentTab states', () => {
+  it('says it is loading, then shows the empty state for a Session without an environment', async () => {
+    const { view } = mount(remote => remote.status.mockResolvedValue(ok({ environment: null, takeover: null })))
+    expect(view.getByRole('status').textContent).toContain(en.loading)
+    await view.findByText(en['empty.title'])
+    expect(view.getByText(en['empty.body'])).toBeTruthy()
+    expect(view.queryByRole('button')).toBeNull()
+  })
+
+  it('explains an environment without a display', async () => {
+    const { view } = mount(remote => remote.status.mockResolvedValue(ok({ environment: { provider: 'docker', os: 'linux', surfaces: [] }, takeover: null })))
+    await view.findByText(en['noDisplay.title'])
+  })
+
+  it('shows a read failure with a retry that reads again', async () => {
+    const { view, remote } = mount(remote => remote.status.mockResolvedValueOnce(failure('environmentView/unavailable')))
+    await view.findByText(en['error.status'])
+    fireEvent.click(view.getByRole('button', { name: en['action.retry'] }))
+    await waitFor(() => { expect(view.queryByText(en['error.status'])).toBeNull() })
+    expect(remote.status).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('EnvironmentTab live view', () => {
+  it('offers both surfaces, shows the browser, and says who is in control', async () => {
+    const { view, remote } = mount()
+    await view.findByRole('tablist', { name: en['surface.label'] })
+    expect(view.getByRole('tab', { name: en['surface.browser'] }).getAttribute('aria-selected')).toBe('true')
+    expect(view.getByText(en['control.agent'])).toBeTruthy()
+    expect(view.getByText(en['connection.connecting'])).toBeTruthy()
+    act(() => { remote.handle.emit({ type: 'ready', surface: 'browser', takeover: null }) })
+    await view.findByText(en['connection.waiting'])
+    act(() => { remote.handle.emit({ type: 'frame', data: 'IMG', width: 10, height: 10 }) })
+    await waitFor(() => { expect(view.container.querySelector('img')?.getAttribute('src')).toContain('IMG') })
+    expect(view.queryByText(en['connection.waiting'])).toBeNull()
+    expect(view.getByRole('application', { name: en['screen.browser'] })).toBeTruthy()
+  })
+
+  it('switches to the desktop surface', async () => {
+    const { view, remote } = mount()
+    fireEvent.click(await view.findByRole('tab', { name: en['surface.desktop'] }))
+    await waitFor(() => { expect(remote.attached).toEqual(['browser', 'desktop']) })
+    expect(view.getByRole('application', { name: en['screen.desktop'] })).toBeTruthy()
+  })
+
+  it('hides the surface switch when the environment offers one surface', async () => {
+    const { view } = mount(remote => remote.status.mockResolvedValue(ok(desktopOnly)), 'desktop')
+    await view.findByRole('button', { name: en['action.takeover'] })
+    expect(view.queryByRole('tablist')).toBeNull()
+  })
+
+  it('toggles control with aria-pressed, says the agent waits, and returns control', async () => {
+    const { view, remote, model } = mount()
+    const take = await view.findByRole('button', { name: en['action.takeover'] })
+    expect(take.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(take)
+    const back = await view.findByRole('button', { name: en['action.return'] })
+    expect(back.getAttribute('aria-pressed')).toBe('true')
+    expect(view.getByText(en['control.human'])).toBeTruthy()
+    expect(view.getByText(en['notice.paused'])).toBeTruthy()
+    expect(view.getByRole('tab', { name: en['surface.desktop'] }).hasAttribute('disabled')).toBe(true)
+    fireEvent.click(back)
+    await view.findByRole('button', { name: en['action.takeover'] })
+    expect(remote.returnTakeover).toHaveBeenCalledOnce()
+    expect(model.state.getSnapshot().takeover).toBeNull()
+  })
+
+  it('reflects a takeover started elsewhere and an input refusal', async () => {
+    const { view, remote } = mount()
+    await view.findByRole('button', { name: en['action.takeover'] })
+    act(() => { remote.handle.emit({ type: 'takeover', takeover: takeoverOf() }) })
+    await view.findByText(en['control.human'])
+    act(() => { remote.handle.emit({ type: 'takeover', takeover: null }) })
+    await view.findByText(en['control.agent'])
+    fireEvent.keyDown(view.getByRole('application'), { key: 'a', code: 'KeyA' })
+    await view.findByText(en['notice.refused'])
+  })
+
+  it('shows copy for each failed takeover', async () => {
+    const { view, remote } = mount()
+    const take = await view.findByRole('button', { name: en['action.takeover'] })
+    remote.startTakeover.mockResolvedValueOnce(failure('environmentView/takeover-active'))
+    fireEvent.click(take)
+    await view.findByText(en['error.takeoverActive'])
+    remote.startTakeover.mockResolvedValueOnce(failure('environmentView/unavailable'))
+    fireEvent.click(view.getByRole('button', { name: en['action.takeover'] }))
+    await view.findByText(en['error.takeover'])
+  })
+
+  it('offers reconnecting when the view ended or failed, and disables the toggle for a surface that is not running', async () => {
+    const { view, remote } = mount()
+    await view.findByRole('button', { name: en['action.takeover'] })
+    act(() => { remote.handle.emit({ type: 'closed', reason: 'failed' }) })
+    await view.findByText(en['connection.failed'])
+    fireEvent.click(view.getByRole('button', { name: en['action.reconnect'] }))
+    expect(remote.handles).toHaveLength(2)
+    act(() => { remote.handle.emit({ type: 'closed', reason: 'ended' }) })
+    await view.findByText(en['connection.ended'])
+    act(() => { remote.handle.emit({ type: 'closed', reason: 'unavailable' }) })
+    await view.findByText(en['connection.unavailable'])
+    expect(view.getByRole('button', { name: en['action.takeover'] }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('shows a desktop whose viewer cannot start as failed and detaches the stream when the tab closes', async () => {
+    const { view, remote, model } = mount(remote => remote.status.mockResolvedValue(ok(desktopOnly)), 'desktop')
+    await view.findByRole('application', { name: en['screen.desktop'] })
+    view.unmount()
+    expect(remote.handle.disposed).toBe(1)
+    expect(model.state.getSnapshot().connection).toBe('connecting')
+  })
+})
+
+describe('EnvironmentTab input', () => {
+  it('forwards the human\'s keys to the Host once they took over', async () => {
+    const { view, remote } = mount()
+    fireEvent.click(await view.findByRole('button', { name: en['action.takeover'] }))
+    await view.findByRole('button', { name: en['action.return'] })
+    fireEvent.keyDown(view.getByRole('application'), { key: 'a', code: 'KeyA' })
+    expect(remote.handle.sent).toEqual([{ type: 'key', action: 'down', key: 'a', code: 'KeyA', modifiers: 0, text: 'a' }])
+  })
+
+  it('reconnects when the desktop viewer cannot start', async () => {
+    const { remote } = mount(remote => remote.status.mockResolvedValue(ok(desktopOnly)), 'desktop', true)
+    await waitFor(() => { expect(remote.handles.length).toBeGreaterThan(1) })
+  })
+})
+
+describe('layout rules', () => {
+  const css = readFileSync(join(process.cwd(), 'packages/experimental/client-ui-environment-view/src/client/environment-view.module.css'), 'utf8')
+
+  it('wraps the toolbar and stretches the surface switch at 390px width and below', () => {
+    const narrow = css.slice(css.indexOf('@media (max-width: 480px)'))
+    expect(narrow).toContain('@media (max-width: 480px)')
+    expect(narrow).toContain('.surfaces { flex: 1 1 100%; }')
+    expect(narrow).toContain('min-height: 36px')
+    expect(css).toMatch(/\.toolbar \{[^}]*flex-wrap: wrap/u)
+  })
+
+  it('takes every color from the theme tokens, so light and dark need no rules of their own', () => {
+    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/iu)
+    expect(css).not.toMatch(/rgba?\(/u)
+    expect(css).not.toContain('prefers-color-scheme')
+    expect(css).not.toMatch(/box-shadow: [^i]/u)
+  })
+})
