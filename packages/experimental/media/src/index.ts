@@ -103,14 +103,17 @@ async function start(ctx: Context, config: Config, options: MediaPluginOptions):
   const service = new MediaService(ctx, config, { jobs, clock: options.clock, newId: options.newId })
   const plugin = '@moonweaveai/dsh-experimental-media'
   ctx.effect(function* () {
+    let drain: Promise<void> | undefined
+    yield async () => {
+      await drain
+      await jobs.close()
+    }
     yield ctx.provide('media', service)
+    // Withdraw media so providers can finish shutting down before awaiting the drain.
+    yield () => { drain = service.close() }
     for (const tool of createMediaTools(service)) {
       yield ctx.tools.register(tool)
       yield ctx.tools.attestEffect(tool, { plugin, effect: 'write' })
-    }
-    yield async () => {
-      await service.close()
-      await jobs.close()
     }
   }, 'media.service')
   ctx.inject(['autonomy'], (scope) => {

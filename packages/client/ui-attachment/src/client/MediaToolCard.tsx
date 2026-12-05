@@ -40,11 +40,12 @@ MediaToolCardProps) {
   const titles = TITLES[toolName]
   const succeeded = result?.isError === false
   const title = titles === undefined ? toolName : t(titles[succeeded ? 1 : 0])
-  const failed = result?.isError === true
+  const displayTitle = result?.error?.code === 'interrupted' ? t('tool.stopped', { title })
+    : result?.isError === true ? t('tool.failed', { title }) : title
   const expandable = args !== undefined || output.length > 0 || images.length > 0 || inspect !== undefined
   return <DisclosureRow
     icon={<IconSparkleRegular size={14} />}
-    title={failed ? t('tool.failed', { title }) : title}
+    title={displayTitle}
     running={result === undefined}
     open={expanded && expandable}
     expandable={expandable}

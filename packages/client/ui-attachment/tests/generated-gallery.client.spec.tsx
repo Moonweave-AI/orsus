@@ -43,8 +43,12 @@ async function bench(language: 'en' | 'zh', loadImage: (attachment: ImageAttachm
   return runtime.renderRoot()
 }
 
-async function toolCards(toolName: string, content: Extract<ToolCallOwnerProps, { phase: 'result' }>['block']['content']) {
-  const runtime = await mount('zh')
+type ToolResult = Extract<ToolCallOwnerProps, { phase: 'result' }>['block']
+
+async function toolCards(
+  toolName: string, content: ToolResult['content'], language: 'en' | 'zh' = 'zh', error?: ToolResult['error'],
+) {
+  const runtime = await mount(language)
   const sessionId = SessionId('media-tool-cards')
   await runtime.sessions.add({ id: sessionId })
   const session = runtime.sessions.retainFor(runtime.ctx, sessionId)
@@ -60,7 +64,8 @@ async function toolCards(toolName: string, content: Extract<ToolCallOwnerProps, 
     ...common, callId: 'settled', phase: 'result',
     block: {
       kind: 'tool-result', callId: 'settled', name: toolName, args, call: { name: toolName, argsRaw },
-      seq: 1, time: 2, callTime: 1, content, isError: false, subCalls: [],
+      seq: 1, time: 2, callTime: 1, content, isError: error !== undefined, subCalls: [],
+      ...error === undefined ? {} : { error },
     },
   }
   await runtime.root.declare({
@@ -94,6 +99,19 @@ describe('generated-image gallery', () => {
     const { view } = await toolCards(toolName, [])
     expect(within(view.getByTestId('running')).getByText(running)).toBeTruthy()
     expect(within(view.getByTestId('settled')).getByText(settled)).toBeTruthy()
+  })
+
+  it.each([
+    ['en', 'Generate images · Stopped'],
+    ['zh', '生成图片 · 已停止'],
+  ] as const)('shows the localized stopped title for an interrupted image call in %s', async (language, title) => {
+    const { view } = await toolCards('image_generate', [], language, { name: 'Interrupted', code: 'interrupted' })
+    expect(within(view.getByTestId('settled')).getByText(title)).toBeTruthy()
+  })
+
+  it('shows the failure title for a provider error', async () => {
+    const { view } = await toolCards('image_generate', [], 'en', { name: 'MediaError', code: 'MEDIA_PROVIDER_FAILED' })
+    expect(within(view.getByTestId('settled')).getByText('Generate images failed')).toBeTruthy()
   })
 
   it('titles the batch and shows every image in a grid cell, in English', async () => {

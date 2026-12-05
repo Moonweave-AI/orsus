@@ -19,6 +19,7 @@ export const zh = {
   'tool.imageEdit.result': '图片已编辑',
   'tool.speechSynthesize.call': '合成语音',
   'tool.speechSynthesize.result': '语音已合成',
+  'tool.stopped': '{title} · 已停止',
   'tool.failed': '{title}失败',
   'tool.inspect': '查看调用',
 }
@@ -39,6 +40,7 @@ export const en: Record<AttachmentGalleryKey, string> = {
   'tool.imageEdit.result': 'Edited image',
   'tool.speechSynthesize.call': 'Synthesize speech',
   'tool.speechSynthesize.result': 'Synthesized speech',
+  'tool.stopped': '{title} · Stopped',
   'tool.failed': '{title} failed',
   'tool.inspect': 'Inspect call',
 }
