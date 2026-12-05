@@ -26,7 +26,6 @@ export const MAX_VSOCK_PORT = 0xffff_ffff
 const MAX_SOCKET_DIRECTORY_BYTES = 64
 
 const HEX_64 = /^[0-9a-f]{64}$/
-const NETWORK_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/
 
 function hasControlChar(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
@@ -65,7 +64,6 @@ const strictConfigSchema = zod.object({
   ]),
   workspace: absoluteGuestPath,
   readOnlyRootfs: zod.boolean(),
-  networkName: zod.string().regex(NETWORK_NAME, 'must start with a letter or digit and contain only letters, digits, "_", ".", and "-"').optional(),
   volumesDirectory: zod.string().min(1).refine(value => !hasControlChar(value), 'must not contain control characters').optional(),
   socketDirectory: zod.string().min(1).refine(value => !hasControlChar(value), 'must not contain control characters').optional(),
   defaultCpus: zod.number().min(0.1),
@@ -191,7 +189,6 @@ export function resolveAppleContainerConfig(
     helperLaunch,
     workspace: normalizeGuestPath(data.workspace, 'workspace'),
     readOnlyRootfs: data.readOnlyRootfs,
-    ...(data.networkName === undefined ? {} : { networkName: data.networkName }),
     volumesDirectory,
     socketDirectory,
     defaultCpus: data.defaultCpus,

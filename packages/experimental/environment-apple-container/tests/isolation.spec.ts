@@ -37,7 +37,7 @@ function sampleSpec(overrides: Partial<EnvironmentSpec> = {}): EnvironmentSpec {
       { name: 'workspace', mountPath: '/workspace', readOnly: false },
       { name: 'cache', mountPath: '/cache', readOnly: true },
     ],
-    network: { posture: 'balanced' },
+    network: { posture: 'disabled' },
     resources: { cpus: 1.5, memoryMiB: 1024, gpus: 0 },
     idleSuspendMinutes: 30,
     destroyAfterDays: 30,
@@ -64,7 +64,6 @@ describe('Apple container mount isolation and probes', () => {
       Config({
         volumesDirectory: volumesDir,
         socketDirectory: socketsDir,
-        networkName: 'cantilune-egress',
       }),
       MACOS26_HOST,
     )
@@ -83,7 +82,7 @@ describe('Apple container mount isolation and probes', () => {
     expect(args).toContain('--memory')
     expect(args[args.indexOf('--memory') + 1]).toBe('1024M')
     expect(args).toContain('--network')
-    expect(args[args.indexOf('--network') + 1]).toBe('cantilune-egress')
+    expect(args[args.indexOf('--network') + 1]).toBe('none')
 
     const mountFlags = args.flatMap((arg, index) => (arg === '--mount' ? [args[index + 1] ?? ''] : []))
     expect(mountFlags).toHaveLength(3)
@@ -95,8 +94,7 @@ describe('Apple container mount isolation and probes', () => {
       expect(mountArg).not.toContain(MACOS26_HOST.homeDir)
     }
 
-    const disabledArgs = buildCreateArgs(name, envId, sampleSpec({ network: { posture: 'disabled' } }), mounts, config)
-    expect(disabledArgs[disabledArgs.indexOf('--network') + 1]).toBe('none')
+    expect(args).toContain('cantilune.egress.posture=disabled')
   })
 
   it('gives two environments strictly disjoint volume and socket directories and rejects symlink traps', async () => {

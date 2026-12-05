@@ -57,7 +57,8 @@ export function parseDarwinMajor(release: string): number | undefined {
 /**
  * Build the `container create` argument vector for one VM-isolated container instance.
  * Mounts are strictly explicit: the per-instance `/run/cantilune-helper` socket directory
- * plus the validated volumes in `mounts`. The Host home directory is never mounted.
+ * plus the validated volumes in `mounts`. The Host home directory is never mounted. The VM always
+ * gets `--network none`; callers refuse non-`disabled` postures before building arguments.
  * @param containerName - deterministic Apple container name.
  * @param id - durable environment id recorded as a label.
  * @param spec - resolved environment specification.
@@ -89,19 +90,15 @@ export function buildCreateArgs(
     args.push('--read-only', '--tmpfs', '/tmp')
   }
 
-  if (spec.network.posture === 'disabled') {
-    args.push('--network', 'none')
-  } else if (config.networkName !== undefined) {
-    args.push('--network', config.networkName)
-  }
-
   args.push(
+    '--network',
+    'none',
     '--label',
     `cantilune.environment.id=${id}`,
     '--label',
     'cantilune.provider=apple-container',
     '--label',
-    `cantilune.egress.posture=${spec.network.posture}`,
+    'cantilune.egress.posture=disabled',
   )
 
   for (const [key, value] of Object.entries(buildHelperExecEnv(config))) {

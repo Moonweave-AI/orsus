@@ -195,7 +195,7 @@ export class AppleContainerEnvironmentProvider implements EnvironmentProvider {
    * @param id - durable environment identifier assigned by `ctx.environments`.
    * @param signal - cancels container creation.
    * @returns container instance name and configured workspace path.
-   * @throws EnvironmentError `ENVIRONMENT_UNSUPPORTED_OPERATION` when GPUs are requested.
+   * @throws EnvironmentError `ENVIRONMENT_UNSUPPORTED_OPERATION` when GPUs are requested or `spec.network.posture` is not `disabled`.
    * @throws EnvironmentError `IMAGE_NOT_PINNED` when `spec.image` lacks a cryptographic digest.
    * @throws EnvironmentError `ENVIRONMENT_PROVIDER_UNAVAILABLE` when `container create` fails.
    */
@@ -203,6 +203,7 @@ export class AppleContainerEnvironmentProvider implements EnvironmentProvider {
     if (signal?.aborted) throw abortErrorOf(signal)
     if (this.disposed) throw this.closed()
     this.assertSupportedResources(spec, id)
+    this.assertOfflinePosture(spec, id)
     if (!isDigestPinnedImageRef(spec.image)) {
       throw new EnvironmentError(
         `Image reference ${JSON.stringify(spec.image)} is not pinned by cryptographic digest.`,
@@ -341,6 +342,7 @@ export class AppleContainerEnvironmentProvider implements EnvironmentProvider {
       )
     }
     this.assertSupportedResources(spec, instance.id)
+    this.assertOfflinePosture(spec, instance.id)
     const mounts = await prepareInstanceMounts(
       instance.instanceId,
       spec.volumes,
@@ -491,6 +493,17 @@ export class AppleContainerEnvironmentProvider implements EnvironmentProvider {
     if (spec.resources.gpus > 0) {
       throw new EnvironmentError(
         `Apple container VMs do not support GPU passthrough (requested ${spec.resources.gpus} GPU(s)).`,
+        'ENVIRONMENT_UNSUPPORTED_OPERATION',
+        { environmentId: id, provider: this.kind },
+      )
+    }
+  }
+
+  /** Apple `container` has no egress seam, so only the offline posture is truthful. */
+  private assertOfflinePosture(spec: EnvironmentSpec, id: EnvironmentId): void {
+    if (spec.network.posture !== 'disabled') {
+      throw new EnvironmentError(
+        `Apple container environments are offline-only: network egress posture '${spec.network.posture}' is not supported. Request posture 'disabled' or choose the docker provider.`,
         'ENVIRONMENT_UNSUPPORTED_OPERATION',
         { environmentId: id, provider: this.kind },
       )

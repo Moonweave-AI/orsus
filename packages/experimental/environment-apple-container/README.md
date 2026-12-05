@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Registers the `apple-container` provider (`isolation: 'vm'`) with `ctx.environments`. Each container runs in its own Linux microVM on macOS 26 or later on Apple silicon through the `container` CLI, with explicit per-environment mounts that never include the Host home directory. `connect()` returns a `remote-helper` connection over `vsock` when available and falls back to `exec-stdio` with data streams in a private per-instance `/run/cantilune-helper` socket directory.
+Registers the `apple-container` provider (`isolation: 'vm'`) with `ctx.environments`. Each container runs in its own Linux microVM on macOS 26 or later on Apple silicon through the `container` CLI, with explicit per-environment mounts that never include the Host home directory. Environments are offline-only: every VM is created with `--network none`, and a `balanced` or `strict` egress posture is refused. `connect()` returns a `remote-helper` connection over `vsock` when available and falls back to `exec-stdio` with data streams in a private per-instance `/run/cantilune-helper` socket directory.
 
 ## Table of Contents
 
@@ -51,7 +51,6 @@ Choose this package on macOS 26 or later on Apple silicon when residents or isol
 | `helperLaunch` | `{ kind: 'executable' }` | `{ kind: 'executable' }` or `{ kind: 'node-script', node, bootstrapPath?, bootstrapHash? }`. |
 | `workspace` | `'/workspace'` | Absolute POSIX default workspace inside containers. |
 | `readOnlyRootfs` | `true` | Mounts the container root filesystem read-only with a writable `/tmp` tmpfs. |
-| `networkName` | omitted | Optional container network name passed for non-disabled egress postures; `'disabled'` always passes `--network none`. |
 | `volumesDirectory` | `~/.dsh/environments/apple-container/volumes` | Host root directory storing per-environment persistent volume subdirectories; rejected if it equals or encloses the Host home directory. |
 | `socketDirectory` | `'/tmp/dsh-ac-<uid>'` | Short host directory (at most 64 bytes) storing per-environment `/run/cantilune-helper` Unix socket mounts. |
 | `defaultCpus`, `defaultMemoryMiB` | `2`, `1024` | Validated resource defaults for the provider configuration. |
@@ -125,6 +124,7 @@ This package appends or modifies no model-visible messages, so an existing promp
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Owner-local acceptance awaits Apple `container` installation (D3).** Unit and isolation-probe tests run over a fake CLI runner on every host; the real-VM owner-local expected test self-skips until Apple `container` is installed and started on macOS 26+ Apple silicon.
+- **Offline-only.** The provider has no egress seam (no forward proxy, DNS forwarder, credential gateway, or taint switch), so every VM is created with `--network none`. `create()` and `reconfigure()` fail with `ENVIRONMENT_UNSUPPORTED_OPERATION` when the specification's egress posture is `balanced` or `strict`; request posture `disabled` (the `environment` service default is `balanced`, so set `defaultEgressPosture: disabled` or pass `network.posture` explicitly). Use the Docker provider for networked environments.
 - **No GPU passthrough.** Apple container Linux microVMs do not expose host GPUs; provisioning or reconfiguring with `resources.gpus > 0` fails with `ENVIRONMENT_UNSUPPORTED_OPERATION`.
 - **Owner volumes are not shared.** A volume with `scope: 'owner'` is mounted from the instance's own volume directory, so each environment gets its own copy; only `environment-docker` shares it.
 - **No VM snapshots or live pause.** `snapshot()`, `restore()`, and `pause()` are not implemented; idle suspension stops the container VM while retaining persistent volumes, and `snapshot()` / `restore()` fail with `ENVIRONMENT_UNSUPPORTED_OPERATION`.
