@@ -1,0 +1,9 @@
+{
+  "paperId": "arXiv:2401.00001",
+  "task": "LoRA rank ablation reproduction on SST-2 subset",
+  "minSeeds": 3,
+  "expectedBaselineF1": 0.872,
+  "expectedAblationF1": 0.894,
+  "tolerance": 0.01,
+  "requiredCommitLength": 40
+}

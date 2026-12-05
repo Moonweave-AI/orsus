@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/pack-ai-research/README.md
+/:
+  en: ac43de109f7b9b21
+  zh: bff2537db5150a50
+/moonweaveai-dsh-experimental-pack-ai-research:
+  en: f75759adbae53d76
+  zh: 974a26cf1817ec4b
+/moonweaveai-dsh-experimental-pack-ai-research/summary:
+  en: 9b06176e07c39a05
+  zh: 6e2cf98212f87200
+/moonweaveai-dsh-experimental-pack-ai-research/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/moonweaveai-dsh-experimental-pack-ai-research/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-pack-ai-research/use-this-package/when-to-choose-it:
+  en: 78c16c8da36afe99
+  zh: f2ac4c086813057a
+/moonweaveai-dsh-experimental-pack-ai-research/use-this-package/capability-table:
+  en: e6b00cc2b4cbaad8
+  zh: 8d22e86d903872de
+/moonweaveai-dsh-experimental-pack-ai-research/use-this-package/latest-evaluation-results:
+  en: fcbece5eceb9dd5f
+  zh: 84f0d422e43d0500
+/moonweaveai-dsh-experimental-pack-ai-research/understand-the-implementation:
+  en: 6a26d4a3fe4bcb1d
+  zh: 20ae11efc97949b1
+/moonweaveai-dsh-experimental-pack-ai-research/further-exploration:
+  en: ada110acd6a9e586
+  zh: 171bb22af9fdd38f
+/moonweaveai-dsh-experimental-pack-ai-research/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-pack-ai-research/model-experience/ai-research-pack:
+  en: 47e9e346a54d0d5b
+  zh: 7ce8625b234a6bd3
+/moonweaveai-dsh-experimental-pack-ai-research/model-experience/ai-research-pack/what-the-model-sees:
+  en: 09e0860303d57721
+  zh: 35b78731b72ec48b
+/moonweaveai-dsh-experimental-pack-ai-research/model-experience/ai-research-pack/token-effect:
+  en: 1dfaf516ba96816b
+  zh: 93796971ff4856ff
+/moonweaveai-dsh-experimental-pack-ai-research/model-experience/ai-research-pack/kv-cache-effect:
+  en: e9f7c471f110fadd
+  zh: ab27f3a55eaab268
+/moonweaveai-dsh-experimental-pack-ai-research/known-limitations-and-deferred-work:
+  en: c8b4f68c7983ee49
+  zh: 938a249ccb59ee1a
+/moonweaveai-dsh-experimental-pack-ai-research/known-limitations-and-deferred-work/dev-note:
+  en: 045d211bfac7d229
+  zh: a66907bda970f136

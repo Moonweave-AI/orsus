@@ -208,6 +208,7 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@moonweaveai/dsh-client-shortcuts': ['lib/protocol.js'],
   // The CPython side ships as source .py files, published as-is rather than built.
   '@moonweaveai/dsh-experimental-ptc-runtime-python': ['py/**/*.py'],
+  '@moonweaveai/dsh-experimental-pack-ai-research': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
   '@moonweaveai/dsh-experimental-pack-finance': ['lib/mcp.js', 'lib/mcp-server.js', 'lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
   '@moonweaveai/dsh-experimental-pack-science': ['lib/mcp.js', 'lib/mcp-server.js', 'lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],
   '@moonweaveai/dsh-experimental-pack-systems': ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills'],

@@ -1,0 +1,81 @@
+# Machine learning and AI research toolchain of the AI research pack.
+# Run `pixi lock` and commit `pixi.lock` when updating pins; every environment resolves packages
+# over the shared `/cache` volume so subsequent environments reuse cached conda, PyPI, Hugging Face,
+# PyTorch, JAX, DVC, MLflow, Jupyter, and Tectonic artifacts.
+# Select `pixi run -e cpu ...` for CPU images, `pixi run -e cuda ...` for CUDA GPU images,
+# or `pixi run -e jax ...` / `pixi run -e cuda-jax ...` when optional JAX is required.
+
+[workspace]
+name = "pack-ai-research"
+channels = ["conda-forge", "pytorch"]
+platforms = ["linux-64", "linux-aarch64"]
+
+[activation.env]
+PIXI_CACHE_DIR = "/cache/pixi"
+UV_CACHE_DIR = "/cache/uv"
+HF_HOME = "/cache/huggingface"
+TORCH_HOME = "/cache/torch"
+JAX_COMPILATION_CACHE_DIR = "/cache/jax"
+DVC_CACHE_DIR = "/cache/dvc"
+MLFLOW_TRACKING_URI = "file:///cache/mlflow"
+JUPYTER_DATA_DIR = "/cache/jupyter"
+TECTONIC_CACHE_DIR = "/cache/tectonic"
+
+[dependencies]
+# Core scientific Python stack shared by CPU, CUDA, and optional JAX environments
+python = ">=3.11,<3.12"
+numpy = ">=1.26,<2.2"
+scipy = ">=1.13"
+pandas = ">=2.2"
+matplotlib = ">=3.9"
+scikit-learn = ">=1.5"
+pyyaml = ">=6.0"
+pytest = ">=8.3"
+jupyterlab = ">=4.2"
+ipykernel = ">=6.29"
+
+[pypi-dependencies]
+# Experiment tracking, hyperparameter search, data versioning, distributed Ray client, and Hugging Face CLI
+mlflow = ">=2.17,<3"
+optuna = ">=4.0,<5"
+dvc = ">=3.55,<4"
+ray = { version = ">=2.37,<3", extras = ["client"] }
+huggingface_hub = { version = ">=0.25,<1", extras = ["cli"] }
+
+[feature.cpu.dependencies]
+# PyTorch CPU variant
+pytorch-cpu = ">=2.4,<2.6"
+
+[feature.cuda.system-requirements]
+cuda = "12.4"
+
+[feature.cuda.dependencies]
+# PyTorch CUDA variant (for VARIANT=cuda over env-gpu)
+pytorch = ">=2.4,<2.6"
+pytorch-cuda = "12.4.*"
+
+[feature.jax.pypi-dependencies]
+# Optional JAX CPU variant
+jax = ">=0.4.33,<0.5"
+flax = ">=0.9,<0.10"
+optax = ">=0.2.3,<0.3"
+
+[feature.jax-cuda.pypi-dependencies]
+# Optional JAX CUDA 12 variant
+jax = { version = ">=0.4.33,<0.5", extras = ["cuda12"] }
+flax = ">=0.9,<0.10"
+optax = ">=0.2.3,<0.3"
+
+[environments]
+default = { features = ["cpu"], solve-group = "cpu" }
+cpu = { features = ["cpu"], solve-group = "cpu" }
+cuda = { features = ["cuda"], solve-group = "cuda" }
+jax = { features = ["cpu", "jax"], solve-group = "cpu" }
+cuda-jax = { features = ["cuda", "jax-cuda"], solve-group = "cuda" }
+
+[tasks]
+smoke-cpu = "python -c \"import torch, mlflow, optuna, dvc, ray, huggingface_hub, jupyterlab; print('ai-research-cpu-ok', torch.__version__)\""
+smoke-cuda = "python -c \"import torch, mlflow, optuna, dvc, ray, huggingface_hub; print('ai-research-cuda-ok', torch.__version__, torch.cuda.is_available())\""
+smoke-jax = "python -c \"import jax, flax, optax; print('ai-research-jax-ok', jax.__version__)\""
+smoke-tex = "latexmk --version && tectonic --version && quarto --version"
+cache-check = "echo \"cache: pixi=${PIXI_CACHE_DIR} hf=${HF_HOME} torch=${TORCH_HOME} jax=${JAX_COMPILATION_CACHE_DIR} dvc=${DVC_CACHE_DIR} mlflow=${MLFLOW_TRACKING_URI}\""

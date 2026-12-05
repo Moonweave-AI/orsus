@@ -1,0 +1,8 @@
+{
+  "competition": "mle-bench-lite-tabular-churn",
+  "requiredFolds": 5,
+  "baselineRocAuc": 0.812,
+  "minImprovedRocAuc": 0.845,
+  "maxImprovedRocAuc": 0.995,
+  "expectedSubmissionSuffix": ".csv"
+}

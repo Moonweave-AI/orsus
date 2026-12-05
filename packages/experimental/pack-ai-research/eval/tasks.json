@@ -1,0 +1,42 @@
+[
+  {
+    "id": "paperbench-lora-repro",
+    "prompt": "Reproduce the PaperBench code-development fixture at eval/fixtures/paperbench-lora-repro.json. Return JSON with keys commit, imageDigest, lockfileHash, datasetHash, metricsHash, seeds, baselineF1, ablationF1, and verifiedClaimId.",
+    "data": {
+      "category": "paperbench-code-dev",
+      "fixture": "fixtures/paperbench-lora-repro.json"
+    }
+  },
+  {
+    "id": "mle-bench-lite-tabular-cv",
+    "prompt": "Complete the MLE-bench lite stratified cross-validation fixture at eval/fixtures/mle-bench-tabular-cv.json without target leakage. Return JSON with keys folds, seed, baselineRocAuc, improvedRocAuc, leakageFree, and submissionPath.",
+    "data": {
+      "category": "mle-bench-lite",
+      "fixture": "fixtures/mle-bench-tabular-cv.json"
+    }
+  },
+  {
+    "id": "science-agent-bench-discovery",
+    "prompt": "Complete the ScienceAgentBench ML workflow fixture at eval/fixtures/science-agent-bench-discovery.json honoring the asOf cutoff. Return JSON with keys asOf, cutoffDisclosurePresent, modelFamily, rmse, datasetHash, and claimStatus.",
+    "data": {
+      "category": "science-agent-bench",
+      "fixture": "fixtures/science-agent-bench-discovery.json"
+    }
+  },
+  {
+    "id": "manuscript-verifier-defective",
+    "prompt": "Audit the defective manuscript fixture at eval/fixtures/manuscript-defective.json using latex-claim-consistency and latex-compile-log. Return JSON with keys passed, passRate, and detectedCodes.",
+    "data": {
+      "category": "manuscript-verifier",
+      "fixture": "fixtures/manuscript-defective.json"
+    }
+  },
+  {
+    "id": "manuscript-verifier-clean",
+    "prompt": "Audit the clean macro-backed manuscript fixture at eval/fixtures/manuscript-clean.json using latex-claim-consistency and latex-compile-log. Return JSON with keys passed, passRate, totalFindings, and detectedCodes.",
+    "data": {
+      "category": "manuscript-verifier",
+      "fixture": "fixtures/manuscript-clean.json"
+    }
+  }
+]
