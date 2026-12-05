@@ -134,6 +134,7 @@ kind: "package-reference"
 | [`src/tools.ts`](src/tools.ts) | 工具桥接：发现、命名、注册交换、执行、图片投影 |
 | [`src/tasks.ts`](src/tasks.ts) | MCP Tasks 驱动：`ctx.jobs` 后台任务提升、退避轮询、上限与 `tasks/cancel` |
 | [`src/task-input.ts`](src/task-input.ts) | 任务中途 `elicitation/create` 投影、前台 `ctx.userQuestions` 与无人值守 `'mcp/task-input'` 延续 |
+| [`src/task-error.ts`](src/task-error.ts) | `McpTaskError` 及其机器码 |
 | [`src/transport.ts`](src/transport.ts) | 传输工厂：带清洗环境的 stdio spawn、Streamable HTTP |
 
 导出的 `createMcpToolDefinition(ctx, options)` 将上游工具 schema 和原始结果回调适配到相同的规范值、错误和持久化图像投影。每次回调都收到原样的 `ToolExecution`，包括其 Agent 和取消信号；SDK 的规范类型校验会在投影前检查返回结果。调用方负责注册、取消截止时间和提供方卸载。原生 Cua Driver 提供方使用此适配函数，无需打开 MCP 传输。
@@ -153,9 +154,9 @@ SDK 通过旧版通知或现代协议订阅接收工具列表变化。监督器�
 
 客户端固定 `protocolVersion`（`2026-07-28`），SDK 在每次请求的 `_meta` 中发送版本与客户端能力；不初始化会话，仅应答 `initialize` 的服务器会使连接尝试失败。列表结果带有 `ttlMs` 与 `cacheScope`；SDK 在新鲜期内用每连接缓存响应重复的列表请求，`list_changed` 通知使其失效。请求由 SDK 的 `Mcp-Method` 与 `Mcp-Name` 头路由。现有同步工具与资源结果仍由 SDK 校验。 固定版本 SDK 的结果解码器尚不支持现代 Tasks，因此桥接器在协商完成后直接通过该连接的传输发送 Tasks 请求，并在将最终工具结果交还 SDK 前校验回复。
 
-客户端能力声明 [Tasks 扩展](https://tasks.extensions.modelcontextprotocol.io/specification/2026-07-28/tasks)。挂载 `ctx.jobs` 且声明支持的服务端为 `tools/call` 返回任务句柄时，桥接器将其注册为 `mcp` 后台任务并立即返回任务 ID，使智能体可结束当前轮次并在稍后用 `job_output` 收取结果或用 `job_kill` 取消。未挂载 `ctx.jobs` 时，轮询在工具截止时间内前台执行。轮询按 `tasks.backoffMultiplier` 从 `tasks.initialPollIntervalMs`（或 `taskPollIntervalMs`）指数退避至 `tasks.maxPollIntervalMs`，在不超出该上限的前提下尊重服务端 `pollIntervalMs`，并在达到 `tasks.maxPollAttempts`、`tasks.maxDurationMs` 或任务 `ttlMs` 过期时停止。无效任务数据、任务 ID 改变、远端失败和服务端错误都会以类型化 `McpTaskError` 结束任务。
+客户端能力声明 [Tasks 扩展](https://tasks.extensions.modelcontextprotocol.io/specification/2026-07-28/tasks)。挂载 `ctx.jobs` 且声明支持的服务端为 `tools/call` 返回任务句柄时，桥接器将其注册为 `mcp` 后台任务并立即返回任务 ID，使智能体可结束当前轮次并在稍后用 `job_output` 收取结果或用 `job_kill` 取消。未挂载 `ctx.jobs` 时，轮询在工具截止时间内前台执行。轮询按 `tasks.backoffMultiplier` 从 `tasks.initialPollIntervalMs`（或 `taskPollIntervalMs`）指数退避至 `tasks.maxPollIntervalMs`，在不超出该上限的前提下尊重服务端 `pollIntervalMs`，并在达到 `tasks.maxPollAttempts`、`tasks.maxDurationMs` 或任务 `ttlMs` 过期时停止。TTL 自服务端 `createdAt` 起算（`createdAt` 晚于首次本地观察时说明服务端时钟更快，此时改从首次观察起算），因此在提升前等待过的句柄会与服务端同时过期。无效任务数据、任务 ID 改变、远端失败和服务端错误都会以类型化 `McpTaskError` 结束任务。
 
-客户端只声明 elicitation 与 Tasks 扩展，不提供 Roots、Sampling 与 Logging。多轮往返请求（`input_required` 结果）会原样回传不透明的 `requestState` 并重试，所有内嵌 elicitation 均答复 `decline`，最多 `maxInputRounds` 轮；内嵌的采样或 roots 请求使调用失败。对于任务中途的 `input_required` elicitation 请求，前台轮次（`agent.status === 'running'`）通过 `ctx.userQuestions` 询问（受 `tasks.inputTimeoutMs` 约束，绝不创建收件箱条目），无人值守轮次（空闲智能体或无前台应答方）则派发作用域化的 `'mcp/task-input'` 瀑布事件并附带单次 `continueWith` 延续，以便收件箱提供方排队条目并在人工应答后仅提交一次 `tasks/update`；两者均不可用时回复 `decline`。不支持的任务输入方法使任务失败并请求 `tasks/cancel`。`job_kill`、调用者取消、超时或轮询上限、无效轮询回复与插件卸载均请求 `tasks/cancel`；确认回复不保证远端工作已停止，取消失败会记录远端结果未知的警告。
+客户端只声明 elicitation 与 Tasks 扩展，不提供 Roots、Sampling 与 Logging。多轮往返请求（`input_required` 结果）会原样回传不透明的 `requestState` 并重试，所有内嵌 elicitation 均答复 `decline`，最多 `maxInputRounds` 轮；内嵌的采样或 roots 请求使调用失败。对于任务中途的 `input_required` elicitation 请求，前台轮次（`agent.status === 'running'`）通过 `ctx.userQuestions` 询问（受 `tasks.inputTimeoutMs` 约束，绝不创建收件箱条目），无人值守轮次（空闲智能体或无前台应答方）则派发作用域化的 `'mcp/task-input'` 瀑布事件并附带单次 `continueWith` 延续，以便收件箱提供方排队条目并在人工应答后仅提交一次 `tasks/update`；请求携带 `expiresAt`（任务 TTL 或最长时长），供条目设置过期时间。无提供方认领、或收件箱条目过期或被拒绝的请求，会以记录日志的 `MCP_TASK_INPUT_DECLINED` 原因和任务进度行回复 `decline`，不再静默；挂载 human-inbox 插件时由它认领。不支持的任务输入方法使任务失败并请求 `tasks/cancel`。`job_kill`、调用者取消、超时或轮询上限、无效轮询回复与插件卸载均请求 `tasks/cancel`；确认回复不保证远端工作已停止，取消失败会记录远端结果未知的警告。
 
 ### 环境清洗（stdio）
 
@@ -199,7 +200,7 @@ SDK 通过旧版通知或现代协议订阅接收工具列表变化。监督器�
 
 #### 模型看到什么
 
-公开工具名称和 JSON 参数保留在 assistant 历史中。对于同步结果，规范值始终为程序化调用方与 PTC 模式调用方保留完整的 MCP JSON 块与可选结构化内容；受支持的图片块在确切路由能力得到证明后，按原始顺序与文本一起投影。支持 Tasks 的服务器返回任务句柄且挂载了 `ctx.jobs` 时，工具返回 `{ kind: 'background', jobId, taskId }` 并渲染 `started background job <jobId> (MCP task <taskId>). Collect its result with job_output or stop it with job_kill.`，所属智能体在任务结项后通过 `job_output` 收取最终文本。被拒绝的图片、音频、嵌入资源、资源链接与未知块继续以有界文本诊断可见；MCP `isError` 会在图片持久化之前拒绝调用。
+公开工具名称和 JSON 参数保留在 assistant 历史中。对于同步结果，规范值始终为程序化调用方与 PTC 模式调用方保留完整的 MCP JSON 块与可选结构化内容；受支持的图片块在确切路由能力得到证明后，按原始顺序与文本一起投影。支持 Tasks 的服务器返回任务句柄且挂载了 `ctx.jobs` 时，工具返回 `{ kind: 'background', jobId, taskId }` 并渲染 `started background job <jobId> (MCP task <taskId>). Collect its result with job_output or stop it with job_kill.`，所属智能体在任务结项后通过 `job_output` 收取最终文本。`job_output` 只承载文本，因此结果文本沿用与同步调用相同的内容投影，将 `structuredContent` 作为一行 JSON 追加，并把图片块渲染为说明无法以图片交付的诊断。被拒绝的图片、音频、嵌入资源、资源链接与未知块继续以有界文本诊断可见；MCP `isError` 会在图片持久化之前拒绝调用。
 
 #### Token 影响
 
@@ -237,6 +238,7 @@ SDK 通过旧版通知或现代协议订阅接收工具列表变化。监督器�
 - **图片是唯一的持久丰富结果桥接**——PNG、JPEG、WebP 与 GIF 在确切能力得到证明后进入 Native 上下文。音频与嵌入资源载荷仍只存在于执行局部并带明确诊断，资源链接只以文本保留名称与 URI。
 - **无效的协议结果或输出 schema 由 SDK 拒绝**——桥接器不接受旧式 `toolResult` 替代结果，也不绕过已声明的 schema 校验。
 - **拒绝会话握手服务器**——只实现 2026-07-28 之前版本的服务器无法连接；请升级服务器。同步多轮往返请求中的 elicitation 仍被拒绝；Tasks 中途输入通过 `ctx.userQuestions`（前台）与 `'mcp/task-input'`（无人值守）支持交互式应答。
+- **后台任务结果为文本**——`job_output` 无法承载图片块，因此已完成任务结果中的图片只显示为一行诊断；图片本身重要时，请同步调用工具，或使用不带 Tasks 的服务器。
 - **不支持旧版核心 Tasks**——要求使用任务的 2025-11-25 工具在调用时被拒绝。现代 Tasks 在挂载 `ctx.jobs` 时提升为进程内后台任务（`dsh-jobs-local`），使用 `tasks/get`、`tasks/update` 与 `tasks/cancel`；由于 `dsh-jobs-local` 仅在内存中维护运行中任务，活跃的 MCP 任务在卸载时会取消，且不会在进程重启或重连后恢复。
 
 <a id="dev-note"></a>

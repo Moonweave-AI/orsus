@@ -37,6 +37,58 @@ export interface SessionMirrorOptions {
   readonly fallbackApprovers: readonly PrincipalId[]
 }
 
+/** Resolves who owns a Session and which humans see its inbox items. */
+export interface SessionRecipients {
+  /**
+   * Find the resident bound to a Session.
+   * @param session - the asking Session.
+   * @returns the bound resident, or undefined for an ordinary Session or when the lookup fails (logged).
+   */
+  readonly owner: (session: Session) => ResidentId | undefined
+  /**
+   * Name the humans an item of a Session goes to.
+   * @param resident - the Session's resident, or undefined for an ordinary Session.
+   * @returns the organization's sole active owner for an ordinary Session; the charter escalation, fallback approvers,
+   * and organization approvers for a resident Session. Empty when none exists.
+   */
+  readonly recipients: (resident: ResidentId | undefined) => PrincipalId[]
+}
+
+/**
+ * Build the owner and recipient lookups shared by the Session mirrors and the MCP task input adapter.
+ * @param ctx - context for Session lookup and logging.
+ * @param residents - resident registry that supplies charter escalation.
+ * @param bindings - exact durable Session ownership.
+ * @param options - fallback approvers.
+ * @returns the lookups.
+ */
+export function sessionRecipients(
+  ctx: Context,
+  residents: Pick<ResidentService, 'get'>,
+  bindings: ResidentBindingService,
+  options: SessionMirrorOptions,
+): SessionRecipients {
+  const getSession = (id: SessionId) => ctx.get('sessions')?.get(id)
+  const owner = (session: Session): ResidentId | undefined => {
+    try {
+      return residentBindingForSession(bindings, session, getSession)?.residentId
+    } catch (error) {
+      ctx.logger.warn(`human-inbox: resident lookup for Session '${session.id}' failed: ${String(error)}`)
+      return undefined
+    }
+  }
+  const recipients = (resident: ResidentId | undefined): PrincipalId[] => {
+    if (resident === undefined) {
+      const principal = sessionOwner(ctx)
+      return principal === undefined ? [] : [principal]
+    }
+    const charter = residents.get(resident)?.charter.escalation ?? []
+    const humans = charter.flatMap(member => member.kind === 'human' ? [member.principal] : [])
+    return [...new Set([...humans, ...options.fallbackApprovers, ...organizationApprovers(ctx)])]
+  }
+  return { owner, recipients }
+}
+
 /**
  * Mirror `approval/request` and `user-questions/request` calls of ordinary Sessions as inbox items. The listeners always
  * delegate with `next()` and return its answer unchanged, so the Session's own card stays the only answerer: one
@@ -61,23 +113,7 @@ export function registerSessionMirrors(
   options: SessionMirrorOptions,
 ): void {
   const getSession = (id: SessionId) => ctx.get('sessions')?.get(id)
-  const owner = (session: Session): ResidentId | undefined => {
-    try {
-      return residentBindingForSession(bindings, session, getSession)?.residentId
-    } catch (error) {
-      ctx.logger.warn(`human-inbox: resident lookup for Session '${session.id}' failed: ${String(error)}`)
-      return undefined
-    }
-  }
-  const recipients = (resident: ResidentId | undefined): PrincipalId[] => {
-    if (resident === undefined) {
-      const principal = sessionOwner(ctx)
-      return principal === undefined ? [] : [principal]
-    }
-    const charter = residents.get(resident)?.charter.escalation ?? []
-    const humans = charter.flatMap(member => member.kind === 'human' ? [member.principal] : [])
-    return [...new Set([...humans, ...options.fallbackApprovers, ...organizationApprovers(ctx)])]
-  }
+  const { owner, recipients } = sessionRecipients(ctx, residents, bindings, options)
   const settle = (what: string, work: Promise<void>): void => {
     work.catch((error: unknown) => { ctx.logger.warn(`human-inbox: settling the mirrored ${what} failed: ${String(error)}`) })
   }

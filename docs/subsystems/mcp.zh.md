@@ -53,7 +53,7 @@ MCP 服务器需要主动配置。在目标 Cordis 作用域中，为每台服�
 <a id="protocol-and-results"></a>
 ## 协议与结果
 
-stdio 和 Streamable HTTP 都使用官方 SDK 的逐请求版本与能力元数据、请求头路由、可缓存的列表结果、多轮往返请求、发现、协议校验和取消机制；不初始化会话。客户端不依赖 Roots、Sampling 或 Logging，并通过客户端标识元数据文档向远程授权服务器表明身份。当声明了 Tasks 扩展的服务器对 `tools/call` 返回任务句柄且挂载了 `ctx.jobs` 时，客户端会将其提升为 `mcp` 后台任务：`tasks/get` 按已校验的指数退避与上限轮询，任务中途的 `elicitation/create` 在前台轮次经 `ctx.userQuestions`、在无人值守轮次经带单次延续的作用域化 `'mcp/task-input'` 瀑布事件提交 `tasks/update`，智能体通过 `job_output` 收取结果，`job_kill` 发送 `tasks/cancel`。工具列表变化通过通知或订阅触发发现。刷新失败时保留上一代工具；连接恢复遵循[客户端生命周期](../../packages/mcp/mcp-client/README.zh.md#use-this-package)。
+stdio 和 Streamable HTTP 都使用官方 SDK 的逐请求版本与能力元数据、请求头路由、可缓存的列表结果、多轮往返请求、发现、协议校验和取消机制；不初始化会话。客户端不依赖 Roots、Sampling 或 Logging，并通过客户端标识元数据文档向远程授权服务器表明身份。当声明了 Tasks 扩展的服务器对 `tools/call` 返回任务句柄且挂载了 `ctx.jobs` 时，客户端会将其提升为 `mcp` 后台任务：`tasks/get` 按已校验的指数退避与上限轮询，任务中途的 `elicitation/create` 在前台轮次经 `ctx.userQuestions`、在无人值守轮次经带单次延续的作用域化 `'mcp/task-input'` 瀑布事件提交 `tasks/update`（[人工收件箱](../../packages/experimental/human-inbox/README.zh.md#mcp-task-input)将其认领为随任务过期的 `question` 条目，无人认领或已过期的请求以记录日志的 `MCP_TASK_INPUT_DECLINED` 原因拒绝），智能体通过 `job_output` 收取结果，`job_kill` 发送 `tasks/cancel`。工具列表变化通过通知或订阅触发发现。刷新失败时保留上一代工具；连接恢复遵循[客户端生命周期](../../packages/mcp/mcp-client/README.zh.md#use-this-package)。
 
 结果适配器为程序化调用方保留规范 MCP JSON，并准备普通工具内容。受支持的图像使用附件系统；不受支持的富内容产生明确的文本诊断。工具注册表仍决定策略失败和结果替换。[工具契约](tools.zh.md) 维护记录和最终呈现规则；[客户端结果参考](../../packages/mcp/mcp-client/README.zh.md#use-this-package) 维护 MCP 特有的投影细节。
 

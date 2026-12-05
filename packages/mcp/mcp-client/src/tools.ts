@@ -72,6 +72,9 @@ const IMAGE_MEDIA_TYPES: readonly ImageMediaType[] = [
   'image/gif',
 ]
 
+/** Image diagnostic reason for results delivered through `job_output`, which carries text only. */
+const JOB_IMAGE_REASON = 'background job results are delivered as text'
+
 /** Canonical RFC 4648 base64, excluding whitespace and URL-safe aliases. */
 const CANONICAL_BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
 
@@ -256,8 +259,46 @@ function isBackgroundMcpResult(value: JsonValue): value is McpBackgroundResult &
     && typeof value.taskId === 'string'
 }
 
+/** A validated MCP `CallToolResult` reduced to the fields both result paths use. */
+type ReadCallToolResult =
+  | { readonly kind: 'invalid'; readonly message: string }
+  | {
+    readonly kind: 'result'
+    readonly content: JsonValue[]
+    readonly structuredContent: JsonValue | undefined
+    readonly isError: boolean
+  }
+
+/**
+ * Validate one raw `CallToolResult` against the MCP specification. Both the
+ * synchronous executor and the background task renderer read results through
+ * this function so they accept and reject the same replies.
+ * @param rawName - upstream MCP tool name used in the invalid-result message.
+ * @param rawResult - untrusted result object from `tools/call` or `tasks/get`.
+ * @returns the validated content fields, or the invalid-result message.
+ */
+function readCallToolResult(rawName: string, rawResult: unknown): ReadCallToolResult {
+  const parsed = specTypeSchemas.CallToolResult['~standard'].validate(rawResult)
+  if (parsed.issues !== undefined) {
+    return {
+      kind: 'invalid',
+      message: `Tool "${rawName}" returned an invalid MCP result: ${parsed.issues.map(issue => issue.message).join('; ')}`,
+    }
+  }
+  const result = parsed.value
+  return {
+    kind: 'result',
+    content: result.content as unknown as JsonValue[],
+    structuredContent: result.structuredContent as JsonValue | undefined,
+    isError: result.isError === true,
+  }
+}
+
 /**
  * Validate and render a completed background MCP task result into model text.
+ * `job_output` carries text only, so an image block renders as an explicit
+ * diagnostic naming that limit, and `structuredContent` follows the content
+ * text as a JSON block so declared structured data is not dropped.
  * @param rawName - upstream MCP tool name used for empty-content diagnostics.
  * @param rawResult - raw `CallToolResult` object returned by `tasks/get`.
  * @returns rendered text on success, or a failure detail for invalid / `isError` replies.
@@ -266,18 +307,12 @@ export function renderTaskToolResult(
   rawName: string,
   rawResult: unknown,
 ): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly detail: string } {
-  const parsed = specTypeSchemas.CallToolResult['~standard'].validate(rawResult)
-  if (parsed.issues !== undefined) {
-    return {
-      ok: false,
-      detail: `Tool "${rawName}" returned an invalid MCP result: ${parsed.issues.map(issue => issue.message).join('; ')}`,
-    }
-  }
-  const result = parsed.value
-  const content = result.content as JsonValue[]
-  const text = extractText(content, rawName)
-  if (result.isError === true) return { ok: false, detail: text }
-  return { ok: true, text }
+  const result = readCallToolResult(rawName, rawResult)
+  if (result.kind === 'invalid') return { ok: false, detail: result.message }
+  const text = extractText(result.content, rawName, JOB_IMAGE_REASON)
+  if (result.isError) return { ok: false, detail: text }
+  if (result.structuredContent === undefined) return { ok: true, text }
+  return { ok: true, text: `${text}\nstructuredContent: ${JSON.stringify(result.structuredContent)}` }
 }
 
 /**
@@ -381,25 +416,19 @@ function createExecutor(
     } else {
       rawResult = await options.call(argsObj, exec)
     }
-    const parsed = specTypeSchemas.CallToolResult['~standard'].validate(rawResult)
-    if (parsed.issues !== undefined) {
-      throw new Error(`Tool "${rawName}" returned an invalid MCP result: ${parsed.issues.map(issue => issue.message).join('; ')}`)
-    }
-    const result = parsed.value
-
-    const content = result.content as unknown as JsonValue[]
+    const result = readCallToolResult(rawName, rawResult)
+    if (result.kind === 'invalid') throw new Error(result.message)
+    const { content } = result
     const text = extractText(content, rawName)
 
     // MCP isError → throw so ToolRuntime produces an isError result for the model.
-    if (result.isError === true) {
+    if (result.isError) {
       throw new Error(text)
     }
 
     const value: McpResult = {
       content,
-      ...result.structuredContent !== undefined
-        ? { structuredContent: result.structuredContent as JsonValue }
-        : {},
+      ...result.structuredContent !== undefined ? { structuredContent: result.structuredContent } : {},
     }
     if (containsImage(content)) {
       const fallback: ContentBlock[] = [{ type: 'text', text: extractText(content, rawName) }]
@@ -540,13 +569,17 @@ async function prepareImageProjection(
  * Extract text from an MCP content array into a single string.
  * - text blocks: join with '\n'
  * - image/audio/resource blocks: replaced with a placeholder
+ * `imageReason` names why an image block is not model-visible in this projection.
  *
  * Policy-owned canonical-value replacements may omit fields required on the MCP wire.
  */
-function extractText(mcpContent: JsonValue[], toolName: string): string {
-  const content = projectContent(mcpContent, toolName)
-  // The default image projector below also returns text, so this local call
-  // cannot produce a core image block.
+function extractText(
+  mcpContent: JsonValue[],
+  toolName: string,
+  imageReason = 'this result was not admitted to durable model context',
+): string {
+  const content = projectContent(mcpContent, toolName, block => ({ type: 'text', text: imageDiagnostic(block, imageReason) }))
+  // The image projector above returns text, so this call cannot produce a core image block.
   return content.map(block => (block as Extract<ContentBlock, { type: 'text' }>).text).join('\n')
 }
 
@@ -558,10 +591,7 @@ function extractText(mcpContent: JsonValue[], toolName: string): string {
 function projectContent(
   mcpContent: JsonValue[],
   toolName: string,
-  image: (block: McpContentBlock, index: number) => ContentBlock = block => ({
-    type: 'text',
-    text: imageDiagnostic(block, 'this result was not admitted to durable model context'),
-  }),
+  image: (block: McpContentBlock, index: number) => ContentBlock,
 ): ContentBlock[] {
   const projected: ContentBlock[] = []
   const text: string[] = []

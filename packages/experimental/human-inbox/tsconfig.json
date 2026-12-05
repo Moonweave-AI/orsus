@@ -51,6 +51,9 @@
       "path": "../../interaction/user-questions"
     },
     {
+      "path": "../../mcp/mcp-client"
+    },
+    {
       "path": "../../sandbox/sandbox-policy"
     }
   ]
