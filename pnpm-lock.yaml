@@ -11326,6 +11326,12 @@ importers:
       '@moonweaveai/dsh-experimental-evidence':
         specifier: workspace:*
         version: link:../evidence
+      '@moonweaveai/dsh-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
+      '@moonweaveai/dsh-system-prompt':
+        specifier: workspace:*
+        version: link:../../core/system-prompt
       '@moonweaveai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools

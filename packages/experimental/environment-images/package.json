@@ -42,6 +42,8 @@
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
     "@moonweaveai/dsh-experimental-environment": "workspace:*",
     "@moonweaveai/dsh-experimental-evidence": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-system-prompt": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"

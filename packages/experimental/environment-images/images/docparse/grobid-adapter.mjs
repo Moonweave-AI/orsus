@@ -329,8 +329,8 @@ export async function startGrobid(options) {
     `-Ddw.server.applicationConnectors[0].bindHost=127.0.0.1`,
     `-Ddw.server.adminConnectors[0].port=${options.adminPort}`,
     `-Ddw.server.adminConnectors[0].bindHost=127.0.0.1`,
-    `-Ddw.grobid.temp=${options.tempDir}`,
   ]
+  // GROBID writes uploads under grobid-home/tmp, which the layer links to this directory so the root file system can stay read-only.
   await mkdir(options.tempDir, { recursive: true })
   const child = spawn(join(options.home, 'grobid-service/bin/grobid-service'), [], {
     cwd: options.home,

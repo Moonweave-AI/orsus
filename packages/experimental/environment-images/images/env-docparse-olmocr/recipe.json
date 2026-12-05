@@ -14,7 +14,8 @@
     { "name": "docparse-server-syntax", "argv": ["node", "--check", "/opt/cantilune/docparse/docparse-mcp-server.mjs"] },
     { "name": "docparse-server-discover", "argv": ["sh", "-c", "printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\"}' | node /opt/cantilune/docparse/docparse-mcp-server.mjs --config /opt/cantilune/docparse/docparse.json | grep -q '\"name\":\"docparse\"'"] },
     { "name": "olmocr-import", "argv": ["/opt/docparse/venv/bin/python", "-c", "import olmocr"] },
-    { "name": "olmocr-model", "argv": ["sh", "-c", "test -s /opt/docparse/models/olmocr/config.json"] }
+    { "name": "olmocr-model", "argv": ["sh", "-c", "test -s /opt/docparse/models/olmocr/config.json"] },
+    { "name": "olmocr-offline", "argv": ["sh", "-c", "test \"$HF_HUB_OFFLINE\" = 1"] }
   ],
   "lazyServices": []
 }

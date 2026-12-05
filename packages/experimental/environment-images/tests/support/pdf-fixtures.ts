@@ -124,7 +124,7 @@ function rasterize(): { readonly width: number; readonly height: number; readonl
   const width = (SCANNED_TEXT.length + 2) * advance
   const height = 9 * SCALE
   const pixels = Buffer.alloc(width * height, 255)
-  for (const [index, char] of [...SCANNED_TEXT].entries()) {
+  for (const [index, char] of SCANNED_TEXT.split('').entries()) {
     const glyph = GLYPHS[char]
     if (glyph === undefined) throw new Error(`no glyph for ${char}`)
     glyph.forEach((bits, row) => {

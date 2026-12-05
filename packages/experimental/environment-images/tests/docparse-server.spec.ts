@@ -484,7 +484,7 @@ describe('process entry', () => {
       let stdout = ''
       child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
       child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString() })
-      child.on('close', code => done({ code, stderr, stdout }))
+      child.on('close', (code) => { done({ code, stderr, stdout }) })
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'server/discover' })}\n`)
       child.stdin.end()
     })
