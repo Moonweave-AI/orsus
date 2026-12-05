@@ -30,6 +30,16 @@ describe('pack-life config', () => {
     [{ clickToolPatterns: [] }, 'clickToolPatterns'],
     [{ controlArguments: [] }, 'controlArguments'],
     [{ oneClickMerchants: ['not a host'] }, 'oneClickMerchants'],
+    [{ trialDays: 0 }, 'trialDays'],
+    [{ trialSpendCapUsd: 0 }, 'trialSpendCapUsd'],
+    [{ trialDailyBudgetUsd: -1 }, 'trialDailyBudgetUsd'],
+    [{ trialMinUsefulRate: -0.1 }, 'trialMinUsefulRate'],
+    [{ trialMinUsefulRate: 1.2 }, 'trialMinUsefulRate'],
+    [{ trialDailyInterruptions: -1 }, 'trialDailyInterruptions'],
+    [{ trialSeed: -1 }, 'trialSeed'],
+    [{ trialDigestTimes: [] }, 'trialDigestTimes'],
+    [{ trialDigestTimes: ['25:00'] }, 'trialDigestTimes'],
+    [{ trialDigestTimes: ['08:00', '08:00'] }, 'trialDigestTimes'],
   ])('rejects %j', (input, key) => {
     expect(() => resolved(input)).toThrow(expect.objectContaining({ code: 'PACK_LIFE_CONFIG', message: expect.stringContaining(key) as string }))
   })

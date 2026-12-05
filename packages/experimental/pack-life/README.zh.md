@@ -1,5 +1,5 @@
 ---
-description: "领域包 life：带有对账单和收据解析器与心跳检查的账单与订阅账本、停在购物车的商务暂存，以及向所有者的结账交接。"
+description: "领域包 life：四个生活角色模板、九个生活职责模板、14 天模拟试运行框架、带有解析器与心跳检查的账单与订阅账本、停在购物车的商务暂存，以及向所有者的结账交接。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-领域包 life。该插件在常驻智能体所在的空间中维护“账单与订阅”数据库，用收据、发票和对账单填充它，并通过心跳报告续费、涨价、重复扣款、即将转为付费的试用和到期日。它还让执行购物的智能体停留在商店的购物车一侧：点击完成购买或具有约束力的确认的控件会在工具管线中被拒绝，`commerce_checkout` 把购物车交给所有者。该包从不转移资金。适用于关注家庭账单、并为所有者准备购买或取消以便其自行完成的常驻智能体。
+领域包 life。该插件通过 `ctx.packLife` 提供四个经校验的生活角色模板（`chief-of-staff`、`research-scout`、`finance-clerk`、`home-travel-ops`）、九个经校验的生活职责模板、常驻智能体角色头衔注册，以及在 D1 支出上限下运行的确定性 14 天模拟试运行器。它还通过 `ctx.billsLedger` 在常驻智能体所在的空间中维护“账单与订阅”数据库，用收据、发票和对账单填充它，并通过心跳报告续费、涨价、重复扣款、即将转为付费的试用和到期日。借助 `ctx.commerceGuard` 和 `commerce_checkout`，执行购物或取消的智能体停留在商店的购物车一侧：点击完成购买或具有约束力的确认的控件会在工具管线中被拒绝，由所有者在接管视图中完成交接。该包从不转移资金。适用于处理每日简报、邮件与会议流程、阅读摘要、家庭账单以及暂存购物或取消任务的常驻智能体。
 
 ## 目录
 
@@ -33,6 +33,8 @@ kind: "package-reference"
 
 | 能力 | 位置 | 状态 |
 |---|---|---|
+| 生活模板目录 `ctx.packLife` | `src/templates/` | 四个角色模板（`chief-of-staff`、`research-scout`、`finance-clerk`、`home-travel-ops`）、九个职责模板（`morning-brief`、`evening-wrap-up`、`inbox-triage`、`meeting-prep`、`travel-price-watch`、`bill-subscription-review`、`commitment-follow-up`、`weekly-planning`、`reading-digest`）、严格校验器、`DutySpec` 与 `CharterDraft` 构建器以及常驻智能体角色头衔解析 |
+| 14 天模拟试运行 | `src/trial/` | 确定性假时钟运行器与报告格式化器，在 `trialSpendCapUsd` 下演练角色、职责、心跳窗口、干预策略、账单账本检查与商务拒绝 |
 | 账本服务 `ctx.billsLedger` | `src/ledger/` | 银行和信用卡 CSV、支付宝和微信支付导出、对账单文本、收据和发票文本；PDF 需要已注册的文本提取器 |
 | 心跳检查 | `src/ledger/checks.ts` | `check` 议程上的续费、涨价、重复扣款、即将转为付费的试用、到期日 |
 | 商务守卫 `ctx.commerceGuard` | `src/commerce/guard.ts` | 工具管线中的 `purchase-confirm` 拒绝与停在购物车 |
@@ -45,7 +47,7 @@ kind: "package-reference"
 
 ### 配置
 
-`Config` 字段可更改数据库标题、默认币种和时区、导入限制、五项检查的窗口、点击工具模式、描述控件的参数名、额外的最终购买模式、一键购买商家主机，以及一次交接最多列出的购物车行数。每个字段在加载时验证；错误值会让插件在注册任何内容之前以 `PACK_LIFE_CONFIG` 停止。[生成的配置目录](../../../docs/config-catalog.zh.md)列出这些字段和默认值。
+`Config` 字段可更改数据库标题、默认币种和时区、导入限制、五项检查的窗口、点击工具模式、描述控件的参数名、额外的最终购买模式、一键购买商家主机、一次交接最多列出的购物车行数，以及模拟试运行参数（`trialDays`、`trialSpendCapUsd`、`trialDailyBudgetUsd`、`trialMinUsefulRate`、`trialDailyInterruptions`、`trialDigestTimes`、`trialSeed`）。每个字段在加载时验证；错误值会让插件在注册任何内容之前以 `PACK_LIFE_CONFIG` 停止。[生成的配置目录](../../../docs/config-catalog.zh.md)列出这些字段和默认值。
 
 ### 最新评测结果
 
@@ -60,6 +62,8 @@ kind: "package-reference"
 账本每笔支出存储一个数据库行。行 id 是日期、商家、金额、币种和出现次数计数的哈希，因此导入是幂等的。金额为整数最小单位。解析器是文本的纯函数；`SpaceLedgerStore` 是唯一接触空间的代码，通过 `createDoc`、`saveDbViews`、`importDbCsv` 和 `updateDbRow` 进行，并串行化其写入。检查读取这些行并返回发现，发现的键包含其所涉及的日期，因此心跳议程和 `ledger_review` 共用一份列表，已确认的发现在日期变化之前保持安静。议程项携带引用 `ledger:<entry>:<key>`。
 
 商务守卫注册在 `tools/pre-execute` 上，根据标签文本（经 NFKC 规范化，因此全角字母和零宽字符无法隐藏短语）、页面路径和表单动作对点击分类。浏览器提供者注册的探针从实时页面读取相同的事实。不存在已存储银行卡的保证来自浏览器配置文件策略；当该策略不再禁用银行卡和地址的自动填充以及支付方式查询时，插件拒绝加载。[账单账本与商务暂存](../../../docs/subsystems/life.zh.md)描述了这些行为。
+
+`ctx.packLife` 暴露四个内置角色模板、九个内置职责模板、带注销函数的动态注册以及 `buildDutySpec` / `buildCharterDraft` 构建器。`validateRoleTemplate`、`validateDutyTemplate` 与 `validateTemplateCatalog` 会以 `PACK_LIFE_INVALID_TEMPLATE` 拒绝无效的心跳窗口、格式错误的触发器、重叠的动作策略、缺失资金转移类 `never` 类别（`trade`、`payment`、`transfer`、`purchase-confirm`）、缺少 `external-send` 审批的 `inbox-triage` 职责、未连接 `billsLedger` 的 `bill-subscription-review` 职责，以及超出账本与暂存范围的 `finance-clerk` 模板。挂载该插件还会在 `ctx.residents` 上注册角色头衔来源，使基于生活角色模板的常驻智能体身份渲染其规范头衔。`runLifeTrial` 在确定性假时钟上运行涵盖模板、账本检查、干预成本与反馈阈值及商务守卫的模拟，`formatTrialReport` 输出经快照验证的摘要。
 
 `eval/manifest.json` 声明套件 id、版本、镜像、setup 脚本、预设、任务文件、阈值和单个任务的成本上限。`src/suite.ts` 用 `loadPackSuite` 加载它，并按答案完全匹配评分。
 
@@ -129,6 +133,7 @@ kind: "package-reference"
 - **重复检测找出同一商家被扣款两次。** 它找不到两个做同一件事的服务。
 - **导入接收文本。** 仓库中没有返回 PDF 文本的服务，因此该包没有 PDF 读取器。拥有该服务的 Host 用 `registerDocumentText` 注册它；否则由模型用自己的工具读取 PDF，并把文本作为 `statement-text` 传给 `ledger_import`。
 - **退款和收入会被跳过。** 只有支出进入账本，因此退款不会抵消它所冲销的扣款。
+- **14 天试运行器为无密钥模拟运行。** `runLifeTrial` 在确定性假时钟上演练模板、心跳窗口、干预策略、账单账本检查和商务守卫，不发起真实 LLM 调用；真实 API 试运行支出仍受所有者 D1 上限约束。
 - **脚手架中仍有占位内容。** 补丁、镜像、`pixi` 清单和评测任务是占位；在镜像构建之前，`eval/manifest.json` 引用 `cantilune/pack-life`，其摘要为全零。
 - **没有 `pixi.lock`。** 添加依赖后运行 `pixi lock`。
 

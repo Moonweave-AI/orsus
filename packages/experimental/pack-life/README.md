@@ -1,5 +1,5 @@
 ---
-description: "Domain pack life: a Bills and Subscriptions ledger with statement and receipt parsers and heartbeat checks, commerce staging that stops at the cart, and a checkout handoff to the owner."
+description: "Domain pack life: four life role templates, nine life duty templates, a 14-day simulated trial harness, a Bills and Subscriptions ledger with parsers and heartbeat checks, commerce staging that stops at the cart, and a checkout handoff to the owner."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Domain pack life. The plugin keeps a Bills and Subscriptions database in a resident's Space, fills it from receipts, invoices, and statements, and reports renewals, price increases, duplicates, converting trials, and due dates through the heartbeat. It also keeps a shopping agent on the cart side of a shop: a click on a control that completes a purchase or a binding confirmation is refused in the tool pipeline, and `commerce_checkout` hands the cart to the owner. The pack never moves money. Choose it for a resident that watches household bills and prepares purchases or cancellations for the owner to finish.
+Domain pack life. The plugin provides `ctx.packLife` with four validated life role templates (`chief-of-staff`, `research-scout`, `finance-clerk`, `home-travel-ops`), nine validated life duty templates, resident role-title registration, and a deterministic 14-day simulated trial runner under the D1 spend cap. It also keeps a Bills and Subscriptions database in a resident's Space via `ctx.billsLedger`, fills it from receipts, invoices, and statements, and reports renewals, price increases, duplicates, converting trials, and due dates through the heartbeat. Through `ctx.commerceGuard` and `commerce_checkout`, a shopping or cancellation agent stops on the cart side of a shop: any click on a control that completes a purchase or binding confirmation is refused in the tool pipeline, and the owner completes the handoff in takeover. The pack never moves money. Choose it for residents that handle daily briefings, mail and meeting workflows, reading digests, household bills, and staged shopping or cancellations.
 
 ## Table of Contents
 
@@ -33,6 +33,8 @@ Choose this pack for a resident that tracks bills and subscriptions and prepares
 
 | Capability | Where | Status |
 |---|---|---|
+| Life template catalog `ctx.packLife` | `src/templates/` | four role templates (`chief-of-staff`, `research-scout`, `finance-clerk`, `home-travel-ops`), nine duty templates (`morning-brief`, `evening-wrap-up`, `inbox-triage`, `meeting-prep`, `travel-price-watch`, `bill-subscription-review`, `commitment-follow-up`, `weekly-planning`, `reading-digest`), loud validators, `DutySpec` and `CharterDraft` builders, and resident role-title resolution |
+| 14-day simulated trial | `src/trial/` | deterministic fake-clock runner and report formatter exercising roles, duties, heartbeat windows, intervention policy, bills ledger checks, and commerce refusal under `trialSpendCapUsd` |
 | Ledger service `ctx.billsLedger` | `src/ledger/` | bank and card CSV, Alipay and WeChat Pay exports, statement text, receipt and invoice text; a PDF needs a registered text extractor |
 | Heartbeat checks | `src/ledger/checks.ts` | renewals, price increases, duplicates, converting trials, due dates on the `check` agenda |
 | Commerce guard `ctx.commerceGuard` | `src/commerce/guard.ts` | `purchase-confirm` refusal and stop-at-cart in the tool pipeline |
@@ -45,7 +47,7 @@ Choose this pack for a resident that tracks bills and subscriptions and prepares
 
 ### Configuration
 
-`Config` fields change the database title, the default currency and time zone, the import limits, the five check windows, the click tool patterns, the argument names that describe a control, extra final-purchase patterns, one-click merchant hosts, and the largest cart a handoff lists. Each field is validated at load; a bad value stops the plugin with `PACK_LIFE_CONFIG` before anything registers. The [generated configuration catalog](../../../docs/config-catalog.md) lists the fields and defaults.
+`Config` fields change the database title, the default currency and time zone, the import limits, the five check windows, the click tool patterns, the argument names that describe a control, extra final-purchase patterns, one-click merchant hosts, the largest cart a handoff lists, and the simulated trial settings (`trialDays`, `trialSpendCapUsd`, `trialDailyBudgetUsd`, `trialMinUsefulRate`, `trialDailyInterruptions`, `trialDigestTimes`, `trialSeed`). Each field is validated at load; a bad value stops the plugin with `PACK_LIFE_CONFIG` before anything registers. The [generated configuration catalog](../../../docs/config-catalog.md) lists the fields and defaults.
 
 ### Latest evaluation results
 
@@ -60,6 +62,8 @@ None recorded; the evaluation holds one placeholder task.
 The ledger stores one database row per charge. A row id is a hash of the date, merchant, amount, currency, and an occurrence counter, so an import is idempotent. Amounts are integer minor units. The parsers are pure functions of text; `SpaceLedgerStore` is the only code that touches the Space, through `createDoc`, `saveDbViews`, `importDbCsv`, and `updateDbRow`, and it serializes its writes. The checks read the rows and return findings whose keys include the date they are about, so the heartbeat agenda and `ledger_review` share one list and an acknowledged finding stays quiet until its date changes. The agenda items carry the reference `ledger:<entry>:<key>`.
 
 The commerce guard registers on `tools/pre-execute` and classifies a click by its label text (normalized with NFKC so full-width letters and zero-width characters do not hide a phrase), the page path, and the form action. A probe that a browser provider registers reads the same facts from the live page. The guarantee that no stored card exists comes from the browser profile policy; the plugin refuses to load when that policy stops disabling autofill of cards and addresses and the payment method query. [Bills ledger and commerce staging](../../../docs/subsystems/life.md) describes the behavior.
+
+`ctx.packLife` exposes the four built-in role templates, nine built-in duty templates, dynamic registration with disposers, and `buildDutySpec` / `buildCharterDraft` builders. `validateRoleTemplate`, `validateDutyTemplate`, and `validateTemplateCatalog` reject invalid heartbeat windows, malformed triggers, overlapping action policies, missing money-movement `never` classes (`trade`, `payment`, `transfer`, `purchase-confirm`), `inbox-triage` duties lacking `external-send` approval, `bill-subscription-review` duties detached from `billsLedger`, and `finance-clerk` templates that widen beyond ledger and staging with `PACK_LIFE_INVALID_TEMPLATE`. Mounting the plugin also registers a role-title source on `ctx.residents` so resident identities backed by a life role template render its canonical title. `runLifeTrial` runs a deterministic fake-clock simulation over the templates, ledger checks, intervention cost and feedback thresholds, and commerce guard, and `formatTrialReport` emits the snapshot-verified summary.
 
 `eval/manifest.json` declares the suite id, version, image, setup script, preset, tasks file, thresholds, and the upper-bound cost of one task. `src/suite.ts` loads it with `loadPackSuite` and grades by exact answer.
 
@@ -129,6 +133,7 @@ The skill list entry changes the skill listing once when the plugin loads. A loa
 - **Duplicate detection finds one merchant charged twice.** It does not find two services that do the same thing.
 - **Imports take text.** The repository has no service that returns the text of a PDF, so the pack has no PDF reader. A Host that has one registers it with `registerDocumentText`; otherwise the model reads the PDF with its own tools and passes the text to `ledger_import` as `statement-text`.
 - **Refunds and income are skipped.** Only charges enter the ledger, so a refund does not offset the charge it reverses.
+- **The 14-day trial runner is keyless and simulated.** `runLifeTrial` exercises the templates, heartbeat windows, intervention policy, bills ledger checks, and commerce guard on a deterministic fake clock with no live LLM calls; real-API trial spend remains gated by owner D1 caps.
 - **Placeholders remain in the scaffold.** The patch, image, `pixi` manifest, and evaluation task are placeholders, and `eval/manifest.json` names `cantilune/pack-life` with an all-zero digest until the image is built.
 - **No `pixi.lock`.** Run `pixi lock` after adding dependencies.
 

@@ -11,7 +11,7 @@ import ToolRuntime, { type ToolDefinition, type ToolExecutionResult } from '@moo
 import type { AutonomyService, ToolClassifier } from '@moonweaveai/dsh-experimental-autonomy'
 import type { AgendaProvider } from '@moonweaveai/dsh-experimental-duty'
 import type { HeartbeatService } from '@moonweaveai/dsh-experimental-heartbeat'
-import type { ResidentBindingService, ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import type { ResidentBindingService, ResidentRoleTitleSource, ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type SpaceRegistry from '@moonweaveai/dsh-space'
 import type { WorkspaceDomainService } from '@moonweaveai/dsh-experimental-workspace-domain'
@@ -30,6 +30,8 @@ export interface Host {
   readonly agendas: Map<string, AgendaProvider>
   /** Skills registered on the skill double. */
   readonly skills: SkillRegistration[]
+  /** Role title sources registered on the resident double. */
+  readonly roleTitleSources: ResidentRoleTitleSource[]
   /** Names of the fake page tools that actually ran. */
   readonly clicks: string[]
   /** Text of every approval request raised. */
@@ -50,6 +52,8 @@ export interface HostOptions {
   readonly human?: boolean
   /** Give the bound resident no Space on its persona page. */
   readonly noPersonaSpace?: boolean
+  /** Optional charter role assigned to the bound resident. */
+  readonly residentRole?: { readonly title: string; readonly roleId?: string }
 }
 
 /**
@@ -72,8 +76,23 @@ export async function boot(options: HostOptions = {}): Promise<Host> {
     getSessionWorkSet: () => undefined,
   }
   ctx.provide('spaceRegistry', registry as SpaceRegistry)
-  const residents: Pick<ResidentService, 'get'> = {
-    get: () => options.noPersonaSpace === true ? undefined : ({ charter: { personaPage: { spaceId: 'space-1', pageId: 'p' } } } as ReturnType<ResidentService['get']>),
+  const roleTitleSources: ResidentRoleTitleSource[] = []
+  const residents: Pick<ResidentService, 'get' | 'registerRoleTitles'> = {
+    get: () => options.noPersonaSpace === true
+      ? undefined
+      : ({
+        charter: {
+          personaPage: { spaceId: 'space-1', pageId: 'p' },
+          ...options.residentRole === undefined ? {} : { role: options.residentRole },
+        },
+      } as ReturnType<ResidentService['get']>),
+    registerRoleTitles: (source) => {
+      roleTitleSources.push(source)
+      return () => {
+        const idx = roleTitleSources.indexOf(source)
+        if (idx >= 0) roleTitleSources.splice(idx, 1)
+      }
+    },
   }
   ctx.provide('residents', residents as ResidentService)
   ctx.provide('workspaceDomain', workspace.port as WorkspaceDomainService)
@@ -122,7 +141,7 @@ export async function boot(options: HostOptions = {}): Promise<Host> {
   const agent: Pick<Agent, 'id' | 'session'> = { id: session.id, session }
   let n = 0
   return {
-    ctx, workspace, agent: agent as Agent, classifiers, agendas, skills, clicks, approvals,
+    ctx, workspace, agent: agent as Agent, classifiers, agendas, skills, roleTitleSources, clicks, approvals,
     run: (name, args = {}, who = agent as Agent | null) => ctx.tools.execute({
       signal: new AbortController().signal, callId: ToolCallId(`c${String(++n)}`), name, arguments: args, ...who === null ? {} : { agent: who },
     }),

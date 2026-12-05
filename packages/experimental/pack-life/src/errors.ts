@@ -6,6 +6,7 @@
 /** Stable codes of {@link PackLifeError}. */
 export type PackLifeErrorCode =
   | 'PACK_LIFE_CONFIG'
+  | 'PACK_LIFE_INVALID_TEMPLATE'
   | 'LEDGER_INVALID_INPUT'
   | 'LEDGER_UNSUPPORTED_FORMAT'
   | 'LEDGER_NO_DOCUMENT_PARSER'
@@ -16,7 +17,7 @@ export type PackLifeErrorCode =
   | 'COMMERCE_INVALID_CHECKOUT'
   | 'COMMERCE_PAYMENT_POLICY'
 
-/** A failure of the ledger, the commerce guard, or the pack configuration. */
+/** A failure of the ledger, the commerce guard, life templates, or the pack configuration. */
 export class PackLifeError extends Error {
   /**
    * @param message - complete text; it never contains credentials or Host paths.
