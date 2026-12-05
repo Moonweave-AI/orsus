@@ -1,0 +1,18 @@
+# Toolchain of the algorithms pack. Run `pixi lock` after changing dependencies and commit pixi.lock; the lock is
+# resolved over the shared /cache volume (PIXI_CACHE_DIR=/cache/pixi).
+[workspace]
+name = "pack-algorithms"
+channels = ["conda-forge"]
+platforms = ["linux-64", "linux-aarch64"]
+
+[dependencies]
+python = ">=3.12,<3.13"
+numpy = ">=2.1,<3"
+scipy = ">=1.14,<2"
+matplotlib = ">=3.9,<4"
+z3-solver = ">=4.13,<5"
+highspy = ">=1.9,<2"
+pyscipopt = ">=5.2,<6"
+
+[pypi-dependencies]
+ortools = ">=9.11,<10"

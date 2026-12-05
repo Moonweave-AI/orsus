@@ -1,0 +1,29 @@
+# Profile overlay of the algorithms pack: mounts verify, evolve (configured for perf stat instruction counts
+# and cgroup/time peak RSS), render (for complexity plots), and the pack-algorithms service and skills.
+- insert:
+    - id: pack-algorithms-verify
+      name: '@moonweaveai/dsh-experimental-verify'
+    - id: pack-algorithms-evolve
+      name: '@moonweaveai/dsh-experimental-evolve'
+      config:
+        measure:
+          perfCommand:
+            - perf
+            - stat
+            - -x,
+            - -e
+            - instructions
+          cgroupMemoryPeakPath: /sys/fs/cgroup/memory.peak
+          timeCommand:
+            - /usr/bin/time
+            - -v
+          repetitions: 3
+          instructionToleranceRatio: 0.02
+          rssToleranceRatio: 0.05
+          instructionWeight: 1
+          rssWeight: 0.25
+          wallClockWeight: 0
+    - id: pack-algorithms-render
+      name: '@moonweaveai/dsh-experimental-render'
+    - id: pack-algorithms
+      name: '@moonweaveai/dsh-experimental-pack-algorithms'

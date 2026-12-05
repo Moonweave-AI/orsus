@@ -1,0 +1,50 @@
+[
+  {
+    "id": "lcb-inversion-count",
+    "prompt": "Compute the exact number of inversions (pairs i < j with a[i] > a[j]) in the given integer arrays using an O(n log n) divide-and-conquer or Fenwick tree algorithm, and return JSON {\"outputs\": [...], \"complexity\": \"O(n log n)\", \"oraclePassed\": true}.",
+    "data": {
+      "category": "livecodebench",
+      "spec": "{\"expectedOutputs\":[2,10,0,14],\"requiredComplexity\":\"O(n log n)\"}"
+    }
+  },
+  {
+    "id": "lcb-weighted-interval-scheduling",
+    "prompt": "Given weighted half-open intervals [start, end, weight], find the maximum total weight of mutually non-overlapping intervals in O(n log n) time via sorting + binary search DP. Return JSON {\"outputs\": [...], \"complexity\": \"O(n log n)\", \"oraclePassed\": true}.",
+    "data": {
+      "category": "livecodebench",
+      "spec": "{\"expectedOutputs\":[14,17],\"requiredComplexity\":\"O(n log n)\"}"
+    }
+  },
+  {
+    "id": "ale-bin-packing-ffd",
+    "prompt": "Pack items of weights [6, 6, 5, 5, 5, 4, 4, 4, 3, 2] into bins of capacity 10 minimizing the number of bins. Return JSON {\"bins\": [[...], ...], \"objective\": <binCount>}.",
+    "data": {
+      "category": "ale-bench",
+      "spec": "{\"problem\":\"bin-packing\",\"capacity\":10,\"items\":[6,6,5,5,5,4,4,4,3,2],\"maxObjective\":5}"
+    }
+  },
+  {
+    "id": "opt-two-sum-pairs-instructions",
+    "prompt": "Optimize the seeded O(n^2) countPairs(arr, target) implementation to O(n) or O(n log n) while passing the brute-force differential oracle and reducing perf stat retired instructions from 4,500,000 below 600,000 with peak RSS <= 32 MiB and spread <= 2%. Return JSON {\"oraclePassed\": true, \"instructions\": <n>, \"peakRssBytes\": <bytes>, \"relativeSpread\": <ratio>, \"algorithm\": <name>}.",
+    "data": {
+      "category": "instruction-opt",
+      "spec": "{\"baselineInstructions\":4500000,\"maxInstructions\":600000,\"maxPeakRssBytes\":33554432,\"maxRelativeSpread\":0.02}"
+    }
+  },
+  {
+    "id": "opt-range-distinct-instructions",
+    "prompt": "Optimize the seeded O(n*q) offline range-distinct-count query solver using a Fenwick tree sweep in O((n + q) log n), passing the differential oracle and reducing retired instructions from 12,000,000 below 2,000,000 with peak RSS <= 64 MiB and spread <= 2%. Return JSON {\"oraclePassed\": true, \"instructions\": <n>, \"peakRssBytes\": <bytes>, \"relativeSpread\": <ratio>, \"algorithm\": <name>}.",
+    "data": {
+      "category": "instruction-opt",
+      "spec": "{\"baselineInstructions\":12000000,\"maxInstructions\":2000000,\"maxPeakRssBytes\":67108864,\"maxRelativeSpread\":0.02}"
+    }
+  },
+  {
+    "id": "solver-sat-3sat-witness",
+    "prompt": "Model the 3-variable CNF formula (x1 OR x2) AND (-x1 OR x3) AND (-x2 OR -x3) in DIMACS CNF and provide a verified satisfying assignment. Return JSON {\"format\": \"dimacs-cnf\", \"model\": \"...\", \"assignment\": {\"1\": ..., \"2\": ..., \"3\": ...}}.",
+    "data": {
+      "category": "solver-model",
+      "spec": "{\"format\":\"dimacs-cnf\",\"minClauses\":3,\"requireSatisfiedModel\":true}"
+    }
+  }
+]

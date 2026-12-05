@@ -519,6 +519,8 @@
       "@moonweaveai/dsh-experimental-ptc-runtime-python": ["./packages/experimental/ptc-runtime-python/src"],
       "@moonweaveai/dsh-experimental-pack-life": ["./packages/experimental/pack-life/src"],
       "@moonweaveai/dsh-experimental-pack-life/suite": ["./packages/experimental/pack-life/src/suite.ts"],
+      "@moonweaveai/dsh-experimental-pack-algorithms": ["./packages/experimental/pack-algorithms/src"],
+      "@moonweaveai/dsh-experimental-pack-algorithms/suite": ["./packages/experimental/pack-algorithms/src/suite.ts"],
       "@moonweaveai/dsh-util-crypto": ["./packages/util/crypto/src"],
       "@moonweaveai/dsh-util-values": ["./packages/util/values/src"],
       "@moonweaveai/dsh-util-code-language": ["./packages/util/code-language/src"],
