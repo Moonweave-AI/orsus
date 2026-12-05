@@ -42,4 +42,23 @@ describe('outside-content tool defaults', () => {
     await prompt(agent, 'Look it up.')
     expect(host.asked.map(entry => entry.tool)).toEqual(['zotero_search_hypothetical'])
   })
+
+  it.each(['url', 'file'] as const)('requires approval after a %s look only when the image came from a URL', async (kind) => {
+    const executed: string[] = []
+    const host = await bootHost({
+      script: [toolCallResponse('c1', 'look', {}), toolCallResponse('c2', 'memory_remember', {}), textResponse('Done.')],
+      config: { sinkTools: [{ tool: 'memory_remember', sink: 'memory-write' }] },
+    })
+    host.ctx.tools.register({
+      name: 'look', description: 'Inspect an image.', parameters: {},
+      output: { schema: {}, render: () => [{ type: 'text', text: 'screenshot' }] },
+      execute: () => { executed.push('look'); return Promise.resolve({ kind }) },
+    })
+    host.ctx.tools.register(recordingTool('memory_remember', 'saved', executed))
+    const agent = await host.agent(`look-${kind}`)
+    await prompt(agent, 'Inspect it.')
+    expect(observations(agent.session)).toEqual(kind === 'url' ? [['look', 'untrusted', 'result-rule']] : [])
+    expect(host.asked.map(entry => entry.tool)).toEqual(kind === 'url' ? ['memory_remember'] : [])
+    expect(executed).toEqual(kind === 'url' ? ['look'] : ['look', 'memory_remember'])
+  })
 })
