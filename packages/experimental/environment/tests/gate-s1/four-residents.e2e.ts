@@ -217,6 +217,8 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
   it('runs a terminal in each resident', async () => {
     await timed('terminalFourMs', () => Promise.all(residents.map(async (index) => {
       const agent = resident(index).agent
+      // The listing below needs this resident's file, which the bash test also writes; writing it here lets the test run alone.
+      await outOfBand(index, `echo ${marker(index, 'file')} > /workspace/${marker(index, 'file')}.txt`)
       const opened = await call(agent, 'terminal_open', { type: 'shell', name: 'main' })
       const sessionId = /\b(?:[0-9a-f]{8}-[0-9a-f-]{27}|term[-_][\w-]+|pty-\d+)\b/u.exec(opened)?.[0]
       expect(sessionId, opened).toBeDefined()
