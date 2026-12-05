@@ -1,5 +1,5 @@
 ---
-description: "从插件管理页启用实验性的自定义插件市场。"
+description: "从插件管理页启用实验性的自定义插件市场，并提供第二阶段领域包与环境镜像市场目录。"
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-此可选组合包（bundle）挂载自定义插件市场：Host 的 [`pluginMarket`](../../boot/plugin-market/README.zh.md) 服务读取用户添加的插件市场索引，配合 Web 端[自定义页面](../client-ui-customize/README.zh.md)使用。随包配置默认禁用。
+此可选组合包（bundle）挂载自定义插件市场——即 Host 的 [`pluginMarket`](../../boot/plugin-market/README.zh.md) 服务与 Web 端[自定义页面](../client-ui-customize/README.zh.md)——并随包提供固定摘要的第二阶段市场目录，涵盖全部 9 个领域包和 7 个环境镜像。每条记录包含发布者、版本、SHA-256 摘要、动作类权限与领域包评测结果；领域包安装通过 `capability_request` 经人工审批仅写入目标智能体的预设。随包配置默认禁用。
 
 ## 目录
 
@@ -26,6 +26,8 @@ kind: "package-bundle"
 
 打开 Web 侧栏中的**插件**，点击**实验性插件**旁的**更多**，启用**自定义插件市场**；启用后它也会出现在主列表中。页面随后显示**已安装**和**发现**两个标签页；**发现**用于添加索引源并安装其中的组合包。禁用此组合包会移除发现标签页和 `plugin_market` 工具；已保存的索引源保留在 profile 中。
 
+代码调用方可以读取 `STAGE2_MARKET_CATALOG`，将 `createStage2MarketCapabilitySource()` 注册到 `ctx.capabilities`，并通过 `installStage2PackThroughCapabilityRequest(...)` 委托领域包安装，从而确保每次安装都经过人工审批，且覆盖配置仅作用于发起请求的单个智能体预设。
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -34,7 +36,9 @@ kind: "package-bundle"
 <details>
 <summary>维护者信息 — 点击展开</summary>
 
-静态 `cordis.patch.yml` 插入 `plugin-market` 服务行和 `ui-plugin-market` 浏览器行；与 `plugin-manager` 一样，服务行在没有 profile 时被禁用。Creator 预设保留其 `tool-plugin-market` 行；该插件只在 `pluginMarket` 已挂载时注册 `plugin_market`，因此没有此组合包时，该行既不等待，也不显示该工具。插件页只在存在 `plugins.tab` 条目时显示标签页，因此无需了解此组合包。
+静态 `cordis.patch.yml` 插入 `plugin-market` 服务行；与 `plugin-manager` 一样，服务行在没有 profile 时被禁用。Creator 预设保留其 `tool-plugin-market` 行；该插件只在 `pluginMarket` 已挂载时注册 `plugin_market`，因此没有此组合包时，该行既不等待，也不显示该工具。插件页只在存在 `plugins.tab` 条目时显示标签页，因此无需了解此组合包。
+
+`market/stage2-catalog.json` 通过 `readFileSync` 同步加载，并校验非占位 `sha256` 摘要固定值、唯一标识、动作类权限边界以及领域包评测基线。`installStage2PackThroughCapabilityRequest` 在调用 `scope: 'agent'` 的 `capability_request` 之前会校验领域包目录项、固定摘要和目标智能体标识。
 
 </details>
 
@@ -43,7 +47,7 @@ kind: "package-bundle"
 <a id="model-experience"></a>
 ## 模型体验
 
-该包通过 `pluginMarket` 服务间接影响模型：启用此组合包后，Creator 预设获得只读的 `plugin_market` 工具，其说明见 [`dsh-plugin-market`](../../boot/plugin-market/README.zh.md#model-experience)。
+该包通过 `pluginMarket` 服务间接影响模型：启用此组合包后，Creator 预设获得只读的 `plugin_market` 工具，其说明见 [`dsh-plugin-market`](../../boot/plugin-market/README.zh.md#model-experience)。当 `createStage2MarketCapabilitySource()` 挂载到 `ctx.capabilities` 后，智能体可通过 `capability_find` 发现全部 9 个领域包和 7 个环境镜像，并通过 `capability_request` 请求单智能体领域包安装。
 
 #### KV Cache 影响
 
@@ -53,12 +57,13 @@ kind: "package-bundle"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 目前没有官方插件市场；发现标签页只列出用户添加的索引源。
+- 目前尚未提供远程托管的官方插件市场；发现标签页在随包第二阶段目录之外只列出用户添加的索引源。
+- 仅固定配方摘要的环境镜像（`env-gpu`、`env-docparse-docling`、`env-docparse-mineru`、`env-docparse-olmocr`）在构建后的 OCI 清单写入 `environment-images/images/images.json` 之前使用确定性配方 SHA-256 摘要。
 
 -----
 
 <a id="dev-note"></a>
-### 开发备注
+## 开发备注
 
 <details>
 <summary>维护者信息 — 点击展开</summary>

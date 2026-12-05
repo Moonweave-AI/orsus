@@ -22,13 +22,15 @@
     "./src/*": "./src/*",
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml",
-    "./locale/*.json": "./locale/*.json"
+    "./locale/*.json": "./locale/*.json",
+    "./market/stage2-catalog.json": "./market/stage2-catalog.json"
   },
   "files": [
     "icon.svg",
     "locale/*.json",
     "lib/index.js",
     "cordis.patch.yml",
+    "market/*.json",
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
