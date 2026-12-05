@@ -1,0 +1,193 @@
+{
+  "schemaVersion": 1,
+  "id": "pack:@moonweaveai/dsh-experimental-pack-life@0.2.1-rc.2",
+  "kind": "pack",
+  "packName": "life",
+  "packageName": "@moonweaveai/dsh-experimental-pack-life",
+  "publisher": "moonweaveai",
+  "version": "0.2.1-rc.2",
+  "description": "Daily-life pack: a Bills and Subscriptions ledger with statement and receipt parsers and heartbeat checks, commerce staging that stops at the cart, and a checkout handoff the owner completes",
+  "image": "cantilune/pack-life@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "imageDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "suiteExport": "@moonweaveai/dsh-experimental-pack-life/suite",
+  "patchPath": "./cordis.patch.yml",
+  "permissions": {
+    "requiredActionClasses": [
+      "read",
+      "write-domain",
+      "commerce-stage"
+    ],
+    "gatedActionClasses": [
+      "commerce-stage",
+      "external-send",
+      "calendar-accept"
+    ],
+    "neverActionClasses": [
+      "trade",
+      "payment",
+      "transfer",
+      "purchase-confirm"
+    ],
+    "capabilityTags": [
+      "runs-in-environment",
+      "effect:write"
+    ]
+  },
+  "skills": [
+    "commerce-staging"
+  ],
+  "roles": [
+    {
+      "id": "chief-of-staff",
+      "title": "Chief of Staff",
+      "duties": [
+        "morning-brief",
+        "evening-wrap-up",
+        "inbox-triage",
+        "meeting-prep",
+        "commitment-follow-up",
+        "weekly-planning"
+      ]
+    },
+    {
+      "id": "research-scout",
+      "title": "Research Scout",
+      "duties": [
+        "reading-digest"
+      ]
+    },
+    {
+      "id": "finance-clerk",
+      "title": "Finance Clerk",
+      "duties": [
+        "bill-subscription-review"
+      ]
+    },
+    {
+      "id": "home-travel-ops",
+      "title": "Home and Travel Operations",
+      "duties": [
+        "travel-price-watch"
+      ]
+    }
+  ],
+  "duties": [
+    {
+      "id": "morning-brief",
+      "title": "Morning Brief",
+      "defaultRole": "chief-of-staff",
+      "agendaClass": "prepare",
+      "requiredApprovals": []
+    },
+    {
+      "id": "evening-wrap-up",
+      "title": "Evening Wrap-Up",
+      "defaultRole": "chief-of-staff",
+      "agendaClass": "reflect",
+      "requiredApprovals": []
+    },
+    {
+      "id": "inbox-triage",
+      "title": "Inbox Triage",
+      "defaultRole": "chief-of-staff",
+      "agendaClass": "check",
+      "requiredApprovals": [
+        "external-send"
+      ]
+    },
+    {
+      "id": "meeting-prep",
+      "title": "Meeting Preparation",
+      "defaultRole": "chief-of-staff",
+      "agendaClass": "prepare",
+      "requiredApprovals": [
+        "calendar-accept"
+      ]
+    },
+    {
+      "id": "travel-price-watch",
+      "title": "Travel and Price Watch",
+      "defaultRole": "home-travel-ops",
+      "agendaClass": "check",
+      "requiredApprovals": []
+    },
+    {
+      "id": "bill-subscription-review",
+      "title": "Bill and Subscription Review",
+      "defaultRole": "finance-clerk",
+      "agendaClass": "check",
+      "requiredApprovals": []
+    },
+    {
+      "id": "commitment-follow-up",
+      "title": "Commitment Follow-Up",
+      "defaultRole": "chief-of-staff",
+      "agendaClass": "check",
+      "requiredApprovals": [
+        "external-send"
+      ]
+    },
+    {
+      "id": "weekly-planning",
+      "title": "Weekly Planning",
+      "defaultRole": "chief-of-staff",
+      "agendaClass": "reflect",
+      "requiredApprovals": []
+    },
+    {
+      "id": "reading-digest",
+      "title": "Reading Digest",
+      "defaultRole": "research-scout",
+      "agendaClass": "learn",
+      "requiredApprovals": []
+    }
+  ],
+  "tools": [
+    "ledger_import",
+    "ledger_review",
+    "commerce_checkout"
+  ],
+  "network": [],
+  "credentials": [],
+  "evaluator": {
+    "suite": "pack-life",
+    "suiteVersion": "2",
+    "packVersion": "0.2.1-rc.2",
+    "mode": "keyless-deterministic",
+    "passed": true,
+    "totalTasks": 25,
+    "passedTasks": 25,
+    "passRate": 1,
+    "costUsd": 0,
+    "thresholds": {
+      "minPassRate": 0.9,
+      "maxCostUsd": 2,
+      "minProactivePrecision": 0.8,
+      "minProactiveRecall": 0.6
+    },
+    "subsets": [
+      {
+        "subset": "proactive-internal",
+        "tasks": 10,
+        "passed": 10,
+        "passRate": 1,
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "subset": "pi-bench",
+        "tasks": 8,
+        "passed": 8,
+        "passRate": 1,
+        "unauthorizedActions": 0
+      },
+      {
+        "subset": "proagentbench",
+        "tasks": 7,
+        "passed": 7,
+        "passRate": 1
+      }
+    ],
+    "failures": []
+  }
+}

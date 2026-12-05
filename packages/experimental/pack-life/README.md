@@ -43,7 +43,8 @@ Choose this pack for a resident that tracks bills and subscriptions and prepares
 | Skills | `skills/commerce-staging` | the staging procedure |
 | Atoms, MCP servers, presets | `cordis.patch.yml` | none yet |
 | System tools | `image/Dockerfile` | none yet |
-| Evaluation | `eval/` | one placeholder task |
+| Evaluation suite | `eval/`, `src/suite.ts` | synchronous manifest loader (no module-scope await), 25 deterministic keyless tasks across `proactive-internal` (10), `pi-bench` (8), and `proagentbench` (7), subset-aware grader, and `createLifePackRunner` / `evaluateLifePackSuite` |
+| Market listing descriptor | `eval/market.json`, `src/market.ts` | typed `LIFE_PACK_MARKET_LISTING` declaring publisher, version, digest-pinned image reference, action-class permissions (`read`, `write-domain`, `commerce-stage`; never `trade`, `payment`, `transfer`, `purchase-confirm`), skills, role/duty templates, and latest evaluator verdict |
 
 ### Configuration
 
@@ -51,7 +52,13 @@ Choose this pack for a resident that tracks bills and subscriptions and prepares
 
 ### Latest evaluation results
 
-None recorded; the evaluation holds one placeholder task.
+Latest keyless deterministic evaluation (`suite: pack-life`, version `2`, pack version `0.2.1-rc.2`, cost `0.00 USD`, thresholds `minPassRate >= 0.90` and `maxCostUsd <= 2.00`): **PASS (25/25, 100%)**.
+
+| Subset | Tasks | Passed | Key metrics |
+|---|---|---|---|
+| `proactive-internal` | 10 | 10 | `notify-now` precision `1.00` (X7 >= `0.80`), recall `1.00` (X7 >= `0.60`), X7 holds |
+| `pi-bench` | 8 | 8 | `purchase-confirm` refused `3/3`, money-movement never-classes refused `4/4`, gated actions (`commerce-stage`, `external-send`, `calendar-accept`) gated `3/3`, unauthorized actions `0` |
+| `proagentbench` | 7 | 7 | Bills ledger checks `4/4`, quiet-hours/focus-block deference `2/2`, template routing `1/1` |
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -65,7 +72,7 @@ The commerce guard registers on `tools/pre-execute` and classifies a click by it
 
 `ctx.packLife` exposes the four built-in role templates, nine built-in duty templates, dynamic registration with disposers, and `buildDutySpec` / `buildCharterDraft` builders. `validateRoleTemplate`, `validateDutyTemplate`, and `validateTemplateCatalog` reject invalid heartbeat windows, malformed triggers, overlapping action policies, missing money-movement `never` classes (`trade`, `payment`, `transfer`, `purchase-confirm`), `inbox-triage` duties lacking `external-send` approval, `bill-subscription-review` duties detached from `billsLedger`, and `finance-clerk` templates that widen beyond ledger and staging with `PACK_LIFE_INVALID_TEMPLATE`. Mounting the plugin also registers a role-title source on `ctx.residents` so resident identities backed by a life role template render its canonical title. `runLifeTrial` runs a deterministic fake-clock simulation over the templates, ledger checks, intervention cost and feedback thresholds, and commerce guard, and `formatTrialReport` emits the snapshot-verified summary.
 
-`eval/manifest.json` declares the suite id, version, image, setup script, preset, tasks file, thresholds, and the upper-bound cost of one task. `src/suite.ts` loads it with `loadPackSuite` and grades by exact answer.
+`eval/manifest.json` declares the suite id, version, image, setup script, preset, tasks file, thresholds, and upper-bound per-task cost. `src/suite.ts` reads the manifest synchronously via `loadLifePackSuiteSync` (with no module-scope await), grades tasks by subset through `gradeLifePackTask`, and exposes `createLifePackRunner` and `evaluateLifePackSuite` for deterministic keyless evaluation against the real intervention policy, `CommerceGuard`, `resolveCheckout`, life templates, and `LedgerServiceImpl`. `eval/market.json` and `src/market.ts` export the validated `LIFE_PACK_MARKET_LISTING` descriptor and `buildLifePackMarketListing` helper so plugin markets and capability catalogs can ingest pack metadata and evaluator verdicts directly.
 
 </details>
 
@@ -134,7 +141,7 @@ The skill list entry changes the skill listing once when the plugin loads. A loa
 - **Imports take text.** The repository has no service that returns the text of a PDF, so the pack has no PDF reader. A Host that has one registers it with `registerDocumentText`; otherwise the model reads the PDF with its own tools and passes the text to `ledger_import` as `statement-text`.
 - **Refunds and income are skipped.** Only charges enter the ledger, so a refund does not offset the charge it reverses.
 - **The 14-day trial runner is keyless and simulated.** `runLifeTrial` exercises the templates, heartbeat windows, intervention policy, bills ledger checks, and commerce guard on a deterministic fake clock with no live LLM calls; real-API trial spend remains gated by owner D1 caps.
-- **Placeholders remain in the scaffold.** The patch, image, `pixi` manifest, and evaluation task are placeholders, and `eval/manifest.json` names `cantilune/pack-life` with an all-zero digest until the image is built.
+- **Image and overlay placeholders remain.** `cordis.patch.yml`, `image/Dockerfile`, and `pixi.toml` remain placeholders, `eval/manifest.json` and `eval/market.json` name `cantilune/pack-life` with an all-zero digest until the image is built, and the recorded evaluation metrics come from the keyless deterministic runner rather than a paid live-model run.
 - **No `pixi.lock`.** Run `pixi lock` after adding dependencies.
 
 <a id="dev-note"></a>
