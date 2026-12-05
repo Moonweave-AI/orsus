@@ -37,6 +37,14 @@ export interface InstallHost {
   audit(data: CapabilityInstalledData, approval: InstallApproval): Promise<void>
 }
 
+/** Committed install record paired with its non-cancellable post-activation audit write. */
+export interface CommittedInstall {
+  /** The `capability/installed` payload already appended to the Session log. */
+  readonly data: CapabilityInstalledData
+  /** Start (or join) the idempotent, non-cancellable Host audit write tracked until disposal. */
+  readonly audit: () => Promise<void>
+}
+
 /** Install service over a catalog, its installers, and the Host reads. */
 export class CapabilityInstallations implements CapabilityInstallService {
   readonly #catalog: CapabilityCatalogService
@@ -46,6 +54,7 @@ export class CapabilityInstallations implements CapabilityInstallService {
   readonly #installers = new Map<CapabilityKind, CapabilityInstaller>()
   readonly #lifetime = new AbortController()
   readonly #running = new Set<Promise<unknown>>()
+  readonly #audits = new Set<Promise<void>>()
 
   /**
    * @param catalog - the index the entries come from.
@@ -61,12 +70,13 @@ export class CapabilityInstallations implements CapabilityInstallService {
   }
 
   /**
-   * Abort installs in flight and wait until every installer has stopped, so none changes the profile after teardown.
-   * @returns a promise that settles once each running installer returned or rejected.
+   * Abort installs in flight and wait until every installer and committed audit write has stopped, so none changes
+   * the profile or loses a committed audit record after teardown.
+   * @returns a promise that settles once each running installer and audit write returned or rejected.
    */
   async dispose(): Promise<void> {
     this.#lifetime.abort(new CapabilityError('The capability catalog is closed.', 'CAPABILITY_CLOSED'))
-    await Promise.allSettled([...this.#running])
+    await Promise.allSettled([...this.#running, ...this.#audits])
   }
 
   registerInstaller(installer: CapabilityInstaller): () => void {
@@ -110,6 +120,23 @@ export class CapabilityInstallations implements CapabilityInstallService {
   async install(
     plan: InstallPlan, agent: Agent, approval: InstallApproval | undefined, signal: AbortSignal,
   ): Promise<CapabilityInstalledData> {
+    const committed = await this.installCommitted(plan, agent, approval, signal)
+    await committed.audit()
+    return committed.data
+  }
+
+  /**
+   * Install an approved plan and append `capability/installed`, returning the committed record and its idempotent,
+   * non-cancellable Host audit writer so tool dispatch can finalize the installed outcome before awaiting Inbox I/O.
+   * @param plan - the plan that was approved.
+   * @param agent - the requesting Agent.
+   * @param approval - the recorded human approval of this call and its exact plan; absent or stale fails closed.
+   * @param signal - cancellation of the install phase; ignored once activation commits.
+   * @returns the committed record and its non-cancellable audit trigger.
+   */
+  async installCommitted(
+    plan: InstallPlan, agent: Agent, approval: InstallApproval | undefined, signal: AbortSignal,
+  ): Promise<CommittedInstall> {
     if (approval === undefined) {
       throw installFailure('CAPABILITY_APPROVAL_REQUIRED', {
         en: 'No approval is recorded for this call, so nothing was installed.',
@@ -180,7 +207,23 @@ export class CapabilityInstallations implements CapabilityInstallService {
       approvedBy: approval.approver.id, reason: plan.reason,
     }
     agent.session.append('capability/installed', data, { ignorable: true })
-    await this.#host.audit(data, approval)
-    return data
+    let writing: Promise<void> | undefined
+    return {
+      data,
+      audit: () => (writing ??= this.#startAudit(data, approval)),
+    }
+  }
+
+  #startAudit(data: CapabilityInstalledData, approval: InstallApproval): Promise<void> {
+    let writing: Promise<void>
+    try {
+      writing = Promise.resolve(this.#host.audit(data, approval))
+    } catch (_auditSyncFailure) {
+      // Host audit failures are non-fatal after activation and capability/installed commit.
+      return Promise.resolve()
+    }
+    const tracked = writing.catch(() => undefined).finally(() => { this.#audits.delete(tracked) })
+    this.#audits.add(tracked)
+    return tracked
   }
 }

@@ -8,11 +8,18 @@ import { residentBindingForSession, type ResidentBindingService, type ResidentSe
 import type { PrincipalId, ResidentId, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import type {} from '@moonweaveai/dsh-space'
-import type { ApprovalOutcome } from '@moonweaveai/dsh-user-approval/types'
+import type { ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/dsh-user-approval/types'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { organizationApprovers, sessionOwner } from './decision-routing.ts'
 import { InboxUrgencyRejected } from './errors.ts'
 import type { HumanInboxProvider } from './service.ts'
+
+/** Process-shared marker set by `@moonweaveai/dsh-acp` when an ACP client answers an approval request. */
+const ACP_APPROVAL_ORIGIN = Symbol.for('@moonweaveai/dsh-acp/approval-origin')
+
+function isAcpApprovalOrigin(req: ApprovalRequestEvent): boolean {
+  return Reflect.get(req, ACP_APPROVAL_ORIGIN) === 'acp'
+}
 
 /** Options of {@link registerApprovalAnswerer}. */
 export interface ApprovalAnswererOptions {
@@ -159,6 +166,14 @@ export function registerApprovalAnswerer(
       if (first.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
         await inbox.settleToolApproval(item.id, 'cancelled', undefined, 'resident no longer active')
         return 'unavailable'
+      }
+
+      if (isAcpApprovalOrigin(req)) {
+        await inbox.settleToolApproval(item.id, first.outcome, undefined, `the ACP client answered ${first.outcome}`)
+        if (first.outcome === 'allowed-once' || first.outcome === 'rejected') {
+          ctx.get('approval')?.noteDecision(req, { source: 'policy' })
+        }
+        return first.outcome
       }
 
       const decidedBy = sessionOwner(ctx) ?? to[0]

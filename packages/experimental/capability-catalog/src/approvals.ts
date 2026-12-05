@@ -23,7 +23,8 @@ function callKey(sessionId: SessionId, callId: string): string {
  * consumes it. Entries are scoped to the Session and call id, and are freed when the call ends, the turn ends, or the
  * ledger is cleared.
  *
- * Only a named human's Inbox decision about a recorded install diff counts.
+ * Only a named human's Inbox decision about a recorded install diff counts; policy, allowance, autonomy-level, and
+ * ACP-originated decisions are refused.
  */
 export class ApprovalLedger {
   readonly #asked = new Map<string, Asked>()
@@ -54,7 +55,7 @@ export class ApprovalLedger {
     this.#asked.delete(event.data.id)
     if (event.data.outcome !== 'allowed-once') return
     const { by, source } = event.data
-    if (source !== 'inbox' || !by) return
+    if (source !== 'inbox' || !by || Reflect.get(event.data, 'origin') === 'acp') return
     this.#approved.set(asked.key, {
       requestId: event.data.id,
       approver: { kind: 'human', id: by },

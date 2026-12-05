@@ -6,12 +6,15 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
+import type { SessionId } from '@moonweaveai/dsh-session'
 import { defineTool, type ParameterSchemaSpec, type PreToolDecision, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { ApprovalLedger } from './approvals.ts'
 import { CapabilityError } from './errors.ts'
+import type { CommittedInstall } from './install-service.ts'
 import {
-  CAPABILITY_SCOPES, type CapabilityInstallService, type CapabilityScope, type InstallPlan,
+  CAPABILITY_SCOPES, type CapabilityInstallService, type CapabilityInstalledData, type CapabilityScope,
+  type InstallApproval, type InstallPlan,
 } from './install-types.ts'
 import { bindPlanReason } from './plan-digest.ts'
 import { CAPABILITY_KINDS, type CapabilityCatalogService, type CapabilityEntry, type PublisherEvidence } from './types.ts'
@@ -181,6 +184,12 @@ export interface RequestToolDeps {
   readonly installs: CapabilityInstallService
   /** Approvals of the calls in flight. */
   readonly approvals: ApprovalLedger
+  /** Optional split install hook so tool dispatch finalizes before awaiting the non-cancellable Inbox audit write. */
+  readonly installCommitted?: (
+    plan: InstallPlan, agent: Agent, approval: InstallApproval | undefined, signal: AbortSignal,
+  ) => Promise<CommittedInstall>
+  /** Queue a committed call's audit writer to start when `tools/result` fires. */
+  readonly deferAudit?: (sessionId: SessionId, callId: string, audit: () => Promise<void>) => void
 }
 
 function agentOf(exec: ToolRunContext): Agent {
@@ -209,7 +218,15 @@ export function createRequestTool(deps: RequestToolDeps): ToolDefinition {
       const sessionId = agent.session.id
       try {
         const plan = deps.approvals.planOf(sessionId, exec.callId) ?? deps.installs.plan({ ...request, agent })
-        const installed = await deps.installs.install(plan, agent, deps.approvals.approvalOf(sessionId, exec.callId), exec.signal)
+        const approval = deps.approvals.approvalOf(sessionId, exec.callId)
+        let installed: CapabilityInstalledData
+        if (deps.installCommitted !== undefined && deps.deferAudit !== undefined) {
+          const committed = await deps.installCommitted(plan, agent, approval, exec.signal)
+          deps.deferAudit(sessionId, exec.callId, committed.audit)
+          installed = committed.data
+        } else {
+          installed = await deps.installs.install(plan, agent, approval, exec.signal)
+        }
         return {
           status: 'installed', entry: installed.entry, scope: installed.scope, packageName: installed.packageName,
           version: installed.installedVersion, availableFrom: 'your next step',
@@ -239,9 +256,15 @@ function withDiff(ask: Extract<PreToolDecision, { kind: 'ask' }>, diff: string):
  * @param ctx - context whose `tools/pre-execute` and `tools/result` events receive the listeners.
  * @param installs - install service that plans the request.
  * @param approvals - ledger that keeps the shown plan and the fresh-approval mark for the call.
+ * @param flushAudit - optional callback invoked on `tools/result` to start a deferred non-cancellable audit write.
  * @returns the disposer of both listeners.
  */
-export function registerRequestGate(ctx: Context, installs: CapabilityInstallService, approvals: ApprovalLedger): () => void {
+export function registerRequestGate(
+  ctx: Context,
+  installs: CapabilityInstallService,
+  approvals: ApprovalLedger,
+  flushAudit?: (sessionId: SessionId, callId: string) => void,
+): () => void {
   const gate = ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> => {
     const decision = await next()
     if (decision.kind === 'deny' || decision.kind === 'cancel' || exec.name !== REQUEST_TOOL_NAME || exec.agent === undefined) return decision
@@ -261,7 +284,10 @@ export function registerRequestGate(ctx: Context, installs: CapabilityInstallSer
   })
   // A refusal before the tool body never reaches `execute`, so its mark is cleared here too.
   const result = ctx.on('tools/result', (exec) => {
-    if (exec.name === REQUEST_TOOL_NAME && exec.agent !== undefined) approvals.forget(exec.agent.session.id, exec.callId)
+    if (exec.name === REQUEST_TOOL_NAME && exec.agent !== undefined) {
+      approvals.forget(exec.agent.session.id, exec.callId)
+      flushAudit?.(exec.agent.session.id, exec.callId)
+    }
   })
   return () => { gate(); result() }
 }

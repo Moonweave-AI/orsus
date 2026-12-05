@@ -16,6 +16,7 @@ import * as githubConnection from '@moonweaveai/dsh-plugin-manager/src/github-co
 import * as operations from '@moonweaveai/dsh-plugin-manager/src/operations.ts'
 import { scopeOf } from '@moonweaveai/dsh-scope'
 import type { ToolCallId } from '@moonweaveai/dsh-llm'
+import type { AuditStreamService, NewAuditStreamRecord } from '@moonweaveai/dsh-experimental-human-inbox'
 import ApprovalService from '@moonweaveai/dsh-user-approval'
 import type { ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/dsh-user-approval/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -421,6 +422,38 @@ describe('cancellation at activation', () => {
     expect(h.filesOf().placed).toBe(scope === 'deployment')
     expectNotInstalled(requester)
   })
+
+  it('keeps the installed result and completes the Inbox audit write when cancelled during the audit write', async () => {
+    const h = await boot()
+    h.answer('allowed-once')
+    const auditStarted = Promise.withResolvers<undefined>()
+    const finishAudit = Promise.withResolvers<undefined>()
+    const records: NewAuditStreamRecord[] = []
+    const auditStream: Partial<AuditStreamService> = {
+      append: async (record) => {
+        records.push(record)
+        auditStarted.resolve(undefined)
+        await finishAudit.promise
+        return {} as Awaited<ReturnType<AuditStreamService['append']>>
+      },
+    }
+    h.ctx.provide('humanInbox', { auditStream: auditStream as AuditStreamService } as Context['humanInbox'])
+
+    const requester = await agent(h.ctx, 'requester')
+    const controller = new AbortController()
+    const running = call(h.ctx, requester, 'capability_request', REQUEST, controller.signal)
+    await auditStarted.promise
+    controller.abort(new Error('cancelled during Inbox audit write'))
+    finishAudit.resolve(undefined)
+
+    const result = await running
+    expect(result.isError).toBe(false)
+    expect(result.value).toMatchObject({ status: 'installed', entry: FIXTURE.id, packageName: 'diagram-kit', version: '1.0.0' })
+    expect(toolNames(h.ctx, requester)).toContain('diagram_render')
+    expect(requester.session.snapshotEvents().some(event => event.type === 'capability/installed')).toBe(true)
+    expect(records).toHaveLength(1)
+    expect(records[0]).toMatchObject({ kind: 'capability-install', actor: { kind: 'human', principal: 'alice' }, subject: FIXTURE.id })
+  })
 })
 
 describe('approval cannot be granted without a person', () => {
@@ -448,9 +481,11 @@ describe('approval cannot be granted without a person', () => {
     expect(h.pnpm).not.toHaveBeenCalled()
   })
 
-  it('does not install on an allowed decision that the Session policy produced', async () => {
+  it('does not install on an allowed decision that the Session policy or ACP produced', async () => {
     const h = await boot()
+    const acpOrigin = Symbol.for('@moonweaveai/dsh-acp/approval-origin')
     h.ctx.on('approval/request', (request) => {
+      Object.defineProperty(request, acpOrigin, { value: 'acp', configurable: true })
       h.ctx.approval.noteDecision(request, { source: 'policy' })
       return Promise.resolve('allowed-once' as const)
     })
@@ -459,6 +494,8 @@ describe('approval cannot be granted without a person', () => {
     expect(result.isError).toBe(true)
     expect(JSON.stringify(result.content)).toContain('No approval is recorded')
     expect(h.pnpm).not.toHaveBeenCalled()
+    expect(toolNames(h.ctx, requester)).not.toContain('diagram_render')
+    expect(requester.session.snapshotEvents().some(event => event.type === 'capability/installed')).toBe(false)
   })
 
   it('frees the mark and the kept approval once the call ended, and keeps nothing for other tools', async () => {

@@ -217,4 +217,38 @@ describe('CapabilityInstallations.install', () => {
     expect(events).toEqual([])
     expect(fixture.audits).toEqual([])
   })
+
+  it('completes the install and audit write when cancelled during the post-activation audit write', async () => {
+    const auditStarted = Promise.withResolvers<undefined>()
+    const finishAudit = Promise.withResolvers<undefined>()
+    const audits: { entry: string; approvedBy: string }[] = []
+    const base = await installFixture([ENTRY])
+    const { CapabilityInstallations } = await import('../src/index.ts')
+    const installs = new CapabilityInstallations(
+      base.catalog,
+      { allowDeploymentScope: false, timeoutMs: 60_000 },
+      base.clock,
+      {
+        presetOf: () => 'standard',
+        environmentOf: () => undefined,
+        audit: async (data, approval) => {
+          auditStarted.resolve(undefined)
+          await finishAudit.promise
+          audits.push({ entry: data.entry, approvedBy: approval.approver.id })
+        },
+      },
+    )
+    installs.registerInstaller(scriptedInstaller())
+    const { agent, events } = fakeAgent()
+    const plan = installs.plan({ ...request(ENTRY.id), agent })
+    const caller = new AbortController()
+    const running = installs.install(plan, agent, approvePlan(plan), caller.signal)
+    await auditStarted.promise
+    caller.abort(new Error('cancelled during audit'))
+    finishAudit.resolve(undefined)
+    const data = await running
+    expect(data).toMatchObject({ entry: ENTRY.id, packageName: 'diagram-kit', installedVersion: '2.1.0', approvedBy: 'alice' })
+    expect(events.map(event => event.type)).toEqual(['capability/installed'])
+    expect(audits).toEqual([{ entry: ENTRY.id, approvedBy: 'alice' }])
+  })
 })

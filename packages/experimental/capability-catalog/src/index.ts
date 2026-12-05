@@ -335,16 +335,30 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
       },
     },
   )
+  const pendingAudits = new Map<string, () => Promise<void>>()
+  const auditKey = (sessionId: string, callId: string): string => `${sessionId}\0${callId}`
+  const flushAudit = (sessionId: string, callId: string): void => {
+    const key = auditKey(sessionId, callId)
+    const run = pendingAudits.get(key)
+    if (run === undefined) return
+    pendingAudits.delete(key)
+    void run()
+  }
   const handles = [
     ctx.inject(['tools'], (scope) => {
       scope.effect(function* () {
         const find = createFindTool(catalog, config.find.maxResults)
-        const request = createRequestTool({ installs, approvals })
+        const request = createRequestTool({
+          installs,
+          approvals,
+          installCommitted: (plan, agent, approval, signal) => installs.installCommitted(plan, agent, approval, signal),
+          deferAudit: (sessionId, callId, audit) => { pendingAudits.set(auditKey(sessionId, callId), audit) },
+        })
         yield scope.tools.register(find)
         yield scope.tools.attestEffect(find, { plugin: PLUGIN, effect: 'read' })
         yield scope.tools.register(request)
         yield scope.tools.attestEffect(request, { plugin: PLUGIN, effect: 'write' })
-        yield registerRequestGate(scope, installs, approvals)
+        yield registerRequestGate(scope, installs, approvals, flushAudit)
         yield scope.on('session/event', (session, event) => { approvals.observe(session.id, event) })
       }, 'capability-catalog.tools')
     }),
@@ -362,7 +376,12 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
     catalog.start()
     yield () => catalog.dispose()
     yield ctx.provide('capabilities', catalog)
-    yield async () => { await installs.dispose(); approvals.clear() }
+    yield async () => {
+      for (const run of pendingAudits.values()) void run()
+      pendingAudits.clear()
+      await installs.dispose()
+      approvals.clear()
+    }
     yield ctx.provide('capabilityInstalls', installs)
     yield installs.registerInstaller(createPluginInstaller({
       manager: () => ctx.get('pluginManager'),

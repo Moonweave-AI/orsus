@@ -50,12 +50,21 @@ import type { SessionId } from '@moonweaveai/dsh-session'
 import type {} from '@moonweaveai/dsh-session-persistence'
 // Side-effect type import: declaration-merges the approval waterfall answered below.
 import type {} from '@moonweaveai/dsh-user-approval'
+import type { ApprovalRequestEvent } from '@moonweaveai/dsh-user-approval/types'
 import { supportsAcpImagePrompts } from './content.ts'
 import { AcpMcpConfigError } from './mcp.ts'
 import { AcpModelConfigError } from './model-control.ts'
 import { AcpSession } from './session.ts'
 
 const DEFAULT_SESSION_LIST_PAGE_SIZE = 100
+/** Process-shared marker identifying approval requests answered by the ACP machine policy channel. */
+const ACP_APPROVAL_ORIGIN = Symbol.for('@moonweaveai/dsh-acp/approval-origin')
+
+function markAcpApprovalOrigin(request: ApprovalRequestEvent): void {
+  if (Object.isExtensible(request)) {
+    Object.defineProperty(request, ACP_APPROVAL_ORIGIN, { value: 'acp', configurable: true })
+  }
+}
 
 export const name = 'acp'
 /** Core services required by the standard automation controls. */
@@ -172,6 +181,8 @@ export function apply(ctx: Context, config: AcpConfig): void {
       return conn.request(methods.client.session.requestPermission, params)
     }).then(({ outcome }) => {
       if (outcome.outcome === 'cancelled') return 'cancelled'
+      markAcpApprovalOrigin(request)
+      ctx.get('approval')?.noteDecision(request, { source: 'policy' })
       return outcome.optionId === 'allow-once' ? 'allowed-once' : 'rejected'
     })
   })

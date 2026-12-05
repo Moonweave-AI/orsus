@@ -1,12 +1,13 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { Context, Service } from '@moonweaveai/cordis'
 import { permissionsSigningPayload } from '@moonweaveai/dsh-package-manifest'
+import type { MarketSource } from '@moonweaveai/dsh-plugin-market-index'
 import { remoteErrorOf } from '@moonweaveai/dsh-typert-protocol'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import PluginMarket, { type MarketQuery } from '../src/index.ts'
 import { parseIndexBody } from '../src/parse.ts'
 import { importPublisherKeys } from '@moonweaveai/dsh-plugin-manager/signature'
-import { riskTagsOf, trustOf } from '../src/trust.ts'
+import { marketSigningPayload, riskTagsOf, trustOf } from '../src/trust.ts'
 import { rankPlugins } from '../src/rank.ts'
 
 vi.mock('../src/parse-thread.ts', () => ({
@@ -24,9 +25,20 @@ afterEach(() => { vi.unstubAllGlobals() })
 const WRITE = { effect: 'write', domains: ['api.example'], dataDestinations: ['api.example'], secrets: true }
 const READ = { effect: 'read', domains: [], dataDestinations: [], secrets: false }
 
-function signed(name: string, version: string, permissions: typeof WRITE, key = privateKey, publisher = 'acme') {
-  const payload = permissionsSigningPayload(name, version, { ...permissions, effect: permissions.effect as 'read' | 'write' })
-  return { permissions, permissionsSignature: { publisher, algorithm: 'ed25519', value: sign(null, Buffer.from(payload), key).toString('base64') } }
+const COMMIT_A = 'a'.repeat(40)
+const COMMIT_B = 'b'.repeat(40)
+const NPM_SOURCE: MarketSource = { type: 'npm' }
+
+function signed(
+  name: string,
+  version: string,
+  permissions: typeof WRITE,
+  key = privateKey,
+  publisher = 'acme',
+  source: MarketSource = NPM_SOURCE,
+) {
+  const payload = marketSigningPayload(name, { version, source, permissions: { ...permissions, effect: permissions.effect as 'read' | 'write' } })
+  return { source, permissions, permissionsSignature: { publisher, algorithm: 'ed25519', value: sign(null, Buffer.from(payload), key).toString('base64') } }
 }
 
 function plugin(name: string, extra: Record<string, unknown> = {}, release: Record<string, unknown> = {}) {
@@ -90,6 +102,35 @@ it('reports unsigned for permissions without a signature and no tags without per
   const version = { version: '1.0.0', publishTimestamp: 1, source: { type: 'npm' as const }, engines: {} }
   expect(trustOf('x', { ...version, permissions: { effect: 'read', domains: [], dataDestinations: [], secrets: false } }, keys)).toBe('unsigned')
   expect(riskTagsOf({ effect: 'read', domains: [], dataDestinations: [], secrets: false })).toEqual([])
+})
+
+it('binds publisher signatures to the install source and git digest and rejects bare permissions signatures', () => {
+  const keys = importPublisherKeys(PUBLISHERS)
+  const gitSource: MarketSource = { type: 'git', url: 'https://github.com/acme/plugin.git', commit: COMMIT_A, path: 'packages/plugin' }
+  const gitRelease = signed('git-plugin', '1.0.0', WRITE, privateKey, 'acme', gitSource)
+  const baseVersion = { version: '1.0.0', publishTimestamp: 1, engines: {}, ...gitRelease, permissions: { ...WRITE, effect: 'write' as const } }
+  expect(trustOf('git-plugin', baseVersion, keys)).toBe('verified')
+
+  // Swapping commit (digest), repo URL, subdirectory path, or source type invalidates the signature.
+  expect(trustOf('git-plugin', { ...baseVersion, source: { ...gitSource, commit: COMMIT_B } }, keys)).toBe('invalid')
+  expect(trustOf('git-plugin', { ...baseVersion, source: { ...gitSource, url: 'https://github.com/evil/plugin.git' } }, keys)).toBe('invalid')
+  expect(trustOf('git-plugin', { ...baseVersion, source: { ...gitSource, path: 'packages/other' } }, keys)).toBe('invalid')
+  expect(trustOf('git-plugin', { ...baseVersion, source: { type: 'npm' } }, keys)).toBe('invalid')
+
+  // Swapping an npm registry invalidates an npm-bound signature.
+  const npmRelease = signed('npm-plugin', '1.0.0', READ, privateKey, 'acme', { type: 'npm', registry: 'https://registry.example/' })
+  const npmVersion = { version: '1.0.0', publishTimestamp: 1, engines: {}, ...npmRelease, permissions: { ...READ, effect: 'read' as const } }
+  expect(trustOf('npm-plugin', npmVersion, keys)).toBe('verified')
+  expect(trustOf('npm-plugin', { ...npmVersion, source: { type: 'npm', registry: 'https://evil.registry.example/' } }, keys)).toBe('invalid')
+  expect(trustOf('npm-plugin', { ...npmVersion, source: { type: 'npm' } }, keys)).toBe('invalid')
+
+  // A signature covering only name, version, and permissions (without source or digest) cannot raise trust.
+  const barePayload = permissionsSigningPayload('bare-plugin', '1.0.0', { ...READ, effect: 'read' })
+  const bareSig = { publisher: 'acme', algorithm: 'ed25519' as const, value: sign(null, Buffer.from(barePayload), privateKey).toString('base64') }
+  expect(trustOf('bare-plugin', {
+    version: '1.0.0', publishTimestamp: 1, source: gitSource, engines: {},
+    permissions: { ...READ, effect: 'read' }, permissionsSignature: bareSig,
+  }, keys)).toBe('invalid')
 })
 
 it('ranks plugins by charter terms and names the agents and terms behind each score', async () => {

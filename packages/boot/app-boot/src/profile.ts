@@ -24,6 +24,7 @@
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { load as parseYaml } from 'js-yaml'
 import type { EntryOptions } from '@moonweaveai/cordis-plugin-loader'
 import { applyEntryPatches, type PatchOptions } from '@moonweaveai/cordis-plugin-include'
 import { resolveDshHome } from '@moonweaveai/dsh-home-paths'
@@ -453,7 +454,7 @@ export async function createRuntimeResolution(
   const { installAnchor, profile, home = resolveDshHome() } = options
   const profilesDir = join(home, PROFILES_DIR)
   const manifest = readOptionalProfileManifest(profile)
-  const { packageNames, packageDirs, declarers, versions } = collectInstallationScopePackages(
+  const { packageDirs, declarers, versions } = collectInstallationScopePackages(
     installAnchor, new Set(profile?.skippedBundles.map(skipped => skipped.packageName)),
   )
   const profileDeclarers = new Map<string, string>()
@@ -461,7 +462,7 @@ export async function createRuntimeResolution(
   const localPackageNames = profile === undefined ? [] : installedProfilePackageNames(profile, manifest)
   const profilePackages: ReadonlyMap<string, string> = profile === undefined
     ? new Map<string, string>()
-    : collectProfileScopePackages(profile, packageNames, profileDeclarers, profileVersions)
+    : collectProfileScopePackages(profile, packageDirs, profileDeclarers, profileVersions)
   const linkedRoots = profile === undefined ? [] : linkedProfileRoots(profile, profilesDir)
   // The Promise return type is the pre-stable API; construction has no asynchronous step.
   return await Promise.resolve(new ProfileRuntimeResolution({ installAnchor, profileDir: profile?.dir, home }, {
@@ -591,12 +592,13 @@ function dependencyClosure(
 
 /** Collect packages carried by the profile's selected bundles that the installation does not supply. */
 function collectProfileScopePackages(
-  profile: Profile, installationPackageNames: ReadonlySet<string>,
+  profile: Profile, installationPackageDirs: ReadonlyMap<string, string>,
   declarers?: Map<string, string>,
   versions?: Map<string, string | undefined>,
 ): Map<string, string> {
+  const installationPackageNames = new Set(installationPackageDirs.keys())
   const bundleAnchors = profile.layers
-    .filter(layer => !installationPackageNames.has(layer.packageName))
+    .filter(layer => installationPackageDirs.get(layer.packageName) !== layer.packageDir)
     .map(layer => join(layer.packageDir, 'package.json'))
   const bundleLinks = dependencyClosure(bundleAnchors, installationPackageNames, declarers, versions)
   for (const layer of profile.layers) bundleLinks.delete(layer.packageName)
@@ -700,21 +702,87 @@ function packageDirFromAnchor(anchor: string, packageName: string): string | und
   return undefined
 }
 
+const GIT_COMMIT_SHA = /^[0-9a-f]{40}$/
+const GIT_COMMIT_TARBALL = /\/([0-9a-f]{40})(?:$|[?#])/
+const GIT_COMMIT_SPEC = /#[0-9a-f]{40}(?:$|[?#&])/
+
+function asRecord(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value))
+    : undefined
+}
+
+/** Whether `pnpm-lock.yaml` in `profileDir` pins `packageName` to a git commit resolution. */
+function hasPinnedLockResolution(profileDir: string, packageName: string): boolean {
+  const lockPath = join(profileDir, 'pnpm-lock.yaml')
+  if (!existsSync(lockPath)) return false
+  let parsed: unknown
+  try {
+    parsed = parseYaml(readFileSync(lockPath, 'utf8'))
+  } catch (_unreadableLockfile) {
+    // An unreadable lockfile cannot vouch for a pinned profile copy.
+    return false
+  }
+  const lock = asRecord(parsed)
+  const importer = asRecord(asRecord(lock?.importers)?.['.'])
+  let version: string | undefined
+  for (const section of ['dependencies', 'optionalDependencies', 'devDependencies']) {
+    const candidate = asRecord(asRecord(importer?.[section])?.[packageName])?.version
+    if (typeof candidate === 'string') {
+      version = candidate
+      break
+    }
+  }
+  if (version === undefined) return false
+  const resolution = asRecord(asRecord(asRecord(lock?.packages)?.[`${packageName}@${version}`])?.resolution)
+  if (typeof resolution?.commit === 'string' && GIT_COMMIT_SHA.test(resolution.commit)) return true
+  return typeof resolution?.tarball === 'string' && GIT_COMMIT_TARBALL.test(resolution.tarball)
+}
+
+/** Whether the profile manifest declares `packageName` with a git commit pin. */
+function hasPinnedManifestSpec(profileDir: string, packageName: string): boolean {
+  const manifestPath = join(profileDir, 'package.json')
+  if (!existsSync(manifestPath)) return false
+  let manifest: ProfileManifest
+  try {
+    manifest = readPackageManifest(manifestPath)
+  } catch (_unreadableManifest) {
+    // A malformed profile manifest has no usable pinned dependency declaration.
+    return false
+  }
+  const spec = manifest.dependencies?.[packageName]
+  return typeof spec === 'string' && GIT_COMMIT_SPEC.test(spec)
+}
+
 /**
- * Resolve one bundle package's directory: installation anchor first, then the
- * profile directory. The installation-first order is the contract that
- * `@moonweaveai/dsh-base` (and every other in-box bundle) always comes from
- * the same installation as the running dsh, never from a profile-local copy.
+ * Return the profile's own direct `node_modules/<packageName>` directory when the profile explicitly pins
+ * `packageName` to a git commit, so a same-name, same-version application copy cannot shadow it.
+ */
+function pinnedProfilePackageDir(profileDir: string, packageName: string): string | undefined {
+  const direct = join(profileDir, 'node_modules', packageName)
+  if (!existsSync(join(direct, 'package.json'))) return undefined
+  return hasPinnedLockResolution(profileDir, packageName) || hasPinnedManifestSpec(profileDir, packageName)
+    ? direct
+    : undefined
+}
+
+/**
+ * Resolve one bundle package's directory: a commit-pinned copy installed directly in the profile first, then the
+ * installation anchor, then the profile directory. Keeping installation ahead of unpinned profile copies ensures
+ * `@moonweaveai/dsh-base` (and every other in-box bundle) comes from the running dsh installation while preventing a
+ * same-name, same-version application copy from shadowing a pinned profile copy.
  * Resolution does not require the package to export `./package.json`.
  * @param binName - the diagnostic prefix on the thrown error.
  * @param packageName - the bundle's package name from `dsh.profile.bundles`.
  * @param installAnchor - absolute path of a file inside the dsh app package (its package.json).
- * @param profileDir - the profile directory (second anchor).
+ * @param profileDir - the profile directory (checked first for pinned copies, otherwise second anchor).
  * @returns the bundle package's absolute directory.
  */
 export function resolveBundleDir(
   binName: string, packageName: string, installAnchor: string, profileDir: string,
 ): string {
+  const pinned = pinnedProfilePackageDir(profileDir, packageName)
+  if (pinned !== undefined) return pinned
   for (const anchor of [installAnchor, join(profileDir, 'package.json')]) {
     const dir = packageDirFromAnchor(anchor, packageName)
     if (dir !== undefined) return dir
