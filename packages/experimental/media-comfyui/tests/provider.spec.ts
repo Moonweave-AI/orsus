@@ -192,17 +192,16 @@ describe('shutdown and cancellation', () => {
     await expect(comfy.provider.editImage(edit(), signal())).rejects.toBeInstanceOf(MediaError)
   })
 
-  it('cancels the server job when a running job is stopped by shutdown', async () => {
+  it('removes a queued workflow when shutdown stops its call', async () => {
     const waiting = Promise.withResolvers<undefined>()
     const requests: string[] = []
     const transport: ComfyTransport = (request) => {
       requests.push(`${request.method} ${request.path}`)
       if (request.path === '/prompt') return Promise.resolve({ status: 200, body: Buffer.from(JSON.stringify({ prompt_id: ID })) })
       if (request.path === '/queue' && request.method === 'GET') {
-        const running = requests.includes('POST /interrupt') ? [] : [[1, ID]]
-        return Promise.resolve({ status: 200, body: Buffer.from(JSON.stringify({ queue_running: running, queue_pending: [] })) })
+        const pending = requests.includes('POST /queue') ? [] : [[1, ID]]
+        return Promise.resolve({ status: 200, body: Buffer.from(JSON.stringify({ queue_running: [], queue_pending: pending })) })
       }
-      if (request.path === '/interrupt') return Promise.resolve({ status: 200, body: Buffer.from('{}') })
       return Promise.resolve({ status: 200, body: Buffer.from('{}') })
     }
     const { comfy, closed } = rig(transport, {
@@ -216,7 +215,7 @@ describe('shutdown and cancellation', () => {
     await waiting.promise
     await comfy.close()
     expect(await caught).toMatchObject({ message: 'The ComfyUI provider is shutting down.' })
-    expect(requests).toContain('POST /interrupt')
+    expect(requests.slice(-3)).toEqual(['GET /queue', 'POST /queue', 'GET /queue'])
     expect(closed).toHaveBeenCalledOnce()
   })
 
