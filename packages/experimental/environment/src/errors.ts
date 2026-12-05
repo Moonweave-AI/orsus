@@ -6,6 +6,7 @@
 import { HarnessError } from '@moonweaveai/dsh-llm'
 import type { EnvironmentId, EnvironmentLeaseId, EnvironmentSnapshotId, EnvironmentState } from './ids.ts'
 import type {
+  EgressPosture,
   EnvironmentApprovalOutcome,
   EnvironmentCapacityRefusal,
   EnvironmentProviderKind,
@@ -21,7 +22,8 @@ import type {
  * - `ENVIRONMENT_LEASE_EXPIRED`: lease handle was released, expired, or invalidated by suspension, destruction, or disposal.
  * - `IMAGE_NOT_PINNED`: image reference is missing or lacks a cryptographic digest pin.
  * - `ENVIRONMENT_CONFLICT`: compare-and-swap on `revision` detected a concurrent modification.
- * - `ENVIRONMENT_INVALID_STATE`: requested lifecycle operation is not allowed in the environment's current state.
+ * - `ENVIRONMENT_INVALID_STATE`: requested lifecycle operation is not allowed in the environment's current state;
+ *   a lease of an environment held suspended by a suspension hold fails with it until a human releases the hold.
  * - `ENVIRONMENT_PROVIDER_EXISTS`: duplicate provider registration for the same `kind`.
  * - `ENVIRONMENT_SNAPSHOT_NOT_FOUND`: referenced snapshot id does not exist or belongs to another environment.
  * - `ENVIRONMENT_UNSUPPORTED_OPERATION`: provider does not implement an optional operation (`snapshot` or `restore`).
@@ -70,6 +72,8 @@ export interface EnvironmentErrorOptions extends ErrorOptions {
   readonly capacity?: EnvironmentCapacityRefusal | undefined
   /** Outcome that refused a restore for `ENVIRONMENT_RESTORE_NOT_APPROVED`. */
   readonly approvalOutcome?: EnvironmentApprovalOutcome | undefined
+  /** Egress posture no candidate provider could satisfy, for `ENVIRONMENT_PROVIDER_UNAVAILABLE` from `resolve()`. */
+  readonly unsupportedPosture?: EgressPosture | undefined
 }
 
 /** Structured failure raised by `ctx.environments` and environment providers. */
@@ -95,6 +99,8 @@ export class EnvironmentError extends HarnessError {
   readonly capacity: EnvironmentCapacityRefusal | undefined
   /** Outcome that refused a restore, or `undefined` for other errors. */
   readonly approvalOutcome: EnvironmentApprovalOutcome | undefined
+  /** Egress posture that a provider skipped for it could not satisfy, or `undefined` for other errors. */
+  readonly unsupportedPosture: EgressPosture | undefined
 
   /**
    * @param message - actionable description of what failed.
@@ -113,6 +119,7 @@ export class EnvironmentError extends HarnessError {
     this.actualRevision = options?.actualRevision
     this.probeResults = options?.probeResults
     this.capacity = options?.capacity
+    this.unsupportedPosture = options?.unsupportedPosture
     this.approvalOutcome = options?.approvalOutcome
   }
 }

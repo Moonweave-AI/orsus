@@ -82,7 +82,8 @@ kind: "package-reference"
 | `capacityStatus()` | 读取运行数量、已预留内存、队列长度与已配置上限。 |
 | `ensureGui(id, signal?)` / `touchGui(id)` / `stopGui(id)` / `guiStatus(id)` | 启动、保活、停止或读取环境的按需显示、VNC 与浏览器服务。 |
 | `registerLazyServiceSource(source)` / `registerProcessLauncher(resolver)` | 注册 `ensureGui` 所需的镜像到服务查询与连接到进程启动器查询；各自返回注销函数。 |
-| `suspend(id, options?)` | 挂起运行中的环境（优先调用 `pause()`，缺省时回退到 `stop()`），释放容量槽位并唤醒排队租约。存在活跃租约时默认拒绝，除非传入 `force: true`。 |
+| `suspend(id, options?)` | 挂起运行中的环境（优先调用 `pause()`，缺省时回退到 `stop()`），释放容量槽位并唤醒排队租约。存在活跃租约时默认拒绝，除非传入 `force: true`。传入 `hold: { by, reason }` 时，挂起还会在记录上存储一个保持标记：此后每次租约都会以 `ENVIRONMENT_INVALID_STATE` 失败，直到人类调用 `releaseHold`。 |
+| `releaseHold(id, actor)` | 移除已挂起环境的保持标记，使下次租约可恢复它。只有 `human` 执行者可以释放，其他执行者以 `ENVIRONMENT_INPUT_INVALID` 失败。重复调用无害。 |
 | `destroy(id, actor, { keepVolumes }, signal?)` | 取消排队等待者、使活跃租约过期、停止并移除提供方实例，并将记录标记为 `destroyed`。 |
 | `updateRecord(id, expectedRevision, patch)` | 基于 `revision` 执行比较并交换以更新可变规格字段；遇到并发修改时抛出 `ENVIRONMENT_CONFLICT`。环境运行期间修改 `image`、`volumes` 或 `resources` 会以 `ENVIRONMENT_INVALID_STATE` 失败；`resources.memoryMiB` 超过 `maxTotalMemoryMiB` 会以 `ENVIRONMENT_CAPACITY` 失败。 |
 | `get(id)` / `list(filter?)` | 按 id 读取单条记录，或按 `owner`、`ownerKind`、`provider`、`state` 筛选列表。 |
@@ -100,7 +101,7 @@ kind: "package-reference"
 
 **存储域。** 记录保存在 `environment` 域（版本 1）的三张表中：`environments`、`environment_leases` 与 `environment_snapshots`。对 `environments` 的每次写入都在单域原子事务中校验 `revision`（比较并交换）。启动时，上次进程遗留的 `active` 租约行会被标记为 `expired`，已持久化的 `running` 环境会回填容量调度器并启动空闲挂起计时器。
 
-**选择与隔离。** `resolve()` 绝不会在隔离提供方不可用时静默回退到 `host`。当 `profile` 缺省或为 `'isolated'` 时，仅探测 `config.providers`（或请求显式指定的列表）。所有非 `host` 镜像引用必须携带小写 `sha256` 或 `sha512` 摘要，未锁定标签会以 `IMAGE_NOT_PINNED` 拒绝。
+**选择与隔离。** `resolve()` 绝不会在隔离提供方不可用时静默回退到 `host`。当 `profile` 缺省或为 `'isolated'` 时，仅探测 `config.providers`（或请求显式指定的列表）。`supportedEgressPostures` 不含所请求姿态的提供方会被跳过并尝试下一个；若因此没有可用提供方，`ENVIRONMENT_PROVIDER_UNAVAILABLE` 带有 `unsupportedPosture`，并写明该姿态和已尝试的提供方。所有非 `host` 镜像引用必须携带小写 `sha256` 或 `sha512` 摘要，未锁定标签会以 `IMAGE_NOT_PINNED` 拒绝。
 
 **租约与容量队列。** 租约按环境引用计数。并发到达的首批租约合并到同一次 `provider.start()` 调用中，不重复占用宿主机容量。最后一个租约释放后启动 `idleSuspendMinutes` 计时器；到期前再次获取租约会取消该计时器。当 `maxRunningEnvironments` 或 `maxTotalMemoryMiB` 饱和时，启动请求进入等待队列，`work` 优先于 `heartbeat`，同优先级按先来先服务排队。单个环境的 `memoryMiB` 超过 `maxTotalMemoryMiB` 时会立即以 `ENVIRONMENT_CAPACITY` 失败。插件卸载时，排队等待者收到 `ENVIRONMENT_CLOSED`，活跃租约过期并关闭连接，在途写入排空后再关闭存储域。
 
@@ -116,7 +117,7 @@ kind: "package-reference"
 
 **计量。** 启用 `metering.enabled` 后，每个运行中环境每隔 `intervalSeconds` 以及在挂起或销毁时被采样。CPU 秒数与 GPU 秒数的增量加上当前磁盘用量，通过 `ctx.budget.recordEnvironmentUsage()` 记入所有者的账户（resident 对应 resident，project 对应 project；session 与 human 所有者没有对应的账户类型，不计量）。启动后的第一次采样不计费，进程退出时上次采样之后的用量会丢失。
 
-**生命周期事件。** 每次变更都会触发 Cordis 事件 `environment/lifecycle`（`suspended`、`resumed`、`destroyed`、`snapshot-created`、`restored`、`restore-refused`、`gui-started`、`gui-stopped`）。该服务没有 Session，因此由绑定插件将其投射为 Session 事件。监听器抛错会被记录，不会使操作失败。
+**生命周期事件。** 每次变更都会触发 Cordis 事件 `environment/lifecycle`（`suspended`、`hold-released`、`resumed`、`destroyed`、`snapshot-created`、`restored`、`restore-refused`、`gui-started`、`gui-stopped`）。该服务没有 Session，因此由绑定插件将其投射为 Session 事件。监听器抛错会被记录，不会使操作失败。
 
 **连接。** 租约连接为 `{ kind: 'host', providers }` 或 `{ kind: 'remote-helper', transport, connection, close() }`，其中 `connection` 是 `@moonweaveai/dsh-remote-helper` 的 `RemoteHelperConnection`（`ready`、`ptcLaunch`、`request()`、`connectStream()`、`dispose()`）。租约结束后发起的调用以 `ENVIRONMENT_LEASE_EXPIRED` 失败；请通过释放租约结束使用。
 

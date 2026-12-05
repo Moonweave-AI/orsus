@@ -164,6 +164,8 @@ export interface EnvironmentRecord {
   readonly lastLeaseAt?: number | undefined
   /** Epoch milliseconds when the environment last entered `'suspended'`; absent when it never suspended or is running again. */
   readonly suspendedAt?: number | undefined
+  /** Suspension hold; while present no lease can resume the environment, and only a human releases it. */
+  readonly hold?: EnvironmentHoldRecord | undefined
   /** Idle suspend timeout in minutes. */
   readonly idleSuspendMinutes: number
   /** Destroy eligibility window in days. */
@@ -335,8 +337,28 @@ export interface EnvironmentStats {
   readonly running: boolean
 }
 
+/** Why and by whom an environment is held suspended. */
+export interface EnvironmentHold {
+  /** Source that placed the hold, such as `watchdog`. */
+  readonly by: string
+  /** Why the environment is held; stored without interpretation. */
+  readonly reason: string
+}
+
+/** A stored {@link EnvironmentHold} with the time it was placed. */
+export interface EnvironmentHoldRecord extends EnvironmentHold {
+  /** Epoch milliseconds when the hold was placed. */
+  readonly at: number
+}
+
 /** Options accepted by {@link EnvironmentService.suspend}. */
 export interface EnvironmentSuspendOptions {
+  /**
+   * Hold the environment suspended: every lease attempt fails with `ENVIRONMENT_INVALID_STATE` until a human calls
+   * {@link EnvironmentService.releaseHold}. The hold commits in the same record update as the suspension, and is
+   * stored only when this call performs the suspension; an environment that is already suspended keeps its record.
+   */
+  readonly hold?: EnvironmentHold | undefined
   /**
    * When `true`, expire active leases and suspend immediately.
    * When `false` or omitted, suspending an environment with active leases fails with `ENVIRONMENT_INVALID_STATE`.
@@ -474,7 +496,8 @@ export interface EnvironmentUsageSample {
 
 /** Lifecycle change of one environment, emitted as `environment/lifecycle`. */
 export type EnvironmentLifecycleEvent =
-  | (EnvironmentLifecycleBase & { readonly kind: 'suspended'; readonly reason: 'idle' | 'requested' })
+  | (EnvironmentLifecycleBase & { readonly kind: 'suspended'; readonly reason: 'idle' | 'requested'; readonly heldBy?: string | undefined })
+  | (EnvironmentLifecycleBase & { readonly kind: 'hold-released'; readonly releasedBy: string })
   | (EnvironmentLifecycleBase & { readonly kind: 'resumed'; readonly from: 'suspended' | 'stopped' })
   | (EnvironmentLifecycleBase & { readonly kind: 'destroyed'; readonly reason: 'expired' | 'requested'; readonly keepVolumes: boolean })
   | (EnvironmentLifecycleBase & {
