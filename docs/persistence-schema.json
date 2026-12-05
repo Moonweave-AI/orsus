@@ -12570,7 +12570,7 @@
       "kind": "event",
       "event": "heartbeat/tick",
       "surface": false,
-      "digest": "ef25cfc39a5bfa8f8f5cd5ff8479508ace64ce24129c1166117040701f7eecca",
+      "digest": "84409b61e599cd2d3514c1967ccb65dde0b3d5cc8d63f0b164b103ea436b664a",
       "schema": {
         "root": 0,
         "nodes": [
@@ -12620,17 +12620,17 @@
               },
               {
                 "name": "outcome",
-                "type": 4,
+                "type": 5,
                 "optional": false
               },
               {
                 "name": "reason",
-                "type": 10,
+                "type": 4,
                 "optional": false
               },
               {
                 "name": "tick",
-                "type": 10,
+                "type": 4,
                 "optional": false
               }
             ],
@@ -12665,20 +12665,29 @@
                 "optional": false
               }
             ],
-            "indices": []
+            "indices": [
+              {
+                "key": 4,
+                "value": 3
+              }
+            ]
           },
           {
             "kind": "primitive",
             "type": "number"
           },
           {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
             "kind": "union",
             "types": [
-              5,
               6,
               7,
               8,
-              9
+              9,
+              10
             ]
           },
           {
@@ -12700,10 +12709,6 @@
           {
             "kind": "literal",
             "value": "reported"
-          },
-          {
-            "kind": "primitive",
-            "type": "string"
           },
           {
             "kind": "literal",
@@ -28712,7 +28717,7 @@
         "packages/experimental/environment/src/types.ts#EnvironmentOwner"
       ],
       "sources": [
-        "packages/experimental/environment/src/types.ts:18"
+        "packages/experimental/environment/src/types.ts:19"
       ]
     },
     {
@@ -29815,7 +29820,7 @@
       "digest": "3ee2328a63b296871390b47996820c1fbced124066ab1657912f18521e62ea7c",
       "names": [],
       "sources": [
-        "packages/experimental/environment/src/types.ts:22"
+        "packages/experimental/environment/src/types.ts:23"
       ]
     },
     {
@@ -29954,7 +29959,7 @@
       "digest": "473024fb92339c70c5a2364d32191503cddb1f08cf05f4c59984cf6bc5b5414d",
       "names": [],
       "sources": [
-        "packages/experimental/environment/src/types.ts:20"
+        "packages/experimental/environment/src/types.ts:21"
       ]
     },
     {
@@ -29973,7 +29978,7 @@
       "digest": "486e217562973323dccfe06c0f84ffce496aa530578a4eb34d5521607da193f6",
       "names": [],
       "sources": [
-        "packages/experimental/environment/src/types.ts:21"
+        "packages/experimental/environment/src/types.ts:22"
       ]
     },
     {
@@ -30108,7 +30113,7 @@
         "packages/experimental/capability-catalog/src/ids.ts:9",
         "packages/experimental/client-ui-environment-view/src/types.ts:16",
         "packages/experimental/environment/src/ids.ts:11",
-        "packages/experimental/heartbeat/src/ids.ts:21",
+        "packages/experimental/heartbeat/src/ids.ts:42",
         "packages/experimental/human-inbox/src/types.ts:26",
         "packages/experimental/memory/src/ids.ts:6",
         "packages/experimental/research-loop/src/ids.ts:10",
@@ -30243,7 +30248,7 @@
       "digest": "530b978f449e6551e90130f62e313d81d3957852afc4224a49c060cc25ed9664",
       "names": [],
       "sources": [
-        "packages/experimental/environment/src/types.ts:19"
+        "packages/experimental/environment/src/types.ts:20"
       ]
     },
     {
@@ -30509,7 +30514,7 @@
         "packages/jobs/jobs/src/types.ts#JobSettledData"
       ],
       "sources": [
-        "packages/jobs/jobs/src/types.ts:40"
+        "packages/jobs/jobs/src/types.ts:46"
       ]
     },
     {
@@ -30843,7 +30848,7 @@
         "packages/jobs/jobs/src/types.ts#JobSettleCause"
       ],
       "sources": [
-        "packages/jobs/jobs/src/types.ts:247"
+        "packages/jobs/jobs/src/types.ts:261"
       ]
     },
     {
@@ -30935,15 +30940,6 @@
       "digest": "7b1ce60193fa8b69292e5843858d9cee7dc565dcb40d33c136e5d7e8b8d4296a",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "7c295caef5f40e515d91f9588466fe7a8fb4a4563fdb995a1903ce2755ee9988",
-      "names": [
-        "packages/experimental/heartbeat/src/types.ts#HeartbeatTickData"
-      ],
-      "sources": [
-        "packages/experimental/heartbeat/src/types.ts:32"
-      ]
     },
     {
       "digest": "7c6129b6961cf4b2a030f36c78d2b0a5be38617651a9b81322e054ee512bee06",
@@ -31041,9 +31037,11 @@
     {
       "digest": "8064c03c87c357fd1575cb9395ce86e6dcbe2d275bf7717864a02cddf01827d5",
       "names": [
+        "packages/jobs/jobs/src/types.ts#JobContentBlock",
         "packages/llm/llm/src/types.ts#ContentBlock"
       ],
       "sources": [
+        "packages/jobs/jobs/src/types.ts:27",
         "packages/llm/llm/src/types.ts:150"
       ]
     },
@@ -31125,6 +31123,11 @@
       "sources": [
         "packages/context/agent-instructions/src/render.ts:53"
       ]
+    },
+    {
+      "digest": "84409b61e599cd2d3514c1967ccb65dde0b3d5cc8d63f0b164b103ea436b664a",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "8465ece5e9d9007c038b357015d849c15262cb0bc25abc59e47692d87ee01a15",
@@ -31361,6 +31364,15 @@
       ]
     },
     {
+      "digest": "8fdb83eea95dbaddb3a6e6f016205dcbfaf9a2a2781387fd00386d0f0ba499c0",
+      "names": [
+        "packages/experimental/heartbeat/src/types.ts#HeartbeatTickData"
+      ],
+      "sources": [
+        "packages/experimental/heartbeat/src/types.ts:32"
+      ]
+    },
+    {
       "digest": "904bf499d98be4a3a5f836fcac533b6c4899569b018071e6604e1d32657d00fd",
       "names": [],
       "sources": []
@@ -31426,7 +31438,7 @@
         "packages/experimental/environment/src/types.ts#EnvironmentIsolation"
       ],
       "sources": [
-        "packages/experimental/environment/src/types.ts:31"
+        "packages/experimental/environment/src/types.ts:32"
       ]
     },
     {
@@ -31464,15 +31476,6 @@
       "digest": "95ae4b8edbee0e0b8a93e34ef2df093e17ab2bacb4f183b36f3c1652058d8a23",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "95b1e5c6bed02a5c346df248f1fc0d9824ffa5ca83b93b81b6b9983668bed423",
-      "names": [
-        "packages/experimental/heartbeat/src/types.ts#AgendaCounts"
-      ],
-      "sources": [
-        "packages/experimental/heartbeat/src/types.ts:16"
-      ]
     },
     {
       "digest": "95bdcf5e0525fbd4ad2962792358c95e76b6d9a6ad31974b92ea6b1c4e2a4fbd",
@@ -32473,6 +32476,15 @@
       "sources": []
     },
     {
+      "digest": "c49ce332849456f34b6bcc58693c5c4b2751db74a8df2832e313d21dd8be40d0",
+      "names": [
+        "packages/experimental/heartbeat/src/types.ts#AgendaCounts"
+      ],
+      "sources": [
+        "packages/experimental/heartbeat/src/types.ts:16"
+      ]
+    },
+    {
       "digest": "c4f136ffd8465f0d4b68dfb6c5b660dadcbd9649e3831ed840871506bb7840b6",
       "names": [],
       "sources": []
@@ -32958,7 +32970,7 @@
         "packages/jobs/jobs/src/types.ts#JobRegisteredData"
       ],
       "sources": [
-        "packages/jobs/jobs/src/types.ts:24"
+        "packages/jobs/jobs/src/types.ts:30"
       ]
     },
     {
@@ -33180,11 +33192,6 @@
     },
     {
       "digest": "ef226a90ddac6cd8e631a3a337a3a3e27f9494be92befb7c718b404681d75e21",
-      "names": [],
-      "sources": []
-    },
-    {
-      "digest": "ef25cfc39a5bfa8f8f5cd5ff8479508ace64ce24129c1166117040701f7eecca",
       "names": [],
       "sources": []
     },

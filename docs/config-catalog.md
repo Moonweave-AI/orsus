@@ -16,7 +16,7 @@ Each package entry labels its data with three identifiers: `inject` lists the se
 
 - `inject`: `agents` · `llm` · `sessionPersistence` · `sessions`
 - `refs`: `Stream` (`@agentclientprotocol/sdk`)
-- `source`: [`packages/acp/acp/src/index.ts:75`](../packages/acp/acp/src/index.ts)
+- `source`: [`packages/acp/acp/src/index.ts:84`](../packages/acp/acp/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: the provider/model selection used for each ACP-created agent. */
@@ -1222,7 +1222,7 @@ export interface Config {
 
 - `inject`: `storageDomain` · `environments`
 - `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts) · [`FeedbackVerdict`](subsystems/intervention.md#feedback)
-- `source`: [`packages/experimental/bench/src/index.ts:63`](../packages/experimental/bench/src/index.ts)
+- `source`: [`packages/experimental/bench/src/index.ts:93`](../packages/experimental/bench/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-bench`. */
@@ -1390,6 +1390,8 @@ export interface Config {
   summaryIgnoredDirectories: string[]
   /** Milliseconds one request to the Agent's own browser may take while a takeover is recorded or summarized. */
   summaryRequestTimeoutMs: number
+  /** When `true`, require an `Authorization: Bearer <secret>` header on every CDP gateway HTTP and WebSocket request. */
+  requireBearerAuth: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-browser-use-env -->
@@ -1852,6 +1854,8 @@ export interface Config {
   maxTakeoverMinutes: number
   /** Milliseconds allowed for baseline collection and, separately, for the return summary. */
   summaryTimeoutMs: number
+  /** Milliseconds takeover waits for in-flight agent operations to drain before granting human input. */
+  inputDrainTimeoutMs: number
   /** Tool names that keep running during a takeover (for example a tool that lets the Agent ask the human a question). */
   exemptTools: string[]
   /** Maximum simultaneously attached view streams on this Host. */
@@ -2265,7 +2269,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-environment`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/environment/src/index.ts:64`](../packages/experimental/environment/src/index.ts)
+- `source`: [`packages/experimental/environment/src/index.ts:67`](../packages/experimental/environment/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment`. */
@@ -2288,6 +2292,8 @@ export interface Config {
   guiIdleStopMinutes: number
   /** Milliseconds the helper waits between the terminate signal and the forced kill of an on-demand GUI service. */
   guiProcessGraceMs: number
+  /** Default milliseconds exclusive human input waits for already-admitted agent operations to drain. */
+  inputDrainTimeoutMs: number
   /** Optional default digest-pinned image reference used by `resolve()` for non-host providers. */
   defaultImage?: string | undefined
   /** Default virtual CPU count filled by `resolve()` when omitted from a request. */
@@ -2730,7 +2736,7 @@ export type SshAliasConnectionConfig = Omit<SshConnectionConfig, 'host'>
 ## `@moonweaveai/dsh-experimental-evidence`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/evidence/src/index.ts:55`](../packages/experimental/evidence/src/index.ts)
+- `source`: [`packages/experimental/evidence/src/index.ts:67`](../packages/experimental/evidence/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-evidence`. */
@@ -2897,7 +2903,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-heartbeat`
 
 - `inject`: `storageDomain` · `residents` · `duties`
-- `source`: [`packages/experimental/heartbeat/src/index.ts:45`](../packages/experimental/heartbeat/src/index.ts)
+- `source`: [`packages/experimental/heartbeat/src/index.ts:46`](../packages/experimental/heartbeat/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of the heartbeat plugin. Charter sections override the first four fields per resident. */
@@ -2928,6 +2934,8 @@ export interface Config {
   episodeMaxChars: number
   /** Topic hint of heartbeat events; the heartbeat duty's topic key template reads it as `{topicHint}`. */
   topicHint: string
+  /** Optional custom lowercase kebab-case agenda classes registered after the five built-in classes. */
+  customAgendaClasses: string[]
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-heartbeat -->
@@ -4335,7 +4343,7 @@ export interface CommandsConfig {
 ## `@moonweaveai/dsh-experimental-research-loop`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/research-loop/src/config.ts:38`](../packages/experimental/research-loop/src/config.ts)
+- `source`: [`packages/experimental/research-loop/src/config.ts:64`](../packages/experimental/research-loop/src/config.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-research-loop`. */
@@ -4372,9 +4380,15 @@ export interface Config {
   latexCompiler: string[]
   /** Cooperative timeout budget for one LaTeX compilation step, in milliseconds. */
   latexCompileTimeoutMs: number
+  /** Termination grace period after SIGTERM before force-killing a LaTeX compiler subprocess, in milliseconds. */
+  compilerGraceMs: number
+  /** Maximum stdout/stderr bytes collected per stream from a LaTeX compiler subprocess. */
+  compilerMaxOutputBytes: number
+  /** Optional custom venue template specifications registered alongside the seven built-in venues. */
+  venues: VenueConfigEntry[]
   /** Maximum manuscript polish rounds executed before stopping when thresholds do not pass. */
   polishMaxRounds: number
-  /** Minimum score in `[0, 1]` required from each of the four manuscript reviewer subagents to pass. */
+  /** Minimum score in `[0, 1]` required from each active manuscript reviewer subagent to pass. */
   minReviewScore: number
   /** Maximum overfull box size in points allowed by `latex-compile-log` during manuscript builds. */
   overfullBoundPt: number
@@ -4384,7 +4398,7 @@ export interface Config {
   reviewerSubagentProvider: string
   /** Cooperative timeout budget for one manuscript reviewer subagent call, in milliseconds. */
   reviewerTimeoutMs: number
-  /** Optional per-role model routes (`provider` + `model`) for the four manuscript reviewer subagents. */
+  /** Optional per-role model routes (`provider` + `model`) for built-in and custom manuscript reviewer subagents. */
   reviewerRoutes: ReviewerRoutesConfig
   /** Container image tag or digest providing the arXiv-compatible TeX Live environment. */
   arxivTexImage: string
@@ -4398,20 +4412,45 @@ export interface Config {
   packageTimeoutMs: number
 }
 
-/** Per-role model routing overrides for the four manuscript reviewer subagents; omitted roles use the default route. */
-export interface ReviewerRoutesConfig {
-  /** Model route for the `novelty-positioning` reviewer subagent. */
-  'novelty-positioning'?: ReviewerModelRoute | undefined
-  /** Model route for the `methodology-statistics` reviewer subagent. */
-  'methodology-statistics'?: ReviewerModelRoute | undefined
-  /** Model route for the `proofs-equations` reviewer subagent. */
-  'proofs-equations'?: ReviewerModelRoute | undefined
-  /** Model route for the `prose-clarity` reviewer subagent. */
-  'prose-clarity'?: ReviewerModelRoute | undefined
+/** Mutable loader configuration entry for one custom venue template declared under `Config.venues`. */
+export interface VenueConfigEntry {
+  /** Stable lowercase kebab-case venue identifier. */
+  id: string
+  /** Human-readable conference, journal, or document venue display name. */
+  displayName: string
+  /** Optional Agent Skill name; defaults to `venue-<id>`. */
+  skillName?: string | undefined
+  /** Maximum main-body page count enforced by `latex-compile-log` unless overridden. */
+  maxMainPages: number
+  /** Single- or two-column page layout. */
+  columnMode: 'single' | 'double'
+  /** LaTeX `\documentclass` name. */
+  documentClass: string
+  /** Required `.sty` or `.cls` filenames checked in the `.log` transcript. */
+  requiredStyleFiles: string[]
+  /** Standard LaTeX citation commands used by the venue template. */
+  citationMacros: string[]
+  /** Default BibTeX style name. */
+  bibliographyStyle: string
+  /** Whether initial submissions require double-blind anonymization. */
+  anonymousSubmission: boolean
+  /** Concise venue-specific formatting and section notes. */
+  notes: string
 }
 
-/** Supported external publication upload targets for release packaging. */
-export type ReleaseUploadTarget = 'arxiv' | 'github' | 'huggingface' | 'openreview' | 'zenodo'
+/** Per-role model routing overrides for built-in and custom manuscript reviewer subagents; omitted roles use the default route. */
+export type ReviewerRoutesConfig = Partial<Record<BuiltinManuscriptReviewerRole, ReviewerModelRoute | undefined>> & {
+  [role: string]: ReviewerModelRoute | undefined
+}
+
+/**
+ * External publication upload target identifier: any of the five defaults (`arxiv`, `github`, `huggingface`,
+ * `openreview`, `zenodo`) or a custom target allowlisted in `Config.allowedUploadTargets`.
+ */
+export type ReleaseUploadTarget = BuiltinReleaseUploadTarget | (string & {})
+
+/** One of the four default manuscript reviewer subagent roles. */
+export type BuiltinManuscriptReviewerRole = (typeof MANUSCRIPT_REVIEWER_ROLES)[number]
 
 /** Provider and model identifier assigned to one manuscript reviewer subagent. */
 export interface ReviewerModelRoute {
@@ -4420,6 +4459,9 @@ export interface ReviewerModelRoute {
   /** Provider-owned model identifier. */
   readonly model: string
 }
+
+/** One of the five built-in external publication upload targets. */
+export type BuiltinReleaseUploadTarget = (typeof DEFAULT_RELEASE_UPLOAD_TARGETS)[number]
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-research-loop -->
 
@@ -7777,7 +7819,7 @@ export interface Config {
 ## `@moonweaveai/dsh-tool-bash`
 
 - `inject`: `tools` · `shell` · `systemPrompt` · `shellEnv` · `workingDirectory`
-- `source`: [`packages/shell/tool-bash/src/index.ts:37`](../packages/shell/tool-bash/src/index.ts)
+- `source`: [`packages/shell/tool-bash/src/index.ts:40`](../packages/shell/tool-bash/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for the bash tool. */

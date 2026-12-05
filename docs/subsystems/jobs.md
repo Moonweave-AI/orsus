@@ -187,6 +187,12 @@ interface JobOutcome {
    * the stream; this is handed out once by the model's next {@link JobRegistry.read}.
    */
   result?: string
+  /**
+   * Structured model-facing content blocks (such as text and images) returned
+   * by jobs whose terminal output is multimodal rather than plain text. Handed
+   * out once by the model's next {@link JobRegistry.read}.
+   */
+  content?: readonly JobContentBlock[]
 }
 ```
 
@@ -323,6 +329,8 @@ interface JobRead {
   lossy: boolean
   /** The producer's {@link JobOutcome.result}, handed out by the first read after settlement only. */
   result?: string
+  /** The producer's {@link JobOutcome.content}, handed out by the first read after settlement only. */
+  content?: readonly JobContentBlock[]
   /** The job's state at read time. */
   job: JobView
 }
@@ -484,10 +492,10 @@ abstract get(id: JobId, caller?: SessionId): JobView
 /**
  * Consume the ring from the model cursor and advance it to the current
  * total. After settlement the first read also carries the producer's
- * result. Throws for an unknown or foreign job.
+ * result and content blocks when supplied. Throws for an unknown or foreign job.
  * @param id - job to read.
  * @param caller - reading session checked against the owner.
- * @returns the chunks since the cursor, the lossy flag, the result once, and the post-read projection.
+ * @returns the chunks since the cursor, the lossy flag, the result and content blocks once, and the post-read projection.
  */
 abstract read(id: JobId, caller?: SessionId): JobRead
 

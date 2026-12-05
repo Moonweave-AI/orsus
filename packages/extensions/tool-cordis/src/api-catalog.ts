@@ -3304,6 +3304,54 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
         returns: 'registered provider kind identifiers.',
       },
+      {
+        signature: 'acquireInputLease(id: EnvironmentId, operation: EnvironmentInputOperation): EnvironmentInputGuard',
+        description: 'Acquire a shared in-flight guard for one agent operation (browser or desktop). Fails closed immediately with `ENVIRONMENT_INPUT_LEASED` when human takeover holds or is draining exclusive input.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'operation', description: 'dispatching provider and optional caller id.' }],
+        returns: 'an idempotent guard released in `finally`.',
+      },
+      {
+        signature: 'beginExclusiveInput( id: EnvironmentId, owner: string, options?: ExclusiveInputOptions, ): Promise<EnvironmentExclusiveInputLease>',
+        description: 'Request exclusive human input on `id`. Synchronously blocks all new agent input dispatches and drains every already-admitted in-flight agent operation up to `drainTimeoutMs` before granting human input.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'owner', description: 'exclusive owner identifier (such as a takeover id).' }, { name: 'options', description: 'bounded drain timeout and optional cancellation signal.' }],
+        returns: 'the granted exclusive input lease carrying its release token.',
+      },
+      {
+        signature: 'endExclusiveInput(id: EnvironmentId, token: EnvironmentInputLeaseToken): boolean',
+        description: 'Release an active exclusive human input lease matching `token`, allowing agent operations to resume.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'token', description: 'token returned by {@link beginExclusiveInput}.' }],
+        returns: '`true` when the matching lease was released, `false` otherwise.',
+      },
+      {
+        signature: 'isInputBlocked(id: EnvironmentId): boolean',
+        description: 'Report whether agent input dispatches on `id` are currently blocked by a draining or active exclusive lease.',
+        parameters: [{ name: 'id', description: 'target environment id.' }],
+        returns: '`true` while exclusive human input is draining or active.',
+      },
+      {
+        signature: 'activeInputCount(id: EnvironmentId): number',
+        description: 'Count currently admitted in-flight shared agent input operations on `id`.',
+        parameters: [{ name: 'id', description: 'target environment id.' }],
+        returns: 'active shared operation count.',
+      },
+      {
+        signature: 'registerSupervisedBrowser(browser: EnvironmentSupervisedBrowser): () => void',
+        description: 'Register a supervised Chromium instance running inside an environment so browser and desktop views share it.',
+        parameters: [{ name: 'browser', description: 'live supervised browser handle.' }],
+        returns: 'an idempotent disposer that unregisters this handle.',
+      },
+      {
+        signature: 'getSupervisedBrowser(id: EnvironmentId, owner?: EnvironmentOwner): EnvironmentSupervisedBrowser | undefined',
+        description: 'Look up the live supervised Chromium instance for an environment and optional owner/resident scope.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'owner', description: 'optional owner/resident scope.' }],
+        returns: 'the live supervised browser handle, or `undefined` when absent.',
+      },
+      {
+        signature: 'listSupervisedBrowsers(id: EnvironmentId): readonly EnvironmentSupervisedBrowser[]',
+        description: 'List all live supervised Chromium instances registered for an environment.',
+        parameters: [{ name: 'id', description: 'target environment id.' }],
+        returns: 'live supervised browser handles for `id`.',
+      },
     ],
   },
   {
@@ -4452,10 +4500,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Public service interface provided at `ctx.heartbeat`.',
     methods: [
       {
+        signature: 'registerAgendaClass(agendaClass: AgendaClass): () => void',
+        description: 'Register a custom lowercase kebab-case agenda class (for example `\'audit\'` or `\'curate\'`) after the built-in priority classes.',
+        parameters: [{ name: 'agendaClass', description: 'validated non-empty lowercase kebab-case class name not already registered.' }],
+        returns: 'an idempotent disposer that unregisters the class and its attached providers.',
+        throws: ['HeartbeatError `HEARTBEAT_INVALID_SPEC` when the class name is malformed or already registered.'],
+      },
+      {
+        signature: 'agendaClasses(): readonly AgendaClass[]',
+        description: 'List all active agenda classes in priority order (the five built-ins followed by any registered custom classes).',
+        parameters: [],
+        returns: 'ordered agenda class identifiers.',
+      },
+      {
         signature: 'registerAgenda(agendaClass: AgendaClass, provider: AgendaProvider): () => void',
         description: 'Add a source of agenda items to one class. The service asks every provider of a class at each tick that is not deferred.',
-        parameters: [{ name: 'agendaClass', description: 'class the provider\'s items belong to.' }, { name: 'provider', description: 'code-side collector; a failure is reported for that tick and skips it.' }],
+        parameters: [{ name: 'agendaClass', description: 'built-in or registered custom class the provider\'s items belong to.' }, { name: 'provider', description: 'code-side collector; a failure is reported for that tick and skips it.' }],
         returns: 'a disposer that removes the provider.',
+        throws: ['HeartbeatError `HEARTBEAT_INVALID_SPEC` when `agendaClass` is malformed or not registered.'],
       },
       {
         signature: 'registerBusyProbe(probe: BusyProbe): () => void',
@@ -4845,9 +4907,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'abstract read(id: JobId, caller?: SessionId): JobRead',
-        description: 'Consume the ring from the model cursor and advance it to the current total. After settlement the first read also carries the producer\'s result. Throws for an unknown or foreign job.',
+        description: 'Consume the ring from the model cursor and advance it to the current total. After settlement the first read also carries the producer\'s result and content blocks when supplied. Throws for an unknown or foreign job.',
         parameters: [{ name: 'id', description: 'job to read.' }, { name: 'caller', description: 'reading session checked against the owner.' }],
-        returns: 'the chunks since the cursor, the lossy flag, the result once, and the post-read projection.',
+        returns: 'the chunks since the cursor, the lossy flag, the result and content blocks once, and the post-read projection.',
       },
       {
         signature: 'abstract readAt(id: JobId, from: number, caller?: SessionId): JobOutputRead',
@@ -6946,9 +7008,47 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
       },
       {
-        signature: 'readonly venueTemplates: Readonly<Record<ManuscriptVenueId, VenueTemplateSpec>>',
-        description: 'Typed registry of the seven bundled publication venue templates (`neurips`, `icml`, `iclr`, `acl`, `cvpr`, `ieee`, `acm`).',
+        signature: 'readonly venueTemplates: VenueTemplateRegistryView',
+        description: 'Live registry view of the seven bundled publication venue templates plus any registered custom venues.',
         parameters: [],
+      },
+      {
+        signature: 'registerVenue(template: VenueTemplateInput): () => void',
+        description: 'Register a custom publication or document venue template (such as `\'journal-nature\'`, `\'patent-uspto\'`, `\'whitepaper\'`, or `\'due-diligence\'`) alongside the seven built-in venues.',
+        parameters: [{ name: 'template', description: 'venue template specification (`skillName` defaults to `venue-<id>`).' }],
+        returns: 'idempotent disposer removing the registered venue.',
+        throws: ['ResearchLoopError `RESEARCH_LOOP_INPUT_INVALID` on malformed fields or duplicate venue id.'],
+      },
+      {
+        signature: 'getVenue(venueId: ManuscriptVenueId): VenueTemplateSpec | undefined',
+        description: 'Look up a built-in or registered custom venue template by id.',
+        parameters: [{ name: 'venueId', description: 'venue identifier.' }],
+        returns: 'the matching venue template specification, or `undefined` when unregistered.',
+      },
+      {
+        signature: 'listVenues(): readonly VenueTemplateSpec[]',
+        description: 'List all currently registered venue templates (built-ins followed by custom venues).',
+        parameters: [],
+        returns: 'registered venue specifications.',
+      },
+      {
+        signature: 'registerReviewerRole(roleDef: ReviewerRoleSpec): () => void',
+        description: 'Register a custom manuscript reviewer role rubric (for example `\'legal-compliance\'` or `\'system-security\'`) alongside the four built-in reviewer roles.',
+        parameters: [{ name: 'roleDef', description: 'reviewer role rubric specification.' }],
+        returns: 'idempotent disposer removing the registered reviewer role.',
+        throws: ['ResearchLoopError `RESEARCH_LOOP_INPUT_INVALID` on malformed fields or duplicate role id.'],
+      },
+      {
+        signature: 'getReviewerRole(role: ManuscriptReviewerRole): ReviewerRoleSpec | undefined',
+        description: 'Look up a built-in or registered custom reviewer role rubric by role id.',
+        parameters: [{ name: 'role', description: 'reviewer role identifier.' }],
+        returns: 'the matching rubric specification, or `undefined` when unregistered.',
+      },
+      {
+        signature: 'listReviewerRoles(): readonly ReviewerRoleSpec[]',
+        description: 'List all currently registered reviewer role rubrics (built-ins followed by custom roles).',
+        parameters: [],
+        returns: 'registered reviewer role specifications.',
       },
       {
         signature: 'createCampaign(input: CreateCampaignInput): Promise<CampaignSnapshot>',
@@ -14845,11 +14945,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AgendaClass',
-    declaration: 'export type AgendaClass = (typeof AGENDA_CLASSES)[number];',
+    declaration: 'export type AgendaClass = DefaultAgendaClass | (string & {});',
   },
   {
     name: 'AgendaCounts',
-    declaration: 'export type AgendaCounts = Readonly<Record<AgendaClass, number>>;',
+    declaration: 'export type AgendaCounts = Readonly<Record<DefaultAgendaClass, number> & Record<string, number>>;',
   },
   {
     name: 'AgendaItem',
@@ -15625,11 +15725,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BrowserEndpoint',
-    declaration: 'export interface BrowserEndpoint {\n    readonly endpoint: string;\n    ready(): Promise<BrowserReady>;\n}',
+    declaration: 'export interface BrowserEndpoint {\n    readonly endpoint: string;\n    readonly bearerSecret?: string | undefined;\n    authorizeAgent?(agentId: string, token: string, bearerSecret?: string): boolean;\n    ready(): Promise<BrowserReady>;\n}',
   },
   {
     name: 'BrowserReady',
-    declaration: 'export interface BrowserReady {\n    readonly environmentId: EnvironmentId;\n    readonly contextId: string;\n}',
+    declaration: 'export interface BrowserReady {\n    readonly environmentId: EnvironmentId;\n    readonly contextId: string;\n    readonly profileDir?: string | undefined;\n}',
   },
   {
     name: 'BrowserUseProviderName',
@@ -15714,6 +15814,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BuildRoleTemplate',
     declaration: 'export interface BuildRoleTemplate {\n    readonly id: string;\n    readonly title: string;\n    readonly summary: string;\n    readonly responsibilities: readonly string[];\n    readonly skills: readonly string[];\n    readonly duties: readonly string[];\n    readonly neverActions: readonly BuildNeverAction[];\n}',
+  },
+  {
+    name: 'BuiltinManuscriptReviewerRole',
+    declaration: 'export type BuiltinManuscriptReviewerRole = (typeof MANUSCRIPT_REVIEWER_ROLES)[number];',
+  },
+  {
+    name: 'BuiltinManuscriptVenueId',
+    declaration: 'export type BuiltinManuscriptVenueId = (typeof MANUSCRIPT_VENUE_IDS)[number];',
+  },
+  {
+    name: 'BuiltinReleaseUploadTarget',
+    declaration: 'export type BuiltinReleaseUploadTarget = (typeof DEFAULT_RELEASE_UPLOAD_TARGETS)[number];',
   },
   {
     name: 'BulkTaskItemResult',
@@ -17256,6 +17368,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DeepResearchWorkflowTemplate {\n    readonly meta: WorkflowMeta;\n    readonly script: string;\n    readonly maxTotalAgents: number;\n    readonly subagentProvider: string;\n}',
   },
   {
+    name: 'DefaultAgendaClass',
+    declaration: 'export type DefaultAgendaClass = (typeof DEFAULT_AGENDA_CLASSES)[number];',
+  },
+  {
     name: 'DeferredDecision',
     declaration: 'export interface DeferredDecision {\n    readonly decision: \'deferred\';\n    readonly eventId: TriggerEventId;\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly until: Date;\n    readonly reason: \'quiet-hours\';\n}',
   },
@@ -17788,6 +17904,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EnvironmentEgressSummary {\n    readonly posture: \'balanced\' | \'strict\' | \'disabled\';\n    readonly allow: number;\n    readonly deny: number;\n}',
   },
   {
+    name: 'EnvironmentExclusiveInputLease',
+    declaration: 'export interface EnvironmentExclusiveInputLease {\n    readonly token: EnvironmentInputLeaseToken;\n    readonly environmentId: EnvironmentId;\n    readonly owner: string;\n    readonly requestedAt: number;\n    readonly grantedAt: number;\n    readonly drainedOperations: number;\n}',
+  },
+  {
     name: 'EnvironmentFacts',
     declaration: 'export interface EnvironmentFacts {\n    readonly environmentId: EnvironmentId;\n    readonly provider: string;\n    readonly isolation: EnvironmentIsolation;\n    readonly image: string;\n    readonly os: string;\n    readonly workspacePath: string;\n    readonly display: EnvironmentDisplay;\n    readonly egress: EnvironmentEgressSummary;\n}',
   },
@@ -17814,6 +17934,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EnvironmentId',
     declaration: 'export type EnvironmentId = Branded<\'EnvironmentId\'>;',
+  },
+  {
+    name: 'EnvironmentInputGuard',
+    declaration: 'export interface EnvironmentInputGuard {\n    readonly environmentId: EnvironmentId;\n    readonly active: boolean;\n    release(): void;\n}',
+  },
+  {
+    name: 'EnvironmentInputLeaseToken',
+    declaration: 'export type EnvironmentInputLeaseToken = Branded<\'EnvironmentInputLeaseToken\'>;',
+  },
+  {
+    name: 'EnvironmentInputOperation',
+    declaration: 'export interface EnvironmentInputOperation {\n    readonly provider: string;\n    readonly holderId?: string | undefined;\n}',
   },
   {
     name: 'EnvironmentIsolation',
@@ -17950,6 +18082,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EnvironmentStats',
     declaration: 'export interface EnvironmentStats {\n    readonly memoryMiB: number;\n    readonly cpuSeconds: number;\n    readonly diskMiB?: number | undefined;\n    readonly gpuSeconds?: number | undefined;\n    readonly running: boolean;\n}',
+  },
+  {
+    name: 'EnvironmentSupervisedBrowser',
+    declaration: 'export interface EnvironmentSupervisedBrowser {\n    readonly environmentId: EnvironmentId;\n    readonly owner?: EnvironmentOwner | undefined;\n    readonly profileDir: string;\n    readonly cdpPort: number;\n    readonly display?: string | undefined;\n    readonly wsPath: string;\n    readonly alive: boolean;\n}',
   },
   {
     name: 'EnvironmentSuspendOptions',
@@ -18118,6 +18254,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ExcludedReproFile',
     declaration: 'export interface ExcludedReproFile {\n    readonly path: string;\n    readonly reason: string;\n}',
+  },
+  {
+    name: 'ExclusiveInputOptions',
+    declaration: 'export interface ExclusiveInputOptions {\n    readonly drainTimeoutMs?: number | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
   },
   {
     name: 'ExecRequest',
@@ -19280,6 +19420,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface JobChunk {\n    readonly at: number;\n    readonly text: string;\n    readonly channel?: JobChannel;\n    readonly gapBefore?: true;\n}',
   },
   {
+    name: 'JobContentBlock',
+    declaration: 'export type JobContentBlock = SessionEventMap[\'tool/result\'][\'message\'][\'content\'][number];',
+  },
+  {
     name: 'JobEvent',
     declaration: 'export type JobEvent = {\n    readonly type: \'registered\' | \'progress\' | \'stopping\' | \'removed\';\n    readonly job: JobView;\n} | {\n    readonly type: \'settled\';\n    readonly job: JobView;\n    readonly cause: JobSettleCause;\n    readonly awaited: boolean;\n} | {\n    readonly type: \'output\';\n    readonly id: JobId;\n    readonly owner?: SessionId;\n    readonly total: number;\n};',
   },
@@ -19341,7 +19485,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'JobOutcome',
-    declaration: 'export interface JobOutcome {\n    status: \'completed\' | \'killed\' | \'failed\';\n    detail?: string;\n    result?: string;\n}',
+    declaration: 'export interface JobOutcome {\n    status: \'completed\' | \'killed\' | \'failed\';\n    detail?: string;\n    result?: string;\n    content?: readonly JobContentBlock[];\n}',
   },
   {
     name: 'JobOutputRead',
@@ -19353,7 +19497,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'JobRead',
-    declaration: 'export interface JobRead {\n    chunks: readonly JobChunk[];\n    lossy: boolean;\n    result?: string;\n    job: JobView;\n}',
+    declaration: 'export interface JobRead {\n    chunks: readonly JobChunk[];\n    lossy: boolean;\n    result?: string;\n    content?: readonly JobContentBlock[];\n    job: JobView;\n}',
   },
   {
     name: 'JobSettleCause',
@@ -19881,11 +20025,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ManuscriptPolishRoundReport',
-    declaration: 'export interface ManuscriptPolishRoundReport {\n    readonly round: number;\n    readonly compileExitCode: number | null;\n    readonly pdfPath: string;\n    readonly pageCount: number;\n    readonly compileLog: VerifierStageReport;\n    readonly claimConsistency: VerifierStageReport;\n    readonly visual: VisualStageReport;\n    readonly reviews: readonly RecordedReviewerVerdict[];\n    readonly passed: boolean;\n    readonly reviewNodeIds: readonly CampaignNodeId[];\n}',
+    declaration: 'export interface ManuscriptPolishRoundReport {\n    readonly round: number;\n    readonly stagesExecuted: readonly ManuscriptPolishStage[];\n    readonly compileExitCode: number | null;\n    readonly pdfPath: string;\n    readonly pageCount: number;\n    readonly compileLog: VerifierStageReport;\n    readonly claimConsistency: VerifierStageReport;\n    readonly visual: VisualStageReport;\n    readonly reviews: readonly RecordedReviewerVerdict[];\n    readonly passed: boolean;\n    readonly reviewNodeIds: readonly CampaignNodeId[];\n}',
+  },
+  {
+    name: 'ManuscriptPolishStage',
+    declaration: 'export type ManuscriptPolishStage = (typeof MANUSCRIPT_POLISH_STAGES)[number];',
   },
   {
     name: 'ManuscriptReviewerRole',
-    declaration: 'export type ManuscriptReviewerRole = (typeof MANUSCRIPT_REVIEWER_ROLES)[number];',
+    declaration: 'export type ManuscriptReviewerRole = BuiltinManuscriptReviewerRole | (string & {});',
   },
   {
     name: 'ManuscriptReviewFinding',
@@ -19921,7 +20069,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ManuscriptVenueId',
-    declaration: 'export type ManuscriptVenueId = (typeof MANUSCRIPT_VENUE_IDS)[number];',
+    declaration: 'export type ManuscriptVenueId = BuiltinManuscriptVenueId | (string & {});',
   },
   {
     name: 'ManuscriptVerificationInput',
@@ -21949,7 +22097,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ReleaseUploadTarget',
-    declaration: 'export type ReleaseUploadTarget = \'arxiv\' | \'github\' | \'huggingface\' | \'openreview\' | \'zenodo\';',
+    declaration: 'export type ReleaseUploadTarget = BuiltinReleaseUploadTarget | (string & {});',
   },
   {
     name: 'Reload',
@@ -22193,11 +22341,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ResearchLoopService',
-    declaration: 'export interface ResearchLoopService {\n    readonly settings: ResearchLoopSettings;\n    readonly venueTemplates: Readonly<Record<ManuscriptVenueId, VenueTemplateSpec>>;\n    createCampaign(input: CreateCampaignInput): Promise<CampaignSnapshot>;\n    getCampaign(campaignId: CampaignId): CampaignSnapshot | undefined;\n    listCampaigns(): readonly CampaignRecord[];\n    getNode(nodeId: CampaignNodeId): CampaignNodeRecord | undefined;\n    listNodes(campaignId: CampaignId, filter?: CampaignNodeFilter): readonly CampaignNodeRecord[];\n    listEdges(campaignId: CampaignId, filter?: CampaignEdgeFilter): readonly CampaignEdgeRecord[];\n    addNode(input: AddNodeInput): Promise<CampaignNodeRecord>;\n    addEdge(input: AddEdgeInput): Promise<CampaignEdgeRecord>;\n    updateNodeStatus(nodeId: CampaignNodeId, status: CampaignNodeStatus, options?: UpdateNodeStatusOptions): Promise<CampaignNodeRecord>;\n    pivotFraming(input: PivotFramingInput): Promise<PivotFramingResult>;\n    spawnAblationFromManuscript(input: SpawnAblationInput): Promise<SpawnAblationResult>;\n    resumeManuscriptSection(sectionNodeId: CampaignNodeId): Promise<CampaignNodeRecord>;\n    targetedLiteratureProbe(input: TargetedLiteratureProbeInput): Promise<TargetedLiteratureProbeResult>;\n    retract(input: RetractInput): Promise<RetractResult>;\n    runExperimentSuite(input: RunExperimentSuiteInput): Promise<RunExperimentSuiteResult>;\n    evaluateNode(nodeId: CampaignNodeId): Promise<CampaignNodeRecord>;\n    excludedPaths(campaignId /* …truncated — full shape in source */',
+    declaration: 'export interface ResearchLoopService {\n    readonly settings: ResearchLoopSettings;\n    readonly venueTemplates: VenueTemplateRegistryView;\n    registerVenue(template: VenueTemplateInput): () => void;\n    getVenue(venueId: ManuscriptVenueId): VenueTemplateSpec | undefined;\n    listVenues(): readonly VenueTemplateSpec[];\n    registerReviewerRole(roleDef: ReviewerRoleSpec): () => void;\n    getReviewerRole(role: ManuscriptReviewerRole): ReviewerRoleSpec | undefined;\n    listReviewerRoles(): readonly ReviewerRoleSpec[];\n    createCampaign(input: CreateCampaignInput): Promise<CampaignSnapshot>;\n    getCampaign(campaignId: CampaignId): CampaignSnapshot | undefined;\n    listCampaigns(): readonly CampaignRecord[];\n    getNode(nodeId: CampaignNodeId): CampaignNodeRecord | undefined;\n    listNodes(campaignId: CampaignId, filter?: CampaignNodeFilter): readonly CampaignNodeRecord[];\n    listEdges(campaignId: CampaignId, filter?: CampaignEdgeFilter): readonly CampaignEdgeRecord[];\n    addNode(input: AddNodeInput): Promise<CampaignNodeRecord>;\n    addEdge(input: AddEdgeInput): Promise<CampaignEdgeRecord>;\n    updateNodeStatus(nodeId: CampaignNodeId, status: CampaignNodeStatus, options?: UpdateNodeStatusOptions): Promise<CampaignNodeRecord>;\n    pivotFraming(input: PivotFramingInput): Promise<PivotFramingResult>;\n    spawnAblationFromManuscript(input: SpawnAblationInput): Promise<SpawnAblationResult>;\n    resumeManuscriptSection(sectionNodeId: CampaignNodeId): Promise<CampaignNodeRecord>;\n  /* …truncated — full shape in source */',
   },
   {
     name: 'ResearchLoopSettings',
-    declaration: 'export interface ResearchLoopSettings {\n    readonly maxNodesPerCampaign: number;\n    readonly maxEdgesPerCampaign: number;\n    readonly maxActiveExperiments: number;\n    readonly experimentTimeoutMs: number;\n    readonly probeMaxSources: number;\n    readonly probeTimeoutMs: number;\n    readonly checkpointTtlMinutes: number;\n    readonly defaultFallbackApprovers: readonly string[];\n    readonly checkpointInboxSection: string;\n    readonly maxStatusNodes: number;\n    readonly archiveUrlPrefixes: readonly string[];\n    readonly marketDataToolPrefixes: readonly string[];\n    readonly scholarToolPrefixes: readonly string[];\n    readonly memoryToolNames: readonly string[];\n    readonly latexCompiler: readonly [\n        string,\n        ...string[]\n    ];\n    readonly latexCompileTimeoutMs: number;\n    readonly polishMaxRounds: number;\n    readonly minReviewScore: number;\n    readonly overfullBoundPt: number;\n    readonly manuscriptGeneratedDir: string;\n    readonly reviewerSubagentProvider: string;\n    readonly reviewerTimeoutMs: number;\n    readonly reviewerRoutes: Readonly<Partial<Record<ManuscriptReviewerRole, ReviewerModelRoute>>>;\n    readonly arxivTexImage: string;\n    readonly arxivCompilerCommand: readonly [\n        string,\n        ...string[]\n    ];\n    readonly reproExcludedGlobs: readonly string[];\n    readonly allowedUploadTargets: readonly ReleaseUploadTarget[];\n    readonly packageTimeoutMs: number;\n}',
+    declaration: 'export interface ResearchLoopSettings {\n    readonly maxNodesPerCampaign: number;\n    readonly maxEdgesPerCampaign: number;\n    readonly maxActiveExperiments: number;\n    readonly experimentTimeoutMs: number;\n    readonly probeMaxSources: number;\n    readonly probeTimeoutMs: number;\n    readonly checkpointTtlMinutes: number;\n    readonly defaultFallbackApprovers: readonly string[];\n    readonly checkpointInboxSection: string;\n    readonly maxStatusNodes: number;\n    readonly archiveUrlPrefixes: readonly string[];\n    readonly marketDataToolPrefixes: readonly string[];\n    readonly scholarToolPrefixes: readonly string[];\n    readonly memoryToolNames: readonly string[];\n    readonly latexCompiler: readonly [\n        string,\n        ...string[]\n    ];\n    readonly latexCompileTimeoutMs: number;\n    readonly compilerGraceMs: number;\n    readonly compilerMaxOutputBytes: number;\n    readonly venues: readonly VenueTemplateSpec[];\n    readonly polishMaxRounds: number;\n    readonly minReviewScore: number;\n    readonly overfullBoundPt: number;\n    readonly manuscriptGeneratedDir: string;\n    readonly reviewerSubagentProvider: string;\n    readonly reviewerTimeoutMs: number;\n    readonly reviewerRoutes: Readonly<Partial<Record<ManuscriptReviewerRole, ReviewerModelRoute>>>;\n    readonly arxivTexImage: string;\n    readonly arxivCompilerCommand: readonly [\n        string,\n        ...string[]\n    ];\n    readonly reproExcludedGlobs: readonly string[];\n    readonly allowedUploadTargets: readon /* …truncated — full shape in source */',
   },
   {
     name: 'ResearchRunId',
@@ -22380,6 +22528,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ReviewerModelRoute {\n    readonly provider: string;\n    readonly model: string;\n}',
   },
   {
+    name: 'ReviewerRoleSpec',
+    declaration: 'export interface ReviewerRoleSpec {\n    readonly role: ManuscriptReviewerRole;\n    readonly title: string;\n    readonly mandate: string;\n    readonly criteria: readonly string[];\n}',
+  },
+  {
     name: 'ReviewOutcome',
     declaration: 'export type ReviewOutcome = (typeof REVIEW_OUTCOMES)[number];',
   },
@@ -22485,7 +22637,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RunManuscriptPolishLoopInput',
-    declaration: 'export interface RunManuscriptPolishLoopInput {\n    readonly campaignId: CampaignId;\n    readonly parentNodeId?: CampaignNodeId | undefined;\n    readonly title: string;\n    readonly manuscriptFile: string;\n    readonly venue?: ManuscriptVenueId | undefined;\n    readonly manuscriptSources: readonly ManuscriptTextSource[];\n    readonly generatedSources: readonly ManuscriptTextSource[];\n    readonly claimsMap: Readonly<Record<string, ClaimId>>;\n    readonly cwd: string;\n    readonly actor: EvidenceActor;\n    readonly session: SessionId;\n    readonly seq: number;\n    readonly agent?: Agent | undefined;\n    readonly minPages?: number | undefined;\n    readonly maxPages?: number | undefined;\n    readonly requiredStyleFiles?: readonly string[] | undefined;\n    readonly overfullBoundPt?: number | undefined;\n    readonly minReviewScore?: number | undefined;\n    readonly maxRounds?: number | undefined;\n    readonly onRevise?: ManuscriptReviserPort[\'revise\'] | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+    declaration: 'export interface RunManuscriptPolishLoopInput {\n    readonly campaignId: CampaignId;\n    readonly parentNodeId?: CampaignNodeId | undefined;\n    readonly title: string;\n    readonly manuscriptFile: string;\n    readonly venue?: ManuscriptVenueId | undefined;\n    readonly reviewerRoles?: readonly ManuscriptReviewerRole[] | undefined;\n    readonly stages?: readonly ManuscriptPolishStage[] | undefined;\n    readonly stagesForRound?: ((round: number, maxRounds: number) => readonly ManuscriptPolishStage[]) | undefined;\n    readonly manuscriptSources: readonly ManuscriptTextSource[];\n    readonly generatedSources: readonly ManuscriptTextSource[];\n    readonly claimsMap: Readonly<Record<string, ClaimId>>;\n    readonly cwd: string;\n    readonly actor: EvidenceActor;\n    readonly session: SessionId;\n    readonly seq: number;\n    readonly agent?: Agent | undefined;\n    readonly minPages?: number | undefined;\n    readonly maxPages?: number | undefined;\n    readonly requiredStyleFiles?: readonly string[] | undefined;\n    readonly overfullBoundPt?: number | undefined;\n    readonly minReviewScore?: number | undefined;\n    readonly maxRounds?: number | undefined;\n    readonly onRevise?: ManuscriptReviserPort[\'revise\'] | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
   },
   {
     name: 'RunManuscriptPolishLoopResult',
@@ -25756,8 +25908,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type VenueColumnMode = \'single\' | \'double\';',
   },
   {
+    name: 'VenueTemplateInput',
+    declaration: 'export type VenueTemplateInput = Omit<VenueTemplateSpec, \'skillName\'> & {\n    readonly skillName?: string | undefined;\n};',
+  },
+  {
+    name: 'VenueTemplateRegistryView',
+    declaration: 'export type VenueTemplateRegistryView = Readonly<Record<BuiltinManuscriptVenueId, VenueTemplateSpec> & Partial<Record<string, VenueTemplateSpec>>>;',
+  },
+  {
     name: 'VenueTemplateSpec',
-    declaration: 'export interface VenueTemplateSpec {\n    readonly id: ManuscriptVenueId;\n    readonly displayName: string;\n    readonly skillName: `venue-${ManuscriptVenueId}`;\n    readonly maxMainPages: number;\n    readonly columnMode: VenueColumnMode;\n    readonly documentClass: string;\n    readonly requiredStyleFiles: readonly string[];\n    readonly citationMacros: readonly string[];\n    readonly bibliographyStyle: string;\n    readonly anonymousSubmission: boolean;\n    readonly notes: string;\n}',
+    declaration: 'export interface VenueTemplateSpec {\n    readonly id: ManuscriptVenueId;\n    readonly displayName: string;\n    readonly skillName: string;\n    readonly maxMainPages: number;\n    readonly columnMode: VenueColumnMode;\n    readonly documentClass: string;\n    readonly requiredStyleFiles: readonly string[];\n    readonly citationMacros: readonly string[];\n    readonly bibliographyStyle: string;\n    readonly anonymousSubmission: boolean;\n    readonly notes: string;\n}',
   },
   {
     name: 'Verdict',
@@ -25837,7 +25997,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'VerifierStageReport',
-    declaration: 'export interface VerifierStageReport {\n    readonly verifier: \'latex-compile-log\' | \'latex-claim-consistency\';\n    readonly claimId?: ClaimId | undefined;\n    readonly status: VerdictStatus;\n    readonly confidence: number;\n    readonly findings: readonly Finding[];\n    readonly reviewNodeId: CampaignNodeId;\n}',
+    declaration: 'export interface VerifierStageReport {\n    readonly verifier: \'latex-compile-log\' | \'latex-claim-consistency\';\n    readonly claimId?: ClaimId | undefined;\n    readonly status: VerdictStatus;\n    readonly confidence: number;\n    readonly findings: readonly Finding[];\n    readonly reviewNodeId?: CampaignNodeId | undefined;\n    readonly skipped?: boolean | undefined;\n}',
   },
   {
     name: 'VerifyOptions',
@@ -25897,7 +26057,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'VisualStageReport',
-    declaration: 'export interface VisualStageReport {\n    readonly pagesInspected: number;\n    readonly pages: readonly PageVisualInspection[];\n    readonly findings: readonly VisualPageFinding[];\n    readonly passed: boolean;\n    readonly reviewNodeId: CampaignNodeId;\n}',
+    declaration: 'export interface VisualStageReport {\n    readonly pagesInspected: number;\n    readonly pages: readonly PageVisualInspection[];\n    readonly findings: readonly VisualPageFinding[];\n    readonly passed: boolean;\n    readonly reviewNodeId?: CampaignNodeId | undefined;\n    readonly skipped?: boolean | undefined;\n}',
   },
   {
     name: 'WatchdogEnforcementMethod',

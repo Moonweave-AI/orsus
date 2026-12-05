@@ -94,10 +94,26 @@ Public service interface provided at `ctx.heartbeat`.
 
 ```ts cordis-catalog
 /**
+ * Register a custom lowercase kebab-case agenda class (for example `'audit'` or `'curate'`) after the built-in
+ * priority classes.
+ * @param agendaClass - validated non-empty lowercase kebab-case class name not already registered.
+ * @returns an idempotent disposer that unregisters the class and its attached providers.
+ * @throws HeartbeatError `HEARTBEAT_INVALID_SPEC` when the class name is malformed or already registered.
+ */
+registerAgendaClass(agendaClass: AgendaClass): () => void
+
+/**
+ * List all active agenda classes in priority order (the five built-ins followed by any registered custom classes).
+ * @returns ordered agenda class identifiers.
+ */
+agendaClasses(): readonly AgendaClass[]
+
+/**
  * Add a source of agenda items to one class. The service asks every provider of a class at each tick that is not deferred.
- * @param agendaClass - class the provider's items belong to.
+ * @param agendaClass - built-in or registered custom class the provider's items belong to.
  * @param provider - code-side collector; a failure is reported for that tick and skips it.
  * @returns a disposer that removes the provider.
+ * @throws HeartbeatError `HEARTBEAT_INVALID_SPEC` when `agendaClass` is malformed or not registered.
  */
 registerAgenda(agendaClass: AgendaClass, provider: AgendaProvider): () => void
 
