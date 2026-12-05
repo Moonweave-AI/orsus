@@ -143,8 +143,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
    * Ask the Engine for its version and information and check the configured requirements.
    * @param signal - cancels the probe.
    * @returns `available` with the engine flavor, version, and rootless status; otherwise the reason
-   *   (unreachable socket, Engine API older than configured, rootful daemon under `rootlessDaemon: require`,
-   *   missing `runtimeClass`, or `dataStreams: sockets` on an Engine that cannot deliver Unix sockets to the Host).
+   *   (unreachable socket, Engine API older than configured, Docker Engine `20.10.24` or older,
+   *   rootful daemon under `rootlessDaemon: require`, missing `runtimeClass`, or
+   *   `dataStreams: sockets` on an Engine that cannot deliver Unix sockets to the Host).
    */
   async probe(signal?: AbortSignal): Promise<ProbeResult> {
     if (signal?.aborted) throw abortErrorOf(signal)
@@ -160,6 +161,8 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     if (minor(described.apiVersion) < minor(required)) {
       return unavailable(`the Engine API ${described.apiVersion} is older than the ${this.docker.apiVersion === '' ? 'required' : 'configured'} ${required}`)
     }
+    const unsupportedEngine = dockerEngineVersionProblem(described)
+    if (unsupportedEngine !== undefined) return unavailable(unsupportedEngine)
     if (this.docker.rootlessDaemon === 'require' && !described.rootless) {
       return unavailable('the Engine daemon runs as root and `rootlessDaemon` is `require`')
     }
@@ -839,6 +842,31 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     }
     return hash
   }
+}
+
+/** Newest Docker Engine version known to add a default route on `--internal` networks on Linux (`20.10.24`). */
+const MAX_UNSUPPORTED_DOCKER_ENGINE: readonly [number, number, number] = [20, 10, 24]
+
+/**
+ * Why this Docker Engine version cannot isolate `--internal` networks without a default route,
+ * or `undefined` when the version is newer than `20.10.24` or belongs to a non-Docker Engine.
+ */
+function dockerEngineVersionProblem(engine: EngineDescription): string | undefined {
+  if (engine.flavor === 'podman' || engine.flavor === 'unknown') return undefined
+  if (!versionAtMost(engine.version, MAX_UNSUPPORTED_DOCKER_ENGINE)) return undefined
+  return `Docker Engine ${engine.version} is not supported; Docker Engine newer than 20.10.24 is required because 20.10.24 and earlier add a default route on \`--internal\` networks`
+}
+
+function versionAtMost(version: string, max: readonly [number, number, number]): boolean {
+  const match = /^(\d+)\.(\d+)\.(\d+)/u.exec(version)
+  if (match === null) return false
+  const major = Number(match[1])
+  const minor = Number(match[2])
+  const patch = Number(match[3])
+  const [maxMajor, maxMinor, maxPatch] = max
+  if (major !== maxMajor) return major < maxMajor
+  if (minor !== maxMinor) return minor < maxMinor
+  return patch <= maxPatch
 }
 
 /** Why `dataStreams: sockets` cannot work on this Engine, or `undefined` when it can. */

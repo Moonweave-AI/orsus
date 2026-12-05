@@ -115,7 +115,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 
 **辅助程序连接。** `connect()` 从镜像读取辅助程序摘要，打开一个附带 stdio 的 `helperPath` exec，并向 `RemoteHelperClient` 提供 `exec-stdio` 传输，其数据流在 `sockets` 模式下使用共享套接字目录。在 `admin-only` 模式下容器挂载私有 tmpfs 而不是 Host 目录，`openStream` 在 Engine exec 中运行 `<bridgeRuntime> -e <script> <path> <streamLingerMs>`（`bridgeRuntime` 为空时运行 `<helperPath> stream-bridge <path> <streamLingerMs>`；不经 shell；路径是单个参数，须为绝对、规范、位于辅助程序套接字根内且不含 `:`、换行与 NUL），把 exec 的 stdio 暴露为私有本地监听器上的套接字（仅所有者可访问的临时目录，Windows 上为不可猜测的命名管道），监听器只接受一个连接，并在数据流关闭时结束 exec。辅助程序的 TLS-PSK 认证与其他载体一样在该套接字上运行；启动 exec 时的 Engine 失败，或桥接程序在发送任何字节前结束（其路径不是套接字，通常因 exec 仍在启动时辅助程序已释放预留），是不含 Host 路径、并带有桥接程序最后一段标准错误文本的 `TRANSPORT_STREAM_FAILED`。**数据流关闭。** 半关闭双向传播，因为 Engine 只在 exec 进程退出时才报告其输出结束。辅助程序结束仅由它产生的数据流（`stdout`、`stderr`、`terminal`）的套接字时，桥接程序送出已收到的字节并退出，从而结束本地套接字，随后该套接字的持有者关闭自己的一侧。辅助程序会立即结束 `stdin` 的自身一侧，并在 Host 仍可能写入时结束 `control` 的自身一侧，因此这些桥接程序会持续运行，直到 Host 结束该数据流。Host 半关闭后，仅由辅助程序产生的输出流会保持打开，直到辅助程序结束它们。对于 `stdin` 和 `control`，Host 半关闭时开始计算 `streamLingerMs`。辅助程序关闭套接字或等待期结束后，桥接程序退出。每次数据流关闭后，Host 在两倍 `streamLingerMs` 内向 Engine 确认 exec 已停止；残存的桥接进程通过容器结束（用 `bridgeRuntime` 扫描 `/proc` 中与其完全相同的命令行；Engine API 没有 exec 终止接口）。失败，或 `bridgeRuntime` 为空且进程残存时，关闭通道或传输会在其余清理完成后以 `TRANSPORT_STREAM_FAILED` 拒绝，该进程存活至容器停止。同一环境的所有句柄共用一个会话。Engine 的多路复用流在无 TTY 下解码；stderr 的最后 2048 个字符作为 exec 的诊断信息保留。
 
-**探测。** `probe()` 读取 `/version` 与 `/info`，识别 Docker Engine、Podman、OrbStack、Colima 与 Docker Desktop，以及守护进程是否无 root。失败文本从不包含套接字路径或其他 Host 路径；Engine 的错误文本只保留在错误的 `detail` 上。
+**探测。** `probe()` 读取 `/version` 与 `/info`，识别 Docker Engine、Podman、OrbStack、Colima 与 Docker Desktop 及守护进程是否无 root，并拒绝 `20.10.24` 及更早版本的 Docker Engine（需要高于 `20.10.24` 的版本，使 Linux 上的 `--internal` 网络不添加默认路由）。失败文本从不包含套接字路径或其他 Host 路径；Engine 的错误文本只保留在错误的 `detail` 上。
 
 </details>
 
@@ -148,6 +148,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 
 <a id="known-limitations-and-deferred-work"></a>
 
+- **Docker Engine 必须高于 20.10.24。** Linux 上的 Docker Engine 20.10.24 及更早版本仍会为 `--internal` 网络添加默认路由；`probe()` 会拒绝这些版本。
 - **数据流在 Linux Engine 上使用 `sockets` 模式，其他环境使用 Engine exec。** Docker Desktop、OrbStack、Colima 或 Podman machine 的 Engine 运行在虚拟机中，其绑定挂载无法把 Unix 套接字带回 Host。此时提供方运行在 `admin-only` 模式，每个进程、终端和 PTC 数据流多一次 Engine exec 和一次本地套接字转发；它需要 `PATH` 上有 `node` 的镜像（`env-core` 及其派生镜像具备），或在 `bridgeRuntime` 为空时需要辅助程序带有 `stream-bridge` 模式。`sockets` 模式下容器用户要写入由 Host 拥有的 `0700` 套接字目录，因此它必须映射到 Host 用户（原生 Linux Engine 上使用相同的数值 `user`）；无 root Engine 会重映射用户，需要 `admin-only`。
 - **GPU 透传需要 NVIDIA 硬件才能端到端验证。** 单元测试检查 Engine 请求与拒绝消息；在 GPU 容器中运行 `nvidia-smi -L` 是所有者本机测试（`tests/gpu.e2e.ts` 配合 `DSH_ENV_GPU_IMAGE`）。`gpuSeconds` 统计预留的 GPU 时间，而非利用率。
 - **没有快照。** `snapshot()` 与 `restore()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败；容器 commit 会漏掉保存工作成果的卷。
