@@ -4530,7 +4530,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['MediaError for budget limits, provider failures, and storage failures.'],
       },
       {
-        signature: 'async synthesizeSpeech(request: SynthesizeSpeechRequest, call: MediaCall): Promise<SpeechJobResult>',
+        signature: 'synthesizeSpeech(request: SynthesizeSpeechRequest, call: MediaCall): Promise<SpeechJobResult>',
         description: 'Synthesize speech.',
         parameters: [{ name: 'request', description: 'text, voice, and format.' }, { name: 'call', description: 'cancellation and the calling Session.' }],
         returns: 'the stored audio file with cost.',
@@ -4555,9 +4555,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'micros of one US dollar.',
       },
       {
-        signature: 'close(): void',
-        description: 'Stop accepting calls. Registered providers stay registered until their disposers run.',
+        signature: 'async close(): Promise<void>',
+        description: 'Stop accepting calls and drain existing calls before the plugin closes the job domain.',
         parameters: [],
+        returns: 'after all calls have settled, including their job writes.',
       },
     ],
   },

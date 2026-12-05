@@ -2045,11 +2045,11 @@ export interface Config {
   inputBackend?: 'xdotool' | 'ydotool' | undefined
   /** Milliseconds without a desktop operation after which the display stack stops; the next operation starts it again. */
   idleStopMs: number
-  /** Milliseconds the display stack may take to accept its first command. */
+  /** Milliseconds for the display, window manager, and provider-owned VNC server to become ready. */
   startTimeoutMs: number
   /** Milliseconds between readiness probes. */
   pollIntervalMs: number
-  /** Milliseconds a process may take to exit after termination before it is abandoned. */
+  /** Milliseconds allowed to confirm process exit after requesting termination. */
   stopGraceMs: number
   /** Milliseconds one command (capture, input, accessibility read) may run. */
   commandTimeoutMs: number
@@ -2978,7 +2978,7 @@ export interface Config {
   environment: string
   /** Provider id that the `media` config selects. */
   providerId: string
-  /** Host name or address of the server as seen from inside the environment. */
+  /** Numeric loopback address of the server inside the environment. */
   host: string
   /** TCP port of the server inside the environment. */
   port: number
@@ -2994,7 +2994,7 @@ export interface Config {
   pollIntervalMs: number
   /** Milliseconds one HTTP request may take. */
   requestTimeoutMs: number
-  /** Milliseconds a job may take from submission to its last output before it is cancelled. */
+  /** Milliseconds a job may take from submission to its last output, excluding cancellation cleanup. */
   jobTimeoutMs: number
   /** Largest HTTP response body accepted from the server, in bytes. */
   maxOutputBytes: number
