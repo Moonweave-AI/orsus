@@ -9,6 +9,41 @@ import { runChecked, runCommand, type CommandLimits, type CommandOutput } from '
 import type { ResolvedConfig } from './config.ts'
 import { ComputerEnvironmentError } from './errors.ts'
 
+/**
+ * The display the environment itself serves on demand (the `display` and `vnc` services of its image). When the
+ * environment has one, it is the only X server on the display name; the desktop attaches to it instead of starting another.
+ */
+export interface OwnedDisplay {
+  /**
+   * Start the environment's on-demand services, or report them when running.
+   * @param environmentId - environment to start them in.
+   * @param signal - cancels waiting.
+   * @returns the names of the running services, or `undefined` when the image declares none.
+   */
+  ensure(environmentId: EnvironmentId, signal: AbortSignal): Promise<readonly string[] | undefined>
+  /**
+   * Whether the environment's services are running now.
+   * @param environmentId - environment to read.
+   * @returns `true` while every service runs.
+   */
+  running(environmentId: EnvironmentId): boolean
+  /**
+   * Restart the environment's idle timer for its services.
+   * @param environmentId - environment to keep alive.
+   */
+  touch(environmentId: EnvironmentId): void
+}
+
+/** What the environment's display already provides to the desktop. */
+export interface SharedDisplay {
+  /** Environment owning the display. */
+  readonly environmentId: EnvironmentId
+  /** The environment's service registry, read to know whether the display is still running. */
+  readonly owner: OwnedDisplay
+  /** Whether the environment also serves VNC on the display, so the desktop must not start another server. */
+  readonly vnc: boolean
+}
+
 /** A long-running process of the display stack. */
 export interface StackProcess {
   /** Program and arguments. */
@@ -51,18 +86,20 @@ export function desktopEnv(config: ResolvedConfig): Record<string, string> {
 /**
  * Choose the processes and probe of the configured display stack.
  * @param config - resolved settings.
+ * @param shared - the display the environment already serves; absent when the desktop owns its display.
  * @returns the plan; `x11` runs Xvfb with the desktop session and x11vnc, `wayland` a headless compositor with wayvnc.
+ *   With a shared display, the plan omits Xvfb, and omits x11vnc when the environment serves VNC.
  */
-export function planStack(config: ResolvedConfig): StackPlan {
+export function planStack(config: ResolvedConfig, shared?: Pick<SharedDisplay, 'vnc'>): StackPlan {
   const bus: StackProcess = { argv: [config.dbusCommand, '--session', `--address=unix:path=${config.runtimeDir}/bus`, '--nofork'] }
   if (config.display === 'x11') {
+    const vnc: StackProcess = { argv: [config.vncCommand, '-display', config.displayName, '-forever', '-shared', '-nopw', '-localhost', '-rfbport', String(config.vncPort)] }
     return {
-      first: [bus, { argv: [config.xvfbCommand, config.displayName, '-screen', '0', `${config.width}x${config.height}x24`, '-nolisten', 'tcp'] }],
+      first: shared === undefined
+        ? [bus, { argv: [config.xvfbCommand, config.displayName, '-screen', '0', `${config.width}x${config.height}x24`, '-nolisten', 'tcp'] }]
+        : [bus],
       probe: [config.xdotoolCommand, 'getdisplaygeometry'],
-      second: [
-        { argv: [config.sessionCommand] },
-        { argv: [config.vncCommand, '-display', config.displayName, '-forever', '-shared', '-nopw', '-localhost', '-rfbport', String(config.vncPort)] },
-      ],
+      second: shared?.vnc === true ? [{ argv: [config.sessionCommand] }] : [{ argv: [config.sessionCommand] }, vnc],
     }
   }
   return {
@@ -88,14 +125,20 @@ export class EnvironmentDesktop {
     private readonly handles: readonly SubprocessHandle[],
     /** Increases with every start of the display stack in this pool; handles of an earlier generation are stale. */
     readonly generation: number,
+    private readonly shared: SharedDisplay | undefined,
   ) {
     const mark = (): void => { this.exited = true }
     for (const handle of handles) void handle.done.then(mark, mark)
   }
 
-  /** Whether every process of the display stack is still running. */
+  /** Whether every process of the display stack is still running, and the environment's display too when the stack uses it. */
   get alive(): boolean {
-    return !this.exited
+    return !this.exited && (this.shared === undefined || this.shared.owner.running(this.shared.environmentId))
+  }
+
+  /** Restarts the idle timer of the environment's display when this stack uses it, so it outlives the operations on it. */
+  touchDisplay(): void {
+    this.shared?.owner.touch(this.shared.environmentId)
   }
 
   /**
@@ -105,13 +148,15 @@ export class EnvironmentDesktop {
    * @param clock - clock owning the readiness timers.
    * @param generation - generation number of this start.
    * @param signal - cancels startup.
+   * @param shared - the display the environment already serves; absent when this stack starts its own.
    * @returns the ready display stack; the caller stops it exactly once.
    * @throws ComputerEnvironmentError `COMPUTER_ENV_START` when a process exits early or the display never answers.
    */
   static async start(
     world: BrowserWorld, config: ResolvedConfig, clock: Clock, generation: number, signal: AbortSignal,
+    shared?: SharedDisplay,
   ): Promise<EnvironmentDesktop> {
-    const plan = planStack(config)
+    const plan = planStack(config, shared)
     const env = desktopEnv(config)
     const handles: SubprocessHandle[] = []
     const running: { handle: SubprocessHandle; name: string; detail: string; exited: boolean }[] = []
@@ -141,7 +186,7 @@ export class EnvironmentDesktop {
       launchAll(plan.first)
       await EnvironmentDesktop.awaitProbe(world, plan.probe, env, config, clock, signal, early)
       launchAll(plan.second)
-      return new EnvironmentDesktop(world, config, clock, handles, generation)
+      return new EnvironmentDesktop(world, config, clock, handles, generation, shared)
     } catch (error) {
       for (const handle of handles) handle.terminate()
       // Cleanup failures must not hide why the start failed.
@@ -239,12 +284,14 @@ export class DesktopPool {
    * @param config - resolved settings.
    * @param clock - clock owning readiness, idle, and stop timers.
    * @param warn - reports a background stop that failed; the pool has no caller left to throw to.
+   * @param display - the environment's own on-demand display; with it the pool never starts a second X server on that display.
    */
   constructor(
     private readonly worlds: WorldOpener,
     private readonly config: ResolvedConfig,
     private readonly clock: Clock,
     private readonly warn: (message: string, error: unknown) => void,
+    private readonly display?: OwnedDisplay,
   ) {}
 
   /**
@@ -274,8 +321,10 @@ export class DesktopPool {
     const task = held.tail.then(async () => {
       combined.throwIfAborted()
       const desktop = await this.ensure(held, environmentId, workspace, combined)
+      desktop.touchDisplay()
       return await operation(desktop, combined)
     }).finally(() => {
+      held.desktop?.touchDisplay()
       held.pending -= 1
       if (held.pending === 0) this.arm(held)
     })
@@ -287,10 +336,19 @@ export class DesktopPool {
     if (entry.desktop?.alive === true) return entry.desktop
     const dead = entry.desktop
     entry.desktop = undefined
-    if (dead !== undefined) this.track(dead.stop())
+    // The replacement binds the same display name, runtime directory, and VNC port, so it starts only after the dead stack released them.
+    if (dead !== undefined) await this.track(dead.stop())
+    const shared = await this.shareDisplay(environmentId, signal)
     const world = await this.worlds({ environmentId, workspace, signal })
-    entry.desktop = await EnvironmentDesktop.start(world, this.config, this.clock, ++this.generation, signal)
+    entry.desktop = await EnvironmentDesktop.start(world, this.config, this.clock, ++this.generation, signal, shared)
     return entry.desktop
+  }
+
+  /** Starts the environment's own display when it has one, so exactly one X server serves the display name. */
+  private async shareDisplay(environmentId: EnvironmentId, signal: AbortSignal): Promise<SharedDisplay | undefined> {
+    if (this.display === undefined || this.config.display !== 'x11') return undefined
+    const services = await this.display.ensure(environmentId, signal)
+    return services === undefined ? undefined : { environmentId, owner: this.display, vnc: services.includes('vnc') }
   }
 
   private arm(entry: Entry): void {
@@ -299,7 +357,7 @@ export class DesktopPool {
     entry.idle = this.clock.setTimeout(() => {
       entry.idle = undefined
       entry.desktop = undefined
-      this.track(desktop.stop())
+      void this.track(desktop.stop())
     }, this.config.idleStopMs)
   }
 
@@ -317,17 +375,18 @@ export class DesktopPool {
     const tails = [...this.entries.values()].map((entry) => { this.disarm(entry); return entry.tail })
     await Promise.all(tails)
     for (const entry of this.entries.values()) {
-      if (entry.desktop !== undefined) this.track(entry.desktop.stop())
+      if (entry.desktop !== undefined) void this.track(entry.desktop.stop())
       entry.desktop = undefined
     }
     this.entries.clear()
     await Promise.all([...this.stopping])
   }
 
-  private track(operation: Promise<void>): void {
+  private track(operation: Promise<void>): Promise<void> {
     const tracked = operation
       .catch((error: unknown) => { this.warn('An environment desktop did not stop cleanly.', error) })
       .finally(() => { this.stopping.delete(tracked) })
     this.stopping.add(tracked)
+    return tracked
   }
 }

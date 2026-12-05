@@ -3,7 +3,7 @@ import { createFakeClock, type FakeClock } from '@moonweaveai/dsh-agent-loop-tes
 import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import type { WorldOpener } from '@moonweaveai/dsh-experimental-browser-use-env'
 import { Config, resolveConfig, type ResolvedConfig } from '../../src/config.ts'
-import { DesktopPool } from '../../src/desktop.ts'
+import { DesktopPool, type OwnedDisplay } from '../../src/desktop.ts'
 import { fakeWorld, type FakeWorld } from './fake-world.ts'
 
 /** Environment id used by the tests. */
@@ -25,9 +25,10 @@ export interface Rig {
 /**
  * Build a rig.
  * @param overrides - settings that replace the test defaults.
+ * @param display - the environment's own on-demand display; absent when the environment has none.
  * @returns the rig.
  */
-export function createRig(overrides: Partial<Config> = {}): Rig {
+export function createRig(overrides: Partial<Config> = {}, display?: OwnedDisplay): Rig {
   const clock = createFakeClock(new Date('2026-12-04T08:00:00.000Z'))
   const config = resolveConfig(Config({
     idleStopMs: 1000, startTimeoutMs: 1000, pollIntervalMs: 100, stopGraceMs: 200,
@@ -42,7 +43,7 @@ export function createRig(overrides: Partial<Config> = {}): Rig {
     worlds.push(world)
     return Promise.resolve(world.world)
   }
-  const pool = new DesktopPool(open, config, clock, (message) => { warnings.push(message) })
+  const pool = new DesktopPool(open, config, clock, (message) => { warnings.push(message) }, display)
   return { clock, config, pool, worlds, warnings, hooks }
 }
 
@@ -59,4 +60,37 @@ export async function drive<T>(rig: Pick<Rig, 'clock'>, promise: Promise<T>, ste
   void outcome.catch(() => {})
   for (let i = 0; i < 200 && !settled; i += 1) await rig.clock.advance(step)
   return await outcome
+}
+
+/** Fake of the environment's on-demand services: one X server at most, started by whichever user asks first. */
+export interface FakeOwnedDisplay extends OwnedDisplay {
+  /** X servers the environment runs now. */
+  servers: number
+  /** Services the image declares, in start order; empty means the image has none. */
+  services: string[]
+  /** Calls of `ensure` and `touch`. */
+  readonly calls: { ensure: number; touch: number }
+  /** Stops the environment's services, as the idle timer or a crashed service does. */
+  stop(): void
+}
+
+/**
+ * Build the fake environment display.
+ * @param services - services the image declares.
+ * @returns the fake; it models the single X server per display name.
+ */
+export function fakeOwnedDisplay(services: string[] = ['display', 'vnc', 'browser']): FakeOwnedDisplay {
+  const fake: FakeOwnedDisplay = {
+    servers: 0, services, calls: { ensure: 0, touch: 0 },
+    ensure: () => {
+      fake.calls.ensure += 1
+      if (fake.services.length === 0) return Promise.resolve(undefined)
+      fake.servers = 1
+      return Promise.resolve(fake.services)
+    },
+    running: () => fake.servers === 1,
+    touch: () => { fake.calls.touch += 1 },
+    stop: () => { fake.servers = 0 },
+  }
+  return fake
 }
