@@ -171,7 +171,7 @@ const DIRECT_MODERATED: readonly string[] = ['Request Moderated', 'Content Moder
 const DIRECT_FAILED: readonly string[] = ['Error', 'Task not found']
 
 const DIRECT_API_HOST = /^api(?:\.[a-z0-9-]+)?\.bfl\.ai$/u
-const DIRECT_DELIVERY_HOST = /^delivery(?:-[a-z0-9-]+)?\.bfl\.ai$/u
+const DIRECT_DELIVERY_HOST = /^delivery(?:[.-][a-z0-9-]+)?\.bfl\.ai$/u
 const FAL_DELIVERY_HOST = /^(?:[a-z0-9-]+\.)?fal\.media$/u
 
 function defaultHttpsPort(url: URL): boolean {

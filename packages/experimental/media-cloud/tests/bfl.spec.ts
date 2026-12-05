@@ -80,6 +80,20 @@ describe('direct route', () => {
     env.done()
   })
 
+  it('downloads a signed result from a dotted BFL regional delivery host without credentials', async () => {
+    const url = 'https://delivery.eu1.bfl.ai/sample.png?signature=fixture'
+    const env = harness([
+      ...directJob('regional-delivery', url),
+      { request: { method: 'GET', path: url }, response: { status: 200, bodyBase64: b64 } },
+    ], DIRECT)
+
+    const result = await createBflProvider(settings(), env.deps).generateImage(generate, NEVER)
+
+    expect(result.outputs).toEqual([png])
+    expect(env.calls.at(-1)?.headers).toEqual({})
+    env.done()
+  })
+
   it('handles a terminal BFL status with a null result', async () => {
     const poll = `${DIRECT}/get_result?id=blocked`
     const env = harness([
