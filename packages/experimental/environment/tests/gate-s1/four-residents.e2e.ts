@@ -109,7 +109,8 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
     outOfBand(index, 'for f in /proc/[0-9]*/cmdline; do tr "\\0" " " < "$f" 2>/dev/null; echo; done')
 
   /**
-   * Describes the desktop state of one resident's container for a failure report: its processes, the X lock and socket
+   * Describes the desktop state of one resident's container for a failure report: its processes, memory and pid
+   * counters (`memory.events` shows an out-of-memory kill, `pids.events` a refused fork), the X lock and socket
    * files, the desktop runtime directory, whether the display answers, and the environment service's on-demand state.
    */
   async function desktopDiagnostics(index: number): Promise<string> {
@@ -118,10 +119,13 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
       `--- ${label}\n${(await outOfBand(index, `${command} 2>&1`).catch((error: unknown) => `unreadable: ${String(error)}`)).trim()}`
     return [
       `=== resident ${String(index)} (${containerOf(index)})`,
-      await read('processes', 'for f in /proc/[0-9]*/cmdline; do p=${f%/cmdline}; printf "%s " "${p#/proc/}"; tr "\\0" " " < "$f" 2>/dev/null; echo; done'),
+      // One line per process: newlines inside a command line become spaces and long command lines are cut.
+      await read('processes', 'for f in /proc/[0-9]*/cmdline; do p=${f%/cmdline}; printf "%s " "${p#/proc/}"; tr "\\0\\n" "  " < "$f" 2>/dev/null | cut -c1-120; echo; done | grep -E "^[0-9]+ ."'),
+      await read('memory and pids (current, limit, events)', 'cd /sys/fs/cgroup && cat memory.current memory.max memory.events pids.current pids.max pids.events'),
       await read('X locks and sockets', 'ls -la /tmp/.X*-lock /tmp/.X11-unix'),
       await read('desktop runtime directory', 'ls -la /tmp/cantilune-desktop'),
       await read('display probe', 'DISPLAY=:99 xdotool getdisplaygeometry'),
+      await read('window names', 'for w in $(DISPLAY=:99 xdotool search --name "."); do DISPLAY=:99 xdotool getwindowname $w; done | sort | uniq -c'),
       `--- environment GUI services\n${JSON.stringify(ctx.environments.guiStatus(id))}`,
     ].join('\n')
   }
@@ -173,7 +177,12 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
       maxTotalMemoryMiB: RESIDENTS * 1536,
       guiIdleStopMinutes: 10,
     }))
-    await ctx.plugin(createEnvironmentDockerPlugin({}), DockerConfig({ socketPath: SOCKET, namePrefix: PREFIX, socketRoot: SOCKET_ROOT }))
+    await ctx.plugin(createEnvironmentDockerPlugin({}), DockerConfig({
+      socketPath: SOCKET, namePrefix: PREFIX, socketRoot: SOCKET_ROOT,
+      // The default of 512 pids is exhausted (`pids.events max`, "Cannot fork") by two Chromium instances, the desktop
+      // session, and the stream bridges of one resident; the desktop and its applications then die.
+      pidsLimit: 1024,
+    }))
     await ctx.plugin(EnvironmentBindings, EnvironmentBindingConfig({ mode: 'none' }))
     await ctx.plugin(ComputerUseRegistry)
     await ctx.plugin(createBrowserEnvironmentPlugin({}), BrowserConfig({ startTimeoutMs: 90_000 }))
@@ -297,9 +306,10 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
       await bash(index, `mkdir -p ${folder}`)
       let app = await cua(index, 'getApp', { selector: 'thunar' }) as { appHandle: string }
       // The accessibility registry can list the application late or under a new handle; the lookup is repeated until it answers.
+      let lastTree = ''
       const state = async (): Promise<string> => {
         try {
-          return ((await cua(index, 'getState', { appHandle: app.appHandle })) as { tree: string }).tree
+          return lastTree = ((await cua(index, 'getState', { appHandle: app.appHandle })) as { tree: string }).tree
         } catch (error) {
           app = await cua(index, 'getApp', { selector: 'thunar' }) as { appHandle: string }
           throw error
@@ -313,6 +323,7 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
       const desktop = '/tmp/cantilune-desktop'
       await bash(index, `DISPLAY=:99 XDG_RUNTIME_DIR=${desktop} DBUS_SESSION_BUS_ADDRESS=unix:path=${desktop}/bus HOME=${desktop}/home setsid thunar ${folder} >/dev/null 2>&1 < /dev/null &`)
       await waitFor('the marker folder', async () => (await state().catch(() => '')).includes(`${marker(index, 'screen')} - Thunar`))
+        .catch((error: unknown) => { throw new Error(`${String(error)}\napplication ${JSON.stringify(app)}, last accessibility tree of the application (window lines):\n${lastTree.split('\n').filter(line => /application|frame|window/u.test(line)).join('\n')}`) })
     } }) })
   }, 600_000)
 
