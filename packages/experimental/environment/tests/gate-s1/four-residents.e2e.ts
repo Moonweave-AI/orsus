@@ -4,7 +4,8 @@
  * real binding, and the cross-environment checks show that none of them observes another's files, processes,
  * cookies or windows. It also starts the image's on-demand GUI services through the production process launcher.
  * No model is called. Skips unless a Docker Engine answers and `DSH_ENV_IMAGE` names a digest-pinned `env-gui` image
- * (set `DSH_ENV_DOCKER_SOCKET` for a non-default socket and `DSH_ENV_E2E_ROOT` to a directory the Engine can bind-mount).
+ * (set `DSH_ENV_DOCKER_SOCKET` for a non-default socket, `DSH_ENV_E2E_ROOT` to a directory the Engine can bind-mount, and
+ * `DSH_ENV_E2E_PREFIX` to a name prefix that no other run on the same Engine uses; the run removes every object with it).
  */
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -44,7 +45,7 @@ import { Config, createEnvironmentPlugin, EnvironmentBindings, EnvironmentBindin
 const SOCKET = process.env.DSH_ENV_DOCKER_SOCKET ?? (process.env.DOCKER_HOST?.startsWith('unix://') === true ? process.env.DOCKER_HOST.slice('unix://'.length) : '/var/run/docker.sock')
 const IMAGE = process.env.DSH_ENV_IMAGE
 const SOCKET_ROOT = process.env.DSH_ENV_E2E_ROOT ?? tmpdir()
-const PREFIX = 'dshg1fix8'
+const PREFIX = process.env.DSH_ENV_E2E_PREFIX ?? 'dshg1fix8'
 const RESIDENTS = 4
 const SITE_PORT = 8765
 const CATALOG = fileURLToPath(new URL('../../../environment-images/images/images.json', import.meta.url))
