@@ -7,7 +7,10 @@ import type { ClaimId } from '@moonweaveai/dsh-experimental-evidence'
 import { HarnessError } from '@moonweaveai/dsh-llm'
 import type { CampaignId, CampaignNodeId, CheckpointId, PathFingerprint } from './ids.ts'
 
-/** Machine-readable failure codes thrown by `ctx.researchLoop`, cutoff hooks, manuscript pipeline, and the `campaign` tool. */
+/**
+ * Machine-readable failure codes thrown by `ctx.researchLoop`, cutoff hooks, manuscript pipeline,
+ * release packaging, and the `campaign` tool.
+ */
 export type ResearchLoopErrorCode =
   | 'RESEARCH_LOOP_CONFIG_INVALID'
   | 'RESEARCH_LOOP_INPUT_INVALID'
@@ -24,6 +27,13 @@ export type ResearchLoopErrorCode =
   | 'RESEARCH_LOOP_CLAIM_UNVERIFIED'
   | 'RESEARCH_LOOP_CLAIM_RETRACTED'
   | 'RESEARCH_LOOP_MANUSCRIPT_ERROR'
+  | 'RESEARCH_LOOP_PACKAGE_DIRTY'
+  | 'RESEARCH_LOOP_PACKAGE_COMPILE_FAILED'
+  | 'RESEARCH_LOOP_REPRO_INCOMPLETE'
+  | 'RESEARCH_LOOP_RO_CRATE_INVALID'
+  | 'RESEARCH_LOOP_PUBLISH_UNAPPROVED'
+  | 'RESEARCH_LOOP_CREDENTIAL_DENIED'
+  | 'RESEARCH_LOOP_UPLOAD_TARGET_DISALLOWED'
   | 'CUTOFF_VIOLATION'
 
 /** Optional structured details carried by {@link ResearchLoopError}. */
@@ -44,11 +54,15 @@ export interface ResearchLoopErrorDetails {
   readonly offendingSource?: string | undefined
   /** Tool name that triggered a cutoff refusal. */
   readonly toolName?: string | undefined
+  /** Release upload target associated with a publish or credential error. */
+  readonly target?: string | undefined
+  /** Credential reference or key associated with a credential refusal (never the secret value). */
+  readonly credentialId?: string | undefined
   /** Underlying error cause. */
   readonly cause?: unknown
 }
 
-/** Structured error raised by the research-loop service, cutoff hooks, manuscript pipeline, and `campaign` tool. */
+/** Structured error raised by the research-loop service, cutoff hooks, manuscript pipeline, release packaging, and `campaign` tool. */
 export class ResearchLoopError extends HarnessError {
   /** Related campaign id, when known. */
   readonly campaignId?: CampaignId | undefined
@@ -66,6 +80,10 @@ export class ResearchLoopError extends HarnessError {
   readonly offendingSource?: string | undefined
   /** Tool name that triggered a cutoff refusal. */
   readonly toolName?: string | undefined
+  /** Release upload target associated with a publish or credential error. */
+  readonly target?: string | undefined
+  /** Credential reference or key associated with a credential refusal (never the secret value). */
+  readonly credentialId?: string | undefined
 
   /**
    * @param message - actionable human-readable failure message.
@@ -83,5 +101,7 @@ export class ResearchLoopError extends HarnessError {
     this.cutoff = details.cutoff
     this.offendingSource = details.offendingSource
     this.toolName = details.toolName
+    this.target = details.target
+    this.credentialId = details.credentialId
   }
 }

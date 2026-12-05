@@ -423,6 +423,7 @@ export function createCampaignTool(deps: CampaignToolDeps): ToolDefinition {
         status: 'completed',
         result: {
           packageNodeId: packaged.packageNode.id,
+          packageDigest: packaged.packageDigest,
           includedClaimIds: [...packaged.includedClaimIds],
           excludedRetractedClaimIds: [...packaged.excludedRetractedClaimIds],
           ...packaged.cutoffDisclosure === undefined ? {} : { cutoffDisclosure: packaged.cutoffDisclosure },

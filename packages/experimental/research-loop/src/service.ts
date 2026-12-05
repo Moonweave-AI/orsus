@@ -8,6 +8,7 @@
 
 import { randomUUID } from 'node:crypto'
 import type { Agent } from '@moonweaveai/dsh-agent'
+import type { CredentialProvider } from '@moonweaveai/dsh-credentials'
 import type { DeepResearchService } from '@moonweaveai/dsh-experimental-deep-research'
 import type { ClaimId, EvidenceService, RunId } from '@moonweaveai/dsh-experimental-evidence'
 import type { HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
@@ -60,6 +61,17 @@ import {
 } from './manuscript/reviewers.ts'
 import { VENUE_TEMPLATES, type VenueTemplateSpec } from './manuscript/venues.ts'
 import { noopSpaceMirror } from './mirror.ts'
+import { createSubprocessArxivCompilerPort, sha256Hex } from './release/arxiv.ts'
+import { DefaultReleasePackager } from './release/packager.ts'
+import {
+  createCredentialsUploadPort,
+  executeReleaseUpload,
+  type PublishApprovalVerifierPort,
+  type ReleaseCredentialPort,
+  type ReleaseUploaderPort,
+  type UploadReleasePackageInput,
+  type UploadReleasePackageResult,
+} from './release/upload.ts'
 import type { CampaignDomain } from './schema.ts'
 import type {
   AddEdgeInput,
@@ -127,6 +139,7 @@ export interface ResearchLoopServiceOptions {
     readonly fs?: (() => FileSystem | undefined) | undefined
     readonly subprocess?: (() => Pick<SubprocessRuntime, 'resolveExecutable' | 'spawn'> | undefined) | undefined
     readonly subagents?: (() => ManuscriptSubagentStarter | undefined) | undefined
+    readonly credentials?: (() => CredentialProvider | undefined) | undefined
   } | undefined
   /** Deterministic id minters for tests; defaults to prefixed UUIDs. */
   readonly idMinters?: {
@@ -321,6 +334,10 @@ export class ResearchLoopServiceImpl implements ResearchLoopService {
   private readonly literatureProbe: LiteratureProbePort
   private readonly checkpointInbox: CheckpointInboxPort
   private readonly releasePackager: ResearchLoopPorts['releasePackager']
+  private readonly defaultReleasePackager: DefaultReleasePackager
+  private readonly publishApprovalVerifier: PublishApprovalVerifierPort | undefined
+  private readonly releaseCredentials: ReleaseCredentialPort
+  private readonly releaseUploader: ReleaseUploaderPort | undefined
   private readonly manuscriptFiles: ManuscriptFilePort
   private readonly manuscriptCompiler: ManuscriptCompilerPort
   private readonly manuscriptVisualInspector: ManuscriptVisualInspectorPort
@@ -360,6 +377,7 @@ export class ResearchLoopServiceImpl implements ResearchLoopService {
     const getFs = options.services?.fs ?? (() => undefined)
     const getSubprocess = options.services?.subprocess ?? (() => undefined)
     const getSubagents = options.services?.subagents ?? (() => undefined)
+    const getCredentials = options.services?.credentials ?? (() => undefined)
 
     this.spaceMirror = options.ports?.spaceMirror ?? noopSpaceMirror
     this.branchEnv = options.ports?.branchEnv ?? defaultBranchEnvPort()
@@ -368,6 +386,17 @@ export class ResearchLoopServiceImpl implements ResearchLoopService {
     this.literatureProbe = options.ports?.literatureProbe ?? defaultLiteratureProbePort(getDeepResearch, getScholar)
     this.checkpointInbox = options.ports?.checkpointInbox ?? defaultCheckpointInboxPort(this.getHumanInbox)
     this.releasePackager = options.ports?.releasePackager
+    this.defaultReleasePackager = new DefaultReleasePackager({
+      settings: options.settings,
+      clock: options.clock,
+      getEvidence: this.getEvidence,
+      arxivFlattener: options.ports?.arxivFlattener,
+      arxivCleaner: options.ports?.arxivCleaner,
+      arxivCompiler: options.ports?.arxivCompiler ?? createSubprocessArxivCompilerPort(getSubprocess),
+    })
+    this.publishApprovalVerifier = options.ports?.publishApprovalVerifier
+    this.releaseCredentials = options.ports?.releaseCredentials ?? createCredentialsUploadPort(getCredentials)
+    this.releaseUploader = options.ports?.releaseUploader
 
     this.manuscriptFiles = options.ports?.manuscriptFiles ?? createFsManuscriptFilePort(getFs)
     this.manuscriptCompiler = options.ports?.manuscriptCompiler ?? createSubprocessCompilerPort(getSubprocess, this.manuscriptFiles)
@@ -1915,27 +1944,57 @@ export class ResearchLoopServiceImpl implements ResearchLoopService {
       const cutoffDisclosure = asOf === undefined
         ? undefined
         : `Point-in-time cutoff frame.asOf=${asOf} was enforced on campaign tools; model training data may still contain facts after ${asOf}.`
+      const packageTitle = input.title === undefined ? `Release: ${campaign.title}` : assertNonEmpty(input.title, 'title')
 
-      const artifact = this.releasePackager === undefined
-        ? {
-          summary: `Release package for "${campaign.title}" (${includedClaimIds.length} claims${asOf === undefined ? '' : `, asOf ${asOf}`})`,
-          manifest: {
-            campaignId: campaign.id,
-            title: input.title ?? `Release: ${campaign.title}`,
-            ...input.target === undefined ? {} : { target: input.target },
-            includedClaimIds: [...includedClaimIds],
-            excludedRetractedClaimIds: [...excludedRetractedClaimIds],
-            nodeCount: snapshot.nodes.length,
-            edgeCount: snapshot.edges.length,
-            ...cutoffDisclosure === undefined ? {} : { cutoffDisclosure },
-          } satisfies Readonly<Record<string, JsonValue>>,
+      const combined = createCombinedSignal(this.lifetime.signal, this.settings.packageTimeoutMs, input.signal)
+      let summary: string
+      let manifest: Readonly<Record<string, JsonValue>>
+      let packageDigest: string
+      let arxiv: PackageCampaignResult['arxiv']
+      let repro: PackageCampaignResult['repro']
+      let roCrate: PackageCampaignResult['roCrate']
+      try {
+        if (this.releasePackager !== undefined) {
+          const custom = await this.releasePackager.buildPackage({
+            snapshot,
+            includedClaimIds,
+            excludedRetractedClaimIds,
+            title: packageTitle,
+            target: input.target,
+            cutoffDisclosure,
+            arxiv: input.arxiv,
+            repro: input.repro,
+            license: input.license,
+            signal: combined.signal,
+          })
+          summary = custom.summary
+          manifest = custom.manifest
+          packageDigest = typeof custom.manifest.packageDigest === 'string' && custom.manifest.packageDigest.length > 0
+            ? custom.manifest.packageDigest
+            : sha256Hex(JSON.stringify(custom.manifest))
+        } else {
+          const built = await this.defaultReleasePackager.buildReleaseBundle({
+            snapshot,
+            includedClaimIds,
+            excludedRetractedClaimIds,
+            title: packageTitle,
+            target: input.target,
+            cutoffDisclosure,
+            arxiv: input.arxiv,
+            repro: input.repro,
+            license: input.license,
+            signal: combined.signal,
+          })
+          summary = built.summary
+          manifest = built.manifest
+          packageDigest = built.packageDigest
+          arxiv = built.arxiv
+          repro = built.repro
+          roCrate = built.roCrate
         }
-        : await this.releasePackager.buildPackage({
-          snapshot,
-          includedClaimIds,
-          target: input.target,
-          cutoffDisclosure,
-        })
+      } finally {
+        combined.cleanup()
+      }
 
       this.assertNodeCapacity(campaign.id, 1)
       this.assertEdgeCapacity(campaign.id, 1)
@@ -1947,12 +2006,13 @@ export class ResearchLoopServiceImpl implements ResearchLoopService {
         campaignId: campaign.id,
         kind: 'release-package',
         status: 'completed',
-        title: input.title === undefined ? `Release: ${campaign.title}` : assertNonEmpty(input.title, 'title'),
-        summary: artifact.summary,
+        title: packageTitle,
+        summary,
         pathKey: fingerprintPath(`release-${packageNodeId}`),
         claimIds: [...includedClaimIds],
         metadata: {
-          manifest: artifact.manifest,
+          packageDigest,
+          manifest,
           requestedBy: `${input.actor.kind}:${input.actor.id}`,
           ...cutoffDisclosure === undefined ? {} : { cutoffDisclosure },
         },
@@ -1981,9 +2041,90 @@ export class ResearchLoopServiceImpl implements ResearchLoopService {
         includedClaimIds,
         excludedRetractedClaimIds,
         ...cutoffDisclosure === undefined ? {} : { cutoffDisclosure },
-        manifest: artifact.manifest,
+        manifest,
+        packageDigest,
+        ...arxiv === undefined ? {} : { arxiv },
+        ...repro === undefined ? {} : { repro },
+        ...roCrate === undefined ? {} : { roCrate },
       }
     })
+  }
+
+  async uploadReleasePackage(input: UploadReleasePackageInput): Promise<UploadReleasePackageResult> {
+    this.assertOpen()
+    const campaign = this.requireCampaign(input.campaignId)
+    const packageNode = this.requireNode(input.packageNodeId, campaign.id)
+    if (packageNode.kind !== 'release-package') {
+      throw new ResearchLoopError(
+        `node "${packageNode.id}" has kind "${packageNode.kind}", expected "release-package"`,
+        'RESEARCH_LOOP_INPUT_INVALID',
+        { campaignId: campaign.id, nodeId: packageNode.id },
+      )
+    }
+    const rawManifest = packageNode.metadata?.manifest
+    const manifest: Readonly<Record<string, JsonValue>> =
+      typeof rawManifest === 'object' && rawManifest !== null && !Array.isArray(rawManifest)
+        ? rawManifest
+        : {}
+    const rawDigest = packageNode.metadata?.packageDigest
+    const packageDigest = typeof rawDigest === 'string' && rawDigest.length > 0
+      ? rawDigest
+      : sha256Hex(JSON.stringify(manifest))
+
+    const combined = createCombinedSignal(this.lifetime.signal, this.settings.packageTimeoutMs, input.signal)
+    let receipt
+    try {
+      receipt = await this.track(executeReleaseUpload(
+        {
+          ...input,
+          signal: combined.signal,
+        },
+        {
+          allowedTargets: this.settings.allowedUploadTargets,
+          packageDigest,
+          manifest,
+          nowMs: this.nowMs(),
+          approvalVerifier: this.publishApprovalVerifier,
+          credentialPort: this.releaseCredentials,
+          uploader: this.releaseUploader,
+        },
+      ))
+    } finally {
+      combined.cleanup()
+    }
+
+    await this.enqueue(async () => {
+      const latestCamp = this.requireCampaign(campaign.id)
+      const latestNode = this.requireNode(packageNode.id, campaign.id)
+      const existingUploads = Array.isArray(latestNode.metadata?.uploads) ? latestNode.metadata.uploads : []
+      const receiptRecord: Record<string, JsonValue> = {
+        target: receipt.target,
+        remoteId: receipt.remoteId,
+        ...(receipt.url === undefined ? {} : { url: receipt.url }),
+        uploadedAt: receipt.uploadedAt,
+        approvalId: receipt.approvalId,
+        credentialId: receipt.credentialId,
+        packageDigest: receipt.packageDigest,
+      }
+      const now = this.nowMs()
+      await this.domain.transaction((tx) => {
+        tx.table('campaign_nodes').put(latestNode.id, {
+          ...latestNode,
+          metadata: {
+            ...(latestNode.metadata ?? {}),
+            uploads: [...existingUploads, receiptRecord],
+          },
+          updatedAt: now,
+        })
+        tx.table('campaigns').put(latestCamp.id, { ...latestCamp, updatedAt: now })
+      })
+      await this.mirrorIfConfigured(campaign.id)
+    })
+
+    return {
+      receipt,
+      packageNodeId: packageNode.id,
+    }
   }
 
   generateManuscriptMacros(input: GenerateManuscriptMacrosInput): Promise<GenerateManuscriptMacrosResult> {

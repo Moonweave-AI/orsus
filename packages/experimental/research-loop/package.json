@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-research-loop",
-  "description": "Research loop state graph, transition operators, and manuscript polish pipeline: durable campaign storage domain, Space mirroring, framing pivots, ablations, literature probes, retraction cascade, experiment selection, checkpoints, point-in-time cutoffs, claim-backed LaTeX macro/table generation, bundled venue style skills, multi-stage verification, visual page checks, and four-reviewer polish loop",
+  "description": "Research loop state graph, transition operators, manuscript polish pipeline, and release packaging: durable campaign storage domain, Space mirroring, framing pivots, ablations, literature probes, retraction cascade, experiment selection, checkpoints, point-in-time cutoffs, claim-backed LaTeX macros/tables, bundled venue skills, polish loop, arXiv/repro/RO-Crate 1.2 packaging, and approval-gated uploads",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -36,6 +36,7 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-credentials": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-experimental-deep-research": "workspace:*",
     "@moonweaveai/dsh-experimental-evidence": "workspace:*",
@@ -61,6 +62,7 @@
     "@moonweaveai/dsh-agent-loop": "workspace:*",
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
     "@moonweaveai/dsh-attachment": "workspace:*",
+    "@moonweaveai/dsh-credentials": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-experimental-deep-research": "workspace:*",
     "@moonweaveai/dsh-experimental-evidence": "workspace:*",

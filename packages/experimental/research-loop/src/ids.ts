@@ -205,3 +205,26 @@ export const VISUAL_DEFECT_KINDS = [
 
 /** One structured visual defect category on a rendered manuscript page. */
 export type VisualDefectKind = (typeof VISUAL_DEFECT_KINDS)[number]
+
+/** Supported external publication upload targets for release packaging. */
+export type ReleaseUploadTarget = 'arxiv' | 'github' | 'huggingface' | 'openreview' | 'zenodo'
+
+/** Closed list of supported release upload targets. */
+export const RELEASE_UPLOAD_TARGETS: readonly ReleaseUploadTarget[] = [
+  'arxiv',
+  'github',
+  'huggingface',
+  'openreview',
+  'zenodo',
+] as const
+
+/** Hygiene violation categories reported by `scanArxivPackage`. */
+export const ARXIV_HYGIENE_VIOLATION_KINDS = [
+  'leftover-comment',
+  'hidden-metadata',
+  'unreferenced-file',
+  'unsafe-path',
+] as const
+
+/** One hygiene violation category detected on an assembled arXiv package. */
+export type ArxivHygieneViolationKind = (typeof ARXIV_HYGIENE_VIOLATION_KINDS)[number]

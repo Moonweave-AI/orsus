@@ -1,15 +1,18 @@
 /**
- * Research loop state graph, transition operators, and manuscript polish pipeline (`ctx.researchLoop`):
- * durable `campaign` storage domain, optional Space mirroring, `pivot_framing`, `spawn_ablation_from_manuscript`,
- * `targeted_literature_probe`, `retract`, branch experiment suites with best-first selection, exactly-once human
- * checkpoints, `frame.asOf` point-in-time cutoff hooks (`CUTOFF_VIOLATION`), the `campaign` model tool,
- * claim-backed LaTeX macro/table generation, seven bundled venue style skills, multi-stage LaTeX verification,
- * page-by-page `render('pdf-page')` + `look` inspection, and a four-reviewer polish loop.
+ * Research loop state graph, transition operators, manuscript polish pipeline, and release packaging
+ * (`ctx.researchLoop`): durable `campaign` storage domain, optional Space mirroring, `pivot_framing`,
+ * `spawn_ablation_from_manuscript`, `targeted_literature_probe`, `retract`, branch experiment suites with
+ * best-first selection, exactly-once human checkpoints, `frame.asOf` point-in-time cutoff hooks
+ * (`CUTOFF_VIOLATION`), the `campaign` model tool, claim-backed LaTeX macro/table generation, seven bundled
+ * venue style skills, multi-stage LaTeX verification, page-by-page `render('pdf-page')` + `look` inspection,
+ * a four-reviewer polish loop, clean arXiv + reproduction repository + RO-Crate 1.2 release packaging, and
+ * human-approved, owner-credential-gated release uploads.
  * @module @moonweaveai/dsh-experimental-research-loop
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-agent'
+import type {} from '@moonweaveai/dsh-credentials'
 import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import type {} from '@moonweaveai/dsh-experimental-deep-research'
 import type {} from '@moonweaveai/dsh-experimental-evidence'
@@ -56,6 +59,11 @@ export * from './manuscript/venues.ts'
 export * from './manuscript/macros.ts'
 export * from './manuscript/reviewers.ts'
 export * from './manuscript/pipeline.ts'
+export * from './release/arxiv.ts'
+export * from './release/repro.ts'
+export * from './release/ro-crate.ts'
+export * from './release/upload.ts'
+export * from './release/packager.ts'
 export {
   CAMPAIGN_TOOL_OUTPUT_SCHEMA,
   CAMPAIGN_TOOL_PARAMETERS,
@@ -172,6 +180,12 @@ async function start(ctx: Context, config: Config, options: ResearchLoopPluginOp
       literatureProbe: options.ports?.literatureProbe,
       checkpointInbox: options.ports?.checkpointInbox,
       releasePackager: options.ports?.releasePackager,
+      arxivFlattener: options.ports?.arxivFlattener,
+      arxivCleaner: options.ports?.arxivCleaner,
+      arxivCompiler: options.ports?.arxivCompiler,
+      publishApprovalVerifier: options.ports?.publishApprovalVerifier,
+      releaseCredentials: options.ports?.releaseCredentials,
+      releaseUploader: options.ports?.releaseUploader,
       manuscriptFiles: options.ports?.manuscriptFiles,
       manuscriptCompiler: options.ports?.manuscriptCompiler,
       manuscriptPageVisualJudge: options.ports?.manuscriptPageVisualJudge,
@@ -190,6 +204,7 @@ async function start(ctx: Context, config: Config, options: ResearchLoopPluginOp
       fs: () => ctx.get('fs'),
       subprocess: () => ctx.get('subprocess'),
       subagents: () => ctx.get('subagents'),
+      credentials: () => ctx.get('credentials'),
     },
     idMinters: options.idMinters,
   })

@@ -36,6 +36,9 @@
       "path": "../../core/tools"
     },
     {
+      "path": "../../credentials/credentials"
+    },
+    {
       "path": "../../fs/fs"
     },
     {

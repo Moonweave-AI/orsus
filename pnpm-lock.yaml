@@ -13475,6 +13475,9 @@ importers:
       '@moonweaveai/dsh-attachment':
         specifier: workspace:*
         version: link:../../attachment/attachment
+      '@moonweaveai/dsh-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
       '@moonweaveai/dsh-experimental-autonomy':
         specifier: workspace:*
         version: link:../autonomy

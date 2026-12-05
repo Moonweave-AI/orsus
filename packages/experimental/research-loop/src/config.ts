@@ -7,7 +7,12 @@
 
 import z from '@moonweaveai/schemastery'
 import { ResearchLoopError } from './errors.ts'
-import { MANUSCRIPT_REVIEWER_ROLES, type ManuscriptReviewerRole } from './ids.ts'
+import {
+  MANUSCRIPT_REVIEWER_ROLES,
+  RELEASE_UPLOAD_TARGETS,
+  type ManuscriptReviewerRole,
+  type ReleaseUploadTarget,
+} from './ids.ts'
 
 /** Provider and model identifier assigned to one manuscript reviewer subagent. */
 export interface ReviewerModelRoute {
@@ -77,6 +82,16 @@ export interface Config {
   reviewerTimeoutMs: number
   /** Optional per-role model routes (`provider` + `model`) for the four manuscript reviewer subagents. */
   reviewerRoutes: ReviewerRoutesConfig
+  /** Container image tag or digest providing the arXiv-compatible TeX Live environment. */
+  arxivTexImage: string
+  /** Compiler argv prefix executed inside the arXiv-compatible TeX Live environment. */
+  arxivCompilerCommand: string[]
+  /** Glob patterns excluded when assembling a clean reproduction repository (checkpoints, logs, and local env files). */
+  reproExcludedGlobs: string[]
+  /** External release upload targets permitted when human approval and owner-granted credentials are verified. */
+  allowedUploadTargets: ReleaseUploadTarget[]
+  /** Cooperative timeout budget for release packaging compilation and upload operations, in milliseconds. */
+  packageTimeoutMs: number
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
@@ -107,6 +122,11 @@ export interface ResearchLoopSettings {
   readonly reviewerSubagentProvider: string
   readonly reviewerTimeoutMs: number
   readonly reviewerRoutes: Readonly<Partial<Record<ManuscriptReviewerRole, ReviewerModelRoute>>>
+  readonly arxivTexImage: string
+  readonly arxivCompilerCommand: readonly [string, ...string[]]
+  readonly reproExcludedGlobs: readonly string[]
+  readonly allowedUploadTargets: readonly ReleaseUploadTarget[]
+  readonly packageTimeoutMs: number
 }
 
 /** Every configuration key accepted by {@link Config}. */
@@ -134,6 +154,11 @@ export const KNOWN_CONFIG_KEYS: readonly string[] = [
   'reviewerSubagentProvider',
   'reviewerTimeoutMs',
   'reviewerRoutes',
+  'arxivTexImage',
+  'arxivCompilerCommand',
+  'reproExcludedGlobs',
+  'allowedUploadTargets',
+  'packageTimeoutMs',
 ]
 
 const optionalReviewerRoute: z<ReviewerModelRoute | undefined> = z.union([
@@ -150,6 +175,14 @@ const reviewerRoutesSchema: z<ReviewerRoutesConfig> = z.object({
   'proofs-equations': optionalReviewerRoute,
   'prose-clarity': optionalReviewerRoute,
 }).default({})
+
+const uploadTargetSchema: z<ReleaseUploadTarget> = z.union([
+  z.const('arxiv'),
+  z.const('github'),
+  z.const('huggingface'),
+  z.const('openreview'),
+  z.const('zenodo'),
+])
 
 /** Validated loader configuration schema. */
 export const Config: z<ConfigInput, Config> = z.object({
@@ -203,6 +236,36 @@ export const Config: z<ConfigInput, Config> = z.object({
   reviewerSubagentProvider: z.string().min(1).default('spawn'),
   reviewerTimeoutMs: z.number().step(1).min(1).default(120_000),
   reviewerRoutes: reviewerRoutesSchema,
+  arxivTexImage: z.string().min(1).default('texlive/texlive:TL2023-historic'),
+  arxivCompilerCommand: z.array(z.string().min(1)).min(1).default([
+    'pdflatex',
+    '-interaction=nonstopmode',
+    '-halt-on-error',
+  ]),
+  reproExcludedGlobs: z.array(z.string().min(1)).default([
+    '*.ckpt',
+    '*.pt',
+    '*.pth',
+    '*.safetensors',
+    'checkpoints/**',
+    'wandb/**',
+    'tmp/**',
+    '*.log',
+    '.env',
+    '.env.*',
+    '*.pem',
+    '*.key',
+    '.git/**',
+    '.DS_Store',
+  ]),
+  allowedUploadTargets: z.array(uploadTargetSchema).default([
+    'arxiv',
+    'github',
+    'huggingface',
+    'openreview',
+    'zenodo',
+  ]),
+  packageTimeoutMs: z.number().step(1).min(1).default(300_000),
 })
 
 function configInvalid(message: string): ResearchLoopError {
@@ -229,16 +292,35 @@ function normalizeUniqueStrings(field: string, values: readonly string[], lowerc
   return result
 }
 
-function normalizeCompilerCommand(values: readonly string[]): readonly [string, ...string[]] {
+function normalizeCommandTokens(field: string, values: readonly string[]): readonly [string, ...string[]] {
   const cleaned = values.map(entry => entry.trim())
   const [executable, ...rest] = cleaned
   if (executable === undefined || executable.length === 0) {
-    throw configInvalid('latexCompiler must contain at least one non-empty executable token')
+    throw configInvalid(`${field} must contain at least one non-empty executable token`)
   }
   if (rest.some(token => token.length === 0)) {
-    throw configInvalid('latexCompiler entries must be non-empty')
+    throw configInvalid(`${field} entries must be non-empty`)
   }
   return [executable, ...rest]
+}
+
+function normalizeUploadTargets(values: readonly string[]): readonly ReleaseUploadTarget[] {
+  const allowed: ReadonlySet<string> = new Set(RELEASE_UPLOAD_TARGETS)
+  const seen = new Set<ReleaseUploadTarget>()
+  const result: ReleaseUploadTarget[] = []
+  for (const raw of values) {
+    const trimmed = raw.trim().toLowerCase()
+    if (!allowed.has(trimmed)) {
+      throw configInvalid(`allowedUploadTargets contains unsupported target "${raw}"`)
+    }
+    const target = trimmed as ReleaseUploadTarget
+    if (seen.has(target)) {
+      throw configInvalid(`allowedUploadTargets contains duplicate target "${target}"`)
+    }
+    seen.add(target)
+    result.push(target)
+  }
+  return result
 }
 
 function normalizeRelativeDir(field: string, raw: string): string {
@@ -306,6 +388,7 @@ export function resolveResearchLoopSettings(config: Config): ResearchLoopSetting
   assertPositiveInt('latexCompileTimeoutMs', config.latexCompileTimeoutMs)
   assertPositiveInt('polishMaxRounds', config.polishMaxRounds)
   assertPositiveInt('reviewerTimeoutMs', config.reviewerTimeoutMs)
+  assertPositiveInt('packageTimeoutMs', config.packageTimeoutMs)
   if (!Number.isFinite(config.minReviewScore) || config.minReviewScore < 0 || config.minReviewScore > 1) {
     throw configInvalid('minReviewScore must be a finite number between 0 and 1')
   }
@@ -320,9 +403,21 @@ export function resolveResearchLoopSettings(config: Config): ResearchLoopSetting
   if (reviewerSubagentProvider.length === 0) {
     throw configInvalid('reviewerSubagentProvider must be non-empty')
   }
+  const arxivTexImage = config.arxivTexImage.trim()
+  if (arxivTexImage.length === 0 || /\s|\0/u.test(arxivTexImage)) {
+    throw configInvalid('arxivTexImage must be a non-empty container image reference without whitespace')
+  }
   const manuscriptGeneratedDir = normalizeRelativeDir('manuscriptGeneratedDir', config.manuscriptGeneratedDir)
-  const latexCompiler = normalizeCompilerCommand(config.latexCompiler)
+  const latexCompiler = normalizeCommandTokens('latexCompiler', config.latexCompiler)
+  const arxivCompilerCommand = normalizeCommandTokens('arxivCompilerCommand', config.arxivCompilerCommand)
   const reviewerRoutes = normalizeReviewerRoutes(config.reviewerRoutes)
+  const reproExcludedGlobs = normalizeUniqueStrings('reproExcludedGlobs', config.reproExcludedGlobs, false)
+  for (const pattern of reproExcludedGlobs) {
+    if (pattern.includes('\0')) {
+      throw configInvalid('reproExcludedGlobs entries must not contain NUL bytes')
+    }
+  }
+  const allowedUploadTargets = normalizeUploadTargets(config.allowedUploadTargets)
 
   const archiveUrlPrefixes = normalizeUniqueStrings('archiveUrlPrefixes', config.archiveUrlPrefixes, true)
   for (const prefix of archiveUrlPrefixes) {
@@ -359,5 +454,10 @@ export function resolveResearchLoopSettings(config: Config): ResearchLoopSetting
     reviewerSubagentProvider,
     reviewerTimeoutMs: config.reviewerTimeoutMs,
     reviewerRoutes,
+    arxivTexImage,
+    arxivCompilerCommand,
+    reproExcludedGlobs,
+    allowedUploadTargets,
+    packageTimeoutMs: config.packageTimeoutMs,
   }
 }
