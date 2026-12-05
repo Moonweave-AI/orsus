@@ -133,7 +133,7 @@ function fakeSandbox(confined: Mounted['confined']): Context['sandbox'] {
 /** The slice of `ctx.sandboxPolicy` the tool uses, resolving the mode and workspace of the calling Session. */
 function fakePolicy(options: HostSandbox): Context['sandboxPolicy'] {
   const denial = { roots: ['/secrets'], files: [], allow: [] }
-  return {
+  const policy: Partial<Context['sandboxPolicy']> = {
     resolve: ({ session }: { session: Agent['session'] }): SandboxExecutionPolicy => ({
       mode: options.mode, workspaceRoot: session.header.cwd ?? '/', sessionId: session.id,
       ...options.readDeny === true ? { readDeny: denial } : {},
@@ -141,7 +141,8 @@ function fakePolicy(options: HostSandbox): Context['sandboxPolicy'] {
     readDenyOf: () => options.readDeny === true ? denial : undefined,
     protectionOf: () => options.protection === undefined ? undefined : denial,
     shellProtectionOf: () => options.protection,
-  } as Context['sandboxPolicy']
+  }
+  return policy as Context['sandboxPolicy']
 }
 
 /**
@@ -185,9 +186,10 @@ async function mount(
     ctx.provide('sandbox', fakeSandbox(confined))
     if (options.sandbox.withoutPolicy !== true) ctx.provide('sandboxPolicy', fakePolicy(options.sandbox))
     const answer = options.sandbox.answer ?? 'allowed-once'
-    ctx.provide('approval', {
+    const approval: Partial<Context['approval']> = {
       request: (request: { toolName: string; reason?: string }) => { asked.push(request); return Promise.resolve(answer) },
-    } as Context['approval'])
+    }
+    ctx.provide('approval', approval as Context['approval'])
   }
   const hostRuntime = options.hostRuntime ?? fakeRuntime()
   if (options.placement !== 'none' || options.hostRuntime !== undefined) ctx.provide('subprocess', hostRuntime.runtime)
