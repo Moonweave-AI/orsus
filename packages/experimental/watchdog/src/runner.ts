@@ -4,6 +4,7 @@
  * @module @moonweaveai/dsh-experimental-watchdog/runner
  */
 
+import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import { randomUUID } from 'node:crypto'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import {
@@ -86,11 +87,11 @@ export class WatchdogRunner {
   private readonly notifiedTurns = new Map<string, Set<string>>()
   private readonly pausedResidents = new Set<string>()
   /** Previous CPU reading and the start of the current over-limit stretch, per environment. */
-  private readonly cpuReadings = new Map<string, CpuReading>()
+  private readonly cpuReadings = new Map<EnvironmentId, CpuReading>()
   /** Epoch milliseconds until which an environment is left alone after a suspension request. */
-  private readonly environmentCooldowns = new Map<string, number>()
+  private readonly environmentCooldowns = new Map<EnvironmentId, number>()
   /** Rules already reported for an environment that the monitor could not suspend. */
-  private readonly environmentNotices = new Map<string, Set<string>>()
+  private readonly environmentNotices = new Map<EnvironmentId, Set<string>>()
   /** Incident alerts the Host has not acknowledged; each keeps its id so a retry cannot duplicate the incident. */
   private readonly unsentAlerts = new Map<WatchdogIncidentId, WatchdogNotificationItem>()
 

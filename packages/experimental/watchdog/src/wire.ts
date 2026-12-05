@@ -5,6 +5,8 @@
 
 import { z } from 'zod'
 import { SessionSeq } from '@moonweaveai/dsh-session'
+import { brandString } from '@moonweaveai/dsh-brand'
+import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   WATCHDOG_LEDGER_LIMIT,
@@ -86,7 +88,7 @@ export const queryEnvironmentsRequest: z.ZodType<EnvironmentSamplesParams> = z.s
 })
 /** Request schema of `suspendEnvironment`. */
 export const suspendEnvironmentRequest: z.ZodType<SuspendEnvironmentParams> = z.strictObject({
-  environmentId: z.string().min(1).max(256),
+  environmentId: z.string().min(1).max(256).transform(value => brandString<EnvironmentId>(value)),
   rule: z.string().min(1).max(100),
   reason: z.string().min(1).max(2000),
 })
@@ -134,7 +136,7 @@ export const responseSchemas: { readonly [M in WatchdogMethod]: z.ZodType<Awaite
   enforceFreezeThread: enforcement,
   enforceLowerAutonomy: enforcement,
   queryEnvironments: z.array(z.object({
-    environmentId: z.string().min(1),
+    environmentId: z.string().min(1).transform(value => brandString<EnvironmentId>(value)),
     ownerKind: z.enum(['resident', 'session', 'project', 'human']),
     cpuSeconds: z.number().nonnegative(),
     diskMiB: z.number().nonnegative().nullable(),

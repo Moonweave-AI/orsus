@@ -15,7 +15,7 @@ export interface EnvironmentThresholds {
   readonly cpuSustainedSeconds: number
   /** Disk in MiB above which an environment counts as runaway. */
   readonly diskMiB: number
-  /** Resumes inside the window at which an environment counts as crash looping. */
+  /** Unexpected instance exits inside the window at which an environment counts as crash looping. */
   readonly crashLoopRestarts: number
   /** Egress requests inside the window at which an environment counts as flooding. */
   readonly egressRequests: number
@@ -71,7 +71,7 @@ export function evaluateEnvironmentDisk(
 }
 
 /**
- * Evaluate restarts inside the window.
+ * Evaluate unexpected instance exits inside the window.
  * @param sample - the environment's latest sample.
  * @param thresholds - environment limits.
  * @returns the tripped result, or undefined.

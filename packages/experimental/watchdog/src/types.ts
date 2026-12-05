@@ -5,6 +5,7 @@
 
 import type { SessionSeq } from '@moonweaveai/dsh-session'
 import type { Branded } from '@moonweaveai/dsh-brand'
+import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import type { AdmissionDecision } from '@moonweaveai/dsh-experimental-duty/types'
 import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 
@@ -305,21 +306,21 @@ export type WatchdogEnforcementMethod =
 
 /** Parameters of `queryEnvironments`. */
 export interface EnvironmentSamplesParams {
-  /** Window, in minutes, over which restarts and egress requests are counted. */
+  /** Window, in minutes, over which exits and egress requests are counted. */
   readonly windowMinutes: number
 }
 
 /** Metered state of one running environment; it carries ids and numbers only, never credentials or Host paths. */
 export interface WatchdogEnvironmentSample {
   /** Environment id. */
-  readonly environmentId: string
+  readonly environmentId: EnvironmentId
   /** Kind of the owning principal. */
   readonly ownerKind: 'resident' | 'session' | 'project' | 'human'
   /** Cumulative CPU time of the instance in seconds. */
   readonly cpuSeconds: number
   /** Disk in use in MiB; null when the provider cannot measure it. */
   readonly diskMiB: number | null
-  /** Times the environment resumed from suspended or stopped inside the window. */
+  /** Unexpected exits of the environment's instance that samples observed inside the window. */
   readonly restarts: number
   /** Egress requests (allowed and denied) the environment made inside the window. */
   readonly egressRequests: number
@@ -330,7 +331,7 @@ export interface WatchdogEnvironmentSample {
 /** Parameters of `suspendEnvironment`. */
 export interface SuspendEnvironmentParams {
   /** Running environment to suspend. */
-  readonly environmentId: string
+  readonly environmentId: EnvironmentId
   /** Rule that tripped. */
   readonly rule: string
   /** Why the watchdog asks; stored in the audit stream. */

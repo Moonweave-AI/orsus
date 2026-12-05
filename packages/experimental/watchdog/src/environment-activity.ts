@@ -1,7 +1,9 @@
 /**
- * Per-environment counters of restarts and egress requests, bucketed by minute so memory stays bounded.
+ * Per-environment counters of instance exits and egress requests, bucketed by minute so memory stays bounded.
  * @module @moonweaveai/dsh-experimental-watchdog/environment-activity
  */
+
+import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 
 /** Longest window a read may ask for; buckets older than this are dropped. */
 export const MAX_ACTIVITY_WINDOW_MINUTES = 1440
@@ -23,14 +25,14 @@ export interface ActivityCounts {
 
 /** Minute-bucketed activity of every environment the Host has seen. */
 export class EnvironmentActivity {
-  private readonly buckets = new Map<string, Map<number, Bucket>>()
+  private readonly buckets = new Map<EnvironmentId, Map<number, Bucket>>()
 
   /**
-   * Count one resume of an environment.
-   * @param environmentId - environment that resumed.
-   * @param at - epoch milliseconds of the resume.
+   * Count one unexpected exit of an environment's instance.
+   * @param environmentId - environment whose instance exited.
+   * @param at - epoch milliseconds of the observation.
    */
-  recordRestart(environmentId: string, at: number): void {
+  recordExit(environmentId: EnvironmentId, at: number): void {
     this.bucketOf(environmentId, at).restarts += 1
   }
 
@@ -40,7 +42,7 @@ export class EnvironmentActivity {
    * @param at - epoch milliseconds of the decision.
    * @param denied - whether policy denied it.
    */
-  recordEgress(environmentId: string, at: number, denied: boolean): void {
+  recordEgress(environmentId: EnvironmentId, at: number, denied: boolean): void {
     const bucket = this.bucketOf(environmentId, at)
     bucket.egressRequests += 1
     if (denied) bucket.egressDenied += 1
@@ -53,7 +55,7 @@ export class EnvironmentActivity {
    * @param windowMinutes - window length, at most {@link MAX_ACTIVITY_WINDOW_MINUTES}.
    * @returns the counts; zero for an environment with no activity.
    */
-  counts(environmentId: string, now: number, windowMinutes: number): ActivityCounts {
+  counts(environmentId: EnvironmentId, now: number, windowMinutes: number): ActivityCounts {
     const since = now - windowMinutes * MINUTE_MS
     let restarts = 0
     let egressRequests = 0
@@ -71,11 +73,11 @@ export class EnvironmentActivity {
    * Drop everything remembered about an environment.
    * @param environmentId - environment that no longer exists.
    */
-  forget(environmentId: string): void {
+  forget(environmentId: EnvironmentId): void {
     this.buckets.delete(environmentId)
   }
 
-  private bucketOf(environmentId: string, at: number): Bucket {
+  private bucketOf(environmentId: EnvironmentId, at: number): Bucket {
     const minute = Math.floor(at / MINUTE_MS)
     const minutes = this.buckets.get(environmentId) ?? new Map<number, Bucket>()
     this.buckets.set(environmentId, minutes)

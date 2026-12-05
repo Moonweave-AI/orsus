@@ -67,7 +67,7 @@ function recipients(ctx: Context) {
 async function inbox(ctx: Context, clock: Awaited<ReturnType<typeof host>>['clock']) {
   const domain = await ctx.storageDomain.open(inboxItemDomainSpec)
   const service = new HumanInboxProvider(ctx, domain, {
-    clock, urgencyPhrases: [], expirySweepSeconds: 30, auditPageSize: 500, continuationGrantMs: 3_600_000,
+    clock, urgencyPhrases: [], expirySweepSeconds: 30, auditPageSize: 500, environmentPathRoots: ['/workspace'], continuationGrantMs: 3_600_000,
     riskOf: () => undefined, deliverNote: () => Promise.resolve(),
   })
   ctx.effect(function* () { yield () => domain.close(); yield () => service.close() })

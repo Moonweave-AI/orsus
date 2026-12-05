@@ -42,7 +42,7 @@ Mount the plugin in a Host profile with Connection, Gateway, and SessionQuery. S
 | `externalSendTools` | `[]` | Tool names counted as external sends. |
 | `tokenEnv` | `DSH_WATCHDOG_TOKEN` | Uppercase `DSH_WATCHDOG_` variable holding the credential. Harness subprocesses strip it from the ambient environment. |
 | `tokenExpiresAtEnv` | `DSH_WATCHDOG_TOKEN_EXPIRES_AT` | Host environment variable that holds the credential expiry. |
-| `auditEgressAllows` | `false` | Whether allowed egress requests are written to the human inbox audit stream; denials and policy changes always are. |
+| `auditEgressAllows` | `true` | Whether allowed egress requests are written to the human inbox audit stream, so it records every egress decision; set `false` to keep only denials and policy changes, which are always written. |
 
 ### Host-side bus loop detector
 
@@ -89,7 +89,7 @@ The monitor is a separate process launched by the [watchdog profile](../watchdog
 | `environmentCpuCores` | `2` | Average cores above which CPU use counts as runaway (`environment-cpu-runaway`). |
 | `environmentCpuSustainedSeconds` | `120` | Seconds the CPU rate must stay above the limit before the rule trips. |
 | `environmentDiskLimitMiB` | `20480` | Disk in MiB above which the environment trips `environment-disk-runaway`. An unmeasured disk never trips. |
-| `environmentCrashLoopRestarts` | `5` | Resumes inside the window (at least 2) that trip `environment-crash-loop`. |
+| `environmentCrashLoopRestarts` | `5` | Unexpected instance exits inside the window (at least 2) that trip `environment-crash-loop`. |
 | `environmentEgressRequestLimit` | `1000` | Egress requests inside the window that trip `environment-egress-flood`. |
 | `environmentEgressDeniedLimit` | `100` | Denied egress requests inside the window that trip the same rule; the monitor refuses to start when it exceeds the request limit. |
 | `environmentSuspendCooldownMinutes` | `15` | Minutes the monitor leaves an environment alone after a suspension request, 1–1440. |
@@ -113,8 +113,8 @@ The monitor is a separate process launched by the [watchdog profile](../watchdog
 | `enforceFreezeThread({ threadId, residentId })` | Resident verifies the exact Session binding, persists the freeze, and cancels with pending input kept. |
 | `enforceLowerAutonomy({ residentId, sessionId })` | Autonomy verifies the observed binding and persists an L1 cap rechecked at action admission. |
 | `deliverNotification({ item })` | Store an incident once per id and confirm its Human Inbox delivery. Failed delivery stays pending. |
-| `queryEnvironments({ windowMinutes })` | Samples of the running environments: cumulative CPU seconds, disk in MiB or `null`, resumes, and egress requests and denials inside the window. Empty without `ctx.environments`. |
-| `suspendEnvironment({ environmentId, rule, reason })` | Suspend one running environment after the audit stream stores the request. Returns `{ recorded: false, enforced: false }` for an unknown or non-running environment. See [Environment checks](#environment-checks). |
+| `queryEnvironments({ windowMinutes })` | Samples of the running environments: cumulative CPU seconds, disk in MiB or `null`, observed instance exits, and egress requests and denials inside the window. Empty without `ctx.environments`. |
+| `suspendEnvironment({ environmentId, rule, reason })` | Suspend one running environment after the audit stream stores the request, and hold it suspended until a human releases it. Returns `{ recorded: false, enforced: false }` for an unknown or non-running environment. See [Environment checks](#environment-checks). |
 
 Owner-confirmed operations return `enforced: true` only after the owner confirms. An unavailable owner or stale binding returns `{ recorded: false, enforced: false }`; unexpected owner failures reject the call. Only a verified human editor of the resident’s current persona page may release a Resident freeze or Autonomy cap through its owning service.
 
@@ -123,11 +123,11 @@ Resident alerts use currently authorized humans in the resident’s current char
 <a id="environment-checks"></a>
 ### Environment checks
 
-Each pass the monitor calls `queryEnvironments` and applies four rules to every sample: `environment-cpu-runaway`, `environment-disk-runaway`, `environment-crash-loop`, and `environment-egress-flood`. The thresholds are the validated monitor fields above. The Host counts resumes from `environment/lifecycle` and egress requests from `egress/audit` in one-minute buckets kept for at most 1440 minutes, and reads CPU and disk from `ctx.environments.stats`.
+Each pass the monitor calls `queryEnvironments` and applies four rules to every sample: `environment-cpu-runaway`, `environment-disk-runaway`, `environment-crash-loop`, and `environment-egress-flood`. The thresholds are the validated monitor fields above. The Host counts an instance exit when a sample finds a running environment whose instance is not running (once per outage; exits between two samples are not seen) and egress requests from `egress/audit`, in one-minute buckets kept for at most 1440 minutes, and reads CPU and disk from `ctx.environments.stats`.
 
-A tripped rule calls `suspendEnvironment`, the only operation that changes an environment. The Host looks the environment up among the running ones, stores an `environment-control` record in the human inbox audit stream (actor `watchdog`, the rule, and the reason), and only then calls `ctx.environments.suspend(id, { force: true })`. When the record cannot be stored, the call fails with `WATCHDOG_AUDIT_FAILED` and the environment keeps running. The outcome (`suspended`, or `failed` with the owner's error code) is stored afterwards; a missing outcome record is logged. Without `ctx.environments` or `ctx.humanInbox.auditStream`, the call fails with `WATCHDOG_ENVIRONMENT_CONTROL_UNAVAILABLE` and `queryCapabilities` does not advertise it. The monitor records an incident with action `suspend-environment`, or `notify` when the suspension did not happen, and leaves the environment alone for `environmentSuspendCooldownMinutes`.
+A tripped rule calls `suspendEnvironment`, the only operation that changes an environment. The Host looks the environment up among the running ones, stores an `environment-control` record in the human inbox audit stream (actor `watchdog`, the rule, and the reason), and only then calls `ctx.environments.suspend(id, { force: true, hold })`. The hold makes every later lease of the environment fail with `ENVIRONMENT_INVALID_STATE`, so the owner's next tool call cannot resume it; a human releases it with `ctx.environments.releaseHold`, and the next lease then resumes it. The reason is stored in `detail.reason` (redacted and cut when needed) and never makes the call fail. When the record cannot be stored, the call fails with `WATCHDOG_AUDIT_FAILED` and the environment keeps running. The outcome (`suspended`, or `failed` with the owner's error code) is stored afterwards; a missing outcome record is logged. Without `ctx.environments` or `ctx.humanInbox.auditStream`, the call fails with `WATCHDOG_ENVIRONMENT_CONTROL_UNAVAILABLE` and `queryCapabilities` does not advertise it. The monitor records an incident with action `suspend-environment`, or `notify` when the suspension did not happen, and leaves the environment alone for `environmentSuspendCooldownMinutes`.
 
-The Host plugin also appends every `environment/lifecycle` event and every egress denial, policy change, taint change, and tunnel revocation to the audit stream, including allowed egress requests when `auditEgressAllows` is `true`. Records name ids and kinds only.
+The Host plugin also appends every `environment/lifecycle` event and every egress denial, policy change, taint change, and tunnel revocation to the audit stream, including allowed egress requests when `auditEgressAllows` is `true`. Records are stored redacted: credential values and Host paths in them become placeholders. Lifecycle records hold the environment and owner ids, the event kind, and its facts (reason, snapshot id, hold owner). Egress records hold the component, action, target host or service, decision, posture, taint flag, error code, the agent id and HTTP method when known, and the policy's reason text. `environment-control` records hold the rule and the reason the monitor gave. A denied request to a credential-shaped host name is therefore stored with the decision and a `[redacted-credential]` target.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -181,7 +181,7 @@ These are current package constraints, not a task backlog:
 - **One failing Session is skipped.** `queryActiveTurns` logs a Session whose read fails and reports the others; that Session is unobserved until its next successful read.
 - **Restart is a signal.** `restartOnHeartbeatTimeout` sends `SIGTERM`; a supervisor must restart the process.
 - **Resident attribution.** A child turn follows `parentSession` to the nearest non-archived resident binding. `residentSessionId` identifies that ancestor for cap enforcement. A Session chain without a resident has its turn cancelled.
-- **Environment control is suspend-only.** The watchdog never stops, destroys, or restores an environment, and a human or another service may resume what it suspended; the cooldown then delays the next suspension. A crash loop counts `resumed` events, so an environment the provider restarts without a lifecycle event is not seen.
+- **Environment control is suspend-only.** The watchdog never stops, destroys, or restores an environment. Its suspension holds until a human calls `releaseHold`; the cooldown then delays the next suspension. The crash-loop rule counts exits that samples observe, because the environment service has no exit event: an instance that exits and restarts between two samples is not seen. Allowed egress requests are written one record each, so a busy environment grows the stream quickly; `auditEgressAllows: false` and the inbox `auditRetentionDays` bound it.
 
 <a id="dev-note"></a>
 ### Dev Note

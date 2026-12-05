@@ -46,7 +46,7 @@ export interface Config {
   environmentCpuSustainedSeconds: number
   /** Disk in MiB above which an environment counts as runaway. */
   environmentDiskLimitMiB: number
-  /** Environment resumes inside the window at which it counts as crash looping. */
+  /** Unexpected instance exits that samples saw inside the window, at which an environment counts as crash looping. */
   environmentCrashLoopRestarts: number
   /** Egress requests inside the window at which an environment counts as flooding. */
   environmentEgressRequestLimit: number

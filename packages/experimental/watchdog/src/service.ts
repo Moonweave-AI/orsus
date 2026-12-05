@@ -12,6 +12,7 @@ import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type { EgressAuditEvent } from '@moonweaveai/dsh-experimental-environment-egress'
+import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-session-query'
 import { SessionId, type Session, type SessionSeq } from '@moonweaveai/dsh-session'
@@ -95,6 +96,8 @@ export interface WatchdogHostServiceOptions {
 export class WatchdogHostServiceImpl implements WatchdogHostService {
   private readonly tracker: TurnTracker
   private readonly activity = new EnvironmentActivity()
+  /** Environments whose instance the last sample found not running; one outage counts one exit. */
+  private readonly instanceDown = new Set<EnvironmentId>()
   private readonly deliveries = new Map<WatchdogIncidentId, Promise<void>>()
   /** Residents already reported per Session, so one Session raises one archived-identity incident per resident. */
   private readonly archivedReported = new Map<SessionId, Set<ResidentId>>()
@@ -121,8 +124,10 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
       this.archivedReported.delete(session.id)
     })
     ctx.on('environment/lifecycle', (event) => {
-      if (event.kind === 'resumed') this.activity.recordRestart(event.environmentId, event.at)
-      if (event.kind === 'destroyed') this.activity.forget(event.environmentId)
+      if (event.kind === 'destroyed') {
+        this.activity.forget(event.environmentId)
+        this.instanceDown.delete(event.environmentId)
+      }
     })
     ctx.on('egress/audit', (event) => {
       if (EGRESS_TRAFFIC[event.action]) this.activity.recordEgress(event.environmentId, event.timestamp, event.decision === 'deny')
@@ -247,6 +252,7 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
     for (const record of environments.list({ state: 'running' })) {
       try {
         const stats = await environments.stats(record.id)
+        this.observeExit(record.id, stats.running, now)
         samples.push({
           environmentId: record.id,
           ownerKind: record.owner.kind,
@@ -261,11 +267,22 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
     return samples
   }
 
+  /** Count an exit once per outage: a running environment whose instance is not running. */
+  private observeExit(id: EnvironmentId, running: boolean, now: number): void {
+    if (running) {
+      this.instanceDown.delete(id)
+    } else if (!this.instanceDown.has(id)) {
+      this.instanceDown.add(id)
+      this.activity.recordExit(id, now)
+    }
+  }
+
   /**
-   * Suspend one running environment. The request is stored in the audit stream first; a failed append leaves the
+   * Suspend one running environment and hold it suspended until a human releases it, so the owner's next tool
+   * call cannot resume it. The request is stored in the audit stream first; a failed append leaves the
    * environment running. The outcome is stored after the suspension.
    * @param params - environment, rule, and reason.
-   * @returns `recorded` once the request is stored; `enforced` once the environment is suspended.
+   * @returns `recorded` once the request is stored; `enforced` once the environment is suspended and held.
    * @throws WatchdogEnvironmentControlUnavailable when the environment service or the audit stream is missing.
    * @throws WatchdogAuditFailed when the request could not be stored.
    */
@@ -283,24 +300,24 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
       subject: id,
       summary,
       detail: { operation: 'suspend', requestedBy: ALERT_SOURCE, reason: params.reason, rule: params.rule, phase, ...extra },
-    })
+    }, { redact: true })
     try {
-      await record('requested', `watchdog asked to suspend the environment: ${params.reason}`)
+      await record('requested', `watchdog asked to suspend the environment (${params.rule})`)
     } catch (error) {
       throw new WatchdogAuditFailed('suspend the environment', { cause: error })
     }
     try {
-      await environments.suspend(id, { force: true })
+      await environments.suspend(id, { force: true, hold: { by: ALERT_SOURCE, reason: params.reason } })
     } catch (error) {
       await this.recordOutcome(record('failed', 'the environment suspension failed', { errorCode: errorCodeOf(error) }), id)
       return { recorded: true, enforced: false }
     }
-    await this.recordOutcome(record('suspended', 'the environment was suspended'), id)
+    await this.recordOutcome(record('suspended', 'the environment was suspended and is held until a human releases it'), id)
     return { recorded: true, enforced: true }
   }
 
   /** Store an outcome record; a failure is logged because the request record already stands. */
-  private async recordOutcome(pending: Promise<unknown>, environmentId: string): Promise<void> {
+  private async recordOutcome(pending: Promise<unknown>, environmentId: EnvironmentId): Promise<void> {
     try {
       await pending
     } catch (error) {
