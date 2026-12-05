@@ -20,19 +20,19 @@ export interface WorkspaceListingLimits {
 export interface WorkspaceListing {
   /** Freshness token and size of each file; compared only for equality, never shown. */
   readonly files: ReadonlyMap<string, string>
-  /** Whether a limit stopped the listing before every file was seen. */
+  /** Whether an unreadable directory or a scanning limit made the listing incomplete. */
   readonly truncated: boolean
 }
 
 /** Files that differ between two listings. */
 export interface WorkspaceChanges {
-  /** Paths present only after. */
+  /** Paths present only after, if the baseline was complete. */
   readonly created: readonly string[]
   /** Paths present in both whose freshness token or size differs. */
   readonly changed: readonly string[]
-  /** Paths present only before. */
+  /** Paths present only before, if the final listing was complete. */
   readonly removed: readonly string[]
-  /** Whether either listing was truncated, so the result can miss files. */
+  /** Whether either listing was incomplete and some changes cannot be inferred. */
   readonly truncated: boolean
 }
 
@@ -84,16 +84,17 @@ export async function listWorkspace(
  * Compare two listings.
  * @param before - the earlier listing.
  * @param after - the later listing.
- * @returns the created, changed, and removed paths in sorted order.
+ * @returns confirmed paths in sorted order. Absence in an incomplete listing does not establish creation or removal.
  */
 export function diffWorkspace(before: WorkspaceListing, after: WorkspaceListing): WorkspaceChanges {
   const created: string[] = []
   const changed: string[] = []
   for (const [path, token] of after.files) {
     const earlier = before.files.get(path)
-    if (earlier === undefined) created.push(path)
-    else if (earlier !== token) changed.push(path)
+    if (earlier === undefined) {
+      if (!before.truncated) created.push(path)
+    } else if (earlier !== token) changed.push(path)
   }
-  const removed = [...before.files.keys()].filter(path => !after.files.has(path))
+  const removed = after.truncated ? [] : [...before.files.keys()].filter(path => !after.files.has(path))
   return { created: created.sort(), changed: changed.sort(), removed: removed.sort(), truncated: before.truncated || after.truncated }
 }
