@@ -5,7 +5,7 @@
 
 import type { SourceId } from './ids.ts'
 import { assertNever } from '@moonweaveai/dsh-util-values'
-import type { JsonLdNode, JsonLdValue, RoCrateDocument, RoCrateOptions, RunRecord, SourceRecord } from './types.ts'
+import type { JsonLdNode, JsonLdValue, RoCrateDocument, RoCrateOptions, EvidenceRunRecord, SourceRecord } from './types.ts'
 import { EVIDENCE_NAMESPACE, isoTime, type LedgerSnapshot } from './snapshot.ts'
 
 /** Context URL of RO-Crate 1.2. */
@@ -88,7 +88,7 @@ function sourceEntity(builder: CrateBuilder, source: SourceRecord): EntityNode {
   }
 }
 
-function runEntity(builder: CrateBuilder, run: RunRecord): EntityNode {
+function runEntity(builder: CrateBuilder, run: EvidenceRunRecord): EntityNode {
   const id = `#${run.id}`
   const fields: [string, string | number | undefined][] = [
     ['commit', run.commit],
@@ -127,7 +127,7 @@ export function buildRoCrate(snapshot: LedgerSnapshot, options: RoCrateOptions, 
     const agentId = `#agent-${claim.createdBy.kind}-${encodeURIComponent(claim.createdBy.id)}`
     const agent = builder.add({
       '@id': agentId,
-      '@type': claim.createdBy.kind === 'human' ? 'Person' : 'SoftwareApplication',
+      '@type': claim.createdBy.kind === 'human' ? 'Person' : 'Thing',
       name: `${claim.createdBy.kind}:${claim.createdBy.id}`,
     })
     const links = snapshot.links.filter(link => link.claimId === claim.id)

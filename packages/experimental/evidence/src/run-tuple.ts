@@ -4,14 +4,14 @@
  */
 
 import { RUN_TUPLE_FIELDS, type RunTupleField } from './ids.ts'
-import type { Run, RunRecord } from './types.ts'
+import type { Run, EvidenceRunRecord } from './types.ts'
 
 /**
  * List the required tuple fields a run does not hold.
  * @param run - stored run.
  * @returns missing field names in tuple order; empty when the run is complete.
  */
-export function missingRunFields(run: RunRecord): readonly RunTupleField[] {
+export function missingRunFields(run: EvidenceRunRecord): readonly RunTupleField[] {
   return RUN_TUPLE_FIELDS.filter(field => run[field] === undefined)
 }
 
@@ -20,6 +20,6 @@ export function missingRunFields(run: RunRecord): readonly RunTupleField[] {
  * @param run - stored run.
  * @returns `true` when no required field is missing.
  */
-export function isCompleteRun(run: RunRecord): run is Run {
+export function isCompleteRun(run: EvidenceRunRecord): run is Run {
   return missingRunFields(run).length === 0
 }

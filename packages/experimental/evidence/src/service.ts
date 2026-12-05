@@ -5,6 +5,7 @@
 
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { z } from 'zod'
 import { formatBibTeX, formatCslJson } from './bibliography.ts'
 import { EvidenceError } from './errors.ts'
 import {
@@ -21,9 +22,16 @@ import {
 import { buildProvJsonLd } from './prov.ts'
 import { buildRoCrate } from './ro-crate.ts'
 import { missingRunFields } from './run-tuple.ts'
-import { claimSourceKey, type EvidenceDomain } from './schema.ts'
+import {
+  claimRecordSchema,
+  claimSourceKey,
+  claimSourceRecordSchema,
+  runRecordSchema,
+  sourceRecordSchema,
+  type EvidenceDomain,
+} from './schema.ts'
 import type { LedgerSnapshot } from './snapshot.ts'
-import { normalizeLocator } from './locator.ts'
+import { normalizeLocator, type LocatorPolicy } from './locator.ts'
 import type {
   ClaimFilter,
   ClaimInput,
@@ -36,7 +44,7 @@ import type {
   RoCrateDocument,
   RoCrateOptions,
   RunInput,
-  RunRecord,
+  EvidenceRunRecord,
   SourceInput,
   SourceRecord,
   StatusUpdate,
@@ -54,6 +62,14 @@ export interface EvidenceLimits {
   readonly maxClaimTextChars: number
   /** Longest accepted source excerpt, in UTF-16 code units. */
   readonly maxExcerptChars: number
+  /** Longest accepted locator, in UTF-16 code units. */
+  readonly maxLocatorChars: number
+  /** Longest accepted section, figure, seed, or command text, in UTF-16 code units. */
+  readonly maxFieldChars: number
+  /** Absolute POSIX path prefixes accepted in `file` and `dataset` locators as agent-environment paths. */
+  readonly agentPathPrefixes: readonly string[]
+  /** Lowercase URL query and fragment parameter names whose presence refuses a locator. */
+  readonly sensitiveParams: readonly string[]
 }
 
 /** Same-process dependencies of {@link EvidenceServiceImpl}. */
@@ -76,6 +92,17 @@ function invalid(message: string): EvidenceError {
   return new EvidenceError(message, 'EVIDENCE_INPUT_INVALID')
 }
 
+/**
+ * Parse a record with the durable schema of its table so that every accepted write reopens.
+ * The message names the failing fields and never their values.
+ */
+function checked<T>(schema: z.ZodType<T>, what: string, record: T): T {
+  const result = schema.safeParse(record)
+  if (result.success) return result.data
+  const fields = [...new Set(result.error.issues.map(issue => issue.path.map(String).join('.')))].join(', ')
+  throw invalid(`${what} is invalid at: ${fields}`)
+}
+
 function compareClaims(a: ClaimRecord, b: ClaimRecord): number {
   return a.createdAt - b.createdAt || a.id.localeCompare(b.id)
 }
@@ -91,7 +118,7 @@ function withDefined<T extends object>(base: T, patch: Partial<T>): T {
 }
 
 /** Fail loudly when a stored `experiment-run` source names a run row that is gone. */
-function requireRun(run: RunRecord | undefined, runId: RunId): RunRecord {
+function requireRun(run: EvidenceRunRecord | undefined, runId: RunId): EvidenceRunRecord {
   if (run === undefined) throw new EvidenceError('a stored source names a run that is missing from the ledger', 'EVIDENCE_RUN_NOT_FOUND', { runId })
   return run
 }
@@ -111,6 +138,7 @@ export class EvidenceServiceImpl implements EvidenceService {
   private readonly limits: EvidenceLimits
   private readonly clock: Clock
   private readonly newRunId: () => RunId
+  private readonly locatorPolicy: LocatorPolicy
   private closed = false
 
   /**
@@ -119,6 +147,11 @@ export class EvidenceServiceImpl implements EvidenceService {
   constructor(options: EvidenceServiceOptions) {
     this.domain = options.domain
     this.limits = options.limits
+    this.locatorPolicy = {
+      maxChars: options.limits.maxLocatorChars,
+      agentPathPrefixes: options.limits.agentPathPrefixes,
+      sensitiveParams: options.limits.sensitiveParams,
+    }
     this.clock = options.clock
     this.newRunId = options.newRunId ?? (() => RunId(`run-${randomUUID()}`))
   }
@@ -135,7 +168,7 @@ export class EvidenceServiceImpl implements EvidenceService {
   addSource(input: SourceInput): Promise<SourceRecord> {
     return this.guard(() => {
       this.validateSourceFields(input)
-      const locator = normalizeLocator(input.kind, input.locator)
+      const locator = normalizeLocator(input.kind, input.locator, this.locatorPolicy)
       const identity = { ...input, locator }
       const id = sourceIdOf(identity)
       const retrievedAt = input.retrievedAt ?? this.nowMs()
@@ -157,22 +190,23 @@ export class EvidenceServiceImpl implements EvidenceService {
           ...(input.section === undefined ? {} : { section: input.section }),
           ...(input.figure === undefined ? {} : { figure: input.figure }),
         }
-        sources.put(id, record)
-        return record
+        const stored = checked(sourceRecordSchema, 'source', record)
+        sources.put(id, stored)
+        return stored
       })
     })
   }
 
-  recordRun(input: RunInput): Promise<RunRecord> {
+  recordRun(input: RunInput): Promise<EvidenceRunRecord> {
     return this.guard(async () => {
       this.validateRunFields(input)
-      const record: RunRecord = { id: this.newRunId(), ...input }
+      const record = checked(runRecordSchema, 'run', { id: this.newRunId(), ...input })
       await this.domain.table('runs').put(record.id, record)
       return record
     })
   }
 
-  updateRun(id: RunId, input: RunInput): Promise<RunRecord> {
+  updateRun(id: RunId, input: RunInput): Promise<EvidenceRunRecord> {
     return this.guard(() => {
       this.validateRunFields(input)
       return this.domain.transaction((tx) => {
@@ -190,8 +224,9 @@ export class EvidenceServiceImpl implements EvidenceService {
         if (next.startedAt !== undefined && next.endedAt !== undefined && next.endedAt < next.startedAt) {
           throw invalid('endedAt must not precede startedAt')
         }
-        runs.put(id, next)
-        return next
+        const stored = checked(runRecordSchema, 'run', next)
+        runs.put(id, stored)
+        return stored
       })
     })
   }
@@ -204,6 +239,9 @@ export class EvidenceServiceImpl implements EvidenceService {
       }
       if (!(input.confidence >= 0 && input.confidence <= 1)) throw invalid('confidence must be within [0, 1]')
       if (!Number.isInteger(input.seq) || input.seq < 0) throw invalid('seq must be a non-negative integer')
+      this.validateText('verifier', input.verifier)
+      this.validateText('createdBy.id', input.createdBy.id, true)
+      this.validateText('session', input.session, true)
       const id = claimIdOf(input.kind, text)
       const linkedAt = this.nowMs()
       return this.domain.transaction((tx) => {
@@ -216,10 +254,10 @@ export class EvidenceServiceImpl implements EvidenceService {
           return { source, relation }
         })
         const existing = claims.get(id)
-        if (existing === undefined && input.kind === 'result') {
-          this.requireCompleteRun(id, requested, runId => tx.table('runs').get(runId))
+        if (input.kind === 'result') {
+          this.requireCompleteRuns(id, requested, runId => tx.table('runs').get(runId), existing === undefined)
         }
-        const claim: ClaimRecord = existing ?? {
+        const claim: ClaimRecord = existing ?? checked(claimRecordSchema, 'claim', {
           id,
           text,
           kind: input.kind,
@@ -230,7 +268,7 @@ export class EvidenceServiceImpl implements EvidenceService {
           seq: input.seq,
           createdAt: linkedAt,
           ...(input.verifier === undefined ? {} : { verifier: input.verifier }),
-        }
+        })
         if (existing === undefined) claims.put(id, claim)
         for (const { source, relation } of requested) {
           const link: ClaimSourceRecord = { claimId: id, sourceId: source.id, relation, linkedAt }
@@ -246,19 +284,21 @@ export class EvidenceServiceImpl implements EvidenceService {
     return this.guard(() => {
       const linkedAt = this.nowMs()
       return this.domain.transaction((tx) => {
-        if (tx.table('claims').get(claimId) === undefined) {
-          throw new EvidenceError('claim does not exist', 'EVIDENCE_CLAIM_NOT_FOUND', { claimId })
-        }
-        if (tx.table('sources').get(sourceId) === undefined) {
-          throw new EvidenceError('source does not exist', 'EVIDENCE_SOURCE_NOT_FOUND', { claimId, sourceId })
+        const claim = tx.table('claims').get(claimId)
+        if (claim === undefined) throw new EvidenceError('claim does not exist', 'EVIDENCE_CLAIM_NOT_FOUND', { claimId })
+        const source = tx.table('sources').get(sourceId)
+        if (source === undefined) throw new EvidenceError('source does not exist', 'EVIDENCE_SOURCE_NOT_FOUND', { claimId, sourceId })
+        if (claim.kind === 'result') {
+          this.requireCompleteRuns(claimId, [{ source, relation }], runId => tx.table('runs').get(runId), false)
         }
         const link: ClaimSourceRecord = { claimId, sourceId, relation, linkedAt }
         const key = claimSourceKey(link)
         const links = tx.table('claim_sources')
         const existing = links.get(key)
         if (existing !== undefined) return existing
-        links.put(key, link)
-        return link
+        const stored = checked(claimSourceRecordSchema, 'link', link)
+        links.put(key, stored)
+        return stored
       })
     })
   }
@@ -268,16 +308,18 @@ export class EvidenceServiceImpl implements EvidenceService {
       if (update.confidence !== undefined && !(update.confidence >= 0 && update.confidence <= 1)) {
         throw invalid('confidence must be within [0, 1]')
       }
+      this.validateText('verifier', update.verifier)
       return this.domain.transaction((tx) => {
         const claims = tx.table('claims')
         const current = claims.get(claimId)
         if (current === undefined) throw new EvidenceError('claim does not exist', 'EVIDENCE_CLAIM_NOT_FOUND', { claimId })
-        const next: ClaimRecord = {
-          ...current,
+        const { verifier: _previous, ...unverified } = current
+        const next = checked(claimRecordSchema, 'claim', {
+          ...unverified,
           status,
           confidence: update.confidence ?? current.confidence,
-          verifier: update.verifier,
-        }
+          ...(update.verifier === undefined ? {} : { verifier: update.verifier }),
+        })
         claims.put(claimId, next)
         return next
       })
@@ -294,7 +336,7 @@ export class EvidenceServiceImpl implements EvidenceService {
     return this.domain.table('sources').get(id)
   }
 
-  getRun(id: RunId): RunRecord | undefined {
+  getRun(id: RunId): EvidenceRunRecord | undefined {
     this.assertOpen()
     return this.domain.table('runs').get(id)
   }
@@ -365,27 +407,32 @@ export class EvidenceServiceImpl implements EvidenceService {
     return { claims, links, sources, runs }
   }
 
-  private requireCompleteRun(
+  /**
+   * Refuse a supporting link from an incomplete `experiment-run` source to a `result` claim.
+   * When `requireOne`, the claim must also cite at least one supporting run.
+   */
+  private requireCompleteRuns(
     claimId: ClaimId,
     requested: readonly RequestedLink[],
-    readRun: (id: RunId) => RunRecord | undefined,
+    readRun: (id: RunId) => EvidenceRunRecord | undefined,
+    requireOne: boolean,
   ): void {
-    const [first, ...others] = requested.filter(({ source, relation }) => source.kind === 'experiment-run' && relation === 'supports')
-    if (first === undefined) {
+    const supporting = requested.filter(({ source, relation }) => source.kind === 'experiment-run' && relation === 'supports')
+    if (requireOne && supporting.length === 0) {
       throw new EvidenceError('a result claim must cite a supporting experiment-run source', 'EVIDENCE_RUN_SOURCE_REQUIRED', { claimId })
     }
-    const missingOf = ({ source }: RequestedLink): readonly RunTupleField[] => {
+    for (const { source } of supporting) {
       const runId = RunId(source.locator)
-      return missingRunFields(requireRun(readRun(runId), runId))
+      const missingFields: readonly RunTupleField[] = missingRunFields(requireRun(readRun(runId), runId))
+      if (missingFields.length > 0) {
+        throw new EvidenceError(`run lacks required tuple fields: ${missingFields.join(', ')}`, 'EVIDENCE_RUN_TUPLE_INCOMPLETE', {
+          claimId,
+          sourceId: source.id,
+          runId,
+          missingFields,
+        })
+      }
     }
-    const missingFields = missingOf(first)
-    if (missingFields.length === 0 || others.some(link => missingOf(link).length === 0)) return
-    throw new EvidenceError(`run lacks required tuple fields: ${missingFields.join(', ')}`, 'EVIDENCE_RUN_TUPLE_INCOMPLETE', {
-      claimId,
-      sourceId: first.source.id,
-      runId: RunId(first.source.locator),
-      missingFields,
-    })
   }
 
   private validateSourceFields(input: SourceInput): void {
@@ -393,8 +440,8 @@ export class EvidenceServiceImpl implements EvidenceService {
       throw invalid(`excerpt must hold 1 to ${this.limits.maxExcerptChars} characters`)
     }
     if (input.page !== undefined && (!Number.isInteger(input.page) || input.page < 1)) throw invalid('page must be a positive integer')
-    if (input.section !== undefined && input.section.trim().length === 0) throw invalid('section must not be blank')
-    if (input.figure !== undefined && input.figure.trim().length === 0) throw invalid('figure must not be blank')
+    this.validateText('section', input.section)
+    this.validateText('figure', input.figure)
     if (input.retrievedAt !== undefined && (!Number.isInteger(input.retrievedAt) || input.retrievedAt < 0)) {
       throw invalid('retrievedAt must be a non-negative epoch millisecond count')
     }
@@ -407,10 +454,8 @@ export class EvidenceServiceImpl implements EvidenceService {
       const value = input[field]
       if (value !== undefined && !RUN_HASH_PATTERN.test(value)) throw invalid(`${field} must be 64 lowercase hexadecimal digits`)
     }
-    for (const field of ['seed', 'command'] as const) {
-      const value = input[field]
-      if (value !== undefined && value.trim().length === 0) throw invalid(`${field} must not be blank`)
-    }
+    this.validateText('seed', input.seed)
+    this.validateText('command', input.command)
     for (const field of ['startedAt', 'endedAt'] as const) {
       const value = input[field]
       if (value !== undefined && (!Number.isInteger(value) || value < 0)) throw invalid(`${field} must be a non-negative epoch millisecond count`)
@@ -418,6 +463,13 @@ export class EvidenceServiceImpl implements EvidenceService {
     if (input.startedAt !== undefined && input.endedAt !== undefined && input.endedAt < input.startedAt) {
       throw invalid('endedAt must not precede startedAt')
     }
+  }
+
+  /** Refuse blank text and, unless `unbounded`, text longer than `maxFieldChars`. */
+  private validateText(field: string, value: string | undefined, unbounded = false): void {
+    if (value === undefined) return
+    if (value.trim().length === 0) throw invalid(`${field} must not be blank`)
+    if (!unbounded && value.length > this.limits.maxFieldChars) throw invalid(`${field} must hold at most ${this.limits.maxFieldChars} characters`)
   }
 
   private nowMs(): number {

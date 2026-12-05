@@ -36,14 +36,21 @@ Choose this package when claims need a durable record of their sources: a litera
   config:
     maxClaimTextChars: 2000
     maxExcerptChars: 4000
+    maxLocatorChars: 2048
+    maxFieldChars: 2000
+    agentPathPrefixes: ['/workspace']
 ```
 
 | Field | Default | Meaning |
 |---|---|---|
 | `maxClaimTextChars` | `2000` | Longest accepted claim text, in UTF-16 code units. |
 | `maxExcerptChars` | `4000` | Longest accepted source excerpt, in UTF-16 code units. |
+| `maxLocatorChars` | `2048` | Longest accepted source locator, in UTF-16 code units. |
+| `maxFieldChars` | `2000` | Longest accepted `section`, `figure`, `seed`, or `command` text, in UTF-16 code units. |
+| `agentPathPrefixes` | `['/workspace']` | Absolute POSIX path prefixes that a `file` or `dataset` locator may start with because they name paths inside an agent environment. Any other absolute path is refused as a Host path. |
+| `sensitiveParams` | `access_token`, `api_key`, `apikey`, `auth`, `authorization`, `client_secret`, `id_token`, `key`, `passwd`, `password`, `refresh_token`, `secret`, `sig`, `signature`, `token`, `x-amz-credential`, `x-amz-security-token`, `x-amz-signature` | URL query and fragment parameter names, compared case-insensitively, whose presence refuses a locator. |
 
-The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-evidence) lists every accepted field. A non-positive or fractional limit and an unknown key fail at load before `ctx.evidence` mounts.
+The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-evidence) lists every accepted field. A non-positive or fractional limit, an `agentPathPrefixes` entry that is not an absolute path or holds a `..` segment, and an unknown key fail at load before `ctx.evidence` mounts.
 
 ### Recording a result and exporting it
 
@@ -84,7 +91,7 @@ const crate = ctx.evidence.exportRoCrate({
 })
 ```
 
-`addClaim` fails with `EVIDENCE_RUN_TUPLE_INCOMPLETE` while the run lacks any tuple field, and the error lists them in `missingFields`.
+`addClaim` and `linkSource` fail with `EVIDENCE_RUN_TUPLE_INCOMPLETE` while a supporting run lacks any tuple field, and the error lists them in `missingFields`.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -92,18 +99,18 @@ const crate = ctx.evidence.exportRoCrate({
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-**Content addressing.** A claim id is the SHA-256 of `(kind, trimmed text)` and a source id is the SHA-256 of `(kind, normalized locator, contentHash, excerpt, page, section, figure)`; `retrievedAt` is not part of it. `addClaim` and `addSource` return the stored record when the address exists, and `addClaim` still adds the new links. A claim's status, confidence, creator, and producing event never change the id. `url` locators become absolute `http` or `https` URLs without credentials, `doi` locators lose a `doi:` or `doi.org` prefix and are lowercased, and `arxiv` locators lose an `arXiv:` prefix.
+**Content addressing.** A claim id is the SHA-256 of `(kind, trimmed text)` and a source id is the SHA-256 of `(kind, normalized locator, contentHash, excerpt, page, section, figure)`; `retrievedAt` is not part of it. `addClaim` and `addSource` return the stored record when the address exists, and `addClaim` still adds the new links. A claim's status, confidence, creator, and producing event never change the id. `url` locators become absolute `http` or `https` URLs without credentials or credential-like query or fragment parameters, `doi` locators lose a `doi:` or `doi.org` prefix and are lowercased, and `arxiv` locators lose an `arXiv:` prefix. `file` locators and path-like `dataset` locators are workspace-relative or start with an `agentPathPrefixes` entry; they use `/` separators and are refused when they are Host paths (`/Users/...`, `C:\...`, `~`, `file:`) or hold `..` segments. A `dataset` locator written as a URI keeps its form, minus credentials.
 
-**Runs and the tuple rule.** A run is an event, so its id is minted when `recordRun` stores it. Its fields arrive as the experiment progresses: `updateRun` fills absent fields, repeats equal values, and refuses a different value with `EVIDENCE_RUN_FIELD_SET`. The tuple is `commit`, `imageDigest`, `lockfileHash`, `seed`, `command`, `datasetHash`, `metricsHash`, `startedAt`, and `endedAt`; `patchHash` is optional. `addClaim` for a `result` claim checks the cited `experiment-run` sources that support it in the same transaction that writes the claim. It accepts the claim when any cited run is complete, fails with `EVIDENCE_RUN_SOURCE_REQUIRED` when none is cited, and otherwise fails with `EVIDENCE_RUN_TUPLE_INCOMPLETE` for the first cited run. A run is never deleted, so a complete run stays complete. The check applies when a claim is created; a repeated `addClaim` of a stored claim only adds links.
+**Runs and the tuple rule.** A run is an event, so its id is minted when `recordRun` stores it. Its fields arrive as the experiment progresses: `updateRun` fills absent fields, repeats equal values, and refuses a different value with `EVIDENCE_RUN_FIELD_SET`. The tuple is `commit`, `imageDigest`, `lockfileHash`, `seed`, `command`, `datasetHash`, `metricsHash`, `startedAt`, and `endedAt`; `patchHash` is optional. Every `supports` link from an `experiment-run` source to a `result` claim is checked in the transaction that writes it, by `addClaim` (new or stored claim) and by `linkSource`. A new `result` claim also needs at least one such link and otherwise fails with `EVIDENCE_RUN_SOURCE_REQUIRED`. An incomplete cited run fails with `EVIDENCE_RUN_TUPLE_INCOMPLETE` and that run's `missingFields`; `contradicts` links are not restricted. A run is never deleted and its fields are only filled, so a complete run stays complete.
 
-**Storage and durability.** The `evidence` storage domain (version 1) holds the tables `claims`, `sources`, `claim_sources` (key `<claim id>|<source id>|<relation>`), and `runs`. Multi-record writes use one atomic domain transaction. Disposal refuses later calls with `EVIDENCE_CLOSED` and closes the domain last. A stored source or link whose run or source row is missing fails the operation that reads it with `EVIDENCE_RUN_NOT_FOUND` or `EVIDENCE_SOURCE_NOT_FOUND`.
+**Storage and durability.** The `evidence` storage domain (version 1) holds the tables `claims`, `sources`, `claim_sources` (key `<claim id>|<source id>|<relation>`), and `runs`. Multi-record writes use one atomic domain transaction. Disposal refuses later calls with `EVIDENCE_CLOSED` and closes the domain last. Every record is parsed with its table's durable schema before it is written, so a blank `verifier`, creator id, or `session` fails the call with `EVIDENCE_INPUT_INVALID` instead of making the domain unreadable at the next load. A stored source or link whose run or source row is missing fails the operation that reads it with `EVIDENCE_RUN_NOT_FOUND` or `EVIDENCE_SOURCE_NOT_FOUND`.
 
 **Exports.** Every export reads one snapshot of the claims in scope (all, or `claimIds`), their links, the cited sources, and the runs those sources name, each sorted by id, so equal ledgers export equal documents.
 
 | Export | Result |
 |---|---|
 | `exportProvJsonLd` | PROV-O in JSON-LD with an inline context: claims and sources are entities, runs are activities, creators are agents. A supporting link is `wasDerivedFrom` and a contradicting link is `ev:contradictedBy`. The context names no remote document. |
-| `exportRoCrate` | `ro-crate-metadata.json` for RO-Crate 1.2: descriptor, root dataset (name, description, `datePublished`, license), claims as `CreativeWork` entities that cite their supporting sources, runs as `CreateAction`, and `PropertyValue` entities for status, confidence, and tuple fields. |
+| `exportRoCrate` | `ro-crate-metadata.json` for RO-Crate 1.2: descriptor, root dataset (name, description, `datePublished`, license), claims as `CreativeWork` entities that cite their supporting sources, runs as `CreateAction`, creators as `Person` (humans) or `Thing`, and `PropertyValue` entities for status, confidence, and tuple fields. Entity names carry locators and run commands as stored. |
 | `exportBibTeX`, `exportCslJson` | One `@misc` entry or CSL item per `doi`, `arxiv`, `url`, or `dataset` source, keyed by the source id prefix. The title falls back to the locator because the ledger stores no bibliographic metadata. |
 
 | Source | Role |
@@ -148,7 +155,9 @@ This package appends or modifies no system prompt or prior Session messages, so 
 - **No model tools yet.** `evidence_add`, `evidence_link`, `evidence_verify`, and `evidence_query` are separate work. Until they land, only same-process callers write to the ledger, and nothing logs a ledger write to the Session; the producing event is referenced by `session` and `seq`.
 - **No bibliographic metadata.** A source stores its locator, hashes, and located passage, not a title or authors. BibTeX and CSL entries use the locator as the title until a scholarly metadata source fills it in.
 - **RO-Crate output is the metadata document only.** The export lists sources and runs as contextual entities with web or fragment identifiers and writes no data files.
-- **No JavaScript validator covers RO-Crate 1.2.** Tests check the 1.2 document rules directly and expand the JSON-LD over a stand-in context that defines every term the export uses; the term list is not compared with the published 1.2 context.
+- **RO-Crate validation covers the REQUIRED severity.** Keyless tests expand the export over the pinned published 1.2 context. The opt-in e2e `tests/ro-crate-validator.e2e.ts` runs `roc-validator` 0.14.0 (`rocrate-validator`, profile `ro-crate-1.2`) through `uvx` and skips when `uvx` is absent; the validator needs network access on first use. RECOMMENDED findings (a root `publisher`, a license description, an ORCID `@id` for a `Person`) are not addressed.
+- **A claim keeps its first writer.** The claim id is the content address of kind and text, so a second resident or Session that records the same text gets the first claim and adds only links; its own producing event is not stored, and links carry no actor. `setStatus` keeps no history and drops the previous verifier when none is given. The Session log is the history until the evidence tools (S4-4) add per-link actors or resident scoping.
+- **Run commands are exported as stored.** The ledger refuses Host paths and credential-like parameters in locators but does not scan a run's `command` or a located `excerpt`; tools that accept them must redact secrets before calling the ledger.
 - **Records are append-only.** The ledger deletes no claim, source, link, or run; withdrawal is the `retracted` status.
 
 <a id="dev-note"></a>

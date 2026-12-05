@@ -49,7 +49,14 @@ describe('evidence plugin', () => {
     const domain = await openEvidenceDomain(facility)
     const service = new EvidenceServiceImpl({
       domain,
-      limits: { maxClaimTextChars: 100, maxExcerptChars: 100 },
+      limits: {
+        maxClaimTextChars: 100,
+        maxExcerptChars: 100,
+        maxLocatorChars: 100,
+        maxFieldChars: 100,
+        agentPathPrefixes: [],
+        sensitiveParams: [],
+      },
       clock: createFakeClock(new Date(1_700_000_000_000)),
     })
     const run = await service.recordRun(completeRun())

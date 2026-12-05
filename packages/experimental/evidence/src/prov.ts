@@ -3,7 +3,7 @@
  * @module @moonweaveai/dsh-experimental-evidence/prov
  */
 
-import type { JsonLdNode, ProvJsonLdDocument, RunRecord, SourceRecord } from './types.ts'
+import type { JsonLdNode, ProvJsonLdDocument, EvidenceRunRecord, SourceRecord } from './types.ts'
 import { agentIri, EVIDENCE_NAMESPACE, isoTime, nodeIri, type LedgerSnapshot } from './snapshot.ts'
 
 const PROV_CONTEXT: JsonLdNode = {
@@ -62,7 +62,7 @@ function sourceNode(source: SourceRecord): JsonLdNode {
   }
 }
 
-function runNode(run: RunRecord): JsonLdNode {
+function runNode(run: EvidenceRunRecord): JsonLdNode {
   return {
     '@id': nodeIri('run', run.id),
     '@type': 'Activity',
