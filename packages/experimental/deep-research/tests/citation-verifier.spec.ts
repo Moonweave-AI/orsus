@@ -185,6 +185,199 @@ describe('citation verifier (ctx.verifiers kind="citation")', () => {
     expect(check.code).toBe('EXCERPT_CONTRADICTS_SENTENCE')
   })
 
+  it('rejects negated substring citations ("Trials found no evidence that X reduces Y." cited as "X reduces Y.")', async () => {
+    const direct = checkExcerptSupportsSentence(
+      'X reduces Y.',
+      'Trials found no evidence that X reduces Y.',
+      { supportThreshold: 0.45, minKeywordLength: 3 },
+    )
+    expect(direct.supported).toBe(false)
+    expect(direct.code).toBe('EXCERPT_CONTRADICTS_SENTENCE')
+
+    const vitaminDirect = checkExcerptSupportsSentence(
+      'Vitamin D reduces fractures.',
+      'Trials found no evidence that vitamin D reduces fractures.',
+      { supportThreshold: 0.45, minKeywordLength: 3 },
+    )
+    expect(vitaminDirect.supported).toBe(false)
+    expect(vitaminDirect.code).toBe('EXCERPT_CONTRADICTS_SENTENCE')
+
+    // End-to-end through ctx.verifiers as well.
+    booted = await bootDeepResearch()
+    const excerpt = 'Trials found no evidence that X reduces Y.'
+    const seeded = await seedClaim(booted, {
+      locator: 'https://trials.example.org/x-reduces-y',
+      text: excerpt,
+      excerpt,
+      claimText: excerpt,
+    })
+
+    const result = await booted.ctx.verifiers.verifyDetailed(CITATION_VERIFIER_KIND, {
+      citations: [{
+        sentence: `X reduces Y. [${seeded.claimId}]`,
+        claimId: seeded.claimId,
+        sourceId: seeded.sourceId,
+      }],
+    }, {
+      claim: 'Negated substring rejection check.',
+      claimKind: 'citation',
+      createdBy: ACTOR,
+      session: SESSION,
+      seq: 8,
+      cwd: '/workspace',
+    })
+
+    expect(result.status).toBe('contradicted')
+    expect(result.findings[0]?.code).toBe('EXCERPT_CONTRADICTS_SENTENCE')
+  })
+
+  it('rejects numerically truncated substring citations ("gain of 10" vs "gain of 100") while accepting exact bounded matches', async () => {
+    const truncated = checkExcerptSupportsSentence(
+      'gain of 10',
+      'gain of 100',
+      { supportThreshold: 0.45, minKeywordLength: 3 },
+    )
+    expect(truncated.supported).toBe(false)
+    expect(truncated.code).toBe('NUMBER_MISMATCH')
+
+    const exact = checkExcerptSupportsSentence(
+      'gain of 100',
+      'The intervention achieved a gain of 100 across cohorts.',
+      { supportThreshold: 0.45, minKeywordLength: 3 },
+    )
+    expect(exact.supported).toBe(true)
+    expect(exact.score).toBe(1)
+
+    booted = await bootDeepResearch()
+    const excerpt = 'The intervention achieved a gain of 100 across cohorts.'
+    const seeded = await seedClaim(booted, {
+      locator: 'https://bench.example.org/gain-100',
+      text: excerpt,
+      excerpt,
+      claimText: excerpt,
+    })
+
+    const result = await booted.ctx.verifiers.verifyDetailed(CITATION_VERIFIER_KIND, {
+      citations: [{
+        sentence: `gain of 10 [${seeded.claimId}]`,
+        claimId: seeded.claimId,
+        sourceId: seeded.sourceId,
+      }],
+    }, {
+      claim: 'Truncated number rejection check.',
+      claimKind: 'citation',
+      createdBy: ACTOR,
+      session: SESSION,
+      seq: 9,
+      cwd: '/workspace',
+    })
+
+    expect(result.status).toBe('contradicted')
+    expect(result.findings[0]?.code).toBe('NUMBER_MISMATCH')
+  })
+
+  it('rejects caller-supplied fabricated excerpts on unretracted claims whether sourceId is supplied or omitted', async () => {
+    booted = await bootDeepResearch()
+    const storedExcerpt = 'Atlantic salmon populations migrated upstream during the autumn rainfall peak.'
+    const seeded = await seedClaim(booted, {
+      locator: 'https://ecology.example.org/salmon-2',
+      text: storedExcerpt,
+      excerpt: storedExcerpt,
+      claimText: storedExcerpt,
+    })
+
+    const noExcerptSeed = await seedClaim(booted, {
+      locator: 'https://ecology.example.org/empty-excerpt',
+      text: 'Stored source without excerpt.',
+      claimText: 'Stored source without excerpt.',
+    })
+
+    const unlinkedClaim = await booted.ctx.evidence.addClaim({
+      text: 'Claim with zero linked sources.',
+      kind: 'fact',
+      confidence: 0.5,
+      createdBy: ACTOR,
+      session: SESSION,
+      seq: 10,
+      status: 'unverified',
+    })
+
+    const fabricatedSentence = 'Room-temperature superconductors achieved 100% lossless transmission in 2024.'
+
+    const result = await booted.ctx.verifiers.verifyDetailed(CITATION_VERIFIER_KIND, {
+      citations: [
+        // 1. Fabricated excerpt with explicit sourceId whose stored excerpt is different.
+        {
+          sentence: fabricatedSentence,
+          claimId: seeded.claimId,
+          sourceId: seeded.sourceId,
+          excerpt: fabricatedSentence,
+        },
+        // 2. Fabricated excerpt without sourceId on a claim with a linked source.
+        {
+          sentence: fabricatedSentence,
+          claimId: seeded.claimId,
+          excerpt: fabricatedSentence,
+        },
+        // 3. Fabricated excerpt without sourceId on a claim with zero linked sources.
+        {
+          sentence: fabricatedSentence,
+          claimId: unlinkedClaim.id,
+          excerpt: fabricatedSentence,
+        },
+        // 4. Fabricated excerpt with sourceId whose stored source has no excerpt.
+        {
+          sentence: fabricatedSentence,
+          claimId: noExcerptSeed.claimId,
+          sourceId: noExcerptSeed.sourceId,
+          excerpt: fabricatedSentence,
+        },
+      ],
+    }, {
+      claim: 'Fabricated excerpt rejection check.',
+      claimKind: 'citation',
+      createdBy: ACTOR,
+      session: SESSION,
+      seq: 11,
+      cwd: '/workspace',
+    })
+
+    expect(result.status).toBe('contradicted')
+    expect(result.findings.map(finding => finding.code)).toEqual([
+      'EXCERPT_MISMATCH',
+      'EXCERPT_MISMATCH',
+      'SOURCE_NOT_LINKED',
+      'EXCERPT_MISSING',
+    ])
+
+    // Confirm a legitimate caller-supplied excerpt matching the stored linked source is still accepted (with and without sourceId).
+    const valid = await booted.ctx.verifiers.verifyDetailed(CITATION_VERIFIER_KIND, {
+      citations: [
+        {
+          sentence: `Atlantic salmon populations migrated upstream during autumn rainfall [${seeded.claimId}].`,
+          claimId: seeded.claimId,
+          sourceId: seeded.sourceId,
+          excerpt: storedExcerpt,
+        },
+        {
+          sentence: `Atlantic salmon populations migrated upstream during autumn rainfall [${seeded.claimId}].`,
+          claimId: seeded.claimId,
+          excerpt: storedExcerpt,
+        },
+      ],
+    }, {
+      claim: 'Legitimate stored excerpt acceptance check.',
+      claimKind: 'citation',
+      createdBy: ACTOR,
+      session: SESSION,
+      seq: 12,
+      cwd: '/workspace',
+    })
+
+    expect(valid.status).toBe('supported')
+    expect(valid.findings).toEqual([])
+  })
+
   it('rejects fabricated claim ids, retracted claims, missing excerpts, and excerpts absent from sourceText', async () => {
     booted = await bootDeepResearch()
     const noExcerpt = await seedClaim(booted, {

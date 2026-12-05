@@ -10,6 +10,7 @@ import type { ScholarPaper, ScholarService, ScholarSource } from '@moonweaveai/d
 import { renderWebBody } from '@moonweaveai/dsh-tool-web'
 import type { WebRuntime } from '@moonweaveai/dsh-web'
 import type { Clock } from '@moonweaveai/dsh-util-time'
+import { evaluateCandidateCutoff, evaluateUrlFetchCutoff, type CutoffViolation } from './cutoff.ts'
 import { deriveOriginKey } from './planner.ts'
 import type { DeepResearchSettings } from './settings.ts'
 import type {
@@ -316,21 +317,46 @@ function boundText(text: string, maxChars: number): string {
   return trimmed.length <= maxChars ? trimmed : trimmed.slice(0, maxChars)
 }
 
+/** Options controlling {@link readCandidateSource}. */
+export interface ReadCandidateSourceOptions {
+  /** Maximum retained characters from the read document. */
+  readonly maxDocumentChars: number
+  /** Clock used to stamp `retrievedAt`. */
+  readonly clock: Clock
+  /** Cancellation signal for reading operations. */
+  readonly signal: AbortSignal
+  /** Optional point-in-time cutoff (`YYYY-MM-DD`); refuses undated, post-cutoff, and live non-archive web fetches. */
+  readonly asOf?: string | undefined
+  /** Optional sink invoked whenever a candidate or fetch is refused under `asOf`. */
+  readonly onCutoffViolation?: ((violation: CutoffViolation) => void) | undefined
+}
+
 /**
  * Read one candidate source by routing across the S2-10 document parser, browser reader,
- * `web_fetch`, and scholarly abstract fallback.
+ * `web_fetch`, and scholarly abstract fallback while enforcing an optional `asOf` cutoff.
  * @param candidate - deduplicated source candidate.
  * @param ports - configured reader ports.
- * @param options - character cap, clock, and cancellation signal.
- * @returns the normalized read document, or `undefined` when no reader could retrieve text.
+ * @param options - character cap, clock, cancellation signal, and optional point-in-time cutoff.
+ * @returns the normalized read document, or `undefined` when no reader could retrieve text or cutoff refused it.
  */
 export async function readCandidateSource(
   candidate: CandidateSource,
   ports: Pick<DeepResearchPorts, 'webFetch' | 'browser' | 'documentParser'>,
-  options: { readonly maxDocumentChars: number; readonly clock: Clock; readonly signal: AbortSignal },
+  options: ReadCandidateSourceOptions,
 ): Promise<ReadSourceDocument | undefined> {
-  const { maxDocumentChars, clock, signal } = options
+  const { maxDocumentChars, clock, signal, asOf, onCutoffViolation } = options
   signal.throwIfAborted()
+
+  let effectivePublishedAt = candidate.publishedAt
+  if (asOf !== undefined) {
+    const candidateVerdict = evaluateCandidateCutoff(candidate, asOf)
+    if (!candidateVerdict.ok) {
+      onCutoffViolation?.(candidateVerdict.violation)
+      return undefined
+    }
+    effectivePublishedAt ??= candidateVerdict.effectiveDate
+  }
+
   const originKey = deriveOriginKey(candidate.kind, candidate.locator)
   const fallbackTitle = candidate.title ?? candidate.locator
 
@@ -354,7 +380,7 @@ export async function readCandidateSource(
           retrievedAt: clock.now().getTime(),
           originKey,
           subQuestionId: candidate.subQuestionId,
-          ...candidate.publishedAt === undefined ? {} : { publishedAt: candidate.publishedAt },
+          ...effectivePublishedAt === undefined ? {} : { publishedAt: effectivePublishedAt },
           ...parsed.page === undefined ? {} : { page: parsed.page },
           ...parsed.section === undefined ? {} : { section: parsed.section },
           ...parsed.figure === undefined ? {} : { figure: parsed.figure },
@@ -369,49 +395,81 @@ export async function readCandidateSource(
   }
 
   const targetUrl = candidate.fetchUrl ?? (candidate.kind === 'url' ? candidate.locator : undefined)
+  let canFetchLiveOrArchiveUrl = targetUrl !== undefined
+  if (targetUrl !== undefined && asOf !== undefined) {
+    const fetchVerdict = evaluateUrlFetchCutoff(targetUrl, asOf)
+    if (!fetchVerdict.ok) {
+      onCutoffViolation?.(fetchVerdict.violation)
+      canFetchLiveOrArchiveUrl = false
+      // Refuse unarchived or post-cutoff web URLs outright rather than falling back to a search snippet.
+      if (candidate.kind === 'url') {
+        return undefined
+      }
+    }
+  }
 
-  // 2. Explicit browser-hint path.
-  if (candidate.readerHint === 'browser' && targetUrl !== undefined && ports.browser !== undefined) {
+  const acceptFinalUrl = (finalUrl: string): boolean => {
+    if (asOf === undefined || finalUrl.trim().length === 0) return true
+    const finalVerdict = evaluateUrlFetchCutoff(finalUrl, asOf)
+    if (!finalVerdict.ok) {
+      onCutoffViolation?.(finalVerdict.violation)
+      return false
+    }
+    return true
+  }
+
+  const buildReadDoc = (
+    readerUsed: ReadSourceDocument['readerUsed'],
+    title: string,
+    text: string,
+  ): ReadSourceDocument => ({
+    kind: candidate.kind,
+    locator: candidate.locator,
+    title,
+    text,
+    contentHash: hashContent(text),
+    readerUsed,
+    retrievedAt: clock.now().getTime(),
+    originKey,
+    subQuestionId: candidate.subQuestionId,
+    ...effectivePublishedAt === undefined ? {} : { publishedAt: effectivePublishedAt },
+  })
+
+  const tryReadBrowser = async (url: string): Promise<{ readonly doc?: ReadSourceDocument; readonly cutoffBlocked?: boolean }> => {
+    if (ports.browser === undefined) return {}
     try {
-      const rendered = await ports.browser.readPage(targetUrl, maxDocumentChars, signal)
+      const rendered = await ports.browser.readPage(url, maxDocumentChars, signal)
+      if (!acceptFinalUrl(rendered.url)) {
+        return { cutoffBlocked: true }
+      }
       const text = boundText(rendered.text, maxDocumentChars)
       if (text.length > 0) {
-        return {
-          kind: candidate.kind,
-          locator: candidate.locator,
-          title: rendered.title ?? fallbackTitle,
-          text,
-          contentHash: hashContent(text),
-          readerUsed: 'browser',
-          retrievedAt: clock.now().getTime(),
-          originKey,
-          subQuestionId: candidate.subQuestionId,
-          ...candidate.publishedAt === undefined ? {} : { publishedAt: candidate.publishedAt },
-        }
+        return { doc: buildReadDoc('browser', rendered.title ?? fallbackTitle, text) }
       }
     } catch (error) {
       signal.throwIfAborted()
       void error
     }
+    return {}
+  }
+
+  // 2. Explicit browser-hint path.
+  if (candidate.readerHint === 'browser' && canFetchLiveOrArchiveUrl && targetUrl !== undefined) {
+    const result = await tryReadBrowser(targetUrl)
+    if (result.cutoffBlocked === true && candidate.kind === 'url') return undefined
+    if (result.doc !== undefined) return result.doc
   }
 
   // 3. Primary HTTP `web_fetch` path, with automatic browser fallback when empty or non-2xx.
-  if (targetUrl !== undefined && ports.webFetch !== undefined) {
+  if (canFetchLiveOrArchiveUrl && targetUrl !== undefined && ports.webFetch !== undefined) {
     try {
       const fetched = await ports.webFetch.fetch(targetUrl, maxDocumentChars, signal)
-      const text = boundText(fetched.text, maxDocumentChars)
-      if (fetched.statusCode >= 200 && fetched.statusCode < 300 && text.length > 0) {
-        return {
-          kind: candidate.kind,
-          locator: candidate.locator,
-          title: fetched.title ?? fallbackTitle,
-          text,
-          contentHash: hashContent(text),
-          readerUsed: 'web-fetch',
-          retrievedAt: clock.now().getTime(),
-          originKey,
-          subQuestionId: candidate.subQuestionId,
-          ...candidate.publishedAt === undefined ? {} : { publishedAt: candidate.publishedAt },
+      if (!acceptFinalUrl(fetched.url)) {
+        if (candidate.kind === 'url') return undefined
+      } else {
+        const text = boundText(fetched.text, maxDocumentChars)
+        if (fetched.statusCode >= 200 && fetched.statusCode < 300 && text.length > 0) {
+          return buildReadDoc('web-fetch', fetched.title ?? fallbackTitle, text)
         }
       }
     } catch (error) {
@@ -421,46 +479,17 @@ export async function readCandidateSource(
   }
 
   // 4. Browser fallback when `web_fetch` returned no usable text.
-  if (targetUrl !== undefined && candidate.readerHint !== 'browser' && ports.browser !== undefined) {
-    try {
-      const rendered = await ports.browser.readPage(targetUrl, maxDocumentChars, signal)
-      const text = boundText(rendered.text, maxDocumentChars)
-      if (text.length > 0) {
-        return {
-          kind: candidate.kind,
-          locator: candidate.locator,
-          title: rendered.title ?? fallbackTitle,
-          text,
-          contentHash: hashContent(text),
-          readerUsed: 'browser',
-          retrievedAt: clock.now().getTime(),
-          originKey,
-          subQuestionId: candidate.subQuestionId,
-          ...candidate.publishedAt === undefined ? {} : { publishedAt: candidate.publishedAt },
-        }
-      }
-    } catch (error) {
-      signal.throwIfAborted()
-      void error
-    }
+  if (canFetchLiveOrArchiveUrl && targetUrl !== undefined && candidate.readerHint !== 'browser') {
+    const result = await tryReadBrowser(targetUrl)
+    if (result.cutoffBlocked === true && candidate.kind === 'url') return undefined
+    if (result.doc !== undefined) return result.doc
   }
 
   // 5. Scholarly abstract / search snippet fallback (only when non-empty verbatim snippet exists).
   if (candidate.snippet !== undefined) {
     const text = boundText(candidate.snippet, maxDocumentChars)
     if (text.length > 0) {
-      return {
-        kind: candidate.kind,
-        locator: candidate.locator,
-        title: fallbackTitle,
-        text,
-        contentHash: hashContent(text),
-        readerUsed: 'abstract',
-        retrievedAt: clock.now().getTime(),
-        originKey,
-        subQuestionId: candidate.subQuestionId,
-        ...candidate.publishedAt === undefined ? {} : { publishedAt: candidate.publishedAt },
-      }
+      return buildReadDoc('abstract', fallbackTitle, text)
     }
   }
 

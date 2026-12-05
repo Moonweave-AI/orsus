@@ -5,6 +5,7 @@
  */
 
 import type { SourceKind } from '@moonweaveai/dsh-experimental-evidence'
+import { unwrapArchiveUrl } from './cutoff.ts'
 import { SourceOriginKey } from './ids.ts'
 import type { QueryPlannerPort } from './ports.ts'
 
@@ -86,8 +87,9 @@ export function normalizeLocator(kind: SourceKind, locator: string): string {
 export function deriveOriginKey(kind: SourceKind, locator: string): SourceOriginKey {
   const normalized = normalizeLocator(kind, locator)
   if (kind === 'url') {
+    const originUrl = unwrapArchiveUrl(normalized) ?? normalized
     try {
-      const parsed = new URL(normalized)
+      const parsed = new URL(originUrl)
       const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
       const parts = host.split('.')
       if (parts.length >= 2) {

@@ -175,7 +175,7 @@ export function resolveSettings(config: Config): DeepResearchSettings {
   for (const source of config.scholarSources) {
     if (!SEARCHABLE_SET.has(source)) {
       throw new DeepResearchError(
-        `deep-research: scholarSources entry "${String(source)}" does not support search`,
+        `deep-research: scholarSources entry "${source}" does not support search`,
         'DEEP_RESEARCH_CONFIG_INVALID',
       )
     }
