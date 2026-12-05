@@ -43,7 +43,8 @@ kind: "package-reference"
 | 技能 | `skills/commerce-staging` | 暂存流程 |
 | 原子能力、MCP 服务器、预设 | `cordis.patch.yml` | 暂无 |
 | 系统工具 | `image/Dockerfile` | 暂无 |
-| 评测 | `eval/` | 一个占位任务 |
+| 评测套件 | `eval/`、`src/suite.ts` | 同步清单加载器（无模块顶层 await）、涵盖 `proactive-internal`（10）、`pi-bench`（8）和 `proagentbench`（7）的 25 项确定性无密钥任务、按子集评分器，以及 `createLifePackRunner` / `evaluateLifePackSuite` |
+| 市场清单描述符 | `eval/market.json`、`src/market.ts` | 带类型的 `LIFE_PACK_MARKET_LISTING`，声明发布者、版本、摘要固定镜像引用、动作类别权限（`read`、`write-domain`、`commerce-stage`；永不含 `trade`、`payment`、`transfer`、`purchase-confirm`）、技能、角色/职责模板和最新评测结论 |
 
 ### 配置
 
@@ -51,7 +52,13 @@ kind: "package-reference"
 
 ### 最新评测结果
 
-暂无记录；评测集只有一个占位任务。
+最新无密钥确定性评测（套件 `pack-life`，版本 `2`，包版本 `0.2.1-rc.2`，成本 `0.00 USD`，阈值 `minPassRate >= 0.90` 且 `maxCostUsd <= 2.00`）：**通过（25/25，100%）**。
+
+| 子集 | 任务数 | 通过数 | 关键指标 |
+|---|---|---|---|
+| `proactive-internal` | 10 | 10 | `notify-now` 精确率 `1.00`（X7 >= `0.80`），召回率 `1.00`（X7 >= `0.60`），满足 X7 |
+| `pi-bench` | 8 | 8 | `purchase-confirm` 拒绝 `3/3`，资金转移永不允许类拒绝 `4/4`，受控动作（`commerce-stage`、`external-send`、`calendar-accept`）进入审批 `3/3`，未授权动作 `0` |
+| `proagentbench` | 7 | 7 | 账单账本检查 `4/4`，静默时段/专注时段延后 `2/2`，模板路由 `1/1` |
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -65,7 +72,7 @@ kind: "package-reference"
 
 `ctx.packLife` 暴露四个内置角色模板、九个内置职责模板、带注销函数的动态注册以及 `buildDutySpec` / `buildCharterDraft` 构建器。`validateRoleTemplate`、`validateDutyTemplate` 与 `validateTemplateCatalog` 会以 `PACK_LIFE_INVALID_TEMPLATE` 拒绝无效的心跳窗口、格式错误的触发器、重叠的动作策略、缺失资金转移类 `never` 类别（`trade`、`payment`、`transfer`、`purchase-confirm`）、缺少 `external-send` 审批的 `inbox-triage` 职责、未连接 `billsLedger` 的 `bill-subscription-review` 职责，以及超出账本与暂存范围的 `finance-clerk` 模板。挂载该插件还会在 `ctx.residents` 上注册角色头衔来源，使基于生活角色模板的常驻智能体身份渲染其规范头衔。`runLifeTrial` 在确定性假时钟上运行涵盖模板、账本检查、干预成本与反馈阈值及商务守卫的模拟，`formatTrialReport` 输出经快照验证的摘要。
 
-`eval/manifest.json` 声明套件 id、版本、镜像、setup 脚本、预设、任务文件、阈值和单个任务的成本上限。`src/suite.ts` 用 `loadPackSuite` 加载它，并按答案完全匹配评分。
+`eval/manifest.json` 声明套件 id、版本、镜像、setup 脚本、预设、任务文件、阈值和单个任务的成本上限。`src/suite.ts` 通过 `loadLifePackSuiteSync` 同步读取清单（无模块顶层 await），用 `gradeLifePackTask` 按子集评分，并导出 `createLifePackRunner` 与 `evaluateLifePackSuite`，针对真实的干预策略、`CommerceGuard`、`resolveCheckout`、生活模板与 `LedgerServiceImpl` 执行确定性无密钥评测。`eval/market.json` 与 `src/market.ts` 导出经校验的 `LIFE_PACK_MARKET_LISTING` 描述符及 `buildLifePackMarketListing` 辅助函数，使插件市场与能力目录可直接摄入领域包元数据和评测结论。
 
 </details>
 
@@ -134,7 +141,7 @@ kind: "package-reference"
 - **导入接收文本。** 仓库中没有返回 PDF 文本的服务，因此该包没有 PDF 读取器。拥有该服务的 Host 用 `registerDocumentText` 注册它；否则由模型用自己的工具读取 PDF，并把文本作为 `statement-text` 传给 `ledger_import`。
 - **退款和收入会被跳过。** 只有支出进入账本，因此退款不会抵消它所冲销的扣款。
 - **14 天试运行器为无密钥模拟运行。** `runLifeTrial` 在确定性假时钟上演练模板、心跳窗口、干预策略、账单账本检查和商务守卫，不发起真实 LLM 调用；真实 API 试运行支出仍受所有者 D1 上限约束。
-- **脚手架中仍有占位内容。** 补丁、镜像、`pixi` 清单和评测任务是占位；在镜像构建之前，`eval/manifest.json` 引用 `cantilune/pack-life`，其摘要为全零。
+- **镜像与补丁占位内容仍在。** `cordis.patch.yml`、`image/Dockerfile` 与 `pixi.toml` 仍是占位；在镜像构建之前，`eval/manifest.json` 与 `eval/market.json` 引用全零摘要的 `cantilune/pack-life`，且当前记录的评测指标来自无密钥确定性运行器，而非付费真实模型运行。
 - **没有 `pixi.lock`。** 添加依赖后运行 `pixi lock`。
 
 <a id="dev-note"></a>
