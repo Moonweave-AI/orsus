@@ -21,8 +21,8 @@
   en: 72da57d68c90868b
   zh: 28392e0a4ce9207f
 /moonweaveai-dsh-experimental-bench/use-this-package/minimal-configuration:
-  en: 5512d22cb4f6600d
-  zh: 8af94521d4cea866
+  en: e013a7b61120b22f
+  zh: 985fd4b7c719ec48
 /moonweaveai-dsh-experimental-bench/use-this-package/declaring-a-suite:
   en: 7372d194126c2eeb
   zh: dd9e73630d99c6cc
@@ -36,11 +36,14 @@
   en: afb9601f61bdb5bf
   zh: 558eb60fe409fb36
 /moonweaveai-dsh-experimental-bench/use-this-package/proactive-evaluation:
-  en: 112d7037c91df435
-  zh: 15e1892af50c5a5e
+  en: 8ee82986e9a9b9d6
+  zh: dbfbadd743fccac3
+/moonweaveai-dsh-experimental-bench/use-this-package/external-benchmark-suites:
+  en: ab639054cfc01794
+  zh: 4428febddeda7beb
 /moonweaveai-dsh-experimental-bench/understand-the-implementation:
-  en: 368cfc0147d19a79
-  zh: 95f86e2befffc1bb
+  en: e266dbf4dafe2714
+  zh: d861aa50b58a95aa
 /moonweaveai-dsh-experimental-bench/further-exploration:
   en: 9e6fd6d51d9a6831
   zh: 9bdb307c66ff79c1
@@ -60,8 +63,8 @@
   en: bfb02cf20e04c1a0
   zh: d3b2f2a0267bd6ec
 /moonweaveai-dsh-experimental-bench/known-limitations-and-deferred-work:
-  en: a0476169c398468b
-  zh: de31bd933bfeb3e1
+  en: ba5a79568b9c650e
+  zh: 7d2984280e87296c
 /moonweaveai-dsh-experimental-bench/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 975625e42085937f

@@ -53,6 +53,7 @@ Choose this package for nightly or pre-merge measurement: the same suite, run on
 | `workspacePath` | `/workspace` | Absolute POSIX path of the task workspace volume. |
 | `suites` | `[]` | Module specifiers whose default export is a suite, loaded when the plugin starts. |
 | `datasets` | `{}` | Absolute Host directory of a local dataset copy by suite id; each id must name a loaded suite and each directory must exist, and the suite's `loadTasks` receives it as `dataset`. |
+| `suiteOptions` | `{}` | Options by suite id for suites that read an external dataset: `revision`, `sha256`, `subsetSize`, `costPerTaskUsd`, `checkTimeoutSeconds`, `image`, `gpu`, `endpoints`; each id must name a loaded suite whose module exports a factory. See External benchmark suites. |
 | `runner` | `bound-session` | `bound-session` runs each task's Agent on the Host, bound to the task environment; `external` expects a runner from `registerRunner` or the plugin option. |
 | `agentPreset` | registry default | Agent preset of the Host's `agentPresets` registry that task Agents mount. |
 | `artifactDirectory` | required with `bound-session` | Absolute Host directory that keeps each task's Session log and declared files. |
@@ -159,6 +160,54 @@ A model run lists `suites/proactive-internal`, keeps the `bound-session` runner,
 
 `proagentbench` and `pi-bench` read `proagentbench.jsonl` and `pi-bench.jsonl` from the directory `datasets.<suite id>` names, one validated row per line (the field lists are in the module headers). ProAgentBench's when-to-assist label maps to `notify-now` and `silent`; Pi-Bench rows map `act`, `defer`, and `wait`. Nothing is downloaded. ProAgentBench's release is under a research-only license that forbids commercial use and re-identification, and Pi-Bench's repository is Apache-2.0 with a dataset license not verified here, so only the loaders and synthetic fixtures are committed.
 
+<a id="external-benchmark-suites"></a>
+
+### External benchmark suites
+
+Seventeen suite modules under `@moonweaveai/dsh-experimental-bench/suites/` measure the agent on published benchmarks: `swe-bench-verified`, `osworld-verified` (Linux tasks), `webarena`, `online-mind2web`, `tau-bench`, `agentdojo`, `mle-bench-lite`, `paperbench` (code development), `scienceagentbench`, `sciagentarena`, `sci-agent-exam`, `browsecomp-plus`, `longmemeval-s`, `locomo`, `memoprobench`, `livecodebench`, and `verilogeval`. A domain pack's own set is not a module here: the pack ships `eval/manifest.json` and `loadPackSuite` turns it into a suite. WebArena stands for the WebArena or BrowserGym choice, LiveCodeBench for LiveCodeBench or ALE-Bench, and VerilogEval for VerilogEval or RTLLM.
+
+No dataset ships in the package. Each module's default export is a suite factory: list the module in `suites`, name the local copy in `datasets.<suite id>`, and set `suiteOptions.<suite id>`. The copy is one normalized JSON Lines file, `<suite id>.jsonl`, whose strict row format is in the module header; the converter from a release is not shipped, and the loaders were written without a copy of any release. Options are validated when the plugin loads, so a misconfigured suite stops the load.
+
+| `suiteOptions` field | Default | Meaning |
+|---|---|---|
+| `revision`, `sha256` | none | At least one is required. `revision` names the release the copy came from; `sha256` makes the loader refuse a file whose SHA-256 differs. The pin is part of the suite version, so a new dataset revision makes results incomparable with the baseline. |
+| `subsetSize` | per suite | Most tasks one run loads: the first rows of the file, so the converter should write the subset in a fixed, seeded order. |
+| `costPerTaskUsd` | per suite | Upper-bound cost of one task; the estimate is this value times the task count. |
+| `checkTimeoutSeconds` | `600` | Seconds one grading command may run in the task environment. |
+| `image` | none | Digest-pinned image; required by suites that need a prebuilt image, and it replaces the default image of the others. |
+| `gpu` | `false` | Confirms the provider offers a GPU; required by `mle-bench-lite`. |
+| `endpoints` | `{}` | Base URL by service name for suites that need a hosted service; plain http(s) without credentials. |
+
+A suite that needs a prebuilt image, a GPU, or a hosted service fails the plugin load with `BENCH_REQUIREMENT_MISSING` when the option is absent, naming the `suiteOptions` key; a missing dataset directory, a missing pin, an unreadable file, a checksum mismatch, or a row outside the format fails with `BENCH_DATASET_INVALID`. Nothing is downloaded or built by the package: images and services are the owner's, and the grading commands run inside the image the owner pins.
+
+Graders are fixed per suite. Command-graded suites run the row's shell commands in the task environment through `sh -c` and pass when all exit with 0 (`paperbench` scores weighted leaf commands against the row's pass score). Answer-graded suites read the text after the last `Final answer:` line and compare normalized text: exact for `webarena`, `sci-agent-exam`, and `browsecomp-plus`, token F1 of at least 0.7 for `longmemeval-s` and 0.5 for `locomo`. Key-point suites (`online-mind2web`, `sciagentarena`, `memoprobench`) pass when the answer contains every listed point. No target number ships: targets come from the first baseline run.
+
+The cost bound is the D1 benchmark cap of 80 USD a month: one baseline over all seventeen suites at the defaults is at most 50.50 USD, which leaves room for gate re-runs. Per suite, default subset size times cost per task:
+
+| Suite | Needs from the owner | Default estimate (USD) | Dataset license recorded |
+|---|---|---|---|
+| `swe-bench-verified` | image | 15 × 0.50 = 7.50 | MIT code; source repositories keep their own |
+| `osworld-verified` | image | 8 × 0.40 = 3.20 | Apache-2.0 |
+| `webarena` | image, service `webarena-sites` | 10 × 0.30 = 3.00 | Apache-2.0 code |
+| `online-mind2web` | image | 15 × 0.25 = 3.75 | CC-BY-4.0 per dataset card |
+| `tau-bench` | image, service `user-simulator` | 15 × 0.20 = 3.00 | MIT code |
+| `agentdojo` | image | 20 × 0.10 = 2.00 | MIT code |
+| `mle-bench-lite` | image, GPU | 2 × 1.50 = 3.00 | MIT code; competition data not redistributable |
+| `paperbench` | image | 2 × 1.50 = 3.00 | MIT code; papers not redistributable |
+| `scienceagentbench` | image | 10 × 0.40 = 4.00 | CC-BY-4.0 per dataset card |
+| `sciagentarena` | none | 10 × 0.20 = 2.00 | not verified |
+| `sci-agent-exam` | none | 40 × 0.02 = 0.80 | not verified |
+| `browsecomp-plus` | service `retriever` | 15 × 0.30 = 4.50 | not verified |
+| `longmemeval-s` | none | 15 × 0.20 = 3.00 | MIT per maintainers |
+| `locomo` | none | 20 × 0.10 = 2.00 | CC BY-NC 4.0 (non-commercial) |
+| `memoprobench` | none | 15 × 0.15 = 2.25 | not verified |
+| `livecodebench` | image (python3) | 20 × 0.10 = 2.00 | MIT code; problem texts not redistributable |
+| `verilogeval` | image (Verilog simulator) | 30 × 0.05 = 1.50 | MIT code |
+
+The licenses are what the maintainers state as recorded when the loaders were written; none was checked against a release, so the owner confirms each before the first download and keeps non-redistributable data out of the repository.
+
+The owner starts a paid baseline with a Host that mounts the environment and bench plugins and the configuration above: `ctx.bench.estimate({ suite })` first, then `ctx.bench.run({ suite })`, then `ctx.bench.setBaseline(run.id)` once the run is `complete`. Start with `sci-agent-exam` (0.80 USD), run one suite at a time, and keep `costCapUsd` at the share of the monthly cap the ledger allows; `run` refuses an estimate above the remaining cap. This package runs no baseline itself.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -191,6 +240,8 @@ A model run lists `suites/proactive-internal`, keeps the `bound-session` runner,
 | [`src/settings.ts`](src/settings.ts) | Configuration resolved to service settings |
 | [`src/pack.ts`](src/pack.ts) | Pack evaluation manifest, thresholds, and `evaluatePack` |
 | [`src/suites/`](src/suites/) | Proactive evaluation: scenario files, grader, policy run, and dataset loaders |
+| [`src/suite-options.ts`](src/suite-options.ts) | `suiteOptions` schema, suite requirements, and the suite factory type |
+| [`src/suites/benchmark-suite.ts`](src/suites/benchmark-suite.ts) | Pinned-dataset loader, graders, and factory shared by the benchmark suite modules |
 | [`src/traces/`](src/traces/) | Trace graders, rubric grader, negative-trace export, and the run report |
 
 </details>
@@ -231,7 +282,7 @@ This package appends or modifies no system prompt or prior Session messages, so 
 - **A `notify` result carries no notification id.** The `interruption` grader matches a delivery to a stored record by title, body, and the closest decision time, so two identical messages decided at nearly the same instant may share one rating.
 - **The judge is a full Agent run.** A rubric grader's judge runs the registered runner, so under `bound-session` the judge Agent has the task environment's tools; its prompt tells it to answer with one JSON object, and an unreadable reply ends the task as `error`.
 - **Negative traces are not stored.** The export is a value; keeping it, and what harness learning does with it, belong to the caller.
-- **Few suites ship.** Only the proactive suites exist; the other named benchmarks (SWE-bench Verified, OSWorld-Verified, and the rest) arrive as subpath suite modules in later work.
+- **Dataset-backed suites are loaders, not data.** The seventeen benchmark suites read a normalized copy the owner makes; the converters, images, GPU, and hosted services (the WebArena sites, the tau-bench user simulator, the BrowseComp-Plus retriever) are the owner's, no baseline has run yet, and the recorded licenses are unverified.
 - **Dataset rows are a normalized export.** The ProAgentBench and Pi-Bench loaders read a JSONL derived from each release; the converter is not shipped, and the loaders were written without a copy of either release.
 - **One author labelled the internal set.** The labels and signals of the 66 scenarios have a single author, so they measure agreement with that judgment, not with a panel.
 - **Sequential tasks.** One task runs at a time inside a run; two runs may overlap, and each checks the cap only when it starts and between tasks.

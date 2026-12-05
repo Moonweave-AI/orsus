@@ -58,6 +58,14 @@
 
 干预策略以默认配置在 66 个已提交场景上的无密钥结果：`notify-now` 精确率 0.857，召回率 0.947，准确率 0.803，因此 X7 对该策略成立。差异在于：策略把每日预算也用于安全紧急情况，投递了标签留给摘要的已延后提醒和中等价值的到期日变更，并把标签要求保持沉默的重复告警留给了摘要。
 
+<a id="external-benchmark-suites"></a>
+
+## 外部基准套件
+
+`@moonweaveai/dsh-experimental-bench/suites/` 下的十七个套件模块加载已发布的基准（SWE-bench Verified、OSWorld-Verified、WebArena、Online-Mind2Web、tau-bench、AgentDojo、MLE-bench Lite、PaperBench 代码开发、ScienceAgentBench、SciAgentArena、SCI-AGENT-EXAM、BrowseComp-Plus、LongMemEval-S、LoCoMo、MemoProBench、LiveCodeBench 和 VerilogEval）；领域包自己的评测集来自 `loadPackSuite`。模块的默认导出是套件工厂：插件用 `datasets.<套件 id>` 的目录和经校验的 `suiteOptions.<套件 id>` 调用它，所以配置错误的套件会使插件加载失败。选项固定数据集（`revision` 或 `sha256`，属于套件版本），设置子集大小和单任务成本，并提供套件声明需要的内容：按摘要固定的 `image`、`gpu` 确认或托管服务的 `endpoints`。缺少需求会以 `BENCH_REQUIREMENT_MISSING` 失败；目录缺失、数据集未固定、校验和或行不符会以 `BENCH_DATASET_INVALID` 失败。
+
+不内置也不下载任何数据集。加载器为每个套件读取一个规范化的 JSON Lines 文件，每个套件按任务环境中的 shell 命令、规范化答案匹配或要点评分，评分器定义固定。默认子集大小使十七个套件跑一次基线最多 50.50 美元，在 D1 的每月 80 美元上限之内；各套件的估算和记录的数据集许可见[包 README](../../packages/experimental/bench/README.zh.md#external-benchmark-suites)。目标来自第一次基线运行，绝不来自已发布的数字。
+
 <a id="trace-graders"></a>
 
 ## 轨迹评分器
@@ -72,7 +80,7 @@
 
 ## 错误码
 
-失败抛出 `BenchError`（`HarnessError` 的子类），码为 `BENCH_SUITE_INVALID`、`BENCH_SUITE_REGISTERED`、`BENCH_SUITE_UNKNOWN`、`BENCH_OPTIONS_INVALID`、`BENCH_RUNNER_MISSING`、`BENCH_RUNNER_UNAVAILABLE`、`BENCH_MODEL_INVALID`、`BENCH_DATASET_INVALID`、`BENCH_CAP_EXCEEDED`、`BENCH_RUN_NOT_FOUND`、`BENCH_RUN_INCOMPLETE`、`BENCH_BASELINE_MISSING`、`BENCH_BASELINE_STALE`、`BENCH_ENVIRONMENT_NOT_DESTROYED`、`BENCH_ABORTED` 或 `BENCH_CLOSED`；运行器适配器另有 `BENCH_SETUP_FAILED`、`BENCH_AGENT_FAILED`、`BENCH_AGENT_OUTPUT_INVALID` 与 `BENCH_ARTIFACT_FAILED`；exec 端口另有 `BENCH_EXEC_INVALID`、`BENCH_EXEC_UNAVAILABLE` 与 `BENCH_EXEC_FAILED`；轨迹评分另有 `BENCH_TRACE_UNAVAILABLE`、`BENCH_TRACE_READ_FAILED`、`BENCH_NEGATIVE_TRACES_INVALID`、`BENCH_RUBRIC_INVALID`、`BENCH_JUDGE_UNAVAILABLE` 与 `BENCH_JUDGE_UNREADABLE`；任务结果记录 `BENCH_TASK_TIMEOUT`、`BENCH_TASK_FAILED`，或终止任务的那次失败的码。消息只携带 id 和金额，绝不含进程输出、宿主路径或凭据。
+失败抛出 `BenchError`（`HarnessError` 的子类），码为 `BENCH_SUITE_INVALID`、`BENCH_SUITE_REGISTERED`、`BENCH_SUITE_UNKNOWN`、`BENCH_OPTIONS_INVALID`、`BENCH_RUNNER_MISSING`、`BENCH_RUNNER_UNAVAILABLE`、`BENCH_MODEL_INVALID`、`BENCH_DATASET_INVALID`、`BENCH_REQUIREMENT_MISSING`、`BENCH_CAP_EXCEEDED`、`BENCH_RUN_NOT_FOUND`、`BENCH_RUN_INCOMPLETE`、`BENCH_BASELINE_MISSING`、`BENCH_BASELINE_STALE`、`BENCH_ENVIRONMENT_NOT_DESTROYED`、`BENCH_ABORTED` 或 `BENCH_CLOSED`；运行器适配器另有 `BENCH_SETUP_FAILED`、`BENCH_AGENT_FAILED`、`BENCH_AGENT_OUTPUT_INVALID` 与 `BENCH_ARTIFACT_FAILED`；exec 端口另有 `BENCH_EXEC_INVALID`、`BENCH_EXEC_UNAVAILABLE` 与 `BENCH_EXEC_FAILED`；轨迹评分另有 `BENCH_TRACE_UNAVAILABLE`、`BENCH_TRACE_READ_FAILED`、`BENCH_NEGATIVE_TRACES_INVALID`、`BENCH_RUBRIC_INVALID`、`BENCH_JUDGE_UNAVAILABLE` 与 `BENCH_JUDGE_UNREADABLE`；任务结果记录 `BENCH_TASK_TIMEOUT`、`BENCH_TASK_FAILED`，或终止任务的那次失败的码。消息只携带 id 和金额，绝不含进程输出、宿主路径或凭据。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

@@ -4,6 +4,7 @@
  * @module @moonweaveai/dsh-experimental-bench/suites/dataset-suite
  */
 
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -50,21 +51,27 @@ function firstProblem(error: z.ZodError): string {
  * @param directory - absolute dataset directory from the plugin's `datasets`, or `undefined` when none is configured.
  * @param format - file name and row mapping.
  * @param limit - most rows to read, or `undefined` for all.
+ * @param sha256 - expected lowercase hexadecimal SHA-256 of the whole file; absent skips the check.
  * @returns the tasks in file order.
- * @throws BenchError `BENCH_DATASET_INVALID` when no directory is configured, the file cannot be read, a line is not
- *   JSON, or a row does not match the format. Messages carry the line number, never the path.
+ * @throws BenchError `BENCH_DATASET_INVALID` when no directory is configured, the file cannot be read, its checksum
+ *   differs, a line is not JSON, or a row does not match the format. Messages carry the line number, never the path.
  */
 export async function loadDatasetTasks<Row>(
   directory: string | undefined,
   format: DatasetFormat<Row>,
   limit: number | undefined,
+  sha256?: string,
 ): Promise<readonly BenchTask[]> {
   if (directory === undefined) {
     throw new BenchError(`Suite ${format.suite} needs a dataset directory: set datasets.${format.suite} in the bench config.`, 'BENCH_DATASET_INVALID')
   }
-  const text = await readFile(join(directory, format.file), 'utf8').catch((error: unknown) => {
+  const bytes = await readFile(join(directory, format.file)).catch((error: unknown) => {
     throw new BenchError(`The dataset file ${format.file} of suite ${format.suite} cannot be read.`, 'BENCH_DATASET_INVALID', { cause: error })
   })
+  if (sha256 !== undefined && createHash('sha256').update(bytes).digest('hex') !== sha256) {
+    throw new BenchError(`The dataset file ${format.file} of suite ${format.suite} does not match the configured sha256.`, 'BENCH_DATASET_INVALID')
+  }
+  const text = bytes.toString('utf8')
   const tasks: BenchTask[] = []
   const lines = text.split('\n')
   for (const [index, line] of lines.entries()) {

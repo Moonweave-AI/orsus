@@ -19,7 +19,7 @@ describe('configuration', () => {
     expect(name).toBe('bench')
     expect(inject).toEqual(['storageDomain', 'environments'])
     expect(Config({ costCapUsd: 3 })).toEqual({
-      costCapUsd: 3, capWindowHours: 24, regressionTolerance: 0.03, taskTimeoutSeconds: 3600, providers: undefined, network: 'disabled', workspacePath: '/workspace', suites: [], datasets: {},
+      costCapUsd: 3, capWindowHours: 24, regressionTolerance: 0.03, taskTimeoutSeconds: 3600, providers: undefined, network: 'disabled', workspacePath: '/workspace', suites: [], datasets: {}, suiteOptions: {},
       runner: 'bound-session', agentPreset: undefined, artifactDirectory: undefined, artifactMaxBytes: 8_388_608, execOutputMaxBytes: 1_048_576, execGraceSeconds: 5,
       traces: TraceConfig({}),
     })

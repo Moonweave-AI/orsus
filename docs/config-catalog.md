@@ -1222,7 +1222,7 @@ export interface Config {
 
 - `inject`: `storageDomain` · `environments`
 - `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts) · [`FeedbackVerdict`](subsystems/intervention.md#feedback)
-- `source`: [`packages/experimental/bench/src/index.ts:61`](../packages/experimental/bench/src/index.ts)
+- `source`: [`packages/experimental/bench/src/index.ts:63`](../packages/experimental/bench/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-bench`. */
@@ -1245,6 +1245,9 @@ export interface Config {
   suites: string[]
   /** Absolute Host directory of a locally provided dataset copy, by id of a suite in `suites`; the suite's loader reads it. */
   datasets: Record<string, string>
+  /** Options by suite id for dataset-backed suites: pin, subset size, image, GPU, hosted services; each id must name a loaded
+   * factory suite. */
+  suiteOptions: Record<string, SuiteOptions>
   /** `bound-session` runs each task's Agent on the Host bound to the task environment; `external` expects a registered runner. */
   runner: 'bound-session' | 'external'
   /** Agent preset of the Host's `agentPresets` registry that task Agents mount; absent uses its default. */
@@ -1259,6 +1262,26 @@ export interface Config {
   execGraceSeconds: number
   /** Thresholds of the trace graders that `ctx.bench.traceReport` applies. */
   traces: TraceConfig
+}
+
+/** Options the owner sets for one dataset-backed suite in `suiteOptions.<suite id>`. */
+export interface SuiteOptions {
+  /** Most tasks one run loads; absent uses the suite's default subset size. */
+  subsetSize: number | undefined
+  /** Upper-bound cost of one task in USD; absent uses the suite's default. */
+  costPerTaskUsd: number | undefined
+  /** Release or commit of the dataset the local copy was made from; part of the suite version. */
+  revision: string | undefined
+  /** Lowercase hexadecimal SHA-256 of the dataset's normalized file; the loader refuses a file that differs. */
+  sha256: string | undefined
+  /** Digest-pinned image the suite's tasks start from; required by suites that declare an `image` requirement. */
+  image: string | undefined
+  /** Seconds one grading command may run in the task environment; absent uses 600. */
+  checkTimeoutSeconds: number
+  /** Confirms that the environment provider offers a GPU; required by suites that declare a `gpu` requirement. */
+  gpu: boolean
+  /** Base URL of each hosted service by requirement name; required by suites that declare a `service` requirement. */
+  endpoints: Record<string, string>
 }
 
 /** Thresholds the deterministic graders compare a Session against. */

@@ -24,6 +24,8 @@ import type { BenchRunId } from './ids.ts'
  * - `BENCH_MODEL_INVALID`: the preset model is not `<provider>/<model>`.
  * - `BENCH_ARTIFACT_FAILED`: a Session log or declared file could not be kept.
  * - `BENCH_DATASET_INVALID`: a suite's local dataset is not configured, cannot be read, or does not match the loader's format.
+ * - `BENCH_REQUIREMENT_MISSING`: a suite needs a prebuilt image, a GPU, or a hosted service
+ *   that `suiteOptions` does not supply, or an option value is unusable.
  * - `BENCH_CAP_EXCEEDED`: the estimated cost exceeds the remaining cap; nothing was started.
  * - `BENCH_RUN_NOT_FOUND`: the run id names no stored run.
  * - `BENCH_RUN_INCOMPLETE`: the run did not complete, so it cannot be a baseline or be gated.
@@ -58,6 +60,7 @@ export type BenchErrorCode =
   | 'BENCH_MODEL_INVALID'
   | 'BENCH_ARTIFACT_FAILED'
   | 'BENCH_DATASET_INVALID'
+  | 'BENCH_REQUIREMENT_MISSING'
   | 'BENCH_CAP_EXCEEDED'
   | 'BENCH_RUN_NOT_FOUND'
   | 'BENCH_RUN_INCOMPLETE'
