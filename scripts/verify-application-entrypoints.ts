@@ -35,6 +35,7 @@ const EXECUTABLE_SOURCE_ALLOWLIST = new Map<string, string>([
   ['apps/desktop/scripts/logged-notarytool.mjs', 'build-only notarization logging wrapper'],
   ['packages/context/time-context/tests/fixtures/driver.ts', 'test-only subprocess driver'],
   ['packages/experimental/environment-images/images/env-core/egress-relay.mjs', 'in-image egress relay run as a container process, never launched on the Host'],
+  ['packages/experimental/environment-images/images/env-core/helper-terminal-smoke.mjs', 'image build-time smoke check of the packed helper, run inside the image build, never launched on the Host'],
   ['packages/experimental/webworker-packer/bin.js', 'build-only wrapper'],
   ['packages/experimental/webworker-packer/src/bin.ts', 'build-only implementation'],
   ['packages/sdk/client/tests/fake-runtime.ts', 'test-only SDK runtime peer'],
