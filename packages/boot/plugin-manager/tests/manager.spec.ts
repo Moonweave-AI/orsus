@@ -1824,11 +1824,14 @@ it('reviews an update when the installed bundle and the target declare no versio
 })
 
 it('reads the rows of an installed bundle for per-Agent mounting and refuses management and unknown bundles', async () => {
-  const { manager } = await fixture()
+  const { manager, bundle, profile } = await fixture()
   const rows = manager.scopedRows('extra')
   expect(rows).toHaveLength(1)
   expect(rows[0]).toMatchObject({ id: 'managed' })
   expect(String(rows[0]?.name)).toMatch(/plugin\.mjs$/u)
   expect(() => manager.scopedRows('core')).toThrow(expect.objectContaining({ code: 'management-required' }))
-  expect(() => manager.scopedRows('absent-bundle')).toThrow(expect.objectContaining({ code: 'not-bundle' }))
+  bundle('plain-package', [], profile.home)
+  writeFileSync(join(profile.home, 'node_modules', 'plain-package', 'package.json'), JSON.stringify({ name: 'plain-package', version: '1.0.0' }))
+  expect(() => manager.scopedRows('plain-package')).toThrow(expect.objectContaining({ code: 'not-bundle' }))
+  expect(() => manager.scopedRows('absent-bundle')).toThrow(/cannot resolve profile bundle/u)
 })

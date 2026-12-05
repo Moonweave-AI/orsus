@@ -159,9 +159,10 @@ export function createFindTool(catalog: CapabilityCatalogService, maxResults: nu
 
 function findFacts(value: JsonValue): JsonValue {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
-  const results = Array.isArray(value.results) ? value.results : []
-  const ids = results.flatMap(result => typeof result === 'object' && result !== null && !Array.isArray(result) && typeof result.id === 'string' ? [result.id] : [])
-  return { query: value.query ?? null, total: value.total ?? 0, ids }
+  const { query = null, total = 0, results } = value
+  const rows = Array.isArray(results) ? results : []
+  const ids = rows.flatMap(row => typeof row === 'object' && row !== null && !Array.isArray(row) && typeof row.id === 'string' ? [row.id] : [])
+  return { query, total, ids }
 }
 
 /** Dependencies of `capability_request`. */
@@ -236,7 +237,8 @@ export function registerRequestGate(ctx: Context, installs: CapabilityInstallSer
       plan = installs.plan({ ...request, agent: exec.agent })
     } catch (error: unknown) {
       if (!(error instanceof CapabilityError)) throw error
-      return { kind: 'deny', reason: error.message, info: { name: error.name, code: error.code, ...error.localized === undefined ? {} : { reason: error.localized.zh } } }
+      const info = { name: error.name, code: error.code }
+      return { kind: 'deny', reason: error.message, info: error.localized === undefined ? info : { ...info, reason: error.localized.zh } }
     }
     approvals.pin(exec.callId, plan)
     const prompt = describePlan(plan)

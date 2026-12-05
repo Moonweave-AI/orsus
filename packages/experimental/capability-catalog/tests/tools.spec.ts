@@ -7,7 +7,7 @@ import ToolRuntime, { type PreToolDecision, type ToolExecution, type ToolRunCont
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   Config, createCapabilityCatalogPlugin, describePlan, FIND_TOOL_NAME, readRequest, REQUEST_TOOL_NAME, resolveRequest,
-  type CapabilityEntry, type InstallPlan,
+  CapabilityError, type CapabilityEntry, type InstallPlan,
 } from '../src/index.ts'
 import { fetchTransport } from '../src/transport.ts'
 import { fakeAgent, NOW, scriptedInstaller, SKILL_ENTRY as ENTRY } from './install-support.ts'
@@ -76,7 +76,9 @@ describe('capability_find', () => {
     expect(meta).toMatchObject({ query: 'diagram', total: 4 })
     expect((meta as { ids: string[] }).ids).toHaveLength(4)
     expect(definition.output?.presentationMeta?.({ query: 'x' }, 'text' as never)).toEqual({})
-    expect(definition.output?.presentationMeta?.({ query: 'x' }, { query: 'x', results: 'none' } as never)).toMatchObject({ ids: [], total: 0 })
+    expect(definition.output?.presentationMeta?.({ query: 'x' }, { results: 'none' } as never)).toEqual({ query: null, ids: [], total: 0 })
+    expect(definition.output?.presentationMeta?.({ query: 'x' }, { query: 'x', total: 2, results: [1, null, [], { id: 3 }, { id: 'a' }] } as never))
+      .toEqual({ query: 'x', total: 2, ids: ['a'] })
     expect(definition.presentCall?.({ query: 'diagram' })).toMatchObject({ card: 'generic', title: 'Find capability: diagram' })
     expect(definition.presentResult?.({ query: 'diagram' }, { content: [], isError: false })).toMatchObject({ card: 'generic' })
     expect(definition.presentResult?.({ query: 'diagram' }, { content: [], isError: true })).toBeUndefined()
@@ -137,6 +139,20 @@ describe('capability_request gate and body', () => {
     const wide = await h.gate(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'r', scope: 'deployment' }, agent)
     expect(wide).toMatchObject({ kind: 'deny', info: { code: 'CAPABILITY_SCOPE_DENIED' } })
     expect(wide.kind === 'deny' ? wide.info?.reason : '').toMatch(/部署/)
+  })
+
+  it('denies with the plain message when an installer refuses without a localized report', async () => {
+    const h = await boot([ENTRY])
+    h.ctx.capabilityInstalls.plan = () => { throw new CapabilityError('plain refusal', 'CAPABILITY_SCOPE_DENIED') }
+    const { agent } = fakeAgent()
+    expect(await h.gate(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'r' }, agent))
+      .toEqual({ kind: 'deny', reason: 'plain refusal', info: { name: 'CapabilityError', code: 'CAPABILITY_SCOPE_DENIED' } })
+  })
+
+  it('plans at run time when the call was never prompted, then fails closed for the missing approval', async () => {
+    const h = await boot([ENTRY])
+    const { agent } = fakeAgent()
+    await expect(h.run(REQUEST_TOOL_NAME, { entry: ENTRY.id, reason: 'r' }, agent, 'unprompted')).rejects.toMatchObject({ code: 'CAPABILITY_APPROVAL_REQUIRED' })
   })
 
   it('rethrows a gate failure that is not a typed capability failure', async () => {
