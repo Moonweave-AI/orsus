@@ -580,6 +580,10 @@
   "G-S1-fix-13": {
    "branch": "s2/G/G-S1-fix-13",
    "started": "2026-12-04"
+  },
+  "S3-7": {
+   "branch": "s2/S3/S3-7",
+   "started": "2026-12-04"
   }
  },
  "parked": {},
@@ -1806,6 +1810,11 @@
    "date": "2026-12-04",
    "event": "merge",
    "detail": "gate-S1-v3 repin (env-core, env-gui) and G-S8-fix-6 (MCP App taint, ADV-14) merged"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "launch",
+   "detail": "G-S1-fix-12, G-S1-fix-13, S3-7 builders; G-S8 re-check of ADV-14, X6 injection case, snapshot/lint/duplication (opus)"
   }
  ],
  "notes": {
