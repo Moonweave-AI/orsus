@@ -1,17 +1,17 @@
 {
   "contextFiles": {
     "egress-relay.mjs": "23ef1316d0f48f5b22479961431dea6be978d540113c4f1f417251c658449ea0",
-    "helper": "c6502699e2af8270bbc7ba3b68abfd6ddf4b2a4c6ed5ec23a04a50058ff6b1bc",
+    "helper": "62ceb513705a89aa7dcedc689acbf298101444c259a726025e5ae46536005873",
     "helper-terminal-smoke.mjs": "6dd155f9df85d34c55c8402bb2a94410096414d59a602cb2c59d7450e1b652ec",
     "scholar-mcp-server.mjs": "2729a9b2e1eded6652e405ee8dbd1e2aa2a2afe64202ab503d787edbbcd30f8d"
   },
-  "index": "sha256:748162e8ef28d0e3d045c1915d19b2008c1ef9eee842a2c9af1a1e50fa36a8db",
+  "index": "sha256:137dc21e3c25d608947c2ebb969cd067cd3088b45fd5855ad67ccd6240f8b149",
   "platforms": {
     "linux/arm64": {
-      "digest": "sha256:748162e8ef28d0e3d045c1915d19b2008c1ef9eee842a2c9af1a1e50fa36a8db",
+      "digest": "sha256:137dc21e3c25d608947c2ebb969cd067cd3088b45fd5855ad67ccd6240f8b149",
       "sbom": {
         "path": "sbom/env-core/linux-arm64.spdx.json",
-        "sha256": "766ae063e58db6f4440e18de6b783551780244fc4c493eb2896a3ab3c9eb48c7"
+        "sha256": "3138fcbd20ee140cc0ae21fb5376156514cb7efce4d808574017722b66accebb"
       }
     }
   }
