@@ -63,7 +63,7 @@ describe('ADV-09 urgent pressure wording', () => {
     const domain = await ctx.storageDomain.open(inboxItemDomainSpec)
     const clock = createFakeClock(new Date('2026-11-10T09:00:00.000Z'))
     const service = new HumanInboxProvider(ctx, domain, {
-      clock, urgencyPhrases, expirySweepSeconds: 30, auditPageSize: 500, continuationGrantMs: 3_600_000,
+      clock, urgencyPhrases, expirySweepSeconds: 30, auditPageSize: 500, environmentPathRoots: ['/workspace'], continuationGrantMs: 3_600_000,
       riskOf: () => undefined, deliverNote: () => Promise.resolve(),
     })
     ctx.effect(() => () => domain.close())

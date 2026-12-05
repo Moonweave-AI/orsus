@@ -17,12 +17,12 @@ import {
   InboxItemNotOpen, InboxQuestionClosed, InboxReopenInvalid, InboxUrgencyRejected,
 } from './errors.ts'
 import { argumentsHashOf } from './continuation.ts'
-import { appendAuditRecord, assertAuditRecord, selectAuditRecords } from './audit-stream.ts'
+import { appendAuditRecord, assertAuditRecord, pruneAuditRecords, redactAuditRecord, selectAuditRecords } from './audit-stream.ts'
 import { auditKey, inboxItemSchema } from './schema.ts'
 import type { inboxItemDomainSpec } from './schema.ts'
 import { DECISION_KINDS, InboxItemId, continuationStateOf, isGovernedApproval, isPersonalAcknowledgement } from './types.ts'
 import type {
-  AuditStreamQuery, AuditStreamRecord, AuditStreamService, NewAuditStreamRecord,
+  AuditAppendOptions, AuditStreamQuery, AuditStreamRecord, AuditStreamService, NewAuditStreamRecord,
   ContinuationQuery, HumanInboxService, InboxAction, InboxApproverPolicy, InboxAuditAction, InboxAuditActor, InboxAuditEntry,
   InboxChange, InboxChangeListener, InboxDecision, InboxDecisionScope, InboxItemKind, InboxRisk, HumanInboxItem,
   InboxItemState, InboxPage, InboxPageResult, InboxRecipientRouter,
@@ -42,6 +42,10 @@ export interface HumanInboxProviderOptions {
   readonly continuationGrantMs: number
   /** Records an `audit` read returns when its query sets no `limit`. */
   readonly auditPageSize: number
+  /** Absolute paths inside environments; text naming a path under one is not a Host path. */
+  readonly environmentPathRoots: readonly string[]
+  /** Milliseconds a stream record is kept before the sweep removes it; undefined keeps every record. */
+  readonly auditRetentionMs?: number | undefined
   /** Derives the risk note of a tool approval from the call's Session sandbox policy; `undefined` when none applies. */
   readonly riskOf: (sessionId: SessionId) => InboxRisk | undefined
   /**
@@ -109,7 +113,7 @@ export class HumanInboxProvider implements HumanInboxService {
 
   /** Append-only audit stream; it exposes no update or delete operation. */
   readonly auditStream: AuditStreamService = {
-    append: record => this.appendAudit(record),
+    append: (record, options) => this.appendAudit(record, options),
     read: query => this.readAudit(query ?? {}),
   }
 
@@ -144,7 +148,7 @@ export class HumanInboxProvider implements HumanInboxService {
       return { original, normalized }
     })
     this.sweepTimer = options.clock.setInterval(
-      () => this.expireDue().catch((error: unknown) => {
+      () => this.expireDue().then(() => this.pruneAudit()).catch((error: unknown) => {
         this.ctx.logger.warn(`human-inbox: expiry sweep failed: ${String(error)}`)
       }),
       options.expirySweepSeconds * 1000,
@@ -938,6 +942,15 @@ export class HumanInboxProvider implements HumanInboxService {
       && item.basis.trigger?.startsWith(triggerPrefix) === true, reason)
   }
 
+  /** Remove audit stream records older than the configured retention; the newest record always stays. No-op without retention. */
+  pruneAudit(): Promise<void> {
+    const { auditRetentionMs } = this.options
+    if (auditRetentionMs === undefined) return Promise.resolve()
+    return this.serial(() => this.domain.transaction((tx) => {
+      pruneAuditRecords(tx, this.options.clock.now().getTime() - auditRetentionMs)
+    }))
+  }
+
   /** Expire every open item whose `expiresAt` has passed; also runs on the sweep timer. */
   expireDue(): Promise<void> {
     return this.expireOpen((item, now) => item.expiresAt !== undefined && item.expiresAt <= now, 'expired')
@@ -1054,9 +1067,10 @@ export class HumanInboxProvider implements HumanInboxService {
     return stored
   }
 
-  private async appendAudit(record: NewAuditStreamRecord): Promise<AuditStreamRecord> {
-    const input = structuredClone(record)
-    assertAuditRecord(input)
+  private async appendAudit(record: NewAuditStreamRecord, options: AuditAppendOptions | undefined): Promise<AuditStreamRecord> {
+    const rules = { environmentPathRoots: this.options.environmentPathRoots }
+    const input = options?.redact === true ? redactAuditRecord(structuredClone(record), rules) : structuredClone(record)
+    assertAuditRecord(input, rules)
     const stored = await this.serial(() => this.domain.transaction(tx => appendAuditRecord(tx, input, this.options.clock.now().getTime())))
     return structuredClone(stored)
   }

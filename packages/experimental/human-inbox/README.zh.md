@@ -47,6 +47,8 @@ kind: "package-reference"
 | `continuationGrantMinutes` | `60` | 被挂起激活的已批准延续保持可用的分钟数；期间未使用则关闭。 |
 | `expirySweepSeconds` | `30` | 对未决条目做过期清扫的间隔秒数。 |
 | `auditPageSize` | `500` | 审计流读取在查询未设置 `limit` 时返回的记录数。 |
+| `auditEnvironmentPathRoots` | `/workspace`、`/home/agent`、`/cache` | 环境内部的绝对 POSIX 路径。审计文本可写出这些路径下的路径（例如接管中触及的文件）；其他绝对路径都是 Host 路径。 |
+| `auditRetentionDays` | 未设置 | 审计流记录保留的天数。过期清扫会删除更早的记录且始终保留最新一条；未设置则保留全部记录。 |
 | `fallbackApprovers` | `[]` | 常驻 agent 的章程升级对象不含人类时，接收其审批的主体。 |
 
 提供方通过可选只读服务属性 `urgencyPhrases` 公开配置短语的副本，供消费者检查其他条目种类。
@@ -63,7 +65,7 @@ kind: "package-reference"
 | `describeToolApproval(detail)` | 把插件和参数附到一次调用的审批事项上，并返回一个凭据：人类批准该事项后 `approved()` 为真；`release()` 丢弃该描述。 |
 | `suspendToolCall(suspension)` / `consumeContinuation(query)` | 将无人值守激活的工具调用保存为带延续的 `approval` 条目，并对已批准的相同调用放行一次。见[延续](#continuations)。 |
 | `audit(id)` | 按追加顺序读取条目的审计记录。 |
-| `auditStream.append(record)` / `auditStream.read(query?)` | 向只追加审计流追加记录并读取。见[审计流](#audit-stream)。 |
+| `auditStream.append(record, options?)` / `auditStream.read(query?)` | 向只追加审计流追加记录并读取。见[审计流](#audit-stream)。 |
 | `onChange(listener)` | 观察 `posted`、`decided`、`expired`、`reopened`、`rerouted`、`read`、`answered`、`acted` 变更；返回注销函数。 |
 | `answerQuestion(id, answer, actor, bridge)` | 经 Host 通往 `userQuestions.answer` 的桥回答未决 `question` 条目，再把它处理为 `done`。桥只接受等待结束后由会话延续的问题。 |
 | `performAction(id, index, actor, perform)` | 经 Host 的 `perform` 回调执行未决 `alert` 的一个动作（重试调度或自动化运行的 `retry`，或 `reauth`），并把这次尝试审计为 `acted`。条目保持未决。 |
@@ -120,9 +122,9 @@ Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向
 <a id="audit-stream"></a>
 ### 审计流
 
-`inbox_item` 域的 `audit_stream` 表保存只追加的审计流：每次审批请求、决定、过期和延续放行各一条记录，以及其他包经 `auditStream.append` 追加的记录。记录含 `seq`（1、2、3，永不复用）、`at`、`kind`（`approval`、`egress-decision`、`capability-install`、`environment-lifecycle`、`environment-takeover` 或 `environment-control`）、`actor`、`subject`、一行 `summary` 和标量 `detail` 字段。审计流没有更新或删除操作。审批记录在改变条目的同一事务内提交，因此崩溃后审计流与条目不会不一致。`append` 根据已存记录计算下一个序号，该位置已被占用时以 `AuditStreamRewriteRefused` 拒绝，所以 Host 重启后顺序不变。`read` 按从旧到新返回记录，可按 `kind`、`subject` 和 `afterSeq` 过滤。
+`inbox_item` 域的 `audit_stream` 表保存只追加的审计流：每次审批请求、决定、过期和延续放行各一条记录，以及其他包经 `auditStream.append` 追加的记录。记录含 `seq`（1、2、3，永不复用）、`at`、`kind`（`approval`、`egress-decision`、`capability-install`、`environment-lifecycle`、`environment-takeover` 或 `environment-control`）、`actor`、`subject`、一行 `summary` 和标量 `detail` 字段。审计流没有更新或删除操作。审批记录在改变条目的同一事务内提交，因此崩溃后审计流与条目不会不一致。`append` 取最新已存记录之后的序号，当该记录自身的 `seq` 与其位置不符时以 `AuditStreamRewriteRefused` 拒绝，所以 Host 重启后以及保留期限删除旧记录后顺序不变。`read` 按从旧到新返回记录，可按 `kind`、`subject` 和 `afterSeq` 过滤。
 
-当文本为空或过长、含凭据值或 Host 绝对路径，或某个 detail 字段名像密钥时，`append` 以 `AuditStreamInvalid` 拒绝该记录。`environment-takeover` 记录需要 `detail.phase`（`started` 或 `ended`）和 `detail.takeoverId`；`ended` 记录的 `summary` 说明人类做了什么。`environment-control` 记录需要 `detail.operation`、`detail.requestedBy` 和 `detail.reason`。审批记录写明条目、分区、工具和范围，不含条目文本或调用参数。[watchdog](../watchdog/README.zh.md) 根据已有事件追加环境生命周期事件与出站决定。
+当文本为空或过长、含凭据值或 Host 绝对路径，或某个 detail 字段名像密钥时，`append` 以 `AuditStreamInvalid` 拒绝该记录。`auditEnvironmentPathRoots` 下且不含 `..` 段的路径不是 Host 路径。根据不可信输入（例如出站目标）生成记录的生产方传入 `{ redact: true }`：收件箱会把凭据值替换为 `[redacted-credential]`、Host 路径替换为 `[redacted-path]`，截断过长文本，把名称像密钥的 detail 字段改名为 `redacted-field-<n>` 且值为 `[redacted]`，然后存储记录，因此恶意取值无法让它所属的决定记录消失。`subject` 或 `summary` 为空仍会拒绝。`environment-takeover` 记录需要 `detail.phase`（`started` 或 `ended`）和 `detail.takeoverId`；`ended` 记录的 `summary` 说明人类做了什么。`environment-control` 记录需要 `detail.operation`、`detail.requestedBy` 和 `detail.reason`。审批记录写明条目、分区、工具和范围，不含条目文本或调用参数。[watchdog](../watchdog/README.zh.md) 根据已有事件追加环境生命周期事件与出站决定。
 
 <a id="continuations"></a>
 ### 延续
@@ -159,7 +161,8 @@ Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向
 - Host 停止时正在等待审批的工具调用不会恢复。下次启动时，收件箱让每个带 `toolCall` 的未决 `approval` 事项过期，并写入一条 `system` 审计记录，之后无法再批准它。模型必须重新发起调用。
 - 之后章程升级对象或常驻 agent 人设页面的变更本身不会为未决条目重新指定收件人。空间所有权变更后和启动时会重新路由未决的决定条目。
 - Host 停止时仍在等待的镜像问题保持未决，尽管已没有等待；此后 `answerQuestion` 报告问题已关闭。重试和重新授权动作只通过控制器传给 `performAction` 的 Host 回调执行。
-- 审计流在存储期内保留每条记录，没有保留期限或导出操作。接管与能力安装记录仅在生产方调用 `auditStream.append` 时才存在；收件箱自身只记录审批。
+- 除非设置 `auditRetentionDays`，审计流保留每条记录，且没有导出操作。每次追加和读取都会复制整张表，追加与审批决定共用收件箱的串行队列；环境大量发出被拒请求会拖慢它们。目前没有对重复拒绝做聚合或限速。接管与能力安装记录仅在生产方调用 `auditStream.append` 时才存在；收件箱自身只记录审批。
+- **审计流只覆盖经收件箱路由的审批。** 在前台 Session 自己的卡片上决定的审批，只出现在该 Session 的 `approval/asked` 与 `approval/decided` 日志中，不在审计流里；审计流包含该审批引起的出站策略变更记录。接管（S2-2、S2-9）与能力安装（S3-7）的生产方尚不存在；每个都必须追加 `environment-takeover`（含 `started` 与 `ended`，并带摘要）或 `capability-install` 记录，其测试必须从 `auditStream` 读回这些记录。
 - 非审批条目的打扰评分与简报属于后续包，收件箱视图属于客户端 UI。
 
 <a id="dev-note"></a>
