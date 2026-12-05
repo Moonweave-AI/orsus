@@ -648,7 +648,7 @@
    }
   },
   "G-S8": {
-   "status": "reviewing",
+   "status": "verifying",
    "started": "2026-12-04",
    "reviews": [
     "S8-2",
@@ -669,6 +669,12 @@
     "S8-5": "ACCEPT",
     "S8-2": "ACCEPT",
     "open": "record web-page-injection-sink, autonomy-external-send; watchdog hold on already-suspended environment and hold.reason redaction (fix)"
+   },
+   "verification": {
+    "date": "2026-12-04",
+    "worktree": "s2-gate-S8",
+    "verifier": "opus",
+    "scope": "X6 evidence map, ADV-11..20 with Docker halves on Colima, record web-page-injection-sink and bench-rubric-judge within the recordings cap, full snapshot suite, lint, duplication, doc-sync"
    }
   },
   "G-S4": {
