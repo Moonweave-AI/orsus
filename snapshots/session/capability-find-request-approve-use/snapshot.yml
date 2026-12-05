@@ -1,0 +1,9 @@
+version: 1
+scenario: capability-find-request-approve-use
+profile: headless
+composition: capability-find-request-approve-use
+recording: authored
+header:
+  class: capability-find-request-approve-use
+  pin: true
+  changes: 1

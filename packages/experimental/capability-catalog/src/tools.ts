@@ -13,7 +13,7 @@ import { CapabilityError } from './errors.ts'
 import {
   CAPABILITY_SCOPES, type CapabilityInstallService, type CapabilityScope, type InstallPlan,
 } from './install-types.ts'
-import { CAPABILITY_KINDS, type CapabilityCatalogService, type CapabilityEntry, type CapabilityKind } from './types.ts'
+import { CAPABILITY_KINDS, type CapabilityCatalogService, type CapabilityEntry } from './types.ts'
 
 /** Registered name of the search tool. */
 export const FIND_TOOL_NAME = 'capability_find'
@@ -141,7 +141,7 @@ export function createFindTool(catalog: CapabilityCatalogService, maxResults: nu
     },
     execute(args, exec) {
       exec.signal.throwIfAborted()
-      const matches = catalog.find({ text: args.query, ...args.kind === undefined ? {} : { kind: args.kind as CapabilityKind } })
+      const matches = catalog.find({ text: args.query, ...args.kind === undefined ? {} : { kind: args.kind } })
       const snapshot = catalog.snapshot()
       return Promise.resolve({
         query: args.query,

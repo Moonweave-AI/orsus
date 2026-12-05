@@ -138,6 +138,11 @@ export class CapabilityInstallations implements CapabilityInstallService {
     let installed
     try {
       installed = await installer.install({ entry: current, scope: plan.scope, agent }, guard.signal)
+    } catch (error: unknown) {
+      if (error instanceof CapabilityError || guard.signal.aborted) throw error
+      throw installFailure('CAPABILITY_INSTALL_FAILED', {
+        en: `The installer for ${current.id} failed; nothing was installed.`, zh: `${current.id} 的安装器失败，未安装任何内容。`,
+      }, error)
     } finally {
       this.#clock.clearTimeout(timer)
       signal.removeEventListener('abort', abort)

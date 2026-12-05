@@ -130,20 +130,33 @@ describe('CapabilityInstallations.install', () => {
     expect((await rejection(() => bare.installs.install(plan, agent, APPROVAL, new AbortController().signal))).code).toBe('CAPABILITY_INSTALL_UNSUPPORTED')
   })
 
-  it('leaves the log unchanged when the installer fails', async () => {
+  it('reports an unexpected installer failure as typed without its raw text and leaves the log unchanged', async () => {
     const fixture = await installFixture([ENTRY])
-    fixture.installs.registerInstaller(scriptedInstaller({ install: () => Promise.reject(new Error('boom')) }))
+    const cause = new Error('boom at /Users/someone/profile')
+    fixture.installs.registerInstaller(scriptedInstaller({ install: () => Promise.reject(cause) }))
     const { agent, events } = fakeAgent()
     const plan = fixture.installs.plan({ ...request(ENTRY.id), agent })
-    await expect(fixture.installs.install(plan, agent, APPROVAL, new AbortController().signal)).rejects.toThrow('boom')
+    const failure = await rejection(() => fixture.installs.install(plan, agent, APPROVAL, new AbortController().signal))
+    expect(failure).toMatchObject({ code: 'CAPABILITY_INSTALL_FAILED', cause })
+    expect(failure.message).not.toContain('boom')
+    expect(failure.localized?.zh).not.toContain('boom')
     expect(events).toEqual([])
     expect(fixture.audits).toEqual([])
+  })
+
+  it('lets a typed installer failure through unchanged', async () => {
+    const fixture = await installFixture([ENTRY])
+    const typed = new CapabilityError('already there', 'CAPABILITY_ALREADY_INSTALLED')
+    fixture.installs.registerInstaller(scriptedInstaller({ install: () => Promise.reject(typed) }))
+    const { agent } = fakeAgent()
+    const plan = fixture.installs.plan({ ...request(ENTRY.id), agent })
+    await expect(fixture.installs.install(plan, agent, APPROVAL, new AbortController().signal)).rejects.toBe(typed)
   })
 
   it('aborts a slow install at the configured timeout with a typed failure', async () => {
     const fixture = await installFixture([ENTRY], { timeoutMs: 1000 })
     fixture.installs.registerInstaller(scriptedInstaller({
-      install: (_request, signal) => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => { reject(signal.reason) }) }),
+      install: (_request, signal) => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => { reject(signal.reason instanceof Error ? signal.reason : new Error('aborted')) }) }),
     }))
     const { agent } = fakeAgent()
     const plan = fixture.installs.plan({ ...request(ENTRY.id), agent })
@@ -155,7 +168,7 @@ describe('CapabilityInstallations.install', () => {
   it('aborts with the caller and with disposal', async () => {
     const fixture = await installFixture([ENTRY])
     fixture.installs.registerInstaller(scriptedInstaller({
-      install: (_request, signal) => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => { reject(signal.reason) }) }),
+      install: (_request, signal) => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => { reject(signal.reason instanceof Error ? signal.reason : new Error('aborted')) }) }),
     }))
     const { agent } = fakeAgent()
     const plan = fixture.installs.plan({ ...request(ENTRY.id), agent })
