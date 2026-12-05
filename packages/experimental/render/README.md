@@ -76,7 +76,7 @@ Register a custom provider when the deployment supplies its own isolated environ
 
 **Request.** `resolve()` validates the source, format, options, and limits and fills omitted values from configuration. The output stem is `<kind>-<first 12 hex of the request hash>` unless the caller gives `name`. A later render with the same file name replaces that file.
 
-**Execution.** The service checks canonical paths against the workspace and sequences renders that share an output directory. One timeout covers environment acquisition, waiting for that directory, and rendering. Cancellation stops the renderer process range. Disposal waits for pending work to settle.
+**Execution.** The service checks canonical paths against the workspace and rejects dangling symbolic links on write paths. Renders that share an output directory within one environment run in sequence. One timeout covers environment acquisition, waiting for that directory, and rendering. Cancellation stops the renderer process range. Disposal waits for pending work to settle.
 
 **Diagnostics.** A recognized diagnostic reports `RENDER_SYNTAX_ERROR` with the line and column when available. Other renderer failures report `RENDER_FAILED` with an exit status when available. The model receives these structured details without subprocess output or source excerpts.
 
@@ -86,7 +86,7 @@ Register a custom provider when the deployment supplies its own isolated environ
 
 **PDF pages.** Each requested page becomes a PNG at `options.dpi`. A PDF can be the first render in a workspace. The service creates the output directory with a `.keep` file when it needs to create that directory for a PDF.
 
-**Look.** Workspace targets, including PDF inputs, are checked against the workspace root and source byte limit. A bare render stem selects a PNG if present and accepts an SVG if there is no PNG. Give the output filename with its extension to select a format explicitly. URL screenshots use the caller’s environment browser and require confirmation that the screenshot tab closed. Window screenshots use the environment desktop for a bound Agent. The tool logs the image reference returned by the attachment store.
+**Look.** Workspace targets must stay within the workspace and satisfy the source byte limit. The PDF source limit is checked after acquiring the render directory. A render reference first matches the full stem, preferring PNG over SVG, then tries the supplied extension as a filename when the stem has no matching output. Give the workspace path to select an exact file. URL screenshots use the caller’s environment browser and require confirmation that the screenshot tab closed. Window screenshots use the environment desktop for a bound Agent. The tool logs the image reference returned by the attachment store.
 
 **Skill.** While a skill registry is mounted, the plugin registers `check-your-visual-work`, whose text is in `src/skill.ts`, with `look.maxRounds` filled in as the round limit.
 

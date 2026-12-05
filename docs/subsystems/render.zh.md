@@ -23,7 +23,7 @@
 
 渲染通过 `RenderWorld` 使用环境的 `fs`、`subprocess` 与可选的绝对路径 `workspace`。默认提供者使用调用方智能体的隔离预设服务和绑定工作区。`world: realm` 使用插件所在领域的服务，要求部署隔离该领域。通过 `registerWorld(provider)` 注册的自定义提供者能够作答时优先使用。没有提供者作答时，调用以 `RENDER_ENVIRONMENT_UNAVAILABLE` 失败。
 
-服务检查规范化后的源路径与输出路径是否位于工作区，将生成的源码写入 `outputDir`，在环境内运行渲染步骤，再把输出存为附件。智能体更改工作目录时，工作区根目录保持不变。使用同一输出目录的渲染按顺序执行。获取环境、等待目录及运行渲染器共用一个超时。
+服务检查规范化后的源路径与输出路径是否位于工作区，并拒绝写入路径上指向不存在目标的符号链接。服务将生成的源码写入 `outputDir`，在环境内运行渲染步骤，再把输出存为附件。智能体更改工作目录时，工作区根目录保持不变。同一环境内使用同一输出目录的渲染按顺序执行。获取环境、等待目录及运行渲染器共用一个超时。
 
 ## 查看
 
@@ -34,11 +34,11 @@
 | PNG、JPEG、WebP 或 GIF 的工作区路径 | 环境世界的文件系统 | 该文件 |
 | SVG 或 HTML 文件的工作区路径 | 以 `svg` 或 `html` 为 kind 的 `ctx.render.render()` | 渲染得到的 PNG |
 | `path.pdf` 或 `path.pdf#page=N` | 以 `pdf-page` 为 kind 的 `ctx.render.render()` | 按配置的 `dpi` 渲染的第 1 页或第 N 页 |
-| `render:<name>`，可带扩展名或 `#page=N` | 环境文件系统的 `outputDir` 下 | 选定的 PNG 或经清理后光栅化的 SVG。两种格式都存在时，仅提供文件名词干会选择 PNG。 |
+| `render:<name>`，可带扩展名或 `#page=N` | 环境文件系统的 `outputDir` 下 | PNG，或经清理后光栅化的 SVG。完整的文件名词干优先于带扩展名的文件名。要指定某个文件，请使用其工作区路径。 |
 | `http(s)://…` | `ctx.browserEnvironment`：通过调用方智能体浏览器上下文的 DevTools 端点打开的页面 | 加载事件与 `look.settleMs` 之后的视口截图 |
 | `window:<appHandle>#<windowId>` | 已绑定环境桌面的 `cua` 工具 | 该窗口的截图 |
 
-`parseLookTarget()` 在咨询服务之前先对请求分类。工作区文件必须位于工作区内且符合 `look.maxSourceBytes` 限制，PDF 源文件也遵守此规则。服务按 EXIF 元数据旋转图像，应用裁剪，再将图像缩放到 `size` 和 `look.maxBytes` 的限制内。服务记录存储返回的完整图像附件引用，包括实际存储的编码。
+`parseLookTarget()` 在咨询服务之前先对请求分类。工作区文件必须位于工作区内且符合 `look.maxSourceBytes` 限制。服务取得渲染目录后检查 PDF 源文件的大小。服务按 EXIF 元数据旋转图像，应用裁剪，再将图像缩放到 `size` 和 `look.maxBytes` 的限制内。服务记录存储返回的完整图像附件引用，包括实际存储的编码。
 
 目标所需的服务不可用时，调用以 `LOOK_SERVICE_UNAVAILABLE` 失败。`look.timeoutMs` 限制调用时长。在图像处理期间取消的调用会跳过附件存储。URL 截图只有在浏览器于 `graceMs` 内确认标签页已关闭时才会成功。
 
@@ -50,7 +50,7 @@
 
 | 错误码 | 含义 |
 |---|---|
-| `RENDER_INPUT_INVALID` | 源码或选项无效，或路径位于会话工作区之外。 |
+| `RENDER_INPUT_INVALID` | 源码或选项无效、路径位于会话工作区之外，或写入路径上存在指向不存在目标的符号链接。 |
 | `RENDER_TOO_LARGE` | 源码或输出超过配置的大小。 |
 | `RENDER_ENVIRONMENT_UNAVAILABLE` | 没有世界对调用方作答。 |
 | `RENDER_RENDERER_MISSING` | 环境内未安装该渲染器可执行文件。 |

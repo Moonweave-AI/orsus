@@ -23,7 +23,7 @@ The render subsystem (`ctx.render`, provided by [`@moonweaveai/dsh-experimental-
 
 A render runs through a `RenderWorld` with the environment’s `fs`, `subprocess`, and optional absolute `workspace`. The default provider uses the calling Agent’s isolated preset services and binding workspace. `world: realm` uses the plugin realm’s services and requires deployment isolation. A custom provider registered with `registerWorld(provider)` takes precedence when it answers. When no provider answers, the call fails with `RENDER_ENVIRONMENT_UNAVAILABLE`.
 
-The service checks canonical source and output paths against the workspace. It writes generated source files below `outputDir`, runs the renderer steps in the environment, and stores outputs as attachments. The workspace root stays fixed when the Agent changes its working directory. Renders that share an output directory run in sequence. One timeout covers acquiring the environment, waiting for the directory, and running the renderer.
+The service checks canonical source and output paths against the workspace and rejects dangling symbolic links on write paths. It writes generated source files below `outputDir`, runs the renderer steps in the environment, and stores outputs as attachments. The workspace root stays fixed when the Agent changes its working directory. Renders that share an output directory in the same environment run in sequence. One timeout covers acquiring the environment, waiting for the directory, and running the renderer.
 
 ## Look
 
@@ -34,11 +34,11 @@ The service checks canonical source and output paths against the workspace. It w
 | Workspace path of a PNG, JPEG, WebP, or GIF | The environment world's filesystem | The file |
 | Workspace path of an SVG or HTML file | `ctx.render.render()` with kind `svg` or `html` | The rendered PNG |
 | `path.pdf` or `path.pdf#page=N` | `ctx.render.render()` with kind `pdf-page` | Page 1 or page N at the configured `dpi` |
-| `render:<name>`, optionally with an extension or `#page=N` | The environment filesystem under `outputDir` | The selected PNG or an SVG rasterized after sanitization. A bare stem selects PNG when both formats exist. |
+| `render:<name>`, optionally with an extension or `#page=N` | The environment filesystem under `outputDir` | PNG, or an SVG rasterized after sanitization. The full stem takes precedence over a filename with an extension. Use a workspace path to select an exact file. |
 | `http(s)://…` | `ctx.browserEnvironment`: a page opened in the calling Agent's browser context over its DevTools endpoint | The viewport screenshot after the load event and `look.settleMs` |
 | `window:<appHandle>#<windowId>` | The bound environment desktop through its `cua` tool | The window screenshot |
 
-`parseLookTarget()` classifies the request before consulting a service. A workspace file, including a PDF source, must stay inside the workspace and fit within `look.maxSourceBytes`. The service rotates the image using EXIF metadata, applies the crop, and scales the result to fit `size` and `look.maxBytes`. It logs the exact image attachment reference returned by the store, including the stored encoding.
+`parseLookTarget()` classifies the request before consulting a service. A workspace file must stay inside the workspace and fit within `look.maxSourceBytes`. PDF source size is checked after waiting for the render directory. The service rotates the image using EXIF metadata, applies the crop, and scales the result to fit `size` and `look.maxBytes`. It logs the exact image attachment reference returned by the store, including the stored encoding.
 
 A target whose service is unavailable fails with `LOOK_SERVICE_UNAVAILABLE`. `look.timeoutMs` bounds the call. A call cancelled during image shaping skips attachment storage. A URL capture succeeds only when the browser confirms the tab closed within `graceMs`.
 
@@ -50,7 +50,7 @@ Failures raise `RenderError`, a subclass of `HarnessError`. Render execution err
 
 | Code | Meaning |
 |---|---|
-| `RENDER_INPUT_INVALID` | Invalid source or option, or a path outside the Session workspace. |
+| `RENDER_INPUT_INVALID` | Invalid source or option, a path outside the Session workspace, or a dangling symbolic link on a write path. |
 | `RENDER_TOO_LARGE` | The source or the output exceeds its configured size. |
 | `RENDER_ENVIRONMENT_UNAVAILABLE` | No world answered the caller. |
 | `RENDER_RENDERER_MISSING` | The renderer executable is not installed in the environment. |

@@ -4,11 +4,14 @@
  * @module @moonweaveai/dsh-experimental-render/service-types
  */
 
+import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { FileSystem } from '@moonweaveai/dsh-fs'
 import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
 import type { ToolExecution } from '@moonweaveai/dsh-tools'
 import type { LookRequest, LookResult, RenderRequest, RenderResult, RenderSpec } from './types.ts'
+
+type EnvironmentBinding = NonNullable<ReturnType<Context['environmentBindings']['current']>>
 
 /** Caller facts for one render. */
 export interface RenderScope {
@@ -35,6 +38,8 @@ export interface RenderWorld {
   readonly subprocess: SubprocessRuntime
   /** Absolute workspace directory in the environment that relative paths resolve against; the filesystem default when absent. */
   readonly workspace?: string | undefined
+  /** Identity shared by Agents mounted in the same isolated environment. Omit when the filesystem instance identifies the world. */
+  readonly environmentId?: EnvironmentBinding['data']['environmentId'] | undefined
 }
 
 /** Supplies the execution world for a Session, typically the environment binding of its agent. */
@@ -61,6 +66,7 @@ export interface RenderService {
    * Render one request inside the caller's environment.
    * Writes the source into the workspace, runs the configured steps through the environment's process seam,
    * reads the output, and stores it as an attachment. SVG outputs are sanitized in the attachment.
+   * Write paths with dangling symbolic links are rejected before use.
    * @param request - kind, source, and optional options.
    * @param scope - calling agent and cancellation.
    * @returns the workspace paths and attachments of every output.
@@ -71,6 +77,7 @@ export interface RenderService {
    * Produce the image of one target for the model: a workspace file, a PDF page, a render result, a URL, or a window.
    * Files, PDF pages, and render results are read through the caller's environment world; a URL goes through the
    * Agent's environment browser and a window through the desktop of the mounted computer-use provider.
+   * The PDF source limit is checked after acquiring the render directory.
    * The image is cropped and scaled to the configured bounds and stored as an attachment.
    * @param request - target, optional size, and optional crop.
    * @param scope - calling agent, calling tool execution, and cancellation.

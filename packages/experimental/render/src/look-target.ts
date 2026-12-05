@@ -18,7 +18,7 @@ const WINDOW_PATTERN = /^window:(.+)#([0-9]+)$/u
 export type ParsedLookTarget =
   | { readonly kind: 'file'; readonly path: string; readonly format: 'raster' | 'svg' | 'html' }
   | { readonly kind: 'pdf-page'; readonly path: string; readonly page: number }
-  | { readonly kind: 'render'; readonly stem: string; readonly page: number | undefined; readonly format?: RenderFormat }
+  | { readonly kind: 'render'; readonly stem: string; readonly page: number | undefined; readonly format?: RenderFormat; readonly literalStem?: string }
   | { readonly kind: 'url'; readonly url: URL }
   | { readonly kind: 'window'; readonly appHandle: string; readonly windowId: number }
 
@@ -39,7 +39,7 @@ function extensionOf(path: string): string {
 }
 
 /**
- * Classify a target string.
+ * Classify a target string. A render filename with a supported extension can also be a literal stem.
  * @param target - the caller's `target` argument.
  * @returns the classified target.
  * @throws RenderError `LOOK_TARGET_INVALID` for an empty or malformed target, a URL with credentials, or an unsupported scheme;
@@ -71,7 +71,9 @@ export function parseLookTarget(target: string): ParsedLookTarget {
     const format = name.endsWith('.png') ? 'png' : name.endsWith('.svg') ? 'svg' : undefined
     const stem = format === undefined ? name : name.slice(0, -4)
     if (!STEM_PATTERN.test(stem)) throw invalid('render:<name> takes the file stem of a render result, such as mermaid-0123456789ab')
-    return { kind: 'render', stem, page: fragment === null ? undefined : pageOf(fragment[2] as string), ...format === undefined ? {} : { format } }
+    const page = fragment === null ? undefined : pageOf(fragment[2] as string)
+    if (format === undefined) return { kind: 'render', stem, page }
+    return { kind: 'render', stem, page, format, ...STEM_PATTERN.test(name) ? { literalStem: name } : {} }
   }
   if (!DRIVE_PATH.test(text) && SCHEME_PATTERN.test(text)) throw invalid('only http and https URLs are supported; use a workspace path for files')
   const fragment = PAGE_FRAGMENT.exec(text)

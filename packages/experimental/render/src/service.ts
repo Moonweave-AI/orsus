@@ -9,7 +9,7 @@ import type { Context } from '@moonweaveai/cordis'
 import { AttachmentError } from '@moonweaveai/dsh-attachment'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
 import { FsError } from '@moonweaveai/dsh-fs'
-import type { FsTarget, FsTargetKey } from '@moonweaveai/dsh-fs'
+import type { FileSystem, FsTarget, FsTargetKey } from '@moonweaveai/dsh-fs'
 import { SubprocessExecutableNotFoundError } from '@moonweaveai/dsh-subprocess'
 import type { SubprocessHandle, SubprocessOutputReader } from '@moonweaveai/dsh-subprocess'
 import { SOURCE_EXTENSIONS } from './defaults.ts'
@@ -18,7 +18,7 @@ import type { RenderDiagnostic } from './diagnostics.ts'
 import { RenderError } from './errors.ts'
 import { resolveRequest } from './request.ts'
 import { sanitizeHtml, sanitizeSvg } from './sanitize.ts'
-import { LookRunner, resolveLook } from './look.ts'
+import { checkLookSourceSize, LookRunner, readLookSource, resolveLook } from './look.ts'
 import type { LookSpec } from './look.ts'
 import type { LookScope, RenderScope, RenderService, RenderWorld, RenderWorldProvider } from './service-types.ts'
 import type {
@@ -38,11 +38,13 @@ interface StepOutcome {
   readonly stderr: string
 }
 
+type WriteWorld = NonNullable<RenderWorld['environmentId']> | FileSystem
+
 /** Implementation of {@link RenderService}. */
 export class RenderServiceImpl implements RenderService {
   private readonly worlds: RenderWorldProvider[] = []
   private readonly inflight = new Map<AbortController, Promise<unknown>>()
-  private readonly writes = new Map<FsTargetKey, Promise<void>>()
+  private readonly writes = new Map<WriteWorld, Map<FsTargetKey, Promise<void>>>()
   private closed = false
   private readonly looks: LookRunner
 
@@ -55,6 +57,7 @@ export class RenderServiceImpl implements RenderService {
       ctx,
       settings,
       render: (request, scope) => this.render(request, scope),
+      renderPdfPage: (path, page, scope, world) => this.renderRequest({ kind: 'pdf-page', source: path, options: { pages: [page] } }, scope, world),
       world: (kind, scope) => this.world(kind, scope),
     })
   }
@@ -72,6 +75,10 @@ export class RenderServiceImpl implements RenderService {
   }
 
   async render(request: RenderRequest, scope: RenderScope): Promise<RenderResult> {
+    return await this.renderRequest(request, scope)
+  }
+
+  private async renderRequest(request: RenderRequest, scope: RenderScope, lookWorld?: RenderWorld): Promise<RenderResult> {
     if (this.closed) throw new RenderError('the render service is closed', 'RENDER_CLOSED', { kind: request.kind })
     const spec = this.resolve(request)
     const { maxImagesPerMessage } = this.ctx.attachments.imageLimits
@@ -79,7 +86,7 @@ export class RenderServiceImpl implements RenderService {
       throw new RenderError(`options.pages lists ${spec.pages.length} pages; one result can carry at most ${maxImagesPerMessage} images`, 'RENDER_INPUT_INVALID', { kind: spec.kind })
     }
     const control = new AbortController()
-    const run = this.run(spec, scope, control)
+    const run = this.run(spec, scope, control, lookWorld)
     this.inflight.set(control, run)
     try {
       return await run
@@ -133,16 +140,16 @@ export class RenderServiceImpl implements RenderService {
     )
   }
 
-  private async run(spec: RenderSpec, scope: RenderScope, control: AbortController): Promise<RenderResult> {
+  private async run(spec: RenderSpec, scope: RenderScope, control: AbortController, lookWorld?: RenderWorld): Promise<RenderResult> {
     return await this.guarded(
       scope,
       control,
       spec.renderer.timeoutMs,
       () => new RenderError(`${spec.kind} rendering exceeded ${spec.renderer.timeoutMs} ms and was terminated`, 'RENDER_TIMEOUT', { kind: spec.kind }),
       async (signal) => {
-        const world = await this.world(spec.kind, { ...scope, signal })
+        const world = lookWorld ?? await this.world(spec.kind, { ...scope, signal })
         signal.throwIfAborted()
-        return await this.execute(spec, world, signal)
+        return await this.execute(spec, world, signal, lookWorld === undefined ? undefined : this.settings.look.maxSourceBytes)
       },
     )
   }
@@ -173,32 +180,49 @@ export class RenderServiceImpl implements RenderService {
     }
   }
 
-  private async execute(spec: RenderSpec, world: RenderWorld, signal: AbortSignal): Promise<RenderResult> {
+  private async execute(spec: RenderSpec, world: RenderWorld, signal: AbortSignal, lookSourceLimit?: number): Promise<RenderResult> {
     const { fs } = world
     const resolveOptions = { ...world.workspace === undefined ? {} : { cwd: world.workspace }, signal }
     const root = await fs.resolve('.', resolveOptions)
-    const confine = async (path: string): Promise<FsTarget> => {
+    const rootPath = fs.processPath(root)
+    const paths = posix.isAbsolute(rootPath) ? posix : win32
+    const confine = async (path: string, access: 'read' | 'write' = 'read'): Promise<FsTarget> => {
       const target = await fs.resolve(path, resolveOptions)
-      const foreignAbsolute = posix.isAbsolute(fs.processPath(root)) && !posix.isAbsolute(path) && win32.isAbsolute(path)
+      const foreignAbsolute = paths === posix && !posix.isAbsolute(path) && win32.isAbsolute(path)
       if (foreignAbsolute || !fs.contains(root, target)) throw new RenderError('render reads and writes only within the Session workspace', 'RENDER_INPUT_INVALID', { kind: spec.kind })
+      if (access === 'write') {
+        // A resolver can preserve a dangling symlink in the missing suffix of a canonical path.
+        for (let entry = fs.processPath(target); entry !== rootPath; entry = paths.dirname(entry)) {
+          const info = await fs.lstat(entry, undefined, signal).catch((cause: unknown) => {
+            throw new RenderError('could not verify the render write path; check workspace access', 'RENDER_FAILED', { kind: spec.kind, cause })
+          })
+          if (info?.type === 'symlink') throw new RenderError('a render write path contains a dangling symbolic link; remove the link and retry', 'RENDER_INPUT_INVALID', { kind: spec.kind })
+          if (info !== undefined) break
+        }
+      }
       return target
     }
     const outputDir = await confine(this.settings.outputDir)
-    return await this.writeInOrder(outputDir.targetKey, signal, async () => {
-      const current = await confine(this.settings.outputDir)
+    return await this.writeInOrder(world.environmentId ?? fs, outputDir.targetKey, signal, async () => {
+      const current = await confine(this.settings.outputDir, 'write')
       if (current.targetKey !== outputDir.targetKey) {
         throw new RenderError('the render output directory changed while the call was waiting; retry the render', 'RENDER_FAILED', { kind: spec.kind })
       }
-      return await this.executeInDirectory(spec, world, root, fs.processPath(current), confine, signal)
+      return await this.executeInDirectory(spec, world, root, fs.processPath(current), confine, signal, lookSourceLimit)
     })
   }
 
-  /** Sequence writes to one directory, including overlapping stems generated by page and intermediate names. */
-  private async writeInOrder<T>(key: FsTargetKey, signal: AbortSignal, run: () => Promise<T>): Promise<T> {
-    const previous = this.writes.get(key) ?? Promise.resolve()
+  /** Sequence writes to one directory in one world, including overlapping page and intermediate names. */
+  private async writeInOrder<T>(world: WriteWorld, key: FsTargetKey, signal: AbortSignal, run: () => Promise<T>): Promise<T> {
+    let queue = this.writes.get(world)
+    if (queue === undefined) {
+      queue = new Map()
+      this.writes.set(world, queue)
+    }
+    const previous = queue.get(key) ?? Promise.resolve()
     const done = Promise.withResolvers<void>()
     const tail = previous.then(() => done.promise)
-    this.writes.set(key, tail)
+    queue.set(key, tail)
     const cancelled = Promise.withResolvers<never>()
     const abort = (): void => { cancelled.reject(signal.reason) }
     signal.addEventListener('abort', abort, { once: true })
@@ -210,7 +234,10 @@ export class RenderServiceImpl implements RenderService {
     } finally {
       signal.removeEventListener('abort', abort)
       done.resolve()
-      void tail.then(() => { if (this.writes.get(key) === tail) this.writes.delete(key) })
+      void tail.then(() => {
+        if (queue.get(key) === tail) queue.delete(key)
+        if (queue.size === 0 && this.writes.get(world) === queue) this.writes.delete(world)
+      })
     }
   }
 
@@ -219,12 +246,13 @@ export class RenderServiceImpl implements RenderService {
     world: RenderWorld,
     root: FsTarget,
     directory: string,
-    confine: (path: string) => Promise<FsTarget>,
+    confine: (path: string, access?: 'read' | 'write') => Promise<FsTarget>,
     signal: AbortSignal,
+    lookSourceLimit?: number,
   ): Promise<RenderResult> {
     const { fs } = world
     const paths = posix.isAbsolute(directory) ? posix : win32
-    const targetFor = (file: string): Promise<FsTarget> => confine(`${this.settings.outputDir}/${file}`)
+    const targetFor = (file: string): Promise<FsTarget> => confine(`${this.settings.outputDir}/${file}`, 'write')
     const steps = spec.renderer.commands[spec.format] as readonly (readonly string[])[]
     const args = steps.flat().join('\n')
     const usesPage = args.includes('{page}')
@@ -237,8 +265,13 @@ export class RenderServiceImpl implements RenderService {
       const target = await confine(spec.source)
       const info = await fs.stat(target, signal)
       if (info?.type !== 'file') throw new RenderError('the source is not a PDF file in the workspace', 'RENDER_INPUT_INVALID', { kind: spec.kind })
-      if (info.size !== undefined && info.size > spec.renderer.maxSourceBytes) {
-        throw new RenderError(`the PDF is ${info.size} bytes; pdf-page accepts at most ${spec.renderer.maxSourceBytes}`, 'RENDER_TOO_LARGE', { kind: spec.kind })
+      let size = info.size
+      if (lookSourceLimit !== undefined) {
+        checkLookSourceSize(size, lookSourceLimit)
+        size ??= (await readLookSource(fs, target, signal, lookSourceLimit)).byteLength
+      }
+      if (size !== undefined && size > spec.renderer.maxSourceBytes) {
+        throw new RenderError(`the PDF is ${size} bytes; pdf-page accepts at most ${spec.renderer.maxSourceBytes}`, 'RENDER_TOO_LARGE', { kind: spec.kind })
       }
       inputPath = fs.processPath(target)
       sourcePath = paths.relative(fs.processPath(root), inputPath).split(paths.sep).join('/')
@@ -256,7 +289,7 @@ export class RenderServiceImpl implements RenderService {
         sanitized = true
         add(report, result.report)
       }
-      const target = await confine(sourcePath)
+      const target = await confine(sourcePath, 'write')
       await fs.writeText(target, content, undefined, signal)
       inputPath = fs.processPath(target)
     }
@@ -265,7 +298,7 @@ export class RenderServiceImpl implements RenderService {
     for (const page of spec.pages) {
       const stem = usesPage ? `${spec.stem}-p${page}` : spec.stem
       const outputRelative = `${this.settings.outputDir}/${stem}.${spec.format}`
-      const outputTarget = await confine(outputRelative)
+      const outputTarget = await confine(outputRelative, 'write')
       const outputPath = fs.processPath(outputTarget)
       const before = await fs.stat(outputTarget, signal)
       const intermediate = args.includes('{intermediate}') ? fs.processPath(await targetFor(`${spec.stem}.pdf`)) : ''

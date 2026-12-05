@@ -81,7 +81,7 @@ function bindingWorldProvider(ctx: Context): RenderWorldProvider {
       const fs = presets?.serviceFor(agent, 'fs')
       const subprocess = presets?.serviceFor(agent, 'subprocess')
       if (fs === undefined || subprocess === undefined) return Promise.resolve(undefined)
-      return Promise.resolve({ fs, subprocess, workspace: binding.data.workspacePath })
+      return Promise.resolve({ fs, subprocess, workspace: binding.data.workspacePath, environmentId: binding.data.environmentId })
     },
   }
 }

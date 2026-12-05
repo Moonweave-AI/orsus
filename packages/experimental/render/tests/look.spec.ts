@@ -6,6 +6,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setImmediate } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import LocalAttachmentStore from '@moonweaveai/dsh-attachment-local'
 import type { Config as AttachmentConfig } from '@moonweaveai/dsh-attachment-local'
@@ -287,6 +288,33 @@ describe('PDF pages', () => {
     expect((await failure({ target: 'large.pdf#page=2' })).code).toBe('LOOK_IMAGE_TOO_LARGE')
     expect(processes.spawns).toHaveLength(0)
   })
+
+  it('refuses a PDF that grows past the look limit while waiting for the render directory', async () => {
+    const started = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    const { failure, fs, processes, service } = boot(async (spec, files) => {
+      if (spec.argv[0] === 'pdftoppm') return rasterize(spec, files)
+      started.resolve(undefined)
+      await release.promise
+      files.put(spec.argv[spec.argv.indexOf('-o') + 1] ?? '', PNG_1X1)
+      return {}
+    }, { look: { maxSourceBytes: 128 }, renderers: { 'pdf-page': { maxSourceBytes: 256 } } })
+    const path = `${WORKSPACE}/growing.pdf`
+    fs.put(path, '%PDF-1.7')
+    const first = service.render({ kind: 'graphviz', source: 'digraph {}' }, { signal: open() })
+    await started.promise
+    const queued = failure({ target: 'growing.pdf' })
+    try {
+      await setImmediate()
+      expect(processes.spawns).toHaveLength(1)
+      fs.put(path, '%PDF-1.7'.padEnd(129, ' '))
+    } finally {
+      release.resolve(undefined)
+      await first
+    }
+    expect((await queued).code).toBe('LOOK_IMAGE_TOO_LARGE')
+    expect(processes.spawns.map(spec => spec.argv[0])).toEqual(['dot'])
+  })
 })
 
 describe('render results', () => {
@@ -321,6 +349,18 @@ describe('render results', () => {
     expect(await look({ target: 'render:chart' })).toMatchObject({ fullWidth: 1 })
     expect(await look({ target: 'render:chart.svg' })).toMatchObject({ fullWidth: 20 })
     expect(await look({ target: 'render:chart.png' })).toMatchObject({ fullWidth: 1 })
+  })
+
+  it.each(['svg', 'png'] as const)('prefers a render stem ending in .%s over a matching filename', async (extension) => {
+    const diagram = await solid(24, 12)
+    const { fs, look, service } = boot((spec, files) => {
+      files.put(spec.argv[spec.argv.indexOf('-o') + 1] ?? '', spec.argv[0] === 'dot' ? diagram : PNG_1X1)
+      return {}
+    })
+    const name = `chart.${extension}`
+    fs.put(`${DIR}/${name}`, extension === 'png' ? PNG_1X1 : '<svg xmlns="http://www.w3.org/2000/svg"/>')
+    await service.render({ kind: 'graphviz', source: 'digraph {}', options: { name } }, { signal: open() })
+    expect(await look({ target: `render:${name}` })).toMatchObject({ fullWidth: 24, image: { name: `${name}.png` } })
   })
 
   it('names the missing result and the page that was asked for', async () => {

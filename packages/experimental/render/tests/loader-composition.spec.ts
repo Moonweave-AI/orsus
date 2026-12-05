@@ -7,7 +7,7 @@
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/dsh-llm'
 import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/dsh-llm'
@@ -185,6 +185,31 @@ describe('render through the real Loader', () => {
     await symlink(join(outside, 'existing.png'), join(outputDir, 'escape.png'), 'file')
     await expect(context.render.render(graph, scope)).rejects.toMatchObject({ code: 'RENDER_INPUT_INVALID' })
     expect(await readFile(join(outside, 'existing.png'), 'utf8')).toBe('unchanged')
+  })
+
+  it('refuses a dangling output symlink before creating the outside file', async () => {
+    const { context, workspace } = await boot(['  config:', '    world: realm'])
+    const agent = await context.agentLoop.create(SessionId('render-dangling-output'), {}, { cwd: workspace })
+    const outside = join(workspace, '..', 'missing.png')
+    const outputDir = join(workspace, '.cantilune/render')
+    await mkdir(outputDir, { recursive: true })
+    await symlink(outside, join(outputDir, 'escape.png'), 'file')
+
+    const graph = { kind: 'graphviz', source: 'digraph {}', options: { name: 'escape' } } as const
+    const result = await context.render.render(graph, { agent, signal: new AbortController().signal })
+      .then(() => undefined, (error: unknown) => error)
+    await expect(readFile(outside)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(result).toMatchObject({ code: 'RENDER_INPUT_INVALID' })
+  })
+
+  it('refuses a dangling ancestor of the output directory before writing the source', async () => {
+    const { context, workspace } = await boot(['  config:', '    world: realm', '    outputDir: redirect/nested'])
+    const agent = await context.agentLoop.create(SessionId('render-dangling-directory'), {}, { cwd: workspace })
+    await symlink(join(workspace, '..', 'missing'), join(workspace, 'redirect'), 'junction')
+    const write = vi.spyOn(context.fs, 'writeText')
+    await expect(context.render.render({ kind: 'graphviz', source: 'digraph {}' }, { agent, signal: new AbortController().signal }))
+      .rejects.toMatchObject({ code: 'RENDER_INPUT_INVALID' })
+    expect(write).not.toHaveBeenCalled()
   })
 
   it('answers with the realm seams, and without a workspace when no agent is given', async () => {
