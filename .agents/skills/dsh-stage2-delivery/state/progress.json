@@ -42,7 +42,15 @@
     "S2-7",
     "S2-8",
     "S2-9",
-    "S2-10"
+    "S2-10",
+    "S4-1",
+    "S4-2",
+    "S4-3",
+    "S4-4",
+    "S4-5",
+    "S4-6",
+    "S4-7",
+    "S4-8"
   ],
   "merged": {
     "S0-1": {
@@ -277,24 +285,12 @@
       "branch": "+s2/S1/S1-11",
       "merged": "2026-12-03"
     },
-    "S4-1": {
-      "branch": "+s2/S4/S4-1",
-      "merged": "2026-12-03"
-    },
     "S5-4": {
       "branch": "+s2/S5/S5-4",
       "merged": "2026-12-03"
     },
     "S5-6": {
       "branch": "+s2/S5/S5-6",
-      "merged": "2026-12-03"
-    },
-    "S4-7": {
-      "branch": "+s2/S4/S4-7",
-      "merged": "2026-12-03"
-    },
-    "S4-3": {
-      "branch": "+s2/S4/S4-3",
       "merged": "2026-12-03"
     },
     "S3-3": {
@@ -393,10 +389,6 @@
       "branch": "s2/S0/S0-5-fix-1",
       "merged": "2026-12-04"
     },
-    "S4-5": {
-      "branch": "s2/S4/S4-5",
-      "merged": "2026-12-04"
-    },
     "S0-1-snapshots-fix-2": {
       "branch": "s2/S0/S0-1-snapshots-fix-2",
       "merged": "2026-12-04"
@@ -425,10 +417,6 @@
       "branch": "s2/S0/S0-1-snapshots-fix-3",
       "merged": "2026-12-04"
     },
-    "S4-2": {
-      "branch": "s2/S4/S4-2",
-      "merged": "2026-12-04"
-    },
     "S3-4": {
       "branch": "s2/S3/S3-4",
       "merged": "2026-12-04"
@@ -439,10 +427,6 @@
     },
     "S0-1-snapshots-fix-4": {
       "branch": "s2/S0/S0-1-snapshots-fix-4",
-      "merged": "2026-12-04"
-    },
-    "S4-6": {
-      "branch": "s2/S4/S4-6",
       "merged": "2026-12-04"
     },
     "G-S8-fix-1": {
@@ -609,10 +593,6 @@
       "branch": "s2/G/G-S3-fix-6",
       "merged": "2026-12-05"
     },
-    "S4-4": {
-      "branch": "s2/S4/S4-4",
-      "merged": "2026-12-05"
-    },
     "G-S2-fix-S2-1": {
       "branch": "s2/G/G-S2-fix-S2-1",
       "merged": "2026-12-05"
@@ -655,10 +635,6 @@
     },
     "G-S2-fix2-render": {
       "branch": "s2/G/G-S2-fix2-render",
-      "merged": "2026-12-05"
-    },
-    "S4-8": {
-      "branch": "s2/S4/S4-8",
       "merged": "2026-12-05"
     },
     "G-S2-sdk-takeover": {
@@ -712,23 +688,35 @@
     "G-S4-fix-S4-4": {
       "branch": "s2/G/G-S4-fix-S4-4",
       "merged": "2026-12-05"
+    },
+    "G-S4-fix-S4-8": {
+      "branch": "s2/G/G-S4-fix-S4-8",
+      "merged": "2026-12-05"
+    },
+    "S6-3": {
+      "branch": "s2/S6/S6-3",
+      "merged": "2026-12-05"
+    },
+    "S7-7": {
+      "branch": "s2/S7/S7-7",
+      "merged": "2026-12-05"
     }
   },
   "inProgress": {
-    "S6-3": {
-      "branch": "s2/S6/S6-3",
-      "started": "2026-12-05"
-    },
     "S7-5": {
       "branch": "s2/S7/S7-5",
       "started": "2026-12-05"
     },
-    "S7-7": {
-      "branch": "s2/S7/S7-7",
-      "started": "2026-12-05"
-    },
     "S7-9": {
       "branch": "s2/S7/S7-9",
+      "started": "2026-12-05"
+    },
+    "S6-6": {
+      "branch": "s2/S6/S6-6",
+      "started": "2026-12-05"
+    },
+    "S7-2": {
+      "branch": "s2/S7/S7-2",
       "started": "2026-12-05"
     }
   },
@@ -781,6 +769,16 @@
       "date": "2026-12-05",
       "gate": "G-S2",
       "summary": "U1 live Electron desktop GUI walkthrough/GIF deferred; unit/client/host/ADV-20/snapshot/SDK takeover checks all pass (see decisions.md)"
+    },
+    "G-S4-LongMemEval-S": {
+      "date": "2026-12-05",
+      "gate": "G-S4",
+      "summary": "Live LongMemEval-S subset benchmark baseline deferred to benchmark budget run (unit/as-of/contradiction/notes/compile tests all pass)"
+    },
+    "G-S4-scholar-pdf-adapter": {
+      "date": "2026-12-05",
+      "gate": "G-S4",
+      "summary": "Host-side production PdfExtractor client seam wiring scholar literature extraction to S2-10 document-parse MCP servers (arXiv source + pluggable extractor port tested)"
     }
   },
   "skipped": {
@@ -969,7 +967,7 @@
       }
     },
     "G-S4": {
-      "status": "pre-review",
+      "status": "passed-with-parked",
       "started": "2026-12-04",
       "reviews": [
         "S4-1",
@@ -998,6 +996,19 @@
         "S4-7": "ACCEPT",
         "findings": "scratchpad rereview-G-S4-*.findings.md",
         "open": "LongMemEval-S baseline and literature funnel replay at the gate run; S4-4 and S4-8 not built (wait for S2-10 after G-S1); follow-ups: heartbeat maintain call (S5-1), EvidenceActorId brand (S4-4), RO-Crate validator in the acceptance run, scholar docs .mjs and image-shipped bundle, taint custom untrustedTools drops defaults (doc), recallable-compaction proposal note status"
+      },
+      "closed": "2026-12-05",
+      "verification": {
+        "date": "2026-12-05",
+        "result": {
+          "S4-1..S4-3,S4-5..S4-7": "ACCEPT (earlier rereview + 701/701 unit tests + 56/56 resident/compaction tests)",
+          "S4-4": "FIXED (all 9 review blocking items fixed & merged; 251/251 evidence tests + evidence headless snapshot + RO-Crate 1.2/PROV-O/BibTeX/CSL validators pass)",
+          "S4-8": "FIXED (all 4 review blocking items fixed & merged; 424/424 scholar tests at 100% coverage + literature-watch-digest headless snapshot pass)",
+          "parked": [
+            "G-S4-LongMemEval-S",
+            "G-S4-scholar-pdf-adapter"
+          ]
+        }
       }
     },
     "G-S3": {
@@ -2290,6 +2301,11 @@
       "date": "2026-12-05",
       "event": "gate-passed",
       "detail": "G-S2 closed (passed-with-parked): S2-1..S2-10 marked done; 5 items parked in decisions.md."
+    },
+    {
+      "date": "2026-12-05",
+      "event": "gate-passed",
+      "detail": "G-S4 closed (passed-with-parked): S4-1..S4-8 marked done; S6-3 and S7-7 merged; started S6-6 and S7-2."
     }
   ],
   "notes": {
