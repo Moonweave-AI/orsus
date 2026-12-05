@@ -86,8 +86,8 @@ describe('registerTakeoverSummaryContext', () => {
     registerTakeoverSummaryContext(ctx)
     type StreamEvent = Events['llm/stream']
     const runtime = fakeOf<ThisParameterType<StreamEvent>>({})
-    const context = (sections: Array<{ name: string; text: string }>) => ({
-      role: 'user', id: 'context-id', source: { kind: 'runtime-context', form: 'snapshot', sections },
+    const context = (id: string, sections: Array<{ name: string; text: string }>) => ({
+      role: 'user', id, source: { kind: 'runtime-context', form: 'snapshot', sections },
     })
     const dispatch = (messages: unknown[], count: number) => ctx.waterfall(runtime, 'llm/stream',
       fakeOf<Parameters<StreamEvent>[0]>({ sessionId: agent.id, messages }),
@@ -96,10 +96,16 @@ describe('registerTakeoverSummaryContext', () => {
         return (async function* () {})()
       },
     )
-    const withSummary = context([{ name: TAKEOVER_CONTEXT_NAME, text: 'https://a.test' }])
+    const withSummary = context('summary-1', [{ name: TAKEOVER_CONTEXT_NAME, text: 'https://a.test' }])
+    const human = { role: 'user', id: 'human-1', source: { kind: 'user' } }
+    const withoutSummary = context('other-1', [{ name: 'other', text: 'new snapshot' }])
     dispatch([withSummary], 1)
-    dispatch([withSummary, context([{ name: 'other', text: 'new snapshot' }])], 1)
-    expect(observations).toEqual([{ trust: 'untrusted', tool: TAKEOVER_CONTEXT_NAME, callId: 'context-id', reason: 'producer' }])
+    dispatch([withSummary, human, withoutSummary], 2)
+    dispatch([withoutSummary], 2)
+    expect(observations).toEqual([
+      { trust: 'untrusted', tool: TAKEOVER_CONTEXT_NAME, callId: 'summary-1', reason: 'producer' },
+      { trust: 'untrusted', tool: TAKEOVER_CONTEXT_NAME, callId: 'summary-1', reason: 'producer' },
+    ])
     await ctx.fiber.dispose()
   })
 

@@ -127,10 +127,12 @@ export function registerTakeoverSummaryContext(ctx: Context): void {
   }), 'environment-view.takeover-summary.context')
   ctx.on('llm/stream', (request, next) => {
     if (request.sessionId !== undefined) {
-      const snapshot = request.messages.findLast(message => message.role === 'user' && message.source?.kind === 'runtime-context')
-      const source = snapshot?.source
-      if (snapshot?.id !== undefined && source?.kind === 'runtime-context' && source.form === 'snapshot'
-        && source.sections.some(section => section.name === TAKEOVER_CONTEXT_NAME)) {
+      const snapshot = request.messages.findLast(message =>
+        message.role === 'user'
+        && message.source?.kind === 'runtime-context'
+        && message.source.form === 'snapshot'
+        && message.source.sections.some(section => section.name === TAKEOVER_CONTEXT_NAME))
+      if (snapshot?.id !== undefined) {
         const session = ctx.get('agents')?.get(request.sessionId)?.session
         if (session !== undefined) {
           taintOf(ctx)?.observe(session, { trust: 'untrusted', tool: TAKEOVER_CONTEXT_NAME, callId: snapshot.id, reason: 'producer' })
