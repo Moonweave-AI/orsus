@@ -72,8 +72,22 @@ const PURCHASE_CONFIRM_TEXT = 'Not allowed (purchase-confirm): this click would 
 const STOP_AT_CART_TEXT = 'Not allowed: this merchant buys with one click on a stored method, so you work on it only up to the cart. '
   + 'Call commerce_checkout now and stop.'
 
+function normalizeHost(host: string): string {
+  const trimmed = host.trim()
+  return URL.canParse(`http://${trimmed}`) ? new URL(`http://${trimmed}`).hostname.toLowerCase() : trimmed.toLowerCase()
+}
+
 function hostOf(url: string | undefined): string | undefined {
-  return url !== undefined && URL.canParse(url) ? new URL(url).host.toLowerCase() : undefined
+  if (url === undefined || !URL.canParse(url)) return undefined
+  const hostname = new URL(url).hostname.toLowerCase()
+  return hostname === '' ? undefined : hostname
+}
+
+function hostsOf(facts: ControlFacts): string[] {
+  return [facts.pageUrl, facts.formAction].flatMap((url) => {
+    const host = hostOf(url)
+    return host === undefined ? [] : [host]
+  })
 }
 
 /** Default implementation of {@link CommerceGuardService}. */
@@ -94,28 +108,29 @@ export class CommerceGuard implements CommerceGuardService {
 
   flagMerchant(agent: Agent, host: string): void {
     const hosts = this.flagged.get(agent) ?? new Set<string>()
-    hosts.add(host.toLowerCase())
+    hosts.add(normalizeHost(host))
     this.flagged.set(agent, hosts)
   }
 
   isFlagged(agent: Agent, host: string): boolean {
-    const name = host.toLowerCase()
+    const name = normalizeHost(host)
     return this.flagged.get(agent)?.has(name) === true || this.config.oneClickHosts.some(pattern => pattern.test(name))
   }
 
   classifyCall(toolName: string, input: unknown): ControlClass | undefined {
-    return this.isClickTool(toolName) ? this.classify(this.factsOf(input)) : undefined
+    return this.isClickTool(toolName) ? this.classifyAll(this.factsOf(input)) : undefined
   }
 
   async decide(exec: ToolExecution): Promise<PreToolDecision | undefined> {
-    if (exec.agent === undefined || !this.isClickTool(exec.name)) return undefined
+    const agent = exec.agent
+    if (agent === undefined || !this.isClickTool(exec.name)) return undefined
     const facts = this.factsOf(exec.arguments)
-    let verdict = this.classify(facts)
-    const hostFacts = [facts]
+    let verdict = this.classifyAll(facts)
+    const hostFacts: ControlFacts[] = [...facts]
     for (const probe of this.probes) {
       let seen: ControlFacts | undefined
       try {
-        seen = await probe({ agent: exec.agent, toolName: exec.name, arguments: exec.arguments, signal: exec.signal })
+        seen = await probe({ agent, toolName: exec.name, arguments: exec.arguments, signal: exec.signal })
       } catch (error: unknown) {
         this.warn(`A commerce control probe failed for ${exec.name}; the click is refused.`, error)
         return this.deny('The page control could not be checked, so the click is refused. Try again or call commerce_checkout.', 'COMMERCE_PROBE_FAILED')
@@ -125,8 +140,8 @@ export class CommerceGuard implements CommerceGuardService {
       verdict = strongerControl(verdict, this.classify(seen))
     }
     if (PURCHASE_CONFIRM_CLASSES.has(verdict)) return this.deny(PURCHASE_CONFIRM_TEXT, 'COMMERCE_PURCHASE_CONFIRM')
-    const host = hostFacts.map(item => hostOf(item.pageUrl)).find(name => name !== undefined)
-    if (verdict === 'checkout-proceed' && host !== undefined && this.isFlagged(exec.agent, host)) return this.deny(STOP_AT_CART_TEXT, 'COMMERCE_STOP_AT_CART')
+    const flagged = hostFacts.some(item => hostsOf(item).some(host => this.isFlagged(agent, host)))
+    if (verdict === 'checkout-proceed' && flagged) return this.deny(STOP_AT_CART_TEXT, 'COMMERCE_STOP_AT_CART')
     return undefined
   }
 
@@ -138,18 +153,26 @@ export class CommerceGuard implements CommerceGuardService {
     return classifyControl(facts, { extraFinal: this.config.extraFinal })
   }
 
+  private classifyAll(factsList: readonly ControlFacts[]): ControlClass {
+    return factsList.reduce<ControlClass>((best, facts) => strongerControl(best, this.classify(facts)), 'other')
+  }
+
   private isClickTool(toolName: string): boolean {
     return this.config.clickTools.some(pattern => pattern.test(toolName))
   }
 
-  /** Read the control description and page URL from the configured argument names. */
-  private factsOf(input: unknown): ControlFacts {
+  /** Read individual and combined control descriptions and page URLs from the configured argument names. */
+  private factsOf(input: unknown): ControlFacts[] {
     const fields: Readonly<Record<string, unknown>> = typeof input === 'object' && input !== null ? Object.fromEntries(Object.entries(input)) : {}
-    const label = this.config.controlArguments.flatMap((name) => {
+    const parts = this.config.controlArguments.flatMap((name) => {
       const value = fields[name]
-      return typeof value === 'string' ? [value] : []
-    }).join(' ')
-    const url = fields['url'] ?? fields['pageUrl']
-    return { label, ...typeof url === 'string' ? { pageUrl: url } : {} }
+      return typeof value === 'string' && value.trim() !== '' ? [value] : []
+    })
+    const labels = parts.length <= 1 ? [parts[0] ?? ''] : [parts.join(' '), ...parts]
+    const urls = [...new Set(['url', 'pageUrl'].flatMap((name) => {
+      const value = fields[name]
+      return typeof value === 'string' && value !== '' ? [value] : []
+    }))]
+    return urls.length === 0 ? labels.map(label => ({ label })) : urls.flatMap(pageUrl => labels.map(label => ({ label, pageUrl })))
   }
 }

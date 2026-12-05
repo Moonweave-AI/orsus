@@ -1,0 +1,20 @@
+{
+  "tick": {
+    "type": "heartbeat/tick",
+    "data": {
+      "tick": "ada:1794130200000",
+      "at": 1794130200000,
+      "outcome": "nothing-to-report",
+      "reason": "model-acknowledged",
+      "agenda": {
+        "check": 1,
+        "prepare": 0,
+        "maintain": 0,
+        "learn": 0,
+        "reflect": 0
+      }
+    },
+    "ignorable": true
+  },
+  "finalResponse": "nothing-to-report"
+}
