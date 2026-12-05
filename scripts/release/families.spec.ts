@@ -75,6 +75,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-client-ui-cot-translation',
       '@moonweaveai/dsh-experimental-client-ui-customize',
       '@moonweaveai/dsh-experimental-client-ui-docs',
+      '@moonweaveai/dsh-experimental-client-ui-environment-view',
       '@moonweaveai/dsh-experimental-client-ui-files',
       '@moonweaveai/dsh-experimental-client-ui-goals-dashboards',
       '@moonweaveai/dsh-experimental-client-ui-home-inbox',
