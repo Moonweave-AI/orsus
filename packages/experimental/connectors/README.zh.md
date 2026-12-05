@@ -83,7 +83,7 @@ IMAP、SMTP 和 CalDAV 协议位于带类型的 `ImapCaldavTransports` 接口之
 | `connector_propose_event` | 无 | 保留事件提案但不创建。 |
 | `connector_send` | `external-send`，展示确切内容 | 发送已存储的草稿。 |
 | `connector_create_event` | `external-send`，展示确切内容 | 创建提案对应的事件并邀请其参与者。 |
-| `connector_respond_event` | `external-send`，展示确切内容 | 接受、拒绝或暂时接受邀请。 |
+| `connector_respond_event` | `calendar-accept`，展示确切内容 | 接受、拒绝或暂时接受邀请。 |
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -151,7 +151,6 @@ IMAP、SMTP 和 CalDAV 协议位于带类型的 `ImapCaldavTransports` 接口之
 - **使用预先签发的凭据** — OAuth 访问令牌从 `ctx.credentials` 读取；此包不运行 OAuth 流程，也不刷新令牌。
 - **公共推送端点属于部署工作** — Gmail 和 Graph 推送需要通往监听器的公共 HTTPS 路由，Gmail 还需要 Pub/Sub 主题和订阅。
 - **仅纯文本草稿** — 草稿只携带文本；不读取也不发送附件。
-- **回复邀请使用 `external-send`** — 自主性矩阵没有单独的日历回复类别。
 
 <a id="dev-note"></a>
 ### 开发备注

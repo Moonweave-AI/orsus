@@ -39,6 +39,7 @@ kind: "package-reference"
 |---|---|---|
 | `operators` | `[]` | 接收 Host 全局警报的明确获授权人类候选主体。 |
 | `alertRetrySeconds` | `60` | 重试待处理警报的间隔秒数，必须是正整数。 |
+| `holdReasonMaxChars` | `500` | 1 到 2000 的整数：被挂起环境的保持标记所存原因的最大字符数。原因先由审计流存储，其中的凭据值和 Host 路径已被遮蔽。 |
 | `externalSendTools` | `[]` | 计为外部发送的工具名称。 |
 | `tokenEnv` | `DSH_WATCHDOG_TOKEN` | 存放凭据的大写 `DSH_WATCHDOG_` 环境变量。Harness 子进程会从继承的环境中移除它。 |
 | `tokenExpiresAtEnv` | `DSH_WATCHDOG_TOKEN_EXPIRES_AT` | 存放凭据到期时间的 Host 环境变量。 |

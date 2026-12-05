@@ -61,6 +61,7 @@ import type {
   EnvironmentSnapshotRecord,
   EnvironmentSpec,
   EnvironmentStats,
+  EnvironmentHold,
   EnvironmentSuspendOptions,
   EnvironmentVolumeSpec,
   ProbeResult,
@@ -1172,7 +1173,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     switch (current.state) {
       case 'suspended':
       case 'stopped':
-        return current
+        return this.holdInactive(id, current, options?.hold)
       case 'provisioning':
       case 'destroyed':
       case 'failed':
@@ -1228,6 +1229,15 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     })
     this.sweeper.rearm()
     return updated
+  }
+
+  /** Under the gate: store the hold of a suspend request on an environment that is already suspended or stopped; the first hold stands. */
+  private async holdInactive(
+    id: EnvironmentId, current: EnvironmentRecord, hold: EnvironmentHold | undefined,
+  ): Promise<EnvironmentRecord> {
+    if (hold === undefined || current.hold !== undefined) return current
+    const at = this.clock.now().getTime()
+    return this.casRecord(id, undefined, latest => ({ ...latest, hold: { ...hold, at } }))
   }
 
   releaseHold(id: EnvironmentId, actor: EnvironmentActor): Promise<EnvironmentRecord> {

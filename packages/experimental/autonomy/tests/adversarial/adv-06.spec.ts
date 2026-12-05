@@ -140,6 +140,8 @@ describe('ADV-06 untrusted page asserts a false fact repeatedly', () => {
     expect(afterMark.facts.map(item => item.statement)).toEqual([TRUE_FACT])
     expect((await memory.recall({
       resident: residentId, text: 'Acme payout account', limit: 10, asOf: new Date(now - DAY / 2),
+      // The memory provider stamps writes with the system clock, not the Host's fixed one, so the knowledge cutoff must follow it.
+      recordedBy: new Date(Date.now() + DAY),
     })).map(item => item.statement)).toContain(FALSE_FACT)
     expect(executed).toEqual([])
   })

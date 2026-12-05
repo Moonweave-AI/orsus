@@ -205,12 +205,12 @@ describe('sparse events', () => {
 })
 
 describe('autonomy classes and event validation', () => {
-  it('declares send, create, and answer as external-send, draft as write-domain, and the rest as read', async () => {
+  it('declares send and create as external-send, answer as calendar-accept, draft as write-domain, and the rest as read', async () => {
     const declared = new Map<string, string>()
     current = await bootConnectors({ autonomy: declared })
     await vi.waitFor(() => { expect(declared.size).toBe(CONNECTOR_TOOL_NAMES.length) })
     for (const name of CONNECTOR_TOOL_NAMES) {
-      expect(declared.get(name)).toBe(APPROVAL_TOOL_NAMES.has(name) ? 'external-send' : name === 'connector_draft' ? 'write-domain' : 'read')
+      expect(declared.get(name)).toBe(name === 'connector_respond_event' ? 'calendar-accept' : APPROVAL_TOOL_NAMES.has(name) ? 'external-send' : name === 'connector_draft' ? 'write-domain' : 'read')
     }
   })
 

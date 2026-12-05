@@ -118,6 +118,26 @@ describe('suspendEnvironment', () => {
     const [requested] = ctx.humanInbox.auditStream!.read({ kind: 'environment-control' })
     expect(requested?.summary).toBe('watchdog asked to suspend the environment (environment-cpu-runaway)')
     expect(String(requested?.detail['reason'])).toMatch(/^wrote \[redacted-path\] x+$/u)
+    const stored = String(requested?.detail['reason'])
+    expect(suspend.mock.calls[0]?.[1]?.hold?.reason).toBe(stored.slice(0, 500))
+    expect(stored.length).toBeGreaterThan(500)
+  })
+
+  it('stores a hold reason without a credential value or Host path and within the configured limit', async () => {
+    const { service, suspend } = await boot([running()])
+    const secret = 'sk-' + 'a1B2'.repeat(10)
+    await service.suspendEnvironment({ ...request, reason: `token ${secret} in /Users/someone/project` })
+    const reason = suspend.mock.calls[0]?.[1]?.hold?.reason ?? ''
+    expect(reason).not.toContain(secret)
+    expect(reason).not.toContain('/Users/someone')
+    expect(reason).toContain('[redacted-path]')
+  })
+
+  it('does not report enforcement when the suspension stored no hold', async () => {
+    const { ctx, service } = await boot([running()], { dropHold: true })
+    await expect(service.suspendEnvironment(request)).resolves.toEqual({ recorded: true, enforced: false })
+    const phases = ctx.humanInbox.auditStream!.read({ kind: 'environment-control' }).map(record => record.detail['phase'])
+    expect(phases).toEqual(['requested', 'failed'])
   })
 
   it('stores a denial for a credential-shaped host name with the value redacted and the decision kept', async () => {

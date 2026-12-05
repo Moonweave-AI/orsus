@@ -77,13 +77,13 @@ const cited = await ctx.scholar.citations({ paperId: 'ARXIV:1706.03762', directi
     serverName: scholar
     transport: stdio
     command: node
-    args: ['/workspace/scholar-mcp-server.js']
+    args: ['/workspace/scholar-mcp-server.mjs']
     env:
       DSH_SCHOLAR_MCP_CONFIG: '{"contact":"researcher@example.org"}'
     placement: environment
 ```
 
-Mount `@moonweaveai/dsh-experimental-mcp-environment` so the entry can run inside the environment bound to an Agent. The server reads its configuration from `DSH_SCHOLAR_MCP_CONFIG`, a JSON object checked by the same `Config`. The `mcp-client` entry treats `env` values as secrets. The bundle is `lib/mcp-server.js`, built by `pnpm run build:artifacts`; environment images do not ship it yet, so until they do, copy that file into the workspace volume at the path in `args`.
+Mount `@moonweaveai/dsh-experimental-mcp-environment` so the entry can run inside the environment bound to an Agent. The server reads its configuration from `DSH_SCHOLAR_MCP_CONFIG`, a JSON object checked by the same `Config`. The `mcp-client` entry treats `env` values as secrets. The bundle is `lib/mcp-server.js`, built by `pnpm run build:artifacts`; once the repinned `env-core` image ships it, it is at `/opt/cantilune/scholar-mcp-server.mjs`, so point `args` there; for an older image, copy that file into the workspace volume as `scholar-mcp-server.mjs` at the path in `args`.
 
 ### Connecting a Zotero library
 

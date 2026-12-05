@@ -443,11 +443,18 @@ export function registerConnectorTools(
   })
   ctx.inject(['autonomy'], (scope) => {
     for (const tool of tools) {
-      const actionClass = APPROVAL_TOOL_NAMES.has(tool.name) ? 'external-send' : tool.name === 'connector_draft' ? 'write-domain' : 'read'
+      const actionClass = declaredClass(tool.name)
       scope.effect(() => scope.autonomy.declare(tool.name, actionClass), `connectors.declare(${tool.name})`)
     }
   })
   return tools
+}
+
+/** The autonomy action class a connector tool declares; an invitation answer is `calendar-accept`. */
+function declaredClass(name: string): Parameters<Context['autonomy']['declare']>[1] {
+  if (name === 'connector_respond_event') return 'calendar-accept'
+  if (APPROVAL_TOOL_NAMES.has(name)) return 'external-send'
+  return name === 'connector_draft' ? 'write-domain' : 'read'
 }
 
 async function gateView(

@@ -4020,6 +4020,8 @@ export interface Config {
   operators?: string[] | undefined
   /** Seconds between retries of alerts that Human Inbox has not yet confirmed. */
   alertRetrySeconds?: number | undefined
+  /** Longest hold reason, in characters, stored on an environment the watchdog suspends; applied after redaction. */
+  holdReasonMaxChars: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-watchdog -->

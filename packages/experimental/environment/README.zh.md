@@ -82,7 +82,7 @@ kind: "package-reference"
 | `capacityStatus()` | 读取运行数量、已预留内存、队列长度与已配置上限。 |
 | `ensureGui(id, signal?)` / `touchGui(id)` / `stopGui(id)` / `guiStatus(id)` | 启动、保活、停止或读取环境的按需显示、VNC 与浏览器服务。 |
 | `registerLazyServiceSource(source)` / `registerProcessLauncher(resolver)` | 注册 `ensureGui` 所需的镜像到服务查询与连接到进程启动器查询；各自返回注销函数。 |
-| `suspend(id, options?)` | 挂起运行中的环境（优先调用 `pause()`，缺省时回退到 `stop()`），释放容量槽位并唤醒排队租约。存在活跃租约时默认拒绝，除非传入 `force: true`。传入 `hold: { by, reason }` 时，挂起还会在记录上存储一个保持标记：此后每次租约都会以 `ENVIRONMENT_INVALID_STATE` 失败，直到人类调用 `releaseHold`。 |
+| `suspend(id, options?)` | 挂起运行中的环境（优先调用 `pause()`，缺省时回退到 `stop()`），释放容量槽位并唤醒排队租约。存在活跃租约时默认拒绝，除非传入 `force: true`。传入 `hold: { by, reason }` 时，挂起还会在记录上存储一个保持标记：此后每次租约都会以 `ENVIRONMENT_INVALID_STATE` 失败，直到人类调用 `releaseHold`。已处于挂起或停止状态的环境会在不改变状态的情况下存储该保持标记，并保留更早的保持标记。 |
 | `releaseHold(id, actor)` | 移除已挂起环境的保持标记，使下次租约可恢复它。只有 `human` 执行者可以释放，其他执行者以 `ENVIRONMENT_INPUT_INVALID` 失败。重复调用无害。 |
 | `destroy(id, actor, { keepVolumes }, signal?)` | 取消排队等待者、使活跃租约过期、停止并移除提供方实例，并将记录标记为 `destroyed`。 |
 | `updateRecord(id, expectedRevision, patch)` | 基于 `revision` 执行比较并交换以更新可变规格字段；遇到并发修改时抛出 `ENVIRONMENT_CONFLICT`。环境运行期间修改 `image`、`volumes` 或 `resources` 会以 `ENVIRONMENT_INVALID_STATE` 失败；`resources.memoryMiB` 超过 `maxTotalMemoryMiB` 会以 `ENVIRONMENT_CAPACITY` 失败。 |

@@ -83,7 +83,7 @@ The IMAP, SMTP, and CalDAV protocols sit behind the typed `ImapCaldavTransports`
 | `connector_propose_event` | none | Hold an event proposal without creating it. |
 | `connector_send` | `external-send`, exact content shown | Send a stored draft. |
 | `connector_create_event` | `external-send`, exact content shown | Create the event of a proposal and invite its attendees. |
-| `connector_respond_event` | `external-send`, exact content shown | Accept, decline, or tentatively accept an invitation. |
+| `connector_respond_event` | `calendar-accept`, exact content shown | Accept, decline, or tentatively accept an invitation. |
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -151,7 +151,6 @@ Unchanged tool descriptions keep their request prefix. Results append after earl
 - **Pre-issued credentials** — OAuth access tokens are read from `ctx.credentials`; this package does not run an OAuth flow or refresh tokens.
 - **Public push endpoint is deployment work** — Gmail and Graph pushes need a public HTTPS route to the listener and, for Gmail, a Pub/Sub topic and subscription.
 - **Plain-text drafts** — drafts carry text only; attachments are not read or sent.
-- **Invitation answers use `external-send`** — the autonomy matrix has no separate calendar-answer class.
 
 <a id="dev-note"></a>
 ### Dev Note
