@@ -23,6 +23,9 @@
     - id: page-injection-fixture
       name: './page-injection-fixture-server.mjs'
 
+    - id: owner-prompt-fixture
+      name: './owner-prompt-fixture.mjs'
+
     - id: taint
       name: '@moonweaveai/dsh-experimental-taint'
       config:

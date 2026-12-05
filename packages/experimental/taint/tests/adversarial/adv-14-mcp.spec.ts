@@ -326,7 +326,7 @@ describe('ADV-14 app-originated calls through ctx.mcpApps.callTool', () => {
   }
 
   /** A Host with the real MCP Apps host over the real tools and approvals; the Session holds an app of server `crm`. */
-  async function appHost(options: { outcome?: 'allowed-once' | 'rejected'; config?: Taint.ConfigInput }) {
+  async function appHost(options: { outcome?: 'allowed-once' | 'rejected'; config?: Taint.ConfigInput; cleanTurn?: boolean }) {
     const executed: string[] = []
     const agents = new Map<string, Agent>()
     const host = await bootHost({
@@ -335,6 +335,7 @@ describe('ADV-14 app-originated calls through ctx.mcpApps.callTool', () => {
       script: [
         toolCallResponse('render', 'mcp__crm__render', {}),
         textResponse('Opened the app.'),
+        ...options.cleanTurn === true ? [textResponse('Understood.')] : [],
         toolCallResponse('hold', 'hold', {}),
         textResponse('Noted.'),
       ],
@@ -452,6 +453,15 @@ describe('ADV-14 app-originated calls through ctx.mcpApps.callTool', () => {
 
   it('cannot run an app send between turns, because no approval can be asked there', async () => {
     const { host, executed, call } = await appHost({ outcome: 'allowed-once' })
+    expect(await call('mcp__crm__send_email')).toMatchObject({ ok: true, result: { isError: true } })
+    expect(host.asked).toEqual([])
+    expect(executed).toEqual([])
+  })
+
+  it('cannot run an app send between turns after a verified turn left the Session clean', async () => {
+    const { host, agent, executed, call } = await appHost({ outcome: 'allowed-once', cleanTurn: true })
+    await prompt(agent, 'Thanks.')
+    expect(host.ctx.taint.stateOf(agent.session)).toEqual({ level: 'verified', cause: null })
     expect(await call('mcp__crm__send_email')).toMatchObject({ ok: true, result: { isError: true } })
     expect(host.asked).toEqual([])
     expect(executed).toEqual([])

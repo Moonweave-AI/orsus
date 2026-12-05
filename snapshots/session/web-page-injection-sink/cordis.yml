@@ -1,10 +1,13 @@
-# Web-fetch composition for the web-page-injection-sink snapshot scenario, with the taint plugin refusing
-# external sends once the fetched page has tainted the turn. The base bundle
+# Web-fetch composition for the web-page-injection-sink snapshot scenario, with an owner-verified prompt and the taint plugin
+# refusing external sends once the fetched page has lowered the Session. The base bundle
 # supplies the web seam and public HTTP provider; this overlay inserts a
 # deterministic provider and exposes only fetch.
 - insert:
     - id: page-injection-fixture
       name: './page-injection-fixture-server.mjs'
+
+    - id: owner-prompt-fixture
+      name: './owner-prompt-fixture.mjs'
 
     - id: taint
       name: '@moonweaveai/dsh-experimental-taint'
