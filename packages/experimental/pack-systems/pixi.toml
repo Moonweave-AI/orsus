@@ -1,0 +1,17 @@
+# Toolchain of the systems pack. Run `pixi lock` after adding dependencies and commit pixi.lock; the lock is
+# resolved over the shared /cache volume. System CLIs (OpenTofu/Terraform, kubectl, kind, Helm,
+# OpenTelemetry Collector, Grafana) live in image/Dockerfile.
+[workspace]
+name = "pack-systems"
+channels = ["conda-forge"]
+platforms = ["linux-64", "linux-aarch64"]
+
+[dependencies]
+python = ">=3.12,<3.13"
+pyyaml = ">=6.0,<7"
+jsonschema = ">=4.23,<5"
+pytest = ">=8.3,<9"
+requests = ">=2.32,<3"
+opentelemetry-api = ">=1.29,<2"
+opentelemetry-sdk = ">=1.29,<2"
+prometheus_client = ">=0.21,<1"

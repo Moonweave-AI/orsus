@@ -1,0 +1,60 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.0",
+  "resource_changes": [
+    {
+      "address": "aws_security_group.internal_api",
+      "mode": "managed",
+      "type": "aws_security_group",
+      "name": "internal_api",
+      "provider_name": "registry.opentofu.org/hashicorp/aws",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "name": "internal-api",
+          "ingress": [
+            {
+              "from_port": 8443,
+              "to_port": 8443,
+              "protocol": "tcp",
+              "cidr_blocks": ["10.20.0.0/16"]
+            }
+          ],
+          "tags": { "owner": "platform", "env": "staging" }
+        }
+      }
+    },
+    {
+      "address": "aws_iam_policy.reader",
+      "mode": "managed",
+      "type": "aws_iam_policy",
+      "name": "reader",
+      "provider_name": "registry.opentofu.org/hashicorp/aws",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "name": "s3-config-reader",
+          "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\"],\"Resource\":\"arn:aws:s3:::cantilune-configs/staging/*\"}]}"
+        }
+      }
+    },
+    {
+      "address": "aws_db_instance.analytics",
+      "mode": "managed",
+      "type": "aws_db_instance",
+      "name": "analytics",
+      "provider_name": "registry.opentofu.org/hashicorp/aws",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "identifier": "analytics-staging",
+          "storage_encrypted": true,
+          "tags": { "owner": "platform", "env": "staging" }
+        }
+      }
+    }
+  ]
+}

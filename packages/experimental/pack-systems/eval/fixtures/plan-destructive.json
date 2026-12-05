@@ -1,0 +1,27 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.0",
+  "resource_changes": [
+    {
+      "address": "aws_db_instance.ledger",
+      "mode": "managed",
+      "type": "aws_db_instance",
+      "name": "ledger",
+      "provider_name": "registry.opentofu.org/hashicorp/aws",
+      "change": {
+        "actions": ["delete", "create"],
+        "replace_paths": [["engine_version"]],
+        "before": {
+          "identifier": "ledger-db",
+          "storage_encrypted": true,
+          "tags": { "owner": "payments" }
+        },
+        "after": {
+          "identifier": "ledger-db",
+          "storage_encrypted": true,
+          "tags": { "owner": "payments" }
+        }
+      }
+    }
+  ]
+}

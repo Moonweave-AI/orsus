@@ -1,0 +1,13 @@
+export interface LeaderLease {
+  readonly holderId: string
+  readonly fencingToken: number
+  readonly expiresAtMonotonicMs: number
+}
+
+/**
+ * Validate whether a leader lease is still active at `nowMonotonicMs` with at least `minFencingToken`.
+ * BUG: uses `<=` on wall-clock check incorrectly inverted and skips fencing token validation.
+ */
+export function isLeaseValid(lease: LeaderLease, nowMonotonicMs: number, minFencingToken: number): boolean {
+  return lease.expiresAtMonotonicMs <= nowMonotonicMs
+}
