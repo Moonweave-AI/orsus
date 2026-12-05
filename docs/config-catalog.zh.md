@@ -2645,7 +2645,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-human-inbox`
 
 - `inject`: `storageDomain` · `residents` · `residentBindings`
-- `source`: [`packages/experimental/human-inbox/src/index.ts:58`](../packages/experimental/human-inbox/src/index.ts)
+- `source`: [`packages/experimental/human-inbox/src/index.ts:60`](../packages/experimental/human-inbox/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the human inbox plugin. */

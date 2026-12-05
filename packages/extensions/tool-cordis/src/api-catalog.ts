@@ -3775,7 +3775,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'answerQuestion( id: InboxItemId, answer: AskUserQuestionAnswer, actor: MemberRef, bridge: (call: { readonly sessionId: SessionId; readonly callId: ToolCallId }, answer: AskUserQuestionAnswer) => boolean, authorize?: () => boolean, ): Promise<HumanInboxItem>',
-        description: 'Answer an open `question` item through the Host\'s bridge to `userQuestions.answer`, then settle it as `done`. The bridge accepts only a question the Session continued after its wait ended; an answer for a live wait is given by the Session\'s own answer UI, and the mirror settles the item when that wait ends.',
+        description: 'Answer an open `question` item through the Host\'s bridge to `userQuestions.answer`, then settle it as `done`. The bridge accepts only a question the Session continued after its wait ended; an answer for a live wait is given by the Session\'s own answer UI, and the mirror settles the item when that wait ends. A question that the provider bound to an in-process continuation (an MCP task\'s mid-task input) delivers the answer there and ignores `bridge`.',
         parameters: [{ name: 'id', description: 'the question item.' }, { name: 'answer', description: 'one answer per question of the item.' }, { name: 'actor', description: 'human recipient.' }, { name: 'bridge', description: 'delivers the answer to the asking Session; returns false when no continued question matches.' }, { name: 'authorize', description: 'current recipient authority check at transaction admission.' }],
         returns: 'the answered item.',
         throws: ['InboxDecisionInvalid when the item is not an open question.', 'InboxItemInvalid when the answer does not name each question of the item exactly once.', 'InboxQuestionClosed when the bridge reports no continued question.'],
@@ -17513,11 +17513,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'McpTaskInputRequest',
-    declaration: 'export interface McpTaskInputRequest {\n    readonly serverName: string;\n    readonly rawName: string;\n    readonly taskId: string;\n    readonly jobId?: JobId;\n    readonly inputKey: string;\n    readonly questions: readonly AskUserQuestionItem[];\n    readonly message: string;\n    readonly agent?: Agent;\n    readonly signal: AbortSignal;\n    readonly continueWith: (response: McpTaskInputResponse) => boolean;\n}',
+    declaration: 'export interface McpTaskInputRequest {\n    readonly serverName: string;\n    readonly rawName: string;\n    readonly taskId: string;\n    readonly jobId?: JobId;\n    readonly inputKey: string;\n    readonly expiresAt: number;\n    readonly questions: readonly AskUserQuestionItem[];\n    readonly message: string;\n    readonly agent?: Agent;\n    readonly signal: AbortSignal;\n    readonly continueWith: (response: McpTaskInputResponse) => boolean;\n}',
   },
   {
     name: 'McpTaskInputResponse',
-    declaration: 'export type McpTaskInputResponse = {\n    readonly kind: \'answered\';\n    readonly answer: AskUserQuestionAnswer;\n} | {\n    readonly kind: \'declined\';\n} | {\n    readonly kind: \'cancelled\';\n};',
+    declaration: 'export type McpTaskInputResponse = {\n    readonly kind: \'answered\';\n    readonly answer: AskUserQuestionAnswer;\n} | {\n    readonly kind: \'declined\';\n    readonly reason?: string;\n} | {\n    readonly kind: \'cancelled\';\n};',
   },
   {
     name: 'McpTestView',

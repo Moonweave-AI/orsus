@@ -318,7 +318,8 @@ decide( id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: strin
 /**
  * Answer an open `question` item through the Host's bridge to `userQuestions.answer`, then settle it as `done`.
  * The bridge accepts only a question the Session continued after its wait ended; an answer for a live wait is given
- * by the Session's own answer UI, and the mirror settles the item when that wait ends.
+ * by the Session's own answer UI, and the mirror settles the item when that wait ends. A question that the provider bound to an
+ * in-process continuation (an MCP task's mid-task input) delivers the answer there and ignores `bridge`.
  * @param id - the question item.
  * @param answer - one answer per question of the item.
  * @param actor - human recipient.
