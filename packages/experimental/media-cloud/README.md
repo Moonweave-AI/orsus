@@ -93,7 +93,7 @@ Recorded exchanges replace provider HTTP responses. The built Loader smoke boots
 
 **Batches.** OpenAI returns up to 10 images per request and Imagen up to 4; larger counts become several requests. Gemini and BFL make one request per image.
 
-**BFL jobs.** After submission, `pollTimeoutMs` bounds polling, retries, and retrieval of the result record. Poll and result-record requests stay on the configured origin, with official BFL API origins also eligible when using an official direct endpoint. Signed image downloads use HTTPS on the standard port and the route’s delivery hostnames (`delivery[-region].bfl.ai` or `fal.media` and its subdomains). The download carries no API key.
+**BFL jobs.** After submission, `pollTimeoutMs` bounds polling, retries, and retrieval of the result record. Poll and result-record requests stay on the configured origin, with official BFL API origins also eligible when using an official direct endpoint. Signed image downloads use HTTPS on the standard port and the route’s delivery hostnames (`delivery.bfl.ai`, `delivery.<region>.bfl.ai`, or `delivery-<region>.bfl.ai` for direct BFL, or `fal.media` and its subdomains for fal). The download carries no API key.
 
 **Prices.** Prices in the catalogs are estimates of the providers' list prices. Billing is per unit as the media service defines it; set `priceMicros` when the real price differs, for example for another `imageQuality`.
 
