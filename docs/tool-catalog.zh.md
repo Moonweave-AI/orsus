@@ -8239,7 +8239,7 @@ Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/ex
 
 ### `look`
 
-查看你制作的或需要看的东西的图像，并以可供检查的图像形式收到它。target 可以是：工作区文件路径（png、jpg、webp、gif、svg、html 或 pdf；pdf 显示第 1 页）、形如 path.pdf#page=N 的 PDF 页面、http 或 https URL（在你的环境浏览器中打开）、指向 render 工具结果的 render:<name>（它报告的文件名词干，可加 #page=N），或指向 cua 工具所列桌面窗口的 window:<appHandle>#<windowId>。size 限定最长边的像素数；crop 保留一个区域（x、y、width、height，单位为全尺寸图像的像素），便于你以完整分辨率检查细小之处。每次结果都会给出全尺寸的宽高。工作区之外的路径会被拒绝。
+查看你制作的或需要看的东西的图像，并以可供检查的图像形式收到它。target 可以是：工作区文件路径（png、jpg、webp、gif、svg、html 或 pdf；pdf 显示第 1 页）、形如 path.pdf#page=N 的 PDF 页面、http 或 https URL（在你的环境浏览器中打开）、指向 render 工具结果的 render:<name>（它报告的文件名，可加 #page=N），或指向 cua 工具所列桌面窗口的 window:<appHandle>#<windowId>。size 限定最长边的像素数；crop 保留一个区域（x、y、width、height，单位为全尺寸图像的像素），便于你以完整分辨率检查细小之处。每次结果都会给出全尺寸的宽高。工作区之外的路径会被拒绝。
 
 ```json
 {
