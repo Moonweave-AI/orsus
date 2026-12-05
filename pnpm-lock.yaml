@@ -13334,6 +13334,12 @@ importers:
       '@moonweaveai/dsh-api-session-controller':
         specifier: workspace:*
         version: link:../../api/session-controller
+      '@moonweaveai/dsh-compaction':
+        specifier: workspace:*
+        version: link:../../compaction/compaction
+      '@moonweaveai/dsh-compaction-basic':
+        specifier: workspace:*
+        version: link:../../compaction/compaction-basic
       '@moonweaveai/dsh-experimental-agent-bus':
         specifier: workspace:*
         version: link:../agent-bus
@@ -13382,6 +13388,9 @@ importers:
       '@moonweaveai/dsh-session-projection':
         specifier: workspace:*
         version: link:../../session/session-projection
+      '@moonweaveai/dsh-session-query':
+        specifier: workspace:*
+        version: link:../../session-query/session-query
       '@moonweaveai/dsh-skill':
         specifier: workspace:*
         version: link:../../skill/skill
@@ -13397,6 +13406,9 @@ importers:
       '@moonweaveai/dsh-subprocess-local':
         specifier: workspace:*
         version: link:../../subprocess/subprocess-local
+      '@moonweaveai/dsh-token-meter':
+        specifier: workspace:*
+        version: link:../../llm/token-meter
       '@moonweaveai/dsh-tool-fs':
         specifier: workspace:*
         version: link:../../fs/tool-fs
@@ -13406,6 +13418,9 @@ importers:
       '@moonweaveai/dsh-tool-lsp':
         specifier: workspace:*
         version: link:../../lsp/tool-lsp
+      '@moonweaveai/dsh-tool-recall':
+        specifier: workspace:*
+        version: link:../../compaction/tool-recall
       '@moonweaveai/dsh-tool-skill':
         specifier: workspace:*
         version: link:../../skill/tool-skill
