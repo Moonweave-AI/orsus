@@ -936,6 +936,25 @@ it('refuses the answer of an MCP task input item whose task no longer waits', as
   await vi.waitFor(() => { expect(ctx.humanInbox.get(id)?.state).toBe('expired') })
 })
 
+it('refuses an overdue MCP task input answer before the expiry sweep', async () => {
+  const { ctx, clock } = await boot({ expirySweepSeconds: 60 })
+  organization(ctx, { alice: 'owner' })
+  const agent = await ctx.agentLoop.create(SessionId('mcp-asker-overdue'), { provider: 'mock', model: 'mock' })
+  const { claim, responses } = await requestTaskInput(ctx, agent, { expiresAt: clock.now().getTime() + 20_000 })
+  expect(claim.kind).toBe('queued')
+  const [item] = ctx.humanInbox.list('alice', 'questions', { limit: 5 }).items
+  const id = item!.id
+  await clock.advance(20_001)
+  expect(ctx.humanInbox.get(id)?.state).toBe('open')
+  const bridge = vi.fn(() => true)
+  await expect(ctx.humanInbox.answerQuestion(id, answerOf, alice, bridge))
+    .rejects.toMatchObject({ code: 'item-not-open', state: 'expired' })
+  expect(responses).toEqual([])
+  expect(bridge).not.toHaveBeenCalled()
+  expect(ctx.humanInbox.get(id)?.state).toBe('open')
+  expect(ctx.humanInbox.audit(id).map(entry => entry.action)).toEqual(['posted'])
+})
+
 it('declines an MCP task input request whose inbox item expires before an answer', async () => {
   const { ctx, clock } = await boot()
   organization(ctx, { alice: 'owner' })

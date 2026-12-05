@@ -504,6 +504,8 @@ export class HumanInboxProvider implements HumanInboxService {
       const continuation = this.questionContinuations.get(id)
       if (current.kind !== 'question' || payload === undefined) throw new InboxDecisionInvalid(id, 'done')
       if (current.state !== 'open') throw new InboxItemNotOpen(id, current.state)
+      const now = this.options.clock.now().getTime()
+      if (current.expiresAt !== undefined && current.expiresAt <= now) throw new InboxItemNotOpen(id, 'expired')
       if (call?.callId === undefined && continuation === undefined) {
         // A mirrored question without a tool call asked for an MCP task's input; its task no longer waits.
         throw current.mirrored === true ? new InboxQuestionClosed(id) : new InboxDecisionInvalid(id, 'done')
@@ -519,7 +521,7 @@ export class HumanInboxProvider implements HumanInboxService {
       if (!delivered) throw new InboxQuestionClosed(id)
       const answered = await this.domain.transaction(tx => this.store(
         tx, { ...current, state: 'done', question: { ...payload, answer: structuredClone(answer) } },
-        actor, this.options.clock.now().getTime(), undefined, 'answered'))
+        actor, now, undefined, 'answered'))
       this.notify({ type: 'answered', item: answered })
       return structuredClone(answered)
     })

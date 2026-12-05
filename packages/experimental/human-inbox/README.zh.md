@@ -138,7 +138,7 @@ Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向
 <a id="mcp-task-input"></a>
 ### MCP 任务输入
 
-`@moonweaveai/dsh-mcp-client` 的 `'mcp/task-input'` 瀑布事件上有一个监听器，认领 MCP 任务的无人值守激活提出的中途输入请求（前台轮次由 MCP 客户端通过 `ctx.userQuestions` 询问，从不派发该事件）。请求成为一个未决的 `question` 条目，带 `mirrored: true`、请求中的问题、触发标记 `mcp-task-input:<server>:<taskId>:<inputKey>`，`expiresAt` 取请求的任务截止时间（任务 TTL 或最长时长）。收件人与会话镜像相同：普通会话投给组织唯一所有者，常驻会话投给该常驻的章程人员加兜底与组织审批人，并以该常驻为作者。`answerQuestion` 把人工答案交给等待中的 MCP 任务，由它通过 `tasks/update` 提交并继续，不使用 Host 的桥。条目在应答前过期时，输入以该原因被拒绝；任务先结束时条目过期。没有提问会话、没有收件人、或收件箱拒绝该条目的请求会用 `next()` 委托，MCP 客户端随后以记录日志的 `MCP_TASK_INPUT_DECLINED` 原因拒绝它。本包只为事件类型需要 `@moonweaveai/dsh-mcp-client`，不会加载它。
+`@moonweaveai/dsh-mcp-client` 的 `'mcp/task-input'` 瀑布事件上有一个监听器，认领 MCP 任务的无人值守激活提出的中途输入请求（前台轮次由 MCP 客户端通过 `ctx.userQuestions` 询问，从不派发该事件）。请求成为一个未决的 `question` 条目，带 `mirrored: true`、请求中的问题、触发标记 `mcp-task-input:<server>:<taskId>:<inputKey>`，`expiresAt` 取请求的任务截止时间（任务 TTL 或最长时长）。收件人与会话镜像相同：普通会话投给组织唯一所有者，常驻会话投给该常驻的章程人员加兜底与组织审批人，并以该常驻为作者。`answerQuestion` 把人工答案交给等待中的 MCP 任务，由它通过 `tasks/update` 提交并继续，不使用 Host 的桥。到达截止时间后，即使过期扫描尚未运行，`answerQuestion` 也会以条目过期为由拒绝答案。条目过期时，输入以该原因为由被拒绝；任务先结束时条目过期。没有提问会话、没有收件人、或收件箱拒绝该条目的请求会用 `next()` 委托，MCP 客户端随后以记录日志的 `MCP_TASK_INPUT_DECLINED` 原因拒绝它。本包只为事件类型需要 `@moonweaveai/dsh-mcp-client`，不会加载它。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
