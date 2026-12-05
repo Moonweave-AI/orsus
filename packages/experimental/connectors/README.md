@@ -71,7 +71,7 @@ Every provider plugin accepts `enabled` (default `false`), `instance`, `renewBef
 | `microsoft` | Graph change notifications for mail and calendar. | The validation-token handshake, `clientState` check, subscription renewal, delta links, and a bounded resync on 410. |
 | `imap-caldav` | IMAP IDLE and CalDAV polling with sync tokens. | UID cursors per `UIDVALIDITY`; a changed validity or an invalid sync token runs a bounded resync. IDLE restarts before the server drops it. |
 
-The IMAP, SMTP, and CalDAV protocols sit behind the typed `ImapCaldavTransports` interface, provided as `ctx.imapCaldavTransports`. A provider package implements it; this package ships none.
+The IMAP, SMTP, and CalDAV protocols sit behind the typed `ImapCaldavTransports` interface, provided as `ctx.imapCaldavTransports`. The `@moonweaveai/dsh-experimental-connectors/imap-caldav-provider` subpath ships the pure-JavaScript provider over `imapflow`, `nodemailer`, and `tsdav`; custom deployments may mount a different provider.
 
 ### Tools
 
@@ -147,7 +147,6 @@ Unchanged tool descriptions keep their request prefix. Results append after earl
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **No bundled IMAP, SMTP, or CalDAV client** — `imap-caldav` runs against `ctx.imapCaldavTransports`; a provider package that wraps a maintained client is deferred.
 - **Pre-issued credentials** — OAuth access tokens are read from `ctx.credentials`; this package does not run an OAuth flow or refresh tokens.
 - **Public push endpoint is deployment work** — Gmail and Graph pushes need a public HTTPS route to the listener and, for Gmail, a Pub/Sub topic and subscription.
 - **Plain-text drafts** — drafts carry text only; attachments are not read or sent.
