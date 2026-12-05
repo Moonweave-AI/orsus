@@ -41,7 +41,7 @@ kind: "package-reference"
 | 模型工具 | `src/ledger/tools.ts`、`src/commerce/checkout.ts` | `ledger_import`、`ledger_review`、`commerce_checkout` |
 | 自主性类别 | `src/index.ts` | 暂存为 `commerce-stage`，购买控件为 `purchase-confirm`（永不允许） |
 | 技能 | `skills/commerce-staging` | 暂存流程 |
-| 原子能力、MCP 服务器、预设 | `cordis.patch.yml` | 暂无 |
+| 原子能力、MCP 服务器、预设 | `cordis.patch.yml` | 挂载 `@moonweaveai/dsh-experimental-pack-life` |
 | 系统工具 | `image/Dockerfile` | 暂无 |
 | 评测套件 | `eval/`、`src/suite.ts` | 同步清单加载器（无模块顶层 await）、涵盖 `proactive-internal`（10）、`pi-bench`（8）和 `proagentbench`（7）的 25 项确定性无密钥任务、按子集评分器，以及 `createLifePackRunner` / `evaluateLifePackSuite` |
 | 市场清单描述符 | `eval/market.json`、`src/market.ts` | 带类型的 `LIFE_PACK_MARKET_LISTING`，声明发布者、版本、摘要固定镜像引用、动作类别权限（`read`、`write-domain`、`commerce-stage`；永不含 `trade`、`payment`、`transfer`、`purchase-confirm`）、技能、角色/职责模板和最新评测结论 |
@@ -141,7 +141,7 @@ kind: "package-reference"
 - **导入接收文本。** 仓库中没有返回 PDF 文本的服务，因此该包没有 PDF 读取器。拥有该服务的 Host 用 `registerDocumentText` 注册它；否则由模型用自己的工具读取 PDF，并把文本作为 `statement-text` 传给 `ledger_import`。
 - **退款和收入会被跳过。** 只有支出进入账本，因此退款不会抵消它所冲销的扣款。
 - **14 天试运行器为无密钥模拟运行。** `runLifeTrial` 在确定性假时钟上演练模板、心跳窗口、干预策略、账单账本检查和商务守卫，不发起真实 LLM 调用；真实 API 试运行支出仍受所有者 D1 上限约束。
-- **镜像与补丁占位内容仍在。** `cordis.patch.yml`、`image/Dockerfile` 与 `pixi.toml` 仍是占位；在镜像构建之前，`eval/manifest.json` 与 `eval/market.json` 引用全零摘要的 `cantilune/pack-life`，且当前记录的评测指标来自无密钥确定性运行器，而非付费真实模型运行。
+- **镜像占位内容仍在。** `image/Dockerfile` 与 `pixi.toml` 仍是占位；在镜像构建之前，`eval/manifest.json` 与 `eval/market.json` 引用全零摘要的 `cantilune/pack-life`，且当前记录的评测指标来自无密钥确定性运行器，而非付费真实模型运行。
 - **没有 `pixi.lock`。** 添加依赖后运行 `pixi lock`。
 
 <a id="dev-note"></a>

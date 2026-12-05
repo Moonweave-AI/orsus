@@ -124,15 +124,40 @@ export default defineConfig([
 export const packName = '${name}'
 `,
     'src/suite.ts': `/**
- * Evaluation suite of the ${name} pack, loaded by bench from \`eval/manifest.json\`; list this module in the bench
- * \`suites\` configuration.
+ * Evaluation suite of the ${name} pack, loaded synchronously from \`eval/manifest.json\` (zero module-scope await);
+ * list this module in the bench \`suites\` configuration.
  * @module ${pkg}/suite
  */
 
-import { exactAnswerGrade, loadPackSuite } from '@moonweaveai/dsh-experimental-bench'
+import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { exactAnswerGrade, type BenchTask, type PackEvalManifest, type PackSuite } from '@moonweaveai/dsh-experimental-bench'
+
+const MANIFEST_URL = new URL('../eval/manifest.json', import.meta.url)
+
+function loadSuiteSync(manifestUrl: URL): PackSuite {
+  const manifest = JSON.parse(readFileSync(fileURLToPath(manifestUrl), 'utf8')) as PackEvalManifest
+  const tasksUrl = new URL(manifest.tasks, manifestUrl)
+  return {
+    id: manifest.suite,
+    version: manifest.version,
+    image: manifest.image,
+    setup: manifest.setup,
+    preset: manifest.preset,
+    thresholds: manifest.thresholds,
+    loadTasks: async ({ limit }) => {
+      const tasks = JSON.parse(await readFile(tasksUrl, 'utf8')) as BenchTask[]
+      return limit === undefined ? tasks : tasks.slice(0, limit)
+    },
+    grade: exactAnswerGrade,
+    estimateCostUsd: tasks => tasks.length * manifest.costPerTaskUsd,
+  }
+}
 
 /** The pack suite: tasks and thresholds from \`eval/\`, graded by exact answer until the pack adds its own grader. */
-export default await loadPackSuite({ manifest: new URL('../eval/manifest.json', import.meta.url), grade: exactAnswerGrade })
+const suite: PackSuite = loadSuiteSync(MANIFEST_URL)
+export default suite
 `,
     'tests/suite.spec.ts': `import { describe, expect, it } from 'vitest'
 import { packName } from '../src/index.ts'

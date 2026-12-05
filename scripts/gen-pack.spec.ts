@@ -53,6 +53,8 @@ describe('scaffoldPack', () => {
     const readme = readFileSync(join(root, result.directory, 'README.md'), 'utf8')
     expect(readme).toContain('## Model Experience')
     expect(readme).toContain('## Known Limitations and Deferred Work')
+    const suiteSource = readFileSync(join(root, result.directory, 'src/suite.ts'), 'utf8')
+    expect(suiteSource).not.toMatch(/\bexport\s+default\s+await\b/)
   })
 
   it('refuses an invalid name and an existing directory without touching files', () => {

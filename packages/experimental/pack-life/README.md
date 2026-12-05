@@ -41,7 +41,7 @@ Choose this pack for a resident that tracks bills and subscriptions and prepares
 | Model tools | `src/ledger/tools.ts`, `src/commerce/checkout.ts` | `ledger_import`, `ledger_review`, `commerce_checkout` |
 | Autonomy classes | `src/index.ts` | `commerce-stage` for staging, `purchase-confirm` (never allowed) for purchase controls |
 | Skills | `skills/commerce-staging` | the staging procedure |
-| Atoms, MCP servers, presets | `cordis.patch.yml` | none yet |
+| Atoms, MCP servers, presets | `cordis.patch.yml` | mounts `@moonweaveai/dsh-experimental-pack-life` |
 | System tools | `image/Dockerfile` | none yet |
 | Evaluation suite | `eval/`, `src/suite.ts` | synchronous manifest loader (no module-scope await), 25 deterministic keyless tasks across `proactive-internal` (10), `pi-bench` (8), and `proagentbench` (7), subset-aware grader, and `createLifePackRunner` / `evaluateLifePackSuite` |
 | Market listing descriptor | `eval/market.json`, `src/market.ts` | typed `LIFE_PACK_MARKET_LISTING` declaring publisher, version, digest-pinned image reference, action-class permissions (`read`, `write-domain`, `commerce-stage`; never `trade`, `payment`, `transfer`, `purchase-confirm`), skills, role/duty templates, and latest evaluator verdict |
@@ -141,7 +141,7 @@ The skill list entry changes the skill listing once when the plugin loads. A loa
 - **Imports take text.** The repository has no service that returns the text of a PDF, so the pack has no PDF reader. A Host that has one registers it with `registerDocumentText`; otherwise the model reads the PDF with its own tools and passes the text to `ledger_import` as `statement-text`.
 - **Refunds and income are skipped.** Only charges enter the ledger, so a refund does not offset the charge it reverses.
 - **The 14-day trial runner is keyless and simulated.** `runLifeTrial` exercises the templates, heartbeat windows, intervention policy, bills ledger checks, and commerce guard on a deterministic fake clock with no live LLM calls; real-API trial spend remains gated by owner D1 caps.
-- **Image and overlay placeholders remain.** `cordis.patch.yml`, `image/Dockerfile`, and `pixi.toml` remain placeholders, `eval/manifest.json` and `eval/market.json` name `cantilune/pack-life` with an all-zero digest until the image is built, and the recorded evaluation metrics come from the keyless deterministic runner rather than a paid live-model run.
+- **Image placeholders remain.** `image/Dockerfile` and `pixi.toml` remain placeholders, `eval/manifest.json` and `eval/market.json` name `cantilune/pack-life` with an all-zero digest until the image is built, and the recorded evaluation metrics come from the keyless deterministic runner rather than a paid live-model run.
 - **No `pixi.lock`.** Run `pixi lock` after adding dependencies.
 
 <a id="dev-note"></a>
