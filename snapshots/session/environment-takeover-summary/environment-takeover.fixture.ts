@@ -1,6 +1,6 @@
 /**
  * Mounts a container-class environment with in-memory providers, the real takeover service, a browser summarizer
- * fed by a fixed observation, and a human who returns control right after each takeover starts, so the takeover
+ * fed by a fixed observation, and a human who returns control before the model request that follows each takeover, so the takeover
  * summary reaches the next model request without Docker or a browser.
  */
 
@@ -17,6 +17,7 @@ import { Config as ViewConfig } from '../../../packages/experimental/client-ui-e
 import { Config as BrowserConfig } from '../../../packages/experimental/browser-use-env/src/config.ts'
 import { renderTakeoverSummary } from '../../../packages/experimental/browser-use-env/src/takeover-summary.ts'
 import type { EgressService } from '@moonweaveai/dsh-experimental-environment-egress'
+import type { SessionId } from '@moonweaveai/dsh-session'
 
 export const name = 'environment-takeover-summary-fixture'
 
@@ -102,6 +103,7 @@ export async function apply(ctx: Context): Promise<void> {
     name: 'environment-takeover-summary-human',
     inject: ['environmentBindings', 'systemPrompt', 'sessionProjections'],
     apply: (inner: Context) => {
+    const pending = new Set<SessionId>()
     const takeover = new EnvironmentTakeover(inner, ViewConfig({}), { ...systemClock, now: () => new Date(Date.UTC(2026, 11, 5)) })
     inner.effect(() => [
       takeover.registerSummarizer(() => renderTakeoverSummary({
@@ -110,9 +112,13 @@ export async function apply(ctx: Context): Promise<void> {
         cookiesAfter: [{ name: 'session', domain: 'app.example.com', path: '/', digest: 'd'.repeat(64) }],
         files: undefined,
       }, BrowserConfig({}))),
-      // The human signs in elsewhere and hands control back as soon as the takeover is logged.
+      // The human signs in elsewhere and hands control back after the takeover is logged, before the next model request.
       inner.on('environment/takeover', (sessionId, data) => {
-        if (data.phase === 'started') setTimeout(() => { void takeover.returnControl(sessionId, 'human') }, 20)
+        if (data.phase === 'started') pending.add(sessionId)
+      }),
+      inner.on('agent/request', async ({ agent }, next) => {
+        if (pending.delete(agent.session.id)) await takeover.returnControl(agent.session.id, 'human')
+        return next()
       }),
     ])
     },
