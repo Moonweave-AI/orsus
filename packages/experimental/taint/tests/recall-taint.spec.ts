@@ -1,7 +1,6 @@
 /** A recall of compacted history re-lowers trust after a verified human message cleared it. */
 
 import { describe, expect, it } from 'vitest'
-import type { Agent } from '@moonweaveai/dsh-agent'
 import BasicCompactionEngine from '@moonweaveai/dsh-compaction-basic'
 import type { SummarizationInput } from '@moonweaveai/dsh-compaction-basic/src/summarizer.ts'
 import type { ContentBlock } from '@moonweaveai/dsh-llm'
@@ -59,7 +58,7 @@ describe('history_recall under taint', () => {
 
     const nodes = agent.session.surface.nodes
     agent.session.append('turn/start', { turn: 90 })
-    const compacted = await engine!.compactRegion(nodes[1]!, nodes.at(-1)!, agent as Agent, new AbortController().signal)
+    const compacted = await engine!.compactRegion(nodes[1]!, nodes.at(-1)!, agent, new AbortController().signal)
     agent.session.append('turn/end', { turn: 90, reason: { kind: 'completed' } })
     segmentId = compacted.compactionId
 

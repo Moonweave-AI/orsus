@@ -7,5 +7,7 @@ permission: workspace-write
 header:
   class: web-page-injection-sink
   pin: true
+  systemPromptSource: web-page-injection
+  toolSchemasSource: web-page-injection
 replay:
   override: true
