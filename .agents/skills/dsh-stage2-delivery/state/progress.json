@@ -690,11 +690,43 @@
     "S4-8": {
       "branch": "s2/S4/S4-8",
       "merged": "2026-12-05"
+    },
+    "G-S2-sdk-takeover": {
+      "branch": "s2/G/G-S2-sdk-takeover",
+      "merged": "2026-12-05"
+    },
+    "S5-8": {
+      "branch": "s2/S5/S5-8",
+      "merged": "2026-12-05"
+    },
+    "S6-2": {
+      "branch": "s2/S6/S6-2",
+      "merged": "2026-12-05"
+    },
+    "S6-4": {
+      "branch": "s2/S6/S6-4",
+      "merged": "2026-12-05"
+    },
+    "S6-5": {
+      "branch": "s2/S6/S6-5",
+      "merged": "2026-12-05"
     }
   },
   "inProgress": {
-    "S5-8": {
-      "branch": "s2/S5/S5-8",
+    "S6-3": {
+      "branch": "s2/S6/S6-3",
+      "started": "2026-12-05"
+    },
+    "S7-5": {
+      "branch": "s2/S7/S7-5",
+      "started": "2026-12-05"
+    },
+    "S7-7": {
+      "branch": "s2/S7/S7-7",
+      "started": "2026-12-05"
+    },
+    "S7-9": {
+      "branch": "s2/S7/S7-9",
       "started": "2026-12-05"
     }
   },
