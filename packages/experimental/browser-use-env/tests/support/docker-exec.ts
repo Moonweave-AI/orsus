@@ -21,6 +21,19 @@ export function docker(...args: string[]): string {
   return result.stdout
 }
 
+/**
+ * Write a file inside a running container through `docker exec -i`, which works on a read-only root's tmpfs where
+ * `docker cp` does not.
+ * @param container - container name.
+ * @param path - absolute file path inside the container.
+ * @param content - file content.
+ * @param user - user that writes the file; the container's own user when absent.
+ */
+export function dockerWriteFile(container: string, path: string, content: string, user?: string): void {
+  const result = spawnSync('docker', ['exec', '-i', ...user === undefined ? [] : ['-u', user], container, 'sh', '-c', 'cat > "$1"', 'sh', path], { input: content, encoding: 'utf8' })
+  if (result.status !== 0) throw new Error(`docker exec failed to write ${path}: ${result.stderr}`)
+}
+
 /** Whether a Docker engine answers. */
 export function dockerAvailable(): boolean {
   return spawnSync('docker', ['version', '--format', '{{.Server.Version}}'], { encoding: 'utf8' }).status === 0

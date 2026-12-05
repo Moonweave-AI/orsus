@@ -9,7 +9,7 @@ import { create as createTar } from 'tar'
 import { verifyRuntimeClosure } from './verify-runtime-closure.ts'
 import { pnpmInvocation, restoreLegacyHoists } from './executable-packaging.ts'
 import { materializeStagedLinks, deduplicateStagedWorkspacePackages } from './build-exe-for-python-sdk-staging.ts'
-import { resolveLinuxNodePtyAddon } from './executable-native-pty.ts'
+import { nodePtyRedirectSource, resolveLinuxNodePtyAddon, SSH_HELPER_PTY_ADDON } from './executable-native-pty.ts'
 import { artifactManifestSchema, fileDigest, payloadFiles, SSH_HELPER_TARGETS, verifyPayload, type SshHelperTarget } from './ssh-helper/artifact.ts'
 import { probeHelper } from './ssh-helper/probe.ts'
 import { verifyNativePayload } from './ssh-helper/native.ts'
@@ -50,6 +50,17 @@ async function compileRuntime(dependencies: Readonly<Record<string, string>>): P
   }
 }
 
+/**
+ * Source of the helper's entry module. A Linux helper loads node-pty from its payload, so the redirect runs before the
+ * runtime (and node-pty with it) is imported.
+ * @param platform - Node platform of the build host.
+ * @returns the module text.
+ */
+export function runtimeBootstrap(platform: NodeJS.Platform): string {
+  if (platform !== 'linux') return 'import { runSshHelperRuntime } from "./lib/index.js";\nawait runSshHelperRuntime();\n'
+  return `import { dirname, join } from "node:path";\n${nodePtyRedirectSource()}\nconst { runSshHelperRuntime } = await import("./lib/index.js");\nawait runSshHelperRuntime();\n`
+}
+
 async function prepareNative(staging: string, product: string, platform: string, arch: 'x64' | 'arm64'): Promise<void> {
   const pty = join(staging, 'node_modules', 'node-pty')
   await rm(join(pty, 'build'), { recursive: true, force: true })
@@ -60,6 +71,9 @@ async function prepareNative(staging: string, product: string, platform: string,
     const addon = resolveLinuxNodePtyAddon(join(root, 'packages/subprocess/subprocess-local/node_modules/node-pty'), arch)
     await mkdir(join(pty, 'build/Release'), { recursive: true })
     await copyFile(addon, join(pty, 'build/Release/pty.node'))
+    // The embedded copy is only extracted to a writable home; the payload copy is what the packaged helper loads.
+    await mkdir(join(product, dirname(SSH_HELPER_PTY_ADDON)), { recursive: true })
+    await copyFile(addon, join(product, SSH_HELPER_PTY_ADDON))
   } else {
     const destination = join(product, 'dsh-ssh-helper-spawn-helper')
     await copyFile(join(pty, 'prebuilds', `darwin-${arch}`, 'spawn-helper'), destination)
@@ -76,6 +90,7 @@ async function prepareNative(staging: string, product: string, platform: string,
   for (const binary of binaries) {
     if (!(await lstat(join(destination, binary))).isFile()) throw new Error(`Missing SSH native resource: ${binary}`)
   }
+  if (platform === 'linux' && !(await lstat(join(product, SSH_HELPER_PTY_ADDON))).isFile()) throw new Error(`Missing SSH native resource: ${SSH_HELPER_PTY_ADDON}`)
 }
 
 async function copyLicenses(staging: string, product: string): Promise<void> {
@@ -141,7 +156,7 @@ export async function buildSshHelper(argv: string[]): Promise<void> {
     await prepareNative(staging, product, process.platform, process.arch as 'x64' | 'arm64')
     await verifyNativePayload(join(staging, 'node_modules'), target)
     const stagedManifest = await manifest(join(staging, 'package.json'))
-    await writeFile(join(staging, 'runtime-bootstrap.mjs'), 'import { runSshHelperRuntime } from "./lib/index.js";\nawait runSshHelperRuntime();\n')
+    await writeFile(join(staging, 'runtime-bootstrap.mjs'), runtimeBootstrap(process.platform))
     await writeFile(join(staging, 'package.json'), `${JSON.stringify({ ...stagedManifest,
       bin: 'runtime-bootstrap.mjs', pkg: { assets, ignore: ['node_modules/@moonweaveai/node-addon-system-*/**/*'] },
     }, null, 2)}\n`)

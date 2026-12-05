@@ -1,9 +1,10 @@
 /** Shared setup of the browser runtime tests: a fake browser, a temporary workspace, and resolved settings. */
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { systemClock } from '@moonweaveai/dsh-util-time'
 import { Config, resolveConfig } from '../../src/config.ts'
+import { PROFILE_POLICY } from '../../src/policy.ts'
 import { EnvironmentBrowser } from '../../src/chromium.ts'
 import { FakeBrowser } from './fake-browser.ts'
 import { fakeWorld, type FakeWorld } from './fake-world.ts'
@@ -31,6 +32,9 @@ export async function createRig(overrides: Partial<Config> = {}): Promise<Rig> {
     chromiumCommand: 'fake-chromium', cdpPort: port, pollIntervalMs: 5, startTimeoutMs: 2000, stopGraceMs: 500,
     policyDir: join(dir, 'policies'), profileDir: join(dir, 'profile'), ...overrides,
   }))
+  // The image carries the policy; the runtime only reads it.
+  await mkdir(config.policyDir, { recursive: true })
+  await writeFile(`${config.policyDir}/${config.policyFileName}`, JSON.stringify(PROFILE_POLICY))
   const world = fakeWorld(dir)
   return {
     browser, dir, config, world,

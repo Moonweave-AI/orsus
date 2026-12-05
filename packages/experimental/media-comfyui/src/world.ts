@@ -72,7 +72,13 @@ export function leasedWorldOpener(ctx: Context, environment: EnvironmentId): Wor
         }
       }
       await fiber
-      return { subprocess: realm.subprocess, workspace: (await connection.connection.ready).workspace, close }
+      // A plugin-scoped `ctx` cannot read the isolated service as a property; `get` resolves it through the realm.
+      const subprocess = realm.get('subprocess')
+      /* v8 ignore next 3 -- the plugin awaited above provides the service. */
+      if (subprocess === undefined) {
+        throw new MediaError('MEDIA_PROVIDER_NOT_CONFIGURED', 'The remote-helper subprocess runtime did not mount.')
+      }
+      return { subprocess, workspace: (await connection.connection.ready).workspace, close }
     } catch (error) {
       await close()
       throw error

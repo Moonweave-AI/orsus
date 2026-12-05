@@ -77,7 +77,7 @@ const spec = await ctx.environments.resolve({
 
 **镜像。** `env-core` 含辅助程序、shell 工具、git、ripgrep、Node 22、带 CPython 3.12 的 `uv` 以及 `pixi`。`env-gui` 基于 `env-core`，增加 Chromium、虚拟显示、VNC、带 D-Bus 的 Xfce 桌面、`xdotool`、ImageMagick、Thunar、`libgtk-3-bin`、AT-SPI 与 Debian 的 `python3-gi`（请用 `/usr/bin/python3`；路径上的 `python3` 是不带 `gi` 的 uv 托管 CPython 3.12）、字体、LibreOffice、Pandoc、Graphviz 与 PlantUML；显示、VNC 与 Chromium 已安装但在首次使用时才启动。`env-gpu` 基于 `env-core`，增加 CUDA 运行时库；宿主机驱动库由容器运行时注入。辅助程序安装在 `/opt/cantilune/helper`，其 SHA-256 位于 `/opt/cantilune/helper.sha256`，辅助程序连接在就绪前会校验它。`env-core` 还把零依赖的 `egress-relay.mjs` 安装在 `/opt/cantilune/egress-relay.mjs`（`COPY --chmod=0555`，冒烟测试执行 `node --check`），`environment-docker` 运行它，把容器环回端口转发到出站服务：作为第一个进程经挂载的 Unix 套接字转发，或在 `--tunnel` 模式下于 Engine exec 中运行，把每个连接作为其 stdio 上的帧传输。中继与 Host 隧道各自保留一份帧格式，测试用真实中继对照 Host 一侧。大型语言栈不内置：它们来自共享 `/cache` 卷之上的 `uv` 或 `pixi` 锁文件。
 
-**配方。** `images/<name>/recipe.json` 列出平台、`sourceDateEpoch`、`contextFiles`（Dockerfile 复制其内容的文件，哈希记入构建报告）、构建输入、冒烟测试工具与 `lazyServices`；Dockerfile 位于其旁。`lazyServices` 按启动顺序列出按需进程（`name`、`argv` 与 `settleMs`，即确认进程仍存活的等待时间）；只有 `env-gui` 声明了它们：显示、VNC 与 Chromium。目录会复制这些声明，`lazyServicesOf(image)` 按索引或平台引用作答，插件通过 `ctx.environments.registerLazyServiceSource()` 注册目录，使 `ensureGui()` 能启动它们。Chromium 条目带有容器参数 `--no-sandbox --disable-dev-shm-usage --disable-gpu`。每个 `FROM` 与 `COPY --from` 引用都以按摘要固定的构建参数传入：要么是 `images/base-pins.json` 中的第三方基础镜像，要么是目录中的父镜像。`apt` 从源日期对应的 Debian 快照安装，因此重建时看到相同的软件源。当某个固定项仍无摘要或父镜像尚未构建时，`parseRecipe` 与 `resolveRecipeInputs` 以 `IMAGE_NOT_PINNED` 失败。
+**配方。** `images/<name>/recipe.json` 列出平台、`sourceDateEpoch`、`contextFiles`（Dockerfile 复制其内容的文件，哈希记入构建报告）、构建输入、冒烟测试工具与 `lazyServices`；Dockerfile 位于其旁。`lazyServices` 按启动顺序列出按需进程（`name`、`argv` 与 `settleMs`，即确认进程仍存活的等待时间）；只有 `env-gui` 声明了它们：显示、VNC 与 Chromium。目录会复制这些声明，`lazyServicesOf(image)` 按索引或平台引用作答，插件通过 `ctx.environments.registerLazyServiceSource()` 注册目录，使 `ensureGui()` 能启动它们。Chromium 条目带有容器参数 `--no-sandbox --disable-dev-shm-usage --disable-gpu`，并通过 `env` 启动，`XDG_CONFIG_HOME` 与 `XDG_CACHE_HOME` 位于其 `--user-data-dir` 旁的 `/tmp/gui-browser` 下，因为只读容器的主目录不可写，没有可写配置目录时 Chromium 的崩溃报告器会以 SIGTRAP 退出（按需服务只有 `argv` 与 `settleMs`，所以由 `env` 携带变量）。每个 `FROM` 与 `COPY --from` 引用都以按摘要固定的构建参数传入：要么是 `images/base-pins.json` 中的第三方基础镜像，要么是目录中的父镜像。`apt` 从源日期对应的 Debian 快照安装，因此重建时看到相同的软件源。当某个固定项仍无摘要或父镜像尚未构建时，`parseRecipe` 与 `resolveRecipeInputs` 以 `IMAGE_NOT_PINNED` 失败。
 
 **目录与可复现性。** `buildCatalogEntry` 是配方、Dockerfile 文本、已解析输入与构建报告的纯函数：相同输入得到相同条目与相同 SBOM 清单，构建日期由 `sourceDateEpoch` 推导，从不读取时钟。`recipeDigest` 以键排序的 JSON 对它们以及辅助程序源哈希（`images/` 之外每个已提交文件的 blob id 的摘要）和配方 `contextFiles` 中每个文件的 SHA-256（报告中记录）整体取哈希，因此改动固定项、Dockerfile、父镜像、辅助程序或中继都会改变条目。`images/images.json` 由 `images/reports/` 中已提交的构建报告推导；两者不一致时 `tests/reproducible-build.spec.ts` 失败，`DSH_IMAGES_WRITE=1` 会重写该文件。
 
@@ -98,7 +98,7 @@ const spec = await ctx.environments.resolve({
 | `env-gui` | `linux/amd64` | 未测量：未在本机构建，没有 amd64 仿真 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 |
 | `env-gpu` | `linux/amd64` | 未测量：未在本机构建，没有 amd64 仿真，本机也没有 GPU | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 不适用 |
 
-固定的摘要为 `env-core` `sha256:8883d65b5f68b25c47af4634530b57b7295a9885abb337a4e19f797f821ea70e` 与 `env-gui` `sha256:32f026a97de7f0142c404497caaad6582ff7cbe3748b640ce3eb0c919830acf1`，均为 `linux/arm64`。对使用占位辅助程序文件的 `env-core` 两次冷启动 `--no-cache` 构建得到相同的镜像摘要；上述摘要包含由源码构建的真实辅助程序，各只构建了一次，其可复现性未经检查。两次运行的 SBOM 字节不同，因为 Syft 记录了创建时间，所以已提交的报告保存其中一次的哈希。`env-gpu` 有配方与基础镜像固定项，但没有报告，因此不在目录中。上文的体积、启动、空闲内存与辅助程序就绪数据，测自中继获得隧道模式之前固定的镜像；该模式只改动一个脚本（`egress-relay.mjs`，约 17 KiB），不增加镜像层。
+固定的摘要为 `env-core` `sha256:ad540a655c617f4dc4b77dde69403da61a5009b70021a719d0b1a309a3ee1359` 与 `env-gui` `sha256:bf2857d6b9ba592bbaf94aba2daee2e5a091a4fe0cf259145e3c8608b959575f`，均为 `linux/arm64`。对使用占位辅助程序文件的 `env-core` 两次冷启动 `--no-cache` 构建得到相同的镜像摘要；上述摘要包含由源码构建的真实辅助程序，各只构建了一次，其可复现性未经检查。两次运行的 SBOM 字节不同，因为 Syft 记录了创建时间，所以已提交的报告保存其中一次的哈希。`env-gpu` 有配方与基础镜像固定项，但没有报告，因此不在目录中。上文的体积、启动、空闲内存与辅助程序就绪数据，测自中继获得隧道模式之前固定的镜像；该模式只改动一个脚本（`egress-relay.mjs`，约 17 KiB），不增加镜像层。固定的摘要还包含 `env-core` 中的终端冒烟与 scholar 包文件以及 `env-gui` 中固化的 Chromium 策略；对它们未重新测量上述数据（本次重建耗时：`env-core` 257 秒、`env-gui` 245 秒，软件包层来自构建缓存）。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -136,7 +136,10 @@ const spec = await ctx.environments.resolve({
 - **已固定的摘要构建到了一个已不存在的本地仓库。** 把同样的清单推送到部署仓库（例如 `docker buildx imagetools create`），或设置 `REGISTRY` 重建；只有辅助程序文件与固定的基础镜像都相同，重建才会复现这些摘要。
 - **没有任何路径自动添加缓存卷。** 调用方或章程必须在环境请求中列出 `cachePlan().volume`；Apple container 提供方不共享所有者卷。
 - **Chromium 以 `--no-sandbox` 运行。** 它自带的沙箱需要用户命名空间，而容器会去掉它；容器本身（只读根、无能力、`no-new-privileges`）就是沙箱，冒烟测试会启动它并确认其保持存活。
-- **托管策略目录只在镜像内可写。** `env-gui` 为 `browser-use-env` 创建归 `agent` 所有的 `/etc/chromium/policies/managed`，按需 `browser` 服务使用配置目录 `/home/agent/.cache/gui-browser`，把 `/home/agent/.config/chromium` 留给 `browser-use-env`。只读根文件系统仍会阻止写入，因此提供方必须在该路径挂载可写卷或 tmpfs。
+- **托管 Chromium 策略固定在镜像内。** `env-gui` 把 `chromium-policy.json` 复制到 `/etc/chromium/policies/managed/cantilune-profile.json`，归 root 所有且只读，冒烟工具在 `agent` 可写它时令构建失败。`browser-use-env` 只读取并检查该文件，因此修改策略意味着重建镜像；该文件必须与 `browser-use-env` 的 `PROFILE_POLICY` 相等（有测试比较二者）。`browser-use-env` 把配置保存在 `/workspace/.chromium-profile`，需要工作区卷。
+- **`env-core` 附带 scholar MCP 包的副本。** `images/env-core/scholar-mcp-server.mjs` 是构建时的 `packages/experimental/scholar/lib/mcp-server.js`，安装为 `/opt/cantilune/scholar-mcp-server.mjs`；scholar 包变化时需刷新该副本并重建。冒烟工具对其运行 `node --check`。含有未处理装饰器的包无法被普通 Node 解析，会使该检查失败；该包必须构建为可解析。
+- **`env-core` 带有终端冒烟检查。** `helper-terminal-smoke.mjs` 通过一条伪终端命令驱动 `/opt/cantilune/helper`；打包的 node-pty 插件无法加载时它会失败。helper 从其旁边的 `native/node-pty/pty.node` 加载该插件，因为单文件可执行包默认把它解压到 `$HOME/.cache`，而只读主目录会拒绝写入。
+- **按需 `browser` 服务的配置保存在 `/tmp`。** `/tmp/gui-browser` 位于提供方的 tmpfs 上，桌面浏览器的 Cookie 与设置随容器结束；没有 `/tmp` tmpfs 的部署得不到可写配置。
 
 <a id="dev-note"></a>
 ### 开发备注

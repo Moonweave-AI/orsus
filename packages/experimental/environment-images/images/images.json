@@ -3,35 +3,35 @@
   "images": [
     {
       "name": "env-core",
-      "ref": "cantilune/env-core@sha256:8883d65b5f68b25c47af4634530b57b7295a9885abb337a4e19f797f821ea70e",
+      "ref": "cantilune/env-core@sha256:ad540a655c617f4dc4b77dde69403da61a5009b70021a719d0b1a309a3ee1359",
       "version": "0.1.0",
       "platforms": {
         "linux/arm64": {
-          "digest": "sha256:8883d65b5f68b25c47af4634530b57b7295a9885abb337a4e19f797f821ea70e",
+          "digest": "sha256:ad540a655c617f4dc4b77dde69403da61a5009b70021a719d0b1a309a3ee1359",
           "sbom": {
             "path": "sbom/env-core/linux-arm64.spdx.json",
-            "sha256": "9a71fb3ddbe635b2585c8f9dc44039176309442e91bc253c84f15ccc85b63d57"
+            "sha256": "8a23393c2f729fa01453cc7ea0780c5bb0f41b98a3f0a31ed46db9dcdef7146e"
           }
         }
       },
-      "recipeDigest": "bb902fb0eed0361c6e3643c195f0f94bcb4d4305e9fd352e4f96067b1161b543",
+      "recipeDigest": "ffb0a531530b51faae47c839c0a3d1ac326323c2d2c61db9e574586de9f1b8f5",
       "buildDate": "2026-12-01T00:00:00.000Z",
       "lazyServices": []
     },
     {
       "name": "env-gui",
-      "ref": "cantilune/env-gui@sha256:32f026a97de7f0142c404497caaad6582ff7cbe3748b640ce3eb0c919830acf1",
+      "ref": "cantilune/env-gui@sha256:bf2857d6b9ba592bbaf94aba2daee2e5a091a4fe0cf259145e3c8608b959575f",
       "version": "0.1.0",
       "platforms": {
         "linux/arm64": {
-          "digest": "sha256:32f026a97de7f0142c404497caaad6582ff7cbe3748b640ce3eb0c919830acf1",
+          "digest": "sha256:bf2857d6b9ba592bbaf94aba2daee2e5a091a4fe0cf259145e3c8608b959575f",
           "sbom": {
             "path": "sbom/env-gui/linux-arm64.spdx.json",
-            "sha256": "0afcee7484c337ded824fefb99bd79a971b1076b109f31971ab8df202da28e57"
+            "sha256": "83014ef932c1f5219df219df006d815cfe29178334b3a0115c8853d331c38462"
           }
         }
       },
-      "recipeDigest": "d3c42443940a47338d29ca0eefa9a651748db5bcf1ae57de11a9367f0cecb9e3",
+      "recipeDigest": "753e106ce02507dbd59ad634f04e09ea482f81b4df53e3df41993e6099e4485f",
       "buildDate": "2026-12-01T00:00:00.000Z",
       "lazyServices": [
         {
@@ -63,13 +63,16 @@
         {
           "name": "browser",
           "argv": [
+            "env",
+            "XDG_CONFIG_HOME=/tmp/gui-browser/xdg-config",
+            "XDG_CACHE_HOME=/tmp/gui-browser/xdg-cache",
             "chromium",
             "--no-sandbox",
             "--disable-dev-shm-usage",
             "--disable-gpu",
             "--no-first-run",
             "--no-default-browser-check",
-            "--user-data-dir=/home/agent/.cache/gui-browser",
+            "--user-data-dir=/tmp/gui-browser/profile",
             "about:blank"
           ],
           "settleMs": 2000

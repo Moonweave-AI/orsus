@@ -1,8 +1,11 @@
 /**
  * Two Agents browse one fixture site inside one container Chromium with different cookies. Skips without a Docker
- * engine. Uses a digest-pinned Chromium image, labelled containers, and removes everything it creates.
+ * engine. Runs in a digest-pinned Chromium image by default; when `DSH_ENV_IMAGE` names an `env-gui` image it runs in
+ * that image the way the Docker provider does (read-only root, tmpfs `/tmp`, writable `/workspace` volume, image-carried
+ * policy). Uses labelled containers and volumes and removes everything it creates.
  */
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { chromium, type Browser } from 'playwright-core'
@@ -12,14 +15,17 @@ import { brandString } from '@moonweaveai/dsh-brand'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { EnvironmentId, EnvironmentBinding } from '@moonweaveai/dsh-experimental-environment'
 import { Config, createBrowserEnvironmentPlugin, PROFILE_POLICY } from '../src/index.ts'
-import { docker, dockerAvailable, dockerExecRuntime, E2E_LABEL } from './support/docker-exec.ts'
+import { docker, dockerAvailable, dockerExecRuntime, dockerWriteFile, E2E_LABEL } from './support/docker-exec.ts'
 
-const IMAGE = 'zenika/alpine-chrome@sha256:01212524dac7a050b2abd4637f615d4c3ea4a2ccceca2ee0410d4806378abcf8'
+const GUI_IMAGE = process.env.DSH_ENV_IMAGE
+const IMAGE = GUI_IMAGE ?? 'zenika/alpine-chrome@sha256:01212524dac7a050b2abd4637f615d4c3ea4a2ccceca2ee0410d4806378abcf8'
+const CHROMIUM = GUI_IMAGE === undefined ? 'chromium-browser' : 'chromium'
 const FIXTURE = fileURLToPath(new URL('./support/fixture-server.mjs', import.meta.url))
 const FIXTURE_PORT = 8765
 const POLICY = '/etc/chromium/policies/managed/cantilune-profile.json'
 const run = randomUUID().slice(0, 8)
 const containerName = `cantilune-s2-1-${run}`
+const volumeName = `${containerName}-workspace`
 
 function fakeOf<T>(members: { [K in keyof T]?: unknown }): T {
   return members as T
@@ -35,11 +41,19 @@ describe.skipIf(!dockerAvailable())('browser environment in a container', () => 
     "ps -o args | grep '[r]emote-debugging-port' | grep -vc -e '--type=' || true").trim())
 
   beforeAll(async () => {
-    docker('run', '-d', '--name', containerName, '--label', `${E2E_LABEL}=${run}`, '--shm-size=256m', '--entrypoint', 'sleep', IMAGE, 'infinity')
-    docker('exec', '-u', 'root', containerName, 'sh', '-c', 'mkdir -p /etc/chromium/policies/managed && chown chrome /etc/chromium/policies/managed')
-    docker('cp', FIXTURE, `${containerName}:/tmp/fixture-server.mjs`)
+    if (GUI_IMAGE === undefined) {
+      docker('run', '-d', '--name', containerName, '--label', `${E2E_LABEL}=${run}`, '--shm-size=256m', '--entrypoint', 'sleep', IMAGE, 'infinity')
+      // The policy is root-owned like the one of the env-gui image; the browser user cannot rewrite it.
+      docker('exec', '-u', 'root', containerName, 'sh', '-c', 'mkdir -p /etc/chromium/policies/managed')
+      dockerWriteFile(containerName, POLICY, `${JSON.stringify(PROFILE_POLICY)}\n`, 'root')
+    } else {
+      docker('volume', 'create', '--label', `${E2E_LABEL}=${run}`, volumeName)
+      docker('run', '-d', '--name', containerName, '--label', `${E2E_LABEL}=${run}`, '--shm-size=256m', '--read-only',
+        '--tmpfs', '/tmp', '--tmpfs', '/var/tmp', '--mount', `type=volume,source=${volumeName},target=/workspace`, IMAGE, 'sleep', 'infinity')
+    }
+    dockerWriteFile(containerName, '/tmp/fixture-server.mjs', readFileSync(FIXTURE, 'utf8'))
     docker('exec', '-d', containerName, 'node', '/tmp/fixture-server.mjs', String(FIXTURE_PORT))
-    const runtime = dockerExecRuntime(containerName, argv => argv[0] === 'chromium-browser' ? ['pkill', '-TERM', '-f', 'remote-debugging-port'] : undefined)
+    const runtime = dockerExecRuntime(containerName, argv => argv[0] === CHROMIUM ? ['pkill', '-TERM', '-f', 'remote-debugging-port'] : undefined)
     ctx = new Context()
     ctx.provide('agents', fakeOf<Context['agents']>({ get: (id: SessionId) => agents.get(id) }))
     ctx.provide('environments', fakeOf<Context['environments']>({}))
@@ -48,14 +62,18 @@ describe.skipIf(!dockerAvailable())('browser environment in a container', () => 
       current: () => fakeOf<EnvironmentBinding>({ data: { environmentId: brandString<EnvironmentId>('env-e2e'), isolation: 'container', workspacePath: '/tmp' } }),
     }))
     await ctx.plugin(createBrowserEnvironmentPlugin({
-      worlds: () => Promise.resolve({ subprocess: runtime, workspace: '/tmp', close: () => Promise.resolve() }),
-    }), Config({ chromiumCommand: 'chromium-browser', profileDir: '/home/chrome/.config/chromium', startTimeoutMs: 60_000 }))
+      worlds: () => Promise.resolve({ subprocess: runtime, workspace: GUI_IMAGE === undefined ? '/tmp' : '/workspace', close: () => Promise.resolve() }),
+    }), Config({
+      chromiumCommand: CHROMIUM, startTimeoutMs: 60_000,
+      ...GUI_IMAGE === undefined ? { profileDir: '/home/chrome/.config/chromium' } : {},
+    }))
   }, 180_000)
 
   afterAll(async () => {
     for (const browser of browsers) await browser.close().catch(() => {})
     await ctx.fiber.dispose()
     docker('rm', '-f', containerName)
+    if (GUI_IMAGE !== undefined) docker('volume', 'rm', '-f', volumeName)
   }, 60_000)
 
   function agentOf(id: string): Agent {

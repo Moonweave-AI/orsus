@@ -8,11 +8,11 @@ export interface Config {
   chromiumCommand: string
   /** Executable inside the environment that runs the relay source (`node`). */
   relayCommand: string
-  /** Persistent Chromium profile directory inside the environment. */
+  /** Persistent Chromium profile directory inside the environment; it must be writable by the environment user. */
   profileDir: string
-  /** Chromium managed-policy directory inside the environment; it must be writable by the environment user. */
+  /** Chromium managed-policy directory inside the environment; the image fills it, and the runtime only reads it. */
   policyDir: string
-  /** File name of the profile policy inside `policyDir`. */
+  /** File name of the profile policy the image carries inside `policyDir`. */
   policyFileName: string
   /** Chromium remote-debugging port on the environment's loopback. */
   cdpPort: number
@@ -45,7 +45,7 @@ const positiveInt = (): z<number, number> => z.number().step(1).min(1)
 export const Config: z<ConfigInput, Config> = z.object({
   chromiumCommand: z.string().pattern(/\S/u).default('chromium'),
   relayCommand: z.string().pattern(/\S/u).default('node'),
-  profileDir: z.string().default('/home/agent/.config/chromium'),
+  profileDir: z.string().default('/workspace/.chromium-profile'),
   policyDir: z.string().default('/etc/chromium/policies/managed'),
   policyFileName: z.string().default('cantilune-profile.json'),
   cdpPort: positiveInt().max(65535).default(9222),

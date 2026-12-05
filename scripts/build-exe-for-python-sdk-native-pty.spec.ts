@@ -1,13 +1,43 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { runInNewContext } from 'node:vm'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { resolveLinuxNodePtyAddon, resolveWindowsNodePtyAddons } from './executable-native-pty.ts'
+import { nodePtyRedirectSource, resolveLinuxNodePtyAddon, resolveWindowsNodePtyAddons, SSH_HELPER_PTY_ADDON } from './executable-native-pty.ts'
+import { runtimeBootstrap } from './build-exe-for-ssh-helper.ts'
 
 const roots: string[] = []
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+})
+
+describe('packaged SSH helper node-pty addon', () => {
+  /** Run the redirect statements against a fake `process` and report the file the addon load was sent to. */
+  function loadedFile(execPath: string, requested: string): string | undefined {
+    let loaded: string | undefined
+    const fake = { execPath, dlopen: (_module: unknown, filename: string): void => { loaded = filename } }
+    runInNewContext(nodePtyRedirectSource(), { process: fake, join, dirname })
+    fake.dlopen({}, requested)
+    return loaded
+  }
+
+  it('sends a node-pty addon load from the embedded snapshot to the payload beside the executable', () => {
+    const expected = join('/opt/cantilune', SSH_HELPER_PTY_ADDON)
+    expect(loadedFile('/opt/cantilune/helper', '/snapshot/work/staging/node_modules/node-pty/build/Release/pty.node')).toBe(expected)
+    expect(loadedFile('/opt/cantilune/helper', '/snapshot/work/staging/node_modules/node-pty/prebuilds/linux-arm64/pty.node')).toBe(expected)
+  })
+
+  it('leaves other addons alone', () => {
+    expect(loadedFile('/opt/cantilune/helper', '/opt/cantilune/native/system/bin/glibc/system.node')).toBe('/opt/cantilune/native/system/bin/glibc/system.node')
+  })
+
+  it('installs the redirect before the runtime is imported on Linux only', () => {
+    const linux = runtimeBootstrap('linux')
+    expect(linux.indexOf('process.dlopen')).toBeLessThan(linux.indexOf('import("./lib/index.js")'))
+    expect(linux).not.toMatch(/^import \{ runSshHelperRuntime/m)
+    expect(runtimeBootstrap('darwin')).not.toContain('dlopen')
+  })
 })
 
 describe('resolveLinuxNodePtyAddon', () => {

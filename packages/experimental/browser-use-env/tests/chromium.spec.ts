@@ -1,5 +1,5 @@
 /** Starting, probing, calling, and stopping one environment browser. */
-import { readFile } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { systemClock } from '@moonweaveai/dsh-util-time'
@@ -13,10 +13,9 @@ describe('EnvironmentBrowser', () => {
   beforeEach(async () => { rig = await createRig() })
   afterEach(async () => { await rig.dispose() })
 
-  it('writes the profile policy, launches Chromium headless, and waits for the debugging port', async () => {
+  it('verifies the profile policy, launches Chromium headless, and waits for the debugging port', async () => {
     rig.browser.refuse = 2
     const browser = await startBrowser(rig)
-    expect(JSON.parse(await readFile(join(rig.dir, 'policies', 'cantilune-profile.json'), 'utf8'))).toEqual(PROFILE_POLICY)
     expect(PROFILE_POLICY).toMatchObject({ PasswordManagerEnabled: false, AutofillCreditCardEnabled: false, AutofillAddressEnabled: false })
     const [launch] = rig.world.launches
     expect(launch?.argv).toEqual([
@@ -79,18 +78,44 @@ describe('EnvironmentBrowser', () => {
     expect(rig.world.closed).toBe(1)
   })
 
-  it('reports an unwritable policy directory before launching anything', async () => {
+  it('never writes the policy: a missing file stops the start before anything launches', async () => {
     await rig.dispose()
-    rig = await createRig({ policyDir: '/dev/null/policies' })
+    rig = await createRig({ policyFileName: 'other.json' })
+    await rm(join(rig.config.policyDir, 'other.json'))
     const failure = await startBrowser(rig).catch((error: unknown) => error)
     expect(failure).toMatchObject({ code: 'BROWSER_ENV_POLICY' })
-    expect((failure as Error).message).toContain('writable by the environment user')
+    expect((failure as Error).message).toContain('owned by root and not writable by the environment user')
     expect(rig.world.launches).toEqual([])
     expect(rig.world.closed).toBe(1)
+    await expect(readFile(join(rig.config.policyDir, 'other.json'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
-  it('reports a policy writer whose outcome cannot be observed', async () => {
-    rig.world.failWriter = true
+  it.each([
+    ['text that is not JSON', 'not json', 'not valid JSON'],
+    ['a JSON value that is not an object', '[]', 'PasswordManagerEnabled'],
+    ['JSON null', 'null', 'PasswordManagerEnabled'],
+    ['a policy that leaves password saving on', JSON.stringify({ ...PROFILE_POLICY, PasswordManagerEnabled: true }), 'PasswordManagerEnabled not set as required'],
+    ['a policy that omits sign-in settings', JSON.stringify({ PasswordManagerEnabled: false, AutofillCreditCardEnabled: false, AutofillAddressEnabled: false, PaymentMethodQueryEnabled: false }), 'BrowserSignin, SyncDisabled not set as required'],
+  ])('rejects %s before launching Chromium', async (_name, content, detail) => {
+    await writeFile(join(rig.config.policyDir, rig.config.policyFileName), content)
+    const failure = await startBrowser(rig).catch((error: unknown) => error)
+    expect(failure).toMatchObject({ code: 'BROWSER_ENV_POLICY' })
+    expect((failure as Error).message).toContain(detail)
+    expect(rig.world.launches).toEqual([])
+  })
+
+  it('accepts a policy file that adds further policies', async () => {
+    await writeFile(join(rig.config.policyDir, rig.config.policyFileName), JSON.stringify({ ...PROFILE_POLICY, HomepageLocation: 'about:blank' }))
+    await expect(startBrowser(rig)).resolves.toBeDefined()
+  })
+
+  it('reads only a bounded prefix of an oversized policy file', async () => {
+    await writeFile(join(rig.config.policyDir, rig.config.policyFileName), ' '.repeat(200 * 1024))
+    await expect(startBrowser(rig)).rejects.toMatchObject({ code: 'BROWSER_ENV_POLICY' })
+  })
+
+  it('reports a policy reader whose outcome cannot be observed', async () => {
+    rig.world.failReader = true
     await expect(startBrowser(rig)).rejects.toMatchObject({ code: 'BROWSER_ENV_POLICY' })
     expect(rig.world.closed).toBe(1)
   })

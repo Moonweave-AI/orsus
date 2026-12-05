@@ -74,6 +74,12 @@ COPY --from=helper-build /helper/dsh-ssh-helper/LICENSES /opt/cantilune/LICENSES
 RUN sha256sum /opt/cantilune/helper | cut -d' ' -f1 > /opt/cantilune/helper.sha256 \
  && chmod 0444 /opt/cantilune/helper.sha256
 
+# The terminal smoke check opens a pseudo-terminal through the helper, which fails when the packed node-pty addon cannot load.
+COPY --chmod=0555 helper-terminal-smoke.mjs /opt/cantilune/helper-terminal-smoke.mjs
+
+# The scholar MCP server bundle (packages/experimental/scholar, `lib/mcp-server.js`) runs under the image's Node.
+COPY --chmod=0555 scholar-mcp-server.mjs /opt/cantilune/scholar-mcp-server.mjs
+
 # The egress relay is the container's first process; the Docker provider runs it with `relayCommand`.
 COPY --chmod=0555 egress-relay.mjs /opt/cantilune/egress-relay.mjs
 
