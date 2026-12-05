@@ -1,0 +1,40 @@
+# Profile overlay of the design pack: mounts media generation, render/look visual feedback,
+# DTCG token/contrast/SVG tools and bundled skills, a self-hostable Penpot MCP server, and an
+# opt-in Figma MCP entry disabled by default until the owner confirms Dev seats (D10).
+
+- insert:
+    - id: pack-design
+      name: '@moonweaveai/dsh-experimental-pack-design'
+      config:
+        cssVariablePrefix: ds
+        defaultWcagLevel: AA
+        enableFigmaMcp: false
+
+    - id: design-media
+      name: '@moonweaveai/dsh-experimental-media'
+
+    - id: design-render
+      name: '@moonweaveai/dsh-experimental-render'
+
+    # Self-hostable Penpot MCP server (pin the server container image by sha256 digest in deployment).
+    # Runs inside the Agent's bound environment so design exports stay isolated from the Host.
+    - id: design-mcp-penpot
+      name: '@moonweaveai/dsh-mcp-client'
+      config:
+        serverName: penpot
+        transport: streamable-http
+        url: http://127.0.0.1:4401/mcp
+        placement: environment
+        failOnStartupError: false
+
+    # Figma MCP server — gated behind D10 owner Dev-seat confirmation; disabled by default.
+    # Enable only after the owner confirms Dev seats and configures a Figma token credential.
+    - id: design-mcp-figma
+      name: '@moonweaveai/dsh-mcp-client'
+      disabled: true
+      config:
+        serverName: figma
+        transport: streamable-http
+        url: http://127.0.0.1:3845/mcp
+        placement: environment
+        failOnStartupError: false

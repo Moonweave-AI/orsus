@@ -107,6 +107,7 @@ kind: "package-group"
 | [`pack-hardware`](pack-hardware/README.zh.md) | 硬件领域包（电路、EDA、嵌入式）：VCD/SPICE/FST 波形引擎与 MCP 服务器、KiCad ERC/DRC 与 Gerber/BOM 校验、带证据的数据手册 C 头文件提取，以及 `hardware-flash` 安全分类器 | `ctx.hardwarePack` |
 | [`pack-life`](pack-life/README.zh.md) | “账单与订阅”账本，带收据、发票和对账单解析器与心跳检查；拒绝购买确认并停在购物车的商务暂存，以及向所有者的 `commerce_checkout` 交接 | `ctx.billsLedger`、`ctx.commerceGuard` |
 | [`pack-science`](pack-science/README.zh.md) | 科学领域包，含基于 `/cache` 的 `pixi` 工具链、面向 NCBI Entrez、UniProt、RCSB PDB、AlphaFold DB、ChEMBL、Reactome、ClinicalTrials.gov 与 Galaxy 的统一只读连接器 MCP 服务器及 SHA-256 证据描述符、`science-hash` 与 Lean 4/Z3 验证器、四项科学技能、角色/职责模板及评测套件 | `ctx.scienceConnectors` |
+| [`pack-design`](pack-design/README.zh.md) | 设计领域包：接线 Penpot MCP、`media`/`render`/`look` 原子能力、W3C DTCG 令牌校验导出、WCAG 2.1/APCA 对比度检查、SVG 资源检查、五项 Agent Skills、角色职责模板与无密钥设计评分表评测套件 | 在 `ctx.tools` 注册工具、在 `ctx.skills` 注册技能、在 `ctx.autonomy` 注册 `publish` 分类器 |
 | [`verify`](verify/README.zh.md) | 验证器注册表，七个内置验证器（可执行、评分表、跨模型、形式化、数据、LaTeX 主张一致性、LaTeX 编译日志）把每个结论记录为证据主张 | `ctx.verifiers` |
 | [`bench`](bench/README.zh.md) | 基准运行器：通过无头配置在全新的临时环境中运行固定的任务套件，按运行、任务、模型和包版本存储结果，拒绝超出成本上限的运行，并按基线对通过率回归设闸 | `ctx.bench` |
 | [`media`](media/README.zh.md) | 基于提供方的图像与语音生成服务，含 `image_generate`、`image_edit`、`speech_synthesize` 工具和仅供测试的回放提供方 | `ctx.media` |

@@ -664,5 +664,6 @@
     { "path": "./packages/experimental/pack-science" }
     { "path": "./packages/experimental/pack-systems" }
     { "path": "./packages/experimental/pack-hardware" }
+    { "path": "./packages/experimental/pack-design" }
   ]
 }

@@ -1,0 +1,70 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/pack-design/README.md
+/:
+  en: 9835e0f3b8927a5f
+  zh: db2898cee14ebee4
+/moonweaveai-dsh-experimental-pack-design:
+  en: 45350438ace630c4
+  zh: ca28c0ea59d432c7
+/moonweaveai-dsh-experimental-pack-design/summary:
+  en: f0cd3aaf7f74bd93
+  zh: 083fba5800313c4d
+/moonweaveai-dsh-experimental-pack-design/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/moonweaveai-dsh-experimental-pack-design/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-pack-design/use-this-package/when-to-choose-it:
+  en: 14af1cf0d0e54c2d
+  zh: 4fb9595c76a77489
+/moonweaveai-dsh-experimental-pack-design/use-this-package/capability-table:
+  en: 248eccb1bbb10661
+  zh: 7b58eec57ee0cbf4
+/moonweaveai-dsh-experimental-pack-design/use-this-package/configuration:
+  en: 95dc92708666162a
+  zh: bad5c0739f849894
+/moonweaveai-dsh-experimental-pack-design/use-this-package/evaluation-and-latest-results:
+  en: d430d2d41570dee8
+  zh: bde467f5460e9c2b
+/moonweaveai-dsh-experimental-pack-design/understand-the-implementation:
+  en: 1740b8ba234eb5d5
+  zh: 3522da790c4b2e11
+/moonweaveai-dsh-experimental-pack-design/further-exploration:
+  en: 089867a678a4c747
+  zh: 412e5c418b06cf9b
+/moonweaveai-dsh-experimental-pack-design/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-pack-design/model-experience/design-validation-tools:
+  en: b46bb9bbd471a203
+  zh: 97b544e0180d9b85
+/moonweaveai-dsh-experimental-pack-design/model-experience/design-validation-tools/what-the-model-sees:
+  en: aad6645779dc390d
+  zh: 0bd2eb896b26dce7
+/moonweaveai-dsh-experimental-pack-design/model-experience/design-validation-tools/token-effect:
+  en: f267904a8d0fc522
+  zh: 4f097cb6591ab490
+/moonweaveai-dsh-experimental-pack-design/model-experience/design-validation-tools/kv-cache-effect:
+  en: 8f6effd35eb83578
+  zh: 53785efeca5f8c4c
+/moonweaveai-dsh-experimental-pack-design/model-experience/bundled-agent-skills:
+  en: 9d28547ae5ddefef
+  zh: f4e7965c9f714bac
+/moonweaveai-dsh-experimental-pack-design/model-experience/bundled-agent-skills/what-the-model-sees:
+  en: 7f890527b8f0e206
+  zh: 73e562c97fdf98cd
+/moonweaveai-dsh-experimental-pack-design/model-experience/bundled-agent-skills/token-effect:
+  en: 20211ace8322bd1f
+  zh: 70c6fdb21c7ca217
+/moonweaveai-dsh-experimental-pack-design/model-experience/bundled-agent-skills/kv-cache-effect:
+  en: 428520916071f5db
+  zh: 89744378a1b03e6d
+/moonweaveai-dsh-experimental-pack-design/known-limitations-and-deferred-work:
+  en: eb66d53ad1657952
+  zh: 75d9fc842c0d0ddb
+/moonweaveai-dsh-experimental-pack-design/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 975625e42085937f
