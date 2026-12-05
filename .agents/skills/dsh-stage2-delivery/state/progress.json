@@ -624,7 +624,7 @@
    "decision": "Lead: later phases start on local evidence; owner may veto in decisions.md"
   },
   "G-S1": {
-   "status": "verifying-round-4",
+   "status": "failed-verification-4",
    "started": "2026-12-04",
    "worktree": "s2-gate-S1-v2",
    "verification": "gate verifier on Opus over integration with G-S1-fix-1..5: X2 across docker, ssh and host; X3 four residents; ADV-15..18; SSH e2e; rename guide; build:check, lint, duplication, doc-sync",
@@ -685,6 +685,35 @@
     "worktree": "s2-gate-S1-v3",
     "verifier": "opus",
     "scope": "after fix-10 and fix-11 and the Lead probe edits: X2 macOS Docker and Linux default socketRoot, X3 four-resident probe three consecutive runs, ADV-15..18 on Colima, SSH e2e, desktop and browser e2e, image smokes, scholar bundle refresh in env-core"
+   },
+   "round4": {
+    "date": "2026-12-05",
+    "verdict": "/private/tmp/claude-501/s/244072813192/scratchpad/gs1v4/verdict.md",
+    "pass": [
+     "X2 macOS Colima 15/15",
+     "X2 Linux default socketRoot 15/15",
+     "ADV-15..18",
+     "SSH e2e (systemd cases self-skip with reason)",
+     "desktop.e2e 6/6",
+     "browser-environment.e2e 2/2",
+     "display ownership both orders",
+     "image smokes",
+     "typecheck",
+     "lint",
+     "duplication",
+     "doc-sync",
+     "package tests 1113"
+    ],
+    "fail": [
+     "X3: 0 of 3 runs clean (finding G: bridge linger cuts helper-only output streams 3 s after Host end, regression from G-S1-fix-12)",
+     "stream-close terminal case flaky (finding H: terminal cleanup stops descendants before the shell)"
+    ],
+    "pins": {
+     "env-core": "sha256:137dc21e3c25d608947c2ebb969cd067cd3088b45fd5855ad67ccd6240f8b149",
+     "env-gui": "sha256:71338b525aab1c1c42c0b90de0e41ccc69c646d46d6791694b03be047fdda63f"
+    },
+    "pidBudget": "default 512 sufficed in measured runs; propose 768 (1.8x the 423 peak)",
+    "next": "one targeted Codex fix (G-S1-fix-14: G, H, pidsLimit 768) then a check of only X3 three runs and stream-close; if X3 still fails, park G-S1 in decisions.md"
    }
   },
   "G-S8": {
@@ -1913,6 +1942,11 @@
    "date": "2026-12-05",
    "event": "policy",
    "detail": "Owner: Codex gpt-6.2-sol high for fixes and checks; fix rounds capped at two per gate with targeted checks"
+  },
+  {
+   "date": "2026-12-05",
+   "event": "gate",
+   "detail": "G-S1 round 4: X3 fail (finding G regression from fix-12), stream-close flake (H); all else pass; repin merged"
   }
  ],
  "notes": {
@@ -1920,5 +1954,10 @@
   "S2-9": "Must append environment-takeover started/ended records to ctx.auditStream and read them back in tests (ADV-20 producer half, G-S8).",
   "gate-fix-policy": "Owner direction 2026-12-05: fixes and checks run on Codex gpt-6.2-sol (high); no endless fix loops. Per gate at most two fix rounds; the check after a fix covers only that round's BLOCKING findings; new non-blocking findings go to followups for the final report; a blocking item open after round two is parked in decisions.md and work continues. G-S1 round 4 is its last verification round under this rule."
  },
- "followups": []
+ "followups": [
+  {
+   "from": "G-S1 round 4",
+   "item": "Docker 20.10.24 on Linux adds a default route on internal networks, so environment-docker isolation \"no default egress\" fails on that engine version; document a minimum engine version or detect it"
+  }
+ ]
 }
