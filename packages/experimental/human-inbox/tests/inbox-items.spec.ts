@@ -2,6 +2,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { TopicKey, type ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
+import type { McpTaskInputClaim, McpTaskInputRequest, McpTaskInputResponse } from '@moonweaveai/dsh-mcp-client'
+import { scopeTarget } from '@moonweaveai/dsh-scope'
 import { SessionId } from '@moonweaveai/dsh-session'
 import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
 import ApprovalService from '@moonweaveai/dsh-user-approval'
@@ -852,3 +854,141 @@ it('does not wake an idle resident when a memory-confirmation proposal is approv
 })
 
 export type { Context }
+
+/** Dispatch one unattended MCP task input request the way the MCP client does and return the claim and its recorded continuation. */
+async function requestTaskInput(
+  ctx: Context, agent: Awaited<ReturnType<Context['agentLoop']['create']>> | undefined, patch: Partial<McpTaskInputRequest> & { readonly expiresAt: number },
+) {
+  const controller = new AbortController()
+  const responses: McpTaskInputResponse[] = []
+  let settled = false
+  const request: McpTaskInputRequest = {
+    serverName: 'tasks',
+    rawName: 'long_work',
+    taskId: 'task-9',
+    inputKey: 'target',
+    message: 'Which database?',
+    questions: [question],
+    signal: controller.signal,
+    continueWith: (response) => {
+      if (settled || controller.signal.aborted) return false
+      settled = true
+      responses.push(response)
+      return true
+    },
+    ...agent === undefined ? {} : { agent },
+    ...patch,
+  }
+  const fallback = (): Promise<McpTaskInputClaim> => Promise.resolve({ kind: 'unhandled' })
+  const claim = await (agent === undefined
+    ? ctx.waterfall('mcp/task-input', request, fallback)
+    : ctx.waterfall(scopeTarget(agent, agent), 'mcp/task-input', request, fallback))
+  return { claim, controller, responses }
+}
+
+it('queues an unattended MCP task input request as a question item and resumes the task with the human answer', async () => {
+  const { ctx, clock } = await boot()
+  organization(ctx, { alice: 'owner', bob: 'admin' })
+  const agent = await ctx.agentLoop.create(SessionId('mcp-asker'), { provider: 'mock', model: 'mock' })
+  const expiresAt = clock.now().getTime() + 60_000
+  const { claim, responses } = await requestTaskInput(ctx, agent, { expiresAt })
+  expect(claim.kind).toBe('queued')
+  const [item] = ctx.humanInbox.list('alice', 'questions', { limit: 5 }).items
+  expect(claim).toEqual({ kind: 'queued', inboxItemId: item!.id })
+  expect(item).toMatchObject({
+    kind: 'question', mirrored: true, expiresAt, to: ['alice'], title: 'tasks: Which database?',
+    basis: { trigger: 'mcp-task-input:tasks:task-9:target' }, question: { questions: [question] },
+  })
+  expect(ctx.humanInbox.list('bob', undefined, { limit: 5 }).total).toBe(0)
+
+  // Changes to other items do not affect the waiting request.
+  await ctx.humanInbox.post({ kind: 'mention', to: ['alice'], from: { kind: 'human', principal: 'bob' }, title: 'Hi', body: 'x' })
+  expect(responses).toEqual([])
+
+  const bridge = vi.fn(() => false)
+  await expect(ctx.humanInbox.answerQuestion(item!.id, answerOf, bob, bridge)).rejects.toBeInstanceOf(InboxDecisionForbidden)
+  const answered = await ctx.humanInbox.answerQuestion(item!.id, answerOf, alice, bridge)
+  expect(bridge).not.toHaveBeenCalled()
+  expect(answered.state).toBe('done')
+  expect(responses).toEqual([{ kind: 'answered', answer: answerOf }])
+  // The continuation is single-shot and detached once the item settled.
+  await expect(ctx.humanInbox.answerQuestion(item!.id, answerOf, alice, bridge)).rejects.toBeInstanceOf(InboxItemNotOpen)
+})
+
+it('refuses the answer of an MCP task input item whose task no longer waits', async () => {
+  const { ctx, clock } = await boot()
+  organization(ctx, { alice: 'owner' })
+  const agent = await ctx.agentLoop.create(SessionId('mcp-asker-closed'), { provider: 'mock', model: 'mock' })
+  const { claim, controller } = await requestTaskInput(ctx, agent, { expiresAt: clock.now().getTime() + 60_000 })
+  const id = (claim as { inboxItemId: string }).inboxItemId as never
+  const resolved = vi.fn(() => false)
+  // The task already settled elsewhere: its replacement continuation returns false.
+  const provider = ctx.humanInbox as HumanInboxProvider
+  const detachReplacement = provider.bindQuestionContinuation(id, resolved)
+  await expect(ctx.humanInbox.answerQuestion(id, answerOf, alice, () => true)).rejects.toBeInstanceOf(InboxQuestionClosed)
+  expect(resolved).toHaveBeenCalledTimes(1)
+  // With no continuation left (for example after a Host restart) the item reports its task closed, not an invalid decision.
+  detachReplacement()
+  await expect(ctx.humanInbox.answerQuestion(id, answerOf, alice, () => true)).rejects.toBeInstanceOf(InboxQuestionClosed)
+  expect(resolved).toHaveBeenCalledTimes(1)
+  // Ending the original request detaches only its own continuation, not the replacement.
+  controller.abort()
+  await vi.waitFor(() => { expect(ctx.humanInbox.get(id)?.state).toBe('expired') })
+})
+
+it('declines an MCP task input request whose inbox item expires before an answer', async () => {
+  const { ctx, clock } = await boot()
+  organization(ctx, { alice: 'owner' })
+  const agent = await ctx.agentLoop.create(SessionId('mcp-asker-expiry'), { provider: 'mock', model: 'mock' })
+  const { claim, responses } = await requestTaskInput(ctx, agent, { expiresAt: clock.now().getTime() + 45_000 })
+  expect(claim.kind).toBe('queued')
+  await clock.advance(60_000)
+  await vi.waitFor(() => {
+    expect(responses).toEqual([{ kind: 'declined', reason: 'the inbox item expired before a human answered' }])
+  })
+  const [item] = ctx.humanInbox.list('alice', 'questions', { limit: 5, states: ['expired'] }).items
+  expect(item).toBeDefined()
+  await expect(ctx.humanInbox.answerQuestion(item!.id, answerOf, alice, () => true)).rejects.toBeInstanceOf(InboxItemNotOpen)
+})
+
+it('closes the item of an MCP task input request when the task ends first', async () => {
+  const { ctx, clock } = await boot()
+  organization(ctx, { alice: 'owner' })
+  const agent = await ctx.agentLoop.create(SessionId('mcp-asker-abort'), { provider: 'mock', model: 'mock' })
+  const { claim, controller, responses } = await requestTaskInput(ctx, agent, { expiresAt: clock.now().getTime() + 60_000 })
+  controller.abort()
+  await vi.waitFor(() => { expect(ctx.humanInbox.list('alice', 'questions', { limit: 5, states: ['expired'] }).total).toBe(1) })
+  expect(responses).toEqual([])
+  const id = (claim as { inboxItemId: string }).inboxItemId as never
+  await expect(ctx.humanInbox.answerQuestion(id, answerOf, alice, () => true)).rejects.toBeInstanceOf(InboxItemNotOpen)
+  const provider = ctx.humanInbox as HumanInboxProvider
+  const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+  vi.spyOn(provider, 'settleMirroredQuestion').mockRejectedValueOnce(new Error('disk full'))
+  const second = await requestTaskInput(ctx, agent, { expiresAt: clock.now().getTime() + 60_000, taskId: 'task-10' })
+  second.controller.abort()
+  await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith(expect.stringContaining("closing the item of MCP task 'task-10' failed")) })
+})
+
+it('leaves an MCP task input request unclaimed without an asking Session, recipients, or a postable item', async () => {
+  const { ctx, clock } = await boot()
+  const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+  const expiresAt = clock.now().getTime() + 60_000
+  const agent = await ctx.agentLoop.create(SessionId('mcp-asker-none'), { provider: 'mock', model: 'mock' })
+  // Not claimed: no agent, then an ordinary Session without a sole organization owner.
+  expect((await requestTaskInput(ctx, undefined, { expiresAt })).claim).toEqual({ kind: 'unhandled' })
+  expect((await requestTaskInput(ctx, agent, { expiresAt })).claim).toEqual({ kind: 'unhandled' })
+  organization(ctx, { alice: 'owner' })
+  // An expiry in the past is refused by the inbox: logged, then delegated.
+  expect((await requestTaskInput(ctx, agent, { expiresAt: clock.now().getTime() - 1 })).claim).toEqual({ kind: 'unhandled' })
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("queueing the input request of MCP task 'task-9' failed"))
+  expect(ctx.humanInbox.list('alice', undefined, { limit: 5 }).total).toBe(0)
+})
+
+it('addresses a resident Session MCP task input request to its charter humans as the resident', async () => {
+  const { ctx, clock, resident } = await boot({ fallbackApprovers: ['fallback'] })
+  const agent = await ctx.residents.openThread(resident.id, TopicKey('main'))
+  const { claim } = await requestTaskInput(ctx, agent, { expiresAt: clock.now().getTime() + 60_000 })
+  expect(claim.kind).toBe('queued')
+  const [asked] = ctx.humanInbox.list(approval.principal, 'questions', { limit: 5 }).items
+  expect(asked).toMatchObject({ to: [approval.principal, 'fallback'], from: { kind: 'agent', resident: resident.id } })
+})

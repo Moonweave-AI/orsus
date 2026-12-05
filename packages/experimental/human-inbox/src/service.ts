@@ -127,6 +127,8 @@ export class HumanInboxProvider implements HumanInboxService {
   /** Calls that a tool policy described and is waiting on, keyed by Session and call id. */
   private readonly described = new Map<string, DescribedApproval>()
   private readonly approverPolicies = new Set<InboxApproverPolicy>()
+  /** In-process delivery of a question's answer, keyed by item id; used instead of the Host bridge. */
+  private readonly questionContinuations = new Map<InboxItemId, (answer: AskUserQuestionAnswer) => boolean>()
   /** Note deliveries still running; `close` waits for them. */
   private readonly notes = new Set<Promise<void>>()
   private tail: Promise<unknown> = Promise.resolve()
@@ -476,6 +478,18 @@ export class HumanInboxProvider implements HumanInboxService {
     this.notes.add(delivery)
   }
 
+  /**
+   * Attach an in-process delivery to a question item, so {@link HumanInboxProvider.answerQuestion} hands the answer to it
+   * instead of the Host's Session bridge. An MCP task's input request is such a question: no Session call waits for it.
+   * @param id - the question item the delivery answers.
+   * @param deliver - receives the validated answer; returns false when nothing waits for it any more.
+   * @returns disposer that detaches the delivery; an item without one needs a Host bridge and a tool call.
+   */
+  bindQuestionContinuation(id: InboxItemId, deliver: (answer: AskUserQuestionAnswer) => boolean): () => void {
+    this.questionContinuations.set(id, deliver)
+    return () => { if (this.questionContinuations.get(id) === deliver) this.questionContinuations.delete(id) }
+  }
+
   /** @inheritDoc */
   answerQuestion(
     id: InboxItemId, answer: AskUserQuestionAnswer, actor: MemberRef,
@@ -487,16 +501,22 @@ export class HumanInboxProvider implements HumanInboxService {
       const current = this.requireRecipient(this.domain.table('items'), id, actor.principal)
       const call = current.toolCall
       const payload = current.question
-      if (current.kind !== 'question' || payload === undefined || call?.callId === undefined) {
-        throw new InboxDecisionInvalid(id, 'done')
-      }
+      const continuation = this.questionContinuations.get(id)
+      if (current.kind !== 'question' || payload === undefined) throw new InboxDecisionInvalid(id, 'done')
       if (current.state !== 'open') throw new InboxItemNotOpen(id, current.state)
+      if (call?.callId === undefined && continuation === undefined) {
+        // A mirrored question without a tool call asked for an MCP task's input; its task no longer waits.
+        throw current.mirrored === true ? new InboxQuestionClosed(id) : new InboxDecisionInvalid(id, 'done')
+      }
       const named = new Set(answer.answers.map(entry => entry.id))
       if (named.size !== answer.answers.length || payload.questions.length !== named.size
         || !payload.questions.every(question => named.has(question.id))) {
         throw new InboxItemInvalid('its answer must name each question exactly once')
       }
-      if (!bridge({ sessionId: call.sessionId, callId: call.callId }, structuredClone(answer))) throw new InboxQuestionClosed(id)
+      const delivered = continuation !== undefined
+        ? continuation(structuredClone(answer))
+        : call?.callId !== undefined && bridge({ sessionId: call.sessionId, callId: call.callId }, structuredClone(answer))
+      if (!delivered) throw new InboxQuestionClosed(id)
       const answered = await this.domain.transaction(tx => this.store(
         tx, { ...current, state: 'done', question: { ...payload, answer: structuredClone(answer) } },
         actor, this.options.clock.now().getTime(), undefined, 'answered'))

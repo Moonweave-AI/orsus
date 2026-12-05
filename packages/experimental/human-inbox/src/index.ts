@@ -15,6 +15,7 @@ import type {} from '@moonweaveai/dsh-storage-domain'
 import { deliverDecisionNote, originatingSessionIdOf, wakeAfterApproval } from './decision-note.ts'
 import { registerApprovalAnswerer } from './approval-answerer.ts'
 import { registerDecisionRouting } from './decision-routing.ts'
+import { registerMcpTaskInput } from './mcp-task-input.ts'
 import { sandboxRisk } from './risk.ts'
 import { registerSessionMirrors } from './session-mirror.ts'
 import { inboxItemDomainSpec } from './schema.ts'
@@ -31,6 +32,7 @@ export * from './approval-answerer.ts'
 export * from './decision-routing.ts'
 export * from './risk.ts'
 export * from './session-mirror.ts'
+export * from './mcp-task-input.ts'
 export * from './decision-note.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -171,6 +173,7 @@ async function start(ctx: Context, config: Config, options: HumanInboxPluginOpti
   })
 
   registerSessionMirrors(ctx, provider, ctx.residents, ctx.residentBindings, { fallbackApprovers: config.fallbackApprovers })
+  registerMcpTaskInput(ctx, provider, ctx.residents, ctx.residentBindings, { fallbackApprovers: config.fallbackApprovers })
 
   // Live in-flight Inbox unblocking when session permissions or resident charters widen.
   const isSessionOrDescendant = (candidateId: SessionId, ancestorId: SessionId): boolean => {

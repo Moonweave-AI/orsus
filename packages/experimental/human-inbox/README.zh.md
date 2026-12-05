@@ -135,6 +135,11 @@ Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向
 
 两个带 `prepend: true` 的监听器镜像普通会话在自己界面中应答的请求；它们总是用 `next()` 委托并原样返回其答案，因此从不认领请求。没有常驻绑定的会话的 `approval/request` 会只向该会话的主体（组织空间唯一的活跃所有者，没有或有多个时不镜像）投递带 `mirrored: true`、`toolCall` 和沙箱风险说明的 `approval` 条目，会话私有文本不会到达管理员或其他所有者；条目按应答者的结果收尾（批准则批准，驳回则驳回，其他情形则过期），并写入 `system` 审计记录。`user-questions/request` 以同样方式投递 `question` 条目：普通会话只投给该主体，常驻 agent 则投给其章程中的人类以及组织与备用审批人；得到答案后置为 `done` 但不存答案文本（答案留在会话中），路由器从不为镜像添加收件人，因此只有该主体能作答；超出等待时限的定时问题保持未决，等待 `answerQuestion`。`decide` 拒绝镜像条目，因为由会话自己的卡片决定，收件箱显示同一张卡片。没有收件人时不投递任何条目。
 
+<a id="mcp-task-input"></a>
+### MCP 任务输入
+
+`@moonweaveai/dsh-mcp-client` 的 `'mcp/task-input'` 瀑布事件上有一个监听器，认领 MCP 任务的无人值守激活提出的中途输入请求（前台轮次由 MCP 客户端通过 `ctx.userQuestions` 询问，从不派发该事件）。请求成为一个未决的 `question` 条目，带 `mirrored: true`、请求中的问题、触发标记 `mcp-task-input:<server>:<taskId>:<inputKey>`，`expiresAt` 取请求的任务截止时间（任务 TTL 或最长时长）。收件人与会话镜像相同：普通会话投给组织唯一所有者，常驻会话投给该常驻的章程人员加兜底与组织审批人，并以该常驻为作者。`answerQuestion` 把人工答案交给等待中的 MCP 任务，由它通过 `tasks/update` 提交并继续，不使用 Host 的桥。条目在应答前过期时，输入以该原因被拒绝；任务先结束时条目过期。没有提问会话、没有收件人、或收件箱拒绝该条目的请求会用 `next()` 委托，MCP 客户端随后以记录日志的 `MCP_TASK_INPUT_DECLINED` 原因拒绝它。本包只为事件类型需要 `@moonweaveai/dsh-mcp-client`，不会加载它。
+
 <a id="further-exploration"></a>
 ## 延伸阅读
 
@@ -160,7 +165,7 @@ Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向
 - 延续不会自行运行调用：激活必须在批准后的 `continuationGrantMinutes` 内重复完全相同的调用；改动任何参数的调用需要自己的条目。
 - Host 停止时正在等待审批的工具调用不会恢复。下次启动时，收件箱让每个带 `toolCall` 的未决 `approval` 事项过期，并写入一条 `system` 审计记录，之后无法再批准它。模型必须重新发起调用。
 - 之后章程升级对象或常驻 agent 人设页面的变更本身不会为未决条目重新指定收件人。空间所有权变更后和启动时会重新路由未决的决定条目。
-- Host 停止时仍在等待的镜像问题保持未决，尽管已没有等待；此后 `answerQuestion` 报告问题已关闭。重试和重新授权动作只通过控制器传给 `performAction` 的 Host 回调执行。
+- Host 停止时仍在等待的镜像问题保持未决，尽管已没有等待；此后 `answerQuestion` 报告问题已关闭。MCP 任务输入条目表现相同：其延续保存在内存中，Host 重启后任务输入不会恢复，条目保持未决直到过期。重试和重新授权动作只通过控制器传给 `performAction` 的 Host 回调执行。
 - 除非设置 `auditRetentionDays`，审计流保留每条记录，且没有导出操作。每次追加和读取都会复制整张表，追加与审批决定共用收件箱的串行队列；环境大量发出被拒请求会拖慢它们。目前没有对重复拒绝做聚合或限速。接管与能力安装记录仅在生产方调用 `auditStream.append` 时才存在；收件箱自身只记录审批。
 - **审计流只覆盖经收件箱路由的审批。** 在前台 Session 自己的卡片上决定的审批，只出现在该 Session 的 `approval/asked` 与 `approval/decided` 日志中，不在审计流里；审计流包含该审批引起的出站策略变更记录。接管（S2-2、S2-9）与能力安装（S3-7）的生产方尚不存在；每个都必须追加 `environment-takeover`（含 `started` 与 `ended`，并带摘要）或 `capability-install` 记录，其测试必须从 `auditStream` 读回这些记录。
 - 非审批条目的打扰评分与简报属于后续包，收件箱视图属于客户端 UI。
