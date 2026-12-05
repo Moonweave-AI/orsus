@@ -7,6 +7,7 @@ import {
   Config,
   ClaimId,
   ContentHash,
+  MAX_EPOCH_MS,
   RUN_TUPLE_FIELDS,
   RunId,
   SourceId,
@@ -15,6 +16,8 @@ import {
   isCompleteRun,
   isContentHash,
   missingRunFields,
+  runRecordSchema,
+  type EvidenceRunRecord,
   type EvidenceService,
   sourceIdOf,
   type RunInput,
@@ -553,5 +556,54 @@ describe('configuration, persistence, and teardown', () => {
     await expect(evidence.addSource(urlSource('late'))).rejects.toMatchObject({ code: 'EVIDENCE_CLOSED' })
     expect(() => evidence.listClaims()).toThrow(expect.objectContaining({ code: 'EVIDENCE_CLOSED' }))
     expect(() => evidence.exportBibTeX()).toThrow(expect.objectContaining({ code: 'EVIDENCE_CLOSED' }))
+  })
+})
+
+describe('durable run tuple and timestamp validation (findings 3, 8, 9)', () => {
+  it('atomically refuses setStatus with refuseRetracted when a claim is retracted (finding 3)', async () => {
+    const { evidence } = await boot()
+    const claim = await evidence.addClaim(claimInput('Retracted atomically.'))
+    await evidence.setStatus(claim.id, 'retracted', { actor: ACTOR, note: 'wrong' })
+    await rejectedWith(
+      evidence.setStatus(claim.id, 'supported', { actor: ACTOR, verifier: 'v', refuseRetracted: true }),
+      'EVIDENCE_VERIFY_RETRACTED',
+    )
+    expect(evidence.getClaim(claim.id)?.status).toBe('retracted')
+  })
+
+  it('rejects whitespace-only run tuple fields and inverted timestamps in runRecordSchema and isCompleteRun (finding 8)', () => {
+    const base: EvidenceRunRecord = { id: RunId('run-1'), ...completeRun() }
+    expect(runRecordSchema.safeParse(base).success).toBe(true)
+    expect(isCompleteRun(base)).toBe(true)
+
+    const badCases: readonly [string, Partial<EvidenceRunRecord>, RunTupleField][] = [
+      ['blank commit', { commit: '   ' }, 'commit'],
+      ['blank imageDigest', { imageDigest: '   ' }, 'imageDigest'],
+      ['blank seed', { seed: '   ' }, 'seed'],
+      ['blank command', { command: '   ' }, 'command'],
+      ['endedAt before startedAt', { startedAt: 200, endedAt: 100 }, 'endedAt'],
+      ['out-of-bounds startedAt', { startedAt: MAX_EPOCH_MS + 1 }, 'startedAt'],
+      ['out-of-bounds endedAt', { endedAt: MAX_EPOCH_MS + 1 }, 'endedAt'],
+    ]
+    for (const [_label, override, expectedField] of badCases) {
+      const candidate: EvidenceRunRecord = { ...base, ...override }
+      expect(runRecordSchema.safeParse(candidate).success).toBe(false)
+      expect(isCompleteRun(candidate)).toBe(false)
+      expect(missingRunFields(candidate)).toContain(expectedField)
+    }
+  })
+
+  it('refuses out-of-range timestamps at ingest and accepts valid Date bounds (finding 9)', async () => {
+    const { evidence } = await boot()
+    await rejectedWith(evidence.addSource(urlSource('over', { retrievedAt: MAX_EPOCH_MS + 1 })), 'EVIDENCE_INPUT_INVALID')
+    await rejectedWith(evidence.addSource(urlSource('nan', { retrievedAt: Number.NaN })), 'EVIDENCE_INPUT_INVALID')
+    await rejectedWith(evidence.addSource(urlSource('inf', { retrievedAt: Number.POSITIVE_INFINITY })), 'EVIDENCE_INPUT_INVALID')
+    await rejectedWith(evidence.recordRun({ startedAt: MAX_EPOCH_MS + 1 }), 'EVIDENCE_INPUT_INVALID')
+    await rejectedWith(evidence.recordRun({ endedAt: MAX_EPOCH_MS + 1 }), 'EVIDENCE_INPUT_INVALID')
+
+    const epochZero = await evidence.addSource(urlSource('zero', { retrievedAt: 0 }))
+    const epochMax = await evidence.addSource(urlSource('max', { retrievedAt: MAX_EPOCH_MS }))
+    expect(epochZero.retrievedAt).toBe(0)
+    expect(epochMax.retrievedAt).toBe(MAX_EPOCH_MS)
   })
 })

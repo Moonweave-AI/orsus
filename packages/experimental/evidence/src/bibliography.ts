@@ -4,6 +4,8 @@
  */
 
 import { assertNever } from '@moonweaveai/dsh-util-values'
+import { EvidenceError } from './errors.ts'
+import { MAX_EPOCH_MS } from './ids.ts'
 import type { CslItem, SourceRecord } from './types.ts'
 
 /** Fields shared by the BibTeX and CSL projections of one source. */
@@ -18,7 +20,12 @@ interface BibliographyEntry {
 }
 
 function accessedParts(retrievedAt: number): readonly [number, number, number] {
+  if (!Number.isFinite(retrievedAt) || Math.abs(retrievedAt) > MAX_EPOCH_MS) {
+    throw new EvidenceError(`retrievedAt must be a finite epoch millisecond count within ±${MAX_EPOCH_MS}`, 'EVIDENCE_INPUT_INVALID')
+  }
   const date = new Date(retrievedAt)
+  /* v8 ignore next -- finite values within ±MAX_EPOCH_MS always construct a valid Date. */
+  if (Number.isNaN(date.getTime())) throw new EvidenceError('retrievedAt is not a valid Date', 'EVIDENCE_INPUT_INVALID')
   return [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()]
 }
 

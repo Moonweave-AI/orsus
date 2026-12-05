@@ -3,6 +3,8 @@
  * @module @moonweaveai/dsh-experimental-evidence/snapshot
  */
 
+import { EvidenceError } from './errors.ts'
+import { MAX_EPOCH_MS } from './ids.ts'
 import type { ClaimSourceRecord, ClaimRecord, EvidenceActor, EvidenceRunRecord, SourceRecord } from './types.ts'
 
 /** Claims, links, sources, and runs of one export, each sorted by id. */
@@ -41,9 +43,16 @@ export function agentIri(actor: EvidenceActor): string {
 
 /**
  * Format epoch milliseconds as an ISO 8601 timestamp.
- * @param epochMs - epoch milliseconds.
+ * @param epochMs - finite epoch milliseconds within ECMAScript `Date` bounds (`|epochMs| <= MAX_EPOCH_MS`).
  * @returns the UTC timestamp.
+ * @throws EvidenceError `EVIDENCE_INPUT_INVALID` when `epochMs` is not a valid finite `Date` timestamp.
  */
 export function isoTime(epochMs: number): string {
-  return new Date(epochMs).toISOString()
+  if (!Number.isFinite(epochMs) || Math.abs(epochMs) > MAX_EPOCH_MS) {
+    throw new EvidenceError(`timestamp must be a finite epoch millisecond count within ±${MAX_EPOCH_MS}`, 'EVIDENCE_INPUT_INVALID')
+  }
+  const date = new Date(epochMs)
+  /* v8 ignore next -- finite values within ±MAX_EPOCH_MS always construct a valid Date. */
+  if (Number.isNaN(date.getTime())) throw new EvidenceError('timestamp is not a valid Date', 'EVIDENCE_INPUT_INVALID')
+  return date.toISOString()
 }

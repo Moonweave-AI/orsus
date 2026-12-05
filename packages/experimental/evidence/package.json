@@ -36,9 +36,11 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-fs": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-remote-helper": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-tool-present": "workspace:*",
@@ -47,6 +49,14 @@
     "@moonweaveai/dsh-web": "workspace:*",
     "@moonweaveai/dsh-working-directory": "workspace:*"
   },
+  "peerDependenciesMeta": {
+    "@moonweaveai/dsh-experimental-environment": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-remote-helper": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@citation-js/core": "^0.9.0",
     "@citation-js/plugin-bibtex": "^0.9.0",
@@ -54,10 +64,12 @@
     "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-agent-loop": "workspace:*",
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-fs": "workspace:*",
     "@moonweaveai/dsh-fs-local": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-remote-helper": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-projection": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",

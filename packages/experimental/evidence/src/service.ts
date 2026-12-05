@@ -10,9 +10,14 @@ import { formatBibTeX, formatCslJson } from './bibliography.ts'
 import { EvidenceError } from './errors.ts'
 import {
   ClaimId,
+  MAX_EPOCH_MS,
   RUN_TUPLE_FIELDS,
   RunId,
   claimIdOf,
+  isContentHash,
+  isValidCommit,
+  isValidEpochMs,
+  isValidImageDigest,
   sourceIdOf,
   type LinkRelation,
   type SourceId,
@@ -89,10 +94,6 @@ export interface EvidenceServiceOptions {
   /** Run id minter; defaults to a random UUID. */
   readonly newRunId?: (() => RunId) | undefined
 }
-
-const RUN_HASH_PATTERN = /^[0-9a-f]{64}$/
-const COMMIT_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
-const IMAGE_DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/
 
 function invalid(message: string): EvidenceError {
   return new EvidenceError(message, 'EVIDENCE_INPUT_INVALID')
@@ -340,6 +341,9 @@ export class EvidenceServiceImpl implements EvidenceService {
         const claims = tx.table('claims')
         const current = claims.get(claimId)
         if (current === undefined) throw new EvidenceError('claim does not exist', 'EVIDENCE_CLAIM_NOT_FOUND', { claimId })
+        if (update.refuseRetracted === true && current.status === 'retracted') {
+          throw new EvidenceError('The claim is retracted and is not verified again.', 'EVIDENCE_VERIFY_RETRACTED', { claimId })
+        }
         const { verifier: _previous, ...unverified } = current
         const next = checked(claimRecordSchema, 'claim', {
           ...unverified,
@@ -492,8 +496,8 @@ export class EvidenceServiceImpl implements EvidenceService {
     if (input.page !== undefined && (!Number.isInteger(input.page) || input.page < 1)) throw invalid('page must be a positive integer')
     this.validateText('section', input.section)
     this.validateText('figure', input.figure)
-    if (input.retrievedAt !== undefined && (!Number.isInteger(input.retrievedAt) || input.retrievedAt < 0)) {
-      throw invalid('retrievedAt must be a non-negative epoch millisecond count')
+    if (input.retrievedAt !== undefined && !isValidEpochMs(input.retrievedAt)) {
+      throw invalid(`retrievedAt must be an epoch millisecond count from 0 to ${MAX_EPOCH_MS}`)
     }
   }
 
@@ -508,17 +512,17 @@ export class EvidenceServiceImpl implements EvidenceService {
   }
 
   private validateRunFields(input: RunInput): void {
-    if (input.commit !== undefined && !COMMIT_PATTERN.test(input.commit)) throw invalid('commit must be a 40 or 64 digit lowercase hexadecimal object id')
-    if (input.imageDigest !== undefined && !IMAGE_DIGEST_PATTERN.test(input.imageDigest)) throw invalid('imageDigest must be sha256:<64 lowercase hexadecimal digits>')
+    if (input.commit !== undefined && !isValidCommit(input.commit)) throw invalid('commit must be a 40 or 64 digit lowercase hexadecimal object id')
+    if (input.imageDigest !== undefined && !isValidImageDigest(input.imageDigest)) throw invalid('imageDigest must be sha256:<64 lowercase hexadecimal digits>')
     for (const field of ['patchHash', 'lockfileHash', 'datasetHash', 'metricsHash'] as const) {
       const value = input[field]
-      if (value !== undefined && !RUN_HASH_PATTERN.test(value)) throw invalid(`${field} must be 64 lowercase hexadecimal digits`)
+      if (value !== undefined && !isContentHash(value)) throw invalid(`${field} must be 64 lowercase hexadecimal digits`)
     }
     this.validateText('seed', input.seed)
     this.validateText('command', input.command)
     for (const field of ['startedAt', 'endedAt'] as const) {
       const value = input[field]
-      if (value !== undefined && (!Number.isInteger(value) || value < 0)) throw invalid(`${field} must be a non-negative epoch millisecond count`)
+      if (value !== undefined && !isValidEpochMs(value)) throw invalid(`${field} must be an epoch millisecond count from 0 to ${MAX_EPOCH_MS}`)
     }
     if (input.startedAt !== undefined && input.endedAt !== undefined && input.endedAt < input.startedAt) {
       throw invalid('endedAt must not precede startedAt')
@@ -533,7 +537,9 @@ export class EvidenceServiceImpl implements EvidenceService {
   }
 
   private nowMs(): number {
-    return this.clock.now().getTime()
+    const ms = this.clock.now().getTime()
+    if (!isValidEpochMs(ms)) throw invalid(`clock timestamp must be an epoch millisecond count from 0 to ${MAX_EPOCH_MS}`)
+    return ms
   }
 
   private assertOpen(): void {

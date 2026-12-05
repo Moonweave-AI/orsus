@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HarnessError } from '@moonweaveai/dsh-llm'
 import {
   REDACTED,
+  SourceId,
+  assessExcerptSupport,
   hashContent,
   verifyClaim,
   type ClaimId,
@@ -26,7 +28,10 @@ async function boot(): Promise<BootedEvidence> {
   return booted
 }
 
-function request(claimId: ClaimId, overrides: { maxSources?: number; signal?: AbortSignal } = {}) {
+function request(
+  claimId: ClaimId,
+  overrides: { maxSources?: number; signal?: AbortSignal; sourceIds?: readonly SourceId[] } = {},
+) {
   return { claimId, actor: ACTOR, maxSources: 8, signal: new AbortController().signal, ...overrides }
 }
 
@@ -317,5 +322,199 @@ describe('request validation', () => {
     const controller = new AbortController()
     const rerun = () => { controller.abort(new Error('stop rerun')); return Promise.reject(new Error('killed')) }
     await expect(verifyClaim(evidence, { rerunner: { rerun } }, request(claim.id, { signal: controller.signal }))).rejects.toThrow('stop rerun')
+  })
+})
+
+describe('excerpt-vs-claim comparison (finding 1)', () => {
+  it('marks a claim contradicted when a supporting source excerpt says the opposite', async () => {
+    const { evidence } = await boot()
+    const claim = await claimWith(evidence, [urlWith('Q3 revenue fell.')], 'Q3 revenue rose.')
+    const report = await verifyClaim(evidence, page('Q3 revenue fell.'), request(claim.id))
+
+    expect(report).toMatchObject({ status: 'contradicted', recorded: true })
+    expect(report.checks[0]).toMatchObject({ relation: 'supports', outcome: 'contradicted', detail: 'the stored excerpt contradicts the claim' })
+    expect(evidence.getClaim(claim.id)?.status).toBe('contradicted')
+    expect(evidence.statusHistory(claim.id)[1]?.note).toContain('1 contradicted')
+  })
+
+  it('detects negation polarity, conflicting numbers, negated-antonym agreement, and unrelated excerpts', () => {
+    expect(assessExcerptSupport('Q3 revenue rose.', 'Q3 revenue fell.')).toBe('contradicts')
+    expect(assessExcerptSupport('Q3 revenue rose.', 'Q3 revenue did not rise.')).toBe('contradicts')
+    expect(assessExcerptSupport('Q3 revenue rose.', 'Q3 revenue did not fall.')).toBe('supports')
+    expect(assessExcerptSupport('The sky is blue.', 'The sky is not blue.')).toBe('contradicts')
+    expect(assessExcerptSupport('Q3 revenue grew 12 percent.', 'Q3 revenue grew 9 percent.')).toBe('contradicts')
+    expect(assessExcerptSupport('Q3 revenue grew 12 percent.', 'Q3 revenue grew 12 percent.')).toBe('supports')
+    expect(assessExcerptSupport('Q3 revenue rose.', 'The office coffee machine broke.')).toBe('inconclusive')
+    expect(assessExcerptSupport('Q3 revenue rose after falling.', 'Q3 revenue rose.')).toBe('supports')
+  })
+
+  it('leaves a claim unverified when a supporting excerpt is unrelated or a contradicting excerpt agrees', async () => {
+    const { evidence } = await boot()
+    const unrelated = await claimWith(evidence, [urlWith('The office coffee machine broke.')], 'Q3 revenue rose.')
+    const report = await verifyClaim(evidence, page('The office coffee machine broke.'), request(unrelated.id))
+    expect(report).toMatchObject({ status: 'unverified', recorded: false })
+    expect(report.checks[0]).toMatchObject({ outcome: 'unchecked', detail: 'the stored excerpt does not establish support for the claim' })
+
+    const mislabeled = await claimWith(evidence, [urlWith('Q4 revenue rose.', { relation: 'contradicts' })], 'Q4 revenue rose.')
+    const mislabeledReport = await verifyClaim(evidence, page('Q4 revenue rose.'), request(mislabeled.id))
+    expect(mislabeledReport).toMatchObject({ status: 'unverified', recorded: false })
+    expect(mislabeledReport.checks[0]).toMatchObject({ outcome: 'unchecked', detail: 'the stored excerpt does not contradict the claim' })
+
+    const unrelatedContra = await claimWith(evidence, [urlWith('Unrelated memo.', { relation: 'contradicts' })], 'Q2 revenue rose.')
+    const unrelatedContraReport = await verifyClaim(evidence, page('Unrelated memo.'), request(unrelatedContra.id))
+    expect(unrelatedContraReport).toMatchObject({ status: 'unverified', recorded: false })
+    expect(unrelatedContraReport.checks[0]).toMatchObject({ outcome: 'unchecked', detail: 'the stored excerpt does not establish contradiction of the claim' })
+  })
+
+  it('uses an injected compareExcerpt port and reports comparator failures as unchecked', async () => {
+    const { evidence } = await boot()
+    const claim = await claimWith(evidence, [urlWith('Revenue rose marginally.')], 'Revenue tripled.')
+    const compare = vi.fn(() => Promise.resolve('contradicts' as const))
+    const report = await verifyClaim(evidence, { fetchPage: () => Promise.resolve('Revenue rose marginally.'), compareExcerpt: { compare } }, request(claim.id))
+    expect(report.status).toBe('contradicted')
+    expect(compare).toHaveBeenCalledWith(expect.objectContaining({
+      claimText: 'Revenue tripled.',
+      excerpt: 'Revenue rose marginally.',
+      relation: 'supports',
+    }), expect.any(AbortSignal))
+
+    const failing = await verifyClaim(evidence, {
+      fetchPage: () => Promise.resolve('Revenue rose marginally.'),
+      compareExcerpt: { compare: () => Promise.reject(new HarnessError('model down', 'LLM_UNAVAILABLE')) },
+    }, request(claim.id))
+    expect(failing).toMatchObject({ recorded: false })
+    expect(failing.checks[0]).toMatchObject({ outcome: 'unchecked', detail: 'the excerpt could not be compared (LLM_UNAVAILABLE)' })
+  })
+})
+
+describe('retraction and cancellation races (finding 3)', () => {
+  it('refuses to overwrite a retraction recorded while verification is in flight', async () => {
+    const { evidence } = await boot()
+    const claim = await claimWith(evidence, [urlWith(EXCERPT)])
+    const gate = Promise.withResolvers<string>()
+    const running = verifyClaim(evidence, { fetchPage: () => gate.promise }, request(claim.id))
+    await evidence.setStatus(claim.id, 'retracted', { actor: ACTOR, note: 'withdrawn mid-flight' })
+    gate.resolve(EXCERPT)
+
+    await rejectedWith(running, 'EVIDENCE_VERIFY_RETRACTED')
+    expect(evidence.getClaim(claim.id)?.status).toBe('retracted')
+    expect(evidence.statusHistory(claim.id).map(entry => entry.status)).toEqual(['unverified', 'retracted'])
+  })
+
+  it('refuses to commit a verdict when cancelled while the final fetch resolves', async () => {
+    const { evidence } = await boot()
+    const claim = await claimWith(evidence, [urlWith(EXCERPT)])
+    const controller = new AbortController()
+    const gate = Promise.withResolvers<string>()
+    const running = verifyClaim(evidence, { fetchPage: () => gate.promise }, request(claim.id, { signal: controller.signal }))
+    controller.abort(new Error('cancelled while pending'))
+    gate.resolve(EXCERPT)
+
+    await expect(running).rejects.toThrow('cancelled while pending')
+    expect(evidence.getClaim(claim.id)?.status).toBe('unverified')
+    expect(evidence.statusHistory(claim.id)).toHaveLength(1)
+  })
+})
+
+describe('unreadable contradicting sources (finding 4)', () => {
+  it('does not mark a claim supported when a contradicting source is unreachable', async () => {
+    const { evidence } = await boot()
+    const claim = await claimWith(evidence, [
+      urlWith(EXCERPT),
+      urlWith('Corrected: 37 participants.', { locator: 'https://example.org/erratum', relation: 'contradicts' }),
+    ])
+    const fetchPage = (url: string) => url.endsWith('erratum')
+      ? Promise.reject(new HarnessError('server error', 'HTTP_500'))
+      : Promise.resolve(EXCERPT)
+
+    const unverifiedReport = await verifyClaim(evidence, { fetchPage }, request(claim.id))
+    expect(unverifiedReport).toMatchObject({ status: 'unverified', recorded: false })
+    expect(evidence.getClaim(claim.id)?.status).toBe('unverified')
+
+    await evidence.setStatus(claim.id, 'contradicted', { actor: ACTOR, note: 'confirmed earlier' })
+    const stayedContradicted = await verifyClaim(evidence, { fetchPage }, request(claim.id))
+    expect(stayedContradicted).toMatchObject({ status: 'contradicted', recorded: false })
+    expect(evidence.getClaim(claim.id)?.status).toBe('contradicted')
+
+    await evidence.setStatus(claim.id, 'supported', { actor: ACTOR, note: 'before erratum broke' })
+    const downgraded = await verifyClaim(evidence, { fetchPage }, request(claim.id))
+    expect(downgraded).toMatchObject({ previousStatus: 'supported', status: 'unverified', recorded: true })
+    expect(evidence.getClaim(claim.id)?.status).toBe('unverified')
+  })
+})
+
+describe('truncated retrievals (finding 5)', () => {
+  it('treats truncated pages as unchecked instead of changed for both excerpt and hash-only sources', async () => {
+    const { evidence } = await boot()
+    const withExcerpt = await claimWith(evidence, [urlWith(EXCERPT)])
+    const truncatedExcerpt = await verifyClaim(evidence, {
+      fetchPage: () => Promise.resolve({ text: 'Intro prefix only.', truncated: true }),
+    }, request(withExcerpt.id))
+    expect(truncatedExcerpt).toMatchObject({ status: 'unverified', recorded: false })
+    expect(truncatedExcerpt.checks[0]).toMatchObject({
+      outcome: 'unchecked',
+      detail: 'the retrieved content was truncated and could not be verified completely',
+    })
+
+    const hashOnly = await claimWith(evidence, [urlSource('full body text')])
+    const truncatedHash = await verifyClaim(evidence, {
+      fetchPage: () => Promise.resolve({ text: 'full', truncated: true }),
+    }, request(hashOnly.id))
+    expect(truncatedHash).toMatchObject({ status: 'unverified', recorded: false })
+    expect(truncatedHash.checks[0]?.outcome).toBe('unchecked')
+  })
+})
+
+describe('batched verification via sourceIds (finding 7)', () => {
+  it('verifies a claim with more than maxSources links in batches without deadlocking', async () => {
+    const { evidence } = await boot()
+    const sources: CitedSource[] = Array.from({ length: 9 }, (_, index) =>
+      urlWith(`The pilot had 42 participants in cohort ${index}.`, { locator: `https://example.org/p${index}` }))
+    const claim = await claimWith(evidence, sources)
+    const allIds = evidence.linksOf(claim.id).map(link => link.sourceId)
+    expect(allIds).toHaveLength(9)
+
+    await rejectedWith(verifyClaim(evidence, {
+      fetchPage: url => Promise.resolve(`The pilot had 42 participants in cohort ${url.slice(-1)}.`),
+    }, request(claim.id, { maxSources: 8 })), 'EVIDENCE_INPUT_INVALID')
+
+    const batch1 = await verifyClaim(evidence, {
+      fetchPage: url => Promise.resolve(`The pilot had 42 participants in cohort ${url.slice(-1)}.`),
+    }, request(claim.id, { maxSources: 8, sourceIds: allIds.slice(0, 8) }))
+    expect(batch1).toMatchObject({ status: 'supported', recorded: true })
+    expect(batch1.checks).toHaveLength(8)
+
+    const batch2 = await verifyClaim(evidence, {
+      fetchPage: url => Promise.resolve(`The pilot had 42 participants in cohort ${url.slice(-1)}.`),
+    }, request(claim.id, { maxSources: 8, sourceIds: allIds.slice(8) }))
+    expect(batch2).toMatchObject({ status: 'supported', recorded: true })
+    expect(batch2.checks).toHaveLength(1)
+  })
+
+  it('does not mark a claim supported when a sourceIds batch omits a linked contradicting source', async () => {
+    const { evidence } = await boot()
+    const claim = await claimWith(evidence, [
+      urlWith(EXCERPT, { locator: 'https://example.org/support' }),
+      urlWith('Corrected: 37 participants.', { locator: 'https://example.org/erratum', relation: 'contradicts' }),
+    ])
+    const links = evidence.linksOf(claim.id)
+    const supportId = links.find(link => link.relation === 'supports')!.sourceId
+    const contraId = links.find(link => link.relation === 'contradicts')!.sourceId
+
+    const partial = await verifyClaim(evidence, page(EXCERPT), request(claim.id, { maxSources: 1, sourceIds: [supportId] }))
+    expect(partial).toMatchObject({ status: 'unverified', recorded: false })
+
+    const checkedContra = await verifyClaim(evidence, page('Corrected: 37 participants.'), request(claim.id, { maxSources: 1, sourceIds: [contraId] }))
+    expect(checkedContra).toMatchObject({ status: 'contradicted', recorded: true })
+  })
+
+  it('refuses empty, oversized, or unlinked sourceIds', async () => {
+    const { evidence } = await boot()
+    const claim = await claimWith(evidence, [urlWith('a'), urlWith('b', { locator: 'https://example.org/b' })])
+    const ids = evidence.linksOf(claim.id).map(link => link.sourceId)
+
+    await rejectedWith(verifyClaim(evidence, page('a b'), request(claim.id, { maxSources: 1, sourceIds: [] })), 'EVIDENCE_INPUT_INVALID')
+    await rejectedWith(verifyClaim(evidence, page('a b'), request(claim.id, { maxSources: 1, sourceIds: ids })), 'EVIDENCE_INPUT_INVALID')
+    await rejectedWith(verifyClaim(evidence, page('a b'), request(claim.id, { maxSources: 2, sourceIds: [SourceId('source-missing')] })), 'EVIDENCE_SOURCE_NOT_FOUND')
   })
 })

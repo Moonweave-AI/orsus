@@ -332,6 +332,7 @@ export function createEvidenceTools(deps: EvidenceToolDeps): [ToolDefinition, To
       const agent = agentOf(exec)
       const actor = await deps.actorOf(agent)
       if (args.retract === true) {
+        if (args.sourceIds !== undefined) throw invalid('sourceIds cannot be used with retract')
         const reason = args.reason?.trim()
         if (reason === undefined || reason === '') throw invalid('retract needs a reason')
         const claim = requireClaim(evidence, args.claimId)
@@ -344,6 +345,7 @@ export function createEvidenceTools(deps: EvidenceToolDeps): [ToolDefinition, To
         actor,
         maxSources: limits.maxSources,
         signal: exec.signal,
+        ...(args.sourceIds === undefined ? {} : { sourceIds: args.sourceIds.map(id => SourceId(id)) }),
       })
       return {
         claimId: report.claimId,

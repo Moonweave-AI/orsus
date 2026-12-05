@@ -9,7 +9,7 @@ import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import z from '@moonweaveai/schemastery'
-import { openEvidenceDomain } from './schema.ts'
+import { openEvidenceDomain, type EvidenceDomain } from './schema.ts'
 import { createClaimReports } from './claim-reports.ts'
 import { mountEvidenceTools } from './tool-plugin.ts'
 import { EvidenceServiceImpl } from './service.ts'
@@ -22,11 +22,17 @@ export * from './run-tuple.ts'
 export * from './redact.ts'
 export { createClaimReports } from './claim-reports.ts'
 export { CallSeqs } from './call-seqs.ts'
+export { createEnvironmentRerunner, type EnvironmentRerunnerOptions } from './rerunner.ts'
 export { createEvidenceTools, type EvidenceToolDeps, type EvidenceToolLimits } from './tools.ts'
 export { mountEvidenceTools, type EvidenceRetrievalLimits } from './tool-plugin.ts'
 export {
+  assessExcerptSupport,
   verifyClaim,
   type CheckOutcome,
+  type ExcerptComparator,
+  type ExcerptComparisonInput,
+  type ExcerptStance,
+  type FetchedPage,
   type RerunOutcome,
   type RunRerunner,
   type SourceCheck,
@@ -75,16 +81,25 @@ export interface Config {
   maxToolSources: number
   /** Cooperative time budget of one `evidence_verify`, in milliseconds. */
   verifyTimeoutMs: number
-  /** Largest file `evidence_verify` reads, in bytes. */
+  /** Largest file or rerun metrics artifact `evidence_verify` reads, in bytes. */
   maxVerifyBytes: number
   /** Most source characters `evidence_verify` converts from one fetched page. */
   maxVerifyChars: number
+  /** OCI image repository paired with `run.imageDigest` for branch-environment reruns when no existing environment carries that digest. */
+  rerunImageRepository: string
+  /** Workspace-relative or environment path of the metrics artifact hashed after a branch-environment rerun. */
+  rerunMetricsPath: string
+  /** Milliseconds the environment helper waits between terminating a rerun process and killing it. */
+  rerunGraceMs: number
+  /** Maximum stdout/stderr bytes retained per stream during a branch-environment rerun. */
+  rerunOutputMaxBytes: number
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
 export type ConfigInput = Partial<Config>
 
 const AGENT_PATH_PREFIX = /^\/[^\s\\/][^\s\\]*$/
+const IMAGE_REPOSITORY_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._/:+-]*$/
 
 /** Validated loader configuration schema. */
 export const Config: z<ConfigInput, Config> = z.object({
@@ -105,6 +120,10 @@ export const Config: z<ConfigInput, Config> = z.object({
   verifyTimeoutMs: z.number().step(1).min(1).default(600_000),
   maxVerifyBytes: z.number().step(1).min(1).default(4_000_000),
   maxVerifyChars: z.number().step(1).min(1).default(400_000),
+  rerunImageRepository: z.string().pattern(IMAGE_REPOSITORY_PATTERN).default('cantilune/evidence-rerun'),
+  rerunMetricsPath: z.string().min(1).default('metrics.json'),
+  rerunGraceMs: z.number().step(1).min(1).max(2_147_483_647).default(5_000),
+  rerunOutputMaxBytes: z.number().step(1).min(1).default(65_536),
 })
 
 const KNOWN_CONFIG_KEYS: readonly string[] = [
@@ -121,6 +140,10 @@ const KNOWN_CONFIG_KEYS: readonly string[] = [
   'verifyTimeoutMs',
   'maxVerifyBytes',
   'maxVerifyChars',
+  'rerunImageRepository',
+  'rerunMetricsPath',
+  'rerunGraceMs',
+  'rerunOutputMaxBytes',
 ]
 
 /** Same-process dependencies accepted by {@link createEvidencePlugin}. */
@@ -186,7 +209,40 @@ async function start(ctx: Context, config: Config, options: EvidencePluginOption
   const unsafe = prefixes.find(prefix => prefix.split('/').includes('..'))
   if (unsafe !== undefined) throw new Error('evidence: agentPathPrefixes must not contain ".." segments')
   if (config.defaultQueryLimit > config.maxQueryLimit) throw new Error('evidence: defaultQueryLimit must not exceed maxQueryLimit')
-  const domain = await openEvidenceDomain(ctx.storageDomain)
+  const metricsPath = config.rerunMetricsPath.trim()
+  if (metricsPath.length === 0 || metricsPath.includes('\0') || metricsPath.split('/').includes('..')) {
+    throw new Error('evidence: rerunMetricsPath must be a non-blank path without NUL or ".." segments')
+  }
+
+  const startup = { armed: true, disposed: false }
+  let domainPromise: Promise<EvidenceDomain> | undefined
+  let closeTask: Promise<void> | undefined
+  const closeDomainOnce = (acquired: EvidenceDomain): Promise<void> => (closeTask ??= acquired.close())
+
+  // Register a startup guard before awaiting openEvidenceDomain so disposing the fiber mid-open
+  // waits for and closes the acquired domain instead of leaking its storage reservation.
+  const stopGuard = ctx.effect(() => async () => {
+    if (!startup.armed) return
+    startup.disposed = true
+    const pending = domainPromise
+    if (pending !== undefined) {
+      const acquired = await pending.catch(() => undefined)
+      if (acquired !== undefined) await closeDomainOnce(acquired)
+    }
+  }, 'evidence.startup-guard')
+
+  domainPromise = openEvidenceDomain(ctx.storageDomain)
+  let domain: EvidenceDomain
+  try {
+    domain = await domainPromise
+  } finally {
+    domainPromise = undefined
+  }
+  if (startup.disposed) {
+    await closeDomainOnce(domain)
+    return
+  }
+
   const service = new EvidenceServiceImpl({
     domain,
     limits: {
@@ -200,22 +256,35 @@ async function start(ctx: Context, config: Config, options: EvidencePluginOption
     clock: options.clock ?? systemClock,
     newRunId: options.newRunId,
   })
-  // Cordis runs yielded disposers in reverse: withdraw `ctx.evidence` first, then refuse calls and close the domain.
-  ctx.effect(function* () {
-    yield async () => {
-      await service.dispose()
-      await domain.close()
-    }
-    yield ctx.provide('evidence', service)
-    yield ctx.provide('claimReports', createClaimReports(service))
-  }, 'evidence.service')
-  mountEvidenceTools(ctx, service, {
-    defaultQueryLimit: config.defaultQueryLimit,
-    maxQueryLimit: config.maxQueryLimit,
-    queryTextChars: config.queryTextChars,
-    maxSources: config.maxToolSources,
-    verifyTimeoutMs: config.verifyTimeoutMs,
-    maxVerifyBytes: config.maxVerifyBytes,
-    maxVerifyChars: config.maxVerifyChars,
-  })
+  try {
+    // Cordis runs yielded disposers in reverse: withdraw `ctx.evidence` first, then refuse calls and close the domain.
+    ctx.effect(function* () {
+      yield async () => {
+        await service.dispose()
+        await closeDomainOnce(domain)
+      }
+      yield ctx.provide('evidence', service)
+      yield ctx.provide('claimReports', createClaimReports(service))
+    }, 'evidence.service')
+    mountEvidenceTools(ctx, service, {
+      defaultQueryLimit: config.defaultQueryLimit,
+      maxQueryLimit: config.maxQueryLimit,
+      queryTextChars: config.queryTextChars,
+      maxSources: config.maxToolSources,
+      verifyTimeoutMs: config.verifyTimeoutMs,
+      maxVerifyBytes: config.maxVerifyBytes,
+      maxVerifyChars: config.maxVerifyChars,
+      rerunImageRepository: config.rerunImageRepository,
+      rerunMetricsPath: metricsPath,
+      rerunGraceMs: config.rerunGraceMs,
+      rerunOutputMaxBytes: config.rerunOutputMaxBytes,
+    })
+  } catch (error: unknown) {
+    await service.dispose()
+    await closeDomainOnce(domain)
+    throw error
+  } finally {
+    startup.armed = false
+    await stopGuard()
+  }
 }

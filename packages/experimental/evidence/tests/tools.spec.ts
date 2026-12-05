@@ -1,6 +1,12 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  Config as EnvironmentConfig,
+  createEnvironmentPlugin,
+  type EnvironmentProvider,
+} from '@moonweaveai/dsh-experimental-environment'
+import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/dsh-remote-helper'
 import { ResidentId } from '@moonweaveai/dsh-experimental-memory'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { claimIdOf, hashContent, REDACTED, type RunRerunner } from '../src/index.ts'
@@ -376,12 +382,127 @@ describe('evidence_verify', () => {
     expect(textOf(result)).toContain(message)
   })
 
-  it('needs a calling Agent and bounds the sources it checks', async () => {
+  it('needs a calling Agent and bounds the sources it checks, while allowing sourceIds batches (finding 7)', async () => {
     const fixture = await setup({ config: { maxToolSources: 1 } })
     expect(textOf(await call(fixture, 'evidence_verify', { claimId: 'claim-x' }, { agent: null }))).toContain('need a calling Agent')
     const added = await addClaim(fixture)
-    await call(fixture, 'evidence_link', { claimId: added.claimId, source: { kind: 'url', locator: 'https://example.org/b', excerpt: 'b' } })
+    const linked = valueOf<{ sourceId: string }>(await call(fixture, 'evidence_link', {
+      claimId: added.claimId,
+      source: { kind: 'url', locator: 'https://example.org/b', excerpt: 'enrolled 42 participants' },
+    }))
     expect(textOf(await call(fixture, 'evidence_verify', { claimId: added.claimId }))).toContain('checks at most 1')
+
+    fixture.pages.set('https://example.org/paper', pageOf(`The pilot study ${EXCERPT}.`))
+    fixture.pages.set('https://example.org/b', pageOf(`Second report: ${EXCERPT}.`))
+    const firstBatch = valueOf<VerifyValue>(await call(fixture, 'evidence_verify', {
+      claimId: added.claimId,
+      sourceIds: [added.sources[0]!.id],
+    }))
+    expect(firstBatch).toMatchObject({ status: 'supported', recorded: true })
+    expect(firstBatch.checks).toHaveLength(1)
+
+    const secondBatch = valueOf<VerifyValue>(await call(fixture, 'evidence_verify', {
+      claimId: added.claimId,
+      sourceIds: [linked.sourceId],
+    }))
+    expect(secondBatch).toMatchObject({ status: 'supported', recorded: true })
+    expect(secondBatch.checks).toHaveLength(1)
+
+    const badRetract = await call(fixture, 'evidence_verify', {
+      claimId: added.claimId,
+      retract: true,
+      reason: 'invalid combo',
+      sourceIds: [linked.sourceId],
+    })
+    expect(badRetract.isError).toBe(true)
+    expect(textOf(badRetract)).toContain('sourceIds cannot be used with retract')
+  })
+
+  it('refuses to mark a claim supported when a fetched page is truncated by provider or renderer (finding 5)', async () => {
+    const fixture = await setup({ config: { maxVerifyChars: 24 } })
+    const added = await addClaim(fixture)
+    fixture.pages.set('https://example.org/paper', pageOf('short prefix', { truncated: true }))
+    const providerTruncated = valueOf<VerifyValue>(await call(fixture, 'evidence_verify', { claimId: added.claimId }))
+    expect(providerTruncated).toMatchObject({ status: 'unverified', recorded: false })
+    expect(providerTruncated.checks[0]).toMatchObject({ outcome: 'unchecked' })
+    expect(providerTruncated.checks[0]?.detail).toContain('truncated')
+
+    fixture.pages.set('https://example.org/paper', pageOf(`${'x'.repeat(40)} ${EXCERPT}`, { truncated: false }))
+    const rendererTruncated = valueOf<VerifyValue>(await call(fixture, 'evidence_verify', { claimId: added.claimId }))
+    expect(rendererTruncated).toMatchObject({ status: 'unverified', recorded: false })
+    expect(rendererTruncated.checks[0]).toMatchObject({ outcome: 'unchecked' })
+    expect(rendererTruncated.checks[0]?.detail).toContain('truncated')
+  })
+
+  it('marks a claim contradicted when a supporting passage says the opposite and supports ctx.evidenceComparator (finding 1)', async () => {
+    const fixture = await setup()
+    const added = await addClaim(fixture, {
+      text: 'Q3 revenue rose.',
+      sources: [{ kind: 'url', locator: 'https://example.org/q3', excerpt: 'Q3 revenue fell.' }],
+    })
+    fixture.pages.set('https://example.org/q3', pageOf('Summary: Q3 revenue fell.'))
+    const result = valueOf<VerifyValue>(await call(fixture, 'evidence_verify', { claimId: added.claimId }))
+    expect(result).toMatchObject({ status: 'contradicted', recorded: true })
+    expect(result.checks[0]).toMatchObject({ outcome: 'contradicted' })
+
+    fixture.ctx.provide('evidenceComparator', { compare: () => Promise.resolve('supports') })
+    const overridden = valueOf<VerifyValue>(await call(fixture, 'evidence_verify', { claimId: added.claimId }))
+    expect(overridden).toMatchObject({ status: 'supported', recorded: true })
+  })
+
+  it('wires a production branch-environment rerunner automatically when ctx.environments is mounted (finding 2)', async () => {
+    const fixture = await setup()
+    await fixture.ctx.plugin(createEnvironmentPlugin({ clock: fixture.clock }), EnvironmentConfig({ providers: ['mock-branch'] }))
+    const metricsBytes = Buffer.from('{"acc":90.8}\n')
+    const removed: { instanceId: string; keepVolumes: boolean }[] = []
+    const helper: HelperConnection = {
+      ready: Promise.resolve({
+        protocol: 1,
+        hash: hashContent('helper'),
+        kind: 'node-script',
+        platform: 'linux',
+        nodeVersion: 'v22.19.0',
+        executable: '/usr/bin/node',
+        root: '/',
+        workspace: '/workspace',
+      }),
+      ptcLaunch: { kind: 'embedded', executable: '/usr/bin/node' },
+      connectStream: () => Promise.reject(new Error('unused')),
+      dispose: () => Promise.resolve(),
+      request: <T>(method: string, params: unknown, schema: { parse(value: unknown): T }): Promise<T> => {
+        if (method === 'process.prepare') return Promise.resolve(schema.parse({ id: 'proc-tool-1' }))
+        if (method === 'process.start') return Promise.resolve(schema.parse({}))
+        if (method === 'process.done') return Promise.resolve(schema.parse({ outcome: { exitCode: 0, signal: null } }))
+        if (method === 'fs.resolve') {
+          const { path } = params as { path: string }
+          return Promise.resolve(schema.parse({ targetKey: `/workspace/${path}`, displayPath: path }))
+        }
+        if (method === 'fs.readBytes') return Promise.resolve(schema.parse(metricsBytes.toString('base64')))
+        return Promise.reject(new Error(`unexpected ${method}`))
+      },
+    }
+    const provider: EnvironmentProvider = {
+      kind: 'mock-branch',
+      isolation: 'container',
+      probe: () => Promise.resolve({ available: true }),
+      create: () => Promise.resolve({ instanceId: 'branch-1' }),
+      start: () => Promise.resolve(),
+      stop: () => Promise.resolve(),
+      remove: (instanceId, keepVolumes) => {
+        removed.push({ instanceId, keepVolumes })
+        return Promise.resolve()
+      },
+      connect: () => Promise.resolve({ kind: 'remote-helper', transport: 'exec-stdio', connection: helper, close: () => Promise.resolve() }),
+      stats: () => Promise.resolve({ cpuSeconds: 0, memoryMiB: 16 }),
+    }
+    fixture.ctx.environments.registerProvider(provider)
+
+    const run = completeRun({ metricsHash: hashContent(metricsBytes) })
+    const added = await addClaim(fixture, { text: 'Accuracy is 90.8.', kind: 'result', sources: [{ kind: 'experiment-run', run }] })
+    const verifiedResult = valueOf<VerifyValue>(await call(fixture, 'evidence_verify', { claimId: added.claimId }))
+    expect(verifiedResult).toMatchObject({ status: 'supported', recorded: true })
+    expect(verifiedResult.checks[0]).toMatchObject({ method: 'rerun', outcome: 'confirmed' })
+    expect(removed).toEqual([{ instanceId: 'branch-1', keepVolumes: false }])
   })
 })
 

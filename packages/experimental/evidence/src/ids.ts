@@ -77,6 +77,36 @@ export function isContentHash(value: string): boolean {
   return /^[0-9a-f]{64}$/.test(value)
 }
 
+/** Maximum valid ECMAScript `Date` epoch timestamp in milliseconds (`8.64e15`). */
+export const MAX_EPOCH_MS = 8_640_000_000_000_000
+
+/**
+ * Test whether a number is a non-negative integer epoch millisecond count within ECMAScript `Date` bounds.
+ * @param value - candidate epoch millisecond timestamp.
+ * @returns `true` when `value` is an integer in `[0, MAX_EPOCH_MS]` that represents a valid `Date`.
+ */
+export function isValidEpochMs(value: number): boolean {
+  return Number.isInteger(value) && value >= 0 && value <= MAX_EPOCH_MS && !Number.isNaN(new Date(value).getTime())
+}
+
+/**
+ * Test whether a string is a 40- or 64-character lowercase hexadecimal commit identifier.
+ * @param value - candidate commit identifier.
+ * @returns `true` when `value` matches the commit syntax.
+ */
+export function isValidCommit(value: string): boolean {
+  return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value)
+}
+
+/**
+ * Test whether a string is a `sha256:`-prefixed lowercase 64-hex-digit image digest.
+ * @param value - candidate image digest.
+ * @returns `true` when `value` matches the image digest syntax.
+ */
+export function isValidImageDigest(value: string): boolean {
+  return /^sha256:[0-9a-f]{64}$/.test(value)
+}
+
 /**
  * Hash content with SHA-256.
  * @param content - text or bytes to address.

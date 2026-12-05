@@ -1,10 +1,12 @@
 /**
- * Registers the evidence tools once `ctx.tools` is mounted and wires their retrieval services.
+ * Registers the evidence tools once `ctx.tools` is mounted and wires their retrieval, comparison,
+ * and branch-environment rerun services.
  * @module @moonweaveai/dsh-experimental-evidence/tool-plugin
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
+import type {} from '@moonweaveai/dsh-experimental-environment'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-fs'
 import { HarnessError } from '@moonweaveai/dsh-llm'
@@ -14,23 +16,34 @@ import type {} from '@moonweaveai/dsh-web'
 import type {} from '@moonweaveai/dsh-working-directory'
 import { CallSeqs } from './call-seqs.ts'
 import { EvidenceActorId } from './ids.ts'
+import { createEnvironmentRerunner } from './rerunner.ts'
 import { createEvidenceTools, type EvidenceToolLimits } from './tools.ts'
 import type { EvidenceActor, EvidenceService } from './types.ts'
-import type { RunRerunner, VerifyReaders } from './verify-routine.ts'
+import type { ExcerptComparator, RunRerunner, VerifyReaders } from './verify-routine.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
-    /** Re-executes recorded experiment runs in a branch environment for `evidence_verify`; absent until a provider mounts it. */
+    /** Re-executes recorded experiment runs in a branch environment for `evidence_verify`; falls back to `ctx.environments` when absent. */
     evidenceRerunner: RunRerunner
+    /** Optional semantic comparator judging whether a verified excerpt supports or contradicts a claim. */
+    evidenceComparator: ExcerptComparator
   }
 }
 
-/** Retrieval bounds of one verification. */
+/** Retrieval and rerun bounds of one verification. */
 export interface EvidenceRetrievalLimits {
-  /** Largest file `evidence_verify` reads, in bytes. */
+  /** Largest file or rerun metrics artifact `evidence_verify` reads, in bytes. */
   readonly maxVerifyBytes: number
   /** Most source characters `evidence_verify` converts from one fetched page. */
   readonly maxVerifyChars: number
+  /** OCI image repository paired with `run.imageDigest` when no existing environment carries that digest. */
+  readonly rerunImageRepository: string
+  /** Workspace-relative or environment path of the metrics artifact hashed after a branch-environment rerun. */
+  readonly rerunMetricsPath: string
+  /** Milliseconds the environment helper waits between terminating a rerun process and killing it. */
+  readonly rerunGraceMs: number
+  /** Maximum stdout/stderr bytes retained per stream during a branch-environment rerun. */
+  readonly rerunOutputMaxBytes: number
 }
 
 function actorOfAgent(ctx: Context): (agent: Agent) => Promise<EvidenceActor> {
@@ -47,12 +60,23 @@ function readersOfAgent(ctx: Context, limits: EvidenceRetrievalLimits): (agent: 
     const web = ctx.get('web')
     const fs = agent.ctx.get('fs')
     const workingDirectory = agent.ctx.get('workingDirectory')
+    const environments = ctx.get('environments')
+    const rerunner = ctx.get('evidenceRerunner')
+      ?? (environments === undefined ? undefined : createEnvironmentRerunner(environments, {
+        imageRepository: limits.rerunImageRepository,
+        metricsPath: limits.rerunMetricsPath,
+        graceMs: limits.rerunGraceMs,
+        outputMaxBytes: limits.rerunOutputMaxBytes,
+        maxMetricsBytes: limits.maxVerifyBytes,
+      }))
+    const compareExcerpt = ctx.get('evidenceComparator')
     return {
       ...web === undefined ? {} : {
         fetchPage: async (url: string, signal: AbortSignal) => {
           const result = await web.fetch({ url }, signal)
           if (result.statusCode < 200 || result.statusCode >= 300) throw new HarnessError(`HTTP status ${result.statusCode}`, `HTTP_${result.statusCode}`)
-          return renderWebBody(result.body, limits.maxVerifyChars).text
+          const rendered = renderWebBody(result.body, limits.maxVerifyChars)
+          return { text: rendered.text, truncated: result.truncated || rendered.sourceTruncated }
         },
       },
       ...fs === undefined ? {} : {
@@ -62,7 +86,8 @@ function readersOfAgent(ctx: Context, limits: EvidenceRetrievalLimits): (agent: 
           return fs.readBytes(target, signal, limits.maxVerifyBytes)
         },
       },
-      rerunner: ctx.get('evidenceRerunner'),
+      rerunner,
+      compareExcerpt,
     }
   }
 }
@@ -71,7 +96,7 @@ function readersOfAgent(ctx: Context, limits: EvidenceRetrievalLimits): (agent: 
  * Register the four evidence tools when `ctx.tools` is mounted.
  * @param ctx - plugin context; the registrations unwind with it.
  * @param evidence - the mounted ledger.
- * @param limits - validated tool and retrieval bounds.
+ * @param limits - validated tool, retrieval, and rerun bounds.
  */
 export function mountEvidenceTools(ctx: Context, evidence: EvidenceService, limits: EvidenceToolLimits & EvidenceRetrievalLimits): void {
   const plugin = '@moonweaveai/dsh-experimental-evidence'

@@ -57,7 +57,13 @@
       "path": "../../session/working-directory"
     },
     {
+      "path": "../environment"
+    },
+    {
       "path": "../resident"
+    },
+    {
+      "path": "../../ssh/remote-helper"
     },
     {
       "path": "../../deliverables/tool-present"
