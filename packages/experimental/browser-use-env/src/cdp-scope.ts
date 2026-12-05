@@ -146,7 +146,8 @@ export class CdpContextScope {
     if (sessionId !== undefined && !this.sessions.has(sessionId)) return refuse('session not found')
     if (params.browserContextId !== undefined && params.browserContextId !== this.contextId) return refuse('browser context not found')
     if (params.targetId !== undefined && !this.targets.has(stringOf(params.targetId) ?? '')) return refuse('target not found')
-    if (params.sessionId !== undefined && !this.sessions.has(stringOf(params.sessionId) ?? '')) return refuse('session not found')
+    const hasFrameId = method === 'Page.screencastFrameAck' && Number.isInteger(params.sessionId)
+    if (params.sessionId !== undefined && !hasFrameId && !this.sessions.has(stringOf(params.sessionId) ?? '')) return refuse('session not found')
     if (method === 'Target.createBrowserContext') return answer({ browserContextId: this.contextId })
     if (method === 'Target.getBrowserContexts') return answer({ browserContextIds: [this.contextId] })
     if (method === 'Target.disposeBrowserContext') {

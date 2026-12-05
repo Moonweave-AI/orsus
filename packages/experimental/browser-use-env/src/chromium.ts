@@ -2,6 +2,7 @@
 
 import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
 import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { RawData, WebSocket } from 'ws'
 import { parseCdpMessage } from './cdp-scope.ts'
 import type { Config } from './config.ts'
 import { BrowserEnvironmentError } from './errors.ts'
@@ -34,6 +35,8 @@ export interface BrowserVersion {
 }
 
 const MAX_DIAGNOSTIC_CHARS = 200
+
+type CdpCall = (method: string, params: Record<string, unknown>) => Promise<Record<string, unknown>>
 
 /**
  * Wait on a clock.
@@ -241,25 +244,64 @@ export class EnvironmentBrowser {
    * @throws BrowserEnvironmentError `BROWSER_ENV_CONTEXT` when the browser refuses the request or the connection fails.
    */
   call(method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.withConnection(call => call(method, params))
+  }
+
+  /**
+   * Keep one browser-level relay open across an operation and its rollback.
+   * @param operation - awaits each request before sending the next, and finishes using the connection before returning.
+   * @returns the operation's result after requesting relay termination.
+   * @throws BrowserEnvironmentError `BROWSER_ENV_CONTEXT` if the connection cannot open or a request fails.
+   */
+  async withConnection<T>(operation: (call: CdpCall) => Promise<T>): Promise<T> {
+    const ws = this.connect()
+    let connectionError: Error | undefined
+    ws.on('error', (error) => { connectionError = error })
+    let nextId = 1
+    try {
+      return await operation((method, params) => {
+        if (connectionError !== undefined) {
+          return Promise.reject(new BrowserEnvironmentError(`${method} lost its connection.`, 'BROWSER_ENV_CONTEXT', { cause: connectionError }))
+        }
+        return this.request(ws, nextId++, method, params)
+      })
+    } finally {
+      ws.terminate()
+    }
+  }
+
+  private request(ws: WebSocket, id: number, method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
     return new Promise((resolve, reject) => {
-      const ws = this.connect()
-      const timer = this.clock.setTimeout(() => { ws.terminate(); reject(new BrowserEnvironmentError(`${method} timed out.`, 'BROWSER_ENV_CONTEXT')) }, this.config.startTimeoutMs)
-      const settle = (finish: () => void): void => { this.clock.clearTimeout(timer); ws.terminate(); finish() }
-      ws.once('open', () => { ws.send(JSON.stringify({ id: 1, method, params })) })
-      ws.on('message', (data, binary) => {
+      const timer = this.clock.setTimeout(() => { fail(`${method} timed out.`) }, this.config.startTimeoutMs)
+      const settle = (): void => {
+        this.clock.clearTimeout(timer)
+        ws.off('open', send).off('message', receive).off('error', onError).off('close', onClose)
+      }
+      const fail = (message: string, cause?: Error): void => {
+        settle()
+        reject(new BrowserEnvironmentError(message, 'BROWSER_ENV_CONTEXT', { cause }))
+      }
+      const onError = (error: Error): void => { fail(`${method} failed: ${error.message}`, error) }
+      const onClose = (): void => { fail(`${method} lost its connection.`) }
+      const send = (): void => { ws.send(JSON.stringify({ id, method, params })) }
+      const receive = (data: RawData, binary: boolean): void => {
         const reply = binary ? undefined : parseCdpMessage(frameText(data))
         if (reply === undefined) {
-          settle(() => { reject(new BrowserEnvironmentError(`${method} received an invalid browser response.`, 'BROWSER_ENV_CONTEXT')) })
+          fail(`${method} received an invalid browser response.`)
           return
         }
-        if (reply.id !== 1) return
-        settle(() => {
-          if (reply.result === undefined) reject(new BrowserEnvironmentError(`${method} was refused: ${reply.error?.message ?? 'no result'}`, 'BROWSER_ENV_CONTEXT'))
-          else resolve(reply.result)
-        })
-      })
-      ws.once('error', (error) => { settle(() => { reject(new BrowserEnvironmentError(`${method} failed: ${error.message}`, 'BROWSER_ENV_CONTEXT', { cause: error })) }) })
-      ws.once('close', () => { settle(() => { reject(new BrowserEnvironmentError(`${method} lost its connection.`, 'BROWSER_ENV_CONTEXT')) }) })
+        if (reply.id !== id) return
+        if (reply.result === undefined) {
+          fail(`${method} was refused: ${reply.error?.message ?? 'no result'}`)
+          return
+        }
+        settle()
+        resolve(reply.result)
+      }
+      ws.on('message', receive).once('error', onError).once('close', onClose)
+      if (ws.readyState === ws.OPEN) send()
+      else if (ws.readyState === ws.CONNECTING) ws.once('open', send)
+      else onClose()
     })
   }
 

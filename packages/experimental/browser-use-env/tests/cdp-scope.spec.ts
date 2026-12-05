@@ -88,6 +88,16 @@ describe('CdpContextScope requests', () => {
     expect(replied(scope, { id: 4, sessionId: 's1', method: 'Target.attachToBrowserTarget' }).error).toBeDefined()
     expect(forwarded(scope, { id: 5, sessionId: 's1', method: 'Storage.getCookies' }).params).toEqual({ browserContextId: OWN })
   })
+
+  it('forwards a numeric screencast frame acknowledgment only on an admitted page session', () => {
+    const scope = new CdpContextScope(OWN)
+    admitOwnTarget(scope)
+    const ack = { id: 1, method: 'Page.screencastFrameAck', sessionId: 's1', params: { sessionId: 42 } }
+    expect(forwarded(scope, ack)).toEqual(ack)
+    expect(replied(scope, { ...ack, id: 2, sessionId: 'foreign' }).error?.message).toBe('session not found')
+    expect(replied(scope, { id: 3, method: ack.method, params: ack.params }).error?.message).toContain('not available')
+    expect(replied(scope, { ...ack, id: 4, params: { ...ack.params, browserContextId: OTHER } }).error?.message).toBe('browser context not found')
+  })
 })
 
 describe('CdpContextScope browser messages', () => {

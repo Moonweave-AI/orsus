@@ -1,16 +1,27 @@
 /** `ctx.browserEnvironment` over fake environments: one browser per environment, one context per Agent. */
+import { EventEmitter } from 'node:events'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { WebSocket } from 'ws'
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { EnvironmentId, EnvironmentBinding } from '@moonweaveai/dsh-experimental-environment'
+import type { SubprocessHandle, SubprocessOutcome } from '@moonweaveai/dsh-subprocess'
 import { systemClock } from '@moonweaveai/dsh-util-time'
 import BrowserUseRegistry from '@moonweaveai/dsh-browser-use'
 import { BrowserUseProviderName } from '@moonweaveai/dsh-browser-use/brand'
 import { BrowserMcpConfig, validateBrowserMcpConfig } from '@moonweaveai/dsh-experimental-browser-use-runtime/mcp'
 import * as BrowserEnvironment from '../src/index.ts'
 import { Config, createBrowserEnvironmentPlugin, type BrowserEndpoint } from '../src/index.ts'
+import { BrowserPool, type BrowserHandle } from '../src/browsers.ts'
+import type { CdpMessage } from '../src/cdp-scope.ts'
+import { CdpGateway } from '../src/gateway.ts'
+import { PROFILE_POLICY } from '../src/policy.ts'
+import { Relays } from '../src/relay.ts'
 import { AgentBrowserSession } from '../src/session.ts'
 import { CdpClient } from './support/cdp-client.ts'
 import { FakeBrowser } from './support/fake-browser.ts'
@@ -345,4 +356,94 @@ describe('browser environment runtime', () => {
     expect(() => { validateBrowserMcpConfig(attach) }).not.toThrow()
     await registry.fiber.dispose()
   })
+})
+
+it('disposes a late context when its creation relay takes the last slot', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'browser-env-'))
+  const config = Config({ chromiumCommand: 'fake-chromium', maxRelays: 1 })
+  const world = fakeWorld(dir)
+  const pool = new BrowserPool(() => Promise.resolve(world.world), config, systemClock, vi.fn())
+  const created = Promise.withResolvers<undefined>()
+  const reply = Promise.withResolvers<undefined>()
+  const relayExited = Promise.withResolvers<SubprocessOutcome>()
+  const contexts = new Set<string>()
+  let other: BrowserHandle | undefined
+  let session: AgentBrowserSession | undefined
+
+  try {
+    const policies = join(dir, 'policies')
+    await mkdir(policies)
+    await writeFile(join(policies, config.policyFileName), JSON.stringify(PROFILE_POLICY))
+    const relayProcess: SubprocessHandle = {
+      stdin: undefined, stdout: undefined, stderr: undefined, control: undefined, collected: {},
+      done: relayExited.promise,
+      terminate: vi.fn(),
+      waitForExit: async () => { await relayExited.promise; return true },
+    }
+    const runtime = world.world.subprocess
+    const spawn = runtime.spawn.bind(runtime)
+    vi.spyOn(runtime, 'spawn').mockImplementation(spec => spec.argv[0] === config.relayCommand ? relayProcess : spawn(spec))
+    vi.spyOn(CdpGateway, 'listen').mockResolvedValue(fakeOf<CdpGateway>({
+      invalidateConnections: vi.fn(), terminateConnections: vi.fn(), close: vi.fn().mockResolvedValue(undefined),
+    }))
+    vi.spyOn(Relays.prototype, 'getJson').mockResolvedValue({ webSocketDebuggerUrl: 'ws://127.0.0.1/devtools/browser/fake' })
+    const connect = vi.spyOn(Relays.prototype, 'connect').mockImplementation(function (this: Relays) {
+      const relay = this.open()
+      const socketStub: {
+        CONNECTING: typeof WebSocket.CONNECTING
+        OPEN: typeof WebSocket.OPEN
+        readyState: WebSocket['readyState']
+        terminate(): void
+        send(data: string): void
+      } = {
+        CONNECTING: WebSocket.CONNECTING,
+        OPEN: WebSocket.OPEN,
+        readyState: WebSocket.CONNECTING,
+        terminate() { this.readyState = WebSocket.CLOSED; relay.destroy() },
+        send(data: string) {
+          const { id, method, params } = JSON.parse(data) as CdpMessage
+          const respond = (result: object): void => { ws.emit('message', Buffer.from(JSON.stringify({ id, result })), false) }
+          switch (method) {
+            case 'Target.createBrowserContext':
+              contexts.add('late')
+              created.resolve(undefined)
+              void reply.promise.then(() => { respond({ browserContextId: 'late' }) })
+              return
+            case 'Target.disposeBrowserContext':
+              contexts.delete(String(params?.browserContextId))
+              respond({})
+              return
+            default:
+              throw new Error(`Unexpected CDP request ${String(method)}`)
+          }
+        },
+      }
+      const ws = Object.assign(new EventEmitter(), socketStub)
+      queueMicrotask(() => { ws.readyState = WebSocket.OPEN; ws.emit('open') })
+      return fakeOf<WebSocket>(ws)
+    })
+
+    const environmentId = env('env-a')
+    other = await pool.acquire(environmentId, dir, new AbortController().signal)
+    session = await AgentBrowserSession.open({ place: () => ({ environmentId, workspace: dir }), pool, config, warn: vi.fn() })
+    const pending = session.ready()
+    const outcome = pending.catch((error: unknown) => error)
+    await Promise.race([created.promise, pending])
+    expect(contexts).toEqual(new Set(['late']))
+    const closing = session.close()
+    reply.resolve(undefined)
+    await expect(outcome).resolves.toMatchObject({ code: 'BROWSER_ENV_CLOSED' })
+    await closing
+    expect(contexts.size).toBe(0)
+    expect(connect).toHaveBeenCalledTimes(1)
+    expect(other.browser.alive).toBe(true)
+  } finally {
+    reply.resolve(undefined)
+    relayExited.resolve({ exitCode: 0, signal: null })
+    await session?.close()
+    other?.release()
+    await pool.dispose()
+    vi.restoreAllMocks()
+    await rm(dir, { recursive: true, force: true })
+  }
 })
