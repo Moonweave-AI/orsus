@@ -21,7 +21,7 @@ import type { SessionId } from '@moonweaveai/dsh-session'
 
 export const name = 'environment-takeover-summary-fixture'
 
-const IMAGE = `cantilune/env-core@sha256:${'a'.repeat(64)}`
+const IMAGE = `cantilune/env-gui@sha256:${'a'.repeat(64)}`
 
 /** Helper connection that answers the handshake and refuses every request. */
 function helperConnection(): RemoteHelperConnection {
