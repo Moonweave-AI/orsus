@@ -50,6 +50,7 @@ Mount this plugin when an operator wants model latency, token use, tool outcomes
 | `timeoutMillis` | `10000` | Milliseconds one export request may take. |
 | `captureContent` | `false` | Attach prompt, completion, and tool argument or result text to spans after scrubbing. Needs `tracesUrl`. |
 | `maxContentChars` | `4096` | Characters kept of each captured text value. |
+| `shutdownTimeoutMillis` | `5000` | Milliseconds teardown waits for the final metric collection and both channel drains; on expiry it warns and abandons the rest. |
 | `processor.maxQueueSize`, `processor.maxExportBatchSize`, `processor.scheduledDelayMillis` | `2048`, `512`, `5000` | Span batching; the batch size must not exceed the queue size. |
 | `metrics.intervalSeconds` | `60` | Seconds between collections of every running environment. |
 
@@ -66,7 +67,7 @@ The spans follow the OpenTelemetry GenAI semantic conventions, version `1.37.0` 
 | Model call | `chat <model>` | `step/start` to `assistant/message` | `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.response.finish_reasons`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` |
 | Tool call | `execute_tool <name>` | `tool/call` to `tool/result` | `gen_ai.tool.name`, `gen_ai.tool.call.id`, `gen_ai.tool.type`, `dsh.tool.effect_kind`, `error.type` |
 
-`gen_ai.usage.input_tokens` counts uncached, cache-read, and cache-write input tokens together. A span that ends with an error has status `ERROR` and a low-cardinality `error.type` (the tool's failure code, `model_call_failed`, `turn_error`, or `session_closed`); the free-text failure reason is never exported.
+`<name>` is the tool name only when it is registered in `ctx.tools`; a call to any other name is exported as `unknown_tool`, so model-emitted text never becomes a span name or attribute. `gen_ai.usage.input_tokens` counts uncached, cache-read, and cache-write input tokens together. A span that ends with an error has status `ERROR` and a low-cardinality `error.type` (the tool's failure code, `model_call_failed`, `turn_error`, or `session_closed`); the free-text failure reason is never exported.
 
 ### Metrics
 
@@ -83,7 +84,7 @@ Attributes are the environment id, the owner kind, and the provider kind. Owner 
 
 ### Content capture
 
-With `captureContent: true` the spans gain `gen_ai.input.messages` (the user and tool-result text since the previous model response), `gen_ai.output.messages` (assistant text and tool calls; reasoning blocks are not exported), `gen_ai.tool.call.arguments`, and `gen_ai.tool.call.result`. Every value passes through `scrubCaptured` first: bearer tokens, API-key shapes, JWTs, private-key blocks, URL credentials, secret-named assignments, and absolute Host paths are replaced, and the text is cut at `maxContentChars`. Images and files are never exported.
+With `captureContent: true` the spans gain `gen_ai.input.messages` (the user text and the `tool_call_response` parts, by call id, since the previous model response), `gen_ai.output.messages` (assistant text and tool calls; reasoning blocks are not exported), `gen_ai.tool.call.arguments`, and `gen_ai.tool.call.result`. Every value passes through `scrubCaptured` first: bearer tokens, API-key shapes, JWTs, private-key blocks, URL credentials, secret-named assignments, and absolute Host paths (including non-ASCII segments and `file://` URLs) are replaced, and the text is cut at `maxContentChars` without splitting a surrogate pair. Images and files are never exported.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -120,7 +121,8 @@ This package appends or modifies no model-visible messages, so an existing promp
 
 - **Egress is a decision count, not bytes.** The egress service records allow and deny decisions but no transferred bytes, so `dsh.environment.egress.decisions` is the only egress metric.
 - **Convention version is pinned.** The GenAI conventions are in Development upstream; attribute names follow `1.37.0` and may need a revision when the conventions change.
-- **Capture is pattern-based.** A credential without a recognizable prefix or field name can reach a span when `captureContent` is on; leave it off for sessions that handle unusual secrets.
+- **Capture is pattern-based.** A credential without a recognizable prefix or field name, or a path written without a leading separator or `file://`, can reach a span when `captureContent` is on; leave it off for sessions that handle unusual secrets.
+- **Tool names use the global registry view.** A tool registered only for one agent scope is exported as `unknown_tool`.
 - **Open spans are lost on a crash.** A span is exported only when it ends; a Host that stops without teardown drops the spans still open.
 - **No Session history replay.** Only events appended while the plugin is mounted are traced; restored history is not exported.
 

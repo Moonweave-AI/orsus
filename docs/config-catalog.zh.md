@@ -3212,7 +3212,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-otel-genai`
 
 - `inject`: `otel` · `sessions`
-- `source`: [`packages/experimental/otel-genai/src/index.ts:28`](../packages/experimental/otel-genai/src/index.ts)
+- `source`: [`packages/experimental/otel-genai/src/index.ts:29`](../packages/experimental/otel-genai/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-otel-genai`. */
@@ -3231,6 +3231,8 @@ export interface Config {
   captureContent: boolean
   /** Characters kept of each captured text value; applies only with `captureContent`. */
   maxContentChars: number
+  /** Milliseconds teardown waits for the final metric collection and both channel drains before abandoning them. */
+  shutdownTimeoutMillis: number
   /** Count-based span batching. */
   processor: {
     /** Spans waiting for export before new ones are dropped. */
