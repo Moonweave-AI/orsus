@@ -36,6 +36,7 @@ const ARCHIVE_COMPACT_DATE = /\/(\d{4})(\d{2})(\d{2})\d{0,6}\//u
 
 const LIST_RESULT_KEYS = [
   'results',
+  'sources',
   'papers',
   'hits',
   'items',
@@ -398,7 +399,12 @@ export function filterPostExecuteCutoff(
         singleFilteredLength = kept.length
       }
     }
-    if (totalDropped === 0) return { action: 'pass' }
+    let strippedUndatedContent = false
+    if (family === 'web-search' && Object.hasOwn(next, 'content')) {
+      delete next.content
+      strippedUndatedContent = true
+    }
+    if (totalDropped === 0 && !strippedUndatedContent) return { action: 'pass' }
     if (singleOriginalLength !== undefined && singleFilteredLength !== undefined) {
       if (next.count === singleOriginalLength) next.count = singleFilteredLength
       if (next.total === singleOriginalLength) next.total = singleFilteredLength

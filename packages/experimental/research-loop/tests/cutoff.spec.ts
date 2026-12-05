@@ -313,4 +313,79 @@ describe('point-in-time cutoff (frame.asOf) activation injection and tool hooks'
       expect(poisonedBodyFetch.error.message).toContain('CUTOFF_VIOLATION')
     }
   })
+
+  it('filters Cantilune web_search sources array and omits undated provider-synthesized content under frame.asOf', async () => {
+    const booted = await bootResearchLoop({ withAgentLoop: true })
+    fixtures.push(booted)
+    const { ctx, researchLoop, agent } = booted
+
+    ctx.tools.register(defineTool({
+      name: 'web_search',
+      description: 'Search the web with Cantilune tool-web output fields',
+      parameters: {
+        queries: { type: 'array', required: true, items: { type: 'string' } },
+      },
+      output: {
+        schema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            content: { type: 'string' },
+            sources: {
+              type: 'array',
+              required: true,
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  url: { type: 'string', required: true },
+                  title: { type: 'string' },
+                  snippet: { type: 'string' },
+                  publishedAt: { type: 'string' },
+                },
+              },
+            },
+            truncated: { type: 'boolean', required: true },
+          },
+        },
+        render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+      },
+      async execute() {
+        return {
+          content: 'Undated provider-synthesized summary that could leak post-cutoff facts',
+          sources: [
+            { url: 'https://example.org/pre', title: 'Pre-cutoff source', publishedAt: '2023-08-15' },
+            { url: 'https://example.org/post', title: 'Post-cutoff source', publishedAt: '2024-03-20' },
+            { url: 'https://example.org/undated', title: 'Undated source' },
+          ],
+          truncated: false,
+        }
+      },
+    }))
+
+    const created = await researchLoop.createCampaign({
+      title: 'Web Search Sources Cutoff Campaign',
+      question: 'Verify tool-web sources filtering under cutoff',
+      asOf: '2023-12-31',
+      createdBy: TEST_ACTOR,
+      session: TEST_SESSION,
+    })
+    researchLoop.bindSession(agent!.session.id, created.campaign.id)
+
+    const res = await executeToolCall(ctx, agent!, 'web_search', { queries: ['momentum factor'] })
+    expect(res.isError).toBe(false)
+    if (!res.isError) {
+      const value = res.value as {
+        readonly content?: string
+        readonly sources: readonly { readonly url: string; readonly publishedAt?: string }[]
+        readonly truncated: boolean
+      }
+      expect(value.content).toBeUndefined()
+      expect(Object.hasOwn(value, 'content')).toBe(false)
+      expect(value.sources).toEqual([
+        { url: 'https://example.org/pre', title: 'Pre-cutoff source', publishedAt: '2023-08-15' },
+      ])
+      expect(value.truncated).toBe(false)
+    }
+  })
 })

@@ -3,53 +3,53 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/research-loop/README.md
 /:
-  en: 2cede634120fcdc0
-  zh: 96302327c65427ec
+  en: 21914340dedc8b67
+  zh: b42caffe9679fec1
 /moonweaveai-dsh-experimental-research-loop:
   en: bd1332ca3aba3832
   zh: 0f13d8475686e185
 /moonweaveai-dsh-experimental-research-loop/summary:
-  en: 560bda587cd35210
-  zh: 9c42ad51087c7513
+  en: 362833a6e6201283
+  zh: a77bbaa0f320966c
 /moonweaveai-dsh-experimental-research-loop/table-of-contents:
   en: d152484eb41ac6b4
-  zh: 681d42329c5b9ef6
+  zh: 9f0336825ccdaacd
 /moonweaveai-dsh-experimental-research-loop/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
 /moonweaveai-dsh-experimental-research-loop/use-this-package/when-to-choose-it:
-  en: 485697ebd3086c34
-  zh: 259d82546830cb0e
+  en: 80de671241d5fc96
+  zh: fe30a9b7c6fff813
 /moonweaveai-dsh-experimental-research-loop/use-this-package/minimal-configuration:
-  en: e8fa12116517ae6f
-  zh: dcee968b75aa3c80
+  en: 4f5da8c3cd88113e
+  zh: c5b57c835f056777
 /moonweaveai-dsh-experimental-research-loop/use-this-package/driving-a-campaign:
   en: decc6c862bc344dc
   zh: 3bb978ddc484fcd2
 /moonweaveai-dsh-experimental-research-loop/understand-the-implementation:
-  en: 099362c93403c6b0
-  zh: b2caff40ad5d9cda
+  en: 278694bac6543984
+  zh: ea774e6cc2d8818e
 /moonweaveai-dsh-experimental-research-loop/further-exploration:
-  en: 08490fd2d3d70418
-  zh: 8ac1650c506aa5e8
+  en: 7df402149bbc101a
+  zh: 08030c89452390e8
 /moonweaveai-dsh-experimental-research-loop/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-research-loop/model-experience/campaign-tool-and-cutoff-hooks:
-  en: 7887d00e8c9093b9
-  zh: 9161acea8b2b4785
-/moonweaveai-dsh-experimental-research-loop/model-experience/campaign-tool-and-cutoff-hooks/what-the-model-sees:
-  en: 4e282497b551af21
-  zh: 3dafca07fb840750
-/moonweaveai-dsh-experimental-research-loop/model-experience/campaign-tool-and-cutoff-hooks/token-effect:
-  en: 1ca198deef575ae0
-  zh: 298902753a39040a
-/moonweaveai-dsh-experimental-research-loop/model-experience/campaign-tool-and-cutoff-hooks/kv-cache-effect:
-  en: 279fffcdde78e88e
-  zh: d58e2d36fbfa2055
+/moonweaveai-dsh-experimental-research-loop/model-experience/campaign-tool-cutoff-hooks-and-venue-skills:
+  en: 753809455491e6ab
+  zh: 74426167eef1c256
+/moonweaveai-dsh-experimental-research-loop/model-experience/campaign-tool-cutoff-hooks-and-venue-skills/what-the-model-sees:
+  en: f1fce210ce05d3bc
+  zh: 6e7eefc377283e04
+/moonweaveai-dsh-experimental-research-loop/model-experience/campaign-tool-cutoff-hooks-and-venue-skills/token-effect:
+  en: 85323f559bcbf42c
+  zh: 3e869b9e17d38948
+/moonweaveai-dsh-experimental-research-loop/model-experience/campaign-tool-cutoff-hooks-and-venue-skills/kv-cache-effect:
+  en: bd788f1e95329734
+  zh: aaf0cdb48651b85c
 /moonweaveai-dsh-experimental-research-loop/known-limitations-and-deferred-work:
-  en: 623e7523b59296e7
-  zh: 9e4970845ac6d8ec
+  en: 1886e86a9cd391ce
+  zh: 69dd6f47ac3e19b5
 /moonweaveai-dsh-experimental-research-loop/dev-note:
   en: 5de1d6304e00c58f
   zh: e58fc8dda0bea8d5

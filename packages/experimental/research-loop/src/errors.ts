@@ -3,10 +3,14 @@
  * @module @moonweaveai/dsh-experimental-research-loop/errors
  */
 
+import type { ClaimId } from '@moonweaveai/dsh-experimental-evidence'
 import { HarnessError } from '@moonweaveai/dsh-llm'
 import type { CampaignId, CampaignNodeId, CheckpointId, PathFingerprint } from './ids.ts'
 
-/** Machine-readable failure codes thrown by `ctx.researchLoop`, cutoff hooks, and the `campaign` tool. */
+/**
+ * Machine-readable failure codes thrown by `ctx.researchLoop`, cutoff hooks, manuscript pipeline,
+ * release packaging, and the `campaign` tool.
+ */
 export type ResearchLoopErrorCode =
   | 'RESEARCH_LOOP_CONFIG_INVALID'
   | 'RESEARCH_LOOP_INPUT_INVALID'
@@ -20,6 +24,16 @@ export type ResearchLoopErrorCode =
   | 'RESEARCH_LOOP_EXPERIMENT_KINDS_MISSING'
   | 'RESEARCH_LOOP_LIMIT_EXCEEDED'
   | 'RESEARCH_LOOP_TOOL_NO_AGENT'
+  | 'RESEARCH_LOOP_CLAIM_UNVERIFIED'
+  | 'RESEARCH_LOOP_CLAIM_RETRACTED'
+  | 'RESEARCH_LOOP_MANUSCRIPT_ERROR'
+  | 'RESEARCH_LOOP_PACKAGE_DIRTY'
+  | 'RESEARCH_LOOP_PACKAGE_COMPILE_FAILED'
+  | 'RESEARCH_LOOP_REPRO_INCOMPLETE'
+  | 'RESEARCH_LOOP_RO_CRATE_INVALID'
+  | 'RESEARCH_LOOP_PUBLISH_UNAPPROVED'
+  | 'RESEARCH_LOOP_CREDENTIAL_DENIED'
+  | 'RESEARCH_LOOP_UPLOAD_TARGET_DISALLOWED'
   | 'CUTOFF_VIOLATION'
 
 /** Optional structured details carried by {@link ResearchLoopError}. */
@@ -30,6 +44,8 @@ export interface ResearchLoopErrorDetails {
   readonly nodeId?: CampaignNodeId | undefined
   /** Related checkpoint id, when known. */
   readonly checkpointId?: CheckpointId | undefined
+  /** Related evidence claim id, when known. */
+  readonly claimId?: ClaimId | undefined
   /** Excluded path fingerprint that caused rejection. */
   readonly pathKey?: PathFingerprint | undefined
   /** Active `YYYY-MM-DD` cutoff when a point-in-time violation occurred. */
@@ -38,11 +54,15 @@ export interface ResearchLoopErrorDetails {
   readonly offendingSource?: string | undefined
   /** Tool name that triggered a cutoff refusal. */
   readonly toolName?: string | undefined
+  /** Release upload target associated with a publish or credential error. */
+  readonly target?: string | undefined
+  /** Credential reference or key associated with a credential refusal (never the secret value). */
+  readonly credentialId?: string | undefined
   /** Underlying error cause. */
   readonly cause?: unknown
 }
 
-/** Structured error raised by the research-loop service, cutoff hooks, and `campaign` tool. */
+/** Structured error raised by the research-loop service, cutoff hooks, manuscript pipeline, release packaging, and `campaign` tool. */
 export class ResearchLoopError extends HarnessError {
   /** Related campaign id, when known. */
   readonly campaignId?: CampaignId | undefined
@@ -50,6 +70,8 @@ export class ResearchLoopError extends HarnessError {
   readonly nodeId?: CampaignNodeId | undefined
   /** Related checkpoint id, when known. */
   readonly checkpointId?: CheckpointId | undefined
+  /** Related evidence claim id, when known. */
+  readonly claimId?: ClaimId | undefined
   /** Excluded path fingerprint that caused rejection. */
   readonly pathKey?: PathFingerprint | undefined
   /** Active `YYYY-MM-DD` cutoff when a point-in-time violation occurred. */
@@ -58,6 +80,10 @@ export class ResearchLoopError extends HarnessError {
   readonly offendingSource?: string | undefined
   /** Tool name that triggered a cutoff refusal. */
   readonly toolName?: string | undefined
+  /** Release upload target associated with a publish or credential error. */
+  readonly target?: string | undefined
+  /** Credential reference or key associated with a credential refusal (never the secret value). */
+  readonly credentialId?: string | undefined
 
   /**
    * @param message - actionable human-readable failure message.
@@ -70,9 +96,12 @@ export class ResearchLoopError extends HarnessError {
     this.campaignId = details.campaignId
     this.nodeId = details.nodeId
     this.checkpointId = details.checkpointId
+    this.claimId = details.claimId
     this.pathKey = details.pathKey
     this.cutoff = details.cutoff
     this.offendingSource = details.offendingSource
     this.toolName = details.toolName
+    this.target = details.target
+    this.credentialId = details.credentialId
   }
 }

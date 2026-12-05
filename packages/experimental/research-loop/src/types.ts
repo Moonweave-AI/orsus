@@ -14,6 +14,37 @@ import type { SessionId } from '@moonweaveai/dsh-session'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { ResearchLoopSettings } from './config.ts'
 import type {
+  GenerateManuscriptMacrosInput,
+  GenerateManuscriptMacrosResult,
+  ManuscriptFilePort,
+} from './manuscript/macros.ts'
+import type {
+  ManuscriptCompilerPort,
+  ManuscriptPageVisualJudgePort,
+  ManuscriptReviserPort,
+  ManuscriptVisualInspectorPort,
+  RunManuscriptPolishLoopInput,
+  RunManuscriptPolishLoopResult,
+} from './manuscript/pipeline.ts'
+import type { ManuscriptReviewerPort } from './manuscript/reviewers.ts'
+import type { VenueTemplateSpec } from './manuscript/venues.ts'
+import type {
+  ArxivCleanerPort,
+  ArxivCompilerPort,
+  ArxivFlattenerPort,
+  ArxivPackageResult,
+  BuildArxivPackageInput,
+} from './release/arxiv.ts'
+import type { BuildReproRepoInput, ReproPackageResult } from './release/repro.ts'
+import type { ReleaseRoCrateLicense, ReleaseRoCrateResult } from './release/ro-crate.ts'
+import type {
+  PublishApprovalVerifierPort,
+  ReleaseCredentialPort,
+  ReleaseUploaderPort,
+  UploadReleasePackageInput,
+  UploadReleasePackageResult,
+} from './release/upload.ts'
+import type {
   BranchEnvMode,
   CampaignEdgeId,
   CampaignEdgeKind,
@@ -26,6 +57,7 @@ import type {
   CheckpointId,
   CheckpointStatus,
   ExperimentRole,
+  ManuscriptVenueId,
   PathFingerprint,
 } from './ids.ts'
 
@@ -618,6 +650,14 @@ export interface PackageCampaignInput {
   readonly target?: string | undefined
   /** Principal requesting the release package. */
   readonly actor: EvidenceActor
+  /** Optional arXiv source package specification; when provided, flattens, cleans, compiles, and hygiene-scans an arXiv bundle. */
+  readonly arxiv?: BuildArxivPackageInput | undefined
+  /** Optional reproduction repository specification; when provided, filters scratch files and verifies required artifacts. */
+  readonly repro?: BuildReproRepoInput | undefined
+  /** Optional RO-Crate license metadata; defaults to CC-BY-4.0. */
+  readonly license?: ReleaseRoCrateLicense | undefined
+  /** Stops packaging when aborted. */
+  readonly signal?: AbortSignal | undefined
 }
 
 /** Output produced by {@link ReleasePackagerPort.buildPackage}. */
@@ -640,6 +680,14 @@ export interface PackageCampaignResult {
   readonly cutoffDisclosure?: string | undefined
   /** Structured package manifest metadata. */
   readonly manifest: Readonly<Record<string, JsonValue>>
+  /** Canonical SHA-256 digest of the release bundle (bound to human publish approvals on upload). */
+  readonly packageDigest: string
+  /** Assembled clean arXiv submission package when `input.arxiv` was supplied. */
+  readonly arxiv?: ArxivPackageResult | undefined
+  /** Assembled clean reproduction repository when `input.repro` was supplied. */
+  readonly repro?: ReproPackageResult | undefined
+  /** Validated RO-Crate 1.2 metadata descriptor produced for the release. */
+  readonly roCrate?: ReleaseRoCrateResult | undefined
 }
 
 /** Injectable adapter mirroring campaign graph state into a Space project (world-model page + databases). */
@@ -730,14 +778,20 @@ export interface CheckpointInboxPort {
 export interface ReleasePackagerPort {
   /**
    * Build the release package artifact from the campaign snapshot and non-retracted claims.
-   * @param request - campaign snapshot, included claim ids, optional target, and cutoff disclosure.
+   * @param request - campaign snapshot, included claim ids, optional target, cutoff disclosure, and optional arXiv/repro inputs.
    * @returns summary and structured manifest.
    */
   buildPackage(request: {
     readonly snapshot: CampaignSnapshot
     readonly includedClaimIds: readonly ClaimId[]
+    readonly excludedRetractedClaimIds?: readonly ClaimId[] | undefined
+    readonly title?: string | undefined
     readonly target?: string | undefined
     readonly cutoffDisclosure?: string | undefined
+    readonly arxiv?: BuildArxivPackageInput | undefined
+    readonly repro?: BuildReproRepoInput | undefined
+    readonly license?: ReleaseRoCrateLicense | undefined
+    readonly signal?: AbortSignal | undefined
   }): Promise<ReleasePackageArtifact>
 }
 
@@ -755,14 +809,40 @@ export interface ResearchLoopPorts {
   readonly literatureProbe?: LiteratureProbePort | undefined
   /** Optional checkpoint inbox port; defaults to `ctx.humanInbox` when mounted. */
   readonly checkpointInbox?: CheckpointInboxPort | undefined
-  /** Optional release packager port for `campaign` `package` action. */
+  /** Optional release packager port overriding {@link DefaultReleasePackager} for `campaign` `package`. */
   readonly releasePackager?: ReleasePackagerPort | undefined
+  /** Optional external LaTeX flattener (`latexpand`) used by `DefaultReleasePackager`. */
+  readonly arxivFlattener?: ArxivFlattenerPort | undefined
+  /** Optional external LaTeX comment cleaner (`arxiv_latex_cleaner` / `ALC-NG`) used by `DefaultReleasePackager`. */
+  readonly arxivCleaner?: ArxivCleanerPort | undefined
+  /** Optional arXiv-compatible TeX Live compiler port used by `DefaultReleasePackager`. */
+  readonly arxivCompiler?: ArxivCompilerPort | undefined
+  /** Optional external human publish approval verifier invoked before release uploads. */
+  readonly publishApprovalVerifier?: PublishApprovalVerifierPort | undefined
+  /** Optional owner-granted credential resolver port for release uploads; defaults to `ctx.credentials` (refusing ambient env). */
+  readonly releaseCredentials?: ReleaseCredentialPort | undefined
+  /** Optional upload transport port publishing approved release packages to external targets. */
+  readonly releaseUploader?: ReleaseUploaderPort | undefined
+  /** Optional environment file port for reading/writing manuscript `.tex` files; defaults to `ctx.fs`. */
+  readonly manuscriptFiles?: ManuscriptFilePort | undefined
+  /** Optional LaTeX compiler port; defaults to running `settings.latexCompiler` through `ctx.subprocess`. */
+  readonly manuscriptCompiler?: ManuscriptCompilerPort | undefined
+  /** Optional page-by-page visual defect judge invoked after `ctx.render.render('pdf-page')` + `ctx.render.look()`. */
+  readonly manuscriptPageVisualJudge?: ManuscriptPageVisualJudgePort | undefined
+  /** Optional full visual inspection port overriding the default `ctx.render` + judge loop. */
+  readonly manuscriptVisualInspector?: ManuscriptVisualInspectorPort | undefined
+  /** Optional manuscript reviewer port running the four reviewer subagents; defaults to `ctx.subagents`. */
+  readonly manuscriptReviewer?: ManuscriptReviewerPort | undefined
+  /** Optional reviser port invoked between polish rounds when thresholds have not yet passed. */
+  readonly manuscriptReviser?: ManuscriptReviserPort | undefined
 }
 
 /** The `ctx.researchLoop` service interface. */
 export interface ResearchLoopService {
   /** Resolved deployment settings. */
   readonly settings: ResearchLoopSettings
+  /** Typed registry of the seven bundled publication venue templates (`neurips`, `icml`, `iclr`, `acl`, `cvpr`, `ieee`, `acm`). */
+  readonly venueTemplates: Readonly<Record<ManuscriptVenueId, VenueTemplateSpec>>
 
   /**
    * Create a new campaign with its initial `frame` node and mirror it to Space when mounted.
@@ -992,12 +1072,43 @@ export interface ResearchLoopService {
   injectCutoffContext(agent: Agent, campaignId: CampaignId): boolean
 
   /**
-   * Assemble a `release-package` node for a campaign, collecting non-retracted verified claims and
-   * adding an explicit point-in-time disclosure when `frame.asOf` is set.
-   * @param input - campaign, optional title/target, and requesting actor.
-   * @returns the release-package node, claim lists, cutoff disclosure, and manifest.
+   * Assemble a `release-package` node for a campaign, collecting non-retracted verified claims,
+   * building optional arXiv and clean reproduction repository bundles, emitting a validated RO-Crate 1.2
+   * descriptor, and adding an explicit point-in-time disclosure when `frame.asOf` is set.
+   * @param input - campaign, optional title/target, optional arXiv/repro inputs, and requesting actor.
+   * @returns the release-package node, claim lists, cutoff disclosure, canonical digest, manifest, and built bundles.
    */
   packageCampaign(input: PackageCampaignInput): Promise<PackageCampaignResult>
+
+  /**
+   * Upload an assembled `release-package` node to an allowed external target (`arxiv`, `github`, `huggingface`,
+   * `openreview`, or `zenodo`) ONLY after verifying explicit human `publish` approval bound to the package digest
+   * and an owner-granted non-ambient credential.
+   * @param input - campaign id, `release-package` node id, target, human publish approval, and credential grant.
+   * @returns durable upload receipt (without secrets) and updated package node id.
+   * @throws ResearchLoopError `RESEARCH_LOOP_PUBLISH_UNAPPROVED`, `RESEARCH_LOOP_CREDENTIAL_DENIED`,
+   * or `RESEARCH_LOOP_UPLOAD_TARGET_DISALLOWED`.
+   */
+  uploadReleasePackage(input: UploadReleasePackageInput): Promise<UploadReleasePackageResult>
+
+  /**
+   * Emit deterministic `generated/*.tex` LaTeX macro definitions (`\newcommand{\claim...}{...}`) and table fragments
+   * directly from verified `ctx.evidence` claims, tagging each macro with its `ClaimId` and `RunId` and refusing
+   * unverified, contradicted, missing, or retracted claims.
+   * @param input - macro bindings, optional table specs, output directory, and optional file write settings.
+   * @returns generated `.tex` files, verified entries, `claimsMap` for `latex-claim-consistency`, and written paths.
+   */
+  generateManuscriptMacros(input: GenerateManuscriptMacrosInput): Promise<GenerateManuscriptMacrosResult>
+
+  /**
+   * Execute the multi-stage manuscript build, verification (`latex-compile-log`, `latex-claim-consistency`),
+   * page-by-page visual inspection (`render('pdf-page')` + `look`), and four-reviewer polish loop, recording
+   * every finding as durable `review` nodes in the campaign graph and stopping once thresholds pass or
+   * `polishMaxRounds` is reached.
+   * @param input - campaign, manuscript entrypoint and sources, generated macros, claims map, venue, and execution context.
+   * @returns per-round reports, created `review` node ids, and final pass/stop verdict.
+   */
+  runManuscriptPolishLoop(input: RunManuscriptPolishLoopInput): Promise<RunManuscriptPolishLoopResult>
 }
 
 declare module '@moonweaveai/cordis' {
