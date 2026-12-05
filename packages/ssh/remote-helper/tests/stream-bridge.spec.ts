@@ -6,7 +6,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { STREAM_BRIDGE_COMMAND, StreamBridgeError, parseBridgeArguments, runStreamBridge } from '../src/index.ts'
+import { STREAMS_ENDED_BY_HELPER, STREAM_BRIDGE_COMMAND, StreamBridgeError, endsWithHelper, parseBridgeArguments, runStreamBridge } from '../src/index.ts'
+
+describe('endsWithHelper', () => {
+  it('names the streams the helper alone produces by the last path segment', () => {
+    expect(STREAMS_ENDED_BY_HELPER).toEqual(['stdout', 'stderr', 'terminal'])
+    expect(endsWithHelper('/run/h-1/abc/stdout')).toBe(true)
+    expect(endsWithHelper('/run/h-1/abc/stdin')).toBe(false)
+    expect(endsWithHelper('/run/stdout/abc/control')).toBe(false)
+  })
+})
 
 describe('parseBridgeArguments', () => {
   it('selects administrative mode without arguments', () => {
@@ -86,8 +95,8 @@ describe.skipIf(process.platform === 'win32')('runStreamBridge', () => {
     expect(output.writableEnded).toBe(false)
   })
 
-  it('finishes when the socket peer ends it, without waiting for the input to end', async () => {
-    const path = join(await directory(), 's')
+  it.each(['stdout', 'stderr', 'terminal'])('finishes when the peer ends the %s socket, without waiting for the input to end', async (name) => {
+    const path = join(await directory(), name)
     await listen(path, (socket) => { socket.end('last words') })
     const input = new PassThrough()
     const output = new PassThrough()
@@ -95,6 +104,23 @@ describe.skipIf(process.platform === 'win32')('runStreamBridge', () => {
     await runStreamBridge(path, { input, output, signal: new AbortController().signal })
     expect(received()).toBe('last words')
     expect(input.readableEnded).toBe(false)
+  })
+
+  it.each(['stdin', 'control'])('keeps the %s stream open for the input after the peer ended its side', async (name) => {
+    const path = join(await directory(), name)
+    const received: Buffer[] = []
+    await listen(path, (socket) => {
+      socket.on('data', (chunk: Buffer) => { received.push(chunk) })
+      socket.once('end', () => { socket.end() })
+      socket.end()
+    })
+    const input = new PassThrough()
+    const done = runStreamBridge(path, { input, output: new PassThrough(), signal: new AbortController().signal })
+    await new Promise(resolve => setTimeout(resolve, 100))
+    input.write('late bytes')
+    await expect.poll(() => Buffer.concat(received).toString('utf8')).toBe('late bytes')
+    input.end()
+    await done
   })
 
   it('destroys a socket whose peer ignores the end after the linger', async () => {

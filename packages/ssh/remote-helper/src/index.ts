@@ -66,7 +66,9 @@ export {
   authenticateStream,
 } from './stream-security.ts'
 export {
+  STREAMS_ENDED_BY_HELPER,
   STREAM_BRIDGE_COMMAND,
+  endsWithHelper,
   StreamBridgeError,
   parseBridgeArguments,
   runStreamBridge,

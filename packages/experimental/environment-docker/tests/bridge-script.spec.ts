@@ -52,11 +52,11 @@ describe.skipIf(process.platform === 'win32')('stream bridge script', () => {
     }
   })
 
-  it('exits 0 once the helper ends the socket, while stdin stays open and its end is still unwritten', async () => {
+  it.each(['stdout', 'stderr', 'terminal'])('exits 0 once the helper ends the %s socket, while stdin stays open', async (name) => {
     const directory = await mkdtemp(join(tmpdir(), 'bridge-script-'))
     const server = createServer({ allowHalfOpen: true }, (socket) => { socket.end('goodbye') })
     try {
-      const path = join(directory, 's')
+      const path = join(directory, name)
       await new Promise<void>((resolve) => { server.listen(path, resolve) })
       const child = startBridge(path, 60_000)
       const out: Buffer[] = []
@@ -65,6 +65,32 @@ describe.skipIf(process.platform === 'win32')('stream bridge script', () => {
       expect(code).toBe(0)
       expect(Buffer.concat(out).toString('utf8')).toBe('goodbye')
       expect(child.stdin.writableEnded).toBe(false)
+    } finally {
+      server.close()
+      await rm(directory, { recursive: true, force: true })
+    }
+  }, 30_000)
+
+  it.each(['stdin', 'control'])('keeps the %s stream open for the Host after the helper ended its side', async (name) => {
+    const directory = await mkdtemp(join(tmpdir(), 'bridge-script-'))
+    const received: Buffer[] = []
+    const server = createServer({ allowHalfOpen: true }, (socket) => {
+      socket.on('data', (chunk: Buffer) => { received.push(chunk) })
+      socket.once('end', () => { socket.end() })
+      socket.end()
+    })
+    try {
+      const path = join(directory, name)
+      await new Promise<void>((resolve) => { server.listen(path, resolve) })
+      const child = startBridge(path, 60_000)
+      const closed = once(child, 'close')
+      await new Promise(resolve => setTimeout(resolve, 300))
+      expect(child.exitCode).toBeNull()
+      child.stdin.write('late bytes')
+      await expect.poll(() => Buffer.concat(received).toString('utf8')).toBe('late bytes')
+      child.stdin.end()
+      const [code] = await closed as [number | null]
+      expect(code).toBe(0)
     } finally {
       server.close()
       await rm(directory, { recursive: true, force: true })

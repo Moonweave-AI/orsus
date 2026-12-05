@@ -14,6 +14,19 @@ const CLOSE_DEADLINE_MS = 20_000
 /** Matches the built-in bridge's command line and no other process; the bracket keeps this probe from matching itself. */
 const BRIDGES_IN_CONTAINER = 'grep -l "lingerM[s]" /proc/[0-9]*/cmdline 2>/dev/null | wc -l'
 
+/** Fail when `work` outlasts the close deadline; the timer never outlives the call. */
+async function withinDeadline(work: Promise<unknown>): Promise<void> {
+  let timer: NodeJS.Timeout | undefined
+  const expired = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => { reject(new Error('streams did not close in time')) }, CLOSE_DEADLINE_MS)
+  })
+  try {
+    await Promise.race([work, expired])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 function helper(connection: RemoteHelperConnection): Extract<RemoteHelperConnection, { kind: 'remote-helper' }> {
   if (connection.kind !== 'remote-helper') throw new Error(`expected a remote-helper connection, got ${connection.kind}`)
   return connection
@@ -31,51 +44,63 @@ for (const target of targets) {
       return Number(result.stdout.trim())
     }
 
-    async function openProcess(how: 'helper' | 'host'): Promise<void> {
+    /** Open a process with piped stdio, or a terminal, over its data streams, close them, and check the container. */
+    async function closeStreams(kind: 'process' | 'terminal', how: 'helper' | 'host'): Promise<void> {
       const stack = await openStack({ ...target, dataStreams: 'admin-only' })
       stacks.push(stack)
       const record = await stack.provision()
       const container = `${stack.prefix}-${record.id}`
-      const lease = await stack.ctx.environments.lease(record.id, { id: `e2e-close-${how}`, kind: 'system', priority: 'work' })
+      const lease = await stack.ctx.environments.lease(record.id, { id: `e2e-close-${kind}-${how}`, kind: 'system', priority: 'work' })
       try {
         const { connection } = helper(lease.connection)
         await connection.ready
         const prepared = await connection.request('process.prepare', {
-          argv: ['sleep', '600'],
+          argv: ['sh', '-c', 'while [ ! -e /tmp/stop-streams ]; do sleep 0.1; done'],
           cwd: '/workspace',
           graceMs: 2000,
-          stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
+          ...(kind === 'process'
+            ? { stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' } }
+            : { terminal: { terminalType: 'xterm-256color', rows: 24, cols: 80 } }),
         }, preparedSchema)
-        const endpoints = [prepared.streams.stdin!, prepared.streams.stdout!, prepared.streams.stderr!]
+        const endpoints = Object.values(prepared.streams)
         const streams = await Promise.all(endpoints.map(endpoint => connection.connectStream(endpoint)))
         for (const stream of streams) stream.on('error', () => undefined)
-        streams[1]?.resume()
-        streams[2]?.resume()
-        await connection.request('process.start', { id: prepared.id }, z.object({}).strict())
-        expect(await bridgesIn(stack, container)).toBe(3)
+        // The helper ends every stream but `stdin`; a reader that sees such an end ends its own side, as the subprocess runtime does.
+        const outputs = streams.filter((_stream, index) => !endpoints[index]?.path.endsWith('/stdin'))
+        for (const stream of outputs) {
+          stream.once('end', () => { stream.end() })
+          stream.resume()
+        }
+        await connection.request('process.start', { id: prepared.id }, z.object({}).loose())
+        expect(await bridgesIn(stack, container)).toBe(streams.length)
 
         const began = performance.now()
-        const closed = Promise.all(streams.map(stream => new Promise<void>((resolve) => { stream.once('close', () => { resolve() }) })))
-        if (how === 'helper') await connection.request('process.terminate', { id: prepared.id }, z.null(), undefined, true)
-        else for (const stream of streams) stream.destroy()
-        await Promise.race([
-          closed,
-          new Promise<never>((_resolve, reject) => { setTimeout(() => { reject(new Error('streams did not close in time')) }, CLOSE_DEADLINE_MS) }),
-        ])
-        if (how === 'host') await connection.request('process.terminate', { id: prepared.id }, z.null(), undefined, true)
-        expect(performance.now() - began).toBeLessThan(CLOSE_DEADLINE_MS)
+        const closing = streams.map(stream => new Promise<void>((resolve) => { stream.once('close', () => { resolve() }) }))
+        if (how === 'helper') {
+          // The process ends by itself, so the helper ends the output streams and nothing destroys them from the Host.
+          await stack.engine.exec(container, ['touch', '/tmp/stop-streams'])
+          await withinDeadline(Promise.all(closing.filter((_closing, index) => outputs.includes(streams[index]!))))
+          // The Host-written stdin stream is closed by its owner.
+          for (const stream of streams) if (!outputs.includes(stream)) stream.destroy()
+        } else {
+          for (const stream of streams) stream.destroy()
+        }
+        await withinDeadline(Promise.all(closing))
+        await connection.request('process.terminate', { id: prepared.id }, z.null(), undefined, true)
+        process.stderr.write(`STREAM_CLOSE_MS ${kind} ${how} ${Math.round(performance.now() - began)}\n`)
         await expect.poll(() => bridgesIn(stack, container), { timeout: CLOSE_DEADLINE_MS, interval: 250 }).toBe(0)
       } finally {
         await lease.release()
       }
     }
 
-    it('closes streams the helper ended and leaves no bridge process', async () => {
-      await openProcess('helper')
-    }, 180_000)
-
-    it('closes streams the Host destroyed and leaves no bridge process', async () => {
-      await openProcess('host')
+    it.each([
+      ['process', 'helper'],
+      ['process', 'host'],
+      ['terminal', 'helper'],
+      ['terminal', 'host'],
+    ] as const)('closes the %s streams the %s ends and leaves no bridge process', async (kind, how) => {
+      await closeStreams(kind, how)
     }, 180_000)
   })
 }

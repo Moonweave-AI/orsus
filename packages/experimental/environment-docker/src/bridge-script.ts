@@ -4,22 +4,26 @@
  * @module @moonweaveai/dsh-experimental-environment-docker/bridge-script
  */
 
+import { STREAMS_ENDED_BY_HELPER } from '@moonweaveai/dsh-remote-helper'
+
 /**
  * Source of the bridge program. It takes the stream socket path and the linger in milliseconds as its arguments,
  * connects stdin and stdout to that socket, and exits 127 with a one-line reason on stderr when the path is not a
  * socket of the current user or cannot be reached. It mirrors the helper's `stream-bridge` mode; the socket's own
  * TLS-PSK authentication still guards the bytes.
  *
- * Half-close runs both ways. When the helper ends the socket, the bridge flushes the bytes already received to
- * stdout and exits 0: the Engine reports stdout ended only when the process exits, so the Host learns of the
- * end of the stream only then. When stdin ends, the bridge ends the socket and exits once the helper closes it, or
- * after the linger.
+ * Half-close runs both ways. When the helper ends the socket of a stream only the helper produces (`stdout`, `stderr`,
+ * `terminal`), the bridge flushes the bytes already received to stdout and exits 0: the Engine reports stdout ended
+ * only when the process exits, so the Host learns of the end of the stream only then. The helper ends its side of
+ * every other stream at once (`stdin`) or while the Host may still write (`control`), so those wait for the Host. When
+ * stdin ends, the bridge ends the socket and exits once the helper closes it, or after the linger.
  */
 export const STREAM_BRIDGE_SCRIPT = `
 const { lstatSync } = require('node:fs')
 const { createConnection } = require('node:net')
 const path = process.argv[1]
 const lingerMs = Number(process.argv[2])
+const endsWithHelper = ${JSON.stringify(STREAMS_ENDED_BY_HELPER)}.includes(path.slice(path.lastIndexOf('/') + 1))
 const fail = (reason) => { process.stderr.write('stream bridge ' + reason + '\\n', () => { process.exit(127) }) }
 let finished = false
 const finish = () => {
@@ -34,7 +38,7 @@ if (info === undefined || !info.isSocket() || info.uid !== process.getuid()) {
 } else {
   const socket = createConnection({ path, allowHalfOpen: true })
   socket.once('error', (error) => { fail('could not use "' + path + '": ' + error.message) })
-  socket.once('end', finish)
+  if (endsWithHelper) socket.once('end', finish)
   socket.once('close', finish)
   let lingering = false
   const hostEnded = () => {
