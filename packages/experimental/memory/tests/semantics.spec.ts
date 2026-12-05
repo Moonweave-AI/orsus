@@ -16,7 +16,7 @@ function fact(id: string, validFrom: number, extra: Partial<MemoryFact> = {}): M
 function item(id: string, score: number, validFrom = 1, extra: Partial<MemoryFact> = {}): MemoryItem {
   return { ...fact(id, validFrom, extra), score, untrustedMarker: extra.trust === 'untrusted' }
 }
-const spec = (extra: Partial<RecallSpec> = {}): RecallSpec => ({ resident, text: '', entities: [], asOf: at(10), limit: 10, minTrust: 'untrusted', recordUse: true, ...extra })
+const spec = (extra: Partial<RecallSpec> = {}): RecallSpec => ({ resident, text: '', entities: [], asOf: at(10), recordedBy: at(10), limit: 10, minTrust: 'untrusted', recordUse: true, ...extra })
 
 describe('isCurrentAt', () => {
   it('holds from validFrom inclusive until invalidAt exclusive', () => {

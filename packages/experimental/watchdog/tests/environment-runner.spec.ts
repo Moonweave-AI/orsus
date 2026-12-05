@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import { WatchdogRunner, type WatchdogEnvironmentOptions, type WatchdogRunnerOptions } from '../src/runner.ts'
+import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import {
   WatchdogIncidentId,
   type EnforcementAck, type NotifyParams, type SuspendEnvironmentParams, type WatchdogEnforcementMethod,
@@ -18,7 +19,7 @@ const environmentOptions: WatchdogEnvironmentOptions = {
   },
 }
 const sampleOf = (overrides: Partial<WatchdogEnvironmentSample> = {}): WatchdogEnvironmentSample => ({
-  environmentId: 'env-1', ownerKind: 'resident', cpuSeconds: 0, diskMiB: 10, restarts: 0, egressRequests: 0, egressDenied: 0, ...overrides,
+  environmentId: EnvironmentId('env-1'), ownerKind: 'resident', cpuSeconds: 0, diskMiB: 10, restarts: 0, egressRequests: 0, egressDenied: 0, ...overrides,
 })
 
 function setup(overrides: Partial<WatchdogRunnerOptions> = {}, methods: WatchdogEnforcementMethod[] = ['queryEnvironments', 'suspendEnvironment']) {

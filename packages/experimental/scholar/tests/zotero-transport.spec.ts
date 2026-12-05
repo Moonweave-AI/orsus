@@ -1,6 +1,8 @@
 /** The default transport: one origin, no redirects, bounded bodies, and failures that do not carry the request. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ToolCallId } from '@moonweaveai/dsh-llm'
+import { SessionId } from '@moonweaveai/dsh-session'
 import { createZoteroFetchTransport, zoteroItemKey, type ZoteroHttpRequest } from '../src/zotero.ts'
 import { SECRET, bootZotero, call, LoopbackServer, rejectedWith, textOf, type ZoteroWorld } from './support/zotero-harness.ts'
 
@@ -158,6 +160,6 @@ describe('plugin over a local Zotero server', () => {
     expect(server.requests.map(received => `${received.method} ${received.url.split('?')[0]}`)).toEqual(['GET /users/12345/collections', 'POST /users/12345/items'])
     expect(server.requests.every(received => received.headers['zotero-api-key'] === SECRET)).toBe(true)
     expect(server.requests.every(received => !received.url.includes(SECRET))).toBe(true)
-    await rejectedWith(world.zotero.write({ kind: 'add-note', parentItem: zoteroItemKey('PAPR2222'), note: 'x' }, { callId: 'none' }), 'ZOTERO_APPROVAL_REQUIRED')
+    await rejectedWith(world.zotero.write({ kind: 'add-note', parentItem: zoteroItemKey('PAPR2222'), note: 'x' }, { sessionId: SessionId('none'), callId: ToolCallId('none') }), 'ZOTERO_APPROVAL_REQUIRED')
   })
 })
