@@ -23,6 +23,16 @@ export const PROFILE_POLICY: Readonly<Record<string, boolean | number>> = Object
 const MAX_POLICY_BYTES = 64 * 1024
 
 /**
+ * Validate a parsed Chromium managed policy document against {@link PROFILE_POLICY}.
+ * @param parsed - decoded JSON value read from the managed policy file.
+ * @returns required policy keys that are absent or do not match the mandatory security value.
+ */
+export function validateProfilePolicy(parsed: unknown): readonly string[] {
+  const found = typeof parsed === 'object' && parsed !== null ? parsed as Record<string, unknown> : {}
+  return Object.entries(PROFILE_POLICY).filter(([key, value]) => found[key] !== value).map(([key]) => key)
+}
+
+/**
  * Check that the environment carries the managed profile policy. The runtime never writes it: a file the Agent's own
  * processes could rewrite would not be a control, so the image supplies it root-owned on a read-only root.
  * @param runtime - process service of the environment.
@@ -69,7 +79,6 @@ export async function verifyProfilePolicy(
   } catch (error) {
     throw failure('not valid JSON', error)
   }
-  const found = typeof parsed === 'object' && parsed !== null ? parsed as Record<string, unknown> : {}
-  const missing = Object.entries(PROFILE_POLICY).filter(([key, value]) => found[key] !== value).map(([key]) => key)
+  const missing = validateProfilePolicy(parsed)
   if (missing.length > 0) throw failure(`${missing.join(', ')} not set as required`)
 }

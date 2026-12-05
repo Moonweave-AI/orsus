@@ -1,8 +1,8 @@
 /** One Agent's browser context and Host loopback endpoint. @module */
 
 import { randomBytes } from 'node:crypto'
-import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import type { BrowserHandle, BrowserPool } from './browsers.ts'
+import type { EnvironmentId, EnvironmentOwner } from '@moonweaveai/dsh-experimental-environment'
+import { browserScopeKey, type BrowserHandle, type BrowserPool } from './browsers.ts'
 import type { EnvironmentBrowser } from './chromium.ts'
 import type { Config } from './config.ts'
 import { BrowserEnvironmentError } from './errors.ts'
@@ -14,6 +14,10 @@ export interface BrowserPlacement {
   readonly environmentId: EnvironmentId
   /** Working directory inside it. */
   readonly workspace: string
+  /** Owning principal (for example a resident) isolating browser supervision and persistent profile storage. */
+  readonly owner?: EnvironmentOwner | undefined
+  /** Owning Agent identifier bound to the authenticated CDP gateway. */
+  readonly agentId?: string | undefined
 }
 
 /** Facts of a started browser context. */
@@ -22,12 +26,24 @@ export interface BrowserReady {
   readonly environmentId: EnvironmentId
   /** The Agent's browser context in that browser. */
   readonly contextId: string
+  /** Owner-scoped persistent Chromium profile directory inside the environment. */
+  readonly profileDir?: string | undefined
 }
 
 /** One Agent's browser as providers see it. */
 export interface BrowserEndpoint {
   /** Private HTTP debugging URL on Host loopback. Keep its full path when attaching a client. */
   readonly endpoint: string
+  /** Per-instance bearer secret required in `Authorization: Bearer <secret>` when `requireBearerAuth` is enabled. */
+  readonly bearerSecret?: string | undefined
+  /**
+   * Verify whether a caller matches this endpoint's bound Agent identity and secret credentials.
+   * @param agentId - candidate Agent identifier.
+   * @param token - candidate path token.
+   * @param bearerSecret - candidate bearer secret when header authentication is enabled.
+   * @returns `true` only when identity and credentials match.
+   */
+  authorizeAgent?(agentId: string, token: string, bearerSecret?: string): boolean
   /**
    * Start the environment browser and the Agent's context when they are not running.
    * @returns the serving environment and context.
@@ -52,6 +68,7 @@ interface Active {
   readonly handle: BrowserHandle
   readonly target: GatewayTarget
   readonly environmentId: EnvironmentId
+  readonly scopeKey: string
 }
 
 /** The context, endpoint, and browser reference of one live Agent. */
@@ -72,11 +89,13 @@ export class AgentBrowserSession implements BrowserEndpoint {
    * @throws BrowserEnvironmentError when the Agent has no usable environment or the port cannot be bound.
    */
   static async open(deps: SessionDeps): Promise<AgentBrowserSession> {
-    deps.place()
+    const initial = deps.place()
     const created = Promise.withResolvers<AgentBrowserSession>()
     const gateway = await CdpGateway.listen({
       port: deps.config.listenPort,
-      token: randomBytes(24).toString('hex'),
+      token: randomBytes(32).toString('hex'),
+      ...(deps.config.requireBearerAuth ? { bearerSecret: randomBytes(32).toString('hex') } : {}),
+      ...(initial.agentId === undefined ? {} : { agentId: initial.agentId }),
       maxConnections: deps.config.maxConnections,
       maxMessageBytes: deps.config.maxMessageBytes,
       ready: async () => (await (await created.promise).ensure()).target,
@@ -91,11 +110,27 @@ export class AgentBrowserSession implements BrowserEndpoint {
     return this.gateway.endpoint
   }
 
+  /** Per-instance bearer secret when header authentication is required, else `undefined`. */
+  get bearerSecret(): string | undefined {
+    return this.gateway.bearerSecret
+  }
+
+  /**
+   * Verify whether a caller matches this session's bound Agent identity and secret credentials.
+   * @param agentId - candidate Agent identifier.
+   * @param token - candidate path token.
+   * @param bearerSecret - candidate bearer secret when header authentication is enabled.
+   * @returns `true` only when identity and credentials match.
+   */
+  authorizeAgent(agentId: string, token: string, bearerSecret?: string): boolean {
+    return this.gateway.authorizeAgent(agentId, token, bearerSecret)
+  }
+
   async ready(): Promise<BrowserReady> {
     const generation = this.generation
     const { environmentId, target } = await this.ensure()
     this.checkCurrent(generation)
-    return { environmentId, contextId: target.contextId }
+    return { environmentId, contextId: target.contextId, profileDir: target.browser.profileDir }
   }
 
   /**
@@ -144,12 +179,13 @@ export class AgentBrowserSession implements BrowserEndpoint {
   }
 
   private async prepare(generation: number): Promise<Active> {
-    const { environmentId, workspace } = this.deps.place()
+    const { environmentId, workspace, owner } = this.deps.place()
+    const scopeKey = browserScopeKey(environmentId, owner)
     const current = this.active
-    if (current?.environmentId === environmentId && current.handle.browser.alive) return current
+    if (current?.scopeKey === scopeKey && current.handle.browser.alive) return current
     await this.drop()
     this.checkCurrent(generation)
-    const handle = await this.deps.pool.acquire(environmentId, workspace, this.abort.signal)
+    const handle = await this.deps.pool.acquire(environmentId, workspace, this.abort.signal, owner)
     const { browser } = handle
     try {
       this.checkCurrent(generation)
@@ -162,7 +198,7 @@ export class AgentBrowserSession implements BrowserEndpoint {
           await this.disposeContext(browser, contextId, call)
           throw error
         }
-        const active = { handle, target: { browser, contextId }, environmentId }
+        const active = { handle, target: { browser, contextId }, environmentId, scopeKey }
         this.active = active
         return active
       })

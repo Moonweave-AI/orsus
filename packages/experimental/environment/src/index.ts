@@ -13,6 +13,7 @@ import type {} from '@moonweaveai/dsh-subprocess'
 import { MAX_CLOCK_DELAY_MS, systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import z from '@moonweaveai/schemastery'
 import { HostEnvironmentProvider, hydrateProviderRecords } from './host-provider.ts'
+import { DEFAULT_INPUT_DRAIN_TIMEOUT_MS } from './input-lease.ts'
 import { remoteHelperLauncherResolver } from './remote-helper-launcher.ts'
 import { openEnvironmentDomain } from './schema.ts'
 import { EnvironmentServiceImpl, parseImageRef } from './service.ts'
@@ -36,6 +37,8 @@ export * from './capacity.ts'
 export * from './host-provider.ts'
 export * from './service.ts'
 export * from './gui.ts'
+export * from './input-lease.ts'
+export * from './supervised-browser.ts'
 export * from './remote-helper-launcher.ts'
 export * from './metering.ts'
 export * from './destroy-sweeper.ts'
@@ -80,6 +83,8 @@ export interface Config {
   guiIdleStopMinutes: number
   /** Milliseconds the helper waits between the terminate signal and the forced kill of an on-demand GUI service. */
   guiProcessGraceMs: number
+  /** Default milliseconds exclusive human input waits for already-admitted agent operations to drain. */
+  inputDrainTimeoutMs: number
   /** Optional default digest-pinned image reference used by `resolve()` for non-host providers. */
   defaultImage?: string | undefined
   /** Default virtual CPU count filled by `resolve()` when omitted from a request. */
@@ -117,6 +122,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   leaseWaitSeconds: z.number().step(1).min(1).max(MAX_LEASE_WAIT_SECONDS).default(120),
   guiIdleStopMinutes: z.number().step(1).min(1).max(MAX_IDLE_SUSPEND_MINUTES).default(10),
   guiProcessGraceMs: z.number().step(1).min(1).max(MAX_CLOCK_DELAY_MS).default(5_000),
+  inputDrainTimeoutMs: z.number().step(1).min(1).max(MAX_CLOCK_DELAY_MS).default(DEFAULT_INPUT_DRAIN_TIMEOUT_MS),
   defaultImage: z.union([z.string().min(1), z.const(undefined)]),
   defaultCpus: z.number().min(0.1).default(2),
   defaultMemoryMiB: z.number().step(1).min(1).default(1024),
@@ -165,6 +171,7 @@ const KNOWN_CONFIG_KEYS: readonly string[] = [
   'leaseWaitSeconds',
   'guiIdleStopMinutes',
   'guiProcessGraceMs',
+  'inputDrainTimeoutMs',
   'defaultImage',
   'defaultCpus',
   'defaultMemoryMiB',
@@ -260,6 +267,7 @@ async function start(ctx: Context, config: Config, options: EnvironmentPluginOpt
     snapshotBeforeActions: config.snapshotBeforeActions,
     destroyRetryMinutes: config.destroyRetryMinutes,
     meteringIntervalSeconds: config.metering.intervalSeconds,
+    inputDrainTimeoutMs: config.inputDrainTimeoutMs,
   }, options.clock, config.metering.enabled ? { usageSink: budget } : {})
 
   // Everything between opening the domain and registering teardown can fail or find the fiber

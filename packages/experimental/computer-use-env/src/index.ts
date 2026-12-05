@@ -22,7 +22,7 @@ import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import { z } from 'zod'
 import { Config, resolveConfig, type ResolvedConfig } from './config.ts'
-import { DesktopPool, type OwnedDisplay } from './desktop.ts'
+import { DesktopPool, type OwnedDisplay, type SupervisedBrowserAccess } from './desktop.ts'
 import { DESCRIPTION, GUIDANCE } from './guidance.ts'
 import { AgentDesktopSession, placementOf } from './session.ts'
 import type {} from '@moonweaveai/dsh-computer-use'
@@ -37,7 +37,9 @@ export type { ComputerEnvironmentErrorCode } from './errors.ts'
 export { Config, resolveConfig } from './config.ts'
 export type { ConfigInput, ResolvedConfig } from './config.ts'
 export { planStack, desktopEnv } from './desktop.ts'
-export type { OwnedDisplay, SharedDisplay, StackPlan, StackProcess } from './desktop.ts'
+export type { OwnedDisplay, SharedDisplay, StackPlan, StackProcess, SupervisedBrowserAccess } from './desktop.ts'
+export { isBrowserSelector } from './operations.ts'
+export type { SupervisedBrowserResolver } from './operations.ts'
 export type { DesktopPlacement } from './session.ts'
 
 /** Cordis plugin name. */
@@ -110,13 +112,40 @@ function environmentDisplayOf(ctx: Context): OwnedDisplay {
 function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmentPluginOptions): void {
   const clock = options.clock ?? systemClock
   const warn = (message: string, error: unknown): void => { ctx.logger.warn(message, { error }) }
-  const pool = new DesktopPool(options.worlds ?? leasedWorldOpener(ctx, 'computer'), config, clock, warn, options.display ?? environmentDisplayOf(ctx))
+  const browserLookup: SupervisedBrowserAccess = {
+    get: (environmentId, owner) => ctx.environments.getSupervisedBrowser(environmentId, owner),
+  }
+  const pool = new DesktopPool(
+    options.worlds ?? leasedWorldOpener(ctx, 'computer'),
+    config,
+    clock,
+    warn,
+    options.display ?? environmentDisplayOf(ctx),
+    browserLookup,
+  )
   const sessions = new Map<Agent, AgentDesktopSession>()
   const resources = new SessionResources<AgentDesktopSession>(ctx, {
     label: name,
     exclusive: false,
     open(agent) {
-      const session = new AgentDesktopSession({ place: () => placementOf(ctx.environmentBindings, agent), pool, config, clock })
+      const supervisedBrowser: SupervisedBrowserAccess = {
+        get: (environmentId, owner) => ctx.environments.getSupervisedBrowser(environmentId, owner),
+        ensure: async (signal) => {
+          const browserEnv = ctx.get('browserEnvironment')
+          if (browserEnv === undefined) return undefined
+          const endpoint = await browserEnv.open(agent, signal)
+          await endpoint.ready()
+          const { environmentId, owner } = placementOf(ctx.environmentBindings, agent)
+          return ctx.environments.getSupervisedBrowser(environmentId, owner)
+        },
+      }
+      const session = new AgentDesktopSession({
+        place: () => placementOf(ctx.environmentBindings, agent),
+        pool,
+        config,
+        clock,
+        supervisedBrowser,
+      })
       sessions.set(agent, session)
       return Promise.resolve({ value: session, close: () => { sessions.delete(agent); return Promise.resolve() } })
     },
@@ -164,10 +193,19 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
         const request = Request.parse(args)
         const agent = execution.agent
         if (agent === undefined) throw new Error('computer-use-env requires an agent-owned execution')
-        return await resources.run(agent, execution.signal, async (session, signal) => {
-          const result = await session.operate(request, signal)
-          return request.method === 'screenshot' ? await screenshot(agent, session, request, result, signal) : result
+        const { environmentId } = placementOf(ctx.environmentBindings, agent)
+        const guard = ctx.environments.acquireInputLease(environmentId, {
+          provider: 'computer',
+          holderId: agent.id,
         })
+        try {
+          return await resources.run(agent, execution.signal, async (session, signal) => {
+            const result = await session.operate(request, signal)
+            return request.method === 'screenshot' ? await screenshot(agent, session, request, result, signal) : result
+          })
+        } finally {
+          guard.release()
+        }
       },
     })
     yield ctx.systemPrompt.section({

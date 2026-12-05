@@ -9,7 +9,13 @@ import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { EnvironmentId, EnvironmentBinding } from '@moonweaveai/dsh-experimental-environment'
+import {
+  InputLeaseController,
+  SupervisedBrowserRegistry,
+  type EnvironmentBinding,
+  type EnvironmentId,
+  type EnvironmentOwner,
+} from '@moonweaveai/dsh-experimental-environment'
 import type { SubprocessHandle, SubprocessOutcome } from '@moonweaveai/dsh-subprocess'
 import { systemClock } from '@moonweaveai/dsh-util-time'
 import BrowserUseRegistry from '@moonweaveai/dsh-browser-use'
@@ -53,8 +59,27 @@ describe('browser environment runtime', () => {
   }
 
   async function mount(): Promise<void> {
+    const inputLeases = new InputLeaseController(systemClock)
+    const supervisedBrowsers = new SupervisedBrowserRegistry()
     ctx.provide('agents', fakeOf<Context['agents']>({ get: (id: SessionId) => agents.get(id) }))
-    ctx.provide('environments', fakeOf<Context['environments']>({}))
+    ctx.provide('environments', fakeOf<Context['environments']>({
+      acquireInputLease: (id: EnvironmentId, op: { provider: string; holderId?: string }) =>
+        inputLeases.acquireInputLease(id, op),
+      beginExclusiveInput: (
+        id: EnvironmentId,
+        owner: string,
+        opts?: { drainTimeoutMs?: number; signal?: AbortSignal },
+      ) => inputLeases.beginExclusiveInput(id, owner, opts),
+      endExclusiveInput: (
+        id: EnvironmentId,
+        token: Parameters<InputLeaseController['endExclusiveInput']>[1],
+      ) => inputLeases.endExclusiveInput(id, token),
+      isInputBlocked: (id: EnvironmentId) => inputLeases.isInputBlocked(id),
+      activeInputCount: (id: EnvironmentId) => inputLeases.activeInputCount(id),
+      registerSupervisedBrowser: (browser: Parameters<SupervisedBrowserRegistry['register']>[0]) => supervisedBrowsers.register(browser),
+      getSupervisedBrowser: (id: EnvironmentId, owner?: EnvironmentOwner) => supervisedBrowsers.get(id, owner),
+      listSupervisedBrowsers: (id: EnvironmentId) => supervisedBrowsers.list(id),
+    }))
     ctx.provide('remoteHelper', fakeOf<Context['remoteHelper']>({}))
     ctx.provide('environmentBindings', fakeOf<Context['environmentBindings']>({
       current: (agent: Agent) => {
@@ -232,7 +257,7 @@ describe('browser environment runtime', () => {
     await ctx.browserEnvironment.run(bob, signal(), () => { order.push('b1'); return Promise.resolve() })
     await expect.poll(() => order).toEqual(['a1 start', 'b1'])
     gate.resolve(undefined)
-    expect(await first).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[\da-f]{48}$/u)
+    expect(await first).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[\da-f]{64}$/u)
     expect(await second).toBe('done')
     expect(order).toEqual(['a1 start', 'b1', 'a1 end', 'a2'])
   })

@@ -21,7 +21,7 @@ import { Config } from '../src/config.ts'
 import { takeoverSummaryProjection, type TakeoverSummaryState } from '../src/summary-context.ts'
 import { EnvironmentTakeover } from '../src/takeover.ts'
 import type { ViewId } from '../src/types.ts'
-import { fakeOf, provideRequestContext, sid, type RequestContextFakes } from './support/helpers.ts'
+import { environmentsOf, fakeOf, provideRequestContext, sid, type RequestContextFakes } from './support/helpers.ts'
 
 const SECRET = 'cookie-value-that-must-never-be-logged'
 
@@ -60,7 +60,7 @@ describe('browser takeover audit', () => {
     const inbox = await bootAuditInbox(new MemoryStorageMedia(), clock)
     ctx = inbox.ctx
     ctx.provide('agents', fakeOf<Context['agents']>({ get: () => agent }))
-    ctx.provide('environments', fakeOf<Context['environments']>({}))
+    ctx.provide('environments', environmentsOf(clock).service)
     ctx.provide('remoteHelper', fakeOf<Context['remoteHelper']>({}))
     const binding = fakeOf<NonNullable<ReturnType<Context['environmentBindings']['current']>>>({
       data: { environmentId: 'env-a', isolation: 'container', display: 'available', workspacePath: '/work' },

@@ -2,12 +2,33 @@
 
 import type { SubprocessHandle } from '@moonweaveai/dsh-subprocess'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
-import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import type {
+  EnvironmentId,
+  EnvironmentOwner,
+  EnvironmentSupervisedBrowser,
+} from '@moonweaveai/dsh-experimental-environment'
 import type { BrowserWorld, WorldOpener } from '@moonweaveai/dsh-experimental-browser-use-env'
 import { sleep } from '@moonweaveai/dsh-experimental-browser-use-env/src/chromium.ts'
 import { runChecked, runCommand, type CommandLimits, type CommandOutput } from './commands.ts'
 import type { ResolvedConfig } from './config.ts'
 import { ComputerEnvironmentError } from './errors.ts'
+
+/** Looks up or ensures the environment's supervised Chromium instance so desktop operations reuse it. */
+export interface SupervisedBrowserAccess {
+  /**
+   * Read the live supervised Chromium instance currently running in the environment for `owner`.
+   * @param environmentId - target environment id.
+   * @param owner - optional owner/resident scope.
+   * @returns the live supervised browser handle, or `undefined` when none is registered.
+   */
+  get(environmentId: EnvironmentId, owner?: EnvironmentOwner): EnvironmentSupervisedBrowser | undefined
+  /**
+   * Start or attach to the supervised Chromium instance instead of launching a competing desktop browser.
+   * @param signal - cancels startup.
+   * @returns the ready supervised browser handle, or `undefined` when unavailable.
+   */
+  ensure?(signal: AbortSignal): Promise<EnvironmentSupervisedBrowser | undefined>
+}
 
 /**
  * The display the environment itself serves on demand (the `display` and `vnc` services of its image). When the
@@ -142,6 +163,8 @@ export class EnvironmentDesktop {
     /** Increases with every start of the display stack in this pool; handles of an earlier generation are stale. */
     readonly generation: number,
     private readonly shared: SharedDisplay | undefined,
+    private readonly environmentId: EnvironmentId | undefined,
+    private readonly browsers: SupervisedBrowserAccess | undefined,
   ) {
     const mark = (): void => { this.exited = true }
     for (const handle of handles) void handle.done.then(mark, mark)
@@ -159,6 +182,16 @@ export class EnvironmentDesktop {
   }
 
   /**
+   * Read the live supervised Chromium instance shared with this desktop's environment, if registered.
+   * @param owner - optional owner/resident scope.
+   * @returns the live supervised browser handle, or `undefined` when absent.
+   */
+  supervisedBrowser(owner?: EnvironmentOwner): EnvironmentSupervisedBrowser | undefined {
+    if (this.environmentId === undefined || this.browsers === undefined) return undefined
+    return this.browsers.get(this.environmentId, owner)
+  }
+
+  /**
    * Wait for the display, X window manager if configured, and provider-owned VNC before admitting operations.
    * @param world - execution world of the environment; closed again when startup fails.
    * @param config - resolved settings.
@@ -166,12 +199,14 @@ export class EnvironmentDesktop {
    * @param generation - generation number of this start.
    * @param signal - cancels startup.
    * @param shared - the display the environment already serves; absent when this stack starts its own.
+   * @param environmentId - owning environment id for supervised browser lookup.
+   * @param browsers - optional supervised browser registry access.
    * @returns the ready display stack; the caller stops it exactly once.
    * @throws ComputerEnvironmentError `COMPUTER_ENV_START` when a process exits early or a probe times out.
    */
   static async start(
     world: BrowserWorld, config: ResolvedConfig, clock: Clock, generation: number, signal: AbortSignal,
-    shared?: SharedDisplay,
+    shared?: SharedDisplay, environmentId?: EnvironmentId, browsers?: SupervisedBrowserAccess,
   ): Promise<EnvironmentDesktop> {
     const plan = planStack(config, shared)
     const env = desktopEnv(config)
@@ -217,7 +252,7 @@ export class EnvironmentDesktop {
         await EnvironmentDesktop.awaitProbe(world, plan.vncProbe, 'VNC server', env, config, clock, signal, deadline, checkRunning)
       }
       checkRunning()
-      return new EnvironmentDesktop(world, config, clock, handles, generation, shared)
+      return new EnvironmentDesktop(world, config, clock, handles, generation, shared, environmentId, browsers)
     } catch (error) {
       for (const handle of handles) handle.terminate()
       // Cleanup failures must not hide why the start failed.
@@ -325,6 +360,7 @@ export class DesktopPool {
    * @param clock - clock owning readiness, idle, and stop timers.
    * @param warn - reports a background stop that failed; the pool has no caller left to throw to.
    * @param display - the environment's own on-demand display; with it the pool never starts a second X server on that display.
+   * @param browsers - optional supervised browser lookup shared with the environment.
    */
   constructor(
     private readonly worlds: WorldOpener,
@@ -332,6 +368,7 @@ export class DesktopPool {
     private readonly clock: Clock,
     private readonly warn: (message: string, error: unknown) => void,
     private readonly display?: OwnedDisplay,
+    private readonly browsers?: SupervisedBrowserAccess,
   ) {}
 
   /**
@@ -383,7 +420,9 @@ export class DesktopPool {
     }
     const shared = await this.shareDisplay(environmentId, signal)
     const world = await this.worlds({ environmentId, workspace, signal })
-    entry.desktop = await EnvironmentDesktop.start(world, this.config, this.clock, ++this.generation, signal, shared)
+    entry.desktop = await EnvironmentDesktop.start(
+      world, this.config, this.clock, ++this.generation, signal, shared, environmentId, this.browsers,
+    )
     return entry.desktop
   }
 

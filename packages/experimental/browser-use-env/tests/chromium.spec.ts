@@ -19,7 +19,7 @@ describe('EnvironmentBrowser', () => {
     expect(PROFILE_POLICY).toMatchObject({ PasswordManagerEnabled: false, AutofillCreditCardEnabled: false, AutofillAddressEnabled: false })
     const [launch] = rig.world.launches
     expect(launch?.argv).toEqual([
-      'fake-chromium', `--remote-debugging-port=${rig.config.cdpPort}`, `--user-data-dir=${join(rig.dir, 'profile')}`,
+      'fake-chromium', '--remote-debugging-address=127.0.0.1', `--remote-debugging-port=${rig.config.cdpPort}`, `--user-data-dir=${join(rig.dir, 'profile')}`,
       '--no-first-run', '--no-default-browser-check', '--headless=new', '--no-sandbox', 'about:blank',
     ])
     expect(launch?.env).toEqual({ XDG_CONFIG_HOME: `${join(rig.dir, 'profile')}/xdg-config`, XDG_CACHE_HOME: `${join(rig.dir, 'profile')}/xdg-cache` })

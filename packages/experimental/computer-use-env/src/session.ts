@@ -7,9 +7,9 @@ import { Request, StateResult, WindowsResult } from '@moonweaveai/dsh-cua/protoc
 import type { CuaAppHandle, CuaOperation } from '@moonweaveai/dsh-cua/api'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
-import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import type { EnvironmentId, EnvironmentOwner } from '@moonweaveai/dsh-experimental-environment'
 import type { ResolvedConfig } from './config.ts'
-import type { DesktopPool } from './desktop.ts'
+import type { DesktopPool, SupervisedBrowserAccess } from './desktop.ts'
 import { ComputerEnvironmentError } from './errors.ts'
 import { AgentOperations } from './operations.ts'
 
@@ -19,6 +19,8 @@ export interface DesktopPlacement {
   readonly environmentId: EnvironmentId
   /** Working directory inside it. */
   readonly workspace: string
+  /** Owning principal (for example a resident) scoping shared supervised browser lookups. */
+  readonly owner?: EnvironmentOwner | undefined
 }
 
 /**
@@ -41,7 +43,11 @@ export function placementOf(bindings: Context['environmentBindings'], agent: Age
       'Computer use runs only inside an isolated environment; the Agent is bound to the Host environment.', 'COMPUTER_ENV_UNSUPPORTED',
     )
   }
-  return { environmentId: binding.data.environmentId, workspace: binding.data.workspacePath }
+  return {
+    environmentId: binding.data.environmentId,
+    workspace: binding.data.workspacePath,
+    owner: binding.data.owner,
+  }
 }
 
 /** Collaborators of one {@link AgentDesktopSession}. */
@@ -54,6 +60,8 @@ export interface SessionDeps {
   readonly config: ResolvedConfig
   /** Clock owning command and launch timers. */
   readonly clock: Clock
+  /** Optional shared supervised browser lookup/ensure collaborator so desktop attaches to the supervised Chromium instance. */
+  readonly supervisedBrowser?: SupervisedBrowserAccess | undefined
 }
 
 /** The selections, snapshots, and screenshot coordinate mapping of one live Agent. */
@@ -65,7 +73,13 @@ export class AgentDesktopSession {
 
   /** @param deps - collaborators. */
   constructor(private readonly deps: SessionDeps) {
-    this.operations = new AgentOperations(deps.config, deps.clock)
+    this.operations = new AgentOperations(
+      deps.config,
+      deps.clock,
+      deps.supervisedBrowser === undefined
+        ? undefined
+        : { placement: () => deps.place(), access: deps.supervisedBrowser },
+    )
   }
 
   /**

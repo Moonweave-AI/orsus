@@ -6,11 +6,42 @@ import type { Clock } from '@moonweaveai/dsh-util-time'
 import { NativeError } from '@moonweaveai/dsh-cua/native-client'
 import type { CuaOperation } from '@moonweaveai/dsh-cua/api'
 import { sleep } from '@moonweaveai/dsh-experimental-browser-use-env/src/chromium.ts'
+import type { EnvironmentId, EnvironmentOwner } from '@moonweaveai/dsh-experimental-environment'
 import { AppsReply, ElementReply, TreeReply, ATSPI_SOURCE, renderTree, type Element } from './atspi.ts'
 import type { ResolvedConfig } from './config.ts'
-import type { EnvironmentDesktop } from './desktop.ts'
+import type { EnvironmentDesktop, SupervisedBrowserAccess } from './desktop.ts'
 import { ComputerEnvironmentError } from './errors.ts'
 import { InputCommands, type PointerButton, type Modifier } from './input.ts'
+
+/** Canonical desktop selectors that refer to Chromium/browser and must attach to the supervised browser when present. */
+const BROWSER_SELECTORS = new Set([
+  'chromium',
+  'chromium-browser',
+  'chromium.desktop',
+  'chromium-browser.desktop',
+  'google-chrome',
+  'google-chrome.desktop',
+  'chrome',
+  'browser',
+  'org.chromium.chromium',
+])
+
+/**
+ * Test whether a desktop application selector targets Chromium or the environment browser.
+ * @param selector - application name or desktop entry id passed to `getApp`.
+ * @returns `true` when `selector` names Chromium or a browser alias.
+ */
+export function isBrowserSelector(selector: string): boolean {
+  return BROWSER_SELECTORS.has(selector.trim().toLowerCase())
+}
+
+/** Resolves the environment's supervised browser context for {@link AgentOperations}. */
+export interface SupervisedBrowserResolver {
+  /** Target environment and optional owner/resident scope. */
+  readonly placement: () => { readonly environmentId: EnvironmentId; readonly owner?: EnvironmentOwner | undefined }
+  /** Lookup/ensure handle for the environment's supervised Chromium instance. */
+  readonly access: SupervisedBrowserAccess
+}
 
 /** Methods every display stack supports; window activation needs an X display. */
 const METHODS = [
@@ -63,8 +94,13 @@ export class AgentOperations {
   /**
    * @param config - resolved settings.
    * @param clock - clock owning launch polling and command timeouts.
+   * @param supervisedBrowser - optional resolver for attaching to the environment's supervised Chromium instance.
    */
-  constructor(private readonly config: ResolvedConfig, private readonly clock: Clock) {
+  constructor(
+    private readonly config: ResolvedConfig,
+    private readonly clock: Clock,
+    private readonly supervisedBrowser?: SupervisedBrowserResolver,
+  ) {
     this.input = new InputCommands(config)
   }
 
@@ -152,8 +188,15 @@ export class AgentOperations {
     const match = (apps: readonly { pid: number; name: string }[]): { pid: number; name: string } | undefined =>
       apps.find(app => String(app.pid) === selector || app.name.toLowerCase() === needle)
         ?? apps.find(app => app.name.toLowerCase().includes(needle))
+    const matchBrowserApp = (apps: readonly { pid: number; name: string }[]): { pid: number; name: string } | undefined =>
+      apps.find(app => /chrom(?:ium|e)/iu.test(app.name))
     const before = await this.apps(run)
     let found = match(before)
+    if (found === undefined && isBrowserSelector(selector)) {
+      found = matchBrowserApp(before)
+      const shared = await this.attachSupervisedBrowser(run, found)
+      if (shared !== undefined) return shared
+    }
     if (found === undefined) {
       await run.desktop.execChecked([this.config.launchCommand, selector], run.signal)
       const known = new Set(before.map(app => app.pid))
@@ -171,6 +214,34 @@ export class AgentOperations {
       }
     }
     return { appHandle: this.handle(run, found.pid), pid: found.pid, name: found.name }
+  }
+
+  /** Reuse or start the environment's supervised Chromium instance rather than launching a second competing browser. */
+  private async attachSupervisedBrowser(
+    run: Run,
+    existingApp: { pid: number; name: string } | undefined,
+  ): Promise<JsonValue | undefined> {
+    if (this.supervisedBrowser === undefined) return undefined
+    const { environmentId, owner } = this.supervisedBrowser.placement()
+    let supervised = this.supervisedBrowser.access.get(environmentId, owner)
+    if (supervised === undefined && this.supervisedBrowser.access.ensure !== undefined) {
+      supervised = await this.supervisedBrowser.access.ensure(run.signal)
+    }
+    if (supervised === undefined || !supervised.alive) return undefined
+    const app = existingApp ?? (await this.apps(run)).find(candidate => /chrom(?:ium|e)/iu.test(candidate.name))
+    const pid = app?.pid ?? 0
+    const name = app?.name ?? 'Chromium'
+    return {
+      appHandle: this.handle(run, pid),
+      pid,
+      name,
+      supervisedBrowser: {
+        profileDir: supervised.profileDir,
+        cdpPort: supervised.cdpPort,
+        wsPath: supervised.wsPath,
+        display: supervised.display ?? null,
+      },
+    }
   }
 
   private async windows(run: Run, pid: number): Promise<WindowInfo[]> {

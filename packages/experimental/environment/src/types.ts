@@ -7,6 +7,7 @@
 
 import type {
   EnvironmentId,
+  EnvironmentInputLeaseToken,
   EnvironmentLeaseId,
   EnvironmentSnapshotId,
   EnvironmentState,
@@ -531,5 +532,65 @@ export interface EnvironmentLifecycleBase {
 export type EnvironmentLifecycleDetail = EnvironmentLifecycleEvent extends infer Event
   ? Event extends EnvironmentLifecycleBase ? Omit<Event, keyof EnvironmentLifecycleBase> : never
   : never
+
+/** Caller identity for one shared in-flight agent input operation. */
+export interface EnvironmentInputOperation {
+  /** Provider or subsystem dispatching the operation (for example `'browser'` or `'computer'`). */
+  readonly provider: string
+  /** Optional caller or session identifier for diagnostics. */
+  readonly holderId?: string | undefined
+}
+
+/** Release handle for one admitted shared agent input operation. */
+export interface EnvironmentInputGuard {
+  /** Environment this guard belongs to. */
+  readonly environmentId: EnvironmentId
+  /** Whether this guard is still held. */
+  readonly active: boolean
+  /** Release this in-flight operation; wakes an exclusive input drain once the last operation finishes. Idempotent. */
+  release(): void
+}
+
+/** Options bounding the in-flight operation drain of {@link EnvironmentService.beginExclusiveInput}. */
+export interface ExclusiveInputOptions {
+  /** Maximum milliseconds to wait for already-admitted operations to drain before failing with `ENVIRONMENT_INPUT_DRAIN_TIMEOUT`. */
+  readonly drainTimeoutMs?: number | undefined
+  /** Cancels waiting for in-flight operations to drain. */
+  readonly signal?: AbortSignal | undefined
+}
+
+/** Active exclusive human input lease granted on an environment after in-flight agent operations drained. */
+export interface EnvironmentExclusiveInputLease {
+  /** Opaque token passed to {@link EnvironmentService.endExclusiveInput} to release exclusive control. */
+  readonly token: EnvironmentInputLeaseToken
+  /** Target environment id. */
+  readonly environmentId: EnvironmentId
+  /** Exclusive owner identifier (such as a takeover id or human id). */
+  readonly owner: string
+  /** Epoch milliseconds when exclusive input was requested. */
+  readonly requestedAt: number
+  /** Epoch milliseconds when in-flight operations finished draining and exclusive input was granted. */
+  readonly grantedAt: number
+  /** Number of already-admitted agent operations that drained before exclusive input was granted. */
+  readonly drainedOperations: number
+}
+
+/** Handle to a supervised Chromium instance running in an environment, shared across browser and desktop consumers. */
+export interface EnvironmentSupervisedBrowser {
+  /** Environment running the supervised browser. */
+  readonly environmentId: EnvironmentId
+  /** Owning principal (such as a resident) that scopes this browser process and persistent profile. */
+  readonly owner?: EnvironmentOwner | undefined
+  /** Owner-scoped persistent profile directory inside the environment. */
+  readonly profileDir: string
+  /** Loopback-only CDP debugging port inside the environment. */
+  readonly cdpPort: number
+  /** X display (`:99`) when running headed; absent when headless. */
+  readonly display?: string | undefined
+  /** Browser-level DevTools WebSocket path. */
+  readonly wsPath: string
+  /** Whether the supervised Chromium process is still alive. */
+  readonly alive: boolean
+}
 
 export type * from './binding-types.ts'

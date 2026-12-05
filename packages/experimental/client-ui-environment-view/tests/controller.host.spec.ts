@@ -16,7 +16,7 @@ import { takeoverView } from '../src/takeover.ts'
 import type { VncChannel } from '../src/vnc.ts'
 import type { ViewFrame, ViewId, ViewInput } from '../src/types.ts'
 import { FakeCdpBrowser } from './support/fake-browser.ts'
-import { agentOf, bindingsOf, eid, fakeOf, provideRequestContext, sid, type FakeAgent, type Place } from './support/helpers.ts'
+import { agentOf, bindingsOf, eid, environmentsOf, fakeOf, provideRequestContext, sid, type FakeAgent, type Place } from './support/helpers.ts'
 import { relayWorld } from './support/relay-world.ts'
 import { Collector, FakeUplink, invocationOf } from './support/uplink.ts'
 
@@ -52,10 +52,10 @@ describe('EnvironmentViewController', () => {
     ctx.root.accessor('invocation', { get: () => current })
     ctx.provide('environmentBindings', bindingsOf(places))
     provideRequestContext(ctx)
-    ctx.provide('environments', fakeOf<Context['environments']>({
+    ctx.provide('environments', environmentsOf(clock, {
       ensureGui: () => Promise.resolve({ services: guiServices }),
       touchGui: (id: string) => { touched.push(id) },
-    }))
+    }).service)
     if (withBrowserService) ctx.provide('browserEnvironment', fakeOf<Context['browserEnvironment']>({ open: () => openBrowser() }))
     controller = new EnvironmentViewController(ctx, Config(config), { clock, vnc: () => vnc() })
   }

@@ -2,8 +2,15 @@
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { brandString } from '@moonweaveai/dsh-brand'
-import type { EnvironmentBinding, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import {
+  InputLeaseController,
+  SupervisedBrowserRegistry,
+  type EnvironmentBinding,
+  type EnvironmentId,
+  type EnvironmentOwner,
+} from '@moonweaveai/dsh-experimental-environment'
 import type { SessionId } from '@moonweaveai/dsh-session'
+import type { Clock } from '@moonweaveai/dsh-util-time'
 
 /**
  * Build a fake that provides only the members a test exercises.
@@ -95,4 +102,38 @@ export function provideRequestContext(ctx: Context, stateOf: () => unknown = () 
     stateOf,
   }))
   return fakes
+}
+
+/**
+ * Build a fake `ctx.environments` backed by real {@link InputLeaseController} and {@link SupervisedBrowserRegistry}.
+ * @param clock - clock owning drain timers.
+ * @param extra - additional fake members such as `ensureGui`, `touchGui`, or `lease`.
+ * @returns the fake service and its underlying input-lease controller.
+ */
+export function environmentsOf(
+  clock: Clock,
+  extra: { [K in keyof Context['environments']]?: unknown } = {},
+): { readonly service: Context['environments']; readonly inputLeases: InputLeaseController; readonly supervisedBrowsers: SupervisedBrowserRegistry } {
+  const inputLeases = new InputLeaseController(clock)
+  const supervisedBrowsers = new SupervisedBrowserRegistry()
+  const service = fakeOf<Context['environments']>({
+    acquireInputLease: (id: EnvironmentId, op: { provider: string; holderId?: string }) =>
+      inputLeases.acquireInputLease(id, op),
+    beginExclusiveInput: (
+      id: EnvironmentId,
+      owner: string,
+      opts?: { drainTimeoutMs?: number; signal?: AbortSignal },
+    ) => inputLeases.beginExclusiveInput(id, owner, opts),
+    endExclusiveInput: (
+      id: EnvironmentId,
+      token: Parameters<InputLeaseController['endExclusiveInput']>[1],
+    ) => inputLeases.endExclusiveInput(id, token),
+    isInputBlocked: (id: EnvironmentId) => inputLeases.isInputBlocked(id),
+    activeInputCount: (id: EnvironmentId) => inputLeases.activeInputCount(id),
+    registerSupervisedBrowser: (browser: Parameters<SupervisedBrowserRegistry['register']>[0]) => supervisedBrowsers.register(browser),
+    getSupervisedBrowser: (id: EnvironmentId, owner?: EnvironmentOwner) => supervisedBrowsers.get(id, owner),
+    listSupervisedBrowsers: (id: EnvironmentId) => supervisedBrowsers.list(id),
+    ...extra,
+  })
+  return { service, inputLeases, supervisedBrowsers }
 }
