@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/deep-research/README.md
+/:
+  en: bc7633ac28f01d4e
+  zh: d848c5047c65ddee
+/moonweaveai-dsh-experimental-deep-research:
+  en: 1c19ae82c786e5dd
+  zh: b741188509f1a413
+/moonweaveai-dsh-experimental-deep-research/summary:
+  en: 8940458f7fb5f472
+  zh: 05e09f9d8157d055
+/moonweaveai-dsh-experimental-deep-research/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 681d42329c5b9ef6
+/moonweaveai-dsh-experimental-deep-research/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-deep-research/use-this-package/when-to-choose-it:
+  en: bfa2bb78cead0d1c
+  zh: 769c6f58162fba55
+/moonweaveai-dsh-experimental-deep-research/use-this-package/minimal-configuration:
+  en: 088399589c910e0e
+  zh: 642b82d8a913b3fd
+/moonweaveai-dsh-experimental-deep-research/use-this-package/running-deep-research:
+  en: e33477e2779792e1
+  zh: 9ee0f18e3cb675f2
+/moonweaveai-dsh-experimental-deep-research/understand-the-implementation:
+  en: 439a61ee22e00488
+  zh: 42ebcda1095ba41e
+/moonweaveai-dsh-experimental-deep-research/further-exploration:
+  en: 8c43fc83de4ed847
+  zh: 1feba1ba2e6a10b3
+/moonweaveai-dsh-experimental-deep-research/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-deep-research/model-experience/deep-research-service-and-citation-verifier:
+  en: a50399602cd1e099
+  zh: 2779be5d47db740d
+/moonweaveai-dsh-experimental-deep-research/model-experience/deep-research-service-and-citation-verifier/what-the-model-sees:
+  en: 84a5c2341c0a2bf1
+  zh: 32fa3630f436a309
+/moonweaveai-dsh-experimental-deep-research/model-experience/deep-research-service-and-citation-verifier/token-effect:
+  en: 2ff3d82a753f9b45
+  zh: 442147a53fde14e9
+/moonweaveai-dsh-experimental-deep-research/model-experience/deep-research-service-and-citation-verifier/kv-cache-effect:
+  en: bfb02cf20e04c1a0
+  zh: 4676811bbb11c902
+/moonweaveai-dsh-experimental-deep-research/known-limitations-and-deferred-work:
+  en: 0aa25ef109431778
+  zh: 6a37a8e153c11287
+/moonweaveai-dsh-experimental-deep-research/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 975625e42085937f

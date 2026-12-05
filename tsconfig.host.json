@@ -587,6 +587,7 @@
     { "path": "./packages/experimental/evidence" },
     { "path": "./packages/experimental/scholar" },
     { "path": "./packages/experimental/verify" },
+    { "path": "./packages/experimental/deep-research" },
     { "path": "./packages/experimental/bench" },
     { "path": "./packages/experimental/media" },
     { "path": "./packages/experimental/media-comfyui" },
