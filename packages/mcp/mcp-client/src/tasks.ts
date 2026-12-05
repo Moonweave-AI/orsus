@@ -21,11 +21,11 @@ import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Branded } from '@moonweaveai/dsh-brand'
 import type { JobId, JobOutcome, JobRegistry } from '@moonweaveai/dsh-jobs'
-import { HarnessError } from '@moonweaveai/dsh-llm'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
 import type { ToolExecution } from '@moonweaveai/dsh-tools'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import { z } from 'zod'
+import { McpTaskError } from './task-error.ts'
 import { resolveTaskElicitation } from './task-input.ts'
 import type {} from '@moonweaveai/dsh-jobs'
 
@@ -38,6 +38,9 @@ declare module '@moonweaveai/dsh-jobs' {
 /** Default initial polling interval in milliseconds. */
 export const DEFAULT_TASK_POLL_INTERVAL_MS = 1000
 
+export { McpTaskError } from './task-error.ts'
+export type { McpTaskErrorCode, McpTaskErrorOptions } from './task-error.ts'
+
 /** Official extension identifier used in per-request client and discovery capabilities. */
 export const TASKS_EXTENSION = 'io.modelcontextprotocol/tasks'
 
@@ -49,39 +52,6 @@ const RPC_PROMOTED_SENTINEL = -32099
 
 /** Branded remote MCP task identifier. */
 type McpTaskId = Branded<'McpTaskId'>
-
-/** Stable machine codes for {@link McpTaskError}. */
-export type McpTaskErrorCode =
-  | 'MCP_TASK_UNDECLARED'
-  | 'MCP_TASK_PROTOCOL_ERROR'
-  | 'MCP_TASK_FAILED'
-  | 'MCP_TASK_CANCELLED'
-  | 'MCP_TASK_EXPIRED'
-  | 'MCP_TASK_POLL_LIMIT'
-  | 'MCP_TASK_TIMEOUT'
-  | 'MCP_TASK_UNSUPPORTED_INPUT'
-  | 'MCP_TASK_SERVER_ERROR'
-
-/** Additional structured fields carried by {@link McpTaskError}. */
-export interface McpTaskErrorOptions extends ErrorOptions {
-  readonly taskId?: string
-  readonly rpcCode?: number
-}
-
-/** Typed failure for MCP Tasks protocol, lifetime, polling, and remote errors. */
-export class McpTaskError extends HarnessError {
-  /** Remote MCP task identifier associated with this failure, when known. */
-  readonly taskId: string | undefined
-  /** JSON-RPC error code returned by the remote server, when applicable. */
-  readonly rpcCode: number | undefined
-
-  constructor(code: McpTaskErrorCode, message: string, options?: McpTaskErrorOptions) {
-    super(message, code, options?.cause === undefined ? undefined : { cause: options.cause })
-    this.name = 'McpTaskError'
-    this.taskId = options?.taskId
-    this.rpcCode = options?.rpcCode
-  }
-}
 
 /** Polling backoff, lifetime, and mid-task input configuration for MCP Tasks. */
 export interface TaskPollConfig {
@@ -182,6 +152,24 @@ export function resolveTaskPolicy(input: TaskPolicyInput, path: string): Resolve
     maxDurationMs,
     inputTimeoutMs,
   })
+}
+
+/**
+ * Choose the instant a task's relative `ttlMs` counts from. The wire TTL is
+ * relative to the server's `createdAt`, so that timestamp anchors it; a task
+ * created before the first local observation (slow promotion, queued handle)
+ * therefore expires locally when the server expires it. A `createdAt` later than
+ * the first observation can only come from a server clock ahead of this one, and
+ * the first observation anchors the TTL instead so the local deadline never
+ * extends beyond what the server granted. A server clock behind this one makes
+ * the local deadline earlier by the skew; the server's own `-32602` reply stays
+ * authoritative for expiry.
+ * @param createdAt - ISO-8601 `createdAt` from the task handle.
+ * @param observedAt - epoch milliseconds of the first local observation.
+ * @returns epoch milliseconds the TTL counts from.
+ */
+export function taskTtlAnchor(createdAt: string, observedAt: number): number {
+  return Math.min(Date.parse(createdAt), observedAt)
 }
 
 /**
@@ -637,7 +625,8 @@ export function installTasks(options: InstallTasksOptions): TaskController {
   ): Promise<Record<string, unknown>> {
     const startedAt = now()
     const maxDeadlineAt = startedAt + maxDurationMs
-    let expiresAt: number | undefined = seed.ttlMs === null ? undefined : startedAt + seed.ttlMs
+    const ttlAnchorAt = taskTtlAnchor(seed.createdAt, startedAt)
+    let expiresAt: number | undefined = seed.ttlMs === null ? undefined : ttlAnchorAt + seed.ttlMs
     let serverInterval = seed.pollIntervalMs
     let polls = 0
     let consecutiveWorking = 0
@@ -716,7 +705,7 @@ export function installTasks(options: InstallTasksOptions): TaskController {
           throw new McpTaskError('MCP_TASK_PROTOCOL_ERROR', 'MCP task response changed taskId', { taskId: seed.taskId })
         }
         serverInterval = task.pollIntervalMs
-        if (task.ttlMs !== null) expiresAt = startedAt + task.ttlMs
+        if (task.ttlMs !== null) expiresAt = ttlAnchorAt + task.ttlMs
 
         switch (task.status) {
           case 'completed':
@@ -761,6 +750,7 @@ export function installTasks(options: InstallTasksOptions): TaskController {
                     ...context.jobId === undefined ? {} : { jobId: context.jobId },
                     inputKey: key,
                     params: input.params,
+                    expiresAt: Math.min(maxDeadlineAt, expiresAt ?? maxDeadlineAt),
                     ...context.agent === undefined ? {} : { agent: context.agent },
                     inputTimeoutMs: policy.inputTimeoutMs,
                     signal: inputSignal,

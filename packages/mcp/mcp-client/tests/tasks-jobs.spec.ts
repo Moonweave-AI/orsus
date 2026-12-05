@@ -39,6 +39,7 @@ import {
   resolveTaskPolicy,
   TASK_POLL_DEFAULTS,
   TASKS_EXTENSION,
+  taskTtlAnchor,
 } from '../src/tasks.ts'
 import {
   encodeElicitationAnswer,
@@ -56,6 +57,8 @@ type FakeTaskReply =
 interface FakeTaskServerOptions {
   readonly taskId?: string
   readonly ttlMs?: number | null
+  /** ISO timestamp the server reports as `createdAt`; defaults to a fixed past instant. */
+  readonly createdAt?: string
   readonly pollIntervalMs?: number
   readonly onGet?: (pollIndex: number, updates: readonly Record<string, unknown>[]) => FakeTaskReply
   readonly onUpdate?: (
@@ -86,7 +89,7 @@ async function createFakeTaskServer(options: FakeTaskServerOptions = {}) {
   const makeTask = (extra: Record<string, unknown>): Record<string, unknown> => ({
     taskId,
     status: 'working',
-    createdAt: BASE_TIMESTAMP,
+    createdAt: options.createdAt ?? BASE_TIMESTAMP,
     lastUpdatedAt: BASE_TIMESTAMP,
     ttlMs: options.ttlMs === undefined ? null : options.ttlMs,
     ...options.pollIntervalMs === undefined ? {} : { pollIntervalMs: options.pollIntervalMs },
@@ -686,6 +689,8 @@ describe('MCP Tasks as ctx.jobs background jobs', () => {
     await vi.waitFor(() => {
       expect(collectedOutput).toContain('FINAL_TASK_RESULT_42')
     }, { timeout: 5_000 })
+    // structuredContent follows the content text like the declared output schema promises.
+    expect(collectedOutput).toContain('structuredContent: {\\"summary\\":\\"done\\"}')
     await agent.whenIdle()
 
     // Verify full Session log reconstructability: job/registered, Turn 1 turn/end, job/settled, Turn 2 job_output.
@@ -1708,6 +1713,178 @@ describe('MCP Tasks as ctx.jobs background jobs', () => {
       const settled = await ctx.jobs.wait(jobId, 2_000, agent.id)
       expect(settled.status).toBe('failed')
     }
+  })
+
+  it('collects a settled job with job_output in a later user turn under quiet completion delivery', async () => {
+    const { ctx, loop, server } = await setupJobHarness({
+      completionDelivery: 'quiet',
+      server: { taskId: 'later-turn-task' },
+      tasks: { initialPollIntervalMs: 5, maxPollIntervalMs: 20 },
+    })
+    let jobId = ''
+    let collected = ''
+    ctx.llm.registerAdapter(['test-llm'], scriptedAdapter([
+      () => toolCallChunks('lt-start', 'mcp__tasks__long_work', {}),
+      (req) => {
+        jobId = /mcp-[0-9a-f]{16}/.exec(req)![0]
+        return textChunks('Started; will collect later.')
+      },
+      () => toolCallChunks('lt-collect', 'job_output', { job_id: jobId }),
+      (req) => {
+        collected = req
+        return textChunks('Collected.')
+      },
+    ]))
+    const agent = await loop.create(SessionId('mcp-later-turn'), { provider: 'test-llm', model: 'test-model' })
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Start the task.' }], source: { kind: 'user' } }))
+    await agent.whenIdle()
+    expect(ctx.jobs.get(jobId as JobId, agent.id).status).toBe('running')
+
+    server.setReply({
+      kind: 'task',
+      state: { status: 'completed', result: { content: [{ type: 'text', text: 'LATER_TURN_RESULT' }] } },
+    })
+    const settled = await ctx.jobs.wait(jobId as JobId, 5_000, agent.id)
+    expect(settled.status).toBe('completed')
+    // Quiet delivery queued no wakeup: the agent stays idle until the user asks again.
+    expect(agent.status).toBe('idle')
+    expect(collected).toBe('')
+
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Collect it.' }], source: { kind: 'user' } }))
+    await agent.whenIdle()
+    expect(collected).toContain('LATER_TURN_RESULT')
+
+    const types: (string | undefined)[] = []
+    for (let i = 0; i < agent.session.seq; i++) types.push(agent.session.eventAt(SessionSeq(i))?.type)
+    const firstTurnEnd = types.indexOf('turn/end')
+    expect(types.indexOf('job/settled')).toBeGreaterThan(firstTurnEnd)
+    expect(types.filter(type => type === 'turn/end')).toHaveLength(2)
+  })
+
+  it('renders image blocks of a completed job result with a text-only diagnostic', async () => {
+    const { ctx, loop } = await setupJobHarness({
+      server: {
+        taskId: 'image-task',
+        onGet: () => ({
+          kind: 'task',
+          state: {
+            status: 'completed',
+            result: {
+              content: [
+                { type: 'text', text: 'caption' },
+                { type: 'image', mimeType: 'image/png', data: 'AAAA' },
+              ],
+            },
+          },
+        }),
+      },
+    })
+    const agent = await loop.create(SessionId('mcp-image-job'), { provider: 'test-llm', model: 'test-model' })
+    const startRes = await ctx.tools.execute({
+      name: 'mcp__tasks__long_work',
+      arguments: {},
+      callId: ToolCallId('c-image'),
+      agent,
+      signal: new AbortController().signal,
+    })
+    const jobId = (startRes.value as { jobId: JobId }).jobId
+    await ctx.jobs.wait(jobId, 2_000, agent.id)
+    const { result } = ctx.jobs.read(jobId, agent.id)
+    expect(result).toContain('caption')
+    expect(result).toContain('[image unavailable: image/png; background job results are delivered as text;')
+  })
+
+  it('anchors the task TTL at the server createdAt and caps it by the first observation under clock skew', async () => {
+    const policy = { initialPollIntervalMs: 5, maxPollIntervalMs: 20 }
+    // Created 10s before the first poll with a 10.4s TTL: the server expires it 0.4s after the handle arrives.
+    {
+      const createdAt = new Date(Date.now() - 10_000).toISOString()
+      const { ctx, loop } = await setupJobHarness({ server: { taskId: 'ttl-created', ttlMs: 10_400, createdAt }, tasks: policy })
+      const agent = await loop.create(SessionId('mcp-ttl-created'), { provider: 'test-llm', model: 'test-model' })
+      const startRes = await ctx.tools.execute({
+        name: 'mcp__tasks__long_work',
+        arguments: {},
+        callId: ToolCallId('c-ttl-created'),
+        agent,
+        signal: new AbortController().signal,
+      })
+      const jobId = (startRes.value as { jobId: JobId }).jobId
+      const settled = await ctx.jobs.wait(jobId, 3_000, agent.id)
+      expect(settled.status).toBe('failed')
+      expect(settled.detail).toContain('MCP_TASK_EXPIRED')
+    }
+    // A createdAt a minute in the future means the server clock is ahead: the TTL counts from the first observation.
+    {
+      const createdAt = new Date(Date.now() + 60_000).toISOString()
+      const { ctx, loop } = await setupJobHarness({ server: { taskId: 'ttl-skew', ttlMs: 300, createdAt }, tasks: policy })
+      const agent = await loop.create(SessionId('mcp-ttl-skew'), { provider: 'test-llm', model: 'test-model' })
+      const startRes = await ctx.tools.execute({
+        name: 'mcp__tasks__long_work',
+        arguments: {},
+        callId: ToolCallId('c-ttl-skew'),
+        agent,
+        signal: new AbortController().signal,
+      })
+      const jobId = (startRes.value as { jobId: JobId }).jobId
+      const settled = await ctx.jobs.wait(jobId, 3_000, agent.id)
+      expect(settled.status).toBe('failed')
+      expect(settled.detail).toContain('MCP_TASK_EXPIRED')
+    }
+    expect(taskTtlAnchor('2026-07-28T00:00:00Z', Date.parse('2026-07-28T00:00:05Z'))).toBe(Date.parse('2026-07-28T00:00:00Z'))
+    expect(taskTtlAnchor('2026-07-28T00:00:10Z', Date.parse('2026-07-28T00:00:05Z'))).toBe(Date.parse('2026-07-28T00:00:05Z'))
+  })
+
+  it('declines unattended input with a logged MCP_TASK_INPUT_DECLINED reason and hands the inbox its task deadline', async () => {
+    const createdAt = new Date(Date.now() - 1_000).toISOString()
+    const inputRequests = {
+      q: {
+        method: 'elicitation/create',
+        params: { message: 'Need a value', requestedSchema: { type: 'object', properties: {} } },
+      },
+    }
+    const run = async (name: string, listen?: (ctx: Context) => void) => {
+      const { ctx, loop } = await setupJobHarness({
+        server: {
+          taskId: name,
+          ttlMs: 5_000,
+          createdAt,
+          onGet: (_poll, updates) => updates.length === 0
+            ? { kind: 'task', state: { status: 'input_required', inputRequests } }
+            : { kind: 'task', state: { status: 'completed', result: { content: [{ type: 'text', text: 'ok' }] } } },
+        },
+        tasks: { initialPollIntervalMs: 5, maxPollIntervalMs: 20, maxDurationMs: 60_000 },
+      })
+      const warnings: string[] = []
+      vi.spyOn(ctx.logger, 'warn').mockImplementation((message: unknown) => { warnings.push(String(message)) })
+      listen?.(ctx)
+      const agent = await loop.create(SessionId(`mcp-${name}`), { provider: 'test-llm', model: 'test-model' })
+      const res = await ctx.tools.execute({
+        name: 'mcp__tasks__long_work',
+        arguments: {},
+        callId: ToolCallId(`c-${name}`),
+        agent,
+        signal: new AbortController().signal,
+      })
+      const jobId = (res.value as { jobId: JobId }).jobId
+      expect((await ctx.jobs.wait(jobId, 3_000, agent.id)).status).toBe('completed')
+      return warnings
+    }
+
+    // No inbox composed: nothing claims the waterfall.
+    const unclaimed = await run('unclaimed')
+    expect(unclaimed.some(line => line.includes('MCP_TASK_INPUT_DECLINED') && line.includes('no inbox provider'))).toBe(true)
+
+    // A claimed request carries the task's deadline and may decline with its own reason.
+    let captured: McpTaskInputRequest | undefined
+    const claimed = await run('claimed', (ctx) => {
+      ctx.on('mcp/task-input', async (request) => {
+        captured = request
+        queueMicrotask(() => { request.continueWith({ kind: 'declined', reason: 'the inbox item expired' }) })
+        return { kind: 'queued' }
+      })
+    })
+    expect(captured?.expiresAt).toBe(Date.parse(createdAt) + 5_000)
+    expect(claimed.some(line => line.includes('MCP_TASK_INPUT_DECLINED') && line.includes('the inbox item expired'))).toBe(true)
   })
 
   it('constructs McpTaskError with machine code, taskId, rpcCode, and cause', () => {

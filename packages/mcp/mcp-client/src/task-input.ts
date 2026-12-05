@@ -3,6 +3,8 @@
  * foreground turns ask through `ctx.userQuestions`, while unattended turns
  * dispatch the scoped `'mcp/task-input'` waterfall with a single-shot
  * continuation so an inbox provider can queue an item and resume the task once.
+ * An unattended request that no provider claims, or whose inbox item expires
+ * or is declined, declines with a typed, logged {@link McpTaskError}.
  *
  * @module @moonweaveai/dsh-mcp-client/task-input
  */
@@ -19,6 +21,7 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import type { JobId } from '@moonweaveai/dsh-jobs'
 import { scopeTarget } from '@moonweaveai/dsh-scope'
 import type { Scoped } from '@moonweaveai/dsh-scope'
+import { McpTaskError } from './task-error.ts'
 import type {
   AskUserQuestionAnswer,
   AskUserQuestionItem,
@@ -29,7 +32,11 @@ import type {} from '@moonweaveai/dsh-user-questions'
 /** Resolution passed to {@link McpTaskInputRequest.continueWith}. */
 export type McpTaskInputResponse =
   | { readonly kind: 'answered'; readonly answer: AskUserQuestionAnswer }
-  | { readonly kind: 'declined' }
+  | {
+    readonly kind: 'declined'
+    /** Why the input was declined (for example an expired inbox item); recorded in the log and job progress. */
+    readonly reason?: string
+  }
   | { readonly kind: 'cancelled' }
 
 /** Result returned by a `'mcp/task-input'` waterfall listener. */
@@ -49,6 +56,12 @@ export interface McpTaskInputRequest {
   readonly jobId?: JobId
   /** Key of this input request inside the task's `inputRequests` map. */
   readonly inputKey: string
+  /**
+   * Epoch milliseconds (the MCP client clock) at which the task's TTL or maximum
+   * duration ends. An inbox item should expire no later, and its expiry should
+   * decline through {@link McpTaskInputRequest.continueWith}.
+   */
+  readonly expiresAt: number
   /** Questions projected from the MCP `elicitation/create` request. */
   readonly questions: readonly AskUserQuestionItem[]
   /** Server-supplied prompt message from the elicitation request. */
@@ -288,6 +301,8 @@ export interface ResolveTaskInputOptions {
   readonly jobId?: JobId
   readonly inputKey: string
   readonly params: Record<string, unknown> | undefined
+  /** Epoch milliseconds at which the task's TTL or maximum duration ends; becomes {@link McpTaskInputRequest.expiresAt}. */
+  readonly expiresAt: number
   readonly agent?: Agent
   /** Foreground `userQuestions` wait ceiling in milliseconds. */
   readonly inputTimeoutMs: number
@@ -303,18 +318,33 @@ function isNoProviderError(error: unknown): boolean {
 }
 
 /**
+ * Decline one input request and make the reason visible: a warning in the log and a progress line on the job.
+ * The reason is a typed {@link McpTaskError} (`MCP_TASK_INPUT_DECLINED`) so log consumers can match its code.
+ */
+function declineWithReason(options: ResolveTaskInputOptions, reason: string): ElicitResult {
+  const error = new McpTaskError('MCP_TASK_INPUT_DECLINED', reason, { taskId: options.taskId })
+  options.ctx.logger.warn(
+    `mcp-client(${options.serverName}): task "${options.taskId}" input "${options.inputKey}" declined [${error.code}]: ${reason}`,
+  )
+  options.onProgress?.(`input declined: ${reason}`)
+  return { action: 'decline' }
+}
+
+/**
  * Resolve one `elicitation/create` input request for an MCP task.
  * Foreground turns (`agent.status === 'running'` with an answering
  * `ctx.userQuestions` provider) prompt inline and never create an inbox item;
  * unattended turns (idle agent or no foreground answerer) dispatch
- * `'mcp/task-input'` with a single-shot continuation; compositions with neither
- * surface decline cleanly.
+ * `'mcp/task-input'` with a single-shot continuation. Every decline (invalid
+ * request, foreground failure, no listener claiming the request, or a declined
+ * or expired inbox item) is logged with `MCP_TASK_INPUT_DECLINED` and reported
+ * as job progress instead of passing silently.
  * @param options - task identity, elicitation payload, owner agent, and timeout.
  * @returns the `ElicitResult` to submit through `tasks/update`.
  */
 export async function resolveTaskElicitation(options: ResolveTaskInputOptions): Promise<ElicitResult> {
   const projected = projectElicitation(options.params)
-  if (projected === undefined) return { action: 'decline' }
+  if (projected === undefined) return declineWithReason(options, 'the server sent an invalid elicitation request')
 
   const { ctx, agent, signal } = options
   const inForegroundTurn = agent !== undefined && agent.status === 'running'
@@ -336,7 +366,7 @@ export async function resolveTaskElicitation(options: ResolveTaskInputOptions): 
         if (signal.aborted) throw signal.reason
         if (!isNoProviderError(error)) {
           // A foreground turn that timed out or failed never falls back to an inbox item.
-          return { action: 'decline' }
+          return declineWithReason(options, 'the foreground question timed out or failed')
         }
         // No foreground answerer accepted the request; treat as unattended and route to inbox.
       }
@@ -369,6 +399,7 @@ async function routeUnattendedInput(
     taskId: options.taskId,
     ...options.jobId === undefined ? {} : { jobId: options.jobId },
     inputKey: options.inputKey,
+    expiresAt: options.expiresAt,
     questions: projected.questions,
     message: projected.params.message,
     ...agent === undefined ? {} : { agent },
@@ -381,7 +412,9 @@ async function routeUnattendedInput(
     ? ctx.waterfall('mcp/task-input', request, fallback)
     : ctx.waterfall(scopeTarget(agent, agent), 'mcp/task-input', request, fallback))
 
-  if (claim.kind === 'unhandled') return { action: 'decline' }
+  if (claim.kind === 'unhandled') {
+    return declineWithReason(options, 'no inbox provider claimed the input request of this unattended turn')
+  }
 
   options.onProgress?.('waiting for inbox input')
   const response = await new Promise<McpTaskInputResponse>((resolve, reject) => {
@@ -405,7 +438,7 @@ async function routeUnattendedInput(
     case 'answered':
       return encodeElicitationAnswer(projected, response.answer)
     case 'declined':
-      return { action: 'decline' }
+      return declineWithReason(options, response.reason ?? 'the human declined the input request')
     case 'cancelled':
       return { action: 'cancel' }
   }
