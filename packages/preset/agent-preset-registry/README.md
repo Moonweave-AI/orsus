@@ -29,7 +29,7 @@ A resident may mount an isolated selection of its declared preset modules. Kept 
 
 The roster reports selection-locked preset IDs. A blank Session using such a preset keeps its composition when another preset is requested.
 
-`overlay(ctx, { isolate, rows })` composes extra rows ahead of one Agent's preset rows inside an isolate group, so services such as `fs` or `subprocess` resolve to the overlay rows for that Agent alone; `overlay(ctx, undefined)` restores the preset composition. The overlay generation holds one use of the shared revision until it is collected, and a failed overlay keeps the previous one.
+`overlay(ctx, { isolate, rows })` composes extra rows ahead of one Agent's preset rows inside an isolate group, so services such as `fs` or `subprocess` resolve to the overlay rows for that Agent alone; `overlay(ctx, undefined)` restores the preset composition. A third argument names the overlay's layer (default `default`, the environment binding's layer); layers compose in the order they were first set and a layer's change or failure leaves the others in place, so the capability installer can add rows next to an environment's. The overlay generation holds one use of the shared revision until it is collected, and a failed overlay keeps the previous one.
 
 ### Minimal configuration
 

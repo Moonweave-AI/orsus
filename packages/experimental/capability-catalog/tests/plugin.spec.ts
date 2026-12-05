@@ -36,6 +36,8 @@ describe('Config', () => {
         weights: { official: 1, verified: 0.75, listed: 0.4, unknown: 0 },
       },
       ranking: { relevance: 0.6, evaluator: 0.2, trust: 0.2 },
+      find: { maxResults: 10 },
+      install: { allowDeploymentScope: false, timeoutSeconds: 600 },
     })
     expect(Config({ registry: registryConfig('https://r.example.test', ['a/b']) }).registry).toEqual({
       url: 'https://r.example.test', allow: ['a/b'], pageSize: 100, maxPages: 50, maxBytes: 4_194_304,

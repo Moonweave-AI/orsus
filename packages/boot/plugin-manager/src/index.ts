@@ -912,6 +912,22 @@ export class PluginManager extends TypertRemoteService {
     if (enabled) this.protectsManager(name)
   }
 
+  /**
+   * Read the plugin rows an installed bundle declares, with module names resolved, so one caller can mount them in a
+   * single Agent's composition instead of enabling the bundle for the whole profile.
+   * @param name - installed bundle package name; it may be disabled.
+   * @returns the bundle's top-level rows in declaration order.
+   * @throws ManagementFailure `not-bundle` when the package declares no bundle patch, `management-required` when the
+   *   bundle carries plugin management itself; any patch read failure is thrown as it occurred.
+   */
+  scopedRows(name: string): EntryOptions[] {
+    const info = bundleManifest(name, this.profile.dir, this.profile.installAnchor)
+    if (info?.dsh?.bundle === undefined) throw new ManagementFailure('not-bundle')
+    if (this.protectsManager(name)) throw new ManagementFailure('management-required')
+    const dir = resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir)
+    return composeEntries([bundlePatchPaths(dir, info.dsh.bundle).flatMap(file => loadOverlayPatches('dsh', file))])
+  }
+
   private bundleRows(name: string): EntryOptions[] {
     const info = bundleManifest(name, this.profile.dir, this.profile.installAnchor)
     if (info?.dsh?.bundle === undefined) return []

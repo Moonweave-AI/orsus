@@ -17,12 +17,28 @@ import type { LocalizedMessage, SourceFailure } from './types.ts'
  * - `CAPABILITY_SOURCE_INCOMPLETE`: a source could not enumerate everything it holds, so its last good entries stay.
  * - `CAPABILITY_SOURCE_FAILED`: a source raised a failure without a code.
  * - `CAPABILITY_CLOSED`: the catalog was disposed.
+ * - `CAPABILITY_SCOPE_DENIED`: the request names a scope the agent may not install into without an owner setting.
+ * - `CAPABILITY_INSTALL_UNSUPPORTED`: no installer is registered for the entry's kind.
+ * - `CAPABILITY_APPROVAL_REQUIRED`: the call reached the install step without an approval recorded for it.
+ * - `CAPABILITY_DIGEST_MISMATCH`: the entry's pinned content, or the installed package, differs from what was approved.
+ * - `CAPABILITY_ALREADY_INSTALLED`: the capability is already present in the requested scope.
+ * - `CAPABILITY_INSTALL_FAILED`: the install did not complete; the tool set is unchanged.
  */
 export type CapabilityErrorCode =
   | 'CAPABILITY_NOT_FOUND'
   | 'CAPABILITY_SOURCE_DUPLICATE'
   | CapabilitySourceFailureCode
   | 'CAPABILITY_CLOSED'
+  | CapabilityInstallFailureCode
+
+/** Codes that an install request can fail with. */
+export type CapabilityInstallFailureCode =
+  | 'CAPABILITY_SCOPE_DENIED'
+  | 'CAPABILITY_INSTALL_UNSUPPORTED'
+  | 'CAPABILITY_APPROVAL_REQUIRED'
+  | 'CAPABILITY_DIGEST_MISMATCH'
+  | 'CAPABILITY_ALREADY_INSTALLED'
+  | 'CAPABILITY_INSTALL_FAILED'
 
 /** Codes that a source failure report can carry. */
 export type CapabilitySourceFailureCode =
@@ -35,16 +51,31 @@ export type CapabilitySourceFailureCode =
 /** Structured failure raised by `ctx.capabilities`. Messages carry ids and counts, never Host paths or credential values. */
 export class CapabilityError extends HarnessError {
   declare readonly code: CapabilityErrorCode
+  /** The same report in both languages; `message` repeats its English text. Present on install failures. */
+  readonly localized: LocalizedMessage | undefined
 
   /**
    * @param message - actionable description without Host paths or credential values.
    * @param code - stable failure code.
    * @param options - causal error.
+   * @param localized - the report in both languages, when the failure reaches a person.
    */
-  constructor(message: string, code: CapabilityErrorCode, options?: ErrorOptions) {
+  constructor(message: string, code: CapabilityErrorCode, options?: ErrorOptions, localized?: LocalizedMessage) {
     super(message, code, options)
     this.name = 'CapabilityError'
+    this.localized = localized
   }
+}
+
+/**
+ * Build an install failure whose message is the English text of its localized report.
+ * @param code - failure code of the request.
+ * @param message - the report in both languages.
+ * @param cause - the causal failure; it stays in the Host log and never reaches the model.
+ * @returns the typed error.
+ */
+export function installFailure(code: CapabilityErrorCode, message: LocalizedMessage, cause?: unknown): CapabilityError {
+  return new CapabilityError(message.en, code, cause === undefined ? undefined : { cause }, message)
 }
 
 const SOURCE_FAILURE_CODES: ReadonlySet<string> = new Set<CapabilitySourceFailureCode>([
