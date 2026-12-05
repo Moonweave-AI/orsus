@@ -1,0 +1,20 @@
+{
+  "suite": "pack-hardware",
+  "version": "1",
+  "image": "cantilune/pack-hardware@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "setup": "",
+  "preset": {
+    "id": "headless-default",
+    "model": "cantilune-official/cantilune-v4-flash",
+    "packVersion": "0.2.1-rc.2",
+    "patches": [
+      "@moonweaveai/dsh-experimental-pack-hardware/cordis.patch.yml"
+    ]
+  },
+  "tasks": "tasks.json",
+  "thresholds": {
+    "minPassRate": 1,
+    "maxCostUsd": 2
+  },
+  "costPerTaskUsd": 0.1
+}
