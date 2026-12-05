@@ -100,7 +100,7 @@ describe.skipIf(skipReason !== undefined)('document parsing images', () => {
         expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(['parse_document'])
         const timeout = 1_800_000
 
-        const result = await client.callTool({ name: 'parse_document', arguments: { path: '/workspace/paper.pdf' } }, undefined, { timeout })
+        const result = await client.callTool({ name: 'parse_document', arguments: { path: '/workspace/paper.pdf' } }, { timeout })
         const block = (result.content as { type: string; text?: string }[]).find(item => item.type === 'text')
         expect(result.isError ?? false, block?.text).toBe(false)
         const parsed = parseParsedDocument(block!.text!)
@@ -142,7 +142,7 @@ describe.skipIf(skipReason !== undefined)('document parsing images', () => {
           expect(references.citations[0]?.context).toContain('graph partitioning')
         }
 
-        const scanned = await client.callTool({ name: 'parse_document', arguments: { path: '/workspace/scan.pdf' } }, undefined, { timeout })
+        const scanned = await client.callTool({ name: 'parse_document', arguments: { path: '/workspace/scan.pdf' } }, { timeout })
         const scannedText = (scanned.content as { type: string; text?: string }[]).find(item => item.type === 'text')?.text ?? ''
         if (engine === 'grobid') {
           expect(scanned.isError).toBe(true)

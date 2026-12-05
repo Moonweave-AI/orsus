@@ -246,7 +246,8 @@ describe.skipIf(process.platform === 'win32')('startGrobid', () => {
     const path = join(root, 'grobid-service/bin/grobid-service')
     await writeFile(path, `#!${process.execPath}\n${script}`)
     await chmod(path, 0o755)
-    return { ...BASE, grobidUrl: undefined, home: root, javaHome: '/jdk', heapMiB: 64, port: 0, adminPort: 0, tempDir: join(root, 'tmp/grobid'), startupTimeoutMs: 3000 } as AdapterOptions
+    const { grobidUrl: _remote, ...base } = BASE
+    return { ...base, home: root, javaHome: '/jdk', heapMiB: 64, port: 0, adminPort: 0, tempDir: join(root, 'tmp/grobid'), startupTimeoutMs: 3000 }
   }
 
   const SERVE = `

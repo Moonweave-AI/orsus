@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { Context } from '@moonweaveai/cordis'
 import { mountMemoryStorageDomain, provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
+import { EnvironmentError } from '@moonweaveai/dsh-experimental-environment'
 import { createEvidencePlugin, type EvidenceService } from '@moonweaveai/dsh-experimental-evidence'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
@@ -159,7 +160,7 @@ describe('document parsing settings', () => {
   it('validates tool results and manifests', () => {
     expect(Images.parseParsedDocument(parsed()).input.sha256).toBe(PAPER_SHA)
     expect(() => Images.parseParsedDocument('{')).toThrow(/not JSON/)
-    expect(() => Images.parseParsedDocument('{}')).toThrow(Images.EnvironmentError)
+    expect(() => Images.parseParsedDocument('{}')).toThrow(EnvironmentError)
     const manifest = {
       kind: 'cantilune.parsed-document', version: 1, engine: 'grobid', engineVersion: '0.9.1', parsedAt: '2026-12-05T00:00:00Z',
       input: { path: '/workspace/paper.pdf', name: 'paper.pdf', sha256: PAPER_SHA, bytes: 1 },
@@ -168,6 +169,6 @@ describe('document parsing settings', () => {
     }
     expect(Images.parseParsedManifest(JSON.stringify(manifest)).files).toHaveLength(1)
     expect(() => Images.parseParsedManifest('x')).toThrow(/not JSON/)
-    expect(() => Images.parseParsedManifest('{}')).toThrow(Images.EnvironmentError)
+    expect(() => Images.parseParsedManifest('{}')).toThrow(EnvironmentError)
   })
 })
