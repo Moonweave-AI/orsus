@@ -1,0 +1,24 @@
+{
+  "started": {
+    "type": "environment/takeover",
+    "data": {
+      "phase": "started",
+      "takeoverId": "{{id:2}}",
+      "surface": "browser",
+      "environmentId": "{{id:1}}"
+    }
+  },
+  "returned": {
+    "type": "environment/takeover",
+    "data": {
+      "phase": "returned",
+      "takeoverId": "{{id:2}}",
+      "surface": "browser",
+      "environmentId": "{{id:1}}",
+      "reason": "human",
+      "durationMs": 0,
+      "summary": "Browser takeover summary (cookie values are never shown).\nPage origins visited (2): https://accounts.example.com, https://app.example.com\nCookies set by domain (1): app.example.com: session\nWorkspace files touched: unknown."
+    }
+  },
+  "finalResponse": "TAKEOVER SUMMARY SEEN"
+}
