@@ -19,6 +19,8 @@ export interface TickContextInput {
   readonly now: Date
   readonly spec: HeartbeatSpec
   readonly items: readonly ClassifiedItem[]
+  /** Ordered agenda classes to render; defaults to {@link AGENDA_CLASSES} plus any additional classes present in `items`. */
+  readonly agendaClasses?: readonly AgendaClass[] | undefined
   /** Latest working-notes snapshot, if memory has one. */
   readonly notes?: { readonly content: string; readonly untrusted: boolean } | undefined
   /** Compiled memory bundle, if memory is mounted and answered. */
@@ -30,12 +32,12 @@ export interface TickContextInput {
 /**
  * Count items per class.
  * @param items - classified items.
- * @returns a count for every class.
+ * @returns a count for every built-in class plus any custom class present in `items`.
  */
 export function countByClass(items: readonly ClassifiedItem[]): AgendaCounts {
-  const counts: Record<AgendaClass, number> = { check: 0, prepare: 0, maintain: 0, learn: 0, reflect: 0 }
-  for (const { agendaClass } of items) counts[agendaClass] += 1
-  return counts
+  const counts: Record<string, number> = { check: 0, prepare: 0, maintain: 0, learn: 0, reflect: 0 }
+  for (const { agendaClass } of items) counts[agendaClass] = (counts[agendaClass] ?? 0) + 1
+  return counts as AgendaCounts
 }
 
 /**
@@ -52,8 +54,12 @@ export function renderTickContext(input: TickContextInput): string {
   if (input.spec.checklist.length > 0) {
     lines.push('', 'Checklist:', ...input.spec.checklist.map(entry => `- ${entry}`))
   }
+  const orderedClasses: AgendaClass[] = [...(input.agendaClasses ?? AGENDA_CLASSES)]
+  for (const entry of input.items) {
+    if (!orderedClasses.includes(entry.agendaClass)) orderedClasses.push(entry.agendaClass)
+  }
   lines.push('', 'Agenda:')
-  for (const agendaClass of AGENDA_CLASSES) {
+  for (const agendaClass of orderedClasses) {
     const entries = input.items.filter(entry => entry.agendaClass === agendaClass)
     if (entries.length === 0) continue
     lines.push(`${agendaClass}:`)

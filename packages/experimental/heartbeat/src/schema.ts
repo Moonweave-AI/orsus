@@ -8,15 +8,15 @@ import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
 import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import { HeartbeatTickId } from './ids.ts'
-import type { HeartbeatResidentState, HeartbeatTickRecord } from './types.ts'
+import type { AgendaCounts, HeartbeatResidentState, HeartbeatTickRecord } from './types.ts'
 
 const count = z.number().int().nonnegative()
 const epochMs = z.number().int().nonnegative()
 
-/** Agenda counts of one tick. */
-export const agendaCountsSchema = z.strictObject({
+/** Agenda counts of one tick (requires the five defaults and allows nonnegative counts for registered custom classes). */
+export const agendaCountsSchema: z.ZodType<AgendaCounts> = z.object({
   check: count, prepare: count, maintain: count, learn: count, reflect: count,
-})
+}).catchall(count)
 
 /** Outcomes a finished tick may have. */
 export const tickOutcomeSchema = z.enum(['nothing-to-report', 'reported', 'deferred', 'dropped', 'misconfigured'])

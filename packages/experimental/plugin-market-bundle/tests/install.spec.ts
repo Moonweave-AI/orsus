@@ -6,7 +6,9 @@ import {
   MarketBundleError,
   PLACEHOLDER_SHA256_DIGEST,
   requireStage2PackEntry,
+  STAGE2_MARKET_CATALOG,
   STAGE2_PACK_NAMES,
+  validateStage2MarketCatalog,
   type CapabilityRequestInvocation,
   type CapabilityRequestToolResult,
 } from '../src/index.ts'
@@ -203,5 +205,120 @@ describe('installStage2PackThroughCapabilityRequest', () => {
       }),
     }))
     expect(wrongScope.code).toBe('MARKET_INSTALL_FAILED')
+  })
+
+  it('installs a dynamically added 10th pack (pack-robotics) from a validated open catalog through capability_request', async () => {
+    const roboticsImageHex = 'd'.repeat(64)
+    const roboticsImageDigest = `sha256:${roboticsImageHex}`
+    const roboticsPackDigest = `sha256:${'e'.repeat(64)}`
+    const customCatalog = validateStage2MarketCatalog({
+      ...STAGE2_MARKET_CATALOG,
+      images: [
+        ...STAGE2_MARKET_CATALOG.images,
+        {
+          id: 'environment-image:env-robotics@0.1.0',
+          name: 'env-robotics',
+          kind: 'image',
+          publisher: '@moonweaveai',
+          version: '0.1.0',
+          description: 'Robotics simulation environment.',
+          ref: `cantilune/env-robotics@${roboticsImageDigest}`,
+          digest: roboticsImageDigest,
+          recipeDigest: roboticsImageHex,
+          buildStatus: 'recipe-pinned',
+          platforms: ['linux/amd64', 'linux/arm64'],
+          lazyServices: [],
+          permissions: {
+            routine: ['execute-in-environment'],
+            sensitive: [],
+            never: ['physical-actuator-control'],
+            network: [],
+            filesystem: ['workspace'],
+            capabilityTags: ['runs-in-environment'],
+          },
+        },
+      ],
+      packs: [
+        ...STAGE2_MARKET_CATALOG.packs,
+        {
+          id: 'pack:@moonweaveai/dsh-experimental-pack-robotics@0.1.0',
+          name: 'pack-robotics',
+          kind: 'pack',
+          packageName: '@moonweaveai/dsh-experimental-pack-robotics',
+          publisher: '@moonweaveai',
+          version: '0.1.0',
+          description: 'Robotics domain pack.',
+          digest: roboticsPackDigest,
+          image: {
+            ref: `cantilune/pack-robotics@${roboticsPackDigest}`,
+            baseImage: 'env-robotics',
+            baseImageDigest: roboticsImageDigest,
+          },
+          patchPath: 'packages/experimental/pack-robotics/cordis.patch.yml',
+          cordisPatch: './cordis.patch.yml',
+          suiteExport: './eval',
+          skills: ['trajectory-safety'],
+          permissions: {
+            routine: ['simulate-kinematics'],
+            sensitive: ['publish'],
+            never: ['physical-actuator-control'],
+            network: [],
+            filesystem: ['workspace'],
+            capabilityTags: ['runs-in-environment'],
+          },
+          evaluatorResults: {
+            suiteId: 'pack-robotics',
+            suiteVersion: '1.0.0',
+            mode: 'keyless-deterministic',
+            verdict: 'pass',
+            passed: true,
+            passRate: 1,
+            taskCount: 6,
+            passedTasks: 6,
+            costPerTaskUsd: 0.04,
+            thresholds: { minPassRate: 0.85, maxCostUsd: 0.5 },
+          },
+        },
+      ],
+    })
+
+    const calls: CapabilityRequestInvocation[] = []
+    const outcome = await installStage2PackThroughCapabilityRequest({
+      pack: 'pack-robotics',
+      reason: 'Run kinematic trajectory checks',
+      agent: { id: 'agent-robotics' },
+      expectedDigest: roboticsPackDigest,
+      catalog: customCatalog,
+      executeCapabilityRequest: (invocation) => {
+        calls.push(invocation)
+        return Promise.resolve({
+          isError: false,
+          content: [{
+            type: 'text',
+            text: JSON.stringify({
+              status: 'installed',
+              scope: 'agent',
+              packageName: '@moonweaveai/dsh-experimental-pack-robotics',
+              version: '0.1.0',
+            }),
+          }],
+        })
+      },
+    })
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.arguments).toEqual({
+      entry: 'pack:@moonweaveai/dsh-experimental-pack-robotics@0.1.0',
+      scope: 'agent',
+      reason: 'Run kinematic trajectory checks',
+    })
+    expect(outcome).toMatchObject({
+      status: 'installed',
+      agentId: 'agent-robotics',
+      scope: 'agent',
+      digest: roboticsPackDigest,
+      packageName: '@moonweaveai/dsh-experimental-pack-robotics',
+      version: '0.1.0',
+    })
   })
 })

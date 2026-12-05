@@ -5,12 +5,16 @@ import { Config as VerifyConfig, createVerifyPlugin } from '@moonweaveai/dsh-exp
 import { SkillRegistry } from '@moonweaveai/dsh-skill'
 import {
   Config,
+  MANUSCRIPT_POLISH_STAGES,
   MANUSCRIPT_REVIEWER_ROLES,
   MANUSCRIPT_VENUE_IDS,
   VENUE_SKILL_NAMES,
   VENUE_TEMPLATES,
+  buildReviewerPrompt,
   createSubagentReviewerPort,
+  createSubprocessCompilerPort,
   loadAllVenueSkills,
+  type ManuscriptCompileRequest,
   type ManuscriptCompilerPort,
   type ManuscriptFilePort,
   type ManuscriptPageVisualJudgePort,
@@ -18,6 +22,9 @@ import {
   type ManuscriptReviewerRole,
   type ManuscriptSubagentStarter,
   type ReviewerModelRoute,
+  type ReviewerRoleSpec,
+  type VenueConfigEntry,
+  type VenueTemplateInput,
 } from '../src/index.ts'
 import {
   TEST_ACTOR,
@@ -785,5 +792,481 @@ describe('S6-6 manuscript pipeline and polish loop', () => {
       route: { provider: 'openai', model: 'o3' },
       disposed: true,
     }])
+  })
+
+  it('supports registering and disposing custom venues alongside the seven built-ins', async () => {
+    const natureVenue: VenueTemplateInput = {
+      id: 'journal-nature',
+      displayName: 'Nature',
+      maxMainPages: 6,
+      columnMode: 'single',
+      documentClass: 'sn-jnl',
+      requiredStyleFiles: ['sn-jnl.cls'],
+      citationMacros: ['\\cite'],
+      bibliographyStyle: 'sn-nature',
+      anonymousSubmission: false,
+      notes: 'Nature main article format with 6-page limit.',
+    }
+    const whitepaperVenue: VenueConfigEntry = {
+      id: 'whitepaper',
+      displayName: 'Technical Whitepaper',
+      maxMainPages: 24,
+      columnMode: 'single',
+      documentClass: 'report',
+      requiredStyleFiles: [],
+      citationMacros: ['\\cite'],
+      bibliographyStyle: 'plain',
+      anonymousSubmission: false,
+      notes: 'Long-form technical whitepaper.',
+    }
+
+    const booted = await bootResearchLoop({
+      config: {
+        polishMaxRounds: 1,
+        venues: [whitepaperVenue],
+      },
+      ports: {
+        manuscriptCompiler: {
+          compile: () => Promise.resolve({
+            exitCode: 0,
+            logText: cleanTexLog('sn-jnl.cls', 5),
+            pdfPath: 'nature.pdf',
+            pageCount: 5,
+          }),
+        },
+        manuscriptPageVisualJudge: {
+          inspectPage: () => Promise.resolve([]),
+        },
+        manuscriptReviewer: {
+          review: req => Promise.resolve({
+            role: req.role,
+            score: 0.92,
+            summary: `${req.role} reviewed ${req.venue?.id ?? 'none'}`,
+            findings: [],
+          }),
+        },
+      },
+    })
+    fixtures.push(booted)
+    await mountVerifiersAndRender(booted)
+    const { sparseClaim } = await seedVerifiedClaims(booted)
+    const generated = await booted.researchLoop.generateManuscriptMacros({
+      macros: [{ macroName: 'claimSparseAcc', claimId: sparseClaim.id, value: '89.4\\%' }],
+    })
+    const campaign = await booted.researchLoop.createCampaign({
+      title: 'Custom Venue Campaign',
+      question: 'Verify open venue registration',
+      createdBy: TEST_ACTOR,
+      session: TEST_SESSION,
+    })
+
+    // Config-declared custom venue is pre-registered alongside all 7 built-ins.
+    expect(booted.researchLoop.getVenue('whitepaper')?.skillName).toBe('venue-whitepaper')
+    expect(booted.researchLoop.listVenues().length).toBe(MANUSCRIPT_VENUE_IDS.length + 1)
+
+    // Register a custom venue dynamically and verify it is visible and usable in polish runs.
+    const disposeNature = booted.researchLoop.registerVenue(natureVenue)
+    expect(booted.researchLoop.getVenue('journal-nature')?.displayName).toBe('Nature')
+    expect(booted.researchLoop.venueTemplates['journal-nature']?.maxMainPages).toBe(6)
+    expect(() => booted.researchLoop.registerVenue(natureVenue)).toThrow()
+    expect(() => booted.researchLoop.registerVenue({ ...natureVenue, id: 'Bad Venue!' })).toThrow()
+
+    const cleanTex = '\\documentclass{sn-jnl}\n\\input{generated/macros.tex}\n\\begin{document}\nAcc \\claimSparseAcc.\n\\end{document}\n'
+    const result = await booted.researchLoop.runManuscriptPolishLoop({
+      campaignId: campaign.campaign.id,
+      title: 'Nature Draft',
+      manuscriptFile: 'nature.tex',
+      venue: 'journal-nature',
+      manuscriptSources: [{ label: 'nature.tex', text: cleanTex }],
+      generatedSources: generated.files.map(f => ({ label: f.relativePath, text: f.content })),
+      claimsMap: generated.claimsMap,
+      cwd: '/workspace/nature',
+      actor: TEST_ACTOR,
+      session: TEST_SESSION,
+      seq: 50,
+    })
+    expect(result.passed).toBe(true)
+    expect(result.venue?.id).toBe('journal-nature')
+    expect(result.venue?.skillName).toBe('venue-journal-nature')
+
+    // Disposing removes the custom venue cleanly (and is idempotent); requesting it afterward fails loud.
+    disposeNature()
+    disposeNature()
+    expect(booted.researchLoop.getVenue('journal-nature')).toBeUndefined()
+    expect(booted.researchLoop.venueTemplates['journal-nature']).toBeUndefined()
+    await rejectedWith(
+      booted.researchLoop.runManuscriptPolishLoop({
+        campaignId: campaign.campaign.id,
+        title: 'Nature Draft After Dispose',
+        manuscriptFile: 'nature.tex',
+        venue: 'journal-nature',
+        manuscriptSources: [{ label: 'nature.tex', text: cleanTex }],
+        generatedSources: generated.files.map(f => ({ label: f.relativePath, text: f.content })),
+        claimsMap: generated.claimsMap,
+        cwd: '/workspace/nature',
+        actor: TEST_ACTOR,
+        session: TEST_SESSION,
+        seq: 51,
+      }),
+      'RESEARCH_LOOP_INPUT_INVALID',
+    )
+  })
+
+  it('supports registering, routing, selecting, and disposing custom reviewer roles', async () => {
+    const legalRole: ReviewerRoleSpec = {
+      role: 'legal-compliance',
+      title: 'Legal Compliance Reviewer',
+      mandate: 'Audit license obligations, data-use agreements, and disclosure completeness.',
+      criteria: [
+        'Dataset licenses and redistribution rights are stated explicitly.',
+        'Regulatory and privacy disclosures match the experiments run.',
+      ],
+    }
+
+    const observedRequests: {
+      readonly role: ManuscriptReviewerRole
+      readonly route: ReviewerModelRoute | undefined
+      readonly prompt: string
+    }[] = []
+
+    const booted = await bootResearchLoop({
+      config: {
+        polishMaxRounds: 1,
+        reviewerRoutes: {
+          'legal-compliance': { provider: 'anthropic', model: 'claude-opus-4-6' },
+        },
+      },
+      ports: {
+        manuscriptCompiler: {
+          compile: () => Promise.resolve({
+            exitCode: 0,
+            logText: cleanTexLog('neurips_2025.sty', 2),
+            pdfPath: 'main.pdf',
+            pageCount: 2,
+          }),
+        },
+        manuscriptPageVisualJudge: {
+          inspectPage: () => Promise.resolve([]),
+        },
+        manuscriptReviewer: {
+          review(request) {
+            observedRequests.push({
+              role: request.role,
+              route: request.route,
+              prompt: buildReviewerPrompt(request),
+            })
+            return Promise.resolve({
+              role: request.role,
+              score: 0.94,
+              summary: `${request.role} passed.`,
+              findings: [],
+            })
+          },
+        },
+      },
+    })
+    fixtures.push(booted)
+    await mountVerifiersAndRender(booted)
+    const { sparseClaim } = await seedVerifiedClaims(booted)
+    const generated = await booted.researchLoop.generateManuscriptMacros({
+      macros: [{ macroName: 'claimSparseAcc', claimId: sparseClaim.id, value: '89.4\\%' }],
+    })
+    const campaign = await booted.researchLoop.createCampaign({
+      title: 'Custom Reviewer Campaign',
+      question: 'Verify 5th custom reviewer role execution and disposal',
+      createdBy: TEST_ACTOR,
+      session: TEST_SESSION,
+    })
+
+    const disposeLegal = booted.researchLoop.registerReviewerRole(legalRole)
+    expect(booted.researchLoop.getReviewerRole('legal-compliance')).toEqual(legalRole)
+    expect(booted.researchLoop.listReviewerRoles().map(r => r.role)).toEqual([
+      ...MANUSCRIPT_REVIEWER_ROLES,
+      'legal-compliance',
+    ])
+    expect(() => booted.researchLoop.registerReviewerRole(legalRole)).toThrow()
+    expect(() => booted.researchLoop.registerReviewerRole({ ...legalRole, role: 'Bad Role' })).toThrow()
+
+    const cleanTex = '\\documentclass{article}\n\\usepackage{neurips_2025}\n\\input{generated/macros.tex}\n\\begin{document}\nAcc \\claimSparseAcc.\n\\end{document}\n'
+    const allFive = await booted.researchLoop.runManuscriptPolishLoop({
+      campaignId: campaign.campaign.id,
+      title: 'Five-Reviewer Paper',
+      manuscriptFile: 'main.tex',
+      venue: 'neurips',
+      manuscriptSources: [{ label: 'main.tex', text: cleanTex }],
+      generatedSources: generated.files.map(f => ({ label: f.relativePath, text: f.content })),
+      claimsMap: generated.claimsMap,
+      cwd: '/workspace/paper',
+      actor: TEST_ACTOR,
+      session: TEST_SESSION,
+      seq: 60,
+    })
+
+    expect(allFive.passed).toBe(true)
+    expect(allFive.rounds[0]!.reviews.map(r => r.role)).toEqual([...MANUSCRIPT_REVIEWER_ROLES, 'legal-compliance'])
+    const legalReq = observedRequests.find(r => r.role === 'legal-compliance')
+    expect(legalReq?.route).toEqual({ provider: 'anthropic', model: 'claude-opus-4-6' })
+    expect(legalReq?.prompt).toContain('Legal Compliance Reviewer')
+    expect(legalReq?.prompt).toContain('Dataset licenses and redistribution rights')
+
+    // Per-run reviewer role subset selection runs ONLY the requested roles.
+    observedRequests.length = 0
+    const subsetRun = await booted.researchLoop.runManuscriptPolishLoop({
+      campaignId: campaign.campaign.id,
+      title: 'Subset-Reviewer Paper',
+      manuscriptFile: 'main.tex',
+      venue: 'neurips',
+      reviewerRoles: ['legal-compliance', 'prose-clarity'],
+      manuscriptSources: [{ label: 'main.tex', text: cleanTex }],
+      generatedSources: generated.files.map(f => ({ label: f.relativePath, text: f.content })),
+      claimsMap: generated.claimsMap,
+      cwd: '/workspace/paper',
+      actor: TEST_ACTOR,
+      session: TEST_SESSION,
+      seq: 61,
+    })
+    expect(subsetRun.rounds[0]!.reviews.map(r => r.role)).toEqual(['legal-compliance', 'prose-clarity'])
+
+    // Disposing the 5th role restores the 4 built-in roles cleanly.
+    disposeLegal()
+    disposeLegal()
+    expect(booted.researchLoop.getReviewerRole('legal-compliance')).toBeUndefined()
+    const afterDispose = await booted.researchLoop.runManuscriptPolishLoop({
+      campaignId: campaign.campaign.id,
+      title: 'Four-Reviewer Paper',
+      manuscriptFile: 'main.tex',
+      venue: 'neurips',
+      manuscriptSources: [{ label: 'main.tex', text: cleanTex }],
+      generatedSources: generated.files.map(f => ({ label: f.relativePath, text: f.content })),
+      claimsMap: generated.claimsMap,
+      cwd: '/workspace/paper',
+      actor: TEST_ACTOR,
+      session: TEST_SESSION,
+      seq: 62,
+    })
+    expect(afterDispose.rounds[0]!.reviews.map(r => r.role)).toEqual([...MANUSCRIPT_REVIEWER_ROLES])
+
+    await rejectedWith(
+      booted.researchLoop.runManuscriptPolishLoop({
+        campaignId: campaign.campaign.id,
+        title: 'Unknown Role Paper',
+        manuscriptFile: 'main.tex',
+        reviewerRoles: ['legal-compliance'],
+        manuscriptSources: [{ label: 'main.tex', text: cleanTex }],
+        generatedSources: generated.files.map(f => ({ label: f.relativePath, text: f.content })),
+        claimsMap: generated.claimsMap,
+        cwd: '/workspace/paper',
+        actor: TEST_ACTOR,
+        session: TEST_SESSION,
+        seq: 63,
+      }),
+      'RESEARCH_LOOP_INPUT_INVALID',
+    )
+  })
+
+  it('propagates compilerGraceMs and compilerMaxOutputBytes from validated Config into compiler requests and subprocess spawn', async () => {
+    expect(Config({}).compilerGraceMs).toBe(5000)
+    expect(Config({}).compilerMaxOutputBytes).toBe(262_144)
+    await expect(bootResearchLoop({ config: { compilerGraceMs: 0 } })).rejects.toThrow()
+    await expect(bootResearchLoop({ config: { compilerMaxOutputBytes: 0 } })).rejects.toThrow()
+
+    const compileRequests: ManuscriptCompileRequest[] = []
+    const booted = await bootResearchLoop({
+      config: {
+        polishMaxRounds: 1,
+        compilerGraceMs: 12_500,
+        compilerMaxOutputBytes: 524_288,
+      },
+      ports: {
+        manuscriptCompiler: {
+          compile(request) {
+            compileRequests.push(request)
+            return Promise.resolve({
+              exitCode: 0,
+              logText: cleanTexLog('neurips_2025.sty', 2),
+              pdfPath: 'main.pdf',
+              pageCount: 2,
+            })
+          },
+        },
+        manuscriptPageVisualJudge: { inspectPage: () => Promise.resolve([]) },
+        manuscriptReviewer: {
+          review: req => Promise.resolve({ role: req.role, score: 0.95, summary: 'ok', findings: [] }),
+        },
+      },
+    })
+    fixtures.push(booted)
+    await mountVerifiersAndRender(booted)
+    const { sparseClaim } = await seedVerifiedClaims(booted)
+    const generated = await booted.researchLoop.generateManuscriptMacros({
+      macros: [{ macroName: 'claimSparseAcc', claimId: sparseClaim.id, value: '89.4\\%' }],
+    })
+    const campaign = await booted.researchLoop.createCampaign({
+      title: 'Compiler Config Campaign',
+      question: 'Verify compiler tunables propagate',
+      createdBy: TEST_ACTOR,
+      session: TEST_SESSION,
+    })
+
+    await booted.researchLoop.runManuscriptPolishLoop({
+      campaignId: campaign.campaign.id,
+      title: 'Tunable Compile Paper',
+      manuscriptFile: 'main.tex',
+      venue: 'neurips',
+      stages: ['compile'],
+      manuscriptSources: [{ label: 'main.tex', text: '\\documentclass{article}\\begin{document}\\claimSparseAcc\\end{document}' }],
+      generatedSources: generated.files.map(f => ({ label: f.relativePath, text: f.content })),
+      claimsMap: generated.claimsMap,
+      cwd: '/workspace/paper',
+      actor: TEST_ACTOR,
+      session: TEST_SESSION,
+      seq: 70,
+    })
+
+    expect(compileRequests).toHaveLength(1)
+    expect(compileRequests[0]!.graceMs).toBe(12_500)
+    expect(compileRequests[0]!.maxOutputBytes).toBe(524_288)
+
+    // Verify createSubprocessCompilerPort forwards request.graceMs and request.maxOutputBytes to subprocess.spawn.
+    let spawnOptions: {
+      readonly graceMs?: number | undefined
+      readonly stdoutMaxBytes?: number | undefined
+      readonly stderrMaxBytes?: number | undefined
+    } | undefined
+    const subprocessPort = createSubprocessCompilerPort(
+      () => ({
+        resolveExecutable: name => Promise.resolve(`/usr/bin/${name}`),
+        spawn(opts) {
+          spawnOptions = {
+            graceMs: opts.graceMs,
+            stdoutMaxBytes: typeof opts.stdio?.stdout === 'object' ? opts.stdio.stdout.maxBytes : undefined,
+            stderrMaxBytes: typeof opts.stdio?.stderr === 'object' ? opts.stdio.stderr.maxBytes : undefined,
+          }
+          return {
+            done: Promise.resolve({ exitCode: 0, signal: null, timedOut: false, aborted: false }),
+            waitForExit: () => Promise.resolve(),
+            collected: {},
+          } as never
+        },
+      }),
+      {
+        readText: path => path.endsWith('.log')
+          ? Promise.resolve(cleanTexLog('neurips_2025.sty', 2))
+          : Promise.reject(new Error('missing blg')),
+        writeText: () => Promise.resolve(),
+      },
+    )
+    const output = await subprocessPort.compile({
+      compilerCommand: ['tectonic'],
+      manuscriptFile: 'main.tex',
+      cwd: '/workspace/paper',
+      round: 1,
+      timeoutMs: 30_000,
+      graceMs: 9_000,
+      maxOutputBytes: 1_048_576,
+      signal: new AbortController().signal,
+    })
+    expect(output.exitCode).toBe(0)
+    expect(spawnOptions).toEqual({
+      graceMs: 9_000,
+      stdoutMaxBytes: 1_048_576,
+      stderrMaxBytes: 1_048_576,
+    })
+  })
+
+  it('supports per-round staged polish loops (skipping visual and review on early rounds, running all stages on final round)', async () => {
+    const reviewerCallsByRound = new Map<number, number>()
+    const booted = await bootResearchLoop({
+      config: { polishMaxRounds: 2, minReviewScore: 0.8 },
+      ports: {
+        manuscriptCompiler: {
+          compile: () => Promise.resolve({
+            exitCode: 0,
+            logText: cleanTexLog('neurips_2025.sty', 3),
+            pdfPath: 'main.pdf',
+            pageCount: 3,
+          }),
+        },
+        manuscriptPageVisualJudge: {
+          inspectPage: () => Promise.resolve([]),
+        },
+        manuscriptReviewer: {
+          review(request) {
+            reviewerCallsByRound.set(request.round, (reviewerCallsByRound.get(request.round) ?? 0) + 1)
+            return Promise.resolve({
+              role: request.role,
+              score: 0.93,
+              summary: `round ${request.round} passed`,
+              findings: [],
+            })
+          },
+        },
+      },
+    })
+    fixtures.push(booted)
+    const fakeRender = await mountVerifiersAndRender(booted)
+    const { sparseClaim } = await seedVerifiedClaims(booted)
+    const generated = await booted.researchLoop.generateManuscriptMacros({
+      macros: [{ macroName: 'claimSparseAcc', claimId: sparseClaim.id, value: '89.4\\%' }],
+    })
+    const campaign = await booted.researchLoop.createCampaign({
+      title: 'Staged Polish Loop Campaign',
+      question: 'Skip visual and review in round 1, run all stages in final round',
+      createdBy: TEST_ACTOR,
+      session: TEST_SESSION,
+    })
+
+    const cleanTex = [
+      '\\documentclass{article}',
+      '\\usepackage{neurips_2025}',
+      '\\input{generated/macros.tex}',
+      '\\begin{document}',
+      '\\begin{abstract}Accuracy is \\claimSparseAcc.\\end{abstract}',
+      '\\end{document}',
+    ].join('\n')
+
+    const result = await booted.researchLoop.runManuscriptPolishLoop({
+      campaignId: campaign.campaign.id,
+      title: 'Long Document Draft',
+      manuscriptFile: 'main.tex',
+      venue: 'neurips',
+      maxRounds: 2,
+      stagesForRound: (round, max) => round < max ? ['compile', 'verify'] : MANUSCRIPT_POLISH_STAGES,
+      manuscriptSources: [{ label: 'main.tex', text: cleanTex }],
+      generatedSources: generated.files.map(f => ({ label: f.relativePath, text: f.content })),
+      claimsMap: generated.claimsMap,
+      cwd: '/workspace/long-doc',
+      actor: TEST_ACTOR,
+      session: TEST_SESSION,
+      seq: 80,
+    })
+
+    expect(result.passed).toBe(true)
+    expect(result.stopReason).toBe('thresholds-passed')
+    expect(result.roundsCompleted).toBe(2)
+
+    // Round 1 ran compile + verify only: zero render/look calls and zero reviewer calls.
+    const round1 = result.rounds[0]!
+    expect(round1.stagesExecuted).toEqual(['compile', 'verify'])
+    expect(round1.compileLog.skipped).toBeUndefined()
+    expect(round1.claimConsistency.skipped).toBeUndefined()
+    expect(round1.visual.skipped).toBe(true)
+    expect(round1.visual.pagesInspected).toBe(0)
+    expect(round1.reviews).toEqual([])
+    expect(round1.reviewNodeIds).toHaveLength(2)
+    expect(reviewerCallsByRound.get(1)).toBeUndefined()
+
+    // Round 2 ran all 4 stages including page-by-page render+look (3 pages) and all 4 reviewers.
+    const round2 = result.rounds[1]!
+    expect(round2.stagesExecuted).toEqual([...MANUSCRIPT_POLISH_STAGES])
+    expect(round2.visual.skipped).toBeUndefined()
+    expect(round2.visual.pagesInspected).toBe(3)
+    expect(round2.reviews).toHaveLength(4)
+    expect(round2.reviewNodeIds).toHaveLength(7)
+    expect(reviewerCallsByRound.get(2)).toBe(4)
+
+    // Total render/look calls reflect round 2 only (3 pages, not 6).
+    expect(fakeRender.renderCalls).toHaveLength(3)
+    expect(fakeRender.lookCalls).toHaveLength(3)
   })
 })

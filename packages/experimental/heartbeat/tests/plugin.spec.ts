@@ -69,6 +69,27 @@ describe('heartbeat plugin composition', () => {
     const plugin = createHeartbeatPlugin({ clock: h.clock, random: () => 0 })
     await expect(h.ctx.plugin(plugin, Config({ timeZone: 'Mars/Base' }))).rejects.toThrow(/not an IANA time zone/u)
     await expect(h.ctx.plugin(plugin, Config({ intervalMinutes: 5, jitterMinutes: 5 }))).rejects.toThrow(/below intervalMinutes/u)
+    await expect(h.ctx.plugin(plugin, Config({ customAgendaClasses: ['Bad Class!'] }))).rejects.toThrow(/kebab-case/u)
+    await expect(h.ctx.plugin(plugin, Config({ customAgendaClasses: ['check'] }))).rejects.toThrow(/duplicate or built-in/u)
+    await stopHost(h.ctx)
+  })
+
+  it('supports custom agenda classes declared in Config and executes them through a real heartbeat thread', async () => {
+    const h = await boot({ customAgendaClasses: ['curate'] }, [textResponse('Curated 1 new reading note.')])
+    expect(h.ctx.heartbeat.agendaClasses()).toEqual(['check', 'prepare', 'maintain', 'learn', 'reflect', 'curate'])
+    h.ctx.heartbeat.registerAgenda('curate', {
+      name: 'curator',
+      collect: async () => [{ kind: 'reading-queue', summary: 'Curate weekly digest', ref: 'curate:1' }],
+    })
+    await h.clock.advance(30 * 60_000)
+    await vi.waitFor(() => { expect(h.ctx.heartbeat.ticks(h.resident.id)[0]?.state).toBe('reported') })
+    const [tick] = h.ctx.heartbeat.ticks(h.resident.id)
+    expect(tick).toMatchObject({ reason: 'model-reported', agenda: { curate: 1 } })
+    const agent = h.ctx.agents.get(tick!.sessionId!)
+    await agent?.whenIdle()
+    const prompt = (agent?.session.ownEvents() ?? []).filter(event => event.type === 'user/message')
+    expect(JSON.stringify(prompt)).toContain('curate:')
+    expect(JSON.stringify(prompt)).toContain('Curate weekly digest')
     await stopHost(h.ctx)
   })
 

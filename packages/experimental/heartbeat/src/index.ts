@@ -12,6 +12,7 @@ import type {} from '@moonweaveai/dsh-storage-domain'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import { HeartbeatError } from './errors.ts'
+import { DEFAULT_AGENDA_CLASSES, isValidAgendaClass } from './ids.ts'
 import { heartbeatDomainSpec } from './schema.ts'
 import { HeartbeatServiceImpl } from './service.ts'
 import type { HeartbeatService } from './types.ts'
@@ -69,6 +70,8 @@ export interface Config {
   episodeMaxChars: number
   /** Topic hint of heartbeat events; the heartbeat duty's topic key template reads it as `{topicHint}`. */
   topicHint: string
+  /** Optional custom lowercase kebab-case agenda classes registered after the five built-in classes. */
+  customAgendaClasses: string[]
 }
 
 /** Config input as written in cordis.yml. */
@@ -91,6 +94,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   retentionDays: z.number().step(1).min(1).default(30),
   episodeMaxChars: z.number().step(1).min(1).default(4000),
   topicHint: z.string().min(1).default('heartbeat'),
+  customAgendaClasses: z.array(z.string().min(1)).default([]),
 })
 
 /** Same-process dependencies for creating a heartbeat plugin with custom options. */
@@ -149,6 +153,25 @@ async function start(ctx: Context, config: Config, options: HeartbeatPluginOptio
   if (config.jitterMinutes >= config.intervalMinutes) {
     throw new HeartbeatError('heartbeat jitterMinutes must be below intervalMinutes', 'HEARTBEAT_INVALID_SPEC')
   }
+  const seenClasses = new Set<string>(DEFAULT_AGENDA_CLASSES)
+  const customAgendaClasses: string[] = []
+  for (const raw of config.customAgendaClasses) {
+    const trimmed = raw.trim()
+    if (!isValidAgendaClass(trimmed)) {
+      throw new HeartbeatError(
+        `heartbeat customAgendaClasses entry '${raw}' must be a non-empty lowercase kebab-case identifier`,
+        'HEARTBEAT_INVALID_SPEC',
+      )
+    }
+    if (seenClasses.has(trimmed)) {
+      throw new HeartbeatError(
+        `heartbeat customAgendaClasses contains duplicate or built-in class '${trimmed}'`,
+        'HEARTBEAT_INVALID_SPEC',
+      )
+    }
+    seenClasses.add(trimmed)
+    customAgendaClasses.push(trimmed)
+  }
   const domain = await ctx.storageDomain.open(heartbeatDomainSpec)
   ctx.effect(function* () {
     yield () => domain.close()
@@ -176,6 +199,7 @@ async function start(ctx: Context, config: Config, options: HeartbeatPluginOptio
       retentionDays: config.retentionDays,
       episodeMaxChars: config.episodeMaxChars,
       topicHint: config.topicHint,
+      customAgendaClasses,
     })
     yield ctx.provide('heartbeat', service)
     yield async () => { await service.settled() }

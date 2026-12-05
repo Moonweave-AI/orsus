@@ -6,20 +6,25 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import type { SkillRegistration } from '@moonweaveai/dsh-skill'
-import { ResearchLoopError } from '../errors.ts'
-import { MANUSCRIPT_VENUE_IDS, type ManuscriptVenueId } from '../ids.ts'
+import { ResearchLoopError, type ResearchLoopErrorCode } from '../errors.ts'
+import {
+  MANUSCRIPT_VENUE_IDS,
+  isValidRegistryId,
+  type BuiltinManuscriptVenueId,
+  type ManuscriptVenueId,
+} from '../ids.ts'
 
 /** Column layout mode required by a publication venue. */
 export type VenueColumnMode = 'single' | 'double'
 
 /** Structured formatting and verification requirements for one publication venue. */
 export interface VenueTemplateSpec {
-  /** Stable lowercase venue identifier. */
+  /** Stable lowercase kebab-case venue identifier. */
   readonly id: ManuscriptVenueId
-  /** Human-readable conference or publisher display name. */
+  /** Human-readable conference, journal, or document venue display name. */
   readonly displayName: string
-  /** Bundled Agent Skill name registered on `ctx.skills`. */
-  readonly skillName: `venue-${ManuscriptVenueId}`
+  /** Agent Skill name associated with this venue (defaults to `venue-<id>`). */
+  readonly skillName: string
   /** Maximum main-body page count enforced by `latex-compile-log` unless overridden. */
   readonly maxMainPages: number
   /** Single- or two-column page layout. */
@@ -38,8 +43,19 @@ export interface VenueTemplateSpec {
   readonly notes: string
 }
 
-/** Bundled Agent Skill names corresponding to the seven supported venues. */
-export const VENUE_SKILL_NAMES: readonly `venue-${ManuscriptVenueId}`[] = [
+/** Input accepted when registering a custom venue template; `skillName` defaults to `venue-<id>`. */
+export type VenueTemplateInput = Omit<VenueTemplateSpec, 'skillName'> & {
+  /** Optional Agent Skill name; defaults to `venue-<id>`. */
+  readonly skillName?: string | undefined
+}
+
+/** Snapshot record exposing the seven built-in venues plus any dynamically registered custom venues. */
+export type VenueTemplateRegistryView = Readonly<
+  Record<BuiltinManuscriptVenueId, VenueTemplateSpec> & Partial<Record<string, VenueTemplateSpec>>
+>
+
+/** Bundled Agent Skill names corresponding to the seven built-in venues. */
+export const VENUE_SKILL_NAMES: readonly `venue-${BuiltinManuscriptVenueId}`[] = [
   'venue-neurips',
   'venue-icml',
   'venue-iclr',
@@ -49,8 +65,8 @@ export const VENUE_SKILL_NAMES: readonly `venue-${ManuscriptVenueId}`[] = [
   'venue-acm',
 ]
 
-/** Typed venue specifications indexed by {@link ManuscriptVenueId}. */
-export const VENUE_TEMPLATES: Readonly<Record<ManuscriptVenueId, VenueTemplateSpec>> = {
+/** Typed venue specifications for the seven built-in venues indexed by {@link BuiltinManuscriptVenueId}. */
+export const VENUE_TEMPLATES: Readonly<Record<BuiltinManuscriptVenueId, VenueTemplateSpec>> = {
   neurips: {
     id: 'neurips',
     displayName: 'NeurIPS',
@@ -145,17 +161,108 @@ export const VENUE_TEMPLATES: Readonly<Record<ManuscriptVenueId, VenueTemplateSp
 }
 
 /**
- * Look up one venue template specification by id.
- * @param venueId - venue identifier (`neurips`, `icml`, `iclr`, `acl`, `cvpr`, `ieee`, or `acm`).
+ * Validate and normalize a venue template specification before adding it to a venue registry.
+ * @param input - candidate venue template specification (`skillName` defaults to `venue-<id>`).
+ * @param errorCode - error code raised on validation failure; defaults to `RESEARCH_LOOP_INPUT_INVALID`.
+ * @returns validated immutable {@link VenueTemplateSpec}.
+ * @throws ResearchLoopError when any identifier, page limit, layout mode, or required field is invalid.
+ */
+export function validateVenueTemplate(
+  input: VenueTemplateInput,
+  errorCode: ResearchLoopErrorCode = 'RESEARCH_LOOP_INPUT_INVALID',
+): VenueTemplateSpec {
+  const id = input.id.trim()
+  if (!isValidRegistryId(id)) {
+    throw new ResearchLoopError(
+      `venue id "${input.id}" must be a non-empty lowercase kebab-case identifier`,
+      errorCode,
+    )
+  }
+  const displayName = input.displayName.trim()
+  if (displayName.length === 0) {
+    throw new ResearchLoopError(`venue "${id}" requires a non-empty displayName`, errorCode)
+  }
+  const skillName = (input.skillName ?? `venue-${id}`).trim()
+  if (skillName.length === 0) {
+    throw new ResearchLoopError(`venue "${id}" requires a non-empty skillName`, errorCode)
+  }
+  if (!Number.isInteger(input.maxMainPages) || input.maxMainPages < 1) {
+    throw new ResearchLoopError(`venue "${id}" maxMainPages must be a positive integer`, errorCode)
+  }
+  const columnMode: string = input.columnMode
+  if (columnMode !== 'single' && columnMode !== 'double') {
+    throw new ResearchLoopError(`venue "${id}" columnMode must be "single" or "double"`, errorCode)
+  }
+  const documentClass = input.documentClass.trim()
+  if (documentClass.length === 0) {
+    throw new ResearchLoopError(`venue "${id}" requires a non-empty documentClass`, errorCode)
+  }
+  const requiredStyleFiles = input.requiredStyleFiles.map((file) => {
+    const trimmed = file.trim()
+    if (trimmed.length === 0) {
+      throw new ResearchLoopError(`venue "${id}" requiredStyleFiles entries must be non-empty`, errorCode)
+    }
+    return trimmed
+  })
+  const citationMacros = input.citationMacros.map((macro) => {
+    const trimmed = macro.trim()
+    if (trimmed.length === 0) {
+      throw new ResearchLoopError(`venue "${id}" citationMacros entries must be non-empty`, errorCode)
+    }
+    return trimmed
+  })
+  const bibliographyStyle = input.bibliographyStyle.trim()
+  if (bibliographyStyle.length === 0) {
+    throw new ResearchLoopError(`venue "${id}" requires a non-empty bibliographyStyle`, errorCode)
+  }
+  const notes = input.notes.trim()
+  if (notes.length === 0) {
+    throw new ResearchLoopError(`venue "${id}" requires non-empty notes`, errorCode)
+  }
+  return {
+    id,
+    displayName,
+    skillName,
+    maxMainPages: input.maxMainPages,
+    columnMode: input.columnMode,
+    documentClass,
+    requiredStyleFiles,
+    citationMacros,
+    bibliographyStyle,
+    anonymousSubmission: input.anonymousSubmission,
+    notes,
+  }
+}
+
+/**
+ * Look up one built-in venue template specification by id.
+ * @param venueId - built-in venue identifier (`neurips`, `icml`, `iclr`, `acl`, `cvpr`, `ieee`, or `acm`).
  * @returns the immutable venue template specification.
  */
-export function getVenueTemplate(venueId: ManuscriptVenueId): VenueTemplateSpec {
-  return VENUE_TEMPLATES[venueId]
+export function getVenueTemplate(venueId: BuiltinManuscriptVenueId): VenueTemplateSpec
+/**
+ * Look up one venue template specification by id from an optional custom registry map or the built-in templates.
+ * @param venueId - built-in or registered custom venue identifier.
+ * @param registry - optional open venue registry map checked before falling back to built-ins.
+ * @returns the matching venue template specification, or `undefined` when unregistered.
+ */
+export function getVenueTemplate(
+  venueId: ManuscriptVenueId,
+  registry?: ReadonlyMap<string, VenueTemplateSpec>,
+): VenueTemplateSpec | undefined
+export function getVenueTemplate(
+  venueId: ManuscriptVenueId,
+  registry?: ReadonlyMap<string, VenueTemplateSpec>,
+): VenueTemplateSpec | undefined {
+  if (registry !== undefined) return registry.get(venueId)
+  return Object.prototype.hasOwnProperty.call(VENUE_TEMPLATES, venueId)
+    ? VENUE_TEMPLATES[venueId as BuiltinManuscriptVenueId]
+    : undefined
 }
 
 /**
  * List all seven bundled venue template specifications in canonical order.
- * @returns every venue specification.
+ * @returns every built-in venue specification.
  */
 export function listVenueTemplates(): readonly VenueTemplateSpec[] {
   return MANUSCRIPT_VENUE_IDS.map(id => VENUE_TEMPLATES[id])
@@ -177,7 +284,7 @@ function resolveSkillsDir(): URL {
  * @param venueId - bundled venue identifier.
  * @returns `file:` URL pointing to `skills/venue-<venueId>/SKILL.md`.
  */
-export function bundledVenueSkillUrl(venueId: ManuscriptVenueId): URL {
+export function bundledVenueSkillUrl(venueId: BuiltinManuscriptVenueId): URL {
   return new URL(`venue-${venueId}/SKILL.md`, resolveSkillsDir())
 }
 

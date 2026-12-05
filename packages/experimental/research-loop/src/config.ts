@@ -8,11 +8,18 @@
 import z from '@moonweaveai/schemastery'
 import { ResearchLoopError } from './errors.ts'
 import {
-  MANUSCRIPT_REVIEWER_ROLES,
-  RELEASE_UPLOAD_TARGETS,
+  DEFAULT_RELEASE_UPLOAD_TARGETS,
+  isValidRegistryId,
+  type BuiltinManuscriptReviewerRole,
   type ManuscriptReviewerRole,
   type ReleaseUploadTarget,
 } from './ids.ts'
+import {
+  VENUE_TEMPLATES,
+  validateVenueTemplate,
+  type VenueTemplateInput,
+  type VenueTemplateSpec,
+} from './manuscript/venues.ts'
 
 /** Provider and model identifier assigned to one manuscript reviewer subagent. */
 export interface ReviewerModelRoute {
@@ -22,16 +29,35 @@ export interface ReviewerModelRoute {
   readonly model: string
 }
 
-/** Per-role model routing overrides for the four manuscript reviewer subagents; omitted roles use the default route. */
-export interface ReviewerRoutesConfig {
-  /** Model route for the `novelty-positioning` reviewer subagent. */
-  'novelty-positioning'?: ReviewerModelRoute | undefined
-  /** Model route for the `methodology-statistics` reviewer subagent. */
-  'methodology-statistics'?: ReviewerModelRoute | undefined
-  /** Model route for the `proofs-equations` reviewer subagent. */
-  'proofs-equations'?: ReviewerModelRoute | undefined
-  /** Model route for the `prose-clarity` reviewer subagent. */
-  'prose-clarity'?: ReviewerModelRoute | undefined
+/** Per-role model routing overrides for built-in and custom manuscript reviewer subagents; omitted roles use the default route. */
+export type ReviewerRoutesConfig = Partial<Record<BuiltinManuscriptReviewerRole, ReviewerModelRoute | undefined>> & {
+  [role: string]: ReviewerModelRoute | undefined
+}
+
+/** Mutable loader configuration entry for one custom venue template declared under `Config.venues`. */
+export interface VenueConfigEntry {
+  /** Stable lowercase kebab-case venue identifier. */
+  id: string
+  /** Human-readable conference, journal, or document venue display name. */
+  displayName: string
+  /** Optional Agent Skill name; defaults to `venue-<id>`. */
+  skillName?: string | undefined
+  /** Maximum main-body page count enforced by `latex-compile-log` unless overridden. */
+  maxMainPages: number
+  /** Single- or two-column page layout. */
+  columnMode: 'single' | 'double'
+  /** LaTeX `\documentclass` name. */
+  documentClass: string
+  /** Required `.sty` or `.cls` filenames checked in the `.log` transcript. */
+  requiredStyleFiles: string[]
+  /** Standard LaTeX citation commands used by the venue template. */
+  citationMacros: string[]
+  /** Default BibTeX style name. */
+  bibliographyStyle: string
+  /** Whether initial submissions require double-blind anonymization. */
+  anonymousSubmission: boolean
+  /** Concise venue-specific formatting and section notes. */
+  notes: string
 }
 
 /** Deployment configuration of `@moonweaveai/dsh-experimental-research-loop`. */
@@ -68,9 +94,15 @@ export interface Config {
   latexCompiler: string[]
   /** Cooperative timeout budget for one LaTeX compilation step, in milliseconds. */
   latexCompileTimeoutMs: number
+  /** Termination grace period after SIGTERM before force-killing a LaTeX compiler subprocess, in milliseconds. */
+  compilerGraceMs: number
+  /** Maximum stdout/stderr bytes collected per stream from a LaTeX compiler subprocess. */
+  compilerMaxOutputBytes: number
+  /** Optional custom venue template specifications registered alongside the seven built-in venues. */
+  venues: VenueConfigEntry[]
   /** Maximum manuscript polish rounds executed before stopping when thresholds do not pass. */
   polishMaxRounds: number
-  /** Minimum score in `[0, 1]` required from each of the four manuscript reviewer subagents to pass. */
+  /** Minimum score in `[0, 1]` required from each active manuscript reviewer subagent to pass. */
   minReviewScore: number
   /** Maximum overfull box size in points allowed by `latex-compile-log` during manuscript builds. */
   overfullBoundPt: number
@@ -80,7 +112,7 @@ export interface Config {
   reviewerSubagentProvider: string
   /** Cooperative timeout budget for one manuscript reviewer subagent call, in milliseconds. */
   reviewerTimeoutMs: number
-  /** Optional per-role model routes (`provider` + `model`) for the four manuscript reviewer subagents. */
+  /** Optional per-role model routes (`provider` + `model`) for built-in and custom manuscript reviewer subagents. */
   reviewerRoutes: ReviewerRoutesConfig
   /** Container image tag or digest providing the arXiv-compatible TeX Live environment. */
   arxivTexImage: string
@@ -115,6 +147,9 @@ export interface ResearchLoopSettings {
   readonly memoryToolNames: readonly string[]
   readonly latexCompiler: readonly [string, ...string[]]
   readonly latexCompileTimeoutMs: number
+  readonly compilerGraceMs: number
+  readonly compilerMaxOutputBytes: number
+  readonly venues: readonly VenueTemplateSpec[]
   readonly polishMaxRounds: number
   readonly minReviewScore: number
   readonly overfullBoundPt: number
@@ -147,6 +182,9 @@ export const KNOWN_CONFIG_KEYS: readonly string[] = [
   'memoryToolNames',
   'latexCompiler',
   'latexCompileTimeoutMs',
+  'compilerGraceMs',
+  'compilerMaxOutputBytes',
+  'venues',
   'polishMaxRounds',
   'minReviewScore',
   'overfullBoundPt',
@@ -169,20 +207,23 @@ const optionalReviewerRoute: z<ReviewerModelRoute | undefined> = z.union([
   z.const(undefined),
 ])
 
-const reviewerRoutesSchema: z<ReviewerRoutesConfig> = z.object({
-  'novelty-positioning': optionalReviewerRoute,
-  'methodology-statistics': optionalReviewerRoute,
-  'proofs-equations': optionalReviewerRoute,
-  'prose-clarity': optionalReviewerRoute,
-}).default({})
+const reviewerRoutesSchema: z<ReviewerRoutesConfig> = z.dict(optionalReviewerRoute).default({})
 
-const uploadTargetSchema: z<ReleaseUploadTarget> = z.union([
-  z.const('arxiv'),
-  z.const('github'),
-  z.const('huggingface'),
-  z.const('openreview'),
-  z.const('zenodo'),
-])
+const venueTemplateInputSchema: z<VenueConfigEntry> = z.object({
+  id: z.string().min(1),
+  displayName: z.string().min(1),
+  skillName: z.union([z.string().min(1), z.const(undefined)]),
+  maxMainPages: z.number().step(1).min(1),
+  columnMode: z.union([z.const('single'), z.const('double')]),
+  documentClass: z.string().min(1),
+  requiredStyleFiles: z.array(z.string().min(1)).default([]),
+  citationMacros: z.array(z.string().min(1)).default([]),
+  bibliographyStyle: z.string().min(1),
+  anonymousSubmission: z.boolean().default(false),
+  notes: z.string().min(1),
+})
+
+const uploadTargetSchema: z<ReleaseUploadTarget> = z.string().min(1)
 
 /** Validated loader configuration schema. */
 export const Config: z<ConfigInput, Config> = z.object({
@@ -229,6 +270,9 @@ export const Config: z<ConfigInput, Config> = z.object({
     '-halt-on-error',
   ]),
   latexCompileTimeoutMs: z.number().step(1).min(1).default(120_000),
+  compilerGraceMs: z.number().step(1).min(1).default(5000),
+  compilerMaxOutputBytes: z.number().step(1).min(1).default(262_144),
+  venues: z.array(venueTemplateInputSchema).default([]),
   polishMaxRounds: z.number().step(1).min(1).default(4),
   minReviewScore: z.number().min(0).max(1).default(0.8),
   overfullBoundPt: z.number().min(0).default(5),
@@ -258,13 +302,7 @@ export const Config: z<ConfigInput, Config> = z.object({
     '.git/**',
     '.DS_Store',
   ]),
-  allowedUploadTargets: z.array(uploadTargetSchema).default([
-    'arxiv',
-    'github',
-    'huggingface',
-    'openreview',
-    'zenodo',
-  ]),
+  allowedUploadTargets: z.array(uploadTargetSchema).default([...DEFAULT_RELEASE_UPLOAD_TARGETS]),
   packageTimeoutMs: z.number().step(1).min(1).default(300_000),
 })
 
@@ -305,15 +343,14 @@ function normalizeCommandTokens(field: string, values: readonly string[]): reado
 }
 
 function normalizeUploadTargets(values: readonly string[]): readonly ReleaseUploadTarget[] {
-  const allowed: ReadonlySet<string> = new Set(RELEASE_UPLOAD_TARGETS)
   const seen = new Set<ReleaseUploadTarget>()
   const result: ReleaseUploadTarget[] = []
   for (const raw of values) {
     const trimmed = raw.trim().toLowerCase()
-    if (!allowed.has(trimmed)) {
-      throw configInvalid(`allowedUploadTargets contains unsupported target "${raw}"`)
+    if (!isValidRegistryId(trimmed)) {
+      throw configInvalid(`allowedUploadTargets contains invalid target "${raw}" (must be lowercase kebab-case)`)
     }
-    const target = trimmed as ReleaseUploadTarget
+    const target: ReleaseUploadTarget = trimmed
     if (seen.has(target)) {
       throw configInvalid(`allowedUploadTargets contains duplicate target "${target}"`)
     }
@@ -321,6 +358,20 @@ function normalizeUploadTargets(values: readonly string[]): readonly ReleaseUplo
     result.push(target)
   }
   return result
+}
+
+function normalizeCustomVenues(values: readonly VenueTemplateInput[]): readonly VenueTemplateSpec[] {
+  const seen = new Set<string>(Object.keys(VENUE_TEMPLATES))
+  const resolved: VenueTemplateSpec[] = []
+  for (const raw of values) {
+    const validated = validateVenueTemplate(raw, 'RESEARCH_LOOP_CONFIG_INVALID')
+    if (seen.has(validated.id)) {
+      throw configInvalid(`venues contains duplicate or built-in venue id "${validated.id}"`)
+    }
+    seen.add(validated.id)
+    resolved.push(validated)
+  }
+  return resolved
 }
 
 function normalizeRelativeDir(field: string, raw: string): string {
@@ -341,15 +392,11 @@ function normalizeRelativeDir(field: string, raw: string): string {
 function normalizeReviewerRoutes(
   routes: ReviewerRoutesConfig,
 ): Readonly<Partial<Record<ManuscriptReviewerRole, ReviewerModelRoute>>> {
-  const allowedRoles: ReadonlySet<string> = new Set(MANUSCRIPT_REVIEWER_ROLES)
-  for (const key of Object.keys(routes)) {
-    if (!allowedRoles.has(key)) {
-      throw configInvalid(`unknown reviewerRoutes role "${key}"`)
-    }
-  }
   const resolved: Partial<Record<ManuscriptReviewerRole, ReviewerModelRoute>> = {}
-  for (const role of MANUSCRIPT_REVIEWER_ROLES) {
-    const route = routes[role]
+  for (const [role, route] of Object.entries(routes)) {
+    if (!isValidRegistryId(role)) {
+      throw configInvalid(`reviewerRoutes role "${role}" must be a non-empty lowercase kebab-case identifier`)
+    }
     if (route === undefined) continue
     for (const field of Object.keys(route)) {
       if (field !== 'provider' && field !== 'model') {
@@ -386,6 +433,8 @@ export function resolveResearchLoopSettings(config: Config): ResearchLoopSetting
   assertPositiveInt('checkpointTtlMinutes', config.checkpointTtlMinutes)
   assertPositiveInt('maxStatusNodes', config.maxStatusNodes)
   assertPositiveInt('latexCompileTimeoutMs', config.latexCompileTimeoutMs)
+  assertPositiveInt('compilerGraceMs', config.compilerGraceMs)
+  assertPositiveInt('compilerMaxOutputBytes', config.compilerMaxOutputBytes)
   assertPositiveInt('polishMaxRounds', config.polishMaxRounds)
   assertPositiveInt('reviewerTimeoutMs', config.reviewerTimeoutMs)
   assertPositiveInt('packageTimeoutMs', config.packageTimeoutMs)
@@ -410,6 +459,7 @@ export function resolveResearchLoopSettings(config: Config): ResearchLoopSetting
   const manuscriptGeneratedDir = normalizeRelativeDir('manuscriptGeneratedDir', config.manuscriptGeneratedDir)
   const latexCompiler = normalizeCommandTokens('latexCompiler', config.latexCompiler)
   const arxivCompilerCommand = normalizeCommandTokens('arxivCompilerCommand', config.arxivCompilerCommand)
+  const venues = normalizeCustomVenues(config.venues)
   const reviewerRoutes = normalizeReviewerRoutes(config.reviewerRoutes)
   const reproExcludedGlobs = normalizeUniqueStrings('reproExcludedGlobs', config.reproExcludedGlobs, false)
   for (const pattern of reproExcludedGlobs) {
@@ -447,6 +497,9 @@ export function resolveResearchLoopSettings(config: Config): ResearchLoopSetting
     memoryToolNames,
     latexCompiler,
     latexCompileTimeoutMs: config.latexCompileTimeoutMs,
+    compilerGraceMs: config.compilerGraceMs,
+    compilerMaxOutputBytes: config.compilerMaxOutputBytes,
+    venues,
     polishMaxRounds: config.polishMaxRounds,
     minReviewScore: config.minReviewScore,
     overfullBoundPt: config.overfullBoundPt,

@@ -50,6 +50,7 @@ export {
   type ResearchLoopSettings,
   type ReviewerModelRoute,
   type ReviewerRoutesConfig,
+  type VenueConfigEntry,
 } from './config.ts'
 export * from './schema.ts'
 export * from './cutoff.ts'

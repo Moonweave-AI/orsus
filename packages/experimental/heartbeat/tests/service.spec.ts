@@ -454,3 +454,77 @@ describe('recordNoop, ticks and retention', () => {
     expect(r.warn).toHaveBeenCalledWith(expect.stringContaining('not written'), expect.any(Error))
   })
 })
+
+describe('open agenda-class registry', () => {
+  it('registers, schedules, budgets, executes, persists, and unregisters a custom 6th agenda class cleanly', async () => {
+    const r = await rig({ service: { maxAgendaItems: 2 } })
+    const a = r.addResident('a', { heartbeat: {}, budget: { dailyCostLimitUsd: 10 } })
+
+    expect(r.service.agendaClasses()).toEqual(['check', 'prepare', 'maintain', 'learn', 'reflect'])
+
+    // Rejects malformed, empty, duplicate, and unregistered agenda classes loudly.
+    for (const bad of ['', '   ', 'Audit', 'bad class', '-leading', 'trailing-', 'check']) {
+      expect(() => r.service.registerAgendaClass(bad)).toThrow(HeartbeatError)
+    }
+    expect(() => r.service.registerAgenda('audit', { name: 'a', collect: async () => [] })).toThrow(HeartbeatError)
+    expect(() => r.service.registerAgenda('Bad Class!', { name: 'a', collect: async () => [] })).toThrow(HeartbeatError)
+
+    // Register a custom 6th class 'audit' and attach a provider.
+    const disposeClass = r.service.registerAgendaClass('audit')
+    expect(r.service.agendaClasses()).toEqual(['check', 'prepare', 'maintain', 'learn', 'reflect', 'audit'])
+    expect(() => r.service.registerAgendaClass('audit')).toThrow(HeartbeatError)
+
+    r.service.registerAgenda('check', { name: 'c', collect: async () => [item('urgent check')] })
+    r.service.registerAgenda('audit', {
+      name: 'auditor',
+      collect: async () => [item('audit ledger drift', 'audit-check'), item('audit second item', 'audit-check')],
+    })
+
+    // Priority ordering and maxAgendaItems budgeting apply to the custom class.
+    const collected = await r.service.agenda.collect(a, r.clock.now())
+    expect(collected.map(entry => entry.summary)).toEqual(['urgent check', 'audit ledger drift'])
+
+    // Execute a full tick through beat + turn completion and verify rendered context, SQLite persistence, and Session events.
+    const session = Session.create(SessionId('audit-session'))
+    r.setDecision(event => ({ decision: 'activated', sessionId: session.id, eventId: event.id, dutyId: heartbeatDutySpec.id, topicKey: TopicKey('heartbeat') }))
+    const ran = await beat(r, a)
+    expect(ran.ran).toBe(true)
+    const deliveredEvent = r.delivered.at(-1)
+    const block = deliveredEvent?.payload[0]
+    const text = block?.type === 'text' ? block.text : ''
+    expect(text).toContain('check:')
+    expect(text).toContain('audit:')
+    expect(text).toContain('audit ledger drift')
+    expect(text.indexOf('check:')).toBeLessThan(text.indexOf('audit:'))
+
+    runTurn(session, (event) => { r.service.observe(session, event) }, {
+      eventIds: [ran.event.id],
+      answer: 'Audit completed with 1 finding.',
+    })
+    await r.service.settled()
+
+    const latestTick = r.service.ticks(a)[0]
+    expect(latestTick).toMatchObject({
+      state: 'reported',
+      agenda: { check: 1, prepare: 0, maintain: 0, learn: 0, reflect: 0, audit: 1 },
+    })
+    const sessionTickEvent = session.ownEvents().find(entry => entry.type === 'heartbeat/tick')
+    expect(sessionTickEvent?.data).toMatchObject({
+      outcome: 'reported',
+      agenda: { check: 1, audit: 1 },
+    })
+
+    // Idle budget exhaustion still gates ticks carrying custom agenda classes.
+    await r.clock.advance(3_600_000)
+    r.ledgerRows.push(ledgerRow('heartbeat:a:budget', [{ at: r.clock.now().getTime(), tokens: 10, costUsd: 2 }]))
+    expect(await r.service.gate(a, r.clock.now())).toMatchObject({ run: false })
+
+    // Disposing the custom class removes it cleanly (idempotently) and stops scheduling its items.
+    disposeClass()
+    disposeClass()
+    expect(r.service.agendaClasses()).toEqual(['check', 'prepare', 'maintain', 'learn', 'reflect'])
+    const afterDispose = await r.service.agenda.collect(a, r.clock.now())
+    expect(afterDispose.map(entry => entry.summary)).toEqual(['urgent check'])
+    expect(() => r.service.registerAgenda('audit', { name: 'late', collect: async () => [] })).toThrow(HeartbeatError)
+  })
+})

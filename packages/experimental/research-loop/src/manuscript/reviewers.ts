@@ -11,8 +11,14 @@ import type { SubagentActivation, SubagentActivationSpec } from '@moonweaveai/ds
 import type { ObjectJsonSchema } from '@moonweaveai/dsh-tools'
 import { z } from 'zod'
 import type { ReviewerModelRoute } from '../config.ts'
-import { ResearchLoopError } from '../errors.ts'
-import { MANUSCRIPT_REVIEWER_ROLES, type ManuscriptReviewerRole, type VisualDefectKind } from '../ids.ts'
+import { ResearchLoopError, type ResearchLoopErrorCode } from '../errors.ts'
+import {
+  MANUSCRIPT_REVIEWER_ROLES,
+  isValidRegistryId,
+  type BuiltinManuscriptReviewerRole,
+  type ManuscriptReviewerRole,
+  type VisualDefectKind,
+} from '../ids.ts'
 import type { VenueTemplateSpec } from './venues.ts'
 
 /** Severity level of one finding reported by a manuscript reviewer subagent. */
@@ -58,8 +64,10 @@ export interface ManuscriptReviewResult {
 
 /** Input passed to one manuscript reviewer subagent invocation. */
 export interface ManuscriptReviewerRequest {
-  /** Reviewer specialization. */
+  /** Reviewer specialization (built-in or registered custom role). */
   readonly role: ManuscriptReviewerRole
+  /** Rubric specification for `role`; populated automatically for both built-in and custom registered roles. */
+  readonly roleSpec?: ReviewerRoleSpec | undefined
   /** One-based polish round number. */
   readonly round: number
   /** Manuscript title. */
@@ -102,9 +110,9 @@ export interface ManuscriptSubagentStarter {
   startActivation(spec: SubagentActivationSpec): Promise<SubagentActivation>
 }
 
-/** Rubric definition for one of the four manuscript reviewer subagent roles. */
+/** Rubric definition for one manuscript reviewer subagent role (built-in or custom). */
 export interface ReviewerRoleSpec {
-  /** Stable role identifier. */
+  /** Stable lowercase kebab-case role identifier. */
   readonly role: ManuscriptReviewerRole
   /** Human-readable reviewer title. */
   readonly title: string
@@ -114,8 +122,8 @@ export interface ReviewerRoleSpec {
   readonly criteria: readonly string[]
 }
 
-/** Static rubric specifications for all four manuscript reviewer roles. */
-export const REVIEWER_ROLE_SPECS: Readonly<Record<ManuscriptReviewerRole, ReviewerRoleSpec>> = {
+/** Static rubric specifications for the four built-in manuscript reviewer roles. */
+export const REVIEWER_ROLE_SPECS: Readonly<Record<BuiltinManuscriptReviewerRole, ReviewerRoleSpec>> = {
   'novelty-positioning': {
     role: 'novelty-positioning',
     title: 'Novelty and Positioning Reviewer',
@@ -204,12 +212,65 @@ export const manuscriptReviewerOutputSchema: z.ZodType<{
 })
 
 /**
- * Build the complete prompt delivered to one manuscript reviewer subagent.
- * @param request - reviewer role, polish round, manuscript text, venue spec, and upstream findings.
- * @returns structured instruction prompt.
+ * Validate and normalize a manuscript reviewer role specification before adding it to a registry.
+ * @param input - candidate reviewer role rubric specification.
+ * @param errorCode - error code raised on validation failure; defaults to `RESEARCH_LOOP_INPUT_INVALID`.
+ * @returns validated immutable {@link ReviewerRoleSpec}.
+ * @throws ResearchLoopError when the role id, title, mandate, or criteria list is malformed.
  */
-export function buildReviewerPrompt(request: ManuscriptReviewerRequest): string {
-  const spec = REVIEWER_ROLE_SPECS[request.role]
+export function validateReviewerRoleSpec(
+  input: ReviewerRoleSpec,
+  errorCode: ResearchLoopErrorCode = 'RESEARCH_LOOP_INPUT_INVALID',
+): ReviewerRoleSpec {
+  const role = input.role.trim()
+  if (!isValidRegistryId(role)) {
+    throw new ResearchLoopError(
+      `reviewer role "${input.role}" must be a non-empty lowercase kebab-case identifier`,
+      errorCode,
+    )
+  }
+  const title = input.title.trim()
+  if (title.length === 0) {
+    throw new ResearchLoopError(`reviewer role "${role}" requires a non-empty title`, errorCode)
+  }
+  const mandate = input.mandate.trim()
+  if (mandate.length === 0) {
+    throw new ResearchLoopError(`reviewer role "${role}" requires a non-empty mandate`, errorCode)
+  }
+  if (input.criteria.length === 0) {
+    throw new ResearchLoopError(`reviewer role "${role}" requires at least one criterion`, errorCode)
+  }
+  const criteria = input.criteria.map((line) => {
+    const trimmed = line.trim()
+    if (trimmed.length === 0) {
+      throw new ResearchLoopError(`reviewer role "${role}" criteria entries must be non-empty`, errorCode)
+    }
+    return trimmed
+  })
+  return { role, title, mandate, criteria }
+}
+
+function resolveBuiltinReviewerRoleSpec(role: ManuscriptReviewerRole): ReviewerRoleSpec | undefined {
+  return Object.prototype.hasOwnProperty.call(REVIEWER_ROLE_SPECS, role)
+    ? REVIEWER_ROLE_SPECS[role as BuiltinManuscriptReviewerRole]
+    : undefined
+}
+
+/**
+ * Build the complete prompt delivered to one manuscript reviewer subagent.
+ * @param request - reviewer role, optional custom role spec, polish round, manuscript text, venue spec, and upstream findings.
+ * @param roleSpec - optional explicit rubric overriding `request.roleSpec` or built-in {@link REVIEWER_ROLE_SPECS}.
+ * @returns structured instruction prompt.
+ * @throws ResearchLoopError `RESEARCH_LOOP_INPUT_INVALID` when no rubric spec exists for `request.role`.
+ */
+export function buildReviewerPrompt(request: ManuscriptReviewerRequest, roleSpec?: ReviewerRoleSpec): string {
+  const spec = roleSpec ?? request.roleSpec ?? resolveBuiltinReviewerRoleSpec(request.role)
+  if (spec === undefined) {
+    throw new ResearchLoopError(
+      `reviewer role "${request.role}" is not registered; register it with registerReviewerRole() or pass roleSpec`,
+      'RESEARCH_LOOP_INPUT_INVALID',
+    )
+  }
   const venueLine = request.venue === undefined
     ? 'Target venue: unspecified'
     : `Target venue: ${request.venue.displayName} (${request.venue.columnMode}-column, max ${request.venue.maxMainPages} main pages, style ${request.venue.requiredStyleFiles.join(', ')})`
@@ -317,11 +378,11 @@ export function createSubagentReviewerPort(
 }
 
 /**
- * Execute all four independent manuscript reviewer subagents concurrently, assigning each role its
- * configured model route from `reviewerRoutes`.
+ * Execute the selected independent manuscript reviewer subagents concurrently, assigning each role its
+ * rubric specification and configured model route from `reviewerRoutes`.
  * @param port - reviewer execution port (`ctx.subagents` adapter or injected double).
- * @param params - shared round context and per-role model routes.
- * @returns four validated review results in {@link MANUSCRIPT_REVIEWER_ROLES} order.
+ * @param params - shared round context, optional active role list, optional rubric registry, and per-role model routes.
+ * @returns validated review results in the active `roles` order (defaulting to {@link MANUSCRIPT_REVIEWER_ROLES}).
  */
 export async function runAllManuscriptReviewers(
   port: ManuscriptReviewerPort,
@@ -334,15 +395,20 @@ export async function runAllManuscriptReviewers(
     readonly claimFindings: readonly Finding[]
     readonly visualFindings: readonly VisualPageFinding[]
     readonly reviewerRoutes: Readonly<Partial<Record<ManuscriptReviewerRole, ReviewerModelRoute>>>
+    readonly roles?: readonly ManuscriptReviewerRole[] | undefined
+    readonly roleSpecs?: ReadonlyMap<string, ReviewerRoleSpec> | undefined
     readonly parent?: Agent | undefined
     readonly signal: AbortSignal
   },
 ): Promise<readonly ManuscriptReviewResult[]> {
+  const activeRoles = params.roles ?? MANUSCRIPT_REVIEWER_ROLES
   return await Promise.all(
-    MANUSCRIPT_REVIEWER_ROLES.map(async (role) => {
+    activeRoles.map(async (role) => {
+      const roleSpec = params.roleSpecs?.get(role) ?? resolveBuiltinReviewerRoleSpec(role)
       const route = params.reviewerRoutes[role]
       const raw = await port.review({
         role,
+        ...roleSpec === undefined ? {} : { roleSpec },
         round: params.round,
         manuscriptTitle: params.manuscriptTitle,
         venue: params.venue,
