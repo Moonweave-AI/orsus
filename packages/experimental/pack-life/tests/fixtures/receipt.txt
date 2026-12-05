@@ -1,0 +1,8 @@
+From: Streamflix Billing <billing@streamflix.example>
+Subject: Your receipt from Streamflix
+Date: 2026-12-02
+
+Receipt number: R-20261202-01
+Plan: Premium, billed monthly
+Amount paid: $12.99
+Thank you for your payment.

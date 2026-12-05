@@ -1,0 +1,82 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/pack-life/README.md
+/:
+  en: b020fb037d3bed55
+  zh: bc9b47c770bcc5cb
+/moonweaveai-dsh-experimental-pack-life:
+  en: c6396257e99ffbff
+  zh: f11c5668a2473f9f
+/moonweaveai-dsh-experimental-pack-life/summary:
+  en: fde0bc795a089a1d
+  zh: 313ba29466eda0f7
+/moonweaveai-dsh-experimental-pack-life/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/moonweaveai-dsh-experimental-pack-life/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-pack-life/use-this-package/when-to-choose-it:
+  en: 16350a10613f0345
+  zh: 3f14e14c46d1b985
+/moonweaveai-dsh-experimental-pack-life/use-this-package/capability-table:
+  en: a51921ac90dd3000
+  zh: 44659f944531bb54
+/moonweaveai-dsh-experimental-pack-life/use-this-package/configuration:
+  en: 1b3eed072d2c6718
+  zh: c2706f91ed3cdba6
+/moonweaveai-dsh-experimental-pack-life/use-this-package/latest-evaluation-results:
+  en: b408e679a95490e5
+  zh: b768ac1f5df2a27e
+/moonweaveai-dsh-experimental-pack-life/understand-the-implementation:
+  en: d6671366583c08af
+  zh: f5a35c05612a71f6
+/moonweaveai-dsh-experimental-pack-life/further-exploration:
+  en: b91ad539a1fd3201
+  zh: 29aff930319ede19
+/moonweaveai-dsh-experimental-pack-life/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-pack-life/model-experience/ledger-tool-schemas:
+  en: f09a53bd8da9ef78
+  zh: 92d93a200fdff9be
+/moonweaveai-dsh-experimental-pack-life/model-experience/ledger-tool-schemas/what-the-model-sees:
+  en: 9d2bdca73fd57411
+  zh: eacdebdd85aacdf9
+/moonweaveai-dsh-experimental-pack-life/model-experience/ledger-tool-schemas/token-effect:
+  en: 5c23bcb7c0564e8e
+  zh: 9c5ce82b468881b6
+/moonweaveai-dsh-experimental-pack-life/model-experience/ledger-tool-schemas/kv-cache-effect:
+  en: 248311ddb962c653
+  zh: cf3c6562bd274903
+/moonweaveai-dsh-experimental-pack-life/model-experience/checkout-handoff-schema:
+  en: 5a04b23d09fa08af
+  zh: 0573e0443506feda
+/moonweaveai-dsh-experimental-pack-life/model-experience/checkout-handoff-schema/what-the-model-sees:
+  en: 066d0811255ea86c
+  zh: fec98c56dc798f42
+/moonweaveai-dsh-experimental-pack-life/model-experience/checkout-handoff-schema/token-effect:
+  en: 80c2ee8a97715b8c
+  zh: a23bb629909c7b79
+/moonweaveai-dsh-experimental-pack-life/model-experience/checkout-handoff-schema/kv-cache-effect:
+  en: b2089c6ca52dde9a
+  zh: 1a4e14773ad430ce
+/moonweaveai-dsh-experimental-pack-life/model-experience/commerce-staging-skill:
+  en: a82e37f8ee078ad9
+  zh: a7f8eeb879c565e5
+/moonweaveai-dsh-experimental-pack-life/model-experience/commerce-staging-skill/what-the-model-sees:
+  en: c9565e7b61a96487
+  zh: 9838b50109caf44d
+/moonweaveai-dsh-experimental-pack-life/model-experience/commerce-staging-skill/token-effect:
+  en: b250d4d2f8cf9f54
+  zh: fb8c6755b640c34c
+/moonweaveai-dsh-experimental-pack-life/model-experience/commerce-staging-skill/kv-cache-effect:
+  en: 6863fcb6b8f64710
+  zh: a75661b5761b860e
+/moonweaveai-dsh-experimental-pack-life/known-limitations-and-deferred-work:
+  en: b0ae7594f2a00d43
+  zh: ec8d796799292d2c
+/moonweaveai-dsh-experimental-pack-life/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 975625e42085937f

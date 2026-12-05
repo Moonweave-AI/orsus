@@ -1300,6 +1300,51 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'billsLedger',
+    summary: 'Public service interface provided at `ctx.billsLedger`.',
+    description: 'Public service interface provided at `ctx.billsLedger`.',
+    methods: [
+      {
+        signature: 'importText(text: string, format: ImportFormat, actor: WorkspaceActor, currency?: string): Promise<LedgerImportResult>',
+        description: 'Parse text and add the new entries to the ledger.',
+        parameters: [{ name: 'text', description: 'CSV, statement text, receipt, or invoice text.' }, { name: 'format', description: 'format name, or `auto`.' }, { name: 'actor', description: 'writer; its Space holds the ledger.' }, { name: 'currency', description: 'currency of a document that names none; defaults to the configured currency.' }],
+        returns: 'the counts of the import.',
+        throws: ['PackLifeError `LEDGER_INVALID_INPUT` for empty or oversized text, `LEDGER_UNSUPPORTED_FORMAT` when `auto` finds no format, and `LEDGER_STORE_FAILED` when the Space does not apply the write.'],
+      },
+      {
+        signature: 'importDocument( document: { readonly mediaType: string; readonly data: Uint8Array }, format: ImportFormat, actor: WorkspaceActor, signal: AbortSignal, ): Promise<LedgerImportResult>',
+        description: 'Extract the text of a document with a registered port, then import it.',
+        parameters: [{ name: 'document', description: 'the document bytes and media type.' }, { name: 'format', description: 'format name, or `auto`.' }, { name: 'actor', description: 'writer.' }, { name: 'signal', description: 'cancels the extraction.' }],
+        returns: 'the counts of the import.',
+        throws: ['PackLifeError `LEDGER_NO_DOCUMENT_PARSER` when no port serves the media type, plus the errors of `importText`.'],
+      },
+      {
+        signature: 'registerDocumentText(port: DocumentTextPort): () => void',
+        description: 'Add a document text extractor.',
+        parameters: [{ name: 'port', description: 'the extractor.' }],
+        returns: 'a disposer that removes it.',
+      },
+      {
+        signature: 'findings(actor: WorkspaceActor, today: string): Promise<readonly LedgerFinding[]>',
+        description: 'List what the checks find today, minus what was already handled.',
+        parameters: [{ name: 'actor', description: 'reader.' }, { name: 'today', description: 'the local calendar day, `YYYY-MM-DD`.' }],
+        returns: 'the open findings, at most `maxAgendaItems`.',
+      },
+      {
+        signature: 'acknowledge(actor: WorkspaceActor, ref: LedgerEntryId, key: string): Promise<boolean>',
+        description: 'Mark a finding handled so later ticks stop reporting it.',
+        parameters: [{ name: 'actor', description: 'writer.' }, { name: 'ref', description: 'entry the finding is about.' }, { name: 'key', description: 'the finding\'s key.' }],
+        returns: 'false when the ledger holds no such entry.',
+      },
+      {
+        signature: 'agenda( actorOf: (resident: ResidentId) => WorkspaceActor | undefined, todayOf: (resident: ResidentId, now: Date) => string, ): AgendaProvider',
+        description: 'Build the heartbeat `check` agenda provider over the ledger.',
+        parameters: [{ name: 'actorOf', description: 'the Space actor of a resident, or `undefined` when it has none.' }, { name: 'todayOf', description: 'the resident\'s local calendar day.' }],
+        returns: 'the provider for `ctx.heartbeat.registerAgenda(\'check\', provider)`.',
+      },
+    ],
+  },
+  {
     key: 'browserEnvironment',
     summary: 'Service Definition of `ctx.browserEnvironment`.',
     description: 'Service Definition of `ctx.browserEnvironment`.',
@@ -1927,6 +1972,42 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Parse and execute a known command without sending it to the model.\n\nA resolved command\'s lifecycle is logged: `command/run` is appended before the handler is invoked and `command/done` after settlement (a thrown or aborted handler settles as `kind: \'error\'`). Both are direct log-only appends — no turn wraps them, and persistence drains them at ordinary checkpoints. Admission misses (syntax or unknown name) log nothing — they never entered a handler. A `command/run` append failure fails the execution loud; a `command/done` append failure on the handler-failure path is contained so the handler\'s own error stays the reported failure.\n\nAttachment admission is enforced here, not in the composer: attachments sent to a command that does not declare `input.attachments`, an absent attachment store, and an exceeded image limit each settle as an error result before the handler runs. Validation rejection starts no attachment writes; a storage failure can leave only unreachable content-addressed objects for deferred collection.',
         parameters: [{ name: 'agent', description: 'exact receiving agent.' }, { name: 'line', description: 'complete slash-command line.' }, { name: 'submittedAttachments', description: 'encoded images and staged file receipts accompanying the line, in submission order; empty for a plain invocation.' }, { name: 'signal', description: 'cancellation signal owned by the UI request.' }],
         returns: 'the settled execution (result + lifecycle pairing id), or `undefined` when syntax or name does not resolve.',
+      },
+    ],
+  },
+  {
+    key: 'commerceGuard',
+    summary: 'Public service interface provided at `ctx.commerceGuard`.',
+    description: 'Public service interface provided at `ctx.commerceGuard`.',
+    methods: [
+      {
+        signature: 'registerProbe(probe: ControlProbe): () => void',
+        description: 'Add a probe that reads the clicked control from the live page.',
+        parameters: [{ name: 'probe', description: 'the probe; a probe that throws makes the click fail closed.' }],
+        returns: 'a disposer that removes it.',
+      },
+      {
+        signature: 'classifyCall(toolName: string, input: unknown): ControlClass | undefined',
+        description: 'Classify a call from its arguments alone, as the autonomy classifier does.',
+        parameters: [{ name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }],
+        returns: 'the class of the clicked control, or `undefined` when the tool is not a click tool.',
+      },
+      {
+        signature: 'flagMerchant(agent: Agent, host: string): void',
+        description: 'Mark a merchant as buying with one click on a stored method; the agent then stays on the cart side of it.',
+        parameters: [{ name: 'agent', description: 'the agent that found it.' }, { name: 'host', description: 'merchant host name.' }],
+      },
+      {
+        signature: 'isFlagged(agent: Agent, host: string): boolean',
+        description: 'Whether a merchant is flagged for an agent, by the configuration or by an earlier call.',
+        parameters: [{ name: 'agent', description: 'the agent.' }, { name: 'host', description: 'merchant host name.' }],
+        returns: 'true when only the cart side of the merchant is allowed.',
+      },
+      {
+        signature: 'decide(exec: ToolExecution): Promise<PreToolDecision | undefined>',
+        description: 'The tool pipeline decision for one call; registered on `tools/pre-execute` by the plugin.',
+        parameters: [{ name: 'exec', description: 'the pending call.' }],
+        returns: 'a denial for a refused click, otherwise `undefined`.',
       },
     ],
   },
@@ -14772,6 +14853,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CheckInOptions {\n    readonly note?: string;\n    readonly authorize?: ObjectiveWriteCheck;\n}',
   },
   {
+    name: 'CheckKind',
+    declaration: 'export type CheckKind = (typeof CHECK_KINDS)[number];',
+  },
+  {
     name: 'CheckReportRecord',
     declaration: 'export type CheckReportRecord = z.infer<typeof checkReportRecord>;',
   },
@@ -15122,6 +15207,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ContinuationQuery',
     declaration: 'export interface ContinuationQuery {\n    readonly sessionId: SessionId;\n    readonly toolName: string;\n    readonly argumentsHash: string;\n}',
+  },
+  {
+    name: 'ControlClass',
+    declaration: 'export type ControlClass = (typeof CONTROL_CLASSES)[number];',
+  },
+  {
+    name: 'ControlFacts',
+    declaration: 'export interface ControlFacts {\n    readonly label: string;\n    readonly pageUrl?: string | undefined;\n    readonly formAction?: string | undefined;\n}',
+  },
+  {
+    name: 'ControlProbe',
+    declaration: 'export type ControlProbe = (call: ControlProbeCall) => ControlFacts | undefined | Promise<ControlFacts | undefined>;',
+  },
+  {
+    name: 'ControlProbeCall',
+    declaration: 'export interface ControlProbeCall {\n    readonly agent: Agent;\n    readonly toolName: string;\n    readonly arguments: unknown;\n    readonly signal: AbortSignal;\n}',
   },
   {
     name: 'ConvertToTaskResult',
@@ -15654,6 +15755,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DnsForwarderEndpointInfo',
     declaration: 'export interface DnsForwarderEndpointInfo {\n    readonly socketPath: string;\n}',
+  },
+  {
+    name: 'DocumentTextPort',
+    declaration: 'export interface DocumentTextPort {\n    readonly mediaTypes: readonly string[];\n    extractText(document: {\n        readonly mediaType: string;\n        readonly data: Uint8Array;\n    }, signal: AbortSignal): Promise<string>;\n}',
   },
   {
     name: 'Domain',
@@ -16788,6 +16893,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ImapTransport {\n    status(mailbox: string, signal: AbortSignal): Promise<ImapStatus>;\n    fetchSince(mailbox: string, uidValidity: string, afterUid: number, limit: number, signal: AbortSignal): Promise<ImapFetch>;\n    fetchRecent(mailbox: string, limit: number, signal: AbortSignal): Promise<readonly ImapMessage[]>;\n    idle(mailbox: string, onChange: () => void, signal: AbortSignal): Promise<void>;\n    search(mailbox: string, query: string, limit: number, signal: AbortSignal): Promise<readonly ImapMessage[]>;\n    read(mailbox: string, uid: number, signal: AbortSignal): Promise<ImapMessage>;\n    appendDraft(mailbox: string, draft: MailDraftInput, signal: AbortSignal): Promise<number>;\n    remove(mailbox: string, uid: number, signal: AbortSignal): Promise<void>;\n    close(): Promise<void>;\n}',
   },
   {
+    name: 'ImportFormat',
+    declaration: 'export type ImportFormat = (typeof IMPORT_FORMATS)[number];',
+  },
+  {
     name: 'ImprovementPlan',
     declaration: 'export interface ImprovementPlan {\n    readonly targets: readonly string[];\n    readonly startedAt: number;\n    readonly dueAt?: number | undefined;\n}',
   },
@@ -17290,6 +17399,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'LeaveGroupResult',
     declaration: 'export interface LeaveGroupResult extends RemoveMemberResult {\n}',
+  },
+  {
+    name: 'LedgerEntryId',
+    declaration: 'export type LedgerEntryId = Branded<\'LedgerEntryId\'>;',
+  },
+  {
+    name: 'LedgerFinding',
+    declaration: 'export interface LedgerFinding {\n    readonly check: CheckKind;\n    readonly key: string;\n    readonly ref: LedgerEntryId;\n    readonly summary: string;\n    readonly dueAt: string;\n}',
+  },
+  {
+    name: 'LedgerImportResult',
+    declaration: 'export interface LedgerImportResult {\n    readonly format: Exclude<ImportFormat, \'auto\'>;\n    readonly imported: number;\n    readonly duplicates: number;\n    readonly skipped: number;\n    readonly problems: readonly string[];\n}',
   },
   {
     name: 'LegacyVerificationMapping',

@@ -40,6 +40,9 @@ import { ApprovalLedger, createFindTool, createRequestTool, type CapabilityCatal
 import * as ToolEnvironment from '@moonweaveai/dsh-experimental-tool-environment'
 import type { EnvironmentBindings, EnvironmentService } from '@moonweaveai/dsh-experimental-environment'
 import * as ToolAgentBus from '@moonweaveai/dsh-experimental-tool-agent-bus'
+import * as PackLife from '@moonweaveai/dsh-experimental-pack-life'
+import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import type { WorkspaceDomainService } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { AgentBusService } from '@moonweaveai/dsh-experimental-agent-bus'
 import type { ResidentCharterService } from '@moonweaveai/dsh-experimental-resident'
 import { AttachmentStore } from '@moonweaveai/dsh-attachment'
@@ -851,6 +854,26 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolAgentBus)
     },
     note: 'Explicit experimental composition. Sends an envelope for the calling resident, reads one thread the resident is on, and lists that resident’s threads. The model does not supply hop or causedBy.',
+  },
+  {
+    pkg: '@moonweaveai/dsh-experimental-pack-life',
+    dir: 'pack-life',
+    source: {
+      ledger_import: 'packages/experimental/pack-life/src/ledger/tools.ts',
+      ledger_review: 'packages/experimental/pack-life/src/ledger/tools.ts',
+      commerce_checkout: 'packages/experimental/pack-life/src/commerce/checkout.ts',
+    },
+    requires: ['ctx.tools', 'ctx.residents', 'ctx.workspaceDomain', 'a calling Agent whose Session a resident or Space owner holds'],
+    writes: ['tool/call', 'tool/result', 'Bills and Subscriptions database rows', 'approval/request'],
+    async mount(ctx) {
+      const unavailable = (): never => { throw new Error('gen-tool-catalog: Space operations are unavailable during schema harvest') }
+      const residents: Pick<ResidentService, 'get'> = { get: () => undefined }
+      const workspace: Pick<WorkspaceDomainService, 'act' | 'query' | 'get'> = { act: unavailable, query: unavailable, get: unavailable }
+      ctx.provide('residents', residents as ResidentService)
+      ctx.provide('workspaceDomain', workspace as WorkspaceDomainService)
+      await ctx.plugin(PackLife, PackLife.Config({}))
+    },
+    note: 'Explicit experimental composition. The ledger tools write the Bills and Subscriptions database of the resident’s Space. `commerce_checkout` asks the owner for approval and moves no money; the commerce guard on the tool pipeline refuses a click on a control that completes a purchase or a binding confirmation as `purchase-confirm`.',
   },
   {
     pkg: '@moonweaveai/dsh-tool-recall',

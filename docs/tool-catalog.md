@@ -53,6 +53,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@moonweaveai/dsh-experimental-capability-catalog` | `capability_find`, `capability_request` | `ctx.tools`, `ctx.capabilities`, `ctx.capabilityInstalls`, `ctx.approval and an approval answerer, or a resident human inbox`, `ctx.pluginManager and ctx.agentPresets for plugin installs` | `tool/call`, `approval/asked`, `approval/decided`, `capability/installed`, `plugin profile`, `tool/result` | - | Explicit experimental composition. `capability_find` ranks catalog entries and changes nothing. `capability_request` is a `capability-install` call that always asks for approval with the exact install diff (kind, version, publisher, agent, preset, environment, scope, permissions, network domains, credentials, content pin); a resident's request waits in its human inbox. On approval the package is installed into the requesting agent's own composition and its tools appear at the next step; a denial or failed install leaves the tool set unchanged. The `deployment` scope needs the owner's `install.allowDeploymentScope` setting. |
 | `@moonweaveai/dsh-experimental-tool-environment` | `environment` | `ctx.tools`, `ctx.environments`, `ctx.environmentBindings`, `a calling Agent bound to an environment`, `ctx.approval for restore and request_change`, `ctx.egress for widen_network`, `ctx.mcpPlacement for forward_port` | `tool/call`, `environment snapshots`, `environment/changed`, `egress policy`, `tool/result` | - | Explicit experimental composition. `status` and `snapshot` run under ordinary permissions; `restore` and `request_change` are `environment-widen` calls that always ask for approval with an environment change diff before they run. Network widening applies at the next request; restore, GPU and image changes run between leases when the next turn starts. `forward_port` opens a Host loopback listener that relays to a port inside the environment and needs a placement provider. |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | Explicit experimental composition. Sends an envelope for the calling resident, reads one thread the resident is on, and lists that resident’s threads. The model does not supply hop or causedBy. |
+| `@moonweaveai/dsh-experimental-pack-life` | `commerce_checkout`, `ledger_import`, `ledger_review` | `ctx.tools`, `ctx.residents`, `ctx.workspaceDomain`, `a calling Agent whose Session a resident or Space owner holds` | `tool/call`, `tool/result`, `Bills and Subscriptions database rows`, `approval/request` | - | Explicit experimental composition. The ledger tools write the Bills and Subscriptions database of the resident’s Space. `commerce_checkout` asks the owner for approval and moves no money; the commerce guard on the tool pipeline refuses a click on a control that completes a purchase or a binding confirmation as `purchase-confirm`. |
 | `@moonweaveai/dsh-tool-recall` | `history_recall` | `ctx.tools`, `ctx.sessionQuery`, `a calling Agent (exec.agent selects the Session log)` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-experimental-render` | `look`, `render` | `ctx.tools`, `ctx.attachments`, `an environment world (`world: realm`, or a provider registered with ctx.render.registerWorld)`, `for `look` URL targets, ctx.browserEnvironment; for `look` window targets, a computer-use provider with the `cua` tool` | `tool/call`, `workspace files under the render output directory`, `attachments for each rendered or viewed image`, `tool/result` | - | Explicit experimental composition. Renders and file, PDF and render-result looks run in the Session’s environment only; without a bound environment the call fails with RENDER_ENVIRONMENT_UNAVAILABLE. A `look` URL or window target whose service is not mounted fails with LOOK_SERVICE_UNAVAILABLE. |
 | `@moonweaveai/dsh-experimental-evidence` | `evidence_add`, `evidence_link`, `evidence_query`, `evidence_verify` | `ctx.tools`, `ctx.evidence`, `ctx.fs and ctx.workingDirectory for file re-fetch`, `ctx.web for URL re-fetch`, `ctx.evidenceRerunner for experiment-run reruns`, `a calling Agent` | `tool/call`, `evidence claims, sources, links, runs, and status changes`, `tool/result` | - | Explicit experimental composition only. `evidence_verify` fails with `EVIDENCE_VERIFY_UNAVAILABLE`, naming the missing service, when a URL, file, or experiment-run source needs a service that is not mounted (`web`, `fs`, or `evidenceRerunner`); nothing is recorded then. Run commands are stored with credential-like values replaced by [REDACTED]. |
@@ -8216,6 +8217,156 @@ Read one agent-bus thread you participate in, oldest envelope first.
 Source: [`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts)
 
 Explicit experimental composition. Sends an envelope for the calling resident, reads one thread the resident is on, and lists that resident’s threads. The model does not supply hop or causedBy.
+
+<a id="moonweaveaidsh-experimental-pack-life"></a>
+
+## `@moonweaveai/dsh-experimental-pack-life`
+
+### `commerce_checkout`
+
+Hand a staged cart to the owner to pay. Call it when the cart holds the chosen items, or the cancellation confirmation page is open, and you cannot go further. Give the merchant, what is bought, every line with its price, discounts, and the total as the page shows them. The owner sees a card with these facts and an Open in takeover action. You never pay, place the order, or confirm: the call only records the handoff. After it, stop working on this purchase and wait for the owner.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "merchant": {
+      "type": "string",
+      "description": "Name of the shop."
+    },
+    "item": {
+      "type": "string",
+      "description": "One line naming what is bought."
+    },
+    "items": {
+      "type": "array",
+      "description": "Every cart line with its quantity and unit price.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "price": {
+            "type": "string",
+            "description": "Unit price as shown, for example 19.99."
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "total": {
+      "type": "string",
+      "description": "Cart total as shown, including shipping and tax, for example 42.50."
+    },
+    "currency": {
+      "type": "string",
+      "description": "ISO 4217 code of the total, for example USD."
+    },
+    "discounts": {
+      "type": "array",
+      "description": "Each coupon or discount applied, with its amount.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "cartUrl": {
+      "type": "string",
+      "description": "URL of the cart or checkout page you stopped at."
+    },
+    "oneClick": {
+      "type": "boolean",
+      "description": "True when the merchant offers one-click purchase on a stored method."
+    },
+    "screenshot": {
+      "type": "string",
+      "description": "Image data URI (png, jpeg, or webp) of the cart page, when you hold one as text."
+    }
+  },
+  "required": [
+    "merchant",
+    "item",
+    "total"
+  ]
+}
+```
+
+Source: [`packages/experimental/pack-life/src/commerce/checkout.ts`](../packages/experimental/pack-life/src/commerce/checkout.ts)
+
+### `ledger_import`
+
+Add a receipt, invoice, or statement to the Bills and Subscriptions database of your Space. format is bank-csv or card-csv for bank and card exports, alipay or wechat for Alipay and WeChat Pay bill exports, statement-text for statement text extracted from a PDF, receipt or invoice for an email body, or auto to detect alipay, wechat, statement-text, receipt, or invoice. A plain CSV needs bank-csv or card-csv. Only charges are stored; income, refunds, and failed payments are skipped. Entries already in the ledger are counted as duplicates.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string",
+      "description": "The document text. Pass an export or an extracted PDF as it is; do not summarize it."
+    },
+    "format": {
+      "type": "string",
+      "description": "Document format; defaults to auto.",
+      "enum": [
+        "auto",
+        "bank-csv",
+        "card-csv",
+        "alipay",
+        "wechat",
+        "statement-text",
+        "receipt",
+        "invoice"
+      ]
+    },
+    "currency": {
+      "type": "string",
+      "description": "ISO 4217 code for documents that name no currency; defaults to the configured currency."
+    }
+  },
+  "required": [
+    "text"
+  ]
+}
+```
+
+Source: [`packages/experimental/pack-life/src/ledger/tools.ts`](../packages/experimental/pack-life/src/ledger/tools.ts)
+
+### `ledger_review`
+
+Review the bills ledger. action list returns the open findings: renewals, price increases, duplicate charges, trials about to convert, and due dates. action acknowledge marks one finding handled, after you told the owner or decided it needs no message; pass the ref of the agenda item or of the list entry.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "list",
+        "acknowledge"
+      ]
+    },
+    "ref": {
+      "type": "string",
+      "description": "acknowledge: the ref of the finding."
+    }
+  },
+  "required": [
+    "action"
+  ]
+}
+```
+
+Source: [`packages/experimental/pack-life/src/ledger/tools.ts`](../packages/experimental/pack-life/src/ledger/tools.ts)
+
+Explicit experimental composition. The ledger tools write the Bills and Subscriptions database of the resident’s Space. `commerce_checkout` asks the owner for approval and moves no money; the commerce guard on the tool pipeline refuses a click on a control that completes a purchase or a binding confirmation as `purchase-confirm`.
 
 <a id="moonweaveaidsh-tool-recall"></a>
 

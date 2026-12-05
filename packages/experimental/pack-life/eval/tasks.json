@@ -1,0 +1,9 @@
+[
+  {
+    "id": "smoke",
+    "prompt": "Reply with the single word ok.",
+    "data": {
+      "expected": "ok"
+    }
+  }
+]

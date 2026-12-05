@@ -964,6 +964,20 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns per-resident ticks with light context, silent acknowledgement, busy deferral, five agenda classes and the idle budget, and the heartbeat tick log.',
   },
   {
+    key: 'billsLedger',
+    pkg: 'pack-life',
+    title: 'Bills ledger',
+    mode: 'core',
+    note: 'Owns the Bills and Subscriptions database imports, the five ledger checks, and the heartbeat check agenda provider.',
+  },
+  {
+    key: 'commerceGuard',
+    pkg: 'pack-life',
+    title: 'Commerce guard',
+    mode: 'core',
+    note: 'Owns the control classification, the purchase-confirm and stop-at-cart refusals on the tool pipeline, and the checkout handoff tool.',
+  },
+  {
     key: 'userModel',
     pkg: 'user-model',
     title: 'User model',

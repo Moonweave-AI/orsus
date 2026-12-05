@@ -75,6 +75,8 @@ export const SERVICE_PAGE: Record<string, string> = {
   claimReports: 'evidence.md',
   scholar: 'scholar.md',
   heartbeat: 'heartbeat.md',
+  billsLedger: 'life.md',
+  commerceGuard: 'life.md',
   userModel: 'user-model.md',
   intervention: 'intervention.md',
   verifiers: 'verify.md',
@@ -422,6 +424,13 @@ export const EVENT_WALK_EXEMPTIONS: Record<string, string> = {
  */
 export const LINK_MAP: Readonly<Record<string, string>> = {
   AgendaClass: 'heartbeat.md#agenda-classes',
+  ImportFormat: 'life.md#importing-documents',
+  LedgerImportResult: 'life.md#importing-documents',
+  DocumentTextPort: 'life.md#importing-documents',
+  LedgerFinding: 'life.md#checks',
+  LedgerEntryId: 'life.md#importing-documents',
+  ControlProbe: 'life.md#commerce-guard',
+  ControlClass: 'life.md#commerce-guard',
   AgendaProvider: 'duty.md#trigger-source-adapters',
   BusyProbe: 'heartbeat.md#skipping-ticks-while-busy',
   HeartbeatSpec: 'heartbeat.md#charter-section',

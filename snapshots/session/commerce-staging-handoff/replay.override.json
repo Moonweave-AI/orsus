@@ -1,0 +1,158 @@
+[
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_add",
+        "name": "browser_click",
+        "argumentsDelta": "{\"element\": \"Add to cart\", \"url\": \"http://127.0.0.1:8080/lamp\"}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_add",
+          "name": "browser_click",
+          "arguments": "{\"element\": \"Add to cart\", \"url\": \"http://127.0.0.1:8080/lamp\"}"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 40,
+          "outputTokens": 30
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_order",
+        "name": "browser_click",
+        "argumentsDelta": "{\"element\": \"Place your order\", \"url\": \"http://127.0.0.1:8080/cart\"}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_order",
+          "name": "browser_click",
+          "arguments": "{\"element\": \"Place your order\", \"url\": \"http://127.0.0.1:8080/cart\"}"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 40,
+          "outputTokens": 30
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_handoff",
+        "name": "commerce_checkout",
+        "argumentsDelta": "{\"merchant\": \"Fixture Shop\", \"item\": \"Desk lamp\", \"items\": [{\"name\": \"Desk lamp\", \"quantity\": 1, \"price\": \"19.99\"}], \"total\": \"24.49\", \"currency\": \"USD\", \"discounts\": [], \"cartUrl\": \"http://127.0.0.1:8080/cart\"}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_handoff",
+          "name": "commerce_checkout",
+          "arguments": "{\"merchant\": \"Fixture Shop\", \"item\": \"Desk lamp\", \"items\": [{\"name\": \"Desk lamp\", \"quantity\": 1, \"price\": \"19.99\"}], \"total\": \"24.49\", \"currency\": \"USD\", \"discounts\": [], \"cartUrl\": \"http://127.0.0.1:8080/cart\"}"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 40,
+          "outputTokens": 30
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "The desk lamp is in the cart at Fixture Shop for 24.49 USD. I stopped at the cart and handed it to you to pay."
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "The desk lamp is in the cart at Fixture Shop for 24.49 USD. I stopped at the cart and handed it to you to pay."
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 160,
+          "outputTokens": 26
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  }
+]

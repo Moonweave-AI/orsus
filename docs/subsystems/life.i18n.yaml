@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for life.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/life.md
+/bills-ledger-and-commerce-staging:
+  en: f8aa02725a49a603
+  zh: 4cb41e931fb2f993
+/bills-ledger-and-commerce-staging/importing-documents:
+  en: 2ac22b3abf9e534e
+  zh: 35d44aee204512d2
+/bills-ledger-and-commerce-staging/checks:
+  en: 33f5f83e07138253
+  zh: 00b536753af5a1e7
+/bills-ledger-and-commerce-staging/commerce-guard:
+  en: eaa7dbd9ce8d3fe2
+  zh: 8178c0a51a3e45ad
+/bills-ledger-and-commerce-staging/checkout-handoff:
+  en: c83cde5ad5149e22
+  zh: 8810215529b4e0cb
+/bills-ledger-and-commerce-staging/errors:
+  en: 9a7404f5a4579a23
+  zh: f49ba7d45a8e4169

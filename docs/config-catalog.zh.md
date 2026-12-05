@@ -3421,6 +3421,66 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-otel-genai -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-life -->
+<a id="moonweaveaidsh-experimental-pack-life"></a>
+
+## `@moonweaveai/dsh-experimental-pack-life`
+
+- `inject`: `tools` · `residents` · `workspaceDomain`
+- `source`: [`packages/experimental/pack-life/src/config.ts:11`](../packages/experimental/pack-life/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration as written in `cordis.yml`; every field has a default. */
+export interface Config {
+  /** Title of the Space database that holds the ledger. */
+  databaseTitle: string
+  /** ISO 4217 code used when a document names no currency. */
+  defaultCurrency: string
+  /** IANA time zone of the calendar day a ledger check uses for a resident whose charter has no heartbeat section. */
+  timeZone: string
+  /** Meaning of a date written `01/02/2026`. */
+  slashDateOrder: SlashDateOrder
+  /** Largest text one import accepts, in characters. */
+  maxImportChars: number
+  /** Most ledger rows one import writes. */
+  maxImportRows: number
+  /** Most ledger rows one check pass reads. */
+  maxLedgerRows: number
+  /** Days ahead in which a renewal is reported. */
+  renewalWindowDays: number
+  /** Days ahead in which a trial about to convert is reported. */
+  trialWindowDays: number
+  /** Days ahead in which a due date is reported; overdue bills are always reported. */
+  dueWindowDays: number
+  /** Days within which two equal charges of one merchant count as duplicates. */
+  duplicateWindowDays: number
+  /** Increase, in percent, above which a recurring charge counts as a price increase. */
+  priceIncreasePercent: number
+  /** Days after a charge during which a price increase or duplicate is still reported. */
+  recentChargeDays: number
+  /** Charges of one merchant at one interval before the charge counts as recurring. */
+  minRecurrences: number
+  /** Most agenda items the ledger adds to one heartbeat tick. */
+  maxAgendaItems: number
+  /** Longest agenda summary, in characters. */
+  summaryChars: number
+  /** Tool-name patterns (regular expression sources) whose calls click a page control. */
+  clickToolPatterns: string[]
+  /** Argument names that describe the control a click tool acts on. */
+  controlArguments: string[]
+  /** Case-insensitive patterns added to the built-in final purchase and confirmation labels. */
+  extraFinalPurchasePatterns: string[]
+  /** Host patterns (`shop.example.com` or `*.example.com`) of merchants with one-click purchase on a stored method. */
+  oneClickMerchants: string[]
+  /** Most item lines in one checkout handoff. */
+  maxCheckoutItems: number
+}
+
+/** Order of the numbers in a date written with slashes. */
+export type SlashDateOrder = 'mdy' | 'dmy'
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-life -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-ptc-runtime-python -->
 <a id="moonweaveaidsh-experimental-ptc-runtime-python"></a>
 

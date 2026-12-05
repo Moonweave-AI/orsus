@@ -1,0 +1,6 @@
+Merchant: CloudBox Storage
+Invoice number: INV-5521
+Invoice date: 2026-12-01
+Due date: 2026-12-08
+Amount due: USD 29.00
+Your free trial ends 2026-12-10 and your plan renews yearly.

@@ -57,6 +57,7 @@
 | `@moonweaveai/dsh-experimental-capability-catalog` | `capability_find`, `capability_request` | `ctx.tools`, `ctx.capabilities`, `ctx.capabilityInstalls`, `ctx.approval and an approval answerer, or a resident human inbox`, `ctx.pluginManager and ctx.agentPresets for plugin installs` | `tool/call`, `approval/asked`, `approval/decided`, `capability/installed`, `plugin profile`, `tool/result` | - | 显式实验性组合。`capability_find` 对目录条目排序，不改变任何内容。`capability_request` 是 `capability-install` 调用，始终带着准确的安装差异（类型、版本、发布者、智能体、预设、环境、范围、权限、网络域名、凭据、内容固定值）请求审批；常驻智能体的请求在其人类收件箱中等待。批准后，包被安装进请求方智能体自己的组合，其工具在下一步出现；拒绝或安装失败不改变工具集。`deployment` 范围需要所有者的 `install.allowDeploymentScope` 设置。 |
 | `@moonweaveai/dsh-experimental-tool-environment` | `environment` | `ctx.tools`, `ctx.environments`, `ctx.environmentBindings`, `a calling Agent bound to an environment`, `ctx.approval for restore and request_change`, `ctx.egress for widen_network`, `ctx.mcpPlacement for forward_port` | `tool/call`, `environment snapshots`, `environment/changed`, `egress policy`, `tool/result` | - | Explicit experimental composition. `status` and `snapshot` run under ordinary permissions; `restore` and `request_change` are `environment-widen` calls that always ask for approval with an environment change diff before they run. Network widening applies at the next request; restore, GPU and image changes run between leases when the next turn starts. `forward_port` opens a Host loopback listener that relays to a port inside the environment and needs a placement provider. |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | 通过显式实验组合加载。为调用方常驻智能体发送信封，读取该常驻智能体所在的一条线程，并列出该常驻智能体的线程。模型不提供 hop 或 causedBy。 |
+| `@moonweaveai/dsh-experimental-pack-life` | `commerce_checkout`, `ledger_import`, `ledger_review` | `ctx.tools`, `ctx.residents`, `ctx.workspaceDomain`, `a calling Agent whose Session a resident or Space owner holds` | `tool/call`, `tool/result`, `Bills and Subscriptions database rows`, `approval/request` | - | 通过显式实验组合加载。账本工具写入常驻智能体所在空间的“账单与订阅”数据库。`commerce_checkout` 向所有者请求批准，不转移任何资金；工具管线上的商务守卫会把对完成购买或具有约束力的确认的控件的点击拒绝为 `purchase-confirm`。 |
 | `@moonweaveai/dsh-tool-recall` | `history_recall` | `ctx.tools`, `ctx.sessionQuery`, `a calling Agent (exec.agent selects the Session log)` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-experimental-render` | `look`, `render` | `ctx.tools`, `ctx.attachments`, `an environment world (`world: realm`, or a provider registered with ctx.render.registerWorld)`, `for `look` URL targets, ctx.browserEnvironment; for `look` window targets, a computer-use provider with the `cua` tool` | `tool/call`, `workspace files under the render output directory`, `attachments for each rendered or viewed image`, `tool/result` | - | 通过显式实验组合加载。渲染以及对文件、PDF 与渲染结果的查看只在会话的环境内运行；没有绑定环境时调用以 RENDER_ENVIRONMENT_UNAVAILABLE 失败。服务未挂载的 `look` URL 或窗口目标以 LOOK_SERVICE_UNAVAILABLE 失败。 |
 | `@moonweaveai/dsh-experimental-evidence` | `evidence_add`, `evidence_link`, `evidence_query`, `evidence_verify` | `ctx.tools`, `ctx.evidence`, `ctx.fs and ctx.workingDirectory for file re-fetch`, `ctx.web for URL re-fetch`, `ctx.evidenceRerunner for experiment-run reruns`, `a calling Agent` | `tool/call`, `evidence claims, sources, links, runs, and status changes`, `tool/result` | - | 仅通过显式实验组合加载。URL、文件或 experiment-run 来源所需的服务（`web`、`fs` 或 `evidenceRerunner`）未挂载时，`evidence_verify` 以 `EVIDENCE_VERIFY_UNAVAILABLE` 失败并指明缺失的服务；此时不记录任何内容。运行命令存储时，类似凭据的值被替换为 [REDACTED]。 |
@@ -8222,6 +8223,156 @@ Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/ex
 来源：[`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts)
 
 通过显式实验组合加载。为调用方常驻智能体发送信封，读取该常驻智能体所在的一条线程，并列出该常驻智能体的线程。模型不提供 hop 或 causedBy。
+
+<a id="moonweaveaidsh-experimental-pack-life"></a>
+
+## `@moonweaveai/dsh-experimental-pack-life`
+
+### `commerce_checkout`
+
+把已备好的购物车交给所有者支付。当购物车已放入选定商品，或取消确认页已打开而你无法继续时调用。按页面显示给出商家、所购内容、每一行及其价格、折扣和总价。所有者会看到带有这些事实和“在接管中打开”操作的卡片。你从不付款、下单或确认：本调用只记录交接。调用之后，停止处理这次购买并等待所有者。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "merchant": {
+      "type": "string",
+      "description": "Name of the shop."
+    },
+    "item": {
+      "type": "string",
+      "description": "One line naming what is bought."
+    },
+    "items": {
+      "type": "array",
+      "description": "Every cart line with its quantity and unit price.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "price": {
+            "type": "string",
+            "description": "Unit price as shown, for example 19.99."
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "total": {
+      "type": "string",
+      "description": "Cart total as shown, including shipping and tax, for example 42.50."
+    },
+    "currency": {
+      "type": "string",
+      "description": "ISO 4217 code of the total, for example USD."
+    },
+    "discounts": {
+      "type": "array",
+      "description": "Each coupon or discount applied, with its amount.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "cartUrl": {
+      "type": "string",
+      "description": "URL of the cart or checkout page you stopped at."
+    },
+    "oneClick": {
+      "type": "boolean",
+      "description": "True when the merchant offers one-click purchase on a stored method."
+    },
+    "screenshot": {
+      "type": "string",
+      "description": "Image data URI (png, jpeg, or webp) of the cart page, when you hold one as text."
+    }
+  },
+  "required": [
+    "merchant",
+    "item",
+    "total"
+  ]
+}
+```
+
+来源：[`packages/experimental/pack-life/src/commerce/checkout.ts`](../packages/experimental/pack-life/src/commerce/checkout.ts)
+
+### `ledger_import`
+
+把收据、发票或对账单加入你所在空间的“账单与订阅”数据库。format 取 bank-csv 或 card-csv 表示银行和信用卡导出，alipay 或 wechat 表示支付宝和微信支付账单导出，statement-text 表示从 PDF 提取的对账单文本，receipt 或 invoice 表示邮件正文，auto 表示自动检测 alipay、wechat、statement-text、receipt 或 invoice。普通 CSV 需指定 bank-csv 或 card-csv。只存储支出；收入、退款和失败的付款会被跳过。账本中已有的条目计为重复。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string",
+      "description": "The document text. Pass an export or an extracted PDF as it is; do not summarize it."
+    },
+    "format": {
+      "type": "string",
+      "description": "Document format; defaults to auto.",
+      "enum": [
+        "auto",
+        "bank-csv",
+        "card-csv",
+        "alipay",
+        "wechat",
+        "statement-text",
+        "receipt",
+        "invoice"
+      ]
+    },
+    "currency": {
+      "type": "string",
+      "description": "ISO 4217 code for documents that name no currency; defaults to the configured currency."
+    }
+  },
+  "required": [
+    "text"
+  ]
+}
+```
+
+来源：[`packages/experimental/pack-life/src/ledger/tools.ts`](../packages/experimental/pack-life/src/ledger/tools.ts)
+
+### `ledger_review`
+
+查看账单账本。action 为 list 时返回未处理的发现：续费、涨价、重复扣款、即将转为付费的试用和到期日。action 为 acknowledge 时，在你已告知所有者或判定无需通知后，把一条发现标为已处理；传入议程项或列表条目的 ref。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "list",
+        "acknowledge"
+      ]
+    },
+    "ref": {
+      "type": "string",
+      "description": "acknowledge: the ref of the finding."
+    }
+  },
+  "required": [
+    "action"
+  ]
+}
+```
+
+来源：[`packages/experimental/pack-life/src/ledger/tools.ts`](../packages/experimental/pack-life/src/ledger/tools.ts)
+
+通过显式实验组合加载。账本工具写入常驻智能体所在空间的“账单与订阅”数据库。`commerce_checkout` 向所有者请求批准，不转移任何资金；工具管线上的商务守卫会把对完成购买或具有约束力的确认的控件的点击拒绝为 `purchase-confirm`。
 
 <a id="moonweaveaidsh-tool-recall"></a>
 

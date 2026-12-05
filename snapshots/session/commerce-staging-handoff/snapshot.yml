@@ -1,0 +1,10 @@
+version: 1
+scenario: commerce-staging-handoff
+profile: headless
+composition: commerce-staging-handoff
+recording: authored
+header:
+  class: commerce-staging-handoff
+  pin: true
+replay:
+  override: true
