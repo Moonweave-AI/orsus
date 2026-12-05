@@ -149,6 +149,34 @@ describe('document evidence hook', () => {
     expect(JSON.stringify(refused)).not.toContain('private ledger diagnostic')
   })
 
+  it('requires evidence even when post-execute accepts without delegating', async () => {
+    const { ctx, evidence, call } = await boot()
+    const report = vi.fn()
+    ctx.on('tools/post-execute', (_exec, result) => {
+      report()
+      return Promise.resolve({
+        kind: 'accept',
+        content: [...result.content, { type: 'text', text: 'The inbox report could not be stored.' }],
+      })
+    }, { prepend: true })
+
+    const add = vi.spyOn(evidence, 'addSource')
+    expect(await call(TOOL, () => parsed())).toMatchObject({
+      isError: false,
+      content: expect.arrayContaining([{ type: 'text', text: 'The inbox report could not be stored.' }]),
+    })
+    expect(report).toHaveBeenCalledOnce()
+    expect(add).toHaveBeenCalledExactlyOnceWith({
+      kind: 'file', locator: '/workspace/paper.pdf', contentHash: PAPER_SHA,
+    })
+
+    add.mockRejectedValueOnce(new Error('private ledger diagnostic'))
+    const refused = await call(TOOL, () => parsed())
+    expect(refused).toMatchObject({ isError: true, error: { info: { code: 'DOCUMENT_EVIDENCE_FAILED' } } })
+    expect(report).toHaveBeenCalledTimes(2)
+    expect(JSON.stringify(refused)).not.toContain('private ledger diagnostic')
+  })
+
   it('drains an admitted evidence write when the hook unloads', async () => {
     const { evidence, call, unloadImages } = await boot()
     const finish = Promise.withResolvers<undefined>()
