@@ -8,7 +8,6 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { MemorySqliteError } from './errors.ts'
-import { conflictKey } from './search.ts'
 
 /**
  * Schema version this build writes. It only increases: a new release appends one {@link Migration} to
@@ -117,6 +116,8 @@ export const MIGRATIONS: readonly Migration[] = [
     up(db) {
       db.exec(`
         ALTER TABLE facts ADD COLUMN conflict_key TEXT;
+        ALTER TABLE facts ADD COLUMN invalidation_recorded_at INTEGER;
+        ALTER TABLE facts ADD COLUMN last_decayed_at INTEGER;
         CREATE INDEX facts_by_conflict_key ON facts (resident, conflict_key) WHERE conflict_key IS NOT NULL;
         ALTER TABLE episodes ADD COLUMN trust TEXT NOT NULL DEFAULT 'internal' CHECK (trust IN ('verified', 'internal', 'untrusted'));
         CREATE TABLE notes_snapshots (
@@ -149,10 +150,18 @@ export const MIGRATIONS: readonly Migration[] = [
           window_end INTEGER NOT NULL
         ) STRICT;
       `)
-      // Facts written before this step carry entity and predicate but no grouping key.
+      // Episodes stored before this step were summarized from transcripts that included tool results, and the step
+      // that stored them recorded no trust, so none of them may be treated as more than untrusted.
+      db.exec("UPDATE episodes SET trust = 'untrusted'")
+      // The recording time of an earlier invalidation is unknown; the later of the fact's recording and the
+      // invalidation instant never claims knowledge earlier than it can have existed.
+      db.exec('UPDATE facts SET invalidation_recorded_at = MAX(created_at, invalid_at) WHERE invalid_at IS NOT NULL')
+      // Facts written before this step carry entity and predicate but no grouping key. The normalization is a frozen
+      // copy of the one this version wrote: NFC, collapsed whitespace, trimmed, lower case, as a JSON pair.
       const keyed = db.prepare('SELECT id, entity, predicate FROM facts WHERE entity IS NOT NULL AND predicate IS NOT NULL').all()
       const update = db.prepare('UPDATE facts SET conflict_key = ? WHERE id = ?')
-      for (const row of keyed) update.run(conflictKey(String(row['entity']), String(row['predicate'])), String(row['id']))
+      const part = (name: string): string => name.normalize('NFC').replace(/\s+/gu, ' ').trim().toLowerCase()
+      for (const row of keyed) update.run(JSON.stringify([part(String(row['entity'])), part(String(row['predicate']))]), String(row['id']))
     },
   },
 ]

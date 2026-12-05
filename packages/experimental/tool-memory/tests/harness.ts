@@ -38,9 +38,12 @@ export class TestLink extends ResidentMemoryLink {
   }
 }
 
+/** The instant the provider records writes at; a test moves it to write in the past. */
+export const recordingClock = { value: NOW }
+
 class FixedClockMemory extends InMemoryMemory {
   constructor(ctx: Context) {
-    super(ctx, () => NOW)
+    super(ctx, () => recordingClock.value)
   }
 }
 
@@ -65,6 +68,7 @@ export async function setup(
 ): Promise<Fixture> {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
+  recordingClock.value = NOW
   const ctx = new Context()
   contexts.add(ctx)
   await mountAgentLoopTestDependencies(ctx)

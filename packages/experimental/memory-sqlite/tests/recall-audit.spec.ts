@@ -138,7 +138,7 @@ describe('200-fact recall audit (G1 gate)', () => {
       resident: alice,
       text: 'gateway port',
       entities: ['Gateway'],
-      asOf: day(12),
+      asOf: day(12), recordedBy: day(28),
       limit: 5,
     })
     expect(laterTime.map(item => item.id)).not.toContain(id)
@@ -148,7 +148,7 @@ describe('200-fact recall audit (G1 gate)', () => {
       resident: alice,
       text: 'gateway port',
       entities: ['Gateway'],
-      asOf: day(5),
+      asOf: day(5), recordedBy: day(28),
       limit: 5,
     })
     expect(pastRecall.map(item => item.id)).toContain(id)
@@ -182,5 +182,5 @@ it('preserves labelled recall while consolidation resolves metadata conflicts, f
     expect(recalled.map(fact => fact.id)).toContain(expected)
     expect(recalled.map(fact => fact.id)).not.toContain(stale)
   }
-  expect((await memory.recall({ resident: alice, text: 'Gateway port', asOf: day(1), limit: 5 })).map(fact => fact.id)).toContain(stale)
+  expect((await memory.recall({ resident: alice, text: 'Gateway port', asOf: day(1), recordedBy: day(28), limit: 5 })).map(fact => fact.id)).toContain(stale)
 })

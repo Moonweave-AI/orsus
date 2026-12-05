@@ -59,11 +59,19 @@ describe('trust', () => {
 describe('resolveRecallQuery', () => {
   const now = at(12)
   it('fills every omitted field explicitly', () => {
-    expect(resolveRecallQuery({ resident, text: 'q', limit: 3 }, now)).toEqual({ resident, text: 'q', entities: [], asOf: now, limit: 3, minTrust: 'untrusted', recordUse: true })
+    expect(resolveRecallQuery({ resident, text: 'q', limit: 3 }, now)).toEqual({ resident, text: 'q', entities: [], asOf: now, recordedBy: now, limit: 3, minTrust: 'untrusted', recordUse: true })
   })
   it('keeps supplied fields', () => {
     expect(resolveRecallQuery({ resident, text: 'q', entities: ['x'], asOf: at(2), limit: 1, minTrust: 'verified', recordUse: false }, now))
-      .toEqual({ resident, text: 'q', entities: ['x'], asOf: at(2), limit: 1, minTrust: 'verified', recordUse: false })
+      .toEqual({ resident, text: 'q', entities: ['x'], asOf: at(2), recordedBy: at(2), limit: 1, minTrust: 'verified', recordUse: false })
+  })
+  it('defaults the knowledge cutoff to asOf and keeps an explicit one', () => {
+    expect(resolveRecallQuery({ resident, text: 'q', limit: 1, asOf: at(2) }, now).recordedBy).toEqual(at(2))
+    expect(resolveRecallQuery({ resident, text: 'q', limit: 1, asOf: at(2), recordedBy: at(9) }, now).recordedBy).toEqual(at(9))
+  })
+  it('rejects an invalid recordedBy date', () => {
+    expect(() => resolveRecallQuery({ resident, text: 'q', limit: 1, recordedBy: new Date(Number.NaN) }, now))
+      .toThrow(expect.objectContaining({ code: 'MEMORY_INVALID_REQUEST' }))
   })
   it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])('rejects limit %s', (limit) => {
     expect(() => resolveRecallQuery({ resident, text: 'q', limit }, now)).toThrow(expect.objectContaining({ code: 'MEMORY_INVALID_REQUEST' }))

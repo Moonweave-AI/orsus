@@ -28,8 +28,8 @@ describe('duplicate folding', () => {
     const survivors = (await memory.listCurrent(alice, { limit: 10 })).items
     expect(survivors).toHaveLength(4)
     expect(survivors.map(item => item.id)).toContain(first)
-    expect(await memory.recall({ resident: alice, text: 'prefers tea', entities: ['tea'], limit: 10, asOf: day(2) })).not.toEqual([])
-    expect((await memory.recall({ resident: alice, text: 'prefers tea', limit: 10, asOf: day(3) })).map(item => item.id)).not.toContain(second)
+    expect(await memory.recall({ resident: alice, text: 'prefers tea', entities: ['tea'], limit: 10, asOf: day(2), recordedBy: day(28) })).not.toEqual([])
+    expect((await memory.recall({ resident: alice, text: 'prefers tea', limit: 10, asOf: day(3), recordedBy: day(28) })).map(item => item.id)).not.toContain(second)
   })
 
   it('examines a group when any member was created inside the window, and ignores groups created outside it', async () => {
@@ -81,9 +81,22 @@ describe('decay', () => {
     clock.set(day(1))
     await memory.remember(write('old unused fact'))
     const passes: number[] = []
-    for (let pass = 0; pass < 5; pass += 1) passes.push((await memory.consolidate(alice, window(1, 40))).decayed)
+    for (let pass = 0; pass < 5; pass += 1) passes.push((await memory.consolidate(alice, window(1, 40 + pass))).decayed)
     expect(passes).toEqual([1, 1, 1, 1, 0])
     expect(weights(path)['old unused fact']).toBeCloseTo(0.1)
+  })
+
+  it('decays a fact at most once per interval however often passes run', async () => {
+    const home = await tempHome()
+    const { memory, clock } = await mount({ dshHome: home, path: 'm.sqlite', decayAfterDays: 30, decayIntervalHours: 24 })
+    const path = join(home, 'm.sqlite')
+    clock.set(day(1))
+    await memory.remember(write('old unused fact'))
+    const hourly = async (hour: number) => (await memory.consolidate(alice, { from: day(1), to: day(40, hour) })).decayed
+    expect([await hourly(0), await hourly(1), await hourly(12), await hourly(23)]).toEqual([1, 0, 0, 0])
+    expect(weights(path)['old unused fact']).toBeCloseTo(0.5)
+    expect((await memory.consolidate(alice, window(1, 41))).decayed).toBe(1)
+    expect(weights(path)['old unused fact']).toBeCloseTo(0.25)
   })
 
   it('spares facts that are recent, recently recalled, or already invalid', async () => {

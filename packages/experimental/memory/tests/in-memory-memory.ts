@@ -9,7 +9,22 @@ import {
   type RecallQuery, type ResidentId,
 } from '@moonweaveai/dsh-experimental-memory'
 
-interface Row { fact: MemoryFact; resident: ResidentId; invalidatedBy?: string; reason?: string }
+interface Row {
+  fact: MemoryFact
+  resident: ResidentId
+  recordedAt: Date
+  invalidationRecordedAt?: Date
+  invalidatedBy?: string
+  reason?: string
+}
+
+/** The fact as the provider knew it at a cutoff: a fact recorded later is absent, and a later invalidation is ignored. */
+function knownBy(row: Row, cutoff: Date): MemoryFact | undefined {
+  if (row.recordedAt.getTime() > cutoff.getTime()) return undefined
+  if (row.invalidationRecordedAt === undefined || row.invalidationRecordedAt.getTime() <= cutoff.getTime()) return row.fact
+  const { invalidAt: _later, ...open } = row.fact
+  return open
+}
 
 /** Provider whose relevance is the number of query words found in the statement. */
 export class InMemoryMemory extends MemoryService {
@@ -36,15 +51,18 @@ export class InMemoryMemory extends MemoryService {
       const recorded = this.recordedAt[index]
       const trust = episode.trust ?? 'internal'
       const hits = words.filter(word => episode.summary.toLowerCase().includes(word)).length
-      if (recorded === undefined || episode.resident !== spec.resident || recorded.getTime() > spec.asOf.getTime() || hits === 0) return []
+      if (recorded === undefined || episode.resident !== spec.resident || hits === 0) return []
+      if (recorded.getTime() > spec.recordedBy.getTime()) return []
       return [{
         id: EpisodeId(`episode-${index + 1}`), session: episode.session, fromSeq: episode.fromSeq, toSeq: episode.toSeq,
         summary: episode.summary, trust, recordedAt: recorded,
         score: trust === 'untrusted' ? hits * this.untrustedWeight : hits, untrustedMarker: trust === 'untrusted',
       }]
     })
-    const current = [...this.rows.values()].filter(row => row.resident === spec.resident && isCurrentAt(row.fact, spec.asOf)
-      && isTrustAtLeast(row.fact.trust, spec.minTrust)).map(row => row.fact)
+    const current = [...this.rows.values()].filter(row => row.resident === spec.resident).flatMap((row) => {
+      const known = knownBy(row, spec.recordedBy)
+      return known !== undefined && isCurrentAt(known, spec.asOf) && isTrustAtLeast(known.trust, spec.minTrust) ? [known] : []
+    })
     const keys = new Set(facts.map(fact => `${fact.entity ?? ''}\u0000${fact.predicate ?? ''}`))
     const related = current.filter(fact => keys.has(`${fact.entity ?? ''}\u0000${fact.predicate ?? ''}`))
     return packBundle({
@@ -57,7 +75,10 @@ export class InMemoryMemory extends MemoryService {
   async recall(query: RecallQuery): Promise<readonly MemoryItem[]> {
     const spec = resolveRecallQuery(query, this.now())
     const words = spec.text.toLowerCase().split(/\s+/).filter(Boolean)
-    const candidates = [...this.rows.values()].filter(row => row.resident === spec.resident).map(({ fact }) => {
+    const candidates = [...this.rows.values()].filter(row => row.resident === spec.resident).flatMap((row) => {
+      const fact = knownBy(row, spec.recordedBy)
+      return fact === undefined ? [] : [fact]
+    }).map((fact) => {
       const hits = words.filter(word => fact.statement.toLowerCase().includes(word)).length
       const known = fact.entities.map(entity => entity.toLowerCase())
       const entityHits = spec.entities.filter(entity => known.includes(entity.toLowerCase())).length
@@ -75,7 +96,7 @@ export class InMemoryMemory extends MemoryService {
       await this.invalidate(write.supersedes, write.validFrom, 'superseded', { kind: 'system', job: 'supersession' })
     }
     const id = FactId(`fact-${this.next++}`)
-    this.rows.set(id, { resident: write.resident, fact: {
+    this.rows.set(id, { resident: write.resident, recordedAt: this.now(), fact: {
       ...(write.entity === undefined ? {} : { entity: write.entity }),
       ...(write.predicate === undefined ? {} : { predicate: write.predicate }),
       id, statement: write.statement, entities: write.entities, validFrom: write.validFrom, source: write.source, trust: write.trust,
@@ -89,7 +110,9 @@ export class InMemoryMemory extends MemoryService {
     if (actor.kind === 'agent' && actor.resident !== row.resident) throw new MemoryError('foreign fact', 'MEMORY_FORBIDDEN', { fact: id })
     if (row.fact.invalidAt !== undefined) throw new MemoryError('already invalid', 'MEMORY_FACT_ALREADY_INVALID', { fact: id })
     if (at.getTime() < row.fact.validFrom.getTime()) throw new MemoryError('before validFrom', 'MEMORY_INVALID_INTERVAL', { fact: id })
-    this.rows.set(id, { ...row, fact: { ...row.fact, invalidAt: at }, invalidatedBy: formatActor(actor), reason })
+    this.rows.set(id, {
+      ...row, fact: { ...row.fact, invalidAt: at }, invalidationRecordedAt: this.now(), invalidatedBy: formatActor(actor), reason,
+    })
   }
 
   async correctFact(resident: ResidentId, fact: FactId, at: Date, reason: string, actor: MemoryActor): Promise<void> {
@@ -101,7 +124,9 @@ export class InMemoryMemory extends MemoryService {
     if (now < row.fact.validFrom.getTime() || (row.fact.invalidAt !== undefined && row.fact.invalidAt.getTime() <= now)) {
       throw new MemoryError(`memory: fact ${fact} for resident "${resident}" is missing, belongs to another resident, or is inactive`, 'MEMORY_FACT_NOT_FOUND', { fact })
     }
-    this.rows.set(fact, { ...row, fact: { ...row.fact, invalidAt: at }, invalidatedBy: formatActor(actor), reason })
+    this.rows.set(fact, {
+      ...row, fact: { ...row.fact, invalidAt: at }, invalidationRecordedAt: this.now(), invalidatedBy: formatActor(actor), reason,
+    })
   }
 
   async consolidate(resident: ResidentId, window: ConsolidationWindow): Promise<ConsolidationReport> {

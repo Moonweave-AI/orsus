@@ -37,10 +37,10 @@ export function recallParameters(limits: Pick<MemoryToolLimits, 'defaultRecallLi
       type: 'integer',
       description: `Most candidate facts and, separately, candidate episodes to consider, from 1 to ${limits.maxRecallLimit}. Defaults to ${limits.defaultRecallLimit}.`,
     },
-    asOf: { type: 'string', description: 'ISO 8601 date or date-time to recall as of: facts and episodes as they held then. Omit for now.' },
+    asOf: { type: 'string', description: 'ISO 8601 date or date-time to recall as of: what you knew and what held at that instant. A fact or episode recorded after it is left out, even when it describes an earlier time; a fact withdrawn after it still appears. Omit for now.' },
     tokenBudget: {
       type: 'integer',
-      description: `Estimated tokens the returned statements and summaries may use, from 1 to ${limits.maxTokenBudget}. Defaults to ${limits.defaultTokenBudget}. When omitted is above 0 in the result, raise it and retry.`,
+      description: `Estimated tokens the returned statements and summaries may use, from 1 to ${limits.maxTokenBudget}. Defaults to ${limits.defaultTokenBudget}. Ids, dates, and other fields of each item are not counted, so the result is larger than the budget; limit bounds how many items carry them. When omitted is above 0 in the result, raise it and retry.`,
     },
   } as const
 }
@@ -69,7 +69,7 @@ export const RECALL_OUTPUT = {
         properties: {
           ...FACT_PROPERTIES,
           statement: { type: 'string', required: true },
-          invalidAt: { type: 'string', description: 'ISO 8601 instant a scheduled withdrawal takes effect; absent for most facts.' },
+          invalidAt: { type: 'string', description: 'ISO 8601 instant the fact stopped holding (past) or will stop holding (scheduled); absent while it has no end. With asOf, a fact may already be withdrawn now.' },
           untrusted: { type: 'boolean', required: true, description: 'True when the fact came from unverified content.' },
           score: { type: 'number', required: true, description: 'Relevance, comparable only within this result; 0 for a fact included only because it conflicts with a match.' },
         },
@@ -97,7 +97,7 @@ export const RECALL_OUTPUT = {
     contradictions: {
       type: 'array',
       required: true,
-      description: 'Current facts that disagree about one subject and predicate. Do not treat any member as settled; prefer the preferred fact unless a human says otherwise, and say so when you rely on it.',
+      description: 'Facts that disagree about one subject and predicate at that instant. Only facts stored with a subject and predicate by extraction or the user model take part; facts stored with memory_remember carry none. Do not treat any member as settled; prefer the preferred fact unless a human says otherwise, and say so when you rely on it.',
       items: {
         type: 'object',
         additionalProperties: false,

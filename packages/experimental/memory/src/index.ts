@@ -98,12 +98,15 @@ declare module '@moonweaveai/cordis' {
  *
  * Implementations must honor these semantics:
  * - {@link recall} evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or
- *   `invalidAt <= asOf`. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by
+ *   `invalidAt <= asOf`. It also applies a knowledge cutoff, `recordedBy` (default: `asOf`): a fact the provider
+ *   recorded after the cutoff is hidden, and an invalidation recorded after it is ignored, so an as-of query never
+ *   sees later knowledge. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by
  *   the provider's configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts.
  *   The helpers {@link resolveRecallQuery}, {@link scoreFact}, and {@link selectRecall} implement these rules.
  * - Recall and listing return only the addressed resident's facts. Facts never move between residents.
  * - {@link remember} never alters an existing statement. A write carrying `supersedes` invalidates the named fact at
- *   the new fact's `validFrom` in the same atomic step.
+ *   the new fact's `validFrom` in the same atomic step, and only when the new fact is at least as trusted as the
+ *   named one.
  * - {@link invalidate} never deletes. It rejects with a {@link MemoryError} and changes nothing when the fact is
  *   unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.
  * - {@link correctFact} withdraws a currently valid fact of the addressed resident, rejecting missing, foreign,
@@ -151,8 +154,8 @@ export abstract class MemoryService extends Service {
    * @param write - the fact, its source event, and its trust level.
    * @returns the id of the stored fact.
    * @throws {MemoryError} when `supersedes` cannot be invalidated at `validFrom` (`MEMORY_FACT_NOT_FOUND`,
-   * `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or `MEMORY_FORBIDDEN` for another resident's fact); no
-   * fact is stored.
+   * `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or `MEMORY_FORBIDDEN` for another resident's fact, or
+   * for a `supersedes` target more trusted than the write); no fact is stored.
    */
   abstract remember(write: MemoryWrite): Promise<FactId>
 

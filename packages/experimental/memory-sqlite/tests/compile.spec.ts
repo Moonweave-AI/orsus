@@ -6,9 +6,14 @@ import { estimateTokens, type MemoryWrite } from '@moonweaveai/dsh-experimental-
 import { alice, bob, day, inspect, mount, source, tempHome, write } from './support.ts'
 
 const key = { entity: 'Acme', predicate: 'payout account' }
-const compileAt = (memory: Awaited<ReturnType<typeof mount>>['memory'], text: string, extra: { asOf?: Date; tokenBudget?: number; minTrust?: 'internal' } = {}) =>
+/** Compiles at `asOf`; the cutoff is the clock's day 10 unless `recordedBy` is given, so cases read valid time. */
+const compileAt = (memory: Awaited<ReturnType<typeof mount>>['memory'], text: string, extra: { asOf?: Date; recordedBy?: Date; tokenBudget?: number; minTrust?: 'internal' } = {}) =>
   memory.compile({ resident: alice, text, limit: 20, ...extra.minTrust === undefined ? {} : { minTrust: extra.minTrust } },
-    { tokenBudget: extra.tokenBudget ?? 1000, ...extra.asOf === undefined ? {} : { asOf: extra.asOf } })
+    {
+      tokenBudget: extra.tokenBudget ?? 1000,
+      ...extra.asOf === undefined ? {} : { asOf: extra.asOf },
+      ...extra.asOf === undefined && extra.recordedBy === undefined ? {} : { recordedBy: extra.recordedBy ?? day(10) },
+    })
 
 describe('as-of compile', () => {
   it('returns the facts and episodes that held and existed at the instant, not later ones', async () => {
@@ -25,10 +30,10 @@ describe('as-of compile', () => {
     const now = await compileAt(memory, 'deploy window')
     expect(now.facts.map(item => item.id)).toEqual([next])
     expect(now.episodes.map(item => item.summary)).toEqual(expect.arrayContaining(['Planned the deploy window', 'Moved the deploy window']))
-    const past = await compileAt(memory, 'deploy window', { asOf: day(3) })
+    const past = await compileAt(memory, 'deploy window', { asOf: day(3), recordedBy: day(3) })
     expect(past.facts.map(item => item.id)).toEqual([old])
     expect(past.episodes.map(item => item.summary)).toEqual(['Planned the deploy window'])
-    const before = await compileAt(memory, 'deploy window', { asOf: day(0) })
+    const before = await compileAt(memory, 'deploy window', { asOf: day(0), recordedBy: day(0) })
     expect(before).toMatchObject({ facts: [], episodes: [], contradictions: [], trustFloor: 'verified', tokens: 0, omitted: 0 })
   })
 

@@ -52,7 +52,8 @@ export const DEFAULT_MAX_NOTES_CHARS = 65_536
  */
 export type ConsolidationMode = 'nightly' | 'external'
 
-const MS_PER_DAY = 86_400_000
+const MS_PER_HOUR = 3_600_000
+const MS_PER_DAY = 24 * MS_PER_HOUR
 
 /** Names the model route that embeds statements and queries, and the length of its vectors. */
 export interface EmbeddingConfig {
@@ -117,8 +118,14 @@ export interface Config {
   recencyHalfLifeDays?: number
   /** A fact must be created and last recalled at least this many days before the pass to decay. Defaults to 60. */
   decayAfterDays?: number
-  /** Factor in [0.01, 1] multiplied into a decaying fact's recall weight at each pass. Defaults to 0.5. */
+  /** Factor in [0.01, 1] multiplied into a decaying fact's recall weight at each decay. Defaults to 0.5. */
   decayFactor?: number
+  /**
+   * A fact decays at most once in this many hours, however often passes run, so recall ranking does not depend on how
+   * often a scheduler calls `maintain`. Defaults to 20, which lets a nightly pass decay every night despite clock
+   * changes of an hour or two.
+   */
+  decayIntervalHours?: number
   /** Lowest recall weight decay reaches, in [0.01, 1]. Defaults to 0.1. */
   decayFloor?: number
   /** Minimum name similarity for alias discovery supported by two distinct, alone-attributable statements. Defaults to 0.85. */
@@ -161,6 +168,7 @@ function resolveConfig(config: Config): ResolvedConfig {
       afterMs: (config.decayAfterDays ?? 60) * MS_PER_DAY,
       factor: config.decayFactor ?? 0.5,
       floor: config.decayFloor ?? 0.1,
+      intervalMs: (config.decayIntervalHours ?? 20) * MS_PER_HOUR,
     },
     summary: config.consolidationSummary,
     aliasSimilarity: config.aliasSimilarity ?? 0.85,
@@ -207,6 +215,7 @@ export class SqliteMemory extends MemoryService {
     decayAfterDays: z.number().min(1).default(60),
     decayFactor: z.number().min(0.01).max(1).default(0.5),
     decayFloor: z.number().min(0.01).max(1).default(0.1),
+    decayIntervalHours: z.number().min(1).default(20),
     aliasSimilarity: z.number().min(0).max(1).default(0.85),
     consolidationSummary: z.union([z.object({
       provider: z.string().min(1).required(), model: z.string().min(1).required(),
@@ -228,6 +237,7 @@ export class SqliteMemory extends MemoryService {
   private readonly vectors: { readonly config: EmbeddingConfig; readonly embedder: MemoryEmbedder } | undefined
   private readonly abort = new AbortController()
   private readonly pending = new Set<Promise<unknown>>()
+  private readonly maintenanceTails = new Map<ResidentId, Promise<void>>()
   private readonly schedule: ConsolidationSchedule
 
   /**
@@ -282,6 +292,7 @@ export class SqliteMemory extends MemoryService {
       db.close()
     }, 'memorySqlite.close')
     if (this.config.mode === 'nightly') this.schedule.start()
+    else ctx.logger.warn('memory-sqlite: consolidationMode is external, so no job is armed; nothing consolidates, decays, or snapshots notes until a scheduler calls memory.maintain')
     ctx.provide('memoryExtractionEvidence', {
       // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
       verifyCommittedExtraction: async expected => this.store.verifyCommittedExtraction(expected, extractionDigest(expected)),
@@ -319,14 +330,14 @@ export class SqliteMemory extends MemoryService {
   // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
   async invalidate(id: FactId, at: Date, reason: string, actor: MemoryActor): Promise<void> {
     assertDate(at, 'invalidation instant')
-    this.store.invalidate(id, at.getTime(), reason, actor)
+    this.store.invalidate(id, at.getTime(), reason, actor, this.clock.now().getTime())
   }
 
   /** @inheritDoc */
   // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
   async correctFact(resident: ResidentId, fact: FactId, at: Date, reason: string, actor: MemoryActor): Promise<void> {
     assertDate(at, 'invalidation instant')
-    this.store.correctFact(resident, fact, at.getTime(), reason, formatActor(actor))
+    this.store.correctFact(resident, fact, at.getTime(), reason, formatActor(actor), this.clock.now().getTime())
   }
 
   /**
@@ -347,7 +358,7 @@ export class SqliteMemory extends MemoryService {
     const to = window.to.getTime()
     if (!(from < to)) throw new MemoryError('memory: the consolidation window is empty, reversed, or has an invalid date',
       'MEMORY_INVALID_REQUEST')
-    const result = this.store.consolidate(resident, from, to, this.config.decay, this.config.aliasSimilarity)
+    const result = this.store.consolidate(resident, from, to, this.config.decay, this.config.aliasSimilarity, this.clock.now().getTime())
     const summary = this.config.summary
     if (summary === undefined) return { resident, window, ...result }
     const facts = this.store.listCurrent(resident, to, summary.maxFacts, undefined).facts
@@ -477,7 +488,19 @@ export class SqliteMemory extends MemoryService {
    * @inheritDoc
    */
   override maintain(request: MaintenanceRequest): Promise<MaintenanceReport> {
-    return this.track(this.maintainResident(request, this.abort.signal))
+    return this.track(this.queueMaintenance(request, this.abort.signal))
+  }
+
+  /** Passes for one resident run one after another, so the cursor read, the pass, and the cursor write never interleave. */
+  private queueMaintenance(request: MaintenanceRequest, signal: AbortSignal): Promise<MaintenanceReport> {
+    const { resident } = request
+    const previous = this.maintenanceTails.get(resident) ?? Promise.resolve()
+    const run = previous.then(() => this.maintainResident(request, signal))
+    // A failed pass reports to its own caller; the next queued pass starts either way.
+    const tail = run.then(() => undefined, () => undefined)
+    this.maintenanceTails.set(resident, tail)
+    void tail.then(() => { if (this.maintenanceTails.get(resident) === tail) this.maintenanceTails.delete(resident) })
+    return run
   }
 
   private async maintainResident(request: MaintenanceRequest, signal: AbortSignal): Promise<MaintenanceReport> {
@@ -521,6 +544,7 @@ export class SqliteMemory extends MemoryService {
     const plan: RecallPlan = {
       resident: spec.resident,
       asOf: spec.asOf.getTime(),
+      recordedBy: spec.recordedBy.getTime(),
       trusts: TRUST_LEVELS.filter(level => isTrustAtLeast(level, spec.minTrust)),
       match: ftsQuery(spec.text),
       entityKeys: this.store.expandEntities(spec.resident, [...new Set(spec.entities.map(entityKey))]),
@@ -545,9 +569,10 @@ export class SqliteMemory extends MemoryService {
 
   private async compileBundle({ query, tokenBudget }: CompileSpec): Promise<MemoryBundle> {
     const asOf = query.asOf.getTime()
+    const recordedBy = query.recordedBy.getTime()
     const trusts = TRUST_LEVELS.filter(level => isTrustAtLeast(level, query.minTrust))
     const facts = await this.search(query, false)
-    const candidates = this.store.episodeCandidates(query.resident, asOf, trusts, ftsQuery(query.text), this.config.candidateLimit)
+    const candidates = this.store.episodeCandidates(query.resident, recordedBy, trusts, ftsQuery(query.text), this.config.candidateLimit)
     // MIN_VALUE keeps the divisor nonzero when no candidate has a positive rank, so such scores are 0.
     const maxRank = Math.max(Number.MIN_VALUE, ...candidates.map(candidate => candidate.rank))
     const scored: MemoryEpisodeItem[] = candidates.map(({ rank, ...episode }) => ({
@@ -559,7 +584,7 @@ export class SqliteMemory extends MemoryService {
       entity === undefined || predicate === undefined ? [] : [conflictKey(entity, predicate)]))]
     const bundle = packBundle({
       facts,
-      groups: conflictingGroups(this.store.factsForConflictKeys(query.resident, asOf, trusts, keys)),
+      groups: conflictingGroups(this.store.factsForConflictKeys(query.resident, asOf, recordedBy, trusts, keys)),
       episodes: selectEpisodes(scored, query.minTrust, query.limit),
       tokenBudget,
       charsPerToken: this.config.charsPerToken,
@@ -576,7 +601,7 @@ export class SqliteMemory extends MemoryService {
     for (const resident of residents) {
       try {
         await consolidationJob(this.ctx, resident, this.abort.signal, async signal =>
-          (await this.track(this.maintainResident({ resident, at }, signal))).consolidation)
+          (await this.track(this.queueMaintenance({ resident, at }, signal))).consolidation)
       } catch (error: unknown) {
         this.ctx.logger.warn(`memory-sqlite: consolidating resident "${resident}" failed: ${String(error)}`)
       }
