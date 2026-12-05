@@ -4,7 +4,8 @@
  *
  * The script text is read through `ctx.skills.readResource()` and sent on the interpreter's stdin, so the
  * environment needs no copy of the skill directory. A third-party skill never runs in the Host world; an
- * owner-installed skill runs there only when the Agent's binding is the Host's own world.
+ * owner-installed skill runs there only when the Agent's binding is the Host's own world, under the Session's
+ * sandbox policy and escalation approval exactly as the `bash` tool applies them (`./confinement.ts`).
  *
  * @module @moonweaveai/dsh-tool-skill/script
  */
@@ -12,9 +13,11 @@
 import { extname } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import type { McpPlacementTarget } from '@moonweaveai/dsh-mcp-client'
+import { ESCALATION_TARGETS, escalationHintMarker, sandboxDenialMarker, sandboxPermissionsDescription } from '@moonweaveai/dsh-sandbox'
 import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
 import { assertResourcePath, isModelInvocable, isSkillName } from '@moonweaveai/dsh-skill'
 import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
+import { confineHostRun, type HostConfinement } from './confinement.ts'
 
 /** Script execution settings as written in `cordis.yml`. */
 export interface ScriptsConfig {
@@ -41,6 +44,8 @@ export interface ResolvedScripts {
   readonly interpreters: ReadonlyMap<string, readonly string[]>
 }
 
+/** First line of a result from a run without Harness secret read protection. */
+const UNPROTECTED_RESULT_NOTICE = '[Harness secret read protection is absent for this script]\n'
 const DEFAULT_TIMEOUT_MS = 60_000
 const DEFAULT_GRACE_MS = 2_000
 const DEFAULT_MAX_OUTPUT_BYTES = 65_536
@@ -85,6 +90,16 @@ const OUTPUT = {
     stderr: { type: 'string', required: true },
     truncated: { type: 'boolean', required: true },
     world: { type: 'string', required: true, enum: ['environment', 'host'] },
+    secretReadProtection: { type: 'string' },
+    sandbox: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        mode: { type: 'string', required: true },
+        denied: { type: 'boolean', required: true },
+        enforcement: { type: 'string' },
+      },
+    },
   },
 } as const
 
@@ -103,16 +118,28 @@ export function skillScriptTool(ctx: Context, settings: ResolvedScripts): ToolDe
       name: { type: 'string', required: true, description: 'The skill name.' },
       script: { type: 'string', required: true, description: 'Script path below the skill directory, starting with `scripts/`.' },
       args: { type: 'array', items: { type: 'string' }, description: 'Arguments passed to the script.' },
+      sandbox_permissions: {
+        type: 'string',
+        enum: [...ESCALATION_TARGETS],
+        description: sandboxPermissionsDescription('script'),
+      },
+      justification: {
+        type: 'string',
+        description: 'Required with sandbox_permissions: one sentence for the user explaining why this exact script needs the wider access. '
+          + 'Use the language of the user’s current request.',
+      },
     },
     output: {
       schema: OUTPUT,
       render: (_args, value) => [{
         type: 'text',
         text: [
+          ...value.secretReadProtection === 'absent' ? [UNPROTECTED_RESULT_NOTICE.trimEnd()] : [],
           `exit: ${value.exitCode === undefined ? `signal ${value.signal ?? 'unknown'}` : String(value.exitCode)} (${value.world})`,
           ...value.stdout === '' ? [] : ['stdout:', value.stdout],
           ...value.stderr === '' ? [] : ['stderr:', value.stderr],
           ...value.truncated ? ['(output truncated to the last bytes)'] : [],
+          ...value.sandbox?.denied === true ? [sandboxDenialMarker(value.sandbox.mode as 'read-only'), escalationHintMarker('script')] : [],
         ].join('\n'),
       }],
     },
@@ -140,12 +167,16 @@ export function skillScriptTool(ctx: Context, settings: ResolvedScripts): ToolDe
           : await placement.open({ owner: agent, serverName: `skill:${args.name}`, signal: exec.signal })
         const runtime: SubprocessRuntime | undefined = target?.subprocess ?? hostRuntime
         if (runtime === undefined) throw new Error('skill_script needs a subprocess runtime or an environment placement')
-        const onHost = target === undefined || target.subprocess === hostRuntime
+        const onHost = target === undefined || target.world === 'host'
         if (onHost && summary.publication !== undefined) {
           throw new Error(`skill "${args.name}" is third-party; its scripts run only inside an isolated environment`)
         }
         const argv = [...argv0, ...args.args ?? []]
-        return await runScript(runtime, target?.workspace ?? lookup.cwd, argv, text, settings, exec.signal, onHost)
+        const cwd = target?.workspace ?? lookup.cwd
+        const confinement = onHost
+          ? await confineHostRun(ctx, args, exec, argv)
+          : inEnvironment(args, argv)
+        return await runScript(runtime, cwd, confinement, text, settings, exec.signal, onHost)
       } finally {
         await target?.close()
       }
@@ -156,16 +187,36 @@ export function skillScriptTool(ctx: Context, settings: ResolvedScripts): ToolDe
   })
 }
 
+/** An environment world is the isolation boundary itself, so sandbox escalation has nothing to widen there. */
+function inEnvironment(args: { sandbox_permissions?: string | undefined }, argv: string[]): HostConfinement {
+  if (args.sandbox_permissions !== undefined) {
+    throw new Error('sandbox_permissions applies only to scripts that run on the Host; this agent runs scripts inside its environment')
+  }
+  return { argv, unprotected: false, classify: () => undefined }
+}
+
+/** The `skill_script` result value. */
+interface ScriptResult {
+  exitCode?: number
+  signal?: string
+  stdout: string
+  stderr: string
+  truncated: boolean
+  world: 'environment' | 'host'
+  secretReadProtection?: string
+  sandbox?: { mode: string; denied: boolean; enforcement?: string }
+}
+
 async function runScript(
-  runtime: SubprocessRuntime, cwd: string, argv: string[], text: string, settings: ResolvedScripts,
+  runtime: SubprocessRuntime, cwd: string, confinement: HostConfinement, text: string, settings: ResolvedScripts,
   signal: AbortSignal, onHost: boolean,
-): Promise<{ exitCode?: number; signal?: string; stdout: string; stderr: string; truncated: boolean; world: 'environment' | 'host' }> {
+): Promise<ScriptResult> {
   const deadline = new AbortController()
   const timer = setTimeout(() => { deadline.abort(new Error(`script timed out after ${settings.timeoutMs} ms`)) }, settings.timeoutMs)
   const collect = { maxBytes: settings.maxOutputBytes }
   try {
     const handle = runtime.spawn({
-      argv, cwd, graceMs: settings.graceMs, signal: AbortSignal.any([signal, deadline.signal]),
+      argv: confinement.argv, cwd, graceMs: settings.graceMs, signal: AbortSignal.any([signal, deadline.signal]),
       stdio: { stdin: { data: text }, stdout: collect, stderr: collect },
     })
     const outcome = await handle.done
@@ -173,7 +224,10 @@ async function runScript(
     deadline.signal.throwIfAborted()
     const stdout = handle.collected.stdout?.readFrom(0)
     const stderr = handle.collected.stderr?.readFrom(0)
+    const sandbox = confinement.classify(outcome.exitCode, stderr?.text ?? '')
     return {
+      ...sandbox === undefined ? {} : { sandbox },
+      ...confinement.unprotected ? { secretReadProtection: 'absent' } : {},
       ...outcome.exitCode === null ? {} : { exitCode: outcome.exitCode },
       ...outcome.signal === null ? {} : { signal: outcome.signal },
       stdout: stdout?.text ?? '',
