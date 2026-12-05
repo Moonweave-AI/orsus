@@ -81,7 +81,10 @@ describe.skipIf(!dockerAvailable())('environment desktop in a container', () => 
     live.set('smoke', agent)
     ctx = new Context()
     ctx.provide('agents', fakeOf<Context['agents']>({ get: (id: SessionId) => live.get(id) }))
-    ctx.provide('environments', fakeOf<Context['environments']>({}))
+    // The test container has no on-demand services of its own, so the desktop starts its display.
+    ctx.provide('environments', fakeOf<Context['environments']>({
+      ensureGui: () => Promise.reject(Object.assign(new Error('no on-demand services'), { code: 'ENVIRONMENT_GUI_UNAVAILABLE' })),
+    }))
     ctx.provide('remoteHelper', fakeOf<Context['remoteHelper']>({}))
     ctx.provide('environmentBindings', fakeOf<Context['environmentBindings']>({
       current: () => fakeOf<EnvironmentBinding>({ data: {
@@ -122,7 +125,22 @@ describe.skipIf(!dockerAvailable())('environment desktop in a container', () => 
       const windows = await cua('listWindows', { appHandle: app.appHandle }) as { title: string }[]
       return windows.some(window => window.title === 'Save As')
     })
+    // The dialog is listed before its name entry takes keyboard focus, and keystrokes sent earlier go nowhere. The
+    // dialog's state is read with details so the entry's `focused` state is visible.
+    let dialogTree = ''
+    const nameEntry = async (): Promise<string | undefined> => {
+      // While the dialog builds, the accessibility registry can name an object that is gone; the next poll reads again.
+      const { tree } = await cua('getState', { appHandle: app.appHandle, details: true }).catch(() => ({ tree: '' })) as { tree: string }
+      dialogTree = tree
+      // The name entry is the focused editable text after the "Save As" file chooser; the editor's text view comes before it.
+      const lines = tree.split('\n')
+      const dialog = lines.findIndex(line => /\] file chooser "Save As"/u.test(line))
+      return dialog < 0 ? undefined : lines.slice(dialog + 1)
+        .find(line => /\] text ""/u.test(line) && /\{[^}]*\beditable\b[^}]*\bfocused\b/u.test(line))
+    }
+    await waitFor('the save dialog name entry to have focus', async () => await nameEntry() !== undefined).catch((error: unknown) => { throw new Error(`${String(error)}\n${dialogTree}`) })
     await cua('typeText', { appHandle: app.appHandle, text: '/tmp/outbox/note.txt' })
+    await waitFor('the typed path in the name entry', async () => (await nameEntry())?.includes('= "/tmp/outbox/note.txt"') === true)
     await cua('pressKey', { appHandle: app.appHandle, key: 'Return' })
     await expect.poll(() => inside('cat /tmp/outbox/note.txt 2>/dev/null || true'), { timeout: 30_000 }).toBe('quarterly report')
   }, 300_000)
