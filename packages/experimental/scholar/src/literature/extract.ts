@@ -45,12 +45,31 @@ async function readPdf(
   return ports.pdf.extract({ url, route }, signal)
 }
 
+const PMCID_ID = /^(?:PMC:)?(PMC\d+)$/iu
+const PMCID_URL = /europepmc\.org\/articles?\/(PMC\d+)\b/iu
+
+function barePmcid(value: string | undefined): string | undefined {
+  const match = value === undefined ? null : PMCID_ID.exec(value.trim())
+  return match?.[1]?.toUpperCase()
+}
+
+interface EuropePmcLike {
+  readonly id?: string
+  readonly pmcid?: string | undefined
+  readonly openAccessUrl?: string | undefined
+}
+
+function pmcidFromEuropePmc(record: EuropePmcLike): string | undefined {
+  return barePmcid(record.pmcid) ?? barePmcid(record.id) ?? PMCID_URL.exec(record.openAccessUrl ?? '')?.[1]?.toUpperCase()
+}
+
 async function pmcidOf(ports: ExtractionPorts, candidate: Candidate, signal: AbortSignal): Promise<string | undefined> {
-  if (candidate.origin === 'europe-pmc' && candidate.id.startsWith('PMC')) return candidate.id
+  const direct = candidate.origin === 'europe-pmc' ? pmcidFromEuropePmc(candidate) : barePmcid(candidate.pmcid)
+  if (direct !== undefined) return direct
   if (candidate.doi === undefined) return undefined
   const found = await ports.scholar.search({ source: 'europe-pmc', query: `DOI:"${candidate.doi}"`, limit: 1 }, signal)
-  const id = found.papers[0]?.id
-  return id?.startsWith('PMC') === true ? id : undefined
+  const paper = found.papers[0]
+  return paper === undefined ? undefined : pmcidFromEuropePmc(paper)
 }
 
 async function fetchText(ports: ExtractionPorts, spec: LiteratureSpec, pmcid: string, signal: AbortSignal): Promise<string> {
@@ -91,11 +110,12 @@ async function tryRoute(
       return parseJats(await fetchText(ports, spec, pmcid, signal))
     }
     case 'zotero': {
-      if (ports.zotero === undefined || candidate.doi === undefined) return NOT_APPLICABLE
-      const { items } = await ports.zotero.items({ query: candidate.doi, limit: 5 }, signal)
+      const zotero = ports.zotero
+      if (zotero === undefined || candidate.doi === undefined) return NOT_APPLICABLE
+      const { items } = await zotero.items({ query: candidate.doi, limit: 5 }, signal)
       const parent = items.find(item => item.doi?.toLowerCase() === candidate.doi)
       if (parent === undefined) return NOT_APPLICABLE
-      const children = await ports.zotero.children(parent.key, signal)
+      const children = await zotero.children(parent.key, signal)
       const pdf = children.items.find(item => item.attachment?.contentType === 'application/pdf' && item.attachment.url !== undefined)
       return readPdf(ports, pdf?.attachment?.url, route, signal)
     }

@@ -53,7 +53,8 @@ export interface LiteratureServiceOptions extends Omit<PollPorts, 'scholar'>, Om
 export class LiteratureServiceImpl implements LiteratureService {
   private readonly campaignSources = new Set<CampaignInterestSource>()
   private readonly polling = new Map<string, Promise<PollReport>>()
-  private readonly indexing = new Map<string, Promise<IndexState>>()
+  private readonly indexing = new Map<string, InFlightIndex>()
+  private readonly activeIndexWork = new Set<Promise<unknown>>()
   private readonly disposal = new AbortController()
   private closed = false
 
@@ -72,7 +73,7 @@ export class LiteratureServiceImpl implements LiteratureService {
   async dispose(): Promise<void> {
     this.closed = true
     this.disposal.abort(new LiteratureError('the literature service was disposed', 'LITERATURE_CLOSED'))
-    await Promise.allSettled([...this.polling.values(), ...this.indexing.values()])
+    await Promise.allSettled([...this.polling.values(), ...this.activeIndexWork])
   }
 
   private assertOpen(): void {
@@ -130,7 +131,7 @@ export class LiteratureServiceImpl implements LiteratureService {
 
   digest(resident: ResidentId): readonly PaperRecord[] {
     return [...this.papers(resident, { triage: 'digest', limit: Number.MAX_SAFE_INTEGER })]
-      .sort((a, b) => b.score - a.score || Date.parse(b.candidate.publishedAt ?? '') - Date.parse(a.candidate.publishedAt ?? '') || a.key.localeCompare(b.key))
+      .sort(compareRanked)
   }
 
   async takeDigest(resident: ResidentId): Promise<readonly PaperRecord[]> {
@@ -207,7 +208,7 @@ export class LiteratureServiceImpl implements LiteratureService {
       }
     }
     const scored = [...fresh.values()].map(entry => ({ ...entry, ...scoreCandidate(entry.candidate, entry.terms) }))
-      .sort((a, b) => b.score - a.score || Date.parse(b.candidate.publishedAt ?? '') - Date.parse(a.candidate.publishedAt ?? '') || a.candidate.key.localeCompare(b.candidate.key))
+      .sort(compareRanked)
       .slice(0, spec.maxPapersPerPoll)
     let notified = 0
     let digest = 0
@@ -243,7 +244,7 @@ export class LiteratureServiceImpl implements LiteratureService {
     if (spec.indexNotified) {
       for (const key of toIndex.slice(0, spec.maxIndexPerPoll)) {
         try {
-          await this.index(resident, key)
+          await this.index(resident, key, signal)
           indexed += 1
         } catch (error: unknown) {
           if (signal.aborted) throw error
@@ -269,20 +270,44 @@ export class LiteratureServiceImpl implements LiteratureService {
     }
   }
 
-  index(resident: ResidentId, key: PaperKey): Promise<IndexState> {
+  index(resident: ResidentId, key: PaperKey, signal?: AbortSignal): Promise<IndexState> {
     this.assertOpen()
+    if (signal?.aborted === true) return Promise.reject(abortReason(signal))
     const slot = rowKey(resident, key)
-    const running = this.indexing.get(slot)
-    if (running !== undefined) return running
-    const work = this.runIndex(resident, key).finally(() => { this.indexing.delete(slot) })
-    this.indexing.set(slot, work)
-    return work
+    const existing = this.indexing.get(slot)
+    const controller = existing?.controller ?? new AbortController()
+    const counter = existing?.counter ?? { waiters: 0 }
+    counter.waiters += 1
+    let current: InFlightIndex | undefined = existing
+    // Attach caller abort before starting `runIndex` so synchronous aborts inside an adapter immediately cancel `combined`.
+    const cancel = signal === undefined ? undefined : attachCancel(signal, () => {
+      counter.waiters -= 1
+      if (counter.waiters === 0) {
+        if (current !== undefined && this.indexing.get(slot) === current) this.indexing.delete(slot)
+        controller.abort(abortReason(signal))
+      }
+    })
+    if (current === undefined) {
+      const combined = AbortSignal.any([controller.signal, this.disposal.signal])
+      const work = this.runIndex(resident, key, combined).finally(() => {
+        if (this.indexing.get(slot) === created) this.indexing.delete(slot)
+        this.activeIndexWork.delete(work)
+      })
+      const created: InFlightIndex = { controller, counter, work }
+      current = created
+      // Detached work after every caller aborts must not surface as an unhandled rejection.
+      void work.catch(() => undefined)
+      if (counter.waiters > 0) this.indexing.set(slot, created)
+      this.activeIndexWork.add(work)
+    }
+    return cancel === undefined ? current.work : settleWithCancel(current.work, cancel)
   }
 
-  private async runIndex(resident: ResidentId, key: PaperKey): Promise<IndexState> {
+  private async runIndex(resident: ResidentId, key: PaperKey, signal: AbortSignal): Promise<IndexState> {
     const { spec, clock, domain, evidence, analyzer, database, claimOrigin } = this.options
     const table = domain.table('papers')
-    const record = table.get(rowKey(resident, key))
+    const slot = rowKey(resident, key)
+    const record = table.get(slot)
     if (record === undefined) throw new LiteratureError('no paper has that key', 'LITERATURE_PAPER_NOT_FOUND')
     if (record.index?.state === 'indexed') return record.index
     const origin = claimOrigin.origin(resident)
@@ -291,11 +316,14 @@ export class LiteratureServiceImpl implements LiteratureService {
     const locator = sourceOf(candidate)
     if (locator === undefined) throw new LiteratureError('the paper has no identifier or URL a claim can cite', 'LITERATURE_INPUT_INVALID')
     const store = async (index: IndexState): Promise<IndexState> => {
-      await table.put(rowKey(resident, key), { ...record, index })
+      const latest = table.get(slot)
+      /* v8 ignore next -- papers are never deleted while indexing runs. */
+      await table.put(slot, { ...latest ?? record, index })
       return index
     }
     try {
-      const { route, paper } = await extractPaper(this.options, spec, candidate, this.disposal.signal)
+      const { route, paper } = await extractPaper(this.options, spec, candidate, signal)
+      if (signal.aborted) throw abortReason(signal)
       const analysis = analyzer.analyze(paper, candidate)
       const claims: ClaimId[] = []
       for (const claim of analysis.claims) {
@@ -315,16 +343,78 @@ export class LiteratureServiceImpl implements LiteratureService {
       const rowId = await database.upsert(resident, candidate, analysis, { score: record.score, route })
       return await store({ state: 'indexed', rowId, route, claims, at: clock.now().getTime() })
     } catch (error: unknown) {
+      if (signal.aborted) throw error
       await store({ state: 'failed', code: failureCode(error), at: clock.now().getTime() })
       throw error
     }
   }
 }
 
+interface InFlightIndex {
+  readonly controller: AbortController
+  readonly counter: { waiters: number }
+  readonly work: Promise<IndexState>
+}
+
 interface Fresh {
   readonly candidate: Candidate
   readonly watch: WatchRecord
   readonly terms: readonly ScoringTerm[]
+}
+
+function publishedTime(publishedAt: string | undefined): number {
+  if (publishedAt === undefined) return Number.NEGATIVE_INFINITY
+  const parsed = Date.parse(publishedAt)
+  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed
+}
+
+function compareRanked(
+  a: { readonly score: number; readonly candidate: Candidate },
+  b: { readonly score: number; readonly candidate: Candidate },
+): number {
+  if (a.score !== b.score) return b.score - a.score
+  const aTime = publishedTime(a.candidate.publishedAt)
+  const bTime = publishedTime(b.candidate.publishedAt)
+  if (aTime !== bTime) return bTime > aTime ? 1 : -1
+  return a.candidate.key.localeCompare(b.candidate.key)
+}
+
+function abortReason(signal: AbortSignal): Error {
+  return signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason))
+}
+
+interface CancelHandle {
+  reason: Error | undefined
+  readonly aborted: Promise<never>
+  detach(): void
+}
+
+function attachCancel(signal: AbortSignal, onCancel: () => void): CancelHandle {
+  const deferred = Promise.withResolvers<never>()
+  // Avoid unhandled rejection if `work` settles before the race observes `aborted`.
+  void deferred.promise.catch(() => undefined)
+  const handle: CancelHandle = {
+    reason: undefined,
+    aborted: deferred.promise,
+    detach: () => { signal.removeEventListener('abort', onAbort) },
+  }
+  const onAbort = (): void => {
+    const reason = abortReason(signal)
+    handle.reason = reason
+    onCancel()
+    deferred.reject(reason)
+  }
+  signal.addEventListener('abort', onAbort, { once: true })
+  return handle
+}
+
+async function settleWithCancel<T>(work: Promise<T>, handle: CancelHandle): Promise<T> {
+  if (handle.reason !== undefined) throw handle.reason
+  try {
+    return await Promise.race([work, handle.aborted])
+  } finally {
+    handle.detach()
+  }
 }
 
 function valuesOf<V>(table: { entries(): IterableIterator<[unknown, V]> }): V[] {

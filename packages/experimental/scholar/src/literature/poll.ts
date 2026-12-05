@@ -38,6 +38,7 @@ export function candidateFromScholar(paper: ScholarPaper): Candidate {
     doi: paper.doi,
     arxivId: paper.arxivId,
     pmid: paper.pmid,
+    pmcid: paper.pmcid,
     venue: paper.venue,
     publishedAt: paper.publishedAt,
     openAccessUrl: paper.openAccessUrl,

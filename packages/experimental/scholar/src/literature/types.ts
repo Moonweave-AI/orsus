@@ -110,6 +110,8 @@ export interface Candidate {
   readonly arxivId?: string | undefined
   /** PubMed identifier. */
   readonly pmid?: string | undefined
+  /** PubMed Central identifier such as `PMC5523008`. */
+  readonly pmcid?: string | undefined
   /** Venue name. */
   readonly venue?: string | undefined
   /** Publication date as the source gives it. */
@@ -391,11 +393,12 @@ export interface LiteratureService {
    * Indexing a paper again updates nothing and returns the stored result.
    * @param resident - owning resident.
    * @param key - paper key.
+   * @param signal - aborts the indexing.
    * @returns the stored index state.
    * @throws {LiteratureError} `LITERATURE_PAPER_NOT_FOUND`, `LITERATURE_NO_FULL_TEXT`,
- * `LITERATURE_CLAIM_ORIGIN_UNAVAILABLE`, or `LITERATURE_DATABASE_FAILED`.
+   * `LITERATURE_CLAIM_ORIGIN_UNAVAILABLE`, `LITERATURE_DATABASE_FAILED`, or `LITERATURE_CLOSED`.
    */
-  index(resident: ResidentId, key: PaperKey): Promise<IndexState>
+  index(resident: ResidentId, key: PaperKey, signal?: AbortSignal): Promise<IndexState>
   /**
    * Add a source of active campaigns. An effect: pass the disposer to `ctx.effect`.
    * @param source - the campaign source.

@@ -136,7 +136,7 @@ async function start(ctx: Context, config: Config, options: LiteraturePluginOpti
     domain,
     scholar: ctx.scholar,
     web: ctx.web,
-    zotero: ctx.get('zotero'),
+    get zotero() { return ctx.get('zotero') },
     feeds: options.feeds,
     pdf: options.pdf,
     evidence: ctx.evidence,

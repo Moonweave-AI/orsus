@@ -122,6 +122,13 @@ describe('redirects', () => {
     expect((await createFetchTransport(send)(REQUEST)).status).toBe(304)
     expect((await createFetchTransport(send)(REQUEST)).status).toBe(301)
   })
+
+  it('maps a malformed redirect location to SCHOLAR_TRANSPORT_FAILED', async () => {
+    const { send } = fakeFetch(redirect('https://[::1'))
+    const error = await rejectedWith(createFetchTransport(send)(REQUEST), 'SCHOLAR_TRANSPORT_FAILED')
+    expect(error.source).toBe('openalex')
+    expect(error.cause).toBeInstanceOf(TypeError)
+  })
 })
 
 describe('failures', () => {

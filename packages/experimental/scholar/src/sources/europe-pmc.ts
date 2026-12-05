@@ -9,6 +9,7 @@ import { absent, buildUrl, invalidIdentifier, names, noRecord, normalizeDate, no
 
 const SEARCH = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search'
 const ID_PATTERN = /^(?:(MED|PMC|PPR|AGR|CBA|CTX|ETH|HIR|PAT):)?([A-Za-z0-9]+)$/
+const PMCID_PATTERN = /^PMC\d+$/iu
 
 const fullTextSchema = z.object({
   url: z.string(),
@@ -20,6 +21,7 @@ const resultSchema = z.object({
   id: z.string(),
   source: z.string(),
   pmid: z.string().nullish(),
+  pmcid: z.string().nullish(),
   doi: z.string().nullish(),
   title: z.string().nullish(),
   authorString: z.string().nullish(),
@@ -33,6 +35,11 @@ const resultSchema = z.object({
 
 const searchSchema = z.object({ resultList: z.object({ result: z.array(resultSchema).default([]) }) })
 
+function normalizePmcid(value: string | null | undefined): string | undefined {
+  const text = optionalText(value)?.toUpperCase()
+  return text !== undefined && PMCID_PATTERN.test(text) ? text : undefined
+}
+
 function toPaper(result: z.infer<typeof resultSchema>): ScholarPaper {
   const free = result.fullTextUrlList?.fullTextUrl.find(entry => entry.availability === 'Open access' || entry.availability === 'Free')
   return {
@@ -44,6 +51,7 @@ function toPaper(result: z.infer<typeof resultSchema>): ScholarPaper {
     venue: optionalText(result.journalTitle),
     doi: normalizeDoi(result.doi),
     pmid: absent(result.pmid),
+    pmcid: normalizePmcid(result.pmcid) ?? (result.source === 'PMC' ? normalizePmcid(result.id) : undefined),
     abstract: stripTags(result.abstractText),
     url: `https://europepmc.org/article/${result.source}/${result.id}`,
     openAccessUrl: free?.url,

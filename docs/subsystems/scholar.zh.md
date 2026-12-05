@@ -24,7 +24,7 @@
 
 ## 规范化记录
 
-`ScholarPaper` 包含 `source`、来源原生的 `id`、`title`、`authors`，以及可选的 `publishedAt`（`YYYY`、`YYYY-MM` 或 `YYYY-MM-DD`）、`venue`、`doi`（去前缀并小写）、`arxivId`、`pmid`、`abstract`、`url`、`openAccessUrl` 和 `citationCount`。来源没有给出的字段保持缺省，服务从不编造。每个结果还带有 `retrievedAt`，即来源作答的时间：调用时间，缓存结果则是其缓存行写入的时间。来源给出的时间戳超出可表示日期范围时，该记录视为无日期。
+`ScholarPaper` 包含 `source`、来源原生的 `id`、`title`、`authors`，以及可选的 `publishedAt`（`YYYY`、`YYYY-MM` 或 `YYYY-MM-DD`）、`venue`、`doi`（去前缀并小写）、`arxivId`、`pmid`、`pmcid`、`abstract`、`url`、`openAccessUrl` 和 `citationCount`。来源没有给出的字段保持缺省，服务从不编造。每个结果还带有 `retrievedAt`，即来源作答的时间：调用时间，缓存结果则是其缓存行写入的时间。来源给出的时间戳超出可表示日期范围时，该记录视为无日期。
 
 ## 礼貌池与速率限制
 
@@ -167,11 +167,12 @@ papers(resident: ResidentId, filter?: PaperFilter): readonly PaperRecord[]
  * Indexing a paper again updates nothing and returns the stored result.
  * @param resident - owning resident.
  * @param key - paper key.
+ * @param signal - aborts the indexing.
  * @returns the stored index state.
  * @throws {LiteratureError} `LITERATURE_PAPER_NOT_FOUND`, `LITERATURE_NO_FULL_TEXT`,
- * `LITERATURE_CLAIM_ORIGIN_UNAVAILABLE`, or `LITERATURE_DATABASE_FAILED`.
+ * `LITERATURE_CLAIM_ORIGIN_UNAVAILABLE`, `LITERATURE_DATABASE_FAILED`, or `LITERATURE_CLOSED`.
  */
-index(resident: ResidentId, key: PaperKey): Promise<IndexState>
+index(resident: ResidentId, key: PaperKey, signal?: AbortSignal): Promise<IndexState>
 
 /**
  * Add a source of active campaigns. An effect: pass the disposer to `ctx.effect`.

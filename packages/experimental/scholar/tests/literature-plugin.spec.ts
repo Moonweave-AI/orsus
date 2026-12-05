@@ -8,7 +8,9 @@ import { Config as EvidenceConfig, createEvidencePlugin } from '@moonweaveai/dsh
 import { SessionId } from '@moonweaveai/dsh-session'
 import * as defaultPlugin from '../src/literature.ts'
 import { createLiteraturePlugin, name } from '../src/literature.ts'
-import { ADA, BASE_CONFIG, ScholarFake, WebFake, interventionFake, rsaArchive, scholarPapers, userModelFake } from './support/literature-harness.ts'
+import { paperKey } from '../src/literature/ids.ts'
+import { zoteroItemKey } from '../src/zotero/ids.ts'
+import { ADA, BASE_CONFIG, ScholarFake, WebFake, interventionFake, pdfExtractor, rsaArchive, scholarPapers, userModelFake } from './support/literature-harness.ts'
 
 const contexts: Context[] = []
 
@@ -127,5 +129,67 @@ describe('literature plugin composition', () => {
     await expect(rig.ctx.plugin(createLiteraturePlugin({}), createLiteraturePlugin({}).Config({ ...CONFIG, watches: [{ resident: ADA, kind: 'arxiv' }] }))).rejects.toThrow(/categories|arxiv/iu)
     expect(rig.providers.size).toBe(0)
     expect(error).toBeDefined()
+  })
+
+  it('resolves optional ctx.zotero dynamically across late mount, disposal, and reload', async () => {
+    const rig = await boot([{ state: 'open', lastActivityAt: 10, sessionId: SessionId('zotero-session') }])
+    rig.scholar.search$ = {
+      arxiv: [
+        { source: 'arxiv', id: '2601.00001', arxivId: '2601.00001', doi: '10.1234/z1', title: 'Sparse attention zotero one', authors: [] },
+        { source: 'arxiv', id: '2601.00002', arxivId: '2601.00002', doi: '10.1234/z2', title: 'Sparse attention zotero two', authors: [] },
+        { source: 'arxiv', id: '2601.00003', arxivId: '2601.00003', doi: '10.1234/z3', title: 'Sparse attention zotero three', authors: [] },
+      ],
+    }
+    const pdf = pdfExtractor({
+      format: 'pdf', abstract: 'From Zotero.', contentHash: 'e'.repeat(64),
+      sections: [{ title: 'Results', page: 1, text: 'Accuracy improves by 3% on the benchmark.' }], equations: [], floats: [],
+    })
+    const plugin = createLiteraturePlugin({ pdf })
+    await rig.ctx.plugin(plugin, plugin.Config({ ...CONFIG, extractionOrder: ['zotero'], indexNotified: false }))
+    await rig.ctx.literature.poll(ADA)
+
+    // Before zotero mounts, the route is skipped as not applicable.
+    await expect(rig.ctx.literature.index(ADA, paperKey('arxiv:2601.00001'))).rejects.toThrow(/no extraction route applies/u)
+
+    const makeZotero = (doi: string, url: string) => {
+      let disposed = false
+      const parentKey = zoteroItemKey('PARENT22')
+      return {
+        markDisposed: () => { disposed = true },
+        service: {
+          items: () => {
+            if (disposed) return Promise.reject(new Error('ZOTERO_CLOSED'))
+            return Promise.resolve({
+              items: [{ key: parentKey, version: 1, itemType: 'journalArticle', doi, creators: [], tags: [], collections: [] }],
+              total: 1, version: 1, truncated: false,
+            })
+          },
+          children: () => Promise.resolve({
+            items: [{
+              key: zoteroItemKey('ATTACH22'), version: 1, itemType: 'attachment', parentItem: parentKey, creators: [], tags: [], collections: [],
+              attachment: { linkMode: 'linked_url', contentType: 'application/pdf', url },
+            }],
+            total: 1, version: 1, truncated: false,
+          }),
+        },
+      }
+    }
+
+    // Late mount: zotero becomes available after scholar-literature already started.
+    const first = makeZotero('10.1234/z1', 'https://library.example.invalid/z1.pdf')
+    const disposeFirst = rig.ctx.provide('zotero', first.service as never)
+    expect(await rig.ctx.literature.index(ADA, paperKey('arxiv:2601.00001'))).toMatchObject({ state: 'indexed', route: 'zotero' })
+
+    // Disposal: scholar-literature does not retain the stale instance.
+    first.markDisposed()
+    disposeFirst()
+    await expect(rig.ctx.literature.index(ADA, paperKey('arxiv:2601.00002'))).rejects.toThrow(/no extraction route applies/u)
+
+    // Reload: a new zotero instance is picked up dynamically.
+    const second = makeZotero('10.1234/z3', 'https://library.example.invalid/z3.pdf')
+    const disposeSecond = rig.ctx.provide('zotero', second.service as never)
+    expect(await rig.ctx.literature.index(ADA, paperKey('arxiv:2601.00003'))).toMatchObject({ state: 'indexed', route: 'zotero' })
+    expect(pdf.urls).toEqual(['zotero:https://library.example.invalid/z1.pdf', 'zotero:https://library.example.invalid/z3.pdf'])
+    disposeSecond()
   })
 })

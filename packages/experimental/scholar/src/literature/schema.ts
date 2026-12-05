@@ -45,6 +45,7 @@ const candidateSchema: z.ZodType<Candidate> = z.object({
   doi: z.string().optional(),
   arxivId: z.string().optional(),
   pmid: z.string().optional(),
+  pmcid: z.string().optional(),
   venue: z.string().optional(),
   publishedAt: z.string().optional(),
   openAccessUrl: z.string().optional(),

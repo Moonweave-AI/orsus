@@ -439,13 +439,42 @@ describe('ranking ties and aborts', () => {
     return t
   }
 
-  it('orders equal scores by key when either paper is undated', async () => {
+  it('orders equal scores dated-before-undated, newest first, then by key', async () => {
     const t = await tied()
     const report = await t.service.poll(ADA)
     expect(report).toMatchObject({ fresh: 4, notified: 0, digest: 4 })
-    const order = ['arxiv:2501.00000', 'arxiv:2501.00001', 'arxiv:2501.00002', 'arxiv:2501.00003']
+    const order = ['arxiv:2501.00001', 'arxiv:2501.00002', 'arxiv:2501.00000', 'arxiv:2501.00003']
     expect(t.service.digest(ADA).map(paper => paper.key)).toEqual(order)
     expect((await t.service.takeDigest(ADA)).map(paper => paper.key)).toEqual(order)
+  })
+
+  it('keeps a strict weak ordering across dated, undated, and malformed-date ties regardless of input order', async () => {
+    const a = { ...TWIN, id: 'a', arxivId: undefined, url: 'https://example.invalid/a', publishedAt: '2026-12-01' }
+    const b = { ...TWIN, id: 'b', arxivId: undefined, url: 'https://example.invalid/b' }
+    const c = { ...TWIN, id: 'c', arxivId: undefined, url: 'https://example.invalid/c', publishedAt: '2026-12-04' }
+    const d = { ...TWIN, id: 'd', arxivId: undefined, url: 'https://example.invalid/d', publishedAt: 'not-a-date' }
+    const expected = ['arxiv:c', 'arxiv:a', 'arxiv:b', 'arxiv:d']
+
+    for (const input of [[a, b, c, d], [d, c, b, a], [b, a, d, c]]) {
+      const t = await boot({ config: { notifyThreshold: 1, digestMinPapers: 1, digestMaxPapers: 10 } })
+      t.scholar.search$ = { arxiv: input }
+      await t.service.addWatch(watchOf(ARXIV))
+      await t.service.poll(ADA)
+      expect(t.service.digest(ADA).map(paper => paper.key)).toEqual(expected)
+      await t.dispose()
+      booted = undefined
+    }
+
+    // Also verify runPoll().slice(0, maxPapersPerPoll) keeps the two dated papers regardless of input order.
+    for (const input of [[a, b, c, d], [b, d, a, c]]) {
+      const t = await boot({ config: { notifyThreshold: 1, maxPapersPerPoll: 2 } })
+      t.scholar.search$ = { arxiv: input }
+      await t.service.addWatch(watchOf(ARXIV))
+      await t.service.poll(ADA)
+      expect(t.service.digest(ADA).map(paper => paper.key)).toEqual(['arxiv:c', 'arxiv:a'])
+      await t.dispose()
+      booted = undefined
+    }
   })
 
   it('surfaces an abort raised while notifying', async () => {
@@ -459,14 +488,160 @@ describe('ranking ties and aborts', () => {
     await expect(t.service.poll(ADA, controller.signal)).rejects.toThrow(/refused the notification/u)
   })
 
-  it('surfaces an abort raised while indexing', async () => {
+  it('propagates poll AbortSignal into indexing without trying fallbacks or storing a failure', async () => {
     const t = await boot()
     await t.service.addWatch(watchOf(ARXIV))
     const controller = new AbortController()
-    t.scholar.service.arxivSource = () => {
+    const seenSignals: (AbortSignal | undefined)[] = []
+    t.scholar.service.arxivSource = (_request, signal?: AbortSignal) => {
+      seenSignals.push(signal)
       controller.abort(new Error('stop'))
       return Promise.reject(new Error('index aborted'))
     }
-    await expect(t.service.poll(ADA, controller.signal)).rejects.toThrow(/every extraction route failed/u)
+    await expect(t.service.poll(ADA, controller.signal)).rejects.toThrow('stop')
+    expect(seenSignals).toHaveLength(1)
+    expect(seenSignals[0]?.aborted).toBe(true)
+    expect(t.scholar.calls.filter(call => call.startsWith('open-access'))).toEqual([])
+    expect(t.service.papers(ADA).find(paper => paper.key === 'arxiv:2412.00001')?.index).toBeUndefined()
+  })
+
+  it('rejects index immediately for an already-aborted signal and supports non-Error abort reasons', async () => {
+    const t = await boot({ config: { indexNotified: false } })
+    await t.service.addWatch(watchOf(ARXIV))
+    await t.service.poll(ADA)
+    const key = paperKey('arxiv:2412.00001')
+
+    const already = new AbortController()
+    already.abort('string-reason')
+    await expect(t.service.index(ADA, key, already.signal)).rejects.toThrow('string-reason')
+    expect(t.scholar.calls.filter(call => call.startsWith('archive'))).toEqual([])
+    expect(t.service.papers(ADA).find(paper => paper.key === key)?.index).toBeUndefined()
+  })
+
+  it('does not persist a failed index state when disposed mid-index', async () => {
+    const media = new MemoryStorageMedia()
+    const t = await boot({ media, config: { indexNotified: false } })
+    await t.service.addWatch(watchOf(ARXIV))
+    await t.service.poll(ADA)
+    const key = paperKey('arxiv:2412.00001')
+    const started = Promise.withResolvers<undefined>()
+    t.scholar.service.arxivSource = (_request, signal?: AbortSignal) => new Promise((_resolve, reject) => {
+      started.resolve(undefined)
+      signal?.addEventListener('abort', () => {
+        reject(signal.reason instanceof Error ? signal.reason : new Error('aborted'))
+      }, { once: true })
+    })
+
+    const running = t.service.index(ADA, key)
+    await started.promise
+    await t.service.dispose()
+    expect((await codeOf(running)).code).toBe('LITERATURE_CLOSED')
+    await t.dispose()
+    booted = undefined
+
+    const reopened = await boot({ media, config: { indexNotified: false } })
+    expect(reopened.service.papers(ADA).find(paper => paper.key === key)?.index).toBeUndefined()
+  })
+
+  it('does not persist claims or failure when extractPaper resolves after abort', async () => {
+    const t = await boot({ config: { indexNotified: false } })
+    await t.service.addWatch(watchOf(ARXIV))
+    await t.service.poll(ADA)
+    const key = paperKey('arxiv:2412.00001')
+    const controller = new AbortController()
+    t.scholar.service.arxivSource = (request) => {
+      controller.abort(new Error('late-abort'))
+      return Promise.resolve({ id: request.id, bytes: rsaArchive(), sha256: 'a'.repeat(64), retrievedAt: '2026-12-05T00:00:00.000Z' })
+    }
+    await expect(t.service.index(ADA, key, controller.signal)).rejects.toThrow('late-abort')
+    await Promise.resolve()
+    expect(t.database.rows.size).toBe(0)
+    expect(t.service.papers(ADA).find(paper => paper.key === key)?.index).toBeUndefined()
+  })
+
+  it('isolates caller aborts on coalesced index calls and aborts underlying work only when all callers cancel', async () => {
+    const t = await boot({ config: { indexNotified: false } })
+    await t.service.addWatch(watchOf(ARXIV))
+    await t.service.poll(ADA)
+    const key = paperKey('arxiv:2412.00001')
+
+    const gate = Promise.withResolvers<Uint8Array>()
+    const signals: (AbortSignal | undefined)[] = []
+    t.scholar.service.arxivSource = (request, signal?: AbortSignal) => {
+      signals.push(signal)
+      return gate.promise.then(bytes => ({ id: request.id, bytes, sha256: 'a'.repeat(64), retrievedAt: '2026-12-05T00:00:00.000Z' }))
+    }
+
+    // Caller 1 aborts while caller 2 continues: underlying signal stays active and caller 2 succeeds.
+    const c1 = new AbortController()
+    const c2 = new AbortController()
+    const first = t.service.index(ADA, key, c1.signal)
+    const second = t.service.index(ADA, key, c2.signal)
+    c1.abort(new Error('caller-1-cancelled'))
+    await expect(first).rejects.toThrow('caller-1-cancelled')
+    expect(signals[0]?.aborted).toBe(false)
+    gate.resolve(rsaArchive())
+    expect(await second).toMatchObject({ state: 'indexed', route: 'arxiv-source' })
+
+    // When the sole caller aborts, underlying signal aborts, slot clears, and a retry succeeds.
+    const key2 = paperKey('arxiv:2412.00003')
+    const c3 = new AbortController()
+    const abortedGate = Promise.withResolvers<undefined>()
+    t.scholar.service.arxivSource = (_request, signal?: AbortSignal) => new Promise((_resolve, reject) => {
+      signals.push(signal)
+      signal?.addEventListener('abort', () => {
+        abortedGate.resolve(undefined)
+        reject(new Error('underlying-aborted'))
+      }, { once: true })
+    })
+    const third = t.service.index(ADA, key2, c3.signal)
+    c3.abort(new Error('only-caller-cancelled'))
+    await expect(third).rejects.toThrow('only-caller-cancelled')
+    await abortedGate.promise
+    expect(signals[1]?.aborted).toBe(true)
+    expect(t.service.papers(ADA).find(paper => paper.key === key2)?.index).toBeUndefined()
+
+    // Retry after cancellation starts fresh and succeeds (and surfaces underlying failure to a signal-bearing caller).
+    t.scholar.service.arxivSource = () => Promise.reject(scholarFailure('SCHOLAR_NOT_FOUND'))
+    const c4 = new AbortController()
+    await expect(t.service.index(ADA, key2, c4.signal)).rejects.toThrow(/every extraction route failed/u)
+  })
+
+  it('re-reads the latest paper row before saving index state so concurrent takeDigest updates are preserved', async () => {
+    const t = await boot({
+      campaigns: [],
+      preferences: { 'interest.attention': 'sparse attention routing long context' },
+      config: { notifyThreshold: 0.95, digestMinPapers: 1, digestMaxPapers: 10, indexNotified: false },
+    })
+    await t.service.addWatch(watchOf(ARXIV))
+    await t.service.poll(ADA)
+    const key = paperKey('arxiv:2412.00001')
+    const keyFail = paperKey('arxiv:2412.00003')
+
+    const gate = Promise.withResolvers<Uint8Array>()
+    const started = Promise.withResolvers<undefined>()
+    t.scholar.service.arxivSource = (request, signal?: AbortSignal) => {
+      started.resolve(undefined)
+      signal?.addEventListener('abort', () => { gate.reject(new Error('aborted')) }, { once: true })
+      return gate.promise.then(bytes => ({ id: request.id, bytes, sha256: 'a'.repeat(64), retrievedAt: '2026-12-05T00:00:00.000Z' }))
+    }
+
+    const indexing = t.service.index(ADA, key)
+    await started.promise
+    const taken = await t.service.takeDigest(ADA)
+    expect(taken.map(paper => paper.key)).toEqual([key, keyFail])
+    const digestedAt = taken.find(paper => paper.key === key)?.digestedAt
+    expect(digestedAt).toBeDefined()
+
+    gate.resolve(rsaArchive())
+    expect(await indexing).toMatchObject({ state: 'indexed', route: 'arxiv-source' })
+    const saved = t.service.papers(ADA).find(paper => paper.key === key)
+    expect(saved).toMatchObject({ triage: 'digested', digestedAt, index: { state: 'indexed', route: 'arxiv-source' } })
+
+    // Also verify failure path preserves concurrent row fields.
+    t.scholar.service.arxivSource = () => Promise.reject(scholarFailure('SCHOLAR_NOT_FOUND'))
+    await expect(t.service.index(ADA, keyFail)).rejects.toThrow(/every extraction route failed/u)
+    const failedSaved = t.service.papers(ADA).find(paper => paper.key === keyFail)
+    expect(failedSaved).toMatchObject({ triage: 'digested', digestedAt, index: { state: 'failed', code: 'LITERATURE_NO_FULL_TEXT' } })
   })
 })
