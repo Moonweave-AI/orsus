@@ -6131,7 +6131,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-skill`
 
-- `source`: [`packages/skill/skill/src/index.ts:381`](../packages/skill/skill/src/index.ts)
+- `source`: [`packages/skill/skill/src/index.ts:412`](../packages/skill/skill/src/index.ts)
 
 ```ts config-catalog
 /** Skill registry configuration. */
@@ -6148,7 +6148,7 @@ export interface Config {
 ## `@moonweaveai/dsh-skill-filesystem`
 
 - `inject`: `skills`
-- `source`: [`packages/skill/skill-filesystem/src/index.ts:58`](../packages/skill/skill-filesystem/src/index.ts)
+- `source`: [`packages/skill/skill-filesystem/src/index.ts:60`](../packages/skill/skill-filesystem/src/index.ts)
 
 ```ts config-catalog
 /** Local filesystem skill provider configuration. */
@@ -6182,6 +6182,11 @@ export interface Config {
   thirdPartySkillDirs?: string[]
   /** Append-only review ledger. Defaults to `skill-reviews.jsonl` under the Cantilune config root. */
   reviewLedgerPath?: string
+  /**
+   * Secret that authenticates review ledger lines. Defaults to `skill-review.key` under the Cantilune config root,
+   * which Session read denial covers; keep it outside every workspace.
+   */
+  reviewKeyPath?: string
   /** Most files a third-party skill directory may hold. */
   thirdPartyMaxFiles?: number
   /** Most bytes a third-party skill directory may hold in total. */

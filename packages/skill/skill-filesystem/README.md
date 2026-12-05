@@ -73,7 +73,8 @@ Load the plugin alongside the skill registry; it requires `ctx.skills`.
 | `agentsHome` | `$DSH_AGENTS_HOME` or `~/.agents` | Shared agent config root scanned for compatible skills |
 | `customSkillDirs` | `[]` | Additional local skill roots, after project roots and before user roots |
 | `thirdPartySkillDirs` | `[]` | Third-party skill roots; each skill needs `metadata.publisher` and `metadata.version`, parses strictly, and needs a human review |
-| `reviewLedgerPath` | `<dshHome>/skill-reviews.jsonl` | Append-only JSONL ledger of review decisions |
+| `reviewLedgerPath` | `<dshHome>/skill-reviews.jsonl` | Append-only JSONL ledger of review decisions; each line carries an HMAC chained to the previous authentic line |
+| `reviewKeyPath` | `<dshHome>/skill-review.key` | 32-byte secret that authenticates ledger lines, created with owner-only access on the first decision |
 | `thirdPartyMaxFiles` | `256` | Most files in a third-party skill directory; larger skills are ignored |
 | `thirdPartyMaxBytes` | `8388608` | Most bytes in a third-party skill directory; larger skills are ignored |
 | `watch` | `true` | Watch local roots and invalidate the provider when the catalog may have changed |
@@ -84,6 +85,10 @@ The remaining `watch*` fields tune Chokidar behavior — polling, stability wind
 ### Change detection
 
 Existing roots are watched, so adding, renaming, or deleting a skill (or editing its frontmatter) triggers a catalog refresh for the next model step; edits below `references`, `scripts`, `assets`, and other bundle resources do not. The first-party `write` and `edit` tools invalidate the provider directly when their target could affect a watched skill, so the model observes its own filesystem mutation without waiting for the host watcher. External IDE, Git, and shell changes are picked up by the host watcher, and a root that does not exist yet is probed until it appears.
+
+### Reviewing third-party skills
+
+With `thirdPartySkillDirs` set and a command registry mounted, `/skill-review` lists the third-party skills awaiting review with their publisher, version, and digest. `/skill-review approve|revoke <name> <digest>` records a decision for exactly that digest. Each decision is recorded with the Session and the logged `command/run` event that carried it, and neither the command nor its result reaches the model. A stale digest, an unknown skill, or a malformed line is refused with a reason. The approval service is not used, because it asks only inside an open turn and a person reviews between turns. Without third-party roots the command is not registered.
 
 ### Observable success and failures
 
@@ -108,6 +113,8 @@ The provider is built on two separations. First, catalog versus body: discovery 
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Plugin entry, provider, root resolution, frontmatter parsing, watch manager |
+| [`src/third-party.ts`](src/third-party.ts) | Directory snapshots and digests, digest cache, authenticated review ledger |
+| [`src/review-command.ts`](src/review-command.ts) | `/skill-review` and the review authority it backs |
 
 ### Discovery flow
 
@@ -150,7 +157,8 @@ Watcher invalidation can cause the named consumer to append a replacement catalo
 These limits define when the provider is a poor fit or needs special operational care. They are current package constraints, not a task backlog.
 
 - **Discovery is one level deep** — only `<root>/<name>/SKILL.md` and `<root>/<name>.md` are recognized; nested skill trees and package manifests are ignored.
-- **The review ledger is a plain file** — it lives under the Cantilune config root; a Session whose file tools run on the Host can write to it, so run third-party skills for Agents bound to an isolated environment.
+- **The ledger is authenticated, not hidden** — a line written without the key, copied from earlier in the ledger, or edited is ignored with a warning, so a file write cannot approve a skill. The key is as private as its path: keep `reviewKeyPath` outside every workspace (the default sits in the Harness home, which Session read denial covers), and note that a Session in `danger-full-access` mode can read it. Deleting trailing lines can still undo a revocation; only the key holder can add one.
+- **Use-time checks read the whole directory** — `get()` and `readResource()` of a third-party skill read every file once (up to `thirdPartyMaxFiles` and `thirdPartyMaxBytes`), digest those bytes, and serve them from memory; discovery reuses a cached digest while each file's size, timestamps, and inode are unchanged.
 - **Third-party directories cannot contain links** — a symbolic link or special file makes the skill unreviewable and it is ignored with a warning.
 - **Project scope is the nearest `.git` ancestor** — workspaces without that marker fall back to the supplied cwd, with no alternate project-root marker or monorepo subproject selection.
 - **Malformed entries disappear with a warning** — the model catalog receives no per-skill diagnostic and cannot distinguish an absent skill from an invalid one; unexpected I/O failures preserve the last-good catalog instead.

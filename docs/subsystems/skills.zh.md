@@ -66,12 +66,15 @@ interface SkillProvider {
   readonly pendingReviews?: (options: SkillLookupOptions) => Promise<readonly SkillPendingReview[]>
   /**
    * Record a human review decision for one third-party skill.
-   * @param decision - the human decision, naming the exact digest that was reviewed.
+   * @param decision - the decision, naming the exact digest that was reviewed.
+   * @param reviewer - the human the registry's {@link SkillReviewAuthority} confirmed.
    * @param options - lookup options; `cwd` selects workspace-sensitive roots.
    * @returns the logged record, or `undefined` when this provider owns no such skill.
    * @throws when the digest differs from the skill's current bytes.
    */
-  readonly review?: (decision: SkillReviewDecision, options: SkillLookupOptions) => Promise<SkillReviewRecord | undefined>
+  readonly review?: (
+    decision: SkillReviewDecision, reviewer: SkillReviewer, options: SkillLookupOptions,
+  ) => Promise<SkillReviewRecord | undefined>
 }
 ```
 
@@ -224,9 +227,9 @@ type SkillRegistration = Omit<SkillDefinition, 'invocation' | 'provider'> & {
 
 加载是渐进的。`list()` 只返回元数据，`get()` 在使用时读取正文，`readResource()` 按需读取单个捆绑文件（引用、脚本或资源），并限制在技能目录内，包括符号链接。
 
-第三方技能位于 `Config.thirdPartySkillDirs` 下，声明 `metadata.publisher` 和 `metadata.version`，并对其目录的每个文件计算 `sha256` 摘要。在人工使用该确切摘要调用 `ctx.skills.review()` 之前，它对 `list()`、`get()` 和 `readResource()` 均不可见。决定会追加到审查账本、写入日志并作为 `skills/reviewed` 发出。任何文件变化都会再次隐藏该技能，且使用时会重复检查。没有任何模型工具能到达 `review()`。
+第三方技能位于 `Config.thirdPartySkillDirs` 下，声明 `metadata.publisher` 和 `metadata.version`，并对其目录的每个文件计算 `sha256` 摘要。在人工使用该确切摘要提交 `/skill-review approve <name> <digest>` 之前，它对 `list()`、`get()` 和 `readResource()` 均不可见。`ctx.skills.review()` 只记录已注册的 `SkillReviewAuthority` 确认确有人工提交的决定；`dsh-skill-filesystem` 为其命令注册该授权，记录会写明承载该决定的 Session 和已记录的 `command/run`。决定会追加到审查账本（账本各行用工作区之外的密钥认证）、写入日志并作为 `skills/reviewed` 发出。任何文件变化都会再次隐藏该技能。使用时的检查基于对目录的一次读取：摘要覆盖的就是提供给调用方的字节；发现阶段在文件元数据未变时复用摘要。没有任何模型工具能到达 `review()`。
 
-`dsh-tool-skill` 的可选 `skill_script` 工具通过 `ctx.mcpPlacement`，在调用 Agent 所绑定环境的执行世界中运行捆绑脚本。第三方技能从不在 Host 世界运行；仅当 Agent 绑定到 Host 时，自有安装的技能才在其中运行。
+`dsh-tool-skill` 的可选 `skill_script` 工具通过 `ctx.mcpPlacement`，在调用 Agent 所绑定环境的执行世界中运行捆绑脚本。放置目标会声明其世界（`host` 或 `environment`）。第三方技能从不在 Host 世界运行；仅当 Agent 绑定到 Host 时，自有安装的技能才在其中运行，并且与 `bash` 一样遵循 Session 的沙箱策略和升级审批。
 
 ## 查找与配置
 
@@ -397,12 +400,20 @@ async readResource(name: string, relativePath: string, options: SkillViewOptions
 async pendingReviews(options: SkillViewOptions = {}): Promise<SkillPendingReview[]>
 
 /**
+ * Register the human-facing confirmation that lets {@link review} record decisions.
+ * @param authority - answers whether a human submitted a given decision.
+ * @returns the Cordis effect disposer that removes the authority.
+ */
+registerReviewAuthority(authority: SkillReviewAuthority): () => Promise<void>
+
+/**
  * Record a human review decision, log it, and emit `skills/reviewed`. The decision is the only way a third-party
- * skill becomes visible; it is not reachable from any model tool.
- * @param decision - approve or revoke, naming the reviewed digest and the human reviewer.
+ * skill becomes visible; no model tool reaches it, and it is refused unless a registered
+ * {@link SkillReviewAuthority} confirms that a human submitted this exact decision.
+ * @param decision - approve or revoke, naming the reviewed digest.
  * @param options - view options; `scope` selects provider layers.
- * @returns the durable record.
- * @throws when the reviewer is not a human with an id, no provider owns the skill, or the digest is stale.
+ * @returns the durable record, which names the confirmed reviewer.
+ * @throws when no authority confirms a human decision, no provider owns the skill, or the digest is stale.
  */
 async review(decision: SkillReviewDecision, options: SkillViewOptions = {}): Promise<SkillReviewRecord>
 ```
