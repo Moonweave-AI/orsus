@@ -55,13 +55,13 @@ export interface Harness {
  * @param options - plugin config and whether to skip loading this plugin.
  * @returns the harness.
  */
-export async function boot(options: { config?: Partial<plugin.Config>; mount?: boolean } = {}): Promise<Harness> {
+export async function boot(options: { config?: Partial<plugin.Config>; mount?: boolean; image?: string } = {}): Promise<Harness> {
   const ctx = new Context()
   const clock = createFakeClock(new Date('2026-12-04T08:00:00.000Z'))
   await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
-  await ctx.plugin(createEnvironmentPlugin({ clock, hostWorkspacePath: () => '/work' }), EnvironmentConfig({ defaultImage: IMAGE, providers: ['docker'] }))
+  await ctx.plugin(createEnvironmentPlugin({ clock, hostWorkspacePath: () => '/work' }), EnvironmentConfig({ defaultImage: options.image ?? IMAGE, providers: ['docker'] }))
   const docker = createFakeProvider({ kind: 'docker', reconfigure: true })
   ctx.environments.registerProvider(docker.provider)
   const agents = new Map<string, Agent>()

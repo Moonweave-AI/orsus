@@ -75,7 +75,7 @@ export function apply(ctx: Context, config: Config): void {
     relayCommand: config.relayCommand, relayGraceMs: config.relayGraceMs,
   })
   const approvedRestores = new Set<string>()
-  const approvals = new ApprovalLedger()
+  const approvals = new ApprovalLedger(ENVIRONMENT_TOOL_NAME)
   const tool = createEnvironmentTool(ctx, { forwards, approvedRestores, approvals })
   ctx.tools.register(tool)
   ctx.tools.attestEffect(tool, { plugin: PLUGIN, effect: 'write' })
@@ -88,9 +88,9 @@ export function apply(ctx: Context, config: Config): void {
     try {
       const request = resolveRequest(args)
       prompt = isWidening(request) ? approvalPrompt(ctx, exec.agent, request) : undefined
-    } catch (error: unknown) {
+    } catch (_invalidArguments: unknown) {
       // Invalid arguments reach no effect: the tool body rejects them with the same message.
-      ctx.logger.debug(`environment call not gated: ${String(error)}`)
+      ctx.logger.debug('An environment request failed approval preflight.')
       return decision
     }
     if (prompt === undefined) return decision
@@ -99,7 +99,7 @@ export function apply(ctx: Context, config: Config): void {
   ctx.on('environment/restore-approval', async (request, next) => {
     return approvedRestores.delete(restoreKey(request.environmentId, request.snapshotId)) ? 'allowed-once' : next()
   })
-  ctx.on('session/event', (_session, event) => { approvals.observe(event) })
+  ctx.on('session/event', (session, event) => { approvals.observe(session, event) })
   ctx.on('agent/disposed', ({ agent }) => { void forwards.retire(agent) })
   ctx.effect(function* () { yield () => { approvals.clear() } }, 'tool-environment.approvals')
   ctx.effect(function* () { yield () => forwards.closeAll() }, 'tool-environment.forwards')

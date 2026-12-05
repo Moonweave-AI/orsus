@@ -5,6 +5,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
+import type { Session } from '@moonweaveai/dsh-session'
 import type { ProjectionDefinition } from '@moonweaveai/dsh-session-projection'
 import { z } from 'zod'
 import type { EnvironmentTakeoverReturnReason } from './session-events.ts'
@@ -27,10 +28,10 @@ export interface PendingTakeoverSummary {
 
 /** Folded takeover facts of one Session. */
 export interface TakeoverSummaryState {
-  /** Whether a turn is open at this point of the log. */
-  readonly turnOpen: boolean
-  /** Whether the pending summary has been shown in an open or finished turn; it clears when that turn ends. */
-  readonly armed: boolean
+  /** The summary section in the most recent logged runtime context, when present. */
+  readonly snapshot: string | null
+  /** Whether the pending summary entered a request and produced an assistant message in this turn. */
+  readonly delivery: 'pending' | 'admitted' | 'seen'
   /** The summary to show, or `null`. */
   readonly pending: PendingTakeoverSummary | null
 }
@@ -50,26 +51,37 @@ const pendingSchema = z.object({
 })
 
 /**
- * Takeover summary projection. A summary logged while a turn is open is shown for the rest of that turn; one logged
- * between turns is shown for the next turn. A return without summary text clears an older pending summary.
+ * Takeover summary projection. The summary stays pending until a turn produces an assistant message from a request
+ * that included it. A return without summary text clears an older pending summary.
  */
 export const takeoverSummaryProjection = {
   key: 'environmentTakeoverSummary',
-  stateVersion: 1,
-  stateSchema: z.object({ turnOpen: z.boolean(), armed: z.boolean(), pending: pendingSchema.nullable() }),
-  init: (): TakeoverSummaryState => ({ turnOpen: false, armed: false, pending: null }),
+  stateVersion: 2,
+  stateSchema: z.object({ snapshot: z.string().nullable(), delivery: z.enum(['pending', 'admitted', 'seen']), pending: pendingSchema.nullable() }),
+  init: (): TakeoverSummaryState => ({ snapshot: null, delivery: 'pending', pending: null }),
   apply: (state, event): TakeoverSummaryState => {
     switch (event.type) {
-      case 'turn/start':
-        return { turnOpen: true, armed: state.pending !== null, pending: state.pending }
+      case 'step/start':
+        if (state.delivery !== 'pending' || state.pending === null || state.snapshot !== renderTakeoverSummary(state.pending)) return state
+        return { ...state, delivery: 'admitted' }
+      case 'user/message': {
+        const { source } = event.data
+        if (source.kind !== 'runtime-context') return state
+        const snapshot = source.form === 'snapshot' ? source.sections.find(section => section.name === TAKEOVER_CONTEXT_NAME)?.text ?? null : null
+        const delivery = state.delivery === 'seen' ? 'seen'
+          : state.pending !== null && snapshot === renderTakeoverSummary(state.pending) ? 'admitted' : 'pending'
+        return { ...state, snapshot, delivery }
+      }
+      case 'assistant/message':
+        return state.delivery === 'admitted' ? { ...state, delivery: 'seen' } : state
       case 'turn/end':
-        return state.armed ? { turnOpen: false, armed: false, pending: null } : { ...state, turnOpen: false }
+        return { ...state, delivery: 'pending', pending: state.delivery === 'seen' ? null : state.pending }
       case 'environment/takeover': {
         const { data } = event
         if (data.phase !== 'returned') return state
-        if (data.summary === undefined) return { ...state, armed: false, pending: null }
+        if (data.summary === undefined) return { ...state, delivery: 'pending', pending: null }
         const { takeoverId, reason, durationMs, summary } = data
-        return { ...state, armed: state.turnOpen, pending: { takeoverId, reason, durationMs, summary } }
+        return { ...state, delivery: 'pending', pending: { takeoverId, reason, durationMs, summary } }
       }
       default:
         return state
@@ -113,4 +125,31 @@ export function registerTakeoverSummaryContext(ctx: Context): void {
       return pending === undefined || pending === null ? '' : renderTakeoverSummary(pending)
     },
   }), 'environment-view.takeover-summary.context')
+  ctx.on('llm/stream', (request, next) => {
+    if (request.sessionId !== undefined) {
+      const snapshot = request.messages.findLast(message => message.role === 'user' && message.source?.kind === 'runtime-context')
+      const source = snapshot?.source
+      if (snapshot?.id !== undefined && source?.kind === 'runtime-context' && source.form === 'snapshot'
+        && source.sections.some(section => section.name === TAKEOVER_CONTEXT_NAME)) {
+        const session = ctx.get('agents')?.get(request.sessionId)?.session
+        if (session !== undefined) {
+          taintOf(ctx)?.observe(session, { trust: 'untrusted', tool: TAKEOVER_CONTEXT_NAME, callId: snapshot.id, reason: 'producer' })
+        }
+      }
+    }
+    return next()
+  })
+}
+
+interface TakeoverTaint {
+  observe(session: Session, observation: { trust: 'untrusted'; tool: string; callId: string; reason: 'producer' }): boolean
+}
+
+function taintOf(ctx: Context): TakeoverTaint | undefined {
+  const service: unknown = ctx.get('taint')
+  if (service === undefined) return undefined
+  if (typeof service === 'object' && service !== null && 'observe' in service && typeof service.observe === 'function') {
+    return service as TakeoverTaint
+  }
+  throw new TypeError('The mounted taint service does not accept producer observations.')
 }

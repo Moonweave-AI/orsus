@@ -26,9 +26,9 @@ export interface CookieFact {
 export interface BrowserProbe {
   /**
    * Page addresses navigated to since the probe attached, in order, without repeats of the previous address of a page.
-   * @returns the addresses as the browser reports them, including query strings.
+   * @returns the addresses as the browser reports them, or undefined if the probe lost the connection.
    */
-  visited(): readonly string[]
+  visited(): readonly string[] | undefined
   /**
    * Read the cookies of the Agent's browser context.
    * @returns the cookies now.
@@ -83,6 +83,7 @@ class SocketProbe implements BrowserProbe {
   private readonly lastUrl = new Map<string, string>()
   private nextId = 0
   private armed = false
+  private failed = false
   private closing: Promise<void> | undefined
 
   constructor(private readonly socket: WebSocket, private readonly options: SocketProbeOptions) {
@@ -122,20 +123,23 @@ class SocketProbe implements BrowserProbe {
     }
   }
 
-  visited(): readonly string[] {
-    return [...this.urls]
+  visited(): readonly string[] | undefined {
+    return this.failed ? undefined : [...this.urls]
   }
 
   async cookies(): Promise<readonly CookieFact[]> {
     const result = await this.call('Storage.getCookies', {})
-    const cookies = Array.isArray(result.cookies) ? result.cookies : []
-    return cookies.flatMap((entry): CookieFact[] => {
-      if (!isRecord(entry)) return []
+    if (!Array.isArray(result.cookies)) throw contextError('The browser returned an invalid cookie listing.')
+    return result.cookies.map((entry: unknown): CookieFact => {
+      if (!isRecord(entry)) throw contextError('The browser returned an invalid cookie.')
       const name = text(entry.name)
       const domain = text(entry.domain)
-      if (name === undefined || domain === undefined) return []
-      const digest = createHash('sha256').update(text(entry.value) ?? '').digest('hex')
-      return [{ name, domain, path: text(entry.path) ?? '/', digest }]
+      const path = text(entry.path)
+      const value = text(entry.value)
+      if (name === undefined || domain === undefined || path === undefined || value === undefined) {
+        throw contextError('The browser returned an invalid cookie.')
+      }
+      return { name, domain, path, digest: createHash('sha256').update(value).digest('hex') }
     })
   }
 
@@ -200,6 +204,7 @@ class SocketProbe implements BrowserProbe {
   }
 
   private fail(error: Error): void {
+    this.failed = true
     for (const reply of this.replies.values()) {
       this.options.clock.clearTimeout(reply.timer)
       reply.reject(error)

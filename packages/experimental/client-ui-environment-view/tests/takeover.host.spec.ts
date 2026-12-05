@@ -88,6 +88,39 @@ describe('EnvironmentTakeover', () => {
     expect(() => service.start(fake.agent, 'desktop')).toThrow(expect.objectContaining({ code: 'VIEW_TAKEOVER_ACTIVE' }))
   })
 
+  it('holds human input until the registered baseline settles', async () => {
+    const baseline = Promise.withResolvers<undefined>()
+    service.onStart(() => baseline.promise)
+    const applied = vi.fn(() => Promise.resolve())
+    const viewId = brandString<ViewId>('viewer')
+    const record = service.start(fake.agent, 'browser', viewId)
+    expect(service.inputAuthority(fake.agent.id, viewId)).toBeUndefined()
+    await expect(service.applyInput(fake.agent.id, viewId, applied)).resolves.toBe(false)
+    expect(applied).not.toHaveBeenCalled()
+    const ready = Promise.withResolvers<undefined>()
+    ctx.on('environment/takeover-input-ready', (sessionId) => {
+      if (sessionId === fake.agent.id) ready.resolve(undefined)
+    })
+    baseline.resolve(undefined)
+    await ready.promise
+    expect(service.inputAuthority(fake.agent.id, viewId)).toBe(record.id)
+    await expect(service.applyInput(fake.agent.id, viewId, applied)).resolves.toBe(true)
+    expect(applied).toHaveBeenCalledOnce()
+  })
+
+  it('lets one attached browser view claim an approved takeover without a second start record', () => {
+    const record = service.start(fake.agent, 'browser')
+    const owner = brandString<ViewId>('viewer')
+    const other = brandString<ViewId>('other')
+    expect(service.view(fake.agent.id)).toMatchObject({ claimable: true })
+    expect(service.inputAuthority(fake.agent.id, owner)).toBeUndefined()
+    expect(service.start(fake.agent, 'browser', owner)).toBe(record)
+    expect(service.inputAuthority(fake.agent.id, owner)).toBe(record.id)
+    expect(service.inputAuthority(fake.agent.id, other)).toBeUndefined()
+    expect(() => service.start(fake.agent, 'browser', other)).toThrow(expect.objectContaining({ code: 'VIEW_TAKEOVER_ACTIVE' }))
+    expect(fake.appended).toHaveLength(1)
+  })
+
   it('holds the Agent\'s tool calls until control returns, and lets other Sessions and exempt tools through', async () => {
     await ctx.fiber.dispose()
     await mount({ exemptTools: ['ask_user'] })
@@ -128,7 +161,7 @@ describe('EnvironmentTakeover', () => {
     await expect(service.returnControl(sid('s1'), 'human')).rejects.toMatchObject({ code: 'VIEW_NO_TAKEOVER' })
   })
 
-  it('joins the summarizer texts in registration order and omits a failed, empty, or slow one', async () => {
+  it('keeps successful observations in registration order and reports failed or timed-out observations as unknown', async () => {
     const fails = vi.fn(() => { throw new Error('boom') })
     const slow = vi.fn((_: unknown, signal: AbortSignal) => new Promise<string>((_resolve, reject) => {
       signal.addEventListener('abort', () => { reject(signal.reason as Error) })
@@ -143,12 +176,12 @@ describe('EnvironmentTakeover', () => {
     const returning = service.returnControl(sid('s1'), 'human')
     await clock.advance(5000)
     await returning
-    expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', summary: 'first\nsecond' })
+    expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', summary: 'first\nsecond\nSome takeover observations are unknown.' })
     dropOne()
     dropSlow()
     service.start(fake.agent, 'browser')
     await service.returnControl(sid('s1'), 'human')
-    expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', summary: 'second' })
+    expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', summary: 'second\nSome takeover observations are unknown.' })
   })
 
   it('drains already accepted human input before summarizing and refuses any new input', async () => {

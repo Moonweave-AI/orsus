@@ -116,6 +116,20 @@ describe('EnvironmentTab live view', () => {
     await view.findByText(en['notice.refused'])
   })
 
+  it('offers Take over and Return control for an approved browser takeover awaiting its viewer', async () => {
+    const { remote, view } = mount()
+    await view.findByText(en['connection.connecting'])
+    act(() => { remote.handle.emit({
+      type: 'ready', surface: 'browser', viewId: VIEW, takeover: { ...takeoverOf(), claimable: true }, controlling: false,
+    }) })
+    await view.findByText(en['control.paused'])
+    const take = view.getByRole('button', { name: en['action.takeover'] })
+    expect(view.getByRole('button', { name: en['action.return'] })).toBeTruthy()
+    fireEvent.click(take)
+    await view.findByText(en['control.human'])
+    expect(remote.startTakeover).toHaveBeenCalledWith(SESSION, 'browser', VIEW, expect.any(AbortSignal))
+  })
+
   it('shows copy for each failed takeover', async () => {
     const { view, remote } = mount()
     await view.findByText(en['connection.connecting'])

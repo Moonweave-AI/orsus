@@ -113,7 +113,7 @@ export function apply(ctx: Context, config: Config): void {
 
 function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOptions): void {
   const config = resolveConfig(input)
-  const warn = (message: string, error: unknown): void => { ctx.logger.warn(message, { error }) }
+  const warn = (message: string): void => { ctx.logger.warn(message) }
   const pool = new BrowserPool(options.worlds ?? leasedWorldOpener(ctx), config, options.clock ?? systemClock, warn)
   const sessions = new Map<SessionId, AgentBrowserSession>()
   const place = (agent: Agent): BrowserPlacement => {
@@ -176,7 +176,7 @@ function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOpt
       throw new BrowserEnvironmentError('The environmentTakeover service lacks registerSummarizer or onStart.', 'BROWSER_ENV_UNSUPPORTED')
     }
     child.effect(() => [
-      seam.onStart((takeover) => { recorder.begin(takeover) }),
+      seam.onStart((takeover, signal) => recorder.begin(takeover, signal)),
       seam.registerSummarizer((takeover, signal) => recorder.summarize(takeover, signal)),
       () => recorder.dispose(),
     ], `${name}.takeover-summary`)

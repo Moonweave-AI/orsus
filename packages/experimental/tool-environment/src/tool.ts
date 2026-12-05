@@ -176,6 +176,9 @@ function preflight(ctx: Context, binding: EnvironmentBinding, request: WideningR
   if (change.kind === 'takeover') {
     assertIsolated(binding, 'takeover')
     takeoverOf(ctx)
+    if (binding.data.display !== 'available') {
+      throw new EnvironmentToolError('takeover needs an environment image with a virtual display.')
+    }
     return record
   }
   assertRestartable(binding, change.kind)
@@ -303,12 +306,12 @@ async function restore(
 }
 
 async function widenNetwork(
-  ctx: Context, deps: ToolDeps, agent: Agent, callId: string, request: Extract<WideningRequest, { action: 'request_change' }>,
+  ctx: Context, deps: ToolDeps, agent: Agent, callId: ToolRunContext['callId'], request: Extract<WideningRequest, { action: 'request_change' }>,
   change: Extract<EnvironmentChange, { kind: 'widen_network' }>,
 ): Promise<ToolValue> {
   const binding = boundOf(ctx, agent)
   const record = preflight(ctx, binding, request)
-  const approval = deps.approvals.approvalOf(callId)
+  const approval = deps.approvals.approvalOf(agent.session, callId)
   if (approval === undefined) {
     throw new EnvironmentToolError('widen_network needs an approved request; no approval is recorded for this call.')
   }
@@ -334,15 +337,17 @@ const TAKEOVER_FAILURES: Readonly<Record<string, string>> = {
   VIEW_NOT_BOUND: 'This Session is not bound to an environment.',
   VIEW_UNSUPPORTED: 'Only an isolated environment can be taken over.',
   VIEW_CLOSED: 'The takeover service is stopping.',
+  VIEW_LOG_FAILED: 'The takeover start could not be saved to the Session.',
+  VIEW_SURFACE_UNAVAILABLE: 'The environment image has no virtual display.',
 }
 
 function takeover(
-  ctx: Context, deps: ToolDeps, agent: Agent, callId: string, request: Extract<WideningRequest, { action: 'request_change' }>,
+  ctx: Context, deps: ToolDeps, agent: Agent, callId: ToolRunContext['callId'], request: Extract<WideningRequest, { action: 'request_change' }>,
   change: Extract<EnvironmentChange, { kind: 'takeover' }>,
 ): ToolValue {
   const binding = boundOf(ctx, agent)
   preflight(ctx, binding, request)
-  if (deps.approvals.approvalOf(callId) === undefined) {
+  if (deps.approvals.approvalOf(agent.session, callId) === undefined) {
     throw new EnvironmentToolError('takeover needs an approved request; no approval is recorded for this call.')
   }
   let started: { readonly id: string }
@@ -350,14 +355,14 @@ function takeover(
     started = takeoverOf(ctx).start(agent, change.surface)
   } catch (error: unknown) {
     const code = error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined
-    const text = code === undefined ? undefined : TAKEOVER_FAILURES[code]
+    const text = code !== undefined && Object.hasOwn(TAKEOVER_FAILURES, code) ? TAKEOVER_FAILURES[code] : undefined
     if (text === undefined) throw error
     throw new EnvironmentToolError(`takeover failed: ${text}`)
   }
   return {
     action: 'request_change', change: 'takeover', surface: change.surface, environmentId: binding.data.environmentId,
     takeoverId: started.id, applied: 'now',
-    note: 'A human now controls the browser. Your later tool calls wait until they return control; you then see what they did.',
+    note: 'The approved browser takeover has started. Your later tool calls wait until the human returns control.',
   }
 }
 
@@ -418,9 +423,9 @@ export function createEnvironmentTool(ctx: Context, deps: ToolDeps): ToolDefinit
       } catch (error: unknown) {
         // A cancelled call keeps its abort error; every other foreign failure is reduced to fixed text.
         if (exec.signal.aborted) throw error
-        throw reportFailure(ctx, error, `environment ${request.action}`)
+        throw reportFailure(ctx, error, `environment ${request.action}`, request.action === 'request_change' && request.change.kind === 'takeover')
       } finally {
-        deps.approvals.forget(exec.callId)
+        deps.approvals.forget(agent.session, exec.callId)
       }
     },
     presentCall: args => ({ card: 'generic', kind: 'other', title: callTitle(args) }),

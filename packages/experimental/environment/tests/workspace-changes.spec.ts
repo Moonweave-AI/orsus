@@ -67,10 +67,23 @@ describe('listWorkspace', () => {
 })
 
 describe('diffWorkspace', () => {
-  it('names created, changed, and removed paths in order and carries truncation', () => {
+  it('does not report files removed when their directory becomes unreadable', async () => {
+    const root = [{ dir: 'private' }]
+    const before = await listWorkspace(treeFs({ '/w': root, '/w/private': ['kept.txt'] }), '/w', LIMITS, signal)
+    const after = await listWorkspace(treeFs({ '/w': root, '/w/private': 'unreadable' }), '/w', LIMITS, signal)
+    expect(diffWorkspace(before, after)).toEqual({ created: [], changed: [], removed: [], truncated: true })
+  })
+
+  it('names confirmed changes in order and reports incomplete comparisons', () => {
     const before = { files: new Map([['b', '1'], ['a', '1'], ['gone', '1']]), truncated: false }
-    const after = { files: new Map([['b', '2'], ['a', '1'], ['new2', '1'], ['new1', '1']]), truncated: true }
-    expect(diffWorkspace(before, after)).toEqual({ created: ['new1', 'new2'], changed: ['b'], removed: ['gone'], truncated: true })
+    const after = { files: new Map([['b', '2'], ['a', '1'], ['new2', '1'], ['new1', '1']]), truncated: false }
+    expect(diffWorkspace(before, after)).toEqual({ created: ['new1', 'new2'], changed: ['b'], removed: ['gone'], truncated: false })
+    expect(diffWorkspace(before, { ...after, truncated: true })).toEqual({
+      created: ['new1', 'new2'], changed: ['b'], removed: [], truncated: true,
+    })
+    expect(diffWorkspace({ ...before, truncated: true }, after)).toEqual({
+      created: [], changed: ['b'], removed: ['gone'], truncated: true,
+    })
     expect(diffWorkspace(before, before)).toEqual({ created: [], changed: [], removed: [], truncated: false })
   })
 })

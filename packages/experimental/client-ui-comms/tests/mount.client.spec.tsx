@@ -51,7 +51,7 @@ function createMockContext(options: {
   people?: readonly PersonEntity[]
   hasSettingsNavigation?: boolean
   configFormsMode?: 'present' | 'undefined'
-  environmentViewTab?: { open: (options?: { sessionId?: string }) => Promise<void> }
+  environmentViewTab?: { open: (options: { sessionId?: string; surface: 'browser' }) => Promise<void> }
 } = {}) {
   const { store } = createMockStore(options.people)
   const cleanups: (() => void)[] = []
@@ -264,7 +264,7 @@ describe('client mount', () => {
     for (const dispose of env.cleanups) dispose()
   })
 
-  it('offers Open in takeover only while the Environment tab plugin is loaded, in the approval\'s own Session', () => {
+  it('offers Open in takeover on the browser of the approval\'s Session when the Environment tab plugin is loaded', () => {
     const takeoverOf = (env: ReturnType<typeof createMockContext>) => {
       const mainMessages = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === MESSAGES_PANEL)
       return (mainMessages?.meta.inject?.().cards as { onOpenTakeover?: (item: InboxEntity) => void }).onOpenTakeover
@@ -277,9 +277,9 @@ describe('client mount', () => {
     applyClient(loaded.ctx)
     const onOpenTakeover = takeoverOf(loaded)
     onOpenTakeover?.({ toolCall: { sessionId: 'session-9' } } as InboxEntity)
-    expect(open).toHaveBeenLastCalledWith({ sessionId: 'session-9' })
+    expect(open).toHaveBeenLastCalledWith({ sessionId: 'session-9', surface: 'browser' })
     onOpenTakeover?.({} as InboxEntity)
-    expect(open).toHaveBeenLastCalledWith({})
+    expect(open).toHaveBeenLastCalledWith({ surface: 'browser' })
   })
 
   it('handles missing self person, missing settingsNavigation, and missing configForms', () => {

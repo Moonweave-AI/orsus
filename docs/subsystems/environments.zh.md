@@ -97,6 +97,10 @@ Session 工作台（[`@moonweaveai/dsh-experimental-client-ui-session-workbench`
 
 所有环境生命周期失败均抛出 `EnvironmentError`（`HarnessError` 子类），使用稳定错误码：`ENVIRONMENT_PROVIDER_UNAVAILABLE`、`ENVIRONMENT_CAPACITY`、`ENVIRONMENT_NOT_FOUND`、`ENVIRONMENT_LEASE_EXPIRED`、`IMAGE_NOT_PINNED`、`ENVIRONMENT_CONFLICT`、`ENVIRONMENT_INVALID_STATE`、`ENVIRONMENT_PROVIDER_EXISTS`、`ENVIRONMENT_SNAPSHOT_NOT_FOUND`、`ENVIRONMENT_UNSUPPORTED_OPERATION`、`ENVIRONMENT_INPUT_INVALID`、`ENVIRONMENT_RESTORE_NOT_APPROVED`、`ENVIRONMENT_GUI_UNAVAILABLE`、`ENVIRONMENT_GUI_FAILED` 或 `ENVIRONMENT_CLOSED`。出站与凭据网关拒绝抛出 `EgressError`（`HarnessError` 子类），使用稳定错误码：`EGRESS_DENIED`、`CREDENTIAL_NOT_GRANTED`、`EGRESS_POLICY_NOT_FOUND`、`EGRESS_CONFLICT`、`EGRESS_INPUT_INVALID`、`EGRESS_UPSTREAM_ERROR` 或 `EGRESS_CLOSED`。
 
+## 浏览器接管
+
+环境视图为绑定了带虚拟显示器的隔离环境的会话授予输入权限，每次仅限一个已连接的视图。批准后的浏览器接管只可领取一次。基线采集结束或超时后，人类输入才会启用。后续未豁免的工具调用会等待会话保存交还记录。观测与审计规则见[环境视图](../../packages/experimental/client-ui-environment-view/README.zh.md)和[浏览器记录器](../../packages/experimental/browser-use-env/README.zh.md)。
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -612,6 +616,13 @@ Tracks takeovers per Session. A takeover starts only on a Session bound to an is
 current(sessionId: SessionId): TakeoverRecord | undefined
 
 /**
+ * Read the takeover state for a view.
+ * @param sessionId - Session being viewed.
+ * @returns the active takeover, including whether an attached viewer may claim it.
+ */
+view(sessionId: SessionId): TakeoverView | null
+
+/**
  * List every takeover in progress, so a scheduler can treat the owner of a taken-over environment as busy.
  * @returns the records, oldest first.
  */
@@ -625,22 +636,22 @@ list(): readonly TakeoverRecord[]
 registerSummarizer(summarizer: TakeoverSummarizer): () => void
 
 /**
- * Add a listener that runs synchronously when a takeover starts, after its `started` record is logged, so a summarizer
- * can record the state the human begins from. A listener that throws is logged and does not stop the takeover.
+ * Add a listener that collects a baseline after the start is logged. Human input waits for all listeners to settle
+ * or for the configured summary timeout. Listeners receive a signal that aborts on timeout.
  * @param listener - receives the new takeover.
  * @returns a disposer that removes the listener.
  */
-onStart(listener: (takeover: TakeoverRecord) => void): () => void
+onStart(listener: (takeover: TakeoverRecord, signal: AbortSignal) => void | Promise<void>): () => void
 
 /**
  * Give the environment of an Agent to a human. The Agent's later tool calls wait until control returns.
  * @param agent - the Agent whose Session is bound to the environment.
  * @param surface - what the human takes over.
- * @param viewId - attached stream allowed to submit human input, when started from a view.
- * @returns the new takeover.
+ * @param viewId - attached stream allowed to submit human input, including when claiming an approved takeover.
+ * @returns the started or claimed takeover.
  * @throws EnvironmentViewError `VIEW_NOT_BOUND` or `VIEW_UNSUPPORTED` when the Agent has no isolated environment,
- *   `VIEW_TAKEOVER_ACTIVE` when a takeover is already in progress, `VIEW_CLOSED` while the plugin stops,
- *   and `VIEW_LOG_FAILED` if the start could not be logged.
+ *   `VIEW_SURFACE_UNAVAILABLE` without a display, `VIEW_TAKEOVER_ACTIVE` if another viewer owns input,
+ *   `VIEW_CLOSED` while the plugin stops, or `VIEW_LOG_FAILED` if the start could not be logged.
  */
 start(agent: Agent, surface: ViewSurface, viewId?: ViewId): TakeoverRecord
 
@@ -702,12 +713,12 @@ Typed Remote control of the environment view; it also owns the EnvironmentTakeov
 @Remote status(agent: Agent, signal: AbortSignal): EnvironmentViewStatus
 
 /**
- * Give the Session's environment to the human; the Agent's later tool calls wait until control returns.
+ * Start or claim a takeover from an attached view. The Agent's later tool calls wait until control returns.
  * @param agent - Session owner supplied by the Gateway.
  * @param surface - the surface the human takes over.
  * @param viewId - id sent in the attached view's ready frame.
  * @param signal - cancels the call before it changes anything.
- * @returns the takeover that started.
+ * @returns the started or claimed takeover.
  */
 @Remote startTakeover(agent: Agent, surface: ViewSurface, viewId: ViewId, signal: AbortSignal): TakeoverView
 
@@ -721,7 +732,7 @@ Typed Remote control of the environment view; it also owns the EnvironmentTakeov
 
 /**
  * Attach one surface of the Session's environment to a stream: screen frames and takeover changes flow down, and the
- * human's input flows up. Only the stream which started a takeover can send human input.
+ * human's input flows up. Only the stream that started or claimed a takeover can send human input.
  * @param agent - Session owner supplied by the Gateway.
  * @param surface - the surface to show.
  * @param signal - physical Remote stream cancellation; the environment keeps running.
@@ -857,6 +868,25 @@ A Session committed `environment/takeover` to its durable log.
 Types: [SessionId](core.zh.md)
 
 Source: [`packages/experimental/client-ui-environment-view/src/session-events.ts`](../../packages/experimental/client-ui-environment-view/src/session-events.ts)
+
+<a id="environmenttakeover-input-ready--emit"></a>
+
+#### `environment/takeover-input-ready` — emit
+
+A takeover's attached viewer can begin submitting input.
+
+```ts cordis-catalog
+/**
+ * A takeover's attached viewer can begin submitting input.
+ * @mode emit
+ * @param sessionId - Session whose viewer can now submit input.
+ */
+'environment/takeover-input-ready'(sessionId: SessionId): void
+```
+
+Types: [SessionId](core.zh.md)
+
+Source: [`packages/experimental/client-ui-environment-view/src/takeover.ts`](../../packages/experimental/client-ui-environment-view/src/takeover.ts)
 
 <a id="environmenttakeover-input-revoked--emit"></a>
 

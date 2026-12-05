@@ -139,20 +139,19 @@ export default class EnvironmentViewController extends TypertRemoteService {
   status(agent: Agent, signal: AbortSignal): EnvironmentViewStatus {
     signal.throwIfAborted()
     const binding = this.ctx.environmentBindings.current(agent)
-    const current = this.takeover.current(agent.id)
-    const takeover = current === undefined ? null : takeoverView(current)
+    const takeover = this.takeover.view(agent.id)
     if (binding === undefined || binding.data.isolation === 'same-world') return { environment: null, takeover }
     const { provider, os, display } = binding.data
     return { environment: { provider, os, surfaces: display === 'available' ? [...VIEW_SURFACES] : [] }, takeover }
   }
 
   /**
-   * Give the Session's environment to the human; the Agent's later tool calls wait until control returns.
+   * Start or claim a takeover from an attached view. The Agent's later tool calls wait until control returns.
    * @param agent - Session owner supplied by the Gateway.
    * @param surface - the surface the human takes over.
    * @param viewId - id sent in the attached view's ready frame.
    * @param signal - cancels the call before it changes anything.
-   * @returns the takeover that started.
+   * @returns the started or claimed takeover.
    */
   @Remote
   startTakeover(agent: Agent, surface: ViewSurface, viewId: ViewId, signal: AbortSignal): TakeoverView {
@@ -189,7 +188,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
 
   /**
    * Attach one surface of the Session's environment to a stream: screen frames and takeover changes flow down, and the
-   * human's input flows up. Only the stream which started a takeover can send human input.
+   * human's input flows up. Only the stream that started or claimed a takeover can send human input.
    * @param agent - Session owner supplied by the Gateway.
    * @param surface - the surface to show.
    * @param signal - physical Remote stream cancellation; the environment keeps running.
@@ -245,8 +244,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
         ? Promise.resolve(false) : this.takeover.applyInput(agent.id, viewId, operation),
     }
     const takeState = (): { takeover: TakeoverView | null; controlling: boolean } => {
-      const current = this.takeover.current(agent.id)
-      return { takeover: current === undefined ? null : takeoverView(current), controlling: authority.current() !== undefined }
+      return { takeover: this.takeover.view(agent.id), controlling: authority.current() !== undefined }
     }
     let opening: Promise<Surface | undefined> | undefined
     let closing: Promise<void> | undefined
@@ -289,7 +287,8 @@ export default class EnvironmentViewController extends TypertRemoteService {
           this.attached.set(viewId, { agent, surface, peer, environmentId: binding.data.environmentId, signal: connectionSignal })
           const offTakeover = this.ctx.on('environment/takeover', emitTakeover)
           const offInput = this.ctx.on('environment/takeover-input-revoked', emitTakeover)
-          cleanups.push(() => { offTakeover(); offInput() })
+          const offReady = this.ctx.on('environment/takeover-input-ready', emitTakeover)
+          cleanups.push(() => { offTakeover(); offInput(); offReady() })
         }
         yield { type: 'ready', surface, viewId: readyId, ...takeState() }
         if (connected !== undefined) pump = this.pump(input, connected, mailbox, connectionSignal)

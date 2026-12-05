@@ -48,7 +48,7 @@ export interface TakeoverRecord {
  * Produces the text of a takeover summary when control returns; a browser summarizer reports visited URLs,
  * cookie names by domain, and touched files.
  * @param takeover - the takeover that is returning.
- * @param signal - aborts when the summary timeout elapses; a summarizer that ignores it only loses its text.
+ * @param signal - aborts when the summary timeout elapses. Failed or timed-out observations are reported as unknown.
  * @returns the summary text, or `undefined` when it has nothing to report.
  */
 export type TakeoverSummarizer = (takeover: TakeoverRecord, signal: AbortSignal) => string | undefined | Promise<string | undefined>
@@ -61,6 +61,12 @@ declare module '@moonweaveai/cordis' {
      * @param sessionId - Session whose takeover is returning.
      */
     'environment/takeover-input-revoked'(sessionId: SessionId): void
+    /**
+     * A takeover's attached viewer can begin submitting input.
+     * @mode emit
+     * @param sessionId - Session whose viewer can now submit input.
+     */
+    'environment/takeover-input-ready'(sessionId: SessionId): void
   }
 }
 
@@ -68,7 +74,9 @@ interface ActiveTakeover {
   readonly record: TakeoverRecord
   readonly agent: Agent
   readonly timer: TimerHandle
-  readonly viewId: ViewId | undefined
+  viewId: ViewId | undefined
+  ready: boolean
+  preparation: Promise<void> | undefined
   input: Promise<void> | undefined
   revoked: boolean
   returnData: EnvironmentTakeoverReturnedData | undefined
@@ -110,7 +118,7 @@ export class EnvironmentTakeover extends Service {
   private readonly starting = new Set<SessionId>()
   private readonly active = new Map<SessionId, ActiveTakeover>()
   private readonly summarizers = new Set<TakeoverSummarizer>()
-  private readonly startListeners = new Set<(takeover: TakeoverRecord) => void>()
+  private readonly startListeners = new Set<(takeover: TakeoverRecord, signal: AbortSignal) => void | Promise<void>>()
   private auditTail = Promise.resolve()
   private disposing = false
 
@@ -155,6 +163,20 @@ export class EnvironmentTakeover extends Service {
   }
 
   /**
+   * Read the takeover state for a view.
+   * @param sessionId - Session being viewed.
+   * @returns the active takeover, including whether an attached viewer may claim it.
+   */
+  view(sessionId: SessionId): TakeoverView | null {
+    const entry = this.active.get(sessionId)
+    if (entry === undefined) return null
+    return {
+      ...takeoverView(entry.record),
+      ...(entry.viewId === undefined && !entry.revoked ? { claimable: true } : {}),
+    }
+  }
+
+  /**
    * List every takeover in progress, so a scheduler can treat the owner of a taken-over environment as busy.
    * @returns the records, oldest first.
    */
@@ -173,12 +195,12 @@ export class EnvironmentTakeover extends Service {
   }
 
   /**
-   * Add a listener that runs synchronously when a takeover starts, after its `started` record is logged, so a summarizer
-   * can record the state the human begins from. A listener that throws is logged and does not stop the takeover.
+   * Add a listener that collects a baseline after the start is logged. Human input waits for all listeners to settle
+   * or for the configured summary timeout. Listeners receive a signal that aborts on timeout.
    * @param listener - receives the new takeover.
    * @returns a disposer that removes the listener.
    */
-  onStart(listener: (takeover: TakeoverRecord) => void): () => void {
+  onStart(listener: (takeover: TakeoverRecord, signal: AbortSignal) => void | Promise<void>): () => void {
     this.startListeners.add(listener)
     return () => { this.startListeners.delete(listener) }
   }
@@ -187,11 +209,11 @@ export class EnvironmentTakeover extends Service {
    * Give the environment of an Agent to a human. The Agent's later tool calls wait until control returns.
    * @param agent - the Agent whose Session is bound to the environment.
    * @param surface - what the human takes over.
-   * @param viewId - attached stream allowed to submit human input, when started from a view.
-   * @returns the new takeover.
+   * @param viewId - attached stream allowed to submit human input, including when claiming an approved takeover.
+   * @returns the started or claimed takeover.
    * @throws EnvironmentViewError `VIEW_NOT_BOUND` or `VIEW_UNSUPPORTED` when the Agent has no isolated environment,
-   *   `VIEW_TAKEOVER_ACTIVE` when a takeover is already in progress, `VIEW_CLOSED` while the plugin stops,
-   *   and `VIEW_LOG_FAILED` if the start could not be logged.
+   *   `VIEW_SURFACE_UNAVAILABLE` without a display, `VIEW_TAKEOVER_ACTIVE` if another viewer owns input,
+   *   `VIEW_CLOSED` while the plugin stops, or `VIEW_LOG_FAILED` if the start could not be logged.
    */
   start(agent: Agent, surface: ViewSurface, viewId?: ViewId): TakeoverRecord {
     if (this.disposing) throw new EnvironmentViewError('The takeover service is stopping.', 'VIEW_CLOSED')
@@ -200,7 +222,17 @@ export class EnvironmentTakeover extends Service {
     if (binding.data.isolation === 'same-world') {
       throw new EnvironmentViewError('The Session runs in the Host world; only an isolated environment can be taken over.', 'VIEW_UNSUPPORTED')
     }
-    if (this.active.has(agent.id) || this.starting.has(agent.id)) throw new EnvironmentViewError('A takeover is already in progress for this Session.', 'VIEW_TAKEOVER_ACTIVE')
+    if (binding.data.display !== 'available') {
+      throw new EnvironmentViewError('The environment image has no virtual display.', 'VIEW_SURFACE_UNAVAILABLE')
+    }
+    const active = this.active.get(agent.id)
+    if (active !== undefined && active.agent === agent && active.record.environmentId === binding.data.environmentId
+      && active.record.surface === surface && !active.revoked && active.viewId === undefined && viewId !== undefined) {
+      active.viewId = viewId
+      if (active.ready) this.notifyInput(agent.id, 'environment/takeover-input-ready')
+      return active.record
+    }
+    if (active !== undefined || this.starting.has(agent.id)) throw new EnvironmentViewError('A takeover is already in progress for this Session.', 'VIEW_TAKEOVER_ACTIVE')
     const record: TakeoverRecord = {
       id: brandString<TakeoverId>(randomUUID()),
       sessionId: agent.id,
@@ -216,20 +248,15 @@ export class EnvironmentTakeover extends Service {
       this.starting.delete(agent.id)
     }
     const timer = this.clock.setTimeout(() => { this.returnQuietly(agent.id, 'timeout') }, this.config.maxTakeoverMinutes * 60_000)
-    this.active.set(agent.id, {
+    const entry: ActiveTakeover = {
       record, agent, timer, viewId, done: Promise.withResolvers<void>(), returning: undefined,
+      ready: this.startListeners.size === 0, preparation: undefined,
       input: undefined, revoked: false, returnData: undefined, shutdownFailure: false,
-    })
-    void this.enqueueAudit(record, data)
-    this.publish(record, data)
-    for (const listener of this.startListeners) {
-      try {
-        listener(record)
-      } catch {
-        // The start is already committed. Listener diagnostics can contain paths or credentials.
-        this.ctx.logger.warn('A takeover start listener failed.')
-      }
     }
+    this.active.set(agent.id, entry)
+    void this.enqueueAudit(record, data)
+    if (!entry.ready) entry.preparation = this.prepare(entry)
+    this.publish(record, data)
     return record
   }
 
@@ -251,14 +278,7 @@ export class EnvironmentTakeover extends Service {
     this.clock.clearTimeout(entry.timer)
     const returning = Promise.withResolvers<TakeoverRecord>()
     entry.returning = returning.promise
-    if (newlyRevoked) {
-      try {
-        this.ctx.emit('environment/takeover-input-revoked', sessionId)
-      } catch {
-        // The Host has already revoked input for this takeover.
-        this.ctx.logger.warn('A takeover observer could not be notified of input revocation.')
-      }
-    }
+    if (newlyRevoked) this.notifyInput(sessionId, 'environment/takeover-input-revoked')
     void this.finish(entry, reason).then(
       (record) => { entry.returning = undefined; returning.resolve(record) },
       (error: unknown) => { entry.returning = undefined; returning.reject(error) },
@@ -274,7 +294,7 @@ export class EnvironmentTakeover extends Service {
    */
   inputAuthority(sessionId: SessionId, viewId: ViewId): TakeoverId | undefined {
     const entry = this.active.get(sessionId)
-    if (entry?.viewId !== viewId || entry.revoked) return undefined
+    if (entry?.viewId !== viewId || !entry.ready || entry.revoked) return undefined
     return entry.record.id
   }
 
@@ -287,7 +307,7 @@ export class EnvironmentTakeover extends Service {
    */
   async applyInput(sessionId: SessionId, viewId: ViewId, apply: () => Promise<void>): Promise<boolean> {
     const entry = this.active.get(sessionId)
-    if (entry?.viewId !== viewId || entry.revoked || entry.input !== undefined) return false
+    if (entry?.viewId !== viewId || !entry.ready || entry.revoked || entry.input !== undefined) return false
     const input = Promise.withResolvers<void>()
     entry.input = input.promise
     try {
@@ -332,6 +352,7 @@ export class EnvironmentTakeover extends Service {
     const { record } = entry
     if (entry.input !== undefined) await entry.input
     if (entry.returnData === undefined) {
+      if (entry.preparation !== undefined) await entry.preparation
       const summary = await this.summarize(record)
       entry.returnData = {
         phase: 'returned', takeoverId: record.id, surface: record.surface, environmentId: record.environmentId, reason,
@@ -346,6 +367,35 @@ export class EnvironmentTakeover extends Service {
     this.publish(record, returned)
     await audit
     return record
+  }
+
+  private async prepare(entry: ActiveTakeover): Promise<void> {
+    const abort = new AbortController()
+    const timer = this.clock.setTimeout(() => { abort.abort(new Error('The takeover baseline timed out.')) }, this.config.summaryTimeoutMs)
+    const timeout = untilAborted(abort.signal)
+    try {
+      await Promise.all([...this.startListeners].map(async (listener) => {
+        try {
+          await Promise.race([timeout, listener(entry.record, abort.signal)])
+        } catch (_baselineFailed) {
+          // Baseline failures can contain credentials or paths.
+          this.ctx.logger.warn('A takeover start listener failed.')
+        }
+      }))
+    } finally {
+      this.clock.clearTimeout(timer)
+    }
+    entry.ready = true
+    if (!entry.revoked && entry.viewId !== undefined) this.notifyInput(entry.record.sessionId, 'environment/takeover-input-ready')
+  }
+
+  private notifyInput(sessionId: SessionId, event: 'environment/takeover-input-ready' | 'environment/takeover-input-revoked'): void {
+    try {
+      this.ctx.emit(event, sessionId)
+    } catch (_observerFailed) {
+      // Input authority is already committed in the Host.
+      this.ctx.logger.warn('A takeover observer could not be notified of an input change.')
+    }
   }
 
   private append(agent: Agent, data: EnvironmentTakeoverData): void {
@@ -396,15 +446,18 @@ export class EnvironmentTakeover extends Service {
     const abort = new AbortController()
     const timer = this.clock.setTimeout(() => { abort.abort(new Error('The takeover summary timed out.')) }, this.config.summaryTimeoutMs)
     try {
-      const texts = await Promise.all([...this.summarizers].map(async (summarizer) => {
+      type Outcome = { text: string | undefined; failed: boolean }
+      const results = await Promise.all([...this.summarizers].map(async (summarizer): Promise<Outcome> => {
         try {
-          return await Promise.race([summarizer(record, abort.signal), untilAborted(abort.signal)])
-        } catch {
+          return { text: await Promise.race([summarizer(record, abort.signal), untilAborted(abort.signal)]), failed: false }
+        } catch (_summarizerFailed) {
           // The timeout and producer failures are reported without logging their private diagnostic data.
-          this.ctx.logger.warn('A takeover summarizer failed; its text is omitted.')
-          return undefined
+          this.ctx.logger.warn('A takeover summarizer failed. Its observations are unknown.')
+          return { text: undefined, failed: true }
         }
       }))
+      const texts = results.map(result => result.text)
+      if (results.some(result => result.failed)) texts.push('Some takeover observations are unknown.')
       const joined = texts.filter((text): text is string => text !== undefined && text !== '').join('\n')
       return joined === '' ? undefined : joined
     } finally {

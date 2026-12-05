@@ -6,6 +6,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { brandString } from '@moonweaveai/dsh-brand'
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { FsTargetKey, FsVersion, type FileSystem, type FsDirEntry, type FsTarget } from '@moonweaveai/dsh-fs'
@@ -19,6 +20,7 @@ import { bootAuditInbox } from '../../human-inbox/tests/audit-harness.ts'
 import { Config } from '../src/config.ts'
 import { takeoverSummaryProjection, type TakeoverSummaryState } from '../src/summary-context.ts'
 import { EnvironmentTakeover } from '../src/takeover.ts'
+import type { ViewId } from '../src/types.ts'
 import { fakeOf, provideRequestContext, sid, type RequestContextFakes } from './support/helpers.ts'
 
 const SECRET = 'cookie-value-that-must-never-be-logged'
@@ -60,8 +62,11 @@ describe('browser takeover audit', () => {
     ctx.provide('agents', fakeOf<Context['agents']>({ get: () => agent }))
     ctx.provide('environments', fakeOf<Context['environments']>({}))
     ctx.provide('remoteHelper', fakeOf<Context['remoteHelper']>({}))
+    const binding = fakeOf<NonNullable<ReturnType<Context['environmentBindings']['current']>>>({
+      data: { environmentId: 'env-a', isolation: 'container', display: 'available', workspacePath: '/work' },
+    })
     ctx.provide('environmentBindings', fakeOf<Context['environmentBindings']>({
-      current: () => fakeOf({ data: { environmentId: 'env-a', isolation: 'container', workspacePath: '/work' } }),
+      current: () => binding,
       filesystemOf: () => workspace,
     }))
     request = provideRequestContext(ctx, () => fold())
@@ -84,17 +89,18 @@ describe('browser takeover audit', () => {
   it('reads back paired takeover records and the summary from the human audit stream', async () => {
     const endpoint = await ctx.browserEnvironment.open(agent, new AbortController().signal)
     await endpoint.ready()
-    const started = takeover.start(agent, 'browser')
-    // The recorder takes its baseline before the human acts.
-    await vi.waitFor(() => { expect(rig.browser.requests.filter(message => message.method === 'Storage.getCookies')).toHaveLength(1) })
+    const viewer = brandString<ViewId>('login-view')
+    const started = takeover.start(agent, 'browser', viewer)
+    expect(takeover.inputAuthority(agent.id, viewer)).toBeUndefined()
+    await vi.waitFor(() => { expect(takeover.inputAuthority(agent.id, viewer)).toBe(started.id) })
 
     // The human signs in: the page sets a cookie, the browser stores it, and a file lands in the workspace.
     const version = await (await fetch(`${endpoint.endpoint}/json/version`)).json() as { webSocketDebuggerUrl: string }
     const human = await CdpClient.connect(version.webSocketDebuggerUrl)
-    const login = await fetch(`${siteUrl}/login?token=${SECRET}`)
+    const login = await fetch(`${siteUrl}/login/735012?token=${SECRET}`)
     const cookie = /session=([^;]+)/u.exec(login.headers.get('set-cookie') ?? '')?.[1] ?? ''
-    await human.send('Target.createTarget', { url: `${siteUrl}/login?token=${SECRET}#frag` })
-    await human.send('Storage.setCookies', { cookies: [{ name: 'session', value: cookie, domain: '127.0.0.1' }] })
+    await human.send('Target.createTarget', { url: `${siteUrl}/login/735012?token=${SECRET}#frag` })
+    await human.send('Storage.setCookies', { cookies: [{ name: 'session', value: cookie, domain: '127.0.0.1', path: '/' }] })
     files = ['notes.md', 'statement.pdf']
     await vi.waitFor(() => { expect(rig.browser.targets.size).toBe(1) })
 
@@ -107,11 +113,11 @@ describe('browser takeover audit', () => {
     expect(start).toMatchObject({ takeoverId: started.id, surface: 'browser', environmentId: 'env-a' })
     expect(end).toMatchObject({ takeoverId: started.id, reason: 'human', durationMs: expect.any(Number) as number })
     const summary = String(end?.summary)
-    expect(summary).toContain(`Pages visited (1): ${siteUrl}/login`)
+    expect(summary).toContain(`Page origins visited (1): ${siteUrl}`)
     expect(summary).toContain('Cookies set by domain (1): 127.0.0.1: session')
     expect(summary).toContain('created statement.pdf')
     expect(summary).not.toContain('notes.md')
-    for (const forbidden of [SECRET, 'token=', '#frag', rig.dir, '/Users/']) expect(JSON.stringify(log)).not.toContain(forbidden)
+    for (const forbidden of [SECRET, '735012', 'token=', '#frag', rig.dir, '/Users/']) expect(JSON.stringify(log)).not.toContain(forbidden)
 
     const stream = ctx.humanInbox.auditStream
     if (stream === undefined) throw new Error('The human inbox audit stream did not mount.')

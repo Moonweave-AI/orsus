@@ -5,13 +5,15 @@ import type { Context } from '@moonweaveai/cordis'
 import type { PreToolDecision, ToolExecution } from '@moonweaveai/dsh-tools'
 import { readArguments } from '../src/tool.ts'
 import { resolveRequest, type EnvironmentToolArguments } from '../src/request.ts'
-import { boot, fakeAgent, fakeOf, type Harness } from './harness.ts'
+import { IMAGE, boot, fakeAgent, fakeOf, type Harness } from './harness.ts'
 
 let harness: Harness | undefined
 afterEach(async () => {
   await harness?.dispose()
   harness = undefined
 })
+
+const withDisplay = () => boot({ image: IMAGE.replace('/env-core@', '/env-gui@') })
 
 const CALL = { action: 'request_change', takeover: 'browser', reason: 'sign in to the portal' }
 
@@ -31,7 +33,7 @@ function provideTakeover(h: Harness, start: (agent: unknown, surface: string) =>
 
 describe('environment tool: takeover request', () => {
   it('asks with a takeover prompt that says what the human does and when it applies', async () => {
-    harness = await boot()
+    harness = await withDisplay()
     const { agent } = fakeAgent('s1')
     await harness.bind(agent)
     provideTakeover(harness)
@@ -43,8 +45,19 @@ describe('environment tool: takeover request', () => {
     expect(text).toContain('Takes effect when you approve')
   })
 
-  it('does not ask when the call cannot run: unbound, Host world, no takeover service, or a bad request', async () => {
+  it('skips approval and rejects the tool call on an isolated binding without a display', async () => {
     harness = await boot()
+    const { agent } = fakeAgent('s1')
+    await harness.bind(agent)
+    const calls = provideTakeover(harness)
+    expect(await gate(harness, CALL, agent)).toEqual({ kind: 'allow' })
+    harness.approve(agent)
+    await expect(harness.run(agent, CALL)).rejects.toThrow('needs an environment image with a virtual display')
+    expect(calls).toEqual([])
+  })
+
+  it('does not ask when the call cannot run: unbound, Host world, no takeover service, or a bad request', async () => {
+    harness = await withDisplay()
     const { agent } = fakeAgent('s1')
     expect(await gate(harness, CALL, agent)).toEqual({ kind: 'allow' })
     await harness.bind(agent)
@@ -58,7 +71,7 @@ describe('environment tool: takeover request', () => {
   })
 
   it('starts the takeover after approval and reports the identifiers, not the human state', async () => {
-    harness = await boot()
+    harness = await withDisplay()
     const { agent } = fakeAgent('s1')
     await harness.bind(agent)
     const calls = provideTakeover(harness)
@@ -72,7 +85,7 @@ describe('environment tool: takeover request', () => {
   })
 
   it('refuses to start without a recorded approval', async () => {
-    harness = await boot()
+    harness = await withDisplay()
     const { agent } = fakeAgent('s1')
     await harness.bind(agent)
     const calls = provideTakeover(harness)
@@ -80,8 +93,22 @@ describe('environment tool: takeover request', () => {
     expect(calls).toEqual([])
   })
 
+  it('keeps approval ownership and cleanup separate for Sessions that reuse a call id', async () => {
+    harness = await withDisplay()
+    const { agent: first } = fakeAgent('s1')
+    const { agent: second } = fakeAgent('s2')
+    await harness.bind(first)
+    await harness.bind(second)
+    const calls = provideTakeover(harness)
+    harness.approve(first)
+    await expect(harness.run(second, CALL)).rejects.toThrow('needs an approved request')
+    await harness.run(second, { action: 'status' })
+    await expect(harness.run(first, CALL)).resolves.toMatchObject({ takeoverId: 'takeover-1' })
+    expect(calls).toEqual([{ agent: first, surface: 'browser' }])
+  })
+
   it('tells the model when the environment view is not mounted, and for an unbound or Host Session', async () => {
-    harness = await boot()
+    harness = await withDisplay()
     const { agent } = fakeAgent('s1')
     await expect(harness.run(agent, CALL)).rejects.toThrow('not bound')
     await harness.bind(agent)
@@ -93,7 +120,7 @@ describe('environment tool: takeover request', () => {
   })
 
   it('tells the model when the takeover service is not usable', async () => {
-    harness = await boot()
+    harness = await withDisplay()
     const { agent } = fakeAgent('s1')
     await harness.bind(agent)
     harness.ctx.provide('environmentTakeover', fakeOf<Context['environmentTakeover']>({}))
@@ -102,7 +129,7 @@ describe('environment tool: takeover request', () => {
   })
 
   it('maps takeover start failures to fixed text and hides unknown ones', async () => {
-    harness = await boot()
+    harness = await withDisplay()
     const { agent } = fakeAgent('s1')
     await harness.bind(agent)
     const coded = (code: string): Error => Object.assign(new Error('Host path /Users/x/secret'), { code })
@@ -118,7 +145,7 @@ describe('environment tool: takeover request', () => {
     const warn = vi.spyOn(harness.ctx.logger, 'warn').mockImplementation(() => {})
     const error = await harness.run(agent, CALL).catch((caught: unknown) => caught)
     expect((error as Error).message).not.toContain('/Users')
-    expect(warn).toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledExactlyOnceWith('environment tool: environment request_change failed.')
     failure = 'not an error'
     harness.approve(agent)
     await expect(harness.run(agent, CALL)).rejects.toThrow('request_change failed')
@@ -136,7 +163,7 @@ describe('environment tool: takeover request', () => {
   it('reads the takeover argument and titles the call for the card', async () => {
     expect(readArguments(CALL)).toMatchObject({ takeover: 'browser' })
     expect(readArguments({ action: 'status', takeover: 5 })).toMatchObject({ takeover: undefined })
-    harness = await boot()
+    harness = await withDisplay()
     const tool = harness.tool()
     const takeover: EnvironmentToolArguments = { action: 'request_change', takeover: 'browser', reason: 'sign in' }
     const gpu: EnvironmentToolArguments = { action: 'request_change', change: 'add_gpu' }

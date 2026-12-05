@@ -49,7 +49,10 @@ describe('socketProbeOpener', () => {
   it('reads cookies with a digest of the value, never the value', async () => {
     const probe = await attach()
     const client = await CdpClient.connect(`ws://127.0.0.1:${browser.port}/devtools/browser/fake`)
-    await client.send('Storage.setCookies', { cookies: [{ name: 'sid', value: 'secret', domain: '.a.test', path: '/p' }, { name: 'bare', domain: 'b.test' }, { value: 'x' }, 'junk'] })
+    await client.send('Storage.setCookies', { cookies: [
+      { name: 'sid', value: 'secret', domain: '.a.test', path: '/p' },
+      { name: 'bare', value: '', domain: 'b.test', path: '/' },
+    ] })
     const cookies = await probe.cookies()
     expect(cookies.map(({ name, domain, path }) => ({ name, domain, path }))).toEqual([
       { name: 'sid', domain: '.a.test', path: '/p' }, { name: 'bare', domain: 'b.test', path: '/' },
@@ -72,10 +75,19 @@ describe('socketProbeOpener', () => {
     await expect(probe.cookies()).rejects.toThrow('Storage.getCookies timed out')
   })
 
-  it('treats a cookie list that is not an array as empty and reports an error reply without a message', async () => {
+  it('rejects a missing or partial cookie listing', async () => {
     const probe = await attach()
     browser.replies.set('Storage.getCookies', { result: { cookies: 'none' } })
-    expect(await probe.cookies()).toEqual([])
+    await expect(probe.cookies()).rejects.toMatchObject({ code: 'BROWSER_ENV_CONTEXT' })
+    browser.replies.set('Storage.getCookies', { result: { cookies: [
+      { name: 'valid', value: 'secret', domain: '.a.test', path: '/' },
+      { name: 'partial', domain: '.a.test' },
+    ] } })
+    await expect(probe.cookies()).rejects.toMatchObject({ code: 'BROWSER_ENV_CONTEXT' })
+  })
+
+  it('reports an error reply without a message', async () => {
+    const probe = await attach()
     browser.replies.set('Storage.getCookies', { error: { code: 1 } })
     await expect(probe.cookies()).rejects.toThrow('refused a request: no result')
   })
@@ -94,6 +106,7 @@ describe('socketProbeOpener', () => {
     const probe = await attach()
     browser.dropMethods.add('Storage.getCookies')
     await expect(probe.cookies()).rejects.toMatchObject({ code: 'BROWSER_ENV_CONTEXT' })
+    expect(probe.visited()).toBeUndefined()
     await expect(probe.cookies()).rejects.toMatchObject({ code: 'BROWSER_ENV_CONTEXT' })
   })
 

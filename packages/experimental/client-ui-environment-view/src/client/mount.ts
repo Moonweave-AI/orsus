@@ -72,12 +72,16 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
     }, EnvironmentTab)), 'environment-view: body')
     const opener: EnvironmentViewOpener = {
       open: async (options) => {
-        if (options?.surface !== undefined) surface = options.surface
-        if (options?.sessionId === undefined && scope.sidebarRight.mounted.getSnapshot() !== undefined) {
+        const mounted = scope.sidebarRight.mounted.getSnapshot()
+        const sessionId = options?.sessionId ?? mounted ?? await scope.sidebarRight.resolveOrCreateSession()
+        if (options?.surface !== undefined) {
+          surface = options.surface
+          models.get(sessionId)?.selectOnOpen(options.surface)
+        }
+        if (options?.sessionId === undefined && mounted !== undefined) {
           scope.sidebarRight.openTab(ENVIRONMENT_KIND)
           return
         }
-        const sessionId = options?.sessionId ?? await scope.sidebarRight.resolveOrCreateSession()
         scope.uiWorkspace.openSession(sessionId)
         scope.sidebarRight.openTabIn(sessionId, ENVIRONMENT_KIND)
       },

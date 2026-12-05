@@ -27,7 +27,7 @@ Watch the browser or desktop of the environment a Session runs in, from the Envi
 
 Open the Environment tab from the Overview popover, from the tab guide beside Review, Files, Terminal and Browser, or from an approval card's Open in takeover action. A Session bound to a Docker, VM or remote environment with a virtual display offers a Browser view and a Desktop view; switch between them above the screen. Opening the Desktop view starts the environment's virtual display. The Browser view shows the Agent's own browser, which starts when the Agent first browses; until it has a page, the view says it is waiting.
 
-Take over enables keyboard, mouse and paste in the connected view that requested control. Later tool calls from the Session wait, and the surface switch locks. Return control pauses human input immediately and resumes those tool calls after the Session saves the return. A takeover also ends after `maxTakeoverMinutes`, when the Session changes environments, or when the Session closes. If the tab reconnects during a takeover, use Return control before starting a new takeover.
+Open in takeover selects the browser in the approval's Session. After approving, select Take over in the connected view to accept control. Later tool calls wait, and the surface switch locks. Return control revokes input immediately and resumes tool calls after the Session saves the return. A takeover also ends after `maxTakeoverMinutes`, when the binding changes, or when the Session closes. If the controlling view disconnects, use Return control before starting a new takeover.
 
 The plugin's settings are viewer and stream limits, screencast quality and size, the VNC port, tools that keep running during a takeover (`exemptTools`), and the maximum takeover time. The generated [configuration catalog](../../../docs/config-catalog.md) owns the complete schema. `vncPort` must equal the VNC port of [computer use environments](../computer-use-env/README.md).
 
@@ -41,7 +41,7 @@ The plugin's settings are viewer and stream limits, screencast quality and size,
 
 The Host streams the Agent's browser through `ctx.browserEnvironment` and reaches its desktop through a leased subprocess relay to the environment's configured loopback VNC port. The desktop accepts VNC from the image or the computer-use provider. The client starts a new noVNC handshake for every connection. A binding change ends the old stream and drops its queued frames. Reconnect reads the current binding.
 
-The Host authorizes human input on the attached stream that started the takeover. Watching a desktop permits shared RFB negotiation and display updates. Keyboard, pointer, clipboard and resize messages require a takeover. The Host drains accepted input before collecting the return summary and holds later non-exempt Session tool calls until the Session accepts the return record. If that append fails, human input stays revoked and Return control retries the same record.
+The Host authorizes human input on the attached stream that starts or claims the takeover. It waits for baseline listeners to settle, up to `summaryTimeoutMs`, before enabling input. Watching a desktop permits shared RFB negotiation and display updates. Keyboard, pointer, clipboard and resize messages require a takeover. The Host drains accepted input before collecting the return summary and holds later non-exempt Session tool calls until the return is saved. If the append fails, Return control retries the same record with input still revoked.
 
 Each takeover transition is appended to the Session before publication. When the human inbox is mounted, it also records the start and end in its audit stream with the environment id, takeover id, and any redacted return summary. The Session owns control state. An audit-stream write failure is reported in the Host log. The browser runtime uses `onStart` and `registerSummarizer` to produce the summary that the Session projection supplies to the model.
 
@@ -64,11 +64,11 @@ The Client plugin registers the `environment` tab type, one view model per Sessi
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through the environment tool providers, which own tool descriptions and results, and through one request context that this package registers. During a takeover the model only sees its next environment tool call wait. After control returns, one request context shows the logged takeover summary (pages visited, cookie names by domain, files touched) as observed facts, not instructions, for the rest of the turn that first sees it. The text is the `summary` of the `returned` record of `environment/takeover`, so a request is reconstructable from the Session log.
+After Return, the request context shows the logged takeover summary, including visited origins, cookie names by domain, and workspace file changes. The summary stays pending until the end of a turn that produces an assistant message from a request containing it. When taint tracking is mounted, the view reports the summary as an untrusted observation before dispatching that request. The summary is stored with the `returned` record of `environment/takeover`.
 
 #### KV Cache effect
 
-The context block changes when a summary is logged and again when the turn ends, so a request after either point misses the cache from the system context onward; requests in between reuse the prefix. A takeover without summary text changes nothing. The summary is bounded by the summarizer's configured length.
+The context block changes once the summary is available and again after the turn that receives it ends. Requests between those changes can reuse the prefix. The summarizer configuration bounds the block's length.
 
 ## Known Limitations and Deferred Work
 

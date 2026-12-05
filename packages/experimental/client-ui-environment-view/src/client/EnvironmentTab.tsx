@@ -44,6 +44,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   const surfaces = environment?.surfaces ?? []
   const { controlling } = state
   const takenOver = state.takeover !== null
+  const connected = state.connection === 'live' || state.connection === 'waiting'
   const failed = state.connection === 'failed' || state.connection === 'ended'
 
   if (state.phase === 'loading') return <Empty title={t('loading')} loading />
@@ -88,9 +89,16 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
           <span className={css.dot} aria-hidden="true" />
           {t(controlling ? 'control.human' : takenOver ? 'control.paused' : 'control.agent')}
         </span>
+        {state.takeover?.claimable === true && (
+          <Button size="sm" variant="primary" disabled={state.busy || !connected || state.takeover.surface !== state.surface}
+            onClick={() => { void model.takeOver() }}
+          >
+            {t('action.takeover')}
+          </Button>
+        )}
         <Button
           className={css.toggle} size="sm" variant={takenOver ? 'outline' : 'primary'} aria-pressed={takenOver}
-          disabled={state.busy || (!takenOver && state.connection !== 'live' && state.connection !== 'waiting')}
+          disabled={state.busy || (!takenOver && !connected)}
           onClick={() => { void (takenOver ? model.giveBack() : model.takeOver()) }}
         >
           {t(takenOver ? 'action.return' : 'action.takeover')}

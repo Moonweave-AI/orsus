@@ -231,7 +231,7 @@ function activityOfPerson(person: PersonEntity): lab.Activity {
 
 /** The part of the Environment tab opener (client-ui-environment-view) this plugin calls. */
 interface EnvironmentTabOpener {
-  open(options?: { readonly sessionId?: string }): Promise<void>
+  open(options: { readonly sessionId?: string; readonly surface: 'browser' }): Promise<void>
 }
 
 /**
@@ -260,7 +260,7 @@ export function apply(ctx: ClientContext): void {
       if (tab === undefined) return undefined
       return (item: InboxEntity) => {
         const sessionId = item.toolCall?.sessionId
-        void tab.open(sessionId === undefined ? {} : { sessionId })
+        void tab.open({ surface: 'browser', ...(sessionId === undefined ? {} : { sessionId }) })
       }
     },
   }
