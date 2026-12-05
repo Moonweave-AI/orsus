@@ -13381,7 +13381,7 @@
       "kind": "event",
       "event": "mcp-apps/call",
       "surface": false,
-      "digest": "e6ebedf70f92a07050665b0c41b69d2ad6d6acbcc83075861e99d81a7dfb00e5",
+      "digest": "858a30e3e164ac9b6e0750e14360d8c8ac01f5ae47728d5a7364b6edcc81e42a",
       "schema": {
         "root": 0,
         "nodes": [
@@ -13395,22 +13395,22 @@
               },
               {
                 "name": "ignorable",
-                "type": 16,
+                "type": 20,
                 "optional": true
               },
               {
                 "name": "seq",
-                "type": 15,
+                "type": 19,
                 "optional": false
               },
               {
                 "name": "time",
-                "type": 15,
+                "type": 19,
                 "optional": false
               },
               {
                 "name": "type",
-                "type": 17,
+                "type": 21,
                 "optional": false
               }
             ],
@@ -13431,7 +13431,7 @@
               },
               {
                 "name": "outcome",
-                "type": 10,
+                "type": 14,
                 "optional": false
               },
               {
@@ -13440,13 +13440,18 @@
                 "optional": false
               },
               {
+                "name": "suppressed",
+                "type": 19,
+                "optional": true
+              },
+              {
                 "name": "tool",
                 "type": 2,
                 "optional": false
               },
               {
                 "name": "turn",
-                "type": 15,
+                "type": 19,
                 "optional": false
               }
             ],
@@ -13464,8 +13469,20 @@
               6,
               7,
               8,
-              9
+              9,
+              10,
+              11,
+              12,
+              13
             ]
+          },
+          {
+            "kind": "literal",
+            "value": "approval-unavailable"
+          },
+          {
+            "kind": "literal",
+            "value": "arguments-too-large"
           },
           {
             "kind": "literal",
@@ -13477,11 +13494,19 @@
           },
           {
             "kind": "literal",
-            "value": "result-too-large"
+            "value": "rate-limited"
           },
           {
             "kind": "literal",
             "value": "session-unavailable"
+          },
+          {
+            "kind": "literal",
+            "value": "result-too-large"
+          },
+          {
+            "kind": "literal",
+            "value": "too-many-calls"
           },
           {
             "kind": "literal",
@@ -13494,10 +13519,10 @@
           {
             "kind": "union",
             "types": [
-              11,
-              12,
-              13,
-              14
+              15,
+              16,
+              17,
+              18
             ]
           },
           {
@@ -28471,7 +28496,7 @@
         "packages/experimental/mcp-apps-host/src/types.ts#McpAppResourceRecord"
       ],
       "sources": [
-        "packages/experimental/mcp-apps-host/src/types.ts:34"
+        "packages/experimental/mcp-apps-host/src/types.ts:42"
       ]
     },
     {
@@ -28664,15 +28689,6 @@
       "digest": "1ac5c5b63bd5e9cb4af6778b944d540b3ca780bcf097cd18e4f4e271426878f1",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "1b3e3b0712c3ee5fe9ff0f6427f1e0f417f1ec34b72cf2ab39f8b8d215fa7327",
-      "names": [
-        "packages/experimental/mcp-apps-host/src/types.ts#McpAppCallRecord"
-      ],
-      "sources": [
-        "packages/experimental/mcp-apps-host/src/types.ts:48"
-      ]
     },
     {
       "digest": "1b5649238876e28811e80f10ec67a00c197ad3babd4ecc61a22b09064b88c597",
@@ -30144,6 +30160,11 @@
       ]
     },
     {
+      "digest": "5dd19f5c30293e08a8d0e18b9f4e3fba57063e68698643ea4d25b80cdcc573e4",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "5dd766ccd1702a1142ad8b4bd44f2242f8e8a6752669ad3de0a5d224329b1438",
       "names": [],
       "sources": [
@@ -30621,7 +30642,7 @@
         "packages/experimental/mcp-apps-host/src/types.ts#McpAppCallOutcome"
       ],
       "sources": [
-        "packages/experimental/mcp-apps-host/src/types.ts:31"
+        "packages/experimental/mcp-apps-host/src/types.ts:39"
       ]
     },
     {
@@ -30790,9 +30811,23 @@
       "sources": []
     },
     {
+      "digest": "82781956a2eb5f8c699bc4d9e4f2ad97744397f71e3319b8a994a83de1ef2e6b",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "829a2fb3be6efd4ba36aef8ed2d381a4c6fb2a0aaf50c823a6f3f8290786b809",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "82fc25a16f445b0e0bb9eee49d6190c041e267141bb97e0bc600eaa38767e58e",
+      "names": [
+        "packages/experimental/mcp-apps-host/src/types.ts#McpAppCallRecord"
+      ],
+      "sources": [
+        "packages/experimental/mcp-apps-host/src/types.ts:56"
+      ]
     },
     {
       "digest": "83079c8a3f733ac3fa603eefa0fbb4737ca4d8b69e7e2e7298b60f9ac4098693",
@@ -30840,6 +30875,11 @@
     },
     {
       "digest": "854db3efdfb0cd39d30953b28703e519c121f1115cebfffc40369fe86c406dd1",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "858a30e3e164ac9b6e0750e14360d8c8ac01f5ae47728d5a7364b6edcc81e42a",
       "names": [],
       "sources": []
     },
@@ -31332,6 +31372,11 @@
       "sources": []
     },
     {
+      "digest": "a073d4cfbb736988c53b1f2c252eec60ce9ad2370892d88faea027f3e55619d5",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "a0a2e5c42e1c929445ecd1cd70f49be6b66441894ec72c08e8ae332821d4a3cb",
       "names": [],
       "sources": []
@@ -31745,6 +31790,11 @@
       "sources": []
     },
     {
+      "digest": "b2cca7fd3c6bd1c8a92aa63623955adced608330a5f2d9db22753b6301824399",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "b2d2a01e51341a3bfec809198952c8c830a7899f4cb6ecd3c1dc0b5d9a2af943",
       "names": [
         "packages/experimental/agent-team/src/types.ts#TeamTaskStatus"
@@ -32147,6 +32197,11 @@
       "sources": []
     },
     {
+      "digest": "c7aa60b157aa12243d8f7a7d9979b90a7850c6b236d0eb0a036d2e8dcb7c8145",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "c81130685681d7f5ac89b38f2a1c169ae4c8a18917626ca194c2ee5c9825dab1",
       "names": [],
       "sources": []
@@ -32204,11 +32259,6 @@
     },
     {
       "digest": "cb1c8959e1726f82f9a3d2ef2bc90bf8c451a98fd56175e956022124c770c818",
-      "names": [],
-      "sources": []
-    },
-    {
-      "digest": "cb5cd4d270b832e6e79a8c9a7a052cf8a0989479178fc3373e190944b08729e0",
       "names": [],
       "sources": []
     },
@@ -32650,11 +32700,6 @@
     },
     {
       "digest": "e654d28d1e6c471147310d2fba396d00969cfe6ed9022626d3f2c2312e0b1cbb",
-      "names": [],
-      "sources": []
-    },
-    {
-      "digest": "e6ebedf70f92a07050665b0c41b69d2ad6d6acbcc83075861e99d81a7dfb00e5",
       "names": [],
       "sources": []
     },

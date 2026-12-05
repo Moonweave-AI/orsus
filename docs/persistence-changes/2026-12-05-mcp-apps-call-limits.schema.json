@@ -1,0 +1,186 @@
+{
+  "formatVersion": 2,
+  "roots": [
+    {
+      "key": "event:mcp-apps/call",
+      "kind": "event",
+      "event": "mcp-apps/call",
+      "surface": false,
+      "digest": "858a30e3e164ac9b6e0750e14360d8c8ac01f5ae47728d5a7364b6edcc81e42a",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 20,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 19,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 19,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 21,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "callId",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "code",
+                "type": 3,
+                "optional": true
+              },
+              {
+                "name": "outcome",
+                "type": 14,
+                "optional": false
+              },
+              {
+                "name": "resourceCallId",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "suppressed",
+                "type": 19,
+                "optional": true
+              },
+              {
+                "name": "tool",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "turn",
+                "type": 19,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "union",
+            "types": [
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "approval-unavailable"
+          },
+          {
+            "kind": "literal",
+            "value": "arguments-too-large"
+          },
+          {
+            "kind": "literal",
+            "value": "foreign-server"
+          },
+          {
+            "kind": "literal",
+            "value": "malformed-request"
+          },
+          {
+            "kind": "literal",
+            "value": "rate-limited"
+          },
+          {
+            "kind": "literal",
+            "value": "session-unavailable"
+          },
+          {
+            "kind": "literal",
+            "value": "result-too-large"
+          },
+          {
+            "kind": "literal",
+            "value": "too-many-calls"
+          },
+          {
+            "kind": "literal",
+            "value": "tool-unavailable"
+          },
+          {
+            "kind": "literal",
+            "value": "unknown-app"
+          },
+          {
+            "kind": "union",
+            "types": [
+              15,
+              16,
+              17,
+              18
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "error"
+          },
+          {
+            "kind": "literal",
+            "value": "ok"
+          },
+          {
+            "kind": "literal",
+            "value": "refused"
+          },
+          {
+            "kind": "literal",
+            "value": "withheld"
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "mcp-apps/call"
+          }
+        ]
+      }
+    }
+  ],
+  "types": []
+}
