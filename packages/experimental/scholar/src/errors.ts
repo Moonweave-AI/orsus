@@ -20,6 +20,7 @@ import type { ScholarSource } from './ids.ts'
  * - `SCHOLAR_TRANSPORT_FAILED`: the request failed before a response arrived, or a redirect left the source's hosts.
  * - `SCHOLAR_ABORTED`: the caller's abort signal fired.
  * - `SCHOLAR_CLOSED`: the service was disposed.
+ * - `SCHOLAR_CACHE_FAILED`: the `scholar_cache` store failed to read, write, or delete a row; the cause names the store failure.
  */
 export type ScholarErrorCode =
   | 'SCHOLAR_INPUT_INVALID'
@@ -33,6 +34,7 @@ export type ScholarErrorCode =
   | 'SCHOLAR_TRANSPORT_FAILED'
   | 'SCHOLAR_ABORTED'
   | 'SCHOLAR_CLOSED'
+  | 'SCHOLAR_CACHE_FAILED'
 
 /** Structured diagnostic fields attached to a {@link ScholarError}. */
 export interface ScholarErrorOptions extends ErrorOptions {

@@ -6552,6 +6552,27 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the archive bytes with their digest.',
         throws: ['{@link ScholarError} with `SCHOLAR_TOO_LARGE` when the archive exceeds `maxArchiveBytes`.'],
       },
+      {
+        signature: 'venuePapers(request: ScholarVenueRequest, signal?: AbortSignal): Promise<ScholarSearchResult>',
+        description: 'List the notes of one OpenReview venue, newest first.',
+        parameters: [{ name: 'request', description: 'venue id, limit, and optional publication cutoff.' }, { name: 'signal', description: 'aborts waits and the request.' }],
+        returns: 'normalized records.',
+        throws: ['{@link ScholarError} when `openreview` is disabled, the venue id is malformed, or the request fails.'],
+      },
+      {
+        signature: 'authorPapers(request: ScholarAuthorRequest, signal?: AbortSignal): Promise<ScholarSearchResult>',
+        description: 'List the papers of one Semantic Scholar author.',
+        parameters: [{ name: 'request', description: 'author id, limit, and optional publication cutoff.' }, { name: 'signal', description: 'aborts waits and the request.' }],
+        returns: 'normalized records.',
+        throws: ['{@link ScholarError} when `semantic-scholar` is disabled, the author id is malformed, or the request fails.'],
+      },
+      {
+        signature: 'citations(request: ScholarCitationsRequest, signal?: AbortSignal): Promise<ScholarSearchResult>',
+        description: 'List the papers that cite a Semantic Scholar paper, or the papers it cites.',
+        parameters: [{ name: 'request', description: 'paper id, direction, limit, and optional publication cutoff.' }, { name: 'signal', description: 'aborts waits and the request.' }],
+        returns: 'normalized records.',
+        throws: ['{@link ScholarError} when `semantic-scholar` is disabled, the paper id is malformed, or the request fails.'],
+      },
     ],
   },
   {
@@ -19594,11 +19615,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ScholarArchive',
-    declaration: 'export interface ScholarArchive {\n    readonly id: string;\n    readonly bytes: Uint8Array;\n    readonly contentType?: string | undefined;\n    readonly sha256: string;\n}',
+    declaration: 'export interface ScholarArchive {\n    readonly id: string;\n    readonly bytes: Uint8Array;\n    readonly contentType?: string | undefined;\n    readonly sha256: string;\n    readonly retrievedAt: string;\n}',
   },
   {
     name: 'ScholarArxivSourceRequest',
     declaration: 'export interface ScholarArxivSourceRequest {\n    readonly id: string;\n}',
+  },
+  {
+    name: 'ScholarAuthorRequest',
+    declaration: 'export interface ScholarAuthorRequest {\n    readonly authorId: string;\n    readonly limit?: number | undefined;\n    readonly publishedBefore?: string | undefined;\n}',
+  },
+  {
+    name: 'ScholarCitationsRequest',
+    declaration: 'export interface ScholarCitationsRequest {\n    readonly paperId: string;\n    readonly direction?: \'citations\' | \'references\' | undefined;\n    readonly limit?: number | undefined;\n    readonly publishedBefore?: string | undefined;\n}',
   },
   {
     name: 'ScholarDailyRequest',
@@ -19610,7 +19639,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ScholarLookupResult',
-    declaration: 'export interface ScholarLookupResult {\n    readonly source: ScholarSource;\n    readonly paper: ScholarPaper;\n    readonly cached: boolean;\n}',
+    declaration: 'export interface ScholarLookupResult {\n    readonly source: ScholarSource;\n    readonly paper: ScholarPaper;\n    readonly cached: boolean;\n    readonly retrievedAt: string;\n}',
   },
   {
     name: 'ScholarOpenAccess',
@@ -19626,7 +19655,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ScholarOpenAccessResult',
-    declaration: 'export interface ScholarOpenAccessResult {\n    readonly openAccess: ScholarOpenAccess;\n    readonly cached: boolean;\n}',
+    declaration: 'export interface ScholarOpenAccessResult {\n    readonly openAccess: ScholarOpenAccess;\n    readonly cached: boolean;\n    readonly retrievedAt: string;\n}',
   },
   {
     name: 'ScholarPaper',
@@ -19634,15 +19663,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ScholarSearchRequest',
-    declaration: 'export interface ScholarSearchRequest {\n    readonly source: ScholarSource;\n    readonly query: string;\n    readonly limit?: number | undefined;\n    readonly publishedBefore?: string | undefined;\n}',
+    declaration: 'export interface ScholarSearchRequest {\n    readonly source: ScholarSource;\n    readonly query: string;\n    readonly limit?: number | undefined;\n    readonly publishedBefore?: string | undefined;\n    readonly categories?: readonly string[] | undefined;\n    readonly submittedAfter?: string | undefined;\n    readonly submittedBefore?: string | undefined;\n    readonly sort?: \'relevance\' | \'submitted\' | undefined;\n}',
   },
   {
     name: 'ScholarSearchResult',
-    declaration: 'export interface ScholarSearchResult {\n    readonly source: ScholarSource;\n    readonly papers: readonly ScholarPaper[];\n    readonly excluded: number;\n    readonly cached: boolean;\n}',
+    declaration: 'export interface ScholarSearchResult {\n    readonly source: ScholarSource;\n    readonly papers: readonly ScholarPaper[];\n    readonly excluded: number;\n    readonly cached: boolean;\n    readonly retrievedAt: string;\n}',
   },
   {
     name: 'ScholarSource',
     declaration: 'export type ScholarSource = typeof SCHOLAR_SOURCES[number];',
+  },
+  {
+    name: 'ScholarVenueRequest',
+    declaration: 'export interface ScholarVenueRequest {\n    readonly venueId: string;\n    readonly limit?: number | undefined;\n    readonly publishedBefore?: string | undefined;\n}',
   },
   {
     name: 'Scoped',

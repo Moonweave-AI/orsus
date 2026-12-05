@@ -45,9 +45,9 @@ Choose this package when work needs bibliographic records, open-access links, or
 | `contact` | none, required | Email placed in the `User-Agent` of every request. |
 | `enabledSources` | all ten | Sources the service may call. |
 | `minIntervalMs` | per source | Minimum spacing between requests to a source. |
-| `requestTimeoutMs`, `maxResponseBytes`, `maxArchiveBytes`, `maxRedirects` | `30000`, 5 MiB, 50 MiB, `3` | Per-request limits. |
+| `requestTimeoutMs`, `maxResponseBytes`, `maxArchiveBytes`, `maxRedirects` | `30000`, 5 MiB, 50 MiB, `3` | Per-request limits; the timeout is at most 2147483647 ms. |
 | `maxRetries`, `baseBackoffMs`, `maxBackoffMs` | `3`, `1000`, `60000` | Retry policy for `429` and `503`. |
-| `cacheTtlMs`, `cacheMaxEntries` | 24 h, `5000` | Cache lifetime and size; a zero TTL disables caching. |
+| `cacheTtlMs`, `cacheMaxEntries` | 24 h, `5000` | Cache lifetime (at most 100 years) and size; a zero TTL disables caching. |
 | `defaultLimit`, `maxLimit` | `10`, `50` | Result counts per search. |
 
 The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-scholar) lists every accepted field. A missing or malformed `contact`, an unknown key or source, and inconsistent limits fail at load.
@@ -63,23 +63,27 @@ declare const ctx: Context
 const found = await ctx.scholar.search({ source: 'openalex', query: 'retrieval augmented generation', limit: 5 })
 const paper = await ctx.scholar.lookup({ source: 'crossref', id: '10.1000/example' })
 const location = await ctx.scholar.openAccess({ doi: '10.1000/example' })
+const recent = await ctx.scholar.search({ source: 'arxiv', query: '', categories: ['cs.LG'], submittedAfter: '2026-01-01', sort: 'submitted' })
+const cited = await ctx.scholar.citations({ paperId: 'ARXIV:1706.03762', direction: 'citations', limit: 5 })
 ```
+
+`venuePapers`, `authorPapers`, and `citations` list the notes of an OpenReview venue, the papers of a Semantic Scholar author, and the papers that cite or are cited by a Semantic Scholar paper. Every result carries `retrievedAt`, the time the source answered; on a cached result it is the time the cache row was stored.
 
 ### Launching the MCP server in an environment
 
 ```yaml
 - name: '@moonweaveai/dsh-mcp-client'
   config:
-    servers:
-      scholar:
-        command: node
-        args: ['/opt/dsh/scholar/lib/mcp-server.js']
-        env:
-          DSH_SCHOLAR_MCP_CONFIG: '{"contact":"researcher@example.org"}'
-        placement: environment
+    serverName: scholar
+    transport: stdio
+    command: node
+    args: ['/workspace/scholar-mcp-server.js']
+    env:
+      DSH_SCHOLAR_MCP_CONFIG: '{"contact":"researcher@example.org"}'
+    placement: environment
 ```
 
-The server reads its configuration from `DSH_SCHOLAR_MCP_CONFIG`, a JSON object checked by the same `Config`. The `mcp-client` entry treats `env` values as secrets.
+Mount `@moonweaveai/dsh-experimental-mcp-environment` so the entry can run inside the environment bound to an Agent. The server reads its configuration from `DSH_SCHOLAR_MCP_CONFIG`, a JSON object checked by the same `Config`. The `mcp-client` entry treats `env` values as secrets. The bundle is `lib/mcp-server.js`, built by `pnpm run build:artifacts`; environment images do not ship it yet, so until they do, copy that file into the workspace volume at the path in `args`.
 
 ### Connecting a Zotero library
 
@@ -103,10 +107,13 @@ Load the second plugin to read and change one Zotero library through the Zotero 
 | `requestTimeoutMs`, `maxResponseBytes` | `30000`, 5 MiB | Per-request limits. |
 | `maxRetries`, `baseBackoffMs`, `maxBackoffMs` | `3`, `1000`, `60000` | Retry policy for `429` and `503`; also the longest `Backoff` the service waits for. |
 | `maxWriteChars` | `20000` | Longest write the approval view can show in full. |
+| `maxTags`, `maxCreators`, `maxCollections` | `50`, `50`, `20` | Most tags, creators, and collections one write may carry. |
+| `maxAbstractChars`, `notePreviewChars` | `20000`, `300` | Longest abstract in a write, and the note characters a read line shows. |
+| `maxPendingApprovals` | `16` | Most writes one Session may have awaiting approval at once. |
 
-A read follows `Total-Results` pagination up to the limit and reports `truncated` when more exists. `changes({ since })` sends `If-Modified-Since-Version`, so an unchanged library costs one request, and otherwise returns the changed items and collections, the deleted keys, and the `version` to pass next time; it does not advance past a truncated read. A `Backoff` header holds every later request, and `Retry-After` on `429` or `503` is waited for within the retry budget. Attachment results are metadata only.
+A read follows `Total-Results` pagination up to the limit and reports `truncated` with a `next` cursor when more exists; passing `cursor` back continues at the same library version and fails with `ZOTERO_CONFLICT` when the library changed meanwhile. `changes({ since })` sends `If-Modified-Since-Version` on its first request, so an unchanged library costs one request, and otherwise returns the changed items and collections including those in the trash (marked `deleted`), the deleted keys, and the `version` to pass next time; a truncated result carries `next`, and only a result that is not truncated gives the `version` to keep. A `Backoff` header holds every later request, and `Retry-After` on `429` or `503` is waited for within the retry budget. Attachment results are metadata only.
 
-Every write is a `publish`-class action. `zotero_write` asks a person to approve the exact content, and `ctx.zotero.write` refuses a write whose content digest the gate did not record for that call, before it reads the credential or sends a request. Each approval covers one write. A create carries an idempotency token that its retries repeat; an update carries the item version it read and fails with `ZOTERO_CONFLICT` when the item changed since.
+Every write is a `publish`-class action. `zotero_write` asks a person to approve the exact content, and `ctx.zotero.write` refuses a write whose content digest the gate did not record for that call, before it reads the credential or sends a request. The gate also requires a fresh approval, so a standing allowance of the Session never approves a write; each approval covers one write, and a Session holds at most `maxPendingApprovals` of them. A create carries an idempotency token that its retries repeat; an update carries the item version it read and fails with `ZOTERO_CONFLICT` when the item changed since.
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
@@ -115,7 +122,7 @@ import type {} from '@moonweaveai/dsh-experimental-scholar/zotero'
 declare const ctx: Context
 
 const changes = await ctx.zotero.changes({ since: 42 })
-const next = changes.truncated ? 42 : changes.version
+const next = changes.truncated ? 42 : changes.version // a truncated result continues with `cursor: changes.next`
 ```
 
 <a id="understand-the-implementation"></a>
@@ -128,7 +135,7 @@ Each source has an adapter that builds URLs and parses the response with zod int
 
 | Source | Role |
 |---|---|
-| [`src/service.ts`](src/service.ts) | `ctx.scholar`: operations, cache use, cutoff |
+| [`src/service.ts`](src/service.ts) | `ctx.scholar`: operations, cache use, cutoff, shutdown |
 | [`src/fetcher.ts`](src/fetcher.ts) | Per-source gate, retry, `User-Agent` |
 | [`src/transport.ts`](src/transport.ts) | Fetch-based transport with limits |
 | [`src/zotero.ts`](src/zotero.ts), [`src/zotero/`](src/zotero/) | Zotero plugin: client, pagination and sync, write approval, parsing, tools |
@@ -152,7 +159,7 @@ Each source has an adapter that builds URLs and parses the response with zod int
 
 #### What the model sees
 
-The scholar plugin registers no prompt text and no model tools. When an MCP server entry launches `lib/mcp-server.js`, the model sees four read-only tools named `mcp__<serverName>__scholar_search`, `scholar_lookup`, `scholar_open_access`, and `scholar_daily_papers`. Failures return `<code>: <message>` without credentials or Host paths.
+The scholar plugin registers no prompt text and no model tools. When an MCP server entry launches `lib/mcp-server.js`, the model sees seven read-only tools named `mcp__<serverName>__scholar_search`, `scholar_lookup`, `scholar_open_access`, `scholar_daily_papers`, `scholar_venue_papers`, `scholar_author_papers`, and `scholar_citations`. Each description says that results are untrusted content from public sources, and the `mcp-client` taint rules label them accordingly. Failures return `<code>: <message>` without credentials or Host paths.
 
 #### Token effect
 
@@ -166,7 +173,7 @@ The plugin appends or modifies no system prompt or prior Session messages. Addin
 
 #### What the model sees
 
-The Zotero plugin registers `zotero_read` and `zotero_write`. `zotero_read` takes an `action` (`collections`, `items`, `item`, `children`, or `changes`) and returns one line per collection or item with its key, type, version, title, creators, date, DOI, tags, and attachment metadata; every result begins with a label that says the content is untrusted library content. `zotero_write` takes an `action` (`add_item`, `add_note`, or `update_item`) and runs only after a person approves the exact content shown; the result is one confirmation line with the item key and library version. A denial, an invalid argument, a stale version, or a missing approval service reaches the model as `<code>: <message>` and changes nothing. Failures never contain the API key or the request URL.
+The Zotero plugin registers `zotero_read` and `zotero_write`. `zotero_read` takes an `action` (`collections`, `items`, `item`, `children`, or `changes`) and returns one line per collection or item with its key, type, version, title, creators, date, DOI, tags, and attachment metadata; every result begins with a label that says the content is untrusted library content, and a truncated result ends with the `continuation` to pass back with the same arguments. `zotero_write` takes an `action` (`add_item`, `add_note`, or `update_item`) and runs only after a person approves the exact content shown; the result is one confirmation line with the item key and library version. A denial reaches the model as the approval service's refusal text; an invalid argument, a stale version, or a missing approval service reaches it as `<code>: <message>`; none changes anything. Failures never contain the API key or the request URL.
 
 #### Token effect
 
@@ -186,10 +193,12 @@ Unchanged tool descriptions keep their request prefix. Results append after earl
 - **No file transfer and no deletion.** The connector reads attachment metadata only and cannot upload, download, or delete.
 - **Writes cover three actions.** `add_item`, `add_note`, and `update_item`; item types and fields the library schema rejects fail with `ZOTERO_WRITE_REJECTED`.
 - **The caller stores the sync cursor.** `changes` returns the next `version`; the service keeps none.
+- **No two-way sync and no file download.** Local edits are not merged, and attachment files are not fetched.
+- **Rate limits are per process.** Each Host or MCP server process spaces its own requests, so several processes share a source's polite pool without coordination.
 - **No archive download over MCP.** `arxivSource` returns bytes through `ctx.scholar` only.
 - **PubMed records have no abstract.** The summary endpoint carries none.
 - **DBLP has no lookup.** Only search is available.
-- **Publication-date filtering is client-side.** A cutoff drops records after the response arrives and may return fewer than `limit`.
+- **Publication-date filtering is client-side.** A cutoff drops records after the response arrives and may return fewer than `limit`; only the `arxiv` submission-day window is applied by the source.
 - **Proxy handling.** The runtime fetch follows the launcher proxy policy; an environment that forces a proxy needs `NODE_USE_ENV_PROXY`.
 - **Memory cache outside a Host.** The MCP server keeps its cache in memory for the process lifetime.
 

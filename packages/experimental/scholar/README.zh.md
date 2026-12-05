@@ -45,9 +45,9 @@ kind: "package-reference"
 | `contact` | 无，必填 | 写入每个请求 `User-Agent` 的邮箱。 |
 | `enabledSources` | 全部十个 | 服务可调用的来源。 |
 | `minIntervalMs` | 按来源 | 对某来源两次请求之间的最小间隔。 |
-| `requestTimeoutMs`、`maxResponseBytes`、`maxArchiveBytes`、`maxRedirects` | `30000`、5 MiB、50 MiB、`3` | 单次请求上限。 |
+| `requestTimeoutMs`、`maxResponseBytes`、`maxArchiveBytes`、`maxRedirects` | `30000`、5 MiB、50 MiB、`3` | 单次请求上限；超时至多 2147483647 毫秒。 |
 | `maxRetries`、`baseBackoffMs`、`maxBackoffMs` | `3`、`1000`、`60000` | `429` 与 `503` 的重试策略。 |
-| `cacheTtlMs`、`cacheMaxEntries` | 24 小时、`5000` | 缓存时长与容量；TTL 为零则禁用缓存。 |
+| `cacheTtlMs`、`cacheMaxEntries` | 24 小时、`5000` | 缓存时长（至多 100 年）与容量；TTL 为零则禁用缓存。 |
 | `defaultLimit`、`maxLimit` | `10`、`50` | 每次检索的结果数。 |
 
 [配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-scholar)列出所有可接受字段。缺少或格式错误的 `contact`、未知键或来源、以及不一致的上限都会在加载时失败。
@@ -63,23 +63,27 @@ declare const ctx: Context
 const found = await ctx.scholar.search({ source: 'openalex', query: 'retrieval augmented generation', limit: 5 })
 const paper = await ctx.scholar.lookup({ source: 'crossref', id: '10.1000/example' })
 const location = await ctx.scholar.openAccess({ doi: '10.1000/example' })
+const recent = await ctx.scholar.search({ source: 'arxiv', query: '', categories: ['cs.LG'], submittedAfter: '2026-01-01', sort: 'submitted' })
+const cited = await ctx.scholar.citations({ paperId: 'ARXIV:1706.03762', direction: 'citations', limit: 5 })
 ```
+
+`venuePapers`、`authorPapers` 与 `citations` 分别列出 OpenReview 会场的笔记、Semantic Scholar 作者的论文，以及引用某篇 Semantic Scholar 论文或被其引用的论文。每个结果都带有 `retrievedAt`，即来源作答的时间；缓存结果中则是缓存行写入的时间。
 
 ### 在环境中启动 MCP 服务器
 
 ```yaml
 - name: '@moonweaveai/dsh-mcp-client'
   config:
-    servers:
-      scholar:
-        command: node
-        args: ['/opt/dsh/scholar/lib/mcp-server.js']
-        env:
-          DSH_SCHOLAR_MCP_CONFIG: '{"contact":"researcher@example.org"}'
-        placement: environment
+    serverName: scholar
+    transport: stdio
+    command: node
+    args: ['/workspace/scholar-mcp-server.js']
+    env:
+      DSH_SCHOLAR_MCP_CONFIG: '{"contact":"researcher@example.org"}'
+    placement: environment
 ```
 
-服务器从 `DSH_SCHOLAR_MCP_CONFIG` 读取配置，它是由同一 `Config` 校验的 JSON 对象。`mcp-client` 条目把 `env` 的值视为机密。
+挂载 `@moonweaveai/dsh-experimental-mcp-environment`，条目才能在绑定到 Agent 的环境内运行。服务器从 `DSH_SCHOLAR_MCP_CONFIG` 读取配置，它是由同一 `Config` 校验的 JSON 对象。`mcp-client` 条目把 `env` 的值视为机密。该包是 `lib/mcp-server.js`，由 `pnpm run build:artifacts` 构建；环境镜像尚未附带它，在此之前，请把该文件复制到工作区卷中 `args` 所示的路径。
 
 ### 连接 Zotero 文库
 
@@ -103,10 +107,13 @@ const location = await ctx.scholar.openAccess({ doi: '10.1000/example' })
 | `requestTimeoutMs`、`maxResponseBytes` | `30000`、5 MiB | 单次请求上限。 |
 | `maxRetries`、`baseBackoffMs`、`maxBackoffMs` | `3`、`1000`、`60000` | `429` 与 `503` 的重试策略；也是服务愿意等待的最长 `Backoff`。 |
 | `maxWriteChars` | `20000` | 批准视图能完整显示的最长写入内容。 |
+| `maxTags`、`maxCreators`、`maxCollections` | `50`、`50`、`20` | 一次写入至多可携带的标签、作者与集合数。 |
+| `maxAbstractChars`、`notePreviewChars` | `20000`、`300` | 写入中摘要的最大长度，以及读取行显示的笔记字符数。 |
+| `maxPendingApprovals` | `16` | 一个会话同时等待批准的写入上限。 |
 
-读取按 `Total-Results` 分页，直到上限，并在还有更多内容时报告 `truncated`。`changes({ since })` 发送 `If-Modified-Since-Version`，所以文库未变化时只需一次请求；否则返回变化的条目与集合、已删除的键，以及下次要传入的 `version`；读取被截断时不会推进。`Backoff` 响应头会推迟之后的每个请求，`429` 或 `503` 上的 `Retry-After` 会在重试预算内等待。附件结果只包含元数据。
+读取按 `Total-Results` 分页，直到上限，并在还有更多内容时报告 `truncated` 与 `next` 游标；把 `cursor` 传回即可在同一文库版本上继续，期间文库发生变化则以 `ZOTERO_CONFLICT` 失败。`changes({ since })` 在首个请求上发送 `If-Modified-Since-Version`，所以文库未变化时只需一次请求；否则返回变化的条目与集合（包括回收站中标记为 `deleted` 的）、已删除的键，以及下次要传入的 `version`；被截断的结果带有 `next`，只有未被截断的结果给出可保留的 `version`。`Backoff` 响应头会推迟之后的每个请求，`429` 或 `503` 上的 `Retry-After` 会在重试预算内等待。附件结果只包含元数据。
 
-每次写入都属于 `publish` 类动作。`zotero_write` 请人类批准确切内容，而 `ctx.zotero.write` 会拒绝一次写入——只要闸门没有为该调用记录其内容摘要——并且发生在读取凭据和发送请求之前。每个批准只覆盖一次写入。创建请求携带幂等令牌，重试时重复使用；更新携带它读到的条目版本，条目此后变化时以 `ZOTERO_CONFLICT` 失败。
+每次写入都属于 `publish` 类动作。`zotero_write` 请人类批准确切内容，而 `ctx.zotero.write` 会拒绝一次写入——只要闸门没有为该调用记录其内容摘要——并且发生在读取凭据和发送请求之前。闸门还要求新的批准，所以会话的长期许可不会批准写入；每个批准只覆盖一次写入，一个会话最多持有 `maxPendingApprovals` 个。创建请求携带幂等令牌，重试时重复使用；更新携带它读到的条目版本，条目此后变化时以 `ZOTERO_CONFLICT` 失败。
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
@@ -115,7 +122,7 @@ import type {} from '@moonweaveai/dsh-experimental-scholar/zotero'
 declare const ctx: Context
 
 const changes = await ctx.zotero.changes({ since: 42 })
-const next = changes.truncated ? 42 : changes.version
+const next = changes.truncated ? 42 : changes.version // a truncated result continues with `cursor: changes.next`
 ```
 
 <a id="understand-the-implementation"></a>
@@ -128,7 +135,7 @@ const next = changes.truncated ? 42 : changes.version
 
 | 源文件 | 职责 |
 |---|---|
-| [`src/service.ts`](src/service.ts) | `ctx.scholar`：操作、缓存使用、截止日期 |
+| [`src/service.ts`](src/service.ts) | `ctx.scholar`：操作、缓存使用、截止日期、关闭 |
 | [`src/fetcher.ts`](src/fetcher.ts) | 按来源的闸门、重试、`User-Agent` |
 | [`src/transport.ts`](src/transport.ts) | 带上限的 fetch 传输层 |
 | [`src/zotero.ts`](src/zotero.ts)、[`src/zotero/`](src/zotero/) | Zotero 插件：客户端、分页与同步、写入批准、解析、工具 |
@@ -152,7 +159,7 @@ const next = changes.truncated ? 42 : changes.version
 
 #### 模型看到什么
 
-学术插件不注册提示文本，也不注册模型工具。当 MCP 服务器条目启动 `lib/mcp-server.js` 时，模型会看到四个只读工具，名称为 `mcp__<serverName>__scholar_search`、`scholar_lookup`、`scholar_open_access` 与 `scholar_daily_papers`。失败以 `<code>: <message>` 返回，不含凭据或 Host 路径。
+学术插件不注册提示文本，也不注册模型工具。当 MCP 服务器条目启动 `lib/mcp-server.js` 时，模型会看到七个只读工具，名称为 `mcp__<serverName>__scholar_search`、`scholar_lookup`、`scholar_open_access`、`scholar_daily_papers`、`scholar_venue_papers`、`scholar_author_papers` 与 `scholar_citations`。每个描述都说明结果是来自公开来源的不可信内容，`mcp-client` 的污点规则会据此标记。失败以 `<code>: <message>` 返回，不含凭据或 Host 路径。
 
 #### Token 影响
 
@@ -166,7 +173,7 @@ const next = changes.truncated ? 42 : changes.version
 
 #### 模型看到什么
 
-Zotero 插件注册 `zotero_read` 与 `zotero_write`。`zotero_read` 接收 `action`（`collections`、`items`、`item`、`children` 或 `changes`），为每个集合或条目返回一行，含键、类型、版本、标题、作者、日期、DOI、标签与附件元数据；每个结果都以一行标签开头，说明内容是不可信的文库内容。`zotero_write` 接收 `action`（`add_item`、`add_note` 或 `update_item`），只在人类批准所示确切内容之后才运行；结果是一行确认，含条目键与文库版本。拒绝、无效参数、过期版本或缺少批准服务都以 `<code>: <message>` 返回给模型，并且不改变任何内容。失败信息从不包含 API 密钥或请求 URL。
+Zotero 插件注册 `zotero_read` 与 `zotero_write`。`zotero_read` 接收 `action`（`collections`、`items`、`item`、`children` 或 `changes`），为每个集合或条目返回一行，含键、类型、版本、标题、作者、日期、DOI、标签与附件元数据；每个结果都以一行标签开头，说明内容是不可信的文库内容，被截断的结果以 `continuation` 结尾，连同相同参数传回即可继续。`zotero_write` 接收 `action`（`add_item`、`add_note` 或 `update_item`），只在人类批准所示确切内容之后才运行；结果是一行确认，含条目键与文库版本。拒绝以批准服务的拒绝文本返回给模型；无效参数、过期版本或缺少批准服务以 `<code>: <message>` 返回；这些情形都不改变任何内容。失败信息从不包含 API 密钥或请求 URL。
 
 #### Token 影响
 
@@ -186,10 +193,12 @@ Zotero 插件注册 `zotero_read` 与 `zotero_write`。`zotero_read` 接收 `act
 - **不传输文件，也不删除。** 连接器只读取附件元数据，不能上传、下载或删除。
 - **写入涵盖三种动作。** `add_item`、`add_note` 与 `update_item`；文库模式拒绝的条目类型与字段以 `ZOTERO_WRITE_REJECTED` 失败。
 - **同步游标由调用方保存。** `changes` 返回下一个 `version`；服务本身不保存。
+- **没有双向同步，也不下载文件。** 本地修改不会合并，附件文件不会获取。
+- **速率限制按进程计。** 每个 Host 或 MCP 服务器进程各自控制请求间隔，多个进程共用一个来源的礼貌池时互不协调。
 - **MCP 不提供归档下载。** `arxivSource` 仅通过 `ctx.scholar` 返回字节。
 - **PubMed 记录没有摘要。** 摘要端点不携带摘要。
 - **DBLP 没有查询。** 只提供检索。
-- **发布日期过滤在客户端进行。** 截止日期在响应到达后丢弃记录，返回数量可能少于 `limit`。
+- **发布日期过滤在客户端进行。** 截止日期在响应到达后丢弃记录，返回数量可能少于 `limit`；只有 `arxiv` 的提交日期窗口由来源执行。
 - **代理处理。** 运行时 fetch 遵循启动器的代理策略；强制使用代理的环境需要 `NODE_USE_ENV_PROXY`。
 - **Host 之外使用内存缓存。** MCP 服务器的缓存在进程生命期内保存在内存中。
 

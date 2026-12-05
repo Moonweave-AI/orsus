@@ -45,8 +45,10 @@
     "@moonweaveai/dsh-credentials": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*"
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-user-approval": "workspace:*"
   },
   "devDependencies": {
     "@modelcontextprotocol/server": "2.2.0",
@@ -56,16 +58,24 @@
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
     "@moonweaveai/dsh-credentials": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
+    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-experimental-taint": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-system-prompt": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/dsh-user-approval": "workspace:*",
+    "@moonweaveai/dsh-working-directory": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-experimental-autonomy": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-user-approval": {
       "optional": true
     }
   }

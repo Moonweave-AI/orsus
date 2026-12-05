@@ -6,17 +6,17 @@
   en: e6bb444dc9d484ef
   zh: 150cc91ad3f3daa0
 /scholar-service/sources-and-operations:
-  en: bc84f98c20481e54
-  zh: 9420654654f05183
+  en: b9706fffe5a452e5
+  zh: 6fd0b9a3cdba2fed
 /scholar-service/normalized-record:
-  en: 6645fa41b8141e04
-  zh: 6c955459d252eec0
+  en: ca381f360064e621
+  zh: aa5a2a71861764b6
 /scholar-service/polite-pool-and-rate-limits:
   en: 2735a02cbce7948f
   zh: cbbf39432219ac76
 /scholar-service/cache:
-  en: 4c33aa37134c6434
-  zh: fbdc2e39e4fec82b
+  en: 713d246c32021ea2
+  zh: 29975b5ea49c0928
 /scholar-service/publication-cutoff:
   en: 0cf3574f400b81c2
   zh: 6f93ca8440a20e83
@@ -24,11 +24,11 @@
   en: 23818d4fa96740e4
   zh: 7978639a2db549b6
 /scholar-service/mcp-server:
-  en: 945c4915da0a2b14
-  zh: 67e348fd8d36655c
+  en: 3efd3c81243403e0
+  zh: c1a29562b00bd16f
 /scholar-service/zotero-connector:
-  en: f0d8fc0ae6b614ee
-  zh: 08752ba67c6076cf
+  en: d7c20707076b1afd
+  zh: 5b4925c4aa4aa0fb
 /scholar-service/error-codes:
-  en: 06bafe535363ee16
-  zh: 26f8de608bf265a2
+  en: 6a71547cabc04ff3
+  zh: 8a575ec19837e12d

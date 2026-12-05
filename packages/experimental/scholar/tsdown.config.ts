@@ -1,4 +1,8 @@
+import { fileURLToPath } from 'node:url'
+
 import { defineConfig } from 'tsdown'
+
+const HARNESS_ERROR_MODULE = fileURLToPath(new URL('../../llm/llm/src/error.ts', import.meta.url))
 
 /** Build the plugin as a package export and the MCP stdio server as a self-contained bundle. */
 export default defineConfig([
@@ -23,5 +27,12 @@ export default defineConfig([
     dts: false,
     clean: false,
     noExternal: [/.*/],
+    plugins: [
+      {
+        // The llm package index registers the model runtime, which this server does not need and which carries decorator syntax; HarnessError lives in one dependency-free module.
+        name: 'scholar-harness-error-only',
+        resolveId: (id) => (id === '@moonweaveai/dsh-llm' ? HARNESS_ERROR_MODULE : null),
+      },
+    ],
   },
 ])

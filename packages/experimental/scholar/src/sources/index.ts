@@ -17,7 +17,7 @@ import { semanticScholar } from './semantic-scholar.ts'
 import { unpaywall } from './unpaywall.ts'
 
 export { arxivArchiveUrl, isArxivId, ARXIV_HOSTS } from './arxiv.ts'
-export type { AdapterContext, SourceAdapter } from './common.ts'
+export type { AdapterContext, SearchFilters, SourceAdapter } from './common.ts'
 
 /** Adapter of every source, keyed by source id. */
 export const ADAPTERS: Readonly<Record<ScholarSource, SourceAdapter>> = {

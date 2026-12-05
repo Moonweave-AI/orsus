@@ -9,6 +9,7 @@ import { absent, buildUrl, invalidIdentifier, names, noRecord, normalizeDate, op
 
 const BASE = 'https://api2.openreview.net/notes'
 const NOTE_ID = /^[A-Za-z0-9_-]{6,64}$/
+const VENUE_ID = /^[A-Za-z0-9_.-]{1,100}(?:\/[A-Za-z0-9_.-]{1,100}){0,5}$/
 
 const valueOf = <T extends z.ZodType>(schema: T) => z.object({ value: schema }).nullish()
 
@@ -28,10 +29,15 @@ const noteSchema = z.object({
 
 const notesSchema = z.object({ notes: z.array(noteSchema) })
 
+/** Largest epoch-millisecond value a `Date` represents. */
+const MAX_DATE_MS = 8.64e15
+
 function toPaper(note: z.infer<typeof noteSchema>): ScholarPaper | undefined {
   const title = optionalText(note.content.title?.value)
   if (title === undefined) return undefined
-  const stamp = absent(note.pdate ?? note.cdate)
+  const raw = absent(note.pdate ?? note.cdate)
+  // A timestamp outside the `Date` range leaves the record undated instead of failing the whole response.
+  const stamp = raw !== undefined && Math.abs(raw) <= MAX_DATE_MS ? raw : undefined
   return {
     source: 'openreview',
     id: note.id,
@@ -51,6 +57,11 @@ export const openreview: SourceAdapter = {
   hosts: ['api2.openreview.net'],
   async search(context, query, limit) {
     const text = await context.getText(buildUrl(`${BASE}/search`, { term: query, content: 'all', source: 'all', limit }))
+    return parseJson(notesSchema, text, 'openreview').notes.flatMap(note => toPaper(note) ?? [])
+  },
+  async venue(context, venueId, limit) {
+    if (!VENUE_ID.test(venueId)) throw invalidIdentifier('openreview', 'a venue id such as ICLR.cc/2025/Conference')
+    const text = await context.getText(buildUrl(BASE, { 'content.venueid': venueId, limit, sort: 'pdate:desc' }))
     return parseJson(notesSchema, text, 'openreview').notes.flatMap(note => toPaper(note) ?? [])
   },
   async lookup(context, id) {

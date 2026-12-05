@@ -5,6 +5,8 @@
  */
 
 import { createHash } from 'node:crypto'
+import type { ToolCallId } from '@moonweaveai/dsh-llm'
+import type { SessionId } from '@moonweaveai/dsh-session'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import type { ZoteroSpec } from './config.ts'
 import { ZoteroError } from './errors.ts'
@@ -26,11 +28,10 @@ export interface PreparedWrite {
   readonly unmodifiedSince?: number | undefined
 }
 
-const MAX_TAGS = 50
-const MAX_CREATORS = 50
-const MAX_COLLECTIONS = 20
+// One line of a field is bounded by Zotero's own field limits, not by a deployment choice, so it is a fixed limit.
 const MAX_LINE = 1000
-const MAX_ABSTRACT = 20_000
+// Control characters, invisible formatting and bidirectional overrides, and line or paragraph separators: an approver would not see them.
+const HIDDEN = /[\p{Cc}\p{Cf}\u2028\u2029]/u
 const ITEM_TYPE = /^[A-Za-z][A-Za-z0-9]{0,63}$/
 
 function invalid(message: string): ZoteroError {
@@ -40,20 +41,20 @@ function invalid(message: string): ZoteroError {
 function line(label: string, value: string, max = MAX_LINE): string {
   const trimmed = value.trim()
   if (trimmed === '') throw invalid(`${label} must not be empty`)
-  if (/[\r\n\0]/.test(trimmed) || trimmed.length > max) throw invalid(`${label} must be one line of at most ${max} characters`)
+  if (HIDDEN.test(trimmed) || trimmed.length > max) throw invalid(`${label} must be one line of at most ${max} characters without control or invisible characters`)
   return trimmed
 }
 
 function prose(label: string, value: string, max: number): string {
   const collapsed = value.replace(/\s+/g, ' ').trim()
   if (collapsed === '') throw invalid(`${label} must not be empty`)
-  if (value.includes('\0') || collapsed.length > max) throw invalid(`${label} must be at most ${max} characters`)
+  if (HIDDEN.test(collapsed) || collapsed.length > max) throw invalid(`${label} must be at most ${max} characters without control or invisible characters`)
   return collapsed
 }
 
-function tagList(tags: readonly string[] | undefined): readonly string[] | undefined {
+function tagList(tags: readonly string[] | undefined, spec: ZoteroSpec): readonly string[] | undefined {
   if (tags === undefined) return undefined
-  if (tags.length > MAX_TAGS) throw invalid(`at most ${MAX_TAGS} tags are accepted`)
+  if (tags.length > spec.maxTags) throw invalid(`at most ${spec.maxTags} tags are accepted`)
   return tags.map(tag => line('tag', tag, 200))
 }
 
@@ -73,8 +74,9 @@ function escapeHtml(value: string): string {
  * @returns HTML paragraphs with every markup character escaped.
  */
 export function noteHtml(note: string): string {
-  return note.split(/\r?\n\s*\r?\n/).map(paragraph => paragraph.trim()).filter(paragraph => paragraph !== '')
-    .map(paragraph => `<p>${escapeHtml(paragraph).replace(/\r?\n/g, '<br/>')}</p>`).join('')
+  // A lone carriage return would show an approver in a terminal a different line than the one stored.
+  return note.replace(/\r\n?/g, '\n').split(/\n\s*\n/).map(paragraph => paragraph.trim()).filter(paragraph => paragraph !== '')
+    .map(paragraph => `<p>${escapeHtml(paragraph).replace(/\n/g, '<br/>')}</p>`).join('')
 }
 
 function itemType(value: string): string {
@@ -93,14 +95,14 @@ interface Descriptive {
   readonly tags?: readonly string[] | undefined
 }
 
-function descriptive(fields: Descriptive): Record<string, unknown> {
-  const tags = tagList(fields.tags)
+function descriptive(fields: Descriptive, spec: ZoteroSpec): Record<string, unknown> {
+  const tags = tagList(fields.tags, spec)
   return {
     ...fields.title === undefined ? {} : { title: line('title', fields.title) },
     ...fields.date === undefined ? {} : { date: line('date', fields.date, 100) },
     ...fields.doi === undefined ? {} : { DOI: line('doi', fields.doi, 200) },
     ...fields.url === undefined ? {} : { url: httpUrl(fields.url) },
-    ...fields.abstract === undefined ? {} : { abstractNote: prose('abstract', fields.abstract, MAX_ABSTRACT) },
+    ...fields.abstract === undefined ? {} : { abstractNote: prose('abstract', fields.abstract, spec.maxAbstractChars) },
     ...tags === undefined ? {} : { tags: tags.map(tag => ({ tag })) },
   }
 }
@@ -114,14 +116,15 @@ function creatorOf(creator: ZoteroNewCreator): Record<string, string> {
   return { creatorType: 'author', firstName: line('creator firstName', creator.firstName), lastName: line('creator lastName', creator.lastName) }
 }
 
-function itemFields(item: ZoteroNewItem): Record<string, unknown> {
+function itemFields(item: ZoteroNewItem, spec: ZoteroSpec): Record<string, unknown> {
   const creators = item.creators ?? []
-  if (creators.length > MAX_CREATORS) throw invalid(`at most ${MAX_CREATORS} creators are accepted`)
-  return { itemType: itemType(item.itemType), ...descriptive(item), ...creators.length === 0 ? {} : { creators: creators.map(creatorOf) } }
+  if (creators.length > spec.maxCreators) throw invalid(`at most ${spec.maxCreators} creators are accepted`)
+  const named = creators.length === 0 ? {} : { creators: creators.map(creatorOf) }
+  return { itemType: itemType(item.itemType), ...descriptive(item, spec), ...named }
 }
 
-function updateFields(fields: ZoteroItemFields): Record<string, unknown> {
-  const body = descriptive(fields)
+function updateFields(fields: ZoteroItemFields, spec: ZoteroSpec): Record<string, unknown> {
+  const body = descriptive(fields, spec)
   if (Object.keys(body).length === 0) throw invalid('an update needs at least one field')
   return body
 }
@@ -144,22 +147,23 @@ export function prepareWrite(request: ZoteroWriteRequest, spec: ZoteroSpec): Pre
   switch (request.kind) {
     case 'add-item': {
       const collections = request.collections ?? []
-      if (collections.length > MAX_COLLECTIONS) throw invalid(`at most ${MAX_COLLECTIONS} collections are accepted`)
-      const body = { ...itemFields(request.item), ...collections.length === 0 ? {} : { collections: [...collections] } }
+      if (collections.length > spec.maxCollections) throw invalid(`at most ${spec.maxCollections} collections are accepted`)
+      const body = { ...itemFields(request.item, spec), ...collections.length === 0 ? {} : { collections: [...collections] } }
       prepared = { method: 'POST', path: '/items', body: JSON.stringify([body]), summary: ['Add this item.', ...describe(body)] }
       break
     }
     case 'add-note': {
+      if (HIDDEN.test(request.note.replace(/[\n\r\t]/g, ''))) throw invalid('note must not contain control or invisible characters')
       const html = noteHtml(request.note)
       if (html === '') throw invalid('note must not be empty')
-      const tags = tagList(request.tags)
+      const tags = tagList(request.tags, spec)
       const body = { itemType: 'note', parentItem: request.parentItem, note: html, ...tags === undefined ? {} : { tags: tags.map(tag => ({ tag })) } }
       prepared = { method: 'POST', path: '/items', body: JSON.stringify([body]), summary: [`Attach this note to item ${request.parentItem}.`, ...describe(body)] }
       break
     }
     case 'update-item': {
       if (!Number.isInteger(request.version) || request.version < 0) throw invalid('version must be a non-negative integer')
-      const body = updateFields(request.fields)
+      const body = updateFields(request.fields, spec)
       prepared = {
         method: 'PATCH',
         path: `/items/${request.key}`,
@@ -179,33 +183,72 @@ export function prepareWrite(request: ZoteroWriteRequest, spec: ZoteroSpec): Pre
   return { digest, view, method: prepared.method, path: prepared.path, body: prepared.body, unmodifiedSince: prepared.unmodifiedSince }
 }
 
-const MAX_PENDING_APPROVALS = 256
+/** One recorded approval: the digest of the shown content until a write consumes it, and the release of the call's fresh-approval mark. */
+interface Approved {
+  readonly digest: string | undefined
+  readonly release: (() => void) | undefined
+}
 
-/** Digests of content approved at the gate, keyed by call id; a write consumes its call's entry once. */
+/**
+ * Digests of content approved at the gate, keyed by Session and call id; a write consumes its call's entry once. Each Session
+ * keeps at most `maxPerSession` entries, so one Session cannot drop another Session's pending approval.
+ */
 export class ApprovedWrites {
-  private readonly entries = new Map<string, string>()
+  private readonly sessions = new Map<SessionId, Map<ToolCallId, Approved>>()
+
+  /**
+   * @param maxPerSession - most entries one Session keeps; the oldest is dropped beyond it.
+   */
+  constructor(private readonly maxPerSession: number) {}
 
   /**
    * Remember what the approver was shown for a call.
+   * @param sessionId - Session of the call.
    * @param callId - tool call id.
    * @param digest - digest of the shown write.
+   * @param release - drops the call's fresh-approval mark; runs when the entry is forgotten or evicted.
    */
-  record(callId: string, digest: string): void {
-    this.entries.delete(callId)
-    this.entries.set(callId, digest)
-    for (const stale of [...this.entries.keys()].slice(0, Math.max(0, this.entries.size - MAX_PENDING_APPROVALS))) {
-      this.entries.delete(stale)
+  record(sessionId: SessionId, callId: ToolCallId, digest: string, release?: () => void): void {
+    const entries = this.sessions.get(sessionId) ?? new Map<ToolCallId, Approved>()
+    this.sessions.set(sessionId, entries)
+    entries.get(callId)?.release?.()
+    entries.delete(callId)
+    entries.set(callId, { digest, release })
+    for (const stale of [...entries.keys()].slice(0, Math.max(0, entries.size - this.maxPerSession))) {
+      entries.get(stale)?.release?.()
+      entries.delete(stale)
     }
   }
 
   /**
    * Consume the entry of a call.
+   * @param sessionId - Session of the call.
    * @param callId - tool call id.
    * @returns the digest, or `undefined` when the gate recorded none or an earlier write used it.
    */
-  take(callId: string): string | undefined {
-    const digest = this.entries.get(callId)
-    this.entries.delete(callId)
-    return digest
+  take(sessionId: SessionId, callId: ToolCallId): string | undefined {
+    const entries = this.sessions.get(sessionId)
+    const entry = entries?.get(callId)
+    // The entry stays until the call finishes so its fresh-approval mark is released, but its digest is spent.
+    if (entry !== undefined) entries?.set(callId, { digest: undefined, release: entry.release })
+    return entry?.digest
+  }
+
+  /**
+   * Drop the entry of a call that finished, whatever its outcome, and release its fresh-approval mark.
+   * @param sessionId - Session of the call.
+   * @param callId - tool call id.
+   */
+  forget(sessionId: SessionId, callId: ToolCallId): void {
+    const entries = this.sessions.get(sessionId)
+    entries?.get(callId)?.release?.()
+    entries?.delete(callId)
+    if (entries?.size === 0) this.sessions.delete(sessionId)
+  }
+
+  /** Drop every entry and release every mark; runs when the plugin unloads. */
+  clear(): void {
+    for (const entries of this.sessions.values()) for (const entry of entries.values()) entry.release?.()
+    this.sessions.clear()
   }
 }

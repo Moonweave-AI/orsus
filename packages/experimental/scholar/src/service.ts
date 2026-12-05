@@ -10,13 +10,15 @@ import type { ScholarSpec } from './config.ts'
 import { ScholarError } from './errors.ts'
 import { PoliteFetcher } from './fetcher.ts'
 import { scholarCacheKey, type ScholarCacheKey, type ScholarOperation, type ScholarSource } from './ids.ts'
-import { ADAPTERS, arxivArchiveUrl, isArxivId, type AdapterContext, type SourceAdapter } from './sources/index.ts'
+import { ADAPTERS, arxivArchiveUrl, isArxivId, type AdapterContext, type SearchFilters, type SourceAdapter } from './sources/index.ts'
 import { latestDay } from './sources/common.ts'
 import type {
   ScholarArchive,
   ScholarArxivSourceRequest,
+  ScholarAuthorRequest,
   ScholarCachePayload,
   ScholarCacheStore,
+  ScholarCitationsRequest,
   ScholarDailyRequest,
   ScholarLookupRequest,
   ScholarLookupResult,
@@ -27,6 +29,7 @@ import type {
   ScholarSearchResult,
   ScholarService,
   ScholarTransport,
+  ScholarVenueRequest,
 } from './types.ts'
 
 /** Same-process dependencies of {@link ScholarServiceImpl}. */
@@ -72,6 +75,9 @@ export function applyCutoff(
   return { papers: kept, excluded: papers.length - kept.length }
 }
 
+/** Most arXiv categories one search may name. */
+const MAX_CATEGORIES = 20
+
 /** Implementation behind `ctx.scholar`. */
 export class ScholarServiceImpl implements ScholarService {
   readonly sources: readonly ScholarSource[]
@@ -80,6 +86,7 @@ export class ScholarServiceImpl implements ScholarService {
   private readonly fetcher: PoliteFetcher
   private readonly cache: ResponseCache
   private readonly lifetime = new AbortController()
+  private readonly admitted = new Set<Promise<unknown>>()
 
   /**
    * @param options - settings, transport, cache store, and clock.
@@ -96,12 +103,13 @@ export class ScholarServiceImpl implements ScholarService {
   }
 
   /**
-   * Refuse later calls and abort waits and requests in flight.
-   * @returns resolution once the service is closed.
+   * Refuse later calls, abort waits and requests in flight, and wait until every admitted call has settled, so the cache
+   * store can close afterwards without a call still writing to it.
+   * @returns resolution once no call is running.
    */
-  dispose(): Promise<void> {
+  async dispose(): Promise<void> {
     this.lifetime.abort()
-    return Promise.resolve()
+    await Promise.allSettled([...this.admitted])
   }
 
   search(request: ScholarSearchRequest, signal?: AbortSignal): Promise<ScholarSearchResult> {
@@ -109,16 +117,19 @@ export class ScholarServiceImpl implements ScholarService {
       const adapter = this.adapterFor(request.source)
       const search = adapter.search
       if (search === undefined) throw this.unsupported(request.source, 'search')
+      const filters = this.filtersOf(request)
+      const filtered = Object.keys(filters).length > 0
       const query = request.query.trim()
-      if (query === '') throw invalid('"query" must not be empty')
+      if (query === '' && !filtered) throw invalid('"query" must not be empty')
       const limit = this.limitOf(request.limit)
-      const cutoff = request.publishedBefore === undefined ? undefined : requireDay(request.publishedBefore, 'publishedBefore')
+      const cutoff = this.cutoffOf(request.publishedBefore)
       const merged = this.join(signal)
-      const { payload, cached } = await this.cached(scholarCacheKey(request.source, 'search', { query, limit }), request.source, 'search', 'papers', async () => ({
-        kind: 'papers',
-        papers: await search(this.contextFor(adapter, merged), query, limit),
-      }))
-      return { source: request.source, ...applyCutoff(payload.papers, cutoff), cached }
+      const fields: Record<string, string | number> = { query, limit }
+      if (filters.categories !== undefined) fields['categories'] = [...filters.categories].sort().join(',')
+      if (filters.submittedAfter !== undefined) fields['submittedAfter'] = filters.submittedAfter
+      if (filters.submittedBefore !== undefined) fields['submittedBefore'] = filters.submittedBefore
+      if (filters.sort !== undefined) fields['sort'] = filters.sort
+      return await this.listed(adapter, 'search', fields, cutoff, async () => await search(this.contextFor(adapter, merged), query, limit, filters))
     })
   }
 
@@ -129,15 +140,15 @@ export class ScholarServiceImpl implements ScholarService {
       if (lookup === undefined) throw this.unsupported(request.source, 'lookup')
       const id = request.id.trim()
       if (id === '') throw invalid('"id" must not be empty')
-      const cutoff = request.publishedBefore === undefined ? undefined : requireDay(request.publishedBefore, 'publishedBefore')
+      const cutoff = this.cutoffOf(request.publishedBefore)
       const merged = this.join(signal)
-      const { payload, cached } = await this.cached(scholarCacheKey(request.source, 'lookup', { id }), request.source, 'lookup', 'paper', async () => ({
+      const { payload, cached, retrievedAt } = await this.cached(scholarCacheKey(request.source, 'lookup', { id }), request.source, 'lookup', 'paper', async () => ({
         kind: 'paper',
         paper: await lookup(this.contextFor(adapter, merged), id),
       }))
       const { paper } = payload
       if (applyCutoff([paper], cutoff).excluded > 0) throw new ScholarError('record is undated or published after "publishedBefore"', 'SCHOLAR_NOT_FOUND', { source: request.source })
-      return { source: request.source, paper, cached }
+      return { source: request.source, paper, cached, retrievedAt }
     })
   }
 
@@ -150,11 +161,11 @@ export class ScholarServiceImpl implements ScholarService {
       const doi = request.doi.trim().toLowerCase()
       if (doi === '') throw invalid('"doi" must not be empty')
       const merged = this.join(signal)
-      const { payload, cached } = await this.cached(scholarCacheKey('unpaywall', 'open-access', { doi }), 'unpaywall', 'open-access', 'open-access', async () => ({
+      const { payload, cached, retrievedAt } = await this.cached(scholarCacheKey('unpaywall', 'open-access', { doi }), 'unpaywall', 'open-access', 'open-access', async () => ({
         kind: 'open-access',
         openAccess: await openAccess(this.contextFor(adapter, merged), doi),
       }))
-      return { openAccess: payload.openAccess, cached }
+      return { openAccess: payload.openAccess, cached, retrievedAt }
     })
   }
 
@@ -167,11 +178,53 @@ export class ScholarServiceImpl implements ScholarService {
       const date = request.date === undefined ? this.clock.now().toISOString().slice(0, 10) : requireDay(request.date, 'date')
       const limit = this.limitOf(request.limit)
       const merged = this.join(signal)
-      const { payload, cached } = await this.cached(scholarCacheKey('huggingface', 'daily', { date, limit }), 'huggingface', 'daily', 'papers', async () => ({
-        kind: 'papers',
-        papers: await daily(this.contextFor(adapter, merged), date, limit),
-      }))
-      return { source: 'huggingface', papers: payload.papers, excluded: 0, cached }
+      return await this.listed(adapter, 'daily', { date, limit }, undefined, async () => await daily(this.contextFor(adapter, merged), date, limit))
+    })
+  }
+
+  venuePapers(request: ScholarVenueRequest, signal?: AbortSignal): Promise<ScholarSearchResult> {
+    return this.guard(async () => {
+      const adapter = this.adapterFor('openreview')
+      const venue = adapter.venue
+      /* v8 ignore next -- the openreview adapter always defines `venue`. */
+      if (venue === undefined) throw this.unsupported('openreview', 'venue listing')
+      const venueId = request.venueId.trim()
+      if (venueId === '') throw invalid('"venueId" must not be empty')
+      const limit = this.limitOf(request.limit)
+      const cutoff = this.cutoffOf(request.publishedBefore)
+      const merged = this.join(signal)
+      return await this.listed(adapter, 'search', { list: 'venue', venueId, limit }, cutoff, async () => await venue(this.contextFor(adapter, merged), venueId, limit))
+    })
+  }
+
+  authorPapers(request: ScholarAuthorRequest, signal?: AbortSignal): Promise<ScholarSearchResult> {
+    return this.guard(async () => {
+      const adapter = this.adapterFor('semantic-scholar')
+      const authorPapers = adapter.authorPapers
+      /* v8 ignore next -- the semantic-scholar adapter always defines `authorPapers`. */
+      if (authorPapers === undefined) throw this.unsupported('semantic-scholar', 'author listing')
+      const authorId = request.authorId.trim()
+      if (authorId === '') throw invalid('"authorId" must not be empty')
+      const limit = this.limitOf(request.limit)
+      const cutoff = this.cutoffOf(request.publishedBefore)
+      const merged = this.join(signal)
+      return await this.listed(adapter, 'search', { list: 'author', authorId, limit }, cutoff, async () => await authorPapers(this.contextFor(adapter, merged), authorId, limit))
+    })
+  }
+
+  citations(request: ScholarCitationsRequest, signal?: AbortSignal): Promise<ScholarSearchResult> {
+    return this.guard(async () => {
+      const adapter = this.adapterFor('semantic-scholar')
+      const citations = adapter.citations
+      /* v8 ignore next -- the semantic-scholar adapter always defines `citations`. */
+      if (citations === undefined) throw this.unsupported('semantic-scholar', 'citation listing')
+      const paperId = request.paperId.trim()
+      if (paperId === '') throw invalid('"paperId" must not be empty')
+      const direction = request.direction ?? 'citations'
+      const limit = this.limitOf(request.limit)
+      const cutoff = this.cutoffOf(request.publishedBefore)
+      const merged = this.join(signal)
+      return await this.listed(adapter, 'search', { list: direction, paperId, limit }, cutoff, async () => await citations(this.contextFor(adapter, merged), paperId, direction, limit))
     })
   }
 
@@ -193,13 +246,20 @@ export class ScholarServiceImpl implements ScholarService {
         bytes: response.body,
         contentType: response.headers['content-type'],
         sha256: createHash('sha256').update(response.body).digest('hex'),
+        retrievedAt: this.clock.now().toISOString(),
       }
     })
   }
 
   private async guard<T>(run: () => Promise<T>): Promise<T> {
     if (this.lifetime.signal.aborted) throw new ScholarError('the scholar service is closed', 'SCHOLAR_CLOSED')
-    return await run()
+    const operation = run()
+    this.admitted.add(operation)
+    try {
+      return await operation
+    } finally {
+      this.admitted.delete(operation)
+    }
   }
 
   private join(signal: AbortSignal | undefined): AbortSignal {
@@ -219,6 +279,33 @@ export class ScholarServiceImpl implements ScholarService {
     const limit = requested ?? this.spec.defaultLimit
     if (!Number.isInteger(limit) || limit < 1 || limit > this.spec.maxLimit) throw invalid(`"limit" must be an integer from 1 to ${this.spec.maxLimit}`)
     return limit
+  }
+
+  private cutoffOf(publishedBefore: string | undefined): string | undefined {
+    return publishedBefore === undefined ? undefined : requireDay(publishedBefore, 'publishedBefore')
+  }
+
+  /**
+   * Validate the arXiv-only search filters.
+   * @returns the filters that were given, normalized; empty when none was.
+   */
+  private filtersOf(request: ScholarSearchRequest): SearchFilters {
+    const { categories, submittedAfter, submittedBefore, sort } = request
+    if (categories === undefined && submittedAfter === undefined && submittedBefore === undefined && sort === undefined) return {}
+    if (request.source !== 'arxiv') throw invalid('"categories", "submittedAfter", "submittedBefore", and "sort" are offered by arxiv only')
+    const after = submittedAfter === undefined ? undefined : requireDay(submittedAfter, 'submittedAfter')
+    const before = submittedBefore === undefined ? undefined : requireDay(submittedBefore, 'submittedBefore')
+    if (after !== undefined && before !== undefined && after > before) throw invalid('"submittedAfter" must not be later than "submittedBefore"')
+    const unique = categories === undefined ? undefined : [...new Set(categories.map(category => category.trim()))]
+    if (unique !== undefined && (unique.length === 0 || unique.length > MAX_CATEGORIES || unique.includes(''))) {
+      throw invalid(`"categories" must name 1 to ${MAX_CATEGORIES} non-empty categories`)
+    }
+    return {
+      ...unique === undefined ? {} : { categories: unique },
+      ...after === undefined ? {} : { submittedAfter: after },
+      ...before === undefined ? {} : { submittedBefore: before },
+      ...sort === undefined ? {} : { sort },
+    }
   }
 
   private contextFor(adapter: SourceAdapter, signal: AbortSignal): AdapterContext {
@@ -244,18 +331,45 @@ export class ScholarServiceImpl implements ScholarService {
     throw new ScholarError(`${source} answered with status ${status}`, 'SCHOLAR_HTTP_ERROR', { source, status })
   }
 
+  /** Cached list operation: records before the cutoff filter are cached, so one row serves every cutoff. */
+  private async listed(
+    adapter: SourceAdapter,
+    operation: ScholarOperation,
+    fields: Readonly<Record<string, string | number>>,
+    cutoff: string | undefined,
+    load: () => Promise<ScholarPaper[]>,
+  ): Promise<ScholarSearchResult> {
+    const { payload, cached, retrievedAt } = await this.cached(scholarCacheKey(adapter.source, operation, fields), adapter.source, operation, 'papers', async () => ({
+      kind: 'papers',
+      papers: await load(),
+    }))
+    return { source: adapter.source, ...applyCutoff(payload.papers, cutoff), cached, retrievedAt }
+  }
+
   private async cached<K extends ScholarCachePayload['kind']>(
     key: ScholarCacheKey,
     source: ScholarSource,
     operation: ScholarOperation,
     kind: K,
     load: () => Promise<Extract<ScholarCachePayload, { kind: K }>>,
-  ): Promise<{ readonly payload: Extract<ScholarCachePayload, { kind: K }>; readonly cached: boolean }> {
-    const hit = await this.cache.read(key)
+  ): Promise<{ readonly payload: Extract<ScholarCachePayload, { kind: K }>; readonly cached: boolean; readonly retrievedAt: string }> {
+    const hit = await this.store(() => this.cache.read(key))
     // A row of another kind under this key is unreadable here; it is replaced by a fresh load.
-    if (hit?.kind === kind) return { payload: hit as Extract<ScholarCachePayload, { kind: K }>, cached: true }
+    if (hit?.payload.kind === kind) {
+      const payload = hit.payload as Extract<ScholarCachePayload, { kind: K }>
+      return { payload, cached: true, retrievedAt: new Date(hit.storedAt).toISOString() }
+    }
     const payload = await load()
-    await this.cache.write(key, source, operation, payload)
-    return { payload, cached: false }
+    await this.store(() => this.cache.write(key, source, operation, payload))
+    return { payload, cached: false, retrievedAt: this.clock.now().toISOString() }
+  }
+
+  /** Report a cache store failure as a typed error; the cause names the store failure and the message holds no row content. */
+  private async store<T>(run: () => Promise<T>): Promise<T> {
+    try {
+      return await run()
+    } catch (error: unknown) {
+      throw new ScholarError('the response cache failed', 'SCHOLAR_CACHE_FAILED', { cause: error })
+    }
   }
 }

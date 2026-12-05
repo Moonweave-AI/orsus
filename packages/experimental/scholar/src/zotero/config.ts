@@ -9,6 +9,9 @@ import z from '@moonweaveai/schemastery'
 /** Longest delay, in milliseconds, any configured wait may name; keeps every timer inside the platform's range. */
 const MAX_WAIT_MS = 3_600_000
 
+/** Longest timer delay the platform accepts; a larger `AbortSignal.timeout` fires at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1
+
 /** The Zotero Web API accepts at most this many objects per page. */
 const MAX_PAGE_SIZE = 100
 
@@ -51,6 +54,18 @@ export interface Config {
   maxBackoffMs: number
   /** Longest write content, in characters, the approval view can show in full; a larger write is refused before approval is asked. */
   maxWriteChars: number
+  /** Most tags one write may carry. */
+  maxTags: number
+  /** Most creators one new item may carry. */
+  maxCreators: number
+  /** Most collections one new item may be placed in. */
+  maxCollections: number
+  /** Longest abstract, in characters, a write may carry. */
+  maxAbstractChars: number
+  /** Longest note text, in characters, a read listing shows per note. */
+  notePreviewChars: number
+  /** Most `zotero_write` calls per Session awaiting approval; beyond it the oldest fails with `ZOTERO_APPROVAL_REQUIRED`. */
+  maxPendingApprovals: number
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}, except `libraryId` and `apiKeyRef`. */
@@ -65,12 +80,18 @@ export const Config: z<ConfigInput, Config> = z.object({
   pageSize: z.number().step(1).min(1).max(MAX_PAGE_SIZE).default(50),
   maxResults: z.number().step(1).min(1).default(500),
   minIntervalMs: z.number().step(1).min(0).max(MAX_WAIT_MS).default(200),
-  requestTimeoutMs: z.number().step(1).min(1).default(30_000),
+  requestTimeoutMs: z.number().step(1).min(1).max(MAX_TIMER_MS).default(30_000),
   maxResponseBytes: z.number().step(1).min(1).default(5 * 1024 * 1024),
   maxRetries: z.number().step(1).min(0).default(3),
   baseBackoffMs: z.number().step(1).min(1).max(MAX_WAIT_MS).default(1000),
   maxBackoffMs: z.number().step(1).min(1).max(MAX_WAIT_MS).default(60_000),
   maxWriteChars: z.number().step(1).min(1).default(20_000),
+  maxTags: z.number().step(1).min(1).default(50),
+  maxCreators: z.number().step(1).min(1).default(50),
+  maxCollections: z.number().step(1).min(1).default(20),
+  maxAbstractChars: z.number().step(1).min(1).default(20_000),
+  notePreviewChars: z.number().step(1).min(1).default(300),
+  maxPendingApprovals: z.number().step(1).min(1).default(16),
 })
 
 /** Every key of {@link Config}; a test keeps it equal to the schema. */
@@ -88,6 +109,12 @@ export const KNOWN_CONFIG_KEYS: readonly string[] = [
   'baseBackoffMs',
   'maxBackoffMs',
   'maxWriteChars',
+  'maxTags',
+  'maxCreators',
+  'maxCollections',
+  'maxAbstractChars',
+  'notePreviewChars',
+  'maxPendingApprovals',
 ]
 
 /** Validated, defaulted settings the service runs with. */
@@ -118,6 +145,18 @@ export interface ZoteroSpec {
   readonly maxBackoffMs: number
   /** Longest write content the approval view shows. */
   readonly maxWriteChars: number
+  /** Most tags per write. */
+  readonly maxTags: number
+  /** Most creators per new item. */
+  readonly maxCreators: number
+  /** Most collections per new item. */
+  readonly maxCollections: number
+  /** Longest abstract per write. */
+  readonly maxAbstractChars: number
+  /** Longest note text a read listing shows. */
+  readonly notePreviewChars: number
+  /** Most approvals one Session keeps pending. */
+  readonly maxPendingApprovals: number
 }
 
 function originOf(baseUrl: string): string {
@@ -161,5 +200,11 @@ export function resolveZoteroSpec(config: Config): ZoteroSpec {
     baseBackoffMs: config.baseBackoffMs,
     maxBackoffMs: config.maxBackoffMs,
     maxWriteChars: config.maxWriteChars,
+    maxTags: config.maxTags,
+    maxCreators: config.maxCreators,
+    maxCollections: config.maxCollections,
+    maxAbstractChars: config.maxAbstractChars,
+    notePreviewChars: config.notePreviewChars,
+    maxPendingApprovals: config.maxPendingApprovals,
   }
 }

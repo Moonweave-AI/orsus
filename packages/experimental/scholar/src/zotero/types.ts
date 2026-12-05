@@ -4,6 +4,8 @@
  */
 
 import type {} from '@moonweaveai/cordis'
+import type { ToolCallId } from '@moonweaveai/dsh-llm'
+import type { SessionId } from '@moonweaveai/dsh-session'
 import type { ZoteroCollectionKey, ZoteroItemKey } from './ids.ts'
 
 /** Metadata of one attachment; the file itself is never downloaded. */
@@ -56,6 +58,8 @@ export interface ZoteroItem {
   readonly attachment?: ZoteroAttachment | undefined
   /** Note body as the library stores it (HTML), present when `itemType` is `note`. */
   readonly note?: string | undefined
+  /** `true` when the item is in the library trash; only a `changes` read reports trashed items. */
+  readonly deleted?: true | undefined
 }
 
 /** One collection. */
@@ -72,6 +76,16 @@ export interface ZoteroCollection {
   readonly numItems?: number | undefined
   /** Number of subcollections, when Zotero reports it. */
   readonly numCollections?: number | undefined
+  /** `true` when the collection is in the library trash; only a `changes` read reports trashed collections. */
+  readonly deleted?: true | undefined
+}
+
+/** Where a paged list read continues, taken from the `next` of a truncated result. */
+export interface ZoteroPageCursor {
+  /** Library version the earlier pages observed; the read fails with `ZOTERO_CONFLICT` when the library has changed since. */
+  readonly version: number
+  /** Number of objects already read. */
+  readonly start: number
 }
 
 /** Request for collections. */
@@ -80,6 +94,8 @@ export interface ZoteroCollectionsRequest {
   readonly parent?: ZoteroCollectionKey | undefined
   /** Most collections to return; defaults to the configured `maxResults` and is capped by it. */
   readonly limit?: number | undefined
+  /** Continue a truncated read from the `next` of its result. */
+  readonly cursor?: ZoteroPageCursor | undefined
 }
 
 /** Result of a collections read. */
@@ -90,8 +106,10 @@ export interface ZoteroCollectionsResult {
   readonly total: number
   /** Library version the read observed. */
   readonly version: number
-  /** Whether `total` exceeds the collections returned. */
+  /** Whether the collections returned end before the last one; `next` then continues the read. */
   readonly truncated: boolean
+  /** Cursor of the rest, present exactly when `truncated` is true. */
+  readonly next?: ZoteroPageCursor | undefined
 }
 
 /** Request for items. */
@@ -110,6 +128,8 @@ export interface ZoteroItemsRequest {
   readonly since?: number | undefined
   /** Most items to return; defaults to the configured `maxResults` and is capped by it. */
   readonly limit?: number | undefined
+  /** Continue a truncated read from the `next` of its result. */
+  readonly cursor?: ZoteroPageCursor | undefined
 }
 
 /** Result of an items read. */
@@ -120,16 +140,30 @@ export interface ZoteroItemsResult {
   readonly total: number
   /** Library version the read observed. */
   readonly version: number
-  /** Whether `total` exceeds the items returned. */
+  /** Whether the items returned end before the last one; `next` then continues the read. */
   readonly truncated: boolean
+  /** Cursor of the rest, present exactly when `truncated` is true; `children` never sets it. */
+  readonly next?: ZoteroPageCursor | undefined
 }
 
 /** Request for the changes since a library version. */
 export interface ZoteroChangesRequest {
   /** Library version of the previous sync, from the `version` of its result. */
   readonly since: number
-  /** Most items and most collections to return; defaults to the configured `maxResults` and is capped by it. */
+  /** Most items and most collections to return per call; defaults to the configured `maxResults` and is capped by it. */
   readonly limit?: number | undefined
+  /** Continue a truncated sync read from the `next` of its result; `since` stays the same. */
+  readonly cursor?: ZoteroChangesCursor | undefined
+}
+
+/** Where a truncated sync read continues. */
+export interface ZoteroChangesCursor {
+  /** Library version the first call observed; the read fails with `ZOTERO_CONFLICT` when the library has changed since. */
+  readonly version: number
+  /** Number of changed items already read. */
+  readonly itemsStart: number
+  /** Number of changed collections already read. */
+  readonly collectionsStart: number
 }
 
 /** Objects removed from the library since a version. */
@@ -142,7 +176,7 @@ export interface ZoteroDeleted {
 
 /** Result of an incremental read. */
 export interface ZoteroChanges {
-  /** Library version to pass as `since` next time; equal to the request's `since` when nothing changed. */
+  /** Library version to pass as `since` next time, once `next` is absent; equal to the request's `since` when nothing changed. */
   readonly version: number
   /** False when Zotero answered `304 Not Modified`. */
   readonly modified: boolean
@@ -150,10 +184,12 @@ export interface ZoteroChanges {
   readonly items: readonly ZoteroItem[]
   /** Collections modified after `since`. */
   readonly collections: readonly ZoteroCollection[]
-  /** Objects deleted after `since`. */
+  /** Objects deleted after `since`; read on the first call only. Trashed objects stay in `items` and `collections`. */
   readonly deleted: ZoteroDeleted
-  /** Whether any list was cut at the limit; the caller must not advance its cursor past a truncated read. */
+  /** Whether any list was cut at the limit; advance the sync cursor to `version` only after a result with no `next`. */
   readonly truncated: boolean
+  /** Cursor of the rest, present exactly when `truncated` is true. */
+  readonly next?: ZoteroChangesCursor | undefined
 }
 
 /** Creator of a new item. */
@@ -245,8 +281,10 @@ export interface ZoteroWriteResult {
 
 /** Names the approved call a write belongs to. */
 export interface ZoteroApprovalRef {
-  /** Tool call id that the approval gate recorded the write's content digest for. */
-  readonly callId: string
+  /** Session whose tool call the approval gate recorded the write's content digest for. */
+  readonly sessionId: SessionId
+  /** Tool call id the approval gate recorded the write's content digest for. */
+  readonly callId: ToolCallId
 }
 
 /** The `ctx.zotero` service for one configured library. */
@@ -255,7 +293,7 @@ export interface ZoteroService {
   readonly library: { readonly type: 'user' | 'group'; readonly id: number }
   /**
    * List collections.
-   * @param request - optional parent and limit.
+   * @param request - optional parent, limit, and cursor.
    * @param signal - aborts waits and requests.
    * @returns the collections with the library version.
    * @throws {@link ZoteroError} on invalid input or a failed request.
@@ -263,7 +301,7 @@ export interface ZoteroService {
   collections(request?: ZoteroCollectionsRequest, signal?: AbortSignal): Promise<ZoteroCollectionsResult>
   /**
    * List items, following Zotero's pagination up to the limit.
-   * @param request - filters and limit.
+   * @param request - filters, limit, and cursor.
    * @param signal - aborts waits and requests.
    * @returns the items with the library version.
    * @throws {@link ZoteroError} with `ZOTERO_CONFLICT` when the library changes between pages.
@@ -287,10 +325,10 @@ export interface ZoteroService {
   children(key: ZoteroItemKey, signal?: AbortSignal): Promise<ZoteroItemsResult>
   /**
    * Read what changed since a library version, with `If-Modified-Since-Version` so an unchanged library costs one request.
-   * @param request - the previous version and limit.
+   * @param request - the previous version, the limit, and the cursor of a truncated earlier call.
    * @param signal - aborts waits and requests.
-   * @returns changed items and collections, deleted keys, and the version to continue from.
-   * @throws {@link ZoteroError} on invalid input or a failed request.
+   * @returns changed items and collections (trashed ones included), deleted keys, and the version to continue from.
+   * @throws {@link ZoteroError} with `ZOTERO_CONFLICT` when the library changed since the cursor, or on invalid input or a failed request.
    */
   changes(request: ZoteroChangesRequest, signal?: AbortSignal): Promise<ZoteroChanges>
   /**

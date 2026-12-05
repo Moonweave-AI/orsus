@@ -40,6 +40,12 @@
     },
     {
       "path": "../autonomy"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../interaction/user-approval"
     }
   ]
 }

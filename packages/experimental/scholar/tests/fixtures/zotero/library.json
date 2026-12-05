@@ -831,6 +831,7 @@
         "path": "/users/12345/items",
         "query": {
           "since": "42",
+          "includeTrashed": "1",
           "limit": "2",
           "start": "0"
         },
@@ -852,6 +853,7 @@
         "path": "/users/12345/items",
         "query": {
           "since": "30",
+          "includeTrashed": "1",
           "limit": "2",
           "start": "0"
         },
@@ -975,6 +977,7 @@
         "path": "/users/12345/collections",
         "query": {
           "since": "30",
+          "includeTrashed": "1",
           "limit": "2",
           "start": "0"
         }
@@ -1042,6 +1045,7 @@
         "path": "/users/12345/items",
         "query": {
           "since": "41",
+          "includeTrashed": "1",
           "limit": "1",
           "start": "0"
         },
@@ -1114,6 +1118,7 @@
         "path": "/users/12345/collections",
         "query": {
           "since": "41",
+          "includeTrashed": "1",
           "limit": "1",
           "start": "0"
         }

@@ -11,6 +11,7 @@ import { ScholarError } from '../errors.ts'
 
 const API = 'https://export.arxiv.org/api/query'
 const NEW_ID = /^\d{4}\.\d{4,5}(?:v\d+)?$/
+const CATEGORY = /^[a-z][a-z-]*(?:\.[A-Za-z]{1,10})?$/
 const OLD_ID = /^[a-z-]+(?:\.[A-Z]{2})?\/\d{7}(?:v\d+)?$/
 
 /** Hosts of the API and of source-archive downloads. */
@@ -83,9 +84,20 @@ function entriesOf(text: string): ScholarPaper[] {
 export const arxiv: SourceAdapter = {
   source: 'arxiv',
   hosts: ARXIV_HOSTS,
-  async search(context, query, limit) {
-    const terms = query.split(/\s+/).map(term => term.replace(/["()]/g, '')).filter(term => term !== '').map(term => `all:${term}`)
-    const text = await context.getText(buildUrl(API, { search_query: terms.join(' AND '), start: 0, max_results: limit }))
+  async search(context, query, limit, filters) {
+    const clauses = query.split(/\s+/).map(term => term.replace(/["()]/g, '')).filter(term => term !== '').map(term => `all:${term}`)
+    const categories = filters.categories ?? []
+    for (const category of categories) {
+      if (!CATEGORY.test(category)) throw invalidIdentifier('arxiv', 'a category such as cs.LG or hep-th')
+    }
+    if (categories.length > 0) clauses.push(`(${categories.map(category => `cat:${category}`).join(' OR ')})`)
+    if (filters.submittedAfter !== undefined || filters.submittedBefore !== undefined) {
+      const from = filters.submittedAfter === undefined ? '199101010000' : `${filters.submittedAfter.replaceAll('-', '')}0000`
+      const to = filters.submittedBefore === undefined ? '999912312359' : `${filters.submittedBefore.replaceAll('-', '')}2359`
+      clauses.push(`submittedDate:[${from} TO ${to}]`)
+    }
+    const sort = filters.sort === 'submitted' ? { sortBy: 'submittedDate', sortOrder: 'descending' } : {}
+    const text = await context.getText(buildUrl(API, { search_query: clauses.join(' AND '), start: 0, max_results: limit, ...sort }))
     return entriesOf(text)
   },
   async lookup(context, id) {

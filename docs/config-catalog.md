@@ -3498,7 +3498,7 @@ export type AutonomySetting = AutonomyVectorName | Readonly<Record<ActionClass, 
 ## `@moonweaveai/dsh-experimental-scholar`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/scholar/src/config.ts:13`](../packages/experimental/scholar/src/config.ts)
+- `source`: [`packages/experimental/scholar/src/config.ts:19`](../packages/experimental/scholar/src/config.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-scholar`. */

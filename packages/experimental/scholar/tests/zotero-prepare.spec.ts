@@ -1,13 +1,14 @@
 /** Write validation, the approval view, response parsing, and key branding. */
 
 import { describe, expect, it } from 'vitest'
+import { ToolCallId } from '@moonweaveai/dsh-llm'
 import {
   Config, ZoteroServiceImpl, isZoteroKey, noteHtml, prepareWrite, resolveZoteroSpec, zoteroCollectionKey, zoteroItemKey,
   type ZoteroNewItem, type ZoteroWriteRequest,
 } from '../src/zotero.ts'
 import { parseCollections, parseDeleted, parseItem, parseItems, parseWrite } from '../src/zotero/parse.ts'
 import { AutoClock } from './support/harness.ts'
-import { BASE_CONFIG, reply, scripted } from './support/zotero-harness.ts'
+import { BASE_CONFIG, SESSION, approvalRef, reply, scripted } from './support/zotero-harness.ts'
 
 const SPEC = resolveZoteroSpec(Config(BASE_CONFIG))
 const PARENT = zoteroItemKey('PAPR2222')
@@ -123,8 +124,8 @@ describe('write responses', () => {
   async function write(response: ReturnType<typeof reply>, newToken?: () => string) {
     const script = scripted(() => response)
     const service = new ZoteroServiceImpl({ spec: SPEC, transport: script.transport, clock: new AutoClock(), readKey: () => Promise.resolve('key'), newToken })
-    service.approvals.record('c', prepareWrite(request, SPEC).digest)
-    return { run: () => service.write(request, { callId: 'c' }), script }
+    service.approvals.record(SESSION, ToolCallId('c'), prepareWrite(request, SPEC).digest)
+    return { run: () => service.write(request, approvalRef('c')), script }
   }
 
   it('draws the idempotency token from a random UUID by default', async () => {
@@ -148,7 +149,40 @@ describe('write responses', () => {
       readKey: () => Promise.resolve('key'),
     })
     const patch = update({ title: 'x' })
-    service.approvals.record('c', prepareWrite(patch, SPEC).digest)
-    await expect(service.write(patch, { callId: 'c' })).rejects.toMatchObject({ code: 'ZOTERO_RESPONSE_INVALID' })
+    service.approvals.record(SESSION, ToolCallId('c'), prepareWrite(patch, SPEC).digest)
+    await expect(service.write(patch, approvalRef('c'))).rejects.toMatchObject({ code: 'ZOTERO_RESPONSE_INVALID' })
+  })
+})
+
+describe('approval view fidelity', () => {
+  it('turns a lone carriage return into a line break so the approver sees what is stored', () => {
+    expect(noteHtml('first\rsecond')).toBe('<p>first<br/>second</p>')
+    expect(noteHtml('one\r\n\r\ntwo\r\rthree')).toBe('<p>one</p><p>two</p><p>three</p>')
+    const view = prepareWrite(note('harmless\rhidden?'), SPEC).view
+    expect(view).not.toContain('\r')
+  })
+
+  it('refuses control, bidirectional, zero-width, and separator characters in every shown field', () => {
+    for (const hidden of ['‮', '​', '⁦', '\u0007', '\u0085', ' ', ' ', '﻿']) {
+      const label = JSON.stringify(hidden)
+      expect(() => prepareWrite(item({ title: `a${hidden}b` }), SPEC), label).toThrow(/control or invisible/)
+      // An abstract collapses whitespace, so a separator that `\s` matches becomes a visible space instead.
+      if (!/\s/.test(hidden)) expect(() => prepareWrite(item({ abstract: `a${hidden}b` }), SPEC), label).toThrow(/control or invisible/)
+      else expect(prepareWrite(item({ abstract: `a${hidden}b` }), SPEC).view).toContain('abstractNote: a b')
+      expect(() => prepareWrite(item({ tags: [`a${hidden}b`] }), SPEC), label).toThrow(/control or invisible/)
+      expect(() => prepareWrite(item({ creators: [{ name: `a${hidden}b` }] }), SPEC), label).toThrow(/control or invisible/)
+      expect(() => prepareWrite(note(`a${hidden}b`), SPEC), label).toThrow(/control or invisible/)
+    }
+    expect(() => prepareWrite(note('tab\tseparated\nand lines'), SPEC)).not.toThrow()
+  })
+
+  it('applies the configured limits on tags, creators, collections, and abstract length', () => {
+    const tight = resolveZoteroSpec(Config({ ...BASE_CONFIG, maxTags: 1, maxCreators: 1, maxCollections: 1, maxAbstractChars: 5 }))
+    expect(() => prepareWrite(item({ tags: ['a', 'b'] }), tight)).toThrow('at most 1 tags')
+    expect(() => prepareWrite(note('x', ['a', 'b']), tight)).toThrow('at most 1 tags')
+    expect(() => prepareWrite(item({ creators: [{ name: 'a' }, { name: 'b' }] }), tight)).toThrow('at most 1 creators')
+    expect(() => prepareWrite({ kind: 'add-item', item: { itemType: 'book', title: 'T' }, collections: [zoteroCollectionKey('KAAA2222'), zoteroCollectionKey('KBBB3333')] }, tight)).toThrow('at most 1 collections')
+    expect(() => prepareWrite(item({ abstract: 'abcdef' }), tight)).toThrow('at most 5 characters')
+    expect(() => prepareWrite(item({ tags: ['a'], creators: [{ name: 'a' }], abstract: 'abcde' }), tight)).not.toThrow()
   })
 })

@@ -38,6 +38,12 @@ describe('Config schema', () => {
       baseBackoffMs: 1000,
       maxBackoffMs: 60_000,
       maxWriteChars: 20_000,
+      maxTags: 50,
+      maxCreators: 50,
+      maxCollections: 20,
+      maxAbstractChars: 20_000,
+      notePreviewChars: 300,
+      maxPendingApprovals: 16,
     })
   })
 
@@ -58,6 +64,13 @@ describe('Config schema', () => {
       { baseBackoffMs: 0 },
       { maxBackoffMs: 3_600_001 },
       { maxWriteChars: 0 },
+      { requestTimeoutMs: 2 ** 31 },
+      { maxTags: 0 },
+      { maxCreators: 0 },
+      { maxCollections: 0 },
+      { maxAbstractChars: 0 },
+      { notePreviewChars: 0 },
+      { maxPendingApprovals: 0 },
     ]
     for (const patch of patches) expect(() => Config({ ...MINIMAL, ...patch }), JSON.stringify(patch)).toThrow()
     expect(() => Config({ ...MINIMAL, libraryType: 'team' as 'user' })).toThrow()
@@ -82,6 +95,12 @@ describe('resolveZoteroSpec', () => {
       baseBackoffMs: 1000,
       maxBackoffMs: 60_000,
       maxWriteChars: 20_000,
+      maxTags: 50,
+      maxCreators: 50,
+      maxCollections: 20,
+      maxAbstractChars: 20_000,
+      notePreviewChars: 300,
+      maxPendingApprovals: 16,
     })
     expect(resolve({ libraryType: 'group', libraryId: 77 })).toMatchObject({ libraryType: 'group', libraryId: 77 })
   })
