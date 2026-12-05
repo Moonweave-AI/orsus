@@ -9,6 +9,7 @@ import type {
   ClaimKind,
   ClaimStatus,
   ContentHash,
+  EvidenceActorId,
   LinkRelation,
   RunId,
   RunTupleField,
@@ -20,8 +21,8 @@ import type {
 export interface EvidenceActor {
   /** Principal kind. */
   readonly kind: 'human' | 'resident' | 'session' | 'system'
-  /** Principal id within its kind. */
-  readonly id: string
+  /** Principal id within its kind: a resident id, a Session id, a human account id, or a component name. */
+  readonly id: EvidenceActorId
 }
 
 /** One stored claim. `id` is the content address of `(kind, text)`. */
@@ -34,7 +35,7 @@ export interface ClaimRecord {
   readonly kind: ClaimKind
   /** Verification state. */
   readonly status: ClaimStatus
-  /** Name of the verifier that last set `status`, when one did. */
+  /** Name of the verifier that last set `status`, when one did; {@link EvidenceService.statusHistory} keeps earlier verifiers. */
   readonly verifier?: string | undefined
   /** Confidence in `[0, 1]`. */
   readonly confidence: number
@@ -87,7 +88,7 @@ export interface EvidenceRunRecord {
   readonly lockfileHash?: ContentHash | undefined
   /** Random seed, as text. */
   readonly seed?: string | undefined
-  /** Command line that produced the metrics. */
+  /** Command line that produced the metrics, with credential-like values replaced by `[REDACTED]` before storage. */
   readonly command?: string | undefined
   /** Hash of the input dataset. */
   readonly datasetHash?: ContentHash | undefined
@@ -100,7 +101,7 @@ export interface EvidenceRunRecord {
 }
 
 /** A run with every tuple field present. */
-export type Run = EvidenceRunRecord & Required<Pick<EvidenceRunRecord, RunTupleField>>
+export type Run = EvidenceRunRecord & { readonly [K in RunTupleField]-?: NonNullable<EvidenceRunRecord[K]> }
 
 /** One claim-source link. */
 export interface ClaimSourceRecord {
@@ -112,6 +113,30 @@ export interface ClaimSourceRecord {
   readonly relation: LinkRelation
   /** Epoch milliseconds when the link was recorded. */
   readonly linkedAt: number
+  /** Principal that recorded the link. A repeated link keeps the first recorder. */
+  readonly linkedBy: EvidenceActor
+}
+
+/** One entry of a claim's status history; every status change appends one and none is rewritten. */
+export interface StatusChangeRecord {
+  /** Claim whose status changed. */
+  readonly claimId: ClaimId
+  /** Zero-based position in the claim's history; index 0 is the initial status. */
+  readonly index: number
+  /** Status after the change. */
+  readonly status: ClaimStatus
+  /** Status before the change; absent for the initial entry. */
+  readonly previousStatus?: ClaimStatus | undefined
+  /** Verifier that decided this change, when one did. */
+  readonly verifier?: string | undefined
+  /** Confidence after the change, in `[0, 1]`. */
+  readonly confidence: number
+  /** Principal that made the change. */
+  readonly changedBy: EvidenceActor
+  /** Epoch milliseconds of the change. */
+  readonly changedAt: number
+  /** Short reason, such as the retraction reason or a verification summary. */
+  readonly note?: string | undefined
 }
 
 /** Input of {@link EvidenceService.addSource}. */
@@ -167,12 +192,28 @@ export interface ClaimInput {
   readonly sources?: readonly ClaimSourceInput[] | undefined
 }
 
-/** Fields {@link EvidenceService.setStatus} may change along with the status. */
+/** Fields {@link EvidenceService.setStatus} records along with the status. */
 export interface StatusUpdate {
+  /** Principal making the change. */
+  readonly actor: EvidenceActor
   /** Verifier that decided the new status. */
   readonly verifier?: string | undefined
   /** New confidence in `[0, 1]`. */
   readonly confidence?: number | undefined
+  /** Short reason kept in the status history. */
+  readonly note?: string | undefined
+}
+
+/** Input of {@link EvidenceService.linkSource}. */
+export interface LinkInput {
+  /** Claim to extend. */
+  readonly claimId: ClaimId
+  /** Source to cite. */
+  readonly sourceId: SourceId
+  /** Defaults to `supports`. */
+  readonly relation?: LinkRelation | undefined
+  /** Principal recording the link. */
+  readonly actor: EvidenceActor
 }
 
 /** Filter of {@link EvidenceService.listClaims}; every present field must match. */
@@ -277,28 +318,27 @@ export interface EvidenceService {
   addClaim(input: ClaimInput): Promise<ClaimRecord>
 
   /**
-   * Link a source to a claim; repeating a link changes nothing. A `supports` link from an incomplete
-   * `experiment-run` source to a `result` claim is refused.
-   * @param claimId - claim to extend.
-   * @param sourceId - source to cite.
-   * @param relation - defaults to `supports`.
+   * Link a source to a claim; repeating a link changes nothing and keeps the first recorder. A `supports` link
+   * from an incomplete `experiment-run` source to a `result` claim is refused.
+   * @param input - claim, source, relation, and the principal recording the link.
    * @returns the stored link.
    * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_SOURCE_NOT_FOUND`, `EVIDENCE_RUN_TUPLE_INCOMPLETE`
    * for an incomplete supporting run of a `result` claim, `EVIDENCE_RUN_NOT_FOUND` when the run row is missing,
-   * or `EVIDENCE_CLOSED`.
+   * `EVIDENCE_INPUT_INVALID` (including a blank actor id), or `EVIDENCE_CLOSED`.
    */
-  linkSource(claimId: ClaimId, sourceId: SourceId, relation?: LinkRelation): Promise<ClaimSourceRecord>
+  linkSource(input: LinkInput): Promise<ClaimSourceRecord>
 
   /**
-   * Change a claim's status, for example to `contradicted` or `retracted`.
+   * Change a claim's status, for example to `contradicted` or `retracted`, and append the change to the
+   * claim's status history. Retraction is a status; the claim and its links stay.
    * @param claimId - claim to update.
    * @param status - new status.
-   * @param update - verifier and confidence recorded with the change.
+   * @param update - principal, verifier, confidence, and note recorded with the change.
    * @returns the stored claim.
-   * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_INPUT_INVALID` (including a blank `verifier`),
-   * or `EVIDENCE_CLOSED`.
+   * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_INPUT_INVALID` (including a blank `verifier`
+   * or actor id), or `EVIDENCE_CLOSED`.
    */
-  setStatus(claimId: ClaimId, status: ClaimStatus, update?: StatusUpdate): Promise<ClaimRecord>
+  setStatus(claimId: ClaimId, status: ClaimStatus, update: StatusUpdate): Promise<ClaimRecord>
 
   /**
    * Read one claim.
@@ -334,6 +374,13 @@ export interface EvidenceService {
    * @returns the claim's links in recording order.
    */
   linksOf(claimId: ClaimId): readonly ClaimSourceRecord[]
+
+  /**
+   * List a claim's status changes, oldest first.
+   * @param claimId - claim id.
+   * @returns the status history; empty for an unknown claim.
+   */
+  statusHistory(claimId: ClaimId): readonly StatusChangeRecord[]
 
   /**
    * Export claims, sources, and runs as PROV-O JSON-LD.

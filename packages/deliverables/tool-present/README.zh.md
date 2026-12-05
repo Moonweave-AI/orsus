@@ -40,8 +40,11 @@ kind: "package-reference"
 | 字段 | 默认值 | 含义 |
 |---|---|---|
 | `maxFiles` | `8` | 每次调用的最大文件数，为正整数 |
+| `maxClaims` | `20` | 一次调用可展示的证据账本主张的最大数量，为正整数 |
 
-挂载时校验文件数量上限。工具要求 Agent Session 具有工作区和尚未结束的轮次。交付归调用方 Session 所有；父 Session 如需声明交付子 Agent 创建的文件，必须自行调用 `present`。
+挂载时校验这两个上限。工具要求 Agent Session 具有工作区和尚未结束的轮次。交付归调用方 Session 所有；父 Session 如需声明交付子 Agent 创建的文件，必须自行调用 `present`。
+
+可选参数 `claims` 列出这些文件所报告的证据账本主张的 id。调用随后在交付旁返回每条主张的文本、状态，以及带 locator、页码、章节和图表标签的来源，使报告与其背后的证据一同出现。它通过 `ctx.claimReports` 读取这些内容，该服务由 `@moonweaveai/dsh-experimental-evidence` 提供；指定主张的调用在未挂载账本、id 未知或列表超过 `maxClaims` 时失败。
 
 -----
 
@@ -53,7 +56,7 @@ kind: "package-reference"
 
 工具通过配置的文件系统提供方解析路径，检查普通文件元数据，不读取内容。成功的最终 `tools/result` 通知追加 `deliverables/presented`，嵌套调用也适用。外层程序随后失败不会撤销已完成的声明。被阻止的结果不发布声明。每个插件实例只记录其实际执行的调用；同名作用域工具不能通过其他实例发布交付。
 
-纯 `./types` 入口声明 `PresentedFile` 与 Session 事件，不导入 Host 运行时代码。Web 消费方在展示或打开文件前校验持久声明。新声明保存绝对路径。历史相对路径声明继续以当前查看的 Session 原始工作区作为基准。
+纯 `./types` 入口声明 `PresentedFile`、`PresentedClaim`、`ClaimReports` 服务与 Session 事件，不导入 Host 运行时代码。Web 消费方在展示或打开文件前校验持久声明。新声明保存绝对路径。历史相对路径声明继续以当前查看的 Session 原始工作区作为基准。
 
 </details>
 
@@ -73,11 +76,11 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-[present schema](../../../docs/tool-catalog.zh.md#present)要求已有且可访问的文件：“Declare existing files as final deliverables for the user. Use it when the user needs a separate file, especially Office documents, spreadsheets, and slide decks; prefer your final response when that suffices. The user opens the current files; their contents are not copied.” `files` 参数要求选择 1-2 个最重要的交付物，每次调用最多 4 个。每个文件的结果为 `Presented <path>`；程序结果和持久事件包含路径及可选说明。
+[present schema](../../../docs/tool-catalog.zh.md#present)要求已有且可访问的文件：“Declare existing files as final deliverables for the user. Use it when the user needs a separate file, especially Office documents, spreadsheets, and slide decks; prefer your final response when that suffices. The user opens the current files; their contents are not copied.” `files` 参数要求选择 1-2 个最重要的交付物，每次调用最多 4 个。每个文件的结果为 `Presented <path>`；程序结果和持久事件包含路径及可选说明。给出 `claims` 时，结果为每条主张增加一行 `Claim <id> [<status>]: <text>`，其后为每个来源一行，包含关系、类别、locator，以及页码、章节或图表标签（若有）。
 
 #### Token 影响
 
-每个挂载的 Agent 增加一个工具 schema，每个交付文件增加一行结果。文件字节不进入模型消息。
+每个挂载的 Agent 增加一个工具 schema，每个交付文件增加一行结果。文件字节不进入模型消息。可选参数 `claims` 使 schema 增加约 60 个 token；每条展示的主张增加其文本和每个来源一行，至多 `maxClaims` 条。
 
 #### KV Cache 影响
 

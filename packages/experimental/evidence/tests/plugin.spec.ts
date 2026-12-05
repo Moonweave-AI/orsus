@@ -30,6 +30,23 @@ describe('evidence plugin', () => {
     expect(evidencePlugin.inject).toEqual(['storageDomain'])
   })
 
+  it('fails at load when the default query limit exceeds the maximum or a limit is not positive', async () => {
+    context = new Context()
+    await mountMemoryStorageDomain(context)
+    await expect(context.plugin(evidencePlugin, Config({ defaultQueryLimit: 10, maxQueryLimit: 5 }))).rejects.toThrow('defaultQueryLimit must not exceed maxQueryLimit')
+    expect(() => Config({ maxToolSources: 0 })).toThrow('maxToolSources')
+    expect(context.get('evidence')).toBeUndefined()
+  })
+
+  it('provides the claim descriptions that present shows, and withdraws them with the ledger', async () => {
+    booted = await bootEvidence()
+    const claim = await booted.evidence.addClaim(claimInput('Shown with a report.'))
+    expect(booted.ctx.claimReports.describe([claim.id])).toEqual([{ id: claim.id, text: 'Shown with a report.', status: 'unverified', sources: [] }])
+    const { ctx } = booted
+    await booted.dispose()
+    expect(ctx.get('claimReports')).toBeUndefined()
+  })
+
   it('keeps runs and result claims across a restart', async () => {
     const media = new MemoryStorageMedia()
     const first = await bootEvidence({ media })

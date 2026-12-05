@@ -1,6 +1,6 @@
 /**
  * Durable Zod schemas and storage domain specification for the `evidence` domain
- * (tables `claims`, `sources`, `claim_sources`, and `runs`).
+ * (tables `claims`, `sources`, `claim_sources`, `claim_status_changes`, and `runs`).
  * @module @moonweaveai/dsh-experimental-evidence/schema
  */
 
@@ -13,16 +13,30 @@ import {
   CLAIM_STATUSES,
   ClaimId,
   ContentHash,
+  EvidenceActorId,
   LINK_RELATIONS,
   RunId,
   SOURCE_KINDS,
   SourceId,
   isContentHash,
 } from './ids.ts'
-import type { ClaimRecord, ClaimSourceRecord, EvidenceActor, EvidenceRunRecord, SourceRecord } from './types.ts'
+import type { ClaimRecord, ClaimSourceRecord, EvidenceActor, EvidenceRunRecord, SourceRecord, StatusChangeRecord } from './types.ts'
 
 /** Key of one row in `claim_sources`: `<claim id>|<source id>|<relation>`. */
 export type ClaimSourceKey = Branded<'ClaimSourceKey'>
+
+/** Key of one row in `claim_status_changes`: `<claim id>|<zero-padded index>`. */
+export type StatusChangeKey = Branded<'StatusChangeKey'>
+
+/**
+ * Build the `claim_status_changes` key of one history entry.
+ * @param claimId - claim whose status changed.
+ * @param index - zero-based position in the claim's history.
+ * @returns the branded row key; keys of one claim sort in history order.
+ */
+export function statusChangeKey(claimId: ClaimId, index: number): StatusChangeKey {
+  return brandString<StatusChangeKey>(`${claimId}|${String(index).padStart(8, '0')}`)
+}
 
 /**
  * Build the `claim_sources` key of one link.
@@ -39,7 +53,7 @@ const contentHashSchema = z.string().refine(isContentHash, 'must be a lowercase 
 
 const actorSchema: z.ZodType<EvidenceActor> = z.object({
   kind: z.enum(['human', 'resident', 'session', 'system']),
-  id: nonEmptyString,
+  id: nonEmptyString.transform(value => EvidenceActorId(value)),
 })
 
 /** Durable schema for one row in `claims`. */
@@ -75,6 +89,20 @@ export const claimSourceRecordSchema: z.ZodType<ClaimSourceRecord> = z.object({
   sourceId: nonEmptyString.transform(value => SourceId(value)),
   relation: z.enum(LINK_RELATIONS),
   linkedAt: epochMs,
+  linkedBy: actorSchema,
+})
+
+/** Durable schema for one row in `claim_status_changes`. */
+export const statusChangeRecordSchema: z.ZodType<StatusChangeRecord> = z.object({
+  claimId: nonEmptyString.transform(value => ClaimId(value)),
+  index: z.number().int().nonnegative(),
+  status: z.enum(CLAIM_STATUSES),
+  previousStatus: z.enum(CLAIM_STATUSES).optional(),
+  verifier: nonEmptyString.optional(),
+  confidence: z.number().min(0).max(1),
+  changedBy: actorSchema,
+  changedAt: epochMs,
+  note: nonEmptyString.optional(),
 })
 
 /** Durable schema for one row in `runs`. */
@@ -100,6 +128,7 @@ export const evidenceDomainSpec = defineDomain({
     claims: domainTable<ClaimId, ClaimRecord>(claimRecordSchema),
     sources: domainTable<SourceId, SourceRecord>(sourceRecordSchema),
     claim_sources: domainTable<ClaimSourceKey, ClaimSourceRecord>(claimSourceRecordSchema),
+    claim_status_changes: domainTable<StatusChangeKey, StatusChangeRecord>(statusChangeRecordSchema),
     runs: domainTable<RunId, EvidenceRunRecord>(runRecordSchema),
   },
 })

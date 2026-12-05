@@ -158,7 +158,11 @@ export class VerifierServiceImpl implements VerifierService {
     })
     if (claim.status === 'retracted') throw new VerifyError('the claim was retracted while it was verified', 'VERIFY_CLAIM_RETRACTED')
     if (claim.status !== verdict.status || claim.verifier !== kind || claim.confidence !== verdict.confidence) {
-      claim = await evidence.setStatus(claim.id, verdict.status, { verifier: kind, confidence: verdict.confidence })
+      claim = await evidence.setStatus(claim.id, verdict.status, {
+        actor: options.createdBy,
+        verifier: kind,
+        confidence: verdict.confidence,
+      })
     }
     return { claimId: claim.id, verifier: kind, status: verdict.status, confidence: verdict.confidence, findings }
   }

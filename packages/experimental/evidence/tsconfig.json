@@ -37,6 +37,30 @@
     },
     {
       "path": "../../storage/storage-domain"
+    },
+    {
+      "path": "../../core/agent"
+    },
+    {
+      "path": "../../core/tools"
+    },
+    {
+      "path": "../../fs/fs"
+    },
+    {
+      "path": "../../web/web"
+    },
+    {
+      "path": "../../web/tool-web"
+    },
+    {
+      "path": "../../session/working-directory"
+    },
+    {
+      "path": "../resident"
+    },
+    {
+      "path": "../../deliverables/tool-present"
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-evidence",
-  "description": "Claim ledger with content-addressed claims and sources, reproducibility-tuple runs, and PROV-O, RO-Crate, BibTeX, and CSL JSON exports",
+  "description": "Claim ledger with content-addressed claims and sources, reproducibility-tuple runs, PROV-O, RO-Crate, BibTeX, and CSL JSON exports, and the evidence_add, evidence_link, evidence_verify, and evidence_query tools",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -35,18 +35,38 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-fs": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*"
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-tool-present": "workspace:*",
+    "@moonweaveai/dsh-tool-web": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-web": "workspace:*",
+    "@moonweaveai/dsh-working-directory": "workspace:*"
   },
   "devDependencies": {
     "@citation-js/core": "^0.9.0",
     "@citation-js/plugin-bibtex": "^0.9.0",
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-agent-loop": "workspace:*",
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-fs": "workspace:*",
+    "@moonweaveai/dsh-fs-local": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-session-projection": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/dsh-tool-present": "workspace:*",
+    "@moonweaveai/dsh-tool-web": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-web": "workspace:*",
+    "@moonweaveai/dsh-working-directory": "workspace:*",
     "@types/jsonld": "^1.5.15",
     "jsonld": "^9.0.0",
     "tsdown": "^0.15.0",

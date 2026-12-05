@@ -1,9 +1,9 @@
 /** Deterministic ledger used by the export tests and their golden fixtures. */
 
 import type { ClaimId, SourceId } from '../../src/index.ts'
-import { hashContent } from '../../src/index.ts'
+import { EvidenceActorId, hashContent } from '../../src/index.ts'
 import type { BootedEvidence } from './harness.ts'
-import { claimInput, completeRun } from './harness.ts'
+import { ACTOR, claimInput, completeRun } from './harness.ts'
 
 /** Identifiers of the seeded ledger. */
 export interface SeededLedger {
@@ -57,7 +57,7 @@ export async function seedLedger({ evidence, clock }: BootedEvidence): Promise<S
     status: 'contradicted',
     confidence: 0.4,
     seq: 9,
-    createdBy: { kind: 'human', id: 'owner' },
+    createdBy: { kind: 'human', id: EvidenceActorId('owner') },
     sources: [{ sourceId: web.id, relation: 'contradicts' }, { sourceId: dataset.id }, { sourceId: file.id }],
   }))
   await clock.advance(60_000)
@@ -65,12 +65,12 @@ export async function seedLedger({ evidence, clock }: BootedEvidence): Promise<S
     kind: 'result',
     confidence: 0.95,
     seq: 12,
-    createdBy: { kind: 'session', id: 'session-evidence-1' },
+    createdBy: { kind: 'session', id: EvidenceActorId('session-evidence-1') },
     sources: [{ sourceId: runSource.id }, { sourceId: sessionEvent.id }],
   }))
   await clock.advance(60_000)
   const retracted = await evidence.addClaim(claimInput('Learning rate 3e-4 is optimal.', { kind: 'hypothesis', confidence: 0.3 }))
-  await evidence.setStatus(retracted.id, 'retracted', { verifier: 'owner-review' })
+  await evidence.setStatus(retracted.id, 'retracted', { actor: ACTOR, verifier: 'owner-review' })
 
   return {
     claims: { citation: citation.id, contradicted: contradicted.id, result: result.id, retracted: retracted.id },

@@ -40,8 +40,11 @@ Mount it in an agent's Cordis composition with `tools`, `fs`, and the `turnBound
 | Field | Default | Meaning |
 |---|---|---|
 | `maxFiles` | `8` | Positive maximum file count per call |
+| `maxClaims` | `20` | Positive maximum number of evidence-ledger claims one call may show |
 
-The file-count limit is validated at mount. The tool requires an agent Session with a workspace and an open turn. Delivery belongs to the calling Session; a parent must call `present` itself to declare files created by a subagent.
+Both limits are validated at mount. The tool requires an agent Session with a workspace and an open turn. Delivery belongs to the calling Session; a parent must call `present` itself to declare files created by a subagent.
+
+The optional `claims` parameter lists ids of evidence-ledger claims that the files report. The call then returns each claim's text, status, and sources with their locators, page, section, and figure beside the delivery, so a report and the evidence behind it appear together. It reads them through `ctx.claimReports`, which `@moonweaveai/dsh-experimental-evidence` provides; a call that names claims fails when no ledger is mounted, when an id is unknown, or when the list exceeds `maxClaims`.
 
 -----
 
@@ -53,7 +56,7 @@ The file-count limit is validated at mount. The tool requires an agent Session w
 
 The tool resolves paths through the configured filesystem provider and checks regular-file metadata without reading contents. Successful final `tools/result` notifications append `deliverables/presented`, including nested calls. A later enclosing program failure does not revoke an already completed declaration. Blocked results publish none. Each plugin instance records only calls it executed; scoped tools with the same name cannot publish through another instance.
 
-The pure `./types` entry declares `PresentedFile` and the Session event without importing Host runtime code. The Web consumer validates persisted declarations before displaying or opening them. New declarations store absolute paths. Legacy relative declarations retain the viewed Session's original workspace as their base.
+The pure `./types` entry declares `PresentedFile`, `PresentedClaim`, the `ClaimReports` service, and the Session event without importing Host runtime code. The Web consumer validates persisted declarations before displaying or opening them. New declarations store absolute paths. Legacy relative declarations retain the viewed Session's original workspace as their base.
 
 </details>
 
@@ -73,11 +76,11 @@ The pure `./types` entry declares `PresentedFile` and the Session event without 
 
 #### What the model sees
 
-The [present schema](../../../docs/tool-catalog.md#present) asks for existing accessible files: “Declare existing files as final deliverables for the user. Use it when the user needs a separate file, especially Office documents, spreadsheets, and slide decks; prefer your final response when that suffices. The user opens the current files; their contents are not copied.” The `files` parameter asks for the 1-2 most important deliverables and at most 4 per call. Results report `Presented <path>` for each file; the program result and durable event contain paths and optional descriptions.
+The [present schema](../../../docs/tool-catalog.md#present) asks for existing accessible files: “Declare existing files as final deliverables for the user. Use it when the user needs a separate file, especially Office documents, spreadsheets, and slide decks; prefer your final response when that suffices. The user opens the current files; their contents are not copied.” The `files` parameter asks for the 1-2 most important deliverables and at most 4 per call. Results report `Presented <path>` for each file; the program result and durable event contain paths and optional descriptions. When `claims` is given, the result adds a `Claim <id> [<status>]: <text>` line per claim, each followed by one line per source with its relation, kind, locator, and any page, section, or figure.
 
 #### Token effect
 
-One tool schema per mounted agent and one result line per delivered file. File bytes do not enter model messages.
+One tool schema per mounted agent and one result line per delivered file. File bytes do not enter model messages. The optional `claims` parameter adds about 60 tokens to the schema; each presented claim adds its text and one line per source, at most `maxClaims` claims.
 
 #### KV Cache effect
 

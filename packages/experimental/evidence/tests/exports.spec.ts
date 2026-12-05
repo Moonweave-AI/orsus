@@ -11,7 +11,7 @@ import jsonld from 'jsonld'
 import type { JsonLdDocument } from 'jsonld'
 import type { JsonLdObj, RemoteDocument } from 'jsonld/jsonld-spec'
 import { RO_CRATE_CONTEXT, hashContent, type JsonLdNode, type RoCrateDocument, type RoCrateOptions, type SourceInput } from '../src/index.ts'
-import { bootEvidence, urlSource, claimInput, type BootedEvidence } from './support/harness.ts'
+import { ACTOR, bootEvidence, urlSource, claimInput, type BootedEvidence } from './support/harness.ts'
 import { seedLedger, type SeededLedger } from './support/ledger-fixture.ts'
 import { checkRoCrate12 } from './support/ro-crate-profile.ts'
 
@@ -100,8 +100,8 @@ describe('PROV-O JSON-LD', () => {
     booted = await bootEvidence()
     const source = await booted.evidence.addSource(urlSource('both'))
     const claim = await booted.evidence.addClaim(claimInput('Mixed evidence.'))
-    await booted.evidence.linkSource(claim.id, source.id, 'contradicts')
-    await booted.evidence.linkSource(claim.id, source.id)
+    await booted.evidence.linkSource({ claimId: claim.id, sourceId: source.id, relation: 'contradicts', actor: ACTOR })
+    await booted.evidence.linkSource({ claimId: claim.id, sourceId: source.id, actor: ACTOR })
     const node = booted.evidence.exportProvJsonLd()['@graph'].find(item => item['@id'] === `urn:cantilune:evidence:claim:${claim.id}`)
 
     expect(node).toMatchObject({
@@ -298,7 +298,7 @@ describe('BibTeX and CSL JSON', () => {
 
   it('stay stable after a claim is retracted', async () => {
     const { booted: { evidence }, ids } = await seeded()
-    await evidence.setStatus(ids.claims.citation, 'retracted')
+    await evidence.setStatus(ids.claims.citation, 'retracted', { actor: ACTOR })
     expect(evidence.exportBibTeX()).toBe(fixture('references.bib'))
   })
 })

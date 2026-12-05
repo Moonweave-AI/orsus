@@ -1805,6 +1805,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'claimReports',
+    summary: 'Describes ledger claims for `present`; provided by the evidence ledger when it is mounted.',
+    description: 'Describes ledger claims for `present`; provided by the evidence ledger when it is mounted.',
+    methods: [
+      {
+        signature: 'describe(claimIds: readonly string[]): readonly PresentedClaim[]',
+        description: 'Describe claims for display with a delivery.',
+        parameters: [{ name: 'claimIds', description: 'ids of the claims the delivered files report.' }],
+        returns: 'one entry per id, in order.',
+        throws: ['Error when an id names no claim.'],
+      },
+    ],
+  },
+  {
     key: 'claudeCodeMods',
     summary: 'The bridge service: loaded mods, their hooks, and the harness listeners that raise their events.',
     description: 'The bridge service: loaded mods, their hooks, and the harness listeners that raise their events. Mods join through ClaudeCodeMods.add, which defineMod calls when a mod plugin mounts. The Remote methods let a Client draw each session\'s band above the prompt and press its buttons.',
@@ -3007,18 +3021,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['EvidenceError `EVIDENCE_RUN_SOURCE_REQUIRED` when a `result` claim cites no supporting run source, `EVIDENCE_RUN_TUPLE_INCOMPLETE` when any cited supporting run of a `result` claim lacks tuple fields (also when the claim is already stored), `EVIDENCE_SOURCE_NOT_FOUND`, `EVIDENCE_RUN_NOT_FOUND` when a stored run source names a missing run, `EVIDENCE_INPUT_INVALID` (including a blank `verifier`, creator id, or `session`), or `EVIDENCE_CLOSED`.'],
       },
       {
-        signature: 'linkSource(claimId: ClaimId, sourceId: SourceId, relation?: LinkRelation): Promise<ClaimSourceRecord>',
-        description: 'Link a source to a claim; repeating a link changes nothing. A `supports` link from an incomplete `experiment-run` source to a `result` claim is refused.',
-        parameters: [{ name: 'claimId', description: 'claim to extend.' }, { name: 'sourceId', description: 'source to cite.' }, { name: 'relation', description: 'defaults to `supports`.' }],
+        signature: 'linkSource(input: LinkInput): Promise<ClaimSourceRecord>',
+        description: 'Link a source to a claim; repeating a link changes nothing and keeps the first recorder. A `supports` link from an incomplete `experiment-run` source to a `result` claim is refused.',
+        parameters: [{ name: 'input', description: 'claim, source, relation, and the principal recording the link.' }],
         returns: 'the stored link.',
-        throws: ['EvidenceError `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_SOURCE_NOT_FOUND`, `EVIDENCE_RUN_TUPLE_INCOMPLETE` for an incomplete supporting run of a `result` claim, `EVIDENCE_RUN_NOT_FOUND` when the run row is missing, or `EVIDENCE_CLOSED`.'],
+        throws: ['EvidenceError `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_SOURCE_NOT_FOUND`, `EVIDENCE_RUN_TUPLE_INCOMPLETE` for an incomplete supporting run of a `result` claim, `EVIDENCE_RUN_NOT_FOUND` when the run row is missing, `EVIDENCE_INPUT_INVALID` (including a blank actor id), or `EVIDENCE_CLOSED`.'],
       },
       {
-        signature: 'setStatus(claimId: ClaimId, status: ClaimStatus, update?: StatusUpdate): Promise<ClaimRecord>',
-        description: 'Change a claim\'s status, for example to `contradicted` or `retracted`.',
-        parameters: [{ name: 'claimId', description: 'claim to update.' }, { name: 'status', description: 'new status.' }, { name: 'update', description: 'verifier and confidence recorded with the change.' }],
+        signature: 'setStatus(claimId: ClaimId, status: ClaimStatus, update: StatusUpdate): Promise<ClaimRecord>',
+        description: 'Change a claim\'s status, for example to `contradicted` or `retracted`, and append the change to the claim\'s status history. Retraction is a status; the claim and its links stay.',
+        parameters: [{ name: 'claimId', description: 'claim to update.' }, { name: 'status', description: 'new status.' }, { name: 'update', description: 'principal, verifier, confidence, and note recorded with the change.' }],
         returns: 'the stored claim.',
-        throws: ['EvidenceError `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_INPUT_INVALID` (including a blank `verifier`), or `EVIDENCE_CLOSED`.'],
+        throws: ['EvidenceError `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_INPUT_INVALID` (including a blank `verifier` or actor id), or `EVIDENCE_CLOSED`.'],
       },
       {
         signature: 'getClaim(id: ClaimId): ClaimRecord | undefined',
@@ -3051,6 +3065,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the claim\'s links in recording order.',
       },
       {
+        signature: 'statusHistory(claimId: ClaimId): readonly StatusChangeRecord[]',
+        description: 'List a claim\'s status changes, oldest first.',
+        parameters: [{ name: 'claimId', description: 'claim id.' }],
+        returns: 'the status history; empty for an unknown claim.',
+      },
+      {
         signature: 'exportProvJsonLd(scope?: ExportScope): ProvJsonLdDocument',
         description: 'Export claims, sources, and runs as PROV-O JSON-LD.',
         parameters: [{ name: 'scope', description: 'optional claim subset.' }],
@@ -3077,6 +3097,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'scope', description: 'optional claim subset.' }],
         returns: 'CSL JSON items, one per source, in source id order.',
         throws: ['EvidenceError `EVIDENCE_CLAIM_NOT_FOUND` when a scoped claim is absent, `EVIDENCE_SOURCE_NOT_FOUND` when a stored link names a missing source, or `EVIDENCE_CLOSED`.'],
+      },
+    ],
+  },
+  {
+    key: 'evidenceRerunner',
+    summary: 'Re-executes a recorded run in a branch environment.',
+    description: 'Re-executes a recorded run in a branch environment. Provided as `ctx.evidenceRerunner` by the package that owns branch environments; `evidence_verify` fails closed with `EVIDENCE_VERIFY_UNAVAILABLE` while none is mounted.',
+    methods: [
+      {
+        signature: 'rerun(run: Run, signal: AbortSignal): Promise<RerunOutcome>',
+        description: 'Run the command of a complete run in a fresh branch of its environment and hash the metrics it produces.',
+        parameters: [{ name: 'run', description: 'complete run to repeat; its `command` holds no redacted values.' }, { name: 'signal', description: 'aborts the rerun and releases the branch environment.' }],
+        returns: 'the metrics hash of the rerun.',
+        throws: ['Error when the branch cannot be created or the command cannot run; the verdict is then unknown.'],
       },
     ],
   },
@@ -14758,7 +14792,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ClaimSourceRecord',
-    declaration: 'export interface ClaimSourceRecord {\n    readonly claimId: ClaimId;\n    readonly sourceId: SourceId;\n    readonly relation: LinkRelation;\n    readonly linkedAt: number;\n}',
+    declaration: 'export interface ClaimSourceRecord {\n    readonly claimId: ClaimId;\n    readonly sourceId: SourceId;\n    readonly relation: LinkRelation;\n    readonly linkedAt: number;\n    readonly linkedBy: EvidenceActor;\n}',
   },
   {
     name: 'ClaimStatus',
@@ -16154,7 +16188,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EvidenceActor',
-    declaration: 'export interface EvidenceActor {\n    readonly kind: \'human\' | \'resident\' | \'session\' | \'system\';\n    readonly id: string;\n}',
+    declaration: 'export interface EvidenceActor {\n    readonly kind: \'human\' | \'resident\' | \'session\' | \'system\';\n    readonly id: EvidenceActorId;\n}',
+  },
+  {
+    name: 'EvidenceActorId',
+    declaration: 'export type EvidenceActorId = Branded<\'EvidenceActorId\'>;',
   },
   {
     name: 'EvidenceRunRecord',
@@ -16162,7 +16200,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EvidenceService',
-    declaration: 'export interface EvidenceService {\n    addSource(input: SourceInput): Promise<SourceRecord>;\n    recordRun(input: RunInput): Promise<EvidenceRunRecord>;\n    updateRun(id: RunId, input: RunInput): Promise<EvidenceRunRecord>;\n    addClaim(input: ClaimInput): Promise<ClaimRecord>;\n    linkSource(claimId: ClaimId, sourceId: SourceId, relation?: LinkRelation): Promise<ClaimSourceRecord>;\n    setStatus(claimId: ClaimId, status: ClaimStatus, update?: StatusUpdate): Promise<ClaimRecord>;\n    getClaim(id: ClaimId): ClaimRecord | undefined;\n    getSource(id: SourceId): SourceRecord | undefined;\n    getRun(id: RunId): EvidenceRunRecord | undefined;\n    listClaims(filter?: ClaimFilter): readonly ClaimRecord[];\n    linksOf(claimId: ClaimId): readonly ClaimSourceRecord[];\n    exportProvJsonLd(scope?: ExportScope): ProvJsonLdDocument;\n    exportRoCrate(options: RoCrateOptions): RoCrateDocument;\n    exportBibTeX(scope?: ExportScope): string;\n    exportCslJson(scope?: ExportScope): readonly CslItem[];\n}',
+    declaration: 'export interface EvidenceService {\n    addSource(input: SourceInput): Promise<SourceRecord>;\n    recordRun(input: RunInput): Promise<EvidenceRunRecord>;\n    updateRun(id: RunId, input: RunInput): Promise<EvidenceRunRecord>;\n    addClaim(input: ClaimInput): Promise<ClaimRecord>;\n    linkSource(input: LinkInput): Promise<ClaimSourceRecord>;\n    setStatus(claimId: ClaimId, status: ClaimStatus, update: StatusUpdate): Promise<ClaimRecord>;\n    getClaim(id: ClaimId): ClaimRecord | undefined;\n    getSource(id: SourceId): SourceRecord | undefined;\n    getRun(id: RunId): EvidenceRunRecord | undefined;\n    listClaims(filter?: ClaimFilter): readonly ClaimRecord[];\n    linksOf(claimId: ClaimId): readonly ClaimSourceRecord[];\n    statusHistory(claimId: ClaimId): readonly StatusChangeRecord[];\n    exportProvJsonLd(scope?: ExportScope): ProvJsonLdDocument;\n    exportRoCrate(options: RoCrateOptions): RoCrateDocument;\n    exportBibTeX(scope?: ExportScope): string;\n    exportCslJson(scope?: ExportScope): readonly CslItem[];\n}',
   },
   {
     name: 'ExecRequest',
@@ -17227,6 +17265,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'LinkedProjectId',
     declaration: 'export type LinkedProjectId = Branded<\'LinkedProjectId\'>;',
+  },
+  {
+    name: 'LinkInput',
+    declaration: 'export interface LinkInput {\n    readonly claimId: ClaimId;\n    readonly sourceId: SourceId;\n    readonly relation?: LinkRelation | undefined;\n    readonly actor: EvidenceActor;\n}',
   },
   {
     name: 'LinkRelation',
@@ -18581,6 +18623,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type Presence = \'active\' | \'away\' | \'unknown\';',
   },
   {
+    name: 'PresentedClaim',
+    declaration: 'export interface PresentedClaim {\n    id: string;\n    text: string;\n    status: string;\n    sources: PresentedClaimSource[];\n}',
+  },
+  {
+    name: 'PresentedClaimSource',
+    declaration: 'export interface PresentedClaimSource {\n    kind: string;\n    locator: string;\n    relation: string;\n    page?: number;\n    section?: string;\n    figure?: string;\n}',
+  },
+  {
     name: 'PresetDefinition',
     declaration: 'export interface PresetDefinition {\n    readonly id: string;\n    readonly name?: string;\n    readonly description?: string;\n    readonly order?: number;\n    readonly listed?: boolean;\n    readonly lockSelection?: boolean;\n    readonly plugins: readonly (Omit<EntryOptions, \'id\' | \'disabled\'> & {\n        id?: string;\n        disabled?: EntryOptions[\'disabled\'] | JsExpr;\n    })[];\n}',
   },
@@ -19425,6 +19475,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type RequisitionKind = (typeof REQUISITION_KINDS)[number];',
   },
   {
+    name: 'RerunOutcome',
+    declaration: 'export interface RerunOutcome {\n    readonly metricsHash: ContentHash;\n}',
+  },
+  {
     name: 'ResidentAdmissionOwner',
     declaration: 'export type ResidentAdmissionOwner = \'budget\' | \'workforce\';',
   },
@@ -19645,6 +19699,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type RpcId = Branded<\'rpc-id\'>;',
   },
   {
+    name: 'Run',
+    declaration: 'export type Run = EvidenceRunRecord & {\n    readonly [K in RunTupleField]-?: NonNullable<EvidenceRunRecord[K]>;\n};',
+  },
+  {
     name: 'RunAdmissionOptions',
     declaration: 'export interface RunAdmissionOptions {\n    readonly personStartsDirectoryRun?: boolean;\n}',
   },
@@ -19687,6 +19745,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RunRevalidationPreconditions',
     declaration: 'export interface RunRevalidationPreconditions extends RunWritePreconditions {\n    readonly artifacts: readonly RunArtifactRecord[];\n    readonly expectedAcceptanceDecisionId: string | null;\n}',
+  },
+  {
+    name: 'RunTupleField',
+    declaration: 'export type RunTupleField = (typeof RUN_TUPLE_FIELDS)[number];',
   },
   {
     name: 'RunWritePreconditions',
@@ -21385,8 +21447,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type StageStatus = \'pass\' | \'skip\' | \'drop\' | \'defer\' | \'coalesce\';',
   },
   {
+    name: 'StatusChangeRecord',
+    declaration: 'export interface StatusChangeRecord {\n    readonly claimId: ClaimId;\n    readonly index: number;\n    readonly status: ClaimStatus;\n    readonly previousStatus?: ClaimStatus | undefined;\n    readonly verifier?: string | undefined;\n    readonly confidence: number;\n    readonly changedBy: EvidenceActor;\n    readonly changedAt: number;\n    readonly note?: string | undefined;\n}',
+  },
+  {
     name: 'StatusUpdate',
-    declaration: 'export interface StatusUpdate {\n    readonly verifier?: string | undefined;\n    readonly confidence?: number | undefined;\n}',
+    declaration: 'export interface StatusUpdate {\n    readonly actor: EvidenceActor;\n    readonly verifier?: string | undefined;\n    readonly confidence?: number | undefined;\n    readonly note?: string | undefined;\n}',
   },
   {
     name: 'StopAttemptRequest',

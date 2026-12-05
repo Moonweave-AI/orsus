@@ -42,6 +42,18 @@ export function RunId(value: string): RunId {
   return brandString<RunId>(value)
 }
 
+/** Identifies the principal behind an {@link EvidenceActor}: a resident, Session, or human account id, or a system component name. */
+export type EvidenceActorId = Branded<'EvidenceActorId'>
+
+/**
+ * Brand an actor identifier.
+ * @param value - resident id, Session id, human account id, or system component name.
+ * @returns the same string carrying the `EvidenceActorId` brand.
+ */
+export function EvidenceActorId(value: string): EvidenceActorId {
+  return brandString<EvidenceActorId>(value)
+}
+
 /** Lowercase hexadecimal SHA-256 digest of content, as produced by {@link hashContent}. */
 export type ContentHash = Branded<'ContentHash'>
 
