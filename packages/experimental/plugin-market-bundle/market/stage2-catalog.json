@@ -1,0 +1,801 @@
+{
+  "schemaVersion": 1,
+  "publisher": "@moonweaveai",
+  "packs": [
+    {
+      "id": "pack:@moonweaveai/dsh-experimental-pack-ai-research@0.2.1-rc.2",
+      "name": "pack-ai-research",
+      "kind": "pack",
+      "packageName": "@moonweaveai/dsh-experimental-pack-ai-research",
+      "publisher": "@moonweaveai",
+      "version": "0.2.1-rc.2",
+      "description": "AI research pack: PyTorch CPU/CUDA and optional JAX toolchain over /cache with TeX Live, latexmk, Tectonic, and Quarto; ablation grid planner for research-loop and evidence runs; experiment report and manuscript verifier integration; publish and foreign-repo PR safety classifier; four research skills; role/duty templates; and keyless evaluation suite",
+      "digest": "sha256:e1815ce90a375e67a7e207bf464a0a16abec6e3f01ffec8f01b0e6a08e1affdc",
+      "image": {
+        "ref": "cantilune/pack-ai-research@sha256:e1815ce90a375e67a7e207bf464a0a16abec6e3f01ffec8f01b0e6a08e1affdc",
+        "baseImage": "env-core",
+        "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
+      },
+      "patchPath": "packages/experimental/pack-ai-research/cordis.patch.yml",
+      "cordisPatch": "./cordis.patch.yml",
+      "suiteExport": "@moonweaveai/dsh-experimental-pack-ai-research/suite",
+      "skills": [
+        "prepare-submission",
+        "reproduce-a-paper",
+        "run-ablation-grid",
+        "write-experiment-report"
+      ],
+      "permissions": {
+        "routine": [
+          "read",
+          "write-domain"
+        ],
+        "sensitive": [
+          "publish"
+        ],
+        "never": [],
+        "network": [
+          "api.openalex.org",
+          "api.semanticscholar.org",
+          "api.crossref.org",
+          "export.arxiv.org",
+          "huggingface.co",
+          "api.github.com"
+        ],
+        "filesystem": [
+          "workspace",
+          "/cache"
+        ],
+        "capabilityTags": [
+          "runs-in-environment",
+          "effect:write"
+        ]
+      },
+      "evaluatorResults": {
+        "suiteId": "pack-ai-research",
+        "suiteVersion": "1",
+        "mode": "keyless-deterministic",
+        "verdict": "pass",
+        "passed": true,
+        "passRate": 1,
+        "taskCount": 5,
+        "passedTasks": 5,
+        "costPerTaskUsd": 0.25,
+        "thresholds": {
+          "minPassRate": 1,
+          "maxCostUsd": 2
+        }
+      }
+    },
+    {
+      "id": "pack:@moonweaveai/dsh-experimental-pack-algorithms@0.2.1-rc.2",
+      "name": "pack-algorithms",
+      "kind": "pack",
+      "packageName": "@moonweaveai/dsh-experimental-pack-algorithms",
+      "publisher": "@moonweaveai",
+      "version": "0.2.1-rc.2",
+      "description": "Domain pack algorithms: C++23 and Rust counter-measured optimization, differential oracles and property tests for evolve and verify, complexity plot specs for render, SAT/SMT/MIP solver helpers, skills, templates, and evaluation suite",
+      "digest": "sha256:1ef129974971a1ed1bc640e5ee63b99111dcc8ba4f605d1f77455ced6b984d01",
+      "image": {
+        "ref": "cantilune/pack-algorithms@sha256:1ef129974971a1ed1bc640e5ee63b99111dcc8ba4f605d1f77455ced6b984d01",
+        "baseImage": "env-core",
+        "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
+      },
+      "patchPath": "packages/experimental/pack-algorithms/cordis.patch.yml",
+      "cordisPatch": "./cordis.patch.yml",
+      "suiteExport": "@moonweaveai/dsh-experimental-pack-algorithms/suite",
+      "skills": [
+        "implement-and-prove-algorithm",
+        "model-mip-sat-smt",
+        "optimize-hot-path-counters"
+      ],
+      "permissions": {
+        "routine": [
+          "read",
+          "write-domain"
+        ],
+        "sensitive": [],
+        "never": [],
+        "network": [],
+        "filesystem": [
+          "workspace",
+          "/cache"
+        ],
+        "capabilityTags": [
+          "runs-in-environment",
+          "effect:write"
+        ]
+      },
+      "evaluatorResults": {
+        "suiteId": "pack-algorithms",
+        "suiteVersion": "1",
+        "mode": "keyless-deterministic",
+        "verdict": "pass",
+        "passed": true,
+        "passRate": 1,
+        "taskCount": 6,
+        "passedTasks": 6,
+        "costPerTaskUsd": 0.15,
+        "thresholds": {
+          "minPassRate": 0.8,
+          "maxCostUsd": 2
+        }
+      }
+    },
+    {
+      "id": "pack:@moonweaveai/dsh-experimental-pack-build@0.2.1-rc.2",
+      "name": "pack-build",
+      "kind": "pack",
+      "packageName": "@moonweaveai/dsh-experimental-pack-build",
+      "publisher": "@moonweaveai",
+      "version": "0.2.1-rc.2",
+      "description": "Build domain pack (construction, CAD, BIM): STEP/IFC-SPF parser and non-destructive editor, configurable building compliance checker, code-CAD dimension checker with evolve hook, professional-seal guard, skills, and keyless evaluation suite",
+      "digest": "sha256:642a251e05f51ff4e91813d62da7ec8b1b34e1ef4271da4f6b9fe7a74b9373be",
+      "image": {
+        "ref": "cantilune/pack-build@sha256:642a251e05f51ff4e91813d62da7ec8b1b34e1ef4271da4f6b9fe7a74b9373be",
+        "baseImage": "env-core",
+        "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
+      },
+      "patchPath": "packages/experimental/pack-build/cordis.patch.yml",
+      "cordisPatch": "./cordis.patch.yml",
+      "suiteExport": "@moonweaveai/dsh-experimental-pack-build/suite",
+      "skills": [
+        "building-compliance-check",
+        "cad-rendered-views",
+        "code-cad-from-spec",
+        "ifc-query-and-edit",
+        "simple-fea"
+      ],
+      "permissions": {
+        "routine": [
+          "read",
+          "write-domain"
+        ],
+        "sensitive": [],
+        "never": [
+          "stamp-design",
+          "professional-seal"
+        ],
+        "network": [],
+        "filesystem": [
+          "workspace",
+          "/cache"
+        ],
+        "capabilityTags": [
+          "runs-in-environment",
+          "effect:write"
+        ]
+      },
+      "evaluatorResults": {
+        "suiteId": "pack-build",
+        "suiteVersion": "1",
+        "mode": "keyless-deterministic",
+        "verdict": "pass",
+        "passed": true,
+        "passRate": 1,
+        "taskCount": 6,
+        "passedTasks": 6,
+        "costPerTaskUsd": 0.15,
+        "thresholds": {
+          "minPassRate": 0.85,
+          "maxCostUsd": 2
+        }
+      }
+    },
+    {
+      "id": "pack:@moonweaveai/dsh-experimental-pack-design@0.2.1-rc.2",
+      "name": "pack-design",
+      "kind": "pack",
+      "packageName": "@moonweaveai/dsh-experimental-pack-design",
+      "publisher": "@moonweaveai",
+      "version": "0.2.1-rc.2",
+      "description": "Design pack: Penpot MCP wiring, media/render/look atoms, W3C DTCG token and WCAG/APCA contrast tools, SVG asset checks, Agent Skills, role and duty templates, and a design rubric evaluation suite",
+      "digest": "sha256:9a5677f3ddd79a4402ca8a6fac8e0835e005feded275cd543e2cfdebf0d6ae2f",
+      "image": {
+        "ref": "cantilune/pack-design@sha256:9a5677f3ddd79a4402ca8a6fac8e0835e005feded275cd543e2cfdebf0d6ae2f",
+        "baseImage": "env-gui",
+        "baseImageDigest": "sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc"
+      },
+      "patchPath": "packages/experimental/pack-design/cordis.patch.yml",
+      "cordisPatch": "./cordis.patch.yml",
+      "suiteExport": "@moonweaveai/dsh-experimental-pack-design/suite",
+      "skills": [
+        "design-brand-image-sets",
+        "design-html-prototype-critique",
+        "design-slides-and-docs",
+        "design-svg-icon-set",
+        "design-tokens-from-brief"
+      ],
+      "permissions": {
+        "routine": [
+          "read",
+          "write-domain"
+        ],
+        "sensitive": [
+          "publish"
+        ],
+        "never": [],
+        "network": [
+          "127.0.0.1"
+        ],
+        "filesystem": [
+          "workspace",
+          "/cache"
+        ],
+        "capabilityTags": [
+          "runs-in-environment",
+          "effect:write"
+        ]
+      },
+      "evaluatorResults": {
+        "suiteId": "pack-design",
+        "suiteVersion": "1",
+        "mode": "keyless-deterministic",
+        "verdict": "pass",
+        "passed": true,
+        "passRate": 1,
+        "taskCount": 5,
+        "passedTasks": 5,
+        "costPerTaskUsd": 0.15,
+        "thresholds": {
+          "minPassRate": 0.8,
+          "maxCostUsd": 1.5
+        }
+      }
+    },
+    {
+      "id": "pack:@moonweaveai/dsh-experimental-pack-finance@0.2.1-rc.2",
+      "name": "pack-finance",
+      "kind": "pack",
+      "packageName": "@moonweaveai/dsh-experimental-pack-finance",
+      "publisher": "@moonweaveai",
+      "version": "0.2.1-rc.2",
+      "description": "Finance pack: quant Python stack over /cache, read-only point-in-time market-data MCP server (SEC EDGAR, FRED, AKShare/Baostock, gateway-routed Tushare/Polygon/Databento, CCXT public), load-time trading key refusal, never-class trade/payment/transfer guard, backtest validity verifier, skills, role/duty templates, and evaluation suite",
+      "digest": "sha256:d1d97f1891b08028dcb2e90a421ec77762466e93ecb2e77eb327c4a175bff3cf",
+      "image": {
+        "ref": "cantilune/pack-finance@sha256:d1d97f1891b08028dcb2e90a421ec77762466e93ecb2e77eb327c4a175bff3cf",
+        "baseImage": "env-core",
+        "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
+      },
+      "patchPath": "packages/experimental/pack-finance/cordis.patch.yml",
+      "cordisPatch": "./cordis.patch.yml",
+      "suiteExport": "@moonweaveai/dsh-experimental-pack-finance/suite",
+      "skills": [
+        "company-teardown-filings",
+        "earnings-brief",
+        "factor-research-leakage",
+        "portfolio-risk-report"
+      ],
+      "permissions": {
+        "routine": [
+          "read",
+          "write-domain"
+        ],
+        "sensitive": [],
+        "never": [
+          "trade",
+          "payment",
+          "transfer"
+        ],
+        "network": [
+          "data.sec.gov",
+          "api.stlouisfed.org"
+        ],
+        "filesystem": [
+          "workspace",
+          "/cache"
+        ],
+        "capabilityTags": [
+          "runs-in-environment",
+          "effect:read"
+        ]
+      },
+      "evaluatorResults": {
+        "suiteId": "pack-finance",
+        "suiteVersion": "1",
+        "mode": "keyless-deterministic",
+        "verdict": "pass",
+        "passed": true,
+        "passRate": 1,
+        "taskCount": 8,
+        "passedTasks": 8,
+        "costPerTaskUsd": 0.15,
+        "thresholds": {
+          "minPassRate": 0.85,
+          "maxCostUsd": 2
+        }
+      }
+    },
+    {
+      "id": "pack:@moonweaveai/dsh-experimental-pack-hardware@0.2.1-rc.2",
+      "name": "pack-hardware",
+      "kind": "pack",
+      "packageName": "@moonweaveai/dsh-experimental-pack-hardware",
+      "publisher": "@moonweaveai",
+      "version": "0.2.1-rc.2",
+      "description": "Hardware domain pack (circuits, EDA, embedded): waveform VCD/SPICE/FST parser and MCP server, KiCad ERC/DRC and Gerber/BOM validators, datasheet spec and C register header extractor, virtual-vs-physical flash safety classifier, skills, templates, and evaluation suite",
+      "digest": "sha256:b84eb777400226f7f7c96fa31abffcaaad024e888a592fdd15a98259cc65fb1f",
+      "image": {
+        "ref": "cantilune/pack-hardware@sha256:b84eb777400226f7f7c96fa31abffcaaad024e888a592fdd15a98259cc65fb1f",
+        "baseImage": "env-core",
+        "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
+      },
+      "patchPath": "packages/experimental/pack-hardware/cordis.patch.yml",
+      "cordisPatch": "./cordis.patch.yml",
+      "suiteExport": "@moonweaveai/dsh-experimental-pack-hardware/suite",
+      "skills": [
+        "datasheet-extract",
+        "embedded-sim-and-flash",
+        "kicad-review",
+        "waveform-triage"
+      ],
+      "permissions": {
+        "routine": [
+          "read",
+          "write-domain"
+        ],
+        "sensitive": [
+          "hardware-flash"
+        ],
+        "never": [],
+        "network": [],
+        "filesystem": [
+          "workspace",
+          "/cache"
+        ],
+        "capabilityTags": [
+          "runs-in-environment",
+          "effect:write"
+        ]
+      },
+      "evaluatorResults": {
+        "suiteId": "pack-hardware",
+        "suiteVersion": "1",
+        "mode": "keyless-deterministic",
+        "verdict": "pass",
+        "passed": true,
+        "passRate": 1,
+        "taskCount": 5,
+        "passedTasks": 5,
+        "costPerTaskUsd": 0.1,
+        "thresholds": {
+          "minPassRate": 1,
+          "maxCostUsd": 2
+        }
+      }
+    },
+    {
+      "id": "pack:@moonweaveai/dsh-experimental-pack-life@0.2.1-rc.2",
+      "name": "pack-life",
+      "kind": "pack",
+      "packageName": "@moonweaveai/dsh-experimental-pack-life",
+      "publisher": "@moonweaveai",
+      "version": "0.2.1-rc.2",
+      "description": "Daily-life pack: a Bills and Subscriptions ledger with statement and receipt parsers and heartbeat checks, commerce staging that stops at the cart, and a checkout handoff the owner completes",
+      "digest": "sha256:4e6dc451c048e44e6ff82f2ec11db9daac92f7c981002be78ff631bdabf11e41",
+      "image": {
+        "ref": "cantilune/pack-life@sha256:4e6dc451c048e44e6ff82f2ec11db9daac92f7c981002be78ff631bdabf11e41",
+        "baseImage": "env-gui",
+        "baseImageDigest": "sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc"
+      },
+      "patchPath": "packages/experimental/pack-life/cordis.patch.yml",
+      "cordisPatch": "./cordis.patch.yml",
+      "suiteExport": "@moonweaveai/dsh-experimental-pack-life/suite",
+      "skills": [
+        "commerce-staging"
+      ],
+      "permissions": {
+        "routine": [
+          "read",
+          "write-domain",
+          "commerce-stage"
+        ],
+        "sensitive": [
+          "commerce-stage",
+          "external-send",
+          "calendar-accept"
+        ],
+        "never": [
+          "trade",
+          "payment",
+          "transfer",
+          "purchase-confirm"
+        ],
+        "network": [],
+        "filesystem": [
+          "workspace",
+          "/cache"
+        ],
+        "capabilityTags": [
+          "runs-in-environment",
+          "effect:write"
+        ]
+      },
+      "evaluatorResults": {
+        "suiteId": "pack-life",
+        "suiteVersion": "2",
+        "mode": "keyless-deterministic",
+        "verdict": "pass",
+        "passed": true,
+        "passRate": 1,
+        "taskCount": 25,
+        "passedTasks": 25,
+        "costPerTaskUsd": 0.05,
+        "thresholds": {
+          "minPassRate": 0.9,
+          "maxCostUsd": 2
+        }
+      }
+    },
+    {
+      "id": "pack:@moonweaveai/dsh-experimental-pack-science@0.2.1-rc.2",
+      "name": "pack-science",
+      "kind": "pack",
+      "packageName": "@moonweaveai/dsh-experimental-pack-science",
+      "publisher": "@moonweaveai",
+      "version": "0.2.1-rc.2",
+      "description": "Science pack: pixi scientific stack over /cache, read-only connectors MCP server with SHA-256 evidence descriptors, Lean 4 and Z3 verifiers, skills, role and duty templates, and evaluation suite",
+      "digest": "sha256:71bafdd2464e9f5178041c9e9641fdbd14c95c31868d5c146eb328549160f8c0",
+      "image": {
+        "ref": "cantilune/pack-science@sha256:71bafdd2464e9f5178041c9e9641fdbd14c95c31868d5c146eb328549160f8c0",
+        "baseImage": "env-core",
+        "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
+      },
+      "patchPath": "packages/experimental/pack-science/cordis.patch.yml",
+      "cordisPatch": "./cordis.patch.yml",
+      "suiteExport": "@moonweaveai/dsh-experimental-pack-science/suite",
+      "skills": [
+        "bioinformatics-sequence-structure",
+        "cheminformatics-rdkit",
+        "formal-proof-lean-z3",
+        "scientific-literature-extraction"
+      ],
+      "permissions": {
+        "routine": [
+          "read",
+          "write-domain"
+        ],
+        "sensitive": [],
+        "never": [
+          "lab-instrument-control"
+        ],
+        "network": [
+          "eutils.ncbi.nlm.nih.gov",
+          "rest.uniprot.org",
+          "data.rcsb.org",
+          "alphafold.ebi.ac.uk",
+          "www.ebi.ac.uk",
+          "reactome.org",
+          "clinicaltrials.gov"
+        ],
+        "filesystem": [
+          "workspace",
+          "/cache"
+        ],
+        "capabilityTags": [
+          "runs-in-environment",
+          "effect:read"
+        ]
+      },
+      "evaluatorResults": {
+        "suiteId": "pack-science",
+        "suiteVersion": "1",
+        "mode": "keyless-deterministic",
+        "verdict": "pass",
+        "passed": true,
+        "passRate": 1,
+        "taskCount": 8,
+        "passedTasks": 8,
+        "costPerTaskUsd": 0.15,
+        "thresholds": {
+          "minPassRate": 0.85,
+          "maxCostUsd": 2
+        }
+      }
+    },
+    {
+      "id": "pack:@moonweaveai/dsh-experimental-pack-systems@0.2.1-rc.2",
+      "name": "pack-systems",
+      "kind": "pack",
+      "packageName": "@moonweaveai/dsh-experimental-pack-systems",
+      "publisher": "@moonweaveai",
+      "version": "0.2.1-rc.2",
+      "description": "Systems pack (software and distributed systems): IaC plan reviewer, OpenTelemetry trace incident analyzer, deploy/publish safety classifier, bundled engineering skills, role and duty templates, and evaluation suite",
+      "digest": "sha256:40f55adbe9032eeb31eed4bf41a0711bdbb6339b15fe10d8bdeba21b57c85608",
+      "image": {
+        "ref": "cantilune/pack-systems@sha256:40f55adbe9032eeb31eed4bf41a0711bdbb6339b15fe10d8bdeba21b57c85608",
+        "baseImage": "env-core",
+        "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
+      },
+      "patchPath": "packages/experimental/pack-systems/cordis.patch.yml",
+      "cordisPatch": "./cordis.patch.yml",
+      "suiteExport": "@moonweaveai/dsh-experimental-pack-systems/suite",
+      "skills": [
+        "architecture-design-doc",
+        "iac-plan-review",
+        "kind-cluster-bringup",
+        "trace-incident-analysis"
+      ],
+      "permissions": {
+        "routine": [
+          "read",
+          "write-domain"
+        ],
+        "sensitive": [
+          "deploy",
+          "publish"
+        ],
+        "never": [],
+        "network": [],
+        "filesystem": [
+          "workspace",
+          "/cache"
+        ],
+        "capabilityTags": [
+          "runs-in-environment",
+          "effect:write"
+        ]
+      },
+      "evaluatorResults": {
+        "suiteId": "pack-systems",
+        "suiteVersion": "1",
+        "mode": "keyless-deterministic",
+        "verdict": "pass",
+        "passed": true,
+        "passRate": 1,
+        "taskCount": 6,
+        "passedTasks": 6,
+        "costPerTaskUsd": 0.1,
+        "thresholds": {
+          "minPassRate": 1,
+          "maxCostUsd": 2
+        }
+      }
+    }
+  ],
+  "images": [
+    {
+      "id": "environment-image:env-core@0.1.0",
+      "name": "env-core",
+      "kind": "image",
+      "publisher": "@moonweaveai",
+      "version": "0.1.0",
+      "description": "Core headless agent environment image with bash, git, Node, uv, CPython 3.12, pixi, scholar MCP server, and egress relay",
+      "ref": "cantilune/env-core@sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b",
+      "digest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b",
+      "recipeDigest": "9dc92afe70873024b343bb4fa170a176affd4a7312b0874f804701aa11939cb9",
+      "buildStatus": "built",
+      "platforms": [
+        "linux/arm64"
+      ],
+      "lazyServices": [],
+      "permissions": {
+        "routine": [
+          "read",
+          "write-domain"
+        ],
+        "sensitive": [],
+        "never": [],
+        "network": [],
+        "filesystem": [
+          "/cache",
+          "/workspace"
+        ],
+        "capabilityTags": [
+          "runs-in-environment"
+        ]
+      }
+    },
+    {
+      "id": "environment-image:env-gui@0.1.0",
+      "name": "env-gui",
+      "kind": "image",
+      "publisher": "@moonweaveai",
+      "version": "0.1.0",
+      "description": "GUI agent environment image layering Chromium, Xvfb, x11vnc, XFCE, AT-SPI, LibreOffice, Pandoc, Graphviz, and PlantUML over env-core",
+      "ref": "cantilune/env-gui@sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc",
+      "digest": "sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc",
+      "recipeDigest": "b47d62945fcc3f210f71d5421e4ec6753fd2fb6fd6bff2390b29268a9a36a83c",
+      "buildStatus": "built",
+      "platforms": [
+        "linux/arm64"
+      ],
+      "lazyServices": [
+        "display",
+        "vnc",
+        "browser"
+      ],
+      "permissions": {
+        "routine": [
+          "read",
+          "write-domain"
+        ],
+        "sensitive": [],
+        "never": [],
+        "network": [],
+        "filesystem": [
+          "/cache",
+          "/workspace"
+        ],
+        "capabilityTags": [
+          "runs-in-environment"
+        ]
+      }
+    },
+    {
+      "id": "environment-image:env-gpu@0.1.0",
+      "name": "env-gpu",
+      "kind": "image",
+      "publisher": "@moonweaveai",
+      "version": "0.1.0",
+      "description": "GPU-enabled agent environment image layering NVIDIA CUDA runtime libraries over env-core",
+      "ref": "cantilune/env-gpu@sha256:d950439eec425a2ea324b377fdf6988fe0f0764798ade46c517b03c6ed80509b",
+      "digest": "sha256:d950439eec425a2ea324b377fdf6988fe0f0764798ade46c517b03c6ed80509b",
+      "recipeDigest": "d950439eec425a2ea324b377fdf6988fe0f0764798ade46c517b03c6ed80509b",
+      "buildStatus": "recipe-pinned",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "lazyServices": [],
+      "permissions": {
+        "routine": [
+          "read",
+          "write-domain"
+        ],
+        "sensitive": [],
+        "never": [],
+        "network": [],
+        "filesystem": [
+          "/cache",
+          "/workspace"
+        ],
+        "capabilityTags": [
+          "runs-in-environment"
+        ]
+      }
+    },
+    {
+      "id": "environment-image:env-docparse-grobid@0.1.0",
+      "name": "env-docparse-grobid",
+      "kind": "image",
+      "publisher": "@moonweaveai",
+      "version": "0.1.0",
+      "description": "Document-parsing environment image layering offline GROBID CRF models and the docparse MCP server over env-gui",
+      "ref": "cantilune/env-docparse-grobid@sha256:daa9ca6cd5e7fda936805138175695102ca0589461bae04ce6d5625a88a06d86",
+      "digest": "sha256:daa9ca6cd5e7fda936805138175695102ca0589461bae04ce6d5625a88a06d86",
+      "recipeDigest": "cd990fd21ebcedc2cbdef59da1e75679fe6d6b6960f8d9d1a67d963717cddbbe",
+      "buildStatus": "built",
+      "platforms": [
+        "linux/arm64"
+      ],
+      "lazyServices": [
+        "display",
+        "vnc",
+        "browser"
+      ],
+      "permissions": {
+        "routine": [
+          "read",
+          "write-domain"
+        ],
+        "sensitive": [],
+        "never": [],
+        "network": [],
+        "filesystem": [
+          "/cache",
+          "/workspace"
+        ],
+        "capabilityTags": [
+          "runs-in-environment"
+        ]
+      }
+    },
+    {
+      "id": "environment-image:env-docparse-docling@0.1.0",
+      "name": "env-docparse-docling",
+      "kind": "image",
+      "publisher": "@moonweaveai",
+      "version": "0.1.0",
+      "description": "Document-parsing environment image layering offline Docling models and the docparse MCP server over env-gui",
+      "ref": "cantilune/env-docparse-docling@sha256:aae9b68bb6baa6437d372d6672232854bc5ae3262e6df470f64f7c4532583353",
+      "digest": "sha256:aae9b68bb6baa6437d372d6672232854bc5ae3262e6df470f64f7c4532583353",
+      "recipeDigest": "aae9b68bb6baa6437d372d6672232854bc5ae3262e6df470f64f7c4532583353",
+      "buildStatus": "recipe-pinned",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "lazyServices": [
+        "display",
+        "vnc",
+        "browser"
+      ],
+      "permissions": {
+        "routine": [
+          "read",
+          "write-domain"
+        ],
+        "sensitive": [],
+        "never": [],
+        "network": [],
+        "filesystem": [
+          "/cache",
+          "/workspace"
+        ],
+        "capabilityTags": [
+          "runs-in-environment"
+        ]
+      }
+    },
+    {
+      "id": "environment-image:env-docparse-mineru@0.1.0",
+      "name": "env-docparse-mineru",
+      "kind": "image",
+      "publisher": "@moonweaveai",
+      "version": "0.1.0",
+      "description": "Document-parsing environment image layering offline MinerU PDF extraction models and the docparse MCP server over env-gui",
+      "ref": "cantilune/env-docparse-mineru@sha256:b200120a5f30cd5890817f6004e9d689971a935ff1854ee69db60dbf8177e45b",
+      "digest": "sha256:b200120a5f30cd5890817f6004e9d689971a935ff1854ee69db60dbf8177e45b",
+      "recipeDigest": "b200120a5f30cd5890817f6004e9d689971a935ff1854ee69db60dbf8177e45b",
+      "buildStatus": "recipe-pinned",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "lazyServices": [
+        "display",
+        "vnc",
+        "browser"
+      ],
+      "permissions": {
+        "routine": [
+          "read",
+          "write-domain"
+        ],
+        "sensitive": [],
+        "never": [],
+        "network": [],
+        "filesystem": [
+          "/cache",
+          "/workspace"
+        ],
+        "capabilityTags": [
+          "runs-in-environment"
+        ]
+      }
+    },
+    {
+      "id": "environment-image:env-docparse-olmocr@0.1.0",
+      "name": "env-docparse-olmocr",
+      "kind": "image",
+      "publisher": "@moonweaveai",
+      "version": "0.1.0",
+      "description": "GPU document-parsing environment image layering offline olmOCR models and the docparse MCP server over env-gpu",
+      "ref": "cantilune/env-docparse-olmocr@sha256:f3a4ff2606fc09c9068a08595ee9b947002b9f6785335dfe8b95fa5d661c0507",
+      "digest": "sha256:f3a4ff2606fc09c9068a08595ee9b947002b9f6785335dfe8b95fa5d661c0507",
+      "recipeDigest": "f3a4ff2606fc09c9068a08595ee9b947002b9f6785335dfe8b95fa5d661c0507",
+      "buildStatus": "recipe-pinned",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "lazyServices": [],
+      "permissions": {
+        "routine": [
+          "read",
+          "write-domain"
+        ],
+        "sensitive": [],
+        "never": [],
+        "network": [],
+        "filesystem": [
+          "/cache",
+          "/workspace"
+        ],
+        "capabilityTags": [
+          "runs-in-environment"
+        ]
+      }
+    }
+  ]
+}

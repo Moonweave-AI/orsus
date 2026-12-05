@@ -187,6 +187,8 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@moonweaveai/dsh-experimental-bench': ['data'],
   // The ComfyUI provider loads its workflow templates from the package directory at run time.
   '@moonweaveai/dsh-experimental-media-comfyui': ['templates/*.json'],
+  // The Stage 2 market catalog JSON is loaded synchronously from the package directory at run time.
+  '@moonweaveai/dsh-experimental-plugin-market-bundle': ['market/*.json'],
   '@moonweaveai/dsh-webhook-github': ['examples/github-review/cordis.yml', 'examples/github-review/github-ready-review-rule.mjs'],
   // Owned Worker bundles import this public bootstrap before their business entry.
   '@moonweaveai/dsh-app-boot': ['lib/worker/profile-resolution-bootstrap.js'],
