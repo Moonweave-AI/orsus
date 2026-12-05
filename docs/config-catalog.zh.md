@@ -1798,6 +1798,49 @@ export interface CotTranslationPreferences {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-cot-translation -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-environment-view -->
+<a id="moonweaveaidsh-experimental-client-ui-environment-view"></a>
+
+## `@moonweaveai/dsh-experimental-client-ui-environment-view`
+
+- `inject`: `typert` · `environments` · `environmentBindings`
+- `source`: [`packages/experimental/client-ui-environment-view/src/config.ts:6`](../packages/experimental/client-ui-environment-view/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration of the environment view. */
+export interface Config {
+  /** Minutes after which a takeover returns control by itself; a human who walked away must not stall the Agent forever. */
+  maxTakeoverMinutes: number
+  /** Milliseconds a takeover summarizer may take before the return proceeds without its text. */
+  summaryTimeoutMs: number
+  /** Tool names that keep running during a takeover (for example a tool that lets the Agent ask the human a question). */
+  exemptTools: string[]
+  /** Maximum simultaneously attached view streams on this Host. */
+  maxViewers: number
+  /** JPEG quality of browser screencast frames, 1 to 100. */
+  screencastQuality: number
+  /** Largest screencast frame width in pixels. */
+  screencastMaxWidth: number
+  /** Largest screencast frame height in pixels. */
+  screencastMaxHeight: number
+  /** Milliseconds the browser may take to answer one request of the screencast. */
+  cdpTimeoutMs: number
+  /** Largest message accepted from the browser, in bytes. */
+  cdpMaxMessageBytes: number
+  /** VNC server port on the environment's loopback; it must match `vncPort` of `experimental-computer-use-env`. */
+  vncPort: number
+  /** Executable inside the environment that runs the relay source (`node`). */
+  relayCommand: string
+  /** Milliseconds a relay process may take to exit after termination before it is abandoned. */
+  stopGraceMs: number
+  /** Largest text input accepted from the Client, in UTF-16 code units. */
+  maxInputTextChars: number
+  /** Largest VNC chunk accepted from the Client, in bytes before base64. */
+  maxVncChunkBytes: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-environment-view -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-goals-dashboards -->
 <a id="moonweaveaidsh-experimental-client-ui-goals-dashboards"></a>
 

@@ -254,6 +254,9 @@ flowchart LR
   pkg_environment_ssh["environment-ssh"]
   svc_environmentBindings["ctx.environmentBindings<br/>Agent environment binding"]
   pkg_experimental_tool_environment["experimental-tool-environment"]
+  pkg_client_ui_environment_view["client-ui-environment-view"]
+  svc_environmentView["ctx.environmentView<br/>Environment view and takeover stream"]
+  svc_environmentTakeover["ctx.environmentTakeover<br/>Human takeover of an Agent environment"]
   pkg_environment_images["environment-images"]
   svc_environmentImages["ctx.environmentImages<br/>Environment image catalog"]
   pkg_capability_catalog["capability-catalog"]
@@ -477,6 +480,8 @@ flowchart LR
   pkg_client_file_upload --> svc_fileUploads
   pkg_client_modules --> svc_clientModules
   pkg_client_product_analytics --> svc_productAnalytics
+  pkg_client_ui_environment_view --> svc_environmentTakeover
+  pkg_client_ui_environment_view --> svc_environmentView
   pkg_client_ui_plugin_manager --> svc_pluginRegistryProbe
   pkg_command_feedback --> svc_sessionFeedback
   pkg_commands --> svc_commands
@@ -975,6 +980,8 @@ flowchart LR
 | `ctx.remoteHelper` | `core` | [`remote-helper`](../packages/ssh/remote-helper) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | 拥有辅助程序线路协议、模式校验、TLS-PSK 流认证、产物校验、租期到期、`HelperTransport` seam 及具名连接注册表。 |
 | `ctx.environments` | `seam` | `environment` | `environment-apple-container`, `environment-docker`, `environment-ssh` | - | - | 管理环境记录、租约、容量队列与内置的同一世界 host Provider；environment-apple-container、environment-docker 与 environment-ssh 等隔离及远程 Provider 通过 ctx.environments 注册。 |
 | `ctx.environmentBindings` | `core` | `environment` | - | [`experimental-tool-environment`](../packages/experimental/tool-environment) | - | 管理 Agent 与常驻成员到环境的绑定、environment/bound 与 environment/changed 会话事件、通过 resident/charter-attach 认领的常驻章程环境段，以及在 Agent 两次租约之间运行的维护步骤（恢复、GPU 与镜像变更）。 |
+| `ctx.environmentView` | `core` | `client-ui-environment-view` | - | - | - | 管理把隔离环境的浏览器屏幕截图或 VNC 字节送到“环境”标签页、并把人的输入送回的 Remote 流，以及其查看者上限和中继的生命周期。 |
+| `ctx.environmentTakeover` | `core` | `client-ui-environment-view` | - | - | - | 管理每个会话的接管状态、接管期间挂起 Agent 调用的工具闸门、最长时长、摘要器接缝，以及记录在日志中的 environment/takeover 会话事件。 |
 | `ctx.environmentImages` | `core` | `environment-images` | - | - | - | 管理按摘要固定的镜像目录、SBOM 清单与共享缓存方案，供环境 Provider 解析 env-core、env-gui 与 env-gpu。 |
 | `ctx.capabilities` | `core` | `capability-catalog` | - | - | - | 管理插件市场条目、白名单内的 MCP 注册表服务器、技能、环境镜像与领域包的排序索引，逐来源报告并共享定时刷新；capability_find 与 capability_request 读取它。 |
 | `ctx.capabilityInstalls` | `core` | `capability-catalog` | - | - | - | 管理每种能力类型的安装器，以及把一个获批目录条目安装进请求方智能体并记录 capability/installed；capability_request 调用它。 |

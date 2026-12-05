@@ -4471,6 +4471,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-sidebar-right AssistantConversation',
       'client-ui-sidebar-terminal LazyTerminalBody',
       'client-ui-subagent SidebarChatTab',
+      'experimental-client-ui-environment-view EnvironmentTab',
       'experimental-client-ui-session-workbench ReviewTab',
       'experimental-client-ui-session-workbench WorkspaceFilesTab',
       'experimental-client-ui-session-workbench SideChatTab',

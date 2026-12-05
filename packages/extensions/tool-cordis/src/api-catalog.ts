@@ -2893,6 +2893,87 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'environmentTakeover',
+    summary: 'Tracks takeovers per Session.',
+    description: 'Tracks takeovers per Session. A takeover starts only on a Session bound to an isolated environment, pauses the Agent\'s new tool calls, and ends by an explicit return, by the configured maximum duration, or when the binding or the Agent goes away. Each start and return is a logged `environment/takeover` Session event.',
+    methods: [
+      {
+        signature: 'current(sessionId: SessionId): TakeoverRecord | undefined',
+        description: 'Read the takeover of one Session.',
+        parameters: [{ name: 'sessionId', description: 'Session to look up.' }],
+        returns: 'the takeover in progress, or `undefined` when the Agent has control.',
+      },
+      {
+        signature: 'list(): readonly TakeoverRecord[]',
+        description: 'List every takeover in progress, so a scheduler can treat the owner of a taken-over environment as busy.',
+        parameters: [],
+        returns: 'the records, oldest first.',
+      },
+      {
+        signature: 'registerSummarizer(summarizer: TakeoverSummarizer): () => void',
+        description: 'Add a summary producer that runs when control returns; the texts of all producers are joined in registration order.',
+        parameters: [{ name: 'summarizer', description: 'the producer.' }],
+        returns: 'a disposer that removes the producer.',
+      },
+      {
+        signature: 'start(agent: Agent, surface: ViewSurface): TakeoverRecord',
+        description: 'Give the environment of an Agent to a human. The Agent\'s later tool calls wait until control returns.',
+        parameters: [{ name: 'agent', description: 'the Agent whose Session is bound to the environment.' }, { name: 'surface', description: 'what the human takes over.' }],
+        returns: 'the new takeover.',
+        throws: ['EnvironmentViewError `VIEW_NOT_BOUND` or `VIEW_UNSUPPORTED` when the Agent has no isolated environment, `VIEW_TAKEOVER_ACTIVE` when a takeover is already in progress, and `VIEW_CLOSED` while the plugin stops.'],
+      },
+      {
+        signature: 'returnControl(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord>',
+        description: 'Hand control back to the Agent: run the summarizers, log the return, and release the paused tool calls. Concurrent calls for one Session share the first return.',
+        parameters: [{ name: 'sessionId', description: 'Session whose takeover ends.' }, { name: 'reason', description: 'why control returns.' }],
+        returns: 'the ended takeover.',
+        throws: ['EnvironmentViewError `VIEW_NO_TAKEOVER` when no takeover is in progress.'],
+      },
+      {
+        signature: 'async waitForReturn(sessionId: SessionId, signal: AbortSignal): Promise<void>',
+        description: 'Wait while a human controls the Session\'s environment. Used by the tool gate; callable by any Host code that must not act on the environment during a takeover.',
+        parameters: [{ name: 'sessionId', description: 'Session to wait on.' }, { name: 'signal', description: 'stops this caller waiting.' }],
+        returns: 'resolution once no takeover is in progress for the Session.',
+      },
+    ],
+  },
+  {
+    key: 'environmentView',
+    summary: 'Typed Remote control of the environment view; it also owns the EnvironmentTakeover service.',
+    description: 'Typed Remote control of the environment view; it also owns the EnvironmentTakeover service.',
+    methods: [
+      {
+        signature: 'readonly takeover: EnvironmentTakeover',
+        description: 'Takeover state of every Session served by this Host.',
+        parameters: [],
+      },
+      {
+        signature: '@Remote status(agent: Agent, signal: AbortSignal): EnvironmentViewStatus',
+        description: 'Read what the Environment tab shows: the bound environment and any takeover.',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'signal', description: 'cancels the read.' }],
+        returns: 'the environment facts and the takeover in progress; `environment` is `null` in the Host world.',
+      },
+      {
+        signature: '@Remote startTakeover(agent: Agent, surface: ViewSurface, signal: AbortSignal): TakeoverView',
+        description: 'Give the Session\'s environment to the human; the Agent\'s later tool calls wait until control returns.',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'surface', description: 'the surface the human takes over.' }, { name: 'signal', description: 'cancels the call before it changes anything.' }],
+        returns: 'the takeover that started.',
+      },
+      {
+        signature: '@Remote async returnTakeover(agent: Agent, signal: AbortSignal): Promise<void>',
+        description: 'Hand control back to the Agent.',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'signal', description: 'cancels this caller\'s wait; the return itself still completes.' }],
+        returns: 'resolution once the return is logged and the Agent\'s paused tool calls are released.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) attach(agent: Agent, surface: ViewSurface, signal: AbortSignal): RemoteStream<ViewFrame, ViewInput>',
+        description: 'Attach one surface of the Session\'s environment to a stream: screen frames and takeover changes flow down, and the human\'s input flows up. The Host applies browser input only while the human has taken the browser over.',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'surface', description: 'the surface to show.' }, { name: 'signal', description: 'physical Remote stream cancellation; the environment keeps running.' }],
+        returns: 'the ready frame, then screen and takeover frames until the stream ends.',
+      },
+    ],
+  },
+  {
     key: 'evidence',
     summary: 'The `ctx.evidence` claim ledger.',
     description: 'The `ctx.evidence` claim ledger.',
@@ -12761,6 +12842,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'request', description: 'restore being asked about.' }, { name: 'next', description: 'delegates to the next answerer.' }],
   },
   {
+    name: 'environment/takeover',
+    mode: 'emit',
+    signature: '\'environment/takeover\'(sessionId: SessionId, data: EnvironmentTakeoverData): void',
+    summary: 'A Session committed `environment/takeover` to its durable log.',
+    description: 'A Session committed `environment/takeover` to its durable log.',
+    parameters: [{ name: 'sessionId', description: 'the Session whose environment changed hands.' }, { name: 'data', description: 'the logged takeover record.' }],
+  },
+  {
     name: 'feedback/committed',
     mode: 'parallel',
     signature: '\'feedback/committed\'(inspection: SessionInspection): void',
@@ -15979,6 +16068,30 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EnvironmentSuspendOptions',
     declaration: 'export interface EnvironmentSuspendOptions {\n    readonly hold?: EnvironmentHold | undefined;\n    readonly force?: boolean | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentTakeover',
+    declaration: 'export class EnvironmentTakeover extends Service {\n    static inject;\n    constructor(ctx: Context, private readonly config: Config, private readonly clock: Clock);\n    current(sessionId: SessionId): TakeoverRecord | undefined;\n    list(): readonly TakeoverRecord[];\n    registerSummarizer(summarizer: TakeoverSummarizer): () => void;\n    start(agent: Agent, surface: ViewSurface): TakeoverRecord;\n    returnControl(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord>;\n    async waitForReturn(sessionId: SessionId, signal: AbortSignal): Promise<void>;\n}',
+  },
+  {
+    name: 'EnvironmentTakeoverData',
+    declaration: 'export type EnvironmentTakeoverData = EnvironmentTakeoverStartedData | EnvironmentTakeoverReturnedData;',
+  },
+  {
+    name: 'EnvironmentTakeoverReturnedData',
+    declaration: 'export interface EnvironmentTakeoverReturnedData {\n    readonly phase: \'returned\';\n    readonly takeoverId: TakeoverId;\n    readonly surface: ViewSurface;\n    readonly environmentId: EnvironmentId;\n    readonly reason: EnvironmentTakeoverReturnReason;\n    readonly durationMs: number;\n    readonly summary?: string;\n}',
+  },
+  {
+    name: 'EnvironmentTakeoverReturnReason',
+    declaration: 'export type EnvironmentTakeoverReturnReason = \'human\' | \'timeout\' | \'released\';',
+  },
+  {
+    name: 'EnvironmentTakeoverStartedData',
+    declaration: 'export interface EnvironmentTakeoverStartedData {\n    readonly phase: \'started\';\n    readonly takeoverId: TakeoverId;\n    readonly surface: ViewSurface;\n    readonly environmentId: EnvironmentId;\n}',
+  },
+  {
+    name: 'EnvironmentViewStatus',
+    declaration: 'export interface EnvironmentViewStatus {\n    readonly environment: ViewEnvironment | null;\n    readonly takeover: TakeoverView | null;\n}',
   },
   {
     name: 'EnvironmentVolumeScope',
@@ -21565,6 +21678,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type TaintState = {\n    readonly level: \'verified\';\n    readonly cause: null;\n} | {\n    readonly level: \'internal\' | \'untrusted\';\n    readonly cause: TaintCause;\n};',
   },
   {
+    name: 'TakeoverId',
+    declaration: 'export type TakeoverId = Branded<\'TakeoverId\'>;',
+  },
+  {
+    name: 'TakeoverRecord',
+    declaration: 'export interface TakeoverRecord {\n    readonly id: TakeoverId;\n    readonly sessionId: SessionId;\n    readonly environmentId: EnvironmentId;\n    readonly surface: ViewSurface;\n    readonly startedAt: number;\n}',
+  },
+  {
+    name: 'TakeoverSummarizer',
+    declaration: 'export type TakeoverSummarizer = (takeover: TakeoverRecord, signal: AbortSignal) => string | undefined | Promise<string | undefined>;',
+  },
+  {
+    name: 'TakeoverView',
+    declaration: 'export interface TakeoverView {\n    readonly id: TakeoverId;\n    readonly surface: ViewSurface;\n    readonly startedAt: number;\n}',
+  },
+  {
     name: 'TaskAcceptanceBaseline',
     declaration: 'export type TaskAcceptanceBaseline = readonly {\n    readonly pageId: string;\n    readonly revisionId: string;\n}[];',
   },
@@ -22581,8 +22710,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface VerifyResult {\n    readonly claimId: ClaimId;\n    readonly verifier: string;\n    readonly status: VerdictStatus;\n    readonly confidence: number;\n    readonly findings: readonly Finding[];\n}',
   },
   {
+    name: 'ViewClosedReason',
+    declaration: 'export type ViewClosedReason = \'unbound\' | \'unavailable\' | \'ended\' | \'failed\';',
+  },
+  {
     name: 'ViewConfig',
     declaration: 'export type ViewConfig = {\n    [key: string]: ViewJson;\n};',
+  },
+  {
+    name: 'ViewEnvironment',
+    declaration: 'export interface ViewEnvironment {\n    readonly provider: string;\n    readonly os: string;\n    readonly surfaces: readonly ViewSurface[];\n}',
+  },
+  {
+    name: 'ViewFrame',
+    declaration: 'export type ViewFrame = {\n    readonly type: \'ready\';\n    readonly surface: ViewSurface;\n    readonly takeover: TakeoverView | null;\n} | {\n    readonly type: \'takeover\';\n    readonly takeover: TakeoverView | null;\n} | {\n    readonly type: \'waiting\';\n} | {\n    readonly type: \'frame\';\n    readonly data: string;\n    readonly width: number;\n    readonly height: number;\n} | {\n    readonly type: \'vnc\';\n    readonly data: string;\n} | {\n    readonly type: \'refused\';\n} | {\n    readonly type: \'closed\';\n    readonly reason: ViewClosedReason;\n};',
+  },
+  {
+    name: 'ViewInput',
+    declaration: 'export type ViewInput = {\n    readonly type: \'pointer\';\n    readonly action: \'move\' | \'down\' | \'up\';\n    readonly x: number;\n    readonly y: number;\n    readonly button: ViewPointerButton;\n    readonly clicks: number;\n    readonly modifiers: number;\n} | {\n    readonly type: \'wheel\';\n    readonly x: number;\n    readonly y: number;\n    readonly deltaX: number;\n    readonly deltaY: number;\n    readonly modifiers: number;\n} | {\n    readonly type: \'key\';\n    readonly action: \'down\' | \'up\';\n    readonly key: string;\n    readonly code: string;\n    readonly text?: string;\n    readonly modifiers: number;\n} | {\n    readonly type: \'text\';\n    readonly text: string;\n} | {\n    readonly type: \'vnc\';\n    readonly data: string;\n};',
   },
   {
     name: 'ViewJson',
@@ -22591,6 +22736,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ViewKindSpec',
     declaration: 'export interface ViewKindSpec {\n    readonly validate: (config: ViewConfig | null) => string | null;\n    readonly propertyRefPaths?: readonly string[];\n    readonly literalRefs?: readonly string[];\n}',
+  },
+  {
+    name: 'ViewPointerButton',
+    declaration: 'export type ViewPointerButton = \'none\' | \'left\' | \'middle\' | \'right\';',
+  },
+  {
+    name: 'ViewSurface',
+    declaration: 'export type ViewSurface = (typeof VIEW_SURFACES)[number];',
   },
   {
     name: 'WatchdogEnforcementMethod',

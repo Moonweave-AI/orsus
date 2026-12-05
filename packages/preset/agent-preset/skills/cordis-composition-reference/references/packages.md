@@ -206,6 +206,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-client-ui-cot-translation` | yes | Optional machine translation of expanded reasoning, preserving original Session text |
 | `@moonweaveai/dsh-experimental-client-ui-customize` | no | Web Customize page: plugins, discovery, connectors, and skills over the workspace store |
 | `@moonweaveai/dsh-experimental-client-ui-docs` | no | Web Docs page: page content, comments, sharing, and trash over the workspace store |
+| `@moonweaveai/dsh-experimental-client-ui-environment-view` | yes | Environment tab of the right sidebar: live desktop and browser view of the Session's bound environment, with human takeover and return |
 | `@moonweaveai/dsh-experimental-client-ui-files` | no | Web Files page: editor groups, tabs, folder views, quick open, search, drafts, and a sidebar file tree over the workspace file entities |
 | `@moonweaveai/dsh-experimental-client-ui-goals-dashboards` | yes | Web Goals page and the shared work metrics service |
 | `@moonweaveai/dsh-experimental-client-ui-home-inbox` | yes | Web Home page and getting-started onboarding pill: what needs you, today's agenda, and away summary |
