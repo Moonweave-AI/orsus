@@ -56,22 +56,15 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-experimental-browser-use-env": "workspace:*",
-    "@moonweaveai/dsh-experimental-environment": "workspace:*",
     "@moonweaveai/dsh-mcp-client": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*"
+    "@moonweaveai/dsh-util-time": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/dsh-brand": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@moonweaveai/dsh-util-crypto": "workspace:*",
-    "@moonweaveai/dsh-util-time": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
-    "@novnc/novnc": "1.5.0",
     "ws": "^8.21.3",
     "zod": "^4.4.3"
   },
@@ -94,6 +87,9 @@
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-subprocess": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-util-time": "workspace:*",
+    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@novnc/novnc": "1.5.0",
     "@testing-library/react": "^16.3.3",
     "@types/ws": "^8.18.1",
     "lucide-react": "1.76.0",
