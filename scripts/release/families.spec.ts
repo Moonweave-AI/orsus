@@ -65,6 +65,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-browser-use-runtime',
       '@moonweaveai/dsh-experimental-browser-use-stagehand-native',
       '@moonweaveai/dsh-experimental-budget',
+      '@moonweaveai/dsh-experimental-capability-catalog',
       '@moonweaveai/dsh-experimental-channels',
       '@moonweaveai/dsh-experimental-claude-code-mods',
       '@moonweaveai/dsh-experimental-client-ui-agent-team',

@@ -1,0 +1,35 @@
+{
+  "servers": [
+    {
+      "server": {
+        "name": "io.github.acme/search",
+        "description": "Search the Acme knowledge base",
+        "version": "1.2.0",
+        "repository": { "url": "https://github.com/acme/search", "source": "github" },
+        "packages": [
+          {
+            "registryType": "npm",
+            "identifier": "@acme/search-mcp",
+            "version": "1.2.0",
+            "fileSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "transport": { "type": "stdio" },
+            "environmentVariables": [
+              { "name": "ACME_API_KEY", "isSecret": true },
+              { "name": "ACME_REGION", "isSecret": false }
+            ]
+          }
+        ],
+        "remotes": [{ "type": "streamable-http", "url": "https://mcp.acme.example/search" }]
+      },
+      "_meta": { "io.modelcontextprotocol.registry/official": { "status": "active", "isLatest": true } }
+    },
+    { "server": { "name": "io.github.other/noise", "version": 7, "packages": "not-a-list" } },
+    { "server": { "name": "io.github.acme/broken", "description": "No version field" } },
+    {
+      "server": { "name": "io.github.acme/old", "description": "Retired", "version": "0.1.0" },
+      "_meta": { "io.modelcontextprotocol.registry/official": { "status": "deprecated" } }
+    },
+    { "server": {} }
+  ],
+  "metadata": { "nextCursor": "c2", "count": 5 }
+}

@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/capability-catalog/README.md
+/:
+  en: 7f9f478f09abc666
+  zh: e09ebfebff7ecd44
+/moonweaveai-dsh-experimental-capability-catalog:
+  en: 5d58dd6a43dd8821
+  zh: a1a805f2d7e61a35
+/moonweaveai-dsh-experimental-capability-catalog/summary:
+  en: d0ea8d0777e910e1
+  zh: e2d18edd667ffa3f
+/moonweaveai-dsh-experimental-capability-catalog/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/moonweaveai-dsh-experimental-capability-catalog/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-capability-catalog/use-this-package/when-to-choose-it:
+  en: 7198fe5ba4a92ecf
+  zh: c73d4cdd693c7bd5
+/moonweaveai-dsh-experimental-capability-catalog/use-this-package/minimal-configuration:
+  en: b8c65b0f1b4700d8
+  zh: a6e94c2fcd8ce838
+/moonweaveai-dsh-experimental-capability-catalog/use-this-package/searching-and-reading:
+  en: 8affc8381fc53b3c
+  zh: 8b7e57e12ff72551
+/moonweaveai-dsh-experimental-capability-catalog/understand-the-implementation:
+  en: a49c6794bd98418e
+  zh: 37e4e171b42fb2c5
+/moonweaveai-dsh-experimental-capability-catalog/further-exploration:
+  en: 5ea69511591f03c0
+  zh: db64ee052435055b
+/moonweaveai-dsh-experimental-capability-catalog/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-capability-catalog/model-experience/capability-catalog:
+  en: 4506fa849913b0a0
+  zh: 5116024c1ec9200c
+/moonweaveai-dsh-experimental-capability-catalog/model-experience/capability-catalog/what-the-model-sees:
+  en: f5017421d9c346c1
+  zh: e9fc220815675bb8
+/moonweaveai-dsh-experimental-capability-catalog/model-experience/capability-catalog/token-effect:
+  en: b4de7a7d1902a50c
+  zh: 3fa76697592925ac
+/moonweaveai-dsh-experimental-capability-catalog/model-experience/capability-catalog/kv-cache-effect:
+  en: 0942a88e8d0f0546
+  zh: 3fceda1db76fbef7
+/moonweaveai-dsh-experimental-capability-catalog/known-limitations-and-deferred-work:
+  en: 7e21562aebeded91
+  zh: 26c992e4dff7b30b
+/moonweaveai-dsh-experimental-capability-catalog/known-limitations-and-deferred-work/dev-note:
+  en: 2c46b4489c756d94
+  zh: 3d235146b6f2d97f

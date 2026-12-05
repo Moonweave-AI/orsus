@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for capabilities.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/capabilities.md
+/capabilities:
+  en: 5e94dd4836be1b5b
+  zh: d1615f1b91e625e6
+/capabilities/entries:
+  en: c16138eadcf434b6
+  zh: b57856229cf2e0ae
+/capabilities/sources:
+  en: 75a0a97a6efc5073
+  zh: 392f01fc4f5615ec
+/capabilities/snapshot-and-reports:
+  en: acf57fffbe448b96
+  zh: f988954f949e58e3
+/capabilities/refresh:
+  en: 00de28692705d84c
+  zh: ed071911c0549088
+/capabilities/ranking:
+  en: 45242a8ccf5964e3
+  zh: e3d392e7fa38f74a
+/capabilities/errors:
+  en: f15f2dc8e0a42539
+  zh: 41d40dbd3e6a1ab2

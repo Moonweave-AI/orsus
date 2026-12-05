@@ -72,6 +72,7 @@ One page per subsystem of the Cantilune: what it is, the data structures it move
 | [workforce.md](workforce.md) | the resident lifecycle: nine states and one transition table, requisitions, owner approval through the inbox, approval guards, and drafting signals on `ctx.workforce` |
 | [watchdog.md](watchdog.md) | the restricted monitor control interface: `watchdog.*` methods, incidents, thread freezes and autonomy clamps |
 | [environments.md](environments.md) | persistent and ephemeral agent environments: `EnvironmentProvider`, `ctx.environments` lifecycle, reference-counted leases, snapshots, and host capacity limits |
+| [capabilities.md](capabilities.md) | the capability catalog: `CapabilityEntry` fields, source reports, refresh, ranking, and `CAPABILITY_*` errors on `ctx.capabilities` |
 | [render.md](render.md) | rendering in the Session's environment: `RenderRequest`, `RenderResult`, `RenderWorld` providers, and `RENDER_*` errors on `ctx.render` |
 | [channels.md](channels.md) | external chat channels: `ChannelAdapter`, `ctx.channels` principals, untrusted duty events, routine owner replies, approval-gated sends, and the Telegram, email, WeCom WeChat, QQ, Slack, and Discord adapters |
 | [media.md](media.md) | provider-backed image and speech generation: `ctx.media` operations, provider selection, call order, the `media_job` domain, tools and the gallery card |

@@ -1666,6 +1666,52 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'capabilities',
+    summary: 'Service mounted on `ctx.capabilities`.',
+    description: 'Service mounted on `ctx.capabilities`.',
+    methods: [
+      {
+        signature: 'registerSource(source: CapabilitySource): () => void',
+        description: 'Register a source and schedule a refresh that reads it.',
+        parameters: [{ name: 'source', description: 'source to add.' }],
+        returns: 'the disposer; it removes the source and its entries from the snapshot at once.',
+        throws: ['CapabilityError `CAPABILITY_SOURCE_DUPLICATE` when the name is registered, `CAPABILITY_CLOSED` after disposal.'],
+      },
+      {
+        signature: 'snapshot(): CapabilitySnapshot',
+        description: 'Read the current snapshot without waiting for a refresh.',
+        parameters: [],
+        returns: 'the last good index; a refresh that is running does not change it until it finishes.',
+      },
+      {
+        signature: 'refresh(): Promise<CapabilitySnapshot>',
+        description: 'Re-read every source. Calls made while a refresh runs share that run.',
+        parameters: [],
+        returns: 'the snapshot the run built. A failing source never rejects the run; see {@link SourceReport}.',
+        throws: ['CapabilityError `CAPABILITY_CLOSED` when the catalog is disposed before or during the run.'],
+      },
+      {
+        signature: 'find(query: CapabilityQuery): readonly RankedCapability[]',
+        description: 'Search the current snapshot.',
+        parameters: [{ name: 'query', description: 'text, kind, and limit.' }],
+        returns: 'matches ordered by descending score, then ascending id.',
+      },
+      {
+        signature: 'get(id: CapabilityEntryId): CapabilityEntry | undefined',
+        description: 'Read one entry.',
+        parameters: [{ name: 'id', description: 'entry id.' }],
+        returns: 'the entry, or `undefined`.',
+      },
+      {
+        signature: 'require(id: CapabilityEntryId): CapabilityEntry',
+        description: 'Read one entry that must exist.',
+        parameters: [{ name: 'id', description: 'entry id.' }],
+        returns: 'the entry.',
+        throws: ['CapabilityError `CAPABILITY_NOT_FOUND`.'],
+      },
+    ],
+  },
+  {
     key: 'channels',
     summary: 'The `ctx.channels` service.',
     description: 'The `ctx.channels` service.',
@@ -14203,6 +14249,38 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type CantiluneToolGroup = \'space\' | \'content\' | \'work\' | \'agency\';',
   },
   {
+    name: 'CapabilityEntry',
+    declaration: 'export interface CapabilityEntry {\n    readonly id: CapabilityEntryId;\n    readonly kind: CapabilityKind;\n    readonly name: string;\n    readonly description: string;\n    readonly publisher: string;\n    readonly version: string;\n    readonly digest: string | undefined;\n    readonly permissions: readonly string[];\n    readonly network: readonly string[];\n    readonly credentials: readonly string[];\n    readonly costNotes: string;\n    readonly evaluator?: CapabilityEvaluator;\n}',
+  },
+  {
+    name: 'CapabilityEntryId',
+    declaration: 'export type CapabilityEntryId = Branded<\'CapabilityEntryId\'>;',
+  },
+  {
+    name: 'CapabilityEvaluator',
+    declaration: 'export interface CapabilityEvaluator {\n    readonly suite: string;\n    readonly runId: string;\n    readonly packVersion: string;\n    readonly passed: boolean;\n    readonly passRate: number;\n    readonly failures: readonly string[];\n}',
+  },
+  {
+    name: 'CapabilityKind',
+    declaration: 'export type CapabilityKind = (typeof CAPABILITY_KINDS)[number];',
+  },
+  {
+    name: 'CapabilityQuery',
+    declaration: 'export interface CapabilityQuery {\n    readonly text?: string;\n    readonly kind?: CapabilityKind;\n    readonly limit?: number;\n}',
+  },
+  {
+    name: 'CapabilitySnapshot',
+    declaration: 'export interface CapabilitySnapshot {\n    readonly generation: number;\n    readonly builtAt: number;\n    readonly entries: readonly CapabilityEntry[];\n    readonly reports: readonly SourceReport[];\n}',
+  },
+  {
+    name: 'CapabilitySource',
+    declaration: 'export interface CapabilitySource {\n    readonly name: string;\n    read(signal: AbortSignal): Promise<SourceReading>;\n}',
+  },
+  {
+    name: 'CapabilitySourceFailureCode',
+    declaration: 'export type CapabilitySourceFailureCode = \'CAPABILITY_SOURCE_UNREACHABLE\' | \'CAPABILITY_SOURCE_TIMEOUT\' | \'CAPABILITY_SOURCE_INVALID\' | \'CAPABILITY_SOURCE_INCOMPLETE\' | \'CAPABILITY_SOURCE_FAILED\';',
+  },
+  {
     name: 'CaptureSnapshot',
     declaration: 'export interface CaptureSnapshot {\n    readonly runtime: \'disabled\' | \'ready\' | \'unavailable\';\n    readonly sources: readonly SourceHealth[];\n    readonly bundledNativeSha256?: string;\n    readonly epoch?: NativeMessageEpoch;\n    readonly qq?: QQHealth;\n}',
   },
@@ -17007,6 +17085,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface LocalAtInput {\n    readonly date: string;\n    readonly time: string;\n    readonly time_zone: string;\n}',
   },
   {
+    name: 'LocalizedMessage',
+    declaration: 'export interface LocalizedMessage {\n    readonly en: string;\n    readonly zh: string;\n}',
+  },
+  {
     name: 'LocalizedText',
     declaration: 'export type LocalizedText = string | {\n    readonly en: string;\n    readonly [locale: string]: string;\n};',
   },
@@ -18711,6 +18793,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface QuietHoursPatch {\n    enabled?: boolean;\n    from?: string;\n    to?: string;\n}',
   },
   {
+    name: 'RankedCapability',
+    declaration: 'export interface RankedCapability {\n    readonly entry: CapabilityEntry;\n    readonly score: number;\n    readonly relevance: number;\n    readonly trust: TrustLevel;\n}',
+  },
+  {
     name: 'ReadFileLine',
     declaration: 'export interface ReadFileLine {\n    number: number;\n    text: string;\n}',
   },
@@ -18841,6 +18927,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RegrantItem',
     declaration: 'export interface RegrantItem {\n    readonly kind: \'credential-grants\' | \'scopes\' | \'roles\' | \'schedules\' | \'automations\';\n    readonly action: \'grant-again\' | \'resume\';\n    readonly count?: number;\n}',
+  },
+  {
+    name: 'RejectedItem',
+    declaration: 'export interface RejectedItem {\n    readonly item: string;\n    readonly reason: string;\n}',
   },
   {
     name: 'Reload',
@@ -20467,6 +20557,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SnapshotActionClass = (typeof SNAPSHOT_ACTION_CLASSES)[number];',
   },
   {
+    name: 'SourceFailure',
+    declaration: 'export interface SourceFailure {\n    readonly code: CapabilitySourceFailureCode;\n    readonly message: LocalizedMessage;\n}',
+  },
+  {
     name: 'SourceHealth',
     declaration: 'export interface SourceHealth {\n    readonly id: string;\n    readonly enabled: boolean;\n    readonly state: CaptureState;\n    readonly observations: number | null;\n    readonly lastSuccessMs: string | null;\n    readonly error: string | null;\n    readonly syncPending?: boolean;\n    readonly mediaDownloads?: QQDownloadHealth | undefined;\n}',
   },
@@ -20483,8 +20577,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SourceKind = (typeof SOURCE_KINDS)[number];',
   },
   {
+    name: 'SourceReading',
+    declaration: 'export interface SourceReading {\n    readonly entries: readonly CapabilityEntry[];\n    readonly rejected: readonly RejectedItem[];\n}',
+  },
+  {
     name: 'SourceRecord',
     declaration: 'export interface SourceRecord {\n    readonly id: SourceId;\n    readonly kind: SourceKind;\n    readonly locator: string;\n    readonly contentHash: ContentHash;\n    readonly retrievedAt: number;\n    readonly excerpt?: string | undefined;\n    readonly page?: number | undefined;\n    readonly section?: string | undefined;\n    readonly figure?: string | undefined;\n}',
+  },
+  {
+    name: 'SourceReport',
+    declaration: 'export interface SourceReport {\n    readonly source: string;\n    readonly status: \'ok\' | \'failed\' | \'pending\';\n    readonly entries: number;\n    readonly rejected: readonly RejectedItem[];\n    readonly failure?: SourceFailure;\n    readonly stale: boolean;\n    readonly readAt?: number;\n}',
   },
   {
     name: 'SpaceAccessDecisionRequest',
@@ -21969,6 +22071,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'Trust',
     declaration: 'export type Trust = \'verified\' | \'internal\' | \'untrusted\';',
+  },
+  {
+    name: 'TrustLevel',
+    declaration: 'export type TrustLevel = (typeof TRUST_LEVELS)[number];',
   },
   {
     name: 'TurnAutonomy',

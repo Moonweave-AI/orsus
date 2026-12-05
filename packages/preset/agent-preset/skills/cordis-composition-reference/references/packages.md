@@ -196,6 +196,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-browser-use-playwright-mcp` | yes | Experimental per-Session Chromium browser tools through @playwright/mcp |
 | `@moonweaveai/dsh-experimental-browser-use-stagehand-native` | yes | Experimental Stagehand browser tools with separately configured native models |
 | `@moonweaveai/dsh-experimental-budget` | yes | Budget ledger and spending-rate breakers for resident, circle, and project accounts |
+| `@moonweaveai/dsh-experimental-capability-catalog` | yes | Capability catalog index (ctx.capabilities): plugin market, MCP registry, skills, environment images, and packs with ranking and scheduled refresh |
 | `@moonweaveai/dsh-experimental-channels` | yes | External chat channels for resident agents: signed inbound messages become duty events, outbound sends follow owner and approval rules |
 | `@moonweaveai/dsh-experimental-claude-code-mods` | yes | Experimental bridge: load Claude Code mods (hooks modules) and run their hook chains on Cantilune extension points |
 | `@moonweaveai/dsh-experimental-client-ui-agent-team` | no | Web Agent Teams roster, task board, and teammate navigation |

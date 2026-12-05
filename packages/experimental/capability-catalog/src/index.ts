@@ -1,0 +1,262 @@
+/**
+ * Capability catalog (`ctx.capabilities`): one ranked index of plugin market entries, allow-listed MCP registry
+ * servers, skills, environment images, and domain packs, refreshed on a schedule and on demand.
+ * @module @moonweaveai/dsh-experimental-capability-catalog
+ */
+
+import { isAbsolute } from 'node:path'
+import type { Context } from '@moonweaveai/cordis'
+import { MAX_CLOCK_DELAY_MS, systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import z from '@moonweaveai/schemastery'
+import type {} from '@moonweaveai/dsh-experimental-bench'
+import type {} from '@moonweaveai/dsh-experimental-environment-images'
+import type {} from '@moonweaveai/dsh-plugin-market'
+import type {} from '@moonweaveai/dsh-skill'
+import { CapabilityCatalog } from './service.ts'
+import { benchEvaluator } from './sources/evaluator.ts'
+import { imagesSource } from './sources/images.ts'
+import { marketSource } from './sources/market.ts'
+import { packsSource } from './sources/packs.ts'
+import { registrySource } from './sources/registry.ts'
+import { skillsSource } from './sources/skills.ts'
+import { fetchTransport, type RegistryTransport } from './transport.ts'
+import { TRUST_LEVELS, type CapabilityCatalogService, type TrustLevel } from './types.ts'
+
+export * from './types.ts'
+export * from './errors.ts'
+export * from './ids.ts'
+export * from './rank.ts'
+export * from './service.ts'
+export * from './transport.ts'
+export * from './sources/evaluator.ts'
+export * from './sources/images.ts'
+export * from './sources/market.ts'
+export * from './sources/packs.ts'
+export * from './sources/registry.ts'
+export * from './sources/skills.ts'
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Ranked index of installable and enableable capabilities. */
+    capabilities: CapabilityCatalogService
+  }
+}
+
+/** Cordis plugin name. */
+export const name = 'capability-catalog'
+
+/** Services required before `ctx.capabilities` starts; every source mounts when its own service is present. */
+export const inject: string[] = []
+
+/** MCP registry source settings. */
+export interface RegistryConfig {
+  /** Registry base URL, `https` without credentials, query, or fragment. */
+  url: string
+  /** Server names that may enter the catalog, for example `io.github.owner/server`. */
+  allow: string[]
+  /** Servers requested per page, 1 to 100. */
+  pageSize: number
+  /** Most pages one read follows. */
+  maxPages: number
+  /** Largest accepted page body in bytes. */
+  maxBytes: number
+}
+
+/** Publisher trust settings. */
+export interface TrustConfig {
+  /** Trust level per publisher name. */
+  publishers: Record<string, TrustLevel>
+  /** Level of a publisher that is not listed. */
+  defaultLevel: TrustLevel
+  /** Score contribution of each level, between 0 and 1, never rising from `official` down to `unknown`. */
+  weights: Record<TrustLevel, number>
+}
+
+/** Weights of the three parts of an entry's score. */
+export interface RankingConfig {
+  /** Weight of the text relevance. */
+  relevance: number
+  /** Weight of the evaluator verdict. */
+  evaluator: number
+  /** Weight of the publisher trust. */
+  trust: number
+}
+
+/** Deployment configuration of `@moonweaveai/dsh-experimental-capability-catalog`. */
+export interface Config {
+  /** Seconds between scheduled refreshes. */
+  refreshIntervalSeconds: number
+  /** Seconds one source read may last before the catalog aborts it. */
+  sourceTimeoutSeconds: number
+  /** MCP registry source; absent leaves the registry out of the catalog. */
+  registry: RegistryConfig | undefined
+  /** Absolute directories of domain pack packages. */
+  packs: string[]
+  /** Publisher trust. */
+  trust: TrustConfig
+  /** Ranking weights. */
+  ranking: RankingConfig
+}
+
+/** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
+export type ConfigInput = Partial<Config>
+
+const trustLevel = z.union([z.const('official'), z.const('verified'), z.const('listed'), z.const('unknown')])
+const MAX_TIMER_SECONDS = Math.floor(MAX_CLOCK_DELAY_MS / 1000)
+const DEFAULT_TRUST: TrustConfig = {
+  publishers: { cantilune: 'official', moonweaveai: 'official' },
+  defaultLevel: 'unknown',
+  weights: { official: 1, verified: 0.75, listed: 0.4, unknown: 0 },
+}
+const DEFAULT_RANKING: RankingConfig = { relevance: 0.6, evaluator: 0.2, trust: 0.2 }
+
+/** Validated loader configuration schema. */
+export const Config: z<ConfigInput, Config> = z.object({
+  refreshIntervalSeconds: z.number().step(1).min(1).max(MAX_TIMER_SECONDS).default(3600),
+  sourceTimeoutSeconds: z.number().step(1).min(1).max(MAX_TIMER_SECONDS).default(30),
+  registry: z.union([
+    z.object({
+      url: z.string().min(1).required(),
+      allow: z.array(z.string().min(1)).required(),
+      pageSize: z.number().step(1).min(1).max(100).default(100),
+      maxPages: z.number().step(1).min(1).max(10_000).default(50),
+      maxBytes: z.number().step(1).min(1).max(268_435_456).default(4_194_304),
+    }),
+    z.const(undefined),
+  ]),
+  packs: z.array(z.string().min(1)).default([]),
+  trust: z.object({
+    publishers: z.dict(trustLevel).default(DEFAULT_TRUST.publishers),
+    defaultLevel: trustLevel.default(DEFAULT_TRUST.defaultLevel),
+    weights: z.object({
+      official: z.number().min(0).max(1).default(1),
+      verified: z.number().min(0).max(1).default(0.75),
+      listed: z.number().min(0).max(1).default(0.4),
+      unknown: z.number().min(0).max(1).default(0),
+    }).default(DEFAULT_TRUST.weights),
+  }).default(DEFAULT_TRUST),
+  ranking: z.object({
+    relevance: z.number().min(0).max(1).default(0.6),
+    evaluator: z.number().min(0).max(1).default(0.2),
+    trust: z.number().min(0).max(1).default(0.2),
+  }).default(DEFAULT_RANKING),
+})
+
+const KNOWN_CONFIG_KEYS: readonly string[] = ['refreshIntervalSeconds', 'sourceTimeoutSeconds', 'registry', 'packs', 'trust', 'ranking']
+
+function fail(message: string): never {
+  throw new Error(`capability-catalog: ${message}`)
+}
+
+function validateRegistry(registry: RegistryConfig): void {
+  let url: URL
+  try {
+    url = new URL(registry.url)
+  } catch {
+    // The URL constructor's message quotes the input; the failure states the rule instead.
+    return fail('`registry.url` must be an absolute URL')
+  }
+  if (url.protocol !== 'https:') fail('`registry.url` must use https')
+  if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') {
+    fail('`registry.url` must not carry credentials, a query, or a fragment')
+  }
+  if (registry.allow.length === 0) fail('`registry.allow` must list at least one server name; an empty allow list admits nothing')
+  if (new Set(registry.allow).size !== registry.allow.length) fail('`registry.allow` repeats a server name')
+  if (registry.allow.some(entry => entry !== entry.trim())) fail('`registry.allow` entries must not carry surrounding whitespace')
+}
+
+function validateConfigAtLoad(config: Config): void {
+  const unknownKey = Object.keys(config).find(key => !KNOWN_CONFIG_KEYS.includes(key))
+  if (unknownKey !== undefined) fail(`unknown config key "${unknownKey}"`)
+  if (config.registry !== undefined) validateRegistry(config.registry)
+  if (config.packs.some(directory => !isAbsolute(directory))) fail('`packs` entries must be absolute directories')
+  if (new Set(config.packs).size !== config.packs.length) fail('`packs` repeats a directory')
+  const { weights } = config.trust
+  for (const [higher, lower] of TRUST_LEVELS.slice(0, -1).map((level, position) => [level, TRUST_LEVELS[position + 1]] as const)) {
+    if (lower !== undefined && weights[higher] < weights[lower]) fail(`\`trust.weights.${higher}\` must not be below \`trust.weights.${lower}\``)
+  }
+  if (Object.keys(config.trust.publishers).some(publisher => publisher.trim() === '')) fail('`trust.publishers` names must not be empty')
+  const { relevance, evaluator, trust } = config.ranking
+  if (relevance + evaluator + trust <= 0) fail('`ranking` weights must not all be zero')
+}
+
+/** Same-process dependencies of a catalog plugin with a test clock or recorded transport. */
+export interface CapabilityCatalogPluginOptions {
+  /** Time source for timestamps, the refresh timer, and source timeouts. */
+  readonly clock: Clock
+  /** HTTP read behind the registry source. */
+  readonly transport: RegistryTransport
+}
+
+/** Cordis plugin structure of the catalog. */
+export interface CapabilityCatalogPlugin {
+  readonly name: typeof name
+  readonly inject: typeof inject
+  readonly Config: typeof Config
+  apply(ctx: Context, config: Config): void
+}
+
+/* jscpd:ignore-start -- each package declares its own Cordis plugin exports; sharing them would need a new cross-package dependency. */
+/**
+ * Build the catalog plugin over an explicit clock and registry transport. The module itself uses `systemClock` and `fetch`.
+ * @param options - same-process dependencies.
+ * @returns Cordis plugin object.
+ */
+export function createCapabilityCatalogPlugin(options: CapabilityCatalogPluginOptions): CapabilityCatalogPlugin {
+  return {
+    name,
+    inject,
+    Config,
+    apply: (ctx, config) => { start(ctx, config, options) },
+  }
+}
+
+/**
+ * Validate the configuration and mount `ctx.capabilities` with the system clock and `fetch`.
+ * @param ctx - Host Cordis context.
+ * @param config - validated plugin configuration.
+ * @throws Error when the configuration is invalid; nothing registers.
+ */
+export function apply(ctx: Context, config: Config): void {
+  start(ctx, config, { clock: systemClock, transport: fetchTransport })
+}
+/* jscpd:ignore-end */
+
+function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOptions): void {
+  validateConfigAtLoad(config)
+  const catalog = new CapabilityCatalog(options.clock, {
+    ranking: {
+      weights: config.ranking,
+      publishers: config.trust.publishers,
+      defaultLevel: config.trust.defaultLevel,
+      levelWeights: config.trust.weights,
+    },
+    refreshIntervalMs: config.refreshIntervalSeconds * 1000,
+    sourceTimeoutMs: config.sourceTimeoutSeconds * 1000,
+  })
+  const handles = [
+    ctx.inject(['pluginMarket'], (scope) => {
+      scope.effect(() => catalog.registerSource(marketSource(scope.pluginMarket)), 'capability-catalog.plugin-market')
+    }),
+    ctx.inject(['skills'], (scope) => {
+      scope.effect(() => catalog.registerSource(skillsSource(scope.skills)), 'capability-catalog.skills')
+    }),
+    ctx.inject(['environmentImages'], (scope) => {
+      scope.effect(() => catalog.registerSource(imagesSource(scope.environmentImages)), 'capability-catalog.environment-images')
+    }),
+  ]
+  ctx.effect(function* () {
+    catalog.start()
+    yield () => catalog.dispose()
+    yield ctx.provide('capabilities', catalog)
+    if (config.registry !== undefined) {
+      yield catalog.registerSource(registrySource({ ...config.registry, transport: options.transport }))
+    }
+    if (config.packs.length > 0) {
+      yield catalog.registerSource(packsSource(config.packs, benchEvaluator(() => ctx.get('bench'))))
+    }
+    yield () => {
+      for (const handle of handles) void handle.dispose()
+    }
+  }, 'capability-catalog.service')
+}
