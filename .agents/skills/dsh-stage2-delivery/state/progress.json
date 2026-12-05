@@ -574,13 +574,13 @@
   "G-S8-fix-7": {
    "branch": "s2/G/G-S8-fix-7",
    "merged": "2026-12-04"
+  },
+  "G-S1-fix-12": {
+   "branch": "s2/G/G-S1-fix-12",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
-  "G-S1-fix-12": {
-   "branch": "s2/G/G-S1-fix-12",
-   "started": "2026-12-04"
-  },
   "G-S1-fix-13": {
    "branch": "s2/G/G-S1-fix-13",
    "started": "2026-12-04"
@@ -1833,6 +1833,11 @@
    "date": "2026-12-04",
    "event": "merge",
    "detail": "G-S8-fix-7 (owner-verified injection snapshot for X6, cordis-inspect-jsdoc refresh, tool-catalog spec, ADV-14 between-Turns test) merged; both cases replay"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "merge",
+   "detail": "G-S1-fix-12 (stream bridge half-close, streamLingerMs, bridge reaper, ssh systemd skips) merged; images need rebuild and repin for the helper stream-bridge mode"
   }
  ],
  "notes": {
