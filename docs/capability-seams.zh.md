@@ -271,6 +271,10 @@ flowchart LR
   svc_imapCaldavTransports["ctx.imapCaldavTransports<br/>IMAP, SMTP and CalDAV transports"]
   pkg_evidence["evidence"]
   svc_evidence["ctx.evidence<br/>Evidence ledger"]
+  pkg_tool_present["tool-present"]
+  svc_claimReports["ctx.claimReports<br/>Claim reports for presented deliveries"]
+  pkg_experimental_evidence["experimental-evidence"]
+  svc_evidenceRerunner["ctx.evidenceRerunner<br/>Experiment run rerunner"]
   pkg_scholar["scholar"]
   svc_scholar["ctx.scholar<br/>Scholar service"]
   pkg_heartbeat["heartbeat"]
@@ -508,6 +512,7 @@ flowchart LR
   pkg_environment_images --> svc_environmentImages
   pkg_environment_ssh --> svc_environments
   pkg_evidence --> svc_evidence
+  pkg_evidence --> svc_evidenceRerunner
   pkg_experimental_agent_bus --> svc_agentBus
   pkg_experimental_agent_team --> svc_agentTeams
   pkg_experimental_api_messages --> svc_messageController
@@ -529,6 +534,7 @@ flowchart LR
   pkg_experimental_computer_use_cua_driver_native --> svc_computerUse
   pkg_experimental_computer_use_env --> svc_computerUse
   pkg_experimental_duty --> svc_duties
+  pkg_experimental_evidence --> svc_claimReports
   pkg_experimental_human_inbox --> svc_humanInbox
   pkg_experimental_memory --> svc_memory
   pkg_experimental_memory --> svc_memoryExtractionEvidence
@@ -665,6 +671,7 @@ flowchart LR
   pkg_terminal --> svc_terminals
   pkg_terminal_bash --> svc_terminals
   pkg_token_meter --> svc_tokenMeter
+  pkg_tool_present --> svc_claimReports
   pkg_tool_subagent --> svc_subagentModelSelection
   pkg_tools --> svc_tools
   pkg_typert_registry --> svc_typert
@@ -711,6 +718,7 @@ flowchart LR
   svc_cantiluneAccount --> pkg_llm_cantilune
   svc_cantiluneLlmApiExtensions --> pkg_llm_cantilune
   svc_cantiluneTools --> pkg_api_space_controller
+  svc_claimReports --> pkg_tool_present
   svc_clientModules --> pkg_client_hmr
   svc_compaction --> pkg_compaction_basic
   svc_computerUse --> pkg_experimental_computer_use_cua_driver_mcp
@@ -731,6 +739,7 @@ flowchart LR
   svc_directoryPicker --> pkg_api_workspace_controller
   svc_dynamicCordisRunner --> pkg_tool_cordis
   svc_environmentBindings --> pkg_experimental_tool_environment
+  svc_evidenceRerunner --> pkg_experimental_evidence
   svc_feedController --> pkg_client_ui_feed
   svc_fileReferences --> pkg_api_session_controller
   svc_fileUploads --> pkg_api_session_controller
@@ -990,6 +999,8 @@ flowchart LR
 | `ctx.connectors` | `core` | `connectors` | - | - | - | 管理 Gmail 与 Google Calendar、Microsoft Graph 以及 IMAP 配 CalDAV 的连接器账户、其职责来源、推送接入和模型工具。 |
 | `ctx.imapCaldavTransports` | `core` | `connectors` | - | - | - | 保存 IMAP 与 CalDAV 连接器账户为每个已配置服务器打开的传输工厂。 |
 | `ctx.evidence` | `core` | `evidence` | - | - | - | 管理内容寻址的主张与来源、约束结果主张的实验运行可复现元组，以及 PROV-O、RO-Crate 1.2、BibTeX 与 CSL JSON 导出。 |
+| `ctx.claimReports` | `seam` | [`tool-present`](../packages/deliverables/tool-present) | [`experimental-evidence`](../packages/experimental/evidence) | [`tool-present`](../packages/deliverables/tool-present) | - | 描述证据账本中的主张及其状态和来源定位，使 present 能把它们与交付文件一同展示。 |
+| `ctx.evidenceRerunner` | `seam` | `evidence` | - | [`experimental-evidence`](../packages/experimental/evidence) | - | 在分支环境中重新运行 experiment-run 来源并报告 metrics 哈希；未挂载提供方时，evidence_verify 以失败告终（fail closed）。 |
 | `ctx.scholar` | `core` | `scholar` | - | - | - | 管理按来源的礼貌池请求间隔与退避、scholar_cache 响应缓存、十个来源适配器以及 MCP stdio 服务器。 |
 | `ctx.heartbeat` | `core` | `heartbeat` | - | - | - | 管理每个常驻智能体的 tick（轻量上下文、静默确认、忙碌延后、五类议程与闲置预算）以及 tick 日志。 |
 | `ctx.userModel` | `core` | `user-model` | - | - | - | 管理保存在记忆中的所有者偏好、可确认的推断作息和打扰边界，以及边界查询和可记录的个性化上下文。 |

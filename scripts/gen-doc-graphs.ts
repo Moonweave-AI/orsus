@@ -933,6 +933,23 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns content-addressed claims and sources, experiment run reproducibility tuples that gate result claims, and the PROV-O, RO-Crate 1.2, BibTeX and CSL JSON exports.',
   },
   {
+    key: 'claimReports',
+    pkg: 'tool-present',
+    title: 'Claim reports for presented deliveries',
+    mode: 'seam',
+    implementations: ['experimental-evidence'],
+    consumers: ['tool-present'],
+    note: 'Describes evidence-ledger claims with their status and source locators so present can show them next to the delivered files.',
+  },
+  {
+    key: 'evidenceRerunner',
+    pkg: 'evidence',
+    title: 'Experiment run rerunner',
+    mode: 'seam',
+    consumers: ['experimental-evidence'],
+    note: 'Reruns an experiment-run source in a branch environment and reports the metrics hash; evidence_verify fails closed when no provider is mounted.',
+  },
+  {
     key: 'scholar',
     pkg: 'scholar',
     title: 'Scholar service',

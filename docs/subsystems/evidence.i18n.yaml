@@ -6,8 +6,8 @@
   en: a97b7484a04ef7b5
   zh: 13b1cc22988ace1e
 /evidence-ledger/records-and-storage-domain:
-  en: 731da0a349350a8d
-  zh: 5c1bb9439e3f7434
+  en: 5d21cb79ca180255
+  zh: 24264f211fd80c9c
 /evidence-ledger/content-addressing:
   en: 4ddb320e2fc64aa9
   zh: c828a939855a8f5d
@@ -18,5 +18,14 @@
   en: 9fe5f4c9f555fda3
   zh: 9e478dee2a975a40
 /evidence-ledger/error-codes:
-  en: 0c1569af4184fe81
-  zh: 540a5c1b39f08306
+  en: 52f57fb56e55df74
+  zh: dee70df3273a4db5
+/evidence-ledger/verify-routine:
+  en: a63af440711185fd
+  zh: d9a494d6100324ee
+/evidence-ledger/model-tools:
+  en: 83a3b4f930714106
+  zh: c507189ebd1bf509
+/evidence-ledger/showing-claims-with-present:
+  en: 66654ad9b00cdada
+  zh: 5638fccbaf3c0c4d

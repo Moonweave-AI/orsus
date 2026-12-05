@@ -55,6 +55,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | Explicit experimental composition. Sends an envelope for the calling resident, reads one thread the resident is on, and lists that resident’s threads. The model does not supply hop or causedBy. |
 | `@moonweaveai/dsh-tool-recall` | `history_recall` | `ctx.tools`, `ctx.sessionQuery`, `a calling Agent (exec.agent selects the Session log)` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-experimental-render` | `look`, `render` | `ctx.tools`, `ctx.attachments`, `an environment world (`world: realm`, or a provider registered with ctx.render.registerWorld)`, `for `look` URL targets, ctx.browserEnvironment; for `look` window targets, a computer-use provider with the `cua` tool` | `tool/call`, `workspace files under the render output directory`, `attachments for each rendered or viewed image`, `tool/result` | - | Explicit experimental composition. Renders and file, PDF and render-result looks run in the Session’s environment only; without a bound environment the call fails with RENDER_ENVIRONMENT_UNAVAILABLE. A `look` URL or window target whose service is not mounted fails with LOOK_SERVICE_UNAVAILABLE. |
+| `@moonweaveai/dsh-experimental-evidence` | `evidence_add`, `evidence_link`, `evidence_query`, `evidence_verify` | `ctx.tools`, `ctx.evidence`, `ctx.fs and ctx.workingDirectory for file re-fetch`, `ctx.web for URL re-fetch`, `ctx.evidenceRerunner for experiment-run reruns`, `a calling Agent` | `tool/call`, `evidence claims, sources, links, runs, and status changes`, `tool/result` | - | Explicit experimental composition only. `evidence_verify` fails with `EVIDENCE_VERIFY_UNAVAILABLE`, naming the missing service, when a URL, file, or experiment-run source needs a service that is not mounted (`web`, `fs`, or `evidenceRerunner`); nothing is recorded then. Run commands are stored with credential-like values replaced by [REDACTED]. |
 | `@moonweaveai/dsh-tool-workflow` | `workflow` | `ctx.tools`, `ctx.workflowEngine`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents the script children)` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-tool-web` | `web_fetch`, `web_search` | `ctx.tools`, `ctx.web`, `ctx.systemPrompt` | `tool/call`, `tool/result` | - | web_search and web_fetch keep provider selection behind ctx.web so model-visible schemas stay stable across backend swaps. |
@@ -5486,6 +5487,13 @@ Declare existing files as final deliverables for the user. Use it when the user 
           "path"
         ]
       }
+    },
+    "claims": {
+      "type": "array",
+      "description": "Ids of evidence-ledger claims the files report, at most 20. Their text, status, and sources with locators are shown with the delivery.",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "required": [
@@ -8372,6 +8380,362 @@ Render source text into an image with a deterministic renderer inside your envir
 Source: [`packages/experimental/render/src/tool.ts`](../packages/experimental/render/src/tool.ts)
 
 Explicit experimental composition. Renders and file, PDF and render-result looks run in the Session’s environment only; without a bound environment the call fails with RENDER_ENVIRONMENT_UNAVAILABLE. A `look` URL or window target whose service is not mounted fails with LOOK_SERVICE_UNAVAILABLE.
+
+<a id="moonweaveaidsh-experimental-evidence"></a>
+
+## `@moonweaveai/dsh-experimental-evidence`
+
+### `evidence_add`
+
+Record a claim in the evidence ledger with the sources that support or contradict it, so a reader can trace it. Copy the passage you rely on into excerpt verbatim; evidence_verify later re-checks it. A result claim (a measured outcome) needs a supporting experiment-run source whose run holds commit, imageDigest, lockfileHash, seed, command, datasetHash, metricsHash, startedAt, and endedAt. Recording the same kind and text again adds only the new sources.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string",
+      "description": "The claim as one self-contained statement."
+    },
+    "kind": {
+      "type": "string",
+      "description": "fact, number, citation, result (a measured outcome; it needs a supporting experiment-run source with a complete run), or hypothesis.",
+      "enum": [
+        "fact",
+        "number",
+        "citation",
+        "result",
+        "hypothesis"
+      ]
+    },
+    "confidence": {
+      "type": "number",
+      "description": "Your confidence from 0 to 1."
+    },
+    "sources": {
+      "type": "array",
+      "description": "Sources to cite now; more can be linked later with evidence_link.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "What the source is.",
+            "enum": [
+              "url",
+              "doi",
+              "arxiv",
+              "file",
+              "session-event",
+              "experiment-run",
+              "dataset"
+            ]
+          },
+          "locator": {
+            "type": "string",
+            "description": "URL, DOI, arXiv id, file path (relative to the working directory or inside the environment), dataset reference, or Session event reference. For experiment-run, the id of a recorded run; omit it when `run` creates one."
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The passage that supports or contradicts the claim, copied verbatim. evidence_verify later checks that it is still present."
+          },
+          "page": {
+            "type": "integer",
+            "description": "One-based page of the passage."
+          },
+          "section": {
+            "type": "string",
+            "description": "Section of the passage."
+          },
+          "figure": {
+            "type": "string",
+            "description": "Figure or table label of the passage."
+          },
+          "contentHash": {
+            "type": "string",
+            "description": "SHA-256 of the cited content as 64 lowercase hexadecimal digits. Omit it to hash the excerpt."
+          },
+          "run": {
+            "type": "object",
+            "description": "Reproducibility tuple of an experiment-run source: creates the run, or fills fields that the run named by `locator` does not hold yet. A result claim needs every field except patchHash.",
+            "additionalProperties": false,
+            "properties": {
+              "commit": {
+                "type": "string",
+                "description": "Code commit the run executed, 40 or 64 lowercase hexadecimal digits."
+              },
+              "patchHash": {
+                "type": "string",
+                "description": "SHA-256 of uncommitted changes applied on top of the commit; optional."
+              },
+              "imageDigest": {
+                "type": "string",
+                "description": "Environment image digest, `sha256:` and 64 lowercase hexadecimal digits."
+              },
+              "lockfileHash": {
+                "type": "string",
+                "description": "SHA-256 of the dependency lockfile."
+              },
+              "seed": {
+                "type": "string",
+                "description": "Random seed, as text."
+              },
+              "command": {
+                "type": "string",
+                "description": "Command line that produced the metrics. Credential-like values are replaced with [REDACTED]; pass secrets through the environment instead, because a redacted command cannot be rerun."
+              },
+              "datasetHash": {
+                "type": "string",
+                "description": "SHA-256 of the input dataset."
+              },
+              "metricsHash": {
+                "type": "string",
+                "description": "SHA-256 of the metrics artifact."
+              },
+              "startedAt": {
+                "type": "integer",
+                "description": "Epoch milliseconds when the run started."
+              },
+              "endedAt": {
+                "type": "integer",
+                "description": "Epoch milliseconds when the run ended."
+              }
+            }
+          },
+          "relation": {
+            "type": "string",
+            "description": "supports (default) or contradicts.",
+            "enum": [
+              "supports",
+              "contradicts"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      }
+    }
+  },
+  "required": [
+    "text",
+    "kind",
+    "confidence"
+  ]
+}
+```
+
+Source: [`packages/experimental/evidence/src/tools.ts`](../packages/experimental/evidence/src/tools.ts)
+
+### `evidence_link`
+
+Link a source to a recorded claim as support or as a contradiction. Give the id of a stored source, or describe a new source. A contradicting source whose excerpt is still present makes evidence_verify mark the claim contradicted.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "claimId": {
+      "type": "string",
+      "description": "Id of the claim to extend."
+    },
+    "sourceId": {
+      "type": "string",
+      "description": "Id of a stored source. Give this or `source`, not both."
+    },
+    "source": {
+      "type": "object",
+      "description": "A new source to record and link. Give this or `sourceId`, not both.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "What the source is.",
+          "enum": [
+            "url",
+            "doi",
+            "arxiv",
+            "file",
+            "session-event",
+            "experiment-run",
+            "dataset"
+          ]
+        },
+        "locator": {
+          "type": "string",
+          "description": "URL, DOI, arXiv id, file path (relative to the working directory or inside the environment), dataset reference, or Session event reference. For experiment-run, the id of a recorded run; omit it when `run` creates one."
+        },
+        "excerpt": {
+          "type": "string",
+          "description": "The passage that supports or contradicts the claim, copied verbatim. evidence_verify later checks that it is still present."
+        },
+        "page": {
+          "type": "integer",
+          "description": "One-based page of the passage."
+        },
+        "section": {
+          "type": "string",
+          "description": "Section of the passage."
+        },
+        "figure": {
+          "type": "string",
+          "description": "Figure or table label of the passage."
+        },
+        "contentHash": {
+          "type": "string",
+          "description": "SHA-256 of the cited content as 64 lowercase hexadecimal digits. Omit it to hash the excerpt."
+        },
+        "run": {
+          "type": "object",
+          "description": "Reproducibility tuple of an experiment-run source: creates the run, or fills fields that the run named by `locator` does not hold yet. A result claim needs every field except patchHash.",
+          "additionalProperties": false,
+          "properties": {
+            "commit": {
+              "type": "string",
+              "description": "Code commit the run executed, 40 or 64 lowercase hexadecimal digits."
+            },
+            "patchHash": {
+              "type": "string",
+              "description": "SHA-256 of uncommitted changes applied on top of the commit; optional."
+            },
+            "imageDigest": {
+              "type": "string",
+              "description": "Environment image digest, `sha256:` and 64 lowercase hexadecimal digits."
+            },
+            "lockfileHash": {
+              "type": "string",
+              "description": "SHA-256 of the dependency lockfile."
+            },
+            "seed": {
+              "type": "string",
+              "description": "Random seed, as text."
+            },
+            "command": {
+              "type": "string",
+              "description": "Command line that produced the metrics. Credential-like values are replaced with [REDACTED]; pass secrets through the environment instead, because a redacted command cannot be rerun."
+            },
+            "datasetHash": {
+              "type": "string",
+              "description": "SHA-256 of the input dataset."
+            },
+            "metricsHash": {
+              "type": "string",
+              "description": "SHA-256 of the metrics artifact."
+            },
+            "startedAt": {
+              "type": "integer",
+              "description": "Epoch milliseconds when the run started."
+            },
+            "endedAt": {
+              "type": "integer",
+              "description": "Epoch milliseconds when the run ended."
+            }
+          }
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "relation": {
+      "type": "string",
+      "description": "supports (default) or contradicts.",
+      "enum": [
+        "supports",
+        "contradicts"
+      ]
+    }
+  },
+  "required": [
+    "claimId"
+  ]
+}
+```
+
+Source: [`packages/experimental/evidence/src/tools.ts`](../packages/experimental/evidence/src/tools.ts)
+
+### `evidence_query`
+
+List claims in the evidence ledger, filtered by text, kind, status, or this Session, or read one claim by id with its sources (locator, excerpt, page, section, figure, who linked them), its runs, and its status history with each verifier.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "claimId": {
+      "type": "string",
+      "description": "Id of one claim; returns it with its sources, runs, and status history."
+    },
+    "text": {
+      "type": "string",
+      "description": "Keep claims whose text contains this, ignoring case."
+    },
+    "kind": {
+      "type": "string",
+      "description": "Keep claims of this kind.",
+      "enum": [
+        "fact",
+        "number",
+        "citation",
+        "result",
+        "hypothesis"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "description": "Keep claims with this status.",
+      "enum": [
+        "supported",
+        "contradicted",
+        "unverified",
+        "retracted"
+      ]
+    },
+    "mine": {
+      "type": "boolean",
+      "description": "Keep only claims recorded in this Session."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Most claims to list."
+    }
+  }
+}
+```
+
+Source: [`packages/experimental/evidence/src/tools.ts`](../packages/experimental/evidence/src/tools.ts)
+
+### `evidence_verify`
+
+Check a recorded claim against its sources and record the verdict with the verifier and time. URL and file sources are fetched again and must still contain the stored excerpt; an experiment-run source is rerun in a branch environment and must reproduce the stored metrics hash. A confirmed contradicting source or a failed rerun marks the claim contradicted; a lost excerpt marks it unverified. Nothing is deleted. With retract, withdraw a claim you now know is wrong: it stays recorded with status retracted. Fails when a service the sources need is not mounted.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "claimId": {
+      "type": "string",
+      "description": "Id of the claim."
+    },
+    "retract": {
+      "type": "boolean",
+      "description": "Withdraw the claim instead of verifying it. The claim and its sources stay recorded with status retracted."
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why the claim is withdrawn; required with retract."
+    }
+  },
+  "required": [
+    "claimId"
+  ]
+}
+```
+
+Source: [`packages/experimental/evidence/src/tools.ts`](../packages/experimental/evidence/src/tools.ts)
+
+Explicit experimental composition only. `evidence_verify` fails with `EVIDENCE_VERIFY_UNAVAILABLE`, naming the missing service, when a URL, file, or experiment-run source needs a service that is not mounted (`web`, `fs`, or `evidenceRerunner`); nothing is recorded then. Run commands are stored with credential-like values replaced by [REDACTED].
 
 <a id="moonweaveaidsh-tool-workflow"></a>
 

@@ -7,13 +7,14 @@ The evidence subsystem (`ctx.evidence`, provided by [`@moonweaveai/dsh-experimen
 <a id="records-and-storage-domain"></a>
 ## Records and storage domain
 
-The `evidence` storage domain (version 1) holds four tables. All identifiers are string [brands](core.md#branded-ids).
+The `evidence` storage domain (version 1) holds five tables. All identifiers are string [brands](core.md#branded-ids).
 
 | Table | Key | Record |
 |---|---|---|
 | `claims` | `ClaimId` | `ClaimRecord`: `text`, `kind` (`fact`, `number`, `citation`, `result`, `hypothesis`), `status` (`supported`, `contradicted`, `unverified`, `retracted`), optional `verifier`, `confidence` in `[0, 1]`, `createdBy` (`human`, `resident`, `session`, or `system` with an id), the producing `session` and `seq`, and `createdAt`. |
 | `sources` | `SourceId` | `SourceRecord`: `kind` (`url`, `doi`, `arxiv`, `file`, `session-event`, `experiment-run`, `dataset`), `locator`, `contentHash`, `retrievedAt`, and the optional located passage fields `excerpt`, `page`, `section`, and `figure`. |
-| `claim_sources` | `<claim id>\|<source id>\|<relation>` | `ClaimSourceRecord`: the link, its `relation` (`supports` or `contradicts`), and `linkedAt`. |
+| `claim_sources` | `<claim id>\|<source id>\|<relation>` | `ClaimSourceRecord`: the link, its `relation` (`supports` or `contradicts`), `linkedAt`, and `linkedBy`, the principal that linked it. |
+| `claim_status_changes` | `<claim id>\|<index>` | `StatusChangeRecord`: one entry per status, starting with `unverified` when the claim is created, with `previousStatus`, `verifier`, `confidence`, `changedBy`, `changedAt`, and an optional `note`. `statusHistory` returns them in order, so a verifier survives later changes. |
 | `runs` | `RunId` | `EvidenceRunRecord`: `commit`, `patchHash`, `imageDigest`, `lockfileHash`, `seed`, `command`, `datasetHash`, `metricsHash`, `startedAt`, and `endedAt`, each optional until recorded. |
 
 ## Content addressing
@@ -35,7 +36,24 @@ One snapshot of the claims in scope, their links, the cited sources, and the run
 
 ## Error codes
 
-Ledger failures raise `EvidenceError` (subclass of `HarnessError`) with `EVIDENCE_INPUT_INVALID`, `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_SOURCE_NOT_FOUND`, `EVIDENCE_RUN_NOT_FOUND`, `EVIDENCE_RUN_SOURCE_REQUIRED`, `EVIDENCE_RUN_TUPLE_INCOMPLETE`, `EVIDENCE_RUN_FIELD_SET`, or `EVIDENCE_CLOSED`. Messages name fields and codes and never carry ids, locators, or Host paths; the error's `claimId`, `sourceId`, `runId`, and `missingFields` hold the ids.
+Ledger failures raise `EvidenceError` (subclass of `HarnessError`) with `EVIDENCE_INPUT_INVALID`, `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_SOURCE_NOT_FOUND`, `EVIDENCE_RUN_NOT_FOUND`, `EVIDENCE_RUN_SOURCE_REQUIRED`, `EVIDENCE_RUN_TUPLE_INCOMPLETE`, `EVIDENCE_RUN_FIELD_SET`, `EVIDENCE_CLOSED`, `EVIDENCE_VERIFY_UNAVAILABLE`, `EVIDENCE_VERIFY_RETRACTED`, `EVIDENCE_VERIFY_COMMAND_REDACTED`, `EVIDENCE_VERIFY_RERUN_FAILED`, `EVIDENCE_TOOL_NO_AGENT`, or `EVIDENCE_TOOL_NO_SOURCE_EVENT`. Messages name fields and codes and never carry ids, locators, or Host paths; the error's `claimId`, `sourceId`, `runId`, and `missingFields` hold the ids.
+
+<a id="verify-routine"></a>
+## Verify routine
+
+`verifyClaim` re-checks each source linked to a claim, up to the caller's limit, and records one status change. A `url` source is fetched again through `ctx.web` and a `file` source is read again through `ctx.fs`; the stored excerpt must still be present once whitespace is collapsed, or, for a source without an excerpt, the content hash must be unchanged. An `experiment-run` source is repeated through `ctx.evidenceRerunner` (`RunRerunner`) and its metrics hash is compared with the stored one. Other source kinds are reported as not re-checked. A source that cannot be retrieved is `unchecked` and decides nothing.
+
+The verdict is `contradicted` when a `contradicts` source is confirmed or a rerun produces a different metrics hash, `unverified` when a `supports` source lost its excerpt, and `supported` when a `supports` source is confirmed. With no deciding check nothing is recorded. The change carries the verifier name `evidence_verify:` followed by the methods used, a confidence, the principal, and the time. A needed service that is not mounted raises `EVIDENCE_VERIFY_UNAVAILABLE` before anything is recorded, and the same code covers the rerunner: no package provides `ctx.evidenceRerunner` yet, because branch environments do not exist, so an `experiment-run` source fails closed. A retracted claim raises `EVIDENCE_VERIFY_RETRACTED`, and a run whose stored command was redacted raises `EVIDENCE_VERIFY_COMMAND_REDACTED`.
+
+<a id="model-tools"></a>
+## Model tools
+
+`evidence_add`, `evidence_link`, `evidence_verify`, and `evidence_query` are defined in the [tool catalog](../tool-catalog.md#moonweaveaidsh-experimental-evidence). Each call acts for the resident that owns the calling Session when one exists, otherwise for the Session, and a claim added by a tool cites the logged `tool/call` event. `evidence_verify` with `retract` records the `retracted` status with the reason as the note; the claim, its sources, and its history stay. Run commands are stored with credential-like values (URL user information, `Bearer` and `Basic` credentials, published token formats, and `NAME=value` or `--name value` pairs whose name matches `sensitiveParams`) replaced by `[REDACTED]`, so exports and tool results never show them. Result sizes are bounded by `defaultQueryLimit`, `maxQueryLimit`, `queryTextChars`, `maxToolSources`, `maxVerifyBytes`, and `maxVerifyChars`, and a verification stops after `verifyTimeoutMs`.
+
+<a id="showing-claims-with-present"></a>
+## Showing claims with present
+
+The evidence plugin provides `ctx.claimReports`, which the [`present`](../../packages/deliverables/tool-present/README.md) tool reads when a call lists `claims`. Each `PresentedClaim` carries the claim text, its status, and its sources with kind, locator, relation, and the page, section, or figure, so a delivered report shows the evidence behind it.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -44,6 +62,26 @@ Ledger failures raise `EvidenceError` (subclass of `HarnessError`) with `EVIDENC
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxclaimreports--claimreports"></a>
+
+### `ctx.claimReports` — `ClaimReports`
+
+Describes ledger claims for `present`; provided by the evidence ledger when it is mounted.
+
+```ts cordis-catalog
+/**
+ * Describe claims for display with a delivery.
+ * @param claimIds - ids of the claims the delivered files report.
+ * @returns one entry per id, in order.
+ * @throws Error when an id names no claim.
+ */
+describe(claimIds: readonly string[]): readonly PresentedClaim[]
+```
+
+Types: [PresentedClaim](evidence.md#showing-claims-with-present)
+
+Source: [`packages/deliverables/tool-present/src/types.ts`](../../packages/deliverables/tool-present/src/types.ts)
 
 <a id="ctxevidence--evidenceservice"></a>
 
@@ -92,28 +130,27 @@ updateRun(id: RunId, input: RunInput): Promise<EvidenceRunRecord>
 addClaim(input: ClaimInput): Promise<ClaimRecord>
 
 /**
- * Link a source to a claim; repeating a link changes nothing. A `supports` link from an incomplete
- * `experiment-run` source to a `result` claim is refused.
- * @param claimId - claim to extend.
- * @param sourceId - source to cite.
- * @param relation - defaults to `supports`.
+ * Link a source to a claim; repeating a link changes nothing and keeps the first recorder. A `supports` link
+ * from an incomplete `experiment-run` source to a `result` claim is refused.
+ * @param input - claim, source, relation, and the principal recording the link.
  * @returns the stored link.
  * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_SOURCE_NOT_FOUND`, `EVIDENCE_RUN_TUPLE_INCOMPLETE`
  * for an incomplete supporting run of a `result` claim, `EVIDENCE_RUN_NOT_FOUND` when the run row is missing,
- * or `EVIDENCE_CLOSED`.
+ * `EVIDENCE_INPUT_INVALID` (including a blank actor id), or `EVIDENCE_CLOSED`.
  */
-linkSource(claimId: ClaimId, sourceId: SourceId, relation?: LinkRelation): Promise<ClaimSourceRecord>
+linkSource(input: LinkInput): Promise<ClaimSourceRecord>
 
 /**
- * Change a claim's status, for example to `contradicted` or `retracted`.
+ * Change a claim's status, for example to `contradicted` or `retracted`, and append the change to the
+ * claim's status history. Retraction is a status; the claim and its links stay.
  * @param claimId - claim to update.
  * @param status - new status.
- * @param update - verifier and confidence recorded with the change.
+ * @param update - principal, verifier, confidence, and note recorded with the change.
  * @returns the stored claim.
- * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_INPUT_INVALID` (including a blank `verifier`),
- * or `EVIDENCE_CLOSED`.
+ * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_INPUT_INVALID` (including a blank `verifier`
+ * or actor id), or `EVIDENCE_CLOSED`.
  */
-setStatus(claimId: ClaimId, status: ClaimStatus, update?: StatusUpdate): Promise<ClaimRecord>
+setStatus(claimId: ClaimId, status: ClaimStatus, update: StatusUpdate): Promise<ClaimRecord>
 
 /**
  * Read one claim.
@@ -149,6 +186,13 @@ listClaims(filter?: ClaimFilter): readonly ClaimRecord[]
  * @returns the claim's links in recording order.
  */
 linksOf(claimId: ClaimId): readonly ClaimSourceRecord[]
+
+/**
+ * List a claim's status changes, oldest first.
+ * @param claimId - claim id.
+ * @returns the status history; empty for an unknown claim.
+ */
+statusHistory(claimId: ClaimId): readonly StatusChangeRecord[]
 
 /**
  * Export claims, sources, and runs as PROV-O JSON-LD.
@@ -187,7 +231,28 @@ exportBibTeX(scope?: ExportScope): string
 exportCslJson(scope?: ExportScope): readonly CslItem[]
 ```
 
-Types: [ClaimFilter](evidence.md#records-and-storage-domain) · [ClaimId](evidence.md#records-and-storage-domain) · [ClaimInput](evidence.md#records-and-storage-domain) · [ClaimRecord](evidence.md#records-and-storage-domain) · [ClaimSourceRecord](evidence.md#records-and-storage-domain) · [ClaimStatus](evidence.md#records-and-storage-domain) · [CslItem](evidence.md#exports) · [EvidenceRunRecord](evidence.md#records-and-storage-domain) · [ExportScope](evidence.md#exports) · [LinkRelation](evidence.md#records-and-storage-domain) · [ProvJsonLdDocument](evidence.md#exports) · [RoCrateDocument](evidence.md#exports) · [RoCrateOptions](evidence.md#exports) · [RunId](evidence.md#records-and-storage-domain) · [RunInput](evidence.md#records-and-storage-domain) · [SourceId](evidence.md#records-and-storage-domain) · [SourceInput](evidence.md#records-and-storage-domain) · [SourceRecord](evidence.md#records-and-storage-domain) · [StatusUpdate](evidence.md#records-and-storage-domain)
+Types: [ClaimFilter](evidence.md#records-and-storage-domain) · [ClaimId](evidence.md#records-and-storage-domain) · [ClaimInput](evidence.md#records-and-storage-domain) · [ClaimRecord](evidence.md#records-and-storage-domain) · [ClaimSourceRecord](evidence.md#records-and-storage-domain) · [ClaimStatus](evidence.md#records-and-storage-domain) · [CslItem](evidence.md#exports) · [EvidenceRunRecord](evidence.md#records-and-storage-domain) · [ExportScope](evidence.md#exports) · [LinkInput](evidence.md#records-and-storage-domain) · [ProvJsonLdDocument](evidence.md#exports) · [RoCrateDocument](evidence.md#exports) · [RoCrateOptions](evidence.md#exports) · [RunId](evidence.md#records-and-storage-domain) · [RunInput](evidence.md#records-and-storage-domain) · [SourceId](evidence.md#records-and-storage-domain) · [SourceInput](evidence.md#records-and-storage-domain) · [SourceRecord](evidence.md#records-and-storage-domain) · [StatusChangeRecord](evidence.md#records-and-storage-domain) · [StatusUpdate](evidence.md#records-and-storage-domain)
 
 Source: [`packages/experimental/evidence/src/types.ts`](../../packages/experimental/evidence/src/types.ts)
+
+<a id="ctxevidencererunner--runrerunner"></a>
+
+### `ctx.evidenceRerunner` — `RunRerunner`
+
+Re-executes a recorded run in a branch environment. Provided as `ctx.evidenceRerunner` by the package that owns branch environments; `evidence_verify` fails closed with `EVIDENCE_VERIFY_UNAVAILABLE` while none is mounted.
+
+```ts cordis-catalog
+/**
+ * Run the command of a complete run in a fresh branch of its environment and hash the metrics it produces.
+ * @param run - complete run to repeat; its `command` holds no redacted values.
+ * @param signal - aborts the rerun and releases the branch environment.
+ * @returns the metrics hash of the rerun.
+ * @throws Error when the branch cannot be created or the command cannot run; the verdict is then unknown.
+ */
+rerun(run: Run, signal: AbortSignal): Promise<RerunOutcome>
+```
+
+Types: [RerunOutcome](evidence.md#verify-routine) · [Run](evidence.md#verify-routine)
+
+Source: [`packages/experimental/evidence/src/verify-routine.ts`](../../packages/experimental/evidence/src/verify-routine.ts)
 <!-- END GENERATED cordis-surface -->

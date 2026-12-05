@@ -2639,7 +2639,7 @@ export type SshAliasConnectionConfig = Omit<SshConnectionConfig, 'host'>
 ## `@moonweaveai/dsh-experimental-evidence`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/evidence/src/index.ts:30`](../packages/experimental/evidence/src/index.ts)
+- `source`: [`packages/experimental/evidence/src/index.ts:49`](../packages/experimental/evidence/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-evidence`. */
@@ -2657,8 +2657,25 @@ export interface Config {
    * because they name paths inside an agent environment; any other absolute path is refused as a Host path.
    */
   agentPathPrefixes: string[]
-  /** Case-insensitive URL query and fragment parameter names that refuse a locator because they usually carry credentials. */
+  /**
+   * Case-insensitive names that refuse a URL locator carrying them as query or fragment parameters and whose values are
+   * replaced with `[REDACTED]` in run commands, as `NAME=value` assignments and `--name value` arguments.
+   */
   sensitiveParams: string[]
+  /** Claims `evidence_query` lists when the call omits `limit`. */
+  defaultQueryLimit: number
+  /** Most claims one `evidence_query` may list. */
+  maxQueryLimit: number
+  /** Characters of claim text `evidence_query` shows per listed claim. */
+  queryTextChars: number
+  /** Most sources one `evidence_add` may cite and one `evidence_verify` may check. */
+  maxToolSources: number
+  /** Cooperative time budget of one `evidence_verify`, in milliseconds. */
+  verifyTimeoutMs: number
+  /** Largest file `evidence_verify` reads, in bytes. */
+  maxVerifyBytes: number
+  /** Most source characters `evidence_verify` converts from one fetched page. */
+  maxVerifyChars: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-evidence -->
@@ -7107,6 +7124,8 @@ export interface Config {
 export interface Config {
   /** Maximum number of files in one call. */
   maxFiles: number
+  /** Maximum number of ledger claims shown with one call. */
+  maxClaims: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-tool-present -->
