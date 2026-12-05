@@ -1,7 +1,7 @@
 /** A workspace domain double that keeps database docs and serves the actions the ledger store calls. */
 
 import {
-  ActivityId, EntityId, WorkspaceKindUnknown, type ActResult, type EntityPage, type WorkspaceActor, type WorkspaceEntity,
+  ActivityId, ApprovalItemId, EntityId, WorkspaceKindUnknown, type ActResult, type EntityPage, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { LedgerWorkspace } from '../src/ledger/store.ts'
@@ -66,6 +66,7 @@ export class FakeWorkspace {
   private act(name: string, input: unknown, actor: WorkspaceActor): ActResult {
     this.calls.push({ name, input, actor })
     const status = this.refuse.get(name)
+    if (status === 'pending') return { ok: false, status, reason: { key: 'test.refused' }, itemId: ApprovalItemId('item-1') }
     if (status !== undefined) return { ok: false, status, reason: { key: 'test.refused' } }
     const fields = recordOf(input)
     const done = (value: JsonValue): ActResult => ({ ok: true, value, id: ActivityId('activity-1'), patches: [] })
