@@ -183,8 +183,9 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@moonweaveai/dsh-experimental-cua-macos': ['native/bin', 'native/Package.swift', 'native/Sources', 'native/tests/swift', 'native/tests/test_swift.py', 'native/LICENSE.cua-driver', 'native/upstream.json', 'native/README.md', 'native/README.zh.md', 'native/protocol.schema.json'],
   // The scholar MCP server is a self-contained bundle that environment MCP entries launch by path.
   '@moonweaveai/dsh-experimental-scholar': ['lib/mcp-server.js'],
-  // The bench proactive suites read the labelled scenario files committed beside the emitted suite modules.
-  '@moonweaveai/dsh-experimental-bench': ['data'],
+  // The bench proactive suites read the labelled scenario files committed beside the emitted suite modules,
+  // and cordis.bench.yml is the declarative dsh overlay patch for benchmark campaigns.
+  '@moonweaveai/dsh-experimental-bench': ['data', 'cordis.bench.yml'],
   // The ComfyUI provider loads its workflow templates from the package directory at run time.
   '@moonweaveai/dsh-experimental-media-comfyui': ['templates/*.json'],
   // The Stage 2 market catalog JSON is loaded synchronously from the package directory at run time.

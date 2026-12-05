@@ -126,11 +126,20 @@
       "types": "./lib/types/suites/benchmark-suite.d.ts",
       "default": "./lib/types/suites/benchmark-suite.js"
     },
+    "./launcher": {
+      "types": "./lib/types/launcher.d.ts",
+      "default": "./lib/types/launcher.js"
+    },
+    "./datasets/converters": {
+      "types": "./lib/types/datasets/converters.d.ts",
+      "default": "./lib/types/datasets/converters.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "lib/index.js",
     "data",
+    "cordis.bench.yml",
     "lib/types/**/*.js",
     "lib/types/**/*.d.ts"
   ],
