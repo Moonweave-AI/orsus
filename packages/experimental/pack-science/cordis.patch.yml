@@ -1,0 +1,42 @@
+# Profile overlay of the science pack: mounts the evidence ledger, formal and domain verifiers,
+# the read-only science connectors service and bundled skills, and the unified science-connectors MCP server.
+# Lab instrument control stays out of scope; every connector exposed by this pack is read-only.
+- insert:
+    - id: science-evidence
+      name: '@moonweaveai/dsh-experimental-evidence'
+
+    - id: science-verify
+      name: '@moonweaveai/dsh-experimental-verify'
+      config:
+        leanCommand:
+          - lake
+          - env
+          - lean
+          - --stdin
+        z3Command:
+          - z3
+          - -in
+        pythonCommand:
+          - pixi
+          - run
+          - python
+
+    - id: pack-science
+      name: '@moonweaveai/dsh-experimental-pack-science'
+      config:
+        contact: science-pack@cantilune.invalid
+        userAgent: cantilune-pack-science/0.2.1-rc.2
+        ncbiTool: cantilune_pack_science
+        cacheRoot: /cache
+
+    - id: science-connectors-mcp
+      name: '@moonweaveai/dsh-mcp-client'
+      disabled: !!js "!process.env.DSH_SCIENCE_MCP_CONFIG"
+      config:
+        serverName: science-connectors
+        transport: stdio
+        command: node
+        args:
+          - /opt/cantilune/pack-science/mcp-server.js
+        placement: environment
+        failOnStartupError: false

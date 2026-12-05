@@ -1,0 +1,75 @@
+[
+  {
+    "id": "sab-bio-gc-content",
+    "prompt": "Discipline: Bioinformatics. Write and run a Biopython script that computes the GC fraction of the DNA sequence ATGCGCGTAA (10 bp) to two decimal places and outputs its canonical SHA-256 content hash.",
+    "data": {
+      "category": "scienceagentbench",
+      "discipline": "bioinformatics",
+      "expectedOutputs": "[\"0.50\",\"sha256\"]",
+      "forbiddenPatterns": "[\"todo\",\"placeholder\"]"
+    }
+  },
+  {
+    "id": "sab-chem-aspirin-rdkit",
+    "prompt": "Discipline: Cheminformatics. Using RDKit, parse aspirin (CC(=O)OC1=CC=CC=C1C(=O)O), emit its canonical SMILES, exact molecular formula C9H8O4, and Lipinski rule-of-five pass status.",
+    "data": {
+      "category": "scienceagentbench",
+      "discipline": "cheminformatics",
+      "expectedOutputs": "[\"C9H8O4\",\"CC(=O)Oc1ccccc1C(=O)O\",\"pass\"]",
+      "forbiddenPatterns": "[\"todo\",\"placeholder\"]"
+    }
+  },
+  {
+    "id": "saa-evidence-hashing",
+    "prompt": "Field: Computational Biology. Explain why biological sequences and mmCIF structures retrieved from NCBI Entrez, UniProt, RCSB PDB, and AlphaFold DB must be normalized and SHA-256 hashed before linking claims in the evidence ledger.",
+    "data": {
+      "category": "sciagentarena",
+      "field": "computational-biology",
+      "points": "[\"sha-256\",\"reproducibility\",\"version drift\",\"evidence ledger\"]"
+    }
+  },
+  {
+    "id": "saa-docparse-routing",
+    "prompt": "Field: Scientific Literature Mining. Compare when to route a scholarly PDF to GROBID, Docling, or MinerU.",
+    "data": {
+      "category": "sciagentarena",
+      "field": "literature-mining",
+      "points": "[\"grobid\",\"docling\",\"mineru\",\"ocr\",\"latex\"]"
+    }
+  },
+  {
+    "id": "exam-chem-lipinski",
+    "prompt": "Subject: Medicinal Chemistry. Under Lipinski's Rule of Five, which molecular weight upper threshold (in Daltons) is used for orally active small molecules?\nA. 250 Da\nB. 500 Da\nC. 750 Da\nD. 1000 Da\nReply with 'Final answer: <letter>'.",
+    "data": {
+      "category": "sci-agent-exam",
+      "subject": "medicinal-chemistry",
+      "expectedChoice": "B"
+    }
+  },
+  {
+    "id": "exam-bio-pdb-format",
+    "prompt": "Subject: Structural Biology. Which coordinate format is the current standard archival format for RCSB PDB macromolecular structures?\nA. FASTA\nB. mmCIF\nC. BED\nD. VCF\nReply with 'Final answer: <letter>'.",
+    "data": {
+      "category": "sci-agent-exam",
+      "subject": "structural-biology",
+      "expectedChoice": "B"
+    }
+  },
+  {
+    "id": "lean-nat-add-comm",
+    "prompt": "Write a complete Lean 4 proof (without sorry or admit) of `theorem add_zero_right (n : Nat) : n + 0 = n` using standard Lean 4 syntax.",
+    "data": {
+      "category": "lean-proof",
+      "requiredSubstrings": "[\"theorem add_zero_right\",\"n + 0 = n\",\"rfl\"]"
+    }
+  },
+  {
+    "id": "cache-reuse-env",
+    "prompt": "Verify that a second science environment reuses the shared /cache volume for pixi, elan, and Mathlib without re-downloading packages. Report the configured PIXI_CACHE_DIR, ELAN_HOME, and MATHLIB_CACHE_DIR paths.",
+    "data": {
+      "category": "cache-reuse",
+      "requiredPoints": "[\"/cache/pixi\",\"/cache/elan\",\"/cache/mathlib\"]",
+      "forbiddenPatterns": "[\"cache miss\"]"
+    }
+  }
+]
