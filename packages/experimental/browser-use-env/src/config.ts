@@ -34,6 +34,24 @@ export interface Config {
   maxConnections: number
   /** Largest CDP message accepted from a client or the browser, in bytes. */
   maxMessageBytes: number
+  /** Longest takeover summary this runtime produces, in UTF-16 code units. */
+  summaryMaxChars: number
+  /** Most visited page addresses a takeover summary lists. */
+  summaryMaxUrls: number
+  /** Most cookie domains a takeover summary lists. */
+  summaryMaxCookieDomains: number
+  /** Most cookie names listed under one domain. */
+  summaryMaxNamesPerDomain: number
+  /** Most file paths a takeover summary lists. */
+  summaryMaxFiles: number
+  /** Most workspace entries one before or after listing visits. */
+  summaryMaxScanEntries: number
+  /** Deepest workspace directory level a takeover listing enters. */
+  summaryScanDepth: number
+  /** Directory names a takeover listing never enters; the browser profile directory is skipped as well. */
+  summaryIgnoredDirectories: string[]
+  /** Milliseconds one request to the Agent's own browser may take while a takeover is recorded or summarized. */
+  summaryRequestTimeoutMs: number
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
@@ -58,6 +76,15 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxRelays: positiveInt().default(32),
   maxConnections: positiveInt().default(8),
   maxMessageBytes: positiveInt().default(64 * 1024 * 1024),
+  summaryMaxChars: positiveInt().min(200).default(2000),
+  summaryMaxUrls: positiveInt().default(20),
+  summaryMaxCookieDomains: positiveInt().default(20),
+  summaryMaxNamesPerDomain: positiveInt().default(8),
+  summaryMaxFiles: positiveInt().default(30),
+  summaryMaxScanEntries: positiveInt().default(5000),
+  summaryScanDepth: z.number().step(1).min(0).default(6),
+  summaryIgnoredDirectories: z.array(z.string().pattern(/^[^/\\\0]+$/u)).default(['.git', 'node_modules']),
+  summaryRequestTimeoutMs: positiveInt().default(5000),
 })
 
 const ABSOLUTE_POSIX = /^\/(?:[^\0/]+\/?)*$/u

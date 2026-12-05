@@ -15,6 +15,8 @@ import { BrowserPool } from './browsers.ts'
 import { Config, resolveConfig } from './config.ts'
 import { BrowserEnvironmentError } from './errors.ts'
 import { AgentBrowserSession, type BrowserEndpoint, type BrowserPlacement } from './session.ts'
+import { socketProbeOpener, type ProbeOpener } from './takeover-probe.ts'
+import { isTakeoverSummarySeam, TakeoverRecorder } from './takeover-summary.ts'
 import { leasedWorldOpener, type WorldOpener } from './world.ts'
 import type {} from '@moonweaveai/dsh-experimental-environment'
 
@@ -26,6 +28,10 @@ export { PROFILE_POLICY } from './policy.ts'
 export type { BrowserEndpoint, BrowserPlacement, BrowserReady } from './session.ts'
 export type { BrowserWorld } from './chromium.ts'
 export type { WorldOpener, WorldRequest } from './world.ts'
+export { redactUrl, renderTakeoverSummary, TakeoverRecorder } from './takeover-summary.ts'
+export type { TakeoverFacts, TakeoverObservation, TakeoverSummarySeam } from './takeover-summary.ts'
+export { isTakeoverSummarySeam } from './takeover-summary.ts'
+export type { BrowserProbe, CookieFact, ProbeOpener } from './takeover-probe.ts'
 
 /** Service Definition of `ctx.browserEnvironment`. */
 export interface BrowserEnvironmentService {
@@ -66,6 +72,8 @@ export interface BrowserEnvironmentPluginOptions {
   readonly clock?: Clock | undefined
   /** Opens environment execution worlds; defaults to leasing the environment over its remote-helper connection. */
   readonly worlds?: WorldOpener | undefined
+  /** Attaches the DevTools probe of browser takeover summaries; defaults to a WebSocket connection to the Agent's endpoint. */
+  readonly probes?: ProbeOpener | undefined
 }
 
 /** Cordis plugin object providing `ctx.browserEnvironment`. */
@@ -150,4 +158,27 @@ function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOpt
     }
   }, `${name}.runtime`)
   ctx.provide('browserEnvironment', service)
+  const clock = options.clock ?? systemClock
+  const recorder = new TakeoverRecorder({
+    agents: ctx.agents,
+    bindings: ctx.environmentBindings,
+    browsers: service,
+    probes: options.probes ?? socketProbeOpener({
+      requestTimeoutMs: config.summaryRequestTimeoutMs, maxMessageBytes: config.maxMessageBytes, graceMs: config.stopGraceMs, clock,
+    }),
+    config,
+    warn,
+  })
+  // The takeover service belongs to the environment view; without it there is no takeover to summarize.
+  ctx.inject(['environmentTakeover'], (child) => {
+    const seam: unknown = child.get('environmentTakeover')
+    if (!isTakeoverSummarySeam(seam)) {
+      throw new BrowserEnvironmentError('The environmentTakeover service lacks registerSummarizer or onStart.', 'BROWSER_ENV_UNSUPPORTED')
+    }
+    child.effect(() => [
+      seam.onStart((takeover) => { recorder.begin(takeover) }),
+      seam.registerSummarizer((takeover, signal) => recorder.summarize(takeover, signal)),
+      () => recorder.dispose(),
+    ], `${name}.takeover-summary`)
+  })
 }
