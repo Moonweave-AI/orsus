@@ -1656,4 +1656,16 @@ describe('owned job Session lifecycle records', () => {
       warn.mockRestore()
     }
   })
+
+  it('delivers multimodal outcome.content blocks once on the first post-settlement read', async () => {
+    const p = producer()
+    const id = ctx.jobs.start(p.spec)
+    const imageBlock = { type: 'image' as const, source: { type: 'base64' as const, mediaType: 'image/png' as const, data: 'iVBORw0KGgo=' } }
+    p.settle({ status: 'completed', content: [{ type: 'text', text: 'rendered figure' }, imageBlock] })
+    await tick()
+    const first = ctx.jobs.read(id)
+    expect(first.content).toEqual([{ type: 'text', text: 'rendered figure' }, imageBlock])
+    const second = ctx.jobs.read(id)
+    expect(second.content).toBeUndefined()
+  })
 })

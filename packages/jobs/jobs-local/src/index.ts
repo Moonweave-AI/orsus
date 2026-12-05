@@ -19,7 +19,7 @@ import type { SessionId } from '@moonweaveai/dsh-session'
 import { deadline, timeoutOf } from '@moonweaveai/dsh-timeout'
 import { JobRegistry, JobId } from '@moonweaveai/dsh-jobs'
 import type {
-  JobAppendOptions, JobEvent, JobEvents, JobHandle, JobKind, JobOutcome, JobOutputRead, JobOutputSource,
+  JobAppendOptions, JobContentBlock, JobEvent, JobEvents, JobHandle, JobKind, JobOutcome, JobOutputRead, JobOutputSource,
   JobRead, JobRegisteredData, JobSettleCause, JobSettledData, JobSpec, JobStatus, JobToolCall, JobView,
 } from '@moonweaveai/dsh-jobs'
 export { startFileWatchJob } from './file-watch.ts'
@@ -96,6 +96,7 @@ interface TrackedJob {
   /** Terminal reason; a recorded kill reason is merged in at settlement. */
   detail: string | undefined
   result: string | undefined
+  content: readonly JobContentBlock[] | undefined
   startedAt: number
   finishedAt: number | undefined
   /** Reason recorded by {@link JobRegistry.kill}, merged into a `killed` settlement's detail. */
@@ -259,6 +260,7 @@ export class LocalJobRegistry extends JobRegistry {
       state,
       detail: undefined,
       result: undefined,
+      content: undefined,
       startedAt: Date.now(),
       finishedAt: undefined,
       killReason: undefined,
@@ -472,13 +474,16 @@ export class LocalJobRegistry extends JobRegistry {
   private readJob(job: TrackedJob): JobRead {
     const read = job.ring.readFrom(job.modelCursor)
     job.modelCursor = job.ring.total
-    const result = isTerminal(job.status) && !job.resultDelivered ? job.result : undefined
-    if (result !== undefined) job.resultDelivered = true
+    const canDeliver = isTerminal(job.status) && !job.resultDelivered
+    const result = canDeliver ? job.result : undefined
+    const content = canDeliver ? job.content : undefined
+    if (result !== undefined || content !== undefined) job.resultDelivered = true
     if (isTerminal(job.status)) job.ring.trim(this.settledRetainBytes)
     return {
       chunks: read.chunks,
       lossy: read.lossy,
       ...result !== undefined ? { result } : {},
+      ...content !== undefined ? { content } : {},
       job: this.view(job),
     }
   }
@@ -618,6 +623,7 @@ export class LocalJobRegistry extends JobRegistry {
     }
     job.state.progress = undefined
     job.result = outcome.result
+    job.content = outcome.content
     job.finishedAt = Date.now()
     this.recordSessionEvent(job, {
       finishedAt: job.finishedAt, status: outcome.status, cause, producerReported,
