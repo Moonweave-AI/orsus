@@ -1,0 +1,88 @@
+{
+  "name": "@moonweaveai/dsh-experimental-pack-finance",
+  "description": "Finance pack: quant Python stack over /cache, read-only point-in-time market-data MCP server (SEC EDGAR, FRED, AKShare/Baostock, gateway-routed Tushare/Polygon/Databento, CCXT public), load-time trading key refusal, never-class trade/payment/transfer guard, backtest validity verifier, skills, role/duty templates, and evaluation suite",
+  "version": "0.2.1-rc.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/experimental/pack-finance"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./mcp": {
+      "types": "./lib/types/mcp.d.ts",
+      "default": "./lib/mcp.js"
+    },
+    "./mcp-server": "./lib/mcp-server.js",
+    "./suite": {
+      "types": "./lib/types/suite.d.ts",
+      "default": "./lib/suite.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/mcp.js",
+    "lib/mcp-server.js",
+    "lib/suite.js",
+    "cordis.patch.yml",
+    "eval",
+    "image",
+    "pixi.toml",
+    "skills",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.2.0",
+    "@moonweaveai/dsh-experimental-bench": "workspace:*",
+    "@moonweaveai/dsh-experimental-evidence": "workspace:*",
+    "@moonweaveai/dsh-experimental-research-loop": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-util-time": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~",
+    "zod": "4.4.3"
+  },
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment": "workspace:*",
+    "@moonweaveai/dsh-experimental-verify": "workspace:*",
+    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment": "workspace:*",
+    "@moonweaveai/dsh-experimental-verify": "workspace:*",
+    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "tsdown": "^0.15.0",
+    "typescript": "^5.8.2"
+  },
+  "peerDependenciesMeta": {
+    "@moonweaveai/dsh-experimental-autonomy": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-experimental-verify": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-skill": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-tools": {
+      "optional": true
+    }
+  }
+}
