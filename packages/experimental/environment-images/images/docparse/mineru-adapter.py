@@ -57,10 +57,10 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as work:
         run = subprocess.run(
             [args.mineru_bin, "-p", args.input, "-o", work, "-b", "pipeline", "-m", "auto"],
-            capture_output=True, text=True, timeout=args.timeout_s, check=False,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=args.timeout_s, check=False,
         )
         if run.returncode != 0:
-            return fail(output, "ENGINE_FAILED", f"MinerU exited with {run.returncode}: {run.stderr.strip()[-300:]}")
+            return fail(output, "ENGINE_FAILED", f"MinerU exited with status {run.returncode}")
         markdown = next(Path(work).rglob("*.md"), None)
         if markdown is None or not markdown.read_text(encoding="utf-8").strip():
             return fail(output, "NO_TEXT_FOUND", "MinerU found no text in the document")

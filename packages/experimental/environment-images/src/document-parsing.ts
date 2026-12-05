@@ -14,7 +14,7 @@ export const PARSE_DOCUMENT_TOOL = 'parse_document'
 /** Value of the `kind` field of tool results and `manifest.json`. */
 export const PARSED_DOCUMENT_KIND = 'cantilune.parsed-document'
 
-/** Layout of one output directory, `<outputRoot>/<input sha256>/<engine>/`, and the role of each path. */
+/** Layout of one output directory, `<outputRoot>/<input sha256>/<engine>/<run>/`, and the role of each path. */
 export const PARSED_DOCUMENT_LAYOUT = {
   markdown: 'document.md',
   manifest: 'manifest.json',

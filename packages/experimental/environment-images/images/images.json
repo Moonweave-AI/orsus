@@ -92,9 +92,53 @@
           }
         }
       },
-      "recipeDigest": "1adcc67b619f68bbf79f4dd46401a8c2d48877927e748ea5f51e0e8caac659a4",
+      "recipeDigest": "cd990fd21ebcedc2cbdef59da1e75679fe6d6b6960f8d9d1a67d963717cddbbe",
       "buildDate": "2026-12-01T00:00:00.000Z",
-      "lazyServices": []
+      "lazyServices": [
+        {
+          "name": "display",
+          "argv": [
+            "Xvfb",
+            ":99",
+            "-screen",
+            "0",
+            "1280x800x24",
+            "-nolisten",
+            "tcp"
+          ],
+          "settleMs": 1000
+        },
+        {
+          "name": "vnc",
+          "argv": [
+            "x11vnc",
+            "-display",
+            ":99",
+            "-localhost",
+            "-forever",
+            "-shared",
+            "-nopw"
+          ],
+          "settleMs": 1000
+        },
+        {
+          "name": "browser",
+          "argv": [
+            "env",
+            "XDG_CONFIG_HOME=/tmp/gui-browser/xdg-config",
+            "XDG_CACHE_HOME=/tmp/gui-browser/xdg-cache",
+            "chromium",
+            "--no-sandbox",
+            "--disable-dev-shm-usage",
+            "--disable-gpu",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--user-data-dir=/tmp/gui-browser/profile",
+            "about:blank"
+          ],
+          "settleMs": 2000
+        }
+      ]
     }
   ]
 }
