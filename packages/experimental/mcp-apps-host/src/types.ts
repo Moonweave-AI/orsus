@@ -23,6 +23,14 @@ export type McpAppRefusalCode =
   | 'malformed-request'
   /** The call result exceeded the configured result bound. */
   | 'result-too-large'
+  /** The call arguments exceeded the configured byte bound. */
+  | 'arguments-too-large'
+  /** The app already has the configured number of calls in flight. */
+  | 'too-many-calls'
+  /** The app exceeded the configured number of calls in the current window. */
+  | 'rate-limited'
+  /** No approval service is mounted and the deployment did not opt out of approvals. */
+  | 'approval-unavailable'
 
 /**
  * Final state of one app-initiated tool call: `ok` and `error` follow the tool result, `refused` means
@@ -58,6 +66,11 @@ export interface McpAppCallRecord {
   outcome: McpAppCallOutcome
   /** Reason; present when `outcome` is `refused` or `withheld`. */
   code?: McpAppRefusalCode
+  /**
+   * Number of further refusals with the same app and `code` that arrived after the previous record and before the
+   * coalescing window closed; present only on the summary record the window appends.
+   */
+  suppressed?: number
 }
 
 declare module '@moonweaveai/dsh-session/types' {
@@ -92,12 +105,26 @@ export interface McpAppResourceRequest {
   uri: string
 }
 
-/** HTML document of one recorded app. */
+/** Frame height bounds the Client applies to an app, in CSS pixels. */
+export interface McpAppFrameBounds {
+  /** Smallest height the app may request. */
+  minHeight: number
+  /** Height before the app reports its own. */
+  initialHeight: number
+  /** Largest height the app may request. */
+  maxHeight: number
+}
+
+/** HTML document of one recorded app, with the presentation settings the Host applies to it. */
 export interface McpAppResourceView {
   /** MCP server that supplied the app. */
   server: string
   /** Complete UTF-8 HTML document. */
   html: string
+  /** Frame height bounds from the Host configuration. */
+  frame: McpAppFrameBounds
+  /** Host package version reported to the app as `hostInfo.version`. */
+  hostVersion: string
 }
 
 /** Request to run one tool for an app. */

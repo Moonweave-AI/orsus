@@ -1,6 +1,8 @@
 /** The host stores apps from MCP results, serves them back, and forwards app tool calls through the Session's tools. */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createRequire } from 'node:module'
 import type { Context } from '@moonweaveai/cordis'
+import type { ApprovalService } from '@moonweaveai/dsh-user-approval'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { ToolCallId } from '@moonweaveai/dsh-llm/brand'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
@@ -41,7 +43,7 @@ describe('resource storage', () => {
     expect(record).toMatchObject({ turn: 1, server: 'demo', uri: 'ui://demo/app', attachment: { name: 'app.html', bytes: 9 } })
     expect(t.attachments.files.size).toBe(1)
     const view = await t.host.resource({ sessionId: t.agent.id, callId: record!.callId, uri: 'ui://demo/app' }, t.signal)
-    expect(view).toEqual({ server: 'demo', html: '<p>hi</p>' })
+    expect(view).toMatchObject({ server: 'demo', html: '<p>hi</p>' })
   })
 
   it('accepts a base64 blob and an uppercase media type with spaces', async () => {
@@ -310,6 +312,14 @@ describe('configuration', () => {
     [{ maxCallResultBytes: -1 }, 'maxCallResultBytes'],
     [{ servers: ['a', 'a'] }, 'servers'],
     [{ servers: [] }, 'servers'],
+    [{ maxIdentityChars: 0 }, 'maxIdentityChars'],
+    [{ maxCallArgumentBytes: 0.5 }, 'maxCallArgumentBytes'],
+    [{ maxConcurrentCalls: 0 }, 'maxConcurrentCalls'],
+    [{ maxCallsPerWindow: -3 }, 'maxCallsPerWindow'],
+    [{ callWindowMs: 0 }, 'callWindowMs'],
+    [{ frameMinHeight: 0 }, 'frameMinHeight'],
+    [{ frameMinHeight: 500, frameInitialHeight: 300 }, 'frameMinHeight <= frameInitialHeight'],
+    [{ frameInitialHeight: 2_000, frameMaxHeight: 1_000 }, 'frameMinHeight <= frameInitialHeight'],
   ])('fails loud at load for %j', async (config, field) => {
     const base = await setupContext()
     roots.push(base.ctx)
@@ -321,5 +331,167 @@ describe('configuration', () => {
     t.ctx.tools.register(mcpTool(t.ctx, 'demo', 'render', () => appResult('<p/>')))
     await t.ctx.fiber.dispose()
     roots.length = 0
+  })
+})
+
+describe('presentation settings', () => {
+  it('serves the frame bounds from configuration and the package version as the host version', async () => {
+    const t = await fixture({ frameMinHeight: 100, frameInitialHeight: 250, frameMaxHeight: 700 })
+    t.ctx.tools.register(mcpTool(t.ctx, 'demo', 'render', () => appResult('<p/>')))
+    await t.run(t.agent, 'mcp__demo__render')
+    const [record] = events(t.agent, 'mcp-apps/resource')
+    const view = await t.host.resource({ sessionId: t.agent.id, callId: record!.callId, uri: 'ui://demo/app' }, t.signal)
+    const { version } = createRequire(import.meta.url)('../package.json') as { version: string }
+    expect(view.frame).toEqual({ minHeight: 100, initialHeight: 250, maxHeight: 700 })
+    expect(view.hostVersion).toBe(version)
+  })
+})
+
+describe('approval requirement', () => {
+  const stub: Pick<ApprovalService, 'request'> = { request: () => Promise.resolve('allowed-once') }
+  const approval = stub as ApprovalService
+
+  it('fails loud at load without the approval service unless the deployment opts out', async () => {
+    const base = await setupContext()
+    roots.push(base.ctx)
+    expect(() => base.build({ allowUnapprovedCalls: false })).toThrow('approval service')
+  })
+
+  it('loads with the approval service mounted and refuses app calls once it is gone', async () => {
+    const base = await setupContext()
+    roots.push(base.ctx)
+    base.ctx.provide('approval', approval)
+    const host = base.build({ allowUnapprovedCalls: false })
+    const agent = await base.open()
+    base.ctx.tools.register(mcpTool(base.ctx, 'demo', 'render', () => appResult('<p/>')))
+    base.ctx.tools.register(mcpTool(base.ctx, 'demo', 'echo', () => ({ content: [] })))
+    await base.run(agent, 'mcp__demo__render')
+    const [record] = events(agent, 'mcp-apps/resource')
+    const request = { sessionId: agent.id, callId: record!.callId, uri: 'ui://demo/app', name: 'mcp__demo__echo', arguments: {} }
+    const signal = new AbortController().signal
+    expect(await host.callTool(request, signal)).toMatchObject({ ok: true })
+    base.ctx.set('approval', undefined)
+    expect(await host.callTool(request, signal)).toMatchObject({ ok: false, code: 'approval-unavailable' })
+    expect(events(agent, 'mcp-apps/call').at(-1)).toMatchObject({ outcome: 'refused', code: 'approval-unavailable' })
+  })
+})
+
+describe('per-app limits', () => {
+  async function withEcho(config: Parameters<typeof setup>[0]) {
+    const t = await fixture(config)
+    const gate: { release: () => void; wait: Promise<void> } = { release: () => {}, wait: Promise.resolve() }
+    gate.wait = new Promise<void>((resolve) => { gate.release = resolve })
+    t.ctx.tools.register(mcpTool(t.ctx, 'demo', 'render', () => appResult('<p/>')))
+    t.ctx.tools.register(mcpTool(t.ctx, 'demo', 'echo', () => ({ content: [] })))
+    t.ctx.tools.register({
+      ...mixedTool('demo', 'mcp__demo__slow'),
+      execute: async () => { await gate.wait; return { ok: true } },
+    })
+    await t.run(t.agent, 'mcp__demo__render')
+    const [record] = events(t.agent, 'mcp-apps/resource')
+    const call = (name: string, extra: Record<string, unknown> = {}): Promise<McpAppCallResult> => t.host.callTool({
+      sessionId: t.agent.id, callId: record!.callId, uri: 'ui://demo/app', name, arguments: {}, ...extra,
+    }, t.signal)
+    return { ...t, call, gate }
+  }
+
+  it('refuses calls beyond the concurrent limit and frees the slot when a call settles', async () => {
+    const t = await withEcho({ maxConcurrentCalls: 2 })
+    const running = [t.call('mcp__demo__slow'), t.call('mcp__demo__slow')]
+    await Promise.resolve()
+    expect(await t.call('mcp__demo__echo')).toMatchObject({ ok: false, code: 'too-many-calls' })
+    t.gate.release()
+    await Promise.all(running)
+    expect(await t.call('mcp__demo__echo')).toMatchObject({ ok: true })
+  })
+
+  it('refuses calls beyond the window limit and admits them again when the window passes', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      const t = await withEcho({ maxCallsPerWindow: 2, callWindowMs: 1_000 })
+      expect(await t.call('mcp__demo__echo')).toMatchObject({ ok: true })
+      expect(await t.call('mcp__demo__echo')).toMatchObject({ ok: true })
+      expect(await t.call('mcp__demo__echo')).toMatchObject({ ok: false, code: 'rate-limited' })
+      await vi.advanceTimersByTimeAsync(1_001)
+      expect(await t.call('mcp__demo__echo')).toMatchObject({ ok: true })
+    } finally { vi.useRealTimers() }
+  })
+
+  it('limits each app on its own', async () => {
+    const t = await withEcho({ maxCallsPerWindow: 1 })
+    expect(await t.call('mcp__demo__echo')).toMatchObject({ ok: true })
+    expect(await t.call('mcp__demo__echo')).toMatchObject({ ok: false, code: 'rate-limited' })
+    const other = await t.open()
+    await t.run(other, 'mcp__demo__render')
+    const [second] = events(other, 'mcp-apps/resource')
+    const result = await t.host.callTool({ sessionId: other.id, callId: second!.callId, uri: 'ui://demo/app', name: 'mcp__demo__echo', arguments: {} }, t.signal)
+    expect(result).toMatchObject({ ok: true })
+  })
+
+  it('refuses arguments over the byte bound and identity strings over the length bound', async () => {
+    const t = await withEcho({ maxCallArgumentBytes: 20, maxIdentityChars: 16 })
+    expect(await t.call('mcp__demo__echo', { arguments: { text: 'y'.repeat(40) } })).toMatchObject({ ok: false, code: 'arguments-too-large' })
+    const before = events(t.agent, 'mcp-apps/call').length
+    expect(await t.call('mcp__demo__echo', { uri: 'ui://demo/' + 'u'.repeat(64) })).toMatchObject({ ok: false, code: 'malformed-request' })
+    expect(await t.call('x'.repeat(64))).toMatchObject({ ok: false, code: 'malformed-request' })
+    expect(events(t.agent, 'mcp-apps/call')).toHaveLength(before)
+  })
+
+  it('records one refusal per app and code, then one summary when the window closes', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      const t = await withEcho({ callWindowMs: 1_000, maxCallsPerWindow: 1_000 })
+      for (let index = 0; index < 50; index += 1) await t.call('mcp__demo__missing')
+      expect(events(t.agent, 'mcp-apps/call').filter(entry => entry.code === 'tool-unavailable')).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(1_001)
+      const refusals = events(t.agent, 'mcp-apps/call').filter(entry => entry.code === 'tool-unavailable')
+      expect(refusals).toHaveLength(2)
+      expect(refusals[1]).toMatchObject({ suppressed: 49 })
+      await t.call('mcp__demo__missing')
+      expect(events(t.agent, 'mcp-apps/call').filter(entry => entry.code === 'tool-unavailable')).toHaveLength(3)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('forgets the accounting of an app once its window has passed', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      const t = await withEcho({ callWindowMs: 1_000 })
+      await t.call('mcp__demo__echo')
+      expect(t.host['usage'].size).toBe(1)
+      await vi.advanceTimersByTimeAsync(1_001)
+      const other = await t.open()
+      await t.run(other, 'mcp__demo__render')
+      const [second] = events(other, 'mcp-apps/resource')
+      await t.host.callTool({ sessionId: other.id, callId: second!.callId, uri: 'ui://demo/app', name: 'mcp__demo__echo', arguments: {} }, t.signal)
+      expect(t.host['usage'].size).toBe(1)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('logs and goes on when a summary cannot be appended to a Session that is gone', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      const t = await withEcho({ callWindowMs: 1_000 })
+      const warn = vi.spyOn(t.ctx.logger, 'warn').mockImplementation(() => {})
+      await t.call('mcp__demo__missing')
+      await t.call('mcp__demo__missing')
+      vi.spyOn(t.agent.session, 'append').mockImplementation(() => { throw new Error('session closed') })
+      await vi.advanceTimersByTimeAsync(1_001)
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('1 coalesced refusals'), expect.any(Error))
+    } finally { vi.useRealTimers() }
+  })
+
+  it('keeps a summary of counted refusals when the plugin stops before the window closes', async () => {
+    const t = await withEcho({ callWindowMs: 60_000 })
+    for (let index = 0; index < 4; index += 1) await t.call('mcp__demo__missing')
+    await t.ctx.fiber.dispose()
+    roots.length = 0
+    expect(events(t.agent, 'mcp-apps/call').filter(entry => entry.code === 'tool-unavailable').at(-1)).toMatchObject({ suppressed: 3 })
+  })
+
+  it('does not coalesce refusals of unknown apps across Sessions', async () => {
+    const t = await withEcho({})
+    const base = { sessionId: t.agent.id, callId: ToolCallId('nope'), uri: 'ui://demo/app', name: 'mcp__demo__echo', arguments: {} }
+    for (let index = 0; index < 5; index += 1) await t.host.callTool(base, t.signal)
+    expect(events(t.agent, 'mcp-apps/call').filter(entry => entry.code === 'unknown-app')).toHaveLength(1)
   })
 })

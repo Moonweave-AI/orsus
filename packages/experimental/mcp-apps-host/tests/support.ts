@@ -107,7 +107,10 @@ export async function setupContext(options: { turnBoundary?: boolean } = {}) {
   }
   const controller: Pick<SessionController, 'resolveAgent'> = { resolveAgent: id => resolveAgent(id) }
   ctx.provide('sessionController', controller as SessionController)
-  const build = (config: Partial<Config>): McpAppsHost => new McpAppsHost(ctx, McpAppsHost.Config(config))
+  // Tests that do not mount the approval service opt out of the load check; approval tests pass `allowUnapprovedCalls: false`.
+  const build = (config: Partial<Config>): McpAppsHost => (
+    new McpAppsHost(ctx, McpAppsHost.Config({ allowUnapprovedCalls: true, ...config }))
+  )
   const open = async (): Promise<Agent> => {
     const id = SessionId(`apps-${++counter}`)
     let scope: Scope

@@ -70,9 +70,13 @@ export class AppBridge {
     options.listener.addEventListener('message', this.onMessage)
   }
 
-  /** Stop listening, cancel in-flight tool calls, and tell the app it is going away. */
+  /**
+   * Stop listening, cancel in-flight tool calls, and tell the app it is going away. The handshake state is cleared,
+   * so a disposed bridge never serves a document that replays `ui/notifications/initialized`; a new frame needs a new bridge.
+   */
   dispose(): void {
     if (this.lifetime.signal.aborted) return
+    this.initialized = false
     this.options.listener.removeEventListener('message', this.onMessage)
     this.lifetime.abort()
     this.post({ jsonrpc: '2.0', method: 'ui/notifications/teardown', params: {} })

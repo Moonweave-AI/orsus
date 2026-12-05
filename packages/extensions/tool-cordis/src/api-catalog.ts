@@ -4247,19 +4247,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'mcpApps',
     summary: 'Stores MCP Apps documents from MCP tool results and runs the tool calls an app requests.',
-    description: 'Stores MCP Apps documents from MCP tool results and runs the tool calls an app requests. An app can call only tools its own MCP server supplied and its Session\'s Agent can see; the Session\'s approval policy decides every call as for a model-issued call. Every forwarded call carries `origin: \'mcp-app\'`, so `taint` (when loaded) asks a human before each sink or non-read call whatever the Session\'s taint level is.',
+    description: 'Stores MCP Apps documents from MCP tool results and runs the tool calls an app requests. An app can call only tools its own MCP server supplied and its Session\'s Agent can see; the Session\'s approval policy decides every call as for a model-issued call. Every forwarded call carries `origin: \'mcp-app\'`, so `taint` (when loaded) asks a human before each sink or non-read call whatever the Session\'s taint level is. The host refuses to load without the `approval` service unless `allowUnapprovedCalls` is set, and refuses app calls while that service is absent. One app is bounded by `maxConcurrentCalls` and `maxCallsPerWindow`; refusals of the same app and code within `callWindowMs` share one Session record plus a closing summary, so a hostile app cannot flood the log.',
     methods: [
       {
         signature: '@Remote async resource(request: McpAppResourceRequest, signal: AbortSignal): Promise<McpAppResourceView>',
         description: 'Read the HTML document of one stored app.',
         parameters: [{ name: 'request', description: 'Session, producing Tool call, and resource URI the Client received in the log.' }, { name: 'signal', description: 'browser cancellation or Remote contribution withdrawal.' }],
-        returns: 'the supplying server and the complete document.',
+        returns: 'the supplying server, the complete document, and the frame settings of this host.',
       },
       {
         signature: '@Remote async callTool(request: McpAppCallRequest, signal: AbortSignal): Promise<McpAppCallResult>',
         description: 'Run one tool an app asked for, through the Session\'s normal tool pipeline and approvals.',
         parameters: [{ name: 'request', description: 'app identity and the tool name and JSON arguments the app supplied.' }, { name: 'signal', description: 'browser cancellation or Remote contribution withdrawal.' }],
-        returns: 'the tool result, or a typed refusal; every outcome is recorded in the Session log.',
+        returns: 'the tool result, or a typed refusal; every outcome is recorded in the Session log, and repeated refusals of one app and code within `callWindowMs` are summarized by one closing record.',
       },
     ],
   },
@@ -17444,8 +17444,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface McpAppCallToolResult {\n    content: JsonValue[];\n    structuredContent?: JsonValue;\n    isError: boolean;\n}',
   },
   {
+    name: 'McpAppFrameBounds',
+    declaration: 'export interface McpAppFrameBounds {\n    minHeight: number;\n    initialHeight: number;\n    maxHeight: number;\n}',
+  },
+  {
     name: 'McpAppRefusalCode',
-    declaration: 'export type McpAppRefusalCode = \'session-unavailable\' | \'unknown-app\' | \'tool-unavailable\' | \'foreign-server\' | \'malformed-request\' | \'result-too-large\';',
+    declaration: 'export type McpAppRefusalCode = \'session-unavailable\' | \'unknown-app\' | \'tool-unavailable\' | \'foreign-server\' | \'malformed-request\' | \'result-too-large\' | \'arguments-too-large\' | \'too-many-calls\' | \'rate-limited\' | \'approval-unavailable\';',
   },
   {
     name: 'McpAppResourceRequest',
@@ -17453,7 +17457,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'McpAppResourceView',
-    declaration: 'export interface McpAppResourceView {\n    server: string;\n    html: string;\n}',
+    declaration: 'export interface McpAppResourceView {\n    server: string;\n    html: string;\n    frame: McpAppFrameBounds;\n    hostVersion: string;\n}',
   },
   {
     name: 'McpConnectionView',

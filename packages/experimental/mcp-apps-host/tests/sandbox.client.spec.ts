@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
-/** The iframe policy denies every capability an app would need to escape: the sandbox lists only scripts and the CSP closes the network. */
+/**
+ * The iframe policy lists only the capabilities an app needs and the CSP closes the network. These checks read the
+ * policy; escape.browser.e2e.ts executes the escapes in a real browser, because jsdom does not enforce sandboxing.
+ */
 import { describe, expect, it } from 'vitest'
-import { APP_CSP, FORBIDDEN_SANDBOX_TOKENS, SANDBOX_TOKENS, appDocument } from '../src/client/sandbox.ts'
+import { APP_CSP, FORBIDDEN_SANDBOX_TOKENS, SANDBOX_TOKENS, WRAPPER_CSP, appDocument } from '../src/client/sandbox.ts'
 
 /** HTML sandbox semantics: the token each escape capability needs; without one the browser denies the capability. */
 const REQUIRED_TOKENS: Readonly<Record<string, readonly string[]>> = {
@@ -50,18 +53,40 @@ describe('content security policy', () => {
 })
 
 describe('document wrapper', () => {
-  it('places the policy in a head the host opens, before any app markup', () => {
-    const document_ = appDocument('<script>window.x = 1</script><p>app</p>')
-    expect(document_.startsWith('<!doctype html><html><head><meta http-equiv="Content-Security-Policy"')).toBe(true)
-    expect(document_.indexOf('Content-Security-Policy')).toBeLessThan(document_.indexOf('<script>'))
-    const parsed = new DOMParser().parseFromString(document_, 'text/html')
-    expect(parsed.head.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')).toBe(APP_CSP)
+  const parse = (html: string) => new DOMParser().parseFromString(appDocument(html), 'text/html')
+  const innerOf = (html: string): Document => new DOMParser().parseFromString(parse(html).querySelector('iframe')!.getAttribute('srcdoc')!, 'text/html')
+
+  it('puts the wrapper policy and the relay in the outer document, before the app frame', () => {
+    const outer = parse('<p>app</p>')
+    expect(outer.head.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')).toBe(WRAPPER_CSP)
+    const nodes = [...outer.body.children].map(node => node.tagName)
+    expect(nodes).toEqual(['SCRIPT', 'IFRAME'])
+    expect(outer.querySelector('iframe')?.getAttribute('sandbox')).toBe(SANDBOX_TOKENS.join(' '))
+  })
+
+  it('denies every navigation target to the app frame from the wrapper', () => {
+    const directives = new Map(WRAPPER_CSP.split('; ').map(part => [part.split(' ')[0]!, part.split(' ').slice(1).join(' ')]))
+    expect(directives.get('frame-src')).toBe('\'none\'')
+    expect(directives.get('child-src')).toBe('\'none\'')
+  })
+
+  it('places the app policy in a head the host opens, before any app markup', () => {
+    const inner = innerOf('<script>window.x = 1</script><p>app</p>')
+    expect(inner.head.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')).toBe(APP_CSP)
+    expect(inner.body.querySelector('p')?.textContent).toBe('app')
   })
 
   it('keeps an app that supplies its own document tags under the same policy', () => {
-    const own = appDocument('<!doctype html><html lang="en"><head><meta http-equiv="Content-Security-Policy" content="default-src *"></head><body>x</body></html>')
-    const parsed = new DOMParser().parseFromString(own, 'text/html')
-    const first = parsed.querySelector('meta[http-equiv="Content-Security-Policy"]')
-    expect(first?.getAttribute('content')).toBe(APP_CSP)
+    const own = innerOf('<!doctype html><html lang="en"><head><meta http-equiv="Content-Security-Policy" content="default-src *"></head><body>x</body></html>')
+    expect(own.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')).toBe(APP_CSP)
+  })
+
+  it('keeps app markup that closes the frame or the attribute inside the app document', () => {
+    const hostile = '"></iframe><script id="wrapper">1</script><iframe srcdoc=\'</head>'
+    const outer = parse(hostile)
+    expect(outer.querySelectorAll('iframe')).toHaveLength(1)
+    expect(outer.querySelectorAll('script')).toHaveLength(1)
+    expect(outer.getElementById('wrapper')).toBeNull()
+    expect(innerOf(hostile).getElementById('wrapper')).not.toBeNull()
   })
 })

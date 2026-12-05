@@ -2807,7 +2807,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-mcp-apps-host`
 
 - `inject`: `tools` · `attachments` · `typert` · `sessionController` · `sessionProjections` · `agents`
-- `source`: [`packages/experimental/mcp-apps-host/src/index.ts:42`](../packages/experimental/mcp-apps-host/src/index.ts)
+- `source`: [`packages/experimental/mcp-apps-host/src/index.ts:43`](../packages/experimental/mcp-apps-host/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of the MCP Apps host. */
@@ -2820,6 +2820,27 @@ export interface Config {
   maxResourcesPerCall: number
   /** Largest tool result returned to an app, measured as its JSON text in bytes. */
   maxCallResultBytes: number
+  /** Longest accepted session id, call id, resource URI, and tool name in an app request, in characters. */
+  maxIdentityChars: number
+  /** Largest accepted tool arguments from an app, measured as their JSON text in bytes. */
+  maxCallArgumentBytes: number
+  /** Most tool calls one app may have running at once; further calls are refused. */
+  maxConcurrentCalls: number
+  /** Most tool calls one app may start within `callWindowMs`; further calls are refused. */
+  maxCallsPerWindow: number
+  /** Length of the call-rate window, in milliseconds; also the window in which repeated refusals share one Session record. */
+  callWindowMs: number
+  /**
+   * Run app-requested tools although no approval service is mounted. When false, the host does not load without
+   * `approval` and refuses app calls while it is absent.
+   */
+  allowUnapprovedCalls: boolean
+  /** Smallest app frame height, in CSS pixels. */
+  frameMinHeight: number
+  /** App frame height before the app reports its own, in CSS pixels. */
+  frameInitialHeight: number
+  /** Largest app frame height, in CSS pixels. */
+  frameMaxHeight: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-mcp-apps-host -->

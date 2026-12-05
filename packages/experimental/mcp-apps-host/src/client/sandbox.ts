@@ -42,12 +42,36 @@ export const APP_CSP: string = [
 ].join('; ')
 
 /**
- * Wrap an app's HTML so the Content Security Policy is in force before any app markup is parsed.
- * The policy element sits in a head the host opens, so app markup cannot precede it, and the
- * doctype stays first so the document renders in standards mode.
+ * Content Security Policy of the wrapper document. `frame-src` and `child-src` here govern navigations of the app's
+ * own frame: a sandboxed document may navigate itself, and CSP has no working `navigate-to`, so the wrapper is the
+ * document whose policy denies every destination. The app's srcdoc load itself is not blocked by these directives.
+ */
+export const WRAPPER_CSP: string = 'frame-src \'none\'; child-src \'none\'; base-uri \'none\'; form-action \'none\''
+
+/**
+ * Message relay of the wrapper document. The app talks to its parent, which is this wrapper; the relay passes
+ * messages between the app frame and the chat page and nothing else. A message the app sends to the top window
+ * directly arrives at the chat page with the app frame as its source, which the bridge drops.
+ */
+const RELAY_SCRIPT = '<script>addEventListener("message",function(e){var f=document.querySelector("iframe").contentWindow;'
+  + 'if(e.source===f)parent.postMessage(e.data,"*");else if(e.source===parent)f.postMessage(e.data,"*")})</script>'
+
+/** Escape text for a double-quoted HTML attribute value. */
+function escapeAttribute(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+}
+
+/**
+ * Wrap an app's HTML in the two-frame document the chat loads. The outer wrapper carries {@link WRAPPER_CSP}, the
+ * message relay, and one nested sandboxed frame whose `srcdoc` is the app. The app's policy meta element sits in
+ * a head the host opens, so app markup cannot precede it, and the doctype stays first for standards mode. The app
+ * HTML sits inside an escaped attribute value of the wrapper, so it cannot close the frame or reach the wrapper.
  * @param html - HTML document supplied by the MCP server.
- * @returns the complete `srcdoc` value for the sandboxed iframe.
+ * @returns the complete `srcdoc` value for the outer sandboxed iframe.
  */
 export function appDocument(html: string): string {
-  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${APP_CSP}"></head><body>${html}`
+  const inner = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${APP_CSP}"></head><body>${html}`
+  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${WRAPPER_CSP}">`
+    + '<style>html,body{margin:0;height:100%}iframe{display:block;border:0;width:100%;height:100%}</style></head>'
+    + `<body>${RELAY_SCRIPT}<iframe sandbox="${SANDBOX_TOKENS.join(' ')}" srcdoc="${escapeAttribute(inner)}"></iframe>`
 }

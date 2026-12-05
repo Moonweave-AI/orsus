@@ -3,17 +3,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import type { McpAppCallResult } from '../types.ts'
+import type { McpAppCallResult, McpAppResourceView } from '../types.ts'
 import { AppBridge } from './bridge.ts'
 import type { McpAppEntry } from './node.ts'
 import { appDocument, SANDBOX_TOKENS } from './sandbox.ts'
 import type { NS } from './locales.ts'
 import css from './McpApp.module.css'
-
-/** Presentation bounds for the app frame height, in CSS pixels. */
-const DEFAULT_FRAME_HEIGHT = 320
-const MIN_FRAME_HEIGHT = 80
-const MAX_FRAME_HEIGHT = 1000
 
 /** Document loading and tool forwarding supplied by the plugin for one Session. */
 export interface McpAppActions {
@@ -21,9 +16,9 @@ export interface McpAppActions {
    * Read the app's HTML document.
    * @param entry - recorded app.
    * @param signal - aborted when the card unmounts.
-   * @returns the complete HTML document.
+   * @returns the complete HTML document with the Host's frame bounds and version.
    */
-  load(entry: McpAppEntry, signal: AbortSignal): Promise<string>
+  load(entry: McpAppEntry, signal: AbortSignal): Promise<McpAppResourceView>
   /**
    * Run one tool for the app.
    * @param entry - recorded app.
@@ -35,7 +30,7 @@ export interface McpAppActions {
   callTool(entry: McpAppEntry, name: string, args: Record<string, JsonValue>, signal: AbortSignal): Promise<McpAppCallResult>
 }
 
-type Phase = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; html: string }
+type Phase = { kind: 'loading' } | { kind: 'failed' } | { kind: 'navigated' } | ({ kind: 'ready' } & McpAppResourceView)
 
 /**
  * Render one app in a sandboxed iframe.
@@ -45,44 +40,60 @@ type Phase = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; html: s
 export function McpApp({ entry, actions, t }: { entry: McpAppEntry; actions: McpAppActions } & PropsLocale<typeof NS>) {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [height, setHeight] = useState(DEFAULT_FRAME_HEIGHT)
+  const [requestedHeight, setRequestedHeight] = useState<number | undefined>(undefined)
   const frame = useRef<HTMLIFrameElement>(null)
+  const loads = useRef(0)
   useEffect(() => {
     const controller = new AbortController()
     setPhase({ kind: 'loading' })
     actions.load(entry, controller.signal).then(
-      (html) => { if (!controller.signal.aborted) setPhase({ kind: 'ready', html }) },
+      (view) => {
+        if (controller.signal.aborted) return
+        loads.current = 0
+        setRequestedHeight(undefined)
+        setPhase({ kind: 'ready', ...view })
+      },
       () => { if (!controller.signal.aborted) setPhase({ kind: 'failed' }) },
     )
     return () => { controller.abort() }
   }, [actions, entry, attempt])
-  const html = phase.kind === 'ready' ? phase.html : undefined
+  const ready = phase.kind === 'ready' ? phase : undefined
+  const html = ready?.html
+  const hostVersion = ready?.hostVersion
   useLayoutEffect(() => {
-    if (html === undefined) return undefined
+    if (html === undefined || hostVersion === undefined) return undefined
     const bridge = new AppBridge({
       listener: window,
       frame: () => frame.current?.contentWindow,
-      hostInfo: { name: 'cantilune', version: '1' },
+      hostInfo: { name: 'cantilune', version: hostVersion },
       callTool: (name, args, signal) => actions.callTool(entry, name, args, signal),
       toolResult: () => entry.resultText === undefined ? [] : [{ type: 'text', text: entry.resultText }],
-      resize: (value) => { setHeight(Math.min(MAX_FRAME_HEIGHT, Math.max(MIN_FRAME_HEIGHT, Math.ceil(value)))) },
+      resize: setRequestedHeight,
     })
     return () => { bridge.dispose() }
-  }, [html, actions, entry])
+  }, [html, hostVersion, actions, entry])
+  const bounds = ready?.frame
+  const wanted = Math.ceil(requestedHeight ?? bounds?.initialHeight ?? 0)
+  const height = bounds === undefined ? 0 : Math.min(bounds.maxHeight, Math.max(bounds.minHeight, wanted))
   return <div className={css.root} data-mcp-app={entry.uri}>
     <div className={css.title}>{t('title', { server: entry.server })}</div>
     {phase.kind === 'loading' && <div className={css.status} role="status">{t('loading')}</div>}
-    {phase.kind === 'failed' && <div className={css.status} role="alert">
-      <span>{t('loadFailed')}</span>
+    {(phase.kind === 'failed' || phase.kind === 'navigated') && <div className={css.status} role="alert">
+      <span>{t(phase.kind === 'failed' ? 'loadFailed' : 'navigated')}</span>
       <Button size="sm" onClick={() => { setAttempt(value => value + 1) }}>{t('retry')}</Button>
     </div>}
-    {html !== undefined && <iframe
+    {ready !== undefined && html !== undefined && <iframe
       ref={frame}
       className={css.frame}
       title={t('frameTitle', { server: entry.server })}
       sandbox={SANDBOX_TOKENS.join(' ')}
       referrerPolicy="no-referrer"
       srcDoc={appDocument(html)}
+      onLoad={() => {
+        // The app document loads once; a later load means the frame navigated away, so the channel is no longer the app's.
+        loads.current += 1
+        if (loads.current > 1) setPhase({ kind: 'navigated' })
+      }}
       style={{ height }}
     />}
   </div>
