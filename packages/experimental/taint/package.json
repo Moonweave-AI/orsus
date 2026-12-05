@@ -65,6 +65,7 @@
     "@moonweaveai/dsh-experimental-environment": "workspace:*",
     "@moonweaveai/dsh-experimental-environment-egress": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/dsh-experimental-mcp-apps-host": "workspace:*",
     "@moonweaveai/dsh-experimental-memory": "workspace:*",
     "@moonweaveai/dsh-experimental-memory-sqlite": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",

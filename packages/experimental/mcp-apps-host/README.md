@@ -27,7 +27,7 @@ Show an interactive app when an MCP tool result carries one. The app appears und
 
 Mount the plugin in a Web or Desktop composition that also mounts the MCP client and the ordinary GUI. No shipped profile mounts it. Its configuration fields are `servers` (`'*'` or a non-empty list of MCP server names whose apps are stored), `maxResourceBytes`, `maxResourcesPerCall`, and `maxCallResultBytes`; the generated [configuration catalog](../../../docs/config-catalog.md) owns the schema.
 
-When an MCP tool result embeds a `ui://` resource with media type `text/html;profile=mcp-app`, the chat shows the app after the Turn completes. The app can request tool calls. Approval prompts, hooks, and policies apply as for a model-issued call. A refused or failed request returns an error to the app and leaves a record in the Session.
+When an MCP tool result embeds a `ui://` resource with media type `text/html;profile=mcp-app`, the chat shows the app after the Turn completes. The app can request tool calls. Approval prompts, hooks, and policies apply as for a model-issued call. With the [taint](../taint/README.md) plugin mounted, an app's call to a sink or to any tool not attested read-only asks a human before every run, even after a person's message has cleared the Session, because the app's requests are content its MCP server controls; the call runs only if approved, and the result of any app call lowers the Session's trust. Approvals can be asked only while a Turn is open, so such a call made between Turns fails without running. A refused or failed request returns an error to the app and leaves a record in the Session.
 
 -----
 
@@ -37,7 +37,7 @@ When an MCP tool result embeds a `ui://` resource with media type `text/html;pro
 <details>
 <summary>Maintainer details — click to expand</summary>
 
-The Host listens on `tools/post-execute`, scans successful results of MCP tools for embedded app resources, stores each document through `ctx.attachments`, and appends an ignorable `mcp-apps/resource` Session event. The `mcpApps` Session projection indexes these events per Turn. The Remote service `ctx.mcpApps` loads a stored document and runs requested calls through `ctx.tools.execute` for the Session's Agent. A call is accepted only when the tool is visible to that Agent and supplied by the app's own MCP server; every outcome appends an `mcp-apps/call` event that omits arguments and results.
+The Host listens on `tools/post-execute`, scans successful results of MCP tools for embedded app resources, stores each document through `ctx.attachments`, and appends an ignorable `mcp-apps/resource` Session event. The `mcpApps` Session projection indexes these events per Turn. The Remote service `ctx.mcpApps` loads a stored document and runs requested calls through `ctx.tools.execute` for the Session's Agent. Each forwarded call carries `origin: 'mcp-app'`, which the taint gate reads as untrusted input under any Session taint level. A call is accepted only when the tool is visible to that Agent and supplied by the app's own MCP server; every outcome appends an `mcp-apps/call` event that omits arguments and results.
 
 The Client registers a conversation node and a `conversation.chat.turnTail` entry. The node renders the document in an iframe whose `sandbox` is `allow-scripts` only, with a CSP meta element that blocks network, frames, forms, and navigation. The bridge speaks the MCP Apps JSON-RPC protocol over `postMessage` and accepts messages only when the source is the frame's `contentWindow` and the origin is `null`.
 

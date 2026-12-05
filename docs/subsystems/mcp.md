@@ -114,7 +114,7 @@ interface McpResourceProvider {
 
 An MCP tool result that embeds a `ui://` resource with media type `text/html;profile=mcp-app` carries an interactive app. The experimental [MCP Apps host](../../packages/experimental/mcp-apps-host/README.md) stores each document through `ctx.attachments`, records it as an ignorable `mcp-apps/resource` Session event, and the chat renders it in a sandboxed frame at the tail of the Turn that received it. Only embedded resources are read; tool `_meta.ui.resourceUri` and `resource_link` indirection are not.
 
-An app's `tools/call` request reaches the host as a Remote call and runs through `ctx.tools.execute` for the Session's Agent, so approvals, hooks, and policies apply as for a model-issued call. The tool must be visible to that Agent and supplied by the app's own MCP server; any other request is refused with a typed code, and every outcome is recorded as an `mcp-apps/call` event without arguments or results.
+An app's `tools/call` request reaches the host as a Remote call and runs through `ctx.tools.execute` for the Session's Agent, so approvals, hooks, and policies apply as for a model-issued call. The forwarded call carries `origin: 'mcp-app'`: with the taint plugin mounted it asks a human before every sink or non-read call, even after a verified message cleared the Session, and its result lowers the Session's trust. The tool must be visible to that Agent and supplied by the app's own MCP server; any other request is refused with a typed code, and every outcome is recorded as an `mcp-apps/call` event without arguments or results.
 
 The frame sandbox grants `allow-scripts` only, so the document has an opaque origin and cannot reach storage, cookies, the parent page, the top window, popups, forms, or modals. A Content Security Policy denies network, frame, base, and form destinations. The chat accepts messages only from the frame's own window with origin `null`, answers `ui/initialize`, `ping`, and `tools/call`, and refuses every other request.
 
@@ -148,7 +148,7 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ### `ctx.mcpApps` — `McpAppsHost`
 
-Stores MCP Apps documents from MCP tool results and runs the tool calls an app requests. An app can call only tools its own MCP server supplied and its Session's Agent can see; the Session's approval policy decides every call exactly as for a model-issued call.
+Stores MCP Apps documents from MCP tool results and runs the tool calls an app requests. An app can call only tools its own MCP server supplied and its Session's Agent can see; the Session's approval policy decides every call as for a model-issued call. Every forwarded call carries `origin: 'mcp-app'`, so `taint` (when loaded) asks a human before each sink or non-read call whatever the Session's taint level is.
 
 ```ts cordis-catalog
 /**

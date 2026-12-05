@@ -13431,6 +13431,9 @@ importers:
       '@moonweaveai/dsh-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox
+      '@moonweaveai/dsh-experimental-mcp-apps-host':
+        specifier: workspace:*
+        version: link:../mcp-apps-host
       '@moonweaveai/dsh-experimental-memory':
         specifier: workspace:*
         version: link:../memory
