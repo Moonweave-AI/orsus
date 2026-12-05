@@ -39,6 +39,7 @@ Mount the plugin in a Host profile with Connection, Gateway, and SessionQuery. S
 |---|---|---|
 | `operators` | `[]` | Explicit authorized human candidates for Host-wide alerts. |
 | `alertRetrySeconds` | `60` | Positive integer seconds between pending alert retries. |
+| `holdReasonMaxChars` | `500` | Integer from 1 to 2000: the longest reason, in characters, stored as the hold of a suspended environment. The reason is first stored by the audit stream with credential values and Host paths redacted. |
 | `externalSendTools` | `[]` | Tool names counted as external sends. |
 | `tokenEnv` | `DSH_WATCHDOG_TOKEN` | Uppercase `DSH_WATCHDOG_` variable holding the credential. Harness subprocesses strip it from the ambient environment. |
 | `tokenExpiresAtEnv` | `DSH_WATCHDOG_TOKEN_EXPIRES_AT` | Host environment variable that holds the credential expiry. |

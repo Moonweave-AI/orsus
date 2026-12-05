@@ -67,6 +67,7 @@ describe('watchdog Host plugin', () => {
       externalSendTools: [],
       tokenEnv: 'DSH_WATCHDOG_TOKEN',
       tokenExpiresAtEnv: 'DSH_WATCHDOG_TOKEN_EXPIRES_AT',
+      holdReasonMaxChars: 500,
       auditEgressAllows: true,
     })
   })

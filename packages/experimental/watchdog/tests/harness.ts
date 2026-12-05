@@ -23,6 +23,6 @@ export async function hostHarness(externalSendTools: readonly string[] = ['send_
   await ctx.plugin(WatchdogFixtureSessionQuery)
   await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
   const domain = await ctx.storageDomain.open(watchdogDomainSpec)
-  const service = new WatchdogHostServiceImpl(ctx, domain, { clock, externalSendTools })
+  const service = new WatchdogHostServiceImpl(ctx, domain, { clock, externalSendTools, holdReasonMaxChars: 500 })
   return { ctx, clock, domain, service }
 }

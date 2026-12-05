@@ -84,6 +84,8 @@ export interface Config {
   operators?: string[] | undefined
   /** Seconds between retries of alerts that Human Inbox has not yet confirmed. */
   alertRetrySeconds?: number | undefined
+  /** Longest hold reason, in characters, stored on an environment the watchdog suspends; applied after redaction. */
+  holdReasonMaxChars: number
 }
 
 /** Config input as written in cordis.yml. */
@@ -97,6 +99,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   auditEgressAllows: z.boolean().default(true),
   operators: z.union([z.const(undefined), z.array(z.string().min(1))]),
   alertRetrySeconds: z.union([z.const(undefined), z.number().step(1).min(1)]),
+  holdReasonMaxChars: z.number().step(1).min(1).max(2000).default(500),
 })
 
 /** Same-process dependencies of the plugin. */
@@ -145,7 +148,7 @@ async function start(ctx: Context, config: Config, options: WatchdogPluginOption
   const isWatchdogPeer = installWatchdogCredential(ctx, token, env[config.tokenExpiresAtEnv], clock)
   const domain = await ctx.storageDomain.open(watchdogDomainSpec)
   const service = new WatchdogHostServiceImpl(ctx, domain, {
-    clock, externalSendTools: config.externalSendTools, operators: config.operators,
+    clock, externalSendTools: config.externalSendTools, operators: config.operators, holdReasonMaxChars: config.holdReasonMaxChars,
   })
   let retrying: Promise<unknown> | undefined
   const retry = (): void => {

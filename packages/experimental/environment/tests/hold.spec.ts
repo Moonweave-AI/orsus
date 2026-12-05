@@ -57,6 +57,31 @@ describe('environment suspension hold', () => {
     expect(events.find(event => event.kind === 'suspended')).toMatchObject({ heldBy: 'watchdog' })
   })
 
+  it('stores the hold of a suspend request on an environment that is already suspended', async () => {
+    const docker = createFakeProvider({ kind: 'docker' })
+    ctx.environments.registerProvider(docker.provider)
+    const env = await ctx.environments.provision(await ctx.environments.resolve({ provider: 'docker' }), OWNER, HUMAN)
+    await (await ctx.environments.lease(env.id, WORK)).release()
+    await ctx.environments.suspend(env.id)
+    expect(ctx.environments.get(env.id)!.hold).toBeUndefined()
+    const held = await ctx.environments.suspend(env.id, { hold: HOLD })
+    expect(held.state).toBe('suspended')
+    expect(held.hold).toEqual({ ...HOLD, at: clock.now().getTime() })
+    await expectEnvError(ctx.environments.lease(env.id, WORK), 'ENVIRONMENT_INVALID_STATE')
+    const first = await ctx.environments.suspend(env.id, { hold: { by: 'other', reason: 'later' } })
+    expect(first.hold).toMatchObject(HOLD)
+  })
+
+  it('stores the hold of a suspend request on a stopped environment', async () => {
+    const docker = createFakeProvider({ kind: 'docker' })
+    ctx.environments.registerProvider(docker.provider)
+    const env = await ctx.environments.provision(await ctx.environments.resolve({ provider: 'docker' }), OWNER, HUMAN)
+    expect(ctx.environments.get(env.id)!.state).toBe('stopped')
+    await ctx.environments.suspend(env.id, { hold: HOLD })
+    expect(ctx.environments.get(env.id)!.hold).toMatchObject(HOLD)
+    await expectEnvError(ctx.environments.lease(env.id, WORK), 'ENVIRONMENT_INVALID_STATE')
+  })
+
   it('lets a plain suspension resume on the next lease', async () => {
     const docker = createFakeProvider({ kind: 'docker' })
     ctx.environments.registerProvider(docker.provider)

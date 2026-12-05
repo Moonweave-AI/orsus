@@ -90,6 +90,8 @@ export interface WatchdogHostServiceOptions {
   readonly externalSendTools: readonly string[]
   /** Principals that receive Host-wide alerts once the resident directory confirms them as humans. */
   readonly operators?: readonly string[] | undefined
+  /** Longest hold reason stored on a suspended environment, in characters, counted after redaction; absent means the audit text limit. */
+  readonly holdReasonMaxChars?: number | undefined
 }
 
 /** Implementation of the watchdog host service. */
@@ -301,15 +303,22 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
       summary,
       detail: { operation: 'suspend', requestedBy: ALERT_SOURCE, reason: params.reason, rule: params.rule, phase, ...extra },
     }, { redact: true })
+    let reason: string
     try {
-      await record('requested', `watchdog asked to suspend the environment (${params.rule})`)
+      const stored = await record('requested', `watchdog asked to suspend the environment (${params.rule})`)
+      // The audit stream already removed credential values and Host paths; the hold stores that redacted text.
+      reason = String(stored.detail['reason']).slice(0, this.options.holdReasonMaxChars)
     } catch (error) {
       throw new WatchdogAuditFailed('suspend the environment', { cause: error })
     }
     try {
-      await environments.suspend(id, { force: true, hold: { by: ALERT_SOURCE, reason: params.reason } })
+      await environments.suspend(id, { force: true, hold: { by: ALERT_SOURCE, reason } })
     } catch (error) {
       await this.recordOutcome(record('failed', 'the environment suspension failed', { errorCode: errorCodeOf(error) }), id)
+      return { recorded: true, enforced: false }
+    }
+    if (environments.get(id)?.hold === undefined) {
+      await this.recordOutcome(record('failed', 'the environment was suspended without the hold being stored', { errorCode: 'HOLD_NOT_STORED' }), id)
       return { recorded: true, enforced: false }
     }
     await this.recordOutcome(record('suspended', 'the environment was suspended and is held until a human releases it'), id)

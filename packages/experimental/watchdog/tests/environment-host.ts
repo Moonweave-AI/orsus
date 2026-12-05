@@ -18,6 +18,7 @@ export interface FakeEnvironment {
   readonly id: EnvironmentId
   state: 'running' | 'suspended'
   stats: EnvironmentStats | Error
+  hold?: { readonly by: string; readonly reason: string; readonly at: number }
 }
 
 const owner = { kind: 'resident', id: 'res-1' } as const
@@ -32,6 +33,7 @@ export function recordOf(fake: FakeEnvironment): EnvironmentRecord {
     id: fake.id, owner, provider: 'docker', isolation: 'container', image: ImageRef('registry.example/env@sha256:' + 'a'.repeat(64)),
     volumes: [], network: { posture: 'balanced' }, resources: { cpus: 2, memoryMiB: 1024, gpus: 0 }, state: fake.state, revision: 1,
     createdAt: 0, idleSuspendMinutes: 30, destroyAfterDays: 14, guiIdleStopMinutes: 10, createdBy: { kind: 'system', id: 'test' },
+    ...fake.hold === undefined ? {} : { hold: fake.hold },
   }
 }
 
@@ -43,14 +45,21 @@ export function recordOf(fake: FakeEnvironment): EnvironmentRecord {
  */
 export async function environmentHost(
   environments: FakeEnvironment[],
-  options: { readonly inbox?: boolean; readonly environmentService?: boolean; readonly suspendError?: Error } = {},
+  options: {
+    readonly inbox?: boolean
+    readonly environmentService?: boolean
+    readonly suspendError?: Error
+    readonly dropHold?: boolean
+  } = {},
 ) {
   const base = await hostHarness()
   const { ctx, clock } = base
-  const suspend = vi.fn(async (id: EnvironmentId) => {
+  type Hold = { readonly by: string; readonly reason: string }
+  const suspend = vi.fn(async (id: EnvironmentId, suspendOptions?: { readonly hold?: Hold }) => {
     if (options.suspendError !== undefined) throw options.suspendError
     const fake = environments.find(entry => entry.id === id)!
     fake.state = 'suspended'
+    if (suspendOptions?.hold !== undefined && options.dropHold !== true) fake.hold = { ...suspendOptions.hold, at: clock.now().getTime() }
     const event: EnvironmentLifecycleEvent = { kind: 'suspended', reason: 'requested', environmentId: id, owner, at: clock.now().getTime() }
     ctx.emit('environment/lifecycle', event)
     return recordOf(fake)
@@ -62,6 +71,10 @@ export async function environmentHost(
         const { stats } = environments.find(entry => entry.id === id)!
         if (stats instanceof Error) throw stats
         return stats
+      },
+      get: (id) => {
+        const fake = environments.find(entry => entry.id === id)
+        return fake === undefined ? undefined : recordOf(fake)
       },
       suspend,
     }

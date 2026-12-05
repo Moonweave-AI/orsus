@@ -355,8 +355,9 @@ export interface EnvironmentHoldRecord extends EnvironmentHold {
 export interface EnvironmentSuspendOptions {
   /**
    * Hold the environment suspended: every lease attempt fails with `ENVIRONMENT_INVALID_STATE` until a human calls
-   * {@link EnvironmentService.releaseHold}. The hold commits in the same record update as the suspension, and is
-   * stored only when this call performs the suspension; an environment that is already suspended keeps its record.
+   * {@link EnvironmentService.releaseHold}. The hold commits in the same record update as the suspension. An
+   * environment that is already suspended or stopped stores the hold without changing its state; one that already
+   * carries a hold keeps the first.
    */
   readonly hold?: EnvironmentHold | undefined
   /**
