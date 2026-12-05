@@ -37,7 +37,7 @@ kind: "package-reference"
     idleStopMs: 600000
 ```
 
-每个字段都有与 `env-gui` 布局一致的默认值。显示：`display`（`x11` 或 `wayland`）、`displayName`、`width`、`height`、`vncPort`、`runtimeDir` 和 `inputBackend`（缺省时 `x11` 选择 `xdotool`，`wayland` 选择 `ydotool`）。时间：`idleStopMs`、`startTimeoutMs`、`pollIntervalMs`、`stopGraceMs`、`commandTimeoutMs` 和 `launchTimeoutMs`。上限：`maxElements`、`maxDepth`、`maxOutputBytes` 和 `typeDelayMs`。可执行文件：`xvfbCommand`、`dbusCommand`、`sessionCommand`、`vncCommand`、`captureCommand`、`xdotoolCommand`、`compositorCommand`、`waylandVncCommand`、`grimCommand`、`ydotoolCommand`、`ydotooldCommand`、`launchCommand` 和 `pythonCommand`。显示名、运行时目录和输入后端在加载时检查。
+每个字段都有与 `env-gui` 布局一致的默认值。显示：`display`（`x11` 或 `wayland`）、`displayName`、`width`、`height`、`vncPort`、`runtimeDir` 和 `inputBackend`（缺省时 `x11` 选择 `xdotool`，`wayland` 选择 `ydotool`）。时间：`idleStopMs`、`startTimeoutMs`、`pollIntervalMs`、`stopGraceMs`、`commandTimeoutMs` 和 `launchTimeoutMs`。上限：`maxElements`、`maxDepth`、`maxOutputBytes` 和 `typeDelayMs`。可执行文件：`xvfbCommand`、`dbusCommand`、`sessionCommand`、`vncCommand`、`captureCommand`、`xdotoolCommand`、`xwininfoCommand`、`xpropCommand`、`compositorCommand`、`waylandVncCommand`、`grimCommand`、`ydotoolCommand`、`ydotooldCommand`、`launchCommand` 和 `pythonCommand`。显示名、运行时目录和输入后端在加载时检查。
 
 本包没有消费者 API。它的工具是 `cua`，提供方名称是 `dsh-computer-use-env`。
 
@@ -50,7 +50,7 @@ kind: "package-reference"
 
 **每个显示器名称只有一个 X 服务器。** 声明按需服务的环境（如 `env-gui` 的 `display`、`vnc` 和 `browser`）通过 `ctx.environments.ensureGui()` 管理 X 显示器。提供方附着到此显示器，并启动会话总线和桌面会话。只有环境未提供 `vnc` 服务时，提供方才启动 `x11vnc`。环境和提供方分别计时。`cua` 操作在运行前后刷新环境的空闲计时器。环境停止服务后，下一次调用会先释放旧栈再启动新栈。没有按需服务的镜像和 Wayland 部署使用提供方自己的显示栈，此时 `width`、`height` 和 `vncPort` 生效。附着到环境的 X 服务器时，`displayName` 必须与镜像中的显示名一致。每个智能体保留自己的应用名称、可访问性快照和截图坐标映射。重新绑定智能体会清除它们。
 
-**观察。** 提供方读取 AT-SPI 可访问性树。在 X 上按窗口读取时，应用、标题和屏幕边界必须唯一匹配一个顶层对象。Wayland 报告一个全屏窗口，当应用只有一个可见的顶层可访问性对象时才允许按窗口读取。匹配缺失或不唯一时返回 `STALE_WINDOW`。每个快照将元素索引绑定到观察时的 AT-SPI 对象。使用已有索引执行操作时，提供方在观察范围内查找同一对象，对象标识已失效时返回 `STALE_SNAPSHOT`。X 使用 ImageMagick `import` 截图，Wayland 使用 `grim`。宿主机将 PNG 存入附件存储，应用 `imageRequestTarget()` 后再将截图像素映射回窗口坐标。
+**观察。** 提供方读取 AT-SPI 可访问性树。在 X 上按窗口读取时，应用、标题和精确的屏幕边界必须唯一匹配一个顶层对象。提供方用 `xwininfo` 读取客户区矩形，并用 `xprop` 读取窗口管理器的 `_NET_FRAME_EXTENTS` 属性，以便也能匹配带装饰的窗框。该属性缺失时只匹配客户区矩形。窗口几何信息或窗框数据无效时，操作返回 `COMPUTER_ENV_COMMAND`。Wayland 报告一个全屏窗口，当应用只有一个可见的顶层可访问性对象时才允许按窗口读取。匹配缺失或不唯一时返回 `STALE_WINDOW`。每个快照将元素索引绑定到观察时的 AT-SPI 对象。使用已有索引执行操作时，提供方在观察范围内查找同一对象，对象标识已失效时返回 `STALE_SNAPSHOT`。X 使用 ImageMagick `import` 截图，Wayland 使用 `grim`。宿主机将 PNG 存入附件存储，应用 `imageRequestTarget()` 后再将截图像素映射回窗口坐标。
 
 **输入。** 指针和键盘输入在 X 上是 `xdotool` 命令行，在 Wayland 上是 `ydotool` 命令行。`setValue` 和 `performSecondaryAction` 改为调用 AT-SPI。没有命令被插入 shell。每个命令受 `commandTimeoutMs` 和 `maxOutputBytes` 限制。
 
