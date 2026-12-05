@@ -311,6 +311,18 @@ describe('apple-container provider through ctx.environments', () => {
     await expectCode(provider.probe(), 'ENVIRONMENT_CLOSED')
   })
 
+  it('is passed over by resolve() for balanced and strict postures because it declares only disabled', async () => {
+    await mountStack()
+    for (const posture of ['balanced', 'strict'] as const) {
+      await expectCode(
+        ctx.environments.resolve({ provider: 'apple-container', network: { posture } }),
+        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+      )
+    }
+    expect(fakeCli.calls.some(call => call[0] === 'create')).toBe(false)
+    await expect(ctx.environments.resolve({ provider: 'apple-container' })).resolves.toMatchObject({ provider: 'apple-container' })
+  })
+
   it('runs full lifecycle over exec-stdio, shares one link, verifies streams, and honors keepVolumes', async () => {
     await mountStack({ transport: 'auto' })
 

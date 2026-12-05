@@ -124,7 +124,7 @@ async function run(): Promise<void> {
 <a id="known-limitations-and-deferred-work"></a>
 
 - **所有者本机验收等待安装 Apple `container`（D3）。** 单元测试与隔离探测测试通过伪 CLI 运行器在所有宿主机上运行；真实虚拟机的所有者本机预期测试在 Apple 芯片 macOS 26 及以上系统安装并启动 Apple `container` 之前自动跳过。
-- **仅支持离线。** 本提供方没有出站接缝（无转发代理、DNS 转发器、凭据网关或污染切换），因此每个虚拟机都以 `--network none` 创建。规格的出站姿态为 `balanced` 或 `strict` 时，`create()` 与 `reconfigure()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败；请使用姿态 `disabled`（`environment` 服务默认为 `balanced`，因此需设置 `defaultEgressPosture: disabled` 或显式传入 `network.posture`）。需要联网的环境请使用 Docker 提供方。
+- **仅支持离线。** 本提供方没有出站接缝（无转发代理、DNS 转发器、凭据网关或污染切换），因此每个虚拟机都以 `--network none` 创建。规格的出站姿态为 `balanced` 或 `strict` 时，`create()` 与 `reconfigure()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败；本提供方声明 `supportedEgressPostures: ['disabled']`，因此 `ctx.environments.resolve()` 对这些姿态会跳过它并尝试下一个列出的提供方（在默认 `providers: [apple-container, docker]` 与 `defaultEgressPosture: balanced` 下选用 Docker）。需要联网的环境请使用 Docker 提供方。
 - **不支持 GPU 直通。** Apple container Linux 微虚拟机不暴露宿主机 GPU；请求 `resources.gpus > 0` 的创建或重配会以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败。
 - **所有者卷不共享。** `scope: 'owner'` 的卷从实例自己的卷目录挂载，因此每个环境各有一份；只有 `environment-docker` 共享它。
 - **不支持虚拟机快照或在线暂停。** 未实现 `snapshot()`、`restore()` 与 `pause()`；空闲挂起会停止容器虚拟机同时保留持久卷，`snapshot()` 与 `restore()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败。

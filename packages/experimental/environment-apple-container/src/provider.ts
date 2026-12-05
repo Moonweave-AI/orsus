@@ -112,6 +112,8 @@ export class AppleContainerEnvironmentProvider implements EnvironmentProvider {
   readonly kind = 'apple-container' as const
   /** Isolation level: one Linux microVM per container. */
   readonly isolation = 'vm' as const
+  /** Egress postures this provider enforces: offline only, so `resolve()` passes over it for `balanced` and `strict`. */
+  readonly supportedEgressPostures = ['disabled'] as const
 
   private readonly instances = new Map<string, ContainerInstance>()
   private readonly spec: AppleContainerSpec
