@@ -743,6 +743,19 @@ describe('ToolRuntime', () => {
     expect(err.message).toBe('unknown tool "ghost"')
   })
 
+  it('shows policy listeners the origin the caller declared, and none by default', async () => {
+    const ctx = await setup()
+    ctx.tools.register(echoTool)
+    const origins: unknown[] = []
+    ctx.on('tools/pre-execute', (exec, next) => {
+      origins.push(exec.origin)
+      return next()
+    })
+    await ctx.tools.execute({ signal: testToolSignal, callId: ToolCallId('o1'), name: 'echo', arguments: { text: 'hi' }, origin: 'mcp-app' })
+    await ctx.tools.execute({ signal: testToolSignal, callId: ToolCallId('o2'), name: 'echo', arguments: { text: 'hi' } })
+    expect(origins).toEqual(['mcp-app', undefined])
+  })
+
   it('lets a tools/pre-execute listener deny a call (permission pattern)', async () => {
     const ctx = await setup()
     ctx.tools.register(echoTool)

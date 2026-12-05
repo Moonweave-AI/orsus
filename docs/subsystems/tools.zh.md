@@ -195,6 +195,14 @@ type ToolExecutionToken = symbol & { readonly [toolExecutionTokenBrand]: true }
 
 ```ts type-equiv
 /**
+ * Who started a call when it is neither the model nor a human. `mcp-app` marks a call an MCP App iframe asked for:
+ * the app's document came from an MCP server, so the call's arguments and timing are server-controlled content.
+ */
+type ToolExecutionOrigin = 'mcp-app'
+```
+
+```ts type-equiv
+/**
  * Caller-supplied description of one tool call. {@link ToolRuntime.execute}
  * adds the registry-owned token to form a pipeline {@link ToolExecution};
  * callers do not choose that token.
@@ -207,6 +215,11 @@ interface ToolExecutionInput {
    */
   readonly rootCallId?: ToolCallId
   readonly name: string
+  /**
+   * Set by a caller that forwards content-controlled requests (an MCP App). Policy listeners treat such a call as
+   * derived from untrusted content whatever the Session's taint level is. Absent for model-issued and human-issued calls.
+   */
+  readonly origin?: ToolExecutionOrigin
   /** Binding-time tool schema for a PTC inner call; frozen by its producer and never logged. */
   readonly schema?: ToolSchema
   /** Losslessly JSON-serializable parsed arguments (tools validate their own schema). */

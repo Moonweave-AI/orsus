@@ -550,6 +550,7 @@ export function createRunCodeTool(registry: ToolRuntime, options: RunCodeBridgeO
             name,
             schema,
             arguments: normalized.dispatched,
+            ...exec.origin === undefined ? {} : { origin: exec.origin },
             ...exec.agent ? { agent: exec.agent } : {},
             parent: exec.token,
             signal: runController.signal,
