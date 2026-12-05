@@ -39,7 +39,7 @@ Trajectory attachment rows request 48px square thumbnails that contain the compl
 
 ### Generated-image grid
 
-A batch of generated images renders as a titled grid ("3 generated images") through the root-scoped `attachment.gallery.content` Factory. Cells are square, wrap by available width (one column in a narrow pane), and open the same lightbox. A failed cell shows its own retry control. Hosts that render a batch, such as the turn-tail card of [`ui-deliverables`](../ui-deliverables/README.md), pass image references and an authorized loader; when this plugin is not mounted the host's fallback applies.
+A batch of generated images renders as a titled grid ("3 generated images") through the root-scoped `attachment.gallery.content` Factory. Cells are square, wrap by available width (one column in a narrow pane), and open the same lightbox. A failed cell shows its own retry control. Media tool cards and the turn-tail card of [`ui-deliverables`](../ui-deliverables/README.md) pass image references and a Session-authorized loader. The three media tool cards use the active locale for call and result titles.
 
 ### Drop overlay
 
@@ -61,6 +61,7 @@ The plugin provides the root-scoped `conversation.images.content` Factory. Its o
 | [`src/client/drop-events.ts`](src/client/drop-events.ts) | Document drag-and-drop listeners installed by each mounted attachment view's effect |
 | [`src/AttachmentRail.tsx`](src/AttachmentRail.tsx) | Horizontal attachment overflow, wheel translation, edge arrows |
 | [`src/client/MessageImages.tsx`](src/client/MessageImages.tsx) | Per-message gallery + lightbox assembly |
+| [`src/client/MediaToolCard.tsx`](src/client/MediaToolCard.tsx) | Keyed media tool cards and gallery dispatch |
 | [`src/client/GeneratedGallery.tsx`](src/client/GeneratedGallery.tsx) | `attachment.gallery.content` Factory, its `attachment-gallery` dictionaries ([`locales.ts`](src/client/locales.ts)) |
 | [`src/ImageGrid.tsx`](src/ImageGrid.tsx) | Titled responsive grid of `grid`-variant image cells |
 | [`src/MessageImage.tsx`](src/MessageImage.tsx) | Single image sizing, load/retry, click-to-open; local submission-echo previews render their object URL directly |
