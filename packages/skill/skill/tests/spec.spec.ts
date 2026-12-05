@@ -93,10 +93,10 @@ describe('SkillRegistry', () => {
   it('logs a review, contains listener failures, and refreshes the catalog', async () => {
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
-    const record: SkillReviewRecord = {
-      action: 'approve', name: 'a-skill', digest: 'd', reviewer: { kind: 'human', id: 'me' }, publisher: 'p', version: '1', at: 'now',
-    }
+    const reviewer = { kind: 'human', via: 'command', sessionId: 's1', commandId: 'cmd-1' } as const
+    const record: SkillReviewRecord = { action: 'approve', name: 'a-skill', digest: 'd', reviewer, publisher: 'p', version: '1', at: 'now' }
     const review = vi.fn((decision: unknown) => Promise.resolve(decision === undefined ? undefined : record))
+    const disposeAuthority = ctx.skills.registerReviewAuthority({ confirm: () => reviewer })
     ctx.skills.registerProvider(() => provider({ pendingReviews: () => Promise.resolve([]), review }))
     ctx.skills.registerProvider(() => ({ ...provider(), name: 'q', pendingReviews: () => Promise.resolve([]), review: () => Promise.resolve(undefined) }))
     const info = vi.spyOn(ctx.logger, 'info').mockImplementation(() => {})
@@ -105,11 +105,28 @@ describe('SkillRegistry', () => {
     // Audit sinks may be asynchronous even though the event type returns void.
     // oxlint-disable-next-line typescript/no-misused-promises
     ctx.on('skills/reviewed', () => Promise.reject(new Error('sink rejected')))
-    expect(await ctx.skills.review({ action: 'approve', name: 'a-skill', digest: 'd', reviewer: record.reviewer })).toBe(record)
+    expect(await ctx.skills.review({ action: 'approve', name: 'a-skill', digest: 'd' })).toBe(record)
+    expect(review).toHaveBeenCalledWith({ action: 'approve', name: 'a-skill', digest: 'd' }, reviewer, expect.anything())
     await Promise.resolve()
     expect(info).toHaveBeenCalledWith(expect.stringContaining('skill review approve: a-skill'))
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('sink down'))
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('sink rejected'))
+    await disposeAuthority()
+    await expect(ctx.skills.review({ action: 'approve', name: 'a-skill', digest: 'd' })).rejects.toThrow('no human submitted this decision')
+    await ctx.fiber.dispose()
+  })
+
+  it('refuses a decision no registered authority confirms, and reaches no provider', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SkillRegistry)
+    const review = vi.fn(() => Promise.resolve(undefined))
+    ctx.skills.registerProvider(() => provider({ pendingReviews: () => Promise.resolve([]), review }))
+    const unrelated = { confirm: vi.fn(() => undefined) }
+    ctx.skills.registerReviewAuthority(unrelated)
+    const decision = { action: 'approve', name: 'a-skill', digest: 'd' } as const
+    await expect(ctx.skills.review(decision)).rejects.toThrow('refused')
+    expect(unrelated.confirm).toHaveBeenCalledWith(decision)
+    expect(review).not.toHaveBeenCalled()
     await ctx.fiber.dispose()
   })
 

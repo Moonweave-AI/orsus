@@ -307,12 +307,15 @@ export interface SkillProvider {
   readonly pendingReviews?: (options: SkillLookupOptions) => Promise<readonly SkillPendingReview[]>
   /**
    * Record a human review decision for one third-party skill.
-   * @param decision - the human decision, naming the exact digest that was reviewed.
+   * @param decision - the decision, naming the exact digest that was reviewed.
+   * @param reviewer - the human the registry's {@link SkillReviewAuthority} confirmed.
    * @param options - lookup options; `cwd` selects workspace-sensitive roots.
    * @returns the logged record, or `undefined` when this provider owns no such skill.
    * @throws when the digest differs from the skill's current bytes.
    */
-  readonly review?: (decision: SkillReviewDecision, options: SkillLookupOptions) => Promise<SkillReviewRecord | undefined>
+  readonly review?: (
+    decision: SkillReviewDecision, reviewer: SkillReviewer, options: SkillLookupOptions,
+  ) => Promise<SkillReviewRecord | undefined>
 }
 
 type ReviewProvider = SkillProvider & Required<Pick<SkillProvider, 'pendingReviews' | 'review'>>
@@ -329,7 +332,7 @@ export interface SkillPendingReview {
   readonly provider: string
 }
 
-/** A human decision about one third-party skill. Only humans may decide; no model tool exposes it. */
+/** One decision about a third-party skill. It takes effect only when a {@link SkillReviewAuthority} confirms a human made it. */
 export interface SkillReviewDecision {
   /** Whether the reviewed bytes are approved or a prior approval is withdrawn. */
   readonly action: 'approve' | 'revoke'
@@ -337,12 +340,40 @@ export interface SkillReviewDecision {
   readonly name: string
   /** Digest the reviewer inspected; must equal the skill's current digest. */
   readonly digest: string
-  /** The deciding human. */
-  readonly reviewer: { readonly kind: 'human'; readonly id: string }
+}
+
+/**
+ * The human behind a review decision, identified by the logged command that carried it: the Session's `command/run`
+ * event with this `commandId` holds the exact line the human submitted.
+ */
+export interface SkillReviewer {
+  /** Always a human; the decision arrived through a user-submitted command. */
+  readonly kind: 'human'
+  /** The surface that carried the decision. */
+  readonly via: 'command'
+  /** Session whose log holds the `command/run` event. */
+  readonly sessionId: string
+  /** Pairing id of that `command/run` event. */
+  readonly commandId: string
+}
+
+/**
+ * Confirms that a human submitted one review decision. The human-facing plugin registers it and answers from the
+ * user-submitted command it is currently serving; a decision no authority confirms is refused.
+ */
+export interface SkillReviewAuthority {
+  /**
+   * Resolve the human behind a decision, consuming the confirmation.
+   * @param decision - the decision the registry is about to record.
+   * @returns the reviewer, or `undefined` when no human submitted exactly this decision.
+   */
+  confirm(decision: SkillReviewDecision): SkillReviewer | undefined
 }
 
 /** Durable, append-only record of one review decision, also emitted as `skills/reviewed`. */
 export interface SkillReviewRecord extends SkillReviewDecision {
+  /** The human who decided. */
+  readonly reviewer: SkillReviewer
   /** Publisher the skill declared when reviewed. */
   readonly publisher: string
   /** Version the skill declared when reviewed. */
@@ -482,6 +513,7 @@ export class SkillRegistry extends Service {
   private readonly collectCache = new Map<string, Map<string, IndexedCandidate>>()
   private revision = 0
   private nextProviderOrder = 0
+  private readonly reviewAuthorities = new Set<SkillReviewAuthority>()
   /** Stable identities for cache keys; scope keys are opaque identity-compared objects. */
   private readonly scopeIds = new WeakMap<ScopeKey, number>()
   private nextScopeId = 1
@@ -707,22 +739,40 @@ export class SkillRegistry extends Service {
   }
 
   /**
+   * Register the human-facing confirmation that lets {@link review} record decisions.
+   * @param authority - answers whether a human submitted a given decision.
+   * @returns the Cordis effect disposer that removes the authority.
+   */
+  registerReviewAuthority(authority: SkillReviewAuthority): () => Promise<void> {
+    const authorities = this.reviewAuthorities
+    return this.ctx.effect(() => {
+      authorities.add(authority)
+      return () => { authorities.delete(authority) }
+    }, 'skills.registerReviewAuthority()')
+  }
+
+  /**
    * Record a human review decision, log it, and emit `skills/reviewed`. The decision is the only way a third-party
-   * skill becomes visible; it is not reachable from any model tool.
-   * @param decision - approve or revoke, naming the reviewed digest and the human reviewer.
+   * skill becomes visible; no model tool reaches it, and it is refused unless a registered
+   * {@link SkillReviewAuthority} confirms that a human submitted this exact decision.
+   * @param decision - approve or revoke, naming the reviewed digest.
    * @param options - view options; `scope` selects provider layers.
-   * @returns the durable record.
-   * @throws when the reviewer is not a human with an id, no provider owns the skill, or the digest is stale.
+   * @returns the durable record, which names the confirmed reviewer.
+   * @throws when no authority confirms a human decision, no provider owns the skill, or the digest is stale.
    */
   async review(decision: SkillReviewDecision, options: SkillViewOptions = {}): Promise<SkillReviewRecord> {
-    // The type admits only humans; callers outside the type system (wire input) are refused here.
-    if (decision.reviewer.id.length === 0 || (decision.reviewer.kind as string) !== 'human') {
-      throw new Error('a skill review decision requires a human reviewer with an id')
+    let reviewer: SkillReviewer | undefined
+    for (const authority of this.reviewAuthorities) {
+      reviewer = authority.confirm(decision)
+      if (reviewer !== undefined) break
+    }
+    if (reviewer === undefined) {
+      throw new Error(`skill review of "${decision.name}" refused: no human submitted this decision through a review surface`)
     }
     for (const provider of this.reviewProviders(options.scope)) {
-      const record = await waitWithAbort(provider.review(decision, options), options.signal)
+      const record = await waitWithAbort(provider.review(decision, reviewer, options), options.signal)
       if (record === undefined) continue
-      this.ctx.logger.info(`skill review ${record.action}: ${record.name} ${record.digest} by ${record.reviewer.id}`)
+      this.ctx.logger.info(`skill review ${record.action}: ${record.name} ${record.digest} by session ${record.reviewer.sessionId} command ${record.reviewer.commandId}`)
       this.notifyReviewed(record)
       this.invalidateCache()
       return record
