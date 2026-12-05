@@ -26,6 +26,8 @@ export interface ScholarPaper {
   readonly arxivId?: string | undefined
   /** PubMed identifier. */
   readonly pmid?: string | undefined
+  /** PubMed Central identifier such as `PMC5523008`. */
+  readonly pmcid?: string | undefined
   /** Abstract text as the source gives it. */
   readonly abstract?: string | undefined
   /** Landing page of the record. */

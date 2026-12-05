@@ -24,7 +24,7 @@ Each adapter builds its URLs from fixed host names and parses the response with 
 
 ## Normalized record
 
-`ScholarPaper` holds `source`, the source-native `id`, `title`, `authors`, and optional `publishedAt` (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`), `venue`, `doi` (bare and lowercase), `arxivId`, `pmid`, `abstract`, `url`, `openAccessUrl`, and `citationCount`. Fields a source does not report stay absent; the service never invents them. Every result also carries `retrievedAt`, the time the source answered: the time of the call, or on a cached result the time its cache row was stored. A timestamp the source reports outside the representable date range leaves the record undated.
+`ScholarPaper` holds `source`, the source-native `id`, `title`, `authors`, and optional `publishedAt` (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`), `venue`, `doi` (bare and lowercase), `arxivId`, `pmid`, `pmcid`, `abstract`, `url`, `openAccessUrl`, and `citationCount`. Fields a source does not report stay absent; the service never invents them. Every result also carries `retrievedAt`, the time the source answered: the time of the call, or on a cached result the time its cache row was stored. A timestamp the source reports outside the representable date range leaves the record undated.
 
 ## Polite pool and rate limits
 
@@ -167,11 +167,12 @@ papers(resident: ResidentId, filter?: PaperFilter): readonly PaperRecord[]
  * Indexing a paper again updates nothing and returns the stored result.
  * @param resident - owning resident.
  * @param key - paper key.
+ * @param signal - aborts the indexing.
  * @returns the stored index state.
  * @throws {LiteratureError} `LITERATURE_PAPER_NOT_FOUND`, `LITERATURE_NO_FULL_TEXT`,
- * `LITERATURE_CLAIM_ORIGIN_UNAVAILABLE`, or `LITERATURE_DATABASE_FAILED`.
+ * `LITERATURE_CLAIM_ORIGIN_UNAVAILABLE`, `LITERATURE_DATABASE_FAILED`, or `LITERATURE_CLOSED`.
  */
-index(resident: ResidentId, key: PaperKey): Promise<IndexState>
+index(resident: ResidentId, key: PaperKey, signal?: AbortSignal): Promise<IndexState>
 
 /**
  * Add a source of active campaigns. An effect: pass the disposer to `ctx.effect`.

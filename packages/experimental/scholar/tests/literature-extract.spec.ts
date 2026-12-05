@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest'
 import { Config, resolveLiteratureSpec, type ConfigInput } from '../src/literature/config.ts'
 import { LiteratureError } from '../src/literature/errors.ts'
 import { extractPaper, type ExtractionPorts } from '../src/literature/extract.ts'
+import { candidateFromScholar } from '../src/literature/poll.ts'
 import type { ExtractedPaper } from '../src/literature/types.ts'
+import { europePmc } from '../src/sources/europe-pmc.ts'
 import { zoteroItemKey } from '../src/zotero/ids.ts'
 import type { ZoteroItem, ZoteroItemsResult } from '../src/zotero/types.ts'
 import { BASE_CONFIG, ScholarFake, WebFake, fixtureText, pdfExtractor, rsaArchive, rsaCandidate, scholarFailure } from './support/literature-harness.ts'
@@ -158,9 +160,64 @@ describe('Europe PMC route', () => {
     const t = setup(only)
     const noPmc = rsaCandidate({ arxivId: undefined, doi: '10.1/none' })
     expect((await codeOf(extractPaper(t.ports(), t.spec, noPmc, t.signal))).message).toBe('no extraction route applies to the paper')
-    t.scholar.search$['europe-pmc'] = [{ source: 'europe-pmc', id: '999', title: 't', authors: [] }]
+    t.scholar.search$['europe-pmc'] = [{ source: 'europe-pmc', id: 'MED:999', title: 't', authors: [] }]
     expect((await codeOf(extractPaper(t.ports(), t.spec, noPmc, t.signal))).message).toBe('no extraction route applies to the paper')
     expect((await codeOf(extractPaper(t.ports(), t.spec, rsaCandidate({ arxivId: undefined }), t.signal))).message).toBe('no extraction route applies to the paper')
+  })
+
+  it('resolves bare PMCIDs from real europePmc adapter outputs for PMC and MED records', async () => {
+    const t = setup(only)
+    const adapterPapers = await europePmc.search!(
+      {
+        contact: 'research@example.invalid',
+        getText: () => Promise.resolve(JSON.stringify({
+          resultList: {
+            result: [
+              { id: 'PMC5523008', source: 'PMC', title: 'PMC direct hit' },
+              { id: '28410191', source: 'MED', pmid: '28410191', pmcid: 'PMC5523009', doi: '10.1016/j.cell.2017.03.023', title: 'MED with PMCID' },
+              {
+                id: '28410192', source: 'MED', pmid: '28410192', doi: '10.1016/j.cell.2017.03.024', title: 'MED with OA URL only',
+                fullTextUrlList: { fullTextUrl: [{ availability: 'Open access', url: 'https://europepmc.org/articles/PMC5000001?pdf=render' }] },
+              },
+            ],
+          },
+        })),
+      },
+      'test',
+      3,
+    )
+    const [pmcPaper, medPaper, urlOnlyPaper] = adapterPapers
+    expect(pmcPaper!.id).toBe('PMC:PMC5523008')
+    expect(medPaper!.id).toBe('MED:28410191')
+    expect(urlOnlyPaper!.id).toBe('MED:28410192')
+
+    const xml = fixtureText('europe-pmc-fulltext.xml')
+    t.web.text('https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5523008/fullTextXML', xml)
+    t.web.text('https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5523009/fullTextXML', xml)
+    t.web.text('https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5000001/fullTextXML', xml)
+
+    // Direct PMC candidate without pmcid field (strips `PMC:` prefix instead of encoding `PMC%3A...`).
+    const pmcCandidate = candidateFromScholar({ ...pmcPaper!, pmcid: undefined })
+    expect((await extractPaper(t.ports(), t.spec, pmcCandidate, t.signal)).route).toBe('europe-pmc')
+
+    // DOI lookup returning a real MED record carrying `pmcid`.
+    t.scholar.search$['europe-pmc'] = [medPaper!]
+    expect((await extractPaper(t.ports(), t.spec, rsaCandidate({ arxivId: undefined, doi: '10.1016/j.cell.2017.03.023' }), t.signal)).route).toBe('europe-pmc')
+
+    // DOI lookup returning a real MED record whose PMCID appears only in its Europe PMC openAccessUrl.
+    t.scholar.search$['europe-pmc'] = [urlOnlyPaper!]
+    expect((await extractPaper(t.ports(), t.spec, rsaCandidate({ arxivId: undefined, doi: '10.1016/j.cell.2017.03.024' }), t.signal)).route).toBe('europe-pmc')
+
+    // Candidate carrying `pmcid` directly from a non-europe-pmc origin uses it without a search.
+    const directPmc = rsaCandidate({ arxivId: undefined, doi: undefined, pmcid: 'PMC5523008' })
+    expect((await extractPaper(t.ports(), t.spec, directPmc, t.signal)).route).toBe('europe-pmc')
+
+    expect(t.web.urls).toEqual([
+      'https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5523008/fullTextXML',
+      'https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5523009/fullTextXML',
+      'https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5000001/fullTextXML',
+      'https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5523008/fullTextXML',
+    ])
   })
 })
 

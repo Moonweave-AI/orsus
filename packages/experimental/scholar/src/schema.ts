@@ -21,6 +21,7 @@ const paperSchema: z.ZodType<ScholarPaper> = z.object({
   doi: z.string().optional(),
   arxivId: z.string().optional(),
   pmid: z.string().optional(),
+  pmcid: z.string().optional(),
   abstract: z.string().optional(),
   url: z.string().optional(),
   openAccessUrl: z.string().optional(),

@@ -230,6 +230,25 @@ describe('Europe PMC', () => {
     booted = await bootScholar({ transport: empty.transport })
     await rejectedWith(booted.scholar.lookup({ source: 'europe-pmc', id: 'MED:1' }), 'SCHOLAR_NOT_FOUND')
   })
+
+  it('exposes bare pmcid from pmcid fields and PMC-sourced records', async () => {
+    const payload = JSON.stringify({
+      resultList: {
+        result: [
+          { id: '28410191', source: 'MED', pmid: '28410191', pmcid: 'pmc5523008', doi: '10.1016/j.cell.2017.03.023', title: 'MED with PMCID' },
+          { id: 'PMC5523009', source: 'PMC', title: 'PMC record without pmcid field' },
+          { id: '12345', source: 'MED', pmcid: 'not-a-pmcid', title: 'MED with malformed pmcid' },
+        ],
+      },
+    })
+    const { scholar } = await boot(() => reply(200, payload))
+    const { papers } = await scholar.search({ source: 'europe-pmc', query: 'pmcid-test', limit: 3 })
+    expect(papers.map(paper => [paper.id, paper.pmcid])).toEqual([
+      ['MED:28410191', 'PMC5523008'],
+      ['PMC:PMC5523009', 'PMC5523009'],
+      ['MED:12345', undefined],
+    ])
+  })
 })
 
 describe('PubMed', () => {

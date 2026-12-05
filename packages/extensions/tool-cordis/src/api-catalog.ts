@@ -4362,11 +4362,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'papers, newest first.',
       },
       {
-        signature: 'index(resident: ResidentId, key: PaperKey): Promise<IndexState>',
+        signature: 'index(resident: ResidentId, key: PaperKey, signal?: AbortSignal): Promise<IndexState>',
         description: 'Extract one paper, write its Space database row, and record its located claims in the evidence ledger. Indexing a paper again updates nothing and returns the stored result.',
-        parameters: [{ name: 'resident', description: 'owning resident.' }, { name: 'key', description: 'paper key.' }],
+        parameters: [{ name: 'resident', description: 'owning resident.' }, { name: 'key', description: 'paper key.' }, { name: 'signal', description: 'aborts the indexing.' }],
         returns: 'the stored index state.',
-        throws: ['{LiteratureError} `LITERATURE_PAPER_NOT_FOUND`, `LITERATURE_NO_FULL_TEXT`, `LITERATURE_CLAIM_ORIGIN_UNAVAILABLE`, or `LITERATURE_DATABASE_FAILED`.'],
+        throws: ['{LiteratureError} `LITERATURE_PAPER_NOT_FOUND`, `LITERATURE_NO_FULL_TEXT`, `LITERATURE_CLAIM_ORIGIN_UNAVAILABLE`, `LITERATURE_DATABASE_FAILED`, or `LITERATURE_CLOSED`.'],
       },
       {
         signature: 'registerCampaigns(source: CampaignInterestSource): () => void',
@@ -20253,7 +20253,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ScholarPaper',
-    declaration: 'export interface ScholarPaper {\n    readonly source: ScholarSource;\n    readonly id: string;\n    readonly title: string;\n    readonly authors: readonly string[];\n    readonly publishedAt?: string | undefined;\n    readonly venue?: string | undefined;\n    readonly doi?: string | undefined;\n    readonly arxivId?: string | undefined;\n    readonly pmid?: string | undefined;\n    readonly abstract?: string | undefined;\n    readonly url?: string | undefined;\n    readonly openAccessUrl?: string | undefined;\n    readonly citationCount?: number | undefined;\n}',
+    declaration: 'export interface ScholarPaper {\n    readonly source: ScholarSource;\n    readonly id: string;\n    readonly title: string;\n    readonly authors: readonly string[];\n    readonly publishedAt?: string | undefined;\n    readonly venue?: string | undefined;\n    readonly doi?: string | undefined;\n    readonly arxivId?: string | undefined;\n    readonly pmid?: string | undefined;\n    readonly pmcid?: string | undefined;\n    readonly abstract?: string | undefined;\n    readonly url?: string | undefined;\n    readonly openAccessUrl?: string | undefined;\n    readonly citationCount?: number | undefined;\n}',
   },
   {
     name: 'ScholarSearchRequest',

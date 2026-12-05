@@ -29,8 +29,16 @@ export function createFetchTransport(fetchImpl?: typeof fetch): ScholarTransport
       if (!REDIRECT_STATUSES.has(response.status) || location === null) return await readResponse(response, request, signal)
       await response.body?.cancel()
       if (hop >= request.maxRedirects) throw new ScholarError('too many redirects', 'SCHOLAR_TRANSPORT_FAILED', { source: request.source })
-      url = new URL(location, url).href
+      url = resolveRedirectUrl(location, url, request)
     }
+  }
+}
+
+function resolveRedirectUrl(location: string, base: string, request: ScholarHttpRequest): string {
+  try {
+    return new URL(location, base).href
+  } catch (error: unknown) {
+    throw new ScholarError('redirect target is not a valid URL', 'SCHOLAR_TRANSPORT_FAILED', { source: request.source, cause: error })
   }
 }
 
