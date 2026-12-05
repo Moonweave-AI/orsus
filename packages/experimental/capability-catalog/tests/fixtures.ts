@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import type { RegistryTransport, TransportRequest } from '../src/index.ts'
+import type { RegistryConfig, RegistryTransport, TransportRequest } from '../src/index.ts'
 
 export function fixture(name: string): string {
   return readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8')
@@ -19,4 +19,9 @@ export function recordedRegistry(pages: Readonly<Record<string, string>>, status
       return Promise.resolve({ status, body: pages[cursor] ?? '{"servers":[]}' })
     },
   }
+}
+
+/** Registry settings with the schema defaults for the fields a test does not vary. */
+export function registryConfig(url: string, allow: string[]): RegistryConfig {
+  return { url, allow, pageSize: 100, maxPages: 50, maxBytes: 4_194_304 }
 }

@@ -136,7 +136,7 @@ export function replay(exchanges: readonly Exchange[] = recordedLibrary()): Scri
  */
 export function syntheticLibrary(counts: { items: number; collections: number }, version: () => number = () => 50) {
   const key = (prefix: string, index: number): string => `${prefix}${'ABCDEFGH'[index]!.repeat(4)}`
-  return scripted((request, url) => {
+  return scripted((_request, url) => {
     const start = Number(url.searchParams.get('start') ?? 0)
     const limit = Number(url.searchParams.get('limit') ?? 100)
     const trashed = url.searchParams.get('includeTrashed') === '1'

@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import * as watchdogPlugin from '../src/index.ts'
 import { createWatchdogPlugin, Config } from '../src/index.ts'
 import { WatchdogHostController } from '../src/controller.ts'
@@ -118,7 +119,7 @@ it('the standalone client validates additive responses while retaining literal l
     return Response.json({ type: 'server-response', rpcId: request.rpcId, result: { ok: true, value } })
   })
   await expect(client.queryEnvironments!({ windowMinutes: 5 })).resolves.toHaveLength(1)
-  await expect(client.suspendEnvironment!({ environmentId: 'e', rule: 'r', reason: 'x' }))
+  await expect(client.suspendEnvironment!({ environmentId: EnvironmentId('e'), rule: 'r', reason: 'x' }))
     .resolves.toEqual({ recorded: true, enforced: false })
   expect(responseSchemas.notify.safeParse({ recorded: true, enforced: true, incidentId: 'i' }).success).toBe(false)
 })

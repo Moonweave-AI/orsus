@@ -105,7 +105,7 @@ describe('suspendEnvironment', () => {
   it('changes and records nothing for an unknown or already suspended environment', async () => {
     const { ctx, service, suspend } = await boot([running({ state: 'suspended' })])
     await expect(service.suspendEnvironment(request)).resolves.toEqual({ recorded: false, enforced: false })
-    await expect(service.suspendEnvironment({ ...request, environmentId: 'nope' })).resolves.toEqual({ recorded: false, enforced: false })
+    await expect(service.suspendEnvironment({ ...request, environmentId: EnvironmentId('nope') })).resolves.toEqual({ recorded: false, enforced: false })
     expect(suspend).not.toHaveBeenCalled()
     expect(ctx.humanInbox.auditStream!.read()).toEqual([])
   })

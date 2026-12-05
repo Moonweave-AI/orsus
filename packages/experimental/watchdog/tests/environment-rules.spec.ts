@@ -5,12 +5,13 @@ import {
 } from '../src/environment-rules.ts'
 import { EnvironmentActivity, MAX_ACTIVITY_WINDOW_MINUTES } from '../src/environment-activity.ts'
 import type { WatchdogEnvironmentSample } from '../src/types.ts'
+import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 
 const thresholds: EnvironmentThresholds = {
   cpuCores: 2, cpuSustainedSeconds: 120, diskMiB: 1000, crashLoopRestarts: 3, egressRequests: 50, egressDenied: 10, windowMinutes: 10,
 }
 const sample = (overrides: Partial<WatchdogEnvironmentSample> = {}): WatchdogEnvironmentSample => ({
-  environmentId: 'env-1', ownerKind: 'resident', cpuSeconds: 0, diskMiB: 10, restarts: 0, egressRequests: 0, egressDenied: 0, ...overrides,
+  environmentId: EnvironmentId('env-1'), ownerKind: 'resident', cpuSeconds: 0, diskMiB: 10, restarts: 0, egressRequests: 0, egressDenied: 0, ...overrides,
 })
 
 describe('environment rules', () => {
@@ -20,7 +21,7 @@ describe('environment rules', () => {
     expect(evaluateEnvironmentCpu(sample(), 3.456, 120, thresholds)).toEqual({
       triggered: true, rule: 'environment-cpu-runaway', action: 'suspend-environment', target: 'env-1',
       evidence: {
-        environmentId: 'env-1', ownerKind: 'resident', cores: 3.46, limitCores: 2, overSeconds: 120, sustainedSeconds: 120,
+        environmentId: EnvironmentId('env-1'), ownerKind: 'resident', cores: 3.46, limitCores: 2, overSeconds: 120, sustainedSeconds: 120,
       },
     })
   })
@@ -55,20 +56,20 @@ describe('EnvironmentActivity', () => {
 
   it('counts exits and egress inside the window and leaves older events out', () => {
     const activity = new EnvironmentActivity()
-    activity.recordExit('e', T0)
-    activity.recordEgress('e', T0 + 5 * MIN, true)
-    activity.recordEgress('e', T0 + 5 * MIN, false)
-    expect(activity.counts('e', T0 + 6 * MIN, 10)).toEqual({ restarts: 1, egressRequests: 2, egressDenied: 1 })
-    expect(activity.counts('e', T0 + 12 * MIN, 10)).toEqual({ restarts: 0, egressRequests: 2, egressDenied: 1 })
-    expect(activity.counts('other', T0, 10)).toEqual({ restarts: 0, egressRequests: 0, egressDenied: 0 })
+    activity.recordExit(EnvironmentId('e'), T0)
+    activity.recordEgress(EnvironmentId('e'), T0 + 5 * MIN, true)
+    activity.recordEgress(EnvironmentId('e'), T0 + 5 * MIN, false)
+    expect(activity.counts(EnvironmentId('e'), T0 + 6 * MIN, 10)).toEqual({ restarts: 1, egressRequests: 2, egressDenied: 1 })
+    expect(activity.counts(EnvironmentId('e'), T0 + 12 * MIN, 10)).toEqual({ restarts: 0, egressRequests: 2, egressDenied: 1 })
+    expect(activity.counts(EnvironmentId('other'), T0, 10)).toEqual({ restarts: 0, egressRequests: 0, egressDenied: 0 })
   })
 
   it('drops buckets older than the longest window and forgets a destroyed environment', () => {
     const activity = new EnvironmentActivity()
-    activity.recordExit('e', T0)
-    activity.recordExit('e', T0 + (MAX_ACTIVITY_WINDOW_MINUTES + 2) * MIN)
-    expect(activity.counts('e', T0 + (MAX_ACTIVITY_WINDOW_MINUTES + 2) * MIN, MAX_ACTIVITY_WINDOW_MINUTES).restarts).toBe(1)
-    activity.forget('e')
-    expect(activity.counts('e', T0 + (MAX_ACTIVITY_WINDOW_MINUTES + 2) * MIN, MAX_ACTIVITY_WINDOW_MINUTES).restarts).toBe(0)
+    activity.recordExit(EnvironmentId('e'), T0)
+    activity.recordExit(EnvironmentId('e'), T0 + (MAX_ACTIVITY_WINDOW_MINUTES + 2) * MIN)
+    expect(activity.counts(EnvironmentId('e'), T0 + (MAX_ACTIVITY_WINDOW_MINUTES + 2) * MIN, MAX_ACTIVITY_WINDOW_MINUTES).restarts).toBe(1)
+    activity.forget(EnvironmentId('e'))
+    expect(activity.counts(EnvironmentId('e'), T0 + (MAX_ACTIVITY_WINDOW_MINUTES + 2) * MIN, MAX_ACTIVITY_WINDOW_MINUTES).restarts).toBe(0)
   })
 })

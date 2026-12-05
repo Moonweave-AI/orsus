@@ -46,6 +46,11 @@ function plugin(name: string, overrides: Partial<MarketListingEntry> = {}): Mark
   }
 }
 
+function withoutDefaultVersion(entry: MarketListingEntry): MarketListingEntry {
+  const { defaultVersion: _dropped, ...rest } = entry
+  return rest
+}
+
 function page(entries: MarketListingEntry[], nextOffset: number | null, fetchedAt = 10): MarketSearchResult {
   return { url: 'https://market.example.test/index.json', title: 'Market', metadata: { categories: {}, labels: {}, sortKeys: {} }, fetchedAt, entries, total: entries.length, nextOffset }
 }
@@ -80,7 +85,7 @@ describe('marketSource', () => {
       plugin('@acme/tool', { versions: [signed], defaultVersion: '2.0.0', description: { en: 'Acme tool', fr: 'Outil' }, author: 'Acme' }),
       plugin('plain', { versions: [unsigned], description: 'Plain', author: 'someone' }),
     ], 2)
-    const second = page([plugin('bare'), plugin('stale', { defaultVersion: undefined })], null, 10)
+    const second = page([plugin('bare'), withoutDefaultVersion(plugin('stale'))], null, 10)
     const port = marketPort([{ url: 'https://market.example.test/index.json' }], (_url, query) => (query.offset === 0 ? first : second))
     const reading = await marketSource(port).read(signal)
     expect(reading.entries).toEqual([
@@ -227,7 +232,7 @@ describe('packsSource', () => {
     })
     const verdict: CapabilityEvaluator = { suite: 'pack-finance', runId: 'run-1', packVersion: '0.3.0', passed: true, passRate: 0.9, failures: [] }
     const asked: unknown[] = []
-    const reading = await packsSource([pinned, scaffold], (pack) => { asked.push(pack); return pack.suite === 'pack-finance' ? verdict : undefined }).read()
+    const reading = await packsSource([pinned, scaffold], (pack) => { asked.push(pack); return pack.suite === 'pack-finance' ? verdict : undefined }).read(signal)
     expect(asked).toEqual([
       { suite: 'pack-finance', version: '0.3.0', thresholds: { minPassRate: 0.8, maxCostUsd: 5 } },
       { suite: 'pack-law', version: '0.0.1', thresholds: { minPassRate: 0.8, maxCostUsd: 5 } },
@@ -254,7 +259,7 @@ describe('packsSource', () => {
       'package.json': PACKAGE,
       'eval/manifest.json': JSON.stringify({ suite: 'pack-finance', image: 'x', costPerTaskUsd: 1, thresholds: { minPassRate: 2, maxCostUsd: 1 } }),
     })
-    const reading = await packsSource([missing, notJson, badField, noManifest, badManifest], () => undefined).read()
+    const reading = await packsSource([missing, notJson, badField, noManifest, badManifest], () => undefined).read(signal)
     expect(reading.entries).toEqual([])
     expect(reading.rejected).toEqual([
       { item: 'pack-missing', reason: 'package.json cannot be read' },

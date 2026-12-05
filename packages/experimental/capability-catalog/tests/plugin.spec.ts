@@ -5,11 +5,11 @@ import { Context } from '@moonweaveai/cordis'
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import { BenchRunId, type BenchService } from '@moonweaveai/dsh-experimental-bench'
 import type { EnvironmentImageService } from '@moonweaveai/dsh-experimental-environment-images'
-import type { PluginMarket } from '@moonweaveai/dsh-plugin-market'
+import type PluginMarket from '@moonweaveai/dsh-plugin-market'
 import type { SkillRegistry } from '@moonweaveai/dsh-skill'
 import { afterEach, describe, expect, it } from 'vitest'
 import { apply, Config, createCapabilityCatalogPlugin, inject, name, type CapabilityCatalogService } from '../src/index.ts'
-import { fixture, recordedRegistry } from './fixtures.ts'
+import { fixture, recordedRegistry, registryConfig } from './fixtures.ts'
 
 const NOW = new Date('2026-12-04T10:00:00.000Z')
 
@@ -37,7 +37,7 @@ describe('Config', () => {
       },
       ranking: { relevance: 0.6, evaluator: 0.2, trust: 0.2 },
     })
-    expect(Config({ registry: { url: 'https://r.example.test', allow: ['a/b'] } }).registry).toEqual({
+    expect(Config({ registry: registryConfig('https://r.example.test', ['a/b']) }).registry).toEqual({
       url: 'https://r.example.test', allow: ['a/b'], pageSize: 100, maxPages: 50, maxBytes: 4_194_304,
     })
     expect(name).toBe('capability-catalog')
@@ -45,7 +45,7 @@ describe('Config', () => {
   })
 
   it('fails at load for every misconfiguration, before anything registers', () => {
-    const registry = { url: 'https://r.example.test', allow: ['a/b'] }
+    const registry = registryConfig('https://r.example.test', ['a/b'])
     expect(configFailure({ registry: { ...registry, url: 'not a url' } })).toBe('capability-catalog: `registry.url` must be an absolute URL')
     expect(configFailure({ registry: { ...registry, url: 'http://r.example.test' } })).toBe('capability-catalog: `registry.url` must use https')
     expect(configFailure({ registry: { ...registry, url: 'https://user:pw@r.example.test' } })).toMatch(/must not carry credentials/)
@@ -96,11 +96,11 @@ describe('plugin', () => {
         name: 'env-core', ref: `cantilune/env-core@sha256:${'d'.repeat(64)}`, version: '0.1.0', platforms: {},
         recipeDigest: 'e'.repeat(64), buildDate: '2026-12-04T00:00:00.000Z', lazyServices: [],
       }],
-    } as EnvironmentImageService)
+    } as Partial<EnvironmentImageService> as EnvironmentImageService)
     ctx.provide('pluginMarket', {
       listIndexes: () => [],
       search: () => Promise.reject(new Error('no index is configured')),
-    } as PluginMarket)
+    } as Partial<PluginMarket> as PluginMarket)
     ctx.provide('bench', {
       listRuns: () => [{
         id: BenchRunId('run-9'), suite: 'pack-demo', suiteVersion: '1', preset: 'p', model: 'm', packVersion: '0.1.0', status: 'complete',
@@ -109,7 +109,7 @@ describe('plugin', () => {
     } as Partial<BenchService> as BenchService)
     await ctx.plugin(createCapabilityCatalogPlugin({ clock, transport }), Config({
       refreshIntervalSeconds: 600,
-      registry: { url: 'https://registry.example.test', allow: ['io.github.acme/search', 'io.github.acme/mail'] },
+      registry: registryConfig('https://registry.example.test', ['io.github.acme/search', 'io.github.acme/mail']),
       packs: [directory],
     }))
     const capabilities: CapabilityCatalogService = ctx.capabilities

@@ -9,6 +9,7 @@ import type { HumanInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { TopicKey, type ResidentThreadRecord } from '@moonweaveai/dsh-experimental-resident/types'
 import { createContinuationWaker } from '../src/continuation-wake.ts'
+import { AutonomyActivationId } from '../src/types.ts'
 import { DutyId, ResidentId, agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
 
 const alice = { kind: 'human' as const, principal: 'alice' }
@@ -291,7 +292,7 @@ describe('continuation failures and entry points', () => {
     const agent = verifiedTurn(r.host, 'v1', false)
     await r.inbox.suspendToolCall!({
       item: { kind: 'approval', to: ['alice'], from: { kind: 'agent', resident: ResidentId('ada') }, title: 'Approve environment', body: 'x' },
-      activationId: 'act-v1',
+      activationId: AutonomyActivationId('act-v1'),
       call: { sessionId: agent.id, toolName: 'environment', arguments: JSON.stringify(CHANGE) },
     })
     await r.inbox.decide(itemsOf(r)[0]!.id, 'approved', alice)
@@ -595,7 +596,7 @@ describe('waking the Session of an approved continuation', () => {
     await r.inbox.decide(itemsOf(r)[0]!.id, 'approved', alice)
     const approved = r.inbox.get(itemsOf(r)[0]!.id)!
     const waker = createContinuationWaker(r.host.ctx, { get: () => approved }, { now: () => r.clock.now().getTime() })
-    await waker.wake({ ...approved, from: { kind: 'system' } as HumanInboxItem['from'] })
+    await waker.wake({ ...approved, from: { kind: 'agent', resident: ResidentId('system') } })
     await waker.wake({ ...approved, toolCall: undefined })
     waker.dispose()
     expect(r.followups).toEqual([])
