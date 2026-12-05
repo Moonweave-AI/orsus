@@ -37,12 +37,12 @@ interface FakeExec {
 }
 
 /** A bridge process that echoes stdin to stdout, as `stream-bridge` does against an echoing helper. */
-function echoExec(options: { readonly hang?: boolean } = {}): FakeExec {
+function echoExec(options: { readonly hang?: boolean; readonly echo?: boolean } = {}): FakeExec {
   const input = new PassThrough()
   const output = new PassThrough()
   const exited = Promise.withResolvers<undefined>()
   let ended = false
-  output.pipe(input)
+  if (options.echo !== false) output.pipe(input)
   input.once('close', () => { exited.resolve(undefined) })
   return {
     stdin: output,
@@ -64,7 +64,7 @@ function echoExec(options: { readonly hang?: boolean } = {}): FakeExec {
 function transportWith(
   commands: string[][],
   exec: () => Promise<ExecSession>,
-  extra: { closed?: string[]; bridgeRuntime?: string } = {},
+  extra: { closed?: string[]; bridgeRuntime?: string; stop?: (session: ExecSession, command: readonly string[]) => Promise<boolean> } = {},
 ): HelperTransport {
   const closed = extra.closed ?? []
   const inner: HelperChannel = {
@@ -81,6 +81,8 @@ function transportWith(
       openExec: async (command) => { commands.push([...command]); return exec() },
       helperPath: '/opt/cantilune/helper',
       bridgeRuntime: extra.bridgeRuntime ?? '',
+      lingerMs: 250,
+      stop: extra.stop ?? (async () => true),
       requestTimeoutMs: 100,
       platform: process.platform,
     },
@@ -102,7 +104,7 @@ describe.skipIf(process.platform === 'win32')('Engine exec data streams', () => 
     expect(transport.kind).toBe('exec-stdio')
     expect(channel.socketRoot).toBe('/run/cantilune-helper')
     const socket = await channel.openStream({ path: PATH, capability: CAPABILITY })
-    expect(commands).toEqual([['/opt/cantilune/helper', 'stream-bridge', PATH]])
+    expect(commands).toEqual([['/opt/cantilune/helper', 'stream-bridge', PATH, '250']])
     const received: Buffer[] = []
     socket.on('data', (chunk: Buffer) => { received.push(chunk) })
     socket.write(Buffer.from([0, 10, 255, 97]))
@@ -116,7 +118,7 @@ describe.skipIf(process.platform === 'win32')('Engine exec data streams', () => 
     const fake = echoExec()
     const channel = await transportWith(commands, async () => fake.session, { bridgeRuntime: 'node' }).open()
     const socket = await channel.openStream({ path: PATH, capability: CAPABILITY })
-    expect(commands).toEqual([['node', '-e', STREAM_BRIDGE_SCRIPT, PATH]])
+    expect(commands).toEqual([['node', '-e', STREAM_BRIDGE_SCRIPT, PATH, '250']])
     socket.destroy()
   })
 
@@ -157,6 +159,90 @@ describe.skipIf(process.platform === 'win32')('Engine exec data streams', () => 
     socket.end()
     await once(socket, 'close')
     await expect.poll(() => fake.terminated()).toBe(true)
+  })
+
+  it('ends the local socket when the exec output ends, and ends the exec input when the local socket ends', async () => {
+    const fake = echoExec({ echo: false })
+    const channel = await transportWith([], async () => fake.session).open()
+    const socket = await channel.openStream({ path: PATH, capability: CAPABILITY })
+    socket.resume()
+    const peerEnded = once(socket, 'end')
+    fake.stdout.write('last')
+    fake.stdout.end()
+    await peerEnded
+    // The local socket stays writable after the exec ended: the end of the exec output is only a half-close.
+    expect(socket.writable).toBe(true)
+    const stdinEnded = once(fake.stdin, 'end')
+    const closed = once(socket, 'close')
+    fake.stdin.resume()
+    socket.end()
+    await stdinEnded
+    await closed
+    await expect.poll(() => fake.terminated()).toBe(true)
+  })
+
+  it('ends the exec input without waiting for the exec output when the local socket ends first', async () => {
+    const fake = echoExec({ echo: false })
+    const channel = await transportWith([], async () => fake.session).open()
+    const socket = await channel.openStream({ path: PATH, capability: CAPABILITY })
+    socket.resume()
+    const stdinEnded = once(fake.stdin, 'end')
+    fake.stdin.resume()
+    fake.stdout.write('hello')
+    socket.end()
+    await stdinEnded
+    expect(fake.stdout.writableEnded).toBe(false)
+    const closed = once(socket, 'close')
+    fake.stdout.end()
+    await closed
+  })
+
+  it('confirms the exec process is gone after the stream closes, with the exec and its command line', async () => {
+    const fake = echoExec()
+    const stopped: Array<[ExecSession, readonly string[]]> = []
+    const stop = async (session: ExecSession, command: readonly string[]): Promise<boolean> => {
+      stopped.push([session, command])
+      return true
+    }
+    const channel = await transportWith([], async () => fake.session, { stop }).open()
+    const socket = await channel.openStream({ path: PATH, capability: CAPABILITY })
+    socket.destroy()
+    await expect.poll(() => stopped.length).toBe(1)
+    expect(stopped[0]).toEqual([fake.session, ['/opt/cantilune/helper', 'stream-bridge', PATH, '250']])
+    await channel.close()
+  })
+
+  it.each([
+    ['could not end the process', async () => false],
+    ['failed to ask the Engine', async () => { throw new EngineError('inspect exec', 'unreachable') }],
+  ])('reports at close, after teardown, a bridge process the Host %s', async (_name, stop) => {
+    const closed: string[] = []
+    const fake = echoExec()
+    const transport = transportWith([], async () => fake.session, { stop, closed })
+    const channel = await transport.open()
+    const socket = await channel.openStream({ path: PATH, capability: CAPABILITY })
+    socket.destroy()
+    await expect.poll(() => fake.terminated()).toBe(true)
+    const error = await channel.close().catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(RemoteHelperTransportError)
+    expect((error as RemoteHelperTransportError).code).toBe('TRANSPORT_STREAM_FAILED')
+    expect((error as Error).message).toBe('Docker helper stream bridge processes could not be ended: 1 remain until the container stops')
+    // The report does not skip the rest of the teardown, and it is made once.
+    expect(closed).toContain('channel')
+    await transport.close()
+    expect(closed).toContain('transport')
+  })
+
+  it('still closes the transport when the stream teardown reports a bridge that could not be ended', async () => {
+    const closed: string[] = []
+    const fake = echoExec()
+    const transport = transportWith([], async () => fake.session, { stop: async () => false, closed })
+    const channel = await transport.open()
+    const socket = await channel.openStream({ path: PATH, capability: CAPABILITY })
+    socket.destroy()
+    await expect.poll(() => fake.terminated()).toBe(true)
+    await expect(transport.close()).rejects.toThrow('could not be ended')
+    expect(closed).toContain('transport')
   })
 
   it('destroys the exec when it fails while the stream is open', async () => {
@@ -241,14 +327,14 @@ describe.skipIf(process.platform === 'win32')('Engine exec data streams', () => 
         open: async () => ({ input: new PassThrough(), output: new PassThrough(), openStream: () => Promise.reject(new Error('no')), onClose: () => () => {}, close: async () => {} }),
         close: async () => {},
       },
-      { openExec: async (command) => { commands.push([...command]); return echoExec().session }, helperPath: '/h', bridgeRuntime: '', requestTimeoutMs: 100, platform: process.platform },
+      { openExec: async (command) => { commands.push([...command]); return echoExec().session }, helperPath: '/h', bridgeRuntime: '', lingerMs: 250, stop: async () => true, requestTimeoutMs: 100, platform: process.platform },
     )
     onTestFinished(async () => { await wrapped.close() })
     const channel = await wrapped.open()
     expect('socketRoot' in channel).toBe(false)
     const socket = await channel.openStream({ path: '/any/where/stdout', capability: CAPABILITY })
     socket.destroy()
-    expect(commands).toEqual([['/h', 'stream-bridge', '/any/where/stdout']])
+    expect(commands).toEqual([['/h', 'stream-bridge', '/any/where/stdout', '250']])
   })
 
   it('destroys every stream on channel close and removes the local directory on transport close', async () => {

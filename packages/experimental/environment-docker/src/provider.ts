@@ -28,6 +28,7 @@ import {
   type RemoteHelperConnectionConfig,
 } from '@moonweaveai/dsh-remote-helper'
 import { withEngineStreams } from './admin-only.ts'
+import { bridgeReapCommandOf } from './bridge-script.ts'
 import { MIN_API_MINOR } from './config.ts'
 import { containerBody, effectiveVolumes, ENVIRONMENT_LABEL, environmentIdOf, labelsOf, namesOf, tunnelRelayCommand, volumeLabelsOf, volumeNameOf } from './containers.ts'
 import { EngineClient } from './engine.ts'
@@ -809,6 +810,14 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         openExec: (command, signal) => this.engine.openExecSession(instance.name, command, { env: HELPER_ENV }, signal),
         helperPath: this.docker.helperPath,
         bridgeRuntime: this.docker.bridgeRuntime,
+        lingerMs: this.docker.streamLingerMs,
+        stop: (session, command) => this.engine.stopExec(
+          instance.name,
+          session,
+          this.docker.bridgeRuntime === '' ? undefined : bridgeReapCommandOf(this.docker.bridgeRuntime, command),
+          // The bridge's own linger starts when its stdin ends, so the Host waits for it twice over before ending the process.
+          2 * this.docker.streamLingerMs,
+        ),
         requestTimeoutMs: this.docker.requestTimeoutMs,
         platform: process.platform,
       })

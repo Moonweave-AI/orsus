@@ -80,6 +80,11 @@ export interface Config {
    * `stream-bridge` mode, whose startup is far slower.
    */
   bridgeRuntime: string
+  /**
+   * `admin-only` only: milliseconds a stream bridge waits for the helper to close its socket after the Host ends the
+   * stream; the Host waits up to twice this for the bridge exec to stop before it ends the process through the container.
+   */
+  streamLingerMs: number
   /** `require` refuses rootful daemons at probe time. */
   rootlessDaemon: RootlessDaemonPolicy
   /** OCI runtime such as `runsc` or `kata`; empty selects the Engine default. */
@@ -134,6 +139,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   helperPath: z.string().default('/opt/cantilune/helper'),
   helperIntegrityPath: z.string().default('/opt/cantilune/helper.sha256'),
   bridgeRuntime: z.string().default('node'),
+  streamLingerMs: z.number().step(1).default(3000),
   rootlessDaemon: z.union([z.const('any'), z.const('require')]).default('any'),
   runtimeClass: z.string().default(''),
   platform: z.union([z.const(''), z.const('linux/amd64'), z.const('linux/arm64')]).default(''),
@@ -170,6 +176,7 @@ export const CONFIG_KEYS: readonly string[] = [
   'helperPath',
   'helperIntegrityPath',
   'bridgeRuntime',
+  'streamLingerMs',
   'rootlessDaemon',
   'runtimeClass',
   'platform',
@@ -311,6 +318,7 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
     helperPath: imageFilePath('helperPath', config.helperPath),
     helperIntegrityPath: imageFilePath('helperIntegrityPath', config.helperIntegrityPath),
     bridgeRuntime: config.bridgeRuntime === '' ? '' : bridgeRuntimeOf(config.bridgeRuntime),
+    streamLingerMs: integer('streamLingerMs', config.streamLingerMs, 1, MAX_TIMER_MS),
     rootlessDaemon: config.rootlessDaemon,
     runtimeClass: config.runtimeClass,
     platform: config.platform,

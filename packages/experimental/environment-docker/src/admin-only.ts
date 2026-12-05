@@ -15,14 +15,24 @@ import { bridgeCommandOf } from './bridge-script.ts'
 import { EngineError } from './errors.ts'
 
 /** What {@link withEngineStreams} needs from one environment's container. */
-export interface EngineStreamOptions {
+export interface EngineStreamOptions<Session extends ExecSession = ExecSession> {
   /**
    * Start a command in the container with stdin and stdout attached.
    * @param command - program and arguments, run without a shell.
    * @param signal - cancels opening only.
    * @returns the running exec session.
    */
-  readonly openExec: (command: readonly string[], signal: AbortSignal) => Promise<ExecSession>
+  readonly openExec: (command: readonly string[], signal: AbortSignal) => Promise<Session>
+  /**
+   * Make sure the process of an exec whose stream closed is gone: wait for it to stop by itself, then end it through
+   * the container.
+   * @param session - the closed stream's exec session.
+   * @param command - the exact command line the exec runs.
+   * @returns `true` when the process stopped, `false` when it could not be ended.
+   */
+  readonly stop: (session: Session, command: readonly string[]) => Promise<boolean>
+  /** Milliseconds a bridge waits for the helper to close its socket after the Host ends the stream. */
+  readonly lingerMs: number
   /** In-image helper path; its `stream-bridge` mode connects the exec's stdio to the stream socket. */
   readonly helperPath: string
   /** In-image Node executable that runs the built-in bridge script; empty runs the helper's `stream-bridge` mode instead. */
@@ -78,14 +88,15 @@ function invalidPath(): RemoteHelperTransportError {
 }
 
 /** Owns the exec sessions and local sockets of one transport's data streams. */
-class StreamBridges {
+class StreamBridges<Session extends ExecSession> {
   private readonly lifetime = new AbortController()
   private readonly live = new Set<Promise<void>>()
   private readonly sockets = new Set<Socket>()
+  private survivors = 0
   private directory: Promise<string> | undefined
   private next = 0
 
-  constructor(private readonly options: EngineStreamOptions) {}
+  constructor(private readonly options: EngineStreamOptions<Session>) {}
 
   async open(endpoint: SshStreamEndpoint, socketRoot: string | undefined, signal?: AbortSignal): Promise<Socket> {
     const combined = signal === undefined ? this.lifetime.signal : AbortSignal.any([signal, this.lifetime.signal])
@@ -96,9 +107,10 @@ class StreamBridges {
       throw invalidPath()
     }
     if (socketRoot !== undefined && !endpoint.path.startsWith(`${socketRoot}/`)) throw invalidPath()
-    let session: ExecSession
+    const command = this.bridgeCommand(endpoint.path)
+    let session: Session
     try {
-      session = await this.options.openExec(this.bridgeCommand(endpoint.path), combined)
+      session = await this.options.openExec(command, combined)
     } catch (error: unknown) {
       if (combined.aborted) throw error
       throw new RemoteHelperTransportError(
@@ -109,19 +121,23 @@ class StreamBridges {
     }
     try {
       combined.throwIfAborted()
-      return await this.attach(session, combined)
+      return await this.attach(session, command, combined)
     } catch (error: unknown) {
-      await this.end(session)
+      await this.end(session, command)
       throw error
     }
   }
 
   private bridgeCommand(path: string): readonly string[] {
     const { bridgeRuntime, helperPath } = this.options
-    return bridgeRuntime === '' ? [helperPath, STREAM_BRIDGE_COMMAND, path] : bridgeCommandOf(bridgeRuntime, path)
+    const { lingerMs } = this.options
+    return bridgeRuntime === '' ? [helperPath, STREAM_BRIDGE_COMMAND, path, String(lingerMs)] : bridgeCommandOf(bridgeRuntime, path, lingerMs)
   }
 
-  /** Destroy every stream and wait for its exec to end. */
+  /**
+   * Destroy every stream and wait for its exec to end.
+   * @throws {RemoteHelperTransportError} `TRANSPORT_STREAM_FAILED` after teardown when a bridge process could not be ended.
+   */
   async close(): Promise<void> {
     this.lifetime.abort(new Error('Docker helper streams are closing'))
     for (const socket of this.sockets) socket.destroy()
@@ -133,9 +149,17 @@ class StreamBridges {
       // The directory was never created, so there is nothing to remove; the failing stream open reported the error.
     }
     if (directory !== undefined) await rm(directory, { recursive: true, force: true })
+    const survivors = this.survivors
+    this.survivors = 0
+    if (survivors > 0) {
+      throw new RemoteHelperTransportError(
+        `Docker helper stream bridge processes could not be ended: ${survivors} remain until the container stops`,
+        'TRANSPORT_STREAM_FAILED',
+      )
+    }
   }
 
-  private async attach(session: ExecSession, signal: AbortSignal): Promise<Socket> {
+  private async attach(session: Session, command: readonly string[], signal: AbortSignal): Promise<Socket> {
     this.directory ??= mkdtemp(join(tmpdir(), 'dsh-bridge-'))
     const { near, far } = await localPair(bridgeAddress(this.options.platform, await this.directory, this.next++), signal)
     this.sockets.add(near)
@@ -163,7 +187,7 @@ class StreamBridges {
     near.once('close', () => {
       this.sockets.delete(near)
       far.destroy()
-      void this.end(session).finally(() => {
+      void this.end(session, command).finally(() => {
         this.live.delete(released.promise)
         released.resolve()
       })
@@ -171,27 +195,42 @@ class StreamBridges {
     return near
   }
 
-  private async end(session: ExecSession): Promise<void> {
+  /** End the exec's connection, then confirm its process is gone; a process that outlives the wait is recorded for {@link close}. */
+  private async end(session: Session, command: readonly string[]): Promise<void> {
     const timer = setTimeout(() => { session.output.destroy() }, this.options.requestTimeoutMs)
     try {
       await session.terminate()
     } finally {
       clearTimeout(timer)
     }
+    let stopped = false
+    try {
+      stopped = await this.options.stop(session, command)
+    } catch (_stopFailed: unknown) {
+      // The Engine could not answer or run the reaper; the process then counts as still running and close() reports it.
+    }
+    if (!stopped) this.survivors++
   }
 }
 
 /**
- * Carry data streams through Engine execs: `openStream` starts `<helperPath> stream-bridge <path>` in the container,
- * which connects its stdio to the helper's stream socket, and exposes the exec's stdio as a local socket. The
+ * Carry data streams through Engine execs: `openStream` starts `<helperPath> stream-bridge <path> <linger ms>` (or the
+ * built-in bridge script) in the container, which connects its stdio to the helper's stream socket, and exposes the
+ * exec's stdio as a local socket. Half-close runs both ways: the helper ending its socket makes the bridge exit, which
+ * ends the local socket; the local socket ending ends the exec's stdin, which makes the bridge end the helper's socket. The
  * administrative channel is unchanged. The helper's TLS-PSK authentication runs over the returned socket as for
  * any other carrier, so the Engine and the local socket are trusted only to move bytes.
  * @param transport - exec-stdio transport of one environment.
  * @param options - how to start a command in the container, which helper to run, and the teardown deadline.
  * @returns a transport whose channels open streams through execs; closing a channel or the transport destroys every
- *   stream, ends its exec, and removes the local socket directory.
+ *   stream, ends its exec, and removes the local socket directory. Closing a stream makes `options.stop` confirm that
+ *   the exec's process is gone, so no bridge process outlives its stream; closing the channel or transport then rejects
+ *   with `TRANSPORT_STREAM_FAILED` after teardown when a process could not be ended.
  */
-export function withEngineStreams(transport: HelperTransport, options: EngineStreamOptions): HelperTransport {
+export function withEngineStreams<Session extends ExecSession>(
+  transport: HelperTransport,
+  options: EngineStreamOptions<Session>,
+): HelperTransport {
   const bridges = new StreamBridges(options)
   return {
     kind: transport.kind,
@@ -204,15 +243,21 @@ export function withEngineStreams(transport: HelperTransport, options: EngineStr
         openStream: (endpoint, streamSignal) => bridges.open(endpoint, channel.socketRoot, streamSignal),
         onClose: listener => channel.onClose(listener),
         close: async () => {
-          await bridges.close()
-          await channel.close()
+          try {
+            await bridges.close()
+          } finally {
+            await channel.close()
+          }
         },
       }
       return bridged
     },
     close: async () => {
-      await bridges.close()
-      await transport.close()
+      try {
+        await bridges.close()
+      } finally {
+        await transport.close()
+      }
     },
   }
 }

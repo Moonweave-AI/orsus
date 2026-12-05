@@ -1,18 +1,24 @@
 /** The built-in bridge script, run under real Node against a Unix socket server. */
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:net'
+import { createServer, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { bridgeCommandOf, STREAM_BRIDGE_SCRIPT } from '../src/bridge-script.ts'
+import { bridgeCommandOf, bridgeReapCommandOf, STREAM_BRIDGE_REAP_SCRIPT, STREAM_BRIDGE_SCRIPT } from '../src/bridge-script.ts'
 
 interface Outcome { readonly code: number | null; readonly stdout: string; readonly stderr: string }
 
+const LINGER_MS = 400
+
+function startBridge(path: string, lingerMs = LINGER_MS): ChildProcessWithoutNullStreams {
+  const [program, ...args] = bridgeCommandOf(process.execPath, path, lingerMs)
+  return spawn(program as string, args, { stdio: ['pipe', 'pipe', 'pipe'] })
+}
+
 async function runBridge(path: string, input: string): Promise<Outcome> {
-  const [program, ...args] = bridgeCommandOf(process.execPath, path)
-  const child = spawn(program as string, args, { stdio: ['pipe', 'pipe', 'pipe'] })
+  const child = startBridge(path)
   const out: Buffer[] = []
   const err: Buffer[] = []
   child.stdout.on('data', (chunk: Buffer) => { out.push(chunk) })
@@ -24,7 +30,8 @@ async function runBridge(path: string, input: string): Promise<Outcome> {
 
 describe.skipIf(process.platform === 'win32')('stream bridge script', () => {
   it('names the script and path as one command line run without a shell', () => {
-    expect(bridgeCommandOf('node', '/run/x/s')).toEqual(['node', '-e', STREAM_BRIDGE_SCRIPT, '/run/x/s'])
+    expect(bridgeCommandOf('node', '/run/x/s', 3000)).toEqual(['node', '-e', STREAM_BRIDGE_SCRIPT, '/run/x/s', '3000'])
+    expect(bridgeReapCommandOf('node', ['a', 'b'])).toEqual(['node', '-e', STREAM_BRIDGE_REAP_SCRIPT, '["a","b"]'])
   })
 
   it('copies bytes both ways and exits 0 once the socket closes', async () => {
@@ -44,6 +51,83 @@ describe.skipIf(process.platform === 'win32')('stream bridge script', () => {
       await rm(directory, { recursive: true, force: true })
     }
   })
+
+  it('exits 0 once the helper ends the socket, while stdin stays open and its end is still unwritten', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'bridge-script-'))
+    const server = createServer({ allowHalfOpen: true }, (socket) => { socket.end('goodbye') })
+    try {
+      const path = join(directory, 's')
+      await new Promise<void>((resolve) => { server.listen(path, resolve) })
+      const child = startBridge(path, 60_000)
+      const out: Buffer[] = []
+      child.stdout.on('data', (chunk: Buffer) => { out.push(chunk) })
+      const [code] = await once(child, 'close') as [number | null]
+      expect(code).toBe(0)
+      expect(Buffer.concat(out).toString('utf8')).toBe('goodbye')
+      expect(child.stdin.writableEnded).toBe(false)
+    } finally {
+      server.close()
+      await rm(directory, { recursive: true, force: true })
+    }
+  }, 30_000)
+
+  it('ends the socket when stdin ends and exits once the helper closes it', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'bridge-script-'))
+    const ended = Promise.withResolvers<undefined>()
+    const server = createServer({ allowHalfOpen: true }, (socket) => {
+      socket.resume()
+      socket.once('end', () => { ended.resolve(undefined); socket.end() })
+    })
+    try {
+      const path = join(directory, 's')
+      await new Promise<void>((resolve) => { server.listen(path, resolve) })
+      const child = startBridge(path, 60_000)
+      child.stdin.end()
+      await ended.promise
+      const [code] = await once(child, 'close') as [number | null]
+      expect(code).toBe(0)
+    } finally {
+      server.close()
+      await rm(directory, { recursive: true, force: true })
+    }
+  }, 30_000)
+
+  it('exits after the linger when stdin ended and the helper never closes the socket', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'bridge-script-'))
+    const sockets: Socket[] = []
+    const server = createServer({ allowHalfOpen: true }, (socket) => { socket.resume(); sockets.push(socket) })
+    try {
+      const path = join(directory, 's')
+      await new Promise<void>((resolve) => { server.listen(path, resolve) })
+      const child = startBridge(path, 150)
+      const began = Date.now()
+      child.stdin.end()
+      const [code] = await once(child, 'close') as [number | null]
+      expect(code).toBe(0)
+      expect(Date.now() - began).toBeGreaterThanOrEqual(140)
+    } finally {
+      for (const socket of sockets) socket.destroy()
+      server.close()
+      await rm(directory, { recursive: true, force: true })
+    }
+  }, 30_000)
+
+  // The reaper reads the container's /proc, which only a Linux Host has.
+  it.skipIf(process.platform !== 'linux')('ends only the process whose command line equals the one given', async () => {
+    const target = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)', 'marker-a'], { stdio: 'ignore' })
+    const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)', 'marker-b'], { stdio: 'ignore' })
+    try {
+      const [program, ...args] = bridgeReapCommandOf(process.execPath, [process.execPath, '-e', 'setTimeout(() => {}, 60000)', 'marker-a'])
+      const reaper = spawn(program as string, args, { stdio: 'ignore' })
+      await once(reaper, 'close')
+      await once(target, 'close')
+      expect(target.signalCode).toBe('SIGKILL')
+      expect(other.signalCode).toBeNull()
+    } finally {
+      target.kill()
+      other.kill()
+    }
+  }, 30_000)
 
   it('exits 127 with the reason when the path is missing, or is not a socket', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'bridge-script-'))
