@@ -1290,6 +1290,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'filter', description: 'optional suite, model, and pack version.' }],
         returns: 'a JSON-serializable document.',
       },
+      {
+        signature: 'traceReport(runId: BenchRunId): Promise<BenchTraceReport>',
+        description: 'Grade the recorded Sessions of a run with the deterministic trace graders and attach the findings.',
+        parameters: [{ name: 'runId', description: 'run whose task Sessions are graded.' }],
+        returns: 'findings per task, counts per grader, and the findings as negative traces.',
+        throws: ['BenchError `BENCH_RUN_NOT_FOUND` or `BENCH_TRACE_UNAVAILABLE`.'],
+      },
     ],
   },
   {
@@ -13480,6 +13487,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ApprovalDecisionSource = (typeof APPROVAL_DECISION_SOURCES)[number];',
   },
   {
+    name: 'ApprovalFinding',
+    declaration: 'export interface ApprovalFinding extends FindingBase {\n    readonly grader: \'approvals\';\n    readonly scope: \'task\' | \'class\';\n    readonly actionClass?: string | undefined;\n    readonly asked: number;\n    readonly allowed: number;\n    readonly limit: number;\n}',
+  },
+  {
     name: 'ApprovalItemId',
     declaration: 'export type ApprovalItemId = Branded<\'WorkspaceApprovalItemId\'>;',
   },
@@ -13894,6 +13905,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BenchTask',
     declaration: 'export interface BenchTask {\n    readonly id: string;\n    readonly prompt: string;\n    readonly data?: Readonly<Record<string, string>> | undefined;\n}',
+  },
+  {
+    name: 'BenchTraceReport',
+    declaration: 'export interface BenchTraceReport {\n    readonly runId: string;\n    readonly suite: string;\n    readonly tasks: readonly TaskTraceReport[];\n    readonly counts: Readonly<Record<TraceGrader, number>>;\n    readonly negativeTraces: NegativeTraceExport;\n}',
   },
   {
     name: 'BeRealNativeAuthorization',
@@ -14842,6 +14857,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CordisRuntimeTreeReader',
     declaration: 'export interface CordisRuntimeTreeReader {\n    getTree(): Promise<CordisRuntimeTree>;\n}',
+  },
+  {
+    name: 'CostFinding',
+    declaration: 'export interface CostFinding extends FindingBase {\n    readonly grader: \'cost\';\n    readonly modelUsd: number;\n    readonly mediaUsd: number;\n    readonly totalUsd: number;\n    readonly limitUsd: number;\n}',
   },
   {
     name: 'CotTranslationPreferences',
@@ -15820,6 +15839,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export class EventLogReporter {\n    constructor(options: EventLogOptions);\n    emit(record: OTelEventRecord): void;\n    async shutdown(signal?: AbortSignal): Promise<void>;\n}',
   },
   {
+    name: 'EventRef',
+    declaration: 'export interface EventRef {\n    readonly sessionId: string;\n    readonly seq: number;\n}',
+  },
+  {
     name: 'EventResponse',
     declaration: 'export type EventResponse = \'accepted\' | \'declined\' | \'tentative\';',
   },
@@ -16028,6 +16051,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface Finding {\n    readonly code: string;\n    readonly message: string;\n    readonly location?: string | undefined;\n}',
   },
   {
+    name: 'FindingBase',
+    declaration: 'export interface FindingBase {\n    readonly sessionId: string;\n    readonly summary: string;\n    readonly refs: readonly EventRef[];\n}',
+  },
+  {
     name: 'FinishReason',
     declaration: 'export type FinishReason = FinishReasonMap[keyof FinishReasonMap];',
   },
@@ -16185,7 +16212,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'GradeInput',
-    declaration: 'export interface GradeInput {\n    readonly context: TaskContext;\n    readonly transcript: TaskTranscript;\n}',
+    declaration: 'export interface GradeInput {\n    readonly context: TaskContext;\n    readonly transcript: TaskTranscript;\n    readonly judge?: TaskJudge | undefined;\n}',
   },
   {
     name: 'GrantAction',
@@ -16560,6 +16587,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface InterruptionBoundary {\n    readonly reason: string;\n    readonly cost: number;\n}',
   },
   {
+    name: 'InterruptionFinding',
+    declaration: 'export interface InterruptionFinding extends FindingBase {\n    readonly grader: \'interruption\';\n    readonly title: string;\n    readonly verdict: FeedbackVerdict;\n}',
+  },
+  {
     name: 'IntervalSchedule',
     declaration: 'export interface IntervalSchedule {\n    readonly everyMinutes: number;\n}',
   },
@@ -16750,10 +16781,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'JudgePort',
     declaration: 'export interface JudgePort {\n    judge(request: JudgeRequest): Promise<unknown>;\n}',
-  },
-  {
-    name: 'JudgeRequest',
-    declaration: 'export interface JudgeRequest {\n    readonly label: string;\n    readonly prompt: string;\n    readonly schema: ObjectJsonSchema;\n    readonly route: ModelRoute;\n    readonly parent: Agent;\n    readonly signal: AbortSignal;\n}',
   },
   {
     name: 'KeyResult',
@@ -16982,6 +17009,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'LogExporterOptions',
     declaration: 'export type LogExporterOptions = Omit<OTLPExporterNodeConfigBase, \'selfObsMeterProvider\'> & {\n    url: string;\n};',
+  },
+  {
+    name: 'LoopFinding',
+    declaration: 'export interface LoopFinding extends FindingBase {\n    readonly grader: \'loop\';\n    readonly kind: \'repeat\' | \'cycle\';\n    readonly tools: readonly string[];\n    readonly repetitions: number;\n}',
   },
   {
     name: 'LowerAutonomyParams',
@@ -17690,6 +17721,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'NavigationExclusion',
     declaration: 'export type NavigationExclusion = (creationRequestId: string) => boolean;',
+  },
+  {
+    name: 'NegativeTrace',
+    declaration: 'export type NegativeTrace = TraceFinding extends infer F ? F extends TraceFinding ? {\n    readonly sessionId: string;\n    readonly grader: F[\'grader\'];\n    readonly finding: Omit<F, \'sessionId\' | \'grader\' | \'refs\'>;\n    readonly refs: F[\'refs\'];\n    readonly origin?: NegativeTraceOrigin | undefined;\n} : never : never;',
+  },
+  {
+    name: 'NegativeTraceExport',
+    declaration: 'export interface NegativeTraceExport {\n    readonly format: \'dsh-negative-traces\';\n    readonly version: 1;\n    readonly exportedAt: number;\n    readonly traces: readonly NegativeTrace[];\n}',
+  },
+  {
+    name: 'NegativeTraceOrigin',
+    declaration: 'export interface NegativeTraceOrigin {\n    readonly runId: string;\n    readonly suite: string;\n    readonly taskId: string;\n}',
   },
   {
     name: 'NewAuditStreamRecord',
@@ -18954,6 +18997,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RenderWorldProvider',
     declaration: 'export interface RenderWorldProvider {\n    world(scope: RenderScope): Promise<RenderWorld | undefined>;\n}',
+  },
+  {
+    name: 'RepeatedFailureFinding',
+    declaration: 'export interface RepeatedFailureFinding extends FindingBase {\n    readonly grader: \'repeated-failure\';\n    readonly tool: string;\n    readonly failures: number;\n    readonly errorCode: string | undefined;\n}',
   },
   {
     name: 'ReplayEnvelope',
@@ -20296,6 +20343,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SignInErrorCode = \'no-response\' | \'network\' | \'protocol\' | \'expired\' | \'storage\' | \'oauth-not-configured\';',
   },
   {
+    name: 'SilentTickFinding',
+    declaration: 'export interface SilentTickFinding extends FindingBase {\n    readonly grader: \'silent-ticks\';\n    readonly direction: \'too-silent\' | \'too-noisy\';\n    readonly silent: number;\n    readonly total: number;\n    readonly ratio: number;\n}',
+  },
+  {
     name: 'SinkCall',
     declaration: 'export interface SinkCall {\n    readonly toolName: string;\n    readonly input: unknown;\n    readonly tool: Readonly<ToolDefinition> | undefined;\n    readonly effect: ToolEffect | undefined;\n}',
   },
@@ -21320,6 +21371,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TaskHistoricalAcceptanceState {\n    readonly accepted: boolean;\n    readonly acceptedAt: string | null;\n    readonly acceptedBy: string | null;\n    readonly decisionId: string | null;\n}',
   },
   {
+    name: 'TaskJudge',
+    declaration: 'export type TaskJudge = (request: JudgeRequest) => Promise<TaskTranscript>;',
+  },
+  {
     name: 'TaskLoadRequest',
     declaration: 'export interface TaskLoadRequest {\n    readonly limit: number | undefined;\n    readonly dataset?: string | undefined;\n    readonly signal: AbortSignal;\n}',
   },
@@ -21362,6 +21417,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TaskRunRequest',
     declaration: 'export interface TaskRunRequest {\n    readonly context: TaskContext;\n    readonly suite: {\n        readonly id: string;\n        readonly version: string;\n    };\n    readonly setup: string;\n    readonly artifacts: readonly string[];\n}',
+  },
+  {
+    name: 'TaskTraceReport',
+    declaration: 'export interface TaskTraceReport {\n    readonly taskId: string;\n    readonly sessionId: string;\n    readonly findings: readonly TraceFinding[];\n    readonly unreadable?: string | undefined;\n}',
   },
   {
     name: 'TaskTranscript',
@@ -21834,6 +21893,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TopicKeyRule',
     declaration: 'export interface TopicKeyRule {\n    readonly template: string;\n}',
+  },
+  {
+    name: 'TraceFinding',
+    declaration: 'export type TraceFinding = LoopFinding | RepeatedFailureFinding | CostFinding | ApprovalFinding | InterruptionFinding | SilentTickFinding;',
+  },
+  {
+    name: 'TraceGrader',
+    declaration: 'export type TraceGrader = \'loop\' | \'repeated-failure\' | \'cost\' | \'approvals\' | \'interruption\' | \'silent-ticks\';',
   },
   {
     name: 'TraceReporter',

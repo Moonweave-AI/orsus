@@ -501,6 +501,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   BenchGateResult: 'bench.md#baseline-and-regression-gate',
   BenchRunFilter: 'bench.md#json-export',
   BenchExport: 'bench.md#json-export',
+  BenchTraceReport: 'bench.md#trace-graders',
   TaskRunner: 'bench.md#environments-and-the-runner',
   BenchRunId: 'bench.md#results-and-storage',
   EditImageRequest: 'media.md#operations-and-provider-contract',
