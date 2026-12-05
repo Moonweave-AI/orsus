@@ -59,7 +59,14 @@
     "S5-6",
     "S5-7",
     "S5-8",
-    "S5-9"
+    "S5-9",
+    "S6-1",
+    "S6-2",
+    "S6-3",
+    "S6-4",
+    "S6-5",
+    "S6-6",
+    "S6-7"
   ],
   "merged": {
     "S0-1": {
@@ -350,10 +357,6 @@
       "branch": "s2/S1/S1-9",
       "merged": "2026-12-04"
     },
-    "S6-1": {
-      "branch": "s2/S6/S6-1",
-      "merged": "2026-12-04"
-    },
     "S5-1-fix-1": {
       "branch": "s2/S5/S5-1-fix-1",
       "merged": "2026-12-04"
@@ -618,18 +621,6 @@
       "branch": "s2/G/G-S2-sdk-takeover",
       "merged": "2026-12-05"
     },
-    "S6-2": {
-      "branch": "s2/S6/S6-2",
-      "merged": "2026-12-05"
-    },
-    "S6-4": {
-      "branch": "s2/S6/S6-4",
-      "merged": "2026-12-05"
-    },
-    "S6-5": {
-      "branch": "s2/S6/S6-5",
-      "merged": "2026-12-05"
-    },
     "G-S2-fix2-S2-1": {
       "branch": "s2/G/G-S2-fix2-S2-1",
       "merged": "2026-12-05"
@@ -666,10 +657,6 @@
       "branch": "s2/G/G-S4-fix-S4-8",
       "merged": "2026-12-05"
     },
-    "S6-3": {
-      "branch": "s2/S6/S6-3",
-      "merged": "2026-12-05"
-    },
     "S7-7": {
       "branch": "s2/S7/S7-7",
       "merged": "2026-12-05"
@@ -692,14 +679,6 @@
     },
     "G-S6-fix-S6-2": {
       "branch": "s2/G/G-S6-fix-S6-2",
-      "merged": "2026-12-05"
-    },
-    "S6-6": {
-      "branch": "s2/S6/S6-6",
-      "merged": "2026-12-05"
-    },
-    "S6-7": {
-      "branch": "s2/S6/S6-7",
       "merged": "2026-12-05"
     }
   },
@@ -1108,6 +1087,16 @@
         "trials": "7-day heartbeat simulated report (ran=58, silent=46, spend=$2.42) and 14-day pack-life trial (PASS, spend=$3.314/$10, unauthorizedActions=0, usefulRate=0.7791 >= 0.75)",
         "snapshots": "commerce-staging-handoff, heartbeat-tick, notify-tool headless replays pass; TS and Python SDK heartbeat/tick projections pass",
         "fix1": "All 3 gate-G-S5 blocking items fixed (oneClickMerchants hostFacts/port, multi-arg purchase-confirm anchors, TS+Python heartbeat/tick SDK projections); WeChat live reply test skipped per owner decision"
+      }
+    },
+    "G-S6": {
+      "status": "passed",
+      "closed": "2026-12-05",
+      "verification": {
+        "date": "2026-12-05",
+        "verdict": "PASS",
+        "tests": "25/25 files, 253/253 tests passed (verify 9/145, deep-research 4/29, research-loop 5/20, evolve 3/24, harness-learning 4/35)",
+        "review": "All 4 early G-S6 review blocking items closed and verified; S6-6 manuscript pipeline & polish loop and S6-7 release packaging & gated uploads independently verified with 0 blocking defects; X10 arXiv/repro/RO-Crate packaging and no new Session event type verified"
       }
     }
   },
@@ -2312,6 +2301,11 @@
       "date": "2026-12-05",
       "event": "gate-passed",
       "detail": "G-S5 closed (passed): S5-1..S5-9 marked done; X7 (precision 0.857, recall 0.947), 7-day & 14-day trials, and all 3 G-S5-fix-1 findings verified."
+    },
+    {
+      "date": "2026-12-05",
+      "event": "gate-passed",
+      "detail": "G-S6 closed (passed): S6-1..S6-7 marked done; 25/25 files 253/253 tests pass, 0 blocking defects."
     }
   ],
   "notes": {
