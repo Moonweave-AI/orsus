@@ -677,38 +677,37 @@
     "S5-9": {
       "branch": "s2/S5/S5-9",
       "merged": "2026-12-05"
-    }
-  },
-  "inProgress": {
-    "S4-8": {
-      "branch": "s2/S4/S4-8",
-      "started": "2026-12-05"
     },
     "G-S2-fix2-S2-3": {
       "branch": "s2/G/G-S2-fix2-S2-3",
-      "started": "2026-12-05"
+      "merged": "2026-12-05"
     },
     "G-S2-fix2-S2-4": {
       "branch": "s2/G/G-S2-fix2-S2-4",
-      "started": "2026-12-05"
+      "merged": "2026-12-05"
     },
     "G-S2-fix2-S2-5": {
       "branch": "s2/G/G-S2-fix2-S2-5",
-      "started": "2026-12-05"
+      "merged": "2026-12-05"
     },
     "G-S2-fix2-S2-6": {
       "branch": "s2/G/G-S2-fix2-S2-6",
-      "started": "2026-12-05"
+      "merged": "2026-12-05"
     },
     "G-S2-fix2-S2-10": {
       "branch": "s2/G/G-S2-fix2-S2-10",
-      "started": "2026-12-05"
+      "merged": "2026-12-05"
     },
     "G-S2-fix2-render": {
       "branch": "s2/G/G-S2-fix2-render",
-      "started": "2026-12-05"
+      "merged": "2026-12-05"
+    },
+    "S4-8": {
+      "branch": "s2/S4/S4-8",
+      "merged": "2026-12-05"
     }
   },
+  "inProgress": {},
   "parked": {
     "G-S3-A": {
       "condition": "gate item open after two fix rounds",

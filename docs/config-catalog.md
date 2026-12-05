@@ -2096,6 +2096,10 @@ export interface Config {
   captureCommand: string
   /** X input executable. */
   xdotoolCommand: string
+  /** X11 client geometry executable. */
+  xwininfoCommand: string
+  /** X11 window properties executable. */
+  xpropCommand: string
   /** Wayland compositor executable. */
   compositorCommand: string
   /** VNC server executable for the Wayland output. */

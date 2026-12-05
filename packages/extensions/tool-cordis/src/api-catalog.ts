@@ -6252,14 +6252,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'render(request: RenderRequest, scope: RenderScope): Promise<RenderResult>',
-        description: 'Render one request inside the caller\'s environment. Writes the source into the workspace, runs the configured steps through the environment\'s process seam, reads the output, and stores it as an attachment. SVG outputs are sanitized in the attachment.',
+        description: 'Render one request inside the caller\'s environment. Writes the source into the workspace, runs the configured steps through the environment\'s process seam, reads the output, and stores it as an attachment. SVG outputs are sanitized in the attachment. Write paths with dangling symbolic links are rejected before use.',
         parameters: [{ name: 'request', description: 'kind, source, and optional options.' }, { name: 'scope', description: 'calling agent and cancellation.' }],
         returns: 'the workspace paths and attachments of every output.',
         throws: ['RenderError with a `RENDER_*` code; `RENDER_SYNTAX_ERROR` carries the line and column the renderer reported.'],
       },
       {
         signature: 'look(request: LookRequest, scope: LookScope): Promise<LookResult>',
-        description: 'Produce the image of one target for the model: a workspace file, a PDF page, a render result, a URL, or a window. Files, PDF pages, and render results are read through the caller\'s environment world; a URL goes through the Agent\'s environment browser and a window through the desktop of the mounted computer-use provider. The image is cropped and scaled to the configured bounds and stored as an attachment.',
+        description: 'Produce the image of one target for the model: a workspace file, a PDF page, a render result, a URL, or a window. Files, PDF pages, and render results are read through the caller\'s environment world; a URL goes through the Agent\'s environment browser and a window through the desktop of the mounted computer-use provider. The PDF source limit is checked after acquiring the render directory. The image is cropped and scaled to the configured bounds and stored as an attachment.',
         parameters: [{ name: 'request', description: 'target, optional size, and optional crop.' }, { name: 'scope', description: 'calling agent, calling tool execution, and cancellation.' }],
         returns: 'the stored image with the full-size dimensions.',
         throws: ['RenderError `LOOK_*` for an invalid target, size, or crop, an unmounted service, or a failed capture; `RENDER_*` for a failed render step.'],
@@ -19693,7 +19693,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RenderWorld',
-    declaration: 'export interface RenderWorld {\n    readonly fs: FileSystem;\n    readonly subprocess: SubprocessRuntime;\n    readonly workspace?: string | undefined;\n}',
+    declaration: 'export interface RenderWorld {\n    readonly fs: FileSystem;\n    readonly subprocess: SubprocessRuntime;\n    readonly workspace?: string | undefined;\n    readonly environmentId?: EnvironmentBinding[\'data\'][\'environmentId\'] | undefined;\n}',
   },
   {
     name: 'RenderWorldProvider',

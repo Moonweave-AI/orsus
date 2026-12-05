@@ -5578,7 +5578,6 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       '/** Data the database page passes to the renderer of the selected saved view. */\nexport interface SpaceViewOwnerProps {\n  /** Selected saved view; `kind` names the renderer and `config` is its typed configuration, null for flat-field views. */\n  readonly view: ViewRecord & { readonly id: string }\n  /**\n   * Property definitions of the view\'s database. A configuration may name a property that was removed after the view\n   * was saved; a renderer ignores references that match no definition.\n   */\n  readonly properties: DatabaseRecord[\'properties\']\n  /**\n   * Active rows of the database and their active descendants in tree order (a row\'s `parentId` names its parent row),\n   * before the view applies its own filter and grouping.\n   */\n  readonly rows: readonly SpaceViewRow[]\n  /** Stored cell values of `rows` only. */\n  readonly values: SpaceSnapshot[\'propertyValues\']\n  /** Open a row page. */\n  readonly onOpen: (pageId: string) => void\n  /** Current Space actor and view actions for the saved activity timeline. */\n  readonly activity?: SpaceActivityContext | undefined\n}',
     ],
     ownerPropsReferences: [
-      'DatabaseRecord',
       'SpaceActivityContext',
       'SpaceSnapshot',
       'SpaceViewRow',
@@ -5623,7 +5622,6 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       '/** Data the database page passes to the renderer of the selected saved view. */\nexport interface SpaceViewOwnerProps {\n  /** Selected saved view; `kind` names the renderer and `config` is its typed configuration, null for flat-field views. */\n  readonly view: ViewRecord & { readonly id: string }\n  /**\n   * Property definitions of the view\'s database. A configuration may name a property that was removed after the view\n   * was saved; a renderer ignores references that match no definition.\n   */\n  readonly properties: DatabaseRecord[\'properties\']\n  /**\n   * Active rows of the database and their active descendants in tree order (a row\'s `parentId` names its parent row),\n   * before the view applies its own filter and grouping.\n   */\n  readonly rows: readonly SpaceViewRow[]\n  /** Stored cell values of `rows` only. */\n  readonly values: SpaceSnapshot[\'propertyValues\']\n  /** Open a row page. */\n  readonly onOpen: (pageId: string) => void\n  /** Current Space actor and view actions for the saved activity timeline. */\n  readonly activity?: SpaceActivityContext | undefined\n}',
     ],
     ownerPropsReferences: [
-      'DatabaseRecord',
       'SpaceActivityContext',
       'SpaceSnapshot',
       'SpaceViewRow',
