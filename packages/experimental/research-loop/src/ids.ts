@@ -167,3 +167,41 @@ export const CAMPAIGN_TRANSITION_OPERATORS = [
 
 /** One transition operator name accepted by `campaign` (`action: 'transition'`). */
 export type CampaignTransitionOperator = (typeof CAMPAIGN_TRANSITION_OPERATORS)[number]
+
+/** Supported conference and journal venue template identifiers bundled as Agent Skills. */
+export const MANUSCRIPT_VENUE_IDS = [
+  'neurips',
+  'icml',
+  'iclr',
+  'acl',
+  'cvpr',
+  'ieee',
+  'acm',
+] as const
+
+/** One bundled manuscript venue identifier. */
+export type ManuscriptVenueId = (typeof MANUSCRIPT_VENUE_IDS)[number]
+
+/** Four independent reviewer subagent roles executed during each manuscript polish round. */
+export const MANUSCRIPT_REVIEWER_ROLES = [
+  'novelty-positioning',
+  'methodology-statistics',
+  'proofs-equations',
+  'prose-clarity',
+] as const
+
+/** One manuscript reviewer subagent role. */
+export type ManuscriptReviewerRole = (typeof MANUSCRIPT_REVIEWER_ROLES)[number]
+
+/** Structured visual defect categories detected during `render('pdf-page')` + `look` inspection. */
+export const VISUAL_DEFECT_KINDS = [
+  'clipped-figure',
+  'overlapping-labels',
+  'page-overflow',
+  'blank-page',
+  'unreadable-label',
+  'layout-defect',
+] as const
+
+/** One structured visual defect category on a rendered manuscript page. */
+export type VisualDefectKind = (typeof VISUAL_DEFECT_KINDS)[number]

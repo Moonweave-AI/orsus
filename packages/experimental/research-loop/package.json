@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-research-loop",
-  "description": "Research loop state graph and transition operators: durable campaign storage domain, Space mirroring, framing pivots with path exclusion, manuscript-driven ablations, targeted literature probes, claim retraction with stale cascade, best-first experiment selection, human checkpoints, point-in-time cutoff enforcement, and the campaign model tool",
+  "description": "Research loop state graph, transition operators, and manuscript polish pipeline: durable campaign storage domain, Space mirroring, framing pivots, ablations, literature probes, retraction cascade, experiment selection, checkpoints, point-in-time cutoffs, claim-backed LaTeX macro/table generation, bundled venue style skills, multi-stage verification, visual page checks, and four-reviewer polish loop",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -22,6 +22,7 @@
   },
   "files": [
     "lib/index.js",
+    "skills",
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
@@ -39,13 +40,19 @@
     "@moonweaveai/dsh-experimental-deep-research": "workspace:*",
     "@moonweaveai/dsh-experimental-evidence": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/dsh-experimental-render": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-scholar": "workspace:*",
+    "@moonweaveai/dsh-experimental-verify": "workspace:*",
     "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/dsh-fs": "workspace:*",
     "@moonweaveai/dsh-jobs": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-skill": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-subagent": "workspace:*",
+    "@moonweaveai/dsh-subprocess": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*"
   },
   "devDependencies": {
@@ -53,17 +60,24 @@
     "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-agent-loop": "workspace:*",
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-attachment": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-experimental-deep-research": "workspace:*",
     "@moonweaveai/dsh-experimental-evidence": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/dsh-experimental-render": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-scholar": "workspace:*",
+    "@moonweaveai/dsh-experimental-verify": "workspace:*",
     "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/dsh-fs": "workspace:*",
     "@moonweaveai/dsh-jobs": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-skill": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-subagent": "workspace:*",
+    "@moonweaveai/dsh-subprocess": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"

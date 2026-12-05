@@ -14,6 +14,21 @@ import type { SessionId } from '@moonweaveai/dsh-session'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { ResearchLoopSettings } from './config.ts'
 import type {
+  GenerateManuscriptMacrosInput,
+  GenerateManuscriptMacrosResult,
+  ManuscriptFilePort,
+} from './manuscript/macros.ts'
+import type {
+  ManuscriptCompilerPort,
+  ManuscriptPageVisualJudgePort,
+  ManuscriptReviserPort,
+  ManuscriptVisualInspectorPort,
+  RunManuscriptPolishLoopInput,
+  RunManuscriptPolishLoopResult,
+} from './manuscript/pipeline.ts'
+import type { ManuscriptReviewerPort } from './manuscript/reviewers.ts'
+import type { VenueTemplateSpec } from './manuscript/venues.ts'
+import type {
   BranchEnvMode,
   CampaignEdgeId,
   CampaignEdgeKind,
@@ -26,6 +41,7 @@ import type {
   CheckpointId,
   CheckpointStatus,
   ExperimentRole,
+  ManuscriptVenueId,
   PathFingerprint,
 } from './ids.ts'
 
@@ -757,12 +773,26 @@ export interface ResearchLoopPorts {
   readonly checkpointInbox?: CheckpointInboxPort | undefined
   /** Optional release packager port for `campaign` `package` action. */
   readonly releasePackager?: ReleasePackagerPort | undefined
+  /** Optional environment file port for reading/writing manuscript `.tex` files; defaults to `ctx.fs`. */
+  readonly manuscriptFiles?: ManuscriptFilePort | undefined
+  /** Optional LaTeX compiler port; defaults to running `settings.latexCompiler` through `ctx.subprocess`. */
+  readonly manuscriptCompiler?: ManuscriptCompilerPort | undefined
+  /** Optional page-by-page visual defect judge invoked after `ctx.render.render('pdf-page')` + `ctx.render.look()`. */
+  readonly manuscriptPageVisualJudge?: ManuscriptPageVisualJudgePort | undefined
+  /** Optional full visual inspection port overriding the default `ctx.render` + judge loop. */
+  readonly manuscriptVisualInspector?: ManuscriptVisualInspectorPort | undefined
+  /** Optional manuscript reviewer port running the four reviewer subagents; defaults to `ctx.subagents`. */
+  readonly manuscriptReviewer?: ManuscriptReviewerPort | undefined
+  /** Optional reviser port invoked between polish rounds when thresholds have not yet passed. */
+  readonly manuscriptReviser?: ManuscriptReviserPort | undefined
 }
 
 /** The `ctx.researchLoop` service interface. */
 export interface ResearchLoopService {
   /** Resolved deployment settings. */
   readonly settings: ResearchLoopSettings
+  /** Typed registry of the seven bundled publication venue templates (`neurips`, `icml`, `iclr`, `acl`, `cvpr`, `ieee`, `acm`). */
+  readonly venueTemplates: Readonly<Record<ManuscriptVenueId, VenueTemplateSpec>>
 
   /**
    * Create a new campaign with its initial `frame` node and mirror it to Space when mounted.
@@ -998,6 +1028,25 @@ export interface ResearchLoopService {
    * @returns the release-package node, claim lists, cutoff disclosure, and manifest.
    */
   packageCampaign(input: PackageCampaignInput): Promise<PackageCampaignResult>
+
+  /**
+   * Emit deterministic `generated/*.tex` LaTeX macro definitions (`\newcommand{\claim...}{...}`) and table fragments
+   * directly from verified `ctx.evidence` claims, tagging each macro with its `ClaimId` and `RunId` and refusing
+   * unverified, contradicted, missing, or retracted claims.
+   * @param input - macro bindings, optional table specs, output directory, and optional file write settings.
+   * @returns generated `.tex` files, verified entries, `claimsMap` for `latex-claim-consistency`, and written paths.
+   */
+  generateManuscriptMacros(input: GenerateManuscriptMacrosInput): Promise<GenerateManuscriptMacrosResult>
+
+  /**
+   * Execute the multi-stage manuscript build, verification (`latex-compile-log`, `latex-claim-consistency`),
+   * page-by-page visual inspection (`render('pdf-page')` + `look`), and four-reviewer polish loop, recording
+   * every finding as durable `review` nodes in the campaign graph and stopping once thresholds pass or
+   * `polishMaxRounds` is reached.
+   * @param input - campaign, manuscript entrypoint and sources, generated macros, claims map, venue, and execution context.
+   * @returns per-round reports, created `review` node ids, and final pass/stop verdict.
+   */
+  runManuscriptPolishLoop(input: RunManuscriptPolishLoopInput): Promise<RunManuscriptPolishLoopResult>
 }
 
 declare module '@moonweaveai/cordis' {

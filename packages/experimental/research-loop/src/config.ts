@@ -1,11 +1,33 @@
 /**
  * Validated loader configuration schema and explicit settings resolution for `@moonweaveai/dsh-experimental-research-loop`.
- * Every deployment-varying limit, timeout, prefix list, and inbox parameter is configured here rather than hardcoded.
+ * Every deployment-varying limit, timeout, prefix list, inbox parameter, compiler command, and reviewer route is configured
+ * here rather than hardcoded.
  * @module @moonweaveai/dsh-experimental-research-loop/config
  */
 
 import z from '@moonweaveai/schemastery'
 import { ResearchLoopError } from './errors.ts'
+import { MANUSCRIPT_REVIEWER_ROLES, type ManuscriptReviewerRole } from './ids.ts'
+
+/** Provider and model identifier assigned to one manuscript reviewer subagent. */
+export interface ReviewerModelRoute {
+  /** Registered LLM provider route name (for example `anthropic` or `openai`). */
+  readonly provider: string
+  /** Provider-owned model identifier. */
+  readonly model: string
+}
+
+/** Per-role model routing overrides for the four manuscript reviewer subagents; omitted roles use the default route. */
+export interface ReviewerRoutesConfig {
+  /** Model route for the `novelty-positioning` reviewer subagent. */
+  'novelty-positioning'?: ReviewerModelRoute | undefined
+  /** Model route for the `methodology-statistics` reviewer subagent. */
+  'methodology-statistics'?: ReviewerModelRoute | undefined
+  /** Model route for the `proofs-equations` reviewer subagent. */
+  'proofs-equations'?: ReviewerModelRoute | undefined
+  /** Model route for the `prose-clarity` reviewer subagent. */
+  'prose-clarity'?: ReviewerModelRoute | undefined
+}
 
 /** Deployment configuration of `@moonweaveai/dsh-experimental-research-loop`. */
 export interface Config {
@@ -37,6 +59,24 @@ export interface Config {
   scholarToolPrefixes: string[]
   /** Exact tool names treated as memory recall tools under `frame.asOf`. */
   memoryToolNames: string[]
+  /** LaTeX compiler argv prefix executed inside the environment (`latexmk` or `tectonic`). */
+  latexCompiler: string[]
+  /** Cooperative timeout budget for one LaTeX compilation step, in milliseconds. */
+  latexCompileTimeoutMs: number
+  /** Maximum manuscript polish rounds executed before stopping when thresholds do not pass. */
+  polishMaxRounds: number
+  /** Minimum score in `[0, 1]` required from each of the four manuscript reviewer subagents to pass. */
+  minReviewScore: number
+  /** Maximum overfull box size in points allowed by `latex-compile-log` during manuscript builds. */
+  overfullBoundPt: number
+  /** Workspace-relative directory where claim-backed LaTeX macros and table fragments are emitted. */
+  manuscriptGeneratedDir: string
+  /** Registered subagent provider used to invoke manuscript reviewer subagents. */
+  reviewerSubagentProvider: string
+  /** Cooperative timeout budget for one manuscript reviewer subagent call, in milliseconds. */
+  reviewerTimeoutMs: number
+  /** Optional per-role model routes (`provider` + `model`) for the four manuscript reviewer subagents. */
+  reviewerRoutes: ReviewerRoutesConfig
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
@@ -58,6 +98,15 @@ export interface ResearchLoopSettings {
   readonly marketDataToolPrefixes: readonly string[]
   readonly scholarToolPrefixes: readonly string[]
   readonly memoryToolNames: readonly string[]
+  readonly latexCompiler: readonly [string, ...string[]]
+  readonly latexCompileTimeoutMs: number
+  readonly polishMaxRounds: number
+  readonly minReviewScore: number
+  readonly overfullBoundPt: number
+  readonly manuscriptGeneratedDir: string
+  readonly reviewerSubagentProvider: string
+  readonly reviewerTimeoutMs: number
+  readonly reviewerRoutes: Readonly<Partial<Record<ManuscriptReviewerRole, ReviewerModelRoute>>>
 }
 
 /** Every configuration key accepted by {@link Config}. */
@@ -76,7 +125,31 @@ export const KNOWN_CONFIG_KEYS: readonly string[] = [
   'marketDataToolPrefixes',
   'scholarToolPrefixes',
   'memoryToolNames',
+  'latexCompiler',
+  'latexCompileTimeoutMs',
+  'polishMaxRounds',
+  'minReviewScore',
+  'overfullBoundPt',
+  'manuscriptGeneratedDir',
+  'reviewerSubagentProvider',
+  'reviewerTimeoutMs',
+  'reviewerRoutes',
 ]
+
+const optionalReviewerRoute: z<ReviewerModelRoute | undefined> = z.union([
+  z.object({
+    provider: z.string().min(1),
+    model: z.string().min(1),
+  }),
+  z.const(undefined),
+])
+
+const reviewerRoutesSchema: z<ReviewerRoutesConfig> = z.object({
+  'novelty-positioning': optionalReviewerRoute,
+  'methodology-statistics': optionalReviewerRoute,
+  'proofs-equations': optionalReviewerRoute,
+  'prose-clarity': optionalReviewerRoute,
+}).default({})
 
 /** Validated loader configuration schema. */
 export const Config: z<ConfigInput, Config> = z.object({
@@ -116,6 +189,20 @@ export const Config: z<ConfigInput, Config> = z.object({
   memoryToolNames: z.array(z.string().min(1)).default([
     'memory_recall',
   ]),
+  latexCompiler: z.array(z.string().min(1)).min(1).default([
+    'latexmk',
+    '-pdf',
+    '-interaction=nonstopmode',
+    '-halt-on-error',
+  ]),
+  latexCompileTimeoutMs: z.number().step(1).min(1).default(120_000),
+  polishMaxRounds: z.number().step(1).min(1).default(4),
+  minReviewScore: z.number().min(0).max(1).default(0.8),
+  overfullBoundPt: z.number().min(0).default(5),
+  manuscriptGeneratedDir: z.string().min(1).default('generated'),
+  reviewerSubagentProvider: z.string().min(1).default('spawn'),
+  reviewerTimeoutMs: z.number().step(1).min(1).default(120_000),
+  reviewerRoutes: reviewerRoutesSchema,
 })
 
 function configInvalid(message: string): ResearchLoopError {
@@ -142,6 +229,61 @@ function normalizeUniqueStrings(field: string, values: readonly string[], lowerc
   return result
 }
 
+function normalizeCompilerCommand(values: readonly string[]): readonly [string, ...string[]] {
+  const cleaned = values.map(entry => entry.trim())
+  const [executable, ...rest] = cleaned
+  if (executable === undefined || executable.length === 0) {
+    throw configInvalid('latexCompiler must contain at least one non-empty executable token')
+  }
+  if (rest.some(token => token.length === 0)) {
+    throw configInvalid('latexCompiler entries must be non-empty')
+  }
+  return [executable, ...rest]
+}
+
+function normalizeRelativeDir(field: string, raw: string): string {
+  const trimmed = raw.trim()
+  const segments = trimmed.split('/')
+  if (
+    trimmed.length === 0
+    || trimmed.startsWith('/')
+    || trimmed.includes('\\')
+    || trimmed.includes('\0')
+    || segments.some(segment => segment === '' || segment === '.' || segment === '..')
+  ) {
+    throw configInvalid(`${field} must be a clean workspace-relative directory path`)
+  }
+  return trimmed
+}
+
+function normalizeReviewerRoutes(
+  routes: ReviewerRoutesConfig,
+): Readonly<Partial<Record<ManuscriptReviewerRole, ReviewerModelRoute>>> {
+  const allowedRoles: ReadonlySet<string> = new Set(MANUSCRIPT_REVIEWER_ROLES)
+  for (const key of Object.keys(routes)) {
+    if (!allowedRoles.has(key)) {
+      throw configInvalid(`unknown reviewerRoutes role "${key}"`)
+    }
+  }
+  const resolved: Partial<Record<ManuscriptReviewerRole, ReviewerModelRoute>> = {}
+  for (const role of MANUSCRIPT_REVIEWER_ROLES) {
+    const route = routes[role]
+    if (route === undefined) continue
+    for (const field of Object.keys(route)) {
+      if (field !== 'provider' && field !== 'model') {
+        throw configInvalid(`unknown reviewerRoutes.${role} key "${field}"`)
+      }
+    }
+    const provider = route.provider.trim()
+    const model = route.model.trim()
+    if (provider.length === 0 || model.length === 0) {
+      throw configInvalid(`reviewerRoutes.${role} requires non-empty provider and model`)
+    }
+    resolved[role] = { provider, model }
+  }
+  return resolved
+}
+
 /**
  * Validate plugin configuration loudly before opening storage or registering services.
  * @param config - schemastery-populated configuration object.
@@ -161,10 +303,27 @@ export function resolveResearchLoopSettings(config: Config): ResearchLoopSetting
   assertPositiveInt('probeTimeoutMs', config.probeTimeoutMs)
   assertPositiveInt('checkpointTtlMinutes', config.checkpointTtlMinutes)
   assertPositiveInt('maxStatusNodes', config.maxStatusNodes)
+  assertPositiveInt('latexCompileTimeoutMs', config.latexCompileTimeoutMs)
+  assertPositiveInt('polishMaxRounds', config.polishMaxRounds)
+  assertPositiveInt('reviewerTimeoutMs', config.reviewerTimeoutMs)
+  if (!Number.isFinite(config.minReviewScore) || config.minReviewScore < 0 || config.minReviewScore > 1) {
+    throw configInvalid('minReviewScore must be a finite number between 0 and 1')
+  }
+  if (!Number.isFinite(config.overfullBoundPt) || config.overfullBoundPt < 0) {
+    throw configInvalid('overfullBoundPt must be a non-negative finite number')
+  }
   const checkpointInboxSection = config.checkpointInboxSection.trim()
   if (checkpointInboxSection.length === 0) {
     throw configInvalid('checkpointInboxSection must be non-empty')
   }
+  const reviewerSubagentProvider = config.reviewerSubagentProvider.trim()
+  if (reviewerSubagentProvider.length === 0) {
+    throw configInvalid('reviewerSubagentProvider must be non-empty')
+  }
+  const manuscriptGeneratedDir = normalizeRelativeDir('manuscriptGeneratedDir', config.manuscriptGeneratedDir)
+  const latexCompiler = normalizeCompilerCommand(config.latexCompiler)
+  const reviewerRoutes = normalizeReviewerRoutes(config.reviewerRoutes)
+
   const archiveUrlPrefixes = normalizeUniqueStrings('archiveUrlPrefixes', config.archiveUrlPrefixes, true)
   for (const prefix of archiveUrlPrefixes) {
     if (!prefix.startsWith('https://') && !prefix.startsWith('http://')) {
@@ -191,5 +350,14 @@ export function resolveResearchLoopSettings(config: Config): ResearchLoopSetting
     marketDataToolPrefixes,
     scholarToolPrefixes,
     memoryToolNames,
+    latexCompiler,
+    latexCompileTimeoutMs: config.latexCompileTimeoutMs,
+    polishMaxRounds: config.polishMaxRounds,
+    minReviewScore: config.minReviewScore,
+    overfullBoundPt: config.overfullBoundPt,
+    manuscriptGeneratedDir,
+    reviewerSubagentProvider,
+    reviewerTimeoutMs: config.reviewerTimeoutMs,
+    reviewerRoutes,
   }
 }

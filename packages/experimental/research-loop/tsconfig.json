@@ -36,13 +36,25 @@
       "path": "../../core/tools"
     },
     {
+      "path": "../../fs/fs"
+    },
+    {
       "path": "../../jobs/jobs"
     },
     {
       "path": "../../llm/llm"
     },
     {
+      "path": "../../skill/skill"
+    },
+    {
       "path": "../../storage/storage-domain"
+    },
+    {
+      "path": "../../subagent/subagent"
+    },
+    {
+      "path": "../../subprocess/subprocess"
     },
     {
       "path": "../autonomy"
@@ -57,10 +69,16 @@
       "path": "../human-inbox"
     },
     {
+      "path": "../render"
+    },
+    {
       "path": "../resident"
     },
     {
       "path": "../scholar"
+    },
+    {
+      "path": "../verify"
     },
     {
       "path": "../workspace-domain"

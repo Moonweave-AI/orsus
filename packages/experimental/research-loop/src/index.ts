@@ -1,8 +1,10 @@
 /**
- * Research loop state graph and transition operators (`ctx.researchLoop`): durable `campaign` storage domain,
- * optional Space mirroring, `pivot_framing`, `spawn_ablation_from_manuscript`, `targeted_literature_probe`, `retract`,
- * branch experiment suites with best-first selection, exactly-once human checkpoints, `frame.asOf` point-in-time
- * cutoff hooks (`CUTOFF_VIOLATION`), and the `campaign` model tool.
+ * Research loop state graph, transition operators, and manuscript polish pipeline (`ctx.researchLoop`):
+ * durable `campaign` storage domain, optional Space mirroring, `pivot_framing`, `spawn_ablation_from_manuscript`,
+ * `targeted_literature_probe`, `retract`, branch experiment suites with best-first selection, exactly-once human
+ * checkpoints, `frame.asOf` point-in-time cutoff hooks (`CUTOFF_VIOLATION`), the `campaign` model tool,
+ * claim-backed LaTeX macro/table generation, seven bundled venue style skills, multi-stage LaTeX verification,
+ * page-by-page `render('pdf-page')` + `look` inspection, and a four-reviewer polish loop.
  * @module @moonweaveai/dsh-experimental-research-loop
  */
 
@@ -12,16 +14,23 @@ import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import type {} from '@moonweaveai/dsh-experimental-deep-research'
 import type {} from '@moonweaveai/dsh-experimental-evidence'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
+import type {} from '@moonweaveai/dsh-experimental-render'
 import type {} from '@moonweaveai/dsh-experimental-scholar'
+import type {} from '@moonweaveai/dsh-experimental-verify'
 import type {} from '@moonweaveai/dsh-experimental-workspace-domain'
+import type {} from '@moonweaveai/dsh-fs'
 import type {} from '@moonweaveai/dsh-jobs'
+import type {} from '@moonweaveai/dsh-skill'
 import type {} from '@moonweaveai/dsh-storage-domain'
+import type {} from '@moonweaveai/dsh-subagent'
+import type {} from '@moonweaveai/dsh-subprocess'
 import type {} from '@moonweaveai/dsh-tools'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import { Config, resolveResearchLoopSettings } from './config.ts'
 import { registerCutoffHooks } from './cutoff.ts'
 import { ResearchLoopError } from './errors.ts'
 import { CheckpointId } from './ids.ts'
+import { loadAllVenueSkills } from './manuscript/venues.ts'
 import { createWorkspaceDomainMirror } from './mirror.ts'
 import { openCampaignDomain } from './schema.ts'
 import { ResearchLoopServiceImpl, type ResearchLoopServiceOptions } from './service.ts'
@@ -36,11 +45,17 @@ export {
   resolveResearchLoopSettings,
   type ConfigInput,
   type ResearchLoopSettings,
+  type ReviewerModelRoute,
+  type ReviewerRoutesConfig,
 } from './config.ts'
 export * from './schema.ts'
 export * from './cutoff.ts'
 export * from './mirror.ts'
 export * from './presentation.ts'
+export * from './manuscript/venues.ts'
+export * from './manuscript/macros.ts'
+export * from './manuscript/reviewers.ts'
+export * from './manuscript/pipeline.ts'
 export {
   CAMPAIGN_TOOL_OUTPUT_SCHEMA,
   CAMPAIGN_TOOL_PARAMETERS,
@@ -130,6 +145,7 @@ function parseCheckpointTrigger(trigger: string | undefined): CheckpointId | und
 
 async function start(ctx: Context, config: Config, options: ResearchLoopPluginOptions): Promise<void> {
   const settings = resolveResearchLoopSettings(config)
+  const venueSkills = loadAllVenueSkills()
   const domain = await openCampaignDomain(ctx.storageDomain)
   const defaultMirror = createWorkspaceDomainMirror(
     () => ctx.get('workspaceDomain'),
@@ -156,6 +172,12 @@ async function start(ctx: Context, config: Config, options: ResearchLoopPluginOp
       literatureProbe: options.ports?.literatureProbe,
       checkpointInbox: options.ports?.checkpointInbox,
       releasePackager: options.ports?.releasePackager,
+      manuscriptFiles: options.ports?.manuscriptFiles,
+      manuscriptCompiler: options.ports?.manuscriptCompiler,
+      manuscriptPageVisualJudge: options.ports?.manuscriptPageVisualJudge,
+      manuscriptVisualInspector: options.ports?.manuscriptVisualInspector,
+      manuscriptReviewer: options.ports?.manuscriptReviewer,
+      manuscriptReviser: options.ports?.manuscriptReviser,
     },
     services: {
       evidence: () => ctx.get('evidence'),
@@ -163,6 +185,11 @@ async function start(ctx: Context, config: Config, options: ResearchLoopPluginOp
       scholar: () => ctx.get('scholar'),
       humanInbox: () => ctx.get('humanInbox'),
       jobs: () => ctx.get('jobs'),
+      verifiers: () => ctx.get('verifiers'),
+      render: () => ctx.get('render'),
+      fs: () => ctx.get('fs'),
+      subprocess: () => ctx.get('subprocess'),
+      subagents: () => ctx.get('subagents'),
     },
     idMinters: options.idMinters,
   })
@@ -200,6 +227,15 @@ async function start(ctx: Context, config: Config, options: ResearchLoopPluginOp
 
   // Register the `campaign` model tool and optional `ctx.autonomy` publish classification.
   mountResearchLoopTool(ctx, service)
+
+  // Register the seven bundled venue style Agent Skills whenever `ctx.skills` is mounted.
+  void ctx.inject(['skills'], (scope) => {
+    scope.effect(function* () {
+      for (const skill of venueSkills) {
+        yield scope.skills.register(skill)
+      }
+    }, 'research-loop.venue-skills')
+  })
 
   // Bridge human-inbox decisions back to exactly-once checkpoint continuations when `ctx.humanInbox` is mounted.
   void ctx.inject(['humanInbox'], (scope) => {
