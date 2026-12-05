@@ -74,7 +74,7 @@ export interface SourceRecord {
  * One stored experiment run. Fields arrive as the run progresses; a run backs a `result` claim
  * only when {@link missingRunFields} reports none.
  */
-export interface RunRecord {
+export interface EvidenceRunRecord {
   /** Minted run id. */
   readonly id: RunId
   /** Code commit the run executed. */
@@ -100,7 +100,7 @@ export interface RunRecord {
 }
 
 /** A run with every tuple field present. */
-export type Run = RunRecord & Required<Pick<RunRecord, RunTupleField>>
+export type Run = EvidenceRunRecord & Required<Pick<EvidenceRunRecord, RunTupleField>>
 
 /** One claim-source link. */
 export interface ClaimSourceRecord {
@@ -135,7 +135,7 @@ export interface SourceInput {
 }
 
 /** Input of {@link EvidenceService.recordRun} and {@link EvidenceService.updateRun}: any tuple fields known so far. */
-export type RunInput = Omit<RunRecord, 'id'>
+export type RunInput = Omit<EvidenceRunRecord, 'id'>
 
 /** One source cited by a new claim. */
 export interface ClaimSourceInput {
@@ -252,7 +252,7 @@ export interface EvidenceService {
    * @returns the stored run with its minted id.
    * @throws EvidenceError `EVIDENCE_INPUT_INVALID` or `EVIDENCE_CLOSED`.
    */
-  recordRun(input: RunInput): Promise<RunRecord>
+  recordRun(input: RunInput): Promise<EvidenceRunRecord>
 
   /**
    * Fill tuple fields that a run does not hold yet.
@@ -261,7 +261,7 @@ export interface EvidenceService {
    * @returns the stored run.
    * @throws EvidenceError `EVIDENCE_RUN_NOT_FOUND`, `EVIDENCE_RUN_FIELD_SET`, `EVIDENCE_INPUT_INVALID`, or `EVIDENCE_CLOSED`.
    */
-  updateRun(id: RunId, input: RunInput): Promise<RunRecord>
+  updateRun(id: RunId, input: RunInput): Promise<EvidenceRunRecord>
 
   /**
    * Record a claim with its sources, or return the stored claim with the same kind and text after adding the new links.
@@ -269,18 +269,23 @@ export interface EvidenceService {
    * @param input - claim fields and cited sources.
    * @returns the stored claim.
    * @throws EvidenceError `EVIDENCE_RUN_SOURCE_REQUIRED` when a `result` claim cites no supporting run source,
-   * `EVIDENCE_RUN_TUPLE_INCOMPLETE` when each cited run lacks tuple fields, `EVIDENCE_SOURCE_NOT_FOUND`,
-   * `EVIDENCE_INPUT_INVALID`, or `EVIDENCE_CLOSED`.
+   * `EVIDENCE_RUN_TUPLE_INCOMPLETE` when any cited supporting run of a `result` claim lacks tuple fields (also
+   * when the claim is already stored), `EVIDENCE_SOURCE_NOT_FOUND`, `EVIDENCE_RUN_NOT_FOUND` when a stored
+   * run source names a missing run, `EVIDENCE_INPUT_INVALID` (including a blank `verifier`, creator id, or
+   * `session`), or `EVIDENCE_CLOSED`.
    */
   addClaim(input: ClaimInput): Promise<ClaimRecord>
 
   /**
-   * Link a source to a claim; repeating a link changes nothing.
+   * Link a source to a claim; repeating a link changes nothing. A `supports` link from an incomplete
+   * `experiment-run` source to a `result` claim is refused.
    * @param claimId - claim to extend.
    * @param sourceId - source to cite.
    * @param relation - defaults to `supports`.
    * @returns the stored link.
-   * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_SOURCE_NOT_FOUND`, or `EVIDENCE_CLOSED`.
+   * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_SOURCE_NOT_FOUND`, `EVIDENCE_RUN_TUPLE_INCOMPLETE`
+   * for an incomplete supporting run of a `result` claim, `EVIDENCE_RUN_NOT_FOUND` when the run row is missing,
+   * or `EVIDENCE_CLOSED`.
    */
   linkSource(claimId: ClaimId, sourceId: SourceId, relation?: LinkRelation): Promise<ClaimSourceRecord>
 
@@ -290,7 +295,8 @@ export interface EvidenceService {
    * @param status - new status.
    * @param update - verifier and confidence recorded with the change.
    * @returns the stored claim.
-   * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_INPUT_INVALID`, or `EVIDENCE_CLOSED`.
+   * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_INPUT_INVALID` (including a blank `verifier`),
+   * or `EVIDENCE_CLOSED`.
    */
   setStatus(claimId: ClaimId, status: ClaimStatus, update?: StatusUpdate): Promise<ClaimRecord>
 
@@ -313,7 +319,7 @@ export interface EvidenceService {
    * @param id - run id.
    * @returns the run, or `undefined` when absent.
    */
-  getRun(id: RunId): RunRecord | undefined
+  getRun(id: RunId): EvidenceRunRecord | undefined
 
   /**
    * List claims in creation order.
@@ -333,7 +339,8 @@ export interface EvidenceService {
    * Export claims, sources, and runs as PROV-O JSON-LD.
    * @param scope - optional claim subset.
    * @returns a JSON-LD document that carries its own context.
-   * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND` when a scoped claim is absent.
+   * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND` when a scoped claim is absent, `EVIDENCE_SOURCE_NOT_FOUND`
+   * or `EVIDENCE_RUN_NOT_FOUND` when a stored link or run source names a missing row, or `EVIDENCE_CLOSED`.
    */
   exportProvJsonLd(scope?: ExportScope): ProvJsonLdDocument
 
@@ -341,7 +348,8 @@ export interface EvidenceService {
    * Export claims, sources, and runs as an RO-Crate 1.2 metadata document.
    * @param options - crate name, description, license, and optional claim subset.
    * @returns the `ro-crate-metadata.json` content, dated by the service clock.
-   * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND` or `EVIDENCE_INPUT_INVALID`.
+   * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_INPUT_INVALID`, `EVIDENCE_SOURCE_NOT_FOUND`
+   * or `EVIDENCE_RUN_NOT_FOUND` when a stored row is missing, or `EVIDENCE_CLOSED`.
    */
   exportRoCrate(options: RoCrateOptions): RoCrateDocument
 
@@ -349,7 +357,8 @@ export interface EvidenceService {
    * Export bibliographic sources (`doi`, `arxiv`, `url`, `dataset`) as BibTeX.
    * @param scope - optional claim subset.
    * @returns BibTeX text, one entry per source, in source id order.
-   * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND` when a scoped claim is absent.
+   * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND` when a scoped claim is absent, `EVIDENCE_SOURCE_NOT_FOUND`
+   * when a stored link names a missing source, or `EVIDENCE_CLOSED`.
    */
   exportBibTeX(scope?: ExportScope): string
 
@@ -357,7 +366,8 @@ export interface EvidenceService {
    * Export bibliographic sources as CSL JSON items.
    * @param scope - optional claim subset.
    * @returns CSL JSON items, one per source, in source id order.
-   * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND` when a scoped claim is absent.
+   * @throws EvidenceError `EVIDENCE_CLAIM_NOT_FOUND` when a scoped claim is absent, `EVIDENCE_SOURCE_NOT_FOUND`
+   * when a stored link names a missing source, or `EVIDENCE_CLOSED`.
    */
   exportCslJson(scope?: ExportScope): readonly CslItem[]
 }

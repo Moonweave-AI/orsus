@@ -1,6 +1,6 @@
 /**
  * PROV-O JSON-LD, RO-Crate 1.2, BibTeX, and CSL JSON exports against golden fixtures, a JSON-LD processor,
- * the RO-Crate 1.2 document rules, and a BibTeX parser.
+ * the RO-Crate 1.2 document rules, the pinned published 1.2 context, and a BibTeX parser.
  */
 
 import { readFileSync } from 'node:fs'
@@ -58,17 +58,17 @@ async function seeded(): Promise<{ readonly booted: BootedEvidence; readonly ids
   return { booted, ids: await seedLedger(booted) }
 }
 
-/** The stand-in RO-Crate context as the document type jsonld.js loads. */
-function standInContext(): JsonLdObj {
-  const parsed: unknown = jsonFixture('ro-crate-stand-in-context.json')
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('stand-in context fixture is not an object')
+/** The published RO-Crate 1.2 context, pinned in `fixtures/ro-crate-1.2-context.json` (source and fetch date in its `.source.json`). */
+function publishedContext(): JsonLdObj {
+  const parsed: unknown = jsonFixture('ro-crate-1.2-context.json')
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('RO-Crate context fixture is not an object')
   return { ...parsed }
 }
 
-/** Document loader serving only the stand-in RO-Crate context; any other URL fails instead of reaching the network. */
+/** Document loader serving only the pinned RO-Crate 1.2 context; any other URL fails instead of reaching the network. */
 function crateDocumentLoader(url: string): Promise<RemoteDocument> {
   if (url !== RO_CRATE_CONTEXT) return Promise.reject(new Error(`unexpected remote document ${url}`))
-  return Promise.resolve({ document: standInContext(), documentUrl: url })
+  return Promise.resolve({ document: publishedContext(), documentUrl: url })
 }
 
 describe('PROV-O JSON-LD', () => {
@@ -171,7 +171,7 @@ describe('RO-Crate 1.2', () => {
     expect(checkRoCrate12(evidence.exportRoCrate({ ...CRATE_OPTIONS, claimIds: [] }))).toEqual([])
   })
 
-  it('expands in safe mode over a context that defines every term the export uses', async () => {
+  it('expands in safe mode over the published 1.2 context without dropping a term', async () => {
     const { booted: { evidence } } = await seeded()
     const document = evidence.exportRoCrate(CRATE_OPTIONS)
     const expanded = await jsonld.expand(asJsonLd(document), { ...SAFE, base: 'https://crate.example/', documentLoader: crateDocumentLoader })

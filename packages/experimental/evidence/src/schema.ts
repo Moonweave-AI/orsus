@@ -19,7 +19,7 @@ import {
   SourceId,
   isContentHash,
 } from './ids.ts'
-import type { ClaimRecord, ClaimSourceRecord, EvidenceActor, RunRecord, SourceRecord } from './types.ts'
+import type { ClaimRecord, ClaimSourceRecord, EvidenceActor, EvidenceRunRecord, SourceRecord } from './types.ts'
 
 /** Key of one row in `claim_sources`: `<claim id>|<source id>|<relation>`. */
 export type ClaimSourceKey = Branded<'ClaimSourceKey'>
@@ -78,7 +78,7 @@ export const claimSourceRecordSchema: z.ZodType<ClaimSourceRecord> = z.object({
 })
 
 /** Durable schema for one row in `runs`. */
-export const runRecordSchema: z.ZodType<RunRecord> = z.object({
+export const runRecordSchema: z.ZodType<EvidenceRunRecord> = z.object({
   id: nonEmptyString.transform(value => RunId(value)),
   commit: nonEmptyString.optional(),
   patchHash: contentHashSchema.optional(),
@@ -100,7 +100,7 @@ export const evidenceDomainSpec = defineDomain({
     claims: domainTable<ClaimId, ClaimRecord>(claimRecordSchema),
     sources: domainTable<SourceId, SourceRecord>(sourceRecordSchema),
     claim_sources: domainTable<ClaimSourceKey, ClaimSourceRecord>(claimSourceRecordSchema),
-    runs: domainTable<RunId, RunRecord>(runRecordSchema),
+    runs: domainTable<RunId, EvidenceRunRecord>(runRecordSchema),
   },
 })
 

@@ -3,7 +3,7 @@
  * @module @moonweaveai/dsh-experimental-evidence/snapshot
  */
 
-import type { ClaimSourceRecord, ClaimRecord, EvidenceActor, RunRecord, SourceRecord } from './types.ts'
+import type { ClaimSourceRecord, ClaimRecord, EvidenceActor, EvidenceRunRecord, SourceRecord } from './types.ts'
 
 /** Claims, links, sources, and runs of one export, each sorted by id. */
 export interface LedgerSnapshot {
@@ -14,7 +14,7 @@ export interface LedgerSnapshot {
   /** Sources those links cite. */
   readonly sources: readonly SourceRecord[]
   /** Runs named by `experiment-run` sources. */
-  readonly runs: readonly RunRecord[]
+  readonly runs: readonly EvidenceRunRecord[]
 }
 
 /** Namespace of the evidence vocabulary and node identifiers. */

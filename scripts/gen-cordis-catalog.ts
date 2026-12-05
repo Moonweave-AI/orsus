@@ -485,6 +485,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   SourceRecord: 'evidence.md#records-and-storage-domain',
   StatusUpdate: 'evidence.md#records-and-storage-domain',
   CslItem: 'evidence.md#exports',
+  EvidenceRunRecord: 'evidence.md#records-and-storage-domain',
   ExportScope: 'evidence.md#exports',
   ProvJsonLdDocument: 'evidence.md#exports',
   RoCrateDocument: 'evidence.md#exports',

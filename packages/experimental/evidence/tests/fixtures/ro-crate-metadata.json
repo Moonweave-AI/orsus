@@ -45,12 +45,12 @@
     },
     {
       "@id": "#agent-resident-researcher-1",
-      "@type": "SoftwareApplication",
+      "@type": "Thing",
       "name": "resident:researcher-1"
     },
     {
       "@id": "#agent-session-session-evidence-1",
-      "@type": "SoftwareApplication",
+      "@type": "Thing",
       "name": "session:session-evidence-1"
     },
     {

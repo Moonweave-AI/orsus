@@ -14,7 +14,7 @@ import type { ClaimId, RunId, RunTupleField, SourceId } from './ids.ts'
  * - `EVIDENCE_SOURCE_NOT_FOUND`: the source id names no stored source.
  * - `EVIDENCE_RUN_NOT_FOUND`: the run id names no stored run.
  * - `EVIDENCE_RUN_SOURCE_REQUIRED`: a `result` claim cites no supporting `experiment-run` source.
- * - `EVIDENCE_RUN_TUPLE_INCOMPLETE`: the cited run lacks required tuple fields; `missingFields` lists them.
+ * - `EVIDENCE_RUN_TUPLE_INCOMPLETE`: a supporting run of a `result` claim lacks required tuple fields; `missingFields` lists them.
  * - `EVIDENCE_RUN_FIELD_SET`: the update would replace a run field that already holds a different value.
  * - `EVIDENCE_CLOSED`: the service was disposed.
  */
@@ -42,7 +42,10 @@ export interface EvidenceErrorOptions extends ErrorOptions {
   readonly field?: string | undefined
 }
 
-/** Structured failure raised by `ctx.evidence`. Messages carry ids and field names, never Host paths or locators. */
+/**
+ * Structured failure raised by `ctx.evidence`. Messages carry field names and codes, never ids, Host paths,
+ * or locators; the structured fields hold the ids.
+ */
 export class EvidenceError extends HarnessError {
   declare readonly code: EvidenceErrorCode
   /** Claim the failure concerns, or `undefined`. */

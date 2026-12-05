@@ -2,7 +2,9 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { MemoryStorageMedia } from '@moonweaveai/dsh-agent-loop-testkit'
+import { SessionId } from '@moonweaveai/dsh-session'
 import {
+  Config,
   ClaimId,
   ContentHash,
   RUN_TUPLE_FIELDS,
@@ -13,10 +15,12 @@ import {
   isCompleteRun,
   isContentHash,
   missingRunFields,
+  type EvidenceService,
   sourceIdOf,
   type RunInput,
   type RunTupleField,
 } from '../src/index.ts'
+import { seedLedger } from './support/ledger-fixture.ts'
 import { bootEvidence, claimInput, completeRun, rejectedWith, urlSource, SESSION, type BootedEvidence } from './support/harness.ts'
 
 let booted: BootedEvidence | undefined
@@ -115,6 +119,24 @@ describe('source locators', () => {
     ['file', ''],
     ['file', 'a\u0000b'],
     ['dataset', 'x'.repeat(3000)],
+    ['file', '/Users/alice/project/results.csv'],
+    ['file', 'C:\\Users\\alice\\results.csv'],
+    ['file', '\\\\server\\share\\results.csv'],
+    ['file', '//server/share/results.csv'],
+    ['file', '~/results.csv'],
+    ['file', 'file:///Users/alice/results.csv'],
+    ['file', '../outside/results.csv'],
+    ['file', 'notes/../../outside.csv'],
+    ['file', '.'],
+    ['file', '/workspace/../etc/passwd'],
+    ['file', '/workspacex/results.csv'],
+    ['dataset', '/var/data/bench'],
+    ['dataset', 'hf://user:token@datasets/example/set'],
+    ['dataset', 'hf://datasets/example/set?api_key=abc'],
+    ['dataset', 'hf://datasets/example/set#access_token=abc'],
+    ['url', 'https://example.org/data?API_KEY=abc'],
+    ['url', 'https://example.org/data?id=1&X-Amz-Signature=abc'],
+    ['url', 'https://example.org/callback#access_token=abc&state=1'],
   ] as const)('refuses a %s locator %j', async (kind, locator) => {
     const { evidence } = await boot()
     await rejectedWith(evidence.addSource({ kind, locator, contentHash: hashContent('c') }), 'EVIDENCE_INPUT_INVALID')
@@ -126,6 +148,43 @@ describe('source locators', () => {
     await evidence.addSource({ kind: 'session-event', locator: 'session-1#12', contentHash: hash })
     await evidence.addSource({ kind: 'file', locator: 'notes/results.csv', contentHash: hash })
     await evidence.addSource({ kind: 'dataset', locator: 'hf://datasets/example/set', contentHash: hash })
+  })
+
+  it('keeps file locators workspace-relative with forward slashes', async () => {
+    const { evidence } = await boot()
+    const hash = hashContent('c')
+    const relative = await evidence.addSource({ kind: 'file', locator: 'notes\\.\\results.csv', contentHash: hash })
+    const same = await evidence.addSource({ kind: 'file', locator: './notes//results.csv', contentHash: hash })
+    const environment = await evidence.addSource({ kind: 'file', locator: '/workspace/out//metrics.json', contentHash: hash })
+    const dataset = await evidence.addSource({ kind: 'dataset', locator: 'data/bench', contentHash: hash })
+
+    expect(relative.locator).toBe('notes/results.csv')
+    expect(same.id).toBe(relative.id)
+    expect(environment.locator).toBe('/workspace/out/metrics.json')
+    expect(dataset.locator).toBe('data/bench')
+    await evidence.addSource({ kind: 'url', locator: 'https://example.org/page?id=7&page=2#section-3', contentHash: hash })
+  })
+
+  it('names no refused locator in the error message', async () => {
+    const { evidence } = await boot()
+    const error = await rejectedWith(evidence.addSource({ kind: 'file', locator: '/Users/alice/secret.csv', contentHash: hashContent('c') }), 'EVIDENCE_INPUT_INVALID')
+    expect(error.message).not.toContain('alice')
+  })
+
+  it('applies configured locator policy', async () => {
+    booted = await bootEvidence({ config: { agentPathPrefixes: ['/mnt/lab/'], sensitiveParams: ['Session'], maxLocatorChars: 40, maxFieldChars: 6 } })
+    const { evidence } = booted
+    const hash = hashContent('c')
+    await expect(evidence.addSource({ kind: 'file', locator: '/mnt/lab/run.csv', contentHash: hash })).resolves.toMatchObject({ locator: '/mnt/lab/run.csv' })
+    await rejectedWith(evidence.addSource({ kind: 'file', locator: '/workspace/run.csv', contentHash: hash }), 'EVIDENCE_INPUT_INVALID')
+    await rejectedWith(evidence.addSource({ kind: 'url', locator: 'https://example.org/?session=1', contentHash: hash }), 'EVIDENCE_INPUT_INVALID')
+    await evidence.addSource({ kind: 'url', locator: 'https://example.org/?token=1', contentHash: hash })
+    await rejectedWith(evidence.addSource({ kind: 'url', locator: `https://example.org/${'x'.repeat(30)}`, contentHash: hash }), 'EVIDENCE_INPUT_INVALID')
+    await rejectedWith(evidence.addSource(urlSource('a', { section: 'toolong' })), 'EVIDENCE_INPUT_INVALID')
+    await rejectedWith(evidence.addSource(urlSource('a', { figure: 'toolong' })), 'EVIDENCE_INPUT_INVALID')
+    await rejectedWith(evidence.recordRun({ seed: 'toolong' }), 'EVIDENCE_INPUT_INVALID')
+    await rejectedWith(evidence.recordRun({ command: 'toolong' }), 'EVIDENCE_INPUT_INVALID')
+    await evidence.addSource(urlSource('a', { section: 'short' }))
   })
 
   it('refuses malformed located fields', async () => {
@@ -206,14 +265,57 @@ describe('result claims and the run tuple', () => {
     await expect(evidence.addClaim(draft)).resolves.toMatchObject({ kind: 'result' })
   })
 
-  it('accepts a result claim when any cited run is complete', async () => {
+  it('refuses a result claim that co-cites an incomplete run next to a complete one', async () => {
     const { evidence } = await boot()
-    const incomplete = await runSource(evidence, {})
+    const incomplete = await runSource(evidence, completeRun({ seed: undefined }))
     const complete = await runSource(evidence, completeRun())
-    await evidence.addClaim(claimInput('Second run reproduces it.', {
-      kind: 'result',
-      sources: [{ sourceId: incomplete.source.id }, { sourceId: complete.source.id }],
-    }))
+    const error = await rejectedWith(
+      evidence.addClaim(claimInput('Second run reproduces it.', {
+        kind: 'result',
+        sources: [{ sourceId: complete.source.id }, { sourceId: incomplete.source.id }],
+      })),
+      'EVIDENCE_RUN_TUPLE_INCOMPLETE',
+    )
+    expect(error.runId).toBe(incomplete.recorded.id)
+    expect(error.missingFields).toEqual(['seed'])
+    expect(evidence.listClaims()).toEqual([])
+  })
+
+  it('refuses to add an incomplete supporting run to a stored result claim', async () => {
+    const { evidence } = await boot()
+    const complete = await runSource(evidence, completeRun())
+    const incomplete = await runSource(evidence, completeRun({ metricsHash: undefined }))
+    const claim = await evidence.addClaim(claimInput('Accuracy is 90.8.', { kind: 'result', sources: [{ sourceId: complete.source.id }] }))
+
+    const again = await rejectedWith(
+      evidence.addClaim(claimInput('Accuracy is 90.8.', { kind: 'result', sources: [{ sourceId: incomplete.source.id }] })),
+      'EVIDENCE_RUN_TUPLE_INCOMPLETE',
+    )
+    const linked = await rejectedWith(evidence.linkSource(claim.id, incomplete.source.id), 'EVIDENCE_RUN_TUPLE_INCOMPLETE')
+    await rejectedWith(evidence.linkSource(claim.id, incomplete.source.id, 'supports'), 'EVIDENCE_RUN_TUPLE_INCOMPLETE')
+
+    expect(again.missingFields).toEqual(['metricsHash'])
+    expect(linked).toMatchObject({ claimId: claim.id, runId: incomplete.recorded.id, missingFields: ['metricsHash'] })
+    expect(evidence.linksOf(claim.id).map(link => link.sourceId)).toEqual([complete.source.id])
+  })
+
+  it('lets an incomplete run contradict a result claim and a completed run support it', async () => {
+    const { evidence } = await boot()
+    const complete = await runSource(evidence, completeRun())
+    const later = await runSource(evidence, completeRun({ endedAt: undefined }))
+    const claim = await evidence.addClaim(claimInput('Stable result.', { kind: 'result', sources: [{ sourceId: complete.source.id }] }))
+
+    await expect(evidence.linkSource(claim.id, later.source.id, 'contradicts')).resolves.toMatchObject({ relation: 'contradicts' })
+    await evidence.updateRun(later.recorded.id, { endedAt: 1_700_000_060_000 })
+    await expect(evidence.linkSource(claim.id, later.source.id)).resolves.toMatchObject({ relation: 'supports' })
+  })
+
+  it('lets non-run sources support a stored result claim', async () => {
+    const { evidence } = await boot()
+    const complete = await runSource(evidence, completeRun())
+    const web = await evidence.addSource(urlSource('context'))
+    const claim = await evidence.addClaim(claimInput('Context helps.', { kind: 'result', sources: [{ sourceId: complete.source.id }] }))
+    await expect(evidence.linkSource(claim.id, web.id)).resolves.toMatchObject({ relation: 'supports' })
   })
 
   it('reports the first cited run when every cited run is incomplete', async () => {
@@ -401,6 +503,46 @@ describe('configuration, persistence, and teardown', () => {
     expect(booted.evidence.getClaim(claim.id)).toEqual(claim)
     expect(booted.evidence.getSource(source.id)).toEqual(source)
     expect(booted.evidence.linksOf(claim.id)).toHaveLength(1)
+  })
+
+  it.each([
+    ['a blank claim verifier', (evidence: EvidenceService) => evidence.addClaim(claimInput('Blank verifier.', { verifier: ' ' }))],
+    ['an empty claim verifier', (evidence: EvidenceService) => evidence.addClaim(claimInput('Empty verifier.', { verifier: '' }))],
+    ['a blank creator id', (evidence: EvidenceService) => evidence.addClaim(claimInput('Blank creator.', { createdBy: { kind: 'human', id: '' } }))],
+    ['an empty session', (evidence: EvidenceService) => evidence.addClaim(claimInput('Empty session.', { session: SessionId('') }))],
+    ['an unknown creator kind', (evidence: EvidenceService) => evidence.addClaim(claimInput('Odd creator.', { createdBy: { kind: 'robot' as 'system', id: 'x' } }))],
+    ['a blank status verifier', async (evidence: EvidenceService) => evidence.setStatus((await evidence.addClaim(claimInput('Seed.'))).id, 'supported', { verifier: '' })],
+    ['an unknown status', async (evidence: EvidenceService) => evidence.setStatus((await evidence.addClaim(claimInput('Seed.'))).id, 'maybe' as 'supported')],
+  ])('refuses %s so the ledger still reopens', async (_label, write) => {
+    const media = new MemoryStorageMedia()
+    const first = await bootEvidence({ media })
+    await rejectedWith(write(first.evidence), 'EVIDENCE_INPUT_INVALID')
+    const before = first.evidence.listClaims()
+    await first.dispose()
+
+    booted = await bootEvidence({ media })
+    expect(booted.evidence.listClaims()).toEqual(before)
+  })
+
+  it('reopens a ledger holding every record shape the service accepts', async () => {
+    const media = new MemoryStorageMedia()
+    const first = await bootEvidence({ media })
+    const ids = await seedLedger(first)
+    await first.evidence.setStatus(ids.claims.result, 'supported', { verifier: 'rerun', confidence: 0.99 })
+    const claims = first.evidence.listClaims()
+    const links = claims.map(claim => first.evidence.linksOf(claim.id))
+    await first.dispose()
+
+    booted = await bootEvidence({ media })
+    expect(booted.evidence.listClaims()).toEqual(claims)
+    expect(claims.map(claim => booted?.evidence.linksOf(claim.id))).toEqual(links)
+    expect(booted.evidence.getSource(ids.sources.run)).toBeDefined()
+  })
+
+  it('rejects an invalid agent path prefix at load', async () => {
+    expect(() => Config({ agentPathPrefixes: ['/'] })).toThrow()
+    expect(() => Config({ agentPathPrefixes: ['relative'] })).toThrow()
+    await expect(bootEvidence({ config: { agentPathPrefixes: ['/work/../etc'] } })).rejects.toThrow('agentPathPrefixes')
   })
 
   it('refuses calls after disposal', async () => {

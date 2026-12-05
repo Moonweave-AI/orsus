@@ -2457,6 +2457,17 @@ export interface Config {
   maxClaimTextChars: number
   /** Longest accepted source excerpt, in UTF-16 code units. */
   maxExcerptChars: number
+  /** Longest accepted source locator, in UTF-16 code units. */
+  maxLocatorChars: number
+  /** Longest accepted section, figure, seed, or command text, in UTF-16 code units. */
+  maxFieldChars: number
+  /**
+   * Absolute POSIX path prefixes (such as `/workspace`) that `file` and `dataset` locators may start with
+   * because they name paths inside an agent environment; any other absolute path is refused as a Host path.
+   */
+  agentPathPrefixes: string[]
+  /** Case-insensitive URL query and fragment parameter names that refuse a locator because they usually carry credentials. */
+  sensitiveParams: string[]
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-evidence -->
