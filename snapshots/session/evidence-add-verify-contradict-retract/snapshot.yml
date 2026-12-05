@@ -1,0 +1,10 @@
+version: 1
+scenario: evidence-add-verify-contradict-retract
+profile: headless
+composition: evidence-add-verify-contradict-retract
+recording: authored
+header:
+  class: evidence-add-verify-contradict-retract
+  pin: true
+replay:
+  override: true
