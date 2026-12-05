@@ -32,7 +32,8 @@
     "@moonweaveai/dsh-fs": "workspace:*",
     "@moonweaveai/dsh-home-paths": "workspace:*",
     "@moonweaveai/dsh-skill": "workspace:*",
-    "@moonweaveai/cordis": "workspace:~"
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-commands": "workspace:*"
   },
   "dependencies": {
     "chokidar": "5.0.0",
@@ -43,6 +44,9 @@
     "@moonweaveai/dsh-fs": "workspace:*",
     "@moonweaveai/dsh-home-paths": "workspace:*",
     "@moonweaveai/dsh-skill": "workspace:*",
-    "@moonweaveai/cordis": "workspace:~"
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-commands": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-agent": "workspace:*"
   }
 }
