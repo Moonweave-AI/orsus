@@ -22,13 +22,13 @@
 
 ## 信任与确认
 
-声明的条目需要 `human` 行为者。推断的作息保持 `untrusted`，不会替换已确认的作息，类别或文本落入敏感主题时会被拒绝。确认会保存取代推断事实的 `verified` 副本并记录确认者主体。对 `agent` 或 `tool` 行为者以及智能体回合内的任何调用都会拒绝。副本持久化后，服务发出 `user-model/confirmed`。
+声明的条目与确认一样，需要智能体回合之外的 `human` 行为者。推断的作息保持 `untrusted`，不会替换已确认的作息，类别或文本落入敏感主题时会被拒绝。确认会保存取代推断事实的 `verified` 副本并记录确认者主体。对 `agent` 或 `tool` 行为者以及智能体回合内的任何调用都会拒绝。副本持久化后，服务发出 `user-model/confirmed`。
 
 <a id="boundary-query"></a>
 
 ## 边界查询
 
-`checkBoundaries(resident, { topic?, at? })` 返回一次打扰会越过的边界。话题边界匹配等于自身的话题或以 `/` 分隔的子话题，忽略大小写。时段边界在声明的 IANA 时区中包含窗口；开始晚于结束的窗口跨越午夜，归属于它开始的那一天。`text` 提供自由文本，话题边界在其中以整词或短语提到某个话题时也会匹配。插件还向介入服务注册一个上下文来源，对发给所有者的通知以 `boundaryCost` 报告每个被越过的边界，并从服务保持最新的每个常驻智能体边界镜像回答。无法解析的已存条目会抛出 `USER_MODEL_CORRUPT`，而不是当作不存在。
+`checkBoundaries(resident, { topic?, text?, at? })` 返回一次打扰会越过的边界。话题边界匹配等于自身的话题或以 `/` 分隔的子话题，忽略大小写。时段边界在声明的 IANA 时区中包含窗口；开始晚于结束的窗口跨越午夜，归属于它开始的那一天。`text` 提供自由文本，话题边界在其中以整词或短语提到某个话题时也会匹配。插件还向介入服务注册一个上下文来源，对发给所有者的通知以固定成本 1 报告每个被越过的边界，所以越过一个边界总会让消息留到摘要，并从服务保持最新的每个常驻智能体边界镜像回答。无法解析的已存条目会抛出 `USER_MODEL_CORRUPT`，而不是当作不存在。
 
 <a id="injected-context"></a>
 
@@ -61,8 +61,8 @@ The `ctx.userModel` service.
  * Store a preference the owner stated, replacing the earlier item with the same key.
  * @param request - resident, key, value, human actor, and the Session event.
  * @returns the stored item, `verified`.
- * @throws {UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor; `USER_MODEL_INVALID_REQUEST` for a malformed
- * key, an empty or over-long value, or an invalid date.
+ * @throws {UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor or a call inside an agent turn;
+ * `USER_MODEL_INVALID_REQUEST` for a malformed key, an empty or over-long value, or an invalid date.
  */
 setPreference(request: PreferenceRequest): Promise<PreferenceItem>
 
@@ -70,8 +70,8 @@ setPreference(request: PreferenceRequest): Promise<PreferenceItem>
  * Store a boundary the owner stated, replacing the earlier item with the same key.
  * @param request - resident, key, rule, human actor, and the Session event.
  * @returns the stored item, `verified`.
- * @throws {UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor; `USER_MODEL_INVALID_REQUEST` for a malformed
- * key, topic, window, or time zone.
+ * @throws {UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor or a call inside an agent turn;
+ * `USER_MODEL_INVALID_REQUEST` for a malformed key, topic, window, or time zone.
  */
 setBoundary(request: BoundaryRequest): Promise<BoundaryItem>
 
@@ -90,7 +90,7 @@ inferRoutine(request: RoutineRequest): Promise<RoutineItem>
  * @param request - resident, item, human actor, optional confirmation event.
  * @returns the verified item; an already verified item is returned unchanged.
  * @throws {UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor or a call inside an agent turn;
- * `USER_MODEL_NOT_FOUND` for a missing item.
+ * `USER_MODEL_NOT_FOUND` for a missing item; `USER_MODEL_INVALID_REQUEST` for an item with a scheduled end.
  */
 confirm(request: ConfirmRequest): Promise<UserModelItem>
 
@@ -112,7 +112,8 @@ retract(request: RetractRequest): Promise<void>
 list(resident: ResidentId, query?: UserModelQuery): Promise<readonly UserModelItem[]>
 
 /**
- * Test whether an interruption crosses a boundary. The intervention policy calls this through the optional `userModel` service.
+ * Test whether an interruption crosses a boundary. The intervention source the plugin registers answers the policy from
+ * a mirror of the same boundaries, not through this method.
  * @param resident - whose boundaries.
  * @param query - topic and/or instant of the interruption.
  * @returns every crossed boundary; empty when none is crossed.

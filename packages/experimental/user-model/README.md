@@ -32,18 +32,17 @@ Load the plugin after a `ctx.memory` provider. It registers `ctx.userModel`. Eve
 | `maxTextChars` | `400` | Longest preference value, routine description, and boundary reason |
 | `pageSize` | `100` | Facts read per memory page while scanning a resident |
 | `sensitiveTerms` | credentials, health, finance, identity, beliefs | Whole words or phrases that block an inferred routine, matched ignoring case |
-| `boundaryCost` | `0.5` | Cost in `[0, 1]` that each crossed boundary adds in the intervention policy |
 | `boundaryRefreshSeconds` | `60` | Seconds between rereads of every resident's boundaries for the intervention policy |
 
 | Method | Purpose |
 |---|---|
-| `setPreference(request)` | Store a preference stated by a human, `verified`; a later item with the same key replaces it |
-| `setBoundary(request)` | Store a topics or hours boundary stated by a human, `verified` |
+| `setPreference(request)` | Store a preference stated by a human outside an agent turn, `verified`; a later item with the same key and another value replaces it, and the same value again keeps the existing item |
+| `setBoundary(request)` | Store a topics or hours boundary stated by a human outside an agent turn, `verified` |
 | `inferRoutine(request)` | Store a routine inferred from `calendar` or `activity`, `untrusted`, in a fixed category |
 | `confirm(request)` | Raise an unconfirmed item to `verified` as a human-only, logged action |
 | `retract(request)` | Withdraw an item; a human any item, an agent only an unconfirmed item of its own resident |
 | `list(resident, { kind? })` | Current items ordered by kind then key, including unconfirmed routines |
-| `checkBoundaries(resident, { topic?, at? })` | Boundaries that an interruption about `topic` at `at` would cross |
+| `checkBoundaries(resident, { topic?, text?, at? })` | Boundaries that an interruption about `topic` or mentioning `text` at `at` would cross |
 | `inject(agent, { resident, stage })` | Queue the verified items as a logged message with `agent.inject()` |
 
 ### Boundary query for the intervention policy
@@ -52,17 +51,17 @@ Load the plugin after a `ctx.memory` provider. It registers `ctx.userModel`. Eve
 
 ### Intervention policy
 
-When `ctx.intervention` and `ctx.residents` exist, the plugin registers one context source with `registerContext`. For a notification to the owner it reports each crossed boundary, by the notification's agenda class and by topics named in its title and body, and by hours at the current time, each at `boundaryCost`. A notification to another member crosses none. The policy reads sources synchronously, so the source answers from a mirror of each resident's boundaries that is loaded at start, reloaded on resident changes and every `boundaryRefreshSeconds`, and refreshed after every write through the service. A resident whose mirror is not loaded makes the policy refuse its notifications instead of ignoring boundaries. The source does not answer `quietHours`, because boundary windows carry their own time zone.
+When `ctx.intervention` and `ctx.residents` exist, the plugin registers one context source with `registerContext`. For a notification to the owner it reports each crossed boundary, by the notification's agenda class and by topics named in its title and body, and by hours at the current time, each at a fixed cost of 1. The policy delivers a message only when `value * urgency * confidence` minus its costs exceeds a threshold of at least 0, and that product is at most 1, so one crossed boundary always sends the message to the digest or drops it; the cost is not configurable. A notification to another member crosses none. The policy reads sources synchronously, so the source answers from a mirror of each resident's boundaries that is loaded at start, reloaded on resident changes and every `boundaryRefreshSeconds`, and refreshed after every write through the service. A resident whose mirror is not loaded, or whose latest reread failed, makes the policy refuse its notifications instead of ignoring boundaries or answering from stale ones. The source does not answer `quietHours`, because boundary windows carry their own time zone.
 
 ### Trust and consent
 
 | Item | Written by | Trust |
 |---|---|---|
-| Preference, boundary | A `human` actor, citing the Session event where the owner stated it | `verified` |
+| Preference, boundary | A `human` actor outside any agent turn, citing the Session event where the owner stated it | `verified` |
 | Routine | Inference, citing the Session event it rests on | `untrusted` until confirmed |
-| Confirmed routine | A `human` actor outside any agent turn | `verified`, with `confirmedBy` |
+| Confirmed routine | A `human` actor outside any agent turn | `verified`, with `confirmedBy` when confirmed through `confirm`; a routine verified through a memory view has none |
 
-`confirm` stores a verified copy that supersedes the inferred fact, cites the `confirmation` Session event when one is given, and emits `user-model/confirmed`. It refuses an `agent` or `tool` actor, a blank principal, and any call made while `ctx.agents.currentInitiator()` is set, so a tool call cannot present itself as the owner. An inferred routine never replaces a confirmed routine with the same key; both stay current and memory reports the conflict.
+`setPreference`, `setBoundary`, `confirm`, and the human branch of `retract` refuse an `agent` or `tool` actor, a blank principal, and any call made while `ctx.agents.currentInitiator()` is set, so a tool call or extension cannot present itself as the owner and no stated item can be written inside an agent turn. `confirm` also refuses an item with a scheduled end (`USER_MODEL_INVALID_REQUEST`). It stores a verified copy that supersedes the inferred fact, cites the `confirmation` Session event when one is given, and emits `user-model/confirmed`. An inferred routine never replaces a confirmed routine with the same key; both stay current and memory reports the conflict.
 
 Routines have a closed category list (`sleep`, `work`, `commute`, `exercise`, `meals`, `social`, `errands`, `travel`, `leisure`, `other`). Credentials, health, finance, and other sensitive subjects have no category, and a key or description that contains a `sensitiveTerms` entry is refused with `USER_MODEL_SENSITIVE`. The owner can still state such a preference.
 
@@ -74,7 +73,7 @@ Routines have a closed category list (`sleep`, `work`, `commute`, `exercise`, `m
 | `USER_MODEL_HUMAN_ONLY` | The action needs a human outside an agent turn |
 | `USER_MODEL_SENSITIVE` | An inferred routine names a term that is never inferred |
 | `USER_MODEL_NOT_FOUND` | The item is missing, another resident's, or no longer current |
-| `USER_MODEL_CORRUPT` | A current fact in the scope does not parse; `list`, `checkBoundaries`, and `inject` refuse until it is corrected |
+| `USER_MODEL_CORRUPT` | A current fact in the scope does not parse, holds a boundary rule that cannot apply (unknown time zone, malformed `HH:MM`, empty `days`, no topics), or has a newer record version; `list`, `checkBoundaries`, and `inject` refuse until it is corrected |
 
 -----
 
@@ -84,9 +83,9 @@ Routines have a closed category list (`sleep`, `work`, `commute`, `exercise`, `m
 <details>
 <summary>Maintainer details — click to expand</summary>
 
-Each item is one memory fact. Its `entity` is `user-model/<kind>`, its `predicate` is the item key, its `entities` list names the `user-model` scope, and its statement is a JSON record validated on every read. Replacement by key therefore uses memory's own rule: a new fact closes the older one only when it is at least as trusted. The service reads a resident's facts through `listCurrent`, so a call costs one scan of the resident's current facts. An unparseable fact fails the read instead of being skipped, because a skipped boundary would allow an interruption.
+Each item is one memory fact. Its `entity` is `user-model/<kind>`, its `predicate` is the item key, its `entities` list names the `user-model` scope, and its statement is a JSON record validated on every read. Replacement by key therefore uses memory's own rule: a new fact closes the older one only when it states something else and is at least as trusted. The service itself keeps the existing item when the same statement is stored again at the same trust. The statement carries a record version `v` (absent means 1); a record of another version is `USER_MODEL_CORRUPT`, so a later field change needs a version-named successor reader. The service reads a resident's facts through `listCurrent`, so a call costs one scan of the resident's current facts. An unparseable fact fails the read instead of being skipped, because a skipped boundary would allow an interruption.
 
-The `inject` message is a `user/message` whose source is `{ kind: 'user_model', stage, items }`. The text is built only from verified items and carries owner-written values as JSON strings. The service remembers the last text per agent and queues nothing when it is unchanged.
+The `inject` message is a `user/message` whose source is `{ kind: 'user_model', stage, items }`. The text is built only from verified items and carries owner-written values as JSON strings. The service remembers the last text per agent and queues nothing when it is unchanged and the Session log holds no compaction summary or prune since; after one it queues the text again. A message discarded before delivery is not detected.
 
 | File | Role |
 |---|---|

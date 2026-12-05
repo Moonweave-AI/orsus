@@ -5,7 +5,7 @@
  */
 
 import { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { FactId, MemoryActor, MemoryFact, MemoryService, MemorySource, ResidentId, Trust } from '@moonweaveai/dsh-experimental-memory'
+import { conflictPart, type FactId, type MemoryActor, MemoryFact, MemoryService, MemorySource, ResidentId, Trust } from '@moonweaveai/dsh-experimental-memory'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { assertRule, hoursMatch, normalizeTopic, topicMatches, topicMentioned } from './boundary.ts'
 import { UserModelError } from './errors.ts'
@@ -50,6 +50,8 @@ export interface UserModelDeps {
   readonly inAgentTurn: () => boolean
   /** Called after a confirmation is durable. */
   readonly onConfirmed: (resident: ResidentId, item: UserModelItem, principal: string) => void
+  /** Called when rereading a resident's boundaries after a durable write failed; the resident's mirror is then unloaded. */
+  readonly onMirrorLost: (resident: ResidentId, error: unknown) => void
 }
 
 const KEY = /^[a-z0-9][a-z0-9._-]{0,63}$/u
@@ -84,7 +86,8 @@ function crossed(items: readonly BoundaryItem[], query: BoundaryQuery, at: Date)
 
 /** Implementation of `ctx.userModel`. */
 export class UserModelServiceImpl implements UserModelService {
-  private readonly lastInjected = new WeakMap<object, string>()
+  /** Text last queued per agent, with the count of surface replacements (compaction checkpoints) the Session had then. */
+  private readonly lastInjected = new WeakMap<object, { readonly text: string; readonly replacements: number }>()
   private readonly mirror = new Map<ResidentId, readonly BoundaryItem[]>()
   /** Latest refresh per resident; an older read that finishes late does not overwrite a newer one. */
   private readonly tickets = new Map<ResidentId, number>()
@@ -92,7 +95,7 @@ export class UserModelServiceImpl implements UserModelService {
   constructor(private readonly deps: UserModelDeps, private readonly settings: UserModelSettings) {}
 
   async setPreference(request: PreferenceRequest): Promise<PreferenceItem> {
-    this.requireHumanKind(request.statedBy)
+    this.requireHumanOutsideTurn(request.statedBy)
     this.checkKey(request.key)
     this.checkText('preference value', request.value)
     const item = await this.store(request.resident, 'preference', request.key, { scope: SCOPE, kind: 'preference', key: request.key, value: request.value }, 'verified', request.source, request.at)
@@ -100,7 +103,7 @@ export class UserModelServiceImpl implements UserModelService {
   }
 
   async setBoundary(request: BoundaryRequest): Promise<BoundaryItem> {
-    this.requireHumanKind(request.statedBy)
+    this.requireHumanOutsideTurn(request.statedBy)
     this.checkKey(request.key)
     assertRule(request.rule)
     if (request.reason !== undefined) this.checkText('boundary reason', request.reason)
@@ -126,6 +129,9 @@ export class UserModelServiceImpl implements UserModelService {
     const principal = this.requireHumanOutsideTurn(request.actor)
     const found = await this.locate(request.resident, request.item)
     if (found.item.trust === 'verified') return found.item
+    if (found.fact.invalidAt !== undefined) {
+      throw invalid(`item ${request.item} has a scheduled end, so it cannot be confirmed; let it expire or retract it`)
+    }
     const at = this.instant(request.at)
     const effectiveAt = at.getTime() < found.fact.validFrom.getTime() ? found.fact.validFrom : at
     const statement = confirmedStatement(found.fact, principal)
@@ -163,12 +169,19 @@ export class UserModelServiceImpl implements UserModelService {
    * Reread a resident's boundaries into the synchronous mirror that {@link boundariesNow} answers from.
    * @param resident - whose boundaries.
    * @returns after the mirror holds the stored boundaries.
-   * @throws {UserModelError} `USER_MODEL_CORRUPT` when a stored item does not parse; the mirror keeps its earlier content.
+   * @throws {UserModelError} `USER_MODEL_CORRUPT` when a stored item does not parse; memory errors pass through. A failed
+   * reread unloads the resident's mirror, so {@link boundariesNow} fails until a reread succeeds.
    */
   async refreshBoundaries(resident: ResidentId): Promise<void> {
     const ticket = (this.tickets.get(resident) ?? 0) + 1
     this.tickets.set(resident, ticket)
-    const items = await this.boundariesOf(resident)
+    let items: readonly BoundaryItem[]
+    try {
+      items = await this.boundariesOf(resident)
+    } catch (error: unknown) {
+      if (this.tickets.get(resident) === ticket) this.mirror.delete(resident)
+      throw error
+    }
     if (this.tickets.get(resident) === ticket) this.mirror.set(resident, items)
   }
 
@@ -177,7 +190,7 @@ export class UserModelServiceImpl implements UserModelService {
    * @param resident - whose boundaries.
    * @param query - topic, text, and instant of the interruption.
    * @returns every crossed boundary.
-   * @throws {UserModelError} `USER_MODEL_NOT_FOUND` when the resident's mirror was never loaded.
+   * @throws {UserModelError} `USER_MODEL_NOT_FOUND` when the resident's mirror is not loaded: never loaded, or unloaded by a failed reread.
    */
   boundariesNow(resident: ResidentId, query: BoundaryQuery): readonly BoundaryMatch[] {
     const items = this.mirror.get(resident)
@@ -193,17 +206,24 @@ export class UserModelServiceImpl implements UserModelService {
     const text = renderContext(verified, request.stage)
     if (text === undefined) return { injected: false, skipped: 'empty', items: [] }
     const items = verified.map(item => item.id)
-    if (this.lastInjected.get(agent) === text) return { injected: false, skipped: 'unchanged', items }
+    const replacements = agent.session.surface.replaceGeneration
+    const last = this.lastInjected.get(agent)
+    if (last?.text === text && last.replacements === replacements) return { injected: false, skipped: 'unchanged', items }
     agent.inject(createUserMessage({
       content: [{ type: 'text', text }],
       source: { kind: 'user_model', stage: request.stage, items },
     }))
-    this.lastInjected.set(agent, text)
+    this.lastInjected.set(agent, { text, replacements })
     return { injected: true, items, text }
   }
 
+  /** Refresh the mirror after a durable write; a failed reread must not report the stored write as failed. */
   private async afterWrite(resident: ResidentId): Promise<void> {
-    await this.refreshBoundaries(resident)
+    try {
+      await this.refreshBoundaries(resident)
+    } catch (error: unknown) {
+      this.deps.onMirrorLost(resident, error)
+    }
   }
 
   private async boundariesOf(resident: ResidentId): Promise<readonly BoundaryItem[]> {
@@ -226,16 +246,9 @@ export class UserModelServiceImpl implements UserModelService {
     return value
   }
 
-  private requireHumanKind(actor: UserModelActor): string {
-    if (actor.kind !== 'human' || actor.principal.trim() === '') {
-      throw new UserModelError('user model: only a human principal may state preferences and boundaries', 'USER_MODEL_HUMAN_ONLY')
-    }
-    return actor.principal
-  }
-
   private requireHumanOutsideTurn(actor: UserModelActor): string {
     if (actor.kind !== 'human' || actor.principal.trim() === '') {
-      throw new UserModelError('user model: only a human principal may confirm or retract a confirmed item', 'USER_MODEL_HUMAN_ONLY')
+      throw new UserModelError('user model: only a human principal may state, confirm, or retract items', 'USER_MODEL_HUMAN_ONLY')
     }
     if (this.deps.inAgentTurn()) {
       throw new UserModelError('user model: a call made inside an agent turn cannot act as a human', 'USER_MODEL_HUMAN_ONLY')
@@ -256,6 +269,9 @@ export class UserModelServiceImpl implements UserModelService {
   ): Promise<UserModelItem> {
     const validFrom = this.instant(at)
     const statement = encode(record)
+    const same = (await this.scan(resident)).find(({ fact }) => fact.entity === entityOf(kind) && fact.predicate === key
+      && fact.trust === trust && conflictPart(fact.statement) === conflictPart(statement))
+    if (same !== undefined) return same.item
     const entities = [SCOPE, entityOf(kind)]
     const id = await this.deps.memory.remember({
       resident, statement, entities, entity: entityOf(kind), predicate: key, validFrom, source, trust,

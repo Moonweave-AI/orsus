@@ -107,7 +107,7 @@ The tool list is part of the request prefix. Mounting the plugin changes that pr
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **The user model is not built yet.** The user-model service (S4-2) does not exist, so no boundaries reach the policy. The package consumes it through `registerContext`, whose `boundaries` method that service will call, and registers no source itself.
+- **Boundaries come only from the user model.** The package registers no boundary source itself. With `@moonweaveai/dsh-experimental-user-model` loaded, stated boundaries reach the policy through `registerContext` at cost 1, which always holds a message for the digest; without it the policy sees no boundaries.
 - **No focus or presence source ships.** Calendar focus blocks come from the mail and calendar connectors (S5-6) and presence from the client; until they register sources the policy sees no focus block and presence `unknown`, which counts as away for channel routing.
 - **No surface sends ratings yet.** `feedback` is a service method; no inbox action or client component calls it, so thresholds stay at `baseThreshold` until one does.
 - **The heartbeat does not name its agenda class.** Notifications use class `other` unless a host registers a class resolver, so per-class learning starts only then.

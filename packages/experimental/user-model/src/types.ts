@@ -48,7 +48,11 @@ export type BoundaryRule =
 interface ItemBase {
   /** The memory fact that stores the item; changes when the item is replaced or confirmed. */
   readonly id: FactId
-  /** Unique per resident and kind; a later item with the same key replaces an earlier one. */
+  /**
+   * Names the item within its resident and kind. A later item of equal or higher trust with another statement replaces
+   * an earlier one; stating the same statement again keeps the existing item. An untrusted routine and a confirmed
+   * routine can share a key.
+   */
   readonly key: string
   /** `verified` for stated or confirmed items, `untrusted` for an inferred routine until confirmed. */
   readonly trust: Trust
@@ -68,7 +72,7 @@ export interface RoutineItem extends ItemBase {
   readonly category: RoutineCategory
   readonly origin: RoutineOrigin
   readonly description: string
-  /** Principal that confirmed the routine; present exactly when it is confirmed. */
+  /** Principal that confirmed the routine through {@link UserModelService.confirm}; absent when it was verified through a memory view. */
   readonly confirmedBy?: string
 }
 
@@ -87,7 +91,7 @@ export interface PreferenceRequest {
   readonly resident: ResidentId
   readonly key: string
   readonly value: string
-  /** Must be a human; the item is stored `verified`. */
+  /** Must be a human, and the call must not run inside an agent turn; the item is stored `verified`. */
   readonly statedBy: UserModelActor
   /** The Session event in which the owner stated it. */
   readonly source: MemorySource
@@ -101,7 +105,7 @@ export interface BoundaryRequest {
   readonly key: string
   readonly rule: BoundaryRule
   readonly reason?: string
-  /** Must be a human; the item is stored `verified`. */
+  /** Must be a human, and the call must not run inside an agent turn; the item is stored `verified`. */
   readonly statedBy: UserModelActor
   readonly source: MemorySource
   readonly at?: Date
@@ -183,7 +187,7 @@ export interface InjectReceipt {
 }
 
 /** The Agent surface the user model needs. */
-export type InjectTarget = Pick<Agent, 'inject'>
+export type InjectTarget = Pick<Agent, 'inject' | 'session'>
 
 /** The `ctx.userModel` service. */
 export interface UserModelService {
@@ -191,16 +195,16 @@ export interface UserModelService {
    * Store a preference the owner stated, replacing the earlier item with the same key.
    * @param request - resident, key, value, human actor, and the Session event.
    * @returns the stored item, `verified`.
-   * @throws {UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor; `USER_MODEL_INVALID_REQUEST` for a malformed
-   * key, an empty or over-long value, or an invalid date.
+   * @throws {UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor or a call inside an agent turn;
+   * `USER_MODEL_INVALID_REQUEST` for a malformed key, an empty or over-long value, or an invalid date.
    */
   setPreference(request: PreferenceRequest): Promise<PreferenceItem>
   /**
    * Store a boundary the owner stated, replacing the earlier item with the same key.
    * @param request - resident, key, rule, human actor, and the Session event.
    * @returns the stored item, `verified`.
-   * @throws {UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor; `USER_MODEL_INVALID_REQUEST` for a malformed
-   * key, topic, window, or time zone.
+   * @throws {UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor or a call inside an agent turn;
+   * `USER_MODEL_INVALID_REQUEST` for a malformed key, topic, window, or time zone.
    */
   setBoundary(request: BoundaryRequest): Promise<BoundaryItem>
   /**
@@ -217,7 +221,7 @@ export interface UserModelService {
    * @param request - resident, item, human actor, optional confirmation event.
    * @returns the verified item; an already verified item is returned unchanged.
    * @throws {UserModelError} `USER_MODEL_HUMAN_ONLY` for a non-human actor or a call inside an agent turn;
-   * `USER_MODEL_NOT_FOUND` for a missing item.
+   * `USER_MODEL_NOT_FOUND` for a missing item; `USER_MODEL_INVALID_REQUEST` for an item with a scheduled end.
    */
   confirm(request: ConfirmRequest): Promise<UserModelItem>
   /**
@@ -236,7 +240,8 @@ export interface UserModelService {
    */
   list(resident: ResidentId, query?: UserModelQuery): Promise<readonly UserModelItem[]>
   /**
-   * Test whether an interruption crosses a boundary. The intervention policy calls this through the optional `userModel` service.
+   * Test whether an interruption crosses a boundary. The intervention source the plugin registers answers the policy from
+   * a mirror of the same boundaries, not through this method.
    * @param resident - whose boundaries.
    * @param query - topic and/or instant of the interruption.
    * @returns every crossed boundary; empty when none is crossed.

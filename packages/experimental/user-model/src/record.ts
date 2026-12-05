@@ -4,9 +4,11 @@
  */
 
 import type { MemoryFact } from '@moonweaveai/dsh-experimental-memory'
+import { assertNever } from '@moonweaveai/dsh-util-values'
 import { z } from 'zod'
+import { assertRule } from './boundary.ts'
 import { UserModelError } from './errors.ts'
-import type { UserModelItem, UserModelKind } from './types.ts'
+import type { BoundaryRule, UserModelItem, UserModelKind } from './types.ts'
 
 /** Scope name; memory entities of user model facts are `user-model/<kind>` and the fact entities list names the scope. */
 export const SCOPE = 'user-model'
@@ -17,7 +19,9 @@ const rule = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('topics'), topics: z.array(z.string()).readonly() }),
   z.object({ kind: z.literal('hours'), windows: z.array(window).readonly(), timeZone: z.string() }),
 ])
-const base = { scope: z.literal(SCOPE), key: z.string() }
+/** Stored record version; a record without `v` is version 1, and a record of another version is `USER_MODEL_CORRUPT`. */
+const RECORD_VERSION = 1
+const base = { scope: z.literal(SCOPE), key: z.string(), v: z.literal(RECORD_VERSION).optional() }
 
 const record = z.discriminatedUnion('kind', [
   z.object({ ...base, kind: z.literal('preference'), value: z.string() }),
@@ -59,7 +63,23 @@ export function inScope(fact: MemoryFact): boolean {
  * @returns JSON text.
  */
 export function encode(value: UserModelRecord): string {
-  return JSON.stringify(value)
+  return JSON.stringify({ ...value, v: RECORD_VERSION })
+}
+
+type StoredRule = Extract<UserModelRecord, { kind: 'boundary' }>['rule']
+
+function toRule(stored: StoredRule): BoundaryRule {
+  return stored.kind === 'topics'
+    ? stored
+    : { kind: 'hours', timeZone: stored.timeZone, windows: stored.windows.map(({ days, start, end }) => ({ ...days === undefined ? {} : { days }, start, end })) }
+}
+
+function assertStoredRule(fact: MemoryFact, stored: StoredRule): void {
+  try {
+    assertRule(toRule(stored))
+  } catch (error: unknown) {
+    throw new UserModelError(`user model: fact ${fact.id} holds a boundary rule that cannot apply`, 'USER_MODEL_CORRUPT', { cause: error })
+  }
 }
 
 function parse(fact: MemoryFact): UserModelRecord {
@@ -73,6 +93,7 @@ function parse(fact: MemoryFact): UserModelRecord {
   if (!result.success || fact.entity !== entityOf(result.data.kind) || fact.predicate !== result.data.key) {
     throw new UserModelError(`user model: fact ${fact.id} is not a valid user model record`, 'USER_MODEL_CORRUPT')
   }
+  if (result.data.kind === 'boundary') assertStoredRule(fact, result.data.rule)
   return result.data
 }
 
@@ -108,11 +129,12 @@ export function decode(fact: MemoryFact): UserModelItem {
     case 'boundary':
       return {
         ...common, kind: 'boundary',
-        rule: value.rule.kind === 'topics'
-          ? value.rule
-          : { kind: 'hours', timeZone: value.rule.timeZone, windows: value.rule.windows.map(({ days, start, end }) => ({ ...days === undefined ? {} : { days }, start, end })) },
+        rule: toRule(value.rule),
         ...value.reason === undefined ? {} : { reason: value.reason },
       }
+    /* v8 ignore next 2 -- closed-union exhaustiveness guard; the record schema rejects unknown kinds first */
+    default:
+      return assertNever(value, 'user model record kind')
   }
 }
 
