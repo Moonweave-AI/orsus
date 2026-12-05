@@ -1,0 +1,15 @@
+{
+  "servers": [
+    {
+      "server": {
+        "name": "io.github.acme/mail",
+        "description": "Read mail through Acme",
+        "version": "2.0.1",
+        "remotes": [{ "type": "sse", "url": "https://mail.acme.example/sse" }]
+      },
+      "_meta": {}
+    },
+    { "server": { "name": "plainname", "version": "1.0.0", "packages": [{ "registryType": "pypi", "identifier": "plainname" }] } }
+  ],
+  "metadata": { "count": 2 }
+}

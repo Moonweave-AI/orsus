@@ -1,0 +1,42 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../../../vendor/cosmokit"
+    },
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../../../vendor/schemastery"
+    },
+    {
+      "path": "../../util/brand"
+    },
+    {
+      "path": "../../util/time"
+    },
+    {
+      "path": "../../llm/llm"
+    },
+    {
+      "path": "../../boot/plugin-market"
+    },
+    {
+      "path": "../../skill/skill"
+    },
+    {
+      "path": "../environment-images"
+    },
+    {
+      "path": "../bench"
+    }
+  ]
+}

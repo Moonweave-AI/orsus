@@ -1410,6 +1410,69 @@ export interface ResidentAccountTerms {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-budget -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-capability-catalog -->
+<a id="moonweaveaidsh-experimental-capability-catalog"></a>
+
+## `@moonweaveai/dsh-experimental-capability-catalog`
+
+- `source`: [`packages/experimental/capability-catalog/src/index.ts:86`](../packages/experimental/capability-catalog/src/index.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-capability-catalog`. */
+export interface Config {
+  /** Seconds between scheduled refreshes. */
+  refreshIntervalSeconds: number
+  /** Seconds one source read may last before the catalog aborts it. */
+  sourceTimeoutSeconds: number
+  /** MCP registry source; absent leaves the registry out of the catalog. */
+  registry: RegistryConfig | undefined
+  /** Absolute directories of domain pack packages. */
+  packs: string[]
+  /** Publisher trust. */
+  trust: TrustConfig
+  /** Ranking weights. */
+  ranking: RankingConfig
+}
+
+/** MCP registry source settings. */
+export interface RegistryConfig {
+  /** Registry base URL, `https` without credentials, query, or fragment. */
+  url: string
+  /** Server names that may enter the catalog, for example `io.github.owner/server`. */
+  allow: string[]
+  /** Servers requested per page, 1 to 100. */
+  pageSize: number
+  /** Most pages one read follows. */
+  maxPages: number
+  /** Largest accepted page body in bytes. */
+  maxBytes: number
+}
+
+/** Publisher trust settings. */
+export interface TrustConfig {
+  /** Trust level per publisher name. */
+  publishers: Record<string, TrustLevel>
+  /** Level of a publisher that is not listed. */
+  defaultLevel: TrustLevel
+  /** Score contribution of each level, between 0 and 1, never rising from `official` down to `unknown`. */
+  weights: Record<TrustLevel, number>
+}
+
+/** Weights of the three parts of an entry's score. */
+export interface RankingConfig {
+  /** Weight of the text relevance. */
+  relevance: number
+  /** Weight of the evaluator verdict. */
+  evaluator: number
+  /** Weight of the publisher trust. */
+  trust: number
+}
+
+/** Trust a deployment places in a publisher. */
+export type TrustLevel = (typeof TRUST_LEVELS)[number]
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-capability-catalog -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-channels -->
 <a id="moonweaveaidsh-experimental-channels"></a>
 

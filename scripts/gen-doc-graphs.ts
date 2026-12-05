@@ -870,6 +870,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns the digest-pinned image catalog, SBOM manifest and shared cache plan that environment providers read to resolve env-core, env-gui and env-gpu.',
   },
   {
+    key: 'capabilities',
+    pkg: 'capability-catalog',
+    title: 'Capability catalog index',
+    mode: 'core',
+    note: 'Owns the ranked index of plugin market entries, allow-listed MCP registry servers, skills, environment images and domain packs, with per-source reports and a shared scheduled refresh; capability_find and capability_request read it.',
+  },
+  {
     key: 'render',
     pkg: 'render',
     title: 'Environment render service',

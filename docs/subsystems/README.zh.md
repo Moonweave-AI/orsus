@@ -72,6 +72,7 @@
 | [workforce.md](workforce.zh.md) | 常驻成员生命周期：九个状态与一张转换表、需求单、经收件箱的所有者审批、审批防护，以及 `ctx.workforce` 上的起草信号 |
 | [watchdog.md](watchdog.zh.md) | 受限监控控制接口：`watchdog.*` 方法、事件记录、线程冻结与自主性下调 |
 | [environments.md](environments.zh.md) | 持久化与临时智能体环境：`EnvironmentProvider`、`ctx.environments` 生命周期、引用计数租约、快照与主机容量限制 |
+| [capabilities.md](capabilities.zh.md) | 能力目录：`ctx.capabilities` 上的 `CapabilityEntry` 字段、来源报告、刷新、排序与 `CAPABILITY_*` 错误 |
 | [render.md](render.zh.md) | 在会话环境内渲染：`ctx.render` 上的 `RenderRequest`、`RenderResult`、`RenderWorld` 提供者与 `RENDER_*` 错误 |
 | [channels.md](channels.zh.md) | 外部聊天渠道：`ChannelAdapter`、`ctx.channels` 主体、不可信的 duty 事件、对所有者的例行回复、需审批的发送，以及 Telegram、电子邮件、企业微信（微信）、QQ、Slack 与 Discord 适配器 |
 | [media.md](media.zh.md) | 由提供方支持的图像与语音生成：`ctx.media` 操作、提供方选择、调用顺序、`media_job` 存储域、工具与图库卡片 |
