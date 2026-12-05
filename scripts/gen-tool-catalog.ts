@@ -1073,10 +1073,20 @@ function toolSource(entry: ToolPackage, toolName: string): string {
   return source
 }
 
+/** Escape bare `<placeholder>` tokens outside inline code spans so VitePress/Vue does not parse them as HTML tags. */
+function escapeDescriptionAngleTags(description: string): string {
+  return description
+    .split(/(`[^`]*`)/g)
+    .map((segment, index) => (index % 2 === 1
+      ? segment
+      : segment.replace(/<([A-Za-z][A-Za-z0-9_-]*)>/g, '&lt;$1&gt;')))
+    .join('')
+}
+
 /** Render one tool's entry: name, description, JSON-Schema parameters, source. */
 function renderTool(schema: ToolSchema, source: string): string[] {
   const out = [`### \`${schema.name}\``, '']
-  if (schema.description) out.push(schema.description, '')
+  if (schema.description) out.push(escapeDescriptionAngleTags(schema.description), '')
   out.push('```json', JSON.stringify(schema.parameters, null, 2), '```', '')
   out.push(`Source: [\`${source}\`](../${source})`, '')
   return out

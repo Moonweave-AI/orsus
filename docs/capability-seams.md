@@ -290,10 +290,15 @@ flowchart LR
   svc_harnessLearning["ctx.harnessLearning<br/>Gated harness learning"]
   pkg_research_loop["research-loop"]
   svc_researchLoop["ctx.researchLoop<br/>Research campaign loop"]
+  pkg_pack_ai_research["pack-ai-research"]
+  svc_aiResearchPack["ctx.aiResearchPack<br/>AI research domain pack"]
   pkg_pack_algorithms["pack-algorithms"]
   svc_algorithmsPack["ctx.algorithmsPack<br/>Algorithms domain pack"]
   pkg_pack_build["pack-build"]
   svc_buildPack["ctx.buildPack<br/>Build domain pack"]
+  pkg_pack_finance["pack-finance"]
+  svc_financeMarketData["ctx.financeMarketData<br/>Finance point-in-time market data"]
+  svc_financePack["ctx.financePack<br/>Finance domain pack"]
   pkg_pack_hardware["pack-hardware"]
   svc_hardwarePack["ctx.hardwarePack<br/>Hardware domain pack"]
   pkg_pack_science["pack-science"]
@@ -635,8 +640,11 @@ flowchart LR
   pkg_message_feedback --> svc_messageFeedback
   pkg_office_to_pdf --> svc_officeToPdf
   pkg_otel --> svc_otel
+  pkg_pack_ai_research --> svc_aiResearchPack
   pkg_pack_algorithms --> svc_algorithmsPack
   pkg_pack_build --> svc_buildPack
+  pkg_pack_finance --> svc_financeMarketData
+  pkg_pack_finance --> svc_financePack
   pkg_pack_hardware --> svc_hardwarePack
   pkg_pack_life --> svc_billsLedger
   pkg_pack_life --> svc_commerceGuard
@@ -1048,8 +1056,11 @@ flowchart LR
 | `ctx.evolve` | `core` | `evolve` | - | - | - | Runs MAP-Elites and multi-island candidate search verified by differential oracles and deterministic instruction-count and peak-RSS measurement. |
 | `ctx.harnessLearning` | `core` | `harness-learning` | - | - | - | Mines failed or costly turns into eval cases, proposes prompt-only skill or charter updates, gates against regressions, and publishes versioned skills after approval. |
 | `ctx.researchLoop` | `core` | `research-loop` | - | - | - | Owns the durable campaign state graph, framing/ablation/probe/retract operators, exactly-once checkpoints, and point-in-time cutoff enforcement. |
+| `ctx.aiResearchPack` | `core` | `pack-ai-research` | - | - | - | Provides deterministic ablation-grid planning, reproducibility tuple checks, experiment report generation, manuscript verification, and publish/PR safety classification. |
 | `ctx.algorithmsPack` | `core` | `pack-algorithms` | - | - | - | Provides differential-oracle harness builders, instruction-count evolution configs, solver validators, and complexity-plot specs. |
 | `ctx.buildPack` | `core` | `pack-build` | - | - | - | Provides STEP/IFC-SPF parsing and non-destructive editing, configurable compliance screening, CAD dimension checks, and professional-seal refusal. |
+| `ctx.financeMarketData` | `core` | `pack-finance` | - | - | - | Provides read-only point-in-time SEC EDGAR, FRED, AKShare/Baostock, gateway-routed vendor, and public CCXT adapters with strict as-of enforcement. |
+| `ctx.financePack` | `core` | `pack-finance` | - | - | - | Provides backtest validity verification (lookahead, survivorship, transaction costs) and never-class trade/payment/transfer enforcement. |
 | `ctx.hardwarePack` | `core` | `pack-hardware` | - | - | - | Provides VCD/SPICE waveform timing analysis, KiCad ERC/DRC and Gerber/BOM checks, datasheet C register header extraction, and hardware-flash gating. |
 | `ctx.scienceConnectors` | `core` | `pack-science` | - | - | - | Provides read-only polite-pool scientific API connectors with SHA-256 sequence and structure evidence descriptors and formal proof helpers. |
 | `ctx.systemsPack` | `core` | `pack-systems` | - | - | - | Provides OpenTofu/Terraform plan review, OTLP trace incident analysis, and deploy/publish action-class safety classification. |

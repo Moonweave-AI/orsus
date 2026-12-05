@@ -1021,6 +1021,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns the durable campaign state graph, framing/ablation/probe/retract operators, exactly-once checkpoints, and point-in-time cutoff enforcement.',
   },
   {
+    key: 'aiResearchPack',
+    pkg: 'pack-ai-research',
+    title: 'AI research domain pack',
+    mode: 'core',
+    note: 'Provides deterministic ablation-grid planning, reproducibility tuple checks, experiment report generation, manuscript verification, and publish/PR safety classification.',
+  },
+  {
     key: 'algorithmsPack',
     pkg: 'pack-algorithms',
     title: 'Algorithms domain pack',
@@ -1033,6 +1040,20 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Build domain pack',
     mode: 'core',
     note: 'Provides STEP/IFC-SPF parsing and non-destructive editing, configurable compliance screening, CAD dimension checks, and professional-seal refusal.',
+  },
+  {
+    key: 'financeMarketData',
+    pkg: 'pack-finance',
+    title: 'Finance point-in-time market data',
+    mode: 'core',
+    note: 'Provides read-only point-in-time SEC EDGAR, FRED, AKShare/Baostock, gateway-routed vendor, and public CCXT adapters with strict as-of enforcement.',
+  },
+  {
+    key: 'financePack',
+    pkg: 'pack-finance',
+    title: 'Finance domain pack',
+    mode: 'core',
+    note: 'Provides backtest validity verification (lookahead, survivorship, transaction costs) and never-class trade/payment/transfer enforcement.',
   },
   {
     key: 'hardwarePack',

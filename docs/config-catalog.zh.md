@@ -3593,6 +3593,67 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-otel-genai -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-ai-research -->
+<a id="moonweaveaidsh-experimental-pack-ai-research"></a>
+
+## `@moonweaveai/dsh-experimental-pack-ai-research`
+
+- `refs`: [`BranchEnvMode`](../packages/experimental/research-loop/src/index.ts)
+- `source`: [`packages/experimental/pack-ai-research/src/config.ts:69`](../packages/experimental/pack-ai-research/src/config.ts)
+
+```ts config-catalog
+/** Configuration input accepted in `cordis.yml`; absent fields receive the validated defaults of {@link Config}. */
+export type ConfigInput = Partial<Config>
+
+/** Deployment configuration fields of `@moonweaveai/dsh-experimental-pack-ai-research`. */
+export interface Config {
+  /** Default environment image and `pixi` variant (`cpu` or `cuda`). */
+  defaultVariant: AiResearchVariant
+  /** Shared cache root directory mounted inside AI research environments (`/cache`). */
+  cacheRoot: string
+  /** Repositories owned by this workspace (`owner/repo` or `owner/*`); PRs or pushes targeting any other repo classify as `publish`. */
+  ownedRepositories: string[]
+  /**
+   * External publication hosts (such as `arxiv.org`, `huggingface.co`, `openreview.net`, `zenodo.org`, `github.com`)
+   * whose upload or release calls classify as `publish`.
+   */
+  publishHosts: string[]
+  /** Lowercase tool names inspected as shell or script execution tools by the safety classifier. */
+  shellTools: string[]
+  /** Argument property names inspected for shell or script command text by the safety classifier. */
+  commandArguments: string[]
+  /** Default random seeds applied when an ablation grid omits an explicit seed array. */
+  defaultSeeds: number[]
+  /** Maximum total experiment runs (variants times seeds) allowed in one ablation grid plan. */
+  maxAblationRuns: number
+  /** Default maximum spend budget in US dollars allowed for one ablation grid plan. */
+  maxExperimentCostUsd: number
+  /** Default branch environment isolation mode (`worktree` or `snapshot`) assigned to planned `ExperimentSpec` entries. */
+  defaultBranchMode: BranchEnvMode
+  /** MLflow tracking URI recorded for experiment run reproducibility checks. */
+  mlflowTrackingUri: string
+  /** Overfull TeX box threshold in points forwarded to `latex-compile-log` manuscript verification. */
+  overfullBoundPt: number
+  /**
+   * Venue style or class files (for example `neurips_2025.sty`) required in compiled manuscript transcripts
+   * when not overridden per check.
+   */
+  requiredVenueStyleFiles: string[]
+  /** Maximum manuscript page count enforced by `latex-compile-log`; `0` disables the default page ceiling. */
+  maxManuscriptPages: number
+  /** Whether `latex-claim-consistency` accepts macros linked to unverified evidence claims; keep `false` for submissions. */
+  allowUnverifiedMacros: boolean
+  /** Minimum pass rate in `(0, 1]` required across manuscript verifier checks (`latex-claim-consistency` and `latex-compile-log`). */
+  minManuscriptPassRate: number
+  /** Registered subagent provider id used to compose coding and reviewer subagents through `subagent-*`. */
+  codingSubagentProvider: string
+}
+
+/** One supported AI research image variant (`cpu` or `cuda`). */
+export type AiResearchVariant = (typeof AI_RESEARCH_VARIANTS)[number]
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-ai-research -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-algorithms -->
 <a id="moonweaveaidsh-experimental-pack-algorithms"></a>
 
@@ -3723,6 +3784,112 @@ export interface Config {
 export type WcagLevel = 'AA' | 'AAA'
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-design -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-finance -->
+<a id="moonweaveaidsh-experimental-pack-finance"></a>
+
+## `@moonweaveai/dsh-experimental-pack-finance`
+
+- `source`: [`packages/experimental/pack-finance/src/config.ts:133`](../packages/experimental/pack-finance/src/config.ts)
+
+```ts config-catalog
+/** Input accepted from `cordis.yml` or `DSH_FINANCE_MCP_CONFIG`; omitted fields take schema defaults. */
+export interface ConfigInput {
+  /** Descriptive User-Agent sent to SEC EDGAR and public market-data endpoints. */
+  secUserAgent?: string
+  /** Subset of read-only market-data adapters enabled for this deployment. */
+  enabledAdapters?: string[]
+  /** Override public upstream base URLs for non-gateway adapters. */
+  baseUrls?: Partial<FinanceBaseUrls>
+  /** Host credential gateway base URL required to route optional Tushare, Polygon, or Databento requests. */
+  credentialGatewayBaseUrl?: string
+  /** Override route service segments under `credentialGatewayBaseUrl` for Tushare, Polygon, and Databento. */
+  gatewayServices?: Partial<FinanceGatewayServices>
+  /** Declared key descriptors audited at load time to refuse trading, withdrawal, transfer, or margin privileges. */
+  configuredKeys?: FinanceKeyDescriptor[]
+  /** Whether to inspect environment variables at load time for prohibited exchange, broker, or payment secrets. */
+  inspectProcessEnvKeys?: boolean
+  /** Minimum spacing in milliseconds between sequential requests per adapter. */
+  minIntervalMs?: Record<string, number>
+  /** Per-request HTTP timeout in milliseconds. */
+  requestTimeoutMs?: number
+  /** Maximum HTTP response body size in bytes before aborting. */
+  maxResponseBytes?: number
+  /** Maximum retry attempts after HTTP 429 or 503 responses. */
+  maxRetries?: number
+  /** Initial retry backoff delay in milliseconds when `Retry-After` is absent. */
+  baseBackoffMs?: number
+  /** Maximum accepted retry wait in milliseconds. */
+  maxBackoffMs?: number
+  /** Default item limit when a query omits `limit`. */
+  defaultLimit?: number
+  /** Maximum item limit accepted by any query. */
+  maxLimit?: number
+  /** Shared cache root directory mounted inside finance environments. */
+  cacheRoot?: string
+  /** Optional default `YYYY-MM-DD` point-in-time cutoff applied when a query omits `asOf`. */
+  defaultAsOf?: string
+  /** Whether every market-data query must carry a valid `asOf` date or fail with `CUTOFF_VIOLATION`. */
+  requireAsOf?: boolean
+  /** Override thresholds enforced by the `finance-backtest` validity verifier. */
+  backtestDefaults?: Partial<FinanceBacktestDefaults>
+  /** Tool names inspected as shell or code execution tools by the safety guard. */
+  shellTools?: string[]
+  /** Argument property names inspected for command or script text by the safety guard. */
+  commandArguments?: string[]
+}
+
+/** Configurable public upstream base URLs for non-gateway market-data adapters. */
+export interface FinanceBaseUrls {
+  /** SEC EDGAR submissions and XBRL companyfacts base URL (for example `https://data.sec.gov`). */
+  secEdgar: string
+  /** SEC EDGAR full-text search base URL (for example `https://efts.sec.gov`). */
+  secEdgarSearch: string
+  /** FRED and ALFRED macroeconomic API base URL. */
+  fred: string
+  /** AKShare / Baostock read-only bridge base URL for China A-shares and Hong Kong equities. */
+  akshareBaostock: string
+  /** CCXT public REST market-data base URL (public endpoints only, zero authentication). */
+  ccxtPublic: string
+}
+
+/** Service route segments under `credentialGatewayBaseUrl` for optional paid providers. */
+export interface FinanceGatewayServices {
+  /** Credential gateway service segment for Tushare read-only queries. */
+  tushare: string
+  /** Credential gateway service segment for Polygon.io read-only market data. */
+  polygon: string
+  /** Credential gateway service segment for Databento read-only historical market data. */
+  databento: string
+}
+
+/** Metadata describing one configured broker, exchange, or market-data key checked at load time. */
+export interface FinanceKeyDescriptor {
+  /** Provider or venue identifier such as `binance`, `alpaca`, `ibkr`, `coinbase`, `polygon`, or `tushare`. */
+  provider: string
+  /** Optional human-readable label for diagnostics (never store the raw secret here). */
+  label?: string
+  /** Declared permission or scope tokens granted to this key (for example `read`, `market_data`, `spot_trade`, `withdraw`). */
+  scopes?: string[]
+  /** Additional provider-specific permission flags granted to this key. */
+  permissions?: string[]
+  /** Explicit read-only attestation; exchange and broker keys without `readOnly: true` are refused at load. */
+  readOnly?: boolean
+}
+
+/** Configurable backtest validity verification thresholds. */
+export interface FinanceBacktestDefaults {
+  /** Minimum assumed one-way commission in basis points when trades exist. */
+  minTransactionCostBps: number
+  /** Minimum assumed one-way slippage or market impact in basis points when trades exist. */
+  minSlippageBps: number
+  /** Maximum annualized portfolio turnover before flagging unrealistic execution assumptions. */
+  maxAnnualizedTurnover: number
+  /** Maximum findings collected per backtest validity run. */
+  maxFindings: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-finance -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-pack-hardware -->
 <a id="moonweaveaidsh-experimental-pack-hardware"></a>
@@ -4170,7 +4337,7 @@ export interface CommandsConfig {
 ## `@moonweaveai/dsh-experimental-research-loop`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/research-loop/src/config.ts:11`](../packages/experimental/research-loop/src/config.ts)
+- `source`: [`packages/experimental/research-loop/src/config.ts:38`](../packages/experimental/research-loop/src/config.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-research-loop`. */
@@ -4203,6 +4370,57 @@ export interface Config {
   scholarToolPrefixes: string[]
   /** Exact tool names treated as memory recall tools under `frame.asOf`. */
   memoryToolNames: string[]
+  /** LaTeX compiler argv prefix executed inside the environment (`latexmk` or `tectonic`). */
+  latexCompiler: string[]
+  /** Cooperative timeout budget for one LaTeX compilation step, in milliseconds. */
+  latexCompileTimeoutMs: number
+  /** Maximum manuscript polish rounds executed before stopping when thresholds do not pass. */
+  polishMaxRounds: number
+  /** Minimum score in `[0, 1]` required from each of the four manuscript reviewer subagents to pass. */
+  minReviewScore: number
+  /** Maximum overfull box size in points allowed by `latex-compile-log` during manuscript builds. */
+  overfullBoundPt: number
+  /** Workspace-relative directory where claim-backed LaTeX macros and table fragments are emitted. */
+  manuscriptGeneratedDir: string
+  /** Registered subagent provider used to invoke manuscript reviewer subagents. */
+  reviewerSubagentProvider: string
+  /** Cooperative timeout budget for one manuscript reviewer subagent call, in milliseconds. */
+  reviewerTimeoutMs: number
+  /** Optional per-role model routes (`provider` + `model`) for the four manuscript reviewer subagents. */
+  reviewerRoutes: ReviewerRoutesConfig
+  /** Container image tag or digest providing the arXiv-compatible TeX Live environment. */
+  arxivTexImage: string
+  /** Compiler argv prefix executed inside the arXiv-compatible TeX Live environment. */
+  arxivCompilerCommand: string[]
+  /** Glob patterns excluded when assembling a clean reproduction repository (checkpoints, logs, and local env files). */
+  reproExcludedGlobs: string[]
+  /** External release upload targets permitted when human approval and owner-granted credentials are verified. */
+  allowedUploadTargets: ReleaseUploadTarget[]
+  /** Cooperative timeout budget for release packaging compilation and upload operations, in milliseconds. */
+  packageTimeoutMs: number
+}
+
+/** Per-role model routing overrides for the four manuscript reviewer subagents; omitted roles use the default route. */
+export interface ReviewerRoutesConfig {
+  /** Model route for the `novelty-positioning` reviewer subagent. */
+  'novelty-positioning'?: ReviewerModelRoute | undefined
+  /** Model route for the `methodology-statistics` reviewer subagent. */
+  'methodology-statistics'?: ReviewerModelRoute | undefined
+  /** Model route for the `proofs-equations` reviewer subagent. */
+  'proofs-equations'?: ReviewerModelRoute | undefined
+  /** Model route for the `prose-clarity` reviewer subagent. */
+  'prose-clarity'?: ReviewerModelRoute | undefined
+}
+
+/** Supported external publication upload targets for release packaging. */
+export type ReleaseUploadTarget = 'arxiv' | 'github' | 'huggingface' | 'openreview' | 'zenodo'
+
+/** Provider and model identifier assigned to one manuscript reviewer subagent. */
+export interface ReviewerModelRoute {
+  /** Registered LLM provider route name (for example `anthropic` or `openai`). */
+  readonly provider: string
+  /** Provider-owned model identifier. */
+  readonly model: string
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-research-loop -->

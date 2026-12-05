@@ -291,7 +291,7 @@ describe('harness-learning gated pipeline', () => {
       propose: async request => [sampleProposalDraft({
         targetEvalCaseIds: request.evalCases.map(c => c.id),
         edits: [sampleSkillEdit({
-          targetPath: 'packages/core/agent/src/loop.ts',
+          targetPath: 'packages/core/agent-loop/src/index.ts',
           proposedVersion: '1.1.0',
         })],
       })],

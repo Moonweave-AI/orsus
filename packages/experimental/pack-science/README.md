@@ -98,6 +98,6 @@ This package appends no per-turn system prompt text and mutates no prior Session
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-Document parsing servers (MinerU, Docling, GROBID) live in `packages/experimental/environment-images/images/env-docparse-*` and are referenced rather than duplicated inside `pixi.toml`.
+Document parsing servers (MinerU, Docling, GROBID) live under `packages/experimental/environment-images/images` and are referenced rather than duplicated inside `pixi.toml`.
 
 </details>

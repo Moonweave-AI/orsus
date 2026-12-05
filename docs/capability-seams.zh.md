@@ -292,10 +292,15 @@ flowchart LR
   svc_harnessLearning["ctx.harnessLearning<br/>Gated harness learning"]
   pkg_research_loop["research-loop"]
   svc_researchLoop["ctx.researchLoop<br/>Research campaign loop"]
+  pkg_pack_ai_research["pack-ai-research"]
+  svc_aiResearchPack["ctx.aiResearchPack<br/>AI research domain pack"]
   pkg_pack_algorithms["pack-algorithms"]
   svc_algorithmsPack["ctx.algorithmsPack<br/>Algorithms domain pack"]
   pkg_pack_build["pack-build"]
   svc_buildPack["ctx.buildPack<br/>Build domain pack"]
+  pkg_pack_finance["pack-finance"]
+  svc_financeMarketData["ctx.financeMarketData<br/>Finance point-in-time market data"]
+  svc_financePack["ctx.financePack<br/>Finance domain pack"]
   pkg_pack_hardware["pack-hardware"]
   svc_hardwarePack["ctx.hardwarePack<br/>Hardware domain pack"]
   pkg_pack_science["pack-science"]
@@ -637,8 +642,11 @@ flowchart LR
   pkg_message_feedback --> svc_messageFeedback
   pkg_office_to_pdf --> svc_officeToPdf
   pkg_otel --> svc_otel
+  pkg_pack_ai_research --> svc_aiResearchPack
   pkg_pack_algorithms --> svc_algorithmsPack
   pkg_pack_build --> svc_buildPack
+  pkg_pack_finance --> svc_financeMarketData
+  pkg_pack_finance --> svc_financePack
   pkg_pack_hardware --> svc_hardwarePack
   pkg_pack_life --> svc_billsLedger
   pkg_pack_life --> svc_commerceGuard
@@ -1050,8 +1058,11 @@ flowchart LR
 | `ctx.evolve` | `core` | `evolve` | - | - | - | 运行 MAP-Elites 与多岛候选搜索，结合差分预言机与确定性指令数及峰值 RSS 度量。 |
 | `ctx.harnessLearning` | `core` | `harness-learning` | - | - | - | 从失败或高成本轮次挖掘评测用例、提出仅限提示词的技能或章程更新、经回归门禁与人工审批后发布新版本。 |
 | `ctx.researchLoop` | `core` | `research-loop` | - | - | - | 持有持久化战役状态图、框架切换/消融/文献探测/撤回算子、一次性检查点与时间截断点强制机制。 |
+| `ctx.aiResearchPack` | `core` | `pack-ai-research` | - | - | - | 提供确定性消融网格规划、可复现元组检查、实验报告生成、手稿验证与发布/PR 安全分级。 |
 | `ctx.algorithmsPack` | `core` | `pack-algorithms` | - | - | - | 提供差分预言机测试构建器、指令数演化度量配置、求解器校验器与复杂度曲线绘图规范。 |
 | `ctx.buildPack` | `core` | `pack-build` | - | - | - | 提供 STEP/IFC-SPF 解析与无损编辑、可配置合规筛查、代码 CAD 尺寸校验与专业签章拒绝闸门。 |
+| `ctx.financeMarketData` | `core` | `pack-finance` | - | - | - | 提供只读时间点 SEC EDGAR、FRED、AKShare/Baostock、经网关路由的数据商及公开 CCXT 适配器，并严格执行 as-of 截断。 |
+| `ctx.financePack` | `core` | `pack-finance` | - | - | - | 提供回测有效性验证（前视偏差、幸存者偏差、交易成本）及 trade/payment/transfer 永不允许分级强制执行。 |
 | `ctx.hardwarePack` | `core` | `pack-hardware` | - | - | - | 提供 VCD/SPICE 波形时序分析、KiCad ERC/DRC 与 Gerber/BOM 检查、数据手册 C 寄存器头提取及硬件烧录分级。 |
 | `ctx.scienceConnectors` | `core` | `pack-science` | - | - | - | 提供只读礼貌池科学 API 连接器、SHA-256 序列与结构证据描述符及形式化证明辅助器。 |
 | `ctx.systemsPack` | `core` | `pack-systems` | - | - | - | 提供 OpenTofu/Terraform 计划审查、OTLP 链路事故分析及 deploy/publish 操作类安全分级。 |

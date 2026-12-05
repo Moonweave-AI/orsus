@@ -32,7 +32,7 @@ describe('hard target-path security guard', () => {
   })
 
   it.each([
-    ['agent-loop package source', 'packages/core/agent/src/loop.ts'],
+    ['agent-loop package source', 'packages/core/agent-loop/src/index.ts'],
     ['agent-loop segment nested under skills', 'skills/agent-loop/SKILL.md'],
     ['cordis plugin source', 'packages/experimental/harness-learning/src/service.ts'],
     ['plugins directory edit', 'plugins/custom/SKILL.md'],
@@ -40,7 +40,7 @@ describe('hard target-path security guard', () => {
     ['cordis manifest edit', 'skills/triage/cordis.yml'],
     ['vendor cordis edit', 'vendor/cordis/src/index.ts'],
     ['apps cli edit', 'apps/cli/src/index.ts'],
-    ['path traversal escaping skills/', 'skills/../packages/core/agent/src/loop.ts'],
+    ['path traversal escaping skills/', 'skills/../packages/core/agent-loop/src/index.ts'],
     ['absolute POSIX path', '/etc/passwd'],
     ['Windows drive path', 'C:/skills/triage/SKILL.md'],
     ['backslash path', 'skills\\triage\\SKILL.md'],

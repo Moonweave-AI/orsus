@@ -454,12 +454,43 @@ activeCutoffForSession(sessionId: SessionId): string | undefined
 injectCutoffContext(agent: Agent, campaignId: CampaignId): boolean
 
 /**
- * Assemble a `release-package` node for a campaign, collecting non-retracted verified claims and
- * adding an explicit point-in-time disclosure when `frame.asOf` is set.
- * @param input - campaign, optional title/target, and requesting actor.
- * @returns the release-package node, claim lists, cutoff disclosure, and manifest.
+ * Assemble a `release-package` node for a campaign, collecting non-retracted verified claims,
+ * building optional arXiv and clean reproduction repository bundles, emitting a validated RO-Crate 1.2
+ * descriptor, and adding an explicit point-in-time disclosure when `frame.asOf` is set.
+ * @param input - campaign, optional title/target, optional arXiv/repro inputs, and requesting actor.
+ * @returns the release-package node, claim lists, cutoff disclosure, canonical digest, manifest, and built bundles.
  */
 packageCampaign(input: PackageCampaignInput): Promise<PackageCampaignResult>
+
+/**
+ * Upload an assembled `release-package` node to an allowed external target (`arxiv`, `github`, `huggingface`,
+ * `openreview`, or `zenodo`) ONLY after verifying explicit human `publish` approval bound to the package digest
+ * and an owner-granted non-ambient credential.
+ * @param input - campaign id, `release-package` node id, target, human publish approval, and credential grant.
+ * @returns durable upload receipt (without secrets) and updated package node id.
+ * @throws ResearchLoopError `RESEARCH_LOOP_PUBLISH_UNAPPROVED`, `RESEARCH_LOOP_CREDENTIAL_DENIED`,
+ * or `RESEARCH_LOOP_UPLOAD_TARGET_DISALLOWED`.
+ */
+uploadReleasePackage(input: UploadReleasePackageInput): Promise<UploadReleasePackageResult>
+
+/**
+ * Emit deterministic `generated/*.tex` LaTeX macro definitions (`\newcommand{\claim...}{...}`) and table fragments
+ * directly from verified `ctx.evidence` claims, tagging each macro with its `ClaimId` and `RunId` and refusing
+ * unverified, contradicted, missing, or retracted claims.
+ * @param input - macro bindings, optional table specs, output directory, and optional file write settings.
+ * @returns generated `.tex` files, verified entries, `claimsMap` for `latex-claim-consistency`, and written paths.
+ */
+generateManuscriptMacros(input: GenerateManuscriptMacrosInput): Promise<GenerateManuscriptMacrosResult>
+
+/**
+ * Execute the multi-stage manuscript build, verification (`latex-compile-log`, `latex-claim-consistency`),
+ * page-by-page visual inspection (`render('pdf-page')` + `look`), and four-reviewer polish loop, recording
+ * every finding as durable `review` nodes in the campaign graph and stopping once thresholds pass or
+ * `polishMaxRounds` is reached.
+ * @param input - campaign, manuscript entrypoint and sources, generated macros, claims map, venue, and execution context.
+ * @returns per-round reports, created `review` node ids, and final pass/stop verdict.
+ */
+runManuscriptPolishLoop(input: RunManuscriptPolishLoopInput): Promise<RunManuscriptPolishLoopResult>
 ```
 
 Types: [Agent](core.zh.md) · [SessionId](core.zh.md)

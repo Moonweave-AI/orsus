@@ -90,6 +90,82 @@
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxairesearchpack--airesearchpackservice"></a>
+
+### `ctx.aiResearchPack` — `AiResearchPackService`
+
+High-level AI research pack service mounted on `ctx.aiResearchPack`.
+
+```ts cordis-catalog
+/**
+ * Expand and budget-check a baseline-plus-ablation factor grid into deterministic runs and `ExperimentSpec[]`.
+ * @param request - study name, baseline config, ablation factors, seeds, command template, and cost estimate.
+ * @returns validated ablation matrix plan.
+ */
+planAblationGrid(request: AblationGridRequest): AblationMatrixPlan
+
+/**
+ * Dispatch a validated ablation grid to `ctx.researchLoop.spawnAblationFromManuscript()`.
+ * @param input - target campaign, suspended manuscript section, reason, and planned matrix.
+ * @param researchLoop - optional explicit service override; defaults to mounted `ctx.researchLoop`.
+ * @returns spawned experiment nodes, edges, and suspended section record.
+ */
+dispatchAblationGrid( input: DispatchAblationInput, researchLoop?: Pick<ResearchLoopService, 'spawnAblationFromManuscript'>, ): Promise<SpawnAblationResult>
+
+/**
+ * Record one completed matrix run in `ctx.evidence` with a validated reproducibility tuple.
+ * @param entry - planned matrix entry that ran.
+ * @param metadata - git commit, image digest, lockfile/dataset/metrics hashes, and timestamps.
+ * @param evidence - optional explicit service override; defaults to mounted `ctx.evidence`.
+ * @returns stored complete `Run` record.
+ */
+recordAblationRun( entry: AblationMatrixEntry, metadata: AblationRunMetadata, evidence?: Pick<EvidenceService, 'recordRun'>, ): Promise<Run>
+
+/**
+ * Validate an evidence run tuple plus optional MLflow and DVC traces.
+ * @param input - run tuple fields and optional MLflow/DVC metadata.
+ * @returns structured reproducibility validation result.
+ */
+validateReproducibilityTuple(input: ReproducibilityTupleInput): ReproducibilityValidationResult
+
+/**
+ * Generate an evidence-backed experiment report, LaTeX macro definitions, and macro-to-claim map.
+ * @param request - report title, hypothesis, primary metric, optional `asOf`, and measured observations.
+ * @returns structured experiment report.
+ */
+generateExperimentReport(request: ExperimentReportRequest): ExperimentReport
+
+/**
+ * Verify a manuscript through `ctx.verifiers` (`latex-claim-consistency` and `latex-compile-log`).
+ * @param input - claims artifact, compile-log artifact, and optional pass-rate floor.
+ * @param options - verification attribution (actor, session, seq, cwd, signal).
+ * @param verifiers - optional explicit service override; defaults to mounted `ctx.verifiers`.
+ * @returns combined manuscript verification report and pass rate.
+ */
+verifyManuscript( input: ManuscriptVerificationInput, options: Omit<VerifyOptions, 'claim'>, verifiers?: Pick<VerifierService, 'verifyDetailed'>, ): Promise<ManuscriptVerificationReport>
+
+/**
+ * Run deterministic offline manuscript verification against an explicit claim status map.
+ * @param input - inline claims and compile-log artifacts.
+ * @param claimStatuses - map of `ClaimId` to `ClaimStatus`.
+ * @returns combined manuscript verification report and pass rate.
+ */
+checkManuscriptOffline( input: ManuscriptVerificationInput, claimStatuses: Readonly<Record<string, ClaimStatus>>, ): Promise<ManuscriptVerificationReport>
+
+/**
+ * Evaluate whether a tool call requires human-approved `publish` (external release or foreign-repo PR/push).
+ * @param toolName - registered tool name.
+ * @param input - parsed model arguments.
+ * @param tool - optional tool definition carrying `mcpServer`.
+ * @returns structured safety verdict.
+ */
+classifyCall(toolName: string, input: unknown, tool?: Readonly<ToolDefinition>): AiResearchSafetyDecision
+```
+
+Types: [ClaimStatus](evidence.zh.md#records-and-storage-domain) · [Run](evidence.zh.md#verify-routine) · [ToolDefinition](tools.zh.md) · [VerifyOptions](verify.zh.md#recording-as-evidence-claims)
+
+Source: [`packages/experimental/pack-ai-research/src/index.ts`](../../packages/experimental/pack-ai-research/src/index.ts)
+
 <a id="ctxalgorithmspack--algorithmspackservice"></a>
 
 ### `ctx.algorithmsPack` — `AlgorithmsPackService`
@@ -445,6 +521,127 @@ skills(): readonly SkillRegistration[]
 Types: [SkillRegistration](skills.zh.md)
 
 Source: [`packages/experimental/pack-build/src/service.ts`](../../packages/experimental/pack-build/src/service.ts)
+
+<a id="ctxfinancemarketdata--marketdataservice"></a>
+
+### `ctx.financeMarketData` — `MarketDataService`
+
+Unified read-only point-in-time market-data service mounted on `ctx.financeMarketData`.
+
+```ts cordis-catalog
+/**
+ * Search SEC EDGAR full-text filings filed on or before `asOf`.
+ * @param request - search query, optional form/CIK/date bounds, and `asOf`.
+ * @returns point-in-time filtered SEC filing hits and evidence descriptor.
+ */
+secSearchFilings(request: SecSearchRequest): Promise<SecSearchResult>
+
+/**
+ * List SEC EDGAR company submissions filed on or before `asOf`.
+ * @param request - CIK, optional form filter, and `asOf`.
+ * @returns point-in-time filtered filings and evidence descriptor.
+ */
+secCompanyFilings(request: SecCompanyFilingsRequest): Promise<SecCompanyFilingsResult>
+
+/**
+ * Fetch SEC EDGAR XBRL companyfacts filtered strictly by each fact's `filed` date `<= asOf`.
+ * @param request - CIK, XBRL concept, optional taxonomy/unit, and `asOf`.
+ * @returns point-in-time XBRL facts and evidence descriptor.
+ */
+secXbrlFacts(request: SecXbrlFactsRequest): Promise<SecXbrlFactsResult>
+
+/**
+ * Fetch FRED / ALFRED macroeconomic series observations available on or before `asOf`.
+ * @param request - series id, optional date bounds, and `asOf`.
+ * @returns vintage-consistent macroeconomic observations and evidence descriptor.
+ */
+fredSeriesObservations(request: FredSeriesRequest): Promise<FredSeriesResult>
+
+/**
+ * Fetch China A-share or Hong Kong daily OHLCV bars via AKShare or Baostock on or before `asOf`.
+ * @param request - symbol, market (`cn-a` or `hk`), optional provider/dates, and `asOf`.
+ * @returns point-in-time daily bars and evidence descriptor.
+ */
+cnHkDailyBars(request: CnHkBarsRequest): Promise<CnHkBarsResult>
+
+/**
+ * Fetch China A-share or Hong Kong financial disclosures filtered by `announceDate <= asOf`.
+ * @param request - symbol, market (`cn-a` or `hk`), optional provider, and `asOf`.
+ * @returns point-in-time financial disclosures and evidence descriptor.
+ */
+cnHkFinancialReports(request: CnHkFinancialsRequest): Promise<CnHkFinancialsResult>
+
+/**
+ * Fetch historical OHLCV bars from optional paid providers (`tushare`, `polygon`, `databento`)
+ * routed strictly through the Host credential gateway.
+ * @param request - paid provider id, symbol, date bounds, and `asOf`.
+ * @returns point-in-time bars and evidence descriptor.
+ */
+gatewayDailyBars(request: GatewayBarsRequest): Promise<GatewayBarsResult>
+
+/**
+ * Fetch financial disclosures from optional paid providers (`tushare`, `polygon`, `databento`)
+ * routed strictly through the Host credential gateway and filtered by `announceDate <= asOf`.
+ * @param request - paid provider id, symbol, and `asOf`.
+ * @returns point-in-time disclosures and evidence descriptor.
+ */
+gatewayFinancialReports(request: GatewayFinancialsRequest): Promise<GatewayFinancialsResult>
+
+/**
+ * Fetch public cryptocurrency OHLCV candles from CCXT public endpoints with zero authentication.
+ * @param request - exchange, symbol, timeframe, date bounds, and `asOf`.
+ * @returns point-in-time candles and evidence descriptor.
+ */
+ccxtPublicOhlcv(request: CcxtOhlcvRequest): Promise<CcxtOhlcvResult>
+
+/**
+ * Fetch public cryptocurrency trades from CCXT public endpoints with zero authentication.
+ * @param request - exchange, symbol, optional limit, and `asOf`.
+ * @returns point-in-time public trade prints and evidence descriptor.
+ */
+ccxtPublicTrades(request: CcxtTradesRequest): Promise<CcxtTradesResult>
+
+/**
+ * Fetch a public live cryptocurrency ticker or orderbook snapshot; refuses historical `asOf` cutoffs
+ * loudly with `FINANCE_AS_OF_UNSUPPORTED` because live snapshots cannot be reconstructed point-in-time.
+ * @param request - exchange, symbol, operation (`ticker` or `orderbook`), and `asOf`.
+ * @returns live snapshot when `asOf` matches the current UTC day.
+ */
+ccxtPublicSnapshot(request: CcxtSnapshotRequest): Promise<CcxtSnapshotResult>
+
+/**
+ * Dispose the underlying HTTP client, aborting any in-flight market-data requests.
+ * @returns resolution once active request queues settle.
+ */
+dispose(): Promise<void>
+```
+
+Source: [`packages/experimental/pack-finance/src/market-data/types.ts`](../../packages/experimental/pack-finance/src/market-data/types.ts)
+
+<a id="ctxfinancepack--financepackservice"></a>
+
+### `ctx.financePack` — `FinancePackService`
+
+High-level finance pack service mounted on `ctx.financePack`.
+
+```ts cordis-catalog
+/**
+ * Audit a backtest artifact for lookahead, cutoff, survivorship, and cost accounting defects.
+ * @param artifact - validated backtest artifact.
+ * @returns structured validity report.
+ */
+checkBacktest(artifact: FinanceBacktestArtifact): BacktestValidityReport
+
+/**
+ * Evaluate whether a tool call targets never-class `trade`/`payment`/`transfer` or read-only market data.
+ * @param toolName - registered tool name.
+ * @param input - parsed model arguments.
+ * @returns structured safety decision.
+ */
+classifyCall(toolName: string, input: unknown): FinanceSafetyDecision
+```
+
+Source: [`packages/experimental/pack-finance/src/index.ts`](../../packages/experimental/pack-finance/src/index.ts)
 
 <a id="ctxhardwarepack--hardwarepackservice"></a>
 

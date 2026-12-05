@@ -98,6 +98,6 @@ kind: "package-reference"
 <details>
 <summary>维护者的工作背景 — 点击展开</summary>
 
-文档解析服务器（MinerU、Docling、GROBID）位于 `packages/experimental/environment-images/images/env-docparse-*`，在 `pixi.toml` 中以引用方式声明而非重复打包。
+文档解析服务器（MinerU、Docling、GROBID）位于 `packages/experimental/environment-images/images` 下，在 `pixi.toml` 中以引用方式声明而非重复打包。
 
 </details>

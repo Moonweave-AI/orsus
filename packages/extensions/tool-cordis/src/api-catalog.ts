@@ -633,6 +633,76 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'aiResearchPack',
+    summary: 'High-level AI research pack service mounted on `ctx.aiResearchPack`.',
+    description: 'High-level AI research pack service mounted on `ctx.aiResearchPack`.',
+    methods: [
+      {
+        signature: 'readonly spec: AiResearchSpec',
+        description: 'Validated deployment specification.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly roleTemplates: readonly AiResearchRoleTemplate[]',
+        description: 'Resident role templates shipped by the AI research pack.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly dutyTemplates: readonly AiResearchDutyTemplate[]',
+        description: 'Standing duty templates shipped by the AI research pack.',
+        parameters: [],
+      },
+      {
+        signature: 'planAblationGrid(request: AblationGridRequest): AblationMatrixPlan',
+        description: 'Expand and budget-check a baseline-plus-ablation factor grid into deterministic runs and `ExperimentSpec[]`.',
+        parameters: [{ name: 'request', description: 'study name, baseline config, ablation factors, seeds, command template, and cost estimate.' }],
+        returns: 'validated ablation matrix plan.',
+      },
+      {
+        signature: 'dispatchAblationGrid( input: DispatchAblationInput, researchLoop?: Pick<ResearchLoopService, \'spawnAblationFromManuscript\'>, ): Promise<SpawnAblationResult>',
+        description: 'Dispatch a validated ablation grid to `ctx.researchLoop.spawnAblationFromManuscript()`.',
+        parameters: [{ name: 'input', description: 'target campaign, suspended manuscript section, reason, and planned matrix.' }, { name: 'researchLoop', description: 'optional explicit service override; defaults to mounted `ctx.researchLoop`.' }],
+        returns: 'spawned experiment nodes, edges, and suspended section record.',
+      },
+      {
+        signature: 'recordAblationRun( entry: AblationMatrixEntry, metadata: AblationRunMetadata, evidence?: Pick<EvidenceService, \'recordRun\'>, ): Promise<Run>',
+        description: 'Record one completed matrix run in `ctx.evidence` with a validated reproducibility tuple.',
+        parameters: [{ name: 'entry', description: 'planned matrix entry that ran.' }, { name: 'metadata', description: 'git commit, image digest, lockfile/dataset/metrics hashes, and timestamps.' }, { name: 'evidence', description: 'optional explicit service override; defaults to mounted `ctx.evidence`.' }],
+        returns: 'stored complete `Run` record.',
+      },
+      {
+        signature: 'validateReproducibilityTuple(input: ReproducibilityTupleInput): ReproducibilityValidationResult',
+        description: 'Validate an evidence run tuple plus optional MLflow and DVC traces.',
+        parameters: [{ name: 'input', description: 'run tuple fields and optional MLflow/DVC metadata.' }],
+        returns: 'structured reproducibility validation result.',
+      },
+      {
+        signature: 'generateExperimentReport(request: ExperimentReportRequest): ExperimentReport',
+        description: 'Generate an evidence-backed experiment report, LaTeX macro definitions, and macro-to-claim map.',
+        parameters: [{ name: 'request', description: 'report title, hypothesis, primary metric, optional `asOf`, and measured observations.' }],
+        returns: 'structured experiment report.',
+      },
+      {
+        signature: 'verifyManuscript( input: ManuscriptVerificationInput, options: Omit<VerifyOptions, \'claim\'>, verifiers?: Pick<VerifierService, \'verifyDetailed\'>, ): Promise<ManuscriptVerificationReport>',
+        description: 'Verify a manuscript through `ctx.verifiers` (`latex-claim-consistency` and `latex-compile-log`).',
+        parameters: [{ name: 'input', description: 'claims artifact, compile-log artifact, and optional pass-rate floor.' }, { name: 'options', description: 'verification attribution (actor, session, seq, cwd, signal).' }, { name: 'verifiers', description: 'optional explicit service override; defaults to mounted `ctx.verifiers`.' }],
+        returns: 'combined manuscript verification report and pass rate.',
+      },
+      {
+        signature: 'checkManuscriptOffline( input: ManuscriptVerificationInput, claimStatuses: Readonly<Record<string, ClaimStatus>>, ): Promise<ManuscriptVerificationReport>',
+        description: 'Run deterministic offline manuscript verification against an explicit claim status map.',
+        parameters: [{ name: 'input', description: 'inline claims and compile-log artifacts.' }, { name: 'claimStatuses', description: 'map of `ClaimId` to `ClaimStatus`.' }],
+        returns: 'combined manuscript verification report and pass rate.',
+      },
+      {
+        signature: 'classifyCall(toolName: string, input: unknown, tool?: Readonly<ToolDefinition>): AiResearchSafetyDecision',
+        description: 'Evaluate whether a tool call requires human-approved `publish` (external release or foreign-repo PR/push).',
+        parameters: [{ name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }, { name: 'tool', description: 'optional tool definition carrying `mcpServer`.' }],
+        returns: 'structured safety verdict.',
+      },
+    ],
+  },
+  {
     key: 'algorithmsPack',
     summary: 'Service provided at `ctx.algorithmsPack`.',
     description: 'Service provided at `ctx.algorithmsPack`.',
@@ -3968,6 +4038,124 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'financeMarketData',
+    summary: 'Unified read-only point-in-time market-data service mounted on `ctx.financeMarketData`.',
+    description: 'Unified read-only point-in-time market-data service mounted on `ctx.financeMarketData`.',
+    methods: [
+      {
+        signature: 'secSearchFilings(request: SecSearchRequest): Promise<SecSearchResult>',
+        description: 'Search SEC EDGAR full-text filings filed on or before `asOf`.',
+        parameters: [{ name: 'request', description: 'search query, optional form/CIK/date bounds, and `asOf`.' }],
+        returns: 'point-in-time filtered SEC filing hits and evidence descriptor.',
+      },
+      {
+        signature: 'secCompanyFilings(request: SecCompanyFilingsRequest): Promise<SecCompanyFilingsResult>',
+        description: 'List SEC EDGAR company submissions filed on or before `asOf`.',
+        parameters: [{ name: 'request', description: 'CIK, optional form filter, and `asOf`.' }],
+        returns: 'point-in-time filtered filings and evidence descriptor.',
+      },
+      {
+        signature: 'secXbrlFacts(request: SecXbrlFactsRequest): Promise<SecXbrlFactsResult>',
+        description: 'Fetch SEC EDGAR XBRL companyfacts filtered strictly by each fact\'s `filed` date `<= asOf`.',
+        parameters: [{ name: 'request', description: 'CIK, XBRL concept, optional taxonomy/unit, and `asOf`.' }],
+        returns: 'point-in-time XBRL facts and evidence descriptor.',
+      },
+      {
+        signature: 'fredSeriesObservations(request: FredSeriesRequest): Promise<FredSeriesResult>',
+        description: 'Fetch FRED / ALFRED macroeconomic series observations available on or before `asOf`.',
+        parameters: [{ name: 'request', description: 'series id, optional date bounds, and `asOf`.' }],
+        returns: 'vintage-consistent macroeconomic observations and evidence descriptor.',
+      },
+      {
+        signature: 'cnHkDailyBars(request: CnHkBarsRequest): Promise<CnHkBarsResult>',
+        description: 'Fetch China A-share or Hong Kong daily OHLCV bars via AKShare or Baostock on or before `asOf`.',
+        parameters: [{ name: 'request', description: 'symbol, market (`cn-a` or `hk`), optional provider/dates, and `asOf`.' }],
+        returns: 'point-in-time daily bars and evidence descriptor.',
+      },
+      {
+        signature: 'cnHkFinancialReports(request: CnHkFinancialsRequest): Promise<CnHkFinancialsResult>',
+        description: 'Fetch China A-share or Hong Kong financial disclosures filtered by `announceDate <= asOf`.',
+        parameters: [{ name: 'request', description: 'symbol, market (`cn-a` or `hk`), optional provider, and `asOf`.' }],
+        returns: 'point-in-time financial disclosures and evidence descriptor.',
+      },
+      {
+        signature: 'gatewayDailyBars(request: GatewayBarsRequest): Promise<GatewayBarsResult>',
+        description: 'Fetch historical OHLCV bars from optional paid providers (`tushare`, `polygon`, `databento`) routed strictly through the Host credential gateway.',
+        parameters: [{ name: 'request', description: 'paid provider id, symbol, date bounds, and `asOf`.' }],
+        returns: 'point-in-time bars and evidence descriptor.',
+      },
+      {
+        signature: 'gatewayFinancialReports(request: GatewayFinancialsRequest): Promise<GatewayFinancialsResult>',
+        description: 'Fetch financial disclosures from optional paid providers (`tushare`, `polygon`, `databento`) routed strictly through the Host credential gateway and filtered by `announceDate <= asOf`.',
+        parameters: [{ name: 'request', description: 'paid provider id, symbol, and `asOf`.' }],
+        returns: 'point-in-time disclosures and evidence descriptor.',
+      },
+      {
+        signature: 'ccxtPublicOhlcv(request: CcxtOhlcvRequest): Promise<CcxtOhlcvResult>',
+        description: 'Fetch public cryptocurrency OHLCV candles from CCXT public endpoints with zero authentication.',
+        parameters: [{ name: 'request', description: 'exchange, symbol, timeframe, date bounds, and `asOf`.' }],
+        returns: 'point-in-time candles and evidence descriptor.',
+      },
+      {
+        signature: 'ccxtPublicTrades(request: CcxtTradesRequest): Promise<CcxtTradesResult>',
+        description: 'Fetch public cryptocurrency trades from CCXT public endpoints with zero authentication.',
+        parameters: [{ name: 'request', description: 'exchange, symbol, optional limit, and `asOf`.' }],
+        returns: 'point-in-time public trade prints and evidence descriptor.',
+      },
+      {
+        signature: 'ccxtPublicSnapshot(request: CcxtSnapshotRequest): Promise<CcxtSnapshotResult>',
+        description: 'Fetch a public live cryptocurrency ticker or orderbook snapshot; refuses historical `asOf` cutoffs loudly with `FINANCE_AS_OF_UNSUPPORTED` because live snapshots cannot be reconstructed point-in-time.',
+        parameters: [{ name: 'request', description: 'exchange, symbol, operation (`ticker` or `orderbook`), and `asOf`.' }],
+        returns: 'live snapshot when `asOf` matches the current UTC day.',
+      },
+      {
+        signature: 'dispose(): Promise<void>',
+        description: 'Dispose the underlying HTTP client, aborting any in-flight market-data requests.',
+        parameters: [],
+        returns: 'resolution once active request queues settle.',
+      },
+    ],
+  },
+  {
+    key: 'financePack',
+    summary: 'High-level finance pack service mounted on `ctx.financePack`.',
+    description: 'High-level finance pack service mounted on `ctx.financePack`.',
+    methods: [
+      {
+        signature: 'readonly spec: FinanceSpec',
+        description: 'Validated deployment specification.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly marketData: MarketDataService',
+        description: 'Read-only point-in-time market-data service.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly roleTemplates: readonly FinanceRoleTemplate[]',
+        description: 'Research-only role templates shipped by the finance pack.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly dutyTemplates: readonly FinanceDutyTemplate[]',
+        description: 'Research-only standing duty templates shipped by the finance pack.',
+        parameters: [],
+      },
+      {
+        signature: 'checkBacktest(artifact: FinanceBacktestArtifact): BacktestValidityReport',
+        description: 'Audit a backtest artifact for lookahead, cutoff, survivorship, and cost accounting defects.',
+        parameters: [{ name: 'artifact', description: 'validated backtest artifact.' }],
+        returns: 'structured validity report.',
+      },
+      {
+        signature: 'classifyCall(toolName: string, input: unknown): FinanceSafetyDecision',
+        description: 'Evaluate whether a tool call targets never-class `trade`/`payment`/`transfer` or read-only market data.',
+        parameters: [{ name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }],
+        returns: 'structured safety decision.',
+      },
+    ],
+  },
+  {
     key: 'fs',
     summary: 'Abstract filesystem provider.',
     description: 'Abstract filesystem provider. Targets must preserve identity across aliases; reads expose regular UTF-8 text or typed errors, listings are stable and content-free, and mutations are atomic. Optional guards add stale protection without changing the unguarded provider contract.',
@@ -6758,6 +6946,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
       },
       {
+        signature: 'readonly venueTemplates: Readonly<Record<ManuscriptVenueId, VenueTemplateSpec>>',
+        description: 'Typed registry of the seven bundled publication venue templates (`neurips`, `icml`, `iclr`, `acl`, `cvpr`, `ieee`, `acm`).',
+        parameters: [],
+      },
+      {
         signature: 'createCampaign(input: CreateCampaignInput): Promise<CampaignSnapshot>',
         description: 'Create a new campaign with its initial `frame` node and mirror it to Space when mounted.',
         parameters: [{ name: 'input', description: 'title, question, optional criteria, budget, `asOf` cutoff, Space id, and actor.' }],
@@ -6931,9 +7124,28 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'packageCampaign(input: PackageCampaignInput): Promise<PackageCampaignResult>',
-        description: 'Assemble a `release-package` node for a campaign, collecting non-retracted verified claims and adding an explicit point-in-time disclosure when `frame.asOf` is set.',
-        parameters: [{ name: 'input', description: 'campaign, optional title/target, and requesting actor.' }],
-        returns: 'the release-package node, claim lists, cutoff disclosure, and manifest.',
+        description: 'Assemble a `release-package` node for a campaign, collecting non-retracted verified claims, building optional arXiv and clean reproduction repository bundles, emitting a validated RO-Crate 1.2 descriptor, and adding an explicit point-in-time disclosure when `frame.asOf` is set.',
+        parameters: [{ name: 'input', description: 'campaign, optional title/target, optional arXiv/repro inputs, and requesting actor.' }],
+        returns: 'the release-package node, claim lists, cutoff disclosure, canonical digest, manifest, and built bundles.',
+      },
+      {
+        signature: 'uploadReleasePackage(input: UploadReleasePackageInput): Promise<UploadReleasePackageResult>',
+        description: 'Upload an assembled `release-package` node to an allowed external target (`arxiv`, `github`, `huggingface`, `openreview`, or `zenodo`) ONLY after verifying explicit human `publish` approval bound to the package digest and an owner-granted non-ambient credential.',
+        parameters: [{ name: 'input', description: 'campaign id, `release-package` node id, target, human publish approval, and credential grant.' }],
+        returns: 'durable upload receipt (without secrets) and updated package node id.',
+        throws: ['ResearchLoopError `RESEARCH_LOOP_PUBLISH_UNAPPROVED`, `RESEARCH_LOOP_CREDENTIAL_DENIED`, or `RESEARCH_LOOP_UPLOAD_TARGET_DISALLOWED`.'],
+      },
+      {
+        signature: 'generateManuscriptMacros(input: GenerateManuscriptMacrosInput): Promise<GenerateManuscriptMacrosResult>',
+        description: 'Emit deterministic `generated/*.tex` LaTeX macro definitions (`\\newcommand{\\claim...}{...}`) and table fragments directly from verified `ctx.evidence` claims, tagging each macro with its `ClaimId` and `RunId` and refusing unverified, contradicted, missing, or retracted claims.',
+        parameters: [{ name: 'input', description: 'macro bindings, optional table specs, output directory, and optional file write settings.' }],
+        returns: 'generated `.tex` files, verified entries, `claimsMap` for `latex-claim-consistency`, and written paths.',
+      },
+      {
+        signature: 'runManuscriptPolishLoop(input: RunManuscriptPolishLoopInput): Promise<RunManuscriptPolishLoopResult>',
+        description: 'Execute the multi-stage manuscript build, verification (`latex-compile-log`, `latex-claim-consistency`), page-by-page visual inspection (`render(\'pdf-page\')` + `look`), and four-reviewer polish loop, recording every finding as durable `review` nodes in the campaign graph and stopping once thresholds pass or `polishMaxRounds` is reached.',
+        parameters: [{ name: 'input', description: 'campaign, manuscript entrypoint and sources, generated macros, claims map, venue, and execution context.' }],
+        returns: 'per-round reports, created `review` node ids, and final pass/stop verdict.',
       },
     ],
   },
@@ -14424,6 +14636,30 @@ export const EVENT_API: readonly EventApiEntry[] = [
 /** Shapes of every exported type the Service and Event signatures reference (transitively), sorted by name. */
 export const TYPE_API: readonly TypeApiEntry[] = [
   {
+    name: 'AblationExpansionStrategy',
+    declaration: 'export type AblationExpansionStrategy = \'one-at-a-time\' | \'full-factorial\';',
+  },
+  {
+    name: 'AblationFactorValue',
+    declaration: 'export type AblationFactorValue = string | number | boolean;',
+  },
+  {
+    name: 'AblationGridRequest',
+    declaration: 'export interface AblationGridRequest {\n    readonly name: string;\n    readonly baseline: Readonly<Record<string, AblationFactorValue>>;\n    readonly baselineLabel?: string | undefined;\n    readonly factors: Readonly<Record<string, readonly AblationFactorValue[]>>;\n    readonly strategy?: AblationExpansionStrategy | undefined;\n    readonly seeds?: readonly number[] | undefined;\n    readonly commandTemplate: string;\n    readonly estimatedCostPerRunUsd: number;\n    readonly maxRuns?: number | undefined;\n    readonly maxCostUsd?: number | undefined;\n    readonly branchMode?: BranchEnvMode | undefined;\n    readonly mlflowExperiment?: string | undefined;\n}',
+  },
+  {
+    name: 'AblationMatrixEntry',
+    declaration: 'export interface AblationMatrixEntry {\n    readonly id: string;\n    readonly title: string;\n    readonly role: Extract<ExperimentRole, \'baseline\' | \'ablation\'>;\n    readonly variantLabel: string;\n    readonly ablatedFactors: readonly string[];\n    readonly params: Readonly<Record<string, AblationFactorValue>>;\n    readonly seed: number;\n    readonly command: string;\n    readonly path: string;\n    readonly branchMode: BranchEnvMode;\n    readonly estimatedCostUsd: number;\n}',
+  },
+  {
+    name: 'AblationMatrixPlan',
+    declaration: 'export interface AblationMatrixPlan {\n    readonly name: string;\n    readonly strategy: AblationExpansionStrategy;\n    readonly seeds: readonly number[];\n    readonly baselineRunCount: number;\n    readonly ablationRunCount: number;\n    readonly totalRuns: number;\n    readonly estimatedTotalCostUsd: number;\n    readonly maxRuns: number;\n    readonly maxCostUsd: number;\n    readonly entries: readonly AblationMatrixEntry[];\n    readonly experimentSpecs: readonly ExperimentSpec[];\n}',
+  },
+  {
+    name: 'AblationRunMetadata',
+    declaration: 'export interface AblationRunMetadata {\n    readonly commit: string;\n    readonly patchHash?: ContentHash | undefined;\n    readonly imageDigest: string;\n    readonly lockfileHash: ContentHash;\n    readonly datasetHash: ContentHash;\n    readonly metricsHash: ContentHash;\n    readonly startedAt: number;\n    readonly endedAt: number;\n}',
+  },
+  {
     name: 'AcceptanceConsumerId',
     declaration: 'export type AcceptanceConsumerId = Branded<\'AcceptanceConsumerId\'>;',
   },
@@ -14700,6 +14936,30 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AggregateOp = (typeof AGGREGATE_OPS)[number];',
   },
   {
+    name: 'AiResearchDutyTemplate',
+    declaration: 'export interface AiResearchDutyTemplate {\n    readonly id: string;\n    readonly roleTemplateId: string;\n    readonly duty: DutySpec;\n}',
+  },
+  {
+    name: 'AiResearchRoleTemplate',
+    declaration: 'export interface AiResearchRoleTemplate {\n    readonly id: string;\n    readonly role: RoleRef;\n    readonly summary: string;\n    readonly skills: readonly SkillRef[];\n    readonly capabilities: readonly string[];\n    readonly verifiers: readonly string[];\n    readonly humanApprovedActions: readonly (\'publish\')[];\n}',
+  },
+  {
+    name: 'AiResearchSafetyCategory',
+    declaration: 'export type AiResearchSafetyCategory = \'publish-release\' | \'foreign-repo-pr\' | \'foreign-repo-push\' | \'owned-repo-git\' | \'unclassified\';',
+  },
+  {
+    name: 'AiResearchSafetyDecision',
+    declaration: 'export interface AiResearchSafetyDecision {\n    readonly category: AiResearchSafetyCategory;\n    readonly classification: ActionClassification | undefined;\n    readonly targetRepository?: string | undefined;\n    readonly reason?: string | undefined;\n}',
+  },
+  {
+    name: 'AiResearchSpec',
+    declaration: 'export interface AiResearchSpec {\n    readonly defaultVariant: AiResearchVariant;\n    readonly cacheRoot: string;\n    readonly ownedRepositories: readonly string[];\n    readonly publishHosts: ReadonlySet<string>;\n    readonly shellTools: ReadonlySet<string>;\n    readonly commandArguments: readonly string[];\n    readonly defaultSeeds: readonly number[];\n    readonly maxAblationRuns: number;\n    readonly maxExperimentCostUsd: number;\n    readonly defaultBranchMode: BranchEnvMode;\n    readonly mlflowTrackingUri: string;\n    readonly overfullBoundPt: number;\n    readonly requiredVenueStyleFiles: readonly string[];\n    readonly maxManuscriptPages: number | undefined;\n    readonly allowUnverifiedMacros: boolean;\n    readonly minManuscriptPassRate: number;\n    readonly codingSubagentProvider: string;\n}',
+  },
+  {
+    name: 'AiResearchVariant',
+    declaration: 'export type AiResearchVariant = (typeof AI_RESEARCH_VARIANTS)[number];',
+  },
+  {
     name: 'AlertDelivery',
     declaration: 'export interface AlertDelivery {\n    readonly state: \'pending\' | \'delivered\';\n    readonly attempts: number;\n    readonly lastAttemptAt?: number | undefined;\n    readonly lastError?: string | undefined;\n    readonly deliveredAt?: number | undefined;\n    readonly inboxItem?: string | undefined;\n}',
   },
@@ -14854,6 +15114,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ArchiveSessionOptions',
     declaration: 'export interface ArchiveSessionOptions {\n    readonly stopActivity?: boolean;\n}',
+  },
+  {
+    name: 'ArxivCompileResult',
+    declaration: 'export interface ArxivCompileResult {\n    readonly exitCode: number | null;\n    readonly logText: string;\n    readonly texImage: string;\n    readonly pdfPath?: string | undefined;\n}',
+  },
+  {
+    name: 'ArxivHygieneFinding',
+    declaration: 'export interface ArxivHygieneFinding {\n    readonly kind: ArxivHygieneViolationKind;\n    readonly file: string;\n    readonly line?: number | undefined;\n    readonly message: string;\n}',
+  },
+  {
+    name: 'ArxivHygieneReport',
+    declaration: 'export interface ArxivHygieneReport {\n    readonly clean: boolean;\n    readonly findings: readonly ArxivHygieneFinding[];\n    readonly scannedFiles: readonly string[];\n    readonly referencedFiles: readonly string[];\n}',
+  },
+  {
+    name: 'ArxivHygieneViolationKind',
+    declaration: 'export type ArxivHygieneViolationKind = (typeof ARXIV_HYGIENE_VIOLATION_KINDS)[number];',
+  },
+  {
+    name: 'ArxivPackageResult',
+    declaration: 'export interface ArxivPackageResult {\n    readonly entrypoint: string;\n    readonly files: readonly ReleaseFileEntry[];\n    readonly digests: readonly ReleaseFileDigest[];\n    readonly packageSha256: string;\n    readonly inlinedFiles: readonly string[];\n    readonly referencedAssets: readonly string[];\n    readonly excludedFiles: readonly string[];\n    readonly compile: ArxivCompileResult;\n    readonly hygiene: ArxivHygieneReport;\n}',
   },
   {
     name: 'AskOptions',
@@ -15172,6 +15452,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export class BackendRegistry {\n    register(name: string, backend: StorageBackend): () => void;\n    get(name: string): StorageBackend;\n    names(): string[];\n}',
   },
   {
+    name: 'BacktestValidityReport',
+    declaration: 'export interface BacktestValidityReport {\n    readonly valid: boolean;\n    readonly findings: readonly Finding[];\n    readonly summary: {\n        readonly lookaheadCount: number;\n        readonly survivorshipCount: number;\n        readonly costCount: number;\n        readonly cutoffCount: number;\n    };\n}',
+  },
+  {
     name: 'BashEnvContributor',
     declaration: 'export interface BashEnvContributor {\n    name: string;\n    variables: Readonly<Record<DshEnvironmentKey, BashEnvVariable>>;\n    resolve(execution: ToolExecution): Readonly<Partial<Record<DshEnvironmentKey, string>>>;\n}',
   },
@@ -15408,6 +15692,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface BudgetUsage {\n    readonly residentId: ResidentId;\n    readonly sessionId: SessionId;\n    readonly turn: number;\n    readonly at: number;\n    readonly tokensIn: number;\n    readonly tokensOut: number;\n    readonly costMicros: number;\n}',
   },
   {
+    name: 'BuildArxivPackageInput',
+    declaration: 'export interface BuildArxivPackageInput {\n    readonly entrypoint: string;\n    readonly files: readonly ReleaseFileEntry[];\n    readonly texImage?: string | undefined;\n    readonly compilerCommand?: readonly [\n        string,\n        ...string[]\n    ] | undefined;\n    readonly timeoutMs?: number | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
     name: 'BuildDutyTemplate',
     declaration: 'export interface BuildDutyTemplate {\n    readonly id: string;\n    readonly title: string;\n    readonly summary: string;\n    readonly defaultRole: string;\n    readonly trigger: BuildDutyTrigger;\n    readonly tools: readonly string[];\n    readonly safetyBoundaries: readonly string[];\n    readonly neverActions: readonly BuildNeverAction[];\n    readonly procedure: string;\n}',
   },
@@ -15418,6 +15706,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BuildNeverAction',
     declaration: 'export type BuildNeverAction = (typeof BUILD_NEVER_ACTIONS)[number];',
+  },
+  {
+    name: 'BuildReproRepoInput',
+    declaration: 'export interface BuildReproRepoInput {\n    readonly files: readonly ReleaseFileEntry[];\n    readonly declaredPaths?: readonly string[] | undefined;\n    readonly reproductionScripts?: readonly string[] | undefined;\n    readonly requiredCards?: \'any\' | \'both\' | undefined;\n    readonly excludedGlobs?: readonly string[] | undefined;\n}',
   },
   {
     name: 'BuildRoleTemplate',
@@ -15784,6 +16076,38 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CatalogOperation extends OperationClass {\n    readonly operation: string;\n}',
   },
   {
+    name: 'CcxtCandle',
+    declaration: 'export interface CcxtCandle {\n    readonly timestamp: number;\n    readonly date: string;\n    readonly open: number;\n    readonly high: number;\n    readonly low: number;\n    readonly close: number;\n    readonly volume: number;\n}',
+  },
+  {
+    name: 'CcxtOhlcvRequest',
+    declaration: 'export interface CcxtOhlcvRequest {\n    readonly exchange: string;\n    readonly symbol: string;\n    readonly timeframe?: string | undefined;\n    readonly startDate?: string | undefined;\n    readonly endDate?: string | undefined;\n    readonly asOf?: string | undefined;\n    readonly limit?: number | undefined;\n    readonly apiKey?: string | undefined;\n    readonly secret?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'CcxtOhlcvResult',
+    declaration: 'export interface CcxtOhlcvResult {\n    readonly adapter: \'ccxt-public\';\n    readonly exchange: string;\n    readonly symbol: string;\n    readonly timeframe: string;\n    readonly candles: readonly CcxtCandle[];\n    readonly pit: PointInTimeAudit;\n    readonly evidence: FinanceEvidenceSource;\n}',
+  },
+  {
+    name: 'CcxtPublicTrade',
+    declaration: 'export interface CcxtPublicTrade {\n    readonly id: string;\n    readonly timestamp: number;\n    readonly date: string;\n    readonly price: number;\n    readonly amount: number;\n    readonly side?: \'buy\' | \'sell\' | undefined;\n}',
+  },
+  {
+    name: 'CcxtSnapshotRequest',
+    declaration: 'export interface CcxtSnapshotRequest {\n    readonly exchange: string;\n    readonly symbol: string;\n    readonly operation: \'ticker\' | \'orderbook\';\n    readonly asOf?: string | undefined;\n    readonly apiKey?: string | undefined;\n    readonly secret?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'CcxtSnapshotResult',
+    declaration: 'export interface CcxtSnapshotResult {\n    readonly adapter: \'ccxt-public\';\n    readonly exchange: string;\n    readonly symbol: string;\n    readonly operation: \'ticker\' | \'orderbook\';\n    readonly timestamp: number;\n    readonly date: string;\n    readonly payload: Readonly<Record<string, unknown>>;\n    readonly pit: PointInTimeAudit;\n    readonly evidence: FinanceEvidenceSource;\n}',
+  },
+  {
+    name: 'CcxtTradesRequest',
+    declaration: 'export interface CcxtTradesRequest {\n    readonly exchange: string;\n    readonly symbol: string;\n    readonly asOf?: string | undefined;\n    readonly limit?: number | undefined;\n    readonly endpoint?: string | undefined;\n    readonly apiKey?: string | undefined;\n    readonly secret?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'CcxtTradesResult',
+    declaration: 'export interface CcxtTradesResult {\n    readonly adapter: \'ccxt-public\';\n    readonly exchange: string;\n    readonly symbol: string;\n    readonly trades: readonly CcxtPublicTrade[];\n    readonly pit: PointInTimeAudit;\n    readonly evidence: FinanceEvidenceSource;\n}',
+  },
+  {
     name: 'ChangeResult',
     declaration: 'export interface ChangeResult {\n    changed: boolean;\n    application: \'applied\' | \'restart-required\' | \'overridden\' | \'failed\' | \'cancelled\';\n    keptPatchRows?: string[];\n    restartReason?: RestartReason;\n    stage: \'install\' | \'enable\' | \'remove\';\n    target: string;\n    enabled?: boolean;\n    error?: ManagementError;\n    warnings?: string[];\n    packageResult?: PackageResult;\n    bundle?: string;\n    version?: string;\n    pendingBuilds?: string[];\n    approvedBuilds?: string[];\n    registries?: Registry[];\n    failedAt?: \'registry\' | \'spec-host\';\n}',
   },
@@ -16142,6 +16466,38 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ClockEdge',
     declaration: 'export type ClockEdge = \'rising\' | \'falling\';',
+  },
+  {
+    name: 'CnHkBar',
+    declaration: 'export interface CnHkBar {\n    readonly symbol: string;\n    readonly market: CnHkMarket;\n    readonly tradeDate: string;\n    readonly open: number;\n    readonly high: number;\n    readonly low: number;\n    readonly close: number;\n    readonly volume: number;\n    readonly amount?: number | undefined;\n}',
+  },
+  {
+    name: 'CnHkBarsRequest',
+    declaration: 'export interface CnHkBarsRequest {\n    readonly symbol: string;\n    readonly market: CnHkMarket;\n    readonly provider?: CnHkProvider | undefined;\n    readonly adjust?: \'none\' | \'qfq\' | \'hfq\' | undefined;\n    readonly startDate?: string | undefined;\n    readonly endDate?: string | undefined;\n    readonly asOf?: string | undefined;\n    readonly limit?: number | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'CnHkBarsResult',
+    declaration: 'export interface CnHkBarsResult {\n    readonly adapter: \'akshare-baostock\';\n    readonly provider: CnHkProvider;\n    readonly symbol: string;\n    readonly market: CnHkMarket;\n    readonly bars: readonly CnHkBar[];\n    readonly pit: PointInTimeAudit;\n    readonly evidence: FinanceEvidenceSource;\n}',
+  },
+  {
+    name: 'CnHkFinancialRecord',
+    declaration: 'export interface CnHkFinancialRecord {\n    readonly symbol: string;\n    readonly market: CnHkMarket;\n    readonly announceDate: string;\n    readonly reportPeriod: string;\n    readonly metric: string;\n    readonly value: number;\n    readonly currency: string;\n}',
+  },
+  {
+    name: 'CnHkFinancialsRequest',
+    declaration: 'export interface CnHkFinancialsRequest {\n    readonly symbol: string;\n    readonly market: CnHkMarket;\n    readonly provider?: CnHkProvider | undefined;\n    readonly asOf?: string | undefined;\n    readonly limit?: number | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'CnHkFinancialsResult',
+    declaration: 'export interface CnHkFinancialsResult {\n    readonly adapter: \'akshare-baostock\';\n    readonly provider: CnHkProvider;\n    readonly symbol: string;\n    readonly market: CnHkMarket;\n    readonly records: readonly CnHkFinancialRecord[];\n    readonly pit: PointInTimeAudit;\n    readonly evidence: FinanceEvidenceSource;\n}',
+  },
+  {
+    name: 'CnHkMarket',
+    declaration: 'export type CnHkMarket = \'cn-a\' | \'hk\';',
+  },
+  {
+    name: 'CnHkProvider',
+    declaration: 'export type CnHkProvider = \'akshare\' | \'baostock\';',
   },
   {
     name: 'CoalescedDecision',
@@ -17052,6 +17408,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DirectoryRegistrationHandle {\n    (): void;\n    replace(entries: readonly LlmConfigurableProvider[]): void;\n}',
   },
   {
+    name: 'DispatchAblationInput',
+    declaration: 'export interface DispatchAblationInput {\n    readonly campaignId: CampaignId;\n    readonly sectionNodeId: CampaignNodeId;\n    readonly reason: string;\n    readonly plan: AblationMatrixPlan;\n}',
+  },
+  {
     name: 'DispatchChoice',
     declaration: 'export type DispatchChoice = z.infer<typeof choice>;',
   },
@@ -17210,6 +17570,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DutyTurnUsage',
     declaration: 'export interface DutyTurnUsage {\n    readonly sessionId: SessionId;\n    readonly turn: number;\n    readonly at: number;\n    readonly tokens: number;\n    readonly costUsd?: number | undefined;\n}',
+  },
+  {
+    name: 'DvcRunTrace',
+    declaration: 'export interface DvcRunTrace {\n    readonly stage: string;\n    readonly dvcLockHash: string;\n}',
   },
   {
     name: 'DynamicCordisPackage',
@@ -17752,6 +18116,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ExcerptStance = \'supports\' | \'contradicts\' | \'inconclusive\';',
   },
   {
+    name: 'ExcludedReproFile',
+    declaration: 'export interface ExcludedReproFile {\n    readonly path: string;\n    readonly reason: string;\n}',
+  },
+  {
     name: 'ExecRequest',
     declaration: 'export interface ExecRequest {\n    readonly argv: readonly [\n        string,\n        ...string[]\n    ];\n    readonly cwd?: string | undefined;\n    readonly stdin?: string | undefined;\n    readonly env?: Readonly<Record<string, string>> | undefined;\n    readonly timeoutMs: number;\n}',
   },
@@ -17782,6 +18150,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ExperimentBranchEnvRecord',
     declaration: 'export interface ExperimentBranchEnvRecord {\n    readonly mode: BranchEnvMode;\n    readonly ref: string;\n    readonly cwd?: string | undefined;\n    readonly jobId?: JobId | undefined;\n}',
+  },
+  {
+    name: 'ExperimentMetricEntry',
+    declaration: 'export interface ExperimentMetricEntry {\n    readonly variant: string;\n    readonly role: \'baseline\' | \'ablation\' | \'primary\';\n    readonly metric: string;\n    readonly value: number;\n    readonly seed: number;\n    readonly runId: RunId;\n    readonly claimId: ClaimId;\n    readonly claimStatus: ClaimStatus;\n    readonly reproducibility: ReproducibilityTupleInput;\n    readonly macroName?: string | undefined;\n}',
+  },
+  {
+    name: 'ExperimentReport',
+    declaration: 'export interface ExperimentReport {\n    readonly title: string;\n    readonly hypothesis: string;\n    readonly primaryMetric: string;\n    readonly cutoffDisclosure?: string | undefined;\n    readonly verifiedClaimIds: readonly ClaimId[];\n    readonly excludedObservations: readonly {\n        readonly variant: string;\n        readonly seed: number;\n        readonly claimId: ClaimId;\n        readonly reason: string;\n    }[];\n    readonly summaries: readonly VariantMetricSummary[];\n    readonly latexMacros: string;\n    readonly macroClaims: Readonly<Record<string, string>>;\n    readonly markdown: string;\n}',
+  },
+  {
+    name: 'ExperimentReportRequest',
+    declaration: 'export interface ExperimentReportRequest {\n    readonly title: string;\n    readonly hypothesis: string;\n    readonly primaryMetric: string;\n    readonly higherIsBetter?: boolean | undefined;\n    readonly asOf?: string | undefined;\n    readonly precision?: number | undefined;\n    readonly observations: readonly ExperimentMetricEntry[];\n}',
   },
   {
     name: 'ExperimentRole',
@@ -17976,6 +18356,58 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type FilterValue = string | number | boolean;',
   },
   {
+    name: 'FinanceAdapterId',
+    declaration: 'export type FinanceAdapterId = (typeof FINANCE_ADAPTERS)[number];',
+  },
+  {
+    name: 'FinanceBacktestArtifact',
+    declaration: 'export type FinanceBacktestArtifact = z.infer<typeof financeBacktestSchema>;',
+  },
+  {
+    name: 'FinanceBacktestDefaults',
+    declaration: 'export interface FinanceBacktestDefaults {\n    minTransactionCostBps: number;\n    minSlippageBps: number;\n    maxAnnualizedTurnover: number;\n    maxFindings: number;\n}',
+  },
+  {
+    name: 'FinanceBaseUrls',
+    declaration: 'export interface FinanceBaseUrls {\n    secEdgar: string;\n    secEdgarSearch: string;\n    fred: string;\n    akshareBaostock: string;\n    ccxtPublic: string;\n}',
+  },
+  {
+    name: 'FinanceDutyTemplate',
+    declaration: 'export interface FinanceDutyTemplate {\n    readonly id: string;\n    readonly roleTemplateId: string;\n    readonly duty: DutySpec;\n}',
+  },
+  {
+    name: 'FinanceEvidenceSource',
+    declaration: 'export interface FinanceEvidenceSource {\n    readonly kind: \'url\' | \'dataset\';\n    readonly locator: string;\n    readonly contentHash: ContentHash;\n    readonly retrievedAt: number;\n    readonly asOf: string;\n    readonly adapter: FinanceAdapterId;\n    readonly title: string;\n}',
+  },
+  {
+    name: 'FinanceGatewayServices',
+    declaration: 'export interface FinanceGatewayServices {\n    tushare: string;\n    polygon: string;\n    databento: string;\n}',
+  },
+  {
+    name: 'FinanceKeyDescriptor',
+    declaration: 'export interface FinanceKeyDescriptor {\n    provider: string;\n    label?: string;\n    scopes?: string[];\n    permissions?: string[];\n    readOnly?: boolean;\n}',
+  },
+  {
+    name: 'FinanceNeverActionClass',
+    declaration: 'export type FinanceNeverActionClass = \'trade\' | \'payment\' | \'transfer\';',
+  },
+  {
+    name: 'FinanceRoleTemplate',
+    declaration: 'export interface FinanceRoleTemplate {\n    readonly id: string;\n    readonly role: RoleRef;\n    readonly summary: string;\n    readonly skills: readonly SkillRef[];\n    readonly adapters: readonly FinanceAdapterId[];\n    readonly verifiers: readonly string[];\n    readonly prohibitedActions: readonly (\'trade\' | \'payment\' | \'transfer\')[];\n}',
+  },
+  {
+    name: 'FinanceSafetyCategory',
+    declaration: 'export type FinanceSafetyCategory = FinanceNeverActionClass | \'market-data-read\' | \'unclassified\';',
+  },
+  {
+    name: 'FinanceSafetyDecision',
+    declaration: 'export interface FinanceSafetyDecision {\n    readonly category: FinanceSafetyCategory;\n    readonly classification: ActionClassification | undefined;\n    readonly reason?: string | undefined;\n}',
+  },
+  {
+    name: 'FinanceSpec',
+    declaration: 'export interface FinanceSpec {\n    readonly secUserAgent: string;\n    readonly enabledAdapters: readonly FinanceAdapterId[];\n    readonly enabledSet: ReadonlySet<FinanceAdapterId>;\n    readonly baseUrls: Readonly<FinanceBaseUrls>;\n    readonly credentialGatewayBaseUrl: string | undefined;\n    readonly gatewayServices: Readonly<FinanceGatewayServices>;\n    readonly configuredKeys: readonly FinanceKeyDescriptor[];\n    readonly inspectProcessEnvKeys: boolean;\n    readonly minIntervalMs: Readonly<Record<FinanceAdapterId, number>>;\n    readonly requestTimeoutMs: number;\n    readonly maxResponseBytes: number;\n    readonly maxRetries: number;\n    readonly baseBackoffMs: number;\n    readonly maxBackoffMs: number;\n    readonly defaultLimit: number;\n    readonly maxLimit: number;\n    readonly cacheRoot: string;\n    readonly defaultAsOf: string | undefined;\n    readonly requireAsOf: boolean;\n    readonly backtestDefaults: Readonly<FinanceBacktestDefaults>;\n    readonly shellTools: ReadonlySet<string>;\n    readonly commandArguments: readonly string[];\n}',
+  },
+  {
     name: 'Finding',
     declaration: 'export interface Finding {\n    readonly code: string;\n    readonly message: string;\n    readonly location?: string | undefined;\n}',
   },
@@ -18018,6 +18450,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ForwardProxyEndpointInfo',
     declaration: 'export interface ForwardProxyEndpointInfo {\n    readonly socketPath: string;\n}',
+  },
+  {
+    name: 'FredObservation',
+    declaration: 'export interface FredObservation {\n    readonly date: string;\n    readonly value: number;\n    readonly realtimeStart: string;\n    readonly realtimeEnd?: string | undefined;\n}',
+  },
+  {
+    name: 'FredSeriesRequest',
+    declaration: 'export interface FredSeriesRequest {\n    readonly seriesId: string;\n    readonly startDate?: string | undefined;\n    readonly endDate?: string | undefined;\n    readonly asOf?: string | undefined;\n    readonly limit?: number | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'FredSeriesResult',
+    declaration: 'export interface FredSeriesResult {\n    readonly adapter: \'fred\';\n    readonly seriesId: string;\n    readonly observations: readonly FredObservation[];\n    readonly pit: PointInTimeAudit;\n    readonly evidence: FinanceEvidenceSource;\n}',
   },
   {
     name: 'FreezeReceipt',
@@ -18124,12 +18568,56 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface GalaxyWorkflowResult {\n    readonly id: GalaxyWorkflowId;\n    readonly name: string;\n    readonly stepCount: number;\n    readonly annotation?: string | undefined;\n    readonly evidence: ScienceEvidenceSource;\n}',
   },
   {
+    name: 'GatewayBar',
+    declaration: 'export interface GatewayBar {\n    readonly symbol: string;\n    readonly tradeDate: string;\n    readonly open: number;\n    readonly high: number;\n    readonly low: number;\n    readonly close: number;\n    readonly volume: number;\n}',
+  },
+  {
+    name: 'GatewayBarsRequest',
+    declaration: 'export interface GatewayBarsRequest {\n    readonly provider: GatewayOnlyAdapterId;\n    readonly symbol: string;\n    readonly dataset?: string | undefined;\n    readonly startDate?: string | undefined;\n    readonly endDate?: string | undefined;\n    readonly asOf?: string | undefined;\n    readonly limit?: number | undefined;\n    readonly apiKey?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'GatewayBarsResult',
+    declaration: 'export interface GatewayBarsResult {\n    readonly adapter: GatewayOnlyAdapterId;\n    readonly symbol: string;\n    readonly bars: readonly GatewayBar[];\n    readonly pit: PointInTimeAudit;\n    readonly evidence: FinanceEvidenceSource;\n}',
+  },
+  {
     name: 'GatewayEndpointInfo',
     declaration: 'export interface GatewayEndpointInfo {\n    readonly socketPath: string;\n}',
   },
   {
+    name: 'GatewayFinancialRecord',
+    declaration: 'export interface GatewayFinancialRecord {\n    readonly symbol: string;\n    readonly announceDate: string;\n    readonly reportPeriod: string;\n    readonly metric: string;\n    readonly value: number;\n    readonly currency?: string | undefined;\n}',
+  },
+  {
+    name: 'GatewayFinancialsRequest',
+    declaration: 'export interface GatewayFinancialsRequest {\n    readonly provider: GatewayOnlyAdapterId;\n    readonly symbol: string;\n    readonly asOf?: string | undefined;\n    readonly limit?: number | undefined;\n    readonly apiKey?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'GatewayFinancialsResult',
+    declaration: 'export interface GatewayFinancialsResult {\n    readonly adapter: GatewayOnlyAdapterId;\n    readonly symbol: string;\n    readonly records: readonly GatewayFinancialRecord[];\n    readonly pit: PointInTimeAudit;\n    readonly evidence: FinanceEvidenceSource;\n}',
+  },
+  {
+    name: 'GatewayOnlyAdapterId',
+    declaration: 'export type GatewayOnlyAdapterId = (typeof GATEWAY_ONLY_ADAPTERS)[number];',
+  },
+  {
+    name: 'GeneratedMacroEntry',
+    declaration: 'export interface GeneratedMacroEntry {\n    readonly macroName: string;\n    readonly claimId: ClaimId;\n    readonly runId?: RunId | undefined;\n    readonly value: string;\n    readonly verifier?: string | undefined;\n}',
+  },
+  {
+    name: 'GeneratedTexFile',
+    declaration: 'export interface GeneratedTexFile {\n    readonly relativePath: string;\n    readonly content: string;\n    readonly kind: \'macros\' | \'table\';\n    readonly claimIds: readonly ClaimId[];\n    readonly runIds: readonly RunId[];\n}',
+  },
+  {
     name: 'GenerateImageRequest',
     declaration: 'export interface GenerateImageRequest {\n    readonly prompt: string;\n    readonly size?: string;\n    readonly count?: number;\n    readonly style?: string;\n    readonly references?: readonly ImageAttachmentRef[];\n    readonly format?: ImageMediaType;\n}',
+  },
+  {
+    name: 'GenerateManuscriptMacrosInput',
+    declaration: 'export interface GenerateManuscriptMacrosInput {\n    readonly campaignId?: CampaignId | undefined;\n    readonly macros: readonly ManuscriptMacroSpec[];\n    readonly tables?: readonly ManuscriptTableSpec[] | undefined;\n    readonly outputDir?: string | undefined;\n    readonly macrosFileName?: string | undefined;\n    readonly cwd?: string | undefined;\n    readonly writeFiles?: boolean | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'GenerateManuscriptMacrosResult',
+    declaration: 'export interface GenerateManuscriptMacrosResult {\n    readonly files: readonly GeneratedTexFile[];\n    readonly entries: readonly GeneratedMacroEntry[];\n    readonly claimsMap: Readonly<Record<string, ClaimId>>;\n    readonly writtenPaths: readonly string[];\n}',
   },
   {
     name: 'GenerateOptions',
@@ -19040,6 +19528,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface LatencyAnomaly {\n    readonly traceId: string;\n    readonly spanId: string;\n    readonly service: string;\n    readonly operation: string;\n    readonly durationMs: number;\n    readonly selfTimeMs: number;\n    readonly baselineMedianMs?: number | undefined;\n    readonly ratio?: number | undefined;\n    readonly thresholdMs: number;\n}',
   },
   {
+    name: 'LatexClaimsArtifact',
+    declaration: 'export type LatexClaimsArtifact = z.infer<typeof latexClaimsSchema>;',
+  },
+  {
+    name: 'LatexLogArtifact',
+    declaration: 'export type LatexLogArtifact = z.infer<typeof latexLogSchema>;',
+  },
+  {
     name: 'LearningCycleId',
     declaration: 'export type LearningCycleId = Branded<\'LearningCycleId\'>;',
   },
@@ -19380,12 +19876,76 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ManualCompactAgentContext extends CompactionAgentContext {\n    runMaintenance<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T>;\n}',
   },
   {
+    name: 'ManuscriptCheckOutcome',
+    declaration: 'export interface ManuscriptCheckOutcome {\n    readonly verifier: \'latex-claim-consistency\' | \'latex-compile-log\';\n    readonly status: Verdict[\'status\'];\n    readonly passed: boolean;\n    readonly findings: readonly Finding[];\n    readonly claimId?: ClaimId | undefined;\n}',
+  },
+  {
+    name: 'ManuscriptMacroSpec',
+    declaration: 'export interface ManuscriptMacroSpec {\n    readonly macroName: string;\n    readonly claimId: ClaimId;\n    readonly value: string;\n    readonly runId?: RunId | undefined;\n    readonly description?: string | undefined;\n}',
+  },
+  {
+    name: 'ManuscriptPolishRoundReport',
+    declaration: 'export interface ManuscriptPolishRoundReport {\n    readonly round: number;\n    readonly compileExitCode: number | null;\n    readonly pdfPath: string;\n    readonly pageCount: number;\n    readonly compileLog: VerifierStageReport;\n    readonly claimConsistency: VerifierStageReport;\n    readonly visual: VisualStageReport;\n    readonly reviews: readonly RecordedReviewerVerdict[];\n    readonly passed: boolean;\n    readonly reviewNodeIds: readonly CampaignNodeId[];\n}',
+  },
+  {
+    name: 'ManuscriptReviewerRole',
+    declaration: 'export type ManuscriptReviewerRole = (typeof MANUSCRIPT_REVIEWER_ROLES)[number];',
+  },
+  {
+    name: 'ManuscriptReviewFinding',
+    declaration: 'export interface ManuscriptReviewFinding {\n    readonly severity: ManuscriptReviewSeverity;\n    readonly message: string;\n    readonly location?: string | undefined;\n}',
+  },
+  {
+    name: 'ManuscriptReviewResult',
+    declaration: 'export interface ManuscriptReviewResult {\n    readonly role: ManuscriptReviewerRole;\n    readonly score: number;\n    readonly summary: string;\n    readonly findings: readonly ManuscriptReviewFinding[];\n    readonly modelRoute?: ReviewerModelRoute | undefined;\n}',
+  },
+  {
+    name: 'ManuscriptReviewSeverity',
+    declaration: 'export type ManuscriptReviewSeverity = \'major\' | \'minor\' | \'nit\';',
+  },
+  {
+    name: 'ManuscriptReviserPort',
+    declaration: 'export interface ManuscriptReviserPort {\n    revise(roundReport: ManuscriptPolishRoundReport, nextRound: number, signal: AbortSignal): Promise<void>;\n}',
+  },
+  {
+    name: 'ManuscriptTableCell',
+    declaration: 'export interface ManuscriptTableCell {\n    readonly macroName?: string | undefined;\n    readonly text?: string | undefined;\n    readonly emphasis?: \'plain\' | \'bold\' | \'italic\' | undefined;\n}',
+  },
+  {
+    name: 'ManuscriptTableRow',
+    declaration: 'export interface ManuscriptTableRow {\n    readonly label: string;\n    readonly cells: readonly ManuscriptTableCell[];\n}',
+  },
+  {
+    name: 'ManuscriptTableSpec',
+    declaration: 'export interface ManuscriptTableSpec {\n    readonly id: string;\n    readonly caption: string;\n    readonly label: string;\n    readonly columns: readonly string[];\n    readonly alignment?: string | undefined;\n    readonly rows: readonly ManuscriptTableRow[];\n}',
+  },
+  {
+    name: 'ManuscriptTextSource',
+    declaration: 'export interface ManuscriptTextSource {\n    readonly label: string;\n    readonly text: string;\n}',
+  },
+  {
+    name: 'ManuscriptVenueId',
+    declaration: 'export type ManuscriptVenueId = (typeof MANUSCRIPT_VENUE_IDS)[number];',
+  },
+  {
+    name: 'ManuscriptVerificationInput',
+    declaration: 'export interface ManuscriptVerificationInput {\n    readonly claimsArtifact: LatexClaimsArtifact;\n    readonly compileLogArtifact: LatexLogArtifact;\n    readonly minPassRate?: number | undefined;\n}',
+  },
+  {
+    name: 'ManuscriptVerificationReport',
+    declaration: 'export interface ManuscriptVerificationReport {\n    readonly passed: boolean;\n    readonly passRate: number;\n    readonly minPassRate: number;\n    readonly totalFindings: number;\n    readonly checks: readonly ManuscriptCheckOutcome[];\n}',
+  },
+  {
     name: 'MarketCharter',
     declaration: 'export interface MarketCharter {\n    readonly agentId: string;\n    readonly text: string;\n}',
   },
   {
     name: 'MarketCompatibility',
     declaration: 'export type MarketCompatibility = {\n    readonly compatible: true;\n} | {\n    readonly compatible: false;\n    readonly runtimeVersion: string;\n    readonly requirements: Readonly<Record<string, string>>;\n    readonly exempted: boolean;\n};',
+  },
+  {
+    name: 'MarketDataService',
+    declaration: 'export interface MarketDataService {\n    secSearchFilings(request: SecSearchRequest): Promise<SecSearchResult>;\n    secCompanyFilings(request: SecCompanyFilingsRequest): Promise<SecCompanyFilingsResult>;\n    secXbrlFacts(request: SecXbrlFactsRequest): Promise<SecXbrlFactsResult>;\n    fredSeriesObservations(request: FredSeriesRequest): Promise<FredSeriesResult>;\n    cnHkDailyBars(request: CnHkBarsRequest): Promise<CnHkBarsResult>;\n    cnHkFinancialReports(request: CnHkFinancialsRequest): Promise<CnHkFinancialsResult>;\n    gatewayDailyBars(request: GatewayBarsRequest): Promise<GatewayBarsResult>;\n    gatewayFinancialReports(request: GatewayFinancialsRequest): Promise<GatewayFinancialsResult>;\n    ccxtPublicOhlcv(request: CcxtOhlcvRequest): Promise<CcxtOhlcvResult>;\n    ccxtPublicTrades(request: CcxtTradesRequest): Promise<CcxtTradesResult>;\n    ccxtPublicSnapshot(request: CcxtSnapshotRequest): Promise<CcxtSnapshotResult>;\n    dispose(): Promise<void>;\n}',
   },
   {
     name: 'MarketDeclaration',
@@ -19904,6 +20464,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MipSolverResult {\n    readonly solver: \'highs\' | \'scip\' | \'ortools\' | \'unknown\';\n    readonly status: \'optimal\' | \'feasible\' | \'infeasible\' | \'unbounded\' | \'unknown\';\n    readonly objective?: number | undefined;\n    readonly values: Readonly<Record<string, number>>;\n}',
   },
   {
+    name: 'MlflowRunTrace',
+    declaration: 'export interface MlflowRunTrace {\n    readonly mlflowRunId: string;\n    readonly experimentName: string;\n    readonly trackingUri: string;\n}',
+  },
+  {
     name: 'ModDefinition',
     declaration: 'export interface ModDefinition {\n    readonly name: string;\n    readonly version?: string;\n    readonly root?: string;\n    readonly options?: PluginOptions;\n    readonly register: ModRegister;\n}',
   },
@@ -20305,11 +20869,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PackageCampaignInput',
-    declaration: 'export interface PackageCampaignInput {\n    readonly campaignId: CampaignId;\n    readonly title?: string | undefined;\n    readonly target?: string | undefined;\n    readonly actor: EvidenceActor;\n}',
+    declaration: 'export interface PackageCampaignInput {\n    readonly campaignId: CampaignId;\n    readonly title?: string | undefined;\n    readonly target?: string | undefined;\n    readonly actor: EvidenceActor;\n    readonly arxiv?: BuildArxivPackageInput | undefined;\n    readonly repro?: BuildReproRepoInput | undefined;\n    readonly license?: ReleaseRoCrateLicense | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
   },
   {
     name: 'PackageCampaignResult',
-    declaration: 'export interface PackageCampaignResult {\n    readonly packageNode: CampaignNodeRecord;\n    readonly includedClaimIds: readonly ClaimId[];\n    readonly excludedRetractedClaimIds: readonly ClaimId[];\n    readonly cutoffDisclosure?: string | undefined;\n    readonly manifest: Readonly<Record<string, JsonValue>>;\n}',
+    declaration: 'export interface PackageCampaignResult {\n    readonly packageNode: CampaignNodeRecord;\n    readonly includedClaimIds: readonly ClaimId[];\n    readonly excludedRetractedClaimIds: readonly ClaimId[];\n    readonly cutoffDisclosure?: string | undefined;\n    readonly manifest: Readonly<Record<string, JsonValue>>;\n    readonly packageDigest: string;\n    readonly arxiv?: ArxivPackageResult | undefined;\n    readonly repro?: ReproPackageResult | undefined;\n    readonly roCrate?: ReleaseRoCrateResult | undefined;\n}',
   },
   {
     name: 'PackageResult',
@@ -20334,6 +20898,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PageRevisionSummary',
     declaration: 'export type PageRevisionSummary = Omit<RevisionRecord, \'text\' | \'blocks\'> & {\n    readonly id: string;\n};',
+  },
+  {
+    name: 'PageVisualInspection',
+    declaration: 'export interface PageVisualInspection {\n    readonly page: number;\n    readonly renderedPath: string;\n    readonly lookTarget: string;\n    readonly fullWidth: number;\n    readonly fullHeight: number;\n    readonly imageAttachmentId: string;\n    readonly findings: readonly VisualPageFinding[];\n}',
   },
   {
     name: 'PageWritePreconditions',
@@ -20566,6 +21134,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PluginUpdateReview',
     declaration: 'export type PluginUpdateReview = {\n    readonly status: \'reviewed\';\n    readonly name: string;\n    readonly installed: {\n        readonly version?: string;\n        readonly permissions?: DshPermissionsManifest;\n    };\n    readonly target: {\n        readonly version?: string;\n        readonly permissions?: DshPermissionsManifest;\n    };\n    readonly diff: PermissionsDiff;\n    readonly problems: readonly string[];\n} | {\n    readonly status: \'refused\';\n    readonly reason: string;\n    readonly problem?: PluginInspectProblem;\n};',
+  },
+  {
+    name: 'PointInTimeAudit',
+    declaration: 'export interface PointInTimeAudit {\n    readonly asOf: string;\n    readonly droppedPostCutoffCount: number;\n    readonly droppedUndatedCount: number;\n}',
   },
   {
     name: 'PollReport',
@@ -21132,6 +21704,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PtcRunSpec extends PtcRunRequest {\n    cwd: string;\n    timeoutMs: number | null;\n}',
   },
   {
+    name: 'PublishApprovalRecord',
+    declaration: 'export interface PublishApprovalRecord {\n    readonly approvalId: string;\n    readonly actionClass: \'publish\';\n    readonly approvedBy: MemberRef;\n    readonly campaignId: CampaignId;\n    readonly target: ReleaseUploadTarget;\n    readonly packageDigest: string;\n    readonly approvedAt: number;\n    readonly expiresAt?: number | undefined;\n    readonly token: string;\n}',
+  },
+  {
     name: 'PublishedVersion',
     declaration: 'export interface PublishedVersion {\n    readonly id: PublishedVersionId;\n    readonly targetKind: ProposalTargetKind;\n    readonly targetName: string;\n    readonly targetPath: string;\n    readonly version: string;\n    readonly previousVersion?: string | undefined;\n    readonly description: string;\n    readonly content: string;\n    readonly digest: string;\n    readonly proposalId: LearningProposalId;\n    readonly approvalId: ApprovalDecisionId;\n    readonly approvedBy: string;\n    readonly publishedAt: number;\n}',
   },
@@ -21230,6 +21806,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ReceiptStatus',
     declaration: 'export type ReceiptStatus = \'done\' | \'failed\' | \'skipped\' | \'denied\' | \'pending-approval\' | \'delivered\' | \'deferred\' | \'dropped\';',
+  },
+  {
+    name: 'RecordedReviewerVerdict',
+    declaration: 'export interface RecordedReviewerVerdict extends ManuscriptReviewResult {\n    readonly reviewNodeId: CampaignNodeId;\n    readonly passed: boolean;\n}',
   },
   {
     name: 'RecordEvidenceRequest',
@@ -21346,6 +21926,34 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RejectedItem',
     declaration: 'export interface RejectedItem {\n    readonly item: string;\n    readonly reason: string;\n}',
+  },
+  {
+    name: 'ReleaseCredentialGrant',
+    declaration: 'export interface ReleaseCredentialGrant {\n    readonly credentialId: string;\n    readonly grantedBy: MemberRef;\n    readonly allowedTargets: readonly ReleaseUploadTarget[];\n    readonly expiresAt?: number | undefined;\n}',
+  },
+  {
+    name: 'ReleaseFileDigest',
+    declaration: 'export interface ReleaseFileDigest {\n    readonly path: string;\n    readonly sha256: string;\n    readonly bytes: number;\n}',
+  },
+  {
+    name: 'ReleaseFileEntry',
+    declaration: 'export interface ReleaseFileEntry {\n    readonly path: string;\n    readonly content: string | Uint8Array;\n}',
+  },
+  {
+    name: 'ReleaseRoCrateLicense',
+    declaration: 'export interface ReleaseRoCrateLicense {\n    readonly id: string;\n    readonly name: string;\n}',
+  },
+  {
+    name: 'ReleaseRoCrateResult',
+    declaration: 'export interface ReleaseRoCrateResult {\n    readonly descriptorPath: typeof RO_CRATE_DESCRIPTOR_ID;\n    readonly document: RoCrateDocument;\n    readonly json: string;\n    readonly sha256: string;\n}',
+  },
+  {
+    name: 'ReleaseUploadReceipt',
+    declaration: 'export interface ReleaseUploadReceipt {\n    readonly target: ReleaseUploadTarget;\n    readonly remoteId: string;\n    readonly url?: string | undefined;\n    readonly uploadedAt: number;\n    readonly approvalId: string;\n    readonly credentialId: string;\n    readonly packageDigest: string;\n}',
+  },
+  {
+    name: 'ReleaseUploadTarget',
+    declaration: 'export type ReleaseUploadTarget = \'arxiv\' | \'github\' | \'huggingface\' | \'openreview\' | \'zenodo\';',
   },
   {
     name: 'Reload',
@@ -21528,8 +22136,28 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ReportSourceSummary {\n    readonly sourceIds: readonly SourceId[];\n    readonly kind: SourceKind;\n    readonly locator: string;\n    readonly title: string;\n    readonly readerUsed: SourceReaderKind;\n    readonly originKey: SourceOriginKey;\n    readonly contentHash: ContentHash;\n    readonly publishedAt?: string | undefined;\n}',
   },
   {
+    name: 'ReproducibilityIssue',
+    declaration: 'export interface ReproducibilityIssue {\n    readonly code: \'MISSING_RUN_FIELD\' | \'INVALID_COMMIT\' | \'INVALID_IMAGE_DIGEST\' | \'INVALID_CONTENT_HASH\' | \'INVALID_TIMESTAMPS\' | \'INVALID_MLFLOW_TRACE\' | \'INVALID_DVC_TRACE\';\n    readonly field: string;\n    readonly message: string;\n}',
+  },
+  {
     name: 'ReproducibilityMetadata',
     declaration: 'export interface ReproducibilityMetadata {\n    readonly commit?: string | undefined;\n    readonly imageDigest?: string | undefined;\n    readonly lockfileHash?: ContentHash | undefined;\n    readonly datasetHash?: ContentHash | undefined;\n    readonly seed?: string | undefined;\n}',
+  },
+  {
+    name: 'ReproducibilityTupleInput',
+    declaration: 'export interface ReproducibilityTupleInput {\n    readonly run: Pick<EvidenceRunRecord, \'commit\' | \'patchHash\' | \'imageDigest\' | \'lockfileHash\' | \'seed\' | \'command\' | \'datasetHash\' | \'metricsHash\' | \'startedAt\' | \'endedAt\'>;\n    readonly mlflow?: MlflowRunTrace | undefined;\n    readonly dvc?: DvcRunTrace | undefined;\n}',
+  },
+  {
+    name: 'ReproducibilityValidationResult',
+    declaration: 'export interface ReproducibilityValidationResult {\n    readonly valid: boolean;\n    readonly missingFields: readonly string[];\n    readonly issues: readonly ReproducibilityIssue[];\n}',
+  },
+  {
+    name: 'ReproPackageManifest',
+    declaration: 'export interface ReproPackageManifest {\n    readonly treeSha256: string;\n    readonly lockfileOrContainer: string;\n    readonly environmentRecipes: readonly string[];\n    readonly licensePath: string;\n    readonly reproductionScripts: readonly string[];\n    readonly modelCardPath?: string | undefined;\n    readonly datasetCardPath?: string | undefined;\n    readonly includedFiles: readonly ReleaseFileDigest[];\n    readonly excludedFiles: readonly ExcludedReproFile[];\n}',
+  },
+  {
+    name: 'ReproPackageResult',
+    declaration: 'export interface ReproPackageResult {\n    readonly files: readonly ReleaseFileEntry[];\n    readonly manifest: ReproPackageManifest;\n}',
   },
   {
     name: 'RequestErrorAction',
@@ -21568,8 +22196,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RerunOutcome {\n    readonly metricsHash: ContentHash;\n}',
   },
   {
+    name: 'ResearchLoopService',
+    declaration: 'export interface ResearchLoopService {\n    readonly settings: ResearchLoopSettings;\n    readonly venueTemplates: Readonly<Record<ManuscriptVenueId, VenueTemplateSpec>>;\n    createCampaign(input: CreateCampaignInput): Promise<CampaignSnapshot>;\n    getCampaign(campaignId: CampaignId): CampaignSnapshot | undefined;\n    listCampaigns(): readonly CampaignRecord[];\n    getNode(nodeId: CampaignNodeId): CampaignNodeRecord | undefined;\n    listNodes(campaignId: CampaignId, filter?: CampaignNodeFilter): readonly CampaignNodeRecord[];\n    listEdges(campaignId: CampaignId, filter?: CampaignEdgeFilter): readonly CampaignEdgeRecord[];\n    addNode(input: AddNodeInput): Promise<CampaignNodeRecord>;\n    addEdge(input: AddEdgeInput): Promise<CampaignEdgeRecord>;\n    updateNodeStatus(nodeId: CampaignNodeId, status: CampaignNodeStatus, options?: UpdateNodeStatusOptions): Promise<CampaignNodeRecord>;\n    pivotFraming(input: PivotFramingInput): Promise<PivotFramingResult>;\n    spawnAblationFromManuscript(input: SpawnAblationInput): Promise<SpawnAblationResult>;\n    resumeManuscriptSection(sectionNodeId: CampaignNodeId): Promise<CampaignNodeRecord>;\n    targetedLiteratureProbe(input: TargetedLiteratureProbeInput): Promise<TargetedLiteratureProbeResult>;\n    retract(input: RetractInput): Promise<RetractResult>;\n    runExperimentSuite(input: RunExperimentSuiteInput): Promise<RunExperimentSuiteResult>;\n    evaluateNode(nodeId: CampaignNodeId): Promise<CampaignNodeRecord>;\n    excludedPaths(campaignId /* …truncated — full shape in source */',
+  },
+  {
     name: 'ResearchLoopSettings',
-    declaration: 'export interface ResearchLoopSettings {\n    readonly maxNodesPerCampaign: number;\n    readonly maxEdgesPerCampaign: number;\n    readonly maxActiveExperiments: number;\n    readonly experimentTimeoutMs: number;\n    readonly probeMaxSources: number;\n    readonly probeTimeoutMs: number;\n    readonly checkpointTtlMinutes: number;\n    readonly defaultFallbackApprovers: readonly string[];\n    readonly checkpointInboxSection: string;\n    readonly maxStatusNodes: number;\n    readonly archiveUrlPrefixes: readonly string[];\n    readonly marketDataToolPrefixes: readonly string[];\n    readonly scholarToolPrefixes: readonly string[];\n    readonly memoryToolNames: readonly string[];\n}',
+    declaration: 'export interface ResearchLoopSettings {\n    readonly maxNodesPerCampaign: number;\n    readonly maxEdgesPerCampaign: number;\n    readonly maxActiveExperiments: number;\n    readonly experimentTimeoutMs: number;\n    readonly probeMaxSources: number;\n    readonly probeTimeoutMs: number;\n    readonly checkpointTtlMinutes: number;\n    readonly defaultFallbackApprovers: readonly string[];\n    readonly checkpointInboxSection: string;\n    readonly maxStatusNodes: number;\n    readonly archiveUrlPrefixes: readonly string[];\n    readonly marketDataToolPrefixes: readonly string[];\n    readonly scholarToolPrefixes: readonly string[];\n    readonly memoryToolNames: readonly string[];\n    readonly latexCompiler: readonly [\n        string,\n        ...string[]\n    ];\n    readonly latexCompileTimeoutMs: number;\n    readonly polishMaxRounds: number;\n    readonly minReviewScore: number;\n    readonly overfullBoundPt: number;\n    readonly manuscriptGeneratedDir: string;\n    readonly reviewerSubagentProvider: string;\n    readonly reviewerTimeoutMs: number;\n    readonly reviewerRoutes: Readonly<Partial<Record<ManuscriptReviewerRole, ReviewerModelRoute>>>;\n    readonly arxivTexImage: string;\n    readonly arxivCompilerCommand: readonly [\n        string,\n        ...string[]\n    ];\n    readonly reproExcludedGlobs: readonly string[];\n    readonly allowedUploadTargets: readonly ReleaseUploadTarget[];\n    readonly packageTimeoutMs: number;\n}',
   },
   {
     name: 'ResearchRunId',
@@ -21748,6 +22380,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ReviewAndPublishOptions {\n    readonly approvers?: readonly PrincipalId[] | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
   },
   {
+    name: 'ReviewerModelRoute',
+    declaration: 'export interface ReviewerModelRoute {\n    readonly provider: string;\n    readonly model: string;\n}',
+  },
+  {
     name: 'ReviewOutcome',
     declaration: 'export type ReviewOutcome = (typeof REVIEW_OUTCOMES)[number];',
   },
@@ -21850,6 +22486,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RunInput',
     declaration: 'export type RunInput = Omit<EvidenceRunRecord, \'id\'>;',
+  },
+  {
+    name: 'RunManuscriptPolishLoopInput',
+    declaration: 'export interface RunManuscriptPolishLoopInput {\n    readonly campaignId: CampaignId;\n    readonly parentNodeId?: CampaignNodeId | undefined;\n    readonly title: string;\n    readonly manuscriptFile: string;\n    readonly venue?: ManuscriptVenueId | undefined;\n    readonly manuscriptSources: readonly ManuscriptTextSource[];\n    readonly generatedSources: readonly ManuscriptTextSource[];\n    readonly claimsMap: Readonly<Record<string, ClaimId>>;\n    readonly cwd: string;\n    readonly actor: EvidenceActor;\n    readonly session: SessionId;\n    readonly seq: number;\n    readonly agent?: Agent | undefined;\n    readonly minPages?: number | undefined;\n    readonly maxPages?: number | undefined;\n    readonly requiredStyleFiles?: readonly string[] | undefined;\n    readonly overfullBoundPt?: number | undefined;\n    readonly minReviewScore?: number | undefined;\n    readonly maxRounds?: number | undefined;\n    readonly onRevise?: ManuscriptReviserPort[\'revise\'] | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'RunManuscriptPolishLoopResult',
+    declaration: 'export interface RunManuscriptPolishLoopResult {\n    readonly passed: boolean;\n    readonly stopReason: \'thresholds-passed\' | \'max-rounds-reached\';\n    readonly roundsCompleted: number;\n    readonly maxRounds: number;\n    readonly venue?: VenueTemplateSpec | undefined;\n    readonly rounds: readonly ManuscriptPolishRoundReport[];\n    readonly reviewNodeIds: readonly CampaignNodeId[];\n    readonly remainingIssues: readonly string[];\n}',
   },
   {
     name: 'RunnerFailureRule',
@@ -22190,6 +22834,38 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SearchResultView',
     declaration: 'export type SearchResultView = SearchMatchesResultView | SearchPathsResultView;',
+  },
+  {
+    name: 'SecCompanyFilingsRequest',
+    declaration: 'export interface SecCompanyFilingsRequest {\n    readonly cik: string;\n    readonly forms?: readonly string[] | undefined;\n    readonly asOf?: string | undefined;\n    readonly limit?: number | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'SecCompanyFilingsResult',
+    declaration: 'export interface SecCompanyFilingsResult {\n    readonly adapter: \'sec-edgar\';\n    readonly cik: string;\n    readonly entityName: string;\n    readonly filings: readonly SecFilingHit[];\n    readonly pit: PointInTimeAudit;\n    readonly evidence: FinanceEvidenceSource;\n}',
+  },
+  {
+    name: 'SecFilingHit',
+    declaration: 'export interface SecFilingHit {\n    readonly accessionNumber: string;\n    readonly form: string;\n    readonly filingDate: string;\n    readonly reportDate?: string | undefined;\n    readonly cik?: string | undefined;\n    readonly entityName?: string | undefined;\n    readonly description?: string | undefined;\n}',
+  },
+  {
+    name: 'SecSearchRequest',
+    declaration: 'export interface SecSearchRequest {\n    readonly query: string;\n    readonly forms?: readonly string[] | undefined;\n    readonly cik?: string | undefined;\n    readonly startDate?: string | undefined;\n    readonly endDate?: string | undefined;\n    readonly asOf?: string | undefined;\n    readonly limit?: number | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'SecSearchResult',
+    declaration: 'export interface SecSearchResult {\n    readonly adapter: \'sec-edgar\';\n    readonly filings: readonly SecFilingHit[];\n    readonly pit: PointInTimeAudit;\n    readonly evidence: FinanceEvidenceSource;\n}',
+  },
+  {
+    name: 'SecXbrlFact',
+    declaration: 'export interface SecXbrlFact {\n    readonly taxonomy: string;\n    readonly concept: string;\n    readonly unit: string;\n    readonly value: number;\n    readonly filedDate: string;\n    readonly periodEnd?: string | undefined;\n    readonly periodStart?: string | undefined;\n    readonly fiscalYear?: number | undefined;\n    readonly fiscalPeriod?: string | undefined;\n    readonly form?: string | undefined;\n    readonly accessionNumber?: string | undefined;\n}',
+  },
+  {
+    name: 'SecXbrlFactsRequest',
+    declaration: 'export interface SecXbrlFactsRequest {\n    readonly cik: string;\n    readonly taxonomy?: string | undefined;\n    readonly concept: string;\n    readonly unit?: string | undefined;\n    readonly asOf?: string | undefined;\n    readonly limit?: number | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'SecXbrlFactsResult',
+    declaration: 'export interface SecXbrlFactsResult {\n    readonly adapter: \'sec-edgar\';\n    readonly cik: string;\n    readonly entityName: string;\n    readonly facts: readonly SecXbrlFact[];\n    readonly pit: PointInTimeAudit;\n    readonly evidence: FinanceEvidenceSource;\n}',
   },
   {
     name: 'SelectCandidateOptions',
@@ -25040,6 +25716,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface UpdateTeamTaskRequest {\n    readonly taskId: TeamTaskId;\n    readonly expectedRevision: number;\n    readonly action: TeamTaskAction;\n    readonly subject?: string;\n    readonly description?: string;\n    readonly blockedBy?: readonly TeamTaskId[];\n    readonly writeScopes?: readonly string[];\n    readonly owner?: string;\n}',
   },
   {
+    name: 'UploadReleasePackageInput',
+    declaration: 'export interface UploadReleasePackageInput {\n    readonly campaignId: CampaignId;\n    readonly packageNodeId: CampaignNodeId;\n    readonly target: ReleaseUploadTarget;\n    readonly approval?: PublishApprovalRecord | undefined;\n    readonly credentialGrant?: ReleaseCredentialGrant | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'UploadReleasePackageResult',
+    declaration: 'export interface UploadReleasePackageResult {\n    readonly receipt: ReleaseUploadReceipt;\n    readonly packageNodeId: CampaignNodeId;\n}',
+  },
+  {
     name: 'UpscaleRequest',
     declaration: 'export interface UpscaleRequest {\n    readonly image: ImageAttachmentRef;\n    readonly factor: number;\n    readonly format?: ImageMediaType;\n}',
   },
@@ -25066,6 +25750,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'UserModelQuery',
     declaration: 'export interface UserModelQuery {\n    readonly kind?: UserModelKind;\n}',
+  },
+  {
+    name: 'VariantMetricSummary',
+    declaration: 'export interface VariantMetricSummary {\n    readonly variant: string;\n    readonly role: \'baseline\' | \'ablation\' | \'primary\';\n    readonly metric: string;\n    readonly seedCount: number;\n    readonly mean: number;\n    readonly std: number;\n    readonly deltaFromBaseline: number | undefined;\n    readonly macroName: string;\n    readonly claimIds: readonly ClaimId[];\n    readonly runIds: readonly RunId[];\n}',
+  },
+  {
+    name: 'VenueColumnMode',
+    declaration: 'export type VenueColumnMode = \'single\' | \'double\';',
+  },
+  {
+    name: 'VenueTemplateSpec',
+    declaration: 'export interface VenueTemplateSpec {\n    readonly id: ManuscriptVenueId;\n    readonly displayName: string;\n    readonly skillName: `venue-${ManuscriptVenueId}`;\n    readonly maxMainPages: number;\n    readonly columnMode: VenueColumnMode;\n    readonly documentClass: string;\n    readonly requiredStyleFiles: readonly string[];\n    readonly citationMacros: readonly string[];\n    readonly bibliographyStyle: string;\n    readonly anonymousSubmission: boolean;\n    readonly notes: string;\n}',
   },
   {
     name: 'Verdict',
@@ -25136,8 +25832,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface VerifierRuntime {\n    readonly settings: VerifierSettings;\n    readonly options: VerifyOptions;\n    readonly signal: AbortSignal;\n    readonly process: ProcessPort;\n    readonly files: FilePort;\n    readonly judge: JudgePort;\n    readonly evidence: EvidenceService;\n}',
   },
   {
+    name: 'VerifierService',
+    declaration: 'export interface VerifierService {\n    register<A>(kind: string, verifier: Verifier<A>): () => void;\n    kinds(): readonly string[];\n    verify(kind: string, artifact: unknown, options: VerifyOptions): Promise<ClaimId>;\n    verifyDetailed(kind: string, artifact: unknown, options: VerifyOptions): Promise<VerifyResult>;\n}',
+  },
+  {
     name: 'VerifierSettings',
     declaration: 'export interface VerifierSettings {\n    readonly maxFileBytes: number;\n    readonly processTimeoutMs: number;\n    readonly processGraceMs: number;\n    readonly maxOutputBytes: number;\n    readonly maxExcerptChars: number;\n    readonly maxFindings: number;\n    readonly maxDataRows: number;\n    readonly leanCommand: Command;\n    readonly z3Command: Command;\n    readonly pythonCommand: Command;\n    readonly subagentProvider: string;\n    readonly rubric: ModelRoute | undefined;\n    readonly crossModel: ModelRoute | undefined;\n    readonly overfullBoundPt: number;\n    readonly headlineEnvironments: readonly string[];\n    readonly tableEnvironments: readonly string[];\n    readonly exemptLiterals: readonly string[];\n    readonly allowUnverifiedMacros: boolean;\n}',
+  },
+  {
+    name: 'VerifierStageReport',
+    declaration: 'export interface VerifierStageReport {\n    readonly verifier: \'latex-compile-log\' | \'latex-claim-consistency\';\n    readonly claimId?: ClaimId | undefined;\n    readonly status: VerdictStatus;\n    readonly confidence: number;\n    readonly findings: readonly Finding[];\n    readonly reviewNodeId: CampaignNodeId;\n}',
   },
   {
     name: 'VerifyOptions',
@@ -25186,6 +25890,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ViewSurface',
     declaration: 'export type ViewSurface = (typeof VIEW_SURFACES)[number];',
+  },
+  {
+    name: 'VisualDefectKind',
+    declaration: 'export type VisualDefectKind = (typeof VISUAL_DEFECT_KINDS)[number];',
+  },
+  {
+    name: 'VisualPageFinding',
+    declaration: 'export interface VisualPageFinding {\n    readonly page: number;\n    readonly kind: VisualDefectKind;\n    readonly severity: \'error\' | \'warning\';\n    readonly message: string;\n    readonly location?: string | undefined;\n}',
+  },
+  {
+    name: 'VisualStageReport',
+    declaration: 'export interface VisualStageReport {\n    readonly pagesInspected: number;\n    readonly pages: readonly PageVisualInspection[];\n    readonly findings: readonly VisualPageFinding[];\n    readonly passed: boolean;\n    readonly reviewNodeId: CampaignNodeId;\n}',
   },
   {
     name: 'WatchdogEnforcementMethod',
