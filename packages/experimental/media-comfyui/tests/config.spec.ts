@@ -1,3 +1,5 @@
+import { PassThrough, Writable } from 'node:stream'
+import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
 import { describe, expect, it, vi } from 'vitest'
 import { relayChannelOpener } from '../src/channel.ts'
 import { Config, resolveConfig, type ConfigInput } from '../src/config.ts'
@@ -28,6 +30,44 @@ describe('config', () => {
     expect(() => resolveConfig(config)).toThrow('must be the environment loopback address')
     expect(() => relayChannelOpener(open, config)).toThrow('must be the environment loopback address')
     expect(open).not.toHaveBeenCalled()
+  })
+
+  it('uses the validated loopback address when settings change during environment acquisition', async () => {
+    const config = settings({ host: '::1' })
+    const acquired = Promise.withResolvers<undefined>()
+    const stdout = new PassThrough()
+    let request = ''
+    const stdin = new Writable({
+      write(chunk: Buffer, _encoding, callback) {
+        request += chunk.toString('utf8')
+        if (request.includes('\r\n\r\n')) stdout.end('HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
+        callback()
+      },
+    })
+    const spawn = vi.fn<SubprocessRuntime['spawn']>((): SubprocessHandle => ({
+      stdin, stdout, stderr: undefined, control: undefined, collected: {},
+      done: Promise.resolve({ exitCode: 0, signal: null }),
+      terminate: () => { stdin.destroy(); stdout.destroy() },
+      waitForExit: () => Promise.resolve(true),
+    }))
+    const subprocess: Partial<SubprocessRuntime> = { spawn }
+    const opener = relayChannelOpener(async () => {
+      await acquired.promise
+      return { subprocess: subprocess as SubprocessRuntime, workspace: process.cwd(), close: () => Promise.resolve() }
+    }, config)
+    const guard = new AbortController().signal
+    const opening = opener(guard)
+    config.host = '192.0.2.9'
+    acquired.resolve(undefined)
+    const channel = await opening
+    try {
+      expect((await channel.transport({ method: 'GET', path: '/queue' }, guard)).status).toBe(200)
+      expect(spawn).toHaveBeenCalledOnce()
+      expect(spawn.mock.calls[0]?.[0].argv.slice(-2)).toEqual(['::1', '8188'])
+      expect(request).toContain('host: [::1]:8188\r\n')
+    } finally {
+      await channel.close()
+    }
   })
 
   it('requires an environment', () => {

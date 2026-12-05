@@ -113,7 +113,7 @@ export class ComfyClient {
    * @param workflow - API-format workflow with every parameter filled.
    * @param output - id of the node whose images are the result.
    * @param maxImages - maximum number of images allowed in the output node.
-   * @param signal - cancels the job and requests cancellation on the server if it may still be running.
+   * @param signal - stops the call and requests deletion if the workflow is still queued. A running workflow may continue.
    * @returns the images in output order.
    * @throws MediaError `MEDIA_PROVIDER_FAILED` when the server rejects or fails the workflow, times out, or returns no usable image.
    */
@@ -210,25 +210,23 @@ export class ComfyClient {
       return this.parse(response, queue, 'queue')
     }
     const containsJob = (entry: z.infer<typeof queueEntry>): boolean => entry[1] === id
-    const post = async (path: string, fields: object): Promise<void> => {
-      const response = await this.send(
-        { method: 'POST', path, headers: JSON_HEADERS, body: Buffer.from(JSON.stringify(fields)) }, detached, 'the cancellation request',
-      )
-      if (response.status !== 200) throw failed(`ComfyUI refused the cancellation request (HTTP ${response.status}).`)
-    }
     try {
       let listing = await getQueue()
       const pending = listing.queue_pending.some(containsJob)
       const running = listing.queue_running.some(containsJob)
       if (pending) {
-        await post('/queue', { delete: [id] })
+        const body = Buffer.from(JSON.stringify({ delete: [id] }))
+        const response = await this.send(
+          { method: 'POST', path: '/queue', headers: JSON_HEADERS, body }, detached, 'the cancellation request',
+        )
+        if (response.status !== 200) throw failed(`ComfyUI refused the cancellation request (HTTP ${response.status}).`)
         listing = await getQueue()
       }
+      // Some ComfyUI versions apply /interrupt to whichever workflow is running when the request arrives.
       if (listing.queue_running.some(containsJob)) {
-        await post('/interrupt', { prompt_id: id })
-        listing = await getQueue()
+        throw failed('ComfyUI still lists the workflow as running. It may continue on the server.')
       }
-      if (listing.queue_running.some(containsJob) || listing.queue_pending.some(containsJob)) {
+      if (listing.queue_pending.some(containsJob)) {
         throw failed('ComfyUI still lists the job after the cancellation request.')
       }
       if (!accepted && !pending && !running) {

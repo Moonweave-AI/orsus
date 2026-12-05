@@ -68,14 +68,15 @@ describe('plugin over relay processes in an environment', () => {
     expect(ctx.environments.activeLeaseCount(id)).toBe(0)
   })
 
-  it('reports a timed-out provider failure and requests a server interrupt', async () => {
+  it('reports a timed-out provider failure and checks the server queue without interrupting it', async () => {
     await mountMedia(ctx)
     const id = await mountEnvironment(ctx, { connection: { kind: 'host', subprocess: relayRuntime().runtime } })
     const slow = new FakeComfyui({ pendingChecks: Number.MAX_SAFE_INTEGER, images: 1 })
     const slowPort = await slow.listen()
     await apply(ctx, Config({ environment: id, port: slowPort, pollIntervalMs: 50, jobTimeoutMs: 200 }))
     await expect(ctx.media.generateImage({ prompt: 'x' }, { signal: signal() })).rejects.toMatchObject({ code: 'MEDIA_PROVIDER_FAILED' })
-    expect(slow.requests.some(request => request.url === '/interrupt')).toBe(true)
+    expect(slow.requests).toContainEqual(expect.objectContaining({ method: 'GET', url: '/queue' }))
+    expect(slow.requests).not.toContainEqual(expect.objectContaining({ method: 'POST', url: '/interrupt' }))
     await slow.close()
   })
 
@@ -104,12 +105,12 @@ describe('plugin over relay processes in an environment', () => {
     await expect(ctx.media.generateImage({ prompt: 'x' }, { signal: signal() })).rejects.toMatchObject({ code: 'MEDIA_PROVIDER_NOT_CONFIGURED' })
   })
 
-  it('keeps the leased remote subprocess runtime alive for an interrupt during plugin disposal', async () => {
+  it('keeps the leased remote subprocess runtime alive for queue removal during plugin disposal', async () => {
     await mountMedia(ctx)
     const helper = fakeHelper()
     const id = await mountEnvironment(ctx, { connection: { kind: 'remote-helper', helper } })
     const waiting = Promise.withResolvers<undefined>()
-    let interrupted = false
+    let removed = false
     let spawnFailure: unknown
     const child = ctx.plugin({
       name, inject, Config,
@@ -125,8 +126,8 @@ describe('plugin over relay processes in an environment', () => {
             const transport: ComfyTransport = (request, requestSignal) => {
               let response: object = {}
               if (request.path === '/prompt') response = { prompt_id: 'p1' }
-              if (request.path === '/queue') response = { queue_running: interrupted ? [] : [[1, 'p1']], queue_pending: [] }
-              if (request.path === '/interrupt') {
+              if (request.path === '/queue' && request.method === 'GET') response = { queue_running: [], queue_pending: removed ? [] : [[1, 'p1']] }
+              if (request.path === '/queue' && request.method === 'POST') {
                 try {
                   world.subprocess.spawn({
                     argv: ['node'], cwd: world.workspace, graceMs: 20, env: {}, signal: requestSignal,
@@ -136,7 +137,7 @@ describe('plugin over relay processes in an environment', () => {
                   spawnFailure = error
                   throw error
                 }
-                interrupted = true
+                removed = true
               }
               return Promise.resolve({ status: 200, body: Buffer.from(JSON.stringify(response)) })
             }
@@ -153,7 +154,7 @@ describe('plugin over relay processes in an environment', () => {
     await child.dispose()
     await outcome
     expect(spawnFailure).toBeUndefined()
-    expect(interrupted).toBe(true)
+    expect(removed).toBe(true)
     expect(helper.calls).toContain('process.prepare')
     expect(helper.calls).toContain('process.terminate')
     expect(ctx.remoteHelper.listConnections()).toEqual([])

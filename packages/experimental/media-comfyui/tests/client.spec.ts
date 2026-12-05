@@ -195,16 +195,19 @@ describe('transport failures and cancellation', () => {
     expect(recording.remaining()).toBe(0)
   })
 
-  it('interrupts a running job when the caller aborts while it waits', async () => {
+  it('warns about a running workflow when the caller aborts while waiting', async () => {
     const controller = new AbortController()
     const recording = replay([
       submitted, history({}),
-      listing([[3, 'other', {}], [4, ID, {}]]), reply('POST', '/interrupt', 200, {}), listing([[3, 'other', {}]]),
+      listing([[4, ID, {}]], [[5, 'other', {}]]),
     ])
-    const { client } = build(recording.transport, { wait: (_ms, waitSignal) => { controller.abort(new Error('user cancelled')); return Promise.reject(waitSignal.reason as Error) } })
+    const { client, warn } = build(recording.transport, { wait: (_ms, waitSignal) => { controller.abort(new Error('user cancelled')); return Promise.reject(waitSignal.reason as Error) } })
     await expect(client.execute(WORKFLOW, '9', 5, controller.signal)).rejects.toThrow('user cancelled')
-    expect(recording.requests.map(request => `${request.method} ${request.path}`)).toEqual(['POST /prompt', `GET /history/${ID}`, 'GET /queue', 'POST /interrupt', 'GET /queue'])
-    expect(bodyJson(recording.requests.find(request => request.path === '/interrupt'))).toEqual({ prompt_id: ID })
+    expect(recording.requests.map(request => `${request.method} ${request.path}`)).toEqual(['POST /prompt', `GET /history/${ID}`, 'GET /queue'])
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('cancellation could not be confirmed'),
+      expect.objectContaining({ code: 'MEDIA_PROVIDER_FAILED', message: 'ComfyUI still lists the workflow as running. It may continue on the server.' }),
+    )
   })
 
   it('cancels an accepted job by the posted prompt id when submission loses its response', async () => {
@@ -228,24 +231,35 @@ describe('transport failures and cancellation', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
-  it('interrupts a job that starts between listing the queue and removing it', async () => {
+  it('leaves the next job alone when a queued workflow starts before removal', async () => {
     const recording = replay([
       submitted, reply('GET', `/history/${ID}`, 502, {}),
       listing([], [[4, ID]]), reply('POST', '/queue', 200, {}),
-      listing([[4, ID]]), reply('POST', '/interrupt', 200, {}), listing(),
+      listing([[4, ID]], [[5, 'other']]),
     ])
-    const { client, warn } = build(recording.transport)
-    await failure(client.execute(WORKFLOW, '9', 1, signal()))
+    const interrupted: string[] = []
+    const transport: ComfyTransport = (request, guard) => {
+      if (request.path === '/interrupt') {
+        // The listed workflow finishes before the global interrupt reaches the server.
+        interrupted.push('other')
+        return Promise.resolve({ status: 200, body: Buffer.from('{}') })
+      }
+      return recording.transport(request, guard)
+    }
+    const { client, warn } = build(transport)
+    expect((await failure(client.execute(WORKFLOW, '9', 1, signal()))).message)
+      .toBe('ComfyUI could not report the job status (HTTP 502).')
     expect(recording.remaining()).toBe(0)
-    expect(bodyJson(recording.requests[5])).toEqual({ prompt_id: ID })
-    expect(warn).not.toHaveBeenCalled()
+    expect(bodyJson(recording.requests[3])).toEqual({ delete: [ID] })
+    expect(interrupted).toEqual([])
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('cancellation could not be confirmed'),
+      expect.objectContaining({ code: 'MEDIA_PROVIDER_FAILED', message: 'ComfyUI still lists the workflow as running. It may continue on the server.' }),
+    )
   })
 
-  it.each([
-    ['queue removal', '/queue', listing([], [[4, ID]])],
-    ['interrupt', '/interrupt', listing([[4, ID]])],
-  ])('reports an HTTP 500 during %s without claiming cancellation', async (_operation, path, queueState) => {
-    const recording = replay([submitted, history({}), queueState, reply('POST', path, 500, {})])
+  it('reports an HTTP 500 during queue removal without claiming cancellation', async () => {
+    const recording = replay([submitted, history({}), listing([], [[4, ID]]), reply('POST', '/queue', 500, {})])
     const { client, warn } = build(recording.transport, { jobTimeoutMs: 1000 })
     const error = await failure(client.execute(WORKFLOW, '9', 1, signal()))
     expect(error.message).toBe('The ComfyUI job exceeded its 1000 ms time limit.')

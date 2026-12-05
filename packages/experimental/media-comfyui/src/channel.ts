@@ -30,23 +30,24 @@ export type ChannelOpener = (signal: AbortSignal) => Promise<ComfyChannel>
 export type ChannelSettings = Pick<Config, 'host' | 'port' | 'relayCommand' | 'relayGraceMs' | 'maxConnections' | 'requestTimeoutMs' | 'maxOutputBytes'>
 
 /**
- * Build the default channel opener: relay processes in the environment connect to the server's port.
+ * Build the default channel opener with a fixed loopback host for every relay and HTTP request.
  * @param open - acquires the environment world.
  * @param settings - server address, relay command, limits, and timeout.
  * @returns the opener.
  * @throws Error if the server address is outside the environment's loopback.
  */
 export function relayChannelOpener(open: WorldOpener, settings: ChannelSettings): ChannelOpener {
-  assertLoopbackHost(settings.host)
+  const { host } = settings
+  assertLoopbackHost(host)
   return async (signal) => {
     const world = await open(signal)
     const tunnel = new RelayTunnel({
       runtime: world.subprocess, relayCommand: settings.relayCommand, cwd: world.workspace,
-      endpoint: { host: settings.host, port: settings.port }, graceMs: settings.relayGraceMs, maxConnections: settings.maxConnections,
+      endpoint: { host, port: settings.port }, graceMs: settings.relayGraceMs, maxConnections: settings.maxConnections,
     })
     return {
       transport: tunnelTransport({
-        connect: tunnelSignal => tunnel.open(tunnelSignal), host: settings.host, port: settings.port,
+        connect: tunnelSignal => tunnel.open(tunnelSignal), host, port: settings.port,
         requestTimeoutMs: settings.requestTimeoutMs, maxResponseBytes: settings.maxOutputBytes,
       }),
       close: async () => {
