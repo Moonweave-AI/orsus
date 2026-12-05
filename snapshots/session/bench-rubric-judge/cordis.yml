@@ -1,0 +1,7 @@
+# Composition for the bench-rubric-judge snapshot scenario: a rubric judge replies with text only, so no
+# command-execution tool is mounted and nothing depends on the Host shell.
+- id: tool-bash
+  disabled: true
+
+- id: tool-pwsh
+  disabled: true

@@ -1,0 +1,26 @@
+# Keyless replay counterpart: the scripted judge reply comes from replay.override.json.
+- id: llm-cantilune
+  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  disabled: true
+
+- insert:
+    - id: llm-replay
+      name: '@moonweaveai/dsh-llm-replay'
+      config:
+        providers:
+          - id: cantilune-official
+            name: Cantilune
+            models:
+              - id: cantilune-v4-flash
+              - id: deepseek-v4-pro
+          - id: deepseek-official
+            name: DeepSeek
+            models:
+              - id: deepseek-v4-flash
+              - id: deepseek-v4-pro
+
+- id: tool-bash
+  disabled: true
+
+- id: tool-pwsh
+  disabled: true
