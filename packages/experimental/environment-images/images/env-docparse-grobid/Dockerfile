@@ -1,31 +1,25 @@
 # syntax=docker/dockerfile:1.7
 # cantilune/env-docparse-grobid: env-gui plus GROBID 0.9.1 (CRF models only) with its JDK and the docparse MCP server.
 # GROBID's pdfalto needs glibc 2.38 and env-gui is Debian bookworm (glibc 2.36), so the layer copies the Ubuntu 24.04 loader and
-# libc beside GROBID and starts pdfalto through them. GROBID, its models, and the JDK come from the digest-pinned upstream image;
-# nothing is fetched when the image runs.
+# the libraries pdfalto links beside GROBID and starts pdfalto through them. GROBID, its models, the JDK, and those libraries come
+# from the digest-pinned upstream image; the layer runs no package manager and nothing is fetched when the image runs.
 ARG PARENT_IMAGE
 ARG GROBID_IMAGE
 FROM ${GROBID_IMAGE} AS grobid
 
 FROM ${PARENT_IMAGE}
-ARG SOURCE_DATE_EPOCH
 USER root
-ENV DEBIAN_FRONTEND=noninteractive
-
-RUN set -eu; \
-    stamp="$(date -u -d "@${SOURCE_DATE_EPOCH}" +%Y%m%dT%H%M%SZ)"; \
-    printf 'deb http://snapshot.debian.org/archive/debian/%s/ bookworm main\n' "$stamp" > /etc/apt/sources.list; \
-    apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=5 update; \
-    apt-get install -y --no-install-recommends libfontconfig1; \
-    rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/log/alternatives.log /var/cache/ldconfig/aux-cache
 
 COPY --from=grobid /opt/grobid /opt/grobid
 COPY --from=grobid /opt/java/openjdk /opt/java/openjdk
 COPY --from=docparse --chmod=0555 pdfalto-wrapper.sh /opt/grobid/compat/pdfalto-wrapper.sh
+# The libraries are the ones `ldd` lists for pdfalto in the upstream image.
 RUN --mount=type=bind,from=grobid,source=/,target=/grobid set -eu; \
     triplet="$(uname -m)-linux-gnu"; \
     mkdir -p /opt/grobid/compat/lib; \
-    cp -L "/grobid/usr/lib/$triplet/libc.so.6" "/grobid/usr/lib/$triplet/libm.so.6" /opt/grobid/compat/lib/; \
+    for lib in libc.so.6 libm.so.6 libfontconfig.so.1 libfreetype.so.6 libexpat.so.1 libz.so.1 libbz2.so.1.0 libpng16.so.16 libbrotlidec.so.1 libbrotlicommon.so.1; do \
+      cp -L "/grobid/usr/lib/$triplet/$lib" /opt/grobid/compat/lib/; \
+    done; \
     set -- /grobid/usr/lib/"$triplet"/ld-linux-*.so.*; \
     cp -L "$1" /opt/grobid/compat/ld.so; \
     chmod 0555 /opt/grobid/compat/ld.so; \
