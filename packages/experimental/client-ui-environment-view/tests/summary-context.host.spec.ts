@@ -1,16 +1,18 @@
 /** The takeover summary projection and the request context that shows it to the model. */
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
+import { brandString } from '@moonweaveai/dsh-brand'
 import { renderTakeoverSummary, takeoverSummaryProjection, type TakeoverSummaryState } from '../src/summary-context.ts'
 import type { EnvironmentTakeoverReturnedData } from '../src/session-events.ts'
+import type { TakeoverId } from '../src/types.ts'
 import { registerTakeoverSummaryContext } from '../src/summary-context.ts'
 import { agentOf, fakeOf, provideRequestContext } from './support/helpers.ts'
 
 type Folded = Parameters<typeof takeoverSummaryProjection.apply>[1]
 
 const event = (type: string, data: unknown): Folded => fakeOf<Folded>({ type, data })
-const returned = (extra: Partial<EnvironmentTakeoverReturnedData> = {}): Folded => event('environment/takeover', {
-  phase: 'returned', takeoverId: 't1', surface: 'browser', environmentId: 'env-a', reason: 'human', durationMs: 42_000, summary: 'Pages visited: none recorded.', ...extra,
+const returned = (extra: Partial<Omit<EnvironmentTakeoverReturnedData, 'summary'>> & { summary?: string | undefined } = {}): Folded => event('environment/takeover', {
+  phase: 'returned', takeoverId: brandString<TakeoverId>('t1'), surface: 'browser', environmentId: 'env-a', reason: 'human', durationMs: 42_000, summary: 'Pages visited: none recorded.', ...extra,
 })
 const fold = (...events: Folded[]): TakeoverSummaryState =>
   events.reduce((state, next) => takeoverSummaryProjection.apply(state, next), takeoverSummaryProjection.init())
@@ -38,7 +40,7 @@ describe('takeoverSummaryProjection', () => {
   })
 
   it('clears an earlier pending summary when a later return has no text', () => {
-    const state = fold(returned(), returned({ takeoverId: 't2', summary: undefined }))
+    const state = fold(returned(), returned({ takeoverId: brandString<TakeoverId>('t2'), summary: undefined }))
     expect(state.pending).toBeNull()
   })
 
