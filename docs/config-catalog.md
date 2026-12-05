@@ -7390,7 +7390,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-user-approval`
 
-- `source`: [`packages/interaction/user-approval/src/index.ts:164`](../packages/interaction/user-approval/src/index.ts)
+- `source`: [`packages/interaction/user-approval/src/index.ts:169`](../packages/interaction/user-approval/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config. All optional — `static Config` supplies the defaults. */

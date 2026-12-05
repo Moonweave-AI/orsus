@@ -562,15 +562,15 @@
   "G-S8-fix-5": {
    "branch": "s2/G/G-S8-fix-5",
    "merged": "2026-12-04"
+  },
+  "G-int-fix-5": {
+   "branch": "s2/G/G-int-fix-5",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
   "G-S8-fix-6": {
    "branch": "s2/G/G-S8-fix-6",
-   "started": "2026-12-04"
-  },
-  "G-int-fix-5": {
-   "branch": "s2/G/G-int-fix-5",
    "started": "2026-12-04"
   }
  },
