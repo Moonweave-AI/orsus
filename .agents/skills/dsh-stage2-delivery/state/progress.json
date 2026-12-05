@@ -570,6 +570,10 @@
   "G-S8-fix-6": {
    "branch": "s2/G/G-S8-fix-6",
    "merged": "2026-12-04"
+  },
+  "G-S8-fix-7": {
+   "branch": "s2/G/G-S8-fix-7",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
@@ -583,10 +587,6 @@
   },
   "S3-7": {
    "branch": "s2/S3/S3-7",
-   "started": "2026-12-04"
-  },
-  "G-S8-fix-7": {
-   "branch": "s2/G/G-S8-fix-7",
    "started": "2026-12-04"
   }
  },
@@ -1828,6 +1828,11 @@
    "date": "2026-12-04",
    "event": "gate",
    "detail": "G-S8 recheck: ADV-14 PASS; X6 injection case PARTIAL (B1); test:snapshot 5 fail (cordis-inspect-jsdoc from G-S8-fix-6, 4 SDK stale lib); lint and duplication pass"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "merge",
+   "detail": "G-S8-fix-7 (owner-verified injection snapshot for X6, cordis-inspect-jsdoc refresh, tool-catalog spec, ADV-14 between-Turns test) merged; both cases replay"
   }
  ],
  "notes": {
