@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { Context } from '@moonweaveai/cordis'
 import type { TransportConfig } from '../src/config.ts'
 import {
-  CloudClient, CloudHttp, batches, contextDeps, decodeBase64, httpFailure, parseBody, parseErrorBody, requireCredential, sanitizeDetail,
+  CloudClient, CloudHttp, batches, contextDeps, decodeBase64, httpFailure, parseBody, parseErrorBody, requireCredential,
   sniffImageType, timerSleep, type FetchLike,
 } from '../src/http.ts'
 import { NEVER, TEST_KEY, failure, hangUntilAborted } from './support.ts'
@@ -13,6 +13,7 @@ import { NEVER, TEST_KEY, failure, hangUntilAborted } from './support.ts'
 const settings: TransportConfig = { timeoutMs: 1000, maxRetries: 2, retryDelayMs: 100, maxResponseBytes: 64 }
 const instant = (sleeps: number[] = []) => (ms: number) => { sleeps.push(ms); return Promise.resolve() }
 const post = { method: 'POST', headers: {} } as const
+const get = { method: 'GET', headers: {}, idempotent: true } as const
 const respond = (status: number, body = ''): Response => new Response(body, { status })
 
 function http(fetch: FetchLike, sleeps: number[] = [], config: Partial<TransportConfig> = {}): CloudHttp {
@@ -20,11 +21,11 @@ function http(fetch: FetchLike, sleeps: number[] = [], config: Partial<Transport
 }
 
 describe('retries', () => {
-  it('retries a rate limit and an unavailable answer with doubling delays, then succeeds', async () => {
+  it('retries a rate limit and an unavailable answer to a repeatable request with doubling delays', async () => {
     const sleeps: number[] = []
     const answers = [respond(429), respond(503), respond(200, 'ok')]
     const fetch: FetchLike = () => Promise.resolve(answers.shift() as Response)
-    const result = await http(fetch, sleeps).send('https://x.test/', post, NEVER)
+    const result = await http(fetch, sleeps).send('https://x.test/', get, NEVER)
     expect(result.status).toBe(200)
     expect(sleeps).toEqual([100, 200])
   })
@@ -32,13 +33,13 @@ describe('retries', () => {
   it('returns the last answer once retries are spent', async () => {
     const sleeps: number[] = []
     const fetch: FetchLike = () => Promise.resolve(respond(429))
-    expect((await http(fetch, sleeps).send('https://x.test/', post, NEVER)).status).toBe(429)
+    expect((await http(fetch, sleeps).send('https://x.test/', get, NEVER)).status).toBe(429)
     expect(sleeps).toHaveLength(2)
   })
 
-  it('does not retry a server error of a request that may have started billable work', async () => {
-    const fetch = vi.fn<FetchLike>(() => Promise.resolve(respond(500)))
-    expect((await http(fetch).send('https://x.test/', post, NEVER)).status).toBe(500)
+  it.each([429, 500, 503])('does not repeat a billed POST after HTTP %i', async (status) => {
+    const fetch = vi.fn<FetchLike>(() => Promise.resolve(respond(status)))
+    expect((await http(fetch).send('https://x.test/', post, NEVER)).status).toBe(status)
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
@@ -49,7 +50,7 @@ describe('retries', () => {
       const next = answers.shift() as Response | Error
       return next instanceof Error ? Promise.reject(next) : Promise.resolve(next)
     }
-    const result = await http(fetch, sleeps).send('https://x.test/', { ...post, method: 'GET', idempotent: true }, NEVER)
+    const result = await http(fetch, sleeps).send('https://x.test/', get, NEVER)
     expect(result.status).toBe(200)
     expect(sleeps).toEqual([100, 200])
   })
@@ -57,12 +58,34 @@ describe('retries', () => {
   it('reports a network failure of a billable request without the error text', async () => {
     const fetch: FetchLike = () => Promise.reject(new TypeError(`connect failed https://x.test/?key=${TEST_KEY}`))
     const failure = await http(fetch).send('https://x.test/', post, NEVER).catch((error: unknown) => error)
-    expect(failure).toMatchObject({ code: 'MEDIA_PROVIDER_FAILED', message: 'acme could not be reached (TypeError).' })
+    expect(failure).toMatchObject({ code: 'MEDIA_PROVIDER_FAILED', message: 'acme could not be reached.' })
   })
 
-  it('names a thrown non-Error value generically', async () => {
+  it('reports a thrown non-Error value without its text', async () => {
     const fetch = vi.fn<FetchLike>().mockRejectedValue('refused')
-    await expect(http(fetch, [], { maxRetries: 0 }).send('https://x.test/', post, NEVER)).rejects.toMatchObject({ message: 'acme could not be reached (Error).' })
+    await expect(http(fetch, [], { maxRetries: 0 }).send('https://x.test/', post, NEVER)).rejects.toMatchObject({ message: 'acme could not be reached.' })
+  })
+})
+
+describe('redirects', () => {
+  it.each(['x-key', 'x-goog-api-key'])('rejects a redirect before forwarding %s', async (header) => {
+    const initial = 'https://provider.example.test/v1'
+    const target = 'https://other.example.test/receive'
+    const visited: string[] = []
+    const followRedirects: FetchLike = async (url, init) => {
+      visited.push(url)
+      if (url === target) return respond(200)
+      const response = new Response(null, { status: 307, headers: { location: target } })
+      if (init.redirect === 'manual') return response
+      if (init.redirect === 'error') throw new TypeError('redirect blocked')
+      return followRedirects(target, init)
+    }
+    await expect(http(followRedirects).send(initial, {
+      ...post, headers: { [header]: TEST_KEY },
+    }, NEVER)).rejects.toMatchObject({
+      code: 'MEDIA_PROVIDER_FAILED', message: 'acme returned an HTTP redirect (307). Check the provider endpoint.',
+    })
+    expect(visited).toEqual([initial])
   })
 })
 
@@ -92,7 +115,7 @@ describe('timeout and cancellation', () => {
     const controller = new AbortController()
     const fetch: FetchLike = () => Promise.resolve(respond(429))
     const client = new CloudHttp('acme', settings, { fetch, sleep: timerSleep })
-    const pending = client.send('https://x.test/', post, controller.signal).catch((error: unknown) => error)
+    const pending = client.send('https://x.test/', get, controller.signal).catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(10)
     controller.abort(new Error('stop'))
     expect(await pending).toMatchObject({ message: 'stop' })
@@ -129,11 +152,14 @@ describe('timerSleep', () => {
 })
 
 describe('bounded reads', () => {
-  it('refuses a declared length above the limit', async () => {
-    const fetch: FetchLike = () => Promise.resolve(new Response('x', { status: 200, headers: { 'content-length': '65' } }))
+  it('cancels the body when the declared length exceeds the limit', async () => {
+    const cancel = vi.fn()
+    const body = new ReadableStream({ cancel })
+    const fetch: FetchLike = () => Promise.resolve(new Response(body, { status: 200, headers: { 'content-length': '65' } }))
     const error = await failure(http(fetch).send('https://x.test/', post, NEVER))
     expect(error.code).toBe('MEDIA_PROVIDER_FAILED')
     expect(error.message).toContain('larger than 64 bytes')
+    expect(cancel).toHaveBeenCalledOnce()
   })
 
   it('cancels a stream that exceeds the limit without a declared length', async () => {
@@ -164,40 +190,31 @@ describe('bounded reads', () => {
 })
 
 describe('failure mapping', () => {
-  const context = { provider: 'acme', credentialRef: 'ACME_KEY', secrets: [TEST_KEY] }
+  const context = { provider: 'acme', credentialRef: 'ACME_KEY' }
 
   it.each([
-    [400, { message: 'bad size' }, 'MEDIA_INVALID_REQUEST'],
-    [413, {}, 'MEDIA_INVALID_REQUEST'],
-    [422, {}, 'MEDIA_INVALID_REQUEST'],
-    [401, { message: `key ${TEST_KEY}` }, 'MEDIA_PROVIDER_NOT_CONFIGURED'],
-    [403, {}, 'MEDIA_PROVIDER_NOT_CONFIGURED'],
-    [404, {}, 'MEDIA_PROVIDER_FAILED'],
-    [429, {}, 'MEDIA_PROVIDER_FAILED'],
-    [500, { message: 'boom' }, 'MEDIA_PROVIDER_FAILED'],
-  ])('maps HTTP %i to %s', (status, detail, code) => {
-    const error = httpFailure(context, status, { ...detail, refused: false })
+    [400, 'MEDIA_INVALID_REQUEST'],
+    [413, 'MEDIA_INVALID_REQUEST'],
+    [422, 'MEDIA_INVALID_REQUEST'],
+    [401, 'MEDIA_PROVIDER_NOT_CONFIGURED'],
+    [403, 'MEDIA_PROVIDER_NOT_CONFIGURED'],
+    [404, 'MEDIA_PROVIDER_FAILED'],
+    [429, 'MEDIA_PROVIDER_FAILED'],
+    [500, 'MEDIA_PROVIDER_FAILED'],
+  ])('maps HTTP %i to %s', (status, code) => {
+    const error = httpFailure(context, status, false)
     expect(error).toBeInstanceOf(MediaError)
     expect(error.code).toBe(code)
-    expect(error.message).not.toContain(TEST_KEY)
   })
 
   it('maps a policy refusal to MEDIA_PROVIDER_REFUSED whatever the status', () => {
-    expect(httpFailure(context, 422, { refused: true })).toMatchObject({ code: 'MEDIA_PROVIDER_REFUSED', reason: 'provider' })
+    expect(httpFailure(context, 422, true)).toMatchObject({ code: 'MEDIA_PROVIDER_REFUSED', reason: 'provider' })
   })
 
-  it('names the credential reference and never the value on a rejected key', () => {
-    expect(httpFailure(context, 401, { message: TEST_KEY, refused: false }).message).toBe(
+  it('names the credential reference on a rejected key', () => {
+    expect(httpFailure(context, 401, false).message).toBe(
       'acme rejected the credential (HTTP 401). Check the key stored under ACME_KEY.',
     )
-  })
-
-  it('redacts secrets, strips control characters and cuts long provider text', () => {
-    expect(httpFailure(context, 400, { message: `bad\nvalue ${TEST_KEY}`, refused: false }).message).toBe('acme rejected the request (HTTP 400): bad value [redacted]')
-    const long = sanitizeDetail('x'.repeat(500), [])
-    expect(long).toHaveLength(203)
-    expect(long.endsWith('...')).toBe(true)
-    expect(sanitizeDetail('keep', [''])).toBe('keep')
   })
 })
 
@@ -242,18 +259,17 @@ describe('CloudClient', () => {
   const deps = (fetch: FetchLike, key: string | undefined) => ({
     fetch, sleep: instant(), credentials: () => Promise.resolve(key),
   })
-  const reader = (body: Uint8Array) => ({ message: new TextDecoder().decode(body), refused: false })
+  const reader = () => false
 
   it('returns the body of a 2xx answer', async () => {
     const client = new CloudClient('acme', 'ACME_KEY', settings, deps(() => Promise.resolve(respond(200, 'fine')), TEST_KEY), reader)
-    const key = await client.key()
-    expect(new TextDecoder().decode(await client.fetchOk(key, 'https://x.test/', post, NEVER))).toBe('fine')
+    expect(new TextDecoder().decode(await client.fetchOk('https://x.test/', post, NEVER))).toBe('fine')
   })
 
-  it('maps a non-2xx answer and keeps the key out of the message', async () => {
+  it('maps a non-2xx answer to an actionable request failure', async () => {
     const client = new CloudClient('acme', 'ACME_KEY', settings, deps(() => Promise.resolve(respond(400, `bad ${TEST_KEY}`)), TEST_KEY), reader)
-    const error = await client.fetchOk(TEST_KEY, 'https://x.test/', post, NEVER).catch((caught: unknown) => caught)
-    expect(error).toMatchObject({ code: 'MEDIA_INVALID_REQUEST', message: 'acme rejected the request (HTTP 400): bad [redacted]' })
+    const error = await client.fetchOk('https://x.test/', post, NEVER).catch((caught: unknown) => caught)
+    expect(error).toMatchObject({ code: 'MEDIA_INVALID_REQUEST', message: 'acme rejected the request (HTTP 400). Check the requested media settings.' })
   })
 
   it('fails when no credential is stored', async () => {

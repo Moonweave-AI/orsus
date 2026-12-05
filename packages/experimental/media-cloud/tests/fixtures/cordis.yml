@@ -1,0 +1,28 @@
+- name: '../../../../storage/storage/lib/index.js'
+- id: json
+  name: '../../../../storage/storage-json/lib/index.js'
+- name: '../../../../storage/storage-domain/lib/index.js'
+  config:
+    backend: json
+- name: '../../../../core/system-prompt/lib/index.js'
+- name: '../../../../core/tools/lib/index.js'
+- name: '../../../../core/agent/lib/index.js'
+- name: '../../../../attachment/attachment-local/lib/index.js'
+- name: '../../../../credentials/credentials-local/lib/index.js'
+  config:
+    watch: false
+- id: media
+  name: '@moonweaveai/dsh-experimental-media'
+- id: openai
+  name: '@moonweaveai/dsh-experimental-media-cloud/openai'
+  config:
+    apiKeyRef: MEDIA_CLOUD_SMOKE_KEY
+- id: google
+  name: '@moonweaveai/dsh-experimental-media-cloud/google'
+  config:
+    apiKeyRef: MEDIA_CLOUD_SMOKE_KEY
+- id: bfl
+  name: '@moonweaveai/dsh-experimental-media-cloud/bfl'
+  config:
+    apiKeyRef: MEDIA_CLOUD_SMOKE_KEY
+    pollIntervalMs: 100

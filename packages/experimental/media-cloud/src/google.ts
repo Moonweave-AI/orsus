@@ -12,7 +12,7 @@ import {
 } from '@moonweaveai/dsh-experimental-media'
 import {
   CloudClient, batches, contextDeps, decodeBase64, parseBody, parseErrorBody, providerRefusal, sniffImageType,
-  type CloudDeps, type FailureDetail,
+  type CloudDeps,
 } from './http.ts'
 import {
   rejectUnknownKeys, selectModels, transportFields, validateHosted, type CatalogModel, type ImageSpeechProvider, type TransportConfig,
@@ -143,9 +143,9 @@ const contentSchema = zod.object({
 const BLOCKED_FINISH = /SAFETY|PROHIBITED|BLOCKLIST|SPII|RECITATION/u
 const BLOCKED_MESSAGE = /\b(safety|policy|blocked|prohibited)\b/iu
 
-function readError(body: Uint8Array): FailureDetail {
+function readError(body: Uint8Array): boolean {
   const message = parseErrorBody(errorSchema, body)?.error?.message
-  return { message, refused: message !== undefined && BLOCKED_MESSAGE.test(message) }
+  return message !== undefined && BLOCKED_MESSAGE.test(message)
 }
 
 function inlinePart(input: ProviderImageInput): { inlineData: { mimeType: string; data: string } } {
@@ -187,7 +187,6 @@ export function createGoogleProvider(config: Config, deps: CloudDeps): ImageSpee
   const base = config.baseUrl.replace(/\/+$/u, '')
 
   const post = (key: string, model: string, method: string, body: unknown, signal: AbortSignal): Promise<Uint8Array> => client.fetchOk(
-    key,
     `${base}/models/${model}:${method}`,
     { method: 'POST', headers: { 'x-goog-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify(body) },
     signal,
@@ -196,11 +195,12 @@ export function createGoogleProvider(config: Config, deps: CloudDeps): ImageSpee
   /** Run `generateContent` and return its inline parts, or throw a refusal or failure. */
   const content = async (key: string, model: string, body: unknown, signal: AbortSignal): Promise<{ mimeType: string; data: string }[]> => {
     const parsed = parseBody(config.id, contentSchema, await post(key, model, 'generateContent', body, signal))
-    const [candidate] = parsed.candidates ?? []
-    const blocked = parsed.promptFeedback?.blockReason !== undefined || BLOCKED_FINISH.test(candidate?.finishReason ?? '')
-    const parts = (candidate?.content?.parts ?? []).flatMap(part => part.inlineData === undefined ? [] : [part.inlineData])
-    if (blocked && parts.length === 0) throw providerRefusal(config.id)
-    return parts
+    const candidates = parsed.candidates ?? []
+    if (parsed.promptFeedback?.blockReason !== undefined || candidates.some(candidate => BLOCKED_FINISH.test(candidate.finishReason ?? ''))) {
+      throw providerRefusal(config.id)
+    }
+    const [candidate] = candidates
+    return (candidate?.content?.parts ?? []).flatMap(part => part.inlineData === undefined ? [] : [part.inlineData])
   }
 
   const image = (data: string): ProviderImageOutput => {

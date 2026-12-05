@@ -11,7 +11,7 @@ import z from '@moonweaveai/schemastery'
 export interface TransportConfig {
   /** Longest wait for one HTTP request, in milliseconds. */
   timeoutMs: number
-  /** Retries after a rate-limit or unavailable answer; 0 disables retries. */
+  /** Retries for repeatable requests; 0 disables retries. */
   maxRetries: number
   /** Delay before the first retry in milliseconds; each later retry doubles it. */
   retryDelayMs: number

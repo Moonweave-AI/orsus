@@ -52,7 +52,7 @@ The localized media cards in `tool.call.toolview` read images from the recorded 
 
 ## Hosted adapters
 
-[`@moonweaveai/dsh-experimental-media-cloud`](../../packages/experimental/media-cloud/README.md) registers the providers `openai`, `google` and `bfl` (direct or through fal), each a plugin at its own subpath. An adapter reads its API key from `ctx.credentials` at the start of every call and sends it only to its own API host. It runs under configured timeout, retry and response-size limits and retries only requests that cannot bill twice. It maps provider answers to `MediaError`: a content-policy block to `MEDIA_PROVIDER_REFUSED` (reason `provider`), a missing or rejected key to `MEDIA_PROVIDER_NOT_CONFIGURED`, a rejected request to `MEDIA_INVALID_REQUEST`, and every other failure to `MEDIA_PROVIDER_FAILED`.
+[`@moonweaveai/dsh-experimental-media-cloud`](../../packages/experimental/media-cloud/README.md) registers the providers `openai`, `google` and `bfl` (direct or through fal), each a plugin at its own subpath. The adapters read keys from `ctx.credentials`. They classify provider failures as `MediaError` with adapter-authored messages. The package reference describes the request and credential rules.
 
 ## Error codes
 

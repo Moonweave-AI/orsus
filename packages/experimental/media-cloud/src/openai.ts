@@ -15,7 +15,7 @@ import {
   rejectUnknownKeys, selectModels, transportFields, validateHosted, type CatalogModel, type ImageSpeechProvider, type TransportConfig,
 } from './config.ts'
 import {
-  CloudClient, batches, contextDeps, decodeBase64, parseBody, parseErrorBody, sniffImageType, type CloudDeps, type FailureDetail,
+  CloudClient, batches, contextDeps, decodeBase64, parseBody, parseErrorBody, sniffImageType, type CloudDeps,
 } from './http.ts'
 
 /** Cordis plugin name. */
@@ -114,16 +114,16 @@ export function validateConfig(config: Config): void {
 }
 
 const errorSchema = zod.object({
-  error: zod.object({ message: zod.string().optional(), code: zod.string().nullish() }).optional(),
+  error: zod.object({ code: zod.string().nullish() }).optional(),
 })
 
 const imagesSchema = zod.object({ data: zod.array(zod.object({ b64_json: zod.string() })) })
 
 const REFUSAL_CODES: readonly string[] = ['moderation_blocked', 'content_policy_violation']
 
-function readError(body: Uint8Array): FailureDetail {
+function readError(body: Uint8Array): boolean {
   const error = parseErrorBody(errorSchema, body)?.error
-  return { message: error?.message, refused: error?.code != null && REFUSAL_CODES.includes(error.code) }
+  return error?.code != null && REFUSAL_CODES.includes(error.code)
 }
 
 function extension(mediaType: ImageMediaType): string {
@@ -157,7 +157,6 @@ export function createOpenAiProvider(config: Config, deps: CloudDeps): ImageSpee
   })
 
   const post = (key: string, path: string, body: string | FormData, signal: AbortSignal): Promise<Uint8Array> => client.fetchOk(
-    key,
     `${base}${path}`,
     {
       method: 'POST',
