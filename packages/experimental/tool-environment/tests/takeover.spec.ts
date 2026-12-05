@@ -144,7 +144,7 @@ describe('environment tool: takeover request', () => {
     harness.approve(agent)
     const warn = vi.spyOn(harness.ctx.logger, 'warn').mockImplementation(() => {})
     const error = await harness.run(agent, CALL).catch((caught: unknown) => caught)
-    expect((error as Error).message).not.toContain('/Users')
+    expect((error as Error).message).toBe('environment request_change failed: The provider could not complete the request.')
     expect(warn).toHaveBeenCalledExactlyOnceWith('environment tool: environment request_change failed.')
     failure = 'not an error'
     harness.approve(agent)

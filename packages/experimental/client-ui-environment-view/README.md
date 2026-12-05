@@ -64,7 +64,7 @@ The Client plugin registers the `environment` tab type, one view model per Sessi
 <a id="model-experience"></a>
 ## Model Experience
 
-After Return, the request context shows the logged takeover summary, including visited origins, cookie names by domain, and workspace file changes. The summary stays pending until the end of a turn that produces an assistant message from a request containing it. When taint tracking is mounted, the view reports the summary as an untrusted observation before dispatching that request. The summary is stored with the `returned` record of `environment/takeover`.
+After Return, the request context shows the logged takeover summary, including visited origins, cookie names by domain, and workspace file changes. The summary stays pending until the end of a turn that produces an assistant message from a request containing it. When taint tracking is mounted, the view reports the summary as an untrusted observation before dispatching any request whose history includes a takeover summary snapshot. The summary is stored with the `returned` record of `environment/takeover`.
 
 #### KV Cache effect
 

@@ -34,6 +34,9 @@ const SERVICE_FAILURES: Readonly<Record<EnvironmentErrorCode, string>> = {
 /** Text for a failure outside the environment service, such as a provider, egress, or placement error. */
 const UNKNOWN_FAILURE = 'The provider could not complete the request; the Host log has the details.'
 
+/** Text for a failure outside the environment service when the Host log omits the diagnostic. */
+const REDACTED_UNKNOWN_FAILURE = 'The provider could not complete the request.'
+
 /**
  * Turn an operation failure into an error safe to show the model.
  * @param ctx - context whose logger receives the detail.
@@ -46,6 +49,7 @@ export function reportFailure(ctx: Context, error: unknown, what: string, redact
   if (error instanceof EnvironmentToolError) return error
   if (redactDiagnostic) ctx.logger.warn(`environment tool: ${what} failed.`)
   else ctx.logger.warn(`environment tool: ${what} failed.`, error)
-  const detail = error instanceof EnvironmentError ? SERVICE_FAILURES[error.code] : UNKNOWN_FAILURE
+  const detail = error instanceof EnvironmentError ? SERVICE_FAILURES[error.code]
+    : redactDiagnostic ? REDACTED_UNKNOWN_FAILURE : UNKNOWN_FAILURE
   return new EnvironmentToolError(`${what} failed: ${detail}`)
 }
