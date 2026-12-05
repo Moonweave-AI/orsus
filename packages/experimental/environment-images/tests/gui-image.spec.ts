@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { PROFILE_POLICY } from '../../browser-use-env/src/policy.ts'
-import { IMAGES_DIR, shippedRecipes } from './support.ts'
+import { IMAGES_DIR, serviceProcessName, shippedRecipes } from './support.ts'
 
 describe('env-gui image', () => {
   const { recipe, dockerfile } = shippedRecipes()['env-gui']
@@ -59,5 +59,11 @@ describe('env-gui policy directory', () => {
     expect(dockerfile.indexOf('chmod 0755 /etc/chromium /etc/chromium/policies /etc/chromium/policies/managed'))
       .toBeGreaterThan(-1)
     expect(dockerfile.indexOf('chmod 0755 /etc/chromium')).toBeLessThan(dockerfile.indexOf('COPY --chown=root:root --chmod=0444'))
+  })
+
+  it('names the process each lazy service leaves running, past a leading env and its variable arguments', () => {
+    expect(shippedRecipes()['env-gui'].recipe.lazyServices.map(service => serviceProcessName(service.argv))).toEqual(['Xvfb', 'x11vnc', 'chromium'])
+    expect(serviceProcessName(['/usr/bin/Xvfb', ':99'])).toBe('Xvfb')
+    expect(serviceProcessName(['env', 'A=1', 'B_2=x=y', '/usr/lib/chromium/chromium', 'FOO=not-a-variable-here'])).toBe('chromium')
   })
 })

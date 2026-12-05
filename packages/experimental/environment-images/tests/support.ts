@@ -66,3 +66,15 @@ export function committedReportNames(): string[] {
   if (!existsSync(`${IMAGES_DIR}reports`)) return []
   return readdirSync(`${IMAGES_DIR}reports`).filter(file => file.endsWith('.json')).map(file => file.slice(0, -'.json'.length))
 }
+
+/**
+ * Name the process that remains after a service command runs: a leading `env` with its `VAR=value` arguments execs the
+ * program that follows, so no `env` process exists once the service is up.
+ * @param argv - program and arguments of a lazy service.
+ * @returns the base name of the program the service runs.
+ */
+export function serviceProcessName(argv: readonly string[]): string {
+  let start = argv[0] === 'env' ? 1 : 0
+  if (start === 1) while (/^[A-Za-z_]\w*=/u.test(argv[start] ?? '')) start += 1
+  return (argv[start] as string).split('/').pop() as string
+}
