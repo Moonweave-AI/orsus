@@ -601,6 +601,9 @@ export class TaintServiceImpl extends Service implements TaintService {
       if (level !== undefined) return { level, reason: 'labeler' }
     }
     if (call.tool?.mcpServer !== undefined) return { level: 'untrusted', reason: 'mcp' }
+    if (call.toolName === 'look' && !call.isError && argumentOf(call.value, 'kind') === 'url') {
+      return { level: 'untrusted', reason: 'result-rule' }
+    }
     if (this.spec.untrustedTools.some(pattern => pattern.test(call.toolName))) return { level: 'untrusted', reason: 'result-rule' }
     if (this.spec.memoryRecallTools.has(call.toolName) && !call.isError) return { level: recalledLevel(call.value), reason: 'memory' }
     if (call.toolName === 'skill' && !call.isError) return { level: this.skillResultLevel(agent.session, call.value), reason: 'file' }

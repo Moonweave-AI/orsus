@@ -27,7 +27,7 @@ import type { Config, LookRequest, LookScope } from '../src/index.ts'
 import { captureUrl } from '../src/look-url.ts'
 import { fakeBrowser, solid } from './look-support.ts'
 import type { BrowserScript, FakeBrowser } from './look-support.ts'
-import { createEnvironment, WORKSPACE } from './support.ts'
+import { createEnvironment, mountEnvironmentBinding, WORKSPACE } from './support.ts'
 
 let home: string
 let cleanup: (() => Promise<void>)[] = []
@@ -215,6 +215,52 @@ describe('URL targets', () => {
     await vi.waitFor(() => { expect(browser.sockets.size).toBe(0) })
   })
 
+  it.each(['refused', 'unconfirmed', 'no reply'] as const)('rejects a screenshot when the tab close is %s', async (close) => {
+    const commands: string[] = []
+    const screenshot = Buffer.from(await solid(8, 8)).toString('base64')
+    class ScriptedSocket extends EventTarget {
+      static OPEN = 1
+      readyState = ScriptedSocket.OPEN
+      constructor() {
+        super()
+        queueMicrotask(() => { this.dispatchEvent(new Event('open')) })
+      }
+      send(frame: string): void {
+        const { method, id } = JSON.parse(frame) as { method: string; id: number }
+        commands.push(method)
+        if (method === 'Target.closeTarget' && close === 'no reply') return
+        const replies: Record<string, object> = {
+          'Target.createTarget': { targetId: 'page' },
+          'Target.attachToTarget': { sessionId: 'session' },
+          'Page.captureScreenshot': { data: screenshot },
+          'Target.closeTarget': { success: false },
+        }
+        const reply = method === 'Target.closeTarget' && close === 'refused'
+          ? { id, error: { message: 'close was refused' } }
+          : { id, result: replies[method] ?? {} }
+        queueMicrotask(() => {
+          this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(reply) }))
+          if (method === 'Page.navigate') this.dispatchEvent(new MessageEvent('message', { data: '{"method":"Page.loadEventFired"}' }))
+        })
+      }
+      close(): void {
+        this.readyState = 3
+        this.dispatchEvent(new Event('close'))
+      }
+    }
+    vi.stubGlobal('WebSocket', ScriptedSocket)
+    vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ webSocketDebuggerUrl: 'ws://browser.invalid' })))
+    try {
+      await expect(captureUrl({
+        endpoint: 'http://browser.invalid', url: 'https://page.invalid', width: 8, height: 8, settleMs: 1, closeMs: 10,
+        signal: new AbortController().signal,
+      })).rejects.toMatchObject({ code: 'LOOK_CAPTURE_FAILED', message: expect.stringContaining('could not confirm the screenshot tab was closed') as string })
+      expect(commands.slice(-2)).toEqual(['Page.captureScreenshot', 'Target.closeTarget'])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('rejects with the abort reason when the caller aborts while the page loads', async () => {
     const { service, browser } = await withBrowser({ screenshot: await solid(8, 8), noLoad: true })
     const control = new AbortController()
@@ -247,14 +293,15 @@ describe('window targets', () => {
   type Reply = 'image' | 'text' | 'error'
 
   /** Mount a computer-use provider whose `cua` tool answers every call the way `reply` says. */
-  async function withDesktop(reply: Reply = 'image', mounted = true) {
+  async function withDesktop(reply: Reply = 'image', mounted = true, provider = 'dsh-computer-use-env', bound = true) {
     const fixture = await boot()
     const { ctx } = fixture
     const shot = await ctx.attachments.saveImage({ data: await solid(60, 30), mediaType: 'image/png', name: 'window.png' })
     const calls: { arguments: unknown; parent: unknown; callId: string; agent: unknown }[] = []
     if (mounted) {
+      if (bound) mountEnvironmentBinding(ctx, AGENT, WORKSPACE)
       await ctx.plugin(ComputerUseRegistry)
-      ctx.computerUse.register(ComputerUseProviderName('dsh-computer-use-env'))
+      ctx.computerUse.register(ComputerUseProviderName(provider))
       ctx.tools.register({
         name: 'cua',
         description: 'Drive the desktop.',
@@ -285,6 +332,18 @@ describe('window targets', () => {
     const { service } = await withDesktop()
     const result = await service.look({ target: 'window:app-7#3', crop: { x: 0, y: 0, width: 30, height: 30 }, size: 15 }, { agent: AGENT, signal: new AbortController().signal, execution: EXECUTION })
     expect(result).toMatchObject({ cropped: true, image: { width: 15, height: 15 } })
+  })
+
+  it('refuses the Host desktop provider for an isolated Agent without dispatching a capture', async () => {
+    const { calls, failure } = await withDesktop('image', true, 'dsh-cua')
+    expect((await failure({ target: 'window:app-7#3' }, { execution: EXECUTION })).code).toBe('LOOK_SERVICE_UNAVAILABLE')
+    expect(calls).toEqual([])
+  })
+
+  it('refuses to dispatch an environment desktop capture with no live binding', async () => {
+    const { calls, failure } = await withDesktop('image', true, 'dsh-computer-use-env', false)
+    expect((await failure({ target: 'window:app-7#3' }, { execution: EXECUTION })).code).toBe('LOOK_SERVICE_UNAVAILABLE')
+    expect(calls).toEqual([])
   })
 
   it('is refused with a typed error when no computer-use provider is mounted', async () => {

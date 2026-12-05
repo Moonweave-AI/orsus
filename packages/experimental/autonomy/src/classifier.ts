@@ -9,7 +9,7 @@ import { stage2ClassOf } from './action-classes.ts'
 import type { ActionClass, ActionClassification, AutonomyActionClass, ClassifierCall, ToolClassifier } from './types.ts'
 
 /** Tools that only observe. */
-const READ_TOOLS: ReadonlySet<string> = new Set(['read', 'read_image', 'grep', 'glob', 'web_search', 'web_fetch'])
+const READ_TOOLS: ReadonlySet<string> = new Set(['read', 'read_image', 'grep', 'glob', 'web_search', 'web_fetch', 'look'])
 /** Tools that write the file named by `file_path`. */
 const FILE_WRITE_TOOLS: ReadonlySet<string> = new Set(['write', 'edit'])
 /** Shell tools whose `command` runs in `workdir` (default: the Session worktree). */

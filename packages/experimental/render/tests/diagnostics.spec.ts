@@ -137,54 +137,66 @@ describe('the service reports the seeded error as RENDER_SYNTAX_ERROR with its l
       expect(error.line).toBe(seeded.line)
       expect(error.column).toBe(seeded.column)
       expect(error.message).toContain(`RENDER_SYNTAX_ERROR in ${seeded.kind} source at line ${seeded.line}`)
-      expect(error.message).toMatch(seeded.message)
       expect(error.message).toContain('Fix the source and call render again.')
       expect(error.message).not.toContain(DIR)
-      if (error.excerpt !== undefined) expect(error.message).toContain(error.excerpt)
       await service.dispose()
       await environment.ctx.fiber.dispose()
     })
   }
 
-  async function failWith(options: { exitCode: number | null; stderr?: string; stdout?: string; signal?: NodeJS.Signals | null }, kind: RenderKind = 'graphviz'): Promise<RenderError> {
+  async function failWith(options: { exitCode: number | null; stderr?: string; stdout?: string; signal?: NodeJS.Signals | null }, kind: RenderKind = 'graphviz', source = 'digraph {}'): Promise<RenderError> {
     const environment = createEnvironment(() => options)
     void new LocalAttachmentStore(environment.ctx, { dshHome: home })
     const service = new RenderServiceImpl(environment.ctx, resolveSettings({}))
     service.registerWorld({ world: () => Promise.resolve({ fs: environment.fs, subprocess: environment.processes, workspace: WORKSPACE }) })
-    const error = await service.render({ kind, source: kind === 'pdf-page' ? 'a.pdf' : 'digraph {}', options: { name: 'x' } }, { signal: new AbortController().signal }).then(() => undefined, (cause: unknown) => cause)
+    const error = await service.render({ kind, source, options: { name: 'x' } }, { signal: new AbortController().signal }).then(() => undefined, (cause: unknown) => cause)
     await service.dispose()
     await environment.ctx.fiber.dispose()
     return error as RenderError
   }
 
-  it('reports RENDER_FAILED with a bounded, scrubbed tail when the output holds no diagnostic', async () => {
-    const error = await failWith({ exitCode: 3, stderr: `${'z'.repeat(2000)} ${DIR}/x.dot: boom API_TOKEN=abc123 secret` })
+  it('reports an exit code without publishing authorization headers, cookies, or absolute paths', async () => {
+    const sensitive = ['Authorization: Bearer unique-token', 'Cookie: session=cookie-secret', '/Users/host/private.txt', 'API_TOKEN=abc123']
+    const error = await failWith({ exitCode: 3, stderr: sensitive.join('\n') })
     expect(error.code).toBe('RENDER_FAILED')
     expect(error.message).toContain('exited with code 3')
-    expect(error.message).toContain('API_TOKEN=<redacted>')
-    expect(error.message).not.toContain('abc123')
-    expect(error.message).not.toContain(DIR)
-    expect(error.message.length).toBeLessThan(1000)
+    for (const marker of ['unique-token', 'cookie-secret', '/Users/host/private.txt', 'abc123']) {
+      expect(error.message).not.toContain(marker)
+    }
   })
 
-  it('names the signal when the renderer was stopped, and falls back to stdout when stderr is empty', async () => {
+  it('names the signal when the renderer was stopped and keeps raw stdout private', async () => {
     expect((await failWith({ exitCode: null, signal: 'SIGSEGV' })).message).toContain('was stopped by SIGSEGV')
     expect((await failWith({ exitCode: null })).message).toContain('was stopped by a signal')
-    expect((await failWith({ exitCode: 1, stdout: 'plain stdout detail' })).message).toContain('plain stdout detail')
+    const stdoutFailure = await failWith({ exitCode: 1, stdout: 'stdout-secret' })
+    expect(stdoutFailure).toMatchObject({ code: 'RENDER_FAILED' })
+    expect(stdoutFailure.message).not.toContain('stdout-secret')
   })
 
   it('reports an unlocated syntax error without a source quotation', async () => {
     const error = await failWith({ exitCode: 1, stderr: 'SyntaxError: Unexpected token \'}\', "{"a": }" is not valid JSON\n' }, 'vega-lite')
     expect(error.code).toBe('RENDER_SYNTAX_ERROR')
-    expect(error.message).toMatch(/^RENDER_SYNTAX_ERROR in vega-lite source: Unexpected token/u)
+    expect(error.message).toMatch(/^RENDER_SYNTAX_ERROR in vega-lite source\./u)
     expect(error.line).toBeUndefined()
+  })
+
+  it('reports a source location without publishing either the diagnostic text or the source line', async () => {
+    const error = await failWith(
+      { exitCode: 1, stderr: "Error: x.dot: syntax error in line 2 near 'diagnostic-secret'\n" },
+      'graphviz',
+      'digraph {\n  diagnostic-secret source-secret /Users/host/private.txt\n}',
+    )
+    expect(error).toMatchObject({ code: 'RENDER_SYNTAX_ERROR', line: 2, column: 3 })
+    expect(error.excerpt).toBeUndefined()
+    for (const marker of ['diagnostic-secret', 'source-secret', '/Users/host/private.txt']) {
+      expect(error.message).not.toContain(marker)
+    }
   })
 
   it('quotes nothing when the reported line lies outside the source', async () => {
     const error = await failWith({ exitCode: 1, stderr: 'Error: g.dot: syntax error in line 99\n' })
-    expect(error.message).toContain('at line 99:')
+    expect(error.message).toContain('at line 99.')
     expect(error.message).not.toContain('99 |')
-    expect(error.excerpt).toBeUndefined()
   })
 
   it('reports a pdf-page failure without reading a diagnostic from the PDF tool', async () => {
@@ -195,7 +207,7 @@ describe('the service reports the seeded error as RENDER_SYNTAX_ERROR with its l
     service.registerWorld({ world: () => Promise.resolve({ fs: environment.fs, subprocess: environment.processes, workspace: WORKSPACE }) })
     const error = await service.render({ kind: 'pdf-page', source: 'a.pdf' }, { signal: new AbortController().signal }).then(() => undefined, (cause: unknown) => cause as RenderError)
     expect(error).toMatchObject({ code: 'RENDER_FAILED' })
-    expect(error?.message).toContain("Couldn't read xref table")
+    expect(error?.message).not.toContain("Couldn't read xref table")
     await service.dispose()
     await environment.ctx.fiber.dispose()
   })

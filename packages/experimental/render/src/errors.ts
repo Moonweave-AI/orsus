@@ -26,7 +26,7 @@ import type { RenderKind } from './types.ts'
  * - `LOOK_INPUT_INVALID`: `size` or `crop` is not a valid value within the configured bounds.
  * - `LOOK_CROP_INVALID`: the crop region does not lie inside the image.
  * - `LOOK_SERVICE_UNAVAILABLE`: the service a target kind needs (browser or computer-use) is not mounted or not usable for the caller.
- * - `LOOK_CAPTURE_FAILED`: the browser or the desktop could not produce an image of the target.
+ * - `LOOK_CAPTURE_FAILED`: the capture failed, the browser tab closure is unconfirmed, or the image could not be decoded.
  * - `LOOK_IMAGE_TOO_LARGE`: the source file exceeds `look.maxSourceBytes` or the image cannot be encoded within `look.maxBytes`.
  */
 export type RenderErrorCode =
@@ -57,7 +57,7 @@ export interface RenderErrorOptions extends ErrorOptions {
   readonly line?: number | undefined
   /** 1-based source column reported by the renderer. */
   readonly column?: number | undefined
-  /** The offending source line, trimmed, when `line` is known. */
+  /** An optional source excerpt supplied by the error's creator. */
   readonly excerpt?: string | undefined
 }
 
@@ -70,7 +70,7 @@ export class RenderError extends HarnessError {
   readonly line: number | undefined
   /** 1-based source column, or `undefined` when the renderer named none. */
   readonly column: number | undefined
-  /** The offending source line, or `undefined` when `line` is unknown. */
+  /** Optional source excerpt. The render service omits excerpts from execution errors. */
   readonly excerpt: string | undefined
 
   /**

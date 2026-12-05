@@ -4,16 +4,16 @@
  * @module @moonweaveai/dsh-experimental-render/service
  */
 
-import { basename } from 'node:path/posix'
+import { posix, win32 } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import { AttachmentError } from '@moonweaveai/dsh-attachment'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
 import { FsError } from '@moonweaveai/dsh-fs'
-import type { FsTarget } from '@moonweaveai/dsh-fs'
+import type { FsTarget, FsTargetKey } from '@moonweaveai/dsh-fs'
 import { SubprocessExecutableNotFoundError } from '@moonweaveai/dsh-subprocess'
 import type { SubprocessHandle, SubprocessOutputReader } from '@moonweaveai/dsh-subprocess'
 import { SOURCE_EXTENSIONS } from './defaults.ts'
-import { excerptOfLine, parseRenderDiagnostic } from './diagnostics.ts'
+import { parseRenderDiagnostic } from './diagnostics.ts'
 import type { RenderDiagnostic } from './diagnostics.ts'
 import { RenderError } from './errors.ts'
 import { resolveRequest } from './request.ts'
@@ -26,22 +26,9 @@ import type {
   SanitizationReport,
 } from './types.ts'
 
-const TAIL_CHARS = 800
-const CREDENTIAL_ASSIGNMENT = /\b([a-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)[a-z0-9_]*)=\S+/giu
-
 /** Replace each `{name}` token of `template` with its value. */
 function substitute(template: string, values: Readonly<Record<string, string>>): string {
   return template.replace(/\{([A-Za-z]+)\}/gu, (_token, name: string) => values[name] as string)
-}
-
-function joinWorldPath(directory: string, name: string): string {
-  return `${directory.replace(/[\\/]+$/u, '')}/${name}`
-}
-
-/** Bound renderer output for a model-visible message and drop credential-shaped assignments and the work directory prefix. */
-function scrub(text: string, directory: string): string {
-  const cleaned = text.split(`${directory}/`).join('').replace(CREDENTIAL_ASSIGNMENT, '$1=<redacted>').trim()
-  return cleaned.length > TAIL_CHARS ? `…${cleaned.slice(-TAIL_CHARS)}` : cleaned
 }
 
 interface StepOutcome {
@@ -55,6 +42,7 @@ interface StepOutcome {
 export class RenderServiceImpl implements RenderService {
   private readonly worlds: RenderWorldProvider[] = []
   private readonly inflight = new Map<AbortController, Promise<unknown>>()
+  private readonly writes = new Map<FsTargetKey, Promise<void>>()
   private closed = false
   private readonly looks: LookRunner
 
@@ -134,6 +122,7 @@ export class RenderServiceImpl implements RenderService {
 
   private async world(kind: RenderKind | undefined, scope: RenderScope): Promise<RenderWorld> {
     for (const provider of [...this.worlds].reverse()) {
+      scope.signal.throwIfAborted()
       const world = await provider.world(scope)
       if (world !== undefined) return world
     }
@@ -151,7 +140,8 @@ export class RenderServiceImpl implements RenderService {
       spec.renderer.timeoutMs,
       () => new RenderError(`${spec.kind} rendering exceeded ${spec.renderer.timeoutMs} ms and was terminated`, 'RENDER_TIMEOUT', { kind: spec.kind }),
       async (signal) => {
-        const world = await this.world(spec.kind, scope)
+        const world = await this.world(spec.kind, { ...scope, signal })
+        signal.throwIfAborted()
         return await this.execute(spec, world, signal)
       },
     )
@@ -171,7 +161,12 @@ export class RenderServiceImpl implements RenderService {
     const timer = setTimeout(() => { control.abort(timeout()) }, timeoutMs)
     try {
       control.signal.throwIfAborted()
-      return await body(control.signal)
+      const result = await body(control.signal)
+      control.signal.throwIfAborted()
+      return result
+    } catch (error: unknown) {
+      control.signal.throwIfAborted()
+      throw error
     } finally {
       clearTimeout(timer)
       scope.signal.removeEventListener('abort', forward)
@@ -181,23 +176,76 @@ export class RenderServiceImpl implements RenderService {
   private async execute(spec: RenderSpec, world: RenderWorld, signal: AbortSignal): Promise<RenderResult> {
     const { fs } = world
     const resolveOptions = { ...world.workspace === undefined ? {} : { cwd: world.workspace }, signal }
-    const directory = fs.processPath(await fs.resolve(this.settings.outputDir, resolveOptions))
+    const root = await fs.resolve('.', resolveOptions)
+    const confine = async (path: string): Promise<FsTarget> => {
+      const target = await fs.resolve(path, resolveOptions)
+      const foreignAbsolute = posix.isAbsolute(fs.processPath(root)) && !posix.isAbsolute(path) && win32.isAbsolute(path)
+      if (foreignAbsolute || !fs.contains(root, target)) throw new RenderError('render reads and writes only within the Session workspace', 'RENDER_INPUT_INVALID', { kind: spec.kind })
+      return target
+    }
+    const outputDir = await confine(this.settings.outputDir)
+    return await this.writeInOrder(outputDir.targetKey, signal, async () => {
+      const current = await confine(this.settings.outputDir)
+      if (current.targetKey !== outputDir.targetKey) {
+        throw new RenderError('the render output directory changed while the call was waiting; retry the render', 'RENDER_FAILED', { kind: spec.kind })
+      }
+      return await this.executeInDirectory(spec, world, root, fs.processPath(current), confine, signal)
+    })
+  }
+
+  /** Sequence writes to one directory, including overlapping stems generated by page and intermediate names. */
+  private async writeInOrder<T>(key: FsTargetKey, signal: AbortSignal, run: () => Promise<T>): Promise<T> {
+    const previous = this.writes.get(key) ?? Promise.resolve()
+    const done = Promise.withResolvers<void>()
+    const tail = previous.then(() => done.promise)
+    this.writes.set(key, tail)
+    const cancelled = Promise.withResolvers<never>()
+    const abort = (): void => { cancelled.reject(signal.reason) }
+    signal.addEventListener('abort', abort, { once: true })
+    try {
+      signal.throwIfAborted()
+      await Promise.race([previous, cancelled.promise])
+      signal.throwIfAborted()
+      return await run()
+    } finally {
+      signal.removeEventListener('abort', abort)
+      done.resolve()
+      void tail.then(() => { if (this.writes.get(key) === tail) this.writes.delete(key) })
+    }
+  }
+
+  private async executeInDirectory(
+    spec: RenderSpec,
+    world: RenderWorld,
+    root: FsTarget,
+    directory: string,
+    confine: (path: string) => Promise<FsTarget>,
+    signal: AbortSignal,
+  ): Promise<RenderResult> {
+    const { fs } = world
+    const paths = posix.isAbsolute(directory) ? posix : win32
+    const targetFor = (file: string): Promise<FsTarget> => confine(`${this.settings.outputDir}/${file}`)
     const steps = spec.renderer.commands[spec.format] as readonly (readonly string[])[]
-    const usesPage = steps.flat().some(arg => arg.includes('{page}'))
+    const args = steps.flat().join('\n')
+    const usesPage = args.includes('{page}')
     const report = { removedElements: 0, removedAttributes: 0 }
     let sanitized = false
 
     let inputPath: string
     let sourcePath: string
     if (spec.kind === 'pdf-page') {
-      const target = await fs.resolve(spec.source, resolveOptions)
+      const target = await confine(spec.source)
       const info = await fs.stat(target, signal)
-      if (info?.type !== 'file') throw new RenderError(`"${spec.source}" is not a PDF file in the workspace`, 'RENDER_INPUT_INVALID', { kind: spec.kind })
+      if (info?.type !== 'file') throw new RenderError('the source is not a PDF file in the workspace', 'RENDER_INPUT_INVALID', { kind: spec.kind })
       if (info.size !== undefined && info.size > spec.renderer.maxSourceBytes) {
         throw new RenderError(`the PDF is ${info.size} bytes; pdf-page accepts at most ${spec.renderer.maxSourceBytes}`, 'RENDER_TOO_LARGE', { kind: spec.kind })
       }
       inputPath = fs.processPath(target)
-      sourcePath = spec.source
+      sourcePath = paths.relative(fs.processPath(root), inputPath).split(paths.sep).join('/')
+      // The filesystem creates parent directories on write. PDF has no generated input file to write.
+      if (await fs.stat(await confine(this.settings.outputDir), signal) === undefined) {
+        await fs.writeText(await targetFor('.keep'), '', undefined, signal)
+      }
     } else {
       const fileName = `${spec.stem}.${SOURCE_EXTENSIONS[spec.kind]}`
       sourcePath = `${this.settings.outputDir}/${fileName}`
@@ -208,7 +256,7 @@ export class RenderServiceImpl implements RenderService {
         sanitized = true
         add(report, result.report)
       }
-      const target = await fs.resolve(sourcePath, resolveOptions)
+      const target = await confine(sourcePath)
       await fs.writeText(target, content, undefined, signal)
       inputPath = fs.processPath(target)
     }
@@ -217,18 +265,20 @@ export class RenderServiceImpl implements RenderService {
     for (const page of spec.pages) {
       const stem = usesPage ? `${spec.stem}-p${page}` : spec.stem
       const outputRelative = `${this.settings.outputDir}/${stem}.${spec.format}`
-      const outputTarget = await fs.resolve(outputRelative, resolveOptions)
+      const outputTarget = await confine(outputRelative)
       const outputPath = fs.processPath(outputTarget)
       const before = await fs.stat(outputTarget, signal)
+      const intermediate = args.includes('{intermediate}') ? fs.processPath(await targetFor(`${spec.stem}.pdf`)) : ''
       const values: Readonly<Record<string, string>> = {
-        input: inputPath, output: outputPath, outputStem: joinWorldPath(directory, stem), intermediate: joinWorldPath(directory, `${spec.stem}.pdf`),
+        input: inputPath, output: outputPath, outputStem: paths.join(directory, stem), intermediate,
         dir: directory, format: spec.format, width: String(spec.width), height: String(spec.height), scale: String(spec.scale),
         dpi: String(spec.dpi), page: String(page), background: spec.background,
       }
       for (const template of steps) {
-        await this.step(spec, world, template.map(arg => substitute(arg, values)), { ...spec.renderer.env, ...spec.kind === 'matplotlib' || spec.kind === 'plotly' ? { RENDER_OUTPUT: outputPath, RENDER_FORMAT: spec.format } : {} }, { signal, directory, sourceName: basename(inputPath) })
+        await this.step(spec, world, template.map(arg => substitute(arg, values)), { ...spec.renderer.env, ...spec.kind === 'matplotlib' || spec.kind === 'plotly' ? { RENDER_OUTPUT: outputPath, RENDER_FORMAT: spec.format } : {} }, { signal, directory, sourceName: paths.basename(inputPath) })
       }
-      const output = await this.collect(spec, world, outputTarget, outputRelative, before?.version, signal, page, usesPage, report)
+      const confinedOutput = await confine(outputRelative)
+      const output = await this.collect(spec, world, confinedOutput, outputRelative, before?.version, signal, page, usesPage, report)
       outputs.push(output)
     }
     if (spec.format === 'svg') sanitized = true
@@ -248,21 +298,20 @@ export class RenderServiceImpl implements RenderService {
       await world.subprocess.resolveExecutable(program, undefined, signal)
     } catch (error: unknown) {
       if (error instanceof SubprocessExecutableNotFoundError) {
-        throw new RenderError(`the ${spec.kind} renderer "${program}" is not installed in the Session's environment; use an environment image that provides it`, 'RENDER_RENDERER_MISSING', { kind: spec.kind, cause: error })
+        throw new RenderError(`the ${spec.kind} renderer is not installed in the Session's environment; use an environment image that provides it`, 'RENDER_RENDERER_MISSING', { kind: spec.kind, cause: error })
       }
-      throw error
+      throw new RenderError(`could not locate the ${spec.kind} renderer in the Session's environment`, 'RENDER_FAILED', { kind: spec.kind, cause: error })
     }
+    signal.throwIfAborted()
     const cwd = world.workspace ?? context.directory
-    const handle = world.subprocess.spawn({
-      argv,
-      cwd,
-      stdio: { stdin: 'ignore', stdout: { maxBytes: this.settings.diagnosticBytes }, stderr: { maxBytes: this.settings.diagnosticBytes } },
-      graceMs: this.settings.graceMs,
-      signal,
-      env,
-    })
+    let handle: SubprocessHandle | undefined
     let outcome: StepOutcome
     try {
+      handle = world.subprocess.spawn({
+        argv, cwd, signal, env,
+        stdio: { stdin: 'ignore', stdout: { maxBytes: this.settings.diagnosticBytes }, stderr: { maxBytes: this.settings.diagnosticBytes } },
+        graceMs: this.settings.graceMs,
+      })
       const exit = await handle.done
       outcome = {
         exitCode: exit.exitCode,
@@ -272,18 +321,18 @@ export class RenderServiceImpl implements RenderService {
         stderr: (handle.collected.stderr as SubprocessOutputReader).readFrom(0).text,
       }
     } catch (error: unknown) {
-      handle.terminate()
+      handle?.terminate()
       if (signal.aborted) throw signal.reason
       if (error instanceof SubprocessExecutableNotFoundError) {
-        throw new RenderError(`the ${spec.kind} renderer "${program}" is not installed in the Session's environment`, 'RENDER_RENDERER_MISSING', { kind: spec.kind, cause: error })
+        throw new RenderError(`the ${spec.kind} renderer is not installed in the Session's environment`, 'RENDER_RENDERER_MISSING', { kind: spec.kind, cause: error })
       }
-      throw new RenderError(`the ${spec.kind} renderer "${program}" could not run: ${error instanceof Error ? error.message : 'unknown failure'}`, 'RENDER_FAILED', { kind: spec.kind, cause: error })
+      throw new RenderError(`the ${spec.kind} renderer could not run in the Session's environment`, 'RENDER_FAILED', { kind: spec.kind, cause: error })
     } finally {
-      await this.release(handle)
+      if (handle !== undefined) await this.release(handle)
     }
     if (signal.aborted) throw signal.reason
     if (outcome.exitCode === 0) return
-    throw this.failure(spec, program, outcome, context)
+    throw this.failure(spec, outcome, context.sourceName)
   }
 
   /** Wait for the whole process range to end; terminate survivors once the grace period passes. */
@@ -301,15 +350,13 @@ export class RenderServiceImpl implements RenderService {
 
   private failure(
     spec: RenderSpec,
-    program: string,
     outcome: StepOutcome,
-    context: { directory: string; sourceName: string },
+    sourceName: string,
   ): RenderError {
-    const diagnostic = spec.kind === 'pdf-page' ? undefined : parseRenderDiagnostic(spec.kind, { stderr: outcome.stderr, stdout: outcome.stdout, source: spec.source, sourceName: context.sourceName })
-    if (diagnostic !== undefined) return syntaxError(spec, diagnostic, context.directory)
+    const diagnostic = spec.kind === 'pdf-page' ? undefined : parseRenderDiagnostic(spec.kind, { stderr: outcome.stderr, stdout: outcome.stdout, source: spec.source, sourceName })
+    if (diagnostic !== undefined) return syntaxError(spec, diagnostic)
     const how = outcome.exitCode === null ? `was stopped by ${outcome.signal ?? 'a signal'}` : `exited with code ${outcome.exitCode}`
-    const tail = scrub(outcome.stderr === '' ? outcome.stdout : outcome.stderr, context.directory)
-    return new RenderError(`RENDER_FAILED: the ${spec.kind} renderer "${program}" ${how}${tail === '' ? '' : `: ${tail}`}`, 'RENDER_FAILED', { kind: spec.kind })
+    return new RenderError(`RENDER_FAILED: the ${spec.kind} renderer ${how}; check the source and the environment image`, 'RENDER_FAILED', { kind: spec.kind })
   }
 
   private async collect(
@@ -340,7 +387,8 @@ export class RenderServiceImpl implements RenderService {
       }
       throw error
     }
-    const name = basename(relative)
+    signal.throwIfAborted()
+    const name = posix.basename(relative)
     const attachment = spec.format === 'png' ? await this.saveImage(spec, data, name) : await this.saveSvg(spec, data, name, report)
     return { path: relative, format: spec.format, bytes: data.byteLength, ...usesPage ? { page } : {}, attachment }
   }
@@ -386,19 +434,13 @@ function add(total: { removedElements: number; removedAttributes: number }, part
   total.removedAttributes += part.removedAttributes
 }
 
-/** Build the model-visible syntax error: code, location, the renderer's message, and the offending line with a caret. */
-function syntaxError(spec: RenderSpec, diagnostic: RenderDiagnostic, directory: string): RenderError {
+/** Report a source location without disclosing renderer output or source text. */
+function syntaxError(spec: RenderSpec, diagnostic: RenderDiagnostic): RenderError {
   const { line, column } = diagnostic
-  const excerpt = line === undefined ? undefined : excerptOfLine(spec.source, line)
   const where = line === undefined ? '' : ` at line ${line}${column === undefined ? '' : `, column ${column}`}`
-  let quoted = ''
-  if (line !== undefined && excerpt !== undefined) {
-    quoted = `\n  ${line} | ${excerpt}`
-    if (column !== undefined && column <= excerpt.length + 1) quoted += `\n  ${' '.repeat(String(line).length)} | ${' '.repeat(column - 1)}^`
-  }
   return new RenderError(
-    `RENDER_SYNTAX_ERROR in ${spec.kind} source${where}: ${scrub(diagnostic.message, directory)}${quoted}\nFix the source and call render again.`,
+    `RENDER_SYNTAX_ERROR in ${spec.kind} source${where}. Fix the source and call render again.`,
     'RENDER_SYNTAX_ERROR',
-    { kind: spec.kind, line, column, excerpt },
+    { kind: spec.kind, line, column },
   )
 }

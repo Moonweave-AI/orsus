@@ -11,7 +11,6 @@ import type {} from '@moonweaveai/dsh-computer-use'
 import type {} from '@moonweaveai/dsh-experimental-browser-use-env'
 import type {} from '@moonweaveai/dsh-skill'
 import type {} from '@moonweaveai/dsh-tools'
-import type {} from '@moonweaveai/dsh-working-directory'
 import { resolveSettings } from './config.ts'
 import type { Config } from './config.ts'
 import { RenderServiceImpl } from './service.ts'
@@ -59,21 +58,36 @@ export const inject = ['tools', 'attachments']
  */
 export function realmWorldProvider(ctx: Context): RenderWorldProvider {
   return {
-    async world(scope) {
+    world(scope) {
       const fs = ctx.get('fs')
       const subprocess = ctx.get('subprocess')
-      if (fs === undefined || subprocess === undefined) return undefined
-      const directories = ctx.get('workingDirectory')
-      const workspace = scope.agent === undefined || directories === undefined
-        ? undefined
-        : await directories.ensure(scope.agent, scope.signal)
-      return { fs, subprocess, workspace }
+      if (fs === undefined || subprocess === undefined) return Promise.resolve(undefined)
+      const { agent } = scope
+      const binding = agent === undefined ? undefined : ctx.get('environmentBindings')?.current(agent)
+      const workspace = binding?.mounted === true ? binding.data.workspacePath : agent?.session.header.cwd
+      return Promise.resolve({ fs, subprocess, workspace })
+    },
+  }
+}
+
+function bindingWorldProvider(ctx: Context): RenderWorldProvider {
+  return {
+    world({ agent, signal }) {
+      signal.throwIfAborted()
+      if (agent === undefined) return Promise.resolve(undefined)
+      const binding = ctx.get('environmentBindings')?.current(agent)
+      if (binding?.mounted !== true || binding.data.isolation === 'same-world') return Promise.resolve(undefined)
+      const presets = ctx.get('agentPresets')
+      const fs = presets?.serviceFor(agent, 'fs')
+      const subprocess = presets?.serviceFor(agent, 'subprocess')
+      if (fs === undefined || subprocess === undefined) return Promise.resolve(undefined)
+      return Promise.resolve({ fs, subprocess, workspace: binding.data.workspacePath })
     },
   }
 }
 
 /**
- * Mount `ctx.render`, register the `render` and `look` tools and, for `world: 'realm'`, the realm world provider,
+ * Mount `ctx.render`, register the `render` and `look` tools and the configured world provider,
  * and publish the `check-your-visual-work` skill while a skill registry is mounted.
  * @param ctx - Host Cordis context with `tools` and `attachments`.
  * @param config - validated plugin configuration.
@@ -85,7 +99,7 @@ export function apply(ctx: Context, config: Config): void {
   // Cordis runs the yielded disposers in reverse: the tool and service are withdrawn first, then running renders are aborted and awaited.
   ctx.effect(function* () {
     yield () => service.dispose()
-    if (settings.world === 'realm') yield service.registerWorld(realmWorldProvider(ctx))
+    yield service.registerWorld(settings.world === 'realm' ? realmWorldProvider(ctx) : bindingWorldProvider(ctx))
     yield ctx.provide('render', service)
     yield ctx.tools.register(createRenderTool(service))
     yield ctx.tools.register(createLookTool(service))

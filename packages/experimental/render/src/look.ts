@@ -4,12 +4,12 @@
  * @module @moonweaveai/dsh-experimental-render/look
  */
 
-import { basename } from 'node:path/posix'
+import { posix, win32 } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import { AttachmentError } from '@moonweaveai/dsh-attachment'
 import type { ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
 import { FsError } from '@moonweaveai/dsh-fs'
-import type { FsTarget } from '@moonweaveai/dsh-fs'
+import type { FsInfo, FsTarget } from '@moonweaveai/dsh-fs'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { RenderError } from './errors.ts'
 import { shapeImage } from './look-image.ts'
@@ -95,12 +95,14 @@ export class LookRunner {
   async run(spec: LookSpec, scope: LookScope): Promise<LookResult> {
     const { look } = this.host.settings
     const { name, data } = await this.acquire(spec.target, scope)
+    scope.signal.throwIfAborted()
     const shaped = await shapeImage(data, {
       maxEdge: spec.edge,
       maxBytes: look.maxBytes,
       maxPixels: this.host.ctx.attachments.imageLimits.maxImagePixels,
       crop: spec.crop,
     })
+    scope.signal.throwIfAborted()
     let image: ImageAttachmentRef
     try {
       image = await this.host.ctx.attachments.saveImage({ data: shaped.data, mediaType: 'image/png', name })
@@ -131,7 +133,7 @@ export class LookRunner {
   }
 
   private pngName(path: string): string {
-    return `${basename(path).replace(/\.[^.]*$/u, '')}.png`
+    return `${win32.basename(path).replace(/\.[^.]*$/u, '')}.png`
   }
 
   /** Resolve a workspace path and refuse anything outside the workspace. */
@@ -139,23 +141,33 @@ export class LookRunner {
     const options = { ...world.workspace === undefined ? {} : { cwd: world.workspace }, signal }
     const root = await world.fs.resolve('.', options)
     const target = await world.fs.resolve(path, options)
-    if (!world.fs.contains(root, target)) throw new RenderError(`"${path}" is outside the Session workspace; look reads only workspace files`, 'LOOK_TARGET_OUTSIDE_WORKSPACE')
+    const foreignAbsolute = posix.isAbsolute(world.fs.processPath(root)) && !posix.isAbsolute(path) && win32.isAbsolute(path)
+    if (foreignAbsolute || !world.fs.contains(root, target)) throw new RenderError('the target is outside the Session workspace; use a workspace file', 'LOOK_TARGET_OUTSIDE_WORKSPACE')
     return target
   }
 
   private async read(world: RenderWorld, path: string, signal: AbortSignal, missing: string): Promise<Uint8Array> {
-    const { maxSourceBytes } = this.host.settings.look
     const target = await this.confine(world, path, signal)
     const info = await world.fs.stat(target, signal)
     if (info?.type !== 'file') throw new RenderError(missing, 'LOOK_TARGET_NOT_FOUND')
+    return await this.readSource(world, target, info, signal)
+  }
+
+  private checkSourceSize(info: Pick<FsInfo, 'size'>): void {
+    const { maxSourceBytes } = this.host.settings.look
     if (info.size !== undefined && info.size > maxSourceBytes) {
-      throw new RenderError(`"${path}" is ${info.size} bytes; look reads at most ${maxSourceBytes}`, 'LOOK_IMAGE_TOO_LARGE')
+      throw new RenderError(`the source file is ${info.size} bytes; look reads at most ${maxSourceBytes}`, 'LOOK_IMAGE_TOO_LARGE')
     }
+  }
+
+  private async readSource(world: RenderWorld, target: FsTarget, info: FsInfo, signal: AbortSignal): Promise<Uint8Array> {
+    this.checkSourceSize(info)
+    const { maxSourceBytes } = this.host.settings.look
     try {
       return await world.fs.readBytes(target, signal, maxSourceBytes)
     } catch (error: unknown) {
       if (error instanceof FsError && error.code === 'FS_TOO_LARGE') {
-        throw new RenderError(`"${path}" is larger than the ${maxSourceBytes} bytes look reads`, 'LOOK_IMAGE_TOO_LARGE', { cause: error })
+        throw new RenderError(`the source file is larger than the ${maxSourceBytes} bytes look reads`, 'LOOK_IMAGE_TOO_LARGE', { cause: error })
       }
       throw error
     }
@@ -167,15 +179,19 @@ export class LookRunner {
     if (target.format === 'raster') return { name: this.pngName(target.path), data }
     const kind = target.format
     const source = new TextDecoder().decode(data)
-    const result = await this.host.render({ kind, source }, scope)
+    const result = await this.host.render({ kind, source, options: { format: 'png' } }, scope)
     return this.output(world, result, scope.signal, this.pngName(target.path))
   }
 
   private async pdfPage(target: Extract<ParsedLookTarget, { kind: 'pdf-page' }>, scope: LookScope): Promise<{ name: string; data: Uint8Array }> {
     const world = await this.host.world('pdf-page', scope)
-    await this.confine(world, target.path, scope.signal)
+    const source = await this.confine(world, target.path, scope.signal)
+    const info = await world.fs.stat(source, scope.signal)
+    if (info?.type !== 'file') throw new RenderError('the PDF source is not a file in the workspace', 'RENDER_INPUT_INVALID')
+    this.checkSourceSize(info)
+    if (info.size === undefined) await this.readSource(world, source, info, scope.signal)
     const result = await this.host.render({ kind: 'pdf-page', source: target.path, options: { pages: [target.page] } }, scope)
-    return this.output(world, result, scope.signal, `${basename(target.path).replace(/\.pdf$/iu, '')}-p${target.page}.png`)
+    return this.output(world, result, scope.signal, `${win32.basename(target.path).replace(/\.pdf$/iu, '')}-p${target.page}.png`)
   }
 
   private async output(
@@ -186,16 +202,29 @@ export class LookRunner {
   ): Promise<{ name: string; data: Uint8Array }> {
     // Every look render requests PNG, so the first output is the raster the model looks at.
     const [first] = result.outputs
-    const data = await this.read(world, (first as { path: string }).path, signal, 'the renderer wrote no image')
+    if (first === undefined || first.attachment.kind !== 'image') throw new RenderError('the renderer produced no image', 'RENDER_OUTPUT_MISSING')
+    const data = await this.read(world, first.path, signal, 'the rendered image is no longer in the workspace')
     return { name, data }
   }
 
   private async renderResult(target: Extract<ParsedLookTarget, { kind: 'render' }>, scope: LookScope): Promise<{ name: string; data: Uint8Array }> {
     const world = await this.host.world(undefined, scope)
-    const file = `${target.stem}${target.page === undefined ? '' : `-p${target.page}`}.png`
-    const data = await this.read(world, `${this.host.settings.outputDir}/${file}`, scope.signal,
-      `no PNG render result named "${target.stem}"${target.page === undefined ? '' : ` for page ${target.page}`}; use the file name stem that render reported`)
-    return { name: file, data }
+    const stem = `${target.stem}${target.page === undefined ? '' : `-p${target.page}`}`
+    const candidates = target.page === undefined && target.format === undefined ? ['png', 'svg'] as const : [target.format ?? 'png']
+    for (const format of candidates) {
+      const path = `${this.host.settings.outputDir}/${stem}.${format}`
+      const file = await this.confine(world, path, scope.signal)
+      const info = await world.fs.stat(file, scope.signal)
+      if (info === undefined) continue
+      if (info.type !== 'file') throw new RenderError('the render result is not a file', 'LOOK_TARGET_NOT_FOUND')
+      const data = await this.readSource(world, file, info, scope.signal)
+      const name = this.pngName(path)
+      if (format === 'png') return { name, data }
+      const result = await this.host.render({ kind: 'svg', source: new TextDecoder().decode(data), options: { format: 'png' } }, scope)
+      return this.output(world, result, scope.signal, name)
+    }
+    const page = target.page === undefined ? '' : ` for page ${target.page}`
+    throw new RenderError(`no render result named "${target.stem}"${page}; use the output name render reported`, 'LOOK_TARGET_NOT_FOUND')
   }
 
   private async url(target: Extract<ParsedLookTarget, { kind: 'url' }>, scope: LookScope): Promise<{ name: string; data: Uint8Array }> {
@@ -228,11 +257,15 @@ export class LookRunner {
 
   private async window(target: Extract<ParsedLookTarget, { kind: 'window' }>, scope: LookScope): Promise<{ name: string; data: Uint8Array }> {
     const { ctx } = this.host
-    if (ctx.get('computerUse')?.providerName === undefined || ctx.tools.get('cua') === undefined) {
-      throw unavailable('a window target', 'a computer-use provider such as the environment desktop (@moonweaveai/dsh-experimental-computer-use-env)')
-    }
     const { agent, execution } = scope
     if (agent === undefined || execution === undefined) throw new RenderError('a window target must be looked at from a tool call of an Agent', 'LOOK_SERVICE_UNAVAILABLE')
+    if (ctx.get('computerUse')?.providerName !== 'dsh-computer-use-env' || ctx.tools.get('cua', agent) === undefined) {
+      throw unavailable('a window target', 'the environment computer-use provider (@moonweaveai/dsh-experimental-computer-use-env)')
+    }
+    const binding = ctx.get('environmentBindings')?.current(agent)
+    if (binding?.mounted !== true || binding.data.isolation === 'same-world') {
+      throw new RenderError('a window target needs an isolated environment bound to this Session', 'LOOK_SERVICE_UNAVAILABLE')
+    }
     const result = await ctx.tools.execute({
       name: 'cua',
       callId: ToolCallId(`${execution.callId}:look`),

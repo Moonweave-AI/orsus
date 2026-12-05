@@ -108,7 +108,7 @@ export interface LookSettings {
   readonly maxEdge: number
   /** Largest encoded size in bytes of a returned image. */
   readonly maxBytes: number
-  /** Largest file in bytes read from the workspace for a path or render-result target. */
+  /** Largest workspace file in bytes accepted for a file, PDF, or render-result target. */
   readonly maxSourceBytes: number
   /** Rounds of render, look, and fix the `check-your-visual-work` skill allows before it stops. */
   readonly maxRounds: number
@@ -122,7 +122,7 @@ export interface LookSettings {
 
 /** Fully resolved plugin settings produced once at load. */
 export interface RenderSettings {
-  /** `binding`: only worlds registered through `registerWorld()`; `realm`: the seams of the plugin's own realm. */
+  /** `binding`: the calling Agent's isolated environment; `realm`: services of the plugin's own realm. */
   readonly world: RenderWorldMode
   /** Workspace-relative directory receiving sources and outputs. */
   readonly outputDir: string
@@ -224,7 +224,7 @@ export interface LookCrop {
 export interface LookRequest {
   /**
    * What to look at: a workspace file path (image, SVG, HTML, or PDF), `path.pdf#page=N`, an `http` or `https` URL,
-   * `render:<name>` for a `render` result file stem (with an optional `#page=N`), or `window:<appHandle>#<windowId>`.
+   * `render:<name>` for a `render` result filename or stem (with an optional `#page=N`), or `window:<appHandle>#<windowId>`.
    */
   readonly target: string
   /** Largest edge in pixels of the returned image; defaults to `look.maxEdge`. */

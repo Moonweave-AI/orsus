@@ -41,6 +41,10 @@ describe('built-in classification', () => {
     expect(classOf(c, 'write', { file_path: '/etc/hosts' }, [])).toMatchObject({ reason: expect.stringContaining('no writable directory') as string })
   })
 
+  it('treats a workspace look as a routine read', () => {
+    expect(classOf(classifier(), 'look', { target: 'chart.png' })).toEqual({ kind: 'class', actionClass: 'read' })
+  })
+
   it('treats a write without a readable path as a scope violation', () => {
     const c = classifier()
     expect(classOf(c, 'write', {})).toMatchObject({ kind: 'scope-violation' })
