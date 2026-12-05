@@ -1,0 +1,104 @@
+# Profile overlay of the AI research pack (Flagship Pack #1):
+# Mounts the scholarly literature client, evidence claim ledger, LaTeX/data/executable verifiers,
+# campaign research loop, evaluator-guided program evolution (`evolve`), the `pack-ai-research`
+# engine (ablation planner, experiment reports, manuscript verification, safety classifier, skills,
+# and role/duty templates), and the four pack MCP servers (`scholar`, Hugging Face Hub, GitHub,
+# and MLflow) pinned by digest.
+#
+# Coding subagent composition:
+# Base headless/web/desktop profiles already mount the `subagent-*` provider chain (such as
+# `@moonweaveai/dsh-subagent-spawn-in-process` and `@moonweaveai/dsh-tool-subagent`). Both
+# `evolve` (`subagentProvider: spawn`) and `pack-ai-research` (`codingSubagentProvider: spawn`)
+# dispatch coding, reproduction, and independent manuscript-reviewer subagents through that
+# mounted provider without introducing a duplicate subagent runtime.
+- insert:
+    - id: ai-research-evidence
+      name: '@moonweaveai/dsh-experimental-evidence'
+
+    - id: ai-research-scholar
+      name: '@moonweaveai/dsh-experimental-scholar'
+
+    - id: ai-research-verify
+      name: '@moonweaveai/dsh-experimental-verify'
+      config:
+        pythonCommand:
+          - pixi
+          - run
+          - python
+        overfullBoundPt: 5
+        allowUnverifiedMacros: false
+        headlineEnvironments:
+          - abstract
+        tableEnvironments:
+          - tabular
+          - 'tabular*'
+          - tabularx
+          - tabulary
+          - longtable
+
+    - id: ai-research-loop
+      name: '@moonweaveai/dsh-experimental-research-loop'
+
+    - id: ai-research-evolve
+      name: '@moonweaveai/dsh-experimental-evolve'
+      config:
+        subagentProvider: spawn
+
+    - id: pack-ai-research
+      name: '@moonweaveai/dsh-experimental-pack-ai-research'
+      config:
+        defaultVariant: cpu
+        cacheRoot: /cache
+        mlflowTrackingUri: file:///cache/mlflow
+        codingSubagentProvider: spawn
+        allowUnverifiedMacros: false
+        minManuscriptPassRate: 1
+
+    # Scholar literature MCP server (bundled in @moonweaveai/dsh-experimental-scholar).
+    - id: ai-research-scholar-mcp
+      name: '@moonweaveai/dsh-mcp-client'
+      disabled: !!js "!process.env.DSH_AI_RESEARCH_SCHOLAR_MCP"
+      config:
+        serverName: scholar
+        transport: stdio
+        command: node
+        args:
+          - /opt/cantilune/scholar/mcp-server.js
+        placement: environment
+        failOnStartupError: false
+
+    # Hugging Face Hub MCP server (pinned by OCI digest in deployment catalogs).
+    # Upload/release tools remain gated as human-approved `publish` by pack-ai-research.
+    - id: ai-research-huggingface-mcp
+      name: '@moonweaveai/dsh-mcp-client'
+      disabled: !!js "!process.env.DSH_AI_RESEARCH_HF_MCP_URL"
+      config:
+        serverName: huggingface-hub
+        transport: http
+        url: !!js "process.env.DSH_AI_RESEARCH_HF_MCP_URL"
+        placement: host
+        failOnStartupError: false
+
+    # GitHub MCP server (pinned by OCI digest in deployment catalogs).
+    # Pull requests and pushes targeting repositories outside `ownedRepositories` are
+    # classified as human-approved `publish` by pack-ai-research.
+    - id: ai-research-github-mcp
+      name: '@moonweaveai/dsh-mcp-client'
+      disabled: !!js "!process.env.DSH_AI_RESEARCH_GITHUB_MCP_URL"
+      config:
+        serverName: github
+        transport: http
+        url: !!js "process.env.DSH_AI_RESEARCH_GITHUB_MCP_URL"
+        placement: host
+        failOnStartupError: false
+
+    # MLflow tracking MCP server (pinned by OCI digest; runs against /cache/mlflow or gateway).
+    - id: ai-research-mlflow-mcp
+      name: '@moonweaveai/dsh-mcp-client'
+      disabled: !!js "!process.env.DSH_AI_RESEARCH_MLFLOW_MCP_URL"
+      config:
+        serverName: mlflow
+        transport: http
+        url: !!js "process.env.DSH_AI_RESEARCH_MLFLOW_MCP_URL"
+        placement: environment
+        failOnStartupError: false

@@ -1,0 +1,36 @@
+{
+  "overfullBoundPt": 5,
+  "allowUnverifiedMacros": false,
+  "claimStatuses": {
+    "claim-baseline-001": "supported",
+    "claim-ablation-002": "supported"
+  },
+  "claimsArtifact": {
+    "files": [
+      {
+        "label": "paper.tex",
+        "text": "\\documentclass{article}\n\\begin{document}\n\\begin{abstract}\nOur ablated adapter reaches \\metricAblationFOne compared to \\metricBaselineFOne for the baseline.\n\\end{abstract}\n\\begin{tabular}{lr}\nMethod & F1 \\\\\nBaseline & \\metricBaselineFOne \\\\\nOurs & \\metricAblationFOne \\\\\n\\end{tabular}\n\\end{document}\n"
+      }
+    ],
+    "generated": [
+      {
+        "label": "generated/metrics.tex",
+        "text": "\\newcommand{\\metricBaselineFOne}{0.8720}\n\\newcommand{\\metricAblationFOne}{0.8940}\n"
+      }
+    ],
+    "claims": {
+      "metricBaselineFOne": "claim-baseline-001",
+      "metricAblationFOne": "claim-ablation-002"
+    }
+  },
+  "compileLogArtifact": {
+    "log": {
+      "label": "paper.log",
+      "text": "This is pdfTeX, Version 3.141592653\n(/usr/share/texlive/neurips_2025.sty)\nOutput written on paper.pdf (8 pages, 198400 bytes).\n"
+    },
+    "maxPages": 9,
+    "requiredStyleFiles": [
+      "neurips_2025.sty"
+    ]
+  }
+}

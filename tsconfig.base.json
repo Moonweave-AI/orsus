@@ -536,6 +536,8 @@
       "@moonweaveai/dsh-experimental-pack-finance": ["./packages/experimental/pack-finance/src"],
       "@moonweaveai/dsh-experimental-pack-finance/mcp": ["./packages/experimental/pack-finance/src/mcp.ts"],
       "@moonweaveai/dsh-experimental-pack-finance/suite": ["./packages/experimental/pack-finance/src/suite.ts"],
+      "@moonweaveai/dsh-experimental-pack-ai-research": ["./packages/experimental/pack-ai-research/src"],
+      "@moonweaveai/dsh-experimental-pack-ai-research/suite": ["./packages/experimental/pack-ai-research/src/suite.ts"],
       "@moonweaveai/dsh-util-crypto": ["./packages/util/crypto/src"],
       "@moonweaveai/dsh-util-values": ["./packages/util/values/src"],
       "@moonweaveai/dsh-util-code-language": ["./packages/util/code-language/src"],

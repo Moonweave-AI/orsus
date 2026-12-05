@@ -1,0 +1,79 @@
+{
+  "name": "@moonweaveai/dsh-experimental-pack-ai-research",
+  "description": "AI research pack: PyTorch CPU/CUDA and optional JAX toolchain over /cache with TeX Live, latexmk, Tectonic, and Quarto; ablation grid planner for research-loop and evidence runs; experiment report and manuscript verifier integration; publish and foreign-repo PR safety classifier; four research skills; role/duty templates; and keyless evaluation suite",
+  "version": "0.2.1-rc.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/experimental/pack-ai-research"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./suite": {
+      "types": "./lib/types/suite.d.ts",
+      "default": "./lib/suite.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/suite.js",
+    "cordis.patch.yml",
+    "eval",
+    "image",
+    "pixi.toml",
+    "skills",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@moonweaveai/dsh-experimental-bench": "workspace:*",
+    "@moonweaveai/dsh-experimental-evidence": "workspace:*",
+    "@moonweaveai/dsh-experimental-research-loop": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-experimental-verify": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~",
+    "zod": "4.4.3"
+  },
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment": "workspace:*",
+    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@moonweaveai/dsh-experimental-autonomy": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-skill": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-tools": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment": "workspace:*",
+    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-util-time": "workspace:*",
+    "tsdown": "^0.15.0",
+    "typescript": "^5.8.2"
+  }
+}

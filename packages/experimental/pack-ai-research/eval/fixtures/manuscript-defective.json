@@ -1,0 +1,34 @@
+{
+  "overfullBoundPt": 5,
+  "allowUnverifiedMacros": false,
+  "claimStatuses": {
+    "claim-retracted-001": "retracted"
+  },
+  "claimsArtifact": {
+    "files": [
+      {
+        "label": "paper.tex",
+        "text": "\\documentclass{article}\n\\begin{document}\n\\begin{abstract}\nOur method achieves 91.4 percent accuracy on the benchmark.\n\\end{abstract}\n\\begin{tabular}{lr}\nMethod & F1 \\\\\nBaseline & 84.2 \\\\\nOurs & \\metricRetracted \\\\\n\\end{tabular}\n\\end{document}\n"
+      }
+    ],
+    "generated": [
+      {
+        "label": "generated/metrics.tex",
+        "text": "\\newcommand{\\metricRetracted}{89.7}\n"
+      }
+    ],
+    "claims": {
+      "metricRetracted": "claim-retracted-001"
+    }
+  },
+  "compileLogArtifact": {
+    "log": {
+      "label": "paper.log",
+      "text": "This is pdfTeX, Version 3.141592653\n(/usr/share/texlive/neurips_2025.sty)\nLaTeX Warning: Citation `smith2026' on page 2 undefined on input line 42.\nOverfull \\hbox (12.4pt too wide) in paragraph at lines 50--52\nOutput written on paper.pdf (8 pages, 210400 bytes).\n"
+    },
+    "maxPages": 9,
+    "requiredStyleFiles": [
+      "neurips_2025.sty"
+    ]
+  }
+}

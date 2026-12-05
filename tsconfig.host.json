@@ -668,6 +668,7 @@
     { "path": "./packages/experimental/pack-design" },
     { "path": "./packages/experimental/pack-build" },
     { "path": "./packages/experimental/pack-algorithms" },
-    { "path": "./packages/experimental/pack-finance" }
+    { "path": "./packages/experimental/pack-finance" },
+    { "path": "./packages/experimental/pack-ai-research" }
   ]
 }
