@@ -16,6 +16,7 @@ import {
   Globe,
   Layers,
   MessageSquarePlus,
+  Monitor,
   Puzzle,
   Terminal,
 } from 'lucide-react'
@@ -45,7 +46,7 @@ export interface OverviewLauncherInjected {
   /** Toggle or set the Overview popover open state. */
   readonly setOpen: (open: boolean) => void
   /** Open a workbench tab kind in the active Session's right sidebar (provisioning a Session if needed). */
-  readonly openWorkbenchTab: (kind: 'review' | 'files' | 'terminal' | 'browser' | 'side-chat' | 'guide') => Promise<void> | void
+  readonly openWorkbenchTab: (kind: 'review' | 'files' | 'terminal' | 'browser' | 'environment' | 'side-chat' | 'guide') => Promise<void> | void
   /** Navigate to the Customize / Plugins panel. */
   readonly openPlugins: () => void
   /** Focus an existing right-sidebar tab inside the active Session. */
@@ -308,6 +309,16 @@ export function OverviewLauncher(props: OverviewLauncherProps): ReactNode {
           >
             <Globe size={15} className={css.overviewRowIcon} aria-hidden="true" />
             <span className={css.overviewRowLabel}>{t('overview.browser')}</span>
+          </button>
+
+          <button
+            type="button"
+            className={css.overviewRow}
+            data-workbench-overview-item="environment"
+            onClick={() => { runAndClose(() => openWorkbenchTab('environment')) }}
+          >
+            <Monitor size={15} className={css.overviewRowIcon} aria-hidden="true" />
+            <span className={css.overviewRowLabel}>{t('overview.environment')}</span>
           </button>
 
           <button
