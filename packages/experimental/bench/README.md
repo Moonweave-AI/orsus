@@ -166,7 +166,7 @@ A model run lists `suites/proactive-internal`, keeps the `bound-session` runner,
 
 Seventeen suite modules under `@moonweaveai/dsh-experimental-bench/suites/` measure the agent on published benchmarks: `swe-bench-verified`, `osworld-verified` (Linux tasks), `webarena`, `online-mind2web`, `tau-bench`, `agentdojo`, `mle-bench-lite`, `paperbench` (code development), `scienceagentbench`, `sciagentarena`, `sci-agent-exam`, `browsecomp-plus`, `longmemeval-s`, `locomo`, `memoprobench`, `livecodebench`, and `verilogeval`. A domain pack's own set is not a module here: the pack ships `eval/manifest.json` and `loadPackSuite` turns it into a suite. WebArena stands for the WebArena or BrowserGym choice, LiveCodeBench for LiveCodeBench or ALE-Bench, and VerilogEval for VerilogEval or RTLLM.
 
-No dataset ships in the package. Each module's default export is a suite factory: list the module in `suites`, name the local copy in `datasets.<suite id>`, and set `suiteOptions.<suite id>`. The copy is one normalized JSON Lines file, `<suite id>.jsonl`, whose strict row format is in the module header; the converter from a release is not shipped, and the loaders were written without a copy of any release. Options are validated when the plugin loads, so a misconfigured suite stops the load.
+No dataset ships in the package. Each module's default export is a suite factory: list the module in `suites`, name the local copy in `datasets.<suite id>`, and set `suiteOptions.<suite id>`. The copy is one normalized JSON Lines file, `<suite id>.jsonl`, whose strict row format is in the module header. `convertDatasetRelease` and `convertDatasetReleaseFile` (`@moonweaveai/dsh-experimental-bench/datasets/converters`) convert downloaded JSON, JSONL, or container-object releases for all nineteen dataset-backed suites into that normalized file while enforcing a pinned input SHA-256 (`BENCH_DATASET_HASH_MISMATCH` on mismatch) and an explicit owner license confirmation gate (`confirmedLicenses` for unverified licenses, plus `allowNonCommercial: true` for non-commercial datasets such as `locomo` and `proagentbench`, failing with `BENCH_DATASET_LICENSE_UNCONFIRMED` otherwise). Options are validated when the plugin loads, so a misconfigured suite stops the load.
 
 | `suiteOptions` field | Default | Meaning |
 |---|---|---|
@@ -206,7 +206,7 @@ The cost bound is the D1 benchmark cap of 80 USD a month: one baseline over all 
 
 The licenses are what the maintainers state as recorded when the loaders were written; none was checked against a release, so the owner confirms each before the first download and keeps non-redistributable data out of the repository.
 
-The owner starts a paid baseline with a Host that mounts the environment and bench plugins and the configuration above: `ctx.bench.estimate({ suite })` first, then `ctx.bench.run({ suite })`, then `ctx.bench.setBaseline(run.id)` once the run is `complete`. Start with `sci-agent-exam` (0.80 USD), run one suite at a time, and keep `costCapUsd` at the share of the monthly cap the ledger allows; `run` refuses an estimate above the remaining cap. This package runs no baseline itself.
+The owner starts a paid baseline by launching `dsh --profile headless --patch packages/experimental/bench/cordis.bench.yml` (which mounts `environment`, `environment/binding`, `environment-docker`, and `bench` defaulted to the D1 cap of 80 USD / 720 hours) and invoking `runBenchCampaign(ctx.bench, { suites, mode: 'baseline', exportPath })` or `createBenchLauncherPlugin`: it estimates every suite before provisioning any environment, refuses over-budget runs with `BENCH_CAP_EXCEEDED`, executes one suite at a time, writes the JSON dashboard export, and adopts baselines (`baseline`) or checks `regressionTolerance` (`gate`). Start with `sci-agent-exam` (0.80 USD) and keep `costCapUsd` at the share of the monthly cap the ledger allows. This package runs no baseline itself.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -236,6 +236,9 @@ The owner starts a paid baseline with a Host that mounts the environment and ben
 | [`src/setup.ts`](src/setup.ts) | Setup-script step shared by both task runners |
 | [`src/artifacts.ts`](src/artifacts.ts) | Artifact store and reads of declared files from the environment |
 | [`src/headless.ts`](src/headless.ts) | Optional task runner over `dsh --profile headless --json` in the image |
+| [`src/launcher.ts`](src/launcher.ts) | Cost-capped campaign launcher (`estimate -> run -> setBaseline / gate`) and dashboard JSON export |
+| [`cordis.bench.yml`](cordis.bench.yml) | Declarative `dsh --profile headless --patch` overlay mounting `environment` and `bench` |
+| [`src/datasets/converters.ts`](src/datasets/converters.ts) | Deterministic release-to-JSONL converters with SHA-256 pinning and license confirmation gate |
 | [`src/schema.ts`](src/schema.ts) | Storage domains `bench_run` and `bench_result` |
 | [`src/settings.ts`](src/settings.ts) | Configuration resolved to service settings |
 | [`src/pack.ts`](src/pack.ts) | Pack evaluation manifest, thresholds, and `evaluatePack` |
@@ -282,8 +285,8 @@ This package appends or modifies no system prompt or prior Session messages, so 
 - **A `notify` result carries no notification id.** The `interruption` grader matches a delivery to a stored record by title, body, and the closest decision time, so two identical messages decided at nearly the same instant may share one rating.
 - **The judge is a full Agent run.** A rubric grader's judge runs the registered runner, so under `bound-session` the judge Agent has the task environment's tools; its prompt tells it to answer with one JSON object, and an unreadable reply ends the task as `error`.
 - **Negative traces are not stored.** The export is a value; keeping it, and what harness learning does with it, belong to the caller.
-- **Dataset-backed suites are loaders, not data.** The seventeen benchmark suites read a normalized copy the owner makes; the converters, images, GPU, and hosted services (the WebArena sites, the tau-bench user simulator, the BrowseComp-Plus retriever) are the owner's, no baseline has run yet, and the recorded licenses are unverified.
-- **Dataset rows are a normalized export.** The ProAgentBench and Pi-Bench loaders read a JSONL derived from each release; the converter is not shipped, and the loaders were written without a copy of either release.
+- **Dataset-backed suites ship loaders and converters, not data.** The seventeen benchmark suites read a normalized copy produced by `convertDatasetReleaseFile` (which requires a pinned input SHA-256 and explicit license confirmation); raw releases, images, GPU, and hosted services (the WebArena sites, the tau-bench user simulator, the BrowseComp-Plus retriever) remain the owner's, no baseline has run yet, and the recorded licenses are unverified until confirmed.
+- **Dataset rows are a normalized export.** The ProAgentBench and Pi-Bench loaders read a JSONL produced by `convertDatasetReleaseFile` from each local release (requiring SHA-256 verification, license confirmation, and `allowNonCommercial: true` for ProAgentBench); no upstream data ships in this package.
 - **One author labelled the internal set.** The labels and signals of the 66 scenarios have a single author, so they measure agreement with that judgment, not with a panel.
 - **Sequential tasks.** One task runs at a time inside a run; two runs may overlap, and each checks the cap only when it starts and between tasks.
 - **The cap counts bench results only.** `costUsd` of a task is what the runner reports; money the owner ledger records elsewhere is not read, so keep `costCapUsd` at the share the ledger allows bench.

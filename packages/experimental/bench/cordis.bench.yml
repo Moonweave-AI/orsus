@@ -1,0 +1,43 @@
+# Declarative Cordis profile overlay for the benchmark runner (`ctx.bench`).
+#
+# Launch with:
+#   dsh --profile headless --patch packages/experimental/bench/cordis.bench.yml
+#
+# Mounts the ephemeral environment lifecycle service (`ctx.environments`), its
+# Host agent-binding service (`ctx.environmentBindings`), the Docker-compatible
+# isolated container provider (`docker`), and the benchmark runner (`ctx.bench`)
+# defaulted to the D1 benchmark cap (80 USD per 720-hour window) and 0.03
+# regression tolerance.
+#
+# Set `DSH_BENCH_ARTIFACT_DIR` to an absolute Host directory for the default
+# `bound-session` runner, or set `DSH_BENCH_RUNNER=external` when a Host
+# composition registers its own task runner. Set `DSH_BENCH_DISABLE_DOCKER=1`
+# when another isolated provider supplies environments.
+- insert:
+    - id: bench-environment
+      name: '@moonweaveai/dsh-experimental-environment'
+      config:
+        providers: !!js "process.env.DSH_BENCH_PROVIDERS ? JSON.parse(process.env.DSH_BENCH_PROVIDERS) : ['docker']"
+
+    - id: bench-environment-binding
+      name: '@moonweaveai/dsh-experimental-environment/binding'
+      config:
+        mode: host
+
+    - id: bench-environment-docker
+      name: '@moonweaveai/dsh-experimental-environment-docker'
+      disabled: !!js "process.env.DSH_BENCH_DISABLE_DOCKER === '1'"
+
+    - id: bench
+      name: '@moonweaveai/dsh-experimental-bench'
+      config:
+        costCapUsd: !!js "Number(process.env.DSH_BENCH_COST_CAP_USD ?? 80)"
+        capWindowHours: !!js "Number(process.env.DSH_BENCH_CAP_WINDOW_HOURS ?? 720)"
+        regressionTolerance: !!js "Number(process.env.DSH_BENCH_REGRESSION_TOLERANCE ?? 0.03)"
+        providers: !!js "process.env.DSH_BENCH_PROVIDERS ? JSON.parse(process.env.DSH_BENCH_PROVIDERS) : ['docker']"
+        network: !!js "process.env.DSH_BENCH_NETWORK ?? 'disabled'"
+        runner: !!js "process.env.DSH_BENCH_RUNNER ?? 'bound-session'"
+        artifactDirectory: !!js "process.env.DSH_BENCH_ARTIFACT_DIR"
+        suites: !!js "process.env.DSH_BENCH_SUITES ? JSON.parse(process.env.DSH_BENCH_SUITES) : []"
+        datasets: !!js "process.env.DSH_BENCH_DATASETS ? JSON.parse(process.env.DSH_BENCH_DATASETS) : {}"
+        suiteOptions: !!js "process.env.DSH_BENCH_SUITE_OPTIONS ? JSON.parse(process.env.DSH_BENCH_SUITE_OPTIONS) : {}"

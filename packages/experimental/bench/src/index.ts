@@ -40,6 +40,36 @@ export { createEnvironmentExecPort, EnvironmentExecPort, MAX_EXEC_STDIN_BYTES, t
 export { createBoundSessionRunner, type BoundSessionRunnerOptions } from './bound-session.ts'
 export { ArtifactStore } from './artifacts.ts'
 export { headlessRunner, type HeadlessRunnerOptions, type SessionHandle } from './headless.ts'
+export {
+  createBenchLauncherPlugin,
+  DEFAULT_D1_BENCHMARK_CAP_USD,
+  resolveCampaignSpec,
+  runBenchCampaign,
+  type BenchCampaignMode,
+  type BenchCampaignRequest,
+  type BenchCampaignResult,
+  type BenchCampaignSpec,
+  type BenchLauncherOptions,
+  type BenchLauncherPlugin,
+  type BenchSuiteCampaignOutcome,
+} from './launcher.ts'
+export {
+  assertDatasetLicenseConfirmed,
+  convertDatasetRelease,
+  convertDatasetReleaseFile,
+  DATASET_CONVERTER_SUITES,
+  getDatasetConverter,
+  listDatasetConverters,
+  sha256Hex,
+  type ConvertDatasetBytesRequest,
+  type ConvertDatasetFileRequest,
+  type DatasetConversionResult,
+  type DatasetConverterDescriptor,
+  type DatasetFileConversionResult,
+  type DatasetLicensePolicy,
+  type DatasetLicenseRecord,
+  type DatasetSuiteId,
+} from './datasets/converters.ts'
 export { checkThresholds, evaluatePack, exactAnswerGrade, loadPackSuite, type PackEvalManifest, type PackEvaluation, type PackSuite, type PackThresholds, type PackVerdict } from './pack.ts'
 export { resolveSettings, type BenchSettings, type SettingsInput } from './settings.ts'
 export { BenchServiceImpl, type BenchEnvironments, type BenchServiceOptions } from './service.ts'

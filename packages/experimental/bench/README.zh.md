@@ -166,7 +166,7 @@ const exported = serializeNegativeTraces(report.negativeTraces)
 
 `@moonweaveai/dsh-experimental-bench/suites/` 下的十七个套件模块在已发布的基准上衡量智能体：`swe-bench-verified`、`osworld-verified`（Linux 任务）、`webarena`、`online-mind2web`、`tau-bench`、`agentdojo`、`mle-bench-lite`、`paperbench`（代码开发）、`scienceagentbench`、`sciagentarena`、`sci-agent-exam`、`browsecomp-plus`、`longmemeval-s`、`locomo`、`memoprobench`、`livecodebench` 和 `verilogeval`。领域包自己的评测集不是这里的模块：包提供 `eval/manifest.json`，由 `loadPackSuite` 转成套件。WebArena 代表 WebArena 或 BrowserGym 的选择，LiveCodeBench 代表 LiveCodeBench 或 ALE-Bench，VerilogEval 代表 VerilogEval 或 RTLLM。
 
-软件包不附带任何数据集。每个模块的默认导出是套件工厂：把模块列入 `suites`，在 `datasets.<套件 id>` 指向本地副本，并设置 `suiteOptions.<套件 id>`。副本是一个规范化的 JSON Lines 文件 `<套件 id>.jsonl`，严格的行格式写在模块头部；从发布版转换的工具不随包提供，加载器也是在没有任何发布版副本的情况下编写的。选项在插件加载时校验，所以配置错误的套件会使加载失败。
+软件包不附带任何数据集。每个模块的默认导出是套件工厂：把模块列入 `suites`，在 `datasets.<套件 id>` 指向本地副本，并设置 `suiteOptions.<套件 id>`。副本是一个规范化的 JSON Lines 文件 `<套件 id>.jsonl`，严格的行格式写在模块头部。`@moonweaveai/dsh-experimental-bench/datasets/converters` 提供的 `convertDatasetRelease` 与 `convertDatasetReleaseFile` 可把全部十九个数据集套件已下载的 JSON、JSONL 或容器对象发布版确定性地转换为规范化 JSONL，同时强制校验输入 SHA-256（不匹配抛出 `BENCH_DATASET_HASH_MISMATCH`）和所有者许可确认门禁（未核实许可需要 `confirmedLicenses`，非商业数据集如 `locomo` 和 `proagentbench` 还需 `allowNonCommercial: true`，否则抛出 `BENCH_DATASET_LICENSE_UNCONFIRMED`）。选项在插件加载时校验，所以配置错误的套件会使加载失败。
 
 | `suiteOptions` 字段 | 默认值 | 含义 |
 |---|---|---|
@@ -206,7 +206,7 @@ const exported = serializeNegativeTraces(report.negativeTraces)
 
 许可是维护者声明、在编写加载器时记录的内容；没有一项对照发布版核实过，所以所有者在第一次下载前逐项确认，并把不可再分发的数据留在仓库之外。
 
-所有者用挂载了环境插件和 bench 插件及上述配置的宿主启动付费基线：先 `ctx.bench.estimate({ suite })`，再 `ctx.bench.run({ suite })`，运行 `complete` 后执行 `ctx.bench.setBaseline(run.id)`。先从 `sci-agent-exam`（0.80 美元）开始，一次只跑一个套件，并把 `costCapUsd` 保持在账本允许的月度上限份额内；估算超过剩余上限时 `run` 会拒绝。本包自己不运行任何基线。
+所有者通过 `dsh --profile headless --patch packages/experimental/bench/cordis.bench.yml` 启动付费基线（该补丁挂载 `environment`、`environment/binding`、`environment-docker` 和默认采用 D1 80 美元 / 720 小时上限的 `bench`），并调用 `runBenchCampaign(ctx.bench, { suites, mode: 'baseline', exportPath })` 或 `createBenchLauncherPlugin`：它在创建任何环境前先对每个套件执行 `estimate`，超预算时以 `BENCH_CAP_EXCEEDED` 拒绝，逐个运行套件，写出 JSON 仪表板导出，并在 `baseline` 模式下采纳基线或在 `gate` 模式下按 `regressionTolerance` 对比基线。先从 `sci-agent-exam`（0.80 美元）开始，并把 `costCapUsd` 保持在账本允许的月度上限份额内。本包自己不运行任何基线。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -236,6 +236,9 @@ const exported = serializeNegativeTraces(report.negativeTraces)
 | [`src/setup.ts`](src/setup.ts) | 两个任务运行器共用的 setup 脚本步骤 |
 | [`src/artifacts.ts`](src/artifacts.ts) | 产物存储，以及从环境读取已声明文件 |
 | [`src/headless.ts`](src/headless.ts) | 可选的任务运行器，在镜像内运行 `dsh --profile headless --json` |
+| [`src/launcher.ts`](src/launcher.ts) | 带成本上限的活动启动器（`estimate -> run -> setBaseline / gate`）与仪表板 JSON 导出 |
+| [`cordis.bench.yml`](cordis.bench.yml) | 挂载 `environment` 与 `bench` 的声明式 `dsh --profile headless --patch` 覆盖补丁 |
+| [`src/datasets/converters.ts`](src/datasets/converters.ts) | 带 SHA-256 校验与许可确认门禁的确定性数据集发布版到 JSONL 转换器 |
 | [`src/schema.ts`](src/schema.ts) | 存储域 `bench_run` 与 `bench_result` |
 | [`src/settings.ts`](src/settings.ts) | 解析为服务设置的配置 |
 | [`src/pack.ts`](src/pack.ts) | 领域包评测清单、阈值和 `evaluatePack` |
@@ -282,8 +285,8 @@ const exported = serializeNegativeTraces(report.negativeTraces)
 - **`notify` 的结果不含通知 id。** `interruption` 评分器按标题、正文和最接近的决定时间把一次送达匹配到已存储记录，因此几乎同一时刻决定的两条相同消息可能共用一个评价。
 - **评审是一次完整的 Agent 运行。** 细则评分器的评审通过已注册运行器运行，因此在 `bound-session` 下评审 Agent 拥有任务环境的工具；提示要求它用一个 JSON 对象回答，回复无法读取时任务记为 `error`。
 - **负样本轨迹不被存储。** 导出的是一个值；保存它以及 Harness 学习如何使用它，由调用方负责。
-- **依赖数据集的套件只是加载器，不含数据。** 十七个基准套件读取所有者制作的规范化副本；转换工具、镜像、GPU 和托管服务（WebArena 站点、tau-bench 用户模拟器、BrowseComp-Plus 检索器）由所有者提供，目前尚未运行任何基线，记录的许可也未核实。
-- **数据集的行是规范化导出。** ProAgentBench 和 Pi-Bench 加载器读取由各自发布版本派生的 JSONL；转换器未随附，加载器在没有任一发布版本副本的情况下编写。
+- **依赖数据集的套件提供加载器与转换器，不含数据。** 十七个基准套件读取由 `convertDatasetReleaseFile` 生成的规范化副本（强制要求固定输入 SHA-256 与显式许可确认）；原始发布版、镜像、GPU 和托管服务（WebArena 站点、tau-bench 用户模拟器、BrowseComp-Plus 检索器）仍由所有者提供，目前尚未运行任何基线，记录的许可在确认前仍为未核实状态。
+- **数据集的行是规范化导出。** ProAgentBench 和 Pi-Bench 加载器读取由 `convertDatasetReleaseFile` 从本地发布版生成的 JSONL（需要 SHA-256 校验、许可确认，且 ProAgentBench 需要 `allowNonCommercial: true`）；本包不随附任何上游数据。
 - **内部集由一人标注。** 66 个场景的标签和信号只有一位作者，因此度量的是与该判断的一致程度，而不是与评审小组的一致程度。
 - **任务顺序执行。** 一次运行内同一时间只运行一个任务；两次运行可以重叠，各自只在启动时和任务之间检查上限。
 - **上限只统计基准结果。** 任务的 `costUsd` 是运行器报告的值；主人账本在别处记录的支出不会被读取，因此请把 `costCapUsd` 设为账本允许基准使用的份额。
