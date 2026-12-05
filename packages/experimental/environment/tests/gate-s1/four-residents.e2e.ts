@@ -293,7 +293,10 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
       await waitFor('the file manager window', async () => /Thunar/u.test(await state().catch(() => '')))
       // A file manager window of the marker folder is opened with the file manager's own command line, so the
       // window title carries the resident's marker; the typed-path route through the location bar is unreliable.
-      await bash(index, `DISPLAY=:99 setsid thunar ${folder} >/dev/null 2>&1 < /dev/null &`)
+      // The command joins the desktop's session bus and runtime directory (computer-use-env's default `runtimeDir`), so
+      // the running file manager opens the window and the accessibility registry lists it under the same application.
+      const desktop = '/tmp/cantilune-desktop'
+      await bash(index, `DISPLAY=:99 XDG_RUNTIME_DIR=${desktop} DBUS_SESSION_BUS_ADDRESS=unix:path=${desktop}/bus HOME=${desktop}/home setsid thunar ${folder} >/dev/null 2>&1 < /dev/null &`)
       await waitFor('the marker folder', async () => (await state().catch(() => '')).includes(`${marker(index, 'screen')} - Thunar`))
     } })
   }, 600_000)
