@@ -1,15 +1,15 @@
 {
   "contextFiles": {
     "chromium-policy.json": "40175359dfc0cfea3adf717e837a7654e3df436b17a9becd46fd7808125f61d9",
-    "helper": "07853a2b70a4d697a1efbf426623f6194786dfd3d3d1ccd844c20806e87ac411"
+    "helper": "c6502699e2af8270bbc7ba3b68abfd6ddf4b2a4c6ed5ec23a04a50058ff6b1bc"
   },
-  "index": "sha256:bf2857d6b9ba592bbaf94aba2daee2e5a091a4fe0cf259145e3c8608b959575f",
+  "index": "sha256:fe1c0a877aa88d5e549573774600fa5ce85469c596ec447b818554af850df7bc",
   "platforms": {
     "linux/arm64": {
-      "digest": "sha256:bf2857d6b9ba592bbaf94aba2daee2e5a091a4fe0cf259145e3c8608b959575f",
+      "digest": "sha256:fe1c0a877aa88d5e549573774600fa5ce85469c596ec447b818554af850df7bc",
       "sbom": {
         "path": "sbom/env-gui/linux-arm64.spdx.json",
-        "sha256": "83014ef932c1f5219df219df006d815cfe29178334b3a0115c8853d331c38462"
+        "sha256": "6af5f30cb0c05143762e7ac4ad110181358709e4c1f911bda9643348e321e0f5"
       }
     }
   }
