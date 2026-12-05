@@ -14,7 +14,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 RUN set -eu; \
     stamp="$(date -u -d "@${SOURCE_DATE_EPOCH}" +%Y%m%dT%H%M%SZ)"; \
-    printf 'deb http://snapshot.debian.org/archive/debian/%s/ bookworm main\ndeb http://snapshot.debian.org/archive/debian-security/%s/ bookworm-security main\n' "$stamp" "$stamp" > /etc/apt/sources.list; \
+    printf 'deb http://snapshot.debian.org/archive/debian/%s/ bookworm main\n' "$stamp" > /etc/apt/sources.list; \
     apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=5 update; \
     apt-get install -y --no-install-recommends libfontconfig1; \
     rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/log/alternatives.log /var/cache/ldconfig/aux-cache
