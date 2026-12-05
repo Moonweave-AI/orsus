@@ -9,7 +9,7 @@ import type { Context } from '@moonweaveai/cordis'
 import { AttachmentError } from '@moonweaveai/dsh-attachment'
 import type { ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
 import { FsError } from '@moonweaveai/dsh-fs'
-import type { FsInfo, FsTarget } from '@moonweaveai/dsh-fs'
+import type { FileSystem, FsInfo, FsTarget } from '@moonweaveai/dsh-fs'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { RenderError } from './errors.ts'
 import { shapeImage } from './look-image.ts'
@@ -17,7 +17,7 @@ import { captureUrl } from './look-url.ts'
 import { displayLookTarget, parseLookTarget } from './look-target.ts'
 import type { ParsedLookTarget } from './look-target.ts'
 import type { LookScope, RenderScope, RenderWorld } from './service-types.ts'
-import type { LookCrop, LookRequest, LookResult, LookSettings, RenderKind, RenderRequest, RenderResult } from './types.ts'
+import type { LookCrop, LookRequest, LookResult, LookSettings, RenderFormat, RenderKind, RenderRequest, RenderResult } from './types.ts'
 
 /** A validated `look` request. */
 export interface LookSpec {
@@ -66,10 +66,50 @@ export interface LookHost {
   readonly ctx: Context
   /** Settings from `resolveSettings()`. */
   readonly settings: { readonly outputDir: string; readonly look: LookSettings; readonly graceMs: number }
-  /** Run one render; used for SVG, HTML, and PDF targets. */
+  /** Run one render of an SVG or HTML target. */
   render(request: RenderRequest, scope: RenderScope): Promise<RenderResult>
+  /**
+   * Rasterize a PDF page in the selected world, enforcing the look source limit once the render directory is acquired.
+   * @param path - PDF path in the selected workspace.
+   * @param page - 1-based page to rasterize.
+   * @param scope - calling Agent and cancellation.
+   * @param world - the filesystem and subprocess provider selected for this look.
+   * @returns the rendered PNG output.
+   */
+  renderPdfPage(path: string, page: number, scope: RenderScope, world: RenderWorld): Promise<RenderResult>
   /** Resolve the environment seams of the caller. */
   world(kind: RenderKind | undefined, scope: RenderScope): Promise<RenderWorld>
+}
+
+/**
+ * Reject a known file size above the look source limit with `LOOK_IMAGE_TOO_LARGE`.
+ * @param size - the provider's reported size in bytes, if available.
+ * @param maxSourceBytes - the configured source limit.
+ */
+export function checkLookSourceSize(size: number | undefined, maxSourceBytes: number): void {
+  if (size !== undefined && size > maxSourceBytes) {
+    throw new RenderError(`the source file is ${size} bytes; look reads at most ${maxSourceBytes}`, 'LOOK_IMAGE_TOO_LARGE')
+  }
+}
+
+/**
+ * Read a look source with a byte bound even when metadata lacks a size.
+ * @param fs - the source filesystem.
+ * @param target - the confined source file.
+ * @param signal - cancellation for the read.
+ * @param maxSourceBytes - the configured source limit.
+ * @returns the file bytes.
+ * @throws RenderError `LOOK_IMAGE_TOO_LARGE` when the read exceeds the limit.
+ */
+export async function readLookSource(fs: FileSystem, target: FsTarget, signal: AbortSignal, maxSourceBytes: number): Promise<Uint8Array> {
+  try {
+    return await fs.readBytes(target, signal, maxSourceBytes)
+  } catch (error: unknown) {
+    if (error instanceof FsError && error.code === 'FS_TOO_LARGE') {
+      throw new RenderError(`the source file is larger than the ${maxSourceBytes} bytes look reads`, 'LOOK_IMAGE_TOO_LARGE', { cause: error })
+    }
+    throw error
+  }
 }
 
 function isBrowserFailure(error: unknown): error is Error & { code: string } {
@@ -153,24 +193,10 @@ export class LookRunner {
     return await this.readSource(world, target, info, signal)
   }
 
-  private checkSourceSize(info: Pick<FsInfo, 'size'>): void {
-    const { maxSourceBytes } = this.host.settings.look
-    if (info.size !== undefined && info.size > maxSourceBytes) {
-      throw new RenderError(`the source file is ${info.size} bytes; look reads at most ${maxSourceBytes}`, 'LOOK_IMAGE_TOO_LARGE')
-    }
-  }
-
   private async readSource(world: RenderWorld, target: FsTarget, info: FsInfo, signal: AbortSignal): Promise<Uint8Array> {
-    this.checkSourceSize(info)
     const { maxSourceBytes } = this.host.settings.look
-    try {
-      return await world.fs.readBytes(target, signal, maxSourceBytes)
-    } catch (error: unknown) {
-      if (error instanceof FsError && error.code === 'FS_TOO_LARGE') {
-        throw new RenderError(`the source file is larger than the ${maxSourceBytes} bytes look reads`, 'LOOK_IMAGE_TOO_LARGE', { cause: error })
-      }
-      throw error
-    }
+    checkLookSourceSize(info.size, maxSourceBytes)
+    return await readLookSource(world.fs, target, signal, maxSourceBytes)
   }
 
   private async file(target: Extract<ParsedLookTarget, { kind: 'file' }>, scope: LookScope): Promise<{ name: string; data: Uint8Array }> {
@@ -185,12 +211,8 @@ export class LookRunner {
 
   private async pdfPage(target: Extract<ParsedLookTarget, { kind: 'pdf-page' }>, scope: LookScope): Promise<{ name: string; data: Uint8Array }> {
     const world = await this.host.world('pdf-page', scope)
-    const source = await this.confine(world, target.path, scope.signal)
-    const info = await world.fs.stat(source, scope.signal)
-    if (info?.type !== 'file') throw new RenderError('the PDF source is not a file in the workspace', 'RENDER_INPUT_INVALID')
-    this.checkSourceSize(info)
-    if (info.size === undefined) await this.readSource(world, source, info, scope.signal)
-    const result = await this.host.render({ kind: 'pdf-page', source: target.path, options: { pages: [target.page] } }, scope)
+    await this.confine(world, target.path, scope.signal)
+    const result = await this.host.renderPdfPage(target.path, target.page, scope, world)
     return this.output(world, result, scope.signal, `${win32.basename(target.path).replace(/\.pdf$/iu, '')}-p${target.page}.png`)
   }
 
@@ -209,10 +231,16 @@ export class LookRunner {
 
   private async renderResult(target: Extract<ParsedLookTarget, { kind: 'render' }>, scope: LookScope): Promise<{ name: string; data: Uint8Array }> {
     const world = await this.host.world(undefined, scope)
-    const stem = `${target.stem}${target.page === undefined ? '' : `-p${target.page}`}`
-    const candidates = target.page === undefined && target.format === undefined ? ['png', 'svg'] as const : [target.format ?? 'png']
-    for (const format of candidates) {
-      const path = `${this.host.settings.outputDir}/${stem}.${format}`
+    const pageSuffix = target.page === undefined ? '' : `-p${target.page}`
+    const candidates: { stem: string; format: RenderFormat }[] = []
+    if (target.literalStem !== undefined) {
+      candidates.push({ stem: target.literalStem, format: 'png' })
+      if (target.page === undefined) candidates.push({ stem: target.literalStem, format: 'svg' })
+    }
+    candidates.push({ stem: target.stem, format: target.format ?? 'png' })
+    if (target.format === undefined && target.page === undefined) candidates.push({ stem: target.stem, format: 'svg' })
+    for (const { stem, format } of candidates) {
+      const path = `${this.host.settings.outputDir}/${stem}${pageSuffix}.${format}`
       const file = await this.confine(world, path, scope.signal)
       const info = await world.fs.stat(file, scope.signal)
       if (info === undefined) continue
@@ -224,7 +252,7 @@ export class LookRunner {
       return this.output(world, result, scope.signal, name)
     }
     const page = target.page === undefined ? '' : ` for page ${target.page}`
-    throw new RenderError(`no render result named "${target.stem}"${page}; use the output name render reported`, 'LOOK_TARGET_NOT_FOUND')
+    throw new RenderError(`no render result named "${target.literalStem ?? target.stem}"${page}; use the output name render reported`, 'LOOK_TARGET_NOT_FOUND')
   }
 
   private async url(target: Extract<ParsedLookTarget, { kind: 'url' }>, scope: LookScope): Promise<{ name: string; data: Uint8Array }> {

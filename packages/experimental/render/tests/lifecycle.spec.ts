@@ -11,7 +11,7 @@ import { AttachmentError } from '@moonweaveai/dsh-attachment'
 import { FsError } from '@moonweaveai/dsh-fs'
 import { SubprocessExecutableNotFoundError } from '@moonweaveai/dsh-subprocess'
 import { RenderError, RenderServiceImpl, resolveSettings } from '../src/index.ts'
-import type { Config, RenderResult } from '../src/index.ts'
+import type { Config, RenderResult, RenderWorld } from '../src/index.ts'
 import { createEnvironment, PNG_1X1, WORKSPACE } from './support.ts'
 import type { RendererScript } from './support.ts'
 import { solid } from './look-support.ts'
@@ -161,6 +161,45 @@ it('keeps concurrent renders with the same name from reading each other’s sour
     { kind: 'image', ref: { width: 1 } },
     { kind: 'image', ref: { width: 2 } },
   ])
+})
+
+it.each([
+  { name: 'runs renders independently in filesystems with the same output directory key', shared: false },
+  { name: 'queues renders for agents sharing one environment through distinct filesystem providers', shared: true },
+])('$name', async ({ shared }) => {
+  const started = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<undefined>()
+  const { service, fs, processes } = boot(async (spec, files) => {
+    started.resolve(undefined)
+    await release.promise
+    return writesPng(spec, files)
+  })
+  const firstEnvironment = 'environment-a' as RenderWorld['environmentId']
+  const secondEnvironment = shared ? firstEnvironment : 'environment-b' as RenderWorld['environmentId']
+  service.registerWorld({
+    world: () => Promise.resolve({ fs, subprocess: processes, workspace: WORKSPACE, environmentId: firstEnvironment }),
+  })
+  const second = createEnvironment(writesPng)
+  const firstRender = service.render(GRAPH, { signal: open() })
+  await started.promise
+  service.registerWorld({
+    world: () => Promise.resolve({
+      fs: second.fs,
+      subprocess: second.processes,
+      workspace: WORKSPACE,
+      environmentId: secondEnvironment,
+    }),
+  })
+  const secondRender = service.render(GRAPH, { signal: open() })
+  try {
+    await setImmediate()
+    expect(second.processes.spawns).toHaveLength(shared ? 0 : 1)
+  } finally {
+    release.resolve(undefined)
+    await Promise.all([firstRender, secondRender])
+    await second.ctx.fiber.dispose()
+  }
+  expect(second.processes.spawns).toHaveLength(1)
 })
 
 describe('limits', () => {
