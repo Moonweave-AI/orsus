@@ -516,7 +516,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       ctx.get('approval')?.record(agent, {
         toolName: exec.name,
         callId: exec.callId,
-        reason: 'An inbox approval admitted this call once.',
+        reason: admitted.reviewedReason ?? 'An inbox approval admitted this call once.',
         origin: { by: admitted.by, source: 'inbox' },
       })
     } catch (error) {
