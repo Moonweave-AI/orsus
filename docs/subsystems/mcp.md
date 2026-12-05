@@ -114,7 +114,7 @@ interface McpResourceProvider {
 
 An MCP tool result that embeds a `ui://` resource with media type `text/html;profile=mcp-app` carries an interactive app. The experimental [MCP Apps host](../../packages/experimental/mcp-apps-host/README.md) stores each document through `ctx.attachments`, records it as an ignorable `mcp-apps/resource` Session event, and the chat renders it in a sandboxed frame at the tail of the Turn that received it. Only embedded resources are read; tool `_meta.ui.resourceUri` and `resource_link` indirection are not.
 
-An app's `tools/call` request reaches the host as a Remote call and runs through `ctx.tools.execute` for the Session's Agent, so approvals, hooks, and policies apply as for a model-issued call. The forwarded call carries `origin: 'mcp-app'`: with the taint plugin mounted it asks a human before every sink or non-read call, even after a verified message cleared the Session, and its result lowers the Session's trust. The tool must be visible to that Agent and supplied by the app's own MCP server; any other request is refused with a typed code, and every outcome is recorded as an `mcp-apps/call` event without arguments or results.
+An app's `tools/call` request reaches the host as a Remote call and runs through `ctx.tools.execute` for the Session's Agent, so approvals, hooks, and policies apply as for a model-issued call. The forwarded call carries `origin: 'mcp-app'`: with the taint plugin mounted it asks a human before every sink or non-read call, even after a verified message cleared the Session, and its result lowers the Session's trust. The tool must be visible to that Agent and supplied by the app's own MCP server; any other request is refused with a typed code. A call also needs the `approval` service (or the `allowUnapprovedCalls` opt-out) and stays within per-app limits on concurrent calls, calls per window, argument size, and identity string length. Every outcome is recorded as an `mcp-apps/call` event without arguments or results; repeated refusals of one app and code share one record plus a summary.
 
 The frame sandbox grants `allow-scripts` only, so the document has an opaque origin and cannot reach storage, cookies, the parent page, the top window, popups, forms, or modals. A Content Security Policy denies network, frame, base, and form destinations. The chat accepts messages only from the frame's own window with origin `null`, answers `ui/initialize`, `ping`, and `tools/call`, and refuses every other request.
 
@@ -148,14 +148,14 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ### `ctx.mcpApps` — `McpAppsHost`
 
-Stores MCP Apps documents from MCP tool results and runs the tool calls an app requests. An app can call only tools its own MCP server supplied and its Session's Agent can see; the Session's approval policy decides every call as for a model-issued call. Every forwarded call carries `origin: 'mcp-app'`, so `taint` (when loaded) asks a human before each sink or non-read call whatever the Session's taint level is.
+Stores MCP Apps documents from MCP tool results and runs the tool calls an app requests. An app can call only tools its own MCP server supplied and its Session's Agent can see; the Session's approval policy decides every call as for a model-issued call. Every forwarded call carries `origin: 'mcp-app'`, so `taint` (when loaded) asks a human before each sink or non-read call whatever the Session's taint level is. The host refuses to load without the `approval` service unless `allowUnapprovedCalls` is set, and refuses app calls while that service is absent. One app is bounded by `maxConcurrentCalls` and `maxCallsPerWindow`; refusals of the same app and code within `callWindowMs` share one Session record plus a closing summary, so a hostile app cannot flood the log.
 
 ```ts cordis-catalog
 /**
  * Read the HTML document of one stored app.
  * @param request - Session, producing Tool call, and resource URI the Client received in the log.
  * @param signal - browser cancellation or Remote contribution withdrawal.
- * @returns the supplying server and the complete document.
+ * @returns the supplying server, the complete document, and the frame settings of this host.
  */
 @Remote async resource(request: McpAppResourceRequest, signal: AbortSignal): Promise<McpAppResourceView>
 
@@ -163,7 +163,8 @@ Stores MCP Apps documents from MCP tool results and runs the tool calls an app r
  * Run one tool an app asked for, through the Session's normal tool pipeline and approvals.
  * @param request - app identity and the tool name and JSON arguments the app supplied.
  * @param signal - browser cancellation or Remote contribution withdrawal.
- * @returns the tool result, or a typed refusal; every outcome is recorded in the Session log.
+ * @returns the tool result, or a typed refusal; every outcome is recorded in the Session log, and repeated refusals
+ * of one app and code within `callWindowMs` are summarized by one closing record.
  */
 @Remote async callTool(request: McpAppCallRequest, signal: AbortSignal): Promise<McpAppCallResult>
 ```
