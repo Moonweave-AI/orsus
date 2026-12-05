@@ -32,6 +32,7 @@ import type { DshPermissionsManifest } from '@moonweaveai/dsh-package-manifest'
 import { incompatiblePlugin, ManagementFailure } from './failure.ts'
 import { approveBuilds, recordPendingBuilds } from './build-approval.ts'
 import { checkGithubConnection } from './github-connection.ts'
+import { lockedPinMatches, parsePin } from './pin.ts'
 import type {
   BundleInfo, BundleRowInfo, ChangeResult, InspectOptions, InstallBundleOptions, ManagementError, PackageResult, PluginChange,
   PluginEntryId, PluginInfo, PluginInspectProblem, PluginInstallCancellation, PluginInstallProgress, PluginInstallRequestId,
@@ -604,7 +605,8 @@ export class PluginManager extends TypertRemoteService {
    * `package.json` and `pnpm-lock.yaml` as they were; downloaded files can stay.
    * @param spec One package spec, including local paths relative to the invocation directory.
    * @param options Whether to activate the installed bundle (defaults to true), the request id a cancellation names,
-   * the pending build scripts to allow, whether to save an exact dependency, and the registry asked first.
+   * the pending build scripts to allow, whether to save an exact dependency, the registry asked first, and the
+   * content pin the installed package must match before it is selected.
    * @returns Package-manager diagnostics, the registries asked, and the observed activation outcome.
    */
   @Remote
@@ -618,6 +620,7 @@ export class PluginManager extends TypertRemoteService {
     }
     const result = this.change(async (result) => {
       if (spec.trim() === '' || spec.startsWith('-')) throw new ManagementFailure('invalid-spec')
+      if (options?.pin !== undefined) parsePin(options.pin)
       if (stopped()) throw new InstallCancelledError()
       const before = readProfileManifest('dsh', this.profile.dir).dependencies ?? {}
       // With HMR, an installed package is removed before another version is installed, so its plugins stop first.
@@ -700,6 +703,7 @@ export class PluginManager extends TypertRemoteService {
         const target = installed[0]
         if (installed.length !== 1 || target === undefined) throw new ManagementFailure('ambiguous-install')
         name = target
+        if (options?.pin !== undefined && !lockedPinMatches(this.profile.dir, name, options.pin)) throw new ManagementFailure('content-mismatch')
         const dir = resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir)
         const manifest = bundleManifest(name, this.profile.dir, this.profile.installAnchor)
         if (manifest?.dsh?.bundle === undefined) throw new ManagementFailure('not-bundle')
@@ -926,6 +930,19 @@ export class PluginManager extends TypertRemoteService {
     if (this.protectsManager(name)) throw new ManagementFailure('management-required')
     const dir = resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir)
     return composeEntries([bundlePatchPaths(dir, info.dsh.bundle).flatMap(file => loadOverlayPatches('dsh', file))])
+  }
+
+  /**
+   * Check an installed bundle against a content pin without changing anything, so a caller never reuses a package that
+   * is already in the profile on trust.
+   * @param name - installed bundle package name; it may be disabled.
+   * @param pin - `git:<40 hex commit>` the profile's lockfile must record for the dependency.
+   * @returns `true` only when the lockfile records exactly that commit; a dependency without a record, a registry
+   *   resolution, or a missing lockfile answers `false`.
+   * @throws ManagementFailure `invalid-spec` when `pin` is not a commit pin.
+   */
+  verifyBundlePin(name: string, pin: string): boolean {
+    return lockedPinMatches(this.profile.dir, name, pin)
   }
 
   private bundleRows(name: string): EntryOptions[] {

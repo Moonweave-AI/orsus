@@ -19,7 +19,7 @@ export interface IncompatiblePlugin {
 
 /** Localizable management failure and optional external diagnostic. */
 export interface ManagementError {
-  code: ReadOnlyReason | 'unknown-plugin' | 'invalid-spec' | 'already-installed' | 'ambiguous-install' | 'not-bundle' | 'not-removable' | 'stop-profile' | 'bundle-in-use' | 'stale-approval' | 'incompatible-version' | 'invalid-signature' | 'operation-error'
+  code: ReadOnlyReason | 'unknown-plugin' | 'invalid-spec' | 'already-installed' | 'ambiguous-install' | 'not-bundle' | 'not-removable' | 'stop-profile' | 'bundle-in-use' | 'stale-approval' | 'incompatible-version' | 'invalid-signature' | 'content-mismatch' | 'operation-error'
   diagnostic?: string
   /** Present with `incompatible-version`: the packages the running DSH version rejects. */
   incompatible?: IncompatiblePlugin[]
@@ -212,6 +212,13 @@ export interface InstallBundleOptions {
   approvedBuilds?: string[]
   /** The registry asked first; absent, the configured one. The configured fallbacks follow while a registry is unreachable or stale. */
   registry?: Registry
+  /**
+   * Content pin the installed package must match, `git:<40 hex commit>`. It is checked against the commit the profile's
+   * lockfile records for the installed dependency before the bundle is selected or loaded; another commit, a registry
+   * resolution, or a missing record refuses the call with `content-mismatch` and restores the files. Any other form
+   * refuses it with `invalid-spec` before pnpm runs.
+   */
+  pin?: string
 }
 
 /** Where an inspection asks. */

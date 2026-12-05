@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { execa } from 'execa'
 import { permissionsSigningPayload, type DshPermissionsManifest } from '@moonweaveai/dsh-package-manifest'
 import type { Context } from '@moonweaveai/cordis'
-import { afterAll, beforeAll, expect, it, onTestFinished, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   boot, composeEntries, initProfile, loadProfileDirectory, readProfilePatches, readProfileManifest,
   reconcileProfilePatches, OPTIONAL_BUNDLES, OFFICIAL_ON_DEMAND_CATALOG, PluginPackages, readPluginMeta, getDshRuntimeVersion,
@@ -1834,4 +1834,63 @@ it('reads the rows of an installed bundle for per-Agent mounting and refuses man
   writeFileSync(join(profile.home, 'node_modules', 'plain-package', 'package.json'), JSON.stringify({ name: 'plain-package', version: '1.0.0' }))
   expect(() => manager.scopedRows('plain-package')).toThrow(expect.objectContaining({ code: 'not-bundle' }))
   expect(() => manager.scopedRows('absent-bundle')).toThrow(/cannot resolve profile bundle/u)
+})
+
+describe('content pins', () => {
+  const COMMIT = 'a'.repeat(40)
+  const SPEC = `git+https://example.test/acme/pinned.git#${COMMIT}`
+
+  /** pnpm stand-in that adds `pinned` and records `commit` in the lockfile, as the git host served it. */
+  async function pinned(commit: string) {
+    const h = await fixture()
+    const install = vi.spyOn(operations, 'runProfilePnpm').mockImplementation(async () => {
+      h.bundle('pinned', [{ id: 'pinned', name: './plugin.mjs', config: { service: 'pinned' } }])
+      const manifest = readProfileManifest('test', h.dir)
+      manifest.dependencies = { ...manifest.dependencies, pinned: SPEC }
+      writeFileSync(join(h.dir, 'package.json'), JSON.stringify(manifest))
+      writeFileSync(join(h.dir, 'pnpm-lock.yaml'), [
+        'importers:', '  .:', '    dependencies:', '      pinned:', `        specifier: ${SPEC}`, `        version: ${SPEC}`,
+        'packages:', `  pinned@${SPEC}:`, `    resolution: {commit: ${commit}, repo: https://example.test/acme/pinned.git, type: git}`, '',
+      ].join('\n'))
+      return { exitCode: 0, output: 'installed', truncated: false, logPath: join(h.dir, 'pnpm.log') }
+    })
+    onTestFinished(() => { install.mockRestore() })
+    return { ...h, install }
+  }
+
+  it('installs a package whose lockfile records the pinned commit, and verifies an installed one the same way', async () => {
+    const { manager, install } = await pinned(COMMIT)
+    expect(await manager.installBundle(SPEC, { enabled: false, pin: `git:${COMMIT}` })).toMatchObject({ application: 'applied', bundle: 'pinned' })
+    expect(install).toHaveBeenCalledOnce()
+    expect(manager.verifyBundlePin('pinned', `git:${COMMIT}`)).toBe(true)
+    expect(manager.verifyBundlePin('pinned', `git:${'b'.repeat(40)}`)).toBe(false)
+    expect(manager.verifyBundlePin('extra', `git:${COMMIT}`)).toBe(false)
+    expect(() => manager.verifyBundlePin('pinned', 'sha256:abc')).toThrow(expect.objectContaining({ code: 'invalid-spec' }))
+  })
+
+  it('refuses other content, restores the profile files, and never selects or loads the package', async () => {
+    const { manager, dir, ctx } = await pinned('b'.repeat(40))
+    const before = readFileSync(join(dir, 'package.json'), 'utf8')
+    expect(await manager.installBundle(SPEC, { pin: `git:${COMMIT}` })).toMatchObject({
+      changed: false, application: 'failed', stage: 'install', error: { code: 'content-mismatch' },
+    })
+    expect(readFileSync(join(dir, 'package.json'), 'utf8')).toBe(before)
+    expect(existsSync(join(dir, 'pnpm-lock.yaml'))).toBe(false)
+    expect(ctx.get('managedProbe')).toBe(true)
+    expect(ctx.get('pinned')).toBeUndefined()
+    expect((await manager.listBundles()).some(row => row.name === 'pinned' && (row.installed || row.enabled))).toBe(false)
+  })
+
+  it('refuses a pin that is not a git commit before pnpm runs', async () => {
+    const { manager, install } = await pinned(COMMIT)
+    for (const pin of ['sha256:abc', `git:${COMMIT.toUpperCase()}`, 'git:abc', '']) {
+      expect(await manager.installBundle(SPEC, { pin })).toMatchObject({ application: 'failed', error: { code: 'invalid-spec' } })
+    }
+    expect(install).not.toHaveBeenCalled()
+  })
+
+  it('installs without a pin as before', async () => {
+    const { manager } = await pinned('b'.repeat(40))
+    expect(await manager.installBundle(SPEC, { enabled: false })).toMatchObject({ application: 'applied', bundle: 'pinned' })
+  })
 })
