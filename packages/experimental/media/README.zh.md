@@ -88,11 +88,11 @@ const result = await ctx.media.generateImage({ prompt: 'a lighthouse at dusk', c
 
 **解析。** `resolve()` 是唯一补全默认值的地方。它先选出配置中指名的提供方，再选出该操作的模型，然后根据模型补全 `size`、`count`、`format`、`voice`，并对照模型声明的取值和配置限制进行检查。只有它成功后才会产生任务 id。
 
-**调用顺序。** 先检查策略：提示词若点名了被拒人物，会在任何提供方调用之前被拒绝，并以状态 `refused` 存为一条任务。随后检查单次费用上限，再检查预算准入。输入图像从 `ctx.attachments` 读取，提供方运行，输出通过 `ctx.attachments` 存储（图像用 `saveImages`，音频和 C2PA 清单用 `saveFile`），然后记录费用并写入任务记录。被取消的调用不存任务。
+**调用顺序。** 先检查策略：提示词、生成风格或语音文本若点名了被拒人物，会在任何提供方调用之前被拒绝，并以状态 `refused` 存为一条任务。随后检查单次费用上限，再检查预算准入。输入图像从 `ctx.attachments` 读取，提供方运行，输出通过 `ctx.attachments` 存储（图像用 `saveImages`，音频和 C2PA 清单用 `saveFile`），然后记录费用并写入任务记录。被取消的调用不存任务。插件卸载时停止接收新调用，等待进行中的调用结束后关闭任务存储域。
 
 **费用。** `costMicros` 等于单位数乘以模型价格，按提供方实际返回的内容计算。挂载了 `ctx.budget` 且调用方会话属于某位常驻成员时，准入遵循 `budget.admissionRefusal()`，费用通过 `budget.recordUsage()` 写入。账本按账户、会话和轮次为一行建键，对同一键的后续写入会替换该行，因此每个媒体任务使用从 `2^40` 起、任何模型轮次都到不了的轮次编号，并将其存为 `ledgerTurn`。账本写入失败会被记录日志，结果仍会返回，且该任务没有 `ledgerTurn`。Token 计量器像对待其他图像一样，根据会话日志为返回的图像块计价，因此图像 token 会出现在下一次请求的压力中。
 
-**操作类别。** `media-generate` 是第二阶段的类别，`ActionClass` 尚不包含它。挂载 `ctx.autonomy` 时，三个工具声明为现有最接近的类别 `spend`，自主性矩阵已对其设限。后续改动会替换常量 `MEDIA_ACTION_CLASS`。
+**操作类别。** 挂载 `ctx.autonomy` 时，三个工具均声明为 `media-generate`。
 
 **存储。** 域 `media_job`（版本 1），表 `jobs`：每个任务一条记录，含操作、状态（`succeeded`、`refused`、`failed`）、提供方、模型、结束时间、会话 id、单位数、费用、账本轮次、已存储的图像引用和文件引用。工具通过在此表中查找附件 id 来定位要编辑的图像，且仅限调用方会话。
 
@@ -125,10 +125,9 @@ const result = await ctx.media.generateImage({ prompt: 'a lighthouse at dusk', c
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **第二阶段的操作类别尚未进入自主性矩阵。** 在治理工作加入 `media-generate` 之前，工具使用 `spend`。
 - **媒体花费记录在合成的账本轮次下。** 预算账本没有非模型条目的原因类别，所以账本把媒体任务显示为 token 为零的 `model-usage` 行。专用原因需要改动预算包。
 - **工具只能编辑同一会话中媒体工具生成的图像。** 上传的图像或来自父会话的图像没有可查找的媒体任务记录。服务 API 接受任意 `ImageAttachmentRef`。
-- **策略按姓名文本匹配。** `refuseNamedPersons` 匹配的是提示词而不是画面，也抓不到它未列出的昵称或拼写。
+- **策略按姓名文本匹配。** `refuseNamedPersons` 检查提示词、生成风格和语音文本，覆盖所列的姓名和拼写。
 - **输出审核由提供方负责。** 服务不检查生成的像素。
 - **C2PA 清单只存储，不验证。** 服务保存提供方给出的字节，不校验签名。
 

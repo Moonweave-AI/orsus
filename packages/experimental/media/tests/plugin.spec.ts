@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import type { AutonomyService } from '@moonweaveai/dsh-experimental-autonomy'
@@ -37,10 +37,10 @@ async function mount(
 }
 
 describe('media plugin', () => {
-  it('declares its identity and the explicit action-class fallback', () => {
+  it('declares its identity and Stage 2 action class', () => {
     expect(name).toBe('media')
     expect(inject).toEqual(['storageDomain', 'attachments', 'tools'])
-    expect(MEDIA_ACTION_CLASS).toBe('spend')
+    expect(MEDIA_ACTION_CLASS).toBe('media-generate')
     expect(createMediaPlugin({ clock: { now: () => new Date(0) }, newId: () => 'x' })).toMatchObject({ name, inject, Config })
   })
 
@@ -70,7 +70,7 @@ describe('media plugin', () => {
     expect(ctx.media.job(result.jobId)?.at).toBe(5)
   })
 
-  it('declares every tool as the spend class when autonomy is mounted, and withdraws them', async () => {
+  it('declares every tool as media-generate when autonomy is mounted, and withdraws them', async () => {
     const declared: { tool: string; actionClass: string }[] = []
     const withdrawn: string[] = []
     const unused = (): never => { throw new Error('unused autonomy method') }
@@ -89,8 +89,45 @@ describe('media plugin', () => {
     ctx.provide('tools', { register: () => () => undefined, attestEffect: () => () => undefined })
     await apply(ctx, Config({ provider: 'replay' }))
     await new Promise(resolve => setTimeout(resolve, 0))
-    expect(declared).toEqual(MEDIA_TOOL_NAMES.map(tool => ({ tool, actionClass: 'spend' })))
+    expect(declared).toEqual(MEDIA_TOOL_NAMES.map(tool => ({ tool, actionClass: 'media-generate' })))
     await ctx.fiber.dispose()
     expect(withdrawn.sort()).toEqual([...MEDIA_TOOL_NAMES].sort())
+  })
+
+  it('persists an admitted job before plugin disposal closes its domain', async () => {
+    const ctx = new Context()
+    const { media: storage } = await mountMemoryStorageDomain(ctx)
+    new MemoryAttachments(ctx)
+    ctx.provide('tools', { register: () => () => undefined, attestEffect: () => () => undefined })
+    const fiber = ctx.plugin({ name, inject, apply }, Config({ provider: 'replay' }))
+    await fiber.await()
+    const media = ctx.media
+    const close = vi.spyOn(media, 'close')
+    const started = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    const replay = createReplayProvider(ReplayConfig({}))
+    media.registerProvider({
+      ...replay,
+      async generateImage(request, signal) {
+        started.resolve(undefined)
+        await release.promise
+        return replay.generateImage(request, signal)
+      },
+    })
+    const call = { signal: new AbortController().signal }
+    const result = media.generateImage({ prompt: 'in flight' }, call)
+    await started.promise
+    const disposed = fiber.dispose()
+    try {
+      await vi.waitFor(() => { expect(close).toHaveBeenCalledOnce() })
+      await expect(media.generateImage({ prompt: 'new call' }, call)).rejects.toMatchObject({
+        code: 'MEDIA_PROVIDER_NOT_CONFIGURED',
+      })
+    } finally {
+      release.resolve(undefined)
+      await Promise.allSettled([result, disposed])
+    }
+    expect(storage.records('media_job', 'jobs')[(await result).jobId]).toMatchObject({ status: 'succeeded' })
+    await ctx.fiber.dispose()
   })
 })

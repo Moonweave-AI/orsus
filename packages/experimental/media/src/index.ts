@@ -39,11 +39,8 @@ export const name = 'media'
 /** Services the plugin needs before it starts. */
 export const inject = ['storageDomain', 'attachments', 'tools']
 
-/**
- * Action class of every media tool. The Stage 2 class `media-generate` is not an `ActionClass` member yet,
- * so the tools declare the closest existing class, `spend`, which the autonomy matrix already gates.
- */
-export const MEDIA_ACTION_CLASS = 'spend'
+/** Action class of every media tool in the autonomy matrix. */
+export const MEDIA_ACTION_CLASS = 'media-generate'
 
 /** Same-process dependencies of a plugin built by {@link createMediaPlugin}. */
 export interface MediaPluginOptions {
@@ -112,7 +109,7 @@ async function start(ctx: Context, config: Config, options: MediaPluginOptions):
       yield ctx.tools.attestEffect(tool, { plugin, effect: 'write' })
     }
     yield async () => {
-      service.close()
+      await service.close()
       await jobs.close()
     }
   }, 'media.service')

@@ -77,10 +77,11 @@ function stored(ref: ImageAttachmentRef): StoredImageRef {
   return { attachmentId: ref.attachmentId, mediaType: ref.mediaType, bytes: ref.bytes, width: ref.width, height: ref.height }
 }
 
-/** Text that a deployment policy screens: the prompt or the text to speak. An upscale has none. */
+/** Provider-bound instructions subject to the deployment's named-person policy. */
 function subjectOf(spec: ResolvedSpec): string {
   switch (spec.operation) {
     case 'generateImage':
+      return spec.style === undefined ? spec.prompt : `${spec.prompt}\n${spec.style}`
     case 'editImage':
       return spec.prompt
     case 'synthesizeSpeech':
@@ -159,6 +160,7 @@ function validateOperationFields(model: MediaModel, operation: MediaOperation, f
 /** The media service. Providers register into it; the configured one serves every call. */
 export class MediaService {
   private readonly providers = new Map<string, MediaProvider>()
+  private readonly inFlight = new Set<Promise<unknown>>()
   private nextLedgerTurn: number
   private closed = false
 
@@ -246,10 +248,9 @@ export class MediaService {
    * @returns the stored audio file with cost.
    * @throws MediaError for refusals, budget limits, provider failures, and storage failures.
    */
-  async synthesizeSpeech(request: SynthesizeSpeechRequest, call: MediaCall): Promise<SpeechJobResult> {
-    const job = await this.begin({ operation: 'synthesizeSpeech', request }, call)
-    const spec = specOf(job.resolved, 'synthesizeSpeech')
-    return this.finish(job, call, async () => {
+  synthesizeSpeech(request: SynthesizeSpeechRequest, call: MediaCall): Promise<SpeechJobResult> {
+    return this.run({ operation: 'synthesizeSpeech', request }, call, async (job) => {
+      const spec = specOf(job.resolved, 'synthesizeSpeech')
       const speech = await this.callProvider(job, call, () => methodOf(job.resolved.provider, 'synthesizeSpeech')({
         model: job.resolved.model.id, text: spec.text, voice: spec.voice, format: spec.format,
       }, call.signal))
@@ -294,17 +295,33 @@ export class MediaService {
     return total
   }
 
-  /** Stop accepting calls. Registered providers stay registered until their disposers run. */
-  close(): void {
+  /**
+   * Stop accepting calls and drain existing calls before the plugin closes the job domain.
+   * @returns after all calls have settled, including their job writes.
+   */
+  async close(): Promise<void> {
     this.closed = true
+    await Promise.allSettled(this.inFlight)
   }
 
-  private async runImages(input: MediaRequest, call: MediaCall): Promise<ImageJobResult> {
-    const job = await this.begin(input, call)
-    return this.finish(job, call, async () => {
+  private runImages(input: MediaRequest, call: MediaCall): Promise<ImageJobResult> {
+    return this.run(input, call, async (job) => {
       const images = await this.callProvider(job, call, () => this.invokeImages(job.resolved, call))
       return this.storeImages(job, images)
     })
+  }
+
+  private async run<R extends ImageJobResult | SpeechJobResult>(
+    input: MediaRequest, call: MediaCall, execute: (job: OpenJob) => Promise<StoredOutput<R>>,
+  ): Promise<R> {
+    this.assertOpen()
+    const operation = this.begin(input, call).then(job => this.finish(job, call, () => execute(job)))
+    this.inFlight.add(operation)
+    try {
+      return await operation
+    } finally {
+      this.inFlight.delete(operation)
+    }
   }
 
   private async invokeImages(resolved: ResolvedMedia, call: MediaCall): Promise<ProviderImages> {
@@ -337,7 +354,6 @@ export class MediaService {
 
   /** Resolve, check policy, cost cap, and budget admission; nothing has reached the provider when this returns. */
   private async begin(input: MediaRequest, call: MediaCall): Promise<OpenJob> {
-    this.assertOpen()
     call.signal.throwIfAborted()
     const resolved = this.resolve(input)
     const job: OpenJob = { id: MediaJobId(`media-${this.deps.newId()}`), operation: input.operation, resolved }
@@ -389,9 +405,27 @@ export class MediaService {
       return result
     } catch (error) {
       call.signal.throwIfAborted()
-      if (isMediaError(error)) throw error
-      this.ctx.logger.warn(`media: provider "${job.resolved.provider.id}" failed during ${job.operation}.`, error)
-      throw new MediaError('MEDIA_PROVIDER_FAILED', `Provider "${job.resolved.provider.id}" failed to complete the request.`, undefined, { cause: error })
+      const provider = job.resolved.provider.id
+      const code = isMediaError(error) ? error.code : 'MEDIA_PROVIDER_FAILED'
+      switch (code) {
+        case 'MEDIA_PROVIDER_REFUSED':
+          throw refusal(job.resolved.model, 'provider')
+        case 'MEDIA_PROVIDER_NOT_CONFIGURED':
+          throw new MediaError(code, `Provider "${provider}" could not authenticate. Check its configuration and credentials.`)
+        case 'MEDIA_INVALID_REQUEST':
+          throw new MediaError(code, `Provider "${provider}" rejected the request. Check the requested inputs and try again.`)
+        case 'MEDIA_UNSUPPORTED':
+          throw new MediaError(code, `Provider "${provider}" does not support these options. Change the request or select another model.`)
+        case 'MEDIA_INVALID_PROVIDER':
+        case 'MEDIA_BUDGET_REFUSED':
+        case 'MEDIA_STORAGE_FAILED':
+        case 'MEDIA_NOT_FOUND':
+        case 'MEDIA_PROVIDER_FAILED':
+          this.ctx.logger.warn(`media: provider "${provider}" failed during ${job.operation}.`)
+          throw new MediaError('MEDIA_PROVIDER_FAILED', `Provider "${provider}" failed to complete the request.`)
+        default:
+          return assertNever(code)
+      }
     }
   }
 
@@ -427,8 +461,8 @@ export class MediaService {
         units: outputs.length, images: refs.map(stored), files,
         build: summary => ({ ...summary, images: results }),
       }
-    } catch (error) {
-      throw this.storageFailure(error)
+    } catch {
+      throw this.storageFailure()
     }
   }
 
@@ -445,14 +479,14 @@ export class MediaService {
         units: job.resolved.units, images: [], files: c2pa === undefined ? [audio] : [audio, c2pa],
         build: summary => ({ ...summary, audio, mediaType: speech.mediaType, format, c2pa }),
       }
-    } catch (error) {
-      throw this.storageFailure(error)
+    } catch {
+      throw this.storageFailure()
     }
   }
 
-  private storageFailure(error: unknown): MediaError {
-    this.ctx.logger.warn('media: storing a provider output failed.', error)
-    return new MediaError('MEDIA_STORAGE_FAILED', 'The generated media could not be stored. Nothing was charged.', undefined, { cause: error })
+  private storageFailure(): MediaError {
+    this.ctx.logger.warn('media: storing a provider output failed.')
+    return new MediaError('MEDIA_STORAGE_FAILED', 'The generated media could not be stored. Nothing was charged to the resident budget.')
   }
 
   private async read(ref: ImageAttachmentRef, call: MediaCall): Promise<ProviderImageInput> {
@@ -491,8 +525,8 @@ export class MediaService {
         at: this.deps.clock.now().getTime(), tokensIn: 0, tokensOut: 0, costMicros,
       })
       return turn
-    } catch (error) {
-      this.ctx.logger.error(`media: the budget did not record ${costMicros} micros for session "${binding.sessionId}".`, error)
+    } catch {
+      this.ctx.logger.error(`media: the budget did not record ${costMicros} micros for session "${binding.sessionId}".`)
       return undefined
     }
   }
@@ -512,8 +546,8 @@ export class MediaService {
     }
     try {
       await this.deps.jobs.transaction((tx) => { tx.table('jobs').put(record.id, record) })
-    } catch (error) {
-      this.ctx.logger.error(`media: job "${job.id}" finished but its record was not stored.`, error)
+    } catch {
+      this.ctx.logger.error(`media: job "${job.id}" finished but its record was not stored.`)
     }
   }
 

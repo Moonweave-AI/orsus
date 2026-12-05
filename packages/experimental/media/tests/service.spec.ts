@@ -159,6 +159,17 @@ describe('synthesizeSpeech', () => {
 })
 
 describe('refusals', () => {
+  it('refuses a named private person in generation style before invoking the provider', async () => {
+    const base = replayBase()
+    const generateImage = vi.fn((...args: Parameters<typeof base.generateImage>) => base.generateImage(...args))
+    const { media, attachments } = await mountWith({ generateImage }, { config: { refuseNamedPersons: ['Ann Lee'] } })
+    await expect(media.generateImage({ prompt: 'a portrait', style: 'in the likeness of Ann Lee' }, live()))
+      .rejects.toMatchObject({ code: 'MEDIA_PROVIDER_REFUSED', reason: 'policy' })
+    expect(generateImage).not.toHaveBeenCalled()
+    expect(media.job(MediaJobId('media-1'))?.status).toBe('refused')
+    expect(attachments.images.size).toBe(0)
+  })
+
   it('refuses a named private person before the provider runs, and records the refusal', async () => {
     let calls = 0
     const base = replayBase()
@@ -205,12 +216,26 @@ describe('refusals', () => {
 })
 
 describe('failures', () => {
-  it('hides provider internals behind MEDIA_PROVIDER_FAILED and logs the cause', async () => {
+  it('reports provider failure without logging or retaining credentials and Host paths', async () => {
     const mounted = await mountWith({ generateImage: () => Promise.reject(new Error('secret-token /Users/x/path')) })
     const error = await failure(() => mounted.media.generateImage({ prompt: 'p' }, live()))
     expect(error.code).toBe('MEDIA_PROVIDER_FAILED')
     expect(error.message).not.toMatch(/secret|Users/u)
+    expect(error.cause).toBeUndefined()
     expect(mounted.warnings.join('\n')).toContain('provider "replay" failed during generateImage')
+    expect(mounted.warnings.join('\n')).not.toMatch(/secret|Users/u)
+  })
+
+  it('keeps the provider rejection code without forwarding the adapter message or cause', async () => {
+    const detail = new Error('secret-token /Users/x/path')
+    const mounted = await mountWith({
+      generateImage: () => Promise.reject(new MediaError('MEDIA_INVALID_REQUEST', detail.message, undefined, { cause: detail })),
+    })
+    const error = await failure(() => mounted.media.generateImage({ prompt: 'p' }, live()))
+    expect(error.code).toBe('MEDIA_INVALID_REQUEST')
+    expect(error.message).toContain('Check the requested inputs')
+    expect(error.message).not.toMatch(/secret|Users/u)
+    expect(error.cause).toBeUndefined()
   })
 
   it('rejects more images than requested and empty audio', async () => {
@@ -223,14 +248,17 @@ describe('failures', () => {
     expect((await failure(() => mounted.media.synthesizeSpeech({ text: 'hi' }, live()))).message).toContain('returned no audio')
   })
 
-  it('reports a storage failure without paths and without charging', async () => {
+  it('reports attachment storage failure without logging or retaining credentials and Host paths', async () => {
     const budget = fakeBudget()
     const mounted = await mountMedia({ budget })
     const call = { ...live(), session: sessionOf('sess-ada') }
-    mounted.attachments.failNextSave = new Error('disk full /srv/x')
+    mounted.attachments.failNextSave = new Error('disk full secret-token /srv/x')
     const error = await failure(() => mounted.media.generateImage({ prompt: 'p' }, call))
     expect(error.code).toBe('MEDIA_STORAGE_FAILED')
-    expect(error.message).not.toContain('/srv')
+    expect(error.message).not.toMatch(/secret|\/srv/u)
+    expect(error.cause).toBeUndefined()
+    expect(mounted.warnings.join('\n')).toContain('storing a provider output failed')
+    expect(mounted.warnings.join('\n')).not.toMatch(/secret|\/srv/u)
     mounted.attachments.failNextSave = new Error('disk full')
     expect((await failure(() => mounted.media.synthesizeSpeech({ text: 'hi' }, call))).code).toBe('MEDIA_STORAGE_FAILED')
     expect(budget.usage).toEqual([])
@@ -258,17 +286,18 @@ describe('failures', () => {
 
   it('stops accepting calls after close', async () => {
     const mounted = await mountMedia()
-    mounted.media.close()
+    await mounted.media.close()
     expect((await failure(() => mounted.media.generateImage({ prompt: 'p' }, live()))).message).toContain('stopped')
   })
 
   it('logs a job record that could not be stored and still returns the result', async () => {
     const mounted = await mountMedia()
-    vi.spyOn(mounted.jobs, 'transaction').mockRejectedValue(new Error('disk'))
+    vi.spyOn(mounted.jobs, 'transaction').mockRejectedValue(new Error('disk secret-token /Users/x/path'))
     const result = await mounted.media.generateImage({ prompt: 'p' }, live())
     expect(result.images).toHaveLength(1)
     expect(mounted.media.job(result.jobId)).toBeUndefined()
     expect(mounted.warnings.join('\n')).toContain(`job "${result.jobId}" finished but its record was not stored`)
+    expect(mounted.warnings.join('\n')).not.toMatch(/secret|Users/u)
   })
 })
 
@@ -315,11 +344,12 @@ describe('budget and meter', () => {
 
   it('logs a ledger write that failed and returns the stored result', async () => {
     const budget = fakeBudget()
-    budget.failRecord = new Error('ledger closed')
+    budget.failRecord = new Error('ledger closed secret-token /Users/x/path')
     const mounted = await mountMedia({ budget })
     const result = await mounted.media.generateImage({ prompt: 'p' }, { ...live(), session: sessionOf('sess-ada') })
     expect(mounted.media.job(result.jobId)?.ledgerTurn).toBeUndefined()
     expect(mounted.warnings.join('\n')).toContain('the budget did not record 40000 micros for session "sess-ada"')
+    expect(mounted.warnings.join('\n')).not.toMatch(/secret|Users/u)
   })
 
   it('resumes ledger turns after the highest stored one', async () => {

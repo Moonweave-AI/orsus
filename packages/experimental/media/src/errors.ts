@@ -32,7 +32,7 @@ export class MediaError extends Error {
    * @param code - stable failure code.
    * @param message - text for the model and the user; never a credential value or a Host path.
    * @param reason - refusal source for `MEDIA_PROVIDER_REFUSED`.
-   * @param options - original cause, kept for logs only.
+   * @param options - diagnostic cause for internal handling. The media service omits provider causes from its public errors.
    */
   constructor(code: MediaErrorCode, message: string, reason?: MediaRefusalReason, options?: { readonly cause?: unknown }) {
     super(message, options)
