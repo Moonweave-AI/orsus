@@ -69,8 +69,6 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@moonweaveai/dsh-experimental-automations': [
     'AutomationError', 'AutomationId',
   ],
-  // The view leases worlds through browser-use-env's own Host service.
-  '@moonweaveai/dsh-experimental-browser-use-env/src/world.ts': ['leasedWorldOpener'],
   '@moonweaveai/dsh-experimental-human-inbox': ['InboxItemId'],
   '@moonweaveai/dsh-experimental-human-inbox/types': [
     'DECISION_KINDS', 'isInboxDeferred',
@@ -88,9 +86,9 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@moonweaveai/dsh-experimental-workspace-domain': ['EntityId', 'WorkspaceActionInvalid', 'WorkspaceKindUnknown'],
   '@moonweaveai/dsh-host-webserver': ['isLoopbackHost'],
   '@moonweaveai/dsh-llm/brand': ['ToolCallId'],
-  // `instanceof` checks need the helper's own RemoteOperationError instance, and its schemas validate that provider's wire values.
   // The tunnel speaks the relay protocol of the installed mcp-client peer.
-  '@moonweaveai/dsh-mcp-client/src/relay.ts': ['RelayTunnel'],
+  '@moonweaveai/dsh-mcp-client': ['RelayTunnel'],
+  // `instanceof` checks need the helper's own RemoteOperationError instance, and its schemas validate that provider's wire values.
   '@moonweaveai/dsh-remote-helper': [
     'RemoteOperationError', 'entriesSchema', 'infoSchema', 'targetSchema', 'writeResultSchema',
   ],
@@ -105,6 +103,8 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   ],
   '@moonweaveai/dsh-space/references': ['contentReferenceLink'],
   '@moonweaveai/dsh-storage-domain': ['defineDomain', 'domainTable'],
+  // The view runs its relays on the installed remote-helper subprocess runtime, which owns the helper's process table.
+  '@moonweaveai/dsh-subprocess-remote-helper': ['default'],
   '@moonweaveai/dsh-util-time': ['MAX_CLOCK_DELAY_MS', 'systemClock'],
 } as const satisfies HostDependencyExports
 

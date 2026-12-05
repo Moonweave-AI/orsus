@@ -56,15 +56,12 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-experimental-browser-use-env": "workspace:*",
     "@moonweaveai/dsh-mcp-client": "workspace:*",
-    "@moonweaveai/dsh-session-projection": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/dsh-subprocess-remote-helper": "workspace:*",
     "@moonweaveai/dsh-util-time": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-subprocess-remote-helper": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@moonweaveai/dsh-util-crypto": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
@@ -91,6 +88,7 @@
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-projection": "workspace:*",
     "@moonweaveai/dsh-subprocess": "workspace:*",
+    "@moonweaveai/dsh-subprocess-remote-helper": "workspace:*",
     "@moonweaveai/dsh-system-prompt": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/dsh-util-time": "workspace:*",
