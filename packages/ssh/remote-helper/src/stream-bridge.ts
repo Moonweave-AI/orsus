@@ -21,7 +21,8 @@ export class StreamBridgeError extends Error {
 
 /**
  * Names of the helper streams whose helper end is the only producer: the helper ending its socket ends the stream. The
- * other streams (`stdin`, `control`) carry Host bytes after the helper ended its own side, so only the Host ends them.
+ * Host half-close leaves these streams open for helper output. The other streams (`stdin`, `control`) carry Host
+ * bytes after the helper ended its own side, so only the Host ends them.
  */
 export const STREAMS_ENDED_BY_HELPER: readonly string[] = ['stdout', 'stderr', 'terminal']
 
@@ -38,7 +39,7 @@ export function endsWithHelper(path: string): boolean {
 export interface StreamBridgeRequest {
   /** Absolute canonical socket path. */
   readonly path: string
-  /** Milliseconds the bridge waits for the socket to close after its input ends; `undefined` waits without a bound. */
+  /** Milliseconds to wait for the socket to close after a Host-written stream ends; `undefined` waits without a bound. */
   readonly lingerMs: number | undefined
 }
 
@@ -77,7 +78,7 @@ export interface StreamBridgeIo {
   readonly output: Writable
   /** Destroys the socket when aborted. */
   readonly signal: AbortSignal
-  /** Milliseconds to wait for the socket to close after `input` ends before destroying it; omitted waits without a bound. */
+  /** Milliseconds to wait for a Host-written stream to close after `input` ends; omitted waits without a bound. */
   readonly lingerMs?: number
 }
 
@@ -85,8 +86,8 @@ export interface StreamBridgeIo {
  * Connect `io` to the stream socket at `path` and copy bytes both ways without interpreting them. Half-close runs
  * both ways: when the socket's peer ends a stream that only the peer produces ({@link endsWithHelper}), the bridge
  * finishes once the bytes received so far reached `io.output` (the carrier reports the stream ended only when the
- * bridge process exits); when `io.input` ends, the socket is ended and the bridge finishes when the peer closes it or
- * after `io.lingerMs`.
+ * bridge process exits). When `io.input` ends, the bridge half-closes the socket. The linger applies to streams that
+ * carry Host input. Streams produced only by the helper remain open for output until the helper ends them.
  * @param path - socket path from {@link parseBridgeArguments}.
  * @param io - stdio of the bridge process and its cancellation.
  * @returns after the socket has closed and its last byte reached `io.output`.
@@ -102,8 +103,8 @@ export async function runStreamBridge(path: string, io: StreamBridgeIo): Promise
   const abort = (): void => { socket.destroy() }
   io.signal.addEventListener('abort', abort, { once: true })
   socket.once('error', (error: Error) => { closed.reject(new StreamBridgeError(`Stream bridge could not use "${path}": ${error.message}`)) })
-  // A stream the helper alone produces is over when the helper ends it; the carrier learns that only from the exit.
-  if (endsWithHelper(path)) socket.once('end', () => { closed.resolve() })
+  const helperOutput = endsWithHelper(path)
+  if (helperOutput) socket.once('end', () => { closed.resolve() })
   socket.once('close', () => { closed.resolve() })
   let inputDone = false
   let lingering: NodeJS.Timeout | undefined
@@ -111,9 +112,8 @@ export async function runStreamBridge(path: string, io: StreamBridgeIo): Promise
     if (inputDone) return
     inputDone = true
     socket.end()
-    if (io.lingerMs !== undefined) lingering = setTimeout(() => { closed.resolve() }, io.lingerMs)
+    if (!helperOutput && io.lingerMs !== undefined) lingering = setTimeout(() => { closed.resolve() }, io.lingerMs)
   }
-  // The input going away ends the stream; later chunks have nowhere to go.
   io.input.once('end', inputEnded)
   io.input.once('close', inputEnded)
   io.input.pipe(socket)
