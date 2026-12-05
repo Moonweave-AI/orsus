@@ -502,6 +502,10 @@
   "G-S1-fix-8": {
    "branch": "s2/G/G-S1-fix-8",
    "merged": "2026-12-04"
+  },
+  "G-S4-fix-4": {
+   "branch": "s2/G/G-S4-fix-4",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
@@ -531,10 +535,6 @@
   },
   "G-S4-fix-3": {
    "branch": "s2/G/G-S4-fix-3",
-   "started": "2026-12-04"
-  },
-  "G-S4-fix-4": {
-   "branch": "s2/G/G-S4-fix-4",
    "started": "2026-12-04"
   },
   "G-S4-fix-5": {
@@ -1679,6 +1679,11 @@
    "date": "2026-12-04",
    "event": "S0-1-snapshots",
    "detail": "keyless replay 254 passed, 0 failed, 2 skipped of 256 after fix-7; no paid recordings needed; open: upgrade guide for inherited delegated-child approval policy"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "G-S4-fix-4-followups",
+   "detail": "recallable-compaction snapshot replay pending a clean build; S4-7 finding 7 (proposal note status line) is a Lead doc follow-up; taint labels for skill_script/space_run_status/space_execute/wait_agent are an open S8 taint design question"
   }
  ]
 }
