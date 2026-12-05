@@ -20,5 +20,9 @@
     { "name": "grobid-models", "argv": ["sh", "-c", "test -s /opt/grobid/grobid-home/models/fulltext/model.wapiti && test -s /opt/grobid/grobid-home/models/header/model.wapiti"] },
     { "name": "grobid-read-only", "argv": ["sh", "-c", "test ! -w /opt/grobid/grobid-home/config/grobid.yaml"] }
   ],
-  "lazyServices": []
+  "lazyServices": [
+    { "name": "display", "argv": ["Xvfb", ":99", "-screen", "0", "1280x800x24", "-nolisten", "tcp"], "settleMs": 1000 },
+    { "name": "vnc", "argv": ["x11vnc", "-display", ":99", "-localhost", "-forever", "-shared", "-nopw"], "settleMs": 1000 },
+    { "name": "browser", "argv": ["env", "XDG_CONFIG_HOME=/tmp/gui-browser/xdg-config", "XDG_CACHE_HOME=/tmp/gui-browser/xdg-cache", "chromium", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--user-data-dir=/tmp/gui-browser/profile", "about:blank"], "settleMs": 2000 }
+  ]
 }

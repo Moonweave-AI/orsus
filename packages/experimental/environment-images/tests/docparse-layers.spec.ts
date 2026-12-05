@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { parseServerConfig } from '../images/docparse/docparse-mcp-server.mjs'
-import { IMAGE_NAMES } from '../src/index.ts'
+import { Config, IMAGE_NAMES, ImageCatalogService, loadCatalog } from '../src/index.ts'
 import { IMAGES_DIR, shippedPins, shippedRecipes } from './support.ts'
 
 const LAYERS = [
@@ -21,7 +21,7 @@ describe.each(LAYERS)('$name', (layer) => {
     expect(IMAGE_NAMES).toContain(layer.name)
     expect(recipe.inputs[0]).toEqual({ arg: 'PARENT_IMAGE', source: { kind: 'catalog', name: layer.parent } })
     expect(recipe.platforms).toEqual(layer.name === 'env-docparse-olmocr' ? ['linux/amd64'] : ['linux/amd64', 'linux/arm64'])
-    expect(recipe.lazyServices).toEqual([])
+    expect(recipe.lazyServices).toEqual(shippedRecipes()[layer.parent].recipe.lazyServices)
   })
 
   it('lists every file the Dockerfile copies from the docparse context as a context file that exists', () => {
@@ -80,6 +80,17 @@ describe('python layers', () => {
 })
 
 describe('env-docparse-grobid', () => {
+  it('supplies the GUI services through the shipped catalog for both image references', () => {
+    const catalogPath = `${IMAGES_DIR}images.json`
+    const catalog = new ImageCatalogService(loadCatalog(catalogPath), Config({ catalogPath }))
+    const image = catalog.resolve('env-docparse-grobid')
+    const gui = catalog.resolve('env-gui')
+    const services = catalog.lazyServicesOf(gui.ref)
+    expect(services.map(service => service.name)).toEqual(['display', 'vnc', 'browser'])
+    expect(catalog.lazyServicesOf(image.ref)).toEqual(services)
+    expect(catalog.lazyServicesOf(image.platformRef)).toEqual(services)
+  })
+
   it('builds from the digest-pinned upstream image and ships the glibc compatibility libraries', () => {
     const { recipe, dockerfile } = shippedRecipes()['env-docparse-grobid']
     expect(recipe.inputs[1]).toEqual({ arg: 'GROBID_IMAGE', source: { kind: 'pin', key: 'grobid-crf' } })

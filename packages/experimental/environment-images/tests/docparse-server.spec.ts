@@ -1,13 +1,14 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createParser,
   DocparseError,
@@ -135,11 +136,13 @@ describe('resolveRequest', () => {
 })
 
 describe('parse_document', () => {
-  it('parses the copied bytes, hashes them, and writes the layout under <sha256>/<engine>', async () => {
+  it('parses the copied bytes, hashes them, and publishes an immutable run', async () => {
     const path = await input('paper.txt', 'document text')
     const result = await createParser(configFor('ok')).parse({ path }, never)
     const hash = sha256('document text')
-    const directory = join(workspace, 'parsed', hash, 'fake')
+    const directory = result.output.dir
+    expect(dirname(directory)).toBe(join(workspace, 'parsed', hash, 'fake'))
+    expect(basename(directory)).toMatch(/^[0-9a-f-]{36}$/)
     expect(result).toEqual({
       kind: MANIFEST_KIND,
       version: 1,
@@ -173,13 +176,37 @@ describe('parse_document', () => {
     expect(result.output).toMatchObject({ figures: 0, tables: 0, references: null, citations: null })
   })
 
-  it('stamps parsedAt from the injected clock and replaces an earlier output of the same document and engine', async () => {
-    const parser = createParser(configFor('ok'), () => new Date('2026-12-05T10:00:00.000Z'))
+  it('keeps the first published paths and bytes after a successful reparse', async () => {
+    let parsedAt = '2026-12-05T10:00:00.000Z'
+    const parser = createParser(configFor('ok'), () => new Date(parsedAt))
     const path = await input()
     const first = await parser.parse({ path }, never)
-    await rm(first.output.manifest)
+    const firstManifest = await readFile(first.output.manifest, 'utf8')
+    const firstMarkdown = await readFile(first.output.markdown, 'utf8')
+    parsedAt = '2026-12-05T10:01:00.000Z'
     const second = await parser.parse({ path }, never)
-    expect(parseParsedManifest(await readFile(second.output.manifest, 'utf8')).parsedAt).toBe('2026-12-05T10:00:00.000Z')
+    expect(second.output.dir).not.toBe(first.output.dir)
+    expect(await readFile(first.output.manifest, 'utf8')).toBe(firstManifest)
+    expect(await readFile(first.output.markdown, 'utf8')).toBe(firstMarkdown)
+    expect(parseParsedManifest(firstManifest).parsedAt).toBe('2026-12-05T10:00:00.000Z')
+    expect(parseParsedManifest(await readFile(second.output.manifest, 'utf8')).parsedAt).toBe(parsedAt)
+  })
+
+  it('preserves the previous result when publication fails', async () => {
+    const config = configFor('ok')
+    const path = await input()
+    const first = await createParser(config).parse({ path }, never)
+    const previous = await readFile(first.output.manifest, 'utf8')
+    const parser = createParser(config, () => {
+      const work = readdirSync(config.outputRoot).find(entry => entry.startsWith('.work-'))!
+      const target = join(dirname(first.output.dir), work.slice('.work-'.length))
+      mkdirSync(target)
+      writeFileSync(join(target, 'occupied'), 'occupied')
+      return new Date('2026-12-05T10:00:00.000Z')
+    })
+
+    await expect(parser.parse({ path }, never)).rejects.toMatchObject({ code: expect.stringMatching(/^(EEXIST|ENOTEMPTY)$/) as string })
+    expect(await readFile(first.output.manifest, 'utf8')).toBe(previous)
   })
 
   it('removes an error.json the engine left beside a successful result', async () => {
@@ -237,31 +264,27 @@ describe('parse_document', () => {
   })
 
   describe('engine failures', () => {
-    it('reports the typed error the adapter wrote', async () => {
-      const error = await failure(createParser(configFor('no-text')).parse({ path: await input() }, never))
-      expect(error).toMatchObject({ code: 'NO_TEXT_LAYER', message: 'The page has no text layer.' })
-    })
-
-    it('maps an invalid error code to ENGINE_FAILED and caps the message', async () => {
-      const error = await failure(createParser(configFor('bad-code')).parse({ path: await input() }, never))
-      expect(error.code).toBe('ENGINE_FAILED')
-      expect(error.message).toHaveLength(400)
-    })
-
-    it('uses a generic message when error.json has none', async () => {
-      const error = await failure(createParser(configFor('no-message')).parse({ path: await input() }, never))
-      expect(error).toMatchObject({ code: 'ENGINE_ODD', message: 'engine fake failed' })
-    })
-
-    it('falls back to the stderr tail when the adapter wrote no error.json', async () => {
-      const error = await failure(createParser(configFor('crash')).parse({ path: await input() }, never))
-      expect(error).toMatchObject({ code: 'ENGINE_FAILED', message: 'engine fake failed: stack trace line' })
+    it.each([
+      ['no-text', 'NO_TEXT_LAYER', 'The page has no text layer. Use an engine that supports OCR.'],
+      ['bad-code', 'ENGINE_FAILED', 'engine fake failed. Check the parser deployment or try another engine.'],
+      ['no-message', 'ENGINE_FAILED', 'engine fake failed. Check the parser deployment or try another engine.'],
+      ['crash', 'ENGINE_FAILED', 'engine fake failed. Check the parser deployment or try another engine.'],
+    ])('reports only the public code and message for %s', async (mode, code, message) => {
+      const config = configFor(mode)
+      const path = await input()
+      const response = await respond(config, createParser(config), {
+        id: 1, method: 'tools/call', params: { name: 'parse_document', arguments: { path } },
+      }, never)
+      expect(response).toMatchObject({
+        result: { isError: true, content: [{ type: 'text', text: `${code}: ${message}` }] },
+      })
+      expect(JSON.stringify(response)).not.toMatch(/secret|\/private\/host/)
     })
 
     it('reports an adapter that cannot start without its path', async () => {
       const config = configFor('ok', { engines: { fake: { version: '1', summary: 's', argv: [join(root, 'missing-binary')], extensions: ['.txt'], timeoutMs: 1000 } } })
       const error = await failure(createParser(config).parse({ path: await input() }, never))
-      expect(error).toMatchObject({ code: 'ENGINE_FAILED', message: 'engine fake could not start: ENOENT' })
+      expect(error).toMatchObject({ code: 'ENGINE_FAILED', message: 'engine fake could not start' })
     })
 
     it('kills an adapter that exceeds its timeout, forcefully when it ignores SIGTERM', async () => {
@@ -271,6 +294,48 @@ describe('parse_document', () => {
       expect(slow).toMatchObject({ code: 'ENGINE_TIMEOUT', message: 'engine fake did not finish within 400 ms' })
       const stubborn = await failure(createParser(configFor('ok', { engines: engines('ignore-term') })).parse({ path: await input() }, never))
       expect(stubborn.code).toBe('ENGINE_TIMEOUT')
+    })
+
+    it.skipIf(process.platform === 'win32')('cancels a stubborn descendant after its adapter has exited', async () => {
+      const log = join(root, 'descendant.txt')
+      const parser = createParser(configFor('stubborn-descendant', { killGraceMs: 500 }, ['--log', log]))
+      const controller = new AbortController()
+      const pending = failure(parser.parse({ path: await input() }, controller.signal))
+      let pid: number | undefined
+      try {
+        await vi.waitFor(async () => {
+          pid = Number((await readFile(log, 'utf8')).split('\n')[0])
+          expect(pid).toBeGreaterThan(1)
+        })
+        controller.abort()
+        expect((await pending).code).toBe('ENGINE_ABORTED')
+        expect(await readFile(log, 'utf8')).toContain('term\n')
+        await vi.waitFor(async () => {
+          try {
+            process.kill(pid!, 0)
+          } catch (error) {
+            expect(error).toMatchObject({ code: 'ESRCH' })
+            return
+          }
+          // Linux can retain an exited orphan as a zombie until PID 1 reaps it.
+          if (process.platform === 'linux') {
+            const state = await readFile(`/proc/${pid}/stat`, 'utf8')
+            expect(state.slice(state.lastIndexOf(')') + 2).split(' ')[0]).toBe('Z')
+          } else {
+            throw new Error('the engine descendant is still running')
+          }
+        })
+      } finally {
+        controller.abort()
+        await pending
+        if (pid !== undefined && pid > 1) {
+          try {
+            process.kill(pid, 'SIGKILL')
+          } catch (error) {
+            expect(error).toMatchObject({ code: 'ESRCH' })
+          }
+        }
+      }
     })
 
     it('cancels a running adapter and one that was already cancelled', async () => {
@@ -288,11 +353,11 @@ describe('parse_document', () => {
 
   describe('output layout', () => {
     it.each<[string, RegExp]>([
-      ['unexpected-file', /does not allow: notes\.txt/],
-      ['nested-file', /does not allow: figures\/deep\/figure-0001\.png/],
-      ['bad-figure-extension', /does not allow: figures\/figure-0001\.gif/],
-      ['bad-table-name', /does not allow: tables\/one\.csv/],
-      ['symlink', /symbolic link: figures\/figure-0001\.png/],
+      ['unexpected-file', /does not allow/],
+      ['nested-file', /does not allow/],
+      ['bad-figure-extension', /does not allow/],
+      ['bad-table-name', /does not allow/],
+      ['symlink', /symbolic link/],
       ['empty-markdown', /wrote no document\.md/],
       ['no-markdown', /wrote no document\.md/],
       ['bad-references', /references\.json must hold/],
@@ -332,18 +397,58 @@ describe('parse_document', () => {
     expect(events).toEqual(['start', 'end', 'start', 'end', 'start', 'end'])
   })
 
-  it('lets a request that waits for a slot be cancelled', async () => {
+  it('queues before making an input copy and cancels a queued request', async () => {
     const log = join(root, 'wait.txt')
-    const parser = createParser(configFor('sleep', {}, ['--log', log]))
+    const config = configFor('sleep', {}, ['--log', log])
+    const parser = createParser(config)
     const running = new AbortController()
-    const first = parser.parse({ path: await input('a.txt', 'a') }, running.signal)
-    for (let wait = 0; wait < 100 && !(await readFile(log, 'utf8').catch(() => '')).includes('started'); wait += 1) await new Promise(next => setTimeout(next, 50))
+    const first = failure(parser.parse({ path: await input('a.txt', 'a') }, running.signal))
     const waiting = new AbortController()
-    const second = parser.parse({ path: await input('b.txt', 'b') }, waiting.signal)
-    waiting.abort()
-    expect((await failure(second)).code).toBe('ENGINE_ABORTED')
-    running.abort()
-    expect((await failure(first)).code).toBe('ENGINE_ABORTED')
+    const observedWait = vi.spyOn(waiting.signal, 'addEventListener')
+    let second: Promise<DocparseError> | undefined
+    try {
+      await vi.waitFor(async () => { expect(await readFile(log, 'utf8')).toContain('started') })
+      second = failure(parser.parse({ path: await input('b.txt', 'b') }, waiting.signal))
+      await vi.waitFor(() => { expect(observedWait).toHaveBeenCalledOnce() })
+      expect(await readdir(config.outputRoot)).toHaveLength(1)
+      waiting.abort()
+      expect((await second).code).toBe('ENGINE_ABORTED')
+    } finally {
+      waiting.abort()
+      running.abort()
+      await Promise.all([first, second])
+    }
+    expect((await first).code).toBe('ENGINE_ABORTED')
+  })
+
+  it('cancels a same-document waiter before the active run finishes', async () => {
+    const log = join(root, 'same-wait.txt')
+    const config = configFor('sleep', { maxConcurrent: 2 }, ['--log', log])
+    const parser = createParser(config)
+    const path = await input()
+    const running = new AbortController()
+    const waiting = new AbortController()
+    const first = failure(parser.parse({ path }, running.signal))
+    let second: Promise<DocparseError> | undefined
+    let cancelled: string | undefined
+    try {
+      await vi.waitFor(async () => { expect(await readFile(log, 'utf8')).toContain('started') })
+      const [active] = await readdir(config.outputRoot)
+      second = failure(parser.parse({ path }, waiting.signal))
+      void second.then((error) => { cancelled = error.code })
+      await vi.waitFor(async () => {
+        const queued = (await readdir(config.outputRoot)).find(entry => entry !== active)
+        expect(queued).toBeDefined()
+        expect(await readFile(join(config.outputRoot, queued!, 'input.txt'), 'utf8')).toBe('document text')
+      })
+      waiting.abort()
+      await vi.waitFor(() => { expect(cancelled).toBe('ENGINE_ABORTED') })
+      expect(await readdir(config.outputRoot)).toHaveLength(1)
+    } finally {
+      waiting.abort()
+      running.abort()
+      await Promise.all([first, second])
+    }
   })
 
   it('serializes two requests for the same document and engine', async () => {
@@ -371,7 +476,7 @@ describe('MCP messages', () => {
     const [tool] = toolsOf(configFor('ok'))
     expect(tool).toMatchObject({ name: 'parse_document' })
     const description = (tool as { description: string }).description
-    expect(description).toContain(`${join(workspace, 'parsed')}/<sha256>/<engine>/`)
+    expect(description).toContain(`${join(workspace, 'parsed')}/<sha256>/<engine>/<run>/`)
     expect(description).toContain('fake (.pdf .txt): a test engine.')
     expect(description).toContain('Default engine: fake.')
     expect(JSON.stringify(tool)).toContain('"enum":["fake"]')

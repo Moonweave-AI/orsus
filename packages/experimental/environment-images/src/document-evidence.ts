@@ -1,11 +1,12 @@
 /**
- * Evidence hook: records every document that the `parse_document` tool parsed.
+ * Commits document evidence before the parser tool reports success.
  * @module @moonweaveai/dsh-experimental-environment-images/document-evidence
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ToolExecutionResult } from '@moonweaveai/dsh-tools'
-import { parseParsedDocument, recordParsedDocument, type DocumentParsingSettings } from './document-parsing.ts'
+import type { SourceRecord } from '@moonweaveai/dsh-experimental-evidence'
+import type { ToolExecution, ToolExecutionResult } from '@moonweaveai/dsh-tools'
+import { parseParsedDocument, recordParsedDocument, resolveDocumentParsing, type DocumentParsingSettings } from './document-parsing.ts'
 
 function resultText(result: Readonly<ToolExecutionResult>): string | undefined {
   type Block = Readonly<ToolExecutionResult>['content'][number]
@@ -13,31 +14,60 @@ function resultText(result: Readonly<ToolExecutionResult>): string | undefined {
   return block?.text
 }
 
-function failureName(error: unknown): string {
-  return error instanceof Error ? error.name : 'failure'
+class DocumentEvidenceError extends Error {
+  readonly code = 'DOCUMENT_EVIDENCE_FAILED'
+
+  constructor(cause: unknown) {
+    super('DOCUMENT_EVIDENCE_FAILED: The parsed document could not be recorded as evidence. Check the evidence ledger and retry.', { cause })
+    this.name = 'DocumentEvidenceError'
+  }
 }
 
 /**
- * Mount the hook: once `ctx.evidence` exists, each successful result of the parse tool becomes a `file` source with the
- * SHA-256 of the parsed bytes. A result that does not validate or a ledger refusal is logged with the failure name only,
- * never the path or the tool content, and does not affect the tool call, which has already finished.
+ * Mount the evidence hook when the ledger and tool runtime are available. A successful call to the configured
+ * MCP parser requires a committed evidence source. Output files may already exist if the ledger refuses the write.
  * @param ctx - plugin context.
- * @param settings - resolved tool name.
+ * @param settings - resolved parser tool name.
  */
 export function mountDocumentEvidence(ctx: Context, settings: DocumentParsingSettings): void {
-  void ctx.inject(['evidence'], (scope) => {
-    scope.effect(() => scope.on('tools/result', (exec, result) => {
-      if (exec.name !== settings.toolName || result.isError) return
-      const text = resultText(result)
-      void (async () => {
+  void ctx.inject(['evidence', 'tools'], (scope) => {
+    const evidence = scope.evidence
+    const parserExecutions = new WeakSet<ToolExecution>()
+    scope.effect(() => scope.tools.guardBody((exec, tool) => {
+      if (exec.name === settings.toolName && tool.mcpServer !== undefined
+        && resolveDocumentParsing(tool.mcpServer).toolName === settings.toolName) {
+        parserExecutions.add(exec)
+      }
+      return undefined
+    }), 'environment-images.document-evidence-origin')
+    scope.effect(() => {
+      const pending = new Set<Promise<SourceRecord>>()
+      let closing = false
+      const unregister = scope.on('tools/post-execute', async (exec, result, next) => {
+        const parserExecuted = parserExecutions.delete(exec)
+        const decision = await next()
+        if (!parserExecuted || result.isError || decision.kind === 'block' || exec.signal.aborted) return decision
         try {
+          if (closing) throw new Error('the document evidence hook is closing')
+          const text = resultText(result)
           if (text === undefined) throw new TypeError('the parse result has no text content')
-          await recordParsedDocument(scope.evidence, parseParsedDocument(text))
+          const write = recordParsedDocument(evidence, parseParsedDocument(text))
+          pending.add(write)
+          try {
+            await write
+          } finally {
+            pending.delete(write)
+          }
         } catch (error) {
-          // The tool call has finished, so a refusal cannot reach the model; the log is the only report.
-          scope.logger.warn('A parsed document was not recorded as evidence.', { tool: exec.name, failure: failureName(error) })
+          throw new DocumentEvidenceError(error)
         }
-      })()
-    }), 'environment-images.document-evidence')
+        return decision
+      })
+      return async () => {
+        closing = true
+        unregister()
+        await Promise.allSettled(pending)
+      }
+    }, 'environment-images.document-evidence')
   })
 }

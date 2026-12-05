@@ -17,5 +17,9 @@
     { "name": "docling-models", "argv": ["sh", "-c", "test -n \"$(ls -A /opt/docparse/models)\""] },
     { "name": "docling-offline", "argv": ["sh", "-c", "test \"$HF_HUB_OFFLINE\" = 1"] }
   ],
-  "lazyServices": []
+  "lazyServices": [
+    { "name": "display", "argv": ["Xvfb", ":99", "-screen", "0", "1280x800x24", "-nolisten", "tcp"], "settleMs": 1000 },
+    { "name": "vnc", "argv": ["x11vnc", "-display", ":99", "-localhost", "-forever", "-shared", "-nopw"], "settleMs": 1000 },
+    { "name": "browser", "argv": ["env", "XDG_CONFIG_HOME=/tmp/gui-browser/xdg-config", "XDG_CACHE_HOME=/tmp/gui-browser/xdg-cache", "chromium", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--user-data-dir=/tmp/gui-browser/profile", "about:blank"], "settleMs": 2000 }
+  ]
 }

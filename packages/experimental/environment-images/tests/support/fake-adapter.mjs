@@ -1,4 +1,5 @@
 // Fake docparse engine adapter for tests: `--mode <name>` selects the behavior; `--input` and `--output` come from the server.
+import { spawn } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -27,17 +28,17 @@ switch (mode) {
     write('error.json', '{}')
     break
   case 'no-text':
-    fail('NO_TEXT_LAYER', 'The page has no text layer.')
+    fail('NO_TEXT_LAYER', 'https://user:secret@example.invalid /private/host/paper.pdf cookie=secret')
     break
   case 'bad-code':
-    fail('lower-case', 'x'.repeat(600))
+    fail('COOKIE_SECRET', 'https://user:secret@example.invalid')
     break
   case 'no-message':
     write('error.json', JSON.stringify({ code: 'ENGINE_ODD' }))
     process.exit(2)
     break
   case 'crash':
-    process.stderr.write('stack trace line\n')
+    process.stderr.write('https://user:secret@example.invalid /private/host/paper.pdf cookie=secret\n')
     process.exit(3)
     break
   case 'unexpected-file':
@@ -85,6 +86,17 @@ switch (mode) {
     appendFileSync(log, 'started\n')
     await new Promise(done => setTimeout(done, 60_000))
     break
+  case 'stubborn-descendant': {
+    const child = spawn(process.execPath, ['-e', `
+      const { writeFileSync, appendFileSync } = require('node:fs')
+      const log = process.argv[1]
+      process.on('SIGTERM', () => appendFileSync(log, 'term\\n'))
+      writeFileSync(log, process.pid + '\\n')
+      setInterval(() => {}, 1000)
+    `, log], { stdio: 'ignore' })
+    await new Promise(done => child.once('close', done))
+    break
+  }
   case 'ignore-term':
     process.on('SIGTERM', () => {})
     appendFileSync(log, 'started\n')

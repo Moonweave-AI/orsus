@@ -13,6 +13,7 @@ export const PAPER = {
   abstract: 'We bound the spectral gap of sparse random graphs and report the bound for four graph families.',
   introduction: 'Spectral methods are standard tools for graph partitioning [1]. We state the bound below.',
   equation: 'E = m c^2',
+  inlineEquation: 'x^2',
   equationNumber: '(1)',
   tableCaption: 'Table 1: Measured gap by family.',
   tableHeader: ['Family', 'Nodes', 'Gap'],
@@ -26,6 +27,8 @@ interface TextLine {
   readonly text: string
   readonly font?: 'F1' | 'F2'
   readonly size?: number
+  readonly math?: string
+  readonly afterMath?: string
 }
 
 function escapePdfText(text: string): string {
@@ -34,7 +37,7 @@ function escapePdfText(text: string): string {
 
 function contentOf(lines: readonly TextLine[]): string {
   return lines
-    .map(line => `BT /${line.font ?? 'F1'} ${line.size ?? 11} Tf ${line.x} ${line.y} Td (${escapePdfText(line.text)}) Tj ET`)
+    .map(line => `BT /${line.font ?? 'F1'} ${line.size ?? 11} Tf ${line.x} ${line.y} Td (${escapePdfText(line.text)}) Tj${line.math === undefined ? '' : ` (${escapePdfText(line.math)}) Tj /F1 8 Tf 5 Ts (2) Tj 0 Ts /F1 ${line.size ?? 11} Tf (${escapePdfText(line.afterMath ?? '')}) Tj`} ET`)
     .join('\n')
 }
 
@@ -64,9 +67,10 @@ function streamObject(dictionary: string, data: Buffer): Buffer {
 
 /**
  * Build the born-digital fixture: one US Letter page of selectable Helvetica text.
+ * @param typesetMath - draw the exponents as raised glyphs and include an inline variable.
  * @returns the PDF bytes.
  */
-export function bornDigitalPaper(): Uint8Array {
+export function bornDigitalPaper(typesetMath = false): Uint8Array {
   const lines: TextLine[] = [
     { x: 72, y: 720, text: PAPER.title, font: 'F2', size: 16 },
     { x: 72, y: 698, text: PAPER.authors, size: 11 },
@@ -77,8 +81,11 @@ export function bornDigitalPaper(): Uint8Array {
     { x: 72, y: 582, text: PAPER.introduction.slice(0, 66) },
     { x: 72, y: 568, text: PAPER.introduction.slice(66) },
     { x: 72, y: 540, text: '2 Bound', font: 'F2', size: 12 },
-    { x: 200, y: 518, text: PAPER.equation, size: 12 },
-    { x: 440, y: 518, text: PAPER.equationNumber },
+    ...(typesetMath
+      ? [{ x: 72, y: 525, text: 'Let ', math: 'x', afterMath: ' denote the squared distance.' },
+        { x: 200, y: 505, text: 'E = m ', math: 'c', size: 12 }]
+      : [{ x: 200, y: 518, text: PAPER.equation, size: 12 }]),
+    { x: 440, y: typesetMath ? 505 : 518, text: PAPER.equationNumber },
     { x: 72, y: 480, text: PAPER.tableCaption },
     ...[PAPER.tableHeader, ...PAPER.tableRows].flatMap((row, rowIndex) =>
       row.map((cell, column) => ({ x: 90 + column * 100, y: 462 - rowIndex * 14, text: cell, ...(rowIndex === 0 ? { font: 'F2' as const } : {}) }))),

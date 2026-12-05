@@ -374,7 +374,7 @@ async function requestAssets(url, pdf, options) {
     if (body.includes('NO_BLOCKS')) {
       throw new AdapterError('NO_TEXT_LAYER', 'The PDF has no text layer and GROBID runs no OCR; parse it with an engine that does OCR (docling, mineru, or olmocr) when one is installed.')
     }
-    throw new AdapterError('ENGINE_FAILED', `GROBID answered ${response.status}: ${body}`)
+    throw new AdapterError('ENGINE_FAILED', `GROBID answered ${response.status}`)
   }
   return readZip(Buffer.from(await response.arrayBuffer()), options.maxAssetBytes)
 }

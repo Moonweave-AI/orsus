@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { Context } from '@moonweaveai/cordis'
 import { mountMemoryStorageDomain, provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
 import { EnvironmentError } from '@moonweaveai/dsh-experimental-environment'
-import { createEvidencePlugin, type EvidenceService } from '@moonweaveai/dsh-experimental-evidence'
+import { ContentHash, createEvidencePlugin, sourceIdOf, type EvidenceService } from '@moonweaveai/dsh-experimental-evidence'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime, { defineTool } from '@moonweaveai/dsh-tools'
@@ -36,9 +36,9 @@ function parsed(overrides: Record<string, unknown> = {}): string {
 
 interface Booted {
   readonly ctx: Context
+  readonly unloadImages: () => Promise<unknown>
   readonly evidence: EvidenceService
-  readonly warn: ReturnType<typeof vi.fn>
-  readonly call: (name: string, reply: () => string) => Promise<{ isError: boolean }>
+  readonly call: (name: string, reply: () => string, source?: { readonly mcpServer?: string }) => Promise<{ isError: boolean }>
 }
 
 const contexts: Context[] = []
@@ -54,25 +54,23 @@ async function boot(config: Images.ConfigInput = {}): Promise<Booted> {
   provideWorkingDirectoryFixture(ctx)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
-  const warn = vi.fn()
-  ctx.logger.warn = warn
-  await ctx.plugin(Images, { catalogPath: `${IMAGES_DIR}images.json`, ...config })
+  const images = await ctx.plugin(Images, { catalogPath: `${IMAGES_DIR}images.json`, ...config })
   let calls = 0
   const replies = new Map<string, () => string>()
   return {
     ctx,
+    unloadImages: () => images.dispose(),
     evidence: ctx.evidence,
-    warn,
-    call: async (name, reply) => {
+    call: async (name, reply, source = { mcpServer: 'docparse' }) => {
       const registered = replies.has(name)
       replies.set(name, reply)
-      if (!registered) ctx.tools.register(defineTool({
+      if (!registered) ctx.tools.register({ ...defineTool({
         name,
         description: 'A document-parsing stand-in.',
         parameters: {},
         output: { schema: { type: 'string' }, render: (_args, value) => (value === '' ? [] : [{ type: 'text', text: value }]) },
         execute: () => Promise.resolve(replies.get(name)!()),
-      }))
+      }), ...source })
       return ctx.tools.execute({ signal: new AbortController().signal, callId: ToolCallId(`call-${++calls}`), name, arguments: {} })
     },
   }
@@ -83,10 +81,11 @@ describe('document evidence hook', () => {
     const { ctx, evidence, call } = await boot()
     const add = vi.spyOn(evidence, 'addSource')
     expect((await call(TOOL, () => parsed())).isError).toBe(false)
-    await vi.waitFor(() => { expect(add).toHaveBeenCalledTimes(1) })
+    expect(add).toHaveBeenCalledTimes(1)
     expect(add).toHaveBeenCalledWith({ kind: 'file', locator: '/workspace/paper.pdf', contentHash: PAPER_SHA })
-    const stored = await add.mock.results[0]!.value as { id: string; contentHash: string }
-    expect(evidence.getSource(stored.id as never)?.contentHash).toBe(PAPER_SHA)
+    expect(evidence.getSource(sourceIdOf({
+      kind: 'file', locator: '/workspace/paper.pdf', contentHash: ContentHash(PAPER_SHA),
+    }))?.contentHash).toBe(PAPER_SHA)
     expect(ctx.environmentImages).toBeDefined()
   })
 
@@ -95,53 +94,93 @@ describe('document evidence hook', () => {
     const add = vi.spyOn(evidence, 'addSource')
     await call(TOOL, () => parsed())
     await call(TOOL, () => parsed({ engine: 'docling', engineVersion: '2.156.0' }))
-    await vi.waitFor(() => { expect(add).toHaveBeenCalledTimes(2) })
+    expect(add).toHaveBeenCalledTimes(2)
     const [first, second] = await Promise.all(add.mock.results.map(result => result.value as Promise<{ id: string }>))
     expect(first!.id).toBe(second!.id)
   })
 
   it('records nothing for other tools or error results', async () => {
-    const { evidence, call, warn } = await boot()
+    const { evidence, call } = await boot()
     const add = vi.spyOn(evidence, 'addSource')
     await call('mcp__docparse__other', () => parsed())
     expect((await call(TOOL, () => { throw new Error('ENGINE_FAILED') })).isError).toBe(true)
-    await new Promise(done => setTimeout(done, 20))
     expect(add).not.toHaveBeenCalled()
-    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it.each([{}, { mcpServer: 'other' }])('ignores a same-named tool with source %j', async (source) => {
+    const { evidence, call } = await boot()
+    const add = vi.spyOn(evidence, 'addSource')
+    expect((await call(TOOL, () => parsed(), source)).isError).toBe(false)
+    expect(add).not.toHaveBeenCalled()
   })
 
   it.each([
     ['text that is not JSON', 'not json'],
     ['a result with the wrong fields', parsed({ engine: 'Not Valid' })],
     ['a result that names a path outside the evidence prefixes', parsed({ input: { path: '/etc/passwd', name: 'passwd', sha256: PAPER_SHA, bytes: 1 } })],
-  ])('logs the failure name only for %s and leaves the tool result untouched', async (_label, text) => {
-    const { call, warn } = await boot()
-    expect((await call(TOOL, () => text)).isError).toBe(false)
-    await vi.waitFor(() => { expect(warn).toHaveBeenCalledTimes(1) })
-    const [message, fields] = warn.mock.calls[0] as [string, { tool: string; failure: string }]
-    expect(message).toBe('A parsed document was not recorded as evidence.')
-    expect(fields.tool).toBe(TOOL)
-    expect(JSON.stringify(warn.mock.calls)).not.toContain('/workspace')
-    expect(JSON.stringify(warn.mock.calls)).not.toContain('passwd')
+    ['a result without a text block', ''],
+  ])('fails visibly for %s without echoing the parse result', async (_label, text) => {
+    const { call } = await boot()
+    const result = await call(TOOL, () => text)
+    expect(result).toMatchObject({ isError: true, error: { message: expect.stringContaining('DOCUMENT_EVIDENCE_FAILED') as string } })
+    expect(JSON.stringify(result)).not.toContain('passwd')
   })
 
-  it('logs a result without a text block and a ledger refusal that is not an Error', async () => {
-    const { evidence, call, warn } = await boot()
-    await call(TOOL, () => '')
-    await vi.waitFor(() => { expect(warn).toHaveBeenCalledTimes(1) })
-    expect(warn.mock.calls[0]?.[1]).toEqual({ tool: TOOL, failure: 'TypeError' })
-    vi.spyOn(evidence, 'addSource').mockRejectedValueOnce('refused')
-    await call(TOOL, () => parsed())
-    await vi.waitFor(() => { expect(warn).toHaveBeenCalledTimes(2) })
-    expect(warn.mock.calls[1]?.[1]).toEqual({ tool: TOOL, failure: 'failure' })
+  it('awaits evidence recording and turns a ledger refusal into a tool error', async () => {
+    const { evidence, call } = await boot()
+    const { promise, resolve } = Promise.withResolvers<undefined>()
+    const original = evidence.addSource.bind(evidence)
+    const add = vi.spyOn(evidence, 'addSource').mockImplementationOnce(async (record) => {
+      await promise
+      return original(record)
+    }).mockRejectedValueOnce(new Error('private ledger diagnostic'))
+    let settled = false
+    const result = call(TOOL, () => parsed()).finally(() => { settled = true })
+    try {
+      await vi.waitFor(() => { expect(add).toHaveBeenCalledTimes(1) })
+      expect(settled).toBe(false)
+    } finally {
+      resolve()
+      await result
+    }
+    expect((await result).isError).toBe(false)
+    const refused = await call(TOOL, () => parsed())
+    expect(refused).toMatchObject({ isError: true, error: { message: expect.stringContaining('DOCUMENT_EVIDENCE_FAILED') as string } })
+    expect(JSON.stringify(refused)).not.toContain('private ledger diagnostic')
+  })
+
+  it('drains an admitted evidence write when the hook unloads', async () => {
+    const { evidence, call, unloadImages } = await boot()
+    const finish = Promise.withResolvers<undefined>()
+    const writing = Promise.withResolvers<undefined>()
+    const original = evidence.addSource.bind(evidence)
+    vi.spyOn(evidence, 'addSource').mockImplementationOnce(async (record) => {
+      writing.resolve(undefined)
+      await finish.promise
+      return original(record)
+    })
+    const result = call(TOOL, () => parsed())
+    const unloaded = vi.fn()
+    let disposal: Promise<unknown> | undefined
+    try {
+      await writing.promise
+      disposal = unloadImages().then(unloaded)
+      await new Promise<void>(resolve => setImmediate(resolve))
+      expect(unloaded).not.toHaveBeenCalled()
+    } finally {
+      finish.resolve(undefined)
+      await Promise.all([result, disposal])
+    }
+    expect(unloaded).toHaveBeenCalledOnce()
+    expect((await result).isError).toBe(false)
   })
 
   it('listens to the configured server name', async () => {
     const { evidence, call } = await boot({ documentParsing: { serverName: 'papers' } })
     const add = vi.spyOn(evidence, 'addSource')
     await call(TOOL, () => parsed())
-    await call('mcp__papers__parse_document', () => parsed())
-    await vi.waitFor(() => { expect(add).toHaveBeenCalledTimes(1) })
+    await call('mcp__papers__parse_document', () => parsed(), { mcpServer: 'papers' })
+    expect(add).toHaveBeenCalledTimes(1)
   })
 })
 

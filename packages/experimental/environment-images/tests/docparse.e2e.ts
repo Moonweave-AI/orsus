@@ -14,14 +14,21 @@
  */
 import { execFile, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { dirname } from 'node:path/posix'
 import { promisify } from 'node:util'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
-import { ContentHash, type EvidenceService } from '@moonweaveai/dsh-experimental-evidence'
+import { Context } from '@moonweaveai/cordis'
+import { mountMemoryStorageDomain, provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
+import { ContentHash, createEvidencePlugin, sourceIdOf } from '@moonweaveai/dsh-experimental-evidence'
+import { ToolCallId } from '@moonweaveai/dsh-llm'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import ToolRuntime, { defineTool } from '@moonweaveai/dsh-tools'
 import { describe, expect, it } from 'vitest'
 import { IMAGES_DIR } from './support.ts'
 import { bornDigitalPaper, PAPER, scannedPage, SCANNED_TEXT } from './support/pdf-fixtures.ts'
-import { loadCatalog, parseParsedDocument, parseParsedManifest, recordParsedDocument } from '../src/index.ts'
+import { checkPaperMath, checkPaperTables } from './support/paper-acceptance.ts'
+import * as Images from '../src/index.ts'
 
 const run = promisify(execFile)
 const ENGINES = ['grobid', 'docling', 'mineru', 'olmocr'] as const
@@ -44,7 +51,7 @@ function selectedEngines(): Engine[] {
 
 const runtime = findRuntime()
 const registry = process.env.DSH_ENV_IMAGE_REGISTRY
-const catalog = loadCatalog(`${IMAGES_DIR}images.json`)
+const catalog = Images.loadCatalog(`${IMAGES_DIR}images.json`)
 const skipReason = runtime === undefined
   ? 'no container runtime (docker or podman) answered `version`'
   : registry === undefined
@@ -71,11 +78,11 @@ async function getFile(id: string, path: string): Promise<Buffer> {
 }
 
 describe.skipIf(skipReason !== undefined)('document parsing images', () => {
-  const paper = bornDigitalPaper()
   const scan = scannedPage()
-  const paperHash = sha256(paper)
 
   it.each(selectedEngines())('%s parses a born-digital paper and handles a scanned page', async (engine) => {
+    const paper = bornDigitalPaper(engine !== 'grobid')
+    const paperHash = sha256(paper)
     const entry = catalog.images.find(image => image.name === `env-docparse-${engine}`)
     expect(entry, `images.json lists env-docparse-${engine}`).toBeDefined()
     const [labelKey, labelValue] = (process.env.DSH_DOCPARSE_E2E_LABEL ?? 'dsh.test=docparse-e2e').split('=')
@@ -83,6 +90,7 @@ describe.skipIf(skipReason !== undefined)('document parsing images', () => {
     const { stdout } = await run(runtime!, [
       'run', '-d', '--label', `${labelKey}=${labelValue}`, '--network', 'none', '--read-only', '--cap-drop', 'ALL',
       '--security-opt', 'no-new-privileges:true', '--memory', memory,
+      ...(engine === 'olmocr' ? ['--gpus', 'all'] : []),
       '--tmpfs', '/tmp:rw,nosuid,nodev,uid=1000,gid=1000', '--tmpfs', '/home/agent:rw,nosuid,nodev,uid=1000,gid=1000',
       '--tmpfs', '/workspace:rw,nosuid,nodev,uid=1000,gid=1000,size=512m,mode=0755',
       `${registry}/${entry!.ref}`, 'sleep', '3600',
@@ -96,29 +104,53 @@ describe.skipIf(skipReason !== undefined)('document parsing images', () => {
         command: runtime!,
         args: ['exec', '-i', id, 'node', '/opt/cantilune/docparse/docparse-mcp-server.mjs', '--config', '/opt/cantilune/docparse/docparse.json'],
       }))
+      const context = new Context()
       try {
         expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(['parse_document'])
         const timeout = 1_800_000
+        const { media } = await mountMemoryStorageDomain(context)
+        await context.plugin(createEvidencePlugin({}))
+        provideWorkingDirectoryFixture(context)
+        await context.plugin(SystemPrompt)
+        await context.plugin(ToolRuntime)
+        await context.plugin(Images, { catalogPath: `${IMAGES_DIR}images.json` })
+        const tool = 'mcp__docparse__parse_document'
+        context.tools.register({
+          ...defineTool({
+            name: tool,
+            description: 'Bridge the container MCP response into the test tool runtime.',
+            parameters: { path: { type: 'string', required: true } },
+            output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+            async execute(args, exec) {
+              const raw = await client.callTool({ name: 'parse_document', arguments: { path: args.path } }, { timeout, signal: exec.signal })
+              const block = (raw.content as { type: string; text?: string }[]).find(item => item.type === 'text')
+              if (raw.isError || block?.text === undefined) throw new Error(block?.text ?? 'The parser returned no text.')
+              return block.text
+            },
+          }),
+          mcpServer: 'docparse',
+        })
+        const parse = async (path: string) => {
+          const result = await context.tools.execute({
+            signal: new AbortController().signal, callId: ToolCallId(path), name: tool, arguments: { path },
+          })
+          expect(result.isError, JSON.stringify(result.content)).toBe(false)
+          const block = result.content[0]
+          return Images.parseParsedDocument(block?.type === 'text' ? block.text : '')
+        }
+        const assertRecorded = (path: string, hash: string) => {
+          const source = { kind: 'file' as const, locator: path, contentHash: ContentHash(hash) }
+          expect(context.evidence.getSource(sourceIdOf(source))).toMatchObject(source)
+          return sourceIdOf(source)
+        }
 
-        const result = await client.callTool({ name: 'parse_document', arguments: { path: '/workspace/paper.pdf' } }, { timeout })
-        const block = (result.content as { type: string; text?: string }[]).find(item => item.type === 'text')
-        expect(result.isError ?? false, block?.text).toBe(false)
-        const parsed = parseParsedDocument(block!.text!)
+        const parsed = await parse('/workspace/paper.pdf')
         expect(parsed.engine).toBe(engine)
         expect(parsed.input.sha256).toBe(paperHash)
-        expect(parsed.output.dir).toBe(`/workspace/parsed/${paperHash}/${engine}`)
+        expect(dirname(parsed.output.dir)).toBe(`/workspace/parsed/${paperHash}/${engine}`)
+        const recorded = [assertRecorded('/workspace/paper.pdf', paperHash)]
 
-        const added: Parameters<EvidenceService['addSource']>[0][] = []
-        const ledger: Pick<EvidenceService, 'addSource'> = {
-          addSource: (input) => {
-            added.push(input)
-            return Promise.reject(new Error('the fake ledger stores nothing'))
-          },
-        }
-        await expect(recordParsedDocument(ledger, parsed)).rejects.toThrow('stores nothing')
-        expect(added).toEqual([{ kind: 'file', locator: '/workspace/paper.pdf', contentHash: ContentHash(paperHash) }])
-
-        const manifest = parseParsedManifest((await getFile(id, parsed.output.manifest)).toString('utf8'))
+        const manifest = Images.parseParsedManifest((await getFile(id, parsed.output.manifest)).toString('utf8'))
         for (const file of manifest.files) {
           const bytes = await getFile(id, `${parsed.output.dir}/${file.path}`)
           expect(sha256(bytes), file.path).toBe(file.sha256)
@@ -127,11 +159,9 @@ describe.skipIf(skipReason !== undefined)('document parsing images', () => {
 
         const markdown = (await getFile(id, parsed.output.markdown)).toString('utf8')
         expect(markdown).toContain(PAPER.title)
-        expect(squash(markdown)).toContain(squash(PAPER.equation))
-        expect(parsed.output.tables).toBeGreaterThanOrEqual(1)
-        const csv = manifest.files.filter(file => file.role === 'table')
-        const tableText = squash((await getFile(id, `${parsed.output.dir}/${csv[0]!.path}`)).toString('utf8'))
-        for (const row of [PAPER.tableHeader, ...PAPER.tableRows]) expect(tableText).toContain(squash(row.join(',')))
+        if (engine === 'grobid') expect(squash(markdown)).toContain(squash(PAPER.equation))
+        else checkPaperMath(markdown)
+        await checkPaperTables(parsed, manifest, async path => (await getFile(id, `${parsed.output.dir}/${path}`)).toString('utf8'))
         if (engine === 'grobid') {
           expect(parsed.output.references).toBeGreaterThanOrEqual(1)
           const references = JSON.parse((await getFile(id, `${parsed.output.dir}/references.json`)).toString('utf8')) as {
@@ -142,19 +172,28 @@ describe.skipIf(skipReason !== undefined)('document parsing images', () => {
           expect(references.citations[0]?.context).toContain('graph partitioning')
         }
 
-        const scanned = await client.callTool({ name: 'parse_document', arguments: { path: '/workspace/scan.pdf' } }, { timeout })
-        const scannedText = (scanned.content as { type: string; text?: string }[]).find(item => item.type === 'text')?.text ?? ''
         if (engine === 'grobid') {
+          const scanned = await client.callTool({ name: 'parse_document', arguments: { path: '/workspace/scan.pdf' } }, { timeout })
+          const scannedText = (scanned.content as { type: string; text?: string }[]).find(item => item.type === 'text')?.text ?? ''
           expect(scanned.isError).toBe(true)
           expect(scannedText).toMatch(/^NO_TEXT_LAYER:/)
         } else {
-          expect(scanned.isError ?? false, scannedText).toBe(false)
-          const ocr = parseParsedDocument(scannedText)
+          const ocr = await parse('/workspace/scan.pdf')
           expect(ocr.input.sha256).toBe(sha256(scan))
           expect(squash((await getFile(id, ocr.output.markdown)).toString('utf8')).toLowerCase()).toContain(squash(SCANNED_TEXT).toLowerCase())
+          recorded.push(assertRecorded('/workspace/scan.pdf', sha256(scan)))
+        }
+        await context.fiber.dispose()
+        const reopened = new Context()
+        try {
+          await mountMemoryStorageDomain(reopened, { media })
+          await reopened.plugin(createEvidencePlugin({}))
+          for (const source of recorded) expect(reopened.evidence.getSource(source)?.id).toBe(source)
+        } finally {
+          await reopened.fiber.dispose()
         }
       } finally {
-        await client.close()
+        await Promise.all([context.fiber.dispose(), client.close()])
       }
     } finally {
       await run(runtime!, ['rm', '-f', id], { timeout: 60_000 })

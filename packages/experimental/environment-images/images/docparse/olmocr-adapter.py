@@ -29,10 +29,10 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as work:
         run = subprocess.run(
             [sys.executable, "-m", "olmocr.pipeline", work, "--pdfs", args.input, "--model", args.model_dir],
-            capture_output=True, text=True, timeout=args.timeout_s, check=False,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=args.timeout_s, check=False,
         )
         if run.returncode != 0:
-            return fail(output, "ENGINE_FAILED", f"olmOCR exited with {run.returncode}: {run.stderr.strip()[-300:]}")
+            return fail(output, "ENGINE_FAILED", f"olmOCR exited with status {run.returncode}")
         pages = []
         for result in sorted((Path(work) / "results").glob("output_*.jsonl")):
             for line in result.read_text(encoding="utf-8").splitlines():
