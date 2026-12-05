@@ -295,6 +295,7 @@ class Semaphore {
   #waiters = []
   constructor(count) { this.#free = count }
   async acquire(signal) {
+    if (signal.aborted) throw new DocparseError('ENGINE_ABORTED', 'the request was cancelled while waiting')
     if (this.#free > 0) { this.#free -= 1; return }
     await new Promise((grant, deny) => {
       const waiter = () => { signal.removeEventListener('abort', onAbort); grant() }
@@ -470,7 +471,7 @@ export async function serve(config, streams) {
     const signal = AbortSignal.any([own.signal, stopAll.signal])
     running.set(message.id, own)
     const task = respond(config, parser, message, signal)
-      .then(write, (error) => { write({ jsonrpc: '2.0', id: message.id, error: { code: -32603, message: error instanceof Error ? error.message : 'internal error' } }) })
+      .then(write, (error) => { write({ jsonrpc: '2.0', id: message.id, error: { code: -32603, message: `internal error: ${error instanceof Error ? error.name : 'failure'}` } }) })
       .finally(() => { running.delete(message.id); pending.delete(task) })
     pending.add(task)
   }

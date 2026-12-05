@@ -27,7 +27,9 @@ RUN --mount=type=bind,from=grobid,source=/,target=/grobid set -eu; \
       [ -f "$dir/pdfalto" ] || continue; \
       mv "$dir/pdfalto" "$dir/pdfalto.real"; \
       cp /opt/grobid/compat/pdfalto-wrapper.sh "$dir/pdfalto"; \
-    done
+    done; \
+    rm -rf /opt/grobid/grobid-home/tmp; \
+    ln -s /tmp/grobid /opt/grobid/grobid-home/tmp
 
 COPY --from=docparse --chmod=0555 docparse-mcp-server.mjs grobid-adapter.mjs /opt/cantilune/docparse/
 COPY --chmod=0444 docparse.json /opt/cantilune/docparse/docparse.json
