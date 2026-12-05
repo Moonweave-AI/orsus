@@ -22,7 +22,7 @@ export const citationEntrySchema = z.strictObject({
   claimId: z.string().min(1),
   /** Optional specific source id linked to `claimId`. */
   sourceId: z.string().min(1).optional(),
-  /** Optional explicit excerpt override; falls back to the stored excerpt of the linked source. */
+  /** Optional explicit excerpt; must match the stored excerpt of a source linked to `claimId` in `ctx.evidence`. */
   excerpt: z.string().min(1).optional(),
   /** Optional full source text; when present, the excerpt must appear verbatim inside it. */
   sourceText: z.string().min(1).optional(),
@@ -89,6 +89,7 @@ const STOPWORDS: ReadonlySet<string> = new Set([
 const NEGATION_WORDS = [
   'no', 'not', 'never', 'none', 'neither', 'nor', 'cannot', "can't", "won't",
   "don't", "doesn't", "didn't", "isn't", "aren't", "wasn't", "weren't",
+  "hasn't", "haven't", "hadn't", "wouldn't", "couldn't", "shouldn't",
   'without', 'lack', 'lacks', 'lacking', 'failed', 'fails', 'refute', 'refutes', 'refuted',
   'false', 'incorrect', 'unsupported', 'absent', 'disprove', 'disproves', 'disproved',
   'contrary', 'unlike',
@@ -178,8 +179,30 @@ function normalizeNumberToken(raw: string): string {
 
 function extractNumbers(text: string): string[] {
   const cleaned = stripCitationMarkers(text)
-  const matches = cleaned.match(/(?<![a-z0-9_])\d+(?:,\d{3})*(?:\.\d+)?%?(?![a-z0-9_])/gi) ?? []
+  const matches = cleaned.match(/(?<![a-z0-9_.]|\d\.)\d+(?:,\d{3})*(?:\.\d+)?%?(?![a-z0-9_%]|\.\d)/gi) ?? []
   return matches.map(normalizeNumberToken)
+}
+
+function isWordOrDigit(char: string | undefined): boolean {
+  return char !== undefined && /[a-z0-9_]/i.test(char)
+}
+
+function containsBoundedPhrase(haystack: string, needle: string): boolean {
+  const lowerHaystack = haystack.toLowerCase()
+  const lowerNeedle = needle.toLowerCase()
+  if (lowerNeedle.length === 0) return false
+  const startsWord = isWordOrDigit(lowerNeedle[0])
+  const endsWord = isWordOrDigit(lowerNeedle[lowerNeedle.length - 1])
+  let offset = 0
+  while (offset <= lowerHaystack.length - lowerNeedle.length) {
+    const index = lowerHaystack.indexOf(lowerNeedle, offset)
+    if (index === -1) return false
+    const leftOk = !startsWord || !isWordOrDigit(lowerHaystack[index - 1])
+    const rightOk = !endsWord || !isWordOrDigit(lowerHaystack[index + lowerNeedle.length])
+    if (leftOk && rightOk) return true
+    offset = index + 1
+  }
+  return false
 }
 
 function hasAntonymConflict(sentence: string, excerpt: string): readonly [string, string] | undefined {
@@ -221,12 +244,7 @@ export function checkExcerptSupportsSentence(
     }
   }
 
-  // Exact substring match of the sentence inside the excerpt is unconditionally supported.
-  if (cleanExcerpt.toLowerCase().includes(cleanSentence.toLowerCase())) {
-    return { supported: true, score: 1 }
-  }
-
-  // 1. Numeric fidelity: every quantitative figure asserted in the sentence must appear in the excerpt.
+  // 1. Numeric fidelity: every quantitative figure asserted in the sentence must appear with exact boundaries in the excerpt.
   const sentenceNumbers = extractNumbers(cleanSentence)
   if (sentenceNumbers.length > 0) {
     const excerptNumbers = new Set(extractNumbers(cleanExcerpt))
@@ -241,7 +259,7 @@ export function checkExcerptSupportsSentence(
     }
   }
 
-  // 2. Polarity / negation flip detection.
+  // 2. Polarity / negation flip detection (must run before any substring match so stripped negation is rejected).
   const sentenceNegated = NEGATION_PATTERN.test(cleanSentence)
   const excerptNegated = NEGATION_PATTERN.test(cleanExcerpt)
   if (sentenceNegated !== excerptNegated) {
@@ -263,7 +281,12 @@ export function checkExcerptSupportsSentence(
     }
   }
 
-  // 3. Content-word overlap coverage.
+  // 3. Exact bounded substring match after numeric fidelity and polarity checks pass.
+  if (containsBoundedPhrase(cleanExcerpt, cleanSentence)) {
+    return { supported: true, score: 1 }
+  }
+
+  // 4. Content-word overlap coverage.
   const sentenceTokens = [...new Set(tokenizeContent(cleanSentence, options.minKeywordLength))]
   const excerptTokenSet = new Set(tokenizeContent(cleanExcerpt, options.minKeywordLength))
   if (sentenceTokens.length === 0) {
@@ -336,7 +359,9 @@ async function evaluateCitationArtifact(
     }
 
     const links = evidence.linksOf(claimId)
-    let resolvedExcerpt = entry.excerpt
+    const suppliedExcerpt = entry.excerpt === undefined ? undefined : collapseWhitespace(entry.excerpt)
+    let resolvedExcerpt: string | undefined
+
     if (entry.sourceId !== undefined) {
       const sourceId = SourceId(entry.sourceId)
       const linked = links.find(link => link.sourceId === sourceId)
@@ -359,9 +384,36 @@ async function evaluateCitationArtifact(
         })
         continue
       }
-      resolvedExcerpt ??= source.excerpt
-    } else if (resolvedExcerpt === undefined) {
-      // Pick the best linked excerpt that exists in the evidence ledger.
+      const storedExcerpt = source.excerpt === undefined ? '' : collapseWhitespace(source.excerpt)
+      if (storedExcerpt.length === 0) {
+        rejectedCount += 1
+        findings.push({
+          code: 'EXCERPT_MISSING',
+          message: `cited source "${entry.sourceId}" for claim "${entry.claimId}" has no stored source excerpt`,
+          location,
+        })
+        continue
+      }
+      if (suppliedExcerpt !== undefined && suppliedExcerpt !== storedExcerpt) {
+        rejectedCount += 1
+        findings.push({
+          code: 'EXCERPT_MISMATCH',
+          message: `supplied excerpt does not match the stored excerpt of linked source "${entry.sourceId}"`,
+          location,
+        })
+        continue
+      }
+      resolvedExcerpt = source.excerpt
+    } else {
+      if (links.length === 0) {
+        rejectedCount += 1
+        findings.push({
+          code: 'SOURCE_NOT_LINKED',
+          message: `claim "${entry.claimId}" has no linked sources in the evidence ledger`,
+          location,
+        })
+        continue
+      }
       const candidateExcerpts: string[] = []
       for (const link of links) {
         const source = evidence.getSource(link.sourceId)
@@ -369,16 +421,39 @@ async function evaluateCitationArtifact(
           candidateExcerpts.push(source.excerpt)
         }
       }
-      if (candidateExcerpts.length > 0) {
+      if (candidateExcerpts.length === 0) {
+        rejectedCount += 1
+        findings.push({
+          code: 'EXCERPT_MISSING',
+          message: `citation for claim "${entry.claimId}" has no stored source excerpt`,
+          location,
+        })
+        continue
+      }
+      if (suppliedExcerpt !== undefined) {
+        const matched = candidateExcerpts.find(stored => collapseWhitespace(stored) === suppliedExcerpt)
+        if (matched === undefined) {
+          rejectedCount += 1
+          findings.push({
+            code: 'EXCERPT_MISMATCH',
+            message: `supplied excerpt does not match any stored source linked to claim "${entry.claimId}"`,
+            location,
+          })
+          continue
+        }
+        resolvedExcerpt = matched
+      } else {
         // Choose the linked excerpt with highest deterministic support for this sentence.
         let bestExcerpt = candidateExcerpts[0]
-        let bestScore = -1
+        let bestSupportedScore = -1
+        let bestFallbackScore = -1
         for (const candidate of candidateExcerpts) {
           const check = checkExcerptSupportsSentence(entry.sentence, candidate, supportOptions)
-          if (check.supported && check.score > bestScore) {
-            bestScore = check.score
+          if (check.supported && check.score > bestSupportedScore) {
+            bestSupportedScore = check.score
             bestExcerpt = candidate
-          } else if (bestScore < 0 && check.score > bestScore) {
+          } else if (bestSupportedScore < 0 && check.score > bestFallbackScore) {
+            bestFallbackScore = check.score
             bestExcerpt = candidate
           }
         }

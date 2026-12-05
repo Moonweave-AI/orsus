@@ -4,11 +4,15 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   CITATION_VERIFIER_KIND,
   DEEP_RESEARCH_WORKFLOW_META,
+  SubQuestionId,
   deriveOriginKey,
   evaluateCitedReport,
   normalizeLocator,
+  readCandidateSource,
+  type CutoffViolation,
   type DeepResearchReport,
 } from '../src/index.ts'
+import { systemClock } from '@moonweaveai/dsh-util-time'
 import {
   FakeBrowser,
   FakeDocumentParser,
@@ -42,33 +46,47 @@ describe('locator normalization & source independence', () => {
     const c = deriveOriginKey('url', 'https://nrel.gov/pv-chart')
     expect(a).toBe(b)
     expect(a).not.toBe(c)
+
+    const archivedA = deriveOriginKey('url', 'https://web.archive.org/web/20241001120000/https://solar-lab.org/post-1')
+    const archivedB = deriveOriginKey('url', 'https://archive.is/2024.10.02-120000/https://nrel.gov/pv-chart')
+    expect(archivedA).toBe(a)
+    expect(archivedB).toBe(c)
+    expect(archivedA).not.toBe(archivedB)
   })
 })
 
 describe('deep-research end-to-end pipeline', () => {
   it('plans sub-questions, runs BFS over web_search and scholar, reads across web_fetch/browser/S2-10 parser, verifies independent sources, marks contradictions, and passes the cited-report rubric', async () => {
+    const archivedSolar = 'https://web.archive.org/web/20241001120000/https://solar-institute.org/tandem-record'
+    const archivedSpa = 'https://web.archive.org/web/20241005120000/https://spa-energy.example.net/tandem-metrics'
+    const archivedMaterials = 'https://web.archive.org/web/20241010120000/https://materials-journal.example.edu/degradation-study'
+
     const webSearch = new FakeWebSearch((query) => {
       if (query.toLowerCase().includes('tandem')) {
         return [
           {
-            url: 'https://solar-institute.org/tandem-record?utm_source=newsletter',
+            url: `${archivedSolar}?utm_source=newsletter`,
             title: 'Solar Institute Report',
+            publishedAt: '2024-10-01',
             snippet: 'Perovskite-silicon tandem cells reached 33.9% power conversion efficiency in certified 2024 tests.',
           },
           // Duplicate URL with different tracking parameter should deduplicate.
           {
-            url: 'https://solar-institute.org/tandem-record?ref=feed#top',
+            url: `${archivedSolar}?ref=feed#top`,
             title: 'Solar Institute Report Duplicate',
+            publishedAt: '2024-10-01',
             snippet: 'Duplicate hit.',
           },
           {
-            url: 'https://spa-energy.example.net/tandem-metrics',
+            url: archivedSpa,
             title: 'SPA Energy Dashboard',
+            publishedAt: '2024-10-05',
             snippet: 'Rendered via browser.',
           },
           {
-            url: 'https://materials-journal.example.edu/degradation-study',
+            url: archivedMaterials,
             title: 'Materials Degradation Study',
+            publishedAt: '2024-10-10',
             snippet: 'Tandem cell stability testing over 1000 hours.',
           },
         ]
@@ -104,20 +122,20 @@ describe('deep-research end-to-end pipeline', () => {
     })
 
     const webFetch = new FakeWebFetch({
-      'https://solar-institute.org/tandem-record': {
-        url: 'https://solar-institute.org/tandem-record',
+      [archivedSolar]: {
+        url: archivedSolar,
         statusCode: 200,
         title: 'Solar Institute Report',
         text: 'Perovskite-silicon tandem cells reached 33.9% power conversion efficiency in certified 2024 tests. Encapsulated perovskite-silicon tandem modules retained 95% efficiency after 1000 hours of damp heat testing.',
       },
       // Returns empty body -> triggers automatic browser fallback.
-      'https://spa-energy.example.net/tandem-metrics': {
-        url: 'https://spa-energy.example.net/tandem-metrics',
+      [archivedSpa]: {
+        url: archivedSpa,
         statusCode: 200,
         text: '',
       },
-      'https://materials-journal.example.edu/degradation-study': {
-        url: 'https://materials-journal.example.edu/degradation-study',
+      [archivedMaterials]: {
+        url: archivedMaterials,
         statusCode: 200,
         title: 'Materials Degradation Study',
         text: 'Encapsulated perovskite-silicon tandem modules retained 78% efficiency after 1000 hours of damp heat testing.',
@@ -125,8 +143,8 @@ describe('deep-research end-to-end pipeline', () => {
     })
 
     const browser = new FakeBrowser({
-      'https://spa-energy.example.net/tandem-metrics': {
-        url: 'https://spa-energy.example.net/tandem-metrics',
+      [archivedSpa]: {
+        url: archivedSpa,
         title: 'SPA Energy Dashboard',
         text: 'Perovskite-silicon tandem cells reached 33.9% power conversion efficiency in certified 2024 tests.',
       },
@@ -194,7 +212,7 @@ describe('deep-research end-to-end pipeline', () => {
     expect(readersUsed.has('browser')).toBe(true)
     expect(readersUsed.has('document-parser')).toBe(true)
     expect(readersUsed.has('abstract')).toBe(true)
-    expect(browser.urls).toContain('https://spa-energy.example.net/tandem-metrics')
+    expect(browser.urls).toContain(archivedSpa)
     expect(documentParser.locators).toContain('2406.01234')
 
     // Multi-source supported claim verified across >= 2 independent origins.
@@ -396,6 +414,7 @@ describe('deep-research end-to-end pipeline', () => {
     // Input validation
     expect(await rejectedDeepResearchCode(booted.deepResearch.run(researchRequest({ query: '   ' })))).toBe('DEEP_RESEARCH_INPUT_INVALID')
     expect(await rejectedDeepResearchCode(booted.deepResearch.run(researchRequest({ asOf: '2024/01/01' })))).toBe('DEEP_RESEARCH_INPUT_INVALID')
+    expect(await rejectedDeepResearchCode(booted.deepResearch.run(researchRequest({ asOf: '2024-02-30' })))).toBe('DEEP_RESEARCH_INPUT_INVALID')
     expect(await rejectedDeepResearchCode(booted.deepResearch.run(researchRequest({ seq: -1 })))).toBe('DEEP_RESEARCH_INPUT_INVALID')
 
     // Budget ceiling enforcement
@@ -435,5 +454,241 @@ describe('deep-research end-to-end pipeline', () => {
       asOf: '2025-01-01',
       limits: { maxSubQuestions: 3 },
     })
+  })
+})
+
+describe('point-in-time asOf cutoff enforcement', () => {
+  it('filters undated, post-cutoff, and live unarchived webSearch, seedSources, and scholar candidates while permitting pre-cutoff archive snapshots and dated files', async () => {
+    const waybackPre = 'https://web.archive.org/web/20240615120000/https://battery-lab.example.org/solid-state'
+    const archiveIsPre = 'https://archive.is/2024.08.20-090000/https://grid-review.example.edu/solid-state'
+    const waybackPost = 'https://web.archive.org/web/20250215120000/https://future-lab.example.org/leak'
+    const archiveIsPost = 'https://archive.is/2025.03.01-090000/https://future-blog.example.net/leak'
+    const liveWithPreDate = 'https://live-site.example.org/edited-later'
+    const undatedLive = 'https://undated-site.example.org/unknown'
+    const postDatedLive = 'https://post-site.example.org/2025-report'
+
+    const webSearch = new FakeWebSearch(() => [
+      {
+        url: undatedLive,
+        title: 'Undated Web Page',
+        snippet: 'Undated claim that must never enter cutoff-bound results.',
+      },
+      {
+        url: postDatedLive,
+        title: 'Post-Cutoff Web Page',
+        publishedAt: '2025-02-01',
+        snippet: 'Post-cutoff 2025 leak that must never enter.',
+      },
+      {
+        url: liveWithPreDate,
+        title: 'Live Page Claiming 2024 Date',
+        publishedAt: '2024-05-01',
+        snippet: 'Live unarchived page that may have been edited after cutoff.',
+      },
+      {
+        url: waybackPost,
+        title: 'Post-Cutoff Wayback Snapshot',
+        snippet: 'Archived after cutoff.',
+      },
+      {
+        url: archiveIsPost,
+        title: 'Post-Cutoff Archive.is Snapshot',
+        snippet: 'Archived after cutoff.',
+      },
+      {
+        url: waybackPre,
+        title: 'Pre-Cutoff Wayback Snapshot',
+        snippet: 'Solid-state lithium metal cells achieved 450 Wh/kg in 2024 pilot builds.',
+      },
+      {
+        url: archiveIsPre,
+        title: 'Pre-Cutoff Archive.is Snapshot',
+        publishedAt: '2024-08-20',
+        snippet: 'Solid-state lithium metal cells achieved 450 Wh/kg in 2024 pilot builds.',
+      },
+    ])
+
+    const scholar = new FakeScholar(() => [
+      {
+        source: 'arxiv',
+        id: '2503.00001',
+        arxivId: '2503.00001',
+        title: 'Post-Cutoff Leaked Paper',
+        authors: ['F. Leak'],
+        publishedAt: '2025-03-01',
+        abstract: 'Solid-state lithium metal cells reached 999 Wh/kg in 2025.',
+      },
+      {
+        source: 'arxiv',
+        id: '2401.99999',
+        arxivId: '2401.99999',
+        title: 'Undated Scholar Record',
+        authors: ['U. Known'],
+        abstract: 'Undated scholarly abstract should be dropped.',
+      },
+    ])
+
+    const webFetch = new FakeWebFetch({
+      [waybackPre]: {
+        url: waybackPre,
+        statusCode: 200,
+        title: 'Pre-Cutoff Wayback Snapshot',
+        text: 'Solid-state lithium metal cells achieved 450 Wh/kg in 2024 pilot builds.',
+      },
+      [archiveIsPre]: {
+        url: archiveIsPre,
+        statusCode: 200,
+        title: 'Pre-Cutoff Archive.is Snapshot',
+        text: 'Solid-state lithium metal cells achieved 450 Wh/kg in 2024 pilot builds.',
+      },
+      [liveWithPreDate]: {
+        url: liveWithPreDate,
+        statusCode: 200,
+        text: 'Live edited post-cutoff leak 999 Wh/kg.',
+      },
+      [undatedLive]: {
+        url: undatedLive,
+        statusCode: 200,
+        text: 'Undated post-cutoff leak 888 Wh/kg.',
+      },
+      [postDatedLive]: {
+        url: postDatedLive,
+        statusCode: 200,
+        text: 'Post-cutoff 2025 leak 777 Wh/kg.',
+      },
+      [waybackPost]: {
+        url: waybackPost,
+        statusCode: 200,
+        text: 'Post-cutoff archive leak 666 Wh/kg.',
+      },
+      [archiveIsPost]: {
+        url: archiveIsPost,
+        statusCode: 200,
+        text: 'Post-cutoff archive.is leak 555 Wh/kg.',
+      },
+    })
+
+    const browser = new FakeBrowser({
+      [liveWithPreDate]: {
+        url: liveWithPreDate,
+        text: 'Browser live leak 999 Wh/kg.',
+      },
+    })
+
+    const documentParser = new FakeDocumentParser({
+      '/workspace/pre-cutoff.pdf': {
+        title: 'Pre-Cutoff Local Report',
+        text: 'Solid-state lithium metal cells achieved 450 Wh/kg in 2024 pilot builds.',
+      },
+      '/workspace/post-cutoff.pdf': {
+        title: 'Post-Cutoff Local Report',
+        text: 'Solid-state lithium metal cells reached 999 Wh/kg in 2025.',
+      },
+      '/workspace/undated.pdf': {
+        title: 'Undated Local Report',
+        text: 'Solid-state lithium metal cells reached 888 Wh/kg.',
+      },
+    })
+
+    booted = await bootDeepResearch({
+      config: { maxDepth: 1, maxBreadth: 10, minIndependentSources: 2, scholarSources: ['arxiv'] },
+      ports: { webSearch, scholar, webFetch, browser, documentParser },
+    })
+
+    const report = await booted.deepResearch.run(researchRequest({
+      query: 'What energy density did solid-state lithium metal cells achieve?',
+      asOf: '2024-12-31',
+      seedSources: [
+        { kind: 'file', locator: '/workspace/pre-cutoff.pdf', publishedAt: '2024-09-01' },
+        { kind: 'file', locator: '/workspace/post-cutoff.pdf', publishedAt: '2025-01-15' },
+        { kind: 'file', locator: '/workspace/undated.pdf' },
+        { kind: 'url', locator: liveWithPreDate, publishedAt: '2024-05-01' },
+      ],
+    }))
+
+    // Live, undated, and post-cutoff URLs must never be fetched via webFetch or browser.
+    expect(webFetch.urls).toEqual([waybackPre, archiveIsPre])
+    expect(browser.urls).toEqual([])
+    expect(documentParser.locators).toEqual(['/workspace/pre-cutoff.pdf'])
+
+    // Only pre-cutoff verified sources enter the report.
+    const locators = report.sources.map(source => source.locator)
+    expect(locators).toEqual(expect.arrayContaining(['/workspace/pre-cutoff.pdf', waybackPre, archiveIsPre]))
+    expect(locators).toHaveLength(3)
+
+    // No post-cutoff or undated claims leaked into report or evidence ledger.
+    expect(report.markdown).not.toContain('999 Wh/kg')
+    expect(report.markdown).not.toContain('888 Wh/kg')
+    expect(report.markdown).not.toContain('777 Wh/kg')
+    expect(report.markdown).toContain('CUTOFF_VIOLATION')
+    expect(report.claims.some(claim => claim.text.includes('450 Wh/kg') && claim.status === 'supported')).toBe(true)
+  })
+
+  it('readCandidateSource refuses live non-archive URLs, post-cutoff archives, and archive-to-live redirects under asOf', async () => {
+    const violations: CutoffViolation[] = []
+    const webFetch = new FakeWebFetch({
+      'https://live.example.org/page': {
+        url: 'https://live.example.org/page',
+        statusCode: 200,
+        text: 'Live page text.',
+      },
+      'https://web.archive.org/web/20240601120000/https://redirect.example.org/page': {
+        url: 'https://redirect.example.org/live-after-redirect',
+        statusCode: 200,
+        text: 'Redirected to live page.',
+      },
+    })
+    const browser = new FakeBrowser({
+      'https://live.example.org/page': {
+        url: 'https://live.example.org/page',
+        text: 'Browser live page text.',
+      },
+    })
+
+    const liveResult = await readCandidateSource(
+      {
+        kind: 'url',
+        locator: 'https://live.example.org/page',
+        publishedAt: '2024-06-01',
+        snippet: 'Should not leak via snippet fallback either.',
+        subQuestionId: SubQuestionId('sq-1'),
+        depth: 0,
+        discoveredVia: 'web-search',
+      },
+      { webFetch, browser },
+      {
+        maxDocumentChars: 1000,
+        clock: systemClock,
+        signal: new AbortController().signal,
+        asOf: '2024-12-31',
+        onCutoffViolation: (violation) => { violations.push(violation) },
+      },
+    )
+    expect(liveResult).toBeUndefined()
+    expect(webFetch.urls).toEqual([])
+    expect(browser.urls).toEqual([])
+    expect(violations.some(v => v.code === 'CUTOFF_VIOLATION')).toBe(true)
+
+    // Archive snapshot that redirects to a live non-archive URL must also be rejected.
+    const redirectViolations: CutoffViolation[] = []
+    const redirected = await readCandidateSource(
+      {
+        kind: 'url',
+        locator: 'https://web.archive.org/web/20240601120000/https://redirect.example.org/page',
+        subQuestionId: SubQuestionId('sq-1'),
+        depth: 0,
+        discoveredVia: 'web-search',
+      },
+      { webFetch, browser },
+      {
+        maxDocumentChars: 1000,
+        clock: systemClock,
+        signal: new AbortController().signal,
+        asOf: '2024-12-31',
+        onCutoffViolation: (violation) => { redirectViolations.push(violation) },
+      },
+    )
+    expect(redirected).toBeUndefined()
+    expect(redirectViolations.some(v => v.code === 'CUTOFF_VIOLATION')).toBe(true)
   })
 })

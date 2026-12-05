@@ -25,6 +25,7 @@ import {
   type CitationArtifact,
   type CitationEntry,
 } from './citation-verifier.ts'
+import { evaluateCandidateCutoff, isValidCalendarDay, type CutoffViolation } from './cutoff.ts'
 import { DeepResearchError } from './errors.ts'
 import {
   areEquivalentClaims,
@@ -85,8 +86,6 @@ export interface DeepResearchServiceOptions {
   readonly newRunId?: (() => ResearchRunId) | undefined
 }
 
-const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
-
 interface ClaimBucket {
   claimId: ClaimId
   text: string
@@ -131,8 +130,8 @@ export function resolveRunSpec(request: DeepResearchRequest, settings: DeepResea
   if (request.cwd.trim().length === 0) {
     throw new DeepResearchError('deep-research: request.cwd must be non-empty', 'DEEP_RESEARCH_INPUT_INVALID')
   }
-  if (request.asOf !== undefined && !ISO_DATE_PATTERN.test(request.asOf)) {
-    throw new DeepResearchError('deep-research: request.asOf must use YYYY-MM-DD format', 'DEEP_RESEARCH_INPUT_INVALID')
+  if (request.asOf !== undefined && !isValidCalendarDay(request.asOf)) {
+    throw new DeepResearchError('deep-research: request.asOf must use a valid YYYY-MM-DD calendar date', 'DEEP_RESEARCH_INPUT_INVALID')
   }
 
   const checkCeiling = (name: string, override: number | undefined, ceiling: number): number => {
@@ -224,6 +223,7 @@ function ensureSentencePunctuation(text: string): string {
 function renderMarkdownReport(
   query: string,
   asOf: string | undefined,
+  cutoffSkips: readonly CutoffViolation[],
   subQuestions: readonly SubQuestion[],
   sections: readonly ReportSection[],
   contradictions: readonly ContradictionRecord[],
@@ -232,7 +232,10 @@ function renderMarkdownReport(
 ): string {
   const lines: string[] = [`# Deep Research Report: ${query}`, '']
   if (asOf !== undefined) {
-    lines.push(`> Point-in-time cutoff: ${asOf}`, '')
+    const skipNote = cutoffSkips.length > 0
+      ? ` (${cutoffSkips.length} source${cutoffSkips.length === 1 ? '' : 's'} skipped: CUTOFF_VIOLATION)`
+      : ''
+    lines.push(`> Point-in-time cutoff: ${asOf}${skipNote}`, '')
   }
 
   lines.push('## Sub-Questions', '')
@@ -491,15 +494,27 @@ export class DeepResearchServiceImpl implements DeepResearchService {
 
       // Phase 2: Breadth-first search across web_search and ctx.scholar.
       const candidateByKey = new Map<string, CandidateSource>()
+      const cutoffSkips: CutoffViolation[] = []
       let candidatesFound = 0
       let depthReached = 0
 
       const addCandidate = (candidate: CandidateSource): boolean => {
         candidatesFound += 1
         const normalized = normalizeLocator(candidate.kind, candidate.locator)
-        const key = `${candidate.kind}:${normalized}`
+        let normalizedCandidate: CandidateSource = { ...candidate, locator: normalized }
+        if (request.asOf !== undefined) {
+          const cutoffVerdict = evaluateCandidateCutoff(normalizedCandidate, request.asOf)
+          if (!cutoffVerdict.ok) {
+            cutoffSkips.push(cutoffVerdict.violation)
+            return false
+          }
+          if (normalizedCandidate.publishedAt === undefined) {
+            normalizedCandidate = { ...normalizedCandidate, publishedAt: cutoffVerdict.effectiveDate }
+          }
+        }
+        const key = `${normalizedCandidate.kind}:${normalized}`
         if (candidateByKey.has(key)) return false
-        candidateByKey.set(key, { ...candidate, locator: normalized })
+        candidateByKey.set(key, normalizedCandidate)
         return true
       }
 
@@ -593,6 +608,12 @@ export class DeepResearchServiceImpl implements DeepResearchService {
           maxDocumentChars: spec.maxDocumentChars,
           clock: this.clock,
           signal: combinedSignal,
+          ...request.asOf === undefined ? {} : {
+            asOf: request.asOf,
+            onCutoffViolation: (violation) => {
+              cutoffSkips.push(violation)
+            },
+          },
         })
         throwIfCancelled()
         if (document === undefined) {
@@ -868,6 +889,7 @@ export class DeepResearchServiceImpl implements DeepResearchService {
       const markdown = renderMarkdownReport(
         request.query.trim(),
         request.asOf,
+        cutoffSkips,
         plannedSubQuestions,
         sections,
         contradictions,

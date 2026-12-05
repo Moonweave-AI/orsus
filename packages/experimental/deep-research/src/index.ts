@@ -62,6 +62,16 @@ export {
   buildWorkflowStartRequest,
   createWorkflowTemplate,
 } from './workflow-template.ts'
+export {
+  evaluateCandidateCutoff,
+  evaluateUrlFetchCutoff,
+  extractArchiveDate,
+  isValidCalendarDay,
+  resolveConservativeDay,
+  unwrapArchiveUrl,
+  type CutoffCheckResult,
+  type CutoffViolation,
+} from './cutoff.ts'
 export { lookupPorts, readCandidateSource } from './ports.ts'
 export type * from './ports.ts'
 export { DeepResearchServiceImpl, resolveRunSpec, type DeepResearchServiceOptions } from './service.ts'
