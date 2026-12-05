@@ -1,0 +1,12 @@
+version: 1
+scenario: render-look-visual-check
+profile: headless
+composition: render-look-visual-check
+recording: authored
+header:
+  class: render-look-visual-check
+  pin: true
+replay:
+  override: true
+workspace:
+  final: true

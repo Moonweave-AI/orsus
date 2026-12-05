@@ -102,6 +102,24 @@ export interface RenderDefaults {
 /** Where the renderer's execution world comes from. */
 export type RenderWorldMode = 'binding' | 'realm'
 
+/** Fully resolved settings of the `look` tool. */
+export interface LookSettings {
+  /** Largest edge in pixels of a returned image; also the edge used when a request gives no `size`. */
+  readonly maxEdge: number
+  /** Largest encoded size in bytes of a returned image. */
+  readonly maxBytes: number
+  /** Largest file in bytes read from the workspace for a path or render-result target. */
+  readonly maxSourceBytes: number
+  /** Rounds of render, look, and fix the `check-your-visual-work` skill allows before it stops. */
+  readonly maxRounds: number
+  /** Wall-clock limit for one `look` call in milliseconds. */
+  readonly timeoutMs: number
+  /** Milliseconds a URL page keeps rendering after its load event before the screenshot. */
+  readonly settleMs: number
+  /** Browser viewport in pixels for URL targets. */
+  readonly viewport: { readonly width: number; readonly height: number }
+}
+
 /** Fully resolved plugin settings produced once at load. */
 export interface RenderSettings {
   /** `binding`: only worlds registered through `registerWorld()`; `realm`: the seams of the plugin's own realm. */
@@ -116,6 +134,8 @@ export interface RenderSettings {
   readonly limits: RenderLimits
   /** Option defaults. */
   readonly defaults: RenderDefaults
+  /** Settings of `look`. */
+  readonly look: LookSettings
   /** Renderer settings by kind. */
   readonly renderers: Readonly<Record<RenderKind, RendererSpec>>
 }
@@ -183,4 +203,48 @@ export interface RenderResult {
   readonly outputs: readonly RenderedOutput[]
   /** Sanitization applied to the source or outputs, present when SVG or HTML was sanitized. */
   readonly sanitization?: SanitizationReport | undefined
+}
+
+/** What a `look` target names. */
+export type LookTargetKind = 'file' | 'url' | 'render' | 'pdf-page' | 'window'
+
+/** Pixel region of the full-size image to keep. */
+export interface LookCrop {
+  /** Left edge in pixels. */
+  readonly x: number
+  /** Top edge in pixels. */
+  readonly y: number
+  /** Width in pixels. */
+  readonly width: number
+  /** Height in pixels. */
+  readonly height: number
+}
+
+/** Request passed to `ctx.render.look()`. */
+export interface LookRequest {
+  /**
+   * What to look at: a workspace file path (image, SVG, HTML, or PDF), `path.pdf#page=N`, an `http` or `https` URL,
+   * `render:<name>` for a `render` result file stem (with an optional `#page=N`), or `window:<appHandle>#<windowId>`.
+   */
+  readonly target: string
+  /** Largest edge in pixels of the returned image; defaults to `look.maxEdge`. */
+  readonly size?: number | undefined
+  /** Region of the full-size image to keep before scaling. */
+  readonly crop?: LookCrop | undefined
+}
+
+/** Result of one successful `look`. */
+export interface LookResult {
+  /** What the target named. */
+  readonly kind: LookTargetKind
+  /** The target as the caller wrote it, without a URL's query or fragment. */
+  readonly target: string
+  /** Width in pixels of the full-size image before cropping and scaling. */
+  readonly fullWidth: number
+  /** Height in pixels of the full-size image before cropping and scaling. */
+  readonly fullHeight: number
+  /** Whether a crop region was applied. */
+  readonly cropped: boolean
+  /** The image the model sees. */
+  readonly image: ImageAttachmentRef
 }

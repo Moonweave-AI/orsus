@@ -866,13 +866,18 @@ const TOOL_PACKAGES: ToolPackage[] = [
     pkg: '@moonweaveai/dsh-experimental-render',
     dir: 'render',
     source: 'packages/experimental/render/src/tool.ts',
-    requires: ['ctx.tools', 'ctx.attachments', 'an environment world (`world: realm`, or a provider registered with ctx.render.registerWorld)'],
-    writes: ['tool/call', 'workspace files under the render output directory', 'tool/result'],
+    requires: [
+      'ctx.tools',
+      'ctx.attachments',
+      'an environment world (`world: realm`, or a provider registered with ctx.render.registerWorld)',
+      'for `look` URL targets, ctx.browserEnvironment; for `look` window targets, a computer-use provider with the `cua` tool',
+    ],
+    writes: ['tool/call', 'workspace files under the render output directory', 'attachments for each rendered or viewed image', 'tool/result'],
     async mount(ctx) {
       await ctx.plugin(CatalogAttachmentStore)
       await ctx.plugin(Render)
     },
-    note: 'Explicit experimental composition. Renders run in the Session’s environment only; without a bound environment the call fails with RENDER_ENVIRONMENT_UNAVAILABLE.',
+    note: 'Explicit experimental composition. Renders and file, PDF and render-result looks run in the Session’s environment only; without a bound environment the call fails with RENDER_ENVIRONMENT_UNAVAILABLE. A `look` URL or window target whose service is not mounted fails with LOOK_SERVICE_UNAVAILABLE.',
   },
   {
     pkg: '@moonweaveai/dsh-tool-workflow',

@@ -6,10 +6,11 @@
 import z from '@moonweaveai/schemastery'
 import {
   DEFAULT_DIAGNOSTIC_BYTES, DEFAULT_GRACE_MS, DEFAULT_LIMITS, DEFAULT_OPTION_VALUES, DEFAULT_OUTPUT_DIR, DEFAULT_RENDERERS,
-  PLACEHOLDERS, RENDER_KINDS, RESERVED_ENV_PREFIX, SCRIPT_KINDS,
+  DEFAULT_LOOK, PLACEHOLDERS, RENDER_KINDS, RESERVED_ENV_PREFIX, SCRIPT_KINDS,
 } from './defaults.ts'
 import type {
-  RenderCommandTemplate, RenderDefaults, RenderFormat, RenderKind, RenderLimits, RenderSettings, RenderWorldMode, RendererSpec,
+  LookSettings, RenderCommandTemplate, RenderDefaults, RenderFormat, RenderKind, RenderLimits, RenderSettings, RenderWorldMode,
+  RendererSpec,
 } from './types.ts'
 
 /** Largest timer delay the runtime accepts, in milliseconds. */
@@ -67,6 +68,32 @@ export interface DefaultsConfig {
   background?: string | undefined
 }
 
+/** Browser viewport overrides in `cordis.yml`. */
+export interface ViewportConfig {
+  /** Viewport width in pixels for URL targets. */
+  width?: number | undefined
+  /** Viewport height in pixels for URL targets. */
+  height?: number | undefined
+}
+
+/** `look` overrides in `cordis.yml`. */
+export interface LookConfig {
+  /** Largest edge in pixels of a returned image; `size` cannot exceed it. */
+  maxEdge?: number | undefined
+  /** Largest encoded size in bytes of a returned image. */
+  maxBytes?: number | undefined
+  /** Largest file in bytes read from the workspace. */
+  maxSourceBytes?: number | undefined
+  /** Rounds the `check-your-visual-work` skill allows before it stops. */
+  maxRounds?: number | undefined
+  /** Wall-clock limit for one call in milliseconds. */
+  timeoutMs?: number | undefined
+  /** Milliseconds a URL page keeps rendering after its load event before the screenshot. */
+  settleMs?: number | undefined
+  /** Browser viewport for URL targets. */
+  viewport?: ViewportConfig | undefined
+}
+
 /** Deployment configuration of `@moonweaveai/dsh-experimental-render`. */
 export interface Config {
   /**
@@ -84,6 +111,8 @@ export interface Config {
   limits?: LimitsConfig | undefined
   /** Option defaults. */
   defaults?: DefaultsConfig | undefined
+  /** Settings of the `look` tool. */
+  look?: LookConfig | undefined
   /** Renderer overrides keyed by kind. */
   renderers?: Record<string, RendererConfig> | undefined
 }
@@ -121,6 +150,18 @@ export const Config: z<ConfigInput, Config> = z.object({
     scale: z.union([z.number(), z.const(undefined)]),
     dpi: z.union([z.number(), z.const(undefined)]),
     background: z.union([z.string(), z.const(undefined)]),
+  }), z.const(undefined)]),
+  look: z.union([z.object({
+    maxEdge: z.union([z.number(), z.const(undefined)]),
+    maxBytes: z.union([z.number(), z.const(undefined)]),
+    maxSourceBytes: z.union([z.number(), z.const(undefined)]),
+    maxRounds: z.union([z.number(), z.const(undefined)]),
+    timeoutMs: z.union([z.number(), z.const(undefined)]),
+    settleMs: z.union([z.number(), z.const(undefined)]),
+    viewport: z.union([z.object({
+      width: z.union([z.number(), z.const(undefined)]),
+      height: z.union([z.number(), z.const(undefined)]),
+    }), z.const(undefined)]),
   }), z.const(undefined)]),
   renderers: z.union([z.dict(rendererConfig), z.const(undefined)]),
 })
@@ -211,6 +252,23 @@ function resolveRenderer(kind: RenderKind, override: RendererConfig | undefined)
   }
 }
 
+function resolveLook(config: LookConfig | undefined): LookSettings {
+  if (config !== undefined) checkKeys('look.', config, ['maxEdge', 'maxBytes', 'maxSourceBytes', 'maxRounds', 'timeoutMs', 'settleMs', 'viewport'])
+  if (config?.viewport !== undefined) checkKeys('look.viewport.', config.viewport, ['width', 'height'])
+  return {
+    maxEdge: positiveInt('look.maxEdge', config?.maxEdge ?? DEFAULT_LOOK.maxEdge, 16384),
+    maxBytes: positiveInt('look.maxBytes', config?.maxBytes ?? DEFAULT_LOOK.maxBytes, Number.MAX_SAFE_INTEGER),
+    maxSourceBytes: positiveInt('look.maxSourceBytes', config?.maxSourceBytes ?? DEFAULT_LOOK.maxSourceBytes, Number.MAX_SAFE_INTEGER),
+    maxRounds: positiveInt('look.maxRounds', config?.maxRounds ?? DEFAULT_LOOK.maxRounds, 20),
+    timeoutMs: positiveInt('look.timeoutMs', config?.timeoutMs ?? DEFAULT_LOOK.timeoutMs, MAX_DELAY_MS),
+    settleMs: positiveInt('look.settleMs', config?.settleMs ?? DEFAULT_LOOK.settleMs, 60_000),
+    viewport: {
+      width: positiveInt('look.viewport.width', config?.viewport?.width ?? DEFAULT_LOOK.viewport.width, 16384),
+      height: positiveInt('look.viewport.height', config?.viewport?.height ?? DEFAULT_LOOK.viewport.height, 16384),
+    },
+  }
+}
+
 /**
  * Validate the loaded configuration and fill every omitted value with its built-in default.
  * This is the only place defaults apply; request-level defaults follow in `resolveRequest()`.
@@ -219,7 +277,7 @@ function resolveRenderer(kind: RenderKind, override: RendererConfig | undefined)
  * @throws Error naming the offending key when a value is invalid, unknown, or names a credential.
  */
 export function resolveSettings(config: Config): RenderSettings {
-  checkKeys('', config, ['world', 'outputDir', 'graceMs', 'diagnosticBytes', 'limits', 'defaults', 'renderers'])
+  checkKeys('', config, ['world', 'outputDir', 'graceMs', 'diagnosticBytes', 'limits', 'defaults', 'look', 'renderers'])
   if (config.limits !== undefined) checkKeys('limits.', config.limits, ['maxDimension', 'maxDpi', 'maxScale', 'maxPages'])
   if (config.defaults !== undefined) checkKeys('defaults.', config.defaults, ['format', 'width', 'height', 'scale', 'dpi', 'background'])
   const overrides = config.renderers ?? {}
@@ -252,6 +310,7 @@ export function resolveSettings(config: Config): RenderSettings {
     diagnosticBytes: positiveInt('diagnosticBytes', config.diagnosticBytes ?? DEFAULT_DIAGNOSTIC_BYTES, 1024 * 1024),
     limits,
     defaults,
+    look: resolveLook(config.look),
     renderers,
   }
 }

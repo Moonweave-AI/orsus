@@ -1,0 +1,259 @@
+/**
+ * `look` implementation: resolves a target through the service that owns it (the environment filesystem and renderers,
+ * the Agent's browser, or the desktop), shapes the image to the configured bounds, and stores it as an attachment.
+ * @module @moonweaveai/dsh-experimental-render/look
+ */
+
+import { basename } from 'node:path/posix'
+import type { Context } from '@moonweaveai/cordis'
+import { AttachmentError } from '@moonweaveai/dsh-attachment'
+import type { ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
+import { FsError } from '@moonweaveai/dsh-fs'
+import type { FsTarget } from '@moonweaveai/dsh-fs'
+import { ToolCallId } from '@moonweaveai/dsh-llm'
+import { RenderError } from './errors.ts'
+import { shapeImage } from './look-image.ts'
+import { captureUrl } from './look-url.ts'
+import { displayLookTarget, parseLookTarget } from './look-target.ts'
+import type { ParsedLookTarget } from './look-target.ts'
+import type { LookScope, RenderScope, RenderWorld } from './service-types.ts'
+import type { LookCrop, LookRequest, LookResult, LookSettings, RenderKind, RenderRequest, RenderResult } from './types.ts'
+
+/** A validated `look` request. */
+export interface LookSpec {
+  /** Classified target. */
+  readonly target: ParsedLookTarget
+  /** The target as shown in results. */
+  readonly display: string
+  /** Largest edge in pixels of the result. */
+  readonly edge: number
+  /** Region to keep, when requested. */
+  readonly crop: LookCrop | undefined
+}
+
+function invalid(message: string): RenderError {
+  return new RenderError(message, 'LOOK_INPUT_INVALID')
+}
+
+function integer(field: string, value: number, min: number, max: number): number {
+  if (!Number.isInteger(value) || value < min || value > max) throw invalid(`${field} must be an integer from ${min} to ${max}`)
+  return value
+}
+
+/**
+ * Validate a request against the configured bounds and fill the omitted size.
+ * @param settings - `look` settings from `resolveSettings()`.
+ * @param request - target, optional size, and optional crop.
+ * @returns the fully specified request.
+ * @throws RenderError `LOOK_TARGET_INVALID`, `LOOK_UNSUPPORTED_TYPE`, or `LOOK_INPUT_INVALID`.
+ */
+export function resolveLook(settings: LookSettings, request: LookRequest): LookSpec {
+  const target = parseLookTarget(request.target)
+  const edge = request.size === undefined ? settings.maxEdge : integer('size', request.size, 1, settings.maxEdge)
+  const { crop } = request
+  if (crop !== undefined) {
+    integer('crop.x', crop.x, 0, Number.MAX_SAFE_INTEGER)
+    integer('crop.y', crop.y, 0, Number.MAX_SAFE_INTEGER)
+    integer('crop.width', crop.width, 1, Number.MAX_SAFE_INTEGER)
+    integer('crop.height', crop.height, 1, Number.MAX_SAFE_INTEGER)
+  }
+  return { target, display: displayLookTarget(target, request.target), edge, crop }
+}
+
+/** What {@link LookRunner} needs from the render service. */
+export interface LookHost {
+  /** Host context: attachments, tools, and the optional browser and computer-use services. */
+  readonly ctx: Context
+  /** Settings from `resolveSettings()`. */
+  readonly settings: { readonly outputDir: string; readonly look: LookSettings; readonly graceMs: number }
+  /** Run one render; used for SVG, HTML, and PDF targets. */
+  render(request: RenderRequest, scope: RenderScope): Promise<RenderResult>
+  /** Resolve the environment seams of the caller. */
+  world(kind: RenderKind | undefined, scope: RenderScope): Promise<RenderWorld>
+}
+
+function isBrowserFailure(error: unknown): error is Error & { code: string } {
+  return error instanceof Error && error.name === 'BrowserEnvironmentError' && typeof (error as { code?: unknown }).code === 'string'
+}
+
+function unavailable(what: string, plugin: string): RenderError {
+  return new RenderError(`${what} needs ${plugin}, which is not mounted in this deployment; use a workspace file or a render result instead`, 'LOOK_SERVICE_UNAVAILABLE')
+}
+
+/** Resolves and shapes `look` targets. */
+export class LookRunner {
+  /** @param host - the render service the runner reads through. */
+  constructor(private readonly host: LookHost) {}
+
+  /**
+   * Produce the image for a validated request.
+   * @param spec - validated request.
+   * @param scope - calling agent, execution, and cancellation.
+   * @returns the stored image and the full-size dimensions.
+   * @throws RenderError with a `LOOK_*` or `RENDER_*` code.
+   */
+  async run(spec: LookSpec, scope: LookScope): Promise<LookResult> {
+    const { look } = this.host.settings
+    const { name, data } = await this.acquire(spec.target, scope)
+    const shaped = await shapeImage(data, {
+      maxEdge: spec.edge,
+      maxBytes: look.maxBytes,
+      maxPixels: this.host.ctx.attachments.imageLimits.maxImagePixels,
+      crop: spec.crop,
+    })
+    let image: ImageAttachmentRef
+    try {
+      image = await this.host.ctx.attachments.saveImage({ data: shaped.data, mediaType: 'image/png', name })
+    } catch (error: unknown) {
+      if (error instanceof AttachmentError && (error.code === 'IMAGE_DIMENSION_TOO_LARGE' || error.code === 'IMAGE_TOO_MANY_PIXELS' || error.code === 'IMAGE_TOO_LARGE')) {
+        throw new RenderError('the image is larger than this deployment stores; pass a smaller size or crop', 'LOOK_IMAGE_TOO_LARGE', { cause: error })
+      }
+      throw error
+    }
+    return {
+      kind: spec.target.kind,
+      target: spec.display,
+      fullWidth: shaped.fullWidth,
+      fullHeight: shaped.fullHeight,
+      cropped: spec.crop !== undefined,
+      image,
+    }
+  }
+
+  private acquire(target: ParsedLookTarget, scope: LookScope): Promise<{ name: string; data: Uint8Array }> {
+    switch (target.kind) {
+      case 'file': return this.file(target, scope)
+      case 'pdf-page': return this.pdfPage(target, scope)
+      case 'render': return this.renderResult(target, scope)
+      case 'url': return this.url(target, scope)
+      case 'window': return this.window(target, scope)
+    }
+  }
+
+  private pngName(path: string): string {
+    return `${basename(path).replace(/\.[^.]*$/u, '')}.png`
+  }
+
+  /** Resolve a workspace path and refuse anything outside the workspace. */
+  private async confine(world: RenderWorld, path: string, signal: AbortSignal): Promise<FsTarget> {
+    const options = { ...world.workspace === undefined ? {} : { cwd: world.workspace }, signal }
+    const root = await world.fs.resolve('.', options)
+    const target = await world.fs.resolve(path, options)
+    if (!world.fs.contains(root, target)) throw new RenderError(`"${path}" is outside the Session workspace; look reads only workspace files`, 'LOOK_TARGET_OUTSIDE_WORKSPACE')
+    return target
+  }
+
+  private async read(world: RenderWorld, path: string, signal: AbortSignal, missing: string): Promise<Uint8Array> {
+    const { maxSourceBytes } = this.host.settings.look
+    const target = await this.confine(world, path, signal)
+    const info = await world.fs.stat(target, signal)
+    if (info?.type !== 'file') throw new RenderError(missing, 'LOOK_TARGET_NOT_FOUND')
+    if (info.size !== undefined && info.size > maxSourceBytes) {
+      throw new RenderError(`"${path}" is ${info.size} bytes; look reads at most ${maxSourceBytes}`, 'LOOK_IMAGE_TOO_LARGE')
+    }
+    try {
+      return await world.fs.readBytes(target, signal, maxSourceBytes)
+    } catch (error: unknown) {
+      if (error instanceof FsError && error.code === 'FS_TOO_LARGE') {
+        throw new RenderError(`"${path}" is larger than the ${maxSourceBytes} bytes look reads`, 'LOOK_IMAGE_TOO_LARGE', { cause: error })
+      }
+      throw error
+    }
+  }
+
+  private async file(target: Extract<ParsedLookTarget, { kind: 'file' }>, scope: LookScope): Promise<{ name: string; data: Uint8Array }> {
+    const world = await this.host.world(undefined, scope)
+    const data = await this.read(world, target.path, scope.signal, `"${target.path}" is not a file in the workspace`)
+    if (target.format === 'raster') return { name: this.pngName(target.path), data }
+    const kind = target.format
+    const source = new TextDecoder().decode(data)
+    const result = await this.host.render({ kind, source }, scope)
+    return this.output(world, result, scope.signal, this.pngName(target.path))
+  }
+
+  private async pdfPage(target: Extract<ParsedLookTarget, { kind: 'pdf-page' }>, scope: LookScope): Promise<{ name: string; data: Uint8Array }> {
+    const world = await this.host.world('pdf-page', scope)
+    await this.confine(world, target.path, scope.signal)
+    const result = await this.host.render({ kind: 'pdf-page', source: target.path, options: { pages: [target.page] } }, scope)
+    return this.output(world, result, scope.signal, `${basename(target.path).replace(/\.pdf$/iu, '')}-p${target.page}.png`)
+  }
+
+  private async output(
+    world: RenderWorld,
+    result: RenderResult,
+    signal: AbortSignal,
+    name: string,
+  ): Promise<{ name: string; data: Uint8Array }> {
+    // Every look render requests PNG, so the first output is the raster the model looks at.
+    const [first] = result.outputs
+    const data = await this.read(world, (first as { path: string }).path, signal, 'the renderer wrote no image')
+    return { name, data }
+  }
+
+  private async renderResult(target: Extract<ParsedLookTarget, { kind: 'render' }>, scope: LookScope): Promise<{ name: string; data: Uint8Array }> {
+    const world = await this.host.world(undefined, scope)
+    const file = `${target.stem}${target.page === undefined ? '' : `-p${target.page}`}.png`
+    const data = await this.read(world, `${this.host.settings.outputDir}/${file}`, scope.signal,
+      `no PNG render result named "${target.stem}"${target.page === undefined ? '' : ` for page ${target.page}`}; use the file name stem that render reported`)
+    return { name: file, data }
+  }
+
+  private async url(target: Extract<ParsedLookTarget, { kind: 'url' }>, scope: LookScope): Promise<{ name: string; data: Uint8Array }> {
+    const browser = this.host.ctx.get('browserEnvironment')
+    if (browser === undefined) throw unavailable('a URL target', 'the browser runtime of the Session\'s environment (@moonweaveai/dsh-experimental-browser-use-env)')
+    if (scope.agent === undefined) throw new RenderError('a URL target needs the calling Agent\'s browser, and this call has no Agent', 'LOOK_SERVICE_UNAVAILABLE')
+    const { look, graceMs } = this.host.settings
+    try {
+      const data = await browser.run(scope.agent, scope.signal, async (endpoint, signal) => {
+        await endpoint.ready()
+        return await captureUrl({
+          endpoint: endpoint.endpoint,
+          url: target.url.href,
+          width: look.viewport.width,
+          height: look.viewport.height,
+          settleMs: look.settleMs,
+          closeMs: graceMs,
+          signal,
+        })
+      })
+      return { name: `${target.url.hostname.replace(/[^A-Za-z0-9.-]/gu, '-')}.png`, data }
+    } catch (error: unknown) {
+      if (!isBrowserFailure(error)) throw error
+      if (error.code === 'BROWSER_ENV_NOT_BOUND' || error.code === 'BROWSER_ENV_UNSUPPORTED') {
+        throw new RenderError('a URL target needs an isolated environment bound to this Session; bind one before looking at a page', 'LOOK_SERVICE_UNAVAILABLE', { cause: error })
+      }
+      throw new RenderError(`the environment browser is not available (${error.code})`, 'LOOK_CAPTURE_FAILED', { cause: error })
+    }
+  }
+
+  private async window(target: Extract<ParsedLookTarget, { kind: 'window' }>, scope: LookScope): Promise<{ name: string; data: Uint8Array }> {
+    const { ctx } = this.host
+    if (ctx.get('computerUse')?.providerName === undefined || ctx.tools.get('cua') === undefined) {
+      throw unavailable('a window target', 'a computer-use provider such as the environment desktop (@moonweaveai/dsh-experimental-computer-use-env)')
+    }
+    const { agent, execution } = scope
+    if (agent === undefined || execution === undefined) throw new RenderError('a window target must be looked at from a tool call of an Agent', 'LOOK_SERVICE_UNAVAILABLE')
+    const result = await ctx.tools.execute({
+      name: 'cua',
+      callId: ToolCallId(`${execution.callId}:look`),
+      rootCallId: execution.rootCallId,
+      parent: execution.token,
+      agent,
+      arguments: { method: 'screenshot', params: { appHandle: target.appHandle, windowId: target.windowId } },
+      signal: scope.signal,
+    })
+    const image = result.content.find(block => block.type === 'image')
+    if (result.isError || image === undefined) {
+      throw new RenderError('the desktop could not capture the window; list the windows again with cua and use a current window handle', 'LOOK_CAPTURE_FAILED')
+    }
+    const ref = image.attachment
+    let request
+    try {
+      const target = { width: ref.width, height: ref.height, maxBytes: ctx.attachments.imageLimits.maxImageBytes }
+      request = await ctx.attachments.readImageRequest(ref, target, scope.signal)
+    } catch (error: unknown) {
+      throw new RenderError('the window capture could not be read back from the attachment store', 'LOOK_CAPTURE_FAILED', { cause: error })
+    }
+    return { name: `window-${target.windowId}.png`, data: request.data }
+  }
+}

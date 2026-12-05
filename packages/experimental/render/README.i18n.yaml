@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/render/README.md
 /:
-  en: 20364ec45b7e7b41
-  zh: 51dc04cbc46ff62e
+  en: 12a01e9dd3467647
+  zh: 9e308cff73960340
 /moonweaveai-dsh-experimental-render:
   en: f4bbf354f57fc124
   zh: c85f732a7162a27a
 /moonweaveai-dsh-experimental-render/summary:
-  en: 1f0731f9c5283a72
-  zh: a9c212de56652842
+  en: 40c22879c65981c1
+  zh: 2989047f6bdfc2a5
 /moonweaveai-dsh-experimental-render/table-of-contents:
   en: d152484eb41ac6b4
   zh: 97c8bce6f125b5b5
@@ -21,14 +21,14 @@
   en: 3d07d59994f97d76
   zh: 8d9fec8a9b125908
 /moonweaveai-dsh-experimental-render/use-this-package/minimal-configuration:
-  en: 7c73a7fabdcd8aa1
-  zh: 0119b6789e138a75
+  en: 990b6a6281d88601
+  zh: 16ca4eed75fe6ed7
 /moonweaveai-dsh-experimental-render/use-this-package/providing-the-environment:
   en: 2f30beb8311aea2c
   zh: 52650c622ebb4671
 /moonweaveai-dsh-experimental-render/understand-the-implementation:
-  en: 9be2bbe7cbf43d51
-  zh: cdd619003469ec2e
+  en: 848b6982fc2f41b9
+  zh: b3c1e922afba6a30
 /moonweaveai-dsh-experimental-render/further-exploration:
   en: f11701ff770315ac
   zh: 6c540bb7ec62e03e
@@ -47,9 +47,21 @@
 /moonweaveai-dsh-experimental-render/model-experience/render-tool/kv-cache-effect:
   en: 56739721fe755c98
   zh: 076e024dc2ec1d27
+/moonweaveai-dsh-experimental-render/model-experience/look-tool:
+  en: 5c7ad50716fc96f3
+  zh: 264e2c130837b6c8
+/moonweaveai-dsh-experimental-render/model-experience/look-tool/what-the-model-sees:
+  en: 4bd3a82c5ba7037f
+  zh: 44738c2f8ada7547
+/moonweaveai-dsh-experimental-render/model-experience/look-tool/token-effect:
+  en: 3f9236e23ecb2e05
+  zh: ae7679cdd385b242
+/moonweaveai-dsh-experimental-render/model-experience/look-tool/kv-cache-effect:
+  en: 58277ca51290785a
+  zh: 20c373a0fcb83b29
 /moonweaveai-dsh-experimental-render/known-limitations-and-deferred-work:
-  en: 48ed82ea55529fec
-  zh: 335edafe4d402eef
+  en: ce124f5a99ba0822
+  zh: 84720edde1b95863
 /moonweaveai-dsh-experimental-render/known-limitations-and-deferred-work/dev-note:
-  en: c26a060dcc026bd8
-  zh: f1f1d358c11e8aba
+  en: bd843b4faad199f1
+  zh: 32c1133baafd18b5

@@ -18,9 +18,12 @@ import type { RenderDiagnostic } from './diagnostics.ts'
 import { RenderError } from './errors.ts'
 import { resolveRequest } from './request.ts'
 import { sanitizeHtml, sanitizeSvg } from './sanitize.ts'
-import type { RenderScope, RenderService, RenderWorld, RenderWorldProvider } from './service-types.ts'
+import { LookRunner, resolveLook } from './look.ts'
+import type { LookSpec } from './look.ts'
+import type { LookScope, RenderScope, RenderService, RenderWorld, RenderWorldProvider } from './service-types.ts'
 import type {
-  RenderAttachment, RenderRequest, RenderResult, RenderSettings, RenderSpec, RenderedOutput, SanitizationReport,
+  LookRequest, LookResult, RenderAttachment, RenderKind, RenderRequest, RenderResult, RenderSettings, RenderSpec, RenderedOutput,
+  SanitizationReport,
 } from './types.ts'
 
 const TAIL_CHARS = 800
@@ -53,12 +56,20 @@ export class RenderServiceImpl implements RenderService {
   private readonly worlds: RenderWorldProvider[] = []
   private readonly inflight = new Map<AbortController, Promise<unknown>>()
   private closed = false
+  private readonly looks: LookRunner
 
   /**
    * @param ctx - Host context supplying `attachments`.
    * @param settings - settings from `resolveSettings()`.
    */
-  constructor(private readonly ctx: Context, private readonly settings: RenderSettings) {}
+  constructor(private readonly ctx: Context, private readonly settings: RenderSettings) {
+    this.looks = new LookRunner({
+      ctx,
+      settings,
+      render: (request, scope) => this.render(request, scope),
+      world: (kind, scope) => this.world(kind, scope),
+    })
+  }
 
   resolve(request: RenderRequest): RenderSpec {
     return resolveRequest(this.settings, request)
@@ -89,6 +100,30 @@ export class RenderServiceImpl implements RenderService {
     }
   }
 
+  async look(request: LookRequest, scope: LookScope): Promise<LookResult> {
+    if (this.closed) throw new RenderError('the render service is closed', 'RENDER_CLOSED')
+    const spec = resolveLook(this.settings.look, request)
+    const control = new AbortController()
+    const run = this.runLook(spec, scope, control)
+    this.inflight.set(control, run)
+    try {
+      return await run
+    } finally {
+      this.inflight.delete(control)
+    }
+  }
+
+  private runLook(spec: LookSpec, scope: LookScope, control: AbortController): Promise<LookResult> {
+    const { timeoutMs } = this.settings.look
+    return this.guarded(
+      scope,
+      control,
+      timeoutMs,
+      () => new RenderError(`look exceeded ${timeoutMs} ms and was stopped`, 'RENDER_TIMEOUT'),
+      signal => this.looks.run(spec, { ...scope, signal }),
+    )
+  }
+
   /** Abort every running render and wait until each renderer process range is gone. */
   async dispose(): Promise<void> {
     this.closed = true
@@ -97,29 +132,46 @@ export class RenderServiceImpl implements RenderService {
     await Promise.allSettled(pending.map(([, run]) => run))
   }
 
-  private async world(spec: RenderSpec, scope: RenderScope): Promise<RenderWorld> {
+  private async world(kind: RenderKind | undefined, scope: RenderScope): Promise<RenderWorld> {
     for (const provider of [...this.worlds].reverse()) {
       const world = await provider.world(scope)
       if (world !== undefined) return world
     }
     throw new RenderError(
-      'no environment is available for rendering: render runs only inside the Session\'s environment and never on the Host; bind an environment to this Session',
+      'no environment is available: render and look work only inside the Session\'s environment and never on the Host; bind an environment to this Session',
       'RENDER_ENVIRONMENT_UNAVAILABLE',
-      { kind: spec.kind },
+      { kind },
     )
   }
 
   private async run(spec: RenderSpec, scope: RenderScope, control: AbortController): Promise<RenderResult> {
+    return await this.guarded(
+      scope,
+      control,
+      spec.renderer.timeoutMs,
+      () => new RenderError(`${spec.kind} rendering exceeded ${spec.renderer.timeoutMs} ms and was terminated`, 'RENDER_TIMEOUT', { kind: spec.kind }),
+      async (signal) => {
+        const world = await this.world(spec.kind, scope)
+        return await this.execute(spec, world, signal)
+      },
+    )
+  }
+
+  /** Run `body` under the caller's cancellation, one wall-clock limit, and the service's own abort control. */
+  private async guarded<T>(
+    scope: RenderScope,
+    control: AbortController,
+    timeoutMs: number,
+    timeout: () => RenderError,
+    body: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
     const forward = (): void => { control.abort(scope.signal.reason) }
     if (scope.signal.aborted) forward()
     else scope.signal.addEventListener('abort', forward, { once: true })
-    const timer = setTimeout(() => {
-      control.abort(new RenderError(`${spec.kind} rendering exceeded ${spec.renderer.timeoutMs} ms and was terminated`, 'RENDER_TIMEOUT', { kind: spec.kind }))
-    }, spec.renderer.timeoutMs)
+    const timer = setTimeout(() => { control.abort(timeout()) }, timeoutMs)
     try {
       control.signal.throwIfAborted()
-      const world = await this.world(spec, scope)
-      return await this.execute(spec, world, control.signal)
+      return await body(control.signal)
     } finally {
       clearTimeout(timer)
       scope.signal.removeEventListener('abort', forward)

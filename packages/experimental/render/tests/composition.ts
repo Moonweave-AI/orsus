@@ -16,6 +16,7 @@ import LocalSandbox from '@moonweaveai/dsh-sandbox-local'
 import SandboxPolicyService from '@moonweaveai/dsh-sandbox-policy'
 import SessionStore from '@moonweaveai/dsh-session'
 import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import SkillRegistry from '@moonweaveai/dsh-skill'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime from '@moonweaveai/dsh-tools'
 import WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
@@ -45,6 +46,7 @@ export async function bootComposition(processes: unknown, renderConfig: string[]
     ['@moonweaveai/dsh-session', SessionStore],
     ['@moonweaveai/dsh-session-projection', SessionProjectionRegistry],
     ['@moonweaveai/dsh-system-prompt', SystemPrompt],
+    ['@moonweaveai/dsh-skill', SkillRegistry],
     ['@moonweaveai/dsh-llm', LlmRuntime],
     ['@moonweaveai/dsh-tools', ToolRuntime],
     ['@moonweaveai/dsh-attachment-local', LocalAttachmentStore],

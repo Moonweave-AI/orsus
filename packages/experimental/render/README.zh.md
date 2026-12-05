@@ -1,5 +1,5 @@
 ---
-description: "渲染服务与工具：在会话环境内把 mermaid、graphviz、d2、vega-lite、wavedrom、svg、html、latex、pdf-page、excalidraw、matplotlib、plotly 渲染为 PNG 或 SVG 附件，并给出带位置的语法错误。"
+description: "渲染与查看服务和工具：在会话环境内把 mermaid、graphviz、d2、vega-lite、wavedrom、svg、html、latex、pdf-page、excalidraw、matplotlib、plotly 渲染为 PNG 或 SVG 附件并给出带位置的语法错误，并把文件、页面、渲染结果、URL 与窗口的图像返回给模型。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-提供 `ctx.render` 与模型工具 `render({ kind, source, options })`。一次调用把源码写入会话工作区，通过环境的进程接缝运行配置好的渲染器命令行，读取渲染器写出的 PNG 或 SVG，并作为附件返回。源码被拒绝时以 `RENDER_SYNTAX_ERROR` 失败，并带有从渲染器自身错误输出解析出的行号与列号。渲染器从不在宿主上运行。
+提供 `ctx.render` 与模型工具 `render({ kind, source, options })`。一次调用把源码写入会话工作区，通过环境运行配置好的渲染器命令行，并把渲染器写出的 PNG 或 SVG 作为附件返回。源码被拒绝时以 `RENDER_SYNTAX_ERROR` 失败，并带有从渲染器自身错误输出解析出的行号与列号。渲染器从不在宿主上运行。模型工具 `look({ target, size?, crop? })` 返回工作区文件、PDF 页面、渲染结果、URL 或桌面窗口的图像，技能 `check-your-visual-work` 教授该循环。
 
 ## 目录
 
@@ -45,6 +45,7 @@ kind: "package-reference"
 | `diagnosticBytes` | `32768` | 为诊断保留的渲染器 stdout 与 stderr 字节数。 |
 | `limits` | `maxDimension` 4096、`maxDpi` 600、`maxScale` 4、`maxPages` 8 | 一次请求可要求的最大 `width` 或 `height`、`dpi`、`scale` 与页数。 |
 | `defaults` | `png`、1024x768、scale 1、dpi 144、背景 `white` | 模型省略选项时使用的值。 |
+| `look` | `maxEdge` 1568、`maxBytes` 4 MiB、`maxSourceBytes` 32 MiB、`maxRounds` 3、`timeoutMs` 90000、`settleMs` 500、`viewport` 1280x800 | `look` 的边界与限制：返回图像的最大边长与编码大小、可读取的最大文件、技能允许的轮数、时间限制、页面加载后的等待，以及 URL 目标的浏览器视口。 |
 | `renderers.<kind>` | 内置命令行 | `commands.png` 与 `commands.svg`（argv 模板列表，最多 4 步）、`timeoutMs`、`maxSourceBytes`、`maxOutputBytes` 与 `env`。 |
 
 内置命令行依次运行 `mmdc`、`dot`、`d2`、`vl2png`/`vl2svg`、`wavedrom-cli`、`rsvg-convert`、用于 `html` 的 `chromium --headless`、用于 `latex` 的 `tectonic` 加 `pdftoppm`、用于 `pdf-page` 的 `pdftoppm`、`excalidraw_export`，以及用于 `matplotlib` 与 `plotly` 的 `python3`。各类型默认超时为 30 到 180 秒，输出最大 16 MiB。模板可使用 `{input}`、`{output}`、`{outputStem}`、`{intermediate}`、`{dir}`、`{format}`、`{width}`、`{height}`、`{scale}`、`{dpi}`、`{page}` 与 `{background}`；每个模板都需要 `{input}` 以及 `{output}`（或 `{outputStem}`）。只有该类型的某个模板使用了某选项，该选项才被接受，因此 `mermaid` 会拒绝 `dpi`。`matplotlib` 与 `plotly` 脚本把图保存到环境变量 `RENDER_OUTPUT` 给出的路径。
@@ -85,6 +86,10 @@ const dispose = ctx.render.registerWorld({
 
 **pdf-page。** `source` 是工作区中 PDF 的路径；`options.pages` 中的每一页以 `options.dpi` 运行一次 `pdftoppm` 步骤并成为一个输出。页数会对照 `maxPages` 与一条消息可携带的图像数检查。
 
+**查看。** `look` 先对 `target` 分类，再询问拥有它的服务。图像的工作区路径、`render:<name>`（`render` 报告过的文件名词干）以及 SVG、HTML 或 PDF 页面的渲染所写出的 PNG，都从环境的文件系统读取，且必须留在工作区内。URL 通过 `ctx.browserEnvironment` 在调用方智能体的浏览器上下文中、经其 DevTools 端点打开，等待加载事件与 `settleMs` 后截取视口；窗口句柄 `window:<appHandle>#<windowId>` 则通过把已挂载计算机使用提供者的 `cua` 工具作为嵌套调用分发来截取。目标种类所需的服务未挂载时，以 `LOOK_SERVICE_UNAVAILABLE` 失败并指明插件，其他种类不受影响。图像经裁剪、缩放到 `size`、在 `maxBytes` 内编码为 PNG 并作为附件存储，因此日志中的工具结果就是模型看到的图像。
+
+**技能。** 只要挂载了技能注册表，插件就注册 `check-your-visual-work`，其正文位于 `src/skill.ts`，并填入 `look.maxRounds` 作为轮数上限。
+
 <a id="further-exploration"></a>
 ## 进一步探索
 
@@ -109,6 +114,20 @@ const dispose = ctx.render.registerWorld({
 
 schema 不变时请求前缀保持不变。结果追加在已有历史之后。
 
+### 查看工具
+
+#### 模型看到什么
+
+[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaidsh-experimental-render)定义了 `look`。结果是一行文字，依次写出目标种类、目标（URL 不含查询）、所显示的像素大小与全尺寸像素大小，随后是图像块。裁剪以全尺寸图像的像素表示，因此第二次调用可以放大第一次所显示的某个区域。被拒绝的调用返回错误码与处理办法：`LOOK_SERVICE_UNAVAILABLE` 指明服务该目标种类的插件，`LOOK_CROP_INVALID` 给出图像尺寸。技能 `check-your-visual-work` 列出循环，并在 `look.maxRounds` 轮后停止。
+
+#### Token 影响
+
+工具挂载期间，其 schema 是请求的一部分。一次调用增加一条简短文本结果与一张图像；`size` 与 `crop` 限定图像 token，部署的 `look.maxEdge` 为其设上限。
+
+#### KV Cache 影响
+
+schema 不变时请求前缀保持不变。技能正文只在模型加载它时才进入请求。结果追加在已有历史之后。
+
 ## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
@@ -118,6 +137,10 @@ schema 不变时请求前缀保持不变。结果追加在已有历史之后。
 - **环境必须自带渲染器。** 默认命令均不由此包安装；缺少可执行文件时以 `RENDER_RENDERER_MISSING` 失败。
 - **多数错误夹具不是从真实渲染器录制的。** Python 与 json5 夹具是录制的；Mermaid、Graphviz、D2、vega-lite、SVG、LaTeX、Excalidraw 与 PDF 夹具复现文档记载的消息格式。在存在容器运行时与 `DSH_RENDER_E2E_IMAGE` 的地方，真实渲染器 e2e 会重新核对它们。
 - **`html` 是对本地文件的截图。** 默认命令行禁用脚本，因此需要脚本的页面无法渲染。
+- **URL 与窗口目标依赖其他插件。** URL 需要 `ctx.browserEnvironment` 与绑定到会话的隔离环境；窗口需要提供 `cua` 工具的计算机使用提供者。缺少时这些目标以 `LOOK_SERVICE_UNAVAILABLE` 失败。
+- **URL 查看是视口截图。** 它不会滚动、不会等待选择器、也不会登录；需要登录的页面要先走浏览器登录交接。浏览器遵循环境的出站策略，本包不放宽它。
+- **SVG 或 HTML 文件按其文本渲染。** 它以相对路径引用的资源不会被复制到渲染副本旁，HTML 脚本仍保持禁用。
+- **`look` 总是返回 PNG。** JPEG 与 WebP 输入会被解码并重新编码，动画 GIF 只显示第一帧。
 - **输出文件名由内容派生。** 重新渲染未变的请求会覆盖其文件；此包从不删除旧的渲染结果。
 
 <a id="dev-note"></a>
@@ -126,6 +149,6 @@ schema 不变时请求前缀保持不变。结果追加在已有历史之后。
 <details>
 <summary>维护者的工作背景 — 点击展开</summary>
 
-`tests/support.ts` 提供夹具使用的内存文件系统与脚本化进程接缝；`tests/composition.ts` 通过 Loader 启动仅用于测试的 `cordis.yml`。`tests/render.e2e.ts` 在 `docker run` 容器中运行 graphviz 与 matplotlib，在没有容器引擎与 `DSH_RENDER_E2E_IMAGE` 时跳过。
+`tests/support.ts` 提供夹具使用的内存文件系统与脚本化进程接缝；`tests/composition.ts` 通过 Loader 启动仅用于测试的 `cordis.yml`。`tests/look-support.ts` 生成测试图像，并为 URL 目标脚本化一个 DevTools 端点。`tests/render.e2e.ts` 在 `docker run` 容器中运行 graphviz 与 matplotlib，在没有容器引擎与 `DSH_RENDER_E2E_IMAGE` 时跳过。
 
 </details>

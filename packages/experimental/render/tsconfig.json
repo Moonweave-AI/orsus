@@ -37,6 +37,18 @@
     },
     {
       "path": "../../session/working-directory"
+    },
+    {
+      "path": "../browser-use-env"
+    },
+    {
+      "path": "../../computer-use/computer-use"
+    },
+    {
+      "path": "../../skill/skill"
+    },
+    {
+      "path": "../../util/lazy-require"
     }
   ]
 }

@@ -58,7 +58,7 @@
 | `@moonweaveai/dsh-experimental-tool-environment` | `environment` | `ctx.tools`, `ctx.environments`, `ctx.environmentBindings`, `a calling Agent bound to an environment`, `ctx.approval for restore and request_change`, `ctx.egress for widen_network`, `ctx.mcpPlacement for forward_port` | `tool/call`, `environment snapshots`, `environment/changed`, `egress policy`, `tool/result` | - | Explicit experimental composition. `status` and `snapshot` run under ordinary permissions; `restore` and `request_change` are `environment-widen` calls that always ask for approval with an environment change diff before they run. Network widening applies at the next request; restore, GPU and image changes run between leases when the next turn starts. `forward_port` opens a Host loopback listener that relays to a port inside the environment and needs a placement provider. |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | 通过显式实验组合加载。为调用方常驻智能体发送信封，读取该常驻智能体所在的一条线程，并列出该常驻智能体的线程。模型不提供 hop 或 causedBy。 |
 | `@moonweaveai/dsh-tool-recall` | `history_recall` | `ctx.tools`, `ctx.sessionQuery`, `a calling Agent (exec.agent selects the Session log)` | `tool/call`, `tool/result` | - | - |
-| `@moonweaveai/dsh-experimental-render` | `render` | `ctx.tools`, `ctx.attachments`, `an environment world (`world: realm`, or a provider registered with ctx.render.registerWorld)` | `tool/call`, `workspace files under the render output directory`, `tool/result` | - | 通过显式实验组合加载。渲染只在会话的环境内运行；没有绑定环境时调用以 RENDER_ENVIRONMENT_UNAVAILABLE 失败。 |
+| `@moonweaveai/dsh-experimental-render` | `look`, `render` | `ctx.tools`, `ctx.attachments`, `an environment world (`world: realm`, or a provider registered with ctx.render.registerWorld)`, `for `look` URL targets, ctx.browserEnvironment; for `look` window targets, a computer-use provider with the `cua` tool` | `tool/call`, `workspace files under the render output directory`, `attachments for each rendered or viewed image`, `tool/result` | - | 通过显式实验组合加载。渲染以及对文件、PDF 与渲染结果的查看只在会话的环境内运行；没有绑定环境时调用以 RENDER_ENVIRONMENT_UNAVAILABLE 失败。服务未挂载的 `look` URL 或窗口目标以 LOOK_SERVICE_UNAVAILABLE 失败。 |
 | `@moonweaveai/dsh-tool-workflow` | `workflow` | `ctx.tools`、`ctx.workflowEngine`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents the script children)` | `tool/call`、`tool/result` | - | - |
 | `@moonweaveai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-tool-web` | `web_fetch`、`web_search` | `ctx.tools`、`ctx.web`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可见 schema 在更换后端时保持稳定。 |
@@ -8237,6 +8237,60 @@ Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/ex
 
 ## `@moonweaveai/dsh-experimental-render`
 
+### `look`
+
+查看你制作的或需要看的东西的图像，并以可供检查的图像形式收到它。target 可以是：工作区文件路径（png、jpg、webp、gif、svg、html 或 pdf；pdf 显示第 1 页）、形如 path.pdf#page=N 的 PDF 页面、http 或 https URL（在你的环境浏览器中打开）、指向 render 工具结果的 render:<name>（它报告的文件名词干，可加 #page=N），或指向 cua 工具所列桌面窗口的 window:<appHandle>#<windowId>。size 限定最长边的像素数；crop 保留一个区域（x、y、width、height，单位为全尺寸图像的像素），便于你以完整分辨率检查细小之处。每次结果都会给出全尺寸的宽高。工作区之外的路径会被拒绝。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "target": {
+      "type": "string",
+      "description": "Workspace path, path.pdf#page=N, http(s) URL, render:<name>, or window:<appHandle>#<windowId>."
+    },
+    "size": {
+      "type": "integer",
+      "description": "Longest edge of the returned image in pixels; images are never enlarged. Defaults to the deployment maximum."
+    },
+    "crop": {
+      "type": "object",
+      "description": "Region of the full-size image to keep, applied before size.",
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "integer",
+          "description": "Left edge in pixels."
+        },
+        "y": {
+          "type": "integer",
+          "description": "Top edge in pixels."
+        },
+        "width": {
+          "type": "integer",
+          "description": "Width in pixels."
+        },
+        "height": {
+          "type": "integer",
+          "description": "Height in pixels."
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ]
+    }
+  },
+  "required": [
+    "target"
+  ]
+}
+```
+
+来源：[`packages/experimental/render/src/tool.ts`](../packages/experimental/render/src/tool.ts)
+
 ### `render`
 
 在你的环境内用确定性渲染器把源文本渲染成图像，并保存到工作区。kind 可选：mermaid、graphviz（DOT）、d2、vega-lite（JSON）、wavedrom（JSON）、svg、html（截图）、latex（完整文档）、excalidraw（JSON）、matplotlib 或 plotly（把图保存到环境变量 RENDER_OUTPUT 所指路径的 Python 脚本）、pdf-page（source 为 PDF 的工作区路径，渲染 options.pages 中的页）。PNG 以图像返回；SVG 保存到工作区并作为文件附带。源文本被拒绝时以 RENDER_SYNTAX_ERROR 失败并给出行列号；修正该行后再次调用 render。
@@ -8323,7 +8377,7 @@ Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/ex
 
 来源：[`packages/experimental/render/src/tool.ts`](../packages/experimental/render/src/tool.ts)
 
-通过显式实验组合加载。渲染只在会话的环境内运行；没有绑定环境时调用以 RENDER_ENVIRONMENT_UNAVAILABLE 失败。
+通过显式实验组合加载。渲染以及对文件、PDF 与渲染结果的查看只在会话的环境内运行；没有绑定环境时调用以 RENDER_ENVIRONMENT_UNAVAILABLE 失败。服务未挂载的 `look` URL 或窗口目标以 LOOK_SERVICE_UNAVAILABLE 失败。
 
 <a id="moonweaveaidsh-tool-workflow"></a>
 

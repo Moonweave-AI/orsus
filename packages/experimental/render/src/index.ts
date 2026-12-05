@@ -1,30 +1,42 @@
 /**
- * Render service (`ctx.render`) and model tool `render`: diagrams, charts, documents, and PDF pages
- * rendered inside the Session's environment and returned as PNG or SVG attachments.
+ * Render service (`ctx.render`) and model tools `render` and `look`: diagrams, charts, documents, and PDF pages
+ * rendered inside the Session's environment and returned as PNG or SVG attachments, and images of files, pages,
+ * render results, and windows returned to the model, with the `check-your-visual-work` skill that ties them into a loop.
  * @module @moonweaveai/dsh-experimental-render
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-attachment'
+import type {} from '@moonweaveai/dsh-computer-use'
+import type {} from '@moonweaveai/dsh-experimental-browser-use-env'
+import type {} from '@moonweaveai/dsh-skill'
 import type {} from '@moonweaveai/dsh-tools'
 import type {} from '@moonweaveai/dsh-working-directory'
 import { resolveSettings } from './config.ts'
 import type { Config } from './config.ts'
 import { RenderServiceImpl } from './service.ts'
-import { createRenderTool } from './tool.ts'
+import { visualCheckSkill } from './skill.ts'
+import { createLookTool, createRenderTool } from './tool.ts'
 import type { RenderService, RenderWorldProvider } from './service-types.ts'
 
 export { Config, resolveSettings } from './config.ts'
-export type { CommandsConfig, ConfigInput, DefaultsConfig, LimitsConfig, RendererConfig } from './config.ts'
+export type { CommandsConfig, ConfigInput, DefaultsConfig, LimitsConfig, LookConfig, RendererConfig, ViewportConfig } from './config.ts'
 export * from './defaults.ts'
 export * from './diagnostics.ts'
 export * from './errors.ts'
+export { resolveLook } from './look.ts'
+export type { LookSpec } from './look.ts'
+export { shapeImage } from './look-image.ts'
+export type { ShapedImage, ShapeSpec } from './look-image.ts'
+export { displayLookTarget, parseLookTarget } from './look-target.ts'
+export type { ParsedLookTarget } from './look-target.ts'
 export * from './request.ts'
 export * from './sanitize.ts'
 export * from './service.ts'
 export type * from './service-types.ts'
 export type * from './types.ts'
-export { createRenderTool } from './tool.ts'
+export { VISUAL_CHECK_SKILL, visualCheckSkill } from './skill.ts'
+export { createLookTool, createRenderTool } from './tool.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -61,7 +73,8 @@ export function realmWorldProvider(ctx: Context): RenderWorldProvider {
 }
 
 /**
- * Mount `ctx.render`, register the `render` tool, and, for `world: 'realm'`, the realm world provider.
+ * Mount `ctx.render`, register the `render` and `look` tools and, for `world: 'realm'`, the realm world provider,
+ * and publish the `check-your-visual-work` skill while a skill registry is mounted.
  * @param ctx - Host Cordis context with `tools` and `attachments`.
  * @param config - validated plugin configuration.
  * @throws Error naming the offending key when the configuration is invalid, before anything registers.
@@ -75,5 +88,9 @@ export function apply(ctx: Context, config: Config): void {
     if (settings.world === 'realm') yield service.registerWorld(realmWorldProvider(ctx))
     yield ctx.provide('render', service)
     yield ctx.tools.register(createRenderTool(service))
+    yield ctx.tools.register(createLookTool(service))
   }, 'render.service')
+  ctx.inject(['skills'], (scope) => {
+    scope.effect(() => scope.skills.register(visualCheckSkill(settings.look)), 'render.skill')
+  })
 }

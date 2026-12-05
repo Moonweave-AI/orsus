@@ -3390,7 +3390,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-render`
 
 - `inject`: `tools` · `attachments`
-- `source`: [`packages/experimental/render/src/config.ts:71`](../packages/experimental/render/src/config.ts)
+- `source`: [`packages/experimental/render/src/config.ts:98`](../packages/experimental/render/src/config.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-render`. */
@@ -3410,6 +3410,8 @@ export interface Config {
   limits?: LimitsConfig | undefined
   /** Option defaults. */
   defaults?: DefaultsConfig | undefined
+  /** Settings of the `look` tool. */
+  look?: LookConfig | undefined
   /** Renderer overrides keyed by kind. */
   renderers?: Record<string, RendererConfig> | undefined
 }
@@ -3445,6 +3447,24 @@ export interface DefaultsConfig {
   background?: string | undefined
 }
 
+/** `look` overrides in `cordis.yml`. */
+export interface LookConfig {
+  /** Largest edge in pixels of a returned image; `size` cannot exceed it. */
+  maxEdge?: number | undefined
+  /** Largest encoded size in bytes of a returned image. */
+  maxBytes?: number | undefined
+  /** Largest file in bytes read from the workspace. */
+  maxSourceBytes?: number | undefined
+  /** Rounds the `check-your-visual-work` skill allows before it stops. */
+  maxRounds?: number | undefined
+  /** Wall-clock limit for one call in milliseconds. */
+  timeoutMs?: number | undefined
+  /** Milliseconds a URL page keeps rendering after its load event before the screenshot. */
+  settleMs?: number | undefined
+  /** Browser viewport for URL targets. */
+  viewport?: ViewportConfig | undefined
+}
+
 /** Per-kind overrides in `cordis.yml`; omitted fields keep the built-in value. */
 export interface RendererConfig {
   /** Replacement argv templates per output format; a listed format replaces the built-in steps for it. */
@@ -3461,6 +3481,14 @@ export interface RendererConfig {
 
 /** Output file format written to the workspace. */
 export type RenderFormat = 'png' | 'svg'
+
+/** Browser viewport overrides in `cordis.yml`. */
+export interface ViewportConfig {
+  /** Viewport width in pixels for URL targets. */
+  width?: number | undefined
+  /** Viewport height in pixels for URL targets. */
+  height?: number | undefined
+}
 
 /** Command line overrides of one renderer in `cordis.yml`. */
 export interface CommandsConfig {
