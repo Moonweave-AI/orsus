@@ -65,6 +65,7 @@
 | [resident.md](resident.zh.md) | 常驻 agent 身份：品牌 id、`Charter` 修订、`ResidentView`、比较并交换式修改、`ResidentService` |
 | [duty.md](duty.zh.md) | duty 准入：`TriggerEvent`/`TriggerSource`、六阶段管线、`AdmissionDecision`、`duty_ledger` 领域、暂停与恢复 |
 | [heartbeat.md](heartbeat.zh.md) | 常驻智能体心跳：章程 `heartbeat` 小节、议程类别、忙碌延后、闲置预算、tick 结果与 `heartbeat_state` 域 |
+| [life.md](life.zh.md) | 账单账本与商务暂存：向“账单与订阅”数据库导入文档、五项账本检查、拒绝购买确认的商务守卫，以及结账交接 |
 | [agent-bus.md](agent-bus.zh.md) | 智能体总线：信封、线程、`bus_envelope` 投递、跳数、成对速率和 token 预算 |
 | [space-platform.md](space-platform.zh.md) | Space 聊天与自动化：频道、`chat` 投递、总线投影、卡片操作，以及 Space 规则 |
 | [org.md](org.zh.md) | 组织注册表：圈子、角色、任命，以及 `ctx.org` 上的整合决策 |

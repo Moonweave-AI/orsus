@@ -104,6 +104,7 @@ kind: "package-group"
 | [`channels`](channels/README.zh.md) | Telegram、电子邮件、企业微信（微信）、QQ、Slack 与 Discord 渠道适配器：带签名的入站消息成为不可信的 duty 事件，对所有者的回复为例行发送，其他出站文本需等待审批 | `ctx.channels` |
 | [`evidence`](evidence/README.zh.md) | 内容寻址的主张与来源账本、约束结果主张的运行可复现元组，以及 PROV-O、RO-Crate 1.2、BibTeX 与 CSL JSON 导出 | `ctx.evidence` |
 | [`scholar`](scholar/README.zh.md) | 覆盖十个来源、按来源限速并带 `scholar_cache` 响应缓存与 MCP stdio 服务器的礼貌池学术客户端 | `ctx.scholar` |
+| [`pack-life`](pack-life/README.zh.md) | “账单与订阅”账本，带收据、发票和对账单解析器与心跳检查；拒绝购买确认并停在购物车的商务暂存，以及向所有者的 `commerce_checkout` 交接 | `ctx.billsLedger`、`ctx.commerceGuard` |
 | [`verify`](verify/README.zh.md) | 验证器注册表，七个内置验证器（可执行、评分表、跨模型、形式化、数据、LaTeX 主张一致性、LaTeX 编译日志）把每个结论记录为证据主张 | `ctx.verifiers` |
 | [`bench`](bench/README.zh.md) | 基准运行器：通过无头配置在全新的临时环境中运行固定的任务套件，按运行、任务、模型和包版本存储结果，拒绝超出成本上限的运行，并按基线对通过率回归设闸 | `ctx.bench` |
 | [`media`](media/README.zh.md) | 基于提供方的图像与语音生成服务，含 `image_generate`、`image_edit`、`speech_synthesize` 工具和仅供测试的回放提供方 | `ctx.media` |

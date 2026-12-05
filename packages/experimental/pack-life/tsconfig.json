@@ -1,0 +1,63 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../../../vendor/cosmokit"
+    },
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../../../vendor/schemastery"
+    },
+    {
+      "path": "../../util/brand"
+    },
+    {
+      "path": "../../util/values"
+    },
+    {
+      "path": "../../core/agent"
+    },
+    {
+      "path": "../../core/tools"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../skill/skill"
+    },
+    {
+      "path": "../duty"
+    },
+    {
+      "path": "../heartbeat"
+    },
+    {
+      "path": "../resident"
+    },
+    {
+      "path": "../autonomy"
+    },
+    {
+      "path": "../browser-use-env"
+    },
+    {
+      "path": "../workspace-domain"
+    },
+    {
+      "path": "../workspace-knowledge"
+    },
+    {
+      "path": "../bench"
+    }
+  ]
+}

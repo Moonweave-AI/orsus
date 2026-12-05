@@ -65,6 +65,7 @@ One page per subsystem of the Cantilune: what it is, the data structures it move
 | [resident.md](resident.md) | resident agent identities: branded ids, `Charter` revisions, `ResidentView`, compare-and-set amendment, `ResidentService` |
 | [duty.md](duty.md) | duty admission: `TriggerEvent`/`TriggerSource`, the six-stage pipeline, `AdmissionDecision`, the `duty_ledger` domain, pause and resume |
 | [heartbeat.md](heartbeat.md) | resident heartbeat: the charter `heartbeat` section, agenda classes, busy deferral, the idle budget, tick outcomes, and the `heartbeat_state` domain |
+| [life.md](life.md) | bills ledger and commerce staging: document imports into the Bills and Subscriptions database, the five ledger checks, the commerce guard that refuses purchase confirmations, and the checkout handoff |
 | [agent-bus.md](agent-bus.md) | agent bus: envelopes, threads, `bus_envelope` delivery, hop, pair rate, and token budget |
 | [space-platform.md](space-platform.md) | space chat and automations: channels, `chat` delivery, bus projection, card actions, and Space rules |
 | [org.md](org.md) | organization registry: circles, roles, assignments, and integrative decisions on `ctx.org` |
