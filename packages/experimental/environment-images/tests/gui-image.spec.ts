@@ -52,3 +52,12 @@ describe('env-core scholar MCP bundle', () => {
     expect(recipe.tools.find(tool => tool.name === 'scholar-mcp-server')?.argv).toEqual(['node', '--check', '/opt/cantilune/scholar-mcp-server.mjs'])
   })
 })
+
+describe('env-gui policy directory', () => {
+  it('creates the policy directories searchable before the read-only file is copied into them', () => {
+    const { dockerfile } = shippedRecipes()['env-gui']
+    expect(dockerfile.indexOf('chmod 0755 /etc/chromium /etc/chromium/policies /etc/chromium/policies/managed'))
+      .toBeGreaterThan(-1)
+    expect(dockerfile.indexOf('chmod 0755 /etc/chromium')).toBeLessThan(dockerfile.indexOf('COPY --chown=root:root --chmod=0444'))
+  })
+})

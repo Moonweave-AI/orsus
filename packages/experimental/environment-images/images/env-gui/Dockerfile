@@ -21,6 +21,7 @@ RUN set -eu; \
 
 # The managed Chromium policy is part of the image: root-owned, not writable by `agent`, and on the read-only root
 # file system of a container, so no process the Agent runs can weaken it. browser-use-env only reads it.
+RUN mkdir -p /etc/chromium/policies/managed && chmod 0755 /etc/chromium /etc/chromium/policies /etc/chromium/policies/managed
 COPY --chown=root:root --chmod=0444 chromium-policy.json /etc/chromium/policies/managed/cantilune-profile.json
 
 ENV DISPLAY=:99
