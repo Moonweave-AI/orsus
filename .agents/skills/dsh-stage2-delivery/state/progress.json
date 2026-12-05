@@ -50,7 +50,16 @@
     "S4-5",
     "S4-6",
     "S4-7",
-    "S4-8"
+    "S4-8",
+    "S5-1",
+    "S5-2",
+    "S5-3",
+    "S5-4",
+    "S5-5",
+    "S5-6",
+    "S5-7",
+    "S5-8",
+    "S5-9"
   ],
   "merged": {
     "S0-1": {
@@ -261,10 +270,6 @@
       "branch": "s2/S1/S1-10-fix-4",
       "merged": "2026-12-03"
     },
-    "S5-7": {
-      "branch": "s2/S5/S5-7",
-      "merged": "2026-12-03"
-    },
     "S0-2": {
       "branch": "umbrella of S0-2a to S0-2f",
       "merged": "2026-12-03"
@@ -283,14 +288,6 @@
     },
     "S1-11": {
       "branch": "+s2/S1/S1-11",
-      "merged": "2026-12-03"
-    },
-    "S5-4": {
-      "branch": "+s2/S5/S5-4",
-      "merged": "2026-12-03"
-    },
-    "S5-6": {
-      "branch": "+s2/S5/S5-6",
       "merged": "2026-12-03"
     },
     "S3-3": {
@@ -343,10 +340,6 @@
     },
     "S1-13": {
       "branch": "s2/S1/S1-13",
-      "merged": "2026-12-04"
-    },
-    "S5-1": {
-      "branch": "s2/S5/S5-1",
       "merged": "2026-12-04"
     },
     "S8-1-fix-7": {
@@ -409,10 +402,6 @@
       "branch": "s2/G/G-S1-fix-1",
       "merged": "2026-12-04"
     },
-    "S5-2": {
-      "branch": "s2/S5/S5-2",
-      "merged": "2026-12-04"
-    },
     "S0-1-snapshots-fix-3": {
       "branch": "s2/S0/S0-1-snapshots-fix-3",
       "merged": "2026-12-04"
@@ -435,10 +424,6 @@
     },
     "G-S1-fix-5": {
       "branch": "s2/G/G-S1-fix-5",
-      "merged": "2026-12-04"
-    },
-    "S5-5": {
-      "branch": "s2/S5/S5-5",
       "merged": "2026-12-04"
     },
     "G-int-fix-2": {
@@ -467,10 +452,6 @@
     },
     "S0-1-snapshots-fix-7": {
       "branch": "s2/S0/S0-1-snapshots-fix-7",
-      "merged": "2026-12-04"
-    },
-    "S5-3": {
-      "branch": "s2/S5/S5-3",
       "merged": "2026-12-04"
     },
     "G-S1-fix-9": {
@@ -609,10 +590,6 @@
       "branch": "s2/G/G-S2-fix-S2-2",
       "merged": "2026-12-05"
     },
-    "S5-9": {
-      "branch": "s2/S5/S5-9",
-      "merged": "2026-12-05"
-    },
     "G-S2-fix2-S2-3": {
       "branch": "s2/G/G-S2-fix2-S2-3",
       "merged": "2026-12-05"
@@ -639,10 +616,6 @@
     },
     "G-S2-sdk-takeover": {
       "branch": "s2/G/G-S2-sdk-takeover",
-      "merged": "2026-12-05"
-    },
-    "S5-8": {
-      "branch": "s2/S5/S5-8",
       "merged": "2026-12-05"
     },
     "S6-2": {
@@ -711,6 +684,10 @@
     },
     "S7-2": {
       "branch": "s2/S7/S7-2",
+      "merged": "2026-12-05"
+    },
+    "G-S5-fix-1": {
+      "branch": "s2/G/G-S5-fix-1",
       "merged": "2026-12-05"
     }
   },
@@ -1111,6 +1088,18 @@
           "G-S2-U1-live"
         ],
         "snapshots": "X4/X5 keyless snapshots (environment-takeover-summary, render-look-visual-check, media, commerce) and TS/Python SDK takeover projections pass"
+      }
+    },
+    "G-S5": {
+      "status": "passed",
+      "closed": "2026-12-05",
+      "verification": {
+        "date": "2026-12-05",
+        "tests": "60/60 files, 1234/1234 tests passed across channels, connectors, duty, heartbeat, intervention, pack-life; 4/4 files 55/55 bench proactive tests",
+        "X7": "precision=0.857 (>=0.8), recall=0.947 (>=0.6), accuracy=0.803 on 66 internal scenarios",
+        "trials": "7-day heartbeat simulated report (ran=58, silent=46, spend=$2.42) and 14-day pack-life trial (PASS, spend=$3.314/$10, unauthorizedActions=0, usefulRate=0.7791 >= 0.75)",
+        "snapshots": "commerce-staging-handoff, heartbeat-tick, notify-tool headless replays pass; TS and Python SDK heartbeat/tick projections pass",
+        "fix1": "All 3 gate-G-S5 blocking items fixed (oneClickMerchants hostFacts/port, multi-arg purchase-confirm anchors, TS+Python heartbeat/tick SDK projections); WeChat live reply test skipped per owner decision"
       }
     }
   },
@@ -2310,6 +2299,11 @@
       "date": "2026-12-05",
       "event": "gate-passed",
       "detail": "G-S4 closed (passed-with-parked): S4-1..S4-8 marked done; S6-3 and S7-7 merged; started S6-6 and S7-2."
+    },
+    {
+      "date": "2026-12-05",
+      "event": "gate-passed",
+      "detail": "G-S5 closed (passed): S5-1..S5-9 marked done; X7 (precision 0.857, recall 0.947), 7-day & 14-day trials, and all 3 G-S5-fix-1 findings verified."
     }
   ],
   "notes": {
