@@ -25,3 +25,8 @@ export function mountFrame() {
 
 /** Let queued promise continuations run. */
 export const settle = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 0) })
+
+/** A loaded app view with the default frame bounds and a fixed host version. */
+export function appView(html: string) {
+  return { server: 'demo', html, frame: { minHeight: 80, initialHeight: 320, maxHeight: 1000 }, hostVersion: '1.2.3' }
+}

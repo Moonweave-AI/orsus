@@ -9,6 +9,7 @@ export const en = {
   frameTitle: 'Interactive app from {server}',
   loading: 'Loading app',
   loadFailed: 'The app could not be loaded.',
+  navigated: 'The app tried to leave its frame and was stopped.',
   retry: 'Retry',
 }
 
@@ -21,5 +22,6 @@ export const zh: Record<McpAppsKey, string> = {
   frameTitle: '来自 {server} 的交互式应用',
   loading: '正在加载应用',
   loadFailed: '无法加载该应用',
+  navigated: '该应用试图离开其框架，已被停止。',
   retry: '重试',
 }

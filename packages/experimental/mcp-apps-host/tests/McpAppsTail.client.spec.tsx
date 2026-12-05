@@ -10,13 +10,14 @@ import { McpAppsTail, type McpAppsInjected } from '../src/client/McpAppsTail.tsx
 import type { McpAppActions } from '../src/client/McpApp.tsx'
 import { en } from '../src/client/locales.ts'
 import type { McpAppEntry } from '../src/client/node.ts'
+import { appView } from './frame.client.ts'
 
 afterEach(cleanup)
 
 const entry = (seq: number, uri: string): McpAppEntry => ({ seq, callId: ToolCallId(`call-${seq}`), uri, server: 'demo', resultText: undefined })
 
 function tail(apps: McpAppEntry[] | undefined, closing = 10) {
-  const load = vi.fn(async () => '<p>doc</p>')
+  const load = vi.fn(async () => appView('<p>doc</p>'))
   const actions: McpAppActions = { load, callTool: vi.fn() }
   const actionsFor = vi.fn<McpAppsInjected['actionsFor']>(() => actions)
   const props = {

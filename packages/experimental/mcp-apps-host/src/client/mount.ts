@@ -25,7 +25,7 @@ function register(ctx: Context): void {
       load: async (entry, signal) => {
         const result = await ctx.remote.mcpApps.resource({ sessionId, callId: entry.callId, uri: entry.uri }, signal)
         if (!result.ok) throw result.error
-        return result.value.html
+        return result.value
       },
       callTool: async (entry, name, args, signal) => {
         const result = await ctx.remote.mcpApps.callTool({ sessionId, callId: entry.callId, uri: entry.uri, name, arguments: args }, signal)

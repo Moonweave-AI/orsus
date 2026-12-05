@@ -13,6 +13,7 @@ import type { McpAppEntry } from '../src/client/node.ts'
 import type { McpAppsInjected } from '../src/client/McpAppsTail.tsx'
 import { inject, mountMcpApps } from '../src/client/mount.ts'
 import { mcpAppsDefinition } from '../src/client/node.ts'
+import { appView } from './frame.client.ts'
 
 const contribution: TypertRemoteContribution = { package: '@moonweaveai/dsh-experimental-mcp-apps-host', descriptors: [] }
 const sessionId = SessionId('apps-session')
@@ -26,7 +27,7 @@ async function fixture() {
   }
   new TestRemote()
   const resource = vi.fn<(request: McpAppResourceRequest, signal: AbortSignal) => Promise<RemoteResult<McpAppResourceView>>>(
-    async () => ({ ok: true, value: { server: 'demo', html: '<p>doc</p>' } }))
+    async () => ({ ok: true, value: appView('<p>doc</p>') }))
   const callTool = vi.fn<(request: McpAppCallRequest, signal: AbortSignal) => Promise<RemoteResult<McpAppCallResult>>>(
     async () => ({ ok: true, value: { ok: false, code: 'tool-unavailable', message: 'no' } }))
   ctx.provide('remote.mcpApps', { resource, callTool } as never)
@@ -61,7 +62,7 @@ it('registers the node and turn-tail entry, binds Remote calls to the Session, a
     expect(actionsFor(sessionId)).toBe(actions)
     expect(actionsFor(SessionId('other'))).not.toBe(actions)
     const signal = new AbortController().signal
-    expect(await actions.load(entry, signal)).toBe('<p>doc</p>')
+    expect(await actions.load(entry, signal)).toEqual(appView('<p>doc</p>'))
     expect(b.resource).toHaveBeenCalledWith({ sessionId, callId: entry.callId, uri: entry.uri }, signal)
     expect(await actions.callTool(entry, 'mcp__demo__echo', { a: 1 }, signal)).toEqual({ ok: false, code: 'tool-unavailable', message: 'no' })
     expect(b.callTool).toHaveBeenCalledWith({ sessionId, callId: entry.callId, uri: entry.uri, name: 'mcp__demo__echo', arguments: { a: 1 } }, signal)
