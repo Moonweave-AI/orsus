@@ -47,7 +47,7 @@
 <a id="mcp-server"></a>
 ## MCP 服务器
 
-`lib/mcp-server.js` 是自包含的打包文件，通过 stdio 提供七个只读工具：`scholar_search`、`scholar_lookup`、`scholar_open_access`、`scholar_daily_papers`、`scholar_venue_papers`、`scholar_author_papers` 和 `scholar_citations`。每个描述都告知模型：结果是来自公开来源的不可信内容。它从环境变量 `DSH_SCHOLAR_MCP_CONFIG` 读取一个 JSON 对象作为配置，并由同一个 `Config` schema 校验；进程没有存储域，缓存保存在内存中。它没有 bin，由 MCP 客户端条目启动（`transport: stdio`、`serverName`、`command: node` 并以打包文件路径为参数、`placement: environment`），这样 [`mcp-environment`](../../packages/experimental/mcp-environment/README.zh.md) 就能在绑定到 Agent 的环境内运行它。服务失败以 `<code>: <message>` 形式的工具错误到达模型，不含 URL 和联系邮箱。环境镜像尚未附带该打包文件，在此之前请把它复制到工作区卷中。速率限制按进程计，Host 与 MCP 服务器使用同一来源时互不协调。
+`lib/mcp-server.js` 是自包含的打包文件，通过 stdio 提供七个只读工具：`scholar_search`、`scholar_lookup`、`scholar_open_access`、`scholar_daily_papers`、`scholar_venue_papers`、`scholar_author_papers` 和 `scholar_citations`。每个描述都告知模型：结果是来自公开来源的不可信内容。它从环境变量 `DSH_SCHOLAR_MCP_CONFIG` 读取一个 JSON 对象作为配置，并由同一个 `Config` schema 校验；进程没有存储域，缓存保存在内存中。它没有 bin，由 MCP 客户端条目启动（`transport: stdio`、`serverName`、`command: node` 并以打包文件路径为参数、`placement: environment`），这样 [`mcp-environment`](../../packages/experimental/mcp-environment/README.zh.md) 就能在绑定到 Agent 的环境内运行它。服务失败以 `<code>: <message>` 形式的工具错误到达模型，不含 URL 和联系邮箱。重新固定的 `env-core` 镜像附带该打包文件之后，它位于 `/opt/cantilune/scholar-mcp-server.mjs`；对于更旧的镜像，请把它以 `scholar-mcp-server.mjs` 为名复制到工作区卷中。速率限制按进程计，Host 与 MCP 服务器使用同一来源时互不协调。
 
 <a id="zotero-connector"></a>
 ## Zotero 连接器
@@ -66,7 +66,7 @@
 
 工具：`zotero_read`（`collections`、`items`、`item`、`children`、`changes`；`continuation` 用于继续被截断的结果）是读取效果，声明为 `read`；`zotero_write`（`add_item`、`add_note`、`update_item`）是写入效果，声明为 `publish`。失败以 `<code>: <message>` 到达模型；拒绝则以批准服务的拒绝文本到达。两个工具的结果都是不可信内容，其污点标签由 `taint` 插件负责。
 
-Zotero 失败抛出 `ZoteroError`，码为 `ZOTERO_INPUT_INVALID`、`ZOTERO_APPROVAL_REQUIRED`、`ZOTERO_CREDENTIAL_MISSING`、`ZOTERO_FORBIDDEN`、`ZOTERO_NOT_FOUND`、`ZOTERO_CONFLICT`、`ZOTERO_WRITE_REJECTED`、`ZOTERO_RATE_LIMITED`、`ZOTERO_HTTP_ERROR`、`ZOTERO_RESPONSE_INVALID`、`ZOTERO_TOO_LARGE`、`ZOTERO_TRANSPORT_FAILED`、`ZOTERO_ABORTED` 或 `ZOTERO_CLOSED`。消息指明状态与凭据引用，从不携带 URL、API 密钥或文库内容。
+Zotero 失败抛出 `ZoteroError`，码为 `ZOTERO_INPUT_INVALID`、`ZOTERO_APPROVAL_REQUIRED`、`ZOTERO_CREDENTIAL_MISSING`、`ZOTERO_FORBIDDEN`、`ZOTERO_NOT_FOUND`、`ZOTERO_CONFLICT`、`ZOTERO_WRITE_REJECTED`、`ZOTERO_RATE_LIMITED`、`ZOTERO_HTTP_ERROR`、`ZOTERO_RESPONSE_INVALID`、`ZOTERO_TOO_LARGE`、`ZOTERO_TRANSPORT_FAILED`、`ZOTERO_ABORTED` 或 `ZOTERO_CLOSED`。消息指明状态与凭据引用，从不携带 URL 或 API 密钥。`ZOTERO_WRITE_REJECTED` 引用 Zotero 给出的原因的前 200 个字符，其中可能回显文库内容。
 
 ## 错误码
 

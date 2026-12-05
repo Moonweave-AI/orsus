@@ -44,7 +44,7 @@ kind: "package-reference"
 | `sinks` | 见下文 | 本轮不可信期间每个出口类别的策略：`allow`、`approve` 或 `refuse`。每个省略字段都由 `resolveTaintSpec()` 填入默认值。 |
 | `sinkTools` | `environment`（`request_change`、`restore`）；对外抓取/搜索/信息流/MCP 资源工具为 `external-send`；shell、终端与代码工具（`bash`、`pwsh`、`terminal_send`、`run_code`）为 `external-write`（shell 工具、`write` 与 `edit` 放宽 `sandbox_permissions` 时为 `environment-widen`）；`capability_request`；`plugin_manager` 变更（`capability-install`）与 `review_update`（`external-send`）；共享写入工具；带 `requestVerified` 的 `memory_remember` | 把指定工具定为出口的规则，可按参数值进一步选择；先于任何只读捷径检查。 |
 | `mcpSink` | `external-send` | 提供方未声明为只读的 MCP 工具所属的出口类别；`none` 关闭该规则。 |
-| `untrustedTools` | 网页、浏览器、计算机、频道、信息流、消息、插件市场及 MCP 资源工具；工作流、作业输出、终端读取、团队记忆、会话查询、压缩历史召回（`history_recall`）、Zotero 读取、邮件与日历连接器读取和搜索、空间、数据查询、项目图与工作区读取工具 | 其结果不可信的工具名或 `*` 模式。 |
+| `untrustedTools` | 网页、浏览器、计算机、频道、信息流、消息、插件市场及 MCP 资源工具；工作流、作业输出、终端读取、团队记忆、会话查询、压缩历史召回（`history_recall`）、Zotero 读取、邮件与日历连接器读取和搜索、空间、数据查询、项目图与工作区读取工具 | 其结果不可信的工具名或 `*` 模式。你设置的列表会替换这些默认值，因此它还必须列出外部内容工具（`zotero_read`、`connector_read`、`connector_search`、`history_recall`、`web_fetch` 以及上文其他工具）。 |
 | `routineTools` | 内置本地文件、会话本地、本地只读查询与本地作业/终端/子智能体控制工具的精确名称，以及 `environment`、`plugin_manager`、`memory_remember` 与 `memory_request_forget` 的非出口动作 | 被污染期间在未命中任何出口或路径规则时无需决定即可运行的精确工具名（不允许 `*` 通配符）。 |
 | `memoryRecallTools`、`fileReadTools`、`fileWriteTools`、`fileEditTools`、`pathArguments` | `memory_recall`；`read`、`read_image`、`grep`、`glob`；`write`；`edit`；`file_path`、`path` | 结果携带召回事实信任或文件标签的工具，以及存放路径的参数名。 |
 | `fileCommandRules` | `str_replace_editor`：`view` 读取，`create` 写入，其他命令为编辑 | 由操作参数决定读取、写入或编辑的工具。 |

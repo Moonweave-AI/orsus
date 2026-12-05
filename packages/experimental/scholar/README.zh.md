@@ -77,13 +77,13 @@ const cited = await ctx.scholar.citations({ paperId: 'ARXIV:1706.03762', directi
     serverName: scholar
     transport: stdio
     command: node
-    args: ['/workspace/scholar-mcp-server.js']
+    args: ['/workspace/scholar-mcp-server.mjs']
     env:
       DSH_SCHOLAR_MCP_CONFIG: '{"contact":"researcher@example.org"}'
     placement: environment
 ```
 
-挂载 `@moonweaveai/dsh-experimental-mcp-environment`，条目才能在绑定到 Agent 的环境内运行。服务器从 `DSH_SCHOLAR_MCP_CONFIG` 读取配置，它是由同一 `Config` 校验的 JSON 对象。`mcp-client` 条目把 `env` 的值视为机密。该包是 `lib/mcp-server.js`，由 `pnpm run build:artifacts` 构建；环境镜像尚未附带它，在此之前，请把该文件复制到工作区卷中 `args` 所示的路径。
+挂载 `@moonweaveai/dsh-experimental-mcp-environment`，条目才能在绑定到 Agent 的环境内运行。服务器从 `DSH_SCHOLAR_MCP_CONFIG` 读取配置，它是由同一 `Config` 校验的 JSON 对象。`mcp-client` 条目把 `env` 的值视为机密。该包是 `lib/mcp-server.js`，由 `pnpm run build:artifacts` 构建；重新固定的 `env-core` 镜像附带它之后，它位于 `/opt/cantilune/scholar-mcp-server.mjs`，请把 `args` 指向该路径；对于更旧的镜像，请把该文件以 `scholar-mcp-server.mjs` 为名复制到工作区卷中 `args` 所示的路径。
 
 ### 连接 Zotero 文库
 
