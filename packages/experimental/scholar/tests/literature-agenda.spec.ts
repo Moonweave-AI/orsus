@@ -38,7 +38,7 @@ describe('literature agenda', () => {
     const polled: string[] = []
     const provider = literatureCheckAgenda({ poll: (resident) => { polled.push(resident); return Promise.resolve({ ...EMPTY, failures: [{ watch: literatureWatchId('w-2'), code: 'X' }] }) } })
     expect(provider.name).toBe('literature-check')
-    const items = await provider.collect(ADA, 0)
+    const items = await provider.collect(ADA, new Date(0))
     expect(polled).toEqual([ADA])
     expect(items.map(item => item.kind)).toEqual(['literature-source-failed'])
   })
@@ -49,7 +49,7 @@ describe('literature agenda', () => {
       takeDigest: () => Promise.resolve([record('First', 'why')]),
     })
     expect(provider.name).toBe('literature-learn')
-    const items = await provider.collect(ADA, 0)
+    const items = await provider.collect(ADA, new Date(0))
     expect(items.map(item => item.kind)).toEqual(['literature-source-failed', 'literature-digest'])
   })
 })

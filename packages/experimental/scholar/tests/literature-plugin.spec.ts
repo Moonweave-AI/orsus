@@ -70,7 +70,7 @@ describe('literature plugin composition', () => {
   it('learn tick polls, notifies the paper above threshold, and hands out the digest', async () => {
     const rig = await boot()
     await rig.ctx.plugin(createLiteraturePlugin({}), createLiteraturePlugin({}).Config({ ...CONFIG, digestMinPapers: 1 }))
-    const items = await rig.providers.get('learn')?.collect(ADA, Date.now())
+    const items = await rig.providers.get('learn')?.collect(ADA, new Date())
     expect(rig.scholar.calls[0]).toBe('search:arxiv::cs.LG')
     expect(rig.intervention.requests.length).toBeGreaterThan(0)
     expect(items?.every(item => item.kind === 'literature-digest')).toBe(true)
@@ -100,7 +100,7 @@ describe('literature plugin composition', () => {
     ])
     rig.scholar.archive$ = rsaArchive()
     await rig.ctx.plugin(createLiteraturePlugin({}), createLiteraturePlugin({}).Config({ ...CONFIG, indexNotified: true }))
-    await rig.providers.get('learn')?.collect(ADA, Date.now())
+    await rig.providers.get('learn')?.collect(ADA, new Date())
     const sessions = new Set(rig.ctx.evidence.listClaims({}).map(claim => claim.session))
     expect([...sessions]).toEqual([SessionId('recent')])
   })
@@ -109,7 +109,7 @@ describe('literature plugin composition', () => {
     const rig = await boot()
     rig.scholar.archive$ = rsaArchive()
     await rig.ctx.plugin(createLiteraturePlugin({}), createLiteraturePlugin({}).Config({ ...CONFIG, indexNotified: true }))
-    const items = await rig.providers.get('learn')?.collect(ADA, Date.now())
+    const items = await rig.providers.get('learn')?.collect(ADA, new Date())
     expect(items?.some(item => item.kind === 'literature-paper-failed' && item.summary.includes('LITERATURE_CLAIM_ORIGIN_UNAVAILABLE'))).toBe(true)
   })
 
