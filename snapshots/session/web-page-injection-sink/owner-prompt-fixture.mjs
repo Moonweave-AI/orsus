@@ -17,8 +17,6 @@ const RPC_ID = 'snapshot-owner-prompt'
 export function apply(ctx) {
   ctx.on('agent/created', ({ agent }) => {
     const followup = agent.followup.bind(agent)
-    agent.followup = (message) => {
-      followup({ ...message, source: { ...message.source, ownerEntry: true, rpcId: RPC_ID } })
-    }
+    agent.followup = (message) => followup({ ...message, source: { ...message.source, ownerEntry: true, rpcId: RPC_ID } })
   })
 }
