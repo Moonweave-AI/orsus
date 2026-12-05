@@ -46,9 +46,12 @@ def extents(node, coord):
 saved = Node('Field', '/original', 'text')
 inserted = Node('Field', '/new', 'text')
 layout = sys.argv.pop()
-controls = {'before': [saved], 'inserted': [inserted, saved], 'removed': [inserted], 'replaced': [saved]}[layout]
-left = Node('Document', '/replacement' if layout == 'replaced' else '/left', 'frame', controls, [10, 20, 800, 600])
-right = Node('Dialog', '/right', 'frame', [Node('Sibling field', '/sibling', 'text')], [20, 30, 400, 300])
+decorated = layout in ('decorated', 'ambiguous')
+controls = {'inserted': [inserted, saved], 'removed': [inserted]}.get(layout, [saved])
+left = Node('Document', '/replacement' if layout == 'replaced' else '/left', 'frame', controls,
+            [6, -2, 809, 628] if decorated else [10, 20, 800, 600])
+right = Node('Document' if decorated else 'Dialog', '/right', 'frame', [Node('Sibling field', '/sibling', 'text')],
+             [10, 20, 800, 600] if layout == 'ambiguous' else [20, 30, 400, 300])
 app = Node('Writer', '/app', 'application', [left, right])
 
 gi = sys.modules['gi'] = ModuleType('gi')
@@ -64,7 +67,7 @@ repo.Atspi = NS(
 `
 
 const python = spawnSync('python3', ['--version'], { timeout: 5000 }).status === 0
-const documentScope = JSON.stringify({ title: 'Document', bounds: [10, 20, 800, 600] })
+const documentScope = JSON.stringify({ title: 'Document', bounds: [[10, 20, 800, 600]] })
 
 function runAccessibility(command: string, scope: string, layout: string, ...args: string[]): { reply: unknown; effects: string } {
   const result = spawnSync('python3', ['-c', `${REGISTRY}\n${ATSPI_SOURCE}`, command, '42', '30', '10', scope, ...args, layout], {
@@ -78,8 +81,15 @@ describe.skipIf(!python)('AT-SPI program', () => {
   it('scopes a window tree to its matching top-level object and refuses an unmatched window', () => {
     const tree = TreeReply.parse(runAccessibility('tree', documentScope, 'before').reply)
     expect(tree).toMatchObject({ status: 'tree', elements: [{ reference: ':1.2:/left' }, { reference: ':1.2:/original' }] })
-    expect(runAccessibility('tree', JSON.stringify({ title: 'Unknown', bounds: [10, 20, 800, 600] }), 'before').reply)
+    expect(runAccessibility('tree', JSON.stringify({ title: 'Unknown', bounds: [[10, 20, 800, 600]] }), 'before').reply)
       .toEqual({ status: 'stale-scope' })
+  })
+
+  it('selects the GTK frame without exposing a same-title sibling and refuses two matching roots', () => {
+    const scope = JSON.stringify({ title: 'Document', bounds: [[10, 20, 800, 600], [6, -2, 809, 628]] })
+    expect(TreeReply.parse(runAccessibility('tree', scope, 'decorated').reply))
+      .toMatchObject({ status: 'tree', elements: [{ reference: ':1.2:/left' }, { reference: ':1.2:/original' }] })
+    expect(runAccessibility('tree', scope, 'ambiguous').reply).toEqual({ status: 'stale-scope' })
   })
 
   it.each(['set-value', 'do-action'])('keeps %s bound to the observed object when an identical control is inserted', (command) => {

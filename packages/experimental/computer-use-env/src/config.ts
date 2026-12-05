@@ -53,6 +53,10 @@ export interface Config {
   captureCommand: string
   /** X input executable. */
   xdotoolCommand: string
+  /** X11 client geometry executable. */
+  xwininfoCommand: string
+  /** X11 window properties executable. */
+  xpropCommand: string
   /** Wayland compositor executable. */
   compositorCommand: string
   /** VNC server executable for the Wayland output. */
@@ -100,6 +104,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   vncCommand: command('x11vnc'),
   captureCommand: command('import'),
   xdotoolCommand: command('xdotool'),
+  xwininfoCommand: command('xwininfo'),
+  xpropCommand: command('xprop'),
   compositorCommand: command('sway'),
   waylandVncCommand: command('wayvnc'),
   grimCommand: command('grim'),

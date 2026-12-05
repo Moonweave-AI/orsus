@@ -35,7 +35,8 @@ interface Snapshot {
   readonly elements: readonly Element[]
 }
 
-type AccessibilityScope = { title: string; bounds: readonly number[] } | { singleWindow: true } | null
+type ScreenRect = readonly [x: number, y: number, width: number, height: number]
+type AccessibilityScope = { title: string; bounds: readonly ScreenRect[] } | { singleWindow: true } | null
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
@@ -206,7 +207,7 @@ export class AgentOperations {
   private async state(run: Run, handle: string, windowId: number | undefined, details: boolean): Promise<JsonValue> {
     const pid = this.pid(run, handle)
     const windows = await this.windows(run, pid)
-    const scope = this.scopeOf(windows, windowId)
+    const scope = await this.scopeOf(run, windows, windowId)
     const tree = TreeReply.parse(await this.python(run, ['tree', ...this.treeArgs(pid, scope)]))
     if (tree.status === 'stale-scope') {
       if (windowId === undefined) throw new NativeError('STALE_APP', 'The application is no longer available; select it again with getApp')
@@ -223,18 +224,52 @@ export class AgentOperations {
     }
   }
 
-  private scopeOf(windows: readonly WindowInfo[], windowId: number | undefined): AccessibilityScope {
+  private async scopeOf(run: Run, windows: readonly WindowInfo[], windowId: number | undefined): Promise<AccessibilityScope> {
     if (windowId === undefined) return null
     const target = windows.find(window => window.windowId === windowId)
     if (target === undefined) throw new NativeError('STALE_WINDOW', 'The window no longer exists; list windows again')
     if (this.config.display === 'wayland') return { singleWindow: true }
-    const { title, bounds: { x, y, width, height } } = target
+    const { title } = target
     if (title === '') throw new NativeError('STALE_WINDOW', 'The window has no accessible title match; list windows again')
-    if (windows.some(window => window !== target && window.title === title && window.bounds.x === x && window.bounds.y === y
-      && window.bounds.width === width && window.bounds.height === height)) {
-      throw new NativeError('STALE_WINDOW', 'Several windows match the same title and bounds; distinguish the windows and read state again')
+    const bounds = await this.xAccessibilityBounds(run, windowId)
+    for (const sibling of windows) {
+      if (sibling === target || sibling.title !== title) continue
+      const siblingBounds = await this.xAccessibilityBounds(run, sibling.windowId)
+      if (bounds.some(rect => siblingBounds.some(other => rect.every((value, index) => value === other[index])))) {
+        throw new NativeError('STALE_WINDOW', 'Several windows match the same title and bounds; distinguish the windows and read state again')
+      }
     }
-    return { title, bounds: [x, y, width, height] }
+    return { title, bounds }
+  }
+
+  private async xAccessibilityBounds(run: Run, windowId: number): Promise<readonly ScreenRect[]> {
+    const id = String(windowId)
+    const geometry = await run.desktop.execChecked([this.config.xwininfoCommand, '-id', id], run.signal)
+    const report = geometry.stdout.toString('utf8')
+    const field = (label: string): number => Number(new RegExp(`^  ${label}: +(-?\\d+)$`, 'mu').exec(report)?.[1])
+    const x = field('Absolute upper-left X')
+    const y = field('Absolute upper-left Y')
+    const width = field('Width')
+    const height = field('Height')
+    const border = field('Border width')
+    if (![x, y, width, height, border].every(Number.isSafeInteger) || width <= 0 || height <= 0 || border < 0) {
+      throw new ComputerEnvironmentError('The X11 window geometry is invalid. Check the desktop window geometry command.', 'COMPUTER_ENV_COMMAND')
+    }
+    const client: ScreenRect = [x + border, y + border, width, height]
+
+    // GTK reports the window manager frame as its top-level AT-SPI bounds.
+    const property = await run.desktop.execChecked([this.config.xpropCommand, '-id', id, '_NET_FRAME_EXTENTS'], run.signal)
+    const extents = property.stdout.toString('utf8').trim()
+    if (/^_NET_FRAME_EXTENTS:\s+(?:not found|no such atom on any window)\.$/u.test(extents)) return [client]
+    const match = /^_NET_FRAME_EXTENTS\(CARDINAL\) = (\d+), (\d+), (\d+), (\d+)$/u.exec(extents)
+    const left = Number(match?.[1])
+    const right = Number(match?.[2])
+    const top = Number(match?.[3])
+    const bottom = Number(match?.[4])
+    if (![left, right, top, bottom].every(value => value <= 0xffff_ffff)) {
+      throw new ComputerEnvironmentError('The X11 window frame extents are invalid. Check the desktop window manager.', 'COMPUTER_ENV_COMMAND')
+    }
+    return [client, [client[0] - left, client[1] - top, width + left + right, height + top + bottom]]
   }
 
   private treeArgs(pid: number, scope: AccessibilityScope): string[] {
@@ -252,7 +287,7 @@ export class AgentOperations {
     if (snapshot?.pid !== pid || element === undefined) throw stale()
     if (command === 'inspect') this.center(element)
     const windows = snapshot.windowId === undefined ? [] : await this.windows(run, pid)
-    const scope = this.scopeOf(windows, snapshot.windowId)
+    const scope = await this.scopeOf(run, windows, snapshot.windowId)
     const argv = [command, ...this.treeArgs(pid, scope), snapshot.root, element.reference, ...args]
     const reply = ElementReply.parse(await this.python(run, argv))
     if (reply.status === 'stale-element' || reply.status === 'stale-scope') throw stale()
