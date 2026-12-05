@@ -51,11 +51,11 @@ Each field must be a positive safe integer; the plugin fails at load otherwise. 
 | `history_recall` with `id` | The segment's original messages as `#<seq> <role>` entries, up to `pageChars` characters |
 | `history_recall` with `id` and `offset` | The next page, using the `nextOffset` of the previous page |
 
-A segment id is the `compactionId` of the `compaction/*` events that created it. It never changes: a later compaction that shadows an earlier checkpoint adds a new segment and leaves the earlier id and its original messages recallable. Recalling the later segment shows the earlier checkpoint text exactly as the model saw it.
+A segment id is the `compactionId` of the `compaction/*` events that created it. It never changes: a later compaction that shadows an earlier checkpoint adds a new segment and leaves the earlier id and its original messages recallable. Recalling the later segment shows the earlier checkpoint's logged text.
 
 ### Failures and recovery
 
-An id that is not a committed compaction of the calling session is refused with `RECALL_UNKNOWN_SEGMENT`, whether it never existed or belongs to another session. An `offset` outside the transcript or inside a surrogate pair is refused with `RECALL_INVALID_OFFSET`. A caller without an agent is refused with `RECALL_MISSING_AGENT`. When the session log cannot be read, the model receives `RECALL_READ_FAILED` with a fixed message and the cause goes only to the internal log. Cancellation is preserved.
+An id that is not a committed compaction of the calling session is refused with `RECALL_UNKNOWN_SEGMENT`, whether it never existed or belongs to another session. An `offset` outside the transcript, inside a surrogate pair, or without an `id` is refused with `RECALL_INVALID_OFFSET`. A caller without an agent is refused with `RECALL_MISSING_AGENT`. When the session log cannot be read, the model receives `RECALL_READ_FAILED` with a fixed message and the cause goes only to the internal log. Cancellation is preserved.
 
 -----
 
@@ -65,7 +65,7 @@ An id that is not a committed compaction of the calling session is refused with 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The tool is a pure function of the session log. It observes the calling session through `ctx.sessionQuery.observeSession`, the asynchronous cut that the [synchronous-read deprecation](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.md) prescribes, and releases the lease before returning.
+The tool is a pure function of the session log. It takes an exact cut of the calling session through `ctx.sessionQuery.observeSession`, an asynchronous read, and releases the lease before returning. It uses none of the synchronous readers that the [synchronous-read deprecation](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.md) bans. The cut exposes the whole event array, and every call scans it to rebuild the segment index, because `ctx.sessionQuery` offers no windowed read of one segment's events and the log has no segment projection; the deprecation note's requirement that each read cover only the requested window is therefore not yet met (see Known Limitations). The tool attests `effect: 'read'`, and its results are untrusted input to `dsh-experimental-taint`, which lowers the Session's trust for the rest of the turn because a recalled span may hold fetched pages, MCP results, or other outside content.
 
 A segment exists when a `compaction/summary` event is followed by the checkpoint `user/message` carrying the same `compactionId`. A summary whose replacement never landed replaced nothing and is not listed. The transcript renders every event in the summary's `shadowedSeqs` that derives a message, in surface order: text blocks verbatim, reasoning as `[reasoning] …`, tool calls as `[tool-call <name>] <arguments>`, and any other block as its type name.
 
@@ -132,7 +132,8 @@ Results are appended after the reusable request prefix and do not invalidate ear
 
 - **Ids are discovered by listing** — checkpoint text does not yet name its segment id, so the model learns ids from the listing call.
 - **No search** — the tool reads one segment by id; it does not search across segments.
-- **Original events only** — recall renders the logged message events and ignores later image-offload selections.
+- **Original events only** — recall renders the logged message events and ignores later image-offload selections. A tool result is rendered without its call id and error flag, so two parallel calls to the same tool cannot be matched to their results.
+- **Each call reads the whole log** — the segment index is rebuilt from the complete event array on every call; a windowed read and a segment projection are deferred until `ctx.sessionQuery` offers a bounded read of selected events.
 
 <a id="dev-note"></a>
 ### Dev Note

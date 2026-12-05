@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, type Fiber } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import BasicCompactionEngine from '@moonweaveai/dsh-compaction-basic'
@@ -165,8 +165,10 @@ describe('registration', () => {
       .toEqual({ kind: 'list', count: 0, omitted: 2 })
     expect(tool.output.presentationMeta?.({}, { id: 'c1', offset: 3, totalChars: 9, text: 'abcd' }))
       .toEqual({ kind: 'segment', id: 'c1', offset: 3, returned: 4, totalChars: 9 })
+    expect(mounted.ctx.tools.attestedEffect(tool)).toEqual({ plugin: '@moonweaveai/dsh-tool-recall', effect: 'read', intrinsic: false })
     await mounted.fiber.dispose()
     expect(mounted.ctx.tools.schemas()).toEqual([])
+    expect(mounted.ctx.tools.attestedEffect(tool)).toBeUndefined()
   })
 
   it('applies documented defaults and rejects non-positive or fractional limits at load', () => {
@@ -284,6 +286,22 @@ describe('segment ids and exact recall', () => {
     expect(cancelled.isError).toBe(true)
   })
 
+  it('surfaces an abort during the session read as cancellation, not as a read failure', async () => {
+    const mounted = await mount()
+    const session = conversation(mounted.ctx, 's5-abort', 1)
+    const controller = new AbortController()
+    const reason = new Error('operator stop')
+    const warn = vi.spyOn(mounted.ctx.logger, 'warn')
+    vi.spyOn(mounted.ctx.sessionQuery, 'observeSession').mockImplementation(() => {
+      controller.abort(reason)
+      return Promise.reject(new Error('read interrupted'))
+    })
+    const cancelled = await mounted.call(session, {}, controller.signal)
+    expect(cancelled.isError).toBe(true)
+    expect(errorCode(cancelled)).not.toBe('RECALL_READ_FAILED')
+    expect(warn).not.toHaveBeenCalled()
+  })
+
   it('reports an unreadable session without exposing the cause', async () => {
     const mounted = await mount()
     const detached = { id: SessionId('never-attached'), session: { id: SessionId('never-attached') } } as Agent
@@ -322,7 +340,7 @@ describe('size limits', () => {
       expect(guard).toBeLessThan(50)
     }
     expect(chunks.length).toBeGreaterThan(1)
-    expect(chunks.join('').replaceAll(/#\d+/g, '#')).toBe(whole.text.replaceAll(/#\d+/g, '#'))
+    expect(chunks.join('')).toBe(whole.text)
   })
 
   it('rejects an offset outside the transcript', async () => {
@@ -332,6 +350,15 @@ describe('size limits', () => {
     for (const offset of [-1, 10_000_000]) {
       expect(errorCode(await mounted.call(session, { id: compactionId, offset }))).toBe('RECALL_INVALID_OFFSET')
     }
+  })
+
+  it('refuses an offset without a segment id instead of returning the listing', async () => {
+    const mounted = await mount()
+    const session = conversation(mounted.ctx, 'o2', 3)
+    await compactNodes(mounted, session, 0, 3)
+    const refused = await mounted.call(session, { offset: 500 })
+    expect(errorCode(refused)).toBe('RECALL_INVALID_OFFSET')
+    expect(text(refused)).toContain('segment id')
   })
 
   it('lists only the newest maxSegments and cuts previews at previewChars', async () => {

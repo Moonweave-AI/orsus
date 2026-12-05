@@ -199,6 +199,8 @@ const DEFAULT_UNTRUSTED_TOOLS: readonly string[] = [
   'project_execution_next', 'project_graph_overview', 'project_graph_expand', 'project_graph_path', 'project_graph_inspect',
   'project_graph_changes', 'project_graph_*',
   'workspace_get', 'workspace_list', 'workspace_activity', 'team_task_get', 'team_task_list',
+  // Library items, mail, and calendar events written by others, and compacted history that replays original tool results.
+  'zotero_read', 'connector_read', 'connector_search', 'history_recall',
 ]
 
 /**
@@ -216,7 +218,7 @@ const DEFAULT_ROUTINE_TOOLS: readonly string[] = [
   'list_agents', 'list_subagent_models', 'job_list', 'job_output', 'schedule_list', 'terminal_list', 'terminal_read',
   'cordis_inspect_list', 'cordis_inspect_query', 'resident_charter_read', 'memory_recall', 'query_team_memory',
   'session_search', 'session_event_read', 'session_event_search', 'session_event_trace', 'session_trace',
-  'bus_list_threads', 'bus_thread_read', 'space_list', 'space_read', 'space_collaborators',
+  'history_recall', 'bus_list_threads', 'bus_thread_read', 'space_list', 'space_read', 'space_collaborators',
   'workspace_get', 'workspace_list', 'workspace_activity',
   'canti_space_query', 'canti_team_query', 'canti_project_query', 'canti_task_query', 'canti_agent_observe',
   'canti_content_read', 'canti_content_find', 'feed_list', 'feed_sources',

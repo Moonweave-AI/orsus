@@ -28,6 +28,8 @@ export type { RecallValue } from './output.ts'
 /** Cordis plugin name used by Loader diagnostics. */
 export const name = 'tool-recall'
 
+const PLUGIN = '@moonweaveai/dsh-tool-recall'
+
 /** Capability services required by the model-facing consumer. */
 export const inject = ['tools', 'sessionQuery']
 
@@ -69,6 +71,9 @@ function recall(
 ): RecallValue {
   const segments = collectSegments(events)
   if (args.id === undefined) {
+    if (args.offset !== undefined) {
+      throw new HarnessError('offset continues one segment page; pass the segment id as well, or omit offset to list segments', 'RECALL_INVALID_OFFSET')
+    }
     const shown = segments.slice(-limits.maxSegments)
     return {
       segments: shown.map(segment => ({
@@ -106,7 +111,7 @@ function recall(
  */
 export function apply(ctx: Context, config: ConfigInput = {}): void {
   const limits = resolveConfig(config)
-  ctx.tools.register(defineTool({
+  const tool = defineTool({
     name: 'history_recall',
     description: 'Read back the exact original messages behind a compacted checkpoint. Call without arguments to list this '
       + 'session\'s compacted segments by id, newest last; call with an id to read that segment. Long segments continue '
@@ -129,5 +134,7 @@ export function apply(ctx: Context, config: ConfigInput = {}): void {
       title: args.id === undefined ? 'List compacted history' : `Recall compacted history ${args.id}`,
       kind: 'read',
     }),
-  }))
+  })
+  ctx.tools.register(tool)
+  ctx.tools.attestEffect(tool, { plugin: PLUGIN, effect: 'read' })
 }
