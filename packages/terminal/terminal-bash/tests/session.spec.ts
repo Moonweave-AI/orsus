@@ -1723,4 +1723,28 @@ describe('LocalPtySession bounds, signals, and teardown', () => {
     expect((await operation.done).waitReason).toBe('session_exit')
   })
 
+  it('resolves close when the terminal output stream emits close without end', async () => {
+    vi.useFakeTimers()
+    const terminal = new FakeTerminal()
+    terminal.autoExitOnKill = false
+    const session = new LocalPtySession(terminal, config())
+    await initialize(session, terminal)
+
+    const operation = session.startSend({ text: 'sleep 60', submit: true })
+    await Promise.resolve()
+    terminal.terminate = async () => {
+      terminal.kills.push('SIGKILL')
+      // Destroying a PassThrough emits `close` without emitting `end`.
+      terminal.output.destroy()
+      terminal.outcome.resolve({ exitCode: null, signal: 'SIGKILL' })
+    }
+
+    await session.close('abrupt stream close')
+    expect((await operation.done).waitReason).toBe('session_exit')
+    expect(session.status()).toEqual({ kind: 'exited', exitCode: null, signal: 'SIGKILL' })
+    expect(terminal.output.listenerCount('data')).toBe(0)
+    expect(terminal.output.listenerCount('end')).toBe(0)
+    expect(terminal.output.listenerCount('close')).toBe(0)
+    expect(terminal.output.listenerCount('error')).toBe(0)
+  })
 })

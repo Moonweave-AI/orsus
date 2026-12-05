@@ -297,6 +297,7 @@ export class LocalPtySession implements TerminalBackendSession {
     this.scrollback = new BoundedTextBuffer(config.scrollbackMaxBytes, config.scrollbackLines)
     terminal.output.on('data', this.onTerminalData)
     terminal.output.once('end', this.onTerminalEnd)
+    terminal.output.once('close', this.onTerminalEnd)
     terminal.output.once('error', this.onTerminalError)
     this.completion = terminal.done.then(
       outcome => this.onExit(outcome),
@@ -481,6 +482,8 @@ export class LocalPtySession implements TerminalBackendSession {
   }
 
   private readonly onTerminalEnd = (): void => {
+    this.terminal.output.off('end', this.onTerminalEnd)
+    this.terminal.output.off('close', this.onTerminalEnd)
     this.onData(this.decoder.decode())
     this.appendOutput(this.sanitizer.flush())
     this.closeEmulator()
@@ -488,6 +491,8 @@ export class LocalPtySession implements TerminalBackendSession {
   }
 
   private readonly onTerminalError = (error: Error): void => {
+    this.terminal.output.off('end', this.onTerminalEnd)
+    this.terminal.output.off('close', this.onTerminalEnd)
     this.closeEmulator()
     this.onTransportFailure(error)
     this.outputEnded.resolve()
@@ -787,6 +792,7 @@ export class LocalPtySession implements TerminalBackendSession {
     await this.completion
     this.terminal.output.off('data', this.onTerminalData)
     this.terminal.output.off('end', this.onTerminalEnd)
+    this.terminal.output.off('close', this.onTerminalEnd)
     this.terminal.output.off('error', this.onTerminalError)
     if (this.transportFailure !== undefined) throw this.transportFailure
   }

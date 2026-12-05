@@ -142,6 +142,26 @@ describe('probe', () => {
     expect((await build({ config: { apiVersion: '1.44' } }).probe()).reason).toContain('older than the configured 1.44')
   })
 
+  it('refuses Docker Engine 20.10.24 and older because internal networks add a default route', async () => {
+    for (const version of ['19.03.15', '20.9.9', '20.10.0', '20.10.24', '20.10.24+dfsg1']) {
+      engine.version = { ...engine.version, Version: version, ApiVersion: '1.41' }
+      const result = await provider.probe()
+      expect(result.available, version).toBe(false)
+      expect(result.reason, version).toContain('20.10.24')
+      expect(result.reason, version).toContain('--internal')
+    }
+    engine.info = { OperatingSystem: 'Colima', Runtimes: { runc: {} } }
+    engine.version = { ...engine.version, Version: '20.10.24', ApiVersion: '1.41' }
+    expect((await build({ config: { dataStreams: 'admin-only' } }).probe()).available).toBe(false)
+    for (const version of ['20.10.25', '20.11.0', '23.0.0', '27.1.0', 'dev']) {
+      engine.info = { Runtimes: { runc: {} } }
+      engine.version = { ...engine.version, Version: version, ApiVersion: '1.41' }
+      expect((await provider.probe()).available, version).toBe(true)
+    }
+    engine.version = { Version: '20.10.24', ApiVersion: '1.41', Components: [] }
+    expect((await provider.probe()).available).toBe(true)
+  })
+
   it('refuses a rootful daemon only when rootless is required', async () => {
     const strict = build({ config: { rootlessDaemon: 'require', dataStreams: 'admin-only' } })
     expect((await strict.probe()).reason).toContain('runs as root')

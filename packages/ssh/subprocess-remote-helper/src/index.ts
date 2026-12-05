@@ -349,6 +349,7 @@ export class RemoteHelperSubprocessRuntime extends SubprocessRuntime {
       void done.catch(() => {})
       let closing: Promise<void> | undefined
       const abort = (): void => { void handle.terminate().catch(() => { void conn.dispose().catch(() => {}) }) }
+      const stream = socket
       const handle: SubprocessTerminalHandle = {
         pid: started.pid, output, done,
         resize: async (cols, rows) => { await conn.request('terminal.resize', { id, cols, rows }, z.null()) },
@@ -358,8 +359,9 @@ export class RemoteHelperSubprocessRuntime extends SubprocessRuntime {
         signalForeground: (sig: SubprocessTerminalSignal) => conn.request('terminal.signal', { id, value: sig }, z.number().int().positive()),
         terminate: () => {
           closing ??= conn.request('process.terminate', { id }, z.null(), undefined, true).then(() => {
-            socket?.destroy()
-            output.destroy()
+            stream.unpipe(output)
+            stream.destroy()
+            output.end()
             signal.removeEventListener('abort', abort)
             this.terminals.delete(handle)
           }).catch((error: unknown) => { closing = undefined; throw error })

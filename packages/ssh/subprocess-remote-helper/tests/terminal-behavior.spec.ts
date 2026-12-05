@@ -103,13 +103,42 @@ describe('SSH terminal behavior', () => {
     expect(test.calls.find(call => call.method === 'terminal.signal')?.params).toEqual({ id, value: 'SIGINT' })
     test.finished.resolve(completion)
     expect(await handle.done).toEqual({ exitCode: 0, signal: null })
+    const ended = once(handle.output, 'end')
+    handle.output.resume()
     await Promise.all([handle.terminate(), handle.terminate()])
+    await ended
     expect(test.calls.filter(call => call.method === 'process.terminate')).toHaveLength(1)
     expect(test.calls.find(call => call.method === 'process.terminate')?.longRunning).toBe(true)
     expect(test.host.destroyed).toBe(true)
-    expect(handle.output.destroyed).toBe(true)
+    expect(handle.output.readableEnded).toBe(true)
     await test.close()
     expect(test.calls.filter(call => call.method === 'process.terminate')).toHaveLength(1)
+  })
+
+  it('ends terminal output with end before close when terminate finishes before remote stream EOF', async () => {
+    const test = await setup()
+    const handle = await test.runtime.spawnTerminal(spec)
+    const events: string[] = []
+    const chunks: string[] = []
+    handle.output.on('data', (chunk: Buffer) => { chunks.push(chunk.toString('utf8')) })
+    handle.output.once('end', () => { events.push('end') })
+    const closed = new Promise<void>((resolve) => {
+      handle.output.once('close', () => {
+        events.push('close')
+        resolve()
+      })
+    })
+    const gotData = once(handle.output, 'data')
+    test.remote.write('before-kill')
+    await gotData
+    // Simulate process.terminate resolving after SIGKILL while the stream-bridge socket stays open.
+    await handle.terminate()
+    await closed
+    expect(chunks.join('')).toBe('before-kill')
+    expect(events).toEqual(['end', 'close'])
+    expect(test.host.destroyed).toBe(true)
+    expect(handle.output.readableEnded).toBe(true)
+    expect(await handle.done).toEqual(completion.outcome)
   })
 
   it('retries termination after a remote cleanup failure without discarding the live handle', async () => {
@@ -118,13 +147,18 @@ describe('SSH terminal behavior', () => {
     const test = await setup(options)
     const handle = await test.runtime.spawnTerminal(spec)
     await expect(handle.terminate()).rejects.toBe(failure)
+    expect(handle.output.readableEnded).toBe(false)
     expect(handle.output.destroyed).toBe(false)
     expect(test.connection.dispose).not.toHaveBeenCalled()
     options.terminateFailure = undefined
+    const ended = once(handle.output, 'end')
+    handle.output.resume()
     await handle.terminate()
+    await ended
     expect(await handle.done).toEqual(completion.outcome)
     expect(test.calls.filter(call => call.method === 'process.terminate')).toHaveLength(2)
-    expect(handle.output.destroyed).toBe(true)
+    expect(test.host.destroyed).toBe(true)
+    expect(handle.output.readableEnded).toBe(true)
   })
 
   it('keeps termination available after the direct-result observation fails', async () => {
@@ -134,19 +168,27 @@ describe('SSH terminal behavior', () => {
     const rejected = expect(handle.done).rejects.toBe(failure)
     test.finished.reject(failure)
     await rejected
+    const ended = once(handle.output, 'end')
+    handle.output.resume()
     await handle.terminate()
+    await ended
     expect(test.calls.filter(call => call.method === 'process.terminate')).toHaveLength(1)
-    expect(handle.output.destroyed).toBe(true)
+    expect(test.host.destroyed).toBe(true)
+    expect(handle.output.readableEnded).toBe(true)
   })
 
   it('terminates a published terminal when its caller aborts', async () => {
     const test = await setup()
     const controller = new AbortController()
     const handle = await test.runtime.spawnTerminal({ ...spec, signal: controller.signal })
+    const ended = once(handle.output, 'end')
+    handle.output.resume()
     controller.abort(new Error('caller stopped'))
     await handle.terminate()
+    await ended
     expect(test.calls.filter(call => call.method === 'process.terminate')).toHaveLength(1)
-    expect(handle.output.destroyed).toBe(true)
+    expect(test.host.destroyed).toBe(true)
+    expect(handle.output.readableEnded).toBe(true)
     expect(await handle.done).toEqual(completion.outcome)
   })
 
@@ -159,8 +201,12 @@ describe('SSH terminal behavior', () => {
     controller.abort()
     await expect.poll(() => test.connection.dispose.mock.calls.length).toBe(1)
     options.terminateFailure = undefined
+    const ended = once(handle.output, 'end')
+    handle.output.resume()
     await handle.terminate()
-    expect(handle.output.destroyed).toBe(true)
+    await ended
+    expect(test.host.destroyed).toBe(true)
+    expect(handle.output.readableEnded).toBe(true)
   })
 
   it('rejects a terminal reservation without its required stream and confirms cleanup', async () => {
@@ -203,9 +249,13 @@ describe('SSH terminal behavior', () => {
   it('terminates a published terminal when the provider is disposed', async () => {
     const test = await setup()
     const handle = await test.runtime.spawnTerminal(spec)
+    const ended = once(handle.output, 'end')
+    handle.output.resume()
     await test.close()
+    await ended
     expect(test.calls.filter(call => call.method === 'process.terminate')).toHaveLength(1)
-    expect(handle.output.destroyed).toBe(true)
+    expect(test.host.destroyed).toBe(true)
+    expect(handle.output.readableEnded).toBe(true)
     expect(await handle.done).toEqual(completion.outcome)
   })
 })
