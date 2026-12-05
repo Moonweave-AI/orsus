@@ -15,10 +15,13 @@ import {
   ContentHash,
   EvidenceActorId,
   LINK_RELATIONS,
+  MAX_EPOCH_MS,
   RunId,
   SOURCE_KINDS,
   SourceId,
   isContentHash,
+  isValidCommit,
+  isValidImageDigest,
 } from './ids.ts'
 import type { ClaimRecord, ClaimSourceRecord, EvidenceActor, EvidenceRunRecord, SourceRecord, StatusChangeRecord } from './types.ts'
 
@@ -47,46 +50,49 @@ export function claimSourceKey(link: Pick<ClaimSourceRecord, 'claimId' | 'source
   return brandString<ClaimSourceKey>(`${link.claimId}|${link.sourceId}|${link.relation}`)
 }
 
-const epochMs = z.number().int().nonnegative()
+const epochMs = z.number().int().min(0).max(MAX_EPOCH_MS)
 const nonEmptyString = z.string().min(1)
+const nonBlankString = z.string().refine(value => value.trim().length > 0, 'must not be blank')
 const contentHashSchema = z.string().refine(isContentHash, 'must be a lowercase SHA-256 digest').transform(value => ContentHash(value))
+const commitSchema = z.string().refine(isValidCommit, 'must be a 40 or 64 digit lowercase hexadecimal object id')
+const imageDigestSchema = z.string().refine(isValidImageDigest, 'must be sha256:<64 lowercase hexadecimal digits>')
 
 const actorSchema: z.ZodType<EvidenceActor> = z.object({
   kind: z.enum(['human', 'resident', 'session', 'system']),
-  id: nonEmptyString.transform(value => EvidenceActorId(value)),
+  id: nonBlankString.transform(value => EvidenceActorId(value)),
 })
 
 /** Durable schema for one row in `claims`. */
 export const claimRecordSchema: z.ZodType<ClaimRecord> = z.object({
-  id: nonEmptyString.transform(value => ClaimId(value)),
-  text: nonEmptyString,
+  id: nonBlankString.transform(value => ClaimId(value)),
+  text: nonBlankString,
   kind: z.enum(CLAIM_KINDS),
   status: z.enum(CLAIM_STATUSES),
-  verifier: nonEmptyString.optional(),
+  verifier: nonBlankString.optional(),
   confidence: z.number().min(0).max(1),
   createdBy: actorSchema,
-  session: nonEmptyString.transform(value => SessionId(value)),
+  session: nonBlankString.transform(value => SessionId(value)),
   seq: z.number().int().nonnegative(),
   createdAt: epochMs,
 })
 
 /** Durable schema for one row in `sources`. */
 export const sourceRecordSchema: z.ZodType<SourceRecord> = z.object({
-  id: nonEmptyString.transform(value => SourceId(value)),
+  id: nonBlankString.transform(value => SourceId(value)),
   kind: z.enum(SOURCE_KINDS),
-  locator: nonEmptyString,
+  locator: nonBlankString,
   contentHash: contentHashSchema,
   retrievedAt: epochMs,
   excerpt: nonEmptyString.optional(),
   page: z.number().int().positive().optional(),
-  section: nonEmptyString.optional(),
-  figure: nonEmptyString.optional(),
+  section: nonBlankString.optional(),
+  figure: nonBlankString.optional(),
 })
 
 /** Durable schema for one row in `claim_sources`. */
 export const claimSourceRecordSchema: z.ZodType<ClaimSourceRecord> = z.object({
-  claimId: nonEmptyString.transform(value => ClaimId(value)),
-  sourceId: nonEmptyString.transform(value => SourceId(value)),
+  claimId: nonBlankString.transform(value => ClaimId(value)),
+  sourceId: nonBlankString.transform(value => SourceId(value)),
   relation: z.enum(LINK_RELATIONS),
   linkedAt: epochMs,
   linkedBy: actorSchema,
@@ -94,31 +100,34 @@ export const claimSourceRecordSchema: z.ZodType<ClaimSourceRecord> = z.object({
 
 /** Durable schema for one row in `claim_status_changes`. */
 export const statusChangeRecordSchema: z.ZodType<StatusChangeRecord> = z.object({
-  claimId: nonEmptyString.transform(value => ClaimId(value)),
+  claimId: nonBlankString.transform(value => ClaimId(value)),
   index: z.number().int().nonnegative(),
   status: z.enum(CLAIM_STATUSES),
   previousStatus: z.enum(CLAIM_STATUSES).optional(),
-  verifier: nonEmptyString.optional(),
+  verifier: nonBlankString.optional(),
   confidence: z.number().min(0).max(1),
   changedBy: actorSchema,
   changedAt: epochMs,
-  note: nonEmptyString.optional(),
+  note: nonBlankString.optional(),
 })
 
 /** Durable schema for one row in `runs`. */
 export const runRecordSchema: z.ZodType<EvidenceRunRecord> = z.object({
-  id: nonEmptyString.transform(value => RunId(value)),
-  commit: nonEmptyString.optional(),
+  id: nonBlankString.transform(value => RunId(value)),
+  commit: commitSchema.optional(),
   patchHash: contentHashSchema.optional(),
-  imageDigest: nonEmptyString.optional(),
+  imageDigest: imageDigestSchema.optional(),
   lockfileHash: contentHashSchema.optional(),
-  seed: nonEmptyString.optional(),
-  command: nonEmptyString.optional(),
+  seed: nonBlankString.optional(),
+  command: nonBlankString.optional(),
   datasetHash: contentHashSchema.optional(),
   metricsHash: contentHashSchema.optional(),
   startedAt: epochMs.optional(),
   endedAt: epochMs.optional(),
-})
+}).refine(
+  run => run.startedAt === undefined || run.endedAt === undefined || run.endedAt >= run.startedAt,
+  { message: 'endedAt must not precede startedAt', path: ['endedAt'] },
+)
 
 /** Storage domain specification for `evidence`. Version 1. */
 export const evidenceDomainSpec = defineDomain({

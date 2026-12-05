@@ -423,6 +423,13 @@
             "type": "string",
             "description": "Id of the claim."
           },
+          "sourceIds": {
+            "type": "array",
+            "description": "Optional subset of linked source ids to check in this batch (at most maxToolSources). Omit to check every linked source.",
+            "items": {
+              "type": "string"
+            }
+          },
           "retract": {
             "type": "boolean",
             "description": "Withdraw the claim instead of verifying it. The claim and its sources stay recorded with status retracted."

@@ -10,7 +10,19 @@ import '@citation-js/plugin-bibtex'
 import jsonld from 'jsonld'
 import type { JsonLdDocument } from 'jsonld'
 import type { JsonLdObj, RemoteDocument } from 'jsonld/jsonld-spec'
-import { RO_CRATE_CONTEXT, hashContent, type JsonLdNode, type RoCrateDocument, type RoCrateOptions, type SourceInput } from '../src/index.ts'
+import {
+  MAX_EPOCH_MS,
+  RO_CRATE_CONTEXT,
+  SourceId,
+  hashContent,
+  type JsonLdNode,
+  type RoCrateDocument,
+  type RoCrateOptions,
+  type SourceInput,
+  type SourceRecord,
+} from '../src/index.ts'
+import { formatBibTeX, formatCslJson } from '../src/bibliography.ts'
+import { isoTime } from '../src/snapshot.ts'
 import { ACTOR, bootEvidence, urlSource, claimInput, type BootedEvidence } from './support/harness.ts'
 import { seedLedger, type SeededLedger } from './support/ledger-fixture.ts'
 import { checkRoCrate12 } from './support/ro-crate-profile.ts'
@@ -300,5 +312,36 @@ describe('BibTeX and CSL JSON', () => {
     const { booted: { evidence }, ids } = await seeded()
     await evidence.setStatus(ids.claims.citation, 'retracted', { actor: ACTOR })
     expect(evidence.exportBibTeX()).toBe(fixture('references.bib'))
+  })
+
+  it('export boundary timestamps cleanly and reject out-of-range timestamps without RangeError or NaN (finding 9)', async () => {
+    booted = await bootEvidence()
+    const { evidence } = booted
+    const atMax = await evidence.addSource(urlSource('max-ts', { retrievedAt: MAX_EPOCH_MS }))
+    const claim = await evidence.addClaim(claimInput('Extreme timestamp.', { sources: [{ sourceId: atMax.id }] }))
+
+    const prov = evidence.exportProvJsonLd({ claimIds: [claim.id] })
+    expect(JSON.stringify(prov)).toContain('+275760-09-13T00:00:00.000Z')
+    const crate = evidence.exportRoCrate({ ...CRATE_OPTIONS, claimIds: [claim.id] })
+    expect(JSON.stringify(crate)).toContain('+275760-09-13T00:00:00.000Z')
+    const bib = evidence.exportBibTeX({ claimIds: [claim.id] })
+    expect(bib).not.toContain('NaN')
+    expect(bib).toContain('urldate = {275760-09-13}')
+    const csl = evidence.exportCslJson({ claimIds: [claim.id] })
+    expect(JSON.stringify(csl)).not.toContain('null')
+    expect(csl[0]?.accessed).toEqual({ 'date-parts': [[275760, 9, 13]] })
+
+    expect(() => isoTime(MAX_EPOCH_MS + 1)).toThrow(expect.objectContaining({ code: 'EVIDENCE_INPUT_INVALID' }))
+    expect(() => isoTime(Number.NaN)).toThrow(expect.objectContaining({ code: 'EVIDENCE_INPUT_INVALID' }))
+
+    const invalidSource: SourceRecord = {
+      id: SourceId('source-invalid-ts'),
+      kind: 'url',
+      locator: 'https://example.org/bad',
+      contentHash: hashContent('bad'),
+      retrievedAt: MAX_EPOCH_MS + 1,
+    }
+    expect(() => formatBibTeX([invalidSource])).toThrow(expect.objectContaining({ code: 'EVIDENCE_INPUT_INVALID' }))
+    expect(() => formatCslJson([invalidSource])).toThrow(expect.objectContaining({ code: 'EVIDENCE_INPUT_INVALID' }))
   })
 })

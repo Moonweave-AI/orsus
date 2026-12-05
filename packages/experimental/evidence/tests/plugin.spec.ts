@@ -30,12 +30,45 @@ describe('evidence plugin', () => {
     expect(evidencePlugin.inject).toEqual(['storageDomain'])
   })
 
-  it('fails at load when the default query limit exceeds the maximum or a limit is not positive', async () => {
+  it('fails at load when the default query limit exceeds the maximum, a limit is not positive, or rerunMetricsPath is invalid', async () => {
     context = new Context()
     await mountMemoryStorageDomain(context)
     await expect(context.plugin(evidencePlugin, Config({ defaultQueryLimit: 10, maxQueryLimit: 5 }))).rejects.toThrow('defaultQueryLimit must not exceed maxQueryLimit')
+    await expect(context.plugin(evidencePlugin, Config({ rerunMetricsPath: '../escape.json' }))).rejects.toThrow('rerunMetricsPath')
+    await expect(context.plugin(evidencePlugin, Config({ rerunMetricsPath: '   ' }))).rejects.toThrow('rerunMetricsPath')
     expect(() => Config({ maxToolSources: 0 })).toThrow('maxToolSources')
     expect(context.get('evidence')).toBeUndefined()
+  })
+
+  it('closes the acquired evidence domain if disposed while openEvidenceDomain is still pending (finding 6)', async () => {
+    context = new Context()
+    const { facility } = await mountMemoryStorageDomain(context)
+    const realOpen = facility.open.bind(facility)
+    const gate = Promise.withResolvers<undefined>()
+    let intercepted = false
+    facility.open = (async (spec) => {
+      const opened = await realOpen(spec)
+      if (!intercepted) {
+        intercepted = true
+        await gate.promise
+      }
+      return opened
+    })
+
+    const fiber = context.plugin(evidencePlugin, Config({}))
+    // Let openEvidenceDomain acquire the domain and pause on the gate.
+    await Promise.resolve()
+    await Promise.resolve()
+    const disposing = fiber.dispose()
+    gate.resolve(undefined)
+    await disposing
+    facility.open = realOpen
+
+    // Reopening the `evidence` domain on the same live storage facility must succeed without `already-open`.
+    await context.plugin(evidencePlugin, Config({}))
+    expect(context.get('evidence')).toBeDefined()
+    const run = await context.evidence.recordRun({ command: 'make eval' })
+    expect(context.evidence.getRun(run.id)).toEqual(run)
   })
 
   it('provides the claim descriptions that present shows, and withdraws them with the ledger', async () => {

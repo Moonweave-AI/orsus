@@ -77,6 +77,11 @@ export const LINK_PARAMETERS = {
 /** Parameters of `evidence_verify`. */
 export const VERIFY_PARAMETERS = {
   claimId: { type: 'string', required: true, description: 'Id of the claim.' },
+  sourceIds: {
+    type: 'array',
+    description: 'Optional subset of linked source ids to check in this batch (at most maxToolSources). Omit to check every linked source.',
+    items: { type: 'string' },
+  },
   retract: { type: 'boolean', description: 'Withdraw the claim instead of verifying it. The claim and its sources stay recorded with status retracted.' },
   reason: { type: 'string', description: 'Why the claim is withdrawn; required with retract.' },
 } as const
@@ -151,7 +156,7 @@ const CHECK_VIEW = {
     locator: { type: 'string', required: true },
     relation: { type: 'string', required: true, enum: LINK_RELATIONS },
     method: { type: 'string', required: true, enum: ['refetch', 'rerun', 'none'] },
-    outcome: { type: 'string', required: true, enum: ['confirmed', 'changed', 'unchecked'] },
+    outcome: { type: 'string', required: true, enum: ['confirmed', 'changed', 'contradicted', 'unchecked'] },
     detail: { type: 'string', required: true },
   },
 } as const

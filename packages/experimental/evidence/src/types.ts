@@ -202,6 +202,11 @@ export interface StatusUpdate {
   readonly confidence?: number | undefined
   /** Short reason kept in the status history. */
   readonly note?: string | undefined
+  /**
+   * When `true`, atomically refuse the write with `EVIDENCE_VERIFY_RETRACTED` if the claim's current stored
+   * status is `retracted`, preventing an in-flight verification from overwriting a concurrent retraction.
+   */
+  readonly refuseRetracted?: boolean | undefined
 }
 
 /** Input of {@link EvidenceService.linkSource}. */
