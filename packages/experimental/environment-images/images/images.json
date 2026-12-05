@@ -81,18 +81,18 @@
     },
     {
       "name": "env-docparse-grobid",
-      "ref": "cantilune/env-docparse-grobid@sha256:0ccef2b67230c9b749f580413e9bcc6750e3b8bd8da165cecfe31d7ff39b69ce",
+      "ref": "cantilune/env-docparse-grobid@sha256:daa9ca6cd5e7fda936805138175695102ca0589461bae04ce6d5625a88a06d86",
       "version": "0.1.0",
       "platforms": {
         "linux/arm64": {
-          "digest": "sha256:0ccef2b67230c9b749f580413e9bcc6750e3b8bd8da165cecfe31d7ff39b69ce",
+          "digest": "sha256:daa9ca6cd5e7fda936805138175695102ca0589461bae04ce6d5625a88a06d86",
           "sbom": {
             "path": "sbom/env-docparse-grobid/linux-arm64.spdx.json",
-            "sha256": "e85b09259f724653d7fe84b65a59b0318d3969a3ac0781599dbf6997b2ffa983"
+            "sha256": "2e2dbadaa50f8fa2e6829516847864a0ed88dc499823575b09e72bb29b0ca5f3"
           }
         }
       },
-      "recipeDigest": "cd95cb37af1458d04c0b20ea2f67bca70c91d31b75c6ff6efc2d06276a125e40",
+      "recipeDigest": "1adcc67b619f68bbf79f4dd46401a8c2d48877927e748ea5f51e0e8caac659a4",
       "buildDate": "2026-12-01T00:00:00.000Z",
       "lazyServices": []
     }
