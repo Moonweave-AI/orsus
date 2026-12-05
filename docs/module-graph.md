@@ -274,6 +274,7 @@ flowchart TD
     pkg_experimental_client_ui_cot_translation["experimental-client-ui-cot-translation"]
     pkg_experimental_client_ui_customize["experimental-client-ui-customize"]
     pkg_experimental_client_ui_docs["experimental-client-ui-docs"]
+    pkg_experimental_client_ui_environment_view["experimental-client-ui-environment-view"]
     pkg_experimental_client_ui_files["experimental-client-ui-files"]
     pkg_experimental_client_ui_goals_dashboards["experimental-client-ui-goals-dashboards"]
     pkg_experimental_client_ui_home_inbox["experimental-client-ui-home-inbox"]
@@ -1929,6 +1930,9 @@ flowchart TD
   pkg_experimental_capability_catalog --> pkg_skill
   pkg_experimental_capability_catalog --> pkg_tools
   pkg_experimental_capability_catalog --> pkg_user_approval
+  pkg_experimental_client_ui_environment_view --> pkg_experimental_browser_use_env
+  pkg_experimental_client_ui_environment_view --> pkg_mcp_client
+  pkg_experimental_client_ui_environment_view --> pkg_util_time
   pkg_experimental_computer_use_env --> pkg_agent
   pkg_experimental_computer_use_env --> pkg_attachment
   pkg_experimental_computer_use_env --> pkg_computer_use
@@ -2477,6 +2481,7 @@ flowchart TD
 | [`experimental-user-model`](../packages/experimental/user-model) | `experimental` | [`agent`](../packages/core/agent), [`experimental-intervention`](../packages/experimental/intervention), [`experimental-memory`](../packages/experimental/memory), [`experimental-resident`](../packages/experimental/resident), [`llm`](../packages/llm/llm), [`session`](../packages/core/session) |
 | [`experimental-workforce`](../packages/experimental/workforce) | `experimental` | [`agent`](../packages/core/agent), [`credentials`](../packages/credentials/credentials), [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-duty`](../packages/experimental/duty), [`experimental-environment`](../packages/experimental/environment), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain) |
 | [`experimental-capability-catalog`](../packages/experimental/capability-catalog) | `experimental` | [`agent`](../packages/core/agent), [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`experimental-bench`](../packages/experimental/bench), [`experimental-environment`](../packages/experimental/environment), [`experimental-environment-images`](../packages/experimental/environment-images), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`llm`](../packages/llm/llm), [`plugin-manager`](../packages/boot/plugin-manager), [`plugin-market`](../packages/boot/plugin-market), [`session`](../packages/core/session), [`skill`](../packages/skill/skill), [`tools`](../packages/core/tools), [`user-approval`](../packages/interaction/user-approval) |
+| [`experimental-client-ui-environment-view`](../packages/experimental/client-ui-environment-view) | `experimental` | [`experimental-browser-use-env`](../packages/experimental/browser-use-env), [`mcp-client`](../packages/mcp/mcp-client), [`util-time`](../packages/util/time) |
 | [`experimental-computer-use-env`](../packages/experimental/computer-use-env) | `experimental` | [`agent`](../packages/core/agent), [`attachment`](../packages/attachment/attachment), [`computer-use`](../packages/computer-use/computer-use), [`cua`](../packages/experimental/cua), [`experimental-browser-use-env`](../packages/experimental/browser-use-env), [`experimental-browser-use-runtime`](../packages/experimental/browser-use-runtime), [`experimental-environment`](../packages/experimental/environment), [`llm`](../packages/llm/llm), [`remote-helper`](../packages/ssh/remote-helper), [`subprocess`](../packages/subprocess/subprocess), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools) |
 | [`experimental-environment-egress`](../packages/experimental/environment-egress) | `experimental` | [`credentials`](../packages/credentials/credentials), [`experimental-environment`](../packages/experimental/environment), [`experimental-resident`](../packages/experimental/resident), [`experimental-workforce`](../packages/experimental/workforce), [`llm`](../packages/llm/llm), [`storage-domain`](../packages/storage/storage-domain) |
 | [`experimental-render`](../packages/experimental/render) | `experimental` | [`agent`](../packages/core/agent), [`attachment`](../packages/attachment/attachment), [`computer-use`](../packages/computer-use/computer-use), [`experimental-browser-use-env`](../packages/experimental/browser-use-env), [`fs`](../packages/fs/fs), [`llm`](../packages/llm/llm), [`skill`](../packages/skill/skill), [`subprocess`](../packages/subprocess/subprocess), [`tools`](../packages/core/tools), [`working-directory`](../packages/session/working-directory) |
