@@ -1,0 +1,64 @@
+# Scientific toolchain of the Science pack.
+# Run `pixi lock` and commit `pixi.lock` when updating pins; every environment resolves packages over the shared
+# `/cache` volume so a second environment reuses cached conda, PyPI, Lean/Mathlib, Nextflow, and R artifacts.
+#
+# Document parsing servers (MinerU, Docling, GROBID) run as dedicated docparse sidecar/environment images
+# rather than duplicating heavy OCR and JVM weights inside this pixi environment:
+#   - MinerU:  cantilune/env-docparse-mineru  (packages/experimental/environment-images/images/env-docparse-mineru)
+#   - Docling: cantilune/env-docparse-docling (packages/experimental/environment-images/images/env-docparse-docling)
+#   - GROBID:  cantilune/env-docparse-grobid  (packages/experimental/environment-images/images/env-docparse-grobid)
+
+[workspace]
+name = "pack-science"
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64", "linux-aarch64"]
+
+[activation.env]
+PIXI_CACHE_DIR = "/cache/pixi"
+UV_CACHE_DIR = "/cache/uv"
+ELAN_HOME = "/cache/elan"
+LAKE_CACHE_DIR = "/cache/lake"
+MATHLIB_CACHE_DIR = "/cache/mathlib"
+NEXTFLOW_HOME = "/cache/nextflow"
+NXF_ASSETS = "/cache/nextflow/assets"
+NXF_WORK = "/workspace/.nextflow-work"
+R_LIBS_USER = "/cache/r-libs"
+MUJOCO_GL = "osmesa"
+DOCPARSE_MINERU_IMAGE = "cantilune/env-docparse-mineru"
+DOCPARSE_DOCLING_IMAGE = "cantilune/env-docparse-docling"
+DOCPARSE_GROBID_IMAGE = "cantilune/env-docparse-grobid"
+
+[dependencies]
+# Core Python scientific stack
+python = ">=3.12,<3.13"
+numpy = ">=1.26,<3"
+scipy = ">=1.14"
+pandas = ">=2.2"
+# Cheminformatics
+rdkit = ">=2024.9"
+# Bioinformatics and single-cell genomics
+biopython = ">=1.84"
+scanpy = ">=1.10"
+# Symbolic mathematics and SMT solving
+sympy = ">=1.13"
+z3-solver = ">=4.13"
+# Bioconductor (R)
+r-base = ">=4.4"
+bioconductor-biostrings = ">=2.72"
+bioconductor-summarizedexperiment = ">=1.34"
+bioconductor-deseq2 = ">=1.44"
+# Reproducible workflow orchestration
+nextflow = ">=24.10"
+# Lean 4 toolchain manager (pairs with Mathlib cache in /cache/mathlib)
+elan = ">=3.1"
+
+[pypi-dependencies]
+# Physics simulation (headless OSMesa rendering via MUJOCO_GL=osmesa)
+mujoco = ">=3.2"
+
+[tasks]
+lean-init = "elan toolchain install leanprover/lean4:v4.14.0 && elan default leanprover/lean4:v4.14.0"
+mathlib-cache-get = "lake exe cache get"
+lean-check = "lake env lean --stdin"
+z3-check = "z3 -in"
+docparse-check = "echo \"docparse servers: mineru=${DOCPARSE_MINERU_IMAGE} docling=${DOCPARSE_DOCLING_IMAGE} grobid=${DOCPARSE_GROBID_IMAGE}\""
