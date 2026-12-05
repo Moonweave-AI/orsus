@@ -584,6 +584,10 @@
   "S3-7": {
    "branch": "s2/S3/S3-7",
    "started": "2026-12-04"
+  },
+  "G-S8-fix-7": {
+   "branch": "s2/G/G-S8-fix-7",
+   "started": "2026-12-04"
   }
  },
  "parked": {},
@@ -1382,6 +1386,10 @@
   "G-S1-fix-13": {
    "gate": "G-S1",
    "finding": "B-F display ownership, desktop race, smoke argv, probe listWindows, diagnostics"
+  },
+  "G-S8-fix-7": {
+   "gate": "G-S8",
+   "finding": "B1 injection snapshot not X6 evidence; B2 cordis-inspect-jsdoc refresh; tool-catalog spec, between-Turns test, taint README"
   }
  },
  "approvedDecisions": {
@@ -1815,6 +1823,11 @@
    "date": "2026-12-04",
    "event": "launch",
    "detail": "G-S1-fix-12, G-S1-fix-13, S3-7 builders; G-S8 re-check of ADV-14, X6 injection case, snapshot/lint/duplication (opus)"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "gate",
+   "detail": "G-S8 recheck: ADV-14 PASS; X6 injection case PARTIAL (B1); test:snapshot 5 fail (cordis-inspect-jsdoc from G-S8-fix-6, 4 SDK stale lib); lint and duplication pass"
   }
  ],
  "notes": {
