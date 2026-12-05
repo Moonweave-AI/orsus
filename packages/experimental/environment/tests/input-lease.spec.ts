@@ -191,7 +191,7 @@ describe('SupervisedBrowserRegistry and EnvironmentService wiring', () => {
   beforeEach(async () => {
     clock = createFakeClock(new Date('2026-12-05T00:00:00Z'))
     ctx = new Context()
-    await mountMemoryStorageDomain(ctx, new MemoryStorageMedia())
+    await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
     await ctx.plugin(createEnvironmentPlugin({ clock }), Config({ inputDrainTimeoutMs: 400 }))
   })
 

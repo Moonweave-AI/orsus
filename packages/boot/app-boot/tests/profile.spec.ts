@@ -47,7 +47,7 @@ const tmp = (): string => {
 
 /** Stage a fake installed app: package.json with deps and a node_modules holding bundles. */
 function stageInstallation(
-  bundles: Record<string, { patch?: string; deps?: Record<string, string> }>,
+  bundles: Record<string, { patch?: string; deps?: Record<string, string>; manifest?: { version?: string } }>,
   appName = 'dsh-app',
 ): string {
   const root = tmp()
@@ -55,12 +55,13 @@ function stageInstallation(
   mkdirSync(join(appDir, 'node_modules'), { recursive: true })
   const appDeps: Record<string, string> = {}
   for (const [name, spec] of Object.entries(bundles)) {
-    appDeps[name] = '0.0.0'
+    const version = spec.manifest?.version ?? '0.0.0'
+    appDeps[name] = version
     const dir = join(appDir, 'node_modules', name)
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'package.json'), JSON.stringify({
       name,
-      version: '0.0.0',
+      version,
       type: 'module',
       main: './index.js',
       dependencies: spec.deps ?? {},

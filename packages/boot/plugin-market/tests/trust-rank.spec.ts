@@ -38,7 +38,7 @@ function signed(
   source: MarketSource = NPM_SOURCE,
 ) {
   const payload = marketSigningPayload(name, { version, source, permissions: { ...permissions, effect: permissions.effect as 'read' | 'write' } })
-  return { source, permissions, permissionsSignature: { publisher, algorithm: 'ed25519', value: sign(null, Buffer.from(payload), key).toString('base64') } }
+  return { source, permissions, permissionsSignature: { publisher, algorithm: 'ed25519' as const, value: sign(null, Buffer.from(payload), key).toString('base64') } }
 }
 
 function plugin(name: string, extra: Record<string, unknown> = {}, release: Record<string, unknown> = {}) {

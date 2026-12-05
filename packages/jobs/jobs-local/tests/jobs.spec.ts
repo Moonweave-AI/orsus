@@ -1660,7 +1660,18 @@ describe('owned job Session lifecycle records', () => {
   it('delivers multimodal outcome.content blocks once on the first post-settlement read', async () => {
     const p = producer()
     const id = ctx.jobs.start(p.spec)
-    const imageBlock = { type: 'image' as const, source: { type: 'base64' as const, mediaType: 'image/png' as const, data: 'iVBORw0KGgo=' } }
+    type ImageBlock = Extract<NonNullable<JobOutcome['content']>[number], { type: 'image' }>
+    const imageBlock: ImageBlock = {
+      type: 'image',
+      attachment: {
+        attachmentId: 'b'.repeat(64) as ImageBlock['attachment']['attachmentId'],
+        mediaType: 'image/png',
+        bytes: 128,
+        width: 64,
+        height: 64,
+        name: 'figure.png',
+      },
+    }
     p.settle({ status: 'completed', content: [{ type: 'text', text: 'rendered figure' }, imageBlock] })
     await tick()
     const first = ctx.jobs.read(id)

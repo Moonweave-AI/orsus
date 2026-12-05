@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Context } from '@moonweaveai/cordis'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/dsh-session'
+import { SESSION_FORMAT_VERSION, Session, SessionId, SessionSeq } from '@moonweaveai/dsh-session'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime from '@moonweaveai/dsh-tools'
 import AgentRegistry, { type Agent } from '@moonweaveai/dsh-agent'
@@ -567,7 +567,7 @@ describe('skill_script on the Host under the sandbox policy', () => {
       // Path 2: via live session/event when neither sandbox, sandboxPolicy, nor persistence is mounted.
       const liveHost = fakeRuntime()
       const liveMounted = await mount({ placement: 'none', hostRuntime: liveHost })
-      liveMounted.ctx.emit('session/event', liveMounted.agent.session, { type: 'sandbox/mode', seq: 0, time: 0, data: { mode } })
+      liveMounted.ctx.emit('session/event', liveMounted.agent.session, { type: 'sandbox/mode', seq: SessionSeq(0), time: 0, data: { mode } })
       const liveResult = await run(liveMounted, script)
       expect(liveResult.isError).toBe(true)
       expect(liveResult.text).toContain(mode)

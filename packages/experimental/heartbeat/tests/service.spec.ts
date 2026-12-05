@@ -486,7 +486,7 @@ describe('open agenda-class registry', () => {
 
     // Execute a full tick through beat + turn completion and verify rendered context, SQLite persistence, and Session events.
     const session = Session.create(SessionId('audit-session'))
-    r.setDecision(event => ({ decision: 'activated', sessionId: session.id, eventId: event.id, dutyId: heartbeatDutySpec.id, topicKey: TopicKey('heartbeat') }))
+    r.setDecision(event => ({ decision: 'activated', residentId: a, sessionId: session.id, eventId: event.id, dutyId: heartbeatDutySpec.id, topicKey: TopicKey('heartbeat') }))
     const ran = await beat(r, a)
     expect(ran.ran).toBe(true)
     const deliveredEvent = r.delivered.at(-1)

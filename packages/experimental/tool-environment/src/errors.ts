@@ -29,6 +29,8 @@ const SERVICE_FAILURES: Readonly<Record<EnvironmentErrorCode, string>> = {
   ENVIRONMENT_RESTORE_NOT_APPROVED: 'The restore was not approved.',
   ENVIRONMENT_GUI_UNAVAILABLE: 'The environment has no graphical display service.',
   ENVIRONMENT_GUI_FAILED: 'The environment display service failed to start.',
+  ENVIRONMENT_INPUT_LEASED: 'A human currently holds exclusive input control of the environment; wait until control is returned.',
+  ENVIRONMENT_INPUT_DRAIN_TIMEOUT: 'In-flight operations in the environment did not finish before the exclusive input drain timeout expired.',
 }
 
 /** Text for a failure outside the environment service, such as a provider, egress, or placement error. */

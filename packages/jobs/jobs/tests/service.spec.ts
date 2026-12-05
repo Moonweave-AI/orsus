@@ -173,8 +173,8 @@ describe('JobRegistry seam', () => {
     const multimodalRead: JobRead = {
       chunks: [],
       lossy: false,
-      result: multimodalOutcome.result,
-      content: multimodalOutcome.content,
+      ...multimodalOutcome.result !== undefined ? { result: multimodalOutcome.result } : {},
+      ...multimodalOutcome.content !== undefined ? { content: multimodalOutcome.content } : {},
       job: {
         id: JobId('bash-1'),
         kind: 'bash',
