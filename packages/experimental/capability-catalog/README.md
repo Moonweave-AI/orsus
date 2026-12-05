@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Provides `ctx.capabilities`, an index of what an agent could install or enable: plugin market entries, MCP registry servers on a curated allow list, skills, environment images, and domain packs. Each source is a registered provider; a failing source is reported on its own and never empties the others. Entries are ranked by text relevance, bench verdicts, and publisher trust, and the index refreshes on a schedule and on demand. It also registers two model tools: `capability_find` searches the index, and `capability_request` asks a person to approve installing one entry into the requesting agent's own composition, then installs it and logs `capability/installed`.
+Provides `ctx.capabilities`, an index of what an agent could install or enable: plugin market entries, MCP registry servers on a curated allow list, skills, environment images, and domain packs. Each source is a registered provider; a failing source is reported on its own and never empties the others. Entries are ranked by text relevance, bench verdicts, and publisher trust; the index refreshes on a schedule and on demand. It also registers two model tools: `capability_find` searches the index, and `capability_request` asks a person to approve installing one entry into the requesting agent's own composition, then installs it and logs `capability/installed`.
 
 ## Table of Contents
 
