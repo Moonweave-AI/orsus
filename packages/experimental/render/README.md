@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Provides `ctx.render` and the model tool `render({ kind, source, options })`. A call writes the source into the Session workspace, runs the configured renderer command lines through the environment, and returns the PNG or SVG the renderer wrote as an attachment. A rejected source fails with `RENDER_SYNTAX_ERROR` and the line and column parsed from the renderer's own error output. The renderer never runs on the Host. The model tool `look({ target, size?, crop? })` returns an image of a workspace file, a PDF page, a render result, a URL, or a desktop window, and the skill `check-your-visual-work` teaches the render, look, fix loop.
+Provides `ctx.render` and the model tool `render({ kind, source, options })`. A call writes the source into the workspace, runs the configured renderer command lines through the environment, and returns the PNG or SVG the renderer wrote as an attachment. A rejected source fails with `RENDER_SYNTAX_ERROR` and the line and column parsed from the renderer's own error output. The renderer never runs on the Host. The model tool `look({ target, size?, crop? })` returns an image of a workspace file, a PDF page, a render result, a URL, or a desktop window, and the skill `check-your-visual-work` teaches the loop.
 
 ## Table of Contents
 

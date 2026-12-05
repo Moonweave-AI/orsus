@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-提供 `ctx.render` 与模型工具 `render({ kind, source, options })`。一次调用把源码写入会话工作区，通过环境运行配置好的渲染器命令行，并把渲染器写出的 PNG 或 SVG 作为附件返回。源码被拒绝时以 `RENDER_SYNTAX_ERROR` 失败，并带有从渲染器自身错误输出解析出的行号与列号。渲染器从不在宿主上运行。模型工具 `look({ target, size?, crop? })` 返回工作区文件、PDF 页面、渲染结果、URL 或桌面窗口的图像，技能 `check-your-visual-work` 教授渲染、查看、修复的循环。
+提供 `ctx.render` 与模型工具 `render({ kind, source, options })`。一次调用把源码写入会话工作区，通过环境运行配置好的渲染器命令行，并把渲染器写出的 PNG 或 SVG 作为附件返回。源码被拒绝时以 `RENDER_SYNTAX_ERROR` 失败，并带有从渲染器自身错误输出解析出的行号与列号。渲染器从不在宿主上运行。模型工具 `look({ target, size?, crop? })` 返回工作区文件、PDF 页面、渲染结果、URL 或桌面窗口的图像，技能 `check-your-visual-work` 教授该循环。
 
 ## 目录
 
