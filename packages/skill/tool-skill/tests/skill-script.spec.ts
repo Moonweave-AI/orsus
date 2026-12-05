@@ -544,6 +544,57 @@ describe('skill_script on the Host under the sandbox policy', () => {
     await mounted.ctx.fiber.dispose()
   })
 
+  it.each(['read-only', 'workspace-write'] as const)(
+    'refuses a reopened Session with persisted %s mode when neither sandbox nor sandboxPolicy is mounted',
+    async (mode) => {
+      // Path 1: via sessionPersistence (reopened Session without sandbox, sandboxPolicy, or sessionProjections).
+      const host = fakeRuntime()
+      const mounted = await mount({ placement: 'none', hostRuntime: host })
+      mounted.agent.session.append('sandbox/mode', { mode })
+      mounted.ctx.provide('sessionPersistence' as never, {
+        open: () => Promise.resolve({
+          read: () => Promise.resolve({ events: mounted.agent.session.snapshotEvents() }),
+          close: () => Promise.resolve(),
+        }),
+      } as never)
+      const result = await run(mounted, script)
+      expect(result.isError).toBe(true)
+      expect(result.text).toContain(mode)
+      expect(result.text).toContain('no sandbox backend is usable')
+      expect(host.spawned).toEqual([])
+      await mounted.ctx.fiber.dispose()
+
+      // Path 2: via live session/event when neither sandbox, sandboxPolicy, nor persistence is mounted.
+      const liveHost = fakeRuntime()
+      const liveMounted = await mount({ placement: 'none', hostRuntime: liveHost })
+      liveMounted.ctx.emit('session/event', liveMounted.agent.session, { type: 'sandbox/mode', seq: 0, time: 0, data: { mode } })
+      const liveResult = await run(liveMounted, script)
+      expect(liveResult.isError).toBe(true)
+      expect(liveResult.text).toContain(mode)
+      expect(liveResult.text).toContain('no sandbox backend is usable')
+      expect(liveHost.spawned).toEqual([])
+      await liveMounted.ctx.fiber.dispose()
+    },
+  )
+
+  it('allows a reopened Session whose latest persisted sandbox mode is danger-full-access without sandbox services', async () => {
+    const host = fakeRuntime({ stdout: 'allowed' })
+    const mounted = await mount({ placement: 'none', hostRuntime: host })
+    mounted.agent.session.append('sandbox/mode', { mode: 'read-only' })
+    mounted.agent.session.append('sandbox/mode', { mode: 'danger-full-access' })
+    mounted.ctx.provide('sessionPersistence' as never, {
+      open: () => Promise.resolve({
+        read: () => Promise.resolve({ events: mounted.agent.session.snapshotEvents() }),
+        close: () => Promise.resolve(),
+      }),
+    } as never)
+    const result = await run(mounted, script)
+    expect(result.isError).toBe(false)
+    expect(result.text).toContain('allowed')
+    expect(host.spawned[0]?.argv).toEqual(['python3', '-'])
+    await mounted.ctx.fiber.dispose()
+  })
+
   it('fails loudly when a sandbox is mounted without the policy service', async () => {
     const host = fakeRuntime()
     const mounted = await mount({ placement: 'host', hostRuntime: host, sandbox: { mode: 'read-only', withoutPolicy: true } })

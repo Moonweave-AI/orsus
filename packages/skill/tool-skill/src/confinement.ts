@@ -38,6 +38,123 @@ export interface EscalationArgs {
   readonly justification?: string | undefined
 }
 
+type SessionRef = NonNullable<ToolRunContext['agent']>['session']
+
+interface SandboxModeProjectionHost {
+  register(definition: {
+    key: 'sandboxMode'
+    stateVersion: number
+    stateSchema: { parse(value: unknown): SandboxMode | null }
+    init(): SandboxMode | null
+    apply(state: SandboxMode | null, event: { readonly type: string; readonly data?: unknown }): SandboxMode | null
+  }): () => void
+  stateOf(session: SessionRef, key: 'sandboxMode'): SandboxMode | null | undefined
+}
+
+interface PersistedSessionEvent {
+  readonly type: string
+  readonly data?: unknown
+}
+
+interface SandboxPersistenceHandle {
+  read(
+    offset?: number,
+    length?: number,
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<{ readonly events: readonly PersistedSessionEvent[] }>
+  close(): Promise<void>
+}
+
+interface SandboxPersistenceHost {
+  open(id: SessionRef['id'], access: 'read', options?: { readonly signal?: AbortSignal }): Promise<SandboxPersistenceHandle>
+}
+
+interface SandboxModeLookup {
+  read(session: SessionRef, signal?: AbortSignal): Promise<SandboxMode | undefined>
+}
+
+const VALID_MODES: ReadonlySet<string> = new Set(['read-only', 'workspace-write', 'danger-full-access'])
+
+function extractSandboxMode(event: { readonly type: string; readonly data?: unknown }): SandboxMode | undefined {
+  if (event.type !== 'sandbox/mode' || typeof event.data !== 'object' || event.data === null || !('mode' in event.data)) return undefined
+  const value = event.data.mode
+  return typeof value === 'string' && VALID_MODES.has(value) ? value as SandboxMode : undefined
+}
+
+const modeLookups = new WeakMap<Context, SandboxModeLookup>()
+
+/**
+ * Observe persisted and live `sandbox/mode` state on a plugin context so unconfined `skill_script` runs can refuse
+ * confined Sessions even when neither `ctx.sandbox` nor `ctx.sandboxPolicy` is mounted.
+ * @param ctx - plugin context owning the optional projection and event subscriptions.
+ */
+export function observeHostSandboxModes(ctx: Context): void {
+  if (modeLookups.has(ctx)) return
+  const live = new WeakMap<SessionRef, SandboxMode>()
+  const stopEvents = ctx.on('session/event', (session, event) => {
+    const mode = extractSandboxMode(event)
+    if (mode !== undefined) live.set(session, mode)
+  })
+  const projectionHost = (scope: Context): SandboxModeProjectionHost | undefined =>
+    (scope as Context & { get(key: 'sessionProjections'): SandboxModeProjectionHost | undefined }).get('sessionProjections')
+  const persistenceHost = (): SandboxPersistenceHost | undefined =>
+    (ctx as Context & { get(key: 'sessionPersistence'): SandboxPersistenceHost | undefined }).get('sessionPersistence')
+  const projectionHandle = (ctx as Context & {
+    inject(deps: ['sessionProjections'], callback: (scope: Context) => void): { dispose(): unknown }
+  }).inject(['sessionProjections'], (scope) => {
+    const host = projectionHost(scope)
+    if (host === undefined) return
+    scope.effect(() => host.register({
+      key: 'sandboxMode',
+      stateVersion: 1,
+      stateSchema: {
+        parse(value: unknown): SandboxMode | null {
+          if (value === null) return null
+          if (typeof value === 'string' && VALID_MODES.has(value)) return value as SandboxMode
+          throw new TypeError('invalid sandboxMode projection state')
+        },
+      },
+      init: () => null,
+      apply: (state, event) => extractSandboxMode(event) ?? state,
+    }), 'tool-skill.sandboxMode')
+  })
+  const lookup: SandboxModeLookup = {
+    async read(session, signal) {
+      const projected = projectionHost(ctx)?.stateOf(session, 'sandboxMode')
+      if (projected !== undefined && projected !== null) return projected
+      const seen = live.get(session)
+      if (seen !== undefined) return seen
+      const persistence = persistenceHost()
+      if (persistence === undefined || !session.id) return undefined
+      let handle: SandboxPersistenceHandle
+      try {
+        handle = await persistence.open(session.id, 'read', signal === undefined ? undefined : { signal })
+      } catch (error: unknown) {
+        if (error instanceof Error && error.name === 'SessionNotFoundError') return undefined
+        throw error
+      }
+      try {
+        const { events } = await handle.read(undefined, undefined, signal === undefined ? undefined : { signal })
+        for (let index = events.length - 1; index >= 0; index -= 1) {
+          const event = events[index]
+          if (event === undefined) continue
+          const mode = extractSandboxMode(event)
+          if (mode !== undefined) return mode
+        }
+        return undefined
+      } finally {
+        await handle.close()
+      }
+    },
+  }
+  modeLookups.set(ctx, lookup)
+  ctx.effect(() => () => {
+    stopEvents()
+    void projectionHandle.dispose()
+    if (modeLookups.get(ctx) === lookup) modeLookups.delete(ctx)
+  }, 'tool-skill.sandboxModeLookup')
+}
+
 /**
  * Apply the Session's sandbox policy to a Host-world script run.
  *
@@ -70,8 +187,9 @@ export async function confineHostRun(
     if (args.sandbox_permissions !== undefined) {
       throw new Error('sandbox_permissions is not available in this composition (no sandboxing executor to escalate)')
     }
-    if (standing !== undefined && standing.mode !== 'danger-full-access') {
-      throw new SandboxUnavailableError(standing.mode)
+    const requiredMode = standing?.mode ?? await modeLookups.get(ctx)?.read(agent.session, exec.signal)
+    if (requiredMode !== undefined && requiredMode !== 'danger-full-access') {
+      throw new SandboxUnavailableError(requiredMode)
     }
     return { argv, unprotected: policies?.protectionOf(agent.session) !== undefined, classify: () => undefined }
   }

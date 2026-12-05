@@ -146,3 +146,31 @@ it('falls back to Space owners/admins and organization approvers when escalation
     release()
   }
 })
+
+it('preserves ACP machine policy origin without attributing a resident approval to a human principal', async () => {
+  const acpOrigin = Symbol.for('@moonweaveai/dsh-acp/approval-origin')
+  const { ctx, clock } = await bootHost(await makeDisk())
+  await ctx.plugin(ApprovalService)
+  ctx.on('approval/request', (request) => {
+    Object.defineProperty(request, acpOrigin, { value: 'acp', configurable: true })
+    ctx.approval.noteDecision(request, { source: 'policy' })
+    return Promise.resolve<ApprovalOutcome>('allowed-once')
+  })
+  await ctx.plugin(createHumanInboxPlugin({ clock }), Config({}))
+  const resident = await ctx.residents.provision(provisionRequest(), approval)
+  const agent = await ctx.residents.openThread(resident.id, TopicKey('acp-owned'))
+
+  agent.session.append('turn/start', { turn: 1 })
+  const posted = nextApproval(ctx.humanInbox)
+  const outcome = await ctx.approval.request({ agent, toolName: 'capability_request' })
+  const item = await posted
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+
+  expect(outcome).toBe('allowed-once')
+  const stored = ctx.humanInbox.get(item.id)
+  expect(stored?.state).toBe('approved')
+  expect(stored?.decision).toBeUndefined()
+  const decided = agent.session.snapshotEvents().findLast(event => event.type === 'approval/decided')
+  expect(decided?.data).toMatchObject({ outcome: 'allowed-once', source: 'policy' })
+  expect(decided?.data).not.toHaveProperty('by')
+})

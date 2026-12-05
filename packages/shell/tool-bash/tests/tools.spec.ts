@@ -1538,11 +1538,74 @@ describe('a Session with a read denial', () => {
   it('tells the model when an unconfined executor runs a Session that has only the Host-secret protection', async () => {
     const ctx = await setup()
     await ctx.plugin(SessionProjectionRegistry)
-    await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: spillDir })
-    const agent = await registerFakeAgent(ctx, 'protected-session')
+    await ctx.plugin(SandboxPolicyService, { mode: 'danger-full-access', workspaceRoot: spillDir })
+    const agent = sandboxAgent(undefined, ctx)
     const result = await call(ctx, 'bash', { command: 'echo ran', description: 'print' }, agent)
     expect(result.isError).toBe(false)
     expect(text(result)).toContain('[Harness secret read protection is absent for this command]')
+    expect(text(result)).toContain('ran')
+    await ctx.fiber.dispose()
+  })
+
+  it.each(['read-only', 'workspace-write'] as const)('refuses %s under an unconfined executor when SandboxPolicyService is mounted', async (mode) => {
+    const ctx = await setup()
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(SandboxPolicyService, { mode, workspaceRoot: spillDir })
+    const agent = sandboxAgent(undefined, ctx)
+    const execute = vi.spyOn(ctx.shell, 'execute')
+    const result = await call(ctx, 'bash', { command: 'echo ran', description: 'print' }, agent)
+    expect(result.isError).toBe(true)
+    expect(result.isError && result.error.info?.code).toBe('SANDBOX_UNAVAILABLE')
+    expect(text(result)).toContain(mode)
+    expect(text(result)).toContain('no sandbox backend is usable')
+    expect(execute).not.toHaveBeenCalled()
+    await ctx.fiber.dispose()
+  })
+
+  it.each(['read-only', 'workspace-write'] as const)(
+    'refuses a reopened Session with persisted %s mode when neither sandbox service is mounted',
+    async (mode) => {
+      // Path 1: via sessionProjections (normal Host without sandbox/sandboxPolicy).
+      const projectedCtx = await setup()
+      await projectedCtx.plugin(SessionProjectionRegistry)
+      const projectedAgent = sandboxAgent(mode, projectedCtx)
+      const projectedExecute = vi.spyOn(projectedCtx.shell, 'execute')
+      const projectedResult = await call(projectedCtx, 'bash', { command: 'echo ran', description: 'print' }, projectedAgent)
+      expect(projectedResult.isError).toBe(true)
+      expect(projectedResult.isError && projectedResult.error.info?.code).toBe('SANDBOX_UNAVAILABLE')
+      expect(text(projectedResult)).toContain(mode)
+      expect(text(projectedResult)).toContain('no sandbox backend is usable')
+      expect(projectedExecute).not.toHaveBeenCalled()
+      await projectedCtx.fiber.dispose()
+
+      // Path 2: via sessionPersistence even when neither sandboxPolicy nor sessionProjections is mounted.
+      const persistedCtx = await setup()
+      const persistedAgent = sandboxAgent(mode, persistedCtx)
+      const fakePersistence = {
+        open: () => Promise.resolve({
+          read: () => Promise.resolve({ events: [{ type: 'sandbox/mode', data: { mode } }] }),
+          close: () => Promise.resolve(),
+        }),
+      }
+      ;(persistedCtx as Context & { provide(key: 'sessionPersistence', value: typeof fakePersistence): void })
+        .provide('sessionPersistence', fakePersistence)
+      const persistedExecute = vi.spyOn(persistedCtx.shell, 'execute')
+      const persistedResult = await call(persistedCtx, 'bash', { command: 'echo ran', description: 'print' }, persistedAgent)
+      expect(persistedResult.isError).toBe(true)
+      expect(persistedResult.isError && persistedResult.error.info?.code).toBe('SANDBOX_UNAVAILABLE')
+      expect(text(persistedResult)).toContain(mode)
+      expect(persistedExecute).not.toHaveBeenCalled()
+      await persistedCtx.fiber.dispose()
+    },
+  )
+
+  it('allows a reopened Session whose latest persisted sandbox mode is danger-full-access without sandbox services', async () => {
+    const ctx = await setup()
+    await ctx.plugin(SessionProjectionRegistry)
+    const agent = sandboxAgent('read-only', ctx)
+    agent.session.append('sandbox/mode', { mode: 'danger-full-access' })
+    const result = await call(ctx, 'bash', { command: 'echo ran', description: 'print' }, agent)
+    expect(result.isError).toBe(false)
     expect(text(result)).toContain('ran')
     await ctx.fiber.dispose()
   })

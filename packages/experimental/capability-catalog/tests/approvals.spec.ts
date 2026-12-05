@@ -48,13 +48,16 @@ describe('ApprovalLedger', () => {
     expect(ledger.approvalOf(S1, 'c1')).toBeUndefined()
   })
 
-  it('refuses decisions that a policy, an allowance, or the autonomy level produced', () => {
+  it('refuses decisions that a policy, an allowance, the autonomy level, or ACP produced', () => {
     const ledger = new ApprovalLedger()
-    for (const source of ['policy', 'allowance', 'autonomy-level']) {
+    for (const source of ['policy', 'allowance', 'autonomy-level', 'acp']) {
       ledger.observe(S1, asked(source, `call-${source}`))
-      ledger.observe(S1, event('approval/decided', { id: source, outcome: 'allowed-once', source, ...source === 'allowance' ? { by: 'alice' } : {} }))
+      ledger.observe(S1, event('approval/decided', { id: source, outcome: 'allowed-once', source, ...source === 'allowance' || source === 'acp' ? { by: 'alice' } : {} }))
       expect(ledger.approvalOf(S1, `call-${source}`)).toBeUndefined()
     }
+    ledger.observe(S1, asked('acp-origin', 'call-acp-origin'))
+    ledger.observe(S1, event('approval/decided', { id: 'acp-origin', outcome: 'allowed-once', source: 'inbox', by: 'alice', origin: 'acp' }))
+    expect(ledger.approvalOf(S1, 'call-acp-origin')).toBeUndefined()
   })
 
   it('does not let a decision of another Session answer the ask of this one', () => {

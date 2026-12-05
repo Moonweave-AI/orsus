@@ -8,7 +8,12 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import type { HumanInboxItem, HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
 import { continuationStateOf } from '@moonweaveai/dsh-experimental-human-inbox'
-import { hasOpenTurn } from '@moonweaveai/dsh-user-approval'
+
+interface SessionProjectionsTurnFace {
+  stateOf?(session: Agent['session'], key: 'turnBoundary'): {
+    readonly openTurnStartSeq: number | null
+  } | undefined
+}
 
 /** Settings of {@link createContinuationWaker}. */
 export interface ContinuationWakerOptions {
@@ -45,6 +50,20 @@ export function createContinuationWaker(
 ): ContinuationWaker {
   /** Approved items whose Session was busy, by inbox item id; one Session may have several. */
   const waiting = new Map<HumanInboxItem['id'], HumanInboxItem>()
+  const openTurns = new WeakMap<Agent['session'], boolean>()
+  const stopTurnWatch = ctx.on('session/event', (session, event) => {
+    if (event.type === 'turn/start') openTurns.set(session, true)
+    else if (event.type === 'turn/end') openTurns.set(session, false)
+  })
+
+  function hasOpenTurn(session: Agent['session']): boolean {
+    const projections = (ctx as Context & {
+      get(key: 'sessionProjections'): SessionProjectionsTurnFace | undefined
+    }).get('sessionProjections')
+    const boundary = projections?.stateOf?.(session, 'turnBoundary')
+    if (boundary !== undefined) return boundary.openTurnStartSeq !== null
+    return openTurns.get(session) === true
+  }
 
   /** The originating Session as a live Agent, reopening its resident thread when it is not live. */
   async function originOf(item: HumanInboxItem, sessionId: ToolCallOf['sessionId']): Promise<Agent | undefined> {
@@ -102,6 +121,7 @@ export function createContinuationWaker(
     wake: attempt,
     dispose() {
       stopWatching()
+      stopTurnWatch()
       waiting.clear()
     },
   }

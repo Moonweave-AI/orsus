@@ -17,7 +17,7 @@ import { ESCALATION_TARGETS, escalationHintMarker, sandboxDenialMarker, sandboxP
 import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
 import { assertResourcePath, isModelInvocable, isSkillName } from '@moonweaveai/dsh-skill'
 import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
-import { confineHostRun, type HostConfinement } from './confinement.ts'
+import { confineHostRun, observeHostSandboxModes, type HostConfinement } from './confinement.ts'
 
 /** Script execution settings as written in `cordis.yml`. */
 export interface ScriptsConfig {
@@ -110,6 +110,7 @@ const OUTPUT = {
  * @returns the tool definition to register.
  */
 export function skillScriptTool(ctx: Context, settings: ResolvedScripts): ToolDefinition {
+  observeHostSandboxModes(ctx)
   return defineTool({
     name: 'skill_script',
     description: 'Run a script bundled with a skill, in the environment this agent works in. '

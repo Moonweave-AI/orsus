@@ -38,6 +38,10 @@ describe('ACP machine permission policy', () => {
     }
     const request = await ownedRequest()
     await expect(harness.ctx.approval.request(request)).resolves.toBe('allowed-once')
+    expect(Reflect.get(request, Symbol.for('@moonweaveai/dsh-acp/approval-origin'))).toBe('acp')
+    const decided = request.agent.session.snapshotEvents().findLast(event => event.type === 'approval/decided')
+    expect(decided?.data).toMatchObject({ outcome: 'allowed-once', source: 'policy' })
+    expect(decided?.data).not.toHaveProperty('by')
     expect(harness.permissionRequests[0]).toMatchObject({
       sessionId: request.agent.session.id,
       toolCall: { toolCallId: 'call-9' },

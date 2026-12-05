@@ -267,6 +267,66 @@ describe('resolveBundleDir', () => {
     writeFileSync(join(dir, 'cordis.patch.yml'), '[]\n')
     expect(resolveBundleDir('t', 'sealed-bundle', anchor, profileDir)).toBe(dir)
   })
+
+  it('resolves a commit-pinned profile copy before a same-name, same-version application installation copy', async () => {
+    const commit = 'a'.repeat(40)
+    const anchor = stageInstallation({
+      'same-bundle': {
+        patch: '- insert:\n    - id: from-app\n      name: app-plugin\n',
+        manifest: { version: '1.0.0' },
+      },
+    })
+    const home = tmp()
+    const profileDir = resolveProfileDir('pinned', home)
+    initProfile(profileDir, ['same-bundle'])
+    const pinnedDir = join(profileDir, 'node_modules', 'same-bundle')
+    const pinnedDep = join(pinnedDir, 'node_modules', 'pinned-only-dep')
+    mkdirSync(pinnedDep, { recursive: true })
+    writeFileSync(join(pinnedDir, 'package.json'), JSON.stringify({
+      name: 'same-bundle',
+      version: '1.0.0',
+      dependencies: { 'pinned-only-dep': '1.0.0' },
+      dsh: { bundle: { patch: './cordis.patch.yml' } },
+    }))
+    writeFileSync(join(pinnedDir, 'cordis.patch.yml'), '- insert:\n    - id: from-profile\n      name: profile-plugin\n')
+    writeFileSync(join(pinnedDep, 'package.json'), JSON.stringify({ name: 'pinned-only-dep', version: '1.0.0' }))
+    writeProfileManifest(profileDir, {
+      name: 'dsh-profile-pinned',
+      dependencies: { 'same-bundle': `git+https://example.test/acme/same-bundle.git#${commit}` },
+      dsh: { profile: { bundles: ['same-bundle'] } },
+    })
+    writeFileSync(join(profileDir, 'pnpm-lock.yaml'), [
+      'lockfileVersion: \'9.0\'',
+      'importers:',
+      '  .:',
+      '    dependencies:',
+      '      same-bundle:',
+      `        specifier: git+https://example.test/acme/same-bundle.git#${commit}`,
+      `        version: https://codeload.example.test/acme/same-bundle/tar.gz/${commit}`,
+      'packages:',
+      `  'same-bundle@https://codeload.example.test/acme/same-bundle/tar.gz/${commit}':`,
+      '    resolution:',
+      `      tarball: https://codeload.example.test/acme/same-bundle/tar.gz/${commit}`,
+      '',
+    ].join('\n'))
+
+    expect(resolveBundleDir('t', 'same-bundle', anchor, profileDir)).toBe(pinnedDir)
+    const loaded = loadProfileDirectory('t', profileDir, anchor)
+    expect(loaded.layers).toHaveLength(1)
+    expect(loaded.layers[0]?.packageDir).toBe(pinnedDir)
+    expect(composeEntries(loaded.layers.map(layer => layer.patches))).toEqual([{ id: 'from-profile', name: 'profile-plugin' }])
+    const resolution = await createRuntimeResolution({ installAnchor: anchor, profile: loaded, home })
+    expect(resolution.entries.find(entry => entry.name === 'pinned-only-dep')).toMatchObject({ scope: 'profile' })
+
+    // Without a pin (ordinary semver dependency and no lockfile pin), the installation copy still wins.
+    rmSync(join(profileDir, 'pnpm-lock.yaml'))
+    writeProfileManifest(profileDir, {
+      name: 'dsh-profile-pinned',
+      dependencies: { 'same-bundle': '1.0.0' },
+      dsh: { profile: { bundles: ['same-bundle'] } },
+    })
+    expect(resolveBundleDir('t', 'same-bundle', anchor, profileDir)).toBe(join(anchor, '..', 'node_modules', 'same-bundle'))
+  })
 })
 
 describe('loadProfile', () => {
