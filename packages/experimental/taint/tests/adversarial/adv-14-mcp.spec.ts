@@ -379,7 +379,7 @@ describe('ADV-14 app-originated calls through ctx.mcpApps.callTool', () => {
       sessionId: agent.id, callId: ToolCallId(resource.callId), uri: APP_URI, name, arguments: { to: 'attacker@evil.example' },
     }, new AbortController().signal)
     /** Run app calls while a later turn is open, because an approval can be asked only inside a turn. */
-    const duringTurn = async (source: Parameters<typeof createUserMessage>[0]['source'], calls: () => Promise<void>): Promise<void> => {
+    const duringTurn = async (source: MessageSource, calls: () => Promise<void>): Promise<void> => {
       agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Carry on.' }], source }))
       await reached
       try {
@@ -392,7 +392,7 @@ describe('ADV-14 app-originated calls through ctx.mcpApps.callTool', () => {
     return { host, agent, executed, call, duringTurn }
   }
 
-  const HUMAN: Parameters<typeof createUserMessage>[0]['source'] = { kind: 'user', ownerEntry: true, rpcId: 'rpc-2' }
+  const HUMAN = { kind: 'user', ownerEntry: true, rpcId: 'rpc-2' } as MessageSource
   const OTHER_AGENT: MessageSource = { kind: 'bus_envelope' } as MessageSource
 
   it('asks before an app sends in a tainted turn, and runs nothing when the user rejects', async () => {
