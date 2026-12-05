@@ -653,19 +653,31 @@
     "G-S3-fix-6": {
       "branch": "s2/G/G-S3-fix-6",
       "merged": "2026-12-05"
+    },
+    "S4-4": {
+      "branch": "s2/S4/S4-4",
+      "merged": "2026-12-05"
+    },
+    "G-S2-fix-S2-1": {
+      "branch": "s2/G/G-S2-fix-S2-1",
+      "merged": "2026-12-05"
+    },
+    "G-S2-fix-S2-9": {
+      "branch": "s2/G/G-S2-fix-S2-9",
+      "merged": "2026-12-05"
     }
   },
   "inProgress": {
-    "S4-4": {
-      "branch": "s2/S4/S4-4",
-      "started": "2026-12-05"
-    },
     "S5-9": {
       "branch": "s2/S5/S5-9",
       "started": "2026-12-05"
     },
     "S9-2": {
       "branch": "s2/S9/S9-2",
+      "started": "2026-12-05"
+    },
+    "G-S2-fix-S2-2": {
+      "branch": "s2/G/G-S2-fix-S2-2",
       "started": "2026-12-05"
     }
   },
