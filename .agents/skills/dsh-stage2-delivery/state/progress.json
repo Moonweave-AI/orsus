@@ -586,25 +586,25 @@
   "S3-7": {
    "branch": "s2/S3/S3-7",
    "merged": "2026-12-05"
-  }
- },
- "inProgress": {
+  },
   "G-S3-fix-1": {
    "branch": "s2/G/G-S3-fix-1",
-   "started": "2026-12-05"
+   "merged": "2026-12-05"
   },
   "G-S3-fix-2": {
    "branch": "s2/G/G-S3-fix-2",
-   "started": "2026-12-05"
+   "merged": "2026-12-05"
   },
   "G-S3-fix-3": {
    "branch": "s2/G/G-S3-fix-3",
-   "started": "2026-12-05"
+   "merged": "2026-12-05"
   },
   "G-S3-fix-4": {
    "branch": "s2/G/G-S3-fix-4",
-   "started": "2026-12-05"
-  },
+   "merged": "2026-12-05"
+  }
+ },
+ "inProgress": {
   "G-S1-fix-14": {
    "branch": "s2/G/G-S1-fix-14",
    "started": "2026-12-05"
@@ -1956,6 +1956,16 @@
    "date": "2026-12-05",
    "event": "gate",
    "detail": "G-S1 round 4: X3 fail (finding G regression from fix-12), stream-close flake (H); all else pass; repin merged"
+  },
+  {
+   "date": "2026-12-05",
+   "event": "merge",
+   "detail": "G-S3-fix-1 (two-frame app wrapper, real-Chromium escape suite, approval required, per-app limits) and G-S3-fix-2 (task input to human inbox, structuredContent, TTL anchor) merged"
+  },
+  {
+   "date": "2026-12-05",
+   "event": "merge",
+   "detail": "G-S3-fix-3 (pinned installs, cancellable install, fresh human approval, verified publisher trust) and G-S3-fix-4 (Host skill_script confined, HMAC review ledger, /skill-review) merged; mcp-apps/call acknowledgement recorded"
   }
  ],
  "notes": {
@@ -1967,6 +1977,18 @@
   {
    "from": "G-S1 round 4",
    "item": "Docker 20.10.24 on Linux adds a default route on internal networks, so environment-docker isolation \"no default egress\" fails on that engine version; document a minimum engine version or detect it"
+  },
+  {
+   "from": "G-S3-fix-2",
+   "item": "Background job results are text only: images from MCP task results cannot reach the model; let packages/jobs JobOutcome/JobRead and tool-jobs carry ContentBlock[] and reuse prepareImageProjection"
+  },
+  {
+   "from": "G-S3-fix-1 / G-S8-fix-6",
+   "item": "MCP App calls between Turns fail closed: needs a Session-owner resolver for inbox recipients and a pipeline hook for inbox-continuation approvals outside residents, or turn-less approval logging"
+  },
+  {
+   "from": "G-S3-fix-2",
+   "item": "verify-optional-dependency-imports flags autonomy/src/continuation-wake.ts module-scope load"
   }
  ]
 }
