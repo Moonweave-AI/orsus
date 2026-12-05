@@ -1,0 +1,14 @@
+# Live-recording patch for the visual check composition: render over the
+# realm's own file system and process services, with a scenario-local SVG
+# rasterizer so the run needs no installed renderer.
+
+- insert:
+    - id: render
+      name: '@moonweaveai/dsh-experimental-render'
+      config:
+        world: realm
+        renderers:
+          svg:
+            commands:
+              png:
+                - [node, draw-svg.mjs, '{input}', '{output}']
