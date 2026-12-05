@@ -7990,6 +7990,7 @@ Inspect and manage the environment your tools run in. Actions:
 - snapshot: save the environment state; optional label.
 - restore: replace the environment state with a snapshot (snapshotId from status). Asks for approval; applies when your next turn starts.
 - request_change: change = widen_network (domains), add_gpu (gpus = total wanted), or change_image (image = digest-pinned reference), with a reason. Asks for approval. Network changes apply at the next request; GPU and image changes restart the environment when your next turn starts.
+- request_change with takeover = browser (and a reason) asks a human to take over your browser, for example to sign in. Never type their passwords yourself. When they approve, your later tool calls wait until they return control; then you see a summary of the pages visited, the cookies set by domain (names only), and the files touched.
 - forward_port: expose a server listening on port inside the environment as a URL the Host browser can open; close: true ends the forward.
 
 ```json
@@ -8024,6 +8025,13 @@ Inspect and manage the environment your tools run in. Actions:
         "change_image"
       ]
     },
+    "takeover": {
+      "type": "string",
+      "description": "request_change: browser asks a human to take over the browser, for example to sign in; use it instead of change.",
+      "enum": [
+        "browser"
+      ]
+    },
     "domains": {
       "type": "array",
       "description": "request_change widen_network: host names or wildcard patterns to allow.",
@@ -8041,7 +8049,7 @@ Inspect and manage the environment your tools run in. Actions:
     },
     "reason": {
       "type": "string",
-      "description": "request_change: why the change is needed; shown to the person who approves it."
+      "description": "request_change: why the change or takeover is needed; shown to the person who approves it."
     },
     "port": {
       "type": "integer",

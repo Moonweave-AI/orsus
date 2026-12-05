@@ -37,7 +37,7 @@ kind: "package-reference"
     cdpPort: 9222
 ```
 
-每个字段的默认值都与 `env-gui` 镜像布局一致。字段包括 `chromiumCommand`、`relayCommand`、`profileDir`（`/workspace/.chromium-profile`）、`policyDir`（`/etc/chromium/policies/managed`）、`policyFileName`、`cdpPort`、`display`（缺省时 Chromium 以无头模式运行）、`chromiumSandbox`（`false` 传入 `--no-sandbox`，因为容器本身就是隔离边界）、`listenPort`、`startTimeoutMs`、`pollIntervalMs`、`stopGraceMs`、`maxRelays`、`maxConnections` 和 `maxMessageBytes`。路径、显示器和策略文件名在加载时检查。
+每个字段的默认值都与 `env-gui` 镜像布局一致。字段包括 `chromiumCommand`、`relayCommand`、`profileDir`（`/workspace/.chromium-profile`）、`policyDir`（`/etc/chromium/policies/managed`）、`policyFileName`、`cdpPort`、`display`（缺省时 Chromium 以无头模式运行）、`chromiumSandbox`（`false` 传入 `--no-sandbox`，因为容器本身就是隔离边界）、`listenPort`、`startTimeoutMs`、`pollIntervalMs`、`stopGraceMs`、`maxRelays`、`maxConnections`、`maxMessageBytes`，以及接管摘要的限制 `summaryMaxChars`、`summaryMaxUrls`、`summaryMaxCookieDomains`、`summaryMaxNamesPerDomain`、`summaryMaxFiles`、`summaryMaxScanEntries`、`summaryScanDepth`、`summaryIgnoredDirectories` 和 `summaryRequestTimeoutMs`。路径、显示器和策略文件名在加载时检查。
 
 消费方为每个智能体请求一个端点：
 
@@ -67,6 +67,8 @@ const { contextId } = await browser.ready()
 
 **端点加固。** 监听器只绑定 `127.0.0.1`，只接受回环 `Host` 头，拒绝携带 `Origin` 头的升级请求，并要求路径中包含不可猜测的片段。并发连接数和消息大小分别受 `maxConnections` 和 `maxMessageBytes` 限制。
 
+**接管摘要。** 环境视图的接管服务挂载时，运行时向它注册一个开始监听器和一个摘要器。人接管 `browser` 界面时，记录器把只读 DevTools 探针接到智能体自己的端点，读取该上下文的 cookie，并通过 `ctx.environmentBindings.filesystemOf` 列出工作区。控制权返回时再读一次，渲染成一段有界文本：访问过的页面地址（仅保留协议、主机和路径，去掉查询串、片段、用户信息和较长的不透明路径段）、新出现或已改变的 cookie 名称（按域名分组）、以及创建、修改或删除的工作区相对路径。cookie 值只在内存中以摘要比较，不会离开探针；工作区列表跳过 `.git`、`node_modules` 和浏览器 profile 目录。探针、cookie 或列表失败时，对应部分被省略并记入 Host 日志。其他界面的接管不会从本包得到摘要。
+
 **生命周期。** 同一智能体会话的获取和释放由 `@moonweaveai/dsh-experimental-browser-use-runtime` 的共享 `SessionResources` 串行化。重新绑定智能体（`environment/changed`）会关闭其连接并释放其上下文，下次使用在新环境中启动。释放智能体或插件会关闭所有端点、上下文、中继、浏览器和租约。
 
 <a id="further-exploration"></a>
@@ -84,15 +86,15 @@ const { contextId } = await browser.ready()
 
 #### 模型看到什么
 
-工具名称、schema 和提示文本均无变化：所挂载的提供方保留自己的工具名称，例如 Playwright MCP 的 `browser_navigate`。其浏览器工具操作位于智能体环境内的页面；其结果是普通工具结果。
+工具名称、schema 和提示文本均无变化：所挂载的提供方保留自己的工具名称，例如 Playwright MCP 的 `browser_navigate`。其浏览器工具操作位于智能体环境内的页面；其结果是普通工具结果。人接管浏览器并返回控制权后，本包生成的摘要记录在 `environment/takeover` 的 `returned` 记录中，并由环境视图展示给下一步。
 
 #### Token 影响
 
-无直接 token 影响。
+没有接管的请求不受影响。一次接管返回后，在一个回合的各步骤中至多增加 `summaryMaxChars` 个字符（默认 2000）。
 
 #### KV 缓存影响
 
-本包不追加或修改任何模型可见消息，因此既有提示前缀仍可复用。
+本包自身不追加或修改任何模型可见消息；摘要由环境视图作为请求上下文展示，上下文块在返回时和回合结束时各变化一次。
 
 ## 已知限制与延后工作
 

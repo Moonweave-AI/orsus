@@ -125,6 +125,8 @@ kind: "package-reference"
 
 **校验与恢复。** 卷名匹配 `[A-Za-z0-9][A-Za-z0-9_.-]*`；挂载路径唯一、为绝对路径且已规范化，并避开 `/`、`/opt/cantilune`、`/run/cantilune-helper`、`/run/cantilune-egress` 及其祖先目录（`/opt`、`/run`）。镜像引用为 `name@sha256:<64 位十六进制>` 或 `name@sha512:<128 位十六进制>`。启动时，上次进程遗留的 `provisioning` 记录转为 `failed`，并带有重启原因 `failureReason`。
 
+**工作区变更。** `listWorkspace()` 通过 `FileSystem` 按广度优先列出环境某个工作区路径下的文件，受条目数、深度和忽略目录名限制；`diffWorkspace()` 给出两次列表之间创建、修改和删除的路径。列表只保留每个文件的新鲜度令牌和大小用于比较，从不读取内容；无法读取的目录或触及限制会把列表标记为被截断。`EnvironmentBindings.filesystemOf(agent)` 返回该 Agent 文件工具使用的文件系统，对隔离绑定来说就是环境自己的文件系统。浏览器接管摘要同时使用二者。
+
 **临时环境。** `openEphemeral()` 以 `EPHEMERAL_ACTOR` 的身份创建环境并租用，返回的 `end()` 释放租约并销毁环境且不保留卷；启动失败时，先销毁半建好的环境再报告失败。`ephemeral` 绑定模式使用同一身份，并在拥有该环境的智能体结束时销毁环境；继承该绑定的子智能体从不销毁它。销毁失败会被记录，记录保持未销毁状态。环境提供方注册时，服务会销毁当前进程启动前由 `EPHEMERAL_ACTOR` 创建且尚未销毁的每条记录（不保留卷），因此崩溃或无序关闭在下次启动后不会留下任何残留。
 
 <a id="further-exploration"></a>
