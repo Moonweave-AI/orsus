@@ -566,11 +566,19 @@
   "G-int-fix-5": {
    "branch": "s2/G/G-int-fix-5",
    "merged": "2026-12-04"
+  },
+  "G-S8-fix-6": {
+   "branch": "s2/G/G-S8-fix-6",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
-  "G-S8-fix-6": {
-   "branch": "s2/G/G-S8-fix-6",
+  "G-S1-fix-12": {
+   "branch": "s2/G/G-S1-fix-12",
+   "started": "2026-12-04"
+  },
+  "G-S1-fix-13": {
+   "branch": "s2/G/G-S1-fix-13",
    "started": "2026-12-04"
   }
  },
@@ -1362,6 +1370,14 @@
   "G-int-fix-5": {
    "gate": "integration",
    "scope": "snapshot suite red (web-page-injection-sink authored completion with sidecars, bench-rubric-judge keyless authored, recallable-compaction refresh), lint in taint recall-taint.spec, duplication continuation-wake vs user-approval"
+  },
+  "G-S1-fix-12": {
+   "gate": "G-S1",
+   "finding": "A terminal_close hang: stream half-close"
+  },
+  "G-S1-fix-13": {
+   "gate": "G-S1",
+   "finding": "B-F display ownership, desktop race, smoke argv, probe listWindows, diagnostics"
   }
  },
  "approvedDecisions": {
@@ -1785,6 +1801,11 @@
    "date": "2026-12-04",
    "event": "verification-followups",
    "detail": "Snapshots to record or replay in the combined pass: web-page-injection-sink, bench-rubric-judge, autonomy-external-send (case in scratchpad), user-model-context (replay hangs), memory-tools and recallable-compaction and zotero-read (replay). Open: apple-container default posture fallthrough (G-S8-fix-3), memory maintain scheduling by heartbeat (S5-1), memory_remember entity args, markUsed race, LongMemEval-S baseline, EvidenceActorId brand, tool class declarations across packages, gen-doc-graphs event-producer staleness check."
+  },
+  {
+   "date": "2026-12-04",
+   "event": "merge",
+   "detail": "gate-S1-v3 repin (env-core, env-gui) and G-S8-fix-6 (MCP App taint, ADV-14) merged"
   }
  ],
  "notes": {
