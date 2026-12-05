@@ -26,6 +26,7 @@ import type { BenchRunId } from './ids.ts'
 import { openBenchResultDomain, openBenchRunDomain } from './schema.ts'
 import { BenchServiceImpl } from './service.ts'
 import { resolveSettings, type SettingsInput } from './settings.ts'
+import { isSuiteFactory, SuiteOptions, type SuiteOptionsInput } from './suite-options.ts'
 import { resolveTraceSettings, TraceConfig, type TraceConfigInput } from './traces/config.ts'
 import { interventionFeedback, sessionQueryReader } from './traces/sources.ts'
 import type { ApprovalClassifier } from './traces/types.ts'
@@ -33,6 +34,7 @@ import type { BenchService, BenchSuite, ExecPort, TaskRunner } from './types.ts'
 
 export * from './errors.ts'
 export * from './ids.ts'
+export { checkRequirements, isSuiteFactory, SuiteOptions, type BenchSuiteFactory, type SuiteFactoryInput, type SuiteOptionsInput, type SuiteRequirement } from './suite-options.ts'
 export * from './schema.ts'
 export { createEnvironmentExecPort, EnvironmentExecPort, MAX_EXEC_STDIN_BYTES, type EnvironmentExecOptions } from './exec.ts'
 export { createBoundSessionRunner, type BoundSessionRunnerOptions } from './bound-session.ts'
@@ -77,6 +79,9 @@ export interface Config {
   suites: string[]
   /** Absolute Host directory of a locally provided dataset copy, by id of a suite in `suites`; the suite's loader reads it. */
   datasets: Record<string, string>
+  /** Options by suite id for dataset-backed suites: pin, subset size, image, GPU, hosted services; each id must name a loaded
+   * factory suite. */
+  suiteOptions: Record<string, SuiteOptions>
   /** `bound-session` runs each task's Agent on the Host bound to the task environment; `external` expects a registered runner. */
   runner: 'bound-session' | 'external'
   /** Agent preset of the Host's `agentPresets` registry that task Agents mount; absent uses its default. */
@@ -94,7 +99,10 @@ export interface Config {
 }
 
 /** Config as written in `cordis.yml`; only `costCapUsd` is required, the other fields receive the defaults of {@link Config}. */
-export type ConfigInput = Partial<Omit<Config, 'costCapUsd' | 'traces'>> & Pick<Config, 'costCapUsd'> & { traces?: TraceConfigInput }
+export type ConfigInput = Partial<Omit<Config, 'costCapUsd' | 'traces' | 'suiteOptions'>> & Pick<Config, 'costCapUsd'> & {
+  traces?: TraceConfigInput
+  suiteOptions?: Record<string, SuiteOptionsInput>
+}
 
 /** Largest `taskTimeoutSeconds` whose millisecond delay stays within the timer maximum. */
 export const MAX_TASK_TIMEOUT_SECONDS = Math.floor(2_147_483_647 / 1_000)
@@ -110,6 +118,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   workspacePath: z.string().min(1).default('/workspace'),
   suites: z.array(z.string().min(1)).default([]),
   datasets: z.dict(z.string().min(1)).default({}),
+  suiteOptions: z.dict(SuiteOptions).default({}),
   runner: z.union([z.const('bound-session'), z.const('external')]).default('bound-session'),
   agentPreset: z.union([z.string().min(1), z.const(undefined)]),
   artifactDirectory: z.union([z.string().min(1), z.const(undefined)]),
@@ -120,7 +129,7 @@ export const Config: z<ConfigInput, Config> = z.object({
 })
 
 const KNOWN_CONFIG_KEYS: readonly string[] = [
-  'costCapUsd', 'capWindowHours', 'regressionTolerance', 'taskTimeoutSeconds', 'providers', 'network', 'workspacePath', 'suites', 'datasets',
+  'costCapUsd', 'capWindowHours', 'regressionTolerance', 'taskTimeoutSeconds', 'providers', 'network', 'workspacePath', 'suites', 'datasets', 'suiteOptions',
   'runner', 'agentPreset', 'artifactDirectory', 'artifactMaxBytes', 'execOutputMaxBytes', 'execGraceSeconds', 'traces',
 ]
 
@@ -200,7 +209,12 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 }
 /* jscpd:ignore-end */
 
-async function loadSuite(specifier: string, importModule: (specifier: string) => Promise<unknown>): Promise<BenchSuite> {
+async function loadSuite(
+  specifier: string,
+  importModule: (specifier: string) => Promise<unknown>,
+  config: Pick<Config, 'datasets' | 'suiteOptions'>,
+  built: Set<string>,
+): Promise<BenchSuite> {
   let loaded: unknown
   try {
     loaded = await importModule(specifier)
@@ -210,7 +224,20 @@ async function loadSuite(specifier: string, importModule: (specifier: string) =>
   if (typeof loaded !== 'object' || loaded === null || !('default' in loaded) || typeof loaded.default !== 'object' || loaded.default === null) {
     throw new BenchError(`Suite module ${specifier} must export a suite as its default export.`, 'BENCH_SUITE_INVALID')
   }
+  if (isSuiteFactory(loaded.default)) {
+    const { id } = loaded.default
+    built.add(id)
+    return loaded.default.create({ options: config.suiteOptions[id] ?? SuiteOptions({}), dataset: config.datasets[id] })
+  }
   return loaded.default as BenchSuite
+}
+
+/** Fail at load when `suiteOptions` names a suite that is not loaded or takes no options. */
+function checkSuiteOptions(options: Readonly<Record<string, unknown>>, suites: readonly BenchSuite[], built: ReadonlySet<string>): void {
+  for (const id of Object.keys(options)) {
+    if (!suites.some(suite => suite.id === id)) throw new Error(`bench: suiteOptions names suite "${id}", which no module in suites provides.`)
+    if (!built.has(id)) throw new Error(`bench: suite "${id}" takes no suiteOptions; its module does not export a suite factory.`)
+  }
 }
 
 /** Fail at load when a dataset entry names no configured suite or no directory; the message omits the path. */
@@ -288,7 +315,9 @@ async function start(ctx: Context, config: Config, options: BenchPluginOptions):
   })
   const importModule = options.importModule ?? ((specifier: string) => import(specifier))
   const suites: BenchSuite[] = []
-  for (const specifier of settings.suites) suites.push(await loadSuite(specifier, importModule))
+  const built = new Set<string>()
+  for (const specifier of settings.suites) suites.push(await loadSuite(specifier, importModule, config, built))
+  checkSuiteOptions(config.suiteOptions, suites, built)
   await checkDatasets(settings.datasets, suites)
   await service.recoverInterrupted()
   owned.service = service
