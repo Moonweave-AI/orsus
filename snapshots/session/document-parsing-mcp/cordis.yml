@@ -1,0 +1,17 @@
+- insert:
+    - id: evidence
+      name: '@moonweaveai/dsh-experimental-evidence'
+    - id: environment-images
+      name: '@moonweaveai/dsh-experimental-environment-images'
+      config:
+        catalogPath: !!js process.cwd() + '/images.json'
+    - id: docparse-fixture
+      name: '@moonweaveai/dsh-mcp-client'
+      config:
+        transport: stdio
+        serverName: docparse
+        command: !!js process.execPath
+        args: [docparse-server.mjs]
+        failOnStartupError: true
+        reconnect:
+          enabled: false
