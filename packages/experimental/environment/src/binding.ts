@@ -13,6 +13,7 @@ import type {} from '@moonweaveai/dsh-system-prompt'
 import type {} from '@moonweaveai/dsh-commands'
 import type {} from '@moonweaveai/dsh-session-projection'
 import type { PresetOverlay } from '@moonweaveai/dsh-agent-preset-registry'
+import type { FileSystem } from '@moonweaveai/dsh-fs'
 import type { RemoteHelperPtcLaunch } from '@moonweaveai/dsh-remote-helper'
 import type {} from '@moonweaveai/dsh-terminal'
 import type {} from '@moonweaveai/dsh-ptc-runtime'
@@ -293,6 +294,15 @@ export class EnvironmentBindings extends Service {
    */
   current(agent: Agent): EnvironmentBinding | undefined {
     return this.bindings.get(agent)
+  }
+
+  /**
+   * Read the filesystem an Agent's file tools use, which for an isolated binding is the environment's own.
+   * @param agent - the Agent to inspect.
+   * @returns the filesystem, or undefined when the Agent has no preset-mounted filesystem.
+   */
+  filesystemOf(agent: Agent): FileSystem | undefined {
+    return this.ctx.get('agentPresets')?.serviceFor(agent, 'fs')
   }
 
   /**
