@@ -50,13 +50,13 @@ export class InboxItemNotFound extends HumanInboxError {
   }
 }
 
-/** The item already left the `open` state, so no further decision applies. */
+/** The item has settled or its deadline prevents further decisions. */
 export class InboxItemNotOpen extends HumanInboxError {
   readonly code = 'item-not-open'
 
   /**
    * @param id - the item.
-   * @param state - its final state.
+   * @param state - its settled state, or `expired` when its deadline has passed.
    */
   constructor(readonly id: InboxItemId, readonly state: InboxItemState) {
     super(`Inbox item '${id}' is ${state} and can no longer be decided.`)

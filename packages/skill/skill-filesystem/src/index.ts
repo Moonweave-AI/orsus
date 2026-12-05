@@ -12,7 +12,7 @@
 import { access, lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { registerReviewCommand } from './review-command.ts'
 import { DigestCache, ReviewLedger, snapshotSkillDirectory, type ApprovedDigests, type DigestLimits, type SkillDirectorySnapshot } from './third-party.ts'
-import { unwatchFile, watchFile, type Stats } from 'node:fs'
+import { lstatSync, realpathSync, unwatchFile, watchFile, type Stats } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import chokidar from 'chokidar'
@@ -85,11 +85,10 @@ export interface Config {
    * and stays invisible until a human approves its digest. Third-party skills rank below every other root.
    */
   thirdPartySkillDirs?: string[]
-  /** Append-only review ledger. Defaults to `skill-reviews.jsonl` under the Cantilune config root. */
+  /** Append-only review ledger inside the Harness home. Defaults to `skill-reviews.jsonl` there. */
   reviewLedgerPath?: string
   /**
-   * Secret that authenticates review ledger lines. Defaults to `skill-review.key` under the Cantilune config root,
-   * which Session read denial covers; keep it outside every workspace.
+   * Secret inside the Harness home that authenticates review ledger lines. Defaults to `skill-review.key` there.
    */
   reviewKeyPath?: string
   /** Most files a third-party skill directory may hold. */
@@ -166,7 +165,12 @@ interface ResolvedWatchConfig {
   followSymlinks: boolean
 }
 
-/** Register the local filesystem skill provider on `ctx.skills`. */
+/**
+ * Register the local filesystem skill provider on `ctx.skills`.
+ * @param ctx - the plugin context.
+ * @param config - provider settings, including review files inside the Harness home.
+ * @throws when a review file path cannot be resolved inside the Harness home.
+ */
 export function apply(ctx: Context, config: Config = {}): void {
   if ((config.thirdPartySkillDirs ?? []).length > 0) registerReviewCommand(ctx)
   let provider!: FileSystemSkillProvider
@@ -209,9 +213,10 @@ export class FileSystemSkillProvider implements SkillProvider {
     this.agentsHome = resolveAgentsHome(config.agentsHome)
     this.customSkillDirs = (config.customSkillDirs ?? []).map(root => resolve(root))
     this.thirdPartySkillDirs = (config.thirdPartySkillDirs ?? []).map(root => resolve(root))
+    const reviewHome = canonicalReviewPath(this.dshHome)
     this.ledger = new ReviewLedger(
-      resolve(config.reviewLedgerPath ?? join(this.dshHome, 'skill-reviews.jsonl')),
-      resolve(config.reviewKeyPath ?? join(this.dshHome, 'skill-review.key')),
+      resolveReviewFile(reviewHome, 'reviewLedgerPath', config.reviewLedgerPath ?? join(this.dshHome, 'skill-reviews.jsonl')),
+      resolveReviewFile(reviewHome, 'reviewKeyPath', config.reviewKeyPath ?? join(this.dshHome, 'skill-review.key')),
     )
     this.digestLimits = {
       maxFiles: config.thirdPartyMaxFiles ?? DEFAULT_THIRD_PARTY_MAX_FILES,
@@ -884,6 +889,42 @@ function containedSegments(root: string, path: string): string[] | undefined {
   if (child.length === 0) return []
   if (child === '..' || child.startsWith(`..${sep}`) || isAbsolute(child)) return undefined
   return child.split(sep)
+}
+
+type ReviewPathSetting = 'reviewLedgerPath' | 'reviewKeyPath'
+
+class InvalidReviewPathError extends TypeError {
+  readonly code = 'INVALID_SKILL_REVIEW_PATH'
+
+  constructor(readonly setting: ReviewPathSetting, cause?: unknown) {
+    super(`skill-filesystem: ${setting} must resolve to a path inside the Harness home`, { cause })
+  }
+}
+
+/** Resolve existing ancestors before the first review creates the file or its parent directories. */
+function canonicalReviewPath(path: string): string {
+  try {
+    return realpathSync.native(path)
+  } catch (error) {
+    const parent = dirname(path)
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT'
+      || parent === path || lstatSync(path, { throwIfNoEntry: false }) !== undefined) {
+      throw error
+    }
+    return join(canonicalReviewPath(parent), basename(path))
+  }
+}
+
+function resolveReviewFile(home: string, setting: ReviewPathSetting, path: string): string {
+  let canonical: string
+  try {
+    canonical = canonicalReviewPath(resolve(path))
+  } catch (error) {
+    throw new InvalidReviewPathError(setting, error)
+  }
+  const segments = containedSegments(home, canonical)
+  if (segments === undefined || segments.length === 0) throw new InvalidReviewPathError(setting)
+  return canonical
 }
 
 function mutationToolName(actor: object | undefined): 'edit' | 'write' | undefined {

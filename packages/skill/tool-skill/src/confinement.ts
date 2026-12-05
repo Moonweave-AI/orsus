@@ -41,10 +41,9 @@ export interface EscalationArgs {
 /**
  * Apply the Session's sandbox policy to a Host-world script run.
  *
- * Without a mounted `ctx.sandbox` the run is unconfined, and it is refused when the Session denies reads of Harness
- * secrets, because only a confining route can enforce that. With one, the standing policy of the calling Session
- * decides the mode; `sandbox_permissions` with a justification asks the user through `ctx.approval` before anything
- * runs, and only a strictly wider mode can be granted.
+ * A standing mode that requires confinement needs `ctx.sandbox`. Without it, an unconfined route also refuses
+ * a Session with a read denial. With a sandbox provider, `sandbox_permissions` and a justification ask the user
+ * through `ctx.approval` before anything runs. Only a strictly wider mode can be granted.
  * @param ctx - plugin context supplying the sandbox, sandbox policy, and approval services.
  * @param args - the call's escalation fields.
  * @param exec - the tool execution: calling agent, call id, and cancellation.
@@ -61,15 +60,22 @@ export async function confineHostRun(
   if (agent === undefined) throw new Error('skill_script needs a calling agent')
   const sandbox = ctx.get('sandbox')
   const policies = ctx.get('sandboxPolicy')
+  const standing = policies?.resolve({ session: agent.session })
   if (sandbox === undefined) {
+    if (standing?.readDeny !== undefined) throw new SandboxReadDenyUnenforceableError('the unconfined skill_script route')
+    const justification = args.sandbox_permissions === undefined && args.justification?.trim() === ''
+      ? undefined
+      : args.justification
+    validateEscalationArgs(args.sandbox_permissions, justification)
     if (args.sandbox_permissions !== undefined) {
-      throw new Error('sandbox_permissions is not available in this composition (no sandbox to escalate)')
+      throw new Error('sandbox_permissions is not available in this composition (no sandboxing executor to escalate)')
     }
-    if (policies?.readDenyOf(agent.session) !== undefined) throw new SandboxReadDenyUnenforceableError('the unconfined skill_script route')
+    if (standing !== undefined && standing.mode !== 'danger-full-access') {
+      throw new SandboxUnavailableError(standing.mode)
+    }
     return { argv, unprotected: policies?.protectionOf(agent.session) !== undefined, classify: () => undefined }
   }
-  if (policies === undefined) throw new Error('tool-skill: ctx.sandbox is mounted but ctx.sandboxPolicy is missing')
-  const standing = policies.resolve({ session: agent.session })
+  if (policies === undefined || standing === undefined) throw new Error('tool-skill: ctx.sandbox is mounted but ctx.sandboxPolicy is missing')
   const repeatsStanding = args.sandbox_permissions !== undefined && args.sandbox_permissions === standing.mode
   if (!repeatsStanding) validateEscalationArgs(args.sandbox_permissions, args.justification)
   const approvedMode = args.sandbox_permissions !== undefined && args.justification !== undefined

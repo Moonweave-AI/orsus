@@ -32,8 +32,8 @@ async function setup(config: Partial<SkillFileSystem.Config> = {}): Promise<{ ct
   const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-third-party-')))
   tempDirs.push(home)
   const root = join(home, 'third-party')
-  const ledger = join(home, 'ledger', 'reviews.jsonl')
-  const key = join(home, 'keys', 'review.key')
+  const ledger = join(home, '.dsh', 'ledger', 'reviews.jsonl')
+  const key = join(home, '.dsh', 'keys', 'review.key')
   await mkdir(root)
   const ctx = new Context()
   await ctx.plugin(SkillRegistry)
@@ -64,6 +64,28 @@ function approve(name: string, digest: string): SkillReviewDecision {
 }
 
 describe('third-party skills', () => {
+  it.each(['reviewLedgerPath', 'reviewKeyPath'] as const)('refuses %s outside the Harness home at load', async (setting) => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-review-path-')))
+    tempDirs.push(home)
+    const dshHome = join(home, '.dsh')
+    const workspace = join(home, '.dsh-workspace')
+    await mkdir(workspace)
+    await mkdir(dshHome)
+    const linkedWorkspace = join(dshHome, 'linked-workspace')
+    await symlink(workspace, linkedWorkspace, 'junction')
+    const ctx = new Context()
+    await ctx.plugin(SkillRegistry)
+    try {
+      for (const root of [workspace, linkedWorkspace]) {
+        await expect(ctx.plugin(SkillFileSystem, {
+          dshHome, watch: false, customSkillDirs: [workspace], [setting]: join(root, 'reviews'),
+        })).rejects.toMatchObject({ code: 'INVALID_SKILL_REVIEW_PATH', setting })
+      }
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('refuses an unreviewed skill everywhere and lists it for review with publisher, version, and digest', async () => {
     const { ctx, root } = await setup()
     await writeThirdParty(root, 'acme-tool')
@@ -118,14 +140,14 @@ describe('third-party skills', () => {
   })
 
   it('records no decision unless a review authority confirms a human submitted it', async () => {
-    const { ctx, root, ledger } = await setup()
+    const { ctx, root, ledger, key } = await setup()
     await writeThirdParty(root, 'acme-tool')
     const digest = await pendingDigest(ctx, 'acme-tool')
     const bare = new Context()
     await bare.plugin(SkillRegistry)
     await bare.plugin(SkillFileSystem, {
       dshHome: join(root, '..', '.dsh'), agentsHome: join(root, '..', '.agents'), watch: false, includeDefaultRoots: false,
-      thirdPartySkillDirs: [root], reviewLedgerPath: ledger, reviewKeyPath: join(root, '..', 'keys', 'review.key'),
+      thirdPartySkillDirs: [root], reviewLedgerPath: ledger, reviewKeyPath: key,
     })
     await expect(bare.skills.review(approve('acme-tool', digest))).rejects.toThrow('no human submitted this decision')
     expect(await bare.skills.list()).toEqual([])

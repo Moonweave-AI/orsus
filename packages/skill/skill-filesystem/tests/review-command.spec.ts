@@ -36,10 +36,10 @@ async function mount(options: { commands?: boolean; thirdParty?: boolean } = {})
   const ctx = new Context()
   if (options.commands !== false) await ctx.plugin(CommandRuntime)
   await ctx.plugin(SkillRegistry)
-  const ledger = join(home, 'reviews.jsonl')
+  const ledger = join(home, '.dsh', 'skill-reviews.jsonl')
   await ctx.plugin(SkillFileSystem, {
     dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false, includeDefaultRoots: false,
-    thirdPartySkillDirs: options.thirdParty === false ? [] : [third], reviewLedgerPath: ledger, reviewKeyPath: join(home, 'review.key'),
+    thirdPartySkillDirs: options.thirdParty === false ? [] : [third],
   })
   const [pending] = await ctx.skills.pendingReviews()
   return { ctx, agent: agentFor(), ledger, digest: pending?.publication.digest ?? '' }

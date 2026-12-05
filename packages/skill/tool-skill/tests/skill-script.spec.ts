@@ -178,7 +178,6 @@ async function mount(
   await ctx.plugin(SkillFileSystem, {
     dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false, includeDefaultRoots: false,
     customSkillDirs: [owner], thirdPartySkillDirs: [third],
-    reviewLedgerPath: join(home, 'reviews.jsonl'), reviewKeyPath: join(home, 'review.key'),
   })
   const confined: Mounted['confined'] = []
   const asked: Mounted['asked'] = []
@@ -519,15 +518,29 @@ describe('skill_script on the Host under the sandbox policy', () => {
     await mounted.ctx.fiber.dispose()
   })
 
-  it('marks an unconfined run that lacks secret read protection and refuses escalation with no sandbox mounted', async () => {
+  it.each(['read-only', 'workspace-write'] as const)('refuses a %s Host run without a sandbox provider', async (mode) => {
     const host = fakeRuntime()
     const mounted = await mount({ placement: 'none', hostRuntime: host })
-    mounted.ctx.provide('sandboxPolicy', fakePolicy({ mode: 'read-only', protection: 'absent' }))
-    const marked = await run(mounted, script)
-    expect(marked.text).toContain('Harness secret read protection is absent for this script')
+    mounted.ctx.provide('sandboxPolicy', fakePolicy({ mode, protection: 'absent' }))
+    const result = await run(mounted, script)
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain(mode)
+    expect(result.text).toContain('no sandbox backend is usable')
     const escalated = await run(mounted, { ...script, sandbox_permissions: 'danger-full-access', justification: 'why' })
     expect(escalated.isError).toBe(true)
     expect(escalated.text).toContain('not available in this composition')
+    expect(host.spawned).toEqual([])
+    await mounted.ctx.fiber.dispose()
+  })
+
+  it('runs a danger-full-access Host script without a sandbox provider and marks the absent protection', async () => {
+    const host = fakeRuntime()
+    const mounted = await mount({ placement: 'none', hostRuntime: host })
+    mounted.ctx.provide('sandboxPolicy', fakePolicy({ mode: 'danger-full-access', protection: 'absent' }))
+    const result = await run(mounted, script)
+    expect(result.isError).toBe(false)
+    expect(result.text).toContain('Harness secret read protection is absent for this script')
+    expect(host.spawned[0]?.argv).toEqual(['python3', '-'])
     await mounted.ctx.fiber.dispose()
   })
 

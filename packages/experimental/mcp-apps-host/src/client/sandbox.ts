@@ -43,8 +43,8 @@ export const APP_CSP: string = [
 
 /**
  * Content Security Policy of the wrapper document. `frame-src` and `child-src` here govern navigations of the app's
- * own frame: a sandboxed document may navigate itself, and CSP has no working `navigate-to`, so the wrapper is the
- * document whose policy denies every destination. The app's srcdoc load itself is not blocked by these directives.
+ * own frame and block network and external document loads there. Chromium exempts `about:` URLs from this check.
+ * The app's initial `srcdoc` load is allowed.
  */
 export const WRAPPER_CSP: string = 'frame-src \'none\'; child-src \'none\'; base-uri \'none\'; form-action \'none\''
 
