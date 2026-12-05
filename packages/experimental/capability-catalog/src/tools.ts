@@ -212,11 +212,13 @@ export function createRequestTool(deps: RequestToolDeps): ToolDefinition {
   })
 }
 
+/* jscpd:ignore-start -- tool-environment holds the same ask-merging helper; sharing it needs a package that owns approval-text merging. */
 function withDiff(ask: Extract<PreToolDecision, { kind: 'ask' }>, diff: string): PreToolDecision {
   const append = (text: string | undefined): string => text === undefined ? diff : `${text}\n\n${diff}`
   const localized = Object.fromEntries(Object.entries(ask.displayReason ?? {}).map(([locale, text]) => [locale, append(text)]))
   return { ...ask, reason: append(ask.reason), displayReason: { ...localized, en: append(ask.displayReason?.en ?? ask.reason) } }
 }
+/* jscpd:ignore-end */
 
 /**
  * Gate `capability_request`: an impossible request is denied with its typed failure before anyone is asked, and a

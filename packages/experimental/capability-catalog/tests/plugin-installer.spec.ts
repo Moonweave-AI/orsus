@@ -1,8 +1,8 @@
 import type { SessionEvent } from '@moonweaveai/dsh-session'
 import { describe, expect, it } from 'vitest'
 import {
-  ApprovalLedger, CAPABILITY_OVERLAY_LAYER, CapabilityError, createPluginInstaller, type InstallRequest, type PluginManagerPort,
-  type PresetPort,
+  ApprovalLedger, CAPABILITY_OVERLAY_LAYER, capabilityEntryId, CapabilityError, createPluginInstaller, type InstallRequest,
+  type PluginManagerPort, type PresetPort,
 } from '../src/index.ts'
 import { ENTRY, fakeAgent } from './install-support.ts'
 
@@ -21,7 +21,7 @@ interface Calls {
 
 function ports(options: {
   bundles?: Partial<Bundle>[]
-  result?: Partial<ChangeResult>
+  result?: { [K in keyof ChangeResult]?: ChangeResult[K] | undefined }
   rows?: () => unknown[]
   overlay?: () => Promise<void>
   mounted?: boolean
@@ -97,7 +97,7 @@ describe('plugin installer install', () => {
     const { installer, calls } = ports()
     const agent = fakeAgent().agent
     await installer.install({ entry: ENTRY, scope: 'agent', agent }, signal)
-    const second = { ...ENTRY, name: 'chart-kit', id: ENTRY.id.replace('diagram-kit', 'chart-kit') }
+    const second = { ...ENTRY, name: 'chart-kit', id: capabilityEntryId('plugin', 'chart-kit', ENTRY.version) }
     await installer.install({ entry: { ...second, version: '2.1.0' }, scope: 'agent', agent }, signal)
     expect(calls.overlays).toHaveLength(2)
     expect(calls.overlays[1]?.rows).toHaveLength(2)

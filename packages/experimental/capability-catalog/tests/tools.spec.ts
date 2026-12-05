@@ -2,6 +2,7 @@ import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import type { SessionEvent } from '@moonweaveai/dsh-session'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime, { type PreToolDecision, type ToolExecution, type ToolRunContext } from '@moonweaveai/dsh-tools'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -71,7 +72,7 @@ describe('capability_find', () => {
   it('persists bounded result facts and presents cards from raw arguments', async () => {
     const h = await boot(many)
     const definition = h.tool(FIND_TOOL_NAME)
-    const value = await h.run(FIND_TOOL_NAME, { query: 'diagram' })
+    const value = await h.run(FIND_TOOL_NAME, { query: 'diagram' }) as JsonValue
     const meta = definition.output?.presentationMeta?.({ query: 'diagram' }, value)
     expect(meta).toMatchObject({ query: 'diagram', total: 4 })
     expect((meta as { ids: string[] }).ids).toHaveLength(4)
