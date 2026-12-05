@@ -707,68 +707,56 @@
     "S9-4": {
       "branch": "s2/integration",
       "merged": "2026-12-05"
+    },
+    "G-S1-I-and-docker-min-version": {
+      "branch": "s2/fix/G-S1-I",
+      "merged": "2026-12-05"
+    },
+    "S9-2-bench-launcher-converters": {
+      "branch": "s2/fix/S9-bench-launcher",
+      "merged": "2026-12-05"
+    },
+    "G-S4-scholar-rerunner-jobs-content": {
+      "branch": "s2/fix/G-S4-scholar-rerunner",
+      "merged": "2026-12-05"
+    },
+    "S5-6-imap-caldav-provider": {
+      "branch": "s2/fix/S5-imap-caldav",
+      "merged": "2026-12-05"
+    },
+    "G-S2-S2-10-grobid-repin": {
+      "branch": "s2/fix/G-S2-grobid-repin",
+      "merged": "2026-12-05"
+    },
+    "G-S3-ACD-and-security-followups": {
+      "branch": "s2/fix/G-S3-ACD",
+      "merged": "2026-12-05"
+    },
+    "G-S2-browser-supervision-and-input-lease": {
+      "branch": "s2/fix/G-S2-browser-lease",
+      "merged": "2026-12-05"
+    },
+    "stage2-open-registries-anti-hardcoding": {
+      "branch": "s2/fix/open-registries",
+      "merged": "2026-12-05"
     }
   },
   "inProgress": {},
   "parked": {
-    "G-S3-A": {
-      "condition": "gate item open after two fix rounds",
-      "evidence": "ACP auto-approval can settle the install Inbox decision under the owner name",
-      "blocks": [],
-      "decisions": "state/decisions.md: G-S3 items still open after the second fix round"
-    },
-    "G-S3-C": {
-      "condition": "gate item open after two fix rounds",
-      "evidence": "cancellation during the Inbox audit write reports ABORTED for an active install",
-      "blocks": [],
-      "decisions": "state/decisions.md: G-S3 items still open after the second fix round"
-    },
-    "G-S3-D": {
-      "condition": "gate item open after two fix rounds",
-      "evidence": "skill_script and bash run unconfined under a persisted read-only mode when no sandbox service is mounted",
-      "blocks": [],
-      "decisions": "state/decisions.md: G-S3 items still open after the second fix round"
-    },
-    "G-S1-I": {
-      "condition": "gate item open after the final targeted check",
-      "evidence": "terminal_close hangs: remote-helper terminate() destroys output (close without end); terminal-bash session waits for end",
-      "blocks": [],
-      "decisions": "state/decisions.md: G-S1 finding I"
-    },
-    "G-S2-S2-1": {
-      "date": "2026-12-05",
-      "gate": "G-S2",
-      "summary": "S2-1 #1/#2/#3/#7: multi-resident browser supervision, persistent isolated login profiles, CDP boundary, shared browser/desktop lifecycle (see decisions.md)"
-    },
-    "G-S2-S2-9": {
-      "date": "2026-12-05",
-      "gate": "G-S2",
-      "summary": "S2-9 #3 (also S2-3 #3): cross-provider environment-scoped exclusive input lease (see decisions.md)"
-    },
     "G-S2-S2-6": {
       "date": "2026-12-05",
       "gate": "G-S2",
-      "summary": "S2-6 #4: ComfyUI v0.3.26 overwrites caller prompt_id; running-workflow cancellation deferred (see decisions.md)"
-    },
-    "G-S2-S2-10": {
-      "date": "2026-12-05",
-      "gate": "G-S2",
-      "summary": "S2-10 #6/#7/#9/#10/#11: env-docparse-grobid image rebuild/repin and GROBID LaTeX math gate policy (see decisions.md)"
+      "summary": "S2-6 #4: ComfyUI v0.3.26 overwrites caller prompt_id; running-workflow cancellation remains an upstream ComfyUI limitation (safe queue-only cancellation documented in decisions.md)"
     },
     "G-S2-U1-live": {
       "date": "2026-12-05",
       "gate": "G-S2",
-      "summary": "U1 live Electron desktop GUI walkthrough/GIF deferred; unit/client/host/ADV-20/snapshot/SDK takeover checks all pass (see decisions.md)"
+      "summary": "U1 interactive Electron desktop GUI walkthrough/GIF deferred to owner desktop session (live Web UI visual acceptance check, unit/client/host/ADV-20/snapshot/SDK takeover checks all pass)"
     },
     "G-S4-LongMemEval-S": {
       "date": "2026-12-05",
       "gate": "G-S4",
-      "summary": "Live LongMemEval-S subset benchmark baseline deferred to benchmark budget run (unit/as-of/contradiction/notes/compile tests all pass)"
-    },
-    "G-S4-scholar-pdf-adapter": {
-      "date": "2026-12-05",
-      "gate": "G-S4",
-      "summary": "Host-side production PdfExtractor client seam wiring scholar literature extraction to S2-10 document-parse MCP servers (arXiv source + pluggable extractor port tested)"
+      "summary": "Live paid LongMemEval-S subset benchmark baseline deferred to benchmark budget run under D1 cap (converters, launcher, and unit/as-of/contradiction/notes/compile tests all pass)"
     }
   },
   "skipped": {
@@ -779,16 +767,15 @@
     "G-S0": {
       "status": "provisional-pass",
       "date": "2026-12-03",
-      "local": "lint 0, doc-sync 0, typecheck 0, 12617 unit tests pass, changed-line coverage 0 gaps after G-S0-fix-23, resident and watchdog 696 tests pass",
+      "local": "lint 0, doc-sync 0, typecheck 0, 12617 unit tests pass, changed-line coverage 0 gaps after G-S0-fix-23, resident and watchdog 696 tests pass; darwin apple-news host tests verified 11/11 files 64/64 passed on 2026-12-05",
       "ownerPending": [
-        "X1 debt acceptance: S0-5 (trial, drill and four Stage 1 decisions) and S0-1-snapshots",
-        "CI matrix: CI runs only on pull requests; a PR is not opened before the owner allows CI spend",
-        "3 darwin-only apple-news cache tests time out in the agent sandbox; run on the owner Mac"
+        "X1 live spend: Stage 1 G2/G3 trial/drill and bus_envelope first recording under D1 cap",
+        "CI matrix: CI runs only on pull requests; open PR from s2/integration to trigger Linux/Windows CI runners"
       ],
       "decision": "Lead: later phases start on local evidence; owner may veto in decisions.md"
     },
     "G-S1": {
-      "status": "passed-with-parked",
+      "status": "passed",
       "started": "2026-12-04",
       "worktree": "s2-gate-S1-v2",
       "verification": "gate verifier on Opus over integration with G-S1-fix-1..5: X2 across docker, ssh and host; X3 four residents; ADV-15..18; SSH e2e; rename guide; build:check, lint, duplication, doc-sync",
@@ -1002,7 +989,7 @@
       }
     },
     "G-S3": {
-      "status": "passed-with-parked",
+      "status": "passed",
       "started": "2026-12-05",
       "reviews": [
         "S3-1",
@@ -2358,6 +2345,11 @@
       "date": "2026-12-05",
       "event": "gate-passed",
       "detail": "G-S9 closed (passed-with-parked): S9-1..S9-4 marked done; state/final-report.md and docs/architecture.{md,zh.md} landed; 76/84 done, 2 skipped (S1-16, S3-5), 6 S0 merged under G-S0 provisional-pass."
+    },
+    {
+      "date": "2026-12-05",
+      "event": "closure-pass",
+      "detail": "Owner-approved full Stage 2 closure pass completed on s2/integration: closed G-S1-I (3/3 real Colima Docker X3 4-resident terminal probes pass + Docker >20.10.24 check), G-S2-S2-1 & G-S2-S2-9 (per-resident supervised browser + cross-provider exclusive input lease, 672/672 tests), G-S2-S2-10 (rebuilt & repinned env-docparse-grobid with Linux zombie fix + fenced-code-safe math gate, real Docker e2e pass), G-S3-A/C/D + security follow-ups (market digest/source signature binding, profile pin precedence, continuation-wake optional import), G-S4-scholar-pdf-adapter + S4-4 ctx.evidenceRerunner + Jobs ContentBlock[], S5-6 pure-JS IMAP/SMTP/CalDAV provider (193/193 tests), S9-2 bench launcher & 19-suite converters (350+18 tests), Darwin Apple News host tests (64/64), open-registry anti-hardcoding refactor (research-loop, plugin-market-bundle, heartbeat + acknowledged persistence record), metered live real-API smoke (STAGE2_LIVE_OK), live Web UI acceptance check, 264/264 runnable keyless snapshots, and 43/43 doc-sync gates."
     }
   ],
   "notes": {
@@ -2367,28 +2359,8 @@
   },
   "followups": [
     {
-      "from": "G-S1 round 4",
-      "item": "Docker 20.10.24 on Linux adds a default route on internal networks, so environment-docker isolation \"no default egress\" fails on that engine version; document a minimum engine version or detect it"
-    },
-    {
-      "from": "G-S3-fix-2",
-      "item": "Background job results are text only: images from MCP task results cannot reach the model; let packages/jobs JobOutcome/JobRead and tool-jobs carry ContentBlock[] and reuse prepareImageProjection"
-    },
-    {
       "from": "G-S3-fix-1 / G-S8-fix-6",
       "item": "MCP App calls between Turns fail closed: needs a Session-owner resolver for inbox recipients and a pipeline hook for inbox-continuation approvals outside residents, or turn-less approval logging"
-    },
-    {
-      "from": "G-S3-fix-2",
-      "item": "verify-optional-dependency-imports flags autonomy/src/continuation-wake.ts module-scope load"
-    },
-    {
-      "from": "G-S3 check",
-      "item": "Market signature covers name, version and permissions only, not the install source or digest; bind it before letting it raise publisher trust"
-    },
-    {
-      "from": "G-S3 check",
-      "item": "Plugin loader resolves the application installation before the profile, so a same-name, same-version app copy can load in place of the pinned profile copy"
     },
     {
       "from": "G-S3 check",

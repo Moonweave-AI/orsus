@@ -21,6 +21,13 @@
    "suite": "recordings",
    "what": "G-S8 verification: web-page-injection-sink (1 rejected request, 1 run) and bench-rubric-judge (1 run, about 6.2k input, 6.3k cached, 1.7k output tokens); neither committed",
    "cost": "below balance resolution (35.79 CNY before and after)"
+  },
+  {
+   "date": "2026-12-05",
+   "provider": "deepseek",
+   "suite": "recordings",
+   "what": "post-closure live headless smoke through cantilune-official (Reply with exactly: STAGE2_LIVE_OK)",
+   "cost": "below balance resolution (35.70 CNY before and after)"
   }
  ],
  "meters": {
