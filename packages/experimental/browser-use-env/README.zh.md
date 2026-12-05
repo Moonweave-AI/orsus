@@ -67,7 +67,7 @@ const { contextId } = await browser.ready()
 
 **端点保护。** `127.0.0.1` 上的发现请求和 WebSocket 升级请求须携带私密路径段及回环 `Host` 头。网关拒绝带有 `Origin` 头的请求。等待升级的连接计入 `maxConnections`。网关按 `maxMessageBytes` 检查 CDP 帧，遇到无效消息或中继失败时关闭受影响的客户端连接。
 
-**接管摘要。** 环境视图的接管服务挂载时，运行时向它注册一个开始监听器和一个摘要器。人接管 `browser` 界面时，记录器把只读 DevTools 探针接到智能体自己的端点，读取该上下文的 cookie，并通过 `ctx.environmentBindings.filesystemOf` 列出工作区。控制权返回时再读一次，渲染成一段有界文本：访问过的页面地址（仅保留协议、主机和路径，去掉查询串、片段、用户信息和较长的不透明路径段）、新出现或已改变的 cookie 名称（按域名分组）、以及创建、修改或删除的工作区相对路径。cookie 值只在内存中以摘要比较，不会离开探针；工作区列表跳过 `.git`、`node_modules` 和浏览器 profile 目录。探针、cookie 或列表失败时，对应部分被省略并记入 Host 日志。其他界面的接管不会从本包得到摘要。
+**接管摘要。** 浏览器视图接受人类输入前，记录器先读取 cookie 和工作区基线。交还控制权时，摘要列出访问过的 HTTP 来源、按域名分组新增或改变的 cookie 名称，以及已确认变更的工作区相对路径。来源省略 URL 路径、查询串、片段和用户信息。cookie 值以摘要形式在内存中比较。记录器跳过浏览器配置目录及设置中指定的目录。绑定变化后，工作区变更会标记为未知。摘要会说明缺失或不完整的观测，记录器警告会省略私密诊断信息。
 
 **生命周期。** 同一智能体会话的获取和释放由 `@moonweaveai/dsh-experimental-browser-use-runtime` 的共享 `SessionResources` 串行化。重新绑定智能体（`environment/changed`）会关闭其连接并释放原上下文，原绑定中尚未完成的就绪请求以 `BROWSER_ENV_REBOUND` 失败。释放智能体时，也会释放在此期间创建的上下文。
 
