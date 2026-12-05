@@ -158,7 +158,7 @@ function environmentBody(r: Reader): CardBody {
     kind: 'environment',
     rows: r.rows([['action', 'action'], ['change', 'change'], ['snapshot', 'snapshotId'], ['reason', 'reason']]),
     lines,
-    takeover: false,
+    takeover: r.fields.takeover === 'browser',
   }
 }
 
