@@ -479,8 +479,13 @@ describe('EnvironmentViewController', () => {
       const write = vi.spyOn(channel, 'write')
       sendVnc(press)
       await vi.waitFor(() => { expect(write).toHaveBeenCalledWith(press, expect.any(Function)) })
-      write.mockImplementationOnce((_chunk, callback) => {
-        if (typeof callback === 'function') callback(new Error('write busy'))
+      write.mockImplementationOnce((
+        _chunk,
+        encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void),
+        callback?: (error?: Error | null) => void,
+      ) => {
+        const done = typeof encodingOrCallback === 'function' ? encodingOrCallback : callback
+        done?.(new Error('write busy'))
         return false
       })
       await expect(controller.returnTakeover(fake.agent, signal())).rejects.toMatchObject({ code: 'environmentView/input-release-failed' })

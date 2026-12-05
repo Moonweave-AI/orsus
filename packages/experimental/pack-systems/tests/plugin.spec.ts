@@ -5,6 +5,7 @@ import type { ClaimId, ClaimInput, EvidenceService, SourceId, SourceInput } from
 import type { SkillRegistration } from '@moonweaveai/dsh-skill'
 import type { ToolDefinition } from '@moonweaveai/dsh-tools'
 import { SessionId } from '@moonweaveai/dsh-session/types'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { brandString } from '@moonweaveai/dsh-brand'
 import * as PackSystems from '../src/index.ts'
 
@@ -84,11 +85,11 @@ describe('pack-systems Cordis plugin', () => {
     expect(classifiers.length).toBe(1)
 
     const classify = classifiers[0]
-    expect(classify?.({ toolName: 'bash', input: { command: 'tofu apply tfplan' }, writeRoots: ['/w'], residentId: brandString('res-1') })).toEqual({
+    expect(classify?.({ toolName: 'bash', input: { command: 'tofu apply tfplan' }, writeRoots: ['/w'], residentId: ResidentId('res-1') })).toEqual({
       kind: 'class',
       actionClass: 'deploy',
     })
-    expect(classify?.({ toolName: 'bash', input: { command: 'git push origin main' }, writeRoots: ['/w'], residentId: brandString('res-1') })).toEqual({
+    expect(classify?.({ toolName: 'bash', input: { command: 'git push origin main' }, writeRoots: ['/w'], residentId: ResidentId('res-1') })).toEqual({
       kind: 'class',
       actionClass: 'publish',
     })

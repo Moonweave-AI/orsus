@@ -457,7 +457,7 @@ describe('evidence_verify', () => {
     const removed: { instanceId: string; keepVolumes: boolean }[] = []
     const helper: HelperConnection = {
       ready: Promise.resolve({
-        protocol: 1,
+        protocol: 2,
         hash: hashContent('helper'),
         kind: 'node-script',
         platform: 'linux',
@@ -484,7 +484,7 @@ describe('evidence_verify', () => {
     const provider: EnvironmentProvider = {
       kind: 'mock-branch',
       isolation: 'container',
-      probe: () => Promise.resolve({ available: true }),
+      probe: () => Promise.resolve({ available: true, isolation: 'container' }),
       create: () => Promise.resolve({ instanceId: 'branch-1' }),
       start: () => Promise.resolve(),
       stop: () => Promise.resolve(),
@@ -493,7 +493,7 @@ describe('evidence_verify', () => {
         return Promise.resolve()
       },
       connect: () => Promise.resolve({ kind: 'remote-helper', transport: 'exec-stdio', connection: helper, close: () => Promise.resolve() }),
-      stats: () => Promise.resolve({ cpuSeconds: 0, memoryMiB: 16 }),
+      stats: () => Promise.resolve({ cpuSeconds: 0, memoryMiB: 16, running: true }),
     }
     fixture.ctx.environments.registerProvider(provider)
 

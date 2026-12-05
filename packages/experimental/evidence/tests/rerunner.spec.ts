@@ -70,7 +70,7 @@ function fakeHelper(handlers: FakeHelperHandlers = {}) {
   const workspace = handlers.workspace ?? '/workspace'
   const connection: HelperConnection = {
     ready: Promise.resolve({
-      protocol: 1,
+      protocol: 2,
       hash: hashContent('helper'),
       kind: 'node-script',
       platform: 'linux',
@@ -146,7 +146,7 @@ function isolatedProvider(
   const provider: EnvironmentProvider = {
     kind,
     isolation: 'container',
-    probe: () => Promise.resolve({ available: true }),
+    probe: () => Promise.resolve({ available: true, isolation: 'container' }),
     create: (spec, id) => {
       const instanceId = `${kind}-inst-${++seq}`
       created.push({ spec, id, instanceId })
@@ -160,7 +160,7 @@ function isolatedProvider(
       return Promise.resolve()
     },
     connect: () => connectFn(),
-    stats: () => Promise.resolve({ cpuSeconds: 0, memoryMiB: 16 }),
+    stats: () => Promise.resolve({ cpuSeconds: 0, memoryMiB: 16, running: true }),
   }
   return { created, removed, provider }
 }

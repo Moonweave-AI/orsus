@@ -215,7 +215,12 @@ describe('campaign model tool, autonomy publish classification, config validatio
     const listRes = await executeToolCall(ctx, agent!, 'campaign', { action: 'status' })
     expect(listRes.isError).toBe(false)
     if (!listRes.isError) {
-      expect((listRes.value as { readonly campaigns: readonly unknown[] }).campaigns).toHaveLength(1)
+      expect(typeof listRes.value === 'object' && listRes.value !== null && !Array.isArray(listRes.value)).toBe(true)
+      if (typeof listRes.value === 'object' && listRes.value !== null && !Array.isArray(listRes.value)) {
+        const campaigns = listRes.value['campaigns']
+        expect(Array.isArray(campaigns)).toBe(true)
+        if (Array.isArray(campaigns)) expect(campaigns).toHaveLength(1)
+      }
     }
 
     const detailRes = await executeToolCall(ctx, agent!, 'campaign', { action: 'status', campaignId })
@@ -254,7 +259,9 @@ describe('campaign model tool, autonomy publish classification, config validatio
     }
 
     // Pure UI presentation checks.
-    expect(presentCampaignCall({ action: 'status', campaignId }).kind).toBe('search')
+    const statusView = presentCampaignCall({ action: 'status', campaignId })
+    expect(statusView.card).toBe('generic')
+    if (statusView.card === 'generic') expect(statusView.kind).toBe('search')
     expect(presentCampaignCall({ action: 'transition', operator: 'retract', campaignId }).title).toContain('retract')
     expect(presentCampaignCall({ action: 'checkpoint', title: 'Gate 1' }).title).toContain('Gate 1')
     expect(presentCampaignCall({ action: 'package', campaignId }).title).toContain('Package')

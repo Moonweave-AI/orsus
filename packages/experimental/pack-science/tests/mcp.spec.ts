@@ -1,6 +1,7 @@
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import { hashContent } from '@moonweaveai/dsh-experimental-evidence'
+import { systemClock } from '@moonweaveai/dsh-util-time'
 import { SCIENCE_MCP_CONFIG_ENV, SCIENCE_MCP_TOOL_NAMES, startScienceMcpServer } from '../src/mcp.ts'
 import type { ScienceTransport } from '../src/index.ts'
 
@@ -82,7 +83,7 @@ describe('science connectors unified MCP stdio server', () => {
       stdin,
       stdout,
       transport,
-      clock: { now: () => new Date(1_764_900_000_000) },
+      clock: { ...systemClock, now: () => new Date(1_764_900_000_000) },
     })
 
     try {

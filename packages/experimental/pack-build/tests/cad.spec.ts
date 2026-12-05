@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { EvidenceActorId } from '@moonweaveai/dsh-experimental-evidence'
 import { SessionId } from '@moonweaveai/dsh-session'
 import type { MeasurementReport } from '@moonweaveai/dsh-experimental-evolve'
 import { Config, resolveConfig } from '../src/config.ts'
@@ -125,7 +126,7 @@ describe('code-CAD evolve parameter-search hook', () => {
       constraintCheckCommand: ['python3', 'check_bracket.py'],
       benchmarkCommand: ['python3', 'bench_bracket.py'],
       evidence: {
-        createdBy: { kind: 'agent', id: 'cad-1' },
+        createdBy: { kind: 'resident', id: EvidenceActorId('cad-1') },
         session: SessionId('sess-cad-1'),
         seq: 1,
       },
@@ -159,7 +160,7 @@ describe('code-CAD evolve parameter-search hook', () => {
       targetPath: '../escape.py',
       constraintCheckCommand: ['python3'],
       benchmarkCommand: ['python3'],
-      evidence: { createdBy: { kind: 'agent', id: 'a' }, session: SessionId('s'), seq: 0 },
+      evidence: { createdBy: { kind: 'resident', id: EvidenceActorId('a') }, session: SessionId('s'), seq: 0 },
     })).toThrow(expect.objectContaining({ code: 'BUILD_CAD_INVALID' }))
   })
 })

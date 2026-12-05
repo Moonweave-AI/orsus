@@ -1,5 +1,6 @@
 import { Context } from '@moonweaveai/cordis'
-import type { ActionClassifier } from '@moonweaveai/dsh-experimental-autonomy'
+import type { ToolClassifier } from '@moonweaveai/dsh-experimental-autonomy'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { SkillRegistration } from '@moonweaveai/dsh-skill'
 import type { ToolDefinition } from '@moonweaveai/dsh-tools'
 import { describe, expect, it } from 'vitest'
@@ -38,7 +39,7 @@ describe('design pack plugin, autonomy classifier, skills, and role/duty templat
   it('registers tools, read attestations, autonomy publish classifier, and all five skills on mount and cleans up on dispose', async () => {
     const registeredTools = new Map<string, ToolDefinition>()
     const attested = new Map<string, string>()
-    const classifiers: ActionClassifier[] = []
+    const classifiers: ToolClassifier[] = []
     const registeredSkills = new Map<string, SkillRegistration>()
 
     const ctx = new Context()
@@ -53,7 +54,7 @@ describe('design pack plugin, autonomy classifier, skills, and role/duty templat
       },
     } as never)
     ctx.provide('autonomy', {
-      registerClassifier(classifier: ActionClassifier) {
+      registerClassifier(classifier: ToolClassifier) {
         classifiers.push(classifier)
         return () => {
           const idx = classifiers.indexOf(classifier)
@@ -77,10 +78,11 @@ describe('design pack plugin, autonomy classifier, skills, and role/duty templat
     expect(attested.get(DESIGN_SVG_TOOL)).toBe('read')
 
     expect(classifiers).toHaveLength(1)
-    const classify = classifiers[0] as ActionClassifier
-    expect(classify({ toolName: 'mcp__penpot__publish_library', input: {} })).toEqual({ kind: 'class', actionClass: 'publish' })
-    expect(classify({ toolName: DESIGN_TOKENS_TOOL, input: {} })).toEqual({ kind: 'class', actionClass: 'read' })
-    expect(classify({ toolName: 'bash', input: {} })).toBeUndefined()
+    const classify = classifiers[0]!
+    const baseCall = { writeRoots: ['/workspace'], residentId: ResidentId('design-1') }
+    expect(classify({ ...baseCall, toolName: 'mcp__penpot__publish_library', input: {} })).toEqual({ kind: 'class', actionClass: 'publish' })
+    expect(classify({ ...baseCall, toolName: DESIGN_TOKENS_TOOL, input: {} })).toEqual({ kind: 'class', actionClass: 'read' })
+    expect(classify({ ...baseCall, toolName: 'bash', input: {} })).toBeUndefined()
 
     expect([...registeredSkills.keys()].sort()).toEqual([...DESIGN_SKILL_NAMES].sort())
 

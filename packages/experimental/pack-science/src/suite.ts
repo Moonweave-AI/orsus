@@ -5,7 +5,18 @@
  * @module @moonweaveai/dsh-experimental-pack-science/suite
  */
 
-import { loadPackSuite, type BenchTask, type Grade, type GradeInput } from '@moonweaveai/dsh-experimental-bench'
+import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { z } from 'zod'
+import {
+  BenchError,
+  type BenchTask,
+  type Grade,
+  type GradeInput,
+  type PackEvalManifest,
+  type PackSuite,
+} from '@moonweaveai/dsh-experimental-bench'
 
 /** Evaluation task categories carried by `eval/tasks.json`. */
 export type ScienceEvalCategory =
@@ -116,8 +127,69 @@ export function gradeScienceTask(input: {
   }
 }
 
-/** The science pack suite: tasks and thresholds from `eval/`, graded by {@link gradeScienceTask}. */
-export default await loadPackSuite({
-  manifest: new URL('../eval/manifest.json', import.meta.url),
-  grade: gradeScienceTask,
+const MANIFEST_SCHEMA: z.ZodType<PackEvalManifest> = z.strictObject({
+  suite: z.string().min(1),
+  version: z.string().min(1),
+  image: z.string().min(1),
+  setup: z.string(),
+  preset: z.strictObject({
+    id: z.string().min(1),
+    model: z.string().min(1),
+    packVersion: z.string().min(1),
+    patches: z.array(z.string().min(1)),
+  }),
+  tasks: z.string().min(1),
+  thresholds: z.strictObject({
+    minPassRate: z.number().min(0).max(1),
+    maxCostUsd: z.number().min(0),
+  }),
+  costPerTaskUsd: z.number().min(0),
 })
+
+const MANIFEST_URL = new URL('../eval/manifest.json', import.meta.url)
+
+function loadScienceSuiteSync(manifestUrl: URL): PackSuite {
+  let rawManifest: unknown
+  try {
+    rawManifest = JSON.parse(readFileSync(fileURLToPath(manifestUrl), 'utf8'))
+  } catch (error: unknown) {
+    /* v8 ignore next -- bundled eval/manifest.json is always readable valid JSON. */
+    throw new BenchError('Science pack eval/manifest.json cannot be read or parsed.', 'BENCH_SUITE_INVALID', { cause: error })
+  }
+  const parsed = MANIFEST_SCHEMA.safeParse(rawManifest)
+  /* v8 ignore start -- bundled eval/manifest.json matches MANIFEST_SCHEMA and keeps tasks inside eval/. */
+  if (!parsed.success) {
+    const where = parsed.error.issues[0]?.path.map(String).join('.') ?? 'root'
+    throw new BenchError(`Science pack eval/manifest.json is invalid at "${where}".`, 'BENCH_SUITE_INVALID')
+  }
+  const manifest = parsed.data
+  const tasksUrl = new URL(manifest.tasks, manifestUrl)
+  if (!tasksUrl.href.startsWith(new URL('.', manifestUrl).href)) {
+    throw new BenchError('Science pack eval/manifest.json tasks path escapes eval directory.', 'BENCH_SUITE_INVALID')
+  }
+  /* v8 ignore stop */
+  return {
+    id: manifest.suite,
+    version: manifest.version,
+    image: manifest.image,
+    setup: manifest.setup,
+    preset: manifest.preset,
+    thresholds: manifest.thresholds,
+    loadTasks: async ({ limit }): Promise<readonly BenchTask[]> => {
+      const raw: unknown = JSON.parse(await readFile(fileURLToPath(tasksUrl), 'utf8'))
+      /* v8 ignore next 3 -- bundled eval/tasks.json always holds a JSON array. */
+      if (!Array.isArray(raw)) {
+        throw new BenchError('Science pack eval tasks file must hold a JSON array.', 'BENCH_SUITE_INVALID')
+      }
+      const typed = raw as BenchTask[]
+      return limit === undefined ? typed : typed.slice(0, limit)
+    },
+    grade: gradeScienceTask,
+    estimateCostUsd: tasks => tasks.length * manifest.costPerTaskUsd,
+  }
+}
+
+/** The science pack suite: tasks and thresholds from `eval/`, graded by {@link gradeScienceTask}. */
+const suite: PackSuite = loadScienceSuiteSync(MANIFEST_URL)
+
+export default suite

@@ -2,8 +2,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { hashContent } from '@moonweaveai/dsh-experimental-evidence'
-import { Config as VerifyConfig, formalVerifier, resolveSettings, type ProcessPort, type VerifierRuntime } from '@moonweaveai/dsh-experimental-verify'
+import { brandString } from '@moonweaveai/dsh-brand'
+import { EvidenceActorId, hashContent } from '@moonweaveai/dsh-experimental-evidence'
+import { Config as VerifyConfig, formalVerifier, resolveSettings, type ProcessPort, type VerifierRuntime, type VerifyOptions } from '@moonweaveai/dsh-experimental-verify'
 import {
   inspectSharedCacheReuse,
   leanProofArtifact,
@@ -26,11 +27,18 @@ afterEach(async () => {
 function makeFormalRuntime(runProcess: ProcessPort['run']): VerifierRuntime {
   return {
     settings: resolveSettings(VerifyConfig({})),
-    options: {},
+    options: {
+      claim: 'test-claim',
+      createdBy: { kind: 'system', id: EvidenceActorId('test-verifier') },
+      session: brandString<VerifyOptions['session']>('test-session'),
+      seq: 0,
+      cwd: '/workspace',
+    },
     signal: new AbortController().signal,
     process: { run: runProcess },
-    files: { read: async () => { throw new Error('unused') } },
-    judge: { ask: async () => { throw new Error('unused') } },
+    files: { readText: async () => { throw new Error('unused') } },
+    judge: { judge: async () => { throw new Error('unused') } },
+    evidence: {} as VerifierRuntime['evidence'],
   }
 }
 
@@ -42,7 +50,7 @@ describe('science pack verifiers and /cache reuse', () => {
       accession: 'NM_000001',
       content: 'acgt\n acgt',
       expectedHash: expectedSeqHash,
-    }, makeFormalRuntime(async () => ({ exitCode: 0, stdout: '', stderr: '', timedOut: false })))
+    }, makeFormalRuntime(async () => ({ exitCode: 0, stdout: '', stderr: '', timedOut: false, truncated: false })))
     expect(pass.status).toBe('supported')
     expect(pass.findings).toEqual([])
 
@@ -51,7 +59,7 @@ describe('science pack verifiers and /cache reuse', () => {
       accession: '1CRN',
       content: 'ATOM 1 N MET A 1\n',
       expectedHash: '0'.repeat(64),
-    }, makeFormalRuntime(async () => ({ exitCode: 0, stdout: '', stderr: '', timedOut: false })))
+    }, makeFormalRuntime(async () => ({ exitCode: 0, stdout: '', stderr: '', timedOut: false, truncated: false })))
     expect(fail.status).toBe('contradicted')
     expect(fail.findings[0]?.code).toBe('SCIENCE_HASH_MISMATCH')
   })
@@ -62,7 +70,7 @@ describe('science pack verifiers and /cache reuse', () => {
       makeFormalRuntime(async ({ argv, stdin }) => {
         expect(argv).toEqual(['lake', 'env', 'lean', '--stdin'])
         expect(stdin).toContain('add_zero_right')
-        return { exitCode: 0, stdout: '', stderr: '', timedOut: false }
+        return { exitCode: 0, stdout: '', stderr: '', timedOut: false, truncated: false }
       }),
     )
     expect(leanPass.status).toBe('supported')
@@ -74,6 +82,7 @@ describe('science pack verifiers and /cache reuse', () => {
         stdout: '',
         stderr: "warning: declaration uses 'sorry'",
         timedOut: false,
+        truncated: false,
       })),
     )
     expect(leanSorry.status).toBe('unverified')
@@ -83,7 +92,7 @@ describe('science pack verifiers and /cache reuse', () => {
       z3SmtArtifact('(declare-const x Int)\n(assert (and (> x 0) (< x 0)))\n(check-sat)'),
       makeFormalRuntime(async ({ argv }) => {
         expect(argv).toEqual(['z3', '-in'])
-        return { exitCode: 0, stdout: 'unsat\n', stderr: '', timedOut: false }
+        return { exitCode: 0, stdout: 'unsat\n', stderr: '', timedOut: false, truncated: false }
       }),
     )
     expect(z3Pass.status).toBe('supported')
@@ -95,6 +104,7 @@ describe('science pack verifiers and /cache reuse', () => {
         stdout: '{"equal": true}\n',
         stderr: '',
         timedOut: false,
+        truncated: false,
       })),
     )
     expect(sympyPass.status).toBe('supported')

@@ -13,7 +13,6 @@ import type { ClaimId, EvidenceService, RunId } from '@moonweaveai/dsh-experimen
 import type { HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { ScholarService } from '@moonweaveai/dsh-experimental-scholar'
 import type { JobOutcome, JobRegistry } from '@moonweaveai/dsh-jobs'
-import type {} from '@moonweaveai/dsh-jobs/view'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
@@ -106,7 +105,7 @@ export interface ResearchLoopServiceOptions {
 
 const DEFAULT_CANDIDATE_KINDS: readonly CampaignNodeKind[] = ['hypothesis', 'experiment']
 
-declare module '@moonweaveai/dsh-jobs/view' {
+declare module '@moonweaveai/dsh-jobs' {
   interface JobKindMap {
     /** Isolated branch experiment executed by `@moonweaveai/dsh-experimental-research-loop`. */
     'research-experiment': 'research-experiment'

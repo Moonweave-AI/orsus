@@ -16,7 +16,7 @@ import {
 } from '@moonweaveai/dsh-experimental-evolve'
 import * as verifyPlugin from '@moonweaveai/dsh-experimental-verify'
 import { SessionId } from '@moonweaveai/dsh-session'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import { systemClock, type Clock, type ClockCallback, type TimerHandle } from '@moonweaveai/dsh-util-time'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as algorithmsPack from '../src/index.ts'
 
@@ -35,12 +35,20 @@ class DeterministicClock implements Clock {
     return new Date(this.current)
   }
 
-  setTimeout(fn: () => void, ms: number): ReturnType<typeof setTimeout> {
-    return setTimeout(fn, ms)
+  setTimeout(fn: ClockCallback, ms: number): TimerHandle {
+    return systemClock.setTimeout(fn, ms)
   }
 
-  clearTimeout(id: ReturnType<typeof setTimeout>): void {
-    clearTimeout(id)
+  clearTimeout(id: TimerHandle): void {
+    systemClock.clearTimeout(id)
+  }
+
+  setInterval(fn: ClockCallback, ms: number): TimerHandle {
+    return systemClock.setInterval(fn, ms)
+  }
+
+  clearInterval(id: TimerHandle): void {
+    systemClock.clearInterval(id)
   }
 }
 

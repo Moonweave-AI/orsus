@@ -8,7 +8,7 @@ const EVAL_DIR = new URL('../eval/', import.meta.url)
 const DEFAULT_CONFIG = resolveConfig(Config({}))
 
 function fakeGradeInput(
-  task: { readonly id: string; readonly prompt: string; readonly data?: Readonly<Record<string, string>> },
+  task: { readonly id: string; readonly prompt: string; readonly data?: Readonly<Record<string, string>> | undefined },
   answer: string,
 ) {
   return {

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineTool } from '@moonweaveai/dsh-tools'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import {
   TEST_ACTOR,
   TEST_SESSION,
@@ -9,6 +10,18 @@ import {
 } from './support/harness.ts'
 
 const fixtures: BootedResearchLoop[] = []
+
+function jsonObject(value: JsonValue | undefined): Record<string, JsonValue> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error(`expected JSON object, got ${typeof value}`)
+  }
+  return value
+}
+
+function jsonObjects(value: JsonValue | undefined): Record<string, JsonValue>[] {
+  if (!Array.isArray(value)) throw new Error(`expected JSON array, got ${typeof value}`)
+  return value.map(jsonObject)
+}
 
 afterEach(async () => {
   while (fixtures.length > 0) {
@@ -38,7 +51,7 @@ describe('point-in-time cutoff (frame.asOf) activation injection and tool hooks'
 
     const events = agent!.session.snapshotEvents()
     // Confirm ONLY standard existing Session event types exist (no new Session event type registered/emitted).
-    const eventTypes = new Set(events.map(e => e.type))
+    const eventTypes = new Set<string>(events.map(e => e.type))
     expect([...eventTypes].every(type => type === 'session/meta' || type === 'agent/inbox/spliced')).toBe(true)
 
     const spliceEvents = events.filter(e => e.type === 'agent/inbox/spliced')
@@ -233,9 +246,9 @@ describe('point-in-time cutoff (frame.asOf) activation injection and tool hooks'
     const memValid = await executeToolCall(ctx, agent!, 'memory_recall', { query: 'alpha', asOf: '2023-12-31' })
     expect(memValid.isError).toBe(false)
     if (!memValid.isError) {
-      const value = memValid.value as { readonly count: number; readonly facts: readonly { readonly id: string }[] }
-      expect(value.count).toBe(1)
-      expect(value.facts.map(f => f.id)).toEqual(['f1'])
+      const value = jsonObject(memValid.value)
+      expect(value['count']).toBe(1)
+      expect(jsonObjects(value['facts']).map(f => f['id'])).toEqual(['f1'])
     }
 
     // 2. scholar_search: post-cutoff refused, valid call drops undated and post-cutoff papers.
@@ -246,8 +259,8 @@ describe('point-in-time cutoff (frame.asOf) activation injection and tool hooks'
     const scholarValid = await executeToolCall(ctx, agent!, 'scholar_search', { query: 'momentum', publishedBefore: '2023-12-31' })
     expect(scholarValid.isError).toBe(false)
     if (!scholarValid.isError) {
-      const value = scholarValid.value as { readonly papers: readonly { readonly id: string }[] }
-      expect(value.papers.map(p => p.id)).toEqual(['p1'])
+      const value = jsonObject(scholarValid.value)
+      expect(jsonObjects(value['papers']).map(p => p['id'])).toEqual(['p1'])
     }
 
     // 3. market_prices: missing bound or post-cutoff refused; valid call drops undated & post-cutoff rows.
@@ -258,8 +271,8 @@ describe('point-in-time cutoff (frame.asOf) activation injection and tool hooks'
     const marketValid = await executeToolCall(ctx, agent!, 'market_prices', { symbol: 'SPY', asOf: '2023-12-31' })
     expect(marketValid.isError).toBe(false)
     if (!marketValid.isError) {
-      const value = marketValid.value as { readonly rows: readonly { readonly date?: string }[] }
-      expect(value.rows.map(r => r.date)).toEqual(['2023-12-29'])
+      const value = jsonObject(marketValid.value)
+      expect(jsonObjects(value['rows']).map(r => r['date'])).toEqual(['2023-12-29'])
     }
 
     // 4. web_search: drops undated and post-cutoff results while keeping pre-cutoff dated and pre-cutoff archive results.
@@ -270,9 +283,9 @@ describe('point-in-time cutoff (frame.asOf) activation injection and tool hooks'
     const searchValid = await executeToolCall(ctx, agent!, 'web_search', { query: 'factors' })
     expect(searchValid.isError).toBe(false)
     if (!searchValid.isError) {
-      const value = searchValid.value as { readonly count: number; readonly results: readonly { readonly title: string }[] }
-      expect(value.count).toBe(2)
-      expect(value.results.map(r => r.title)).toEqual(['2023 Report', 'Wayback Snapshot'])
+      const value = jsonObject(searchValid.value)
+      expect(value['count']).toBe(2)
+      expect(jsonObjects(value['results']).map(r => r['title'])).toEqual(['2023 Report', 'Wayback Snapshot'])
     }
 
     // 5. web_fetch: live URL refused, post-cutoff archive snapshot refused, pre-cutoff archive snapshot allowed,

@@ -1,5 +1,6 @@
 import { Context } from '@moonweaveai/cordis'
 import type { ToolClassifier } from '@moonweaveai/dsh-experimental-autonomy'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { SkillRegistration } from '@moonweaveai/dsh-skill'
 import { describe, expect, it } from 'vitest'
 import * as PackHardware from '../src/index.ts'
@@ -118,7 +119,12 @@ describe('hardware pack safety classifier, configuration, templates, and Cordis 
     expect(ctx.hardwarePack).toBeDefined()
     expect(classifiers).toHaveLength(1)
     expect(skills.map(skill => skill.name)).toEqual([...HARDWARE_SKILL_NAMES])
-    expect(classifiers[0]?.({ toolName: 'bash', input: { command: 'west flash' }, writeRoots: ['/workspace'] })).toEqual({
+    expect(classifiers[0]?.({
+      toolName: 'bash',
+      input: { command: 'west flash' },
+      writeRoots: ['/workspace'],
+      residentId: ResidentId('hw-1'),
+    })).toEqual({
       kind: 'class',
       actionClass: 'hardware-flash',
     })

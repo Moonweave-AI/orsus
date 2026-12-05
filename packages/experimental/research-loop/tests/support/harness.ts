@@ -231,7 +231,7 @@ export function completeRunInput(seed: string, overrides: RunInput = {}): RunInp
  * @param code - expected `ResearchLoopErrorCode`.
  * @returns the caught `ResearchLoopError`.
  */
-export async function rejectedWith(promise: Promise<unknown>, code: ResearchLoopErrorCode): Promise<ResearchLoopError> {
+export async function rejectedWith(promise: PromiseLike<unknown>, code: ResearchLoopErrorCode): Promise<ResearchLoopError> {
   const caught: unknown = await promise.then(() => undefined, (error: unknown) => error)
   if (!(caught instanceof ResearchLoopError) || caught.code !== code) {
     throw new Error(`expected ResearchLoopError(${code}), received ${String(caught)}`)

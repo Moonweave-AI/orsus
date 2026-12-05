@@ -85,9 +85,9 @@ describe('PopulationStore persistence and diversity archive', () => {
     const signal = new AbortController().signal
     const opts = { islandCount: 2, elitesPerNiche: 1, maxPopulationSize: 50, migrationInterval: 2 }
     const store = new PopulationStore(opts)
-    const seed = makeCandidate({ id: 'cand-seed', niche: 'island-0:mem-mid:size-compact', score: 1.0 })
+    const seed = makeCandidate({ id: CandidateId('cand-seed'), niche: 'island-0:mem-mid:size-compact', score: 1.0 })
     const child = makeCandidate({
-      id: 'cand-fast',
+      id: CandidateId('cand-fast'),
       parentId: seed.id,
       generation: 1,
       island: 1,
@@ -123,11 +123,11 @@ describe('PopulationStore persistence and diversity archive', () => {
 
   it('preserves lineage ancestors and distinct elites under maxPopulationSize pruning', () => {
     const store = new PopulationStore({ islandCount: 2, elitesPerNiche: 1, maxPopulationSize: 3, migrationInterval: 2 })
-    const seed = makeCandidate({ id: 'cand-seed', niche: 'island-0:niche-a', score: 1.0, generation: 0 })
-    const mid = makeCandidate({ id: 'cand-mid', parentId: seed.id, niche: 'island-0:niche-a', score: 1.5, generation: 1 })
-    const junk1 = makeCandidate({ id: 'cand-junk-1', parentId: seed.id, niche: 'island-0:niche-a', score: 0.5, generation: 1 })
-    const junk2 = makeCandidate({ id: 'cand-junk-2', parentId: seed.id, niche: 'island-0:niche-a', score: 0.6, generation: 1 })
-    const best = makeCandidate({ id: 'cand-best', parentId: mid.id, niche: 'island-0:niche-a', score: 3.0, generation: 2 })
+    const seed = makeCandidate({ id: CandidateId('cand-seed'), niche: 'island-0:niche-a', score: 1.0, generation: 0 })
+    const mid = makeCandidate({ id: CandidateId('cand-mid'), parentId: seed.id, niche: 'island-0:niche-a', score: 1.5, generation: 1 })
+    const junk1 = makeCandidate({ id: CandidateId('cand-junk-1'), parentId: seed.id, niche: 'island-0:niche-a', score: 0.5, generation: 1 })
+    const junk2 = makeCandidate({ id: CandidateId('cand-junk-2'), parentId: seed.id, niche: 'island-0:niche-a', score: 0.6, generation: 1 })
+    const best = makeCandidate({ id: CandidateId('cand-best'), parentId: mid.id, niche: 'island-0:niche-a', score: 3.0, generation: 2 })
 
     store.addCandidate(seed)
     store.addCandidate(mid)

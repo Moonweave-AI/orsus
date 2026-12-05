@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hashContent, sourceIdOf, type EvidenceService, type SourceInput, type SourceRecord } from '@moonweaveai/dsh-experimental-evidence'
+import { systemClock } from '@moonweaveai/dsh-util-time'
 import {
   createFetchScienceTransport,
   PackScienceError,
@@ -190,7 +191,7 @@ describe('science pack read-only connectors and evidence hashing', () => {
     const service = new ScienceConnectorsServiceImpl({
       spec,
       transport,
-      clock: { now: () => new Date(1_764_900_000_000) },
+      clock: { ...systemClock, now: () => new Date(1_764_900_000_000) },
     })
 
     const ncbiSearch = await service.ncbiSearch({ db: 'protein', term: 'hemoglobin' })
@@ -316,7 +317,7 @@ describe('science pack read-only connectors and evidence hashing', () => {
     const service = new ScienceConnectorsServiceImpl({
       spec,
       transport,
-      clock: { now: () => new Date(now) },
+      clock: { ...systemClock, now: () => new Date(now) },
       sleep: async (ms) => {
         sleeps.push(ms)
         now += ms
@@ -369,6 +370,6 @@ describe('science pack read-only connectors and evidence hashing', () => {
       headers: {},
       signal: new AbortController().signal,
       maxBytes: 100,
-    })).rejects.toThrowError(PackScienceError)
+    })).rejects.toThrow(PackScienceError)
   })
 })

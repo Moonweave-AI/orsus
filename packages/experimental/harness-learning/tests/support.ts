@@ -3,7 +3,7 @@ import { Session, SessionId, type SessionEvent } from '@moonweaveai/dsh-session'
 import { NotificationId } from '@moonweaveai/dsh-experimental-intervention'
 import { WatchdogIncidentId, type WatchdogIncident } from '@moonweaveai/dsh-experimental-watchdog/types'
 import type { SessionTrace } from '@moonweaveai/dsh-experimental-bench'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import {
   ApprovalDecisionId,
   EvalCaseId,
@@ -20,7 +20,7 @@ import {
 } from '../src/index.ts'
 
 /** Extract the structured error code from a rejected promise. */
-export async function rejectedCode(promise: Promise<unknown>): Promise<HarnessLearningErrorCode | undefined> {
+export async function rejectedCode(promise: PromiseLike<unknown>): Promise<HarnessLearningErrorCode | undefined> {
   try {
     await promise
     return undefined
@@ -33,11 +33,8 @@ export async function rejectedCode(promise: Promise<unknown>): Promise<HarnessLe
 /** Deterministic test clock returning a fixed instant. */
 export function fixedClock(epochMs = 1_700_000_000_000): Clock {
   return {
+    ...systemClock,
     now: () => new Date(epochMs),
-    setTimeout: (fn, ms) => setTimeout(fn, ms),
-    clearTimeout: (handle) => { clearTimeout(handle) },
-    setInterval: (fn, ms) => setInterval(fn, ms),
-    clearInterval: (handle) => { clearInterval(handle) },
   }
 }
 
@@ -56,7 +53,7 @@ export class LearningTraceBuilder {
   user(text: string): this {
     this.events.push(this.session.append(
       'user/message',
-      createUserMessage({ content: [{ type: 'text', text }] }),
+      createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'test' } }),
       { surfaceOp: 'append' },
     ))
     return this

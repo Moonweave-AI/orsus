@@ -185,6 +185,7 @@ describe('Europe PMC route', () => {
       },
       'test',
       3,
+      {},
     )
     const [pmcPaper, medPaper, urlOnlyPaper] = adapterPapers
     expect(pmcPaper!.id).toBe('PMC:PMC5523008')

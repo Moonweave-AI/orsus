@@ -97,7 +97,8 @@ describe('the build pack evaluation suite', () => {
     // 5. CAD dimension check
     const cadTask = tasks.find(t => t.id === 'cad-dimensions-mounting-bracket')
     expect(cadTask).toBeDefined()
-    const cadReport = checkCadDimensions(cadTask?.data?.['spec'] as CadPartSpec, CONFIG)
+    const cadTaskData: Readonly<Record<string, unknown>> | undefined = cadTask?.data
+    const cadReport = checkCadDimensions(cadTaskData?.['spec'] as CadPartSpec, CONFIG)
     expect(await gradeBuildTask({
       context: { task: cadTask! },
       transcript: {

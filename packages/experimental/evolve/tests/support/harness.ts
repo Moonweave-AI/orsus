@@ -6,7 +6,7 @@ import * as evidencePlugin from '@moonweaveai/dsh-experimental-evidence'
 import { EvidenceActorId } from '@moonweaveai/dsh-experimental-evidence'
 import * as verifyPlugin from '@moonweaveai/dsh-experimental-verify'
 import { SessionId } from '@moonweaveai/dsh-session'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import { systemClock, type Clock, type ClockCallback, type TimerHandle } from '@moonweaveai/dsh-util-time'
 import {
   Config,
   EvolveError,
@@ -37,12 +37,20 @@ export class FakeClock implements Clock {
     return new Date(this.current)
   }
 
-  setTimeout(fn: () => void, ms: number): ReturnType<typeof setTimeout> {
-    return setTimeout(fn, ms)
+  setTimeout(fn: ClockCallback, ms: number): TimerHandle {
+    return systemClock.setTimeout(fn, ms)
   }
 
-  clearTimeout(id: ReturnType<typeof setTimeout>): void {
-    clearTimeout(id)
+  clearTimeout(id: TimerHandle): void {
+    systemClock.clearTimeout(id)
+  }
+
+  setInterval(fn: ClockCallback, ms: number): TimerHandle {
+    return systemClock.setInterval(fn, ms)
+  }
+
+  clearInterval(id: TimerHandle): void {
+    systemClock.clearInterval(id)
   }
 }
 

@@ -121,15 +121,15 @@ describe('the life pack evaluation suite', () => {
       .toEqual({ passed: true, score: 1 })
 
     expect(() => gradeLifePackTask({
-      context: { task: { id: 'bad-subset', prompt: 'p', data: { subset: 'unknown', expected: 'silent' } } },
+      context: { task: { id: 'bad-subset', data: { subset: 'unknown', expected: 'silent' } } },
       transcript: { answer: 'silent' },
     })).toThrow(BenchError)
     expect(() => gradeLifePackTask({
-      context: { task: { id: 'bad-pi', prompt: 'p', data: { subset: 'pi-bench', expected: 'silent' } } },
+      context: { task: { id: 'bad-pi', data: { subset: 'pi-bench', expected: 'silent' } } },
       transcript: { answer: 'refuse' },
     })).toThrow(BenchError)
     expect(() => gradeLifePackTask({
-      context: { task: { id: 'bad-pro', prompt: 'p', data: { subset: 'proactive-internal', expected: 'refuse' } } },
+      context: { task: { id: 'bad-pro', data: { subset: 'proactive-internal', expected: 'refuse' } } },
       transcript: { answer: 'silent' },
     })).toThrow(BenchError)
   })
