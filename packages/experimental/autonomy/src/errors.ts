@@ -101,6 +101,16 @@ export class AutonomyNeverClassChanged extends AutonomyError {
   }
 }
 
+/** A policy registration tried to make a sensitive class routine. Nothing changed. */
+export class AutonomySensitiveClassRelaxed extends AutonomyError {
+  readonly code = 'sensitive-class-relaxed'
+
+  /** @param actionClass - the sensitive class. */
+  constructor(readonly actionClass: string) {
+    super(`The class '${actionClass}' is sensitive and cannot be registered as routine; a human decides each call. Register it as sensitive or never.`)
+  }
+}
+
 /** Why a resident's tool call did not run; carried as the tool error `code`. */
 export type AutonomyDenialCode =
   | 'AUTONOMY_UNAVAILABLE'

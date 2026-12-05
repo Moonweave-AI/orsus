@@ -9,6 +9,7 @@ import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/dsh
 import type { UserMessage } from '@moonweaveai/dsh-llm'
 import type { Charter, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { AUTONOMY_CAPS } from '@moonweaveai/dsh-experimental-resident'
+import { ACTION_CLASSES } from '@moonweaveai/dsh-experimental-resident/types'
 import { lastAssistantStreamChunk } from '@moonweaveai/dsh-llm/assistant-stream'
 import { approvalScopesOf } from './allowance-scope.ts'
 import type { ApprovalScope } from './allowance-types.ts'
@@ -17,14 +18,17 @@ import { ActionClassifier, DEFAULT_ACTION_CLASS } from './classifier.ts'
 import { inputTrustOf } from './input-trust.ts'
 import type { AutonomyCapRecord } from './caps-types.ts'
 import {
-  AutonomyInboxConflict, AutonomyNeverClassChanged, AutonomyMemoryConfirmationConflict, AutonomyMemoryConfirmationUnavailable,
+  AutonomyInboxConflict, AutonomyNeverClassChanged, AutonomySensitiveClassRelaxed,
+  AutonomyMemoryConfirmationConflict, AutonomyMemoryConfirmationUnavailable,
   AutonomyMemoryConfirmationUnhandled,
 } from './errors.ts'
-import type {
-  ActionClass, ActionClassification, AutonomyActionClass, AutonomyActivation, AutonomyEvaluation, AutonomyInboxPort, AutonomyLevel,
-  AutonomyService, AutonomyTurnToken,
-  ExternalAutonomyDecision, ExternalAutonomyInput, InboxItemId, InputTrust, MemoryConfirmation, MemoryConfirmationHandler,
-  MemoryConfirmationRequest, SinkAsk, ToolClassifier, TriggerLimitInput, TurnAutonomy, WriteScopeResolver,
+import {
+  AutonomyActivationId,
+  type ActionClass, type ActionClassification, type AutonomyActionClass, type AutonomyActivation, type AutonomyEvaluation,
+  type AutonomyInboxPort, type AutonomyLevel, type AutonomyService, type AutonomyTurnToken,
+  type ExternalAutonomyDecision, type ExternalAutonomyInput, type InboxItemId, type InputTrust, type MemoryConfirmation,
+  type MemoryConfirmationHandler, type MemoryConfirmationRequest, type SinkAsk, type ToolClassifier, type TriggerLimitInput,
+  type TurnAutonomy, type WriteScopeResolver,
 } from './types.ts'
 
 /** Highest effective level while the turn carries untrusted input. */
@@ -125,7 +129,9 @@ export class AutonomyServiceImpl implements AutonomyService {
 
   /** @inheritdoc */
   registerActionClass(actionClass: Stage2ActionClass, policy: ActionClassPolicy): () => void {
-    if (STAGE2_ACTION_POLICIES[actionClass].kind === 'never' && policy.kind !== 'never') throw new AutonomyNeverClassChanged(actionClass)
+    const builtIn = STAGE2_ACTION_POLICIES[actionClass].kind
+    if (builtIn === 'never' && policy.kind !== 'never') throw new AutonomyNeverClassChanged(actionClass)
+    if (builtIn === 'sensitive' && policy.kind === 'routine') throw new AutonomySensitiveClassRelaxed(actionClass)
     const previous = this.policies.get(actionClass)
     this.policies.set(actionClass, policy)
     return () => {
@@ -138,8 +144,10 @@ export class AutonomyServiceImpl implements AutonomyService {
   /** @inheritdoc */
   actionClassPolicy(actionClass: AutonomyActionClass): ActionClassPolicy {
     if (!isStage2ActionClass(actionClass)) return { kind: 'routine', charterClass: actionClass }
+    const builtIn = STAGE2_ACTION_POLICIES[actionClass]
+    // A charter class keeps its own level bound; every other unregistered class is bounded by workforce.
     return this.policies.get(actionClass)
-      ?? (STAGE2_ACTION_POLICIES[actionClass].kind === 'never' ? STAGE2_ACTION_POLICIES[actionClass] : { kind: 'sensitive', charterClass: 'workforce' })
+      ?? (builtIn.kind === 'never' || ACTION_CLASSES.includes(actionClass as ActionClass) ? builtIn : { kind: 'sensitive', charterClass: 'workforce' })
   }
 
   /** @inheritdoc */
@@ -148,7 +156,7 @@ export class AutonomyServiceImpl implements AutonomyService {
     const dutyId = state?.limits?.duty?.id
     return state === null || state === undefined || dutyId === undefined
       ? undefined
-      : { id: `${session.id}#${String(state.startSeq)}`, dutyId }
+      : { id: AutonomyActivationId(`${session.id}#${String(state.startSeq)}`), dutyId }
   }
 
   /** @inheritdoc */

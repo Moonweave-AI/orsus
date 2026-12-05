@@ -14,6 +14,7 @@ import type {} from '@moonweaveai/dsh-storage-domain'
 import type { PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { SessionId } from '@moonweaveai/dsh-session/types'
 import type {} from '@moonweaveai/dsh-working-directory'
+import { createContinuationWaker } from './continuation-wake.ts'
 import { AllowanceController } from './allowance-controller.ts'
 import { AutonomyAllowances, matcherCovers } from './allowances.ts'
 import { AutonomyCaps } from './caps.ts'
@@ -37,6 +38,7 @@ export * from './caps-schema.ts'
 export * from './caps-types.ts'
 export * from './caps.ts'
 export * from './classifier.ts'
+export * from './continuation-wake.ts'
 export * from './enforcement.ts'
 export * from './errors.ts'
 export * from './inbox.ts'
@@ -254,6 +256,7 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
         }),
       )
       const pendingConfirmations = new Set<Promise<void>>()
+      const waker = createContinuationWaker(ctx, inboxCtx.humanInbox, { now: () => options.clock.now().getTime() })
       // When a human approves a resident tool approval or draft asynchronously after its wait ended (or session went idle),
       // grant the allowance/credit FIRST, then actively wake the idle originating session to continue.
       const disposeAsyncCredits = inboxCtx.humanInbox.onChange((change) => {
@@ -283,10 +286,7 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
         if (change.item.kind === 'approval' && change.item.toolCall !== undefined) {
           // A continuation admits the identical repeated call once; the approval stores no allowance, and the suspended activation resumes.
           if (change.item.continuation !== undefined) {
-            void wakeAfterApproval(ctx, change.item, {
-              sessionId: change.item.toolCall.sessionId,
-              detail: `Repeat the approved '${change.item.toolCall.toolName}' call with exactly the same arguments; it runs once.`,
-            }).catch((error: unknown) => {
+            waker.wake(change.item).catch((error: unknown) => {
               ctx.logger.warn(`autonomy: waking the suspended activation of '${change.item.id}' failed: ${String(error)}`)
             })
             return
@@ -375,6 +375,7 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
       inboxCtx.effect(() => async () => {
         disposeAllowanceUnblock()
         disposeAsyncCredits()
+        waker.dispose()
         disposePort()
         await Promise.allSettled([...pendingConfirmations])
       })

@@ -1,6 +1,7 @@
 /**
  * Stage 2 action classes: the routine, sensitive, and never classes a tool may declare beyond the nine classes of a
- * resident charter, and the built-in tool declarations of the tools that exist today.
+ * resident charter, `external-send` (a charter class that is also sensitive), and the built-in tool declarations of
+ * the tools that exist today.
  * @module @moonweaveai/dsh-experimental-autonomy/action-classes
  */
 
@@ -9,10 +10,13 @@ import type { ActionClass } from '@moonweaveai/dsh-experimental-resident/types'
 /** Routine classes: they run without a decision within the charter level of their charter class. */
 export const STAGE2_ROUTINE_CLASSES = ['media-generate', 'commerce-stage'] as const
 
-/** Sensitive classes: every call needs a human decision of its own, whatever the charter level or permission mode. */
+/**
+ * Sensitive classes: every call needs a human decision of its own, whatever the charter level or permission mode.
+ * `external-send` is also a charter class, so its level still bounds the call.
+ */
 export const STAGE2_SENSITIVE_CLASSES = [
-  'environment-widen', 'environment-destroy', 'egress-widen', 'capability-install', 'calendar-accept', 'publish', 'deploy',
-  'hardware-flash',
+  'environment-widen', 'environment-destroy', 'egress-widen', 'capability-install', 'external-send', 'calendar-accept', 'publish',
+  'deploy', 'hardware-flash',
 ] as const
 
 /** Never classes: no human decision, charter level, or permission mode lets a call run. */
@@ -47,6 +51,7 @@ export const STAGE2_ACTION_POLICIES: Readonly<Record<Stage2ActionClass, ActionCl
   'environment-destroy': { kind: 'sensitive', charterClass: 'workforce' },
   'egress-widen': { kind: 'sensitive', charterClass: 'external-send' },
   'capability-install': { kind: 'sensitive', charterClass: 'workforce' },
+  'external-send': { kind: 'sensitive', charterClass: 'external-send' },
   'calendar-accept': { kind: 'sensitive', charterClass: 'message-human' },
   publish: { kind: 'sensitive', charterClass: 'merge-deploy' },
   deploy: { kind: 'sensitive', charterClass: 'merge-deploy' },

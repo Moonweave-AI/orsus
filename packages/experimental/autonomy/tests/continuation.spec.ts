@@ -7,6 +7,7 @@ import ApprovalService from '@moonweaveai/dsh-user-approval'
 import { createHumanInboxPlugin, Config as InboxConfig } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { HumanInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import { TopicKey, type ResidentThreadRecord } from '@moonweaveai/dsh-experimental-resident/types'
 import { DutyId, ResidentId, agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
 
 const alice = { kind: 'human' as const, principal: 'alice' }
@@ -18,28 +19,37 @@ interface Rig {
   readonly clock: FakeClock
   /** Messages the fake live agent received as follow-ups. */
   readonly followups: UserMessage[]
+  /** Resident threads the fake registry lists, and the thread opens it served. */
+  readonly threads: { list: readonly ResidentThreadRecord[]; readonly opened: string[]; agent?: Agent }
 }
 
 /** Boot autonomy over the real human inbox on shared storage, so a second boot is a Host restart. */
 async function rig(
   media: MemoryStorageMedia, grantMinutes = 60, tweak: (inbox: Context['humanInbox']) => void = () => undefined,
+  config: Parameters<typeof boot>[0] = {},
 ): Promise<Rig> {
   const clock = createFakeClock(new Date('2026-11-13T09:00:00.000Z'))
   const followups: UserMessage[] = []
-  const host = await boot({ fallbackApprovers: ['alice'] }, ['environment', 'campaign'], 'native', async (ctx) => {
+  const threads: Rig['threads'] = { list: [], opened: [] }
+  const host = await boot({ fallbackApprovers: ['alice'], ...config }, ['environment', 'campaign'], 'native', async (ctx) => {
     await mountMemoryStorageDomain(ctx, { media })
     await ctx.plugin(ApprovalService, { policy: 'ask' })
-    const residents: Pick<ResidentService, 'get'> = {
+    const residents: Pick<ResidentService, 'get' | 'threads' | 'openThread'> = {
       get: id => ({
         id, name: 'Ada', state: 'active', charterRevision: 1, createdAt: 1,
         charter: { ...charter({}, id), escalation: [{ kind: 'human' as const, principal: 'alice' }] },
       }),
+      threads: () => threads.list,
+      openThread: (_resident, topic) => {
+        threads.opened.push(String(topic))
+        return threads.agent === undefined ? Promise.reject(new Error('no thread')) : Promise.resolve(threads.agent)
+      },
     }
     ctx.provide('residents', residents as ResidentService)
     await ctx.plugin(createHumanInboxPlugin({ clock }), InboxConfig({ continuationGrantMinutes: grantMinutes }))
     tweak(ctx.humanInbox)
   }, media)
-  return { host, inbox: host.ctx.humanInbox, clock, followups }
+  return { host, inbox: host.ctx.humanInbox, clock, followups, threads }
 }
 
 /** A resident Session whose open turn belongs to a duty, so no human waits on it. */
@@ -330,5 +340,205 @@ describe('action classes', () => {
     expect(result.error?.info?.code).toBe('AUTONOMY_NEVER_CLASS')
     expect(itemsOf(r)).toHaveLength(0)
     expect(r.host.calls).toEqual([])
+  })
+})
+
+describe('external sends of unattended activations', () => {
+  /** A duty activation of a resident whose levels are `levels`; only a `verified` turn escapes the level 1 cap of unverified input. */
+  function dutyTurn(
+    host: Host, id: string, levels: Parameters<typeof charter>[0], trust: 'internal' | 'untrusted' | 'verified' = 'internal',
+  ): Agent {
+    const agent = agentOf(id, host.ctx)
+    host.bind(agent, charter(levels))
+    agent.session.append('turn/start', { turn: 1 })
+    // Binding the limits resets the trust of the turn, so the input is noted afterward.
+    host.service.applyTriggerLimits?.(agent.session, { dutyId: DutyId('heartbeat'), dutyAutonomy: 4, autonomyCap: 4, budgetCap: 1_000_000 })
+    host.service.noteInput(agent.session, turnToken(host.service, agent.session), trust)
+    return agent
+  }
+
+  it.each([2, 3, 4] as const)('suspends an external send at level %s and runs it once after the approval', async (level) => {
+    const r = await rig(new MemoryStorageMedia())
+    const agent = dutyTurn(r.host, `send${String(level)}`, { 'external-send': level }, 'verified')
+    const send = { to: ['a@x.test'], body: 'hello' }
+    expect((await r.host.run(agent, 'mcp_send', send)).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    expect(r.host.calls).toEqual([])
+    const [item] = itemsOf(r)
+    expect(item).toMatchObject({ kind: 'approval', state: 'open', toolCall: { toolName: 'mcp_send', freshApproval: true } })
+    await r.inbox.decide(item!.id, 'approved', alice)
+    expect((await r.host.run(agent, 'mcp_send', send)).isError).toBe(false)
+    expect((await r.host.run(agent, 'mcp_send', send)).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    expect(r.host.calls).toEqual(['mcp_send'])
+  })
+
+  it('suspends a tool that declares external-send, and leaves a read-only undeclared tool at its level', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    r.host.service.declare('mail', 'external-send')
+    const agent = dutyTurn(r.host, 'declared', { 'external-send': 4 }, 'verified')
+    expect((await r.host.run(agent, 'mail', { to: 'a' })).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    r.host.ctx.tools.register({
+      name: 'mcp__docs__get_page', description: 'x', parameters: {}, output: { schema: { type: 'string' }, render: () => [] },
+      execute: () => Promise.resolve('page'),
+    })
+    expect((await r.host.run(agent, 'mcp__docs__get_page', {})).isError).toBe(false)
+  })
+
+  it('tells the approver that the turn carried untrusted input', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const agent = dutyTurn(r.host, 'untrusted', { 'external-send': 4 }, 'untrusted')
+    expect((await r.host.run(agent, 'mcp_send', { to: 'x' })).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    expect(itemsOf(r)[0]?.body).toContain('The turn carried untrusted input.')
+    const clean = dutyTurn(r.host, 'clean', { 'external-send': 4 }, 'verified')
+    expect((await r.host.run(clean, 'mcp_send', { to: 'y' })).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    expect(itemsOf(r).find(item => item.toolCall?.sessionId === 'clean')?.body).not.toContain('untrusted input')
+  })
+
+  it.each([1, 4] as const)('refuses arguments too long to review at level %s before holding them', async (level) => {
+    const r = await rig(new MemoryStorageMedia(), 60, undefined, { maxApprovalArgumentChars: 32 })
+    const agent = dutyTurn(r.host, `long${String(level)}`, { 'external-send': level })
+    const result = await r.host.run(agent, 'mcp_send', { body: 'x'.repeat(200) })
+    expect(result.error?.info?.code).toBe('AUTONOMY_APPROVAL_UNREVIEWABLE')
+    expect(itemsOf(r)).toEqual([])
+    expect(r.host.calls).toEqual([])
+  })
+})
+
+describe('the waterfall after autonomy', () => {
+  it('runs no later listener for a call that autonomy refuses', async () => {
+    const r = await rig(new MemoryStorageMedia(), 60, undefined, { maxApprovalArgumentChars: 64 })
+    const later = vi.fn()
+    r.host.ctx.on('tools/pre-execute', async (_exec, next) => { later(); return next() })
+    const refuse = async (id: string, levels: Parameters<typeof charter>[0], args: unknown, trust: 'untrusted' | 'verified'): Promise<string | undefined> => {
+      const agent = agentOf(id, r.host.ctx)
+      r.host.bind(agent, charter(levels))
+      agent.session.append('turn/start', { turn: 1 })
+      r.host.service.noteInput(agent.session, turnToken(r.host.service, agent.session), trust)
+      return (await r.host.run(agent, 'mcp_send', args)).error?.info?.code
+    }
+    // Level 0 of the class (untrusted input cannot ask on demand) and arguments too long to review are refused before `next()`.
+    expect(await refuse('l0', { 'external-send': 0 }, { to: 'x' }, 'untrusted')).toBe('AUTONOMY_L0')
+    expect(await refuse('long', { 'external-send': 4 }, { body: 'x'.repeat(200) }, 'verified')).toBe('AUTONOMY_APPROVAL_UNREVIEWABLE')
+    expect(later).not.toHaveBeenCalled()
+    r.host.service.declare('wire', 'payment')
+    r.host.ctx.tools.register({
+      name: 'wire', description: 'x', parameters: {}, output: { schema: { type: 'string' }, render: () => [] },
+      execute: () => Promise.resolve('ran'),
+    })
+    const never = agentOf('never', r.host.ctx)
+    r.host.bind(never, charter({}))
+    never.session.append('turn/start', { turn: 1 })
+    expect((await r.host.run(never, 'wire', {})).error?.info?.code).toBe('AUTONOMY_NEVER_CLASS')
+    expect(later).not.toHaveBeenCalled()
+  })
+
+  it('asks the tool once the call can be held, and does not hold a call that the tool refuses', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const later = vi.fn()
+    r.host.ctx.on('tools/pre-execute', async (exec, next) => {
+      later()
+      const decision = await next()
+      return decision.kind === 'allow' && exec.name === 'mcp_send' ? { kind: 'deny', reason: 'recipient is blocked' } : decision
+    })
+    const agent = agentOf('blocked', r.host.ctx)
+    r.host.bind(agent, charter({ 'external-send': 4 }))
+    agent.session.append('turn/start', { turn: 1 })
+    r.host.service.noteInput(agent.session, turnToken(r.host.service, agent.session), 'internal')
+    r.host.service.applyTriggerLimits?.(agent.session, { dutyId: DutyId('heartbeat'), dutyAutonomy: 4, autonomyCap: 4, budgetCap: 1_000_000 })
+    expect(textOf(await r.host.run(agent, 'mcp_send', { to: 'x' }))).toContain('recipient is blocked')
+    expect(later).toHaveBeenCalledTimes(1)
+    expect(itemsOf(r)).toEqual([])
+  })
+})
+
+/** The members of a live Agent that the wake reads; `status` changes as the turn ends. */
+interface LiveAgent {
+  readonly id: Agent['id']
+  status: Agent['status']
+  readonly session: Agent['session']
+  readonly followup: Agent['followup']
+}
+
+describe('waking the Session of an approved continuation', () => {
+  /** A Session that went to sleep after holding a call; `status` and the open turn decide whether a wake can start. */
+  async function suspended(r: Rig, status: Agent['status']): Promise<{ agent: Agent; itemId: HumanInboxItem['id']; live: LiveAgent }> {
+    const agent = heartbeatTurn(r.host)
+    const live: LiveAgent = {
+      id: agent.id, status, session: agent.session, followup: (message) => { r.followups.push(message) },
+    }
+    const agents: Partial<Pick<Context['agents'], 'get'>> = { get: id => id === agent.id ? live as Agent : undefined }
+    r.host.ctx.provide('agents', agents as Context['agents'])
+    await r.host.run(agent, 'environment', CHANGE)
+    return { agent, itemId: itemsOf(r)[0]!.id, live }
+  }
+
+  it('wakes a Session that was busy when the approval landed once it goes idle', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const { agent, itemId, live } = await suspended(r, 'running')
+    await r.inbox.decide(itemId, 'approved', alice)
+    await vi.waitFor(() => { expect(r.inbox.get(itemId)?.state).toBe('approved') })
+    expect(r.followups).toEqual([])
+    agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    live.status = 'idle'
+    r.host.ctx.emit('agent/status', { agent: live as Agent, status: 'idle' })
+    await vi.waitFor(() => { expect(r.followups).toHaveLength(1) })
+    expect(JSON.stringify(r.followups[0]?.content)).toContain('Repeat the approved')
+    // The wait is over: the next idle moment wakes nothing.
+    r.host.ctx.emit('agent/status', { agent: live as Agent, status: 'idle' })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(r.followups).toHaveLength(1)
+  })
+
+  it('keeps waiting while the turn is still open, and stops once the call was admitted or the grant lapsed', async () => {
+    const r = await rig(new MemoryStorageMedia(), 30)
+    const { agent, itemId, live } = await suspended(r, 'idle')
+    await r.inbox.decide(itemId, 'approved', alice)
+    // The turn has not ended, so an idle status with an open turn waits.
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(r.followups).toEqual([])
+    r.host.ctx.emit('agent/status', { agent: live as Agent, status: 'idle' })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(r.followups).toEqual([])
+    await r.clock.advance(31 * 60_000)
+    await r.host.clock.advance(31 * 60_000)
+    agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    r.host.ctx.emit('agent/status', { agent: live as Agent, status: 'idle' })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(r.followups).toEqual([])
+  })
+
+  it('wakes only the Session that made the call: not another live thread, and no thread opened for a gone one', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const agent = heartbeatTurn(r.host)
+    const other: Pick<Agent, 'id' | 'status' | 'session' | 'followup'> = {
+      id: 'other-thread' as Agent['id'], status: 'idle', session: agentOf('other-thread', r.host.ctx).session,
+      followup: (message) => { r.followups.push(message) },
+    }
+    const agents: Partial<Pick<Context['agents'], 'get'>> = { get: id => id === other.id ? other as Agent : undefined }
+    r.host.ctx.provide('agents', agents as Context['agents'])
+    r.threads.list = [
+      { residentId: ResidentId('ada'), topicKey: TopicKey('main'), sessionId: other.id, kind: 'main', state: 'open', lastActivityAt: 0 },
+    ]
+    await r.host.run(agent, 'environment', CHANGE)
+    agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    await r.inbox.decide(itemsOf(r)[0]!.id, 'approved', alice)
+    await new Promise(resolve => setTimeout(resolve, 30))
+    expect(r.followups).toEqual([])
+    expect(r.threads.opened).toEqual([])
+  })
+
+  it('reopens the thread of a Session that is not live and wakes it', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const agent = heartbeatTurn(r.host)
+    r.threads.list = [
+      { residentId: ResidentId('ada'), topicKey: TopicKey('work/ops'), sessionId: agent.id, kind: 'work', state: 'open', lastActivityAt: 0 },
+    ]
+    r.threads.agent = { id: agent.id, status: 'idle', session: agent.session, followup: (message: UserMessage) => { r.followups.push(message) } } as Agent
+    const none: Partial<Pick<Context['agents'], 'get'>> = { get: () => undefined }
+    r.host.ctx.provide('agents', none as Context['agents'])
+    await r.host.run(agent, 'environment', CHANGE)
+    agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    await r.inbox.decide(itemsOf(r)[0]!.id, 'approved', alice)
+    await vi.waitFor(() => { expect(r.followups).toHaveLength(1) })
+    expect(r.threads.opened).toEqual(['work/ops'])
   })
 })

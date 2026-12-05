@@ -52,7 +52,12 @@ export interface ScopeViolation {
 
 /** The class of a call, or a scope violation that no level can override. */
 export type ActionClassification =
-  | { readonly kind: 'class'; readonly actionClass: AutonomyActionClass }
+  | {
+    readonly kind: 'class'
+    readonly actionClass: AutonomyActionClass
+    /** Set when nothing declared or ruled on the tool, so it received the default class. */
+    readonly fallback?: true
+  }
   | ScopeViolation
 
 /** What a classifier sees of one call. */
@@ -235,10 +240,22 @@ export type MemoryConfirmationHandler = (confirmation: MemoryConfirmation) => Pr
 /** Inbox section of memory confirmation items; the human inbox applies its approver and urgency rules to them. */
 export { MEMORY_CONFIRMATION_SECTION } from '@moonweaveai/dsh-experimental-human-inbox/types'
 
+/** Identity of one unattended activation: the Session and the log position of its turn start. */
+export type AutonomyActivationId = Branded<'AutonomyActivationId'>
+
+/**
+ * Brand the identity of an activation.
+ * @param value - `<session id>#<turn start sequence>`.
+ * @returns the same string with its compile-time brand.
+ */
+export function AutonomyActivationId(value: string): AutonomyActivationId {
+  return value as AutonomyActivationId
+}
+
 /** An unattended activation: a turn that a duty trigger started, with no human waiting on it. */
 export interface AutonomyActivation {
   /** Stable identity: the Session and the log position of the turn start. */
-  readonly id: string
+  readonly id: AutonomyActivationId
   /** Duty the turn runs for. */
   readonly dutyId: DutyId
 }
@@ -257,6 +274,8 @@ export interface AutonomySuspension {
   readonly reason: string
   /** Session of the call. */
   readonly session: SessionId
+  /** Whether the turn carried untrusted input, which the approver is told. */
+  readonly untrusted: boolean
 }
 
 /** Durable approvals for unattended activations. */

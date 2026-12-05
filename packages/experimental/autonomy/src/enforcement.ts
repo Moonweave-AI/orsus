@@ -254,6 +254,20 @@ function recordOf(exec: ToolExecution, agent: Agent, evaluation: AutonomyEvaluat
 }
 
 /**
+ * Whether a call whose class is only the default `external-send` keeps that class as a plain level bound instead of
+ * asking a human each time. A task owner's admission, a tool whose provider attested an effect lease (its plugin
+ * declares `external-send` for a real send), and a read-only unattested tool qualify; an unattested tool that may
+ * write, such as an MCP tool without a declared class, may send anywhere and asks.
+ */
+function keepsDefaultClassLevel(
+  exec: ToolExecution, definition: Readonly<ToolDefinition> | undefined, admitted: Access | undefined, lease: ToolEffectLease | undefined,
+  classification: ActionClassification,
+): boolean {
+  if (admitted !== undefined || lease !== undefined) return true
+  return definition !== undefined && isReadOnlyUnattestedTool(exec.name, definition, exec.arguments, classification)
+}
+
+/**
  * Register resident policy and check authority again at the actual tool body. A resident call runs only for a
  * definition that holds a live effect lease from its provider, within the resident's plugin permission and
  * autonomy level. Sessions without a resident binding are not affected.
@@ -513,6 +527,16 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     return admitted
   }
 
+  /** Refuse a call whose arguments are too long for a human to review before any approval is requested or held. */
+  function unreviewable(argumentsJson: string, where: string): PreToolDecision | undefined {
+    if (argumentsJson.length <= config.maxApprovalArgumentChars) return undefined
+    return deny(
+      'AUTONOMY_APPROVAL_UNREVIEWABLE',
+      `Not executed: ${where} needs a human approval, and its ${argumentsJson.length} characters of arguments exceed the `
+      + `${config.maxApprovalArgumentChars} a human can review. Split the action into smaller calls.`,
+    )
+  }
+
   /** Hold a call of an unattended activation in the inbox and refuse it, so the activation ends its turn instead of waiting. */
   async function suspendCall(
     continuations: AutonomyContinuationPort, exec: ToolExecution, agent: Agent, activation: AutonomyActivation,
@@ -526,10 +550,12 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       readonly untrusted?: boolean
     },
   ): Promise<PreToolDecision> {
+    const refusal = unreviewable(held.argumentsJson, held.where)
+    if (refusal !== undefined) return refusal
     try {
       await continuations.suspend({
         residentId: held.resident, activation, toolName: exec.name, callId: exec.callId, arguments: held.argumentsJson,
-        actionClass: held.actionClass, reason: held.reason, session: agent.id,
+        actionClass: held.actionClass, reason: held.reason, session: agent.id, untrusted: held.untrusted === true,
       })
       if (held.untrusted === true && held.actionClass === 'external-send') {
         ctx.emit('autonomy/untrusted-send-drafted', held.resident, agent.id, exec.name)
@@ -546,7 +572,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   async function requestApproval(
     exec: ToolExecution, agent: Agent, reason: string, where: string, access: Access, argumentsJson: string,
     resident: ResidentId, grant: Grant, actionClass: AutonomyActionClass, pluginEscalation: PluginEscalation | undefined,
-    levelEscalated: boolean, scopeApprovalReason: string | undefined, sinkAsk: SinkAsk | undefined,
+    levelEscalated: boolean, scopeApprovalReason: string | undefined, sinkAsk: SinkAsk | undefined, untrusted: boolean,
   ): Promise<PreToolDecision | undefined> {
     // A sink decision is made on this call's own arguments, so no stored allowance answers it.
     const covered = sinkAsk === undefined ? await coverByAllowance(exec, agent, resident, where) : undefined
@@ -559,13 +585,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     }
     const approval = ctx.get('approval')
     if (approval === undefined) return { kind: 'deny', reason }
-    if (inbox !== undefined && argumentsJson.length > config.maxApprovalArgumentChars) {
-      return deny(
-        'AUTONOMY_APPROVAL_UNREVIEWABLE',
-        `Not executed: ${where} needs a human approval, and its ${argumentsJson.length} characters of arguments exceed the `
-        + `${config.maxApprovalArgumentChars} a human can review. Split the action into smaller calls.`,
-      )
-    }
+    const unreviewableCall = inbox === undefined ? undefined : unreviewable(argumentsJson, where)
+    if (unreviewableCall !== undefined) return unreviewableCall
     const actorName = ctx.residents.get(resident)?.name ?? resident
     const pluginId = access.lease.intrinsic ? undefined : access.lease.plugin
     if (inbox?.continuations !== undefined) {
@@ -573,7 +594,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       if (admitted !== undefined) return 'kind' in admitted ? admitted : undefined
       const activation = service.activationOf(agent.session)
       if (activation !== undefined) {
-        return suspendCall(inbox.continuations, exec, agent, activation, { where, reason, argumentsJson, resident, actionClass })
+        return suspendCall(inbox.continuations, exec, agent, activation, { where, reason, argumentsJson, resident, actionClass, untrusted })
       }
     }
     // A sink call needs a decision of its own: no allowance or charter grant may follow from it.
@@ -657,22 +678,41 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (declaredClass !== undefined && classKind === 'never') {
       return deny('AUTONOMY_NEVER_CLASS', `Not allowed: '${exec.name}' (${declaredClass}) is never done by an agent; the owner completes it.`)
     }
-    const ownAsk = taintAsk ?? (declaredClass !== undefined && classKind === 'sensitive' && isStage2ActionClass(declaredClass)
-      ? classAskOf(exec.name, declaredClass)
-      : undefined)
-    // A tool that asks for itself (an environment change diff) is answered by this decision: one human decision, with the tool's reason.
-    const downstream = ownAsk === undefined ? undefined : await next()
-    if (downstream !== undefined && (downstream.kind === 'deny' || downstream.kind === 'cancel')) return downstream
-    const toolAsk = downstream?.kind === 'ask' ? downstream : undefined
-    const sinkAsk: SinkAsk | undefined = ownAsk === undefined || toolAsk === undefined ? ownAsk : {
-      ...ownAsk,
-      ...toolAsk.reason === undefined ? {} : { reason: toolAsk.reason },
-      ...toolAsk.displayReason === undefined ? {} : { displayReason: toolAsk.displayReason },
-    }
     const mcpRefusal = mcpServerRefusal(exec, definition, charter)
     if (mcpRefusal !== undefined) return deny(mcpRefusal.code, mcpRefusal.reason)
     const admitted = definition === undefined ? undefined : admittedAccess(agent, definition)
     const lease = definition === undefined || admitted !== undefined ? undefined : ctx.tools.effectLease(definition, exec.arguments)
+    const sensitiveClass = declaredClass !== undefined && classKind === 'sensitive' && isStage2ActionClass(declaredClass)
+      && !(declared.kind === 'class' && declared.fallback === true && keepsDefaultClassLevel(exec, definition, admitted, lease, declared))
+      ? declaredClass
+      : undefined
+    const ownAsk = taintAsk ?? (sensitiveClass === undefined ? undefined : classAskOf(exec.name, sensitiveClass))
+    // A tool that asks for itself (an environment change diff) is answered by this decision: one human decision, with the
+    // tool's reason. The rest of the waterfall runs only once autonomy has no refusal of its own left.
+    let downstream: PreToolDecision | undefined
+    const downstreamOf = async (): Promise<PreToolDecision> => {
+      downstream ??= await next()
+      return downstream
+    }
+    const downstreamRefusal = async (): Promise<PreToolDecision | undefined> => {
+      if (ownAsk === undefined) return undefined
+      const decided = await downstreamOf()
+      return decided.kind === 'deny' || decided.kind === 'cancel' ? decided : undefined
+    }
+    const sinkAskNow = (): SinkAsk | undefined => {
+      const toolAsk = downstream?.kind === 'ask' ? downstream : undefined
+      return ownAsk === undefined || toolAsk === undefined ? ownAsk : {
+        ...ownAsk,
+        ...toolAsk.reason === undefined ? {} : { reason: toolAsk.reason },
+        ...toolAsk.displayReason === undefined ? {} : { displayReason: toolAsk.displayReason },
+      }
+    }
+    /** Refusals that need no other listener, then the refusal of the waterfall itself; undefined when the call may be asked about. */
+    const refusalBeforeAsk = async (argumentsJson: string, where: string): Promise<PreToolDecision | undefined> => {
+      if (ownAsk === undefined) return undefined
+      if (service.inbox() === undefined) return deny('AUTONOMY_NO_INBOX', `Not executed: ${where} needs a human approval, and no inbox is available.`)
+      return unreviewable(argumentsJson, where) ?? await downstreamRefusal()
+    }
     const rawAttested = admitted ?? (lease === undefined ? undefined : accessOf(exec, charter, lease))
     let attested: Access | undefined
     let pluginEscalation: PluginEscalation | undefined
@@ -725,7 +765,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       }
     }
     let preCovered = false
-    if (level === 1 && admitted === undefined && definition !== undefined && sinkAsk === undefined
+    if (level === 1 && admitted === undefined && definition !== undefined && ownAsk === undefined
       && (!evaluation.untrusted || hasApprovedDraftAllowance(exec, agent, evaluation.residentId))) {
       const covered = await coverByAllowance(exec, agent, evaluation.residentId, where)
       if (covered === 'covered') {
@@ -738,6 +778,9 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     const continuations = service.inbox()?.continuations
     if (!preCovered && level === 1 && admitted === undefined && definition !== undefined && continuations !== undefined) {
       const argumentsJson = argumentsOf(exec)
+      const refusal = await refusalBeforeAsk(argumentsJson, where)
+      if (refusal !== undefined) return refusal
+      const sinkAsk = sinkAskNow()
       const byContinuation = await admitContinuation(continuations, exec, agent, where, argumentsJson, sinkAsk)
       if (byContinuation !== undefined) {
         if ('kind' in byContinuation) return byContinuation
@@ -782,7 +825,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     const access = attested ?? unattestedAccessOf(exec.name, definition as Readonly<ToolDefinition>, readOnlyUnattested)
     const sandboxFull = sandboxModeOf(agent.session) === 'danger-full-access'
     const fullBypass = mode === 'full' && !evaluation.untrusted
-    const approve = !byApprovedContinuation && (sinkAsk !== undefined || (preCovered
+    const approve = !byApprovedContinuation && (ownAsk !== undefined || (preCovered
       ? false
       : levelEscalated
         ? true
@@ -803,6 +846,9 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     // An approval that amends the charter moves the revision the body check expects.
     const grant: Grant = { revision: charter.revision, permission: preCovered && pluginEscalation !== undefined ? 'write' : access.permission }
     if (approve) {
+      const refusal = await refusalBeforeAsk(argumentsJson, where)
+      if (refusal !== undefined) return refusal
+      const sinkAsk = sinkAskNow()
       const reason = sinkAsk?.reason ?? scopeApprovalReason
         ?? (pluginEscalation === 'AUTONOMY_PLUGIN_UNAVAILABLE'
           ? `Plugin '${access.lease.plugin}' is not yet in this resident's charter and requires approval for ${where}.`
@@ -813,7 +859,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
               : `Autonomy requires approval for ${where}.`)
       const refused = await requestApproval(
         exec, agent, reason, where, access, argumentsJson, evaluation.residentId, grant, classification.actionClass,
-        pluginEscalation, levelEscalated, scopeApprovalReason, sinkAsk)
+        pluginEscalation, levelEscalated, scopeApprovalReason, sinkAsk, evaluation.untrusted)
       if (refused !== undefined) return refused
     }
     const receiptAccess = { ...access, permission: grant.permission }
@@ -830,8 +876,9 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       levelEscalated: levelEscalated || preCovered,
       consumed: false,
     })
-    if (downstream === undefined) return next()
-    return toolAsk === undefined ? downstream : { kind: 'allow' }
+    if (ownAsk === undefined) return next()
+    const decided = await downstreamOf()
+    return decided.kind === 'ask' ? { kind: 'allow' } : decided
   }, { prepend: true })
 
   /** Post the report of an entered L3 body; resolves to a failure description, or undefined when posted. */

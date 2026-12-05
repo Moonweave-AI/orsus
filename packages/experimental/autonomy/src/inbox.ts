@@ -19,13 +19,16 @@ import {
  */
 export type RecipientLookup = (resident: ResidentId) => readonly PrincipalId[]
 
+/** Line that tells a human the turn behind an action carried untrusted input. */
+const UNTRUSTED_NOTICE = 'The turn carried untrusted input.'
+
 function describe(record: AutonomyActionRecord, maxArgumentChars: number): { readonly title: string; readonly body: string } {
   const json = JSON.stringify(record.arguments)
   const shown = json.length > maxArgumentChars ? `${json.slice(0, maxArgumentChars)}... (truncated, ${json.length} characters)` : json
   const where = `${record.toolName} (${record.actionClass}) at autonomy level ${record.level}`
   const lines = [
     where,
-    ...record.untrusted ? ['The turn carried untrusted input.'] : [],
+    ...record.untrusted ? [UNTRUSTED_NOTICE] : [],
     `Arguments: ${shown}`,
   ]
   return { title: record.toolName, body: lines.join('\n') }
@@ -61,7 +64,7 @@ function createContinuationPort(
           to: recipientsOf(suspension.residentId),
           from: { kind: 'agent', resident: suspension.residentId },
           title: `Approve ${suspension.toolName}`,
-          body: suspension.reason,
+          body: suspension.untrusted ? `${suspension.reason}\n${UNTRUSTED_NOTICE}` : suspension.reason,
           basis: { trigger: `activation ${suspension.activation.id}` },
           section: 'approvals',
           expiresAt: options.now() + options.ttlMs,

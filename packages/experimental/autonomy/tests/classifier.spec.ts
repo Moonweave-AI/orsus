@@ -69,12 +69,20 @@ describe('built-in classification', () => {
     expect(classOf(c, 'bash', {})).toEqual({ kind: 'class', actionClass: 'write-domain' })
   })
 
-  it('gives undeclared tools external-send', () => {
-    expect(classOf(classifier(), 'mcp_unknown')).toEqual({ kind: 'class', actionClass: 'external-send' })
+  it('gives undeclared tools external-send and marks it as the default, never a declaration', () => {
+    expect(classOf(classifier(), 'mcp_unknown')).toEqual({ kind: 'class', actionClass: 'external-send', fallback: true })
   })
 })
 
 describe('declarations and dynamic classifiers', () => {
+  it('does not mark an explicit external-send declaration or classifier answer as the default', () => {
+    const c = classifier()
+    c.declare('mail', 'external-send')
+    expect(classOf(c, 'mail')).toEqual({ kind: 'class', actionClass: 'external-send' })
+    c.register(call => (call.toolName === 'post' ? { kind: 'class', actionClass: 'external-send' } : undefined))
+    expect(classOf(c, 'post')).toEqual({ kind: 'class', actionClass: 'external-send' })
+  })
+
   it('lets a declaration set the class and its disposer remove only that declaration', () => {
     const c = classifier()
     const first = c.declare('custom', 'spend')
@@ -83,7 +91,7 @@ describe('declarations and dynamic classifiers', () => {
     first()
     expect(classOf(c, 'custom')).toEqual({ kind: 'class', actionClass: 'task' })
     second()
-    expect(classOf(c, 'custom')).toEqual({ kind: 'class', actionClass: 'external-send' })
+    expect(classOf(c, 'custom')).toEqual({ kind: 'class', actionClass: 'external-send', fallback: true })
   })
 
   it('preserves a replacement declaration of the same class when the earlier one is disposed', () => {
@@ -93,7 +101,7 @@ describe('declarations and dynamic classifiers', () => {
     first()
     expect(classOf(c, 'custom')).toEqual({ kind: 'class', actionClass: 'spend' })
     replacement()
-    expect(classOf(c, 'custom')).toEqual({ kind: 'class', actionClass: 'external-send' })
+    expect(classOf(c, 'custom')).toEqual({ kind: 'class', actionClass: 'external-send', fallback: true })
   })
 
   it('disposes only the selected registration of a reused classifier callback', () => {
@@ -127,6 +135,6 @@ describe('declarations and dynamic classifiers', () => {
     expect(classOf(c, 'x')).toEqual({ kind: 'class', actionClass: 'spend' })
     disposeA()
     disposeA()
-    expect(classOf(c, 'x')).toEqual({ kind: 'class', actionClass: 'external-send' })
+    expect(classOf(c, 'x')).toEqual({ kind: 'class', actionClass: 'external-send', fallback: true })
   })
 })

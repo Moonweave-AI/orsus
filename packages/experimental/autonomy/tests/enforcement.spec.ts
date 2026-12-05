@@ -64,8 +64,7 @@ describe('resident binding and body authority', () => {
     expect((await host.run(undefined, 'mcp_send')).isError).toBe(false)
     expect((await host.run(agentOf('ordinary'), 'mcp_send')).isError).toBe(false)
     const denied = await host.run(agent, 'mcp_send')
-    expect(denied.isError).toBe(true)
-    expect(textOf(denied)).toContain('requires approval')
+    expect(denied.error?.info?.code).toBe('AUTONOMY_NO_INBOX')
     expect(host.calls).toEqual(['mcp_send', 'mcp_send'])
   })
 
@@ -489,6 +488,7 @@ describe('approval', () => {
     const approved = await approvalHost('allowed-once')
     const effect = vi.fn(() => Promise.resolve('effect'))
     approved.ctx.tools.register({ ...approved.definition, name: 'effect', execute: effect })
+    approved.ctx.autonomy.declare('effect', 'write-domain')
     expect((await approved.execute('effect')).isError).toBe(false)
     expect(approved.ask).toHaveBeenCalledOnce()
     expect(effect).toHaveBeenCalledOnce()
@@ -693,7 +693,8 @@ describe('approval', () => {
       for (const [tool, args] of [['write', { file_path: `${WORKTREE}/a` }], ['mcp_send', {}]] as const) {
         const res = await host.run(agent, tool, args)
         expect(res.isError, tool).toBe(true)
-        expect(textOf(res), tool).toContain('requires approval')
+        // An external send needs a human decision of its own, whatever its level; the other class asks at its level.
+        expect(textOf(res), tool).toContain(tool === 'mcp_send' ? 'needs a human decision of its own' : 'requires approval')
       }
       expect(host.calls).toEqual([])
       expect(local.ran).toHaveBeenCalledOnce()
