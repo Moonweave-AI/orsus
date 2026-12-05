@@ -5,7 +5,7 @@ import { EnvironmentError } from '@moonweaveai/dsh-experimental-environment'
 import { ContentHash, createEvidencePlugin, sourceIdOf, type EvidenceService } from '@moonweaveai/dsh-experimental-evidence'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { defineTool } from '@moonweaveai/dsh-tools'
+import ToolRuntime, { defineTool, type ToolExecutionResult } from '@moonweaveai/dsh-tools'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as Images from '../src/index.ts'
 import { IMAGES_DIR } from './support.ts'
@@ -38,7 +38,7 @@ interface Booted {
   readonly ctx: Context
   readonly unloadImages: () => Promise<unknown>
   readonly evidence: EvidenceService
-  readonly call: (name: string, reply: () => string, source?: { readonly mcpServer?: string }) => Promise<{ isError: boolean }>
+  readonly call: (name: string, reply: () => string, source?: { readonly mcpServer?: string }) => Promise<ToolExecutionResult>
 }
 
 const contexts: Context[] = []
@@ -161,10 +161,9 @@ describe('document evidence hook', () => {
     }, { prepend: true })
 
     const add = vi.spyOn(evidence, 'addSource')
-    expect(await call(TOOL, () => parsed())).toMatchObject({
-      isError: false,
-      content: expect.arrayContaining([{ type: 'text', text: 'The inbox report could not be stored.' }]),
-    })
+    const accepted = await call(TOOL, () => parsed())
+    expect(accepted.isError).toBe(false)
+    expect(accepted.content).toContainEqual({ type: 'text', text: 'The inbox report could not be stored.' })
     expect(report).toHaveBeenCalledOnce()
     expect(add).toHaveBeenCalledExactlyOnceWith({
       kind: 'file', locator: '/workspace/paper.pdf', contentHash: PAPER_SHA,

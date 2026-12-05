@@ -52,6 +52,7 @@ export class DocparseError extends Error {
 export function parseServerConfig(raw: unknown): ServerConfig
 export function resolveRequest(config: ServerConfig, request: { path?: unknown; engine?: unknown }): { engine: string; path: string }
 export function roleOf(path: string): OutputFile['role'] | undefined
+export function procGroupHasLiveProcess(pgid: number, procRoot?: string): Promise<boolean | undefined>
 export function inspectOutput(directory: string, limit: number): Promise<{ files: OutputFile[]; counts: OutputCounts }>
 export function createParser(config: ServerConfig, now?: () => Date): { parse(request: object, signal: AbortSignal): Promise<ParseResult> }
 export function toolsOf(config: ServerConfig): object[]
