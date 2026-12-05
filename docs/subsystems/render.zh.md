@@ -21,9 +21,9 @@
 
 ## 执行世界
 
-渲染只通过 `RenderWorld` 运行：某个环境的 `fs`、`subprocess` 与可选的绝对路径 `workspace`。`registerWorld(provider)` 添加一个 `RenderWorldProvider` 并返回其释放函数；对调用方给出世界的最新提供者胜出。配置 `world: realm` 会注册一个基于插件自身领域内 `fs` 与 `subprocess` 服务的提供者。没有提供者作答时，调用以 `RENDER_ENVIRONMENT_UNAVAILABLE` 失败，绝不回退到宿主。
+渲染通过 `RenderWorld` 使用环境的 `fs`、`subprocess` 与可选的绝对路径 `workspace`。默认提供者使用调用方智能体的隔离预设服务和绑定工作区。`world: realm` 使用插件所在领域的服务，要求部署隔离该领域。通过 `registerWorld(provider)` 注册的自定义提供者能够作答时优先使用。没有提供者作答时，调用以 `RENDER_ENVIRONMENT_UNAVAILABLE` 失败。
 
-服务把源码写到 `<outputDir>/<词干>.<扩展名>`，用该世界的进程接缝运行命令模板的每一步，通过该世界的文件系统读取输出，并用 `ctx.attachments` 保存。所有步骤共用一个计时器。调用返回前，每步的进程范围都已被等待并终止；释放时中止运行中的渲染并等待其结束。
+服务检查规范化后的源路径与输出路径是否位于工作区，将生成的源码写入 `outputDir`，在环境内运行渲染步骤，再把输出存为附件。智能体更改工作目录时，工作区根目录保持不变。使用同一输出目录的渲染按顺序执行。获取环境、等待目录及运行渲染器共用一个超时。
 
 ## 查看
 
@@ -34,27 +34,27 @@
 | PNG、JPEG、WebP 或 GIF 的工作区路径 | 环境世界的文件系统 | 该文件 |
 | SVG 或 HTML 文件的工作区路径 | 以 `svg` 或 `html` 为 kind 的 `ctx.render.render()` | 渲染得到的 PNG |
 | `path.pdf` 或 `path.pdf#page=N` | 以 `pdf-page` 为 kind 的 `ctx.render.render()` | 按配置的 `dpi` 渲染的第 1 页或第 N 页 |
-| `render:<name>` 或 `render:<name>#page=N` | 环境世界的文件系统，`<outputDir>/<name>[-pN].png` | `render` 调用写出的 PNG |
+| `render:<name>`，可带扩展名或 `#page=N` | 环境文件系统的 `outputDir` 下 | 选定的 PNG 或经清理后光栅化的 SVG。两种格式都存在时，仅提供文件名词干会选择 PNG。 |
 | `http(s)://…` | `ctx.browserEnvironment`：通过调用方智能体浏览器上下文的 DevTools 端点打开的页面 | 加载事件与 `look.settleMs` 之后的视口截图 |
-| `window:<appHandle>#<windowId>` | 已挂载计算机使用提供者的 `cua` 工具，作为 `look` 调用的嵌套调用分发 | 该窗口的截图 |
+| `window:<appHandle>#<windowId>` | 已绑定环境桌面的 `cua` 工具 | 该窗口的截图 |
 
-`parseLookTarget()` 在咨询任何服务之前先对字符串分类：含凭据的 URL、`http` 与 `https` 以外的协议，以及其他类型的路径会最先失败。路径通过世界的文件系统解析，且必须留在会话工作区内（`LOOK_TARGET_OUTSIDE_WORKSPACE`）；超过 `look.maxSourceBytes` 的文件会被拒绝。每幅图像都会被解码、按 EXIF 方向旋转、裁剪、缩放到 `size` 以内（从不放大，至多 `look.maxEdge`），并编码为 PNG。PNG 超过 `look.maxBytes` 时，边长每次缩小四分之一直至合规，仍无法合规则以 `LOOK_IMAGE_TOO_LARGE` 失败。PNG 通过 `ctx.attachments.saveImage()` 存储，因此工具结果携带附件引用，下一次模型请求可由会话日志重建。
+`parseLookTarget()` 在咨询服务之前先对请求分类。工作区文件必须位于工作区内且符合 `look.maxSourceBytes` 限制，PDF 源文件也遵守此规则。服务按 EXIF 元数据旋转图像，应用裁剪，再将图像缩放到 `size` 和 `look.maxBytes` 的限制内。服务记录存储返回的完整图像附件引用，包括实际存储的编码。
 
-目标所需的服务未挂载时，调用以 `LOOK_SERVICE_UNAVAILABLE` 失败并指明应挂载的插件；其他目标种类不受影响。一次查看受 `look.timeoutMs` 限制，与渲染一样在释放时被中止，结束后不留任何占用：浏览器页面会在 `graceMs` 内关闭。
+目标所需的服务不可用时，调用以 `LOOK_SERVICE_UNAVAILABLE` 失败。`look.timeoutMs` 限制调用时长。在图像处理期间取消的调用会跳过附件存储。URL 截图只有在浏览器于 `graceMs` 内确认标签页已关闭时才会成功。
 
 只要挂载了技能注册表，本包还会通过 `ctx.skills.register()` 发布技能 `check-your-visual-work`。其正文写明 `look.maxRounds`，即渲染、查看、修复的轮数上限，到达后模型报告剩余缺陷并停止。
 
 ## 错误
 
-失败抛出 `RenderError`（`HarnessError` 的子类），带有 `kind`，语法错误还带有 `line`、`column` 与 `excerpt`。消息与记录不含宿主路径，也不含凭据值。
+失败会抛出 `RenderError`，即 `HarnessError` 的子类。渲染执行错误使用结构化错误码，可识别的语法错误在有信息时还会给出行号和列号。工具错误文本不包含原始渲染器诊断或源码摘录。
 
 | 错误码 | 含义 |
 |---|---|
-| `RENDER_INPUT_INVALID` | 源码为空、选项未知或不适用、取值超过限制，或 `name` 无效。 |
+| `RENDER_INPUT_INVALID` | 源码或选项无效，或路径位于会话工作区之外。 |
 | `RENDER_TOO_LARGE` | 源码或输出超过配置的大小。 |
 | `RENDER_ENVIRONMENT_UNAVAILABLE` | 没有世界对调用方作答。 |
 | `RENDER_RENDERER_MISSING` | 环境内未安装该渲染器可执行文件。 |
-| `RENDER_SYNTAX_ERROR` | 渲染器拒绝了源码；渲染器输出给出位置时，消息包含位置与出错行。 |
+| `RENDER_SYNTAX_ERROR` | 渲染器拒绝了源码，并在有信息时给出行号与列号。 |
 | `RENDER_FAILED` | 渲染器失败且没有诊断，或写出了不是有效 PNG 或 SVG 的文件。 |
 | `RENDER_OUTPUT_MISSING` | 渲染器成功退出，却没有写出新的输出文件。 |
 | `RENDER_TIMEOUT` | 一次渲染的各步骤超过 `timeoutMs`。 |
@@ -66,7 +66,7 @@
 | `LOOK_INPUT_INVALID` | `size` 或 `crop` 不是处于配置范围内的整数。 |
 | `LOOK_CROP_INVALID` | 裁剪区域超出全尺寸图像；消息给出其尺寸。 |
 | `LOOK_SERVICE_UNAVAILABLE` | 目标所需的浏览器或计算机使用服务未挂载，或调用没有智能体、没有绑定隔离环境。 |
-| `LOOK_CAPTURE_FAILED` | 浏览器或桌面没有产出图像，或文件不是可解码的图像。 |
+| `LOOK_CAPTURE_FAILED` | 浏览器或桌面截图失败、无法确认标签页已关闭，或文件不是可解码的图像。 |
 | `LOOK_IMAGE_TOO_LARGE` | 文件超过 `look.maxSourceBytes`，或图像无法在 `look.maxBytes` 或附件限制内编码。 |
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->

@@ -5,6 +5,8 @@
 
 import { posix } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import type {} from '@moonweaveai/dsh-experimental-browser-use-env'
 import { FileSystem, FsError, FsTargetKey, FsVersion } from '@moonweaveai/dsh-fs'
 import type { FsDirEntry, FsEditOutcome, FsInfo, FsPathInfo, FsTarget, FsWriteOutcome } from '@moonweaveai/dsh-fs'
 import { SubprocessExecutableNotFoundError, SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
@@ -18,6 +20,20 @@ export const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ
 
 /** Workspace directory of the fake environment. */
 export const WORKSPACE = '/work'
+
+/**
+ * Publish the binding facts that the render plugin consumes in a test fixture.
+ * @param ctx - test Host context.
+ * @param agent - the only Agent this provider binds.
+ * @param workspacePath - environment workspace path.
+ */
+export function mountEnvironmentBinding(ctx: Context, agent: Agent, workspacePath: string): void {
+  ctx.provide('environmentBindings', {
+    current(candidate: Agent) {
+      return candidate === agent ? { mounted: true, data: { workspacePath, isolation: 'container' } } : undefined
+    },
+  })
+}
 
 /** In-memory filesystem with monotonically increasing file versions. */
 export class MemoryFileSystem extends FileSystem {

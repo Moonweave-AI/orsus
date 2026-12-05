@@ -79,6 +79,9 @@ describe('render tool', () => {
     expect(text).toContain('q.svg (svg, 5 bytes)')
     expect(text).toContain('Sanitized: removed 2 elements and 1 attributes')
     expect(result.content.filter(block => block.type === 'image')).toHaveLength(1)
+    const ref = { attachmentId: 'file-1', name: 'q.svg', bytes: 5 }
+    expect(result.content.filter(block => block.type === 'file')).toEqual([{ type: 'file', attachment: ref }])
+    expect(result.meta).toMatchObject({ outputs: [{ path: 'p.png' }, { path: 'q.svg', attachment: ref }] })
   })
 
   it('stays silent about sanitization that removed nothing and keeps replayable metadata', async () => {
@@ -90,9 +93,12 @@ describe('render tool', () => {
     }
     const { ctx } = await boot(result)
     const tool = ctx.tools.get('render')
-    expect(JSON.stringify((await call(ctx, { kind: 'svg', source: '<svg/>' })).content)).not.toContain('Sanitized')
+    const callResult = await call(ctx, { kind: 'svg', source: '<svg/>' })
+    expect(JSON.stringify(callResult.content)).not.toContain('Sanitized')
     expect(tool?.presentCall?.({ kind: 'svg', source: '<svg/>' })).toEqual({ card: 'generic', title: 'render svg', rawInput: { kind: 'svg', source: '<svg/>' } })
-    expect(tool?.output.presentationMeta?.({}, { kind: 'svg', sourcePath: 's.svg', outputs: [{ path: 's.png', format: 'png', page: 2 }, { path: 't.png', format: 'png' }] }))
-      .toEqual({ kind: 'svg', sourcePath: 's.svg', outputs: [{ path: 's.png', format: 'png', page: 2 }, { path: 't.png', format: 'png' }] })
+    expect(callResult.meta).toEqual({
+      kind: 'svg', sourcePath: 's.svg',
+      outputs: [{ path: 's.png', format: 'png', page: 2, attachment: { attachmentId: 'f', name: 's.png', bytes: 1 } }],
+    })
   })
 })

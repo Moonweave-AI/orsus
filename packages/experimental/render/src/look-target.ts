@@ -4,11 +4,13 @@
  */
 
 import { RenderError } from './errors.ts'
+import type { RenderFormat } from './types.ts'
 
 /** Extensions of image files `look` decodes directly. */
 const RASTER_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif'] as const
 const STEM_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u
 const SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]+:/u
+const DRIVE_PATH = /^[A-Za-z]:[\\/]/u
 const PAGE_FRAGMENT = /^(.*)#page=([0-9]+)$/u
 const WINDOW_PATTERN = /^window:(.+)#([0-9]+)$/u
 
@@ -16,7 +18,7 @@ const WINDOW_PATTERN = /^window:(.+)#([0-9]+)$/u
 export type ParsedLookTarget =
   | { readonly kind: 'file'; readonly path: string; readonly format: 'raster' | 'svg' | 'html' }
   | { readonly kind: 'pdf-page'; readonly path: string; readonly page: number }
-  | { readonly kind: 'render'; readonly stem: string; readonly page: number | undefined }
+  | { readonly kind: 'render'; readonly stem: string; readonly page: number | undefined; readonly format?: RenderFormat }
   | { readonly kind: 'url'; readonly url: URL }
   | { readonly kind: 'window'; readonly appHandle: string; readonly windowId: number }
 
@@ -31,7 +33,7 @@ function pageOf(text: string): number {
 }
 
 function extensionOf(path: string): string {
-  const name = path.slice(path.lastIndexOf('/') + 1)
+  const name = path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1)
   const dot = name.lastIndexOf('.')
   return dot <= 0 ? '' : name.slice(dot).toLowerCase()
 }
@@ -65,11 +67,13 @@ export function parseLookTarget(target: string): ParsedLookTarget {
   if (text.startsWith('window:')) throw invalid('a window target is window:<appHandle>#<windowId>')
   if (text.startsWith('render:')) {
     const fragment = PAGE_FRAGMENT.exec(text)
-    const stem = (fragment === null ? text : fragment[1] as string).slice('render:'.length)
+    const name = (fragment === null ? text : fragment[1] as string).slice('render:'.length)
+    const format = name.endsWith('.png') ? 'png' : name.endsWith('.svg') ? 'svg' : undefined
+    const stem = format === undefined ? name : name.slice(0, -4)
     if (!STEM_PATTERN.test(stem)) throw invalid('render:<name> takes the file stem of a render result, such as mermaid-0123456789ab')
-    return { kind: 'render', stem, page: fragment === null ? undefined : pageOf(fragment[2] as string) }
+    return { kind: 'render', stem, page: fragment === null ? undefined : pageOf(fragment[2] as string), ...format === undefined ? {} : { format } }
   }
-  if (SCHEME_PATTERN.test(text)) throw invalid('only http and https URLs are supported; use a workspace path for files')
+  if (!DRIVE_PATH.test(text) && SCHEME_PATTERN.test(text)) throw invalid('only http and https URLs are supported; use a workspace path for files')
   const fragment = PAGE_FRAGMENT.exec(text)
   const path = fragment === null ? text : fragment[1] as string
   const extension = extensionOf(path)

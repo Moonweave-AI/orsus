@@ -19,11 +19,19 @@ const IMAGE_REF_SCHEMA = {
   required: true,
   properties: {
     attachmentId: { type: 'string', required: true },
-    mediaType: { type: 'string', const: 'image/png', required: true },
+    mediaType: { type: 'string', enum: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], required: true },
     bytes: { type: 'integer', required: true },
     width: { type: 'integer', required: true },
     height: { type: 'integer', required: true },
     name: { type: 'string' },
+    originalDimensions: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        width: { type: 'integer', required: true },
+        height: { type: 'integer', required: true },
+      },
+    },
   },
 } as const
 
@@ -76,6 +84,8 @@ const OUTPUT_SCHEMA = {
   },
 } as const
 
+type ImageValue = Omit<ImageAttachmentRef, 'attachmentId'> & { attachmentId: string }
+
 type ToolValue = {
   kind: RenderKind
   sourcePath: string
@@ -85,7 +95,7 @@ type ToolValue = {
     bytes: number
     page?: number
     attachment:
-      | { kind: 'image'; ref: { attachmentId: string; mediaType: 'image/png'; bytes: number; width: number; height: number; name?: string } }
+      | { kind: 'image'; ref: ImageValue }
       | { kind: 'file'; ref: { attachmentId: string; name: string; bytes: number } }
   }[]
   sanitization?: { removedElements: number; removedAttributes: number }
@@ -103,15 +113,7 @@ function toValue(result: RenderResult): ToolValue {
       attachment: output.attachment.kind === 'image'
         ? {
           kind: 'image' as const,
-          ref: {
-            attachmentId: output.attachment.ref.attachmentId,
-            // The service stores every raster output as PNG.
-            mediaType: 'image/png' as const,
-            bytes: output.attachment.ref.bytes,
-            width: output.attachment.ref.width,
-            height: output.attachment.ref.height,
-            ...output.attachment.ref.name === undefined ? {} : { name: output.attachment.ref.name },
-          },
+          ref: { ...output.attachment.ref },
         }
         : { kind: 'file' as const, ref: { attachmentId: output.attachment.ref.attachmentId, name: output.attachment.ref.name, bytes: output.attachment.ref.bytes } },
     })),
@@ -119,7 +121,7 @@ function toValue(result: RenderResult): ToolValue {
   }
 }
 
-function imageRef(ref: Extract<ToolValue['outputs'][number]['attachment'], { kind: 'image' }>['ref']): ImageAttachmentRef {
+function imageRef(ref: ImageValue): ImageAttachmentRef {
   return {
     attachmentId: AttachmentId(ref.attachmentId),
     mediaType: ref.mediaType,
@@ -127,6 +129,7 @@ function imageRef(ref: Extract<ToolValue['outputs'][number]['attachment'], { kin
     width: ref.width,
     height: ref.height,
     ...ref.name === undefined ? {} : { name: ref.name },
+    ...ref.originalDimensions === undefined ? {} : { originalDimensions: ref.originalDimensions },
   }
 }
 
@@ -180,7 +183,9 @@ export function createRenderTool(service: Pick<RenderService, 'render'>): ToolDe
       schema: OUTPUT_SCHEMA,
       render: (_args, value) => [
         { type: 'text', text: summary(value) },
-        ...value.outputs.flatMap(output => output.attachment.kind === 'image' ? [{ type: 'image' as const, attachment: imageRef(output.attachment.ref) }] : []),
+        ...value.outputs.map(({ attachment }) => attachment.kind === 'image'
+          ? { type: 'image' as const, attachment: imageRef(attachment.ref) }
+          : { type: 'file' as const, attachment: { ...attachment.ref, attachmentId: AttachmentId(attachment.ref.attachmentId) } }),
       ],
       presentationMeta: (_args, value) => ({
         kind: value.kind,
@@ -189,11 +194,10 @@ export function createRenderTool(service: Pick<RenderService, 'render'>): ToolDe
           path: output.path,
           format: output.format,
           ...output.page === undefined ? {} : { page: output.page },
+          ...output.attachment.kind === 'file' ? { attachment: output.attachment.ref } : {},
         })),
       }),
     },
-    // Each call writes its own content-named files, so overlapping renders cannot conflict.
-    isConcurrencySafe: () => true,
     async execute(args, exec) {
       const options: RenderOptions = {
         ...args.options?.format === undefined ? {} : { format: args.options.format },
@@ -233,7 +237,7 @@ type LookValue = {
   fullWidth: number
   fullHeight: number
   cropped: boolean
-  image: { attachmentId: string; mediaType: 'image/png'; bytes: number; width: number; height: number; name?: string }
+  image: ImageValue
 }
 
 function lookValue(result: LookResult): LookValue {
@@ -244,15 +248,7 @@ function lookValue(result: LookResult): LookValue {
     fullWidth: result.fullWidth,
     fullHeight: result.fullHeight,
     cropped: result.cropped,
-    image: {
-      attachmentId: image.attachmentId,
-      // The service stores every look image as PNG.
-      mediaType: 'image/png',
-      bytes: image.bytes,
-      width: image.width,
-      height: image.height,
-      ...image.name === undefined ? {} : { name: image.name },
-    },
+    image: { ...image },
   }
 }
 
@@ -273,7 +269,7 @@ export function createLookTool(service: Pick<RenderService, 'look'>): ToolDefini
     name: 'look',
     description: 'Look at an image of something you made or need to see, and receive it as an image you can inspect. '
       + 'target is one of: a workspace file path (png, jpg, webp, gif, svg, html, or pdf; a pdf shows page 1), a PDF page as path.pdf#page=N, '
-      + 'an http or https URL (opened in your environment browser), render:<name> for a result of the render tool (the file name stem it reported, optionally #page=N), '
+      + 'an http or https URL (opened in your environment browser), render:<name> for a result of the render tool (the file name it reported, optionally #page=N), '
       + 'or window:<appHandle>#<windowId> for a desktop window listed by the cua tool. '
       + 'size caps the longest edge in pixels; crop keeps a region (x, y, width, height in pixels of the full-size image) so you can inspect a small detail at full resolution. '
       + 'Every result states the full-size dimensions. Paths outside the workspace are refused.',

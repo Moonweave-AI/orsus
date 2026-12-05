@@ -114,6 +114,12 @@ describe('resolveSettings', () => {
     expect(() => resolveSettings({ renderers: { plotly: { commands: { png: [['python3', '{input}']] } } } })).not.toThrow()
   })
 
+  it('applies an Excalidraw timeout without revalidating the derived filenames of the built-in commands', () => {
+    const { excalidraw } = resolveSettings({ renderers: { excalidraw: { timeoutMs: 1234 } } }).renderers
+    expect(excalidraw.timeoutMs).toBe(1234)
+    expect(excalidraw.commands).toEqual(DEFAULT_RENDERERS.excalidraw.commands)
+  })
+
   it('accepts a command that supports only svg', () => {
     const resolved = resolveSettings({ renderers: { svg: { commands: { svg: [['svgo', '{input}', '-o', '{output}']] } } } })
     expect(resolved.renderers.svg.commands.png).toBeDefined()

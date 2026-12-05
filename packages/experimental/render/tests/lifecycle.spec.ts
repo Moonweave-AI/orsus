@@ -3,6 +3,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setImmediate } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import LocalAttachmentStore from '@moonweaveai/dsh-attachment-local'
 import type { Config as AttachmentConfig } from '@moonweaveai/dsh-attachment-local'
@@ -13,6 +14,7 @@ import { RenderError, RenderServiceImpl, resolveSettings } from '../src/index.ts
 import type { Config, RenderResult } from '../src/index.ts'
 import { createEnvironment, PNG_1X1, WORKSPACE } from './support.ts'
 import type { RendererScript } from './support.ts'
+import { solid } from './look-support.ts'
 
 const DIR = `${WORKSPACE}/.cantilune/render`
 const GRAPH = { kind: 'graphviz', source: 'digraph {}', options: { name: 'x' } } as const
@@ -91,9 +93,37 @@ describe('execution world', () => {
     cleanup.push(async () => { await service.dispose(); await environment.ctx.fiber.dispose() })
     const signal = open()
     await service.render(GRAPH, { signal })
-    expect(seen).toEqual([signal])
+    expect(seen).toEqual([environment.processes.spawns[0]?.signal])
+    expect(seen[0]).not.toBe(signal)
     expect(environment.processes.spawns[0]?.cwd).toBe('/elsewhere')
     expect(environment.processes.spawns[0]?.argv.at(-1)).toBe('/elsewhere/figs/x.dot')
+  })
+
+  it.each(['timeout', 'disposal'] as const)('cancels a pending environment provider on %s', async (stop) => {
+    vi.useFakeTimers()
+    const { service, processes } = boot(writesPng, { renderers: { graphviz: { timeoutMs: 10 } } })
+    const providerSignal = Promise.withResolvers<AbortSignal>()
+    const caller = new AbortController()
+    service.registerWorld({
+      world: ({ signal }) => {
+        const waiting = Promise.withResolvers<never>()
+        signal.addEventListener('abort', () => { waiting.reject(signal.reason) }, { once: true })
+        providerSignal.resolve(signal)
+        return waiting.promise
+      },
+    })
+    const running = reject(service.render(GRAPH, { signal: caller.signal }))
+    const signal = await providerSignal.promise
+    const disposing = stop === 'disposal' ? service.dispose() : undefined
+    try {
+      await vi.advanceTimersByTimeAsync(stop === 'timeout' ? 10 : 0)
+      expect(signal.aborted).toBe(true)
+      expect((await running).code).toBe(stop === 'timeout' ? 'RENDER_TIMEOUT' : 'RENDER_CLOSED')
+      expect(processes.spawns).toHaveLength(0)
+    } finally {
+      caller.abort(new RenderError('test cleanup', 'RENDER_CLOSED'))
+      await Promise.all([running, disposing])
+    }
   })
 
   it('runs in the render directory when the world names no workspace', async () => {
@@ -105,6 +135,32 @@ describe('execution world', () => {
     await service.render(GRAPH, { signal: open() })
     expect(environment.processes.spawns[0]?.cwd).toBe(DIR)
   })
+})
+
+it('keeps concurrent renders with the same name from reading each other’s source or output', async () => {
+  const firstStarted = Promise.withResolvers<undefined>()
+  const releaseFirst = Promise.withResolvers<undefined>()
+  const secondPng = await solid(2, 1)
+  let calls = 0
+  const { service } = boot(async (spec, fs) => {
+    if (calls++ === 0) {
+      firstStarted.resolve(undefined)
+      await releaseFirst.promise
+    }
+    const input = fs.text(spec.argv.at(-1) ?? '')
+    fs.put(spec.argv[spec.argv.indexOf('-o') + 1] ?? '', input === GRAPH.source ? PNG_1X1 : secondPng)
+    return {}
+  })
+  const first = service.render(GRAPH, { signal: open() })
+  await firstStarted.promise
+  const second = service.render({ ...GRAPH, source: 'digraph { a -> b }' }, { signal: open() })
+  await setImmediate()
+  releaseFirst.resolve(undefined)
+  const results = await Promise.all([first, second])
+  expect(results.map(result => result.outputs[0]?.attachment)).toMatchObject([
+    { kind: 'image', ref: { width: 1 } },
+    { kind: 'image', ref: { width: 2 } },
+  ])
 })
 
 describe('limits', () => {
@@ -240,7 +296,7 @@ describe('process ownership', () => {
   it('rethrows failures it does not own', async () => {
     const resolving = boot(writesPng)
     vi.spyOn(resolving.processes, 'resolveExecutable').mockRejectedValue(new Error('resolver down'))
-    await expect(resolving.service.render(GRAPH, { signal: open() })).rejects.toThrow('resolver down')
+    await expect(resolving.service.render(GRAPH, { signal: open() })).rejects.toMatchObject({ code: 'RENDER_FAILED', cause: new Error('resolver down') })
 
     const reading = boot(writesPng)
     vi.spyOn(reading.fs, 'readBytes').mockRejectedValue(new Error('disk gone'))
@@ -256,12 +312,13 @@ describe('process ownership', () => {
   it('reports a spawn failure by cause', async () => {
     const missing = boot(() => ({ spawnError: new SubprocessExecutableNotFoundError('dot: not found') }))
     expect(await reject(missing.service.render(GRAPH, { signal: open() }))).toMatchObject({ code: 'RENDER_RENDERER_MISSING' })
-    const broken = boot(() => ({ spawnError: new Error('fork failed') }))
+    const broken = boot(() => ({ spawnError: new Error('fork failed at /Users/host/private.txt with session=cookie-secret') }))
     const error = await reject(broken.service.render(GRAPH, { signal: open() }))
     expect(error).toMatchObject({ code: 'RENDER_FAILED' })
-    expect(error.message).toContain('fork failed')
+    expect(error.message).toContain('could not run')
+    expect(error.message).not.toMatch(/private\.txt|cookie-secret/u)
     const odd = boot(() => ({ spawnError: 'plain' as never }))
-    expect((await reject(odd.service.render(GRAPH, { signal: open() }))).message).toContain('unknown failure')
+    expect(await reject(odd.service.render(GRAPH, { signal: open() }))).toMatchObject({ code: 'RENDER_FAILED', cause: 'plain' })
   })
 
   it('stops the renderer when it fails after the caller cancelled', async () => {

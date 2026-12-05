@@ -4,15 +4,17 @@
  * with the plugin.
  */
 
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
 import { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/dsh-llm'
 import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/dsh-llm'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { bootComposition } from './composition.ts'
 import type { Composition } from './composition.ts'
-import { ScriptedProcesses } from './support.ts'
+import { createEnvironment, mountEnvironmentBinding, PNG_1X1, ScriptedProcesses, WORKSPACE } from './support.ts'
 import { solid } from './look-support.ts'
 import { VISUAL_CHECK_SKILL, visualCheckSkill } from '../src/index.ts'
 
@@ -52,6 +54,46 @@ afterEach(async () => {
 })
 
 describe('look through the real Loader', () => {
+  it('uses the bound Agent workspace for file, PDF, and render-result targets by default', async () => {
+    booted = await bootComposition(EnvironmentProcesses, [])
+    const { context, workspace } = booted
+    const agent = await context.agentLoop.create(SessionId('look-binding'), {}, { cwd: join(workspace, '..') })
+    const remote = createEnvironment(({ argv }, fs) => { fs.put(`${argv.at(-1)}.png`, PNG_1X1); return {} })
+    context.effect(() => () => remote.ctx.fiber.dispose(), 'look-test.remote')
+    mountEnvironmentBinding(context, agent, WORKSPACE)
+    const services = { fs: remote.fs, subprocess: remote.processes }
+    context.provide('agentPresets', {
+      serviceFor(candidate: Agent, name: keyof typeof services): Context[typeof name] | undefined {
+        return candidate === agent ? services[name] : undefined
+      },
+    })
+    remote.fs.put(`${WORKSPACE}/chart.png`, await solid(12, 6))
+    remote.fs.put(`${WORKSPACE}/paper.pdf`, '%PDF-1.7')
+    remote.fs.put(`${WORKSPACE}/.cantilune/render/saved.png`, await solid(16, 8))
+    const scope = { agent, signal: new AbortController().signal }
+    expect(await context.render.look({ target: 'chart.png' }, scope)).toMatchObject({ kind: 'file', fullWidth: 12 })
+    expect(await context.render.look({ target: 'paper.pdf' }, scope)).toMatchObject({ kind: 'pdf-page', fullWidth: 1 })
+    expect(await context.render.look({ target: 'render:saved' }, scope)).toMatchObject({ kind: 'render', fullWidth: 16 })
+  })
+
+  it('keeps the workspace root in realm mode when the working directory changes', async () => {
+    booted = await bootComposition(EnvironmentProcesses, ['  config:', '    world: realm'])
+    const { context, workspace } = booted
+    const outside = join(workspace, '..', 'outside')
+    const nested = join(workspace, 'nested')
+    await mkdir(nested)
+    await mkdir(outside)
+    await writeFile(join(workspace, 'sibling.png'), await solid(12, 6))
+    await writeFile(join(outside, 'private.png'), await solid(10, 5))
+    const agent = await context.agentLoop.create(SessionId('look-fixed-root'), {}, { cwd: workspace })
+    const scope = { agent, signal: new AbortController().signal }
+    await context.workingDirectory.set(agent, nested)
+    expect(await context.render.look({ target: join(workspace, 'sibling.png') }, scope)).toMatchObject({ fullWidth: 12 })
+    await context.workingDirectory.set(agent, outside)
+    await expect(context.render.look({ target: join(outside, 'private.png') }, scope))
+      .rejects.toMatchObject({ code: 'LOOK_TARGET_OUTSIDE_WORKSPACE' })
+  })
+
   it('logs the image the model looked at, shows it in the next request, and refuses a path outside the workspace', async () => {
     booted = await bootComposition(EnvironmentProcesses, ['  config:', '    world: realm'])
     await writeFile(join(booted.workspace, 'chart.png'), await solid(64, 32))

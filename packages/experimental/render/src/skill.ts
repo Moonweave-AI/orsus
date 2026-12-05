@@ -20,7 +20,7 @@ const BODY = [
   '',
   '## Loop',
   '',
-  '1. **Render.** Produce the image with `render` (or open the page or window you built). Note the file name stem or path it reports.',
+  '1. **Render.** Produce the image with `render` (or open the page or window you built). Note the output file name or path.',
   '2. **Look.** Call `look` with that result: `render:<name>`, the workspace path, `path.pdf#page=N`, a URL, or a window. Read the whole image first.',
   '3. **List defects against the request.** Write the request\'s requirements as a short list. For each, state whether the image meets it. A defect is a requirement the image does not meet: overlapping or clipped text, an unreadable label, a missing element, wrong data, a crowded or empty layout. Do not list taste preferences.',
   '4. **Zoom where unsure.** Call `look` again with `crop` on the suspect region (pixels of the full-size image, which every result states) so a small label or an overlap is read at full resolution.',

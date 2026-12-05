@@ -66,6 +66,14 @@ describe('look tool', () => {
     expect(JSON.stringify(result.content)).toContain('showing 50x50 px (cropped from the 400x200 px full-size image)')
   })
 
+  it.each(['image/jpeg', 'image/webp'] as const)('logs the attachment store reference for a look normalized to %s', async (mediaType) => {
+    const image = { ...RESULT.image, mediaType, originalDimensions: { width: 800, height: 400 } }
+    const { ctx } = await boot({ ...RESULT, image })
+    const result = await call(ctx, { target: RESULT.target })
+    expect(result.isError).toBe(false)
+    expect(result.content.find(block => block.type === 'image')).toEqual({ type: 'image', attachment: image })
+  })
+
   it('declares replayable metadata and a generic read card that drops a URL query', async () => {
     const { ctx } = await boot(RESULT)
     const tool = ctx.tools.get('look')

@@ -205,8 +205,7 @@ function checkTemplate(where: string, template: RenderCommandTemplate): void {
   }
 }
 
-function checkCommands(kind: RenderKind, commands: RendererSpec['commands']): void {
-  // An override can only replace a built-in format list, so every kind keeps at least one format.
+function checkCommands(kind: RenderKind, commands: CommandsConfig): void {
   for (const format of FORMATS.filter(candidate => commands[candidate] !== undefined)) {
     const steps = commands[format] as readonly RenderCommandTemplate[]
     const where = `renderers.${kind}.commands.${format}`
@@ -240,7 +239,7 @@ function resolveRenderer(kind: RenderKind, override: RendererConfig | undefined)
     ...override.commands?.png === undefined ? {} : { png: override.commands.png },
     ...override.commands?.svg === undefined ? {} : { svg: override.commands.svg },
   }
-  checkCommands(kind, commands)
+  if (override.commands !== undefined) checkCommands(kind, override.commands)
   const env = override.env ?? base.env
   checkEnv(`renderers.${kind}.env`, env)
   return {

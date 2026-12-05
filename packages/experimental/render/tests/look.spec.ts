@@ -16,6 +16,7 @@ import type { Config, LookRequest, LookResult } from '../src/index.ts'
 import { halves, noise, sample, solid } from './look-support.ts'
 import { createEnvironment, PNG_1X1, WORKSPACE } from './support.ts'
 import type { RendererScript } from './support.ts'
+import * as shaping from '../src/look-image.ts'
 
 const DIR = `${WORKSPACE}/.cantilune/render`
 const open = (): AbortSignal => new AbortController().signal
@@ -202,10 +203,11 @@ describe('confinement', () => {
     const { fs, failure } = boot()
     fs.put('/etc/secret.png', await solid(8, 8))
     fs.put('/work-other/a.png', await solid(8, 8))
-    for (const target of ['../etc/secret.png', '/etc/secret.png', 'a/../../etc/secret.png', '/work-other/a.png']) {
+    for (const target of ['../etc/secret.png', '/etc/secret.png', 'a/../../etc/secret.png', '/work-other/a.png', 'C:\\Users\\host\\private.png']) {
       const error = await failure({ target })
       expect(error.code, target).toBe('LOOK_TARGET_OUTSIDE_WORKSPACE')
-      expect(error.message).toBe(`"${target}" is outside the Session workspace; look reads only workspace files`)
+      expect(error.message).toContain('outside the Session workspace')
+      expect(error.message).not.toContain(target)
     }
   })
 
@@ -278,6 +280,13 @@ describe('PDF pages', () => {
     const { failure } = boot(rasterize)
     expect((await failure({ target: 'absent.pdf' })).code).toBe('RENDER_INPUT_INVALID')
   })
+
+  it('refuses an oversized PDF before running a rasterizer even if the output would fit', async () => {
+    const { failure, fs, processes } = boot(rasterize, { look: { maxSourceBytes: 128 } })
+    fs.put(`${WORKSPACE}/large.pdf`, '%PDF-1.7'.padEnd(129, ' '))
+    expect((await failure({ target: 'large.pdf#page=2' })).code).toBe('LOOK_IMAGE_TOO_LARGE')
+    expect(processes.spawns).toHaveLength(0)
+  })
 })
 
 describe('render results', () => {
@@ -293,6 +302,25 @@ describe('render results', () => {
     const { fs, look } = boot()
     fs.put(`${DIR}/paper-p2.png`, await solid(12, 12))
     expect(await look({ target: 'render:paper#page=2' })).toMatchObject({ kind: 'render', fullWidth: 12 })
+  })
+
+  it('inspects a sanitized SVG render by stem and distinguishes formats sharing that stem', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><script>doNotRun()</script><rect width="20" height="10"/></svg>'
+    const { fs, look, service } = boot(async (spec, files) => {
+      const out = spec.argv[spec.argv.indexOf('-o') + 1] ?? ''
+      if (spec.argv[0] === 'dot') files.put(out, svg)
+      else {
+        expect(files.text(spec.argv.at(-1) ?? '')).not.toContain('doNotRun')
+        files.put(out, await solid(20, 10))
+      }
+      return {}
+    })
+    await service.render({ kind: 'graphviz', source: 'digraph {}', options: { format: 'svg', name: 'chart' } }, { signal: open() })
+    expect(await look({ target: 'render:chart' })).toMatchObject({ kind: 'render', fullWidth: 20 })
+    fs.put(`${DIR}/chart.png`, PNG_1X1)
+    expect(await look({ target: 'render:chart' })).toMatchObject({ fullWidth: 1 })
+    expect(await look({ target: 'render:chart.svg' })).toMatchObject({ fullWidth: 20 })
+    expect(await look({ target: 'render:chart.png' })).toMatchObject({ fullWidth: 1 })
   })
 
   it('names the missing result and the page that was asked for', async () => {
@@ -320,6 +348,42 @@ describe('execution world and lifecycle', () => {
     const pending = failure({ target: 'figure.svg' })
     await vi.advanceTimersByTimeAsync(1001)
     expect((await pending).code).toBe('RENDER_TIMEOUT')
+  })
+
+  it('skips the attachment write when the look deadline expires during shaping', async () => {
+    vi.useFakeTimers()
+    const { ctx, fs, failure } = boot(() => ({}), { look: { timeoutMs: 10 } })
+    fs.put(`${WORKSPACE}/a.png`, PNG_1X1)
+    const started = Promise.withResolvers<undefined>()
+    const finish = Promise.withResolvers<Awaited<ReturnType<typeof shaping.shapeImage>>>()
+    const shape = vi.spyOn(shaping, 'shapeImage').mockImplementation(() => { started.resolve(undefined); return finish.promise })
+    const save = vi.spyOn(ctx.attachments, 'saveImage')
+    const result = failure({ target: 'a.png' })
+    try {
+      await started.promise
+      await vi.advanceTimersByTimeAsync(10)
+      finish.resolve({ data: PNG_1X1, width: 1, height: 1, fullWidth: 1, fullHeight: 1 })
+      expect((await result).code).toBe('RENDER_TIMEOUT')
+      expect(save).not.toHaveBeenCalled()
+    } finally {
+      shape.mockRestore()
+    }
+  })
+
+  it('rejects a cancelled look even if an already-started attachment write completes', async () => {
+    const { ctx, fs, look } = boot()
+    fs.put(`${WORKSPACE}/a.png`, PNG_1X1)
+    const ref = await ctx.attachments.saveImage({ data: PNG_1X1, mediaType: 'image/png' })
+    const started = Promise.withResolvers<undefined>()
+    const finish = Promise.withResolvers<typeof ref>()
+    vi.spyOn(ctx.attachments, 'saveImage').mockImplementationOnce(() => { started.resolve(undefined); return finish.promise })
+    const control = new AbortController()
+    const result = look({ target: 'a.png' }, control.signal)
+    await started.promise
+    const reason = new Error('caller cancelled')
+    control.abort(reason)
+    finish.resolve(ref)
+    await expect(result).rejects.toBe(reason)
   })
 
   it('stops when the caller aborts', async () => {

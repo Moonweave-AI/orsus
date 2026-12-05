@@ -151,14 +151,14 @@ function settle(ms: number, signal: AbortSignal): Promise<void> {
 /**
  * Capture a PNG screenshot of a page.
  * @param spec - endpoint, URL, viewport, and cancellation.
- * @returns PNG bytes of the viewport after the load event and the settle time.
- * @throws RenderError `LOOK_CAPTURE_FAILED` when the browser refuses, cannot reach the URL, or closes the connection;
- *   the abort reason on cancellation.
+ * @returns PNG bytes of the viewport after the browser confirms the screenshot tab has closed.
+ * @throws RenderError `LOOK_CAPTURE_FAILED` when capture fails or tab closure is unconfirmed.
  */
 export async function captureUrl(spec: CaptureSpec): Promise<Uint8Array> {
   const { signal } = spec
   let connection: Connection | undefined
   let targetId: string | undefined
+  let captureError: unknown
   try {
     const version = await until(signal, fetch(`${spec.endpoint}/json/version`, { signal })).then(response => response.json()) as { webSocketDebuggerUrl?: unknown }
     const opened = await Connection.open(text(version.webSocketDebuggerUrl, 'debugging address'), signal)
@@ -179,15 +179,21 @@ export async function captureUrl(spec: CaptureSpec): Promise<Uint8Array> {
     const shot = await send('Page.captureScreenshot', { format: 'png' })
     return Buffer.from(text(shot.data, 'screenshot'), 'base64')
   } catch (error: unknown) {
-    if (signal.aborted) throw signal.reason
-    // Every promise awaited above rejects with an Error.
-    throw new RenderError(`the browser could not capture the page: ${(error as Error).message}`, 'LOOK_CAPTURE_FAILED', { cause: error })
+    captureError = signal.aborted ? signal.reason
+      : new RenderError(`the browser could not capture the page: ${(error as Error).message}`, 'LOOK_CAPTURE_FAILED', { cause: error })
+    throw captureError
   } finally {
-    if (connection?.open === true && targetId !== undefined) {
-      // The page belongs to the Agent's context and ends with it; a failed close leaves an idle blank tab and changes nothing
-      // the caller sees.
-      await until(AbortSignal.timeout(spec.closeMs), connection.send('Target.closeTarget', { targetId })).catch((_closeFailure: unknown) => undefined)
+    try {
+      if (connection !== undefined && targetId !== undefined) {
+        if (!connection.open) throw new Error('the connection closed before it could close the tab')
+        const closed = await until(AbortSignal.timeout(spec.closeMs), connection.send('Target.closeTarget', { targetId }))
+        if (closed.success !== true) throw new Error('the browser did not confirm the tab was closed')
+      }
+    } catch (error: unknown) {
+      const cause = captureError === undefined ? error : new AggregateError([captureError, error])
+      throw new RenderError('could not confirm the screenshot tab was closed; check open tabs in the environment browser', 'LOOK_CAPTURE_FAILED', { cause })
+    } finally {
+      connection?.close()
     }
-    connection?.close()
   }
 }

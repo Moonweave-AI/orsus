@@ -8233,7 +8233,7 @@ Source: [`packages/compaction/tool-recall/src/index.ts`](../packages/compaction/
 
 ### `look`
 
-Look at an image of something you made or need to see, and receive it as an image you can inspect. target is one of: a workspace file path (png, jpg, webp, gif, svg, html, or pdf; a pdf shows page 1), a PDF page as path.pdf#page=N, an http or https URL (opened in your environment browser), render:<name> for a result of the render tool (the file name stem it reported, optionally #page=N), or window:<appHandle>#<windowId> for a desktop window listed by the cua tool. size caps the longest edge in pixels; crop keeps a region (x, y, width, height in pixels of the full-size image) so you can inspect a small detail at full resolution. Every result states the full-size dimensions. Paths outside the workspace are refused.
+Look at an image of something you made or need to see, and receive it as an image you can inspect. target is one of: a workspace file path (png, jpg, webp, gif, svg, html, or pdf; a pdf shows page 1), a PDF page as path.pdf#page=N, an http or https URL (opened in your environment browser), render:<name> for a result of the render tool (the file name it reported, optionally #page=N), or window:<appHandle>#<windowId> for a desktop window listed by the cua tool. size caps the longest edge in pixels; crop keeps a region (x, y, width, height in pixels of the full-size image) so you can inspect a small detail at full resolution. Every result states the full-size dimensions. Paths outside the workspace are refused.
 
 ```json
 {
