@@ -16,7 +16,8 @@ const EGRESS_SOURCE = 'environment-egress'
 /** Facts of a lifecycle event beyond its environment and owner. */
 function lifecycleFacts(event: EnvironmentLifecycleEvent): Record<string, AuditDetailValue> {
   switch (event.kind) {
-    case 'suspended': return { reason: event.reason }
+    case 'suspended': return { reason: event.reason, ...event.heldBy === undefined ? {} : { heldBy: event.heldBy } }
+    case 'hold-released': return { releasedBy: event.releasedBy }
     case 'resumed': return { from: event.from }
     case 'destroyed': return { reason: event.reason, keepVolumes: event.keepVolumes }
     case 'snapshot-created':
@@ -64,6 +65,8 @@ export function egressRecord(event: EgressAuditEvent, includeAllows: boolean): N
       component: event.component,
       action: event.action,
       target: event.target,
+      ...event.agentId === undefined ? {} : { agentId: event.agentId },
+      ...event.method === undefined ? {} : { method: event.method },
       decision: event.decision,
       posture: event.posture,
       tainted: event.tainted,
@@ -97,7 +100,7 @@ export function registerAuditProducers(ctx: Context, options: AuditProducerOptio
       return
     }
     missingReported = false
-    stream.append(record).catch((error: unknown) => {
+    stream.append(record, { redact: true }).catch((error: unknown) => {
       ctx.logger.warn(`watchdog: audit record of ${record.kind} for '${record.subject}' was not stored: ${String(error)}`)
     })
   }

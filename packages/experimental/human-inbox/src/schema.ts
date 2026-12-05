@@ -4,6 +4,7 @@
  */
 
 import { z } from 'zod'
+import { brandString } from '@moonweaveai/dsh-brand'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
 import { SessionId } from '@moonweaveai/dsh-session/types'
 import { ToolCallId } from '@moonweaveai/dsh-llm/brand'
@@ -15,7 +16,7 @@ import {
 } from './types.ts'
 import { AUDIT_STREAM_KINDS } from './audit-stream-types.ts'
 import type { AuditStreamRecord } from './audit-stream-types.ts'
-import type { InboxAuditEntry, HumanInboxItem } from './types.ts'
+import type { InboxActivationId, InboxAuditEntry, HumanInboxItem } from './types.ts'
 
 const epochMs = z.number().int().nonnegative()
 const itemId = z.string().min(1).transform(value => InboxItemId(value))
@@ -106,7 +107,7 @@ export const inboxItemSchema: z.ZodType<HumanInboxItem> = z.object({
   actions: z.array(inboxActionSchema).optional(),
   mirrored: z.boolean().optional(),
   continuation: z.object({
-    activationId: z.string().min(1),
+    activationId: z.string().min(1).transform(value => brandString<InboxActivationId>(value)),
     argumentsHash: z.string().regex(/^[0-9a-f]{64}$/u),
     validUntil: epochMs.optional(),
     consumedAt: epochMs.optional(),

@@ -12,6 +12,8 @@ const snapshotId = EnvironmentSnapshotId('snap-1')
 describe('lifecycleRecord', () => {
   it.each<[EnvironmentLifecycleEvent, Record<string, string | number | boolean>]>([
     [{ ...base, kind: 'suspended', reason: 'idle' }, { reason: 'idle' }],
+    [{ ...base, kind: 'suspended', reason: 'requested', heldBy: 'watchdog' }, { reason: 'requested', heldBy: 'watchdog' }],
+    [{ ...base, kind: 'hold-released', releasedBy: 'alice' }, { releasedBy: 'alice' }],
     [{ ...base, kind: 'resumed', from: 'stopped' }, { from: 'stopped' }],
     [{ ...base, kind: 'destroyed', reason: 'requested', keepVolumes: true }, { reason: 'requested', keepVolumes: true }],
     [{ ...base, kind: 'snapshot-created', snapshotId, label: 'before' }, { snapshotId }],
@@ -45,6 +47,12 @@ describe('egressRecord', () => {
     expect(egressRecord(event(), true)).toMatchObject({ summary: 'egress allow http-forward' })
   })
 
+  it('names the agent and method of a request', () => {
+    expect(egressRecord(event({ agentId: 'agent-7', method: 'CONNECT' }), true)?.detail).toMatchObject({ agentId: 'agent-7', method: 'CONNECT' })
+    expect(egressRecord(event(), true)?.detail).not.toHaveProperty('agentId')
+    expect(egressRecord(event(), true)?.detail).not.toHaveProperty('method')
+  })
+
   it('records a denial with its code and target', () => {
     expect(egressRecord(event({ decision: 'deny', errorCode: 'EGRESS_DENIED', reason: 'host not allowed' }), false)).toEqual({
       kind: 'egress-decision',
@@ -71,8 +79,13 @@ describe('registerAuditProducers', () => {
 
   it('appends lifecycle events and recorded egress events to the stream', () => {
     const appended: NewAuditStreamRecord[] = []
+    const appendOptions: unknown[] = []
     const { ctx } = setup(() => ({
-      append: (record) => { appended.push(record); return Promise.resolve({ ...record, seq: 1, at: 0, detail: record.detail ?? {} }) },
+      append: (record, options) => {
+        appended.push(record)
+        appendOptions.push(options)
+        return Promise.resolve({ ...record, seq: 1, at: 0, detail: record.detail ?? {} })
+      },
       read: () => [],
     }))
     ctx.emit('environment/lifecycle', lifecycle)
@@ -85,6 +98,7 @@ describe('registerAuditProducers', () => {
       posture: 'strict', tainted: true, reason: 'no', errorCode: 'EGRESS_DENIED',
     })
     expect(appended.map(record => record.summary)).toEqual(['environment suspended', 'egress deny dns-resolve'])
+    expect(appendOptions).toEqual([{ redact: true }, { redact: true }])
   })
 
   it('logs one warning while the stream is missing and a warning for a failed append', async () => {

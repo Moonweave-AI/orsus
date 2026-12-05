@@ -25,7 +25,7 @@ An environment record holds one of six closed states:
 | `provisioning` | Record created; awaiting `provider.create(spec)`. | `stopped` (create succeeded), `failed` (create failed, or a restart interrupted provisioning), `destroyed` (`destroy()` called mid-provision). |
 | `stopped` | Provisioned and allocated; no runtime process active. | `running` (first lease starts it), `failed` (start failed), `destroyed`. |
 | `running` | Started and occupying one slot plus `memoryMiB` in host limits. | `suspended` (`suspend()` or idle timer after last lease release), `destroyed`. |
-| `suspended` | Paused or stopped while preserving volumes; holds no host capacity. | `running` (next lease resumes via `provider.start()`), `failed` (resume failed), `destroyed`. |
+| `suspended` | Paused or stopped while preserving volumes; holds no host capacity. A hold (`suspend(id, { hold })`) refuses every lease with `ENVIRONMENT_INVALID_STATE` until a human calls `releaseHold`. | `running` (next lease resumes via `provider.start()`, unless held), `failed` (resume failed), `destroyed`. |
 | `failed` | Provisioning or startup failed; `failureReason` records the diagnostic. | `destroyed`. |
 | `destroyed` | Terminal state; provider instance removed (`keepVolumes` controls volume retention). | None (repeated `destroy()` is idempotent). |
 
@@ -33,7 +33,7 @@ An environment record holds one of six closed states:
 
 `resolve(request, signal?)` is the explicit defaulting step from `EnvironmentRequest` to a frozen `EnvironmentSpec`. Candidate providers are probed in preference order through `provider.probe(signal)`:
 
-- Isolated requests (residents, default `profile: 'isolated'`) probe `config.providers` (default `['apple-container', 'docker']`). If none answers, `resolve()` fails with `ENVIRONMENT_PROVIDER_UNAVAILABLE` listing every candidate's `ProviderProbeOutcome`. It never falls back to `host`.
+- Isolated requests (residents, default `profile: 'isolated'`) probe `config.providers` (default `['apple-container', 'docker']`). If none answers, `resolve()` fails with `ENVIRONMENT_PROVIDER_UNAVAILABLE` listing every candidate's `ProviderProbeOutcome`. It never falls back to `host`. A provider that declares `supportedEgressPostures` without the requested posture (the explicit `network.posture`, else the configured default) is skipped without a probe and the next candidate is tried; when a skip left no provider, the error carries `unsupportedPosture` and its message names the posture and the providers tried.
 - Work Session requests (`profile: 'session'`) probe `config.sessionProviders` (default `['host']`).
 - Non-host image references must be `name@sha256:<64 hex>` or `name@sha512:<128 hex>` with a lowercase digest; unpinned tags fail with `IMAGE_NOT_PINNED`. Volume names match `[A-Za-z0-9][A-Za-z0-9_.-]*`, and mount paths are unique, absolute, and normalized and avoid `/`, `/opt/cantilune`, and `/run/cantilune-helper`.
 - The built-in `host` provider reports `isolation: 'same-world'`, uses `HOST_IMAGE_REF`, sets default egress posture to `'disabled'`, and returns a `kind: 'host'` connection wrapping the live `ctx.fs`, `ctx.subprocess`, and `ctx.sandbox` providers.
@@ -86,7 +86,7 @@ GPU work and remote clusters reach an agent through the same environment lease a
 4. **On-demand GUI.** `ensureGui()` starts the services an image declares (`env-gui`: display, VNC, Chromium) in order through the process launcher the environment plugin registers for `remote-helper` connections (a later registration overrides it) and waits `settleMs` for each. They stop in reverse order after `guiIdleStopMinutes` or when any one exits. A holder lease keeps the environment running meanwhile.
 5. **Quota admission.** A lease holder with `admission: 'refuse'` fails at once with `ENVIRONMENT_CAPACITY` and a typed `capacity` detail naming the limit and current use; `capacityStatus()` reads the same numbers. Four `env-gui` environments at 1536 MiB and six `env-core` environments at 768 MiB fit the default `maxTotalMemoryMiB` and the default `maxRunningEnvironments` of `10`.
 6. **Metering.** With `metering.enabled`, `ctx.budget.recordEnvironmentUsage()` receives CPU-second and GPU-second deltas and current disk for each running environment, on a timer and at suspend or destroy. A missing `ctx.budget` fails at load.
-7. **Lifecycle events.** `environment/lifecycle` is emitted for suspend, resume, destroy, snapshot, restore, refused restore, and GUI start and stop. It is not a Session event; a binding plugin projects it.
+7. **Lifecycle events.** `environment/lifecycle` is emitted for suspend, hold release, resume, destroy, snapshot, restore, refused restore, and GUI start and stop. It is not a Session event; a binding plugin projects it.
 8. **Ephemeral environments.** A record created by `EPHEMERAL_ACTOR` is ephemeral. `openEphemeral()` provisions and leases one owned by a Session or run, and its `end()` releases the lease and destroys the environment with its volumes. The `ephemeral` binding mode does the same when the owning Agent is released, rebound, or disposed; a subagent that inherited the binding never destroys it. When a provider registers, the service destroys, with their volumes, the ephemeral records of that provider that a previous process left undestroyed, and a failed destroy is logged and retried at the next start.
 
 ## Workbench Files and Terminal tabs
@@ -428,6 +428,16 @@ restore( id: EnvironmentId, snapshot: EnvironmentSnapshotId, actor: EnvironmentA
  * @returns the updated environment record.
  */
 suspend(id: EnvironmentId, options?: EnvironmentSuspendOptions): Promise<EnvironmentRecord>
+
+/**
+ * Remove the suspension hold of an environment; its next lease resumes it as after an idle suspend.
+ * Idempotent when no hold exists.
+ * @param id - target environment id.
+ * @param actor - who releases the hold; only a human may.
+ * @returns the updated environment record.
+ * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when `actor` is not a human.
+ */
+releaseHold(id: EnvironmentId, actor: EnvironmentActor): Promise<EnvironmentRecord>
 
 /**
  * Permanently destroy an environment, expiring any active leases and removing the provider instance.

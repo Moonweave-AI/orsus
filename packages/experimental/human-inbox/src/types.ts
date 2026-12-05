@@ -12,6 +12,12 @@ import type { ToolCallId } from '@moonweaveai/dsh-llm/brand'
 import type { AskUserQuestionAnswer } from '@moonweaveai/dsh-user-questions/types'
 import type { AuditStreamService } from './audit-stream-types.ts'
 
+/**
+ * Identity of a suspended activation. The brand name is the one autonomy uses for its `AutonomyActivationId`, so
+ * that type is assignable here without the inbox importing autonomy (which depends on the inbox).
+ */
+export type InboxActivationId = Branded<'AutonomyActivationId'>
+
 export type { MemberRef, PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
 export type { FactId } from '@moonweaveai/dsh-experimental-memory/types'
 export * from './audit-stream-types.ts'
@@ -207,7 +213,7 @@ export interface ToolApprovalDetail {
  */
 export interface InboxContinuation {
   /** Identity of the suspended activation: the Session and its turn that asked. */
-  readonly activationId: string
+  readonly activationId: InboxActivationId
   /** SHA-256 (hex) of the exact arguments JSON text of the pending call, computed by `argumentsHashOf` in the package entry point. */
   readonly argumentsHash: string
   /** Epoch milliseconds after which an approval no longer lets the call run; set when a human approves. */
@@ -240,7 +246,7 @@ export interface ToolSuspension {
   /** The approval item without its tool call and continuation; the inbox adds both. */
   readonly item: NewInboxItem
   /** Identity of the suspended activation. */
-  readonly activationId: string
+  readonly activationId: InboxActivationId
   /** The call, with its complete arguments JSON text. */
   readonly call: Pick<ToolApprovalDetail, 'sessionId' | 'toolName' | 'arguments'> & {
     readonly callId?: ToolApprovalDetail['callId'] | undefined

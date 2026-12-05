@@ -53,9 +53,9 @@ describe('EnvironmentActivity', () => {
   const MIN = 60_000
   const T0 = 1_700_000_000_000
 
-  it('counts restarts and egress inside the window and leaves older events out', () => {
+  it('counts exits and egress inside the window and leaves older events out', () => {
     const activity = new EnvironmentActivity()
-    activity.recordRestart('e', T0)
+    activity.recordExit('e', T0)
     activity.recordEgress('e', T0 + 5 * MIN, true)
     activity.recordEgress('e', T0 + 5 * MIN, false)
     expect(activity.counts('e', T0 + 6 * MIN, 10)).toEqual({ restarts: 1, egressRequests: 2, egressDenied: 1 })
@@ -65,8 +65,8 @@ describe('EnvironmentActivity', () => {
 
   it('drops buckets older than the longest window and forgets a destroyed environment', () => {
     const activity = new EnvironmentActivity()
-    activity.recordRestart('e', T0)
-    activity.recordRestart('e', T0 + (MAX_ACTIVITY_WINDOW_MINUTES + 2) * MIN)
+    activity.recordExit('e', T0)
+    activity.recordExit('e', T0 + (MAX_ACTIVITY_WINDOW_MINUTES + 2) * MIN)
     expect(activity.counts('e', T0 + (MAX_ACTIVITY_WINDOW_MINUTES + 2) * MIN, MAX_ACTIVITY_WINDOW_MINUTES).restarts).toBe(1)
     activity.forget('e')
     expect(activity.counts('e', T0 + (MAX_ACTIVITY_WINDOW_MINUTES + 2) * MIN, MAX_ACTIVITY_WINDOW_MINUTES).restarts).toBe(0)

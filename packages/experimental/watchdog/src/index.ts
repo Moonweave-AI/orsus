@@ -94,7 +94,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   externalSendTools: z.array(z.string()).default([]),
   tokenEnv: WatchdogTokenEnv,
   tokenExpiresAtEnv: z.string().default('DSH_WATCHDOG_TOKEN_EXPIRES_AT'),
-  auditEgressAllows: z.boolean().default(false),
+  auditEgressAllows: z.boolean().default(true),
   operators: z.union([z.const(undefined), z.array(z.string().min(1))]),
   alertRetrySeconds: z.union([z.const(undefined), z.number().step(1).min(1)]),
 })

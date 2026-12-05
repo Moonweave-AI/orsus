@@ -2743,6 +2743,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the updated environment record.',
       },
       {
+        signature: 'releaseHold(id: EnvironmentId, actor: EnvironmentActor): Promise<EnvironmentRecord>',
+        description: 'Remove the suspension hold of an environment; its next lease resumes it as after an idle suspend. Idempotent when no hold exists.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'actor', description: 'who releases the hold; only a human may.' }],
+        returns: 'the updated environment record.',
+        throws: ['EnvironmentError `ENVIRONMENT_INPUT_INVALID` when `actor` is not a human.'],
+      },
+      {
         signature: 'destroy( id: EnvironmentId, actor: EnvironmentActor, options: EnvironmentDestroyOptions, signal?: AbortSignal, ): Promise<EnvironmentRecord>',
         description: 'Permanently destroy an environment, expiring any active leases and removing the provider instance. Idempotent for environments already `\'destroyed\'`.',
         parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'actor', description: 'initiating actor.' }, { name: 'options', description: 'volume retention choice.' }, { name: 'signal', description: 'cancels provider stop or removal.' }],
@@ -13686,6 +13693,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AttachmentId = Branded<\'AttachmentId\'>;',
   },
   {
+    name: 'AuditAppendOptions',
+    declaration: 'export interface AuditAppendOptions {\n    readonly redact?: boolean | undefined;\n}',
+  },
+  {
     name: 'AuditDetailValue',
     declaration: 'export type AuditDetailValue = string | number | boolean | null;',
   },
@@ -13711,7 +13722,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AuditStreamService',
-    declaration: 'export interface AuditStreamService {\n    append(record: NewAuditStreamRecord): Promise<AuditStreamRecord>;\n    read(query?: AuditStreamQuery): readonly AuditStreamRecord[];\n}',
+    declaration: 'export interface AuditStreamService {\n    append(record: NewAuditStreamRecord, options?: AuditAppendOptions): Promise<AuditStreamRecord>;\n    read(query?: AuditStreamQuery): readonly AuditStreamRecord[];\n}',
   },
   {
     name: 'AuthKind',
@@ -15762,6 +15773,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type EnvironmentGuiStopReason = \'idle\' | \'requested\' | \'environment-stopped\' | \'service-exited\' | \'shutdown\';',
   },
   {
+    name: 'EnvironmentHold',
+    declaration: 'export interface EnvironmentHold {\n    readonly by: string;\n    readonly reason: string;\n}',
+  },
+  {
+    name: 'EnvironmentHoldRecord',
+    declaration: 'export interface EnvironmentHoldRecord extends EnvironmentHold {\n    readonly at: number;\n}',
+  },
+  {
     name: 'EnvironmentId',
     declaration: 'export type EnvironmentId = Branded<\'EnvironmentId\'>;',
   },
@@ -15803,7 +15822,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentLifecycleEvent',
-    declaration: 'export type EnvironmentLifecycleEvent = (EnvironmentLifecycleBase & {\n    readonly kind: \'suspended\';\n    readonly reason: \'idle\' | \'requested\';\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'resumed\';\n    readonly from: \'suspended\' | \'stopped\';\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'destroyed\';\n    readonly reason: \'expired\' | \'requested\';\n    readonly keepVolumes: boolean;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'snapshot-created\';\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly label: string;\n    readonly beforeAction?: SnapshotActionClass | undefined;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'restored\';\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly label: string;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'restore-refused\';\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly outcome: EnvironmentApprovalOutcome;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'gui-started\';\n    readonly services: readonly string[];\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'gui-stopped\';\n    readonly reason: EnvironmentGuiStopReason;\n});',
+    declaration: 'export type EnvironmentLifecycleEvent = (EnvironmentLifecycleBase & {\n    readonly kind: \'suspended\';\n    readonly reason: \'idle\' | \'requested\';\n    readonly heldBy?: string | undefined;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'hold-released\';\n    readonly releasedBy: string;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'resumed\';\n    readonly from: \'suspended\' | \'stopped\';\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'destroyed\';\n    readonly reason: \'expired\' | \'requested\';\n    readonly keepVolumes: boolean;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'snapshot-created\';\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly label: string;\n    readonly beforeAction?: SnapshotActionClass | undefined;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'restored\';\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly label: string;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'restore-refused\';\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly outcome: EnvironmentApprovalOutcome;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'gui-started\';\n    readonly services: readonly string[];\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'gui-stopped\';\n    readonly reason: EnvironmentGuiStopReason;\n});',
   },
   {
     name: 'EnvironmentMaintenanceOutcome',
@@ -15843,7 +15862,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentProvider',
-    declaration: 'export interface EnvironmentProvider {\n    readonly kind: EnvironmentProviderKind;\n    readonly isolation: EnvironmentIsolation;\n    probe(signal?: AbortSignal): Promise<ProbeResult>;\n    create(spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal): Promise<ProviderCreateResult>;\n    start(id: string, signal?: AbortSignal): Promise<void>;\n    stop(id: string, signal?: AbortSignal): Promise<void>;\n    pause?(id: string, signal?: AbortSignal): Promise<void>;\n    remove(id: string, keepVolumes: boolean, signal?: AbortSignal): Promise<void>;\n    connect(id: string, signal?: AbortSignal): Promise<RemoteHelperConnection>;\n    snapshot?(id: string, label: string, signal?: AbortSignal): Promise<string>;\n    restore?(id: string, snapshotRef: string, signal?: AbortSignal): Promise<void>;\n    reconfigure?(id: string, spec: EnvironmentSpec): Promise<void>;\n    stats(id: string, signal?: AbortSignal): Promise<EnvironmentStats>;\n}',
+    declaration: 'export interface EnvironmentProvider {\n    readonly kind: EnvironmentProviderKind;\n    readonly isolation: EnvironmentIsolation;\n    readonly supportedEgressPostures?: readonly EgressPosture[] | undefined;\n    probe(signal?: AbortSignal): Promise<ProbeResult>;\n    create(spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal): Promise<ProviderCreateResult>;\n    start(id: string, signal?: AbortSignal): Promise<void>;\n    stop(id: string, signal?: AbortSignal): Promise<void>;\n    pause?(id: string, signal?: AbortSignal): Promise<void>;\n    remove(id: string, keepVolumes: boolean, signal?: AbortSignal): Promise<void>;\n    connect(id: string, signal?: AbortSignal): Promise<RemoteHelperConnection>;\n    snapshot?(id: string, label: string, signal?: AbortSignal): Promise<string>;\n    restore?(id: string, snapshotRef: string, signal?: AbortSignal): Promise<void>;\n    reconfigure?(id: string, spec: EnvironmentSpec): Promise<void>;\n    stats(id: string, signal?: AbortSignal): Promise<EnvironmentStats>;\n}',
   },
   {
     name: 'EnvironmentProviderKind',
@@ -15851,7 +15870,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentRecord',
-    declaration: 'export interface EnvironmentRecord {\n    readonly id: EnvironmentId;\n    readonly owner: EnvironmentOwner;\n    readonly provider: EnvironmentProviderKind;\n    readonly providerInstanceId?: string | undefined;\n    readonly isolation: EnvironmentIsolation;\n    readonly image: ImageRef;\n    readonly volumes: readonly EnvironmentVolumeSpec[];\n    readonly network: EgressPolicyRef;\n    readonly resources: EnvironmentResources;\n    readonly state: EnvironmentState;\n    readonly revision: number;\n    readonly createdAt: number;\n    readonly lastLeaseAt?: number | undefined;\n    readonly suspendedAt?: number | undefined;\n    readonly idleSuspendMinutes: number;\n    readonly destroyAfterDays: number;\n    readonly guiIdleStopMinutes: number;\n    readonly createdBy: EnvironmentActor;\n    readonly failureReason?: string | undefined;\n    readonly destroyedAt?: number | undefined;\n    readonly destroyedBy?: EnvironmentActor | undefined;\n}',
+    declaration: 'export interface EnvironmentRecord {\n    readonly id: EnvironmentId;\n    readonly owner: EnvironmentOwner;\n    readonly provider: EnvironmentProviderKind;\n    readonly providerInstanceId?: string | undefined;\n    readonly isolation: EnvironmentIsolation;\n    readonly image: ImageRef;\n    readonly volumes: readonly EnvironmentVolumeSpec[];\n    readonly network: EgressPolicyRef;\n    readonly resources: EnvironmentResources;\n    readonly state: EnvironmentState;\n    readonly revision: number;\n    readonly createdAt: number;\n    readonly lastLeaseAt?: number | undefined;\n    readonly suspendedAt?: number | undefined;\n    readonly hold?: EnvironmentHoldRecord | undefined;\n    readonly idleSuspendMinutes: number;\n    readonly destroyAfterDays: number;\n    readonly guiIdleStopMinutes: number;\n    readonly createdBy: EnvironmentActor;\n    readonly failureReason?: string | undefined;\n    readonly destroyedAt?: number | undefined;\n    readonly destroyedBy?: EnvironmentActor | undefined;\n}',
   },
   {
     name: 'EnvironmentRecordPatch',
@@ -15899,7 +15918,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentSuspendOptions',
-    declaration: 'export interface EnvironmentSuspendOptions {\n    readonly force?: boolean | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+    declaration: 'export interface EnvironmentSuspendOptions {\n    readonly hold?: EnvironmentHold | undefined;\n    readonly force?: boolean | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
   },
   {
     name: 'EnvironmentVolumeScope',
@@ -16530,6 +16549,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type InboxAction = {\n    readonly kind: \'retry\';\n    readonly target: InboxRetryTarget;\n} | {\n    readonly kind: \'reauth\';\n    readonly provider: string;\n    readonly accountId?: string | undefined;\n};',
   },
   {
+    name: 'InboxActivationId',
+    declaration: 'export type InboxActivationId = Branded<\'AutonomyActivationId\'>;',
+  },
+  {
     name: 'InboxApproverPolicy',
     declaration: 'export type InboxApproverPolicy = (item: HumanInboxItem, principal: PrincipalId) => boolean;',
   },
@@ -16559,7 +16582,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'InboxContinuation',
-    declaration: 'export interface InboxContinuation {\n    readonly activationId: string;\n    readonly argumentsHash: string;\n    readonly validUntil?: number | undefined;\n    readonly consumedAt?: number | undefined;\n}',
+    declaration: 'export interface InboxContinuation {\n    readonly activationId: InboxActivationId;\n    readonly argumentsHash: string;\n    readonly validUntil?: number | undefined;\n    readonly consumedAt?: number | undefined;\n}',
   },
   {
     name: 'InboxDecision',
@@ -21351,7 +21374,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SuspendEnvironmentParams',
-    declaration: 'export interface SuspendEnvironmentParams {\n    readonly environmentId: string;\n    readonly rule: string;\n    readonly reason: string;\n}',
+    declaration: 'export interface SuspendEnvironmentParams {\n    readonly environmentId: EnvironmentId;\n    readonly rule: string;\n    readonly reason: string;\n}',
   },
   {
     name: 'SwarmContextPacket',
@@ -22019,7 +22042,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolSuspension',
-    declaration: 'export interface ToolSuspension {\n    readonly item: NewInboxItem;\n    readonly activationId: string;\n    readonly call: Pick<ToolApprovalDetail, \'sessionId\' | \'toolName\' | \'arguments\'> & {\n        readonly callId?: ToolApprovalDetail[\'callId\'] | undefined;\n        readonly pluginId?: string | undefined;\n        readonly freshApproval?: boolean | undefined;\n    };\n}',
+    declaration: 'export interface ToolSuspension {\n    readonly item: NewInboxItem;\n    readonly activationId: InboxActivationId;\n    readonly call: Pick<ToolApprovalDetail, \'sessionId\' | \'toolName\' | \'arguments\'> & {\n        readonly callId?: ToolApprovalDetail[\'callId\'] | undefined;\n        readonly pluginId?: string | undefined;\n        readonly freshApproval?: boolean | undefined;\n    };\n}',
   },
   {
     name: 'ToolUpdate',
@@ -22463,7 +22486,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WatchdogEnvironmentSample',
-    declaration: 'export interface WatchdogEnvironmentSample {\n    readonly environmentId: string;\n    readonly ownerKind: \'resident\' | \'session\' | \'project\' | \'human\';\n    readonly cpuSeconds: number;\n    readonly diskMiB: number | null;\n    readonly restarts: number;\n    readonly egressRequests: number;\n    readonly egressDenied: number;\n}',
+    declaration: 'export interface WatchdogEnvironmentSample {\n    readonly environmentId: EnvironmentId;\n    readonly ownerKind: \'resident\' | \'session\' | \'project\' | \'human\';\n    readonly cpuSeconds: number;\n    readonly diskMiB: number | null;\n    readonly restarts: number;\n    readonly egressRequests: number;\n    readonly egressDenied: number;\n}',
   },
   {
     name: 'WatchdogEvidence',

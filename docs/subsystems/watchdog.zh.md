@@ -14,9 +14,9 @@ watchdog 子系统让独立的监控进程停止卡住、循环或超支的 resi
 
 ## 环境检查
 
-当 Host 挂载了 `ctx.environments` 时，`queryEnvironments` 为每个运行中的环境返回一个样本：累计 CPU 秒数、已用磁盘、恢复次数，以及窗口内的出站请求数与拒绝数。Host 根据 `environment/lifecycle` 统计恢复次数，根据 `egress/audit` 统计出站请求；样本不含凭据或 Host 路径。监控进程依据已校验的阈值触发四条规则：`environment-cpu-runaway`（平均核数在持续时间内高于上限）、`environment-disk-runaway`、`environment-crash-loop`（窗口内的恢复次数）和 `environment-egress-flood`（窗口内的请求数或拒绝数）。
+当 Host 挂载了 `ctx.environments` 时，`queryEnvironments` 为每个运行中的环境返回一个样本：累计 CPU 秒数、已用磁盘、观察到的实例退出次数，以及窗口内的出站请求数与拒绝数。当样本发现运行中的环境其实例并未运行时，Host 统计一次实例退出，并根据 `egress/audit` 统计出站请求；样本不含凭据或 Host 路径。监控进程依据已校验的阈值触发四条规则：`environment-cpu-runaway`（平均核数在持续时间内高于上限）、`environment-disk-runaway`、`environment-crash-loop`（窗口内的实例退出次数）和 `environment-egress-flood`（窗口内的请求数或拒绝数）。
 
-`suspendEnvironment` 是看门狗对环境唯一能做的变更。只有当审计流存储了谁提出请求及原因之后，Host 才会挂起运行中的环境；该记录无法存储时环境保持运行，操作结束后再存储结果。请求之后，监控进程在冷却时间内不再处理同一环境。缺少 `ctx.environments` 或审计流时，`queryCapabilities` 不声明这些操作，监控进程只发出告警。包配置与审计记录见[包契约](../../packages/experimental/watchdog/README.zh.md#environment-checks)和[人类收件箱契约](../../packages/experimental/human-inbox/README.zh.md#audit-stream)。
+`suspendEnvironment` 是看门狗对环境唯一能做的变更。只有当审计流存储了谁提出请求及原因之后，Host 才会挂起运行中的环境；该记录无法存储时环境保持运行，操作结束后再存储结果。该挂起是一个保持标记：此后每次租约都以 `ENVIRONMENT_INVALID_STATE` 失败，直到人类通过 `ctx.environments.releaseHold` 释放。请求之后，监控进程在冷却时间内不再处理同一环境。缺少 `ctx.environments` 或审计流时，`queryCapabilities` 不声明这些操作，监控进程只发出告警。包配置与审计记录见[包契约](../../packages/experimental/watchdog/README.zh.md#environment-checks)和[人类收件箱契约](../../packages/experimental/human-inbox/README.zh.md#audit-stream)。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

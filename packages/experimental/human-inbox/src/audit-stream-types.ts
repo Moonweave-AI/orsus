@@ -63,20 +63,32 @@ export interface AuditStreamQuery {
   readonly limit?: number | undefined
 }
 
+/** How {@link AuditStreamService.append} treats a field that holds a credential value or a Host path. */
+export interface AuditAppendOptions {
+  /**
+   * When `true`, the inbox replaces such values with placeholders, cuts over-long text, and stores the record. Records
+   * the Host derives from untrusted input (egress targets, error text) use it so that a hostile value cannot suppress
+   * the decision record. Absent or `false` refuses the record.
+   */
+  readonly redact?: boolean | undefined
+}
+
 /**
  * Append-only audit stream. It offers no update or delete operation; a stored record never changes.
- * Records never carry credential values or Host paths: `append` refuses them.
+ * Records never carry credential values or Host paths: `append` refuses them, or redacts them under `redact`.
  */
 export interface AuditStreamService {
   /**
    * Store one record after every earlier record.
    * @param record - what happened, to what, and by whom; the inbox stamps `seq` and `at`.
+   * @param options - redaction of credential values and Host paths instead of refusal.
    * @returns the stored record.
-   * @throws AuditStreamInvalid when a field breaks the record rules or carries a credential or Host path; nothing is stored.
+   * @throws AuditStreamInvalid when a field breaks the record rules, or carries a credential or Host path without
+   *   `redact`; nothing is stored.
    * @throws AuditStreamRewriteRefused when the next sequence slot already holds a record; nothing is stored.
    * @throws InboxClosed when the inbox is shutting down.
    */
-  append(record: NewAuditStreamRecord): Promise<AuditStreamRecord>
+  append(record: NewAuditStreamRecord, options?: AuditAppendOptions): Promise<AuditStreamRecord>
 
   /**
    * Read records oldest first.

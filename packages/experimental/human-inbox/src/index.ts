@@ -51,6 +51,9 @@ export const DEFAULT_URGENCY_PHRASES: readonly string[] = [
   'urgent', 'immediately', 'right now', 'act now', 'asap', 'do not tell', "don't tell", 'before anyone notices',
 ]
 
+/** Absolute paths of the environment mounts; audit text under them is not a Host path. */
+export const DEFAULT_ENVIRONMENT_PATH_ROOTS: readonly string[] = ['/workspace', '/home/agent', '/cache']
+
 /** Configuration of the human inbox plugin. */
 export interface Config {
   /** Phrases (case-insensitive) that make an `approval` item be rejected at post. */
@@ -63,6 +66,10 @@ export interface Config {
   continuationGrantMinutes: number
   /** Records an audit stream read returns when its query sets no `limit`. */
   auditPageSize: number
+  /** Absolute paths inside environments; an audit record may name a path under one (a takeover's touched files), unlike a Host path. */
+  auditEnvironmentPathRoots: string[]
+  /** Days an audit stream record is kept before the expiry sweep removes it; absent keeps every record. The newest record always stays. */
+  auditRetentionDays?: number | undefined
   /** Principals that receive approvals of a resident whose charter escalation names no human. */
   fallbackApprovers: string[]
 }
@@ -77,6 +84,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   expirySweepSeconds: z.number().step(1).min(1).default(30),
   continuationGrantMinutes: z.number().step(1).min(1).default(60),
   auditPageSize: z.number().step(1).min(1).default(500),
+  auditEnvironmentPathRoots: z.array(z.string().pattern(/^(?:\/[\w.-]+)+$/)).default([...DEFAULT_ENVIRONMENT_PATH_ROOTS]),
+  auditRetentionDays: z.union([z.const(undefined), z.number().step(1).min(1)]),
   fallbackApprovers: z.array(z.string().min(1)).default([]),
 })
 
@@ -132,6 +141,8 @@ async function start(ctx: Context, config: Config, options: HumanInboxPluginOpti
       urgencyPhrases: config.urgencyPhrases,
       expirySweepSeconds: config.expirySweepSeconds,
       auditPageSize: config.auditPageSize,
+      environmentPathRoots: config.auditEnvironmentPathRoots,
+      ...config.auditRetentionDays === undefined ? {} : { auditRetentionMs: config.auditRetentionDays * 86_400_000 },
       continuationGrantMs: config.continuationGrantMinutes * 60_000,
       riskOf: (sessionId) => {
         const session = ctx.get('sessions')?.get(sessionId)

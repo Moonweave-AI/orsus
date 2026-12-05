@@ -537,6 +537,11 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     return [...this.providers.keys()]
   }
 
+  /** Egress posture a request asks of a provider kind: its explicit network, else the kind's default. */
+  private requestedPosture(request: EnvironmentRequest, kind: EnvironmentProviderKind): EgressPosture {
+    return request.network?.posture ?? (kind === 'host' ? 'disabled' : this.config.defaultEgressPosture)
+  }
+
   async resolve(request: EnvironmentRequest, signal?: AbortSignal): Promise<EnvironmentSpec> {
     this.assertOpen()
     if (signal?.aborted) throw abortErrorOf(signal)
@@ -559,12 +564,21 @@ export class EnvironmentServiceImpl implements EnvironmentService {
 
     const probeResults: (ProviderProbeOutcome & { readonly reason: string })[] = []
     let selected: { provider: EnvironmentProvider; probe: ProbeResult } | undefined
+    let postureSkipped: EgressPosture | undefined
 
     for (const kind of candidates) {
       if (signal?.aborted) throw abortErrorOf(signal)
       const provider = this.providers.get(kind)
       if (provider === undefined) {
         probeResults.push({ kind, available: false, reason: 'provider not registered' })
+        continue
+      }
+      const posture = this.requestedPosture(request, kind)
+      if (provider.supportedEgressPostures?.includes(posture) === false) {
+        postureSkipped = posture
+        probeResults.push({
+          kind, available: false, isolation: provider.isolation, reason: `egress posture '${posture}' is not supported`,
+        })
         continue
       }
       try {
@@ -596,9 +610,11 @@ export class EnvironmentServiceImpl implements EnvironmentService {
         ? 'no candidate providers configured'
         : probeResults.map(outcome => `${outcome.kind}: ${outcome.reason}`).join('; ')
       throw new EnvironmentError(
-        `No configured environment provider is available (${detail}).`,
+        postureSkipped === undefined
+          ? `No configured environment provider is available (${detail}).`
+          : `No configured environment provider can satisfy egress posture '${postureSkipped}' (${detail}).`,
         'ENVIRONMENT_PROVIDER_UNAVAILABLE',
-        { probeResults },
+        { probeResults, ...postureSkipped === undefined ? {} : { unsupportedPosture: postureSkipped } },
       )
     }
 
@@ -618,8 +634,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
           })()
 
     const volumes = validateVolumes(request.volumes ?? [])
-    const defaultPosture: EgressPosture = provider.kind === 'host' ? 'disabled' : this.config.defaultEgressPosture
-    const network = validateNetwork(request.network ?? { posture: defaultPosture })
+    const network = validateNetwork(request.network ?? { posture: this.requestedPosture(request, provider.kind) })
     const resources = validateResources({
       cpus: request.resources?.cpus ?? this.config.defaultCpus,
       memoryMiB: request.resources?.memoryMiB ?? this.config.defaultMemoryMiB,
@@ -1017,6 +1032,13 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       case 'running':
       case 'stopped':
       case 'suspended':
+        if (record.hold !== undefined) {
+          throw new EnvironmentError(
+            `Environment '${record.id}' is held suspended by ${record.hold.by} until a human releases it.`,
+            'ENVIRONMENT_INVALID_STATE',
+            { environmentId: record.id, state: record.state },
+          )
+        }
         return
       case 'provisioning':
       case 'destroyed':
@@ -1198,11 +1220,34 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     }
 
     const suspendedAt = this.clock.now().getTime()
-    const updated = await this.casRecord(id, undefined, latest => ({ ...latest, state: 'suspended', suspendedAt }))
+    const hold = options?.hold === undefined ? undefined : { ...options.hold, at: suspendedAt }
+    const updated = await this.casRecord(id, undefined, latest => ({ ...latest, state: 'suspended', suspendedAt, hold }))
     this.capacity.release(id)
-    this.emitLifecycle(id, { kind: 'suspended', reason: idleOnly ? 'idle' : 'requested' })
+    this.emitLifecycle(id, {
+      kind: 'suspended', reason: idleOnly ? 'idle' : 'requested', ...hold === undefined ? {} : { heldBy: hold.by },
+    })
     this.sweeper.rearm()
     return updated
+  }
+
+  releaseHold(id: EnvironmentId, actor: EnvironmentActor): Promise<EnvironmentRecord> {
+    return this.trackOp(this.runReleaseHold(id, actor))
+  }
+
+  private async runReleaseHold(id: EnvironmentId, actor: EnvironmentActor): Promise<EnvironmentRecord> {
+    this.assertOpen()
+    validateActor(actor)
+    if (actor.kind !== 'human') {
+      throw new EnvironmentError('Only a human can release an environment hold.', 'ENVIRONMENT_INPUT_INVALID', { environmentId: id })
+    }
+    this.requireRecord(id)
+    return this.gate.run(id, async () => {
+      this.assertOpen()
+      if (this.requireRecord(id).hold === undefined) return this.requireRecord(id)
+      const updated = await this.casRecord(id, undefined, latest => ({ ...latest, hold: undefined }))
+      this.emitLifecycle(id, { kind: 'hold-released', releasedBy: actor.id })
+      return updated
+    })
   }
 
   destroy(

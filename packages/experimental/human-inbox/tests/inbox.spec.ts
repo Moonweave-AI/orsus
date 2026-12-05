@@ -21,7 +21,8 @@ import {
   InboxItemId, InboxItemInvalid, InboxItemNotFound, InboxItemNotOpen, InboxUrgencyRejected,
   createHumanInboxPlugin, inboxItemDomainSpec, isInboxDeferred, inboxSnoozedUntil,
   argumentsHashOf, continuationStateOf,
-  type ContinuationQuery, type HumanInboxService, type InboxChange, type HumanInboxItem, type NewInboxItem, type ToolSuspension,
+  type ContinuationQuery, type HumanInboxService, type InboxActivationId,
+  type InboxChange, type HumanInboxItem, type NewInboxItem, type ToolSuspension,
 } from '../src/index.ts'
 
 const alice: MemberRef = { kind: 'human', principal: 'alice' }
@@ -854,7 +855,8 @@ describe('plugin wiring', () => {
     expect(moduleAsPlugin.inject).toEqual(['storageDomain', 'residents', 'residentBindings'])
     expect(Config({})).toEqual({
       urgencyPhrases: [...DEFAULT_URGENCY_PHRASES], approvalTtlMinutes: 1440, expirySweepSeconds: 30,
-      continuationGrantMinutes: 60, auditPageSize: 500, fallbackApprovers: [],
+      continuationGrantMinutes: 60, auditPageSize: 500, auditEnvironmentPathRoots: ['/workspace', '/home/agent', '/cache'],
+      fallbackApprovers: [],
     })
     expect(inboxItemDomainSpec.name).toBe('inbox_item')
     expect(Object.keys(inboxItemDomainSpec.tables)).toEqual(['items', 'inbox_audit', 'audit_stream'])
@@ -1029,7 +1031,7 @@ describe('tool continuations', () => {
   const args = '{"action":"request_change","memoryMiB":4096}'
   const suspension = (overrides: Partial<ToolSuspension['call']> = {}): ToolSuspension => ({
     item: { kind: 'approval', to: ['alice'], from: scout, title: 'Approve environment change', body: 'Raise memory.' },
-    activationId: 'act-1',
+    activationId: brandString<InboxActivationId>('act-1'),
     call: { sessionId, toolName: 'environment', arguments: args, callId: brandString<ToolCallId>('call-1'), ...overrides },
   })
   const query = (): ContinuationQuery => ({ sessionId, toolName: 'environment', argumentsHash: argumentsHashOf(args) })
@@ -1052,7 +1054,7 @@ describe('tool continuations', () => {
     expect(first).toMatchObject({
       kind: 'approval', state: 'open', section: 'approvals',
       toolCall: { toolName: 'environment', callId: 'call-1', pluginId: 'environment', freshApproval: true },
-      continuation: { activationId: 'act-1', argumentsHash: argumentsHashOf(args) },
+      continuation: { activationId: brandString<InboxActivationId>('act-1'), argumentsHash: argumentsHashOf(args) },
     })
     expect(continuationStateOf(first, h.clock.now().getTime())).toBe('pending')
     expect((await inbox.suspendToolCall!(suspension())).id).toBe(first.id)
@@ -1070,7 +1072,7 @@ describe('tool continuations', () => {
     await expect(h.ctx.humanInbox.suspendToolCall!(suspension({ arguments: '' }))).rejects.toBeInstanceOf(InboxItemInvalid)
     const bad = suspension()
     await expect(h.ctx.humanInbox.suspendToolCall!({ ...bad, item: { ...bad.item, title: '' } })).rejects.toBeInstanceOf(InboxItemInvalid)
-    await expect(h.ctx.humanInbox.suspendToolCall!({ ...bad, activationId: '' })).rejects.toBeInstanceOf(InboxItemInvalid)
+    await expect(h.ctx.humanInbox.suspendToolCall!({ ...bad, activationId: brandString<InboxActivationId>('') })).rejects.toBeInstanceOf(InboxItemInvalid)
   })
 
   it('admits an approved call once, within the grant window, and reports it as acted', async () => {

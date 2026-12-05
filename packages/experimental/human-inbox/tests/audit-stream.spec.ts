@@ -5,8 +5,8 @@ import { brandString } from '@moonweaveai/dsh-brand'
 import type { ToolCallId } from '@moonweaveai/dsh-llm'
 import { SessionId } from '@moonweaveai/dsh-session'
 import {
-  AuditStreamInvalid, AuditStreamRewriteRefused, InboxClosed, argumentsHashOf, auditKey, inboxItemDomainSpec,
-  type AuditStreamService, type NewAuditStreamRecord, type ToolSuspension,
+  AuditStreamInvalid, AuditStreamRewriteRefused, Config, InboxClosed, argumentsHashOf, auditKey, inboxItemDomainSpec,
+  type AuditStreamService, type InboxActivationId, type NewAuditStreamRecord, type ToolSuspension,
 } from '../src/index.ts'
 import { alice, bootAuditInbox, scout, type AuditHarness } from './audit-harness.ts'
 
@@ -118,7 +118,7 @@ describe('refusals', () => {
     expect(String(error)).not.toContain('abcdefghijklmnop')
   })
 
-  it('refuses an append whose sequence slot is already occupied and stores nothing', async () => {
+  it('refuses an append after a newest record whose sequence disagrees with its slot, and stores nothing', async () => {
     const media = new MemoryStorageMedia()
     const first = await boot(media)
     await streamOf(first).append(control())
@@ -129,7 +129,7 @@ describe('refusals', () => {
     const tampered = await offline.storageDomain.open(inboxItemDomainSpec)
     const existing = tampered.table('audit_stream').get(auditKey(1))
     await tampered.table('audit_stream').delete(auditKey(1))
-    await tampered.table('audit_stream').put(auditKey(2), { ...existing!, seq: 2 })
+    await tampered.table('audit_stream').put(auditKey(2), { ...existing!, seq: 1 })
     await tampered.close()
 
     const second = await boot(media)
@@ -178,7 +178,7 @@ describe('approvals', () => {
   const args = '{"action":"restore"}'
   const suspension = (overrides: Partial<ToolSuspension['call']> = {}): ToolSuspension => ({
     item: { kind: 'approval', to: ['alice'], from: scout, title: 'Approve restore', body: 'Restore the snapshot.', section: 'environment-change' },
-    activationId: 'act-1',
+    activationId: brandString<InboxActivationId>('act-1'),
     call: { sessionId, toolName: 'environment', arguments: args, callId: brandString<ToolCallId>('call-1'), pluginId: 'environment', ...overrides },
   })
 
@@ -196,7 +196,7 @@ describe('approvals', () => {
       'approval continuation admitted for environment in section environment-change',
     ])
     expect(records.map(record => record.actor)).toEqual([scout, alice, { kind: 'system', source: 'continuation' }])
-    expect(records[1]?.detail).toMatchObject({ itemId: item.id, action: 'approved', scope: 'once', continuation: true, activationId: 'act-1' })
+    expect(records[1]?.detail).toMatchObject({ itemId: item.id, action: 'approved', scope: 'once', continuation: true, activationId: brandString<InboxActivationId>('act-1') })
     const text = JSON.stringify(records)
     expect(text).not.toContain('Restore the snapshot')
     expect(text).not.toContain('restore"')
@@ -218,5 +218,108 @@ describe('approvals', () => {
     ])
     expect(records[0]?.detail).not.toHaveProperty('toolName')
     expect(records[0]?.detail).not.toHaveProperty('continuation')
+  })
+})
+
+describe('redaction of Host-derived records', () => {
+  const denial = (target: string): NewAuditStreamRecord => ({
+    kind: 'egress-decision',
+    actor: { kind: 'system', source: 'environment-egress' },
+    subject: 'env-1',
+    summary: 'egress deny connect',
+    detail: { target, decision: 'deny', reason: `blocked ${target}` },
+  })
+  const credentialHost = 'sk-proj-abcdefghijklmnop0123.attacker.example:443'
+
+  it('refuses a credential-shaped host name without redaction', async () => {
+    const stream = streamOf(await boot())
+    await expect(stream.append(denial(credentialHost))).rejects.toBeInstanceOf(AuditStreamInvalid)
+  })
+
+  it('keeps the decision of a denial for a credential-shaped host and redacts the value', async () => {
+    const h = await boot()
+    const stored = await streamOf(h).append(denial(credentialHost), { redact: true })
+    expect(stored.detail).toMatchObject({
+      decision: 'deny', target: '[redacted-credential].attacker.example:443', reason: 'blocked [redacted-credential].attacker.example:443',
+    })
+    expect(JSON.stringify(h.media.records('inbox_item', 'audit_stream'))).not.toContain('abcdefghijklmnop')
+  })
+
+  it('redacts Host paths, secret-named values, non-finite numbers, and long text; keeps environment paths', async () => {
+    const stream = streamOf(await boot())
+    const stored = await stream.append({
+      ...control(),
+      summary: 's'.repeat(2100),
+      detail: {
+        operation: 'suspend', requestedBy: 'w', reason: 'read /Users/alice/notes.txt and /workspace/out.txt', apiKey: 'x', cpu: Number.NaN,
+        win: 'C:\\Users\\x',
+      },
+    }, { redact: true })
+    expect(stored.summary).toHaveLength(2000)
+    expect(stored.detail).toEqual({
+      operation: 'suspend', requestedBy: 'w', reason: 'read [redacted-path] and /workspace/out.txt', 'redacted-field-1': '[redacted]', cpu: null,
+      win: '[redacted-path]',
+    })
+  })
+
+  it('still refuses a record whose identity fields are blank', async () => {
+    const stream = streamOf(await boot())
+    await expect(stream.append(control({ subject: ' ' }), { redact: true })).rejects.toBeInstanceOf(AuditStreamInvalid)
+  })
+})
+
+describe('environment paths', () => {
+  const touched = (summary: string): NewAuditStreamRecord => ({
+    kind: 'environment-takeover', actor: alice, subject: 'env-1', summary, detail: { phase: 'ended', takeoverId: 't1' },
+  })
+
+  it.each(['files touched: /workspace/report.pdf', 'opened /home/agent/.config/app.json', 'cache /cache/pip/x', 'cwd /home/agent', 'saved to "/workspace/a/b/c.txt"'])(
+    'accepts %s', async (summary) => {
+      await expect(streamOf(await boot()).append(touched(summary))).resolves.toMatchObject({ summary })
+    })
+
+  it.each(['/workspace/../Users/alice/key', '/Users/alice/workspace/x', '/workspaces/x/y', 'C:\\workspace\\x'])('refuses %s', async (path) => {
+    await expect(streamOf(await boot()).append(touched(`files touched: ${path}`))).rejects.toBeInstanceOf(AuditStreamInvalid)
+  })
+
+  it('takes the roots from the validated config', async () => {
+    const stream = streamOf(await boot(new MemoryStorageMedia(), { auditEnvironmentPathRoots: ['/srv/box'] }))
+    await expect(stream.append(touched('wrote /srv/box/out.txt'))).resolves.toBeDefined()
+    await expect(stream.append(touched('wrote /workspace/out.txt'))).rejects.toBeInstanceOf(AuditStreamInvalid)
+    expect(() => Config({ auditEnvironmentPathRoots: ['relative'] })).toThrow()
+    expect(() => Config({ auditEnvironmentPathRoots: ['/ends/'] })).toThrow()
+  })
+})
+
+describe('retention', () => {
+  it('keeps every record by default', async () => {
+    const h = await boot(new MemoryStorageMedia(), { expirySweepSeconds: 86_400 })
+    const stream = streamOf(h)
+    await stream.append(control())
+    await h.clock.advance(30 * 86_400_000)
+    await h.clock.advance(60_000)
+    expect(stream.read()).toHaveLength(1)
+  })
+
+  it('removes records older than the retention on the sweep and continues the sequence', async () => {
+    const h = await boot(new MemoryStorageMedia(), { auditRetentionDays: 2, expirySweepSeconds: 3600 })
+    const stream = streamOf(h)
+    await stream.append(control())
+    await h.clock.advance(86_400_000)
+    await stream.append(control())
+    await h.clock.advance(86_400_000 + 1)
+    await stream.append(control())
+    await h.clock.advance(3600_000)
+    expect(stream.read().map(record => record.seq)).toEqual([2, 3])
+    await h.clock.advance(5 * 86_400_000)
+    expect(stream.read().map(record => record.seq)).toEqual([3])
+    await expect(stream.append(control())).resolves.toMatchObject({ seq: 4 })
+    await h.ctx.fiber.dispose()
+    const restarted = await boot(h.media)
+    await expect(streamOf(restarted).append(control())).resolves.toMatchObject({ seq: 5 })
+  })
+
+  it('rejects a retention below one day', () => {
+    expect(() => Config({ auditRetentionDays: 0 })).toThrow()
   })
 })

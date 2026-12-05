@@ -17,6 +17,7 @@ import type {
   SnapshotActionClass,
 } from './ids.ts'
 import type {
+  EgressPosture,
   EnvironmentActor,
   EnvironmentApprovalOutcome,
   EnvironmentCapacityStatus,
@@ -91,6 +92,11 @@ export interface EnvironmentProvider {
   readonly kind: EnvironmentProviderKind
   /** Isolation boundary provided by this runtime. */
   readonly isolation: EnvironmentIsolation
+  /**
+   * Egress postures this provider can enforce. Absent means every posture. `resolve()` skips a provider that
+   * does not list the requested posture and tries the next candidate.
+   */
+  readonly supportedEgressPostures?: readonly EgressPosture[] | undefined
   /**
    * Probe whether this provider runtime is usable on the current machine.
    * @param signal - cancels the probe.
@@ -350,6 +356,15 @@ export interface EnvironmentService {
    * @returns the updated environment record.
    */
   suspend(id: EnvironmentId, options?: EnvironmentSuspendOptions): Promise<EnvironmentRecord>
+  /**
+   * Remove the suspension hold of an environment; its next lease resumes it as after an idle suspend.
+   * Idempotent when no hold exists.
+   * @param id - target environment id.
+   * @param actor - who releases the hold; only a human may.
+   * @returns the updated environment record.
+   * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when `actor` is not a human.
+   */
+  releaseHold(id: EnvironmentId, actor: EnvironmentActor): Promise<EnvironmentRecord>
   /**
    * Permanently destroy an environment, expiring any active leases and removing the provider instance.
    * Idempotent for environments already `'destroyed'`.

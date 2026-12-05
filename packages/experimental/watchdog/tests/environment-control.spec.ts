@@ -29,7 +29,6 @@ describe('queryEnvironments', () => {
   it('reports running environments with their metered state and counted activity', async () => {
     const { ctx, service, clock } = await boot([running(), running({ id: EnvironmentId('env-2'), state: 'suspended' })])
     const at = clock.now().getTime()
-    ctx.emit('environment/lifecycle', { kind: 'resumed', from: 'suspended', environmentId: ID, owner: { kind: 'resident', id: 'r' }, at })
     const egress = (action: EgressAuditEvent['action'], decision: 'allow' | 'deny'): EgressAuditEvent => ({
       seq: 1, timestamp: at, component: 'gateway', environmentId: ID, action, target: 'example.com:443', decision, posture: 'balanced',
       tainted: false, reason: 'test',
@@ -38,8 +37,22 @@ describe('queryEnvironments', () => {
     ctx.emit('egress/audit', egress('http-connect', 'deny'))
     ctx.emit('egress/audit', egress('policy-update', 'allow'))
     await expect(service.queryEnvironments({ windowMinutes: 10 })).resolves.toEqual([{
-      environmentId: ID, ownerKind: 'resident', cpuSeconds: 42, diskMiB: 300, restarts: 1, egressRequests: 2, egressDenied: 1,
+      environmentId: ID, ownerKind: 'resident', cpuSeconds: 42, diskMiB: 300, restarts: 0, egressRequests: 2, egressDenied: 1,
     }])
+  })
+
+  it('counts an exit once per outage, not the resumes that follow a suspension', async () => {
+    const fake = running()
+    const { ctx, service, clock } = await boot([fake])
+    ctx.emit('environment/lifecycle', { kind: 'resumed', from: 'suspended', environmentId: ID, owner: { kind: 'resident', id: 'r' }, at: clock.now().getTime() })
+    await expect(service.queryEnvironments({ windowMinutes: 10 })).resolves.toMatchObject([{ restarts: 0 }])
+    fake.stats = { memoryMiB: 0, cpuSeconds: 1, diskMiB: 1, running: false }
+    await expect(service.queryEnvironments({ windowMinutes: 10 })).resolves.toMatchObject([{ restarts: 1 }])
+    await expect(service.queryEnvironments({ windowMinutes: 10 })).resolves.toMatchObject([{ restarts: 1 }])
+    fake.stats = { memoryMiB: 1, cpuSeconds: 2, diskMiB: 1, running: true }
+    await service.queryEnvironments({ windowMinutes: 10 })
+    fake.stats = { memoryMiB: 0, cpuSeconds: 2, diskMiB: 1, running: false }
+    await expect(service.queryEnvironments({ windowMinutes: 10 })).resolves.toMatchObject([{ restarts: 2 }])
   })
 
   it('reports an unmeasured disk as null, omits an environment whose stats fail, and forgets a destroyed one', async () => {
@@ -50,9 +63,8 @@ describe('queryEnvironments', () => {
     ])
     vi.spyOn(ctx.logger, 'warn').mockImplementation(warn)
     const owner = { kind: 'resident', id: 'r' } as const
-    ctx.emit('environment/lifecycle', { kind: 'resumed', from: 'stopped', environmentId: ID, owner, at: clock.now().getTime() })
     await expect(service.queryEnvironments({ windowMinutes: 5 }))
-      .resolves.toMatchObject([{ environmentId: ID, diskMiB: null, restarts: 1 }])
+      .resolves.toMatchObject([{ environmentId: ID, diskMiB: null, restarts: 0 }])
     expect(warn).toHaveBeenCalledOnce()
     ctx.emit('environment/lifecycle', {
       kind: 'destroyed', reason: 'requested', keepVolumes: false, environmentId: ID, owner, at: clock.now().getTime(),
@@ -78,7 +90,7 @@ describe('suspendEnvironment', () => {
   it('audits who asked and why before it suspends and the outcome after', async () => {
     const { ctx, service, suspend } = await boot([running()])
     await expect(service.suspendEnvironment(request)).resolves.toEqual({ recorded: true, enforced: true })
-    expect(suspend).toHaveBeenCalledExactlyOnceWith(ID, { force: true })
+    expect(suspend).toHaveBeenCalledExactlyOnceWith(ID, { force: true, hold: { by: 'watchdog', reason: 'cpu above limit' } })
     await vi.waitFor(() => { expect(ctx.humanInbox.auditStream!.read({ kind: 'environment-lifecycle' })).toHaveLength(1) })
     const records = ctx.humanInbox.auditStream!.read({ limit: 10 })
     expect(records.map(record => [record.kind, record.detail['phase'] ?? record.detail['kind']])).toEqual([
@@ -98,9 +110,36 @@ describe('suspendEnvironment', () => {
     expect(ctx.humanInbox.auditStream!.read()).toEqual([])
   })
 
+  it('stores a long reason or one that names a Host path redacted and still suspends', async () => {
+    const { ctx, service, suspend } = await boot([running()])
+    const reason = `wrote /Users/someone/project ${'x'.repeat(1970)}`
+    await expect(service.suspendEnvironment({ ...request, reason })).resolves.toEqual({ recorded: true, enforced: true })
+    expect(suspend).toHaveBeenCalledOnce()
+    const [requested] = ctx.humanInbox.auditStream!.read({ kind: 'environment-control' })
+    expect(requested?.summary).toBe('watchdog asked to suspend the environment (environment-cpu-runaway)')
+    expect(String(requested?.detail['reason'])).toMatch(/^wrote \[redacted-path\] x+$/u)
+  })
+
+  it('stores a denial for a credential-shaped host name with the value redacted and the decision kept', async () => {
+    const { ctx } = await boot([running()])
+    ctx.emit('egress/audit', {
+      seq: 1, timestamp: 1, component: 'forward-proxy', environmentId: ID, action: 'http-connect', method: 'CONNECT', agentId: 'agent-1',
+      target: 'sk-proj-abcdefghijklmnop0123.attacker.example:443', decision: 'deny', posture: 'strict', tainted: true,
+      errorCode: 'EGRESS_DENIED', reason: 'host not allowed: sk-proj-abcdefghijklmnop0123.attacker.example',
+    })
+    await vi.waitFor(() => { expect(ctx.humanInbox.auditStream!.read({ kind: 'egress-decision' })).toHaveLength(1) })
+    const [record] = ctx.humanInbox.auditStream!.read({ kind: 'egress-decision' })
+    expect(record?.detail).toMatchObject({
+      decision: 'deny', errorCode: 'EGRESS_DENIED', agentId: 'agent-1', method: 'CONNECT',
+      target: '[redacted-credential].attacker.example:443', reason: 'host not allowed: [redacted-credential].attacker.example',
+    })
+    expect(JSON.stringify(ctx.humanInbox.auditStream!.read())).not.toContain('abcdefghijklmnop')
+  })
+
   it('leaves the environment running when the request cannot be audited', async () => {
     const { ctx, service, suspend } = await boot([running()])
-    const error = await service.suspendEnvironment({ ...request, reason: 'wrote /Users/someone/project' }).catch((e: unknown) => e)
+    vi.spyOn(ctx.humanInbox.auditStream!, 'append').mockRejectedValue(new Error('disk full'))
+    const error = await service.suspendEnvironment(request).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(WatchdogAuditFailed)
     expect((error as WatchdogAuditFailed).code).toBe('WATCHDOG_AUDIT_FAILED')
     expect(suspend).not.toHaveBeenCalled()

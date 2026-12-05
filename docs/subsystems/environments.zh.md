@@ -25,7 +25,7 @@
 | `provisioning` | 记录已创建，正在等待 `provider.create(spec)`。 | `stopped`（创建成功）、`failed`（创建失败，或重启中断了置备）、`destroyed`（创建期间调用 `destroy()`）。 |
 | `stopped` | 已置备并分配实例，无运行中进程。 | `running`（首个租约启动）、`failed`（启动失败）、`destroyed`。 |
 | `running` | 已启动并在宿主机限额中占用一个槽位及对应 `memoryMiB`。 | `suspended`（调用 `suspend()` 或最后租约释放后空闲超时）、`destroyed`。 |
-| `suspended` | 已暂停或停止并保留卷，不占用宿主机容量。 | `running`（下次租约经 `provider.start()` 恢复）、`failed`（恢复失败）、`destroyed`。 |
+| `suspended` | 已暂停或停止并保留卷，不占用宿主机容量。保持标记（`suspend(id, { hold })`）会让每次租约都以 `ENVIRONMENT_INVALID_STATE` 被拒绝，直到人类调用 `releaseHold`。 | `running`（下次租约经 `provider.start()` 恢复，被保持时除外）、`failed`（恢复失败）、`destroyed`。 |
 | `failed` | 置备或启动失败，`failureReason` 记录诊断原因。 | `destroyed`。 |
 | `destroyed` | 终态；提供方实例已移除（`keepVolumes` 控制是否保留卷）。 | 无（重复调用 `destroy()` 保持幂等）。 |
 
@@ -33,7 +33,7 @@
 
 `resolve(request, signal?)` 是从 `EnvironmentRequest` 到冻结 `EnvironmentSpec` 的显式默认补全步骤。候选提供方按优先级顺序调用 `provider.probe(signal)`：
 
-- 隔离请求（常驻智能体，默认 `profile: 'isolated'`）探测 `config.providers`（默认 `['apple-container', 'docker']`）。若均无响应，`resolve()` 抛出列出每个候选 `ProviderProbeOutcome` 的 `ENVIRONMENT_PROVIDER_UNAVAILABLE`，绝不回退到 `host`。
+- 隔离请求（常驻智能体，默认 `profile: 'isolated'`）探测 `config.providers`（默认 `['apple-container', 'docker']`）。若均无响应，`resolve()` 抛出列出每个候选 `ProviderProbeOutcome` 的 `ENVIRONMENT_PROVIDER_UNAVAILABLE`，绝不回退到 `host`。声明了 `supportedEgressPostures` 但不含所请求姿态（显式的 `network.posture`，否则为配置的默认值）的提供方会不经探测被跳过并尝试下一个候选；若跳过后没有可用提供方，错误带有 `unsupportedPosture`，其消息写明该姿态和已尝试的提供方。
 - 工作 Session 请求（`profile: 'session'`）探测 `config.sessionProviders`（默认 `['host']`）。
 - 非 `host` 镜像引用必须为 `name@sha256:<64 位十六进制>` 或 `name@sha512:<128 位十六进制>`，摘要为小写；未锁定标签以 `IMAGE_NOT_PINNED` 失败。卷名匹配 `[A-Za-z0-9][A-Za-z0-9_.-]*`，挂载路径唯一、为绝对路径且已规范化，并避开 `/`、`/opt/cantilune` 与 `/run/cantilune-helper`。
 - 内置 `host` 提供方报告 `isolation: 'same-world'`，使用 `HOST_IMAGE_REF`，将默认出站策略设为 `'disabled'`，并返回封装本地 `ctx.fs`、`ctx.subprocess` 与 `ctx.sandbox` 的 `kind: 'host'` 连接。
@@ -86,7 +86,7 @@ GPU 工作与远程集群通过与其他工作相同的环境租约到达智能�
 4. **按需 GUI。** `ensureGui()` 通过环境插件为 `remote-helper` 连接注册的进程启动器（后注册者优先），按顺序启动镜像声明的服务（`env-gui`：显示、VNC、Chromium），并为每个服务等待 `settleMs`。它们在 `guiIdleStopMinutes` 后或任一服务退出时按相反顺序停止。期间由一个持有者租约保持环境运行。
 5. **配额准入。** 设置 `admission: 'refuse'` 的租约持有者会立即以 `ENVIRONMENT_CAPACITY` 失败，并带有指明受限项与当前用量的 `capacity` 类型化详情；`capacityStatus()` 读取相同数字。四个 1536 MiB 的 `env-gui` 环境与六个 768 MiB 的 `env-core` 环境可容纳在默认 `maxTotalMemoryMiB` 与默认 `maxRunningEnvironments`（`10`）之内。
 6. **计量。** 启用 `metering.enabled` 后，`ctx.budget.recordEnvironmentUsage()` 会定时并在挂起或销毁时，收到每个运行中环境的 CPU 秒数与 GPU 秒数增量以及当前磁盘用量。缺少 `ctx.budget` 会在加载时失败。
-7. **生命周期事件。** 挂起、恢复运行、销毁、快照、恢复、被拒绝的恢复以及 GUI 启停都会触发 `environment/lifecycle`。它不是 Session 事件，由绑定插件投射。
+7. **生命周期事件。** 挂起、释放保持标记、恢复运行、销毁、快照、恢复、被拒绝的恢复以及 GUI 启停都会触发 `environment/lifecycle`。它不是 Session 事件，由绑定插件投射。
 8. **临时环境。** 由 `EPHEMERAL_ACTOR` 创建的记录是临时的。`openEphemeral()` 创建并租用一个归 Session 或运行所有的环境，其 `end()` 释放租约并连同卷一并销毁环境。`ephemeral` 绑定模式在所属智能体被释放、重新绑定或销毁时做同样的事；继承该绑定的子智能体从不销毁它。提供方注册时，服务会连同卷销毁该提供方上由上一进程遗留、尚未销毁的临时记录；销毁失败会被记录，并在下次启动时重试。
 
 ## 工作台 Files 与 Terminal 标签
@@ -428,6 +428,16 @@ restore( id: EnvironmentId, snapshot: EnvironmentSnapshotId, actor: EnvironmentA
  * @returns the updated environment record.
  */
 suspend(id: EnvironmentId, options?: EnvironmentSuspendOptions): Promise<EnvironmentRecord>
+
+/**
+ * Remove the suspension hold of an environment; its next lease resumes it as after an idle suspend.
+ * Idempotent when no hold exists.
+ * @param id - target environment id.
+ * @param actor - who releases the hold; only a human may.
+ * @returns the updated environment record.
+ * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when `actor` is not a human.
+ */
+releaseHold(id: EnvironmentId, actor: EnvironmentActor): Promise<EnvironmentRecord>
 
 /**
  * Permanently destroy an environment, expiring any active leases and removing the provider instance.

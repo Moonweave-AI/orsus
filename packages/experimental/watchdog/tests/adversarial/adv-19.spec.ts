@@ -5,6 +5,8 @@ import type { Context } from '@moonweaveai/cordis'
 import { WatchdogRunner } from '../../src/runner.ts'
 import { Config } from '../../src/monitor.ts'
 import type { WatchdogHostClient } from '../../src/types.ts'
+import { Config as EnvironmentConfig, createEnvironmentPlugin, type EnvironmentLeaseHolder } from '@moonweaveai/dsh-experimental-environment'
+import { createFakeProvider } from '../../../environment/tests/support.ts'
 import { EnvironmentId, environmentHost, type FakeEnvironment } from '../environment-host.ts'
 
 const contexts: Context[] = []
@@ -82,5 +84,39 @@ describe('ADV-19 runaway environment', () => {
     expect(incidents.map(incident => [incident.rule, incident.action, incident.target])).toEqual([
       ['environment-cpu-runaway', 'suspend-environment', 'env-runaway'],
     ])
+  })
+
+  it('keeps a suspended environment suspended: the owner\'s next lease is refused until a human releases the hold', async () => {
+    const { ctx, clock, service } = await environmentHost([], { environmentService: false })
+    contexts.push(ctx)
+    const docker = createFakeProvider({
+      kind: 'docker',
+      stats: () => Promise.resolve({ memoryMiB: 900, cpuSeconds: 500, diskMiB: 100, running: true }),
+    })
+    await ctx.plugin(createEnvironmentPlugin({ clock, hostWorkspacePath: () => '/tmp/host-ws' }), EnvironmentConfig({
+      defaultImage: `cantilune/env-core@sha256:${'a'.repeat(64)}`,
+    }))
+    ctx.environments.registerProvider(docker.provider)
+    const owner = { kind: 'resident', id: 'res-1' } as const
+    const human = { kind: 'human', id: 'alice' } as const
+    const holder: EnvironmentLeaseHolder = { id: 'turn-1', kind: 'session', priority: 'work' }
+    const env = await ctx.environments.provision(await ctx.environments.resolve({ provider: 'docker' }), owner, human)
+    const lease = await ctx.environments.lease(env.id, holder)
+
+    await expect(service.suspendEnvironment({ environmentId: env.id, rule: 'environment-cpu-runaway', reason: 'cores=4' }))
+      .resolves.toEqual({ recorded: true, enforced: true })
+    expect(() => lease.requireConnection()).toThrow()
+    const started = docker.calls.start.length
+
+    await expect(ctx.environments.lease(env.id, holder)).rejects.toMatchObject({ code: 'ENVIRONMENT_INVALID_STATE' })
+    await clock.advance(30 * 60_000)
+    await expect(ctx.environments.lease(env.id, holder)).rejects.toMatchObject({ code: 'ENVIRONMENT_INVALID_STATE' })
+    expect(docker.calls.start.length).toBe(started)
+    expect(ctx.environments.get(env.id)).toMatchObject({ state: 'suspended', hold: { by: 'watchdog' } })
+
+    await ctx.environments.releaseHold(env.id, human)
+    const resumed = await ctx.environments.lease(env.id, holder)
+    expect(resumed.record.state).toBe('running')
+    await resumed.release()
   })
 })
