@@ -10,7 +10,7 @@ import { disposeHosts, host, twoTaskSuite } from './support.ts'
 afterEach(disposeHosts)
 
 const input: SettingsInput = {
-  costCapUsd: 1, capWindowHours: 24, regressionTolerance: 0.03, taskTimeoutSeconds: 60, providers: undefined, network: 'disabled', workspacePath: '/workspace', suites: [], datasets: {}, suiteOptions: {},
+  costCapUsd: 1, capWindowHours: 24, regressionTolerance: 0.03, taskTimeoutSeconds: 60, providers: undefined, network: 'disabled', workspacePath: '/workspace', suites: [], datasets: {},
   runner: 'external', agentPreset: undefined, artifactDirectory: undefined, artifactMaxBytes: 1024, execOutputMaxBytes: 1024, execGraceSeconds: 5,
 }
 

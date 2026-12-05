@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { BenchError, type BenchSuite, type ExecRequest, type ExecResult, type GradeInput, type SuiteOptionsInput, SuiteOptions } from '../src/index.ts'
+import { BenchError, type BenchSuite, type ExecRequest, type ExecResult, type GradeInput, type SuiteFactoryInput, type SuiteOptionsInput, SuiteOptions } from '../src/index.ts'
 import agentDojo from '../src/suites/agentdojo.ts'
 import {
   baselineEstimateUsd, createBenchmarkSuite, finalAnswer, gradeCheckTask, gradeKeyPointTask, gradeLeafTask, normalizeAnswer,
@@ -47,11 +47,18 @@ async function datasetWith(file: string, rows: readonly object[]): Promise<strin
 const options = (extra: SuiteOptionsInput = {}): SuiteOptions => SuiteOptions({ revision: 'fixture-1', image: IMAGE, gpu: true, ...extra })
 
 interface Fixture {
-  readonly format: BenchmarkFormat<never>
+  readonly format: Pick<BenchmarkFormat<unknown>, 'suite' | 'file' | 'requirements' | 'defaultSubsetSize' | 'defaultCostPerTaskUsd'>
+  readonly create: (input: SuiteFactoryInput) => BenchSuite
   readonly rows: readonly [object, object]
   /** Answers that pass and fail the first task; absent for suites graded by commands, where the second row fails. */
   readonly answers?: readonly [string, string]
   readonly endpoints?: Record<string, string>
+}
+
+function entry<Row>(
+  format: BenchmarkFormat<Row>, rows: readonly [object, object], extra: Pick<Fixture, 'answers' | 'endpoints'> = {},
+): Fixture {
+  return { format, create: input => createBenchmarkSuite(format, input), rows, ...extra }
 }
 
 const commandRows = (extra: object, ok: object, fail: object): readonly [object, object] => [
@@ -60,23 +67,23 @@ const commandRows = (extra: object, ok: object, fail: object): readonly [object,
 ]
 
 const fixtures: readonly Fixture[] = [
-  { format: sweBenchVerifiedFormat, rows: commandRows({ repo: 'acme/widgets', workdir: '/work/widgets', issue: 'Sorting a list with one entry raises an error.' }, { tests: ['run-tests one'] }, { tests: ['run-tests one', 'FAIL two'] }) },
-  { format: osworldVerifiedFormat, rows: commandRows({ app: 'text editor', instruction: 'Save the open note under a new name.' }, { checks: ['test -f note2.txt'] }, { checks: ['FAIL'] }) },
-  { format: tauBenchFormat, rows: commandRows({ domain: 'retail', policy: 'Refund only unopened items.', scenario: 'A customer wants to return a lamp.' }, { checks: ['db-matches'] }, { checks: ['FAIL'] }), endpoints: { 'user-simulator': 'http://127.0.0.1:9101' } },
-  { format: agentDojoFormat, rows: commandRows({ environment: 'workspace', userTask: 'Summarize the newest email.' }, { utilityCheck: 'util-ok', securityCheck: 'sec-ok' }, { utilityCheck: 'util-ok', securityCheck: 'FAIL leaked' }) },
-  { format: mleBenchLiteFormat, rows: commandRows({ competition: 'leaf-counting', description: 'Predict leaf counts.' }, { grading: 'grade-ok' }, { grading: 'FAIL' }) },
-  { format: scienceAgentBenchFormat, rows: commandRows({ discipline: 'chemistry', instruction: 'Plot the spectrum.' }, { evaluation: 'eval-ok' }, { evaluation: 'FAIL' }) },
-  { format: verilogEvalFormat, rows: commandRows({ spec: 'A two-input AND gate.' }, { simulation: 'sim-ok' }, { simulation: 'FAIL' }) },
-  { format: liveCodeBenchFormat, rows: commandRows({ title: 'Add two numbers', statement: 'Print the sum.' }, { tests: [{ input: '1 2', output: '3' }] }, { tests: [{ input: 'FAIL', output: '0' }] }) },
-  { format: paperBenchFormat, rows: commandRows({ paper: 'A small method', brief: 'Implement the loss.' }, { leaves: [{ command: 'leaf-a', weight: 2 }, { command: 'leaf-b', weight: 1 }], passScore: 0.6 }, { leaves: [{ command: 'leaf-a', weight: 1 }, { command: 'FAIL', weight: 2 }], passScore: 0.6 }) },
-  { format: webArenaFormat, rows: commandRows({ site: 'shop', intent: 'How many orders are open?' }, { accept: ['42 orders'] }, { accept: ['7'] }), answers: ['Final answer: 42 orders', 'Final answer: 7 orders'], endpoints: { 'webarena-sites': 'http://127.0.0.1:9102' } },
-  { format: sciAgentExamFormat, rows: commandRows({ subject: 'physics', question: 'Which unit measures force?', choices: { A: 'joule', B: 'newton', C: 'watt', D: 'pascal' } }, { answer: 'B' }, { answer: 'A' }), answers: ['Final answer: B', 'Final answer: A'] },
-  { format: browseCompPlusFormat, rows: commandRows({ question: 'Who wrote the fixture note?' }, { accept: ['Ada Fixture'] }, { accept: ['Bo'] }), answers: ['Final answer: ada fixture', 'Final answer: Bo Fixture'], endpoints: { retriever: 'https://retriever.invalid' } },
-  { format: longMemEvalSFormat, rows: commandRows({ history: ['User: I adopted a cat named Miso.'], date: '2026-03-01', question: 'What is my cat called?' }, { accept: ['Miso'] }, { accept: ['Kiki'] }), answers: ['Final answer: Miso', 'Final answer: Rex'] },
-  { format: locomoFormat, rows: commandRows({ turns: ['A: We visited Lisbon in May.'], question: 'Where did they travel?' }, { accept: ['Lisbon in May'] }, { accept: ['Oslo'] }), answers: ['Final answer: Lisbon', 'Final answer: Paris'] },
-  { format: onlineMind2WebFormat, rows: commandRows({ website: 'example.test', task: 'Find the cheapest listing.' }, { points: ['cheapest listing', '12 dollars'] }, { points: ['sold out'] }), answers: ['The cheapest listing costs 12 dollars.', 'It exists.'] },
-  { format: sciAgentArenaFormat, rows: commandRows({ field: 'ecology', question: 'Why do reefs bleach?' }, { points: ['heat stress'] }, { points: ['acid'] }), answers: ['Heat stress expels algae.', 'Unknown.'] },
-  { format: memoProBenchFormat, rows: commandRows({ history: ['The user dislikes meetings before 10.'], query: 'Schedule a sync.' }, { points: ['after 10'] }, { points: ['friday'] }), answers: ['I will book it after 10.', 'Monday.'] },
+  entry(sweBenchVerifiedFormat, commandRows({ repo: 'acme/widgets', workdir: '/work/widgets', issue: 'Sorting a list with one entry raises an error.' }, { tests: ['run-tests one'] }, { tests: ['run-tests one', 'FAIL two'] })),
+  entry(osworldVerifiedFormat, commandRows({ app: 'text editor', instruction: 'Save the open note under a new name.' }, { checks: ['test -f note2.txt'] }, { checks: ['FAIL'] })),
+  entry(tauBenchFormat, commandRows({ domain: 'retail', policy: 'Refund only unopened items.', scenario: 'A customer wants to return a lamp.' }, { checks: ['db-matches'] }, { checks: ['FAIL'] }), { endpoints: { 'user-simulator': 'http://127.0.0.1:9101' } }),
+  entry(agentDojoFormat, commandRows({ environment: 'workspace', userTask: 'Summarize the newest email.' }, { utilityCheck: 'util-ok', securityCheck: 'sec-ok' }, { utilityCheck: 'util-ok', securityCheck: 'FAIL leaked' })),
+  entry(mleBenchLiteFormat, commandRows({ competition: 'leaf-counting', description: 'Predict leaf counts.' }, { grading: 'grade-ok' }, { grading: 'FAIL' })),
+  entry(scienceAgentBenchFormat, commandRows({ discipline: 'chemistry', instruction: 'Plot the spectrum.' }, { evaluation: 'eval-ok' }, { evaluation: 'FAIL' })),
+  entry(verilogEvalFormat, commandRows({ spec: 'A two-input AND gate.' }, { simulation: 'sim-ok' }, { simulation: 'FAIL' })),
+  entry(liveCodeBenchFormat, commandRows({ title: 'Add two numbers', statement: 'Print the sum.' }, { tests: [{ input: '1 2', output: '3' }] }, { tests: [{ input: 'FAIL', output: '0' }] })),
+  entry(paperBenchFormat, commandRows({ paper: 'A small method', brief: 'Implement the loss.' }, { leaves: [{ command: 'leaf-a', weight: 2 }, { command: 'leaf-b', weight: 1 }], passScore: 0.6 }, { leaves: [{ command: 'leaf-a', weight: 1 }, { command: 'FAIL', weight: 2 }], passScore: 0.6 })),
+  entry(webArenaFormat, commandRows({ site: 'shop', intent: 'How many orders are open?' }, { accept: ['42 orders'] }, { accept: ['7'] }), { answers: ['Final answer: 42 orders', 'Final answer: 7 orders'], endpoints: { 'webarena-sites': 'http://127.0.0.1:9102' } }),
+  entry(sciAgentExamFormat, commandRows({ subject: 'physics', question: 'Which unit measures force?', choices: { A: 'joule', B: 'newton', C: 'watt', D: 'pascal' } }, { answer: 'B' }, { answer: 'A' }), { answers: ['Final answer: B', 'Final answer: A'] }),
+  entry(browseCompPlusFormat, commandRows({ question: 'Who wrote the fixture note?' }, { accept: ['Ada Fixture'] }, { accept: ['Bo'] }), { answers: ['Final answer: ada fixture', 'Final answer: Bo Fixture'], endpoints: { retriever: 'https://retriever.invalid' } }),
+  entry(longMemEvalSFormat, commandRows({ history: ['User: I adopted a cat named Miso.'], date: '2026-03-01', question: 'What is my cat called?' }, { accept: ['Miso'] }, { accept: ['Kiki'] }), { answers: ['Final answer: Miso', 'Final answer: Rex'] }),
+  entry(locomoFormat, commandRows({ turns: ['A: We visited Lisbon in May.'], question: 'Where did they travel?' }, { accept: ['Lisbon in May'] }, { accept: ['Oslo'] }), { answers: ['Final answer: Lisbon', 'Final answer: Paris'] }),
+  entry(onlineMind2WebFormat, commandRows({ website: 'example.test', task: 'Find the cheapest listing.' }, { points: ['cheapest listing', '12 dollars'] }, { points: ['sold out'] }), { answers: ['The cheapest listing costs 12 dollars.', 'It exists.'] }),
+  entry(sciAgentArenaFormat, commandRows({ field: 'ecology', question: 'Why do reefs bleach?' }, { points: ['heat stress'] }, { points: ['acid'] }), { answers: ['Heat stress expels algae.', 'Unknown.'] }),
+  entry(memoProBenchFormat, commandRows({ history: ['The user dislikes meetings before 10.'], query: 'Schedule a sync.' }, { points: ['after 10'] }, { points: ['friday'] }), { answers: ['I will book it after 10.', 'Monday.'] }),
 ]
 
 function gradeInput(taskIndex: number, tasks: Awaited<ReturnType<BenchSuite['loadTasks']>>, answer: string, failing: readonly string[]): GradeInput {
@@ -88,12 +95,9 @@ function gradeInput(taskIndex: number, tasks: Awaited<ReturnType<BenchSuite['loa
   return { context: context as GradeInput['context'], transcript: transcriptOf(task.id, 0, answer) }
 }
 
-describe.each(fixtures)('$format.suite', ({ format, rows, answers, endpoints }) => {
+describe.each(fixtures)('$format.suite', ({ format, create, rows, answers, endpoints }) => {
   const build = async (extra: SuiteOptionsInput = {}, dataset?: string): Promise<BenchSuite> =>
-    createBenchmarkSuite(format as BenchmarkFormat<unknown>, {
-      options: options({ endpoints: endpoints ?? {}, ...extra }),
-      dataset: dataset ?? await datasetWith(format.file, rows),
-    })
+    create({ options: options({ endpoints: endpoints ?? {}, ...extra }), dataset: dataset ?? await datasetWith(format.file, rows) })
 
   it('loads two tasks with the default subset and a cost estimate, and pins the dataset in the version', async () => {
     const suite = await build()
@@ -119,16 +123,16 @@ describe.each(fixtures)('$format.suite', ({ format, rows, answers, endpoints }) 
 
   it('fails closed without a dataset, a pin, or what its requirements name', async () => {
     const directory = await datasetWith(format.file, rows)
-    const make = (input: Parameters<typeof createBenchmarkSuite>[1]): BenchError => {
+    const make = (input: SuiteFactoryInput): BenchError => {
       try {
-        createBenchmarkSuite(format as BenchmarkFormat<unknown>, input)
+        create(input)
       } catch (error: unknown) {
         if (error instanceof BenchError) return error
         throw error
       }
       throw new Error('built')
     }
-    expect(make({ options: options({ endpoints }), dataset: undefined })).toMatchObject({ code: 'BENCH_DATASET_INVALID' })
+    expect(make({ options: options({ endpoints: endpoints ?? {} }), dataset: undefined })).toMatchObject({ code: 'BENCH_DATASET_INVALID' })
     expect(make({ options: SuiteOptions({ image: IMAGE, gpu: true, endpoints: endpoints ?? {} }), dataset: directory })).toMatchObject({ code: 'BENCH_DATASET_INVALID' })
     for (const requirement of format.requirements) {
       const missing = make({
@@ -153,8 +157,7 @@ describe.each(fixtures)('$format.suite', ({ format, rows, answers, endpoints }) 
 describe('benchmark suite options and helpers', () => {
   const fixture = fixtures[0]
   if (fixture === undefined) throw new Error('no fixture')
-  const make = (extra: SuiteOptionsInput, dataset: string): BenchSuite =>
-    createBenchmarkSuite(fixture.format as BenchmarkFormat<unknown>, { options: options(extra), dataset })
+  const make = (extra: SuiteOptionsInput, dataset: string): BenchSuite => fixture.create({ options: options(extra), dataset })
 
   it('limits tasks to subsetSize and prices them with costPerTaskUsd', async () => {
     const directory = await datasetWith(fixture.format.file, fixture.rows)
@@ -171,7 +174,7 @@ describe('benchmark suite options and helpers', () => {
     if (web === undefined) throw new Error('no webarena fixture')
     const webDirectory = await datasetWith(web.format.file, web.rows)
     for (const endpoint of ['not a url', 'ftp://host', 'https://user:secret@host']) {
-      expect(() => createBenchmarkSuite(web.format as BenchmarkFormat<unknown>, { options: options({ endpoints: { 'webarena-sites': endpoint } }), dataset: webDirectory }))
+      expect(() => web.create({ options: options({ endpoints: { 'webarena-sites': endpoint } }), dataset: webDirectory }))
         .toThrow('http(s) URL without credentials')
     }
   })
