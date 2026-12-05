@@ -25,14 +25,14 @@ const FIND_DESCRIPTION = [
   'Search the catalog of installable capabilities (plugins, MCP servers, skills, environment images, domain packs) when your tools cannot do what the task needs.',
   'Returns ranked entries with id, publisher, version, trust, permissions, network domains, credentials, cost notes, and evaluator results where known.',
   'Pass an entry id to capability_request to ask for installation. Finding an entry installs nothing.',
-].join('\n')
+].join(' ')
 
 const REQUEST_DESCRIPTION = [
   'Ask a person to install one capability from capability_find into your own composition. A person reviews the exact change and approves or denies it.',
   'On approval its tools are available from your next step; on denial or failure your tool set is unchanged.',
   'scope "agent" (default) adds it for you alone. scope "deployment" enables it for every Session and needs the owner\'s setting.',
   'reason is shown to the approver: say what task needs it.',
-].join('\n')
+].join(' ')
 
 /** Parameters of `capability_find`. */
 export const FIND_PARAMETERS = {
