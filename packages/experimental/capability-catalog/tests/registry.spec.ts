@@ -33,6 +33,7 @@ describe('registrySource', () => {
       name: 'io.github.acme/search',
       description: 'Search the Acme knowledge base',
       publisher: 'io.github.acme',
+      publisherEvidence: 'registry',
       version: '1.2.0',
       digest: `sha256:${'a'.repeat(64)}`,
       permissions: ['runs-in-environment', 'secrets', 'transport:stdio', 'transport:streamable-http'],
@@ -46,6 +47,7 @@ describe('registrySource', () => {
       { item: 'io.github.acme/broken', reason: 'invalid server record: version: Invalid input: expected string, received undefined' },
       { item: 'io.github.acme/old', reason: 'registry status is not active' },
       { item: 'page 1 item 5', reason: 'item has no server name' },
+      { item: 'io.github.acme/absent', reason: 'allowed server is not listed by the registry' },
     ])
     expect(requests.map(request => new URL(request.url).search)).toEqual(['?limit=50&version=latest', '?limit=50&version=latest&cursor=c2'])
     expect(reading.entries.map(entry => entry.name)).not.toContain('io.github.other/noise')
@@ -60,8 +62,57 @@ describe('registrySource', () => {
 
   it('rejects a malformed item shape without reading its server', async () => {
     const { transport } = recordedRegistry({ '': JSON.stringify({ servers: ['text', { server: { name: 5 } }] }) })
-    const reading = await registrySource(options({ transport })).read(new AbortController().signal)
-    expect(reading.rejected.map(item => item.item)).toEqual(['page 1 item 1', 'page 1 item 2'])
+    const reading = await registrySource(options({ transport, allow: ['io.github.acme/search'] })).read(new AbortController().signal)
+    expect(reading.rejected.map(item => item.item)).toEqual(['page 1 item 1', 'page 1 item 2', 'io.github.acme/search'])
+  })
+
+  it('reports every allowed name the finished listing never showed, in name order, once', async () => {
+    const { transport } = recordedRegistry(PAGES)
+    const allow = ['io.github.acme/search', 'zzz/gone', 'aaa/renamed']
+    const reading = await registrySource(options({ transport, allow })).read(new AbortController().signal)
+    expect(reading.entries.map(entry => entry.name)).toEqual(['io.github.acme/search'])
+    expect(reading.rejected.map(item => item.item)).toEqual(['page 1 item 5', 'aaa/renamed', 'zzz/gone'])
+    const tail = recordedRegistry({ '': JSON.stringify({ servers: [], metadata: { nextCursor: 'c2' } }), c2: JSON.stringify({ servers: [] }) })
+    const absent = await registrySource(options({ transport: tail.transport, allow })).read(new AbortController().signal)
+    expect(absent.rejected).toEqual(allow.toSorted().map(item => ({ item, reason: 'allowed server is not listed by the registry' })))
+  })
+
+  it('counts a listed server whose record is invalid or inactive as seen, not as missing', async () => {
+    const { transport } = recordedRegistry(PAGES)
+    const reading = await registrySource(options({ transport, allow: ['io.github.acme/broken', 'io.github.acme/old'] })).read(new AbortController().signal)
+    expect(reading.rejected.map(item => item.item)).toEqual(['io.github.acme/broken', 'io.github.acme/old', 'page 1 item 5'])
+  })
+
+  it('declares the secret headers of remotes as credentials and the secrets permission', async () => {
+    const server = {
+      name: 'acme/remote', version: '1.0.0',
+      remotes: [
+        { type: 'streamable-http', url: 'https://r.acme.example/mcp', headers: [{ name: 'Authorization', isSecret: true }, { name: 'X-Region', isSecret: false }] },
+        { type: 'sse', url: 'https://s.acme.example/sse', headers: [{ name: 'X-Api-Key', isSecret: true }, { name: 'Authorization', isSecret: true }] },
+      ],
+    }
+    const { transport } = recordedRegistry({ '': JSON.stringify({ servers: [{ server }] }) })
+    const [entry] = (await registrySource(options({ transport, allow: ['acme/remote'] })).read(new AbortController().signal)).entries
+    expect(entry).toMatchObject({
+      credentials: ['Authorization', 'X-Api-Key'],
+      permissions: ['runs-in-environment', 'secrets', 'transport:sse', 'transport:streamable-http'],
+    })
+  })
+
+  it('pins a server over every package digest, sorted, and leaves a partly digested server unpinned', async () => {
+    const pack = (identifier: string, fileSha256?: string) => ({ registryType: 'npm', identifier, ...fileSha256 === undefined ? {} : { fileSha256 } })
+    const hex = (digit: string) => digit.repeat(64)
+    const servers = [
+      { name: 'acme/two', version: '1.0.0', packages: [pack('b', hex('b')), pack('a', hex('a'))] },
+      { name: 'acme/partial', version: '1.0.0', packages: [pack('a', hex('a')), pack('b')] },
+      { name: 'acme/none', version: '1.0.0', packages: [pack('a')] },
+    ]
+    const { transport } = recordedRegistry({ '': JSON.stringify({ servers: servers.map(server => ({ server })) }) })
+    const allow = servers.map(server => server.name)
+    const reading = await registrySource(options({ transport, allow })).read(new AbortController().signal)
+    expect(reading.entries.map(entry => [entry.name, entry.digest])).toEqual([
+      ['acme/two', `sha256:${hex('a')},sha256:${hex('b')}`], ['acme/partial', undefined], ['acme/none', undefined],
+    ])
   })
 
   it('reports an incomplete listing when the page limit ends before the last page', async () => {

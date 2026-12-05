@@ -1,5 +1,5 @@
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CapabilityCatalog, CapabilityEntryId, CapabilityError, type CapabilitySource, type SourceReading } from '../src/index.ts'
 import { entry, RANKING, scripted } from './support.ts'
 
@@ -245,5 +245,31 @@ describe('teardown', () => {
     const { catalog, clock } = setup()
     await catalog.dispose()
     expect(clock.pendingTimers).toBe(0)
+  })
+})
+
+describe('abort listeners of a read', () => {
+  it('leaves no abort listener behind on the signal of a read that finished first', async () => {
+    const { catalog } = setup()
+    const live = new Set<EventListenerOrEventListenerObject>()
+    const add = vi.spyOn(AbortSignal.prototype, 'addEventListener').mockImplementation(function (this: AbortSignal, type, listener, options) {
+      if (type === 'abort' && listener !== null) live.add(listener)
+      EventTarget.prototype.addEventListener.call(this, type, listener, options)
+    })
+    const remove = vi.spyOn(AbortSignal.prototype, 'removeEventListener').mockImplementation(function (this: AbortSignal, type, listener, options) {
+      if (type === 'abort' && listener !== null) live.delete(listener)
+      EventTarget.prototype.removeEventListener.call(this, type, listener, options)
+    })
+    try {
+      catalog.registerSource(scripted('alpha', [reading('one')]))
+      await catalog.refresh()
+      await catalog.refresh()
+      expect(add).toHaveBeenCalled()
+      expect(remove).toHaveBeenCalled()
+      expect(live.size).toBe(0)
+    } finally {
+      add.mockRestore()
+      remove.mockRestore()
+    }
   })
 })

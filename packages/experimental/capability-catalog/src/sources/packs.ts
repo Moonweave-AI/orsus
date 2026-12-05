@@ -82,6 +82,8 @@ async function readPack(directory: string, evaluate: PackEvaluatorLookup): Promi
     name: pack.name,
     description: pack.description,
     publisher: pack.name.startsWith('@') ? pack.name.slice(1, pack.name.indexOf('/')) : 'unknown',
+    // The scope of the package name is the pack's own claim; the owner chose the directory, not the publisher.
+    publisherEvidence: 'none',
     version: pack.version,
     digest: pinOf(manifest.image),
     permissions: ['runs-in-environment'],

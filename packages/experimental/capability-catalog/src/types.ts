@@ -18,6 +18,18 @@ export const TRUST_LEVELS = ['official', 'verified', 'listed', 'unknown'] as con
 /** Trust a deployment places in a publisher. */
 export type TrustLevel = (typeof TRUST_LEVELS)[number]
 
+/** Evidence kinds a source can hold that the publisher name of an entry is not a bare claim. */
+export const PUBLISHER_EVIDENCE = ['signature', 'registry', 'catalog', 'none'] as const
+
+/**
+ * What the source verified about an entry's publisher name. `signature` is a permissions signature that matched a
+ * trusted publisher key, `registry` a server on the owner's allow list of a configured MCP registry whose namespaces
+ * the registry authenticates, `catalog` a Host catalog that this repository builds and verifies when it loads, and
+ * `none` a name the publisher wrote about itself. Only entries with evidence other than `none` take a publisher
+ * trust level above the lowest.
+ */
+export type PublisherEvidence = (typeof PUBLISHER_EVIDENCE)[number]
+
 /** Latest bench verdict of a pack, copied from the stored run; absent for kinds that bench does not evaluate. */
 export interface CapabilityEvaluator {
   /** Suite id the verdict comes from. */
@@ -34,6 +46,14 @@ export interface CapabilityEvaluator {
   readonly failures: readonly string[]
 }
 
+/** The package-manager arguments that install one exact version of a plugin. */
+export interface InstallTarget {
+  /** Install spec accepted by `pnpm add`; a git spec is pinned to the commit of the entry's digest. */
+  readonly spec: string
+  /** Registry to ask first; absent means the installing client's configured registry. */
+  readonly registry?: string
+}
+
 /** One installable or enableable capability. */
 export interface CapabilityEntry {
   /** Stable id, `<kind>:<name>@<version>`. */
@@ -44,12 +64,19 @@ export interface CapabilityEntry {
   readonly name: string
   /** One-line description for search and display; empty when the source gives none. */
   readonly description: string
-  /** Who publishes it, as the source names the publisher. */
+  /** Who publishes it, as the source names the publisher; a claim unless `publisherEvidence` says otherwise. */
   readonly publisher: string
+  /** What the source verified about `publisher`. */
+  readonly publisherEvidence: PublisherEvidence
   /** Version label as the source gives it. */
   readonly version: string
-  /** Content pin such as `sha256:<hex>` or `git:<commit>`; `undefined` when the source does not pin the content. */
+  /**
+   * Content pin: `git:<40 hex commit>` for a plugin pinned to a commit, `sha256:<hex>` per package of an MCP server
+   * (several joined with a comma), or the image digest; `undefined` when the source does not pin the content.
+   */
   readonly digest: string | undefined
+  /** Where a `plugin` entry installs from: the spec `pnpm add` takes and the registry asked first; absent derives `<name>@<version>`. */
+  readonly installTarget?: InstallTarget
   /** Declared permission tags such as `effect:write`, `secrets`, `tool:Bash`, `runs-in-environment`, or `unverified`. */
   readonly permissions: readonly string[]
   /** Host names the entry contacts, as declared. */
@@ -159,13 +186,27 @@ export interface RankedCapability {
   readonly trust: TrustLevel
 }
 
+/** Relevance a query token earns by the field it matches first; each is between 0 and 1 and none exceeds the one before. */
+export interface FieldWeights {
+  /** The token is a whole token of the entry name. */
+  readonly nameToken: number
+  /** The token occurs inside the entry name. */
+  readonly nameSubstring: number
+  /** The token occurs in the description or cost notes. */
+  readonly description: number
+  /** The token occurs in the publisher name. */
+  readonly publisher: number
+}
+
 /** Validated ranking settings. */
 export interface RankingSettings {
   /** Weights of the three score parts. */
   readonly weights: { readonly relevance: number; readonly evaluator: number; readonly trust: number }
-  /** Trust level per publisher name; other publishers get `defaultLevel`. */
+  /** Relevance of each matched field. */
+  readonly fieldWeights: FieldWeights
+  /** Trust level per publisher name, for publishers whose name the source verified; other publishers get `defaultLevel`. */
   readonly publishers: Readonly<Record<string, TrustLevel>>
-  /** Level of a publisher that is not listed. */
+  /** Level of a verified publisher that is not listed. */
   readonly defaultLevel: TrustLevel
   /** Score contribution of each level, between 0 and 1. */
   readonly levelWeights: Readonly<Record<TrustLevel, number>>

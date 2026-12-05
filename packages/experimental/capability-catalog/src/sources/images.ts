@@ -29,6 +29,7 @@ function toEntry(image: CatalogEntry): CapabilityEntry {
     name: image.name,
     description: `Environment image ${image.name} for ${Object.keys(image.platforms).sort().join(', ')}`,
     publisher: IMAGE_PUBLISHER,
+    publisherEvidence: 'catalog',
     version: image.version,
     digest: image.ref.slice(image.ref.indexOf('@') + 1),
     permissions: ['runs-in-environment'],

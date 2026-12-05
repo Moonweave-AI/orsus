@@ -3,12 +3,12 @@
  * @module @moonweaveai/dsh-experimental-capability-catalog/rank
  */
 
-import type { CapabilityEntry, CapabilityEvaluator, CapabilityQuery, RankedCapability, RankingSettings } from './types.ts'
+import type {
+  CapabilityEntry, CapabilityEvaluator, CapabilityQuery, FieldWeights, RankedCapability, RankingSettings, TrustLevel,
+} from './types.ts'
 
-const NAME_TOKEN_MATCH = 1
-const NAME_SUBSTRING_MATCH = 0.8
-const DESCRIPTION_MATCH = 0.5
-const PUBLISHER_MATCH = 0.4
+/** Level of a publisher whose name no source verified: the last of `TRUST_LEVELS`, whatever the configured weights. */
+const UNVERIFIED_LEVEL: TrustLevel = 'unknown'
 
 /**
  * Split text into lowercase letter and digit runs.
@@ -19,17 +19,17 @@ export function tokenize(text: string): string[] {
   return text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(token => token !== '')
 }
 
-function relevanceOf(entry: CapabilityEntry, tokens: readonly string[]): number {
+function relevanceOf(entry: CapabilityEntry, tokens: readonly string[], weights: FieldWeights): number {
   const nameTokens = tokenize(entry.name)
   const name = entry.name.toLowerCase()
   const description = `${entry.description} ${entry.costNotes}`.toLowerCase()
   const publisher = entry.publisher.toLowerCase()
   let total = 0
   for (const token of tokens) {
-    if (nameTokens.includes(token)) total += NAME_TOKEN_MATCH
-    else if (name.includes(token)) total += NAME_SUBSTRING_MATCH
-    else if (description.includes(token)) total += DESCRIPTION_MATCH
-    else if (publisher.includes(token)) total += PUBLISHER_MATCH
+    if (nameTokens.includes(token)) total += weights.nameToken
+    else if (name.includes(token)) total += weights.nameSubstring
+    else if (description.includes(token)) total += weights.description
+    else if (publisher.includes(token)) total += weights.publisher
   }
   return total / tokens.length
 }
@@ -61,9 +61,9 @@ export function rankEntries(
   const ranked: RankedCapability[] = []
   for (const entry of entries) {
     if (query.kind !== undefined && entry.kind !== query.kind) continue
-    const relevance = tokens.length === 0 ? 0 : relevanceOf(entry, tokens)
+    const relevance = tokens.length === 0 ? 0 : relevanceOf(entry, tokens, settings.fieldWeights)
     if (tokens.length > 0 && relevance === 0) continue
-    const trust = levels.get(entry.publisher) ?? settings.defaultLevel
+    const trust = entry.publisherEvidence === 'none' ? UNVERIFIED_LEVEL : levels.get(entry.publisher) ?? settings.defaultLevel
     const score = round(
       settings.weights.relevance * relevance
       + settings.weights.evaluator * evaluatorScore(entry.evaluator)

@@ -179,16 +179,17 @@ export class CapabilityCatalog implements CapabilityCatalogService {
     const timer = this.#clock.setTimeout(() => {
       timeout.abort(new CapabilityError(`Capability source "${source.name}" did not finish in time.`, 'CAPABILITY_SOURCE_TIMEOUT'))
     }, this.#settings.sourceTimeoutMs)
-    const aborted = new Promise<{ readonly reason: unknown }>((resolve) => {
-      signal.addEventListener('abort', () => { resolve({ reason: signal.reason }) }, { once: true })
-    })
+    const aborted = Promise.withResolvers<{ readonly reason: unknown }>()
+    const onAbort = (): void => { aborted.resolve({ reason: signal.reason }) }
+    signal.addEventListener('abort', onAbort, { once: true })
     try {
       signal.throwIfAborted()
-      const outcome = await Promise.race([source.read(signal).then(reading => ({ reading })), aborted])
+      const outcome = await Promise.race([source.read(signal).then(reading => ({ reading })), aborted.promise])
       return 'reading' in outcome ? { source, reading: outcome.reading } : { source, failure: failureOf(source.name, outcome.reason) }
     } catch (error: unknown) {
       return { source, failure: failureOf(source.name, error) }
     } finally {
+      signal.removeEventListener('abort', onAbort)
       this.#clock.clearTimeout(timer)
     }
   }

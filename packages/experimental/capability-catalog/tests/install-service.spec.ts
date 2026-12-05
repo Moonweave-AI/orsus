@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CapabilityError, type CapabilityEntry } from '../src/index.ts'
-import { APPROVAL, ENTRY, fakeAgent, installFixture, scriptedInstaller } from './install-support.ts'
+import { APPROVAL, COMMIT, ENTRY, fakeAgent, installFixture, scriptedInstaller } from './install-support.ts'
 
 function failureOf(run: () => unknown): CapabilityError {
   try {
@@ -90,7 +90,7 @@ describe('CapabilityInstallations.install', () => {
     const data = await installs.install(plan, agent, APPROVAL, new AbortController().signal)
     expect(installer.installed).toEqual([ENTRY])
     expect(data).toMatchObject({
-      entry: ENTRY.id, kind: 'plugin', version: '2.1.0', digest: 'git:abc123', scope: 'agent', preset: 'standard', environment: null,
+      entry: ENTRY.id, kind: 'plugin', version: '2.1.0', digest: `git:${COMMIT}`, scope: 'agent', preset: 'standard', environment: null,
       packageName: 'diagram-kit', installedVersion: '2.1.0', approval: 'approval-1', approvedBy: 'alice', reason: 'draw a diagram',
     })
     expect(events.map(event => event.type)).toEqual(['capability/installed'])
@@ -177,7 +177,68 @@ describe('CapabilityInstallations.install', () => {
     caller.abort(new Error('cancelled by caller'))
     await expect(first).rejects.toThrow('cancelled by caller')
     const second = rejection(() => fixture.installs.install(plan, agent, APPROVAL, new AbortController().signal))
-    fixture.installs.dispose()
+    await fixture.installs.dispose()
     expect((await second).code).toBe('CAPABILITY_CLOSED')
+  })
+
+  describe('an installer that never looks at its signal', () => {
+    /** Settles only when the test releases it, like a package manager that cannot be interrupted. */
+    function stuck() {
+      const release = Promise.withResolvers<{ packageName: string; version: string }>()
+      return { release, installer: scriptedInstaller({ install: () => release.promise }) }
+    }
+
+    it('cannot hold the call past the timeout', async () => {
+      const fixture = await installFixture([ENTRY], { timeoutMs: 1000 })
+      const { installer, release } = stuck()
+      fixture.installs.registerInstaller(installer)
+      const { agent, events } = fakeAgent()
+      const plan = fixture.installs.plan({ ...request(ENTRY.id), agent })
+      const running = rejection(() => fixture.installs.install(plan, agent, APPROVAL, new AbortController().signal))
+      await fixture.clock.advance(1000)
+      const error = await running
+      expect(error).toMatchObject({ code: 'CAPABILITY_INSTALL_FAILED' })
+      expect(error.message).toMatch(/timed out/)
+      release.resolve({ packageName: 'diagram-kit', version: '2.1.0' })
+      expect(events).toEqual([])
+      expect(fixture.audits).toEqual([])
+    })
+
+    it('cannot hold the call past the caller\'s cancellation, including one that came first', async () => {
+      const fixture = await installFixture([ENTRY])
+      const { installer, release } = stuck()
+      fixture.installs.registerInstaller(installer)
+      const { agent, events } = fakeAgent()
+      const plan = fixture.installs.plan({ ...request(ENTRY.id), agent })
+      const caller = new AbortController()
+      const running = fixture.installs.install(plan, agent, APPROVAL, caller.signal)
+      caller.abort(new Error('cancelled by caller'))
+      await expect(running).rejects.toThrow('cancelled by caller')
+      await expect(fixture.installs.install(plan, agent, APPROVAL, AbortSignal.abort(new Error('already cancelled')))).rejects.toThrow('already cancelled')
+      release.resolve({ packageName: 'diagram-kit', version: '2.1.0' })
+      expect(events).toEqual([])
+    })
+
+    it('cannot hold the call past teardown, and teardown waits until the installer returned', async () => {
+      const fixture = await installFixture([ENTRY])
+      const { installer, release } = stuck()
+      fixture.installs.registerInstaller(installer)
+      const { agent, events } = fakeAgent()
+      const plan = fixture.installs.plan({ ...request(ENTRY.id), agent })
+      const running = rejection(() => fixture.installs.install(plan, agent, APPROVAL, new AbortController().signal))
+      let disposed = false
+      const closing = fixture.installs.dispose().then(() => { disposed = true })
+      expect((await running).code).toBe('CAPABILITY_CLOSED')
+      await Promise.resolve()
+      expect(disposed).toBe(false)
+      release.reject(new Error('stopped late'))
+      await closing
+      expect(disposed).toBe(true)
+      expect(events).toEqual([])
+      // An install started after teardown fails at once and starts no work.
+      const calls = vi.spyOn(installer, 'install')
+      expect((await rejection(() => fixture.installs.install(plan, agent, APPROVAL, new AbortController().signal))).code).toBe('CAPABILITY_CLOSED')
+      expect(calls).not.toHaveBeenCalled()
+    })
   })
 })

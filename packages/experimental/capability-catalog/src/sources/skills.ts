@@ -33,6 +33,8 @@ function toEntry(skill: SkillSummary): CapabilityEntry {
     name: skill.name,
     description: skill.description,
     publisher: publication?.publisher ?? `local:${skill.source}`,
+    // The publisher of a third-party skill is its own frontmatter claim; the review approves the content digest only.
+    publisherEvidence: 'none',
     version,
     digest: publication?.digest,
     permissions: (skill.allowedTools ?? []).map(tool => `tool:${tool}`),
