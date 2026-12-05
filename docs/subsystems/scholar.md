@@ -10,12 +10,12 @@ The scholar subsystem (`ctx.scholar`, provided by [`@moonweaveai/dsh-experimenta
 | Source id | Search | Lookup identifier | Other |
 |---|---|---|---|
 | `openalex` | `GET /works` | work id such as `W2741809807`, or a DOI | |
-| `semantic-scholar` | Graph API `paper/search` | 40-character paper id, or `DOI:`, `ARXIV:`, `PMID:`, `PMCID:`, `CorpusId:`, `MAG:`, `ACL:` followed by the id | |
+| `semantic-scholar` | Graph API `paper/search` | 40-character paper id, or `DOI:`, `ARXIV:`, `PMID:`, `PMCID:`, `CorpusId:`, `MAG:`, `ACL:` followed by the id | `authorPapers` lists an author's papers; `citations` lists the papers that cite a paper, or the papers it cites |
 | `crossref` | `GET /works` | DOI | |
-| `arxiv` | Atom API on `export.arxiv.org` | arXiv id with an optional version | `arxivSource` downloads the `e-print` source archive from `arxiv.org` |
+| `arxiv` | Atom API on `export.arxiv.org`; `categories`, `submittedAfter`, `submittedBefore`, and `sort` narrow it at the source | arXiv id with an optional version | `arxivSource` downloads the `e-print` source archive from `arxiv.org` |
 | `europe-pmc` | REST `search`, `resultType=core` | `SRC:ID` such as `MED:28410191`, or a bare PMID | |
 | `pubmed` | E-utilities `esearch` then `esummary` | numeric PMID | summaries carry no abstract |
-| `openreview` | API 2 `notes/search` | note id | notes without a title are skipped |
+| `openreview` | API 2 `notes/search` | note id | notes without a title are skipped; `venuePapers` lists a venue's notes, newest first |
 | `dblp` | publication search API | none | |
 | `huggingface` | papers search | arXiv id | `dailyPapers` lists one day's featured papers |
 | `unpaywall` | none; search goes through `openalex` | none | `openAccess` looks up a DOI |
@@ -24,7 +24,7 @@ Each adapter builds its URLs from fixed host names and parses the response with 
 
 ## Normalized record
 
-`ScholarPaper` holds `source`, the source-native `id`, `title`, `authors`, and optional `publishedAt` (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`), `venue`, `doi` (bare and lowercase), `arxivId`, `pmid`, `abstract`, `url`, `openAccessUrl`, and `citationCount`. Fields a source does not report stay absent; the service never invents them.
+`ScholarPaper` holds `source`, the source-native `id`, `title`, `authors`, and optional `publishedAt` (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`), `venue`, `doi` (bare and lowercase), `arxivId`, `pmid`, `abstract`, `url`, `openAccessUrl`, and `citationCount`. Fields a source does not report stay absent; the service never invents them. Every result also carries `retrievedAt`, the time the source answered: the time of the call, or on a cached result the time its cache row was stored. A timestamp the source reports outside the representable date range leaves the record undated.
 
 ## Polite pool and rate limits
 
@@ -34,7 +34,7 @@ Each source has a gate that spaces requests at least `minIntervalMs` apart, in a
 
 ## Cache
 
-The `scholar_cache` storage domain (version 1) holds one table, `entries`, keyed `<source>|<operation>|<sha256 of the request fields>`. A row holds the source, the operation (`search`, `lookup`, `open-access`, or `daily`), `storedAt`, `expiresAt`, and the normalized payload. The payload is the result of the source call before the `publishedBefore` filter, so one cached search serves any cutoff. A row is fresh for `cacheTtlMs` (`0` disables the cache); a stale row is deleted on the next read, and the oldest rows are evicted beyond `cacheMaxEntries`. Archive downloads are never cached. Results report `cached: true` when no request was made. A cache hit makes no request and does not count against the source's spacing.
+The `scholar_cache` storage domain (version 1) holds one table, `entries`, keyed `<source>|<operation>|<sha256 of the request fields>`. A row holds the source, the operation (`search`, `lookup`, `open-access`, or `daily`; the venue, author, and citation listings use `search` with their own key fields), `storedAt`, `expiresAt`, and the normalized payload. The payload is the result of the source call before the `publishedBefore` filter, so one cached search serves any cutoff. A row is fresh for `cacheTtlMs` (`0` disables the cache); a stale row is deleted on the next read, and the oldest rows are evicted beyond `cacheMaxEntries`. Archive downloads are never cached. Results report `cached: true` when no request was made. A cache read or write that fails raises `SCHOLAR_CACHE_FAILED` instead of being skipped, and `requestTimeoutMs` and `cacheTtlMs` have upper bounds (2147483647 ms and 100 years) that fail at load. A cache hit makes no request and does not count against the source's spacing.
 
 ## Publication cutoff
 
@@ -47,30 +47,30 @@ Requests leave the process through one `ScholarTransport` port. The default tran
 <a id="mcp-server"></a>
 ## MCP server
 
-`lib/mcp-server.js` is a self-contained bundle that serves four read-only tools over stdio: `scholar_search`, `scholar_lookup`, `scholar_open_access`, and `scholar_daily_papers`. It reads its configuration from the `DSH_SCHOLAR_MCP_CONFIG` environment variable as one JSON object validated by the same `Config` schema, and keeps its cache in memory because the process holds no storage domain. It has no bin and is started by an MCP client entry, for example `command: node` with the bundle path as its argument and `placement: environment`, so [`mcp-environment`](../../packages/experimental/mcp-environment/README.md) can run it inside the environment bound to an Agent. Service failures reach the model as tool errors of the form `<code>: <message>`, without URLs or the contact address.
+`lib/mcp-server.js` is a self-contained bundle that serves seven read-only tools over stdio: `scholar_search`, `scholar_lookup`, `scholar_open_access`, `scholar_daily_papers`, `scholar_venue_papers`, `scholar_author_papers`, and `scholar_citations`. Each description tells the model the results are untrusted content from public sources. It reads its configuration from the `DSH_SCHOLAR_MCP_CONFIG` environment variable as one JSON object validated by the same `Config` schema, and keeps its cache in memory because the process holds no storage domain. It has no bin and is started by an MCP client entry (`transport: stdio`, `serverName`, `command: node` with the bundle path as its argument, and `placement: environment`), so [`mcp-environment`](../../packages/experimental/mcp-environment/README.md) can run it inside the environment bound to an Agent. Service failures reach the model as tool errors of the form `<code>: <message>`, without URLs or the contact address. Environment images do not yet ship the bundle; until they do, copy it into the workspace volume. Rate limits are kept per process, so a Host and an MCP server that use one source do not coordinate.
 
 <a id="zotero-connector"></a>
 ## Zotero connector
 
-`ctx.zotero` talks to one library of the Zotero Web API v3. `libraryType` (`user` or `group`), `libraryId`, `baseUrl` (an origin: `https`, or `http` on a loopback host for local test servers), `pageSize` (at most 100), `maxResults`, `minIntervalMs`, `requestTimeoutMs`, `maxResponseBytes`, `maxRetries`, `baseBackoffMs`, `maxBackoffMs`, and `maxWriteChars` are validated `Config` fields; a bad value, a `baseUrl` with a path or credentials, or an unknown key fails at load. The transport stays on the configured origin, follows no redirect, and caps every body. `ZoteroTransport` is the port a host or test substitutes.
+`ctx.zotero` talks to one library of the Zotero Web API v3. `libraryType` (`user` or `group`), `libraryId`, `baseUrl` (an origin: `https`, or `http` on a loopback host for local test servers), `pageSize` (at most 100), `maxResults`, `minIntervalMs`, `requestTimeoutMs`, `maxResponseBytes`, `maxRetries`, `baseBackoffMs`, `maxBackoffMs`, `maxWriteChars`, `maxTags`, `maxCreators`, `maxCollections`, `maxAbstractChars`, `notePreviewChars`, and `maxPendingApprovals` are validated `Config` fields; a bad value, a `baseUrl` with a path or credentials, or an unknown key fails at load. The transport stays on the configured origin, follows no redirect, and caps every body. `ZoteroTransport` is the port a host or test substitutes.
 
-Reads: `collections`, `items` (top-level items by default, or with children), `item`, and `children` follow `Total-Results` pagination in pages of `pageSize` until `limit` or the end, and report `total` and `truncated`. Every result carries the `Last-Modified-Version` of the library; pages that disagree fail with `ZOTERO_CONFLICT`, so a result never mixes two library versions. Items are normalized to `ZoteroItem`; attachments carry `linkMode`, `contentType`, `filename`, and `md5` only, never a Host path, and library text such as titles and notes is untrusted data.
+Reads: `collections`, `items` (top-level items by default, or with children), `item`, and `children` follow `Total-Results` pagination in pages of `pageSize` until `limit` or the end, and report `total` and `truncated`; a truncated `collections` or `items` result carries `next` for `cursor`, and a page that is empty before `total` is reached fails with `ZOTERO_RESPONSE_INVALID`. Every result carries the `Last-Modified-Version` of the library; pages that disagree fail with `ZOTERO_CONFLICT`, so a result never mixes two library versions. Items are normalized to `ZoteroItem`; attachments carry `linkMode`, `contentType`, `filename`, `md5`, and `url` only, never a Host path, and library text such as titles and notes is untrusted data.
 
-Incremental sync: `changes({ since })` sends `If-Modified-Since-Version` on its first request. A `304 Not Modified` returns `modified: false` and the same `version`. Otherwise it returns the items and collections modified after `since`, the keys from `/deleted`, and the `version` of the items read, which the caller keeps and passes next time. A `truncated` result must not advance the caller's cursor. The service stores no cursor.
+Incremental sync: `changes({ since })` sends `If-Modified-Since-Version` on its first request. A `304 Not Modified` returns `modified: false` and the same `version`. Otherwise it returns the items and collections modified after `since`, including those in the trash (marked `deleted`), the keys from `/deleted` (read on the first call only), and the `version` of the items read, which the caller keeps and passes next time. A `truncated` result carries `next`; passing it as `cursor` continues the same read and fails with `ZOTERO_CONFLICT` when the library version moved. Only a result that is not truncated gives a `version` to keep. The service stores no cursor.
 
 Rate limits: a `Backoff` header on any answer holds every later request for that many seconds. A `Retry-After` on `429` or `503` is waited for, otherwise `baseBackoffMs` doubled per retry, up to `maxRetries`. A wait above `maxBackoffMs`, whether from `Retry-After` or a standing `Backoff`, fails with `ZOTERO_RATE_LIMITED` and `retryAfterMs` instead of waiting. Waits run on the injected clock and end when the caller's `AbortSignal` fires.
 
 Credentials: `apiKeyRef` names a credential reference, resolved through `ctx.credentials` before each request so a rotated key applies at once and a caller that an access grant refuses has no credential. The key reaches only the `Zotero-API-Key` header. It is not part of any URL, configuration, error, tool result, approval prompt, or log line, and errors carry no `cause` because a transport failure object can hold the request. A missing credential fails with `ZOTERO_CREDENTIAL_MISSING` naming the reference.
 
-Writes are `publish`-class actions (decision D13 in the [delivery plan](../../.agents/skills/dsh-stage2-delivery/references/plan.md)). `zotero_write` declares `publish` to `ctx.autonomy` and registers a `tools/pre-execute` gate that shows the approver the whole write (library, action, and every field) and records its SHA-256 digest for the call id. `ctx.zotero.write(request, { callId })` prepares the same write, takes the recorded digest once, and refuses with `ZOTERO_APPROVAL_REQUIRED` when none matches, before it reads the credential or sends a request. A write longer than `maxWriteChars`, or with a malformed field, is refused at the gate before anyone is asked. `add-item` and `add-note` send one object with a `Zotero-Write-Token` that retries repeat; `update-item` sends `If-Unmodified-Since-Version` with the version the caller read and fails with `ZOTERO_CONFLICT` when the item changed. A note is stored as escaped HTML paragraphs. When Zotero accepts the request but refuses the object, the write fails with `ZOTERO_WRITE_REJECTED` and Zotero's reason.
+Writes are `publish`-class actions (decision D13 in the [delivery plan](../../.agents/skills/dsh-stage2-delivery/references/plan.md)). `zotero_write` declares `publish` to `ctx.autonomy` and registers a `tools/pre-execute` gate that shows the approver the whole write (library, action, and every field), requires a fresh approval so no standing allowance covers it, and records its SHA-256 digest for the Session and call id; a Session holds at most `maxPendingApprovals` recorded writes, and the entry is cleared when the call ends. Text with control or invisible characters is refused, so the approver sees what is sent. `ctx.zotero.write(request, { sessionId, callId })` prepares the same write, takes the recorded digest once, and refuses with `ZOTERO_APPROVAL_REQUIRED` when none matches, before it reads the credential or sends a request. A write longer than `maxWriteChars`, or with a malformed field, is refused at the gate before anyone is asked. `add-item` and `add-note` send one object with a `Zotero-Write-Token` that retries repeat; `update-item` sends `If-Unmodified-Since-Version` with the version the caller read and fails with `ZOTERO_CONFLICT` when the item changed. A note is stored as escaped HTML paragraphs. When Zotero accepts the request but refuses the object, the write fails with `ZOTERO_WRITE_REJECTED` and Zotero's reason, quoted up to 200 characters.
 
-Tools: `zotero_read` (`collections`, `items`, `item`, `children`, `changes`) is a read effect declared as `read`; `zotero_write` (`add_item`, `add_note`, `update_item`) is a write effect declared as `publish`. Failures reach the model as `<code>: <message>`.
+Tools: `zotero_read` (`collections`, `items`, `item`, `children`, `changes`; `continuation` resumes a truncated result) is a read effect declared as `read`; `zotero_write` (`add_item`, `add_note`, `update_item`) is a write effect declared as `publish`. Failures reach the model as `<code>: <message>`; a denial reaches it as the approval service's refusal text. Results of both tools are untrusted content; their taint labels belong to the `taint` plugin.
 
 Zotero failures raise `ZoteroError` with `ZOTERO_INPUT_INVALID`, `ZOTERO_APPROVAL_REQUIRED`, `ZOTERO_CREDENTIAL_MISSING`, `ZOTERO_FORBIDDEN`, `ZOTERO_NOT_FOUND`, `ZOTERO_CONFLICT`, `ZOTERO_WRITE_REJECTED`, `ZOTERO_RATE_LIMITED`, `ZOTERO_HTTP_ERROR`, `ZOTERO_RESPONSE_INVALID`, `ZOTERO_TOO_LARGE`, `ZOTERO_TRANSPORT_FAILED`, `ZOTERO_ABORTED`, or `ZOTERO_CLOSED`. Messages name the status and the credential reference and never carry URLs, the API key, or library content.
 
 ## Error codes
 
-Failures raise `ScholarError` (subclass of `HarnessError`) with `SCHOLAR_INPUT_INVALID`, `SCHOLAR_SOURCE_DISABLED`, `SCHOLAR_OPERATION_UNSUPPORTED`, `SCHOLAR_NOT_FOUND`, `SCHOLAR_RATE_LIMITED`, `SCHOLAR_HTTP_ERROR`, `SCHOLAR_RESPONSE_INVALID`, `SCHOLAR_TOO_LARGE`, `SCHOLAR_TRANSPORT_FAILED`, `SCHOLAR_ABORTED`, or `SCHOLAR_CLOSED`. Messages name the source and status and never carry URLs, query text, the contact address, or Host paths.
+Failures raise `ScholarError` (subclass of `HarnessError`) with `SCHOLAR_INPUT_INVALID`, `SCHOLAR_SOURCE_DISABLED`, `SCHOLAR_OPERATION_UNSUPPORTED`, `SCHOLAR_NOT_FOUND`, `SCHOLAR_RATE_LIMITED`, `SCHOLAR_HTTP_ERROR`, `SCHOLAR_RESPONSE_INVALID`, `SCHOLAR_TOO_LARGE`, `SCHOLAR_TRANSPORT_FAILED`, `SCHOLAR_CACHE_FAILED`, `SCHOLAR_ABORTED`, or `SCHOLAR_CLOSED`. Messages name the source and status and never carry URLs, query text, the contact address, or Host paths.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -131,9 +131,36 @@ dailyPapers(request: ScholarDailyRequest, signal?: AbortSignal): Promise<Scholar
  * @throws {@link ScholarError} with `SCHOLAR_TOO_LARGE` when the archive exceeds `maxArchiveBytes`.
  */
 arxivSource(request: ScholarArxivSourceRequest, signal?: AbortSignal): Promise<ScholarArchive>
+
+/**
+ * List the notes of one OpenReview venue, newest first.
+ * @param request - venue id, limit, and optional publication cutoff.
+ * @param signal - aborts waits and the request.
+ * @returns normalized records.
+ * @throws {@link ScholarError} when `openreview` is disabled, the venue id is malformed, or the request fails.
+ */
+venuePapers(request: ScholarVenueRequest, signal?: AbortSignal): Promise<ScholarSearchResult>
+
+/**
+ * List the papers of one Semantic Scholar author.
+ * @param request - author id, limit, and optional publication cutoff.
+ * @param signal - aborts waits and the request.
+ * @returns normalized records.
+ * @throws {@link ScholarError} when `semantic-scholar` is disabled, the author id is malformed, or the request fails.
+ */
+authorPapers(request: ScholarAuthorRequest, signal?: AbortSignal): Promise<ScholarSearchResult>
+
+/**
+ * List the papers that cite a Semantic Scholar paper, or the papers it cites.
+ * @param request - paper id, direction, limit, and optional publication cutoff.
+ * @param signal - aborts waits and the request.
+ * @returns normalized records.
+ * @throws {@link ScholarError} when `semantic-scholar` is disabled, the paper id is malformed, or the request fails.
+ */
+citations(request: ScholarCitationsRequest, signal?: AbortSignal): Promise<ScholarSearchResult>
 ```
 
-Types: [ScholarArchive](scholar.md#sources-and-operations) · [ScholarArxivSourceRequest](scholar.md#sources-and-operations) · [ScholarDailyRequest](scholar.md#sources-and-operations) · [ScholarLookupRequest](scholar.md#sources-and-operations) · [ScholarLookupResult](scholar.md#sources-and-operations) · [ScholarOpenAccessRequest](scholar.md#sources-and-operations) · [ScholarOpenAccessResult](scholar.md#sources-and-operations) · [ScholarSearchRequest](scholar.md#sources-and-operations) · [ScholarSearchResult](scholar.md#sources-and-operations)
+Types: [ScholarArchive](scholar.md#sources-and-operations) · [ScholarArxivSourceRequest](scholar.md#sources-and-operations) · [ScholarAuthorRequest](scholar.md#sources-and-operations) · [ScholarCitationsRequest](scholar.md#sources-and-operations) · [ScholarDailyRequest](scholar.md#sources-and-operations) · [ScholarLookupRequest](scholar.md#sources-and-operations) · [ScholarLookupResult](scholar.md#sources-and-operations) · [ScholarOpenAccessRequest](scholar.md#sources-and-operations) · [ScholarOpenAccessResult](scholar.md#sources-and-operations) · [ScholarSearchRequest](scholar.md#sources-and-operations) · [ScholarSearchResult](scholar.md#sources-and-operations) · [ScholarVenueRequest](scholar.md#sources-and-operations)
 
 Source: [`packages/experimental/scholar/src/types.ts`](../../packages/experimental/scholar/src/types.ts)
 <!-- END GENERATED cordis-surface -->

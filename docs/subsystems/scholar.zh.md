@@ -10,12 +10,12 @@
 | 来源 id | 搜索 | 查询标识符 | 其他 |
 |---|---|---|---|
 | `openalex` | `GET /works` | 作品 id（如 `W2741809807`）或 DOI | |
-| `semantic-scholar` | Graph API `paper/search` | 40 字符论文 id，或 `DOI:`、`ARXIV:`、`PMID:`、`PMCID:`、`CorpusId:`、`MAG:`、`ACL:` 后接 id | |
+| `semantic-scholar` | Graph API `paper/search` | 40 字符论文 id，或 `DOI:`、`ARXIV:`、`PMID:`、`PMCID:`、`CorpusId:`、`MAG:`、`ACL:` 后接 id | `authorPapers` 列出作者的论文；`citations` 列出引用某篇论文的论文，或其引用的论文 |
 | `crossref` | `GET /works` | DOI | |
-| `arxiv` | `export.arxiv.org` 上的 Atom API | arXiv id，可带版本 | `arxivSource` 从 `arxiv.org` 下载 `e-print` 源码归档 |
+| `arxiv` | `export.arxiv.org` 上的 Atom API；`categories`、`submittedAfter`、`submittedBefore` 与 `sort` 在来源处缩小范围 | arXiv id，可带版本 | `arxivSource` 从 `arxiv.org` 下载 `e-print` 源码归档 |
 | `europe-pmc` | REST `search`，`resultType=core` | `SRC:ID`（如 `MED:28410191`）或纯 PMID | |
 | `pubmed` | E-utilities `esearch` 后接 `esummary` | 数字 PMID | 摘要记录不含 abstract |
-| `openreview` | API 2 `notes/search` | note id | 没有标题的 note 被跳过 |
+| `openreview` | API 2 `notes/search` | note id | 没有标题的 note 被跳过；`venuePapers` 按时间从新到旧列出一个会场的 note |
 | `dblp` | 出版物搜索 API | 无 | |
 | `huggingface` | 论文搜索 | arXiv id | `dailyPapers` 列出某一天的精选论文 |
 | `unpaywall` | 无；搜索经由 `openalex` | 无 | `openAccess` 按 DOI 查询 |
@@ -24,7 +24,7 @@
 
 ## 规范化记录
 
-`ScholarPaper` 包含 `source`、来源原生的 `id`、`title`、`authors`，以及可选的 `publishedAt`（`YYYY`、`YYYY-MM` 或 `YYYY-MM-DD`）、`venue`、`doi`（去前缀并小写）、`arxivId`、`pmid`、`abstract`、`url`、`openAccessUrl` 和 `citationCount`。来源没有给出的字段保持缺省，服务从不编造。
+`ScholarPaper` 包含 `source`、来源原生的 `id`、`title`、`authors`，以及可选的 `publishedAt`（`YYYY`、`YYYY-MM` 或 `YYYY-MM-DD`）、`venue`、`doi`（去前缀并小写）、`arxivId`、`pmid`、`abstract`、`url`、`openAccessUrl` 和 `citationCount`。来源没有给出的字段保持缺省，服务从不编造。每个结果还带有 `retrievedAt`，即来源作答的时间：调用时间，缓存结果则是其缓存行写入的时间。来源给出的时间戳超出可表示日期范围时，该记录视为无日期。
 
 ## 礼貌池与速率限制
 
@@ -34,7 +34,7 @@
 
 ## 缓存
 
-`scholar_cache` 存储域（版本 1）只有一张表 `entries`，键为 `<来源>|<操作>|<请求字段的 sha256>`。一行保存来源、操作（`search`、`lookup`、`open-access` 或 `daily`）、`storedAt`、`expiresAt` 和规范化载荷。载荷是 `publishedBefore` 过滤之前的来源调用结果，所以一次缓存的搜索可服务任意截止日期。一行在 `cacheTtlMs` 内有效（`0` 表示关闭缓存）；过期行在下次读取时删除，超过 `cacheMaxEntries` 时淘汰最旧的行。归档下载从不缓存。没有发出请求时结果报告 `cached: true`。缓存命中不发请求，也不计入来源的间隔。
+`scholar_cache` 存储域（版本 1）只有一张表 `entries`，键为 `<来源>|<操作>|<请求字段的 sha256>`。一行保存来源、操作（`search`、`lookup`、`open-access` 或 `daily`；会场、作者与引用列表使用 `search` 并带各自的键字段）、`storedAt`、`expiresAt` 和规范化载荷。载荷是 `publishedBefore` 过滤之前的来源调用结果，所以一次缓存的搜索可服务任意截止日期。一行在 `cacheTtlMs` 内有效（`0` 表示关闭缓存）；过期行在下次读取时删除，超过 `cacheMaxEntries` 时淘汰最旧的行。归档下载从不缓存。没有发出请求时结果报告 `cached: true`。缓存读写失败时抛出 `SCHOLAR_CACHE_FAILED`，而不是被跳过；`requestTimeoutMs` 与 `cacheTtlMs` 有上限（2147483647 毫秒与 100 年），超限在加载时失败。缓存命中不发请求，也不计入来源的间隔。
 
 ## 发表日期截止
 
@@ -47,30 +47,30 @@
 <a id="mcp-server"></a>
 ## MCP 服务器
 
-`lib/mcp-server.js` 是自包含的打包文件，通过 stdio 提供四个只读工具：`scholar_search`、`scholar_lookup`、`scholar_open_access` 和 `scholar_daily_papers`。它从环境变量 `DSH_SCHOLAR_MCP_CONFIG` 读取一个 JSON 对象作为配置，并由同一个 `Config` schema 校验；进程没有存储域，缓存保存在内存中。它没有 bin，由 MCP 客户端条目启动，例如 `command: node`、以打包文件路径为参数并设置 `placement: environment`，这样 [`mcp-environment`](../../packages/experimental/mcp-environment/README.zh.md) 就能在绑定到 Agent 的环境内运行它。服务失败以 `<code>: <message>` 形式的工具错误到达模型，不含 URL 和联系邮箱。
+`lib/mcp-server.js` 是自包含的打包文件，通过 stdio 提供七个只读工具：`scholar_search`、`scholar_lookup`、`scholar_open_access`、`scholar_daily_papers`、`scholar_venue_papers`、`scholar_author_papers` 和 `scholar_citations`。每个描述都告知模型：结果是来自公开来源的不可信内容。它从环境变量 `DSH_SCHOLAR_MCP_CONFIG` 读取一个 JSON 对象作为配置，并由同一个 `Config` schema 校验；进程没有存储域，缓存保存在内存中。它没有 bin，由 MCP 客户端条目启动（`transport: stdio`、`serverName`、`command: node` 并以打包文件路径为参数、`placement: environment`），这样 [`mcp-environment`](../../packages/experimental/mcp-environment/README.zh.md) 就能在绑定到 Agent 的环境内运行它。服务失败以 `<code>: <message>` 形式的工具错误到达模型，不含 URL 和联系邮箱。环境镜像尚未附带该打包文件，在此之前请把它复制到工作区卷中。速率限制按进程计，Host 与 MCP 服务器使用同一来源时互不协调。
 
 <a id="zotero-connector"></a>
 ## Zotero 连接器
 
-`ctx.zotero` 与 Zotero Web API v3 的一个文库通信。`libraryType`（`user` 或 `group`）、`libraryId`、`baseUrl`（一个源：`https`，本地测试服务器可在回环主机上用 `http`）、`pageSize`（至多 100）、`maxResults`、`minIntervalMs`、`requestTimeoutMs`、`maxResponseBytes`、`maxRetries`、`baseBackoffMs`、`maxBackoffMs` 与 `maxWriteChars` 都是经校验的 `Config` 字段；错误的值、带路径或凭据的 `baseUrl`、未知的键都会在加载时失败。传输层只停留在配置的源上，不跟随重定向，并限制每个响应体的大小。`ZoteroTransport` 是宿主或测试替换的端口。
+`ctx.zotero` 与 Zotero Web API v3 的一个文库通信。`libraryType`（`user` 或 `group`）、`libraryId`、`baseUrl`（一个源：`https`，本地测试服务器可在回环主机上用 `http`）、`pageSize`（至多 100）、`maxResults`、`minIntervalMs`、`requestTimeoutMs`、`maxResponseBytes`、`maxRetries`、`baseBackoffMs`、`maxBackoffMs` 以及 `maxWriteChars`、`maxTags`、`maxCreators`、`maxCollections`、`maxAbstractChars`、`notePreviewChars` 与 `maxPendingApprovals` 是已校验的 `Config` 字段；错误的值、带路径或凭据的 `baseUrl`、未知的键都会在加载时失败。传输层只停留在配置的源上，不跟随重定向，并限制每个响应体的大小。`ZoteroTransport` 是宿主或测试替换的端口。
 
-读取：`collections`、`items`（默认只含顶层条目，也可含子条目）、`item` 与 `children` 按 `Total-Results` 以 `pageSize` 为页大小分页，直到 `limit` 或末尾，并报告 `total` 与 `truncated`。每个结果都带文库的 `Last-Modified-Version`；各页版本不一致时以 `ZOTERO_CONFLICT` 失败，因此结果不会混合两个文库版本。条目被规范化为 `ZoteroItem`；附件只含 `linkMode`、`contentType`、`filename` 与 `md5`，从不含 Host 路径，标题与笔记等文库文本是不可信数据。
+读取：`collections`、`items`（默认只含顶层条目，也可含子条目）、`item` 与 `children` 按 `Total-Results` 以 `pageSize` 为页大小分页，直到 `limit` 或末尾，并报告 `total` 与 `truncated`；被截断的 `collections` 或 `items` 结果带有可作 `cursor` 的 `next`，在达到 `total` 之前出现空页则以 `ZOTERO_RESPONSE_INVALID` 失败。每个结果都带文库的 `Last-Modified-Version`；各页版本不一致时以 `ZOTERO_CONFLICT` 失败，因此结果不会混合两个文库版本。条目被规范化为 `ZoteroItem`；附件只含 `linkMode`、`contentType`、`filename`、`md5` 与 `url`，从不含 Host 路径，标题与笔记等文库文本是不可信数据。
 
-增量同步：`changes({ since })` 在第一个请求上发送 `If-Modified-Since-Version`。收到 `304 Not Modified` 时返回 `modified: false` 与相同的 `version`。否则返回 `since` 之后修改的条目与集合、来自 `/deleted` 的键，以及所读条目的 `version`，调用方保存它并在下次传入。结果为 `truncated` 时调用方不得推进游标。服务本身不保存游标。
+增量同步：`changes({ since })` 在第一个请求上发送 `If-Modified-Since-Version`。收到 `304 Not Modified` 时返回 `modified: false` 与相同的 `version`。否则返回 `since` 之后修改的条目与集合（包括回收站中标记为 `deleted` 的）、来自 `/deleted` 的键（仅在首次调用时读取），以及所读条目的 `version`，调用方保存它并在下次传入。被截断的结果带有 `next`；把它作为 `cursor` 传回即可继续同一次读取，文库版本已变化时以 `ZOTERO_CONFLICT` 失败。只有未被截断的结果才给出可保留的 `version`。服务本身不保存游标。
 
 速率限制：任何响应上的 `Backoff` 头都会让之后的每个请求等待相应秒数。`429` 或 `503` 上的 `Retry-After` 会被等待，否则使用 `baseBackoffMs` 并每次重试加倍，至多 `maxRetries` 次。无论来自 `Retry-After` 还是持续的 `Backoff`，超过 `maxBackoffMs` 的等待都以 `ZOTERO_RATE_LIMITED` 与 `retryAfterMs` 失败，而不是等待。等待使用注入的时钟，并在调用方的 `AbortSignal` 触发时结束。
 
 凭据：`apiKeyRef` 指定一个凭据引用，在每次请求前通过 `ctx.credentials` 解析，所以轮换后的密钥立即生效，被访问授权拒绝的调用方没有凭据。密钥只进入 `Zotero-API-Key` 请求头，不出现在任何 URL、配置、错误、工具结果、批准提示或日志行中；错误不带 `cause`，因为传输失败对象可能持有请求。缺少凭据时以 `ZOTERO_CREDENTIAL_MISSING` 失败，并指明引用名。
 
-写入属于 `publish` 类动作（[交付计划](../../.agents/skills/dsh-stage2-delivery/references/plan.md)中的决定 D13）。`zotero_write` 向 `ctx.autonomy` 声明 `publish`，并注册一个 `tools/pre-execute` 闸门，向批准者展示完整的写入内容（文库、动作与每个字段），并为调用 id 记录其 SHA-256 摘要。`ctx.zotero.write(request, { callId })` 准备同一次写入，只取一次已记录的摘要，没有匹配项时以 `ZOTERO_APPROVAL_REQUIRED` 拒绝，发生在读取凭据和发送请求之前。长于 `maxWriteChars` 或字段格式错误的写入在闸门处被拒绝，不会去询问任何人。`add-item` 与 `add-note` 发送一个对象，并带重试时重复使用的 `Zotero-Write-Token`；`update-item` 发送带有调用方所读版本的 `If-Unmodified-Since-Version`，条目已变化时以 `ZOTERO_CONFLICT` 失败。笔记以转义后的 HTML 段落存储。Zotero 接受请求但拒绝该对象时，写入以 `ZOTERO_WRITE_REJECTED` 和 Zotero 给出的原因失败。
+写入属于 `publish` 类动作（[交付计划](../../.agents/skills/dsh-stage2-delivery/references/plan.md)中的决定 D13）。`zotero_write` 向 `ctx.autonomy` 声明 `publish`，并注册一个 `tools/pre-execute` 闸门，向批准者展示完整的写入内容（文库、动作与每个字段），要求新的批准以使任何长期许可都不覆盖它，并为会话与调用 id 记录其 SHA-256 摘要；一个会话最多持有 `maxPendingApprovals` 条已记录的写入，调用结束时该条目被清除。含控制字符或不可见字符的文本会被拒绝，使批准者所见即所发。`ctx.zotero.write(request, { sessionId, callId })` 准备同一次写入，只取一次已记录的摘要，没有匹配项时以 `ZOTERO_APPROVAL_REQUIRED` 拒绝，发生在读取凭据和发送请求之前。长于 `maxWriteChars` 或字段格式错误的写入在闸门处被拒绝，不会去询问任何人。`add-item` 与 `add-note` 发送一个对象，并带重试时重复使用的 `Zotero-Write-Token`；`update-item` 发送带有调用方所读版本的 `If-Unmodified-Since-Version`，条目已变化时以 `ZOTERO_CONFLICT` 失败。笔记以转义后的 HTML 段落存储。Zotero 接受请求但拒绝该对象时，写入以 `ZOTERO_WRITE_REJECTED` 和 Zotero 给出的原因失败，原因至多引用 200 个字符。
 
-工具：`zotero_read`（`collections`、`items`、`item`、`children`、`changes`）是读取效果，声明为 `read`；`zotero_write`（`add_item`、`add_note`、`update_item`）是写入效果，声明为 `publish`。失败以 `<code>: <message>` 到达模型。
+工具：`zotero_read`（`collections`、`items`、`item`、`children`、`changes`；`continuation` 用于继续被截断的结果）是读取效果，声明为 `read`；`zotero_write`（`add_item`、`add_note`、`update_item`）是写入效果，声明为 `publish`。失败以 `<code>: <message>` 到达模型；拒绝则以批准服务的拒绝文本到达。两个工具的结果都是不可信内容，其污点标签由 `taint` 插件负责。
 
 Zotero 失败抛出 `ZoteroError`，码为 `ZOTERO_INPUT_INVALID`、`ZOTERO_APPROVAL_REQUIRED`、`ZOTERO_CREDENTIAL_MISSING`、`ZOTERO_FORBIDDEN`、`ZOTERO_NOT_FOUND`、`ZOTERO_CONFLICT`、`ZOTERO_WRITE_REJECTED`、`ZOTERO_RATE_LIMITED`、`ZOTERO_HTTP_ERROR`、`ZOTERO_RESPONSE_INVALID`、`ZOTERO_TOO_LARGE`、`ZOTERO_TRANSPORT_FAILED`、`ZOTERO_ABORTED` 或 `ZOTERO_CLOSED`。消息指明状态与凭据引用，从不携带 URL、API 密钥或文库内容。
 
 ## 错误码
 
-失败抛出 `ScholarError`（`HarnessError` 的子类），码为 `SCHOLAR_INPUT_INVALID`、`SCHOLAR_SOURCE_DISABLED`、`SCHOLAR_OPERATION_UNSUPPORTED`、`SCHOLAR_NOT_FOUND`、`SCHOLAR_RATE_LIMITED`、`SCHOLAR_HTTP_ERROR`、`SCHOLAR_RESPONSE_INVALID`、`SCHOLAR_TOO_LARGE`、`SCHOLAR_TRANSPORT_FAILED`、`SCHOLAR_ABORTED` 或 `SCHOLAR_CLOSED`。消息只写来源和状态，不含 URL、查询文本、联系邮箱和 Host 路径。
+失败抛出 `ScholarError`（`HarnessError` 的子类），码为 `SCHOLAR_INPUT_INVALID`、`SCHOLAR_SOURCE_DISABLED`、`SCHOLAR_OPERATION_UNSUPPORTED`、`SCHOLAR_NOT_FOUND`、`SCHOLAR_RATE_LIMITED`、`SCHOLAR_HTTP_ERROR`、`SCHOLAR_RESPONSE_INVALID`、`SCHOLAR_TOO_LARGE`、`SCHOLAR_TRANSPORT_FAILED`、`SCHOLAR_CACHE_FAILED`、`SCHOLAR_ABORTED` 或 `SCHOLAR_CLOSED`。消息只写来源和状态，不含 URL、查询文本、联系邮箱和 Host 路径。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -131,9 +131,36 @@ dailyPapers(request: ScholarDailyRequest, signal?: AbortSignal): Promise<Scholar
  * @throws {@link ScholarError} with `SCHOLAR_TOO_LARGE` when the archive exceeds `maxArchiveBytes`.
  */
 arxivSource(request: ScholarArxivSourceRequest, signal?: AbortSignal): Promise<ScholarArchive>
+
+/**
+ * List the notes of one OpenReview venue, newest first.
+ * @param request - venue id, limit, and optional publication cutoff.
+ * @param signal - aborts waits and the request.
+ * @returns normalized records.
+ * @throws {@link ScholarError} when `openreview` is disabled, the venue id is malformed, or the request fails.
+ */
+venuePapers(request: ScholarVenueRequest, signal?: AbortSignal): Promise<ScholarSearchResult>
+
+/**
+ * List the papers of one Semantic Scholar author.
+ * @param request - author id, limit, and optional publication cutoff.
+ * @param signal - aborts waits and the request.
+ * @returns normalized records.
+ * @throws {@link ScholarError} when `semantic-scholar` is disabled, the author id is malformed, or the request fails.
+ */
+authorPapers(request: ScholarAuthorRequest, signal?: AbortSignal): Promise<ScholarSearchResult>
+
+/**
+ * List the papers that cite a Semantic Scholar paper, or the papers it cites.
+ * @param request - paper id, direction, limit, and optional publication cutoff.
+ * @param signal - aborts waits and the request.
+ * @returns normalized records.
+ * @throws {@link ScholarError} when `semantic-scholar` is disabled, the paper id is malformed, or the request fails.
+ */
+citations(request: ScholarCitationsRequest, signal?: AbortSignal): Promise<ScholarSearchResult>
 ```
 
-Types: [ScholarArchive](scholar.zh.md#sources-and-operations) · [ScholarArxivSourceRequest](scholar.zh.md#sources-and-operations) · [ScholarDailyRequest](scholar.zh.md#sources-and-operations) · [ScholarLookupRequest](scholar.zh.md#sources-and-operations) · [ScholarLookupResult](scholar.zh.md#sources-and-operations) · [ScholarOpenAccessRequest](scholar.zh.md#sources-and-operations) · [ScholarOpenAccessResult](scholar.zh.md#sources-and-operations) · [ScholarSearchRequest](scholar.zh.md#sources-and-operations) · [ScholarSearchResult](scholar.zh.md#sources-and-operations)
+Types: [ScholarArchive](scholar.zh.md#sources-and-operations) · [ScholarArxivSourceRequest](scholar.zh.md#sources-and-operations) · [ScholarAuthorRequest](scholar.zh.md#sources-and-operations) · [ScholarCitationsRequest](scholar.zh.md#sources-and-operations) · [ScholarDailyRequest](scholar.zh.md#sources-and-operations) · [ScholarLookupRequest](scholar.zh.md#sources-and-operations) · [ScholarLookupResult](scholar.zh.md#sources-and-operations) · [ScholarOpenAccessRequest](scholar.zh.md#sources-and-operations) · [ScholarOpenAccessResult](scholar.zh.md#sources-and-operations) · [ScholarSearchRequest](scholar.zh.md#sources-and-operations) · [ScholarSearchResult](scholar.zh.md#sources-and-operations) · [ScholarVenueRequest](scholar.zh.md#sources-and-operations)
 
 Source: [`packages/experimental/scholar/src/types.ts`](../../packages/experimental/scholar/src/types.ts)
 <!-- END GENERATED cordis-surface -->
