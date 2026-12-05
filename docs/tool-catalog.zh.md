@@ -7996,6 +7996,7 @@ Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/ex
 - snapshot：保存环境状态；可选标签。
 - restore：用快照替换环境状态（snapshotId 取自 status）。需要批准；在你的下一轮开始时生效。
 - request_change：change 为 widen_network（domains）、add_gpu（gpus 为期望总数）或 change_image（image 为按摘要固定的引用），并附 reason。需要批准。网络变更在下一次请求时生效；GPU 与镜像变更在你的下一轮开始时重启环境。
+- request_change 带 takeover = browser（及 reason）请人类接管你的浏览器，例如登录。不要自己输入他们的密码。他们批准后，你之后的工具调用会等待，直到他们交还控制权；随后你会看到摘要：访问过的页面、按域名设置的 Cookie（仅名称）以及触及的文件。
 - forward_port：把环境内监听 port 的服务暴露为 Host 浏览器可打开的 URL；close: true 结束转发。
 
 ```json
@@ -8030,6 +8031,13 @@ Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/ex
         "change_image"
       ]
     },
+    "takeover": {
+      "type": "string",
+      "description": "request_change: browser asks a human to take over the browser, for example to sign in; use it instead of change.",
+      "enum": [
+        "browser"
+      ]
+    },
     "domains": {
       "type": "array",
       "description": "request_change widen_network: host names or wildcard patterns to allow.",
@@ -8047,7 +8055,7 @@ Source: [`packages/experimental/capability-catalog/src/tools.ts`](../packages/ex
     },
     "reason": {
       "type": "string",
-      "description": "request_change: why the change is needed; shown to the person who approves it."
+      "description": "request_change: why the change or takeover is needed; shown to the person who approves it."
     },
     "port": {
       "type": "integer",

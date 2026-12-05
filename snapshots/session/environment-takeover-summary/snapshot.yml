@@ -1,0 +1,10 @@
+version: 1
+scenario: environment-takeover-summary
+profile: headless
+composition: environment-takeover-summary
+recording: authored
+header:
+  class: environment-takeover-summary
+  pin: true
+replay:
+  override: true

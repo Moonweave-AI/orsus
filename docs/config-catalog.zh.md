@@ -1351,6 +1351,24 @@ export interface Config {
   maxConnections: number
   /** Largest CDP message accepted from a client or the browser, in bytes. */
   maxMessageBytes: number
+  /** Longest takeover summary this runtime produces, in UTF-16 code units. */
+  summaryMaxChars: number
+  /** Most visited page addresses a takeover summary lists. */
+  summaryMaxUrls: number
+  /** Most cookie domains a takeover summary lists. */
+  summaryMaxCookieDomains: number
+  /** Most cookie names listed under one domain. */
+  summaryMaxNamesPerDomain: number
+  /** Most file paths a takeover summary lists. */
+  summaryMaxFiles: number
+  /** Most workspace entries one before or after listing visits. */
+  summaryMaxScanEntries: number
+  /** Deepest workspace directory level a takeover listing enters. */
+  summaryScanDepth: number
+  /** Directory names a takeover listing never enters; the browser profile directory is skipped as well. */
+  summaryIgnoredDirectories: string[]
+  /** Milliseconds one request to the Agent's own browser may take while a takeover is recorded or summarized. */
+  summaryRequestTimeoutMs: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-browser-use-env -->
@@ -1803,7 +1821,7 @@ export interface CotTranslationPreferences {
 
 ## `@moonweaveai/dsh-experimental-client-ui-environment-view`
 
-- `inject`: `typert` · `environments` · `environmentBindings`
+- `inject`: `typert` · `environments` · `environmentBindings` · `systemPrompt` · `sessionProjections`
 - `source`: [`packages/experimental/client-ui-environment-view/src/config.ts:6`](../packages/experimental/client-ui-environment-view/src/config.ts)
 
 ```ts config-catalog
@@ -2174,7 +2192,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-environment`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/environment/src/index.ts:63`](../packages/experimental/environment/src/index.ts)
+- `source`: [`packages/experimental/environment/src/index.ts:64`](../packages/experimental/environment/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment`. */

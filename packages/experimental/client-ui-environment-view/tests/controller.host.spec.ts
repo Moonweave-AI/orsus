@@ -12,7 +12,7 @@ import EnvironmentViewController from '../src/index.ts'
 import type { VncChannel } from '../src/vnc.ts'
 import type { ViewFrame, ViewInput } from '../src/types.ts'
 import { FakeCdpBrowser } from './support/fake-browser.ts'
-import { agentOf, bindingsOf, eid, fakeOf, sid, type FakeAgent, type Place } from './support/helpers.ts'
+import { agentOf, bindingsOf, eid, fakeOf, provideRequestContext, sid, type FakeAgent, type Place } from './support/helpers.ts'
 import { relayWorld } from './support/relay-world.ts'
 import { Collector, FakeUplink, invocationOf } from './support/uplink.ts'
 
@@ -40,6 +40,7 @@ describe('EnvironmentViewController', () => {
     ctx = new Context()
     ctx.root.accessor('invocation', { get: () => current })
     ctx.provide('environmentBindings', bindingsOf(places))
+    provideRequestContext(ctx)
     ctx.provide('environments', fakeOf<Context['environments']>({
       ensureGui: () => Promise.resolve({ services: guiServices }),
       touchGui: (id: string) => { touched.push(id) },
@@ -335,6 +336,7 @@ describe('EnvironmentViewController', () => {
       ctx = new Context()
       ctx.root.accessor('invocation', { get: () => current })
       ctx.provide('environmentBindings', bindingsOf(places))
+      provideRequestContext(ctx)
       ctx.provide('environments', fakeOf<Context['environments']>({ ensureGui: () => Promise.resolve({ services: ['vnc'] }), touchGui: () => {} }))
       const logged = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
       controller = new EnvironmentViewController(ctx, Config({}), { vnc: () => Promise.resolve({ socket: channel, close: () => Promise.reject(new Error('stuck')) }) })
@@ -357,6 +359,7 @@ describe('EnvironmentViewController', () => {
       ctx = new Context()
       ctx.root.accessor('invocation', { get: () => current })
       ctx.provide('environmentBindings', bindingsOf(places))
+      provideRequestContext(ctx)
       ctx.provide('environments', fakeOf<Context['environments']>({ ensureGui: () => Promise.resolve({ services: ['vnc'] }), touchGui: () => {} }))
       controller = new EnvironmentViewController(ctx, Config({}), { worlds: () => Promise.resolve(world.world) })
       const abort = new AbortController()
@@ -371,6 +374,7 @@ describe('EnvironmentViewController', () => {
     it('builds without options', () => {
       const bare = new Context()
       bare.provide('environmentBindings', bindingsOf(places))
+      provideRequestContext(bare)
       expect(() => new EnvironmentViewController(bare, Config({}))).not.toThrow()
     })
   })

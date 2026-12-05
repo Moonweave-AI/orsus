@@ -1767,6 +1767,7 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   CustomTheme: 'custom theme fields are owned by packages/settings/member-preferences/README.md',
   DeletedGroup: 'deleted group fields are owned by packages/experimental/space-chat/README.md',
   EntryDescription: 'entry description fields are owned by packages/boot/config-editor/README.md',
+  FileSystem: 'the filesystem contract is owned by packages/fs/fs/README.md',
   GrantAllowanceRequest: 'grant allowance request fields are owned by packages/experimental/autonomy/README.md',
   InboxAction: 'inbox action fields are owned by packages/experimental/human-inbox/README.md',
   InboxApproverPolicy: 'inbox approver policy fields are owned by packages/experimental/human-inbox/README.md',

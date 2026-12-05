@@ -37,7 +37,7 @@ Choose this package when an Agent is bound to a container, VM, or remote environ
     cdpPort: 9222
 ```
 
-Every field has a default that matches the `env-gui` image layout. The fields are `chromiumCommand`, `relayCommand`, `profileDir` (`/workspace/.chromium-profile`), `policyDir` (`/etc/chromium/policies/managed`), `policyFileName`, `cdpPort`, `display` (absent runs Chromium headless), `chromiumSandbox` (`false` passes `--no-sandbox`, because the container is the isolation boundary), `listenPort`, `startTimeoutMs`, `pollIntervalMs`, `stopGraceMs`, `maxRelays`, `maxConnections`, and `maxMessageBytes`. Paths, the display, and the policy file name are checked at load.
+Every field has a default that matches the `env-gui` image layout. The fields are `chromiumCommand`, `relayCommand`, `profileDir` (`/workspace/.chromium-profile`), `policyDir` (`/etc/chromium/policies/managed`), `policyFileName`, `cdpPort`, `display` (absent runs Chromium headless), `chromiumSandbox` (`false` passes `--no-sandbox`, because the container is the isolation boundary), `listenPort`, `startTimeoutMs`, `pollIntervalMs`, `stopGraceMs`, `maxRelays`, `maxConnections`, `maxMessageBytes`, and the takeover summary limits `summaryMaxChars`, `summaryMaxUrls`, `summaryMaxCookieDomains`, `summaryMaxNamesPerDomain`, `summaryMaxFiles`, `summaryMaxScanEntries`, `summaryScanDepth`, `summaryIgnoredDirectories`, and `summaryRequestTimeoutMs`. Paths, the display, and the policy file name are checked at load.
 
 The consumer asks for an endpoint per Agent:
 
@@ -67,6 +67,8 @@ const { contextId } = await browser.ready()
 
 **Endpoint hardening.** The listener binds `127.0.0.1` only, accepts only loopback `Host` headers, refuses upgrades that carry an `Origin` header, and requires an unguessable path segment. Concurrent connections and message size are bounded by `maxConnections` and `maxMessageBytes`.
 
+**Takeover summary.** While the environment view's takeover service is mounted, the runtime registers a start listener and a summarizer with it. When a human takes over the `browser` surface, the recorder attaches a read-only DevTools probe to the Agent's own endpoint, reads the context's cookies, and lists the workspace through `ctx.environmentBindings.filesystemOf`. When control returns, it reads both again and renders one bounded text: page addresses visited (scheme, host and path, with query, fragment, user information and long opaque path segments removed), cookie names grouped by domain for cookies that appeared or changed, and workspace-relative paths created, changed or removed. Cookie values are compared by digest in memory and never leave the probe; the workspace listing skips `.git`, `node_modules`, and the browser profile directory. A probe, cookie or listing failure leaves that part out and is logged on the Host. Takeovers of other surfaces get no summary from this package.
+
 **Lifecycle.** Acquisition and release of one Agent's session are serialized by the shared `SessionResources` of `@moonweaveai/dsh-experimental-browser-use-runtime`. Rebinding the Agent (`environment/changed`) closes its connections and disposes its context, and the next use starts in the new environment. Disposing the Agent or the plugin closes every endpoint, context, relay, browser, and lease.
 
 <a id="further-exploration"></a>
@@ -84,15 +86,15 @@ const { contextId } = await browser.ready()
 
 #### What the model sees
 
-Nothing changes in tool names, schemas, or prompt text: the mounted provider keeps its own tool names, for example `browser_navigate` from Playwright MCP. Its browser tools operate on pages that live inside the Agent's environment; their results are ordinary tool results.
+Nothing changes in tool names, schemas, or prompt text: the mounted provider keeps its own tool names, for example `browser_navigate` from Playwright MCP. Its browser tools operate on pages that live inside the Agent's environment; their results are ordinary tool results. After a human takes over the browser and returns control, the summary this package produces is logged in the `returned` record of `environment/takeover` and shown to the next step by the environment view.
 
 #### Token effect
 
-Zero direct token effect.
+No effect on a request without a takeover. A returned takeover adds at most `summaryMaxChars` characters (2000 by default) to the steps of one turn.
 
 #### KV Cache effect
 
-This package appends or modifies no model-visible messages, so an existing prompt prefix stays reusable.
+This package appends or modifies no model-visible messages itself; the environment view shows the summary as request context, which changes the context block once at the return and once when the turn ends.
 
 ## Known Limitations and Deferred Work
 

@@ -20,7 +20,7 @@ import { EnvironmentToolError, reportFailure } from './errors.ts'
 import type { ForwardRegistry } from './forward.ts'
 import {
   describeChange, ENVIRONMENT_ACTION_CLASSES, resolveRequest,
-  type EnvironmentChange, type EnvironmentToolArguments, type EnvironmentToolRequest, type WideningRequest,
+  type EnvironmentChange, type EnvironmentTakeoverSurface, type EnvironmentToolArguments, type EnvironmentToolRequest, type WideningRequest,
 } from './request.ts'
 import { ENVIRONMENT_OUTPUT, ENVIRONMENT_PARAMETERS } from './schemas.ts'
 
@@ -33,6 +33,7 @@ const DESCRIPTION = [
   '- snapshot: save the environment state; optional label.',
   '- restore: replace the environment state with a snapshot (snapshotId from status). Asks for approval; applies when your next turn starts.',
   '- request_change: change = widen_network (domains), add_gpu (gpus = total wanted), or change_image (image = digest-pinned reference), with a reason. Asks for approval. Network changes apply at the next request; GPU and image changes restart the environment when your next turn starts.',
+  '- request_change with takeover = browser (and a reason) asks a human to take over your browser, for example to sign in. Never type their passwords yourself. When they approve, your later tool calls wait until they return control; then you see a summary of the pages visited, the cookies set by domain (names only), and the files touched.',
   '- forward_port: expose a server listening on port inside the environment as a URL the Host browser can open; close: true ends the forward.',
 ].join('\n')
 
@@ -100,7 +101,7 @@ function assertIsolated(binding: EnvironmentBinding, what: string): void {
 export function readArguments(value: unknown): EnvironmentToolArguments | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const fields: Readonly<Record<string, unknown>> = Object.fromEntries(Object.entries(value))
-  const { action, change } = fields
+  const { action, change, takeover } = fields
   if (typeof action !== 'string' || !Object.hasOwn(ENVIRONMENT_ACTION_CLASSES, action)) return undefined
   const text = (key: string): string | undefined => typeof fields[key] === 'string' ? fields[key] : undefined
   const { domains, gpus, port, close } = fields
@@ -109,6 +110,7 @@ export function readArguments(value: unknown): EnvironmentToolArguments | undefi
     label: text('label'),
     snapshotId: text('snapshotId'),
     change: typeof change === 'string' ? change as EnvironmentToolArguments['change'] : undefined,
+    takeover: typeof takeover === 'string' ? takeover as EnvironmentToolArguments['takeover'] : undefined,
     domains: Array.isArray(domains) ? domains.filter((entry): entry is string => typeof entry === 'string') : undefined,
     gpus: typeof gpus === 'number' ? gpus : undefined,
     image: text('image'),
@@ -124,6 +126,21 @@ function ownSnapshot(ctx: Context, environmentId: EnvironmentId, snapshotId: str
     throw new EnvironmentToolError(`Snapshot ${snapshotId} does not belong to your environment; use status to list its snapshots.`)
   }
   return snapshot
+}
+
+/** The part of the environment view's takeover service this tool uses. */
+interface TakeoverStarter {
+  start(agent: Agent, surface: EnvironmentTakeoverSurface): { readonly id: string }
+}
+
+function isTakeoverStarter(value: unknown): value is TakeoverStarter {
+  return typeof value === 'object' && value !== null && 'start' in value && typeof value.start === 'function'
+}
+
+function takeoverOf(ctx: Context): TakeoverStarter {
+  const starter: unknown = ctx.get('environmentTakeover')
+  if (!isTakeoverStarter(starter)) throw new EnvironmentToolError('takeover needs the environment view, which is not mounted.')
+  return starter
 }
 
 function egressPolicyOf(ctx: Context, environmentId: EnvironmentId): { egress: EgressService; policy: EgressPolicyRecord } {
@@ -154,6 +171,11 @@ function preflight(ctx: Context, binding: EnvironmentBinding, request: WideningR
   if (change.kind === 'widen_network') {
     assertIsolated(binding, 'widen_network')
     egressPolicyOf(ctx, record.id)
+    return record
+  }
+  if (change.kind === 'takeover') {
+    assertIsolated(binding, 'takeover')
+    takeoverOf(ctx)
     return record
   }
   assertRestartable(binding, change.kind)
@@ -306,9 +328,42 @@ async function widenNetwork(
   return { action: 'request_change', change: change.kind, environmentId: id, applied: 'now', allowed: [...change.domains] }
 }
 
+/** Fixed text of the takeover failures the model can act on, keyed by the `code` of the environment view's error. */
+const TAKEOVER_FAILURES: Readonly<Record<string, string>> = {
+  VIEW_TAKEOVER_ACTIVE: 'A takeover is already in progress for this Session.',
+  VIEW_NOT_BOUND: 'This Session is not bound to an environment.',
+  VIEW_UNSUPPORTED: 'Only an isolated environment can be taken over.',
+  VIEW_CLOSED: 'The takeover service is stopping.',
+}
+
+function takeover(
+  ctx: Context, deps: ToolDeps, agent: Agent, callId: string, request: Extract<WideningRequest, { action: 'request_change' }>,
+  change: Extract<EnvironmentChange, { kind: 'takeover' }>,
+): ToolValue {
+  const binding = boundOf(ctx, agent)
+  preflight(ctx, binding, request)
+  if (deps.approvals.approvalOf(callId) === undefined) {
+    throw new EnvironmentToolError('takeover needs an approved request; no approval is recorded for this call.')
+  }
+  let started: { readonly id: string }
+  try {
+    started = takeoverOf(ctx).start(agent, change.surface)
+  } catch (error: unknown) {
+    const code = error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined
+    const text = code === undefined ? undefined : TAKEOVER_FAILURES[code]
+    if (text === undefined) throw error
+    throw new EnvironmentToolError(`takeover failed: ${text}`)
+  }
+  return {
+    action: 'request_change', change: 'takeover', surface: change.surface, environmentId: binding.data.environmentId,
+    takeoverId: started.id, applied: 'now',
+    note: 'A human now controls the browser. Your later tool calls wait until they return control; you then see what they did.',
+  }
+}
+
 async function restartingChange(
   ctx: Context, deps: ToolDeps, agent: Agent, request: Extract<WideningRequest, { action: 'request_change' }>,
-  change: Exclude<EnvironmentChange, { kind: 'widen_network' }>,
+  change: Exclude<EnvironmentChange, { kind: 'widen_network' | 'takeover' }>,
 ): Promise<ToolValue> {
   const binding = boundOf(ctx, agent)
   const id = binding.data.environmentId
@@ -380,9 +435,9 @@ function run(ctx: Context, deps: ToolDeps, agent: Agent, exec: ToolRunContext, r
     case 'restore': return restore(ctx, deps, agent, request)
     case 'request_change': {
       const { change } = request
-      return change.kind === 'widen_network'
-        ? widenNetwork(ctx, deps, agent, exec.callId, request, change)
-        : restartingChange(ctx, deps, agent, request, change)
+      if (change.kind === 'widen_network') return widenNetwork(ctx, deps, agent, exec.callId, request, change)
+      if (change.kind === 'takeover') return Promise.resolve(takeover(ctx, deps, agent, exec.callId, request, change))
+      return restartingChange(ctx, deps, agent, request, change)
     }
     case 'forward_port': return forwardPort(ctx, deps, agent, request, exec.signal)
     /* v8 ignore next -- closed EnvironmentToolRequest union. */
@@ -390,7 +445,7 @@ function run(ctx: Context, deps: ToolDeps, agent: Agent, exec: ToolRunContext, r
   }
 }
 
-const RESULT_FACT_KEYS = ['action', 'environmentId', 'snapshotId', 'label', 'change', 'applied', 'port', 'hostPort']
+const RESULT_FACT_KEYS = ['action', 'environmentId', 'snapshotId', 'label', 'change', 'applied', 'port', 'hostPort', 'surface', 'takeoverId']
 
 /** The identifiers and outcome of a result, kept in the log for UI cards without the full status listing. */
 function resultFacts(value: JsonValue): JsonValue {
@@ -408,7 +463,9 @@ function callTitle(args: EnvironmentToolArguments): string {
     case 'status': return 'Environment status'
     case 'snapshot': return 'Snapshot environment'
     case 'restore': return 'Restore environment'
-    case 'request_change': return `Request environment change${args.change === undefined ? '' : `: ${args.change}`}`
+    case 'request_change':
+      if (args.takeover !== undefined) return `Request ${args.takeover} takeover`
+      return `Request environment change${args.change === undefined ? '' : `: ${args.change}`}`
     case 'forward_port': return `Forward port${args.port === undefined ? '' : ` ${args.port}`}`
     /* v8 ignore next -- closed EnvironmentAction union; the tool schema validates the enum first. */
     default: return assertNever(args.action, 'EnvironmentAction')

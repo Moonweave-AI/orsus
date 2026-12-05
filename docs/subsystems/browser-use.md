@@ -26,7 +26,7 @@ Provider shutdown stops tool admission and waits for owned work and resource cle
 
 ## Environment browser
 
-[`browser-use-env`](../../packages/experimental/browser-use-env/README.md) runs Chromium inside the environment bound to an Agent, with one browser per environment, one context per Agent, and a managed profile policy that saves no cards, addresses, or passwords. Providers in attach mode connect to the per-Agent loopback endpoint it serves; it does not register in `ctx.browserUse`, so the one-provider rule is unchanged.
+[`browser-use-env`](../../packages/experimental/browser-use-env/README.md) runs Chromium inside the environment bound to an Agent, with one browser per environment, one context per Agent, and a managed profile policy that saves no cards, addresses, or passwords. Providers in attach mode connect to the per-Agent loopback endpoint it serves; it does not register in `ctx.browserUse`, so the one-provider rule is unchanged. During a takeover it also records the URLs visited, the cookie names and domains set, and the workspace files changed, and returns them as the bounded `summary` of the `returned` record; it never records cookie values.
 
 ## MCP initialization
 

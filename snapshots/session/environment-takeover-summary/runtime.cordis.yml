@@ -1,0 +1,3 @@
+- insert:
+    - id: environment-takeover-summary-fixture
+      name: './environment-takeover.fixture.ts'

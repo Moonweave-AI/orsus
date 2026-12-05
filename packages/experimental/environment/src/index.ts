@@ -39,6 +39,7 @@ export * from './gui.ts'
 export * from './remote-helper-launcher.ts'
 export * from './metering.ts'
 export * from './destroy-sweeper.ts'
+export * from './workspace-changes.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {

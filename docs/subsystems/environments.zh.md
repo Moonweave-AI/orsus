@@ -247,6 +247,13 @@ Service that binds Agents to environments; mounted by the `environment-binding` 
 current(agent: Agent): EnvironmentBinding | undefined
 
 /**
+ * Read the filesystem an Agent's file tools use, which for an isolated binding is the environment's own.
+ * @param agent - the Agent to inspect.
+ * @returns the filesystem, or undefined when the Agent has no preset-mounted filesystem.
+ */
+filesystemOf(agent: Agent): FileSystem | undefined
+
+/**
  * Keep an Agent out of the default binding, for Agents whose owner binds them or leaves them in the Host world.
  * When the Session's log still shows a binding from an earlier run, `environment/changed` records that the Agent
  * now runs in its Host world, so the log never claims an environment the Agent does not hold.
@@ -616,6 +623,14 @@ list(): readonly TakeoverRecord[]
  * @returns a disposer that removes the producer.
  */
 registerSummarizer(summarizer: TakeoverSummarizer): () => void
+
+/**
+ * Add a listener that runs synchronously when a takeover starts, after its `started` record is logged, so a summarizer
+ * can record the state the human begins from. A listener that throws is logged and does not stop the takeover.
+ * @param listener - receives the new takeover.
+ * @returns a disposer that removes the listener.
+ */
+onStart(listener: (takeover: TakeoverRecord) => void): () => void
 
 /**
  * Give the environment of an Agent to a human. The Agent's later tool calls wait until control returns.

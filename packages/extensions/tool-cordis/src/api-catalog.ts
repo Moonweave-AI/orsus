@@ -2649,6 +2649,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'its binding, or undefined when it runs in its ordinary Host world.',
       },
       {
+        signature: 'filesystemOf(agent: Agent): FileSystem | undefined',
+        description: 'Read the filesystem an Agent\'s file tools use, which for an isolated binding is the environment\'s own.',
+        parameters: [{ name: 'agent', description: 'the Agent to inspect.' }],
+        returns: 'the filesystem, or undefined when the Agent has no preset-mounted filesystem.',
+      },
+      {
         signature: 'decline(agent: Agent): void',
         description: 'Keep an Agent out of the default binding, for Agents whose owner binds them or leaves them in the Host world. When the Session\'s log still shows a binding from an earlier run, `environment/changed` records that the Agent now runs in its Host world, so the log never claims an environment the Agent does not hold.',
         parameters: [{ name: 'agent', description: 'the Agent to exempt.' }],
@@ -2914,6 +2920,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Add a summary producer that runs when control returns; the texts of all producers are joined in registration order.',
         parameters: [{ name: 'summarizer', description: 'the producer.' }],
         returns: 'a disposer that removes the producer.',
+      },
+      {
+        signature: 'onStart(listener: (takeover: TakeoverRecord) => void): () => void',
+        description: 'Add a listener that runs synchronously when a takeover starts, after its `started` record is logged, so a summarizer can record the state the human begins from. A listener that throws is logged and does not stop the takeover.',
+        parameters: [{ name: 'listener', description: 'receives the new takeover.' }],
+        returns: 'a disposer that removes the listener.',
       },
       {
         signature: 'start(agent: Agent, surface: ViewSurface): TakeoverRecord',
@@ -16078,7 +16090,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentTakeover',
-    declaration: 'export class EnvironmentTakeover extends Service {\n    static inject;\n    constructor(ctx: Context, private readonly config: Config, private readonly clock: Clock);\n    current(sessionId: SessionId): TakeoverRecord | undefined;\n    list(): readonly TakeoverRecord[];\n    registerSummarizer(summarizer: TakeoverSummarizer): () => void;\n    start(agent: Agent, surface: ViewSurface): TakeoverRecord;\n    returnControl(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord>;\n    async waitForReturn(sessionId: SessionId, signal: AbortSignal): Promise<void>;\n}',
+    declaration: 'export class EnvironmentTakeover extends Service {\n    static inject;\n    constructor(ctx: Context, private readonly config: Config, private readonly clock: Clock);\n    current(sessionId: SessionId): TakeoverRecord | undefined;\n    list(): readonly TakeoverRecord[];\n    registerSummarizer(summarizer: TakeoverSummarizer): () => void;\n    onStart(listener: (takeover: TakeoverRecord) => void): () => void;\n    start(agent: Agent, surface: ViewSurface): TakeoverRecord;\n    returnControl(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord>;\n    async waitForReturn(sessionId: SessionId, signal: AbortSignal): Promise<void>;\n}',
   },
   {
     name: 'EnvironmentTakeoverData',

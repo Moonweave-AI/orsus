@@ -61,6 +61,12 @@ describe('approvalCardOf', () => {
       .toEqual([{ label: 'action', value: 'restore' }, { label: 'snapshot', value: 'snap-1' }])
   })
 
+  it('offers Open in takeover for a browser takeover request and for no other environment call', () => {
+    const request = approvalCardOf('environment', JSON.stringify({ action: 'request_change', takeover: 'browser', reason: 'sign in' }))
+    expect(request).toMatchObject({ kind: 'environment', takeover: true, extras: [{ name: 'takeover', value: 'browser' }] })
+    expect(approvalCardOf('environment', JSON.stringify({ action: 'request_change', change: 'add_gpu', gpus: 1, reason: 'train' }))?.takeover).toBe(false)
+  })
+
   it('previews an external send with its recipients, subject and body', () => {
     expect(approvalCardOf('mcp_send', JSON.stringify({ to: ['a@x.test', 'b@x.test'], subject: 'Hi', body: 'Hello there' }))).toMatchObject({
       kind: 'send', text: 'Hello there', rows: [{ label: 'to', value: 'a@x.test, b@x.test' }, { label: 'subject', value: 'Hi' }],

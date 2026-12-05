@@ -26,7 +26,7 @@
 
 ## 环境浏览器
 
-[`browser-use-env`](../../packages/experimental/browser-use-env/README.zh.md)在 Agent 绑定的环境内运行 Chromium，每个环境一个浏览器、每个 Agent 一个上下文，并通过托管 profile 策略禁止保存银行卡、地址和密码。附加模式的提供方连接它为每个 Agent 提供的本机回环端点；它不注册到 `ctx.browserUse`，因此单一提供方规则不变。
+[`browser-use-env`](../../packages/experimental/browser-use-env/README.zh.md)在 Agent 绑定的环境内运行 Chromium，每个环境一个浏览器、每个 Agent 一个上下文，并通过托管 profile 策略禁止保存银行卡、地址和密码。附加模式的提供方连接它为每个 Agent 提供的本机回环端点；它不注册到 `ctx.browserUse`，因此单一提供方规则不变。接管期间它还会记录访问的 URL、设置的 Cookie 名称和域名以及变更的工作区文件，并作为 `returned` 记录中有界的 `summary` 返回；从不记录 Cookie 值。
 
 ## MCP 初始化
 

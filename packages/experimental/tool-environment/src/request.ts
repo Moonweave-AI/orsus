@@ -20,6 +20,12 @@ export const ENVIRONMENT_CHANGE_KINDS = ['widen_network', 'add_gpu', 'change_ima
 /** Kind of environment change a model can request. */
 export type EnvironmentChangeKind = (typeof ENVIRONMENT_CHANGE_KINDS)[number]
 
+/** Every value of the `takeover` parameter of `request_change`. */
+export const ENVIRONMENT_TAKEOVER_SURFACES = ['browser'] as const
+
+/** Surface of the environment a model can ask a human to take over. */
+export type EnvironmentTakeoverSurface = (typeof ENVIRONMENT_TAKEOVER_SURFACES)[number]
+
 /** Action class of a call: `routine` runs under the Session's ordinary permissions, `environment-widen` always asks. */
 export type EnvironmentActionClass = 'routine' | 'environment-widen'
 
@@ -38,6 +44,7 @@ export interface EnvironmentToolArguments {
   readonly label?: string | undefined
   readonly snapshotId?: string | undefined
   readonly change?: EnvironmentChangeKind | undefined
+  readonly takeover?: EnvironmentTakeoverSurface | undefined
   readonly domains?: readonly string[] | undefined
   readonly gpus?: number | undefined
   readonly image?: string | undefined
@@ -51,6 +58,7 @@ export type EnvironmentChange =
   | { readonly kind: 'widen_network'; readonly domains: readonly string[]; readonly reason: string }
   | { readonly kind: 'add_gpu'; readonly gpus: number; readonly reason: string }
   | { readonly kind: 'change_image'; readonly image: string; readonly reason: string }
+  | { readonly kind: 'takeover'; readonly surface: EnvironmentTakeoverSurface; readonly reason: string }
 
 /** One validated call of the tool. */
 export type EnvironmentToolRequest =
@@ -68,9 +76,13 @@ function requiredText(value: string | undefined, name: string, action: string): 
 
 function resolveChange(args: EnvironmentToolArguments): EnvironmentChange {
   const reason = requiredText(args.reason, 'reason', 'request_change')
+  if (args.takeover !== undefined) {
+    if (args.change !== undefined) throw new EnvironmentToolError('request_change takes either change or takeover, not both.')
+    return { kind: 'takeover', surface: args.takeover, reason }
+  }
   switch (args.change) {
     case undefined:
-      throw new EnvironmentToolError(`request_change needs change: one of ${ENVIRONMENT_CHANGE_KINDS.join(', ')}.`)
+      throw new EnvironmentToolError(`request_change needs change: one of ${ENVIRONMENT_CHANGE_KINDS.join(', ')}, or takeover: browser.`)
     case 'widen_network': {
       const domains = [...new Set((args.domains ?? []).map(domain => domain.trim().toLowerCase().replace(/\.+$/u, '')))]
       if (domains.length === 0 || domains.some(domain => domain === '' || /\s/u.test(domain))) {
@@ -127,10 +139,10 @@ export function resolveRequest(args: EnvironmentToolArguments): EnvironmentToolR
 /**
  * Whether a change takes effect without restarting the environment.
  * @param change - validated change.
- * @returns true for network widening.
+ * @returns true for network widening and takeover, which act when approved.
  */
 export function appliesImmediately(change: EnvironmentChange): boolean {
-  return change.kind === 'widen_network'
+  return change.kind === 'widen_network' || change.kind === 'takeover'
 }
 
 /**
@@ -152,14 +164,18 @@ export function describeChange(
         return ['resources.gpus', `- ${record.resources.gpus}`, `+ ${change.gpus}`]
       case 'change_image':
         return ['image', `- ${record.image}`, `+ ${change.image}`]
+      case 'takeover':
+        return [`takeover (${change.surface})`, `+ you control the ${change.surface} until you return control`]
       /* v8 ignore next -- closed EnvironmentChange union. */
       default:
         return assertNever(change, 'EnvironmentChange')
     }
   })()
-  const effect = appliesImmediately(change)
-    ? 'Takes effect at the next network request.'
-    : 'Takes effect when your next turn starts: the environment restarts and its running processes end.'
+  const effect = change.kind === 'takeover'
+    ? 'Takes effect when you approve: open the Environment tab to sign in. The Agent waits until you return control.'
+    : appliesImmediately(change)
+      ? 'Takes effect at the next network request.'
+      : 'Takes effect when your next turn starts: the environment restarts and its running processes end.'
   return [header, `Reason: ${change.reason}`, ...body, effect].join('\n')
 }
 

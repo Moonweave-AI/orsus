@@ -18,6 +18,8 @@ export class FakeBrowser {
   versionRequests = 0
   readonly failMethods = new Set<string>()
   readonly noResult = new Set<string>()
+  /** Raw reply bodies by method, sent in place of the usual answer. */
+  readonly replies = new Map<string, object>()
   readonly ignored = new Set<string>()
   readonly dropMethods = new Set<string>()
   autoAttach: { waitForDebuggerOnStart: boolean } | undefined
@@ -90,6 +92,8 @@ export class FakeBrowser {
       if (this.ignored.has(message.method as string)) return
       if (this.dropMethods.has(message.method as string)) {  ws.terminate(); return }
       if (this.noResult.has(message.method as string)) {  send({}); return }
+      const canned = this.replies.get(message.method as string)
+      if (canned !== undefined) {  send(canned); return }
       if (this.failMethods.has(message.method as string)) {  send({ error: { code: -1, message: 'nope' } }); return }
       switch (message.method) {
         case 'Target.createBrowserContext': {
