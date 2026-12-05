@@ -3,35 +3,35 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/research-loop/README.md
 /:
-  en: 283a48eb43710e2e
-  zh: bb9dd95c0c73c632
+  en: 21914340dedc8b67
+  zh: b42caffe9679fec1
 /moonweaveai-dsh-experimental-research-loop:
   en: bd1332ca3aba3832
   zh: 0f13d8475686e185
 /moonweaveai-dsh-experimental-research-loop/summary:
-  en: 06b1c7cf24ff5f24
-  zh: b1571778ca9e1663
+  en: 362833a6e6201283
+  zh: a77bbaa0f320966c
 /moonweaveai-dsh-experimental-research-loop/table-of-contents:
   en: d152484eb41ac6b4
-  zh: 681d42329c5b9ef6
+  zh: 9f0336825ccdaacd
 /moonweaveai-dsh-experimental-research-loop/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
 /moonweaveai-dsh-experimental-research-loop/use-this-package/when-to-choose-it:
-  en: 7c8b84b6bfa35dbf
-  zh: 60236dde08420f9b
+  en: 80de671241d5fc96
+  zh: fe30a9b7c6fff813
 /moonweaveai-dsh-experimental-research-loop/use-this-package/minimal-configuration:
-  en: e4313513699f2591
-  zh: 00f3a84d3bd2dc0b
+  en: 4f5da8c3cd88113e
+  zh: c5b57c835f056777
 /moonweaveai-dsh-experimental-research-loop/use-this-package/driving-a-campaign:
   en: decc6c862bc344dc
   zh: 3bb978ddc484fcd2
 /moonweaveai-dsh-experimental-research-loop/understand-the-implementation:
-  en: 35f187131574c479
-  zh: 079b484d6b0078ef
+  en: 278694bac6543984
+  zh: ea774e6cc2d8818e
 /moonweaveai-dsh-experimental-research-loop/further-exploration:
-  en: 08490fd2d3d70418
-  zh: 8ac1650c506aa5e8
+  en: 7df402149bbc101a
+  zh: 08030c89452390e8
 /moonweaveai-dsh-experimental-research-loop/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -48,8 +48,8 @@
   en: bd788f1e95329734
   zh: aaf0cdb48651b85c
 /moonweaveai-dsh-experimental-research-loop/known-limitations-and-deferred-work:
-  en: 801604e238e4ad12
-  zh: b8da42e072e40f5f
+  en: 1886e86a9cd391ce
+  zh: 69dd6f47ac3e19b5
 /moonweaveai-dsh-experimental-research-loop/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
-  zh: fd71ba5e495ef0ef
+  zh: 8ec3e73528ddb1a6
