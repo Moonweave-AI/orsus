@@ -4,6 +4,7 @@ import { EnvironmentViewError } from './errors.ts'
 import type { TakeoverId } from './types.ts'
 
 const VERSIONS = ['RFB 003.003\n', 'RFB 003.007\n', 'RFB 003.008\n']
+type MessageKind = 'protocol' | 'framebuffer' | 'pointer' | 'input'
 
 /** One viewer's RFB framing. Supports the shared, None-security negotiation used by the environment desktop. */
 export class RfbInput {
@@ -36,7 +37,7 @@ export class RfbInput {
   async accept(
     chunk: Buffer,
     current: () => TakeoverId | undefined,
-    write: (message: Buffer, privileged: boolean) => Promise<boolean>,
+    write: (message: Buffer, kind: MessageKind) => Promise<boolean>,
   ): Promise<boolean> {
     let refused = false
     const receivedUnder = current()
@@ -47,8 +48,9 @@ export class RfbInput {
       if (size > this.maxBytes) throw this.invalid()
       if (size === 0 || bytes.length < size) break
       const message = bytes.subarray(0, size)
-      const privileged = this.classify(message)
-      if ((privileged && (authority === undefined || authority !== current())) || !await write(message, privileged)) refused = true
+      const kind = this.classify(message)
+      const privileged = kind === 'pointer' || kind === 'input'
+      if ((privileged && (authority === undefined || authority !== current())) || !await write(message, kind)) refused = true
       bytes = bytes.subarray(size)
       authority = receivedUnder
     }
@@ -75,7 +77,7 @@ export class RfbInput {
     }
   }
 
-  private classify(message: Buffer): boolean {
+  private classify(message: Buffer): MessageKind {
     switch (this.phase) {
       case 'version': {
         this.version = VERSIONS.indexOf(message.toString('latin1'))
@@ -83,7 +85,7 @@ export class RfbInput {
         if (this.version < 0 || this.version > advertised) throw this.invalid()
         this.phase = this.version === 0 ? 'shared' : 'security'
         this.server = Buffer.alloc(0)
-        return false
+        return 'protocol'
       }
       case 'security': {
         const count = this.server[0]
@@ -92,7 +94,7 @@ export class RfbInput {
         }
         this.phase = 'shared'
         this.server = Buffer.alloc(0)
-        return false
+        return 'protocol'
       }
       case 'shared':
         if (message[0] !== 1) throw this.invalid()
@@ -101,11 +103,13 @@ export class RfbInput {
         }
         this.phase = 'messages'
         this.server = Buffer.alloc(0)
-        return false
+        return 'protocol'
       case 'messages':
         if (message[0] === 255 && message[1] !== 0) throw this.invalid()
         if (message[0] === 5 && (message.readUInt8(1) & 0x80) !== 0) throw this.invalid()
-        return message[0] === 4 || message[0] === 5 || message[0] === 6 || message[0] === 251 || message[0] === 255
+        if (message[0] === 3) return 'framebuffer'
+        if (message[0] === 5) return 'pointer'
+        return message[0] === 4 || message[0] === 6 || message[0] === 251 || message[0] === 255 ? 'input' : 'protocol'
     }
   }
 

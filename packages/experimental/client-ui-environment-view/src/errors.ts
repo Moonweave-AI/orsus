@@ -10,6 +10,7 @@ export type EnvironmentViewErrorCode =
   | 'VIEW_CONNECT'
   | 'VIEW_CLOSED'
   | 'VIEW_INVALID_INPUT'
+  | 'VIEW_INPUT_RELEASE_FAILED'
   | 'VIEW_LOG_FAILED'
 
 /** A view or takeover request that cannot be served. */

@@ -19,7 +19,7 @@ import { EnvironmentViewError } from './errors.ts'
 import { isAcceptableInput } from './input.ts'
 import { FrameMailbox } from './mailbox.ts'
 import { RfbInput } from './rfb-input.ts'
-import { EnvironmentTakeover, takeoverView } from './takeover.ts'
+import { EnvironmentTakeover, takeoverView, type TakeoverRecord } from './takeover.ts'
 import type { EnvironmentViewStatus, TakeoverId, TakeoverView, ViewFrame, ViewId, ViewInput, ViewSurface } from './types.ts'
 import { VIEW_SURFACES } from './types.ts'
 import { relayVncOpener, type VncOpener } from './vnc.ts'
@@ -80,7 +80,7 @@ interface AttachedView {
 
 interface HumanInput {
   current(): TakeoverId | undefined
-  apply(operation: () => Promise<void>): Promise<boolean>
+  apply(operation: (takeover: TakeoverRecord) => Promise<void>): Promise<boolean>
 }
 
 function asError(error: unknown): Error {
@@ -96,6 +96,7 @@ function remoteOf(error: unknown): unknown {
     case 'VIEW_TAKEOVER_ACTIVE': return new RemoteError('environmentView/takeover-active', error.message, {})
     case 'VIEW_INVALID_INPUT': return new RemoteError('environmentView/invalid-input', error.message, {})
     case 'VIEW_LOG_FAILED': return new RemoteError('environmentView/log-failed', error.message, {})
+    case 'VIEW_INPUT_RELEASE_FAILED': return new RemoteError('environmentView/input-release-failed', error.message, {})
     case 'VIEW_NO_TAKEOVER': return new RemoteError('environmentView/no-takeover', error.message, {})
     case 'VIEW_SURFACE_UNAVAILABLE':
     case 'VIEW_CONNECT':
@@ -113,6 +114,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
   private readonly clock: Clock
   private readonly vnc: VncOpener
   private readonly attached = new Map<ViewId, AttachedView>()
+  private readonly pointerReleases = new WeakMap<TakeoverRecord, () => Promise<void>>()
   private viewers = 0
 
   /**
@@ -123,7 +125,9 @@ export default class EnvironmentViewController extends TypertRemoteService {
   constructor(ctx: Context, private readonly config: Config, options: EnvironmentViewOptions = {}) {
     super(ctx, 'environmentView', { namespace: 'environmentView' })
     this.clock = options.clock ?? systemClock
-    this.takeover = new EnvironmentTakeover(ctx, config, this.clock)
+    this.takeover = new EnvironmentTakeover(ctx, config, this.clock, async (takeover) => {
+      await this.pointerReleases.get(takeover)?.()
+    })
     this.vnc = options.vnc ?? relayVncOpener(options.worlds ?? leasedDesktopWorld(ctx), {
       relayCommand: config.relayCommand, port: config.vncPort, graceMs: config.stopGraceMs,
     })
@@ -175,6 +179,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
    * @param agent - Session owner supplied by the Gateway.
    * @param signal - cancels this caller's wait; the return itself still completes.
    * @returns resolution once the return is logged and the Agent's paused tool calls are released.
+   * @remarks A desktop button release failure rejects with `environmentView/input-release-failed` and keeps tools paused.
    */
   @Remote
   async returnTakeover(agent: Agent, signal: AbortSignal): Promise<void> {
@@ -240,8 +245,11 @@ export default class EnvironmentViewController extends TypertRemoteService {
     const currentBinding = (): boolean => this.ctx.environmentBindings.current(agent)?.data.environmentId === binding.data.environmentId
     const authority: HumanInput = {
       current: () => connectionSignal.aborted || !currentBinding() ? undefined : this.takeover.inputAuthority(agent.id, viewId),
-      apply: operation => connectionSignal.aborted || !currentBinding()
-        ? Promise.resolve(false) : this.takeover.applyInput(agent.id, viewId, operation),
+      apply: (operation) => {
+        const takeover = this.takeover.current(agent.id)
+        if (connectionSignal.aborted || !currentBinding() || takeover === undefined) return Promise.resolve(false)
+        return this.takeover.applyInput(agent.id, viewId, () => operation(takeover))
+      },
     }
     const takeState = (): { takeover: TakeoverView | null; controlling: boolean } => {
       return { takeover: this.takeover.view(agent.id), controlling: authority.current() !== undefined }
@@ -373,18 +381,61 @@ export default class EnvironmentViewController extends TypertRemoteService {
     })
     socket.once('error', () => { close('failed') })
     socket.once('close', () => { close('ended') })
-    const write = (bytes: Buffer): Promise<void> => new Promise((resolve, reject) => {
-      signal.throwIfAborted()
+    const writeRaw = (bytes: Buffer): Promise<void> => new Promise((resolve, reject) => {
+      if (!socket.writable) {
+        reject(new Error('The desktop VNC socket is closed.'))
+        return
+      }
       socket.write(bytes, (error) => { if (error == null) resolve(); else reject(error) })
+    })
+    const write = async (bytes: Buffer): Promise<void> => {
+      signal.throwIfAborted()
+      await writeRaw(bytes)
+    }
+    let held: { readonly takeover: TakeoverRecord; release: Buffer; flushing: Promise<void> | undefined } | undefined
+    const flushHeld = async (): Promise<void> => {
+      const active = held
+      if (active === undefined) return
+      active.flushing ??= writeRaw(active.release)
+      try {
+        await active.flushing
+        held = undefined
+        this.pointerReleases.delete(active.takeover)
+      } catch (error) {
+        active.flushing = undefined
+        throw error
+      }
+    }
+    cleanups.push(async () => {
+      try {
+        await flushHeld()
+      } catch (_releaseFailed) {
+        // Keep the pending release so Return control reports VIEW_INPUT_RELEASE_FAILED.
+      }
     })
     return {
       apply: async (input) => {
         if (input.type !== 'vnc') return true
-        const refused = await rfb.accept(Buffer.from(input.data, 'base64'), () => authority.current(), async (bytes, privileged) => {
-          if (!privileged) { await write(bytes); return true }
-          return authority.apply(() => {
+        const refused = await rfb.accept(Buffer.from(input.data, 'base64'), () => authority.current(), async (bytes, kind) => {
+          if (kind === 'protocol' || kind === 'framebuffer') {
+            await write(bytes)
+            if (kind === 'framebuffer') this.ctx.environments.touchGui(environmentId)
+            return true
+          }
+          return authority.apply(async (takeover) => {
             this.ctx.environments.touchGui(environmentId)
-            return write(bytes)
+            // A failed write can leave a press applied. Keep its release until a zero-mask write succeeds.
+            if (kind === 'pointer' && bytes[1] !== 0) {
+              const release = Buffer.from(bytes)
+              release[1] = 0
+              held = { takeover, release, flushing: undefined }
+              this.pointerReleases.set(takeover, flushHeld)
+            }
+            await write(bytes)
+            if (kind === 'pointer' && bytes[1] === 0) {
+              held = undefined
+              this.pointerReleases.delete(takeover)
+            }
           })
         })
         return !refused

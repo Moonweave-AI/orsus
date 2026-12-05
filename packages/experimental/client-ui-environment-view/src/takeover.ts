@@ -80,7 +80,7 @@ interface ActiveTakeover {
   input: Promise<void> | undefined
   revoked: boolean
   returnData: EnvironmentTakeoverReturnedData | undefined
-  shutdownFailure: boolean
+  shutdownFailure: EnvironmentViewError | undefined
   readonly done: PromiseWithResolvers<void>
   returning: Promise<TakeoverRecord> | undefined
 }
@@ -126,8 +126,13 @@ export class EnvironmentTakeover extends Service {
    * @param ctx - Host context carrying the environment bindings and the tool pipeline.
    * @param config - validated takeover settings.
    * @param clock - clock owning the maximum-duration and summary timers.
+   * @param releaseDesktopInput - sends any outstanding button release after admitted input settles. A failed write
+   *   keeps the takeover paused. Omit when no desktop relay can submit input.
    */
-  constructor(ctx: Context, private readonly config: Config, private readonly clock: Clock) {
+  constructor(
+    ctx: Context, private readonly config: Config, private readonly clock: Clock,
+    private readonly releaseDesktopInput?: (takeover: TakeoverRecord) => Promise<void>,
+  ) {
     super(ctx, 'environmentTakeover')
     registerTakeoverSummaryContext(ctx)
     ctx.effect(() => [
@@ -140,13 +145,15 @@ export class EnvironmentTakeover extends Service {
       ctx.on('agent/disposed', ({ agent }) => { this.returnQuietly(agent.id, 'released') }),
       async () => {
         this.disposing = true
-        await Promise.all([...this.active.keys()].map(id => this.returnControl(id, 'released').catch(() => {
+        await Promise.all([...this.active.keys()].map(id => this.returnControl(id, 'released').catch((error: unknown) => {
           const entry = this.active.get(id)
+          const releaseFailed = error instanceof EnvironmentViewError && error.code === 'VIEW_INPUT_RELEASE_FAILED'
           if (entry !== undefined) {
-            entry.shutdownFailure = true
+            entry.shutdownFailure = releaseFailed ? new EnvironmentViewError(error.message, error.code)
+              : new EnvironmentViewError('The takeover return could not be saved.', 'VIEW_LOG_FAILED')
             entry.done.resolve()
           }
-          ctx.logger.warn('A takeover could not be recorded as returned while the plugin stopped.')
+          ctx.logger.warn(releaseFailed ? error.message : 'A takeover could not be recorded as returned while the plugin stopped.')
         })))
         await this.auditTail
       },
@@ -251,7 +258,7 @@ export class EnvironmentTakeover extends Service {
     const entry: ActiveTakeover = {
       record, agent, timer, viewId, done: Promise.withResolvers<void>(), returning: undefined,
       ready: this.startListeners.size === 0, preparation: undefined,
-      input: undefined, revoked: false, returnData: undefined, shutdownFailure: false,
+      input: undefined, revoked: false, returnData: undefined, shutdownFailure: undefined,
     }
     this.active.set(agent.id, entry)
     void this.enqueueAudit(record, data)
@@ -268,6 +275,8 @@ export class EnvironmentTakeover extends Service {
    * @param reason - why control returns.
    * @returns the ended takeover.
    * @throws EnvironmentViewError `VIEW_NO_TAKEOVER` when no takeover is in progress, or `VIEW_LOG_FAILED` on a failed append.
+   * @remarks A desktop release failure rejects with `VIEW_INPUT_RELEASE_FAILED` before summarization or logging.
+   * Human input stays revoked and Agent calls stay paused until the release is sent.
    */
   returnControl(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord> {
     const entry = this.active.get(sessionId)
@@ -334,7 +343,7 @@ export class EnvironmentTakeover extends Service {
       signal.addEventListener('abort', abort, { once: true })
       try {
         await Promise.race([entry.done.promise, cancelled.promise])
-        if (entry.shutdownFailure) throw new EnvironmentViewError('The takeover return could not be saved.', 'VIEW_LOG_FAILED')
+        if (entry.shutdownFailure !== undefined) throw entry.shutdownFailure
       } finally {
         signal.removeEventListener('abort', abort)
       }
@@ -343,7 +352,11 @@ export class EnvironmentTakeover extends Service {
 
   private returnQuietly(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): void {
     if (!this.active.has(sessionId)) return
-    this.returnControl(sessionId, reason).catch(() => {
+    this.returnControl(sessionId, reason).catch((error: unknown) => {
+      if (error instanceof EnvironmentViewError && error.code === 'VIEW_INPUT_RELEASE_FAILED') {
+        this.ctx.logger.warn(error.message, { sessionId })
+        return
+      }
       this.ctx.logger.warn('A takeover could not be recorded as returned. Environment actions remain paused. Retry Return control.', { sessionId })
     })
   }
@@ -352,6 +365,16 @@ export class EnvironmentTakeover extends Service {
     const { record } = entry
     if (entry.input !== undefined) await entry.input
     if (entry.returnData === undefined) {
+      if (record.surface === 'desktop' && this.releaseDesktopInput !== undefined) {
+        try {
+          await this.releaseDesktopInput(record)
+        } catch (cause) {
+          throw new EnvironmentViewError(
+            'The desktop button release could not be sent. Environment actions remain paused. Retry Return control or end the Session if the view disconnected.',
+            'VIEW_INPUT_RELEASE_FAILED', { cause },
+          )
+        }
+      }
       if (entry.preparation !== undefined) await entry.preparation
       const summary = await this.summarize(record)
       entry.returnData = {
