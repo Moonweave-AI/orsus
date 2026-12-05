@@ -109,6 +109,7 @@ describe('McpEnvironmentPlacement', () => {
     await mount()
     const agent = await bound('s1', 'own')
     const target = await ctx.mcpPlacement.open({ owner: agent, serverName: 'files', signal: new AbortController().signal })
+    expect(target.world).toBe('environment')
     expect(target.workspace).toBe('/workspace')
     expect(ctx.remoteHelper.listConnections()).toHaveLength(2)
     const process = target.subprocess.spawn({
@@ -129,6 +130,7 @@ describe('McpEnvironmentPlacement', () => {
     await mount({ hostSubprocess: true })
     const agent = await bound('s1', 'host')
     const target = await ctx.mcpPlacement.open({ owner: agent, serverName: 'files', signal: new AbortController().signal })
+    expect(target.world).toBe('host')
     expect(target.workspace).toBe('/work/project-a')
     expect(ctx.remoteHelper.listConnections()).toEqual([])
     await target.close()

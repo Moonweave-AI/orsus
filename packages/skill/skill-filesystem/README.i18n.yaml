@@ -27,11 +27,14 @@
   en: 98472f2d921aaf90
   zh: 9afd42dcc564e956
 /moonweaveai-dsh-skill-filesystem/use-this-package/mount-and-configure:
-  en: f92fc2302415e166
-  zh: 94fc08a0794b8dbf
+  en: 6c893473cceaeeee
+  zh: 3d3074bb6533650e
 /moonweaveai-dsh-skill-filesystem/use-this-package/change-detection:
   en: 77acbd43e89b6043
   zh: 8169bbbc55f3f114
+/moonweaveai-dsh-skill-filesystem/use-this-package/reviewing-third-party-skills:
+  en: 1b85ad422b253446
+  zh: cae434340a0b27e4
 /moonweaveai-dsh-skill-filesystem/use-this-package/observable-success-and-failures:
   en: 272693c35012ffb5
   zh: bbbe788b11ef567f
@@ -42,8 +45,8 @@
   en: 8529fb4c1989d5fc
   zh: 115372aaa959dc6c
 /moonweaveai-dsh-skill-filesystem/understand-the-implementation/source-map:
-  en: f9d3b4bdedb897a6
-  zh: 962f7638d30741fd
+  en: 34fa5e3b2484c093
+  zh: 800408de6eb73ed2
 /moonweaveai-dsh-skill-filesystem/understand-the-implementation/discovery-flow:
   en: 7e26750408a63587
   zh: 9eed631a7bdf00ae
@@ -60,8 +63,8 @@
   en: 14ddbda337682082
   zh: 2e4dc3c26b45f62c
 /moonweaveai-dsh-skill-filesystem/known-limitations-and-deferred-work:
-  en: 40ca45b281a081e6
-  zh: b29bc7b873e92a4d
+  en: bcc8124a3f0db991
+  zh: b6b9501d4abb73d1
 /moonweaveai-dsh-skill-filesystem/known-limitations-and-deferred-work/dev-note:
   en: 53584bc8292df1f9
   zh: 921253cd64aa7511

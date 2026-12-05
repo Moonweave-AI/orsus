@@ -66,12 +66,15 @@ interface SkillProvider {
   readonly pendingReviews?: (options: SkillLookupOptions) => Promise<readonly SkillPendingReview[]>
   /**
    * Record a human review decision for one third-party skill.
-   * @param decision - the human decision, naming the exact digest that was reviewed.
+   * @param decision - the decision, naming the exact digest that was reviewed.
+   * @param reviewer - the human the registry's {@link SkillReviewAuthority} confirmed.
    * @param options - lookup options; `cwd` selects workspace-sensitive roots.
    * @returns the logged record, or `undefined` when this provider owns no such skill.
    * @throws when the digest differs from the skill's current bytes.
    */
-  readonly review?: (decision: SkillReviewDecision, options: SkillLookupOptions) => Promise<SkillReviewRecord | undefined>
+  readonly review?: (
+    decision: SkillReviewDecision, reviewer: SkillReviewer, options: SkillLookupOptions,
+  ) => Promise<SkillReviewRecord | undefined>
 }
 ```
 
@@ -224,9 +227,9 @@ The loader reads the [Agent Skills](https://agentskills.io/specification) frontm
 
 Loading is progressive. `list()` returns metadata only. `get()` reads the body on use. `readResource()` reads one bundled file (a reference, script, or asset) on demand, confined to the skill directory, including through symbolic links.
 
-A third-party skill lives under `Config.thirdPartySkillDirs`, declares `metadata.publisher` and `metadata.version`, and gets a `sha256` digest over every file of its directory. It stays invisible to `list()`, `get()`, and `readResource()` until a human calls `ctx.skills.review()` with that exact digest. The decision is appended to the review ledger, logged, and emitted as `skills/reviewed`. A change to any file withholds the skill again, and the check repeats at use time. No model tool reaches `review()`.
+A third-party skill lives under `Config.thirdPartySkillDirs`, declares `metadata.publisher` and `metadata.version`, and gets a `sha256` digest over every file of its directory. It stays invisible to `list()`, `get()`, and `readResource()` until a human submits `/skill-review approve <name> <digest>` with that exact digest. `ctx.skills.review()` records only a decision that a registered `SkillReviewAuthority` confirms a human submitted; `dsh-skill-filesystem` registers the authority behind its command, and the record names the Session and the logged `command/run` that carried the decision. The decision is appended to the review ledger, whose lines are authenticated with a key outside the workspace, then logged and emitted as `skills/reviewed`. A change to any file withholds the skill again. The check repeats at use time on one read of the directory: the digest covers the bytes the skill is served from, and discovery reuses a digest while file metadata is unchanged. No model tool reaches `review()`.
 
-The optional `skill_script` tool of `dsh-tool-skill` runs a bundled script through `ctx.mcpPlacement`, in the execution world of the calling Agent's bound environment. A third-party skill never runs in the Host world; an owner-installed skill runs there only when the Agent is Host-bound.
+The optional `skill_script` tool of `dsh-tool-skill` runs a bundled script through `ctx.mcpPlacement`, in the execution world of the calling Agent's bound environment. The placement target states its world (`host` or `environment`). A third-party skill never runs in the Host world; an owner-installed skill runs there only when the Agent is Host-bound, under the Session's sandbox policy and escalation approval exactly as `bash` applies them.
 
 ## Lookup and configuration
 
@@ -397,12 +400,20 @@ async readResource(name: string, relativePath: string, options: SkillViewOptions
 async pendingReviews(options: SkillViewOptions = {}): Promise<SkillPendingReview[]>
 
 /**
+ * Register the human-facing confirmation that lets {@link review} record decisions.
+ * @param authority - answers whether a human submitted a given decision.
+ * @returns the Cordis effect disposer that removes the authority.
+ */
+registerReviewAuthority(authority: SkillReviewAuthority): () => Promise<void>
+
+/**
  * Record a human review decision, log it, and emit `skills/reviewed`. The decision is the only way a third-party
- * skill becomes visible; it is not reachable from any model tool.
- * @param decision - approve or revoke, naming the reviewed digest and the human reviewer.
+ * skill becomes visible; no model tool reaches it, and it is refused unless a registered
+ * {@link SkillReviewAuthority} confirms that a human submitted this exact decision.
+ * @param decision - approve or revoke, naming the reviewed digest.
  * @param options - view options; `scope` selects provider layers.
- * @returns the durable record.
- * @throws when the reviewer is not a human with an id, no provider owns the skill, or the digest is stale.
+ * @returns the durable record, which names the confirmed reviewer.
+ * @throws when no authority confirms a human decision, no provider owns the skill, or the digest is stale.
  */
 async review(decision: SkillReviewDecision, options: SkillViewOptions = {}): Promise<SkillReviewRecord>
 ```

@@ -10,7 +10,8 @@
  */
 
 import { access, lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
-import { digestSkillDirectory, ReviewLedger, type ApprovedDigests, type DigestLimits } from './third-party.ts'
+import { registerReviewCommand } from './review-command.ts'
+import { DigestCache, ReviewLedger, snapshotSkillDirectory, type ApprovedDigests, type DigestLimits, type SkillDirectorySnapshot } from './third-party.ts'
 import { unwatchFile, watchFile, type Stats } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
@@ -28,6 +29,7 @@ import {
   type SkillPublication,
   type SkillReviewDecision,
   type SkillReviewRecord,
+  type SkillReviewer,
   type SkillSpecFields,
   type SkillCandidate,
   type SkillDefinition,
@@ -85,6 +87,11 @@ export interface Config {
   thirdPartySkillDirs?: string[]
   /** Append-only review ledger. Defaults to `skill-reviews.jsonl` under the Cantilune config root. */
   reviewLedgerPath?: string
+  /**
+   * Secret that authenticates review ledger lines. Defaults to `skill-review.key` under the Cantilune config root,
+   * which Session read denial covers; keep it outside every workspace.
+   */
+  reviewKeyPath?: string
   /** Most files a third-party skill directory may hold. */
   thirdPartyMaxFiles?: number
   /** Most bytes a third-party skill directory may hold in total. */
@@ -101,6 +108,7 @@ export const Config: Schema<Config> = z.object({
   customSkillDirs: z.array(z.string()).default([]),
   thirdPartySkillDirs: z.array(z.string()).default([]),
   reviewLedgerPath: z.string(),
+  reviewKeyPath: z.string(),
   thirdPartyMaxFiles: z.number().default(DEFAULT_THIRD_PARTY_MAX_FILES),
   thirdPartyMaxBytes: z.number().default(DEFAULT_THIRD_PARTY_MAX_BYTES),
   watch: z.boolean().default(true),
@@ -160,6 +168,7 @@ interface ResolvedWatchConfig {
 
 /** Register the local filesystem skill provider on `ctx.skills`. */
 export function apply(ctx: Context, config: Config = {}): void {
+  if ((config.thirdPartySkillDirs ?? []).length > 0) registerReviewCommand(ctx)
   let provider!: FileSystemSkillProvider
   ctx.skills.registerProvider((control) => {
     provider = new FileSystemSkillProvider(ctx, control, config)
@@ -185,6 +194,7 @@ export class FileSystemSkillProvider implements SkillProvider {
   private readonly bundledSkillDir: string | undefined
   private readonly thirdPartySkillDirs: string[]
   private readonly ledger: ReviewLedger
+  private readonly digests = new DigestCache()
   private readonly digestLimits: DigestLimits
   private disposal: Promise<void> | undefined
 
@@ -199,7 +209,10 @@ export class FileSystemSkillProvider implements SkillProvider {
     this.agentsHome = resolveAgentsHome(config.agentsHome)
     this.customSkillDirs = (config.customSkillDirs ?? []).map(root => resolve(root))
     this.thirdPartySkillDirs = (config.thirdPartySkillDirs ?? []).map(root => resolve(root))
-    this.ledger = new ReviewLedger(resolve(config.reviewLedgerPath ?? join(this.dshHome, 'skill-reviews.jsonl')))
+    this.ledger = new ReviewLedger(
+      resolve(config.reviewLedgerPath ?? join(this.dshHome, 'skill-reviews.jsonl')),
+      resolve(config.reviewKeyPath ?? join(this.dshHome, 'skill-review.key')),
+    )
     this.digestLimits = {
       maxFiles: config.thirdPartyMaxFiles ?? DEFAULT_THIRD_PARTY_MAX_FILES,
       maxBytes: config.thirdPartyMaxBytes ?? DEFAULT_THIRD_PARTY_MAX_BYTES,
@@ -234,7 +247,7 @@ export class FileSystemSkillProvider implements SkillProvider {
     const candidates: SkillCandidate[] = []
     const approved = roots.some(root => root.thirdParty === true) ? await this.approvedDigests() : new Map<string, string>()
     for (const root of roots) {
-      const third = root.thirdParty === true ? { approved, limits: this.digestLimits } : undefined
+      const third = root.thirdParty === true ? this.discovery(approved) : undefined
       for (const skill of await discoverRoot(root, this.ctx, this.name, third)) {
         if (skill.state === 'admitted') candidates.push(skill.candidate)
       }
@@ -250,8 +263,12 @@ export class FileSystemSkillProvider implements SkillProvider {
    */
   async get(candidate: SkillCandidate, options: SkillLookupOptions): Promise<SkillDefinition | undefined> {
     const locator = candidate.locator as LocalLocator
-    if (!await this.stillApproved(candidate, locator, options.signal)) return undefined
-    const parsed = await parseSkillFile(locator.path, this.ctx, options.signal, candidate.source === 'bundled', specOptions(candidate.source === 'third-party', locator))
+    const snapshot = await this.approvedSnapshot(candidate, locator, options.signal)
+    if (snapshot === 'withheld') return undefined
+    const strict = specOptions(candidate.source === 'third-party', locator)
+    const parsed = snapshot === undefined
+      ? await parseSkillFile(locator.path, this.ctx, options.signal, candidate.source === 'bundled', strict)
+      : parseSkillSource(this.ctx, snapshotSkillText(snapshot, candidate.path as string), strict)
     if (parsed === undefined) return undefined
     return {
       ...specExtras(parsed.spec),
@@ -281,7 +298,10 @@ export class FileSystemSkillProvider implements SkillProvider {
     assertResourcePath(relativePath)
     const locator = candidate.locator as LocalLocator
     if (!locator.bundle) return undefined
-    if (!await this.stillApproved(candidate, locator, options.signal)) return undefined
+    const snapshot = await this.approvedSnapshot(candidate, locator, options.signal)
+    if (snapshot === 'withheld') return undefined
+    // The approved bytes are the bytes served: a file replaced after the digest check cannot reach the caller.
+    if (snapshot !== undefined) return snapshot.files.get(relativePath)?.toString('utf8')
     const base = await realpath(locator.directory)
     let target: string
     try {
@@ -305,7 +325,7 @@ export class FileSystemSkillProvider implements SkillProvider {
     const approved = await this.approvedDigests()
     const pending: SkillPendingReview[] = []
     for (const root of this.thirdPartyRoots()) {
-      for (const skill of await discoverRoot(root, this.ctx, this.name, { approved, limits: this.digestLimits })) {
+      for (const skill of await discoverRoot(root, this.ctx, this.name, this.discovery(approved))) {
         if (skill.state === 'admitted' || skill.candidate.publication === undefined) continue
         pending.push({ name: skill.candidate.name, state: skill.state, publication: skill.candidate.publication, provider: this.name })
       }
@@ -315,16 +335,21 @@ export class FileSystemSkillProvider implements SkillProvider {
   }
 
   /**
-   * Append one human review decision after checking the reviewed digest against the current bytes.
-   * @param decision - approve or revoke with the reviewed digest and the human reviewer.
+   * Append one review decision after checking the reviewed digest against the current bytes.
+   * @param decision - approve or revoke with the reviewed digest.
+   * @param reviewer - the human the registry's review authority confirmed.
    * @param options - lookup options.
    * @returns the appended record, or `undefined` when no third-party root holds that skill.
    * @throws when the digest differs from the skill's current digest.
    */
-  async review(decision: SkillReviewDecision, options: SkillLookupOptions): Promise<SkillReviewRecord | undefined> {
+  async review(
+    decision: SkillReviewDecision,
+    reviewer: SkillReviewer,
+    options: SkillLookupOptions,
+  ): Promise<SkillReviewRecord | undefined> {
     const approved = await this.approvedDigests()
     for (const root of this.thirdPartyRoots()) {
-      for (const skill of await discoverRoot(root, this.ctx, this.name, { approved, limits: this.digestLimits })) {
+      for (const skill of await discoverRoot(root, this.ctx, this.name, this.discovery(approved))) {
         const publication = skill.candidate.publication
         if (publication === undefined || skill.candidate.name !== decision.name) continue
         if (publication.digest !== decision.digest) {
@@ -332,7 +357,7 @@ export class FileSystemSkillProvider implements SkillProvider {
         }
         options.signal?.throwIfAborted()
         const record: SkillReviewRecord = {
-          ...decision, publisher: publication.publisher, version: publication.version, at: new Date().toISOString(),
+          ...decision, reviewer, publisher: publication.publisher, version: publication.version, at: new Date().toISOString(),
         }
         await this.ledger.append(record)
         return record
@@ -345,28 +370,41 @@ export class FileSystemSkillProvider implements SkillProvider {
     return this.thirdPartySkillDirs.map(path => ({ path, source: 'third-party' as const, rank: THIRD_PARTY_RANK, thirdParty: true }))
   }
 
-  /** A damaged ledger approves nothing: every third-party skill stays withheld. */
+  private discovery(approved: ApprovedDigests): ThirdPartyDiscovery {
+    return { approved, limits: this.digestLimits, digests: this.digests }
+  }
+
+  /** Only authentic ledger lines approve; an unreadable ledger approves nothing, so every third-party skill stays withheld. */
   private async approvedDigests(): Promise<ApprovedDigests> {
     try {
-      return await this.ledger.approved()
+      const { approved, ignored } = await this.ledger.fold()
+      if (ignored > 0) this.ctx.logger.warn(`skill review ledger: ${ignored} line(s) ignored because they are malformed or not authentic`)
+      return approved
     } catch (error) {
       this.ctx.logger.warn(`third-party skills withheld: ${errorMessage(error)}`)
       return new Map()
     }
   }
 
-  /** Re-check a third-party skill's bytes and approval at use time; other skills always pass. */
-  private async stillApproved(candidate: SkillCandidate, locator: LocalLocator, signal: AbortSignal | undefined): Promise<boolean> {
+  /**
+   * Read a third-party skill's files once and check them against the ledger at use time.
+   * @returns the verified bytes of a third-party skill, `undefined` for any other skill (read as usual),
+   *   or `'withheld'` when the approval or the bytes no longer match.
+   */
+  private async approvedSnapshot(
+    candidate: SkillCandidate, locator: LocalLocator, signal: AbortSignal | undefined,
+  ): Promise<SkillDirectorySnapshot | 'withheld' | undefined> {
     const publication = candidate.publication
-    if (publication === undefined) return true
+    if (publication === undefined) return undefined
     const approved = await this.approvedDigests()
-    if (approved.get(candidate.name) !== publication.digest) return false
+    if (approved.get(candidate.name) !== publication.digest) return 'withheld'
     try {
-      return await digestSkillDirectory(locator.directory, this.digestLimits, signal) === publication.digest
+      const snapshot = await snapshotSkillDirectory(locator.directory, this.digestLimits, signal)
+      return snapshot.digest === publication.digest ? snapshot : 'withheld'
     } catch (error) {
       signal?.throwIfAborted()
       this.ctx.logger.warn(`third-party skill "${candidate.name}" withheld: ${errorMessage(error)}`)
-      return false
+      return 'withheld'
     }
   }
 
@@ -877,6 +915,7 @@ function hasErrorCode(error: unknown, code: string): boolean {
 interface ThirdPartyDiscovery {
   readonly approved: ApprovedDigests
   readonly limits: DigestLimits
+  readonly digests: DigestCache
 }
 
 interface DiscoveredSkill {
@@ -907,7 +946,7 @@ async function publicationOf(
     return undefined
   }
   try {
-    return { publisher, version, digest: await digestSkillDirectory(directory, third.limits) }
+    return { publisher, version, digest: await third.digests.digest(directory, third.limits) }
   } catch (error) {
     ctx.logger.warn(`third-party skill ${parsed.path} ignored: ${errorMessage(error)}`)
     return undefined
@@ -1010,6 +1049,22 @@ async function parseSkillFile(
   if (raw === undefined) {
     return undefined
   }
+  return parseSkillSource(ctx, raw, options)
+}
+
+/**
+ * The `SKILL.md` text of a verified snapshot, in the shape the file readers return. A snapshot that matched the
+ * approved digest holds `SKILL.md`, because the digest the candidate was discovered with covered it.
+ */
+function snapshotSkillText(snapshot: SkillDirectorySnapshot, path: string): SkillText {
+  return { path, content: (snapshot.files.get('SKILL.md') as Buffer).toString('utf8') }
+}
+
+/** Parse already-read skill text; `path` in the logs and result is `raw.path`. */
+function parseSkillSource(
+  ctx: Context, raw: SkillText, options: { strict: boolean; directoryName: string | undefined },
+): ParsedSkill | undefined {
+  const path = raw.path
   let parsed
   try {
     parsed = parseFrontmatter(raw.content)

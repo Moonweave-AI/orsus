@@ -38,7 +38,7 @@ export async function fakeProvider(refuse?: string): Promise<FakeProvider> {
       ends.push(() => { gone.resolve() })
       let closing: Promise<void> | undefined
       return Promise.resolve({
-        subprocess: ctx.subprocess,
+        world: 'environment', subprocess: ctx.subprocess,
         workspace: process.cwd(),
         closed: gone.promise,
         close: () => closing ??= Promise.resolve().then(() => { closed++ }),

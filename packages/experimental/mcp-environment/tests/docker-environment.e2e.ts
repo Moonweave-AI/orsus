@@ -48,7 +48,7 @@ describe.skipIf(!dockerAvailable())('MCP servers inside a container environment'
     await ctx.plugin(McpResources)
     const runtime = new DockerExecRuntime(ctx, name)
     ctx.provide('mcpPlacement', {
-      open: () => Promise.resolve({ subprocess: runtime, workspace: '/tmp', closed: new Promise<void>(() => {}), close: () => Promise.resolve() }),
+      open: () => Promise.resolve({ world: 'environment' as const, subprocess: runtime, workspace: '/tmp', closed: new Promise<void>(() => {}), close: () => Promise.resolve() }),
     })
   }, 120_000)
 

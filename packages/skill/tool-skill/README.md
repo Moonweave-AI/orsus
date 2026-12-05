@@ -56,7 +56,7 @@ The generated [configuration catalog](../../../docs/config-catalog.md#moonweavea
 - **A loader tool.** The model calls `skill` with the exact skill name and receives the full instruction body plus resource guidance in a canonical `<skill_content>` block; the result is retained as ordinary tool history.
 - **Explicit user invocation.** A `/name` token in direct user input that names a user-invocable skill injects that skill's instructions into the step, without the model having to load it.
 - **Live catalog updates.** Later membership, description, or visibility changes append a complete replacement catalog; removing every skill appends an empty catalog that retires older names.
-- **An optional script tool.** With `scripts.enabled`, `skill_script` runs `scripts/<file>` of a skill through `ctx.mcpPlacement`, in the environment bound to the calling Agent; a third-party skill never runs in the Host world, and an owner-installed skill runs there only for a Host-bound Agent. Mount `dsh-experimental-mcp-environment` for environment placement.
+- **An optional script tool.** With `scripts.enabled`, `skill_script` runs `scripts/<file>` of a skill through `ctx.mcpPlacement`, in the environment bound to the calling Agent; a third-party skill never runs in the Host world, and an owner-installed skill runs there only for a Host-bound Agent. A Host run follows the Session's sandbox policy and escalation approval exactly as `bash` does. Mount `dsh-experimental-mcp-environment` for environment placement.
 
 ### Observable success and failures
 
@@ -81,6 +81,8 @@ The package is built on two ideas. First, the catalog is a durable projection, d
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Plugin entry: tool registration, catalog and gesture pre-step listeners, rendering and digest |
+| [`src/script.ts`](src/script.ts) | `skill_script`: placement, Host-versus-environment decision, interpreter spawn |
+| [`src/confinement.ts`](src/confinement.ts) | Host runs: sandbox policy, escalation approval, confinement, denial classification |
 
 ### Catalog lifecycle
 
@@ -156,7 +158,7 @@ Prefix-stable while the tool definition and visibility are unchanged. Shadowing,
 
 #### What the model sees
 
-`skill_script` registers only when `scripts.enabled` is set, so its schema is not in the generated tool catalog. Its description tells the model to run a script bundled with a skill in the environment this agent works in, with `name`, a `script` path starting with `scripts/`, and optional `args`. The result lists the exit code, the world it ran in (`environment` or `host`), stdout, stderr, and whether output was truncated.
+`skill_script` registers only when `scripts.enabled` is set, so its schema is not in the generated tool catalog. Its description tells the model to run a script bundled with a skill in the environment this agent works in, with `name`, a `script` path starting with `scripts/`, and optional `args`. Two more optional fields, `sandbox_permissions` and `justification`, ask for one wider sandbox mode for a Host run after the sandbox denied it; the user approves it as for `bash`. The result lists the exit code, the world it ran in (`environment` or `host`), stdout, stderr, whether output was truncated, and, for a Host run under a sandbox, the denial marker and escalation hint `bash` uses.
 
 #### Token effect
 
@@ -261,7 +263,7 @@ These limits define when the catalog or the loader is a poor fit. They are curre
 - **Loaded instruction bodies have no size cap** — a provider can return a skill large enough to consume substantial next-step context; only catalog descriptions are truncated.
 - **Resources are guidance, not attachments** — the tool reports a base directory/URL/opaque hint but neither enumerates nor fetches referenced files for the model.
 - **Scripts run from stdin** — `skill_script` sends the script text to the interpreter, so a script cannot read sibling files of its skill, and the default interpreters assume a POSIX world.
-- **Host-world detection compares runtimes** — a placement target counts as the Host when its subprocess runtime is the Host's own `ctx.subprocess`.
+- **Host scripts need a sandbox to be confined** — without `ctx.sandbox` a Host run is unconfined, and it is refused for a Session that must not read Harness secrets; a placement target that reports `world: 'host'` gets the same treatment, while an environment world is its own isolation and takes no `sandbox_permissions`.
 - **Loading is one-shot text** — there is no partial, streaming, or cached-content handle when a remote provider is slow or a skill body is large.
 - **Catalog replacement is whole-list** — one changed name or description appends every visible summary; this keeps stale-name retirement explicit but costs tokens proportional to the catalog.
 - **Bodies are not versioned** — body-only edits do not change the catalog digest or notify the model; a later tool call reads the current provider content while earlier tool results remain historical facts.

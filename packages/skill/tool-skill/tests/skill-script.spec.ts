@@ -12,6 +12,8 @@ import AgentRegistry, { type Agent } from '@moonweaveai/dsh-agent'
 import SkillRegistry from '@moonweaveai/dsh-skill'
 import * as SkillFileSystem from '@moonweaveai/dsh-skill-filesystem'
 import type { McpPlacementProvider, McpPlacementRequest } from '@moonweaveai/dsh-mcp-client'
+import type { ConfinedArgv, SandboxExecutionPolicy, SandboxMode, SandboxPolicy } from '@moonweaveai/dsh-sandbox'
+import type { ApprovalOutcome } from '@moonweaveai/dsh-user-approval'
 import type { SubprocessHandle, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/dsh-subprocess'
 import * as toolSkill from '@moonweaveai/dsh-tool-skill'
 import { resolveScripts } from '../src/script.ts'
@@ -60,6 +62,12 @@ function fakeRuntime(behavior: Behavior = {}): FakeRuntime {
   return { runtime: runtime as SubprocessRuntime, spawned }
 }
 
+/** A distinct runtime object that delegates to `runtime`, standing in for a Host runtime the placement wrapped. */
+function wrapRuntime(runtime: SubprocessRuntime): SubprocessRuntime {
+  const wrapped: Partial<SubprocessRuntime> = { spawn: spec => runtime.spawn(spec) }
+  return wrapped as SubprocessRuntime
+}
+
 async function tempDir(): Promise<string> {
   const dir = await realpath(await mkdtemp(join(tmpdir(), 'dsh-skill-script-')))
   tempDirs.push(dir)
@@ -90,6 +98,51 @@ interface Mounted {
   third: string
   closes: number[]
   opens: McpPlacementRequest[]
+  confined: { argv: readonly string[]; policy: SandboxPolicy }[]
+  asked: { toolName: string; reason?: string }[]
+}
+
+/** How the Host composition confines and approves: the mode the Session starts in and the user's answer to an ask. */
+interface HostSandbox {
+  mode: SandboxMode
+  answer?: ApprovalOutcome
+  /** Skip the policy service while still mounting the sandbox provider. */
+  withoutPolicy?: boolean
+  /** The Session denies reads of Harness secrets. */
+  readDeny?: boolean
+  /** The Session has Harness secret read protection that confined runs enforce. */
+  protection?: 'enforced' | 'absent'
+}
+
+const DENIAL = 'sandbox-run: operation not permitted'
+const RUNNER_FAILURE = 'sandbox-run: fatal: cannot start'
+
+/** A provider that wraps argv in a visible `sandbox-run <mode>` prefix and records each call. */
+function fakeSandbox(confined: Mounted['confined']): Context['sandbox'] {
+  return {
+    confine: (argv: readonly string[], policy: SandboxPolicy): Promise<ConfinedArgv> => {
+      confined.push({ argv, policy })
+      return Promise.resolve({
+        argv: ['sandbox-run', policy.mode, ...argv], enforcement: 'full',
+        denialSignatures: [DENIAL], runnerFailureRules: [{ fatalSignatures: [RUNNER_FAILURE] }],
+      })
+    },
+  } as Context['sandbox']
+}
+
+/** The slice of `ctx.sandboxPolicy` the tool uses, resolving the mode and workspace of the calling Session. */
+function fakePolicy(options: HostSandbox): Context['sandboxPolicy'] {
+  const denial = { roots: ['/secrets'], files: [], allow: [] }
+  const policy: Partial<Context['sandboxPolicy']> = {
+    resolve: ({ session }: { session: Agent['session'] }): SandboxExecutionPolicy => ({
+      mode: options.mode, workspaceRoot: session.header.cwd ?? '/', sessionId: session.id,
+      ...options.readDeny === true ? { readDeny: denial } : {},
+    }),
+    readDenyOf: () => options.readDeny === true ? denial : undefined,
+    protectionOf: () => options.protection === undefined ? undefined : denial,
+    shellProtectionOf: () => options.protection,
+  }
+  return policy as Context['sandboxPolicy']
 }
 
 /**
@@ -97,7 +150,17 @@ interface Mounted {
  * `environment`, `host` (the Host's own runtime), or `none` (no placement provider mounted).
  */
 async function mount(
-  options: { placement: 'environment' | 'host' | 'none'; scripts?: toolSkill.ScriptsConfig; hostRuntime?: FakeRuntime; envRuntime?: FakeRuntime },
+  options: {
+    placement: 'environment' | 'host' | 'none'
+    scripts?: toolSkill.ScriptsConfig
+    hostRuntime?: FakeRuntime
+    envRuntime?: FakeRuntime
+    sandbox?: HostSandbox
+    /** What a placement of kind `environment` reports as its world; `host` placements report `host` unless overridden. */
+    world?: 'host' | 'environment'
+    /** Hand out the Host runtime wrapped in another object, as a provider that adds its own layer would. */
+    wrapHost?: boolean
+  },
 ): Promise<Mounted> {
   const home = await tempDir()
   const owner = join(home, 'owner')
@@ -111,10 +174,23 @@ async function mount(
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(SkillRegistry)
+  ctx.skills.registerReviewAuthority({ confirm: () => ({ kind: 'human', via: 'command', sessionId: 's1', commandId: 'cmd-1' }) })
   await ctx.plugin(SkillFileSystem, {
     dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false, includeDefaultRoots: false,
-    customSkillDirs: [owner], thirdPartySkillDirs: [third], reviewLedgerPath: join(home, 'reviews.jsonl'),
+    customSkillDirs: [owner], thirdPartySkillDirs: [third],
+    reviewLedgerPath: join(home, 'reviews.jsonl'), reviewKeyPath: join(home, 'review.key'),
   })
+  const confined: Mounted['confined'] = []
+  const asked: Mounted['asked'] = []
+  if (options.sandbox !== undefined) {
+    ctx.provide('sandbox', fakeSandbox(confined))
+    if (options.sandbox.withoutPolicy !== true) ctx.provide('sandboxPolicy', fakePolicy(options.sandbox))
+    const answer = options.sandbox.answer ?? 'allowed-once'
+    const approval: Partial<Context['approval']> = {
+      request: (request: { toolName: string; reason?: string }) => { asked.push(request); return Promise.resolve(answer) },
+    }
+    ctx.provide('approval', approval as Context['approval'])
+  }
   const hostRuntime = options.hostRuntime ?? fakeRuntime()
   if (options.placement !== 'none' || options.hostRuntime !== undefined) ctx.provide('subprocess', hostRuntime.runtime)
   const closes: number[] = []
@@ -124,8 +200,11 @@ async function mount(
     const provider: McpPlacementProvider = {
       open: (request) => {
         opens.push(request)
+        const world = options.world ?? (options.placement === 'host' ? 'host' : 'environment')
+        const runtime = options.placement === 'host' ? hostRuntime.runtime : envRuntime.runtime
         return Promise.resolve({
-          subprocess: options.placement === 'host' ? hostRuntime.runtime : envRuntime.runtime,
+          world,
+          subprocess: options.wrapHost === true ? wrapRuntime(runtime) : runtime,
           workspace: '/workspace', closed: new Promise<void>(() => {}),
           close: () => { closes.push(opens.length); return Promise.resolve() },
         })
@@ -134,13 +213,13 @@ async function mount(
     ctx.provide('mcpPlacement', provider)
   }
   await ctx.plugin(toolSkill, { scripts: { enabled: true, ...options.scripts } })
-  return { ctx, agent: agentFor(home), owner, third, closes, opens }
+  return { ctx, agent: agentFor(home), owner, third, closes, opens, confined, asked }
 }
 
 async function approve(ctx: Context, name: string): Promise<void> {
   const pending = (await ctx.skills.pendingReviews()).find(entry => entry.name === name)
   if (pending === undefined) throw new Error('nothing pending')
-  await ctx.skills.review({ action: 'approve', name, digest: pending.publication.digest, reviewer: { kind: 'human', id: 'owner' } })
+  await ctx.skills.review({ action: 'approve', name, digest: pending.publication.digest })
 }
 
 async function run(
@@ -314,6 +393,200 @@ describe('skill_script', () => {
     await ctx.plugin(toolSkill, { scripts: { enabled: false } })
     expect(ctx.tools.schemas().map(tool => tool.name)).toEqual(['skill'])
     await ctx.fiber.dispose()
+  })
+})
+
+describe('skill_script on the Host under the sandbox policy', () => {
+  const script = { name: 'owner-skill', script: 'scripts/check.py' }
+
+  it('spawns the interpreter through the sandbox provider under the Session mode', async () => {
+    const host = fakeRuntime({ stdout: 'confined out' })
+    const mounted = await mount({ placement: 'host', hostRuntime: host, sandbox: { mode: 'read-only' } })
+    const result = await run(mounted, { ...script, args: ['x'] })
+    expect(result.isError).toBe(false)
+    expect(result.text).toContain('(host)')
+    expect(mounted.confined).toHaveLength(1)
+    expect(mounted.confined[0]).toMatchObject({ argv: ['python3', '-', 'x'], policy: { mode: 'read-only', sessionId: mounted.agent.id } })
+    expect(host.spawned[0]?.argv).toEqual(['sandbox-run', 'read-only', 'python3', '-', 'x'])
+    expect(host.spawned[0]?.stdio.stdin).toEqual({ data: 'print("owner-skill")\n' })
+    await mounted.ctx.fiber.dispose()
+  })
+
+  it('confines a run with no environment placement mounted at all', async () => {
+    const host = fakeRuntime()
+    const mounted = await mount({ placement: 'none', hostRuntime: host, sandbox: { mode: 'workspace-write' } })
+    expect((await run(mounted, script)).isError).toBe(false)
+    expect(host.spawned[0]?.argv.slice(0, 2)).toEqual(['sandbox-run', 'workspace-write'])
+    await mounted.ctx.fiber.dispose()
+  })
+
+  it('reports a denial with the escalation hint, as bash does', async () => {
+    const host = fakeRuntime({ exitCode: 1, stderr: `${DENIAL}\n` })
+    const mounted = await mount({ placement: 'host', hostRuntime: host, sandbox: { mode: 'read-only' } })
+    const result = await run(mounted, script)
+    expect(result.text).toContain('[sandbox: file access denied under read-only mode]')
+    expect(result.text).toContain('[sandbox: escalation available')
+    await mounted.ctx.fiber.dispose()
+  })
+
+  it('fails when the sandbox runner itself failed instead of reporting the script as failed', async () => {
+    const host = fakeRuntime({ exitCode: 71, stderr: `${RUNNER_FAILURE}\n` })
+    const mounted = await mount({ placement: 'host', hostRuntime: host, sandbox: { mode: 'read-only' } })
+    const result = await run(mounted, script)
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('no sandbox backend is usable')
+    await mounted.ctx.fiber.dispose()
+  })
+
+  it('asks the user before widening the mode and runs the approved call under it', async () => {
+    const host = fakeRuntime()
+    const mounted = await mount({ placement: 'host', hostRuntime: host, sandbox: { mode: 'read-only' } })
+    const result = await run(mounted, { ...script, sandbox_permissions: 'workspace-write', justification: 'write the report' })
+    expect(result.isError).toBe(false)
+    expect(mounted.asked).toEqual([expect.objectContaining({ toolName: 'skill_script', reason: 'escalate sandbox to workspace-write: write the report' })])
+    expect(mounted.confined[0]?.policy.mode).toBe('workspace-write')
+    expect(host.spawned[0]?.argv.slice(0, 2)).toEqual(['sandbox-run', 'workspace-write'])
+    await mounted.ctx.fiber.dispose()
+  })
+
+  it('runs unwrapped after an approved escalation to danger-full-access', async () => {
+    const host = fakeRuntime()
+    const mounted = await mount({ placement: 'host', hostRuntime: host, sandbox: { mode: 'read-only', protection: 'absent' } })
+    const result = await run(mounted, { ...script, sandbox_permissions: 'danger-full-access', justification: 'needs the network' })
+    expect(result.isError).toBe(false)
+    expect(result.text).toContain('Harness secret read protection is absent for this script')
+    expect(mounted.confined).toEqual([])
+    expect(host.spawned[0]?.argv).toEqual(['python3', '-'])
+    await mounted.ctx.fiber.dispose()
+  })
+
+  it('stays confined and runs nothing when the user rejects the escalation', async () => {
+    const host = fakeRuntime()
+    const mounted = await mount({ placement: 'host', hostRuntime: host, sandbox: { mode: 'read-only', answer: 'rejected' } })
+    const result = await run(mounted, { ...script, sandbox_permissions: 'danger-full-access', justification: 'because' })
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('rejected escalating this script')
+    expect(host.spawned).toEqual([])
+    await mounted.ctx.fiber.dispose()
+  })
+
+  it('refuses malformed escalation fields and a mode that is not wider before running anything', async () => {
+    const host = fakeRuntime()
+    const mounted = await mount({ placement: 'host', hostRuntime: host, sandbox: { mode: 'workspace-write' } })
+    const cases: [Record<string, unknown>, string][] = [
+      [{ ...script, sandbox_permissions: 'danger-full-access' }, 'requires a justification'],
+      [{ ...script, justification: 'why' }, 'only valid together with sandbox_permissions'],
+      [{ ...script, sandbox_permissions: 'danger-full-access', justification: ' ' }, 'non-empty sentence'],
+      [{ ...script, sandbox_permissions: 'read-only', justification: 'narrow' }, 'must be one of'],
+    ]
+    for (const [args, message] of cases) {
+      const result = await run(mounted, args)
+      expect(result.isError, JSON.stringify(args)).toBe(true)
+      expect(result.text).toContain(message)
+    }
+    expect(host.spawned).toEqual([])
+    expect(mounted.asked).toEqual([])
+    await mounted.ctx.fiber.dispose()
+  })
+
+  it('refuses an escalation that is not wider than the Session mode', async () => {
+    const host = fakeRuntime()
+    const mounted = await mount({ placement: 'host', hostRuntime: host, sandbox: { mode: 'danger-full-access' } })
+    const result = await run(mounted, { ...script, sandbox_permissions: 'workspace-write', justification: 'narrow' })
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('not strictly wider')
+    expect(host.spawned).toEqual([])
+    await mounted.ctx.fiber.dispose()
+  })
+
+  it('accepts the Session mode repeated without a justification and confines under it', async () => {
+    const host = fakeRuntime()
+    const mounted = await mount({ placement: 'host', hostRuntime: host, sandbox: { mode: 'workspace-write' } })
+    expect((await run(mounted, { ...script, sandbox_permissions: 'workspace-write' })).isError).toBe(false)
+    expect(mounted.asked).toEqual([])
+    expect(host.spawned[0]?.argv.slice(0, 2)).toEqual(['sandbox-run', 'workspace-write'])
+    await mounted.ctx.fiber.dispose()
+  })
+
+  it('refuses to run unconfined for a Session that must not read Harness secrets', async () => {
+    const host = fakeRuntime()
+    const mounted = await mount({ placement: 'none', hostRuntime: host })
+    mounted.ctx.provide('sandboxPolicy', fakePolicy({ mode: 'read-only', readDeny: true }))
+    const result = await run(mounted, script)
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('cannot enforce that')
+    expect(host.spawned).toEqual([])
+    await mounted.ctx.fiber.dispose()
+  })
+
+  it('marks an unconfined run that lacks secret read protection and refuses escalation with no sandbox mounted', async () => {
+    const host = fakeRuntime()
+    const mounted = await mount({ placement: 'none', hostRuntime: host })
+    mounted.ctx.provide('sandboxPolicy', fakePolicy({ mode: 'read-only', protection: 'absent' }))
+    const marked = await run(mounted, script)
+    expect(marked.text).toContain('Harness secret read protection is absent for this script')
+    const escalated = await run(mounted, { ...script, sandbox_permissions: 'danger-full-access', justification: 'why' })
+    expect(escalated.isError).toBe(true)
+    expect(escalated.text).toContain('not available in this composition')
+    await mounted.ctx.fiber.dispose()
+  })
+
+  it('fails loudly when a sandbox is mounted without the policy service', async () => {
+    const host = fakeRuntime()
+    const mounted = await mount({ placement: 'host', hostRuntime: host, sandbox: { mode: 'read-only', withoutPolicy: true } })
+    const result = await run(mounted, script)
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('ctx.sandboxPolicy is missing')
+    expect(host.spawned).toEqual([])
+    await mounted.ctx.fiber.dispose()
+  })
+
+  it('lets a danger-full-access Session run unwrapped and notes the bypassed read denial', async () => {
+    const host = fakeRuntime()
+    const mounted = await mount({ placement: 'host', hostRuntime: host, sandbox: { mode: 'danger-full-access', readDeny: true } })
+    const warn = vi.spyOn(mounted.ctx.logger, 'warn').mockImplementation(() => {})
+    expect((await run(mounted, script)).isError).toBe(false)
+    expect(host.spawned[0]?.argv).toEqual(['python3', '-'])
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('bypassing readDeny'))
+    await mounted.ctx.fiber.dispose()
+  })
+
+  it('leaves the environment world to its own isolation and refuses escalation there', async () => {
+    const env = fakeRuntime({ stdout: 'in env' })
+    const mounted = await mount({ placement: 'environment', envRuntime: env, sandbox: { mode: 'read-only' } })
+    expect((await run(mounted, script)).isError).toBe(false)
+    expect(mounted.confined).toEqual([])
+    expect(env.spawned[0]?.argv).toEqual(['python3', '-'])
+    const escalated = await run(mounted, { ...script, sandbox_permissions: 'danger-full-access', justification: 'why' })
+    expect(escalated.isError).toBe(true)
+    expect(escalated.text).toContain('only to scripts that run on the Host')
+    await mounted.ctx.fiber.dispose()
+  })
+})
+
+describe('skill_script placement world', () => {
+  it('treats a target that reports the host world as the Host even when its runtime is wrapped', async () => {
+    const host = fakeRuntime()
+    const mounted = await mount({ placement: 'host', hostRuntime: host, wrapHost: true, sandbox: { mode: 'read-only' } })
+    await approve(mounted.ctx, 'acme-skill')
+    const refused = await run(mounted, { name: 'acme-skill', script: 'scripts/check.py' })
+    expect(refused.isError).toBe(true)
+    expect(refused.text).toContain('third-party')
+    expect((await run(mounted, { name: 'owner-skill', script: 'scripts/check.py' })).text).toContain('(host)')
+    expect(mounted.confined).toHaveLength(1)
+    expect(host.spawned).toHaveLength(1)
+    await mounted.ctx.fiber.dispose()
+  })
+
+  it('treats a target that reports the environment world as an environment even when it shares the Host runtime object', async () => {
+    const shared = fakeRuntime({ stdout: 'shared' })
+    const mounted = await mount({ placement: 'host', hostRuntime: shared, world: 'environment', sandbox: { mode: 'read-only' } })
+    await approve(mounted.ctx, 'acme-skill')
+    const result = await run(mounted, { name: 'acme-skill', script: 'scripts/check.py' })
+    expect(result.isError).toBe(false)
+    expect(result.text).toContain('(environment)')
+    expect(mounted.confined).toEqual([])
+    await mounted.ctx.fiber.dispose()
   })
 })
 

@@ -34,6 +34,11 @@ export interface McpPlacementRequest {
 
 /** The execution world granted to one connection generation. */
 export interface McpPlacementTarget {
+  /**
+   * Which execution world `subprocess` belongs to: `host` is the Host's own process space, `environment` an isolated
+   * environment. Consumers decide Host-only rules from this field, never from the identity of `subprocess`.
+   */
+  readonly world: McpPlacementKind
   /** Starts processes inside the environment. */
   readonly subprocess: SubprocessRuntime
   /** Default working directory inside the environment. */

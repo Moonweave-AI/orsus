@@ -56,7 +56,7 @@ agent 可以在会话期间发现并加载 skill。在首次请求前，如果�
 - **加载工具。** 模型以精确的 skill 名称调用 `skill`，并收到完整指令正文以及规范的 `<skill_content>` 块中的资源指引；该结果作为普通工具历史保留。
 - **用户显式调用。** 直接用户输入中的 `/name` token 若指名某个用户可调用 skill，会把该 skill 的指令注入该步骤，而无需模型自行加载。
 - **实时目录更新。** 后续成员关系、描述或可见性变化会追加完整的替换目录；删除全部 skill 时会追加空目录，停用较早的名称。
-- **可选的脚本工具。** 启用 `scripts.enabled` 后，`skill_script` 通过 `ctx.mcpPlacement` 在调用 Agent 所绑定的环境中运行 skill 的 `scripts/<file>`；第三方 skill 从不在 Host 世界运行，自有安装的 skill 仅在 Agent 绑定到 Host 时才在其中运行。环境放置需要挂载 `dsh-experimental-mcp-environment`。
+- **可选的脚本工具。** 启用 `scripts.enabled` 后，`skill_script` 通过 `ctx.mcpPlacement` 在调用 Agent 所绑定的环境中运行 skill 的 `scripts/<file>`；第三方 skill 从不在 Host 世界运行，自有安装的 skill 仅在 Agent 绑定到 Host 时才在其中运行。Host 上的运行与 `bash` 一样遵循 Session 的沙箱策略和升级审批。环境放置需要挂载 `dsh-experimental-mcp-environment`。
 
 ### 可观察的成功与失败
 
@@ -81,6 +81,8 @@ agent 可以在会话期间发现并加载 skill。在首次请求前，如果�
 | 文件 | 职责 |
 |---|---|
 | [`src/index.ts`](src/index.ts) | 插件入口：工具注册、目录与手势 pre-step 监听器、渲染与 digest |
+| [`src/script.ts`](src/script.ts) | `skill_script`：放置、Host 与环境的判定、解释器启动 |
+| [`src/confinement.ts`](src/confinement.ts) | Host 运行：沙箱策略、升级审批、约束与拒绝分类 |
 
 ### 目录生命周期
 
@@ -156,7 +158,7 @@ A user may also invoke a skill directly; its <skill_content> block then appears 
 
 #### 模型看到什么
 
-仅当 `scripts.enabled` 时才注册 `skill_script`，其 schema 不在生成的工具目录中。它的描述是：在此 Agent 工作的环境中运行 skill 捆绑的脚本，参数为 `name`、以 `scripts/` 开头的 `script` 和可选的 `args`。结果给出退出码、运行世界（`environment` 或 `host`）、stdout、stderr，以及输出是否被截断。
+仅当 `scripts.enabled` 时才注册 `skill_script`，其 schema 不在生成的工具目录中。它的描述是：在此 Agent 工作的环境中运行 skill 捆绑的脚本，参数为 `name`、以 `scripts/` 开头的 `script` 和可选的 `args`。另有两个可选字段 `sandbox_permissions` 和 `justification`，用于在沙箱拒绝后为 Host 运行申请一个更宽的沙箱模式，用户像对 `bash` 那样审批。结果给出退出码、运行世界（`environment` 或 `host`）、stdout、stderr、输出是否被截断，以及在沙箱下的 Host 运行中 `bash` 所用的拒绝标记和升级提示。
 
 #### Token 影响
 
@@ -261,7 +263,7 @@ Load referenced resources only as needed.
 - **已加载指令正文没有大小上限**——提供方可返回足以占用大量下一步上下文的 skill；只有目录描述会被截断。
 - **资源是指引，而非附件**——工具报告基础目录/URL/不透明提示，但既不列举也不为模型获取引用文件。
 - **脚本从 stdin 运行**——`skill_script` 把脚本文本发给解释器，因此脚本无法读取其 skill 的同级文件，默认解释器假定为 POSIX 世界。
-- **Host 世界检测比较运行时**——当放置目标的子进程运行时就是 Host 自己的 `ctx.subprocess` 时，它被视为 Host。
+- **Host 脚本需要沙箱才会被约束**——没有 `ctx.sandbox` 时 Host 运行不受约束，并且对不得读取 Harness 密钥的 Session 会被拒绝；报告 `world: 'host'` 的放置目标受到同样处理，而环境世界本身就是隔离，不接受 `sandbox_permissions`。
 - **加载是一次性文本**——远程提供方缓慢或 skill 正文很大时，不提供部分内容、流式输出或缓存内容句柄。
 - **目录替换采用全量列表**——一个名称或描述发生变化，就会追加所有可见摘要；这样能显式停用陈旧名称，但 token 成本与目录大小成正比。
 - **正文不做版本化**——仅修改正文不会改变目录 digest，也不会通知模型；后续工具调用会读取提供方的当前内容，而先前工具结果仍是历史事实。

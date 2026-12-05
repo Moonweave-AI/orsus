@@ -51,7 +51,7 @@ async function withPlacement(
       if (options.failOpen === true) throw new Error('placement refused')
       await options.hold
       const target: McpPlacementTarget = {
-        subprocess: ctx.subprocess, workspace: process.cwd(), closed: ended,
+        world: 'environment', subprocess: ctx.subprocess, workspace: process.cwd(), closed: ended,
         close: () => {
           closed.push(request.serverName)
           return options.failClose === true ? Promise.reject(new Error('lease gone at /Users/me/.colima/run.sock')) : Promise.resolve()

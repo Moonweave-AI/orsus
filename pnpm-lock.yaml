@@ -18674,12 +18674,21 @@ importers:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-agent':
+        specifier: workspace:*
+        version: link:../../core/agent
+      '@moonweaveai/dsh-commands':
+        specifier: workspace:*
+        version: link:../../interaction/commands
       '@moonweaveai/dsh-fs':
         specifier: workspace:*
         version: link:../../fs/fs
       '@moonweaveai/dsh-home-paths':
         specifier: workspace:*
         version: link:../../util/home-paths
+      '@moonweaveai/dsh-session':
+        specifier: workspace:*
+        version: link:../../core/session
       '@moonweaveai/dsh-skill':
         specifier: workspace:*
         version: link:../skill
@@ -18730,6 +18739,12 @@ importers:
       '@moonweaveai/dsh-mcp-client':
         specifier: workspace:*
         version: link:../../mcp/mcp-client
+      '@moonweaveai/dsh-sandbox':
+        specifier: workspace:*
+        version: link:../../sandbox/sandbox
+      '@moonweaveai/dsh-sandbox-policy':
+        specifier: workspace:*
+        version: link:../../sandbox/sandbox-policy
       '@moonweaveai/dsh-scope':
         specifier: workspace:*
         version: link:../../core/scope
@@ -18751,6 +18766,9 @@ importers:
       '@moonweaveai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools
+      '@moonweaveai/dsh-user-approval':
+        specifier: workspace:*
+        version: link:../../interaction/user-approval
       '@moonweaveai/dsh-working-directory':
         specifier: workspace:*
         version: link:../../session/working-directory

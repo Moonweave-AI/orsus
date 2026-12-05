@@ -113,6 +113,7 @@ export class McpEnvironmentPlacement extends Service implements McpPlacementProv
     }
     let closing: Promise<void> | undefined
     const target: McpPlacementTarget = {
+      world: connection.kind === 'host' ? 'host' : 'environment',
       subprocess: runtime,
       workspace,
       closed: closed.promise,

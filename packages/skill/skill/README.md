@@ -53,7 +53,7 @@ The generated [configuration catalog](../../../docs/config-catalog.md#moonweavea
 - **Provider registration.** A provider contributes its catalog with `ctx.skills.registerProvider(...)`; registration is synchronous, and the returned disposer removes the provider. `runtime` is a reserved provider name.
 - **Visibility gates.** `ctx.skills.registerGate(...)` registers a synchronous rule consulted for every candidate of every provider before duplicate names resolve. A rejected candidate is absent from catalogs and cannot be loaded, and a lower-ranked candidate of the same name wins instead. A gate of the global layer or of the viewing scope applies to all candidates of that view; a throwing gate rejects the candidate. The gate calls the control's `invalidate()` when its decisions change.
 - **Bundled resources on demand.** `ctx.skills.readResource(name, path)` reads one reference, script, or asset of the winning skill, confined to its directory; discovery never reads bodies or resources.
-- **Human review of third-party skills.** A provider that serves third-party skills implements `pendingReviews()` and `review()`; `ctx.skills.review()` accepts only a human reviewer, logs the decision, and emits `skills/reviewed`.
+- **Human review of third-party skills.** A provider that serves third-party skills implements `pendingReviews()` and `review()`; `ctx.skills.review()` records a decision only after a registered review authority confirms that a human submitted exactly that decision, then logs it with the reviewer and emits `skills/reviewed`. `dsh-skill-filesystem` registers the authority behind its `/skill-review` command.
 
 An invocation policy on every skill decides which surfaces may advertise and load it: `modelInvocable` for model-facing tools and catalogs, `userInvocable` for human-facing commands. The registry keeps all four combinations, so one discovery result can serve both surfaces without conflating their catalogs.
 
@@ -141,7 +141,7 @@ These limits define when the registry is a poor fit or needs special operational
 - **Providers are queried sequentially** — one slow provider delays every provider registered after it; cancellation stops the caller's wait but cannot terminate work an uncooperative provider keeps running.
 - **Incomplete observations are not retained** — rejected providers are omitted and explicitly supplied candidates remain available only to the current lookup; the registry owns neither a last-good catalog nor per-provider diagnostics.
 - **Duplicate resolution is first-wins** — later lower-priority candidates within a layer are logged and hidden, and a nearer layer shadows a farther one silently; there is no API to inspect all shadowed definitions.
-- **Review decisions have no user interface yet** — `ctx.skills.review()` is the only entry point; a Host surface that lists `pendingReviews()` and asks the owner is deferred work.
+- **Review decisions have one surface** — the `/skill-review` command of `dsh-skill-filesystem`, available wherever a command registry is mounted and third-party roots are configured; a graphical review page is deferred work. The approval service cannot carry the decision, because it asks only inside an open turn and a person reviews between turns.
 
 <a id="dev-note"></a>
 ### Dev Note

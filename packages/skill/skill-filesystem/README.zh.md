@@ -73,7 +73,8 @@ skill 可以是被扫描根目录顶层的目录 bundle `<name>/SKILL.md`，也�
 | `agentsHome` | `$DSH_AGENTS_HOME` 或 `~/.agents` | 为兼容 skill 扫描的共享 agent 配置根目录 |
 | `customSkillDirs` | `[]` | 其他本地 skill 根目录，位于项目根之后、用户根之前 |
 | `thirdPartySkillDirs` | `[]` | 第三方 skill 根目录；每个 skill 需要 `metadata.publisher` 和 `metadata.version`，严格解析并需要人工审查 |
-| `reviewLedgerPath` | `<dshHome>/skill-reviews.jsonl` | 只追加的 JSONL 审查决定账本 |
+| `reviewLedgerPath` | `<dshHome>/skill-reviews.jsonl` | 只追加的 JSONL 审查决定账本；每行带有与上一条可信行链接的 HMAC |
+| `reviewKeyPath` | `<dshHome>/skill-review.key` | 认证账本行的 32 字节密钥，首次决定时以仅所有者可访问的权限创建 |
 | `thirdPartyMaxFiles` | `256` | 第三方 skill 目录的最大文件数；超出的 skill 被忽略 |
 | `thirdPartyMaxBytes` | `8388608` | 第三方 skill 目录的最大字节数；超出的 skill 被忽略 |
 | `watch` | `true` | 监视本地根，并在目录可能变化时使提供方失效 |
@@ -84,6 +85,10 @@ skill 可以是被扫描根目录顶层的目录 bundle `<name>/SKILL.md`，也�
 ### 变更检测
 
 现有根目录会被监视，因此新增、改名或删除 skill（或编辑其 frontmatter）会在下一个模型步骤触发目录刷新；`references`、`scripts`、`assets` 等 bundle 资源下的编辑不会触发。当第一方 `write` 与 `edit` 工具的目标可能影响受监视的 skill 时，它们会直接使提供方失效，因此模型无需等待宿主 watcher 即可观察到自身的文件系统变更。外部 IDE、Git 与 shell 变更由宿主 watcher 捕获；尚不存在的根目录会被探测，直至其出现。
+
+### 审查第三方 skill
+
+设置了 `thirdPartySkillDirs` 且挂载了命令注册表时，`/skill-review` 会列出等待审查的第三方 skill 及其发布者、版本和摘要。`/skill-review approve|revoke <name> <digest>` 针对该确切摘要记录一项决定。每项决定都连同承载它的 Session 和已记录的 `command/run` 事件一起记录，命令及其结果都不会到达模型。摘要已过期、skill 未知或行格式错误时会连同原因被拒绝。不使用审批服务，因为它只在打开的回合内发问，而人是在回合之间审查的。没有第三方根目录时不会注册该命令。
 
 ### 可观察的成功与失败
 
@@ -108,6 +113,8 @@ skill 可以是被扫描根目录顶层的目录 bundle `<name>/SKILL.md`，也�
 | 文件 | 职责 |
 |---|---|
 | [`src/index.ts`](src/index.ts) | 插件入口、提供方、根解析、frontmatter 解析、监视管理器 |
+| [`src/third-party.ts`](src/third-party.ts) | 目录快照与摘要、摘要缓存、带认证的审查账本 |
+| [`src/review-command.ts`](src/review-command.ts) | `/skill-review` 及其支撑的审查授权 |
 
 ### 发现流程
 
@@ -150,7 +157,8 @@ watcher 触发的失效可促使上述消费方在现有请求历史中追加替
 这些限制说明该提供方何时不合适，或何时需要特别的运维注意。它们是当前包约束，不是任务积压。
 
 - **发现深度为一层**——只识别 `<root>/<name>/SKILL.md` 与 `<root>/<name>.md`；忽略嵌套 skill 树与包 manifest（元数据清单）。
-- **审查账本是普通文件**——它位于 Cantilune 配置根目录下；文件工具运行在 Host 上的 Session 可以写入它，因此应让绑定到隔离环境的 Agent 使用第三方 skill。
+- **账本经过认证但并未隐藏**——没有密钥写入、从账本前部复制或被编辑的行会被忽略并给出警告，因此写文件无法批准 skill。密钥的保密程度取决于其路径：请把 `reviewKeyPath` 放在所有工作区之外（默认位于 Session 读取拒绝所覆盖的 Harness 主目录），并注意处于 `danger-full-access` 模式的 Session 可以读取它。删除末尾几行仍可撤销一次吊销；只有持有密钥者才能添加新行。
+- **使用时检查会读取整个目录**——第三方 skill 的 `get()` 和 `readResource()` 会把每个文件读取一次（至多 `thirdPartyMaxFiles` 个文件和 `thirdPartyMaxBytes` 字节），对这些字节计算摘要并从内存提供；发现阶段在每个文件的大小、时间戳和 inode 未变时复用缓存的摘要。
 - **第三方目录不能包含链接**——符号链接或特殊文件会使 skill 无法审查，并在警告后被忽略。
 - **项目范围为最近 `.git` 祖先**——没有该标记的工作区回退到提供的 cwd，不支持其他项目根标记或 monorepo 子项目选择。
 - **格式错误的条目随警告消失**——模型目录不会收到逐 skill 诊断，无法区分缺失的 skill 与无效的 skill；意外的 I/O 失败则会保留最后一份可用目录。
