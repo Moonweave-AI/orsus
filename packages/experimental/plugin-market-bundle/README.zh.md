@@ -47,7 +47,7 @@ kind: "package-bundle"
 <a id="model-experience"></a>
 ## 模型体验
 
-该包通过 `pluginMarket` 服务间接影响模型：启用此组合包后，Creator 预设获得只读的 `plugin_market` 工具，其说明见 [`dsh-plugin-market`](../../boot/plugin-market/README.zh.md#model-experience)。当 `createStage2MarketCapabilitySource()` 挂载到 `ctx.capabilities` 后，智能体可通过 `capability_find` 发现全部 9 个领域包和 7 个环境镜像，并通过 `capability_request` 请求单智能体领域包安装。
+间接地，通过 `pluginMarket` 服务（向 Creator 预设提供只读 `plugin_market` 工具，见 [`dsh-plugin-market`](../../boot/plugin-market/README.zh.md#model-experience)）以及挂载到 `ctx.capabilities` 的 `createStage2MarketCapabilitySource()` 影响模型，使智能体通过 `capability_find` 发现全部 9 个领域包和 7 个环境镜像，并通过 `capability_request` 请求单智能体安装。
 
 #### KV Cache 影响
 
@@ -63,7 +63,7 @@ kind: "package-bundle"
 -----
 
 <a id="dev-note"></a>
-## 开发备注
+### 开发备注
 
 <details>
 <summary>维护者信息 — 点击展开</summary>

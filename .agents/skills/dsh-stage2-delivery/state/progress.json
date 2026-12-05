@@ -4,7 +4,7 @@
   "base": "org/v7/integration",
   "baseCommit": "git merge-base s2/integration origin/org/v7/integration (verify-repository-references forbids commit hashes in maintained files)",
   "seed": "owner checkout",
-  "phase": "S1-S8",
+  "phase": "complete",
   "done": [
     "S3-1",
     "S3-2",
@@ -66,7 +66,22 @@
     "S6-4",
     "S6-5",
     "S6-6",
-    "S6-7"
+    "S6-7",
+    "S7-0",
+    "S7-1",
+    "S7-2",
+    "S7-3",
+    "S7-4",
+    "S7-5",
+    "S7-6",
+    "S7-7",
+    "S7-8",
+    "S7-9",
+    "S7-10",
+    "S9-1",
+    "S9-2",
+    "S9-3",
+    "S9-4"
   ],
   "merged": {
     "S0-1": {
@@ -688,6 +703,10 @@
     "S7-8": {
       "branch": "s2/S7/S7-8",
       "merged": "2026-12-05"
+    },
+    "S9-4": {
+      "branch": "s2/integration",
+      "merged": "2026-12-05"
     }
   },
   "inProgress": {},
@@ -1100,6 +1119,26 @@
         "verdict": "PASS",
         "tests": "25/25 files, 253/253 tests passed (verify 9/145, deep-research 4/29, research-loop 5/20, evolve 3/24, harness-learning 4/35)",
         "review": "All 4 early G-S6 review blocking items closed and verified; S6-6 manuscript pipeline & polish loop and S6-7 release packaging & gated uploads independently verified with 0 blocking defects; X10 arXiv/repro/RO-Crate packaging and no new Session event type verified"
+      }
+    },
+    "G-S7": {
+      "status": "passed",
+      "closed": "2026-12-05",
+      "verification": {
+        "date": "2026-12-05",
+        "verdict": "PASS",
+        "tests": "62/62 files, 464/464 tests passed across all 9 domain packs (pack-ai-research 17, pack-algorithms 15, pack-build 21, pack-design 17, pack-finance 17, pack-hardware 17, pack-life 268, pack-science 17, pack-systems 19), plugin-market-bundle 35, capability-catalog/pack-installer 13, and gen-pack 8; verify-cordis-config 373/373 passed",
+        "review": "Early G-S7 review blocking items (gen-pack sync suite loader and pack-life cordis.patch.yml mount) fixed and verified; S7-1 and S7-8 independently verified with 0 blocking defects; X9 single-agent capability_request pack installation verified across all 9 packs"
+      }
+    },
+    "G-S9": {
+      "status": "passed-with-parked",
+      "closed": "2026-12-05",
+      "verification": {
+        "date": "2026-12-05",
+        "verdict": "PASS (with owner-pending live/CI items recorded in state/final-report.md and state/decisions.md)",
+        "tests": "packages/experimental/bench 19/19 files, 313/313 tests passed; full doc-sync (43/43 gates including VitePress docs:build), families.spec.ts (39/39), check-workspace-constraints, and repository typecheck verified",
+        "deliverables": "state/final-report.md (X1-X12 evidence, baselines, parked items, promotion review) and docs/architecture.{md,zh.md} updated"
       }
     }
   },
@@ -2309,6 +2348,16 @@
       "date": "2026-12-05",
       "event": "gate-passed",
       "detail": "G-S6 closed (passed): S6-1..S6-7 marked done; 25/25 files 253/253 tests pass, 0 blocking defects."
+    },
+    {
+      "date": "2026-12-05",
+      "event": "gate-passed",
+      "detail": "G-S7 closed (passed): S7-0..S7-10 marked done; 62/62 files 464/464 tests pass, verify-cordis-config 373/373, 0 blocking defects."
+    },
+    {
+      "date": "2026-12-05",
+      "event": "gate-passed",
+      "detail": "G-S9 closed (passed-with-parked): S9-1..S9-4 marked done; state/final-report.md and docs/architecture.{md,zh.md} landed; 76/84 done, 2 skipped (S1-16, S3-5), 6 S0 merged under G-S0 provisional-pass."
     }
   ],
   "notes": {

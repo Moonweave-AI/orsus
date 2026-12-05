@@ -47,7 +47,7 @@ The static `cordis.patch.yml` inserts the `plugin-market` service row, disabled 
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through the `pluginMarket` service: with the bundle switched on, the Creator preset gains the read-only `plugin_market` tool documented in [`dsh-plugin-market`](../../boot/plugin-market/README.md#model-experience). When `createStage2MarketCapabilitySource()` is mounted into `ctx.capabilities`, agents discover all nine domain packs and seven environment images via `capability_find` and request single-agent pack installation via `capability_request`.
+Indirectly, through the `pluginMarket` service (exposing `plugin_market` to Creator presets as documented in [`dsh-plugin-market`](../../boot/plugin-market/README.md#model-experience)) and `createStage2MarketCapabilitySource()` mounted into `ctx.capabilities` so agents discover all nine domain packs and seven environment images via `capability_find` and request single-agent installation via `capability_request`.
 
 #### KV Cache effect
 
@@ -63,7 +63,7 @@ Switching the bundle on or off adds or removes one tool schema in Creator sessio
 -----
 
 <a id="dev-note"></a>
-## Dev Note
+### Dev Note
 
 <details>
 <summary>Maintainer details — click to expand</summary>

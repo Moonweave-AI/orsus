@@ -141,6 +141,8 @@ Session 消费方只了解当前逻辑格式。仅 header 的 `stat` 与 `list` 
 
 实验性的组织系统插件需显式启用，可组合持久[常驻 Agent](subsystems/resident.zh.md)、[职责准入](subsystems/duty.zh.md)、[Agent 消息](subsystems/agent-bus.zh.md)、[用工生命周期](subsystems/workforce.zh.md)、[组织记录](subsystems/org.zh.md)和 [Space 自动化](subsystems/space-platform.zh.md)。
 
+实验性 Stage 2 能力 seam 在不新增产品页面、不改动工具 schema 的前提下扩展同一套运行时。[环境](subsystems/environments.zh.md)通过共享的 [remote-helper](subsystems/ssh.zh.md) 传输层与宿主机凭据/SNI 出站网关，将 Agent 或常驻智能体绑定到隔离执行世界（Docker、Apple `container`、SSH 或宿主机），把文件系统、子进程、沙箱、终端、LSP、PTC、[浏览器](subsystems/browser-use.zh.md)、[桌面](subsystems/computer-use.zh.md)与 MCP 部署位置整体迁移。显式启用的原子能力进一步提供[媒体生成](subsystems/media.zh.md)、[渲染与视觉自检](subsystems/render.zh.md)、[能力发现与审批安装](subsystems/capabilities.zh.md)、MCP Apps、[证据账本](subsystems/evidence.zh.md)、[学术检索](subsystems/scholar.zh.md)、[用户模型](subsystems/user-model.zh.md)、[心跳](subsystems/heartbeat.zh.md)、[打扰策略](subsystems/intervention.zh.md)、[外部通道](subsystems/channels.zh.md)、[生活领域包](subsystems/life.zh.md)、[验证器与演化引擎](subsystems/verify.zh.md)、[信任污点治理](subsystems/autonomy.zh.md)以及[基准测试与声明式领域包](subsystems/bench.zh.md)。
+
 ## 新行为的归属位置
 
 新行为附加到已有文档记录的扩展点。改动循环本身时，本映射随之更新。
@@ -174,5 +176,12 @@ Session 消费方只了解当前逻辑格式。仅 header 的 `stat` 与 `list` 
 | 运行外部自动化动作 | 使用 [`ctx.automations.registerExecutor`](subsystems/space-platform.zh.md#ctxautomations--automationsservice) |
 | 计算已绑定数据的关键结果 | 使用 [`ctx.objectives.registerResolver`](../packages/experimental/objectives/README.zh.md) |
 | 添加 Space 保存视图类型 | [`ctx.spaceRegistry.registerViewKind`](../packages/workspace/space/README.zh.md#saved-view-kinds)，并注册带键的 [`space.view` 渲染器](../packages/experimental/client-ui-space-views/README.zh.md) |
+| 提供隔离的智能体执行环境 | 在 [`ctx.environments`](subsystems/environments.zh.md) 上注册提供方，并通过 `ctx.egress` 路由流量 |
+| 添加生成式媒体或确定性渲染 | 在 [`ctx.media`](subsystems/media.zh.md) 上注册提供方，或使用 [`ctx.render`](subsystems/render.zh.md) |
+| 暴露可安装插件、镜像或领域包 | 在 [`ctx.capabilities`](subsystems/capabilities.zh.md) 注册来源，使 `capability_request` 强制人工审批 |
+| 记录经核验的论断或学术来源 | 写入 [`ctx.evidence`](subsystems/evidence.zh.md) 并通过 [`ctx.scholar`](subsystems/scholar.zh.md) 检索 |
+| 添加主动空闲工作或外部消息路由 | 在 [`ctx.heartbeat`](subsystems/heartbeat.zh.md) 注册议程提供方、经 [`ctx.intervention`](subsystems/intervention.zh.md) 通知或适配 [`ctx.channels`](subsystems/channels.zh.md) |
+| 添加验证器、研究工作流或基准套件 | 注册到 [`ctx.verifiers`](subsystems/verify.zh.md)、驱动 [`ctx.researchLoop`](subsystems/scholar.zh.md) 或向 [`ctx.bench`](subsystems/bench.zh.md) 添加套件 |
+| 打包领域工具、技能与评测器 | 使用 `pnpm run gen-pack` 生成声明式领域包（`packages/experimental/pack-*`）并在 [`plugin-market-bundle`](../packages/experimental/plugin-market-bundle/README.zh.md) 上架 |
 
 组装指南见[扩展实操手册](cookbook/extension-cookbook.zh.md)，设置界面见[设置卡片指南](cookbook/adding-a-settings-card.zh.md)，聊天节点的组装见 [Conversation 子系统](subsystems/conversation.zh.md)。

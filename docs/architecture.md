@@ -137,6 +137,8 @@ Filesystem and subprocess providers share an execution environment. Pointing the
 
 Experimental organization plugins are opt-in. They compose durable [residents](subsystems/resident.md), [duty admission](subsystems/duty.md), [agent messaging](subsystems/agent-bus.md), [workforce lifecycle](subsystems/workforce.md), [organization records](subsystems/org.md), and [Space automations](subsystems/space-platform.md).
 
+Experimental Stage 2 capability seams extend the same runtime without adding product pages or changing tool schemas. [Environments](subsystems/environments.md) bind an Agent or resident to an isolated execution world (Docker, Apple `container`, SSH, or host) over the shared [remote-helper](subsystems/ssh.md) transport and Host credential/SNI egress gateway, moving filesystem, subprocess, sandbox, terminal, LSP, PTC, [browser](subsystems/browser-use.md), [desktop](subsystems/computer-use.md), and MCP placement together. Opt-in atoms add [media](subsystems/media.md), [render and visual inspection](subsystems/render.md), [capability discovery and approval-gated installs](subsystems/capabilities.md), MCP Apps, [evidence ledgers](subsystems/evidence.md), [scholarly search](subsystems/scholar.md), [user models](subsystems/user-model.md), [heartbeat](subsystems/heartbeat.md), [intervention](subsystems/intervention.md), [channels](subsystems/channels.md), [daily-life packs](subsystems/life.md), [verifiers and evolution](subsystems/verify.md), [taint governance](subsystems/autonomy.md), and [benchmarks and declarative domain packs](subsystems/bench.md).
+
 ## Where new behavior goes
 
 New behavior attaches to a documented extension point. Changing the loop itself updates this map.
@@ -170,5 +172,12 @@ New behavior attaches to a documented extension point. Changing the loop itself 
 | Run an external automation action | use [`ctx.automations.registerExecutor`](subsystems/space-platform.md#ctxautomations--automationsservice) |
 | Compute a bound key result | use [`ctx.objectives.registerResolver`](../packages/experimental/objectives/README.md) |
 | Add a Space saved view kind | [`ctx.spaceRegistry.registerViewKind`](../packages/workspace/space/README.md#saved-view-kinds) and a [keyed `space.view` renderer](../packages/experimental/client-ui-space-views/README.md) |
+| Provision an isolated agent computer | register a provider on [`ctx.environments`](subsystems/environments.md) and route traffic through `ctx.egress` |
+| Add generative media or deterministic rendering | register a provider on [`ctx.media`](subsystems/media.md) or use [`ctx.render`](subsystems/render.md) |
+| Expose installable plugins, images, or packs | register a source on [`ctx.capabilities`](subsystems/capabilities.md) so `capability_request` enforces human approval |
+| Record verified claims or scholarly sources | write to [`ctx.evidence`](subsystems/evidence.md) and search through [`ctx.scholar`](subsystems/scholar.md) |
+| Add proactive idle work or external chat routing | register agenda providers on [`ctx.heartbeat`](subsystems/heartbeat.md), notify via [`ctx.intervention`](subsystems/intervention.md), or adapt [`ctx.channels`](subsystems/channels.md) |
+| Add verifiers, research workflows, or benchmarks | register on [`ctx.verifiers`](subsystems/verify.md), drive [`ctx.researchLoop`](subsystems/scholar.md), or add a suite to [`ctx.bench`](subsystems/bench.md) |
+| Bundle domain tools, skills, and evaluators | scaffold a declarative pack (`packages/experimental/pack-*`) with `pnpm run gen-pack` and list it in [`plugin-market-bundle`](../packages/experimental/plugin-market-bundle/README.md) |
 
 See the [extension cookbook](cookbook/extension-cookbook.md) for wiring guides, [settings cards](cookbook/adding-a-settings-card.md) for settings UI, and the [Conversation subsystem](subsystems/conversation.md) for Chat-node assembly.

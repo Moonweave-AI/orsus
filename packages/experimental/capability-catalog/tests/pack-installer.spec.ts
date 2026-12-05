@@ -19,6 +19,7 @@ import {
   type Stage2PackName,
 } from '../../plugin-market-bundle/src/index.ts'
 import {
+  CapabilityEntryId,
   capabilityEntryId,
   CapabilityError,
   Config,
@@ -272,7 +273,20 @@ describe('Stage 2 all nine domain packs end-to-end through capability_request an
       Config({ install: { allowDeploymentScope: false, timeoutSeconds: 60 } }),
     )
     const stage2Source = createStage2MarketCapabilitySource()
-    context.capabilities.registerSource(stage2Source as CapabilitySource)
+    const typedSource: CapabilitySource = {
+      ...stage2Source,
+      read: async (signal) => {
+        const reading = await stage2Source.read(signal)
+        return {
+          entries: reading.entries.map(entry => ({
+            ...entry,
+            id: CapabilityEntryId(entry.id),
+          })),
+          rejected: reading.rejected,
+        }
+      },
+    }
+    context.capabilities.registerSource(typedSource)
     context.capabilityInstalls.registerInstaller(createPackInstaller({
       presets: () => context.get('agentPresets'),
       resolvePack: (entry) => {

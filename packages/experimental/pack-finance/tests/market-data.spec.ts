@@ -34,7 +34,6 @@ function createMockTransport(handler: (request: FinanceHttpRequest) => FinanceHt
 const FIXED_CLOCK: Clock = {
   ...systemClock,
   now: () => new Date('2025-03-15T12:00:00Z'),
-  monotonicMs: () => 0,
 }
 
 describe('read-only point-in-time market-data adapters', () => {
