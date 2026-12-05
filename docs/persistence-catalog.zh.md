@@ -354,15 +354,16 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 
 ```ts persistence-catalog
 /**
- * A capability was installed for this Agent after an approval. Required on read: the record states which
- * packages the Agent's composition gained, so a reader that does not know the event must refuse the Session
- * instead of resuming it with a different tool set. The tool set the next request shows is logged separately
- * by the request header.
+ * A capability was installed for this Agent after an approval. Ignorable: the record is an audit entry and no
+ * model request reads it, so a reader that does not know the type skips it. The tool set the next request
+ * shows is logged separately by the request header and the tool-addition developer message. Nothing replays the
+ * record on resume: the Agent's composition overlay lives in memory, so a resumed Session has the tool again only
+ * after a new approved `capability_request`, which verifies the package's content pin once more.
  */
 'capability/installed': CapabilityInstalledData
 ```
 
-来源：[`packages/experimental/capability-catalog/src/session-events.ts:16`](../packages/experimental/capability-catalog/src/session-events.ts)
+来源：[`packages/experimental/capability-catalog/src/session-events.ts:17`](../packages/experimental/capability-catalog/src/session-events.ts)
 
 ### `command/*`
 
@@ -4404,7 +4405,7 @@ SHA-256: `abd6ca62a5ab166553848324a23fef90eed7f59c8021bd63e7ea5bc6fd666b0c`
 
 SHA-256: `c8d9e9f27fe5707fbab91e697f6cb29ecc016b640e50b73d1fdb2d85dbc1e58b`
 
-来源：[`packages/experimental/capability-catalog/src/install-types.ts:92`](../packages/experimental/capability-catalog/src/install-types.ts)
+来源：[`packages/experimental/capability-catalog/src/install-types.ts:93`](../packages/experimental/capability-catalog/src/install-types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

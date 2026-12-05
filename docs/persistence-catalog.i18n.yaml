@@ -54,8 +54,8 @@
   en: 1e01365861b66f42
   zh: 1e01365861b66f42
 /session-persistence-event-catalog/events/capability/capability-installed-log-only:
-  en: 1f86dfa6c0614577
-  zh: bc267e35f0976a83
+  en: ba8aa8c42e18d81a
+  zh: 6391274b1d3eec73
 /session-persistence-event-catalog/events/command:
   en: 2cecb5b0ee955732
   zh: 2cecb5b0ee955732
@@ -1380,8 +1380,8 @@
   en: 60b70a1bdc09cff1
   zh: 13423843fe723f8f
 /session-persistence-event-catalog/resolved-persistence-types/capabilityinstalleddata:
-  en: 2fd4d6c19c1210b3
-  zh: 745ae29f78f24650
+  en: dba60636e6de3248
+  zh: f2b207477f72a27a
 /session-persistence-event-catalog/resolved-persistence-types/capabilitykind:
   en: 50856218af39f98e
   zh: 63ef9367807ad80b

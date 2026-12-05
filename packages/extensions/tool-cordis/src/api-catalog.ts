@@ -5555,7 +5555,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: '@Remote installBundle(spec: string, options?: InstallBundleOptions): Promise<ChangeResult>',
         description: 'Install a package using the same pnpm implementation as dsh plugin. GitHub repositories get a connection check bounded by githubConnectionTimeoutMs before pnpm starts; only network failures or timeouts stop installation, while pnpm owns authentication and transport fallback. A run that fails, is cancelled, or adds a package without a bundle patch restores `package.json` and `pnpm-lock.yaml` as they were; downloaded files can stay.',
-        parameters: [{ name: 'spec', description: 'One package spec, including local paths relative to the invocation directory.' }, { name: 'options', description: 'Whether to activate the installed bundle (defaults to true), the request id a cancellation names, the pending build scripts to allow, whether to save an exact dependency, and the registry asked first.' }],
+        parameters: [{ name: 'spec', description: 'One package spec, including local paths relative to the invocation directory.' }, { name: 'options', description: 'Whether to activate the installed bundle (defaults to true), the request id a cancellation names, the pending build scripts to allow, whether to save an exact dependency, the registry asked first, and the content pin the installed package must match before it is selected.' }],
         returns: 'Package-manager diagnostics, the registries asked, and the observed activation outcome.',
       },
       {
@@ -5582,6 +5582,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'name', description: 'installed bundle package name; it may be disabled.' }],
         returns: 'the bundle\'s top-level rows in declaration order.',
         throws: ['ManagementFailure `not-bundle` when the package declares no bundle patch, `management-required` when the bundle carries plugin management itself; any patch read failure is thrown as it occurred.'],
+      },
+      {
+        signature: 'verifyBundlePin(name: string, pin: string): boolean',
+        description: 'Check an installed bundle against a content pin without changing anything, so a caller never reuses a package that is already in the profile on trust.',
+        parameters: [{ name: 'name', description: 'installed bundle package name; it may be disabled.' }, { name: 'pin', description: '`git:<40 hex commit>` the profile\'s lockfile must record for the dependency.' }],
+        returns: '`true` only when the lockfile records exactly that commit; a dependency without a record, a registry resolution, or a missing lockfile answers `false`.',
+        throws: ['ManagementFailure `invalid-spec` when `pin` is not a commit pin.'],
       },
     ],
   },
@@ -14321,7 +14328,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CapabilityEntry',
-    declaration: 'export interface CapabilityEntry {\n    readonly id: CapabilityEntryId;\n    readonly kind: CapabilityKind;\n    readonly name: string;\n    readonly description: string;\n    readonly publisher: string;\n    readonly version: string;\n    readonly digest: string | undefined;\n    readonly permissions: readonly string[];\n    readonly network: readonly string[];\n    readonly credentials: readonly string[];\n    readonly costNotes: string;\n    readonly evaluator?: CapabilityEvaluator;\n}',
+    declaration: 'export interface CapabilityEntry {\n    readonly id: CapabilityEntryId;\n    readonly kind: CapabilityKind;\n    readonly name: string;\n    readonly description: string;\n    readonly publisher: string;\n    readonly publisherEvidence: PublisherEvidence;\n    readonly version: string;\n    readonly digest: string | undefined;\n    readonly installTarget?: InstallTarget;\n    readonly permissions: readonly string[];\n    readonly network: readonly string[];\n    readonly credentials: readonly string[];\n    readonly costNotes: string;\n    readonly evaluator?: CapabilityEvaluator;\n}',
   },
   {
     name: 'CapabilityEntryId',
@@ -16753,7 +16760,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'InstallBundleOptions',
-    declaration: 'export interface InstallBundleOptions {\n    enabled?: boolean;\n    saveExact?: boolean;\n    requestId?: PluginInstallRequestId;\n    approvedBuilds?: string[];\n    registry?: Registry;\n}',
+    declaration: 'export interface InstallBundleOptions {\n    enabled?: boolean;\n    saveExact?: boolean;\n    requestId?: PluginInstallRequestId;\n    approvedBuilds?: string[];\n    registry?: Registry;\n    pin?: string;\n}',
   },
   {
     name: 'InstalledPackage',
@@ -16774,6 +16781,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InstallSpecKind',
     declaration: 'export type InstallSpecKind = \'registry\' | \'path\' | \'git\' | \'tarball\';',
+  },
+  {
+    name: 'InstallTarget',
+    declaration: 'export interface InstallTarget {\n    readonly spec: string;\n    readonly registry?: string;\n}',
   },
   {
     name: 'InternalScheduleError',
@@ -17317,7 +17328,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ManagementError',
-    declaration: 'export interface ManagementError {\n    code: ReadOnlyReason | \'unknown-plugin\' | \'invalid-spec\' | \'already-installed\' | \'ambiguous-install\' | \'not-bundle\' | \'not-removable\' | \'stop-profile\' | \'bundle-in-use\' | \'stale-approval\' | \'incompatible-version\' | \'invalid-signature\' | \'operation-error\';\n    diagnostic?: string;\n    incompatible?: IncompatiblePlugin[];\n}',
+    declaration: 'export interface ManagementError {\n    code: ReadOnlyReason | \'unknown-plugin\' | \'invalid-spec\' | \'already-installed\' | \'ambiguous-install\' | \'not-bundle\' | \'not-removable\' | \'stop-profile\' | \'bundle-in-use\' | \'stale-approval\' | \'incompatible-version\' | \'invalid-signature\' | \'content-mismatch\' | \'operation-error\';\n    diagnostic?: string;\n    incompatible?: IncompatiblePlugin[];\n}',
   },
   {
     name: 'ManualCompactAgentContext',
@@ -18878,6 +18889,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PtcRunSpec',
     declaration: 'export interface PtcRunSpec extends PtcRunRequest {\n    cwd: string;\n    timeoutMs: number | null;\n}',
+  },
+  {
+    name: 'PublisherEvidence',
+    declaration: 'export type PublisherEvidence = (typeof PUBLISHER_EVIDENCE)[number];',
   },
   {
     name: 'PushRequest',

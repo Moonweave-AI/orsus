@@ -246,7 +246,8 @@ Manage profile files and apply their declared reload lifecycle.
  * `package.json` and `pnpm-lock.yaml` as they were; downloaded files can stay.
  * @param spec One package spec, including local paths relative to the invocation directory.
  * @param options Whether to activate the installed bundle (defaults to true), the request id a cancellation names,
- * the pending build scripts to allow, whether to save an exact dependency, and the registry asked first.
+ * the pending build scripts to allow, whether to save an exact dependency, the registry asked first, and the
+ * content pin the installed package must match before it is selected.
  * @returns Package-manager diagnostics, the registries asked, and the observed activation outcome.
  */
 @Remote installBundle(spec: string, options?: InstallBundleOptions): Promise<ChangeResult>
@@ -281,6 +282,17 @@ Manage profile files and apply their declared reload lifecycle.
  *   bundle carries plugin management itself; any patch read failure is thrown as it occurred.
  */
 scopedRows(name: string): EntryOptions[]
+
+/**
+ * Check an installed bundle against a content pin without changing anything, so a caller never reuses a package that
+ * is already in the profile on trust.
+ * @param name - installed bundle package name; it may be disabled.
+ * @param pin - `git:<40 hex commit>` the profile's lockfile must record for the dependency.
+ * @returns `true` only when the lockfile records exactly that commit; a dependency without a record, a registry
+ *   resolution, or a missing lockfile answers `false`.
+ * @throws ManagementFailure `invalid-spec` when `pin` is not a commit pin.
+ */
+verifyBundlePin(name: string, pin: string): boolean
 ```
 
 Source: [`packages/boot/plugin-manager/src/index.ts`](../../packages/boot/plugin-manager/src/index.ts)
