@@ -129,9 +129,9 @@ export function FilesExplorer({ panelActive = true }: { panelActive?: boolean } 
   }
 
   const newRow = (parent: string | null, depth: number, type: 'file' | 'folder') => (
-    <div className={k('tree-row fl-tr')} style={{ paddingLeft: 6 + depth * 14 }}><span className={k('tree-chev')} /><FIcon {...(type === 'folder' ? { folder: true } : {})} size={14} />{input('', (v) => { void commitNew(v, type, parent) }, type === 'file' ? t('fileName') : t('folderName'), (v) => { const p = v.trim() ? nameProblem(s.fs, parent, v) : null; return p ? ptext(p) : null })}</div>
+    <div className={k('tree-row fl-tr')} style={{ paddingLeft: 8 + depth * 14 }}><span className={k('tree-chev')} /><FIcon {...(type === 'folder' ? { folder: true } : {})} size={14} />{input('', (v) => { void commitNew(v, type, parent) }, type === 'file' ? t('fileName') : t('folderName'), (v) => { const p = v.trim() ? nameProblem(s.fs, parent, v) : null; return p ? ptext(p) : null })}</div>
   )
-  const errRow = (depth: number) => err ? <div className={k('fl-tr-err')} role="alert" style={{ paddingLeft: 26 + depth * 14 }}>{err}</div> : null
+  const errRow = (depth: number) => err ? <div className={k('fl-tr-err')} role="alert" style={{ paddingLeft: 28 + depth * 14 }}>{err}</div> : null
   const render = (parent: string | null, depth: number): ReactNode => (
     <>
       {s.edit?.kind === 'new' && s.edit.parent === parent && <>{newRow(parent, depth, s.edit.type)}{errRow(depth)}</>}
@@ -142,7 +142,7 @@ export function FilesExplorer({ panelActive = true }: { panelActive?: boolean } 
         return (
           <div key={n.id}>
             <div role="treeitem" aria-level={depth + 1} aria-expanded={folder ? isOpen : undefined} aria-selected={isSelected} tabIndex={rovingId === n.id ? 0 : -1} data-fid={n.id} data-active={isActive || undefined} data-selected={isSelected} className={k('tree-row fl-tr')}
-              style={{ paddingLeft: 6 + depth * 14 }} draggable={!editing}
+              style={{ paddingLeft: 8 + depth * 14 }} draggable={!editing}
               onFocus={() => { if (s.selected !== n.id) setFsState({ selected: n.id }) }}
               onDragStart={(e) => { e.dataTransfer.setData('application/x-fl-file', n.id); e.dataTransfer.effectAllowed = 'copyMove' }}
               onDragOver={(e) => { if (folder && e.dataTransfer.types.includes('application/x-fl-file')) { e.preventDefault(); e.currentTarget.dataset.over = 'true' } }}

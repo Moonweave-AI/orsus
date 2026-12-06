@@ -63,7 +63,8 @@ function Section({ wide, panelActive }: { wide: boolean; panelActive: boolean })
     <section className={k('sidebarSection sec')} aria-label={t('files')}>
       <div className={k('sec-h')}>
         <button type="button" className={k('sec-t')} aria-expanded={open} onClick={() => { setOpen(!open) }}>
-          <span className={k('sec-chev')} data-open={open}><I icon={ChevronRight} size={12} /></span>{t('files')}
+          <span>{t('files')}</span>
+          <span className={k('sec-chev')} data-open={open}><I icon={ChevronRight} size={11} /></span>
         </button>
         <span className={k('sidebarPlus')}>
           <IconButton icon={FilePlus2} size="xs" label={t('newFile')} disabled={ro} onClick={() => { startNew('file') }} />

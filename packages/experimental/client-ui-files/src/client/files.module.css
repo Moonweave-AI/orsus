@@ -228,12 +228,13 @@
 .fl-pick:hover { background: var(--dsw-state-hover); }
 .fl-pick input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
-/* sidebar section */
-.sidebarSection, .sec { display: flex; flex-direction: column; }
-.sec-h { display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 4px 0 8px; }
-.sec-t { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; font: inherit; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); font-weight: var(--dsw-font-weight-medium); letter-spacing: 0.02em; color: var(--dsw-text-3); cursor: pointer; }
+/* sidebar section — aligned with Work Sessions section header and row rhythm */
+.sidebarSection, .sec { display: flex; flex-direction: column; margin-top: 8px; }
+.sec-h { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 26px; padding: 0 4px 0 8px; margin-bottom: 4px; box-sizing: border-box; color: var(--dsw-text-3); }
+.sec-t { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--dsw-font-size-12); line-height: 20px; font-weight: var(--dsw-font-weight-medium); letter-spacing: 0.02em; color: inherit; cursor: pointer; }
 .sec-t:hover { color: var(--dsw-text-1); }
-.sidebarPlus { display: inline-flex; align-items: center; gap: 2px; opacity: 0; transition: opacity var(--dsw-dur-color); }
+.sidebarPlus { display: inline-flex; align-items: center; gap: 2px; color: var(--dsw-text-3); opacity: 0.85; transition: opacity var(--dsw-dur-color); }
 .sidebarSection:hover .sidebarPlus, .sidebarSection:focus-within .sidebarPlus, .sec:hover .sidebarPlus, .sec:focus-within .sidebarPlus { opacity: 1; }
-.sec-chev { display: inline-grid; place-items: center; transition: transform var(--dsw-dur-move-fast) var(--dsw-ease-out); } .sec-chev[data-open='true'] { transform: rotate(90deg); }
+.sec-chev { display: inline-grid; place-items: center; opacity: 0.6; transition: transform var(--dsw-dur-move-fast) var(--dsw-ease-out), opacity var(--dsw-dur-color); } .sec-chev[data-open='true'] { transform: rotate(90deg); }
+.sec-t:hover .sec-chev { opacity: 1; }
 .sec-b { min-height: 0; }

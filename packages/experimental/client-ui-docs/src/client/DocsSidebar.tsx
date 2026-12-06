@@ -70,9 +70,10 @@ export function DocsSidebar(props: DocsSidebarProps): ReactNode {
     setExpanded(prev => ({ ...prev, [id]: !(prev[id] ?? true) }))
   }
 
-  const renderNode = (node: TreeNode, depth: number): ReactNode => {
+  const renderNode = (node: TreeNode, depth: number, reserveChev: boolean): ReactNode => {
     const { doc, children } = node
     const hasKids = children.length > 0
+    const childReserveChev = children.some(child => child.children.length > 0)
     const isOpen = expanded[doc.id] ?? (depth < 2)
     const selected = activeId === doc.id && !(favSelected && doc.fav === true)
     const isRenaming = renaming?.id === doc.id
@@ -84,16 +85,18 @@ export function DocsSidebar(props: DocsSidebarProps): ReactNode {
           style={{ paddingLeft: 8 + depth * 14 }}
           onClick={() => { if (!isRenaming) { setFavSelected(false); openDoc(doc.id) } }}
         >
-          <button
-            type="button"
-            className={css.sideChev}
-            data-has={hasKids || undefined}
-            tabIndex={hasKids ? 0 : -1}
-            aria-label={doc.title}
-            onClick={(event) => { event.stopPropagation(); if (hasKids) toggleExpand(doc.id) }}
-          >
-            {hasKids ? (isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />) : null}
-          </button>
+          {(hasKids || reserveChev) && (
+            <button
+              type="button"
+              className={css.sideChev}
+              data-has={hasKids || undefined}
+              tabIndex={hasKids ? 0 : -1}
+              aria-label={doc.title}
+              onClick={(event) => { event.stopPropagation(); if (hasKids) toggleExpand(doc.id) }}
+            >
+              {hasKids ? (isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />) : null}
+            </button>
+          )}
           <span className={css.sideIcon}>{docIcon(doc, 14)}</span>
           {isRenaming ? (
             <input
@@ -172,29 +175,46 @@ export function DocsSidebar(props: DocsSidebarProps): ReactNode {
             </span>
           )}
         </div>
-        {hasKids && isOpen && <div role="group">{children.map(child => renderNode(child, depth + 1))}</div>}
+        {hasKids && isOpen && <div role="group">{children.map(child => renderNode(child, depth + 1, childReserveChev))}</div>}
       </div>
     )
   }
 
+  const hasContent = favorites.length > 0 || tree.length > 0
+  const resolvedSpaceName = spaceName().trim()
+  const spaceLabel = resolvedSpaceName === '' ? t('sidebar.spaceUnnamed') : t('sidebar.space', { name: resolvedSpaceName })
+  const trashTitle = trashedCount > 0 ? `${t('sidebar.trash')} (${trashedCount})` : t('sidebar.trash')
   return (
-    <section className={css.sideSection} aria-label={t('sidebar.space', { name: spaceName() })}>
+    <section className={css.sideSection} aria-label={spaceLabel}>
       <div className={css.sideHead}>
         <button type="button" className={css.sideHeadBtn} aria-expanded={sectionOpen} onClick={() => { setSectionOpen(v => !v) }}>
-          <I icon={sectionOpen ? ChevronDown : ChevronRight} size={12} />
-          <span className={css.trunc}>{t('sidebar.space', { name: spaceName() })}</span>
+          <span className={css.trunc}>{spaceLabel}</span>
+          <span className={css.sideHeadChev} data-open={sectionOpen}><I icon={ChevronRight} size={11} /></span>
         </button>
-        <button
-          type="button"
-          className={css.sideActBtn}
-          aria-label={t('sidebar.newPage')}
-          title={t('sidebar.newPage')}
-          onClick={() => { openCreate(null) }}
-        >
-          <Plus size={13} />
-        </button>
+        <div className={css.sideHeadActs}>
+          <button
+            type="button"
+            className={`${css.sideHeadActBtn} ${css.sideHeadTrashBtn}`}
+            data-has-count={trashedCount > 0 || undefined}
+            aria-label={trashTitle}
+            title={trashTitle}
+            onClick={() => { commands.openDialog('trash'); onSelectPanel() }}
+          >
+            <Trash2 size={13} strokeWidth={1.6} />
+            {trashedCount > 0 ? <span className={css.sideTrashBadge}>{trashedCount}</span> : null}
+          </button>
+          <button
+            type="button"
+            className={css.sideHeadActBtn}
+            aria-label={t('sidebar.newPage')}
+            title={t('sidebar.newPage')}
+            onClick={() => { openCreate(null) }}
+          >
+            <Plus size={14} />
+          </button>
+        </div>
       </div>
-      {sectionOpen && (
+      {sectionOpen && hasContent && (
         <div className={css.sideBody}>
           {favorites.length > 0 && (
             <div className={css.sideGroup}>
@@ -215,19 +235,7 @@ export function DocsSidebar(props: DocsSidebarProps): ReactNode {
             </div>
           )}
           <div role="tree" className={css.sideTree}>
-            {tree.map(node => renderNode(node, 0))}
-          </div>
-          <div className={css.sideTrashWrap}>
-            <button
-              type="button"
-              className={`${css.sideRow} ${css.sideTrash}`}
-              style={{ paddingLeft: 8 }}
-              onClick={() => { commands.openDialog('trash'); onSelectPanel() }}
-            >
-              <span className={css.sideIcon}><Trash2 size={14} strokeWidth={1.5} /></span>
-              <span className={`${css.sideLabel} ${css.trunc}`}>{t('sidebar.trash')}</span>
-              {trashedCount > 0 ? <span className={css.caption}>{trashedCount}</span> : null}
-            </button>
+            {tree.map(node => renderNode(node, 0, tree.some(item => item.children.length > 0)))}
           </div>
         </div>
       )}
