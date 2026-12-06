@@ -11,7 +11,7 @@ import type { Agent, AgentStatus, AssistantStreamFrame } from '@moonweaveai/dsh-
 import { HumanInboxProvider, wakeAfterApproval } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { InboxChange } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { ChannelId, SpaceChat } from '@moonweaveai/dsh-experimental-space-chat'
+import { ChannelId, SpaceChat, type ChatRef } from '@moonweaveai/dsh-experimental-space-chat'
 import type { Session } from '@moonweaveai/dsh-session'
 import type { SessionEvent } from '@moonweaveai/dsh-session/types'
 import { lookupCollabCoordinator } from './collab-coordinator.ts'
@@ -39,6 +39,9 @@ interface ActiveTurnState {
   postedText: boolean
   presentedSummary: string | undefined
   lastToolSummary: string | undefined
+  toolCallsCount: number
+  readonly successfulTools: string[]
+  readonly bufferedTexts: string[]
   readonly toolNamesByCallId: Map<string, string>
 }
 
@@ -209,7 +212,15 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
   const ensureTurnState = (sessionId: string): ActiveTurnState => {
     let state = turnStates.get(sessionId)
     if (state === undefined) {
-      state = { postedText: false, presentedSummary: undefined, lastToolSummary: undefined, toolNamesByCallId: new Map() }
+      state = {
+        postedText: false,
+        presentedSummary: undefined,
+        lastToolSummary: undefined,
+        toolCallsCount: 0,
+        successfulTools: [],
+        bufferedTexts: [],
+        toolNamesByCallId: new Map(),
+      }
       turnStates.set(sessionId, state)
     }
     return state
@@ -407,12 +418,18 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
     pendingPosts.set(sessionId, chained)
   }
 
-  const postAgentReply = async (resident: ResidentId, channelId: ChannelId, content: string): Promise<void> => {
-    if (disposed || content.trim() === '') return
+  const postAgentReply = async (
+    resident: ResidentId,
+    channelId: ChannelId,
+    content: string,
+    refs: readonly ChatRef[] = [],
+  ): Promise<void> => {
+    if (disposed || (content.trim() === '' && refs.length === 0)) return
     try {
       const isErrorNotice = TRANSIENT_ERROR_NOTICE.test(content.trim())
       const hasActiveWave = c.activeWave?.(channelId) !== undefined
-      const mentionedPeers = (!isErrorNotice && !hasActiveWave)
+      const hasActiveMission = c.missionScheduler?.blackboard(channelId)?.status === 'running'
+      const mentionedPeers = (!isErrorNotice && !hasActiveWave && !hasActiveMission)
         ? resolvePeerAgentMentions(channelId, resident, content)
         : []
 
@@ -440,11 +457,13 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
         ? await c.chat.postMessage({ kind: 'agent', resident }, {
           channelId,
           content,
+          ...(refs.length === 0 ? {} : { refs }),
           ...(legacyHandoffTargets.length > 0 ? { route: legacyHandoffTargets } : { deliver: false }),
         })
         : await c.chat.postMessage({ kind: 'agent', resident }, {
           channelId,
           content,
+          ...(refs.length === 0 ? {} : { refs }),
           ...(legacyHandoffTargets.length > 0 ? { route: legacyHandoffTargets } : {}),
         })
 
@@ -467,6 +486,18 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
     }
   }
 
+  const settleFloorAndMission = (sessionId: string, route: ChatSessionRoute): void => {
+    const pending = pendingPosts.get(sessionId)
+    const advance = (): void => {
+      void c.floorController?.onAgentTurnSettled(sessionId, route.channelId, route.resident)
+      if (c.missionScheduler?.blackboard(route.channelId)?.status === 'running') {
+        void c.missionScheduler.advanceAfterPublish(route.channelId)
+      }
+    }
+    if (pending !== undefined) void pending.finally(advance)
+    else advance()
+  }
+
   const onSessionEvent = (session: Session, event: SessionEvent): void => {
     if (disposed) return
     const route = resolveRoute(session.id)
@@ -477,6 +508,9 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
         postedText: false,
         presentedSummary: undefined,
         lastToolSummary: undefined,
+        toolCallsCount: 0,
+        successfulTools: [],
+        bufferedTexts: [],
         toolNamesByCallId: new Map(),
       })
       updateTyping(route.channelId, route.resident, true)
@@ -491,9 +525,17 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       const data = event.data as { readonly message?: { readonly id?: string; readonly content?: unknown } } | undefined
       const text = extractAssistantText(data?.message)
       if (text === '') return
-      ensureTurnState(session.id).postedText = true
+      const state = ensureTurnState(session.id)
       clearResidentProgress(route.channelId, route.resident, false)
-      if (isPassReply(text)) return
+      if (isPassReply(text)) {
+        state.postedText = true
+        return
+      }
+      if (c.missionScheduler?.shouldBufferTurn(route.channelId, route.resident) === true) {
+        state.bufferedTexts.push(text)
+        return
+      }
+      state.postedText = true
       const msgId = typeof data?.message?.id === 'string' && data.message.id !== '' ? data.message.id : String(event.seq)
       if (!rememberKey(`${session.id}:msg:${msgId}`)) return
       if (c.floorController !== undefined && !c.floorController.canPostReply(route.channelId, route.resident, text)) {
@@ -505,8 +547,10 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
     if (eventType === 'tool/start' || eventType === 'tool/call') {
       const data = event.data as { readonly callId?: unknown; readonly name?: unknown; readonly toolName?: unknown } | undefined
       const toolName = extractToolName(data)
+      const state = ensureTurnState(session.id)
+      state.toolCallsCount += 1
       if (typeof data?.callId === 'string' && toolName !== undefined) {
-        ensureTurnState(session.id).toolNamesByCallId.set(data.callId, toolName)
+        state.toolNamesByCallId.set(data.callId, toolName)
       }
       updateTyping(route.channelId, route.resident, true)
       setLiveActivity(
@@ -535,6 +579,10 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
           const toolName = typeof data?.name === 'string'
             ? data.name
             : callId === undefined ? undefined : state.toolNamesByCallId.get(callId)
+          if (toolName !== undefined) {
+            state.successfulTools.push(toolName)
+            c.missionScheduler?.observeToolResult(session.id, route.channelId, route.resident, toolName, data)
+          }
           const summary = summarizeToolResult(toolName, data)
           if (summary !== undefined) {
             if (toolName === 'present') state.presentedSummary = summary
@@ -554,18 +602,12 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
         readonly reason?: { readonly kind?: string; readonly error?: unknown }
       } | undefined
       const kind = data?.reason?.kind
-      const settleFloor = (): void => {
-        const pending = pendingPosts.get(session.id)
-        const advance = (): void => {
-          void c.floorController?.onAgentTurnSettled(session.id, route.channelId, route.resident)
-        }
-        if (pending !== undefined) void pending.finally(advance)
-        else advance()
-      }
+      const settleFloor = (): void => { settleFloorAndMission(session.id, route) }
       if (kind === 'error') {
         const turnKey = `${session.id}:err:${data?.turn ?? event.seq}`
+        const notice = formatTurnErrorNotice(formatErrorDetail(data?.reason?.error))
+        c.missionScheduler?.handleTurnFailed(session.id, route.channelId, route.resident, notice)
         if (rememberKey(turnKey)) {
-          const notice = formatTurnErrorNotice(formatErrorDetail(data?.reason?.error))
           trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, notice))
         }
         settleFloor()
@@ -574,6 +616,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       if (kind !== undefined) {
         const nonCompleteNotice = formatNonCompleteTurnNotice(kind)
         if (nonCompleteNotice !== undefined) {
+          c.missionScheduler?.handleTurnFailed(session.id, route.channelId, route.resident, nonCompleteNotice)
           const noticeKey = `${session.id}:end:${data?.turn ?? event.seq}`
           if (rememberKey(noticeKey)) {
             trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, nonCompleteNotice))
@@ -582,11 +625,58 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
           return
         }
       }
+      if ((kind === 'completed' || kind === 'complete')
+        && c.missionScheduler?.blackboard(route.channelId)?.status === 'running'
+        && c.missionScheduler.shouldBufferTurn(route.channelId, route.resident)) {
+        const candidateText = (state?.bufferedTexts.at(-1) ?? state?.presentedSummary ?? state?.lastToolSummary ?? '').trim()
+        const researchToolsAvailable = (ctx.get('tools')?.schemas() ?? []).some(
+          schema => schema.name === 'web_search' || schema.name === 'web_fetch' || schema.name.startsWith('scholar'),
+        )
+        const settleWork = c.missionScheduler.handleTurnSettled(
+          session.id,
+          route.channelId,
+          route.resident,
+          candidateText,
+          {
+            toolCallsCount: state?.toolCallsCount ?? 0,
+            successfulTools: state?.successfulTools ?? [],
+            researchToolsAvailable,
+            turnArtifacts: [],
+          },
+        ).then(async (settlement) => {
+          if (settlement.action === 'publish') {
+            await postAgentReply(route.resident, route.channelId, settlement.text, settlement.refs)
+            await c.missionScheduler?.advanceAfterPublish(route.channelId)
+          }
+        })
+        trackPendingPost(session.id, settleWork)
+        return
+      }
       if ((kind === 'completed' || kind === 'complete') && state !== undefined && !state.postedText) {
         const fallback = state.presentedSummary ?? state.lastToolSummary
         if (fallback !== undefined && rememberKey(`${session.id}:summary:${data?.turn ?? event.seq}`)) {
           trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, fallback))
         }
+      }
+      if ((kind === 'completed' || kind === 'complete')
+        && c.missionScheduler?.blackboard(route.channelId)?.status === 'running') {
+        const candidateText = state?.presentedSummary ?? state?.lastToolSummary ?? ''
+        const settleWork = c.missionScheduler.handleTurnSettled(
+          session.id,
+          route.channelId,
+          route.resident,
+          candidateText,
+          {
+            toolCallsCount: state?.toolCallsCount ?? 0,
+            successfulTools: state?.successfulTools ?? [],
+            researchToolsAvailable: false,
+            turnArtifacts: [],
+          },
+        ).then(async () => {
+          await c.missionScheduler?.advanceAfterPublish(route.channelId)
+        })
+        trackPendingPost(session.id, settleWork)
+        return
       }
       settleFloor()
       return
@@ -596,16 +686,12 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       turnStates.delete(session.id)
       const data = event.data as { readonly turn?: number; readonly error?: unknown; readonly message?: unknown } | undefined
       const turnKey = `${session.id}:err:${data?.turn ?? event.seq}`
+      const notice = formatTurnErrorNotice(formatErrorDetail(data?.error ?? data?.message))
+      c.missionScheduler?.handleTurnFailed(session.id, route.channelId, route.resident, notice)
       if (rememberKey(turnKey)) {
-        const notice = formatTurnErrorNotice(formatErrorDetail(data?.error ?? data?.message))
         trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, notice))
       }
-      const pending = pendingPosts.get(session.id)
-      const advance = (): void => {
-        void c.floorController?.onAgentTurnSettled(session.id, route.channelId, route.resident)
-      }
-      if (pending !== undefined) void pending.finally(advance)
-      else advance()
+      settleFloorAndMission(session.id, route)
     }
   }
 

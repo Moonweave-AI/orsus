@@ -1,5 +1,6 @@
 /** JSON validation shared by model tool admission and the native object facade. */
 import { Buffer } from 'node:buffer'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { z } from 'zod'
 import type { CuaAppHandle, CuaSnapshotId } from './types.ts'
 
@@ -124,3 +125,47 @@ export const ActionResult = z.object({ dispatched: z.literal(true), verified: z.
 export const HoverResult = ActionResult.extend({ hoverRoute: z.enum(['accessibility', 'system-pointer']), systemPointerMoved: z.boolean() })
 /** Background restoration dispatch and sampled foreground changes; null means the observation was unavailable. */
 export const ShowResult = ActionResult.extend({ windowId: id.nullable(), foregroundChanged: z.boolean().nullable() })
+
+/**
+ * Build the provider-compatible JSON Schema for the `cua` model tool (`type: 'object'` at the top level without
+ * top-level `oneOf`/`anyOf`/`allOf`/`enum`/`const`/`not`, which OpenAI rejects).
+ * @returns flat-root JSON Schema object describing `{ method, params }`.
+ */
+export function cuaToolParameters(): Record<string, JsonValue> {
+  const methods: string[] = []
+  const paramBranches: JsonValue[] = []
+  for (const option of Request.options) {
+    const branch = z.record(z.string(), z.json()).parse(z.toJSONSchema(option))
+    const props = typeof branch.properties === 'object' && branch.properties !== null && !Array.isArray(branch.properties)
+      ? branch.properties
+      : {}
+    const methodSchema = typeof props.method === 'object' && props.method !== null && !Array.isArray(props.method)
+      ? props.method
+      : {}
+    if (typeof methodSchema.const === 'string') methods.push(methodSchema.const)
+    if (props.params !== undefined) {
+      if (typeof props.params === 'object' && props.params !== null && !Array.isArray(props.params)) {
+        const { $schema: _schema, ...rest } = props.params
+        paramBranches.push(rest)
+      } else {
+        paramBranches.push(props.params)
+      }
+    }
+  }
+  return {
+    type: 'object',
+    properties: {
+      method: {
+        type: 'string',
+        enum: methods,
+        description: 'Computer-use operation name.',
+      },
+      params: {
+        anyOf: paramBranches,
+        description: 'Operation parameters matching the selected method.',
+      },
+    },
+    required: ['method', 'params'],
+    additionalProperties: false,
+  }
+}

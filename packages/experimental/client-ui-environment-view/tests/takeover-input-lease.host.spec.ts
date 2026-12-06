@@ -82,6 +82,7 @@ describe('cross-provider takeover exclusive input lease', () => {
     }))
     ctx.provide('tools', fakeOf<Context['tools']>({
       register: (definition: ToolDefinition) => { cuaTool = definition; return () => { cuaTool = undefined } },
+      attestEffect: () => () => {},
     }))
     ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({
       getContextOrder: () => 100,

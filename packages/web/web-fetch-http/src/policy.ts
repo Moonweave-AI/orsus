@@ -12,7 +12,7 @@ import { WebError } from '@moonweaveai/dsh-web'
 export const WEB_FETCH_MAX_URL_LENGTH = 2048
 
 /** The body kinds this provider decodes. */
-export type FetchableKind = 'html' | 'text'
+export type FetchableKind = 'html' | 'text' | 'pdf'
 
 /**
  * Parse a request URL and enforce network-independent transport restrictions:
@@ -78,9 +78,39 @@ export function isSameOrigin(a: URL, b: URL): boolean {
 export function classifyContentType(contentType: string | null): FetchableKind | undefined {
   const mime = (contentType ?? '').replace(/;.*$/s, '').trim().toLowerCase()
   if (mime === 'text/html' || mime === 'application/xhtml+xml') return 'html'
+  if (mime === 'application/pdf' || mime === 'application/x-pdf') return 'pdf'
   if (mime.startsWith('text/')) return 'text'
   if (mime === 'application/json' || mime === 'application/xml' || mime.endsWith('+json') || mime.endsWith('+xml')) return 'text'
   return undefined
+}
+
+/**
+ * Whether a response served as an octet stream targets a `.pdf` URL path and should be
+ * sniffed for `%PDF-` magic bytes before rejecting.
+ *
+ * @param url - final response URL.
+ * @param contentType - raw `Content-Type` header.
+ * @returns true when the MIME type is an octet stream and the URL pathname ends in `.pdf`.
+ */
+export function isPdfOctetStream(url: URL, contentType: string | null): boolean {
+  const mime = (contentType ?? '').replace(/;.*$/s, '').trim().toLowerCase()
+  if (mime !== 'application/octet-stream' && mime !== 'binary/octet-stream') return false
+  return /\.pdf$/iu.test(url.pathname)
+}
+
+/**
+ * Check whether the leading bytes of a payload start with the PDF file header (`%PDF-`).
+ *
+ * @param bytes - raw response bytes.
+ * @returns true when the first 5 bytes match `%PDF-`.
+ */
+export function hasPdfMagicBytes(bytes: Uint8Array): boolean {
+  return bytes.byteLength >= 5
+    && bytes[0] === 0x25
+    && bytes[1] === 0x50
+    && bytes[2] === 0x44
+    && bytes[3] === 0x46
+    && bytes[4] === 0x2d
 }
 
 /**

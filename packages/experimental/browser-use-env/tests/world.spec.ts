@@ -57,7 +57,16 @@ describe('leasedWorldOpener', () => {
     await ctx.plugin(RemoteHelperService)
     await ctx.plugin(createEnvironmentPlugin({ clock: createFakeClock(new Date('2026-12-04T08:00:00.000Z')), hostWorkspacePath: () => '/work' }), Config({ defaultImage: IMAGE, providers: ['docker'] }))
     const connection = (): RemoteHelperConnection => kind === 'host'
-      ? { kind: 'host', isolation: 'same-world', providers: { fs: undefined, subprocess: undefined, sandbox: undefined }, close: () => Promise.resolve() }
+      ? {
+        kind: 'host',
+        isolation: 'same-world',
+        providers: {
+          fs: undefined,
+          subprocess: { spawn: () => { throw new Error('not invoked in world test') } } as never,
+          sandbox: undefined,
+        },
+        close: () => Promise.resolve(),
+      }
       : { kind: 'remote-helper', transport: 'exec-stdio', connection: helper, close: () => Promise.resolve() }
     const docker: EnvironmentProvider = {
       kind: 'docker', isolation: 'container',
@@ -125,6 +134,22 @@ describe('leasedWorldOpener', () => {
       .rejects.toMatchObject({ code: 'BROWSER_ENV_UNSUPPORTED' })
     expect(ctx.environments.activeLeaseCount(id)).toBe(0)
     expect(ctx.remoteHelper.listConnections()).toEqual([])
+  })
+
+  it('opens a host world with local subprocess when allowHostWorld is enabled', async () => {
+    kind = 'host'
+    const id = await mount()
+    const world = await leasedWorldOpener(ctx, 'browser', { allowHostWorld: true })({
+      environmentId: id,
+      workspace: '/work',
+      signal: new AbortController().signal,
+    })
+    expect(world.hostWorld).toBe(true)
+    expect(world.workspace).toBe('/work')
+    expect(typeof world.subprocess.spawn).toBe('function')
+    expect(ctx.environments.activeLeaseCount(id)).toBe(1)
+    await world.close()
+    expect(ctx.environments.activeLeaseCount(id)).toBe(0)
   })
 
   it('releases the lease and the connection name when the runtime cannot start', async () => {

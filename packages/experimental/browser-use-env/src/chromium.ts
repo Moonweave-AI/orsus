@@ -1,6 +1,10 @@
 /** One Chromium process inside an environment and the CDP calls the runtime makes on it. @module */
 
 import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { EnvironmentOwner } from '@moonweaveai/dsh-experimental-environment'
 import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
 import type { Clock } from '@moonweaveai/dsh-util-time'
@@ -42,6 +46,8 @@ export interface BrowserWorld {
   readonly subprocess: SubprocessRuntime
   /** Working directory inside the environment. */
   readonly workspace: string
+  /** True when running directly on the local Host (`same-world`) instead of an isolated container. */
+  readonly hostWorld?: boolean | undefined
   /**
    * Release the world after its processes are gone. Idempotent.
    * @returns resolution once the lease and connection name are released.
@@ -92,14 +98,95 @@ async function stopProcess(handle: SubprocessHandle, clock: Clock, graceMs: numb
   }
 }
 
-function chromiumArgv(config: Readonly<Config>, profileDir: string, cdpPort: number): string[] {
+const HOST_CHROMIUM_CANDIDATES: readonly string[] = [
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+]
+
+const PLAYWRIGHT_CHROMIUM_SUBPATHS: readonly string[] = [
+  'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
+  'chrome-mac/Chromium.app/Contents/MacOS/Chromium',
+  'chrome-linux/chrome',
+  'chrome-headless-shell-mac-arm64/chrome-headless-shell',
+  'chrome-headless-shell-mac-x64/chrome-headless-shell',
+  'chrome-headless-shell-linux64/chrome-headless-shell',
+  'chrome-linux/headless_shell',
+]
+
+function resolvePlaywrightChromium(): string | undefined {
+  const roots = [
+    process.env['PLAYWRIGHT_BROWSERS_PATH'],
+    join(homedir(), 'Library', 'Caches', 'ms-playwright'),
+    join(homedir(), '.cache', 'ms-playwright'),
+  ].filter((root): root is string => typeof root === 'string' && root.length > 0 && existsSync(root))
+  for (const root of roots) {
+    let dirs: string[]
+    try {
+      dirs = readdirSync(root).filter(name => /^chromium(?:-|_headless_shell-)/u.test(name)).sort().reverse()
+    } catch {
+      continue
+    }
+    for (const dir of dirs) {
+      for (const subpath of PLAYWRIGHT_CHROMIUM_SUBPATHS) {
+        const candidate = join(root, dir, subpath)
+        if (existsSync(candidate)) return candidate
+      }
+    }
+  }
+  return undefined
+}
+
+function resolveChromiumCommand(config: Readonly<Config>, hostWorld: boolean): string {
+  if (!hostWorld || config.chromiumCommand !== 'chromium') return config.chromiumCommand
+  for (const candidate of HOST_CHROMIUM_CANDIDATES) {
+    if (existsSync(candidate)) return candidate
+  }
+  return resolvePlaywrightChromium() ?? config.chromiumCommand
+}
+
+function allocateLoopbackPort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = createServer()
+    srv.unref()
+    srv.once('error', reject)
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address()
+      const port = typeof addr === 'object' && addr !== null ? addr.port : 0
+      srv.close((closeErr) => {
+        if (closeErr !== undefined) reject(closeErr)
+        else resolve(port)
+      })
+    })
+  })
+}
+
+function prepareHostProfile(profileDir: string): void {
+  const defaultDir = join(profileDir, 'Default')
+  mkdirSync(defaultDir, { recursive: true })
+  const prefsPath = join(defaultDir, 'Preferences')
+  if (!existsSync(prefsPath)) {
+    writeFileSync(prefsPath, JSON.stringify({
+      credentials_enable_service: false,
+      profile: { password_manager_enabled: false },
+      autofill: { credit_card_enabled: false, profile_enabled: false },
+    }))
+  }
+}
+
+function chromiumArgv(config: Readonly<Config>, profileDir: string, cdpPort: number, hostWorld = false): string[] {
   return [
-    config.chromiumCommand,
+    resolveChromiumCommand(config, hostWorld),
     '--remote-debugging-address=127.0.0.1',
     `--remote-debugging-port=${cdpPort}`,
     `--user-data-dir=${profileDir}`,
     '--no-first-run',
     '--no-default-browser-check',
+    ...hostWorld ? ['--disable-save-password-bubble', '--window-size=1280,900'] : [],
     ...config.display === undefined ? ['--headless=new'] : [],
     ...config.chromiumSandbox ? [] : ['--no-sandbox'],
     'about:blank',
@@ -180,19 +267,26 @@ export class EnvironmentBrowser {
     signal: AbortSignal,
     options: BrowserStartOptions = {},
   ): Promise<EnvironmentBrowser> {
-    const profileDir = options.profileDir ?? residentProfileDir(config.profileDir, options.owner)
-    const cdpPort = options.cdpPort ?? config.cdpPort
+    const hostWorld = world.hostWorld === true
+    const baseProfileDir = hostWorld ? join(tmpdir(), 'cantilune-browser-env') : config.profileDir
+    const profileDir = options.profileDir ?? residentProfileDir(baseProfileDir, options.owner)
+    const cdpPort = options.cdpPort ?? (hostWorld ? await allocateLoopbackPort() : config.cdpPort)
     const relays = new Relays({
       runtime: world.subprocess, relayCommand: config.relayCommand, cwd: world.workspace,
       port: cdpPort, graceMs: config.stopGraceMs, maxRelays: config.maxRelays,
+      directLoopback: hostWorld,
     })
     let handle: SubprocessHandle | undefined
     try {
-      await verifyProfilePolicy(world.subprocess, world.workspace, config.policyFileName, config.stopGraceMs, signal)
+      if (hostWorld) {
+        prepareHostProfile(profileDir)
+      } else {
+        await verifyProfilePolicy(world.subprocess, world.workspace, config.policyFileName, config.stopGraceMs, signal)
+      }
       signal.throwIfAborted()
       handle = world.subprocess.spawn({
-        argv: chromiumArgv(config, profileDir, cdpPort), cwd: world.workspace, graceMs: config.stopGraceMs,
-        env: chromiumEnv(config, profileDir),
+        argv: chromiumArgv(config, profileDir, cdpPort, hostWorld), cwd: world.workspace, graceMs: config.stopGraceMs,
+        env: hostWorld ? undefined : chromiumEnv(config, profileDir),
         stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
       })
       let diagnostic = ''

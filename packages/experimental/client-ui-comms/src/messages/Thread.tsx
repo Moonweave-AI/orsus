@@ -146,6 +146,10 @@ export interface ThreadBodyProps {
   readonly onStopHandoff?: (threadId: string) => void
   /** Submit a human response to an open `input-required` collaboration wave step. */
   readonly onRespondCollabStep?: ((input: CollabStepResponseInput) => Promise<ActOutcome> | void) | undefined
+  /** Open a Space document page referenced by a message card. */
+  readonly onOpenSpacePage?: ((pageId: string) => void) | undefined
+  /** Resolve a Space document page title by id for clickable Space document cards. */
+  readonly resolveSpacePageTitle?: ((pageId: string) => string | undefined) | undefined
 }
 
 /**
@@ -319,17 +323,31 @@ function MessageSteps({ t, dir, runs }: { readonly t: MessagesT; readonly dir: D
   )
 }
 
+function SpaceDocIcon({ size = 14 }: { readonly size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
+      <polyline points="14 2 14 8 20 8" />
+      <line x1="8" x2="16" y1="13" y2="13" />
+      <line x1="8" x2="16" y1="17" y2="17" />
+    </svg>
+  )
+}
+
 function renderMessageContent(
   t: MessagesT,
   dir: Directory,
   message: MessageEntity,
   mdLabels: MarkdownLabels,
   renderMentions: (text: string) => ReactNode,
+  onOpenSpacePage?: (pageId: string) => void,
+  resolveSpacePageTitle?: (pageId: string) => string | undefined,
 ): ReactNode {
   const attachments = (message.attachments as MessageEntity['attachments'] | undefined) ?? []
   const files = attachments.length > 0
     ? attachments
     : ((message.files as MessageEntity['files'] | undefined) ?? []).map(f => ({ id: f.name, name: f.name, mediaType: f.mediaType, size: 0 }))
+  const pageRefs = ((message.refs as MessageEntity['refs'] | undefined) ?? []).filter(ref => ref.kind === 'page' && ref.id.trim() !== '')
   return (
     <>
       {message.handoff !== undefined && (
@@ -344,6 +362,29 @@ function renderMessageContent(
       <div className={css.prose}>
         <IntelligentMarkdown text={message.text} labels={mdLabels} renderInlineText={renderMentions} />
       </div>
+      {pageRefs.length > 0 && (
+        <div className={css.spaceRefList}>
+          {pageRefs.map((ref) => {
+            const title = resolveSpacePageTitle?.(ref.id) ?? t('spaceDocument')
+            return (
+              <button
+                key={ref.id}
+                type="button"
+                className={css.spaceRefCard}
+                data-testid="space-page-card"
+                data-page-id={ref.id}
+                onClick={() => { onOpenSpacePage?.(ref.id) }}
+              >
+                <span className={css.spaceRefIcon}><SpaceDocIcon size={14} /></span>
+                <span className={css.spaceRefMeta}>
+                  <span className={css.spaceRefTitle}>{title}</span>
+                  <span className={css.spaceRefHint}>{t('openInSpace')} →</span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
       {files.length > 0 && (
         <div className={css.fileRow}>
           {files.map(file => (
@@ -359,7 +400,7 @@ function renderMessageContent(
 
 function Bubble(props: BubbleProps) {
   const { t, dir, self, message, replies, mine, editing, onReact, onPin, onEdit, onSaveEdit } = props
-  const { onCancelEdit, onDelete, onRestore, onThread } = props
+  const { onCancelEdit, onDelete, onRestore, onThread, onOpenSpacePage, resolveSpacePageTitle } = props
   const mdLabels = useMemo<MarkdownLabels>(() => ({
     code: { copyLabel: t('md.copy'), copiedLabel: t('md.copied') },
     footnotes: t('md.footnotes'),
@@ -400,7 +441,7 @@ function Bubble(props: BubbleProps) {
           <span className={`${css.caption} ${css.c3} ${css.tnum}`}>{hhmm(message.at)}</span>
           <MsgMarks t={t} dir={dir} message={message} />
         </div>
-        {renderMessageContent(t, dir, message, mdLabels, renderMentions)}
+        {renderMessageContent(t, dir, message, mdLabels, renderMentions, onOpenSpacePage, resolveSpacePageTitle)}
         {reactions}
         {actions(dir.human(message.from) ? undefined : dir.name(message.from))}
       </div>

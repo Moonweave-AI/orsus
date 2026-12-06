@@ -1093,6 +1093,26 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
       return entries
     },
   }
+  const enabledConnectorNames = (): ReadonlySet<string> => {
+    const names = new Set<string>()
+    for (const row of connectors()) {
+      if (row['on'] === true && row.id.startsWith(CONNECTOR_PREFIX)) {
+        names.add(row.id.slice(CONNECTOR_PREFIX.length))
+      }
+    }
+    return names
+  }
+  const hostEffect: unknown = Reflect.get(ctx, 'effect')
+  const hostProvide: unknown = Reflect.get(ctx, 'provide')
+  if (typeof hostEffect === 'function' && typeof hostProvide === 'function') {
+    Reflect.apply(hostEffect, ctx, [
+      () => {
+        Reflect.apply(hostProvide, ctx, ['workspacePeopleConnectors', enabledConnectorNames])
+        return undefined
+      },
+      'workspace-people.connectors-lookup',
+    ])
+  }
   await catalog.refresh()
   return catalog
 }

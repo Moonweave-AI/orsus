@@ -34,6 +34,10 @@ export interface Config {
   maxInputTextChars: number
   /** Largest VNC chunk accepted from the Client, in bytes before base64. */
   maxVncChunkBytes: number
+  /**
+   * When `true`, expose the supervised `browser` surface and Takeover even when the Session runs in Host mode.
+   */
+  allowHostBrowser: boolean
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
@@ -58,4 +62,5 @@ export const Config: z<ConfigInput, Config> = z.object({
   stopGraceMs: positiveInt().default(2000),
   maxInputTextChars: positiveInt().default(4096),
   maxVncChunkBytes: positiveInt().default(64 * 1024),
+  allowHostBrowser: z.boolean().default(false),
 })

@@ -2,7 +2,7 @@
 
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { Clock } from '@moonweaveai/dsh-util-time'
-import { CuaCoordinates } from '@moonweaveai/dsh-cua/src/coordinates.ts'
+import { CuaCoordinates } from '@moonweaveai/dsh-cua'
 import { Request, StateResult, WindowsResult } from '@moonweaveai/dsh-cua/protocol'
 import type { CuaAppHandle, CuaOperation } from '@moonweaveai/dsh-cua/api'
 import type { Context } from '@moonweaveai/cordis'

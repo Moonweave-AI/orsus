@@ -86,6 +86,8 @@ function bindingWorldProvider(ctx: Context): RenderWorldProvider {
   }
 }
 
+const claimedRenderRoots = new WeakSet<object>()
+
 /**
  * Mount `ctx.render`, register the `render` and `look` tools and the configured world provider,
  * and publish the `check-your-visual-work` skill while a skill registry is mounted.
@@ -95,6 +97,9 @@ function bindingWorldProvider(ctx: Context): RenderWorldProvider {
  */
 export function apply(ctx: Context, config: Config): void {
   const settings = resolveSettings(config)
+  if (claimedRenderRoots.has(ctx.root)) return
+  claimedRenderRoots.add(ctx.root)
+  ctx.effect(() => () => { claimedRenderRoots.delete(ctx.root) }, 'render.root-claim')
   const service = new RenderServiceImpl(ctx, settings)
   // Cordis runs the yielded disposers in reverse: the tool and service are withdrawn first, then running renders are aborted and awaited.
   ctx.effect(function* () {

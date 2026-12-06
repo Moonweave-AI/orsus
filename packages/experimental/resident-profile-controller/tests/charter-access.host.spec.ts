@@ -227,4 +227,11 @@ describe('agent-origin approvals', () => {
     fixture.values.boundSpace = 'elsewhere'
     expect(fixture.verify()).toBe('not-an-editor')
   })
+
+  it('accepts the verified Space owner when the resident persona page was previously purged', async () => {
+    const fixture = setup()
+    await fixture.mount()
+    fixture.values.persona = { spaceId: fixture.persona.spaceId, pageId: 'purged-persona-page' }
+    expect(fixture.verify(fixture.request, fixture.values.persona)).toBe('accepted')
+  })
 })

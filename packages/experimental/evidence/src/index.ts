@@ -202,6 +202,8 @@ export function createEvidencePlugin(options: EvidencePluginOptions): EvidencePl
   }
 }
 
+const claimedEvidenceRoots = new WeakSet<object>()
+
 /**
  * Open the `evidence` domain and mount `ctx.evidence`.
  * @param ctx - Host Cordis context with `storageDomain`.
@@ -210,11 +212,11 @@ export function createEvidencePlugin(options: EvidencePluginOptions): EvidencePl
  * @throws Error when the configuration holds an unknown key, before anything registers.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
-  await start(ctx, config, {})
+  await start(ctx, config, {}, true)
 }
 /* jscpd:ignore-end */
 
-async function start(ctx: Context, config: Config, options: EvidencePluginOptions): Promise<void> {
+async function start(ctx: Context, config: Config, options: EvidencePluginOptions, dedupeRoot = false): Promise<void> {
   const unknownKey = Object.keys(config).find(key => !KNOWN_CONFIG_KEYS.includes(key))
   if (unknownKey !== undefined) throw new Error(`evidence: unknown config key "${unknownKey}"`)
   const prefixes = config.agentPathPrefixes.map(prefix => prefix.replace(/\/+$/, ''))
@@ -224,6 +226,11 @@ async function start(ctx: Context, config: Config, options: EvidencePluginOption
   const metricsPath = config.rerunMetricsPath.trim()
   if (metricsPath.length === 0 || metricsPath.includes('\0') || metricsPath.split('/').includes('..')) {
     throw new Error('evidence: rerunMetricsPath must be a non-blank path without NUL or ".." segments')
+  }
+  if (dedupeRoot) {
+    if (claimedEvidenceRoots.has(ctx.root)) return
+    claimedEvidenceRoots.add(ctx.root)
+    ctx.effect(() => () => { claimedEvidenceRoots.delete(ctx.root) }, 'evidence.root-claim')
   }
 
   const startup = { armed: true, disposed: false }

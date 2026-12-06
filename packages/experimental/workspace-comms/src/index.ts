@@ -38,7 +38,9 @@ import { bumpPatch, spacesOf, type CommsContext } from './core.ts'
 import { createFloorController, type FloorController } from './floor-controller.ts'
 import { GROUP_KIND, registerGroups } from './groups.ts'
 import { registerInbox } from './inbox.ts'
+import { createJitProvisioner, type JitProvisioner } from './jit-provisioner.ts'
 import { registerMessages } from './messages.ts'
+import { createMissionScheduler, type MissionScheduler } from './mission-scheduler.ts'
 import { registerScheduleReminderPolicy } from './reminder-policy.ts'
 import { RevisionBook } from './revisions.ts'
 import { workspaceCommsSpec } from './schema.ts'
@@ -70,6 +72,14 @@ export {
   RoomPostBudget, addressesEveryone, createFloorController, isPassReply, isStopCommand, maskQuotedAndCode,
   type EnqueueFloorSequenceRequest, type FloorController,
 } from './floor-controller.ts'
+export { createJitProvisioner, type JitProvisioner } from './jit-provisioner.ts'
+export {
+  createMissionScheduler, decideNextTick, detectPlaceholderOrFluff, extractUrls, matchNamedRosterAgents,
+  parseMissionRoster, requiresSpaceArtifactIntent, verifyMissionTurnDelta,
+  type BlackboardFinding, type DeltaVerificationResult, type MissionBlackboard, type MissionExpectedDelta,
+  type MissionMemberSpec, type MissionMemberStance, type MissionScheduler, type MissionTurnSettlement,
+  type SchedulerCommand, type StartMissionRequest, type TurnExecutionMetrics, type VerifiedArtifact,
+} from './mission-scheduler.ts'
 
 /** Host lookup of Work Session to Resident bindings owned by `workspace-comms`. */
 export interface WorkspaceCommsService {
@@ -555,6 +565,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   let replyBridge: ChatReplyBridge | undefined
   let collabCoordinator: CollabCoordinatorHandle | undefined
   let floorController: FloorController | undefined
+  let missionScheduler: MissionScheduler | undefined
+  let jitProvisioner: JitProvisioner | undefined
   const syncChatPermissions = (channelId: string, residentIds: readonly string[]): void => {
     const residentsService = ctx.get('residents')
     const agentsService = ctx.get('agents')
@@ -597,11 +609,14 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     typingAgents: channelId => replyBridge?.typingAgents(channelId) ?? [],
     liveActivities: channelId => replyBridge?.liveActivities(channelId) ?? [],
     activeWave: (channelId) => {
+      const missionWave = missionScheduler?.activeWave(channelId)
+      if (missionWave !== undefined) return missionWave
       const wave = collabCoordinator?.activeWaveForThread(channelId)
       return wave === undefined ? undefined : toGroupActiveWave(wave)
     },
-    floorQueue: channelId => floorController?.snapshot(channelId),
+    floorQueue: channelId => missionScheduler?.floorQueue(channelId) ?? floorController?.snapshot(channelId),
     get floorController() { return floorController },
+    get missionScheduler() { return missionScheduler },
     awaitPendingReply: sessionId => replyBridge?.awaitPendingReply(sessionId),
     syncChatPermissions,
     onDelivered: (channelId, resident, sessionId) => { replyBridge?.trackDelivery(channelId, resident, sessionId) },
@@ -830,10 +845,20 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       floorController?.dispose()
       floorController = undefined
     }
+    missionScheduler = createMissionScheduler(ctx, c)
+    yield () => {
+      missionScheduler?.dispose()
+      missionScheduler = undefined
+    }
     replyBridge = createChatReplyBridge(ctx, c)
     yield () => {
       replyBridge?.dispose()
       replyBridge = undefined
+    }
+    jitProvisioner = createJitProvisioner(ctx, resolveResidentForSession)
+    yield () => {
+      jitProvisioner?.dispose()
+      jitProvisioner = undefined
     }
     // Record ownerEntry on every interactive root workspace Session prompt from Turn 1 so
     // binding a Resident to a blank Session never marks the owner's own first prompt unverified.

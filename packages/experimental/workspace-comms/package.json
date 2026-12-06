@@ -40,17 +40,31 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-space-chat": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-schedule": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/dsh-user-questions": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@moonweaveai/dsh-experimental-agent-bus": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-llm": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-tools": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -63,11 +77,13 @@
     "@moonweaveai/dsh-experimental-space-chat": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-schedule": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-storage": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/dsh-user-questions": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"

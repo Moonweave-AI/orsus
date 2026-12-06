@@ -11,16 +11,15 @@ import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { admitEncodedImages, type ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
 import { ComputerUseProviderName } from '@moonweaveai/dsh-computer-use/brand'
-import { Request, NativeScreenshotResult } from '@moonweaveai/dsh-cua/protocol'
+import { cuaToolParameters, Request, NativeScreenshotResult } from '@moonweaveai/dsh-cua/protocol'
 import type { CuaAppHandle, CuaOperation } from '@moonweaveai/dsh-cua/api'
 import { renderResult } from '@moonweaveai/dsh-cua'
 import { NativeError } from '@moonweaveai/dsh-cua/native-client'
-import { leasedWorldOpener } from '@moonweaveai/dsh-experimental-browser-use-env/src/world.ts'
+import { leasedWorldOpener } from '@moonweaveai/dsh-experimental-browser-use-env'
 import type { WorldOpener } from '@moonweaveai/dsh-experimental-browser-use-env'
 import { SessionResources } from '@moonweaveai/dsh-experimental-browser-use-runtime'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
-import { z } from 'zod'
 import { Config, resolveConfig, type ResolvedConfig } from './config.ts'
 import { DesktopPool, type OwnedDisplay, type SupervisedBrowserAccess } from './desktop.ts'
 import { DESCRIPTION, GUIDANCE } from './guidance.ts'
@@ -188,7 +187,7 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
     const cuaReadMethods = new Set(['getCapabilities', 'getState', 'listWindows', 'screenshot', 'getApp'])
     const cuaTool = {
       name: 'cua', description: DESCRIPTION,
-      parameters: { ...z.record(z.string(), z.json()).parse(z.toJSONSchema(Request)), type: 'object' },
+      parameters: cuaToolParameters(),
       output: { schema: {}, render: renderResult },
       async execute(args: Record<string, unknown>, execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1]) {
         const request = Request.parse(args)

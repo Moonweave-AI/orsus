@@ -76,6 +76,7 @@
     "@moonweaveai/dsh-system-prompt": "workspace:*",
     "@moonweaveai/dsh-terminal": "workspace:*",
     "@moonweaveai/dsh-terminal-bash": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/dsh-working-directory": "workspace:*"
   },
   "peerDependenciesMeta": {
@@ -122,6 +123,9 @@
       "optional": true
     },
     "@moonweaveai/dsh-terminal-bash": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-tools": {
       "optional": true
     },
     "@moonweaveai/dsh-working-directory": {

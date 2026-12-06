@@ -11,7 +11,7 @@ import type {} from '@moonweaveai/dsh-client-ui-settings-general/client'
 import type {} from '@moonweaveai/dsh-client-ui-chat/client'
 import type {} from '@moonweaveai/dsh-client-ui-approval/client'
 import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type {} from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { KindName } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import '../kinds.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
@@ -41,6 +41,8 @@ declare module '@moonweaveai/cordis' {
     uiCommsOpenInboxItem?: (id: string) => void
     /** Open the Messages panel and focus one channel by id. */
     uiCommsOpenChannel?: (channelId: string) => void
+    /** Open a Space document page by id (provided by `client-ui-docs`). */
+    uiSpaceDocsOpener?: (pageId: string) => boolean
   }
 }
 
@@ -244,6 +246,7 @@ export function apply(ctx: ClientContext): void {
   const store = ctx.workspaceStore
   const self = (): string => store.all('person').find(person => person.self)?.id ?? ''
   const messages = createMessagesContainer(store, self)
+  void store.load('doc' as KindName)
   const inbox = createInboxContainer(store)
   ctx.effect(() => ctx.locale.register(SESSION_NS, { zh: sessionZh, en: sessionEn }), 'client-ui-comms: session dictionary')
   const session = createSessionContainer(store)
@@ -308,6 +311,16 @@ export function apply(ctx: ClientContext): void {
       onOpenAgentPermissions: ctx.get('layout') === undefined
         ? undefined
         : () => { ctx.get('layout')?.selectPanel('org-chart' as MainPanelId) },
+      onOpenSpacePage: (pageId: string) => {
+        ctx.get('uiSpaceDocsOpener')?.(pageId)
+      },
+      resolveSpacePageTitle: (pageId: string) => {
+        const docsView = (ctx.workspaceStore as {
+          view(kind: string): { readonly items?: readonly { readonly id?: string; readonly title?: string }[] } | undefined
+        }).view('doc')
+        const match = docsView?.items?.find(item => item.id === pageId)
+        return typeof match?.title === 'string' && match.title.trim() !== '' ? match.title.trim() : undefined
+      },
       externalSources,
       cards,
     }),

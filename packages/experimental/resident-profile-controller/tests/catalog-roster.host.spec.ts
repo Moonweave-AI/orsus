@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { readPluginCatalog } from '../src/plugin-catalog.ts'
+import { configuredMcpServers, KNOWN_AGENT_CAPABILITY_PLUGINS, readPluginCatalog } from '../src/plugin-catalog.ts'
 import { dailySpend, visibleRoles } from '../src/roster.ts'
 import { KeyedSerializer } from '../src/keyed-serializer.ts'
 
@@ -87,6 +87,37 @@ describe('plugin catalog classification', () => {
     await expect(readPluginCatalog(context({ agentPresets: services([]).agentPresets }), 'resident', []))
       .rejects.toMatchObject(refusal)
     await expect(readPluginCatalog(context(services([], 'bad row')), 'resident', [])).rejects.toMatchObject(refusal)
+  })
+
+  it('merges global Host tools, pluginManager domain packs, and dynamic connectors from configEditor/workspacePeopleConnectors', async () => {
+    const base = services([])
+    const catalog = await readPluginCatalog(context({
+      ...base,
+      tools: {
+        schemas: (scopeKey?: unknown) => scopeKey === undefined
+          ? [{ name: 'global_pack_tool' }]
+          : [{ name: 'view' }],
+        get: (name: string) => ({ name }),
+        attestedEffect: (definition: { name: string }) => definition.name === 'global_pack_tool'
+          ? { plugin: '@moonweaveai/dsh-experimental-pack-science', effect: 'write', intrinsic: false }
+          : tools[definition.name],
+      },
+      pluginManager: {
+        listPluginTools: () => [
+          { name: 'finance_fetch', plugin: '@moonweaveai/dsh-experimental-pack-finance', effect: 'read' },
+        ],
+      },
+      workspacePeopleConnectors: () => new Set(['penpot']),
+    }), 'resident', [])
+
+    expect(KNOWN_AGENT_CAPABILITY_PLUGINS.has('@moonweaveai/dsh-experimental-pack-science')).toBe(true)
+    expect(KNOWN_AGENT_CAPABILITY_PLUGINS.has('@moonweaveai/dsh-experimental-pack-finance')).toBe(true)
+    expect(catalog.plugins.map(p => p.id)).toContain('@moonweaveai/dsh-experimental-pack-science')
+    expect(catalog.plugins.map(p => p.id)).toContain('@moonweaveai/dsh-experimental-pack-finance')
+    expect(configuredMcpServers(context({
+      workspacePeopleConnectors: () => new Set(['penpot']),
+      mcpResources: { list: () => [{ name: 'github' }] },
+    }))).toEqual(new Set(['penpot', 'github']))
   })
 })
 

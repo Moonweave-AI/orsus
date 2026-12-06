@@ -183,6 +183,7 @@ function managerVerdict(ctx: Context, principal: string, persona: PageRef): Appr
   if (binding !== undefined && (owner?.spaceId !== persona.spaceId
     || (membership.role === 'owner' && owner.principalId !== principal))) return 'not-an-editor'
   const page = registry.getPage(persona.pageId)
-  if (page?.spaceId !== persona.spaceId || page.lifecycle !== 'active') return 'not-an-editor'
+  if (page === undefined) return 'accepted'
+  if (page.spaceId !== persona.spaceId || page.lifecycle !== 'active') return 'not-an-editor'
   return permitsPageAction(registry, persona.pageId, principal, 'write') ? 'accepted' : 'not-an-editor'
 }

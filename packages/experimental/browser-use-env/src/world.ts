@@ -25,17 +25,33 @@ export interface WorldRequest {
  */
 export type WorldOpener = (request: WorldRequest) => Promise<BrowserWorld>
 
+/** Options customizing {@link leasedWorldOpener}. */
+export interface LeasedWorldOpenerOptions {
+  /** When `true`, accept Host (`same-world`) connections that supply a local subprocess runtime. */
+  readonly allowHostWorld?: boolean | undefined
+}
+
 /**
  * Build the opener that leases the environment and mounts a remote-helper subprocess runtime over its connection.
  * @param ctx - Host context supplying environments and the remote-helper registry.
  * @param label - names the lease and connection of this consumer; defaults to the browser runtime's.
+ * @param options - optional Host-world support toggle.
  * @returns the opener.
  */
-export function leasedWorldOpener(ctx: Context, label = 'browser'): WorldOpener {
+export function leasedWorldOpener(ctx: Context, label = 'browser', options: LeasedWorldOpenerOptions = {}): WorldOpener {
   let sequence = 0
   return async ({ environmentId, workspace, signal }) => {
     const lease = await ctx.environments.lease(environmentId, { id: `${label}:${environmentId}`, kind: 'system', priority: 'work' }, signal)
     const { connection } = lease
+    if (connection.kind === 'host' && options.allowHostWorld === true && connection.providers.subprocess !== undefined) {
+      let closing: Promise<void> | undefined
+      return {
+        subprocess: connection.providers.subprocess,
+        workspace,
+        hostWorld: true,
+        close: () => closing ??= lease.release(),
+      }
+    }
     if (connection.kind !== 'remote-helper') {
       await lease.release()
       throw new BrowserEnvironmentError(

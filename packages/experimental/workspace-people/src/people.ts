@@ -403,22 +403,42 @@ async function clampPluginPermissionsToHost(
   }
 
   const attested = new Map<string, { hasRead: boolean; hasWrite: boolean }>()
+  const recordAttestedTool = (name: string, scopeKey?: unknown): void => {
+    const definition = tools.get?.(name, scopeKey)
+    if (definition === undefined) return
+    const attestation = tools.attestedEffect?.(definition)
+    if (typeof attestation !== 'object' || attestation === null) return
+    if ('intrinsic' in attestation && attestation.intrinsic === true) return
+    const plugin = 'plugin' in attestation && typeof attestation.plugin === 'string' ? attestation.plugin : undefined
+    if (plugin === undefined || plugin === '') return
+    const effect = 'effect' in attestation && typeof attestation.effect === 'string' ? attestation.effect : undefined
+    const flags = attested.get(plugin) ?? { hasRead: false, hasWrite: false }
+    if (effect !== 'write') flags.hasRead = true
+    if (effect !== 'read') flags.hasWrite = true
+    attested.set(plugin, flags)
+  }
   {
     await using scope = await presets.acquireScope(presetId)
+    const seenNames = new Set<string>()
     for (const schema of tools.schemas(scope.key)) {
       if (typeof schema.name !== 'string' || schema.name === '') continue
-      const definition = tools.get(schema.name, scope.key)
-      if (definition === undefined) continue
-      const attestation = tools.attestedEffect(definition)
-      if (typeof attestation !== 'object' || attestation === null) continue
-      if ('intrinsic' in attestation && attestation.intrinsic === true) continue
-      const plugin = 'plugin' in attestation && typeof attestation.plugin === 'string' ? attestation.plugin : undefined
-      if (plugin === undefined || plugin === '') continue
-      const effect = 'effect' in attestation && typeof attestation.effect === 'string' ? attestation.effect : undefined
-      const flags = attested.get(plugin) ?? { hasRead: false, hasWrite: false }
-      if (effect !== 'write') flags.hasRead = true
-      if (effect !== 'read') flags.hasWrite = true
-      attested.set(plugin, flags)
+      seenNames.add(schema.name)
+      recordAttestedTool(schema.name, scope.key)
+    }
+    for (const schema of tools.schemas()) {
+      if (typeof schema.name !== 'string' || schema.name === '' || seenNames.has(schema.name)) continue
+      seenNames.add(schema.name)
+      recordAttestedTool(schema.name)
+    }
+  }
+  const pm = ctx.get('pluginManager')
+  if (pm !== undefined && typeof pm.listPluginTools === 'function') {
+    for (const info of await Promise.resolve(pm.listPluginTools())) {
+      if (info.plugin === undefined || info.plugin === '' || info.effect === 'unattested') continue
+      const flags = attested.get(info.plugin) ?? { hasRead: false, hasWrite: false }
+      if (info.effect !== 'write') flags.hasRead = true
+      if (info.effect !== 'read') flags.hasWrite = true
+      attested.set(info.plugin, flags)
     }
   }
 
@@ -492,8 +512,19 @@ function pluginPermissions(
 
 function spaceManagerId(ctx: PeopleContext, actor: WorkspaceActor): string {
   if (actor.kind === 'human') return actor.id
-  const manager = ctx.spaceRegistry.listMembers(actor.spaceId)
-    .find(row => row.status === 'active' && (row.role === 'owner' || row.role === 'admin'))
+  const active = ctx.spaceRegistry.listMembers(actor.spaceId).filter(row => row.status === 'active')
+  const rawBinding: unknown = (ctx as { get?(key: string): unknown }).get?.('localOrganizationSpace')
+  if (typeof rawBinding === 'object' && rawBinding !== null && 'readOwner' in rawBinding && typeof rawBinding.readOwner === 'function') {
+    const bound = (rawBinding as { readOwner(): { readonly spaceId?: string; readonly principalId?: string } | undefined }).readOwner()
+    if (bound?.spaceId === actor.spaceId && typeof bound.principalId === 'string'
+      && active.some(row => row.principalId === bound.principalId)) {
+      return bound.principalId
+    }
+  }
+  const owners = active.filter(row => row.role === 'owner')
+  const accountOwner = owners.find(row => ctx.spaceRegistry.getPrincipal(row.principalId)?.kind === 'account')
+  if (accountOwner !== undefined) return accountOwner.principalId
+  const manager = owners[0] ?? active.find(row => row.role === 'admin')
   if (manager === undefined) throw invalid('people.manager-only')
   return manager.principalId
 }

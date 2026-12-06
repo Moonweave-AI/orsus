@@ -715,5 +715,13 @@ describe('EnvironmentViewController', () => {
       provideRequestContext(bare)
       expect(() => new EnvironmentViewController(bare, Config({}))).not.toThrow()
     })
+
+    it('exposes the browser surface for same-world Host bindings when allowHostBrowser is enabled', async () => {
+      await ctx.fiber.dispose()
+      places.set(fake.agent, { isolation: 'same-world', display: 'none' })
+      await mount({ allowHostBrowser: true })
+      const status = controller.status(fake.agent, signal())
+      expect(status.environment?.surfaces).toEqual(['browser'])
+    })
   })
 })

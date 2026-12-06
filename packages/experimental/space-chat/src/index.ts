@@ -24,8 +24,11 @@ import type { ChatTaskStore, SpaceChatService } from './types.ts'
 export * from './types.ts'
 export * from './errors.ts'
 export * from './schema.ts'
-export { frameChatMessage, frameChatContext, chatSource } from './frame.ts'
-export type { ChatContextMessage, ChatContextSource, ChatFloorState, ChatGroupFrame, ChatSelfIdentity } from './frame.ts'
+export { frameChatMessage, frameChatContext, frameMissionStep, chatSource } from './frame.ts'
+export type {
+  ChatContextMessage, ChatContextSource, ChatFloorState, ChatGroupFrame, ChatMissionArtifactSummary,
+  ChatMissionDirective, ChatMissionFindingSummary, ChatSelfIdentity,
+} from './frame.ts'
 export { spaceRegistryTaskStore } from './task-store.ts'
 export type { SpaceTaskHost } from './task-store.ts'
 export { SpaceChat, escalateTarget, groupCreator } from './service.ts'

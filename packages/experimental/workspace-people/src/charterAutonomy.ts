@@ -32,6 +32,14 @@ export const DEFAULT_AGENT_PLUGIN_PERMS: Readonly<Record<string, AgentPluginPerm
   '@moonweaveai/dsh-experimental-tool-agent-bus': 'write',
   '@moonweaveai/dsh-experimental-tool-agent-team': 'write',
   '@moonweaveai/dsh-experimental-workspace-domain': 'write',
+  '@moonweaveai/dsh-experimental-scholar': 'read',
+  '@moonweaveai/dsh-experimental-deep-research': 'write',
+  '@moonweaveai/dsh-experimental-research-loop': 'write',
+  '@moonweaveai/dsh-experimental-evidence': 'write',
+  '@moonweaveai/dsh-experimental-render': 'write',
+  '@moonweaveai/dsh-experimental-verify': 'write',
+  '@moonweaveai/dsh-experimental-capability-catalog': 'read',
+  '@moonweaveai/dsh-experimental-browser-use-env': 'write',
 }
 
 /** Baseline built-in plugin permissions backfilled on startup for active legacy Residents when unset. */
@@ -40,6 +48,14 @@ export const BASELINE_BUILTIN_PLUGIN_PERMS: Readonly<Record<string, PluginPermis
   '@moonweaveai/dsh-experimental-tool-agent-bus': 'write',
   '@moonweaveai/dsh-experimental-tool-agent-team': 'write',
   '@moonweaveai/dsh-experimental-tool-memory': 'write',
+  '@moonweaveai/dsh-experimental-scholar': 'read',
+  '@moonweaveai/dsh-experimental-deep-research': 'write',
+  '@moonweaveai/dsh-experimental-research-loop': 'write',
+  '@moonweaveai/dsh-experimental-evidence': 'write',
+  '@moonweaveai/dsh-experimental-render': 'write',
+  '@moonweaveai/dsh-experimental-verify': 'write',
+  '@moonweaveai/dsh-experimental-capability-catalog': 'read',
+  '@moonweaveai/dsh-experimental-browser-use-env': 'write',
   '@moonweaveai/dsh-feed-collector': 'read',
   '@moonweaveai/dsh-api-space-controller': 'write',
   '@moonweaveai/dsh-experimental-workspace-knowledge': 'read',
@@ -209,8 +225,18 @@ function backfilledCapabilitiesOf(capabilities: AgentCapabilityConfig): AgentCap
 
 function spaceBackfillManager(ctx: PeopleContext, spaceId: string): string | undefined {
   const members = ctx.spaceRegistry.listMembers(spaceId).filter(member => member.status === 'active')
-  const owner = members.find(member => member.role === 'owner')
-  if (owner !== undefined) return owner.principalId
+  const rawBinding: unknown = (ctx as { get?(key: string): unknown }).get?.('localOrganizationSpace')
+  if (typeof rawBinding === 'object' && rawBinding !== null && 'readOwner' in rawBinding && typeof rawBinding.readOwner === 'function') {
+    const bound = (rawBinding as { readOwner(): { readonly spaceId?: string; readonly principalId?: string } | undefined }).readOwner()
+    if (bound?.spaceId === spaceId && typeof bound.principalId === 'string'
+      && members.some(member => member.principalId === bound.principalId)) {
+      return bound.principalId
+    }
+  }
+  const owners = members.filter(member => member.role === 'owner')
+  const accountOwner = owners.find(member => ctx.spaceRegistry.getPrincipal(member.principalId)?.kind === 'account')
+  if (accountOwner !== undefined) return accountOwner.principalId
+  if (owners[0] !== undefined) return owners[0].principalId
   const admin = members.find(member => member.role === 'admin')
   return admin?.principalId
 }

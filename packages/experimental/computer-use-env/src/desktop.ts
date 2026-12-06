@@ -8,7 +8,7 @@ import type {
   EnvironmentSupervisedBrowser,
 } from '@moonweaveai/dsh-experimental-environment'
 import type { BrowserWorld, WorldOpener } from '@moonweaveai/dsh-experimental-browser-use-env'
-import { sleep } from '@moonweaveai/dsh-experimental-browser-use-env/src/chromium.ts'
+import { sleep } from '@moonweaveai/dsh-experimental-browser-use-env'
 import { runChecked, runCommand, type CommandLimits, type CommandOutput } from './commands.ts'
 import type { ResolvedConfig } from './config.ts'
 import { ComputerEnvironmentError } from './errors.ts'

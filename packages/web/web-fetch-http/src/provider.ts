@@ -13,7 +13,21 @@ import type { Response } from 'undici'
 import { proxyRouteFor } from '@moonweaveai/dsh-http-proxy'
 import { isNonPublicIpLiteral, publicHttpNetwork } from './network.ts'
 import type { PublicAddress } from './network.ts'
-import { classifyContentType, decoderForCharset, isSameOrigin, parseCharset, validateFetchUrl } from './policy.ts'
+import {
+  DEFAULT_MAX_PDF_BYTES,
+  DEFAULT_MAX_PDF_PAGES,
+  extractPdfMarkdown,
+  type PdfTranscoder,
+} from './pdf.ts'
+import {
+  classifyContentType,
+  decoderForCharset,
+  hasPdfMagicBytes,
+  isPdfOctetStream,
+  isSameOrigin,
+  parseCharset,
+  validateFetchUrl,
+} from './policy.ts'
 
 /** Resolved provider limits (the plugin's schemastery Config supplies defaults). */
 export interface HttpFetchLimits {
@@ -31,6 +45,12 @@ export interface HttpFetchLimits {
   directOnly?: boolean
   /** Optional Host-selected media ranges for content negotiation. */
   accept?: string
+  /** Maximum PDF response size in bytes accepted for transcoding. */
+  maxPdfBytes?: number
+  /** Maximum number of PDF pages extracted per fetch. */
+  maxPdfPages?: number
+  /** Optional external PDF transcoder hook tried before the built-in `pdfjs-dist` extractor. */
+  pdfTranscoder?: PdfTranscoder
 }
 
 /** Resolve one hostname to an already policy-validated address set. */
@@ -165,7 +185,8 @@ export class HttpFetchProvider implements WebFetchProvider {
   private async requestOnce(url: URL, signal: AbortSignal, accept: string | undefined) {
     const headers = {
       'user-agent': this.limits.userAgent,
-      'accept': accept ?? this.limits.accept ?? 'text/html,application/xhtml+xml,text/*;q=0.9,application/json;q=0.8',
+      'accept': accept ?? this.limits.accept
+        ?? 'text/html,application/xhtml+xml,application/pdf;q=0.85,text/*;q=0.9,application/json;q=0.8',
     }
     try {
       // A proxied hop skips public-address resolution and pinning: the proxy performs the origin's
@@ -197,9 +218,43 @@ export class HttpFetchProvider implements WebFetchProvider {
   private async readBody(response: Response, finalUrl: URL, signal: AbortSignal): Promise<WebFetchResult> {
     const contentType = response.headers.get('content-type')
     const kind = classifyContentType(contentType)
-    if (kind === undefined) {
+    const pdfOctetCandidate = kind === undefined && isPdfOctetStream(finalUrl, contentType)
+    if (kind === undefined && !pdfOctetCandidate) {
       await response.body?.cancel()
       throw new WebError(`unsupported content type "${contentType ?? 'unknown'}"`, 'WEB_UNSUPPORTED_CONTENT_TYPE')
+    }
+
+    if (kind === 'pdf' || pdfOctetCandidate) {
+      const pdfByteCap = Math.max(this.limits.maxResponseBytes, this.limits.maxPdfBytes ?? DEFAULT_MAX_PDF_BYTES)
+      const { bytes, truncatedByBytes } = await this.readCapped(response, signal, pdfByteCap)
+      if (pdfOctetCandidate && !hasPdfMagicBytes(bytes)) {
+        throw new WebError(`unsupported content type "${contentType ?? 'unknown'}"`, 'WEB_UNSUPPORTED_CONTENT_TYPE')
+      }
+      if (truncatedByBytes) {
+        throw new WebError(`PDF response exceeds the maximum of ${pdfByteCap} bytes`, 'WEB_FETCH_TOO_LARGE')
+      }
+      const transcodeOptions = {
+        url: finalUrl.toString(),
+        maxPages: this.limits.maxPdfPages ?? DEFAULT_MAX_PDF_PAGES,
+        maxChars: this.limits.maxBodyChars,
+        signal,
+      }
+      let transcoded: { readonly markdown: string; readonly truncated: boolean } | undefined
+      if (this.limits.pdfTranscoder !== undefined) {
+        try {
+          transcoded = await this.limits.pdfTranscoder(bytes, transcodeOptions)
+        } catch (error: unknown) {
+          if (signal.aborted) throw translateAbortOrNetwork(error, signal)
+          transcoded = undefined
+        }
+      }
+      const resolved = transcoded ?? await extractPdfMarkdown(bytes, transcodeOptions)
+      return {
+        url: finalUrl.toString(),
+        statusCode: response.status,
+        body: { kind: 'text', content: resolved.markdown },
+        truncated: resolved.truncated,
+      }
     }
 
     // Resolve the decoder BEFORE reading the body so an unsupported charset
@@ -227,18 +282,22 @@ export class HttpFetchProvider implements WebFetchProvider {
   }
 
   /**
-   * Read the response stream up to `maxResponseBytes`. A `Content-Length` over
+   * Read the response stream up to `maxBytes` (defaults to `maxResponseBytes`). A `Content-Length` over
    * the cap rejects immediately with `WEB_FETCH_TOO_LARGE`; a stream that grows
    * past the cap is cut short (`truncatedByBytes`) rather than rejected, so a
    * server that under-reports still yields a bounded usable body.
    */
-  private async readCapped(response: Response, signal: AbortSignal): Promise<{ bytes: Uint8Array; truncatedByBytes: boolean }> {
+  private async readCapped(
+    response: Response,
+    signal: AbortSignal,
+    maxBytes: number = this.limits.maxResponseBytes,
+  ): Promise<{ bytes: Uint8Array; truncatedByBytes: boolean }> {
     const declared = response.headers.get('content-length')
     if (declared !== null) {
       const length = Number(declared)
-      if (Number.isFinite(length) && length > this.limits.maxResponseBytes) {
+      if (Number.isFinite(length) && length > maxBytes) {
         await response.body?.cancel()
-        throw new WebError(`response exceeds the maximum of ${this.limits.maxResponseBytes} bytes`, 'WEB_FETCH_TOO_LARGE')
+        throw new WebError(`response exceeds the maximum of ${maxBytes} bytes`, 'WEB_FETCH_TOO_LARGE')
       }
     }
 
@@ -254,7 +313,7 @@ export class HttpFetchProvider implements WebFetchProvider {
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
-        const remaining = this.limits.maxResponseBytes - total
+        const remaining = maxBytes - total
         // Only DROPPED bytes count as truncation: a chunk that exactly fills the
         // remaining capacity keeps all its bytes and we read on to observe EOF,
         // so an exactly-at-cap body is not falsely flagged truncated.

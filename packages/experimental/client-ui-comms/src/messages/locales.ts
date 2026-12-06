@@ -237,6 +237,8 @@ export const zh = {
   'floor.speaking': '正在发言：{agent}（第 {pos}/{total} 位）',
   'floor.queued': '依次待发言：{names}',
   'floor.stopTurn': '停止本轮',
+  'spaceDocument': '空间文档',
+  'openInSpace': '在空间中打开',
 } satisfies Record<string, string>
 
 /** Keys of the `comms-messages` namespace. */
@@ -476,4 +478,6 @@ export const en = {
   'floor.speaking': 'Speaking: {agent} ({pos}/{total})',
   'floor.queued': 'Up next: {names}',
   'floor.stopTurn': 'Stop turn',
+  'spaceDocument': 'Space document',
+  'openInSpace': 'Open in Space',
 } satisfies Record<CommsMessagesKey, string>

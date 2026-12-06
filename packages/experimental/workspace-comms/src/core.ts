@@ -22,6 +22,7 @@ import {
   type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { FloorController } from './floor-controller.ts'
+import type { MissionScheduler } from './mission-scheduler.ts'
 import type { RevisionBook } from './revisions.ts'
 import type { workspaceCommsSpec } from './schema.ts'
 import type { GroupActiveWave, GroupFloorQueue, GroupLiveActivity } from './types.ts'
@@ -58,6 +59,8 @@ export interface CommsContext {
   readonly floorQueue?: (channelId: string) => GroupFloorQueue | undefined
   /** Per-channel sequential floor controller, when mounted. */
   readonly floorController?: FloorController | undefined
+  /** Cybernetic blackboard mission scheduler, when mounted. */
+  readonly missionScheduler?: MissionScheduler | undefined
   /** Wait for an in-flight assistant message write on `sessionId` to commit to SpaceChat before advancing turns. */
   readonly awaitPendingReply?: (sessionId: string) => Promise<void> | undefined
   /** Sync Resident autonomy presets onto any open `chat:<channelId>` sessions before delivering a turn. */

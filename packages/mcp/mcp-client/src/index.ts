@@ -42,6 +42,7 @@ export { McpTaskError } from './tasks.ts'
 export type { McpTaskErrorCode, McpTaskErrorOptions, ResolvedTaskPolicy, TaskPollConfig } from './tasks.ts'
 export type { McpTaskInputClaim, McpTaskInputRequest, McpTaskInputResponse } from './task-input.ts'
 export { RelayTunnel } from './relay.ts'
+export type { RelayEndpoint, RelaySocket, RelayTunnelOptions } from './relay.ts'
 export { testMcpServer } from './probe.ts'
 export type { McpProbeResult } from './probe.ts'
 export {

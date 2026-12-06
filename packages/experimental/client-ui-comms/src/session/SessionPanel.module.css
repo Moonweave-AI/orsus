@@ -168,4 +168,7 @@ input.title { cursor: text; outline: 2px solid var(--dsx-accent-fill); backgroun
 @keyframes seat-kinetic-dot { 0%, 80%, 100% { opacity: 0.3; transform: scale(0.8); } 40% { opacity: 1; transform: scale(1.15); } }
 @keyframes turn-avatar-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
 @keyframes turn-avatar-glow { 0%, 100% { box-shadow: 0 0 0 2px color-mix(in oklch, var(--dsx-accent-fill) 22%, transparent); } 50% { box-shadow: 0 0 0 4px color-mix(in oklch, var(--dsx-accent-fill) 36%, transparent); } }
+.advancedOverrides { margin: 2px 0; }
+.advancedSummary { cursor: pointer; font-size: var(--dsw-font-size-12); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-2); padding: 4px 2px; list-style-position: inside; user-select: none; }
+.advancedSummary:hover { color: var(--dsw-text-1); }
 @media (prefers-reduced-motion: reduce) { .assistantIdentityAvatar, .kineticDots i { animation: none !important; } }

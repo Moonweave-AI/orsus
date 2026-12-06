@@ -104,7 +104,10 @@ describe('computer-use-env plugin', () => {
         return place === undefined ? undefined : fakeOf<EnvironmentBinding>({ data: { ...place, workspacePath: '/work' } })
       },
     }))
-    ctx.provide('tools', fakeOf<Context['tools']>({ register: (definition: ToolDefinition) => { tool = definition; return () => { tool = undefined } } }))
+    ctx.provide('tools', fakeOf<Context['tools']>({
+      register: (definition: ToolDefinition) => { tool = definition; return () => { tool = undefined } },
+      attestEffect: () => () => {},
+    }))
     ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({
       getSectionOrder: () => 1,
       section: (section: { text: () => string }) => { sections.push(section.text()); return () => {} },
@@ -171,6 +174,10 @@ describe('computer-use-env plugin', () => {
     expect(ctx.computerUse.providerName).toBe('dsh-computer-use-env')
     expect(tool?.name).toBe('cua')
     expect(tool?.description).toContain('inside the Agent')
+    expect(tool?.parameters.type).toBe('object')
+    for (const forbidden of ['oneOf', 'anyOf', 'allOf', 'enum', 'const', 'not']) {
+      expect(forbidden in (tool?.parameters ?? {})).toBe(false)
+    }
     expect(sections[0]).toContain('runs inside your bound environment')
     expect(ComputerEnvironment.name).toBe('experimental-computer-use-env')
     expect(worlds).toHaveLength(0)

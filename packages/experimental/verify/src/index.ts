@@ -170,6 +170,8 @@ export function createVerifyPlugin(options: VerifyPluginOptions): VerifyPlugin {
   }
 }
 
+const claimedVerifyRoots = new WeakSet<object>()
+
 /**
  * Mount `ctx.verifiers` and register the built-in verifiers over the Session's `subprocess`, `fs`, and `subagents`.
  * @param ctx - Host Cordis context with `evidence`.
@@ -177,14 +179,19 @@ export function createVerifyPlugin(options: VerifyPluginOptions): VerifyPlugin {
  * @throws Error when the configuration holds an unknown key or a half-set model route, before anything registers.
  */
 export function apply(ctx: Context, config: Config): void {
-  start(ctx, config, {})
+  start(ctx, config, {}, true)
 }
 /* jscpd:ignore-end */
 
-function start(ctx: Context, config: Config, options: VerifyPluginOptions): void {
+function start(ctx: Context, config: Config, options: VerifyPluginOptions, dedupeRoot = false): void {
   const unknownKey = Object.keys(config).find(key => !KNOWN_CONFIG_KEYS.includes(key))
   if (unknownKey !== undefined) throw new Error(`verify: unknown config key "${unknownKey}"`)
   const settings = resolveSettings(config satisfies SettingsInput)
+  if (dedupeRoot) {
+    if (claimedVerifyRoots.has(ctx.root)) return
+    claimedVerifyRoots.add(ctx.root)
+    ctx.effect(() => () => { claimedVerifyRoots.delete(ctx.root) }, 'verify.root-claim')
+  }
   const defaults = lookupPorts({ subprocess: () => ctx.get('subprocess'), fs: () => ctx.get('fs'), subagents: () => ctx.get('subagents') }, settings)
   const service = new VerifierServiceImpl({
     evidence: ctx.evidence,

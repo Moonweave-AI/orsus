@@ -144,7 +144,16 @@ export default class EnvironmentViewController extends TypertRemoteService {
     signal.throwIfAborted()
     const binding = this.ctx.environmentBindings.current(agent)
     const takeover = this.takeover.view(agent.id)
-    if (binding === undefined || binding.data.isolation === 'same-world') return { environment: null, takeover }
+    if (binding === undefined) return { environment: null, takeover }
+    if (binding.data.isolation === 'same-world') {
+      if (this.config.allowHostBrowser && this.ctx.get('browserEnvironment') !== undefined) {
+        return {
+          environment: { provider: binding.data.provider, os: binding.data.os, surfaces: ['browser'] },
+          takeover,
+        }
+      }
+      return { environment: null, takeover }
+    }
     const { provider, os, display } = binding.data
     return { environment: { provider, os, surfaces: display === 'available' ? [...VIEW_SURFACES] : [] }, takeover }
   }
@@ -161,7 +170,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
   startTakeover(agent: Agent, surface: ViewSurface, viewId: ViewId, signal: AbortSignal): TakeoverView {
     signal.throwIfAborted()
     try {
-      const binding = this.isolatedBinding(agent)
+      const binding = this.bindingForSurface(agent, surface)
       this.requireSurface(binding, surface)
       const view = this.attached.get(viewId)
       if (view === undefined || view.signal.aborted || view.agent !== agent || view.surface !== surface
@@ -206,16 +215,24 @@ export default class EnvironmentViewController extends TypertRemoteService {
     return this.view(agent, surface, invocation.peer.id, invocation.uplink<ViewInput>(), signal)
   }
 
-  private isolatedBinding(agent: Agent): EnvironmentBinding {
+  private hostBrowserAllowed(binding: EnvironmentBinding, surface: ViewSurface): boolean {
+    return binding.data.isolation === 'same-world'
+      && surface === 'browser'
+      && this.config.allowHostBrowser
+      && this.ctx.get('browserEnvironment') !== undefined
+  }
+
+  private bindingForSurface(agent: Agent, surface: ViewSurface): EnvironmentBinding {
     const binding = this.ctx.environmentBindings.current(agent)
     if (binding === undefined) throw new EnvironmentViewError('The Session is not bound to an environment.', 'VIEW_NOT_BOUND')
-    if (binding.data.isolation === 'same-world') {
+    if (binding.data.isolation === 'same-world' && !this.hostBrowserAllowed(binding, surface)) {
       throw new EnvironmentViewError('The Session runs in the Host world; only an isolated environment has a view.', 'VIEW_UNSUPPORTED')
     }
     return binding
   }
 
   private requireSurface(binding: EnvironmentBinding, surface: ViewSurface): void {
+    if (this.hostBrowserAllowed(binding, surface)) return
     if (binding.data.display !== 'available') {
       throw new EnvironmentViewError(`The ${surface} is not available: the environment image has no virtual display.`, 'VIEW_SURFACE_UNAVAILABLE')
     }
@@ -226,7 +243,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
   ): AsyncGenerator<ViewFrame> {
     let binding: EnvironmentBinding
     try {
-      binding = this.isolatedBinding(agent)
+      binding = this.bindingForSurface(agent, surface)
       this.requireSurface(binding, surface)
       if (this.viewers >= this.config.maxViewers) {
         throw new RemoteError('environmentView/limit', `The Host serves at most ${this.config.maxViewers} view streams.`, { limit: this.config.maxViewers })

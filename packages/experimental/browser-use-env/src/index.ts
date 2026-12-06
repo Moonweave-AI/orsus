@@ -17,20 +17,24 @@ import { BrowserEnvironmentError } from './errors.ts'
 import { AgentBrowserSession, type BrowserEndpoint, type BrowserPlacement } from './session.ts'
 import { socketProbeOpener, type ProbeOpener } from './takeover-probe.ts'
 import { isTakeoverSummarySeam, TakeoverRecorder } from './takeover-summary.ts'
+import { registerBrowserTools } from './tools.ts'
 import { leasedWorldOpener, type WorldOpener } from './world.ts'
 import type {} from '@moonweaveai/dsh-experimental-environment'
+
+export { BROWSER_ENV_PLUGIN, registerBrowserTools } from './tools.ts'
 
 export { BrowserEnvironmentError } from './errors.ts'
 export type { BrowserEnvironmentErrorCode } from './errors.ts'
 export { Config, resolveConfig } from './config.ts'
 export type { ConfigInput } from './config.ts'
 export { PROFILE_POLICY, validateProfilePolicy } from './policy.ts'
-export { residentProfileDir } from './chromium.ts'
+export { residentProfileDir, sleep } from './chromium.ts'
 export type { BrowserStartOptions, BrowserWorld } from './chromium.ts'
 export { browserScopeKey, ownerScopeKey } from './browsers.ts'
 export type { SupervisedBrowserRegistration } from './browsers.ts'
 export type { BrowserEndpoint, BrowserPlacement, BrowserReady } from './session.ts'
-export type { WorldOpener, WorldRequest } from './world.ts'
+export { leasedWorldOpener } from './world.ts'
+export type { LeasedWorldOpenerOptions, WorldOpener, WorldRequest } from './world.ts'
 export { redactUrl, renderTakeoverSummary, TakeoverRecorder } from './takeover-summary.ts'
 export type { TakeoverFacts, TakeoverObservation, TakeoverSummarySeam } from './takeover-summary.ts'
 export { isTakeoverSummarySeam } from './takeover-summary.ts'
@@ -118,7 +122,7 @@ function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOpt
   const config = resolveConfig(input)
   const warn = (message: string): void => { ctx.logger.warn(message) }
   const pool = new BrowserPool(
-    options.worlds ?? leasedWorldOpener(ctx),
+    options.worlds ?? leasedWorldOpener(ctx, 'browser', { allowHostWorld: config.allowHostWorld }),
     config,
     options.clock ?? systemClock,
     warn,
@@ -133,7 +137,7 @@ function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOpt
         'BROWSER_ENV_NOT_BOUND',
       )
     }
-    if (binding.data.isolation === 'same-world') {
+    if (binding.data.isolation === 'same-world' && !config.allowHostWorld) {
       throw new BrowserEnvironmentError('The browser runs only inside an isolated environment; the Agent is bound to the Host environment.', 'BROWSER_ENV_UNSUPPORTED')
     }
     return {
@@ -183,6 +187,9 @@ function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOpt
     }
   }, `${name}.runtime`)
   ctx.provide('browserEnvironment', service)
+  if (config.registerTools) {
+    registerBrowserTools(ctx, service)
+  }
   const clock = options.clock ?? systemClock
   const recorder = new TakeoverRecorder({
     agents: ctx.agents,

@@ -9,7 +9,7 @@ import { createServer, type AddressInfo, type Server, type Socket } from 'node:n
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { McpPlacementTarget } from '@moonweaveai/dsh-mcp-client'
-import { RelayTunnel, type RelaySocket } from '@moonweaveai/dsh-mcp-client/src/relay.ts'
+import { RelayTunnel, type RelaySocket } from '@moonweaveai/dsh-mcp-client'
 import { EnvironmentToolError } from './errors.ts'
 
 /** Loopback address every forward listens on; a forward is never reachable from another machine. */

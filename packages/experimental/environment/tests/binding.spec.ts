@@ -594,4 +594,43 @@ describe('environment binding', () => {
       expect((await run(bare.agent, 'bind project')).kind).toBe('error')
     })
   })
+
+  describe('demand-paged GUI promotion', () => {
+    it('promotes a host-bound Agent to an isolated GUI environment when cua executes and a provider is available', async () => {
+      const bindings = await mount({ mode: 'host' })
+      const { agent } = fakeAgent('s-gui-1')
+      await created(agent)
+      expect(bindings.current(agent)?.data.isolation).toBe('same-world')
+
+      const decision = await ctx.waterfall('tools/pre-execute', {
+        callId: 'c-gui-1',
+        name: 'cua',
+        args: { method: 'screenshot' },
+        agent,
+        signal: new AbortController().signal,
+      } as never, async () => ({ kind: 'allow' as const }))
+
+      expect(decision).toEqual({ kind: 'allow' })
+      expect(bindings.current(agent)?.data.isolation).toBe('container')
+      expect(bindings.current(agent)?.data.provider).toBe('docker')
+    })
+
+    it('keeps the Host binding cleanly when cua executes and no isolated provider is available', async () => {
+      const bindings = await mount({ mode: 'host' })
+      const { agent } = fakeAgent('s-gui-2')
+      await created(agent)
+      vi.spyOn(docker.provider, 'probe').mockResolvedValue({ available: false, isolation: 'container', reason: 'docker offline' })
+
+      const decision = await ctx.waterfall('tools/pre-execute', {
+        callId: 'c-gui-2',
+        name: 'cua',
+        args: { method: 'screenshot' },
+        agent,
+        signal: new AbortController().signal,
+      } as never, async () => ({ kind: 'allow' as const }))
+
+      expect(decision).toEqual({ kind: 'allow' })
+      expect(bindings.current(agent)?.data.isolation).toBe('same-world')
+    })
+  })
 })

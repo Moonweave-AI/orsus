@@ -37,6 +37,7 @@
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
     "ipaddr.js": "^2.5.0",
+    "pdfjs-dist": "6.3.289",
     "undici": "8.11.2"
   },
   "devDependencies": {

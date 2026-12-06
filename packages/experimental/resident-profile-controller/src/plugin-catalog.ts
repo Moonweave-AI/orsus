@@ -58,13 +58,22 @@ export const KNOWN_AGENT_CAPABILITY_PLUGINS: ReadonlySet<string> = new Set([
   '@moonweaveai/dsh-experimental-browser-use-playwright-mcp',
   '@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp',
   '@moonweaveai/dsh-experimental-browser-use-stagehand-native',
+  '@moonweaveai/dsh-experimental-browser-use-env',
   '@moonweaveai/dsh-experimental-render',
   '@moonweaveai/dsh-experimental-evidence',
+  '@moonweaveai/dsh-experimental-verify',
   '@moonweaveai/dsh-experimental-scholar',
+  '@moonweaveai/dsh-experimental-deep-research',
   '@moonweaveai/dsh-experimental-research-loop',
+  '@moonweaveai/dsh-experimental-evolve',
   '@moonweaveai/dsh-experimental-capability-catalog',
   '@moonweaveai/dsh-experimental-intervention',
+  '@moonweaveai/dsh-experimental-pack-ai-research',
+  '@moonweaveai/dsh-experimental-pack-science',
+  '@moonweaveai/dsh-experimental-pack-algorithms',
   '@moonweaveai/dsh-experimental-pack-build',
+  '@moonweaveai/dsh-experimental-pack-hardware',
+  '@moonweaveai/dsh-experimental-pack-finance',
   '@moonweaveai/dsh-experimental-pack-design',
   '@moonweaveai/dsh-experimental-pack-life',
   '@moonweaveai/dsh-experimental-pack-systems',
@@ -82,6 +91,7 @@ const BROWSER_PLUGINS: readonly string[] = [
   '@moonweaveai/dsh-cua',
   '@moonweaveai/dsh-experimental-computer-use-env',
   '@moonweaveai/dsh-experimental-computer-use-cua-driver-native',
+  '@moonweaveai/dsh-experimental-browser-use-env',
   '@moonweaveai/dsh-experimental-browser-use-playwright-mcp',
   '@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp',
   '@moonweaveai/dsh-experimental-browser-use-stagehand-native',
@@ -136,12 +146,15 @@ export const CAPABILITY_PLUGIN_MAP: Readonly<Record<string, readonly string[]>> 
     '@moonweaveai/dsh-experimental-tool-environment',
   ],
   'deep-research': [
+    '@moonweaveai/dsh-experimental-deep-research',
     '@moonweaveai/dsh-experimental-scholar',
   ],
   'research-loop': [
     '@moonweaveai/dsh-experimental-research-loop',
+    '@moonweaveai/dsh-experimental-evolve',
   ],
   'verify-render': [
+    '@moonweaveai/dsh-experimental-verify',
     '@moonweaveai/dsh-experimental-render',
     '@moonweaveai/dsh-experimental-evidence',
   ],
@@ -257,24 +270,54 @@ export async function readPluginCatalog(
   const attested = new Map<string, PluginTools>()
   const unavailable = new Map<string, UngrantablePlugin>()
   const intrinsic = new Set<string>()
+  const recordTool = (name: string, scopeKey?: Parameters<typeof tools.get>[1]): void => {
+    const definition = tools.get(name, scopeKey)
+    if (definition === undefined) return
+    const attestation = tools.attestedEffect(definition)
+    if (attestation === undefined) {
+      unavailable.set(name, { id: name, kind: 'tool', reason: 'unattested-tool' })
+      return
+    }
+    if (attestation.intrinsic) {
+      intrinsic.add(attestation.plugin)
+      return
+    }
+    const entry = attested.get(attestation.plugin) ?? { readTools: new Set<string>(), writeTools: new Set<string>() }
+    if (attestation.effect !== 'write') entry.readTools.add(name)
+    if (attestation.effect !== 'read') entry.writeTools.add(name)
+    attested.set(attestation.plugin, entry)
+  }
   {
     await using scope = await presets.acquireScope(presetId)
+    const seenNames = new Set<string>()
     for (const { name } of tools.schemas(scope.key)) {
-      const definition = tools.get(name, scope.key)
-      if (definition === undefined) continue
-      const attestation = tools.attestedEffect(definition)
-      if (attestation === undefined) {
-        unavailable.set(name, { id: name, kind: 'tool', reason: 'unattested-tool' })
-        continue
-      }
-      if (attestation.intrinsic) {
-        intrinsic.add(attestation.plugin)
-        continue
-      }
-      const entry = attested.get(attestation.plugin) ?? { readTools: new Set<string>(), writeTools: new Set<string>() }
-      if (attestation.effect !== 'write') entry.readTools.add(name)
-      if (attestation.effect !== 'read') entry.writeTools.add(name)
-      attested.set(attestation.plugin, entry)
+      seenNames.add(name)
+      recordTool(name, scope.key)
+    }
+    for (const { name } of tools.schemas()) {
+      if (seenNames.has(name)) continue
+      seenNames.add(name)
+      recordTool(name)
+    }
+  }
+  const rawPluginManager: unknown = ctx.get('pluginManager' as string)
+  if (typeof rawPluginManager === 'object' && rawPluginManager !== null
+    && 'listPluginTools' in rawPluginManager && typeof rawPluginManager.listPluginTools === 'function') {
+    const pmTools = await Promise.resolve(
+      Reflect.apply(rawPluginManager.listPluginTools, rawPluginManager, []) as readonly {
+        readonly name?: unknown
+        readonly plugin?: unknown
+        readonly effect?: unknown
+      }[],
+    )
+    for (const info of pmTools) {
+      if (typeof info.name !== 'string' || typeof info.plugin !== 'string' || info.plugin === '') continue
+      if (info.effect === 'unattested') continue
+      if (intrinsic.has(info.plugin)) continue
+      const entry = attested.get(info.plugin) ?? { readTools: new Set<string>(), writeTools: new Set<string>() }
+      if (info.effect !== 'write') entry.readTools.add(info.name)
+      if (info.effect !== 'read') entry.writeTools.add(info.name)
+      attested.set(info.plugin, entry)
     }
   }
 
@@ -330,17 +373,57 @@ function byId(left: { readonly id: string }, right: { readonly id: string }): nu
 }
 
 /**
- * Server names of the enabled MCP client rows.
- * @param ctx - Host context with an optional loader.
- * @returns configured names, without connector configuration.
+ * Server names of the enabled MCP client rows across loader, config editor, live MCP resources,
+ * and workspace connector configuration.
+ * @param ctx - Host context with optional loader, config editor, MCP resource registry, or connector lookup.
+ * @returns configured server names (without the `mcp:` prefix).
  */
 export function configuredMcpServers(ctx: Context): ReadonlySet<string> {
   const servers = new Set<string>()
-  for (const entry of ctx.get('loader')?.entries() ?? []) {
-    if (entry.disabled || entry.options.name !== MCP_CLIENT_MODULE) continue
-    const config: unknown = entry.options.config
+  const collectMcpEntry = (
+    disabled: unknown,
+    name: unknown,
+    id: unknown,
+    config: unknown,
+  ): void => {
+    if (disabled === true || name !== MCP_CLIENT_MODULE) return
     if (typeof config === 'object' && config !== null && 'serverName' in config
-      && typeof config.serverName === 'string' && config.serverName !== '') servers.add(config.serverName)
+      && typeof config.serverName === 'string' && config.serverName !== '') {
+      servers.add(config.serverName)
+      return
+    }
+    if (typeof id === 'string' && id.startsWith('mcp-') && id.length > 4) {
+      servers.add(id.slice(4))
+    }
+  }
+  for (const entry of ctx.get('loader')?.entries() ?? []) {
+    collectMcpEntry(entry.disabled, entry.options.name, entry.options.id, entry.options.config)
+  }
+  const rawResources: unknown = ctx.get('mcpResources' as string)
+  if (typeof rawResources === 'object' && rawResources !== null
+    && 'list' in rawResources && typeof rawResources.list === 'function') {
+    const listed = Reflect.apply(rawResources.list, rawResources, []) as readonly { readonly name?: unknown }[]
+    for (const server of listed) {
+      if (typeof server.name === 'string' && server.name !== '') servers.add(server.name)
+    }
+  }
+  for (const serviceKey of ['profileConfigEditor', 'configEditor'] as const) {
+    const rawEditor: unknown = ctx.get(serviceKey as string)
+    if (typeof rawEditor !== 'object' || rawEditor === null
+      || !('entries' in rawEditor) || typeof rawEditor.entries !== 'function') continue
+    const entries = Reflect.apply(rawEditor.entries, rawEditor, []) as Iterable<{
+      readonly options?: { readonly id?: unknown; readonly name?: unknown; readonly disabled?: unknown; readonly config?: unknown }
+    }>
+    for (const entry of entries) {
+      collectMcpEntry(entry.options?.disabled, entry.options?.name, entry.options?.id, entry.options?.config)
+    }
+  }
+  const connectorLookup: unknown = ctx.get('workspacePeopleConnectors' as string)
+  if (typeof connectorLookup === 'function') {
+    const names = Reflect.apply(connectorLookup, undefined, []) as Iterable<unknown>
+    for (const name of names) {
+      if (typeof name === 'string' && name !== '') servers.add(name)
+    }
   }
   return servers
 }

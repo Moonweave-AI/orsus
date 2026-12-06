@@ -6,11 +6,11 @@
 
 import { describe, expect, it } from 'vitest'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { SessionId } from '@moonweaveai/dsh-session/types'
 import {
   RoomPostBudget, addressesEveryone, isPassReply, isStopCommand, maskQuotedAndCode,
 } from '../src/floor-controller.ts'
-import { lookupCollabCoordinator } from '../src/collab-coordinator.ts'
 import { setup } from './harness.ts'
 
 describe('OpenMausBot / Grok Bot pure room helpers', () => {
@@ -199,11 +199,13 @@ describe('Sequential floor controller and collaborative waves end-to-end', () =>
       conv,
       text: '@test role A @test role B @test role C 请你们三人协同调研 agent harness 领域的最新进展',
     })
-    const coordinator = lookupCollabCoordinator(host.domain)!
-    const wave = coordinator.activeWaveForThread(conv)
+    const groupView = host.domain.get('group', EntityId(conv), actor) as {
+      readonly activeWave?: { readonly steps: readonly { readonly status: string; readonly objective: string }[] }
+    } | undefined
+    const wave = groupView?.activeWave
     expect(wave).toBeDefined()
-    expect(wave?.steps).toHaveLength(4)
-    expect(wave?.steps.map(s => s.status)).toEqual(['running', 'todo', 'todo', 'todo'])
+    expect(wave?.steps).toHaveLength(3)
+    expect(wave?.steps.map(s => s.status)).toEqual(['running', 'todo', 'todo'])
     expect(wave?.steps[0]?.objective).not.toContain('核心方案与主要调研结论')
     expect(wave?.steps[1]?.objective).not.toContain('风险评估、边界条件与备选方案')
     expect(wave?.steps[2]?.objective).not.toContain('实施路径、验证要点与依赖梳理')
@@ -229,6 +231,7 @@ describe('Sequential floor controller and collaborative waves end-to-end', () =>
     // stopChannelAgents aborts the active wave cleanly.
     const stopped = await host.act(actor, 'stopChannelAgents', { conv })
     expect(stopped.ok).toBe(true)
-    expect(coordinator.activeWaveForThread(conv)).toBeUndefined()
+    const afterStop = host.domain.get('group', EntityId(conv), actor) as { readonly activeWave?: unknown } | undefined
+    expect(afterStop?.activeWave).toBeUndefined()
   })
 })

@@ -8,6 +8,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/dsh-web'
+import { DEFAULT_MAX_PDF_BYTES, DEFAULT_MAX_PDF_PAGES } from './pdf.ts'
 import { HttpFetchProvider } from './provider.ts'
 import type { HttpFetchLimits } from './provider.ts'
 
@@ -18,6 +19,8 @@ export {
   HttpFetchProvider,
 } from './provider.ts'
 export type { HttpFetchLimits, HttpFetchResolver } from './provider.ts'
+export { DEFAULT_MAX_PDF_BYTES, DEFAULT_MAX_PDF_PAGES, extractPdfMarkdown } from './pdf.ts'
+export type { PdfTranscodeOptions, PdfTranscodeResult, PdfTranscoder } from './pdf.ts'
 export { createPinnedLookup, requestAlternatePublicGet, resolvePublicAddresses } from './network.ts'
 
 /** Default `User-Agent`: an explicit product agent, never a browser disguise. */
@@ -41,6 +44,10 @@ export interface Config {
   maxRedirects?: number
   /** `User-Agent` header sent on every request. */
   userAgent?: string
+  /** Maximum PDF response size in bytes accepted for transcoding. */
+  maxPdfBytes?: number
+  /** Maximum PDF pages extracted per fetch. */
+  maxPdfPages?: number
 }
 
 export const Config: z<Config> = z.object({
@@ -49,6 +56,8 @@ export const Config: z<Config> = z.object({
   timeoutMs: z.number().default(30_000),
   maxRedirects: z.number().default(5),
   userAgent: z.string().default(DEFAULT_USER_AGENT),
+  maxPdfBytes: z.number().default(DEFAULT_MAX_PDF_BYTES),
+  maxPdfPages: z.number().default(DEFAULT_MAX_PDF_PAGES),
 })
 
 /** Complete config after schemastery applies every field default. */
@@ -84,12 +93,16 @@ export function apply(ctx: Context, config: Config): void {
   assertPositiveFinite('maxBodyChars', resolved.maxBodyChars)
   assertTimeoutMs(resolved.timeoutMs)
   assertNonNegativeInteger('maxRedirects', resolved.maxRedirects)
+  assertPositiveFinite('maxPdfBytes', resolved.maxPdfBytes)
+  assertPositiveFinite('maxPdfPages', resolved.maxPdfPages)
   const limits: HttpFetchLimits = {
     maxResponseBytes: resolved.maxResponseBytes,
     maxBodyChars: resolved.maxBodyChars,
     timeoutMs: resolved.timeoutMs,
     maxRedirects: resolved.maxRedirects,
     userAgent: resolved.userAgent,
+    maxPdfBytes: resolved.maxPdfBytes,
+    maxPdfPages: resolved.maxPdfPages,
   }
   ctx.web.registerFetchProvider(new HttpFetchProvider(limits))
 }

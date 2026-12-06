@@ -15,6 +15,7 @@ import { lookupCollabCoordinator, type CollabCoordinatorHandle } from './collab-
 import { entityOf, guard, idOf, isRetired, nameOf, pageOf, plain, putPatch, refOf, refuse, whereText, type CommsContext } from './core.ts'
 import { addressesEveryone, isStopCommand, maskQuotedAndCode } from './floor-controller.ts'
 import { GROUP_KIND } from './groups.ts'
+import { matchNamedRosterAgents, requiresSpaceArtifactIntent } from './mission-scheduler.ts'
 import { roomAgentProfilesOf, routeGroupTurn, type RecentRoomTurn } from './turn-router.ts'
 
 /** Kind name. */
@@ -509,11 +510,12 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
         const humanRef = { kind: 'human' as const, principal: actor.id }
         c.syncChatPermissions?.(conv, activeAgentIds)
 
-        // 2a. Explicit human stop command (`stop` / `/stop` / `停止`): halt floor queue & active wave without waking agents.
+        // 2a. Explicit human stop command (`stop` / `/stop` / `停止`): halt floor queue, mission, & active wave without waking agents.
         if (isStopCommand(text)) {
           const posted = await postChat({ routed: false, deferDelivery: true })
           await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
           await c.floorController?.stopChannel(ChannelId(conv), humanRef)
+          await c.missionScheduler?.stopChannel(ChannelId(conv))
           if (collab !== undefined && isCollabHandle(collab)) {
             collab.abortThreadWave(conv, 'Stopped by user.')
           }
@@ -562,6 +564,51 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           const id = posted.message.id
           return {
             value: { id, deliveries: countDeliveries(c, posted.deliveries) },
+            patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
+          }
+        }
+
+        const namedRosterIds = matchNamedRosterAgents(text, rosterAgents).map(hit => hit.id)
+        const wantsSpaceArtifact = requiresSpaceArtifactIntent(text)
+        const useMissionScheduler = c.missionScheduler !== undefined
+          && decision.targetHumans.length === 0
+          && mentionedHumans.length === 0
+          && (
+            (decision.kind === 'collaborative-task' && (decision.targetAgents.length >= 2 || wantsSpaceArtifact))
+            || (namedRosterIds.length >= 2 && (decision.kind === 'collaborative-task' || wantsSpaceArtifact || /(?:等待交接|等交接|待命|辅助|合作|协同)/iu.test(text)))
+            || wantsSpaceArtifact
+          )
+
+        if (useMissionScheduler) {
+          const missionTargets = [...new Set([
+            ...namedRosterIds,
+            ...decision.targetAgents,
+          ])]
+          c.floorController?.recordHumanTurn(
+            conv,
+            missionTargets.length === 1 ? missionTargets[0] : undefined,
+          )
+          const posted = await postChat({
+            routed: true,
+            deferDelivery: true,
+            routeOverride: missionTargets.length > 0 ? missionTargets : undefined,
+          })
+          await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
+          const deliveries = await c.missionScheduler.startMission({
+            channelId: ChannelId(conv),
+            spaceId: actor.spaceId,
+            triggerMessageId: posted.message.id,
+            userGoal: text,
+            roster: rosterAgents,
+            explicitTargets: missionTargets,
+            ...(channel.group?.lead === undefined ? {} : { defaultLeadId: channel.group.lead }),
+            sponsorHuman: humanRef,
+            humanNames: humanNamesMap(c, channel.members),
+            beforeDeliver: (resident) => { c.syncChatPermissions?.(conv, [resident]) },
+          })
+          const id = posted.message.id
+          return {
+            value: { id, deliveries: countDeliveries(c, deliveries) },
             patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
           }
         }

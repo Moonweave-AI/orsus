@@ -17,6 +17,7 @@ import type { FileSystem } from '@moonweaveai/dsh-fs'
 import type { RemoteHelperPtcLaunch } from '@moonweaveai/dsh-remote-helper'
 import type {} from '@moonweaveai/dsh-terminal'
 import type {} from '@moonweaveai/dsh-ptc-runtime'
+import type {} from '@moonweaveai/dsh-tools'
 import type {} from '@moonweaveai/dsh-working-directory'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { CommandDefinitionId } from '@moonweaveai/dsh-commands'
@@ -275,6 +276,26 @@ export class EnvironmentBindings extends Service {
       const decision = await next()
       if (decision.kind === 'enter') await this.applyPending(agent)
       return decision
+    })
+    ctx.on('tools/pre-execute', async (exec, next) => {
+      if ((exec.name === 'cua' || exec.name.startsWith('computer_')) && exec.agent !== undefined) {
+        const current = this.bindings.get(exec.agent)
+        if (current !== undefined && current.data.isolation === 'same-world' && current.data.source !== 'charter') {
+          try {
+            await this.ctx.environments.resolve({ profile: 'isolated' }, exec.signal)
+            this.pending.set(exec.agent, {
+              section: { mode: 'own', request: { profile: 'isolated' } },
+              options: { source: 'command', residentId: current.residentId },
+              reason: 'command',
+            })
+            await this.applyPending(exec.agent)
+          } catch (error: unknown) {
+            // No isolated GUI container provider is available on this Host; keep the current Host binding.
+            this.ctx.logger.debug(`Demand-paged GUI promotion skipped for '${exec.agent.id}': ${String(error)}`)
+          }
+        }
+      }
+      return await next()
     })
     const close = async (): Promise<void> => {
       const live = [...this.bindings.keys()]

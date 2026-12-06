@@ -14,7 +14,11 @@ import { createUserMessage, type UserMessage } from '@moonweaveai/dsh-llm'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { SpaceChatError } from './errors.ts'
-import { chatSource, frameChatMessage, type ChatFloorState, type ChatGroupFrame, type ChatTranscriptEntry, type ChatWaveContext, type ChatWaveLedgerEntry } from './frame.ts'
+import {
+  chatSource, frameChatMessage,
+  type ChatFloorState, type ChatGroupFrame, type ChatMissionDirective, type ChatTranscriptEntry,
+  type ChatWaveContext, type ChatWaveLedgerEntry,
+} from './frame.ts'
 import type { chatChannelDomainSpec, chatLinkDomainSpec, chatMessageDomainSpec, chatPreferenceDomainSpec, chatReadDomainSpec } from './schema.ts'
 import {
   ChannelId, ChatAttachmentId, ChatMessageId,
@@ -55,6 +59,8 @@ export interface ChatWaveDeliveryOptions {
   readonly humanNames?: Readonly<Record<string, string>> | undefined
   /** Sequential floor-control state injected into `<floor_control>` for ordered group speaking turns. */
   readonly floorState?: ChatFloorState | undefined
+  /** Structured cybernetic mission directive injected cleanly without upstream conversational noise. */
+  readonly missionDirective?: ChatMissionDirective | undefined
   /** When true, include replies posted after the referenced trigger message in `<room_blackboard>`. */
   readonly includeAfterCurrent?: boolean | undefined
   /** Human member sponsoring an agent-to-agent continuation so owner trust carries through. */
@@ -80,6 +86,7 @@ export interface DeliverFloorTurnRequest {
   readonly messageId: ChatMessageId
   readonly resident: ResidentId
   readonly floorState: ChatFloorState
+  readonly missionDirective?: ChatMissionDirective | undefined
   readonly humanNames?: Readonly<Record<string, string>> | undefined
   readonly sponsorHuman?: Extract<MemberRef, { kind: 'human' }> | undefined
 }
@@ -626,6 +633,7 @@ export class SpaceChat implements SpaceChatService {
     const stored = this.requireMessage(request.messageId)
     const waveOptions: ChatWaveDeliveryOptions = {
       floorState: request.floorState,
+      ...(request.missionDirective === undefined ? {} : { missionDirective: request.missionDirective }),
       includeAfterCurrent: true,
       ...(request.humanNames === undefined ? {} : { humanNames: request.humanNames }),
       ...(request.sponsorHuman === undefined ? {} : { sponsorHuman: request.sponsorHuman }),
@@ -1067,7 +1075,9 @@ export class SpaceChat implements SpaceChatService {
     const assignedSlice = this.resolvedSliceOf(resident, waveOptions)
     const waveLedger = waveOptions?.waveLedger
     const floorState = waveOptions?.floorState
-    if (assignedSlice === undefined && (waveLedger === undefined || waveLedger.length === 0) && floorState === undefined) return undefined
+    const missionDirective = waveOptions?.missionDirective
+    if (assignedSlice === undefined && (waveLedger === undefined || waveLedger.length === 0)
+      && floorState === undefined && missionDirective === undefined) return undefined
     const includeAfter = waveOptions?.includeAfterCurrent === true
     const recentTranscript = this.recentTranscriptOf(channel, message, waveOptions?.humanNames, resident, includeAfter)
     return {
@@ -1075,6 +1085,7 @@ export class SpaceChat implements SpaceChatService {
       ...(assignedSlice === undefined ? {} : { assignedSlice }),
       ...(waveLedger === undefined ? {} : { waveLedger }),
       ...(floorState === undefined ? {} : { floorState }),
+      ...(missionDirective === undefined ? {} : { missionDirective }),
     }
   }
 
@@ -1117,6 +1128,7 @@ export class SpaceChat implements SpaceChatService {
       ...(assignedSlice === undefined ? {} : { assignedSlice }),
       ...(waveLedger === undefined || waveLedger.length === 0 ? {} : { waveLedger }),
       ...(floorState === undefined ? {} : { floorState }),
+      ...(waveOptions?.missionDirective === undefined ? {} : { missionDirective: waveOptions.missionDirective }),
     }
   }
 

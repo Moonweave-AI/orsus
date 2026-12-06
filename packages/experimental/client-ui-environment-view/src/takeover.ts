@@ -233,10 +233,11 @@ export class EnvironmentTakeover extends Service {
     if (this.disposing) throw new EnvironmentViewError('The takeover service is stopping.', 'VIEW_CLOSED')
     const binding = this.ctx.environmentBindings.current(agent)
     if (binding === undefined) throw new EnvironmentViewError('The Session is not bound to an environment.', 'VIEW_NOT_BOUND')
-    if (binding.data.isolation === 'same-world') {
+    const hostBrowserOk = binding.data.isolation === 'same-world' && surface === 'browser' && this.config.allowHostBrowser
+    if (binding.data.isolation === 'same-world' && !hostBrowserOk) {
       throw new EnvironmentViewError('The Session runs in the Host world; only an isolated environment can be taken over.', 'VIEW_UNSUPPORTED')
     }
-    if (binding.data.display !== 'available') {
+    if (!hostBrowserOk && binding.data.display !== 'available') {
       throw new EnvironmentViewError('The environment image has no virtual display.', 'VIEW_SURFACE_UNAVAILABLE')
     }
     const active = this.active.get(agent.id)

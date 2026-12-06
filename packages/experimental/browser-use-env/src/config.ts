@@ -56,6 +56,12 @@ export interface Config {
   summaryRequestTimeoutMs: number
   /** When `true`, require an `Authorization: Bearer <secret>` header on every CDP gateway HTTP and WebSocket request. */
   requireBearerAuth: boolean
+  /** When `true`, allow launching a managed local Chromium when the Agent is bound to the Host (`same-world`) environment. */
+  allowHostWorld: boolean
+  /**
+   * When `true`, register attested CDP browser tools (`browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`).
+   */
+  registerTools: boolean
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
@@ -90,6 +96,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   summaryIgnoredDirectories: z.array(z.string().pattern(/^[^/\\\0]+$/u)).default(['.git', 'node_modules']),
   summaryRequestTimeoutMs: positiveInt().default(5000),
   requireBearerAuth: z.boolean().default(false),
+  allowHostWorld: z.boolean().default(false),
+  registerTools: z.boolean().default(false),
 })
 
 const ABSOLUTE_POSIX = /^\/(?:[^\0/]+\/?)*$/u

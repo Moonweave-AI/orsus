@@ -5,7 +5,8 @@
  */
 
 import { request as httpRequest } from 'node:http'
-import { RelayTunnel, type RelaySocket } from '@moonweaveai/dsh-mcp-client/src/relay.ts'
+import { createConnection, type Socket } from 'node:net'
+import { RelayTunnel, type RelaySocket } from '@moonweaveai/dsh-mcp-client'
 import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
 import { WebSocket, type RawData } from 'ws'
 
@@ -35,39 +36,72 @@ export interface RelaysOptions {
   readonly graceMs: number
   /** Maximum simultaneously open relay processes. */
   readonly maxRelays: number
+  /** When `true` (Host same-world browser), connect directly over local loopback without spawning a relay subprocess. */
+  readonly directLoopback?: boolean | undefined
 }
 
 /** The relay processes serving one environment browser. */
 export class Relays {
-  private readonly tunnel: RelayTunnel
+  private readonly tunnel: RelayTunnel | undefined
+  private readonly directSockets = new Set<Socket>()
+  private closed = false
   /** Never aborts: the tunnel's `close` ends every relay, and callers bound each connection themselves. */
   private readonly signal = new AbortController().signal
   private readonly port: number
+  private readonly maxRelays: number
 
   /** @param options - runtime, command, port, grace period, and process cap. */
   constructor(options: RelaysOptions) {
     this.port = options.port
-    this.tunnel = new RelayTunnel({
-      runtime: options.runtime, relayCommand: options.relayCommand, cwd: options.cwd,
-      endpoint: { host: LOOPBACK_HOST, port: options.port }, graceMs: options.graceMs, maxConnections: options.maxRelays,
-    })
+    this.maxRelays = options.maxRelays
+    this.tunnel = options.directLoopback === true
+      ? undefined
+      : new RelayTunnel({
+        runtime: options.runtime, relayCommand: options.relayCommand, cwd: options.cwd,
+        endpoint: { host: LOOPBACK_HOST, port: options.port }, graceMs: options.graceMs, maxConnections: options.maxRelays,
+      })
   }
 
   /**
-   * Start one relay process connected to the debugging port.
+   * Start one relay process (or direct loopback socket in Host mode) connected to the debugging port.
+   * @param signal - cancels the open relay or direct loopback socket.
    * @returns a duplex stream carrying the TCP connection.
    * @throws when the set is closed or its cap is reached.
    */
-  open(): RelaySocket {
-    return this.tunnel.open(this.signal)
+  open(signal: AbortSignal = this.signal): RelaySocket | (Socket & { readonly gone: Promise<void> }) {
+    if (this.tunnel !== undefined) return this.tunnel.open(signal)
+    if (this.closed) throw new Error('browser relay pool is closed')
+    if (this.directSockets.size >= this.maxRelays) throw new Error('browser relay limit reached')
+    const socket = createConnection({ host: LOOPBACK_HOST, port: this.port })
+    this.directSockets.add(socket)
+    const gone = new Promise<void>((resolve) => {
+      socket.once('close', () => {
+        this.directSockets.delete(socket)
+        resolve()
+      })
+    })
+    if (signal.aborted) {
+      socket.destroy()
+    } else {
+      const onAbort = (): void => { socket.destroy() }
+      signal.addEventListener('abort', onAbort, { once: true })
+      socket.once('close', () => { signal.removeEventListener('abort', onAbort) })
+    }
+    return Object.assign(socket, { gone })
   }
 
   /**
    * Destroy every relay and wait until their processes report an outcome.
    * @returns resolution once no relay process remains.
    */
-  close(): Promise<void> {
-    return this.tunnel.close()
+  async close(): Promise<void> {
+    this.closed = true
+    if (this.tunnel !== undefined) {
+      await this.tunnel.close()
+      return
+    }
+    for (const socket of [...this.directSockets]) socket.destroy()
+    this.directSockets.clear()
   }
 
   /**
@@ -79,7 +113,7 @@ export class Relays {
    */
   getJson(path: string, signal: AbortSignal = this.signal): Promise<unknown> {
     return new Promise((resolve, reject) => {
-      const socket = this.tunnel.open(signal)
+      const socket = this.open(signal)
       const fail = (error: Error): void => { socket.destroy(); reject(error) }
       const request = httpRequest({ createConnection: () => socket, host: LOOPBACK_HOST, port: this.port, path, method: 'GET', signal }, (response) => {
         const chunks: Buffer[] = []

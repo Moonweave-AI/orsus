@@ -166,6 +166,7 @@
 
     - id: environment-docker
       name: '@moonweaveai/dsh-experimental-environment-docker'
+      disabled: !!js "!process.env.DOCKER_HOST && !(process.getBuiltinModule?.('node:fs')?.existsSync?.('/var/run/docker.sock') ?? true) && !(process.getBuiltinModule?.('node:fs')?.existsSync?.((process.env.HOME || '') + '/.docker/run/docker.sock') ?? true)"
 
     - id: tool-environment
       name: '@moonweaveai/dsh-experimental-tool-environment'
@@ -181,6 +182,9 @@
 
     - id: browser-use-env
       name: '@moonweaveai/dsh-experimental-browser-use-env'
+      config:
+        allowHostWorld: true
+        registerTools: true
 
     - id: computer-use-env
       name: '@moonweaveai/dsh-experimental-computer-use-env'
@@ -327,6 +331,8 @@
     # The Environment tab reads the Host bindings, so it follows the environment rows above.
     - id: client-ui-environment-view
       name: '@moonweaveai/dsh-experimental-client-ui-environment-view'
+      config:
+        allowHostBrowser: true
 
     # Goals needs the Space it works in.
     - id: client-ui-goals-dashboards

@@ -137,8 +137,10 @@ export function createResearchLoopPlugin(options: ResearchLoopPluginOptions): Re
  * @returns resolution once `ctx.researchLoop` is provided.
  * @throws ResearchLoopError `RESEARCH_LOOP_CONFIG_INVALID` before opening storage or registering effects.
  */
+const claimedResearchLoopRoots = new WeakSet<object>()
+
 export async function apply(ctx: Context, config: Config): Promise<void> {
-  await start(ctx, config, {})
+  await start(ctx, config, {}, true)
 }
 /* jscpd:ignore-end */
 
@@ -152,8 +154,13 @@ function parseCheckpointTrigger(trigger: string | undefined): CheckpointId | und
   return id.length > 0 ? CheckpointId(id) : undefined
 }
 
-async function start(ctx: Context, config: Config, options: ResearchLoopPluginOptions): Promise<void> {
+async function start(ctx: Context, config: Config, options: ResearchLoopPluginOptions, dedupeRoot = false): Promise<void> {
   const settings = resolveResearchLoopSettings(config)
+  if (dedupeRoot) {
+    if (claimedResearchLoopRoots.has(ctx.root)) return
+    claimedResearchLoopRoots.add(ctx.root)
+    ctx.effect(() => () => { claimedResearchLoopRoots.delete(ctx.root) }, 'research-loop.root-claim')
+  }
   const venueSkills = loadAllVenueSkills()
   const domain = await openCampaignDomain(ctx.storageDomain)
   const defaultMirror = createWorkspaceDomainMirror(

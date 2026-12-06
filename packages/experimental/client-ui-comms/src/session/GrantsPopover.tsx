@@ -263,25 +263,27 @@ export function GrantsPopover({
 
       {onSetAccess !== undefined && (
         <>
-          <div className={css.menuLabel}>{t('capabilitiesAndPlugins')}</div>
-          <div className={css.capMatrix} role="list" aria-label={t('capabilitiesAndPlugins')}>
-            {(toolPackRows.length > 0 || connectorRows.length > 0) && (
-              <div className={css.capGroupLabel}>{t('coreCapabilities')}</div>
-            )}
-            {renderCapRows(coreRows)}
-            {toolPackRows.length > 0 && (
-              <>
-                <div className={css.capGroupLabel}>{t('extendedToolsAndPacks')}</div>
-                {renderCapRows(toolPackRows)}
-              </>
-            )}
-            {connectorRows.length > 0 && (
-              <>
-                <div className={css.capGroupLabel}>{t('externalConnectors')}</div>
-                {renderCapRows(connectorRows)}
-              </>
-            )}
-          </div>
+          <details className={css.advancedOverrides}>
+            <summary className={css.advancedSummary}>{t('advancedOverrides')}</summary>
+            <div className={css.capMatrix} role="list" aria-label={t('capabilitiesAndPlugins')}>
+              {(toolPackRows.length > 0 || connectorRows.length > 0) && (
+                <div className={css.capGroupLabel}>{t('coreCapabilities')}</div>
+              )}
+              {renderCapRows(coreRows)}
+              {toolPackRows.length > 0 && (
+                <>
+                  <div className={css.capGroupLabel}>{t('extendedToolsAndPacks')}</div>
+                  {renderCapRows(toolPackRows)}
+                </>
+              )}
+              {connectorRows.length > 0 && (
+                <>
+                  <div className={css.capGroupLabel}>{t('externalConnectors')}</div>
+                  {renderCapRows(connectorRows)}
+                </>
+              )}
+            </div>
+          </details>
           <div className={css.sep} />
         </>
       )}

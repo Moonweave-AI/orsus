@@ -28,7 +28,7 @@
         serverName: penpot
         transport: streamable-http
         url: http://127.0.0.1:4401/mcp
-        placement: environment
+        placement: host
         failOnStartupError: false
 
     # Figma MCP server — gated behind D10 owner Dev-seat confirmation; disabled by default.

@@ -425,11 +425,15 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           target: target(channel.id, channel.group?.name ?? channel.id),
           text: { key: 'group.stoppedAgents', params: { name: channel.group?.name ?? channel.id } },
           async apply() {
-            const stopped = c.floorController !== undefined
+            const floorStopped = c.floorController !== undefined
               ? await c.floorController.stopChannel(channel.id, refOf(actor))
               : actor.kind === 'human' && typeof c.chat.stopAgents === 'function'
                 ? await c.chat.stopAgents(channel.id, refOf(actor))
                 : []
+            const missionStopped = c.missionScheduler === undefined
+              ? []
+              : await c.missionScheduler.stopChannel(channel.id)
+            const stopped = [...new Set([...floorStopped, ...missionStopped])]
             lookupCollabCoordinator(c.workspace)?.abortThreadWave(channel.id, 'Stopped by user.')
             return {
               value: { stopped: [...stopped] },

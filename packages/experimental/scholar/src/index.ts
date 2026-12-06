@@ -74,6 +74,8 @@ export function createScholarPlugin(options: ScholarPluginOptions): ScholarPlugi
   }
 }
 
+const mountedScholarRoots = new WeakSet<object>()
+
 /**
  * Open the `scholar_cache` domain and mount `ctx.scholar`.
  * @param ctx - Host Cordis context with `storageDomain`.
@@ -82,7 +84,16 @@ export function createScholarPlugin(options: ScholarPluginOptions): ScholarPlugi
  * @throws Error when the configuration is unusable, before anything registers.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
-  await start(ctx, config, {})
+  resolveScholarSpec(config)
+  if (mountedScholarRoots.has(ctx.root)) return
+  mountedScholarRoots.add(ctx.root)
+  ctx.effect(() => () => { mountedScholarRoots.delete(ctx.root) }, 'scholar.singleton')
+  try {
+    await start(ctx, config, {})
+  } catch (error) {
+    mountedScholarRoots.delete(ctx.root)
+    throw error
+  }
 }
 /* jscpd:ignore-end */
 

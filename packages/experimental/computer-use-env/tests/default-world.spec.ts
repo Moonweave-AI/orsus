@@ -21,7 +21,10 @@ describe('computer-use-env default world opener', () => {
     ctx.provide('environments', fakeOf<Context['environments']>({}))
     ctx.provide('remoteHelper', fakeOf<Context['remoteHelper']>({}))
     ctx.provide('environmentBindings', fakeOf<Context['environmentBindings']>({}))
-    ctx.provide('tools', fakeOf<Context['tools']>({ register: (definition: ToolDefinition) => { tools.push(definition); return () => {} } }))
+    ctx.provide('tools', fakeOf<Context['tools']>({
+      register: (definition: ToolDefinition) => { tools.push(definition); return () => {} },
+      attestEffect: () => () => {},
+    }))
     ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({ getSectionOrder: () => 1, section: () => () => {} }))
   })
   afterEach(async () => { await ctx.fiber.dispose() })

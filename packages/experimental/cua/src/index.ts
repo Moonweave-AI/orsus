@@ -16,8 +16,9 @@ import { NativeClient, NativeError, type NativeClientConfig, type NativeChannelF
 import { ApplicationAuthorizationResult, ApplicationAccess } from './application-access.ts'
 import type { CuaApplicationGrant, CuaApplicationId } from './application-types.ts'
 import type { CuaAppHandle, CuaOperation } from './types.ts'
-import { AppResult, NativeScreenshotResult, Request, ScreenshotResult, StateResult, WindowsResult } from './protocol.ts'
+import { AppResult, cuaToolParameters, NativeScreenshotResult, Request, ScreenshotResult, StateResult, WindowsResult } from './protocol.ts'
 import { CuaCoordinates } from './coordinates.ts'
+export { CuaCoordinates } from './coordinates.ts'
 import type {} from '@moonweaveai/dsh-system-prompt'
 import type { ToolExecution } from '@moonweaveai/dsh-tools'
 import type {} from '@moonweaveai/dsh-subprocess'
@@ -285,7 +286,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
     const cuaReadMethods = new Set(['getCapabilities', 'getState', 'listWindows', 'screenshot', 'getApp'])
     const cuaTool = {
       name: 'cua', description: backend.description,
-      parameters: { ...z.record(z.string(), z.json()).parse(z.toJSONSchema(Request)), type: 'object' },
+      parameters: cuaToolParameters(),
       output: { schema: {}, render: renderResult },
       async execute(args: Record<string, unknown>, execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1]) {
         const request = Request.parse(args)

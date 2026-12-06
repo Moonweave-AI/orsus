@@ -1,0 +1,159 @@
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterEach, describe, expect, it } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import { brandString } from '@moonweaveai/dsh-brand'
+import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { ToolRuntime } from '@moonweaveai/dsh-tools'
+import { WebSocketServer } from 'ws'
+import type { BrowserEnvironmentService } from '../src/index.ts'
+import { BROWSER_ENV_PLUGIN, registerBrowserTools } from '../src/tools.ts'
+
+function fakeOf<T>(members: { [K in keyof T]?: unknown }): T {
+  return members as T
+}
+
+async function startFakeGateway(): Promise<{
+  readonly endpoint: string
+  readonly bearerSecret: string
+  readonly methods: string[]
+  readonly close: () => Promise<void>
+}> {
+  const bearerSecret = 'test-secret-token'
+  const methods: string[] = []
+  const server: Server = createServer()
+  const wss = new WebSocketServer({ noServer: true })
+
+  let port = 0
+  server.on('request', (req, res) => {
+    if (req.headers.authorization !== `Bearer ${bearerSecret}`) {
+      res.writeHead(401).end()
+      return
+    }
+    if (req.url === '/tok/json/version') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/browser/tok` }))
+      return
+    }
+    res.writeHead(404).end()
+  })
+
+  server.on('upgrade', (req, socket, head) => {
+    if (req.headers.authorization !== `Bearer ${bearerSecret}`) {
+      socket.destroy()
+      return
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      let currentUrl = 'about:blank'
+      ws.on('message', (raw) => {
+        const text = Buffer.isBuffer(raw) ? raw.toString('utf8') : Buffer.concat(Array.isArray(raw) ? raw : [Buffer.from(raw)]).toString('utf8')
+        const msg = JSON.parse(text) as {
+          readonly id: number
+          readonly method: string
+          readonly params?: Record<string, unknown>
+          readonly sessionId?: string
+        }
+        methods.push(msg.method)
+        if (msg.method === 'Target.getTargets') {
+          ws.send(JSON.stringify({ id: msg.id, result: { targetInfos: [] } }))
+        } else if (msg.method === 'Target.createTarget') {
+          ws.send(JSON.stringify({ id: msg.id, result: { targetId: 'page-1' } }))
+        } else if (msg.method === 'Target.attachToTarget') {
+          ws.send(JSON.stringify({ id: msg.id, result: { sessionId: 'sess-1' } }))
+        } else if (msg.method === 'Page.navigate') {
+          const nextUrl = msg.params?.['url']
+          if (typeof nextUrl === 'string') currentUrl = nextUrl
+          ws.send(JSON.stringify({ id: msg.id, result: { frameId: 'f1' } }))
+        } else if (msg.method === 'Runtime.evaluate') {
+          ws.send(JSON.stringify({
+            id: msg.id,
+            result: {
+              result: {
+                value: JSON.stringify({ url: currentUrl, title: 'Example Page', text: 'Hello live browser' }),
+              },
+            },
+          }))
+        } else {
+          ws.send(JSON.stringify({ id: msg.id, result: {} }))
+        }
+      })
+    })
+  })
+
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  port = (server.address() as AddressInfo).port
+  return {
+    endpoint: `http://127.0.0.1:${port}/tok`,
+    bearerSecret,
+    methods,
+    close: async () => {
+      wss.close()
+      server.closeAllConnections()
+      await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+    },
+  }
+}
+
+describe('registerBrowserTools', () => {
+  const cleanups: (() => Promise<void>)[] = []
+
+  afterEach(async () => {
+    for (const stop of cleanups.splice(0).reverse()) await stop()
+  })
+
+  it('registers attested browser tools after ctx.tools mounts and executes CDP navigation via /json/version', async () => {
+    const gateway = await startFakeGateway()
+    cleanups.push(gateway.close)
+
+    const ctx = new Context()
+    cleanups.push(async () => { await ctx.fiber.dispose() })
+
+    const envId = brandString<EnvironmentId>('env-1')
+    const service: BrowserEnvironmentService = {
+      open: async () => ({ endpoint: gateway.endpoint, bearerSecret: gateway.bearerSecret, ready: async () => ({ environmentId: envId, contextId: 'ctx-1' }) }),
+      run: async (_agent, signal, operation) => operation(
+        { endpoint: gateway.endpoint, bearerSecret: gateway.bearerSecret, ready: async () => ({ environmentId: envId, contextId: 'ctx-1' }) },
+        signal,
+      ),
+    }
+
+    // Call registerBrowserTools BEFORE mounting ToolRuntime to verify deferred ctx.inject(['tools']).
+    registerBrowserTools(ctx, service)
+    ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({
+      getSectionOrder: () => 50,
+      section: () => () => {},
+      tools: () => () => {},
+    }))
+    await ctx.plugin(ToolRuntime)
+
+    const navDef = ctx.tools.get('browser_navigate')
+    const snapDef = ctx.tools.get('browser_snapshot')
+    expect(navDef).toBeDefined()
+    expect(snapDef).toBeDefined()
+    if (navDef === undefined || snapDef === undefined) throw new Error('expected browser tools to be registered')
+    expect(ctx.tools.attestedEffect(navDef)).toEqual({ plugin: BROWSER_ENV_PLUGIN, effect: 'write', intrinsic: false })
+    expect(ctx.tools.attestedEffect(snapDef)).toEqual({ plugin: BROWSER_ENV_PLUGIN, effect: 'read', intrinsic: false })
+
+    const fakeAgent = { id: brandString<SessionId>('s-browser-1') } as Agent
+    const result = await navDef.execute({ url: 'https://example.com' }, {
+      callId: 'c1',
+      signal: new AbortController().signal,
+      agent: fakeAgent,
+    } as Parameters<typeof navDef.execute>[1])
+
+    expect(result).toEqual({
+      summary: 'URL: https://example.com\nTitle: Example Page\n\nHello live browser',
+    })
+    expect(gateway.methods).toEqual([
+      'Target.getTargets',
+      'Target.createTarget',
+      'Target.attachToTarget',
+      'Page.enable',
+      'Runtime.enable',
+      'Page.navigate',
+      'Runtime.evaluate',
+    ])
+  })
+})

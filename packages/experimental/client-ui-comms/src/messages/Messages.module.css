@@ -451,6 +451,20 @@
 .sheetSec { display: flex; flex-direction: column; gap: 12px; padding-top: var(--dsw-space-3); margin-top: var(--dsw-space-1); border-top: 1px solid var(--dsw-border-subtle); }
 .dlgRows { display: flex; flex-direction: column; gap: var(--dsw-space-2); }
 
+.spaceRefList { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.spaceRefCard {
+  display: inline-flex; align-items: center; gap: 10px; max-width: 100%;
+  padding: 8px 12px; border-radius: var(--dsw-radius-8);
+  border: 1px solid var(--dsw-border-default); background: var(--dsw-bg-surface-2, var(--dsw-bg-canvas));
+  color: var(--dsw-text-1); cursor: pointer; text-align: left;
+  transition: border-color var(--dsw-dur-move-fast) var(--dsw-ease-out), background var(--dsw-dur-move-fast) var(--dsw-ease-out);
+}
+.spaceRefCard:hover { border-color: var(--dsx-accent-fill); background: var(--dsw-state-hover); }
+.spaceRefIcon { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: var(--dsw-radius-6); background: var(--dsx-accent-soft); color: var(--dsx-accent-text); flex: none; }
+.spaceRefMeta { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.spaceRefTitle { font-size: var(--dsw-font-size-13); font-weight: var(--dsw-font-weight-semibold); color: var(--dsw-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
+.spaceRefHint { font-size: var(--dsw-font-size-12); color: var(--dsx-accent-text); }
+
 /* skeleton */
 .sk { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 var(--dsw-space-2); }
 

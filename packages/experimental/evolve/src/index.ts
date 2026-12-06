@@ -262,6 +262,8 @@ export function createEvolvePlugin(options: EvolvePluginOptions): EvolvePlugin {
   }
 }
 
+const claimedEvolveRoots = new WeakSet<object>()
+
 /**
  * Mount `ctx.evolve` over the Session's `evidence`, `subprocess`, `fs`, `subagents`, and optional `verifiers`.
  * @param ctx - Host Cordis context with `evidence`.
@@ -269,17 +271,22 @@ export function createEvolvePlugin(options: EvolvePluginOptions): EvolvePlugin {
  * @throws Error when the configuration contains unknown keys or invalid settings, before anything registers.
  */
 export function apply(ctx: Context, config: Config): void {
-  start(ctx, config, {})
+  start(ctx, config, {}, true)
 }
 /* jscpd:ignore-end */
 
-function start(ctx: Context, config: Config, options: EvolvePluginOptions): void {
+function start(ctx: Context, config: Config, options: EvolvePluginOptions, dedupeRoot = false): void {
   const unknownKey = Object.keys(config).find(key => !KNOWN_CONFIG_KEYS.includes(key))
   if (unknownKey !== undefined) throw new Error(`evolve: unknown config key "${unknownKey}"`)
   const unknownMeasureKey = Object.keys(config.measure).find(key => !KNOWN_MEASURE_KEYS.includes(key))
   if (unknownMeasureKey !== undefined) throw new Error(`evolve: unknown config key "measure.${unknownMeasureKey}"`)
 
   const settings = resolveSettings(config satisfies SettingsInput)
+  if (dedupeRoot) {
+    if (claimedEvolveRoots.has(ctx.root)) return
+    claimedEvolveRoots.add(ctx.root)
+    ctx.effect(() => () => { claimedEvolveRoots.delete(ctx.root) }, 'evolve.root-claim')
+  }
 
   const defaults = lookupPorts(
     {

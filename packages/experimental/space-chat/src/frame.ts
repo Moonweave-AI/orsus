@@ -79,12 +79,39 @@ export interface ChatFloorState {
   readonly isFinalTurn?: boolean | undefined
 }
 
+/** Verified upstream finding recorded on the shared mission blackboard. */
+export interface ChatMissionFindingSummary {
+  readonly agentName: string
+  readonly summary: string
+  readonly urls: readonly string[]
+}
+
+/** Verified persistent Space or workspace artifact created during an active mission. */
+export interface ChatMissionArtifactSummary {
+  readonly kind: string
+  readonly id: string
+  readonly title: string
+}
+
+/** Structured mission tick directive injected cleanly without upstream conversational noise. */
+export interface ChatMissionDirective {
+  readonly missionId: string
+  readonly role: string
+  readonly microDirective: string
+  readonly expectedDelta: 'chat-reply' | 'tool-grounded-findings' | 'space-artifact'
+  readonly verifiedFindings: readonly ChatMissionFindingSummary[]
+  readonly verifiedArtifacts: readonly ChatMissionArtifactSummary[]
+  /** When true, omit raw `<room_blackboard>` prose so models do not copy upstream filler or skeleton tables. */
+  readonly suppressRawTranscript?: boolean | undefined
+}
+
 /** Optional shared room blackboard, floor-control metadata, and exclusive wave-slice context delivered with a chat frame. */
 export interface ChatWaveContext {
   readonly recentTranscript?: readonly ChatTranscriptEntry[] | undefined
   readonly waveLedger?: readonly ChatWaveLedgerEntry[] | undefined
   readonly assignedSlice?: string | undefined
   readonly floorState?: ChatFloorState | undefined
+  readonly missionDirective?: ChatMissionDirective | undefined
 }
 
 /** Verified self-identity of the resident receiving a group chat frame. */
@@ -114,7 +141,7 @@ function sanitizeBlackboardText(text: string, maxChars: number): string {
   const collapsed = text
     .replace(/[\r\n\u2028\u2029]+/gu, ' ')
     .replace(/\s+/gu, ' ')
-    .replace(/<\/?(?:your_identity|room_blackboard|floor_control|wave_assignment|wave_ledger)>/giu, '')
+    .replace(/<\/?(?:your_identity|room_blackboard|floor_control|wave_assignment|wave_ledger|blackboard_state|atomic_execution_directive)>/giu, '')
     .trim()
   if (collapsed.length <= maxChars) return collapsed
   return `${collapsed.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`
@@ -202,6 +229,54 @@ function formatFloorControl(floorState: ChatFloorState | undefined): string[] {
   return lines
 }
 
+/**
+ * Format a clean anti-parrot mission blackboard state and atomic execution directive for one agent tick.
+ * Isolates downstream agents from raw upstream conversational noise and explicitly specifies ground-truth tool obligations.
+ * @param directive - structured mission directive for the active tick.
+ * @returns formatted XML-tagged lines injected into the chat frame.
+ */
+export function frameMissionStep(directive: ChatMissionDirective): string[] {
+  const lines: string[] = ['<blackboard_state>']
+  if (directive.verifiedFindings.length === 0) {
+    lines.push('Verified upstream findings: none yet.')
+  } else {
+    lines.push('Verified upstream findings (do NOT repeat these facts or re-fetch these URLs):')
+    const claimedUrls = new Set<string>()
+    for (const item of directive.verifiedFindings) {
+      const who = sanitizeBlackboardText(item.agentName, 80)
+      const summary = sanitizeBlackboardText(item.summary, 600)
+      const urls = item.urls.filter(url => url.trim() !== '').slice(0, 8)
+      for (const url of urls) claimedUrls.add(url)
+      lines.push(`- ${who}: ${summary}${urls.length > 0 ? ` [sources: ${urls.join(', ')}]` : ''}`)
+    }
+    if (claimedUrls.size > 0) {
+      lines.push(`Already-claimed URLs: ${[...claimedUrls].slice(0, 16).join(', ')}`)
+    }
+  }
+  if (directive.verifiedArtifacts.length > 0) {
+    lines.push('Verified Space artifacts created so far:')
+    for (const artifact of directive.verifiedArtifacts) {
+      lines.push(`- [${sanitizeBlackboardText(artifact.kind, 32)}] id=${sanitizeBlackboardText(artifact.id, 80)} title="${sanitizeBlackboardText(artifact.title, 140)}"`)
+    }
+  }
+  lines.push('</blackboard_state>')
+  lines.push('<atomic_execution_directive>')
+  lines.push(`Mission role: ${sanitizeBlackboardText(directive.role, 80)}`)
+  lines.push(`Task for THIS turn: ${sanitizeBlackboardText(directive.microDirective, 800)}`)
+  if (directive.expectedDelta === 'tool-grounded-findings') {
+    lines.push('Mandatory execution rule: Call real tools (web_search, web_fetch, scholar, or workspace tools) NOW to gather verifiable facts, metrics, dates, and URLs.')
+    lines.push('STRICTLY FORBIDDEN: unfilled placeholders ([待填充], [待补充], TBD, ...), blank template tables, meta-plans ("Week 1/2"), or empty promises ("我将配合调研"). Output only concrete, verified findings.')
+  } else if (directive.expectedDelta === 'space-artifact') {
+    lines.push('Mandatory execution rule: Synthesize ALL verified upstream findings from <blackboard_state> into a complete, filled Markdown document/table (ZERO [待填充]/TBD cells).')
+    lines.push('You MUST persist this document in Space RIGHT NOW by calling `workspace_act` with `{ "action": "createDoc", "input": { "title": "<descriptive title>", "kind": "page" } }` followed by `workspace_act` with `{ "action": "writeDoc", "input": { "id": "<id returned by createDoc>", "text": "<complete filled markdown content>" } }`.')
+    lines.push('Do NOT claim the document is in Space unless both `createDoc` and `writeDoc` succeeded. In your final chat reply, summarize the completed deliverable concisely.')
+  } else {
+    lines.push('Reply concisely in first person directly addressing your mission role using verified facts from <blackboard_state>. Do NOT invent unverified work or repeat upstream prose verbatim.')
+  }
+  lines.push('</atomic_execution_directive>')
+  return lines
+}
+
 function groupRulesFor(addressed: ChatGroupFrame['addressed'], hasWaveAssignment = false): string {
   const base = 'Reply in the same language the user used (e.g. Chinese when the user writes Chinese). Never mention internal tags (room_blackboard, floor_control, wave_assignment, wave_ledger, group_json), internal status words, or raw UUIDs in your reply. Reply in this group only with content every member may read; approvals, secrets, and drafts belong in direct messages.'
   if (hasWaveAssignment) {
@@ -229,6 +304,7 @@ export function frameChatMessage(
   const waveLedger = wave?.waveLedger ?? group?.waveLedger
   const assignedSlice = wave?.assignedSlice ?? group?.assignedSlice
   const floorState = wave?.floorState ?? group?.floorState
+  const missionDirective = wave?.missionDirective ?? group?.missionDirective
   const groupSummary = group === undefined ? undefined : {
     name: group.name,
     outcome: group.outcome,
@@ -236,7 +312,10 @@ export function frameChatMessage(
     members: group.members,
     addressed: group.addressed,
   }
-  const hasWaveAssignment = (assignedSlice !== undefined && assignedSlice.trim() !== '') || (waveLedger !== undefined && waveLedger.length > 0)
+  const hasWaveAssignment = missionDirective !== undefined
+    || (assignedSlice !== undefined && assignedSlice.trim() !== '')
+    || (waveLedger !== undefined && waveLedger.length > 0)
+  const includeRawTranscript = recentTranscript !== undefined && missionDirective?.suppressRawTranscript !== true
   return [
     '[CHAT MESSAGE]',
     ...formatSelfIdentity(group?.self),
@@ -244,9 +323,9 @@ export function frameChatMessage(
       `group_json: ${frameJson(groupSummary)}`,
       `group_rules: ${groupRulesFor(group.addressed, hasWaveAssignment)}`,
     ]),
-    ...(recentTranscript === undefined ? [] : formatBlackboard(recentTranscript)),
+    ...(includeRawTranscript ? formatBlackboard(recentTranscript) : []),
     ...formatFloorControl(floorState),
-    ...formatWaveAssignment(assignedSlice, waveLedger),
+    ...(missionDirective === undefined ? formatWaveAssignment(assignedSlice, waveLedger) : frameMissionStep(missionDirective)),
     `author_json: ${frameJson(publicMember(message.author))}`,
     `channel: ${message.channelId}`,
     `references_json: ${frameJson(message.refs)}`,

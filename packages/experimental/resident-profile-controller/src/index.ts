@@ -751,6 +751,14 @@ export class ResidentProfileController extends TypertRemoteService {
 
     this.assertHuman(member)
 
+    const existingPage = this.ctx.spaceRegistry.getPage(personaPage.pageId)
+    if (existingPage === undefined) {
+      if (action === 'write' && !this.canManage(member)) {
+        throw forbidden('persona page access denied')
+      }
+      return resident
+    }
+
     try {
       this.ctx.spaceRegistry.assertPageAction(personaPage.pageId, member.principalId, action)
     } catch (error: unknown) {

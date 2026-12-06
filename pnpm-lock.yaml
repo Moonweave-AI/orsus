@@ -8687,6 +8687,9 @@ importers:
       '@moonweaveai/dsh-subprocess-remote-helper':
         specifier: workspace:*
         version: link:../../ssh/subprocess-remote-helper
+      '@moonweaveai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
       '@types/ws':
         specifier: ^8.18.1
         version: 8.18.1
@@ -15820,6 +15823,9 @@ importers:
       '@moonweaveai/dsh-experimental-workspace-domain':
         specifier: workspace:*
         version: link:../workspace-domain
+      '@moonweaveai/dsh-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
       '@moonweaveai/dsh-schedule':
         specifier: workspace:*
         version: link:../../schedule/schedule
@@ -15835,6 +15841,9 @@ importers:
       '@moonweaveai/dsh-storage-domain':
         specifier: workspace:*
         version: link:../../storage/storage-domain
+      '@moonweaveai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
       '@moonweaveai/dsh-user-questions':
         specifier: workspace:*
         version: link:../../interaction/user-questions
@@ -21725,6 +21734,9 @@ importers:
       ipaddr.js:
         specifier: ^2.5.0
         version: 2.5.0
+      pdfjs-dist:
+        specifier: 6.3.289
+        version: 6.3.289
       undici:
         specifier: 8.11.2
         version: 8.11.2

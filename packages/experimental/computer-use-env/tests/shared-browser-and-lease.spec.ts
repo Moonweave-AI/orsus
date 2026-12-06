@@ -107,6 +107,7 @@ describe('shared supervised Chromium reuse and desktop input lease', () => {
     }))
     ctx.provide('tools', fakeOf<Context['tools']>({
       register: (definition: ToolDefinition) => { tool = definition; return () => { tool = undefined } },
+      attestEffect: () => () => {},
     }))
     ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({
       getSectionOrder: () => 1,
@@ -348,6 +349,7 @@ describe('shared supervised Chromium reuse and desktop input lease', () => {
     }))
     bareCtx.provide('tools', fakeOf<Context['tools']>({
       register: (definition: ToolDefinition) => { bareTool = definition; return () => { bareTool = undefined } },
+      attestEffect: () => () => {},
     }))
     bareCtx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({ getSectionOrder: () => 1, section: () => () => {} }))
     await bareCtx.plugin(ComputerUseRegistry)
