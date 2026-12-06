@@ -602,6 +602,114 @@ describe('autonomy', () => {
       }) as object,
     }))
   })
+
+  it('filters and clamps default permissions against the live Host plugin catalog while keeping explicit invalid perms loud', async () => {
+    const { ctx, act, domain, human, owner, lifecycle } = await fixture()
+    const toolDefs: Record<string, { readonly plugin: string; readonly effect: 'read' | 'write' | 'varies'; readonly intrinsic?: boolean }> = {
+      fs_read: { plugin: '@moonweaveai/dsh-tool-fs', effect: 'read' },
+      fs_write: { plugin: '@moonweaveai/dsh-tool-fs', effect: 'write' },
+      fs_search: { plugin: '@moonweaveai/dsh-tool-fs-search', effect: 'read' },
+      bash_exec: { plugin: '@moonweaveai/dsh-tool-bash', effect: 'write' },
+      web_search: { plugin: '@moonweaveai/dsh-tool-web', effect: 'read' },
+      todo_write: { plugin: '@moonweaveai/dsh-tool-todo', effect: 'varies' },
+      skill_read: { plugin: '@moonweaveai/dsh-tool-skill', effect: 'read' },
+      memory_read_only: { plugin: '@moonweaveai/dsh-experimental-tool-memory', effect: 'read' },
+      workspace_act: { plugin: '@moonweaveai/dsh-experimental-workspace-domain', effect: 'varies' },
+      intrinsic_ping: { plugin: '@moonweaveai/dsh-tool-intrinsic', effect: 'read', intrinsic: true },
+    }
+    const offeredByPlugin = new Map<string, readonly string[]>([
+      ['@moonweaveai/dsh-tool-fs', ['read', 'ask', 'write']],
+      ['@moonweaveai/dsh-tool-fs-search', ['read']],
+      ['@moonweaveai/dsh-tool-bash', ['ask', 'write']],
+      ['@moonweaveai/dsh-tool-web', ['read']],
+      ['@moonweaveai/dsh-tool-todo', ['read', 'ask', 'write']],
+      ['@moonweaveai/dsh-tool-skill', ['read']],
+      ['@moonweaveai/dsh-experimental-tool-memory', ['read']],
+      ['@moonweaveai/dsh-experimental-workspace-domain', ['read', 'ask', 'write']],
+    ])
+    const disposeScope = vi.fn(() => Promise.resolve())
+    ctx.provide('agentPresets' as never, {
+      compositionInventory: () => Promise.resolve([{ id: 'resident', rows: [] }]),
+      acquireScope: (id: string) => Promise.resolve({
+        key: Symbol(id),
+        [Symbol.asyncDispose]: disposeScope,
+      }),
+    } as never)
+    ctx.provide('tools' as never, {
+      schemas: () => Object.keys(toolDefs).map(name => ({ name })),
+      get: (name: string) => toolDefs[name],
+      attestedEffect: (def: { plugin: string; effect: string; intrinsic?: boolean }) => def,
+    } as never)
+
+    const originalCreate = lifecycle.create.getMockImplementation()!
+    lifecycle.create.mockImplementation((request) => {
+      for (const [pluginId, perm] of Object.entries(request.pluginPermissions)) {
+        const offered = offeredByPlugin.get(pluginId)
+        if (offered === undefined || !offered.includes(perm)) {
+          return Promise.reject(Object.assign(
+            new Error(`'${pluginId}' cannot be granted '${perm}' on this Host`),
+            { isDSHRemoteError: true, code: 'resident-profile/invalid-agent' },
+          ))
+        }
+      }
+      return originalCreate(request)
+    })
+
+    const teamId = (await act('createTeam', { name: 'Lab' }, human(owner)) as { value: string }).value
+    const roleId = (await act('createRole', { name: 'Builder', team: teamId }, human(owner)) as { value: string }).value
+
+    const defaultCreated = await act('createAgent', {
+      name: 'CatalogBot',
+      avatar: 'watering-can:violet',
+      about: 'Handles catalog-filtered defaults',
+      prompt: 'Be concise.',
+      roleId,
+    }, human(owner))
+    expect(defaultCreated.ok).toBe(true)
+    expect(disposeScope).toHaveBeenCalled()
+    expect(lifecycle.create).toHaveBeenLastCalledWith(expect.objectContaining({
+      name: 'CatalogBot',
+      systemPrompt: 'Be concise.',
+      pluginPermissions: {
+        '@moonweaveai/dsh-tool-fs': 'write',
+        '@moonweaveai/dsh-tool-fs-search': 'read',
+        '@moonweaveai/dsh-tool-bash': 'ask',
+        '@moonweaveai/dsh-tool-web': 'read',
+        '@moonweaveai/dsh-tool-todo': 'write',
+        '@moonweaveai/dsh-tool-skill': 'read',
+        '@moonweaveai/dsh-experimental-tool-memory': 'read',
+        '@moonweaveai/dsh-experimental-workspace-domain': 'write',
+      },
+    }))
+    if (defaultCreated.ok) {
+      expect(domain.get('person', EntityId(defaultCreated.value as string), human(owner))).toMatchObject({
+        name: 'CatalogBot',
+        avatar: 'watering-can:violet',
+        about: 'Handles catalog-filtered defaults',
+        roleId,
+      })
+    }
+
+    // Verify all explicit autonomy choices succeed with filtered default permissions.
+    for (const autonomy of ['ask', 'auto', 'full'] as const) {
+      const created = await act('createAgent', { name: `Mode-${autonomy}`, autonomy }, human(owner))
+      expect(created.ok).toBe(true)
+    }
+
+    // Explicit invalid plugin permissions must still fail loud via requireGrantable.
+    const explicitInvalid = await act('createAgent', {
+      name: 'InvalidExplicit',
+      perms: { '@moonweaveai/dsh-tool-subagent': 'write' },
+    }, human(owner))
+    expect(explicitInvalid).toMatchObject({
+      ok: false,
+      status: 'invalid',
+      reason: {
+        key: 'error.resident-profile/invalid-agent',
+        params: { detail: "'@moonweaveai/dsh-tool-subagent' cannot be granted 'write' on this Host" },
+      },
+    })
+  })
 })
 
 describe('purge', () => {

@@ -9,7 +9,12 @@
 
 .frame[data-rightbar-collapsed]:not([data-drawer]),
 .frame[data-rightbar-fullscreen]:not([data-drawer]) {
-  --dsh-frame-trailing-clearance: 112px;
+  --dsh-frame-trailing-clearance: 80px;
+}
+
+.frame[data-rightbar-collapsed]:not([data-drawer]):has(:where([data-sidebar-right-chrome] [data-sidebar-right-chrome-leading]:empty, [data-sidebar-right-chrome] [data-sidebar-right-chrome-leading] > [data-slot='sidebar.right.chrome.leading']:empty)),
+.frame[data-rightbar-fullscreen]:not([data-drawer]):has(:where([data-sidebar-right-chrome] [data-sidebar-right-chrome-leading]:empty, [data-sidebar-right-chrome] [data-sidebar-right-chrome-leading] > [data-slot='sidebar.right.chrome.leading']:empty)) {
+  --dsh-frame-trailing-clearance: 44px;
 }
 
 .frame[data-drawer] {
@@ -219,6 +224,11 @@
 
 .trailBar + .mainPanel {
   --dsh-hero-trail-inset: var(--dsh-trail-row-size);
+}
+
+.centerMain:not(:has([data-shell-hide-trail])) > .trailBar + .mainPanel {
+  --dsh-frame-trailing-clearance: 0px;
+  --dsh-frame-leading-clearance: 0px;
 }
 
 .trailBack,
@@ -450,25 +460,31 @@
   margin-top: 6px;
 }
 
-/* Published while the macOS sidebar is collapsed: reserves only the native
-   traffic-light band (x 16..68 + 12px air = 80px) because the left-sidebar
-   toggle now lives in the unified right-aligned top-right layout bar. */
+/* Published while the macOS sidebar is collapsed: reserves the traffic lights
+   plus the two 28px shell.leading controls (80 + 28 + 8 + 28 + 12 = 156px). */
 :global([data-platform='darwin']) .frame[data-sidebar-collapsed]:not([data-drawer]) {
-  --dsh-frame-leading-clearance: 80px;
+  --dsh-frame-leading-clearance: 156px;
 }
 
 :global([data-platform='darwin'][data-fullscreen]) .frame[data-sidebar-collapsed]:not([data-drawer]) {
-  --dsh-frame-leading-clearance: 0px;
+  --dsh-frame-leading-clearance: 84px;
+}
+
+/* Reopen and New Session controls in the macOS window-chrome band at exact
+   (left: 80px, top: 10px) — center y=24px aligned with traffic lights and
+   matching SidebarRoot .topStrip so toggling never shifts the button. */
+.leadingSeat {
+  position: absolute;
+  top: 10px;
+  left: 80px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  -webkit-app-region: no-drag;
 }
 
 :global([data-platform='darwin'][data-fullscreen]) .leadingSeat {
   left: 12px;
-}
-
-/* Left-sidebar toggle moved to the unified right-aligned top-right chrome bar,
-   leaving the macOS traffic-light area clean in both expanded and collapsed states. */
-.leadingSeat {
-  display: none;
 }
 
 /* Drag handles are frame children (columns clip overflow): an 8px hit strip

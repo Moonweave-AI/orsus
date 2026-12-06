@@ -217,16 +217,18 @@ export function DocsSidebar(props: DocsSidebarProps): ReactNode {
           <div role="tree" className={css.sideTree}>
             {tree.map(node => renderNode(node, 0))}
           </div>
-          <button
-            type="button"
-            className={`${css.sideRow} ${css.sideTrash}`}
-            style={{ paddingLeft: 8 }}
-            onClick={() => { commands.openDialog('trash'); onSelectPanel() }}
-          >
-            <span className={css.sideIcon}><Trash2 size={14} strokeWidth={1.5} /></span>
-            <span className={`${css.sideLabel} ${css.trunc}`}>{t('sidebar.trash')}</span>
-            {trashedCount > 0 ? <span className={css.caption}>{trashedCount}</span> : null}
-          </button>
+          <div className={css.sideTrashWrap}>
+            <button
+              type="button"
+              className={`${css.sideRow} ${css.sideTrash}`}
+              style={{ paddingLeft: 8 }}
+              onClick={() => { commands.openDialog('trash'); onSelectPanel() }}
+            >
+              <span className={css.sideIcon}><Trash2 size={14} strokeWidth={1.5} /></span>
+              <span className={`${css.sideLabel} ${css.trunc}`}>{t('sidebar.trash')}</span>
+              {trashedCount > 0 ? <span className={css.caption}>{trashedCount}</span> : null}
+            </button>
+          </div>
         </div>
       )}
     </section>

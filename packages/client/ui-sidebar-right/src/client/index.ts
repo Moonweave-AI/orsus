@@ -312,10 +312,6 @@ export function apply(ctx: ClientContext): void {
         adoptedActions.get(sessionId)?.setExpanded(sessionId, true)
       }
     }
-    const leftCollapsedState = {
-      getSnapshot: () => ctx.layout.panelInfo.getSnapshot().sidebarCollapsed === true,
-      subscribe: (listener: () => void) => ctx.layout.panelInfo.subscribe(listener),
-    }
     const disposeChrome = ctx.slots.inject('shell.overlay', () => ctx.slots.register({
       name: 'shell.overlay',
       id: 'sidebar.right.chrome',
@@ -324,10 +320,8 @@ export function apply(ctx: ClientContext): void {
         'sidebar.right.chrome.leading': { kind: 'list', scope: 'root' },
       },
       inject: (): SidebarRightChromeInjected => ({
-        toggleLeftSidebar: () => { ctx.layout.toggleSidebar() },
         toggleSidebar: toggleFromChrome,
         hooks: {
-          leftCollapsed: leftCollapsedState,
           expanded: expandedState,
           shortcuts: ctx.shortcuts.catalog,
         },

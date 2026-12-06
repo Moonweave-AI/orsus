@@ -36,7 +36,7 @@ import {
   type SwarmConfirmHumanGateDetail,
   type SwarmNavigateSourceDetail,
 } from './SwarmWorkbench.tsx'
-import { TeamPanel, type TeamPanelInjected } from './TeamPanel.tsx'
+import { TeamPanel, type TeamDrawerMode, type TeamPanelInjected } from './TeamPanel.tsx'
 import { en, NS, zh, type TeamKey } from './locales.ts'
 import { SwarmSidebarIcon } from './views/SwarmIcons.tsx'
 
@@ -144,6 +144,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
   const swarmModes = createSwarmModeRegistry()
   const observatoryScope = createSnapshotStore<SwarmObservatoryScope>(DEFAULT_OBSERVATORY_SCOPE)
   const open = createSnapshotStore(false)
+  const drawerMode = createSnapshotStore<TeamDrawerMode>('summary')
 
   const leadSessionId = (sessionId: SessionId): SessionId => {
     const address = sessions.binding(sessionId)?.session.getSnapshot().subagent?.address
@@ -319,6 +320,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
         }).catch(() => undefined)
       }
       syncedSwarmSessions.add(sessionId)
+      drawerMode.set('workbench')
       open.set(true)
     } else if (syncedSwarmSessions.delete(sessionId) && typeof wsStore?.act === 'function') {
       await wsStore.act('setSessionSwarmMode', { sessionId, enabled: false }).catch(() => undefined)
@@ -423,7 +425,10 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     setSwarmEnabled: (sessionId, enabled) => { swarmModes.setEnabled(sessionId, enabled) },
     setSwarmCrew: (sessionId, agentIds, teamId) => { swarmModes.setCrew(sessionId, agentIds, teamId) },
     toggleSwarmAgent: (sessionId, agentId) => { swarmModes.toggleAgent(sessionId, agentId) },
-    openSplitPane: () => { open.set(true) },
+    openSplitPane: () => {
+      drawerMode.set('workbench')
+      open.set(true)
+    },
     openOrgPage,
   }
 
@@ -438,8 +443,9 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
   }
 
   const actions: TeamPanelInjected = {
-    hooks: { open, org: orgStore },
+    hooks: { open, drawerMode, org: orgStore },
     setOpen: (value) => { open.set(value) },
+    setDrawerMode: (mode) => { drawerMode.set(mode) },
     openSwarmPage,
     decideApproval,
     openTeammate(sessionId: SessionId, childSessionId: SessionId): void {
@@ -543,7 +549,10 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
         title: t('trigger'),
         section: 'commands',
         keywords: ['team', 'agents', 'teammates', 'swarm'],
-        onSelect: () => { open.set(true) },
+        onSelect: () => {
+          drawerMode.set('workbench')
+          open.set(true)
+        },
       },
       {
         id: 'command:swarm-observatory',

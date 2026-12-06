@@ -63,14 +63,23 @@ describe('NewAgentDialog', () => {
   })
 
   it('stays open with an inline danger error banner when the Host refuses', async () => {
-    const commands = controller({ createAgent: vi.fn(async () => ({ ok: false, key: 'reason.error.agent-profile/invalid-agent', message: 'Unknown provider route' })) })
+    const commands = controller({
+      createAgent: vi.fn()
+        .mockResolvedValueOnce({ ok: false, key: 'reason.error.resident-profile/invalid-agent', message: 'Plugin not grantable on this Host' })
+        .mockResolvedValueOnce({ ok: false, key: 'reason.error.resident-profile/agent-limit' }),
+    })
     const onClose = vi.fn()
     const onDone = vi.fn()
     render(<NewAgentDialog t={t} roles={[]} modelOptions={catalog} defaultModel="p/sonnet" commands={commands} onClose={onClose} onDone={onDone} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Echo' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
-    await waitFor(() => { expect(onDone).toHaveBeenCalled() })
-    expect(screen.getByRole('alert').textContent).toBe('Unknown provider route')
+    await waitFor(() => { expect(onDone).toHaveBeenCalledTimes(1) })
+    expect(screen.getByRole('alert').textContent).toBe('Plugin not grantable on this Host')
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => { expect(onDone).toHaveBeenCalledTimes(2) })
+    expect(screen.getByRole('alert').textContent).toBe(t('reason.error.resident-profile/agent-limit'))
     expect(onClose).not.toHaveBeenCalled()
   })
 

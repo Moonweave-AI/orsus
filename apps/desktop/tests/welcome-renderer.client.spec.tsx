@@ -65,6 +65,31 @@ describe('desktop welcome theme', () => {
     expect(css).toContain('body[data-ds-dark-theme] { color-scheme: dark; }')
     expect(css).not.toContain('window-material')
   })
+
+  it('centers reveal toggles inside reveal-wrap and divides provider buttons evenly', () => {
+    const css = readFileSync(join(import.meta.dirname, '../renderer/welcome.css'), 'utf8')
+    expect(css).toContain('.reveal-wrap { position: relative; display: flex; align-items: center; }')
+    expect(css).toContain('.reveal { position: absolute; top: 50%; right: 6px; transform: translateY(-50%);')
+    expect(css).toContain('.providers { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }')
+
+    const view = mount()
+    fireEvent.click(view.button('#api-key'))
+    const keyInput = view.document.querySelector<HTMLInputElement>('#key-input')!
+    expect(keyInput.parentElement?.className).toBe('reveal-wrap')
+    const keyToggle = keyInput.parentElement!.querySelector<HTMLButtonElement>('button.reveal')!
+    expect(keyInput.type).toBe('password')
+    fireEvent.click(keyToggle)
+    expect(keyInput.type).toBe('text')
+
+    fireEvent.click(view.button('#back-to-login'))
+    fireEvent.click(view.button('#sign-in'))
+    const passwordInput = view.document.querySelector<HTMLInputElement>('#account-password')!
+    expect(passwordInput.parentElement?.className).toBe('reveal-wrap')
+    const passwordToggle = passwordInput.parentElement!.querySelector<HTMLButtonElement>('button.reveal')!
+    expect(passwordInput.type).toBe('password')
+    fireEvent.click(passwordToggle)
+    expect(passwordInput.type).toBe('text')
+  })
 })
 
 describe('desktop welcome presentation', () => {

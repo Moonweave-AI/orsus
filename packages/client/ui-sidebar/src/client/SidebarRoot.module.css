@@ -42,15 +42,20 @@
   padding: 0;
 }
 
-/* The left-sidebar toggle lives in the unified top-right layout chrome bar
-   ([◧] [▤] [◫]) so it stays right-aligned and position-invariant across all
-   platforms; keep the top-left macOS/Windows chrome areas clean. */
-.root:not([data-drawer]) .toggle {
-  display: none;
+:global([data-windows-titlebar]) .root:not([data-drawer]) .toggle {
+  position: fixed;
+  top: calc((var(--dsh-windows-titlebar-height) - 28px) / 2);
+  left: 12px;
+  z-index: 30;
+  -webkit-app-region: no-drag;
 }
 
 :global(html[data-windows-titlebar]) {
-  --dsh-windows-menu-start: 12px;
+  --dsh-windows-menu-start: 48px;
+}
+
+:global(html[data-windows-titlebar]:has([data-sidebar-collapsed='true'])) {
+  --dsh-windows-menu-start: 84px;
 }
 
 :global([data-windows-titlebar]) .root.collapsed .logoRow {
@@ -87,9 +92,23 @@
   display: none;
 }
 
-:global([data-windows-titlebar]) .collapsed .quickRow > :not(.newSession),
-:global([data-windows-titlebar]) .collapsed .newSession {
+:global([data-windows-titlebar]) .collapsed .quickRow > :not(.newSession) {
   display: none;
+}
+
+:global([data-windows-titlebar]) .collapsed .newSession {
+  position: fixed;
+  top: calc((var(--dsh-windows-titlebar-height) - 28px) / 2);
+  left: 48px;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
+  color: var(--dsw-alias-label-secondary);
+  z-index: 30;
+  -webkit-app-region: no-drag;
 }
 
 :global([data-windows-titlebar]) .railIn .iconButton,
@@ -361,6 +380,30 @@
   height: 32px;
   border-radius: var(--dsw-radius-md);
   background: transparent;
+}
+
+.newSessionLabel {
+  display: none;
+}
+
+.root:not(.collapsed) .quickRow:has(> [data-slot='sidebar.command']:empty) .newSession,
+.root:not(.collapsed) .quickRow:not(:has(> [data-slot='sidebar.command'])) .newSession {
+  width: 100%;
+  justify-content: flex-start;
+  gap: var(--dsw-space-2);
+  padding: 0 var(--dsw-space-2);
+  color: var(--dsw-text-2);
+  font: inherit;
+  font-size: var(--dsw-font-size-13);
+  font-weight: var(--dsw-font-weight-medium);
+}
+
+.root:not(.collapsed) .quickRow:has(> [data-slot='sidebar.command']:empty) .newSessionLabel,
+.root:not(.collapsed) .quickRow:not(:has(> [data-slot='sidebar.command'])) .newSessionLabel {
+  display: inline;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .collapsed .newSession {

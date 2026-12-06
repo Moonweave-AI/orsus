@@ -13,6 +13,11 @@ export interface Crumb {
    * The bar never invokes it on the last crumb.
    */
   readonly select?: () => void | Promise<void>
+  /**
+   * Omit the shell's leading Space root crumb when this crumb starts the path,
+   * because the path is either Space-global or already starts with the Space itself.
+   */
+  readonly omitSpaceRoot?: boolean
 }
 
 /** Registration of the breadcrumb path for each main panel. */

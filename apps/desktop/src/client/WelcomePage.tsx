@@ -471,10 +471,12 @@ export function Welcome({ api }: { api: WelcomeApi }) {
             </div>
             <div className="key-field">
               <label htmlFor="key-input">{m.welcomeKeyPlaceholder}</label>
-              <input ref={input} id="key-input" className="revealable" type={keyVisible ? 'text' : 'password'} autoComplete="new-password" autoCapitalize="off" spellCheck={false} required
-                aria-describedby="key-description key-error" aria-invalid={error !== ''} placeholder={m.welcomeKeyPlaceholder}
-                value={draft} disabled={busy} onChange={(event) => { setDraft(event.target.value); setTested(false); setError('') }} />
-              <button type="button" className="reveal" aria-controls="key-input" onClick={() => { setKeyVisible(value => !value) }}>{keyVisible ? m.welcomeHide : m.welcomeShow}</button>
+              <div className="reveal-wrap">
+                <input ref={input} id="key-input" className="revealable" type={keyVisible ? 'text' : 'password'} autoComplete="new-password" autoCapitalize="off" spellCheck={false} required
+                  aria-describedby="key-description key-error" aria-invalid={error !== ''} placeholder={m.welcomeKeyPlaceholder}
+                  value={draft} disabled={busy} onChange={(event) => { setDraft(event.target.value); setTested(false); setError('') }} />
+                <button type="button" className="reveal" aria-controls="key-input" onClick={() => { setKeyVisible(value => !value) }}>{keyVisible ? m.welcomeHide : m.welcomeShow}</button>
+              </div>
               <p id="key-error" className="key-error" role="alert" hidden={error === ''}>{error}</p>
             </div>
             <div id="provider-models" className="key-field models" aria-live="polite" hidden={!tested}>
@@ -567,10 +569,12 @@ export function Welcome({ api }: { api: WelcomeApi }) {
             </div>
             <div className="key-field">
               <label htmlFor="account-password">{m.welcomePassword}</label>
-              <input id="account-password" className="revealable" type={passwordVisible ? 'text' : 'password'} autoComplete={intent === 'register' ? 'new-password' : 'current-password'} value={password}
-                aria-describedby={intent === 'register' ? 'account-password-rule' : undefined}
-                onChange={(event) => { setPassword(event.target.value); setAccountError('') }} />
-              <button type="button" className="reveal" aria-controls="account-password" onClick={() => { setPasswordVisible(value => !value) }}>{passwordVisible ? m.welcomeHide : m.welcomeShow}</button>
+              <div className="reveal-wrap">
+                <input id="account-password" className="revealable" type={passwordVisible ? 'text' : 'password'} autoComplete={intent === 'register' ? 'new-password' : 'current-password'} value={password}
+                  aria-describedby={intent === 'register' ? 'account-password-rule' : undefined}
+                  onChange={(event) => { setPassword(event.target.value); setAccountError('') }} />
+                <button type="button" className="reveal" aria-controls="account-password" onClick={() => { setPasswordVisible(value => !value) }}>{passwordVisible ? m.welcomeHide : m.welcomeShow}</button>
+              </div>
               {intent === 'register' && <p id="account-password-rule" className="account-password-rule" data-valid={validPasswordLength}>
                 {m.welcomePasswordLength}
               </p>}

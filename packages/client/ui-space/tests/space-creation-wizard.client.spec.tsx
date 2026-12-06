@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { SpaceCreationWizard } from '../src/client/SpaceCreationWizard.tsx'
-import { en } from '../src/client/locales.ts'
+import { en, zh } from '../src/client/locales.ts'
 
 afterEach(cleanup)
 const t = makeTranslate(en)
@@ -52,4 +52,11 @@ it('retries the identity save without creating another Space', async () => {
   expect(onFinish).toHaveBeenCalledWith('home')
   expect(createSpace).toHaveBeenCalledTimes(1)
   expect(saveIdentity).toHaveBeenCalledTimes(2)
+})
+
+it('interpolates the member count in the Chinese preview card', () => {
+  const tZh = makeTranslate(zh)
+  render(<SpaceCreationWizard t={tZh} createSpace={vi.fn(async () => null)} saveIdentity={vi.fn(async () => true)} onFinish={vi.fn()} />)
+  expect(screen.getByText('1 位成员')).toBeTruthy()
+  expect(screen.queryByText(/\{count\}/)).toBeNull()
 })

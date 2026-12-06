@@ -210,7 +210,7 @@ export function SidebarRoot({
       onPointerLeave={() => { armLinger() }}
     >
       {/* macOS hiddenInset titlebar: the strip shares the row with the
-          traffic lights and keeps the toggle at the sidebar's top-right. */}
+          traffic lights and aligns the toggle beside them at top-left. */}
       {darwinDesktop && <div className={css.topStrip} data-window-drag>{toggle}</div>}
       <div className={css.logoRow} data-window-drag>
         {!darwinDesktop && toggle}
@@ -265,6 +265,7 @@ export function SidebarRoot({
             onClick={createSession}
           >
             <IconNewChatOutlineRegular size={16} />
+            {wide && <span className={css.newSessionLabel}>{t('session.new.label')}</span>}
           </button>
         </Tooltip>
       </div>

@@ -1,7 +1,8 @@
 /* oxlint-disable @stylistic/max-len -- one-line fixtures */
 import type { WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { describe, expect, it, vi } from 'vitest'
-import { OrgController, outcomeOf, reasonKey } from '../src/client/controller.ts'
+import { OrgController, outcomeErrorText, outcomeOf, reasonKey } from '../src/client/controller.ts'
+import { en, zh } from '../src/client/locales.ts'
 
 type Status = 'idle' | 'loading' | 'ready' | 'error'
 const view = (status: Status, items: readonly { id: string; rev: number }[] = []) => ({ status, refreshing: false, items, byId: new Map(items.map(item => [item.id, item])) })
@@ -33,8 +34,19 @@ describe('outcomeOf', () => {
     expect(outcomeOf({ ok: false, status: 'refused', reason: { key: 'role.not-found' } } as never)).toEqual({ ok: false, key: 'reason.role.not-found' })
     expect(outcomeOf({ ok: false, status: 'invalid', reason: { key: 'agent.model-required' } } as never)).toEqual({ ok: false, key: 'reason.agent.model-required' })
     expect(outcomeOf({ ok: false, status: 'invalid', reason: { key: 'error.agent-profile/invalid-agent', params: { message: 'Model not found' } } } as never)).toEqual({ ok: false, key: 'reason.error.agent-profile/invalid-agent', message: 'Model not found' })
+    expect(outcomeOf({ ok: false, status: 'invalid', reason: { key: 'error.resident-profile/invalid-agent', params: { detail: 'Plugin not grantable' } } } as never)).toEqual({ ok: false, key: 'reason.error.resident-profile/invalid-agent', message: 'Plugin not grantable' })
+    expect(outcomeOf({ ok: false, status: 'invalid', reason: { key: 'error.resident-profile/agent-limit', params: { detail: 'Too many agents' } } } as never)).toEqual({ ok: false, key: 'reason.error.resident-profile/agent-limit', message: 'Too many agents' })
+    expect(outcomeOf({ ok: false, status: 'invalid', reason: { key: 'error.resident-profile/agent-unavailable', params: { detail: 'Plugins unavailable' } } } as never)).toEqual({ ok: false, key: 'reason.error.resident-profile/agent-unavailable', message: 'Plugins unavailable' })
     expect(outcomeOf({ ok: false, status: 'refused', reason: { key: 'something.else', params: { message: 'Detailed refusal' } } } as never)).toEqual({ ok: false, key: 'reason.generic', message: 'Detailed refusal' })
+    expect(outcomeOf({ ok: false, status: 'invalid', reason: { key: 'error.resident-profile/forbidden', params: { detail: 'Forbidden by Host' } } } as never)).toEqual({ ok: false, key: 'reason.generic', message: 'Forbidden by Host' })
     expect(reasonKey({ key: 'something.else' })).toBe('reason.generic')
+    const tEn = (key: keyof typeof en) => en[key]
+    const tZh = (key: keyof typeof zh) => zh[key]
+    expect(outcomeErrorText({ ok: false, key: 'reason.error.resident-profile/invalid-agent', message: 'Plugin not grantable' }, tEn)).toBe('Plugin not grantable')
+    expect(outcomeErrorText({ ok: false, key: 'reason.error.resident-profile/invalid-agent' }, tZh)).toBe(zh['reason.error.resident-profile/invalid-agent'])
+    expect(outcomeErrorText({ ok: false, key: 'reason.error.resident-profile/agent-limit', message: 'Too many agents' }, tEn)).toBe(en['reason.error.resident-profile/agent-limit'])
+    expect(outcomeErrorText({ ok: false, key: 'reason.error.resident-profile/agent-unavailable' }, tZh)).toBe(zh['reason.error.resident-profile/agent-unavailable'])
+    expect(outcomeErrorText({ ok: false, key: 'reason.generic', message: 'Forbidden by Host' }, tZh)).toBe('Forbidden by Host')
   })
 })
 

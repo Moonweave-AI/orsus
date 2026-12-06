@@ -17,13 +17,29 @@ import css from './SpaceSidebar.module.css'
 type SwitcherProps = Pick<SpaceInjected, 'useSpace' | 'actions' | 't' | 'navigate'> & { readonly wide: boolean }
 
 /**
- * Name the Space that owns the shown page as the first breadcrumb.
- * @param props - the Space snapshot hook.
- * @returns the Space title, or nothing while no active Space is selected.
+ * Name the Space that owns the shown page as the first interactive breadcrumb.
+ * Clicking it returns to the current Space's home view; hidden on Space-global surfaces (`all`, `create`).
+ * @param props - the Space snapshot hook, navigation command, and optional panel info.
+ * @returns the clickable Space crumb button, or nothing while no active Space is selected or on a global surface.
  */
-export function SpaceRootCrumb({ useSpace }: Pick<SpaceInjected, 'useSpace'>): ReactNode {
+export function SpaceRootCrumb({ useSpace, navigate, usePanelInfo }:
+Pick<SpaceInjected, 'useSpace' | 'navigate'>
+& Partial<Pick<PropsRuntime<'shell.topbar.root'>, 'usePanelInfo'>>): ReactNode {
+  const spaceActive = usePanelInfo === undefined ? false : usePanelInfo(info => info.activePanelId === 'spaces')
   const title = useSpace(value => value.spaces.find(space => space.id === value.spaceId && !space.archived)?.title)
-  return title === undefined ? null : <span className={css.rootCrumb} title={title}>{title}</span>
+  const globalSurface = useSpace(value => value.surface === 'all' || value.surface === 'create')
+  if (title === undefined || (spaceActive && globalSurface)) return null
+  return (
+    <button
+      type="button"
+      className={css.rootCrumb}
+      title={title}
+      aria-label={title}
+      onClick={() => { navigate('home') }}
+    >
+      {title}
+    </button>
+  )
 }
 
 /**
@@ -210,8 +226,8 @@ Pick<PropsRuntime<'sidebar.navigation'>, 'wide'>
       </div>
       {open && <ul className={css.rows} onKeyDown={treeKeys}>
         {roots.map(page => renderNode(page, 0, new Set()))}
-        {trashed > 0 && <li><div className={css.item}>
-          <button type="button" className={css.entry} aria-current={spaceActive && screen.surface === 'trash' ? 'page' : undefined}
+        {trashed > 0 && <li className={css.trashItem}><div className={css.item}>
+          <button type="button" className={`${css.entry} ${css.trashEntry}`} aria-current={spaceActive && screen.surface === 'trash' ? 'page' : undefined}
             onClick={() => { navigate('trash') }}>
             <IconTrashOutlineRegular size={13} /><span>{t('space.pageTrash')}</span><span className={css.count}>{trashed}</span>
           </button>

@@ -1,15 +1,15 @@
 /** Session actions shared by the browser row and native Conversation header. */
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   Button, IconChevronLeftOutlineRegular, IconEllipsisOutlineRegular, Menu, Tooltip,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { NavigationDestination } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {
-  GlobalStandardProps, HostObservable, InjectFace, PropsLocale, PropsRuntime,
+  GlobalStandardProps, HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime,
 } from '@moonweaveai/dsh-client-ui-slots'
 import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/client'
 import type {
-  ArchiveSessionInjected, ForkSessionInjected, PinSessionInjected, RenameSessionInjected, SessionIdInjected,
+  ArchiveSessionInjected, ForkSessionInjected, MenuOpenState, PinSessionInjected, RenameSessionInjected, SessionIdInjected,
   SessionRowOwnerProps,
 } from '../contract/slots.ts'
 import { ArchiveSessionMenuItem } from './ArchiveSession.tsx'
@@ -25,33 +25,40 @@ export type ConversationSessionMenuInjected = PinSessionInjected & ArchiveSessio
     hooks: { shortcuts: HostObservable<readonly ShortcutCatalogEntry[]> }
     request: (row: SessionRowOwnerProps) => void
   }
-type HeaderMenuProps = PropsRuntime<'conversation.session.header.utilities'> & PropsLocale<'workspace'>
+type HeaderMenuProps = PropsRuntime<'conversation.session.header.utilities'>
+  & PropsRenderSlots<'conversation.session.header.menu.item'>
+  & PropsLocale<'workspace'>
   & InjectFace<ConversationSessionMenuInjected>
 
-/** Present the same authorized actions available on the Session browser row.
- * @param props - current Session, locale, and shared menu entries.
+/** Present the same authorized actions available on the Session browser row, plus header menu contributions.
+ * @param props - current Session, locale, child slot renderer, and shared menu entries.
  * @returns Session action menu.
  */
 export function ConversationSessionMenu(props: HeaderMenuProps) {
-  const { sessionId, useSessions } = props
+  const { sessionId, useSessions, renderSlot } = props
   const title = useSessions(sessions => sessions.byId[sessionId]?.displayTitle) ?? ''
-  return <SessionActionsMenu {...props} displayTitle={title} />
+  return <SessionActionsMenu
+    {...props}
+    displayTitle={title}
+    renderExtraItems={state => renderSlot('conversation.session.header.menu.item', { sessionId, displayTitle: title }, { hookContext: state })}
+  />
 }
 
 type ActionsMenuProps = GlobalStandardProps & PropsLocale<'workspace'>
   & InjectFace<ConversationSessionMenuInjected> & SessionRowOwnerProps
+  & { readonly renderExtraItems?: (state: MenuOpenState) => ReactNode }
 
 /** Render the native Session actions at a row or header anchor.
- * @param props - Session identity, locale, and authorized operations.
+ * @param props - Session identity, locale, authorized operations, and optional extra menu items.
  * @returns Session actions menu.
  */
 export function SessionActionsMenu(props: ActionsMenuProps) {
-  const { displayTitle, t } = props
+  const { displayTitle, t, renderExtraItems } = props
   const state = useState(false)
   const [open, setOpen] = state
   const label = t('actions.session.aria', { name: displayTitle || t('session.untitled') })
   const row = { ...props, useMenuOpenState: () => state }
-  return <Menu open={open} portal onClose={() => { setOpen(false) }} anchor={(
+  return <Menu open={open} align="end" portal onClose={() => { setOpen(false) }} anchor={(
     <Button variant="ghost" size="sm" aria-label={label} aria-haspopup="menu"
       icon={<IconEllipsisOutlineRegular />} onClick={() => { setOpen(value => !value) }} />
   )}>
@@ -60,6 +67,7 @@ export function SessionActionsMenu(props: ActionsMenuProps) {
     <ForkSessionMenuItem {...row} />
     <ArchiveSessionMenuItem {...row} />
     <SessionIdMenuItem {...row} />
+    {renderExtraItems?.(state)}
     <DeleteSessionMenuItem {...row} />
   </Menu>
 }

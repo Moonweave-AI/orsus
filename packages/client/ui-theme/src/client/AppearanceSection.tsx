@@ -116,13 +116,15 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
   }
   const slot = (scheme: 'light' | 'dark'): JSX.Element => (
     <div className={css.slot}>
-      <span>{t(`member.slot.${scheme}`)}</span>
-      <lab.SelectMenu
-        ariaLabel={t(`member.slot.${scheme}`)}
-        value={scheme === 'dark' ? a.darkThemeId : a.lightThemeId}
-        options={entries.filter(entry => entry.scheme === scheme).map(entry => ({ id: entry.id, label: entry.name }))}
-        onChange={(next) => { change(scheme === 'dark' ? { darkThemeId: next } : { lightThemeId: next }) }}
-      />
+      <span className={css.slotLabel}>{t(`member.slot.${scheme}`)}</span>
+      <div className={css.slotControl}>
+        <lab.SelectMenu
+          ariaLabel={t(`member.slot.${scheme}`)}
+          value={scheme === 'dark' ? a.darkThemeId : a.lightThemeId}
+          options={entries.filter(entry => entry.scheme === scheme).map(entry => ({ id: entry.id, label: entry.name }))}
+          onChange={(next) => { change(scheme === 'dark' ? { darkThemeId: next } : { lightThemeId: next }) }}
+        />
+      </div>
     </div>
   )
   const choice = <V extends string>(

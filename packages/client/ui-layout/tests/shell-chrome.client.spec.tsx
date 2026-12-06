@@ -51,7 +51,7 @@ it('disables ancestors while pending and reports a failure until the path change
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
-it('shows the Space root before the breadcrumb path', () => {
+it('shows the Space root before the breadcrumb path and omits it for Space-global or self-rooted paths', () => {
   const path = createSnapshotStore<readonly Crumb[]>([{ id: 'task', label: 'Review' }])
   const { container } = render(
     <HierarchyBar useBreadcrumbs={bindSnapshotSelector(path)} trailText={key => key} spaceRoot={<span>Field notes</span>} />,
@@ -59,6 +59,12 @@ it('shows the Space root before the breadcrumb path', () => {
   const root = container.querySelector('[data-shell-space-root]')
   expect(root?.textContent).toBe('Field notes')
   expect(root?.nextElementSibling?.textContent).toBe('Review')
+  act(() => { path.set([{ id: 'space:all', label: 'All Spaces' }]) })
+  expect(container.querySelector('[data-shell-space-root]')).toBeNull()
+  expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('All Spaces')
+  act(() => { path.set([{ id: 'space:s1', label: 'Field notes', omitSpaceRoot: true }, { id: 'space:settings', label: 'Settings' }]) })
+  expect(container.querySelector('[data-shell-space-root]')).toBeNull()
+  expect(Array.from(container.querySelectorAll('li')).map(li => li.textContent)).toEqual(['Field notes', 'Settings'])
 })
 
 function EditSheet({ locked }: { readonly locked: boolean }) {

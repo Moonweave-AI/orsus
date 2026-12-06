@@ -257,6 +257,11 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
           width="16"
           xmlns="http://www.w3.org/2000/svg"
         />
+        <span
+          class="newSessionLabel"
+        >
+          New session
+        </span>
       </button>
     </div>
     <div
@@ -586,6 +591,11 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, quick 
           width="16"
           xmlns="http://www.w3.org/2000/svg"
         />
+        <span
+          class="newSessionLabel"
+        >
+          New session
+        </span>
       </button>
     </div>
     <div
@@ -775,6 +785,11 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
           width="16"
           xmlns="http://www.w3.org/2000/svg"
         />
+        <span
+          class="newSessionLabel"
+        >
+          新建会话
+        </span>
       </button>
     </div>
     <div

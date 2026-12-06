@@ -68,12 +68,14 @@
   min-width: 0;
   height: 26px;
   font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
   padding: 0 4px 0 8px;
   margin-bottom: 4px;
   box-sizing: border-box;
   border-radius: var(--dsw-radius-md);
   overflow: hidden;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-3);
 }
 
 .root:not(.rail) .sectionHeader {

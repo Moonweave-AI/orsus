@@ -153,11 +153,13 @@
   flex: none;
 }
 
-.metaAgent:not(:has(button, span span, svg, canvas)) {
+.metaAgent:empty,
+.metaAgent:has(> [data-slot]:empty) {
   display: none;
 }
 
-.metaSep:has(+ .metaAgent:not(:has(button, span span, svg, canvas))) {
+.metaSep:has(+ .metaAgent:empty),
+.metaSep:has(+ .metaAgent > [data-slot]:empty) {
   display: none;
 }
 

@@ -77,6 +77,7 @@ export type Outcome =
 const REASONS = new Set<string>([
   'role.not-found', 'person.not-found', 'person.retired', 'people.human-only', 'team.name-taken',
   'agent.model-required', 'agent.name-taken', 'error.agent-profile/invalid-agent',
+  'error.resident-profile/invalid-agent', 'error.resident-profile/agent-limit', 'error.resident-profile/agent-unavailable',
 ])
 
 /**
@@ -91,7 +92,7 @@ export function outcomeOf(result: StoreResult): Outcome {
     bindings => ({ ok: false as const, key: 'reason.in-use' as const, bindings: bindings.map(binding => binding.label ?? binding.id) }),
   )
   if (!result.ok && !mapped.ok && result.status !== 'pending' && result.status !== 'unavailable' && result.status !== 'in-use') {
-    const rawMessage = result.reason.params?.['message']
+    const rawMessage = result.reason.params?.['message'] ?? result.reason.params?.['detail']
     if (typeof rawMessage === 'string' && rawMessage.trim() !== '') {
       return { ...mapped, message: rawMessage }
     }
@@ -113,7 +114,15 @@ export const reasonKey: (reason: I18nText) => PeopleKey = lab.knownReasonKey<Peo
  * @returns human-readable failure text.
  */
 export function outcomeErrorText(outcome: Extract<Outcome, { readonly ok: false }>, t: PeopleT): string {
-  if (outcome.message !== undefined && outcome.message !== '' && (outcome.key === 'reason.generic' || outcome.key === 'reason.error.agent-profile/invalid-agent')) {
+  if (
+    outcome.message !== undefined
+    && outcome.message !== ''
+    && (
+      outcome.key === 'reason.generic'
+      || outcome.key === 'reason.error.agent-profile/invalid-agent'
+      || outcome.key === 'reason.error.resident-profile/invalid-agent'
+    )
+  ) {
     return outcome.message
   }
   return t(outcome.key)

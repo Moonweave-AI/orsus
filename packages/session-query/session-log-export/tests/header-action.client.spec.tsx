@@ -5,8 +5,8 @@ import { useSyncExternalStore } from 'react'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import { SessionLogDownloadController } from '../src/client/controller.ts'
-import { SessionLogDownloadHeaderAction } from '../src/client/HeaderAction.tsx'
-import type { SessionLogDownloadHeaderProps } from '../src/client/HeaderAction.tsx'
+import { SessionLogDownloadHeaderAction, SessionLogDownloadMenuItems } from '../src/client/HeaderAction.tsx'
+import type { SessionLogDownloadHeaderProps, SessionLogDownloadMenuItemsProps } from '../src/client/HeaderAction.tsx'
 import { en } from '../src/client/locales.ts'
 
 const SID = 'session-export-header' as SessionId
@@ -20,24 +20,26 @@ function bindSnapshot<State>(store: ObservableSnapshot<State>) {
   }
 }
 
-function bench(feedbackAvailable = false) {
+function bench(feedbackAvailable = false, merged = false) {
   const controller = new SessionLogDownloadController(async () => new Response('zip'), vi.fn())
   const request = vi.fn((sessionId: SessionId) => controller.download(sessionId))
   const dismiss = vi.fn((sessionId: SessionId) => { controller.dismiss(sessionId) })
   const openFeedback = vi.fn()
   const feedback = createSnapshotStore(feedbackAvailable)
+  const mergedInMenu = createSnapshotStore(merged)
   const useSessionLogDownload = bindSnapshot(controller.store)
   const props = {
     sessionId: SID,
     useSessionLogDownload,
     useFeedbackAvailable: bindSnapshot(feedback),
+    useMergedInMenu: bindSnapshot(mergedInMenu),
     openFeedback,
     request,
     dismiss,
     t: (key: keyof typeof en): string => en[key],
-  } as unknown as SessionLogDownloadHeaderProps
+  } as SessionLogDownloadHeaderProps
   const view = render(<SessionLogDownloadHeaderAction {...props} />)
-  return { controller, request, openFeedback, feedback, view }
+  return { controller, request, openFeedback, feedback, mergedInMenu, view }
 }
 
 afterEach(cleanup)
@@ -109,11 +111,12 @@ describe('Session export Header action', () => {
       sessionId: SID,
       useSessionLogDownload,
       useFeedbackAvailable: bindSnapshot(b.feedback),
+      useMergedInMenu: bindSnapshot(b.mergedInMenu),
       openFeedback: b.openFeedback,
       request: (sessionId: SessionId) => controller.download(sessionId),
       dismiss: (sessionId: SessionId) => { controller.dismiss(sessionId) },
       t: (key: keyof typeof en): string => en[key],
-    } as unknown as SessionLogDownloadHeaderProps)} />)
+    } as SessionLogDownloadHeaderProps)} />)
 
     const download = controller.download(SID)
     const button = b.view.getByRole('button', { name: 'More actions' })
@@ -126,5 +129,37 @@ describe('Session export Header action', () => {
     await download
     await waitFor(() => { expect(button.getAttribute('aria-busy')).toBe('false') })
     expect((item as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('omits the standalone trigger while merged into the consolidated menu, keeping the dialog active', async () => {
+    const b = bench(true, true)
+    expect(b.view.queryByRole('button', { name: 'More actions' })).toBeNull()
+    await b.controller.download(SID)
+    expect(await b.view.findByRole('dialog', { name: 'Session download started' })).toBeTruthy()
+  })
+
+  it('renders consolidated menu items that dismiss the host menu and invoke export or feedback', () => {
+    const controller = new SessionLogDownloadController(async () => new Response('zip'), vi.fn())
+    const request = vi.fn((sessionId: SessionId) => controller.download(sessionId))
+    const openFeedback = vi.fn()
+    const setMenuOpen = vi.fn()
+    const feedback = createSnapshotStore(true)
+    const props = {
+      sessionId: SID,
+      displayTitle: 'Session',
+      useMenuOpenState: () => [true, setMenuOpen] as const,
+      useSessionLogDownload: bindSnapshot(controller.store),
+      useFeedbackAvailable: bindSnapshot(feedback),
+      request,
+      openFeedback,
+      t: (key: keyof typeof en): string => en[key],
+    } as SessionLogDownloadMenuItemsProps
+    const view = render(<SessionLogDownloadMenuItems {...props} />)
+    fireEvent.click(view.getByRole('menuitem', { name: 'Download session log' }))
+    expect(setMenuOpen).toHaveBeenCalledWith(false)
+    expect(request).toHaveBeenCalledWith(SID)
+    fireEvent.click(view.getByRole('menuitem', { name: 'Feedback' }))
+    expect(setMenuOpen).toHaveBeenCalledTimes(2)
+    expect(openFeedback).toHaveBeenCalledWith(SID)
   })
 })

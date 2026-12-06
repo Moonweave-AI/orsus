@@ -85,6 +85,7 @@ export type {
   ComposerFileAttachment, ComposerImageAttachment, DraftFileUpload, DraftFileUploads,
   ComposerBarInjected, ComposerBarOwnerProps, ComposerBarProps, ComposerChainProps,
   ConversationHeaderActionOwnerProps, ConversationHeaderCornerOwnerProps, ConversationHeaderLineageOwnerProps,
+  ConversationHeaderMenuItemOwnerProps, ConversationHeaderMenuOpenState,
   ConversationChatOrigin, ConversationContentInputProps, ConversationContentProps,
   ConversationInjected, ConversationSessionHeaderAgentOwnerProps, ConversationSessionHeaderInjected,
   ConversationSessionHeaderSlotProps,
@@ -93,6 +94,7 @@ export type {
   ConversationStore, ConvViewOwnerProps, ConvViewProps, EmptyWorkspaceOwnerProps,
   HeroAgentPresetOwnerProps, HeroBrandMarkOwnerProps, HeroHeadingOwnerProps, InputControlOwnerProps, InputZone,
   MessageImageLabels, MessageImageLoader, MessageImageSource, MessageImagesContentInput, MessageImagesOwnerProps, UseConversation,
+  UseConversationHeaderMenuOpenState,
   UserTextInput, UserTextInjected, UserTextNodeOwnerProps, UserTextNodeProps,
   UseConversationViews,
 } from './contract/slots.ts'

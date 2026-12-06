@@ -1329,16 +1329,6 @@ export function WorkspaceBrowser({
     })
   }
 
-  const onlyBlankSessions = list.ids.length > 0 && list.ids.every(id => list.byId[id]?.blank === true)
-  if (
-    wide && onlyBlankSessions && !searchExpanded && normalizedQuery === ''
-    && !wsPickerOpen && renameTarget === null && deleteTarget === null
-    && !hierarchy.pending && hierarchy.error === null
-    && archivedFilter === 'default' && !busyOnly
-  ) {
-    return null
-  }
-
   return (
     <div className={clsx(css.root, !wide && css.rail)}>
       <div className={css.sectionHeader}>

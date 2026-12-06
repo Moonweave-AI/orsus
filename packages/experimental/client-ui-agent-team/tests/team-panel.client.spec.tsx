@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { Profiler } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -12,7 +14,7 @@ import type { SessionStatusSnapshot } from '@moonweaveai/dsh-client-ui-session/c
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
-import { TeamPanel, type TeamPanelProps } from '../src/client/TeamPanel.tsx'
+import { TeamPanel, type TeamDrawerMode, type TeamPanelProps } from '../src/client/TeamPanel.tsx'
 import { zh } from '../src/client/locales.ts'
 
 afterEach(() => {
@@ -391,6 +393,110 @@ describe('TeamPanel', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
     setProjection(b.sessions, SESSION, { ...team, tasks: [{ ...task, subject: 'Pushed while pinned' }] })
     expect(screen.getByText('Pushed while pinned')).toBeTruthy()
+  })
+
+  it('switches cleanly between summary and observatory tabs from header trigger, toggles closed on trigger click, and closes via header close button', () => {
+    const b = bench()
+    render(<TeamPanel {...b.props} />)
+    const trigger = screen.getByRole('button', { name: zh['header.trigger'] })
+
+    // Opening via header trigger starts in the live observatory workbench tab.
+    fireEvent.click(trigger)
+    const dialog = screen.getByRole('dialog')
+    const summaryTab = screen.getByRole('tab', { name: zh['header.modeCompact'] })
+    const workbenchTab = screen.getByRole('tab', { name: zh['header.modeWorkbench'] })
+    expect(workbenchTab.getAttribute('aria-selected')).toBe('true')
+    expect(summaryTab.getAttribute('aria-selected')).toBe('false')
+    expect(dialog.querySelector('[data-swarm-workbench]')).not.toBeNull()
+
+    // Clicking 成员与任务 switches to summary; clicking 实时观测 switches back.
+    fireEvent.click(summaryTab)
+    expect(summaryTab.getAttribute('aria-selected')).toBe('true')
+    expect(workbenchTab.getAttribute('aria-selected')).toBe('false')
+    expect(dialog.querySelector('[data-swarm-workbench]')).toBeNull()
+    expect(screen.getByText('Implement runtime')).toBeTruthy()
+
+    fireEvent.click(workbenchTab)
+    expect(workbenchTab.getAttribute('aria-selected')).toBe('true')
+    expect(summaryTab.getAttribute('aria-selected')).toBe('false')
+    expect(dialog.querySelector('[data-swarm-workbench]')).not.toBeNull()
+
+    // Clicking the header trigger while open (pointerdown + click) closes without bouncing open.
+    fireEvent.pointerDown(trigger)
+    fireEvent.click(trigger)
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Reopen and verify the explicit header close button closes the panel.
+    fireEvent.click(trigger)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: zh['header.close'] }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('allows switching tabs in both directions after external open following a session switch and via shared drawerMode store', () => {
+    const b = bench()
+    const rendered = render(<TeamPanel {...b.props} />)
+    // Open via header trigger first to leave mode in workbench, then switch sessions.
+    fireEvent.click(screen.getByRole('button', { name: zh['header.trigger'] }))
+    expect(screen.getByRole('tab', { name: zh['header.modeWorkbench'] }).getAttribute('aria-selected')).toBe('true')
+
+    const nextSession = 'next-lead' as SessionId
+    const next = bench({
+      sessionId: nextSession,
+      projections: { [nextSession]: { state: 'ready', error: null, values: { agentTeam: team } } },
+    })
+    rendered.rerender(<TeamPanel {...next.props} />)
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Open externally (as composer openSplitPane or command palette triggers open.set(true)).
+    openPanel()
+    const dialog = screen.getByRole('dialog')
+    const summaryTab = screen.getByRole('tab', { name: zh['header.modeCompact'] })
+    const workbenchTab = screen.getByRole('tab', { name: zh['header.modeWorkbench'] })
+    expect(summaryTab.getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByText('Implement runtime')).toBeTruthy()
+
+    fireEvent.click(workbenchTab)
+    expect(workbenchTab.getAttribute('aria-selected')).toBe('true')
+    expect(dialog.querySelector('[data-swarm-workbench]')).not.toBeNull()
+
+    fireEvent.click(summaryTab)
+    expect(summaryTab.getAttribute('aria-selected')).toBe('true')
+    expect(dialog.querySelector('[data-swarm-workbench]')).toBeNull()
+    expect(screen.getByText('Implement runtime')).toBeTruthy()
+
+    // Verify shared drawerMode store (wired by mount.ts for composer openSplitPane) opens into workbench and switches cleanly.
+    rendered.unmount()
+    const modeStore = createSnapshotStore<TeamDrawerMode>('summary')
+    const shared = bench()
+    const sharedProps: TeamPanelProps = {
+      ...shared.props,
+      useDrawerMode: bindSnapshotSelector(modeStore),
+      setDrawerMode: (mode: TeamDrawerMode) => { act(() => { modeStore.set(mode) }) },
+    }
+    render(<TeamPanel {...sharedProps} />)
+    act(() => {
+      modeStore.set('workbench')
+      lastOpen.set(true)
+    })
+    expect(screen.getByRole('tab', { name: zh['header.modeWorkbench'] }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('dialog').querySelector('[data-swarm-workbench]')).not.toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: zh['header.modeCompact'] }))
+    expect(modeStore.getSnapshot()).toBe('summary')
+    expect(screen.getByRole('tab', { name: zh['header.modeCompact'] }).getAttribute('aria-selected')).toBe('true')
+    fireEvent.click(screen.getByRole('tab', { name: zh['header.modeWorkbench'] }))
+    expect(modeStore.getSnapshot()).toBe('workbench')
+    expect(screen.getByRole('tab', { name: zh['header.modeWorkbench'] }).getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('clears Windows and macOS titlebar drag regions and disables app-region dragging on drawer controls', () => {
+    const cssText = readFileSync(resolve(import.meta.dirname, '../src/client/TeamPanel.module.css'), 'utf8')
+    expect(cssText).toMatch(/html\[data-windows-titlebar\]:not\(\[data-fullscreen\]\)\)\s*\.panel/)
+    expect(cssText).toContain('--dsh-windows-titlebar-height')
+    expect(cssText).toMatch(/html\[data-platform='darwin'\]:not\(\[data-fullscreen\]\)\)\s*\.panel/)
+    expect(cssText).toMatch(/\.drawerHeader\s*\{[^}]*-webkit-app-region:\s*no-drag;/s)
+    expect(cssText).toMatch(/\.drawerSegBtn\s*\{[^}]*-webkit-app-region:\s*no-drag;/s)
+    expect(cssText).toMatch(/\.drawerCloseBtn\s*\{[^}]*-webkit-app-region:\s*no-drag;/s)
   })
 })
 

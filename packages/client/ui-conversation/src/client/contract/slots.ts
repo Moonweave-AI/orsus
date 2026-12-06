@@ -10,7 +10,7 @@ import type {
 } from '@moonweaveai/dsh-client-store'
 import type {
   FactoryComponentPropsOf, FactoryLocalComponentPropsOf,
-  InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore,
+  InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore, SlotHookFactory,
 } from '@moonweaveai/dsh-client-ui-slots'
 import type { SessionPendingInteraction } from '@moonweaveai/dsh-client-ui-session/client'
 import type {} from '@moonweaveai/dsh-client-ui-layout/client'
@@ -172,6 +172,20 @@ export type UseConversation = SnapshotSelectorHook<ConversationSnapshot>
 /** Selector hook over the registered Conversation View roster. */
 export type UseConversationViews = SnapshotSelectorHook<readonly ViewTab[]>
 
+/** Owner share of one item inside the Conversation header's Session action menu. */
+export interface ConversationHeaderMenuItemOwnerProps {
+  /** Session displayed in the Conversation header. */
+  readonly sessionId: SessionId
+  /** Persisted Session display title, or empty when untitled. */
+  readonly displayTitle: string
+}
+
+/** Open-state pair for the Conversation header's Session action menu. */
+export type ConversationHeaderMenuOpenState = readonly [open: boolean, setOpen: (open: boolean) => void]
+
+/** Hook returning the header Session menu's open-state pair so entries can dismiss the menu after acting. */
+export type UseConversationHeaderMenuOpenState = () => ConversationHeaderMenuOpenState
+
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface SlotFactoryMap {
     /** Parse one original text and render its business nodes through the owned keyed Slot. */
@@ -242,6 +256,16 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
       kind: 'list'
       scope: 'session'
       owner: ConversationHeaderActionOwnerProps
+    }
+    /** Additional items contributed to the Conversation header's Session "..." menu in ascending order. */
+    'conversation.session.header.menu.item': {
+      kind: 'list'
+      scope: 'session'
+      owner: ConversationHeaderMenuItemOwnerProps
+      hookContext: ConversationHeaderMenuOpenState
+      inject: { hooks: {
+        menuOpenState: SlotHookFactory<'conversation.session.header.menu.item', UseConversationHeaderMenuOpenState>
+      } }
     }
     /** Global navigation before the Session title, available without a Session. */
     'conversation.header.leading': {

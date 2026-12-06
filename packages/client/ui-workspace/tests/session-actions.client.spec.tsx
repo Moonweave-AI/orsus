@@ -872,15 +872,24 @@ describe('Conversation header controls', () => {
   it.each([
     { sessionId: sid('one'), name: 'Session title' },
     { sessionId: sid('missing'), name: '未命名' },
-  ])('opens and closes the Session actions of $name', ({ sessionId, name }) => {
+  ])('opens and closes the Session actions of $name and renders header menu contributions', ({ sessionId, name }) => {
+    const renderSlot = vi.fn((_slot: string, _owner: unknown, options?: { hookContext?: MenuOpenState }) => {
+      const [, setOpen] = options?.hookContext ?? [false, () => {}]
+      return <button type="button" role="menuitem" onClick={() => { setOpen(false) }}>Extra action</button>
+    })
     const props = {
       ...standard, t, sessionId, useShortcuts: hook([]),
       usePinned: hook(idSet()), useArchived: hook(idSet()),
+      renderSlot,
     } as Parameters<typeof ConversationSessionMenu>[0] & ConversationSessionMenuInjected
     render(<ConversationSessionMenu {...props} />)
     const anchor = screen.getByRole('button', { name: `会话“${name}”的操作` })
     fireEvent.click(anchor)
     expect(screen.getByRole('menuitem', { name: '置顶会话' })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: 'Extra action' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Extra action' }))
+    expect(screen.queryByRole('menuitem', { name: '置顶会话' })).toBeNull()
+    fireEvent.click(anchor)
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('menuitem', { name: '置顶会话' })).toBeNull()
   })

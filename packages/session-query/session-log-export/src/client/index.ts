@@ -10,7 +10,10 @@ import type {} from '@moonweaveai/dsh-client-ui-session/client'
 import type {} from '@moonweaveai/dsh-client-ui-message-feedback/client'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { SessionLogDownloadController } from './controller.ts'
-import { SessionLogDownloadHeaderAction, type SessionLogDownloadHeaderInjected } from './HeaderAction.tsx'
+import {
+  SessionLogDownloadHeaderAction, SessionLogDownloadMenuItems,
+  type SessionLogDownloadHeaderInjected, type SessionLogDownloadMenuItemInjected,
+} from './HeaderAction.tsx'
 import { en, NS, zh, type SessionLogDownloadKey } from './locales.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -48,18 +51,40 @@ export function apply(ctx: ClientContext): void {
   ctx.on('command/executed', (sessionId, commandName, result) => {
     if (commandName === 'export' && result.kind === 'success') void controller.download(sessionId)
   })
+  const mergedInMenu = createSnapshotStore(false)
+  const request = (sessionId: SessionId) => controller.download(sessionId)
+  // The feedback plugin can unload between the menu render and this click.
+  const openFeedback = (sessionId: SessionId) => { ctx.get('feedbackUi')?.openSession(sessionId) }
   ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
     name: 'conversation.session.header.utilities',
     id: 'session-log-download',
     locale: NS,
     inject: (): SessionLogDownloadHeaderInjected => ({
-      hooks: { sessionLogDownload: controller.store, feedbackAvailable },
-      request: (sessionId: SessionId) => controller.download(sessionId),
+      hooks: { sessionLogDownload: controller.store, feedbackAvailable, mergedInMenu },
+      request,
       dismiss: (sessionId: SessionId) => { controller.dismiss(sessionId) },
-      // The feedback plugin can unload between the menu render and this click.
-      openFeedback: (sessionId: SessionId) => { ctx.get('feedbackUi')?.openSession(sessionId) },
+      openFeedback,
     }),
   }, SessionLogDownloadHeaderAction))
+  ctx.slots.inject('conversation.session.header.menu.item', () => {
+    mergedInMenu.set(true)
+    const dispose = ctx.slots.register({
+      name: 'conversation.session.header.menu.item',
+      id: 'session-log-download',
+      order: 480,
+      locale: NS,
+      inject: (): SessionLogDownloadMenuItemInjected => ({
+        hooks: { sessionLogDownload: controller.store, feedbackAvailable },
+        request,
+        openFeedback,
+      }),
+    }, SessionLogDownloadMenuItems)
+    return () => {
+      dispose()
+      mergedInMenu.set(false)
+    }
+  })
 }
 
 export type { SessionLogDownloadDialogInjected, SessionLogDownloadDialogProps } from './Dialog.tsx'
+export type { SessionLogDownloadMenuItemInjected, SessionLogDownloadMenuItemsProps } from './HeaderAction.tsx'

@@ -9,7 +9,10 @@ import { stateOf, t } from './support.client.ts'
 
 interface Slot { name: string; key?: string; id?: string; order?: number; inject?: () => Injected; label?: () => string }
 interface Injected {
-  hooks: { snapshot: { getSnapshot(): unknown; subscribe(listener: () => void): () => void } }
+  hooks: {
+    snapshot: { getSnapshot(): unknown; subscribe(listener: () => void): () => void }
+    resetEpoch: { getSnapshot(): number; subscribe(listener: () => void): () => void }
+  }
   load(kind: string): void
   act(name: string, input: unknown, options?: { readonly force?: boolean }): Promise<unknown>
   activity(filter: unknown): Promise<unknown>
@@ -37,14 +40,14 @@ describe('work client entry', () => {
     const ctx = new Context()
     const registered: { slot: Slot; component: unknown }[] = []
     const register = vi.fn((_ns: string, _dictionary: unknown) => () => {})
-    const crumbsRegistered = new Map<string, { getSnapshot(): readonly { label: string }[] }>()
+    const crumbsRegistered = new Map<string, { getSnapshot(): readonly { id: string; label: string; select?: () => void }[] }>()
     ctx.provide('slots', {
       inject: (_name: string, callback: () => unknown) => callback(),
       register: (slot: never, component: unknown) => { registered.push({ slot, component }); return () => {} },
     })
     ctx.provide('locale', { register, bind: () => t, getLocale: () => ({ active: 'en' }), subscribe: () => () => {} })
     ctx.provide('breadcrumbs', {
-      register: (panel: string, source: { getSnapshot(): readonly { label: string }[] }) => {
+      register: (panel: string, source: { getSnapshot(): readonly { id: string; label: string; select?: () => void }[] }) => {
         crumbsRegistered.set(panel, source)
         return () => { crumbsRegistered.delete(panel) }
       },
@@ -93,7 +96,29 @@ describe('work client entry', () => {
     expect(crumbsRegistered.get(PROJECTS_PANEL)?.getSnapshot().map(c => c.label)).toEqual(['Projects & tasks'])
     expect(crumbsRegistered.get(CALENDAR_PANEL)?.getSnapshot().map(c => c.label)).toEqual(['Calendar'])
     injected?.onProjectCrumb('Launch')
-    expect(crumbsRegistered.get(PROJECTS_PANEL)?.getSnapshot().map(c => c.label)).toEqual(['Projects & tasks', 'Launch'])
+    const projectCrumbs = crumbsRegistered.get(PROJECTS_PANEL)?.getSnapshot() ?? []
+    expect(projectCrumbs.map(c => c.label)).toEqual(['Projects & tasks', 'Launch'])
+    expect(projectCrumbs.map(c => c.id)).toEqual([`${PROJECTS_PANEL}:root`, `${PROJECTS_PANEL}:project`])
+    const epochBefore = injected?.hooks.resetEpoch.getSnapshot() ?? 0
+    projectCrumbs[0]?.select?.()
+    expect(crumbsRegistered.get(PROJECTS_PANEL)?.getSnapshot().map(c => c.label)).toEqual(['Projects & tasks'])
+    expect(injected?.hooks.resetEpoch.getSnapshot()).toBe(epochBefore + 1)
+    expect(selectPanel).toHaveBeenCalledWith(PROJECTS_PANEL)
+    const ProjectsComp = main[0]?.component as (props: Record<string, unknown>) => React.ReactElement
+    const { unmount: unmountProjects } = render(<ProjectsComp
+      useSnapshot={(select: (s: unknown) => unknown) => select(state)}
+      useResetEpoch={(select: (n: number) => unknown) => select(injected!.hooks.resetEpoch.getSnapshot())}
+      load={(kind: string) => { injected!.load(kind) }}
+      act={(name: string, input: unknown) => injected!.act(name, input)}
+      activity={(filter: unknown) => injected!.activity(filter)}
+      undo={(id: string) => injected!.undo(id)}
+      refetch={() => { injected!.refetch() }}
+      t={t}
+      locale="en"
+      now={() => injected!.now()}
+    />)
+    unmountProjects()
+    injected?.onProjectCrumb('Launch')
     injected?.onProjectCrumb(null)
     expect(crumbsRegistered.get(PROJECTS_PANEL)?.getSnapshot().map(c => c.label)).toEqual(['Projects & tasks'])
     // Trigger before any listener subscribes -> queued as pendingCreate

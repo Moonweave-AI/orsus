@@ -7,10 +7,10 @@ import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 import type { KindName } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore, type SnapshotSelectorHook } from '@moonweaveai/dsh-client-store'
 import { IconCalendarOutlineRegular, IconFolderKanbanOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { Crumb, MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
-import { CalendarContainer, ProjectsContainer } from './containers.tsx'
+import { CalendarContainer, ProjectsContainer, type ContainerProps } from './containers.tsx'
 import { en, NS, zh, type WorkKey } from './locales.ts'
 
 export type {
@@ -46,6 +46,12 @@ export const CALENDAR_PANEL = 'work-calendar' as MainPanelId
 /** Required browser services: slots, localized copy, breadcrumbs, and the workspace store. */
 export const inject = ['slots', 'locale', 'breadcrumbs', 'workspaceStore']
 
+/** Projects panel wrapper that remounts {@link ProjectsContainer} when returning to the Projects root breadcrumb. */
+function ProjectsPanel({ useResetEpoch, ...props }: ContainerProps & { readonly useResetEpoch: SnapshotSelectorHook<number> }) {
+  const epoch = useResetEpoch(value => value)
+  return createElement(ProjectsContainer, { ...props, key: epoch })
+}
+
 /**
  * Register the dictionary, both main panels, breadcrumbs, and their sidebar entries.
  * @param ctx - Client Context carrying the injected services.
@@ -72,12 +78,22 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.provide('uiWorkNewTask', () => { triggerCreate('task'); return true }), 'client-ui-work: new task trigger')
   ctx.effect(() => ctx.provide('uiWorkNewProject', () => { triggerCreate('project'); return true }), 'client-ui-work: new project trigger')
   let activeProject: string | null = null
+  const resetEpoch = createSnapshotStore(0)
   const projectsCrumbs = createSnapshotStore<readonly Crumb[]>([{ id: PROJECTS_PANEL, label: t('panel.projects') }])
   const calendarCrumbs = createSnapshotStore<readonly Crumb[]>([{ id: CALENDAR_PANEL, label: t('panel.calendar') }])
+  const resetProject = (): void => {
+    activeProject = null
+    syncCrumbs()
+    resetEpoch.set(resetEpoch.getSnapshot() + 1)
+    ctx.get('layout')?.selectPanel(PROJECTS_PANEL)
+  }
   const syncCrumbs = (): void => {
     projectsCrumbs.set(activeProject === null
       ? [{ id: PROJECTS_PANEL, label: t('panel.projects') }]
-      : [{ id: PROJECTS_PANEL, label: t('panel.projects') }, { id: PROJECTS_PANEL, label: activeProject }])
+      : [
+        { id: `${PROJECTS_PANEL}:root`, label: t('panel.projects'), select: resetProject },
+        { id: `${PROJECTS_PANEL}:project`, label: activeProject },
+      ])
     calendarCrumbs.set([{ id: CALENDAR_PANEL, label: t('panel.calendar') }])
   }
   const onProjectCrumb = (projectName: string | null): void => {
@@ -94,7 +110,10 @@ export function apply(ctx: ClientContext): void {
   const injected = () => {
     const store = ctx.workspaceStore
     return {
-      hooks: { snapshot: { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => store.subscribe(listener) } },
+      hooks: {
+        snapshot: { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => store.subscribe(listener) },
+        resetEpoch,
+      },
       load: (kind: KindName) => {
         void store.load(kind)
         if (kind === 'run') void store.load('session' as KindName)
@@ -206,7 +225,7 @@ export function apply(ctx: ClientContext): void {
     }
   }
   const panels = [
-    { id: PROJECTS_PANEL, order: 24, label: 'panel.projects', page: ProjectsContainer, icon: IconFolderKanbanOutlineRegular },
+    { id: PROJECTS_PANEL, order: 24, label: 'panel.projects', page: ProjectsPanel, icon: IconFolderKanbanOutlineRegular },
     { id: CALENDAR_PANEL, order: 26, label: 'panel.calendar', page: CalendarContainer, icon: IconCalendarOutlineRegular },
   ] as const
   for (const panel of panels) {

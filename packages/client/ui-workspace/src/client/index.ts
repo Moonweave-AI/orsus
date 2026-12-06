@@ -39,7 +39,7 @@ import type {} from '@moonweaveai/dsh-client-ui-layout/client'
 // Type-only: pulls the Session root standard-hook merge.
 import type {} from '@moonweaveai/dsh-client-ui-session/client'
 import {
-  type ArchiveSessionInjected, type ForkSessionInjected, menuOpenStateFactory, type PinSessionInjected,
+  type ArchiveSessionInjected, type ForkSessionInjected, headerMenuOpenStateFactory, menuOpenStateFactory, type PinSessionInjected,
   type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest,
   type RenameSessionInjected, type RowToast, type RowToastInjected, type RowToastState, type SessionRenameDialogInjected,
   type SessionIdInjected, type WorkspaceBrowserInjected, type WorkspacePickerInjected,
@@ -418,6 +418,13 @@ export function apply(ctx: Context): void {
   }, SessionHeaderTitle))
   ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
     name: 'conversation.session.header.utilities', id: 'workspace.session-menu', order: 500, locale: NS,
+    children: {
+      'conversation.session.header.menu.item': {
+        kind: 'list',
+        scope: 'session',
+        inject: { hooks: { menuOpenState: headerMenuOpenStateFactory } },
+      },
+    },
     inject: sessionMenuInjected,
   }, ConversationSessionMenu))
   ctx.slots.inject('conversation.header.leading', () => ctx.slots.register({

@@ -24,6 +24,7 @@
   font: inherit;
   font-size: var(--dsw-font-size-12, 12px);
   font-weight: var(--dsw-font-weight-medium);
+  letter-spacing: 0.02em;
   text-align: left;
   cursor: pointer;
 }
@@ -86,6 +87,7 @@
   color: var(--dsw-text-2);
   font: inherit;
   font-size: var(--dsw-font-size-13);
+  font-weight: var(--dsw-font-weight-regular, 400);
   text-align: left;
   cursor: pointer;
 }

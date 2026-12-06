@@ -1413,8 +1413,9 @@ describe('WorkspaceBrowser', () => {
         workspace('alpha', ['alpha-blank']), workspace('beta', ['beta-blank']),
       ])),
     })
-    expect(screen.queryByText('新会话')).toBeNull()
+    expect(screen.getByText('新会话')).toBeTruthy()
     expect(screen.queryByText('alpha-blank')).toBeNull()
+    expect(screen.queryByText('beta-blank')).toBeNull()
 
     const existing = summary('alpha-real', 5)
     const sessions = sessionState(

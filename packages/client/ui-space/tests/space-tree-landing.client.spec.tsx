@@ -302,12 +302,22 @@ it('keeps the database sheet open when dismissal arrives during creation', async
   await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
 })
 
-it('names the active Space in the top bar and renders nothing before one is selected', async () => {
+it('names the active Space as a clickable top-bar crumb and hides on missing Space or global surfaces', async () => {
   const { store } = await workspace()
+  const navigate = vi.fn()
   const useSpace = <T,>(select: (value: ReturnType<typeof store.getSnapshot>) => T): T => select(store.getSnapshot())
-  const { container } = render(<SpaceRootCrumb useSpace={useSpace} />)
-  expect(container.textContent).toBe('Field notes')
+  render(<SpaceRootCrumb useSpace={useSpace} navigate={navigate} />)
+  const button = screen.getByRole('button', { name: 'Field notes' })
+  fireEvent.click(button)
+  expect(navigate).toHaveBeenCalledWith('home')
   cleanup()
-  const none = render(<SpaceRootCrumb useSpace={select => select({ ...store.getSnapshot(), spaceId: null })} />)
+  const onGlobal = render(<SpaceRootCrumb
+    useSpace={select => select({ ...store.getSnapshot(), surface: 'all' })}
+    usePanelInfo={select => select({ activePanelId: 'spaces' as never })}
+    navigate={navigate}
+  />)
+  expect(onGlobal.container.textContent).toBe('')
+  cleanup()
+  const none = render(<SpaceRootCrumb useSpace={select => select({ ...store.getSnapshot(), spaceId: null })} navigate={navigate} />)
   expect(none.container.textContent).toBe('')
 })

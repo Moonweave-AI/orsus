@@ -4,9 +4,9 @@ import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
-import { SessionLogDownloadHeaderAction } from '../src/client/HeaderAction.tsx'
+import { SessionLogDownloadHeaderAction, SessionLogDownloadMenuItems } from '../src/client/HeaderAction.tsx'
 import { apply, inject } from '../src/client/index.ts'
-import type { SessionLogDownloadHeaderInjected } from '../src/client/HeaderAction.tsx'
+import type { SessionLogDownloadHeaderInjected, SessionLogDownloadMenuItemInjected } from '../src/client/HeaderAction.tsx'
 
 const SID = 'session-export-apply' as SessionId
 
@@ -102,6 +102,35 @@ describe('session-log-download browser plugin', () => {
     await Promise.resolve()
     expect(b.slots.entries('conversation.session.header.utilities')[0]?.component).toBe(SessionLogDownloadHeaderAction)
     redeclare()
+    await b.fiber.dispose()
+  })
+
+  it('merges into conversation.session.header.menu.item when declared and restores standalone mode on unload', async () => {
+    const b = await bench()
+    const headerEntry = b.slots.entries('conversation.session.header.utilities')[0]!
+    const headerInjected = (headerEntry.inject as never as () => SessionLogDownloadHeaderInjected)()
+    expect(headerInjected.hooks.mergedInMenu.getSnapshot()).toBe(false)
+
+    const disposeMenuSlot = b.slots.register({
+      name: 'conversation.session.header.utilities',
+      id: 'workspace.session-menu',
+      children: {
+        'conversation.session.header.menu.item': { kind: 'list', scope: 'session' },
+      },
+    } as never, () => null)
+
+    await vi.waitFor(() => {
+      expect(headerInjected.hooks.mergedInMenu.getSnapshot()).toBe(true)
+    })
+    const menuEntry = b.slots.entries('conversation.session.header.menu.item')[0]
+    expect(menuEntry?.component).toBe(SessionLogDownloadMenuItems)
+    const menuInjected = (menuEntry?.inject as never as () => SessionLogDownloadMenuItemInjected)()
+    expect(menuInjected.hooks.feedbackAvailable.getSnapshot()).toBe(false)
+
+    disposeMenuSlot()
+    await vi.waitFor(() => {
+      expect(headerInjected.hooks.mergedInMenu.getSnapshot()).toBe(false)
+    })
     await b.fiber.dispose()
   })
 })

@@ -23,6 +23,9 @@ export interface HierarchyBarProps {
  */
 export function HierarchyBar({ useBreadcrumbs, trailText, barActions, spaceRoot }: HierarchyBarProps) {
   const crumbs = useBreadcrumbs(path => path)
+  const hideSpaceRoot = crumbs[0]?.omitSpaceRoot === true
+    || crumbs[0]?.id === 'space:all'
+    || crumbs[0]?.id === 'space:create'
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState<readonly Crumb[]>()
   const open = async (select: NonNullable<Crumb['select']>): Promise<void> => {
@@ -40,7 +43,7 @@ export function HierarchyBar({ useBreadcrumbs, trailText, barActions, spaceRoot 
   return (
     <nav className={css.trailBar} aria-label={trailText('breadcrumbs.label')} aria-busy={pending}>
       <ol className={css.trailCrumbs}>
-        {spaceRoot != null && spaceRoot !== false && (
+        {spaceRoot != null && spaceRoot !== false && !hideSpaceRoot && (
           <li className={css.trailSegment} data-shell-space-root>
             {spaceRoot}
             <IconChevronRightOutlineRegular size={12} className={css.trailArrow} aria-hidden="true" />

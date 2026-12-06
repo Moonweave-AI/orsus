@@ -21,26 +21,12 @@ const standard: GlobalStandardProps = {
 }
 
 describe('SidebarRightChrome', () => {
-  it('keeps the same left and right toggle elements across open/closed states and renders leading chrome', () => {
-    const leftCollapsed = createSnapshotStore(false)
+  it('keeps the same right toggle element across open/closed states and renders leading chrome without a left toggle', () => {
     const expanded = createSnapshotStore(false)
-    const toggleLeftSidebar = vi.fn(() => { leftCollapsed.set(!leftCollapsed.getSnapshot()) })
     const toggleSidebar = vi.fn(() => { expanded.set(!expanded.getSnapshot()) })
-    const useLeftCollapsed: SidebarRightChromeProps['useLeftCollapsed'] = selector =>
-      selector(useSyncExternalStore(listener => leftCollapsed.subscribe(listener), () => leftCollapsed.getSnapshot()))
     const useExpanded: SidebarRightChromeProps['useExpanded'] = selector =>
       selector(useSyncExternalStore(listener => expanded.subscribe(listener), () => expanded.getSnapshot()))
     const shortcuts: readonly ShortcutCatalogEntry[] = [{
-      id: 'sidebar.left.toggle' as never,
-      label: 'Toggle Left',
-      aliases: [],
-      binding: null,
-      keys: ['⌘', '\\'],
-      aria: 'Meta+Backslash',
-      modified: false,
-      conflicts: [],
-      issue: null,
-    }, {
       id: 'sidebar.right.toggle' as never,
       label: 'Toggle',
       aliases: [],
@@ -55,10 +41,8 @@ describe('SidebarRightChrome', () => {
     const view = render(
       <SidebarRightChrome
         {...standard}
-        useLeftCollapsed={useLeftCollapsed}
         useExpanded={useExpanded}
         useShortcuts={selector => selector(shortcuts)}
-        toggleLeftSidebar={toggleLeftSidebar}
         toggleSidebar={toggleSidebar}
         renderSlot={name => name === 'sidebar.right.chrome.leading' ? <span data-testid="leading-trigger" /> : null}
         t={key => key}
@@ -66,22 +50,13 @@ describe('SidebarRightChrome', () => {
     )
 
     expect(view.getByTestId('leading-trigger')).toBeTruthy()
-    const leftButton = view.container.querySelector<HTMLButtonElement>('[data-sidebar-left-toggle]')
+    expect(view.container.querySelector('[data-sidebar-right-chrome-leading]')).not.toBeNull()
+    expect(view.container.querySelector('[data-sidebar-left-toggle]')).toBeNull()
     const button = view.container.querySelector<HTMLButtonElement>('[data-sidebar-right-toggle]')
-    if (leftButton === null || button === null) throw new Error('expected sidebar chrome toggles')
-    expect(leftButton.getAttribute('aria-pressed')).toBe('true')
-    expect(leftButton.getAttribute('data-active')).toBe('true')
-    expect(leftButton.getAttribute('aria-label')).toBe('chrome.leftCollapse')
-    expect(leftButton.getAttribute('aria-keyshortcuts')).toBe('Meta+Backslash')
+    if (button === null) throw new Error('expected sidebar chrome toggle')
     expect(button.getAttribute('aria-pressed')).toBe('false')
     expect(button.getAttribute('aria-label')).toBe('chrome.expandAria')
     expect(button.getAttribute('aria-keyshortcuts')).toBe('Alt+Meta+B')
-
-    act(() => { fireEvent.click(leftButton) })
-    expect(toggleLeftSidebar).toHaveBeenCalledOnce()
-    expect(view.container.querySelector('[data-sidebar-left-toggle]')).toBe(leftButton)
-    expect(leftButton.getAttribute('aria-pressed')).toBe('false')
-    expect(leftButton.getAttribute('aria-label')).toBe('chrome.leftExpand')
 
     act(() => { fireEvent.click(button) })
     expect(toggleSidebar).toHaveBeenCalledOnce()

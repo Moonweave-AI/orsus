@@ -1,7 +1,17 @@
 /** Build and launch the unpackaged Electron shell against the current workspace. */
 
 import { spawn, execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -16,9 +26,104 @@ const APP_ROOT = resolve(import.meta.dirname, '..')
 const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
 const BUILD_ROOT = join(APP_ROOT, '.desktop-build')
 const DEVELOPMENT_ROOT = join(BUILD_ROOT, 'development')
+const ORG_PROFILE_PACKAGE = '@moonweaveai/dsh-experimental-org-system-profile'
+const REQUIRED_DEV_BUNDLES = [
+  '@moonweaveai/dsh-base',
+  '@moonweaveai/dsh-web-app',
+  ORG_PROFILE_PACKAGE,
+] as const
+const PROFILE_PATCH_TEMPLATE = `# Your patch layer for this dsh profile, applied after every bundle layer:
+# a top-level YAML array of loader patch entries (id-targeted config
+# overrides, disables, and insert lists; \`!!js\` expressions allowed).
+[]
+`
+const PROFILE_PNPM_WORKSPACE = `packages:
+  - .
+
+nodeLinker: hoisted
+autoInstallPeers: false
+`
 
 interface PackageManifest {
   readonly version?: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function ensureOrgProfileSymlink(orgProfileDir: string, linkPath: string): void {
+  const expectedTarget = realpathSync(orgProfileDir)
+  let stat: ReturnType<typeof lstatSync> | undefined
+  try {
+    stat = lstatSync(linkPath)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+  if (stat !== undefined) {
+    if (stat.isSymbolicLink()) {
+      let currentTarget: string | undefined
+      try {
+        currentTarget = realpathSync(linkPath)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      }
+      if (currentTarget === expectedTarget) return
+      unlinkSync(linkPath)
+    } else if (stat.isDirectory()) {
+      rmSync(linkPath, { recursive: true })
+    } else {
+      unlinkSync(linkPath)
+    }
+  }
+  symlinkSync(orgProfileDir, linkPath, process.platform === 'win32' ? 'junction' : 'dir')
+}
+
+/**
+ * Wire the workspace's experimental org-system profile into the development desktop profile.
+ * Preserves existing user-added bundles, `cordis.patch.yml`, and `pnpm-workspace.yaml`.
+ * @param home - Development Harness home (`DSH_HOME`).
+ * @param repositoryRoot - Monorepo root holding `packages/experimental/org-system-profile`.
+ */
+export function ensureDevelopmentOrgProfile(home: string, repositoryRoot: string): void {
+  const orgProfileDir = resolve(repositoryRoot, 'packages', 'experimental', 'org-system-profile')
+  if (!existsSync(orgProfileDir)) return
+  const profileDir = join(home, 'profiles', 'desktop')
+  mkdirSync(join(profileDir, 'node_modules', '@moonweaveai'), { recursive: true })
+  ensureOrgProfileSymlink(orgProfileDir, join(profileDir, 'node_modules', '@moonweaveai', 'dsh-experimental-org-system-profile'))
+
+  const manifestPath = join(profileDir, 'package.json')
+  let manifest: Record<string, unknown>
+  if (existsSync(manifestPath)) {
+    const parsed: unknown = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    if (!isRecord(parsed)) {
+      throw new Error(`desktop development: ${manifestPath} must contain a JSON object`)
+    }
+    manifest = { ...parsed }
+  } else {
+    manifest = { name: 'dsh-profile-desktop', private: true }
+  }
+  const existingDeps = isRecord(manifest.dependencies) ? manifest.dependencies : {}
+  manifest.dependencies = { ...existingDeps, [ORG_PROFILE_PACKAGE]: `link:${orgProfileDir}` }
+  const existingDsh = isRecord(manifest.dsh) ? manifest.dsh : {}
+  const existingProfile = isRecord(existingDsh.profile) ? existingDsh.profile : {}
+  const existingBundles = Array.isArray(existingProfile.bundles)
+    ? existingProfile.bundles.filter((entry): entry is string => typeof entry === 'string')
+    : []
+  const bundles = [...existingBundles]
+  for (const required of REQUIRED_DEV_BUNDLES) {
+    if (!bundles.includes(required)) bundles.push(required)
+  }
+  manifest.dsh = {
+    ...existingDsh,
+    profile: { ...existingProfile, bundles },
+  }
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, undefined, 2)}\n`)
+
+  const workspacePath = join(profileDir, 'pnpm-workspace.yaml')
+  if (!existsSync(workspacePath)) writeFileSync(workspacePath, PROFILE_PNPM_WORKSPACE)
+  const patchPath = join(profileDir, 'cordis.patch.yml')
+  if (!existsSync(patchPath)) writeFileSync(patchPath, PROFILE_PATCH_TEMPLATE)
 }
 
 function packageVersion(path: string, subject: string): string {
@@ -126,10 +231,15 @@ async function main(): Promise<void> {
     target: resolveDesktopBuildTarget(),
   })
   await preparePrimaryRuntime()
+  if (process.env.DSH_DESKTOP_MINIMAL !== '1') {
+    ensureDevelopmentOrgProfile(locations.home, REPOSITORY_ROOT)
+  }
   await launchElectron(locations, projectDir)
 }
 
-await main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error)
-  process.exitCode = 1
-})
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === import.meta.filename) {
+  await main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : error)
+    process.exitCode = 1
+  })
+}

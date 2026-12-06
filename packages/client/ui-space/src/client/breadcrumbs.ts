@@ -18,16 +18,17 @@ export interface SpaceBreadcrumbInputs {
   readonly openPage: (pageId: string) => void
 }
 
-type Leaf = Exclude<SpaceSurface, 'home' | 'page' | 'members' | 'members-invite' | 'settings' | 'settings-folders' | 'reference'>
+type Leaf = Exclude<SpaceSurface, 'home' | 'page' | 'members' | 'members-invite' | 'settings' | 'settings-folders' | 'reference' | 'all' | 'create'>
 
 const leafKeys: Readonly<Record<Leaf, SpaceKey>> = {
-  trash: 'space.pageTrash', all: 'space.all', create: 'create.title', inbox: 'shell.inbox', tasks: 'task.overview',
+  trash: 'space.pageTrash', inbox: 'shell.inbox', tasks: 'task.overview',
   templates: 'shell.templates', external: 'external.new', agent: 'agent.new', help: 'help.entry',
 }
 
 /**
- * Derive Space, Space name, then the open page with its ancestors or the open surface.
- * Without a selected Space the path is empty.
+ * Derive the Space breadcrumb path for the active surface or page.
+ * Space-global surfaces (`all`, `create`) omit the Space root; Space-scoped surfaces start at the Space title.
+ * Without a selected Space, Space-scoped surfaces produce an empty path.
  * @param inputs - the Space screen, copy and navigation commands.
  * @returns the path source and the disposer of its subscriptions.
  */
@@ -39,13 +40,14 @@ export function spaceBreadcrumbs(inputs: SpaceBreadcrumbInputs): {
   const home = (): void => { inputs.open('home') }
   const derive = (): readonly Crumb[] => {
     const state = screen.getSnapshot()
+    const surface = state.surface ?? 'page'
+    if (surface === 'all') return [{ id: 'space:all', label: t('space.all'), omitSpaceRoot: true }]
+    if (surface === 'create') return [{ id: 'space:create', label: t('create.title'), omitSpaceRoot: true }]
     const space = state.spaces.find(item => item.id === state.spaceId)
     if (space === undefined) return []
     const root: Crumb[] = [
-      { id: 'space', label: t('space.label'), select: home },
-      { id: `space:${space.id}`, label: space.title, select: home },
+      { id: `space:${space.id}`, label: space.title, select: home, omitSpaceRoot: true },
     ]
-    const surface = state.surface ?? 'page'
     if (surface === 'home') return root
     if (surface === 'reference') {
       return [...root, { id: 'space:reference', label: state.contentReference?.title ?? t('reference.section') }]

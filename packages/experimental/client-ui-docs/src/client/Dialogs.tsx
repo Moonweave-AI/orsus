@@ -721,7 +721,9 @@ export function TrashDialog({ t, lang, now, commands, docs, people, report, onCl
         ? <EmptyState icon={IconTrashOutlineRegular} title={t('trash.empty.title')} desc={t('trash.empty.desc')} />
         : <>
           <div className={css.trashBar}>
-            <QuietField value={query} onChange={setQuery} placeholder={t('trash.search')} label={t('trash.search')} width="100%" />
+            <div className={css.trashSearch}>
+              <QuietField value={query} onChange={setQuery} placeholder={t('trash.search')} label={t('trash.search')} width="100%" />
+            </div>
             <Segmented variant="light" value={by} onChange={setBy} aria-label={t('trash.filter')} items={[{ id: 'all', label: t('trash.all') }, { id: 'agents', label: t('trash.agents') }]} />
           </div>
           <div role="list">

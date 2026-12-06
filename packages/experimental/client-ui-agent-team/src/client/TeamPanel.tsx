@@ -12,6 +12,7 @@ import type {
 import type {} from '@moonweaveai/dsh-api-session-controller/client'
 import {
   IconChevronDownOutlineRegular,
+  IconCloseOutlineRegular,
   IconUserOutlineRegular,
   StateDot,
   Tag,
@@ -28,12 +29,17 @@ import { SwarmSidebarIcon } from './views/SwarmIcons.tsx'
 import css from './TeamPanel.module.css'
 import workbenchCss from './SwarmWorkbench.module.css'
 
+/** Active view tab inside the docked right Swarm split-pane drawer. */
+export type TeamDrawerMode = 'summary' | 'workbench'
+
 /** Business actions injected by the browser plugin. */
 export interface TeamPanelInjected {
   /** Open a roster Session from the current conversation. */
   openTeammate: (sessionId: SessionId, childSessionId: SessionId) => void
   /** Open or close the docked split-pane drawer for the active conversation. */
   setOpen: (open: boolean) => void
+  /** Optional setter for the active drawer tab so external entry points stay aligned with the header trigger. */
+  setDrawerMode?: (mode: TeamDrawerMode) => void
   /** Optional navigation callback to expand into the full-screen Swarm Observatory page. */
   openSwarmPage?: () => void
   /** Optional callback to settle an inline Inbox approval item (`Approve` / `Deny`). */
@@ -41,6 +47,7 @@ export interface TeamPanelInjected {
   /** Private reactive sources bound to framework selector hooks. */
   hooks: {
     open: ObservableSnapshot<boolean>
+    drawerMode?: ObservableSnapshot<TeamDrawerMode>
     org?: ObservableSnapshot<OrgSnapshot>
   }
 }
@@ -54,6 +61,7 @@ export type TeamPanelProps =
   & Omit<TeamPanelInjected, 'hooks'>
   & {
     useOpen: <T>(select: (open: boolean) => T) => T
+    useDrawerMode?: <T>(select: (mode: TeamDrawerMode) => T) => T
     useOrg?: <T>(select: (org: OrgSnapshot) => T) => T
   }
   & PropsLocale<typeof NS>
@@ -278,8 +286,10 @@ export function TeamPanel({
   useSessions,
   useSessionStatus,
   useOpen,
+  useDrawerMode,
   useOrg,
   setOpen,
+  setDrawerMode: setDrawerModeProp,
   openTeammate,
   openSwarmPage,
   decideApproval,
@@ -287,7 +297,16 @@ export function TeamPanel({
 }: TeamPanelProps) {
   const open = useOpen(value => value)
   const [error, setError] = useState<string | null>(null)
-  const [drawerMode, setDrawerMode] = useState<'summary' | 'workbench'>('summary')
+  const [localDrawerMode, setLocalDrawerMode] = useState<TeamDrawerMode>('summary')
+  const injectedDrawerMode = useDrawerMode?.(value => value)
+  const drawerMode: TeamDrawerMode = injectedDrawerMode ?? localDrawerMode
+  const setDrawerModeRef = useRef(setDrawerModeProp)
+  setDrawerModeRef.current = setDrawerModeProp
+  const selectDrawerMode = (next: TeamDrawerMode): void => {
+    setLocalDrawerMode(next)
+    setDrawerModeRef.current?.(next)
+  }
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const leadSessionId = useSession(snapshot => snapshot.subagent?.address.parentSessionId) ?? sessionId
   const team = useSessions(state => state.projectionsBySession[leadSessionId]?.values.agentTeam)
@@ -301,14 +320,15 @@ export function TeamPanel({
   useEffect(() => {
     setOpen(false)
     setError(null)
-    setDrawerMode('summary')
+    setLocalDrawerMode('summary')
+    setDrawerModeRef.current?.('summary')
   }, [sessionId, setOpen])
 
   useLayoutEffect(() => {
     if (open) panelRef.current?.focus()
   }, [open])
 
-  useDismissOnOutsidePointer(panelRef, open, setOpen)
+  useDismissOnOutsidePointer(triggerRef, open, setOpen, panelRef)
 
   useEffect(() => {
     if (!open) return
@@ -327,6 +347,7 @@ export function TeamPanel({
 
   const headerTrigger = (
     <button
+      ref={triggerRef}
       type="button"
       className={open || hasSwarm
         ? `${workbenchCss.auiRoot} ${workbenchCss.headerTrigger} ${workbenchCss.headerTriggerActive}`
@@ -335,7 +356,7 @@ export function TeamPanel({
       aria-label={t('header.trigger')}
       data-swarm-header-trigger
       onClick={() => {
-        if (!open) setDrawerMode('workbench')
+        if (!open) selectDrawerMode('workbench')
         setOpen(!open)
       }}
     >
@@ -375,18 +396,22 @@ export function TeamPanel({
           data-team-panel
         >
           <div className={css.drawerHeader}>
-            <div className={css.drawerSeg}>
+            <div className={css.drawerSeg} role="tablist" aria-label={t('trigger')}>
               <button
                 type="button"
+                role="tab"
+                aria-selected={drawerMode === 'summary'}
                 className={drawerMode === 'summary' ? `${css.drawerSegBtn} ${css.drawerSegBtnActive}` : css.drawerSegBtn}
-                onClick={() => { setDrawerMode('summary') }}
+                onClick={() => { selectDrawerMode('summary') }}
               >
                 {t('header.modeCompact')}
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={drawerMode === 'workbench'}
                 className={drawerMode === 'workbench' ? `${css.drawerSegBtn} ${css.drawerSegBtnActive}` : css.drawerSegBtn}
-                onClick={() => { setDrawerMode('workbench') }}
+                onClick={() => { selectDrawerMode('workbench') }}
               >
                 {t('header.modeWorkbench')}
               </button>
@@ -404,6 +429,14 @@ export function TeamPanel({
                   ↗ {t('header.openFull')}
                 </button>
               )}
+              <button
+                type="button"
+                className={css.drawerCloseBtn}
+                aria-label={t('header.close')}
+                onClick={() => { setOpen(false) }}
+              >
+                <IconCloseOutlineRegular size={14} aria-hidden="true" />
+              </button>
             </div>
           </div>
 

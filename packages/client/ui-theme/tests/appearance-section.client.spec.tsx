@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** Appearance page: mode and slot pickers, preset gallery, theme actions, typography, density, shape, motion, and reset. */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -72,6 +74,23 @@ describe('AppearanceSection', () => {
     fireEvent.click(tab('member.mode.dark'))
     await waitFor(() => { expect(port.update).toHaveBeenCalledWith({ appearance: { mode: 'dark' } }, 1) })
     await waitFor(() => { expect(screen.queryByRole('button', { name: 'member.slot.light' })).toBeNull() })
+  })
+
+  it('renders system light and dark theme slots in a non-wrapping label and flexible control layout', async () => {
+    const { load } = setup()
+    await load()
+    const lightLabel = screen.getByText('member.slot.light')
+    const darkLabel = screen.getByText('member.slot.dark')
+    const lightTrigger = screen.getByRole('button', { name: 'member.slot.light' })
+    const darkTrigger = screen.getByRole('button', { name: 'member.slot.dark' })
+    expect(lightLabel.className).toContain('slotLabel')
+    expect(darkLabel.className).toContain('slotLabel')
+    expect(lightTrigger.parentElement?.className).toContain('slotControl')
+    expect(darkTrigger.parentElement?.className).toContain('slotControl')
+    const sheet = readFileSync(join(import.meta.dirname, '../src/client/AppearanceSection.module.css'), 'utf8')
+    expect(sheet).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))')
+    expect(sheet).toContain('.slotLabel { flex: none; white-space: nowrap; }')
+    expect(sheet).toContain('.slotControl { flex: 1 1 0; min-width: 0; }')
   })
 
   it('sets each system slot from its own picker', async () => {

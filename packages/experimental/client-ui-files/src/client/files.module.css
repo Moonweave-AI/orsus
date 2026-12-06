@@ -173,7 +173,7 @@
 .input[data-size='sm'] { height: var(--dsw-control-h-sm); border-radius: var(--dsw-radius-6); }
 
 /* tree rows of the sidebar explorer */
-.tree-row { display: flex; align-items: center; gap: 6px; height: 28px; padding-right: 8px; border-radius: var(--dsw-radius-6); font-size: var(--dsw-font-size-13); color: var(--dsw-text-2); cursor: default; }
+.tree-row { display: flex; align-items: center; gap: 6px; height: 28px; padding-right: 8px; border-radius: var(--dsw-radius-6); font-size: var(--dsw-font-size-13); font-weight: var(--dsw-font-weight-regular); color: var(--dsw-text-2); cursor: default; }
 .tree-row svg { color: var(--dsw-text-3); } .tree-row:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
 .tree-row[data-selected='true'] { background: var(--dsw-state-selected); color: var(--dsw-text-1); }
 .tree-row:focus-visible { outline: 2px solid var(--dsx-accent-fill); outline-offset: -2px; }
@@ -230,8 +230,8 @@
 
 /* sidebar section */
 .sidebarSection, .sec { display: flex; flex-direction: column; }
-.sec-h { display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 4px 0 2px; }
-.sec-t { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; font: inherit; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-3); cursor: pointer; }
+.sec-h { display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 4px 0 8px; }
+.sec-t { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; font: inherit; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); font-weight: var(--dsw-font-weight-medium); letter-spacing: 0.02em; color: var(--dsw-text-3); cursor: pointer; }
 .sec-t:hover { color: var(--dsw-text-1); }
 .sidebarPlus { display: inline-flex; align-items: center; gap: 2px; opacity: 0; transition: opacity var(--dsw-dur-color); }
 .sidebarSection:hover .sidebarPlus, .sidebarSection:focus-within .sidebarPlus, .sec:hover .sidebarPlus, .sec:focus-within .sidebarPlus { opacity: 1; }

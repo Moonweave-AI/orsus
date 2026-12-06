@@ -105,6 +105,15 @@ export const menuOpenStateFactory: SlotHookFactory<'sidebar.workspaces.session.m
   (_standard, state) => () => state
 
 /**
+ * Bind the Conversation header menu's render occurrence into its entries' `useMenuOpenState` hook.
+ * @param _standard - framework standard props (unused).
+ * @param state - the header menu's open-state pair from the render occurrence.
+ * @returns the hook the entry calls.
+ */
+export const headerMenuOpenStateFactory: SlotHookFactory<'conversation.session.header.menu.item', UseMenuOpenState> =
+  (_standard, state) => () => state
+
+/**
  * Session address shared by row decorations and identity contributions.
  * Reading an occupant's data does not activate or retain the Session.
  */

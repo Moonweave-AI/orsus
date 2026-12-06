@@ -11,8 +11,8 @@ import {
   ResidentId, type ResidentView,
 } from '@moonweaveai/dsh-experimental-resident'
 import {
-  CAPABILITY_PLUGIN_MAP, capabilityOfPlugin,
-  type AgentPluginPermission, type CreateAgentRequest, type UpdateAgentRequest,
+  CAPABILITY_PLUGIN_MAP, capabilityOfPlugin, expandCapabilityPermissions,
+  type AgentPluginPermission, type CreateAgentRequest, type PluginCatalog, type UpdateAgentRequest,
 } from '@moonweaveai/dsh-experimental-resident-profile-controller'
 import type { MemberRecord } from '@moonweaveai/dsh-space'
 import {
@@ -316,6 +316,133 @@ function actorPluginRank(ctx: PeopleContext, domain: PeopleDomain, actor: Worksp
   return ACCESS_RANK[level]
 }
 
+const RESIDENT_PROFILE_CONTROLLER_MODULE = '@moonweaveai/dsh-experimental-resident-profile-controller'
+const DEFAULT_RESIDENT_PRESET_ID = 'resident'
+
+interface HostAgentPresetsFace {
+  compositionInventory?: () => Promise<readonly { readonly id?: unknown; readonly broken?: unknown }[]>
+  acquireScope?: (id?: string) => Promise<{ readonly key: unknown } & AsyncDisposable>
+}
+
+interface HostToolsFace {
+  schemas?: (scopeKey?: unknown) => readonly { readonly name?: unknown }[]
+  get?: (name: string, scopeKey?: unknown) => unknown
+  attestedEffect?: (definition: unknown) => unknown
+}
+
+interface HostLoaderFace {
+  entries?: () => Iterable<{
+    readonly disabled?: unknown
+    readonly options?: { readonly name?: unknown; readonly config?: unknown }
+  }>
+}
+
+function configuredResidentPresetId(ctx: PeopleContext): string {
+  const rawLoader: unknown = ctx.get('loader' as string)
+  if (typeof rawLoader !== 'object' || rawLoader === null || !('entries' in rawLoader)) return DEFAULT_RESIDENT_PRESET_ID
+  const loader = rawLoader as HostLoaderFace
+  if (typeof loader.entries !== 'function') return DEFAULT_RESIDENT_PRESET_ID
+  for (const entry of loader.entries()) {
+    if (entry.disabled === true || entry.options?.name !== RESIDENT_PROFILE_CONTROLLER_MODULE) continue
+    const config: unknown = entry.options.config
+    if (typeof config !== 'object' || config === null || !('agentDefaults' in config)) continue
+    const defaults: unknown = config.agentDefaults
+    if (typeof defaults !== 'object' || defaults === null || !('presetId' in defaults)) continue
+    if (typeof defaults.presetId === 'string' && defaults.presetId.trim() !== '') {
+      return defaults.presetId.trim()
+    }
+  }
+  return DEFAULT_RESIDENT_PRESET_ID
+}
+
+/**
+ * Resolve {@link DEFAULT_AGENT_PLUGIN_PERMS} against the Host's live grantable plugin catalog when `agentPresets`
+ * and `tools` are mounted. Unmounted/unoffered plugins are omitted and each granted level is clamped to the highest
+ * permission the Host offers for that plugin without exceeding the default request.
+ */
+async function resolveDefaultPluginPermissions(ctx: PeopleContext): Promise<Record<string, AgentPluginPermission>> {
+  const rawPresets: unknown = ctx.get('agentPresets' as string)
+  const rawTools: unknown = ctx.get('tools' as string)
+  if (typeof rawPresets !== 'object' || rawPresets === null || typeof rawTools !== 'object' || rawTools === null) {
+    return { ...DEFAULT_AGENT_PLUGIN_PERMS }
+  }
+  const presets = rawPresets as HostAgentPresetsFace
+  const tools = rawTools as HostToolsFace
+  if (
+    typeof presets.compositionInventory !== 'function'
+    || typeof presets.acquireScope !== 'function'
+    || typeof tools.schemas !== 'function'
+    || typeof tools.get !== 'function'
+    || typeof tools.attestedEffect !== 'function'
+  ) {
+    return { ...DEFAULT_AGENT_PLUGIN_PERMS }
+  }
+
+  const presetId = configuredResidentPresetId(ctx)
+  const preset = (await presets.compositionInventory()).find(entry => entry.id === presetId)
+  if (preset === undefined || preset.broken !== undefined) {
+    return { ...DEFAULT_AGENT_PLUGIN_PERMS }
+  }
+
+  const attested = new Map<string, { hasRead: boolean; hasWrite: boolean }>()
+  {
+    await using scope = await presets.acquireScope(presetId)
+    for (const schema of tools.schemas(scope.key)) {
+      if (typeof schema.name !== 'string' || schema.name === '') continue
+      const definition = tools.get(schema.name, scope.key)
+      if (definition === undefined) continue
+      const attestation = tools.attestedEffect(definition)
+      if (typeof attestation !== 'object' || attestation === null) continue
+      if ('intrinsic' in attestation && attestation.intrinsic === true) continue
+      const plugin = 'plugin' in attestation && typeof attestation.plugin === 'string' ? attestation.plugin : undefined
+      if (plugin === undefined || plugin === '') continue
+      const effect = 'effect' in attestation && typeof attestation.effect === 'string' ? attestation.effect : undefined
+      const flags = attested.get(plugin) ?? { hasRead: false, hasWrite: false }
+      if (effect !== 'write') flags.hasRead = true
+      if (effect !== 'read') flags.hasWrite = true
+      attested.set(plugin, flags)
+    }
+  }
+
+  const offered = new Map<string, readonly AgentPluginPermission[]>()
+  const plugins: PluginCatalog['plugins'][number][] = []
+  for (const [id, flags] of attested) {
+    const permissions: AgentPluginPermission[] = [
+      ...flags.hasRead ? ['read' as const] : [],
+      ...flags.hasWrite ? ['ask' as const, 'write' as const] : [],
+    ]
+    if (permissions.length === 0) continue
+    offered.set(id, permissions)
+    plugins.push({
+      id,
+      kind: 'host',
+      label: id,
+      readTools: [],
+      writeTools: [],
+      permissions,
+      risky: flags.hasWrite,
+      dataDestinations: [],
+    })
+  }
+
+  const catalog: PluginCatalog = { presetId, plugins, unavailable: [], presets: [] }
+  const expanded = expandCapabilityPermissions(DEFAULT_AGENT_PLUGIN_PERMS, catalog)
+  const resolved: Record<string, AgentPluginPermission> = {}
+  for (const [pluginId, requestedPerm] of Object.entries(expanded)) {
+    const available = offered.get(pluginId)
+    if (available === undefined) continue
+    const maxRank = ACCESS_RANK[requestedPerm]
+    let chosen: AgentPluginPermission | undefined
+    for (const candidate of available) {
+      if (ACCESS_RANK[candidate] <= maxRank && (chosen === undefined || ACCESS_RANK[candidate] > ACCESS_RANK[chosen])) {
+        chosen = candidate
+      }
+    }
+    if (chosen !== undefined) resolved[pluginId] = chosen
+  }
+  return resolved
+}
+
 function pluginPermissions(
   perms: Readonly<Record<string, LabLevel>> | undefined,
   actorKind: WorkspaceActor['kind'] = 'human',
@@ -506,6 +633,7 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
         if (sameName(ctx, actor, input.name)) throw invalid('agent.name-taken', { name: input.name })
         const assignRoleId = actor.kind === 'human' ? input.roleId : undefined
         if (assignRoleId !== undefined) requireAssignableRole(ctx, assignRoleId)
+        const hasExplicitPerms = input.perms !== undefined && Object.keys(input.perms).length > 0
         const baseRequest = {
           requestId: input.id ?? randomUUID(), name: input.name, systemPrompt: input.prompt ?? '',
           pluginPermissions: pluginPermissions(input.perms, actor.kind),
@@ -519,7 +647,10 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
           async apply() {
             const resolvedModel = model ?? await firstAvailableLlmModel(ctx)
             if (resolvedModel === undefined) throw invalid('agent.model-required')
-            const request: CreateAgentRequest = { ...baseRequest, model: resolvedModel }
+            const resolvedPermissions = actor.kind === 'human' && !hasExplicitPerms
+              ? await resolveDefaultPluginPermissions(ctx)
+              : baseRequest.pluginPermissions
+            const request: CreateAgentRequest = { ...baseRequest, model: resolvedModel, pluginPermissions: resolvedPermissions }
             const result = await translate(() => lifecycleFor(ctx, actor).create(request))
             minted.id = result.residentId
             let rolePatchList: EntityPatch[] = []

@@ -44,12 +44,8 @@
   gap: 6px;
 }
 
-.leading:empty {
-  display: none;
-}
-
-/* Tablet and phone viewports open the left sidebar via their drawer/bottom navigation controls. */
-:global([data-drawer]) .leftToggleButton {
+.leading:empty,
+.leading:has(> [data-slot]:empty) {
   display: none;
 }
 
