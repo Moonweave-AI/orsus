@@ -385,6 +385,16 @@ function install(agent: Agent, ctx: Context, config: Required<Config>): () => vo
       order: scoped.systemPrompt.getContextOrder('TEAM_IDENTITY'),
       required: true,
       text: () => {
+        const residentId = (ctx as { get(key: 'residentBindings'): { boundResidentId?(id: string): string | undefined } | undefined })
+          .get('residentBindings')?.boundResidentId?.(agent.id)
+        if (residentId !== undefined) {
+          const threads = (ctx as {
+            get(key: 'residents'): { threads?(id: string): readonly { readonly sessionId: string; readonly topicKey: string }[] } | undefined
+          }).get('residents')?.threads?.(residentId)
+          if (threads?.some(thread => thread.sessionId === agent.id && thread.topicKey.startsWith('chat:')) === true) {
+            return ''
+          }
+        }
         const { role, name } = ctx.agentTeams.membership(agent)
         return `${role === 'lead'
           ? 'You are the Team Lead named "lead".'

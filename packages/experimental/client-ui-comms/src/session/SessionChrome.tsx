@@ -161,16 +161,6 @@ function readPermissionPreset(value: unknown): string | undefined {
   return typeof current === 'string' && current !== '' ? current : undefined
 }
 
-function presetDisplayLabel(preset: string, t: SessionTranslate): string {
-  switch (preset) {
-    case 'read-only': return t('presetReadOnly')
-    case 'workspace-write': return t('presetWorkspaceWrite')
-    case 'danger-full-access': return t('presetFullAccess')
-    case 'auto-review': return t('presetAutoReview')
-    default: return preset
-  }
-}
-
 function commandOfCall(call: ToolResultNode | RunningToolCall): string {
   const fromArgs = typeof (call.args as typeof call.args | undefined)?.text === 'function' ? call.args.text('command') : undefined
   if (fromArgs !== undefined && fromArgs.trim() !== '') return fromArgs.trim()
@@ -661,15 +651,6 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
 
       {openPopover === 'grants' && (
         <div className={css.chromePop}>
-          {permissionPreset !== undefined && (
-            <>
-              <div className={css.presetRow}>
-                <span className={css.presetLabel}>{t('sessionPermission')}</span>
-                <span className={css.presetValue}>{presetDisplayLabel(permissionPreset, t)}</span>
-              </div>
-              <div className={css.sep} />
-            </>
-          )}
           <GrantsPopover
             agentName={agentName}
             allowances={activeAllowances}

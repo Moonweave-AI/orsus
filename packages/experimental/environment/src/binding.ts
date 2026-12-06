@@ -207,10 +207,15 @@ export function loggedBinding(projections: Pick<Context['sessionProjections'], '
  */
 export function formatEnvironment(data: EnvironmentBoundData | undefined): string {
   if (data === undefined) return ''
+  const egressLine = data.egress.posture === 'disabled'
+    ? data.isolation === 'same-world'
+      ? 'Network egress: unrestricted (direct host network; egress proxy filter disabled).'
+      : 'Network egress: unrestricted (no egress proxy filter).'
+    : `Network egress: ${data.egress.posture} (${data.egress.allow} allowed, ${data.egress.deny} denied domains).`
   return [
     `Your tools run in environment ${data.environmentId} (provider ${data.provider}, ${data.isolation}).`,
     `Operating system: ${data.os}. Workspace: ${data.workspacePath}. Image: ${data.image}.`,
-    `Virtual display: ${data.display}. Network egress: ${data.egress.posture} (${data.egress.allow} allowed, ${data.egress.deny} denied domains).`,
+    `Virtual display: ${data.display}. ${egressLine}`,
   ].join('\n')
 }
 

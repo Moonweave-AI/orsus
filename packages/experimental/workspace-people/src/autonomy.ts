@@ -17,7 +17,34 @@ import {
 } from './support.ts'
 
 const setAutonomyInput = z.object({ agent: z.string().min(1), autonomy: autonomyModeSchema.nullable() })
-const setDefaultInput = z.object({ autonomy: autonomyModeSchema })
+const setDefaultInput = z.object({ autonomy: autonomyModeSchema, applyToAll: z.boolean().optional() })
+
+function autonomyToPermissionPreset(autonomy: Autonomy): string {
+  switch (autonomy) {
+    case 'ask': return 'read-only'
+    case 'auto': return 'workspace-write'
+    case 'full': return 'danger-full-access'
+  }
+}
+
+interface HostSettingsMutator {
+  mutate?(ns: string, ops: readonly { readonly op: 'set'; readonly path: readonly string[]; readonly value: unknown }[]): Promise<void>
+}
+
+interface HostSettingsLookup {
+  get?(key: 'settings'): HostSettingsMutator | undefined
+}
+
+async function syncHostDefaultPermissionPreset(ctx: PeopleContext, autonomy: Autonomy): Promise<void> {
+  const settings = (ctx as PeopleContext & HostSettingsLookup).get('settings')
+  if (typeof settings?.mutate !== 'function') return
+  try {
+    await settings.mutate('permission', [{ op: 'set', path: ['defaultPreset'], value: autonomyToPermissionPreset(autonomy) }])
+  } catch (error: unknown) {
+    // Host settings namespace may be read-only or absent in minimal test harnesses; workspace default stays authoritative.
+    ctx.logger.debug('workspace-people: skipped syncing host permission defaultPreset', { autonomy, error })
+  }
+}
 
 function liveAgent(ctx: PeopleContext, actor: WorkspaceActor, id: string): ResidentView {
   const agent = ctx.residents.get(ResidentId(id))
@@ -72,13 +99,29 @@ function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initi
           target: { kind: 'settings', id: EntityId('workspace'), label: 'workspace' },
           text: { key: 'people.default-autonomy-set', params: { autonomy: input.autonomy } },
           async apply() {
-            const inheriting = ctx.residents.list().filter(agent => agent.charter.personaPage.spaceId === actor.spaceId
-              && agent.state === 'active' && overrideOf(domain, agent.id) === undefined)
-            await domain.transaction((tx) => { tx.table('setting').put(DEFAULT_AUTONOMY_KEY, { autonomy: input.autonomy }) })
-            for (const agent of inheriting) await translate(() => alignCharter(ctx, agent, input.autonomy, actor))
-            for (const agent of inheriting) await bump(domain, PERSON_KIND, agent.id)
+            const activeAgents = ctx.residents.list().filter(agent => agent.charter.personaPage.spaceId === actor.spaceId
+              && agent.state === 'active')
+            const targets = input.applyToAll === true
+              ? activeAgents
+              : activeAgents.filter(agent => overrideOf(domain, agent.id) === undefined)
+            await domain.transaction((tx) => {
+              tx.table('setting').put(DEFAULT_AUTONOMY_KEY, { autonomy: input.autonomy })
+              if (input.applyToAll === true) {
+                for (const agent of activeAgents) {
+                  const row = tx.table('profile').get(agent.id)
+                  if (row === undefined || row.autonomy === undefined) continue
+                  const next = { ...row }
+                  delete next.autonomy
+                  if (Object.keys(next).length === 0) tx.table('profile').delete(agent.id)
+                  else tx.table('profile').put(agent.id, next)
+                }
+              }
+            })
+            for (const agent of targets) await translate(() => alignCharter(ctx, agent, input.autonomy, actor))
+            for (const agent of targets) await bump(domain, PERSON_KIND, agent.id)
             await bump(domain, SPACE_KIND, actor.spaceId)
-            const entities = inheriting.map(agent => personEntity(ctx, domain, agent.id, actor.spaceId))
+            await syncHostDefaultPermissionPreset(ctx, input.autonomy)
+            const entities = targets.map(agent => personEntity(ctx, domain, agent.id, actor.spaceId))
             const space = ctx.spaceRegistry.getSpace(actor.spaceId)
             const spacePatches = space === undefined ? [] : [putPatch(SPACE_KIND, spaceEntity(ctx, domain, initial, space))]
             return { value: input.autonomy, patches: [...spacePatches, ...putPatches(PERSON_KIND, entities)] }

@@ -710,7 +710,14 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     const refusalBeforeAsk = async (argumentsJson: string, where: string): Promise<PreToolDecision | undefined> => {
       if (ownAsk === undefined) return undefined
       if (service.inbox() === undefined) return deny('AUTONOMY_NO_INBOX', `Not executed: ${where} needs a human approval, and no inbox is available.`)
-      return unreviewable(argumentsJson, where) ?? await downstreamRefusal()
+      const tooLong = unreviewable(argumentsJson, where)
+      if (tooLong !== undefined) return tooLong
+      const releaseWait = service.markAwaitingSinkApproval(exec)
+      try {
+        return await downstreamRefusal()
+      } finally {
+        releaseWait()
+      }
     }
     const rawAttested = admitted ?? (lease === undefined ? undefined : accessOf(exec, charter, lease))
     let attested: Access | undefined

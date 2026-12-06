@@ -66,11 +66,12 @@ function capabilityLabel(t: CustomizeT, capability: string): string {
 }
 
 function AgentsSection({
-  t, model, onDefaultAutonomy, onAutonomy, onEnvironment, onRevoke, onRestore,
+  t, model, onDefaultAutonomy, onApplyDefaultToAll, onAutonomy, onEnvironment, onRevoke, onRestore,
 }: {
   readonly t: CustomizeT
   readonly model: SettingsModel
   readonly onDefaultAutonomy: (autonomy: 'ask' | 'auto' | 'full') => void
+  readonly onApplyDefaultToAll: () => void
   readonly onAutonomy: (agent: string, autonomy: 'ask' | 'auto' | 'full' | null) => void
   readonly onEnvironment: (agent: string, environment: EnvironmentSection | null) => void
   readonly onRevoke: (id: string) => void
@@ -79,6 +80,8 @@ function AgentsSection({
   const name = (id: string): string => model.people.get(id) ?? model.agents.find(agent => agent.id === id)?.name ?? id
   const left = (expiresAt: number | undefined): string => (expiresAt === undefined ? t('untilTheSessionEnds') : t('minLeft', { n: Math.max(1, Math.round((expiresAt - Date.now()) / 60000)) }))
   const defaultOptionLabel = model.defaultAutonomy === 'full' ? t('defaultFull') : model.defaultAutonomy === 'auto' ? t('defaultAuto') : t('defaultAsk')
+  const overrideCount = model.agents.filter(agent => agent.autonomy !== null).length
+  const inheritedCount = model.agents.length - overrideCount
   const agentOptions = [
     { id: 'default', label: defaultOptionLabel },
     { id: 'ask', label: t('askShort') },
@@ -106,6 +109,13 @@ function AgentsSection({
               />
             )}
           />
+          {overrideCount > 0 && (
+            <SettingItem
+              label={t('perAgent')}
+              description={t('overrideCountDesc', { overrides: overrideCount, inherited: inheritedCount })}
+              control={<Button size="xs" onClick={onApplyDefaultToAll}>{t('applyDefaultToAll')}</Button>}
+            />
+          )}
         </SettingCard>
       </SettingSection>
       <EnvironmentSettingsSection t={t} model={model} onChange={onEnvironment} />
@@ -567,10 +577,13 @@ export function AgentsSettings({ t, useModel, commands }: SettingsProps): ReactN
   const updateDefault = (next: 'ask' | 'auto' | 'full'): void => {
     void report.run(commands.setDefaultAutonomy(next), t('updated'))
   }
+  const applyDefaultToAll = (): void => {
+    void report.run(commands.setDefaultAutonomy(model.defaultAutonomy, true), t('appliedDefaultToAll'))
+  }
   return (
     <>
       <Frame t={t} model={model} commands={commands}>
-        <AgentsSection t={t} model={model} onDefaultAutonomy={updateDefault}
+        <AgentsSection t={t} model={model} onDefaultAutonomy={updateDefault} onApplyDefaultToAll={applyDefaultToAll}
           onAutonomy={(agent, autonomy) => { void report.run(commands.setAutonomy(agent, autonomy), t('updated')) }}
           onEnvironment={(agent, environment) => { void report.run(commands.setAgentEnvironment(agent, environment), t('environmentRequested')) }}
           onRevoke={(id) => { void report.run(commands.revokeAllowance(id), t('revoked')) }}

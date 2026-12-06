@@ -187,7 +187,7 @@ describe('SessionChrome', () => {
       projections: { permissions: { currentValue: 'workspace-write' } },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Grants and access' }))
-    expect(screen.getByText('Workspace write')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Auto' }).getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(screen.getByRole('button', { name: 'Revoke Run code in the sandbox' }))
     expect(act).toHaveBeenCalledWith('revokeAllowance', { id: 'al1' })
     fireEvent.click(screen.getByRole('button', { name: 'Allow Type into the terminal for 1 hour' }))

@@ -21,12 +21,17 @@ export type UnifiedPermissionMode = 'ask' | 'auto' | 'full'
 /** Access level for one capability or plugin row in the matrix. */
 export type PluginAccessLevel = 'off' | 'read' | 'ask' | 'write'
 
-const BUILTIN_CAPABILITIES: readonly { readonly id: string; readonly labelKey: CommsSessionKey; readonly fallbackKey?: string }[] = [
+const BUILTIN_CAPABILITIES: readonly {
+  readonly id: string
+  readonly labelKey: CommsSessionKey
+  readonly fallbackKey?: string
+  readonly readOnly?: boolean
+}[] = [
   { id: 'files', labelKey: 'capFiles' },
   { id: 'content', labelKey: 'capContent' },
   { id: 'terminal', labelKey: 'capTerminal', fallbackKey: 'shell' },
-  { id: 'web', labelKey: 'capWeb' },
-  { id: 'feeds', labelKey: 'capFeeds' },
+  { id: 'web', labelKey: 'capWeb', readOnly: true },
+  { id: 'feeds', labelKey: 'capFeeds', readOnly: true },
   { id: 'subagents', labelKey: 'capSubagents' },
   { id: 'browser', labelKey: 'capBrowser' },
 ]
@@ -36,6 +41,11 @@ const ACCESS_LEVELS: readonly { readonly level: PluginAccessLevel; readonly labe
   { level: 'read', labelKey: 'levelRead' },
   { level: 'ask', labelKey: 'levelAsk' },
   { level: 'write', labelKey: 'levelWrite' },
+]
+
+const READ_ONLY_ACCESS_LEVELS: readonly { readonly level: PluginAccessLevel; readonly labelKey: CommsSessionKey }[] = [
+  { level: 'off', labelKey: 'levelOff' },
+  { level: 'read', labelKey: 'levelRead' },
 ]
 
 const MODES: readonly { readonly mode: UnifiedPermissionMode; readonly labelKey: CommsSessionKey }[] = [
@@ -160,22 +170,24 @@ export function GrantsPopover({
           <div className={css.menuLabel}>{t('capabilitiesAndPlugins')}</div>
           <div className={css.capMatrix} role="list" aria-label={t('capabilitiesAndPlugins')}>
             {[
-              ...BUILTIN_CAPABILITIES.map(({ id, labelKey, fallbackKey }) => ({
+              ...BUILTIN_CAPABILITIES.map(({ id, labelKey, fallbackKey, readOnly }) => ({
                 id,
                 label: t(labelKey),
                 current: levelOf(agentPerms, id, fallbackKey),
+                levels: readOnly === true ? READ_ONLY_ACCESS_LEVELS : ACCESS_LEVELS,
               })),
               ...extraPlugins.map(plugin => ({
                 id: plugin.id,
                 label: plugin.name,
                 current: levelOf(agentPerms, plugin.id),
+                levels: ACCESS_LEVELS,
               })),
-            ].map(({ id, label, current }) => (
+            ].map(({ id, label, current, levels }) => (
               <div className={css.capRow} key={id} role="listitem" data-capability={id}>
                 <span className={css.capName} title={label}>{label}</span>
                 <div className={css.segGroup} role="group" aria-label={label}>
-                  {ACCESS_LEVELS.map(({ level, labelKey: lvKey }) => {
-                    const isCurrent = current === level
+                  {levels.map(({ level, labelKey: lvKey }) => {
+                    const isCurrent = current === level || (levels === READ_ONLY_ACCESS_LEVELS && level === 'read' && current !== 'off')
                     return (
                       <button
                         key={level}

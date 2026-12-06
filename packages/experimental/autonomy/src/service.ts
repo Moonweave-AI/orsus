@@ -119,6 +119,7 @@ export class AutonomyServiceImpl implements AutonomyService {
 
   private readonly sinkGates: { readonly ask: (exec: ToolExecution) => SinkAsk | undefined }[] = []
   private readonly sinkApprovals = new WeakSet<ToolExecution>()
+  private readonly awaitingSinkApprovals = new WeakSet<ToolExecution>()
 
   private readonly policies = new Map<Stage2ActionClass, ActionClassPolicy>()
 
@@ -209,6 +210,22 @@ export class AutonomyServiceImpl implements AutonomyService {
   /** @inheritdoc */
   sinkApproved(exec: ToolExecution): boolean {
     return this.sinkApprovals.has(exec)
+  }
+
+  /**
+   * Mark a pending sink call as owned by the autonomy gate's approval prompt while probing
+   * downstream listeners for hard refusals.
+   * @param exec - the pending call.
+   * @returns a release callback that clears the mark.
+   */
+  markAwaitingSinkApproval(exec: ToolExecution): () => void {
+    this.awaitingSinkApprovals.add(exec)
+    return () => { this.awaitingSinkApprovals.delete(exec) }
+  }
+
+  /** @inheritdoc */
+  isAwaitingSinkApproval(exec: ToolExecution): boolean {
+    return this.awaitingSinkApprovals.has(exec)
   }
 
   /** @inheritdoc */

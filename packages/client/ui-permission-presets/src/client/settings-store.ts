@@ -36,6 +36,29 @@ export interface PermissionSettingsState {
   revision: number
 }
 
+function presetToAutonomy(preset: string): 'ask' | 'auto' | 'full' | undefined {
+  switch (preset) {
+    case 'read-only': return 'ask'
+    case 'workspace-write':
+    case 'auto-review':
+    case 'auto': return 'auto'
+    case 'danger-full-access': return 'full'
+    default: return undefined
+  }
+}
+
+function syncWorkspaceDefaultAutonomy(ctx: ClientContext, preset: string): void {
+  const autonomy = presetToAutonomy(preset)
+  if (autonomy === undefined) return
+  const maybeCtx = ctx as { get?(service: string): unknown }
+  if (typeof maybeCtx.get !== 'function') return
+  const store = maybeCtx.get('workspaceStore') as {
+    act?(action: string, input: Readonly<Record<string, unknown>>): Promise<unknown>
+  } | undefined
+  if (typeof store?.act !== 'function') return
+  void store.act('setDefaultAutonomy', { autonomy }).catch(() => undefined)
+}
+
 /** Resolve the new-session choices from the permission domain's catalog.
  * @param view Live configuration descriptor.
  * @param catalog Configured permission options and effective default.
@@ -137,6 +160,7 @@ export class PermissionPresetSettingsController {
     // The mirror publish reaches this row's own subscription, so the fold
     // is also what republishes the accepted value here.
     this.describeFace.acceptView(response.value)
+    syncWorkspaceDefaultAutonomy(this.ctx, preset)
   }
 
   /** Stop following the mirror; later publishes leave the snapshot alone. */

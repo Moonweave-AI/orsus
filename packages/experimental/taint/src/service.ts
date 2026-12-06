@@ -296,7 +296,13 @@ export class TaintServiceImpl extends Service implements TaintService {
     // Another listener's `ask` is not this decision: it carries no fresh-approval mark, so a stored allowance could answer it.
     if (downstream.kind !== 'allow' && downstream.kind !== 'ask') return downstream
     // A human already approved this call, with its arguments and this warning, through the autonomy gate.
-    if (downstream.kind === 'allow' && this.hostCtx.get('autonomy')?.sinkApproved(exec) === true) return downstream
+    const autonomy = this.hostCtx.get('autonomy')
+    if (downstream.kind === 'allow' && autonomy?.sinkApproved(exec) === true) return downstream
+    // Autonomy is probing downstream refusals before running its own fresh-approval prompt for this call;
+    // return the ask text without calling `describeToolApproval` a second time.
+    if (downstream.kind === 'allow' && autonomy?.isAwaitingSinkApproval?.(exec) === true) {
+      return { kind: 'ask', ...this.askText(exec, decision) }
+    }
     const argumentsJson = JSON.stringify(exec.arguments ?? null)
     if (argumentsJson.length > this.spec.maxApprovalArgumentChars) {
       const reason = `Not executed: '${exec.name}' (${decision.sink}) needs a human approval, and its ${String(argumentsJson.length)} characters of `
@@ -659,16 +665,16 @@ export class TaintServiceImpl extends Service implements TaintService {
   /** Whether a discovered skill carries untrusted filesystem content. */
   private isSkillUntrusted(session: Session, skill: SkillSummary | undefined): boolean {
     if (skill === undefined) return false
-    if (skill.source === 'bundled') {
-      if (skill.path === undefined) return false
+    if (skill.resourceBase?.kind === 'url') return true
+    if (skill.path !== undefined) {
       const loc = this.locate(session, skill.path)
-      return loc.scopes.some(scope => this.files.get(scope, loc.path) === 'untrusted')
+      return loc.scopes.some(scope => this.files.get(scope, loc.path) === 'untrusted') || this.hasUntrustedUnder(loc)
     }
-    if (skill.path !== undefined) return this.readLevel(this.locate(session, skill.path)) === 'untrusted'
     if (skill.resourceBase?.kind === 'directory') {
-      return this.skillDirectoryLevel(session, skill.resourceBase.path, skill.name) === 'untrusted'
+      const dirLoc = this.locate(session, skill.resourceBase.path)
+      return dirLoc.scopes.some(scope => this.files.get(scope, dirLoc.path) === 'untrusted') || this.hasUntrustedUnder(dirLoc)
     }
-    return skill.resourceBase?.kind === 'url'
+    return false
   }
 
   /** How a call uses a file: by its operation argument when the tool has one, otherwise by tool name. */

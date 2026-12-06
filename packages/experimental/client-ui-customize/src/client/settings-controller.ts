@@ -313,12 +313,17 @@ export class SettingsController {
   }
 
   /**
-   * Set the workspace default autonomy for agents without an override.
+   * Set the workspace default autonomy for agents without an override, and optionally clear every
+   * individual agent override so all active agents follow the unified workspace policy.
    * @param autonomy - `'ask'`, `'auto'`, or `'full'`.
+   * @param applyToAll - when true, reset every agent's individual override to inherit this policy.
    * @returns the outcome.
    */
-  async setDefaultAutonomy(autonomy: 'ask' | 'auto' | 'full'): Promise<Outcome> {
-    return outcomeOf(await this.store.act('setDefaultAutonomy', { autonomy }))
+  async setDefaultAutonomy(autonomy: 'ask' | 'auto' | 'full', applyToAll?: boolean): Promise<Outcome> {
+    return outcomeOf(await this.store.act('setDefaultAutonomy', {
+      autonomy,
+      ...(applyToAll === true ? { applyToAll: true } : {}),
+    }))
   }
 
   /**
