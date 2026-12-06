@@ -5,15 +5,17 @@
  * @module @moonweaveai/dsh-experimental-workspace-comms/allowances
  */
 
-import { z } from 'zod'
 import { AllowanceId, type AllowanceRecord } from '@moonweaveai/dsh-experimental-autonomy'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import {
-  EntityId, WorkspaceActionForbidden, type ActionDefinition, type SettledApproval, type EntityFilter, type EntityPage, type WorkspaceActor,
-  type WorkspaceDomainService, type WorkspaceEntity,
+  EntityId, WorkspaceActionForbidden, type EntityFilter, type EntityPage, type EntitySummary, type SettledApproval,
+  type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
-import { entityOf, guard, nameOf, pageOf, putPatch, refuse, whereText, type CommsContext } from './core.ts'
+import {
+  entityHref, entityOf, guard, humanTitle, looksLikeOpaqueId, nameOf, pageOf, putPatch, refuse, whereText,
+  type CommsContext,
+} from './core.ts'
 import type { AllowanceStatus } from './types.ts'
 
 /** Kind name. */
@@ -93,15 +95,22 @@ export async function grantSettled(c: CommsContext, settled: SettledApproval): P
   })
 }
 
-const grantInput = z.object({
-  agent: z.string().min(1),
-  capability: z.string().min(1),
-  label: z.string().trim().min(1).max(200).optional(),
-  scope: z.enum(['session', 'hour', 'always']),
-  session: z.string().min(1).optional(),
-})
-const revokeInput = z.object({ id: z.string().min(1) })
-const useInput = z.object({ capability: z.string().min(1), label: z.string().min(1).max(200), session: z.string().min(1).optional() })
+function summarizeAllowance(c: CommsContext, entity: WorkspaceEntity): EntitySummary {
+  const title = humanTitle(entity['label'] ?? entity['capability'], String(entity.id), 'Allowance')
+  const agentId = typeof entity['agent'] === 'string' ? entity['agent'] : undefined
+  const agentName = agentId === undefined ? undefined : nameOf(c, agentId)
+  const subtitle = agentName !== undefined && !looksLikeOpaqueId(agentName) ? agentName : undefined
+  const scope = typeof entity['scope'] === 'string' ? entity['scope'] : undefined
+  const status = typeof entity['status'] === 'string' ? entity['status'] : undefined
+  return {
+    title,
+    ...(subtitle === undefined ? {} : { subtitle }),
+    ...(scope === undefined ? {} : { badge: scope }),
+    icon: 'allowance',
+    statusTone: status === 'active' ? 'success' : 'neutral',
+    href: entityHref(ALLOWANCE_KIND, String(entity.id)),
+  }
+}
 
 /**
  * Register the `allowance` kind and its actions.
@@ -111,25 +120,52 @@ const useInput = z.object({ capability: z.string().min(1), label: z.string().min
  */
 export function registerAllowances(c: CommsContext, workspace: WorkspaceDomainService): () => void {
   const sessionOfAgent = (agent: string, hint: string | undefined) => openSessionOf(c, agent, hint)
+  const disposeKind = workspace.registerKind(ALLOWANCE_KIND, {
+    descriptor: {
+      summary: 'Temporary capability allowance granted to an agent.',
+      searchableFields: ['label', 'capability', 'scope', 'status'],
+      summarize: entity => summarizeAllowance(c, entity),
+    },
+    list(filter: EntityFilter, viewer: WorkspaceActor): EntityPage {
+      const agent = whereText(filter, 'agent')
+      const status = whereText(filter, 'status')
+      const items = c.allowances.list({ includeEnded: true })
+        .filter(record => visible(c, record, viewer) && (agent === undefined || record.residentId === agent))
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .map(record => allowanceEntity(c, record))
+        .filter(entity => status === undefined || entity['status'] === status)
+      return pageOf(items, filter)
+    },
+    get(id: EntityId, viewer: WorkspaceActor): WorkspaceEntity | undefined {
+      const record = c.allowances.get(AllowanceId(id))
+      return record === undefined || !visible(c, record, viewer) ? undefined : allowanceEntity(c, record)
+    },
+  })
+  const sk = workspace.schemaKit
+
+  const grantInput = sk.object({
+    agent: sk.entityRef('person', { aliases: ['agentId'] }),
+    capability: sk.string({ min: 1 }),
+    label: sk.optional(sk.string({ trim: true, min: 1, max: 200 })),
+    scope: sk.enum(['session', 'hour', 'always'] as const),
+    session: sk.optional(sk.entityRef('session', { aliases: ['sessionId'] })),
+  })
+  const revokeInput = sk.object({
+    id: sk.entityRef(ALLOWANCE_KIND, { aliases: ['allowanceId'] }),
+  })
+  const useInput = sk.object({
+    capability: sk.string({ min: 1 }),
+    label: sk.string({ min: 1, max: 200 }),
+    session: sk.optional(sk.entityRef('session', { aliases: ['sessionId'] })),
+  })
+
   const disposers = [
-    workspace.registerKind(ALLOWANCE_KIND, {
-      list(filter: EntityFilter, viewer: WorkspaceActor): EntityPage {
-        const agent = whereText(filter, 'agent')
-        const status = whereText(filter, 'status')
-        const items = c.allowances.list({ includeEnded: true })
-          .filter(record => visible(c, record, viewer) && (agent === undefined || record.residentId === agent))
-          .sort((a, b) => b.createdAt - a.createdAt)
-          .map(record => allowanceEntity(c, record))
-          .filter(entity => status === undefined || entity['status'] === status)
-        return pageOf(items, filter)
-      },
-      get(id: EntityId, viewer: WorkspaceActor): WorkspaceEntity | undefined {
-        const record = c.allowances.get(AllowanceId(id))
-        return record === undefined || !visible(c, record, viewer) ? undefined : allowanceEntity(c, record)
-      },
-    }),
+    disposeKind,
     workspace.registerAction('grantAllowance', {
       authority: 'routine',
+      area: 'comms',
+      kind: ALLOWANCE_KIND,
+      summary: 'Grant a temporary capability allowance to an agent.',
       input: grantInput,
       plan(input, actor) {
         const label = input.label ?? input.capability
@@ -152,12 +188,15 @@ export function registerAllowances(c: CommsContext, workspace: WorkspaceDomainSe
             if (input.label !== undefined) await c.domain.table('allowance_label').put(record.id, input.label)
             return { value: record.id, patches: [putPatch(c, ALLOWANCE_KIND, record.id)] }
           },
-          inverse: outcome => ({ action: 'revokeAllowance', input: { id: outcome.value } }),
+          inverse: (outcome: { readonly value: string }) => ({ action: 'revokeAllowance', input: { id: outcome.value } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof grantInput>, string>),
+    }),
     workspace.registerAction('revokeAllowance', {
       authority: 'routine',
+      area: 'comms',
+      kind: ALLOWANCE_KIND,
+      summary: 'Revoke an active capability allowance.',
       input: revokeInput,
       plan(input, actor) {
         const record = c.allowances.get(AllowanceId(input.id))
@@ -183,9 +222,12 @@ export function registerAllowances(c: CommsContext, workspace: WorkspaceDomainSe
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof revokeInput>, null>),
+    }),
     workspace.registerAction('useCapability', {
       authority: 'sensitive',
+      area: 'comms',
+      kind: ALLOWANCE_KIND,
+      summary: 'Exercise a repeatable capability under an active allowance or human approval.',
       input: useInput,
       async preapproval(input, actor) {
         const sessionId = sessionOfAgent(actor.id, input.session)
@@ -206,7 +248,7 @@ export function registerAllowances(c: CommsContext, workspace: WorkspaceDomainSe
           apply() { return Promise.resolve({ value: null, patches: [] }) },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof useInput>, null>),
+    }),
   ]
   return () => { for (const dispose of disposers) dispose() }
 }

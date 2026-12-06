@@ -1,0 +1,146 @@
+/* Goal Tier 2 hover card and Tier 3 embed card styles using --dsw-* tokens and font-weight <= 500. */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.desc {
+  margin: 0;
+  font-size: var(--dsw-font-size-12, 12px);
+  line-height: var(--dsw-leading-12, 1.45);
+  font-weight: 400;
+  color: var(--dsw-text-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.summaryRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toneBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 6px;
+  border-radius: var(--dsw-radius-6, 6px);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  flex-shrink: 0;
+  background: var(--dsw-bg-subtle);
+  color: var(--dsw-text-2);
+}
+
+.tone_success {
+  color: var(--dsw-success-fg);
+}
+
+.tone_warning {
+  color: var(--dsw-warn-fg);
+}
+
+.tone_danger {
+  color: var(--dsw-danger-fg);
+}
+
+.track {
+  position: relative;
+  flex: 1;
+  min-width: 48px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--dsw-border-subtle);
+  overflow: hidden;
+}
+
+.fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: var(--dsw-text-2);
+}
+
+.fill_success {
+  background: var(--dsw-success-fg);
+}
+
+.fill_warning {
+  background: var(--dsw-warn-fg);
+}
+
+.fill_danger {
+  background: var(--dsw-danger-fg);
+}
+
+.pct {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-text-2);
+}
+
+.krList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.krRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.krName {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--dsw-font-size-12, 12px);
+  font-weight: 400;
+  color: var(--dsw-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.krTrack {
+  position: relative;
+  width: 68px;
+  flex-shrink: 0;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--dsw-border-subtle);
+  overflow: hidden;
+}
+
+.krMetric {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-text-3);
+}
+
+.krEmpty {
+  margin: 0;
+  font-size: var(--dsw-font-size-12, 12px);
+  font-weight: 400;
+  color: var(--dsw-text-3);
+}
+
+.krOverflow {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--dsw-text-3);
+}

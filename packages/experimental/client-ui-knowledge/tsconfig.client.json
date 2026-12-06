@@ -22,6 +22,9 @@
       "path": "../../client/locale/tsconfig.client.json"
     },
     {
+      "path": "../../client/ui-entity-surface"
+    },
+    {
       "path": "../../client/ui-primitives"
     },
     {

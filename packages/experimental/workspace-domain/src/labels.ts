@@ -5,6 +5,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { formatEntityUri } from '@moonweaveai/dsh-entity-ref/types'
 import { z } from 'zod'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { ActionDefinition, ApplyOutcome, WorkspaceDomainService } from './definition.ts'
@@ -204,6 +205,19 @@ export function registerLabels(workspace: WorkspaceDomainService, domain: LabelD
   }
   const disposers = [
     workspace.registerKind(LABEL_KIND, {
+      descriptor: {
+        summary: 'Space tag/label used to categorize tasks, docs, and projects.',
+        searchableFields: ['name', 'color'],
+        summarize(entity) {
+          const title = typeof entity['name'] === 'string' && entity['name'].trim() !== '' ? entity['name'].trim() : 'Label'
+          return {
+            title,
+            ...(typeof entity['color'] === 'string' ? { badge: entity['color'] } : {}),
+            icon: 'label',
+            href: formatEntityUri({ kind: LABEL_KIND, id: String(entity.id) }),
+          }
+        },
+      },
       list(filter: EntityFilter, actor: WorkspaceActor): EntityPage {
         const name = filter.where?.['name']
         const rows = [...domain.table('label').entries()].map(([, label]) => label)

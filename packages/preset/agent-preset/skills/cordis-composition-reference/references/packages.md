@@ -79,6 +79,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-client-ui-deliverables` | no | Changed-files card with per-file comparison tabs, delivery cards, and clickable final-response file references for Web |
 | `@moonweaveai/dsh-client-ui-directory-picker-browse` | no | In-app directory browsing surface: the workspace directory-flow owner rendering the host's listing and creation primitives |
 | `@moonweaveai/dsh-client-ui-directory-picker-native` | no | Native directory-picker surface: the renderless workspace directory-flow occupant driving the local Desktop or Host OS chooser |
+| `@moonweaveai/dsh-client-ui-entity-surface` | no | Polymorphic client entity surface core: ctx.entityRegistry, ctx.entityRouter, Tier 1/2/3 chip/hover/embed renderers, and [[ / @ entity triggers |
 | `@moonweaveai/dsh-client-ui-feed` | no | Feed source catalog and reader |
 | `@moonweaveai/dsh-client-ui-goal` | no | Session goal surface: GoalBar docked above the composer, read from the goal session projection |
 | `@moonweaveai/dsh-client-ui-input-trigger` | no | Input trigger pipeline: '/' and '@' detection, candidate menu, pick routing to registered sources |
@@ -140,6 +141,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | Package | Config | Description |
 |---|---|---|
 | `@moonweaveai/dsh-agent-instructions` | yes | Workspace context loader for AGENTS.md/CLAUDE.md instruction files |
+| `@moonweaveai/dsh-entity-ref` | no | Isomorphic entity reference URI codec (dsh://<kind>/<id>), lossless lexical scanner, and Cordis prefix registry |
 | `@moonweaveai/dsh-file-reference-local` | yes | Local-filesystem ctx.fileReferences provider with bounded fuzzy indexes |
 | `@moonweaveai/dsh-harness-dev-context` | no | Model context naming the Cantilune checkout and Web GUI URL without letting either change the system prompt |
 | `@moonweaveai/dsh-reply-language` | yes | System-prompt context that tells agents which language to reply in, from the member's preference |

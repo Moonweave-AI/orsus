@@ -372,6 +372,7 @@ describe('gate graph validation', () => {
       'dsh-package-licenses', 'node-next-types',
       'optional-dependency-imports', 'client-packages', 'client-ui-i18n', 'client-route-resolution', 'no-bare-dispatcher',
       'plugin-record-callers', 'no-unknown-casts', 'no-top-level-await',
+      'workspace-contracts', 'entity-surface-coverage',
       'cordis-config', 'runtime-closure',
     ])
   })

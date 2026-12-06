@@ -25,6 +25,7 @@
   "devDependencies": {
     "@moonweaveai/dsh-client-store": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-entity-ref": "workspace:*",
     "@moonweaveai/dsh-util-code-language": "workspace:*",
     "@moonweaveai/dsh-util-crypto": "workspace:*",
     "react": "^18.2.0",

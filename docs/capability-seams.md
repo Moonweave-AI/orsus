@@ -469,6 +469,12 @@ flowchart LR
   pkg_cordis_host_runner["cordis-host-runner"]
   svc_dynamicCordisRunner["ctx.dynamicCordisRunner<br/>Dynamic Cordis package host runner"]
   svc_cordisInspect["ctx.cordisInspect<br/>Dynamic Cordis inspect registry"]
+  svc_spaceRoot["ctx.spaceRoot<br/>Space filesystem root registry"]
+  pkg_experimental_workspace_knowledge["experimental-workspace-knowledge"]
+  pkg_experimental_workspace_work["experimental-workspace-work"]
+  pkg_entity_ref["entity-ref"]
+  svc_entityRefs["ctx.entityRefs<br/>Entity reference URI registry"]
+  svc_executionEnvelope["ctx.executionEnvelope<br/>Execution envelope resolver"]
   pkg_agent --> svc_agents
   pkg_agent_default_model --> svc_agentDefaultModel
   pkg_agent_loop --> svc_agentLoop
@@ -532,6 +538,7 @@ flowchart LR
   pkg_data_tree --> svc_dataTree
   pkg_deep_research --> svc_deepResearch
   pkg_desktop_host --> svc_desktopFeedProvider
+  pkg_entity_ref --> svc_entityRefs
   pkg_environment --> svc_environmentBindings
   pkg_environment --> svc_environments
   pkg_environment_apple_container --> svc_environments
@@ -598,6 +605,7 @@ flowchart LR
   pkg_experimental_workforce --> svc_workforceCredentialGrants
   pkg_experimental_workforce --> svc_workforceProbation
   pkg_experimental_workspace_comms --> svc_workspaceComms
+  pkg_experimental_workspace_domain --> svc_executionEnvelope
   pkg_experimental_workspace_domain --> svc_workspace
   pkg_experimental_workspace_domain --> svc_workspaceDomain
   pkg_experimental_worktree --> svc_worktrees
@@ -694,6 +702,7 @@ flowchart LR
   pkg_skill_filesystem --> svc_skills
   pkg_skill_office --> svc_skills
   pkg_space --> svc_spaceRegistry
+  pkg_space --> svc_spaceRoot
   pkg_spill --> svc_spillStore
   pkg_spill_local --> svc_spillStore
   pkg_ssh --> svc_ssh
@@ -782,9 +791,12 @@ flowchart LR
   svc_desktopFeedProvider --> pkg_feed_collector
   svc_directoryPicker --> pkg_api_workspace_controller
   svc_dynamicCordisRunner --> pkg_tool_cordis
+  svc_entityRefs --> pkg_experimental_workspace_domain
   svc_environmentBindings --> pkg_experimental_tool_environment
   svc_evidenceComparator --> pkg_experimental_evidence
   svc_evidenceRerunner --> pkg_experimental_evidence
+  svc_executionEnvelope --> pkg_experimental_workspace_domain
+  svc_executionEnvelope --> pkg_experimental_workspace_work
   svc_feedController --> pkg_client_ui_feed
   svc_fileReferences --> pkg_api_session_controller
   svc_fileUploads --> pkg_api_session_controller
@@ -867,6 +879,8 @@ flowchart LR
   svc_skills --> pkg_tool_skill
   svc_spaceController --> pkg_client_ui_space
   svc_spaceRegistry --> pkg_api_space_controller
+  svc_spaceRoot --> pkg_experimental_workspace_knowledge
+  svc_spaceRoot --> pkg_experimental_workspace_work
   svc_speechToText --> pkg_experimental_api_speech_to_text
   svc_spillStore --> pkg_spill_policy
   svc_ssh --> pkg_fs_remote_helper
@@ -1133,5 +1147,8 @@ flowchart LR
 | `ctx.lsp` | `seam` | [`lsp`](../packages/lsp/lsp) | [`lsp-stdio`](../packages/lsp/lsp-stdio) | [`tool-lsp`](../packages/lsp/tool-lsp) | - | Provider registration and selection plus normalized query execution over exactly four operations; the seam offers no protocol escape hatch, so a backend translates into the normalized request and result. |
 | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Owns the in-memory definition registry, the vm sandbox for host halves, and the request-run round trip; browser pages reach the same service over the wire through its remote namespace. |
 | `ctx.cordisInspect` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Registers host inspect providers, mirrors the client provider manifest, and routes client queries through the dynamic Cordis transport. |
+| `ctx.spaceRoot` | `core` | [`space`](../packages/workspace/space) | - | [`experimental-workspace-knowledge`](../packages/experimental/workspace-knowledge), [`experimental-workspace-work`](../packages/experimental/workspace-work) | - | Serializes lazy provisioning and mounting of a Space root directory, watches filesystem edits with debounce, and emits space-fs/touched events. |
+| `ctx.entityRefs` | `core` | [`entity-ref`](../packages/context/entity-ref) | - | [`experimental-workspace-domain`](../packages/experimental/workspace-domain) | - | Parses, formats, scans, and resolves canonical dsh://<kind>/<id> entity links across markdown, backlinks, and tool outputs. |
+| `ctx.executionEnvelope` | `core` | [`experimental-workspace-domain`](../packages/experimental/workspace-domain) | - | [`experimental-workspace-domain`](../packages/experimental/workspace-domain), [`experimental-workspace-work`](../packages/experimental/workspace-work) | - | Propagates Space, actor, root, and authority context from parent sessions to delegated subagents and normalizes local Space scope. |
 
 Maintenance mode: hybrid: services are discovered from Cordis declarations; interface/implementation/consumer roles are classified in `scripts/gen-doc-graphs.ts` with a completeness guard.

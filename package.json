@@ -152,6 +152,8 @@
     "verify-client-route-resolution": "tsx scripts/verify-client-route-resolution.ts",
     "verify-no-bare-dispatcher": "tsx scripts/verify-no-bare-dispatcher.ts",
     "verify-no-top-level-await": "tsx scripts/verify-no-top-level-await.ts",
+    "verify-workspace-contracts": "tsx scripts/verify-workspace-contracts.ts",
+    "verify-entity-surface-coverage": "tsx scripts/verify-entity-surface-coverage.ts",
     "verify-plugin-record-callers": "tsx scripts/verify-plugin-record-callers.ts",
     "verify-cordis-config": "tsx scripts/verify-cordis-config.ts",
     "rescope-vendor": "tsx scripts/rescope-vendor.ts",

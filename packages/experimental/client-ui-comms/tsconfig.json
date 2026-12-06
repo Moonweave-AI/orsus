@@ -11,6 +11,7 @@
     { "path": "../../client/ui-approval" },
     { "path": "../../client/ui-chat/tsconfig.client.json" },
     { "path": "../../client/ui-conversation/tsconfig.client.json" },
+    { "path": "../../client/ui-entity-surface" },
     { "path": "../../client/ui-layout" },
     { "path": "../../client/ui-primitives" },
     { "path": "../../client/ui-renderer" },

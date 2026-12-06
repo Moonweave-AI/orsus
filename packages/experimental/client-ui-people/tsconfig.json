@@ -10,6 +10,7 @@
     { "path": "../../api/remotes/tsconfig.client.json" },
     { "path": "../../client/locale/tsconfig.client.json" },
     { "path": "../../client/store" },
+    { "path": "../../client/ui-entity-surface" },
     { "path": "../../client/ui-layout" },
     { "path": "../../client/ui-primitives" },
     { "path": "../../client/ui-renderer" },

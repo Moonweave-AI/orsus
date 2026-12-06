@@ -69,7 +69,7 @@ function styleInjectionModule(
  * Everything else under @moonweaveai/* is either a module-table entry
  * (external) or a leak the purity gate rejects.
  */
-export const INLINE_SAFE = /^(?:@moonweaveai\/dsh-(?:file-reference|session|llm|tools|brand|deque|output-retention|typert-protocol|util-crypto|util-values|util-workspace-path)(?:\/|$)|@moonweaveai\/dsh-token-meter\/client$|@moonweaveai\/dsh-permission-presets\/client$|@moonweaveai\/dsh-space\/(?:types|references)$|@moonweaveai\/dsh-native-command\/types$|@moonweaveai\/dsh-host-open-in-app\/shared$|@moonweaveai\/dsh-plugin-manager\/registry$|@moonweaveai\/dsh-agent-preset-registry\/display$|@moonweaveai\/dsh-api-workspace-controller\/default-workspace$|@moonweaveai\/dsh-spill-policy\/notice$|@moonweaveai\/dsh-experimental-automations\/types$)/
+export const INLINE_SAFE = /^(?:@moonweaveai\/dsh-(?:entity-ref|file-reference|session|llm|tools|brand|deque|output-retention|typert-protocol|util-crypto|util-values|util-workspace-path)(?:\/|$)|@moonweaveai\/dsh-token-meter\/client$|@moonweaveai\/dsh-permission-presets\/client$|@moonweaveai\/dsh-space\/(?:types|references)$|@moonweaveai\/dsh-native-command\/types$|@moonweaveai\/dsh-host-open-in-app\/shared$|@moonweaveai\/dsh-plugin-manager\/registry$|@moonweaveai\/dsh-agent-preset-registry\/display$|@moonweaveai\/dsh-api-workspace-controller\/default-workspace$|@moonweaveai\/dsh-spill-policy\/notice$|@moonweaveai\/dsh-experimental-automations\/types$)/
 
 /**
  * Vendored framework libraries: rescoped into @moonweaveai, so the gate below

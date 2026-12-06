@@ -181,8 +181,27 @@ function mountedWorkspaceOf(registry: WorkspaceRegistryPort | undefined, spaces:
   return mounted === undefined ? undefined : { mounted, mountId }
 }
 
+interface SpaceRootPort {
+  canAutoMount?(): boolean
+  peek?(spaceId: string): { readonly rootDir: string; readonly workspaceId?: string } | undefined
+  resolveDirSync?(spaceId: string, options?: { readonly createIfMissing?: boolean }): string | undefined
+  ensure?(spaceId: string): Promise<{ readonly rootDir: string; readonly workspaceId?: string }>
+}
+
 function resolveSpaceWorkspace(ctx: Context, spaceId: string): ResolvedSpaceWorkspace {
   const registry = readOptionalObject<WorkspaceRegistryPort>(ctx, 'workspaceRegistry')
+  const spaceRoot = readOptionalObject<SpaceRootPort>(ctx, 'spaceRoot')
+  const peeked = spaceRoot?.peek?.(spaceId)
+  if (peeked !== undefined) {
+    const workspace = peeked.workspaceId === undefined
+      ? undefined
+      : registry?.get?.(peeked.workspaceId) ?? registry?.list?.().find(item => workspaceIdOf(item) === peeked.workspaceId)
+    return {
+      cwd: peeked.rootDir,
+      ...(peeked.workspaceId === undefined ? {} : { workspaceId: peeked.workspaceId }),
+      ...(workspace === undefined ? {} : { workspace }),
+    }
+  }
   const spaces = readOptionalObject<SpaceRegistryPort>(ctx, 'spaceRegistry')
   const mount = mountedWorkspaceOf(registry, spaces, spaceId)
   const mountedPath = workspacePathOf(mount?.mounted)
@@ -199,6 +218,8 @@ function resolveSpaceWorkspace(ctx: Context, spaceId: string): ResolvedSpaceWork
       workspace: first,
     }
   }
+  const ensuredSync = spaceRoot?.resolveDirSync?.(spaceId, { createIfMissing: true })
+  if (ensuredSync !== undefined) return { cwd: ensuredSync }
   const dshHome = process.env['DSH_HOME']?.trim() || join(homedir(), '.dsh')
   const dir = join(dshHome, 'workspaces', sanitizeSpaceSegment(spaceId))
   mkdirSync(dir, { recursive: true })
@@ -333,6 +354,16 @@ function readLaunchTaskSession(ctx: Context): LaunchTaskSessionPort | undefined 
         }
       }
     } else {
+      const spaceRoot = readOptionalObject<SpaceRootPort>(ctx, 'spaceRoot')
+      if (typeof spaceRoot?.ensure === 'function'
+        && spaceRoot.canAutoMount?.() === true
+        && spaceRoot.peek?.(request.spaceId) === undefined) {
+        try {
+          await spaceRoot.ensure(request.spaceId)
+        } catch (error: unknown) {
+          ctx.logger.warn(`workspace-work: spaceRoot.ensure failed for space ${request.spaceId}: ${String(error)}`)
+        }
+      }
       const target = resolveSpaceWorkspace(ctx, request.spaceId)
       if (typeof sessionController?.create === 'function') {
         try {
@@ -443,6 +474,9 @@ function readLaunchTaskSession(ctx: Context): LaunchTaskSessionPort | undefined 
 }
 
 function registeredSpaceWorkspaceDir(ctx: Context, spaceId: string): string | undefined {
+  const spaceRoot = readOptionalObject<SpaceRootPort>(ctx, 'spaceRoot')
+  const peeked = spaceRoot?.peek?.(spaceId)?.rootDir
+  if (peeked !== undefined) return peeked
   const registry = readOptionalObject<WorkspaceRegistryPort>(ctx, 'workspaceRegistry')
   const spaces = readOptionalObject<SpaceRegistryPort>(ctx, 'spaceRegistry')
   const mountedPath = workspacePathOf(mountedWorkspaceOf(registry, spaces, spaceId)?.mounted)

@@ -6,15 +6,17 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { z } from 'zod'
 import { AllowanceId } from '@moonweaveai/dsh-experimental-autonomy'
 import {
-  EntityId, type ActionDefinition, type EntityFilter, type EntityPage, type WorkspaceActor,
+  EntityId, type EntityFilter, type EntityPage, type EntitySummary, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { SessionId } from '@moonweaveai/dsh-session/types'
-import { bumpPatch, entityOf, isActivePerson, nameOf, pageOf, refuse, whereText, type CommsContext } from './core.ts'
+import {
+  bumpPatch, entityHref, entityOf, humanTitle, isActivePerson, looksLikeOpaqueId, nameOf, pageOf, refuse,
+  resolveFromEntities, whereText, type CommsContext,
+} from './core.ts'
 import type { CheckpointRecord, SessionRecord } from './schema.ts'
 import type { SessionStatus } from './types.ts'
 
@@ -81,33 +83,45 @@ function checkpointOf(c: CommsContext, id: string, actor: WorkspaceActor): Check
   return record
 }
 
-const createInput = z.object({
-  agent: z.string().min(1),
-  title: z.string().trim().min(1).max(200),
-  project: z.string().min(1).optional(),
-  task: z.string().min(1).optional(),
-  sessionId: z.string().min(1).optional(),
-  cwd: z.string().min(1).optional(),
-})
-const bindAgentInput = z.object({
-  sessionId: z.string().min(1),
-  agent: z.string().min(1),
-  title: z.string().trim().min(1).max(200).optional(),
-})
-const setSwarmModeInput = z.object({
-  sessionId: z.string().min(1),
-  enabled: z.boolean(),
-  selectedAgentIds: z.array(z.string().min(1)).optional(),
-  teamId: z.string().min(1).optional(),
-})
-const renameInput = z.object({ id: z.string().min(1), title: z.string().trim().min(1).max(200) })
-const idInput = z.object({ id: z.string().min(1) })
-const checkpointInput = z.object({
-  session: z.string().min(1),
-  title: z.string().trim().max(200).optional(),
-  branch: z.boolean().optional(),
-  from: z.string().min(1).optional(),
-})
+function summarizeSession(c: CommsContext, entity: WorkspaceEntity): EntitySummary {
+  const rawTitle = typeof entity['title'] === 'string' ? entity['title'].trim() : ''
+  const productSessionId = typeof entity['sessionId'] === 'string' ? entity['sessionId'] : undefined
+  const titleCandidate = productSessionId !== undefined && rawTitle === productSessionId ? '' : rawTitle
+  const title = humanTitle(titleCandidate, String(entity.id), 'Conversation')
+  const agentId = typeof entity['agent'] === 'string' ? entity['agent'] : undefined
+  const agentName = agentId === undefined ? undefined : nameOf(c, agentId)
+  const subtitle = agentName !== undefined && agentName.trim() !== '' && !looksLikeOpaqueId(agentName) ? agentName : undefined
+  const status = typeof entity['status'] === 'string' ? entity['status'] : undefined
+  const statusTone = status === 'running'
+    ? 'info'
+    : status === 'waiting'
+      ? 'warning'
+      : status === 'idle'
+        ? 'success'
+        : 'neutral'
+  return {
+    title,
+    ...(subtitle === undefined ? {} : { subtitle }),
+    ...(status === undefined ? {} : { badge: status }),
+    icon: 'session',
+    statusTone,
+    href: entityHref(SESSION_KIND, String(entity.id)),
+  }
+}
+
+function summarizeCheckpoint(entity: WorkspaceEntity): EntitySummary {
+  const fallback = entity['kind'] === 'branch' ? 'Branch' : 'Checkpoint'
+  const title = humanTitle(entity['title'], String(entity.id), fallback)
+  const status = typeof entity['status'] === 'string' ? entity['status'] : undefined
+  const statusTone = status === 'open' ? 'info' : status === 'reverted' ? 'warning' : 'neutral'
+  return {
+    title,
+    ...(status === undefined ? {} : { badge: status }),
+    icon: 'checkpoint',
+    statusTone,
+    href: entityHref(CHECKPOINT_KIND, String(entity.id)),
+  }
+}
 
 /** Optional lifecycle hooks wired by the `workspace-comms` host entrypoint. */
 export interface RegisterSessionsOptions {
@@ -128,37 +142,109 @@ export function registerSessions(
   options?: RegisterSessionsOptions,
 ): () => void {
   const put = async (record: SessionRecord) => { await c.domain.table('session').put(record.id, record) }
-  const disposers = [
-    workspace.registerKind(SESSION_KIND, {
-      list(filter: EntityFilter, viewer: WorkspaceActor): EntityPage {
-        const agent = whereText(filter, 'agent')
-        const items = [...c.domain.table('session').entries()].map(([, row]) => row)
-          .filter(record => record.spaceId === viewer.spaceId && (agent === undefined || record.agent === agent))
+  const disposeSessionKind = workspace.registerKind(SESSION_KIND, {
+    descriptor: {
+      summary: 'Work session pairing an agent with a Space, project, or task.',
+      searchableFields: ['title', 'status'],
+      summarize: entity => summarizeSession(c, entity),
+      resolveRef(query: string, viewer: WorkspaceActor) {
+        const entities = [...c.domain.table('session').entries()]
+          .map(([, row]) => row)
+          .filter(record => record.spaceId === viewer.spaceId)
           .sort((a, b) => b.created - a.created)
           .map(record => sessionEntity(c, record, viewer))
-        return pageOf(items, filter)
+        return resolveFromEntities(
+          SESSION_KIND,
+          entities,
+          entity => summarizeSession(c, entity),
+          query,
+          entity => typeof entity['sessionId'] === 'string' ? [entity['sessionId']] : [],
+        )
       },
-      get(id: EntityId, viewer: WorkspaceActor): WorkspaceEntity | undefined {
-        const record = c.domain.table('session').get(id)
-        return record === undefined || record.spaceId !== viewer.spaceId ? undefined : sessionEntity(c, record, viewer)
-      },
-    }),
-    workspace.registerKind(CHECKPOINT_KIND, {
-      list(filter: EntityFilter, viewer: WorkspaceActor): EntityPage {
-        const session = whereText(filter, 'session')
-        const items = [...c.domain.table('checkpoint').entries()].map(([, row]) => row)
-          .filter(record => record.spaceId === viewer.spaceId && (session === undefined || record.session === session))
-          .sort((a, b) => a.at - b.at)
-          .map(record => checkpointEntity(c, record))
-        return pageOf(items, filter)
-      },
-      get(id: EntityId, viewer: WorkspaceActor): WorkspaceEntity | undefined {
-        const record = c.domain.table('checkpoint').get(id)
-        return record === undefined || record.spaceId !== viewer.spaceId ? undefined : checkpointEntity(c, record)
-      },
-    }),
+    },
+    list(filter: EntityFilter, viewer: WorkspaceActor): EntityPage {
+      const agent = whereText(filter, 'agent')
+      const items = [...c.domain.table('session').entries()].map(([, row]) => row)
+        .filter(record => record.spaceId === viewer.spaceId && (agent === undefined || record.agent === agent))
+        .sort((a, b) => b.created - a.created)
+        .map(record => sessionEntity(c, record, viewer))
+      return pageOf(items, filter)
+    },
+    get(id: EntityId, viewer: WorkspaceActor): WorkspaceEntity | undefined {
+      const record = c.domain.table('session').get(id)
+      return record === undefined || record.spaceId !== viewer.spaceId ? undefined : sessionEntity(c, record, viewer)
+    },
+  })
+  const disposeCheckpointKind = workspace.registerKind(CHECKPOINT_KIND, {
+    descriptor: {
+      summary: 'Saved session checkpoint or branch snapshot.',
+      searchableFields: ['title', 'status', 'kind'],
+      summarize: summarizeCheckpoint,
+    },
+    list(filter: EntityFilter, viewer: WorkspaceActor): EntityPage {
+      const session = whereText(filter, 'session')
+      const items = [...c.domain.table('checkpoint').entries()].map(([, row]) => row)
+        .filter(record => record.spaceId === viewer.spaceId && (session === undefined || record.session === session))
+        .sort((a, b) => a.at - b.at)
+        .map(record => checkpointEntity(c, record))
+      return pageOf(items, filter)
+    },
+    get(id: EntityId, viewer: WorkspaceActor): WorkspaceEntity | undefined {
+      const record = c.domain.table('checkpoint').get(id)
+      return record === undefined || record.spaceId !== viewer.spaceId ? undefined : checkpointEntity(c, record)
+    },
+  })
+  const sk = workspace.schemaKit
+  const createInput = sk.object({
+    agent: sk.entityRef('person', { aliases: ['agentId'] }),
+    title: sk.string({ trim: true, min: 1, max: 200, aliases: ['name'] }),
+    project: sk.optional(sk.entityRef('project', { aliases: ['projectId'] })),
+    task: sk.optional(sk.entityRef('task', { aliases: ['taskId'] })),
+    sessionId: sk.optional(sk.string({ min: 1 })),
+    cwd: sk.optional(sk.string({ min: 1 })),
+  })
+  const bindAgentInput = sk.object({
+    sessionId: sk.entityRef(SESSION_KIND, { aliases: ['session', 'id'] }),
+    agent: sk.entityRef('person', { aliases: ['agentId'] }),
+    title: sk.optional(sk.string({ trim: true, min: 1, max: 200, aliases: ['name'] })),
+  })
+  const setSwarmModeInput = sk.object({
+    sessionId: sk.entityRef(SESSION_KIND, { aliases: ['session', 'id'] }),
+    enabled: sk.boolean(),
+    selectedAgentIds: sk.optional(sk.array(sk.entityRef('person'))),
+    teamId: sk.optional(sk.entityRef('team', { aliases: ['team'] })),
+  })
+  const sessionIdField = sk.entityRef(SESSION_KIND, { aliases: ['session', 'sessionId'] })
+  const renameInput = sk.object({
+    id: sessionIdField,
+    title: sk.string({ trim: true, min: 1, max: 200, aliases: ['name'] }),
+  })
+  const sessionRefInput = sk.object({ id: sessionIdField })
+  const checkpointIdField = sk.entityRef(CHECKPOINT_KIND, { aliases: ['checkpoint', 'checkpointId'] })
+  const checkpointRefInput = sk.object({ id: checkpointIdField })
+  const checkpointInput = sk.object({
+    session: sk.entityRef(SESSION_KIND, { aliases: ['sessionId'] }),
+    title: sk.optional(sk.string({ trim: true, max: 200, aliases: ['name'] })),
+    branch: sk.optional(sk.boolean()),
+    from: sk.optional(sk.entityRef(CHECKPOINT_KIND)),
+  })
+  const requestRevertInput = sk.object({
+    checkpoint: sk.entityRef(CHECKPOINT_KIND, { aliases: ['id', 'checkpointId'] }),
+  })
+  const reopenCheckpointInput = sk.object({
+    id: checkpointIdField,
+    backup: sk.optional(sk.entityRef(CHECKPOINT_KIND)),
+    discarded: sk.optional(sk.array(sk.entityRef(CHECKPOINT_KIND))),
+  })
+
+  const disposers = [
+    disposeSessionKind,
+    disposeCheckpointKind,
     workspace.registerAction('createSession', {
       authority: 'routine',
+      area: 'comms',
+      kind: SESSION_KIND,
+      summary: 'Create a work session bound to an active agent.',
       input: createInput,
       plan(input, actor) {
         if (!isActivePerson(c, input.agent) || c.residents.get(ResidentId(input.agent)) === undefined) refuse('session.needs-agent')
@@ -184,12 +270,15 @@ export function registerSessions(
             }
             return { value: id, patches: [bumpPatch(c, SESSION_KIND, id)] }
           },
-          inverse: outcome => ({ action: 'closeSession', input: { id: outcome.value } }),
+          inverse: (outcome: { readonly value: string }) => ({ action: 'closeSession', input: { id: outcome.value } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof createInput>, string>),
+    }),
     workspace.registerAction('bindSessionAgent', {
       authority: 'routine',
+      area: 'comms',
+      kind: SESSION_KIND,
+      summary: 'Bind or reassign the active agent for a product session.',
       input: bindAgentInput,
       plan(input, actor) {
         const residentId = ResidentId(input.agent)
@@ -223,14 +312,17 @@ export function registerSessions(
             await c.bindSessionResident?.(SessionId(input.sessionId), residentId)
             return { value: id, patches: [bumpPatch(c, SESSION_KIND, id)] }
           },
-          inverse: outcome => existing !== undefined
+          inverse: (outcome: { readonly value: string }) => existing !== undefined
             ? { action: 'bindSessionAgent', input: { sessionId: input.sessionId, agent: existing.agent, title: existing.title } }
             : { action: 'closeSession', input: { id: outcome.value } },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof bindAgentInput>, string>),
+    }),
     workspace.registerAction('setSessionSwarmMode', {
       authority: 'routine',
+      area: 'comms',
+      kind: SESSION_KIND,
+      summary: 'Configure multi-agent swarm mode settings on a work session.',
       input: setSwarmModeInput,
       plan(input, actor) {
         const existing = [...c.domain.table('session').entries()]
@@ -266,9 +358,12 @@ export function registerSessions(
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof setSwarmModeInput>, string>),
+    }),
     workspace.registerAction('renameSession', {
       authority: 'routine',
+      area: 'comms',
+      kind: SESSION_KIND,
+      summary: 'Rename a work session and its bound product session.',
       input: renameInput,
       plan(input, actor) {
         const record = sessionOf(c, input.id, actor)
@@ -285,10 +380,13 @@ export function registerSessions(
           inverse: () => ({ action: 'renameSession', input: { id: record.id, title: record.title } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof renameInput>, null>),
+    }),
     workspace.registerAction('closeSession', {
       authority: 'routine',
-      input: idInput,
+      area: 'comms',
+      kind: SESSION_KIND,
+      summary: 'Close a work session and revoke its session-scoped allowances.',
+      input: sessionRefInput,
       plan(input, actor) {
         const record = sessionOf(c, input.id, actor)
         if (record.closedAt !== undefined) refuse('session.already-closed')
@@ -309,10 +407,13 @@ export function registerSessions(
           inverse: () => ({ action: 'reopenSession', input: { id: record.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    }),
     workspace.registerAction('reopenSession', {
       authority: 'routine',
-      input: idInput,
+      area: 'comms',
+      kind: SESSION_KIND,
+      summary: 'Reopen a previously closed work session.',
+      input: sessionRefInput,
       plan(input, actor) {
         const record = sessionOf(c, input.id, actor)
         if (record.closedAt === undefined) refuse('session.not-closed')
@@ -327,9 +428,12 @@ export function registerSessions(
           inverse: () => ({ action: 'closeSession', input: { id: record.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    }),
     workspace.registerAction('createCheckpoint', {
       authority: 'routine',
+      area: 'comms',
+      kind: CHECKPOINT_KIND,
+      summary: 'Create a checkpoint or branch on a work session.',
       input: checkpointInput,
       plan(input, actor) {
         const session = sessionOf(c, input.session, actor)
@@ -346,13 +450,16 @@ export function registerSessions(
             })
             return { value: id, patches: [bumpPatch(c, CHECKPOINT_KIND, id)] }
           },
-          inverse: outcome => ({ action: 'deleteCheckpoint', input: { id: outcome.value } }),
+          inverse: (outcome: { readonly value: string }) => ({ action: 'deleteCheckpoint', input: { id: outcome.value } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof checkpointInput>, string>),
+    }),
     workspace.registerAction('deleteCheckpoint', {
       authority: 'routine',
-      input: idInput,
+      area: 'comms',
+      kind: CHECKPOINT_KIND,
+      summary: 'Delete a session checkpoint.',
+      input: checkpointRefInput,
       plan(input, actor) {
         const record = checkpointOf(c, input.id, actor)
         return {
@@ -364,10 +471,13 @@ export function registerSessions(
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    }),
     workspace.registerAction('requestRevert', {
       authority: 'sensitive',
-      input: z.object({ checkpoint: z.string().min(1) }),
+      area: 'comms',
+      kind: CHECKPOINT_KIND,
+      summary: 'Revert a session to an earlier open checkpoint, creating a safety backup checkpoint.',
+      input: requestRevertInput,
       plan(input, actor) {
         const record = checkpointOf(c, input.checkpoint, actor)
         const session = sessionOf(c, record.session, actor)
@@ -407,20 +517,19 @@ export function registerSessions(
               ],
             }
           },
-          inverse: outcome => ({
+          inverse: (outcome: { readonly value: { readonly backup: string; readonly discarded: readonly string[] } }) => ({
             action: 'reopenCheckpoint',
-            input: { id: record.id, backup: outcome.value.backup, discarded: outcome.value.discarded },
+            input: { id: record.id, backup: outcome.value.backup, discarded: [...outcome.value.discarded] },
           }),
         }
       },
-    } satisfies ActionDefinition<{ checkpoint: string }, { backup: string; discarded: string[] }>),
+    }),
     workspace.registerAction('reopenCheckpoint', {
       authority: 'routine',
-      input: z.object({
-        id: z.string().min(1),
-        backup: z.string().min(1).optional(),
-        discarded: z.array(z.string().min(1)).optional(),
-      }),
+      area: 'comms',
+      kind: CHECKPOINT_KIND,
+      summary: 'Undo a checkpoint revert and restore discarded checkpoints.',
+      input: reopenCheckpointInput,
       plan(input, actor) {
         const record = checkpointOf(c, input.id, actor)
         const session = sessionOf(c, record.session, actor)
@@ -447,7 +556,7 @@ export function registerSessions(
           },
         }
       },
-    } satisfies ActionDefinition<{ id: string; backup?: string | undefined; discarded?: string[] | undefined }, null>),
+    }),
   ]
   return () => { for (const dispose of disposers) dispose() }
 }

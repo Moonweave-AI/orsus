@@ -15,7 +15,10 @@ export interface ReferenceInsert {
   readonly source: string
   readonly ref: string
   readonly label: string
-  readonly appearance?: 'session' | 'file' | 'folder'
+  readonly appearance?:
+    | 'session' | 'file' | 'folder'
+    | 'doc' | 'db' | 'task' | 'project' | 'milestone' | 'goal' | 'run'
+    | 'person' | 'agent' | 'team' | 'role' | 'group' | 'message' | 'block' | 'entity'
   readonly clipboardText: string
 }
 

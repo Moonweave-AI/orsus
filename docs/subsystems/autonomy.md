@@ -151,6 +151,15 @@ noteSinkApproved(exec: ToolExecution): void
 sinkApproved(exec: ToolExecution): boolean
 
 /**
+ * Whether the autonomy gate is currently probing downstream listeners before running its own
+ * single fresh-approval prompt for this sink call, so downstream sink providers skip duplicate
+ * `describeToolApproval` registration.
+ * @param exec - the pending call.
+ * @returns true while autonomy owns the in-flight sink approval for this call.
+ */
+isAwaitingSinkApproval?(exec: ToolExecution): boolean
+
+/**
  * Classify one call in the context of a Session.
  * @param agent - calling Agent, for write scope lookup.
  * @param toolName - registered tool name.

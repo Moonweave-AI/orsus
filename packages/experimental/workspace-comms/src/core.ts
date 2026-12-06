@@ -18,8 +18,8 @@ import type SpaceRegistry from '@moonweaveai/dsh-space'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import {
-  EntityId, WorkspaceActionInvalid, type EntityFilter, type EntityPage, type EntityPatch, type WorkspaceActor, type WorkspaceDomainService,
-  type WorkspaceEntity,
+  EntityId, WorkspaceActionInvalid, type EntityFilter, type EntityPage, type EntityPatch, type EntityRefResolution,
+  type EntitySummary, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { FloorController } from './floor-controller.ts'
 import type { MissionScheduler } from './mission-scheduler.ts'
@@ -263,4 +263,98 @@ export function bumpPatch(c: CommsContext, kind: string, id: string, op: 'put' |
  */
 export function plain(value: unknown): JsonValue {
   return JSON.parse(JSON.stringify(value)) as JsonValue
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
+const OPAQUE_PREFIX_RE = /^(?:ses|msg|cp|ch|grp|dm|inb|alw|res|usr|spc)[_-][0-9a-z_-]{6,}$/iu
+
+/**
+ * Format a canonical `dsh://<kind>/<id>` entity URI without extra runtime package imports.
+ * @param kind - entity kind name.
+ * @param id - entity identifier.
+ * @returns canonical URI string.
+ */
+export function entityHref(kind: string, id: string): string {
+  return `dsh://${kind}/${encodeURIComponent(id)}`
+}
+
+/**
+ * Check whether a string looks like a bare opaque identifier (UUID or prefixed token) rather than a human title.
+ * @param value - candidate display string.
+ * @returns true when the value looks like an opaque system id.
+ */
+export function looksLikeOpaqueId(value: string): boolean {
+  const trimmed = value.trim()
+  return UUID_RE.test(trimmed) || OPAQUE_PREFIX_RE.test(trimmed)
+}
+
+/**
+ * Pick a human-readable display title, falling back when the candidate is empty, equals the raw id, or looks opaque.
+ * @param candidate - raw title or name field.
+ * @param entityId - entity id to avoid echoing verbatim.
+ * @param fallback - non-empty human fallback label.
+ * @returns normalized display title.
+ */
+export function humanTitle(candidate: unknown, entityId: string, fallback: string): string {
+  if (typeof candidate !== 'string') return fallback
+  const trimmed = candidate.trim()
+  if (trimmed === '' || trimmed === entityId || looksLikeOpaqueId(trimmed)) return fallback
+  return trimmed
+}
+
+/**
+ * Resolve a reference query against a list of visible entities by exact id, `dsh://` URI, extra keys, or title match.
+ * @param kind - entity kind name.
+ * @param entities - visible entities of that kind.
+ * @param summarize - summary projector for matching entities.
+ * @param query - raw user or model query string.
+ * @param extraKeys - optional extra exact-match keys per entity (such as `sessionId`).
+ * @returns exact match, ambiguous candidate list, or none.
+ */
+export function resolveFromEntities(
+  kind: string,
+  entities: readonly WorkspaceEntity[],
+  summarize: (entity: WorkspaceEntity) => EntitySummary,
+  query: string,
+  extraKeys?: (entity: WorkspaceEntity) => readonly string[],
+): EntityRefResolution {
+  const trimmed = query.trim()
+  if (trimmed === '') return { status: 'none' }
+  const uriPrefix = `dsh://${kind}/`
+  let normalized = trimmed
+  if (trimmed.startsWith(uriPrefix)) {
+    const rawId = trimmed.slice(uriPrefix.length)
+    try {
+      normalized = decodeURIComponent(rawId)
+    } catch (_err: unknown) {
+      // Keep raw suffix when URI percent-encoding is malformed.
+      normalized = rawId
+    }
+  }
+  const byId = entities.find(entity =>
+    String(entity.id) === normalized
+    || String(entity.id) === trimmed
+    || (extraKeys?.(entity).some(key => key === normalized || key === trimmed) ?? false))
+  if (byId !== undefined) {
+    return { status: 'exact', id: byId.id, summary: summarize(byId) }
+  }
+  const lower = normalized.toLowerCase()
+  const projected = entities.map(entity => ({ entity, summary: summarize(entity) }))
+  const exact = projected.filter(item =>
+    item.summary.title.toLowerCase() === lower
+    || (extraKeys?.(item.entity).some(key => key.toLowerCase() === lower) ?? false))
+  if (exact.length === 1 && exact[0] !== undefined) {
+    return { status: 'exact', id: exact[0].entity.id, summary: exact[0].summary }
+  }
+  if (exact.length > 1) {
+    return { status: 'ambiguous', candidates: exact.slice(0, 8).map(item => ({ id: item.entity.id, summary: item.summary })) }
+  }
+  const partial = projected.filter(item => item.summary.title.toLowerCase().includes(lower))
+  if (partial.length === 1 && partial[0] !== undefined) {
+    return { status: 'exact', id: partial[0].entity.id, summary: partial[0].summary }
+  }
+  if (partial.length > 1) {
+    return { status: 'ambiguous', candidates: partial.slice(0, 8).map(item => ({ id: item.entity.id, summary: item.summary })) }
+  }
+  return { status: 'none' }
 }

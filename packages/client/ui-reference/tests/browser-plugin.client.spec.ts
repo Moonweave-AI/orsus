@@ -6,6 +6,7 @@
 import { Context, Service } from '@moonweaveai/cordis'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
+import { EntityRegistryService } from '@moonweaveai/dsh-client-ui-entity-surface/client'
 import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
 import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
 import { UiConversation } from '@moonweaveai/dsh-client-ui-conversation/src/client/conversation/assembly.ts'
@@ -702,5 +703,71 @@ describe('reference preview', () => {
     expect(source.openReference?.(session, { ref: '@[Research](dsh-session:abc)', appearance: 'session' })).toBe(false)
     expect(openResource).toHaveBeenCalledTimes(2)
     await fiber.dispose()
+  })
+})
+
+describe('entity adapters', () => {
+  function createTestRegistry(): EntityRegistryService {
+    return new EntityRegistryService()
+  }
+
+  it('registers session, fallback file, and fallback folder adapters on entityRegistry', async () => {
+    const { ctx } = await bench(undefined, undefined, {
+      'ses-alpha': {
+        updatedAt: UPDATED_AT,
+        projectionValues: { title: 'Quarterly Planning' },
+      },
+    })
+    const openSession = vi.fn()
+    ctx.provide('uiWorkspace', { openSession } as never)
+    const registry = createTestRegistry()
+    ctx.provide('entityRegistry', registry)
+
+    await vi.waitFor(() => {
+      expect(registry.getAdapter('session')).toBeDefined()
+    })
+
+    // Session peek resolves human title instead of raw ses-... id
+    const sessionSnap = registry.readSnapshot({ kind: 'session', id: 'ses-alpha' })
+    expect(sessionSnap.status).toBe('ready')
+    expect(sessionSnap.title).toBe('Quarterly Planning')
+    expect(sessionSnap.title).not.toContain('ses-alpha')
+
+    // Session click opens via uiWorkspace.openSession
+    registry.getAdapter('session')?.open?.({ kind: 'session', id: 'ses-alpha' }, 'peek')
+    expect(openSession).toHaveBeenCalledWith('ses-alpha')
+
+    // Session search matches human titles
+    const hits = await registry.search('quarterly', 10)
+    expect(hits).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'session', id: 'ses-alpha', title: 'Quarterly Planning' }),
+    ]))
+
+    // Fallback file and folder adapters resolve path basename + parent and open files in sidebarRight
+    const openResource = vi.spyOn(ctx.sidebarRight, 'openResource')
+    expect(registry.readSnapshot({ kind: 'file', id: 'docs/spec.md' })).toMatchObject({
+      status: 'ready', kind: 'file', title: 'spec.md', subtitle: 'docs',
+    })
+    expect(registry.readSnapshot({ kind: 'folder', id: 'src/client/' })).toMatchObject({
+      status: 'ready', kind: 'folder', title: 'client', subtitle: 'src',
+    })
+    registry.getAdapter('file')?.open?.({ kind: 'file', id: 'docs/spec.md' }, 'peek')
+    expect(openResource).toHaveBeenCalledWith('dsh-resource://file/session/target/docs/spec.md')
+  })
+
+  it('does not overwrite an already-registered domain file adapter', async () => {
+    const { ctx } = await bench()
+    const registry = createTestRegistry()
+    const customFile = {
+      kind: 'file',
+      peek: (id: string) => ({ status: 'ready' as const, kind: 'file', id, title: 'CustomFile' }),
+    }
+    registry.register(customFile)
+    ctx.provide('entityRegistry', registry)
+
+    await vi.waitFor(() => {
+      expect(registry.getAdapter('session')).toBeDefined()
+    })
+    expect(registry.readSnapshot({ kind: 'file', id: 'f1' }).title).toBe('CustomFile')
   })
 })

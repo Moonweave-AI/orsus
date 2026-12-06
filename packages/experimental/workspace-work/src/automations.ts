@@ -8,18 +8,18 @@
  * @module @moonweaveai/dsh-experimental-workspace-work/automations
  */
 
-import { z } from 'zod'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import {
-  EntityId, WorkspaceActionInvalid, type ActionDefinition, type EntityFilter, type EntityPage, type EntityPatch, type WorkspaceActor,
-  type WorkspaceDomainService, type WorkspaceEntity,
+  EntityId, WorkspaceActionInvalid,
+  type EntityFilter, type EntityPage, type EntityPatch, type EntitySummary, type SemanticField,
+  type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { opaqueId, slug } from './ids.ts'
 import {
   ACCESS, Changes, adapterOf, applyPatch, entityOf, ownRow, toJson, undoPatch, type Access, type ListedAccess, type Row, type WorkDomain,
 } from './kernel.ts'
 import { cleanHumanTitle, isOpaqueId, parseUuidPrefixedTitle, type ResolveRunTitlePort } from './runs.ts'
-import { OVERLAP_POLICY, jsonRecordSchema, type AutomationRecord, type RunLogRecord, type ScheduleRecord } from './schema.ts'
+import { OVERLAP_POLICY, type AutomationRecord, type RunLogRecord, type ScheduleRecord } from './schema.ts'
 
 /** Kind name of recurring schedules. */
 export const SCHEDULE_KIND = 'schedule'
@@ -128,40 +128,64 @@ export interface AutomationsServicePort {
   onRun(listener: (change: { readonly runId: string; readonly ruleId: string }) => void): () => void
 }
 
-const id = z.string().min(1).max(120)
-const text = z.string().trim().min(1).max(200)
-const idInput = z.object({ id })
-
-const triggerSpecSchema = jsonRecordSchema
-const actionSpecSchema = jsonRecordSchema
-const conditionSpecSchema = jsonRecordSchema
-
-const commonCreateFields = {
-  id: id.optional(),
-  title: text,
-  owner: id.optional(),
-  project: id.optional(),
-  instruction: z.string().max(4000).optional(),
-  overlap: z.enum(OVERLAP_POLICY).optional(),
-  notify: z.boolean().optional(),
-  triggerSpec: triggerSpecSchema.optional(),
-  actions: z.array(actionSpecSchema).max(20).optional(),
-  conditions: conditionSpecSchema.optional(),
-  approveExternal: z.boolean().optional(),
-  rev: z.number().int().positive().optional(),
+function summarizeSchedule(entity: WorkspaceEntity): EntitySummary {
+  const title = typeof entity['title'] === 'string' && entity['title'].trim() !== ''
+    ? entity['title'].trim()
+    : 'Scheduled rule'
+  const every = typeof entity['every'] === 'string' ? entity['every'] : undefined
+  const paused = entity['paused'] === true
+  return {
+    title,
+    ...(every === undefined ? {} : { subtitle: every }),
+    badge: paused ? 'paused' : 'active',
+    icon: SCHEDULE_KIND,
+    statusTone: paused ? 'neutral' : 'success',
+    href: `dsh://${SCHEDULE_KIND}/${String(entity.id)}`,
+  }
 }
 
-const commonPatchFields = {
-  title: text.optional(),
-  owner: id.optional(),
-  project: id.nullable().optional(),
-  instruction: z.string().max(4000).nullable().optional(),
-  overlap: z.enum(OVERLAP_POLICY).nullable().optional(),
-  notify: z.boolean().nullable().optional(),
-  triggerSpec: triggerSpecSchema.optional(),
-  actions: z.array(actionSpecSchema).max(20).optional(),
-  conditions: conditionSpecSchema.optional(),
-  approveExternal: z.boolean().optional(),
+function summarizeAutomation(entity: WorkspaceEntity): EntitySummary {
+  const title = typeof entity['title'] === 'string' && entity['title'].trim() !== ''
+    ? entity['title'].trim()
+    : 'Automation rule'
+  const trigger = typeof entity['trigger'] === 'string' ? entity['trigger'] : undefined
+  const enabled = entity['on'] !== false
+  return {
+    title,
+    ...(trigger === undefined ? {} : { subtitle: trigger }),
+    badge: enabled ? 'on' : 'off',
+    icon: AUTOMATION_KIND,
+    statusTone: enabled ? 'success' : 'neutral',
+    href: `dsh://${AUTOMATION_KIND}/${String(entity.id)}`,
+  }
+}
+
+interface CommonCreate {
+  readonly id?: string
+  readonly title: string
+  readonly owner?: string
+  readonly project?: string
+  readonly instruction?: string
+  readonly overlap?: (typeof OVERLAP_POLICY)[number]
+  readonly notify?: boolean
+  readonly triggerSpec?: Record<string, JsonValue>
+  readonly actions?: readonly Record<string, JsonValue>[]
+  readonly conditions?: Record<string, JsonValue>
+  readonly approveExternal?: boolean
+  readonly rev?: number
+}
+
+interface CommonPatch {
+  readonly title?: string
+  readonly owner?: string
+  readonly project?: string | null
+  readonly instruction?: string | null
+  readonly overlap?: (typeof OVERLAP_POLICY)[number] | null
+  readonly notify?: boolean | null
+  readonly triggerSpec?: Record<string, JsonValue>
+  readonly actions?: readonly Record<string, JsonValue>[]
+  readonly conditions?: Record<string, JsonValue>
+  readonly approveExternal?: boolean
 }
 
 function optionalAutomationFields(source: {
@@ -188,39 +212,6 @@ function optionalAutomationFields(source: {
     ...(source.actions === undefined ? {} : { actions: [...source.actions] }),
   }
 }
-
-const createScheduleInput = z.object({
-  ...commonCreateFields,
-  every: z.string().trim().min(1).max(120),
-  paused: z.boolean().optional(),
-})
-const updateScheduleInput = z.object({
-  id,
-  patch: z.object({ ...commonPatchFields, every: z.string().trim().min(1).max(120).optional() }),
-})
-const setSchedulePausedInput = z.object({ id, paused: z.boolean() })
-
-const createAutomationInput = z.object({
-  ...commonCreateFields,
-  trigger: text,
-  on: z.boolean().optional(),
-})
-const updateAutomationInput = z.object({
-  id,
-  patch: z.object({ ...commonPatchFields, trigger: text.optional() }),
-})
-const setAutomationOnInput = z.object({ id, on: z.boolean() })
-const runNowInput = z.object({
-  kind: z.enum([SCHEDULE_KIND, AUTOMATION_KIND]),
-  id,
-  fail: z.boolean().optional(),
-  durationMs: z.number().int().nonnegative().optional(),
-})
-const testAutomationInput = z.object({
-  id,
-  eventKind: z.string().min(1).optional(),
-  data: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
-})
 
 const DAY_INDEX: Readonly<Record<string, number>> = {
   sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6,
@@ -521,9 +512,6 @@ const RULE_KEYS = {
   },
 } as const
 
-type CommonCreate = Omit<z.infer<typeof createScheduleInput>, 'every' | 'paused'>
-type CommonPatch = Omit<z.infer<typeof updateScheduleInput>['patch'], 'every'>
-
 /**
  * Register the `schedule` and `automation` kinds and their actions.
  * When `getAutomations` returns a live `ctx.automations` engine, rules and runs bridge directly to it and
@@ -815,8 +803,117 @@ export function registerAutomations(
     ? patch
     : { ...patch, title: sanitizeAutomationTitle(actor.spaceId, patch.title, owner, kind, resolveRunTitle) }
 
+  const sk = workspace.schemaKit
+  const idStr = sk.string({ min: 1, max: 120 })
+  const textField = sk.string({ trim: true, min: 1, max: 200, aliases: ['name'] })
+  const scheduleIdField = sk.entityRef(SCHEDULE_KIND, { aliases: ['scheduleId'] })
+  const automationIdField = sk.entityRef(AUTOMATION_KIND, { aliases: ['automationId'] })
+  const jsonRecordField = sk.record(sk.json())
+  const ownerField = sk.string({ min: 1, max: 120, aliases: ['agent', 'ownerId'] })
+  const projectField = sk.entityRef('project', { aliases: ['projectId'] })
+  const instructionField = sk.string({ max: 4000, aliases: ['note', 'prompt', 'description'] })
+  const overlapField = sk.enum(OVERLAP_POLICY)
+  const everyField = sk.string({ trim: true, min: 1, max: 120, aliases: ['cadence', 'cron'] })
+  const triggerTextField = sk.string({ trim: true, min: 1, max: 200 })
+
+  const scalarDataField: SemanticField<string | number | boolean> = {
+    meta: { type: 'string | number | boolean', required: true },
+    parse(raw, fieldName) {
+      if (typeof raw === 'string' || typeof raw === 'boolean') return { ok: true, value: raw }
+      if (typeof raw === 'number' && Number.isFinite(raw)) return { ok: true, value: raw }
+      return { ok: false, message: `Field '${fieldName}' must be a string, finite number, or boolean.` }
+    },
+  }
+
+  const commonCreateFields = {
+    id: sk.optional(idStr),
+    title: textField,
+    owner: sk.optional(ownerField),
+    project: sk.optional(projectField),
+    instruction: sk.optional(instructionField),
+    overlap: sk.optional(overlapField),
+    notify: sk.optional(sk.boolean()),
+    triggerSpec: sk.optional(jsonRecordField),
+    actions: sk.optional(sk.array(jsonRecordField, { max: 20 })),
+    conditions: sk.optional(jsonRecordField),
+    approveExternal: sk.optional(sk.boolean()),
+    rev: sk.optional(sk.number({ int: true, min: 1 })),
+  }
+
+  const commonPatchFields = {
+    title: sk.optional(textField),
+    owner: sk.optional(ownerField),
+    project: sk.optional(sk.nullable(projectField)),
+    instruction: sk.optional(sk.nullable(instructionField)),
+    overlap: sk.optional(sk.nullable(overlapField)),
+    notify: sk.optional(sk.nullable(sk.boolean())),
+    triggerSpec: sk.optional(jsonRecordField),
+    actions: sk.optional(sk.array(jsonRecordField, { max: 20 })),
+    conditions: sk.optional(jsonRecordField),
+    approveExternal: sk.optional(sk.boolean()),
+  }
+
+  const createScheduleInput = sk.object({
+    ...commonCreateFields,
+    every: everyField,
+    paused: sk.optional(sk.boolean()),
+  }, { description: 'Create a recurring schedule.' })
+
+  const updateScheduleInput = sk.patchEnvelope(
+    { id: scheduleIdField },
+    { ...commonPatchFields, every: sk.optional(everyField) },
+    { description: 'Update fields on a recurring schedule.' },
+  )
+
+  const setSchedulePausedInput = sk.object({
+    id: scheduleIdField,
+    paused: sk.boolean(),
+  }, { description: 'Pause or resume a recurring schedule.' })
+
+  const deleteScheduleInput = sk.object({ id: scheduleIdField })
+
+  const createAutomationInput = sk.object({
+    ...commonCreateFields,
+    trigger: triggerTextField,
+    on: sk.optional(sk.boolean({ aliases: ['enabled'] })),
+  }, { description: 'Create an event-driven automation rule.' })
+
+  const updateAutomationInput = sk.patchEnvelope(
+    { id: automationIdField },
+    { ...commonPatchFields, trigger: sk.optional(triggerTextField) },
+    { description: 'Update fields on an event-driven automation rule.' },
+  )
+
+  const setAutomationOnInput = sk.object({
+    id: automationIdField,
+    on: sk.boolean({ aliases: ['enabled'] }),
+  }, { description: 'Enable or disable an event-driven automation rule.' })
+
+  const deleteAutomationInput = sk.object({ id: automationIdField })
+
+  const runNowInput = sk.object({
+    kind: sk.enum([SCHEDULE_KIND, AUTOMATION_KIND] as const),
+    id: sk.entityRef(undefined, { aliases: ['ruleId', 'scheduleId', 'automationId'] }),
+    fail: sk.optional(sk.boolean()),
+    durationMs: sk.optional(sk.number({ int: true, min: 0 })),
+  }, { description: 'Trigger a schedule or automation immediately.' })
+
+  const testAutomationInput = sk.object({
+    id: sk.entityRef(AUTOMATION_KIND, { aliases: ['automationId', 'ruleId'] }),
+    eventKind: sk.optional(sk.string({ min: 1 })),
+    data: sk.optional(sk.record(scalarDataField)),
+  }, { description: 'Dry-run an automation rule against a sample event.' })
+
+  const scheduleLock = (input: { readonly id: string }, actor: WorkspaceActor) => [`schedule:${actor.spaceId}:${input.id}`]
+  const automationLock = (input: { readonly id: string }, actor: WorkspaceActor) => [`automation:${actor.spaceId}:${input.id}`]
+
   const disposers = [
     workspace.registerKind(SCHEDULE_KIND, {
+      descriptor: {
+        summary: 'Recurring scheduled rule executing prompts or actions on a cadence.',
+        searchableFields: ['title', 'every', 'instruction', 'owner', 'project'],
+        summarize: summarizeSchedule,
+      },
       list: (filter, actor) => {
         const engine = liveEngine()
         return engine === undefined ? localScheduleAdapter.list(filter, actor) : listHostKind(engine, SCHEDULE_KIND, filter, actor)
@@ -827,6 +924,11 @@ export function registerAutomations(
       },
     }),
     workspace.registerKind(AUTOMATION_KIND, {
+      descriptor: {
+        summary: 'Event-driven automation rule triggered by workspace or webhook events.',
+        searchableFields: ['title', 'trigger', 'instruction', 'owner', 'project'],
+        summarize: summarizeAutomation,
+      },
       list: (filter, actor) => {
         const engine = liveEngine()
         return engine === undefined ? localAutomationAdapter.list(filter, actor) : listHostKind(engine, AUTOMATION_KIND, filter, actor)
@@ -838,6 +940,9 @@ export function registerAutomations(
     }),
     workspace.registerAction('createSchedule', {
       authority: 'routine',
+      kind: SCHEDULE_KIND,
+      area: 'work',
+      summary: 'Create a recurring schedule.',
       input: createScheduleInput,
       plan(input, actor) {
         const engine = liveEngine()
@@ -869,9 +974,13 @@ export function registerAutomations(
           action: 'deleteSchedule', input: { id: schedId },
         }))
       },
-    } satisfies ActionDefinition<z.infer<typeof createScheduleInput>, WorkspaceEntity>),
+    }),
     workspace.registerAction('updateSchedule', {
       authority: 'routine',
+      kind: SCHEDULE_KIND,
+      area: 'work',
+      summary: 'Update fields on a recurring schedule.',
+      lockKeys: scheduleLock,
       input: updateScheduleInput,
       plan(input, actor) {
         const engine = liveEngine()
@@ -887,9 +996,13 @@ export function registerAutomations(
           action: 'updateSchedule', input: { id: before.id, patch: undoPatch(before, patch) },
         }))
       },
-    } satisfies ActionDefinition<z.infer<typeof updateScheduleInput>, WorkspaceEntity>),
+    }),
     workspace.registerAction('setSchedulePaused', {
       authority: 'routine',
+      kind: SCHEDULE_KIND,
+      area: 'work',
+      summary: 'Pause or resume a recurring schedule.',
+      lockKeys: scheduleLock,
       input: setSchedulePausedInput,
       plan(input, actor) {
         const engine = liveEngine()
@@ -911,10 +1024,14 @@ export function registerAutomations(
           action: 'setSchedulePaused', input: { id: before.id, paused: before.paused },
         }))
       },
-    } satisfies ActionDefinition<z.infer<typeof setSchedulePausedInput>, WorkspaceEntity>),
+    }),
     workspace.registerAction('deleteSchedule', {
       authority: 'routine',
-      input: idInput,
+      kind: SCHEDULE_KIND,
+      area: 'work',
+      summary: 'Delete a recurring schedule.',
+      lockKeys: scheduleLock,
+      input: deleteScheduleInput,
       plan(input, actor) {
         const engine = liveEngine()
         if (engine !== undefined) return planEngineDelete(SCHEDULE_KIND, engine, actor, input.id)
@@ -927,9 +1044,12 @@ export function registerAutomations(
           },
         }))
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, WorkspaceEntity>),
+    }),
     workspace.registerAction('createAutomation', {
       authority: 'routine',
+      kind: AUTOMATION_KIND,
+      area: 'work',
+      summary: 'Create an event-driven automation rule.',
       input: createAutomationInput,
       plan(input, actor) {
         const engine = liveEngine()
@@ -961,9 +1081,13 @@ export function registerAutomations(
           action: 'deleteAutomation', input: { id: autoId },
         }))
       },
-    } satisfies ActionDefinition<z.infer<typeof createAutomationInput>, WorkspaceEntity>),
+    }),
     workspace.registerAction('updateAutomation', {
       authority: 'routine',
+      kind: AUTOMATION_KIND,
+      area: 'work',
+      summary: 'Update fields on an event-driven automation rule.',
+      lockKeys: automationLock,
       input: updateAutomationInput,
       plan(input, actor) {
         const engine = liveEngine()
@@ -979,9 +1103,13 @@ export function registerAutomations(
           action: 'updateAutomation', input: { id: before.id, patch: undoPatch(before, patch) },
         }))
       },
-    } satisfies ActionDefinition<z.infer<typeof updateAutomationInput>, WorkspaceEntity>),
+    }),
     workspace.registerAction('setAutomationOn', {
       authority: 'routine',
+      kind: AUTOMATION_KIND,
+      area: 'work',
+      summary: 'Enable or disable an event-driven automation rule.',
+      lockKeys: automationLock,
       input: setAutomationOnInput,
       plan(input, actor) {
         const engine = liveEngine()
@@ -1003,10 +1131,14 @@ export function registerAutomations(
           action: 'setAutomationOn', input: { id: before.id, on: before.on },
         }))
       },
-    } satisfies ActionDefinition<z.infer<typeof setAutomationOnInput>, WorkspaceEntity>),
+    }),
     workspace.registerAction('deleteAutomation', {
       authority: 'routine',
-      input: idInput,
+      kind: AUTOMATION_KIND,
+      area: 'work',
+      summary: 'Delete an event-driven automation rule.',
+      lockKeys: automationLock,
+      input: deleteAutomationInput,
       plan(input, actor) {
         const engine = liveEngine()
         if (engine !== undefined) return planEngineDelete(AUTOMATION_KIND, engine, actor, input.id)
@@ -1019,9 +1151,13 @@ export function registerAutomations(
           },
         }))
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, WorkspaceEntity>),
+    }),
     workspace.registerAction('runNow', {
       authority: 'routine',
+      kind: AUTOMATION_KIND,
+      area: 'work',
+      summary: 'Manually trigger a schedule or automation immediately.',
+      lockKeys: (input, actor) => [`${input.kind}:${actor.spaceId}:${input.id}`],
       input: runNowInput,
       plan(input, actor) {
         const engine = liveEngine()
@@ -1058,9 +1194,12 @@ export function registerAutomations(
           ? localRunNow(SCHEDULE_KIND, ACCESS.schedule, actor, input.id, entry)
           : localRunNow(AUTOMATION_KIND, ACCESS.automation, actor, input.id, entry)
       },
-    } satisfies ActionDefinition<z.infer<typeof runNowInput>, WorkspaceEntity>),
+    }),
     workspace.registerAction('testAutomation', {
       authority: 'routine',
+      kind: AUTOMATION_KIND,
+      area: 'work',
+      summary: 'Dry-run an automation rule against a sample event.',
       input: testAutomationInput,
       plan(input, actor) {
         const engine = liveEngine()
@@ -1103,7 +1242,7 @@ export function registerAutomations(
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof testAutomationInput>>),
+    }),
   ]
   return () => {
     runUnsubscribe?.()

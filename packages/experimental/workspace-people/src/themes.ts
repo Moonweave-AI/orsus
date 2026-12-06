@@ -3,12 +3,14 @@
  * @module @moonweaveai/dsh-experimental-workspace-people/themes
  */
 
-import { z } from 'zod'
 import type { CustomTheme, MemberPreferencesView, ThemeSpec } from '@moonweaveai/dsh-member-preferences/types'
 import {
-  EntityId, type ActionDefinition, type WorkspaceActor, type WorkspaceEntity,
+  EntityId, type EntitySummary, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
-import { THEME_KIND, dropPatch, invalid, pageOf, putPatch, translate, type PeopleContext, type PeopleEnv } from './support.ts'
+import {
+  THEME_KIND, dropPatch, entityHref, humanTitle, invalid, pageOf, putPatch, resolveFromEntities, translate,
+  type PeopleContext, type PeopleEnv,
+} from './support.ts'
 
 /** Accent colors behind the lab's accent numbers 1 to 8, in order. */
 const ACCENTS = ['#3d6da3', '#4f8a6b', '#b8742a', '#a3475a', '#6a5acd', '#2f8f9d', '#8a6d3b', '#6b7280'] as const
@@ -44,16 +46,15 @@ const BUILT_IN_THEMES: readonly BuiltInTheme[] = [
 
 const BUILT_IN_IDS: ReadonlySet<string> = new Set(BUILT_IN_THEMES.map(theme => theme.id))
 
-const saveThemeInput = z.object({
-  id: z.string().min(1).optional(),
-  name: z.string().trim().min(1).max(32),
-  base: z.enum(['light', 'dark']),
-  accent: z.number().int().min(1).max(ACCENTS.length),
-  density: z.enum(['comfortable', 'compact']),
-})
-const themeRefInput = z.object({ id: z.string().min(1) })
+interface SaveThemeData {
+  readonly id?: string | undefined
+  readonly name: string
+  readonly base: Base
+  readonly accent: number
+  readonly density: Density
+}
 
-const toSpec = (input: z.infer<typeof saveThemeInput>): ThemeSpec => ({
+const toSpec = (input: SaveThemeData): ThemeSpec => ({
   v: 1, base: BASES[input.base], accent: ACCENTS[input.accent - 1] as string, contrast: CONTRAST[input.density], saturation: SATURATION,
 })
 
@@ -120,15 +121,48 @@ function findTheme(ctx: PeopleContext, actor: WorkspaceActor, id: string): Works
   return found
 }
 
+function summarizeTheme(entity: WorkspaceEntity): EntitySummary {
+  const title = humanTitle(entity['name'], String(entity.id), 'Theme')
+  const base = typeof entity['base'] === 'string' ? entity['base'] : undefined
+  const density = typeof entity['density'] === 'string' ? entity['density'] : undefined
+  const subtitle = [base, density].filter((part): part is string => part !== undefined).join(' · ') || undefined
+  const active = entity['active'] === true
+  return {
+    title,
+    ...(subtitle === undefined ? {} : { subtitle }),
+    ...(active ? { badge: 'Active' } : {}),
+    icon: 'theme',
+    statusTone: active ? 'success' : 'neutral',
+    href: entityHref(THEME_KIND, String(entity.id)),
+  }
+}
+
 function registerThemeActions({ ctx }: PeopleEnv): Array<() => void> {
   const workspace = ctx.workspaceDomain
+  const sk = workspace.schemaKit
+  const themeIdField = sk.entityRef(THEME_KIND, { aliases: ['themeId'] })
+  const saveThemeInput = sk.object({
+    id: sk.optional(themeIdField),
+    name: sk.string({ trim: true, min: 1, max: 32, aliases: ['title'] }),
+    base: sk.enum(['light', 'dark'] as const),
+    accent: sk.number({ int: true, min: 1, max: ACCENTS.length }),
+    density: sk.enum(['comfortable', 'compact'] as const),
+  })
+  const themeRefInput = sk.object({ id: themeIdField })
+  const restoreAppearanceInput = sk.object({
+    side: sk.enum(['lightThemeId', 'darkThemeId'] as const),
+    id: themeIdField,
+    mode: sk.enum(['light', 'dark', 'system'] as const),
+  })
   const outcome = (view: MemberPreferencesView, id: string) => ({
     value: id,
     patches: themesOf(view).map(row => putPatch(THEME_KIND, row)),
   })
   return [
     workspace.registerAction('saveTheme', {
-      authority: 'routine', actionClass: 'workforce', input: saveThemeInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: THEME_KIND,
+      summary: 'Create or update a custom appearance theme for the acting member.',
+      input: saveThemeInput,
       plan(input, actor) {
         humanOnly(actor)
         if (input.id !== undefined && BUILT_IN_IDS.has(input.id)) throw invalid('theme.built-in', { name: input.name })
@@ -149,9 +183,11 @@ function registerThemeActions({ ctx }: PeopleEnv): Array<() => void> {
             : { action: 'saveTheme', input: inputOf(before) },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof saveThemeInput>>),
+    }),
     workspace.registerAction('useTheme', {
-      authority: 'routine', actionClass: 'workforce', input: themeRefInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: THEME_KIND,
+      summary: 'Activate a built-in or custom appearance theme for the acting member.',
+      input: themeRefInput,
       plan(input, actor) {
         humanOnly(actor)
         const theme = findTheme(ctx, actor, input.id)
@@ -170,10 +206,11 @@ function registerThemeActions({ ctx }: PeopleEnv): Array<() => void> {
           inverse: () => ({ action: 'restoreAppearance', input: { side, id: prior.id, mode: prior.mode } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof themeRefInput>>),
+    }),
     workspace.registerAction('restoreAppearance', {
-      authority: 'routine', actionClass: 'workforce',
-      input: z.object({ side: z.enum(['lightThemeId', 'darkThemeId']), id: z.string().min(1), mode: z.enum(['light', 'dark', 'system']) }),
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: THEME_KIND,
+      summary: 'Restore a previous light or dark theme slot and color mode.',
+      input: restoreAppearanceInput,
       plan(input, actor) {
         humanOnly(actor)
         const { appearance } = readView(ctx, actor)
@@ -191,7 +228,9 @@ function registerThemeActions({ ctx }: PeopleEnv): Array<() => void> {
       },
     }),
     workspace.registerAction('deleteTheme', {
-      authority: 'routine', actionClass: 'workforce', input: themeRefInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: THEME_KIND,
+      summary: 'Delete a custom appearance theme.',
+      input: themeRefInput,
       plan(input, actor) {
         humanOnly(actor)
         const before = findTheme(ctx, actor, input.id)
@@ -210,7 +249,7 @@ function registerThemeActions({ ctx }: PeopleEnv): Array<() => void> {
           inverse: () => ({ action: 'saveTheme', input: { name: before['name'] as string, base: before['base'] as Base, accent: before['accent'] as number, density: before['density'] as Density } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof themeRefInput>>),
+    }),
   ]
 }
 
@@ -223,6 +262,12 @@ export function registerThemes(env: PeopleEnv): () => void {
   const { ctx } = env
   const disposers = [
     ctx.workspaceDomain.registerKind(THEME_KIND, {
+      descriptor: {
+        summary: 'Built-in or custom member UI appearance theme.',
+        searchableFields: ['name', 'base', 'density'],
+        summarize: summarizeTheme,
+        resolveRef: (query, actor) => resolveFromEntities(THEME_KIND, themesOf(readView(ctx, actor)), summarizeTheme, query),
+      },
       list: (filter, actor) => pageOf(themesOf(readView(ctx, actor)), filter),
       get: (id, actor) => themesOf(readView(ctx, actor)).find(row => row.id === id),
     }),

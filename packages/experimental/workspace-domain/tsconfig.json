@@ -18,6 +18,7 @@
     { "path": "../../util/brand" },
     { "path": "../../util/time" },
     { "path": "../../util/values" },
+    { "path": "../../context/entity-ref" },
     { "path": "../../core/system-prompt" },
     { "path": "../../core/tools" },
     { "path": "../../storage/storage-domain" },

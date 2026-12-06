@@ -3,13 +3,16 @@
  * @module @moonweaveai/dsh-experimental-workspace-work/tasks
  */
 
-import { z } from 'zod'
-import { EntityId, WorkspaceActionInvalid, type ActionDefinition, type WorkspaceActor, type WorkspaceDomainService } from '@moonweaveai/dsh-experimental-workspace-domain'
+import {
+  EntityId, WorkspaceActionInvalid,
+  type EntitySummary, type KindDescriptor, type SemanticField, type WorkspaceActor, type WorkspaceDomainService,
+  type WorkspaceEntity,
+} from '@moonweaveai/dsh-experimental-workspace-domain'
 import { freshId, slug } from './ids.ts'
 import { liveBlocks, PROJECT_KIND } from './projects.ts'
-import { ACCESS, Changes, adapterOf, applyPatch, ownRow, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
+import { ACCESS, Changes, adapterOf, applyPatch, ownRow, resolveKindRef, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
 import { cleanHumanTitle } from './runs.ts'
-import { TASK_STATUS, subtaskSchema, type ProjectRecord, type TaskRecord } from './schema.ts'
+import { TASK_STATUS, type ProjectRecord, type TaskRecord } from './schema.ts'
 
 /** Kind name of a task. */
 export const TASK_KIND = 'task'
@@ -17,81 +20,29 @@ export const TASK_KIND = 'task'
 /** Shape of a task key. */
 const TASK_KEY = /^CAN-(\d+)$/
 
-const id = z.string().min(1).max(120)
-const title = z.string().trim().min(1).max(200)
-const day = z.number().int()
+function taskStatusTone(status: unknown, blocked: unknown): EntitySummary['statusTone'] {
+  if (status === 'done') return 'success'
+  if (status === 'canceled') return 'neutral'
+  if (blocked === true) return 'warning'
+  if (status === 'progress' || status === 'review') return 'info'
+  return 'neutral'
+}
 
-const createInput = z.object({
-  title,
-  project: z.string().trim().max(120).optional(),
-  id: z.string().regex(TASK_KEY).optional(),
-  status: z.enum(TASK_STATUS).optional(),
-  assignee: id.nullable().optional(),
-  labels: z.array(id).optional(),
-  prio: z.number().int().min(0).max(4).optional(),
-  due: day.nullable().optional(),
-  start: day.nullable().optional(),
-  est: z.number().min(0).optional(),
-  blocked: z.boolean().optional(),
-  blockedBy: z.array(id).optional(),
-  relates: z.array(id).optional(),
-  recurring: z.boolean().optional(),
-  subs: z.array(subtaskSchema).optional(),
-  milestone: id.optional(),
-  desc: z.string().max(20_000).optional(),
-  /** Revision of a task an undo brings back. */
-  rev: z.number().int().positive().optional(),
-})
-
-/** Fields `updateTask` may change. A `null` clears an optional field. */
-const patchFields = z.object({
-  title,
-  status: z.enum(TASK_STATUS),
-  prio: z.number().int().min(0).max(4),
-  assignee: id.nullable(),
-  labels: z.array(id),
-  start: day.nullable(),
-  due: day.nullable(),
-  est: z.number().min(0).nullable(),
-  blocked: z.boolean().nullable(),
-  blockedBy: z.array(id).nullable(),
-  relates: z.array(id).nullable(),
-  desc: z.string().max(20_000).nullable(),
-  subs: z.array(subtaskSchema).nullable(),
-  recurring: z.boolean().nullable(),
-  milestone: id.nullable(),
-  canceledReason: z.string().max(500).nullable(),
-  sessionId: id.nullable(),
-}).partial()
-
-const updateInput = z.object({ id, patch: patchFields })
-const addSubtaskInput = z.object({ id, title: z.string().trim().min(1).max(200), done: z.boolean().optional() })
-const toggleSubtaskInput = z.object({ id, index: z.number().int().nonnegative(), done: z.boolean().optional() })
-const moveInput = z.object({ id, project: id, milestone: id.optional() })
-const idInput = z.object({ id })
-const cancelInput = z.object({ id, reason: z.string().max(500).optional() })
-const archiveInput = z.object({ id, archived: z.boolean().optional() })
-const mergeInput = z.object({ from: id, into: id })
-const unmergeInput = z.object({
-  into: z.object({
-    id,
-    labels: z.array(id),
-    subs: z.array(subtaskSchema).nullable(),
-    relates: z.array(id).nullable(),
-  }),
-  from: z.object({
-    id,
-    trashed: z.boolean().nullable(),
-    trashedAt: z.number().int().nullable(),
-    trashedBy: id.nullable(),
-  }),
-  relinked: z.array(z.object({
-    id,
-    blockedBy: z.array(id).nullable(),
-    relates: z.array(id).nullable(),
-  })),
-  blocks: z.array(id),
-})
+function summarizeTask(entity: WorkspaceEntity): EntitySummary {
+  const title = typeof entity['title'] === 'string' && entity['title'].trim() !== ''
+    ? entity['title'].trim()
+    : 'Untitled task'
+  const status = typeof entity['status'] === 'string' ? entity['status'] : undefined
+  const statusTone = taskStatusTone(status, entity['blocked'])
+  return {
+    title,
+    badge: String(entity.id),
+    ...(status === undefined ? {} : { subtitle: status }),
+    icon: TASK_KIND,
+    ...(statusTone === undefined ? {} : { statusTone }),
+    href: `dsh://${TASK_KIND}/${String(entity.id)}`,
+  }
+}
 
 /**
  * Register the `task` kind and its actions.
@@ -101,14 +52,205 @@ const unmergeInput = z.object({
  * @returns one disposer that removes every registration.
  */
 export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDomain, clock: () => number): () => void {
+  const sk = workspace.schemaKit
+  const idStr = sk.string({ min: 1, max: 120 })
+  const taskIdField = sk.entityRef(TASK_KIND, { aliases: ['taskId'] })
+  const titleField = sk.string({ trim: true, min: 1, max: 200, aliases: ['name'] })
+  const statusField = sk.enum(TASK_STATUS, {
+    valueAliases: {
+      in_progress: 'progress',
+      'in-progress': 'progress',
+      'in progress': 'progress',
+      doing: 'progress',
+      active: 'progress',
+      working: 'progress',
+      completed: 'done',
+      complete: 'done',
+      finished: 'done',
+      closed: 'done',
+      cancelled: 'canceled',
+      open: 'todo',
+      pending: 'todo',
+      queued: 'todo',
+    },
+  })
+  const prioField = sk.enum([0, 1, 2, 3, 4] as const, {
+    aliases: ['priority'],
+    valueAliases: {
+      urgent: 4, p0: 4,
+      high: 3, p1: 3,
+      medium: 2, med: 2, p2: 2,
+      low: 1, p3: 1,
+      none: 0, p4: 0,
+    },
+  })
+  const dueField = sk.utcDay({ aliases: ['dueDate'] })
+  const startField = sk.utcDay({ aliases: ['startDate'] })
+  const descField = sk.string({ max: 20_000, aliases: ['description', 'body'] })
+  const assigneeField = sk.entityRef(undefined, { aliases: ['assigneeId'] })
+  const milestoneField = sk.entityRef('milestone', { aliases: ['milestoneId'] })
+  const subtaskField = sk.struct({
+    title: sk.string({ trim: true, min: 1, max: 200, aliases: ['name'] }),
+    done: sk.boolean(),
+  })
+
+  const baseProjectRef = sk.entityRef(PROJECT_KIND, { aliases: ['projectId'] })
+  const optionalProjectField: SemanticField<string | undefined> = {
+    meta: { ...baseProjectRef.meta, required: false },
+    parse(raw, fieldName) {
+      if (raw === undefined || raw === null) return { ok: true, value: undefined }
+      if (typeof raw === 'string' && raw.trim() === '') return { ok: true, value: '' }
+      return baseProjectRef.parse(raw, fieldName)
+    },
+  }
+
+  const createInput = sk.object(
+    {
+      title: titleField,
+      project: optionalProjectField,
+      id: sk.optional(sk.string({ min: 1, max: 120 })),
+      status: sk.optional(statusField),
+      assignee: sk.optional(sk.nullable(assigneeField)),
+      labels: sk.optional(sk.array(idStr)),
+      prio: sk.optional(prioField),
+      due: sk.optional(sk.nullable(dueField)),
+      start: sk.optional(sk.nullable(startField)),
+      est: sk.optional(sk.number({ min: 0 })),
+      blocked: sk.optional(sk.boolean()),
+      blockedBy: sk.optional(sk.array(sk.entityRef(TASK_KIND))),
+      relates: sk.optional(sk.array(sk.entityRef(TASK_KIND))),
+      recurring: sk.optional(sk.boolean()),
+      subs: sk.optional(sk.array(subtaskField)),
+      milestone: sk.optional(milestoneField),
+      desc: sk.optional(descField),
+      rev: sk.optional(sk.number({ int: true, min: 1 })),
+    },
+    {
+      description: 'Create a new task in a project (auto-provisions Inbox when project is omitted).',
+      refine(data) {
+        if (typeof data['id'] === 'string' && !TASK_KEY.test(data['id'])) {
+          return "Field 'id' must match task key format 'CAN-<number>'."
+        }
+        return undefined
+      },
+    },
+  )
+
+  const updateInput = sk.patchEnvelope(
+    { id: taskIdField },
+    {
+      title: sk.optional(titleField),
+      status: sk.optional(statusField),
+      prio: sk.optional(prioField),
+      assignee: sk.optional(sk.nullable(assigneeField)),
+      labels: sk.optional(sk.array(idStr)),
+      start: sk.optional(sk.nullable(startField)),
+      due: sk.optional(sk.nullable(dueField)),
+      est: sk.optional(sk.nullable(sk.number({ min: 0 }))),
+      blocked: sk.optional(sk.nullable(sk.boolean())),
+      blockedBy: sk.optional(sk.nullable(sk.array(sk.entityRef(TASK_KIND)))),
+      relates: sk.optional(sk.nullable(sk.array(sk.entityRef(TASK_KIND)))),
+      desc: sk.optional(sk.nullable(descField)),
+      subs: sk.optional(sk.nullable(sk.array(subtaskField))),
+      recurring: sk.optional(sk.nullable(sk.boolean())),
+      milestone: sk.optional(sk.nullable(milestoneField)),
+      canceledReason: sk.optional(sk.nullable(sk.string({ max: 500 }))),
+      sessionId: sk.optional(sk.nullable(idStr)),
+    },
+    {
+      description: 'Update fields on an existing task (accepts nested patch or flat fields).',
+      redirects: [
+        {
+          fields: ['project', 'projectId'],
+          targetAction: 'moveTask',
+          reason: "Moving a task to another project belongs on 'moveTask'.",
+        },
+      ],
+    },
+  )
+
+  const addSubtaskInput = sk.object({
+    id: taskIdField,
+    title: titleField,
+    done: sk.optional(sk.boolean()),
+  }, { description: 'Append a checklist subtask to a task.' })
+
+  const toggleSubtaskInput = sk.object({
+    id: taskIdField,
+    index: sk.number({ int: true, min: 0 }),
+    done: sk.optional(sk.boolean()),
+  }, { description: 'Toggle or set completion state of one subtask by index.' })
+
+  const moveInput = sk.object(
+    {
+      id: taskIdField,
+      project: baseProjectRef,
+      milestone: sk.optional(milestoneField),
+    },
+    {
+      description: 'Move a task (and its calendar blocks) to another project and optional milestone.',
+      redirects: [
+        {
+          fields: ['status', 'state'],
+          targetAction: 'updateTask',
+          reason: "Changing a task's status belongs on 'updateTask'; 'moveTask' moves a task between projects.",
+        },
+      ],
+    },
+  )
+
+  const idInput = sk.object({ id: taskIdField })
+  const cancelInput = sk.object({ id: taskIdField, reason: sk.optional(sk.string({ max: 500 })) })
+  const archiveInput = sk.object({ id: taskIdField, archived: sk.optional(sk.boolean()) })
+  const mergeInput = sk.object({ from: sk.entityRef(TASK_KIND), into: sk.entityRef(TASK_KIND) })
+  const unmergeInput = sk.object({
+    into: sk.struct({
+      id: taskIdField,
+      labels: sk.array(idStr),
+      subs: sk.nullable(sk.array(subtaskField)),
+      relates: sk.nullable(sk.array(idStr)),
+    }),
+    from: sk.struct({
+      id: taskIdField,
+      trashed: sk.nullable(sk.boolean()),
+      trashedAt: sk.nullable(sk.number({ int: true })),
+      trashedBy: sk.nullable(idStr),
+    }),
+    relinked: sk.array(sk.struct({
+      id: taskIdField,
+      blockedBy: sk.nullable(sk.array(idStr)),
+      relates: sk.nullable(sk.array(idStr)),
+    })),
+    blocks: sk.array(idStr),
+  })
+
+  const taskLock = (input: { readonly id: string }, actor: WorkspaceActor) => [`task:${actor.spaceId}:${input.id}`]
+
+  const descriptor: KindDescriptor = {
+    summary: 'Work item / task tracked across boards, lists, timelines, and calendars.',
+    searchableFields: ['id', 'title', 'desc', 'status', 'project', 'assignee', 'labels'],
+    summarize: summarizeTask,
+    resolveRef: (query, actor) => resolveKindRef(
+      spaceRows(domain, ACCESS.task, actor),
+      TASK_KIND,
+      query,
+      row => row.title,
+      summarizeTask,
+    ),
+  }
+
   const ownTask = (taskId: string, actor: WorkspaceActor): TaskRecord => ownRow(domain, ACCESS.task, taskId, actor, 'task.not-found')
   const target = (task: TaskRecord) => ({ kind: TASK_KIND, id: EntityId(task.id), label: `${task.id} ${task.title}` })
   const taskBindings = (task: TaskRecord, actor: WorkspaceActor) => liveBlocks(domain, actor, block => block.task === task.id)
+
   const disposers = [
-    workspace.registerKind(TASK_KIND, adapterOf(domain, ACCESS.task)),
+    workspace.registerKind(TASK_KIND, adapterOf(domain, ACCESS.task, () => true, descriptor)),
     workspace.registerAction('createTask', {
       authority: 'routine',
       actionClass: 'task',
+      kind: TASK_KIND,
+      area: 'work',
+      summary: 'Create a new task in a project (auto-provisions Inbox when project is omitted).',
       input: createInput,
       plan(input, actor) {
         const requestedProject = input.project?.trim() ?? ''
@@ -178,7 +320,7 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
         return {
           target: target(task),
           text: { key: 'task.created', params: { id: key, title: input.title } },
-          apply: () => {
+          apply: async () => {
             const changes = new Changes(domain)
             if (provisionedProject !== undefined) {
               changes.put(PROJECT_KIND, ACCESS.project, provisionedProject.before, provisionedProject.after)
@@ -187,15 +329,24 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
             if (nextCounter !== (counter?.rev ?? 0)) {
               changes.quiet(ACCESS.counter, counter, { id: actor.spaceId, spaceId: actor.spaceId, rev: nextCounter })
             }
-            return changes.apply(key)
+            const outcome = await changes.apply(key)
+            if (task.desc !== undefined) {
+              await workspace.indexEntityRefs(actor.spaceId, { kind: TASK_KIND, id: key, title: task.title }, [task.desc])
+            }
+            return outcome
           },
           inverse: () => ({ action: 'purgeTask', input: { id: key } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof createInput>, string>),
+    }),
     workspace.registerAction('updateTask', {
       authority: 'routine',
       actionClass: 'task',
+      kind: TASK_KIND,
+      area: 'work',
+      aliases: ['editTask'],
+      summary: 'Update fields on a task (supports nested patch or flat fields).',
+      lockKeys: taskLock,
       input: updateInput,
       plan(input, actor) {
         const before = ownTask(input.id, actor)
@@ -204,14 +355,28 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
         return {
           target: target(before),
           text: { key: 'task.updated', params: { id: before.id, fields: fields.join(', ') } },
-          apply: () => new Changes(domain).put(TASK_KIND, ACCESS.task, before, after).apply(null),
+          apply: async () => {
+            const outcome = await new Changes(domain).put(TASK_KIND, ACCESS.task, before, after).apply(null)
+            if (input.patch.desc !== undefined || (input.patch.title !== undefined && after.desc !== undefined)) {
+              await workspace.indexEntityRefs(
+                actor.spaceId,
+                { kind: TASK_KIND, id: after.id, title: after.title },
+                after.desc === undefined ? [] : [after.desc],
+              )
+            }
+            return outcome
+          },
           inverse: () => ({ action: 'updateTask', input: { id: before.id, patch: undoPatch(before, input.patch) } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof updateInput>, null>),
+    }),
     workspace.registerAction('addSubtask', {
       authority: 'routine',
       actionClass: 'task',
+      kind: TASK_KIND,
+      area: 'work',
+      summary: 'Append a checklist subtask to a task.',
+      lockKeys: taskLock,
       input: addSubtaskInput,
       plan(input, actor) {
         const before = ownTask(input.id, actor)
@@ -225,10 +390,14 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
           inverse: () => ({ action: 'updateTask', input: { id: before.id, patch: { subs: before.subs ?? null } } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof addSubtaskInput>, number>),
+    }),
     workspace.registerAction('toggleSubtask', {
       authority: 'routine',
       actionClass: 'task',
+      kind: TASK_KIND,
+      area: 'work',
+      summary: 'Toggle or set completion state of one task subtask by index.',
+      lockKeys: taskLock,
       input: toggleSubtaskInput,
       plan(input, actor) {
         const before = ownTask(input.id, actor)
@@ -245,10 +414,14 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
           inverse: () => ({ action: 'updateTask', input: { id: before.id, patch: { subs: prevSubs } } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof toggleSubtaskInput>, boolean>),
+    }),
     workspace.registerAction('moveTask', {
       authority: 'routine',
       actionClass: 'task',
+      kind: TASK_KIND,
+      area: 'work',
+      summary: 'Move a task (and its calendar blocks) to another project and optional milestone.',
+      lockKeys: taskLock,
       input: moveInput,
       plan(input, actor) {
         const before = ownTask(input.id, actor)
@@ -270,10 +443,14 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
           inverse: () => ({ action: 'moveTask', input: { id: before.id, project: before.project, ...before.milestone === undefined ? {} : { milestone: before.milestone } } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof moveInput>, null>),
+    }),
     workspace.registerAction('deleteTask', {
       authority: 'routine',
       actionClass: 'task',
+      kind: TASK_KIND,
+      area: 'work',
+      summary: 'Move a task to trash, detaching non-run blocks and dependencies.',
+      lockKeys: taskLock,
       input: idInput,
       plan(input, actor) {
         const before = ownTask(input.id, actor)
@@ -301,10 +478,14 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
           inverse: () => ({ action: 'restoreTask', input: { id: before.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    }),
     workspace.registerAction('restoreTask', {
       authority: 'routine',
       actionClass: 'task',
+      kind: TASK_KIND,
+      area: 'work',
+      summary: 'Restore a trashed task.',
+      lockKeys: taskLock,
       input: idInput,
       plan(input, actor) {
         const before = ownTask(input.id, actor)
@@ -319,10 +500,14 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
           inverse: () => ({ action: 'deleteTask', input: { id: before.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    }),
     workspace.registerAction('cancelTask', {
       authority: 'routine',
       actionClass: 'task',
+      kind: TASK_KIND,
+      area: 'work',
+      summary: 'Cancel a task with an optional reason.',
+      lockKeys: taskLock,
       input: cancelInput,
       plan(input, actor) {
         const before = ownTask(input.id, actor)
@@ -336,10 +521,14 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
           inverse: () => ({ action: 'updateTask', input: { id: before.id, patch: { status: before.status, canceledReason: before.canceledReason ?? null } } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof cancelInput>, null>),
+    }),
     workspace.registerAction('archiveTask', {
       authority: 'routine',
       actionClass: 'task',
+      kind: TASK_KIND,
+      area: 'work',
+      summary: 'Archive or unarchive a task.',
+      lockKeys: taskLock,
       input: archiveInput,
       plan(input, actor) {
         const before = ownTask(input.id, actor)
@@ -351,10 +540,14 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
           inverse: () => ({ action: 'archiveTask', input: { id: before.id, archived: before.archived === true } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof archiveInput>, null>),
+    }),
     workspace.registerAction('mergeTasks', {
       authority: 'routine',
       actionClass: 'task',
+      kind: TASK_KIND,
+      area: 'work',
+      summary: 'Merge one task into another, transferring labels, subtasks, links, and blocks.',
+      lockKeys: (input, actor) => [`task:${actor.spaceId}:${input.from}`, `task:${actor.spaceId}:${input.into}`],
       input: mergeInput,
       plan(input, actor) {
         if (input.from === input.into) throw new WorkspaceActionInvalid({ key: 'task.merge-self' })
@@ -401,10 +594,14 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof mergeInput>, null>),
+    }),
     workspace.registerAction('unmergeTasks', {
       authority: 'routine',
       actionClass: 'task',
+      kind: TASK_KIND,
+      area: 'work',
+      summary: 'Reverse a prior mergeTasks operation.',
+      lockKeys: (input, actor) => [`task:${actor.spaceId}:${input.from.id}`, `task:${actor.spaceId}:${input.into.id}`],
       input: unmergeInput,
       plan(input, actor) {
         const into = ownTask(input.into.id, actor)
@@ -440,10 +637,14 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof unmergeInput>, null>),
+    }),
     workspace.registerAction('purgeTask', {
       authority: 'sensitive',
       actionClass: 'task',
+      kind: TASK_KIND,
+      area: 'work',
+      summary: 'Permanently delete a task record.',
+      lockKeys: taskLock,
       input: idInput,
       plan(input, actor) {
         const before = ownTask(input.id, actor)
@@ -455,7 +656,7 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
           apply: () => new Changes(domain).removing(TASK_KIND, ACCESS.task, before).apply(null),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    }),
   ]
   return () => { for (const dispose of disposers) dispose() }
 }

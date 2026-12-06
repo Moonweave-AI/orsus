@@ -5,17 +5,19 @@
  * @module @moonweaveai/dsh-experimental-workspace-comms/inbox
  */
 
-import { z } from 'zod'
 import {
   DECISION_KINDS, InboxItemId, inboxSnoozedUntil, isInboxDeferred, isPersonalAcknowledgement,
   type HumanInboxItem, type InboxDecisionScope, type InboxItemState,
 } from '@moonweaveai/dsh-experimental-human-inbox'
 import {
-  EntityId, WorkspaceActionForbidden, type ActionDefinition, type EntityFilter, type EntityPage, type WorkspaceActor,
+  EntityId, WorkspaceActionForbidden, type EntityFilter, type EntityPage, type EntitySummary, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import { entityOf, guard, idOf, pageOf, plain, putPatch, refOf, refuse, whereText, type CommsContext } from './core.ts'
+import {
+  entityHref, entityOf, guard, humanTitle, idOf, looksLikeOpaqueId, nameOf, pageOf, plain, putPatch, refOf, refuse,
+  resolveFromEntities, whereText, type CommsContext,
+} from './core.ts'
 import type { InboxDomainCategory, InboxFields, InboxKind, InboxStatus } from './types.ts'
 
 /** Kind name. */
@@ -222,15 +224,34 @@ function openItem(c: CommsContext, id: string, actor: WorkspaceActor): HumanInbo
   return item
 }
 
-const idInput = z.object({ id: z.string().min(1) })
-const allowInput = z.object({ id: z.string().min(1), scope: z.enum(['once', 'session', 'hour', 'always']).optional(), note: z.string().optional() })
-const denyInput = z.object({ id: z.string().min(1), note: z.string().optional() })
-const answerInput = z.object({ id: z.string().min(1), text: z.string().optional(), choice: z.string().optional() })
-const readInput = z.object({ id: z.string().min(1), read: z.boolean().optional() })
-const snoozeInput = z.object({ id: z.string().min(1), until: z.number().int().positive().nullable() })
-const restoreInput = z.object({ id: z.string().min(1), completion: z.number().int().nonnegative().optional() })
-
 const agentForbidden = { key: 'inbox.agent-decides' }
+
+function summarizeInbox(c: CommsContext, entity: WorkspaceEntity): EntitySummary {
+  const title = humanTitle(entity['title'], String(entity.id), 'Inbox item')
+  const consequence = typeof entity['consequence'] === 'string' && entity['consequence'].trim() !== ''
+    ? entity['consequence'].trim()
+    : undefined
+  const agentId = typeof entity['agent'] === 'string' ? entity['agent'] : undefined
+  const agentName = agentId === undefined ? undefined : nameOf(c, agentId)
+  const subtitle = consequence ?? (agentName !== undefined && !looksLikeOpaqueId(agentName) ? agentName : undefined)
+  const kind = typeof entity['kind'] === 'string' ? entity['kind'] : undefined
+  const status = typeof entity['status'] === 'string' ? entity['status'] : undefined
+  const statusTone = status === 'open'
+    ? 'warning'
+    : status === 'allowed' || status === 'resolved'
+      ? 'success'
+      : status === 'denied' || kind === 'failure'
+        ? 'danger'
+        : 'neutral'
+  return {
+    title,
+    ...(subtitle === undefined ? {} : { subtitle }),
+    ...(kind === undefined ? {} : { badge: kind }),
+    icon: 'inbox',
+    statusTone,
+    href: entityHref(INBOX_KIND, String(entity.id)),
+  }
+}
 
 /**
  * Register the `inbox` kind and its actions.
@@ -239,28 +260,75 @@ const agentForbidden = { key: 'inbox.agent-decides' }
  * @returns one disposer that removes every registration.
  */
 export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService): () => void {
-  const disposers = [
-    workspace.registerKind(INBOX_KIND, {
-      list(filter: EntityFilter, viewer: WorkspaceActor): EntityPage {
-        if (viewer.kind !== 'human') return { items: [], nextCursor: null }
-        const status = whereText(filter, 'status')
-        const kind = whereText(filter, 'kind')
-        const page = c.inbox.list(viewer.id, undefined, { limit: c.limits.inboxWindow })
-        const items = page.items
+  const disposeKind = workspace.registerKind(INBOX_KIND, {
+    descriptor: {
+      summary: 'Human inbox request, approval, question, or notification.',
+      searchableFields: ['title', 'body', 'kind', 'status'],
+      summarize: entity => summarizeInbox(c, entity),
+      resolveRef(query: string, viewer: WorkspaceActor) {
+        if (viewer.kind !== 'human') return { status: 'none' }
+        const entities = c.inbox.list(viewer.id, undefined, { limit: c.limits.inboxWindow }).items
           .filter(item => !INTERNAL_SECTIONS.has(item.section))
           .map(item => inboxEntity(c, item, viewer.id))
-          .filter(item => (status === undefined || item['status'] === status) && (kind === undefined || item['kind'] === kind))
-        return pageOf(items, filter)
+        return resolveFromEntities(INBOX_KIND, entities, entity => summarizeInbox(c, entity), query)
       },
-      get(id: EntityId, viewer: WorkspaceActor): WorkspaceEntity | undefined {
-        const item = c.inbox.get(InboxItemId(id))
-        if (item === undefined || viewer.kind !== 'human' || !item.to.includes(viewer.id)) return undefined
-        if (INTERNAL_SECTIONS.has(item.section)) return undefined
-        return inboxEntity(c, item, viewer.id)
-      },
-    }),
+    },
+    list(filter: EntityFilter, viewer: WorkspaceActor): EntityPage {
+      if (viewer.kind !== 'human') return { items: [], nextCursor: null }
+      const status = whereText(filter, 'status')
+      const kind = whereText(filter, 'kind')
+      const page = c.inbox.list(viewer.id, undefined, { limit: c.limits.inboxWindow })
+      const items = page.items
+        .filter(item => !INTERNAL_SECTIONS.has(item.section))
+        .map(item => inboxEntity(c, item, viewer.id))
+        .filter(item => (status === undefined || item['status'] === status) && (kind === undefined || item['kind'] === kind))
+      return pageOf(items, filter)
+    },
+    get(id: EntityId, viewer: WorkspaceActor): WorkspaceEntity | undefined {
+      const item = c.inbox.get(InboxItemId(id))
+      if (item === undefined || viewer.kind !== 'human' || !item.to.includes(viewer.id)) return undefined
+      if (INTERNAL_SECTIONS.has(item.section)) return undefined
+      return inboxEntity(c, item, viewer.id)
+    },
+  })
+  const sk = workspace.schemaKit
+
+  const inboxIdField = sk.entityRef(INBOX_KIND, { aliases: ['itemId', 'inboxId'] })
+  const idInput = sk.object({ id: inboxIdField })
+  const allowInput = sk.object({
+    id: inboxIdField,
+    scope: sk.optional(sk.enum(['once', 'session', 'hour', 'always'] as const)),
+    note: sk.optional(sk.string({ aliases: ['reason', 'comment'] })),
+  })
+  const denyInput = sk.object({
+    id: inboxIdField,
+    note: sk.optional(sk.string({ aliases: ['reason', 'comment'] })),
+  })
+  const answerInput = sk.object({
+    id: inboxIdField,
+    text: sk.optional(sk.string({ aliases: ['answer', 'reply', 'body'] })),
+    choice: sk.optional(sk.string({ aliases: ['option'] })),
+  })
+  const readInput = sk.object({
+    id: inboxIdField,
+    read: sk.optional(sk.boolean()),
+  })
+  const snoozeInput = sk.object({
+    id: inboxIdField,
+    until: sk.nullable(sk.number({ int: true, min: 1 })),
+  })
+  const restoreInput = sk.object({
+    id: inboxIdField,
+    completion: sk.optional(sk.number({ int: true, min: 0 })),
+  })
+
+  const disposers = [
+    disposeKind,
     workspace.registerAction('allowRequest', {
       authority: 'routine',
+      area: 'comms',
+      kind: INBOX_KIND,
+      summary: 'Approve an open inbox approval request with an optional allowance scope.',
       input: allowInput,
       plan(input, actor) {
         const item = openItem(c, input.id, actor)
@@ -287,9 +355,12 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof allowInput>, null>),
+    }),
     workspace.registerAction('denyRequest', {
       authority: 'routine',
+      area: 'comms',
+      kind: INBOX_KIND,
+      summary: 'Reject an open inbox approval or decision request.',
       input: denyInput,
       plan(input, actor) {
         const item = openItem(c, input.id, actor)
@@ -302,9 +373,12 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof denyInput>, null>),
+    }),
     workspace.registerAction('answerInbox', {
       authority: 'routine',
+      area: 'comms',
+      kind: INBOX_KIND,
+      summary: 'Answer an open inbox question or decision item.',
       input: answerInput,
       plan(input, actor) {
         const item = openItem(c, input.id, actor)
@@ -330,9 +404,12 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof answerInput>, null>),
+    }),
     workspace.registerAction('markInboxRead', {
       authority: 'routine',
+      area: 'comms',
+      kind: INBOX_KIND,
+      summary: 'Mark an inbox item as read or unread for the acting member.',
       input: readInput,
       plan(input, actor) {
         const item = itemOf(c, input.id, actor)
@@ -347,9 +424,12 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof readInput>, null>),
+    }),
     workspace.registerAction('snoozeInbox', {
       authority: 'routine',
+      area: 'comms',
+      kind: INBOX_KIND,
+      summary: 'Snooze an open inbox item until a timestamp or wake it immediately.',
       input: snoozeInput,
       plan(input, actor) {
         const item = itemOf(c, input.id, actor)
@@ -366,9 +446,12 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
           inverse: () => ({ action: 'snoozeInbox', input: { id: item.id, until: before ?? null } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof snoozeInput>, null>),
+    }),
     workspace.registerAction('dismissInbox', {
       authority: 'routine',
+      area: 'comms',
+      kind: INBOX_KIND,
+      summary: 'Dismiss an open non-approval inbox item.',
       input: idInput,
       plan(input, actor) {
         const item = itemOf(c, input.id, actor)
@@ -384,7 +467,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
           },
           ...(personal
             ? {
-              inverse: outcome => ({
+              inverse: (outcome: { readonly value: JsonValue }) => ({
                 action: 'restoreInboxItem',
                 input: outcome.value === null ? { id: item.id } : { id: item.id, completion: outcome.value },
               }),
@@ -392,9 +475,12 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
             : {}),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, number | null>),
+    }),
     workspace.registerAction('restoreInboxItem', {
       authority: 'routine',
+      area: 'comms',
+      kind: INBOX_KIND,
+      summary: 'Reopen a previously dismissed personal inbox item.',
       input: restoreInput,
       plan(input, actor) {
         const item = itemOf(c, input.id, actor)
@@ -410,7 +496,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
           inverse: () => ({ action: 'dismissInbox', input: { id: item.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof restoreInput>, null>),
+    }),
   ]
   return () => { for (const dispose of disposers) dispose() }
 }

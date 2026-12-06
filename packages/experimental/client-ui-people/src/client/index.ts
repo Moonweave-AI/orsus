@@ -2,6 +2,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-api-remotes/client'
 import type {} from '@moonweaveai/dsh-client-locale/client'
+import type {} from '@moonweaveai/dsh-client-ui-entity-surface/client'
 import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
@@ -11,6 +12,7 @@ import { brandString } from '@moonweaveai/dsh-brand'
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import { OrgController, type ModelCatalogLoader } from './controller.ts'
+import { registerPeopleEntityAdapters } from './entity-adapters.ts'
 import { en, NS, zh, type PeopleKey } from './locales.ts'
 import { memberPage } from './member-page.ts'
 import { Org, type InviteTrigger } from './Org.tsx'
@@ -159,4 +161,21 @@ export function apply(ctx: Context): void {
     const unregister = ctx.breadcrumbs.register(PANEL_ID, crumbs)
     return () => { stop(); unregister() }
   }, 'client-ui-people: breadcrumbs')
+  const openPanel = (): void => { ctx.layout.selectPanel(PANEL_ID) }
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['entityRegistry'], (scope) => {
+      scope.effect(
+        () => registerPeopleEntityAdapters(scope.entityRegistry, { store: ctx.workspaceStore, t, openPeek, openPanel }),
+        'client-ui-people: entity adapters',
+      )
+    })
+  } else if (typeof ctx.get === 'function') {
+    const registry = ctx.get('entityRegistry')
+    if (registry !== undefined) {
+      ctx.effect(
+        () => registerPeopleEntityAdapters(registry, { store: ctx.workspaceStore, t, openPeek, openPanel }),
+        'client-ui-people: entity adapters',
+      )
+    }
+  }
 }

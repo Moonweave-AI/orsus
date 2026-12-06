@@ -1,0 +1,196 @@
+// @vitest-environment jsdom
+/** Polymorphic Tier 1/2/3 entity adapter coverage for Docs (`doc`, `db`, `db-row`) and Rich zero prop-drilling. */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
+import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
+import { EntityRegistryService } from '@moonweaveai/dsh-client-ui-entity-surface/client'
+import { EntitySurfaceContext, type EntitySurfaceHost } from '@moonweaveai/dsh-client-ui-primitives'
+import { apply, inject, PANEL_ID } from '../src/client/index.ts'
+import { RichParagraph } from '../src/client/Rich.tsx'
+import { DOCS_PANEL } from '../src/client/Topbar.tsx'
+import type { DocEntity } from '../src/client/types.ts'
+import { doc, fakeStore } from './store.support.client.ts'
+
+vi.stubGlobal('CSS', { highlights: new Map() })
+const runtimes: SlotTestRuntime[] = []
+
+afterEach(async () => {
+  cleanup()
+  for (const runtime of runtimes.splice(0)) await runtime.dispose()
+})
+
+function makeDbDoc(): DocEntity {
+  const statusOf = (i: number): 'done' | 'progress' | 'blocked' | 'todo' =>
+    i === 0 ? 'done' : i === 1 ? 'progress' : i === 2 ? 'blocked' : 'todo'
+  const rows = Array.from({ length: 7 }, (_, i) => ({
+    id: `r${i + 1}`,
+    title: `Milestone ${i + 1}`,
+    status: statusOf(i),
+    owner: 'ana',
+    date: `2026-12-0${i + 1}`,
+    area: ['Core'],
+    risk: 'low' as const,
+    note: `Notes for milestone ${i + 1}`,
+    ...(i === 0 ? { rowPageId: 'page-m1' } : {}),
+  }))
+  return doc('roadmap-db', {
+    title: 'Roadmap DB',
+    kind: 'db',
+    db: {
+      views: [{ id: 'v1', name: 'Table', kind: 'table' }],
+      schema: [
+        { id: 'title', name: 'Name', type: 'text', show: true },
+        { id: 'status', name: 'Status', type: 'status', show: true },
+        { id: 'owner', name: 'Owner', type: 'person', show: true },
+        { id: 'date', name: 'Target', type: 'date', show: true },
+      ],
+      rows,
+    },
+  })
+}
+
+function createTestRegistry(): EntityRegistryService {
+  return new EntityRegistryService()
+}
+
+async function mountWithEntities(seed: readonly DocEntity[], withSidePeek = true) {
+  const runtime = await SlotTestRuntime.create()
+  runtimes.push(runtime)
+  const fake = fakeStore(seed)
+  const selectPanel = vi.fn()
+  const sidePeekOpen = vi.fn(() => true)
+  const sidePeekRegister = vi.fn(() => () => undefined)
+  const registry = createTestRegistry()
+
+  runtime.ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => ({ signal: new AbortController().signal, revision: 0 }), subscribe: () => () => undefined })
+  runtime.ctx.provide('uiSpaceMembers', { getSnapshot: () => ({ members: [{ principalId: 'ana', name: 'Ana', human: true, self: true }] }), subscribe: () => () => undefined } as never)
+  runtime.ctx.provide('workspaceStore', fake.store as never)
+  runtime.ctx.provide('layout', { panelInfo: { getSnapshot: () => ({ activePanelId: DOCS_PANEL }), subscribe: () => () => undefined }, selectPanel } as never)
+  runtime.ctx.provide('breadcrumbs', { register: () => () => undefined } as never)
+  runtime.ctx.provide('entityRegistry', registry)
+  if (withSidePeek) {
+    runtime.ctx.provide('sidePeek', { register: sidePeekRegister, open: sidePeekOpen } as never)
+  }
+  const locale = new LocaleRuntime(runtime.ctx)
+  runtime.ctx.provide('locale', locale)
+  runtime.slots.installLocale(locale)
+  locale.setLocale('en')
+  await runtime.declare({
+    main: { kind: 'keyed', scope: 'root' },
+    'shell.topbar': { kind: 'list', scope: 'root' },
+    'sidebar.navigation': { kind: 'list', scope: 'root' },
+    'shell.peek': { kind: 'keyed', scope: 'root' },
+  })
+  const handle = await runtime.mount({ inject: [...inject], apply })
+  return { runtime, handle, registry, selectPanel, sidePeekOpen, sidePeekRegister }
+}
+
+describe('Docs entity adapters', () => {
+  it('registers doc, db, and db-row adapters with Tier 1/2/3 rendering and search', async () => {
+    const dbDoc = makeDbDoc()
+    const { registry, selectPanel, sidePeekOpen, handle } = await mountWithEntities([
+      doc('brief', { title: 'Launch Brief', status: 'progress', body: '# Goals\n\nShip the polymorphic surface.' }),
+      doc('old-doc', { title: 'Old Draft', trashed: true }),
+      doc('page-m1', { title: 'Milestone 1 Detail' }),
+      dbDoc,
+    ])
+
+    // Tier 1 doc snapshot + excerpt + deleted state
+    const docSnap = registry.readSnapshot({ kind: 'doc', id: 'brief' })
+    expect(docSnap).toMatchObject({
+      status: 'ready',
+      title: 'Launch Brief',
+      badge: 'In progress',
+      statusTone: 'info',
+      icon: 'doc',
+    })
+    expect(docSnap.excerpt).toContain('Ship the polymorphic surface.')
+    expect(registry.readSnapshot({ kind: 'doc', id: 'old-doc' }).status).toBe('deleted')
+
+    // Tier 3 doc embed renders excerpt and routes peek -> sidePeek, main -> Docs panel
+    const docAdapter = registry.getAdapter('doc')!
+    const openSpy = vi.fn()
+    render(docAdapter.renderEmbed!({ ref: { kind: 'doc', id: 'brief' }, snapshot: docSnap, open: openSpy }))
+    expect(screen.getByText(/Ship the polymorphic surface\./)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }))
+    expect(openSpy).toHaveBeenCalledWith('peek')
+
+    docAdapter.open!({ kind: 'doc', id: 'brief' }, 'peek')
+    expect(sidePeekOpen).toHaveBeenCalledWith({ kind: 'doc', id: 'brief' })
+    docAdapter.open!({ kind: 'doc', id: 'brief' }, 'main')
+    expect(selectPanel).toHaveBeenCalledWith(PANEL_ID)
+
+    cleanup()
+
+    // Tier 1/2/3 db adapter: row-count badge, column pills hover, and 5-row mini-table embed
+    const dbSnap = registry.readSnapshot({ kind: 'db', id: 'roadmap-db' })
+    expect(dbSnap).toMatchObject({ status: 'ready', title: 'Roadmap DB', badge: '7 rows', icon: 'db' })
+
+    const dbAdapter = registry.getAdapter('db')!
+    render(dbAdapter.renderHover!({ ref: { kind: 'db', id: 'roadmap-db' }, snapshot: dbSnap, open: vi.fn() }))
+    expect(screen.getByText('Status')).toBeTruthy()
+    expect(screen.getByText('Owner')).toBeTruthy()
+    expect(screen.getByText('Target')).toBeTruthy()
+
+    cleanup()
+
+    const openDbSpy = vi.fn()
+    render(dbAdapter.renderEmbed!({ ref: { kind: 'db', id: 'roadmap-db' }, snapshot: dbSnap, open: openDbSpy }))
+    expect(screen.getByRole('table', { name: 'Roadmap DB' })).toBeTruthy()
+    expect(screen.getByText('Milestone 1')).toBeTruthy()
+    expect(screen.getByText('Milestone 5')).toBeTruthy()
+    expect(screen.queryByText('Milestone 6')).toBeNull()
+    expect(screen.getByText('+ 2 more rows')).toBeTruthy()
+
+    // Clicking a row with rowPageId opens that row page; clicking "+ 2 more rows" opens db
+    fireEvent.click(screen.getByText('Milestone 1'))
+    expect(sidePeekOpen).toHaveBeenCalledWith({ kind: 'doc', id: 'page-m1' })
+    fireEvent.click(screen.getByText('+ 2 more rows'))
+    expect(openDbSpy).toHaveBeenCalledWith('peek')
+
+    // Tier 1 db-row adapter shows row title and status badge
+    const rowSnap = registry.readSnapshot({ kind: 'db-row', id: 'r2' })
+    expect(rowSnap).toMatchObject({
+      status: 'ready',
+      title: 'Milestone 2',
+      badge: 'In progress',
+      statusTone: 'info',
+      icon: 'db',
+    })
+
+    // Unified search returns docs, dbs, and db rows
+    const hits = await registry.search('milestone', 20)
+    expect(hits.some(item => item.kind === 'doc' && item.id === 'page-m1')).toBe(true)
+    expect(hits.some(item => item.kind === 'db-row' && item.id === 'r1')).toBe(true)
+    const dbHits = await registry.search('roadmap', 20)
+    expect(dbHits.some(item => item.kind === 'db' && item.id === 'roadmap-db')).toBe(true)
+
+    await handle.dispose()
+    expect(registry.getAdapter('doc')).toBeUndefined()
+    expect(registry.getAdapter('db')).toBeUndefined()
+    expect(registry.getAdapter('db-row')).toBeUndefined()
+  })
+
+  it('routes RichParagraph file and task chips through EntitySurfaceContext without prop-drilling', () => {
+    const open = vi.fn()
+    const host: EntitySurfaceHost = {
+      renderChip: () => null,
+      renderEmbed: () => null,
+      open,
+    }
+    render(
+      <EntitySurfaceContext.Provider value={host}>
+        <RichParagraph
+          text="See [spec.md](dsh-file:f1) and [CAN-42](task:CAN-42)"
+          people={[]}
+          onOpen={vi.fn()}
+        />
+      </EntitySurfaceContext.Provider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'spec.md' }))
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ kind: 'file', id: 'f1', label: 'spec.md' }), 'peek')
+    fireEvent.click(screen.getByRole('button', { name: 'CAN-42' }))
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ kind: 'task', id: 'CAN-42', label: 'CAN-42' }), 'peek')
+  })
+})

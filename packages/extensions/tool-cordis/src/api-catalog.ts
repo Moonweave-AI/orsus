@@ -1180,6 +1180,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'true when a human approved it through the autonomy gate.',
       },
       {
+        signature: 'isAwaitingSinkApproval?(exec: ToolExecution): boolean',
+        description: 'Whether the autonomy gate is currently probing downstream listeners before running its own single fresh-approval prompt for this sink call, so downstream sink providers skip duplicate `describeToolApproval` registration.',
+        parameters: [{ name: 'exec', description: 'the pending call.' }],
+        returns: 'true while autonomy owns the in-flight sink approval for this call.',
+      },
+      {
         signature: 'classify(agent: Agent, toolName: string, input: unknown, charter: Charter, tool?: Readonly<ToolDefinition>): ActionClassification',
         description: 'Classify one call in the context of a Session.',
         parameters: [{ name: 'agent', description: 'calling Agent, for write scope lookup.' }, { name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }, { name: 'charter', description: 'the calling resident\'s charter.' }, { name: 'tool', description: 'the definition the Agent resolves for the name, when known.' }],
@@ -3046,6 +3052,49 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'entityRefs',
+    summary: 'Host Cordis service (`ctx.entityRefs`) that maintains extensible shorthand prefix rules on top of DEFAULT_ENTITY_PREFIX_RULES so domain plugins can register new reference patterns without hardcoding parsers.',
+    description: 'Host Cordis service (`ctx.entityRefs`) that maintains extensible shorthand prefix rules on top of DEFAULT_ENTITY_PREFIX_RULES so domain plugins can register new reference patterns without hardcoding parsers.',
+    methods: [
+      {
+        signature: 'registerPrefix(rule: EntityPrefixRule): () => void',
+        description: 'Register one shorthand prefix rule (e.g. `BUG-123` -> `task`) and return its Cordis disposer.',
+        parameters: [{ name: 'rule', description: 'prefix rule descriptor.' }],
+        returns: 'disposer that unregisters this rule.',
+      },
+      {
+        signature: 'rules(): readonly EntityPrefixRule[]',
+        description: 'All active shorthand prefix rules (built-in defaults followed by plugin-registered rules).',
+        parameters: [],
+        returns: 'ordered array of active prefix rules.',
+      },
+      {
+        signature: 'scan(text: string): EntityRefMatch[]',
+        description: 'Scan text using all registered prefix rules alongside `dsh://` URIs, Markdown links, and wikilinks.',
+        parameters: [{ name: 'text', description: 'prose or Markdown document.' }],
+        returns: 'lossless non-overlapping matches.',
+      },
+      {
+        signature: 'extract(text: string): EntityRef[]',
+        description: 'Extract deduplicated entity references from text using all registered prefix rules.',
+        parameters: [{ name: 'text', description: 'prose or Markdown document.' }],
+        returns: 'deduplicated entity references.',
+      },
+      {
+        signature: 'parseUri(raw: string): ParsedEntityUri | undefined',
+        description: 'Parse one `dsh://<kind>/<id>` URI.',
+        parameters: [{ name: 'raw', description: 'raw URI string.' }],
+        returns: 'parsed components, or undefined when invalid.',
+      },
+      {
+        signature: 'formatUri(ref: Pick<EntityRef, \'kind\' | \'id\' | \'spaceId\' | \'anchor\'>): string',
+        description: 'Format one canonical `dsh://<kind>/<id>` URI.',
+        parameters: [{ name: 'ref', description: 'entity target fields.' }],
+        returns: 'canonical URI string.',
+      },
+    ],
+  },
+  {
     key: 'environmentBindings',
     summary: 'Service that binds Agents to environments; mounted by the `environment-binding` preset row.',
     description: 'Service that binds Agents to environments; mounted by the `environment-binding` preset row.',
@@ -3624,6 +3673,48 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'cwd', description: 'working directory inside the environment.' }, { name: 'signal', description: 'optional cancellation signal.' }],
         returns: 'validated population snapshot, or `undefined` when absent.',
         throws: ['EvolveError `EVOLVE_STORE_CORRUPT`, `EVOLVE_STORE_IO`, `EVOLVE_ABORTED`, or `EVOLVE_CLOSED`.'],
+      },
+    ],
+  },
+  {
+    key: 'executionEnvelope',
+    summary: 'Resolves the authoritative ExecutionEnvelope for any main agent, delegated subagent, or host call.',
+    description: 'Resolves the authoritative ExecutionEnvelope for any main agent, delegated subagent, or host call. Indexes parent-child session lineage as agents spawn so subagents automatically inherit their parent\'s Space, Resident identity, and canonical Space root directory.',
+    methods: [
+      {
+        signature: 'start(): () => void',
+        description: 'Subscribe to session and agent creation events to maintain parent-child lineage.',
+        parameters: [],
+        returns: 'disposer removing all event listeners.',
+      },
+      {
+        signature: 'recordLineage(sessionId: string, entry: SessionLineageEntry): void',
+        description: 'Record or update delegation lineage metadata for a session.',
+        parameters: [{ name: 'sessionId', description: 'child or root session identifier.' }, { name: 'entry', description: 'lineage fields to merge.' }],
+      },
+      {
+        signature: 'normalizeSpaceId(rawSpaceId: string | undefined): string | undefined',
+        description: 'Normalize a raw Space identifier, expanding `$local` / `local` aliases to the active default Space UUID.',
+        parameters: [{ name: 'rawSpaceId', description: 'candidate Space identifier.' }],
+        returns: 'canonical Space identifier, or undefined when blank or literal null.',
+      },
+      {
+        signature: 'defaultSpaceId(): string | undefined',
+        description: 'Resolve the default active Space identifier from `ctx.spaceRegistry`.',
+        parameters: [],
+        returns: 'active non-archived Space identifier, or undefined when no Spaces exist.',
+      },
+      {
+        signature: 'resolve(options: ResolveEnvelopeOptions = {}): ExecutionEnvelope',
+        description: 'Resolve the full ExecutionEnvelope for a tool call, agent prompt, or session.',
+        parameters: [{ name: 'options', description: 'agent handle, session id, and optional explicit Space id override.' }],
+        returns: 'canonical execution envelope.',
+      },
+      {
+        signature: 'formatSubagentAnchor(envelope: ExecutionEnvelope): string',
+        description: 'Build a compact anchor prompt for delegated subagents so they inherit Space context without duplicating the parent session\'s full goal/project/task snapshot.',
+        parameters: [{ name: 'envelope', description: 'resolved subagent execution envelope.' }],
+        returns: 'compact anchor context string, or empty string if the Space is archived or missing.',
       },
     ],
   },
@@ -11917,6 +12008,60 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'spaceRoot',
+    summary: 'Authoritative Space root resolver and filesystem synchronization service (`ctx.spaceRoot`).',
+    description: 'Authoritative Space root resolver and filesystem synchronization service (`ctx.spaceRoot`). Eliminates split-brain directory fallbacks across knowledge, work, fs, and shell plugins by maintaining one canonical root per Space and broadcasting debounced `space-fs/touched` events for external and tool-driven mutations.',
+    methods: [
+      {
+        signature: 'ctxProvide(): () => void',
+        description: 'Provide this instance on `ctx.spaceRoot` and return the Cordis disposer.',
+        parameters: [],
+        returns: 'disposer registered in a `ctx.effect` scope.',
+      },
+      {
+        signature: 'start(): () => void',
+        description: 'Attach filesystem observation listeners (`fs/observed`, `tools/result`, `space/changed`) and return the disposer.',
+        parameters: [],
+        returns: 'disposer closing all watchers, timers, and event subscriptions.',
+      },
+      {
+        signature: 'canAutoMount(): boolean',
+        description: 'Whether the host mounts a full `WorkspaceRegistry` capable of durable auto-mounting.',
+        parameters: [],
+        returns: 'true when `ctx.workspaceRegistry.create` is available.',
+      },
+      {
+        signature: 'peek(spaceId: string): ResolvedSpaceRoot | undefined',
+        description: 'Inspect a Space\'s currently bound root directory without creating directories or mutating mounts.',
+        parameters: [{ name: 'spaceId', description: 'Space identifier.' }],
+        returns: 'resolved root information, or undefined when the Space has no mounted or ensured root.',
+      },
+      {
+        signature: 'resolveDirSync(spaceId: string, options: ResolveSpaceDirSyncOptions = {}): string | undefined',
+        description: 'Synchronously resolve a Space\'s root directory. Returns the mounted or ensured root when available; optionally creates the deterministic fallback directory under `$DSH_HOME/workspaces/<spaceId>` when `createIfMissing` is true.',
+        parameters: [{ name: 'spaceId', description: 'Space identifier.' }, { name: 'options', description: 'optional fallback creation flag.' }],
+        returns: 'canonical absolute directory path, or undefined when unmounted and `createIfMissing` is not set.',
+      },
+      {
+        signature: 'ensure(spaceId: string): Promise<ResolvedSpaceRoot>',
+        description: 'Ensure a Space has a real host directory on disk and, whenever `ctx.workspaceRegistry` supports creation, durably register and mount that directory onto the Space. Concurrent calls for the same Space serialize.',
+        parameters: [{ name: 'spaceId', description: 'Space identifier.' }],
+        returns: 'canonical Space root binding.',
+      },
+      {
+        signature: 'notifyTouched( spaceId: string, paths: readonly string[] = [], source: SpaceFsTouchedEvent[\'source\'] = \'manual\', ): void',
+        description: 'Emit an immediate `space-fs/touched` notification for a Space when its root directory is known.',
+        parameters: [{ name: 'spaceId', description: 'Space identifier.' }, { name: 'paths', description: 'Space-root-relative paths touched, or empty for a full sync.' }, { name: 'source', description: 'origin label for diagnostics.' }],
+      },
+      {
+        signature: 'locatePath(absPath: string): SpaceRootPathMatch | undefined',
+        description: 'Map an absolute host filesystem path back to its owning Space root, if any Space mounts or owns a parent directory.',
+        parameters: [{ name: 'absPath', description: 'absolute host path.' }],
+        returns: 'Space match with posix-normalized relative path, or undefined if outside all Space roots.',
+      },
+    ],
+  },
+  {
     key: 'speechController',
     summary: 'Speech calls never activate or submit to an Agent.',
     description: 'Speech calls never activate or submit to an Agent.',
@@ -13466,6 +13611,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'one page.',
       },
       {
+        signature: '@Remote(\'backlinks\') async backlinks(request: WorkspaceBacklinksRequest, signal: AbortSignal): Promise<readonly BacklinkEntry[]>',
+        description: 'Read inbound backlinks pointing at one target entity in the caller\'s Space.',
+        parameters: [{ name: 'request', description: 'target entity kind and id.' }, { name: 'signal', description: 'cancels the call.' }],
+        returns: 'inbound backlink entries visible to the caller.',
+      },
+      {
         signature: '@Remote({ mode: \'stream\' }) async *watch(signal: AbortSignal): AsyncIterable<WorkspaceChange>',
         description: 'Stream the Space\'s changes while the call stays open. A `put` carries the entity as this caller may read it, and a patch for an entity the caller may not read is dropped. On a new `epoch`, a gap in `seq`, or a reconnect the client reloads with `query`.',
         parameters: [{ name: 'signal', description: 'ends the stream.' }],
@@ -13610,6 +13761,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'The workspace domain service.',
     methods: [
       {
+        signature: 'readonly schemaKit: SchemaKit',
+        description: 'Declarative semantic input combinators shared with domain providers without extra package value imports.',
+        parameters: [],
+      },
+      {
         signature: 'registerKind(kind: string, adapter: KindAdapter): () => void',
         description: 'Register the owner of one entity kind. An effect: pass the disposer to `ctx.effect`.',
         parameters: [{ name: 'kind', description: 'kind name, unique across the Host.' }, { name: 'adapter', description: 'reads the kind for a viewer.' }],
@@ -13696,6 +13852,59 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Names of all currently registered actions, sorted alphabetically.',
         parameters: [],
         returns: 'registered action names.',
+      },
+      {
+        signature: 'inspectApproval?( name: string, input: unknown, actor: WorkspaceActor, options?: ActOptions, ): Promise<WorkspaceApprovalRequirement | undefined>',
+        description: 'Dry-run authority check for an agent action: returns approval metadata when the call would pend human approval, or undefined when it can proceed, fail validation/authority, or is already preapproved/full.',
+        parameters: [{ name: 'name', description: 'registered action name.' }, { name: 'input', description: 'untrusted input object.' }, { name: 'actor', description: 'acting member or agent.' }, { name: 'options', description: 'optional `force`, `sessionId`, and `approvedBy`.' }],
+        returns: 'approval details when interactive confirmation is needed, otherwise undefined.',
+      },
+      {
+        signature: 'describeAction(name: string): ActionSchemaInfo | undefined',
+        description: 'Describe one registered action (or alias) including its fields, aliases, enum options, and JSON example.',
+        parameters: [{ name: 'name', description: 'action name or alias.' }],
+        returns: 'schema metadata, or undefined when unknown.',
+      },
+      {
+        signature: 'describeKind(kind: string): KindSchemaInfo | undefined',
+        description: 'Describe one registered entity kind including its searchable fields and associated actions.',
+        parameters: [{ name: 'kind', description: 'entity kind name.' }],
+        returns: 'kind schema metadata, or undefined when unknown.',
+      },
+      {
+        signature: 'summarizeEntity(kind: string, id: EntityId, actor: WorkspaceActor): EntitySummary | undefined',
+        description: 'Project one entity into a normalized human-readable EntitySummary via its kind descriptor.',
+        parameters: [{ name: 'kind', description: 'registered entity kind.' }, { name: 'id', description: 'entity identifier.' }, { name: 'actor', description: 'viewer.' }],
+        returns: 'summary, or undefined when the entity is missing or hidden.',
+      },
+      {
+        signature: 'resolveEntityRef(kind: string, query: string, actor: WorkspaceActor): EntityRefResolution',
+        description: 'Resolve a user or model reference query (id, key, or title) within one kind.',
+        parameters: [{ name: 'kind', description: 'registered entity kind.' }, { name: 'query', description: 'raw query string.' }, { name: 'actor', description: 'viewer.' }],
+        returns: 'exact match, ambiguous candidates, or none.',
+      },
+      {
+        signature: 'actBatch(operations: readonly BatchOperationInput[], actor: WorkspaceActor, options?: ActOptions): Promise<BatchActResult>',
+        description: 'Execute an ordered batch of operations atomically with `$ops.<step>.<path>` substitution and reverse-order rollback.',
+        parameters: [{ name: 'operations', description: 'ordered batch steps.' }, { name: 'actor', description: 'acting human or agent.' }, { name: 'options', description: 'optional force/session/approval context.' }],
+        returns: 'committed step results or rollback summary.',
+      },
+      {
+        signature: 'withEntityLock<T>(keys: string | readonly string[], fn: () => Promise<T>): Promise<T>',
+        description: 'Serialize an async critical section over one or more entity lock keys using the domain\'s keyed mutex.',
+        parameters: [{ name: 'keys', description: 'single lock key or array of lock keys.' }, { name: 'fn', description: 'critical section.' }],
+        returns: 'result of `fn`.',
+      },
+      {
+        signature: 'indexEntityRefs( spaceId: string, from: { readonly kind: string; readonly id: string; readonly title?: string }, texts: readonly string[], ): Promise<void>',
+        description: 'Extract and persist outbound entity references from one entity\'s text fields to keep the backlink graph fresh.',
+        parameters: [{ name: 'spaceId', description: 'Space identifier.' }, { name: 'from', description: 'source entity identity and optional title.' }, { name: 'texts', description: 'prose/Markdown fields to scan.' }],
+      },
+      {
+        signature: 'backlinksOf(target: { readonly kind: string; readonly id: EntityId }, actor: WorkspaceActor): readonly BacklinkEntry[]',
+        description: 'Read inbound backlinks pointing at one target entity visible to `actor`.',
+        parameters: [{ name: 'target', description: 'referenced entity kind and id.' }, { name: 'actor', description: 'viewer whose Space scopes the query.' }],
+        returns: 'inbound backlink entries sorted newest first.',
       },
     ],
   },
@@ -14476,6 +14685,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'record', description: 'the durable review record.' }],
   },
   {
+    name: 'space-fs/touched',
+    mode: 'emit',
+    signature: '\'space-fs/touched\'(payload: SpaceFsTouchedEvent): void',
+    summary: 'One or more paths under a Space\'s root directory changed via `fs.watch`, filesystem tools, or shell commands.',
+    description: 'One or more paths under a Space\'s root directory changed via `fs.watch`, filesystem tools, or shell commands.',
+    parameters: [{ name: 'payload', description: 'Space id, canonical root directory, relative paths (empty for full sync), and source.' }],
+  },
+  {
     name: 'space/changed',
     mode: 'emit',
     signature: '\'space/changed\'(payload: { readonly spaceId: string; readonly reason: string; readonly rename?: SpaceProjectRenamed }): void',
@@ -14848,6 +15065,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AccountWallet {\n    readonly currency: \'CNY\' | \'USD\';\n    readonly balance: string;\n}',
   },
   {
+    name: 'ActFailure',
+    declaration: 'export type ActFailure = Exclude<ActResult, {\n    readonly ok: true;\n}>;',
+  },
+  {
     name: 'ActionClass',
     declaration: 'export type ActionClass = (typeof ACTION_CLASSES)[number];',
   },
@@ -14865,7 +15086,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ActionDefinition',
-    declaration: 'export interface ActionDefinition<I = JsonValue, R = JsonValue> {\n    readonly authority: AuthKind;\n    readonly actionClass?: \'write-domain\' | \'task\' | \'message-agent\' | \'message-human\' | \'external-send\' | \'workforce\';\n    readonly input: InputValidator<I>;\n    plan(input: I, actor: WorkspaceActor): ActionPlan<R> | Promise<ActionPlan<R>>;\n    preapproval?(input: I, actor: WorkspaceActor): Promise<string | undefined>;\n}',
+    declaration: 'export interface ActionDefinition<I = JsonValue, R = JsonValue> {\n    readonly authority: AuthKind;\n    readonly actionClass?: \'write-domain\' | \'task\' | \'message-agent\' | \'message-human\' | \'external-send\' | \'workforce\';\n    readonly aliases?: readonly string[];\n    readonly summary?: string;\n    readonly area?: string;\n    readonly kind?: string;\n    readonly lockKeys?: (input: I, actor: WorkspaceActor) => readonly string[];\n    readonly input: InputValidator<I>;\n    plan(input: I, actor: WorkspaceActor): ActionPlan<R> | Promise<ActionPlan<R>>;\n    preapproval?(input: I, actor: WorkspaceActor): Promise<string | undefined>;\n}',
+  },
+  {
+    name: 'ActionFieldSchemaInfo',
+    declaration: 'export interface ActionFieldSchemaInfo {\n    readonly name: string;\n    readonly type: string;\n    readonly required: boolean;\n    readonly nullable?: boolean;\n    readonly aliases?: readonly string[];\n    readonly enumValues?: readonly (string | number)[];\n    readonly refKind?: string;\n    readonly description?: string;\n    readonly fields?: readonly ActionFieldSchemaInfo[];\n}',
+  },
+  {
+    name: 'ActionInputSchemaInfo',
+    declaration: 'export interface ActionInputSchemaInfo {\n    readonly description?: string;\n    readonly fields: readonly ActionFieldSchemaInfo[];\n    readonly example?: Readonly<Record<string, JsonValue>>;\n}',
   },
   {
     name: 'ActionInverse',
@@ -14878,6 +15107,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ActionReceipt',
     declaration: 'export interface ActionReceipt {\n    readonly index: number;\n    readonly kind: AutomationActionKind;\n    readonly status: ReceiptStatus;\n    readonly detail?: string | undefined;\n    readonly inboxItem?: string | undefined;\n    readonly durationMs?: number | undefined;\n    readonly sessionId?: string | undefined;\n    readonly createdPageId?: string | undefined;\n}',
+  },
+  {
+    name: 'ActionRemediation',
+    declaration: 'export interface ActionRemediation {\n    readonly hint: string;\n    readonly expectedFields?: readonly string[];\n    readonly unknownFields?: readonly string[];\n    readonly suggestedActions?: readonly string[];\n    readonly example?: Readonly<Record<string, JsonValue>>;\n}',
+  },
+  {
+    name: 'ActionSchemaInfo',
+    declaration: 'export interface ActionSchemaInfo {\n    readonly name: string;\n    readonly authority: AuthKind;\n    readonly aliases: readonly string[];\n    readonly summary?: string;\n    readonly area?: string;\n    readonly kind?: string;\n    readonly input?: ActionInputSchemaInfo;\n}',
   },
   {
     name: 'ActivatedDecision',
@@ -14913,7 +15150,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ActResult',
-    declaration: 'export type ActResult<T = JsonValue> = {\n    readonly ok: true;\n    readonly value: T;\n    readonly id: ActivityId;\n    readonly undo?: UndoHandle;\n    readonly patches: readonly EntityPatch[];\n} | {\n    readonly ok: false;\n    readonly status: \'pending\';\n    readonly reason: I18nText;\n    readonly itemId: ApprovalItemId;\n} | {\n    readonly ok: false;\n    readonly status: \'in-use\';\n    readonly reason: I18nText;\n    readonly bindings: readonly Binding[];\n} | {\n    readonly ok: false;\n    readonly status: \'refused\' | \'invalid\' | \'forbidden\';\n    readonly reason: I18nText;\n};',
+    declaration: 'export type ActResult<T = JsonValue> = {\n    readonly ok: true;\n    readonly value: T;\n    readonly id: ActivityId;\n    readonly undo?: UndoHandle;\n    readonly patches: readonly EntityPatch[];\n} | {\n    readonly ok: false;\n    readonly status: \'pending\';\n    readonly reason: I18nText;\n    readonly itemId: ApprovalItemId;\n} | {\n    readonly ok: false;\n    readonly status: \'in-use\';\n    readonly reason: I18nText;\n    readonly bindings: readonly Binding[];\n} | {\n    readonly ok: false;\n    readonly status: \'refused\' | \'invalid\' | \'forbidden\';\n    readonly reason: I18nText;\n    readonly remediation?: ActionRemediation;\n};',
   },
   {
     name: 'AdapterRegistrationHandle',
@@ -15552,6 +15789,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export class BackendRegistry {\n    register(name: string, backend: StorageBackend): () => void;\n    get(name: string): StorageBackend;\n    names(): string[];\n}',
   },
   {
+    name: 'BacklinkEntry',
+    declaration: 'export interface BacklinkEntry {\n    readonly fromKind: string;\n    readonly fromId: EntityId;\n    readonly fromTitle?: string;\n    readonly anchor?: string;\n    readonly updatedAt: number;\n}',
+  },
+  {
     name: 'BacktestValidityReport',
     declaration: 'export interface BacktestValidityReport {\n    readonly valid: boolean;\n    readonly findings: readonly Finding[];\n    readonly summary: {\n        readonly lookaheadCount: number;\n        readonly survivorshipCount: number;\n        readonly costCount: number;\n        readonly cutoffCount: number;\n    };\n}',
   },
@@ -15566,6 +15807,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BashEnvVariableInfo',
     declaration: 'export interface BashEnvVariableInfo extends BashEnvVariable {\n    contributor: string;\n    key: DshEnvironmentKey;\n}',
+  },
+  {
+    name: 'BatchActResult',
+    declaration: 'export type BatchActResult = {\n    readonly ok: true;\n    readonly id: ActivityId;\n    readonly undoId?: ActivityId;\n    readonly results: readonly {\n        readonly id?: string;\n        readonly action: string;\n        readonly value: JsonValue;\n    }[];\n    readonly patches: readonly EntityPatch[];\n} | {\n    readonly ok: false;\n    readonly failedIndex: number;\n    readonly failedId?: string;\n    readonly failure: ActFailure;\n    readonly rolledBackCount: number;\n};',
+  },
+  {
+    name: 'BatchOperationInput',
+    declaration: 'export interface BatchOperationInput {\n    readonly id?: string;\n    readonly action: string;\n    readonly input: JsonValue;\n    readonly force?: boolean;\n}',
   },
   {
     name: 'BenchArtifact',
@@ -17832,8 +18081,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EntityPatch {\n    readonly kind: string;\n    readonly id: EntityId;\n    readonly rev: number;\n    readonly op: \'put\' | \'drop\';\n    readonly value?: WorkspaceEntity;\n}',
   },
   {
-    name: 'EntityRef',
-    declaration: 'export interface EntityRef {\n    readonly kind: string;\n    readonly id: EntityId;\n    readonly label?: string;\n}',
+    name: 'EntityPrefixRule',
+    declaration: 'export interface EntityPrefixRule {\n    readonly name: string;\n    readonly kind: string;\n    readonly pattern: RegExp;\n    readonly extractId?: ((match: RegExpExecArray) => string) | undefined;\n}',
+  },
+  {
+    name: 'EntityRefMatch',
+    declaration: 'export interface EntityRefMatch {\n    readonly ref: EntityRef;\n    readonly start: number;\n    readonly end: number;\n    readonly raw: string;\n    readonly syntax: EntityRefSyntax;\n}',
+  },
+  {
+    name: 'EntityRefResolution',
+    declaration: 'export type EntityRefResolution = {\n    readonly status: \'exact\';\n    readonly id: EntityId;\n    readonly summary: EntitySummary;\n} | {\n    readonly status: \'ambiguous\';\n    readonly candidates: readonly {\n        readonly id: EntityId;\n        readonly summary: EntitySummary;\n    }[];\n} | {\n    readonly status: \'none\';\n};',
+  },
+  {
+    name: 'EntityRefSyntax',
+    declaration: 'export type EntityRefSyntax = \'uri\' | \'markdown-link\' | \'wikilink\' | \'shorthand\';',
+  },
+  {
+    name: 'EntitySummary',
+    declaration: 'export interface EntitySummary {\n    readonly title: string;\n    readonly subtitle?: string | undefined;\n    readonly badge?: string | undefined;\n    readonly icon?: string | undefined;\n    readonly statusTone?: \'neutral\' | \'info\' | \'success\' | \'warning\' | \'danger\' | undefined;\n    readonly href: string;\n}',
   },
   {
     name: 'EntryDescription',
@@ -18266,6 +18531,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ExecutableArtifact',
     declaration: 'export type ExecutableArtifact = z.infer<typeof executableSchema>;',
+  },
+  {
+    name: 'ExecutionEnvelope',
+    declaration: 'export interface ExecutionEnvelope {\n    readonly spaceId: string;\n    readonly actor: WorkspaceActor;\n    readonly rootDir: string | null;\n    readonly workspaceId: string | null;\n    readonly sessionId?: string | undefined;\n    readonly parentSessionId?: string | undefined;\n    readonly delegationDepth: number;\n    readonly origin: \'main\' | \'subagent\' | \'system\';\n    readonly originRef?: ExecutionOriginRef | undefined;\n    readonly authority: \'full\' | \'ask\' | \'read-only\';\n}',
+  },
+  {
+    name: 'ExecutionOriginRef',
+    declaration: 'export interface ExecutionOriginRef {\n    readonly kind: \'session\' | \'task\' | \'run\' | \'automation\';\n    readonly id: string;\n}',
   },
   {
     name: 'ExecutionSession',
@@ -19601,7 +19874,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'KindAdapter',
-    declaration: 'export interface KindAdapter {\n    list(filter: EntityFilter, actor: WorkspaceActor): EntityPage;\n    get(id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined;\n}',
+    declaration: 'export interface KindAdapter {\n    readonly descriptor?: KindDescriptor;\n    list(filter: EntityFilter, actor: WorkspaceActor): EntityPage;\n    get(id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined;\n}',
+  },
+  {
+    name: 'KindDescriptor',
+    declaration: 'export interface KindDescriptor {\n    readonly summary?: string;\n    readonly searchableFields?: readonly string[];\n    summarize(entity: WorkspaceEntity): EntitySummary;\n    resolveRef?(query: string, actor: WorkspaceActor): EntityRefResolution;\n}',
+  },
+  {
+    name: 'KindSchemaInfo',
+    declaration: 'export interface KindSchemaInfo {\n    readonly kind: string;\n    readonly summary?: string;\n    readonly searchableFields: readonly string[];\n    readonly actions: readonly string[];\n}',
   },
   {
     name: 'KnowledgeAnswer',
@@ -20564,6 +20845,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MessageRoleMap {\n    system: SystemMessage;\n    developer: DeveloperMessage;\n    user: UserMessage;\n    assistant: AssistantMessage;\n    tool: ToolResultMessage;\n}',
   },
   {
+    name: 'MessageSource',
+    declaration: 'export type MessageSource = MessageSourceMap[keyof MessageSourceMap];',
+  },
+  {
     name: 'MessageSourceMap',
     declaration: 'export interface MessageSourceMap {\n    user: {\n        kind: \'user\';\n    };\n    model: ModelMessageSource;\n    tool: ToolMessageSource;\n    \'system-prompt\': SystemPromptMessageSource;\n    \'runtime-context\': {\n        kind: \'runtime-context\';\n    } & ContextFormed;\n}',
   },
@@ -21078,6 +21363,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PaperRecord',
     declaration: 'export interface PaperRecord {\n    readonly key: PaperKey;\n    readonly resident: ResidentId;\n    readonly watch: LiteratureWatchId;\n    readonly candidate: Candidate;\n    readonly score: number;\n    readonly matches: readonly string[];\n    readonly takeaway: string;\n    readonly triage: TriageState;\n    readonly firstSeenAt: number;\n    readonly notification?: {\n        readonly id: NotificationId;\n        readonly outcome: NotificationOutcome;\n    } | undefined;\n    readonly digestedAt?: number | undefined;\n    readonly index?: IndexState | undefined;\n}',
+  },
+  {
+    name: 'ParsedEntityUri',
+    declaration: 'export interface ParsedEntityUri {\n    readonly kind: string;\n    readonly id: string;\n    readonly spaceId?: string | undefined;\n    readonly anchor?: string | undefined;\n    readonly raw: string;\n}',
   },
   {
     name: 'ParsedFeedItem',
@@ -22472,12 +22761,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ResolvedSessionSwarmMode {\n    readonly enabled: boolean;\n    readonly selectedAgentIds: readonly string[];\n    readonly teamId?: string;\n}',
   },
   {
+    name: 'ResolvedSpaceRoot',
+    declaration: 'export interface ResolvedSpaceRoot {\n    readonly spaceId: string;\n    readonly rootDir: string;\n    readonly workspaceId?: string | undefined;\n    readonly created: boolean;\n}',
+  },
+  {
     name: 'ResolvedSpec',
     declaration: 'export type ResolvedSpec = {\n    readonly operation: \'generateImage\';\n    readonly prompt: string;\n    readonly size: string;\n    readonly count: number;\n    readonly format: ImageMediaType;\n    readonly style: string | undefined;\n    readonly references: readonly ImageAttachmentRef[];\n} | {\n    readonly operation: \'editImage\';\n    readonly prompt: string;\n    readonly image: ImageAttachmentRef;\n    readonly mask: ImageAttachmentRef | undefined;\n    readonly format: ImageMediaType;\n    readonly references: readonly ImageAttachmentRef[];\n} | {\n    readonly operation: \'upscale\';\n    readonly image: ImageAttachmentRef;\n    readonly factor: number;\n    readonly format: ImageMediaType;\n} | {\n    readonly operation: \'synthesizeSpeech\';\n    readonly text: string;\n    readonly voice: string;\n    readonly format: string;\n};',
   },
   {
     name: 'ResolvedSubagentStartRequest',
     declaration: 'export interface ResolvedSubagentStartRequest extends SubagentStartRequest {\n    readonly cwd: string;\n}',
+  },
+  {
+    name: 'ResolveEnvelopeOptions',
+    declaration: 'export interface ResolveEnvelopeOptions {\n    readonly agent?: ToolRunContext[\'agent\'] | undefined;\n    readonly sessionId?: string | undefined;\n    readonly requestedSpaceId?: string | undefined;\n}',
+  },
+  {
+    name: 'ResolveSpaceDirSyncOptions',
+    declaration: 'export interface ResolveSpaceDirSyncOptions {\n    readonly createIfMissing?: boolean;\n}',
   },
   {
     name: 'RestartReason',
@@ -22866,6 +23167,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScheduleUpdateResult',
     declaration: 'export type ScheduleUpdateResult = {\n    readonly id: ScheduleId;\n    readonly updated: boolean;\n    readonly record: ScheduleRecord;\n} | ScheduleUpdateMiss | ScheduleToolError;',
+  },
+  {
+    name: 'SchemaKit',
+    declaration: 'export type SchemaKit = typeof schemaKit;',
   },
   {
     name: 'ScholarArchive',
@@ -23286,6 +23591,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionInspection',
     declaration: 'export interface SessionInspection extends SessionStorageMetadata {\n    readonly events: readonly SessionEvent[];\n}',
+  },
+  {
+    name: 'SessionLineageEntry',
+    declaration: 'export interface SessionLineageEntry {\n    readonly parentSessionId?: string | undefined;\n    readonly spaceId?: string | undefined;\n    readonly residentId?: string | undefined;\n    readonly depth: number;\n}',
   },
   {
     name: 'SessionLineageNode',
@@ -24112,6 +24421,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SpaceDirectoryRunToolGrant {\n    readonly agentId: string;\n    readonly sessionId: string;\n    readonly tools: readonly SpaceDirectoryRunGrantedTool[];\n    readonly open: () => boolean;\n}',
   },
   {
+    name: 'SpaceFsTouchedEvent',
+    declaration: 'export interface SpaceFsTouchedEvent {\n    readonly spaceId: string;\n    readonly rootDir: string;\n    readonly paths: readonly string[];\n    readonly source: \'watch\' | \'fs-tool\' | \'bash\' | \'manual\';\n}',
+  },
+  {
     name: 'SpaceGrantRequest',
     declaration: 'export interface SpaceGrantRequest {\n    readonly pageId: string;\n    readonly agentId: string;\n    readonly level: \'view\' | \'edit\';\n}',
   },
@@ -24306,6 +24619,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SpaceRevokeRequest',
     declaration: 'export interface SpaceRevokeRequest {\n    readonly pageId: string;\n    readonly agentId: string;\n}',
+  },
+  {
+    name: 'SpaceRootPathMatch',
+    declaration: 'export interface SpaceRootPathMatch {\n    readonly spaceId: string;\n    readonly rootDir: string;\n    readonly relativePath: string;\n}',
   },
   {
     name: 'SpaceSaveMountRequest',
@@ -24629,7 +24946,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubagentStartRequest',
-    declaration: 'export interface SubagentStartRequest {\n    readonly cwd?: string;\n    readonly agentPreset?: string;\n    readonly label?: string;\n    readonly prompt: ContentBlock[];\n    readonly parent: Agent;\n    readonly signal: AbortSignal;\n    readonly agentOptions?: AgentOptions;\n    readonly outputSchema?: ObjectJsonSchema;\n    readonly maxDepth?: number;\n}',
+    declaration: 'export interface SubagentStartRequest {\n    readonly cwd?: string;\n    readonly agentPreset?: string;\n    readonly label?: string;\n    readonly prompt: ContentBlock[];\n    readonly source?: MessageSource;\n    readonly parent: Agent;\n    readonly signal: AbortSignal;\n    readonly agentOptions?: AgentOptions;\n    readonly outputSchema?: ObjectJsonSchema;\n    readonly maxDepth?: number;\n}',
   },
   {
     name: 'SubagentStopReason',
@@ -26384,12 +26701,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface WorkspaceActRequest {\n    readonly name: string;\n    readonly input: JsonValue;\n    readonly force?: boolean;\n}',
   },
   {
+    name: 'WorkspaceApprovalRequirement',
+    declaration: 'export interface WorkspaceApprovalRequirement {\n    readonly target: EntityRef;\n    readonly ask: I18nText;\n    readonly consequence?: I18nText;\n    readonly capability?: string;\n}',
+  },
+  {
     name: 'WorkspaceArchiveSessionRequest',
     declaration: 'export interface WorkspaceArchiveSessionRequest {\n    readonly sessionId: SessionId;\n    readonly stopActivity?: boolean;\n}',
   },
   {
     name: 'WorkspaceArchiveValue',
     declaration: 'export interface WorkspaceArchiveValue {\n    readonly archivedSessionIds: readonly SessionId[];\n}',
+  },
+  {
+    name: 'WorkspaceBacklinksRequest',
+    declaration: 'export interface WorkspaceBacklinksRequest {\n    readonly kind: string;\n    readonly id: EntityId;\n}',
   },
   {
     name: 'WorkspaceBaseline',

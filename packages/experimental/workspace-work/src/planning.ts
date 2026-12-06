@@ -3,9 +3,11 @@
  * @module @moonweaveai/dsh-experimental-workspace-work/planning
  */
 
-import { z } from 'zod'
-import { EntityId, WorkspaceActionInvalid, type ActionDefinition, type WorkspaceActor, type WorkspaceDomainService } from '@moonweaveai/dsh-experimental-workspace-domain'
-import { ACCESS, Changes, adapterOf, applyPatch, ownRow, spaceRows, toJson, undoPatch, type WorkDomain } from './kernel.ts'
+import {
+  EntityId, WorkspaceActionInvalid,
+  type EntitySummary, type KindDescriptor, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
+} from '@moonweaveai/dsh-experimental-workspace-domain'
+import { ACCESS, Changes, adapterOf, applyPatch, ownRow, resolveKindRef, spaceRows, toJson, undoPatch, type WorkDomain } from './kernel.ts'
 import { freshId, opaqueId, slug } from './ids.ts'
 import { cleanHumanTitle, isOpaqueId, parseUuidPrefixedTitle, type ResolveRunTitlePort } from './runs.ts'
 import { BLOCK_KIND, BLOCK_REPEAT, BLOCK_STATE, VIEW_LAYOUT, type BlockRecord, type MilestoneRecord, type TaskRecord, type ViewRecord } from './schema.ts'
@@ -17,58 +19,53 @@ export const VIEW_KIND = 'view'
 /** Kind name of a calendar block. */
 export const BLOCK_ENTITY_KIND = 'block'
 
-const id = z.string().min(1).max(120)
-const title = z.string().trim().min(1).max(120)
-const idInput = z.object({ id })
-const rev = z.number().int().positive().optional()
-
-const milestoneCreate = z.object({ project: id, title, at: z.number().int(), id: id.optional(), rev, tasks: z.array(id).optional() })
-const milestoneUpdate = z.object({ id, patch: z.object({ title, at: z.number().int() }).partial() })
-
-const viewFields = {
-  layout: z.enum(VIEW_LAYOUT).optional(),
-  group: z.string().max(40).optional(),
-  filters: z.record(z.string(), z.array(z.string())).optional(),
-  q: z.string().max(200).optional(),
+function summarizeMilestone(entity: WorkspaceEntity): EntitySummary {
+  const title = typeof entity['title'] === 'string' && entity['title'].trim() !== ''
+    ? entity['title'].trim()
+    : 'Untitled milestone'
+  return {
+    title,
+    icon: MILESTONE_KIND,
+    href: `dsh://${MILESTONE_KIND}/${String(entity.id)}`,
+  }
 }
-const viewCreate = z.object({
-  name: title, labels: z.array(id).optional(), project: id.optional(), id: id.optional(), owner: id.optional(), rev, ...viewFields,
-})
-const viewRename = z.object({ id, name: title })
-const viewUpdate = z.object({
-  id,
-  patch: z.object({ ...viewFields, labels: z.array(id), project: id.nullable(), assignee: id.nullable() }).partial(),
-})
 
-const blockCreate = z.object({
-  title: z.string().trim().min(1).max(200),
-  day: z.number().int(),
-  from: z.number().min(0).max(24),
-  to: z.number().min(0).max(24),
-  who: id.nullable().optional(),
-  kind: z.enum(BLOCK_KIND).optional(),
-  state: z.enum(BLOCK_STATE).optional(),
-  task: id.nullish(),
-  run: id.nullish(),
-  session: id.nullish(),
-  repeat: z.enum(BLOCK_REPEAT).nullish(),
-  id: id.optional(),
-  rev,
-})
-const blockUpdate = z.object({
-  id,
-  patch: z.object({
-    title: z.string().trim().min(1).max(200), day: z.number().int(), from: z.number().min(0).max(24), to: z.number().min(0).max(24),
-    who: id.nullable(), task: id.nullable(), kind: z.enum(BLOCK_KIND), state: z.enum(BLOCK_STATE).nullable(),
-    run: id.nullable(), session: id.nullable(), repeat: z.enum(BLOCK_REPEAT).nullable(),
-  }).partial(),
-})
-const blockMove = z.object({
-  id,
-  day: z.number().int(),
-  from: z.number().min(0).max(24).optional(),
-  to: z.number().min(0).max(24).optional(),
-})
+function summarizeView(entity: WorkspaceEntity): EntitySummary {
+  const title = typeof entity['name'] === 'string' && entity['name'].trim() !== ''
+    ? entity['name'].trim()
+    : 'Saved view'
+  const layout = typeof entity['layout'] === 'string' ? entity['layout'] : undefined
+  return {
+    title,
+    ...(layout === undefined ? {} : { badge: layout }),
+    icon: VIEW_KIND,
+    href: `dsh://${VIEW_KIND}/${String(entity.id)}`,
+  }
+}
+
+function blockStateTone(state: unknown): EntitySummary['statusTone'] {
+  if (state === 'done') return 'success'
+  if (state === 'running') return 'info'
+  if (state === 'canceled' || state === 'planned') return 'neutral'
+  return undefined
+}
+
+function summarizeBlock(entity: WorkspaceEntity): EntitySummary {
+  const title = typeof entity['title'] === 'string' && entity['title'].trim() !== ''
+    ? entity['title'].trim()
+    : 'Time block'
+  const kind = typeof entity['kind'] === 'string' ? entity['kind'] : undefined
+  const state = typeof entity['state'] === 'string' ? entity['state'] : undefined
+  const statusTone = blockStateTone(state)
+  return {
+    title,
+    ...(state === undefined ? {} : { subtitle: state }),
+    ...(kind === undefined ? {} : { badge: kind }),
+    icon: BLOCK_ENTITY_KIND,
+    ...(statusTone === undefined ? {} : { statusTone }),
+    href: `dsh://${BLOCK_ENTITY_KIND}/${String(entity.id)}`,
+  }
+}
 
 /**
  * Register the `milestone` kind and its actions.
@@ -77,12 +74,55 @@ const blockMove = z.object({
  * @returns one disposer.
  */
 export function registerMilestones(workspace: WorkspaceDomainService, domain: WorkDomain): () => void {
+  const sk = workspace.schemaKit
+  const idStr = sk.string({ min: 1, max: 120 })
+  const milestoneIdField = sk.entityRef(MILESTONE_KIND, { aliases: ['milestoneId'] })
+  const titleField = sk.string({ trim: true, min: 1, max: 120, aliases: ['name'] })
+  const atField = sk.utcDay({ aliases: ['due', 'date'] })
+
+  const milestoneCreate = sk.object({
+    project: sk.entityRef('project', { aliases: ['projectId'] }),
+    title: titleField,
+    at: atField,
+    id: sk.optional(idStr),
+    rev: sk.optional(sk.number({ int: true, min: 1 })),
+    tasks: sk.optional(sk.array(sk.entityRef('task'))),
+  }, { description: 'Create a dated project milestone.' })
+
+  const milestoneUpdate = sk.patchEnvelope(
+    { id: milestoneIdField },
+    {
+      title: sk.optional(titleField),
+      at: sk.optional(atField),
+    },
+    { description: 'Update a milestone title or date.' },
+  )
+
+  const milestoneIdInput = sk.object({ id: milestoneIdField })
+  const milestoneLock = (input: { readonly id: string }, actor: WorkspaceActor) => [`milestone:${actor.spaceId}:${input.id}`]
+
+  const descriptor: KindDescriptor = {
+    summary: 'Dated project milestone grouping tasks.',
+    searchableFields: ['title', 'project'],
+    summarize: summarizeMilestone,
+    resolveRef: (query, actor) => resolveKindRef(
+      spaceRows(domain, ACCESS.milestone, actor),
+      MILESTONE_KIND,
+      query,
+      row => row.title,
+      summarizeMilestone,
+    ),
+  }
+
   const own = (milestoneId: string, actor: WorkspaceActor): MilestoneRecord => ownRow(domain, ACCESS.milestone, milestoneId, actor, 'milestone.not-found')
   const target = (milestone: MilestoneRecord) => ({ kind: MILESTONE_KIND, id: EntityId(milestone.id), label: milestone.title })
   const disposers = [
-    workspace.registerKind(MILESTONE_KIND, adapterOf(domain, ACCESS.milestone)),
+    workspace.registerKind(MILESTONE_KIND, adapterOf(domain, ACCESS.milestone, () => true, descriptor)),
     workspace.registerAction('createMilestone', {
       authority: 'routine',
+      kind: MILESTONE_KIND,
+      area: 'work',
+      summary: 'Create a dated milestone in a project.',
       input: milestoneCreate,
       plan(input, actor) {
         ownRow(domain, ACCESS.project, input.project, actor, 'project.not-found')
@@ -104,9 +144,13 @@ export function registerMilestones(workspace: WorkspaceDomainService, domain: Wo
           inverse: () => ({ action: 'deleteMilestone', input: { id: milestoneId } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof milestoneCreate>, string>),
+    }),
     workspace.registerAction('updateMilestone', {
       authority: 'routine',
+      kind: MILESTONE_KIND,
+      area: 'work',
+      summary: 'Update fields on a milestone.',
+      lockKeys: milestoneLock,
       input: milestoneUpdate,
       plan(input, actor) {
         const before = own(input.id, actor)
@@ -118,10 +162,14 @@ export function registerMilestones(workspace: WorkspaceDomainService, domain: Wo
           inverse: () => ({ action: 'updateMilestone', input: { id: before.id, patch: { title: before.title, at: before.at } } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof milestoneUpdate>, null>),
+    }),
     workspace.registerAction('deleteMilestone', {
       authority: 'routine',
-      input: idInput,
+      kind: MILESTONE_KIND,
+      area: 'work',
+      summary: 'Delete a milestone and clear it from tasks.',
+      lockKeys: milestoneLock,
+      input: milestoneIdInput,
       plan(input, actor) {
         const before = own(input.id, actor)
         const tasks = spaceRows(domain, ACCESS.task, actor).filter(task => task.milestone === before.id)
@@ -145,7 +193,7 @@ export function registerMilestones(workspace: WorkspaceDomainService, domain: Wo
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    }),
   ]
   return () => { for (const dispose of disposers) dispose() }
 }
@@ -157,12 +205,62 @@ export function registerMilestones(workspace: WorkspaceDomainService, domain: Wo
  * @returns one disposer.
  */
 export function registerViews(workspace: WorkspaceDomainService, domain: WorkDomain): () => void {
+  const sk = workspace.schemaKit
+  const idStr = sk.string({ min: 1, max: 120 })
+  const viewIdField = sk.entityRef(VIEW_KIND, { aliases: ['viewId'] })
+  const nameField = sk.string({ trim: true, min: 1, max: 120, aliases: ['title'] })
+  const viewSharedFields = {
+    layout: sk.optional(sk.enum(VIEW_LAYOUT)),
+    group: sk.optional(sk.string({ max: 40 })),
+    filters: sk.optional(sk.record(sk.array(sk.string()))),
+    q: sk.optional(sk.string({ max: 200 })),
+  }
+
+  const viewCreate = sk.object({
+    name: nameField,
+    labels: sk.optional(sk.array(idStr)),
+    project: sk.optional(sk.entityRef('project', { aliases: ['projectId'] })),
+    id: sk.optional(idStr),
+    owner: sk.optional(idStr),
+    rev: sk.optional(sk.number({ int: true, min: 1 })),
+    ...viewSharedFields,
+  }, { description: 'Save a new task list/board/timeline/calendar view.' })
+
+  const viewRename = sk.object({
+    id: viewIdField,
+    name: nameField,
+  }, { description: 'Rename a saved view.' })
+
+  const viewUpdate = sk.patchEnvelope(
+    { id: viewIdField },
+    {
+      ...viewSharedFields,
+      labels: sk.optional(sk.array(idStr)),
+      project: sk.optional(sk.nullable(sk.entityRef('project', { aliases: ['projectId'] }))),
+      assignee: sk.optional(sk.nullable(sk.entityRef(undefined, { aliases: ['assigneeId'] }))),
+    },
+    { description: 'Update filters or layout of a saved view.' },
+  )
+
+  const viewIdInput = sk.object({ id: viewIdField })
+  const viewLock = (input: { readonly id: string }, actor: WorkspaceActor) => [`view:${actor.spaceId}:${input.id}`]
+
+  const descriptor: KindDescriptor = {
+    summary: 'Saved task filter and layout view.',
+    searchableFields: ['name', 'layout', 'q'],
+    summarize: summarizeView,
+  }
+
   const own = (viewId: string, actor: WorkspaceActor): ViewRecord => ownRow(domain, ACCESS.view, viewId, actor, 'view.not-found')
   const target = (view: ViewRecord) => ({ kind: VIEW_KIND, id: EntityId(view.id), label: view.name })
   const disposers = [
-    workspace.registerKind(VIEW_KIND, adapterOf(domain, ACCESS.view)),
+    workspace.registerKind(VIEW_KIND, adapterOf(domain, ACCESS.view, () => true, descriptor)),
     workspace.registerAction('createView', {
       authority: 'routine',
+      kind: VIEW_KIND,
+      area: 'work',
+      aliases: ['saveView'],
+      summary: 'Create a saved task view.',
       input: viewCreate,
       plan(input, actor) {
         const viewId = input.id ?? freshId(`v-${slug(input.name)}`, taken => domain.table('view').get(taken) !== undefined)
@@ -183,9 +281,13 @@ export function registerViews(workspace: WorkspaceDomainService, domain: WorkDom
           inverse: () => ({ action: 'deleteView', input: { id: viewId } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof viewCreate>, string>),
+    }),
     workspace.registerAction('renameView', {
       authority: 'routine',
+      kind: VIEW_KIND,
+      area: 'work',
+      summary: 'Rename a saved view.',
+      lockKeys: viewLock,
       input: viewRename,
       plan(input, actor) {
         const before = own(input.id, actor)
@@ -197,9 +299,13 @@ export function registerViews(workspace: WorkspaceDomainService, domain: WorkDom
           inverse: () => ({ action: 'renameView', input: { id: before.id, name: before.name } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof viewRename>, null>),
+    }),
     workspace.registerAction('updateView', {
       authority: 'routine',
+      kind: VIEW_KIND,
+      area: 'work',
+      summary: 'Update filters or layout on a saved view.',
+      lockKeys: viewLock,
       input: viewUpdate,
       plan(input, actor) {
         const before = own(input.id, actor)
@@ -230,10 +336,14 @@ export function registerViews(workspace: WorkspaceDomainService, domain: WorkDom
           inverse: () => ({ action: 'updateView', input: { id: before.id, patch: undo } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof viewUpdate>, null>),
+    }),
     workspace.registerAction('deleteView', {
       authority: 'routine',
-      input: idInput,
+      kind: VIEW_KIND,
+      area: 'work',
+      summary: 'Delete a saved view.',
+      lockKeys: viewLock,
+      input: viewIdInput,
       plan(input, actor) {
         const before = own(input.id, actor)
         return {
@@ -253,7 +363,7 @@ export function registerViews(workspace: WorkspaceDomainService, domain: WorkDom
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    }),
   ]
   return () => { for (const dispose of disposers) dispose() }
 }
@@ -320,14 +430,75 @@ export function registerBlocks(
   domain: WorkDomain,
   resolveRunTitle?: ResolveRunTitlePort,
 ): () => void {
+  const sk = workspace.schemaKit
+  const idStr = sk.string({ min: 1, max: 120 })
+  const blockIdField = sk.entityRef(BLOCK_ENTITY_KIND, { aliases: ['blockId'] })
+  const titleField = sk.string({ trim: true, min: 1, max: 200, aliases: ['name'] })
+  const dayField = sk.utcDay({ aliases: ['date'] })
+  const hourField = sk.number({ min: 0, max: 24 })
+
+  const blockCreate = sk.object({
+    title: titleField,
+    day: dayField,
+    from: hourField,
+    to: hourField,
+    who: sk.optional(sk.nullable(idStr)),
+    kind: sk.optional(sk.enum(BLOCK_KIND)),
+    state: sk.optional(sk.enum(BLOCK_STATE)),
+    task: sk.optional(sk.nullable(sk.entityRef('task', { aliases: ['taskId'] }))),
+    run: sk.optional(sk.nullable(sk.entityRef('run', { aliases: ['runId'] }))),
+    session: sk.optional(sk.nullable(sk.string({ min: 1, max: 120, aliases: ['sessionId'] }))),
+    repeat: sk.optional(sk.nullable(sk.enum(BLOCK_REPEAT))),
+    id: sk.optional(idStr),
+    rev: sk.optional(sk.number({ int: true, min: 1 })),
+  }, { description: 'Create a calendar time block.' })
+
+  const blockUpdate = sk.patchEnvelope(
+    { id: blockIdField },
+    {
+      title: sk.optional(titleField),
+      day: sk.optional(dayField),
+      from: sk.optional(hourField),
+      to: sk.optional(hourField),
+      who: sk.optional(sk.nullable(idStr)),
+      task: sk.optional(sk.nullable(sk.entityRef('task', { aliases: ['taskId'] }))),
+      kind: sk.optional(sk.enum(BLOCK_KIND)),
+      state: sk.optional(sk.nullable(sk.enum(BLOCK_STATE))),
+      run: sk.optional(sk.nullable(sk.entityRef('run', { aliases: ['runId'] }))),
+      session: sk.optional(sk.nullable(sk.string({ min: 1, max: 120, aliases: ['sessionId'] }))),
+      repeat: sk.optional(sk.nullable(sk.enum(BLOCK_REPEAT))),
+    },
+    { description: 'Update fields on a calendar time block.' },
+  )
+
+  const blockMove = sk.object({
+    id: blockIdField,
+    day: dayField,
+    from: sk.optional(hourField),
+    to: sk.optional(hourField),
+  }, { description: 'Move a calendar time block to another day or time range.' })
+
+  const blockIdInput = sk.object({ id: blockIdField })
+  const blockLock = (input: { readonly id: string }, actor: WorkspaceActor) => [`block:${actor.spaceId}:${input.id}`]
+
+  const descriptor: KindDescriptor = {
+    summary: 'Calendar time block for focus work, meetings, or agent runs.',
+    searchableFields: ['title', 'kind', 'state', 'task', 'project'],
+    summarize: summarizeBlock,
+  }
+
   const own = (blockId: string, actor: WorkspaceActor): BlockRecord => ownRow(domain, ACCESS.block, blockId, actor, 'block.not-found')
   const target = (block: BlockRecord) => ({ kind: BLOCK_ENTITY_KIND, id: EntityId(block.id), label: block.title })
   const taskOf = (taskId: string | undefined, actor: WorkspaceActor): TaskRecord | undefined =>
     taskId === undefined ? undefined : ownRow(domain, ACCESS.task, taskId, actor, 'task.not-found')
+
   const disposers = [
-    workspace.registerKind(BLOCK_ENTITY_KIND, adapterOf(domain, ACCESS.block)),
+    workspace.registerKind(BLOCK_ENTITY_KIND, adapterOf(domain, ACCESS.block, () => true, descriptor)),
     workspace.registerAction('createBlock', {
       authority: 'routine',
+      kind: BLOCK_ENTITY_KIND,
+      area: 'work',
+      summary: 'Create a calendar time block.',
       input: blockCreate,
       plan(input, actor) {
         if (input.to <= input.from) throw new WorkspaceActionInvalid({ key: 'block.range' })
@@ -371,9 +542,13 @@ export function registerBlocks(
           inverse: () => ({ action: 'deleteBlock', input: { id: blockId } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof blockCreate>, string>),
+    }),
     workspace.registerAction('updateBlock', {
       authority: 'routine',
+      kind: BLOCK_ENTITY_KIND,
+      area: 'work',
+      summary: 'Update fields on a calendar time block.',
+      lockKeys: blockLock,
       input: blockUpdate,
       plan(input, actor) {
         const before = own(input.id, actor)
@@ -413,9 +588,13 @@ export function registerBlocks(
           inverse: () => ({ action: 'updateBlock', input: { id: before.id, patch: undoPatch(before, patch) } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof blockUpdate>, null>),
+    }),
     workspace.registerAction('moveBlock', {
       authority: 'routine',
+      kind: BLOCK_ENTITY_KIND,
+      area: 'work',
+      summary: 'Move a calendar time block to another day or time range.',
+      lockKeys: blockLock,
       input: blockMove,
       plan(input, actor) {
         const before = own(input.id, actor)
@@ -431,10 +610,14 @@ export function registerBlocks(
           inverse: () => ({ action: 'moveBlock', input: { id: before.id, day: before.day, from: before.from, to: before.to } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof blockMove>, null>),
+    }),
     workspace.registerAction('deleteBlock', {
       authority: 'routine',
-      input: idInput,
+      kind: BLOCK_ENTITY_KIND,
+      area: 'work',
+      summary: 'Delete a calendar time block.',
+      lockKeys: blockLock,
+      input: blockIdInput,
       plan(input, actor) {
         const before = own(input.id, actor)
         return {
@@ -455,7 +638,7 @@ export function registerBlocks(
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    }),
   ]
   return () => { for (const dispose of disposers) dispose() }
 }

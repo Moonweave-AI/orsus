@@ -30,8 +30,8 @@ export interface ClientSessionContext {
   readonly sessionId: SessionId
 }
 
-/** Trigger character a source binds to. */
-export type TriggerChar = '/' | '@'
+/** Trigger character sequence a source binds to. */
+export type TriggerChar = '/' | '@' | '[['
 
 /** Where the trigger token sits in the draft: leading (trimmed draft starts with it) or inline. */
 export type TriggerPosition = 'leading' | 'inline'
@@ -43,7 +43,10 @@ export type PickVia = 'menu' | 'space' | 'enter'
 export type PickAction = 'pick' | 'drill'
 
 /** Leading glyph token of one menu candidate, mapped to its reference SVG by the menu view. */
-export type InputTriggerCandidateIcon = 'file' | 'folder' | 'session'
+export type InputTriggerCandidateIcon =
+  | 'file' | 'folder' | 'session'
+  | 'doc' | 'db' | 'task' | 'project' | 'milestone' | 'goal' | 'run'
+  | 'person' | 'agent' | 'team' | 'role' | 'group' | 'message' | 'block' | 'entity'
 
 /** One menu candidate. Pure display data — zero behavior declaration. */
 export interface InputTriggerCandidate {

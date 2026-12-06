@@ -1,0 +1,97 @@
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 450;
+  color: var(--dsw-text-secondary, currentColor);
+}
+
+.metaPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--dsw-border-subtle, rgba(128, 128, 128, 0.2));
+  background: var(--dsw-bg-subtle, rgba(128, 128, 128, 0.08));
+  color: var(--dsw-text-primary, inherit);
+  font-size: 11px;
+  font-weight: 450;
+  line-height: 1.4;
+}
+
+.excerpt {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--dsw-text-secondary, currentColor);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.progressRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 450;
+  color: var(--dsw-text-secondary, currentColor);
+  font-variant-numeric: tabular-nums;
+}
+
+.progressTrack {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--dsw-bg-subtle, rgba(128, 128, 128, 0.16));
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--dsw-accent, #5e6ad2);
+  transition: width 160ms ease;
+}
+
+.actionBtn {
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--dsw-border-subtle, rgba(128, 128, 128, 0.22));
+  background: var(--dsw-bg-subtle, rgba(128, 128, 128, 0.08));
+  color: var(--dsw-text-primary, inherit);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 450;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.actionBtn:hover {
+  background: var(--dsw-bg-hover, rgba(128, 128, 128, 0.14));
+  border-color: var(--dsw-border-default, rgba(128, 128, 128, 0.34));
+}
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--dsw-bg-subtle, rgba(128, 128, 128, 0.1));
+  color: var(--dsw-text-secondary, currentColor);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.peekEmpty {
+  padding: 20px 16px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--dsw-text-secondary, currentColor);
+}

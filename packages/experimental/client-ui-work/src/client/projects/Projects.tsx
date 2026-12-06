@@ -34,11 +34,13 @@ const layoutOf = (v: SavedView): Layout => ({ view: v.layout === 'board' || v.la
  * @returns the page element.
  */
 export function ProjectsPage({
-  state, onRetry, onCreateRequest, onProjectCrumb, openDoc,
+  state, onRetry, onCreateRequest, onFocusTask, onFocusProject, onProjectCrumb, openDoc,
 }: {
   state: 'loading' | 'error' | 'ready'
   onRetry: () => void
   onCreateRequest?: ((listener: (kind: 'task' | 'project') => void) => () => void) | undefined
+  onFocusTask?: ((listener: (taskId: string) => void) => () => void) | undefined
+  onFocusProject?: ((listener: (projectId: string) => void) => () => void) | undefined
   onProjectCrumb?: ((projectName: string | null) => void) | undefined
   openDoc?: ((ref: string) => void) | undefined
 }) {
@@ -69,6 +71,12 @@ export function ProjectsPage({
   const visible = useMemo(() => applyFilters(tasks, filters, q), [tasks, filters, q])
 
   useEffect(() => onCreateRequest?.((kind) => { setDlg(kind) }), [onCreateRequest])
+  useEffect(() => onFocusTask?.((taskId) => { setTab('tasks'); setPeekId(taskId) }), [onFocusTask])
+  useEffect(() => onFocusProject?.((projectId) => {
+    setTab('tasks')
+    setFilters({ ...emptyFilters(), project: new Set([projectId]) })
+    setPeekId(null)
+  }), [onFocusProject])
 
   useEffect(() => {
     if (onProjectCrumb === undefined) return

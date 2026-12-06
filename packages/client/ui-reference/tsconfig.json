@@ -45,6 +45,9 @@
       "path": "../ui-conversation/tsconfig.client.json"
     },
     {
+      "path": "../ui-entity-surface"
+    },
+    {
       "path": "../ui-renderer"
     },
     {

@@ -52,6 +52,27 @@ export { closeTopModal, isBehindModal, modalSelector, useModalLayer } from './us
 export { DialogTrailContext, type DialogTrail } from './DialogTrailContext.ts'
 export { RightPanelContext, type RightPanelHost } from './RightPanelContext.ts'
 export { SidePeekContext, type SidePeekEnvironment } from './SidePeekContext.ts'
+export {
+  EntityChip,
+  EntityEmbedCard,
+  EntityEmbedShell,
+  EntityHoverFrame,
+  EntityPillShell,
+  EntitySkeletonPill,
+  EntitySurfaceContext,
+  entityIconKindOf,
+  useEntitySurface,
+} from './EntitySurfaceContext.tsx'
+export type {
+  EntityChipProps,
+  EntityEmbedCardProps,
+  EntityEmbedShellProps,
+  EntityHoverFrameProps,
+  EntityPillShellProps,
+  EntityStatusTone,
+  EntitySurfaceHost,
+  EntitySurfaceRef,
+} from './EntitySurfaceContext.tsx'
 export { Modal } from './Modal.tsx'
 export { Sheet } from './Sheet.tsx'
 export { AgentCapabilityEditor } from './AgentCapabilityEditor.tsx'

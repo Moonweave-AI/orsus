@@ -3,10 +3,9 @@
  * @module @moonweaveai/dsh-experimental-workspace-work/runs
  */
 
-import { z } from 'zod'
 import {
-  EntityId, WorkspaceActionInvalid, type ActionDefinition, type WorkspaceActor, type WorkspaceDomainService,
-  type WorkspaceEntity,
+  EntityId, WorkspaceActionInvalid,
+  type EntitySummary, type KindDescriptor, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { dayOf, opaqueId } from './ids.ts'
 import { ACCESS, Changes, adapterOf, applyPatch, entityOf, ownRow, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
@@ -128,29 +127,27 @@ function fallbackRunTitle(
   return `${label}: run`
 }
 
-const id = z.string().min(1).max(120)
-const startRunInput = z.object({
-  id: id.optional(),
-  agent: id.optional(),
-  task: id.optional(),
-  project: id.optional(),
-  session: id.optional(),
-  title: z.string().trim().min(1).max(200).optional(),
-})
-const runPatchFields = z.object({
-  session: id.nullable(),
-  status: z.enum(RUN_STATUS),
-  title: z.string().trim().min(1).max(200),
-}).partial()
-const updateRunInput = z.object({
-  id,
-  session: id.nullable().optional(),
-  status: z.enum(RUN_STATUS).optional(),
-  title: z.string().trim().min(1).max(200).optional(),
-  patch: runPatchFields.optional(),
-})
-const stopRunInput = z.object({ id })
-const resumeRunInput = z.object({ id, status: z.enum(RUN_STATUS), blocks: z.array(id) })
+function runStatusTone(status: unknown): EntitySummary['statusTone'] {
+  if (status === 'done') return 'success'
+  if (status === 'running') return 'info'
+  if (status === 'stopped' || status === 'planned') return 'neutral'
+  return undefined
+}
+
+function summarizeRun(entity: WorkspaceEntity): EntitySummary {
+  const title = typeof entity['title'] === 'string' && entity['title'].trim() !== ''
+    ? entity['title'].trim()
+    : 'Agent run'
+  const status = typeof entity['status'] === 'string' ? entity['status'] : undefined
+  const statusTone = runStatusTone(status)
+  return {
+    title,
+    ...(status === undefined ? {} : { badge: status }),
+    icon: RUN_KIND,
+    ...(statusTone === undefined ? {} : { statusTone }),
+    href: `dsh://${RUN_KIND}/${String(entity.id)}`,
+  }
+}
 
 /**
  * Format the structured task execution prompt dispatched into a live agent Session.
@@ -205,10 +202,57 @@ export function registerRuns(
   resolveRunTitle?: ResolveRunTitlePort,
   onRunStarted?: OnRunStartedPort,
 ): () => void {
+  const sk = workspace.schemaKit
+  const idStr = sk.string({ min: 1, max: 120 })
+  const runIdField = sk.entityRef(RUN_KIND, { aliases: ['runId'] })
+  const titleField = sk.string({ trim: true, min: 1, max: 200, aliases: ['name'] })
+  const sessionField = sk.string({ min: 1, max: 120, aliases: ['sessionId'] })
+  const statusField = sk.enum(RUN_STATUS)
+
+  const startRunInput = sk.object({
+    id: sk.optional(idStr),
+    agent: sk.optional(sk.string({ min: 1, max: 120, aliases: ['agentId', 'resident'] })),
+    task: sk.optional(sk.entityRef('task', { aliases: ['taskId'] })),
+    project: sk.optional(sk.entityRef('project', { aliases: ['projectId'] })),
+    session: sk.optional(sessionField),
+    title: sk.optional(titleField),
+    day: sk.optional(sk.utcDay()),
+    start: sk.optional(sk.number()),
+    dur: sk.optional(sk.number({ min: 1 })),
+  }, { description: 'Start an agent run for a task, project, or ad-hoc goal.' })
+
+  const updateRunInput = sk.patchEnvelope(
+    { id: runIdField },
+    {
+      session: sk.optional(sk.nullable(sessionField)),
+      status: sk.optional(statusField),
+      title: sk.optional(titleField),
+    },
+    { description: 'Update status, title, or bound session on an agent run.' },
+  )
+
+  const stopRunInput = sk.object({ id: runIdField }, { description: 'Stop an active agent run.' })
+  const resumeRunInput = sk.object({
+    id: runIdField,
+    status: statusField,
+    blocks: sk.array(sk.entityRef('block')),
+  }, { description: 'Restore a stopped agent run and its running calendar blocks.' })
+
+  const runLock = (input: { readonly id: string }, actor: WorkspaceActor) => [`run:${actor.spaceId}:${input.id}`]
+
+  const descriptor: KindDescriptor = {
+    summary: 'Agent execution run linked to a task, project, or session.',
+    searchableFields: ['title', 'status', 'agent', 'task', 'project'],
+    summarize: summarizeRun,
+  }
+
   const disposers = [
-    workspace.registerKind(RUN_KIND, adapterOf(domain, ACCESS.run)),
+    workspace.registerKind(RUN_KIND, adapterOf(domain, ACCESS.run, () => true, descriptor)),
     workspace.registerAction('startRun', {
       authority: 'routine',
+      kind: RUN_KIND,
+      area: 'work',
+      summary: 'Start an agent run for a task, project, or ad-hoc goal.',
       input: startRunInput,
       plan(input, actor) {
         const task = input.task === undefined ? undefined : ownRow(domain, ACCESS.task, input.task, actor, 'task.not-found')
@@ -303,28 +347,28 @@ export function registerRuns(
           inverse: () => ({ action: 'stopRun', input: { id: runId } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof startRunInput>, WorkspaceEntity>),
+    }),
     workspace.registerAction('updateRun', {
       authority: 'routine',
+      kind: RUN_KIND,
+      area: 'work',
+      summary: 'Update status, title, or bound session on an agent run.',
+      lockKeys: runLock,
       input: updateRunInput,
       plan(input, actor) {
         const before = ownRow(domain, ACCESS.run, input.id, actor, 'run.not-found')
         const taskRow = before.task === undefined ? undefined : ACCESS.task.get(domain, before.task)
-        const rawPatchTitle = input.title ?? input.patch?.title
-        const nextSession = input.session !== undefined
-          ? (input.session ?? undefined)
-          : input.patch?.session !== undefined
-            ? (input.patch.session ?? undefined)
-            : before.session
+        const rawPatchTitle = input.patch.title
+        const nextSession = input.patch.session !== undefined
+          ? (input.patch.session ?? undefined)
+          : before.session
         const sanitizedTitle = rawPatchTitle === undefined
           ? undefined
           : (cleanHumanTitle(rawPatchTitle)
             ?? resolveRunTitle?.(actor.spaceId, before.agent, taskRow, nextSession, rawPatchTitle)
             ?? fallbackRunTitle(before.agent, taskRow, rawPatchTitle))
-        const patch: z.infer<typeof runPatchFields> = {
-          ...(input.patch ?? {}),
-          ...(input.session === undefined ? {} : { session: input.session }),
-          ...(input.status === undefined ? {} : { status: input.status }),
+        const patch = {
+          ...input.patch,
           ...(sanitizedTitle === undefined ? {} : { title: sanitizedTitle }),
         }
         const after: RunRecord = { ...applyPatch(before, patch), rev: before.rev + 1 }
@@ -356,9 +400,13 @@ export function registerRuns(
           inverse: () => ({ action: 'updateRun', input: { id: before.id, patch: undoPatch(before, patch) } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof updateRunInput>, WorkspaceEntity>),
+    }),
     workspace.registerAction('stopRun', {
       authority: 'routine',
+      kind: RUN_KIND,
+      area: 'work',
+      summary: 'Stop an active agent run and cancel its running calendar blocks.',
+      lockKeys: runLock,
       input: stopRunInput,
       plan(input, actor) {
         const before = ownRow(domain, ACCESS.run, input.id, actor, 'run.not-found')
@@ -377,9 +425,13 @@ export function registerRuns(
           inverse: () => ({ action: 'resumeRun', input: { id: before.id, status: before.status, blocks: blocks.map(block => block.id) } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof stopRunInput>, WorkspaceEntity>),
+    }),
     workspace.registerAction('resumeRun', {
       authority: 'routine',
+      kind: RUN_KIND,
+      area: 'work',
+      summary: 'Restore a stopped agent run and its calendar blocks.',
+      lockKeys: runLock,
       input: resumeRunInput,
       plan(input, actor) {
         const before = ownRow(domain, ACCESS.run, input.id, actor, 'run.not-found')
@@ -397,7 +449,7 @@ export function registerRuns(
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof resumeRunInput>, WorkspaceEntity>),
+    }),
   ]
   return () => { for (const dispose of disposers.toReversed()) dispose() }
 }

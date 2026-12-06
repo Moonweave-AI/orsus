@@ -28,6 +28,7 @@ export const zh = {
   'time.days': '{n}天',
   'time.months': '{n}个月',
   'time.years': '{n}年',
+  'entity.sessionRunning': '运行中',
 } satisfies Record<string, string>
 
 /** The reference namespace key union. */
@@ -57,4 +58,5 @@ export const en = {
   'time.days': '{n}d',
   'time.months': '{n}mo',
   'time.years': '{n}y',
+  'entity.sessionRunning': 'Running',
 } satisfies Record<ReferenceKey, string>

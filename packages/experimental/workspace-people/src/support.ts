@@ -8,12 +8,12 @@ import type { Context } from '@moonweaveai/cordis'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { MemberPreferencesError } from '@moonweaveai/dsh-member-preferences'
 import { OrgError, type MemberRef } from '@moonweaveai/dsh-experimental-org'
-import { ResidentId, type AutonomyMode } from '@moonweaveai/dsh-experimental-resident'
+import { ResidentId, normalizeAutonomyMode, type AutonomyMode } from '@moonweaveai/dsh-experimental-resident'
 import { DocsStateError, SpaceStateError } from '@moonweaveai/dsh-space'
 import {
   EntityId, WorkspaceActionForbidden, WorkspaceActionInvalid,
-  type EntityFilter, type EntityPage, type EntityRef, type EntityPatch,
-  type I18nParam, type KindAdapter, type WorkspaceActor, type WorkspaceEntity,
+  type EntityFilter, type EntityPage, type EntityPatch, type EntityRef, type EntityRefResolution, type EntitySummary,
+  type I18nParam, type KindAdapter, type KindDescriptor, type SemanticField, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { peopleDomainSpec } from './schema.ts'
 
@@ -79,14 +79,17 @@ export function forbidden(key: string, target: EntityRef): WorkspaceActionForbid
  * @param table - storage table holding rows with a `spaceId` field.
  * @param rowOf - Space-scoped lookup for one row id.
  * @param toEntity - converts a stored row into a workspace entity.
+ * @param descriptor - optional kind descriptor for summaries and reference resolution.
  * @returns kind adapter for `registerKind`.
  */
 export function spaceTableKind<Row extends { readonly spaceId: string }>(
   table: { entries(): Iterable<[string, Row]> },
   rowOf: (actor: WorkspaceActor, id: string) => Row | undefined,
   toEntity: (id: string, row: Row) => WorkspaceEntity,
+  descriptor?: KindDescriptor,
 ): KindAdapter {
   return {
+    ...(descriptor === undefined ? {} : { descriptor }),
     list: (filter, actor) => pageOf(
       [...table.entries()].filter(([, row]) => row.spaceId === actor.spaceId).map(([id, row]) => toEntity(id, row)),
       filter,
@@ -235,4 +238,150 @@ export function orderedPageOf(rows: readonly WorkspaceEntity[], filter: EntityFi
   const items = rest.slice(0, filter.limit ?? rest.length)
   const last = items.at(-1)
   return { items, nextCursor: last !== undefined && items.length < rest.length ? last.id : null }
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
+const OPAQUE_PREFIX_RE = /^(?:res|usr|spc|tm|rl|skl|crd|plg|thm|ses|msg)[_-][0-9a-z_-]{6,}$/iu
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
+
+/**
+ * Format a canonical `dsh://<kind>/<id>` entity URI without extra runtime package imports.
+ * @param kind - entity kind name.
+ * @param id - entity identifier.
+ * @returns canonical URI string.
+ */
+export function entityHref(kind: string, id: string): string {
+  return `dsh://${kind}/${encodeURIComponent(id)}`
+}
+
+/**
+ * Pick a human-readable display title, falling back when the candidate is empty, equals the raw id, or looks opaque.
+ * @param candidate - raw title or name field.
+ * @param entityId - entity id to avoid echoing verbatim.
+ * @param fallback - non-empty human fallback label.
+ * @returns normalized display title.
+ */
+export function humanTitle(candidate: unknown, entityId: string, fallback: string): string {
+  if (typeof candidate !== 'string') return fallback
+  const trimmed = candidate.trim()
+  if (trimmed === '' || trimmed === entityId || UUID_RE.test(trimmed) || OPAQUE_PREFIX_RE.test(trimmed)) return fallback
+  return trimmed
+}
+
+/**
+ * Resolve a reference query against visible entities by exact id, `dsh://` URI, extra keys, or title match.
+ * @param kind - entity kind name.
+ * @param entities - visible entities of that kind.
+ * @param summarize - summary projector for matching entities.
+ * @param query - raw user or model query string.
+ * @param options - optional extra URI prefixes (e.g. `agent`) and extra keys per entity.
+ * @returns exact match, ambiguous candidate list, or none.
+ */
+export function resolveFromEntities(
+  kind: string,
+  entities: readonly WorkspaceEntity[],
+  summarize: (entity: WorkspaceEntity) => EntitySummary,
+  query: string,
+  options?: {
+    readonly altKinds?: readonly string[]
+    readonly stripAt?: boolean
+    readonly extraKeys?: (entity: WorkspaceEntity) => readonly string[]
+  },
+): EntityRefResolution {
+  const trimmed = query.trim()
+  if (trimmed === '') return { status: 'none' }
+  const prefixes = [`dsh://${kind}/`, ...(options?.altKinds ?? []).map(alt => `dsh://${alt}/`)]
+  let normalized = trimmed
+  for (const prefix of prefixes) {
+    if (trimmed.startsWith(prefix)) {
+      const rawId = trimmed.slice(prefix.length)
+      try {
+        normalized = decodeURIComponent(rawId)
+      } catch (_err: unknown) {
+        // Keep raw suffix when URI percent-encoding is malformed.
+        normalized = rawId
+      }
+      break
+    }
+  }
+  if (options?.stripAt === true && normalized.startsWith('@')) {
+    normalized = normalized.slice(1).trim()
+  }
+  const byId = entities.find(entity =>
+    String(entity.id) === normalized
+    || String(entity.id) === trimmed
+    || (options?.extraKeys?.(entity).some(key => key === normalized || key === trimmed) ?? false))
+  if (byId !== undefined) {
+    return { status: 'exact', id: byId.id, summary: summarize(byId) }
+  }
+  const lower = normalized.toLowerCase()
+  const projected = entities.map(entity => ({ entity, summary: summarize(entity) }))
+  const exact = projected.filter(item =>
+    item.summary.title.toLowerCase() === lower
+    || (options?.extraKeys?.(item.entity).some(key => key.toLowerCase() === lower) ?? false))
+  if (exact.length === 1 && exact[0] !== undefined) {
+    return { status: 'exact', id: exact[0].entity.id, summary: exact[0].summary }
+  }
+  if (exact.length > 1) {
+    return { status: 'ambiguous', candidates: exact.slice(0, 8).map(item => ({ id: item.entity.id, summary: item.summary })) }
+  }
+  const partial = projected.filter(item =>
+    item.summary.title.toLowerCase().includes(lower)
+    || (options?.extraKeys?.(item.entity).some(key => key.toLowerCase().includes(lower)) ?? false))
+  if (partial.length === 1 && partial[0] !== undefined) {
+    return { status: 'exact', id: partial[0].entity.id, summary: partial[0].summary }
+  }
+  if (partial.length > 1) {
+    return { status: 'ambiguous', candidates: partial.slice(0, 8).map(item => ({ id: item.entity.id, summary: item.summary })) }
+  }
+  return { status: 'none' }
+}
+
+/**
+ * Semantic field accepting canonical (`ask` | `auto` | `full`) and legacy autonomy mode names.
+ * @param opts - optional field aliases and description.
+ * @returns semantic field yielding a normalized {@link AutonomyMode}.
+ */
+export function autonomyField(
+  opts: { readonly aliases?: readonly string[]; readonly description?: string } = {},
+): SemanticField<AutonomyMode> {
+  return {
+    meta: {
+      type: 'enum',
+      required: true,
+      enumValues: ['ask', 'auto', 'full'],
+      aliases: opts.aliases,
+      description: opts.description ?? 'Agent autonomy mode (ask, auto, or full).',
+      example: 'auto',
+    },
+    parse(raw, fieldName) {
+      if (typeof raw !== 'string') return { ok: false, message: `Field '${fieldName}' must be a valid autonomy mode.` }
+      const normalized = normalizeAutonomyMode(raw)
+      if (normalized === undefined) return { ok: false, message: `Unsupported autonomy mode '${raw}'.` }
+      return { ok: true, value: normalized }
+    },
+  }
+}
+
+/**
+ * Semantic field validating an email address string (and optionally empty string to clear a profile email).
+ * @param opts - optional empty-string allowance and aliases.
+ * @returns semantic email field.
+ */
+export function emailField(opts: { readonly allowEmpty?: boolean; readonly aliases?: readonly string[] } = {}): SemanticField<string> {
+  return {
+    meta: {
+      type: 'string',
+      required: true,
+      aliases: opts.aliases,
+      description: 'Email address.',
+      example: 'member@example.com',
+    },
+    parse(raw, fieldName) {
+      if (typeof raw !== 'string') return { ok: false, message: `Field '${fieldName}' must be a string.` }
+      if (opts.allowEmpty === true && raw === '') return { ok: true, value: '' }
+      if (!EMAIL_RE.test(raw)) return { ok: false, message: `Field '${fieldName}' must be a valid email address.` }
+      return { ok: true, value: raw }
+    },
+  }
 }

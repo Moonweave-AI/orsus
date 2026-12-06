@@ -1,0 +1,195 @@
+// @vitest-environment jsdom
+/** Polymorphic entity adapters (`session`, `group`, `message`) registered by client-ui-comms. */
+import { describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import {
+  EntityRegistryService,
+  EntityRouterService,
+} from '@moonweaveai/dsh-client-ui-entity-surface/client'
+import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { apply, inject, MESSAGES_PANEL } from '../src/client/mount.tsx'
+import { en as messagesEn } from '../src/messages/locales.ts'
+import { en as sessionEn } from '../src/session/locales.ts'
+import type { GroupEntity, MessageEntity, PersonEntity, SessionEntity } from '../src/kinds.ts'
+
+function createTestEntitySurface() {
+  const registry = new EntityRegistryService()
+  const router = new EntityRouterService(registry)
+  return { registry, router }
+}
+
+function translate(dict: Readonly<Record<string, string>>) {
+  return (key: string, params?: Record<string, string | number>): string => {
+    let out = dict[key] ?? key
+    if (params !== undefined) {
+      for (const [k, v] of Object.entries(params)) out = out.replaceAll(`{${k}}`, String(v))
+    }
+    return out
+  }
+}
+
+describe('comms polymorphic entity adapters', () => {
+  it('registers session, group, and message adapters with clean human titles, search, and openers', async () => {
+    const ctx = new Context()
+    const { registry, router } = createTestEntitySurface()
+    const selectPanel = vi.fn()
+    const openSession = vi.fn()
+    const selectSession = vi.fn()
+
+    const people: readonly PersonEntity[] = [
+      { id: EntityId('u1'), rev: 1, kind: 'human', name: 'Chika', status: 'active', self: true },
+      { id: EntityId('a1'), rev: 1, kind: 'agent', name: 'Nova', status: 'active', self: false },
+    ]
+    const sessionsData: readonly SessionEntity[] = [
+      { id: EntityId('ws-1'), rev: 1, title: 'Fix token refresh race', agent: 'a1', status: 'running', task: 'CAN-9', sessionId: 'ses-abc12345', created: 1_700_000_000_000 },
+      { id: EntityId('ws-2'), rev: 1, title: 'ses-raw-leak-id', agent: 'a1', status: 'idle', sessionId: 'ses-raw-leak-id', created: 1_700_000_000_000 },
+    ]
+    const groupsData: readonly GroupEntity[] = [
+      {
+        id: EntityId('g-eng'), rev: 1, kind: 'group', name: 'Core Engineering', members: ['u1', 'a1'],
+        lead: 'a1', outcome: 'Ship S2 release', left: [], trashed: false, readOnly: false, sec: 'groups', unread: 2, muted: false, needs: false,
+      },
+      {
+        id: EntityId('dm-nova'), rev: 1, kind: 'dm', name: '', members: ['u1', 'a1'],
+        left: [], trashed: false, readOnly: false, sec: 'direct', unread: 0, muted: false, needs: false,
+      },
+    ]
+    const messagesData: readonly MessageEntity[] = [
+      {
+        id: EntityId('m-1'), rev: 1, conv: 'g-eng', from: 'a1', text: 'Deployed the updated auth middleware to staging.',
+        at: 1_700_000_000_000, edited: false, deleted: false, rx: {}, files: [], attachments: [], refs: [], card: false,
+      },
+    ]
+
+    const storeData: Record<string, readonly unknown[]> = {
+      person: people,
+      session: sessionsData,
+      group: groupsData,
+      message: messagesData,
+      inbox: [],
+      allowance: [],
+      checkpoint: [],
+    }
+    const store = {
+      load: vi.fn(async () => {}),
+      refetch: vi.fn(async () => {}),
+      act: vi.fn(async () => ({ ok: true as const })),
+      selectKind: vi.fn((kind: string) => ({
+        getSnapshot: () => ({ status: 'ready' as const, refreshing: false, items: storeData[kind] ?? [], byId: new Map() }),
+        subscribe: () => () => undefined,
+      })),
+      project: vi.fn(() => ({ getSnapshot: () => [], subscribe: () => () => undefined })),
+      selectList: vi.fn(() => ({ getSnapshot: () => [], subscribe: () => () => undefined })),
+      all: vi.fn((kind: string) => storeData[kind] ?? []),
+      subscribe: vi.fn(() => () => undefined),
+      getSnapshot: () => ({
+        link: 'live' as const,
+        kinds: Object.fromEntries(
+          Object.entries(storeData).map(([k, items]) => [k, { status: 'ready' as const, refreshing: false, items, byId: new Map() }]),
+        ),
+      }),
+    }
+
+    const liveSessions = {
+      list: {
+        getSnapshot: () => ({
+          phase: 'ready',
+          byId: {
+            'ses-live-99': { id: 'ses-live-99', title: 'Live Architecture Review', running: true },
+          },
+        }),
+        subscribe: () => () => undefined,
+      },
+      selectSession,
+    }
+
+    ctx.provide('slots', {
+      inject: (_name: string, fn: () => () => void) => fn(),
+      register: () => () => undefined,
+    })
+    ctx.provide('locale', {
+      register: () => () => undefined,
+      bind: (ns: string) => (ns === 'comms-session' ? translate(sessionEn) : translate(messagesEn)),
+      subscribe: () => () => undefined,
+    })
+    ctx.provide('breadcrumbs', { register: () => () => undefined })
+    ctx.provide('layout', { selectPanel })
+    ctx.provide('uiWorkspace', { openSession })
+    ctx.provide('sessions', liveSessions)
+    ctx.provide('workspaceStore', store)
+    ctx.provide('entityRegistry', registry)
+    ctx.provide('entityRouter', router)
+
+    await ctx.plugin({ inject, apply }).await()
+
+    expect(registry.listKinds()).toEqual(['group', 'message', 'session'])
+
+    // Session adapter: human title from work session
+    expect(registry.readSnapshot({ kind: 'session', id: 'ses-abc12345' })).toMatchObject({
+      status: 'ready',
+      title: 'Fix token refresh race',
+      badge: 'Running',
+      statusTone: 'info',
+    })
+
+    // Session adapter: human title from live sessions list
+    expect(registry.readSnapshot({ kind: 'session', id: 'ses-live-99' })).toMatchObject({
+      status: 'ready',
+      title: 'Live Architecture Review',
+      badge: 'Running',
+    })
+
+    // Session adapter: NEVER leaks raw ses-* or UUID even if stored title is opaque or session is missing
+    const opaqueSnap = registry.readSnapshot({ kind: 'session', id: 'ses-raw-leak-id' })
+    expect(opaqueSnap.title).toBe('Work session')
+    expect(opaqueSnap.title).not.toContain('ses-')
+
+    const uuidSnap = registry.readSnapshot({ kind: 'session', id: '550e8400-e29b-41d4-a716-446655440000' })
+    expect(uuidSnap.title).toBe('Work session')
+    expect(uuidSnap.title).not.toContain('550e8400')
+
+    // Clicking session opens the session and closes main panel
+    router.open({ kind: 'session', id: 'ws-1' }, 'peek')
+    expect(selectPanel).toHaveBeenCalledWith(null)
+    expect(openSession).toHaveBeenCalledWith('ses-abc12345')
+    expect(selectSession).toHaveBeenCalledWith('ses-abc12345')
+
+    // Group adapter: group name & DM peer name
+    expect(registry.readSnapshot({ kind: 'group', id: 'g-eng' })).toMatchObject({
+      status: 'ready',
+      title: 'Core Engineering',
+      subtitle: 'Ship S2 release',
+      icon: 'group',
+      statusTone: 'info',
+    })
+    expect(registry.readSnapshot({ kind: 'group', id: 'dm-nova' })).toMatchObject({
+      status: 'ready',
+      title: 'Nova',
+      badge: 'Direct',
+    })
+
+    selectPanel.mockClear()
+    router.open({ kind: 'group', id: 'g-eng' }, 'peek')
+    expect(selectPanel).toHaveBeenCalledWith(MESSAGES_PANEL)
+
+    // Message adapter: quote preview + author + opens parent thread
+    const msgSnap = registry.readSnapshot({ kind: 'message', id: 'm-1' })
+    expect(msgSnap).toMatchObject({
+      status: 'ready',
+      title: 'Deployed the updated auth middleware to staging.',
+      subtitle: 'Nova · Core Engineering',
+      icon: 'message',
+    })
+    selectPanel.mockClear()
+    router.open({ kind: 'message', id: 'm-1' }, 'peek')
+    expect(selectPanel).toHaveBeenCalledWith(MESSAGES_PANEL)
+
+    // Search works across session, group, and message
+    const sessionMatches = await registry.search('token refresh')
+    expect(sessionMatches.some(item => item.kind === 'session' && item.id === 'ses-abc12345')).toBe(true)
+    const groupMatches = await registry.search('core engineering')
+    expect(groupMatches.some(item => item.kind === 'group' && item.id === 'g-eng')).toBe(true)
+    const msgMatches = await registry.search('staging')
+    expect(msgMatches.some(item => item.kind === 'message' && item.id === 'm-1')).toBe(true)
+  })
+})

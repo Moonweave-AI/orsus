@@ -1,17 +1,18 @@
 /** Browser entry of the Docs page: registers the main panel, its top-bar actions and path, and the page opener the Space tree uses. */
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-locale/client'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type {} from '@moonweaveai/dsh-client-ui-entity-surface/client'
+import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
-import type { Crumb } from '@moonweaveai/dsh-client-ui-layout/client'
 import { createDerivedStore } from '@moonweaveai/dsh-client-store'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { EntityBase, KindView, Source } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { DocsController } from './controller.ts'
 import { Docs } from './Docs.tsx'
 import { DocsSidebar } from './DocsSidebar.tsx'
+import { DocPeekBody, registerDocsEntityAdapters } from './entity-adapters.tsx'
 import { en, NS, zh, type DocsKey } from './locales.ts'
 import { memberPage } from './member-page.ts'
 import { DOCS_PANEL, DocsTopbar } from './Topbar.tsx'
@@ -64,8 +65,7 @@ export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'workspaceSto
 /** Main-panel id owned by the Docs page (`'docs'`, decoupled from `'spaces'`). */
 export const PANEL_ID = DOCS_PANEL as MainPanelId
 
-const FILES_PANEL_ID = 'space-files' as MainPanelId
-const PROJECTS_PANEL_ID = 'work-projects' as MainPanelId
+const DOC_PEEK_KIND = 'doc' as PeekKind
 
 /**
  * Register the Docs panel, its top-bar actions, its path, and the opener of the Space tree.
@@ -106,9 +106,7 @@ export function apply(ctx: Context): void {
     return () => undefined
   }, 'client-ui-docs: load docs and comments')
   const lang = (): string => ctx.locale.getLocale().active
-  const onOpenFile = (): void => { ctx.layout.selectPanel(FILES_PANEL_ID) }
-  const onOpenTask = (): void => { ctx.layout.selectPanel(PROJECTS_PANEL_ID) }
-  const injected = () => ({ hooks: { model: commands.source }, commands, lang, now: () => Date.now(), onOpenFile, onOpenTask })
+  const injected = () => ({ hooks: { model: commands.source }, commands, lang, now: () => Date.now() })
   const openSignIn = lab.signInOpener(name => (typeof ctx.get === 'function' ? lab.optionalService(ctx, name) : undefined))
   const Authorized = memberPage(ctx.uiSpaceMemberAccess, Docs, () => t('error.unauthenticated'), {
     onSignIn: openSignIn,
@@ -147,9 +145,74 @@ export function apply(ctx: Context): void {
     const unregister = ctx.breadcrumbs.register(PANEL_ID, path.source)
     return () => { unregister(); path.dispose() }
   }, 'client-ui-docs: breadcrumbs')
-  ctx.effect(() => ctx.provide('uiSpaceDocsOpener', (pageId: string) => {
+  const openFullDoc = (pageId: string): void => {
     commands.openOrQueue(pageId)
     ctx.layout.selectPanel(PANEL_ID)
+  }
+  ctx.effect(() => ctx.provide('uiSpaceDocsOpener', (pageId: string) => {
+    openFullDoc(pageId)
     return true
   }), 'client-ui-docs: page opener')
+
+  let sidePeekAvailable = false
+  ctx.inject(['sidePeek'], (peekScope) => {
+    peekScope.slots.inject('shell.peek', () => peekScope.slots.register({
+      name: 'shell.peek',
+      key: DOC_PEEK_KIND,
+      locale: NS,
+      inject: () => ({
+        store: ctx.workspaceStore,
+        peopleSource,
+        t,
+        openFullPage: openFullDoc,
+      }),
+    }, DocPeekBody))
+    peekScope.effect(() => {
+      sidePeekAvailable = true
+      const disposePeek = peekScope.sidePeek.register(DOC_PEEK_KIND, {
+        crumbs: (peekId) => {
+          const derived = createDerivedStore<readonly Crumb[]>(() => {
+            const view = ctx.workspaceStore.view('doc')
+            const doc = view.byId.get(peekId) ?? view.items.find(item => String(item.id) === String(peekId))
+            return [{ id: `doc:${peekId}`, label: doc?.title.trim() || t('title.untitled') }]
+          }, items => items.map(item => `${item.id}:${item.label}`).join('\0'), [
+            listener => ctx.workspaceStore.subscribe(listener),
+            listener => ctx.locale.subscribe(listener),
+          ])
+          return derived.source
+        },
+        expand: (peekId) => {
+          openFullDoc(peekId)
+        },
+      })
+      return () => {
+        sidePeekAvailable = false
+        disposePeek()
+      }
+    }, 'client-ui-docs: side peek')
+  })
+
+  const openDoc = (id: string, mode: 'peek' | 'main'): void => {
+    if (mode === 'peek' && sidePeekAvailable && typeof ctx.get === 'function') {
+      const sidePeek = ctx.get('sidePeek')
+      if (sidePeek !== undefined) {
+        try {
+          if (sidePeek.open({ kind: DOC_PEEK_KIND, id: id as PeekId })) return
+        } catch (_peekErr: unknown) {
+          // Fall back to main Docs panel when shell.peek slot is unavailable.
+        }
+      }
+    }
+    openFullDoc(id)
+  }
+
+  ctx.inject(['entityRegistry'], (entityScope) => {
+    entityScope.effect(() => registerDocsEntityAdapters({
+      entityRegistry: entityScope.entityRegistry,
+      store: ctx.workspaceStore,
+      peopleSource,
+      t,
+      openDoc,
+    }), 'client-ui-docs: entity adapters')
+  })
 }

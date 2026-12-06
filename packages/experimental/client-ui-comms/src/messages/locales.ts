@@ -241,6 +241,12 @@ export const zh = {
   'floor.stopTurn': '停止本轮',
   'spaceDocument': '空间文档',
   'openInSpace': '在空间中打开',
+  'entity.sessionFallback': '工作会话',
+  'entity.groupFallback': '对话',
+  'entity.dmFallback': '私信',
+  'entity.messageFallback': '消息',
+  'entity.messageAuthor': '{author} · {channel}',
+  'entity.groupMembers': '{count} 位成员',
 } satisfies Record<string, string>
 
 /** Keys of the `comms-messages` namespace. */
@@ -484,4 +490,10 @@ export const en = {
   'floor.stopTurn': 'Stop turn',
   'spaceDocument': 'Space document',
   'openInSpace': 'Open in Space',
+  'entity.sessionFallback': 'Work session',
+  'entity.groupFallback': 'Conversation',
+  'entity.dmFallback': 'Direct message',
+  'entity.messageFallback': 'Message',
+  'entity.messageAuthor': '{author} · {channel}',
+  'entity.groupMembers': '{count} members',
 } satisfies Record<CommsMessagesKey, string>

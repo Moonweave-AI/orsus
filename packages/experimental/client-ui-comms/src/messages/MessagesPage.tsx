@@ -51,10 +51,6 @@ export interface MessagesPageProps {
   readonly externalSources?: ExternalSourcesInfo | undefined
   /** Exact-change cards of sensitive calls in the channel approval bar. */
   readonly cards?: ApprovalCards | undefined
-  /** Open a Space document page referenced by a message card. */
-  readonly onOpenSpacePage?: ((pageId: string) => void) | undefined
-  /** Resolve a Space document page title by id for clickable Space document cards. */
-  readonly resolveSpacePageTitle?: ((pageId: string) => string | undefined) | undefined
 }
 
 type Dialog =
@@ -119,7 +115,7 @@ function LoadingShell({ t }: { readonly t: MessagesT }) {
  */
 export function MessagesPage({
   t, self, useGroups, useMessages, usePeople, useInbox, useAllowances, usePlugins, sessionT, onOpenAgentPermissions, onFocusChannel,
-  act, reload, externalSources, cards, onOpenSpacePage, resolveSpacePageTitle,
+  act, reload, externalSources, cards,
 }: MessagesPageProps) {
   const groupsView = useGroups(view => view)
   const messagesView = useMessages(view => view)
@@ -440,8 +436,6 @@ export function MessagesPage({
           onDelete={(id) => { setDialog({ kind: 'delete', id }) }} onRestore={(id) => { void run('restoreMessage', { id }) }}
           onThread={setThreadOf}
           onStopHandoff={(threadId) => { void run('stopHandoff', { id: live.id, threadId }) }}
-          onOpenSpacePage={onOpenSpacePage}
-          resolveSpacePageTitle={resolveSpacePageTitle}
           onRespondCollabStep={({ waveId, stepId, verdict, note }) =>
             run('respondCollabStep', {
               waveId,

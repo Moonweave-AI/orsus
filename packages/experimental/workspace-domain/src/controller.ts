@@ -10,8 +10,8 @@ import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typer
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { WorkspaceKindUnknown } from './errors.ts'
 import type {
-  ActivityFilter, ActivityPage, ActResult, EntityPatch, EntityPage, WorkspaceActor, WorkspaceActRequest, WorkspaceChange, WorkspaceEntity,
-  WorkspaceGetRequest, WorkspaceQueryRequest, WorkspaceUndoRequest,
+  ActivityFilter, ActivityPage, ActResult, BacklinkEntry, EntityPatch, EntityPage, WorkspaceActor, WorkspaceActRequest,
+  WorkspaceBacklinksRequest, WorkspaceChange, WorkspaceEntity, WorkspaceGetRequest, WorkspaceQueryRequest, WorkspaceUndoRequest,
 } from './types.ts'
 
 /** Host services the controller reads. */
@@ -115,6 +115,18 @@ export class WorkspaceController extends TypertRemoteService {
   async activity(request: ActivityFilter, signal: AbortSignal): Promise<ActivityPage> {
     signal.throwIfAborted()
     return this.ctx.workspaceDomain.activity(request, this.actor().actor)
+  }
+
+  /**
+   * Read inbound backlinks pointing at one target entity in the caller's Space.
+   * @param request - target entity kind and id.
+   * @param signal - cancels the call.
+   * @returns inbound backlink entries visible to the caller.
+   */
+  @Remote('backlinks')
+  async backlinks(request: WorkspaceBacklinksRequest, signal: AbortSignal): Promise<readonly BacklinkEntry[]> {
+    signal.throwIfAborted()
+    return this.ctx.workspaceDomain.backlinksOf({ kind: request.kind, id: request.id }, this.actor().actor)
   }
   /* oxlint-enable typescript/require-await */
 

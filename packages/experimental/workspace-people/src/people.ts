@@ -4,7 +4,6 @@
  */
 
 import { randomBytes, randomUUID } from 'node:crypto'
-import { z } from 'zod'
 import { RoleId, type MemberRef } from '@moonweaveai/dsh-experimental-org'
 import {
   prioritizeProviders, resolvePluginPermissions, resolveResidentModel, resolveResidentModelAsync,
@@ -16,19 +15,18 @@ import {
 } from '@moonweaveai/dsh-experimental-resident-profile-controller'
 import type { MemberRecord } from '@moonweaveai/dsh-space'
 import {
-  EntityId, type ActionDefinition, type EntityFilter, type EntityPage, type EntityPatch, type WorkspaceActor, type WorkspaceEntity,
+  EntityId, type EntityFilter, type EntityPage, type EntityPatch, type EntitySummary, type SchemaKit,
+  type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import {
-  memberProfileInputShape, priorProfile, profileFields, profileInputShape, profilePatchOf, writeProfile,
-} from './profile.ts'
+import { priorProfile, profileFields, profilePatchOf, writeProfile } from './profile.ts'
 import { alignCharter, DEFAULT_AGENT_PLUGIN_PERMS, defaultAutonomy, overrideOf } from './charterAutonomy.ts'
 import { bindingsOf, consequenceOf, handOver, holdingsOf, transferHoldings } from './departure.ts'
 import { rolePatches } from './orgEntities.ts'
 import type { Catalog } from './plugins.ts'
-import { autonomyModeSchema } from './schema.ts'
 import {
-  PERSON_KIND, bump, forbidden, invalid, memberRef, orderedPageOf, putPatch, putPatches, requireManager, revOf, translate,
+  PERSON_KIND, ROLE_KIND, TEAM_KIND, autonomyField, bump, emailField, entityHref, forbidden, humanTitle, invalid,
+  memberRef, orderedPageOf, putPatch, putPatches, requireManager, resolveFromEntities, revOf, translate,
   type PeopleContext, type PeopleDomain, type PeopleSettings,
 } from './support.ts'
 
@@ -39,61 +37,45 @@ const LAB_LEVEL = { read: 'read', ask: 'ask', write: 'write' } as const
 
 type LabLevel = 'off' | 'read' | 'ask' | 'write'
 
-const name = z.string().trim().min(1).max(40)
-const level = z.enum(['off', 'read', 'ask', 'write'])
-const memberRoleChoice = z.enum(['admin', 'member', 'viewer', 'guest'])
+function profileSchemaFields(sk: SchemaKit) {
+  const dutyField = sk.struct({
+    id: sk.string({ min: 1, max: 64 }),
+    text: sk.string({ trim: true, min: 1, max: 400 }),
+    cadence: sk.string({ trim: true, min: 1, max: 80 }),
+    on: sk.boolean(),
+  })
+  return {
+    about: sk.optional(sk.string({ max: 2000 })),
+    avatar: sk.optional(sk.string({ max: 32 })),
+    title: sk.optional(sk.string({ max: 80 })),
+    duties: sk.optional(sk.array(dutyField, { max: 50 })),
+  }
+}
 
-const createAgentInput = z.object({
-  name,
-  id: z.string().min(1).optional(),
-  roleId: z.string().min(1).optional(),
-  role: z.string().max(80).optional(),
-  model: z.string().optional(),
-  prompt: z.string().optional(),
-  perms: z.record(z.string(), level).optional(),
-  ...profileInputShape,
-  autonomy: autonomyModeSchema.optional(),
-})
-const renameAgentInput = z.object({ id: z.string().min(1), name })
-const updateAgentInput = z.object({
-  id: z.string().min(1),
-  patch: z.object({
-    model: z.string().min(1).optional(),
-    prompt: z.string().optional(),
-    name: name.optional(),
-    ...profileInputShape,
-    roleId: z.string().min(1).nullable().optional(),
-    paused: z.boolean().optional(),
-  }),
-})
-const setAccessInput = z.object({ agent: z.string().min(1), plugin: z.string().min(1), level })
-const agentRefInput = z.object({ id: z.string().min(1) })
-const departInput = z.object({ id: z.string().min(1), reassignTo: z.string().min(1).nullable().optional() })
-const handoffInput = z.object({
-  from: z.string().min(1),
-  to: z.string().min(1),
-  roles: z.array(z.string().min(1)).optional(),
-  teams: z.array(z.string().min(1)).optional(),
-  objectives: z.array(z.string().min(1)).optional(),
-})
-const inviteInput = z.object({
-  email: z.email(),
-  name: z.string().trim().min(1).max(60).optional(),
-  role: memberRoleChoice.optional(),
-  roleId: z.string().min(1).optional(),
-  id: z.string().min(1).optional(),
-})
-const updateMemberInput = z.object({
-  id: z.string().min(1),
-  patch: z.object({
-    name: z.string().trim().min(1).max(60).optional(),
-    ...memberProfileInputShape,
-    role: memberRoleChoice.optional(),
-    roleId: z.string().min(1).nullable().optional(),
-  }),
-})
-const acceptInviteInput = z.object({ id: z.string().min(1) })
-const setMemberRoleInput = z.object({ id: z.string().min(1), role: memberRoleChoice })
+function summarizePerson(entity: WorkspaceEntity): EntitySummary {
+  const isAgent = entity['kind'] === 'agent'
+  const title = humanTitle(entity['name'], String(entity.id), isAgent ? 'Agent' : 'Person')
+  const jobTitle = typeof entity['title'] === 'string' && entity['title'].trim() !== '' ? entity['title'].trim() : undefined
+  const email = typeof entity['email'] === 'string' && entity['email'].trim() !== '' ? entity['email'].trim() : undefined
+  const role = typeof entity['role'] === 'string' && entity['role'].trim() !== '' ? entity['role'].trim() : undefined
+  const subtitle = jobTitle ?? email ?? (isAgent ? undefined : role)
+  const status = typeof entity['status'] === 'string' ? entity['status'] : undefined
+  const statusTone = status === 'active'
+    ? 'success'
+    : status === 'invited'
+      ? 'info'
+      : status === 'paused' || status === 'waiting'
+        ? 'warning'
+        : 'neutral'
+  return {
+    title,
+    ...(subtitle === undefined ? {} : { subtitle }),
+    badge: isAgent ? 'Agent' : (role ?? 'Member'),
+    icon: isAgent ? 'agent' : 'person',
+    statusTone,
+    href: entityHref(PERSON_KIND, String(entity.id)),
+  }
+}
 
 const labRole = (role: MemberRecord['role']): 'admin' | 'member' | 'viewer' => role === 'guest' ? 'viewer' : role === 'member' ? 'member' : 'admin'
 
@@ -669,10 +651,57 @@ async function firstAvailableLlmModel(ctx: PeopleContext): Promise<string | unde
 
 function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings: PeopleSettings, catalog?: Catalog): Array<() => void> {
   const workspace = ctx.workspaceDomain
+  const sk = workspace.schemaKit
+  const agentNameField = sk.string({ trim: true, min: 1, max: 40 })
+  const levelField = sk.enum(['off', 'read', 'ask', 'write'] as const)
+  const agentIdField = sk.entityRef(PERSON_KIND, { aliases: ['agent', 'agentId', 'personId'] })
+  const profileFieldsInput = profileSchemaFields(sk)
+  const createAgentInput = sk.object({
+    name: agentNameField,
+    id: sk.optional(sk.string({ min: 1 })),
+    roleId: sk.optional(sk.entityRef(ROLE_KIND)),
+    role: sk.optional(sk.string({ max: 80 })),
+    model: sk.optional(sk.string()),
+    prompt: sk.optional(sk.string()),
+    perms: sk.optional(sk.record(levelField)),
+    ...profileFieldsInput,
+    autonomy: sk.optional(autonomyField()),
+  })
+  const renameAgentInput = sk.object({ id: agentIdField, name: agentNameField })
+  const updateAgentInput = sk.patchEnvelope(
+    { id: agentIdField },
+    {
+      model: sk.optional(sk.string({ min: 1 })),
+      prompt: sk.optional(sk.string()),
+      name: sk.optional(agentNameField),
+      ...profileFieldsInput,
+      roleId: sk.optional(sk.nullable(sk.entityRef(ROLE_KIND))),
+      paused: sk.optional(sk.boolean()),
+    },
+  )
+  const setAccessInput = sk.object({
+    agent: sk.entityRef(PERSON_KIND, { aliases: ['agentId', 'id'] }),
+    plugin: sk.entityRef('plugin', { aliases: ['pluginId', 'capability'] }),
+    level: levelField,
+  })
+  const agentRefInput = sk.object({ id: agentIdField })
+  const departInput = sk.object({
+    id: agentIdField,
+    reassignTo: sk.optional(sk.nullable(sk.entityRef(PERSON_KIND))),
+  })
+  const handoffInput = sk.object({
+    from: sk.entityRef(PERSON_KIND, { aliases: ['fromId'] }),
+    to: sk.entityRef(PERSON_KIND, { aliases: ['toId'] }),
+    roles: sk.optional(sk.array(sk.entityRef(ROLE_KIND))),
+    teams: sk.optional(sk.array(sk.entityRef(TEAM_KIND))),
+    objectives: sk.optional(sk.array(sk.entityRef('goal'))),
+  })
   const target = (id: string, label: string) => ({ kind: PERSON_KIND, id: EntityId(id), label })
   return [
     workspace.registerAction('createAgent', {
-      authority: 'routine', actionClass: 'workforce', input: createAgentInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Create a resident AI agent in the Space with model, prompt, permissions, and optional role.',
+      input: createAgentInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         // An agent creator may not hand out autonomy it cannot approve or plugin levels above its own.
@@ -738,9 +767,11 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
           inverse: () => ({ action: 'retireAgent', input: { id: minted.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof createAgentInput>>),
+    }),
     workspace.registerAction('renameAgent', {
-      authority: 'routine', actionClass: 'workforce', input: renameAgentInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Rename an active resident AI agent.',
+      input: renameAgentInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const before = ownAgent(ctx, input.id, actor)
@@ -757,9 +788,11 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
           inverse: () => ({ action: 'renameAgent', input: { id: before.id, name: before.name } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof renameAgentInput>>),
+    }),
     workspace.registerAction('updateAgent', {
-      authority: 'routine', actionClass: 'workforce', input: updateAgentInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Update an agent profile, model, system prompt, role, or paused status.',
+      input: updateAgentInput,
       plan(input, actor) {
         const { model, prompt, name: next, about, avatar, title, duties, roleId, paused } = input.patch
         requireManager(ctx, actor)
@@ -819,9 +852,11 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof updateAgentInput>>),
+    }),
     workspace.registerAction('setAccess', {
-      authority: 'sensitive', actionClass: 'workforce', input: setAccessInput,
+      authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Set an agent permission level (off, read, ask, or write) for a plugin or capability.',
+      input: setAccessInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const before = ownAgent(ctx, input.agent, actor)
@@ -899,9 +934,11 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
           inverse: () => ({ action: 'setAccess', input: { agent: before.id, plugin: input.plugin, level: prior } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof setAccessInput>>),
+    }),
     workspace.registerAction('retireAgent', {
-      authority: 'sensitive', actionClass: 'workforce', input: departInput,
+      authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Retire an active resident agent and optionally reassign its holdings.',
+      input: departInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const before = ownAgent(ctx, input.id, actor)
@@ -922,9 +959,11 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
           inverse: () => ({ action: 'restoreAgent', input: { id: before.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof departInput>>),
+    }),
     workspace.registerAction('restoreAgent', {
-      authority: 'sensitive', actionClass: 'workforce', input: agentRefInput,
+      authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Restore a retired resident agent back to active status.',
+      input: agentRefInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const before = ownAgent(ctx, input.id, actor)
@@ -940,9 +979,11 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
           inverse: () => ({ action: 'retireAgent', input: { id: before.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof agentRefInput>>),
+    }),
     workspace.registerAction('handoff', {
-      authority: 'routine', actionClass: 'workforce', input: handoffInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Transfer roles, team ownership, and objectives from one person to another.',
+      input: handoffInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         if (input.from === input.to) throw invalid('person.reassign-self')
@@ -980,12 +1021,44 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof handoffInput>>),
+    }),
   ]
 }
 
 function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<() => void> {
   const workspace = ctx.workspaceDomain
+  const sk = workspace.schemaKit
+  const memberRoleField = sk.enum(['admin', 'member', 'viewer', 'guest'] as const)
+  const memberIdField = sk.entityRef(PERSON_KIND, { aliases: ['memberId', 'personId'] })
+  const memberProfileFieldsInput = {
+    ...profileSchemaFields(sk),
+    email: sk.optional(emailField({ allowEmpty: true })),
+  }
+  const inviteInput = sk.object({
+    email: emailField(),
+    name: sk.optional(sk.string({ trim: true, min: 1, max: 60 })),
+    role: sk.optional(memberRoleField),
+    roleId: sk.optional(sk.entityRef(ROLE_KIND)),
+    id: sk.optional(sk.string({ min: 1 })),
+  })
+  const updateMemberInput = sk.patchEnvelope(
+    { id: memberIdField },
+    {
+      name: sk.optional(sk.string({ trim: true, min: 1, max: 60 })),
+      ...memberProfileFieldsInput,
+      role: sk.optional(memberRoleField),
+      roleId: sk.optional(sk.nullable(sk.entityRef(ROLE_KIND))),
+    },
+  )
+  const acceptInviteInput = sk.object({ id: memberIdField })
+  const departMemberInput = sk.object({
+    id: memberIdField,
+    reassignTo: sk.optional(sk.nullable(sk.entityRef(PERSON_KIND))),
+  })
+  const setMemberRoleInput = sk.object({
+    id: memberIdField,
+    role: memberRoleField,
+  })
   const humanOnly = (actor: WorkspaceActor): void => { if (actor.kind === 'agent') throw invalid('people.human-only') }
   const ownActiveMember = (id: string, actor: WorkspaceActor): WorkspaceEntity => {
     const member = ctx.spaceRegistry.listMembers(actor.spaceId).find(row => row.principalId === id)
@@ -1004,7 +1077,9 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
   }
   return [
     workspace.registerAction('inviteMember', {
-      authority: 'sensitive', actionClass: 'workforce', input: inviteInput,
+      authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Invite a human member by email to join the Space.',
+      input: inviteInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         if (input.roleId !== undefined) requireAssignableRole(ctx, input.roleId)
@@ -1042,9 +1117,11 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
           inverse: () => ({ action: 'removeMember', input: { id: minted.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof inviteInput>>),
+    }),
     workspace.registerAction('acceptInvite', {
-      authority: 'routine', actionClass: 'workforce', input: acceptInviteInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Mark a pending Space invitation as accepted.',
+      input: acceptInviteInput,
       plan(input, actor) {
         const { before, row } = invitationOf(input.id, actor, 'invited', 'invite.not-pending')
         return {
@@ -1056,9 +1133,11 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
           inverse: () => ({ action: 'revertInvite', input: { id: input.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof acceptInviteInput>>),
+    }),
     workspace.registerAction('revertInvite', {
-      authority: 'routine', actionClass: 'workforce', input: acceptInviteInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Revert an accepted invitation back to pending invited status.',
+      input: acceptInviteInput,
       plan(input, actor) {
         const { before, row } = invitationOf(input.id, actor, 'accepted', 'invite.not-accepted')
         return {
@@ -1071,9 +1150,11 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
           inverse: () => ({ action: 'acceptInvite', input: { id: input.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof acceptInviteInput>>),
+    }),
     workspace.registerAction('removeMember', {
-      authority: 'sensitive', actionClass: 'workforce', input: departInput,
+      authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Remove a human member from the Space and optionally reassign their holdings.',
+      input: departMemberInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const before = ownActiveMember(input.id, actor)
@@ -1110,9 +1191,11 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
           inverse: () => ({ action: 'restoreMember', input: { id: input.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof departInput>>),
+    }),
     workspace.registerAction('restoreMember', {
-      authority: 'sensitive', actionClass: 'workforce', input: acceptInviteInput,
+      authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Restore a previously removed human member back to the Space.',
+      input: acceptInviteInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const removed = domain.table('removed').get(input.id)
@@ -1131,9 +1214,11 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
           inverse: () => ({ action: 'removeMember', input: { id: input.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof acceptInviteInput>>),
+    }),
     workspace.registerAction('updateMember', {
-      authority: 'routine', actionClass: 'workforce', input: updateMemberInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Update a human member profile, display name, Space role, or organization role.',
+      input: updateMemberInput,
       plan(input, actor) {
         const { name: next, about, avatar, title, email, duties, role, roleId } = input.patch
         requireManager(ctx, actor)
@@ -1174,9 +1259,11 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof updateMemberInput>>),
+    }),
     workspace.registerAction('setMemberRole', {
-      authority: 'routine', actionClass: 'workforce', input: setMemberRoleInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Change a human member Space role (admin, member, viewer, or guest).',
+      input: setMemberRoleInput,
       plan(input, actor) {
         if (actor.kind === 'agent') throw forbidden('settings.agent-change', { kind: PERSON_KIND, id: EntityId(input.id) })
         requireManager(ctx, actor)
@@ -1191,7 +1278,7 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
           inverse: () => ({ action: 'setMemberRole', input: { id: input.id, role: held === 'owner' ? 'admin' : labRole(prior) } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof setMemberRoleInput>>),
+    }),
   ]
 }
 
@@ -1206,6 +1293,24 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
 export function registerPeople(ctx: PeopleContext, domain: PeopleDomain, settings: PeopleSettings, catalog?: Catalog): () => void {
   const disposers = [
     ctx.workspaceDomain.registerKind(PERSON_KIND, {
+      descriptor: {
+        summary: 'Human workspace member or resident AI agent.',
+        searchableFields: ['name', 'title', 'email', 'kind', 'status'],
+        summarize: summarizePerson,
+        resolveRef(query, actor) {
+          const entities = listPeople(ctx, domain, {}, actor, catalog).items
+          return resolveFromEntities(PERSON_KIND, entities, summarizePerson, query, {
+            altKinds: ['agent'],
+            stripAt: true,
+            extraKeys: (entity) => {
+              const keys: string[] = []
+              if (typeof entity['email'] === 'string' && entity['email'] !== '') keys.push(entity['email'])
+              if (typeof entity['title'] === 'string' && entity['title'] !== '') keys.push(entity['title'])
+              return keys
+            },
+          })
+        },
+      },
       list: (filter, actor) => {
         const page = listPeople(ctx, domain, filter, actor, catalog)
         return { ...page, items: page.items.map(entity => ({ ...entity, self: entity.id === actor.id })) }

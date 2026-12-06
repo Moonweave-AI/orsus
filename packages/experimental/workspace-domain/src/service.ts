@@ -4,22 +4,29 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { formatEntityUri } from '@moonweaveai/dsh-entity-ref/types'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { HumanInboxService, InboxChange, InboxItemId, InboxToolCall, MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import { ResidentId, type ActionClass, type AutonomyLevel, type ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
 import { NativeCommandError, SpaceStateError, type default as SpaceRegistry, type UndoHandler } from '@moonweaveai/dsh-space'
 import type { TeamActivity } from '@moonweaveai/dsh-space/types'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import { snapshotJsonValue, type JsonValue } from '@moonweaveai/dsh-util-values'
+import type { EntityBacklinkGraph } from './backlinks.ts'
+import { executeWorkspaceBatch, storedBatchInverseSchema, WORKSPACE_BATCH_INVERSE_OPERATION, type StoredBatchInverse } from './batch.ts'
 import type {
   ActionDefinition, ActionPlan, ActOptions, ApplyOutcome, SettledApproval, WorkspaceApprovalRequirement, WorkspaceDomainService,
 } from './definition.ts'
 import { WorkspaceActionForbidden, WorkspaceActionInvalid, WorkspaceActivityLost, WorkspaceKindUnknown } from './errors.ts'
+import { KeyedEntityMutex } from './mutex.ts'
+import { digestActionInput, type ActionReceiptStore } from './receipts.ts'
 import { jsonInput, storedInverseSchema, type PendingAction, type StoredInverse, type Touched, type workspaceDomainSpec } from './schema.ts'
+import { isSemanticObjectValidator, schemaKit, type SchemaKit } from './schema-kit.ts'
 import {
   ActivityId, ApprovalItemId, EntityId,
-  type ActFailure, type ActivityEntry, type ActivityFilter, type ActivityPage, type ActResult, type AuthKind,
-  type EntityFilter, type EntityPage,
-  type EntityPatch, type I18nText, type KindAdapter, type WorkspaceActor, type WorkspaceChange, type WorkspaceEntity,
+  type ActFailure, type ActionRemediation, type ActionSchemaInfo, type ActivityEntry, type ActivityFilter, type ActivityPage,
+  type ActResult, type AuthKind, type BacklinkEntry, type BatchActResult, type BatchOperationInput, type EntityFilter,
+  type EntityPage, type EntityPatch, type EntityRefResolution, type EntitySummary, type I18nText, type KindAdapter,
+  type KindSchemaInfo, type WorkspaceActor, type WorkspaceChange, type WorkspaceEntity,
 } from './types.ts'
 
 /** Autonomy level at which an agent counts as Full: sensitive actions run without asking. Below it the agent is Ask. */
@@ -60,6 +67,10 @@ export interface WorkspaceDomainPorts {
   readonly now: () => number
   readonly logger: { error(message: string, error?: unknown): void }
   readonly limits: WorkspaceDomainLimits
+  /** Optional durable receipt store for idempotent retries when `ActOptions.requestId` is passed. */
+  readonly receipts?: ActionReceiptStore
+  /** Optional cross-entity backlink graph store. */
+  readonly backlinks?: EntityBacklinkGraph
   /** Optional callback to wake an idle originating agent session after an approved action has been applied. */
   readonly wakeApproved?: (info: {
     readonly itemId: string
@@ -80,14 +91,49 @@ interface ExecuteOptions {
   readonly itemId?: string
   /** Originating agent Session id when invoked from an agent tool call. */
   readonly sessionId?: string
-  /** False while an undo runs an inverse: the Space ledger writes the undo row itself. */
+  /** Optional idempotency key for deduplicating retried calls. */
+  readonly requestId?: string
+  /** False while an undo or batch step runs: the caller writes the ledger row itself. */
   readonly record: boolean
 }
 
 const reason = (key: string, params?: Readonly<Record<string, string | number | boolean>>): I18nText =>
   params === undefined ? { key } : { key, params }
 
-const failure = (status: 'refused' | 'invalid' | 'forbidden', text: I18nText): ActFailure => ({ ok: false, status, reason: text })
+const failure = (
+  status: 'refused' | 'invalid' | 'forbidden',
+  text: I18nText,
+  remediation?: ActionRemediation,
+): ActFailure => remediation === undefined
+  ? { ok: false, status, reason: text }
+  : { ok: false, status, reason: text, remediation }
+
+function suggestActionsFor(query: string, names: readonly string[]): string[] {
+  const lower = query.toLowerCase()
+  const direct = names.filter(name => name.toLowerCase().includes(lower) || lower.includes(name.toLowerCase()))
+  if (direct.length > 0) return direct.slice(0, 5)
+  const tokens = lower.split(/[._\-\s]+/u).filter(t => t.length >= 2)
+  if (tokens.length === 0) return names.slice(0, 5)
+  return names
+    .map(name => ({
+      name,
+      score: tokens.reduce((acc, tok) => acc + (name.toLowerCase().includes(tok) ? 1 : 0), 0),
+    }))
+    .filter(item => item.score > 0)
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+    .slice(0, 5)
+    .map(item => item.name)
+}
+
+function defaultSummarizeEntity(kind: string, entity: WorkspaceEntity): EntitySummary {
+  const titleCandidate = [entity['title'], entity['name'], entity['label'], entity['subject']]
+    .find((val): val is string => typeof val === 'string' && val.trim() !== '')
+  return {
+    title: titleCandidate?.trim() ?? `${kind} ${String(entity.id).slice(0, 8)}`,
+    icon: kind,
+    href: formatEntityUri({ kind, id: String(entity.id) }),
+  }
+}
 
 const AUTHORITY_ORDER: readonly AuthKind[] = ['routine', 'sensitive', 'never']
 
@@ -100,8 +146,11 @@ const refPatch = (patch: EntityPatch): EntityPatch => ({ kind: patch.kind, id: p
 
 /** The workspace domain engine behind `ctx.workspaceDomain`. */
 export class WorkspaceDomain implements WorkspaceDomainService {
+  readonly schemaKit: SchemaKit = schemaKit
   private readonly kinds = new Map<string, KindAdapter>()
   private readonly actions = new Map<string, Registered>()
+  private readonly actionAliases = new Map<string, string>()
+  private readonly mutex = new KeyedEntityMutex()
   private readonly sequences = new Map<string, number>()
   private readonly replays = new Set<Promise<void>>()
   private readonly settlements = new Map<string, Promise<ActResult | undefined>>()
@@ -125,9 +174,28 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     if (this.actions.has(name)) throw new Error(`workspace action '${name}' is already registered`)
     const entry: Registered = { definition: definition as ActionDefinition<unknown> }
     this.actions.set(name, entry)
+    const registeredAliases: string[] = []
+    for (const alias of definition.aliases ?? []) {
+      const clean = alias.trim()
+      if (clean === '' || clean === name || this.actions.has(clean) || this.actionAliases.has(clean)) continue
+      this.actionAliases.set(clean, name)
+      registeredAliases.push(clean)
+    }
     return () => {
       if (this.actions.get(name) === entry) this.actions.delete(name)
+      for (const alias of registeredAliases) {
+        if (this.actionAliases.get(alias) === name) this.actionAliases.delete(alias)
+      }
     }
+  }
+
+  private resolveActionEntry(name: string): { readonly canonical: string; readonly entry: Registered } | undefined {
+    const direct = this.actions.get(name)
+    if (direct !== undefined) return { canonical: name, entry: direct }
+    const canonical = this.actionAliases.get(name)
+    if (canonical === undefined) return undefined
+    const aliased = this.actions.get(canonical)
+    return aliased === undefined ? undefined : { canonical, entry: aliased }
   }
 
   /** @inheritDoc */
@@ -137,7 +205,8 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       record: true,
       ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
       ...(options.approvedBy === undefined ? {} : { approvedBy: options.approvedBy }),
-    })
+      ...(options.requestId === undefined ? {} : { requestId: options.requestId }),
+    }).then(step => step.result)
   }
 
   /** @inheritDoc */
@@ -148,9 +217,9 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     options: ActOptions = {},
   ): Promise<WorkspaceApprovalRequirement | undefined> {
     if (actor.kind !== 'agent' || options.approvedBy !== undefined) return undefined
-    const entry = this.actions.get(name)
-    if (entry === undefined) return undefined
-    const { definition } = entry
+    const resolved = this.resolveActionEntry(name)
+    if (resolved === undefined) return undefined
+    const { definition } = resolved.entry
     const parsed = definition.input.safeParse(input)
     if (!parsed.success) return undefined
     let plan: ActionPlan
@@ -181,6 +250,179 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       ask: plan.ask ?? plan.text,
       ...(plan.consequence === undefined ? {} : { consequence: plan.consequence }),
       ...(plan.capability === undefined ? {} : { capability: plan.capability }),
+    }
+  }
+
+  /** @inheritDoc */
+  describeAction(name: string): ActionSchemaInfo | undefined {
+    const resolved = this.resolveActionEntry(name)
+    if (resolved === undefined) return undefined
+    const { canonical, entry: { definition } } = resolved
+    const aliases = [...this.actionAliases.entries()]
+      .filter(([, target]) => target === canonical)
+      .map(([alias]) => alias)
+      .sort()
+    const input = isSemanticObjectValidator(definition.input) ? definition.input.describe() : undefined
+    return {
+      name: canonical,
+      authority: definition.authority,
+      aliases,
+      ...(definition.summary === undefined ? {} : { summary: definition.summary }),
+      ...(definition.area === undefined ? {} : { area: definition.area }),
+      ...(definition.kind === undefined ? {} : { kind: definition.kind }),
+      ...(input === undefined ? {} : { input }),
+    }
+  }
+
+  /** @inheritDoc */
+  describeKind(kind: string): KindSchemaInfo | undefined {
+    const adapter = this.kinds.get(kind)
+    if (adapter === undefined) return undefined
+    const actions = [...this.actions.entries()]
+      .filter(([, entry]) => entry.definition.kind === kind)
+      .map(([actionName]) => actionName)
+      .sort()
+    return {
+      kind,
+      ...(adapter.descriptor?.summary === undefined ? {} : { summary: adapter.descriptor.summary }),
+      searchableFields: adapter.descriptor?.searchableFields ?? ['title', 'name'],
+      actions,
+    }
+  }
+
+  /** @inheritDoc */
+  summarizeEntity(kind: string, id: EntityId, actor: WorkspaceActor): EntitySummary | undefined {
+    const adapter = this.kinds.get(kind)
+    if (adapter === undefined) return undefined
+    const entity = adapter.get(id, actor)
+    if (entity === undefined) return undefined
+    return adapter.descriptor !== undefined
+      ? adapter.descriptor.summarize(entity)
+      : defaultSummarizeEntity(kind, entity)
+  }
+
+  /** @inheritDoc */
+  resolveEntityRef(kind: string, query: string, actor: WorkspaceActor): EntityRefResolution {
+    const adapter = this.kinds.get(kind)
+    if (adapter === undefined) return { status: 'none' }
+    const trimmed = query.trim()
+    if (trimmed === '') return { status: 'none' }
+    if (adapter.descriptor?.resolveRef !== undefined) {
+      return adapter.descriptor.resolveRef(trimmed, actor)
+    }
+    const direct = adapter.get(EntityId(trimmed), actor)
+    if (direct !== undefined) {
+      const summary = adapter.descriptor !== undefined
+        ? adapter.descriptor.summarize(direct)
+        : defaultSummarizeEntity(kind, direct)
+      return { status: 'exact', id: direct.id, summary }
+    }
+    const lower = trimmed.toLowerCase()
+    const candidates = adapter.list({ limit: 200 }, actor).items
+      .map(entity => ({
+        id: entity.id,
+        summary: adapter.descriptor !== undefined
+          ? adapter.descriptor.summarize(entity)
+          : defaultSummarizeEntity(kind, entity),
+      }))
+      .filter(item => item.summary.title.toLowerCase() === lower
+        || item.summary.badge?.toLowerCase() === lower
+        || item.summary.title.toLowerCase().includes(lower))
+    if (candidates.length === 1 && candidates[0] !== undefined) {
+      return { status: 'exact', id: candidates[0].id, summary: candidates[0].summary }
+    }
+    if (candidates.length > 1) {
+      const exactTitle = candidates.filter(c => c.summary.title.toLowerCase() === lower)
+      if (exactTitle.length === 1 && exactTitle[0] !== undefined) {
+        return { status: 'exact', id: exactTitle[0].id, summary: exactTitle[0].summary }
+      }
+      return { status: 'ambiguous', candidates: candidates.slice(0, 8) }
+    }
+    return { status: 'none' }
+  }
+
+  /** @inheritDoc */
+  withEntityLock<T>(keys: string | readonly string[], fn: () => Promise<T>): Promise<T> {
+    return typeof keys === 'string' ? this.mutex.withLock(keys, fn) : this.mutex.withLocks(keys, fn)
+  }
+
+  /** @inheritDoc */
+  async indexEntityRefs(
+    spaceId: string,
+    from: { readonly kind: string; readonly id: string; readonly title?: string },
+    texts: readonly string[],
+  ): Promise<void> {
+    if (this.ports.backlinks === undefined) return
+    await this.ports.backlinks.index(spaceId, from, texts, this.ports.now())
+  }
+
+  /** @inheritDoc */
+  backlinksOf(target: { readonly kind: string; readonly id: EntityId }, actor: WorkspaceActor): readonly BacklinkEntry[] {
+    if (this.ports.backlinks === undefined) return []
+    const entries = this.ports.backlinks.backlinksOf(actor.spaceId, { kind: target.kind, id: String(target.id) })
+    return entries.filter((entry) => {
+      const adapter = this.kinds.get(entry.fromKind)
+      if (adapter === undefined) return true
+      return adapter.get(entry.fromId, actor) !== undefined
+    })
+  }
+
+  /** @inheritDoc */
+  actBatch(operations: readonly BatchOperationInput[], actor: WorkspaceActor, options: ActOptions = {}): Promise<BatchActResult> {
+    return executeWorkspaceBatch(
+      {
+        hasAction: action => this.resolveActionEntry(action) !== undefined,
+        runStep: (action, input, stepActor, stepOpts) => this.execute(action, input, stepActor, stepOpts),
+        recordBatchActivity: async (batchActor, count, firstTarget, inverses) => {
+          const inversePayload: StoredBatchInverse | undefined = inverses.length > 0 ? { steps: [...inverses] } : undefined
+          const id = await this.ports.space.recordActivity({
+            spaceId: batchActor.spaceId,
+            actorId: batchActor.id,
+            action: 'workspace_batch',
+            pageId: null,
+            detail: 'batch.applied',
+            kind: 'routine',
+            result: 'applied',
+            source: batchActor.kind === 'agent' ? 'agent' : 'ui',
+            entity: { kind: firstTarget.kind, id: firstTarget.id },
+            text: reason('batch.applied', { count }),
+            ...(inversePayload === undefined ? {} : {
+              inverse: { operation: WORKSPACE_BATCH_INVERSE_OPERATION, input: inversePayload },
+            }),
+          })
+          return ActivityId(id)
+        },
+      },
+      operations,
+      actor,
+      options,
+    )
+  }
+
+  /**
+   * Handler of the composite batch undo operation (`workspace.batch-inverse`).
+   * @returns Space ledger undo handler.
+   */
+  batchUndoHandler(): UndoHandler {
+    return {
+      check: (command) => {
+        const parsed = storedBatchInverseSchema.safeParse(command.input)
+        if (!parsed.success) throw new SpaceStateError('activity/not-undoable', 'the stored inverse is not a workspace batch inverse')
+        for (const step of parsed.data.steps) {
+          this.verifyTouched(step, command.spaceId, command.actorId)
+        }
+      },
+      run: async (command) => {
+        const parsed = storedBatchInverseSchema.safeParse(command.input)
+        if (!parsed.success) throw new SpaceStateError('activity/not-undoable', 'the stored inverse is not a workspace batch inverse')
+        const actor: WorkspaceActor = { kind: 'human', id: command.actorId, spaceId: command.spaceId }
+        for (let i = parsed.data.steps.length - 1; i >= 0; i -= 1) {
+          const step = parsed.data.steps[i]
+          if (step === undefined) continue
+          const res = (await this.execute(step.action, step.input, actor, { force: true, record: false })).result
+          if (!res.ok) throw new SpaceStateError('page/forbidden', `${res.status}: ${res.reason.key}`)
+        }
+      },
     }
   }
 
@@ -235,7 +477,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       run: async (command) => {
         const stored = this.verifyTouched(command.input, command.spaceId, command.actorId)
         const actor: WorkspaceActor = { kind: 'human', id: command.actorId, spaceId: command.spaceId }
-        const result = await this.execute(stored.action, stored.input, actor, { force: false, record: false })
+        const result = (await this.execute(stored.action, stored.input, actor, { force: false, record: false })).result
         if (!result.ok) throw new SpaceStateError('page/forbidden', `${result.status}: ${result.reason.key}`)
       },
     }
@@ -348,74 +590,142 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     return adapter
   }
 
-  private async execute(name: string, input: unknown, actor: WorkspaceActor, options: ExecuteOptions): Promise<ActResult> {
-    const entry = this.actions.get(name)
-    if (entry === undefined) return failure('invalid', reason('act.unknown-action', { action: name }))
-    const { definition } = entry
-    const parsed = definition.input.safeParse(input)
-    if (!parsed.success) return failure('invalid', reason('act.invalid-input', { detail: parsed.error.message }))
-    let plan: ActionPlan
-    try {
-      plan = await definition.plan(parsed.data, actor)
-    } catch (error) {
-      if (error instanceof WorkspaceActionInvalid) return failure('invalid', error.reason)
-      if (error instanceof WorkspaceActionForbidden) {
-        await this.log(name, actor, error, { kind: 'never', result: 'refused', text: error.text }, options)
-        return failure('forbidden', error.reason)
+  private async execute(
+    name: string,
+    input: unknown,
+    actor: WorkspaceActor,
+    options: ExecuteOptions,
+  ): Promise<{ readonly result: ActResult; readonly inverse?: StoredInverse }> {
+    const resolved = this.resolveActionEntry(name)
+    if (resolved === undefined) {
+      const suggestions = suggestActionsFor(name, this.listActions())
+      return {
+        result: failure('invalid', reason('act.unknown-action', { action: name }), {
+          hint: suggestions.length > 0
+            ? `Unknown action '${name}'. Did you mean: ${suggestions.join(', ')}? Call workspace_schema to inspect exact fields.`
+            : `Unknown action '${name}'. Call workspace_schema to list available actions.`,
+          suggestedActions: suggestions,
+        }),
       }
-      throw error
     }
-    const barred = this.barred(actor, plan.silent === true)
-    if (barred !== undefined) {
-      if (barred.status === 'invalid') return barred
-      await this.log(name, actor, plan, { kind: 'never', result: 'refused', text: reason(barred.reason.key, { action: name }) }, options)
-      return barred
+    const { canonical, entry: { definition } } = resolved
+    const receiptDigest = options.requestId !== undefined && this.ports.receipts !== undefined
+      ? digestActionInput(canonical, input)
+      : undefined
+    if (options.requestId !== undefined && receiptDigest !== undefined && this.ports.receipts !== undefined) {
+      const cached = this.ports.receipts.find(actor.spaceId, options.requestId, canonical, receiptDigest)
+      if (cached !== undefined) return { result: cached }
     }
-    if (plan.forbid !== undefined) {
-      await this.log(name, actor, plan, { kind: 'never', result: 'refused', text: plan.forbid }, options)
-      return failure('forbidden', plan.forbid)
+
+    let parsedData: unknown
+    if (isSemanticObjectValidator(definition.input)) {
+      const detailed = definition.input.safeParseDetailed(input)
+      if (!detailed.success) {
+        return {
+          result: failure('invalid', reason('act.invalid-input', { detail: detailed.error.message }), detailed.error.remediation),
+        }
+      }
+      parsedData = detailed.data
+    } else {
+      const parsed = definition.input.safeParse(input)
+      if (!parsed.success) {
+        return {
+          result: failure('invalid', reason('act.invalid-input', { detail: parsed.error.message })),
+        }
+      }
+      parsedData = parsed.data
     }
-    const authority = raised(definition.authority, plan.authority)
-    if (authority === 'never') {
-      await this.log(name, actor, plan, { kind: 'never', result: 'refused', text: reason('act.never', { action: name }) }, options)
-      return failure('forbidden', reason('act.never', { action: name }))
-    }
-    const bindings = plan.bindings ?? []
-    if (bindings.length > 0 && !options.force) {
-      return { ok: false, status: 'in-use', reason: reason('act.in-use', { count: bindings.length }), bindings }
-    }
-    const kind: AuthKind = actor.kind === 'agent' && (bindings.length > 0 || plan.sensitive === true) ? 'sensitive' : authority
-    let allowedBy = options.approvedBy
-    if (actor.kind === 'agent' && kind === 'sensitive' && allowedBy === undefined) {
-      const covered = await definition.preapproval?.(parsed.data, actor)
-      if (covered !== undefined) allowedBy = covered
-      else if (this.isFull(actor, definition, options)) allowedBy = actor.id
-      else return this.pend(name, input, actor, plan, options)
-    }
-    const outcome = await this.applyPlan(plan)
-    if (outcome instanceof WorkspaceActionInvalid) return failure('invalid', outcome.reason)
-    const patches = outcome.patches.map(refPatch)
-    const published = [...patches, ...(outcome.effects ?? []).map(refPatch)]
-    const inverse = plan.silent === true ? undefined : plan.inverse?.(outcome)
-    let activityId: ActivityId | undefined
-    if (options.record && plan.silent !== true) {
+
+    const lockKeys = definition.lockKeys?.(parsedData, actor) ?? []
+    const runBody = async (): Promise<{ readonly result: ActResult; readonly inverse?: StoredInverse }> => {
+      let plan: ActionPlan
       try {
-        activityId = await this.log(name, actor, plan, {
-          kind, result: 'applied', text: plan.text, allowedBy,
-          inverse: inverse === undefined ? undefined : { ...inverse, touched: patches.map(touchedOf) },
-        }, options)
+        plan = await definition.plan(parsedData, actor)
       } catch (error) {
-        this.publish(actor.spaceId, undefined, published)
-        throw new WorkspaceActivityLost(name, error)
+        if (error instanceof WorkspaceActionInvalid) return { result: failure('invalid', error.reason) }
+        if (error instanceof WorkspaceActionForbidden) {
+          await this.log(canonical, actor, error, { kind: 'never', result: 'refused', text: error.text }, options)
+          return { result: failure('forbidden', error.reason) }
+        }
+        throw error
       }
+      const barred = this.barred(actor, plan.silent === true)
+      if (barred !== undefined) {
+        if (barred.status === 'invalid') return { result: barred }
+        await this.log(canonical, actor, plan, { kind: 'never', result: 'refused', text: reason(barred.reason.key, { action: canonical }) }, options)
+        return { result: barred }
+      }
+      if (plan.forbid !== undefined) {
+        await this.log(canonical, actor, plan, { kind: 'never', result: 'refused', text: plan.forbid }, options)
+        return { result: failure('forbidden', plan.forbid) }
+      }
+      const authority = raised(definition.authority, plan.authority)
+      if (authority === 'never') {
+        await this.log(canonical, actor, plan, { kind: 'never', result: 'refused', text: reason('act.never', { action: canonical }) }, options)
+        return { result: failure('forbidden', reason('act.never', { action: canonical })) }
+      }
+      const bindings = plan.bindings ?? []
+      if (bindings.length > 0 && !options.force) {
+        return { result: { ok: false, status: 'in-use', reason: reason('act.in-use', { count: bindings.length }), bindings } }
+      }
+      const kind: AuthKind = actor.kind === 'agent' && (bindings.length > 0 || plan.sensitive === true) ? 'sensitive' : authority
+      let allowedBy = options.approvedBy
+      if (actor.kind === 'agent' && kind === 'sensitive' && allowedBy === undefined) {
+        const covered = await definition.preapproval?.(parsedData, actor)
+        if (covered !== undefined) allowedBy = covered
+        else if (this.isFull(actor, definition, options)) allowedBy = actor.id
+        else return { result: await this.pend(canonical, input, actor, plan, options) }
+      }
+      const outcome = await this.applyPlan(plan)
+      if (outcome instanceof WorkspaceActionInvalid) return { result: failure('invalid', outcome.reason) }
+      const patches = outcome.patches.map(refPatch)
+      const published = [...patches, ...(outcome.effects ?? []).map(refPatch)]
+      const inverse = plan.silent === true ? undefined : plan.inverse?.(outcome)
+      const storedInverse: StoredInverse | undefined = inverse === undefined
+        ? undefined
+        : { ...inverse, touched: patches.map(touchedOf) }
+      let activityId: ActivityId | undefined
+      if (options.record && plan.silent !== true) {
+        try {
+          activityId = await this.log(canonical, actor, plan, {
+            kind, result: 'applied', text: plan.text, allowedBy,
+            inverse: storedInverse,
+          }, options)
+        } catch (error) {
+          this.publish(actor.spaceId, undefined, published)
+          throw new WorkspaceActivityLost(canonical, error)
+        }
+      }
+      this.publish(actor.spaceId, activityId, published)
+      const value = outcome.value
+      let finalResult: ActResult
+      if (activityId === undefined) {
+        finalResult = { ok: true, value, id: ActivityId(''), patches: published }
+      } else {
+        const undo = inverse === undefined ? undefined : { id: activityId, label: plan.text }
+        finalResult = undo === undefined
+          ? { ok: true, value, id: activityId, patches: published }
+          : { ok: true, value, id: activityId, undo, patches: published }
+      }
+      if (options.requestId !== undefined && receiptDigest !== undefined && this.ports.receipts !== undefined) {
+        try {
+          const snapshot = snapshotJsonValue(finalResult)
+          await this.ports.receipts.record({
+            spaceId: actor.spaceId,
+            requestId: options.requestId,
+            action: canonical,
+            inputDigest: receiptDigest,
+            result: (snapshot === undefined ? null : snapshot) as JsonValue,
+            createdAt: this.ports.now(),
+          })
+        } catch (_receiptError: unknown) {
+          // Receipt persistence failure does not undo an already committed action.
+        }
+      }
+      return storedInverse === undefined ? { result: finalResult } : { result: finalResult, inverse: storedInverse }
     }
-    this.publish(actor.spaceId, activityId, published)
-    const value = outcome.value
-    if (activityId === undefined) return { ok: true, value, id: ActivityId(''), patches: published }
-    const undo = inverse === undefined ? undefined : { id: activityId, label: plan.text }
-    return undo === undefined
-      ? { ok: true, value, id: activityId, patches: published }
-      : { ok: true, value, id: activityId, undo, patches: published }
+
+    return lockKeys.length > 0 ? this.mutex.withLocks(lockKeys, runBody) : runBody()
   }
 
   private async applyPlan(plan: ActionPlan): Promise<ApplyOutcome<JsonValue> | WorkspaceActionInvalid> {
@@ -431,7 +741,12 @@ export class WorkspaceDomain implements WorkspaceDomainService {
   private barred(actor: WorkspaceActor, silent: boolean): ActFailure | undefined {
     if (actor.kind === 'agent') {
       const resident = this.ports.resident(ResidentId(actor.id))
-      if (resident === undefined || resident.charter.personaPage.spaceId !== actor.spaceId) return failure('invalid', reason('act.unknown-actor'))
+      if (resident === undefined) return failure('invalid', reason('act.unknown-actor'))
+      const homeSpace = resident.charter.personaPage.spaceId
+      const spaceMatches = homeSpace === actor.spaceId
+        || (homeSpace === '$local' && this.approvers(actor.spaceId).length > 0)
+        || this.ports.space.listMembers(actor.spaceId).some(row => row.principalId === actor.id && row.status === 'active')
+      if (!spaceMatches) return failure('invalid', reason('act.unknown-actor'))
       return resident.state === 'active' ? undefined : failure('forbidden', reason('act.frozen'))
     }
     const member = this.ports.space.listMembers(actor.spaceId).find(row => row.principalId === actor.id && row.status === 'active')
@@ -541,7 +856,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       await this.log(record.action, record.actor, plan, { kind: 'never', result: 'refused', text, itemId }, options)
       return failure('forbidden', text)
     }
-    const result = await this.execute(record.action, record.input, record.actor, { ...options, approvedBy: decidedBy.principal })
+    const result = (await this.execute(record.action, record.input, record.actor, { ...options, approvedBy: decidedBy.principal })).result
     if (!result.ok) {
       const text = reason('act.replay-failed', { action: record.action, detail: result.reason.key })
       await this.log(record.action, record.actor, plan, { kind: 'sensitive', result: 'refused', text, itemId }, options)

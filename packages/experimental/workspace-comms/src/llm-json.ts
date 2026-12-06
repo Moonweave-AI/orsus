@@ -109,7 +109,8 @@ function extractJsonObject(raw: string): unknown {
   const firstBrace = candidate.indexOf('{')
   const lastBrace = candidate.lastIndexOf('}')
   if (firstBrace === -1 || lastBrace <= firstBrace) return undefined
-  return JSON.parse(candidate.slice(firstBrace, lastBrace + 1)) as unknown
+  const parsed: unknown = JSON.parse(candidate.slice(firstBrace, lastBrace + 1))
+  return parsed
 }
 
 /**

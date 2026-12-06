@@ -4,21 +4,17 @@
  * @module @moonweaveai/dsh-experimental-workspace-people/autonomy
  */
 
-import { z } from 'zod'
 import { ResidentId, type ResidentView } from '@moonweaveai/dsh-experimental-resident'
-import type { ActionDefinition, WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
+import type { WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { DEFAULT_AUTONOMY_KEY, alignCharter, defaultAutonomy, overrideOf, type Autonomy } from './charterAutonomy.ts'
 import { personEntity } from './people.ts'
 import type { Catalog } from './plugins.ts'
-import { autonomyModeSchema } from './schema.ts'
 import { spaceEntity } from './spaces.ts'
 import {
-  PERSON_KIND, SPACE_KIND, bump, forbidden, invalid, putPatch, putPatches, requireManager, translate, type PeopleContext, type PeopleDomain,
+  PERSON_KIND, SPACE_KIND, autonomyField, bump, forbidden, invalid, putPatch, putPatches, requireManager, translate,
+  type PeopleContext, type PeopleDomain,
 } from './support.ts'
-
-const setAutonomyInput = z.object({ agent: z.string().min(1), autonomy: autonomyModeSchema.nullable() })
-const setDefaultInput = z.object({ autonomy: autonomyModeSchema, applyToAll: z.boolean().optional() })
 
 function autonomyToPermissionPreset(autonomy: Autonomy): string {
   switch (autonomy) {
@@ -56,9 +52,20 @@ function liveAgent(ctx: PeopleContext, actor: WorkspaceActor, id: string): Resid
 
 function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initial: Autonomy, catalog?: Catalog): Array<() => void> {
   const workspace = ctx.workspaceDomain
+  const sk = workspace.schemaKit
+  const setAutonomyInput = sk.object({
+    agent: sk.entityRef(PERSON_KIND, { aliases: ['agentId', 'id'] }),
+    autonomy: sk.nullable(autonomyField({ aliases: ['mode', 'level'] })),
+  })
+  const setDefaultInput = sk.object({
+    autonomy: autonomyField({ aliases: ['mode', 'level'] }),
+    applyToAll: sk.optional(sk.boolean()),
+  })
   return [
     workspace.registerAction('setAutonomy', {
-      authority: 'routine', actionClass: 'workforce', input: setAutonomyInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Set or clear an agent autonomy mode override.',
+      input: setAutonomyInput,
       plan(input, actor) {
         // The charter change carries a member's approval; an agent cannot approve its own or another agent's autonomy.
         if (actor.kind === 'agent') throw forbidden('settings.agent-change', { kind: PERSON_KIND, id: EntityId(input.agent) })
@@ -89,9 +96,11 @@ function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initi
           inverse: () => ({ action: 'setAutonomy', input: { agent: before.id, autonomy: prior } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof setAutonomyInput>>),
+    }),
     workspace.registerAction('setDefaultAutonomy', {
-      authority: 'routine', actionClass: 'workforce', input: setDefaultInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: SPACE_KIND,
+      summary: 'Set the workspace default autonomy mode for agents.',
+      input: setDefaultInput,
       plan(input, actor) {
         if (actor.kind === 'agent') throw forbidden('settings.agent-change', { kind: 'settings', id: EntityId('workspace') })
         requireManager(ctx, actor)
@@ -130,7 +139,7 @@ function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initi
           inverse: () => ({ action: 'setDefaultAutonomy', input: { autonomy: prior } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof setDefaultInput>>),
+    }),
   ]
 }
 

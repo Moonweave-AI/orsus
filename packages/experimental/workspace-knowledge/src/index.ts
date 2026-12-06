@@ -67,6 +67,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     },
     now: () => systemClock.now().getTime(),
     rootOf: (spaceId) => {
+      const resolved = ctx.get('spaceRoot')?.resolveDirSync(spaceId)
+      if (resolved !== undefined) return resolved
       const workspaceId = ctx.spaceRegistry.getSpace(spaceId)?.mountWorkspaceId
       return workspaceId == null ? undefined : ctx.get('workspaceRegistry')?.get(WorkspaceId(workspaceId))?.path
     },
@@ -76,9 +78,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     let disposed = false
     const isDisposed = (): boolean => disposed
     const dbSyncChains = new Map<string, Promise<void>>()
+    const fileSyncChains = new Map<string, Promise<void>>()
     yield () => {
       disposed = true
-      return Promise.all([...dbSyncChains.values()]).then(() => domain.close())
+      return Promise.all([...dbSyncChains.values(), ...fileSyncChains.values()]).then(() => domain.close())
     }
     yield registerDocs(ctx.workspaceDomain, ports)
     yield registerDb(ctx.workspaceDomain, ports)
@@ -86,9 +89,30 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     const files = mountFiles(ctx.workspaceDomain, ports)
     yield files.dispose
     const triggerFileSync = (spaceId: string): void => {
-      void files.syncSpace(spaceId).catch(() => {
-        // Background startup or mount sync is best-effort; callers can still invoke syncFiles explicitly.
+      const prev = fileSyncChains.get(spaceId) ?? Promise.resolve()
+      const next = prev.then(async () => {
+        if (disposed) return
+        await files.syncSpace(spaceId)
+      }).catch(() => {
+        // Background startup, mount, or fs-touch sync is best-effort; callers can still invoke syncFiles explicitly.
       })
+      fileSyncChains.set(spaceId, next)
+    }
+    const ensureAndSyncSpace = (spaceId: string): void => {
+      const spaceRoot = ctx.get('spaceRoot')
+      if (spaceRoot !== undefined && spaceRoot.canAutoMount() && spaceRoot.peek(spaceId) === undefined) {
+        const prev = fileSyncChains.get(spaceId) ?? Promise.resolve()
+        const next = prev.then(async () => {
+          if (disposed) return
+          await spaceRoot.ensure(spaceId)
+          if (!isDisposed()) await files.syncSpace(spaceId)
+        }).catch(() => {
+          // Best-effort auto-mount and initial sync; explicit syncFiles remains authoritative.
+        })
+        fileSyncChains.set(spaceId, next)
+        return
+      }
+      if (ports.rootOf(spaceId) !== undefined) triggerFileSync(spaceId)
     }
     const scheduleDbReconcile = (spaceId: string): void => {
       const prev = dbSyncChains.get(spaceId) ?? Promise.resolve()
@@ -101,6 +125,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       })
       dbSyncChains.set(spaceId, next)
     }
+    yield ctx.on('space-fs/touched', ({ spaceId }) => {
+      if (disposed) return
+      if (ports.rootOf(spaceId) !== undefined) triggerFileSync(spaceId)
+    })
     yield ctx.on('space/changed', ({ spaceId, reason }) => {
       const patches: EntityPatch[] = []
       const pages = ports.space.listPages(spaceId)
@@ -120,10 +148,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       }
       if (patches.length > 0) ctx.workspaceDomain.announce(spaceId, patches)
       scheduleDbReconcile(spaceId)
-      if (FILE_SYNC_REASONS.has(reason)) triggerFileSync(spaceId)
+      if (reason === 'space-created') ensureAndSyncSpace(spaceId)
+      else if (FILE_SYNC_REASONS.has(reason)) triggerFileSync(spaceId)
     })
     for (const space of ports.space.listSpaces()) {
-      if (!space.deleted && ports.rootOf(space.id) !== undefined) triggerFileSync(space.id)
+      if (!space.deleted) ensureAndSyncSpace(space.id)
     }
   }, 'workspace-knowledge')
 }

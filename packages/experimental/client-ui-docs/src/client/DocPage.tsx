@@ -7,7 +7,7 @@ import {
   Minus, MousePointerClick, Music, Paperclip, Quote, RefreshCw, Rocket, Sigma, Sparkles, Table2, Target, Type, FolderKanban,
 } from 'lucide-react'
 import {
-  FileTypeIcon, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconRightUpOutlineRegular, lab,
+  FileTypeIcon, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconRightUpOutlineRegular, lab, useEntitySurface,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { BodyState, DocsController } from './controller.ts'
 import type { DocsT } from './locales.ts'
@@ -226,6 +226,7 @@ export function DocPage(props: DocPageProps): ReactNode {
     }
   }, [people, docs])
 
+  const entitySurface = useEntitySurface()
   const onClickRef = useCallback((token: lab.InlineRefToken): void => {
     switch (token.kind) {
       case 'page':
@@ -233,17 +234,21 @@ export function DocPage(props: DocPageProps): ReactNode {
         onOpen(token.target)
         break
       case 'file':
-        onOpenFile?.(token.target)
+        if (onOpenFile !== undefined) onOpenFile(token.target)
+        else entitySurface?.open?.({ kind: 'file', id: token.target, label: token.label }, 'peek')
         break
       case 'task':
-        onOpenTask?.(token.target)
+        if (onOpenTask !== undefined) onOpenTask(token.target)
+        else entitySurface?.open?.({ kind: 'task', id: token.target, label: token.label }, 'peek')
         break
       case 'mention':
+        entitySurface?.open?.({ kind: 'person', id: token.target, label: token.label }, 'peek')
+        break
       case 'date':
       case 'link':
         break
     }
-  }, [onOpen, onOpenFile, onOpenTask])
+  }, [onOpen, onOpenFile, onOpenTask, entitySurface])
 
   const wikilinkItems = useMemo(
     () => docs.filter(item => item.trashed !== true && item.id !== doc.id).map(item => ({ id: item.id, title: item.title, kind: item.kind })),

@@ -130,6 +130,57 @@ type SessionReferenceErrorCode =
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxentityrefs--entityrefregistry"></a>
+
+### `ctx.entityRefs` — `EntityRefRegistry`
+
+Host Cordis service (`ctx.entityRefs`) that maintains extensible shorthand prefix rules on top of DEFAULT_ENTITY_PREFIX_RULES so domain plugins can register new reference patterns without hardcoding parsers.
+
+```ts cordis-catalog
+/**
+ * Register one shorthand prefix rule (e.g. `BUG-123` -> `task`) and return its Cordis disposer.
+ * @param rule - prefix rule descriptor.
+ * @returns disposer that unregisters this rule.
+ */
+registerPrefix(rule: EntityPrefixRule): () => void
+
+/**
+ * All active shorthand prefix rules (built-in defaults followed by plugin-registered rules).
+ * @returns ordered array of active prefix rules.
+ */
+rules(): readonly EntityPrefixRule[]
+
+/**
+ * Scan text using all registered prefix rules alongside `dsh://` URIs, Markdown links, and wikilinks.
+ * @param text - prose or Markdown document.
+ * @returns lossless non-overlapping matches.
+ */
+scan(text: string): EntityRefMatch[]
+
+/**
+ * Extract deduplicated entity references from text using all registered prefix rules.
+ * @param text - prose or Markdown document.
+ * @returns deduplicated entity references.
+ */
+extract(text: string): EntityRef[]
+
+/**
+ * Parse one `dsh://<kind>/<id>` URI.
+ * @param raw - raw URI string.
+ * @returns parsed components, or undefined when invalid.
+ */
+parseUri(raw: string): ParsedEntityUri | undefined
+
+/**
+ * Format one canonical `dsh://<kind>/<id>` URI.
+ * @param ref - entity target fields.
+ * @returns canonical URI string.
+ */
+formatUri(ref: Pick<EntityRef, 'kind' | 'id' | 'spaceId' | 'anchor'>): string
+```
+
+Source: [`packages/context/entity-ref/src/index.ts`](../../packages/context/entity-ref/src/index.ts)
+
 <a id="ctxfilereferences--filereferenceservice-abstract-seam"></a>
 
 ### `ctx.fileReferences` — `FileReferenceService` (abstract seam)

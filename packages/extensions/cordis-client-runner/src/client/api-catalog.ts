@@ -869,7 +869,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ReferenceInsert',
-    declaration: 'export interface ReferenceInsert {\n    readonly source: string;\n    readonly ref: string;\n    readonly label: string;\n    readonly appearance?: \'session\' | \'file\' | \'folder\';\n    readonly clipboardText: string;\n}',
+    declaration: 'export interface ReferenceInsert {\n    readonly source: string;\n    readonly ref: string;\n    readonly label: string;\n    readonly appearance?: \'session\' | \'file\' | \'folder\' | \'doc\' | \'db\' | \'task\' | \'project\' | \'milestone\' | \'goal\' | \'run\' | \'person\' | \'agent\' | \'team\' | \'role\' | \'group\' | \'message\' | \'block\' | \'entity\';\n    readonly clipboardText: string;\n}',
   },
   {
     name: 'RegisterFactory',

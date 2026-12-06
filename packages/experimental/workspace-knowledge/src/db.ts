@@ -7,14 +7,14 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { z } from 'zod'
 import {
   EntityId, WorkspaceActionInvalid,
-  type ActionDefinition, type EntityPatch, type WorkspaceActor, type WorkspaceDomainService,
+  type ActionDefinition, type EntityPatch, type InferObject, type SchemaKit, type SemanticField,
+  type WorkspaceActor, type WorkspaceDomainService,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import {
-  dbCellValueSchema, dbPropertySchema, dbRowSchema, dbViewSchema,
+  DB_PROP_TYPES, DB_ROW_RISKS, DB_ROW_STATUSES, DB_VIEW_KINDS,
   type DbCellValue, type DbPropertyRecord, type DbRowRecord, type DbViewRecord, type DocDbRow, type DocMetaRow,
 } from './schema.ts'
 
@@ -561,45 +561,125 @@ export async function reconcileSpaceDatabasesFromLedger(
   return commitDbUpdates(ports, updates)
 }
 
-const dbValuesPatchInput = z.record(z.string().min(1), dbCellValueSchema.nullable()).optional()
+const dbCellValueField: SemanticField<DbCellValue> = {
+  meta: {
+    type: 'string|number|boolean|array<string>',
+    required: true,
+    description: 'Database cell value (string, number, boolean, or string array).',
+  },
+  parse(raw, fieldName) {
+    if (typeof raw === 'string' || typeof raw === 'boolean') return { ok: true, value: raw }
+    if (typeof raw === 'number' && Number.isFinite(raw)) return { ok: true, value: raw }
+    if (Array.isArray(raw) && raw.every((item): item is string => typeof item === 'string')) {
+      return { ok: true, value: [...raw] }
+    }
+    return { ok: false, message: `Field '${fieldName}' must be a string, finite number, boolean, or string array.` }
+  },
+}
 
-const createDbRowInput = z.object({
-  docId: z.string().min(1),
-  ...dbRowSchema.partial().shape,
-})
+/**
+ * Build reusable semantic schema fields for database views, property columns, and row payloads.
+ * @param sk - Workspace domain schema kit.
+ * @returns declarative combinators shared by `docs.ts` and `db.ts`.
+ */
+export function buildDbSchemaFields(sk: SchemaKit) {
+  const dbViewField = sk.struct({
+    id: sk.string({ min: 1 }),
+    name: sk.string({ min: 1 }),
+    kind: sk.enum(DB_VIEW_KINDS),
+  }, { description: 'Saved database view tab.' })
 
-const updateDbRowInput = z.object({
-  docId: z.string().min(1),
-  rowId: z.string().min(1),
-  patch: dbRowSchema.partial().omit({ id: true, values: true }).extend({ values: dbValuesPatchInput }),
-})
+  const dbPropertyField = sk.struct({
+    id: sk.string({ min: 1 }),
+    name: sk.string({ min: 1 }),
+    type: sk.enum(DB_PROP_TYPES),
+    show: sk.boolean(),
+    locked: sk.optional(sk.boolean()),
+    options: sk.optional(sk.array(sk.string({ min: 1 }))),
+  }, { description: 'Database property column definition.' })
 
-const openDbRowPageInput = z.object({
-  docId: z.string().min(1),
-  rowId: z.string().min(1),
-})
+  const rowCommonFields = {
+    title: sk.optional(sk.string({ aliases: ['name'], description: 'Row title.' })),
+    status: sk.optional(sk.enum(DB_ROW_STATUSES, {
+      valueAliases: { in_progress: 'progress', 'in progress': 'progress', completed: 'done', open: 'todo' },
+      description: 'Row workflow status.',
+    })),
+    owner: sk.optional(sk.string({ aliases: ['ownerId'], description: 'Row owner id or label.' })),
+    date: sk.optional(sk.string({ description: 'Row target date string (YYYY-MM-DD).' })),
+    endDate: sk.optional(sk.string({ description: 'Optional row end date string (YYYY-MM-DD).' })),
+    area: sk.optional(sk.array(sk.string(), { description: 'Area tags.' })),
+    risk: sk.optional(sk.enum(DB_ROW_RISKS, { description: 'Risk level.' })),
+    note: sk.optional(sk.string({ description: 'Short row note.' })),
+    task: sk.optional(sk.string({ description: 'Linked task id.' })),
+    hue: sk.optional(sk.number({ int: true, min: 0, max: 360, description: 'Card accent hue (0-360).' })),
+    cover: sk.optional(sk.string({ description: 'Cover identifier.' })),
+    icon: sk.optional(sk.string({ description: 'Row icon.' })),
+    rowPageId: sk.optional(sk.string({ min: 1, description: 'Linked Space page id.' })),
+  } as const
 
-const deleteDbRowsInput = z.object({
-  docId: z.string().min(1),
-  rowIds: z.array(z.string().min(1)).min(1),
-})
+  const rowCreateFields = {
+    ...rowCommonFields,
+    values: sk.optional(sk.record(dbCellValueField, { description: 'Custom property cell values keyed by column id.' })),
+  } as const
 
-const duplicateDbRowInput = z.object({
-  docId: z.string().min(1),
-  rowId: z.string().min(1),
-  suffix: z.string().optional(),
-})
+  const rowPatchFields = {
+    ...rowCommonFields,
+    values: sk.optional(sk.record(sk.nullable(dbCellValueField), {
+      description: 'Custom property cell value patch keyed by column id (null clears a cell).',
+    })),
+  } as const
 
-const saveDbViewsInput = z.object({
-  docId: z.string().min(1),
-  views: z.array(dbViewSchema).min(1).optional(),
-  schema: z.array(dbPropertySchema).min(1).optional(),
-})
+  const dbInitialRowField = sk.struct({
+    id: sk.optional(sk.string({ min: 1 })),
+    ...rowCreateFields,
+  }, { description: 'Initial row to populate when creating a database doc.' })
 
-const importDbCsvInput = z.object({
-  docId: z.string().min(1),
-  rows: z.array(dbRowSchema.partial().extend({ title: z.string() })),
-})
+  const dbImportRowField = sk.struct({
+    id: sk.optional(sk.string({ min: 1 })),
+    ...rowCreateFields,
+    title: sk.string({ aliases: ['name'], description: 'Row title.' }),
+  }, { description: 'Imported row with required title.' })
+
+  return { dbViewField, dbPropertyField, rowCreateFields, rowPatchFields, dbInitialRowField, dbImportRowField }
+}
+
+/**
+ * Populate initial views, schema columns, and/or rows for a newly created database doc atomically.
+ * @param ports - Host services.
+ * @param page - Newly created database page.
+ * @param actor - Acting member or agent.
+ * @param init - Optional initial views, schema, and rows.
+ * @returns persisted database revision.
+ */
+export async function initializeDocDb(
+  ports: KnowledgePorts,
+  page: Page,
+  actor: WorkspaceActor,
+  init: {
+    readonly views?: readonly DbViewRecord[] | undefined
+    readonly schema?: readonly DbPropertyRecord[] | undefined
+    readonly rows?: readonly Partial<DbRowRecord>[] | undefined
+  },
+): Promise<number> {
+  const today = new Date(ports.now()).toISOString().slice(0, 10)
+  const views = init.views !== undefined && init.views.length > 0 ? [...init.views] : [...DEFAULT_DB_VIEWS]
+  const schema = init.schema !== undefined && init.schema.length > 0 ? init.schema.map(cleanSchemaCol) : [...DEFAULT_DB_SCHEMA]
+  const rows: DbRowRecord[] = (init.rows ?? []).map((row) => {
+    const values = cloneDbValues(row.values)
+    return {
+      id: row.id ?? `r-${randomUUID().slice(0, 8)}`,
+      title: row.title ?? 'Untitled',
+      status: row.status ?? 'todo',
+      owner: row.owner ?? actor.id,
+      date: row.date ?? today,
+      ...(row.endDate === undefined ? {} : { endDate: row.endDate }),
+      area: row.area === undefined ? [] : [...row.area],
+      risk: row.risk ?? 'low',
+      ...optionalRowFields(row, values),
+    }
+  })
+  return saveDocDb(ports, page, actor, { views, schema, rows })
+}
 
 /**
  * Register database row and view actions on `workspace`.
@@ -608,19 +688,86 @@ const importDbCsvInput = z.object({
  * @returns one disposer that removes every database action registration.
  */
 export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePorts): () => void {
+  const sk = workspace.schemaKit
+  const { dbViewField, dbPropertyField, rowCreateFields, rowPatchFields, dbImportRowField } = buildDbSchemaFields(sk)
+  const docIdField = sk.entityRef(DOC_KIND, { aliases: ['id', 'pageId'], description: 'Database doc id.' })
+  const dbLockKey = (input: { readonly docId: string }, actor: WorkspaceActor): readonly string[] => [`doc_db:${actor.spaceId}:${input.docId}`]
+
+  const createDbRowFields = {
+    docId: docIdField,
+    rowId: sk.optional(sk.string({ min: 1, description: 'Optional explicit row id.' })),
+    ...rowCreateFields,
+  }
+  const createDbRowInput = sk.object(createDbRowFields, { description: 'Create a row inside a database doc.' })
+  type CreateDbRowInput = InferObject<typeof createDbRowFields>
+
+  const updateDbRowIdFields = {
+    docId: docIdField,
+    rowId: sk.string({ min: 1, description: 'Row id to update.' }),
+  }
+  const updateDbRowInput = sk.patchEnvelope(updateDbRowIdFields, rowPatchFields, {
+    description: 'Update a database row (accepts nested `patch` or flat fields).',
+  })
+  type UpdateDbRowInput = InferObject<typeof updateDbRowIdFields> & { readonly patch: InferObject<typeof rowPatchFields> }
+
+  const openDbRowPageFields = {
+    docId: docIdField,
+    rowId: sk.string({ min: 1, description: 'Row id whose linked Space page to open.' }),
+  }
+  const openDbRowPageInput = sk.object(openDbRowPageFields, { description: 'Open or lazily create the Space page for a database row.' })
+  type OpenDbRowPageInput = InferObject<typeof openDbRowPageFields>
+
+  const deleteDbRowsFields = {
+    docId: docIdField,
+    rowIds: sk.array(sk.string({ min: 1 }), { min: 1, description: 'Row ids to remove.' }),
+  }
+  const deleteDbRowsInput = sk.object(deleteDbRowsFields, { description: 'Delete rows from a database doc.' })
+  type DeleteDbRowsInput = InferObject<typeof deleteDbRowsFields>
+
+  const duplicateDbRowFields = {
+    docId: docIdField,
+    rowId: sk.string({ min: 1, description: 'Source row id to duplicate.' }),
+    suffix: sk.optional(sk.string({ description: 'Optional title suffix (defaults to " (copy)").' })),
+  }
+  const duplicateDbRowInput = sk.object(duplicateDbRowFields, { description: 'Duplicate a database row.' })
+  type DuplicateDbRowInput = InferObject<typeof duplicateDbRowFields>
+
+  const saveDbViewsFields = {
+    docId: docIdField,
+    views: sk.optional(sk.array(dbViewField, { min: 1, description: 'Saved database views.' })),
+    schema: sk.optional(sk.array(dbPropertyField, { min: 1, description: 'Database property columns.' })),
+  }
+  const saveDbViewsInput = sk.object(saveDbViewsFields, { description: 'Save database views and/or property schema columns.' })
+  type SaveDbViewsInput = InferObject<typeof saveDbViewsFields>
+
+  const importDbCsvFields = {
+    docId: docIdField,
+    rows: sk.array(dbImportRowField, { description: 'Rows to append into the database doc.' }),
+  }
+  const importDbCsvInput = sk.object(importDbCsvFields, { description: 'Bulk-import rows into a database doc.' })
+  type ImportDbCsvInput = InferObject<typeof importDbCsvFields>
+
   const target = (page: Page) => ({ kind: DOC_KIND, id: EntityId(page.id), label: page.title })
   const disposers = [
     workspace.registerAction('createDbRow', {
       authority: 'routine',
+      aliases: ['addDbRow'],
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Add a row to a database doc.',
+      lockKeys: dbLockKey,
       input: createDbRowInput,
       plan(input, actor) {
         const page = ownDbDoc(ports, input.docId, actor)
-        const rowId = input.id ?? `r-${randomUUID().slice(0, 8)}`
+        const rowId = input.rowId ?? `r-${randomUUID().slice(0, 8)}`
         return {
           target: target(page),
           text: { key: 'doc.db-row-created', params: { title: input.title ?? 'Untitled' } },
           async apply() {
-            const current = readStoredDocDb(ports, page.id)
+            const stored = ports.domain.table('doc_db').get(page.id)
+            const current = stored !== undefined
+              ? { views: stored.views, schema: stored.schema, rows: stored.rows }
+              : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
             const today = new Date(ports.now()).toISOString().slice(0, 10)
             const values = cloneDbValues(input.values)
             const row: DbRowRecord = {
@@ -646,10 +793,15 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           inverse: outcome => ({ action: 'deleteDbRows', input: { docId: page.id, rowIds: [outcome.value.id] } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof createDbRowInput>, { id: string }>),
+    } satisfies ActionDefinition<CreateDbRowInput, { id: string }>),
 
     workspace.registerAction('updateDbRow', {
       authority: 'routine',
+      aliases: ['editDbRow'],
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Update fields or custom cell values of a database row.',
+      lockKeys: dbLockKey,
       input: updateDbRowInput,
       plan(input, actor) {
         const page = ownDbDoc(ports, input.docId, actor)
@@ -668,7 +820,10 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           target: target(page),
           text: { key: 'doc.db-row-updated', params: { title: input.patch.title ?? prior.title } },
           async apply() {
-            const latest = readStoredDocDb(ports, page.id)
+            const stored = ports.domain.table('doc_db').get(page.id)
+            const latest = stored !== undefined
+              ? { views: stored.views, schema: stored.schema, rows: stored.rows }
+              : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
             const p = input.patch
             const orphanChildren = unclaimedActiveChildren(ports, page, latest.rows)
             let updatedRow: DbRowRecord | undefined
@@ -718,9 +873,10 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
               updatedRow = nextRow
               return nextRow
             }))
+            if (updatedRow === undefined) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
             const rev = await saveDocDb(ports, page, actor, { ...latest, rows })
             const patches: EntityPatch[] = [dbPatch(page.id, rev)]
-            if (updatedRow?.rowPageId !== undefined) {
+            if (updatedRow.rowPageId !== undefined) {
               const linked = ports.space.getPage(updatedRow.rowPageId)
               if (linked !== undefined && linked.spaceId === actor.spaceId && linked.lifecycle !== 'purged') {
                 let linkedChanged = createdLinkedPageId === linked.id
@@ -785,10 +941,15 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof updateDbRowInput>, null>),
+    } satisfies ActionDefinition<UpdateDbRowInput, null>),
 
     workspace.registerAction('deleteDbRows', {
       authority: 'routine',
+      aliases: ['removeDbRows'],
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Delete one or more rows from a database doc.',
+      lockKeys: dbLockKey,
       input: deleteDbRowsInput,
       plan(input, actor) {
         const page = ownDbDoc(ports, input.docId, actor)
@@ -800,7 +961,10 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           target: target(page),
           text: { key: 'doc.db-rows-deleted', params: { count: removed.length } },
           async apply() {
-            const latest = readStoredDocDb(ports, page.id)
+            const stored = ports.domain.table('doc_db').get(page.id)
+            const latest = stored !== undefined
+              ? { views: stored.views, schema: stored.schema, rows: stored.rows }
+              : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
             const deletedRows = latest.rows.filter(row => removeSet.has(row.id))
             const rows = latest.rows.filter(row => !removeSet.has(row.id))
             const rev = await saveDocDb(ports, page, actor, { ...latest, rows })
@@ -824,7 +988,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
                 if (trashedPage !== undefined) patches.push(dbPatch(id, nextDbRev(ports, trashedPage)))
               }
             }
-            return { value: { count: removed.length }, patches }
+            return { value: { count: deletedRows.length }, patches }
           },
           inverse: () => ({
             action: 'importDbCsv',
@@ -854,10 +1018,14 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof deleteDbRowsInput>, { count: number }>),
+    } satisfies ActionDefinition<DeleteDbRowsInput, { count: number }>),
 
     workspace.registerAction('duplicateDbRow', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Duplicate an existing row in a database doc.',
+      lockKeys: dbLockKey,
       input: duplicateDbRowInput,
       plan(input, actor) {
         const page = ownDbDoc(ports, input.docId, actor)
@@ -870,15 +1038,19 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           target: target(page),
           text: { key: 'doc.db-row-duplicated', params: { title: source.title } },
           async apply() {
-            const latest = readStoredDocDb(ports, page.id)
+            const stored = ports.domain.table('doc_db').get(page.id)
+            const latest = stored !== undefined
+              ? { views: stored.views, schema: stored.schema, rows: stored.rows }
+              : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
             const index = latest.rows.findIndex(row => row.id === input.rowId)
-            const values = cloneDbValues(source.values)
-            const { values: _srcValues, rowPageId: _srcPage, ...restSource } = source
+            const liveSource = index >= 0 ? latest.rows[index]! : source
+            const values = cloneDbValues(liveSource.values)
+            const { values: _srcValues, rowPageId: _srcPage, ...restSource } = liveSource
             const copy: DbRowRecord = {
               ...restSource,
               id: copyId,
-              title: `${source.title}${suffix}`,
-              area: [...source.area],
+              title: `${liveSource.title}${suffix}`,
+              area: [...liveSource.area],
               ...(values === undefined ? {} : { values }),
             }
             const rows = index < 0
@@ -890,10 +1062,15 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           inverse: outcome => ({ action: 'deleteDbRows', input: { docId: page.id, rowIds: [outcome.value.id] } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof duplicateDbRowInput>, { id: string }>),
+    } satisfies ActionDefinition<DuplicateDbRowInput, { id: string }>),
 
     workspace.registerAction('saveDbViews', {
       authority: 'routine',
+      aliases: ['updateDbSchema', 'saveDbSchema'],
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Update views and/or property schema columns of a database doc.',
+      lockKeys: dbLockKey,
       input: saveDbViewsInput,
       plan(input, actor) {
         const page = ownDbDoc(ports, input.docId, actor)
@@ -902,7 +1079,10 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           target: target(page),
           text: { key: 'doc.db-views-saved', params: { title: page.title } },
           async apply() {
-            const latest = readStoredDocDb(ports, page.id)
+            const stored = ports.domain.table('doc_db').get(page.id)
+            const latest = stored !== undefined
+              ? { views: stored.views, schema: stored.schema, rows: stored.rows }
+              : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
             const rev = await saveDocDb(ports, page, actor, {
               views: input.views ?? latest.views,
               schema: input.schema === undefined ? latest.schema : input.schema.map(cleanSchemaCol),
@@ -920,10 +1100,14 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof saveDbViewsInput>, null>),
+    } satisfies ActionDefinition<SaveDbViewsInput, null>),
 
     workspace.registerAction('importDbCsv', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Bulk-import rows into a database doc.',
+      lockKeys: dbLockKey,
       input: importDbCsvInput,
       plan(input, actor) {
         const page = ownDbDoc(ports, input.docId, actor)
@@ -946,7 +1130,10 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           target: target(page),
           text: { key: 'doc.db-csv-imported', params: { count: added.length } },
           async apply() {
-            const latest = readStoredDocDb(ports, page.id)
+            const stored = ports.domain.table('doc_db').get(page.id)
+            const latest = stored !== undefined
+              ? { views: stored.views, schema: stored.schema, rows: stored.rows }
+              : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
             const rev = await saveDocDb(ports, page, actor, { ...latest, rows: [...latest.rows, ...added] })
             return { value: { count: added.length, ids: added.map(row => row.id) }, patches: [dbPatch(page.id, rev)] }
           },
@@ -956,10 +1143,14 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof importDbCsvInput>, { count: number; ids: string[] }>),
+    } satisfies ActionDefinition<ImportDbCsvInput, { count: number; ids: string[] }>),
 
     workspace.registerAction('openDbRowPage', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Open or lazily create the linked Space page for a database row.',
+      lockKeys: dbLockKey,
       input: openDbRowPageInput,
       plan(input, actor) {
         const page = ownDbDoc(ports, input.docId, actor)
@@ -970,7 +1161,10 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           target: target(page),
           text: { key: 'doc.db-row-opened', params: { title: targetRow.title || 'Untitled' } },
           async apply() {
-            const latest = readStoredDocDb(ports, page.id)
+            const stored = ports.domain.table('doc_db').get(page.id)
+            const latest = stored !== undefined
+              ? { views: stored.views, schema: stored.schema, rows: stored.rows }
+              : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
             const row = latest.rows.find(item => item.id === input.rowId)
             if (row === undefined) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
             if (row.rowPageId !== undefined) {
@@ -1006,7 +1200,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof openDbRowPageInput>, { pageId: string }>),
+    } satisfies ActionDefinition<OpenDbRowPageInput, { pageId: string }>),
   ]
   return () => { for (const dispose of disposers) dispose() }
 }

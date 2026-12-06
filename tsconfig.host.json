@@ -669,6 +669,7 @@
     { "path": "./packages/experimental/pack-build" },
     { "path": "./packages/experimental/pack-algorithms" },
     { "path": "./packages/experimental/pack-finance" },
+    { "path": "./packages/context/entity-ref" },
     { "path": "./packages/experimental/pack-ai-research" }
   ]
 }

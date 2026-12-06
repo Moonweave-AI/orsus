@@ -11,10 +11,10 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { z } from 'zod'
 import {
   EntityId, WorkspaceActionInvalid,
-  type ActionDefinition, type Binding, type EntityFilter, type EntityPage, type EntityPatch, type KindAdapter,
+  type ActionDefinition, type Binding, type EntityFilter, type EntityPage, type EntityPatch,
+  type EntityRefResolution, type EntitySummary, type InferObject, type KindAdapter,
   type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { DOC_KIND, fileReferencesOf, isDoc } from './docs.ts'
@@ -163,7 +163,74 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
   const putFile = (row: FileRecord): EntityPatch => ({ kind: FILE_KIND, id: EntityId(row.id), rev: row.rev, op: 'put' })
   const target = (row: FileRecord) => ({ kind: FILE_KIND, id: EntityId(row.id), label: row.name })
 
+  const relativePathOf = (row: FileRecord): string => chain(row).map(item => item.name).join('/')
+  const summarizeFileEntity = (fileEntity: WorkspaceEntity): EntitySummary => {
+    const title = typeof fileEntity['name'] === 'string' && fileEntity['name'].trim() !== ''
+      ? fileEntity['name'].trim()
+      : 'Untitled File'
+    const kind = typeof fileEntity['kind'] === 'string' ? fileEntity['kind'] : undefined
+    return {
+      title,
+      ...(kind === undefined ? {} : { badge: kind }),
+      icon: kind === 'folder' ? 'folder' : 'file',
+      href: `dsh://${FILE_KIND}/${String(fileEntity.id)}`,
+    }
+  }
+  const summarizeFileRow = (row: FileRecord): EntitySummary => {
+    const relPath = relativePathOf(row)
+    return {
+      title: row.name.trim() !== '' ? row.name.trim() : 'Untitled File',
+      ...(relPath !== row.name ? { subtitle: relPath } : {}),
+      badge: row.kind,
+      icon: row.kind === 'folder' ? 'folder' : 'file',
+      href: `dsh://${FILE_KIND}/${row.id}`,
+    }
+  }
+
   const fileAdapter: KindAdapter = {
+    descriptor: {
+      summary: 'File or folder stored in the Space mounted directory.',
+      searchableFields: ['name', 'kind', 'body'],
+      summarize: summarizeFileEntity,
+      resolveRef(query: string, actor: WorkspaceActor): EntityRefResolution {
+        const raw = query.trim()
+        if (raw === '') return { status: 'none' }
+        const stripped = raw.startsWith(`dsh://${FILE_KIND}/`) ? raw.slice(`dsh://${FILE_KIND}/`.length) : raw
+        const direct = files().get(stripped)
+        if (direct !== undefined && direct.spaceId === actor.spaceId) {
+          return { status: 'exact', id: EntityId(direct.id), summary: summarizeFileRow(direct) }
+        }
+        const normalized = stripped.replace(/^\/+/u, '').replace(/\/+$/u, '').toLowerCase()
+        const all = rowsOf(actor.spaceId)
+        const liveRows = all.filter(row => row.trashed === undefined)
+        const pool = liveRows.length > 0 ? liveRows : all
+        const byPath = pool.filter(row => relativePathOf(row).toLowerCase() === normalized)
+        if (byPath.length === 1 && byPath[0] !== undefined) {
+          return { status: 'exact', id: EntityId(byPath[0].id), summary: summarizeFileRow(byPath[0]) }
+        }
+        const exactName = pool.filter(row => row.name.toLowerCase() === normalized)
+        if (exactName.length === 1 && exactName[0] !== undefined) {
+          return { status: 'exact', id: EntityId(exactName[0].id), summary: summarizeFileRow(exactName[0]) }
+        }
+        if (exactName.length > 1) {
+          return {
+            status: 'ambiguous',
+            candidates: exactName.slice(0, 8).map(row => ({ id: EntityId(row.id), summary: summarizeFileRow(row) })),
+          }
+        }
+        const partial = pool.filter(row => row.name.toLowerCase().includes(normalized) || relativePathOf(row).toLowerCase().includes(normalized))
+        if (partial.length === 1 && partial[0] !== undefined) {
+          return { status: 'exact', id: EntityId(partial[0].id), summary: summarizeFileRow(partial[0]) }
+        }
+        if (partial.length > 1) {
+          return {
+            status: 'ambiguous',
+            candidates: partial.slice(0, 8).map(row => ({ id: EntityId(row.id), summary: summarizeFileRow(row) })),
+          }
+        }
+        return { status: 'none' }
+      },
+    },
     list(filter: EntityFilter, actor: WorkspaceActor): EntityPage {
       const rows = rowsOf(actor.spaceId).toSorted((a, b) => a.id.localeCompare(b.id))
       const after = filter.cursor
@@ -195,6 +262,20 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
     ...tab.dirty === undefined ? {} : { dirty: tab.dirty },
   })
   const tabAdapter: KindAdapter = {
+    descriptor: {
+      summary: 'Open editor tab for a workspace file.',
+      searchableFields: ['title', 'fileId'],
+      summarize(item: WorkspaceEntity): EntitySummary {
+        const rawTitle = typeof item['title'] === 'string' ? item['title'].trim() : ''
+        const fileId = typeof item['fileId'] === 'string' ? item['fileId'] : ''
+        const title = rawTitle !== '' && rawTitle !== fileId ? rawTitle : 'Editor Tab'
+        return {
+          title,
+          icon: 'tab',
+          href: `dsh://${TAB_KIND}/${String(item.id)}`,
+        }
+      },
+    },
     list(filter: EntityFilter, actor: WorkspaceActor): EntityPage {
       const items = [...ports.domain.table('tab').entries()].map(([, tab]) => tab)
         .filter(tab => tab.spaceId === actor.spaceId && tab.owner === actor.id)
@@ -212,6 +293,31 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
     ...row.target === undefined ? {} : { target: row.target },
   })
   const noticeAdapter: KindAdapter = {
+    descriptor: {
+      summary: 'Workspace notification for a member.',
+      searchableFields: ['kind'],
+      summarize(item: WorkspaceEntity): EntitySummary {
+        const kind = typeof item['kind'] === 'string' ? item['kind'] : undefined
+        const textObj = typeof item['text'] === 'object' && item['text'] !== null && !Array.isArray(item['text'])
+          ? item['text'] as Record<string, unknown>
+          : undefined
+        const paramsObj = typeof textObj?.['params'] === 'object' && textObj['params'] !== null && !Array.isArray(textObj['params'])
+          ? textObj['params'] as Record<string, unknown>
+          : undefined
+        const fileName = typeof paramsObj?.['name'] === 'string' && paramsObj['name'].trim() !== '' ? paramsObj['name'].trim() : undefined
+        const title = fileName !== undefined
+          ? `File closed: ${fileName}`
+          : kind === 'file-closed'
+            ? 'File closed notice'
+            : 'Workspace notice'
+        return {
+          title,
+          ...(kind === undefined ? {} : { badge: kind }),
+          icon: 'notice',
+          href: `dsh://${NOTICE_KIND}/${String(item.id)}`,
+        }
+      },
+    },
     list(filter: EntityFilter, actor: WorkspaceActor): EntityPage {
       const items = [...ports.domain.table('notice').entries()].map(([, row]) => row)
         .filter(row => row.spaceId === actor.spaceId && row.recipient === actor.id && row.archivedAt === undefined).toSorted((a, b) => b.at - a.at)
@@ -330,12 +436,15 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
     ]
   }
 
-  const syncSpace = (spaceId: string): Promise<void> => queue.run(async () => {
-    if (disposed) return
-    const directory = ports.rootOf(spaceId)
-    const patches = directory === undefined ? await clearDetached(spaceId) : await reconcileDirectory(spaceId, directory)
-    if (!isDisposed() && patches.length > 0) workspace.announce(spaceId, patches)
-  })
+  const syncSpace = (spaceId: string): Promise<void> => workspace.withEntityLock(
+    `space_files:${spaceId}`,
+    () => queue.run(async () => {
+      if (disposed) return
+      const directory = ports.rootOf(spaceId)
+      const patches = directory === undefined ? await clearDetached(spaceId) : await reconcileDirectory(spaceId, directory)
+      if (!isDisposed() && patches.length > 0) workspace.announce(spaceId, patches)
+    }),
+  )
 
   const bindingsOf = (spaceId: string, rootId: string): Binding[] => {
     const ids = new Set(subtree(spaceId, rootId).map(row => row.id))
@@ -369,16 +478,81 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
     throw invalid('file.exists')
   }
 
-  const createInput = z.object({
-    name: z.string(), parent: z.string().min(1).nullable().optional(), folder: z.boolean().optional(),
-    body: z.string().optional(), open: z.boolean().optional(),
-  })
-  const renameInput = z.object({ id: z.string().min(1), name: z.string() })
-  const moveInput = z.object({ id: z.string().min(1), parent: z.string().min(1).nullable() })
-  const writeInput = z.object({ id: z.string().min(1), body: z.string() })
-  const idInput = z.object({ id: z.string().min(1) })
-  const fileIdInput = z.object({ fileId: z.string().min(1) })
-  const emptyInput = z.object({})
+  const parseRelativePath = (rawPath: string): string[] => {
+    if (rawPath.trim() === '' || rawPath.startsWith('/') || rawPath.startsWith('\\')) throw invalid('file.bad-name')
+    const trimmed = rawPath.replace(/\/+$/u, '')
+    if (trimmed === '') throw invalid('file.bad-name')
+    const segments = trimmed.split('/')
+    for (const seg of segments) assertName(seg)
+    return segments
+  }
+
+  const resolveCreateSegments = (input: { readonly name?: string | undefined; readonly path?: string | undefined }): string[] => {
+    if (input.name !== undefined) assertName(input.name)
+    if (input.path !== undefined) {
+      const pathSegments = parseRelativePath(input.path)
+      if (input.name === undefined) return pathSegments
+      return pathSegments.at(-1) === input.name ? pathSegments : [...pathSegments, input.name]
+    }
+    if (input.name !== undefined) return [input.name]
+    throw invalid('file.bad-name')
+  }
+
+  const findLiveSibling = (spaceId: string, parentId: string | null, name: string): FileRecord | undefined =>
+    rowsOf(spaceId).find(row => row.trashed === undefined && row.parentId === parentId && row.name.toLowerCase() === name.toLowerCase())
+
+  const sk = workspace.schemaKit
+  const spaceFilesLockKey = (_input: unknown, actor: WorkspaceActor): readonly string[] => [`space_files:${actor.spaceId}`]
+  const fileIdRef = sk.entityRef(FILE_KIND, { aliases: ['fileId'], description: 'File or folder id.' })
+
+  const createFields = {
+    name: sk.optional(sk.string({ description: 'File or folder name (single segment).' })),
+    path: sk.optional(sk.string({ description: 'Optional multi-segment relative path (auto-creates intermediate folders).' })),
+    parent: sk.optional(sk.nullable(sk.entityRef(FILE_KIND, { aliases: ['parentId', 'folderId'], description: 'Optional parent folder id.' }))),
+    folder: sk.optional(sk.boolean({ description: 'Create a folder instead of a file.' })),
+    body: sk.optional(sk.prose({ aliases: ['content', 'text'], description: 'Initial file content.' })),
+    open: sk.optional(sk.boolean({ description: 'Open an editor tab for the created file.' })),
+    upsert: sk.optional(sk.boolean({ description: 'Overwrite an existing file instead of failing with file.exists.' })),
+  }
+  const createInput = sk.object(createFields, { description: 'Create (or upsert) a file or folder, supporting multi-segment relative paths.' })
+  type CreateInput = InferObject<typeof createFields>
+
+  const renameFields = {
+    id: fileIdRef,
+    name: sk.string({ description: 'New file or folder name.' }),
+  }
+  const renameInput = sk.object(renameFields, { description: 'Rename a file or folder.' })
+  type RenameInput = InferObject<typeof renameFields>
+
+  const moveFields = {
+    id: fileIdRef,
+    parent: sk.nullable(sk.entityRef(FILE_KIND, { aliases: ['parentId', 'folderId'], description: 'Destination folder id, or null for root.' })),
+  }
+  const moveInput = sk.object(moveFields, { description: 'Move a file or folder to a new parent folder or root.' })
+  type MoveInput = InferObject<typeof moveFields>
+
+  const writeFields = {
+    id: fileIdRef,
+    body: sk.prose({ aliases: ['content', 'text'], description: 'New file content.' }),
+  }
+  const writeInput = sk.object(writeFields, { description: 'Write text content to an existing file.' })
+  type WriteInput = InferObject<typeof writeFields>
+
+  const idFields = { id: fileIdRef }
+  const idInput = sk.object(idFields, { description: 'Identify a file or folder by id.' })
+  type IdInput = InferObject<typeof idFields>
+
+  const noticeIdFields = { id: sk.entityRef(NOTICE_KIND, { aliases: ['noticeId'], description: 'Notice id.' }) }
+  const noticeIdInput = sk.object(noticeIdFields, { description: 'Identify a notice by id.' })
+  type NoticeIdInput = InferObject<typeof noticeIdFields>
+
+  const tabFileIdFields = { fileId: sk.entityRef(FILE_KIND, { aliases: ['id'], description: 'File id for the editor tab.' }) }
+  const fileIdInput = sk.object(tabFileIdFields, { description: 'Identify a tab by its file id.' })
+  type FileIdInput = InferObject<typeof tabFileIdFields>
+
+  const emptyFields = {}
+  const emptyInput = sk.object(emptyFields, { description: 'No input parameters required.' })
+  type EmptyInput = InferObject<typeof emptyFields>
 
   const disposers = [
     workspace.registerKind(FILE_KIND, fileAdapter),
@@ -386,51 +560,186 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
     workspace.registerKind(NOTICE_KIND, noticeAdapter),
     workspace.registerAction('createFile', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: FILE_KIND,
+      summary: 'Create (or upsert) a file or folder, optionally across a multi-segment relative path.',
+      lockKeys: spaceFilesLockKey,
       input: createInput,
       plan(input, actor) {
-        assertName(input.name)
+        const segments = resolveCreateSegments(input)
+        const leafName = segments.at(-1)!
+        const folderSegments = segments.slice(0, -1)
+        const body = input.body ?? ''
         assertParent(actor.spaceId, input.parent ?? null, actor)
-        if (siblingTaken(actor.spaceId, input.parent ?? null, input.name)) throw invalid('file.exists')
-        if (input.folder !== true && bodyBytes(input.body ?? '') > ports.limits.maxInlineBytes) throw invalid('file.too-large')
+        let curParent: string | null = input.parent ?? null
+        let parentExistsInDb = true
+        for (const seg of folderSegments) {
+          const existingDir = findLiveSibling(actor.spaceId, curParent, seg)
+          if (existingDir === undefined) {
+            parentExistsInDb = false
+            break
+          }
+          if (existingDir.kind !== 'folder') throw invalid('file.not-a-folder')
+          curParent = existingDir.id
+        }
+        if (parentExistsInDb) {
+          const existingLeaf = findLiveSibling(actor.spaceId, curParent, leafName)
+          if (existingLeaf !== undefined) {
+            if (input.upsert !== true) throw invalid('file.exists')
+            if (input.folder === true && existingLeaf.kind !== 'folder') throw invalid('file.exists')
+            if (input.folder !== true && existingLeaf.kind === 'folder') throw invalid('file.is-folder')
+          }
+        }
+        if (input.folder !== true && bodyBytes(body) > ports.limits.maxInlineBytes) throw invalid('file.too-large')
         const directory = rootOf(actor)
+        let upsertedExisting: { readonly id: string; readonly priorBody: string | undefined; readonly folder: boolean } | undefined
         return {
-          target: { kind: FILE_KIND, id: EntityId(input.name), label: input.name },
-          text: { key: input.folder === true ? 'file.created-folder' : 'file.created', params: { name: input.name } },
+          target: { kind: FILE_KIND, id: EntityId(leafName), label: leafName },
+          text: { key: input.folder === true ? 'file.created-folder' : 'file.created', params: { name: leafName } },
           apply: () => queue.run(async () => {
-            if (siblingTaken(actor.spaceId, input.parent ?? null, input.name)) throw invalid('file.exists')
-            const parent = input.parent == null ? undefined : live(input.parent, actor)
-            const path = join(parent === undefined ? directory : locate(directory, parent), input.name)
+            const startParent = input.parent == null ? undefined : live(input.parent, actor)
+            let curParentId: string | null = startParent?.id ?? null
+            let curDir = startParent === undefined ? directory : locate(directory, startParent)
+            const createdFolders: FileRecord[] = []
+
+            for (const seg of folderSegments) {
+              const existingDir = findLiveSibling(actor.spaceId, curParentId, seg)
+              if (existingDir !== undefined) {
+                if (existingDir.kind !== 'folder') throw invalid('file.not-a-folder')
+                curParentId = existingDir.id
+                curDir = locate(directory, existingDir)
+                continue
+              }
+              const folderPath = join(curDir, seg)
+              try {
+                await mkdir(folderPath)
+              } catch (error) {
+                if (errorCode(error) === 'EEXIST') {
+                  const info = await lstat(folderPath)
+                  if (!info.isDirectory() || info.isSymbolicLink()) throw invalid('file.not-a-folder')
+                } else if (errorCode(error) === 'ENOENT') {
+                  throw invalid('file.missing')
+                } else {
+                  throw error
+                }
+              }
+              const folderRow: FileRecord = {
+                id: randomUUID(), spaceId: actor.spaceId, parentId: curParentId, name: seg,
+                kind: 'folder', size: 0, mod: ports.now(), rev: 1,
+              }
+              createdFolders.push(folderRow)
+              curParentId = folderRow.id
+              curDir = folderPath
+            }
+
+            const existingLeaf = findLiveSibling(actor.spaceId, curParentId, leafName)
+            if (existingLeaf !== undefined) {
+              if (input.upsert !== true) throw invalid('file.exists')
+              if (input.folder === true) {
+                if (existingLeaf.kind !== 'folder') throw invalid('file.exists')
+                upsertedExisting = { id: existingLeaf.id, priorBody: undefined, folder: true }
+                if (createdFolders.length > 0) {
+                  await ports.domain.transaction((tx) => {
+                    for (const folder of createdFolders) tx.table('file').put(folder.id, folder)
+                  })
+                }
+                return { value: { id: existingLeaf.id }, patches: createdFolders.map(putFile), effects: [] }
+              }
+              if (existingLeaf.kind === 'folder') throw invalid('file.is-folder')
+              const existingPath = locate(directory, existingLeaf)
+              await assertPlain(existingPath)
+              const priorBody = await textOf(directory, existingLeaf)
+              await writeFile(existingPath, body)
+              const next: FileRecord = {
+                ...existingLeaf,
+                size: bodyBytes(body),
+                mod: ports.now(),
+                rev: existingLeaf.rev + 1,
+                ...actor.kind === 'agent' ? { by: actor.id } : {},
+              }
+              const tabId = `${actor.id}:${next.id}`
+              const tab: TabRecord | undefined = input.open === true && ports.domain.table('tab').get(tabId) === undefined
+                ? { id: tabId, spaceId: actor.spaceId, owner: actor.id, fileId: next.id, openedAt: nextTabOpenedAt(), rev: 1 }
+                : undefined
+              await ports.domain.transaction((tx) => {
+                for (const folder of createdFolders) tx.table('file').put(folder.id, folder)
+                tx.table('file').put(next.id, next)
+                if (tab !== undefined) tx.table('tab').put(tab.id, tab)
+              })
+              upsertedExisting = { id: next.id, priorBody, folder: false }
+              return {
+                value: { id: next.id },
+                patches: [...createdFolders.map(putFile), putFile(next)],
+                effects: tab === undefined ? [] : [{ kind: TAB_KIND, id: EntityId(tab.id), rev: tab.rev, op: 'put' as const }],
+              }
+            }
+
+            const leafPath = join(curDir, leafName)
             try {
-              if (input.folder === true) await mkdir(path)
-              else await writeFile(path, input.body ?? '', { flag: 'wx' })
+              if (input.folder === true) {
+                try {
+                  await mkdir(leafPath)
+                } catch (error) {
+                  if (errorCode(error) === 'EEXIST' && input.upsert === true) {
+                    const info = await lstat(leafPath)
+                    if (!info.isDirectory() || info.isSymbolicLink()) throw invalid('file.exists')
+                  } else {
+                    throw error
+                  }
+                }
+              } else if (input.upsert === true) {
+                try {
+                  const info = await lstat(leafPath)
+                  if (info.isSymbolicLink()) throw invalid('file.bad-name')
+                  if (info.isDirectory()) throw invalid('file.is-folder')
+                } catch (error) {
+                  if (errorCode(error) !== 'ENOENT') throw error
+                }
+                await writeFile(leafPath, body)
+              } else {
+                await writeFile(leafPath, body, { flag: 'wx' })
+              }
             } catch (error) {
+              if (error instanceof WorkspaceActionInvalid) throw error
               if (errorCode(error) === 'EEXIST') throw invalid('file.exists')
               if (errorCode(error) === 'ENOENT') throw invalid('file.missing')
               throw error
             }
+
             const row: FileRecord = {
-              id: randomUUID(), spaceId: actor.spaceId, parentId: input.parent ?? null, name: input.name,
-              kind: input.folder === true ? 'folder' : kindOfName(input.name), size: input.folder === true ? 0 : bodyBytes(input.body ?? ''),
+              id: randomUUID(), spaceId: actor.spaceId, parentId: curParentId, name: leafName,
+              kind: input.folder === true ? 'folder' : kindOfName(leafName), size: input.folder === true ? 0 : bodyBytes(body),
               mod: ports.now(), rev: 1, ...actor.kind === 'agent' && input.folder !== true ? { by: actor.id } : {},
             }
             const tab: TabRecord | undefined = input.open === true && input.folder !== true
               ? { id: `${actor.id}:${row.id}`, spaceId: actor.spaceId, owner: actor.id, fileId: row.id, openedAt: nextTabOpenedAt(), rev: 1 } : undefined
             await ports.domain.transaction((tx) => {
+              for (const folder of createdFolders) tx.table('file').put(folder.id, folder)
               tx.table('file').put(row.id, row)
               if (tab !== undefined) tx.table('tab').put(tab.id, tab)
             })
             return {
               value: { id: row.id },
-              patches: [putFile(row)],
+              patches: [...createdFolders.map(putFile), putFile(row)],
               effects: tab === undefined ? [] : [{ kind: TAB_KIND, id: EntityId(tab.id), rev: tab.rev, op: 'put' as const }],
             }
           }),
-          inverse: outcome => ({ action: 'uncreateFile', input: { id: outcome.value.id } }),
+          inverse: (outcome) => {
+            if (upsertedExisting !== undefined) {
+              if (upsertedExisting.folder || upsertedExisting.priorBody === undefined) return undefined
+              return { action: 'writeFile', input: { id: upsertedExisting.id, body: upsertedExisting.priorBody } }
+            }
+            return { action: 'uncreateFile', input: { id: outcome.value.id } }
+          },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof createInput>, { id: string }>),
+    } satisfies ActionDefinition<CreateInput, { id: string }>),
     workspace.registerAction('renameFile', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: FILE_KIND,
+      summary: 'Rename a file or folder.',
+      lockKeys: spaceFilesLockKey,
       input: renameInput,
       plan(input, actor) {
         const before = live(input.id, actor)
@@ -459,9 +768,13 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           inverse: () => ({ action: 'renameFile', input: { id: before.id, name: before.name } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof renameInput>, null>),
+    } satisfies ActionDefinition<RenameInput, null>),
     workspace.registerAction('moveFile', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: FILE_KIND,
+      summary: 'Move a file or folder to a new parent folder or root.',
+      lockKeys: spaceFilesLockKey,
       input: moveInput,
       plan(input, actor) {
         const before = live(input.id, actor)
@@ -485,9 +798,14 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           inverse: () => ({ action: 'moveFile', input: { id: before.id, parent: before.parentId } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof moveInput>, null>),
+    } satisfies ActionDefinition<MoveInput, null>),
     workspace.registerAction('writeFile', {
       authority: 'routine',
+      aliases: ['updateFile'],
+      area: 'knowledge',
+      kind: FILE_KIND,
+      summary: 'Write text content to an existing file.',
+      lockKeys: spaceFilesLockKey,
       input: writeInput,
       plan(input, actor) {
         const before = live(input.id, actor)
@@ -513,9 +831,14 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           inverse: () => prior === undefined ? undefined : { action: 'writeFile', input: { id: before.id, body: prior } },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof writeInput>, null>),
+    } satisfies ActionDefinition<WriteInput, null>),
     workspace.registerAction('deleteFile', {
       authority: 'routine',
+      aliases: ['removeFile', 'trashFile'],
+      area: 'knowledge',
+      kind: FILE_KIND,
+      summary: 'Move a file or folder into the DSH trash.',
+      lockKeys: spaceFilesLockKey,
       input: idInput,
       plan(input, actor) {
         const before = live(input.id, actor)
@@ -529,9 +852,13 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           inverse: () => ({ action: 'restoreFile', input: { id: before.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    } satisfies ActionDefinition<IdInput, null>),
     workspace.registerAction('uncreateFile', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: FILE_KIND,
+      summary: 'Undo a file creation by moving it into the DSH trash without notifications.',
+      lockKeys: spaceFilesLockKey,
       input: idInput,
       plan(input, actor) {
         const before = live(input.id, actor)
@@ -543,9 +870,13 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           inverse: () => ({ action: 'restoreFile', input: { id: before.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    } satisfies ActionDefinition<IdInput, null>),
     workspace.registerAction('restoreFile', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: FILE_KIND,
+      summary: 'Restore a trashed file or folder from the DSH trash.',
+      lockKeys: spaceFilesLockKey,
       input: idInput,
       plan(input, actor) {
         const root = byId(input.id, actor)
@@ -579,9 +910,13 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           inverse: () => ({ action: 'deleteFile', input: { id: root.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    } satisfies ActionDefinition<IdInput, null>),
     workspace.registerAction('purgeFile', {
       authority: 'sensitive',
+      area: 'knowledge',
+      kind: FILE_KIND,
+      summary: 'Permanently delete a trashed file or folder.',
+      lockKeys: spaceFilesLockKey,
       input: idInput,
       plan(input, actor) {
         const root = byId(input.id, actor)
@@ -600,9 +935,13 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    } satisfies ActionDefinition<IdInput, null>),
     workspace.registerAction('syncFiles', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: FILE_KIND,
+      summary: 'Reconcile tracked file rows against the mounted directory on disk.',
+      lockKeys: spaceFilesLockKey,
       input: emptyInput,
       plan(_input, actor) {
         rootOf(actor)
@@ -613,9 +952,12 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           apply: () => queue.run(async () => ({ value: null, patches: await reconcile(actor) })),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof emptyInput>, null>),
+    } satisfies ActionDefinition<EmptyInput, null>),
     workspace.registerAction('openTab', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: TAB_KIND,
+      summary: 'Open an editor tab for a file.',
       input: fileIdInput,
       plan(input, actor) {
         const file = live(input.fileId, actor)
@@ -633,9 +975,12 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof fileIdInput>, null>),
+    } satisfies ActionDefinition<FileIdInput, null>),
     workspace.registerAction('closeTab', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: TAB_KIND,
+      summary: 'Close an open editor tab for a file.',
       input: fileIdInput,
       plan(input, actor) {
         return {
@@ -651,10 +996,13 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof fileIdInput>, null>),
+    } satisfies ActionDefinition<FileIdInput, null>),
     workspace.registerAction('dismissNotice', {
       authority: 'routine',
-      input: idInput,
+      area: 'knowledge',
+      kind: NOTICE_KIND,
+      summary: 'Dismiss a workspace notification.',
+      input: noticeIdInput,
       plan(input, actor) {
         const row = ports.domain.table('notice').get(input.id)
         if (row === undefined || row.spaceId !== actor.spaceId || row.recipient !== actor.id || row.archivedAt !== undefined) throw invalid('notice.not-found')
@@ -668,7 +1016,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    } satisfies ActionDefinition<NoticeIdInput, null>),
   ]
   return {
     dispose: () => {

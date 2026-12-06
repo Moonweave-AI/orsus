@@ -3,40 +3,21 @@
  * @module @moonweaveai/dsh-experimental-workspace-people/teams
  */
 
-import { z } from 'zod'
 import { CircleId, RoleId, type Circle, type MemberRef, type Role } from '@moonweaveai/dsh-experimental-org'
 import {
-  EntityId, type ActionDefinition, type ApplyOutcome, type EntityPatch, type WorkspaceEntity,
+  EntityId, type ApplyOutcome, type EntityPatch, type EntitySummary, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { personEntity } from './people.ts'
 import { openHolder, personId, revisionOf, roleEntity, rolePatches, teamEntity } from './orgEntities.ts'
 import {
-  PERSON_KIND, ROLE_KIND, TEAM_KIND, bump, dropPatch, invalid, memberRef, orderedPageOf, putPatch, putPatches,
-  requireManager, revOf, translate, type PeopleContext, type PeopleEnv,
+  PERSON_KIND, ROLE_KIND, TEAM_KIND, bump, dropPatch, entityHref, humanTitle, invalid, memberRef, orderedPageOf,
+  putPatch, putPatches, requireManager, resolveFromEntities, revOf, translate, type PeopleContext, type PeopleEnv,
 } from './support.ts'
 
 /** Name and purpose of the role a team's owner holds, minted the first time a team gets an owner. */
 const COORDINATOR_NAME = 'Coordinator'
 const COORDINATOR_PURPOSE = 'Coordinates the team'
-
-const name = z.string().trim().min(1).max(60)
-const createTeamInput = z.object({ name, owner: z.string().min(1).optional() })
-const renameTeamInput = z.object({ id: z.string().min(1), name })
-const deleteTeamInput = z.object({ id: z.string().min(1), mergeInto: z.string().min(1).optional() })
-const restoreTeamInput = z.object({
-  id: z.string().min(1), owner: z.string().min(1).optional(), roles: z.array(z.string().min(1)).optional(),
-})
-const roleRefInput = z.object({ id: z.string().min(1), holder: z.string().min(1).optional() })
-const setTeamOwnerInput = z.object({ id: z.string().min(1), owner: z.string().min(1).nullable() })
-const createRoleInput = z.object({
-  name, team: z.string().min(1), holder: z.string().min(1).optional(), desc: z.string().trim().max(400).optional(),
-})
-const updateRoleInput = z.object({
-  id: z.string().min(1),
-  patch: z.object({ name: name.optional(), team: z.string().min(1).optional(), desc: z.string().trim().max(400).optional() }),
-})
-const assignRoleInput = z.object({ role: z.string().min(1), holder: z.string().min(1).nullable() })
 
 type SpaceScopedCircle = Circle & { readonly spaceId?: string | undefined }
 
@@ -114,13 +95,64 @@ async function roleOutcome(env: PeopleEnv, id: string, extra: readonly EntityPat
   return { value: id, patches: [patch, ...extra] }
 }
 
+function summarizeTeam(entity: WorkspaceEntity): EntitySummary {
+  const title = humanTitle(entity['name'], String(entity.id), 'Team')
+  const purpose = typeof entity['purpose'] === 'string' && entity['purpose'].trim() !== '' && entity['purpose'].trim() !== title
+    ? entity['purpose'].trim()
+    : undefined
+  return {
+    title,
+    ...(purpose === undefined ? {} : { subtitle: purpose }),
+    icon: 'team',
+    statusTone: 'neutral',
+    href: entityHref(TEAM_KIND, String(entity.id)),
+  }
+}
+
+function summarizeRole(entity: WorkspaceEntity): EntitySummary {
+  const title = humanTitle(entity['name'], String(entity.id), 'Role')
+  const desc = typeof entity['desc'] === 'string' && entity['desc'].trim() !== '' && entity['desc'].trim() !== title
+    ? entity['desc'].trim()
+    : undefined
+  return {
+    title,
+    ...(desc === undefined ? {} : { subtitle: desc }),
+    icon: 'role',
+    statusTone: 'neutral',
+    href: entityHref(ROLE_KIND, String(entity.id)),
+  }
+}
+
 function registerTeamActions(env: PeopleEnv): Array<() => void> {
   const { ctx } = env
   const workspace = ctx.workspaceDomain
+  const sk = workspace.schemaKit
+  const nameField = sk.string({ trim: true, min: 1, max: 60, aliases: ['title'] })
+  const teamIdField = sk.entityRef(TEAM_KIND, { aliases: ['team', 'teamId'] })
+  const createTeamInput = sk.object({
+    name: nameField,
+    owner: sk.optional(sk.entityRef(PERSON_KIND, { aliases: ['ownerId'] })),
+  })
+  const renameTeamInput = sk.object({ id: teamIdField, name: nameField })
+  const deleteTeamInput = sk.object({
+    id: teamIdField,
+    mergeInto: sk.optional(sk.entityRef(TEAM_KIND)),
+  })
+  const restoreTeamInput = sk.object({
+    id: teamIdField,
+    owner: sk.optional(sk.entityRef(PERSON_KIND, { aliases: ['ownerId'] })),
+    roles: sk.optional(sk.array(sk.entityRef(ROLE_KIND))),
+  })
+  const setTeamOwnerInput = sk.object({
+    id: teamIdField,
+    owner: sk.nullable(sk.entityRef(PERSON_KIND, { aliases: ['ownerId'] })),
+  })
   const target = (circle: Circle) => ({ kind: TEAM_KIND, id: EntityId(circle.id), label: circle.name })
   return [
     workspace.registerAction('createTeam', {
-      authority: 'routine', actionClass: 'workforce', input: createTeamInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: TEAM_KIND,
+      summary: 'Create an organization team (circle) with an optional owner.',
+      input: createTeamInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         if (nameTaken(ctx, input.name, actor.spaceId)) throw invalid('team.name-taken', { name: input.name })
@@ -145,9 +177,11 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
           inverse: () => ({ action: 'deleteTeam', input: { id: minted.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof createTeamInput>>),
+    }),
     workspace.registerAction('renameTeam', {
-      authority: 'routine', actionClass: 'workforce', input: renameTeamInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: TEAM_KIND,
+      summary: 'Rename an organization team.',
+      input: renameTeamInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const before = activeCircle(ctx, input.id, actor.spaceId)
@@ -164,9 +198,11 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
           inverse: () => ({ action: 'renameTeam', input: { id: before.id, name: before.name } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof renameTeamInput>>),
+    }),
     workspace.registerAction('deleteTeam', {
-      authority: 'routine', actionClass: 'workforce', input: deleteTeamInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: TEAM_KIND,
+      summary: 'Archive a team, optionally merging its roles into another team.',
+      input: deleteTeamInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const before = activeCircle(ctx, input.id, actor.spaceId)
@@ -193,9 +229,11 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
           } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof deleteTeamInput>>),
+    }),
     workspace.registerAction('restoreTeam', {
-      authority: 'routine', actionClass: 'workforce', input: restoreTeamInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: TEAM_KIND,
+      summary: 'Restore an archived team and optionally move its roles and owner back.',
+      input: restoreTeamInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const before = ctx.org.circle(CircleId(input.id), true)
@@ -218,9 +256,11 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
           inverse: () => ({ action: 'deleteTeam', input: { id: before.id, ...mergedInto === undefined ? {} : { mergeInto: mergedInto } } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof restoreTeamInput>>),
+    }),
     workspace.registerAction('setTeamOwner', {
-      authority: 'routine', actionClass: 'workforce', input: setTeamOwnerInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: TEAM_KIND,
+      summary: 'Assign or clear the coordinator owner of a team.',
+      input: setTeamOwnerInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const before = activeCircle(ctx, input.id, actor.spaceId)
@@ -239,17 +279,45 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
           inverse: () => ({ action: 'setTeamOwner', input: { id: before.id, owner: prior ?? null } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof setTeamOwnerInput>>),
+    }),
   ]
 }
 
 function registerRoleActions(env: PeopleEnv): Array<() => void> {
   const { ctx } = env
   const workspace = ctx.workspaceDomain
+  const sk = workspace.schemaKit
+  const nameField = sk.string({ trim: true, min: 1, max: 60, aliases: ['title'] })
+  const roleIdField = sk.entityRef(ROLE_KIND, { aliases: ['role', 'roleId'] })
+  const createRoleInput = sk.object({
+    name: nameField,
+    team: sk.entityRef(TEAM_KIND, { aliases: ['teamId'] }),
+    holder: sk.optional(sk.entityRef(PERSON_KIND, { aliases: ['holderId'] })),
+    desc: sk.optional(sk.string({ trim: true, max: 400, aliases: ['description'] })),
+  })
+  const updateRoleInput = sk.patchEnvelope(
+    { id: roleIdField },
+    {
+      name: sk.optional(nameField),
+      team: sk.optional(sk.entityRef(TEAM_KIND, { aliases: ['teamId'] })),
+      desc: sk.optional(sk.string({ trim: true, max: 400, aliases: ['description'] })),
+    },
+  )
+  const deleteRoleInput = sk.object({ id: roleIdField })
+  const roleRefInput = sk.object({
+    id: roleIdField,
+    holder: sk.optional(sk.entityRef(PERSON_KIND, { aliases: ['holderId'] })),
+  })
+  const assignRoleInput = sk.object({
+    role: sk.entityRef(ROLE_KIND, { aliases: ['roleId', 'id'] }),
+    holder: sk.nullable(sk.entityRef(PERSON_KIND, { aliases: ['holderId'] })),
+  })
   const target = (role: Role) => ({ kind: ROLE_KIND, id: EntityId(role.id), label: role.name })
   return [
     workspace.registerAction('createRole', {
-      authority: 'routine', actionClass: 'workforce', input: createRoleInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: ROLE_KIND,
+      summary: 'Create an organization role inside a team.',
+      input: createRoleInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const team = activeCircle(ctx, input.team, actor.spaceId)
@@ -271,9 +339,11 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
           inverse: () => ({ action: 'deleteRole', input: { id: minted.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof createRoleInput>>),
+    }),
     workspace.registerAction('updateRole', {
-      authority: 'routine', actionClass: 'workforce', input: updateRoleInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: ROLE_KIND,
+      summary: 'Update a role name, description, or team membership.',
+      input: updateRoleInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const before = requireRole(ctx, input.id, actor.spaceId)
@@ -296,9 +366,11 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
           } } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof updateRoleInput>>),
+    }),
     workspace.registerAction('deleteRole', {
-      authority: 'routine', actionClass: 'workforce', input: z.object({ id: z.string().min(1) }),
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: ROLE_KIND,
+      summary: 'Delete an organization role and vacate its assignment.',
+      input: deleteRoleInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const before = requireRole(ctx, input.id, actor.spaceId)
@@ -316,9 +388,11 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
           inverse: () => ({ action: 'restoreRole', input: { id: before.id, ...holder === undefined ? {} : { holder } } }),
         }
       },
-    } satisfies ActionDefinition<{ id: string }>),
+    }),
     workspace.registerAction('restoreRole', {
-      authority: 'routine', actionClass: 'workforce', input: roleRefInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: ROLE_KIND,
+      summary: 'Restore a deleted organization role.',
+      input: roleRefInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const before = ctx.org.role(RoleId(input.id), true)
@@ -338,9 +412,11 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
           inverse: () => ({ action: 'deleteRole', input: { id: before.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof roleRefInput>>),
+    }),
     workspace.registerAction('assignRole', {
-      authority: 'routine', actionClass: 'workforce', input: assignRoleInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: ROLE_KIND,
+      summary: 'Assign a person or agent to a role, or vacate it when holder is null.',
+      input: assignRoleInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const role = requireRole(ctx, input.role, actor.spaceId)
@@ -356,7 +432,7 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
           inverse: () => ({ action: 'assignRole', input: { role: role.id, holder: prior ?? null } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof assignRoleInput>>),
+    }),
   ]
 }
 
@@ -369,6 +445,17 @@ export function registerTeams(env: PeopleEnv): () => void {
   const { ctx } = env
   const disposers = [
     ctx.workspaceDomain.registerKind(TEAM_KIND, {
+      descriptor: {
+        summary: 'Organization team (circle) grouping roles and ownership.',
+        searchableFields: ['name', 'purpose'],
+        summarize: summarizeTeam,
+        resolveRef(query, actor) {
+          const entities = ctx.org.circles()
+            .filter(circle => inSpace(circle, actor.spaceId))
+            .map(circle => teamEntity(env, circle))
+          return resolveFromEntities(TEAM_KIND, entities, summarizeTeam, query)
+        },
+      },
       list: (filter, actor) => orderedPageOf(
         ctx.org.circles().filter(circle => inSpace(circle, actor.spaceId)).map(circle => teamEntity(env, circle)),
         filter,
@@ -379,6 +466,19 @@ export function registerTeams(env: PeopleEnv): () => void {
       },
     }),
     ctx.workspaceDomain.registerKind(ROLE_KIND, {
+      descriptor: {
+        summary: 'Organization role within a team.',
+        searchableFields: ['name', 'desc'],
+        summarize: summarizeRole,
+        resolveRef(query, actor) {
+          const entities = ctx.org.circles()
+            .filter(circle => inSpace(circle, actor.spaceId))
+            .flatMap(circle => ctx.org.roles(circle.id)
+              .filter(role => role.id !== circle.coordinatorRole)
+              .map(role => roleEntity(env, role)))
+          return resolveFromEntities(ROLE_KIND, entities, summarizeRole, query)
+        },
+      },
       list: (filter, actor) => orderedPageOf(
         ctx.org.circles()
           .filter(circle => inSpace(circle, actor.spaceId))

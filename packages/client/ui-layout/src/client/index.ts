@@ -16,12 +16,13 @@ import type {} from '@moonweaveai/dsh-client-ui-session/client'
 import type {} from '@moonweaveai/dsh-client-ui-theme/client'
 import { resolveSlotLabel, type HostObservable, type SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
 import type { MainPanelId, PanelInfo } from './service.ts'
-import type { DialogTrail } from '@moonweaveai/dsh-client-ui-primitives'
+import type {
+  DialogTrail, EntityChipProps, EntityEmbedCardProps, EntitySurfaceRef, RightPanelHost,
+} from '@moonweaveai/dsh-client-ui-primitives'
 import { AppFrame } from './AppFrame.tsx'
 import { BreadcrumbRegistry, type IBreadcrumbs } from './breadcrumbs.ts'
 import { RightPanelCoordinator, type IRightPanel } from './right-panel.ts'
 import { SidePeekController, type ISidePeek, type PeekId } from './side-peek.ts'
-import type { RightPanelHost } from '@moonweaveai/dsh-client-ui-primitives'
 import { SIDEBAR_AUTO_COLLAPSE } from './columns.ts'
 import { createLayoutStore } from './stores.ts'
 import { LayoutController } from './service.ts'
@@ -163,6 +164,10 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
      * the lights or the controls.
      */
     'shell.leading': { kind: 'single'; scope: 'root' }
+    /** Polymorphic inline entity chip renderer (occupied by `@moonweaveai/dsh-client-ui-entity-surface`). */
+    'entity.chip': { kind: 'single'; scope: 'root'; owner: EntityChipProps }
+    /** Polymorphic standalone entity embed card renderer (occupied by `@moonweaveai/dsh-client-ui-entity-surface`). */
+    'entity.embed': { kind: 'single'; scope: 'root'; owner: EntityEmbedCardProps }
   }
 }
 
@@ -302,6 +307,8 @@ export function apply(ctx: ClientContext): void {
         'shell.topbar.root': { kind: 'single', scope: 'root' },
         'shell.overlay': { kind: 'list', scope: 'root' },
         'shell.leading': { kind: 'single', scope: 'root' },
+        'entity.chip': { kind: 'single', scope: 'root' },
+        'entity.embed': { kind: 'single', scope: 'root' },
       },
       store,
       inject: () => ({
@@ -310,6 +317,12 @@ export function apply(ctx: ClientContext): void {
           breadcrumbs: breadcrumbs.current, sidePeek: sidePeek.view, locale: ctx.locale,
         },
         rightPanelHost,
+        openEntity: (ref: EntitySurfaceRef, mode?: 'peek' | 'main') => {
+          const raw = (ctx as { get(serviceKey: string): unknown }).get('entityRouter')
+          if (typeof raw === 'object' && raw !== null && 'open' in raw && typeof raw.open === 'function') {
+            ;(raw as { open(r: EntitySurfaceRef, m?: 'peek' | 'main'): void }).open(ref, mode)
+          }
+        },
         ...peekCommands,
         reconnectHost: () => { connection.reconnect() },
         returnTo: (id: string) => trail.returnTo(id),

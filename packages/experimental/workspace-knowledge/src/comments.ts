@@ -8,10 +8,10 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { z } from 'zod'
 import {
   EntityId, WorkspaceActionInvalid,
-  type ActionDefinition, type EntityFilter, type EntityPage, type KindAdapter, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
+  type ActionDefinition, type EntityFilter, type EntityPage, type EntityRefResolution, type EntitySummary,
+  type InferObject, type KindAdapter, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import type { AttachmentRow, CommentAnchorRow, GoalCommentRow } from './schema.ts'
@@ -124,10 +124,50 @@ function liveComments(ports: KnowledgePorts, pageId: string, actor: WorkspaceAct
   return canRead(ports, pageId, actor) ? ports.space.listComments(pageId).filter(comment => comment.deletedAt === null) : []
 }
 
+function summarizeComment(commentEntity: WorkspaceEntity): EntitySummary {
+  const rawText = typeof commentEntity['text'] === 'string' ? commentEntity['text'] : ''
+  const firstLine = rawText.split(/\r?\n/u).map(line => line.trim()).find(line => line !== '') ?? ''
+  const title = firstLine === ''
+    ? 'Comment'
+    : firstLine.length > 80
+      ? `${firstLine.slice(0, 77)}...`
+      : firstLine
+  const subtitle = typeof commentEntity['by'] === 'string' && commentEntity['by'].trim() !== ''
+    ? commentEntity['by'].trim()
+    : undefined
+  return {
+    title,
+    ...(subtitle === undefined ? {} : { subtitle }),
+    ...(commentEntity['resolved'] === true ? { badge: 'resolved' } : {}),
+    icon: 'comment',
+    href: `dsh://${COMMENT_KIND}/${String(commentEntity.id)}`,
+  }
+}
+
+function summarizeAttachment(attEntity: WorkspaceEntity): EntitySummary {
+  const title = typeof attEntity['name'] === 'string' && attEntity['name'].trim() !== ''
+    ? attEntity['name'].trim()
+    : 'Attachment'
+  const badge = typeof attEntity['mediaType'] === 'string' && attEntity['mediaType'].trim() !== ''
+    ? attEntity['mediaType'].trim()
+    : undefined
+  return {
+    title,
+    ...(badge === undefined ? {} : { badge }),
+    icon: 'attachment',
+    href: `dsh://${ATTACHMENT_KIND}/${String(attEntity.id)}`,
+  }
+}
+
 function adapter(ports: KnowledgePorts): KindAdapter {
   const live = (pageId: string, actor: WorkspaceActor): Comment[] => liveComments(ports, pageId, actor)
   const goals = (actor: WorkspaceActor): GoalCommentRow[] => [...ports.domain.table('goal_comment').entries()].map(([, row]) => row).filter(row => row.spaceId === actor.spaceId)
   return {
+    descriptor: {
+      summary: 'Comment or thread reply attached to a doc, task, or goal.',
+      searchableFields: ['text', 'by'],
+      summarize: summarizeComment,
+    },
     list(filter: EntityFilter, actor: WorkspaceActor): EntityPage {
       const rows = [
         ...ports.space.listPages(actor.spaceId).filter(page => page.lifecycle !== 'purged').flatMap(page => live(page.id, actor)).map(comment => ({ id: comment.id, make: () => entity(ports, comment) })),
@@ -152,6 +192,43 @@ function attachmentAdapter(ports: KnowledgePorts): KindAdapter {
   const visible = (row: AttachmentRow, actor: WorkspaceActor): boolean => row.spaceId === actor.spaceId
     && (row.on.kind === 'goal' || (row.on.kind === 'task' && ports.space.getPage(row.on.id) === undefined) || canRead(ports, row.on.id, actor))
   return {
+    descriptor: {
+      summary: 'File attachment linked to a doc, task, or goal.',
+      searchableFields: ['name', 'mediaType'],
+      summarize: summarizeAttachment,
+      resolveRef(query: string, actor: WorkspaceActor): EntityRefResolution {
+        const raw = query.trim()
+        if (raw === '') return { status: 'none' }
+        const stripped = raw.startsWith(`dsh://${ATTACHMENT_KIND}/`) ? raw.slice(`dsh://${ATTACHMENT_KIND}/`.length) : raw
+        const direct = ports.domain.table('attachment').get(stripped)
+        if (direct !== undefined && visible(direct, actor)) {
+          return { status: 'exact', id: EntityId(direct.id), summary: summarizeAttachment(attachmentEntity(direct)) }
+        }
+        const lower = stripped.toLowerCase()
+        const rows = [...ports.domain.table('attachment').entries()].map(([, row]) => row).filter(row => visible(row, actor))
+        const exact = rows.filter(row => row.name.trim().toLowerCase() === lower)
+        if (exact.length === 1 && exact[0] !== undefined) {
+          return { status: 'exact', id: EntityId(exact[0].id), summary: summarizeAttachment(attachmentEntity(exact[0])) }
+        }
+        if (exact.length > 1) {
+          return {
+            status: 'ambiguous',
+            candidates: exact.slice(0, 8).map(row => ({ id: EntityId(row.id), summary: summarizeAttachment(attachmentEntity(row)) })),
+          }
+        }
+        const partial = rows.filter(row => row.name.toLowerCase().includes(lower))
+        if (partial.length === 1 && partial[0] !== undefined) {
+          return { status: 'exact', id: EntityId(partial[0].id), summary: summarizeAttachment(attachmentEntity(partial[0])) }
+        }
+        if (partial.length > 1) {
+          return {
+            status: 'ambiguous',
+            candidates: partial.slice(0, 8).map(row => ({ id: EntityId(row.id), summary: summarizeAttachment(attachmentEntity(row)) })),
+          }
+        }
+        return { status: 'none' }
+      },
+    },
     list(filter: EntityFilter, actor: WorkspaceActor): EntityPage {
       const rows = [...ports.domain.table('attachment').entries()].map(([, row]) => row).filter(row => visible(row, actor)).toSorted((a, b) => a.id.localeCompare(b.id))
       const after = filter.cursor
@@ -166,29 +243,6 @@ function attachmentAdapter(ports: KnowledgePorts): KindAdapter {
     },
   }
 }
-
-const anchorInput = z.object({ block: z.string().min(1), from: z.number().int().nonnegative(), to: z.number().int().nonnegative(), quote: z.string() })
-const createInput = z.object({
-  on: z.object({ kind: z.enum(['doc', 'task', 'goal']), id: z.string().min(1) }),
-  text: z.string().max(20_000),
-  anchor: anchorInput.optional(),
-  parent: z.string().min(1).optional(),
-  /** Set by the undo of `deleteComment` to restore a stored comment under its old id. */
-  id: z.string().min(1).optional(),
-})
-const editInput = z.object({ id: z.string().min(1), text: z.string().max(20_000) })
-const resolveInput = z.object({ id: z.string().min(1), resolved: z.boolean().optional() })
-const idInput = z.object({ id: z.string().min(1) })
-const reanchorInput = z.object({ doc: z.string().min(1), blocks: z.array(z.object({ id: z.string().min(1), text: z.string() })).max(5000) })
-const attachInput = z.object({
-  on: z.object({ kind: z.enum(['doc', 'task', 'goal']), id: z.string().min(1) }),
-  name: z.string().max(300),
-  size: z.number().int().nonnegative().optional(),
-  content: z.string().max(2_000_000).optional(),
-  mediaType: z.string().min(1).max(200).optional(),
-  /** Set by the undo of `deleteAttachment` to bring the row back under its old id. */
-  id: z.string().min(1).optional(),
-})
 
 function own(ports: KnowledgePorts, id: string, actor: WorkspaceActor): Found {
   const goal = ports.domain.table('goal_comment').get(id)
@@ -214,6 +268,83 @@ function requireOn(ports: KnowledgePorts, on: { kind: 'doc' | 'task' | 'goal'; i
  * @returns one disposer that removes every registration.
  */
 export function registerComments(workspace: WorkspaceDomainService, ports: KnowledgePorts): () => void {
+  const sk = workspace.schemaKit
+  const onStruct = sk.struct({
+    kind: sk.enum(['doc', 'task', 'goal'] as const, { description: 'Target entity kind.' }),
+    id: sk.entityRef(undefined, { description: 'Target entity id.' }),
+  }, { description: 'Target entity receiving the comment or attachment.' })
+
+  const anchorStruct = sk.struct({
+    block: sk.string({ min: 1 }),
+    from: sk.number({ int: true, min: 0 }),
+    to: sk.number({ int: true, min: 0 }),
+    quote: sk.string(),
+  }, { description: 'Inline text selection anchor.' })
+
+  const createFields = {
+    on: sk.optional(onStruct),
+    doc: sk.optional(sk.entityRef('doc', { aliases: ['docId', 'pageId'], description: 'Shorthand target doc id when commenting on a doc.' })),
+    text: sk.string({ max: 20_000, aliases: ['body', 'content'], description: 'Comment text.' }),
+    anchor: sk.optional(anchorStruct),
+    parent: sk.optional(sk.entityRef(COMMENT_KIND, { aliases: ['parentId'], description: 'Optional parent comment id for replies.' })),
+    id: sk.optional(sk.string({ min: 1, description: 'Optional explicit id used when restoring a deleted stored comment.' })),
+  }
+  const createInput = sk.object(createFields, {
+    description: 'Create a comment on a doc, task, or goal.',
+    refine: data => data['on'] === undefined && data['doc'] === undefined
+      ? "Provide either 'on' ({ kind, id }) or 'doc' (doc id)."
+      : undefined,
+  })
+  type CreateInput = InferObject<typeof createFields>
+
+  const commentIdField = sk.entityRef(COMMENT_KIND, { aliases: ['commentId'], description: 'Comment id.' })
+
+  const editFields = {
+    id: commentIdField,
+    text: sk.string({ max: 20_000, aliases: ['body', 'content'], description: 'Updated comment text.' }),
+  }
+  const editInput = sk.object(editFields, { description: 'Edit an existing comment.' })
+  type EditInput = InferObject<typeof editFields>
+
+  const resolveFields = {
+    id: commentIdField,
+    resolved: sk.optional(sk.boolean({ description: 'True to resolve (default), false to reopen.' })),
+  }
+  const resolveInput = sk.object(resolveFields, { description: 'Resolve or reopen a comment thread.' })
+  type ResolveInput = InferObject<typeof resolveFields>
+
+  const commentIdFields = { id: commentIdField }
+  const commentIdInput = sk.object(commentIdFields, { description: 'Identify a comment by id.' })
+  type CommentIdInput = InferObject<typeof commentIdFields>
+
+  const reanchorFields = {
+    doc: sk.entityRef('doc', { aliases: ['docId', 'pageId'], description: 'Document id whose comment anchors to recompute.' }),
+    blocks: sk.array(sk.struct({ id: sk.string({ min: 1 }), text: sk.string() }), { max: 5000, description: 'Current text blocks of the document.' }),
+  }
+  const reanchorInput = sk.object(reanchorFields, { description: 'Recompute inline comment anchors against updated doc blocks.' })
+  type ReanchorInput = InferObject<typeof reanchorFields>
+
+  const attachFields = {
+    on: sk.optional(onStruct),
+    doc: sk.optional(sk.entityRef('doc', { aliases: ['docId', 'pageId'], description: 'Shorthand target doc id when attaching to a doc.' })),
+    name: sk.string({ max: 300, description: 'Attachment file name.' }),
+    size: sk.optional(sk.number({ int: true, min: 0, description: 'Attachment byte size.' })),
+    content: sk.optional(sk.string({ max: 2_000_000, description: 'Optional inline content.' })),
+    mediaType: sk.optional(sk.string({ min: 1, max: 200, description: 'Optional MIME media type.' })),
+    id: sk.optional(sk.string({ min: 1, description: 'Optional explicit id used when restoring a deleted attachment.' })),
+  }
+  const attachInput = sk.object(attachFields, {
+    description: 'Attach a file or inline artifact to a doc, task, or goal.',
+    refine: data => data['on'] === undefined && data['doc'] === undefined
+      ? "Provide either 'on' ({ kind, id }) or 'doc' (doc id)."
+      : undefined,
+  })
+  type AttachInput = InferObject<typeof attachFields>
+
+  const attachmentIdFields = { id: sk.entityRef(ATTACHMENT_KIND, { aliases: ['attachmentId'], description: 'Attachment id.' }) }
+  const attachmentIdInput = sk.object(attachmentIdFields, { description: 'Identify an attachment by id.' })
+  type AttachmentIdInput = InferObject<typeof attachmentIdFields>
+
   const patch = (id: string, rev: number, op: 'put' | 'drop' = 'put') => ({ kind: COMMENT_KIND, id: EntityId(id), rev, op })
   const attachPatch = (id: string, rev: number, op: 'put' | 'drop') => ({ kind: ATTACHMENT_KIND, id: EntityId(id), rev, op })
   const target = (found: Found) => found.source === 'goal'
@@ -226,10 +357,15 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
     workspace.registerKind(ATTACHMENT_KIND, attachmentAdapter(ports)),
     workspace.registerAction('createComment', {
       authority: 'routine',
+      aliases: ['addComment', 'postComment'],
+      area: 'knowledge',
+      kind: COMMENT_KIND,
+      summary: 'Create a comment on a doc, task, or goal.',
       input: createInput,
       plan(input, actor) {
         if (input.text.trim() === '') throw new WorkspaceActionInvalid({ key: 'comment.empty' })
-        const on = requireOn(ports, input.on, actor, 'comment')
+        const onRef = input.on ?? { kind: 'doc' as const, id: input.doc! }
+        const on = requireOn(ports, onRef, actor, 'comment')
         if (!on.ledger && input.id !== undefined && ports.domain.table('goal_comment').get(input.id) !== undefined) {
           throw new WorkspaceActionInvalid({ key: 'comment.exists' })
         }
@@ -240,26 +376,31 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
           async apply() {
             if (!on.ledger) {
               const row: GoalCommentRow = {
-                id: input.id ?? `gc-${randomUUID()}`, spaceId: actor.spaceId, kind: input.on.kind === 'task' ? 'task' : 'goal', goalId: input.on.id, by: actor.id, text: input.text, at: ports.now(), rev: input.id === undefined ? 1 : ports.now(),
+                id: input.id ?? `gc-${randomUUID()}`, spaceId: actor.spaceId, kind: onRef.kind === 'task' ? 'task' : 'goal', goalId: onRef.id, by: actor.id, text: input.text, at: ports.now(), rev: input.id === undefined ? 1 : ports.now(),
                 ...input.parent === undefined ? {} : { parent: input.parent },
               }
               await putGoal(row)
+              await workspace.indexEntityRefs(actor.spaceId, { kind: COMMENT_KIND, id: row.id, title: label }, [input.text])
               return { value: { id: row.id }, patches: [patch(row.id, row.rev)] }
             }
             const { comment } = await guard(() => ports.space.addComment({
-              pageId: input.on.id, revisionId: ports.space.getPage(input.on.id)!.headRevisionId, authorId: spaceActorId(ports, actor), body: input.text, parentId: input.parent ?? null,
+              pageId: onRef.id, revisionId: ports.space.getPage(onRef.id)!.headRevisionId, authorId: spaceActorId(ports, actor), body: input.text, parentId: input.parent ?? null,
               anchor: input.anchor === undefined ? '' : `${input.anchor.block}:${input.anchor.from}-${input.anchor.to}`,
               anchorUnit: input.anchor === undefined ? 'none' : 'char',
               selection: input.anchor === undefined ? null : { quote: input.anchor.quote, ranges: [{ blockId: input.anchor.block, start: input.anchor.from, end: input.anchor.to }] },
             }))
+            await workspace.indexEntityRefs(actor.spaceId, { kind: COMMENT_KIND, id: comment.id, title: label }, [input.text])
             return { value: { id: comment.id }, patches: [patch(comment.id, commentRev(comment))] }
           },
           inverse: outcome => ({ action: 'deleteComment', input: { id: outcome.value.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof createInput>, { id: string }>),
+    } satisfies ActionDefinition<CreateInput, { id: string }>),
     workspace.registerAction('reanchorComments', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: COMMENT_KIND,
+      summary: 'Recompute inline comment anchors against updated document blocks.',
       input: reanchorInput,
       plan(input, actor) {
         requireAction(ports, input.doc, actor, 'read')
@@ -284,32 +425,42 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof reanchorInput>, null>),
+    } satisfies ActionDefinition<ReanchorInput, null>),
     workspace.registerAction('editComment', {
       authority: 'routine',
+      aliases: ['updateComment'],
+      area: 'knowledge',
+      kind: COMMENT_KIND,
+      summary: 'Edit an existing comment.',
       input: editInput,
       plan(input, actor) {
         const before = own(ports, input.id, actor)
         const previous = textOf(before)
         if (input.text.trim() === '' && (before.source === 'goal' || before.comment.attachments.length === 0)) throw new WorkspaceActionInvalid({ key: 'comment.empty' })
+        const commentTarget = target(before)
         return {
-          target: target(before),
+          target: commentTarget,
           text: { key: 'comment.edited' },
           async apply() {
             if (before.source === 'goal') {
               const next: GoalCommentRow = { ...before.row, text: input.text, edited: true, rev: before.row.rev + 1 }
               await putGoal(next)
+              await workspace.indexEntityRefs(actor.spaceId, { kind: COMMENT_KIND, id: next.id, title: commentTarget.label }, [input.text])
               return { value: null, patches: [patch(next.id, next.rev)] }
             }
             const next = await guard(() => ports.space.editComment(input.id, input.text, spaceActorId(ports, actor), before.comment.body))
+            await workspace.indexEntityRefs(actor.spaceId, { kind: COMMENT_KIND, id: input.id, title: commentTarget.label }, [input.text])
             return { value: null, patches: [patch(input.id, commentRev(next))] }
           },
           inverse: () => ({ action: 'editComment', input: { id: input.id, text: previous } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof editInput>, null>),
+    } satisfies ActionDefinition<EditInput, null>),
     workspace.registerAction('resolveComment', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: COMMENT_KIND,
+      summary: 'Resolve or reopen a comment thread.',
       input: resolveInput,
       plan(input, actor) {
         const before = own(ports, input.id, actor)
@@ -330,10 +481,14 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
           inverse: () => ({ action: 'resolveComment', input: { id: input.id, resolved: !resolved } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof resolveInput>, null>),
+    } satisfies ActionDefinition<ResolveInput, null>),
     workspace.registerAction('deleteComment', {
       authority: 'routine',
-      input: idInput,
+      aliases: ['removeComment'],
+      area: 'knowledge',
+      kind: COMMENT_KIND,
+      summary: 'Delete a comment.',
+      input: commentIdInput,
       plan(input, actor) {
         const before = own(ports, input.id, actor)
         return {
@@ -373,21 +528,25 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    } satisfies ActionDefinition<CommentIdInput, null>),
     workspace.registerAction('addAttachment', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: ATTACHMENT_KIND,
+      summary: 'Add an attachment to a doc, task, or goal.',
       input: attachInput,
       plan(input, actor) {
         if (input.name.trim() === '') throw new WorkspaceActionInvalid({ key: 'attachment.empty' })
         if (input.id !== undefined && ports.domain.table('attachment').get(input.id) !== undefined) throw new WorkspaceActionInvalid({ key: 'attachment.exists' })
-        const on = requireOn(ports, input.on, actor, 'comment')
+        const onRef = input.on ?? { kind: 'doc' as const, id: input.doc! }
+        const on = requireOn(ports, onRef, actor, 'comment')
         return {
           target: { kind: ATTACHMENT_KIND, id: EntityId(on.id), label: on.label },
           text: { key: 'attachment.added', params: { name: input.name, title: on.label } },
           async apply() {
             const size = input.size ?? (input.content === undefined ? 0 : Buffer.byteLength(input.content, 'utf8'))
             const row: AttachmentRow = {
-              id: input.id ?? `at-${randomUUID()}`, spaceId: actor.spaceId, on: input.on, name: input.name, size,
+              id: input.id ?? `at-${randomUUID()}`, spaceId: actor.spaceId, on: onRef, name: input.name, size,
               ...input.content === undefined ? {} : { content: input.content },
               ...input.mediaType === undefined ? {} : { mediaType: input.mediaType },
               by: actor.id, at: ports.now(), rev: input.id === undefined ? 1 : ports.now(),
@@ -398,10 +557,14 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
           inverse: outcome => ({ action: 'deleteAttachment', input: { id: outcome.value.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof attachInput>, { id: string }>),
+    } satisfies ActionDefinition<AttachInput, { id: string }>),
     workspace.registerAction('deleteAttachment', {
       authority: 'routine',
-      input: idInput,
+      aliases: ['removeAttachment'],
+      area: 'knowledge',
+      kind: ATTACHMENT_KIND,
+      summary: 'Delete an attachment.',
+      input: attachmentIdInput,
       plan(input, actor) {
         const row = ports.domain.table('attachment').get(input.id)
         if (row === undefined || row.spaceId !== actor.spaceId) throw new WorkspaceActionInvalid({ key: 'attachment.not-found' })
@@ -423,7 +586,7 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    } satisfies ActionDefinition<AttachmentIdInput, null>),
   ]
   return () => { for (const dispose of disposers) dispose() }
 }

@@ -2,7 +2,7 @@
 /** Rich inline rendering for paragraphs and editable Markdown tables with chips, wikilinks, mentions, and formatting. */
 import { Fragment, useRef, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
-import { FileTypeIcon, IconLinkOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { EntityChip, FileTypeIcon, IconLinkOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import { parseInline, parseTable, serializeTable } from './markdown.ts'
 import { docIcon } from './tree.ts'
 import type { DocEntity, Person } from './types.ts'
@@ -87,11 +87,13 @@ export function renderInline(
   return parseInline(text).map((part, index) => {
     switch (part.kind) {
       case 'text': return <Fragment key={index}>{renderFormattedText(part.text, `t${index}`)}</Fragment>
-      case 'file': return (
-        <button key={index} type="button" className={css.fileChip} title={part.target} onClick={() => { onOpenFile?.(part.target) }}>
-          <FileTypeIcon path={part.label} size={14} />{part.label}
-        </button>
-      )
+      case 'file': return onOpenFile === undefined
+        ? <EntityChip key={index} kind="file" id={part.target} label={part.label} size="sm" />
+        : (
+          <button key={index} type="button" className={css.fileChip} title={part.target} onClick={() => { onOpenFile(part.target) }}>
+            <FileTypeIcon path={part.label} size={14} />{part.label}
+          </button>
+        )
       case 'mention': {
         const person = people.find(candidate => candidate.id === part.target)
         const name = part.label.replace(/^@/, '') || person?.name || part.target
@@ -122,11 +124,13 @@ export function renderInline(
           </button>
         )
       }
-      case 'task': return (
-        <button key={index} type="button" className={css.taskChip} onClick={() => { onOpenTask?.(part.target) }}>
-          {part.label}
-        </button>
-      )
+      case 'task': return onOpenTask === undefined
+        ? <EntityChip key={index} kind="task" id={part.target} label={part.label} size="sm" />
+        : (
+          <button key={index} type="button" className={css.taskChip} onClick={() => { onOpenTask(part.target) }}>
+            {part.label}
+          </button>
+        )
       case 'date': return (
         <span key={index} className={css.dateChip}>
           {part.label || part.target}

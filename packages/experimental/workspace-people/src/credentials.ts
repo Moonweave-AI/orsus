@@ -5,31 +5,16 @@
  * @module @moonweaveai/dsh-experimental-workspace-people/credentials
  */
 
-import { z } from 'zod'
 import {
-  EntityId, type ActionDefinition, type Binding, type EntityPatch, type WorkspaceActor, type WorkspaceEntity,
+  EntityId, type Binding, type EntityPatch, type EntitySummary, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { CredentialRecord } from './schema.ts'
 import { disableBundle, type Catalog } from './plugins.ts'
 import { slug } from './skills.ts'
 import {
-  CREDENTIAL_KIND, bump, dropPatch, invalid, putPatch, revOf, spaceTableKind, type PeopleContext, type PeopleDomain, type PeopleEnv,
+  CREDENTIAL_KIND, bump, dropPatch, entityHref, humanTitle, invalid, putPatch, resolveFromEntities, revOf,
+  spaceTableKind, type PeopleContext, type PeopleDomain, type PeopleEnv,
 } from './support.ts'
-
-const createInput = z.object({
-  id: z.string().min(1).optional(),
-  name: z.string().trim().min(1).max(80),
-  provider: z.string().trim().min(1).max(80),
-  usedBy: z.array(z.string().min(1)).optional(),
-  secret: z.string().min(1).optional(),
-  rotatedAt: z.number().int().nonnegative().optional(),
-})
-const rotateInput = z.object({
-  id: z.string().min(1),
-  secret: z.string().min(1).optional(),
-  rotatedAt: z.number().int().nonnegative().optional(),
-})
-const refInput = z.object({ id: z.string().min(1) })
 
 interface CredentialsPort {
   set(ref: string, value: string): Promise<void>
@@ -73,14 +58,46 @@ function resolveUsedBy(catalog: Catalog, provider: string, explicit: readonly st
     .map(row => row.id)
 }
 
+function summarizeCredential(entity: WorkspaceEntity): EntitySummary {
+  const title = humanTitle(entity['name'], String(entity.id), 'Credential')
+  const provider = typeof entity['provider'] === 'string' && entity['provider'].trim() !== ''
+    ? entity['provider'].trim()
+    : undefined
+  return {
+    title,
+    ...(provider === undefined ? {} : { subtitle: provider, badge: provider }),
+    icon: 'credential',
+    statusTone: 'neutral',
+    href: entityHref(CREDENTIAL_KIND, String(entity.id)),
+  }
+}
+
 function registerCredentialActions(env: PeopleEnv, catalog: Catalog): Array<() => void> {
   const { ctx, domain } = env
   const workspace = ctx.workspaceDomain
+  const sk = workspace.schemaKit
+  const credentialIdField = sk.entityRef(CREDENTIAL_KIND, { aliases: ['credentialId'] })
+  const createInput = sk.object({
+    id: sk.optional(sk.string({ min: 1 })),
+    name: sk.string({ trim: true, min: 1, max: 80, aliases: ['title'] }),
+    provider: sk.string({ trim: true, min: 1, max: 80 }),
+    usedBy: sk.optional(sk.array(sk.entityRef('plugin'))),
+    secret: sk.optional(sk.string({ min: 1 })),
+    rotatedAt: sk.optional(sk.number({ int: true, min: 0 })),
+  })
+  const rotateInput = sk.object({
+    id: credentialIdField,
+    secret: sk.optional(sk.string({ min: 1 })),
+    rotatedAt: sk.optional(sk.number({ int: true, min: 0 })),
+  })
+  const refInput = sk.object({ id: credentialIdField })
   const target = (id: string, label: string) => ({ kind: CREDENTIAL_KIND, id: EntityId(id), label })
   const labelOf = (id: string): string => (catalog.rows().find(row => row.id === id)?.['name'] as string | undefined) ?? id
   return [
     workspace.registerAction('createCredential', {
-      authority: 'routine', actionClass: 'workforce', input: createInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: CREDENTIAL_KIND,
+      summary: 'Create a credential inventory entry and optionally store its secret.',
+      input: createInput,
       plan(input, actor) {
         const wanted = input.name.toLowerCase()
         if ([...domain.table('credential').entries()].some(([, row]) => row.spaceId === actor.spaceId && row.name.toLowerCase() === wanted)) {
@@ -115,9 +132,11 @@ function registerCredentialActions(env: PeopleEnv, catalog: Catalog): Array<() =
           inverse: () => ({ action: 'deleteCredential', input: { id: minted.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof createInput>>),
+    }),
     workspace.registerAction('rotateCredential', {
-      authority: 'routine', actionClass: 'workforce', input: rotateInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: CREDENTIAL_KIND,
+      summary: 'Rotate a stored credential secret and update its rotation timestamp.',
+      input: rotateInput,
       plan(input, actor) {
         const before = need(domain, actor, input.id)
         return {
@@ -137,9 +156,11 @@ function registerCredentialActions(env: PeopleEnv, catalog: Catalog): Array<() =
           inverse: () => ({ action: 'rotateCredential', input: { id: input.id, rotatedAt: before.rotatedAt } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof rotateInput>>),
+    }),
     workspace.registerAction('deleteCredential', {
-      authority: 'sensitive', actionClass: 'workforce', input: refInput,
+      authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: CREDENTIAL_KIND,
+      summary: 'Delete a credential entry and disable dependent plugins when forced.',
+      input: refInput,
       plan(input, actor) {
         const before = need(domain, actor, input.id)
         const bindings: Binding[] = before.usedBy.map(plugin => ({ kind: 'plugin', id: EntityId(plugin), label: labelOf(plugin), why: 'credential' }))
@@ -163,7 +184,7 @@ function registerCredentialActions(env: PeopleEnv, catalog: Catalog): Array<() =
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof refInput>>),
+    }),
   ]
 }
 
@@ -176,10 +197,24 @@ function registerCredentialActions(env: PeopleEnv, catalog: Catalog): Array<() =
 export function registerCredentials(env: PeopleEnv, catalog: Catalog): () => void {
   const { ctx, domain } = env
   const disposers = [
-    ctx.workspaceDomain.registerKind(
-      CREDENTIAL_KIND,
-      spaceTableKind(domain.table('credential'), (actor, id) => rowOf(domain, actor, id), (id, row) => entityOf(domain, id, row)),
-    ),
+    ctx.workspaceDomain.registerKind(CREDENTIAL_KIND, {
+      ...spaceTableKind(
+        domain.table('credential'),
+        (actor, id) => rowOf(domain, actor, id),
+        (id, row) => entityOf(domain, id, row),
+      ),
+      descriptor: {
+        summary: 'Stored credential inventory entry (metadata only, never secret values).',
+        searchableFields: ['name', 'provider'],
+        summarize: summarizeCredential,
+        resolveRef(query, actor) {
+          const entities = [...domain.table('credential').entries()]
+            .filter(([, row]) => row.spaceId === actor.spaceId)
+            .map(([id, row]) => entityOf(domain, id, row))
+          return resolveFromEntities(CREDENTIAL_KIND, entities, summarizeCredential, query)
+        },
+      },
+    }),
     ...registerCredentialActions(env, catalog),
   ]
   return () => { for (const dispose of disposers) dispose() }

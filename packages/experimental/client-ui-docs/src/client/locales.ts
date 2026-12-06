@@ -588,6 +588,10 @@ export const zh = {
   'db.form.submitted': '已成功提交并添加到数据库。',
   'db.form.titlePh': '输入条目标题…',
   'db.form.submit': '提交记录',
+  'embed.moreRows': '还有 {count} 行',
+  'embed.emptyDoc': '暂无正文内容',
+  'embed.openDoc': '打开',
+  'embed.columns': '列',
 } as const
 
 /** Dictionary key of Docs copy. */
@@ -1178,6 +1182,10 @@ export const en = {
   'db.form.submitted': 'Submitted and added to database.',
   'db.form.titlePh': 'Enter title…',
   'db.form.submit': 'Submit',
+  'embed.moreRows': '+ {count} more rows',
+  'embed.emptyDoc': 'No content yet',
+  'embed.openDoc': 'Open',
+  'embed.columns': 'Columns',
 } satisfies Record<DocsKey, string>
 
 /** Translator bound to the Docs namespace. */

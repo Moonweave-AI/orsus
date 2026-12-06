@@ -19,10 +19,12 @@
 import { Fragment, createElement, useCallback, useState } from 'react'
 import type { Key, ReactNode } from 'react'
 import clsx from 'clsx'
+import { parseEntityUri, scanEntityRefs } from '@moonweaveai/dsh-entity-ref/types'
 import type * as Md from 'mdast'
 import type {} from 'mdast-util-math'
 import { normalizeUri } from 'micromark-util-sanitize-uri'
 import type { CodeToolbarLabels } from '../CodeToolbar.tsx'
+import { EntityChip, EntityEmbedCard, type EntitySurfaceHost } from '../EntitySurfaceContext.tsx'
 import { CodeBlock } from './CodeBlock.tsx'
 import { parseFileLink } from './file-link.ts'
 import { renderTexToReact } from './katex.tsx'
@@ -219,6 +221,8 @@ export interface MarkdownRenderContext {
   readonly unclosedUiBlockKey?: Key | undefined
   /** Optional inline text segment renderer (e.g. `@mention` avatar chips) applied outside links and code. */
   readonly renderInlineText?: ((text: string) => ReactNode) | undefined
+  /** Active shell EntitySurfaceHost; when undefined/null, stock Markdown DOM stays byte-for-byte unchanged. */
+  readonly entitySurface?: EntitySurfaceHost | null | undefined
 }
 
 /**
@@ -380,15 +384,128 @@ function renderChildren(
   return out
 }
 
+function renderTextWithEntities(
+  value: string,
+  key: Key,
+  context: MarkdownRenderContext,
+): ReactNode {
+  const matches = (value.includes('dsh://') || value.includes('[[') || /\b(?:CAN-\d+|doc:|db:|goal:|proj:|run:|session:|person:|agent:|file:)/u.test(value))
+    ? scanEntityRefs(value)
+    : []
+  if (matches.length === 0) {
+    if (context.renderInlineText !== undefined) {
+      return <Fragment key={key}>{context.renderInlineText(value)}</Fragment>
+    }
+    return value
+  }
+  const parts: ReactNode[] = []
+  let cursor = 0
+  for (let idx = 0; idx < matches.length; idx += 1) {
+    const match = matches[idx]
+    if (match === undefined) continue
+    if (match.start > cursor) {
+      const slice = value.slice(cursor, match.start)
+      parts.push(
+        context.renderInlineText !== undefined
+          ? <Fragment key={`t-${idx}`}>{context.renderInlineText(slice)}</Fragment>
+          : slice,
+      )
+    }
+    parts.push(
+      <EntityChip
+        key={`e-${idx}-${match.ref.kind}-${match.ref.id}`}
+        kind={match.ref.kind}
+        id={match.ref.id}
+        spaceId={match.ref.spaceId}
+        anchor={match.ref.anchor}
+        label={match.ref.label}
+      />,
+    )
+    cursor = match.end
+  }
+  if (cursor < value.length) {
+    const tail = value.slice(cursor)
+    parts.push(
+      context.renderInlineText !== undefined
+        ? <Fragment key="t-end">{context.renderInlineText(tail)}</Fragment>
+        : tail,
+    )
+  }
+  return <Fragment key={key}>{parts}</Fragment>
+}
+
+function standaloneEntityEmbed(node: Md.Paragraph): {
+  readonly kind: string
+  readonly id: string
+  readonly spaceId?: string | undefined
+  readonly anchor?: string | undefined
+  readonly label?: string | undefined
+} | undefined {
+  if (node.children.length !== 1) return undefined
+  const only = node.children[0]
+  if (only === undefined) return undefined
+  if (only.type === 'link' && only.url.startsWith('dsh://')) {
+    const parsed = parseEntityUri(only.url)
+    if (parsed === undefined) return undefined
+    const labelText = only.children
+      .filter((child): child is Md.Text => child.type === 'text')
+      .map(child => child.value)
+      .join('')
+      .trim()
+    return {
+      kind: parsed.kind,
+      id: parsed.id,
+      spaceId: parsed.spaceId,
+      anchor: parsed.anchor,
+      ...(labelText === '' || labelText === only.url ? {} : { label: labelText }),
+    }
+  }
+  if (only.type === 'text') {
+    const trimmed = only.value.trim()
+    if (!trimmed.startsWith('dsh://') && !trimmed.startsWith('[[') && !trimmed.startsWith('![[')) return undefined
+    const matches = scanEntityRefs(trimmed, { includeShorthand: false })
+    if (matches.length === 1 && matches[0] !== undefined && matches[0].start === 0 && matches[0].end === trimmed.length) {
+      const ref = matches[0].ref
+      return {
+        kind: ref.kind,
+        id: ref.id,
+        spaceId: ref.spaceId,
+        anchor: ref.anchor,
+        label: ref.label,
+      }
+    }
+  }
+  return undefined
+}
+
 function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderContext): ReactNode {
   switch (node.type) {
     case 'text':
+      if (context.entitySurface != null && context.inLink !== true) {
+        return renderTextWithEntities(node.value, key, context)
+      }
       if (context.renderInlineText !== undefined && context.inLink !== true) {
         return <Fragment key={key}>{context.renderInlineText(node.value)}</Fragment>
       }
       return node.value
-    case 'paragraph':
+    case 'paragraph': {
+      if (context.entitySurface != null && context.inBlockquote !== true) {
+        const embed = standaloneEntityEmbed(node)
+        if (embed !== undefined) {
+          return (
+            <EntityEmbedCard
+              key={key}
+              kind={embed.kind}
+              id={embed.id}
+              spaceId={embed.spaceId}
+              anchor={embed.anchor}
+              label={embed.label}
+            />
+          )
+        }
+      }
       return <p key={key}>{renderChildren(node.children, context)}</p>
+    }
     case 'heading':
       return createElement(`h${node.depth}`, { key }, ...renderChildren(node.children, context))
     case 'blockquote':
@@ -460,6 +577,26 @@ function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderConte
     case 'table':
       return renderTable(node, key, context)
     case 'link': {
+      if (context.entitySurface != null && node.url.startsWith('dsh://')) {
+        const parsed = parseEntityUri(node.url)
+        if (parsed !== undefined) {
+          const labelText = node.children
+            .filter((child): child is Md.Text => child.type === 'text')
+            .map(child => child.value)
+            .join('')
+            .trim()
+          return (
+            <EntityChip
+              key={key}
+              kind={parsed.kind}
+              id={parsed.id}
+              spaceId={parsed.spaceId}
+              anchor={parsed.anchor}
+              label={labelText === '' || labelText === node.url ? undefined : labelText}
+            />
+          )
+        }
+      }
       if (context.intelligentUi === true) {
         const citation = isCompactCitationLink(node)
         if (citation !== undefined) {

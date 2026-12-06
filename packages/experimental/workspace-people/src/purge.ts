@@ -4,12 +4,9 @@
  * @module @moonweaveai/dsh-experimental-workspace-people/purge
  */
 
-import { z } from 'zod'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident'
-import { EntityId, type ActionDefinition } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { PERSON_KIND, bump, dropPatch, invalid, requireManager, type PeopleEnv } from './support.ts'
-
-const purgeInput = z.object({ kind: z.enum(['project', 'task', 'doc', 'file', 'goal', 'person']), id: z.string().min(1) })
 
 const DELEGATE: Readonly<Record<'project' | 'task' | 'doc' | 'file' | 'goal', string>> = {
   project: 'purgeProject',
@@ -25,8 +22,15 @@ const DELEGATE: Readonly<Record<'project' | 'task' | 'doc' | 'file' | 'goal', st
  * @returns the disposer that removes the registration.
  */
 export function registerPurge({ ctx, domain }: PeopleEnv): () => void {
+  const sk = ctx.workspaceDomain.schemaKit
+  const purgeInput = sk.object({
+    kind: sk.enum(['project', 'task', 'doc', 'file', 'goal', 'person'] as const),
+    id: sk.entityRef(undefined, { aliases: ['entityId'] }),
+  })
   return ctx.workspaceDomain.registerAction('purge', {
-    authority: 'sensitive', actionClass: 'workforce', input: purgeInput,
+    authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+    summary: 'Permanently purge a retired person or delegate purging a trashed workspace entity.',
+    input: purgeInput,
     plan(input, actor) {
       requireManager(ctx, actor)
       if (input.kind !== 'person') {
@@ -81,5 +85,5 @@ export function registerPurge({ ctx, domain }: PeopleEnv): () => void {
       }
       throw invalid('person.not-found', { id: input.id })
     },
-  } satisfies ActionDefinition<z.infer<typeof purgeInput>>)
+  })
 }

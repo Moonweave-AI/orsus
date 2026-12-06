@@ -58,6 +58,21 @@ export const detectTrigger: DetectTrigger = (draft, caret, guard) => {
       span: { start, end: caret, draftRev: 0 },
     }
   }
+  // Wikilink entity trigger: `[[query` without closing `]]` or newline before the caret.
+  for (let i = caret - 1; i >= 1; i--) {
+    const ch = draft.charAt(i)
+    if (ch === '\n' || ch === '\r' || ch === ']') break
+    if (ch === '[' && draft.charAt(i - 1) === '[') {
+      const start = i - 1
+      return {
+        trigger: '[[',
+        query: draft.slice(i + 1, caret),
+        quoted: false,
+        position: draft.search(/\S/) === start ? 'leading' : 'inline',
+        span: { start, end: caret, draftRev: 0 },
+      }
+    }
+  }
   for (let i = caret - 1; i >= 0; i--) {
     const ch = draft.charAt(i)
     if (WHITESPACE.test(ch)) return null

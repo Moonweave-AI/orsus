@@ -4,15 +4,18 @@
  * @module @moonweaveai/dsh-experimental-workspace-comms/messages
  */
 
-import { z } from 'zod'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { CHAT_REF_KINDS, ChannelId, ChatMessageId, SpaceChat, type ChatDelivery, type ChatMessage, type ChatRef } from '@moonweaveai/dsh-experimental-space-chat'
 import {
-  EntityId, type ActionDefinition, type ActorRef, type CollabCoordinatorService, type CollabDispatchRequest, type CollabHumanVerdict,
-  type EntityFilter, type EntityPage, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
+  EntityId, type ActorRef, type CollabCoordinatorService, type CollabDispatchRequest, type CollabHumanVerdict,
+  type EntityFilter, type EntityPage, type EntitySummary, type SemanticField, type WorkspaceActor,
+  type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { lookupCollabCoordinator, type CollabCoordinatorHandle } from './collab-coordinator.ts'
-import { entityOf, guard, idOf, isRetired, nameOf, pageOf, plain, putPatch, refOf, refuse, whereText, type CommsContext } from './core.ts'
+import {
+  entityHref, entityOf, guard, humanTitle, idOf, isRetired, looksLikeOpaqueId, nameOf, pageOf, plain, putPatch,
+  refOf, refuse, whereText, type CommsContext,
+} from './core.ts'
 import { addressesEveryone, isStopCommand, maskQuotedAndCode } from './floor-controller.ts'
 import { GROUP_KIND } from './groups.ts'
 import { matchNamedRosterAgents } from './mission-scheduler.ts'
@@ -316,33 +319,56 @@ export function resolveMentionedActors(c: CommsContext, conv: string, actor: Wor
   return resolved
 }
 
-const fileInput = z.object({ name: z.string().min(1), mediaType: z.string().min(1), data: z.string().min(1) })
-const attachmentInput = z.object({
-  name: z.string().min(1).optional(),
-  fileName: z.string().min(1).optional(),
-  mediaType: z.string().min(1),
-  data: z.string().min(1),
-}).refine(value => (value.fileName ?? value.name) !== undefined, 'fileName or name is required')
-const refInput = z.object({ kind: z.enum(CHAT_REF_KINDS), id: z.string().min(1) })
-const sendInput = z.object({
-  conv: z.string().min(1),
-  text: z.string().trim().min(1),
-  replyTo: z.string().min(1).optional(),
-  route: z.union([z.string().min(1), z.array(z.string().min(1))]).optional(),
-  files: z.array(fileInput).optional(),
-  attachments: z.array(attachmentInput).optional(),
-  refs: z.array(refInput).optional(),
-  referenceUrls: z.array(z.string().min(1)).optional(),
-})
-const replyInput = z.object({
-  id: z.string().min(1).optional(),
-  to: z.string().min(1).optional(),
-  text: z.string().trim().min(1),
-}).refine(value => (value.to ?? value.id) !== undefined, 'id or to is required')
-const editInput = z.object({ id: z.string().min(1), text: z.string().trim().min(1) })
-const idInput = z.object({ id: z.string().min(1) })
-const reactInput = z.object({ id: z.string().min(1), emoji: z.string().min(1).max(16) })
-const pinInput = z.object({ id: z.string().min(1), pinned: z.boolean().optional() })
+interface SendExtra {
+  readonly replyTo?: string | undefined
+  readonly route?: string | readonly string[] | undefined
+  readonly files?: readonly { readonly name: string; readonly mediaType: string; readonly data: string }[] | undefined
+  readonly attachments?: readonly {
+    readonly name?: string | undefined
+    readonly fileName?: string | undefined
+    readonly mediaType: string
+    readonly data: string
+  }[] | undefined
+  readonly refs?: readonly ChatRef[] | undefined
+  readonly referenceUrls?: readonly string[] | undefined
+}
+
+const routeField: SemanticField<string | string[]> = {
+  meta: {
+    type: 'string | array<string>',
+    required: true,
+    description: 'Agent id or list of agent ids to route the message to.',
+  },
+  parse(raw, fieldName) {
+    if (typeof raw === 'string') {
+      return raw.length >= 1
+        ? { ok: true, value: raw }
+        : { ok: false, message: `Field '${fieldName}' must be a non-empty string.` }
+    }
+    if (Array.isArray(raw) && raw.every((entry): entry is string => typeof entry === 'string' && entry.length >= 1)) {
+      return { ok: true, value: [...raw] }
+    }
+    return { ok: false, message: `Field '${fieldName}' must be a non-empty string or an array of non-empty strings.` }
+  },
+}
+
+function summarizeMessage(c: CommsContext, entity: WorkspaceEntity): EntitySummary {
+  const deleted = entity['deleted'] === true
+  const rawText = typeof entity['text'] === 'string' ? entity['text'].trim() : ''
+  const title = deleted
+    ? 'Deleted message'
+    : humanTitle(rawText === '' ? '' : excerpt(rawText), String(entity.id), 'Message')
+  const from = typeof entity['from'] === 'string' ? entity['from'] : undefined
+  const sender = from === undefined ? undefined : nameOf(c, from)
+  const subtitle = sender !== undefined && sender.trim() !== '' && !looksLikeOpaqueId(sender) ? sender : undefined
+  return {
+    title,
+    ...(subtitle === undefined ? {} : { subtitle }),
+    icon: 'message',
+    statusTone: deleted ? 'danger' : 'neutral',
+    href: entityHref(MESSAGE_KIND, String(entity.id)),
+  }
+}
 
 /**
  * Register the `message` kind and its actions.
@@ -351,7 +377,7 @@ const pinInput = z.object({ id: z.string().min(1), pinned: z.boolean().optional(
  * @returns one disposer that removes every registration.
  */
 export function registerMessages(c: CommsContext, workspace: WorkspaceDomainService): () => void {
-  const send = (actor: WorkspaceActor, conv: string, text: string, extra: Partial<z.infer<typeof sendInput>>) => ({
+  const send = (actor: WorkspaceActor, conv: string, text: string, extra: SendExtra) => ({
     target: target('new', excerpt(text)),
     text: { key: 'message.sent', params: { excerpt: excerpt(text) } },
     async apply() {
@@ -384,31 +410,44 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
       const actorRef = refOf(actor)
       const channel = c.chat.channel(ChannelId(conv), actorRef)
       const humanNames = channel === undefined ? undefined : humanNamesMap(c, channel.members)
+      const groupTitle = channel?.group?.name ?? channel?.topic
       const collab = getCollabCoordinator(c)
-      const postChat = (options: {
+      const postChat = async (options: {
         readonly routed: boolean
         readonly deferDelivery: boolean
         readonly routeOverride?: readonly string[] | undefined
-      }) => guard(() => {
-        const effectiveRoute = options.routeOverride !== undefined
-          ? (options.routeOverride.length > 0 ? options.routeOverride : undefined)
-          : route
-        const base = {
-          channelId: ChannelId(conv),
-          content: text,
-          ...(refs.length === 0 ? {} : { refs }),
-          ...(options.routed && effectiveRoute !== undefined ? { route: effectiveRoute.map(id => ResidentId(id)) } : {}),
-          ...(attachments.length === 0 ? {} : { attachments }),
-          ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
-        }
-        return c.chat instanceof SpaceChat
-          ? c.chat.postMessage(actorRef, {
-            ...base,
-            ...(humanNames === undefined ? {} : { humanNames }),
-            ...(options.deferDelivery ? { deliver: false } : {}),
-          })
-          : c.chat.postMessage(actorRef, base)
-      })
+      }) => {
+        const posted = await guard(() => {
+          const effectiveRoute = options.routeOverride !== undefined
+            ? (options.routeOverride.length > 0 ? options.routeOverride : undefined)
+            : route
+          const base = {
+            channelId: ChannelId(conv),
+            content: text,
+            ...(refs.length === 0 ? {} : { refs }),
+            ...(options.routed && effectiveRoute !== undefined ? { route: effectiveRoute.map(id => ResidentId(id)) } : {}),
+            ...(attachments.length === 0 ? {} : { attachments }),
+            ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
+          }
+          return c.chat instanceof SpaceChat
+            ? c.chat.postMessage(actorRef, {
+              ...base,
+              ...(humanNames === undefined ? {} : { humanNames }),
+              ...(options.deferDelivery ? { deliver: false } : {}),
+            })
+            : c.chat.postMessage(actorRef, base)
+        })
+        await workspace.indexEntityRefs(
+          actor.spaceId,
+          {
+            kind: MESSAGE_KIND,
+            id: String(posted.message.id),
+            ...(groupTitle === undefined ? {} : { title: groupTitle }),
+          },
+          [text],
+        )
+        return posted
+      }
 
       const notifyDelivered = (deliveries: readonly ChatDelivery[]): void => {
         for (const delivery of deliveries) {
@@ -655,39 +694,119 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
       }
     },
   })
+  const disposeKind = workspace.registerKind(MESSAGE_KIND, {
+    descriptor: {
+      summary: 'Chat message in a group channel or direct message.',
+      searchableFields: ['text'],
+      summarize: entity => summarizeMessage(c, entity),
+    },
+    list(filter: EntityFilter, viewer: WorkspaceActor): EntityPage {
+      const ref = refOf(viewer)
+      const named = whereText(filter, 'conv')
+      const conversations = named === undefined
+        ? c.chat.channels(ref).filter(channel => channel.scope.kind === 'group' || channel.scope.kind === 'dm').map(channel => channel.id)
+        : [ChannelId(named)]
+      const items = conversations.flatMap(conv => c.chat.messages(conv, ref).slice(-c.limits.historyWindow))
+        .map(message => messageEntity(c, message))
+      return pageOf(items, filter)
+    },
+    get(id: EntityId, viewer: WorkspaceActor): WorkspaceEntity | undefined {
+      const message = c.chat.message(ChatMessageId(id), refOf(viewer))
+      return message === undefined ? undefined : messageEntity(c, message)
+    },
+  })
+  const sk = workspace.schemaKit
+
+  const fileField = sk.struct({
+    name: sk.string({ min: 1 }),
+    mediaType: sk.string({ min: 1 }),
+    data: sk.string({ min: 1 }),
+  })
+  const attachmentStruct = sk.object({
+    name: sk.optional(sk.string({ min: 1 })),
+    fileName: sk.optional(sk.string({ min: 1 })),
+    mediaType: sk.string({ min: 1 }),
+    data: sk.string({ min: 1 }),
+  }, {
+    refine: value => (value['fileName'] ?? value['name']) !== undefined ? undefined : 'fileName or name is required',
+  })
+  const attachmentField: SemanticField<{
+    readonly name?: string | undefined
+    readonly fileName?: string | undefined
+    readonly mediaType: string
+    readonly data: string
+  }> = {
+    meta: { type: 'object', required: true, nestedFields: attachmentStruct.describe().fields },
+    parse(raw, fieldName) {
+      const parsed = attachmentStruct.safeParseDetailed(raw)
+      return parsed.success
+        ? { ok: true, value: parsed.data }
+        : { ok: false, message: `${fieldName}: ${parsed.error.message}` }
+    },
+  }
+  const refField = sk.struct({
+    kind: sk.enum(CHAT_REF_KINDS),
+    id: sk.string({ min: 1 }),
+  })
+  const sendInput = sk.object({
+    conv: sk.entityRef(GROUP_KIND, { aliases: ['group', 'groupId', 'channel', 'channelId'] }),
+    text: sk.string({ trim: true, min: 1, aliases: ['content', 'body', 'message'] }),
+    replyTo: sk.optional(sk.entityRef(MESSAGE_KIND, { aliases: ['replyToId'] })),
+    route: sk.optional(routeField),
+    files: sk.optional(sk.array(fileField)),
+    attachments: sk.optional(sk.array(attachmentField)),
+    refs: sk.optional(sk.array(refField)),
+    referenceUrls: sk.optional(sk.array(sk.string({ min: 1 }))),
+  })
+  const replyInput = sk.object({
+    id: sk.optional(sk.entityRef(MESSAGE_KIND)),
+    to: sk.optional(sk.entityRef(MESSAGE_KIND, { aliases: ['messageId', 'replyTo'] })),
+    text: sk.string({ trim: true, min: 1, aliases: ['content', 'body', 'message'] }),
+  }, {
+    refine: value => (value['to'] ?? value['id']) !== undefined ? undefined : 'id or to is required',
+  })
+  const messageIdField = sk.entityRef(MESSAGE_KIND, { aliases: ['messageId'] })
+  const editInput = sk.object({
+    id: messageIdField,
+    text: sk.string({ trim: true, min: 1, aliases: ['content', 'body', 'message'] }),
+  })
+  const idInput = sk.object({ id: messageIdField })
+  const reactInput = sk.object({
+    id: messageIdField,
+    emoji: sk.string({ min: 1, max: 16 }),
+  })
+  const pinInput = sk.object({
+    id: messageIdField,
+    pinned: sk.optional(sk.boolean()),
+  })
+
   const disposers = [
-    workspace.registerKind(MESSAGE_KIND, {
-      list(filter: EntityFilter, viewer: WorkspaceActor): EntityPage {
-        const ref = refOf(viewer)
-        const named = whereText(filter, 'conv')
-        const conversations = named === undefined
-          ? c.chat.channels(ref).filter(channel => channel.scope.kind === 'group' || channel.scope.kind === 'dm').map(channel => channel.id)
-          : [ChannelId(named)]
-        const items = conversations.flatMap(conv => c.chat.messages(conv, ref).slice(-c.limits.historyWindow))
-          .map(message => messageEntity(c, message))
-        return pageOf(items, filter)
-      },
-      get(id: EntityId, viewer: WorkspaceActor): WorkspaceEntity | undefined {
-        const message = c.chat.message(ChatMessageId(id), refOf(viewer))
-        return message === undefined ? undefined : messageEntity(c, message)
-      },
-    }),
+    disposeKind,
     workspace.registerAction('sendMessage', {
       authority: 'routine',
+      area: 'comms',
+      kind: MESSAGE_KIND,
+      summary: 'Send a message to a group or direct message conversation.',
       input: sendInput,
       plan: (input, actor) => send(actor, input.conv, input.text, input),
-    } satisfies ActionDefinition<z.infer<typeof sendInput>, { id: string; deliveries: DeliveryCounts }>),
+    }),
     workspace.registerAction('replyMessage', {
       authority: 'routine',
+      area: 'comms',
+      kind: MESSAGE_KIND,
+      summary: 'Reply directly to an existing message in its conversation.',
       input: replyInput,
       plan(input, actor) {
         const targetId = (input.to ?? input.id) as string
         const parent = messageOf(c, targetId, actor)
         return send(actor, parent.channelId, input.text, { replyTo: parent.id })
       },
-    } satisfies ActionDefinition<z.infer<typeof replyInput>, { id: string; deliveries: DeliveryCounts }>),
+    }),
     workspace.registerAction('editMessage', {
       authority: 'routine',
+      area: 'comms',
+      kind: MESSAGE_KIND,
+      summary: 'Edit the text of an existing message.',
       input: editInput,
       plan(input, actor) {
         const message = messageOf(c, input.id, actor)
@@ -696,14 +815,28 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           text: { key: 'message.edited', params: { excerpt: excerpt(input.text) } },
           async apply() {
             await guard(() => c.chat.editMessage(message.id, input.text, refOf(actor)))
+            const channel = c.chat.channel(message.channelId, refOf(actor))
+            const groupTitle = channel?.group?.name ?? channel?.topic
+            await workspace.indexEntityRefs(
+              actor.spaceId,
+              {
+                kind: MESSAGE_KIND,
+                id: String(message.id),
+                ...(groupTitle === undefined ? {} : { title: groupTitle }),
+              },
+              [input.text],
+            )
             return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id)] }
           },
           inverse: () => ({ action: 'editMessage', input: { id: message.id, text: message.content } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof editInput>, null>),
+    }),
     workspace.registerAction('deleteMessage', {
       authority: 'routine',
+      area: 'comms',
+      kind: MESSAGE_KIND,
+      summary: 'Soft-delete a message.',
       input: idInput,
       plan(input, actor) {
         const message = messageOf(c, input.id, actor)
@@ -717,9 +850,12 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           inverse: () => ({ action: 'restoreMessage', input: { id: message.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    }),
     workspace.registerAction('restoreMessage', {
       authority: 'routine',
+      area: 'comms',
+      kind: MESSAGE_KIND,
+      summary: 'Restore a previously deleted message.',
       input: idInput,
       plan(input, actor) {
         const message = messageOf(c, input.id, actor)
@@ -733,9 +869,12 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           inverse: () => ({ action: 'deleteMessage', input: { id: message.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    }),
     workspace.registerAction('toggleReaction', {
       authority: 'routine',
+      area: 'comms',
+      kind: MESSAGE_KIND,
+      summary: 'Add or remove an emoji reaction on a message.',
       input: reactInput,
       plan(input, actor) {
         const message = messageOf(c, input.id, actor)
@@ -749,9 +888,12 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           inverse: () => ({ action: 'toggleReaction', input }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof reactInput>, null>),
+    }),
     workspace.registerAction('pinMessage', {
       authority: 'routine',
+      area: 'comms',
+      kind: MESSAGE_KIND,
+      summary: 'Pin or unpin a message in its conversation.',
       input: pinInput,
       plan(input, actor) {
         const message = messageOf(c, input.id, actor)
@@ -766,7 +908,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           inverse: () => ({ action: 'pinMessage', input: { id: message.id, pinned: !pinned } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof pinInput>, null>),
+    }),
   ]
   return () => { for (const dispose of disposers) dispose() }
 }

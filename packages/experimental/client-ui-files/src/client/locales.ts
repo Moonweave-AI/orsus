@@ -245,6 +245,8 @@ export const zh = {
   'breadcrumb': '面包屑导航',
   'linkLocalFolder': '关联本地文件夹',
   'noLinkedFolderDesc': '关联本地文件夹后，可以在这里浏览、编辑并让智能体协作处理文件。',
+  'entity.trashed': '已在废纸篓',
+  'entity.emptyPreview': '暂无文本预览',
 } satisfies Record<string, string>
 
 /** Keys of the `files` namespace. */
@@ -492,4 +494,6 @@ export const en = {
   'breadcrumb': 'Breadcrumb',
   'linkLocalFolder': 'Link local folder',
   'noLinkedFolderDesc': 'Link a local folder in Space settings to browse, edit, and collaborate on files here.',
+  'entity.trashed': 'Trashed',
+  'entity.emptyPreview': 'No text preview',
 } satisfies Record<FilesKey, string>

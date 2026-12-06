@@ -31,6 +31,7 @@
       "inject": [
         "@moonweaveai/dsh-api-remotes",
         "@moonweaveai/dsh-client-locale",
+        "@moonweaveai/dsh-client-ui-entity-surface",
         "@moonweaveai/dsh-client-ui-layout",
         "@moonweaveai/dsh-client-ui-renderer",
         "@moonweaveai/dsh-client-ui-primitives",
@@ -55,6 +56,7 @@
     "@moonweaveai/dsh-client-locale": "workspace:*",
     "@moonweaveai/dsh-client-store": "workspace:*",
     "@moonweaveai/dsh-client-test-runtime": "workspace:*",
+    "@moonweaveai/dsh-client-ui-entity-surface": "workspace:*",
     "@moonweaveai/dsh-client-ui-layout": "workspace:*",
     "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
     "@moonweaveai/dsh-client-ui-renderer": "workspace:*",

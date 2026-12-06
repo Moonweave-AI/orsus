@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { Context } from '@moonweaveai/cordis'
 import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { EntityId, schemaKit } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { ACCESS, Changes } from '../src/kernel.ts'
 import { apply as workApply, Config as workConfig, inject as workInject, resolveSpaceWorkspaceDir } from '../src/index.ts'
 import { workDomainSpec } from '../src/schema.ts'
@@ -604,6 +604,7 @@ describe('runs, schedules, and automations', () => {
       const announcements: Array<{ spaceId: string; patches: readonly unknown[] }> = []
       const adapters = new Map<string, { get(id: EntityId, actor: { kind: 'human'; id: string; spaceId: string }): Record<string, unknown> | undefined }>()
       restartCtx.provide('workspaceDomain', {
+        schemaKit,
         registerKind: (kind: string, adapter: { get(id: EntityId, actor: { kind: 'human'; id: string; spaceId: string }): Record<string, unknown> | undefined }) => {
           adapters.set(kind, adapter)
           return () => { adapters.delete(kind) }
@@ -784,6 +785,7 @@ describe('runs, schedules, and automations', () => {
       const announcements: Array<{ spaceId: string; patches: readonly unknown[] }> = []
       const adapters = new Map<string, { get(id: EntityId, actor: { kind: 'human'; id: string; spaceId: string }): Record<string, unknown> | undefined }>()
       healCtx.provide('workspaceDomain', {
+        schemaKit,
         registerKind: (kind: string, adapter: { get(id: EntityId, actor: { kind: 'human'; id: string; spaceId: string }): Record<string, unknown> | undefined }) => {
           adapters.set(kind, adapter)
           return () => { adapters.delete(kind) }
@@ -911,6 +913,7 @@ describe('runs, schedules, and automations', () => {
 
         const adapters = new Map<string, { get(id: EntityId, viewer: { kind: 'human'; id: string; spaceId: string }): Record<string, unknown> | undefined }>()
         healCtx.provide('workspaceDomain', {
+          schemaKit,
           registerKind: (kind: string, adapter: { get(id: EntityId, viewer: { kind: 'human'; id: string; spaceId: string }): Record<string, unknown> | undefined }) => {
             adapters.set(kind, adapter)
             return () => { adapters.delete(kind) }

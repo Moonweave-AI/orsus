@@ -1,6 +1,10 @@
 /** Behavior of the work kinds: every action path, cascade, undo, authority, and Space isolation. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { Context } from '@moonweaveai/cordis'
+import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { EntityId, WorkspaceActionInvalid } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { ACCESS, Changes } from '../src/kernel.ts'
+import { workDomainSpec } from '../src/schema.ts'
 import { failed, ok, setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -397,13 +401,30 @@ describe('stream and isolation', () => {
     expect(stale).toBe(host.domain)
   })
 
-  it('reports a concurrent write as invalid with work.changed', async () => {
-    const { act, project } = await withProject()
+  it('serializes concurrent updateTask calls via lockKeys and rejects a stale Changes write with work.changed', async () => {
+    const { act, get, project } = await withProject()
     ok(await act('createTask', { title: 'One', project }))
-    const [a, b] = await Promise.all([act('updateTask', { id: 'CAN-1', patch: { prio: 1 } }), act('updateTask', { id: 'CAN-1', patch: { prio: 2 } })])
-    const results = [a, b]
-    expect(results.filter(result => result.ok)).toHaveLength(1)
-    expect(failed(results.find(result => !result.ok)!).reason.key).toBe('work.changed')
+    const [a, b] = await Promise.all([
+      act('updateTask', { id: 'CAN-1', patch: { prio: 1 } }),
+      act('updateTask', { id: 'CAN-1', patch: { status: 'progress' } }),
+    ])
+    expect(a.ok).toBe(true)
+    expect(b.ok).toBe(true)
+    expect(get('task', 'CAN-1')).toMatchObject({ prio: 1, status: 'progress', rev: 3 })
+
+    // Direct stale optimistic write against Changes still fails loudly with `work.changed`.
+    const mem = new Context()
+    try {
+      await mountMemoryStorageDomain(mem)
+      const workDomain = await mem.storageDomain.open(workDomainSpec)
+      const before = { id: 'p1', spaceId: 's1', name: 'P', lead: null, members: [], health: 'on' as const, due: 10, hue: 'blue', status: 'active' as const, rev: 1 }
+      await new Changes(workDomain).put('project', ACCESS.project, undefined, before).apply(null)
+      await new Changes(workDomain).put('project', ACCESS.project, before, { ...before, name: 'P2', rev: 2 }).apply(null)
+      await expect(new Changes(workDomain).put('project', ACCESS.project, before, { ...before, name: 'Stale', rev: 2 }).apply(null))
+        .rejects.toMatchObject({ reason: { key: 'work.changed' } } satisfies Partial<WorkspaceActionInvalid>)
+    } finally {
+      await mem.fiber.dispose()
+    }
   })
 
   it('persists full task fields on create and undoes mergeTasks cleanly', async () => {
@@ -520,5 +541,151 @@ describe('stream and isolation', () => {
     const foreign = host.human(host.stranger, host.other.id)
     expect(failed(await host.domain.act('updateTask', { id: 'CAN-1', patch: {} }, foreign)).reason.key).toBe('task.not-found')
     expect(host.domain.query('task', {}, foreign).items).toEqual([])
+  })
+})
+
+describe('workspace-domain v2 descriptors, schemaKit, redirects, and backlinks', () => {
+  it('summarizes every registered work kind and resolves task, project, and milestone refs', async () => {
+    const { act, host, actor } = await fixture()
+    const projId = ok(await act('createProject', { title: 'Apollo Mission', desc: 'Moonshot', health: 'risk', due: '2026-12-31' })).value as string
+    const taskId = ok(await act('createTask', {
+      name: 'Launch telemetry',
+      projectId: `dsh://project/${projId}`,
+      status: 'in_progress',
+      priority: 'urgent',
+      due: '2026-12-20',
+      start: '2026-12-01',
+      description: `Tracks dsh://project/${projId}`,
+    })).value as string
+    const doneTaskId = ok(await act('createTask', { title: 'Preflight', project: projId, status: 'completed', blocked: false })).value as string
+    const blockedTaskId = ok(await act('createTask', { title: 'Blocked step', project: projId, status: 'open', blocked: true })).value as string
+    const canceledTaskId = ok(await act('createTask', { title: 'Dropped', project: projId, status: 'cancelled' })).value as string
+    const milestoneId = ok(await act('createMilestone', { projectId: projId, title: 'Orbit Insertion', date: '2026-12-25' })).value as string
+    const viewId = ok(await act('saveView', { name: 'Sprint Board', layout: 'board' })).value as string
+    const blockId = ok(await act('createBlock', { title: 'Deep review', date: '2026-12-15', from: 9, to: 11, state: 'running' })).value as string
+    const run = ok(await act('startRun', { id: 'run-v2', task: taskId, title: 'Telemetry check' })).value as { id: string }
+    const sched = ok(await act('createSchedule', { id: 'sc-v2', title: 'Daily standup', every: 'Daily 09:00' })).value as { id: string }
+    const auto = ok(await act('createAutomation', { id: 'au-v2', title: 'PR triage', trigger: 'webhook:pr' })).value as { id: string }
+
+    expect(host.domain.summarizeEntity('project', EntityId(projId), actor)).toEqual({
+      title: 'Apollo Mission',
+      badge: 'risk',
+      icon: 'project',
+      statusTone: 'warning',
+      href: `dsh://project/${projId}`,
+    })
+    expect(host.domain.summarizeEntity('task', EntityId(taskId), actor)).toEqual({
+      title: 'Launch telemetry',
+      badge: taskId,
+      subtitle: 'progress',
+      icon: 'task',
+      statusTone: 'info',
+      href: `dsh://task/${taskId}`,
+    })
+    expect(host.domain.summarizeEntity('task', EntityId(doneTaskId), actor)?.statusTone).toBe('success')
+    expect(host.domain.summarizeEntity('task', EntityId(blockedTaskId), actor)?.statusTone).toBe('warning')
+    expect(host.domain.summarizeEntity('task', EntityId(canceledTaskId), actor)?.statusTone).toBe('neutral')
+    expect(host.domain.summarizeEntity('milestone', EntityId(milestoneId), actor)).toEqual({
+      title: 'Orbit Insertion',
+      icon: 'milestone',
+      href: `dsh://milestone/${milestoneId}`,
+    })
+    expect(host.domain.summarizeEntity('view', EntityId(viewId), actor)).toEqual({
+      title: 'Sprint Board',
+      badge: 'board',
+      icon: 'view',
+      href: `dsh://view/${viewId}`,
+    })
+    expect(host.domain.summarizeEntity('block', EntityId(blockId), actor)).toEqual({
+      title: 'Deep review',
+      subtitle: 'running',
+      badge: 'focus',
+      icon: 'block',
+      statusTone: 'info',
+      href: `dsh://block/${blockId}`,
+    })
+    expect(host.domain.summarizeEntity('run', EntityId(run.id), actor)).toEqual({
+      title: 'Telemetry check',
+      badge: 'running',
+      icon: 'run',
+      statusTone: 'info',
+      href: `dsh://run/${run.id}`,
+    })
+    expect(host.domain.summarizeEntity('schedule', EntityId(sched.id), actor)).toEqual({
+      title: 'Daily standup',
+      subtitle: 'Daily 09:00',
+      badge: 'active',
+      icon: 'schedule',
+      statusTone: 'success',
+      href: `dsh://schedule/${sched.id}`,
+    })
+    expect(host.domain.summarizeEntity('automation', EntityId(auto.id), actor)).toEqual({
+      title: 'PR triage',
+      subtitle: 'webhook:pr',
+      badge: 'on',
+      icon: 'automation',
+      statusTone: 'success',
+      href: `dsh://automation/${auto.id}`,
+    })
+
+    // resolveEntityRef for task (case-insensitive CAN-*, URI, title), project (ID, name), milestone (ID, title)
+    expect(host.domain.resolveEntityRef('task', taskId.toLowerCase(), actor)).toMatchObject({ status: 'exact', id: taskId })
+    expect(host.domain.resolveEntityRef('task', `dsh://task/${taskId}`, actor)).toMatchObject({ status: 'exact', id: taskId })
+    expect(host.domain.resolveEntityRef('task', 'Launch telemetry', actor)).toMatchObject({ status: 'exact', id: taskId })
+    expect(host.domain.resolveEntityRef('project', 'Apollo Mission', actor)).toMatchObject({ status: 'exact', id: projId })
+    expect(host.domain.resolveEntityRef('milestone', 'Orbit Insertion', actor)).toMatchObject({ status: 'exact', id: milestoneId })
+    expect(host.domain.resolveEntityRef('task', 'does-not-exist', actor)).toEqual({ status: 'none' })
+  })
+
+  it('normalizes flat patches, aliases, ISO dates, redirects, and backlinks on tasks and projects', async () => {
+    const { act, get, host, actor } = await fixture()
+    const projId = ok(await act('createProject', { title: 'Core', desc: 'Initial', due: '2026-12-31', goal: 'g-alpha' })).value as string
+    expect(get('project', projId)).toMatchObject({ name: 'Core', description: 'Initial', goalId: 'g-alpha' })
+    expect(typeof get('project', projId)?.['due']).toBe('number')
+
+    // Flat updateProject via editProject alias
+    ok(await act('editProject', { projectId: projId, title: 'Core v2', desc: 'Updated', due: '2027-01-15' }))
+    expect(get('project', projId)).toMatchObject({ name: 'Core v2', description: 'Updated' })
+
+    // Create task with desc referencing project -> populates backlinks
+    const taskId = ok(await act('createTask', {
+      name: 'Wire backlinks',
+      projectId: projId,
+      status: 'doing',
+      priority: 'high',
+      body: `Linked to dsh://project/${projId}`,
+      due: '2026-12-20',
+    })).value as string
+    expect(get('task', taskId)).toMatchObject({
+      title: 'Wire backlinks',
+      status: 'progress',
+      prio: 3,
+      desc: `Linked to dsh://project/${projId}`,
+    })
+    expect(host.domain.backlinksOf({ kind: 'project', id: EntityId(projId) }, actor)).toEqual([
+      expect.objectContaining({ fromKind: 'task', fromId: taskId, fromTitle: 'Wire backlinks' }),
+    ])
+
+    // Flat updateTask via editTask alias + clearing desc clears backlinks
+    ok(await act('editTask', { taskId, status: 'finished', priority: 'low', description: null }))
+    expect(get('task', taskId)).toMatchObject({ status: 'done', prio: 1 })
+    expect(host.domain.backlinksOf({ kind: 'project', id: EntityId(projId) }, actor)).toEqual([])
+
+    // Declarative redirects on updateTask (project -> moveTask) and moveTask (status -> updateTask)
+    const redirectMove = failed(await act('updateTask', { id: taskId, project: projId }))
+    expect(redirectMove.status).toBe('invalid')
+    if (redirectMove.status === 'invalid') {
+      expect(redirectMove.remediation?.suggestedActions).toEqual(['moveTask'])
+    }
+    const redirectUpdate = failed(await act('moveTask', { id: taskId, project: projId, status: 'done' }))
+    expect(redirectUpdate.status).toBe('invalid')
+    if (redirectUpdate.status === 'invalid') {
+      expect(redirectUpdate.remediation?.suggestedActions).toEqual(['updateTask'])
+    }
+
+    // Schema introspection reports area, kind, aliases, and structured input fields
+    const info = host.domain.describeAction('editTask')
+    expect(info).toMatchObject({ name: 'updateTask', area: 'work', kind: 'task', aliases: ['editTask'] })
+    expect(info?.input?.fields.some(f => f.name === 'id' && f.aliases?.includes('taskId'))).toBe(true)
   })
 })

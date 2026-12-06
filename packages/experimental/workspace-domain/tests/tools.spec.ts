@@ -1,7 +1,6 @@
 /** Model-facing v7 workspace domain tools: workspace_list, workspace_get, workspace_act, workspace_activity, and prompt guidance. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { z } from 'zod'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
@@ -66,6 +65,12 @@ describe('workspace-domain model tools', () => {
     expect(host.ctx.tools.attestedEffect(host.ctx.tools.get('workspace_act')!)).toEqual({
       plugin: WORKSPACE_DOMAIN_PLUGIN, effect: 'write', intrinsic: false,
     })
+    expect(host.ctx.tools.attestedEffect(host.ctx.tools.get('workspace_batch')!)).toEqual({
+      plugin: WORKSPACE_DOMAIN_PLUGIN, effect: 'write', intrinsic: false,
+    })
+    expect(host.ctx.tools.attestedEffect(host.ctx.tools.get('workspace_schema')!)).toEqual({
+      plugin: WORKSPACE_DOMAIN_PLUGIN, effect: 'read', intrinsic: true,
+    })
     expect(host.domain.listKinds()).toEqual(expect.arrayContaining(['label', 'note']))
     expect(host.domain.listActions()).toEqual(expect.arrayContaining(['note.write', 'note.drop']))
 
@@ -74,11 +79,10 @@ describe('workspace-domain model tools', () => {
     expect(section).toBeDefined()
     expect(section?.text).toContain('workspace_list')
     expect(section?.text).toContain('workspace_act')
+    expect(section?.text).toContain('workspace_batch')
+    expect(section?.text).toContain('workspace_schema')
+    expect(section?.text).toContain('dsh://<kind>/<id>')
     expect(section?.text).toContain('note')
-    expect(section?.text).toContain('createBlock')
-    expect(section?.text).toContain('createGoal')
-    expect(section?.text).toContain('installPlugin')
-    expect(section?.text).toContain('createSkill')
   })
 
   it('runs workspace_act, workspace_list, workspace_get, and workspace_activity for a human Space session', async () => {
@@ -249,67 +253,94 @@ describe('workspace-domain model tools', () => {
     })
     const subAgent = { id: subSession.id, session: subSession } as Agent
     const subAssembled = await host.ctx.systemPrompt.assemble({ agent: subAgent })
-    expect(subAssembled.contexts.find(entry => entry.name === 'workspace-domain:context')?.text ?? '').toBe('')
+    const subCtx = subAssembled.contexts.find(entry => entry.name === 'workspace-domain:context')?.text ?? ''
+    expect(subCtx).toContain('Delegated Space execution anchor:')
+    expect(subCtx).not.toContain('Live Space workspace context:')
   })
 
-  it('normalizes workspace action aliases, dates, priorities, statuses, and flat patches symmetrically', async () => {
+  it('normalizes declarative schemaKit aliases, dates, enums, flat patches, and exposes workspace_schema + remediation', async () => {
     const { host, makeAgent, run } = await fixture()
+    const sk = host.domain.schemaKit
     const captured: Array<{ action: string; input: unknown }> = []
-    const registerProbe = (action: string) => {
-      host.domain.registerAction(action, {
-        authority: 'routine',
-        input: z.record(z.string(), z.unknown()),
-        plan: input => ({
-          target: { kind: 'note', id: 'probe' as never },
-          text: { key: 'note.written' },
-          apply: async () => {
-            captured.push({ action, input })
-            return { value: { ok: true }, patches: [] }
-          },
-        }),
-      })
-    }
-    for (const action of [
-      'createTask', 'updateTask', 'moveTask', 'createProject', 'renameProject', 'updateProject',
-      'createMilestone', 'createGoal', 'updateGoal', 'createKeyResult', 'updateKeyResult',
-      'checkIn', 'linkProject', 'setDocMeta',
-    ]) {
-      registerProbe(action)
-    }
+
+    host.domain.registerAction('createTask', {
+      authority: 'routine',
+      kind: 'task',
+      area: 'work',
+      input: sk.object({
+        title: sk.string({ min: 1, trim: true, aliases: ['name'] }),
+        desc: sk.optional(sk.prose({ aliases: ['description'] })),
+        project: sk.optional(sk.entityRef('project', { aliases: ['projectId'] })),
+        prio: sk.optional(sk.enum([0, 1, 2, 3, 4] as const, {
+          aliases: ['priority'],
+          valueAliases: { urgent: 4, high: 3, medium: 2, low: 1, none: 0 },
+        })),
+        status: sk.optional(sk.enum(['backlog', 'todo', 'progress', 'review', 'done', 'canceled'] as const, {
+          valueAliases: { in_progress: 'progress', completed: 'done' },
+        })),
+        due: sk.optional(sk.utcDay()),
+      }),
+      plan: input => ({
+        target: { kind: 'task', id: 'probe' as never },
+        text: { key: 'task.created' },
+        apply: async () => {
+          captured.push({ action: 'createTask', input })
+          return { value: { id: 'CAN-1', ok: true }, patches: [] }
+        },
+      }),
+    })
+
+    host.domain.registerAction('updateGoal', {
+      authority: 'routine',
+      kind: 'goal',
+      aliases: ['editGoal'],
+      input: sk.patchEnvelope(
+        { id: sk.entityRef('goal', { aliases: ['goalId'] }) },
+        {
+          confidence: sk.optional(sk.enum(['on', 'risk', 'off'] as const, { aliases: ['health'] })),
+          end: sk.optional(sk.isoDate()),
+        },
+      ),
+      plan: input => ({
+        target: { kind: 'goal', id: input.id as never },
+        text: { key: 'goal.updated' },
+        apply: async () => {
+          captured.push({ action: 'updateGoal', input })
+          return { value: { id: input.id, ok: true }, patches: [] }
+        },
+      }),
+    })
 
     const human = makeAgent('norm-human')
-    await run(human, 'workspace_act', {
-      action: 'moveTask',
-      input: { id: 'CAN-1', status: 'in_progress' },
+    const schemaRes = await run(human, 'workspace_schema', { action: 'editGoal' })
+    expect(schemaRes.isError).toBe(false)
+    expect(schemaRes.json).toMatchObject({
+      found: true,
+      schema: { name: 'updateGoal', aliases: ['editGoal'] },
     })
-    await run(human, 'workspace_act', {
-      action: 'updateProject',
-      input: { id: 'p-1', title: 'Renamed Proj' },
-    })
+
     await run(human, 'workspace_act', {
       action: 'createTask',
-      input: { name: 'Ship', description: 'Details', projectId: 'p-1', priority: 'urgent', status: 'completed', due: '2026-12-06' },
+      input: { name: 'Ship', description: 'Details', projectId: 'dsh://project/p-1', priority: 'urgent', status: 'completed', due: '2026-12-06' },
     })
     await run(human, 'workspace_act', {
-      action: 'updateGoal',
-      input: { id: 'g-1', health: 'risk', end: 20793 },
+      action: 'editGoal',
+      input: { goalId: 'g-1', health: 'risk', end: 20793 },
     })
-    await run(human, 'workspace_act', {
-      action: 'checkIn',
-      input: { goalId: 'g-1', health: 'on', note: 'Progressing smoothly' },
+
+    const bad = await run(human, 'workspace_act', {
+      action: 'createTask',
+      input: { title: 'Oops', bogusField: 123 },
     })
-    await run(human, 'workspace_act', {
-      action: 'setDocMeta',
-      input: { docId: 'd-1', projectId: 'p-1', goalId: 'g-1' },
+    expect(bad.json).toMatchObject({
+      ok: false,
+      status: 'invalid',
+      remediation: { unknownFields: ['bogusField'] },
     })
 
     expect(captured).toEqual([
-      { action: 'updateTask', input: { id: 'CAN-1', patch: { status: 'progress' } } },
-      { action: 'renameProject', input: { id: 'p-1', name: 'Renamed Proj' } },
       { action: 'createTask', input: { title: 'Ship', desc: 'Details', project: 'p-1', prio: 4, status: 'done', due: 20793 } },
       { action: 'updateGoal', input: { id: 'g-1', patch: { confidence: 'risk', end: '2026-12-06' } } },
-      { action: 'checkIn', input: { goal: 'g-1', health: 'on', text: 'Progressing smoothly' } },
-      { action: 'setDocMeta', input: { id: 'd-1', project: 'p-1', goal: 'g-1' } },
     ])
   })
 

@@ -4,6 +4,7 @@ import type { Context } from '@moonweaveai/cordis'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type {} from '@moonweaveai/dsh-client-locale/client'
+import type {} from '@moonweaveai/dsh-client-ui-entity-surface/client'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
@@ -11,6 +12,7 @@ import type {} from '@moonweaveai/dsh-experimental-client-workspace-store/client
 import type {} from '@moonweaveai/dsh-experimental-workspace-domain/remote'
 import type { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import { en, NS, zh, type FilesKey } from './locales.ts'
+import { registerFilesEntityAdapters } from './entity-adapters.tsx'
 import { FilesPage } from './FilesPage.tsx'
 import { FilesSidebar } from './FilesSidebar.tsx'
 import { FilesToasts } from './FilesToasts.tsx'
@@ -89,4 +91,12 @@ export function registerFiles(ctx: Context): void {
     name: 'sidebar.navigation', id: FILES_PANEL_ID, order: 20, locale: NS, inject: () => ({}),
   }, FilesSidebar))
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'files.toasts', locale: NS, inject: () => ({}) }, FilesToasts))
+  ctx.inject(['entityRegistry'], (entityScope) => {
+    entityScope.effect(() => registerFilesEntityAdapters({
+      entityRegistry: entityScope.entityRegistry,
+      ws: ctx.workspaceStore,
+      t,
+      openFilesPage: () => { ctx.layout.selectPanel(FILES_PANEL_ID) },
+    }), 'client-ui-files: entity adapters')
+  })
 }

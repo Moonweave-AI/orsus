@@ -6,9 +6,12 @@
  */
 
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { SchemaKit } from './schema-kit.ts'
 import type {
-  ActionInverse, ActivityFilter, ActivityPage, ActResult, AuthKind, Binding, EntityFilter, EntityId, EntityPage, EntityPatch,
-  EntityRef, I18nText, KindAdapter, WorkspaceActor, WorkspaceChange, WorkspaceEntity,
+  ActionInverse, ActionSchemaInfo, ActivityFilter, ActivityPage, ActResult, AuthKind, BacklinkEntry,
+  BatchActResult, BatchOperationInput, Binding, EntityFilter, EntityId, EntityPage, EntityPatch,
+  EntityRef, EntityRefResolution, EntitySummary, I18nText, KindAdapter, KindSchemaInfo,
+  WorkspaceActor, WorkspaceChange, WorkspaceEntity,
 } from './types.ts'
 
 /** Structural validator of an action input. A zod schema satisfies it. */
@@ -99,6 +102,22 @@ export interface ActionDefinition<I = JsonValue, R = JsonValue> {
    * An agent whose standing level for it is 3 or higher counts as Full.
    */
   readonly actionClass?: 'write-domain' | 'task' | 'message-agent' | 'message-human' | 'external-send' | 'workforce'
+  /** Alternative action names routed directly to this action (replaces procedural alias tables). */
+  readonly aliases?: readonly string[]
+  /** Concise human/model description of what this action does. */
+  readonly summary?: string
+  /** Functional domain area (e.g. `work`, `knowledge`, `comms`, `people`, `goals`). */
+  readonly area?: string
+  /** Primary entity kind this action targets. */
+  readonly kind?: string
+  /**
+   * Optional declarative entity mutex keys acquired before planning and applying, preventing lost updates
+   * when multiple agents concurrently mutate the same entity.
+   * @param input - validated input.
+   * @param actor - acting member or agent.
+   * @returns lock keys to acquire in sorted order.
+   */
+  readonly lockKeys?: (input: I, actor: WorkspaceActor) => readonly string[]
   /** Validates the input before anything else runs. */
   readonly input: InputValidator<I>
   /**
@@ -145,6 +164,8 @@ export interface ActOptions {
   readonly sessionId?: string
   /** Human principal who already approved this call in-flight so it applies immediately. */
   readonly approvedBy?: string
+  /** Optional idempotency key so retried calls with the same key and payload return the first committed outcome. */
+  readonly requestId?: string
 }
 
 /** Approval metadata returned when an agent call requires human confirmation before applying. */
@@ -161,6 +182,8 @@ export interface WorkspaceApprovalRequirement {
 
 /** The workspace domain service. */
 export interface WorkspaceDomainService {
+  /** Declarative semantic input combinators shared with domain providers without extra package value imports. */
+  readonly schemaKit: SchemaKit
   /**
    * Register the owner of one entity kind. An effect: pass the disposer to `ctx.effect`.
    * @param kind - kind name, unique across the Host.
@@ -293,4 +316,73 @@ export interface WorkspaceDomainService {
     actor: WorkspaceActor,
     options?: ActOptions,
   ): Promise<WorkspaceApprovalRequirement | undefined>
+
+  /**
+   * Describe one registered action (or alias) including its fields, aliases, enum options, and JSON example.
+   * @param name - action name or alias.
+   * @returns schema metadata, or undefined when unknown.
+   */
+  describeAction(name: string): ActionSchemaInfo | undefined
+
+  /**
+   * Describe one registered entity kind including its searchable fields and associated actions.
+   * @param kind - entity kind name.
+   * @returns kind schema metadata, or undefined when unknown.
+   */
+  describeKind(kind: string): KindSchemaInfo | undefined
+
+  /**
+   * Project one entity into a normalized human-readable {@link EntitySummary} via its kind descriptor.
+   * @param kind - registered entity kind.
+   * @param id - entity identifier.
+   * @param actor - viewer.
+   * @returns summary, or undefined when the entity is missing or hidden.
+   */
+  summarizeEntity(kind: string, id: EntityId, actor: WorkspaceActor): EntitySummary | undefined
+
+  /**
+   * Resolve a user or model reference query (id, key, or title) within one kind.
+   * @param kind - registered entity kind.
+   * @param query - raw query string.
+   * @param actor - viewer.
+   * @returns exact match, ambiguous candidates, or none.
+   */
+  resolveEntityRef(kind: string, query: string, actor: WorkspaceActor): EntityRefResolution
+
+  /**
+   * Execute an ordered batch of operations atomically with `$ops.<step>.<path>` substitution and reverse-order rollback.
+   * @param operations - ordered batch steps.
+   * @param actor - acting human or agent.
+   * @param options - optional force/session/approval context.
+   * @returns committed step results or rollback summary.
+   */
+  actBatch(operations: readonly BatchOperationInput[], actor: WorkspaceActor, options?: ActOptions): Promise<BatchActResult>
+
+  /**
+   * Serialize an async critical section over one or more entity lock keys using the domain's keyed mutex.
+   * @param keys - single lock key or array of lock keys.
+   * @param fn - critical section.
+   * @returns result of `fn`.
+   */
+  withEntityLock<T>(keys: string | readonly string[], fn: () => Promise<T>): Promise<T>
+
+  /**
+   * Extract and persist outbound entity references from one entity's text fields to keep the backlink graph fresh.
+   * @param spaceId - Space identifier.
+   * @param from - source entity identity and optional title.
+   * @param texts - prose/Markdown fields to scan.
+   */
+  indexEntityRefs(
+    spaceId: string,
+    from: { readonly kind: string; readonly id: string; readonly title?: string },
+    texts: readonly string[],
+  ): Promise<void>
+
+  /**
+   * Read inbound backlinks pointing at one target entity visible to `actor`.
+   * @param target - referenced entity kind and id.
+   * @param actor - viewer whose Space scopes the query.
+   * @returns inbound backlink entries sorted newest first.
+   */
+  backlinksOf(target: { readonly kind: string; readonly id: EntityId }, actor: WorkspaceActor): readonly BacklinkEntry[]
 }

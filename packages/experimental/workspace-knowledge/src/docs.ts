@@ -7,14 +7,14 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { z } from 'zod'
 import {
   EntityId, WorkspaceActionInvalid,
-  type ActionDefinition, type ApplyOutcome, type EntityFilter, type EntityPage, type EntityPatch, type KindAdapter,
+  type ActionDefinition, type ApplyOutcome, type EntityFilter, type EntityPage, type EntityPatch,
+  type EntityRefResolution, type EntitySummary, type InferObject, type KindAdapter,
   type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
-import { appendLinkedDbRow, linkedRowPages, readDocDbJson, syncDatabaseRowsForPages } from './db.ts'
+import { appendLinkedDbRow, buildDbSchemaFields, initializeDocDb, linkedRowPages, readDocDbJson, syncDatabaseRowsForPages } from './db.ts'
 import { DOC_STATUSES, type DocMetaRow } from './schema.ts'
 
 /** Kind name of the doc entity. */
@@ -250,8 +250,160 @@ function readable(ports: KnowledgePorts, actor: WorkspaceActor): { page: Page; o
   return pages.filter(page => canRead(ports, page.id, actor)).map(page => ({ page, order: rank.get(page.id) as number }))
 }
 
+function summarizeDoc(docEntity: WorkspaceEntity): EntitySummary {
+  const title = typeof docEntity['title'] === 'string' && docEntity['title'].trim() !== ''
+    ? docEntity['title'].trim()
+    : 'Untitled Doc'
+  const kind = docEntity['kind']
+  const badge = kind === 'db' ? 'db' : kind === 'folder' ? 'folder' : undefined
+  const icon = kind === 'db' ? 'db' : kind === 'folder' ? 'folder' : 'doc'
+  const subtitle = typeof docEntity['project'] === 'string' && docEntity['project'].trim() !== ''
+    ? docEntity['project'].trim()
+    : typeof docEntity['status'] === 'string' && docEntity['status'] !== ''
+      ? docEntity['status']
+      : undefined
+  return {
+    title,
+    ...(subtitle === undefined ? {} : { subtitle }),
+    ...(badge === undefined ? {} : { badge }),
+    icon,
+    href: `dsh://${DOC_KIND}/${String(docEntity.id)}`,
+  }
+}
+
+function summarizePageQuick(ports: KnowledgePorts, page: Page): EntitySummary {
+  const meta = ports.domain.table('doc_meta').get(page.id)
+  const kind = docKind(page)
+  const title = page.title.trim() !== '' ? page.title.trim() : 'Untitled Doc'
+  const badge = kind === 'db' ? 'db' : kind === 'folder' ? 'folder' : undefined
+  const icon = kind === 'db' ? 'db' : kind === 'folder' ? 'folder' : 'doc'
+  const subtitle = meta?.project !== undefined && meta.project.trim() !== ''
+    ? meta.project.trim()
+    : meta?.status !== undefined
+      ? normalizeDocStatus(meta.status)
+      : undefined
+  return {
+    title,
+    ...(subtitle === undefined ? {} : { subtitle }),
+    ...(badge === undefined ? {} : { badge }),
+    icon,
+    href: `dsh://${DOC_KIND}/${page.id}`,
+  }
+}
+
+const HEADING_LINE_RE = /^(#{1,6})\s+(.+?)\s*#*$/u
+const FENCE_LINE_RE = /^(`{3,}|~{3,})/u
+
+function normalizeHeadingText(raw: string): string {
+  return raw.replace(/^#{1,6}\s+/u, '').replace(/\s*#+$/u, '').trim().toLowerCase()
+}
+
+function replaceMarkdownSection(existing: string, sectionHeading: string, replacement: string): string {
+  const targetNorm = normalizeHeadingText(sectionHeading)
+  const replacementLines = replacement.split('\n')
+  const firstReplacementHeading = HEADING_LINE_RE.exec(replacementLines[0] ?? '')
+  const replacementStartsWithTarget = firstReplacementHeading !== null
+    && normalizeHeadingText(firstReplacementHeading[2]!) === targetNorm
+
+  const lines = existing === '' ? [] : existing.split('\n')
+  let inFence: string | null = null
+  let startIdx = -1
+  let startLevel = 0
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]!
+    const fence = FENCE_LINE_RE.exec(line.trimStart())
+    if (fence !== null) {
+      const marker = fence[1]![0]!
+      if (inFence === null) inFence = marker
+      else if (inFence === marker) inFence = null
+      continue
+    }
+    if (inFence !== null) continue
+    const match = HEADING_LINE_RE.exec(line)
+    if (match !== null && normalizeHeadingText(match[2]!) === targetNorm) {
+      startIdx = i
+      startLevel = match[1]!.length
+      break
+    }
+  }
+
+  if (startIdx >= 0) {
+    let endIdx = lines.length
+    inFence = null
+    for (let i = startIdx + 1; i < lines.length; i += 1) {
+      const line = lines[i]!
+      const fence = FENCE_LINE_RE.exec(line.trimStart())
+      if (fence !== null) {
+        const marker = fence[1]![0]!
+        if (inFence === null) inFence = marker
+        else if (inFence === marker) inFence = null
+        continue
+      }
+      if (inFence !== null) continue
+      const match = HEADING_LINE_RE.exec(line)
+      if (match !== null && match[1]!.length <= startLevel) {
+        endIdx = i
+        break
+      }
+    }
+    const before = replacementStartsWithTarget ? lines.slice(0, startIdx) : lines.slice(0, startIdx + 1)
+    const after = lines.slice(endIdx)
+    const middle = replacement === '' ? [] : [replacement]
+    const headPart = [...before, ...middle].join('\n')
+    if (after.length === 0) return headPart
+    return `${headPart.trimEnd()}\n\n${after.join('\n')}`
+  }
+
+  const trimmedHeading = sectionHeading.trim()
+  const headingLine = /^#{1,6}\s+/u.test(trimmedHeading) ? trimmedHeading : `## ${trimmedHeading}`
+  const sectionBlock = replacementStartsWithTarget
+    ? replacement
+    : replacement === ''
+      ? headingLine
+      : `${headingLine}\n${replacement}`
+  return existing.trimEnd() === '' ? sectionBlock : `${existing.trimEnd()}\n\n${sectionBlock}`
+}
+
 function adapter(ports: KnowledgePorts): KindAdapter {
   return {
+    descriptor: {
+      summary: 'Workspace document, folder, or structured database.',
+      searchableFields: ['title', 'body', 'status', 'project'],
+      summarize: summarizeDoc,
+      resolveRef(query: string, actor: WorkspaceActor): EntityRefResolution {
+        const raw = query.trim()
+        if (raw === '') return { status: 'none' }
+        const stripped = raw.startsWith(`dsh://${DOC_KIND}/`) ? raw.slice(`dsh://${DOC_KIND}/`.length) : raw
+        const direct = ports.space.getPage(stripped)
+        if (direct !== undefined && direct.spaceId === actor.spaceId && isDoc(direct) && canRead(ports, direct.id, actor)) {
+          return { status: 'exact', id: EntityId(direct.id), summary: summarizePageQuick(ports, direct) }
+        }
+        const lower = stripped.toLowerCase()
+        const docs = readable(ports, actor).map(row => row.page)
+        const exactTitle = docs.filter(page => page.title.trim().toLowerCase() === lower)
+        if (exactTitle.length === 1 && exactTitle[0] !== undefined) {
+          return { status: 'exact', id: EntityId(exactTitle[0].id), summary: summarizePageQuick(ports, exactTitle[0]) }
+        }
+        if (exactTitle.length > 1) {
+          return {
+            status: 'ambiguous',
+            candidates: exactTitle.slice(0, 8).map(page => ({ id: EntityId(page.id), summary: summarizePageQuick(ports, page) })),
+          }
+        }
+        const partial = docs.filter(page => page.title.toLowerCase().includes(lower))
+        if (partial.length === 1 && partial[0] !== undefined) {
+          return { status: 'exact', id: EntityId(partial[0].id), summary: summarizePageQuick(ports, partial[0]) }
+        }
+        if (partial.length > 1) {
+          return {
+            status: 'ambiguous',
+            candidates: partial.slice(0, 8).map(page => ({ id: EntityId(page.id), summary: summarizePageQuick(ports, page) })),
+          }
+        }
+        return { status: 'none' }
+      },
+    },
     list(filter: EntityFilter, actor: WorkspaceActor): EntityPage {
       const refs = referencesOf(ports, actor)
       const rows = readable(ports, actor).toSorted((a, b) => a.page.id.localeCompare(b.page.id))
@@ -273,21 +425,6 @@ function adapter(ports: KnowledgePorts): KindAdapter {
   }
 }
 
-const idInput = z.object({ id: z.string().min(1) })
-const deleteInput = z.object({ id: z.string().min(1), force: z.boolean().optional() })
-const toggleFavInput = z.object({ id: z.string().min(1), fav: z.boolean().optional() })
-const setDocMetaInput = z.object({
-  id: z.string().min(1),
-  status: z.enum(DOC_STATUSES).nullable().optional(),
-  project: z.string().min(1).nullable().optional(),
-  owner: z.string().min(1).nullable().optional(),
-  goal: z.string().min(1).nullable().optional(),
-  agent: z.string().min(1).nullable().optional(),
-  cover: z.string().min(1).nullable().optional(),
-  fav: z.boolean().optional(),
-})
-const restoreRevisionInput = z.object({ id: z.string().min(1), revisionId: z.string().min(1) })
-
 /** Doc pages below `rootId` in the given lifecycle, parents before children. */
 function subtreeOf(ports: KnowledgePorts, spaceId: string, rootId: string, lifecycle: 'active' | 'trashed'): Page[] {
   const pages = ports.space.listPages(spaceId).filter(page => isDoc(page))
@@ -308,21 +445,6 @@ function ownDoc(ports: KnowledgePorts, id: string, actor: WorkspaceActor): Page 
   if (page === undefined || page.spaceId !== actor.spaceId || !isDoc(page)) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
   return page
 }
-
-const createInput = z.object({
-  title: z.string().trim().min(1).max(300),
-  parent: z.string().min(1).nullable().optional(),
-  kind: z.enum(['page', 'db', 'folder']).optional(),
-  /** The Space is the actor's; the field is accepted so lab callers need no change. */
-  space: z.string().optional(),
-  requestId: z.string().min(1).optional(),
-})
-const renameInput = z.object({ id: z.string().min(1), title: z.string().trim().min(1).max(300) })
-const moveInput = z.object({ id: z.string().min(1), parent: z.string().min(1).nullable() })
-const iconInput = z.object({ id: z.string().min(1), icon: z.string().min(1).max(250_000).nullable() })
-const shareInput = z.object({ doc: z.string().min(1), who: z.string().min(1), role: z.enum(['view', 'edit']) })
-const unshareInput = z.object({ doc: z.string().min(1), who: z.string().min(1) })
-const writeInput = z.object({ id: z.string().min(1), text: z.string().max(2_000_000), expectedHeadId: z.string().min(1).optional() })
 
 const actionsOf = (role: 'view' | 'edit') => role === 'edit' ? ['read', 'comment', 'write'] as const : ['read', 'comment'] as const
 const granteeOf = (grant: { granteePrincipalId: string; agentId: string }): string => grant.granteePrincipalId === '' ? grant.agentId : grant.granteePrincipalId
@@ -363,32 +485,180 @@ function resolveShareWho(ports: KnowledgePorts, principalId: string, spaceId: st
  * @returns one disposer that removes every registration.
  */
 export function registerDocs(workspace: WorkspaceDomainService, ports: KnowledgePorts): () => void {
+  const sk = workspace.schemaKit
+  const { dbViewField, dbPropertyField, dbInitialRowField } = buildDbSchemaFields(sk)
+  const docIdField = sk.entityRef(DOC_KIND, { aliases: ['docId', 'pageId'], description: 'Document id or dsh://doc/<id> URI.' })
+  const docLockKey = (input: { readonly id: string }, actor: WorkspaceActor): readonly string[] => [`doc:${actor.spaceId}:${input.id}`]
+
+  const idFields = { id: docIdField }
+  const idInput = sk.object(idFields, { description: 'Identify a document by id.' })
+  type IdInput = InferObject<typeof idFields>
+
+  const deleteFields = {
+    id: docIdField,
+    force: sk.optional(sk.boolean({ description: 'Force deletion when bindings exist.' })),
+  }
+  const deleteInput = sk.object(deleteFields, { description: 'Trash a document and its subtree.' })
+  type DeleteInput = InferObject<typeof deleteFields>
+
+  const toggleFavFields = {
+    id: docIdField,
+    fav: sk.optional(sk.boolean({ aliases: ['favorite'], description: 'Explicit favorite state (toggles when omitted).' })),
+  }
+  const toggleFavInput = sk.object(toggleFavFields, { description: 'Toggle or set a document favorite state.' })
+  type ToggleFavInput = InferObject<typeof toggleFavFields>
+
+  const setDocMetaFields = {
+    id: docIdField,
+    status: sk.optional(sk.nullable(sk.enum(DOC_STATUSES, { description: 'Document lifecycle status.' }))),
+    project: sk.optional(sk.nullable(sk.entityRef('project', { aliases: ['projectId'], description: 'Linked project id or name.' }))),
+    owner: sk.optional(sk.nullable(sk.entityRef('person', { aliases: ['ownerId'], description: 'Owner member id.' }))),
+    goal: sk.optional(sk.nullable(sk.entityRef('goal', { aliases: ['goalId'], description: 'Linked goal id.' }))),
+    agent: sk.optional(sk.nullable(sk.entityRef('agent', { aliases: ['agentId'], description: 'Assigned agent id.' }))),
+    cover: sk.optional(sk.nullable(sk.string({ min: 1, description: 'Cover identifier.' }))),
+    fav: sk.optional(sk.boolean({ aliases: ['favorite'], description: 'Favorite flag.' })),
+  }
+  const setDocMetaInput = sk.object(setDocMetaFields, { description: 'Set or clear document metadata fields.' })
+  type SetDocMetaInput = InferObject<typeof setDocMetaFields>
+
+  const restoreRevisionFields = {
+    id: docIdField,
+    revisionId: sk.string({ min: 1, description: 'Revision id to restore.' }),
+  }
+  const restoreRevisionInput = sk.object(restoreRevisionFields, { description: 'Restore a previous document revision.' })
+  type RestoreRevisionInput = InferObject<typeof restoreRevisionFields>
+
+  const createFields = {
+    title: sk.string({ trim: true, min: 1, max: 300, aliases: ['name'], description: 'Document title.' }),
+    parent: sk.optional(sk.nullable(sk.entityRef(DOC_KIND, { aliases: ['parentId', 'folderId'], description: 'Optional parent folder or database doc id.' }))),
+    kind: sk.optional(sk.enum(['page', 'db', 'folder'] as const, {
+      aliases: ['type'],
+      valueAliases: { doc: 'page', document: 'page', database: 'db', table: 'db' },
+      description: 'Document kind: page, db, or folder.',
+    })),
+    text: sk.optional(sk.prose({ max: 2_000_000, description: 'Optional initial Markdown body.' })),
+    views: sk.optional(sk.array(dbViewField, { min: 1, description: 'Optional initial views when kind is db.' })),
+    schema: sk.optional(sk.array(dbPropertyField, { min: 1, description: 'Optional initial schema columns when kind is db.' })),
+    rows: sk.optional(sk.array(dbInitialRowField, { description: 'Optional initial rows when kind is db.' })),
+    space: sk.optional(sk.string({ description: 'Ignored; Space is derived from the actor.' })),
+    requestId: sk.optional(sk.string({ min: 1, description: 'Optional idempotency request id.' })),
+  }
+  const createInput = sk.object(createFields, { description: 'Create a doc page, folder, or database (optionally with initial text or DB payload).' })
+  type CreateInput = InferObject<typeof createFields>
+
+  const renameFields = {
+    id: docIdField,
+    title: sk.string({ trim: true, min: 1, max: 300, aliases: ['name'], description: 'New document title.' }),
+  }
+  const renameInput = sk.object(renameFields, { description: 'Rename a document.' })
+  type RenameInput = InferObject<typeof renameFields>
+
+  const moveFields = {
+    id: docIdField,
+    parent: sk.nullable(sk.entityRef(DOC_KIND, { aliases: ['parentId', 'folderId'], description: 'Destination parent doc id, or null for root.' })),
+  }
+  const moveInput = sk.object(moveFields, { description: 'Move a document under another parent or to the root.' })
+  type MoveInput = InferObject<typeof moveFields>
+
+  const iconFields = {
+    id: docIdField,
+    icon: sk.nullable(sk.string({ min: 1, max: 250_000, description: 'Icon token or null to clear.' })),
+  }
+  const iconInput = sk.object(iconFields, { description: 'Set or clear a document icon.' })
+  type IconInput = InferObject<typeof iconFields>
+
+  const shareFields = {
+    doc: sk.entityRef(DOC_KIND, { aliases: ['id', 'docId', 'pageId'], description: 'Document id to share.' }),
+    who: sk.string({ min: 1, aliases: ['principalId', 'memberId', 'userId'], description: 'Recipient principal or resident id.' }),
+    role: sk.enum(['view', 'edit'] as const, { description: 'Access level: view or edit.' }),
+  }
+  const shareInput = sk.object(shareFields, { description: 'Grant view or edit access to a document.' })
+  type ShareInput = InferObject<typeof shareFields>
+
+  const unshareFields = {
+    doc: sk.entityRef(DOC_KIND, { aliases: ['id', 'docId', 'pageId'], description: 'Document id to unshare.' }),
+    who: sk.string({ min: 1, aliases: ['principalId', 'memberId', 'userId'], description: 'Principal or resident id to revoke.' }),
+  }
+  const unshareInput = sk.object(unshareFields, { description: 'Revoke a principal share on a document.' })
+  type UnshareInput = InferObject<typeof unshareFields>
+
+  const writeFields = {
+    id: docIdField,
+    text: sk.prose({ max: 2_000_000, description: 'Markdown body content to write, append, or place under a section heading.' }),
+    mode: sk.optional(sk.enum(['replace', 'append', 'replace-section'] as const, {
+      valueAliases: { overwrite: 'replace', section: 'replace-section', replace_section: 'replace-section' },
+      description: 'Write mode: replace (default), append, or replace-section.',
+    })),
+    sectionHeading: sk.optional(sk.string({ trim: true, min: 1, aliases: ['heading', 'section'], description: 'Target Markdown heading when mode is replace-section.' })),
+    expectedHeadId: sk.optional(sk.string({ min: 1, description: 'Optional optimistic concurrency head revision id.' })),
+  }
+  const writeInput = sk.object(writeFields, {
+    description: 'Write, append to, or replace a Markdown section of a document.',
+    refine: data => data['mode'] === 'replace-section' && data['sectionHeading'] === undefined
+      ? "Field 'sectionHeading' is required when mode is 'replace-section'."
+      : undefined,
+  })
+  type WriteInput = InferObject<typeof writeFields>
+
   const target = (page: Page) => ({ kind: DOC_KIND, id: EntityId(page.id), label: page.title })
   const putAll = (ids: readonly string[]): ApplyOutcome<null> => ({ value: null, patches: ids.map(id => putPatch(ports, id)) })
   const disposers = [
     workspace.registerKind(DOC_KIND, adapter(ports)),
     workspace.registerAction('createDoc', {
       authority: 'routine',
+      aliases: ['newDoc', 'addDoc', 'createPage'],
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Create a doc page, folder, or structured database (with optional initial text or DB rows/schema/views).',
       input: createInput,
       plan(input, actor) {
         if (input.parent != null) ownDoc(ports, input.parent, actor)
         const kind = input.kind ?? 'page'
         const requestId = input.requestId ?? randomUUID()
+        const initialText = input.text ?? ''
         return {
           target: { kind: DOC_KIND, id: EntityId(requestId), label: input.title },
           text: { key: 'doc.created', params: { title: input.title } },
           async apply() {
+            const effectiveActorId = spaceActorId(ports, actor)
             const created = await guard(() => ports.space.createPage({
-              spaceId: actor.spaceId, title: input.title, parentId: input.parent ?? null, actorId: spaceActorId(ports, actor), requestId,
-              kind: kind === 'page' ? 'content' : 'organization', bodyKind: 'prose', mediaType: 'text/markdown', text: '',
+              spaceId: actor.spaceId, title: input.title, parentId: input.parent ?? null, actorId: effectiveActorId, requestId,
+              kind: kind === 'page' ? 'content' : 'organization', bodyKind: 'prose', mediaType: 'text/markdown', text: initialText,
               ...kind === 'page' ? {} : { organizationRole: kind === 'db' ? 'database' : 'folder' },
               ...kind === 'db' ? { databaseDefinition: { requestId, properties: [{ name: 'Name', type: 'text' as const }], viewName: 'Table' } } : {},
             }))
+            if (kind === 'db' && (input.schema !== undefined || input.views !== undefined || input.rows !== undefined)) {
+              await initializeDocDb(ports, created.page, actor, {
+                views: input.views,
+                schema: input.schema,
+                rows: input.rows,
+              })
+            }
+            if (initialText !== '') {
+              if (typeof ports.space.writeReferences === 'function') {
+                const docTargets = docReferencesFromText(ports, actor.spaceId, created.page.id, initialText)
+                if (docTargets.length > 0) {
+                  await guard(() => ports.space.writeReferences({
+                    fromPageId: created.page.id,
+                    fromSpaceId: actor.spaceId,
+                    actorId: effectiveActorId,
+                    kind: 'cite',
+                    mode: 'replace',
+                    references: docTargets.map(toPageId => ({ toPageId, toSpaceId: actor.spaceId, pin: 'head', anchor: null })),
+                  }))
+                }
+              }
+              await workspace.indexEntityRefs(actor.spaceId, { kind: DOC_KIND, id: created.page.id, title: created.page.title }, [initialText])
+            }
             const patches: EntityPatch[] = [putPatch(ports, created.page.id)]
             if (input.parent !== null && input.parent !== undefined) {
               const parentPage = ports.space.getPage(input.parent)
               if (parentPage !== undefined && parentPage.spaceId === actor.spaceId && parentPage.organizationRole === 'database') {
-                patches.push(await appendLinkedDbRow(ports, parentPage, created.page, actor))
+                const linkedPatch = await workspace.withEntityLock(
+                  `doc_db:${actor.spaceId}:${parentPage.id}`,
+                  () => appendLinkedDbRow(ports, parentPage, created.page, actor),
+                )
+                patches.push(linkedPatch)
               }
             }
             return { value: { id: created.page.id }, patches }
@@ -396,9 +666,13 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           inverse: outcome => ({ action: 'deleteDoc', input: { id: outcome.value.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof createInput>, { id: string }>),
+    } satisfies ActionDefinition<CreateInput, { id: string }>),
     workspace.registerAction('renameDoc', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Rename a document.',
+      lockKeys: docLockKey,
       input: renameInput,
       plan(input, actor) {
         const before = ownDoc(ports, input.id, actor)
@@ -414,9 +688,13 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           inverse: () => ({ action: 'renameDoc', input: { id: input.id, title: before.title } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof renameInput>, null>),
+    } satisfies ActionDefinition<RenameInput, null>),
     workspace.registerAction('moveDoc', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Move a document to a new parent folder or root.',
+      lockKeys: docLockKey,
       input: moveInput,
       plan(input, actor) {
         const before = ownDoc(ports, input.id, actor)
@@ -431,9 +709,13 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           inverse: () => ({ action: 'moveDoc', input: { id: input.id, parent: before.parentId } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof moveInput>, null>),
+    } satisfies ActionDefinition<MoveInput, null>),
     workspace.registerAction('setDocIcon', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Set or clear a document icon.',
+      lockKeys: docLockKey,
       input: iconInput,
       plan(input, actor) {
         const before = ownDoc(ports, input.id, actor)
@@ -449,9 +731,14 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           inverse: () => ({ action: 'setDocIcon', input: { id: input.id, icon: before.icon } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof iconInput>, null>),
+    } satisfies ActionDefinition<IconInput, null>),
     workspace.registerAction('deleteDoc', {
       authority: 'routine',
+      aliases: ['archiveDoc', 'trashDoc', 'removeDoc'],
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Move a document and its subtree to the trash.',
+      lockKeys: docLockKey,
       input: deleteInput,
       plan(input, actor) {
         const root = ownDoc(ports, input.id, actor)
@@ -472,9 +759,14 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           inverse: () => ({ action: 'restoreDoc', input: { id: root.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof deleteInput>, null>),
+    } satisfies ActionDefinition<DeleteInput, null>),
     workspace.registerAction('restoreDoc', {
       authority: 'routine',
+      aliases: ['unarchiveDoc', 'untrashDoc'],
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Restore a trashed document and its subtree.',
+      lockKeys: docLockKey,
       input: idInput,
       plan(input, actor) {
         const root = trashedDocRoot(ports, input.id, actor)
@@ -493,9 +785,12 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           inverse: () => ({ action: 'deleteDoc', input: { id: root.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    } satisfies ActionDefinition<IdInput, null>),
     workspace.registerAction('shareDoc', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Grant view or edit access to a document.',
       input: shareInput,
       plan(input, actor) {
         const { doc, granteePrincipalId, before } = shareSubjectOf(ports, input, actor)
@@ -516,9 +811,12 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
             : { action: 'shareDoc', input: { doc: input.doc, who: input.who, role: before.level === 'edit' ? 'edit' : 'view' } },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof shareInput>, null>),
+    } satisfies ActionDefinition<ShareInput, null>),
     workspace.registerAction('unshareDoc', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Revoke a principal share on a document.',
       input: unshareInput,
       plan(input, actor) {
         const { doc, before } = shareSubjectOf(ports, input, actor)
@@ -534,23 +832,42 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           inverse: () => ({ action: 'shareDoc', input: { doc: input.doc, who: input.who, role: before.level === 'edit' ? 'edit' : 'view' } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof unshareInput>, null>),
+    } satisfies ActionDefinition<UnshareInput, null>),
     workspace.registerAction('writeDoc', {
       authority: 'routine',
+      aliases: ['updateDoc', 'editDoc'],
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Write, append to, or replace a Markdown section of a doc.',
+      lockKeys: docLockKey,
       input: writeInput,
       plan(input, actor) {
         const doc = ownDoc(ports, input.id, actor)
         requireAction(ports, input.id, actor, 'write')
-        const head = input.expectedHeadId ?? doc.headRevisionId
-        const prior = ports.space.listRevisions(doc.id).find(revision => revision.id === doc.headRevisionId)?.text ?? null
+        const mode = input.mode ?? 'replace'
+        let prior: string | null = ports.space.listRevisions(doc.id).find(revision => revision.id === doc.headRevisionId)?.text ?? null
         return {
           target: target(doc),
           text: { key: 'doc.written', params: { title: doc.title } },
           async apply() {
+            const latestPage = ownDoc(ports, input.id, actor)
+            const head = input.expectedHeadId ?? latestPage.headRevisionId
+            const latestText = ports.space.listRevisions(latestPage.id).find(revision => revision.id === latestPage.headRevisionId)?.text ?? null
+            prior = latestText
+            const existing = latestText ?? ''
+            let nextText: string
+            if (mode === 'append') {
+              nextText = existing.trimEnd() === '' ? input.text : `${existing.trimEnd()}\n\n${input.text}`
+            } else if (mode === 'replace-section') {
+              nextText = replaceMarkdownSection(existing, input.sectionHeading!, input.text)
+            } else {
+              nextText = input.text
+            }
+            if (nextText.length > 2_000_000) throw new WorkspaceActionInvalid({ key: 'doc.too-large' })
             const effectiveActorId = spaceActorId(ports, actor)
-            const revision = await guard(() => ports.space.appendRevision(input.id, head, { text: input.text }, { authorPrincipalId: effectiveActorId }))
+            const revision = await guard(() => ports.space.appendRevision(input.id, head, { text: nextText }, { authorPrincipalId: effectiveActorId }))
             if (typeof ports.space.writeReferences === 'function') {
-              const docTargets = docReferencesFromText(ports, actor.spaceId, input.id, input.text)
+              const docTargets = docReferencesFromText(ports, actor.spaceId, input.id, nextText)
               await guard(() => ports.space.writeReferences({
                 fromPageId: input.id,
                 fromSpaceId: actor.spaceId,
@@ -560,15 +877,20 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
                 references: docTargets.map(toPageId => ({ toPageId, toSpaceId: actor.spaceId, pin: 'head', anchor: null })),
               }))
             }
+            await workspace.indexEntityRefs(actor.spaceId, { kind: DOC_KIND, id: input.id, title: latestPage.title }, [nextText])
             return { value: { id: input.id, headRevisionId: revision.id }, patches: [putPatch(ports, input.id)] }
           },
           inverse: outcome => prior === null ? undefined
             : { action: 'writeDoc', input: { id: input.id, text: prior, expectedHeadId: outcome.value.headRevisionId } },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof writeInput>, { id: string; headRevisionId: string }>),
+    } satisfies ActionDefinition<WriteInput, { id: string; headRevisionId: string }>),
     workspace.registerAction('purgeDoc', {
       authority: 'sensitive',
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Permanently delete a trashed document and its subtree.',
+      lockKeys: docLockKey,
       input: idInput,
       plan(input, actor) {
         const root = trashedDocRoot(ports, input.id, actor)
@@ -588,9 +910,13 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    } satisfies ActionDefinition<IdInput, null>),
     workspace.registerAction('toggleDocFav', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Toggle or set favorite status on a document.',
+      lockKeys: docLockKey,
       input: toggleFavInput,
       plan(input, actor) {
         const before = ownDoc(ports, input.id, actor)
@@ -606,9 +932,13 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           inverse: () => ({ action: 'toggleDocFav', input: { id: input.id, fav: before.favorite } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof toggleFavInput>, null>),
+    } satisfies ActionDefinition<ToggleFavInput, null>),
     workspace.registerAction('setDocMeta', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Set or clear document metadata (status, project, owner, goal, agent, cover, favorite).',
+      lockKeys: docLockKey,
       input: setDocMetaInput,
       plan(input, actor) {
         const doc = ownDoc(ports, input.id, actor)
@@ -628,7 +958,8 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
               const favorite = input.fav
               await guard(() => ports.space.updatePage(doc.id, { favorite }))
             }
-            const nextRev = Math.max(docRev(ports.space.getPage(doc.id)!), prior?.rev ?? 0, ports.domain.table('doc_db').get(doc.id)?.rev ?? 0) + 1
+            const latestPrior = ports.domain.table('doc_meta').get(doc.id)
+            const nextRev = Math.max(docRev(ports.space.getPage(doc.id)!), latestPrior?.rev ?? 0, ports.domain.table('doc_db').get(doc.id)?.rev ?? 0) + 1
             await ports.domain.transaction((tx) => {
               tx.table('doc_meta').put(doc.id, {
                 pageId: doc.id,
@@ -670,9 +1001,12 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof setDocMetaInput>, null>),
+    } satisfies ActionDefinition<SetDocMetaInput, null>),
     workspace.registerAction('listDocRevisions', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'List revision history of a document.',
       input: idInput,
       plan(input, actor) {
         const doc = ownDoc(ports, input.id, actor)
@@ -695,7 +1029,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, {
+    } satisfies ActionDefinition<IdInput, {
       readonly revisions: readonly {
         readonly id: string
         readonly sequence: number
@@ -707,6 +1041,10 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
     }>),
     workspace.registerAction('restoreDocRevision', {
       authority: 'routine',
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Restore a previous revision of a document.',
+      lockKeys: docLockKey,
       input: restoreRevisionInput,
       plan(input, actor) {
         const doc = ownDoc(ports, input.id, actor)
@@ -720,14 +1058,16 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           target: target(doc),
           text: { key: 'doc.revision-restored', params: { title: doc.title } },
           async apply() {
-            const revision = await guard(() => ports.space.appendRevision(doc.id, doc.headRevisionId, { text: targetText }, { authorPrincipalId: spaceActorId(ports, actor) }))
+            const latestPage = ownDoc(ports, input.id, actor)
+            const revision = await guard(() => ports.space.appendRevision(doc.id, latestPage.headRevisionId, { text: targetText }, { authorPrincipalId: spaceActorId(ports, actor) }))
+            await workspace.indexEntityRefs(actor.spaceId, { kind: DOC_KIND, id: doc.id, title: latestPage.title }, [targetText])
             return { value: { id: doc.id, headRevisionId: revision.id }, patches: [putPatch(ports, doc.id)] }
           },
           inverse: outcome => priorText === null ? undefined
             : { action: 'writeDoc', input: { id: doc.id, text: priorText, expectedHeadId: outcome.value.headRevisionId } },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof restoreRevisionInput>, { id: string; headRevisionId: string }>),
+    } satisfies ActionDefinition<RestoreRevisionInput, { id: string; headRevisionId: string }>),
   ]
   return () => { for (const dispose of disposers) dispose() }
 }

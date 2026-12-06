@@ -172,6 +172,11 @@ export { pageMutationRevision } from './mutation.ts'
 export { STANDARD_TASK_PROPERTIES, STANDARD_TASK_PROPERTY_IDS } from './standard-task-properties.ts'
 export type { UndoCommand, UndoHandler } from './undo.ts'
 export type { PageWritePreconditions, SpaceWritePreconditions } from './mutation.ts'
+export { SpaceRootService, sanitizeSpaceRootSegment } from './space-root.ts'
+export type {
+  ResolvedSpaceRoot, ResolveSpaceDirSyncOptions, SpaceFsTouchedEvent, SpaceRootPathMatch, SpaceRootSpacePort,
+} from './space-root.ts'
+import { SpaceRootService } from './space-root.ts'
 
 /** Largest avatar payload accepted into the blob table, in base64 characters. */
 const MAX_BLOB_CHARS = 1_500_000
@@ -834,6 +839,11 @@ export default class SpaceRegistry extends Service {
         replyError: answered ? null : 'The reply was interrupted by a host restart. Mention the AI member again to retry.' })
     }
     await this.backfillStandardTaskProperties()
+    const spaceRoot = new SpaceRootService(this.ctx, this)
+    this.ctx.effect(function* () {
+      yield spaceRoot.start()
+      yield spaceRoot.ctxProvide()
+    }, 'space.root')
   }
 
   private replyOwnerStopped(owner: CommentRecord['replyOwner']): boolean {

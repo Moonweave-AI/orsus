@@ -1394,6 +1394,12 @@ export interface Config {
   summaryRequestTimeoutMs: number
   /** When `true`, require an `Authorization: Bearer <secret>` header on every CDP gateway HTTP and WebSocket request. */
   requireBearerAuth: boolean
+  /** When `true`, allow launching a managed local Chromium when the Agent is bound to the Host (`same-world`) environment. */
+  allowHostWorld: boolean
+  /**
+   * When `true`, register attested CDP browser tools (`browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`).
+   */
+  registerTools: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-browser-use-env -->
@@ -1882,6 +1888,14 @@ export interface Config {
   maxInputTextChars: number
   /** Largest VNC chunk accepted from the Client, in bytes before base64. */
   maxVncChunkBytes: number
+  /**
+   * When `true`, expose the supervised `browser` surface and Takeover even when the Session runs in Host mode.
+   */
+  allowHostBrowser: boolean
+  /**
+   * When `true`, expose the supervised `desktop` (CUA) surface even when the Session runs in Host mode.
+   */
+  allowHostDesktop: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-environment-view -->
@@ -4613,7 +4627,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-space-chat`
 
 - `inject`: `storageDomain` · `residents` · `agentBus`
-- `source`: [`packages/experimental/space-chat/src/index.ts:48`](../packages/experimental/space-chat/src/index.ts)
+- `source`: [`packages/experimental/space-chat/src/index.ts:51`](../packages/experimental/space-chat/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of space-chat. */
@@ -5093,7 +5107,7 @@ export interface Config {
 
 - `inject`: `storageDomain` · `residents`
 - `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts)
-- `source`: [`packages/experimental/workforce/src/index.ts:80`](../packages/experimental/workforce/src/index.ts)
+- `source`: [`packages/experimental/workforce/src/index.ts:85`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. Keys of removed settings are accepted. */
@@ -5115,6 +5129,11 @@ export interface CredentialsConfig {
    * name, including one that no grant has ever named, is unreadable by residents until an active grant exists.
    */
   residentOpenNames: string[]
+  /**
+   * Allow active residents to resolve credentials declared by mounted `llm` provider routes (such as API keys
+   * configured on the Models page and provider OAuth records) during host-side inference. Defaults to `true`.
+   */
+  allowConfiguredLlmProviders: boolean
 }
 
 /** Settings of the probation spawner; `enabled: false` mounts nothing. */
@@ -5141,7 +5160,7 @@ export interface ProbationConfig {
 ## `@moonweaveai/dsh-experimental-workspace-comms`
 
 - `inject`: `workspaceDomain` · `spaceChat` · `humanInbox` · `autonomyAllowances` · `residents` · `spaceRegistry` · `storageDomain`
-- `source`: [`packages/experimental/workspace-comms/src/index.ts:85`](../packages/experimental/workspace-comms/src/index.ts)
+- `source`: [`packages/experimental/workspace-comms/src/index.ts:113`](../packages/experimental/workspace-comms/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the communication kinds. */
@@ -5160,7 +5179,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-workspace-domain`
 
 - `inject`: `storageDomain` · `spaceRegistry` · `residents` · `humanInbox`
-- `source`: [`packages/experimental/workspace-domain/src/index.ts:62`](../packages/experimental/workspace-domain/src/index.ts)
+- `source`: [`packages/experimental/workspace-domain/src/index.ts:72`](../packages/experimental/workspace-domain/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the workspace domain. */
@@ -6149,7 +6168,7 @@ export interface LspLocalServerConfig {
 ## `@moonweaveai/dsh-mcp-client`
 
 - `inject`: `tools`
-- `source`: [`packages/mcp/mcp-client/src/index.ts:184`](../packages/mcp/mcp-client/src/index.ts)
+- `source`: [`packages/mcp/mcp-client/src/index.ts:185`](../packages/mcp/mcp-client/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for one stdio or Streamable HTTP MCP server. */
@@ -8572,7 +8591,7 @@ export interface Config {
 ## `@moonweaveai/dsh-web-fetch-http`
 
 - `inject`: `web`
-- `source`: [`packages/web/web-fetch-http/src/index.ts:33`](../packages/web/web-fetch-http/src/index.ts)
+- `source`: [`packages/web/web-fetch-http/src/index.ts:36`](../packages/web/web-fetch-http/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: the provider's transport and size limits plus its `User-Agent` (all defaulted). */
@@ -8587,6 +8606,10 @@ export interface Config {
   maxRedirects?: number
   /** `User-Agent` header sent on every request. */
   userAgent?: string
+  /** Maximum PDF response size in bytes accepted for transcoding. */
+  maxPdfBytes?: number
+  /** Maximum PDF pages extracted per fetch. */
+  maxPdfPages?: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-web-fetch-http -->
@@ -8814,6 +8837,7 @@ export interface Config {
 | `@moonweaveai/dsh-client-ui-deliverables` | `systemPrompt` · `connection` · `sessionQuery` · `sessionController` · `workspaceFiles` · `fs` · `sandboxPolicy` · `workspaceChanges` · `storageDomain` | [`packages/client/ui-deliverables/src/index.ts`](../packages/client/ui-deliverables/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-directory-picker-browse` | — | [`packages/client/ui-directory-picker-browse/src/index.ts`](../packages/client/ui-directory-picker-browse/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-directory-picker-native` | — | [`packages/client/ui-directory-picker-native/src/index.ts`](../packages/client/ui-directory-picker-native/src/index.ts) |
+| `@moonweaveai/dsh-client-ui-entity-surface` | — | [`packages/client/ui-entity-surface/src/index.ts`](../packages/client/ui-entity-surface/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-feed` | — | [`packages/client/ui-feed/src/index.ts`](../packages/client/ui-feed/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-goal` | — | [`packages/client/ui-goal/src/index.ts`](../packages/client/ui-goal/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-input-trigger` | — | [`packages/client/ui-input-trigger/src/index.ts`](../packages/client/ui-input-trigger/src/index.ts) |
@@ -8856,6 +8880,7 @@ export interface Config {
 | `@moonweaveai/dsh-config-editor` | `loader` · `profileContext` | [`packages/boot/config-editor/src/index.ts`](../packages/boot/config-editor/src/index.ts) |
 | `@moonweaveai/dsh-cordis-client-runner` | — | [`packages/extensions/cordis-client-runner/src/index.ts`](../packages/extensions/cordis-client-runner/src/index.ts) |
 | `@moonweaveai/dsh-data-sources` | `dataTree` · `spaceRegistry` · `sessionQuery` | [`packages/workspace/data-sources/src/index.ts`](../packages/workspace/data-sources/src/index.ts) |
+| `@moonweaveai/dsh-entity-ref` | — | [`packages/context/entity-ref/src/index.ts`](../packages/context/entity-ref/src/index.ts) |
 | `@moonweaveai/dsh-experimental-auto-review` | `approval` · `llm` · `permissionPresets` · `sessions` · `tools` · `workingDirectory` | [`packages/experimental/auto-review/src/index.ts`](../packages/experimental/auto-review/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-agent-team` | — | [`packages/experimental/client-ui-agent-team/src/index.ts`](../packages/experimental/client-ui-agent-team/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-claude-code-mods` | — | [`packages/experimental/client-ui-claude-code-mods/src/index.ts`](../packages/experimental/client-ui-claude-code-mods/src/index.ts) |

@@ -12,6 +12,7 @@
     { "path": "../../client/ui-renderer" },
     { "path": "../../client/ui-slots" },
     { "path": "../../client/ui-primitives" },
+    { "path": "../../client/ui-entity-surface" },
     { "path": "../../client/ui-layout" },
     { "path": "../../client/ui-sidebar" },
     { "path": "../../client/ui-space" },

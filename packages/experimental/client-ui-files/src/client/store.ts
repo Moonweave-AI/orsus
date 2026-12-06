@@ -43,6 +43,8 @@ export interface FsLocal {
   review: { file: string; name: string; id: string; lines: number } | null
   /** True when the Host reported `file.no-directory` for the active Space. */
   noDirectory: boolean
+  /** Pending entity-surface navigation target consumed when the Files workbench mounts. */
+  pendingOpen: { readonly kind: 'file' | 'folder'; readonly id: string; readonly seq: number } | null
 }
 /** Local editor state plus the live files and the conflict view derived from them. */
 export interface FsState extends FsLocal {
@@ -57,10 +59,27 @@ export interface FsState extends FsLocal {
   loaded: ReadonlySet<string>
 }
 
-const INITIAL: FsLocal = { drafts: {}, bases: {}, agent: null, dlg: null, edit: null, selected: null, role: 'owner', base: {}, review: null, noDirectory: false }
+const INITIAL: FsLocal = { drafts: {}, bases: {}, agent: null, dlg: null, edit: null, selected: null, role: 'owner', base: {}, review: null, noDirectory: false, pendingOpen: null }
 let st: FsLocal = INITIAL
+let openSeq = 0
 const subs = new Set<() => void>()
 const subscribe = (listener: () => void): (() => void) => { subs.add(listener); return () => { subs.delete(listener) } }
+
+/**
+ * Subscribe to local Files state and cached body updates.
+ * @param listener - callback invoked on local or cached body changes.
+ * @returns unsubscribe function.
+ */
+export const subscribeFs = (listener: () => void): (() => void) => subscribe(listener)
+
+/**
+ * Queue opening a file or folder in the Files workbench and focus it in the tree.
+ * @param kind - whether the target is a file or folder.
+ * @param id - entity id to open.
+ */
+export function requestOpenEntity(kind: 'file' | 'folder', id: string): void {
+  setFsState({ selected: id, pendingOpen: { kind, id, seq: ++openSeq } })
+}
 
 /**
  * Change the local editor state.
@@ -85,6 +104,13 @@ interface Cached { rev: number; text: string | undefined }
 let bodies = new Map<string, Cached>()
 let bodyVersion = 0
 const asked = new Map<string, number>()
+
+/**
+ * Return cached text body of a file when already fetched.
+ * @param id - file entity id.
+ * @returns cached text body or undefined.
+ */
+export const cachedBodyOf = (id: string): string | undefined => bodies.get(id)?.text
 
 /**
  * Read the text of a file into the cache when the cached revision is older than `rev`.

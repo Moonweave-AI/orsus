@@ -56,6 +56,19 @@ export function Files() {
   }, [wsSnap])
 
   useEffect(() => {
+    const req = s.pendingOpen
+    if (req === null) return
+    setFsState({ pendingOpen: null })
+    if (req.kind === 'folder') {
+      setWb(w => openTab(w, tabOf('dir', req.id)))
+    } else {
+      setWb(w => openFileOp(w, req.id, true))
+    }
+    const up = ancestors(s.fs, req.id)
+    if (up.length > 0) setDirs(d => [...new Set([...d, ...up])])
+  }, [s.pendingOpen])
+
+  useEffect(() => {
     void rt.ws.load('file')
     void rt.ws.load('tab')
     void rt.ws.load('notice')

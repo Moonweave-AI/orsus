@@ -5,33 +5,56 @@
  * @module @moonweaveai/dsh-experimental-workspace-people/skills
  */
 
-import { z } from 'zod'
 import type {} from '@moonweaveai/dsh-skill'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident'
 import {
-  EntityId, type ActionDefinition, type WorkspaceActor, type WorkspaceEntity,
+  EntityId, type EntitySummary, type SemanticField, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { SkillRecord } from './schema.ts'
 import { humanizePackageName } from './plugins.ts'
-import { SKILL_KIND, bump, invalid, pageOf, putPatch, revOf, type PeopleDomain, type PeopleEnv } from './support.ts'
+import {
+  PERSON_KIND, SKILL_KIND, bump, entityHref, humanTitle, invalid, pageOf, putPatch, resolveFromEntities, revOf,
+  type PeopleDomain, type PeopleEnv,
+} from './support.ts'
 
 /** The registry provider label and source of workspace skills. */
 const PROVIDER = 'workspace-people'
-const bilingual = z.tuple([z.string().max(200), z.string().max(200)])
-const name = z.union([z.string().trim().min(1).max(200), bilingual])
-const fields = {
-  desc: bilingual.optional(),
-  body: z.string().max(20000).optional(),
-  scope: z.enum(['space', 'personal', 'plugin']).optional(),
-  /** Plugin a plugin-scoped skill ships with; empty clears it. */
-  from: z.string().max(200).optional(),
-  on: z.boolean().optional(),
-  draft: z.boolean().optional(),
+
+const bilingualField: SemanticField<[string, string]> = {
+  meta: {
+    type: 'tuple<string, string>',
+    required: true,
+    description: 'Bilingual [zh, en] text pair.',
+  },
+  parse(raw, fieldName) {
+    if (!Array.isArray(raw) || raw.length !== 2 || typeof raw[0] !== 'string' || typeof raw[1] !== 'string') {
+      return { ok: false, message: `Field '${fieldName}' must be a [zh, en] string pair.` }
+    }
+    if (raw[0].length > 200 || raw[1].length > 200) {
+      return { ok: false, message: `Field '${fieldName}' entries must be at most 200 characters.` }
+    }
+    return { ok: true, value: [raw[0], raw[1]] }
+  },
 }
-const createInput = z.object({ name, ...fields, agents: z.array(z.string().min(1)).optional() })
-const updateInput = z.object({ id: z.string().min(1), ...fields })
-const assignInput = z.object({ id: z.string().min(1), agent: z.string().min(1), assign: z.boolean().optional() })
-const refInput = z.object({ id: z.string().min(1) })
+
+const skillNameField: SemanticField<string | [string, string]> = {
+  meta: {
+    type: 'string | tuple<string, string>',
+    required: true,
+    aliases: ['title'],
+    description: 'Skill name string or [zh, en] bilingual tuple.',
+  },
+  parse(raw, fieldName) {
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim()
+      if (trimmed.length < 1 || trimmed.length > 200) {
+        return { ok: false, message: `Field '${fieldName}' must be 1 to 200 characters.` }
+      }
+      return { ok: true, value: trimmed }
+    }
+    return bilingualField.parse(raw, fieldName)
+  },
+}
 
 /** The kebab-case id and registry name of a skill name. */
 export const slug = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x'
@@ -86,9 +109,63 @@ function priorOf(row: SkillRecord, keys: readonly string[]): Record<string, stri
   return Object.fromEntries(keys.map(key => [key, held[key] as string | boolean | [string, string]]))
 }
 
+function bilingualText(value: unknown): string | undefined {
+  if (typeof value === 'string') return value.trim() || undefined
+  if (Array.isArray(value)) {
+    const en = typeof value[1] === 'string' ? value[1].trim() : ''
+    if (en !== '') return en
+    const zh = typeof value[0] === 'string' ? value[0].trim() : ''
+    if (zh !== '') return zh
+  }
+  return undefined
+}
+
+function summarizeSkill(entity: WorkspaceEntity): EntitySummary {
+  const title = humanTitle(bilingualText(entity['name']), String(entity.id), 'Skill')
+  const subtitle = bilingualText(entity['desc'])
+  const scope = typeof entity['scope'] === 'string' ? entity['scope'] : undefined
+  const statusTone = entity['trashed'] === true
+    ? 'danger'
+    : entity['draft'] === true
+      ? 'warning'
+      : entity['on'] === true
+        ? 'success'
+        : 'neutral'
+  return {
+    title,
+    ...(subtitle === undefined ? {} : { subtitle }),
+    ...(scope === undefined ? {} : { badge: scope }),
+    icon: 'skill',
+    statusTone,
+    href: entityHref(SKILL_KIND, String(entity.id)),
+  }
+}
+
 function registerSkillActions(env: PeopleEnv, registrar: ReturnType<typeof createRegistrar>): Array<() => void> {
   const { ctx, domain } = env
   const workspace = ctx.workspaceDomain
+  const sk = workspace.schemaKit
+  const skillIdField = sk.entityRef(SKILL_KIND, { aliases: ['skillId'] })
+  const sharedFields = {
+    desc: sk.optional(bilingualField),
+    body: sk.optional(sk.string({ max: 20000, aliases: ['content', 'markdown'] })),
+    scope: sk.optional(sk.enum(['space', 'personal', 'plugin'] as const)),
+    from: sk.optional(sk.string({ max: 200 })),
+    on: sk.optional(sk.boolean({ aliases: ['enabled'] })),
+    draft: sk.optional(sk.boolean()),
+  }
+  const createInput = sk.object({
+    name: skillNameField,
+    ...sharedFields,
+    agents: sk.optional(sk.array(sk.entityRef(PERSON_KIND))),
+  })
+  const updateInput = sk.patchEnvelope({ id: skillIdField }, sharedFields)
+  const assignInput = sk.object({
+    id: skillIdField,
+    agent: sk.entityRef(PERSON_KIND, { aliases: ['agentId'] }),
+    assign: sk.optional(sk.boolean()),
+  })
+  const refInput = sk.object({ id: skillIdField })
   const target = (id: string, label: string) => ({ kind: SKILL_KIND, id: EntityId(id), label })
   const write = async (id: string, row: SkillRecord) => {
     await domain.transaction((tx) => { tx.table('skill').put(id, row) })
@@ -100,7 +177,9 @@ function registerSkillActions(env: PeopleEnv, registrar: ReturnType<typeof creat
     write(id, { ...row, ...patch, updatedAt: Date.now(), by: actor.id })
   return [
     workspace.registerAction('createSkill', {
-      authority: 'routine', actionClass: 'workforce', input: createInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: SKILL_KIND,
+      summary: 'Create a reusable workspace skill for agents.',
+      input: createInput,
       plan(input, actor) {
         const label = bi(input.name)
         const wanted = label[1].trim().toLowerCase()
@@ -122,13 +201,15 @@ function registerSkillActions(env: PeopleEnv, registrar: ReturnType<typeof creat
           inverse: () => ({ action: 'deleteSkill', input: { id: minted.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof createInput>>),
+    }),
     workspace.registerAction('updateSkill', {
-      authority: 'routine', actionClass: 'workforce', input: updateInput,
-      plan({ id, ...patch }, actor) {
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: SKILL_KIND,
+      summary: 'Update a workspace skill description, body, scope, or state.',
+      input: updateInput,
+      plan({ id, patch }, actor) {
         const before = need(domain, actor, id)
         const { from, ...rest } = patch
-        const next: Partial<SkillRecord> = { ...Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined)) }
+        const next: Partial<SkillRecord> = { ...rest }
         const clearsFrom = from === ''
         if (from !== undefined && !clearsFrom) next.from = from
         const keys = Object.keys(patch).filter(key => patch[key as keyof typeof patch] !== undefined)
@@ -143,9 +224,11 @@ function registerSkillActions(env: PeopleEnv, registrar: ReturnType<typeof creat
           inverse: () => ({ action: 'updateSkill', input: { id, ...priorOf(before, keys) } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof updateInput>>),
+    }),
     workspace.registerAction('assignSkill', {
-      authority: 'routine', actionClass: 'workforce', input: assignInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: SKILL_KIND,
+      summary: 'Assign or unassign a skill for a specific active agent.',
+      input: assignInput,
       plan(input, actor) {
         const before = need(domain, actor, input.id)
         const agent = ctx.residents.get(ResidentId(input.agent))
@@ -163,9 +246,11 @@ function registerSkillActions(env: PeopleEnv, registrar: ReturnType<typeof creat
           inverse: () => ({ action: 'assignSkill', input: { id: input.id, agent: input.agent, assign: held } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof assignInput>>),
+    }),
     workspace.registerAction('deleteSkill', {
-      authority: 'routine', actionClass: 'workforce', input: refInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: SKILL_KIND,
+      summary: 'Move a workspace skill to trash.',
+      input: refInput,
       plan(input, actor) {
         const before = need(domain, actor, input.id)
         return {
@@ -175,9 +260,11 @@ function registerSkillActions(env: PeopleEnv, registrar: ReturnType<typeof creat
           inverse: () => ({ action: 'restoreSkill', input: { id: input.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof refInput>>),
+    }),
     workspace.registerAction('restoreSkill', {
-      authority: 'routine', actionClass: 'workforce', input: refInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: SKILL_KIND,
+      summary: 'Restore a trashed workspace skill.',
+      input: refInput,
       plan(input, actor) {
         const before = need(domain, actor, input.id)
         return {
@@ -190,7 +277,7 @@ function registerSkillActions(env: PeopleEnv, registrar: ReturnType<typeof creat
           inverse: () => ({ action: 'deleteSkill', input: { id: input.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof refInput>>),
+    }),
   ]
 }
 
@@ -248,6 +335,26 @@ export function registerSkills(env: PeopleEnv, catalog?: SkillCatalog): () => vo
   for (const [id] of domain.table('skill').entries()) registrar.sync(id)
   const disposers = [
     ctx.workspaceDomain.registerKind(SKILL_KIND, {
+      descriptor: {
+        summary: 'Workspace or plugin skill providing reusable instructions to agents.',
+        searchableFields: ['name', 'desc', 'scope'],
+        summarize: summarizeSkill,
+        resolveRef(query, actor) {
+          const stored = [...domain.table('skill').entries()]
+            .filter(([, row]) => row.spaceId === actor.spaceId)
+            .map(([id, row]) => entityOf(domain, id, row))
+          const storedIds = new Set(stored.map(row => row.id))
+          const builtin = (catalog?.rows() ?? []).filter(row => !storedIds.has(row.id))
+          return resolveFromEntities(SKILL_KIND, [...stored, ...builtin], summarizeSkill, query, {
+            extraKeys: (entity) => {
+              const rawName = entity['name']
+              return Array.isArray(rawName)
+                ? rawName.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
+                : []
+            },
+          })
+        },
+      },
       list(filter, actor) {
         const stored = [...domain.table('skill').entries()]
           .filter(([, row]) => row.spaceId === actor.spaceId)

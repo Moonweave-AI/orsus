@@ -34,6 +34,7 @@
         "@moonweaveai/dsh-client-connection",
         "@moonweaveai/dsh-client-locale",
         "@moonweaveai/dsh-client-ui-conversation",
+        "@moonweaveai/dsh-client-ui-entity-surface",
         "@moonweaveai/dsh-client-ui-renderer",
         "@moonweaveai/dsh-client-ui-input-trigger",
         "@moonweaveai/dsh-client-ui-sidebar-right"
@@ -56,6 +57,7 @@
     "@moonweaveai/dsh-client-locale": "workspace:*",
     "@moonweaveai/dsh-client-test-runtime": "workspace:*",
     "@moonweaveai/dsh-client-ui-conversation": "workspace:*",
+    "@moonweaveai/dsh-client-ui-entity-surface": "workspace:*",
     "react": "^18.2.0",
     "@moonweaveai/dsh-client-ui-input-trigger": "workspace:*",
     "@moonweaveai/dsh-client-ui-primitives": "workspace:*",

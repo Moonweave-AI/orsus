@@ -1,0 +1,559 @@
+/**
+ * Single authoritative Space filesystem root resolver (`ctx.spaceRoot`) and bi-directional filesystem touch bus
+ * (`space-fs/touched`). Unifies directory resolution across workspace-knowledge, workspace-work, tool-fs, and shell tools.
+ * @module @moonweaveai/dsh-space/space-root
+ */
+
+import { mkdirSync, realpathSync, watch, type FSWatcher } from 'node:fs'
+import { mkdir, realpath } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import type { Context } from '@moonweaveai/cordis'
+
+/** Resolved host directory binding for one Space. */
+export interface ResolvedSpaceRoot {
+  /** Owning Space identifier. */
+  readonly spaceId: string
+  /** Canonical absolute host directory path. */
+  readonly rootDir: string
+  /** Mounted Workspace entity identifier when bound through `ctx.workspaceRegistry`. */
+  readonly workspaceId?: string | undefined
+  /** Whether this resolution newly created or mounted the Space directory. */
+  readonly created: boolean
+}
+
+/** Filesystem change notification emitted on `space-fs/touched` whenever files under a Space root change. */
+export interface SpaceFsTouchedEvent {
+  /** Space whose root directory was modified. */
+  readonly spaceId: string
+  /** Canonical absolute root directory of the Space. */
+  readonly rootDir: string
+  /** Space-root-relative posix paths touched, or empty when callers should perform a full directory sync. */
+  readonly paths: readonly string[]
+  /** Origin of the filesystem observation. */
+  readonly source: 'watch' | 'fs-tool' | 'bash' | 'manual'
+}
+
+/** Location of an absolute host path inside one Space root. */
+export interface SpaceRootPathMatch {
+  /** Owning Space identifier. */
+  readonly spaceId: string
+  /** Canonical absolute root directory of the Space. */
+  readonly rootDir: string
+  /** Posix-normalized path relative to `rootDir` (empty string for the root itself). */
+  readonly relativePath: string
+}
+
+/** Options controlling synchronous Space directory resolution. */
+export interface ResolveSpaceDirSyncOptions {
+  /** When true, synchronously create `$DSH_HOME/workspaces/<spaceId>` if the Space has no mount yet. */
+  readonly createIfMissing?: boolean
+}
+
+/** Structural subset of `SpaceRegistry` read and updated by {@link SpaceRootService}. */
+export interface SpaceRootSpacePort {
+  getSpace(spaceId: string): { readonly id: string; readonly title: string; readonly mountWorkspaceId: string | null } | undefined
+  listSpaces(): readonly {
+    readonly id: string
+    readonly title: string
+    readonly mountWorkspaceId: string | null
+    readonly deleted?: unknown
+  }[]
+  setMount(spaceId: string, mountWorkspaceId: string | null): Promise<unknown>
+}
+
+interface OptionalWorkspaceRecord {
+  readonly id?: string
+  readonly workspaceId?: string
+  readonly path?: string
+  readonly cwd?: string
+}
+
+interface OptionalWorkspaceRegistry {
+  get?(id: string): OptionalWorkspaceRecord | undefined
+  list?(): readonly OptionalWorkspaceRecord[]
+  create?(path: string, title?: string): Promise<OptionalWorkspaceRecord>
+}
+
+interface OptionalFsService {
+  processPath?(target: unknown): string
+}
+
+interface OptionalWorkingDirectoryService {
+  get?(session: unknown): string | null | undefined
+}
+
+interface SpaceRootEventBus {
+  on(event: 'fs/observed', listener: (target: unknown) => void): () => void
+  on(event: 'tools/result', listener: (exec: unknown, result: unknown) => void): () => void
+  on(event: 'space/changed', listener: (payload: { readonly spaceId: string; readonly reason: string }) => void): () => void
+  emit(event: 'space-fs/touched', payload: SpaceFsTouchedEvent): void
+}
+
+function eventBusOf(ctx: Context): SpaceRootEventBus {
+  return ctx
+}
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Authoritative Space root directory resolver and filesystem touch bus. */
+    spaceRoot: SpaceRootService
+  }
+
+  interface Events {
+    /**
+     * One or more paths under a Space's root directory changed via `fs.watch`, filesystem tools, or shell commands.
+     * @param payload - Space id, canonical root directory, relative paths (empty for full sync), and source.
+     * @mode emit
+     */
+    'space-fs/touched'(payload: SpaceFsTouchedEvent): void
+  }
+}
+
+const WATCH_DEBOUNCE_MS = 120
+const IGNORED_SEGMENTS = new Set(['.git', 'node_modules', '.dsh-trash', '.DS_Store'])
+const SHELL_TOOL_NAMES = new Set(['bash', 'pwsh', 'shell', 'run_command'])
+
+/**
+ * Sanitize a Space identifier into one safe directory segment under `$DSH_HOME/workspaces`.
+ * @param spaceId - raw Space identifier.
+ * @returns normalized single-segment directory name.
+ */
+export function sanitizeSpaceRootSegment(spaceId: string): string {
+  const cleaned = spaceId.replace(/[^a-zA-Z0-9._-]+/gu, '_').replace(/^\.+|\.+$/gu, '')
+  return cleaned.length > 0 ? cleaned : 'default'
+}
+
+function defaultDshHome(): string {
+  const envHome = process.env['DSH_HOME']?.trim()
+  return envHome !== undefined && envHome !== '' ? envHome : join(homedir(), '.dsh')
+}
+
+function readContextService(ctx: Context, key: string): unknown {
+  return (ctx as { get(serviceKey: string): unknown }).get(key)
+}
+
+function readWorkspaceRegistry(ctx: Context): OptionalWorkspaceRegistry | undefined {
+  const raw = readContextService(ctx, 'workspaceRegistry')
+  return typeof raw === 'object' && raw !== null ? raw : undefined
+}
+
+function readFsService(ctx: Context): OptionalFsService | undefined {
+  const raw = readContextService(ctx, 'fs')
+  return typeof raw === 'object' && raw !== null ? raw : undefined
+}
+
+function readWorkingDirectory(ctx: Context): OptionalWorkingDirectoryService | undefined {
+  const raw = readContextService(ctx, 'workingDirectory')
+  return typeof raw === 'object' && raw !== null ? raw : undefined
+}
+
+function recordPathOf(record: OptionalWorkspaceRecord | undefined): string | undefined {
+  if (record === undefined) return undefined
+  if (typeof record.path === 'string' && record.path.trim() !== '') return record.path.trim()
+  if (typeof record.cwd === 'string' && record.cwd.trim() !== '') return record.cwd.trim()
+  return undefined
+}
+
+function recordIdOf(record: OptionalWorkspaceRecord | undefined): string | undefined {
+  if (record === undefined) return undefined
+  if (typeof record.id === 'string' && record.id.trim() !== '') return record.id.trim()
+  if (typeof record.workspaceId === 'string' && record.workspaceId.trim() !== '') return record.workspaceId.trim()
+  return undefined
+}
+
+function canonicalSyncBestEffort(dir: string): string {
+  try {
+    return realpathSync(dir)
+  } catch {
+    return resolve(dir)
+  }
+}
+
+function toPosixRelative(raw: string): string {
+  return raw.split(sep).join('/').replace(/^\/+|\/+$/gu, '')
+}
+
+function isIgnoredRelativePath(relPath: string): boolean {
+  if (relPath === '') return false
+  for (const segment of relPath.split('/')) {
+    if (IGNORED_SEGMENTS.has(segment)) return true
+  }
+  return false
+}
+
+function extractTargetPath(ctx: Context, target: unknown): string | undefined {
+  const fsService = readFsService(ctx)
+  if (typeof fsService?.processPath === 'function') {
+    try {
+      const processed = fsService.processPath(target)
+      if (typeof processed === 'string' && processed.trim() !== '') return processed.trim()
+    } catch {
+      // Fall through to structural path extraction when target is not a host FsTarget.
+    }
+  }
+  if (typeof target === 'string' && target.trim() !== '') return target.trim()
+  if (typeof target === 'object' && target !== null) {
+    const obj = target as { readonly path?: unknown; readonly resolvedPath?: unknown; readonly canonicalPath?: unknown }
+    for (const candidate of [obj.canonicalPath, obj.resolvedPath, obj.path]) {
+      if (typeof candidate === 'string' && candidate.trim() !== '') return candidate.trim()
+    }
+  }
+  return undefined
+}
+
+/**
+ * Authoritative Space root resolver and filesystem synchronization service (`ctx.spaceRoot`).
+ * Eliminates split-brain directory fallbacks across knowledge, work, fs, and shell plugins by maintaining one
+ * canonical root per Space and broadcasting debounced `space-fs/touched` events for external and tool-driven mutations.
+ */
+export class SpaceRootService {
+  private readonly ensuredRoots = new Map<string, ResolvedSpaceRoot>()
+  private readonly inFlight = new Map<string, Promise<ResolvedSpaceRoot>>()
+  private readonly watchers = new Map<string, { readonly rootDir: string; readonly watcher: FSWatcher }>()
+  private readonly pendingPaths = new Map<string, { readonly rootDir: string; readonly paths: Set<string>; full: boolean; source: SpaceFsTouchedEvent['source'] }>()
+  private readonly debounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  private disposed = false
+
+  /**
+   * @param ctx - Host Cordis context.
+   * @param spaces - Owning Space registry.
+   */
+  constructor(
+    private readonly ctx: Context,
+    private readonly spaces: SpaceRootSpacePort,
+  ) {}
+
+  /**
+   * Provide this instance on `ctx.spaceRoot` and return the Cordis disposer.
+   * @returns disposer registered in a `ctx.effect` scope.
+   */
+  ctxProvide(): () => void {
+    return this.ctx.provide('spaceRoot', this)
+  }
+
+  /**
+   * Attach filesystem observation listeners (`fs/observed`, `tools/result`, `space/changed`) and return the disposer.
+   * @returns disposer closing all watchers, timers, and event subscriptions.
+   */
+  start(): () => void {
+    const bus = eventBusOf(this.ctx)
+    const unsubs: (() => void)[] = []
+
+    unsubs.push(bus.on('fs/observed', (target) => {
+      if (this.disposed) return
+      const absPath = extractTargetPath(this.ctx, target)
+      if (absPath === undefined) return
+      const match = this.locatePath(absPath)
+      if (match === undefined) return
+      this.scheduleTouch(match.spaceId, match.rootDir, match.relativePath === '' ? [] : [match.relativePath], 'fs-tool')
+    }))
+
+    unsubs.push(bus.on('tools/result', (exec, result) => {
+      if (this.disposed) return
+      if (typeof exec !== 'object' || exec === null) return
+      const execRec = exec as {
+        readonly toolName?: unknown
+        readonly agent?: { readonly session?: { readonly header?: { readonly cwd?: unknown } } }
+      }
+      const resRec = typeof result === 'object' && result !== null ? result as { readonly isError?: unknown } : undefined
+      if (resRec?.isError === true) return
+      if (typeof execRec.toolName !== 'string' || !SHELL_TOOL_NAMES.has(execRec.toolName)) return
+      const session = execRec.agent?.session
+      const wd = session === undefined ? undefined : readWorkingDirectory(this.ctx)?.get?.(session)
+      const headerCwd = typeof session?.header?.cwd === 'string' ? session.header.cwd : undefined
+      const cwd = typeof wd === 'string' && wd.trim() !== '' ? wd.trim() : headerCwd
+      if (cwd === undefined || cwd.trim() === '') return
+      const match = this.locatePath(cwd)
+      if (match === undefined) return
+      this.scheduleTouch(match.spaceId, match.rootDir, [], 'bash')
+    }))
+
+    unsubs.push(bus.on('space/changed', ({ spaceId, reason }) => {
+      if (this.disposed) return
+      if (reason === 'mount-changed' || reason === 'mount-attached' || reason === 'mount-detached') {
+        this.refreshWatcher(spaceId)
+      }
+    }))
+
+    return () => {
+      this.disposed = true
+      for (const unsub of unsubs) unsub()
+      for (const timer of this.debounceTimers.values()) clearTimeout(timer)
+      this.debounceTimers.clear()
+      this.pendingPaths.clear()
+      for (const entry of this.watchers.values()) {
+        closeWatcherQuietly(entry.watcher)
+      }
+      this.watchers.clear()
+    }
+  }
+
+  /**
+   * Whether the host mounts a full `WorkspaceRegistry` capable of durable auto-mounting.
+   * @returns true when `ctx.workspaceRegistry.create` is available.
+   */
+  canAutoMount(): boolean {
+    const registry = readWorkspaceRegistry(this.ctx)
+    return typeof registry?.create === 'function'
+  }
+
+  /**
+   * Inspect a Space's currently bound root directory without creating directories or mutating mounts.
+   * @param spaceId - Space identifier.
+   * @returns resolved root information, or undefined when the Space has no mounted or ensured root.
+   */
+  peek(spaceId: string): ResolvedSpaceRoot | undefined {
+    const space = this.spaces.getSpace(spaceId)
+    const mountId = space?.mountWorkspaceId
+    if (typeof mountId === 'string' && mountId.trim() !== '') {
+      const registry = readWorkspaceRegistry(this.ctx)
+      const mounted = registry?.get?.(mountId) ?? registry?.list?.().find(item => recordIdOf(item) === mountId)
+      const mountedPath = recordPathOf(mounted)
+      if (mountedPath !== undefined) {
+        const rootDir = canonicalSyncBestEffort(mountedPath)
+        const resolved: ResolvedSpaceRoot = {
+          spaceId,
+          rootDir,
+          workspaceId: recordIdOf(mounted) ?? mountId,
+          created: false,
+        }
+        this.ensuredRoots.set(spaceId, resolved)
+        return resolved
+      }
+    }
+    return this.ensuredRoots.get(spaceId)
+  }
+
+  /**
+   * Synchronously resolve a Space's root directory.
+   * Returns the mounted or ensured root when available; optionally creates the deterministic fallback directory under
+   * `$DSH_HOME/workspaces/<spaceId>` when `createIfMissing` is true.
+   * @param spaceId - Space identifier.
+   * @param options - optional fallback creation flag.
+   * @returns canonical absolute directory path, or undefined when unmounted and `createIfMissing` is not set.
+   */
+  resolveDirSync(spaceId: string, options: ResolveSpaceDirSyncOptions = {}): string | undefined {
+    const existing = this.peek(spaceId)
+    if (existing !== undefined) {
+      this.ensureWatcher(spaceId, existing.rootDir)
+      return existing.rootDir
+    }
+    if (options.createIfMissing !== true) return undefined
+    const fallbackDir = join(defaultDshHome(), 'workspaces', sanitizeSpaceRootSegment(spaceId))
+    mkdirSync(fallbackDir, { recursive: true })
+    const rootDir = canonicalSyncBestEffort(fallbackDir)
+    this.ensuredRoots.set(spaceId, { spaceId, rootDir, created: true })
+    this.ensureWatcher(spaceId, rootDir)
+    if (this.canAutoMount() && this.spaces.getSpace(spaceId) !== undefined) {
+      void this.ensure(spaceId).catch(() => {
+        // Best-effort durable mount upgrade; the directory is already usable synchronously.
+      })
+    }
+    return rootDir
+  }
+
+  /**
+   * Ensure a Space has a real host directory on disk and, whenever `ctx.workspaceRegistry` supports creation,
+   * durably register and mount that directory onto the Space. Concurrent calls for the same Space serialize.
+   * @param spaceId - Space identifier.
+   * @returns canonical Space root binding.
+   */
+  ensure(spaceId: string): Promise<ResolvedSpaceRoot> {
+    const existing = this.inFlight.get(spaceId)
+    if (existing !== undefined) return existing
+    const run = this.ensureInner(spaceId).finally(() => {
+      if (this.inFlight.get(spaceId) === run) this.inFlight.delete(spaceId)
+    })
+    this.inFlight.set(spaceId, run)
+    return run
+  }
+
+  /**
+   * Emit an immediate `space-fs/touched` notification for a Space when its root directory is known.
+   * @param spaceId - Space identifier.
+   * @param paths - Space-root-relative paths touched, or empty for a full sync.
+   * @param source - origin label for diagnostics.
+   */
+  notifyTouched(
+    spaceId: string,
+    paths: readonly string[] = [],
+    source: SpaceFsTouchedEvent['source'] = 'manual',
+  ): void {
+    const resolved = this.peek(spaceId)
+    if (resolved === undefined) return
+    const normalized = paths.map(toPosixRelative).filter(path => path !== '' && !isIgnoredRelativePath(path))
+    this.ctx.emit('space-fs/touched', {
+      spaceId,
+      rootDir: resolved.rootDir,
+      paths: normalized,
+      source,
+    })
+  }
+
+  /**
+   * Map an absolute host filesystem path back to its owning Space root, if any Space mounts or owns a parent directory.
+   * @param absPath - absolute host path.
+   * @returns Space match with posix-normalized relative path, or undefined if outside all Space roots.
+   */
+  locatePath(absPath: string): SpaceRootPathMatch | undefined {
+    if (!isAbsolute(absPath)) return undefined
+    const target = canonicalSyncBestEffort(absPath)
+    const candidates = new Map<string, string>()
+    for (const space of this.spaces.listSpaces()) {
+      if (space.deleted !== undefined && space.deleted !== null && space.deleted !== false) continue
+      const root = this.peek(space.id)
+      if (root !== undefined) candidates.set(space.id, root.rootDir)
+    }
+    for (const [spaceId, root] of this.ensuredRoots.entries()) {
+      if (!candidates.has(spaceId)) candidates.set(spaceId, root.rootDir)
+    }
+    let best: SpaceRootPathMatch | undefined
+    for (const [spaceId, rootDir] of candidates.entries()) {
+      const rel = relative(rootDir, target)
+      if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) {
+        if (best === undefined || rootDir.length > best.rootDir.length) {
+          best = { spaceId, rootDir, relativePath: toPosixRelative(rel) }
+        }
+      }
+    }
+    return best
+  }
+
+  private async ensureInner(spaceId: string): Promise<ResolvedSpaceRoot> {
+    const existing = this.peek(spaceId)
+    if (existing !== undefined && (existing.workspaceId !== undefined || !this.canAutoMount())) {
+      this.ensureWatcher(spaceId, existing.rootDir)
+      return existing
+    }
+
+    const dir = existing?.rootDir ?? join(defaultDshHome(), 'workspaces', sanitizeSpaceRootSegment(spaceId))
+    await mkdir(dir, { recursive: true })
+    const rootDir = await realpath(dir).catch(() => resolve(dir))
+    const registry = readWorkspaceRegistry(this.ctx)
+    const space = this.spaces.getSpace(spaceId)
+    let workspaceId = existing?.workspaceId
+    let created = existing === undefined
+
+    if (workspaceId === undefined && typeof registry?.create === 'function') {
+      const workspace = await registry.create(rootDir, space?.title ?? spaceId)
+      const createdId = recordIdOf(workspace)
+      if (createdId !== undefined) {
+        workspaceId = createdId
+        if (space !== undefined && space.mountWorkspaceId === null) {
+          try {
+            await this.spaces.setMount(spaceId, createdId)
+            created = true
+          } catch {
+            const afterRace = this.peek(spaceId)
+            if (afterRace !== undefined) {
+              this.ensureWatcher(spaceId, afterRace.rootDir)
+              return afterRace
+            }
+          }
+        }
+      }
+    }
+
+    const resolved: ResolvedSpaceRoot = {
+      spaceId,
+      rootDir,
+      ...(workspaceId === undefined ? {} : { workspaceId }),
+      created,
+    }
+    this.ensuredRoots.set(spaceId, resolved)
+    this.ensureWatcher(spaceId, rootDir)
+    return resolved
+  }
+
+  private refreshWatcher(spaceId: string): void {
+    const existingWatch = this.watchers.get(spaceId)
+    const space = this.spaces.getSpace(spaceId)
+    if (space === undefined || space.mountWorkspaceId === null) {
+      this.ensuredRoots.delete(spaceId)
+      if (existingWatch !== undefined) {
+        closeWatcherQuietly(existingWatch.watcher)
+        this.watchers.delete(spaceId)
+      }
+      return
+    }
+    const next = this.peek(spaceId)
+    if (next === undefined) return
+    this.ensureWatcher(spaceId, next.rootDir)
+  }
+
+  private ensureWatcher(spaceId: string, rootDir: string): void {
+    if (this.disposed) return
+    const current = this.watchers.get(spaceId)
+    if (current !== undefined && current.rootDir === rootDir) return
+    if (current !== undefined) {
+      closeWatcherQuietly(current.watcher)
+      this.watchers.delete(spaceId)
+    }
+    try {
+      const watcher = watch(rootDir, { recursive: true, persistent: false }, (_eventType, filename) => {
+        if (this.disposed) return
+        const rel = typeof filename === 'string' ? toPosixRelative(filename) : ''
+        if (rel !== '' && isIgnoredRelativePath(rel)) return
+        this.scheduleTouch(spaceId, rootDir, rel === '' ? [] : [rel], 'watch')
+      })
+      watcher.on('error', () => {
+        if (this.watchers.get(spaceId)?.watcher === watcher) {
+          closeWatcherQuietly(watcher)
+          this.watchers.delete(spaceId)
+        }
+      })
+      this.watchers.set(spaceId, { rootDir, watcher })
+    } catch (_watchError: unknown) {
+      // Recursive fs.watch is unavailable on some platforms or transient test paths; explicit hooks still sync.
+    }
+  }
+
+  private scheduleTouch(
+    spaceId: string,
+    rootDir: string,
+    paths: readonly string[],
+    source: SpaceFsTouchedEvent['source'],
+  ): void {
+    if (this.disposed) return
+    let entry = this.pendingPaths.get(spaceId)
+    if (entry === undefined || entry.rootDir !== rootDir) {
+      entry = { rootDir, paths: new Set<string>(), full: false, source }
+      this.pendingPaths.set(spaceId, entry)
+    }
+    if (paths.length === 0) {
+      entry.full = true
+    } else {
+      for (const path of paths) {
+        const normalized = toPosixRelative(path)
+        if (normalized !== '' && !isIgnoredRelativePath(normalized)) entry.paths.add(normalized)
+      }
+    }
+    if (source !== 'watch') entry.source = source
+
+    const existingTimer = this.debounceTimers.get(spaceId)
+    if (existingTimer !== undefined) clearTimeout(existingTimer)
+    const timer = setTimeout(() => {
+      this.debounceTimers.delete(spaceId)
+      const batch = this.pendingPaths.get(spaceId)
+      this.pendingPaths.delete(spaceId)
+      if (this.disposed || batch === undefined) return
+      this.ctx.emit('space-fs/touched', {
+        spaceId,
+        rootDir: batch.rootDir,
+        paths: batch.full ? [] : [...batch.paths].sort(),
+        source: batch.source,
+      })
+    }, WATCH_DEBOUNCE_MS)
+    if (typeof timer.unref === 'function') timer.unref()
+    this.debounceTimers.set(spaceId, timer)
+  }
+}
+
+function closeWatcherQuietly(watcher: FSWatcher): void {
+  try {
+    watcher.close()
+  } catch (_closeError: unknown) {
+    // Watcher may already be closed during teardown or mount switch.
+  }
+}

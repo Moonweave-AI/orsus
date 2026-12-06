@@ -48,6 +48,10 @@ export const zh = {
   'citation.page': '页面 {pageId}，修订 {revisionId}',
   'citation.session': '会话 {sessionId}，事件 {seq}',
   'citation.fact': '事实 {factId}',
+  'entity.memory': '记忆',
+  'entity.evidence': '证据',
+  'entity.knowledge': '知识',
+  'entity.open': '在知识提问中打开',
 } satisfies Record<string, string>
 
 /** Knowledge dictionary keys. */
@@ -96,6 +100,10 @@ export const en = {
   'citation.page': 'Page {pageId}, revision {revisionId}',
   'citation.session': 'Session {sessionId}, event {seq}',
   'citation.fact': 'Fact {factId}',
+  'entity.memory': 'Memory',
+  'entity.evidence': 'Evidence',
+  'entity.knowledge': 'Knowledge',
+  'entity.open': 'Open in Knowledge',
 } satisfies Record<KnowledgeKey, string>
 
 declare module '@moonweaveai/dsh-client-ui-slots' {

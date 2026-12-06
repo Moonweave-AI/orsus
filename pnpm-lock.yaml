@@ -3091,6 +3091,9 @@ importers:
       '@moonweaveai/dsh-client-ui-directory-picker-native':
         specifier: workspace:*
         version: link:../../client/ui-directory-picker-native
+      '@moonweaveai/dsh-client-ui-entity-surface':
+        specifier: workspace:*
+        version: link:../../client/ui-entity-surface
       '@moonweaveai/dsh-client-ui-feed':
         specifier: workspace:*
         version: link:../../client/ui-feed
@@ -3238,6 +3241,9 @@ importers:
       '@moonweaveai/dsh-data-tree':
         specifier: workspace:*
         version: link:../../workspace/data-tree
+      '@moonweaveai/dsh-entity-ref':
+        specifier: workspace:*
+        version: link:../../context/entity-ref
       '@moonweaveai/dsh-feed-collector':
         specifier: workspace:*
         version: link:../../workspace/feed-collector
@@ -4467,6 +4473,39 @@ importers:
         specifier: ^18.2.0
         version: 18.3.1(react@18.3.1)
 
+  packages/client/ui-entity-surface:
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-client-locale':
+        specifier: workspace:*
+        version: link:../locale
+      '@moonweaveai/dsh-client-ui-conversation':
+        specifier: workspace:*
+        version: link:../ui-conversation
+      '@moonweaveai/dsh-client-ui-input-trigger':
+        specifier: workspace:*
+        version: link:../ui-input-trigger
+      '@moonweaveai/dsh-client-ui-layout':
+        specifier: workspace:*
+        version: link:../ui-layout
+      '@moonweaveai/dsh-client-ui-primitives':
+        specifier: workspace:*
+        version: link:../ui-primitives
+      '@moonweaveai/dsh-client-ui-renderer':
+        specifier: workspace:*
+        version: link:../ui-renderer
+      '@moonweaveai/dsh-client-ui-slots':
+        specifier: workspace:*
+        version: link:../ui-slots
+      '@moonweaveai/dsh-entity-ref':
+        specifier: workspace:*
+        version: link:../../context/entity-ref
+      react:
+        specifier: ^18.2.0
+        version: 18.3.1
+
   packages/client/ui-feed:
     devDependencies:
       '@moonweaveai/cordis':
@@ -5103,6 +5142,9 @@ importers:
       '@moonweaveai/dsh-client-store':
         specifier: workspace:*
         version: link:../store
+      '@moonweaveai/dsh-entity-ref':
+        specifier: workspace:*
+        version: link:../../context/entity-ref
       '@moonweaveai/dsh-util-code-language':
         specifier: workspace:*
         version: link:../../util/code-language
@@ -5211,6 +5253,9 @@ importers:
       '@moonweaveai/dsh-client-ui-conversation':
         specifier: workspace:*
         version: link:../ui-conversation
+      '@moonweaveai/dsh-client-ui-entity-surface':
+        specifier: workspace:*
+        version: link:../ui-entity-surface
       '@moonweaveai/dsh-client-ui-input-trigger':
         specifier: workspace:*
         version: link:../ui-input-trigger
@@ -7353,6 +7398,12 @@ importers:
         specifier: workspace:*
         version: link:../../session/working-directory
 
+  packages/context/entity-ref:
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+
   packages/context/file-reference:
     devDependencies:
       '@moonweaveai/cordis':
@@ -9390,6 +9441,9 @@ importers:
       '@moonweaveai/dsh-client-ui-conversation':
         specifier: workspace:*
         version: link:../../client/ui-conversation
+      '@moonweaveai/dsh-client-ui-entity-surface':
+        specifier: workspace:*
+        version: link:../../client/ui-entity-surface
       '@moonweaveai/dsh-client-ui-layout':
         specifier: workspace:*
         version: link:../../client/ui-layout
@@ -9607,6 +9661,9 @@ importers:
       '@moonweaveai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
+      '@moonweaveai/dsh-client-ui-entity-surface':
+        specifier: workspace:*
+        version: link:../../client/ui-entity-surface
       '@moonweaveai/dsh-client-ui-layout':
         specifier: workspace:*
         version: link:../../client/ui-layout
@@ -9776,6 +9833,9 @@ importers:
       '@moonweaveai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
+      '@moonweaveai/dsh-client-ui-entity-surface':
+        specifier: workspace:*
+        version: link:../../client/ui-entity-surface
       '@moonweaveai/dsh-client-ui-layout':
         specifier: workspace:*
         version: link:../../client/ui-layout
@@ -9827,9 +9887,6 @@ importers:
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
-      zod:
-        specifier: 4.4.3
-        version: 4.4.3
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~
@@ -9855,6 +9912,9 @@ importers:
       '@moonweaveai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
+      '@moonweaveai/dsh-client-ui-entity-surface':
+        specifier: workspace:*
+        version: link:../../client/ui-entity-surface
       '@moonweaveai/dsh-client-ui-layout':
         specifier: workspace:*
         version: link:../../client/ui-layout
@@ -10097,6 +10157,9 @@ importers:
       '@moonweaveai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
+      '@moonweaveai/dsh-client-ui-entity-surface':
+        specifier: workspace:*
+        version: link:../../client/ui-entity-surface
       '@moonweaveai/dsh-client-ui-primitives':
         specifier: workspace:*
         version: link:../../client/ui-primitives
@@ -10223,6 +10286,9 @@ importers:
       '@moonweaveai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
+      '@moonweaveai/dsh-client-ui-entity-surface':
+        specifier: workspace:*
+        version: link:../../client/ui-entity-surface
       '@moonweaveai/dsh-client-ui-layout':
         specifier: workspace:*
         version: link:../../client/ui-layout
@@ -10528,6 +10594,9 @@ importers:
       '@moonweaveai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
+      '@moonweaveai/dsh-client-ui-entity-surface':
+        specifier: workspace:*
+        version: link:../../client/ui-entity-surface
       '@moonweaveai/dsh-client-ui-layout':
         specifier: workspace:*
         version: link:../../client/ui-layout
@@ -15904,6 +15973,9 @@ importers:
       '@moonweaveai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
+      '@moonweaveai/dsh-entity-ref':
+        specifier: workspace:*
+        version: link:../../context/entity-ref
       '@moonweaveai/dsh-util-time':
         specifier: workspace:*
         version: link:../../util/time

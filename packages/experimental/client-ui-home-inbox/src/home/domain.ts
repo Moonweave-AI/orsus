@@ -13,12 +13,11 @@ import type { MemberPreferences } from '@moonweaveai/dsh-member-preferences'
 import { pageMutationRevision, SpaceStateError, type SpaceSnapshot } from '@moonweaveai/dsh-space'
 import {
   EntityId, WorkspaceActionInvalid, type ActionDefinition, type ActionPlan, type ApplyOutcome, type EntityFilter, type EntityPage,
-  type WorkspaceActor, type WorkspaceEntity,
+  type EntitySummary, type SemanticField, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type {} from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
-import { z } from 'zod'
 import type { HomeChecklistDomain } from './storage.ts'
 import {
   CAPTURE_TITLE_MAX, HOME_ACTIONS, HOME_KIND, HOME_SECTION_IDS, REMIND_LATER_MS,
@@ -124,23 +123,48 @@ function approvalRisk(item: HomeInboxEntity): HomeRisk {
   return 'medium'
 }
 
-const id = z.string().trim().min(1).max(256)
-const section = z.enum(HOME_SECTION_IDS)
-const captureInput = z.object({
-  kind: z.enum(['task', 'project']).optional(),
-  title: z.string().trim().min(1).max(CAPTURE_TITLE_MAX),
-  projectId: id.optional(),
-  assignee: z.object({ kind: z.enum(['person', 'agent']), id }).optional(),
-  due: z.string().refine(value => isCanonicalInstant(value), 'a due date is an ISO-8601 instant').optional(),
-})
-const inboxIdInput = z.object({ id })
-const layoutInput = z
-  .object({ order: z.array(section).max(HOME_SECTION_IDS.length), hidden: z.array(section).max(HOME_SECTION_IDS.length) })
-  .refine(value => value.order.length === HOME_SECTION_IDS.length && new Set(value.order).size === HOME_SECTION_IDS.length, 'a layout lists every section once')
-  .refine(value => new Set(value.hidden).size === value.hidden.length, 'a section is hidden once')
-const dismissInput = z.object({ dismissed: z.boolean() })
-const awayInput = z.object({ at: z.number().int().nonnegative() })
-const trashInput = z.object({ id, revision: z.string().min(1).max(200) })
+interface CaptureInputData {
+  readonly kind?: 'task' | 'project' | undefined
+  readonly title: string
+  readonly projectId?: string | undefined
+  readonly assignee?: { readonly kind: 'person' | 'agent'; readonly id: string } | undefined
+  readonly due?: string | undefined
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
+const OPAQUE_ID_RE = /^(?:usr|hm|acc)[_-][0-9a-z_-]{6,}$/iu
+
+function summarizeHome(entity: WorkspaceEntity): EntitySummary {
+  const viewer = typeof entity['viewerName'] === 'string' ? entity['viewerName'].trim() : ''
+  const title = viewer !== '' && viewer !== String(entity.id) && !UUID_RE.test(viewer) && !OPAQUE_ID_RE.test(viewer)
+    ? `${viewer}'s Home`
+    : 'Home'
+  const needsCount = typeof entity['needsCount'] === 'number' ? entity['needsCount'] : 0
+  const running = typeof entity['running'] === 'number' ? entity['running'] : 0
+  const subtitle = needsCount > 0 || running > 0 ? `${needsCount} waiting · ${running} running` : undefined
+  return {
+    title,
+    ...(subtitle === undefined ? {} : { subtitle }),
+    icon: 'home',
+    statusTone: needsCount > 0 ? 'warning' : running > 0 ? 'info' : 'neutral',
+    href: `dsh://${HOME_KIND}/${encodeURIComponent(String(entity.id))}`,
+  }
+}
+
+const canonicalInstantField: SemanticField<string> = {
+  meta: {
+    type: 'string',
+    required: true,
+    description: 'Canonical ISO-8601 UTC instant (as produced by Date.prototype.toISOString).',
+    example: '2026-12-31T00:00:00.000Z',
+  },
+  parse(raw, fieldName) {
+    if (typeof raw !== 'string' || !isCanonicalInstant(raw)) {
+      return { ok: false, message: `Field '${fieldName}' must be an ISO-8601 instant.` }
+    }
+    return { ok: true, value: raw }
+  },
+}
 
 type Outcome<R = JsonValue> = ApplyOutcome<R>
 
@@ -199,6 +223,11 @@ export class HomeDomain {
   private register(): () => void {
     const disposers = [
       this.ctx.workspaceDomain.registerKind(HOME_KIND, {
+        descriptor: {
+          summary: 'Per-member Home dashboard aggregate (inbox needs, agenda, away summary, and layout).',
+          searchableFields: ['viewerName'],
+          summarize: summarizeHome,
+        },
         list: (_filter: EntityFilter, actor) => this.list(actor),
         get: (home, actor) => this.read(home, actor),
       }),
@@ -569,12 +598,23 @@ export class HomeDomain {
   }
 
   private define<I, R>(
-    name: string, input: ActionDefinition<I, R>['input'], plan: (input: I, actor: WorkspaceActor) => ActionPlan<R>,
+    name: string,
+    summary: string,
+    kind: string,
+    input: ActionDefinition<I, R>['input'],
+    plan: (input: I, actor: WorkspaceActor) => ActionPlan<R>,
   ): () => void {
-    return this.ctx.workspaceDomain.registerAction(name, { authority: 'routine', input, plan: (value, actor) => {
-      if (!this.serves(actor)) throw invalid('home.not-a-member')
-      return plan(value, actor)
-    } })
+    return this.ctx.workspaceDomain.registerAction(name, {
+      authority: 'routine',
+      area: 'home',
+      kind,
+      summary,
+      input,
+      plan: (value, actor) => {
+        if (!this.serves(actor)) throw invalid('home.not-a-member')
+        return plan(value, actor)
+      },
+    })
   }
 
   private target(actor: WorkspaceActor): ActionPlan['target'] {
@@ -587,9 +627,46 @@ export class HomeDomain {
 
   private actions(): (() => void)[] {
     const registry = this.ctx.spaceRegistry
+    const sk = this.ctx.workspaceDomain.schemaKit
+    const sectionField = sk.enum(HOME_SECTION_IDS)
+    const captureInput = sk.object({
+      kind: sk.optional(sk.enum(['task', 'project'] as const)),
+      title: sk.string({ trim: true, min: 1, max: CAPTURE_TITLE_MAX, aliases: ['name'] }),
+      projectId: sk.optional(sk.entityRef('project', { aliases: ['project'] })),
+      assignee: sk.optional(sk.struct({
+        kind: sk.enum(['person', 'agent'] as const),
+        id: sk.entityRef('person'),
+      })),
+      due: sk.optional(canonicalInstantField),
+    })
+    const inboxIdInput = sk.object({
+      id: sk.entityRef('inbox', { aliases: ['itemId', 'inboxId'] }),
+    })
+    const layoutInput = sk.object({
+      order: sk.array(sectionField, { max: HOME_SECTION_IDS.length }),
+      hidden: sk.array(sectionField, { max: HOME_SECTION_IDS.length }),
+    }, {
+      refine: (value) => {
+        const order = value['order']
+        const hidden = value['hidden']
+        if (!Array.isArray(order) || order.length !== HOME_SECTION_IDS.length || new Set(order).size !== HOME_SECTION_IDS.length) {
+          return 'a layout lists every section once'
+        }
+        if (!Array.isArray(hidden) || new Set(hidden).size !== hidden.length) {
+          return 'a section is hidden once'
+        }
+        return undefined
+      },
+    })
+    const dismissInput = sk.object({ dismissed: sk.boolean() })
+    const awayInput = sk.object({ at: sk.number({ int: true, min: 0 }) })
+    const trashInput = sk.object({
+      id: sk.entityRef('task', { aliases: ['taskId'] }),
+      revision: sk.string({ min: 1, max: 200 }),
+    })
     const prefs = () => this.requirePreferences()
     return [
-      this.define('capture', captureInput, (input, actor) => {
+      this.define('capture', 'Quick-capture a task or project from Home.', 'task', captureInput, (input, actor) => {
         const requestId = `home-capture:${randomUUID()}`
         if (input.kind === 'project') {
           return {
@@ -652,7 +729,7 @@ export class HomeDomain {
           },
         }
       }),
-      this.define('trashCapture', trashInput, (input, actor) => {
+      this.define('trashCapture', 'Trash a task captured directly into the Space registry.', 'task', trashInput, (input, actor) => {
         const page = registry.getPage(input.id)
         if (page?.spaceId !== actor.spaceId || page.kind !== 'task') throw invalid('home.task-not-found')
         return {
@@ -670,7 +747,7 @@ export class HomeDomain {
           },
         }
       }),
-      this.define('remindLater', inboxIdInput, (input, actor) => {
+      this.define('remindLater', 'Snooze a waiting inbox item from Home.', 'inbox', inboxIdInput, (input, actor) => {
         const item = this.requireItem(input.id, actor)
         const until = Date.now() + REMIND_LATER_MS
         return {
@@ -683,7 +760,7 @@ export class HomeDomain {
           inverse: () => ({ action: 'wakeInbox', input: { id: item.id } }),
         }
       }),
-      this.define('wakeInbox', inboxIdInput, (input, actor) => {
+      this.define('wakeInbox', 'Clear the snoozed or deferred state on an inbox item.', 'inbox', inboxIdInput, (input, actor) => {
         const item = this.requireItem(input.id, actor)
         return {
           target: { kind: 'inbox', id: EntityId(item.id), label: item.title },
@@ -694,7 +771,7 @@ export class HomeDomain {
           },
         }
       }),
-      this.define('setHomeLayout', layoutInput, (input, actor) => {
+      this.define('setHomeLayout', 'Save the member Home section order and hidden sections.', HOME_KIND, layoutInput, (input, actor) => {
         const before = layoutOf(prefs().get(actor.id).home)
         return {
           target: this.target(actor),
@@ -706,7 +783,7 @@ export class HomeDomain {
           inverse: () => ({ action: 'setHomeLayout', input: { order: [...before.order], hidden: [...before.hidden] } }),
         }
       }),
-      this.define('dismissOnboarding', dismissInput, (input, actor) => {
+      this.define('dismissOnboarding', 'Dismiss or restore the Home getting-started onboarding checklist.', HOME_KIND, dismissInput, (input, actor) => {
         const key = checklistKey(actor)
         const before = this.config.checklists.table('home_checklists').get(key) === true
         return {
@@ -723,7 +800,7 @@ export class HomeDomain {
           inverse: () => ({ action: 'dismissOnboarding', input: { dismissed: before } }),
         }
       }),
-      this.define('markAwaySeen', awayInput, (input, actor) => {
+      this.define('markAwaySeen', 'Update the member last-visit timestamp for the Home away summary.', HOME_KIND, awayInput, (input, actor) => {
         const before = prefs().get(actor.id).home.lastVisitAt
         return {
           target: this.target(actor),
@@ -759,7 +836,7 @@ export class HomeDomain {
   /** File a task through `workspace-work` actions when mounted; returns undefined if `createTask` is not registered. */
   private async fileWorkTask(
     actor: WorkspaceActor,
-    input: z.infer<typeof captureInput>,
+    input: CaptureInputData,
     workProjects: readonly WorkspaceEntity[],
   ): Promise<{ readonly id: string; readonly projectId: string; readonly spaceId: string; readonly source: 'work' } | undefined> {
     let targetProjectId = input.projectId
@@ -791,7 +868,7 @@ export class HomeDomain {
 
   /** File a task in the member's Space, in a chosen project when one is named, and for a chosen owner. */
   private async file(
-    actor: WorkspaceActor, requestId: string, input: z.infer<typeof captureInput>,
+    actor: WorkspaceActor, requestId: string, input: CaptureInputData,
   ): Promise<{ readonly id: string; readonly projectId: string; readonly spaceId: string }> {
     const registry = this.ctx.spaceRegistry
     const { title, assignee, projectId, due } = input

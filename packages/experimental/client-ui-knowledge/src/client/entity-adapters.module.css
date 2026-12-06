@@ -1,0 +1,57 @@
+/* Knowledge memory & evidence Tier 2/3 entity card styles using --dsw-* tokens and font-weight <= 500. */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.excerpt {
+  margin: 0;
+  font-size: var(--dsw-font-size-12, 12px);
+  line-height: var(--dsw-leading-12, 1.45);
+  font-weight: 400;
+  color: var(--dsw-text-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.citations {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.citationRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sourceTag {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: var(--dsw-radius-6, 6px);
+  background: var(--dsw-bg-subtle);
+  color: var(--dsw-text-3);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.citationText {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--dsw-font-size-12, 12px);
+  font-weight: 400;
+  color: var(--dsw-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

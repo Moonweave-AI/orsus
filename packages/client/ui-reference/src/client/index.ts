@@ -19,9 +19,10 @@ import type {} from '@moonweaveai/dsh-api-remotes/client'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import type { EntitySearchCandidate, EntitySnapshot } from '@moonweaveai/dsh-client-ui-entity-surface/client'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { ISessions } from '@moonweaveai/dsh-api-session-controller/client'
-import { relativeTime } from '@moonweaveai/dsh-client-ui-primitives'
+import type { ISessions, SessionSummary } from '@moonweaveai/dsh-api-session-controller/client'
+import { lab, relativeTime } from '@moonweaveai/dsh-client-ui-primitives'
 import type { UserTextNodeProps } from '@moonweaveai/dsh-client-ui-conversation/client'
 import { FileReference, FolderReference, type FileReferenceInjected } from './FileReference.tsx'
 import { fileReferenceRule, folderReferenceRule } from './user-text-rules.ts'
@@ -175,6 +176,161 @@ export function apply(ctx: ClientContext): void {
   }
   const inputTriggers = ctx.get('inputTriggers') as InputTriggerServiceContract
   ctx.effect(() => inputTriggers.registerSource(source), 'ui-reference: @ source')
+
+  ctx.inject(['entityRegistry'], (scope) => {
+    const readSessionSummary = (id: string): SessionSummary | undefined => {
+      const byId = sessions.list.getSnapshot().byId as Readonly<Record<string, SessionSummary | undefined>>
+      return byId[id]
+    }
+    const formatSessionAge = (updatedAt: number): string => {
+      const { unit, n } = relativeTime(updatedAt, Date.now())
+      return unit === 'now' ? t('time.now') : t(`time.${unit}`, { n })
+    }
+    const sessionSnapshot = (summary: SessionSummary): EntitySnapshot => {
+      const title = humanSessionTitle(summary)
+      const home = ctx.remote.$host.home
+      const location = summary.cwd === undefined ? undefined : abbreviateHomePath(summary.cwd, home)
+      const age = formatSessionAge(summary.updatedAt)
+      const subtitle = location === undefined ? age : `${location} · ${age}`
+      const badge = summary.running
+        ? t('entity.sessionRunning')
+        : summary.origin === 'subagent'
+          ? t('section.subagents')
+          : undefined
+      return {
+        status: 'ready',
+        kind: 'session',
+        id: summary.id,
+        title,
+        subtitle,
+        ...(badge === undefined ? {} : { badge }),
+        ...(summary.running ? { statusTone: 'info' as const } : {}),
+        icon: 'session',
+      }
+    }
+    const openSessionById = (id: string): void => {
+      const uiWorkspace = typeof ctx.get === 'function'
+        ? lab.optionalService(ctx, 'uiWorkspace') as { readonly openSession?: (sessionId: string) => void } | undefined
+        : undefined
+      if (typeof uiWorkspace?.openSession === 'function') {
+        uiWorkspace.openSession(id)
+        return
+      }
+      const selectable = sessions as ISessions & { readonly selectSession?: (sessionId: string) => void }
+      selectable.selectSession?.(id)
+    }
+    const activeSessionSummary = (): SessionSummary | undefined => {
+      const list = sessions.list.getSnapshot()
+      const all = Object.values(list.byId)
+      return all.find(item => (item.retainedBy.mainView ?? 0) > 0)
+        ?? (list.ids[0] === undefined ? undefined : list.byId[list.ids[0]])
+        ?? all[0]
+    }
+
+    scope.effect(function* () {
+      yield scope.entityRegistry.register({
+        kind: 'session',
+        peek(id) {
+          const summary = readSessionSummary(id)
+          return summary === undefined ? undefined : sessionSnapshot(summary)
+        },
+        subscribe(listener) {
+          return sessions.list.subscribe(listener)
+        },
+        search(query, limit): readonly EntitySearchCandidate[] {
+          const needle = query.trim().toLowerCase()
+          const list = sessions.list.getSnapshot()
+          const seen = new Set<string>()
+          const rows: SessionSummary[] = []
+          for (const id of list.ids) {
+            const item = list.byId[id]
+            if (item !== undefined && !seen.has(item.id)) {
+              seen.add(item.id)
+              rows.push(item)
+            }
+          }
+          for (const item of Object.values(list.byId)) {
+            if (!seen.has(item.id)) {
+              seen.add(item.id)
+              rows.push(item)
+            }
+          }
+          return rows
+            .filter((item) => {
+              if (needle === '') return true
+              const title = humanSessionTitle(item).toLowerCase()
+              return title.includes(needle)
+                || item.id.toLowerCase().includes(needle)
+                || (item.cwd?.toLowerCase().includes(needle) ?? false)
+            })
+            .sort((a, b) => b.updatedAt - a.updatedAt)
+            .slice(0, limit)
+            .map((item) => {
+              const snap = sessionSnapshot(item)
+              return {
+                kind: 'session',
+                id: item.id,
+                title: snap.title,
+                ...(snap.subtitle === undefined ? {} : { subtitle: snap.subtitle }),
+                ...(snap.badge === undefined ? {} : { badge: snap.badge }),
+                icon: 'session',
+              }
+            })
+        },
+        open(ref) {
+          openSessionById(ref.id)
+        },
+      })
+
+      if (scope.entityRegistry.getAdapter('file') === undefined) {
+        yield scope.entityRegistry.register({
+          kind: 'file',
+          peek(id) {
+            return pathFallbackSnapshot('file', id)
+          },
+          open(ref) {
+            const target = activeSessionSummary()
+            if (target === undefined) return
+            ctx.sidebarRight.openResource(fileAddressFor(target.id, target.cwd, ref.id))
+          },
+        })
+      }
+
+      if (scope.entityRegistry.getAdapter('folder') === undefined) {
+        yield scope.entityRegistry.register({
+          kind: 'folder',
+          peek(id) {
+            return pathFallbackSnapshot('folder', id)
+          },
+        })
+      }
+    }, 'ui-reference: entity adapters')
+  })
+}
+
+function humanSessionTitle(summary: SessionSummary): string {
+  const rawProjected = (summary.projectionValues as { readonly title?: unknown } | undefined)?.title
+  const projected = typeof rawProjected === 'string' ? rawProjected.trim() : ''
+  if (projected !== '') return projected
+  const durable = summary.title?.trim() ?? ''
+  if (durable !== '') return durable
+  const display = summary.displayTitle.trim()
+  return display !== '' ? display : summary.id
+}
+
+function pathFallbackSnapshot(kind: 'file' | 'folder', id: string): EntitySnapshot {
+  const clean = id.replace(/\/+$/, '')
+  const slash = clean.lastIndexOf('/')
+  const name = slash >= 0 ? clean.slice(slash + 1) : clean
+  const parent = slash > 0 ? clean.slice(0, slash) : undefined
+  return {
+    status: 'ready',
+    kind,
+    id,
+    title: name || id,
+    ...(parent === undefined ? {} : { subtitle: parent }),
+    icon: kind,
+  }
 }
 
 type Translate = (key: ReferenceKey, params?: Record<string, unknown>) => string

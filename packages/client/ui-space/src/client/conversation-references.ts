@@ -84,7 +84,11 @@ export const workspaceReferenceRule: UserTextRule<'workspace-content'> = {
     const reference = parseWorkspaceReferences(text).find(item => item.offset >= from)
     if (reference === undefined) return undefined
     return { id: 'workspace-content', start: reference.offset, end: reference.offset + reference.length,
-      data: { label: reference.label, url: reference.ref, appearance: reference.appearance ?? 'file' } }
+      data: {
+        label: reference.label,
+        url: reference.ref,
+        appearance: reference.appearance === 'session' || reference.appearance === 'folder' ? reference.appearance : 'file',
+      } }
   },
 }
 

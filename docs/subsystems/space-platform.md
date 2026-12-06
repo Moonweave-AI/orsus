@@ -202,6 +202,57 @@ Types: [PrincipalId](resident.md)
 
 Source: [`packages/experimental/automations/src/types.ts`](../../packages/experimental/automations/src/types.ts)
 
+<a id="ctxexecutionenvelope--executionenvelopeservice"></a>
+
+### `ctx.executionEnvelope` — `ExecutionEnvelopeService`
+
+Resolves the authoritative ExecutionEnvelope for any main agent, delegated subagent, or host call. Indexes parent-child session lineage as agents spawn so subagents automatically inherit their parent's Space, Resident identity, and canonical Space root directory.
+
+```ts cordis-catalog
+/**
+ * Subscribe to session and agent creation events to maintain parent-child lineage.
+ * @returns disposer removing all event listeners.
+ */
+start(): () => void
+
+/**
+ * Record or update delegation lineage metadata for a session.
+ * @param sessionId - child or root session identifier.
+ * @param entry - lineage fields to merge.
+ */
+recordLineage(sessionId: string, entry: SessionLineageEntry): void
+
+/**
+ * Normalize a raw Space identifier, expanding `$local` / `local` aliases to the active default Space UUID.
+ * @param rawSpaceId - candidate Space identifier.
+ * @returns canonical Space identifier, or undefined when blank or literal null.
+ */
+normalizeSpaceId(rawSpaceId: string | undefined): string | undefined
+
+/**
+ * Resolve the default active Space identifier from `ctx.spaceRegistry`.
+ * @returns active non-archived Space identifier, or undefined when no Spaces exist.
+ */
+defaultSpaceId(): string | undefined
+
+/**
+ * Resolve the full {@link ExecutionEnvelope} for a tool call, agent prompt, or session.
+ * @param options - agent handle, session id, and optional explicit Space id override.
+ * @returns canonical execution envelope.
+ */
+resolve(options: ResolveEnvelopeOptions = {}): ExecutionEnvelope
+
+/**
+ * Build a compact anchor prompt for delegated subagents so they inherit Space context without duplicating
+ * the parent session's full goal/project/task snapshot.
+ * @param envelope - resolved subagent execution envelope.
+ * @returns compact anchor context string, or empty string if the Space is archived or missing.
+ */
+formatSubagentAnchor(envelope: ExecutionEnvelope): string
+```
+
+Source: [`packages/experimental/workspace-domain/src/execution-envelope.ts`](../../packages/experimental/workspace-domain/src/execution-envelope.ts)
+
 <a id="ctxspacechat--spacechatservice"></a>
 
 ### `ctx.spaceChat` — `SpaceChatService`
@@ -667,6 +718,14 @@ Controller of the `workspace` namespace.
 @Remote('activity') async activity(request: ActivityFilter, signal: AbortSignal): Promise<ActivityPage>
 
 /**
+ * Read inbound backlinks pointing at one target entity in the caller's Space.
+ * @param request - target entity kind and id.
+ * @param signal - cancels the call.
+ * @returns inbound backlink entries visible to the caller.
+ */
+@Remote('backlinks') async backlinks(request: WorkspaceBacklinksRequest, signal: AbortSignal): Promise<readonly BacklinkEntry[]>
+
+/**
  * Stream the Space's changes while the call stays open. A `put` carries the entity as this caller may read it, and a
  * patch for an entity the caller may not read is dropped. On a new `epoch`, a gap in `seq`, or a reconnect the client
  * reloads with `query`.
@@ -820,6 +879,82 @@ listKinds(): readonly string[]
  * @returns registered action names.
  */
 listActions(): readonly string[]
+
+/**
+ * Dry-run authority check for an agent action: returns approval metadata when the call would pend human
+ * approval, or undefined when it can proceed, fail validation/authority, or is already preapproved/full.
+ * @param name - registered action name.
+ * @param input - untrusted input object.
+ * @param actor - acting member or agent.
+ * @param options - optional `force`, `sessionId`, and `approvedBy`.
+ * @returns approval details when interactive confirmation is needed, otherwise undefined.
+ */
+inspectApproval?( name: string, input: unknown, actor: WorkspaceActor, options?: ActOptions, ): Promise<WorkspaceApprovalRequirement | undefined>
+
+/**
+ * Describe one registered action (or alias) including its fields, aliases, enum options, and JSON example.
+ * @param name - action name or alias.
+ * @returns schema metadata, or undefined when unknown.
+ */
+describeAction(name: string): ActionSchemaInfo | undefined
+
+/**
+ * Describe one registered entity kind including its searchable fields and associated actions.
+ * @param kind - entity kind name.
+ * @returns kind schema metadata, or undefined when unknown.
+ */
+describeKind(kind: string): KindSchemaInfo | undefined
+
+/**
+ * Project one entity into a normalized human-readable {@link EntitySummary} via its kind descriptor.
+ * @param kind - registered entity kind.
+ * @param id - entity identifier.
+ * @param actor - viewer.
+ * @returns summary, or undefined when the entity is missing or hidden.
+ */
+summarizeEntity(kind: string, id: EntityId, actor: WorkspaceActor): EntitySummary | undefined
+
+/**
+ * Resolve a user or model reference query (id, key, or title) within one kind.
+ * @param kind - registered entity kind.
+ * @param query - raw query string.
+ * @param actor - viewer.
+ * @returns exact match, ambiguous candidates, or none.
+ */
+resolveEntityRef(kind: string, query: string, actor: WorkspaceActor): EntityRefResolution
+
+/**
+ * Execute an ordered batch of operations atomically with `$ops.<step>.<path>` substitution and reverse-order rollback.
+ * @param operations - ordered batch steps.
+ * @param actor - acting human or agent.
+ * @param options - optional force/session/approval context.
+ * @returns committed step results or rollback summary.
+ */
+actBatch(operations: readonly BatchOperationInput[], actor: WorkspaceActor, options?: ActOptions): Promise<BatchActResult>
+
+/**
+ * Serialize an async critical section over one or more entity lock keys using the domain's keyed mutex.
+ * @param keys - single lock key or array of lock keys.
+ * @param fn - critical section.
+ * @returns result of `fn`.
+ */
+withEntityLock<T>(keys: string | readonly string[], fn: () => Promise<T>): Promise<T>
+
+/**
+ * Extract and persist outbound entity references from one entity's text fields to keep the backlink graph fresh.
+ * @param spaceId - Space identifier.
+ * @param from - source entity identity and optional title.
+ * @param texts - prose/Markdown fields to scan.
+ */
+indexEntityRefs( spaceId: string, from: { readonly kind: string; readonly id: string; readonly title?: string }, texts: readonly string[], ): Promise<void>
+
+/**
+ * Read inbound backlinks pointing at one target entity visible to `actor`.
+ * @param target - referenced entity kind and id.
+ * @param actor - viewer whose Space scopes the query.
+ * @returns inbound backlink entries sorted newest first.
+ */
+backlinksOf(target: { readonly kind: string; readonly id: EntityId }, actor: WorkspaceActor): readonly BacklinkEntry[]
 ```
 
 Source: [`packages/experimental/workspace-domain/src/definition.ts`](../../packages/experimental/workspace-domain/src/definition.ts)

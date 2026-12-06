@@ -11,9 +11,10 @@
  * full parse self-heals it.
  */
 
-import { memo, useMemo, useRef } from 'react'
+import { memo, useContext, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
+import { EntitySurfaceContext, type EntitySurfaceHost } from '../EntitySurfaceContext.tsx'
 import { IncrementalMarkdownParser } from './incremental.ts'
 import { defaultIntelligentMarkdownLabels } from './locales.ts'
 import { parseGfm, parseGfmWithMath } from './parse.ts'
@@ -36,6 +37,7 @@ function renderSettled(
   pathImages: MarkdownPathImages | undefined,
   intelligentUi?: boolean,
   renderInlineText?: (text: string) => ReactNode,
+  entitySurface?: EntitySurfaceHost | null,
 ): ReactNode[] {
   const root = parseGfmWithMath(text)
   const targets = createReferenceTargets()
@@ -50,6 +52,7 @@ function renderSettled(
     footnoteCounts: new Map(),
     ...(intelligentUi === true ? { intelligentUi: true } : {}),
     ...(renderInlineText !== undefined ? { renderInlineText } : {}),
+    ...(entitySurface != null ? { entitySurface } : {}),
   }
   const blocks = wrapBlockChildren(
     renderBlocks(root.children.map((node, index) => ({
@@ -68,6 +71,7 @@ function renderIntelligentStreaming(
   text: string,
   labels: MarkdownLabels,
   renderInlineText: ((text: string) => ReactNode) | undefined,
+  entitySurface: EntitySurfaceHost | null | undefined,
 ): ReactNode[] {
   const { healed, hasUnclosedUiFence } = analyzeStreamingMarkdown(text)
   const root = parseGfmWithMath(healed)
@@ -92,6 +96,7 @@ function renderIntelligentStreaming(
     intelligentUi: true,
     ...(unclosedUiBlockKey !== undefined ? { unclosedUiBlockKey } : {}),
     ...(renderInlineText !== undefined ? { renderInlineText } : {}),
+    ...(entitySurface != null ? { entitySurface } : {}),
   }
   const blocks = wrapBlockChildren(renderBlocks(positioned, context), false)
   const section = renderFootnoteSection(context)
@@ -235,23 +240,24 @@ export interface MarkdownTextProps {
 export const MarkdownText = memo(function MarkdownText({
   text, streaming = false, labels, fileMentions, pathImages, variant = 'body', intelligentUi = false, renderInlineText,
 }: MarkdownTextProps) {
+  const entitySurface = useContext(EntitySurfaceContext)
   const streamRef = useRef<StreamingRenderer | null>(null)
   const streamLabelsRef = useRef<MarkdownLabels>(labels)
   const children = useMemo(() => {
     if (!streaming) {
       streamRef.current = null
-      return renderSettled(text, labels, fileMentions, pathImages, intelligentUi, renderInlineText)
+      return renderSettled(text, labels, fileMentions, pathImages, intelligentUi, renderInlineText, entitySurface)
     }
     if (intelligentUi) {
       streamRef.current = null
-      return renderIntelligentStreaming(text, labels, renderInlineText)
+      return renderIntelligentStreaming(text, labels, renderInlineText, entitySurface)
     }
     if (streamRef.current === null || streamLabelsRef.current !== labels) {
       streamRef.current = new StreamingRenderer(labels)
       streamLabelsRef.current = labels
     }
     return streamRef.current.render(text)
-  }, [text, streaming, labels, fileMentions, pathImages, intelligentUi, renderInlineText])
+  }, [text, streaming, labels, fileMentions, pathImages, intelligentUi, renderInlineText, entitySurface])
   return <div className={clsx(css.markdown, variant === 'compact' && css.compact)}
     data-markdown-variant={variant === 'compact' ? variant : undefined}>{children}</div>
 })

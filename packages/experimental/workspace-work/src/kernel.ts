@@ -6,7 +6,11 @@
 
 import { z } from 'zod'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import { WorkspaceActionInvalid, EntityId, type ApplyOutcome, type EntityFilter, type EntityPage, type EntityPatch, type KindAdapter, type WorkspaceActor, type WorkspaceEntity } from '@moonweaveai/dsh-experimental-workspace-domain'
+import {
+  WorkspaceActionInvalid, EntityId,
+  type ApplyOutcome, type EntityFilter, type EntityPage, type EntityPatch, type EntityRefResolution, type EntitySummary,
+  type KindAdapter, type KindDescriptor, type WorkspaceActor, type WorkspaceEntity,
+} from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type {
   AutomationRecord, BlockRecord, CounterRecord, MilestoneRecord, ProjectRecord, RunRecord, ScheduleRecord, TaskRecord, ViewRecord,
@@ -109,13 +113,18 @@ export function entityOf(row: Row): WorkspaceEntity {
  * @param domain - the open work domain.
  * @param access - table to serve.
  * @param visible - extra rule a row must satisfy for the viewer.
+ * @param descriptor - optional declarative kind descriptor for human summaries and reference resolution.
  * @returns the kind adapter.
  */
 export function adapterOf<R extends Row>(
-  domain: WorkDomain, access: ListedAccess<R>, visible: (row: R) => boolean = () => true,
+  domain: WorkDomain,
+  access: ListedAccess<R>,
+  visible: (row: R) => boolean = () => true,
+  descriptor?: KindDescriptor,
 ): KindAdapter {
   const rows = (actor: WorkspaceActor): R[] => access.rows(domain).filter(row => row.spaceId === actor.spaceId && visible(row))
   return {
+    ...(descriptor === undefined ? {} : { descriptor }),
     list(filter: EntityFilter, actor: WorkspaceActor): EntityPage {
       const where = Object.entries(filter.where ?? {})
       const matching = rows(actor)
@@ -132,6 +141,60 @@ export function adapterOf<R extends Row>(
       return row !== undefined && row.spaceId === actor.spaceId && visible(row) ? entityOf(row) : undefined
     },
   }
+}
+
+/**
+ * Resolve a user or model query string (raw ID, `dsh://<kind>/<id>` URI, case-insensitive ID, exact title/name, or
+ * substring match) against rows in one Space.
+ * @param rows - candidate rows visible to the viewer.
+ * @param kind - registered entity kind name.
+ * @param query - raw query string.
+ * @param titleOf - extracts the human-readable title or name from one row.
+ * @param summarize - summarizes one entity into an {@link EntitySummary}.
+ * @returns exact match, ambiguous candidate list, or none.
+ */
+export function resolveKindRef<R extends Row>(
+  rows: readonly R[],
+  kind: string,
+  query: string,
+  titleOf: (row: R) => string,
+  summarize: (entity: WorkspaceEntity) => EntitySummary,
+): EntityRefResolution {
+  const raw = query.trim()
+  if (raw === '') return { status: 'none' }
+  const uriPrefix = `dsh://${kind}/`
+  const normalized = raw.toLowerCase().startsWith(uriPrefix) ? raw.slice(uriPrefix.length).trim() : raw
+  if (normalized === '') return { status: 'none' }
+  const lower = normalized.toLowerCase()
+
+  const exactId = rows.find(row => row.id === normalized) ?? rows.find(row => row.id.toLowerCase() === lower)
+  if (exactId !== undefined) {
+    return { status: 'exact', id: EntityId(exactId.id), summary: summarize(entityOf(exactId)) }
+  }
+
+  const exactTitles = rows.filter(row => titleOf(row).trim().toLowerCase() === lower)
+  if (exactTitles.length === 1 && exactTitles[0] !== undefined) {
+    return { status: 'exact', id: EntityId(exactTitles[0].id), summary: summarize(entityOf(exactTitles[0])) }
+  }
+  if (exactTitles.length > 1) {
+    return {
+      status: 'ambiguous',
+      candidates: exactTitles.slice(0, 8).map(row => ({ id: EntityId(row.id), summary: summarize(entityOf(row)) })),
+    }
+  }
+
+  const partial = rows.filter(row => titleOf(row).toLowerCase().includes(lower))
+  if (partial.length === 1 && partial[0] !== undefined) {
+    return { status: 'exact', id: EntityId(partial[0].id), summary: summarize(entityOf(partial[0])) }
+  }
+  if (partial.length > 1) {
+    return {
+      status: 'ambiguous',
+      candidates: partial.slice(0, 8).map(row => ({ id: EntityId(row.id), summary: summarize(entityOf(row)) })),
+    }
+  }
+
+  return { status: 'none' }
 }
 
 /**

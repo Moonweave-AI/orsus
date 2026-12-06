@@ -30,7 +30,7 @@ describe('doc references and projection fields', () => {
     const trashed = ok<{ id: string }>(await domain.act('createDoc', { title: 'T' }, human(owner))).value.id
     await domain.act('deleteDoc', { id: trashed }, human(owner))
     const task = await registry.createPage({ spaceId: space.id, title: 'Task', kind: 'task', bodyKind: 'prose', mediaType: 'text/markdown', text: '', actorId: owner })
-    const other = await registry.createPage({ spaceId: space.id, title: 'Chat', kind: 'chat', bodyKind: 'prose', mediaType: 'text/markdown', text: '', actorId: owner } as never)
+    const other = await registry.createPage({ spaceId: space.id, title: 'Bot', kind: 'organization', bodyKind: 'prose', mediaType: 'text/markdown', text: '', actorId: owner })
     const view = (toPageId: string) => ({ fromPageId: a, toPageId })
     vi.spyOn(registry, 'listReferences').mockReturnValue([view(b), view(b), view(task.page.id), view(trashed), view('missing'), view(other.page.id)] as never)
     expect(domain.get('doc', EntityId(a), human(owner))).toMatchObject({ mentions: { docs: [b], tasks: [task.page.id], files: [] } })

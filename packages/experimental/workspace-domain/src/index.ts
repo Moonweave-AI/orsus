@@ -13,10 +13,14 @@ import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import type {} from '@moonweaveai/dsh-space'
+import { EntityBacklinkGraph, workspaceEntityGraphSpec } from './backlinks.ts'
+import { WORKSPACE_BATCH_INVERSE_OPERATION } from './batch.ts'
 import { WorkspaceController } from './controller.ts'
 import type { WorkspaceDomainService } from './definition.ts'
+import { ExecutionEnvelopeService } from './execution-envelope.ts'
 import { registerForbidden } from './forbidden.ts'
 import { registerLabels } from './labels.ts'
+import { ActionReceiptStore, workspaceReceiptsSpec } from './receipts.ts'
 import { workspaceDomainSpec } from './schema.ts'
 import { WorkspaceDomain, WORKSPACE_INVERSE_OPERATION } from './service.ts'
 import { registerWorkspaceTools } from './tools.ts'
@@ -26,7 +30,13 @@ export * from './types.ts'
 export * from './collab-types.ts'
 export * from './definition.ts'
 export * from './errors.ts'
+export * from './execution-envelope.ts'
 export * from './schema.ts'
+export * from './schema-kit.ts'
+export * from './mutex.ts'
+export * from './receipts.ts'
+export * from './backlinks.ts'
+export * from './batch.ts'
 export * from './controller.ts'
 export { WorkspaceDomain, FULL_AUTONOMY_LEVEL, WORKSPACE_ACTION_SECTION, WORKSPACE_INVERSE_OPERATION } from './service.ts'
 export type { WorkspaceDomainLimits, WorkspaceDomainPorts } from './service.ts'
@@ -93,10 +103,16 @@ export interface WorkspaceDomainPluginOptions {
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const domain = await ctx.storageDomain.open(workspaceDomainSpec)
+  const receiptsDomain = await ctx.storageDomain.open(workspaceReceiptsSpec)
+  const graphDomain = await ctx.storageDomain.open(workspaceEntityGraphSpec)
+  const receipts = new ActionReceiptStore(receiptsDomain)
+  const backlinks = new EntityBacklinkGraph(graphDomain)
   const service = new WorkspaceDomain({
     space: ctx.spaceRegistry,
     inbox: ctx.humanInbox,
     domain,
+    receipts,
+    backlinks,
     resident: id => ctx.residents.get(id),
     capped: id => ctx.get('autonomyCaps')?.capOf(id) !== undefined,
     isSessionFull: (sessionId) => {
@@ -122,12 +138,16 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       })
     },
   })
+  const envelope = new ExecutionEnvelopeService(ctx)
   ctx.plugin(WorkspaceController)
   registerWorkspaceTools(ctx, service)
   ctx.effect(function* () {
-    yield () => domain.close()
+    yield () => Promise.all([domain.close(), receiptsDomain.close(), graphDomain.close()]).then(() => undefined)
     yield () => service.flush()
+    yield envelope.start()
+    yield ctx.provide('executionEnvelope', envelope)
     yield ctx.spaceRegistry.registerUndoOperation(WORKSPACE_INVERSE_OPERATION, service.undoHandler())
+    yield ctx.spaceRegistry.registerUndoOperation(WORKSPACE_BATCH_INVERSE_OPERATION, service.batchUndoHandler())
     yield ctx.humanInbox.onChange((change) => { service.observeInbox(change) })
     yield registerLabels(service, domain)
     yield registerForbidden(service)

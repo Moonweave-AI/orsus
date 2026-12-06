@@ -3,17 +3,14 @@
  * @module @moonweaveai/dsh-experimental-workspace-people/spaces
  */
 
-import { z } from 'zod'
 import {
-  EntityId, type ActionDefinition, type WorkspaceActor, type WorkspaceEntity,
+  EntityId, type EntitySummary, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { defaultAutonomy, type Autonomy } from './charterAutonomy.ts'
-import { SPACE_KIND, invalid, pageOf, putPatch, revOf, translate, type PeopleContext, type PeopleDomain, type PeopleEnv } from './support.ts'
-
-const name = z.string().trim().min(1).max(60)
-const createSpaceInput = z.object({ name })
-const renameSpaceInput = z.object({ id: z.string().min(1), name })
-const spaceRefInput = z.object({ id: z.string().min(1) })
+import {
+  SPACE_KIND, entityHref, humanTitle, invalid, pageOf, putPatch, resolveFromEntities, revOf, translate,
+  type PeopleContext, type PeopleDomain, type PeopleEnv,
+} from './support.ts'
 
 type StoredSpace = NonNullable<ReturnType<PeopleContext['spaceRegistry']['getSpace']>>
 
@@ -67,12 +64,37 @@ function outcome(ctx: PeopleContext, domain: PeopleDomain, initial: Autonomy, id
   return { value: id, patches: [putPatch(SPACE_KIND, spaceEntity(ctx, domain, initial, space))] }
 }
 
+function summarizeSpace(entity: WorkspaceEntity): EntitySummary {
+  const title = humanTitle(entity['name'], String(entity.id), 'Space')
+  const members = typeof entity['members'] === 'number' ? entity['members'] : undefined
+  const subtitle = members === undefined ? undefined : `${members} member${members === 1 ? '' : 's'}`
+  const status = typeof entity['status'] === 'string' ? entity['status'] : undefined
+  const archived = entity['archived'] === true
+  const statusTone = status === 'trashed' ? 'danger' : archived ? 'neutral' : 'success'
+  return {
+    title,
+    ...(subtitle === undefined ? {} : { subtitle }),
+    ...(status === undefined ? {} : { badge: status }),
+    icon: 'space',
+    statusTone,
+    href: entityHref(SPACE_KIND, String(entity.id)),
+  }
+}
+
 function registerSpaceActions({ ctx, domain }: PeopleEnv, initial: Autonomy): Array<() => void> {
   const workspace = ctx.workspaceDomain
+  const sk = workspace.schemaKit
+  const nameField = sk.string({ trim: true, min: 1, max: 60, aliases: ['title'] })
+  const spaceIdField = sk.entityRef(SPACE_KIND, { aliases: ['spaceId'] })
+  const createSpaceInput = sk.object({ name: nameField })
+  const renameSpaceInput = sk.object({ id: spaceIdField, name: nameField })
+  const spaceRefInput = sk.object({ id: spaceIdField })
   const target = (space: StoredSpace, label = space.title) => ({ kind: SPACE_KIND, id: EntityId(space.id), label })
   return [
     workspace.registerAction('createSpace', {
-      authority: 'routine', actionClass: 'workforce', input: createSpaceInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: SPACE_KIND,
+      summary: 'Create a new workspace Space owned by the acting member.',
+      input: createSpaceInput,
       plan(input, actor) {
         if (actor.kind === 'agent') throw invalid('people.human-only')
         if (nameTaken(ctx, input.name)) throw invalid('space.name-taken', { name: input.name })
@@ -90,9 +112,11 @@ function registerSpaceActions({ ctx, domain }: PeopleEnv, initial: Autonomy): Ar
           inverse: () => ({ action: 'deleteSpace', input: { id: minted.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof createSpaceInput>>),
+    }),
     workspace.registerAction('renameSpace', {
-      authority: 'routine', actionClass: 'workforce', input: renameSpaceInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: SPACE_KIND,
+      summary: 'Rename an existing Space.',
+      input: renameSpaceInput,
       plan(input, actor) {
         const before = managed(ctx, actor, input.id)
         if (nameTaken(ctx, input.name, before.id)) throw invalid('space.name-taken', { name: input.name })
@@ -106,9 +130,11 @@ function registerSpaceActions({ ctx, domain }: PeopleEnv, initial: Autonomy): Ar
           inverse: () => ({ action: 'renameSpace', input: { id: before.id, name: before.title } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof renameSpaceInput>>),
+    }),
     workspace.registerAction('deleteSpace', {
-      authority: 'sensitive', actionClass: 'workforce', input: spaceRefInput,
+      authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: SPACE_KIND,
+      summary: 'Move a Space to trash.',
+      input: spaceRefInput,
       plan(input, actor) {
         const before = managed(ctx, actor, input.id)
         if (before.deleted != null) throw invalid('space.already-deleted', { name: before.title })
@@ -127,9 +153,11 @@ function registerSpaceActions({ ctx, domain }: PeopleEnv, initial: Autonomy): Ar
           inverse: () => ({ action: 'restoreSpace', input: { id: before.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof spaceRefInput>>),
+    }),
     workspace.registerAction('restoreSpace', {
-      authority: 'routine', actionClass: 'workforce', input: spaceRefInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: SPACE_KIND,
+      summary: 'Restore a trashed Space.',
+      input: spaceRefInput,
       plan(input, actor) {
         const before = managed(ctx, actor, input.id)
         if (before.deleted == null) throw invalid('space.not-deleted', { name: before.title })
@@ -143,7 +171,7 @@ function registerSpaceActions({ ctx, domain }: PeopleEnv, initial: Autonomy): Ar
           inverse: () => ({ action: 'deleteSpace', input: { id: before.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof spaceRefInput>>),
+    }),
   ]
 }
 
@@ -157,6 +185,17 @@ export function registerSpaces(env: PeopleEnv, initial: Autonomy = 'auto'): () =
   const { ctx, domain } = env
   const disposers = [
     ctx.workspaceDomain.registerKind(SPACE_KIND, {
+      descriptor: {
+        summary: 'Workspace Space isolating members, projects, and entities.',
+        searchableFields: ['name', 'status'],
+        summarize: summarizeSpace,
+        resolveRef(query, actor) {
+          const entities = ctx.spaceRegistry.listSpaces()
+            .filter(space => roleIn(ctx, space.id, actor) !== undefined)
+            .map(space => spaceEntity(ctx, domain, initial, space))
+          return resolveFromEntities(SPACE_KIND, entities, summarizeSpace, query)
+        },
+      },
       list(filter, actor) {
         return pageOf(ctx.spaceRegistry.listSpaces().filter(space => roleIn(ctx, space.id, actor) !== undefined)
           .map(space => spaceEntity(ctx, domain, initial, space)), filter)

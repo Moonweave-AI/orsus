@@ -33,6 +33,7 @@
     "client": {
       "inject": [
         "@moonweaveai/dsh-client-locale",
+        "@moonweaveai/dsh-client-ui-entity-surface",
         "@moonweaveai/dsh-client-ui-layout",
         "@moonweaveai/dsh-client-ui-primitives",
         "@moonweaveai/dsh-client-ui-renderer",
@@ -50,7 +51,6 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
-    "zod": "4.4.3",
     "@moonweaveai/dsh-typert-protocol": "workspace:*"
   },
   "peerDependencies": {
@@ -69,6 +69,7 @@
     "@moonweaveai/dsh-api-remotes": "workspace:*",
     "@moonweaveai/dsh-client-locale": "workspace:*",
     "@moonweaveai/dsh-client-test-runtime": "workspace:*",
+    "@moonweaveai/dsh-client-ui-entity-surface": "workspace:*",
     "@moonweaveai/dsh-client-ui-layout": "workspace:*",
     "@moonweaveai/dsh-client-ui-plugin-manager": "workspace:*",
     "@moonweaveai/dsh-client-ui-primitives": "workspace:*",

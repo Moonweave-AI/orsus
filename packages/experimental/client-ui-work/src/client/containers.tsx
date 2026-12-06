@@ -2,14 +2,17 @@
 
 import { useCallback, useEffect, useMemo } from 'react'
 import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-store'
+import type { PeekId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { KindName, StoreResult, WorkspaceState } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { CalendarPage } from './calendar/Calendar.tsx'
 import type { Translate } from './locales.ts'
 import { dayOf } from './model.ts'
+import { Peek } from './projects/Peek.tsx'
 import { ProjectsPage } from './projects/Projects.tsx'
-import { WorkProvider, buildModel, type Call, type WorkModel } from './projects/model.tsx'
+import { WorkProvider, actions, buildModel, toHostInput, type Call, type Task, type WorkModel } from './projects/model.tsx'
 import type { PageState } from './types.ts'
+import entityCss from './entity-cards.module.css'
 
 /** Props both containers receive: the store state through the renderer's `hooks` compartment, plus bound callbacks. */
 export interface ContainerProps {
@@ -31,6 +34,14 @@ export interface ContainerProps {
   readonly now: () => number
   /** Optional external subscription to open the New Task or New Project dialog. */
   readonly onCreateRequest?: ((listener: (kind: 'task' | 'project') => void) => () => void) | undefined
+  /** Optional external subscription to focus a task inside the Projects page. */
+  readonly onFocusTask?: ((listener: (taskId: string) => void) => () => void) | undefined
+  /** Optional external subscription to focus a project inside the Projects page. */
+  readonly onFocusProject?: ((listener: (projectId: string) => void) => () => void) | undefined
+  /** Optional callback opening another task inside the shell SidePeek. */
+  readonly openTaskPeek?: ((taskId: string) => boolean) | undefined
+  /** Optional callback closing the shell SidePeek. */
+  readonly closePeek?: (() => void) | undefined
   /** Optional callback updating the active project breadcrumb segment. */
   readonly onProjectCrumb?: ((projectName: string | null) => void) | undefined
   /** Optional callback to open an Inbox approval item. */
@@ -102,6 +113,8 @@ export function ProjectsContainer(props: ContainerProps) {
         state={state}
         onRetry={props.refetch}
         onCreateRequest={props.onCreateRequest}
+        onFocusTask={props.onFocusTask}
+        onFocusProject={props.onFocusProject}
         onProjectCrumb={props.onProjectCrumb}
         openDoc={props.openDoc}
       />
@@ -121,6 +134,51 @@ export function CalendarContainer(props: ContainerProps) {
   return (
     <WorkProvider model={model}>
       <CalendarPage state={state} onRetry={props.refetch} openDoc={props.openDoc} />
+    </WorkProvider>
+  )
+}
+
+/**
+ * Shell SidePeek body for one task (`WORK_TASK_PEEK`).
+ * @param props - container props plus the previewed task id.
+ * @returns the task detail peek or a localized empty notice when absent.
+ */
+export function WorkTaskPeekContainer(props: ContainerProps & { readonly id: PeekId }) {
+  const snapshot = props.useSnapshot(state => state)
+  const state = useKinds(props, snapshot, ['task', 'project', 'label', 'milestone', 'person'], ['comment', 'attachment', 'run', 'inbox', 'doc'])
+  const model = useWorkModel(props, snapshot)
+  const tasks = useMemo(() => model.tasks.filter(item => item.archived !== true && item.trashed !== true), [model.tasks])
+  const task = tasks.find(item => item.id === String(props.id))
+  const onPatch = useCallback((patch: Partial<Task>) => {
+    if (task === undefined) return
+    const call = actions.updateTask({ id: task.id, patch })
+    void props.act(call.action, toHostInput(call.input, model.today))
+  }, [model.today, props, task])
+  const onNav = useCallback((dir: 1 | -1) => {
+    if (task === undefined || tasks.length === 0) return
+    const idx = tasks.findIndex(item => item.id === task.id)
+    const next = tasks[(idx + dir + tasks.length) % tasks.length]
+    if (next !== undefined) props.openTaskPeek?.(next.id)
+  }, [props, task, tasks])
+  if (task === undefined) {
+    return (
+      <div className={entityCss.peekEmpty} role="status">
+        {state === 'loading' ? props.t('loading.label') : props.t('entity.taskNotFound')}
+      </div>
+    )
+  }
+  return (
+    <WorkProvider model={model}>
+      <Peek
+        key={task.id}
+        task={task}
+        all={[...tasks]}
+        onPatch={onPatch}
+        onClose={() => { props.closePeek?.() }}
+        onNav={onNav}
+        onOpen={(nextId) => { props.openTaskPeek?.(nextId) }}
+        openDoc={props.openDoc}
+      />
     </WorkProvider>
   )
 }

@@ -5225,6 +5225,74 @@ Types: [ActivityOrigin](../../packages/workspace/space/README.zh.md#activity-ori
 
 Source: [`packages/workspace/space/src/index.ts`](../../packages/workspace/space/src/index.ts)
 
+<a id="ctxspaceroot--spacerootservice"></a>
+
+### `ctx.spaceRoot` — `SpaceRootService`
+
+Authoritative Space root resolver and filesystem synchronization service (`ctx.spaceRoot`). Eliminates split-brain directory fallbacks across knowledge, work, fs, and shell plugins by maintaining one canonical root per Space and broadcasting debounced `space-fs/touched` events for external and tool-driven mutations.
+
+```ts cordis-catalog
+/**
+ * Provide this instance on `ctx.spaceRoot` and return the Cordis disposer.
+ * @returns disposer registered in a `ctx.effect` scope.
+ */
+ctxProvide(): () => void
+
+/**
+ * Attach filesystem observation listeners (`fs/observed`, `tools/result`, `space/changed`) and return the disposer.
+ * @returns disposer closing all watchers, timers, and event subscriptions.
+ */
+start(): () => void
+
+/**
+ * Whether the host mounts a full `WorkspaceRegistry` capable of durable auto-mounting.
+ * @returns true when `ctx.workspaceRegistry.create` is available.
+ */
+canAutoMount(): boolean
+
+/**
+ * Inspect a Space's currently bound root directory without creating directories or mutating mounts.
+ * @param spaceId - Space identifier.
+ * @returns resolved root information, or undefined when the Space has no mounted or ensured root.
+ */
+peek(spaceId: string): ResolvedSpaceRoot | undefined
+
+/**
+ * Synchronously resolve a Space's root directory.
+ * Returns the mounted or ensured root when available; optionally creates the deterministic fallback directory under
+ * `$DSH_HOME/workspaces/<spaceId>` when `createIfMissing` is true.
+ * @param spaceId - Space identifier.
+ * @param options - optional fallback creation flag.
+ * @returns canonical absolute directory path, or undefined when unmounted and `createIfMissing` is not set.
+ */
+resolveDirSync(spaceId: string, options: ResolveSpaceDirSyncOptions = {}): string | undefined
+
+/**
+ * Ensure a Space has a real host directory on disk and, whenever `ctx.workspaceRegistry` supports creation,
+ * durably register and mount that directory onto the Space. Concurrent calls for the same Space serialize.
+ * @param spaceId - Space identifier.
+ * @returns canonical Space root binding.
+ */
+ensure(spaceId: string): Promise<ResolvedSpaceRoot>
+
+/**
+ * Emit an immediate `space-fs/touched` notification for a Space when its root directory is known.
+ * @param spaceId - Space identifier.
+ * @param paths - Space-root-relative paths touched, or empty for a full sync.
+ * @param source - origin label for diagnostics.
+ */
+notifyTouched( spaceId: string, paths: readonly string[] = [], source: SpaceFsTouchedEvent['source'] = 'manual', ): void
+
+/**
+ * Map an absolute host filesystem path back to its owning Space root, if any Space mounts or owns a parent directory.
+ * @param absPath - absolute host path.
+ * @returns Space match with posix-normalized relative path, or undefined if outside all Space roots.
+ */
+locatePath(absPath: string): SpaceRootPathMatch | undefined
+```
+
+Source: [`packages/workspace/space/src/space-root.ts`](../../packages/workspace/space/src/space-root.ts)
+
 <a id="ctxteamcontroller--teamcontroller"></a>
 
 ### `ctx.teamController` — `TeamController`
@@ -5848,6 +5916,27 @@ A page was created, changed status, changed a property, or received a comment. E
 ```
 
 Source: [`packages/workspace/space/src/index.ts`](../../packages/workspace/space/src/index.ts)
+
+<a id="space-fs-events"></a>
+
+### `space-fs/*` events
+
+<a id="space-fstouched--emit"></a>
+
+#### `space-fs/touched` — emit
+
+One or more paths under a Space's root directory changed via `fs.watch`, filesystem tools, or shell commands.
+
+```ts cordis-catalog
+/**
+ * One or more paths under a Space's root directory changed via `fs.watch`, filesystem tools, or shell commands.
+ * @param payload - Space id, canonical root directory, relative paths (empty for full sync), and source.
+ * @mode emit
+ */
+'space-fs/touched'(payload: SpaceFsTouchedEvent): void
+```
+
+Source: [`packages/workspace/space/src/space-root.ts`](../../packages/workspace/space/src/space-root.ts)
 
 <a id="workspace-events"></a>
 

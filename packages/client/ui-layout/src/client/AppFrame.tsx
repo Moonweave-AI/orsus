@@ -17,7 +17,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  DialogTrailContext, RightPanelContext, lab, useModalLayer, type DialogTrail, type RightPanelHost,
+  DialogTrailContext, EntitySurfaceContext, RightPanelContext, lab, useModalLayer,
+  type DialogTrail, type EntitySurfaceHost, type EntitySurfaceRef, type RightPanelHost,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { LocaleSnapshot } from '@moonweaveai/dsh-client-locale/client'
 import type {
@@ -37,7 +38,7 @@ import css from './AppFrame.module.css'
 /** Full composed props: runtime share + child-slot render share + store share. */
 export type AppFrameProps =
   & PropsRuntime<'root'>
-  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.notice' | 'shell.topbar' | 'shell.topbar.root' | 'shell.overlay' | 'shell.leading' | 'shell.peek'>
+  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.notice' | 'shell.topbar' | 'shell.topbar.root' | 'shell.overlay' | 'shell.leading' | 'shell.peek' | 'entity.chip' | 'entity.embed'>
   & PropsStore<ReturnType<typeof createLayoutStore>>
   & PropsLocale<'common'>
   & ContextTrailBarProps
@@ -48,6 +49,7 @@ export type AppFrameProps =
   & {
     readonly dialogCommands: Pick<DialogTrail, 'register' | 'rename'>
     readonly rightPanelHost: RightPanelHost
+    readonly openEntity?: ((ref: EntitySurfaceRef, mode?: 'peek' | 'main') => void) | undefined
     readonly useLocale: SnapshotSelectorHook<Pick<LocaleSnapshot, 'active'>>
   }
 
@@ -198,6 +200,7 @@ export function AppFrame({
   expandPeek,
   guardPeek,
   rightPanelHost,
+  openEntity,
   useLocale,
 }: AppFrameProps) {
   const activeLocale = useLocale(snapshot => snapshot.active)
@@ -434,11 +437,18 @@ export function AppFrame({
       )}
     </div>
   )
+  const entitySurfaceHost = useMemo<EntitySurfaceHost>(() => ({
+    renderChip: chipProps => renderSlot('entity.chip', chipProps),
+    renderEmbed: embedProps => renderSlot('entity.embed', embedProps),
+    ...(openEntity === undefined ? {} : { open: openEntity }),
+  }), [renderSlot, openEntity])
   return (
     <lab.LabCopyContext.Provider value={labCopy}>
       <LabToastHost>
         <RightPanelContext.Provider value={rightPanelHost}>
-          <DialogTrailContext.Provider value={dialogTrail}>{frame}</DialogTrailContext.Provider>
+          <DialogTrailContext.Provider value={dialogTrail}>
+            <EntitySurfaceContext.Provider value={entitySurfaceHost}>{frame}</EntitySurfaceContext.Provider>
+          </DialogTrailContext.Provider>
         </RightPanelContext.Provider>
       </LabToastHost>
     </lab.LabCopyContext.Provider>

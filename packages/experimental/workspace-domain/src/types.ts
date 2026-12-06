@@ -110,12 +110,160 @@ export interface UndoHandle {
   readonly label: I18nText
 }
 
+/** Self-healing guidance attached to invalid or unknown action errors. */
+export interface ActionRemediation {
+  /** Concise actionable correction hint. */
+  readonly hint: string
+  /** Canonical field names accepted by the action. */
+  readonly expectedFields?: readonly string[]
+  /** Unknown or rejected field names passed by the caller. */
+  readonly unknownFields?: readonly string[]
+  /** Closest registered action names or redirected sibling actions. */
+  readonly suggestedActions?: readonly string[]
+  /** Minimal valid JSON example payload. */
+  readonly example?: Readonly<Record<string, JsonValue>>
+}
+
+/** Structured schema description for one input field of a workspace action. */
+export interface ActionFieldSchemaInfo {
+  readonly name: string
+  readonly type: string
+  readonly required: boolean
+  readonly nullable?: boolean
+  readonly aliases?: readonly string[]
+  readonly enumValues?: readonly (string | number)[]
+  readonly refKind?: string
+  readonly description?: string
+  readonly fields?: readonly ActionFieldSchemaInfo[]
+}
+
+/** Structured schema description for an action's input payload. */
+export interface ActionInputSchemaInfo {
+  readonly description?: string
+  readonly fields: readonly ActionFieldSchemaInfo[]
+  readonly example?: Readonly<Record<string, JsonValue>>
+}
+
+/** Introspection metadata returned by `workspace_schema` for one action. */
+export interface ActionSchemaInfo {
+  readonly name: string
+  readonly authority: AuthKind
+  readonly aliases: readonly string[]
+  readonly summary?: string
+  readonly area?: string
+  readonly kind?: string
+  readonly input?: ActionInputSchemaInfo
+}
+
+/** Normalized human-facing presentation summary of one entity (never a bare opaque ID). */
+export interface EntitySummary {
+  /** Human-readable display title. */
+  readonly title: string
+  /** Optional secondary metadata line (e.g. project name, status, or path). */
+  readonly subtitle?: string | undefined
+  /** Optional compact badge text (e.g. `CAN-42`, `db`, `In Progress`). */
+  readonly badge?: string | undefined
+  /** Optional semantic icon identifier (e.g. `task`, `doc`, `db`, `goal`, `file`). */
+  readonly icon?: string | undefined
+  /** Optional status tone for chip/card accents. */
+  readonly statusTone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger' | undefined
+  /** Canonical `dsh://<kind>/<id>` URI. */
+  readonly href: string
+}
+
+/** Disambiguation result returned by a kind descriptor's `resolveRef`. */
+export type EntityRefResolution =
+  | { readonly status: 'exact'; readonly id: EntityId; readonly summary: EntitySummary }
+  | {
+    readonly status: 'ambiguous'
+    readonly candidates: readonly { readonly id: EntityId; readonly summary: EntitySummary }[]
+  }
+  | { readonly status: 'none' }
+
+/** Declarative metadata and pure presentation/disambiguation hooks for one registered entity kind. */
+export interface KindDescriptor {
+  /** Human-readable summary of what this kind represents. */
+  readonly summary?: string
+  /** Entity fields matched by text search queries. */
+  readonly searchableFields?: readonly string[]
+  /**
+   * Project one entity record into a human-readable {@link EntitySummary}.
+   * @param entity - entity returned by `list` or `get`.
+   * @returns human-readable summary with canonical `dsh://` href.
+   */
+  summarize(entity: WorkspaceEntity): EntitySummary
+  /**
+   * Resolve a user/model query string (ID, slug, key, or title) to an exact or ambiguous entity match.
+   * @param query - raw reference string.
+   * @param actor - viewer.
+   * @returns exact match, ambiguous candidate list, or none.
+   */
+  resolveRef?(query: string, actor: WorkspaceActor): EntityRefResolution
+}
+
+/** Introspection metadata returned by `workspace_schema` for one entity kind. */
+export interface KindSchemaInfo {
+  readonly kind: string
+  readonly summary?: string
+  readonly searchableFields: readonly string[]
+  readonly actions: readonly string[]
+}
+
+/** One inbound backlink entry pointing at a target entity. */
+export interface BacklinkEntry {
+  readonly fromKind: string
+  readonly fromId: EntityId
+  readonly fromTitle?: string
+  readonly anchor?: string
+  readonly updatedAt: number
+}
+
+/** Request of `workspace/backlinks`. */
+export interface WorkspaceBacklinksRequest {
+  readonly kind: string
+  readonly id: EntityId
+}
+
+/** One step inside a `workspace_batch` atomic DAG request. */
+export interface BatchOperationInput {
+  /** Optional step identifier referenced by later steps via `$ops.<id>.<field>`. */
+  readonly id?: string
+  /** Registered action name (or alias). */
+  readonly action: string
+  /** Action input JSON (may contain `$ops.<step>.<path>` templates). */
+  readonly input: JsonValue
+  /** Optional force override for bindings. */
+  readonly force?: boolean
+}
+
+/** Result of an atomic `workspace_batch` execution. */
+export type BatchActResult =
+  | {
+    readonly ok: true
+    readonly id: ActivityId
+    readonly undoId?: ActivityId
+    readonly results: readonly { readonly id?: string; readonly action: string; readonly value: JsonValue }[]
+    readonly patches: readonly EntityPatch[]
+  }
+  | {
+    readonly ok: false
+    readonly failedIndex: number
+    readonly failedId?: string
+    readonly failure: ActFailure
+    readonly rolledBackCount: number
+  }
+
 /** Outcome of an action. It is plain JSON, so it crosses the Remote unchanged. */
 export type ActResult<T = JsonValue> =
   | { readonly ok: true; readonly value: T; readonly id: ActivityId; readonly undo?: UndoHandle; readonly patches: readonly EntityPatch[] }
   | { readonly ok: false; readonly status: 'pending'; readonly reason: I18nText; readonly itemId: ApprovalItemId }
   | { readonly ok: false; readonly status: 'in-use'; readonly reason: I18nText; readonly bindings: readonly Binding[] }
-  | { readonly ok: false; readonly status: 'refused' | 'invalid' | 'forbidden'; readonly reason: I18nText }
+  | {
+    readonly ok: false
+    readonly status: 'refused' | 'invalid' | 'forbidden'
+    readonly reason: I18nText
+    readonly remediation?: ActionRemediation
+  }
 
 /** Every result of an action that did not apply. */
 export type ActFailure = Exclude<ActResult, { readonly ok: true }>
@@ -185,6 +333,8 @@ export interface EntityPage {
  * the undo staleness check can run before an undo is reserved.
  */
 export interface KindAdapter {
+  /** Optional declarative descriptor providing human summaries, reference resolution, and search fields. */
+  readonly descriptor?: KindDescriptor
   /**
    * List entities the viewer may read.
    * @param filter - selection and page.

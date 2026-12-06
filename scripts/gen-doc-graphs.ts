@@ -1623,6 +1623,30 @@ const SERVICE_ROLES: ServiceRole[] = [
     consumers: ['tool-cordis'],
     note: 'Registers host inspect providers, mirrors the client provider manifest, and routes client queries through the dynamic Cordis transport.',
   },
+  {
+    key: 'spaceRoot',
+    pkg: 'space',
+    title: 'Space filesystem root registry',
+    mode: 'core',
+    consumers: ['experimental-workspace-knowledge', 'experimental-workspace-work'],
+    note: 'Serializes lazy provisioning and mounting of a Space root directory, watches filesystem edits with debounce, and emits space-fs/touched events.',
+  },
+  {
+    key: 'entityRefs',
+    pkg: 'entity-ref',
+    title: 'Entity reference URI registry',
+    mode: 'core',
+    consumers: ['experimental-workspace-domain'],
+    note: 'Parses, formats, scans, and resolves canonical dsh://<kind>/<id> entity links across markdown, backlinks, and tool outputs.',
+  },
+  {
+    key: 'executionEnvelope',
+    pkg: 'experimental-workspace-domain',
+    title: 'Execution envelope resolver',
+    mode: 'core',
+    consumers: ['experimental-workspace-domain', 'experimental-workspace-work'],
+    note: 'Propagates Space, actor, root, and authority context from parent sessions to delegated subagents and normalizes local Space scope.',
+  },
 ]
 
 function generatedHeader(title: string): string[] {

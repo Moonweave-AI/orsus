@@ -3,14 +3,16 @@
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import { createElement } from 'react'
 import type {} from '@moonweaveai/dsh-client-locale/client'
+import type {} from '@moonweaveai/dsh-client-ui-entity-surface/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 import type { KindName } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import { createSnapshotStore, type SnapshotSelectorHook } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore, type SnapshotSelectorHook, type SnapshotStore } from '@moonweaveai/dsh-client-store'
 import { IconCalendarOutlineRegular, IconFolderKanbanOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
-import type { Crumb, MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
-import { CalendarContainer, ProjectsContainer, type ContainerProps } from './containers.tsx'
+import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/dsh-client-ui-layout/client'
+import { CalendarContainer, ProjectsContainer, WorkTaskPeekContainer, type ContainerProps } from './containers.tsx'
+import { registerWorkEntityAdapters } from './entity-adapters.tsx'
 import { en, NS, zh, type WorkKey } from './locales.ts'
 
 export type {
@@ -26,7 +28,7 @@ declare module '@moonweaveai/cordis' {
     /** Optional Inbox item opener provided by client-ui-comms. */
     uiCommsOpenInboxItem?: (id: string) => void
     /** Optional document opener provided by client-ui-docs. */
-    uiSpaceDocsOpener?: (pageId: string) => boolean
+    uiSpaceDocsOpener: (pageId: string) => boolean
   }
 }
 
@@ -42,6 +44,9 @@ export const PROJECTS_PANEL = 'work-projects' as MainPanelId
 
 /** Main panel id of the Calendar page. */
 export const CALENDAR_PANEL = 'work-calendar' as MainPanelId
+
+/** Side-peek kind id of a work task preview (`shell.peek` key). */
+export const WORK_TASK_PEEK = 'work-task' as PeekKind
 
 /** Required browser services: slots, localized copy, breadcrumbs, and the workspace store. */
 export const inject = ['slots', 'locale', 'breadcrumbs', 'workspaceStore']
@@ -74,6 +79,47 @@ export function apply(ctx: ClientContext): void {
     ctx.get('layout')?.selectPanel(PROJECTS_PANEL)
     if (createListeners.size === 0) pendingCreate = kind
     else for (const listener of createListeners) listener(kind)
+  }
+  const taskFocusListeners = new Set<(taskId: string) => void>()
+  let pendingTaskFocus: string | undefined
+  const onFocusTask = (listener: (taskId: string) => void): () => void => {
+    taskFocusListeners.add(listener)
+    if (pendingTaskFocus !== undefined) {
+      const taskId = pendingTaskFocus
+      pendingTaskFocus = undefined
+      listener(taskId)
+    }
+    return () => { taskFocusListeners.delete(listener) }
+  }
+  const focusTask = (taskId: string): void => {
+    ctx.get('layout')?.selectPanel(PROJECTS_PANEL)
+    if (taskFocusListeners.size === 0) pendingTaskFocus = taskId
+    else for (const listener of taskFocusListeners) listener(taskId)
+  }
+  const projectFocusListeners = new Set<(projectId: string) => void>()
+  let pendingProjectFocus: string | undefined
+  const onFocusProject = (listener: (projectId: string) => void): () => void => {
+    projectFocusListeners.add(listener)
+    if (pendingProjectFocus !== undefined) {
+      const projectId = pendingProjectFocus
+      pendingProjectFocus = undefined
+      listener(projectId)
+    }
+    return () => { projectFocusListeners.delete(listener) }
+  }
+  const focusProject = (projectId: string): void => {
+    ctx.get('layout')?.selectPanel(PROJECTS_PANEL)
+    if (projectFocusListeners.size === 0) pendingProjectFocus = projectId
+    else for (const listener of projectFocusListeners) listener(projectId)
+  }
+  let taskPeekRegistered = false
+  const openTaskPeek = (taskId: string): boolean => {
+    const sidePeek = ctx.get('sidePeek')
+    if (!taskPeekRegistered || sidePeek === undefined) return false
+    return sidePeek.open({ kind: WORK_TASK_PEEK, id: taskId as PeekId })
+  }
+  const closePeek = (): void => {
+    ctx.get('sidePeek')?.close()
   }
   ctx.effect(() => ctx.provide('uiWorkNewTask', () => { triggerCreate('task'); return true }), 'client-ui-work: new task trigger')
   ctx.effect(() => ctx.provide('uiWorkNewProject', () => { triggerCreate('project'); return true }), 'client-ui-work: new project trigger')
@@ -124,6 +170,10 @@ export function apply(ctx: ClientContext): void {
       undo: (id: Parameters<typeof store.undo>[0]) => store.undo(id),
       refetch: () => { void store.refetch() },
       onCreateRequest,
+      onFocusTask,
+      onFocusProject,
+      openTaskPeek,
+      closePeek,
       onProjectCrumb,
       openInboxItem: (id: string) => {
         const open = ctx.get('uiCommsOpenInboxItem')
@@ -234,4 +284,76 @@ export function apply(ctx: ClientContext): void {
       name: 'sidebar.panellist', id: panel.id, order: panel.order, locale: NS, label: () => t(panel.label),
     }, ({ size }) => createElement(panel.icon, { size })))
   }
+
+  ctx.inject(['sidePeek'], (scope) => {
+    const sidePeek = scope.get('sidePeek')
+    if (sidePeek === undefined) return
+    const headings = new Map<string, SnapshotStore<readonly Crumb[]>>()
+    const taskHeadingOf = (taskId: string): string => {
+      const task = ctx.workspaceStore.getSnapshot().kinds.task?.items.find(item => item.id === taskId)
+      if (task === undefined) return t('entity.task')
+      const title = task.title.trim()
+      return title === '' ? task.id : `${task.id} · ${title}`
+    }
+    scope.effect(() => {
+      taskPeekRegistered = true
+      const disposeDef = sidePeek.register(WORK_TASK_PEEK, {
+        crumbs: (id) => {
+          const key = String(id)
+          const crumbs: readonly Crumb[] = [
+            { id: PROJECTS_PANEL, label: t('panel.projects') },
+            { id: `${PROJECTS_PANEL}:${key}`, label: taskHeadingOf(key) },
+          ]
+          const existing = headings.get(key)
+          if (existing !== undefined) {
+            existing.set(crumbs)
+            return existing
+          }
+          const created = createSnapshotStore<readonly Crumb[]>(crumbs)
+          headings.set(key, created)
+          return created
+        },
+        expand: (id) => { focusTask(String(id)) },
+      })
+      return () => {
+        taskPeekRegistered = false
+        disposeDef()
+      }
+    }, 'client-ui-work: task side peek definition')
+    scope.slots.inject('shell.peek', () => scope.slots.register(
+      { name: 'shell.peek', key: WORK_TASK_PEEK, locale: NS, inject: injected },
+      WorkTaskPeekContainer,
+    ))
+  })
+
+  ctx.inject(['entityRegistry'], (scope) => {
+    const entityRegistry = scope.get('entityRegistry')
+    if (entityRegistry === undefined) return
+    scope.effect(() => registerWorkEntityAdapters({
+      store: ctx.workspaceStore,
+      entityRegistry,
+      t,
+      getLocale: () => ctx.locale.getLocale().active,
+      openTaskPeek,
+      focusTask,
+      focusProject,
+      openProjects: () => { ctx.get('layout')?.selectPanel(PROJECTS_PANEL) },
+      openCalendar: () => { ctx.get('layout')?.selectPanel(CALENDAR_PANEL) },
+      openAutomations: () => {
+        const hasAutomations = typeof ctx.slots.entries === 'function'
+          && ctx.slots.entries('main').some(entry => entry.options.key === 'automations')
+        ctx.get('layout')?.selectPanel((hasAutomations ? 'automations' : CALENDAR_PANEL) as MainPanelId)
+      },
+      openSession: (sessionId, mode) => {
+        const router = ctx.get('entityRouter')
+        if (router !== undefined) {
+          router.open({ kind: 'session', id: sessionId }, mode)
+          return
+        }
+        ctx.get('layout')?.selectPanel(null)
+        const uiWorkspace = lab.optionalService(ctx, 'uiWorkspace') as { readonly openSession?: (id: string) => void } | undefined
+        uiWorkspace?.openSession?.(sessionId)
+      },
+    }), 'client-ui-work: entity adapters')
+  })
 }

@@ -6,7 +6,6 @@
  * @module @moonweaveai/dsh-experimental-workspace-people/plugins
  */
 
-import { z } from 'zod'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { BundleInfo, ChangeResult, PluginInfo, PluginToolInfo } from '@moonweaveai/dsh-plugin-manager'
 import type {} from '@moonweaveai/dsh-mcp-resources'
@@ -14,11 +13,13 @@ import { resolvePluginPermissions } from '@moonweaveai/dsh-experimental-resident
 import { CAPABILITY_PLUGIN_MAP } from '@moonweaveai/dsh-experimental-resident-profile-controller'
 import type { InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import {
-  EntityId, type ActionDefinition, type EntityPatch, type WorkspaceActor, type WorkspaceEntity,
+  EntityId, type EntityPatch, type EntitySummary, type SchemaKit, type SemanticField, type WorkspaceActor,
+  type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { lifecycleFor, personEntity } from './people.ts'
 import {
-  PERSON_KIND, PLUGIN_KIND, bump, dropPatch, forbidden, invalid, pageOf, putPatch, requireManager, revOf, translate, type PeopleEnv,
+  PERSON_KIND, PLUGIN_KIND, bump, dropPatch, entityHref, forbidden, humanTitle, invalid, pageOf, putPatch,
+  requireManager, resolveFromEntities, revOf, translate, type PeopleEnv,
 } from './support.ts'
 
 const CONNECTOR_PREFIX = 'mcp:'
@@ -219,32 +220,53 @@ const SHARED_STAGE2_INFRA_MODULES: ReadonlySet<string> = new Set([
 
 const OFFICIAL_DOMAIN_PACK_PREFIX = '@moonweaveai/dsh-experimental-pack-'
 
-const connectorFields = {
-  /** Authentication mode when adding an MCP connector (`mcp:<name>`). */
-  auth: z.enum(['oauth', 'apikey', 'local']).optional(),
-  /** Explicit MCP transport when adding an MCP connector (`mcp:<name>`). */
-  transport: z.enum(['stdio', 'streamable-http']).optional(),
-  /** Endpoint URL or launch command when adding an MCP connector (`mcp:<name>`). */
-  target: z.string().max(1000).optional(),
-  /** Explicit stdio arguments when adding a local MCP connector. */
-  args: z.array(z.string().max(500)).max(64).optional(),
-  /** Extra HTTP headers when adding a streamable-http MCP connector. */
-  headers: z.record(z.string().min(1).max(120), z.string().max(2000)).optional(),
+function connectorSchemaFields(sk: SchemaKit) {
+  const headersField: SemanticField<Record<string, string>> = {
+    meta: { type: 'record<string>', required: true, description: 'Extra HTTP headers for a streamable-http MCP connector.' },
+    parse(raw, fieldName) {
+      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+        return { ok: false, message: `Field '${fieldName}' must be an object.` }
+      }
+      const out: Record<string, string> = {}
+      for (const [k, v] of Object.entries(raw)) {
+        if (k.length < 1 || k.length > 120) {
+          return { ok: false, message: `Header name '${k}' must be 1 to 120 characters.` }
+        }
+        if (typeof v !== 'string' || v.length > 2000) {
+          return { ok: false, message: `Header '${k}' must be a string of at most 2000 characters.` }
+        }
+        out[k] = v
+      }
+      return { ok: true, value: out }
+    },
+  }
+  return {
+    auth: sk.optional(sk.enum(['oauth', 'apikey', 'local'] as const)),
+    transport: sk.optional(sk.enum(['stdio', 'streamable-http'] as const)),
+    target: sk.optional(sk.string({ max: 1000 })),
+    args: sk.optional(sk.array(sk.string({ max: 500 }), { max: 64 })),
+    headers: sk.optional(headersField),
+  }
 }
-const pluginInput = z.object({
-  id: z.string().min(1),
-  /** Install spec for a package the plugin manager no longer lists, such as a removed workspace bundle or external source. */
-  spec: z.string().min(1).optional(),
-  approvedBuilds: z.array(z.string().min(1)).optional(),
-  ...connectorFields,
-})
-const testConnectorInput = z.object({
-  id: z.string().min(1),
-  ...connectorFields,
-})
-const refInput = z.object({ id: z.string().min(1) })
-const enableInput = z.object({ id: z.string().min(1), on: z.boolean() })
-const expireInput = z.object({ id: z.string().min(1), note: z.string().max(400).optional() })
+
+function summarizePlugin(entity: WorkspaceEntity): EntitySummary {
+  const title = humanTitle(entity['name'], String(entity.id), 'Plugin')
+  const desc = typeof entity['desc'] === 'string' && entity['desc'].trim() !== '' ? entity['desc'].trim() : undefined
+  const kind = typeof entity['kind'] === 'string' ? entity['kind'] : undefined
+  const statusTone = entity['on'] === true
+    ? 'success'
+    : entity['installed'] === true
+      ? 'neutral'
+      : 'info'
+  return {
+    title,
+    ...(desc === undefined ? {} : { subtitle: desc }),
+    ...(kind === undefined ? {} : { badge: kind }),
+    icon: 'plugin',
+    statusTone,
+    href: entityHref(PLUGIN_KIND, String(entity.id)),
+  }
+}
 
 /** A catalog row before the viewer's agent list and the revision are added. */
 type Row = Omit<WorkspaceEntity, 'rev' | 'id'> & { readonly id: EntityId }
@@ -1208,6 +1230,19 @@ function approversOf({ ctx }: PeopleEnv, actor: WorkspaceActor) {
 function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => void> {
   const { ctx, domain } = env
   const workspace = ctx.workspaceDomain
+  const sk = workspace.schemaKit
+  const pluginIdField = sk.entityRef(PLUGIN_KIND, { aliases: ['plugin', 'pluginId', 'connectorId'] })
+  const pluginInput = sk.object({
+    id: pluginIdField,
+    spec: sk.optional(sk.string({ min: 1 })),
+    approvedBuilds: sk.optional(sk.array(sk.string({ min: 1 }))),
+    ...connectorSchemaFields(sk),
+  })
+  const refInput = sk.object({ id: pluginIdField })
+  const enableInput = sk.object({
+    id: pluginIdField,
+    on: sk.boolean({ aliases: ['enabled'] }),
+  })
   const rowOf = (id: string): Row => {
     const row = catalog.rows().find(item => item.id === id)
     if (row === undefined) throw invalid('plugin.not-found', { id })
@@ -1222,7 +1257,9 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
   })
   return [
     workspace.registerAction('installPlugin', {
-      authority: 'sensitive', actionClass: 'workforce', input: pluginInput,
+      authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PLUGIN_KIND,
+      summary: 'Install a plugin bundle or configure an MCP connector.',
+      input: pluginInput,
       async plan(input, actor) {
         requireManager(ctx, actor)
         if (input.id.startsWith(CONNECTOR_PREFIX)) {
@@ -1290,9 +1327,11 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
           inverse: () => ({ action: 'removePlugin', input: { id: resolvedId } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof pluginInput>>),
+    }),
     workspace.registerAction('removePlugin', {
-      authority: 'sensitive', actionClass: 'workforce', input: refInput,
+      authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PLUGIN_KIND,
+      summary: 'Remove an installed plugin bundle or MCP connector and revoke its agent grants.',
+      input: refInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const row = rowOf(input.id)
@@ -1358,9 +1397,11 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
           inverse: () => ({ action: 'installPlugin', input: { id: input.id, spec: bundle.source ?? bundle.installTarget?.spec ?? input.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof refInput>>),
+    }),
     workspace.registerAction('setPluginEnabled', {
-      authority: 'routine', actionClass: 'workforce', input: enableInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: PLUGIN_KIND,
+      summary: 'Enable or disable an installed plugin bundle, runtime entry, or MCP connector.',
+      input: enableInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const listed = catalog.rows().find(item => item.id === input.id)
@@ -1437,7 +1478,7 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
           inverse: () => ({ action: 'setPluginEnabled', input: { id: input.id, on: prior } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof enableInput>>),
+    }),
   ]
 }
 
@@ -1447,6 +1488,17 @@ const redirect = (authorizationUrl: string): JsonValue => ({ status: 'redirect',
 function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() => void> {
   const { ctx, domain } = env
   const workspace = ctx.workspaceDomain
+  const sk = workspace.schemaKit
+  const connectorIdField = sk.entityRef(PLUGIN_KIND, { aliases: ['plugin', 'pluginId', 'connectorId'] })
+  const testConnectorInput = sk.object({
+    id: connectorIdField,
+    ...connectorSchemaFields(sk),
+  })
+  const expireInput = sk.object({
+    id: connectorIdField,
+    note: sk.optional(sk.string({ max: 400 })),
+  })
+  const refInput = sk.object({ id: connectorIdField })
   const connectorOf = (id: string): { row: Row; server: string } => {
     const row = catalog.rows().find(item => item.id === id)
     if (row === undefined || row['kind'] !== 'connector') throw invalid('connector.not-connected', { id })
@@ -1463,7 +1515,9 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
   }
   return [
     workspace.registerAction('testConnector', {
-      authority: 'routine', actionClass: 'workforce', input: testConnectorInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: PLUGIN_KIND,
+      summary: 'Test connectivity and configuration for an MCP connector.',
+      input: testConnectorInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const server = (input.id.startsWith(CONNECTOR_PREFIX) ? input.id.slice(CONNECTOR_PREFIX.length) : input.id).trim()
@@ -1492,9 +1546,11 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof testConnectorInput>>),
+    }),
     workspace.registerAction('expireConnectorAuth', {
-      authority: 'routine', actionClass: 'workforce', input: expireInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: PLUGIN_KIND,
+      summary: 'Mark an MCP connector authorization as expired and alert Space managers.',
+      input: expireInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const { row, server } = connectorOf(input.id)
@@ -1518,9 +1574,11 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
           inverse: () => ({ action: 'reauthConnector', input: { id: input.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof expireInput>>),
+    }),
     workspace.registerAction('reauthConnector', {
-      authority: 'routine', actionClass: 'workforce', input: refInput,
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: PLUGIN_KIND,
+      summary: 'Reconnect or begin OAuth reauthorization for an MCP connector.',
+      input: refInput,
       plan(input, actor) {
         // A member signs in; an agent cannot approve its own access.
         if (actor.kind === 'agent') throw forbidden('approve.own', { kind: PLUGIN_KIND, id: EntityId(input.id) })
@@ -1542,7 +1600,7 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof refInput>>),
+    }),
   ]
 }
 
@@ -1593,6 +1651,15 @@ export function registerPlugins(env: PeopleEnv, catalog: Catalog): () => void {
     env.ctx.on('plugin-manager/changed', scheduleRefresh),
     env.ctx.on('tools/change', scheduleRefresh),
     env.ctx.workspaceDomain.registerKind(PLUGIN_KIND, {
+      descriptor: {
+        summary: 'Workspace plugin bundle, capability, runtime module, or MCP connector.',
+        searchableFields: ['name', 'desc', 'kind', 'category'],
+        summarize: summarizePlugin,
+        resolveRef(query, actor) {
+          const entities = catalog.rows().map(row => entityOf(env, actor, row, catalog))
+          return resolveFromEntities(PLUGIN_KIND, entities, summarizePlugin, query)
+        },
+      },
       list: (filter, actor) => {
         const wanted = filter.where?.['kind']
         return pageOf(catalog.rows().filter(row => wanted === undefined || row['kind'] === wanted).map(row => entityOf(env, actor, row, catalog)), filter)

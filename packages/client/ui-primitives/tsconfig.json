@@ -15,6 +15,9 @@
       "path": "../store"
     },
     {
+      "path": "../../context/entity-ref"
+    },
+    {
       "path": "../../util/code-language"
     },
     {

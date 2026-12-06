@@ -113,6 +113,9 @@
     - id: data-sources
       name: '@moonweaveai/dsh-data-sources'
 
+    - id: entity-ref
+      name: '@moonweaveai/dsh-entity-ref'
+
     - id: session-reference
       name: '@moonweaveai/dsh-session-reference'
 
@@ -421,6 +424,9 @@
 
     - id: ui-reference
       name: '@moonweaveai/dsh-client-ui-reference'
+
+    - id: ui-entity-surface
+      name: '@moonweaveai/dsh-client-ui-entity-surface'
 
     # Display masking for recognized credentials in sent user text; remove
     # this entry to draw credentials as written.

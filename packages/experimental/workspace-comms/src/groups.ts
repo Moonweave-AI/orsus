@@ -5,17 +5,17 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { z } from 'zod'
 import type { MemberRef } from '@moonweaveai/dsh-experimental-human-inbox'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { ChannelId, ChatMessageId, type ChatChannel, type ChatPreference } from '@moonweaveai/dsh-experimental-space-chat'
 import {
-  EntityId, type ActionDefinition, type EntityFilter, type EntityPage, type WorkspaceActor,
+  EntityId, type EntityFilter, type EntityPage, type EntitySummary, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { lookupCollabCoordinator } from './collab-coordinator.ts'
 import {
-  entityOf, guard, idOf, isActivePerson, isRetired, nameOf, pageOf, personRef, plain, putPatch, refOf, refuse, whereText, type CommsContext,
+  entityHref, entityOf, guard, humanTitle, idOf, isActivePerson, isRetired, nameOf, pageOf, personRef, plain, putPatch,
+  refOf, refuse, resolveFromEntities, whereText, type CommsContext,
 } from './core.ts'
 import type { GroupSection } from './types.ts'
 
@@ -120,32 +120,22 @@ function groupsOnly(found: { channel: ChatChannel }): ChatChannel & { readonly g
   return found.channel as ChatChannel & { readonly group: NonNullable<ChatChannel['group']> }
 }
 
-const idInput = z.object({ id: z.string().min(1) })
-const createInput = z.object({
-  name: z.string().trim().min(1).max(80),
-  members: z.array(z.string().min(1)).min(1),
-  lead: z.string().min(1).optional(),
-  outcome: z.string().trim().min(1).max(280).optional(),
-})
-const dmInput = z.object({ with: z.string().min(1) })
-const inviteInput = z.object({ id: z.string().min(1), person: z.string().min(1) })
-const leaveInput = z.object({ id: z.string().min(1), person: z.string().min(1).optional() })
-const renameInput = z.object({ id: z.string().min(1), name: z.string().trim().min(1).max(80) })
-const leadInput = z.object({ id: z.string().min(1), lead: z.string().min(1), humanLead: z.string().min(1).nullable().optional() })
-const stopHandoffInput = z.object({ id: z.string().min(1), threadId: z.string().min(1) })
-const preferenceInput = z.object({
-  id: z.string().min(1),
-  pinned: z.boolean().optional(),
-  hidden: z.boolean().optional(),
-  muted: z.boolean().optional(),
-})
-const markReadInput = z.object({
-  id: z.string().min(1),
-  through: z.string().min(1).optional(),
-})
-const stopChannelAgentsInput = z.object({
-  conv: z.string().min(1),
-})
+function summarizeGroup(entity: WorkspaceEntity): EntitySummary {
+  const isDm = entity['kind'] === 'dm'
+  const title = humanTitle(entity['name'], String(entity.id), isDm ? 'Direct message' : 'Group')
+  const outcome = typeof entity['outcome'] === 'string' && entity['outcome'].trim() !== '' ? entity['outcome'].trim() : undefined
+  const members = Array.isArray(entity['members']) ? entity['members'].length : 0
+  const subtitle = outcome ?? (members > 0 ? `${members} member${members === 1 ? '' : 's'}` : undefined)
+  const statusTone = entity['needs'] === true ? 'warning' : entity['trashed'] === true ? 'danger' : 'neutral'
+  return {
+    title,
+    ...(subtitle === undefined ? {} : { subtitle }),
+    badge: isDm ? 'DM' : 'Group',
+    icon: isDm ? 'dm' : 'group',
+    statusTone,
+    href: entityHref(GROUP_KIND, String(entity.id)),
+  }
+}
 
 /**
  * Register the `group` kind and its actions.
@@ -154,24 +144,85 @@ const stopChannelAgentsInput = z.object({
  * @returns one disposer that removes every registration.
  */
 export function registerGroups(c: CommsContext, workspace: WorkspaceDomainService): () => void {
+  const disposeKind = workspace.registerKind(GROUP_KIND, {
+    descriptor: {
+      summary: 'Group channel or direct message conversation.',
+      searchableFields: ['name', 'outcome'],
+      summarize: summarizeGroup,
+      resolveRef(query: string, viewer: WorkspaceActor) {
+        const view = viewOf(c, viewer)
+        const entities = conversations(c, view).map(item => groupEntity(c, item.channel, view, item.trashed))
+        return resolveFromEntities(GROUP_KIND, entities, summarizeGroup, query)
+      },
+    },
+    list(filter: EntityFilter, viewer: WorkspaceActor): EntityPage {
+      const view = viewOf(c, viewer)
+      const trashed = filter.where?.['trashed']
+      const items = conversations(c, view)
+        .filter(item => trashed === undefined || item.trashed === trashed)
+        .map(item => groupEntity(c, item.channel, view, item.trashed))
+      return pageOf(items, filter)
+    },
+    get(id: EntityId, viewer: WorkspaceActor): WorkspaceEntity | undefined {
+      const view = viewOf(c, viewer)
+      const found = conversations(c, view).find(item => item.channel.id === String(id))
+      return found === undefined ? undefined : groupEntity(c, found.channel, view, found.trashed)
+    },
+  })
+  const sk = workspace.schemaKit
+  const groupIdField = sk.entityRef(GROUP_KIND, { aliases: ['group', 'groupId', 'conv'] })
+  const idInput = sk.object({ id: groupIdField })
+  const createInput = sk.object({
+    name: sk.string({ trim: true, min: 1, max: 80, aliases: ['title'] }),
+    members: sk.array(sk.entityRef('person'), { min: 1, aliases: ['participants', 'people'] }),
+    lead: sk.optional(sk.entityRef('person', { aliases: ['leadId'] })),
+    outcome: sk.optional(sk.string({ trim: true, min: 1, max: 280, aliases: ['description', 'desc'] })),
+  })
+  const dmInput = sk.object({
+    with: sk.entityRef('person', { aliases: ['person', 'target', 'user', 'agent'] }),
+  })
+  const inviteInput = sk.object({
+    id: groupIdField,
+    person: sk.entityRef('person', { aliases: ['member', 'memberId', 'agent', 'user'] }),
+  })
+  const leaveInput = sk.object({
+    id: groupIdField,
+    person: sk.optional(sk.entityRef('person', { aliases: ['member', 'memberId'] })),
+  })
+  const renameInput = sk.object({
+    id: groupIdField,
+    name: sk.string({ trim: true, min: 1, max: 80, aliases: ['title'] }),
+  })
+  const leadInput = sk.object({
+    id: groupIdField,
+    lead: sk.entityRef('person', { aliases: ['leadId'] }),
+    humanLead: sk.optional(sk.nullable(sk.entityRef('person'))),
+  })
+  const stopHandoffInput = sk.object({
+    id: groupIdField,
+    threadId: sk.string({ min: 1 }),
+  })
+  const preferenceInput = sk.object({
+    id: groupIdField,
+    pinned: sk.optional(sk.boolean()),
+    hidden: sk.optional(sk.boolean()),
+    muted: sk.optional(sk.boolean()),
+  })
+  const markReadInput = sk.object({
+    id: groupIdField,
+    through: sk.optional(sk.entityRef('message', { aliases: ['messageId'] })),
+  })
+  const stopChannelAgentsInput = sk.object({
+    conv: sk.entityRef(GROUP_KIND, { aliases: ['id', 'group', 'groupId', 'channel', 'channelId'] }),
+  })
+
   const disposers = [
-    workspace.registerKind(GROUP_KIND, {
-      list(filter: EntityFilter, viewer: WorkspaceActor): EntityPage {
-        const view = viewOf(c, viewer)
-        const trashed = filter.where?.['trashed']
-        const items = conversations(c, view)
-          .filter(item => trashed === undefined || item.trashed === trashed)
-          .map(item => groupEntity(c, item.channel, view, item.trashed))
-        return pageOf(items, filter)
-      },
-      get(id: EntityId, viewer: WorkspaceActor): WorkspaceEntity | undefined {
-        const view = viewOf(c, viewer)
-        const found = conversations(c, view).find(item => item.channel.id === String(id))
-        return found === undefined ? undefined : groupEntity(c, found.channel, view, found.trashed)
-      },
-    }),
+    disposeKind,
     workspace.registerAction('createGroup', {
       authority: 'routine',
+      area: 'comms',
+      kind: GROUP_KIND,
+      summary: 'Create a group conversation with active members.',
       input: createInput,
       plan(input, actor) {
         for (const person of input.members) if (!isActivePerson(c, person)) refuse('group.inactive-person')
@@ -203,9 +254,12 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           ...(useNativeGroup ? { inverse: (outcome: { readonly value: string }) => ({ action: 'deleteGroup', input: { id: outcome.value } }) } : {}),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof createInput>, string>),
+    }),
     workspace.registerAction('createDM', {
       authority: 'routine',
+      area: 'comms',
+      kind: GROUP_KIND,
+      summary: 'Open or resume a direct message conversation with a person or agent.',
       input: dmInput,
       plan(input, actor) {
         if (!isActivePerson(c, input.with)) refuse('group.inactive-person')
@@ -222,9 +276,12 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
             : {}),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof dmInput>, string>),
+    }),
     workspace.registerAction('setGroupPreference', {
       authority: 'routine',
+      area: 'comms',
+      kind: GROUP_KIND,
+      summary: 'Pin, hide, or mute a conversation for the acting member.',
       input: preferenceInput,
       plan(input, actor) {
         const ref = refOf(actor)
@@ -253,9 +310,12 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof preferenceInput>, null>),
+    }),
     workspace.registerAction('markGroupRead', {
       authority: 'routine',
+      area: 'comms',
+      kind: GROUP_KIND,
+      summary: 'Mark messages in a conversation as read up to the specified or latest message.',
       input: markReadInput,
       plan(input, actor) {
         const ref = refOf(actor)
@@ -276,9 +336,12 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof markReadInput>, number>),
+    }),
     workspace.registerAction('stopHandoff', {
       authority: 'routine',
+      area: 'comms',
+      kind: GROUP_KIND,
+      summary: 'Stop an active peer-agent handoff thread inside a group.',
       input: stopHandoffInput,
       plan(input, actor) {
         const channel = groupsOnly(groupOf(c, input.id, actor))
@@ -291,9 +354,12 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof stopHandoffInput>, null>),
+    }),
     workspace.registerAction('inviteToGroup', {
       authority: 'routine',
+      area: 'comms',
+      kind: GROUP_KIND,
+      summary: 'Add an active person or agent to a group conversation.',
       input: inviteInput,
       plan(input, actor) {
         const channel = groupsOnly(groupOf(c, input.id, actor))
@@ -312,9 +378,12 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           inverse: () => ({ action: 'leaveGroup', input: { id: channel.id, person: input.person } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof inviteInput>, null>),
+    }),
     workspace.registerAction('leaveGroup', {
       authority: 'routine',
+      area: 'comms',
+      kind: GROUP_KIND,
+      summary: 'Leave a group or remove a member from a group.',
       input: leaveInput,
       plan(input, actor) {
         const channel = groupsOnly(groupOf(c, input.id, actor))
@@ -333,9 +402,13 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           inverse: () => ({ action: 'inviteToGroup', input: { id: channel.id, person: who } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof leaveInput>, null>),
+    }),
     workspace.registerAction('renameGroup', {
       authority: 'routine',
+      area: 'comms',
+      kind: GROUP_KIND,
+      aliases: ['updateGroup'],
+      summary: 'Rename a group conversation.',
       input: renameInput,
       plan(input, actor) {
         const channel = groupsOnly(groupOf(c, input.id, actor))
@@ -349,9 +422,12 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           inverse: () => ({ action: 'renameGroup', input: { id: channel.id, name: channel.group.name } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof renameInput>, null>),
+    }),
     workspace.registerAction('setGroupLead', {
       authority: 'routine',
+      area: 'comms',
+      kind: GROUP_KIND,
+      summary: 'Assign the lead agent or human lead of a group conversation.',
       input: leadInput,
       plan(input, actor) {
         const channel = groupsOnly(groupOf(c, input.id, actor))
@@ -378,9 +454,12 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof leadInput>, null>),
+    }),
     workspace.registerAction('deleteGroup', {
       authority: 'routine',
+      area: 'comms',
+      kind: GROUP_KIND,
+      summary: 'Move a group conversation to trash.',
       input: idInput,
       plan(input, actor) {
         const found = groupOf(c, input.id, actor)
@@ -396,9 +475,12 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           inverse: () => ({ action: 'restoreGroup', input: { id: channel.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    }),
     workspace.registerAction('restoreGroup', {
       authority: 'routine',
+      area: 'comms',
+      kind: GROUP_KIND,
+      summary: 'Restore a trashed group conversation.',
       input: idInput,
       plan(input, actor) {
         const found = groupOf(c, input.id, actor)
@@ -414,9 +496,12 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           inverse: () => ({ action: 'deleteGroup', input: { id: channel.id } }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    }),
     workspace.registerAction('stopChannelAgents', {
       authority: 'routine',
+      area: 'comms',
+      kind: GROUP_KIND,
+      summary: 'Stop all running agents and queued waves in a conversation.',
       input: stopChannelAgentsInput,
       plan(input, actor) {
         const found = groupOf(c, input.conv, actor)
@@ -442,7 +527,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof stopChannelAgentsInput>, { readonly stopped: readonly string[] }>),
+    }),
   ]
   void whereText
   return () => { for (const dispose of disposers) dispose() }
