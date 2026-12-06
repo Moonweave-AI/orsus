@@ -23,14 +23,19 @@ describe('ensureDevelopmentOrgProfile', () => {
     const root = makeTempDir('dsh-dev-org-repo-')
     const home = makeTempDir('dsh-dev-org-home-')
     const orgDir = join(root, 'packages', 'experimental', 'org-system-profile')
+    const packDir = join(root, 'packages', 'experimental', 'pack-ai-research')
     mkdirSync(orgDir, { recursive: true })
+    mkdirSync(packDir, { recursive: true })
 
     ensureDevelopmentOrgProfile(home, root)
 
     const profileDir = join(home, 'profiles', 'desktop')
     const linkPath = join(profileDir, 'node_modules', '@moonweaveai', 'dsh-experimental-org-system-profile')
+    const packLinkPath = join(profileDir, 'node_modules', '@moonweaveai', 'dsh-experimental-pack-ai-research')
     expect(lstatSync(linkPath).isSymbolicLink()).toBe(true)
     expect(realpathSync(linkPath)).toBe(realpathSync(orgDir))
+    expect(lstatSync(packLinkPath).isSymbolicLink()).toBe(true)
+    expect(realpathSync(packLinkPath)).toBe(realpathSync(packDir))
 
     const manifest = JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8')) as {
       name: string
@@ -41,6 +46,7 @@ describe('ensureDevelopmentOrgProfile', () => {
     expect(manifest.name).toBe('dsh-profile-desktop')
     expect(manifest.private).toBe(true)
     expect(manifest.dependencies[ORG_PROFILE_PACKAGE]).toBe(`link:${orgDir}`)
+    expect(manifest.dependencies['@moonweaveai/dsh-experimental-pack-ai-research']).toBe(`link:${packDir}`)
     expect(manifest.dsh.profile.bundles).toEqual([
       '@moonweaveai/dsh-base',
       '@moonweaveai/dsh-web-app',

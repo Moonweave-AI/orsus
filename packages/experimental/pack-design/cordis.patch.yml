@@ -12,9 +12,13 @@
 
     - id: design-media
       name: '@moonweaveai/dsh-experimental-media'
+      disabled: !!js "Boolean(ctx.get('media')) || !process.env.DSH_MEDIA_PROVIDER"
+      config:
+        provider: !!js "process.env.DSH_MEDIA_PROVIDER || 'cloud'"
 
     - id: design-render
       name: '@moonweaveai/dsh-experimental-render'
+      disabled: !!js "Boolean(ctx.get('render'))"
 
     # Self-hostable Penpot MCP server (pin the server container image by sha256 digest in deployment).
     # Runs inside the Agent's bound environment so design exports stay isolated from the Host.

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "硬件与电路工程包",
+    "description": "支持波形分析、KiCad ERC/DRC 与 BOM 校验、器件手册解析及烧录安全门控。"
+  }
+}

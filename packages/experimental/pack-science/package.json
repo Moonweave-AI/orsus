@@ -28,7 +28,8 @@
       "default": "./lib/suite.js"
     },
     "./cordis.patch.yml": "./cordis.patch.yml",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
     "lib/index.js",
@@ -36,6 +37,7 @@
     "lib/mcp-server.js",
     "lib/suite.js",
     "cordis.patch.yml",
+    "locale/*.json",
     "eval",
     "image",
     "pixi.toml",
@@ -49,6 +51,8 @@
     "@moonweaveai/dsh-experimental-bench": "workspace:*",
     "@moonweaveai/dsh-experimental-evidence": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-experimental-verify": "workspace:*",
+    "@moonweaveai/dsh-mcp-client": "workspace:*",
     "@moonweaveai/dsh-util-time": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
@@ -78,6 +82,11 @@
     },
     "@moonweaveai/dsh-skill": {
       "optional": true
+    }
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
     }
   }
 }

@@ -73,7 +73,10 @@ export type PluginConfigRenderSlot = PropsRenderSlots<'plugins.item' | 'plugins.
 /** Lookup for a Host settings form bound to a plugin or row configuration namespace. */
 export type ConfigFormGetter = (namespace: string) => ConfigForm<Record<string, unknown>> | undefined
 
-const CORE_KEYS = new Set(['subagents', 'feeds', 'web', 'loop', 'terminal', 'spaces', 'content', 'work', 'runtime'])
+const CORE_KEYS = new Set([
+  'subagents', 'feeds', 'web', 'loop', 'terminal', 'spaces', 'content', 'work', 'runtime',
+  'environments', 'deep-research', 'research-loop', 'verify-render', 'autonomy-heartbeat', 'capability-catalog',
+])
 
 const CORE_ITEM_SLOT_MAP: Readonly<Record<string, string>> = {
   feeds: 'feed',

@@ -1,8 +1,9 @@
 /** Semantic icons, tones, and curated connector brand resolution for Customize shelves and detail headers. */
 import {
-  Bot, CalendarClock, Cloud, Database, FileText, GitBranch, GitFork, Globe, HardDrive, Languages, Layers,
-  Link2, ListChecks, MessageSquare, Mic, Monitor, Package, Play, Plug, Repeat, Rss, Search, ShieldAlert,
-  ShieldCheck, Sparkles, SquareTerminal, Store, Terminal, Users,
+  Activity, Atom, BookOpen, Bot, CalendarClock, CircuitBoard, Cloud, Compass, Container, Cpu, Database, Eye, FileText,
+  FlaskConical, GitBranch, GitFork, GitMerge, Globe, HardDrive, HeartHandshake, Languages, Layers, Link2, ListChecks,
+  MessageSquare, Mic, Monitor, Package, Palette, Play, Plug, Repeat, Rss, Search, Server, Shield, ShieldAlert,
+  ShieldCheck, Sparkles, SquareTerminal, Store, Terminal, TrendingUp, Users,
   type LucideIcon,
 } from 'lucide-react'
 import { matchConnectorBrand, type ConnectorBrand } from './mcp-templates.ts'
@@ -32,6 +33,12 @@ const BY_ID: Readonly<Record<string, LucideIcon>> = {
   content: FileText,
   work: ListChecks,
   runtime: Play,
+  environments: Container,
+  'deep-research': BookOpen,
+  'research-loop': GitMerge,
+  'verify-render': Eye,
+  'autonomy-heartbeat': Activity,
+  'capability-catalog': Shield,
 }
 
 const BY_CONNECTOR_BRAND: Readonly<Record<ConnectorBrand, LucideIcon>> = {
@@ -48,6 +55,15 @@ const BY_CONNECTOR_BRAND: Readonly<Record<ConnectorBrand, LucideIcon>> = {
 }
 
 const BY_SUBSTRING: readonly (readonly [string, LucideIcon])[] = [
+  ['pack-ai-research', FlaskConical],
+  ['pack-algorithms', Cpu],
+  ['pack-build', Compass],
+  ['pack-design', Palette],
+  ['pack-finance', TrendingUp],
+  ['pack-hardware', CircuitBoard],
+  ['pack-life', HeartHandshake],
+  ['pack-science', Atom],
+  ['pack-systems', Server],
   ['message', MessageSquare],
   ['wechat', MessageSquare],
   ['qq', MessageSquare],

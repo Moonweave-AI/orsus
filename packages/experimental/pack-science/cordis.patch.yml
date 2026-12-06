@@ -4,9 +4,11 @@
 - insert:
     - id: science-evidence
       name: '@moonweaveai/dsh-experimental-evidence'
+      disabled: !!js "Boolean(ctx.get('evidence'))"
 
     - id: science-verify
       name: '@moonweaveai/dsh-experimental-verify'
+      disabled: !!js "Boolean(ctx.get('verifiers'))"
       config:
         leanCommand:
           - lake

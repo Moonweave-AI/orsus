@@ -23,12 +23,14 @@
       "default": "./lib/suite.js"
     },
     "./cordis.patch.yml": "./cordis.patch.yml",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
     "lib/index.js",
     "lib/suite.js",
     "cordis.patch.yml",
+    "locale/*.json",
     "eval",
     "image",
     "pixi.toml",
@@ -39,6 +41,9 @@
   "dependencies": {
     "@moonweaveai/dsh-brand": "workspace:*",
     "@moonweaveai/dsh-experimental-bench": "workspace:*",
+    "@moonweaveai/dsh-experimental-media": "workspace:*",
+    "@moonweaveai/dsh-experimental-render": "workspace:*",
+    "@moonweaveai/dsh-mcp-client": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
@@ -69,6 +74,11 @@
     },
     "@moonweaveai/dsh-skill": {
       "optional": true
+    }
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
     }
   }
 }

@@ -3,8 +3,10 @@
 - insert:
     - id: pack-algorithms-verify
       name: '@moonweaveai/dsh-experimental-verify'
+      disabled: !!js "Boolean(ctx.get('verifiers'))"
     - id: pack-algorithms-evolve
       name: '@moonweaveai/dsh-experimental-evolve'
+      disabled: !!js "Boolean(ctx.get('evolve'))"
       config:
         measure:
           perfCommand:
@@ -25,5 +27,6 @@
           wallClockWeight: 0
     - id: pack-algorithms-render
       name: '@moonweaveai/dsh-experimental-render'
+      disabled: !!js "Boolean(ctx.get('render'))"
     - id: pack-algorithms
       name: '@moonweaveai/dsh-experimental-pack-algorithms'

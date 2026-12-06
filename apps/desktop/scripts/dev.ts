@@ -27,6 +27,17 @@ const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
 const BUILD_ROOT = join(APP_ROOT, '.desktop-build')
 const DEVELOPMENT_ROOT = join(BUILD_ROOT, 'development')
 const ORG_PROFILE_PACKAGE = '@moonweaveai/dsh-experimental-org-system-profile'
+const STAGE2_DOMAIN_PACK_DIRS = [
+  'pack-ai-research',
+  'pack-algorithms',
+  'pack-build',
+  'pack-design',
+  'pack-finance',
+  'pack-hardware',
+  'pack-life',
+  'pack-science',
+  'pack-systems',
+] as const
 const REQUIRED_DEV_BUNDLES = [
   '@moonweaveai/dsh-base',
   '@moonweaveai/dsh-web-app',
@@ -104,7 +115,18 @@ export function ensureDevelopmentOrgProfile(home: string, repositoryRoot: string
     manifest = { name: 'dsh-profile-desktop', private: true }
   }
   const existingDeps = isRecord(manifest.dependencies) ? manifest.dependencies : {}
-  manifest.dependencies = { ...existingDeps, [ORG_PROFILE_PACKAGE]: `link:${orgProfileDir}` }
+  const linkedDeps: Record<string, unknown> = {
+    ...existingDeps,
+    [ORG_PROFILE_PACKAGE]: `link:${orgProfileDir}`,
+  }
+  for (const dirName of STAGE2_DOMAIN_PACK_DIRS) {
+    const packDir = resolve(repositoryRoot, 'packages', 'experimental', dirName)
+    if (!existsSync(packDir)) continue
+    const pkgName = `@moonweaveai/dsh-experimental-${dirName}`
+    ensureOrgProfileSymlink(packDir, join(profileDir, 'node_modules', '@moonweaveai', `dsh-experimental-${dirName}`))
+    linkedDeps[pkgName] = `link:${packDir}`
+  }
+  manifest.dependencies = linkedDeps
   const existingDsh = isRecord(manifest.dsh) ? manifest.dsh : {}
   const existingProfile = isRecord(existingDsh.profile) ? existingDsh.profile : {}
   const existingBundles = Array.isArray(existingProfile.bundles)

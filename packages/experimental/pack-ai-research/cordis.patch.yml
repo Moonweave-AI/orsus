@@ -14,12 +14,17 @@
 - insert:
     - id: ai-research-evidence
       name: '@moonweaveai/dsh-experimental-evidence'
+      disabled: !!js "Boolean(ctx.get('evidence'))"
 
     - id: ai-research-scholar
       name: '@moonweaveai/dsh-experimental-scholar'
+      disabled: !!js "Boolean(ctx.get('scholar'))"
+      config:
+        contact: !!js "process.env.DSH_SCHOLAR_CONTACT || 'research@cantilune.invalid'"
 
     - id: ai-research-verify
       name: '@moonweaveai/dsh-experimental-verify'
+      disabled: !!js "Boolean(ctx.get('verifiers'))"
       config:
         pythonCommand:
           - pixi
@@ -38,9 +43,11 @@
 
     - id: ai-research-loop
       name: '@moonweaveai/dsh-experimental-research-loop'
+      disabled: !!js "Boolean(ctx.get('researchLoop'))"
 
     - id: ai-research-evolve
       name: '@moonweaveai/dsh-experimental-evolve'
+      disabled: !!js "Boolean(ctx.get('evolve'))"
       config:
         subagentProvider: spawn
 

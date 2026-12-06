@@ -12827,6 +12827,9 @@ importers:
       '@moonweaveai/dsh-experimental-budget':
         specifier: workspace:*
         version: link:../budget
+      '@moonweaveai/dsh-experimental-capability-catalog':
+        specifier: workspace:*
+        version: link:../capability-catalog
       '@moonweaveai/dsh-experimental-client-ui-agent-team':
         specifier: workspace:*
         version: link:../client-ui-agent-team
@@ -12872,15 +12875,45 @@ importers:
       '@moonweaveai/dsh-experimental-client-workspace-store':
         specifier: workspace:*
         version: link:../client-workspace-store
+      '@moonweaveai/dsh-experimental-connectors':
+        specifier: workspace:*
+        version: link:../connectors
+      '@moonweaveai/dsh-experimental-deep-research':
+        specifier: workspace:*
+        version: link:../deep-research
       '@moonweaveai/dsh-experimental-duty':
         specifier: workspace:*
         version: link:../duty
       '@moonweaveai/dsh-experimental-environment':
         specifier: workspace:*
         version: link:../environment
+      '@moonweaveai/dsh-experimental-environment-docker':
+        specifier: workspace:*
+        version: link:../environment-docker
+      '@moonweaveai/dsh-experimental-environment-images':
+        specifier: workspace:*
+        version: link:../environment-images
+      '@moonweaveai/dsh-experimental-evidence':
+        specifier: workspace:*
+        version: link:../evidence
+      '@moonweaveai/dsh-experimental-evolve':
+        specifier: workspace:*
+        version: link:../evolve
+      '@moonweaveai/dsh-experimental-harness-learning':
+        specifier: workspace:*
+        version: link:../harness-learning
+      '@moonweaveai/dsh-experimental-heartbeat':
+        specifier: workspace:*
+        version: link:../heartbeat
       '@moonweaveai/dsh-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox
+      '@moonweaveai/dsh-experimental-intervention':
+        specifier: workspace:*
+        version: link:../intervention
+      '@moonweaveai/dsh-experimental-mcp-apps-host':
+        specifier: workspace:*
+        version: link:../mcp-apps-host
       '@moonweaveai/dsh-experimental-memory-sqlite':
         specifier: workspace:*
         version: link:../memory-sqlite
@@ -12890,30 +12923,51 @@ importers:
       '@moonweaveai/dsh-experimental-org':
         specifier: workspace:*
         version: link:../org
+      '@moonweaveai/dsh-experimental-render':
+        specifier: workspace:*
+        version: link:../render
+      '@moonweaveai/dsh-experimental-research-loop':
+        specifier: workspace:*
+        version: link:../research-loop
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
       '@moonweaveai/dsh-experimental-resident-profile-controller':
         specifier: workspace:*
         version: link:../resident-profile-controller
+      '@moonweaveai/dsh-experimental-scholar':
+        specifier: workspace:*
+        version: link:../scholar
       '@moonweaveai/dsh-experimental-space-chat':
         specifier: workspace:*
         version: link:../space-chat
       '@moonweaveai/dsh-experimental-space-peer-auth':
         specifier: workspace:*
         version: link:../space-peer-auth
+      '@moonweaveai/dsh-experimental-taint':
+        specifier: workspace:*
+        version: link:../taint
       '@moonweaveai/dsh-experimental-tool-agent-bus':
         specifier: workspace:*
         version: link:../tool-agent-bus
       '@moonweaveai/dsh-experimental-tool-agent-team':
         specifier: workspace:*
         version: link:../tool-agent-team
+      '@moonweaveai/dsh-experimental-tool-environment':
+        specifier: workspace:*
+        version: link:../tool-environment
       '@moonweaveai/dsh-experimental-tool-memory':
         specifier: workspace:*
         version: link:../tool-memory
       '@moonweaveai/dsh-experimental-tool-resident':
         specifier: workspace:*
         version: link:../tool-resident
+      '@moonweaveai/dsh-experimental-user-model':
+        specifier: workspace:*
+        version: link:../user-model
+      '@moonweaveai/dsh-experimental-verify':
+        specifier: workspace:*
+        version: link:../verify
       '@moonweaveai/dsh-experimental-watchdog':
         specifier: workspace:*
         version: link:../watchdog
@@ -13045,15 +13099,24 @@ importers:
       '@moonweaveai/dsh-experimental-evidence':
         specifier: workspace:*
         version: link:../evidence
+      '@moonweaveai/dsh-experimental-evolve':
+        specifier: workspace:*
+        version: link:../evolve
       '@moonweaveai/dsh-experimental-research-loop':
         specifier: workspace:*
         version: link:../research-loop
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
+      '@moonweaveai/dsh-experimental-scholar':
+        specifier: workspace:*
+        version: link:../scholar
       '@moonweaveai/dsh-experimental-verify':
         specifier: workspace:*
         version: link:../verify
+      '@moonweaveai/dsh-mcp-client':
+        specifier: workspace:*
+        version: link:../../mcp/mcp-client
       '@moonweaveai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
@@ -13097,6 +13160,15 @@ importers:
 
   packages/experimental/pack-algorithms:
     dependencies:
+      '@moonweaveai/dsh-experimental-evolve':
+        specifier: workspace:*
+        version: link:../evolve
+      '@moonweaveai/dsh-experimental-render':
+        specifier: workspace:*
+        version: link:../render
+      '@moonweaveai/dsh-experimental-verify':
+        specifier: workspace:*
+        version: link:../verify
       '@moonweaveai/dsh-util-values':
         specifier: workspace:*
         version: link:../../util/values
@@ -13119,15 +13191,6 @@ importers:
       '@moonweaveai/dsh-experimental-evidence':
         specifier: workspace:*
         version: link:../evidence
-      '@moonweaveai/dsh-experimental-evolve':
-        specifier: workspace:*
-        version: link:../evolve
-      '@moonweaveai/dsh-experimental-render':
-        specifier: workspace:*
-        version: link:../render
-      '@moonweaveai/dsh-experimental-verify':
-        specifier: workspace:*
-        version: link:../verify
       '@moonweaveai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
@@ -13149,6 +13212,15 @@ importers:
       '@moonweaveai/dsh-experimental-bench':
         specifier: workspace:*
         version: link:../bench
+      '@moonweaveai/dsh-experimental-evidence':
+        specifier: workspace:*
+        version: link:../evidence
+      '@moonweaveai/dsh-experimental-evolve':
+        specifier: workspace:*
+        version: link:../evolve
+      '@moonweaveai/dsh-experimental-render':
+        specifier: workspace:*
+        version: link:../render
       '@moonweaveai/dsh-util-values':
         specifier: workspace:*
         version: link:../../util/values
@@ -13165,12 +13237,6 @@ importers:
       '@moonweaveai/dsh-experimental-autonomy':
         specifier: workspace:*
         version: link:../autonomy
-      '@moonweaveai/dsh-experimental-evidence':
-        specifier: workspace:*
-        version: link:../evidence
-      '@moonweaveai/dsh-experimental-evolve':
-        specifier: workspace:*
-        version: link:../evolve
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
@@ -13204,6 +13270,15 @@ importers:
       '@moonweaveai/dsh-experimental-bench':
         specifier: workspace:*
         version: link:../bench
+      '@moonweaveai/dsh-experimental-media':
+        specifier: workspace:*
+        version: link:../media
+      '@moonweaveai/dsh-experimental-render':
+        specifier: workspace:*
+        version: link:../render
+      '@moonweaveai/dsh-mcp-client':
+        specifier: workspace:*
+        version: link:../../mcp/mcp-client
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -13253,6 +13328,12 @@ importers:
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
+      '@moonweaveai/dsh-experimental-verify':
+        specifier: workspace:*
+        version: link:../verify
+      '@moonweaveai/dsh-mcp-client':
+        specifier: workspace:*
+        version: link:../../mcp/mcp-client
       '@moonweaveai/dsh-util-time':
         specifier: workspace:*
         version: link:../../util/time
@@ -13272,9 +13353,6 @@ importers:
       '@moonweaveai/dsh-experimental-environment':
         specifier: workspace:*
         version: link:../environment
-      '@moonweaveai/dsh-experimental-verify':
-        specifier: workspace:*
-        version: link:../verify
       '@moonweaveai/dsh-skill':
         specifier: workspace:*
         version: link:../../skill/skill
@@ -13430,6 +13508,12 @@ importers:
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
+      '@moonweaveai/dsh-experimental-verify':
+        specifier: workspace:*
+        version: link:../verify
+      '@moonweaveai/dsh-mcp-client':
+        specifier: workspace:*
+        version: link:../../mcp/mcp-client
       '@moonweaveai/dsh-util-time':
         specifier: workspace:*
         version: link:../../util/time
@@ -13449,9 +13533,6 @@ importers:
       '@moonweaveai/dsh-experimental-environment':
         specifier: workspace:*
         version: link:../environment
-      '@moonweaveai/dsh-experimental-verify':
-        specifier: workspace:*
-        version: link:../verify
       '@moonweaveai/dsh-skill':
         specifier: workspace:*
         version: link:../../skill/skill

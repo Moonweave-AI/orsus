@@ -3,9 +3,12 @@
 - insert:
     - id: pack-build-evidence
       name: '@moonweaveai/dsh-experimental-evidence'
+      disabled: !!js "Boolean(ctx.get('evidence'))"
     - id: pack-build-render
       name: '@moonweaveai/dsh-experimental-render'
+      disabled: !!js "Boolean(ctx.get('render'))"
     - id: pack-build-evolve
       name: '@moonweaveai/dsh-experimental-evolve'
+      disabled: !!js "Boolean(ctx.get('evolve'))"
     - id: pack-build
       name: '@moonweaveai/dsh-experimental-pack-build'

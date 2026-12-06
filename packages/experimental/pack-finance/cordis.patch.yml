@@ -5,9 +5,11 @@
 - insert:
     - id: finance-evidence
       name: '@moonweaveai/dsh-experimental-evidence'
+      disabled: !!js "Boolean(ctx.get('evidence'))"
 
     - id: finance-verify
       name: '@moonweaveai/dsh-experimental-verify'
+      disabled: !!js "Boolean(ctx.get('verifiers'))"
       config:
         pythonCommand:
           - pixi
@@ -16,6 +18,7 @@
 
     - id: finance-research-loop
       name: '@moonweaveai/dsh-experimental-research-loop'
+      disabled: !!js "Boolean(ctx.get('researchLoop'))"
       config:
         marketDataToolPrefixes:
           - market_

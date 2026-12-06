@@ -110,6 +110,71 @@ const CORE_CAPABILITIES: readonly Row[] = [
   },
 ]
 
+interface LiveStage2Capability {
+  readonly services: readonly string[]
+  readonly pluginNames: readonly string[]
+  readonly row: Row
+}
+
+const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
+  {
+    services: ['environments', 'environmentImages'],
+    pluginNames: ['@moonweaveai/dsh-experimental-environment', '@moonweaveai/dsh-experimental-tool-environment', '@moonweaveai/dsh-experimental-environment-images'],
+    row: {
+      id: EntityId('environments'), kind: 'plugin', group: 'capability', category: 'devtools', tier: 'core', installed: true, on: true, access: true,
+      name: 'Isolated environments', desc: 'Docker and OCI agent environments, digest-pinned image recipes, and human takeover view.',
+      tools: [],
+    },
+  },
+  {
+    services: ['deepResearch', 'scholar'],
+    pluginNames: ['@moonweaveai/dsh-experimental-deep-research', '@moonweaveai/dsh-experimental-scholar'],
+    row: {
+      id: EntityId('deep-research'), kind: 'plugin', group: 'capability', category: 'search-data', tier: 'core', installed: true, on: true, access: true,
+      name: 'Deep research & scholar', desc: 'Multi-phase deep research workflows and academic literature search across OpenAlex, arXiv, Crossref, and PubMed.',
+      tools: [],
+    },
+  },
+  {
+    services: ['researchLoop', 'evolve'],
+    pluginNames: ['@moonweaveai/dsh-experimental-research-loop', '@moonweaveai/dsh-experimental-evolve'],
+    row: {
+      id: EntityId('research-loop'), kind: 'plugin', group: 'capability', category: 'coding', tier: 'core', installed: true, on: true, access: true,
+      name: 'Research loop & evolution', desc: 'Hypothesis-experiment-manuscript research campaigns and evaluator-guided program evolution.',
+      tools: [],
+    },
+  },
+  {
+    services: ['verifiers', 'render', 'evidence'],
+    pluginNames: ['@moonweaveai/dsh-experimental-verify', '@moonweaveai/dsh-experimental-render', '@moonweaveai/dsh-experimental-evidence'],
+    row: {
+      id: EntityId('verify-render'), kind: 'plugin', group: 'capability', category: 'multimodal', tier: 'core', installed: true, on: true, access: true,
+      name: 'Visual render & verification', desc: 'Deterministic visual rendering feedback loops, claim evidence ledgers, and executable verifiers.',
+      tools: [],
+    },
+  },
+  {
+    services: ['heartbeat', 'harnessLearning'],
+    pluginNames: ['@moonweaveai/dsh-experimental-heartbeat', '@moonweaveai/dsh-experimental-harness-learning'],
+    row: {
+      id: EntityId('autonomy-heartbeat'), kind: 'plugin', group: 'capability', category: 'core', tier: 'core', installed: true, on: true, access: true,
+      name: 'Heartbeat & harness learning', desc: 'Idle-budget periodic agenda scheduling and safe skill/charter self-improvement loops.',
+      tools: [],
+    },
+  },
+  {
+    services: ['capabilities', 'intervention'],
+    pluginNames: ['@moonweaveai/dsh-experimental-capability-catalog', '@moonweaveai/dsh-experimental-taint', '@moonweaveai/dsh-experimental-intervention'],
+    row: {
+      id: EntityId('capability-catalog'), kind: 'plugin', group: 'capability', category: 'devtools', tier: 'core', installed: true, on: true, access: true,
+      name: 'Capability catalog & safety', desc: 'Ranked capability search and requests, data taint gates, and structured human escalation.',
+      tools: [],
+    },
+  },
+]
+
+const OFFICIAL_DOMAIN_PACK_PREFIX = '@moonweaveai/dsh-experimental-pack-'
+
 const connectorFields = {
   /** Authentication mode when adding an MCP connector (`mcp:<name>`). */
   auth: z.enum(['oauth', 'apikey', 'local']).optional(),
@@ -343,10 +408,10 @@ function buildMcpClientConfig(
 function categoryOfBundle(name: string): PluginCategory {
   const lower = name.toLowerCase()
   if (/(?:messages|wechat|qq|feed|chat|slack|discord|feishu|telegram|whatsapp|mail|email)/.test(lower)) return 'messaging'
-  if (/(?:shell|terminal|code|lsp|git|ptc|sandbox|ssh|repo)/.test(lower)) return 'coding'
-  if (/(?:browser|computer|vision|image|audio|voice|video|media|ocr|tts|stt)/.test(lower)) return 'multimodal'
-  if (/(?:search|web|data|memory|rag|knowledge|wiki|docs|arxiv|fetch)/.test(lower)) return 'search-data'
-  if (/(?:inspector|debug|eval|telemetry|trace|team|dev|profiler|benchmark)/.test(lower)) return 'devtools'
+  if (/(?:shell|terminal|code|lsp|git|ptc|sandbox|ssh|repo|pack-algorithms|pack-hardware|pack-build)/.test(lower)) return 'coding'
+  if (/(?:browser|computer|vision|image|audio|voice|video|media|ocr|tts|stt|pack-design)/.test(lower)) return 'multimodal'
+  if (/(?:search|web|data|memory|rag|knowledge|wiki|docs|arxiv|fetch|pack-ai-research|pack-science|pack-finance)/.test(lower)) return 'search-data'
+  if (/(?:inspector|debug|eval|telemetry|trace|team|dev|profiler|benchmark|pack-systems)/.test(lower)) return 'devtools'
   return 'core'
 }
 
@@ -463,6 +528,7 @@ function bundleRow(
     }
   })
   const errText = bundle.error === undefined ? undefined : (bundle.error.diagnostic ?? bundle.error.code)
+  const official = bundle.official || bundle.name.startsWith(OFFICIAL_DOMAIN_PACK_PREFIX)
   return {
     id: EntityId(bundle.name),
     kind: 'plugin',
@@ -472,7 +538,7 @@ function bundleRow(
     name: textOf(bundle.meta?.title, humanizePackageName(bundle.name)),
     desc: textOf(bundle.meta?.description, bundle.description ?? ''),
     ...metaFieldsOf(bundle.meta),
-    tier: bundle.official ? 'official' : 'workspace',
+    tier: official ? 'official' : 'workspace',
     installed,
     on: installed && bundle.enabled,
     tools,
@@ -635,6 +701,23 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
           .map(schema => ({ name: schema.name, desc: schema.description, perm: 'ask' }))
         if (matched.length === 0 && fallback.length === 0) nextRows.push(core)
         else nextRows.push({ ...core, tools: [...(core['tools'] as JsonValue[]), ...matched, ...fallback] })
+      }
+
+      for (const capability of STAGE2_CORE_CAPABILITIES) {
+        if (bundleIds.has(capability.row.id)) continue
+        const live = capability.services.some(service => ctx.get(service) !== undefined)
+        if (!live) continue
+        const collected: JsonValue[] = []
+        const seenNames = new Set<string>()
+        for (const pluginName of capability.pluginNames) {
+          for (const tool of toolsByPlugin.get(pluginName) ?? []) {
+            const key = typeof tool === 'object' && tool !== null && 'name' in tool && typeof tool.name === 'string' ? tool.name : JSON.stringify(tool)
+            if (seenNames.has(key)) continue
+            seenNames.add(key)
+            collected.push(tool)
+          }
+        }
+        nextRows.push(collected.length === 0 ? capability.row : { ...capability.row, tools: collected })
       }
 
       for (const bundle of listed) {

@@ -110,6 +110,12 @@ describe('organization system profile bundle', () => {
     before('agent-bus', 'tool-agent-bus')
     before('space-peer-auth', 'client-ui-home-inbox')
     before('workspace-domain', 'client-workspace-store')
+    before('environment', 'environment-docker')
+    before('environment-binding', 'tool-environment')
+    before('evidence', 'verify')
+    before('evidence', 'deep-research')
+    before('evidence', 'evolve')
+    before('capability-catalog', 'workspace-people')
     expect(new Set(ids).size).toBe(ids.length)
   })
 

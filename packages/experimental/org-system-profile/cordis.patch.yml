@@ -158,6 +158,67 @@
       config:
         mode: host
 
+    # ── Stage 2 runtime: containers, verification, research, autonomy & capabilities ──
+    - id: environment-images
+      name: '@moonweaveai/dsh-experimental-environment-images'
+      config:
+        catalogPath: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/dsh-experimental-environment-images/package.json')), 'images', 'images.json')
+
+    - id: environment-docker
+      name: '@moonweaveai/dsh-experimental-environment-docker'
+
+    - id: tool-environment
+      name: '@moonweaveai/dsh-experimental-tool-environment'
+
+    - id: taint
+      name: '@moonweaveai/dsh-experimental-taint'
+
+    - id: user-model
+      name: '@moonweaveai/dsh-experimental-user-model'
+
+    - id: intervention
+      name: '@moonweaveai/dsh-experimental-intervention'
+
+    - id: evidence
+      name: '@moonweaveai/dsh-experimental-evidence'
+
+    - id: verify
+      name: '@moonweaveai/dsh-experimental-verify'
+
+    - id: render
+      name: '@moonweaveai/dsh-experimental-render'
+
+    - id: scholar
+      name: '@moonweaveai/dsh-experimental-scholar'
+      config:
+        contact: !!js "process.env.DSH_SCHOLAR_CONTACT || 'research@cantilune.invalid'"
+
+    - id: deep-research
+      name: '@moonweaveai/dsh-experimental-deep-research'
+
+    - id: research-loop
+      name: '@moonweaveai/dsh-experimental-research-loop'
+
+    - id: evolve
+      name: '@moonweaveai/dsh-experimental-evolve'
+      config:
+        subagentProvider: spawn
+
+    - id: heartbeat
+      name: '@moonweaveai/dsh-experimental-heartbeat'
+
+    - id: harness-learning
+      name: '@moonweaveai/dsh-experimental-harness-learning'
+
+    - id: connectors
+      name: '@moonweaveai/dsh-experimental-connectors'
+
+    - id: capability-catalog
+      name: '@moonweaveai/dsh-experimental-capability-catalog'
+
+    - id: mcp-apps-host
+      name: '@moonweaveai/dsh-experimental-mcp-apps-host'
+
     - id: preset-automation-rule
       name: '@moonweaveai/dsh-agent-preset'
       config:

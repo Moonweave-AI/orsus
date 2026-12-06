@@ -10,9 +10,9 @@
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "AI research pack: PyTorch CPU/CUDA and optional JAX toolchain over /cache with TeX Live, latexmk, Tectonic, and Quarto; ablation grid planner for research-loop and evidence runs; experiment report and manuscript verifier integration; publish and foreign-repo PR safety classifier; four research skills; role/duty templates; and keyless evaluation suite",
-      "digest": "sha256:e1815ce90a375e67a7e207bf464a0a16abec6e3f01ffec8f01b0e6a08e1affdc",
+      "digest": "sha256:4787d5352a6256051c4aa1c57d38eedecf867df4e91b3a149b46d74b8313c29b",
       "image": {
-        "ref": "cantilune/pack-ai-research@sha256:e1815ce90a375e67a7e207bf464a0a16abec6e3f01ffec8f01b0e6a08e1affdc",
+        "ref": "cantilune/pack-ai-research@sha256:4787d5352a6256051c4aa1c57d38eedecf867df4e91b3a149b46d74b8313c29b",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
@@ -75,9 +75,9 @@
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Domain pack algorithms: C++23 and Rust counter-measured optimization, differential oracles and property tests for evolve and verify, complexity plot specs for render, SAT/SMT/MIP solver helpers, skills, templates, and evaluation suite",
-      "digest": "sha256:1ef129974971a1ed1bc640e5ee63b99111dcc8ba4f605d1f77455ced6b984d01",
+      "digest": "sha256:d3e1f7517e736e2a006584dba76592a3823a25114401b4f81c0c5176f60d7d67",
       "image": {
-        "ref": "cantilune/pack-algorithms@sha256:1ef129974971a1ed1bc640e5ee63b99111dcc8ba4f605d1f77455ced6b984d01",
+        "ref": "cantilune/pack-algorithms@sha256:d3e1f7517e736e2a006584dba76592a3823a25114401b4f81c0c5176f60d7d67",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
@@ -130,9 +130,9 @@
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Build domain pack (construction, CAD, BIM): STEP/IFC-SPF parser and non-destructive editor, configurable building compliance checker, code-CAD dimension checker with evolve hook, professional-seal guard, skills, and keyless evaluation suite",
-      "digest": "sha256:642a251e05f51ff4e91813d62da7ec8b1b34e1ef4271da4f6b9fe7a74b9373be",
+      "digest": "sha256:48bf9941a1e2081cdd6f5725a765c3de230682c830170ee395dd1b463be27a29",
       "image": {
-        "ref": "cantilune/pack-build@sha256:642a251e05f51ff4e91813d62da7ec8b1b34e1ef4271da4f6b9fe7a74b9373be",
+        "ref": "cantilune/pack-build@sha256:48bf9941a1e2081cdd6f5725a765c3de230682c830170ee395dd1b463be27a29",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
@@ -190,9 +190,9 @@
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Design pack: Penpot MCP wiring, media/render/look atoms, W3C DTCG token and WCAG/APCA contrast tools, SVG asset checks, Agent Skills, role and duty templates, and a design rubric evaluation suite",
-      "digest": "sha256:9a5677f3ddd79a4402ca8a6fac8e0835e005feded275cd543e2cfdebf0d6ae2f",
+      "digest": "sha256:5d800c72b7a7deac6982858a0068c3575ad79aa3496703eaaf89e86ed0f7f9bf",
       "image": {
-        "ref": "cantilune/pack-design@sha256:9a5677f3ddd79a4402ca8a6fac8e0835e005feded275cd543e2cfdebf0d6ae2f",
+        "ref": "cantilune/pack-design@sha256:5d800c72b7a7deac6982858a0068c3575ad79aa3496703eaaf89e86ed0f7f9bf",
         "baseImage": "env-gui",
         "baseImageDigest": "sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc"
       },
@@ -251,9 +251,9 @@
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Finance pack: quant Python stack over /cache, read-only point-in-time market-data MCP server (SEC EDGAR, FRED, AKShare/Baostock, gateway-routed Tushare/Polygon/Databento, CCXT public), load-time trading key refusal, never-class trade/payment/transfer guard, backtest validity verifier, skills, role/duty templates, and evaluation suite",
-      "digest": "sha256:d1d97f1891b08028dcb2e90a421ec77762466e93ecb2e77eb327c4a175bff3cf",
+      "digest": "sha256:fb1a261feb10f2f0303e4cfddc076af09d016932cf1fff935efcd40442165130",
       "image": {
-        "ref": "cantilune/pack-finance@sha256:d1d97f1891b08028dcb2e90a421ec77762466e93ecb2e77eb327c4a175bff3cf",
+        "ref": "cantilune/pack-finance@sha256:fb1a261feb10f2f0303e4cfddc076af09d016932cf1fff935efcd40442165130",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
@@ -435,9 +435,9 @@
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Science pack: pixi scientific stack over /cache, read-only connectors MCP server with SHA-256 evidence descriptors, Lean 4 and Z3 verifiers, skills, role and duty templates, and evaluation suite",
-      "digest": "sha256:71bafdd2464e9f5178041c9e9641fdbd14c95c31868d5c146eb328549160f8c0",
+      "digest": "sha256:63f04df9202352e2e632769177fe0496abf67efa6143075b4ed9ced71eb5a5a3",
       "image": {
-        "ref": "cantilune/pack-science@sha256:71bafdd2464e9f5178041c9e9641fdbd14c95c31868d5c146eb328549160f8c0",
+        "ref": "cantilune/pack-science@sha256:63f04df9202352e2e632769177fe0496abf67efa6143075b4ed9ced71eb5a5a3",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
