@@ -4,6 +4,7 @@
  * @module @moonweaveai/dsh-experimental-workspace-comms/core
  */
 
+import type { Context } from '@moonweaveai/cordis'
 import type { AutonomyAllowanceService } from '@moonweaveai/dsh-experimental-autonomy'
 import { AutonomyError } from '@moonweaveai/dsh-experimental-autonomy'
 import { HumanInboxError, type HumanInboxService, type MemberRef } from '@moonweaveai/dsh-experimental-human-inbox'
@@ -54,6 +55,10 @@ export interface CommsContext {
   readonly activeWave?: (channelId: string) => GroupActiveWave | undefined
   /** Notifies the reply bridge when a message is delivered to a Resident chat session. */
   readonly onDelivered?: (channelId: ChannelId, resident: ResidentId, sessionId: string) => void
+  /** Notifies the reply bridge when a human posts in a channel, resetting peer handoff hop budgets. */
+  readonly onHumanMessage?: (channelId: string) => void
+  /** Optional Host Cordis context for coordinator LLM routing and dynamic planning. */
+  readonly ctx?: Context | undefined
   /** Whether a product Session currently has an active agent handle. */
   readonly isSessionActive?: (sessionId: string) => boolean
   /** Bind a product Session to a Resident charter on the live Host Agent when available. */

@@ -27,9 +27,11 @@ import {
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { extractAssistantText } from './chat-reply-bridge.ts'
 import { bumpPatch, nameOf, plain, refuse, spacesOf, type CommsContext } from './core.ts'
+import { planDynamicWorkSlices } from './dynamic-planner.ts'
 import { GROUP_KIND } from './groups.ts'
+import { filterCuratedTurns, type RecentRoomTurn, type RoomAgentProfile } from './turn-router.ts'
 
-const MAX_STEP_SUMMARY_CHARS = 320
+const MAX_STEP_SUMMARY_CHARS = 1800
 const MAX_STORED_WAVES = 200
 const COLLAB_INBOX_TRIGGER_PREFIX = 'collab-wave:'
 
@@ -1261,8 +1263,93 @@ export function createCollabCoordinator(ctx: Context, c: CommsContext): CollabCo
     }
   }
 
+  const enrichPlanDynamically = async (plan: CollabWavePlan, req: CollabDispatchRequest): Promise<CollabWavePlan> => {
+    if (plan.mode !== 'parallel-split') return plan
+    if (ctx.get('llm') === undefined) return plan
+    const rootAgentSteps = plan.steps.filter(step => step.dependsOn.length === 0 && step.assignee.kind === 'agent')
+    if (rootAgentSteps.length < 2) return plan
+
+    const agents: RoomAgentProfile[] = rootAgentSteps.map((step) => {
+      const resident = (step.assignee as Extract<ActorRef, { kind: 'agent' }>).resident
+      return {
+        resident,
+        name: step.assigneeName ?? resolveActorName(step.assignee),
+        role: roleHintOf(resident),
+      }
+    })
+
+    const authorRef = toMemberRef(req.author)
+    const channelId = ChannelId(req.threadId)
+    const channel = c.chat.channel(channelId, authorRef)
+    const groupName = channel?.group?.name ?? req.sourceLabel ?? req.threadId
+    const groupOutcome = channel?.group?.outcome ?? ''
+    let recentContext: string | undefined
+    if (channel !== undefined) {
+      const recentRaw: RecentRoomTurn[] = c.chat.messages(channelId, authorRef)
+        .filter(msg => msg.deleted === undefined && msg.content.trim() !== '')
+        .slice(-8)
+        .map(msg => ({
+          authorKind: msg.author.kind,
+          authorId: msg.author.kind === 'agent' ? msg.author.resident : msg.author.principal,
+          authorName: msg.author.kind === 'agent' ? nameOf(c, msg.author.resident) : nameOf(c, msg.author.principal),
+          text: msg.content,
+        }))
+      const curated = filterCuratedTurns(recentRaw).slice(-6)
+      if (curated.length > 0) {
+        recentContext = curated
+          .map(turn => `[${turn.authorKind === 'agent' ? 'Agent' : 'Human'}: ${turn.authorName}] ${truncateText(turn.text, 220)}`)
+          .join('\n')
+      }
+    }
+
+    const dynamic = await planDynamicWorkSlices(ctx, c, {
+      text: req.text,
+      groupName,
+      groupOutcome,
+      agents,
+      ...(recentContext === undefined ? {} : { recentContext }),
+    })
+    if (dynamic === undefined) return plan
+
+    const byResident = new Map(dynamic.assignments.map(item => [item.resident, item] as const))
+    const nextSteps: CollabWaveStep[] = plan.steps.map((step) => {
+      if (step.dependsOn.length !== 0 || step.assignee.kind !== 'agent') return step
+      const matched = byResident.get(step.assignee.resident)
+      if (matched === undefined) return step
+      const agentName = step.assigneeName ?? resolveActorName(step.assignee)
+      return {
+        ...step,
+        title: truncateText(`${agentName}: ${matched.title}`, 64),
+        objective: matched.objective,
+      }
+    })
+
+    let synthesisMode = plan.synthesisMode
+    if (dynamic.wantsSynthesis && plan.coordinatorAgentId !== '' && synthesisMode !== 'coordinator-synthesis') {
+      const coordinatorRef: ActorRef = { kind: 'agent', resident: plan.coordinatorAgentId }
+      const coordinatorName = resolveActorName(coordinatorRef)
+      const rootIds = rootAgentSteps.map(step => step.stepId)
+      nextSteps.push({
+        stepId: `step-${nextSteps.length + 1}`,
+        title: `Synthesize results (${coordinatorName})`,
+        assignee: coordinatorRef,
+        assigneeName: coordinatorName,
+        objective: `Synthesize the team's findings for: ${truncateText(dynamic.summary, 180)}. Integrate complementary evidence and source URLs from teammates, reconcile overlaps or gaps, and present one cohesive final answer in the user's language without mentioning internal workflow tags.`,
+        dependsOn: rootIds,
+      })
+      synthesisMode = 'coordinator-synthesis'
+    }
+
+    return {
+      ...plan,
+      summary: truncateText(dynamic.summary, 120),
+      steps: validateWaveDag(nextSteps),
+      synthesisMode,
+    }
+  }
+
   const dispatch = async (req: CollabDispatchRequest, options?: CollabDispatchOptions): Promise<CollabWaveSnapshot> => {
-    const plan = planWave(req)
+    const plan = await enrichPlanDynamically(planWave(req), req)
     const record = createWaveRecord(plan, {
       spaceId: req.spaceId,
       threadId: req.threadId,

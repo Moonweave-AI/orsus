@@ -14,6 +14,7 @@ import {
 import { lookupCollabCoordinator, type CollabCoordinatorHandle } from './collab-coordinator.ts'
 import { entityOf, guard, idOf, isRetired, nameOf, pageOf, plain, putPatch, refOf, refuse, whereText, type CommsContext } from './core.ts'
 import { GROUP_KIND } from './groups.ts'
+import { roomAgentProfilesOf, routeGroupTurn, type RecentRoomTurn } from './turn-router.ts'
 
 /** Kind name. */
 export const MESSAGE_KIND = 'message'
@@ -340,6 +341,17 @@ const idInput = z.object({ id: z.string().min(1) })
 const reactInput = z.object({ id: z.string().min(1), emoji: z.string().min(1).max(16) })
 const pinInput = z.object({ id: z.string().min(1), pinned: z.boolean().optional() })
 
+function stripMentionTokens(text: string, tokens: readonly string[]): string {
+  let out = text.replace(/@(?:agent|human):\S+/giu, ' ')
+  const ordered = [...new Set(tokens.map(token => token.trim()).filter(token => token !== ''))]
+    .sort((left, right) => right.length - left.length)
+  for (const token of ordered) {
+    const escaped = token.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+    out = out.replace(new RegExp(`@${escaped}(?=[\\s,，、。;；:：!！?？)）\\]】]|$)`, 'giu'), ' ')
+  }
+  return out.replace(/\s+/gu, ' ').trim()
+}
+
 /**
  * Register the `message` kind and its actions.
  * @param c - communication context.
@@ -351,6 +363,9 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
     target: target('new', excerpt(text)),
     text: { key: 'message.sent', params: { excerpt: excerpt(text) } },
     async apply() {
+      if (actor.kind === 'human') {
+        c.onHumanMessage?.(conv)
+      }
       const explicitRoute = extra.route === undefined
         ? []
         : (typeof extra.route === 'string' ? [extra.route] : extra.route).map(token => resolveAgentId(c, token, actor.spaceId))
@@ -378,12 +393,19 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
       const channel = c.chat.channel(ChannelId(conv), actorRef)
       const humanNames = channel === undefined ? undefined : humanNamesMap(c, channel.members)
       const collab = getCollabCoordinator(c)
-      const postChat = (options: { readonly routed: boolean; readonly deferDelivery: boolean }) => guard(() => {
+      const postChat = (options: {
+        readonly routed: boolean
+        readonly deferDelivery: boolean
+        readonly routeOverride?: readonly string[] | undefined
+      }) => guard(() => {
+        const effectiveRoute = options.routeOverride !== undefined
+          ? (options.routeOverride.length > 0 ? options.routeOverride : undefined)
+          : route
         const base = {
           channelId: ChannelId(conv),
           content: text,
           ...(refs.length === 0 ? {} : { refs }),
-          ...(options.routed && route !== undefined ? { route: route.map(id => ResidentId(id)) } : {}),
+          ...(options.routed && effectiveRoute !== undefined ? { route: effectiveRoute.map(id => ResidentId(id)) } : {}),
           ...(attachments.length === 0 ? {} : { attachments }),
           ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
         }
@@ -395,6 +417,59 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           })
           : c.chat.postMessage(actorRef, base)
       })
+
+      const notifyDelivered = (deliveries: readonly ChatDelivery[]): void => {
+        for (const delivery of deliveries) {
+          if (delivery.status === 'delivered') {
+            c.onDelivered?.(ChannelId(conv), delivery.resident, delivery.sessionId)
+          }
+        }
+      }
+
+      const dispatchToCollab = async (
+        targetActors: readonly ActorRef[],
+        routeAgents: readonly string[],
+      ) => {
+        if (collab === undefined || channel === undefined) {
+          throw new Error('CollabCoordinator is unavailable for dispatch.')
+        }
+        const posted = await postChat({
+          routed: true,
+          deferDelivery: true,
+          routeOverride: routeAgents.length > 0 ? routeAgents : undefined,
+        })
+        if (actorRef.kind === 'human') {
+          await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, actorRef))
+        }
+        const roomRoster: ActorRef[] = channel.members.flatMap((member): ActorRef[] => {
+          if (member.kind === 'human') {
+            return isHumanMemberActive(c, actor.spaceId, member.principal)
+              ? [{ kind: 'human', principal: member.principal }]
+              : []
+          }
+          return isRetired(c, member.resident) ? [] : [{ kind: 'agent', resident: member.resident }]
+        })
+        const dispatchReq: CollabDispatchRequest = {
+          spaceId: actor.spaceId,
+          threadId: conv,
+          threadKind: channel.scope.kind === 'dm' ? 'dm' : 'group',
+          author: toActorRef(actor),
+          text,
+          mentionedActors: targetActors,
+          roomRoster,
+          ...(channel.group?.lead === undefined ? {} : { leadAgentId: channel.group.lead }),
+          sourceLabel: channel.group?.name ?? conv,
+        }
+        const wave = isCollabHandle(collab)
+          ? await collab.dispatch(dispatchReq, { sourceMessageId: posted.message.id })
+          : await collab.dispatch(dispatchReq)
+        const deliveries = isCollabHandle(collab) ? collab.deliveriesForWave(wave.waveId) : posted.deliveries
+        const id = posted.message.id
+        return {
+          value: { id, deliveries: countDeliveries(c, deliveries) },
+          patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
+        }
+      }
 
       // 1. Auto-resume an open human gate step when that human posts a plain reply in the channel.
       if (collab !== undefined && actor.kind === 'human') {
@@ -420,63 +495,105 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
         }
       }
 
-      // 2. Route multi-agent or mixed human-agent mentions through CollabCoordinator.
+      // 2. Context-aware multi-party turn routing for human messages in group channels.
+      if (actor.kind === 'human' && channel !== undefined && channel.scope.kind === 'group') {
+        const activeAgentIds = channel.members
+          .filter((member): member is Extract<typeof member, { kind: 'agent' }> =>
+            member.kind === 'agent' && !isRetired(c, member.resident))
+          .map(member => member.resident)
+        const rosterAgents = roomAgentProfilesOf(c, activeAgentIds)
+        const mentionTokens: string[] = [
+          ...rosterAgents.flatMap(agent => [agent.name, agent.resident]),
+          ...channel.members.flatMap(member =>
+            member.kind === 'human' ? [...humanAliasesOf(c, member.principal), member.principal] : []),
+        ]
+        const strippedText = stripMentionTokens(text, mentionTokens)
+        const humanRef = { kind: 'human' as const, principal: actor.id }
+        const recentTurns: RecentRoomTurn[] = c.chat.messages(ChannelId(conv), humanRef)
+          .filter(msg => msg.deleted === undefined && msg.content.trim() !== '')
+          .slice(-10)
+          .map(msg => ({
+            authorKind: msg.author.kind,
+            authorId: msg.author.kind === 'agent' ? msg.author.resident : msg.author.principal,
+            authorName: msg.author.kind === 'agent' ? nameOf(c, msg.author.resident) : nameOf(c, msg.author.principal),
+            text: msg.content,
+          }))
+
+        const decision = await routeGroupTurn(c.ctx, c, {
+          text,
+          strippedText,
+          groupName: channel.group?.name ?? conv,
+          groupOutcome: channel.group?.outcome ?? '',
+          leadAgentId: channel.group?.lead,
+          explicitAgents: combined,
+          mentionedHumans,
+          rosterAgents,
+          recentTurns,
+        })
+
+        if (decision.kind === 'human-only') {
+          const posted = await postChat({ routed: false, deferDelivery: true })
+          await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
+          const id = posted.message.id
+          return {
+            value: { id, deliveries: countDeliveries(c, posted.deliveries) },
+            patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
+          }
+        }
+
+        if (decision.kind === 'collaborative-task' && collab !== undefined) {
+          const orderedActors: ActorRef[] = []
+          const seenKeys = new Set<string>()
+          const pushActor = (item: ActorRef): void => {
+            const key = actorRefKey(item)
+            if (seenKeys.has(key)) return
+            seenKeys.add(key)
+            orderedActors.push(item)
+          }
+          // Preserve original mention order first (e.g. mixed human+agent mentions), then append router targets.
+          for (const item of mentionedActors) pushActor(item)
+          for (const agentId of decision.targetAgents) pushActor({ kind: 'agent', resident: agentId })
+          for (const humanItem of decision.targetHumans) pushActor(humanItem)
+          return dispatchToCollab(orderedActors, decision.targetAgents)
+        }
+
+        // direct-single or conversational-multi (or fallback when collab is not mounted).
+        const posted = await postChat({
+          routed: true,
+          deferDelivery: false,
+          routeOverride: decision.targetAgents,
+        })
+        await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
+        notifyDelivered(posted.deliveries)
+        const id = posted.message.id
+        return {
+          value: { id, deliveries: countDeliveries(c, posted.deliveries) },
+          patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
+        }
+      }
+
+      // 3. Multi-agent or mixed human-agent mentions in DMs or agent-authored sends.
       const shouldDispatchCollab = collab !== undefined
         && channel !== undefined
         && (combined.length >= 2 || mentionedHumans.length > 0)
       if (shouldDispatchCollab) {
-        const posted = await postChat({ routed: true, deferDelivery: true })
-        if (actorRef.kind === 'human') {
-          await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, actorRef))
-        }
         const combinedActors: ActorRef[] = [...mentionedActors]
         for (const resident of explicitRoute) {
           if (!combinedActors.some(item => item.kind === 'agent' && item.resident === resident)) {
             combinedActors.push({ kind: 'agent', resident })
           }
         }
-        const roomRoster: ActorRef[] = channel.members.flatMap((member): ActorRef[] => {
-          if (member.kind === 'human') {
-            return isHumanMemberActive(c, actor.spaceId, member.principal)
-              ? [{ kind: 'human', principal: member.principal }]
-              : []
-          }
-          return isRetired(c, member.resident) ? [] : [{ kind: 'agent', resident: member.resident }]
-        })
-        const dispatchReq: CollabDispatchRequest = {
-          spaceId: actor.spaceId,
-          threadId: conv,
-          threadKind: channel.scope.kind === 'dm' ? 'dm' : 'group',
-          author: toActorRef(actor),
-          text,
-          mentionedActors: combinedActors,
-          roomRoster,
-          ...(channel.group?.lead === undefined ? {} : { leadAgentId: channel.group.lead }),
-          sourceLabel: channel.group?.name ?? conv,
-        }
-        const wave = isCollabHandle(collab)
-          ? await collab.dispatch(dispatchReq, { sourceMessageId: posted.message.id })
-          : await collab.dispatch(dispatchReq)
-        const deliveries = isCollabHandle(collab) ? collab.deliveriesForWave(wave.waveId) : posted.deliveries
-        const id = posted.message.id
-        return {
-          value: { id, deliveries: countDeliveries(c, deliveries) },
-          patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
-        }
+        return dispatchToCollab(combinedActors, combined)
       }
 
-      // 3. Single-agent fast path (preserves direct SpaceChat behavior).
+      // 4. Direct fast path (DMs and plain agent-authored posts).
       const posted = await postChat({ routed: true, deferDelivery: false })
       if (actorRef.kind === 'human') {
         await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, actorRef))
       } else if (collab !== undefined && isCollabHandle(collab)) {
         collab.observeAgentMessage(conv, actor.id, text)
       }
-      for (const delivery of posted.deliveries) {
-        if (delivery.status === 'delivered') {
-          c.onDelivered?.(ChannelId(conv), delivery.resident, delivery.sessionId)
-        }
-      }
+      notifyDelivered(posted.deliveries)
       const id = posted.message.id
       return {
         value: { id, deliveries: countDeliveries(c, posted.deliveries) },

@@ -479,11 +479,13 @@ export function runWithActionErrorToast(
 ): void {
   void Promise.resolve(promise).then((result) => {
     if (result !== undefined && !result.ok) {
-      const msg = result.reason !== undefined
-        && typeof result.reason.params?.['message'] === 'string'
-        && result.reason.params['message'].trim() !== ''
+      const rawMessage = typeof result.reason?.params?.['message'] === 'string'
         ? result.reason.params['message']
-        : fallbackTitle
+        : ''
+      const rawDetail = typeof result.reason?.params?.['detail'] === 'string'
+        ? result.reason.params['detail']
+        : ''
+      const msg = rawMessage.trim() !== '' ? rawMessage : (rawDetail.trim() !== '' ? rawDetail : fallbackTitle)
       push({ v: 'error', title: msg })
     }
   }).catch(() => {

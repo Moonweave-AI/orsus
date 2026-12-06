@@ -356,15 +356,20 @@ function configuredResidentPresetId(ctx: PeopleContext): string {
 }
 
 /**
- * Resolve {@link DEFAULT_AGENT_PLUGIN_PERMS} against the Host's live grantable plugin catalog when `agentPresets`
- * and `tools` are mounted. Unmounted/unoffered plugins are omitted and each granted level is clamped to the highest
- * permission the Host offers for that plugin without exceeding the default request.
+ * Clamp requested plugin permissions against the Host's live grantable plugin catalog when `agentPresets`
+ * and `tools` are mounted. MCP server grants (`mcp:*`) are preserved verbatim; for host plugins, each level
+ * is clamped to the highest offered permission not exceeding the request so read-only plugins never reject
+ * higher access toggles.
  */
-async function resolveDefaultPluginPermissions(ctx: PeopleContext): Promise<Record<string, AgentPluginPermission>> {
+async function clampPluginPermissionsToHost(
+  ctx: PeopleContext,
+  requested: Readonly<Record<string, AgentPluginPermission>>,
+  held: Readonly<Record<string, AgentPluginPermission>> = {},
+): Promise<Record<string, AgentPluginPermission>> {
   const rawPresets: unknown = ctx.get('agentPresets' as string)
   const rawTools: unknown = ctx.get('tools' as string)
   if (typeof rawPresets !== 'object' || rawPresets === null || typeof rawTools !== 'object' || rawTools === null) {
-    return { ...DEFAULT_AGENT_PLUGIN_PERMS }
+    return { ...requested }
   }
   const presets = rawPresets as HostAgentPresetsFace
   const tools = rawTools as HostToolsFace
@@ -375,13 +380,13 @@ async function resolveDefaultPluginPermissions(ctx: PeopleContext): Promise<Reco
     || typeof tools.get !== 'function'
     || typeof tools.attestedEffect !== 'function'
   ) {
-    return { ...DEFAULT_AGENT_PLUGIN_PERMS }
+    return { ...requested }
   }
 
   const presetId = configuredResidentPresetId(ctx)
   const preset = (await presets.compositionInventory()).find(entry => entry.id === presetId)
   if (preset === undefined || preset.broken !== undefined) {
-    return { ...DEFAULT_AGENT_PLUGIN_PERMS }
+    return { ...requested }
   }
 
   const attested = new Map<string, { hasRead: boolean; hasWrite: boolean }>()
@@ -426,11 +431,21 @@ async function resolveDefaultPluginPermissions(ctx: PeopleContext): Promise<Reco
   }
 
   const catalog: PluginCatalog = { presetId, plugins, unavailable: [], presets: [] }
-  const expanded = expandCapabilityPermissions(DEFAULT_AGENT_PLUGIN_PERMS, catalog)
+  const expanded = expandCapabilityPermissions(requested, catalog)
   const resolved: Record<string, AgentPluginPermission> = {}
   for (const [pluginId, requestedPerm] of Object.entries(expanded)) {
+    if (pluginId.startsWith('mcp:')) {
+      resolved[pluginId] = requestedPerm
+      continue
+    }
     const available = offered.get(pluginId)
-    if (available === undefined) continue
+    if (available === undefined) {
+      const kept = held[pluginId]
+      if (kept !== undefined) {
+        resolved[pluginId] = ACCESS_RANK[requestedPerm] <= ACCESS_RANK[kept] ? requestedPerm : kept
+      }
+      continue
+    }
     const maxRank = ACCESS_RANK[requestedPerm]
     let chosen: AgentPluginPermission | undefined
     for (const candidate of available) {
@@ -438,9 +453,28 @@ async function resolveDefaultPluginPermissions(ctx: PeopleContext): Promise<Reco
         chosen = candidate
       }
     }
+    if (chosen === undefined) {
+      // Requested level is lower than the plugin's minimum offered level (e.g. `read` on a write-only tool):
+      // pick the lowest offered level when raising from off, or keep within current held level.
+      const kept = held[pluginId]
+      if (kept !== undefined && ACCESS_RANK[requestedPerm] <= ACCESS_RANK[kept]) {
+        chosen = requestedPerm
+      } else {
+        chosen = available[0]
+      }
+    }
     if (chosen !== undefined) resolved[pluginId] = chosen
   }
   return resolved
+}
+
+/**
+ * Resolve {@link DEFAULT_AGENT_PLUGIN_PERMS} against the Host's live grantable plugin catalog when `agentPresets`
+ * and `tools` are mounted. Unmounted/unoffered plugins are omitted and each granted level is clamped to the highest
+ * permission the Host offers for that plugin without exceeding the default request.
+ */
+async function resolveDefaultPluginPermissions(ctx: PeopleContext): Promise<Record<string, AgentPluginPermission>> {
+  return await clampPluginPermissionsToHost(ctx, DEFAULT_AGENT_PLUGIN_PERMS)
 }
 
 function pluginPermissions(
@@ -798,10 +832,14 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
           target: target(before.id, before.name),
           text: { key: 'people.access-set', params: { name: before.name, plugin: input.plugin, level: input.level } },
           ask: { key: 'people.access-set-ask', params: { name: before.name, plugin: input.plugin, level: input.level } },
-          apply: () => apply(ctx, domain, before.id, actor, () => {
+          apply: () => apply(ctx, domain, before.id, actor, async () => {
             const current = ownAgent(ctx, before.id, actor)
+            const currentHeld = current.charter.capabilities === undefined
+              ? {}
+              : resolvePluginPermissions(current.charter.capabilities)
+            const resolvedNext = await clampPluginPermissionsToHost(ctx, next, currentHeld)
             return lifecycleFor(ctx, actor).update({
-              residentId: current.id, expectedRevision: current.charterRevision, pluginPermissions: next,
+              residentId: current.id, expectedRevision: current.charterRevision, pluginPermissions: resolvedNext,
             })
           }),
           inverse: () => ({ action: 'setAccess', input: { agent: before.id, plugin: input.plugin, level: prior } }),

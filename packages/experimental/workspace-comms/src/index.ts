@@ -57,6 +57,14 @@ export {
   createCollabCoordinator, lookupCollabCoordinator, planCollabWave, splitRequestIntoSlices, validateWaveDag,
   type CollabCoordinatorHandle, type CollabDispatchOptions, type PlanCollabWaveOptions, type SplitRequestResult,
 } from './collab-coordinator.ts'
+export {
+  filterCuratedTurns, isCollaborativeTaskPrompt, roomAgentProfilesOf, routeGroupTurn,
+  type GroupTurnRouteDecision, type GroupTurnRouteKind, type GroupTurnRouteRequest, type RecentRoomTurn, type RoomAgentProfile,
+} from './turn-router.ts'
+export {
+  planDynamicWorkSlices,
+  type DynamicAgentAssignment, type DynamicPlanInput, type DynamicPlanResult,
+} from './dynamic-planner.ts'
 
 /** Host lookup of Work Session to Resident bindings owned by `workspace-comms`. */
 export interface WorkspaceCommsService {
@@ -565,6 +573,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       return wave === undefined ? undefined : toGroupActiveWave(wave)
     },
     onDelivered: (channelId, resident, sessionId) => { replyBridge?.trackDelivery(channelId, resident, sessionId) },
+    onHumanMessage: (channelId) => { replyBridge?.resetChannelHandoffs(channelId) },
+    ctx,
     isSessionActive: (sessionId) => {
       const agent = ctx.get('agents')?.get(sessionId as SessionId)
       return agent !== undefined && 'status' in agent && agent.status === 'running'

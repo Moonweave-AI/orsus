@@ -1020,8 +1020,11 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
               const pm = ctx.get('pluginManager')
               const entry = editor === undefined ? undefined : findMcpEntry(editor, server)
               if (entry !== undefined && pm !== undefined && typeof pm.setPluginEnabled === 'function') {
-                const res = await translate(() => pm.setPluginEnabled(entry.options.id as never, input.on))
-                settled(res, input.id)
+                const liveEntry = catalog.pluginEntryOf(entry.options.id)
+                if (liveEntry !== undefined && liveEntry.readOnlyReason === undefined) {
+                  const res = await translate(() => pm.setPluginEnabled(liveEntry.entryId, input.on))
+                  settled(res, input.id)
+                }
               }
               const existing = domain.table('connector_config').get(server)
               await domain.transaction((tx) => {
@@ -1038,8 +1041,12 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
             inverse: () => ({ action: 'setPluginEnabled', input: { id: input.id, on: prior } }),
           }
         }
-        const runtime = catalog.bundleOf(input.id) === undefined ? catalog.pluginEntryOf(input.id) : undefined
+        const bundle = catalog.bundleOf(input.id)
+        const runtime = bundle === undefined ? catalog.pluginEntryOf(input.id) : undefined
         if (runtime !== undefined && runtime.readOnlyReason !== undefined) {
+          throw invalid('plugin.protected', { id: input.id })
+        }
+        if (bundle === undefined && runtime === undefined) {
           throw invalid('plugin.protected', { id: input.id })
         }
         return {

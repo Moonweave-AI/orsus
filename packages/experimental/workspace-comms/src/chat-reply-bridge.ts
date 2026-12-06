@@ -11,10 +11,10 @@ import type { Agent, AgentStatus, AssistantStreamFrame } from '@moonweaveai/dsh-
 import { HumanInboxProvider, wakeAfterApproval } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { InboxChange } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { ChannelId } from '@moonweaveai/dsh-experimental-space-chat'
+import { ChannelId, SpaceChat } from '@moonweaveai/dsh-experimental-space-chat'
 import type { Session } from '@moonweaveai/dsh-session'
 import type { SessionEvent } from '@moonweaveai/dsh-session/types'
-import { bumpPatch, nameOf, spacesOf, type CommsContext } from './core.ts'
+import { bumpPatch, isRetired, nameOf, spacesOf, type CommsContext } from './core.ts'
 import { GROUP_KIND } from './groups.ts'
 import type { GroupLiveActivity, GroupLiveActivityPhase } from './types.ts'
 
@@ -23,6 +23,15 @@ const MAX_POSTED_KEYS = 1000
 const MAX_SUMMARY_CHARS = 240
 const MAX_PARTIAL_TEXT_CHARS = 600
 const STREAM_DEBOUNCE_MS = 120
+const MAX_PEER_HANDOFF_HOPS = 2
+const MAX_PEERS_PER_HANDOFF = 2
+const TRANSIENT_ERROR_NOTICE = new RegExp(
+  '^(?:Unable to reply:|Stopped after reaching the maximum number of steps|'
+  + 'Reply was (?:cancelled|interrupted) before completion)',
+  'iu',
+)
+const PEER_MENTION_AT = /(?:^|[^\p{L}\p{N}_.-])@/gu
+const PEER_TRAILING_PUNCT = /[.,!?;:，。！？；：、)\]）】》」』'"`]+$/u
 
 interface ActiveTurnState {
   postedText: boolean
@@ -45,6 +54,8 @@ export interface ChatReplyBridge {
   liveActivities(channelId: string): readonly GroupLiveActivity[]
   /** Record a delivered session route immediately so events before thread-list refresh are matched. */
   trackDelivery(channelId: ChannelId, resident: ResidentId, sessionId: string): void
+  /** Reset bounded agent-to-agent handoff counters for a channel when a human posts a new turn. */
+  resetChannelHandoffs(channelId: string): void
   /** Remove every event listener and release tracked state. */
   dispose(): void
 }
@@ -333,10 +344,101 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
     setLiveActivity(channelId, resident, { phase: 'streaming', partialText }, 'debounced')
   }
 
+  const handoffsByChannel = new Map<string, { hops: number; readonly visited: Set<string> }>()
+
+  const resolvePeerAgentMentions = (channelId: ChannelId, selfResident: ResidentId, text: string): ResidentId[] => {
+    if (!text.includes('@')) return []
+    const channel = c.chat.channel(channelId, { kind: 'agent', resident: selfResident })
+    if (channel === undefined || channel.scope.kind !== 'group') return []
+    const eligible = new Map<string, ResidentId>()
+    const candidates: { readonly id: ResidentId; readonly alias: string; readonly lower: string }[] = []
+    for (const member of channel.members) {
+      if (member.kind !== 'agent' || member.resident === selfResident || isRetired(c, member.resident)) continue
+      eligible.set(member.resident, member.resident)
+      const displayName = c.residents.get(member.resident)?.name.trim()
+      if (displayName !== undefined && displayName !== '') {
+        candidates.push({ id: member.resident, alias: displayName, lower: displayName.toLowerCase() })
+      }
+      candidates.push({ id: member.resident, alias: member.resident, lower: member.resident.toLowerCase() })
+    }
+    if (eligible.size === 0) return []
+    candidates.sort((left, right) => right.alias.length - left.alias.length)
+    const found: ResidentId[] = []
+    const seen = new Set<string>()
+    for (const match of text.matchAll(PEER_MENTION_AT)) {
+      const rest = text.slice(match.index + match[0].length)
+      const typed = /^agent:(\S+)/u.exec(rest)
+      if (typed?.[1] !== undefined) {
+        const clean = typed[1].replace(PEER_TRAILING_PUNCT, '')
+        const resident = eligible.get(typed[1]) ?? eligible.get(clean)
+        if (resident !== undefined && !seen.has(resident)) {
+          seen.add(resident)
+          found.push(resident)
+        }
+        continue
+      }
+      const restLower = rest.toLowerCase()
+      for (const candidate of candidates) {
+        if (!restLower.startsWith(candidate.lower)) continue
+        const nextChar = rest.charAt(candidate.alias.length)
+        const endsAscii = /[A-Za-z0-9_]$/u.test(candidate.alias)
+        if (endsAscii && /[A-Za-z0-9_-]/u.test(nextChar)) continue
+        if (!seen.has(candidate.id)) {
+          seen.add(candidate.id)
+          found.push(candidate.id)
+        }
+        break
+      }
+    }
+    return found
+  }
+
   const postAgentReply = async (resident: ResidentId, channelId: ChannelId, content: string): Promise<void> => {
     if (disposed || content.trim() === '') return
     try {
-      await c.chat.postMessage({ kind: 'agent', resident }, { channelId, content })
+      const isErrorNotice = TRANSIENT_ERROR_NOTICE.test(content.trim())
+      const hasActiveWave = c.activeWave?.(channelId) !== undefined
+      let handoffTargets: ResidentId[] = []
+      if (!isErrorNotice && !hasActiveWave) {
+        const mentionedPeers = resolvePeerAgentMentions(channelId, resident, content)
+        if (mentionedPeers.length > 0) {
+          let state = handoffsByChannel.get(channelId)
+          if (state === undefined) {
+            state = { hops: 0, visited: new Set<string>() }
+            handoffsByChannel.set(channelId, state)
+          }
+          if (state.hops < MAX_PEER_HANDOFF_HOPS) {
+            const eligiblePeers = mentionedPeers
+              .filter(peer => peer !== resident && !state.visited.has(peer))
+              .slice(0, MAX_PEERS_PER_HANDOFF)
+            if (eligiblePeers.length > 0) {
+              state.hops += 1
+              state.visited.add(resident)
+              for (const peer of eligiblePeers) state.visited.add(peer)
+              handoffTargets = eligiblePeers
+            }
+          }
+        }
+      }
+
+      const posted = c.chat instanceof SpaceChat
+        ? await c.chat.postMessage({ kind: 'agent', resident }, {
+          channelId,
+          content,
+          ...(handoffTargets.length > 0 ? { route: handoffTargets } : { deliver: false }),
+        })
+        : await c.chat.postMessage({ kind: 'agent', resident }, {
+          channelId,
+          content,
+          ...(handoffTargets.length > 0 ? { route: handoffTargets } : {}),
+        })
+
+      for (const delivery of posted.deliveries) {
+        if (delivery.status === 'delivered') {
+          sessionRoutes.set(delivery.sessionId, { resident: delivery.resident, channelId })
+          c.onDelivered?.(channelId, delivery.resident, delivery.sessionId)
+        }
+      }
     } catch (error: unknown) {
       ctx.logger.warn(`workspace-comms: failed to post agent reply to ${channelId}: ${String(error)}`)
     }
@@ -608,6 +710,9 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       if (disposed) return
       sessionRoutes.set(sessionId, { resident, channelId })
     },
+    resetChannelHandoffs(channelId: string): void {
+      handoffsByChannel.delete(channelId)
+    },
     dispose(): void {
       disposed = true
       for (const timer of debounceTimers.values()) clearTimeout(timer)
@@ -618,6 +723,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       activitiesByChannel.clear()
       turnStates.clear()
       postedKeys.clear()
+      handoffsByChannel.clear()
     },
   }
 }

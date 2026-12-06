@@ -421,6 +421,43 @@ describe('handoff edge cases', () => {
   })
 })
 
+describe('identity grounding and AC3 context curation', () => {
+  it('injects explicit <your_identity>, marks own blackboard messages as (you), and strips transient error notices', async () => {
+    const h = await boot()
+    h.residents.set(lead, view(lead, 'Role A', []))
+    h.residents.set(h.agentB.resident, view(h.agentB.resident, 'Role B', []))
+    const channel = await group(h)
+
+    await h.chat.postMessage(h.agentB, {
+      channelId: channel.id,
+      content: 'Unable to reply: llm-pi-ai: no credential for provider route "openai"',
+    })
+    await h.chat.postMessage(h.agentB, {
+      channelId: channel.id,
+      content: 'Concrete finding on harness architecture.',
+    })
+    await h.chat.postMessage(h.agentA, {
+      channelId: channel.id,
+      content: 'Stopped after reaching the maximum number of steps before finishing the reply.',
+    })
+
+    h.directMessages.length = 0
+    await h.chat.postMessage(h.human, {
+      channelId: channel.id,
+      content: '@Role B 请继续补充细节',
+      route: [h.agentB.resident],
+    })
+    expect(h.directMessages).toHaveLength(1)
+    const delivered = JSON.stringify(h.directMessages[0]!.message.content)
+    expect(delivered).toContain('<your_identity>')
+    expect(delivered).toContain('Role B')
+    expect(delivered).toContain('NOT the group lead')
+    expect(delivered).toContain('[Agent: Role B (you)] Concrete finding on harness architecture.')
+    expect(delivered).not.toContain('Unable to reply:')
+    expect(delivered).not.toContain('Stopped after reaching the maximum number of steps')
+  })
+})
+
 describe('config', () => {
   it('rejects limits outside their range', () => {
     const valid = { maxGroupRecipients: 6, maxHandoffHops: 4, groupRetentionDays: 30 }

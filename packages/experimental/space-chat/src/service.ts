@@ -962,10 +962,19 @@ export class SpaceChat implements SpaceChatService {
     }
   }
 
+  /** Filter transient system failure notices out of model-facing blackboard history (AC3 context curation). */
+  private isTransientSystemErrorNotice(content: string): boolean {
+    const trimmed = content.trim()
+    return /^Unable to reply:/iu.test(trimmed)
+      || /^Stopped after reaching the maximum number of steps/iu.test(trimmed)
+      || /^Reply was (?:cancelled|interrupted) before completion/iu.test(trimmed)
+  }
+
   private recentTranscriptOf(
     channel: ChatChannel,
     currentMessage: ChatMessage,
     humanNames?: Readonly<Record<string, string>>,
+    recipient?: ResidentId,
   ): readonly ChatTranscriptEntry[] {
     return [...this.messageDomain.table('message').entries()]
       .map(([, item]) => item)
@@ -973,14 +982,18 @@ export class SpaceChat implements SpaceChatService {
         item.channelId === channel.id
         && item.deleted === undefined
         && item.id !== currentMessage.id
-        && compareMessages(item, currentMessage) < 0)
+        && compareMessages(item, currentMessage) < 0
+        && !this.isTransientSystemErrorNotice(item.content))
       .sort(compareMessages)
       .slice(-ROOM_BLACKBOARD_LIMIT)
       .map((item) => {
-        const authorLabel = item.author.kind === 'human'
-          ? `[Human: ${humanNames?.[item.author.principal] ?? this.humanName?.(item.author.principal) ?? item.author.principal}]`
-          : `[Agent: ${this.safeResidentName(item.author.resident)}]`
-        return { at: item.createdAt, authorLabel, content: item.content }
+        if (item.author.kind === 'human') {
+          const authorLabel = `[Human: ${humanNames?.[item.author.principal] ?? this.humanName?.(item.author.principal) ?? item.author.principal}]`
+          return { at: item.createdAt, authorLabel, content: item.content }
+        }
+        const name = this.safeResidentName(item.author.resident)
+        const selfTag = recipient !== undefined && item.author.resident === recipient ? ' (you)' : ''
+        return { at: item.createdAt, authorLabel: `[Agent: ${name}${selfTag}]`, content: item.content }
       })
   }
 
@@ -1003,7 +1016,7 @@ export class SpaceChat implements SpaceChatService {
     const assignedSlice = this.resolvedSliceOf(resident, waveOptions)
     const waveLedger = waveOptions?.waveLedger
     if (assignedSlice === undefined && (waveLedger === undefined || waveLedger.length === 0)) return undefined
-    const recentTranscript = this.recentTranscriptOf(channel, message, waveOptions?.humanNames)
+    const recentTranscript = this.recentTranscriptOf(channel, message, waveOptions?.humanNames, resident)
     return {
       ...(recentTranscript.length === 0 ? {} : { recentTranscript }),
       ...(assignedSlice === undefined ? {} : { assignedSlice }),
@@ -1018,15 +1031,32 @@ export class SpaceChat implements SpaceChatService {
     waveOptions?: ChatWaveDeliveryOptions,
   ): ChatGroupFrame | undefined {
     if (channel.group === undefined) return undefined
-    const recentTranscript = this.recentTranscriptOf(channel, message, waveOptions?.humanNames)
+    const recentTranscript = this.recentTranscriptOf(channel, message, waveOptions?.humanNames, resident)
     const assignedSlice = this.resolvedSliceOf(resident, waveOptions)
     const waveLedger = waveOptions?.waveLedger
+    const selfName = this.safeResidentName(resident)
+    let selfRole: string | undefined
+    try {
+      const view = this.residents.get(resident)
+      const roleTitle = view?.charter.role?.title.trim()
+      const purpose = view?.charter.purpose.trim()
+      selfRole = roleTitle !== undefined && roleTitle !== '' ? roleTitle : (purpose !== undefined && purpose !== '' ? purpose : undefined)
+    } catch (error: unknown) {
+      // Resident directory lookup can fail for a partially removed resident; omit optional role metadata.
+      void error
+    }
     return {
       name: channel.group.name,
       outcome: channel.group.outcome,
       lead: channel.group.lead,
       members: channel.members.flatMap(member => member.kind === 'agent' ? [{ resident: member.resident, name: this.safeResidentName(member.resident) }] : []),
       addressed: this.addressingOf(channel, message, resident),
+      self: {
+        resident,
+        name: selfName,
+        ...(selfRole === undefined ? {} : { role: selfRole }),
+        isLead: channel.group.lead === resident,
+      },
       ...(recentTranscript.length === 0 ? {} : { recentTranscript }),
       ...(assignedSlice === undefined ? {} : { assignedSlice }),
       ...(waveLedger === undefined || waveLedger.length === 0 ? {} : { waveLedger }),
