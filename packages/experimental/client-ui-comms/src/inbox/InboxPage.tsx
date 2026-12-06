@@ -8,8 +8,8 @@ import type { InboxEntity, PersonEntity } from '../kinds.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
 import { Reading, personName, type InboxActionHandlers } from './Reading.tsx'
 import {
-  INBOX_CATEGORIES, agoLabel, categoryLabel, inboxCategoryOf, isAck, isSnoozed, isWorkspaceInboxItem, kindLabel, snoozePresets, tabOf,
-  type InboxCategory, type InboxLoadState, type InboxOutcome, type InboxTranslate,
+  INBOX_CATEGORIES, agoLabel, categoryLabel, inboxCategoryOf, isAck, isInboxItemDone, isSnoozed, isWorkspaceInboxItem,
+  kindLabel, snoozePresets, tabOf, type InboxCategory, type InboxLoadState, type InboxOutcome, type InboxTranslate,
 } from './model.ts'
 import css from './Inbox.module.css'
 
@@ -102,6 +102,13 @@ export function InboxPage(props: InboxPageProps) {
   const current = status === 'ready' && selectedId !== undefined ? domainItems.find(item => item.id === selectedId) : undefined
   const index = current === undefined ? -1 : list.findIndex(item => item.id === current.id)
 
+  const settleItem = useCallback((item: InboxEntity): Promise<InboxOutcome> => {
+    if (isAck(item.kind) || item.kind === 'failure') return Promise.resolve(props.onDismiss(item.id))
+    if (item.kind === 'decision' || item.kind === 'review') return Promise.resolve(props.onAnswer(item.id, { choice: 'approved' }))
+    return Promise.resolve({ ok: false, reason: t('couldNotCompleteThisAction') })
+  }, [props.onDismiss, props.onAnswer, t])
+
+  const prevSelectedTabRef = useRef<{ readonly id: string; readonly tab: InboxStatusTab } | undefined>(undefined)
   useEffect(() => {
     if (current !== undefined && current.unread && !isAck(current.kind)) void onRead(current.id, true)
   }, [current?.id])
@@ -109,6 +116,20 @@ export function InboxPage(props: InboxPageProps) {
     const opened = current === undefined ? undefined : tabs.get(current.id)
     if (opened !== undefined && opened !== tab && needle === '' && opened === 'open') setTab(opened)
   }, [current?.id])
+  useEffect(() => {
+    if (current === undefined || needle !== '') {
+      prevSelectedTabRef.current = undefined
+      return
+    }
+    const currentTab = tabs.get(current.id)
+    const prev = prevSelectedTabRef.current
+    if (prev !== undefined && prev.id === current.id && prev.tab === tab && currentTab !== undefined && currentTab !== tab) {
+      prevSelectedTabRef.current = undefined
+      onSelect(list[0]?.id)
+      return
+    }
+    prevSelectedTabRef.current = currentTab === undefined ? undefined : { id: current.id, tab: currentTab }
+  }, [current, tabs, tab, needle, list, onSelect])
 
   const advance = useCallback((from: string) => {
     const rest = list.filter(item => item.id !== from)
@@ -119,8 +140,8 @@ export function InboxPage(props: InboxPageProps) {
     const next = list[Math.min(list.length - 1, Math.max(0, index + direction))]
     if (next !== undefined) onSelect(next.id)
   }, [list, index, onSelect])
-  const live = useRef({ current, step, advance, now, t })
-  live.current = { current, step, advance, now, t }
+  const live = useRef({ current, step, advance, now, t, settleItem })
+  live.current = { current, step, advance, now, t, settleItem }
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (isTyping(event.target) || event.metaKey || event.ctrlKey || event.altKey) return
@@ -142,38 +163,40 @@ export function InboxPage(props: InboxPageProps) {
         }
       }
       else if (open !== undefined && key === 'u') void props.onRead(open.id, open.unread)
-      else if (open !== undefined && key === 'e' && isAck(open.kind) && !open.dismissed) {
-        void props.onDismiss(open.id)
+      else if (open !== undefined && key === 'e' && !isInboxItemDone(open)) {
+        void live.current.settleItem(open)
         live.current.advance(open.id)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => { window.removeEventListener('keydown', onKey) }
-  }, [props.onRead, props.onDismiss, props.onSnooze])
+  }, [props.onRead, props.onSnooze])
 
   const toggle = (id: string): void => { setChecked(prev => prev.includes(id) ? prev.filter(other => other !== id) : [...prev, id]) }
   const selected = checked.map(id => domainItems.find(item => item.id === id)).filter((item): item is InboxEntity => item !== undefined)
-  const markDone = (): void => {
-    const ready = selected.filter(item => isAck(item.kind) && !item.dismissed)
-    const remaining = selected.length - ready.length
+  const settleBatch = (targets: readonly InboxEntity[]): void => {
+    const ready = targets.filter(item => !isInboxItemDone(item))
+    const remaining = targets.length - ready.length
     if (ready.length === 0) {
       setNotice(remaining > 0 ? t('markedNDoneNeedYou', { done: 0, rest: remaining }) : t('markedNDone', { done: 0 }))
       setChecked([])
       return
     }
-    void Promise.all(ready.map(item => Promise.resolve(props.onDismiss(item.id)))).then((outcomes) => {
+    void Promise.all(ready.map(item => settleItem(item))).then((outcomes) => {
       const succeeded = outcomes.filter(res => res.ok).length
       const failed = outcomes.find((res): res is Extract<InboxOutcome, { readonly ok: false }> => !res.ok)
       if (failed !== undefined) {
         setNotice(failed.reason || t('couldNotCompleteThisAction'))
         return
       }
+      if (selectedId !== undefined && ready.some(item => item.id === selectedId)) onSelect(undefined)
       setNotice(remaining > 0
         ? t('markedNDoneNeedYou', { done: succeeded, rest: remaining })
         : t('markedNDone', { done: succeeded }))
       setChecked([])
     })
   }
+  const markDone = (): void => { settleBatch(selected) }
   const waiting = countTab('open')
   const filterItems: lab.MenuEntry[] = [
     { type: 'label', label: t('filterByCategory') },
@@ -218,7 +241,7 @@ export function InboxPage(props: InboxPageProps) {
     return n > 0 ? { id, label, count: n } : { id, label }
   }
   const tabItems = [
-    tabItem('open', t('inboxOpenTab')), tabItem('later', t('later')), tabItem('done', t('done'), false),
+    tabItem('open', t('inboxOpenTab')), tabItem('later', t('later')), tabItem('done', t('done')),
   ]
 
   return (
@@ -231,16 +254,23 @@ export function InboxPage(props: InboxPageProps) {
               <lab.Menu width={232} align="end" label={t('filterAndSort')} items={filterItems}
                 trigger={menu => <lab.IconButton ref={menu.ref} icon={IconFilterOutlineRegular} label={t('filterAndSort')}
                   pressed={category !== 'all' || sort !== 'newest' || unreadOnly} onClick={menu.onClick} />} />
-              <lab.IconButton icon={IconCheckCheckOutlineRegular} label={t('markAllRead')}
-                onClick={() => {
-                  const unread = domainItems.filter(item => item.unread)
-                  void Promise.all(unread.map(item => Promise.resolve(onRead(item.id, true)))).then((outcomes) => {
-                    const failed = outcomes.find(
-                      (res): res is Extract<InboxOutcome, { readonly ok: false }> => !res.ok,
-                    )
-                    if (failed !== undefined) setNotice(failed.reason || t('couldNotCompleteThisAction'))
-                  })
-                }} />
+              {tab === 'open'
+                ? (
+                  <lab.IconButton icon={IconCheckCheckOutlineRegular} label={t('markAllDone')} disabled={list.length === 0}
+                    onClick={() => { settleBatch(list) }} />
+                )
+                : (
+                  <lab.IconButton icon={IconCheckCheckOutlineRegular} label={t('markAllRead')}
+                    onClick={() => {
+                      const unread = domainItems.filter(item => item.unread)
+                      void Promise.all(unread.map(item => Promise.resolve(onRead(item.id, true)))).then((outcomes) => {
+                        const failed = outcomes.find(
+                          (res): res is Extract<InboxOutcome, { readonly ok: false }> => !res.ok,
+                        )
+                        if (failed !== undefined) setNotice(failed.reason || t('couldNotCompleteThisAction'))
+                      })
+                    }} />
+                )}
               {moreItems.length > 0 && (
                 <lab.Menu width={232} align="end" label={t('more')} items={moreItems}
                   trigger={menu => <lab.IconButton ref={menu.ref} icon={IconEllipsisOutlineRegular} label={t('more')} onClick={menu.onClick} />} />
@@ -357,6 +387,23 @@ export function InboxPage(props: InboxPageProps) {
                     title={<Highlight text={item.title} needle={needle} />}
                     subtitle={`${personName(byId, item.agent, t)} · ${itemCategory === undefined ? kindLabel(item.kind, t) : categoryLabel(itemCategory, t)}`}
                     meta={agoLabel(item.at, now, t)}
+                    actions={isInboxItemDone(item)
+                      ? undefined
+                      : (
+                        <span onClick={(event) => { event.stopPropagation() }}>
+                          <lab.IconButton
+                            icon={IconCheckOutlineRegular}
+                            size="xs"
+                            label={t('completeItem', { title: item.title })}
+                            onClick={() => {
+                              if (selectedId === item.id) advance(item.id)
+                              void settleItem(item).then((res) => {
+                                if (!res.ok) setNotice(res.reason || t('couldNotCompleteThisAction'))
+                              })
+                            }}
+                          />
+                        </span>
+                      )}
                     badges={
                       <>
                         {itemCategory !== undefined && <span className={css.catTag}>{categoryLabel(itemCategory, t)}</span>}

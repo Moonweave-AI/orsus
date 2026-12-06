@@ -374,6 +374,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
         const item = itemOf(c, input.id, actor)
         if (item.state !== 'open') refuse('inbox.not-open')
         if (item.kind === 'approval') refuse('inbox.approval-first')
+        const personal = item.to.every(recipient => recipient === actor.id)
         return {
           target: target(item),
           text: { key: 'inbox.dismissed', params: { title: item.title } },
@@ -381,7 +382,14 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
             const settled = await guard(() => c.inbox.decide(item.id, 'done', refOf(actor)))
             return { value: settled.completion ?? null, patches: [putPatch(c, INBOX_KIND, item.id)] }
           },
-          inverse: outcome => ({ action: 'restoreInboxItem', input: outcome.value === null ? { id: item.id } : { id: item.id, completion: outcome.value } }),
+          ...(personal
+            ? {
+              inverse: outcome => ({
+                action: 'restoreInboxItem',
+                input: outcome.value === null ? { id: item.id } : { id: item.id, completion: outcome.value },
+              }),
+            }
+            : {}),
         }
       },
     } satisfies ActionDefinition<z.infer<typeof idInput>, number | null>),

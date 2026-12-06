@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   lab, IconBranchOutlineRegular, IconChecklistOutlineRegular, IconInfoOutlineRegular, IconMessagesOutlineRegular,
   IconQuestionOutlineRegular, IconShieldOutlineRegular, IconWarningTriangleOutlineRegular, IconCloseOutlineRegular,
@@ -82,6 +82,11 @@ export function Reading({
 }: ReadingProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
   const agent = people.get(item.agent)
   const open = item.status === 'open'
   const ack = isAck(item.kind)
@@ -92,6 +97,7 @@ export function Reading({
     setBusy(true)
     setError(undefined)
     const outcome = await action
+    if (!mountedRef.current) return
     setBusy(false)
     if (!outcome.ok) setError(outcome.reason)
     else if (leaves) onDone()
@@ -163,15 +169,15 @@ export function Reading({
       {open && item.kind === 'failure' && answerRow(
         <lab.Button {...(busy ? { s: 'disabled' as const } : {})} onClick={() => { void run(onDismiss(item.id), true) }}>{t('dismiss')}</lab.Button>,
       )}
-      {ack && item.dismissed && answerRow(
+      {ack && item.dismissed && item.completion !== undefined && answerRow(
         <lab.Button {...(busy ? { s: 'disabled' as const } : {})}
           onClick={() => { void run(onRestore(item.id, item.completion), true) }}>{t('restore')}</lab.Button>,
       )}
-      {ack && !item.dismissed && answerRow(
+      {open && ack && !item.dismissed && answerRow(
         <lab.Button v="primary" icon={IconCheckOutlineRegular} kbd="E" {...(busy ? { s: 'disabled' as const } : {})}
           onClick={() => { void run(onDismiss(item.id), true) }}>{t('markDone')}</lab.Button>,
       )}
-      {!open && !ack && item.status !== 'withdrawn' && (
+      {!open && !(ack && item.dismissed && item.completion !== undefined) && item.status !== 'withdrawn' && (
         <div className={css.outcome} data-tone={item.status === 'denied' ? 'no' : undefined}>
           {item.status === 'denied' ? <IconCloseOutlineRegular size={16} /> : <IconCheckOutlineRegular size={16} />}
           <span className={css.strong}>{outcomeText(item, decider ?? '', t)}</span>
@@ -187,6 +193,7 @@ function outcomeText(item: InboxEntity, decider: string, t: InboxTranslate): str
     const said = item.answer.text !== '' ? `: ${item.answer.text}` : item.answer.choice === undefined ? '' : ` · ${item.answer.choice}`
     return `${decider === '' ? t('answered') : t('answeredBy', { decider })}${said}`
   }
+  if (item.status === 'resolved') return decider === '' ? t('done') : `${decider} · ${t('done')}`
   const base = item.status === 'denied' ? t('deniedBy', { decider }) : t('allowedBy', { decider })
   return `${base}${decidedScope(item, t)}`
 }

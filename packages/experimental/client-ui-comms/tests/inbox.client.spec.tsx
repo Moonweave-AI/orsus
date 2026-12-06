@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Domain Inbox tests: 4 categories (task/project/calendar/goal), approval exclusion, reading pane, snooze, and container. */
 import { useState } from 'react'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { InboxEntity, PersonEntity } from '../src/kinds.ts'
@@ -152,6 +152,64 @@ describe('reading pane and item actions', () => {
     const restored = setup([item('i2', { kind: 'info', category: 'calendar', task: undefined, calendar: 'b1', title: 'Calendar reminder', dismissed: true, completion: 7 })], {}, 'i2')
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
     await waitFor(() => { expect(restored.onRestore).toHaveBeenCalledWith('i2', 7) })
+  })
+
+  it('moves resolved info items out of Open into Done even when dismissed is false, and clears Open on live settlement', async () => {
+    const resolvedShared = item('shared-1', { kind: 'info', category: 'task', title: 'Shared resolved task', status: 'resolved', dismissed: false })
+    expect(tabOf(resolvedShared, NOW)).toBe('done')
+
+    function StatefulHost() {
+      const [rows, setRows] = useState<readonly InboxEntity[]>([
+        item('t1', { kind: 'info', category: 'task', title: 'Task update 1' }),
+        item('t2', { kind: 'decision', category: 'project', task: undefined, project: 'p1', title: 'Project risk 2' }),
+        resolvedShared,
+      ])
+      const [selectedId, setSelectedId] = useState<string | undefined>()
+      const settle = (id: string) => {
+        setRows(prev => prev.map(row => row.id === id ? { ...row, status: 'resolved', dismissed: false } : row))
+        return Promise.resolve({ ok: true } as const)
+      }
+      return (
+        <InboxPage
+          t={t}
+          status="ready"
+          items={rows}
+          people={PEOPLE}
+          now={NOW}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          onAllow={ok}
+          onDeny={ok}
+          onAnswer={id => settle(id)}
+          onRead={ok}
+          onSnooze={ok}
+          onDismiss={id => settle(id)}
+          onRestore={ok}
+        />
+      )
+    }
+
+    render(<StatefulHost />)
+    expect(screen.queryByText('Shared resolved task')).toBeNull()
+    expect(screen.getByText('Task update 1')).toBeTruthy()
+    expect(screen.getByText('Project risk 2')).toBeTruthy()
+
+    // Open item 1 and mark done from Reading pane — disappears from Open immediately
+    fireEvent.click(screen.getByText('Task update 1'))
+    fireEvent.click(screen.getByRole('button', { name: /Mark done/ }))
+    await waitFor(() => { expect(screen.queryByText('Task update 1')).toBeNull() })
+    expect(screen.getAllByText('Project risk 2').length).toBeGreaterThanOrEqual(1)
+
+    // Use header Mark all done to settle remaining decision item too
+    fireEvent.click(screen.getByRole('button', { name: 'Mark all done' }))
+    await waitFor(() => { expect(screen.getByText('Nothing needs you')).toBeTruthy() })
+
+    // Switch to Done tab and confirm all 3 settled items appear there
+    fireEvent.click(screen.getByRole('tab', { name: /Done/ }))
+    const listRegion = within(screen.getByRole('region', { name: 'Inbox list' }))
+    expect(listRegion.getByText('Task update 1')).toBeTruthy()
+    expect(listRegion.getByText('Project risk 2')).toBeTruthy()
+    expect(listRegion.getByText('Shared resolved task')).toBeTruthy()
   })
 
   it('snoozes, validates custom snooze time, and wakes items', async () => {

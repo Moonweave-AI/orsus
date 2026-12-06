@@ -156,17 +156,26 @@ export function isSnoozed(item: InboxEntity, now: number): boolean {
 }
 
 /**
- * The list an item belongs to now. Decided, answered, and withdrawn requests and dismissed updates are Done; snoozed items
+ * Whether an Inbox item has already been handled (resolved, allowed, denied, withdrawn, or dismissed).
+ * Handles both personal acknowledgements and multi-recipient settled items uniformly.
+ * @param item - Inbox item.
+ * @returns true when the item belongs in the Done list.
+ */
+export function isInboxItemDone(item: InboxEntity): boolean {
+  return item.status !== 'open' || item.dismissed
+}
+
+/**
+ * The list an item belongs to now. Decided, answered, resolved, withdrawn, and dismissed items are Done; snoozed items
  * return to their list when the wake time passes.
  * @param item - Inbox item.
  * @param now - epoch milliseconds.
  * @returns the tab.
  */
 export function tabOf(item: InboxEntity, now: number): InboxTab {
-  const ack = isAck(item.kind)
-  if (ack ? item.dismissed : item.status !== 'open') return 'done'
+  if (isInboxItemDone(item)) return 'done'
   if (isSnoozed(item, now)) return 'later'
-  return ack ? 'updates' : 'needs'
+  return isAck(item.kind) ? 'updates' : 'needs'
 }
 
 /**

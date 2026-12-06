@@ -180,7 +180,6 @@ export function registerDomainInboxFeed(c: CommsContext): () => void {
       const category = KIND_TO_CATEGORY[patch.kind]
       if (category === undefined) continue
       const trigger = `${category}:${patch.id}:${patch.rev}`
-      if (!remember(trigger)) continue
       let entity: WorkspaceEntity | undefined
       try {
         entity = c.workspace.get(patch.kind, EntityId(patch.id), viewer)
@@ -195,15 +194,18 @@ export function registerDomainInboxFeed(c: CommsContext): () => void {
           : category === 'calendar'
             ? calendarSummary(patch.kind, activityEntry.op, entity, title, actorName)
             : goalSummary(activityEntry.op, entity, title, actorName)
-      void c.inbox.post({
-        kind: built.kind,
-        to: humans,
-        from,
-        title: built.headline,
-        body: built.body,
-        section: DOMAIN_SECTION,
-        basis: { trigger },
-      }).catch(() => undefined)
+      for (const human of humans) {
+        if (!remember(`${human}:${trigger}`)) continue
+        void c.inbox.post({
+          kind: built.kind,
+          to: [human],
+          from,
+          title: built.headline,
+          body: built.body,
+          section: DOMAIN_SECTION,
+          basis: { trigger },
+        }).catch(() => undefined)
+      }
     }
   }
 

@@ -216,4 +216,14 @@ describe('inbox kind', () => {
     }
     expect(await host.act(actor, 'allowRequest', { id: freshId, scope: 'once' })).toMatchObject({ ok: true })
   })
+
+  it('omits undo inverse when dismissing a multi-recipient item and still resolves it cleanly', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const id = await post(host, { kind: 'brief', to: [host.owner, host.member], basis: { trigger: 'task:CAN-9:1' } })
+    const dismissed = await host.act(actor, 'dismissInbox', { id })
+    expect(dismissed.ok).toBe(true)
+    expect((dismissed as { undo?: unknown }).undo).toBeUndefined()
+    expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ status: 'resolved', dismissed: false, category: 'task' })
+  })
 })

@@ -15,7 +15,7 @@ export interface InboxBadgeProps {
 function isOpenDomainItem(item: InboxEntity, now: number): boolean {
   if (!isWorkspaceInboxItem(item)) return false
   const tab = tabOf(item, now)
-  return tab === 'needs' || (tab === 'updates' && item.unread)
+  return tab === 'needs' || tab === 'updates'
 }
 
 /**
