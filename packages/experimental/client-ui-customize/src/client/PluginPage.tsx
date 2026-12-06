@@ -314,7 +314,11 @@ export function PluginPage({
 }: PluginPageProps): ReactNode {
   const [tab, setTab] = useState<DetailTab>('overview')
   const [copiedOnebot, setCopiedOnebot] = useState(false)
-  const back = <Button v="ghost" size="sm" icon={IconChevronLeftOutlineRegular} onClick={onBack}>{backLabel}</Button>
+  const back = (
+    <div className={css.backRow}>
+      <Button v="ghost" size="sm" icon={IconChevronLeftOutlineRegular} onClick={onBack}>{backLabel}</Button>
+    </div>
+  )
   if (item === undefined) {
     return <div className={css.main}><PageFrame width="wide" className={css.in} style={{ boxSizing: 'border-box' }}>{back}<EmptyState icon={IconPluginPinwheelOutlineRegular} title={t('pluginNotFound')} desc={t('itMayHaveBeenRemoved')} /></PageFrame></div>
   }

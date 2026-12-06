@@ -1,6 +1,6 @@
 /* Customize and Automations pages: unified token hygiene, squircle badges, responsive multi-column Bento card boards, and rich detail layouts. */
 .cz { position: relative; display: flex; flex-direction: row; flex: 1 1 0; width: 100%; min-width: 0; height: 100%; min-height: 0; overflow: hidden; background: var(--dsw-bg-surface); }
-.main { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; container-type: inline-size; background: var(--dsw-bg-surface); }
+.main { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; container-type: inline-size; background: var(--dsw-bg-surface); }
 .mainPane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; container-type: inline-size; background: var(--dsw-bg-surface); }
 .in { --dsx-wide-w: 1120px; padding-bottom: 64px; }
 .grow { flex: 1; min-width: 0; }
@@ -10,9 +10,11 @@
 
 /* Unified toolbar & search */
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dsw-space-2); padding: 16px 0 4px; }
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px 0 6px; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 36px; padding: 16px 0 6px; }
 .filterPills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.input { display: inline-flex; align-items: center; gap: var(--dsw-space-2); flex: 1 1 240px; max-width: 340px; min-width: 180px; height: 34px; padding: 0 10px; border-radius: var(--dsw-radius-8); background: var(--dsw-field); color: var(--dsw-text-3); border: var(--dsw-border-width) solid var(--dsw-border-subtle); transition: background var(--dsw-dur-color), border-color var(--dsw-dur-color); }
+.toolbarTools { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
+.input { display: inline-flex; align-items: center; gap: var(--dsw-space-2); width: 280px; max-width: 100%; min-width: 180px; height: 34px; padding: 0 10px; border-radius: var(--dsw-radius-8); background: var(--dsw-field); color: var(--dsw-text-3); border: var(--dsw-border-width) solid var(--dsw-border-subtle); transition: background var(--dsw-dur-color), border-color var(--dsw-dur-color); }
+@container (max-width: 780px) { .toolbarTools { margin-left: 0; width: 100%; } .input { flex: 1 1 200px; width: auto; } }
 .input:hover { background: var(--dsw-field-hover); border-color: var(--dsw-border-default); }
 .input:focus-within { border-color: var(--dsw-focus-ring-color, var(--dsw-border-strong)); background: var(--dsw-bg-raised); }
 .input input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: none; color: var(--dsw-text-1); font: inherit; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); }
@@ -126,6 +128,7 @@
 .skText { display: flex; flex-direction: column; gap: 6px; flex: 1; }
 
 /* Full detail page (PluginPage & SkillDetailPage) */
+.backRow { display: flex; align-items: center; justify-content: flex-start; align-self: flex-start; margin-inline-start: -10px; }
 .dh { display: flex; align-items: flex-start; gap: 16px; padding: 16px 0 18px; border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle); flex-wrap: wrap; }
 .dh .grow { flex: 1 1 280px; }
 .dTitle { margin: 0; font-size: var(--dsw-font-size-20); line-height: var(--dsw-leading-20); font-weight: var(--dsw-font-weight-semibold); color: var(--dsw-text-1); }

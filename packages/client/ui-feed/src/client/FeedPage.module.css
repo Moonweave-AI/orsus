@@ -34,9 +34,14 @@
   --feed-shadow: none;
   height: auto;
   min-height: 0;
-  padding: 4px 0 0;
+  padding: 0;
   overflow: visible;
   background: transparent;
+}
+:global([data-plugin-config]) .columns,
+:global([data-plugin-config]) .collectedPanel,
+:global([data-plugin-config]) .reader {
+  max-width: none;
 }
 .page > *, .columns > * { min-width: 0; max-width: 100%; }
 .page a { color: var(--dsw-alias-link); }
@@ -61,6 +66,7 @@
 }
 .discoverySearchRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .discoverySearchField { flex: 1 1 260px; min-width: 0; display: block; }
+.discoverySearchField > * { width: 100%; }
 .discoveryFilters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .discoveryRightControls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .layoutToggle { display: inline-flex; align-items: center; gap: 4px; }

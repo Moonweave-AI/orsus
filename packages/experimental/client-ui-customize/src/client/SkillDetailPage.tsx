@@ -40,7 +40,11 @@ export function SkillDetailPage({
   t, model, skill, backLabel, onBack, onToggle, onEdit, onDelete,
 }: SkillDetailPageProps): ReactNode {
   const [copiedBody, setCopiedBody] = useState(false)
-  const back = <Button v="ghost" size="sm" icon={IconChevronLeftOutlineRegular} onClick={onBack}>{backLabel}</Button>
+  const back = (
+    <div className={css.backRow}>
+      <Button v="ghost" size="sm" icon={IconChevronLeftOutlineRegular} onClick={onBack}>{backLabel}</Button>
+    </div>
+  )
   if (skill === undefined) {
     return (
       <div className={css.main}>

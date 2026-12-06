@@ -697,4 +697,28 @@ describe('Shelf cards and detail pages for uncommon item states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remote B' }))
     expect(screen.getByRole('heading', { name: 'Remote B' })).toBeTruthy()
   })
+
+  it('keeps filter pills anchored as the first toolbar child across Feeds switching and wraps detail back buttons', () => {
+    mount(model())
+    const filterGroup = screen.getByRole('group', { name: en.filters })
+    const toolbar = filterGroup.parentElement!
+    expect(toolbar.firstElementChild).toBe(filterGroup)
+    expect(screen.getByLabelText(en.search)).toBeTruthy()
+
+    clickFilter(en.filterFeeds)
+    expect(toolbar.firstElementChild).toBe(filterGroup)
+    expect(screen.queryByLabelText(en.search)).toBeNull()
+
+    clickFilter(en.filterAll)
+    fireEvent.click(screen.getByRole('button', { name: 'Web search' }))
+    const pluginBack = screen.getByRole('button', { name: en.backToCustomize })
+    expect(pluginBack.parentElement?.getAttribute('data-w')).toBeNull()
+    expect(pluginBack.parentElement?.parentElement?.getAttribute('data-w')).toBe('wide')
+    fireEvent.click(pluginBack)
+
+    fireEvent.click(screen.getByRole('button', { name: 'release-notes' }))
+    const skillBack = screen.getByRole('button', { name: en.backToCustomize })
+    expect(skillBack.parentElement?.getAttribute('data-w')).toBeNull()
+    expect(skillBack.parentElement?.parentElement?.getAttribute('data-w')).toBe('wide')
+  })
 })

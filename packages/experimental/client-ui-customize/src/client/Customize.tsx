@@ -1377,22 +1377,6 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
             <PageHeader title={t('customize')} desc={t('managePluginsConnectedAppsAnd')} actions={headerActions} />
             {!model.online && <div className={css.banner} data-v="warning" role="status">{t('youAreOfflineChangesSync')}</div>}
             <div className={css.toolbar}>
-              {!(view === 'installed' && category === 'feeds') && (
-                <div className={css.input}>
-                  <I icon={IconSearchOutlineRegular} />
-                  <input
-                    aria-label={t('search')}
-                    placeholder={t('searchCustomize')}
-                    value={q}
-                    onChange={(event) => { setQ(event.target.value) }}
-                  />
-                  {q !== '' && (
-                    <button type="button" className={css.clear} aria-label={t('clearSearch')} onClick={() => { setQ('') }}>
-                      <I icon={IconCloseOutlineRegular} size={14} />
-                    </button>
-                  )}
-                </div>
-              )}
               <div className={css.filterPills} role="group" aria-label={t('filters')}>
                 {view === 'installed' ? installedPills.map(pill => (
                   <Chip key={pill.id} on={category === pill.id} onClick={() => { setCategory(pill.id) }}>
@@ -1404,8 +1388,26 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
                   </Chip>
                 ))}
               </div>
-              {view === 'installed' && category !== 'feeds' && (
-                <Chip on={onlyEnabled} onClick={() => { setOnlyEnabled(v => !v) }}>{t('enabled')}</Chip>
+              {!(view === 'installed' && category === 'feeds') && (
+                <div className={css.toolbarTools}>
+                  {view === 'installed' && (
+                    <Chip on={onlyEnabled} onClick={() => { setOnlyEnabled(v => !v) }}>{t('enabled')}</Chip>
+                  )}
+                  <div className={css.input}>
+                    <I icon={IconSearchOutlineRegular} />
+                    <input
+                      aria-label={t('search')}
+                      placeholder={t('searchCustomize')}
+                      value={q}
+                      onChange={(event) => { setQ(event.target.value) }}
+                    />
+                    {q !== '' && (
+                      <button type="button" className={css.clear} aria-label={t('clearSearch')} onClick={() => { setQ('') }}>
+                        <I icon={IconCloseOutlineRegular} size={14} />
+                      </button>
+                    )}
+                  </div>
+                </div>
               )}
             </div>
             {body}
