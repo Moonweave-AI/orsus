@@ -64,7 +64,9 @@ export function apply(ctx: Context, config: Config): void {
       const iacTool = createIacPlanReviewTool(scope, service)
       const traceTool = createTraceAnalyzeTool(scope, service)
       yield scope.tools.register(iacTool)
+      yield scope.tools.attestEffect(iacTool, { plugin: '@moonweaveai/dsh-experimental-pack-systems', effect: 'read' })
       yield scope.tools.register(traceTool)
+      yield scope.tools.attestEffect(traceTool, { plugin: '@moonweaveai/dsh-experimental-pack-systems', effect: 'read' })
     }, 'pack-systems.tools')
   })
 

@@ -55,6 +55,8 @@ import { UndoOperations, pageInverseInput, type UndoCommand, type UndoHandler } 
 import { pageMutationRevision, type PageWritePreconditions, type SpaceWritePreconditions } from './mutation.ts'
 import {
   defaultSettings,
+  normalizePageTitle,
+  pageRecord,
   spaceSettings,
   databaseProperty,
   propertyOption,
@@ -1206,11 +1208,12 @@ export default class SpaceRegistry extends Service {
         writes.revisionIds.push(revision.id)
         const now = revision.createdAt
         const taskKey = input.kind === 'task' ? await this.issueTaskKey(input.spaceId) : undefined
-        const page: PageRecord = {
+        const safeTitle = normalizePageTitle(input.title)
+        const page: PageRecord = pageRecord.parse({
           ...(input.initialProject === undefined ? {} : { project: { ...input.initialProject, pageId, createdAt: now, updatedAt: now } }),
           ...(taskKey === undefined ? {} : { taskKey }),
           spaceId: input.spaceId,
-          title: input.title,
+          title: safeTitle,
           kind: input.kind,
           parentId: input.parentId ?? null,
           bodyKind: input.bodyKind,
@@ -1242,14 +1245,14 @@ export default class SpaceRegistry extends Service {
           purgedAt: null,
           createdAt: now,
           updatedAt: now,
-        }
+        })
         await this.replaceReferences(pageId, input.spaceId, revision.text, revision.id)
         if (agreement !== undefined && input.actorId !== undefined) {
           const owner = agreement.ownerPersonId ?? null
           const noticed = this.rows(this.requireNotices(), notice => notice.pageId === pageId && notice.kind === 'assignment').length > 0
           if (!noticed && (owner !== null || input.assigneeAgentId != null)) {
             await this.settleAssignment(input.spaceId, pageId, owner === null
-              ? { shared: input.title } : { owner, previous: null, actorId: input.actorId, summary: input.title })
+              ? { shared: safeTitle } : { owner, previous: null, actorId: input.actorId, summary: safeTitle })
           }
           validateAssignee(input.actorId)
         }
@@ -1382,9 +1385,10 @@ export default class SpaceRegistry extends Service {
             throw new SpaceStateError('forbidden', 'this agent cannot own the record')
           }
         }
+        const safeInputTitle = input.title === undefined ? undefined : normalizePageTitle(input.title)
         const next: PageRecord = {
           ...page,
-          title: input.title ?? page.title,
+          title: safeInputTitle ?? page.title,
           parentId,
           assigneeAgentId: input.assigneeAgentId === undefined ? page.assigneeAgentId : input.assigneeAgentId,
           weight: input.weight === undefined ? page.weight : input.weight,
@@ -1408,12 +1412,12 @@ export default class SpaceRegistry extends Service {
           const current = table.get(pageId)
           if (current === undefined) throw new SpaceStateError('page/not-found', 'the page is unavailable')
           this.assertPageWrite(current, preconditions)
-          const updated = { ...next, headRevisionId: current.headRevisionId, mediaType: current.mediaType,
+          const updated = pageRecord.parse({ ...next, headRevisionId: current.headRevisionId, mediaType: current.mediaType,
             status: current.status, sessionId: current.sessionId, lifecycle: current.lifecycle,
-            title: input.title ?? current.title,
-            ...(current.project === undefined ? {} : { project: input.title === undefined || input.title === current.title
+            title: safeInputTitle ?? current.title,
+            ...(current.project === undefined ? {} : { project: safeInputTitle === undefined || safeInputTitle === current.title
               ? current.project : { ...current.project, revision: current.project.revision + 1, updatedAt: next.updatedAt } }),
-          }
+          })
           if (updated.aclMode !== current.aclMode || updated.parentId !== current.parentId) revokeDocumentLinks(tx, pageId, true)
           table.put(pageId, updated)
           return updated
@@ -2235,7 +2239,10 @@ export default class SpaceRegistry extends Service {
           await this.requirePages().put(createdId, { ...stored, kind: 'agent' })
         } else {
           const page = this.requirePage(pageId)
-          await this.requirePages().put(pageId, { ...page, title: input.name, updatedAt: new Date().toISOString() })
+          const updatedAgentPage = pageRecord.parse({
+            ...page, title: normalizePageTitle(input.name), updatedAt: new Date().toISOString(),
+          })
+          await this.requirePages().put(pageId, updatedAgentPage)
           if (instructionsChanged) {
             await this.commitRevision(pageId, page.headRevisionId, { text: input.instructions }, { authorPrincipalId: actorId })
           }
@@ -2571,7 +2578,7 @@ export default class SpaceRegistry extends Service {
       const dispatch = this.getTeamDispatch(dispatchId)
       if (dispatch.taskPageId !== null) return dispatch.taskPageId
       const ai = this.getAgent(dispatch.targetPrincipalId)
-      const title = dispatch.text.trim().split('\n', 1).join('').slice(0, 200)
+      const title = normalizePageTitle(dispatch.text.trim().split('\n', 1).join('').slice(0, 200))
       const requestId = `team-message:${dispatchId}`
       const created = await this.createPage({ requestId, spaceId: dispatch.spaceId, title, kind: 'task',
         status: ai === undefined ? 'queued' : 'draft', bodyKind: 'prose', mediaType: 'text/markdown',

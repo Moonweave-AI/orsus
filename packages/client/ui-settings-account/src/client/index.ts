@@ -44,6 +44,13 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap { 'settings.account': AccountKey }
 }
 
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Account sign-in dialog opener consumed by member-gated pages via `lab.signInOpener`. */
+    uiSettingsAccount: { readonly openSignIn: () => void }
+  }
+}
+
 /** Services required by account settings. */
 export const inject = ['slots', 'locale', 'remote', 'remote.account', 'remote.session', 'sessions', 'theme', 'configForms']
 /** Register account UI in Desktop and plain Web clients. @param ctx - client plugin context. */
@@ -453,6 +460,9 @@ export function apply(ctx: Context): void {
       }),
     }, AccountPlatformHost))
   }
+  ctx.effect(() => ctx.provide('uiSettingsAccount', {
+    openSignIn: () => { operations.showLogin(true) },
+  }), 'account: sign-in opener')
   ctx.slots.inject('settings.launcher', () => ctx.slots.register({
     name: 'settings.launcher', locale: 'settings.account', inject: () => ({ ...operations, spaceName }),
   }, AccountMenu))

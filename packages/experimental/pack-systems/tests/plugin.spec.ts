@@ -23,6 +23,9 @@ describe('pack-systems Cordis plugin', () => {
         registeredTools.set(tool.name, tool)
         return () => { registeredTools.delete(tool.name) }
       },
+      attestEffect() {
+        return () => {}
+      },
     }
     const fakeAutonomy = {
       registerClassifier(classifier: ToolClassifier) {
@@ -70,7 +73,7 @@ describe('pack-systems Cordis plugin', () => {
       },
     }
 
-    ctx.provide('tools', fakeTools as typeof ctx.tools)
+    ctx.provide('tools', fakeTools as never)
     ctx.provide('autonomy', fakeAutonomy as typeof ctx.autonomy)
     ctx.provide('skills', fakeSkills as typeof ctx.skills)
     ctx.provide('evidence', fakeEvidence as typeof ctx.evidence)

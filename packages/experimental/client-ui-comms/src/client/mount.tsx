@@ -367,12 +367,68 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
     name: 'conversation.composer.dock', id: 'usage', order: 1, priority: -1,
   }, EmptyDockSeat))
+  const resolveSubagentIdentity = (sessionId: string, people: readonly PersonEntity[]) => {
+    const sessions = ctx.get('sessions') as {
+      binding?: (id: string) => {
+        readonly session?: {
+          getSnapshot?: () => {
+            readonly subagent?: { readonly address?: { readonly parentSessionId?: string } }
+          }
+          projections?: { faceOf?: (key: string) => { getSnapshot?: () => unknown } }
+        }
+      } | undefined
+    } | undefined
+    const parentId = sessions?.binding?.(sessionId)?.session?.getSnapshot?.().subagent?.address?.parentSessionId
+    if (parentId === undefined) return undefined
+    const parentSession = sessions?.binding?.(parentId)?.session
+    const rawTeam = parentSession?.projections?.faceOf?.('agentTeam').getSnapshot?.()
+    if (typeof rawTeam === 'object' && rawTeam !== null && 'members' in rawTeam && Array.isArray(rawTeam.members)) {
+      const member = (rawTeam.members as readonly Record<string, unknown>[]).find(row => row['id'] === sessionId)
+      if (member !== undefined) {
+        const residentId = typeof member['residentId'] === 'string' ? member['residentId'] : undefined
+        const model = typeof member['model'] === 'string' ? member['model'] : undefined
+        if (residentId !== undefined) {
+          const person = people.find(row => row.id === residentId)
+          if (person !== undefined) {
+            const rawPerson = person as PersonEntity & { readonly avatar?: unknown; readonly model?: unknown }
+            return {
+              id: person.id,
+              name: person.name,
+              ...(typeof rawPerson.avatar === 'string' && rawPerson.avatar !== '' ? { avatar: rawPerson.avatar } : {}),
+              ...(model !== undefined ? { model } : typeof rawPerson.model === 'string' ? { model: rawPerson.model } : {}),
+            }
+          }
+        }
+        const displayName = typeof member['displayName'] === 'string' && member['displayName'].trim() !== ''
+          ? member['displayName'].trim()
+          : typeof member['name'] === 'string' && member['name'].trim() !== ''
+            ? member['name'].trim()
+            : undefined
+        if (displayName !== undefined) {
+          const avatarSeed = typeof member['avatarSeed'] === 'string' && member['avatarSeed'] !== '' ? member['avatarSeed'] : sessionId
+          return {
+            id: avatarSeed,
+            name: displayName,
+            ...(model === undefined ? {} : { model }),
+          }
+        }
+      }
+    }
+    const rawCatalog = parentSession?.projections?.faceOf?.('subagentCatalog').getSnapshot?.()
+    if (typeof rawCatalog === 'object' && rawCatalog !== null && 'entries' in rawCatalog && Array.isArray(rawCatalog.entries)) {
+      const entry = (rawCatalog.entries as readonly Record<string, unknown>[]).find(row => row['childSessionId'] === sessionId || row['id'] === sessionId)
+      const label = entry !== undefined && typeof entry['label'] === 'string' && entry['label'].trim() !== '' ? entry['label'].trim() : undefined
+      if (label !== undefined) return { id: sessionId, name: label }
+    }
+    return undefined
+  }
   const syncSessionModel = createSessionModelSync(ctx)
   const agentSeatInject = () => ({
     hooks: { workSessions: session.hooks.workSessions, people: session.hooks.people },
     selection,
     onOpenPeople: ctx.get('layout') === undefined ? undefined : () => { ctx.get('layout')?.selectPanel('org-chart' as MainPanelId) },
     onSyncSessionModel: syncSessionModel,
+    resolveSubagentIdentity,
     t: tSession,
   })
   ctx.slots.inject('conversation.hero.agentPreset', () => ctx.slots.register({

@@ -116,6 +116,7 @@ export function PersonPeek({ t, id, commands, useModel, locale, openMessages, op
             commands={commands}
             modelOptions={model.modelOptions ?? []}
             defaultModel={model.defaultModel}
+            plugins={model.plugins ?? []}
             locale={locale}
             openInbox={openInbox}
             onClose={() => { setDialog(null) }}

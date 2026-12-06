@@ -25,6 +25,7 @@ import {
 import { alignCharter, DEFAULT_AGENT_PLUGIN_PERMS, defaultAutonomy, overrideOf } from './charterAutonomy.ts'
 import { bindingsOf, consequenceOf, handOver, holdingsOf, transferHoldings } from './departure.ts'
 import { rolePatches } from './orgEntities.ts'
+import type { Catalog } from './plugins.ts'
 import { autonomyModeSchema } from './schema.ts'
 import {
   PERSON_KIND, bump, forbidden, invalid, memberRef, orderedPageOf, putPatch, putPatches, requireManager, revOf, translate,
@@ -131,7 +132,7 @@ function waitingOf(ctx: PeopleContext, resident: ResidentView): { id: string; ti
   return [...seen.values()].sort((a, b) => a.at - b.at)
 }
 
-function agentEntity(ctx: PeopleContext, domain: PeopleDomain, resident: ResidentView): WorkspaceEntity {
+function agentEntity(ctx: PeopleContext, domain: PeopleDomain, resident: ResidentView, catalog?: Catalog): WorkspaceEntity {
   const model = resident.charter.capabilities?.model
   const prompt = resident.charter.capabilities?.systemPrompt
   const roleId = heldRole(ctx, { kind: 'agent', resident: resident.id })
@@ -146,7 +147,7 @@ function agentEntity(ctx: PeopleContext, domain: PeopleDomain, resident: Residen
   const rawPerms: Record<string, LabLevel> = resident.charter.capabilities === undefined
     ? {}
     : { ...resolvePluginPermissions(resident.charter.capabilities) }
-  const basePerms: Record<string, string> = normalizeCapabilities(rawPerms)
+  const basePerms: Record<string, string> = normalizeCapabilities(rawPerms, catalog)
   if (storedProfile?.agentsPerm !== undefined) basePerms['agents'] = storedProfile.agentsPerm
   return {
     id: EntityId(resident.id),
@@ -218,16 +219,21 @@ function humanEntity(ctx: PeopleContext, domain: PeopleDomain, spaceId: string, 
  * @param domain - the people storage domain.
  * @param id - resident id or Space principal id.
  * @param spaceId - Space the person must belong to.
+ * @param catalog - optional live plugin catalog used to project bundle/capability grant levels.
  * @returns the entity, or undefined when no such person is in the Space.
  */
-export function personEntity(ctx: PeopleContext, domain: PeopleDomain, id: string, spaceId: string): WorkspaceEntity | undefined {
+export function personEntity(
+  ctx: PeopleContext, domain: PeopleDomain, id: string, spaceId: string, catalog?: Catalog,
+): WorkspaceEntity | undefined {
   if (domain.table('purged').get(id) !== undefined) return undefined
   const resident = ctx.residents.get(ResidentId(id))
-  if (resident !== undefined) return resident.charter.personaPage.spaceId === spaceId ? agentEntity(ctx, domain, resident) : undefined
+  if (resident !== undefined) {
+    return resident.charter.personaPage.spaceId === spaceId ? agentEntity(ctx, domain, resident, catalog) : undefined
+  }
   return humanEntity(ctx, domain, spaceId, id)
 }
 
-function listPeople(ctx: PeopleContext, domain: PeopleDomain, filter: EntityFilter, actor: WorkspaceActor): EntityPage {
+function listPeople(ctx: PeopleContext, domain: PeopleDomain, filter: EntityFilter, actor: WorkspaceActor, catalog?: Catalog): EntityPage {
   const kind = filter.where?.['kind']
   const activeHumans = kind === 'agent' ? [] : ctx.spaceRegistry.listMembers(actor.spaceId)
     .filter(row => domain.table('purged').get(row.principalId) === undefined)
@@ -240,7 +246,7 @@ function listPeople(ctx: PeopleContext, domain: PeopleDomain, filter: EntityFilt
     .filter((entity): entity is WorkspaceEntity => entity !== undefined)
   const agents = kind === 'human' ? [] : ctx.residents.list()
     .filter(resident => resident.charter.personaPage.spaceId === actor.spaceId && domain.table('purged').get(resident.id) === undefined)
-    .map(resident => agentEntity(ctx, domain, resident))
+    .map(resident => agentEntity(ctx, domain, resident, catalog))
   return orderedPageOf([...activeHumans, ...removedHumans, ...agents], filter)
 }
 
@@ -279,10 +285,11 @@ function ownAgent(ctx: PeopleContext, id: string, actor: WorkspaceActor): Reside
 const ACCESS_RANK: Readonly<Record<LabLevel, number>> = { off: 0, read: 1, ask: 2, write: 3 }
 
 const CANONICAL_CAPABILITY_ALIASES: readonly string[] = [
-  'files', 'content', 'terminal', 'shell', 'web', 'feeds', 'subagents', 'browser', 'calendar', 'skills', 'mcp',
+  'files', 'content', 'terminal', 'shell', 'web', 'feeds', 'subagents', 'browser', 'cua-browser',
+  'environments', 'deep-research', 'research-loop', 'verify-render', 'capability-catalog', 'calendar', 'skills', 'mcp',
 ]
 
-function normalizeCapabilities(raw: Readonly<Record<string, LabLevel>>): Record<string, LabLevel> {
+function normalizeCapabilities(raw: Readonly<Record<string, LabLevel>>, catalog?: Catalog): Record<string, LabLevel> {
   const out: Record<string, LabLevel> = {}
   const setMax = (key: string, lvl: LabLevel): void => {
     const prev = out[key]
@@ -301,17 +308,23 @@ function normalizeCapabilities(raw: Readonly<Record<string, LabLevel>>): Record<
     if (plugin === 'shell') setMax('terminal', lvl)
     if (plugin === 'terminal') setMax('shell', lvl)
   }
+  for (const entry of catalog?.grantableEntries() ?? []) {
+    for (const target of entry.targets) {
+      const lvl = raw[target]
+      if (lvl !== undefined) setMax(entry.id, lvl)
+    }
+  }
   return out
 }
 
-function actorPluginRank(ctx: PeopleContext, domain: PeopleDomain, actor: WorkspaceActor, plugin: string): number {
+function actorPluginRank(ctx: PeopleContext, domain: PeopleDomain, actor: WorkspaceActor, plugin: string, catalog?: Catalog): number {
   if (plugin === 'agents') {
     const held: LabLevel = domain.table('profile').get(actor.id)?.agentsPerm ?? 'off'
     return ACCESS_RANK[held]
   }
   const self = ctx.residents.get(ResidentId(actor.id))
   const raw = self?.charter.capabilities === undefined ? {} : resolvePluginPermissions(self.charter.capabilities)
-  const normalized = normalizeCapabilities(raw)
+  const normalized = normalizeCapabilities(raw, catalog)
   const level: LabLevel = raw[plugin] ?? normalized[plugin] ?? normalized[capabilityOfPlugin(plugin) ?? ''] ?? 'off'
   return ACCESS_RANK[level]
 }
@@ -453,16 +466,6 @@ async function clampPluginPermissionsToHost(
         chosen = candidate
       }
     }
-    if (chosen === undefined) {
-      // Requested level is lower than the plugin's minimum offered level (e.g. `read` on a write-only tool):
-      // pick the lowest offered level when raising from off, or keep within current held level.
-      const kept = held[pluginId]
-      if (kept !== undefined && ACCESS_RANK[requestedPerm] <= ACCESS_RANK[kept]) {
-        chosen = requestedPerm
-      } else {
-        chosen = available[0]
-      }
-    }
     if (chosen !== undefined) resolved[pluginId] = chosen
   }
   return resolved
@@ -526,11 +529,11 @@ function sameName(ctx: PeopleContext, actor: WorkspaceActor, candidate: string, 
 }
 
 async function apply(
-  ctx: PeopleContext, domain: PeopleDomain, id: string, actor: WorkspaceActor, run: () => Promise<unknown>,
+  ctx: PeopleContext, domain: PeopleDomain, id: string, actor: WorkspaceActor, run: () => Promise<unknown>, catalog?: Catalog,
 ): Promise<{ readonly value: JsonValue; readonly patches: ReturnType<typeof putPatch>[] }> {
   await translate(run)
   await bump(domain, PERSON_KIND, id)
-  const entity = personEntity(ctx, domain, id, actor.spaceId)
+  const entity = personEntity(ctx, domain, id, actor.spaceId, catalog)
   return { value: id, patches: putPatches(PERSON_KIND, [entity]) }
 }
 
@@ -633,7 +636,7 @@ async function firstAvailableLlmModel(ctx: PeopleContext): Promise<string | unde
   return undefined
 }
 
-function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings: PeopleSettings): Array<() => void> {
+function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings: PeopleSettings, catalog?: Catalog): Array<() => void> {
   const workspace = ctx.workspaceDomain
   const target = (id: string, label: string) => ({ kind: PERSON_KIND, id: EntityId(id), label })
   return [
@@ -645,7 +648,7 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
         if (actor.kind === 'agent' && input.autonomy !== undefined) throw forbidden('access.exceed-creator', { kind: PERSON_KIND, id: EntityId(input.name), label: input.name })
         if (actor.kind === 'agent' && input.perms !== undefined) {
           for (const [plugin, level] of Object.entries(input.perms)) {
-            if (ACCESS_RANK[level] > actorPluginRank(ctx, domain, actor, plugin)) {
+            if (ACCESS_RANK[level] > actorPluginRank(ctx, domain, actor, plugin, catalog)) {
               throw forbidden('access.exceed-creator', { kind: PERSON_KIND, id: EntityId(input.name), label: input.name })
             }
           }
@@ -698,7 +701,7 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
                 ? actor.id
                 : ((created.charter.escalation as readonly MemberRef[] | undefined)?.find(member => member.kind === 'human')?.principal ?? spaceManagerId(ctx, actor))
               await alignCharter(ctx, created, input.autonomy ?? defaultAutonomy(domain, settings.defaultAutonomy), { ...actor, kind: 'human', id: approverId })
-            })
+            }, catalog)
             return { ...outcome, patches: [...outcome.patches, ...rolePatchList] }
           },
           inverse: () => ({ action: 'retireAgent', input: { id: minted.id } }),
@@ -719,7 +722,7 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
             return lifecycleFor(ctx, actor).update({
               residentId: current.id, expectedRevision: current.charterRevision, name: input.name,
             })
-          }),
+          }, catalog),
           inverse: () => ({ action: 'renameAgent', input: { id: before.id, name: before.name } }),
         }
       },
@@ -766,7 +769,7 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
                 }
               }
               await writeProfile(domain, before.id, { ...profile, ...paused === undefined ? {} : { paused } })
-            })
+            }, catalog)
             return { ...outcome, patches: [...outcome.patches, ...rolePatchList] }
           },
           inverse: () => ({
@@ -794,7 +797,7 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
         const rawHeld: Record<string, LabLevel> = before.charter.capabilities === undefined
           ? {}
           : { ...resolvePluginPermissions(before.charter.capabilities) }
-        const normalizedHeld = normalizeCapabilities(rawHeld)
+        const normalizedHeld = normalizeCapabilities(rawHeld, catalog)
         const storedAgentsPerm = domain.table('profile').get(before.id)?.agentsPerm
         if (storedAgentsPerm !== undefined) normalizedHeld['agents'] = storedAgentsPerm
         const prior: LabLevel = rawHeld[input.plugin] ?? normalizedHeld[input.plugin] ?? 'off'
@@ -802,7 +805,7 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
           if (actor.id === before.id && ACCESS_RANK[input.level] > ACCESS_RANK[prior]) {
             throw forbidden('access.raise-self', target(before.id, before.name))
           }
-          if (actor.id !== before.id && ACCESS_RANK[input.level] > actorPluginRank(ctx, domain, actor, input.plugin)) {
+          if (actor.id !== before.id && ACCESS_RANK[input.level] > actorPluginRank(ctx, domain, actor, input.plugin, catalog)) {
             throw forbidden('access.exceed-creator', target(before.id, before.name))
           }
         }
@@ -813,11 +816,18 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
             ask: { key: 'people.access-set-ask', params: { name: before.name, plugin: input.plugin, level: input.level } },
             apply: () => apply(ctx, domain, before.id, actor, () => writeProfile(domain, before.id, {
               agentsPerm: input.level === 'off' ? undefined : LAB_LEVEL[input.level],
-            })),
+            }), catalog),
             inverse: () => ({ action: 'setAccess', input: { agent: before.id, plugin: input.plugin, level: prior } }),
           }
         }
-        const aliasTargets = new Set<string>(Object.hasOwn(CAPABILITY_PLUGIN_MAP, input.plugin) ? CAPABILITY_PLUGIN_MAP[input.plugin] : [])
+        const catalogTargets = catalog?.grantTargetsOf(input.plugin) ?? []
+        const mappedTargets = Object.hasOwn(CAPABILITY_PLUGIN_MAP, input.plugin)
+          ? (CAPABILITY_PLUGIN_MAP[input.plugin] ?? [])
+          : []
+        const aliasTargets = new Set<string>([
+          ...catalogTargets,
+          ...mappedTargets,
+        ])
         const siblingAliases = input.plugin === 'terminal'
           ? ['shell']
           : input.plugin === 'shell'
@@ -827,7 +837,14 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
           Object.entries(before.charter.capabilities === undefined ? {} : resolvePluginPermissions(before.charter.capabilities))
             .filter(([plugin]) => plugin !== input.plugin && !siblingAliases.includes(plugin) && !aliasTargets.has(plugin)),
         )
-        if (input.level !== 'off') next[input.plugin] = LAB_LEVEL[input.level]
+        if (input.level !== 'off') {
+          const requestedLevel = LAB_LEVEL[input.level]
+          if (catalogTargets.length > 0) {
+            for (const targetId of catalogTargets) next[targetId] = requestedLevel
+          } else {
+            next[input.plugin] = requestedLevel
+          }
+        }
         return {
           target: target(before.id, before.name),
           text: { key: 'people.access-set', params: { name: before.name, plugin: input.plugin, level: input.level } },
@@ -838,10 +855,16 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
               ? {}
               : resolvePluginPermissions(current.charter.capabilities)
             const resolvedNext = await clampPluginPermissionsToHost(ctx, next, currentHeld)
+            if (input.level !== 'off') {
+              const expectedKeys = [input.plugin, ...aliasTargets]
+              if (!expectedKeys.some(key => key in resolvedNext)) {
+                throw invalid('agent.access-ungrantable', { plugin: input.plugin })
+              }
+            }
             return lifecycleFor(ctx, actor).update({
               residentId: current.id, expectedRevision: current.charterRevision, pluginPermissions: resolvedNext,
             })
-          }),
+          }, catalog),
           inverse: () => ({ action: 'setAccess', input: { agent: before.id, plugin: input.plugin, level: prior } }),
         }
       },
@@ -862,7 +885,7 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
           bindings: bindingsOf(held, recipient),
           async apply() {
             const handed = await translate(() => handOver({ ctx, domain }, held, recipient))
-            const outcome = await apply(ctx, domain, before.id, actor, () => lifecycleFor(ctx, actor).archive(before.id))
+            const outcome = await apply(ctx, domain, before.id, actor, () => lifecycleFor(ctx, actor).archive(before.id), catalog)
             return { ...outcome, patches: [...outcome.patches, ...handed] }
           },
           inverse: () => ({ action: 'restoreAgent', input: { id: before.id } }),
@@ -882,7 +905,7 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
           apply: () => apply(ctx, domain, before.id, actor, async () => {
             await lifecycleFor(ctx, actor).restore(before.id)
             await domain.transaction((tx) => { tx.table('purged').delete(before.id) })
-          }),
+          }, catalog),
           inverse: () => ({ action: 'retireAgent', input: { id: before.id } }),
         }
       },
@@ -909,8 +932,8 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
             await bump(domain, PERSON_KIND, input.from)
             await bump(domain, PERSON_KIND, input.to)
             const people = putPatches(PERSON_KIND, [
-              personEntity(ctx, domain, input.from, actor.spaceId),
-              personEntity(ctx, domain, input.to, actor.spaceId),
+              personEntity(ctx, domain, input.from, actor.spaceId, catalog),
+              personEntity(ctx, domain, input.to, actor.spaceId, catalog),
             ])
             return { value: input.to, patches: [...people, ...transferred] }
           },
@@ -1146,21 +1169,22 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
  * @param ctx - Host services.
  * @param domain - the open people storage domain.
  * @param settings - configured default model and default autonomy.
+ * @param catalog - optional live plugin catalog used for bidirectional bundle and capability grant resolution.
  * @returns one disposer that removes every registration.
  */
-export function registerPeople(ctx: PeopleContext, domain: PeopleDomain, settings: PeopleSettings): () => void {
+export function registerPeople(ctx: PeopleContext, domain: PeopleDomain, settings: PeopleSettings, catalog?: Catalog): () => void {
   const disposers = [
     ctx.workspaceDomain.registerKind(PERSON_KIND, {
       list: (filter, actor) => {
-        const page = listPeople(ctx, domain, filter, actor)
+        const page = listPeople(ctx, domain, filter, actor, catalog)
         return { ...page, items: page.items.map(entity => ({ ...entity, self: entity.id === actor.id })) }
       },
       get: (id, actor) => {
-        const entity = personEntity(ctx, domain, id, actor.spaceId)
+        const entity = personEntity(ctx, domain, id, actor.spaceId, catalog)
         return entity === undefined ? undefined : { ...entity, self: entity.id === actor.id }
       },
     }),
-    ...registerAgentActions(ctx, domain, settings),
+    ...registerAgentActions(ctx, domain, settings, catalog),
     ...registerMemberActions(ctx, domain),
   ]
   return () => { for (const dispose of disposers) dispose() }

@@ -7,6 +7,7 @@ import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import type { Crumb } from '@moonweaveai/dsh-client-ui-layout/client'
 import { createDerivedStore } from '@moonweaveai/dsh-client-store'
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { EntityBase, KindView, Source } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { DocsController } from './controller.ts'
 import { Docs } from './Docs.tsx'
@@ -108,8 +109,9 @@ export function apply(ctx: Context): void {
   const onOpenFile = (): void => { ctx.layout.selectPanel(FILES_PANEL_ID) }
   const onOpenTask = (): void => { ctx.layout.selectPanel(PROJECTS_PANEL_ID) }
   const injected = () => ({ hooks: { model: commands.source }, commands, lang, now: () => Date.now(), onOpenFile, onOpenTask })
+  const openSignIn = lab.signInOpener(name => (typeof ctx.get === 'function' ? lab.optionalService(ctx, name) : undefined))
   const Authorized = memberPage(ctx.uiSpaceMemberAccess, Docs, () => t('error.unauthenticated'), {
-    onSignIn: () => { ctx.uiSpaceMembers.openSignIn() },
+    onSignIn: openSignIn,
   })
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, Authorized))
   ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({

@@ -7,7 +7,7 @@
 
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { ModelCatalog } from '@moonweaveai/dsh-api-remotes/client'
-import type { EntityOf, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { EntityBase, EntityOf, KindName, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { ActivityEntry, ActivityId, EntityId, I18nText } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
@@ -21,6 +21,18 @@ export interface ModelOption {
   readonly id: string
   readonly label: string
   readonly provider: string
+}
+
+/** One catalog plugin or connector row projected for the Agent permissions matrix. */
+export interface OrgPluginOption {
+  readonly id: string
+  readonly name: string
+  readonly titleLocalized?: { readonly en?: string; readonly zh?: string }
+  readonly kind?: 'plugin' | 'connector'
+  readonly installed?: boolean
+  readonly on?: boolean
+  readonly grantable?: boolean
+  readonly grantLevels?: readonly ('read' | 'ask' | 'write')[]
 }
 
 /** Loads the Host model catalog when the session remote is connected. */
@@ -47,6 +59,8 @@ export interface OrgModel {
   readonly modelOptions?: readonly ModelOption[]
   /** Workspace default model route (`provider/model`), when available. */
   readonly defaultModel?: string | undefined
+  /** Live grantable plugin and connector catalog entries from the Host. */
+  readonly plugins?: readonly OrgPluginOption[]
   /** False while the change stream is down; the page shows its offline notice. */
   readonly online: boolean
 }
@@ -130,11 +144,50 @@ export function outcomeErrorText(outcome: Extract<Outcome, { readonly ok: false 
 
 type Views = readonly [EntityView<'person'>, EntityView<'team'>, EntityView<'role'>, EntityView<'allowance'>]
 
+function readPluginOptions(items: readonly EntityBase[] | undefined): readonly OrgPluginOption[] {
+  if (items === undefined || items.length === 0) return []
+  const out: OrgPluginOption[] = []
+  for (const raw of items) {
+    const rec = raw as EntityBase & {
+      readonly name?: unknown
+      readonly titleLocalized?: unknown
+      readonly kind?: unknown
+      readonly installed?: unknown
+      readonly on?: unknown
+      readonly grantable?: unknown
+      readonly grantLevels?: unknown
+    }
+    const name = typeof rec.name === 'string' && rec.name.trim() !== '' ? rec.name : String(rec.id)
+    const rawTitle = rec.titleLocalized
+    const titleLocalized = typeof rawTitle === 'object' && rawTitle !== null
+      ? {
+        ...('en' in rawTitle && typeof rawTitle.en === 'string' ? { en: rawTitle.en } : {}),
+        ...('zh' in rawTitle && typeof rawTitle.zh === 'string' ? { zh: rawTitle.zh } : {}),
+      }
+      : undefined
+    const grantLevels = Array.isArray(rec.grantLevels)
+      ? rec.grantLevels.filter((lvl): lvl is 'read' | 'ask' | 'write' => lvl === 'read' || lvl === 'ask' || lvl === 'write')
+      : undefined
+    out.push({
+      id: String(rec.id),
+      name,
+      ...(titleLocalized !== undefined && (titleLocalized.en !== undefined || titleLocalized.zh !== undefined) ? { titleLocalized } : {}),
+      ...(rec.kind === 'plugin' || rec.kind === 'connector' ? { kind: rec.kind } : {}),
+      ...(typeof rec.installed === 'boolean' ? { installed: rec.installed } : {}),
+      ...(typeof rec.on === 'boolean' ? { on: rec.on } : {}),
+      ...(typeof rec.grantable === 'boolean' ? { grantable: rec.grantable } : {}),
+      ...(grantLevels !== undefined && grantLevels.length > 0 ? { grantLevels } : {}),
+    })
+  }
+  return out
+}
+
 /** Commands and state of the organization page over one workspace store. */
 export class OrgController {
-  private last: { readonly views: Views; readonly inboxView: unknown; readonly online: boolean; readonly modelOptions: readonly ModelOption[]; readonly defaultModel: string | undefined; readonly value: OrgModel } | undefined
+  private last: { readonly views: Views; readonly inboxView: unknown; readonly pluginView: unknown; readonly online: boolean; readonly modelOptions: readonly ModelOption[]; readonly defaultModel: string | undefined; readonly value: OrgModel } | undefined
   private modelOptions: readonly ModelOption[] = []
   private defaultModel: string | undefined = undefined
+  private modelRefreshSeq = 0
   private readonly listeners = new Set<() => void>()
   private readonly agentChains = new Map<string, Promise<unknown>>()
 
@@ -178,11 +231,15 @@ export class OrgController {
     const online = snapshot.link === 'live'
     const kindsObj = (snapshot as { readonly kinds?: typeof snapshot.kinds }).kinds
     const inboxView = kindsObj === undefined ? undefined : Object.entries(kindsObj).find(([key]) => key === 'inbox')?.[1]
+    const pluginView = kindsObj === undefined ? undefined : Object.entries(kindsObj).find(([key]) => key === 'plugin')?.[1]
     const last = this.last
-    if (last !== undefined && last.online === online && last.inboxView === inboxView && last.modelOptions === this.modelOptions && last.defaultModel === this.defaultModel && last.views.every((view, index) => view === views[index])) return last.value
+    if (last !== undefined && last.online === online && last.inboxView === inboxView && last.pluginView === pluginView && last.modelOptions === this.modelOptions && last.defaultModel === this.defaultModel && last.views.every((view, index) => view === views[index])) return last.value
     const rawInbox: readonly Record<string, unknown>[] = inboxView !== undefined && 'items' in inboxView && Array.isArray(inboxView.items)
       ? inboxView.items as readonly Record<string, unknown>[]
       : []
+    const rawPlugins: readonly EntityBase[] | undefined = pluginView !== undefined && 'items' in pluginView && Array.isArray(pluginView.items)
+      ? pluginView.items as readonly EntityBase[]
+      : undefined
     const [people, teams, roles, allowances] = views
     lab.syncAgentLooks(people.items)
     const required = [people, teams, roles]
@@ -196,20 +253,22 @@ export class OrgController {
         approvals.push({ id, agent, title })
       }
     }
+    const plugins = readPluginOptions(rawPlugins)
     const value: OrgModel = {
       status, people: people.items, teams: teams.items, roles: roles.items, allowances: allowances.items, approvals,
-      modelOptions: this.modelOptions, defaultModel: this.defaultModel, online,
+      modelOptions: this.modelOptions, defaultModel: this.defaultModel, plugins, online,
     }
-    this.last = { views, inboxView, online, modelOptions: this.modelOptions, defaultModel: this.defaultModel, value }
+    this.last = { views, inboxView, pluginView, online, modelOptions: this.modelOptions, defaultModel: this.defaultModel, value }
     return value
   }
 
   /** Reload live model options from the Host catalog. */
   async refreshModels(): Promise<void> {
     if (this.loadCatalog === undefined) return
+    const seq = ++this.modelRefreshSeq
     try {
       const result = await this.loadCatalog()
-      if (!result.ok) return
+      if (!result.ok || seq !== this.modelRefreshSeq) return
       const options: ModelOption[] = []
       const seen = new Set<string>()
       for (const group of result.value.groups) {
@@ -228,15 +287,17 @@ export class OrgController {
     } catch { /* retain previous model options when the catalog endpoint is temporarily unreachable */ }
   }
 
-  /** Load the three kinds and the model catalog. */
+  /** Load the three kinds, the plugin catalog, and the model catalog. */
   start(): void {
     for (const kind of ['person', 'team', 'role', 'allowance'] as const) void this.store.load(kind)
+    void this.store.load('plugin' as KindName)
     void this.refreshModels()
   }
 
-  /** Reload the kinds and model catalog after a failed read. */
+  /** Reload the kinds, plugin catalog, and model catalog after a failed read. */
   reload(): void {
     for (const kind of ['person', 'team', 'role', 'allowance'] as const) void this.store.refetch(kind)
+    void this.store.refetch('plugin' as KindName)
     void this.refreshModels()
   }
 

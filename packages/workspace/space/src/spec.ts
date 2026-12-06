@@ -146,12 +146,25 @@ export const spaceRecord = z.object({
   updatedAt: z.string(),
 })
 
+/**
+ * Normalize a page title to satisfy {@link pageRecord}'s maximum length while preserving empty titles
+ * (which let every UI locale render its own untitled placeholder).
+ * @param raw - raw candidate title string.
+ * @returns title bounded to 300 characters.
+ */
+export function normalizePageTitle(raw: string): string {
+  return raw.length <= 300 ? raw : raw.slice(0, 300)
+}
+
 /** Mutable page metadata and the current immutable revision pointer. */
 export const pageRecord = z.object({
   /** Logical project metadata committed with this page; absent on ordinary and legacy pages. */
   project: projectRecord.optional(),
   spaceId: id,
-  title: z.string().min(1).max(300),
+  title: z.preprocess(
+    value => (typeof value === 'string' ? normalizePageTitle(value) : value),
+    z.string().max(300),
+  ),
   kind: z.enum(['content', 'task', 'agent', 'organization']),
   parentId: id.nullable(),
   bodyKind: z.enum(['prose', 'file', 'mount-file', 'external', 'purged']),

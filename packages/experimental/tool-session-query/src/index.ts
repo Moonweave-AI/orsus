@@ -62,7 +62,13 @@ export function apply(ctx: Context, config: Config): void {
     text: PROMPT_TEXT,
   })
 
-  ctx.tools.register(defineTool({
+  const PLUGIN = '@moonweaveai/dsh-tool-session-query'
+  const registerRead = (tool: ReturnType<typeof defineTool>): void => {
+    ctx.tools.register(tool)
+    ctx.tools.attestEffect(tool, { plugin: PLUGIN, effect: 'read', kind: 'search' })
+  }
+
+  registerRead(defineTool({
     name: 'session_search',
     description: 'Search prior sessions in the caller workspace and return the strongest matching event from each session.',
     parameters: toolInput.sessionSearchParameters,
@@ -72,7 +78,7 @@ export function apply(ctx: Context, config: Config): void {
     presentCall: presentation.presentSessionSearchCall,
   }))
 
-  ctx.tools.register(defineTool({
+  registerRead(defineTool({
     name: 'session_event_search',
     description: 'Search prior events in one authorized session; the current session excludes the step performing this call.',
     parameters: toolInput.eventSearchParameters,
@@ -82,7 +88,7 @@ export function apply(ctx: Context, config: Config): void {
     presentCall: presentation.presentEventSearchCall,
   }))
 
-  ctx.tools.register(defineTool({
+  registerRead(defineTool({
     name: 'session_trace',
     description: 'Read the authorized session lineage around one session, including complete visible ancestor and descendant relationships.',
     parameters: toolInput.targetSessionParameter,
@@ -92,7 +98,7 @@ export function apply(ctx: Context, config: Config): void {
     presentCall: presentation.presentSessionTraceCall,
   }))
 
-  ctx.tools.register(defineTool({
+  registerRead(defineTool({
     name: 'session_event_trace',
     description: 'Read every direct replacement and relationship to a cited source event for one event in an authorized session.',
     parameters: {
@@ -105,7 +111,7 @@ export function apply(ctx: Context, config: Config): void {
     presentCall: args => presentation.presentEventTargetCall('Trace event', args),
   }))
 
-  ctx.tools.register(defineTool({
+  registerRead(defineTool({
     name: 'session_event_read',
     description: 'Read one full unabridged event and optional neighboring raw-event summaries from an authorized session.',
     parameters: {

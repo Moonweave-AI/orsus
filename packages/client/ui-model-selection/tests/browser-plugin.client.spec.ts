@@ -145,13 +145,14 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
     }
     ctx: Context
   }>()
-  const addressed = new Set<SessionId>()
+  const addressed = new Map<SessionId, 'continuable' | 'read-only'>()
   ctx.provide('sessions', {
     scope: (id: SessionId) => scopes.get(id),
     binding: (id: SessionId) => bindings.get(id),
-    subagentAddress: (id: SessionId) => addressed.has(id)
-      ? { parentSessionId: sid('parent'), childSessionId: id, mode: 'continuable' as const }
-      : undefined,
+    subagentAddress: (id: SessionId) => {
+      const mode = addressed.get(id)
+      return mode === undefined ? undefined : { parentSessionId: sid('parent'), childSessionId: id, mode }
+    },
   })
   const track = vi.fn()
   ctx.provide('productAnalytics', { enabled: true, track } as never)
@@ -193,7 +194,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
     },
     setHostCurrent: (selection: ModelSelection) => { defaultSelection = selection },
     setProjected: (id: SessionId, value: ModelSelectionProjection) => { projections.get(id)?.set(value) },
-    address: (id: SessionId) => { addressed.add(id) },
+    address: (id: SessionId, mode: 'continuable' | 'read-only' = 'continuable') => { addressed.set(id, mode) },
     setGroups: (next: typeof GROUPS) => { groups = next },
     setCatalogFailure: (next: boolean) => { catalogFailure = next },
     setRoutable: (next: boolean) => { routable = next },
@@ -511,10 +512,16 @@ describe('ui-model-selection dual entry', () => {
     expect(() => b.seat().inject!(sid('ghost'))).toThrow(/resolved no scope/)
   })
 
-  it('withholds both model entries from addressed subagent sessions without Agent-bound RPCs', async () => {
+  it('allows model selection on continuable subagent sessions while withholding non-continuable ones', async () => {
     const b = await bench()
+    b.mint('continuable-child')
+    b.address(sid('continuable-child'), 'continuable')
+    expect(b.contribution().available(projection('continuable-child'))).toBe(true)
+    const continuableFace = b.seat().inject!(sid('continuable-child'))
+    expect(continuableFace.available).toBe(true)
+
     b.mint('child')
-    b.address(sid('child'))
+    b.address(sid('child'), 'read-only')
 
     expect(b.contribution().available(projection('child'))).toBe(false)
     await expect(b.popup().options(

@@ -175,7 +175,9 @@ export class SessionCommandController {
    * @returns the normalized selection installed for the Session, without waiting for default persistence.
    */
   async selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue> {
-    const agent = await this.resolveAgent(request.sessionId)
+    const liveCandidate = this.ctx.agents.get(request.sessionId)
+    const isLiveSubagent = liveCandidate !== undefined && hasApiSessionSubagentOwner(this.ctx, liveCandidate.session, liveCandidate)
+    const agent = isLiveSubagent ? liveCandidate : await this.resolveAgent(request.sessionId)
     return this.agents.serializeImageAdmission(agent, async () => {
       try {
         await this.requireModel(request)
@@ -193,9 +195,9 @@ export class SessionCommandController {
             ? {}
             : { reasoningEffort: resolved.reasoningEffort }),
         }
-        this.assertOrdinaryUse(agent.id)
+        if (!isLiveSubagent) this.assertOrdinaryUse(agent.id)
         this.agents.selectForNextRequest(agent, selected)
-        if (!this.agents.isScopedSession(agent)) {
+        if (!isLiveSubagent && !this.agents.isScopedSession(agent)) {
           void this.ctx.agentDefaultModel.saveSelection(selected).catch((error: unknown) => {
             this.ctx.logger.warn(
               `session-controller: model selection changed for the Session but the default was not saved: ${String(error)}`,

@@ -228,10 +228,7 @@ export function apply(ctx: Context): void {
   const loadModels = (): Promise<readonly ModelOption[]> => fetchModelOptions(ctx)
 
   ctx.effect(() => { customize.start(); settings.start(); return () => undefined }, 'client-ui-customize: load the kinds')
-  const openSignIn = (): void => {
-    const members = ctx.get('uiSpaceMembers') as { readonly openSignIn?: () => void } | undefined
-    members?.openSignIn?.()
-  }
+  const openSignIn = lab.signInOpener(name => (typeof ctx.get === 'function' ? lab.optionalService(ctx, name) : undefined))
   const authOptions = { onSignIn: openSignIn }
   const Authorized = memberPage(ctx.uiSpaceMemberAccess, Customize, () => t('error.unauthenticated'), authOptions)
   const AuthorizedAutomations = memberPage(ctx.uiSpaceMemberAccess, AutomationsPage, () => t('error.unauthenticated'), authOptions)

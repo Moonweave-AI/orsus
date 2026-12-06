@@ -548,6 +548,7 @@ export class TeamRoster {
         request: {
           prompt,
           parent: root,
+          source: { kind: 'agent-message', form: 'relay', senderSessionId: root.id },
           ...agentOptions === undefined ? {} : { agentOptions },
         },
         signal,

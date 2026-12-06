@@ -461,7 +461,7 @@ export class SubagentManager {
           spec.delivery !== 'caller' && isAdjacentAgentSendMessageTool(this.ctx.get('tools')?.get('send_message', child))
             ? withContinuableReturnGuidance(parent.id, request.prompt)
             : request.prompt,
-          { source: { kind: 'user' }, signal: spec.signal, delivery: 'queue' },
+          { source: request.source ?? { kind: 'user' }, signal: spec.signal, delivery: 'queue' },
           parent,
           () => {
             establishCatalogChild(parent.session, childHeader, descriptor)

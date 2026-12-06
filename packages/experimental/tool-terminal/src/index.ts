@@ -162,7 +162,13 @@ export function apply(ctx: Context, config: Config = {}): void {
     text: 'Use a terminal session only when work needs persistent terminal state or interactive stdin; prefer shell/read/write/edit for bounded one-shot operations. Track every terminal session id and close sessions that no longer matter. An inferred_idle or timeout result does not prove the foreground command exited.',
   })
 
-  ctx.tools.register(defineTool({
+  const TERMINAL_PLUGIN = '@moonweaveai/dsh-tool-terminal'
+  const registerTerminalTool = (tool: ToolDefinition, effect: 'read' | 'write'): void => {
+    ctx.tools.register(tool)
+    ctx.tools.attestEffect(tool, { plugin: TERMINAL_PLUGIN, effect, kind: effect === 'write' ? 'run' : 'read' })
+  }
+
+  registerTerminalTool(defineTool({
     name: 'terminal_open',
     description: 'Create a persistent, owner-isolated terminal session from a registered backend type. Use this for shell or REPL state that must survive across tool calls.',
     parameters: {
@@ -197,9 +203,9 @@ export function apply(ctx: Context, config: Config = {}): void {
       const parsed = args
       return { card: 'generic', title: `Open terminal ${parsed.name ?? parsed.type}`, kind: 'execute' }
     },
-  }))
+  }), 'write')
 
-  ctx.tools.register(defineTool({
+  registerTerminalTool(defineTool({
     name: 'terminal_send',
     description: 'Send text to a persistent terminal. By default Enter is submitted and the call waits for a prompt, stdin wait, output silence, timeout, or session exit.'
       + (enableRunInBackground ? ' Background mode returns a job id for job_output/job_kill.' : ''),
@@ -301,9 +307,9 @@ export function apply(ctx: Context, config: Config = {}): void {
       const raw = rawContentText(result.content)
       return raw === undefined ? undefined : { card: 'terminal', output: raw }
     },
-  }))
+  }), 'write')
 
-  ctx.tools.register(defineTool({
+  registerTerminalTool(defineTool({
     name: 'terminal_read',
     description: 'Read a bounded page of retained output from a persistent terminal without sending input.',
     parameters: {
@@ -334,9 +340,9 @@ export function apply(ctx: Context, config: Config = {}): void {
       return Promise.resolve(result)
     },
     presentCall: args => ({ card: 'generic', title: `Read terminal ${(args).sessionId}`, kind: 'read', rawInput: args }),
-  }))
+  }), 'read')
 
-  ctx.tools.register(defineTool({
+  registerTerminalTool(defineTool({
     name: 'terminal_signal',
     description: 'Send an allowed signal to the current foreground process group of a persistent terminal.',
     parameters: {
@@ -359,9 +365,9 @@ export function apply(ctx: Context, config: Config = {}): void {
       return ctx.terminals.signal(requireAgent(exec.agent), sessionId(args), args.signal)
     },
     presentCall: args => ({ card: 'generic', title: `Signal terminal ${args.sessionId}`, kind: 'execute', rawInput: args }),
-  }))
+  }), 'write')
 
-  ctx.tools.register(defineTool({
+  registerTerminalTool(defineTool({
     name: 'terminal_close',
     description: 'Close one persistent terminal and wait until its captured owned process tree is gone.',
     parameters: {
@@ -390,9 +396,9 @@ export function apply(ctx: Context, config: Config = {}): void {
       return { sessionId: id, outcome: closed ? 'closed' as const : 'already-closing' as const }
     },
     presentCall: args => ({ card: 'generic', title: `Close terminal ${(args).sessionId}`, kind: 'delete' }),
-  }))
+  }), 'write')
 
-  ctx.tools.register(defineTool({
+  registerTerminalTool(defineTool({
     name: 'terminal_list',
     description: 'List persistent terminal sessions owned by the current agent.',
     parameters: {},
@@ -405,5 +411,5 @@ export function apply(ctx: Context, config: Config = {}): void {
       return Promise.resolve(ctx.terminals.list(requireAgent(exec.agent)))
     },
     presentCall: () => ({ card: 'generic', title: 'List terminal sessions', kind: 'read' }),
-  }))
+  }), 'read')
 }

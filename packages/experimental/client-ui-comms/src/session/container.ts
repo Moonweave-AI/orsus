@@ -7,10 +7,13 @@ import type { AllowanceEntity, CheckpointEntity, PersonEntity, SessionEntity } f
 export interface SessionPluginItem {
   readonly id: string
   readonly name: string
+  readonly titleLocalized?: { readonly en?: string; readonly zh?: string }
   readonly kind?: 'plugin' | 'connector'
   readonly installed?: boolean
   readonly on?: boolean
   readonly group?: string
+  readonly grantable?: boolean
+  readonly grantLevels?: readonly ('read' | 'ask' | 'write')[]
 }
 
 /** Reactive sources the renderer binds to hooks of the panel host. */
@@ -41,19 +44,35 @@ function readPluginItems(items: readonly EntityBase[] | undefined): readonly Ses
   for (const raw of items) {
     const rec = raw as EntityBase & {
       readonly name?: unknown
+      readonly titleLocalized?: unknown
       readonly kind?: unknown
       readonly installed?: unknown
       readonly on?: unknown
       readonly group?: unknown
+      readonly grantable?: unknown
+      readonly grantLevels?: unknown
     }
     const name = typeof rec.name === 'string' && rec.name.trim() !== '' ? rec.name : String(rec.id)
+    const rawTitle = rec.titleLocalized
+    const titleLocalized = typeof rawTitle === 'object' && rawTitle !== null
+      ? {
+        ...('en' in rawTitle && typeof rawTitle.en === 'string' ? { en: rawTitle.en } : {}),
+        ...('zh' in rawTitle && typeof rawTitle.zh === 'string' ? { zh: rawTitle.zh } : {}),
+      }
+      : undefined
+    const grantLevels = Array.isArray(rec.grantLevels)
+      ? rec.grantLevels.filter((lvl): lvl is 'read' | 'ask' | 'write' => lvl === 'read' || lvl === 'ask' || lvl === 'write')
+      : undefined
     out.push({
       id: String(rec.id),
       name,
+      ...(titleLocalized !== undefined && (titleLocalized.en !== undefined || titleLocalized.zh !== undefined) ? { titleLocalized } : {}),
       ...(rec.kind === 'plugin' || rec.kind === 'connector' ? { kind: rec.kind } : {}),
       ...(typeof rec.installed === 'boolean' ? { installed: rec.installed } : {}),
       ...(typeof rec.on === 'boolean' ? { on: rec.on } : {}),
       ...(typeof rec.group === 'string' ? { group: rec.group } : {}),
+      ...(typeof rec.grantable === 'boolean' ? { grantable: rec.grantable } : {}),
+      ...(grantLevels !== undefined && grantLevels.length > 0 ? { grantLevels } : {}),
     })
   }
   return out

@@ -11,6 +11,7 @@ import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { BundleInfo, ChangeResult, PluginInfo, PluginToolInfo } from '@moonweaveai/dsh-plugin-manager'
 import type {} from '@moonweaveai/dsh-mcp-resources'
 import { resolvePluginPermissions } from '@moonweaveai/dsh-experimental-resident'
+import { CAPABILITY_PLUGIN_MAP } from '@moonweaveai/dsh-experimental-resident-profile-controller'
 import type { InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import {
   EntityId, type ActionDefinition, type EntityPatch, type WorkspaceActor, type WorkspaceEntity,
@@ -48,10 +49,15 @@ export interface PluginTool {
   readonly perm: 'read' | 'ask' | 'write'
 }
 
+/** Non-off permission level assignable to a grantable plugin or capability. */
+export type GrantLevel = 'read' | 'ask' | 'write'
+
+const GRANT_LEVEL_ORDER: readonly GrantLevel[] = ['read', 'ask', 'write']
+
 const CORE_CAPABILITIES: readonly Row[] = [
   {
     id: EntityId('subagents'), kind: 'plugin', group: 'capability', category: 'core', tier: 'core', installed: true, on: true, access: true,
-    name: 'Subagents', desc: 'Depth, count and model for delegated agents.',
+    name: 'Subagents', titleLocalized: { en: 'Subagents', zh: '子智能体' }, desc: 'Depth, count and model for delegated agents.',
     tools: [
       { name: 'spawn_agent', desc: 'Start a subagent', perm: 'read' },
       { name: 'wait_agent', desc: 'Wait for a subagent result', perm: 'read' },
@@ -59,14 +65,14 @@ const CORE_CAPABILITIES: readonly Row[] = [
   },
   {
     id: EntityId('feeds'), kind: 'plugin', group: 'capability', category: 'messaging', slotKey: 'feed', tier: 'core', installed: true, on: true, access: true,
-    name: 'Feeds', desc: 'Browse sources and read collected updates.',
+    name: 'Feeds', titleLocalized: { en: 'Feeds', zh: '订阅源' }, desc: 'Browse sources and read collected updates.',
     tools: [
       { name: 'read_feed', desc: 'Read updates from a source', perm: 'read' },
     ],
   },
   {
     id: EntityId('web'), kind: 'plugin', group: 'capability', category: 'search-data', slotKey: 'web-search', tier: 'core', installed: true, on: true, access: true,
-    name: 'Web search', desc: 'Search and page fetching for agents.',
+    name: 'Web search', titleLocalized: { en: 'Web search', zh: '网页搜索' }, desc: 'Search and page fetching for agents.',
     tools: [
       { name: 'web_search', desc: 'Search the web', perm: 'read' },
       { name: 'web_fetch', desc: 'Fetch and read a page', perm: 'ask' },
@@ -74,12 +80,12 @@ const CORE_CAPABILITIES: readonly Row[] = [
   },
   {
     id: EntityId('loop'), kind: 'plugin', group: 'capability', category: 'core', slotKey: 'agent-loop', tier: 'core', installed: true, on: true, access: true,
-    name: 'Agent loop', desc: 'How agents dispatch tool calls.',
+    name: 'Agent loop', titleLocalized: { en: 'Agent loop', zh: '执行循环' }, desc: 'How agents dispatch tool calls.',
     tools: [],
   },
   {
     id: EntityId('terminal'), kind: 'plugin', group: 'capability', category: 'coding', slotKey: 'shell', tier: 'core', installed: true, on: true, access: true,
-    name: 'Terminal', desc: 'How long a command may run and how much it may print.',
+    name: 'Terminal', titleLocalized: { en: 'Terminal', zh: '终端' }, desc: 'How long a command may run and how much it may print.',
     tools: [
       { name: 'run_command', desc: 'Run a command in the terminal', perm: 'ask' },
       { name: 'read_terminal', desc: 'Read output of a persistent terminal', perm: 'read' },
@@ -87,12 +93,12 @@ const CORE_CAPABILITIES: readonly Row[] = [
   },
   {
     id: EntityId('spaces'), kind: 'plugin', group: 'capability', category: 'core', tier: 'core', installed: true, on: true, access: true,
-    name: 'Spaces & projects', desc: 'Logical spaces, projects and formal project plans.',
+    name: 'Spaces & projects', titleLocalized: { en: 'Spaces & projects', zh: '空间与项目' }, desc: 'Logical spaces, projects and formal project plans.',
     tools: [],
   },
   {
     id: EntityId('content'), kind: 'plugin', group: 'capability', category: 'search-data', tier: 'core', installed: true, on: true, access: true,
-    name: 'Content', desc: 'Find, read and edit Space content you authorize.',
+    name: 'Content', titleLocalized: { en: 'Space content', zh: '空间内容' }, desc: 'Find, read and edit Space content you authorize.',
     tools: [
       { name: 'read_file', desc: 'Read a file', perm: 'read' },
       { name: 'write_file', desc: 'Write a file', perm: 'ask' },
@@ -100,12 +106,12 @@ const CORE_CAPABILITIES: readonly Row[] = [
   },
   {
     id: EntityId('work'), kind: 'plugin', group: 'capability', category: 'core', tier: 'core', installed: true, on: true, access: true,
-    name: 'Tasks & review', desc: 'Plan and assign tasks, track status, record independent review.',
+    name: 'Tasks & review', titleLocalized: { en: 'Tasks & review', zh: '任务与评审' }, desc: 'Plan and assign tasks, track status, record independent review.',
     tools: [],
   },
   {
     id: EntityId('runtime'), kind: 'plugin', group: 'capability', category: 'devtools', tier: 'core', installed: true, on: true, access: true,
-    name: 'Agent runtime', desc: 'Dispatch and observe native attempts, submit candidate artifacts.',
+    name: 'Agent runtime', titleLocalized: { en: 'Agent runtime', zh: '运行环境' }, desc: 'Dispatch and observe native attempts, submit candidate artifacts.',
     tools: [],
   },
 ]
@@ -122,16 +128,22 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
     pluginNames: ['@moonweaveai/dsh-experimental-environment', '@moonweaveai/dsh-experimental-tool-environment', '@moonweaveai/dsh-experimental-environment-images'],
     row: {
       id: EntityId('environments'), kind: 'plugin', group: 'capability', category: 'devtools', tier: 'core', installed: true, on: true, access: true,
-      name: 'Isolated environments', desc: 'Docker and OCI agent environments, digest-pinned image recipes, and human takeover view.',
+      name: 'Isolated environments', titleLocalized: { en: 'Isolated environments', zh: '隔离环境' }, desc: 'Docker and OCI agent environments, digest-pinned image recipes, and human takeover view.',
       tools: [],
     },
   },
   {
     services: ['computerUse', 'browserEnvironment'],
-    pluginNames: ['@moonweaveai/dsh-experimental-computer-use-env', '@moonweaveai/dsh-experimental-browser-use-env', '@moonweaveai/dsh-cua'],
+    pluginNames: [
+      '@moonweaveai/dsh-cua',
+      '@moonweaveai/dsh-experimental-computer-use-env',
+      '@moonweaveai/dsh-experimental-computer-use-cua-driver-native',
+      '@moonweaveai/dsh-experimental-browser-use-stagehand-native',
+      '@moonweaveai/dsh-experimental-browser-use-env',
+    ],
     row: {
       id: EntityId('cua-browser'), kind: 'plugin', group: 'capability', category: 'multimodal', tier: 'core', installed: true, on: true, access: true,
-      name: 'Computer & browser use (CUA)', desc: 'Isolated Xvfb/VNC desktop control, AT-SPI inspection, managed Chromium CDP, and live human takeover.',
+      name: 'Computer & browser use (CUA)', titleLocalized: { en: 'Computer & browser use (CUA)', zh: '电脑与浏览器操作 (CUA)' }, desc: 'Isolated Xvfb/VNC desktop control, AT-SPI inspection, managed Chromium CDP, and live human takeover.',
       tools: [],
     },
   },
@@ -140,7 +152,7 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
     pluginNames: ['@moonweaveai/dsh-experimental-environment-images'],
     row: {
       id: EntityId('docparse'), kind: 'plugin', group: 'capability', category: 'search-data', tier: 'core', installed: true, on: true, access: true,
-      name: 'PDF to Markdown (Docparse)', desc: 'Containerized PDF-to-Markdown engines (Docling, MinerU, GROBID, olmOCR) with math, tables, figures, and evidence tracking.',
+      name: 'PDF to Markdown (Docparse)', titleLocalized: { en: 'PDF to Markdown (Docparse)', zh: 'PDF 转 Markdown' }, desc: 'Containerized PDF-to-Markdown engines (Docling, MinerU, GROBID, olmOCR) with math, tables, figures, and evidence tracking.',
       tools: [],
     },
   },
@@ -149,7 +161,7 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
     pluginNames: ['@moonweaveai/dsh-experimental-deep-research', '@moonweaveai/dsh-experimental-scholar'],
     row: {
       id: EntityId('deep-research'), kind: 'plugin', group: 'capability', category: 'search-data', tier: 'core', installed: true, on: true, access: true,
-      name: 'Deep research & scholar', desc: 'Multi-phase deep research workflows and academic literature search across OpenAlex, arXiv, Crossref, and PubMed.',
+      name: 'Deep research & scholar', titleLocalized: { en: 'Deep research & scholar', zh: '深度研究与学术检索' }, desc: 'Multi-phase deep research workflows and academic literature search across OpenAlex, arXiv, Crossref, and PubMed.',
       tools: [],
     },
   },
@@ -158,7 +170,7 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
     pluginNames: ['@moonweaveai/dsh-experimental-research-loop', '@moonweaveai/dsh-experimental-evolve'],
     row: {
       id: EntityId('research-loop'), kind: 'plugin', group: 'capability', category: 'coding', tier: 'core', installed: true, on: true, access: true,
-      name: 'Research loop & evolution', desc: 'Hypothesis-experiment-manuscript research campaigns and evaluator-guided program evolution.',
+      name: 'Research loop & evolution', titleLocalized: { en: 'Research loop & evolution', zh: '研究循环与程序演化' }, desc: 'Hypothesis-experiment-manuscript research campaigns and evaluator-guided program evolution.',
       tools: [],
     },
   },
@@ -167,7 +179,7 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
     pluginNames: ['@moonweaveai/dsh-experimental-verify', '@moonweaveai/dsh-experimental-render', '@moonweaveai/dsh-experimental-evidence'],
     row: {
       id: EntityId('verify-render'), kind: 'plugin', group: 'capability', category: 'multimodal', tier: 'core', installed: true, on: true, access: true,
-      name: 'Visual render & verification', desc: 'Deterministic visual rendering feedback loops, claim evidence ledgers, and executable verifiers.',
+      name: 'Visual render & verification', titleLocalized: { en: 'Visual render & verification', zh: '视觉渲染与验证' }, desc: 'Deterministic visual rendering feedback loops, claim evidence ledgers, and executable verifiers.',
       tools: [],
     },
   },
@@ -176,7 +188,7 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
     pluginNames: ['@moonweaveai/dsh-experimental-heartbeat', '@moonweaveai/dsh-experimental-harness-learning'],
     row: {
       id: EntityId('autonomy-heartbeat'), kind: 'plugin', group: 'capability', category: 'core', tier: 'core', installed: true, on: true, access: true,
-      name: 'Heartbeat & harness learning', desc: 'Idle-budget periodic agenda scheduling and safe skill/charter self-improvement loops.',
+      name: 'Heartbeat & harness learning', titleLocalized: { en: 'Heartbeat & harness learning', zh: '心跳巡检与自学习' }, desc: 'Idle-budget periodic agenda scheduling and safe skill/charter self-improvement loops.',
       tools: [],
     },
   },
@@ -185,11 +197,25 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
     pluginNames: ['@moonweaveai/dsh-experimental-capability-catalog', '@moonweaveai/dsh-experimental-taint', '@moonweaveai/dsh-experimental-intervention'],
     row: {
       id: EntityId('capability-catalog'), kind: 'plugin', group: 'capability', category: 'devtools', tier: 'core', installed: true, on: true, access: true,
-      name: 'Capability catalog & safety', desc: 'Ranked capability search and requests, data taint gates, and structured human escalation.',
+      name: 'Capability catalog & safety', titleLocalized: { en: 'Capability catalog & safety', zh: '能力目录与安全协同' }, desc: 'Ranked capability search and requests, data taint gates, and structured human escalation.',
       tools: [],
     },
   },
 ]
+
+/**
+ * Shared Stage 2 infrastructure modules already owned by {@link STAGE2_CORE_CAPABILITIES}.
+ * Domain packs that declare these as conditional dependencies do not hijack their grant targets.
+ */
+const SHARED_STAGE2_INFRA_MODULES: ReadonlySet<string> = new Set([
+  '@moonweaveai/dsh-experimental-evidence',
+  '@moonweaveai/dsh-experimental-render',
+  '@moonweaveai/dsh-experimental-research-loop',
+  '@moonweaveai/dsh-experimental-scholar',
+  '@moonweaveai/dsh-experimental-tool-environment',
+  '@moonweaveai/dsh-experimental-capability-catalog',
+  '@moonweaveai/dsh-experimental-intervention',
+])
 
 const OFFICIAL_DOMAIN_PACK_PREFIX = '@moonweaveai/dsh-experimental-pack-'
 
@@ -438,39 +464,112 @@ interface ToolScan {
   readonly attested: readonly PluginToolInfo[]
 }
 
-function readToolsFromRegistry(ctx: PeopleEnv['ctx']): ToolScan {
+const RESIDENT_PROFILE_CONTROLLER_MODULE = '@moonweaveai/dsh-experimental-resident-profile-controller'
+const DEFAULT_RESIDENT_PRESET_ID = 'resident'
+
+function configuredPresetId(ctx: PeopleEnv['ctx']): string {
+  const rawLoader: unknown = ctx.get('loader' as string)
+  if (typeof rawLoader !== 'object' || rawLoader === null || !('entries' in rawLoader)) return DEFAULT_RESIDENT_PRESET_ID
+  const entriesFn = rawLoader.entries
+  if (typeof entriesFn !== 'function') return DEFAULT_RESIDENT_PRESET_ID
+  const entries = Reflect.apply(entriesFn, rawLoader, []) as Iterable<{
+    readonly disabled?: unknown
+    readonly options?: { readonly name?: unknown; readonly config?: unknown }
+  }>
+  for (const entry of entries) {
+    if (entry.disabled === true || entry.options?.name !== RESIDENT_PROFILE_CONTROLLER_MODULE) continue
+    const config: unknown = entry.options.config
+    if (typeof config !== 'object' || config === null || !('agentDefaults' in config)) continue
+    const defaults: unknown = config.agentDefaults
+    if (typeof defaults !== 'object' || defaults === null || !('presetId' in defaults)) continue
+    if (typeof defaults.presetId === 'string' && defaults.presetId.trim() !== '') {
+      return defaults.presetId.trim()
+    }
+  }
+  return DEFAULT_RESIDENT_PRESET_ID
+}
+
+async function readToolsFromRegistry(ctx: PeopleEnv['ctx']): Promise<ToolScan> {
   const registry: unknown = ctx.get('tools' as string)
   if (typeof registry !== 'object' || registry === null || !('schemas' in registry) || typeof registry.schemas !== 'function') {
     return { schemas: [], attested: [] }
   }
-  const rawSchemas: unknown = Reflect.apply(registry.schemas, registry, [])
-  if (!Array.isArray(rawSchemas)) return { schemas: [], attested: [] }
-  const schemas: { readonly name: string; readonly description: string }[] = []
-  const attested: PluginToolInfo[] = []
+  const schemasFn = registry.schemas
   const getFn = 'get' in registry ? registry.get : undefined
-  const getTool: ((name: string) => unknown) | undefined = typeof getFn === 'function'
-    ? (name: string): unknown => Reflect.apply(getFn, registry, [name]) : undefined
+  const getTool: ((name: string, scopeKey?: unknown) => unknown) | undefined = typeof getFn === 'function'
+    ? (name: string, scopeKey?: unknown): unknown =>
+      Reflect.apply(getFn, registry, scopeKey === undefined ? [name] : [name, scopeKey])
+    : undefined
   const attestedFn = 'attestedEffect' in registry ? registry.attestedEffect : undefined
   const attestedEffect: ((def: unknown) => unknown) | undefined = typeof attestedFn === 'function'
     ? (def: unknown): unknown => Reflect.apply(attestedFn, registry, [def]) : undefined
-  const rawEntries: readonly unknown[] = rawSchemas
-  for (const entry of rawEntries) {
-    if (typeof entry !== 'object' || entry === null) continue
-    const name = 'name' in entry && typeof entry.name === 'string' ? entry.name : undefined
-    const description = 'description' in entry && typeof entry.description === 'string' ? entry.description : ''
-    if (name === undefined) continue
-    schemas.push({ name, description })
-    if (getTool === undefined || attestedEffect === undefined) continue
-    const def: unknown = getTool(name)
-    if (def === undefined) continue
-    const att: unknown = attestedEffect(def)
-    if (typeof att !== 'object' || att === null) continue
-    if ('intrinsic' in att && att.intrinsic === true) continue
-    const plugin = 'plugin' in att && typeof att.plugin === 'string' ? att.plugin : undefined
-    const effect = 'effect' in att && (att.effect === 'read' || att.effect === 'write' || att.effect === 'varies')
-      ? att.effect : 'unattested'
-    if (plugin !== undefined) attested.push({ plugin, name, description, effect })
+
+  const schemas: { readonly name: string; readonly description: string }[] = []
+  const seenSchemas = new Set<string>()
+  const attested: PluginToolInfo[] = []
+  const seenAttested = new Set<string>()
+
+  const scanScope = (scopeKey?: unknown): void => {
+    const rawSchemas: unknown = Reflect.apply(schemasFn, registry, scopeKey === undefined ? [] : [scopeKey])
+    if (!Array.isArray(rawSchemas)) return
+    const rawEntries: readonly unknown[] = rawSchemas
+    for (const entry of rawEntries) {
+      if (typeof entry !== 'object' || entry === null) continue
+      const name = 'name' in entry && typeof entry.name === 'string' ? entry.name : undefined
+      const description = 'description' in entry && typeof entry.description === 'string' ? entry.description : ''
+      if (name === undefined) continue
+      if (!seenSchemas.has(name)) {
+        seenSchemas.add(name)
+        schemas.push({ name, description })
+      }
+      if (getTool === undefined || attestedEffect === undefined) continue
+      const def: unknown = getTool(name, scopeKey)
+      if (def === undefined) continue
+      const att: unknown = attestedEffect(def)
+      if (typeof att !== 'object' || att === null) continue
+      if ('intrinsic' in att && att.intrinsic === true) continue
+      const plugin = 'plugin' in att && typeof att.plugin === 'string' ? att.plugin : undefined
+      const effect = 'effect' in att && (att.effect === 'read' || att.effect === 'write' || att.effect === 'varies')
+        ? att.effect : 'unattested'
+      if (plugin !== undefined) {
+        const key = `${plugin}\0${name}`
+        if (!seenAttested.has(key)) {
+          seenAttested.add(key)
+          attested.push({ plugin, name, description, effect })
+        }
+      }
+    }
   }
+
+  scanScope()
+
+  const rawPresets: unknown = ctx.get('agentPresets' as string)
+  if (
+    typeof rawPresets === 'object' && rawPresets !== null
+    && 'compositionInventory' in rawPresets && typeof rawPresets.compositionInventory === 'function'
+    && 'acquireScope' in rawPresets && typeof rawPresets.acquireScope === 'function'
+  ) {
+    try {
+      const presetId = configuredPresetId(ctx)
+      type PresetEntry = { readonly id?: unknown; readonly broken?: unknown }
+      const inventory = await (
+        Reflect.apply(rawPresets.compositionInventory, rawPresets, []) as Promise<readonly PresetEntry[]>
+      )
+      const preset = inventory.find(entry => entry.id === presetId)
+      if (preset !== undefined && preset.broken === undefined) {
+        type AcquiredScope = { readonly key: unknown } & AsyncDisposable
+        const scope = await (Reflect.apply(rawPresets.acquireScope, rawPresets, [presetId]) as Promise<AcquiredScope>)
+        try {
+          scanScope(scope.key)
+        } finally {
+          await scope[Symbol.asyncDispose]()
+        }
+      }
+    } catch (_error) {
+      // Preset scope may not be ready during early startup; global tools still load.
+    }
+  }
+
   return { schemas, attested }
 }
 
@@ -520,20 +619,103 @@ function collectBundleTools(bundle: BundleInfo, toolsByPlugin: ReadonlyMap<strin
   return collected
 }
 
+function levelsFromTargets(
+  targets: readonly string[],
+  attestedLevels: ReadonlyMap<string, readonly GrantLevel[]>,
+): GrantLevel[] {
+  const present = new Set<GrantLevel>()
+  for (const target of targets) {
+    if (target.startsWith(CONNECTOR_PREFIX)) {
+      for (const level of GRANT_LEVEL_ORDER) present.add(level)
+      continue
+    }
+    for (const level of attestedLevels.get(target) ?? []) present.add(level)
+  }
+  return GRANT_LEVEL_ORDER.filter(level => present.has(level))
+}
+
+function collectBundleGrantTargets(
+  bundle: BundleInfo,
+  attestedLevels: ReadonlyMap<string, readonly GrantLevel[]>,
+  enabledMcpByEntryId: ReadonlyMap<string, string>,
+): string[] {
+  const targets = new Set<string>()
+  if (attestedLevels.has(bundle.name)) targets.add(bundle.name)
+  for (const row of bundle.rows) {
+    if (row.moduleName === MCP_CLIENT_PLUGIN) {
+      const server = enabledMcpByEntryId.get(row.rowId)
+      if (server !== undefined) targets.add(`${CONNECTOR_PREFIX}${server}`)
+      continue
+    }
+    if (!attestedLevels.has(row.moduleName)) continue
+    if (row.moduleName !== bundle.name && SHARED_STAGE2_INFRA_MODULES.has(row.moduleName)) continue
+    targets.add(row.moduleName)
+  }
+  return [...targets]
+}
+
+function readRuntimeMcpStatus(ctx: PeopleEnv['ctx']): {
+  readonly hasLoader: boolean
+  readonly enabledServers: ReadonlySet<string>
+  readonly disabledIds: ReadonlySet<string>
+} {
+  const enabledServers = new Set<string>()
+  const disabledIds = new Set<string>()
+  const rawLoader: unknown = ctx.get('loader' as string)
+  if (typeof rawLoader !== 'object' || rawLoader === null || !('entries' in rawLoader) || typeof rawLoader.entries !== 'function') {
+    return { hasLoader: false, enabledServers, disabledIds }
+  }
+  const entries = Reflect.apply(rawLoader.entries, rawLoader, []) as Iterable<{
+    readonly id?: unknown
+    readonly disabled?: unknown
+    readonly options?: { readonly id?: unknown; readonly name?: unknown; readonly config?: unknown }
+  }>
+  for (const entry of entries) {
+    if (entry.options?.name !== MCP_CLIENT_PLUGIN) continue
+    const entryId = typeof entry.id === 'string' && entry.id !== ''
+      ? entry.id
+      : typeof entry.options.id === 'string' ? entry.options.id : ''
+    const cfg = typeof entry.options.config === 'object' && entry.options.config !== null
+      ? entry.options.config as Record<string, unknown>
+      : undefined
+    const serverName = typeof cfg?.['serverName'] === 'string' && cfg['serverName'] !== ''
+      ? cfg['serverName']
+      : entryId.startsWith('mcp-') ? entryId.slice(4) : ''
+    if (entry.disabled === true) {
+      if (entryId !== '') {
+        disabledIds.add(entryId)
+        const colon = entryId.lastIndexOf(':')
+        if (colon >= 0) disabledIds.add(entryId.slice(colon + 1))
+      }
+      continue
+    }
+    if (serverName !== '') enabledServers.add(serverName)
+  }
+  return { hasLoader: true, enabledServers, disabledIds }
+}
+
 function bundleRow(
   bundle: BundleInfo,
   toolsByPlugin: ReadonlyMap<string, JsonValue[]>,
   inventoryById: ReadonlyMap<string, PluginInfo>,
+  inventoryBySuffix: ReadonlyMap<string, PluginInfo>,
   inventoryByModule: ReadonlyMap<string, PluginInfo>,
-): Row {
+  attestedLevels: ReadonlyMap<string, readonly GrantLevel[]>,
+  enabledMcpByEntryId: ReadonlyMap<string, string>,
+): { readonly row: Row; readonly grantTargets: readonly string[]; readonly grantLevels: readonly GrantLevel[] } {
   const installed = bundle.installed || bundle.availability === 'installation'
   const market = !installed && bundle.installTarget !== undefined
   const exp = bundle.name.includes('experimental')
   const tools = collectBundleTools(bundle, toolsByPlugin)
-  const access = bundle.permissions !== undefined || tools.length > 0
+  const grantTargets = installed && bundle.enabled
+    ? collectBundleGrantTargets(bundle, attestedLevels, enabledMcpByEntryId)
+    : []
+  const grantLevels = levelsFromTargets(grantTargets, attestedLevels)
+  const grantable = grantTargets.length > 0 && grantLevels.length > 0
+  const access = bundle.permissions !== undefined || tools.length > 0 || grantable
   const perms = permsOf(bundle.permissions)
   const rows = bundle.rows.map((row) => {
-    const entry = inventoryById.get(row.rowId) ?? inventoryByModule.get(row.moduleName)
+    const entry = inventoryById.get(row.rowId) ?? inventoryBySuffix.get(row.rowId) ?? inventoryByModule.get(row.moduleName)
     return {
       rowId: row.rowId,
       moduleName: row.moduleName,
@@ -548,26 +730,40 @@ function bundleRow(
   const errText = bundle.error === undefined ? undefined : (bundle.error.diagnostic ?? bundle.error.code)
   const official = bundle.official || bundle.name.startsWith(OFFICIAL_DOMAIN_PACK_PREFIX)
   return {
-    id: EntityId(bundle.name),
-    kind: 'plugin',
-    group: 'bundle',
-    category: categoryOfBundle(bundle.name),
-    pkg: bundle.name,
-    name: textOf(bundle.meta?.title, humanizePackageName(bundle.name)),
-    desc: textOf(bundle.meta?.description, bundle.description ?? ''),
-    ...metaFieldsOf(bundle.meta),
-    tier: official ? 'official' : 'workspace',
-    installed,
-    on: installed && bundle.enabled,
-    tools,
-    ...rows.length === 0 ? {} : { rows },
-    ...perms.length === 0 ? {} : { perms },
-    ...exp ? { exp: true } : {},
-    ...access ? { access: true } : {},
-    ...market ? { market: true } : {},
-    ...bundle.version === undefined ? {} : { version: bundle.version },
-    ...errText === undefined ? {} : { error: errText },
+    grantTargets,
+    grantLevels,
+    row: {
+      id: EntityId(bundle.name),
+      kind: 'plugin',
+      group: 'bundle',
+      category: categoryOfBundle(bundle.name),
+      pkg: bundle.name,
+      name: textOf(bundle.meta?.title, humanizePackageName(bundle.name)),
+      desc: textOf(bundle.meta?.description, bundle.description ?? ''),
+      ...metaFieldsOf(bundle.meta),
+      tier: official ? 'official' : 'workspace',
+      installed,
+      on: installed && bundle.enabled,
+      tools,
+      grantable,
+      ...grantLevels.length === 0 ? {} : { grantLevels },
+      ...grantTargets.length === 0 ? {} : { grantTargets },
+      ...rows.length === 0 ? {} : { rows },
+      ...perms.length === 0 ? {} : { perms },
+      ...exp ? { exp: true } : {},
+      ...access ? { access: true } : {},
+      ...market ? { market: true } : {},
+      ...bundle.version === undefined ? {} : { version: bundle.version },
+      ...errText === undefined ? {} : { error: errText },
+    },
   }
+}
+
+/** One grantable catalog entry with its concrete runtime plugin or MCP targets and supported levels. */
+export interface GrantableCatalogEntry {
+  readonly id: string
+  readonly targets: readonly string[]
+  readonly levels: readonly GrantLevel[]
 }
 
 /** Catalog snapshot of the plugin kind. */
@@ -580,6 +776,12 @@ export interface Catalog {
   bundleOf(id: string): BundleInfo | undefined
   /** The runtime loader entry record of a plugin row, as of the last refresh. */
   pluginEntryOf(id: string): PluginInfo | undefined
+  /** Concrete attested plugin ids and/or `mcp:<server>` ids controlled by `id`. */
+  grantTargetsOf(id: string): readonly string[]
+  /** Supported non-off grant levels for `id` when grantable, or empty when non-grantable. */
+  grantLevelsOf(id: string): readonly GrantLevel[]
+  /** All currently grantable catalog entries (capabilities, bundles, and connectors). */
+  grantableEntries(): readonly GrantableCatalogEntry[]
 }
 
 /**
@@ -593,6 +795,8 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
   let scannedSchemas: readonly { readonly name: string; readonly description: string }[] = []
   const records = new Map<string, BundleInfo>()
   const runtimeEntries = new Map<string, PluginInfo>()
+  const grantTargetsMap = new Map<string, readonly string[]>()
+  const grantLevelsMap = new Map<string, readonly GrantLevel[]>()
 
   const connectors = (): Row[] => {
     const live = new Map<string, {
@@ -609,6 +813,7 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
       live.set(server.name, { name: server.name, oauth: server.oauth, ...server.state === undefined ? {} : { state: server.state } })
     }
     const editor = readConfigEditor(ctx)
+    const runtimeMcp = readRuntimeMcpStatus(ctx)
     for (const entry of editor?.entries() ?? []) {
       if (entry.options.name !== MCP_CLIENT_PLUGIN) continue
       const cfg = entry.options.config ?? {}
@@ -623,13 +828,20 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
       const oauth = typeof cfg['oauth'] === 'object' && cfg['oauth'] !== null
       const prev = live.get(serverName)
       const removable = editor?.describe?.(entry).profileOwned ?? entry.options.id.startsWith('mcp-')
+      const colon = entry.options.id.lastIndexOf(':')
+      const idSuffix = colon >= 0 ? entry.options.id.slice(colon + 1) : ''
+      const runtimeDisabled = prev === undefined && (
+        runtimeMcp.disabledIds.has(entry.options.id)
+        || (idSuffix !== '' && runtimeMcp.disabledIds.has(idSuffix))
+        || (runtimeMcp.hasLoader && !runtimeMcp.enabledServers.has(serverName))
+      )
       live.set(serverName, {
         name: serverName,
         oauth: prev?.oauth ?? oauth,
         ...(prev?.state === undefined ? {} : { state: prev.state }),
         target,
         transport,
-        enabled: entry.options.disabled !== true,
+        enabled: entry.options.disabled !== true && !runtimeDisabled,
         entryId: entry.options.id,
         removable,
       })
@@ -651,6 +863,7 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         .map(schema => ({ name: schema.name.slice(prefix.length), desc: schema.description, perm: 'ask' }))
       const mergedTools = directTools.length > 0 ? directTools : prefixTools
       const transport = server?.transport ?? (cfg?.auth === 'local' ? 'stdio' : 'streamable-http')
+      const on = cfg !== undefined ? cfg.enabled : (server?.enabled ?? true)
       rows.push({
         id,
         kind: 'connector',
@@ -661,8 +874,10 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         transport,
         tier: 'workspace',
         installed: true,
-        on: cfg !== undefined ? cfg.enabled : (server?.enabled ?? true),
+        on,
         access: true,
+        grantable: on,
+        ...on ? { grantLevels: [...GRANT_LEVEL_ORDER], grantTargets: [id] } : {},
         conn: expired !== undefined ? 'signin' : failed ? 'error' : 'ok',
         oauth: server?.oauth ?? (cfg?.auth === 'oauth'),
         tools: mergedTools,
@@ -678,12 +893,21 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
       const pm = ctx.get('pluginManager')
       const listed = (await pm?.listBundles() ?? []).filter(bundle => !isInternalLayer(bundle.name))
       const pmTools = await Promise.resolve(pm?.listPluginTools() ?? [])
-      const scanned = readToolsFromRegistry(ctx)
+      const scanned = await readToolsFromRegistry(ctx)
       scannedSchemas = scanned.schemas
       const toolsByPlugin = new Map<string, JsonValue[]>()
       const seenTools = new Map<string, Set<string>>()
+      const attestedFlags = new Map<string, { hasRead: boolean; hasWrite: boolean }>()
+      const recordAttested = (info: PluginToolInfo): void => {
+        if (info.plugin === undefined || info.effect === 'unattested') return
+        const flags = attestedFlags.get(info.plugin) ?? { hasRead: false, hasWrite: false }
+        if (info.effect !== 'write') flags.hasRead = true
+        if (info.effect !== 'read') flags.hasWrite = true
+        attestedFlags.set(info.plugin, flags)
+      }
       const addTool = (info: PluginToolInfo): void => {
         if (info.plugin === undefined) return
+        recordAttested(info)
         const names = seenTools.get(info.plugin) ?? new Set<string>()
         if (names.has(info.name)) return
         names.add(info.name)
@@ -696,19 +920,79 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
       for (const info of scanned.attested) addTool(info)
       toolsMap = toolsByPlugin
 
+      const attestedLevels = new Map<string, readonly GrantLevel[]>()
+      for (const [pluginId, flags] of attestedFlags) {
+        const levels: GrantLevel[] = [
+          ...flags.hasRead ? ['read' as const] : [],
+          ...flags.hasWrite ? ['ask' as const, 'write' as const] : [],
+        ]
+        if (levels.length > 0) attestedLevels.set(pluginId, levels)
+      }
+
+      const enabledMcpByEntryId = new Map<string, string>()
+      const enabledMcpServers = new Set<string>()
+      for (const server of ctx.get('mcpResources')?.list() ?? []) {
+        enabledMcpServers.add(server.name)
+      }
+      const editor = readConfigEditor(ctx)
+      const runtimeMcp = readRuntimeMcpStatus(ctx)
+      for (const entry of editor?.entries() ?? []) {
+        if (entry.options.name !== MCP_CLIENT_PLUGIN || entry.options.disabled === true) continue
+        const cfg = entry.options.config ?? {}
+        const serverName = typeof cfg['serverName'] === 'string' && cfg['serverName'] !== ''
+          ? cfg['serverName']
+          : entry.options.id.startsWith('mcp-') ? entry.options.id.slice(4) : ''
+        if (serverName === '') continue
+        const colon = entry.options.id.lastIndexOf(':')
+        const idSuffix = colon >= 0 ? entry.options.id.slice(colon + 1) : ''
+        const runtimeDisabled = !enabledMcpServers.has(serverName) && (
+          runtimeMcp.disabledIds.has(entry.options.id)
+          || (idSuffix !== '' && runtimeMcp.disabledIds.has(idSuffix))
+          || (runtimeMcp.hasLoader && !runtimeMcp.enabledServers.has(serverName))
+        )
+        if (runtimeDisabled) continue
+        enabledMcpServers.add(serverName)
+        enabledMcpByEntryId.set(entry.options.id, serverName)
+        if (idSuffix !== '') enabledMcpByEntryId.set(idSuffix, serverName)
+      }
+
       // Join runtime inventory strictly onto bundle rows (never as top-level catalog noise).
       const inventory = await readInventoryEntries(ctx)
       const inventoryById = new Map<string, PluginInfo>()
+      const inventoryBySuffix = new Map<string, PluginInfo>()
       const inventoryByModule = new Map<string, PluginInfo>()
       runtimeEntries.clear()
       for (const entry of inventory) {
         inventoryById.set(entry.entryId, entry)
+        const colon = entry.entryId.lastIndexOf(':')
+        if (colon >= 0) {
+          const suffix = entry.entryId.slice(colon + 1)
+          if (!inventoryBySuffix.has(suffix)) inventoryBySuffix.set(suffix, entry)
+        }
         if (!inventoryByModule.has(entry.moduleName)) inventoryByModule.set(entry.moduleName, entry)
         runtimeEntries.set(entry.entryId, entry)
       }
 
       const nextRows: Row[] = []
       records.clear()
+      grantTargetsMap.clear()
+      grantLevelsMap.clear()
+
+      const resolveCapabilityGrant = (id: string, extraCandidates: readonly string[] = []): {
+        readonly grantTargets: readonly string[]
+        readonly grantLevels: readonly GrantLevel[]
+        readonly grantable: boolean
+      } => {
+        const mapped: readonly string[] = Object.hasOwn(CAPABILITY_PLUGIN_MAP, id) ? (CAPABILITY_PLUGIN_MAP[id] ?? []) : []
+        const candidates: string[] = [...new Set([...mapped, ...extraCandidates])]
+        const targets = candidates.filter(target =>
+          target.startsWith(CONNECTOR_PREFIX)
+            ? enabledMcpServers.has(target.slice(CONNECTOR_PREFIX.length))
+            : attestedLevels.has(target),
+        )
+        const levels = levelsFromTargets(targets, attestedLevels)
+        return { grantTargets: targets, grantLevels: levels, grantable: targets.length > 0 && levels.length > 0 }
+      }
 
       const bundleIds = new Set(listed.map(bundle => bundle.name))
       for (const core of CORE_CAPABILITIES) {
@@ -717,8 +1001,29 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         const fallback = scanned.schemas
           .filter(schema => schema.name.startsWith(`${core.id}_`) || schema.name.startsWith(`${core.id}.`))
           .map(schema => ({ name: schema.name, desc: schema.description, perm: 'ask' }))
-        if (matched.length === 0 && fallback.length === 0) nextRows.push(core)
-        else nextRows.push({ ...core, tools: [...(core['tools'] as JsonValue[]), ...matched, ...fallback] })
+        const grant = resolveCapabilityGrant(core.id)
+        if (grant.grantable) {
+          grantTargetsMap.set(core.id, grant.grantTargets)
+          grantLevelsMap.set(core.id, grant.grantLevels)
+        }
+        nextRows.push({
+          ...core,
+          grantable: grant.grantable,
+          ...grant.grantLevels.length === 0 ? {} : { grantLevels: [...grant.grantLevels] },
+          ...grant.grantTargets.length === 0 ? {} : { grantTargets: [...grant.grantTargets] },
+          ...(matched.length === 0 && fallback.length === 0
+            ? {}
+            : { tools: [...(core['tools'] as JsonValue[]), ...matched, ...fallback] }),
+        })
+      }
+
+      // Also track built-in UI capability aliases (`files`, `browser`, etc.) that are not top-level CORE_CAPABILITIES rows.
+      for (const alias of ['files', 'browser', 'shell', 'skills', 'mcp', 'calendar'] as const) {
+        const grant = resolveCapabilityGrant(alias)
+        if (grant.grantable) {
+          grantTargetsMap.set(alias, grant.grantTargets)
+          grantLevelsMap.set(alias, grant.grantLevels)
+        }
       }
 
       for (const capability of STAGE2_CORE_CAPABILITIES) {
@@ -735,12 +1040,30 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
             collected.push(tool)
           }
         }
-        nextRows.push(collected.length === 0 ? capability.row : { ...capability.row, tools: collected })
+        const grant = resolveCapabilityGrant(capability.row.id, capability.pluginNames)
+        if (grant.grantable) {
+          grantTargetsMap.set(capability.row.id, grant.grantTargets)
+          grantLevelsMap.set(capability.row.id, grant.grantLevels)
+        }
+        nextRows.push({
+          ...capability.row,
+          grantable: grant.grantable,
+          ...grant.grantLevels.length === 0 ? {} : { grantLevels: [...grant.grantLevels] },
+          ...grant.grantTargets.length === 0 ? {} : { grantTargets: [...grant.grantTargets] },
+          ...(collected.length === 0 ? {} : { tools: collected }),
+        })
       }
 
       for (const bundle of listed) {
         records.set(bundle.name, bundle)
-        nextRows.push(bundleRow(bundle, toolsByPlugin, inventoryById, inventoryByModule))
+        const built = bundleRow(
+          bundle, toolsByPlugin, inventoryById, inventoryBySuffix, inventoryByModule, attestedLevels, enabledMcpByEntryId,
+        )
+        if (built.grantTargets.length > 0 && built.grantLevels.length > 0) {
+          grantTargetsMap.set(bundle.name, built.grantTargets)
+          grantLevelsMap.set(bundle.name, built.grantLevels)
+        }
+        nextRows.push(built.row)
       }
 
       bundles = nextRows
@@ -748,20 +1071,51 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
     rows: () => [...bundles, ...connectors()],
     bundleOf: id => records.get(id),
     pluginEntryOf: id => runtimeEntries.get(id),
+    grantTargetsOf: (id) => {
+      if (id.startsWith(CONNECTOR_PREFIX)) return [id]
+      return grantTargetsMap.get(id) ?? []
+    },
+    grantLevelsOf: (id) => {
+      if (id.startsWith(CONNECTOR_PREFIX)) return GRANT_LEVEL_ORDER
+      return grantLevelsMap.get(id) ?? []
+    },
+    grantableEntries: () => {
+      const entries: GrantableCatalogEntry[] = []
+      for (const [id, targets] of grantTargetsMap) {
+        const levels = grantLevelsMap.get(id) ?? []
+        if (targets.length > 0 && levels.length > 0) entries.push({ id, targets, levels })
+      }
+      for (const conn of connectors()) {
+        if (conn['on'] === true) {
+          entries.push({ id: conn.id, targets: [conn.id], levels: GRANT_LEVEL_ORDER })
+        }
+      }
+      return entries
+    },
   }
   await catalog.refresh()
   return catalog
 }
 
-/** Active agents of the actor's Space that hold a grant for the plugin. */
-function holdersOf({ ctx }: PeopleEnv, actor: WorkspaceActor, plugin: string) {
-  return ctx.residents.list().filter(agent => agent.charter.personaPage.spaceId === actor.spaceId && agent.state === 'active'
-    && agent.charter.capabilities !== undefined && plugin in resolvePluginPermissions(agent.charter.capabilities))
+/** Active agents of the actor's Space that hold a grant for the plugin (directly or through any of its grant targets). */
+function holdersOf({ ctx }: PeopleEnv, actor: WorkspaceActor, plugin: string, catalog?: Catalog) {
+  const targets = catalog?.grantTargetsOf(plugin) ?? []
+  const keys = targets.length > 0 ? [plugin, ...targets] : [plugin]
+  return ctx.residents.list().filter((agent) => {
+    if (agent.charter.personaPage.spaceId !== actor.spaceId || agent.state !== 'active') return false
+    if (agent.charter.capabilities === undefined) return false
+    const held = resolvePluginPermissions(agent.charter.capabilities)
+    return keys.some(key => key in held)
+  })
 }
 
-function entityOf(env: PeopleEnv, actor: WorkspaceActor, row: Row): WorkspaceEntity {
+function entityOf(env: PeopleEnv, actor: WorkspaceActor, row: Row, catalog?: Catalog): WorkspaceEntity {
   const { bundle: _bundle, ...fields } = row
-  return { ...fields, rev: revOf(env.domain, PLUGIN_KIND, row.id) + 1, agents: holdersOf(env, actor, row.id).map(agent => agent.id) }
+  return {
+    ...fields,
+    rev: revOf(env.domain, PLUGIN_KIND, row.id) + 1,
+    agents: holdersOf(env, actor, row.id, catalog).map(agent => agent.id),
+  }
 }
 
 function settled(result: ChangeResult, target: string): void {
@@ -783,7 +1137,7 @@ async function outcome(
   const rev = await bump(env.domain, PLUGIN_KIND, id)
   await catalog.refresh()
   const row = catalog.rows().find(item => item.id === id)
-  const patch = row === undefined ? dropPatch(PLUGIN_KIND, id, rev + 1) : putPatch(PLUGIN_KIND, entityOf(env, actor, row))
+  const patch = row === undefined ? dropPatch(PLUGIN_KIND, id, rev + 1) : putPatch(PLUGIN_KIND, entityOf(env, actor, row, catalog))
   return { value: id, patches: [patch] }
 }
 
@@ -808,18 +1162,19 @@ export async function disableBundle(env: PeopleEnv, actor: WorkspaceActor, catal
   return (await outcome(env, actor, catalog, id)).patches
 }
 
-/** Strip the plugin's grant from every active agent that holds it. */
-async function stripGrants(env: PeopleEnv, actor: WorkspaceActor, plugin: string): Promise<EntityPatch[]> {
-  const holders = holdersOf(env, actor, plugin)
+/** Strip the plugin's grant (and any catalog grant targets) from every active agent that holds it. */
+async function stripGrants(env: PeopleEnv, actor: WorkspaceActor, plugin: string, catalog?: Catalog): Promise<EntityPatch[]> {
+  const holders = holdersOf(env, actor, plugin, catalog)
+  const targets = new Set<string>([plugin, ...(catalog?.grantTargetsOf(plugin) ?? [])])
   const patches: EntityPatch[] = []
   for (const agent of holders) {
     const held = resolvePluginPermissions(agent.charter.capabilities as NonNullable<typeof agent.charter.capabilities>)
-    const { [plugin]: _removed, ...rest } = held
+    const rest = Object.fromEntries(Object.entries(held).filter(([key]) => !targets.has(key)))
     await translate(() => lifecycleFor(env.ctx, actor).update({
       residentId: agent.id, expectedRevision: agent.charterRevision, pluginPermissions: rest,
     }))
     await bump(env.domain, PERSON_KIND, agent.id)
-    patches.push(putPatch(PERSON_KIND, personEntity(env.ctx, env.domain, agent.id, actor.spaceId) as WorkspaceEntity))
+    patches.push(putPatch(PERSON_KIND, personEntity(env.ctx, env.domain, agent.id, actor.spaceId, catalog) as WorkspaceEntity))
   }
   return patches
 }
@@ -925,11 +1280,11 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
         if (row['kind'] === 'connector') {
           const server = input.id.slice(CONNECTOR_PREFIX.length)
           const priorConfig = domain.table('connector_config').get(server)
-          const holders = holdersOf(env, actor, input.id)
+          const holders = holdersOf(env, actor, input.id, catalog)
           return {
             ...removalFace(row, holders.length),
             async apply() {
-              const stripped = await stripGrants(env, actor, input.id)
+              const stripped = await stripGrants(env, actor, input.id, catalog)
               const editor = readConfigEditor(ctx)
               if (editor !== undefined) {
                 const entry = findMcpEntry(editor, server)
@@ -971,11 +1326,11 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
         const bundle = catalog.bundleOf(row.id)
         // A core capability, runtime entry, or protected bundle stays; `setPluginEnabled` switches it off.
         if (bundle === undefined || !bundle.removable || bundle.readOnlyReason !== undefined) throw invalid('plugin.protected', { id: input.id })
-        const holders = holdersOf(env, actor, input.id)
+        const holders = holdersOf(env, actor, input.id, catalog)
         return {
           ...removalFace(row, holders.length),
           async apply() {
-            const stripped = await stripGrants(env, actor, input.id)
+            const stripped = await stripGrants(env, actor, input.id, catalog)
             settled(await translate(() => manager(env).removeBundle(input.id)), input.id)
             const result = await outcome(env, actor, catalog, input.id)
             return { ...result, patches: [...result.patches, ...stripped] }
@@ -1079,7 +1434,7 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
   }
   const put = async (actor: WorkspaceActor, id: string) => {
     await bump(domain, PLUGIN_KIND, id)
-    return putPatch(PLUGIN_KIND, entityOf(env, actor, connectorOf(id).row))
+    return putPatch(PLUGIN_KIND, entityOf(env, actor, connectorOf(id).row, catalog))
   }
   const settleAlert = async (actor: WorkspaceActor, itemId: string): Promise<void> => {
     const item = ctx.humanInbox.get(itemId as InboxItemId)
@@ -1179,16 +1534,52 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
  * @returns one disposer that removes the registrations.
  */
 export function registerPlugins(env: PeopleEnv, catalog: Catalog): () => void {
+  let refreshQueued = false
+  let disposed = false
+  const isDisposed = (): boolean => disposed
+  let lastSnapshotKey = ''
+  const snapshotKey = (): string => catalog.rows()
+    .map(row => `${row.id}:${row['on'] === true ? '1' : '0'}:${row['grantable'] === true ? '1' : '0'}:${JSON.stringify(row['grantLevels'] ?? [])}`)
+    .join('|')
+  lastSnapshotKey = snapshotKey()
+  const scheduleRefresh = (): void => {
+    if (refreshQueued || isDisposed()) return
+    refreshQueued = true
+    queueMicrotask(() => {
+      refreshQueued = false
+      if (isDisposed()) return
+      void catalog.refresh().then(async () => {
+        if (isDisposed()) return
+        const nextKey = snapshotKey()
+        if (nextKey === lastSnapshotKey) return
+        lastSnapshotKey = nextKey
+        const rows = catalog.rows()
+        for (const row of rows) {
+          if (isDisposed()) return
+          await bump(env.domain, PLUGIN_KIND, row.id)
+        }
+        if (isDisposed()) return
+        const spaces = env.ctx.spaceRegistry.listSpaces()
+        for (const space of spaces) {
+          const actor: WorkspaceActor = { kind: 'human', id: 'system', spaceId: space.id }
+          const patches = rows.map(row => putPatch(PLUGIN_KIND, entityOf(env, actor, row, catalog)))
+          if (patches.length > 0) env.ctx.workspaceDomain.announce(space.id, patches)
+        }
+      }).catch(() => undefined)
+    })
+  }
   const disposers = [
-    env.ctx.on('plugin-manager/changed', () => { void catalog.refresh() }),
+    () => { disposed = true },
+    env.ctx.on('plugin-manager/changed', scheduleRefresh),
+    env.ctx.on('tools/change', scheduleRefresh),
     env.ctx.workspaceDomain.registerKind(PLUGIN_KIND, {
       list: (filter, actor) => {
         const wanted = filter.where?.['kind']
-        return pageOf(catalog.rows().filter(row => wanted === undefined || row['kind'] === wanted).map(row => entityOf(env, actor, row)), filter)
+        return pageOf(catalog.rows().filter(row => wanted === undefined || row['kind'] === wanted).map(row => entityOf(env, actor, row, catalog)), filter)
       },
       get: (id, actor) => {
         const row = catalog.rows().find(item => item.id === id)
-        return row === undefined ? undefined : entityOf(env, actor, row)
+        return row === undefined ? undefined : entityOf(env, actor, row, catalog)
       },
     }),
     ...registerBundleActions(env, catalog),

@@ -50,7 +50,26 @@ export function apply(ctx: Context): void {
     return await session.modelCatalog()
   }
   const commands = new OrgController(ctx.workspaceStore, loadCatalog)
-  ctx.effect(() => { commands.start(); return () => undefined }, 'client-ui-people: load the organization')
+  ctx.effect(() => {
+    commands.start()
+    const refreshModels = (): void => { void commands.refreshModels() }
+    const disposers: Array<() => void> = []
+    if (typeof ctx.remote.$on === 'function') {
+      disposers.push(
+        ctx.remote.$on('llm/adapters-updated', refreshModels),
+        ctx.remote.$on('settings/document-updated', refreshModels),
+        ctx.remote.$on('credentials/record-updated', refreshModels),
+        ctx.remote.$on('credentials/reference-updated', refreshModels),
+      )
+    }
+    const events = ctx as { readonly on?: (event: string, listener: () => void) => () => void }
+    if (typeof events.on === 'function') {
+      disposers.push(events.on('connection/reset', refreshModels))
+    }
+    return () => {
+      for (const dispose of disposers) dispose()
+    }
+  }, 'client-ui-people: load the organization')
   const inviteListeners = new Set<() => void>()
   let pendingInvite = false
   const inviteTrigger: InviteTrigger & { fire(): void } = {

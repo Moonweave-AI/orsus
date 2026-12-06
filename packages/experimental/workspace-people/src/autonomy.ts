@@ -10,6 +10,7 @@ import type { ActionDefinition, WorkspaceActor } from '@moonweaveai/dsh-experime
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { DEFAULT_AUTONOMY_KEY, alignCharter, defaultAutonomy, overrideOf, type Autonomy } from './charterAutonomy.ts'
 import { personEntity } from './people.ts'
+import type { Catalog } from './plugins.ts'
 import { autonomyModeSchema } from './schema.ts'
 import { spaceEntity } from './spaces.ts'
 import {
@@ -53,7 +54,7 @@ function liveAgent(ctx: PeopleContext, actor: WorkspaceActor, id: string): Resid
   return agent
 }
 
-function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initial: Autonomy): Array<() => void> {
+function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initial: Autonomy, catalog?: Catalog): Array<() => void> {
   const workspace = ctx.workspaceDomain
   return [
     workspace.registerAction('setAutonomy', {
@@ -83,7 +84,7 @@ function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initi
               })
             })
             await bump(domain, PERSON_KIND, before.id)
-            return { value: before.id, patches: putPatches(PERSON_KIND, [personEntity(ctx, domain, before.id, actor.spaceId)]) }
+            return { value: before.id, patches: putPatches(PERSON_KIND, [personEntity(ctx, domain, before.id, actor.spaceId, catalog)]) }
           },
           inverse: () => ({ action: 'setAutonomy', input: { agent: before.id, autonomy: prior } }),
         }
@@ -121,7 +122,7 @@ function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initi
             for (const agent of targets) await bump(domain, PERSON_KIND, agent.id)
             await bump(domain, SPACE_KIND, actor.spaceId)
             await syncHostDefaultPermissionPreset(ctx, input.autonomy)
-            const entities = targets.map(agent => personEntity(ctx, domain, agent.id, actor.spaceId))
+            const entities = targets.map(agent => personEntity(ctx, domain, agent.id, actor.spaceId, catalog))
             const space = ctx.spaceRegistry.getSpace(actor.spaceId)
             const spacePatches = space === undefined ? [] : [putPatch(SPACE_KIND, spaceEntity(ctx, domain, initial, space))]
             return { value: input.autonomy, patches: [...spacePatches, ...putPatches(PERSON_KIND, entities)] }
@@ -138,9 +139,10 @@ function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initi
  * @param ctx - Host services.
  * @param domain - the open people storage domain.
  * @param initial - the configured workspace default.
+ * @param catalog - optional live plugin catalog used to project bundle/capability grant levels.
  * @returns one disposer that removes both registrations.
  */
-export function registerAutonomy(ctx: PeopleContext, domain: PeopleDomain, initial: Autonomy): () => void {
-  const disposers = registerAutonomyActions(ctx, domain, initial)
+export function registerAutonomy(ctx: PeopleContext, domain: PeopleDomain, initial: Autonomy, catalog?: Catalog): () => void {
+  const disposers = registerAutonomyActions(ctx, domain, initial, catalog)
   return () => { for (const dispose of disposers) dispose() }
 }

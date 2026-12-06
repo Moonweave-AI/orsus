@@ -14,7 +14,7 @@ export const inject = ['tools', 'worktrees']
  * @param ctx - tool registry and worktree runtime.
  */
 export function apply(ctx: Context): void {
-  ctx.tools.register(defineTool({
+  const worktreeTool = defineTool({
     name: 'create_worktree',
     description: 'Create a new Git branch and worktree from a local commit, branch, or tag, then change this session\'s working directory to it. Defaults to HEAD and a generated name. Uncommitted files stay in the source checkout. Existing names fail. Use working_directory with cd to leave; the checkout and branch remain.',
     parameters: {
@@ -39,5 +39,7 @@ export function apply(ctx: Context): void {
       return ctx.worktrees.create(exec.agent, args, exec.signal)
     },
     presentCall: args => ({ card: 'generic', title: 'create_worktree', rawInput: args }),
-  }))
+  })
+  ctx.tools.register(worktreeTool)
+  ctx.tools.attestEffect(worktreeTool, { plugin: '@moonweaveai/dsh-experimental-tool-worktree', effect: 'write' })
 }

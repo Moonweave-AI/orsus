@@ -131,7 +131,10 @@ export function apply(ctx: ClientContext): void {
       label: () => t('command.label'),
       description: () => t('command.description'),
       icon: IconDataOutlineRegular,
-      available: session => sessions.subagentAddress(session.sessionId) === undefined,
+      available: (session) => {
+        const address = sessions.subagentAddress(session.sessionId)
+        return address === undefined || address.mode === 'continuable'
+      },
       ui: {
         kind: 'popupSelect',
         searchMode: 'fuzzy-label',
@@ -141,13 +144,15 @@ export function apply(ctx: ClientContext): void {
           noResults: t('search.empty'),
         }),
         options: async (session) => {
-          if (sessions.subagentAddress(session.sessionId) !== undefined) {
+          const address = sessions.subagentAddress(session.sessionId)
+          if (address !== undefined && address.mode !== 'continuable') {
             throw new Error('model selection is unavailable for addressed subagent sessions')
           }
           return optionsOf(await models.directoryFor(session.sessionId).load(), t)
         },
         onSelect: async (option, session) => {
-          if (sessions.subagentAddress(session.sessionId) !== undefined) {
+          const address = sessions.subagentAddress(session.sessionId)
+          if (address !== undefined && address.mode !== 'continuable') {
             throw new Error('model selection is unavailable for addressed subagent sessions')
           }
           const directory = models.directoryFor(session.sessionId)
@@ -177,7 +182,8 @@ export function apply(ctx: ClientContext): void {
       },
       inject: (sessionId): ModelSelectInjected => {
         const directory = models.directoryFor(sessionId)
-        const available = sessions.subagentAddress(sessionId) === undefined
+        const address = sessions.subagentAddress(sessionId)
+        const available = address === undefined || address.mode === 'continuable'
         return {
           available,
           directory: directory.store,

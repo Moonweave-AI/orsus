@@ -28,6 +28,8 @@ export const KNOWN_AGENT_CAPABILITY_PLUGINS: ReadonlySet<string> = new Set([
   '@moonweaveai/dsh-tool-pwsh',
   '@moonweaveai/dsh-tool-pwsh-persistent',
   '@moonweaveai/dsh-tool-terminal',
+  '@moonweaveai/dsh-tool-ralph',
+  '@moonweaveai/dsh-tool-session-query',
   '@moonweaveai/dsh-tool-web',
   '@moonweaveai/dsh-tool-todo',
   '@moonweaveai/dsh-tool-skill',
@@ -46,12 +48,26 @@ export const KNOWN_AGENT_CAPABILITY_PLUGINS: ReadonlySet<string> = new Set([
   '@moonweaveai/dsh-experimental-tool-agent-bus',
   '@moonweaveai/dsh-experimental-tool-agent-team',
   '@moonweaveai/dsh-experimental-tool-worktree',
+  '@moonweaveai/dsh-experimental-tool-environment',
   '@moonweaveai/dsh-experimental-workspace-knowledge',
   '@moonweaveai/dsh-api-space-controller',
+  '@moonweaveai/dsh-cua',
   '@moonweaveai/dsh-browser-use',
+  '@moonweaveai/dsh-experimental-computer-use-env',
+  '@moonweaveai/dsh-experimental-computer-use-cua-driver-native',
   '@moonweaveai/dsh-experimental-browser-use-playwright-mcp',
   '@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp',
   '@moonweaveai/dsh-experimental-browser-use-stagehand-native',
+  '@moonweaveai/dsh-experimental-render',
+  '@moonweaveai/dsh-experimental-evidence',
+  '@moonweaveai/dsh-experimental-scholar',
+  '@moonweaveai/dsh-experimental-research-loop',
+  '@moonweaveai/dsh-experimental-capability-catalog',
+  '@moonweaveai/dsh-experimental-intervention',
+  '@moonweaveai/dsh-experimental-pack-build',
+  '@moonweaveai/dsh-experimental-pack-design',
+  '@moonweaveai/dsh-experimental-pack-life',
+  '@moonweaveai/dsh-experimental-pack-systems',
 ])
 
 const SHELL_PLUGINS: readonly string[] = [
@@ -59,8 +75,17 @@ const SHELL_PLUGINS: readonly string[] = [
   '@moonweaveai/dsh-tool-bash-persistent',
   '@moonweaveai/dsh-tool-pwsh',
   '@moonweaveai/dsh-tool-pwsh-persistent',
-  '@moonweaveai/dsh-tool-terminal',
   '@moonweaveai/dsh-tool-jobs',
+]
+
+const BROWSER_PLUGINS: readonly string[] = [
+  '@moonweaveai/dsh-cua',
+  '@moonweaveai/dsh-experimental-computer-use-env',
+  '@moonweaveai/dsh-experimental-computer-use-cua-driver-native',
+  '@moonweaveai/dsh-experimental-browser-use-playwright-mcp',
+  '@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp',
+  '@moonweaveai/dsh-experimental-browser-use-stagehand-native',
+  '@moonweaveai/dsh-browser-use',
 ]
 
 const SPACES_WORK_PLUGINS: readonly string[] = [
@@ -95,6 +120,7 @@ export const CAPABILITY_PLUGIN_MAP: Readonly<Record<string, readonly string[]>> 
     '@moonweaveai/dsh-tool-subagent',
     '@moonweaveai/dsh-tool-subagent-control',
     '@moonweaveai/dsh-experimental-tool-agent-team',
+    '@moonweaveai/dsh-experimental-tool-agent-bus',
   ],
   spaces: SPACES_WORK_PLUGINS,
   work: SPACES_WORK_PLUGINS,
@@ -104,11 +130,24 @@ export const CAPABILITY_PLUGIN_MAP: Readonly<Record<string, readonly string[]>> 
   mcp: [
     '@moonweaveai/dsh-mcp-resources',
   ],
-  browser: [
-    '@moonweaveai/dsh-experimental-browser-use-playwright-mcp',
-    '@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp',
-    '@moonweaveai/dsh-experimental-browser-use-stagehand-native',
-    '@moonweaveai/dsh-browser-use',
+  browser: BROWSER_PLUGINS,
+  'cua-browser': BROWSER_PLUGINS,
+  environments: [
+    '@moonweaveai/dsh-experimental-tool-environment',
+  ],
+  'deep-research': [
+    '@moonweaveai/dsh-experimental-scholar',
+  ],
+  'research-loop': [
+    '@moonweaveai/dsh-experimental-research-loop',
+  ],
+  'verify-render': [
+    '@moonweaveai/dsh-experimental-render',
+    '@moonweaveai/dsh-experimental-evidence',
+  ],
+  'capability-catalog': [
+    '@moonweaveai/dsh-experimental-capability-catalog',
+    '@moonweaveai/dsh-experimental-intervention',
   ],
   calendar: [
     '@moonweaveai/dsh-tool-schedule',

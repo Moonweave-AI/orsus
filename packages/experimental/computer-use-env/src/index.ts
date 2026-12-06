@@ -185,11 +185,12 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
       await resources.dispose()
       await pool.dispose()
     }
-    yield ctx.tools.register({
+    const cuaReadMethods = new Set(['getCapabilities', 'getState', 'listWindows', 'screenshot', 'getApp'])
+    const cuaTool = {
       name: 'cua', description: DESCRIPTION,
       parameters: { ...z.record(z.string(), z.json()).parse(z.toJSONSchema(Request)), type: 'object' },
       output: { schema: {}, render: renderResult },
-      async execute(args, execution) {
+      async execute(args: Record<string, unknown>, execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1]) {
         const request = Request.parse(args)
         const agent = execution.agent
         if (agent === undefined) throw new Error('computer-use-env requires an agent-owned execution')
@@ -207,6 +208,11 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
           guard.release()
         }
       },
+    }
+    yield ctx.tools.register(cuaTool)
+    yield ctx.tools.attestEffect(cuaTool, {
+      plugin: '@moonweaveai/dsh-experimental-computer-use-env',
+      effect: args => typeof args === 'object' && args !== null && 'method' in args && typeof args.method === 'string' && cuaReadMethods.has(args.method) ? 'read' : 'write',
     })
     yield ctx.systemPrompt.section({
       name: 'computer-use:dsh-computer-use-env', order: ctx.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE'),

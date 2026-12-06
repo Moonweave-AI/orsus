@@ -282,11 +282,12 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
       if (method === 'listWindows') execution.coordinates.observe(parsedParams.appHandle as CuaAppHandle, WindowsResult.parse(result))
       return result
     }
-    yield ctx.tools.register({
+    const cuaReadMethods = new Set(['getCapabilities', 'getState', 'listWindows', 'screenshot', 'getApp'])
+    const cuaTool = {
       name: 'cua', description: backend.description,
       parameters: { ...z.record(z.string(), z.json()).parse(z.toJSONSchema(Request)), type: 'object' },
       output: { schema: {}, render: renderResult },
-      async execute(args, execution) {
+      async execute(args: Record<string, unknown>, execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1]) {
         const request = Request.parse(args)
         const agent = executionAgent(execution)
         execution.signal.throwIfAborted()
@@ -325,6 +326,11 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           pending.delete(operation)
         }
       },
+    }
+    yield ctx.tools.register(cuaTool)
+    yield ctx.tools.attestEffect(cuaTool, {
+      plugin: '@moonweaveai/dsh-cua',
+      effect: args => typeof args === 'object' && args !== null && 'method' in args && typeof args.method === 'string' && cuaReadMethods.has(args.method) ? 'read' : 'write',
     })
     yield ctx.systemPrompt.section({
       name: 'computer-use:dsh-cua', order: ctx.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE'),

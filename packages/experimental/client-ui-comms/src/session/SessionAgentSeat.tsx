@@ -118,7 +118,7 @@ export function resolveSessionAgent(
   const byId = new Map(agents.map(agent => [agent.id, agent]))
   const local = sessionId === undefined ? undefined : selection.get(sessionId)
   if (local === BUILTIN_SESSION_AGENT_ID) {
-    return agents.length > 0 ? agents[0] : BUILTIN_SESSION_AGENT
+    return BUILTIN_SESSION_AGENT
   }
   if (local !== undefined && byId.has(local)) return byId.get(local)
   if (sessionId !== undefined) {
@@ -126,14 +126,11 @@ export function resolveSessionAgent(
     if (persisted !== undefined && byId.has(persisted)) return byId.get(persisted)
   }
   if (options?.fallbackToFirst === false) {
-    if (options.includeBuiltinFallback === true) {
-      return agents.length > 0 ? agents[0] : BUILTIN_SESSION_AGENT
-    }
-    return undefined
+    return options.includeBuiltinFallback === true ? BUILTIN_SESSION_AGENT : undefined
   }
   const fallbackDefault = selection.get(DEFAULT_KEY)
   if (fallbackDefault === BUILTIN_SESSION_AGENT_ID) {
-    return agents.length > 0 ? agents[0] : BUILTIN_SESSION_AGENT
+    return BUILTIN_SESSION_AGENT
   }
   if (fallbackDefault !== undefined && byId.has(fallbackDefault)) return byId.get(fallbackDefault)
   if (agents.length > 0) return agents[0]
@@ -344,6 +341,8 @@ export interface SessionAgentSeatInjected {
   readonly selection: SessionAgentSelectionStore
   readonly onOpenPeople?: (() => void) | undefined
   readonly onSyncSessionModel?: SessionModelSync | undefined
+  /** Resolve a subagent or teammate child Session's own display identity before falling back to top-level agent selection. */
+  readonly resolveSubagentIdentity?: ((sessionId: string, people: readonly PersonEntity[]) => WorkspaceAgentOption | undefined) | undefined
   readonly t: SessionTranslate
 }
 
@@ -698,11 +697,13 @@ export type SessionHeaderAgentProps = Pick<PropsRuntime<'conversation.session.he
  * @returns the agent avatar and name badge, or null for unbound historical non-blank Sessions.
  */
 export function SessionHeaderAgent(props: SessionHeaderAgentProps): ReactNode {
-  const { sessionId, isBlank, useWorkSessions, usePeople, selection, onOpenPeople, onSyncSessionModel, t } = props
+  const { sessionId, isBlank, useWorkSessions, usePeople, selection, onOpenPeople, onSyncSessionModel, resolveSubagentIdentity, t } = props
   const push = lab.useLabToast()
   const workSessions = useWorkSessions(view => view.items)
   const people = usePeople(items => items)
-  const { agents, current } = useSelectedAgent(selection, sessionId, workSessions, people, { fallbackToFirst: isBlank })
+  const subagentIdentity = !isBlank && sessionId !== undefined ? resolveSubagentIdentity?.(sessionId, people) : undefined
+  const { agents, current: selected } = useSelectedAgent(selection, sessionId, workSessions, people, { fallbackToFirst: isBlank })
+  const current = subagentIdentity ?? selected
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -805,13 +806,17 @@ export type SessionAssistantIdentityProps = Pick<
 export function SessionAssistantIdentity(props: SessionAssistantIdentityProps): ReactNode {
   const {
     sessionId, previousSeq, turnPreviousSeq, turn, time, isCurrentActiveTurn, model,
-    useProjection, useWorkSessions, usePeople, selection, t,
+    useProjection, useWorkSessions, usePeople, selection, resolveSubagentIdentity, t,
   } = props
   const workSessions = useWorkSessions(view => view.items)
   const people = usePeople(items => items)
   const liveModelSelection = useProjection?.('modelSelection')
-  const { current } = useSelectedAgent(selection, sessionId, workSessions, people)
-  const active = current ?? BUILTIN_SESSION_AGENT
+  const subagentIdentity = resolveSubagentIdentity?.(sessionId, people)
+  const { current } = useSelectedAgent(selection, sessionId, workSessions, people, {
+    fallbackToFirst: false,
+    includeBuiltinFallback: true,
+  })
+  const active = subagentIdentity ?? current ?? BUILTIN_SESSION_AGENT
   const sameTurnPrevious = turn !== undefined ? turnPreviousSeq : previousSeq
   const isActive = isCurrentActiveTurn ?? (turn === undefined)
   const snap = lab.useAgentActivity(isActive ? active.id : '')

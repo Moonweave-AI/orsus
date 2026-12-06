@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { IconTrashOutlineRegular, SettingsDialog, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import { Activity } from './Activity.tsx'
-import { outcomeErrorText, type ModelOption, type OrgController, type Outcome } from './controller.ts'
+import { outcomeErrorText, type ModelOption, type OrgController, type OrgPluginOption, type Outcome } from './controller.ts'
 import type { PeopleKey, PeopleT } from './locales.ts'
 import type { AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
@@ -21,7 +21,10 @@ const CAPABILITY_KEYS: Readonly<Record<string, PeopleKey>> = {
   files: 'cap.files',
   content: 'cap.content',
   shell: 'cap.shell',
+  terminal: 'cap.terminal',
   web: 'cap.web',
+  feeds: 'cap.feeds',
+  subagents: 'cap.subagents',
   browser: 'cap.browser',
   github: 'cap.github',
   calendar: 'cap.calendar',
@@ -34,6 +37,21 @@ const CAPABILITY_KEYS: Readonly<Record<string, PeopleKey>> = {
   lsp: 'cap.lsp',
   worktree: 'cap.worktree',
 }
+
+const CORE_CAPABILITY_ROWS: readonly {
+  readonly id: string
+  readonly labelKey: PeopleKey
+  readonly fallbackKey?: string
+  readonly readOnly?: boolean
+}[] = [
+  { id: 'files', labelKey: 'cap.files' },
+  { id: 'content', labelKey: 'cap.content' },
+  { id: 'terminal', labelKey: 'cap.terminal', fallbackKey: 'shell' },
+  { id: 'web', labelKey: 'cap.web', readOnly: true },
+  { id: 'feeds', labelKey: 'cap.feeds', readOnly: true },
+  { id: 'subagents', labelKey: 'cap.subagents' },
+  { id: 'browser', labelKey: 'cap.browser' },
+]
 
 const ACRONYMS: Readonly<Record<string, string>> = {
   ai: 'AI',
@@ -91,6 +109,8 @@ export interface AgentProfileProps {
   readonly modelOptions?: readonly ModelOption[]
   /** Workspace default model route (`provider/model`), when available. */
   readonly defaultModel?: string | undefined
+  /** Live grantable plugin and connector catalog entries from the Host. */
+  readonly plugins?: readonly OrgPluginOption[]
   /** Optional MCP connectors list (kept for caller compatibility; managed in Customize). */
   readonly connectors?: readonly ConnectorOption[]
   readonly locale?: string | undefined
@@ -108,7 +128,7 @@ export interface AgentProfileProps {
  */
 export function AgentProfile({
   t, agent, people, allowances, roles = [], teams = [], commands, modelOptions = [], defaultModel,
-  connectors = [], locale, openInbox, onClose, onDone,
+  plugins = [], connectors = [], locale, openInbox, onClose, onDone,
 }: AgentProfileProps): ReactNode {
   const [tab, setTab] = useState<Tab>('overview')
   const [name, setName] = useState(agent.name)
@@ -136,6 +156,13 @@ export function AgentProfile({
     model: agent.model ?? '',
     roleId: agent.roleId ?? '',
   })
+
+  // Refresh live Host model options whenever the dialog opens so newly configured models appear immediately.
+  useEffect(() => {
+    if (typeof commands.refreshModels === 'function') {
+      void commands.refreshModels()
+    }
+  }, [commands])
 
   // Keep draft fields synced whenever the backing store entity updates (Undo, external edits, or switching agents)
   // without clobbering a field the user is actively modifying.
@@ -337,13 +364,68 @@ export function AgentProfile({
       </div>
     )
   } else if (tab === 'permissions') {
-    const permIds = [...new Set([...Object.keys(agent.perms ?? {}), ...connectors.map(entry => entry.id)])]
-    const accessItems: readonly { readonly id: AccessLevel; readonly label: string }[] = [
+    const preferZh = locale?.toLowerCase().startsWith('zh') ?? (t('level.off') === '关')
+    const allAccessItems: readonly { readonly id: AccessLevel; readonly label: string }[] = [
       { id: 'off', label: t('level.off') },
       { id: 'read', label: t('level.read') },
       { id: 'ask', label: t('level.ask') },
       { id: 'write', label: t('level.write') },
     ]
+    const itemsFor = (grantLevels?: readonly ('read' | 'ask' | 'write')[]): readonly { readonly id: AccessLevel; readonly label: string }[] => {
+      if (grantLevels === undefined || grantLevels.length === 0) return allAccessItems
+      const allowed = new Set<AccessLevel>(['off', ...grantLevels])
+      return allAccessItems.filter(item => allowed.has(item.id))
+    }
+    const labelOfPlugin = (plugin: OrgPluginOption): string => {
+      if (preferZh && plugin.titleLocalized?.zh !== undefined && plugin.titleLocalized.zh.trim() !== '') {
+        return plugin.titleLocalized.zh
+      }
+      if (plugin.titleLocalized?.en !== undefined && plugin.titleLocalized.en.trim() !== '') {
+        return plugin.titleLocalized.en
+      }
+      return plugin.name
+    }
+    const pluginById = new Map(plugins.map(plugin => [plugin.id, plugin]))
+    const builtinIds = new Set<string>([
+      ...CORE_CAPABILITY_ROWS.map(row => row.id),
+      'shell', 'loop', 'runtime', 'spaces', 'work', 'cua-browser',
+    ])
+    const grantableExtras = plugins.filter((plugin) => {
+      if (plugin.installed === false || plugin.on === false || builtinIds.has(plugin.id)) return false
+      if (plugin.grantable !== undefined) return plugin.grantable && (plugin.grantLevels?.length ?? 0) > 0
+      return plugin.kind === 'connector'
+    })
+    const extraToolPacks = grantableExtras.filter(plugin => plugin.kind !== 'connector')
+    const extraConnectors = grantableExtras.filter(plugin => plugin.kind === 'connector')
+    const fallbackPermIds = plugins.length === 0
+      ? [...new Set([...Object.keys(agent.perms ?? {}), ...connectors.map(entry => entry.id)])]
+      : []
+
+    const renderAccessRow = (
+      id: string,
+      label: string,
+      rawLevel: AccessLevel,
+      levels: readonly { readonly id: AccessLevel; readonly label: string }[],
+    ): ReactNode => {
+      const readOnlyRow = levels.length === 2 && levels[1]?.id === 'read'
+      const value: AccessLevel = readOnlyRow && rawLevel !== 'off' ? 'read' : rawLevel
+      return (
+        <SettingItem
+          key={id}
+          label={label}
+          control={(
+            <Segmented<AccessLevel>
+              variant="light"
+              aria-label={label}
+              value={value}
+              onChange={(next) => { void runSave(() => commands.setAccess(agent.id, id, next), t('access.set')) }}
+              items={levels}
+            />
+          )}
+        />
+      )
+    }
+
     body = (
       <div className={css.form}>
         {errorText !== null && <div className={css.errBanner} role="alert">{errorText}</div>}
@@ -363,28 +445,54 @@ export function AgentProfile({
             />
           ))}
         </SettingCard>
-        {permIds.length > 0 && (
+        {plugins.length > 0 && (
+          <SettingSection title={t('permissions.core')}>
+            <SettingCard>
+              {CORE_CAPABILITY_ROWS.flatMap(({ id, labelKey, fallbackKey, readOnly }) => {
+                const catalogRow = pluginById.get(id) ?? (id === 'browser' ? pluginById.get('cua-browser') : undefined)
+                const current: AccessLevel = agent.perms?.[id] ?? (fallbackKey === undefined ? undefined : agent.perms?.[fallbackKey]) ?? 'off'
+                if (catalogRow?.grantable === false && current === 'off') return []
+                const levels = catalogRow?.grantLevels !== undefined && catalogRow.grantLevels.length > 0
+                  ? itemsFor(catalogRow.grantLevels)
+                  : (readOnly === true ? itemsFor(['read']) : allAccessItems)
+                return [renderAccessRow(id, t(labelKey), current, levels)]
+              })}
+            </SettingCard>
+          </SettingSection>
+        )}
+        {extraToolPacks.length > 0 && (
           <SettingSection title={t('permissions.plugins')}>
             <SettingCard>
-              {permIds.map((pluginId) => {
-                const label = humanizePluginId(pluginId, connectors, t)
-                const level: AccessLevel = agent.perms?.[pluginId] ?? 'off'
-                return (
-                  <SettingItem
-                    key={pluginId}
-                    label={label}
-                    control={(
-                      <Segmented<AccessLevel>
-                        variant="light"
-                        aria-label={label}
-                        value={level}
-                        onChange={(next) => { void runSave(() => commands.setAccess(agent.id, pluginId, next), t('access.set')) }}
-                        items={accessItems}
-                      />
-                    )}
-                  />
-                )
-              })}
+              {extraToolPacks.map(plugin => renderAccessRow(
+                plugin.id,
+                labelOfPlugin(plugin),
+                agent.perms?.[plugin.id] ?? 'off',
+                itemsFor(plugin.grantLevels),
+              ))}
+            </SettingCard>
+          </SettingSection>
+        )}
+        {extraConnectors.length > 0 && (
+          <SettingSection title={t('permissions.connectors')}>
+            <SettingCard>
+              {extraConnectors.map(plugin => renderAccessRow(
+                plugin.id,
+                labelOfPlugin(plugin),
+                agent.perms?.[plugin.id] ?? 'off',
+                itemsFor(plugin.grantLevels),
+              ))}
+            </SettingCard>
+          </SettingSection>
+        )}
+        {fallbackPermIds.length > 0 && (
+          <SettingSection title={t('permissions.plugins')}>
+            <SettingCard>
+              {fallbackPermIds.map(pluginId => renderAccessRow(
+                pluginId,
+                humanizePluginId(pluginId, connectors, t),
+                agent.perms?.[pluginId] ?? 'off',
+                allAccessItems,
+              ))}
             </SettingCard>
           </SettingSection>
         )}

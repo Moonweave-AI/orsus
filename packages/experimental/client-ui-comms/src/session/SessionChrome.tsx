@@ -452,7 +452,10 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
 
   const push = lab.useLabToast()
   const nameOf = (id: string): string => people.find(person => person.id === id)?.name ?? id
-  const resolvedAgent = resolveSessionAgent(selectedOverrides, sessionId, view.items, people)
+  const resolvedAgent = resolveSessionAgent(selectedOverrides, sessionId, view.items, people, {
+    fallbackToFirst: isBlank,
+    includeBuiltinFallback: true,
+  })
   const agentId = resolvedAgent?.builtin === true ? workSession?.agent : (resolvedAgent?.id ?? workSession?.agent)
   const boundPerson = agentId === undefined ? undefined : people.find(person => person.id === agentId)
   const unifiedMode: UnifiedPermissionMode = presetToMode(permissionPreset)

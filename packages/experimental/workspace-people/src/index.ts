@@ -77,8 +77,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       closed = true
       return domain.close()
     }
-    yield registerPeople(ctx, domain, config)
-    yield registerAutonomy(ctx, domain, config.defaultAutonomy)
+    yield registerPeople(ctx, domain, config, plugins)
+    yield registerAutonomy(ctx, domain, config.defaultAutonomy, plugins)
     yield registerTeams({ ctx, domain })
     yield registerSpaces({ ctx, domain }, config.defaultAutonomy)
     yield registerThemes({ ctx, domain })
@@ -96,7 +96,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           case 'archived':
           case 'reactivated': {
             const spaceId = change.resident.charter.personaPage.spaceId
-            const current = personEntity(ctx, domain, change.resident.id, spaceId)
+            const current = personEntity(ctx, domain, change.resident.id, spaceId, plugins)
             if (current === undefined) return
             if (change.kind === 'charter-amended' && (lastAnnouncedRev.get(current.id) ?? -1) < current.rev) {
               lastAnnouncedRev.set(current.id, current.rev)
@@ -106,7 +106,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
             try {
               await bump(domain, PERSON_KIND, change.resident.id)
               if (isClosed()) return
-              const updated = personEntity(ctx, domain, change.resident.id, spaceId)
+              const updated = personEntity(ctx, domain, change.resident.id, spaceId, plugins)
               if (updated !== undefined) {
                 lastAnnouncedRev.set(updated.id, updated.rev)
                 ctx.workspaceDomain.announce(spaceId, [putPatch(PERSON_KIND, updated)])

@@ -211,8 +211,13 @@ describe('SessionAgentSeat', () => {
     const storeStub = { act } as never as WorkspaceStore
     const selection = createSessionAgentSelectionStore(storeStub)
     const sessionId = 'multi-turn-session' as SessionId
-    const emptySessions: KindView<SessionEntity> = { status: 'ready', refreshing: false, items: [], byId: new Map() }
-    const useEmpty = <T,>(select: (view: KindView<SessionEntity>) => T): T => select(emptySessions)
+    const boundSessions: KindView<SessionEntity> = {
+      status: 'ready',
+      refreshing: false,
+      items: [{ id: EntityId(sessionId), rev: 1, sessionId, title: 'Multi-turn', agent: 'atlas', status: 'idle', created: 1000 }],
+      byId: new Map(),
+    }
+    const useBound = <T,>(select: (view: KindView<SessionEntity>) => T): T => select(boundSessions)
     const usePeople = <T,>(select: (items: readonly PersonEntity[]) => T): T => select(people)
 
     reactAct(() => { lab.setAgentActivity('atlas', 'thinking') })
@@ -227,7 +232,7 @@ describe('SessionAgentSeat', () => {
             time={new Date(2026, 0, 1, 10, 24).getTime()}
             isCurrentActiveTurn={false}
             model="claude-sonnet-4"
-            useWorkSessions={useEmpty}
+            useWorkSessions={useBound}
             usePeople={usePeople}
             selection={selection}
             t={t}
@@ -243,7 +248,7 @@ describe('SessionAgentSeat', () => {
             time={new Date(2026, 0, 1, 10, 25).getTime()}
             isCurrentActiveTurn
             model="claude-sonnet-4"
-            useWorkSessions={useEmpty}
+            useWorkSessions={useBound}
             usePeople={usePeople}
             selection={selection}
             t={t}
@@ -336,7 +341,7 @@ describe('SessionAgentSeat', () => {
     expect(screen.queryByText('deepseek-flash')).toBeNull()
   })
 
-  it('hides builtin Atlas from picker menus and overrides stale builtin selection whenever real Org agents exist', () => {
+  it('hides builtin Atlas from picker menus while preserving Atlas identity on unbound historical sessions', () => {
     const act = vi.fn(async () => ({ ok: true as const, value: 'ses_real' }))
     const storeStub = { act } as never as WorkspaceStore
     const selection = createSessionAgentSelectionStore(storeStub)
@@ -350,15 +355,17 @@ describe('SessionAgentSeat', () => {
     ]
     const usePeople = <T,>(select: (items: readonly PersonEntity[]) => T): T => select(customPeople)
 
-    // Even if a stale builtin Atlas id is present in local overrides, resolve to the first real Org agent.
-    const staleMap = new Map<string, string>([
+    // Explicit builtin Atlas selection and unbound historical sessions stay Atlas even after real Org agents are created.
+    const builtinMap = new Map<string, string>([
       [sessionId, BUILTIN_SESSION_AGENT_ID],
       ['__default__', BUILTIN_SESSION_AGENT_ID],
     ])
-    expect(resolveSessionAgent(staleMap, sessionId, [], customPeople)?.name).toBe('子智')
+    expect(resolveSessionAgent(builtinMap, sessionId, [], customPeople)?.name).toBe('Atlas')
     expect(
       resolveSessionAgent(new Map(), sessionId, [], customPeople, { fallbackToFirst: false, includeBuiltinFallback: true })?.name,
-    ).toBe('子智')
+    ).toBe('Atlas')
+    // Blank sessions without a prior override still default to the first real Org agent.
+    expect(resolveSessionAgent(new Map(), sessionId, [], customPeople)?.name).toBe('子智')
 
     render(
       <WorkspaceAgentChip

@@ -11,7 +11,7 @@
 
 import type { Agent, AgentOptions } from '@moonweaveai/dsh-agent'
 import type { Branded } from '@moonweaveai/dsh-brand'
-import type { ContentBlock, MessageId } from '@moonweaveai/dsh-llm'
+import type { ContentBlock, MessageId, MessageSource } from '@moonweaveai/dsh-llm'
 import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session'
 import type { ObjectJsonSchema } from '@moonweaveai/dsh-tools'
 
@@ -144,8 +144,10 @@ export interface SubagentStartRequest {
   readonly agentPreset?: string
   /** Optional short display label persisted with a session-backed child. */
   readonly label?: string
-  /** Content delivered as the child's user message. */
+  /** Content delivered as the child's initial message. */
   readonly prompt: ContentBlock[]
+  /** Optional message source attribution for the child's initial prompt; defaults to `{ kind: 'user' }`. */
+  readonly source?: MessageSource
   /**
    * The spawning agent. Its effective directory supplies the default cwd;
    * in-process children retain its origin, lineage, and delegation depth.

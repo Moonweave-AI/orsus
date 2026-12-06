@@ -10,7 +10,7 @@ afterEach(async () => {
   vi.useRealTimers()
   for (const host of hosts.splice(0).reverse()) await host.ctx.fiber.dispose()
 })
-async function fixture(options: { defaultAgentModel?: string } = {}) {
+async function fixture(options: Parameters<typeof setup>[0] = {}) {
   const host = await setup(options)
   hosts.push(host)
   return host
@@ -844,5 +844,94 @@ describe('purge', () => {
     expect(reactivatedPatch).toBeDefined()
     expect(reactivatedPatch!.rev).toBeGreaterThan(revAfterArchive)
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ status: 'active' })
+  })
+
+  it('expands grantable bundles onto attested child modules, projects bundle perms back, and rejects non-tool UI bundles', async () => {
+    const toolDefs: Record<string, { readonly name: string; readonly plugin: string; readonly effect: 'read' | 'write' }> = {
+      session_search: { name: 'session_search', plugin: '@moonweaveai/dsh-tool-session-query', effect: 'read' },
+      team_spawn: { name: 'team_spawn', plugin: '@moonweaveai/dsh-experimental-tool-agent-team', effect: 'write' },
+    }
+    const { act, domain, human, owner, residents } = await fixture({
+      bundles: [
+        {
+          name: '@moonweaveai/dsh-experimental-session-search',
+          installed: true,
+          enabled: true,
+          official: true,
+          removable: true,
+          rows: [{ rowId: 'session-query', moduleName: '@moonweaveai/dsh-tool-session-query' }],
+          meta: { title: { en: 'Session search', zh: '会话搜索' } },
+        },
+        {
+          name: '@moonweaveai/dsh-experimental-agent-team-profile',
+          installed: true,
+          enabled: true,
+          official: true,
+          removable: true,
+          rows: [{ rowId: 'tool-team', moduleName: '@moonweaveai/dsh-experimental-tool-agent-team' }],
+          meta: { title: { en: 'Agent Teams', zh: '智能体团队' } },
+        },
+        {
+          name: '@moonweaveai/dsh-experimental-cot-translation-bundle',
+          installed: true,
+          enabled: true,
+          official: true,
+          removable: true,
+          rows: [{ rowId: 'ui-cot', moduleName: '@moonweaveai/dsh-experimental-client-ui-cot-translation' }],
+          meta: { title: { en: 'Machine translation of reasoning', zh: '思考过程翻译' } },
+        },
+      ],
+      beforePlugin: (ctx) => {
+        const provider = ctx as { provide(key: string, value: unknown): void }
+        provider.provide('tools', {
+          schemas: () => Object.values(toolDefs).map(item => ({ name: item.name, description: '' })),
+          get: (name: string) => toolDefs[name],
+          attestedEffect: (def: { readonly plugin: string; readonly effect: 'read' | 'write' }) => ({
+            plugin: def.plugin, effect: def.effect, intrinsic: false,
+          }),
+        })
+        provider.provide('agentPresets', {
+          compositionInventory: async () => [{ id: 'resident' }],
+          acquireScope: async () => ({ key: Symbol('resident'), async [Symbol.asyncDispose]() {} }),
+        })
+      },
+    })
+
+    const sessionSearchRow = domain.get('plugin', EntityId('@moonweaveai/dsh-experimental-session-search'), human(owner))
+    expect(sessionSearchRow).toMatchObject({
+      grantable: true,
+      grantLevels: ['read'],
+      grantTargets: ['@moonweaveai/dsh-tool-session-query'],
+    })
+    const uiBundleRow = domain.get('plugin', EntityId('@moonweaveai/dsh-experimental-cot-translation-bundle'), human(owner))
+    expect(uiBundleRow?.['grantable']).toBe(false)
+
+    // Granting a read-only wrapper bundle expands onto its child attested module and clamps write -> read.
+    const grantedRead = await act('setAccess', {
+      agent: 'ask',
+      plugin: '@moonweaveai/dsh-experimental-session-search',
+      level: 'write',
+    }, human(owner))
+    expect(grantedRead.ok).toBe(true)
+    expect(residents.get('ask')!.charter.capabilities!.pluginPermissions?.['@moonweaveai/dsh-tool-session-query']).toBe('read')
+    expect((domain.get('person', EntityId('ask'), human(owner))?.['perms'] as Record<string, string>)['@moonweaveai/dsh-experimental-session-search']).toBe('read')
+
+    // Revoking the bundle removes its child attested module from the charter.
+    const revoked = await act('setAccess', {
+      agent: 'ask',
+      plugin: '@moonweaveai/dsh-experimental-session-search',
+      level: 'off',
+    }, human(owner))
+    expect(revoked.ok).toBe(true)
+    expect(residents.get('ask')!.charter.capabilities!.pluginPermissions?.['@moonweaveai/dsh-tool-session-query']).toBeUndefined()
+    expect((domain.get('person', EntityId('ask'), human(owner))?.['perms'] as Record<string, string>)['@moonweaveai/dsh-experimental-session-search']).toBeUndefined()
+
+    // Attempting to grant a non-tool UI bundle fails loudly instead of silently no-oping.
+    const rejected = await act('setAccess', {
+      agent: 'ask',
+      plugin: '@moonweaveai/dsh-experimental-cot-translation-bundle',
+      level: 'write',
+    }, human(owner))
+    expect(rejected).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'agent.access-ungrantable' } })
   })
 })

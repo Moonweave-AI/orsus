@@ -6,6 +6,7 @@ import css from './MessageItem.module.css'
 
 const EMPTY_LABELS: readonly string[] = []
 const LEGACY_SWARM_DIRECTIVE_PREFIX = /^\[Swarm Mode · Crew:[^\n]*\]\r?\nCoordinate this request as a multi-agent swarm[^\n]*\r?\n\r?\n/u
+const STRUCTURED_HANDOFF_PREFIX = /^Structured handoff from ([^\r\n]+)(?:\r?\n|$)/u
 
 /**
  * Remove legacy client-injected Swarm Mode wrapper prefixes from historical user messages
@@ -28,12 +29,20 @@ export function stripLegacySwarmDirectivePrefix(rawText: string): string {
 export function UserContent({ content, loadImage, facts, interactive = false, ellipsis = false, renderSlot, renderFactorySlot, t }:
 FactoryComponentPropsOf<'conversation.chat.user.content'>) {
   const { text: rawText, attachments, extraBlocks, referenceLabels = EMPTY_LABELS } = content
-  const text = stripLegacySwarmDirectivePrefix(rawText)
+  const stripped = stripLegacySwarmDirectivePrefix(rawText)
+  const handoffMatch = STRUCTURED_HANDOFF_PREFIX.exec(stripped)
+  const handoffSender = handoffMatch?.[1]?.trim()
+  const text = handoffMatch !== null ? stripped.slice(handoffMatch[0].length) : stripped
   const compactImages = attachments.length > 1
   const truncated = (total: number): string => t('json.truncated', { total })
   const showBubble = text !== '' || extraBlocks.length > 0
   return (
     <div className={css.userStack}>
+      {handoffSender !== undefined && handoffSender !== '' && (
+        <span className={css.handoffBadge} data-handoff-sender={handoffSender}>
+          {t('message.handoffFrom', { sender: handoffSender })}
+        </span>
+      )}
       {attachments.length > 0 && (
         <div className={css.attachmentRow} data-message-attachments>
           {attachments.map((attachment, index) => attachment.type === 'image'

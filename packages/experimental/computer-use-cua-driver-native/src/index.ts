@@ -115,6 +115,11 @@ export async function apply(ctx: Context): Promise<void> {
         },
       })
       inner.tools.register(definition)
+      const isRead = /^(?:get_|list_|screenshot|snapshot|read_)/.test(tool.name)
+      inner.tools.attestEffect(definition, {
+        plugin: '@moonweaveai/dsh-experimental-computer-use-cua-driver-native',
+        effect: isRead ? 'read' : 'write',
+      })
     }
     inner.on('tools/execute', async (exec, next) => {
       if (!names.has(exec.name)) return next()

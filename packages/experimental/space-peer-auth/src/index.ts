@@ -309,6 +309,21 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
           ctx.logger.error('The new Space could not provision its local owner.', error)
         })
       })
+      const syncFromMountedAccount = (): void => {
+        provisioning = provisioning.then(async () => {
+          const account = readCantiluneAccount(ctx)
+          if (account === undefined) return
+          const [activeIdentity, hasRegistered] = await Promise.all([account.getActiveIdentity(), account.hasRegisteredAccounts()])
+          if (activeIdentity !== null || hasRegistered) {
+            await syncAccountIdentity(activeIdentity, hasRegistered)
+          }
+        }).catch((error: unknown) => {
+          ctx.logger.error('Could not synchronize Space isolation after account mount.', error)
+        })
+      }
+      ctx.inject(['cantiluneAccount' as never], () => {
+        syncFromMountedAccount()
+      })
       provisioning = (async () => {
         const account = readCantiluneAccount(ctx)
         if (account !== undefined) {
@@ -463,6 +478,24 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
     }
     return isCurrent() ? { peer: binding.peer, isCurrent } : undefined
   })
+  const readAccountState = (): typeof accountState => accountState
   await provisioning
-  if (owner.bindOrganization) await ctx.inject(['storageDomain'], mountLocalOrganizationSpace).await()
+  if (owner.bindOrganization) {
+    await ctx.inject(['storageDomain'], mountLocalOrganizationSpace).await()
+    // Re-bind the active Space after localOrganizationSpace mounts so an account that synced during early
+    // provisioning binds immediately and notifies connected clients via `space/changed`.
+    if (owner.enabled && isLoopbackOnlyHost(ctx)) {
+      const currentState = readAccountState()
+      if (currentState.mode === 'account') {
+        await syncAccountIdentity(currentState.identity, true)
+      } else if (currentState.mode === 'signed-out') {
+        ctx.get('localOrganizationSpace')?.clearActiveSpace?.()
+      } else {
+        const bound = ctx.get('localOrganizationSpace')?.readOwner()
+        if (bound !== undefined) {
+          ctx.emit('space/changed', { spaceId: bound.spaceId, reason: 'local-organization-bound' })
+        }
+      }
+    }
+  }
 }

@@ -102,6 +102,29 @@ function levelOf(
   return 'off'
 }
 
+const LEVEL_LABEL_KEY: Readonly<Record<PluginAccessLevel, CommsSessionKey>> = {
+  off: 'levelOff',
+  read: 'levelRead',
+  ask: 'levelAsk',
+  write: 'levelWrite',
+}
+
+function levelsFor(grantLevels?: readonly ('read' | 'ask' | 'write')[]): readonly { readonly level: PluginAccessLevel; readonly labelKey: CommsSessionKey }[] {
+  if (grantLevels === undefined || grantLevels.length === 0) return ACCESS_LEVELS
+  const allowed: PluginAccessLevel[] = ['off', ...grantLevels]
+  return allowed.map(level => ({ level, labelKey: LEVEL_LABEL_KEY[level] }))
+}
+
+function localizedPluginName(plugin: SessionPluginItem, preferZh: boolean): string {
+  if (preferZh && plugin.titleLocalized?.zh !== undefined && plugin.titleLocalized.zh.trim() !== '') {
+    return plugin.titleLocalized.zh
+  }
+  if (plugin.titleLocalized?.en !== undefined && plugin.titleLocalized.en.trim() !== '') {
+    return plugin.titleLocalized.en
+  }
+  return plugin.name
+}
+
 /**
  * Render the unified Session Permission & Capability Popover. Escape closes it; an allowance never carries over to
  * a branch, and an agent never grants its own access.
@@ -126,11 +149,84 @@ export function GrantsPopover({
 }: GrantsPopoverProps): ReactNode {
   const active = allowances.filter(allowance => allowance.status === 'active')
   const granted = new Set(active.map(allowance => allowance.capability))
+  const preferZh = t('levelOff') === '关'
 
-  const builtinIds = new Set<string>([...BUILTIN_CAPABILITIES.map(item => item.id), 'shell', 'loop', 'runtime'])
-  const extraPlugins = (plugins ?? []).filter(
-    plugin => plugin.installed !== false && plugin.on !== false && !builtinIds.has(plugin.id),
-  )
+  const pluginById = new Map((plugins ?? []).map(plugin => [plugin.id, plugin]))
+  const builtinIds = new Set<string>([
+    ...BUILTIN_CAPABILITIES.map(item => item.id),
+    'shell', 'loop', 'runtime', 'spaces', 'work', 'cua-browser',
+  ])
+  const grantableExtras = (plugins ?? []).filter((plugin) => {
+    if (plugin.installed === false || plugin.on === false || builtinIds.has(plugin.id)) return false
+    // When host supplies `grantable` metadata, strictly hide non-tool UI/policy/host bundles.
+    if (plugin.grantable !== undefined) return plugin.grantable && (plugin.grantLevels?.length ?? 0) > 0
+    // Fallback for minimal callers/tests that pass raw plugins without host metadata.
+    return plugin.kind === 'connector'
+  })
+  const extraToolsAndPacks = grantableExtras.filter(plugin => plugin.kind !== 'connector')
+  const extraConnectors = grantableExtras.filter(plugin => plugin.kind === 'connector')
+
+  const renderCapRows = (rows: readonly {
+    readonly id: string
+    readonly label: string
+    readonly current: PluginAccessLevel
+    readonly levels: readonly { readonly level: PluginAccessLevel; readonly labelKey: CommsSessionKey }[]
+  }[]): ReactNode => rows.map(({ id, label, current, levels }) => {
+    const readOnlyRow = levels.length === 2 && levels[1]?.level === 'read'
+    return (
+      <div className={css.capRow} key={id} role="listitem" data-capability={id}>
+        <span className={css.capName} title={label}>{label}</span>
+        <div className={css.segGroup} role="group" aria-label={label}>
+          {levels.map(({ level, labelKey: lvKey }) => {
+            const isCurrent = current === level || (readOnlyRow && level === 'read' && current !== 'off')
+            return (
+              <button
+                key={level}
+                type="button"
+                className={css.segBtn}
+                data-level={level}
+                data-active={isCurrent ? 'true' : undefined}
+                aria-pressed={isCurrent}
+                disabled={viewer}
+                onClick={() => { onSetAccess?.(id, level) }}
+              >
+                {t(lvKey)}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  })
+
+  const coreRows = BUILTIN_CAPABILITIES.flatMap(({ id, labelKey, fallbackKey, readOnly }) => {
+    const catalogRow = pluginById.get(id) ?? (id === 'browser' ? pluginById.get('cua-browser') : undefined)
+    const current = levelOf(agentPerms, id, fallbackKey)
+    if (catalogRow?.grantable === false && current === 'off') return []
+    const levels = catalogRow?.grantLevels !== undefined && catalogRow.grantLevels.length > 0
+      ? levelsFor(catalogRow.grantLevels)
+      : (readOnly === true ? READ_ONLY_ACCESS_LEVELS : ACCESS_LEVELS)
+    return [{
+      id,
+      label: t(labelKey),
+      current,
+      levels,
+    }]
+  })
+
+  const toolPackRows = extraToolsAndPacks.map(plugin => ({
+    id: plugin.id,
+    label: localizedPluginName(plugin, preferZh),
+    current: levelOf(agentPerms, plugin.id),
+    levels: levelsFor(plugin.grantLevels),
+  }))
+
+  const connectorRows = extraConnectors.map(plugin => ({
+    id: plugin.id,
+    label: localizedPluginName(plugin, preferZh),
+    current: levelOf(agentPerms, plugin.id),
+    levels: levelsFor(plugin.grantLevels),
+  }))
 
   return (
     <div
@@ -169,43 +265,22 @@ export function GrantsPopover({
         <>
           <div className={css.menuLabel}>{t('capabilitiesAndPlugins')}</div>
           <div className={css.capMatrix} role="list" aria-label={t('capabilitiesAndPlugins')}>
-            {[
-              ...BUILTIN_CAPABILITIES.map(({ id, labelKey, fallbackKey, readOnly }) => ({
-                id,
-                label: t(labelKey),
-                current: levelOf(agentPerms, id, fallbackKey),
-                levels: readOnly === true ? READ_ONLY_ACCESS_LEVELS : ACCESS_LEVELS,
-              })),
-              ...extraPlugins.map(plugin => ({
-                id: plugin.id,
-                label: plugin.name,
-                current: levelOf(agentPerms, plugin.id),
-                levels: ACCESS_LEVELS,
-              })),
-            ].map(({ id, label, current, levels }) => (
-              <div className={css.capRow} key={id} role="listitem" data-capability={id}>
-                <span className={css.capName} title={label}>{label}</span>
-                <div className={css.segGroup} role="group" aria-label={label}>
-                  {levels.map(({ level, labelKey: lvKey }) => {
-                    const isCurrent = current === level || (levels === READ_ONLY_ACCESS_LEVELS && level === 'read' && current !== 'off')
-                    return (
-                      <button
-                        key={level}
-                        type="button"
-                        className={css.segBtn}
-                        data-level={level}
-                        data-active={isCurrent ? 'true' : undefined}
-                        aria-pressed={isCurrent}
-                        disabled={viewer}
-                        onClick={() => { onSetAccess(id, level) }}
-                      >
-                        {t(lvKey)}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            ))}
+            {(toolPackRows.length > 0 || connectorRows.length > 0) && (
+              <div className={css.capGroupLabel}>{t('coreCapabilities')}</div>
+            )}
+            {renderCapRows(coreRows)}
+            {toolPackRows.length > 0 && (
+              <>
+                <div className={css.capGroupLabel}>{t('extendedToolsAndPacks')}</div>
+                {renderCapRows(toolPackRows)}
+              </>
+            )}
+            {connectorRows.length > 0 && (
+              <>
+                <div className={css.capGroupLabel}>{t('externalConnectors')}</div>
+                {renderCapRows(connectorRows)}
+              </>
+            )}
           </div>
           <div className={css.sep} />
         </>
