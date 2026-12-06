@@ -16,16 +16,28 @@ import type { ToolDefinition } from '@moonweaveai/dsh-tools'
 
 const ALWAYS_ON_PLUGINS: ReadonlySet<string> = new Set([
   '@moonweaveai/dsh-experimental-workspace-domain',
+  '@moonweaveai/dsh-experimental-workspace-comms',
   '@moonweaveai/dsh-experimental-scholar',
   '@moonweaveai/dsh-experimental-evidence',
   '@moonweaveai/dsh-experimental-capability-catalog',
   '@moonweaveai/dsh-tool-web',
   '@moonweaveai/dsh-tool-fs',
   '@moonweaveai/dsh-tool-fs-search',
+  '@moonweaveai/dsh-tool-bash',
+  '@moonweaveai/dsh-tool-pwsh',
   '@moonweaveai/dsh-tool-todo',
+  '@moonweaveai/dsh-tool-jobs',
+  '@moonweaveai/dsh-tool-schedule',
+  '@moonweaveai/dsh-tool-goal',
+  '@moonweaveai/dsh-tool-subagent',
+  '@moonweaveai/dsh-tool-subagent-control',
+  '@moonweaveai/dsh-tool-workflow',
+  '@moonweaveai/dsh-tool-skill',
 ])
 
 const DEMAND_PAGED_PLUGINS: ReadonlySet<string> = new Set([
+  '@moonweaveai/dsh-cua',
+  '@moonweaveai/dsh-experimental-computer-use-env',
   '@moonweaveai/dsh-experimental-deep-research',
   '@moonweaveai/dsh-experimental-research-loop',
   '@moonweaveai/dsh-experimental-evolve',
@@ -155,8 +167,13 @@ export function createJitProvisioner(
   ): number => {
     if (disposed) return 0
     const rawPolicy: unknown = ctx.get('residentToolPolicy' as string)
-    const tools = ctx.get('tools')
-    if (tools === undefined || typeof rawPolicy !== 'object' || rawPolicy === null
+    const rootTools = ctx.get('tools')
+    const liveAgent = ctx.get('agents')?.get(sessionId)
+    const agentCtx = liveAgent !== undefined && 'ctx' in liveAgent ? (liveAgent as { readonly ctx?: Context }).ctx : undefined
+    const agentTools = agentCtx !== undefined && typeof agentCtx.get === 'function' ? agentCtx.get('tools') : undefined
+    const registries = [agentTools, rootTools].filter((entry, index, all): entry is NonNullable<typeof rootTools> =>
+      entry !== undefined && all.indexOf(entry) === index)
+    if (registries.length === 0 || typeof rawPolicy !== 'object' || rawPolicy === null
       || !('admit' in rawPolicy) || typeof rawPolicy.admit !== 'function') {
       return 0
     }
@@ -189,10 +206,10 @@ export function createJitProvisioner(
 
     const byPlugin = new Map<string, { readonly definition: Readonly<ToolDefinition>; readonly effect: 'read' | 'write' }[]>()
     const seenDefinitions = new Set<Readonly<ToolDefinition>>()
-    const considerSchema = (name: string): void => {
-      const definition = tools.get(name)
+    const considerSchema = (registry: NonNullable<typeof rootTools>, name: string): void => {
+      const definition = registry.get(name)
       if (definition === undefined || seenDefinitions.has(definition)) return
-      const attestation = tools.attestedEffect(definition)
+      const attestation = registry.attestedEffect(definition)
       if (attestation === undefined || attestation.intrinsic) return
       const pluginId = attestation.plugin
       const eligible = ALWAYS_ON_PLUGINS.has(pluginId)
@@ -209,8 +226,10 @@ export function createJitProvisioner(
       byPlugin.set(pluginId, bucket)
     }
 
-    for (const schema of tools.schemas()) {
-      considerSchema(schema.name)
+    for (const registry of registries) {
+      for (const schema of registry.schemas()) {
+        considerSchema(registry, schema.name)
+      }
     }
 
     if (byPlugin.size === 0) return 0

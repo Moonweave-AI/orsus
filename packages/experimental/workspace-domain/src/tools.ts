@@ -103,7 +103,7 @@ const ACT_PARAMETERS = {
   action: {
     type: 'string',
     required: true,
-    description: "Registered workspace action name (e.g. 'createTask', 'updateTask', 'addSubtask', 'toggleSubtask', 'moveTask', 'createProject', 'updateProject', 'createMilestone', 'startRun', 'updateRun', 'createBlock', 'updateBlock', 'moveBlock', 'createGoal', 'updateGoal', 'createKeyResult', 'updateKeyResult', 'checkIn', 'createDoc', 'writeDoc', 'createComment', 'sendMessage', 'createSchedule', 'createAutomation', 'installPlugin', 'enablePlugin', 'setAccess', 'createSkill').",
+    description: "Registered workspace action name (e.g. 'createTask', 'updateTask', 'addSubtask', 'toggleSubtask', 'moveTask', 'createProject', 'updateProject', 'createMilestone', 'startRun', 'updateRun', 'createBlock', 'updateBlock', 'moveBlock', 'createGoal', 'updateGoal', 'createKeyResult', 'updateKeyResult', 'checkIn', 'createDoc', 'writeDoc', 'renameDoc', 'moveDoc', 'deleteDoc', 'restoreDoc', 'createComment', 'sendMessage', 'createSchedule', 'createAutomation', 'installPlugin', 'enablePlugin', 'setAccess', 'createSkill').",
   },
   input: {
     type: 'object',
@@ -192,14 +192,67 @@ function sanitizeWhere(
   return Object.keys(cleaned).length > 0 ? cleaned : undefined
 }
 
-function sanitizeActionInput(input: Readonly<Record<string, JsonValue>>): Readonly<Record<string, JsonValue>> {
-  if (!Object.hasOwn(input, 'spaceId') || !isBlankOrLiteralNull(input['spaceId'])) return input
+const DOC_ACTION_ALIASES: Readonly<Record<string, string>> = {
+  archiveDoc: 'deleteDoc',
+  trashDoc: 'deleteDoc',
+  removeDoc: 'deleteDoc',
+  updateDoc: 'writeDoc',
+  editDoc: 'writeDoc',
+}
+
+const DOC_ID_ACTIONS: ReadonlySet<string> = new Set([
+  'writeDoc', 'deleteDoc', 'renameDoc', 'moveDoc', 'restoreDoc',
+])
+
+function normalizeWorkspaceAction(service: WorkspaceDomainService, action: string): string {
+  if (service.listActions().includes(action)) return action
+  const alias = DOC_ACTION_ALIASES[action]
+  return alias !== undefined && service.listActions().includes(alias) ? alias : action
+}
+
+function sanitizeActionInput(
+  input: Readonly<Record<string, JsonValue>>,
+  action: string,
+): Readonly<Record<string, JsonValue>> {
   const cleaned: Record<string, JsonValue> = {}
+  let changed = false
   for (const [key, value] of Object.entries(input)) {
-    if (key === 'spaceId') continue
+    if (key === 'spaceId' && isBlankOrLiteralNull(value)) {
+      changed = true
+      continue
+    }
     cleaned[key] = value
   }
-  return cleaned
+  if (DOC_ID_ACTIONS.has(action) && cleaned['id'] === undefined) {
+    const aliasId = typeof cleaned['docId'] === 'string' && cleaned['docId'].trim() !== ''
+      ? cleaned['docId'].trim()
+      : typeof cleaned['pageId'] === 'string' && cleaned['pageId'].trim() !== ''
+        ? cleaned['pageId'].trim()
+        : undefined
+    if (aliasId !== undefined) {
+      cleaned['id'] = aliasId
+      delete cleaned['docId']
+      delete cleaned['pageId']
+      changed = true
+    }
+  }
+  if (action === 'writeDoc' && cleaned['text'] === undefined) {
+    const aliasText = typeof cleaned['content'] === 'string'
+      ? cleaned['content']
+      : typeof cleaned['body'] === 'string'
+        ? cleaned['body']
+        : typeof cleaned['markdown'] === 'string'
+          ? cleaned['markdown']
+          : undefined
+    if (aliasText !== undefined) {
+      cleaned['text'] = aliasText
+      delete cleaned['content']
+      delete cleaned['body']
+      delete cleaned['markdown']
+      changed = true
+    }
+  }
+  return changed ? cleaned : input
 }
 
 /** The trimmed space id a `space/context` event carries; absent payloads and blank or literal-null ids yield undefined. */
@@ -396,7 +449,7 @@ export function createWorkspaceTools(ctx: Context, service: WorkspaceDomainServi
 
   const actTool = defineTool({
     name: 'workspace_act',
-    description: 'Run a registered workspace domain action (such as createTask, updateTask, moveTask, createProject, updateProject, createDoc, writeDoc, createBlock, or sendMessage). Sensitive agent actions are governed by workspace autonomy and Human Inbox approvals.',
+    description: 'Run a registered workspace domain action (such as createTask, updateTask, moveTask, createProject, updateProject, createDoc, writeDoc, renameDoc, deleteDoc, createBlock, or sendMessage). Sensitive agent actions are governed by workspace autonomy and Human Inbox approvals.',
     parameters: ACT_PARAMETERS,
     output: {
       schema: ACT_OUTPUT,
@@ -414,9 +467,10 @@ export function createWorkspaceTools(ctx: Context, service: WorkspaceDomainServi
         ...(args.force === undefined ? {} : { force: args.force }),
         ...(exec.agent === undefined ? {} : { sessionId: String(exec.agent.id) }),
       }
+      const actionName = normalizeWorkspaceAction(service, args.action)
       const result = await service.act(
-        args.action,
-        sanitizeActionInput(args.input),
+        actionName,
+        sanitizeActionInput(args.input, actionName),
         actor,
         Object.keys(actOptions).length === 0 ? undefined : actOptions,
       )
@@ -424,7 +478,7 @@ export function createWorkspaceTools(ctx: Context, service: WorkspaceDomainServi
         return {
           ok: true,
           spaceId: actor.spaceId,
-          action: args.action,
+          action: actionName,
           activityId: result.id,
           value: toJsonValue(result.value),
           patches: result.patches.map(patch => ({ kind: patch.kind, id: patch.id, rev: patch.rev, op: patch.op })),
@@ -545,7 +599,7 @@ export function registerWorkspaceTools(ctx: Context, service: WorkspaceDomainSer
           '- Tasks, Projects & Runs: `createTask`, `updateTask`, `moveTask`, `deleteTask`, `addSubtask`, `toggleSubtask`, `createProject`, `updateProject`, `createMilestone`, `startRun`, `updateRun`, `stopRun`.',
           '- Calendar: `createBlock`, `updateBlock`, `moveBlock`, `deleteBlock`.',
           '- Goals: `createGoal`, `updateGoal`, `createKeyResult`, `updateKeyResult`, `checkIn`, `linkProject`.',
-          '- Docs & Comments: `createDoc`, `writeDoc`, `createComment`.',
+          '- Docs & Comments: `createDoc` (`{ title, kind?, parent? }`), `writeDoc` (`{ id, text, expectedHeadId? }`), `renameDoc` (`{ id, title }`), `moveDoc` (`{ id, parent }`), `deleteDoc` (`{ id }` — moves a duplicate or obsolete doc to trash), `restoreDoc` (`{ id }`), `createComment`.',
           '- People & Agents: `createAgent`, `createRole`, `createTeam`, `sendMessage`.',
           '- Automations: `createSchedule`, `updateSchedule`, `createAutomation`, `updateAutomation`, `runNow`.',
           '- Customize Plugins & Skills: `installPlugin`, `enablePlugin`, `setAccess`, `createSkill`.',

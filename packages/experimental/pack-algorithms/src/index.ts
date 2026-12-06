@@ -11,6 +11,7 @@ import type {} from '@moonweaveai/dsh-experimental-evolve'
 import type {} from '@moonweaveai/dsh-experimental-render'
 import type {} from '@moonweaveai/dsh-experimental-verify'
 import type { SkillRegistration } from '@moonweaveai/dsh-skill'
+import type {} from '@moonweaveai/dsh-tools'
 import { buildComplexityPlotSpec, type ComplexityPlotRequest, type ComplexityPlotSpec } from './complexity-plot.ts'
 import { Config, resolveConfig, type ResolvedConfig } from './config.ts'
 import {
@@ -43,6 +44,7 @@ import {
   type AlgorithmDutyTemplate,
   type AlgorithmRoleTemplate,
 } from './templates.ts'
+import { createAlgorithmsTools } from './tools.ts'
 import { createSolverModelVerifier, SOLVER_MODEL_VERIFIER_KIND } from './verifier.ts'
 
 export * from './errors.ts'
@@ -52,6 +54,7 @@ export * from './complexity-plot.ts'
 export * from './solvers.ts'
 export * from './templates.ts'
 export * from './skills.ts'
+export * from './tools.ts'
 export * from './verifier.ts'
 
 /** Service provided at `ctx.algorithmsPack`. */
@@ -276,5 +279,15 @@ export function apply(ctx: Context, config: Config): void {
         )
       }, 'pack-algorithms.verifier')
     }
+  })
+
+  ctx.inject(['tools'], (scope) => {
+    const tools = createAlgorithmsTools(service)
+    scope.effect(function* () {
+      for (const tool of tools) {
+        yield scope.tools.register(tool)
+        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/dsh-experimental-pack-algorithms', effect: 'read' })
+      }
+    }, 'pack-algorithms.tools')
   })
 }

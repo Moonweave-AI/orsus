@@ -322,7 +322,7 @@ export function apply(ctx: Context, config: Config): void {
     order: ctx.systemPrompt.getSectionOrder('TOOL_WORKFLOW'),
     text: `Use the ${toolName} tool ONLY when the user explicitly asks for a workflow or for large multi-agent orchestration: you write a JavaScript script (the tool description documents the exact format) that fans work out across many subagents with phases and structured results. For one or two delegations, prefer plain subagent calls.`,
   })
-  ctx.tools.register(defineTool({
+  const workflowTool = defineTool({
     name: toolName,
     description: DESCRIPTION,
     parameters: {
@@ -477,5 +477,7 @@ export function apply(ctx: Context, config: Config): void {
     },
     presentCall: args => presentWorkflowCall(args),
     presentResult: (args, result) => presentWorkflowResult(args, result),
-  }))
+  })
+  ctx.tools.register(workflowTool)
+  ctx.tools.attestEffect(workflowTool, { plugin: '@moonweaveai/dsh-tool-workflow', effect: 'write' })
 }

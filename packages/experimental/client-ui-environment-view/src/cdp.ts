@@ -46,6 +46,8 @@ export interface CdpScreencastOptions {
   readonly graceMs: number
   /** Clock owning request and close timers. */
   readonly clock: Clock
+  /** Create an initial blank page when the browser context has no page targets yet. */
+  readonly ensureStandbyPage?: boolean | undefined
   /** Receives frames and the end of the connection. */
   readonly sink: CdpSink
 }
@@ -59,7 +61,7 @@ const envelope = z.object({
   sessionId: z.string().optional(),
 })
 const version = z.object({ webSocketDebuggerUrl: z.string() })
-const targetInfo = z.object({ targetInfo: z.object({ targetId: z.string(), type: z.string() }) })
+const targetInfo = z.object({ targetInfo: z.object({ targetId: z.string(), type: z.string(), url: z.string().optional() }) })
 const destroyed = z.object({ targetId: z.string() })
 const detached = z.object({ sessionId: z.string() })
 const attached = z.object({ sessionId: z.string() })
@@ -68,6 +70,29 @@ const screencast = z.object({
   sessionId: z.number(),
   metadata: z.object({ deviceWidth: z.number(), deviceHeight: z.number() }),
 })
+
+const STANDBY_BROWSER_HTML = [
+  '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
+  '<style>',
+  '*{box-sizing:border-box}html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;',
+  'background:radial-gradient(circle at 20% 20%,#1e293b 0%,#0f172a 65%,#090e1a 100%);color:#f8fafc;',
+  'display:flex;align-items:center;justify-content:center;padding:32px}',
+  '.card{max-width:560px;width:100%;background:rgba(15,23,42,.86);border:1px solid rgba(148,163,184,.28);',
+  'border-radius:16px;padding:28px 32px;box-shadow:0 20px 50px rgba(0,0,0,.45)}',
+  '.badge{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;letter-spacing:.04em;',
+  'color:#34d399;background:rgba(16,185,129,.12);border:1px solid rgba(52,211,153,.3);border-radius:999px;padding:4px 12px}',
+  '.dot{width:8px;height:8px;border-radius:50%;background:#34d399}',
+  'h1{margin:16px 0 8px;font-size:20px;font-weight:600;color:#f8fafc}',
+  'p{margin:0 0 12px;font-size:14px;line-height:1.6;color:#cbd5e1}',
+  '.hint{margin-top:16px;padding:12px 14px;border-radius:10px;background:rgba(30,41,59,.8);',
+  'border:1px solid rgba(148,163,184,.18);font-size:12px;color:#94a3b8}',
+  '</style></head><body><div class="card">',
+  '<div class="badge"><span class="dot"></span>CANTILUNE MANAGED BROWSER · LIVE</div>',
+  '<h1>受管浏览器已就绪</h1>',
+  '<p>当智能体调用浏览器工具访问网页时，实时画面会在此自动更新；你也可以随时点击右上角「接管」亲自操作登录或交互。</p>',
+  '<div class="hint">Managed Chromium CDP Screencast · 1280 × 900 · Ready for navigation</div>',
+  '</div></body></html>',
+].join('')
 
 interface Pending {
   readonly resolve: (result: Record<string, unknown>) => void
@@ -104,6 +129,8 @@ function frameText(data: RawData): string {
 export class CdpScreencast {
   private readonly pending = new Map<number, Pending>()
   private readonly pages: string[] = []
+  private readonly targetUrls = new Map<string, string>()
+  private readonly framedSessions = new Set<string>()
   private nextId = 0
   private page: { readonly targetId: string; readonly sessionId: string } | undefined
   private selecting: Promise<void> = Promise.resolve()
@@ -141,6 +168,19 @@ export class CdpScreencast {
         socket.once('close', () => { reject(new Error('The browser closed the connection.')) })
       })
       await client.call('Target.setDiscoverTargets', { discover: true })
+      if (options.ensureStandbyPage === true && client.page === undefined && client.pages.length === 0) {
+        try {
+          const created = await client.call('Target.createTarget', { url: 'about:blank' })
+          const createdId = typeof created['targetId'] === 'string' ? created['targetId'] : undefined
+          if (createdId !== undefined && !client.pages.includes(createdId)) {
+            client.targetUrls.set(createdId, 'about:blank')
+            client.pages.push(createdId)
+            client.follow()
+          }
+        } catch (_createUnavailable) {
+          // Endpoints that refuse Target.createTarget remain in waiting until the Agent opens a page.
+        }
+      }
       if (client.page === undefined && client.pages.length === 0) options.sink.waiting()
     } catch (error) {
       await client.close()
@@ -243,14 +283,23 @@ export class CdpScreencast {
       case 'Target.targetCreated': {
         const created = targetInfo.safeParse(params)
         if (created.success && created.data.targetInfo.type === 'page') {
+          this.targetUrls.set(created.data.targetInfo.targetId, created.data.targetInfo.url ?? '')
           this.pages.push(created.data.targetInfo.targetId)
           this.follow()
+        }
+        return
+      }
+      case 'Target.targetInfoChanged': {
+        const changed = targetInfo.safeParse(params)
+        if (changed.success && changed.data.targetInfo.type === 'page') {
+          this.targetUrls.set(changed.data.targetInfo.targetId, changed.data.targetInfo.url ?? '')
         }
         return
       }
       case 'Target.targetDestroyed': {
         const gone = destroyed.safeParse(params)
         if (!gone.success) return
+        this.targetUrls.delete(gone.data.targetId)
         const index = this.pages.indexOf(gone.data.targetId)
         if (index >= 0) this.pages.splice(index, 1)
         if (this.page?.targetId === gone.data.targetId) { this.page = undefined; this.follow() }
@@ -264,6 +313,7 @@ export class CdpScreencast {
       case 'Page.screencastFrame': {
         const frame = screencast.safeParse(params)
         if (!frame.success || sessionId === undefined || sessionId !== this.page?.sessionId) return
+        this.framedSessions.add(sessionId)
         const { data, metadata } = frame.data
         this.options.sink.frame(data, metadata.deviceWidth, metadata.deviceHeight)
         this.call('Page.screencastFrameAck', { sessionId: frame.data.sessionId }, sessionId).catch((error: unknown) => { this.fail(connectionFailure(error)) })
@@ -303,6 +353,32 @@ export class CdpScreencast {
       await this.call('Page.startScreencast', {
         format: 'jpeg', quality: this.options.quality, maxWidth: this.options.maxWidth, maxHeight: this.options.maxHeight, everyNthFrame: 1,
       }, sessionId)
+      const currentUrl = (this.targetUrls.get(targetId) ?? '').trim()
+      if (currentUrl === '' || currentUrl === 'about:blank') {
+        try {
+          const tree = await this.call('Page.getFrameTree', {}, sessionId)
+          const frameTree = tree['frameTree'] as { readonly frame?: { readonly id?: unknown; readonly url?: unknown } } | undefined
+          const frameId = typeof frameTree?.frame?.id === 'string' ? frameTree.frame.id : undefined
+          const frameUrl = typeof frameTree?.frame?.url === 'string' ? frameTree.frame.url : currentUrl
+          if (frameId !== undefined && (frameUrl === '' || frameUrl === 'about:blank')) {
+            await this.call('Page.setDocumentContent', { frameId, html: STANDBY_BROWSER_HTML }, sessionId)
+          }
+        } catch (_seedUnavailable) {
+          // Fake or restricted CDP endpoints may not implement Page.getFrameTree/setDocumentContent.
+        }
+      }
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- async calls above can close or replace the active page.
+      if (!this.framedSessions.has(sessionId) && !this.ended && this.page?.sessionId === sessionId) {
+        try {
+          const shot = await this.call('Page.captureScreenshot', { format: 'jpeg', quality: this.options.quality }, sessionId)
+          if (typeof shot['data'] === 'string' && shot['data'].length > 0 && !this.framedSessions.has(sessionId)) {
+            this.framedSessions.add(sessionId)
+            this.options.sink.frame(shot['data'], this.options.maxWidth, Math.round(this.options.maxWidth * 0.7))
+          }
+        } catch (_screenshotUnavailable) {
+          // Fake or restricted CDP endpoints rely solely on Page.screencastFrame events.
+        }
+      }
     }).catch((error: unknown) => { this.fail(connectionFailure(error)) })
   }
 

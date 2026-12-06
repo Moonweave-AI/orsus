@@ -65,16 +65,24 @@ describe('organization system profile bundle', () => {
     const preset = row('preset-resident')
     expect(preset.config).toMatchObject({ id: 'resident', plugins: [
       { name: '@moonweaveai/dsh-skill-filesystem', config: { includeDefaultRoots: false } },
+      { name: '@moonweaveai/dsh-time-context' },
       { name: '@moonweaveai/dsh-tool-skill' },
       { name: '@moonweaveai/dsh-tool-bash' }, { name: '@moonweaveai/dsh-tool-pwsh' },
+      { name: '@moonweaveai/dsh-tool-jobs' }, { name: '@moonweaveai/dsh-tool-schedule' },
+      { name: '@moonweaveai/dsh-tool-goal' },
       { name: '@moonweaveai/dsh-tool-fs' }, { name: '@moonweaveai/dsh-tool-fs-search' },
       { name: '@moonweaveai/dsh-tool-web', config: { fetch: true } }, { name: '@moonweaveai/dsh-tool-todo' },
+      { id: 'compaction', name: 'cordis:group' },
+      { id: 'delegation', name: 'cordis:group' },
     ] })
     const presetRows = preset.config?.plugins ?? []
     expect(todoConfig(presetRows.find(entry => entry.id === 'tool-todo')?.config as Parameters<typeof todoConfig>[0])).toEqual({ allowParallelInProgress: false })
     const creator = row('preset-automation-rule')
     expect(creator.config).toMatchObject({ id: 'automation-rule', listed: false, lockSelection: true, plugins: [{ name: '@moonweaveai/dsh-persona' }] })
-    const pluginRows = rows.flatMap(entry => [entry, ...entry.config?.plugins ?? []])
+    const expandGroup = (entry: Row): readonly Row[] => entry.name === 'cordis:group' && Array.isArray(entry.config)
+      ? (entry.config as readonly Row[])
+      : [entry]
+    const pluginRows = rows.flatMap(entry => [entry, ...(entry.config?.plugins ?? []).flatMap(expandGroup)])
     const packages = new Set([...pluginRows.map(entry => entry.name.split('/').slice(0, 2).join('/')), '@moonweaveai/dsh-client-ui-sidebar-browser'])
     expect(Object.keys(manifest.dependencies!).sort()).toEqual([...packages].sort())
     for (const dependency of Object.values(manifest.dependencies!)) expect(dependency).toBe('workspace:*')

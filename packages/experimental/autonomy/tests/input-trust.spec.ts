@@ -20,4 +20,14 @@ describe('inputTrustOf duty triggers', () => {
   ] as const)('maps a %s trigger to %s', (_label, fields, expected) => {
     expect(inputTrustOf(trigger(fields))).toBe(expected)
   })
+
+  it('classifies first-party schedule reminders as verified unless marked untrusted', () => {
+    const reminder = createUserMessage({ source: { kind: 'schedule' }, content: [{ type: 'text', text: 'check' }] })
+    expect(inputTrustOf(reminder)).toBe('verified')
+    const untrusted = createUserMessage({
+      source: { kind: 'schedule', trust: 'untrusted' } as MessageSource,
+      content: [{ type: 'text', text: 'check' }],
+    })
+    expect(inputTrustOf(untrusted)).toBe('untrusted')
+  })
 })

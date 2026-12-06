@@ -70,8 +70,8 @@
         transport: stdio
         command: node
         args:
-          - /opt/cantilune/scholar/mcp-server.js
-        placement: environment
+          - !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/dsh-experimental-scholar/package.json')), 'lib', 'mcp-server.js')"
+        placement: host
         failOnStartupError: false
 
     # Hugging Face Hub MCP server (pinned by OCI digest in deployment catalogs).
@@ -81,7 +81,7 @@
       disabled: !!js "!process.env.DSH_AI_RESEARCH_HF_MCP_URL"
       config:
         serverName: huggingface-hub
-        transport: http
+        transport: streamable-http
         url: !!js "process.env.DSH_AI_RESEARCH_HF_MCP_URL"
         placement: host
         failOnStartupError: false
@@ -94,7 +94,7 @@
       disabled: !!js "!process.env.DSH_AI_RESEARCH_GITHUB_MCP_URL"
       config:
         serverName: github
-        transport: http
+        transport: streamable-http
         url: !!js "process.env.DSH_AI_RESEARCH_GITHUB_MCP_URL"
         placement: host
         failOnStartupError: false
@@ -105,7 +105,7 @@
       disabled: !!js "!process.env.DSH_AI_RESEARCH_MLFLOW_MCP_URL"
       config:
         serverName: mlflow
-        transport: http
+        transport: streamable-http
         url: !!js "process.env.DSH_AI_RESEARCH_MLFLOW_MCP_URL"
-        placement: environment
+        placement: host
         failOnStartupError: false

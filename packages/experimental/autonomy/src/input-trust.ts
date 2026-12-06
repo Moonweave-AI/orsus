@@ -25,9 +25,9 @@ const QUOTED_CHAT_MARKER = '[CHAT CONTEXT]'
 const EXTERNAL_TRIGGER_SOURCE = /^(?:web|webhook|external|email|http|https):/iu
 
 /**
- * Classify one user message. Owner prompts, first-party user-initiated space-chat messages, work-run prompts, and
- * workspace-configured duty triggers are `verified` unless the trigger says `internal`;
- * Host context is `internal`; external untrusted ingress
+ * Classify one user message. Owner prompts, first-party user-initiated space-chat messages, work-run prompts,
+ * workspace-configured duty triggers, and workspace schedule reminders are `verified` unless the trigger says
+ * `internal` or `untrusted`; Host context is `internal`; external untrusted ingress
  * (external webhooks, third-party pages, unattributed deliveries, or quoted chat transcripts) stays `untrusted`.
  * @param message - the logged message.
  * @returns `verified` for trusted first-party input, `internal` for Host context, otherwise `untrusted`.
@@ -70,6 +70,9 @@ export function inputTrustOf(message: UserMessage): InputTrust {
     }
     return source.trust === 'internal' ? 'internal' : 'verified'
   }
+  if (source.kind === 'schedule') {
+    return source.trust === 'untrusted' ? 'untrusted' : 'verified'
+  }
   if (source.kind !== 'user' || source.ownerEntry !== true || source.principal !== undefined) return 'untrusted'
   if (typeof source.rpcId !== 'string' || source.rpcId.startsWith(RELAYED_PROMPT_PREFIX)) return 'untrusted'
   // Searching the joined text also finds a marker split across two blocks.
@@ -96,7 +99,7 @@ declare module '@moonweaveai/dsh-session-projection/types' {
 export const residentInputTrustProjection = {
   key: 'residentInputTrust',
   // Increase whenever `inputTrustOf` classifies any message differently, so stored state is folded again.
-  stateVersion: 6,
+  stateVersion: 7,
   stateSchema: z.object({ unverified: z.boolean() }),
   init: () => ({ unverified: false }),
   apply: (state, event) => !state.unverified && event.type === 'user/message' && inputTrustOf(event.data) === 'untrusted'

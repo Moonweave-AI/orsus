@@ -106,14 +106,14 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
       </header>
       {notice !== undefined && <p className={css.notice} role="status">{notice}</p>}
       <div className={css.stage}>
-        {state.surface === 'browser'
+        {state.surface === 'browser' || state.vnc === undefined
           ? (
             <ScreencastSurface
               screen={state.screen} label={label} controlling={controlling}
               send={(input) => { model.send(input) }} blocked={() => { model.blocked() }}
             />
           )
-          : state.vnc !== undefined && (
+          : (
             <VncSurface
               pipe={state.vnc} label={label} controlling={controlling} createViewer={createViewer}
               onReady={() => { model.desktopReady() }} onFailed={() => { model.desktopFailed() }}

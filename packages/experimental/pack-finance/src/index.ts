@@ -34,6 +34,7 @@ import {
   type FinanceSafetyDecision,
 } from './safety/guard.ts'
 import { loadFinanceSkills } from './skills.ts'
+import { createFinanceTools } from './tools.ts'
 import {
   FINANCE_DUTY_TEMPLATES,
   FINANCE_ROLE_TEMPLATES,
@@ -56,6 +57,7 @@ export * from './market-data/types.ts'
 export * from './safety/guard.ts'
 export * from './skills.ts'
 export * from './templates.ts'
+export * from './tools.ts'
 
 /** High-level finance pack service mounted on `ctx.financePack`. */
 export interface FinancePackService {
@@ -224,6 +226,16 @@ function start(ctx: Context, config: ConfigInput, options: FinancePackPluginOpti
         yield scope.skills.register(skill)
       }
     }, 'pack-finance.skills')
+  })
+
+  ctx.inject(['tools'], (scope) => {
+    const tools = createFinanceTools(marketData)
+    scope.effect(function* () {
+      for (const tool of tools) {
+        yield scope.tools.register(tool)
+        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/dsh-experimental-pack-finance', effect: 'read' })
+      }
+    }, 'pack-finance.tools')
   })
 
   // Retain direct reference to the `data` verifier bridge helper alongside the mounted verifier.

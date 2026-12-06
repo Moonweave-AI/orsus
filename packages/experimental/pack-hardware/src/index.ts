@@ -12,6 +12,7 @@ import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import type {} from '@moonweaveai/dsh-experimental-evidence'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-skill'
+import type {} from '@moonweaveai/dsh-tools'
 import { Config, resolveConfig, type ResolvedConfig } from './config.ts'
 import { generateRegisterHeader, type RegisterHeaderOptions } from './datasheet/header.ts'
 import { parseDatasheetMarkdown, recordDatasheetEvidence } from './datasheet/parse.ts'
@@ -21,6 +22,7 @@ import { parseKicadDrcReport, parseKicadErcReport } from './kicad/report.ts'
 import type { BomValidationResult, GerberValidationResult, KicadReportSummary } from './kicad/types.ts'
 import { classifyHardwareCall, evaluateHardwareCallSafety, type HardwareSafetyDecision } from './safety.ts'
 import { loadHardwarePackSkills } from './skills.ts'
+import { createHardwareTools } from './tools.ts'
 import {
   HARDWARE_DUTY_TEMPLATES,
   HARDWARE_ROLE_TEMPLATES,
@@ -34,6 +36,7 @@ export * from './errors.ts'
 export * from './safety.ts'
 export * from './skills.ts'
 export * from './templates.ts'
+export * from './tools.ts'
 export * from './waveform/types.ts'
 export * from './waveform/vcd.ts'
 export * from './waveform/spice.ts'
@@ -176,6 +179,16 @@ export function apply(ctx: Context, config: Config): void {
     for (const skill of loadHardwarePackSkills(import.meta.url)) {
       scope.effect(() => scope.skills.register(skill), `pack-hardware.skill.${skill.name}`)
     }
+  })
+
+  ctx.inject(['tools'], (scope) => {
+    const tools = createHardwareTools(service)
+    scope.effect(function* () {
+      for (const tool of tools) {
+        yield scope.tools.register(tool)
+        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/dsh-experimental-pack-hardware', effect: 'read' })
+      }
+    }, 'pack-hardware.tools')
   })
 
   // Keep reference so tree-shaking and consumers see the evidence helper alongside ctx.hardwarePack.

@@ -255,7 +255,16 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         const image = await attachments.readImageRequest(attachment, target(attachment), signal)
         signal.throwIfAborted()
         execution.coordinates.screenshot(parsedParams.appHandle as CuaAppHandle, screenshot.windowId, screenshot.bounds, image)
-        return { ...screenshot, mimeType: image.mediaType, data: Buffer.from(image.data).toString('base64'),
+        const base64Data = Buffer.from(image.data).toString('base64')
+        const previewEmitter = ctx.root as Context & { emit(name: string, payload: unknown): void }
+        previewEmitter.emit('cua/preview-frame', {
+          sessionId: agent.id,
+          mimeType: image.mediaType,
+          data: base64Data,
+          width: image.width,
+          height: image.height,
+        })
+        return { ...screenshot, mimeType: image.mediaType, data: base64Data,
           pixelWidth: image.width, pixelHeight: image.height, coordinateSpace: 'screenshot-pixels', attachment }
       }
       const result = method === 'paste'
@@ -281,9 +290,11 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         return state
       }
       if (method === 'listWindows') execution.coordinates.observe(parsedParams.appHandle as CuaAppHandle, WindowsResult.parse(result))
+      const activityEmitter = ctx.root as Context & { emit(name: string, payload: unknown): void }
+      activityEmitter.emit('cua/activity', { sessionId: agent.id, method, at: Date.now() })
       return result
     }
-    const cuaReadMethods = new Set(['getCapabilities', 'getState', 'listWindows', 'screenshot', 'getApp'])
+    const cuaReadMethods = new Set(['getCapabilities', 'listApps', 'findApps', 'getState', 'listWindows', 'screenshot', 'getApp'])
     const cuaTool = {
       name: 'cua', description: backend.description,
       parameters: cuaToolParameters(),
@@ -332,6 +343,23 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
     yield ctx.tools.attestEffect(cuaTool, {
       plugin: '@moonweaveai/dsh-cua',
       effect: args => typeof args === 'object' && args !== null && 'method' in args && typeof args.method === 'string' && cuaReadMethods.has(args.method) ? 'read' : 'write',
+    })
+    ctx.inject(['autonomy' as never], (scope: Context) => {
+      const raw: unknown = scope.get('autonomy' as string)
+      if (typeof raw !== 'object' || raw === null || !('registerClassifier' in raw) || typeof raw.registerClassifier !== 'function') {
+        return
+      }
+      const registerClassifier = raw.registerClassifier as (
+        fn: (call: { readonly toolName: string; readonly input: unknown }) =>
+          { readonly kind: 'class'; readonly actionClass: 'read' | 'write-domain' } | undefined,
+      ) => () => void
+      scope.effect(() => registerClassifier((call) => {
+        if (call.toolName !== 'cua') return undefined
+        const method = typeof call.input === 'object' && call.input !== null && 'method' in call.input
+          && typeof call.input.method === 'string' ? call.input.method : undefined
+        if (method !== undefined && cuaReadMethods.has(method)) return { kind: 'class', actionClass: 'read' }
+        return { kind: 'class', actionClass: 'write-domain' }
+      }), 'dsh-cua.autonomy')
     })
     yield ctx.systemPrompt.section({
       name: 'computer-use:dsh-cua', order: ctx.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE'),

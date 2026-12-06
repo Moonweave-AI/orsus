@@ -40,5 +40,5 @@
         serverName: figma
         transport: streamable-http
         url: http://127.0.0.1:3845/mcp
-        placement: environment
+        placement: host
         failOnStartupError: false

@@ -62,7 +62,8 @@
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-experimental-environment": "workspace:*",
     "@moonweaveai/dsh-experimental-verify": "workspace:*",
-    "@moonweaveai/dsh-skill": "workspace:*"
+    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -70,6 +71,7 @@
     "@moonweaveai/dsh-experimental-environment": "workspace:*",
     "@moonweaveai/dsh-experimental-verify": "workspace:*",
     "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   },
@@ -81,6 +83,9 @@
       "optional": true
     },
     "@moonweaveai/dsh-skill": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-tools": {
       "optional": true
     }
   },

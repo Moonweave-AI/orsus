@@ -292,4 +292,10 @@ describe('CdpScreencast', () => {
     await client.close()
     await expect(client.input({ type: 'text', text: 'late' })).rejects.toThrow()
   })
+
+  it('requests a standby blank page when ensureStandbyPage is enabled and no page exists', async () => {
+    await connect({ ensureStandbyPage: true })
+    expect(browser.sent('Target.createTarget')).toHaveLength(1)
+    expect(browser.sent('Target.createTarget')[0]?.params).toEqual({ url: 'about:blank' })
+  })
 })

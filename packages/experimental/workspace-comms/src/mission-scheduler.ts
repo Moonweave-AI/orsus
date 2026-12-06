@@ -73,7 +73,7 @@ export interface MissionBlackboard {
   readonly spaceId: string
   readonly triggerMessageId: ChatMessageId
   readonly userGoal: string
-  readonly requiresSpaceArtifact: boolean
+  requiresSpaceArtifact: boolean
   readonly requiresResearch: boolean
   readonly leadAgentId: ResidentId
   readonly roster: readonly MissionMemberSpec[]
@@ -81,6 +81,9 @@ export interface MissionBlackboard {
   readonly humanNames?: Readonly<Record<string, string>> | undefined
   readonly findings: BlackboardFinding[]
   readonly verifiedArtifacts: VerifiedArtifact[]
+  readonly deletedDocIds?: Set<string> | undefined
+  spaceSynthesized?: boolean | undefined
+  leadClosedOut?: boolean | undefined
   readonly dispatchedCounts: Map<string, number>
   tickCount: number
   status: 'running' | 'completed' | 'stopped'
@@ -172,13 +175,18 @@ const MISSION_WATCHDOG_MS = 120_000
 const SCHEDULER_LLM_TIMEOUT_MS = 12_000
 
 const SPACE_ARTIFACT_PATTERN = new RegExp(
-  '(?:放在空间|放到空间|写入空间|写进空间|存到空间|存入空间|保存到空间|建在空间|创建.{0,12}空间文档|空间中(?:创建|生成|保存|放|建|新建)|'
-  + 'put\\s+(?:it\\s+)?in\\s+(?:the\\s+)?space|save\\s+(?:it\\s+)?to\\s+(?:the\\s+)?space|create\\s+a\\s+space\\s+(?:doc|page|document))',
+  '(?:(?:放在|放到|写入|写进|存到|存入|保存到|建在|合并到|汇总到|更新到|整理到).{0,24}(?:空间|文档|页面)|'
+  + '(?:空间|本地空间|已有文档|现有文档|本地文档).{0,24}(?:写入|写进|更新|合并|整理|保存|新建|创建|生成|去重|清除|删除)|'
+  + '创建.{0,12}空间文档|'
+  + '(?:清除|清理|删除|合并|去掉).{0,16}重复.{0,12}(?:文档|内容|页面)|'
+  + 'put\\s+(?:it\\s+)?in\\s+(?:the\\s+)?space|save\\s+(?:it\\s+)?to\\s+(?:the\\s+)?space|'
+  + 'create\\s+a\\s+space\\s+(?:doc|page|document)|write\\s+.{0,20}(?:existing|space)\\s+(?:doc|page|document)|'
+  + 'dedup\\w*\\s+.{0,16}(?:doc|page|document))',
   'iu',
 )
 
 const RESEARCH_TASK_PATTERN = new RegExp(
-  '(?:调研|研究|最新进展|最新成果|进展表|对比表|汇总表|分析|检索|查一下|梳理|汇总|总结|报告|论文|财报|行情|表格|'
+  '(?:调研|调查|研究|最新进展|最新成果|进展表|对比表|汇总表|分析|检索|查一下|梳理|汇总|总结|报告|论文|财报|行情|表格|'
   + 'research|investigate|latest|compare|table|report|synthesize|analyze|benchmark|summary|findings)',
   'iu',
 )
@@ -198,6 +206,12 @@ const EMPTY_PLEDGE_PATTERN = new RegExp(
   'iu',
 )
 
+const IDLE_ONLINE_CHECK_PATTERN = /(?:确认在线|随时告诉我|我会积极推动|等待您的指示|有需要请随时|如果需要进行.{0,24}请随时)/iu
+
+const MANUAL_COPY_PASTE_PATTERN = /(?:请直接复制以下内容|供你们快速粘贴|需要我把.{0,24}粘贴)/iu
+
+const DEDUP_SPACE_DOCS_PATTERN = /(?:(?:清除|清理|删除|去掉|合并).{0,16}重复.{0,12}(?:文档|内容|页面)|去重|dedup)/iu
+
 const VERBAL_SPACE_CLAIM_PATTERN = /(?:已在空间|已经在空间|已创建.{0,16}(?:文档|页面)|已写入空间|已保存到空间|created\s+(?:the\s+)?(?:doc|page)\s+in\s+space)/iu
 
 const URL_PATTERN = /https?:\/\/[^\s)）\]】>,"'`]+/giu
@@ -208,6 +222,7 @@ const llmTickSchema = z.object({
   roleLabel: z.string().optional(),
   microDirective: z.string().optional(),
   expectedDelta: z.enum(['chat-reply', 'tool-grounded-findings', 'space-artifact']).optional(),
+  requiresSpaceArtifact: z.boolean().optional(),
   capabilityHints: z.array(z.string()).optional(),
   question: z.string().optional(),
   reason: z.string().optional(),
@@ -382,6 +397,12 @@ export function detectPlaceholderOrFluff(text: string): string | undefined {
   if (trimmed.length < 180 && EMPTY_PLEDGE_PATTERN.test(trimmed)) {
     return 'pure meta-pledge without substantive findings'
   }
+  if (trimmed.length < 240 && IDLE_ONLINE_CHECK_PATTERN.test(trimmed)) {
+    return 'idle online-check chatter without concrete task progress'
+  }
+  if (MANUAL_COPY_PASTE_PATTERN.test(trimmed)) {
+    return 'asked the user to manually copy-paste instead of writing directly to Space'
+  }
   return undefined
 }
 
@@ -415,40 +436,50 @@ export function verifyMissionTurnDelta(options: {
   readonly metrics: TurnExecutionMetrics
   readonly missionArtifacts: readonly VerifiedArtifact[]
   readonly userGoal: string
+  readonly existingSpaceDocsCount?: number | undefined
+  readonly deletedDocCount?: number | undefined
 }): DeltaVerificationResult {
-  const { expectedDelta, replyText, metrics, missionArtifacts, userGoal } = options
+  const { expectedDelta, replyText, metrics, missionArtifacts, userGoal, existingSpaceDocsCount, deletedDocCount } = options
   const trimmed = replyText.trim()
 
+  const fluffProblem = detectPlaceholderOrFluff(trimmed)
   if (expectedDelta === 'chat-reply') {
+    if (fluffProblem !== undefined && metrics.toolCallsCount === 0) {
+      return {
+        ok: false,
+        reason: fluffProblem,
+        correctivePrompt: [
+          `[SYSTEM VERIFIER] Your previous draft was NOT posted because it ${fluffProblem}.`,
+          'Provide a concise, concrete synthesis or substantive response directly grounded in the verified findings on <blackboard_state>.',
+        ].join('\n'),
+      }
+    }
     return { ok: true }
   }
 
-  const fluffProblem = detectPlaceholderOrFluff(trimmed)
   if (fluffProblem !== undefined) {
     return {
       ok: false,
       reason: fluffProblem,
       correctivePrompt: [
         `[SYSTEM VERIFIER] Your previous draft was NOT posted because it ${fluffProblem}.`,
-        'Do NOT apologize, do NOT output template placeholders ([待填充]/TBD), and do NOT promise future work.',
+        'Do NOT apologize, do NOT output template placeholders ([待填充]/TBD), do NOT ask the user to copy-paste manually, and do NOT output idle online-checks.',
         expectedDelta === 'space-artifact'
-          ? 'Immediately synthesize ALL verified findings into complete Markdown, call `workspace_act` (`createDoc` then `writeDoc`), and report the finished document.'
-          : 'Immediately invoke your research tools (`web_search`, `web_fetch`, or `scholar`) to gather real, verifiable facts and URLs, then reply with concrete findings only.',
+          ? 'Immediately synthesize ALL verified findings into complete deduplicated Markdown and call `workspace_act` (`writeDoc` on the target existing doc + `deleteDoc` on duplicates, or `createDoc` then `writeDoc` if creating a new page).'
+          : 'Immediately invoke your research or workspace tools (`web_search`, `web_fetch`, `scholar_search`, `workspace_list`, or `workspace_get`) RIGHT NOW in THIS turn to gather fresh verifiable facts and URLs.',
       ].join('\n'),
     }
   }
 
   if (expectedDelta === 'tool-grounded-findings') {
-    const hasCitationOrTable = URL_PATTERN.test(trimmed) || (trimmed.includes('|') && trimmed.length >= 220)
-    URL_PATTERN.lastIndex = 0
-    if (metrics.researchToolsAvailable && metrics.toolCallsCount === 0 && !hasCitationOrTable) {
+    if (metrics.researchToolsAvailable && metrics.toolCallsCount === 0) {
       return {
         ok: false,
-        reason: 'no research tool calls executed and no verifiable sources cited',
+        reason: 'no fresh research or workspace tool calls executed in this turn',
         correctivePrompt: [
-          '[SYSTEM VERIFIER] Your previous draft was NOT posted because you did not execute any research tool (`web_search` / `web_fetch` / `scholar`) and provided no verified sources.',
-          `Call \`web_search\` RIGHT NOW for: "${userGoal.slice(0, 140)}".`,
-          'Then reply with concise, tool-grounded facts, concrete names/dates/metrics, and source URLs. Never output blank tables or promises.',
+          '[SYSTEM VERIFIER] Your previous draft was NOT posted because you made ZERO tool calls in this turn (do NOT merely recycle memory from earlier turns or ask the user to copy-paste).',
+          `Call \`web_search\`, \`scholar_search\`, or \`workspace_list\`/\`workspace_get\` RIGHT NOW for: "${userGoal.slice(0, 140)}".`,
+          'Then reply with concise, freshly verified facts, concrete names/dates/metrics, and source URLs.',
         ].join('\n'),
       }
     }
@@ -463,14 +494,14 @@ export function verifyMissionTurnDelta(options: {
     return {
       ok: false,
       reason: lied
-        ? 'claimed Space document creation without calling workspace_act'
-        : 'no Space document was created in storage',
+        ? 'claimed Space document write without calling workspace_act'
+        : 'no Space document was written in storage',
       correctivePrompt: [
-        '[SYSTEM VERIFIER] Ground-truth storage check failed: NO Space document has been created yet.',
-        'You MUST call `workspace_act` right now in two steps:',
-        '1. Call `workspace_act` with `{ "action": "createDoc", "input": { "title": "<clear Chinese/English title>", "kind": "page" } }` to get `{ "id": "<pageId>" }`.',
-        '2. Call `workspace_act` with `{ "action": "writeDoc", "input": { "id": "<pageId>", "text": "<complete filled Markdown document/table with all verified findings, zero [待填充]>" } }`.',
-        'Do NOT explain or apologize — execute both tool calls now, then reply briefly confirming the document title and key takeaways.',
+        '[SYSTEM VERIFIER] Ground-truth storage check failed: NO Space document has been written yet in this mission.',
+        'You MUST call `workspace_act` right now (do NOT ask the user to copy-paste):',
+        '- If updating/merging an EXISTING doc shown in <blackboard_state>: read it with `workspace_get` (`{ "kind": "doc", "id": "<id>" }`), write the complete deduplicated Markdown with `workspace_act` (`{ "action": "writeDoc", "input": { "id": "<keptDocId>", "text": "<complete filled markdown>" } }`), and trash any duplicate pages with `workspace_act` (`{ "action": "deleteDoc", "input": { "id": "<duplicateDocId>" } }`).',
+        '- If creating a NEW doc: call `workspace_act` (`createDoc`) then `workspace_act` (`writeDoc`).',
+        'Execute the tool calls now, then reply briefly summarizing the saved document and any duplicates removed.',
       ].join('\n'),
     }
   }
@@ -492,7 +523,48 @@ export function verifyMissionTurnDelta(options: {
     }
   }
 
+  if (
+    DEDUP_SPACE_DOCS_PATTERN.test(userGoal)
+    && (existingSpaceDocsCount ?? 0) >= 2
+    && (deletedDocCount ?? 0) === 0
+  ) {
+    return {
+      ok: false,
+      reason: 'duplicate Space documents remain uncleaned after deduplication request',
+      correctivePrompt: [
+        `[SYSTEM VERIFIER] Ground-truth storage check failed: the user explicitly requested removing duplicate Space documents, and ${existingSpaceDocsCount} active Space documents still exist with ZERO \`deleteDoc\` calls executed.`,
+        'Keep the single canonical merged document you wrote (`writeDoc`) and immediately call `workspace_act` with `{ "action": "deleteDoc", "input": { "id": "<duplicateDocId>" } }` for each redundant duplicate document.',
+        'Do NOT use `archiveDoc` — the exact action name is `"deleteDoc"` with `"input": { "id": "<duplicateDocId>" }`. After deleting duplicates, reply concisely naming the kept document and the trashed duplicate IDs.',
+      ].join('\n'),
+    }
+  }
+
   return { ok: true }
+}
+
+function listActiveSpaceDocs(
+  ctx: Context | undefined,
+  c: CommsContext | undefined,
+  spaceId: string,
+): readonly { readonly id: string; readonly title: string }[] {
+  const registry = ctx?.get('spaceRegistry')
+  if (registry === undefined || typeof registry.listPages !== 'function') return []
+  const personaPageIds = new Set<string>()
+  if (c !== undefined && typeof c.residents.list === 'function') {
+    for (const resident of c.residents.list()) {
+      const pid = resident.charter.personaPage.pageId
+      if (pid !== '') personaPageIds.add(pid)
+    }
+  }
+  try {
+    return registry.listPages(spaceId)
+      .filter(page => page.lifecycle === 'active' && page.kind === 'content' && !personaPageIds.has(page.id))
+      .slice(0, 16)
+      .map(page => ({ id: page.id, title: page.title || page.id }))
+  } catch (_spaceUnavailable) {
+    // Space registry may not be initialized in lightweight unit tests.
+    return []
+  }
 }
 
 /**
@@ -522,6 +594,8 @@ export async function decideNextTick(
   const hasVerifiedSpacePage = blackboard.verifiedArtifacts.some(
     item => (item.kind === 'space-page' || item.kind === 'space-row') && item.hasBody,
   )
+  const needsSpaceSynthesis = blackboard.requiresSpaceArtifact
+    && (activeMembers.length >= 2 ? blackboard.spaceSynthesized !== true : !hasVerifiedSpacePage)
 
   // Try structured LLM coordinator when available AND multiple choices remain.
   if (ctx !== undefined && c !== undefined && ctx.get('llm') !== undefined) {
@@ -539,49 +613,66 @@ export async function decideNextTick(
       const artifactsText = blackboard.verifiedArtifacts.length === 0
         ? 'None yet.'
         : blackboard.verifiedArtifacts.map(item => `- [${item.kind}] id="${item.id}" title="${item.title}" hasBody=${item.hasBody}`).join('\n')
+      const existingDocs = listActiveSpaceDocs(ctx, c, blackboard.spaceId)
+      const existingDocsText = existingDocs.length === 0
+        ? 'None.'
+        : existingDocs.map(doc => `- id="${doc.id}" title="${doc.title}"`).join('\n')
       const system = [
         'You are the Cybernetic Blackboard Mission Scheduler for a multi-agent group chat.',
         'Pick ONLY the single next agent to act right now, or return {"op":"complete"}.',
-        'Output ONLY valid JSON: {"op":"dispatch"|"complete","agentId":"<id>","roleLabel":"<short role>","microDirective":"<specific task for THIS single turn>","expectedDelta":"chat-reply"|"tool-grounded-findings"|"space-artifact","capabilityHints":["web","workspace"]}.',
+        'Output ONLY valid JSON: {"op":"dispatch"|"complete","agentId":"<id>","roleLabel":"<short role>","microDirective":"<specific task for THIS single turn>","expectedDelta":"chat-reply"|"tool-grounded-findings"|"space-artifact","requiresSpaceArtifact":true|false,"capabilityHints":["web","workspace"]}.',
         'Hard rules:',
         '1. NEVER dispatch a member with stance="standby" while any non-standby member has spoken=no.',
-        '2. For research/table/analysis goals, dispatch non-standby members sequentially with expectedDelta="tool-grounded-findings" and non-overlapping angles.',
-        '3. After all non-standby members have spoken: if a standby member is waiting for handoff, dispatch that standby member to receive the handoff summary.',
-        '4. If the user asked to place/save a deliverable in Space (requiresSpaceArtifact=true) and no verified Space artifact with hasBody=true exists yet, you MUST NOT return "complete" — dispatch the lead agent with expectedDelta="space-artifact".',
-        '5. Once all required research, handoffs, and Space artifacts are complete, return {"op":"complete"}.',
+        '2. For research/investigation/table/analysis goals, dispatch EVERY non-standby member sequentially with expectedDelta="tool-grounded-findings" and distinct non-overlapping angles (NEVER assign "chat-reply" to an active researcher).',
+        '3. If the user asks to write, update, merge, deduplicate, or clean up ANY Space/local document, set requiresSpaceArtifact=true. After all researchers finish, dispatch the lead agent with expectedDelta="space-artifact" to execute `writeDoc` (and `deleteDoc` for duplicates if requested).',
+        '4. Once all required research, handoffs, and Space writes/cleanups are complete, return {"op":"complete"}.',
       ].join('\n')
       const user = [
         `User goal: ${blackboard.userGoal}`,
         `Lead agent: ${blackboard.leadAgentId} | requiresResearch=${blackboard.requiresResearch} | requiresSpaceArtifact=${blackboard.requiresSpaceArtifact}`,
+        `Existing Space docs:\n${existingDocsText}`,
         `Roster:\n${rosterText}`,
         `Verified findings:\n${findingsText}`,
-        `Verified Space artifacts:\n${artifactsText}`,
+        `Verified Space mutations in this mission:\n${artifactsText}`,
       ].join('\n\n')
       const raw = await invokeCoordinatorJson(ctx, route, system, user, SCHEDULER_LLM_TIMEOUT_MS)
       const parsed = llmTickSchema.safeParse(raw)
       if (parsed.success) {
         const data = parsed.data
+        if (data.requiresSpaceArtifact === true) {
+          blackboard.requiresSpaceArtifact = true
+        }
         if (data.op === 'complete') {
-          if (unservedActive.length === 0 && unservedStandby.length === 0 && (!blackboard.requiresSpaceArtifact || hasVerifiedSpacePage)) {
+          if (unservedActive.length === 0 && unservedStandby.length === 0 && !needsSpaceSynthesis) {
             return { op: 'complete' }
           }
         } else if (data.op === 'dispatch' && data.agentId !== undefined) {
           const member = blackboard.roster.find(item => item.id === data.agentId)
           const standbyViolation = member?.stance === 'standby' && unservedActive.length > 0
           if (member !== undefined && !standbyViolation) {
-            const desiredDelta: MissionExpectedDelta = data.expectedDelta
-              ?? (blackboard.requiresSpaceArtifact && unservedActive.length === 0 && !hasVerifiedSpacePage
-                ? 'space-artifact'
-                : blackboard.requiresResearch && member.stance !== 'standby'
-                  ? 'tool-grounded-findings'
-                  : 'chat-reply')
+            const mustSynthesizeSpace = needsSpaceSynthesis
+              && unservedActive.length === 0
+              && unservedStandby.length === 0
+            const mustRunResearch = blackboard.requiresResearch
+              && member.stance !== 'standby'
+              && !spokenIds.has(member.id)
+              && !mustSynthesizeSpace
+            const desiredDelta: MissionExpectedDelta = mustSynthesizeSpace
+              ? 'space-artifact'
+              : mustRunResearch
+                ? 'tool-grounded-findings'
+                : data.expectedDelta ?? 'chat-reply'
             return {
               op: 'dispatch',
               agentId: member.id,
-              roleLabel: data.roleLabel?.trim() || member.stance,
-              microDirective: data.microDirective?.trim() || defaultDirectiveFor(blackboard, member, desiredDelta),
+              roleLabel: mustSynthesizeSpace ? 'space-synthesizer' : (data.roleLabel?.trim() || member.stance),
+              microDirective: mustSynthesizeSpace
+                ? defaultDirectiveFor(blackboard, member, 'space-artifact')
+                : (data.microDirective?.trim() || defaultDirectiveFor(blackboard, member, desiredDelta)),
               expectedDelta: desiredDelta,
-              capabilityHints: data.capabilityHints ?? (desiredDelta === 'space-artifact' ? ['workspace-domain'] : ['web', 'scholar']),
+              capabilityHints: mustSynthesizeSpace
+                ? ['workspace-domain']
+                : (data.capabilityHints ?? (desiredDelta === 'space-artifact' ? ['workspace-domain'] : ['web', 'scholar'])),
             }
           }
         }
@@ -613,7 +704,7 @@ export async function decideNextTick(
 
   const nextStandby = unservedStandby[0]
   if (nextStandby !== undefined) {
-    const needsSpaceNow = blackboard.requiresSpaceArtifact && !hasVerifiedSpacePage && unservedStandby.length === 1
+    const needsSpaceNow = needsSpaceSynthesis && unservedStandby.length === 1
     const expectedDelta: MissionExpectedDelta = needsSpaceNow ? 'space-artifact' : 'chat-reply'
     return {
       op: 'dispatch',
@@ -625,7 +716,7 @@ export async function decideNextTick(
     }
   }
 
-  if (blackboard.requiresSpaceArtifact && !hasVerifiedSpacePage) {
+  if (needsSpaceSynthesis) {
     const leadMember = blackboard.roster.find(member => member.id === blackboard.leadAgentId) ?? blackboard.roster[0]
     if (leadMember !== undefined) {
       return {
@@ -635,6 +726,27 @@ export async function decideNextTick(
         microDirective: defaultDirectiveFor(blackboard, leadMember, 'space-artifact'),
         expectedDelta: 'space-artifact',
         capabilityHints: ['workspace-domain'],
+      }
+    }
+  }
+
+  if (
+    blackboard.requiresResearch
+    && standbyMembers.length === 0
+    && activeMembers.length >= 2
+    && blackboard.leadClosedOut !== true
+    && blackboard.findings.at(-1)?.agentId !== blackboard.leadAgentId
+  ) {
+    const leadMember = blackboard.roster.find(member => member.id === blackboard.leadAgentId)
+    if (leadMember !== undefined) {
+      blackboard.leadClosedOut = true
+      return {
+        op: 'dispatch',
+        agentId: leadMember.id,
+        roleLabel: 'lead-synthesizer',
+        microDirective: `Synthesize all teammates' verified findings on <blackboard_state> for "${blackboard.userGoal.trim()}" into a concise unified conclusion without repeating raw prose.`,
+        expectedDelta: 'chat-reply',
+        capabilityHints: [],
       }
     }
   }
@@ -649,16 +761,19 @@ function defaultDirectiveFor(
 ): string {
   const goal = blackboard.userGoal.trim()
   if (expectedDelta === 'space-artifact') {
-    return `Synthesize all verified findings on the blackboard for "${goal}" into a complete, well-structured Markdown table/report with zero placeholders, persist it to Space using workspace_act (createDoc then writeDoc), and post a brief completion summary.`
+    return `Synthesize all verified findings on <blackboard_state> for "${goal}" into clean, deduplicated Markdown with zero placeholders. Inspect existing Space docs listed in <blackboard_state> via workspace_get; if updating an existing doc or deduplicating duplicates, call workspace_act(writeDoc) on the kept doc and workspace_act(deleteDoc) on redundant duplicates, otherwise call workspace_act(createDoc) then workspace_act(writeDoc). Never ask the user to copy-paste manually.`
   }
   if (member.stance === 'standby') {
     return `Upstream teammates have completed their research (see <blackboard_state>). Confirm handoff receipt for "${goal}", highlight any open risks or next actions concisely, and close out the handoff cleanly.`
   }
   if (expectedDelta === 'tool-grounded-findings') {
+    const deferSpace = blackboard.requiresSpaceArtifact
+      ? ' Do NOT call workspace_act(createDoc/writeDoc/deleteDoc) yet — Space writing and duplicate cleanup happen in the dedicated final turn after all teammates finish.'
+      : ''
     if (blackboard.findings.length === 0) {
-      return `Lead the initial tool-grounded research for "${goal}". Use web_search / web_fetch / scholar to gather concrete latest results, dates, metrics, and URLs.`
+      return `Lead the initial tool-grounded research for "${goal}". Use web_search / web_fetch / scholar_search right now to gather 2-3 concrete latest results, dates, metrics, and URLs.${deferSpace}`
     }
-    return `Supplement the verified findings already on <blackboard_state> for "${goal}" with NEW, non-overlapping tool-grounded evidence, benchmarks, or primary sources. Do NOT repeat points or URLs already covered.`
+    return `Supplement the verified findings already on <blackboard_state> for "${goal}" with 2-3 NEW, non-overlapping tool-grounded findings, benchmarks, or primary URLs via web_search / scholar_search. Do NOT repeat points or URLs already covered.${deferSpace}`
   }
   return `Respond concisely in your own voice to "${goal}" building naturally on any verified context in <blackboard_state>.`
 }
@@ -699,17 +814,28 @@ function parseWorkspaceActResult(data: unknown): ParsedWorkspaceActResult | unde
       readonly action?: unknown
       readonly value?: unknown
       readonly target?: { readonly id?: unknown; readonly label?: unknown; readonly kind?: unknown }
+      readonly patches?: readonly { readonly kind?: unknown; readonly id?: unknown }[]
     }
     if (parsed.ok === false) return undefined
     const action = typeof parsed.action === 'string' ? parsed.action : undefined
     const value = typeof parsed.value === 'object' && parsed.value !== null
       ? parsed.value as { readonly id?: unknown; readonly headRevisionId?: unknown }
       : undefined
+    let docPatchId: string | undefined
+    if (Array.isArray(parsed.patches)) {
+      const patches: readonly { readonly kind?: unknown; readonly id?: unknown }[] = parsed.patches
+      for (const patch of patches) {
+        if (patch.kind === 'doc' && typeof patch.id === 'string' && patch.id !== '') {
+          docPatchId = patch.id
+          break
+        }
+      }
+    }
     const id = typeof value?.id === 'string' && value.id !== ''
       ? value.id
       : typeof parsed.target?.id === 'string' && parsed.target.id !== ''
         ? parsed.target.id
-        : undefined
+        : docPatchId
     const title = typeof parsed.target?.label === 'string' && parsed.target.label !== ''
       ? parsed.target.label
       : undefined
@@ -718,6 +844,9 @@ function parseWorkspaceActResult(data: unknown): ParsedWorkspaceActResult | unde
     }
     if (action === 'writeDoc' && id !== undefined) {
       return { action, id, title: title ?? id, hasBody: true }
+    }
+    if (action === 'deleteDoc' && id !== undefined) {
+      return { action, id, title: title ?? id, hasBody: false }
     }
     if ((action === 'createDbRow' || action === 'importDbCsv') && id !== undefined) {
       return { action, id, title: title ?? id, hasBody: true }
@@ -813,23 +942,29 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
     list.push(enriched)
   }
 
-  const buildDirective = (blackboard: MissionBlackboard, command: Extract<SchedulerCommand, { readonly op: 'dispatch' }>): ChatMissionDirective => ({
-    missionId: blackboard.missionId,
-    role: command.roleLabel,
-    microDirective: command.microDirective,
-    expectedDelta: command.expectedDelta,
-    verifiedFindings: blackboard.findings.map(item => ({
-      agentName: item.agentName,
-      summary: item.summary,
-      urls: item.claimedUrls,
-    })),
-    verifiedArtifacts: blackboard.verifiedArtifacts.map(item => ({
-      kind: item.kind,
-      id: item.id,
-      title: item.title,
-    })),
-    suppressRawTranscript: command.expectedDelta !== 'chat-reply',
-  })
+  const buildDirective = (blackboard: MissionBlackboard, command: Extract<SchedulerCommand, { readonly op: 'dispatch' }>): ChatMissionDirective => {
+    const existingSpaceDocs = command.expectedDelta === 'space-artifact'
+      ? listActiveSpaceDocs(ctx, c, blackboard.spaceId)
+      : []
+    return {
+      missionId: blackboard.missionId,
+      role: command.roleLabel,
+      microDirective: command.microDirective,
+      expectedDelta: command.expectedDelta,
+      verifiedFindings: blackboard.findings.map(item => ({
+        agentName: item.agentName,
+        summary: item.summary,
+        urls: item.claimedUrls,
+      })),
+      verifiedArtifacts: blackboard.verifiedArtifacts.map(item => ({
+        kind: item.kind,
+        id: item.id,
+        title: item.title,
+      })),
+      ...(existingSpaceDocs.length === 0 ? {} : { existingSpaceDocs }),
+      suppressRawTranscript: command.expectedDelta !== 'chat-reply',
+    }
+  }
 
   const isRunningState = (state: ChannelMissionState, expectedEpoch: number): boolean =>
     !disposed && state.epoch === expectedEpoch && state.blackboard.status === 'running'
@@ -1006,6 +1141,9 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
         ...(request.humanNames === undefined ? {} : { humanNames: request.humanNames }),
         findings: [],
         verifiedArtifacts: [],
+        deletedDocIds: new Set(),
+        spaceSynthesized: false,
+        leadClosedOut: false,
         dispatchedCounts: new Map(),
         tickCount: 0,
         status: 'running',
@@ -1025,7 +1163,9 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
       const state = channels.get(channelId)
       if (state === undefined || state.blackboard.status !== 'running') return false
       const tick = state.activeTick
-      return tick !== undefined && tick.resident === resident && tick.expectedDelta !== 'chat-reply'
+      return tick !== undefined
+        && tick.resident === resident
+        && (state.blackboard.requiresResearch || state.blackboard.requiresSpaceArtifact || tick.expectedDelta !== 'chat-reply')
     },
 
     observeToolResult(
@@ -1040,6 +1180,12 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
       if (state === undefined || state.blackboard.status !== 'running') return
       const parsed = parseWorkspaceActResult(data)
       if (parsed === undefined || parsed.id === undefined) return
+      if (parsed.action === 'deleteDoc') {
+        state.blackboard.deletedDocIds?.add(parsed.id)
+        state.blackboard.updatedAt = c.now()
+        announceChannel(channelId, state.blackboard.spaceId)
+        return
+      }
       const artifact: VerifiedArtifact = {
         kind: parsed.action === 'createDbRow' || parsed.action === 'importDbCsv' ? 'space-row' : 'space-page',
         id: parsed.id,
@@ -1086,12 +1232,17 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
         if (current !== undefined) tick.turnArtifacts[i] = enrichArtifactFromSpace(current)
       }
 
+      const existingSpaceDocsCount = tick.expectedDelta === 'space-artifact'
+        ? listActiveSpaceDocs(ctx, c, state.blackboard.spaceId).length
+        : undefined
       const check = verifyMissionTurnDelta({
         expectedDelta: tick.expectedDelta,
         replyText: bufferedText,
         metrics: { ...metrics, turnArtifacts: tick.turnArtifacts },
         missionArtifacts: state.blackboard.verifiedArtifacts,
         userGoal: state.blackboard.userGoal,
+        existingSpaceDocsCount,
+        deletedDocCount: state.blackboard.deletedDocIds?.size ?? 0,
       })
 
       if (!check.ok && tick.retries < MAX_SELF_HEAL_RETRIES) {
@@ -1102,7 +1253,12 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
               ? await ctx.residents.openThread(resident, TopicKey(`chat:${channelId}`))
               : undefined)
           if (liveAgent !== undefined) {
-            deliverToAgent(liveAgent, createUserMessage({
+            // Wait briefly for the ending turn's finally block to flip liveAgent.status from 'running' to 'idle'
+            // so followup() cleanly starts a new self-healing retry turn instead of throwing inside steer().
+            for (let wait = 0; wait < 10 && liveAgent.status === 'running'; wait += 1) {
+              await new Promise<void>(resolve => setTimeout(resolve, 15))
+            }
+            const retryMsg = createUserMessage({
               content: [{ type: 'text', text: check.correctivePrompt }],
               source: {
                 kind: 'chat',
@@ -1113,7 +1269,12 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
                   : `human:${state.blackboard.sponsorHuman.principal}`,
                 trust: state.blackboard.sponsorHuman === undefined ? 'internal' : 'verified',
               },
-            }))
+            })
+            if (liveAgent.status !== 'running') {
+              liveAgent.followup(retryMsg)
+            } else {
+              deliverToAgent(liveAgent, retryMsg)
+            }
             return { action: 'retry' }
           }
         } catch (error: unknown) {
@@ -1124,19 +1285,40 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
       clearTimer(state)
       state.activeTick = undefined
 
+      const cleanText = bufferedText.trim()
+      if (!check.ok && detectPlaceholderOrFluff(cleanText) !== undefined) {
+        state.blackboard.findings.push({
+          seq: state.blackboard.findings.length + 1,
+          agentId: resident,
+          agentName: nameOf(c, resident),
+          summary: `(suppressed rejected draft: ${check.reason})`,
+          toolCallsCount: metrics.toolCallsCount,
+          claimedUrls: [],
+          artifactIds: [],
+        })
+        state.blackboard.updatedAt = c.now()
+        announceChannel(channelId, state.blackboard.spaceId)
+        void pumpNextTick(channelId, state.epoch)
+        return { action: 'drop' }
+      }
+
+      if (tick.expectedDelta === 'space-artifact') {
+        state.blackboard.spaceSynthesized = true
+      }
+
+      const deletedIds = state.blackboard.deletedDocIds
       const pageRefs: ChatRef[] = []
       const seenRefIds = new Set<string>()
       const artifactSource = tick.turnArtifacts.length > 0 ? tick.turnArtifacts : state.blackboard.verifiedArtifacts
       if (tick.expectedDelta === 'space-artifact' || tick.turnArtifacts.length > 0) {
         for (const artifact of artifactSource) {
-          if (artifact.kind === 'space-page' && !seenRefIds.has(artifact.id)) {
+          if (artifact.kind === 'space-page' && !seenRefIds.has(artifact.id) && deletedIds?.has(artifact.id) !== true) {
             seenRefIds.add(artifact.id)
             pageRefs.push({ kind: 'page', id: artifact.id })
           }
         }
       }
 
-      const cleanText = bufferedText.trim()
       state.blackboard.findings.push({
         seq: state.blackboard.findings.length + 1,
         agentId: resident,

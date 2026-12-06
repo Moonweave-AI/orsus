@@ -7,15 +7,18 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-storage-domain'
+import type {} from '@moonweaveai/dsh-tools'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import { domainCacheStore, openScholarCacheDomain } from './schema.ts'
 import { Config, resolveScholarSpec } from './config.ts'
 import { ScholarServiceImpl } from './service.ts'
+import { createScholarTools } from './tools.ts'
 import { createFetchTransport } from './transport.ts'
 import type { ScholarTransport } from './types.ts'
 
 export * from './ids.ts'
 export * from './errors.ts'
+export * from './tools.ts'
 export { Config, DEFAULT_MIN_INTERVAL_MS, resolveScholarSpec, type ConfigInput, type ScholarSpec } from './config.ts'
 export { cacheEntrySchema, scholarCacheDomainSpec, openScholarCacheDomain, domainCacheStore, type ScholarCacheDomain } from './schema.ts'
 export { createMemoryCacheStore } from './cache.ts'
@@ -114,4 +117,13 @@ async function start(ctx: Context, config: Config, options: ScholarPluginOptions
     }
     yield ctx.provide('scholar', service)
   }, 'scholar.service')
+  ctx.inject(['tools'], (scope) => {
+    const tools = createScholarTools(service)
+    scope.effect(function* () {
+      for (const tool of tools) {
+        yield scope.tools.register(tool)
+        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/dsh-experimental-scholar', effect: 'read' })
+      }
+    }, 'scholar.tools')
+  })
 }

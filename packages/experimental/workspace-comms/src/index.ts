@@ -41,6 +41,7 @@ import { registerInbox } from './inbox.ts'
 import { createJitProvisioner, type JitProvisioner } from './jit-provisioner.ts'
 import { registerMessages } from './messages.ts'
 import { createMissionScheduler, type MissionScheduler } from './mission-scheduler.ts'
+import { createProactiveChatTools } from './proactive-tools.ts'
 import { registerScheduleReminderPolicy } from './reminder-policy.ts'
 import { RevisionBook } from './revisions.ts'
 import { workspaceCommsSpec } from './schema.ts'
@@ -73,6 +74,9 @@ export {
   type EnqueueFloorSequenceRequest, type FloorController,
 } from './floor-controller.ts'
 export { createJitProvisioner, type JitProvisioner } from './jit-provisioner.ts'
+export {
+  CHAT_LIST_CHANNELS_TOOL, CHAT_SEND_TOOL, PROACTIVE_CHAT_TOOL_NAMES, createProactiveChatTools,
+} from './proactive-tools.ts'
 export {
   createMissionScheduler, decideNextTick, detectPlaceholderOrFluff, extractUrls, matchNamedRosterAgents,
   parseMissionRoster, requiresSpaceArtifactIntent, verifyMissionTurnDelta,
@@ -874,6 +878,30 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield c.workspace.onSettled(async (settled) => { await grantSettled(c, settled) })
   }, 'workspace-comms')
   registerScheduleReminderPolicy(ctx)
+  ctx.inject(['autonomy'], (scope) => {
+    const readTools = new Set(['chat_list_channels', 'schedule_list', 'job_output'])
+    const routineTools = new Set([
+      'chat_send', 'workflow', 'subagent', 'subagent_fork',
+      'schedule_create', 'schedule_update', 'schedule_delete', 'goal_set', 'goal_update',
+    ])
+    scope.effect(() => scope.autonomy.registerClassifier((call) => {
+      if (readTools.has(call.toolName)) return { kind: 'class', actionClass: 'read' }
+      if (routineTools.has(call.toolName)) return { kind: 'class', actionClass: 'write-domain' }
+      return undefined
+    }), 'workspace-comms:autonomy')
+  })
+  ctx.inject(['tools'], (scope) => {
+    const proactiveTools = createProactiveChatTools(ctx, c, resolveResidentForSession)
+    scope.effect(function* () {
+      for (const entry of proactiveTools) {
+        yield scope.tools.register(entry.tool)
+        yield scope.tools.attestEffect(entry.tool, {
+          plugin: '@moonweaveai/dsh-experimental-workspace-comms',
+          effect: entry.effect,
+        })
+      }
+    }, 'workspace-comms:proactive-tools')
+  })
   ctx.inject(['systemPrompt'], (scope) => {
     const systemPrompt = scope.get('systemPrompt') as SystemPromptFace | undefined
     if (systemPrompt === undefined) return

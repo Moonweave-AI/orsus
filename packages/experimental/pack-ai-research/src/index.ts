@@ -48,6 +48,7 @@ import {
   type AiResearchSafetyDecision,
 } from './safety.ts'
 import { loadAiResearchSkills } from './skills.ts'
+import { createAiResearchTools } from './tools.ts'
 import {
   AI_RESEARCH_DUTY_TEMPLATES,
   AI_RESEARCH_ROLE_TEMPLATES,
@@ -62,6 +63,7 @@ export * from './report.ts'
 export * from './safety.ts'
 export * from './skills.ts'
 export * from './templates.ts'
+export * from './tools.ts'
 
 /** High-level AI research pack service mounted on `ctx.aiResearchPack`. */
 export interface AiResearchPackService {
@@ -269,6 +271,16 @@ function start(ctx: Context, config: ConfigInput, options: AiResearchPackPluginO
         yield scope.skills.register(skill)
       }
     }, 'pack-ai-research.skills')
+  })
+
+  ctx.inject(['tools'], (scope) => {
+    const tools = createAiResearchTools(service)
+    scope.effect(function* () {
+      for (const tool of tools) {
+        yield scope.tools.register(tool)
+        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/dsh-experimental-pack-ai-research', effect: 'read' })
+      }
+    }, 'pack-ai-research.tools')
   })
 
   // Keep direct helper imports referenced for tree-shaking clarity.

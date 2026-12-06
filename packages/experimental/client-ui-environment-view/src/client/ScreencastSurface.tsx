@@ -116,7 +116,13 @@ export function ScreencastSurface({ screen, label, controlling, send, blocked }:
       onContextMenu={(event) => { if (controlling) event.preventDefault() }}
     >
       {screen !== undefined && (
-        <img ref={image} className={css.frame} src={`data:image/jpeg;base64,${screen.data}`} alt="" draggable={false} />
+        <img
+          ref={image}
+          className={css.frame}
+          src={`data:${screen.data.startsWith('iVBOR') ? 'image/png' : screen.data.startsWith('PHN2') ? 'image/svg+xml' : 'image/jpeg'};base64,${screen.data}`}
+          alt=""
+          draggable={false}
+        />
       )}
     </div>
   )

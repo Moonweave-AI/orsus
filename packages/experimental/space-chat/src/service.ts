@@ -1428,12 +1428,15 @@ export class SpaceChat implements SpaceChatService {
         ? this.directSender(channel, message.author, resident, mentioned, waveOptions?.sponsorHuman)
         : undefined
       if (sender !== undefined) {
+        const floorPos = waveOptions?.floorState?.turnPosition
+        const turnSuffix = floorPos !== undefined && floorPos > 1 ? `:floor:${floorPos}` : ''
+        const dedupeMessageId = turnSuffix === '' ? message.id : ChatMessageId(`${message.id}${turnSuffix}`)
         decision = await duties.deliverDirectMessage({
-          eventId: brandString<TriggerEventId>(`chat:${message.id}:${resident}`),
+          eventId: brandString<TriggerEventId>(`chat:${message.id}:${resident}${turnSuffix}`),
           residentId: resident,
           sender,
           conversationId: channel.id,
-          messageId: message.id,
+          messageId: dedupeMessageId,
           occurredAt: new Date(message.createdAt),
           content: message.content,
           message: chatUserMessage(

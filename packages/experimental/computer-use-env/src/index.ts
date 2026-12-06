@@ -184,7 +184,7 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
       await resources.dispose()
       await pool.dispose()
     }
-    const cuaReadMethods = new Set(['getCapabilities', 'getState', 'listWindows', 'screenshot', 'getApp'])
+    const cuaReadMethods = new Set(['getCapabilities', 'listApps', 'findApps', 'getState', 'listWindows', 'screenshot', 'getApp'])
     const cuaTool = {
       name: 'cua', description: DESCRIPTION,
       parameters: cuaToolParameters(),

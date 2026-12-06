@@ -272,7 +272,8 @@ export class EnvironmentViewModel {
     const abort = new AbortController()
     const surface = this.state.getSnapshot().surface
     const handle = this.remote.attach(this.sessionId, surface, AbortSignal.any([abort.signal, lifetime.signal]))
-    const vnc = surface === 'desktop' ? new VncAttachment((bytes) => {
+    const isHostProvider = this.state.getSnapshot().status?.environment?.provider === 'host'
+    const vnc = surface === 'desktop' && !isHostProvider ? new VncAttachment((bytes) => {
       if (!abort.signal.aborted) this.send({ type: 'vnc', data: base64Of(bytes) })
     }) : undefined
     this.attachment = { handle, abort, ...(vnc === undefined ? {} : { vnc }) }
@@ -328,7 +329,9 @@ export class EnvironmentViewModel {
         if (frame.viewId !== null && this.attachment !== undefined) this.attachment.viewId = frame.viewId
         this.patch({
           controlling: frame.controlling, takeover: frame.takeover,
-          connection: frame.surface === 'browser' ? 'waiting' : 'connecting',
+          connection: frame.surface === 'browser' || this.state.getSnapshot().status?.environment?.provider === 'host'
+            ? 'waiting'
+            : 'connecting',
         })
         this.followTakeover(frame.takeover)
         return

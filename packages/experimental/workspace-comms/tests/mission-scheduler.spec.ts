@@ -255,4 +255,94 @@ describe('mission-scheduler', () => {
     expect(framed).not.toContain('SHOULD_NOT_BE_PARROTED')
     expect(framed).toContain('<atomic_execution_directive>')
   })
+
+  it('forces space-artifact on the final synthesis tick even if an LLM coordinator suggests tool-grounded-findings', async () => {
+    const blackboard: MissionBlackboard = {
+      missionId: 'm-space-force',
+      channelId: ChannelId('ch-1'),
+      spaceId: 'sp-1',
+      triggerMessageId: ChatMessageId('msg-1'),
+      userGoal: '汇总并把报告放到空间里',
+      leadAgentId: ResidentId('res-c'),
+      roster: [
+        { id: ResidentId('res-c'), name: 'test role C', stance: 'lead' },
+        { id: ResidentId('res-b'), name: 'test role B', stance: 'contributor' },
+      ],
+      requiresResearch: true,
+      requiresSpaceArtifact: true,
+      findings: [
+        {
+          seq: 1,
+          agentId: 'res-c',
+          agentName: 'test role C',
+          summary: 'Finding C',
+          toolCallsCount: 1,
+          claimedUrls: ['https://c.example'],
+          artifactIds: [],
+        },
+        {
+          seq: 2,
+          agentId: 'res-b',
+          agentName: 'test role B',
+          summary: 'Finding B',
+          toolCallsCount: 1,
+          claimedUrls: ['https://b.example'],
+          artifactIds: [],
+        },
+      ],
+      verifiedArtifacts: [],
+      dispatchedCounts: new Map(),
+      tickCount: 2,
+      status: 'running',
+      updatedAt: 2,
+    }
+
+    const fakeCtx = new Context()
+    fakeCtx.provide('llm' as never, {
+      get: () => ({
+        complete: async () => ({
+          message: {
+            content: JSON.stringify({
+              op: 'dispatch',
+              agentId: 'res-c',
+              roleLabel: 'lead',
+              microDirective: 'Write more research findings',
+              expectedDelta: 'tool-grounded-findings',
+            }),
+          },
+        }),
+      }),
+      list: () => [{ id: 'mock-provider', models: ['mock-model'] }],
+    } as never)
+    const fakeComms = {
+      residents: {
+        get: () => ({ state: 'active', charter: { capabilities: { model: 'mock-provider/mock-model' } } }),
+      },
+    } as never
+
+    const command = await decideNextTick(fakeCtx, fakeComms, blackboard)
+    expect(command.op).toBe('dispatch')
+    if (command.op === 'dispatch') {
+      expect(command.expectedDelta).toBe('space-artifact')
+      expect(command.agentId).toBe(ResidentId('res-c'))
+      expect(command.microDirective).toContain('writeDoc')
+    }
+  })
+
+  it('detects existing-doc Space merge/dedup intent and rejects zero-tool regurgitation, online-checks, and copy-paste cop-outs', () => {
+    const prompt = 'test role C 能协同A和B全面铺开调查，并把调查结果写入本地空间的已有文档中吗，并清除重复的文档内容'
+    expect(requiresSpaceArtifactIntent(prompt)).toBe(true)
+
+    expect(detectPlaceholderOrFluff('我在这里确认在线，当前的工作环境可进行全面访问。如果需要进行文档整理或其他协作，请随时告诉我！我会积极推动相关任务。')).toBeDefined()
+    expect(detectPlaceholderOrFluff('明白。请直接复制以下内容到汇总文档中，供你们快速粘贴：https://example.com')).toBeDefined()
+
+    const zeroToolWithStaleUrls = verifyMissionTurnDelta({
+      expectedDelta: 'tool-grounded-findings',
+      replyText: '整理如下：https://www.langchain.com/resources/ai-agent-frameworks 和 https://arxiv.org/abs/2610.15150',
+      metrics: { toolCallsCount: 0, successfulTools: [], researchToolsAvailable: true, turnArtifacts: [] },
+      missionArtifacts: [],
+      userGoal: prompt,
+    })
+    expect(zeroToolWithStaleUrls.ok).toBe(false)
+  })
 })

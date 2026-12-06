@@ -93,6 +93,12 @@ export interface ChatMissionArtifactSummary {
   readonly title: string
 }
 
+/** Existing active Space document summary injected into mission blackboard context. */
+export interface ChatMissionSpaceDocSummary {
+  readonly id: string
+  readonly title: string
+}
+
 /** Structured mission tick directive injected cleanly without upstream conversational noise. */
 export interface ChatMissionDirective {
   readonly missionId: string
@@ -101,6 +107,7 @@ export interface ChatMissionDirective {
   readonly expectedDelta: 'chat-reply' | 'tool-grounded-findings' | 'space-artifact'
   readonly verifiedFindings: readonly ChatMissionFindingSummary[]
   readonly verifiedArtifacts: readonly ChatMissionArtifactSummary[]
+  readonly existingSpaceDocs?: readonly ChatMissionSpaceDocSummary[] | undefined
   /** When true, omit raw `<room_blackboard>` prose so models do not copy upstream filler or skeleton tables. */
   readonly suppressRawTranscript?: boolean | undefined
 }
@@ -254,9 +261,15 @@ export function frameMissionStep(directive: ChatMissionDirective): string[] {
     }
   }
   if (directive.verifiedArtifacts.length > 0) {
-    lines.push('Verified Space artifacts created so far:')
+    lines.push('Verified Space artifacts written during this mission:')
     for (const artifact of directive.verifiedArtifacts) {
       lines.push(`- [${sanitizeBlackboardText(artifact.kind, 32)}] id=${sanitizeBlackboardText(artifact.id, 80)} title="${sanitizeBlackboardText(artifact.title, 140)}"`)
+    }
+  }
+  if (directive.existingSpaceDocs !== undefined && directive.existingSpaceDocs.length > 0) {
+    lines.push('Existing active Space documents (inspect via `workspace_get` with `{ "kind": "doc", "id": "<id>" }` before deciding whether to update in-place via `writeDoc`, create a new doc via `createDoc`, or trash duplicate pages via `deleteDoc`):')
+    for (const doc of directive.existingSpaceDocs.slice(0, 12)) {
+      lines.push(`- id="${sanitizeBlackboardText(doc.id, 80)}" title="${sanitizeBlackboardText(doc.title, 140)}"`)
     }
   }
   lines.push('</blackboard_state>')
@@ -264,14 +277,16 @@ export function frameMissionStep(directive: ChatMissionDirective): string[] {
   lines.push(`Mission role: ${sanitizeBlackboardText(directive.role, 80)}`)
   lines.push(`Task for THIS turn: ${sanitizeBlackboardText(directive.microDirective, 800)}`)
   if (directive.expectedDelta === 'tool-grounded-findings') {
-    lines.push('Mandatory execution rule: Call real tools (web_search, web_fetch, scholar, or workspace tools) NOW to gather verifiable facts, metrics, dates, and URLs.')
-    lines.push('STRICTLY FORBIDDEN: unfilled placeholders ([待填充], [待补充], TBD, ...), blank template tables, meta-plans ("Week 1/2"), or empty promises ("我将配合调研"). Output only concrete, verified findings.')
+    lines.push('Mandatory execution rule: Call real research tools (web_search, web_fetch, scholar_search) RIGHT NOW in THIS turn to gather 2-3 fresh verifiable findings with concrete metrics, dates, and primary URLs. Do NOT merely recite old memory without executing tools.')
+    lines.push('Phase separation: Do NOT call workspace_act(createDoc/writeDoc/deleteDoc) during this research turn — Space document synthesis and duplicate cleanup happen in the dedicated final space-artifact turn after all teammates finish.')
+    lines.push('STRICTLY FORBIDDEN: unfilled placeholders ([待填充], [待补充], TBD, ...), blank template tables, idle online-checks ("我在这里确认在线/请随时告诉我"), manual copy-paste delegation ("请直接复制以下内容"), or empty promises. Output only concrete, freshly verified findings.')
   } else if (directive.expectedDelta === 'space-artifact') {
-    lines.push('Mandatory execution rule: Synthesize ALL verified upstream findings from <blackboard_state> into a complete, filled Markdown document/table (ZERO [待填充]/TBD cells).')
-    lines.push('You MUST persist this document in Space RIGHT NOW by calling `workspace_act` with `{ "action": "createDoc", "input": { "title": "<descriptive title>", "kind": "page" } }` followed by `workspace_act` with `{ "action": "writeDoc", "input": { "id": "<id returned by createDoc>", "text": "<complete filled markdown content>" } }`.')
-    lines.push('Do NOT claim the document is in Space unless both `createDoc` and `writeDoc` succeeded. In your final chat reply, summarize the completed deliverable concisely.')
+    lines.push('Mandatory execution rule: Synthesize ALL verified upstream findings from <blackboard_state> into complete, deduplicated Markdown (ZERO [待填充]/TBD cells) and persist it directly into Space RIGHT NOW using `workspace_act`.')
+    lines.push('- If the user asked to write into / merge / deduplicate an EXISTING Space document (see existing docs above): first inspect the target page(s) with `workspace_get` (`{ "kind": "doc", "id": "<id>" }`), write the complete deduplicated Markdown into ONE kept page via `workspace_act` (`{ "action": "writeDoc", "input": { "id": "<keptDocId>", "text": "<complete merged markdown>" } }`), and trash every redundant duplicate page via `workspace_act` (`{ "action": "deleteDoc", "input": { "id": "<duplicateDocId>" } }`).')
+    lines.push('- Otherwise (no matching target doc exists or a new doc was requested): call `workspace_act` (`{ "action": "createDoc", "input": { "title": "<title>" } }`) then `workspace_act` (`{ "action": "writeDoc", "input": { "id": "<createdId>", "text": "<complete markdown>" } }`).')
+    lines.push('STRICTLY FORBIDDEN: asking the user to copy-paste manually ("请直接复制以下内容" / "需要我粘贴成表格吗"). Execute the Space tool calls yourself now, then post a brief completion summary naming the kept doc and any deleted duplicate docs.')
   } else {
-    lines.push('Reply concisely in first person directly addressing your mission role using verified facts from <blackboard_state>. Do NOT invent unverified work or repeat upstream prose verbatim.')
+    lines.push('Reply concisely in first person directly addressing your mission role using verified facts from <blackboard_state>. Do NOT invent unverified work, output idle online-checks, or repeat upstream prose verbatim.')
   }
   lines.push('</atomic_execution_directive>')
   return lines

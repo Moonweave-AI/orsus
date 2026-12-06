@@ -39,6 +39,6 @@
         transport: stdio
         command: node
         args:
-          - /opt/cantilune/pack-science/mcp-server.js
-        placement: environment
+          - !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/dsh-experimental-pack-science/package.json')), 'lib', 'mcp-server.js')"
+        placement: host
         failOnStartupError: false

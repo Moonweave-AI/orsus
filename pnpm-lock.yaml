@@ -12818,6 +12818,12 @@ importers:
       '@moonweaveai/dsh-client-ui-sidebar-browser':
         specifier: workspace:*
         version: link:../../client/ui-sidebar-browser
+      '@moonweaveai/dsh-compaction-basic':
+        specifier: workspace:*
+        version: link:../../compaction/compaction-basic
+      '@moonweaveai/dsh-compaction-tool-result-pruner':
+        specifier: workspace:*
+        version: link:../../compaction/compaction-tool-result-pruner
       '@moonweaveai/dsh-computer-use':
         specifier: workspace:*
         version: link:../../computer-use/computer-use
@@ -12893,6 +12899,9 @@ importers:
       '@moonweaveai/dsh-experimental-connectors':
         specifier: workspace:*
         version: link:../connectors
+      '@moonweaveai/dsh-experimental-cua-macos':
+        specifier: workspace:*
+        version: link:../cua-macos
       '@moonweaveai/dsh-experimental-deep-research':
         specifier: workspace:*
         version: link:../deep-research
@@ -13022,6 +13031,9 @@ importers:
       '@moonweaveai/dsh-storage-sqlite':
         specifier: workspace:*
         version: link:../../storage/storage-sqlite
+      '@moonweaveai/dsh-time-context':
+        specifier: workspace:*
+        version: link:../../context/time-context
       '@moonweaveai/dsh-tool-bash':
         specifier: workspace:*
         version: link:../../shell/tool-bash
@@ -13031,18 +13043,39 @@ importers:
       '@moonweaveai/dsh-tool-fs-search':
         specifier: workspace:*
         version: link:../../fs/tool-fs-search
+      '@moonweaveai/dsh-tool-goal':
+        specifier: workspace:*
+        version: link:../../goal/tool-goal
+      '@moonweaveai/dsh-tool-jobs':
+        specifier: workspace:*
+        version: link:../../jobs/tool-jobs
       '@moonweaveai/dsh-tool-pwsh':
         specifier: workspace:*
         version: link:../../shell/tool-pwsh
+      '@moonweaveai/dsh-tool-schedule':
+        specifier: workspace:*
+        version: link:../../schedule/tool-schedule
       '@moonweaveai/dsh-tool-skill':
         specifier: workspace:*
         version: link:../../skill/tool-skill
+      '@moonweaveai/dsh-tool-subagent':
+        specifier: workspace:*
+        version: link:../../subagent/tool-subagent
+      '@moonweaveai/dsh-tool-subagent-control':
+        specifier: workspace:*
+        version: link:../../subagent/tool-subagent-control
       '@moonweaveai/dsh-tool-todo':
         specifier: workspace:*
         version: link:../../todo/tool-todo
       '@moonweaveai/dsh-tool-web':
         specifier: workspace:*
         version: link:../../web/tool-web
+      '@moonweaveai/dsh-tool-workflow':
+        specifier: workspace:*
+        version: link:../../workflow/tool-workflow
+      '@moonweaveai/dsh-workflow-ptc':
+        specifier: workspace:*
+        version: link:../../workflow/workflow-ptc
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~
@@ -13218,6 +13251,9 @@ importers:
       '@moonweaveai/dsh-skill':
         specifier: workspace:*
         version: link:../../skill/skill
+      '@moonweaveai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
       '@moonweaveai/dsh-util-time':
         specifier: workspace:*
         version: link:../../util/time
@@ -13423,6 +13459,9 @@ importers:
       '@moonweaveai/dsh-skill':
         specifier: workspace:*
         version: link:../../skill/skill
+      '@moonweaveai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
         version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)
@@ -13557,6 +13596,9 @@ importers:
       '@moonweaveai/dsh-skill':
         specifier: workspace:*
         version: link:../../skill/skill
+      '@moonweaveai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
         version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)

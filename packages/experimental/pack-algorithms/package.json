@@ -52,7 +52,8 @@
     "@moonweaveai/dsh-experimental-evolve": "workspace:*",
     "@moonweaveai/dsh-experimental-render": "workspace:*",
     "@moonweaveai/dsh-experimental-verify": "workspace:*",
-    "@moonweaveai/dsh-skill": "workspace:*"
+    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-experimental-bench": {
@@ -69,6 +70,9 @@
     },
     "@moonweaveai/dsh-skill": {
       "optional": true
+    },
+    "@moonweaveai/dsh-tools": {
+      "optional": true
     }
   },
   "devDependencies": {
@@ -81,6 +85,7 @@
     "@moonweaveai/dsh-experimental-verify": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/dsh-util-time": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"

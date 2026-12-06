@@ -38,6 +38,10 @@ export interface Config {
    * When `true`, expose the supervised `browser` surface and Takeover even when the Session runs in Host mode.
    */
   allowHostBrowser: boolean
+  /**
+   * When `true`, expose the supervised `desktop` (CUA) surface even when the Session runs in Host mode.
+   */
+  allowHostDesktop: boolean
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
@@ -63,4 +67,5 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxInputTextChars: positiveInt().default(4096),
   maxVncChunkBytes: positiveInt().default(64 * 1024),
   allowHostBrowser: z.boolean().default(false),
+  allowHostDesktop: z.boolean().default(false),
 })

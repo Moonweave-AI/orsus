@@ -16,6 +16,7 @@ import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import { CdpScreencast } from './cdp.ts'
 import { Config } from './config.ts'
 import { EnvironmentViewError } from './errors.ts'
+import { connectHostDesktop } from './host-desktop.ts'
 import { isAcceptableInput } from './input.ts'
 import { FrameMailbox } from './mailbox.ts'
 import { RfbInput } from './rfb-input.ts'
@@ -146,9 +147,12 @@ export default class EnvironmentViewController extends TypertRemoteService {
     const takeover = this.takeover.view(agent.id)
     if (binding === undefined) return { environment: null, takeover }
     if (binding.data.isolation === 'same-world') {
-      if (this.config.allowHostBrowser && this.ctx.get('browserEnvironment') !== undefined) {
+      const surfaces: ViewSurface[] = []
+      if (this.config.allowHostBrowser && this.ctx.get('browserEnvironment') !== undefined) surfaces.push('browser')
+      if (this.config.allowHostDesktop && this.ctx.get('computerUse' as string) !== undefined) surfaces.push('desktop')
+      if (surfaces.length > 0) {
         return {
-          environment: { provider: binding.data.provider, os: binding.data.os, surfaces: ['browser'] },
+          environment: { provider: binding.data.provider, os: binding.data.os, surfaces },
           takeover,
         }
       }
@@ -222,17 +226,26 @@ export default class EnvironmentViewController extends TypertRemoteService {
       && this.ctx.get('browserEnvironment') !== undefined
   }
 
+  private hostDesktopAllowed(binding: EnvironmentBinding, surface: ViewSurface): boolean {
+    return binding.data.isolation === 'same-world'
+      && surface === 'desktop'
+      && this.config.allowHostDesktop
+      && this.ctx.get('computerUse' as string) !== undefined
+  }
+
   private bindingForSurface(agent: Agent, surface: ViewSurface): EnvironmentBinding {
     const binding = this.ctx.environmentBindings.current(agent)
     if (binding === undefined) throw new EnvironmentViewError('The Session is not bound to an environment.', 'VIEW_NOT_BOUND')
-    if (binding.data.isolation === 'same-world' && !this.hostBrowserAllowed(binding, surface)) {
+    if (binding.data.isolation === 'same-world'
+      && !this.hostBrowserAllowed(binding, surface)
+      && !this.hostDesktopAllowed(binding, surface)) {
       throw new EnvironmentViewError('The Session runs in the Host world; only an isolated environment has a view.', 'VIEW_UNSUPPORTED')
     }
     return binding
   }
 
   private requireSurface(binding: EnvironmentBinding, surface: ViewSurface): void {
-    if (this.hostBrowserAllowed(binding, surface)) return
+    if (this.hostBrowserAllowed(binding, surface) || this.hostDesktopAllowed(binding, surface)) return
     if (binding.data.display !== 'available') {
       throw new EnvironmentViewError(`The ${surface} is not available: the environment image has no virtual display.`, 'VIEW_SURFACE_UNAVAILABLE')
     }
@@ -347,6 +360,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
     }
     try {
       if (surface === 'browser') return await this.connectBrowser(agent, authority, mailbox, signal, cleanups, close)
+      if (this.hostDesktopAllowed(binding, surface)) return await connectHostDesktop(this.ctx, agent, mailbox, signal, cleanups)
       return await this.connectDesktop(binding, authority, mailbox, signal, cleanups, close, onResume)
     } catch (error) {
       if (signal.aborted) throw error
@@ -367,7 +381,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
       endpoint, quality: this.config.screencastQuality,
       maxWidth: this.config.screencastMaxWidth, maxHeight: this.config.screencastMaxHeight,
       requestTimeoutMs: this.config.cdpTimeoutMs, maxMessageBytes: this.config.cdpMaxMessageBytes,
-      graceMs: this.config.stopGraceMs, clock: this.clock,
+      graceMs: this.config.stopGraceMs, clock: this.clock, ensureStandbyPage: true,
       sink: {
         frame: (data, width, height) => { mailbox.push({ type: 'frame', data, width, height }) },
         waiting: () => { mailbox.push({ type: 'waiting' }) },

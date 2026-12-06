@@ -8,7 +8,14 @@ declare module '@moonweaveai/dsh-llm' {
 }
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type {} from '@moonweaveai/dsh-api-session-controller'
+
+interface ResidentThreadOpenerFace {
+  list(): readonly { readonly id: string; readonly state?: string }[]
+  threads?(residentId: string): readonly { readonly sessionId: string; readonly topicKey: string }[]
+  openThread?(residentId: string, topicKey: string): Promise<Agent>
+}
 import { isRecurringScheduleRecord, renderReminderFraming, renderRecurringReminderBatchFraming, resolveRecurringOccurrence } from './domain.ts'
 import type { DeliveryRetentionBounds, RecurringScheduleRecord, ScheduleDeliveryReceipt } from './types.ts'
 import type { ScheduleTask } from './storage.ts'
@@ -84,14 +91,13 @@ export class ScheduleRuntime {
    * @returns the task with its new receipt and preserved recurring target.
    */
   async deliverNow(task: ScheduleTask): Promise<ScheduleTask> {
-    const resolved = await this.ctx.sessionController.resolveAgent(task.sessionId)
-    if ('error' in resolved) throw resolved.error
+    const agent = await this.resolveTargetAgent(task.sessionId)
     const scheduledAt = new Date(Date.now()).toISOString()
     const { record } = task
     const recurring = isRecurringScheduleRecord(record)
     const text = recurring ? renderRecurringReminderBatchFraming([{ record, occurrenceAt: scheduledAt }])
       : renderReminderFraming({ ...record, scheduledAt })
-    const receipt = await this.enqueue(resolved.agent, text)
+    const receipt = await this.enqueue(agent, text)
     const { paused, ...rest } = task
     const next = recurring ? { ...rest, ...(paused === true ? { paused } : {}) } : { ...rest, status: 'inactive' as const }
     return { ...next, ...appendDelivery(task, { scheduledAt, ...receipt }, this.retention) }
@@ -112,6 +118,26 @@ export class ScheduleRuntime {
     } catch (error: unknown) {
       this.ctx.logger.warn(`schedule: schedule/reminder-delivered listener failed: ${String(error)}`)
     }
+  }
+
+  private async resolveTargetAgent(sessionId: SessionId): Promise<Agent> {
+    const rawResidents: unknown = this.ctx.get('residents' as string)
+    if (typeof rawResidents === 'object' && rawResidents !== null
+      && 'list' in rawResidents && typeof rawResidents.list === 'function') {
+      const residents = rawResidents as ResidentThreadOpenerFace
+      if (typeof residents.threads === 'function' && typeof residents.openThread === 'function') {
+        for (const resident of residents.list()) {
+          if (resident.state !== undefined && resident.state !== 'active') continue
+          const match = residents.threads(resident.id).find(thread => thread.sessionId === sessionId)
+          if (match !== undefined) {
+            return await residents.openThread(resident.id, match.topicKey)
+          }
+        }
+      }
+    }
+    const resolved = await this.ctx.sessionController.resolveAgent(sessionId)
+    if ('error' in resolved) throw resolved.error
+    return resolved.agent
   }
 
   private async enqueue(agent: Agent, text: string): Promise<Omit<ScheduleDeliveryReceipt, 'scheduledAt'>> {
@@ -142,8 +168,7 @@ export class ScheduleRuntime {
       let admitted = group
       const committed = new Set<ScheduleTask['record']['id']>()
       try {
-        const resolved = await this.ctx.sessionController.resolveAgent(task.sessionId)
-        if ('error' in resolved) throw resolved.error
+        const agent = await this.resolveTargetAgent(task.sessionId)
         // oxlint-disable-next-line typescript/no-unnecessary-condition -- Disposal can run while Session restoration is awaited.
         if (this.stopping) return
         const now = Date.now()
@@ -160,7 +185,7 @@ export class ScheduleRuntime {
             record: member.record, occurrenceAt: occurrence.occurrenceAt,
           })))
           : renderReminderFraming(task.record)
-        const receipt = await this.enqueue(resolved.agent, text)
+        const receipt = await this.enqueue(agent, text)
         if (!isRecurringScheduleRecord(task.record)) {
           const delivered: ScheduleTask = {
             ...task, status: 'inactive',

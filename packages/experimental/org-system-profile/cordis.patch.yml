@@ -68,6 +68,8 @@
               includeDefaultRoots: false
               customSkillDirs:
                 - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/dsh-agent-preset/package.json')), 'skills')
+          - id: time-context
+            name: '@moonweaveai/dsh-time-context'
           - id: tool-skill
             name: '@moonweaveai/dsh-tool-skill'
           - id: tool-bash
@@ -76,6 +78,12 @@
           - id: tool-pwsh
             name: '@moonweaveai/dsh-tool-pwsh'
             disabled: !!js process.platform !== 'win32'
+          - id: tool-jobs
+            name: '@moonweaveai/dsh-tool-jobs'
+          - id: tool-schedule
+            name: '@moonweaveai/dsh-tool-schedule'
+          - id: tool-goal
+            name: '@moonweaveai/dsh-tool-goal'
           - id: tool-fs
             name: '@moonweaveai/dsh-tool-fs'
           - id: tool-fs-search
@@ -90,6 +98,48 @@
             name: '@moonweaveai/dsh-tool-todo'
             config:
               allowParallelInProgress: false
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@moonweaveai/dsh-compaction-basic'
+              - id: tool-result-pruner
+                name: '@moonweaveai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@moonweaveai/dsh-tool-subagent-control'
+              - id: tool-subagent-list-agents
+                name: '@moonweaveai/dsh-tool-subagent-control/list-agents'
+              - id: tool-subagent
+                name: '@moonweaveai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@moonweaveai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@moonweaveai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@moonweaveai/dsh-tool-workflow'
 
     # ── durable SQLite storage & plugin market ──────────────────────────────
     - id: storage-sqlite
@@ -188,6 +238,11 @@
 
     - id: computer-use-env
       name: '@moonweaveai/dsh-experimental-computer-use-env'
+      disabled: !!js "process.platform === 'darwin' && !process.env.DOCKER_HOST && !(process.getBuiltinModule?.('node:fs')?.existsSync?.('/var/run/docker.sock') ?? false) && !(process.getBuiltinModule?.('node:fs')?.existsSync?.((process.env.HOME || '') + '/.docker/run/docker.sock') ?? false)"
+
+    - id: cua-macos
+      name: '@moonweaveai/dsh-experimental-cua-macos'
+      disabled: !!js "process.platform !== 'darwin' || Boolean(process.env.DOCKER_HOST) || Boolean(process.getBuiltinModule?.('node:fs')?.existsSync?.('/var/run/docker.sock')) || Boolean(process.getBuiltinModule?.('node:fs')?.existsSync?.((process.env.HOME || '') + '/.docker/run/docker.sock'))"
 
     - id: mcp-environment
       name: '@moonweaveai/dsh-experimental-mcp-environment'
@@ -333,6 +388,7 @@
       name: '@moonweaveai/dsh-experimental-client-ui-environment-view'
       config:
         allowHostBrowser: true
+        allowHostDesktop: true
 
     # Goals needs the Space it works in.
     - id: client-ui-goals-dashboards

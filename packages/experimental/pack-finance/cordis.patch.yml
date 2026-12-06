@@ -49,6 +49,6 @@
         transport: stdio
         command: node
         args:
-          - /opt/cantilune/pack-finance/mcp-server.js
-        placement: environment
+          - !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/dsh-experimental-pack-finance/package.json')), 'lib', 'mcp-server.js')"
+        placement: host
         failOnStartupError: false

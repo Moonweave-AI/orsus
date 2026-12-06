@@ -9,12 +9,14 @@ import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import type {} from '@moonweaveai/dsh-experimental-verify'
 import type {} from '@moonweaveai/dsh-skill'
+import type {} from '@moonweaveai/dsh-tools'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { Config, resolveScienceConfig, type ConfigInput } from './config.ts'
 import { ScienceConnectorsServiceImpl } from './connectors.ts'
 import type { SleepFn } from './http.ts'
 import { SCIENCE_MCP_TOOL_NAMES } from './mcp.ts'
 import { loadScienceSkills } from './skills.ts'
+import { createScienceTools, SCIENCE_TOOL_NAMES } from './tools.ts'
 import type { ScienceConnectorsService, ScienceTransport } from './types.ts'
 import { SCIENCE_HASH_VERIFIER_ID, scienceHashVerifier } from './verifiers.ts'
 
@@ -25,6 +27,7 @@ export * from './evidence.ts'
 export * from './http.ts'
 export * from './skills.ts'
 export * from './templates.ts'
+export * from './tools.ts'
 export * from './types.ts'
 export * from './verifiers.ts'
 
@@ -44,7 +47,7 @@ export const name = 'pack-science'
 /** Required Cordis services; optional integrations (`skills`, `verifiers`, `autonomy`) attach dynamically. */
 export const inject: readonly string[] = []
 
-const SCIENCE_TOOL_SET = new Set<string>(SCIENCE_MCP_TOOL_NAMES)
+const SCIENCE_TOOL_SET = new Set<string>([...SCIENCE_MCP_TOOL_NAMES, ...SCIENCE_TOOL_NAMES])
 
 /** Same-process dependencies accepted by {@link createSciencePackPlugin}. */
 export interface SciencePackPluginOptions {
@@ -137,5 +140,14 @@ function start(ctx: Context, config: ConfigInput, options: SciencePackPluginOpti
     scope.effect(() => scope.autonomy.registerClassifier((call) => {
       return isScienceReadTool(call.toolName) ? { kind: 'class', actionClass: 'read' } : undefined
     }), 'pack-science.autonomy')
+  })
+  ctx.inject(['tools'], (scope) => {
+    const tools = createScienceTools(service)
+    scope.effect(function* () {
+      for (const tool of tools) {
+        yield scope.tools.register(tool)
+        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/dsh-experimental-pack-science', effect: 'read' })
+      }
+    }, 'pack-science.tools')
   })
 }
