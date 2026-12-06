@@ -36,6 +36,7 @@
     }
   },
   "dependencies": {
+    "@moonweaveai/dsh-agent-instructions": "workspace:*",
     "@moonweaveai/dsh-agent-preset": "workspace:*",
     "@moonweaveai/dsh-browser-use": "workspace:*",
     "@moonweaveai/dsh-client-ui-sidebar-browser": "workspace:*",

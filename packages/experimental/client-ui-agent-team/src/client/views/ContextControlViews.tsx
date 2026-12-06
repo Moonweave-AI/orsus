@@ -200,6 +200,33 @@ function horizontalCurve(x1: number, y1: number, x2: number, y2: number): string
   return formatCubicBezier(x1, y1, midX, y1, midX, y2, x2, y2)
 }
 
+function sameHorizontalStage(
+  prev: MeasuredHorizontalStage | null,
+  next: MeasuredHorizontalStage | null,
+): boolean {
+  if (prev === next) return true
+  if (prev === null || next === null) return false
+  if (prev.width !== next.width || prev.height !== next.height || prev.edges.length !== next.edges.length) {
+    return false
+  }
+  for (let i = 0; i < prev.edges.length; i += 1) {
+    const a = prev.edges[i]
+    const b = next.edges[i]
+    if (a === undefined || b === undefined) return false
+    if (
+      a.key !== b.key
+      || a.d !== b.d
+      || a.stroke !== b.stroke
+      || a.opacity !== b.opacity
+      || a.ownerId !== b.ownerId
+      || a.scope !== b.scope
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
 function observeStageResize(stage: HTMLElement, measure: () => void): (() => void) | undefined {
   measure()
   if (typeof ResizeObserver === 'undefined') return undefined
@@ -242,7 +269,7 @@ export function MemoryGraphView({ model, t }: SwarmViewProps) {
       const stageRect = stage.getBoundingClientRect()
       const centerEl = stage.querySelector('[data-memory-center]')
       if (stageRect.width <= 0 || stageRect.height <= 0 || centerEl === null) {
-        setSvgStage(null)
+        setSvgStage(prev => (prev === null ? prev : null))
         return
       }
       const c = centerEl.getBoundingClientRect()
@@ -280,7 +307,8 @@ export function MemoryGraphView({ model, t }: SwarmViewProps) {
         }
       })
 
-      setSvgStage({ width: stageRect.width, height: stageRect.height, edges })
+      const nextStage: MeasuredHorizontalStage = { width: stageRect.width, height: stageRect.height, edges }
+      setSvgStage(prev => (sameHorizontalStage(prev, nextStage) ? prev : nextStage))
     }
 
     return observeStageResize(stage, measure)
@@ -446,14 +474,14 @@ export function AgentOverlapMapView({ model, t }: SwarmViewProps) {
   useLayoutEffect(() => {
     const stage = stageRef.current
     if (stage === null || sortedScopes.length === 0) {
-      setSvgStage(null)
+      setSvgStage(prev => (prev === null ? prev : null))
       return
     }
 
     const measure = (): void => {
       const stageRect = stage.getBoundingClientRect()
       if (stageRect.width <= 0 || stageRect.height <= 0) {
-        setSvgStage(null)
+        setSvgStage(prev => (prev === null ? prev : null))
         return
       }
 
@@ -528,7 +556,8 @@ export function AgentOverlapMapView({ model, t }: SwarmViewProps) {
         }
       }
 
-      setSvgStage({ width: stageRect.width, height: stageRect.height, edges })
+      const nextStage: MeasuredHorizontalStage = { width: stageRect.width, height: stageRect.height, edges }
+      setSvgStage(prev => (sameHorizontalStage(prev, nextStage) ? prev : nextStage))
     }
 
     return observeStageResize(stage, measure)

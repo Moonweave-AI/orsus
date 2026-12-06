@@ -143,6 +143,20 @@ export interface ActOptions {
   readonly force?: boolean
   /** Originating agent Session id, stored when a sensitive action pends approval so approval can wake it. */
   readonly sessionId?: string
+  /** Human principal who already approved this call in-flight so it applies immediately. */
+  readonly approvedBy?: string
+}
+
+/** Approval metadata returned when an agent call requires human confirmation before applying. */
+export interface WorkspaceApprovalRequirement {
+  /** Target entity the action would modify. */
+  readonly target: EntityRef
+  /** Prompt describing what the agent wants to do. */
+  readonly ask: I18nText
+  /** Optional one-line consequence summary. */
+  readonly consequence?: I18nText
+  /** Optional repeatable capability key. */
+  readonly capability?: string
 }
 
 /** The workspace domain service. */
@@ -263,4 +277,20 @@ export interface WorkspaceDomainService {
    * @returns registered action names.
    */
   listActions(): readonly string[]
+
+  /**
+   * Dry-run authority check for an agent action: returns approval metadata when the call would pend human
+   * approval, or undefined when it can proceed, fail validation/authority, or is already preapproved/full.
+   * @param name - registered action name.
+   * @param input - untrusted input object.
+   * @param actor - acting member or agent.
+   * @param options - optional `force`, `sessionId`, and `approvedBy`.
+   * @returns approval details when interactive confirmation is needed, otherwise undefined.
+   */
+  inspectApproval?(
+    name: string,
+    input: unknown,
+    actor: WorkspaceActor,
+    options?: ActOptions,
+  ): Promise<WorkspaceApprovalRequirement | undefined>
 }

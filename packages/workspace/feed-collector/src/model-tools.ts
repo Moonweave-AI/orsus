@@ -335,6 +335,32 @@ function hasFeedAccess(scope: Context, exec: ToolExecution, isProtected: boolean
   return sessionTurnToken(agent.session, isProtected)
 }
 
+/** Optional autonomy service consulted without adding an experimental dependency. */
+interface OptionalFeedAutonomyService {
+  declare?(toolName: string, actionClass: 'read' | 'write-domain'): () => void
+}
+
+/** Optional system-prompt service consulted to publish tool usage guidance. */
+interface OptionalFeedSystemPromptService {
+  section?(spec: {
+    readonly name: string
+    readonly order: number
+    readonly interpolate?: boolean
+    readonly text: string
+  }): () => void
+}
+
+type DynamicInjectContext = Context & {
+  inject(deps: readonly string[], callback: (scope: Context) => void): void
+  get(key: string): unknown
+}
+
+const FEED_COLLECTOR_PROMPT_SECTION = [
+  '## Built-in Feed Tools (`feed_search`, `feed_read`, `feed_list`, `feed_sources`)',
+  'For social, video, community, developer, and news platforms — including Bilibili (`source: "bilibili"`), YouTube, X, Xiaohongshu, Weibo, Zhihu, Hacker News, Reddit, GitHub, arXiv, RSS, and all 485 catalog sources — ALWAYS call `feed_search` (`{ query, source?, mediaType?, live: true }`), `feed_read`, or `feed_list` FIRST.',
+  'Use `feed_sources` to discover exact source names/IDs across all 485 platforms. NEVER write `curl`, Python, or cookie-jar scraping scripts in `bash` for platforms covered by `feed_search`.',
+].join('\n')
+
 /**
  * Register feed list, cross-source search, and item reading tools in the live tool registry.
  * @param ctx - Collector-owned plugin context.
@@ -342,6 +368,35 @@ function hasFeedAccess(scope: Context, exec: ToolExecution, isProtected: boolean
  */
 export function installFeedTools(ctx: Context, operations: FeedToolOperations): void {
   const enabled = operations.enabled !== false
+  const dynamicCtx = ctx as DynamicInjectContext
+
+  dynamicCtx.inject(['autonomy'], (scope) => {
+    scope.effect(function* () {
+      const autonomy = (scope as DynamicInjectContext).get('autonomy') as OptionalFeedAutonomyService | undefined
+      if (typeof autonomy?.declare !== 'function') return
+      yield autonomy.declare('feed_list', 'read')
+      yield autonomy.declare('feed_sources', 'read')
+      yield autonomy.declare('feed_search', 'read')
+      yield autonomy.declare('feed_read', 'read')
+      yield autonomy.declare('canti_feed_search', 'read')
+      yield autonomy.declare('canti_feed_read', 'read')
+      yield autonomy.declare('feed_subscribe', 'write-domain')
+    }, 'feed-collector.autonomy')
+  })
+
+  dynamicCtx.inject(['systemPrompt'], (scope) => {
+    scope.effect(() => {
+      const prompt = (scope as DynamicInjectContext).get('systemPrompt') as OptionalFeedSystemPromptService | undefined
+      if (typeof prompt?.section !== 'function') return () => {}
+      return prompt.section({
+        name: 'tool:feed-collector',
+        order: 1990,
+        interpolate: false,
+        text: FEED_COLLECTOR_PROMPT_SECTION,
+      })
+    }, 'feed-collector.systemPrompt')
+  })
+
   ctx.inject(['tools', 'agents', 'sessionProjections', 'approval'], (scope) => {
     const publicAuthorization = (exec: ToolExecution): FeedModelAuthorization | undefined => {
       const token = hasFeedAccess(scope, exec, false, enabled)

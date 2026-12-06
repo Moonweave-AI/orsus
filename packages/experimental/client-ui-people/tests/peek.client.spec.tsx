@@ -107,24 +107,22 @@ describe('PersonPeek', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'p/opus' }))
     await waitFor(() => { expect(commands.updateAgent).toHaveBeenCalledWith('scout', { model: 'p/opus' }) })
     fireEvent.blur(about)
-    // Per-agent plugin matrix tab is removed in favor of the unified 3-mode Permission mode selector.
+    // Per-agent plugin matrix and allowances tabs are removed in favor of the unified 3-mode Permission mode selector.
     expect(screen.queryByRole('tab', { name: 'Access' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Allowances' })).toBeNull()
     fireEvent.click(screen.getByRole('tab', { name: 'Permission mode' }))
-    fireEvent.click(screen.getByText('Ask every time'))
+    fireEvent.click(screen.getByText('Ask for approval'))
     await waitFor(() => { expect(commands.setAutonomy).toHaveBeenCalledWith('scout', 'ask') })
-    fireEvent.click(screen.getByText('Auto'))
+    fireEvent.click(screen.getByText('Approve for me'))
     await waitFor(() => { expect(commands.setAutonomy).toHaveBeenCalledWith('scout', 'auto') })
-    fireEvent.click(screen.getByText('Workspace default'))
-    await waitFor(() => { expect(commands.setAutonomy).toHaveBeenLastCalledWith('scout', null) })
-    fireEvent.click(screen.getByRole('tab', { name: 'Allowances' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke' }))
-    await waitFor(() => { expect(commands.revokeAllowance).toHaveBeenCalledWith('al1') })
+    fireEvent.click(screen.getAllByText('Full access').at(-1)!)
+    await waitFor(() => { expect(commands.setAutonomy).toHaveBeenLastCalledWith('scout', 'full') })
     fireEvent.click(screen.getByRole('tab', { name: 'Activity' }))
     await waitFor(() => { expect(commands.activity).toHaveBeenCalledWith('scout', undefined) })
     expect(dlg).toBeTruthy()
   })
 
-  it('edits duties, and shows permission mode options and empty allowances', async () => {
+  it('edits duties and shows only the 3 unified permission mode options', async () => {
     const commands = controller()
     peek('scout', commands)
     fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
@@ -146,14 +144,14 @@ describe('PersonPeek', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Duties' }))
     expect(screen.getAllByText('No duties yet.')).toHaveLength(2)
     fireEvent.click(screen.getByRole('tab', { name: 'Permission mode' }))
-    expect(screen.getAllByText('Ask every time').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Auto').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Ask for approval').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Approve for me').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Full access').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Workspace default')).toBeNull()
     expect(screen.getByText(/Customize/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('tab', { name: 'Allowances' }))
-    expect(screen.getByText(/No active allowances/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('tab', { name: 'Allowances' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('tab', { name: 'Permission mode' })).toBeNull()
   })
 
   it('covers paused agents, missing team, unassigned active human, vacant role description, toast dismiss, and profile fallbacks', async () => {
@@ -184,7 +182,8 @@ describe('PersonPeek', () => {
     fireEvent.blur(about)
     expect(commands.updateAgent).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('tab', { name: 'Permission mode' }))
-    expect(screen.getByText('Workspace default')).toBeTruthy()
+    expect(screen.getAllByText('Approve for me').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Workspace default')).toBeNull()
     fireEvent.click(screen.getByRole('tab', { name: 'Duties' }))
     vi.useFakeTimers()
     try {
@@ -197,7 +196,7 @@ describe('PersonPeek', () => {
     }
   })
 
-  it('never renders raw @moonweaveai/dsh-* strings and supports humanized off/read/ask/write toggles in Profile', async () => {
+  it('never renders raw @moonweaveai/dsh-* strings and shows only the 3 unified permission modes without per-plugin toggles', async () => {
     const commands = controller()
     const rawPermsModel = {
       ...model,
@@ -218,13 +217,10 @@ describe('PersonPeek', () => {
     const dialog = screen.getByRole('dialog')
     expect(dialog.textContent).not.toContain('@moonweaveai/dsh-')
     expect(screen.queryByRole('tab', { name: 'Access' })).toBeNull()
-    expect(screen.getAllByText('Ask every time').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Auto').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Ask for approval').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Approve for me').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Full access').length).toBeGreaterThan(0)
-    // Humanized plugin rows allow 1-click off/read/ask/write toggles without leaking raw package IDs.
-    const bashGroup = screen.getByRole('group', { name: 'Bash' })
-    fireEvent.click(bashGroup.querySelector('button[aria-pressed="false"]')!)
-    await waitFor(() => { expect(commands.setAccess).toHaveBeenCalledWith('scout', '@moonweaveai/dsh-tool-bash', 'off') })
+    expect(screen.queryByRole('group', { name: 'Bash' })).toBeNull()
   })
 
   it('commits rename on blur (never per keystroke) and edits avatar and role in AgentProfile', async () => {

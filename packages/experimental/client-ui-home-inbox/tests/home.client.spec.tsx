@@ -241,18 +241,8 @@ describe('Customize Home', () => {
     })
   })
 
-  it('renders Recently opened when places are provided and supports Clear with Undo', async () => {
-    const places = [{ panel: 'goals', label: 'Goals' }, { panel: 'work-projects', label: 'Projects' }]
-    const openRecent = vi.fn()
-    const clearRecent = vi.fn()
-    const restoreRecent = vi.fn()
-    const useRecent = (<S,>(select: (value: typeof places) => S): S => select(places)) as never
-    mount(ready(), { useRecent, openRecent, clearRecent, restoreRecent })
-    fireEvent.click(screen.getByRole('button', { name: 'Goals' }))
-    expect(openRecent).toHaveBeenCalledWith('goals')
-    fireEvent.click(screen.getByRole('button', { name: en['recent.clear'] }))
-    expect(clearRecent).toHaveBeenCalledOnce()
-    fireEvent.click(await screen.findByRole('button', { name: en.undo }))
-    expect(restoreRecent).toHaveBeenCalledWith(places)
+  it('does not render a Recently opened section on Home', () => {
+    mount(ready())
+    expect(document.querySelector('#home-recent')).toBeNull()
   })
 })

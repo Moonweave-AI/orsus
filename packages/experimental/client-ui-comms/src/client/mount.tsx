@@ -401,8 +401,8 @@ export function apply(ctx: ClientContext): void {
     }, InboxNotifications))
   })
   // Render Work Session / Main Agent runtime tool-draft and background permission requests directly above the composer.
-  ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
-    name: 'conversation.composer.dock', id: 'comms-session-approval', order: -2, locale: SESSION_NS,
+  ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
+    name: 'conversation.input.dock', id: 'comms-session-approval', order: 30, locale: SESSION_NS,
     inject: () => ({
       hooks: { workSessions: session.hooks.workSessions, people: session.hooks.people, items: inbox.hooks.items },
       selection,

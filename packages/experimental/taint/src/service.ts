@@ -236,8 +236,13 @@ export class TaintServiceImpl extends Service implements TaintService {
    */
   private isFullPermissionMode(session: Session, depth = 0): boolean {
     if (depth > 4) return false
-    // A session whose approval policy is explicitly `never` (headless/fail-closed) never bypasses taint asks.
-    if (this.hostCtx.get('approval')?.effectivePolicy(session) === 'never') return false
+    const permissionPresets = (this.hostCtx as {
+      get?: (key: string) => { readonly current?: (s: Session) => string } | undefined
+    }).get?.('permissionPresets')
+    const currentPreset = permissionPresets?.current?.(session)
+    if (currentPreset === 'danger-full-access') return true
+    if (currentPreset === 'read-only' || currentPreset === 'workspace-write') return false
+
     const sandboxPolicy = (this.hostCtx as {
       get?: (key: string) => { readonly resolve?: (input: { readonly session: Session }) => { readonly mode?: string } } | undefined
     }).get?.('sandboxPolicy')
@@ -263,6 +268,9 @@ export class TaintServiceImpl extends Service implements TaintService {
     if (explicitEventMode === 'danger-full-access') return true
     if (explicitEventMode === 'read-only' || explicitEventMode === 'workspace-write') return false
 
+    // A non-full session whose approval policy is explicitly `never` (headless/fail-closed) never bypasses taint asks via charter fallback.
+    if (this.hostCtx.get('approval')?.effectivePolicy(session) === 'never') return false
+
     const residentId = this.hostCtx.get('residentBindings')?.boundResidentId(session.id)
     if (residentId !== undefined) {
       const residents = (this.hostCtx as {
@@ -277,6 +285,8 @@ export class TaintServiceImpl extends Service implements TaintService {
         autonomy !== undefined
         && (autonomy['write-domain'] ?? 0) >= 4
         && (autonomy['message-human'] ?? 0) >= 4
+        && (autonomy['external-send'] ?? 0) >= 4
+        && (autonomy['merge-deploy'] ?? 0) >= 4
         && (autonomy['workforce'] ?? 0) >= 3
       ) {
         return true

@@ -7,7 +7,7 @@
 import { useMemo, type ReactNode } from 'react'
 import type { InboxEntity } from '../kinds.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
-import { InlineApprovalBar } from '../shared/InlineApprovalBar.tsx'
+import { InlineApprovalBar, stripApprovalTitlePrefix } from '../shared/InlineApprovalBar.tsx'
 import type { ActFn, MessagesT } from './types.ts'
 
 /** Props of {@link ChannelApprovalBar}. */
@@ -62,6 +62,7 @@ export function ChannelApprovalBar({
   if (current === undefined) return null
 
   const agentName = agentNames.get(current.agent) ?? current.agent
+  const cleanTitle = stripApprovalTitlePrefix(current.title)
   return (
     <InlineApprovalBar
       current={current}
@@ -72,13 +73,15 @@ export function ChannelApprovalBar({
       cards={cards}
       labels={{
         barAria: t('approval.barAria'),
-        needsPermission: t('approval.needsPermission', { agent: agentName, title: current.title }),
+        needsPermission: t('approval.needsPermission', { agent: agentName, title: cleanTitle }),
         moreCount: pending.length > 1 ? t('approval.moreCount', { count: pending.length - 1 }) : undefined,
         allowOnce: t('approval.allowOnce'),
         allowSession: t('approval.allowSession'),
         allowAlways: t('approval.allowAlways'),
         reject: t('approval.reject'),
         failed: t('approval.failed'),
+        details: t('approval.details'),
+        hideDetails: t('approval.hideDetails'),
       }}
     />
   )

@@ -19,6 +19,8 @@ const labels: InlineApprovalLabels = {
   allowAlways: 'Always allow',
   reject: 'Reject',
   failed: 'Action failed',
+  details: 'Details',
+  hideDetails: 'Hide details',
 }
 
 function entry(patch: Partial<InboxEntity> = {}): InboxEntity {
@@ -106,12 +108,32 @@ describe('InlineApprovalBar', () => {
     expect(await screen.findByRole('alert')).toBeTruthy()
   })
 
-  it('keeps the grant when the plugin charter sync throws', async () => {
-    const act = vi.fn<InlineApprovalAct>(name => name === 'setAccess' ? Promise.reject(new Error('denied')) : Promise.resolve({ ok: true }))
+  it('grants always via allowRequest without calling legacy setAccess', async () => {
+    const act = vi.fn<InlineApprovalAct>(() => Promise.resolve({ ok: true }))
     renderBar(act, { current: entry({ plugin: '@moonweaveai/dsh-tool-bash' }) })
     fireEvent.click(screen.getByRole('button', { name: 'Always allow' }))
-    await waitFor(() => { expect(act).toHaveBeenCalledWith('setAccess', { agent: 'scout', plugin: '@moonweaveai/dsh-tool-bash', level: 'write' }) })
+    await waitFor(() => { expect(act).toHaveBeenCalledExactlyOnceWith('allowRequest', { id: 'in-1', scope: 'always' }) })
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('strips Arguments blocks and Draft prefix, shows compact preview, and expands full arguments on Details toggle', () => {
+    const argsJson = JSON.stringify({ command: 'rm -rf /tmp/build && npm run build', cwd: '/repo' })
+    renderBar(() => Promise.resolve({ ok: true }), {
+      current: entry({
+        title: 'Draft: Run build',
+        body: `Run workspace build\nArguments: ${argsJson}`,
+        toolCall: { toolName: 'bash', sessionId: 's1', arguments: argsJson },
+      }),
+      labels: { ...labels, needsPermission: 'Scout needs permission: Draft: Run build' },
+    })
+    expect(screen.getByText('Scout needs permission: Run build')).toBeTruthy()
+    expect(screen.getByText('Run workspace build')).toBeTruthy()
+    expect(screen.getByText('rm -rf /tmp/build && npm run build')).toBeTruthy()
+    expect(document.querySelector('[data-approval-details]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+    expect(document.querySelector('[data-approval-details]')?.textContent).toContain('/repo')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide details' }))
+    expect(document.querySelector('[data-approval-details]')).toBeNull()
   })
 
   it('reports a failed and a rejected deny', async () => {

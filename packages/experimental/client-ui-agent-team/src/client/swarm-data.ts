@@ -1301,6 +1301,42 @@ function normalizeStepStatus(
   return 'running'
 }
 
+const MAX_CACHED_START_ANCHORS = 128
+const firstSeenStartMs = new Map<string, number>()
+const completedStartAnchorKeys = new Set<string>()
+
+function pruneStartAnchors(): void {
+  if (firstSeenStartMs.size <= MAX_CACHED_START_ANCHORS) return
+  for (const key of completedStartAnchorKeys) {
+    firstSeenStartMs.delete(key)
+    completedStartAnchorKeys.delete(key)
+    if (firstSeenStartMs.size <= MAX_CACHED_START_ANCHORS) return
+  }
+  while (firstSeenStartMs.size > MAX_CACHED_START_ANCHORS) {
+    const oldest = firstSeenStartMs.keys().next().value
+    if (oldest === undefined) break
+    firstSeenStartMs.delete(oldest)
+  }
+}
+
+function resolveAnchoredStartMs(
+  key: string,
+  explicitStartMs: number | undefined,
+  fallbackMs?: number,
+): number {
+  if (explicitStartMs !== undefined && Number.isFinite(explicitStartMs)) {
+    firstSeenStartMs.set(key, explicitStartMs)
+    pruneStartAnchors()
+    return explicitStartMs
+  }
+  const cached = firstSeenStartMs.get(key)
+  if (cached !== undefined) return cached
+  const initial = fallbackMs !== undefined && Number.isFinite(fallbackMs) ? fallbackMs : Date.now()
+  firstSeenStartMs.set(key, initial)
+  pruneStartAnchors()
+  return initial
+}
+
 function projectGroupWaveEntry(
   group: OrgGroupWaveRecord,
   org: OrgSnapshot,
@@ -1309,10 +1345,15 @@ function projectGroupWaveEntry(
   const wave = group.activeWave
   const waveId = wave?.waveId ?? wave?.id ?? `wave-${group.id}`
   const typingSet = new Set(group.typingAgents ?? [])
-  const fallbackBaseMs = wave?.startedAt
-    ?? group.liveActivities?.find(item => item.startedAt !== undefined)?.startedAt
+  const waveAnchorKey = `wave:${group.id}:${waveId}`
+  const usedAnchorKeys: string[] = [waveAnchorKey]
+  const firstActivityStartedAt = group.liveActivities
+    ?.map(item => (item as { readonly startedAt?: number }).startedAt)
+    .find((ts): ts is number => ts !== undefined && Number.isFinite(ts))
+  const explicitBaseMs = wave?.startedAt
+    ?? firstActivityStartedAt
     ?? group.handoffs?.find(item => item.timestamp !== undefined)?.timestamp
-    ?? Date.now() - 15_000
+  const fallbackBaseMs = resolveAnchoredStartMs(waveAnchorKey, explicitBaseMs)
 
   const spans: NormalizedSwarmSpan[] = []
   const actorOrder: string[] = []
@@ -1399,7 +1440,14 @@ function projectGroupWaveEntry(
     const waitingHumanGate: HumanGateWaitInfo | undefined = stepStatus === 'input-required'
       ? { waveId: actWaveId, stepId: actStepId, ...prompt === undefined ? {} : { humanPrompt: prompt } }
       : undefined
-    const startMs = act.startedAt ?? act.updatedAt ?? (fallbackBaseMs + idx * 1_000)
+    const actAnchorKey = `${actWaveId}:${actorId}`
+    usedAnchorKeys.push(actAnchorKey)
+    const explicitStartedAt = (act as { readonly startedAt?: number }).startedAt
+    const startMs = resolveAnchoredStartMs(
+      actAnchorKey,
+      explicitStartedAt,
+      stepStatus === 'ok' || stepStatus === 'error' ? fallbackBaseMs + idx * 1_000 : undefined,
+    )
 
     spans.push({
       id: `grp-${group.id}-act-${actStepId}` as TeamSpanId,
@@ -1488,6 +1536,12 @@ function projectGroupWaveEntry(
     || typingSet.size > 0
     || wave?.status === 'running'
     || wave?.status === 'input-required'
+  if (isRunningWave) {
+    for (const key of usedAnchorKeys) completedStartAnchorKeys.delete(key)
+  } else {
+    for (const key of usedAnchorKeys) completedStartAnchorKeys.add(key)
+    pruneStartAnchors()
+  }
   const sessionEnded = !isRunningWave && spans.length > 0
 
   const agents: SwarmAgentNode[] = actorOrder.map((actorId, idx) => {
@@ -1641,7 +1695,14 @@ function projectRunEntry(
         ? 'error'
         : 'done'
 
-  const startMs = run.startedAt ?? Date.now() - 10_000
+  const runAnchorKey = `run:${run.id}`
+  const startMs = resolveAnchoredStartMs(runAnchorKey, run.startedAt)
+  if (isRunning) {
+    completedStartAnchorKeys.delete(runAnchorKey)
+  } else {
+    completedStartAnchorKeys.add(runAnchorKey)
+    pruneStartAnchors()
+  }
   const endMs = run.endedAt ?? (isRunning ? undefined : startMs + 2_000)
   const durationMs = endMs !== undefined && endMs >= startMs ? Math.max(1, endMs - startMs) : 1_500
   const timelineStartMs = startMs

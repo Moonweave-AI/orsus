@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  IconChevronDownOutlineRegular, Menu, PermissionIconAutoReviewRegular, PermissionIconFullAccessRegular,
+  IconChevronDownOutlineRegular, Menu, PermissionIconFullAccessRegular,
   PermissionIconReadOnlyRegular, PermissionIconWorkspaceWriteRegular, RiskConfirmation,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { MenuEntry } from '@moonweaveai/dsh-client-ui-primitives'
@@ -18,6 +18,7 @@ import { PERMISSION_ACCESS_NS } from './locales.ts'
 import {
   AUTO_REVIEW_PRESET as AUTO_REVIEW,
   displayPermissionPreset,
+  displayPermissionPresetDescription,
   FULL_ACCESS_PRESET as FULL_ACCESS,
 } from './presentation.ts'
 import css from './PermissionSelect.module.css'
@@ -29,7 +30,6 @@ const permissionGlyphs = new Map<string, ReactNode>([
   ['read-only', <PermissionIconReadOnlyRegular />],
   ['workspace-write', <PermissionIconWorkspaceWriteRegular />],
   [FULL_ACCESS, <PermissionIconFullAccessRegular />],
-  [AUTO_REVIEW, <PermissionIconAutoReviewRegular />],
 ])
 
 /** Glyph for a permission option value; host-configured names outside the design set get none. */
@@ -42,23 +42,21 @@ function permissionLabel(
   name: string,
   t: PermissionSelectProps['t'],
 ): string {
-  if (value === AUTO_REVIEW) return t('auto.label')
   return displayPermissionPreset(value, name, key => t(key))
 }
 
 function optionBadge(value: string, t: PermissionSelectProps['t']): string | undefined {
-  if (value === AUTO_REVIEW) return t('auto.badge')
-  if (value === 'read-only') return t('badge.recommended')
+  if (value === 'workspace-write') return t('badge.recommended')
   if (value === FULL_ACCESS) return t('badge.highRisk')
   return undefined
 }
 
-/** Resolve locale-owned copy for the shipped Auto option; preserve host copy for other presets. */
+/** Resolve locale-owned copy for built-in presets; preserve host copy for custom presets. */
 function optionDescription(
   option: PresetOption,
   t: PermissionSelectProps['t'],
 ): string | undefined {
-  return option.value === AUTO_REVIEW ? t('auto.description') : option.description
+  return displayPermissionPresetDescription(option.value, option.description, key => t(key))
 }
 
 /** Business face injected by the permission package's slot registration. */
@@ -87,9 +85,11 @@ export function PermissionSelect({
   const [confirmation, setConfirmation] = useState<string | null>(null)
   const [acknowledged, setAcknowledged] = useState(false)
 
+  const visibleOptions = catalog?.options.filter(option => option.value !== AUTO_REVIEW) ?? []
+
   useEffect(() => {
     if (!locked && selection !== undefined && catalog !== null
-      && (confirmation === null || catalog.options.some(option => option.value === confirmation))) return
+      && (confirmation === null || visibleOptions.some(option => option.value === confirmation))) return
     setOpen(false)
     setAcknowledged(false)
     setConfirmation(null)
@@ -97,26 +97,35 @@ export function PermissionSelect({
 
   if (selection === undefined || catalog === null) return null
 
-  const currentValue = pick !== null && catalog.options.some(option => option.value === pick)
+  const currentValue = pick !== null && visibleOptions.some(option => option.value === pick)
     ? pick : selection.currentValue
-  const current = catalog.options.find(option => option.value === currentValue)
+  const current = visibleOptions.find(option => option.value === currentValue)
   const currentLabel = current === undefined
     ? permissionLabel(currentValue, currentValue, t)
     : permissionLabel(current.value, current.name, t)
   const busy = pick !== null || confirmation !== null
 
-  const items: MenuEntry[] = catalog.options.map((option) => {
+  const items: MenuEntry[] = visibleOptions.map((option) => {
     const icon = permissionGlyph(option.value)
     const label = permissionLabel(option.value, option.name, t)
     const badge = optionBadge(option.value, t)
+    const description = optionDescription(option, t)
+    const titleNode = badge === undefined
+      ? <span className={css.optionLabelText}>{label}</span>
+      : (
+        <span className={css.optionLabel} aria-label={`${label} ${badge}`}>
+          <span className={css.optionLabelText}>{label}</span>
+          <span className={css.badge}>{badge}</span>
+        </span>
+      )
     return {
       id: option.value,
-      label: badge === undefined
-        ? label
+      label: description === undefined
+        ? (badge === undefined ? label : titleNode)
         : (
-          <span className={css.optionLabel} aria-label={`${label} ${badge}`}>
-            <span className={css.optionLabelText}>{label}</span>
-            <span className={css.badge}>{badge}</span>
+          <span className={css.optionBody}>
+            {titleNode}
+            <span className={css.optionDescription}>{description}</span>
           </span>
         ),
       ...icon === undefined ? {} : { icon },
@@ -133,7 +142,7 @@ export function PermissionSelect({
   const choose = (id: string): void => {
     setOpen(false)
     if (id === selection.currentValue) return
-    if (id === FULL_ACCESS || id === AUTO_REVIEW) {
+    if (id === FULL_ACCESS) {
       setAcknowledged(false)
       setConfirmation(id)
       return
@@ -151,18 +160,10 @@ export function PermissionSelect({
     submit(id)
   }
 
-  const confirmationTitle = confirmation === AUTO_REVIEW
-    ? t('auto.confirm.title')
-    : t('confirm.title')
-  const confirmationDescription = confirmation === AUTO_REVIEW
-    ? t('auto.confirm.description')
-    : t('confirm.description')
-  const confirmationAcknowledge = confirmation === AUTO_REVIEW
-    ? t('auto.confirm.acknowledge')
-    : t('confirm.acknowledge')
-  const confirmationEnable = confirmation === AUTO_REVIEW
-    ? t('auto.confirm.enable')
-    : t('confirm.enable')
+  const confirmationTitle = t('confirm.title')
+  const confirmationDescription = t('confirm.description')
+  const confirmationAcknowledge = t('confirm.acknowledge')
+  const confirmationEnable = t('confirm.enable')
 
   return (
     <>

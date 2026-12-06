@@ -17,7 +17,7 @@ import { SquircleGlyph } from './SquircleGlyph.tsx'
 import type { ConfigPageForm, ConfigSlotsSnapshot, PluginCategory, PluginEntity, PluginToolEntry } from './types.ts'
 import css from './Customize.module.css'
 
-const { AgentAvatar, Badge, Button, EmptyState, I, PageFrame, Segmented, SettingCard, SettingItem, Switch, Tabs } = lab
+const { AgentAvatar, Badge, Button, EmptyState, I, PageFrame, SettingCard, SettingItem, Switch, Tabs } = lab
 
 const MESSAGES_BUNDLE_ID = '@moonweaveai/dsh-experimental-messages-profile'
 
@@ -180,7 +180,6 @@ export function ConfigSlotMount({
 interface NormalizedTool {
   readonly name: string
   readonly desc?: string
-  readonly perm?: string
 }
 
 function normalizeTool(tool: PluginToolEntry): NormalizedTool {
@@ -188,15 +187,7 @@ function normalizeTool(tool: PluginToolEntry): NormalizedTool {
   return {
     name: tool.name,
     ...(tool.desc !== undefined && tool.desc !== '' ? { desc: tool.desc } : {}),
-    ...(tool.perm !== undefined && tool.perm !== '' ? { perm: tool.perm } : {}),
   }
-}
-
-function permLabel(perm: string, t: CustomizeT): string {
-  if (perm === 'read') return t('permRead')
-  if (perm === 'write') return t('permWrite')
-  if (perm === 'ask') return t('permAsk')
-  return perm
 }
 
 function examplePromptsFor(item: PluginEntity, displayName: string, t: CustomizeT): readonly [string, string, string] {
@@ -313,7 +304,7 @@ function resolveAgentLevel(agent: AgentRef, item: PluginEntity): PluginAccessLev
  * @returns detail page layout.
  */
 export function PluginPage({
-  t, model, item, backLabel, onBack, onEnable, onInstall, onRemove, onReauth, onTestConnector, onSetAccess, renderSlot, configSlots, getConfigForm,
+  t, model, item, backLabel, onBack, onEnable, onInstall, onRemove, onReauth, onTestConnector, renderSlot, configSlots, getConfigForm,
 }: PluginPageProps): ReactNode {
   const [tab, setTab] = useState<DetailTab>('overview')
   const [copiedOnebot, setCopiedOnebot] = useState(false)
@@ -337,12 +328,6 @@ export function PluginPage({
     ...(item.agents ?? []).filter(id => !knownAgentIds.has(id)).map(id => ({ id, name: id, level: 'read' as const })),
   ]
   const names = agentRows.filter(agent => agent.level !== 'off')
-  const accessItems: readonly { readonly id: PluginAccessLevel; readonly label: string }[] = [
-    { id: 'off', label: t('permOff') },
-    { id: 'read', label: t('permRead') },
-    { id: 'ask', label: t('permAsk') },
-    { id: 'write', label: t('permReadWrite') },
-  ]
   const itemSlotKey = itemSlotKeyOf(item)
   const hasItemSlot = itemSlotKey !== undefined && configSlots !== undefined && configSlots.itemIds.includes(itemSlotKey)
   const hasBundleSlot = configSlots !== undefined && configSlots.bundleKeys.includes(item.id)
@@ -441,9 +426,6 @@ export function PluginPage({
                         <li key={tool.name} className={css.toolRow}>
                           <div className={css.toolHead}>
                             <span className={css.mono}>{tool.name}</span>
-                            {tool.perm !== undefined && (
-                              <Badge v={tool.perm === 'write' ? 'warning' : tool.perm === 'ask' ? 'info' : 'outline'}>{permLabel(tool.perm, t)}</Badge>
-                            )}
                           </div>
                           {tool.desc !== undefined && <span className={css.ds}>{tool.desc}</span>}
                         </li>
@@ -499,9 +481,6 @@ export function PluginPage({
                       <li key={tool.name} className={css.toolRow}>
                         <div className={css.toolHead}>
                           <span className={css.mono}>{tool.name}</span>
-                          {tool.perm !== undefined && (
-                            <Badge v={tool.perm === 'write' ? 'warning' : tool.perm === 'ask' ? 'info' : 'outline'}>{permLabel(tool.perm, t)}</Badge>
-                          )}
                         </div>
                         {tool.desc !== undefined && <span className={css.ds}>{tool.desc}</span>}
                       </li>
@@ -525,15 +504,6 @@ export function PluginPage({
                             <AgentAvatar live={false} agentId={agent.id} name={agent.name} avatar={agent.avatar} size={24} presence={false} />
                             <span>{agent.name}</span>
                           </span>
-                        )}
-                        control={(
-                          <Segmented<PluginAccessLevel>
-                            variant="light"
-                            aria-label={t('accessForAgent', { name: agent.name })}
-                            value={agent.level}
-                            onChange={(next) => { onSetAccess?.(agent.id, item.id, next) }}
-                            items={accessItems}
-                          />
                         )}
                       />
                     ))}

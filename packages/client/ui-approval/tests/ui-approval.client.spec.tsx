@@ -447,13 +447,17 @@ function panelProps(
     allowOnce: 'Allow once',
     allowSession: 'Allow for session',
     allowAlways: 'Always allow',
+    details: 'Details',
+    hideDetails: 'Hide details',
+    queueCount: '{current} / {total}',
   }
   return {
     matched: pending,
     renderSlot,
     resolveReason: (reason: NonNullable<PendingApproval['displayReason']>) => reason.en,
     ...(applyScopeGrant === undefined ? {} : { applyScopeGrant }),
-    t: (key: string) => messages[key] ?? key,
+    t: (key: string, params?: Record<string, string | number>) =>
+      (messages[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? '')),
   } as ApprovalComposerProps
 }
 
@@ -465,7 +469,7 @@ describe('ApprovalPanel', () => {
 
     expect(screen.getByRole('alertdialog', { name: 'Tool bash asks' })).toBeTruthy()
     expect(screen.getByText('Agent')).toBeTruthy()
-    expect(screen.getByText('This request only')).toBeTruthy()
+    expect(screen.getByText('Runs a command.')).toBeTruthy()
     expect(props.renderSlot).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: /Reject|拒绝/ }))
 
@@ -473,7 +477,7 @@ describe('ApprovalPanel', () => {
     await expect(pending.result).resolves.toBe('rejected')
   })
 
-  it('renders real actorName, pluginId, correlated detail, and returns allow-once', async () => {
+  it('renders real actorName, compact preview by default, expands details on toggle, and returns allow-once', async () => {
     const pending = new PendingApproval(id('s1'), {
       toolName: 'bash',
       callId: 'call-1' as ToolCallId,
@@ -482,16 +486,24 @@ describe('ApprovalPanel', () => {
       pluginId: '@moonweaveai/dsh-tool-bash',
     })
     const renderSlot = vi.fn(() => <code>pnpm test</code>)
-    render(<ApprovalPanel {...panelProps(pending, renderSlot)} />)
+    render(<ApprovalPanel {...panelProps(pending, renderSlot)} pendingCount={() => 3} />)
 
     expect(screen.getByText('Scout')).toBeTruthy()
     expect(screen.queryByText('Atlas')).toBeNull()
-    expect(screen.getByText('@moonweaveai/dsh-tool-bash')).toBeTruthy()
+    expect(screen.getByText('1 / 3')).toBeTruthy()
     expect(screen.getByText('Run this exact command')).toBeTruthy()
     expect(screen.getByText('pnpm test')).toBeTruthy()
+    expect(document.querySelector('[data-approval-details]')).toBeNull()
     expect(renderSlot).toHaveBeenCalledWith('conversation.approval.detail', {
       callId: 'call-1',
     })
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+    expect(document.querySelector('[data-approval-details]')).toBeTruthy()
+    expect(screen.getByText('@moonweaveai/dsh-tool-bash')).toBeTruthy()
+    expect(screen.getByText('This request only')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide details' }))
+    expect(document.querySelector('[data-approval-details]')).toBeNull()
+
     fireEvent.click(screen.getByRole('button', { name: /Allow once|允许一次/ }))
     expect(document.querySelector('[data-approval-key]')?.getAttribute('aria-busy')).toBe('true')
 

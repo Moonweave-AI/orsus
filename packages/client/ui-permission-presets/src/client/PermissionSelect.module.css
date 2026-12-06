@@ -54,6 +54,14 @@
   white-space: nowrap;
 }
 
+.optionBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 260px;
+}
+
 .optionLabel {
   display: inline-flex;
   align-items: center;
@@ -67,6 +75,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.optionDescription {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 15px;
+  white-space: normal;
 }
 
 .badge {

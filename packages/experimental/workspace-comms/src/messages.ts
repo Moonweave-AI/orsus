@@ -15,8 +15,8 @@ import { lookupCollabCoordinator, type CollabCoordinatorHandle } from './collab-
 import { entityOf, guard, idOf, isRetired, nameOf, pageOf, plain, putPatch, refOf, refuse, whereText, type CommsContext } from './core.ts'
 import { addressesEveryone, isStopCommand, maskQuotedAndCode } from './floor-controller.ts'
 import { GROUP_KIND } from './groups.ts'
-import { matchNamedRosterAgents, requiresSpaceArtifactIntent } from './mission-scheduler.ts'
-import { roomAgentProfilesOf, routeGroupTurn, type RecentRoomTurn } from './turn-router.ts'
+import { matchNamedRosterAgents } from './mission-scheduler.ts'
+import { roomAgentProfilesOf } from './turn-router.ts'
 
 /** Kind name. */
 export const MESSAGE_KIND = 'message'
@@ -134,7 +134,6 @@ const MENTION_AT = /(?:^|(?<=[\s(（【「『,，.。!！?？:：;；]))@/gu
 const TRAILING_MENTION_PUNCT = /[,，.。!！?？:：;；)）】」』]+$/u
 const ABORT_REPLY_PATTERN = /^\/?(?:abort|cancel|stop|取消|中止|终止|停止)(?:[\s:：,，.。!！].*)?$/iu
 const REVISE_REPLY_PATTERN = /(?:修改|调整|重做|补充|改为|换成|revise|change|adjust|redo|instead)/iu
-const PARALLEL_EXPLICIT_HINT = /(?:分别|各自|并行|同时|independently|in\s+parallel|concurrently)/iu
 
 interface CommsContextWithCollab extends CommsContext {
   readonly collabCoordinator?: CollabCoordinatorService | CollabCoordinatorHandle | undefined
@@ -345,17 +344,6 @@ const idInput = z.object({ id: z.string().min(1) })
 const reactInput = z.object({ id: z.string().min(1), emoji: z.string().min(1).max(16) })
 const pinInput = z.object({ id: z.string().min(1), pinned: z.boolean().optional() })
 
-function stripMentionTokens(text: string, tokens: readonly string[]): string {
-  let out = text.replace(/@(?:agent|human):\S+/giu, ' ')
-  const ordered = [...new Set(tokens.map(token => token.trim()).filter(token => token !== ''))]
-    .sort((left, right) => right.length - left.length)
-  for (const token of ordered) {
-    const escaped = token.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
-    out = out.replace(new RegExp(`@${escaped}(?=[\\s,，、。;；:：!！?？)）\\]】]|$)`, 'giu'), ' ')
-  }
-  return out.replace(/\s+/gu, ' ').trim()
-}
-
 /**
  * Register the `message` kind and its actions.
  * @param c - communication context.
@@ -527,37 +515,9 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
         }
 
         const rosterAgents = roomAgentProfilesOf(c, activeAgentIds)
-        const mentionTokens: string[] = [
-          ...rosterAgents.flatMap(agent => [agent.name, agent.resident]),
-          ...channel.members.flatMap(member =>
-            member.kind === 'human' ? [...humanAliasesOf(c, member.principal), member.principal] : []),
-        ]
-        const strippedText = stripMentionTokens(text, mentionTokens)
-        const recentTurns: RecentRoomTurn[] = c.chat.messages(ChannelId(conv), humanRef)
-          .filter(msg => msg.deleted === undefined && msg.content.trim() !== '')
-          .slice(-10)
-          .map(msg => ({
-            authorKind: msg.author.kind,
-            authorId: msg.author.kind === 'agent' ? msg.author.resident : msg.author.principal,
-            authorName: msg.author.kind === 'agent' ? nameOf(c, msg.author.resident) : nameOf(c, msg.author.principal),
-            text: msg.content,
-          }))
 
-        const decision = await routeGroupTurn(c.ctx, c, {
-          text,
-          strippedText,
-          groupName: channel.group?.name ?? conv,
-          groupOutcome: channel.group?.outcome ?? '',
-          leadAgentId: channel.group?.lead,
-          explicitAgents: combined,
-          mentionedHumans,
-          rosterAgents,
-          recentTurns,
-          lastAddressedAgentId: c.floorController?.lastAddressedAgent(conv),
-          everyoneMentioned: addressesEveryone(text),
-        })
-
-        if (decision.kind === 'human-only') {
+        // 2b. Human-only mention (explicitly names humans and no agents): post without waking agents.
+        if (mentionedHumans.length > 0 && combined.length === 0 && !addressesEveryone(text)) {
           c.floorController?.recordHumanTurn(conv)
           const posted = await postChat({ routed: false, deferDelivery: true })
           await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
@@ -568,56 +528,9 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           }
         }
 
-        const namedRosterIds = matchNamedRosterAgents(text, rosterAgents).map(hit => hit.id)
-        const wantsSpaceArtifact = requiresSpaceArtifactIntent(text)
-        const useMissionScheduler = c.missionScheduler !== undefined
-          && decision.targetHumans.length === 0
-          && mentionedHumans.length === 0
-          && (
-            (decision.kind === 'collaborative-task' && (decision.targetAgents.length >= 2 || wantsSpaceArtifact))
-            || (namedRosterIds.length >= 2 && (decision.kind === 'collaborative-task' || wantsSpaceArtifact || /(?:等待交接|等交接|待命|辅助|合作|协同)/iu.test(text)))
-            || wantsSpaceArtifact
-          )
-
-        if (useMissionScheduler) {
-          const missionTargets = [...new Set([
-            ...namedRosterIds,
-            ...decision.targetAgents,
-          ])]
-          c.floorController?.recordHumanTurn(
-            conv,
-            missionTargets.length === 1 ? missionTargets[0] : undefined,
-          )
-          const posted = await postChat({
-            routed: true,
-            deferDelivery: true,
-            routeOverride: missionTargets.length > 0 ? missionTargets : undefined,
-          })
-          await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
-          const deliveries = await c.missionScheduler.startMission({
-            channelId: ChannelId(conv),
-            spaceId: actor.spaceId,
-            triggerMessageId: posted.message.id,
-            userGoal: text,
-            roster: rosterAgents,
-            explicitTargets: missionTargets,
-            ...(channel.group?.lead === undefined ? {} : { defaultLeadId: channel.group.lead }),
-            sponsorHuman: humanRef,
-            humanNames: humanNamesMap(c, channel.members),
-            beforeDeliver: (resident) => { c.syncChatPermissions?.(conv, [resident]) },
-          })
-          const id = posted.message.id
-          return {
-            value: { id, deliveries: countDeliveries(c, deliveries) },
-            patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
-          }
-        }
-
-        if (decision.kind === 'collaborative-task' && collab !== undefined) {
-          c.floorController?.recordHumanTurn(
-            conv,
-            decision.targetAgents.length === 1 ? decision.targetAgents[0] : undefined,
-          )
+        // 2c. Explicit mixed @Human + @Agent confirmation gates still use the human-gate coordinator.
+        if (mentionedHumans.length > 0 && combined.length > 0 && collab !== undefined) {
+          c.floorController?.recordHumanTurn(conv, combined.length === 1 ? combined[0] : undefined)
           const orderedActors: ActorRef[] = []
           const seenKeys = new Set<string>()
           const pushActor = (item: ActorRef): void => {
@@ -626,31 +539,65 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
             seenKeys.add(key)
             orderedActors.push(item)
           }
-          // Preserve original mention order first (e.g. mixed human+agent mentions), then append router targets.
           for (const item of mentionedActors) pushActor(item)
-          for (const agentId of decision.targetAgents) pushActor({ kind: 'agent', resident: agentId })
-          for (const humanItem of decision.targetHumans) pushActor(humanItem)
-          const executionOrder: 'sequential' | 'parallel' =
-            decision.targetAgents.length >= 2
-              && decision.targetHumans.length === 0
-              && !PARALLEL_EXPLICIT_HINT.test(text)
-              ? 'sequential'
-              : 'parallel'
-          return dispatchToCollab(orderedActors, decision.targetAgents, executionOrder)
+          for (const agentId of combined) pushActor({ kind: 'agent', resident: agentId })
+          return dispatchToCollab(orderedActors, combined, 'parallel')
         }
 
-        // Multi-agent conversational turn: run strictly 1-at-a-time through the sequential floor controller.
-        if (c.floorController !== undefined && decision.targetAgents.length >= 2) {
+        // 2d. Direct group routing so agents coordinate visibly in Messages via @ExactName:
+        // @everyone -> all active agents (lead first); explicit @mentions -> mentioned agents in order;
+        // otherwise single named roster agent -> sticky lastAddressedAgent -> Group Lead.
+        let targetAgents: string[] = []
+        if (addressesEveryone(text)) {
+          const lead = channel.group?.lead
+          targetAgents = lead !== undefined && activeAgentIds.includes(lead)
+            ? [lead, ...activeAgentIds.filter(id => id !== lead)]
+            : [...activeAgentIds]
+        } else if (combined.length > 0) {
+          targetAgents = combined
+        } else {
+          const namedRosterIds = matchNamedRosterAgents(text, rosterAgents).map(hit => hit.id)
+          const sticky = c.floorController?.lastAddressedAgent(conv)
+          const stickyId = sticky === undefined ? undefined : ResidentId(sticky)
+          const lead = channel.group?.lead
+          const firstNamed = namedRosterIds[0]
+          if (firstNamed !== undefined) {
+            targetAgents = [firstNamed]
+          } else if (stickyId !== undefined && activeAgentIds.includes(stickyId)) {
+            targetAgents = [stickyId]
+          } else {
+            const recentMsgs = c.chat.messages(ChannelId(conv), humanRef)
+            let lastSpokenAgent: ResidentId | undefined
+            for (let idx = recentMsgs.length - 1; idx >= 0; idx -= 1) {
+              const msg = recentMsgs[idx]
+              if (msg === undefined || msg.deleted !== undefined) continue
+              if (msg.author.kind === 'agent' && activeAgentIds.includes(msg.author.resident)) {
+                lastSpokenAgent = msg.author.resident
+                break
+              }
+            }
+            if (lastSpokenAgent !== undefined) {
+              targetAgents = [lastSpokenAgent]
+            } else if (lead !== undefined && activeAgentIds.includes(lead)) {
+              targetAgents = [lead]
+            } else if (activeAgentIds[0] !== undefined) {
+              targetAgents = [activeAgentIds[0]]
+            }
+          }
+        }
+
+        // Multi-agent explicit addressing (@A @B or @everyone): run 1-at-a-time through the floor controller.
+        if (c.floorController !== undefined && targetAgents.length >= 2) {
           const posted = await postChat({
             routed: true,
             deferDelivery: true,
-            routeOverride: decision.targetAgents,
+            routeOverride: targetAgents,
           })
           await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
           const deliveries = await c.floorController.enqueueSequence({
             channelId: ChannelId(conv),
             messageId: posted.message.id,
-            residents: decision.targetAgents.map(id => ResidentId(id)),
+            residents: targetAgents.map(id => ResidentId(id)),
             sponsorHuman: humanRef,
             humanNames: humanNamesMap(c, channel.members),
             allowPass: true,
@@ -663,12 +610,12 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           }
         }
 
-        // Single-agent fast path (or fallback when floorController is not mounted).
-        c.floorController?.recordHumanTurn(conv, decision.targetAgents.length === 1 ? decision.targetAgents[0] : undefined)
+        // Single-agent direct path (or fallback when floorController is not mounted).
+        c.floorController?.recordHumanTurn(conv, targetAgents.length === 1 ? targetAgents[0] : undefined)
         const posted = await postChat({
           routed: true,
           deferDelivery: false,
-          routeOverride: decision.targetAgents,
+          routeOverride: targetAgents,
         })
         await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
         notifyDelivered(posted.deliveries)

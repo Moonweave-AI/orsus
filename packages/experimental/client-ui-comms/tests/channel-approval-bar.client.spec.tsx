@@ -59,7 +59,7 @@ describe('ChannelApprovalBar', () => {
     expect(container.firstChild).toBeNull()
   })
 
-  it('approves once, for session, always (with setAccess), and rejects directly inline', async () => {
+  it('approves once, for session, always (without legacy setAccess), and rejects directly inline', async () => {
     const act = vi.fn(async () => ({ ok: true as const, value: null }))
     const names = new Map([['scout', 'Scout']])
 
@@ -86,8 +86,8 @@ describe('ChannelApprovalBar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Always allow' }))
     await waitFor(() => {
       expect(act).toHaveBeenCalledWith('allowRequest', { id: 'in-1', scope: 'always' })
-      expect(act).toHaveBeenCalledWith('setAccess', { agent: 'scout', plugin: '@moonweaveai/dsh-tool-bash', level: 'write' })
     })
+    expect(act).not.toHaveBeenCalledWith('setAccess', expect.anything())
 
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('denyRequest', { id: 'in-1' }) })
@@ -150,10 +150,33 @@ describe('ChannelApprovalBar', () => {
         t={sessionT}
       />,
     )
-    expect(screen.getByText(/Scout needs permission: Draft: canti_space_query/)).toBeTruthy()
+    expect(screen.getByText(/Scout needs permission: canti_space_query/)).toBeTruthy()
+    expect(screen.queryByText(/Draft:/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('allowRequest', { id: 'draft-main', scope: 'once' }) })
     view.unmount()
+  })
+
+  it('suppresses SessionApprovalBar when ui-approval already displays a pending approval on the Session', () => {
+    const draftMain: InboxEntity = {
+      id: EntityId('draft-main'), rev: 1, kind: 'decision', agent: 'scout', title: 'Draft: canti_space_query',
+      body: 'canti_space_query', status: 'open', at: 1000, unread: true, later: false, repeatable: true, dismissed: false,
+      questions: [], actions: 0, toolCall: { toolName: 'canti_space_query', sessionId: 'sess-main' },
+    }
+    const { container } = render(
+      <SessionApprovalBar
+        sessionId={SessionId('sess-main')}
+        useSessionStatus={((select: (map: ReadonlyMap<SessionId, unknown>) => unknown) =>
+          select(new Map([[SessionId('sess-main'), { pendingInteraction: { kind: 'approval' } }]]))) as never}
+        useWorkSessions={select => select({ status: 'ready', refreshing: false, byId: new Map(), items: [] })}
+        usePeople={select => select([{ id: EntityId('scout'), rev: 1, kind: 'agent', name: 'Scout', status: 'active' } as never])}
+        useItems={select => select([draftMain])}
+        selection={createSessionAgentSelectionStore({} as never)}
+        act={vi.fn(async () => ({ ok: true as const, value: null, id: 'act-1' as never, patches: [] }))}
+        t={makeTranslate(sessionEn)}
+      />,
+    )
+    expect(container.firstChild).toBeNull()
   })
 
   it('shows how many further tool drafts are waiting behind the current SessionApprovalBar request', () => {

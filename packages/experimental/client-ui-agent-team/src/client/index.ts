@@ -3,9 +3,15 @@
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import { registerAgentTeamUi } from './mount.ts'
 
-export { inject, SWARM_PANEL_ID } from './mount.ts'
+export { consumeSwarmWaveFocus, inject, requestSwarmWaveFocus, SWARM_PANEL_ID, type SwarmWaveFocusRequest } from './mount.ts'
 export { SwarmComposerChip, type SwarmComposerChipInjected, type SwarmComposerChipProps } from './SwarmComposerChip.tsx'
-export { SwarmPage, type SwarmPageInjected, type SwarmPageProps } from './SwarmPage.tsx'
+export {
+  DEFAULT_OBSERVATORY_UI_STATE,
+  SwarmPage,
+  type SwarmObservatoryUiState,
+  type SwarmPageInjected,
+  type SwarmPageProps,
+} from './SwarmPage.tsx'
 export { SwarmWorkbench, type SwarmWorkbenchProps } from './SwarmWorkbench.tsx'
 export { TeamPanel, type TeamPanelInjected, type TeamPanelProps } from './TeamPanel.tsx'
 export {
@@ -17,6 +23,7 @@ export {
   EMPTY_ORG_SNAPSHOT,
   LAUNCH_ORG_SWARM_EVENT,
   resolveBoundLeadResidentId,
+  sameOrgSnapshot,
   type LaunchOrgSwarmDetail,
   type OrgDutyRecord,
   type OrgPersonRecord,

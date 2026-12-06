@@ -459,6 +459,10 @@ export interface ThreadComposerProps {
   readonly onSend: (conv: string, text: string, route?: readonly string[]) => Promise<ActOutcome>
   readonly onInvite?: (person: string) => Promise<ActOutcome> | void
   readonly onStopAll?: () => void
+  /** Optional floating approval bar rendered inside `.footIn` directly above the progress capsule and composer. */
+  readonly approvalBar?: ReactNode | undefined
+  /** Optional floor-queue bar rendered inside `.footIn` directly above the progress capsule and composer. */
+  readonly floorBar?: ReactNode | undefined
 }
 
 interface MountedMentionChip {
@@ -602,7 +606,7 @@ function isSingleSpaceTextNode(node: Node | null): node is Text {
  * @param props - conversation, viewer and send callback.
  * @returns the composer.
  */
-export function ThreadComposer({ t, dir, self, group, onSend, onInvite, onStopAll }: ThreadComposerProps) {
+export function ThreadComposer({ t, dir, self, group, onSend, onInvite, onStopAll, approvalBar, floorBar }: ThreadComposerProps) {
   const [serialized, setSerialized] = useState<SerializedComposer>({ text: '', mentionedIds: [], hasChips: false })
   const [mountedChips, setMountedChips] = useState<readonly MountedMentionChip[]>([])
   const [mentionMatch, setMentionMatch] = useState<MentionMatch | null>(null)
@@ -905,6 +909,8 @@ export function ThreadComposer({ t, dir, self, group, onSend, onInvite, onStopAl
   return (
     <div className={css.foot}>
       <div className={css.footIn}>
+        {approvalBar}
+        {floorBar}
         {activeHandoffs.length > 0 && (
           <div className={css.runRow}>
             <span className={css.dot} data-v="info" />

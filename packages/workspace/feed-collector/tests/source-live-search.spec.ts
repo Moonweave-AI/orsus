@@ -109,6 +109,43 @@ describe('keyless per-source live search adapters', () => {
     expect(first?.excerpt).not.toBe('-')
   })
 
+  it('falls back cleanly to site-scoped search when Bilibili returns v_voucher risk challenge', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url.includes('api.bilibili.com/x/frontend/finger/spi')) {
+        return Response.json({ code: 0, data: { b_3: 'b3-tok', b_4: 'b4-tok' } })
+      }
+      if (url.includes('api.bilibili.com/x/web-interface/search/type')) {
+        return Response.json({ code: 0, data: { v_voucher: 'voucher_challenge_token', result: [] } })
+      }
+      return new Response('', { status: 404 })
+    })
+    const web = {
+      search: vi.fn(async () => ({
+        sources: [{
+          url: 'https://www.bilibili.com/video/BV1AgentHarness',
+          title: 'Agent Harness 架构深度解析',
+          snippet: '全面讲解 Agent Harness 设计与落地实践',
+        }],
+        truncated: false,
+      })),
+    }
+    const { record } = await searchSourceLive({
+      sourceId: brandString<FeedSourceId>('bilibili'),
+      sourceName: 'Bilibili',
+      query: 'agent harness',
+      limit: 5,
+      signal: new AbortController().signal,
+      timeoutMs: 5_000,
+      web,
+      fetchImpl: fetchMock,
+    })
+    expect(record).not.toBeNull()
+    expect(record?.items).toHaveLength(1)
+    expect(record?.items[0]?.url).toBe('https://www.bilibili.com/video/BV1AgentHarness')
+    expect(web.search).toHaveBeenCalledWith(expect.objectContaining({ query: 'site:bilibili.com agent harness' }), expect.any(AbortSignal))
+  })
+
   it('searches Reddit and Wikipedia keyless public JSON APIs', async () => {
     const redditFetch = vi.fn<typeof fetch>(async () => Response.json({
       data: {

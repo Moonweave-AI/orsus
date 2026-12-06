@@ -369,6 +369,8 @@ export function apply(ctx: ClientContext): void {
   const registerPendingInteraction = ctx.uiSession.registerPendingInteraction<PendingApproval>(
     () => 0,
   )
+  const resolved = new ResolvedApprovals()
+  const activeCards = new Map<string, ActiveCard>()
   ctx.slots.inject('conversation.composer', () => ctx.slots.register({
     name: 'conversation.composer',
     priority: 1,
@@ -378,13 +380,18 @@ export function apply(ctx: ClientContext): void {
     inject: () => ({
       resolveReason: (reason: NonNullable<PendingApproval['displayReason']>) => ctx.locale.resolveText(reason),
       applyScopeGrant: (pending: PendingApproval, scope: 'session' | 'always') => persistApprovalScopeGrant(ctx, pending, scope),
+      pendingCount: (sessionId: SessionId) => {
+        let count = 0
+        for (const card of activeCards.values()) {
+          if (card.pending.sessionId === sessionId) count += 1
+        }
+        return count
+      },
     }),
     children: {
       'conversation.approval.detail': { kind: 'single', scope: 'session' },
     },
   }, ApprovalPanel))
-  const resolved = new ResolvedApprovals()
-  const activeCards = new Map<string, ActiveCard>()
   ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
     name: 'conversation.composer.dock',
     id: 'approval-resolved',

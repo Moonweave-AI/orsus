@@ -19,24 +19,62 @@ export type PermissionPresetLabelKey =
   | 'preset.workspaceWrite'
   | 'preset.fullAccess'
 
+/** Locale dictionary key for a built-in permission preset description. */
+export type PermissionPresetDescriptionKey =
+  | 'preset.readOnly.description'
+  | 'preset.workspaceWrite.description'
+  | 'preset.fullAccess.description'
+
 const PRESET_LABEL_KEYS = new Map<string, PermissionPresetLabelKey>([
   ['read-only', 'preset.readOnly'],
   ['workspace-write', 'preset.workspaceWrite'],
   [FULL_ACCESS_PRESET, 'preset.fullAccess'],
 ])
 
+const PRESET_DESCRIPTION_KEYS = new Map<string, PermissionPresetDescriptionKey>([
+  ['read-only', 'preset.readOnly.description'],
+  ['workspace-write', 'preset.workspaceWrite.description'],
+  [FULL_ACCESS_PRESET, 'preset.fullAccess.description'],
+])
+
 /** Default English labels, also used to recognize previously formatted catalog names. */
 export const permissionPresetDefaultLabels: Readonly<Record<PermissionPresetLabelKey, string>> = {
-  'preset.readOnly': 'Ask every time',
-  'preset.workspaceWrite': 'Auto',
+  'preset.readOnly': 'Ask for approval',
+  'preset.workspaceWrite': 'Approve for me',
   'preset.fullAccess': 'Full access',
+}
+
+/** Default English descriptions for the three unified permission modes. */
+export const permissionPresetDefaultDescriptions: Readonly<Record<PermissionPresetDescriptionKey, string>> = {
+  'preset.readOnly.description': 'Always ask when editing external files or using the internet',
+  'preset.workspaceWrite.description': 'Agent judges and approves on its own, asking only when risky actions are detected',
+  'preset.fullAccess.description': 'Unrestricted access to the internet and any file on your computer',
 }
 
 /** Earlier English labels still accepted when mapping built-in presets to localized product labels. */
 const LEGACY_PRESET_LABELS: Readonly<Record<PermissionPresetLabelKey, readonly string[]>> = {
-  'preset.readOnly': ['Ask first', 'Ask every time'],
-  'preset.workspaceWrite': ['Auto-accept edits', 'Auto'],
+  'preset.readOnly': ['Ask first', 'Ask every time', 'Ask for approval'],
+  'preset.workspaceWrite': ['Auto-accept edits', 'Auto', 'Approve for me'],
   'preset.fullAccess': ['Full access'],
+}
+
+/**
+ * Resolve a built-in permission preset's user-facing description.
+ * @param value - preset machine value.
+ * @param description - host-supplied preset description, if any.
+ * @param t - optional locale dictionary lookup for built-in descriptions.
+ * @returns the localized built-in description, or the host-supplied description for custom presets.
+ */
+export function displayPermissionPresetDescription(
+  value: string,
+  description: string | undefined,
+  t?: (key: PermissionPresetDescriptionKey) => string,
+): string | undefined {
+  const key = PRESET_DESCRIPTION_KEYS.get(value)
+  if (key !== undefined) {
+    return t?.(key) ?? permissionPresetDefaultDescriptions[key]
+  }
+  return description
 }
 
 /**

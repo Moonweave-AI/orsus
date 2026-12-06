@@ -113,13 +113,8 @@ describe('Unified Installed hub & direct full detail pages (no empty side-peek)'
     fireEvent.click(screen.getByRole('tab', { name: new RegExp(en.agents) }))
     expect(screen.getAllByText('Atlas').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Quill').length).toBeGreaterThan(0)
-    // Grant Write access to Quill in 1 click from PluginPage -> Agents tab.
-    const quillPerms = screen.getByRole('group', { name: t('accessForAgent', { name: 'Quill' }) })
-    fireEvent.click(within(quillPerms).getByRole('button', { name: en.permReadWrite }))
-    await waitFor(() => { expect(commands.setAccess).toHaveBeenCalledWith('a2', 'web', 'write') })
-    const atlasPerms = screen.getByRole('group', { name: t('accessForAgent', { name: 'Atlas' }) })
-    fireEvent.click(within(atlasPerms).getByRole('button', { name: en.permOff }))
-    await waitFor(() => { expect(commands.setAccess).toHaveBeenCalledWith('a1', 'web', 'off') })
+    // Per-plugin permission controls are removed; only enable/disable & uninstall remain.
+    expect(screen.queryByRole('group', { name: t('accessForAgent', { name: 'Quill' }) })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en.uninstall }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.removeAction }))
     await waitFor(() => { expect(commands.remove).toHaveBeenCalledWith('web') })
@@ -556,10 +551,10 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     expect(screen.getByText('read_messages')).toBeTruthy()
     expect(screen.getByText('Read synced chat history')).toBeTruthy()
     expect(screen.getByText('legacy_tool')).toBeTruthy()
-    // Tools sub-tab renders full tool list with permission badges.
+    // Tools sub-tab renders full tool list without per-tool permission badges.
     fireEvent.click(screen.getByRole('tab', { name: new RegExp(en.tools) }))
     expect(screen.getByText('read_messages')).toBeTruthy()
-    expect(screen.getByText(en.permRead)).toBeTruthy()
+    expect(screen.queryByText(en.permRead)).toBeNull()
     // Settings sub-tab renders OneBot endpoint & mounted row config slots.
     fireEvent.click(screen.getByRole('tab', { name: en.settings }))
     expect(screen.getByText(/\/api\/automations\/onebot/)).toBeTruthy()

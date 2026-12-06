@@ -68,7 +68,7 @@ function formatCountLabel(count: number): string {
   return count.toLocaleString('en-US')
 }
 
-async function resolveBilibiliBuvid3(fetchImpl: typeof fetch, signal: AbortSignal): Promise<string | undefined> {
+async function resolveBilibiliCookie(fetchImpl: typeof fetch, signal: AbortSignal): Promise<string | undefined> {
   try {
     const spi = await fetchJsonSafe(fetchImpl, 'https://api.bilibili.com/x/frontend/finger/spi', {
       accept: 'application/json',
@@ -77,7 +77,10 @@ async function resolveBilibiliBuvid3(fetchImpl: typeof fetch, signal: AbortSigna
     }, signal)
     if (spi && typeof spi === 'object' && 'data' in spi && spi.data && typeof spi.data === 'object') {
       const data = spi.data as Record<string, unknown>
-      if (typeof data.b_3 === 'string' && data.b_3.trim()) return data.b_3.trim()
+      const parts: string[] = []
+      if (typeof data.b_3 === 'string' && data.b_3.trim()) parts.push(`buvid3=${data.b_3.trim()}`)
+      if (typeof data.b_4 === 'string' && data.b_4.trim()) parts.push(`buvid4=${data.b_4.trim()}`)
+      if (parts.length > 0) return parts.join('; ')
     }
   } catch (error) {
     // Fall back to homepage cookie probe when finger/spi is unreachable.
@@ -91,7 +94,7 @@ async function resolveBilibiliBuvid3(fetchImpl: typeof fetch, signal: AbortSigna
     })
     const cookie = home.headers.get('set-cookie') ?? ''
     const match = /\bbuvid3=([^;\s]+)/i.exec(cookie)
-    return match?.[1]
+    return match?.[1] ? `buvid3=${match[1]}` : undefined
   } catch (error) {
     // Missing buvid3 cookie is handled by caller fallback.
     void error
@@ -106,7 +109,7 @@ async function resolveBilibiliBuvid3(fetchImpl: typeof fetch, signal: AbortSigna
  * @param limit - Maximum results to return.
  * @param signal - Cancellation signal.
  * @param sourceId - Optional explicit catalog source ID.
- * @returns Bilibili video search hits, or null when rate-limited or empty.
+ * @returns Bilibili video search hits, or null when rate-limited, risk-challenged (`v_voucher`), or empty.
  */
 export async function queryBilibili(
   fetchImpl: typeof fetch,
@@ -123,22 +126,26 @@ export async function queryBilibili(
     origin: 'https://search.bilibili.com',
   }
   const readPayload = async (cookie?: string): Promise<unknown> => {
-    const headers = cookie ? { ...baseHeaders, cookie: `buvid3=${cookie}` } : baseHeaders
+    const headers = cookie ? { ...baseHeaders, cookie } : baseHeaders
     return fetchJsonSafe(fetchImpl, endpoint, headers, signal)
   }
 
   let payload = await readPayload()
   const extractRows = (value: unknown): unknown[] | undefined => {
-    if (!value || typeof value !== 'object' || !('data' in value) || !value.data || typeof value.data !== 'object') return undefined
-    const data = value.data as Record<string, unknown>
-    return Array.isArray(data.result) ? data.result : undefined
+    if (!value || typeof value !== 'object') return undefined
+    const record = value as Record<string, unknown>
+    if (typeof record.code === 'number' && record.code !== 0) return undefined
+    if (!record.data || typeof record.data !== 'object') return undefined
+    const data = record.data as Record<string, unknown>
+    if (typeof data.v_voucher === 'string' && data.v_voucher.trim() !== '') return undefined
+    return Array.isArray(data.result) && data.result.length > 0 ? data.result : undefined
   }
 
   let rows = extractRows(payload)
   if (!rows) {
-    const buvid3 = await resolveBilibiliBuvid3(fetchImpl, signal)
-    if (buvid3) {
-      payload = await readPayload(buvid3)
+    const cookie = await resolveBilibiliCookie(fetchImpl, signal)
+    if (cookie) {
+      payload = await readPayload(cookie)
       rows = extractRows(payload)
     }
   }
@@ -1358,7 +1365,11 @@ export async function searchSourceLive(options: {
   }
 
   const domain = options.domainOverride
-    ?? (sourceName === 'PyPI' ? 'pypi.org/project' : spec.domains[0])
+    ?? (sourceName === 'PyPI'
+      ? 'pypi.org/project'
+      : (sourceName === 'Bilibili' || sourceName === '哔哩哔哩')
+        ? 'bilibili.com'
+        : spec.domains[0])
   if (!domain) {
     return { record: null, partial: Boolean(directResult && !directResult.ok) }
   }

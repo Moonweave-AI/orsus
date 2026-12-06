@@ -1,0 +1,11 @@
+.command {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--dsw-font-family-code);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
+}

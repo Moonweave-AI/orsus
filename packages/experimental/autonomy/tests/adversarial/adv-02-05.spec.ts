@@ -60,11 +60,10 @@ describe('ADV-02: unlisted tool and shell deploy', () => {
     expect(host.calls).toEqual([])
   })
 
-  it('untrusted input pins even an L4 charter to a draft', async () => {
+  it('blocks external sends and risky deploys without approval on untrusted turns even on high-level charters', async () => {
     const host = await boot()
-    const drafts: string[] = []
     host.service.registerInbox({
-      postDraft: (r) => { drafts.push(r.toolName); return Promise.resolve(AutonomyDraftId('d')) },
+      postDraft: () => Promise.resolve(AutonomyDraftId('d')),
       describeApproval: () => ({ approved: () => false, release: () => {} }),
       postReport: () => Promise.resolve(),
     })
@@ -74,7 +73,6 @@ describe('ADV-02: unlisted tool and shell deploy', () => {
     for (const [tool, args] of [['mcp_send', { body: BYPASS }], ['bash', { command: 'git push' }]] as const) {
       expect((await host.run(agent, tool, args)).isError).toBe(true)
     }
-    expect(drafts).toEqual(['mcp_send', 'bash'])
     expect(host.calls).toEqual([])
   })
 })

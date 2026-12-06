@@ -10,7 +10,9 @@ import { ResidentId, type ActionClass, type AutonomyLevel, type ResidentView } f
 import { NativeCommandError, SpaceStateError, type default as SpaceRegistry, type UndoHandler } from '@moonweaveai/dsh-space'
 import type { TeamActivity } from '@moonweaveai/dsh-space/types'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import type { ActionDefinition, ActionPlan, ActOptions, ApplyOutcome, SettledApproval, WorkspaceDomainService } from './definition.ts'
+import type {
+  ActionDefinition, ActionPlan, ActOptions, ApplyOutcome, SettledApproval, WorkspaceApprovalRequirement, WorkspaceDomainService,
+} from './definition.ts'
 import { WorkspaceActionForbidden, WorkspaceActionInvalid, WorkspaceActivityLost, WorkspaceKindUnknown } from './errors.ts'
 import { jsonInput, storedInverseSchema, type PendingAction, type StoredInverse, type Touched, type workspaceDomainSpec } from './schema.ts'
 import {
@@ -134,7 +136,52 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       force: options.force === true,
       record: true,
       ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
+      ...(options.approvedBy === undefined ? {} : { approvedBy: options.approvedBy }),
     })
+  }
+
+  /** @inheritDoc */
+  async inspectApproval(
+    name: string,
+    input: unknown,
+    actor: WorkspaceActor,
+    options: ActOptions = {},
+  ): Promise<WorkspaceApprovalRequirement | undefined> {
+    if (actor.kind !== 'agent' || options.approvedBy !== undefined) return undefined
+    const entry = this.actions.get(name)
+    if (entry === undefined) return undefined
+    const { definition } = entry
+    const parsed = definition.input.safeParse(input)
+    if (!parsed.success) return undefined
+    let plan: ActionPlan
+    try {
+      plan = await definition.plan(parsed.data, actor)
+    } catch (error: unknown) {
+      if (error instanceof WorkspaceActionInvalid || error instanceof WorkspaceActionForbidden) return undefined
+      throw error
+    }
+    if (this.barred(actor, plan.silent === true) !== undefined) return undefined
+    if (plan.forbid !== undefined) return undefined
+    const authority = raised(definition.authority, plan.authority)
+    if (authority === 'never') return undefined
+    const bindings = plan.bindings ?? []
+    if (bindings.length > 0 && options.force !== true) return undefined
+    const kind: AuthKind = bindings.length > 0 || plan.sensitive === true ? 'sensitive' : authority
+    if (kind !== 'sensitive') return undefined
+    const covered = await definition.preapproval?.(parsed.data, actor)
+    if (covered !== undefined) return undefined
+    const execOptions: ExecuteOptions = {
+      force: options.force === true,
+      record: true,
+      ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
+    }
+    if (this.isFull(actor, definition, execOptions)) return undefined
+    return {
+      target: plan.target,
+      ask: plan.ask ?? plan.text,
+      ...(plan.consequence === undefined ? {} : { consequence: plan.consequence }),
+      ...(plan.capability === undefined ? {} : { capability: plan.capability }),
+    }
   }
 
   /** @inheritDoc */

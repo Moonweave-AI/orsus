@@ -17,6 +17,7 @@ import type { ToolDefinition } from '@moonweaveai/dsh-tools'
 const ALWAYS_ON_PLUGINS: ReadonlySet<string> = new Set([
   '@moonweaveai/dsh-experimental-workspace-domain',
   '@moonweaveai/dsh-experimental-workspace-comms',
+  '@moonweaveai/dsh-feed-collector',
   '@moonweaveai/dsh-experimental-scholar',
   '@moonweaveai/dsh-experimental-evidence',
   '@moonweaveai/dsh-experimental-capability-catalog',

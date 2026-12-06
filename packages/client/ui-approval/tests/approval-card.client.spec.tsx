@@ -196,4 +196,16 @@ describe('ApprovalCardView', () => {
   it('has Chinese copy for every card key', () => {
     for (const key of Object.keys(en)) expect(zh).toHaveProperty([key])
   })
+
+  it('collapses full details behind a toggle in compact mode', () => {
+    const card = approvalCardOf('send_email', JSON.stringify({ to: ['boss@corp.test'], body: 'Line 1\nLine 2', bcc: ['hidden@test'] }))!
+    render(<ApprovalCardView card={card} t={t} compact />)
+    expect(screen.getByText(en['card.send'])).toBeTruthy()
+    expect(screen.getByText('boss@corp.test')).toBeTruthy()
+    expect(screen.queryByText('bcc')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.details }))
+    expect(screen.getByText('bcc')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.hideDetails }))
+    expect(screen.queryByText('bcc')).toBeNull()
+  })
 })

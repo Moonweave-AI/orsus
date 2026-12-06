@@ -32,8 +32,42 @@ export interface OpenSwarmWaveDetail {
   readonly runId?: string
 }
 
-/** Reactive focus target bridging {@link OPEN_SWARM_WAVE_EVENT} from `mount.ts` into `SwarmWorkbench`. */
-export const swarmWaveFocusStore: SnapshotStore<OpenSwarmWaveDetail | null> = createSnapshotStore<OpenSwarmWaveDetail | null>(null)
+/** Monotonically numbered consume-once focus request bridging {@link OPEN_SWARM_WAVE_EVENT} into `SwarmWorkbench`. */
+export interface SwarmWaveFocusRequest extends OpenSwarmWaveDetail {
+  /** Monotonic request nonce consumed once so subsequent store updates never re-apply focus. */
+  readonly nonce: number
+}
+
+let nextWaveFocusNonce = 0
+
+/** Tracks `OPEN_SWARM_WAVE_EVENT` instances already bridged into {@link swarmWaveFocusStore} by `mount.ts`. */
+export const handledOpenSwarmWaveEvents = new WeakSet<Event>()
+
+/** Reactive consume-once focus target bridging {@link OPEN_SWARM_WAVE_EVENT} from `mount.ts` into `SwarmWorkbench`. */
+export const swarmWaveFocusStore: SnapshotStore<SwarmWaveFocusRequest | null> = createSnapshotStore<SwarmWaveFocusRequest | null>(null)
+
+/**
+ * Publish a fresh consume-once wave focus request with a monotonic nonce.
+ * @param detail - wave, group, or run identifiers to focus.
+ * @returns the published {@link SwarmWaveFocusRequest}.
+ */
+export function requestSwarmWaveFocus(detail: OpenSwarmWaveDetail): SwarmWaveFocusRequest {
+  nextWaveFocusNonce += 1
+  const request: SwarmWaveFocusRequest = { ...detail, nonce: nextWaveFocusNonce }
+  swarmWaveFocusStore.set(request)
+  return request
+}
+
+/**
+ * Clear {@link swarmWaveFocusStore} once a matching focus request nonce has been applied.
+ * @param nonce - monotonic nonce from the handled {@link SwarmWaveFocusRequest}.
+ */
+export function consumeSwarmWaveFocus(nonce: number): void {
+  const current = swarmWaveFocusStore.getSnapshot()
+  if (current !== null && current.nonce === nonce) {
+    swarmWaveFocusStore.set(null)
+  }
+}
 
 /** One Inbox item an Org agent is currently waiting on. */
 export interface OrgWaitingItem {
@@ -274,6 +308,121 @@ interface DuckWorkspaceStore {
   load?(kind: string): Promise<void>
 }
 
+const VOLATILE_SWARM_KEYS = new Set<string>([
+  'partialText',
+  'updatedAt',
+  'messages',
+  'lastMessageAt',
+  'unreadCount',
+])
+
+const LIVE_REFRESH_COALESCE_MS = 1_000
+
+function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function sameSwarmValue(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true
+  if (typeof left !== typeof right || left === null || right === null) return false
+  if (Array.isArray(left)) {
+    if (!Array.isArray(right) || left.length !== right.length) return false
+    for (let i = 0; i < left.length; i += 1) {
+      if (!sameSwarmValue(left[i], right[i])) return false
+    }
+    return true
+  }
+  if (isPlainRecord(left) && isPlainRecord(right)) {
+    let leftCount = 0
+    for (const key of Object.keys(left)) {
+      if (VOLATILE_SWARM_KEYS.has(key) || left[key] === undefined) continue
+      leftCount += 1
+      if (!sameSwarmValue(left[key], right[key])) return false
+    }
+    let rightCount = 0
+    for (const key of Object.keys(right)) {
+      if (VOLATILE_SWARM_KEYS.has(key) || right[key] === undefined) continue
+      rightCount += 1
+    }
+    return leftCount === rightCount
+  }
+  return false
+}
+
+/**
+ * Deep structural equality check for {@link OrgSnapshot} ignoring volatile streaming fields
+ * (`partialText`, `updatedAt`, and Messages-only chat fields) so 8Hz token streaming never
+ * triggers redundant Swarm Observatory re-renders.
+ * @param prev - previously published Org snapshot.
+ * @param next - newly projected Org snapshot.
+ * @returns `true` when Swarm-relevant data is structurally identical.
+ */
+export function sameOrgSnapshot(prev: OrgSnapshot, next: OrgSnapshot): boolean {
+  if (prev === next) return true
+  if (prev.connected !== next.connected) return false
+  return sameSwarmValue(prev.people, next.people)
+    && sameSwarmValue(prev.teams, next.teams)
+    && sameSwarmValue(prev.roles, next.roles)
+    && sameSwarmValue(prev.workSessions, next.workSessions)
+    && sameSwarmValue(prev.groups ?? [], next.groups ?? [])
+    && sameSwarmValue(prev.runs ?? [], next.runs ?? [])
+    && sameSwarmValue(prev.goals ?? [], next.goals ?? [])
+}
+
+function groupStructureSignature(groups: readonly OrgGroupWaveRecord[] | undefined): string {
+  if (groups === undefined || groups.length === 0) return ''
+  return groups.map((group) => {
+    const wave = group.activeWave
+    const waveSig = wave === undefined
+      ? ''
+      : `${wave.waveId ?? wave.id ?? ''}:${wave.status ?? ''}:${(wave.steps ?? []).map(step =>
+        `${step.stepId ?? step.id ?? ''}:${step.status ?? ''}`).join(',')}`
+    const actSig = (group.liveActivities ?? []).map(act =>
+      `${act.actorId ?? act.agentId ?? act.agent ?? ''}:${act.status ?? ''}:${act.waveId ?? ''}:${act.stepId ?? act.id ?? ''}`).join(',')
+    const hoSig = String(group.handoffs?.length ?? 0)
+    return `${group.id}|${group.name}|${waveSig}|${actSig}|${hoSig}`
+  }).join(';')
+}
+
+function isStructuralOrgChange(prev: OrgSnapshot, next: OrgSnapshot): boolean {
+  if (prev.connected !== next.connected) return true
+  if (!sameSwarmValue(prev.people, next.people)) return true
+  if (!sameSwarmValue(prev.teams, next.teams)) return true
+  if (!sameSwarmValue(prev.roles, next.roles)) return true
+  if (!sameSwarmValue(prev.workSessions, next.workSessions)) return true
+  if (!sameSwarmValue(prev.runs ?? [], next.runs ?? [])) return true
+  if (!sameSwarmValue(prev.goals ?? [], next.goals ?? [])) return true
+  return groupStructureSignature(prev.groups) !== groupStructureSignature(next.groups)
+}
+
+function stripVolatileGroup(group: OrgGroupWaveRecord): OrgGroupWaveRecord {
+  const activeWave = group.activeWave === undefined
+    ? undefined
+    : (() => {
+      const { updatedAt: _dropWaveUpdatedAt, ...restWave } = group.activeWave
+      return restWave
+    })()
+  const liveActivities = group.liveActivities?.map((act): OrgGroupLiveActivityRecord => {
+    const clean: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(act)) {
+      if (key === 'partialText' || key === 'updatedAt') continue
+      clean[key] = value
+    }
+    return clean
+  })
+  return {
+    id: group.id,
+    name: group.name,
+    ...group.kind === undefined ? {} : { kind: group.kind },
+    ...group.members === undefined ? {} : { members: group.members },
+    ...group.lead === undefined ? {} : { lead: group.lead },
+    ...activeWave === undefined ? {} : { activeWave },
+    ...liveActivities === undefined ? {} : { liveActivities },
+    ...group.handoffs === undefined ? {} : { handoffs: group.handoffs },
+    ...group.typingAgents === undefined ? {} : { typingAgents: group.typingAgents },
+  }
+}
+
 function asArray(items: readonly unknown[] | undefined): readonly unknown[] {
   return Array.isArray(items) ? items : []
 }
@@ -281,13 +430,13 @@ function asArray(items: readonly unknown[] | undefined): readonly unknown[] {
 function snapshotFromWorkspaceState(state: WorkspaceState): OrgSnapshot {
   const kinds = state.kinds as Readonly<Record<string, { readonly items?: readonly unknown[] } | undefined>>
   const people = asArray(kinds['person']?.items) as readonly OrgPersonRecord[]
-  lab.syncAgentLooks(people)
+  const rawGroups = asArray(kinds['group']?.items) as readonly OrgGroupWaveRecord[]
   return {
     people,
     teams: asArray(kinds['team']?.items) as readonly OrgTeamRecord[],
     roles: asArray(kinds['role']?.items) as readonly OrgRoleRecord[],
     workSessions: asArray(kinds['session']?.items) as readonly OrgWorkSessionRecord[],
-    groups: asArray(kinds['group']?.items) as readonly OrgGroupWaveRecord[],
+    groups: rawGroups.map(stripVolatileGroup),
     runs: asArray(kinds['run']?.items) as readonly OrgRunRecord[],
     goals: asArray(kinds['goal']?.items) as readonly OrgGoalRecord[],
     connected: true,
@@ -297,6 +446,8 @@ function snapshotFromWorkspaceState(state: WorkspaceState): OrgSnapshot {
 /**
  * Create a reactive Org snapshot store that automatically connects to `ctx.workspaceStore`
  * whenever it is mounted, without adding a hard static dependency on `workspaceStore`.
+ * Volatile streaming fields (`partialText`, `updatedAt`) are stripped before deep equality gating,
+ * and non-structural live updates are coalesced to at most 1 Hz.
  * @param ctx - Client Cordis context.
  * @returns reactive {@link SnapshotStore} of live Org entities.
  */
@@ -307,11 +458,53 @@ export function createOrgSnapshotStore(ctx: ClientContext): SnapshotStore<OrgSna
     const ws = (scope as { get?: (name: string) => DuckWorkspaceStore | undefined }).get?.('workspaceStore')
     if (ws === undefined || typeof ws.getSnapshot !== 'function' || typeof ws.subscribe !== 'function') return
 
-    const sync = (): void => {
-      orgStore.set(snapshotFromWorkspaceState(ws.getSnapshot()))
+    let lastPeopleRef: readonly OrgPersonRecord[] | undefined
+    let lastEmitAt = 0
+    let pendingTimer: ReturnType<typeof setTimeout> | undefined
+
+    const clearPendingTimer = (): void => {
+      if (pendingTimer !== undefined) {
+        clearTimeout(pendingTimer)
+        pendingTimer = undefined
+      }
     }
+
+    const commit = (next: OrgSnapshot): void => {
+      clearPendingTimer()
+      if (next.people !== lastPeopleRef) {
+        lastPeopleRef = next.people
+        lab.syncAgentLooks(next.people)
+      }
+      lastEmitAt = Date.now()
+      orgStore.set(next)
+    }
+
+    const sync = (immediate = false): void => {
+      const next = snapshotFromWorkspaceState(ws.getSnapshot())
+      const prev = orgStore.getSnapshot()
+      if (sameOrgSnapshot(prev, next)) return
+      if (immediate || isStructuralOrgChange(prev, next)) {
+        commit(next)
+        return
+      }
+      const elapsed = Date.now() - lastEmitAt
+      if (elapsed >= LIVE_REFRESH_COALESCE_MS) {
+        commit(next)
+        return
+      }
+      if (pendingTimer === undefined) {
+        pendingTimer = setTimeout(() => {
+          pendingTimer = undefined
+          const latest = snapshotFromWorkspaceState(ws.getSnapshot())
+          if (!sameOrgSnapshot(orgStore.getSnapshot(), latest)) {
+            commit(latest)
+          }
+        }, LIVE_REFRESH_COALESCE_MS - elapsed)
+      }
+    }
+
     scope.effect(() => {
-      sync()
+      sync(true)
       if (typeof ws.load === 'function') {
         void ws.load('person').catch(() => undefined)
         void ws.load('team').catch(() => undefined)
@@ -321,8 +514,9 @@ export function createOrgSnapshotStore(ctx: ClientContext): SnapshotStore<OrgSna
         void ws.load('run').catch(() => undefined)
         void ws.load('goal').catch(() => undefined)
       }
-      const unsub = ws.subscribe(sync)
+      const unsub = ws.subscribe(() => { sync(false) })
       return () => {
+        clearPendingTimer()
         unsub()
         orgStore.set(EMPTY_ORG_SNAPSHOT)
       }

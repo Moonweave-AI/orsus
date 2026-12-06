@@ -34,6 +34,7 @@ const renameInput = z.object({ id, name })
 const updateInput = z.object({
   id,
   patch: z.object({
+    name,
     lead: id.nullable(),
     members: z.array(id),
     health: z.enum(PROJECT_HEALTH),
@@ -154,8 +155,8 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
         const after = { ...applyPatch(before, input.patch, ['lead', 'goalId']), rev: before.rev + 1 }
         const fields = Object.keys(input.patch)
         return {
-          target: target(before),
-          text: { key: 'project.updated', params: { name: before.name, fields: fields.join(', ') } },
+          target: target(after),
+          text: { key: 'project.updated', params: { name: after.name, fields: fields.join(', ') } },
           apply: async () => {
             const outcome = await patchOf(before, after).apply(null)
             const nextGoalId = input.patch.goalId

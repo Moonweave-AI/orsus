@@ -15,7 +15,7 @@ import type {} from '@moonweaveai/dsh-client-ui-session/client'
 import type {} from '@moonweaveai/dsh-api-remotes/client'
 import type { SidebarPanelMetadata, SidebarPlacesInjected, SidebarRootInjected } from './contract/slots.ts'
 import { createPlaces, placesFromHost, type PlacesPort } from './places.ts'
-import { FavoritesSection, RecentSection } from './PlacesSection.tsx'
+import { FavoritesSection } from './PlacesSection.tsx'
 import { HeaderLeadingControls } from './HeaderLeadingControls.tsx'
 import { SidebarRoot } from './SidebarRoot.tsx'
 import { installJumpShortcuts } from './jump-shortcuts.ts'
@@ -159,9 +159,6 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({
     name: 'sidebar.navigation', id: 'favorites', order: 5, locale: NS, inject: placesProps,
   }, FavoritesSection))
-  ctx.slots.inject('sidebar.recent', () => ctx.slots.register({
-    name: 'sidebar.recent', locale: NS, inject: placesProps,
-  }, RecentSection))
   ctx.effect(() => installJumpShortcuts(panels, ctx.shortcuts, selectPanel), 'ui-sidebar: jump shortcuts')
   ctx.slots.inject('sidebar', () => ctx.slots.register({
     name: 'sidebar',

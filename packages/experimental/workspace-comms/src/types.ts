@@ -39,6 +39,7 @@ export interface GroupLiveActivity {
   readonly partialText?: string
   readonly waveId?: string
   readonly stepTitle?: string
+  readonly startedAt?: number
   readonly updatedAt: number
 }
 

@@ -1,10 +1,11 @@
 /** Model-facing v7 workspace domain tools: workspace_list, workspace_get, workspace_act, workspace_activity, and prompt guidance. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { Session, SessionId } from '@moonweaveai/dsh-session'
+import { Session, SessionId, SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime from '@moonweaveai/dsh-tools'
 import { WORKSPACE_DOMAIN_PLUGIN } from '../src/index.ts'
@@ -224,5 +225,122 @@ describe('workspace-domain model tools', () => {
     context({ spaceId: `  ${host.space.id}  ` })
     const latest = await run(agent, 'workspace_list', { kind: 'note' })
     expect(latest.json).toMatchObject({ spaceId: host.space.id })
+  })
+
+  it('publishes live workspace-domain:context for root/resident sessions and omits it for subagents', async () => {
+    const { host, makeAgent } = await fixture()
+    const rootAgent = makeAgent('root-ctx-session')
+    const assembled = await host.ctx.systemPrompt.assemble({ agent: rootAgent })
+    const live = assembled.contexts.find(entry => entry.name === 'workspace-domain:context')
+    expect(live).toBeDefined()
+    expect(live?.text).toContain('Live Space workspace context:')
+    expect(live?.text).toContain(host.space.id)
+    expect(live?.text).toContain('todayUtcDay')
+    expect(live?.text).toContain('todayIso')
+
+    const subId = SessionId('sub-ctx-session')
+    const subSession = Session.create(subId, [], {
+      version: SESSION_FORMAT_VERSION,
+      id: subId,
+      createdAt: Date.now(),
+      isSeeded: false,
+      origin: 'subagent',
+      delegationDepth: 1,
+    })
+    const subAgent = { id: subSession.id, session: subSession } as Agent
+    const subAssembled = await host.ctx.systemPrompt.assemble({ agent: subAgent })
+    expect(subAssembled.contexts.find(entry => entry.name === 'workspace-domain:context')?.text ?? '').toBe('')
+  })
+
+  it('normalizes workspace action aliases, dates, priorities, statuses, and flat patches symmetrically', async () => {
+    const { host, makeAgent, run } = await fixture()
+    const captured: Array<{ action: string; input: unknown }> = []
+    const registerProbe = (action: string) => {
+      host.domain.registerAction(action, {
+        authority: 'routine',
+        input: z.record(z.string(), z.unknown()),
+        plan: input => ({
+          target: { kind: 'note', id: 'probe' as never },
+          text: { key: 'note.written' },
+          apply: async () => {
+            captured.push({ action, input })
+            return { value: { ok: true }, patches: [] }
+          },
+        }),
+      })
+    }
+    for (const action of [
+      'createTask', 'updateTask', 'moveTask', 'createProject', 'renameProject', 'updateProject',
+      'createMilestone', 'createGoal', 'updateGoal', 'createKeyResult', 'updateKeyResult',
+      'checkIn', 'linkProject', 'setDocMeta',
+    ]) {
+      registerProbe(action)
+    }
+
+    const human = makeAgent('norm-human')
+    await run(human, 'workspace_act', {
+      action: 'moveTask',
+      input: { id: 'CAN-1', status: 'in_progress' },
+    })
+    await run(human, 'workspace_act', {
+      action: 'updateProject',
+      input: { id: 'p-1', title: 'Renamed Proj' },
+    })
+    await run(human, 'workspace_act', {
+      action: 'createTask',
+      input: { name: 'Ship', description: 'Details', projectId: 'p-1', priority: 'urgent', status: 'completed', due: '2026-12-06' },
+    })
+    await run(human, 'workspace_act', {
+      action: 'updateGoal',
+      input: { id: 'g-1', health: 'risk', end: 20793 },
+    })
+    await run(human, 'workspace_act', {
+      action: 'checkIn',
+      input: { goalId: 'g-1', health: 'on', note: 'Progressing smoothly' },
+    })
+    await run(human, 'workspace_act', {
+      action: 'setDocMeta',
+      input: { docId: 'd-1', projectId: 'p-1', goalId: 'g-1' },
+    })
+
+    expect(captured).toEqual([
+      { action: 'updateTask', input: { id: 'CAN-1', patch: { status: 'progress' } } },
+      { action: 'renameProject', input: { id: 'p-1', name: 'Renamed Proj' } },
+      { action: 'createTask', input: { title: 'Ship', desc: 'Details', project: 'p-1', prio: 4, status: 'done', due: 20793 } },
+      { action: 'updateGoal', input: { id: 'g-1', patch: { confidence: 'risk', end: '2026-12-06' } } },
+      { action: 'checkIn', input: { goal: 'g-1', health: 'on', text: 'Progressing smoothly' } },
+      { action: 'setDocMeta', input: { id: 'd-1', project: 'p-1', goal: 'g-1' } },
+    ])
+  })
+
+  it('requests in-flight approval before applying sensitive agent actions and executes immediately on allowed-once', async () => {
+    const { host, makeAgent, run } = await fixture()
+    const askAgent = makeAgent('resident-inflight-ask', 'ask')
+    const fullAgent = makeAgent('resident-inflight-full', 'full')
+    await run(fullAgent, 'workspace_act', { action: 'note.write', input: { id: 'in-1', text: 'Allow me' } })
+    await run(fullAgent, 'workspace_act', { action: 'note.write', input: { id: 'in-2', text: 'Reject me' } })
+
+    const request = vi.fn<(...args: unknown[]) => Promise<'allowed-once' | 'rejected'>>()
+      .mockResolvedValueOnce('allowed-once')
+      .mockResolvedValueOnce('rejected')
+    host.ctx.provide('approval' as never, {
+      effectivePolicy: () => 'ask',
+      request,
+    } as never)
+
+    // Open a turn so approval.request() precondition is satisfied.
+    askAgent.session.append('turn/start' as never, { turn: 1 } as never)
+
+    const allowed = await run(askAgent, 'workspace_act', { action: 'note.drop', input: { id: 'in-1' } })
+    expect(allowed.isError).toBe(false)
+    expect(allowed.json).toMatchObject({ ok: true, action: 'note.drop', value: null })
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(host.inbox.items).toHaveLength(0)
+
+    const rejected = await run(askAgent, 'workspace_act', { action: 'note.drop', input: { id: 'in-2' } })
+    expect(rejected.isError).toBe(false)
+    expect(rejected.json).toMatchObject({ ok: false, status: 'refused', action: 'note.drop' })
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(host.inbox.items).toHaveLength(0)
   })
 })

@@ -145,7 +145,7 @@ const SHELL_TOOL_NAMES = ['bash', 'pwsh', 'terminal_send', 'run_code']
 const SANDBOX_ESCALATION_TOOLS = [...SHELL_TOOL_NAMES, 'write', 'edit']
 // Tools whose arguments can carry data to a remote host or external MCP server.
 const OUTBOUND_SEND_TOOLS = [
-  'web_fetch', 'web_search',
+  'web_search',
   'feed_read', 'feed_search', 'canti_feed_read', 'canti_feed_search',
   'list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource',
 ]
@@ -210,7 +210,7 @@ const DEFAULT_UNTRUSTED_TOOLS: readonly string[] = [
  */
 const DEFAULT_ROUTINE_TOOLS: readonly string[] = [
   // File tools: writes/edits stay inside the Session workspace and outside skill definitions; labels track written files.
-  'read', 'read_image', 'glob', 'grep', 'lsp', 'write', 'edit', 'str_replace_editor', 'working_directory',
+  'read', 'read_image', 'glob', 'grep', 'lsp', 'write', 'edit', 'str_replace_editor', 'working_directory', 'web_fetch',
   // Session-local state and human interaction.
   'todo_write', 'create_goal', 'get_goal', 'update_goal', 'ask_user_question', 'exit_plan_mode', 'present', 'skill',
   'load_workspace_dependencies',

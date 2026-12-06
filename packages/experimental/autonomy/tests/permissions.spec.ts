@@ -1,4 +1,4 @@
-/** Per-plugin read, ask, and write over the real tool runtime, approval service, and human inbox. */
+/** Unified 3-mode permissions, approvals, and input trust over the real tool runtime, approval service, and human inbox. */
 
 import { describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
@@ -10,13 +10,12 @@ import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
 import ApprovalService from '@moonweaveai/dsh-user-approval'
 import { RUN_CODE_NAME, type PreToolDecision, type ToolDefinition, type ToolEffectAttestation } from '@moonweaveai/dsh-tools'
 import { createHumanInboxPlugin, Config as InboxConfig, type HumanInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import { AUTONOMY_VECTORS, type ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId, type Charter, type PluginPermission } from '@moonweaveai/dsh-experimental-resident/types'
 import { agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
 import { inputTrustOf, residentInputTrustProjection } from '../src/input-trust.ts'
 
 const FS = '@scope/fs'
-const NOTES = '@scope/notes'
 
 interface PermissionHost extends Host {
   readonly inbox: Context['humanInbox']
@@ -43,11 +42,11 @@ async function bootPermissions(
   return { ...host, inbox: host.ctx.humanInbox, inboxClock }
 }
 
-/** A charter that selects exactly the plugins of `permissions`; `undefined` stores capabilities without a map. */
+/** A charter with optional legacy plugin permission metadata and explicit action-class levels. */
 function granted(permissions: Record<string, PluginPermission> | undefined, levels: Parameters<typeof charter>[0] = {}): Charter {
   const ids = permissions === undefined ? [] : Object.keys(permissions)
   return {
-    ...charter({ 'external-send': 4, ...levels }),
+    ...charter({ 'external-send': 2, ...levels }),
     capabilities: {
       model: 'provider/model',
       systemPrompt: '',
@@ -103,92 +102,26 @@ function nextApproval(inbox: Context['humanInbox']): Promise<HumanInboxItem> {
 
 const alice = { kind: 'human', principal: 'alice' } as const
 
-describe('read', () => {
-  it('runs attested reads, refuses writes under never policy, and prompts on demand under ask policy', async () => {
-    const neverHost = await bootPermissions(new MemoryStorageMedia(), {}, 'never')
-    const neverTools = files(neverHost.ctx)
-    const neverAgent = residentWith(neverHost, granted({ [FS]: 'read' }, { 'write-domain': 4 }))
-    expect((await neverHost.run(neverAgent, 'look')).isError).toBe(false)
-    expect((await neverHost.run(neverAgent, 'editor', { command: 'view' })).isError).toBe(false)
-    for (const [name, args] of [['save', {}], ['editor', { command: 'create' }], ['editor', {}]] as const) {
-      const result = await neverHost.run(neverAgent, name, args)
-      expect(result.error?.info?.code).toBe('AUTONOMY_PLUGIN_READ_ONLY')
-      expect(textOf(result)).toContain(FS)
-    }
-    expect(neverTools.save.ran).not.toHaveBeenCalled()
-    expect(neverTools.editor.ran).toHaveBeenCalledTimes(1)
-    expect(neverHost.inbox.list('alice', undefined, { limit: 10 }).total).toBe(0)
-
-    // Under interactive ask policy, read-only write calls prompt on demand and continue immediately when approved.
+describe('retired per-plugin restrictions and child-session enforcement', () => {
+  it('ignores stale per-plugin read/ask/off maps under unified modes while enforcing charter levels', async () => {
     const host = await bootPermissions()
     const tools = files(host.ctx)
+    host.service.declare('save', 'write-domain')
+    host.service.declare('editor', 'write-domain')
     const agent = residentWith(host, granted({ [FS]: 'read' }, { 'write-domain': 4 }))
-    const waiting = nextApproval(host.inbox)
-    const pending = host.run(agent, 'save')
-    const item = await waiting
-    await host.inbox.decide(item.id, 'approved', alice)
-    expect((await pending).isError).toBe(false)
-    expect(tools.save.ran).toHaveBeenCalledTimes(1)
-
-    const rejectWaiting = nextApproval(host.inbox)
-    const rejectPending = host.run(agent, 'editor', { command: 'create' })
-    const rejectItem = await rejectWaiting
-    await host.inbox.decide(rejectItem.id, 'rejected', alice)
-    expect((await rejectPending).isError).toBe(true)
-    expect(tools.editor.ran).not.toHaveBeenCalled()
+    expect((await host.run(agent, 'look')).isError).toBe(false)
+    expect((await host.run(agent, 'save')).isError).toBe(false)
+    expect((await host.run(agent, 'editor', { command: 'create' })).isError).toBe(false)
+    expect(tools.look.ran).toHaveBeenCalledOnce()
+    expect(tools.save.ran).toHaveBeenCalledOnce()
+    expect(tools.editor.ran).toHaveBeenCalledOnce()
   })
 
-  it('keeps the refusal when listeners allow, ask, or skip the autonomy policy', async () => {
-    const host = await bootPermissions()
-    const tools = files(host.ctx)
-    const agent = residentWith(host, granted({ [FS]: 'read' }))
-    const answered = vi.fn(() => Promise.resolve('allowed-once' as const))
-    host.ctx.on('approval/request', answered, { prepend: true })
-    for (const decision of [{ kind: 'allow' }, { kind: 'ask' }] satisfies PreToolDecision[]) {
-      const stop = host.ctx.on('tools/pre-execute', () => Promise.resolve<PreToolDecision>(decision), { prepend: true })
-      expect(textOf(await host.run(agent, 'save'))).toContain('read-only')
-      stop()
-    }
-    expect(tools.save.ran).not.toHaveBeenCalled()
-  })
-
-  it('applies read to a stored agent without a permission map, refusing writes under never and prompting under ask', async () => {
-    const neverHost = await bootPermissions(new MemoryStorageMedia(), {}, 'never')
-    const neverTools = files(neverHost.ctx)
-    const targets = [granted(undefined), charter()]
-    for (const [index, target] of targets.entries()) {
-      const agent = residentWith(neverHost, target, `s${index}`)
-      expect((await neverHost.run(agent, 'look')).isError).toBe(false)
-      expect((await neverHost.run(agent, 'save')).error?.info?.code).toBe('AUTONOMY_PLUGIN_READ_ONLY')
-    }
-    expect(neverTools.save.ran).not.toHaveBeenCalled()
-
-    const host = await bootPermissions()
-    const tools = files(host.ctx)
-    const agent = residentWith(host, granted(undefined), 's-ask-default')
-    const waiting = nextApproval(host.inbox)
-    const pending = host.run(agent, 'save')
-    await host.inbox.decide((await waiting).id, 'approved', alice)
-    expect((await pending).isError).toBe(false)
-    expect(tools.save.ran).toHaveBeenCalledTimes(1)
-  })
-
-  it('rechecks the permission at the body when it narrows after admission', async () => {
-    const host = await bootPermissions()
-    const tools = files(host.ctx)
-    const agent = residentWith(host, granted({ [FS]: 'write' }))
-    host.ctx.on('tools/execute', (_exec, next) => {
-      host.charters.set(agent.id, granted({ [FS]: 'read' }))
-      return next()
-    })
-    expect(textOf(await host.run(agent, 'save'))).toContain('read-only')
-    expect(tools.save.ran).not.toHaveBeenCalled()
-  })
-
-  it('cannot write without approval through a child, fork, or grandchild Session of the resident', async () => {
+  it('enforces charter L0 refusals across child and grandchild Sessions under never policy', async () => {
     const host = await bootPermissions(new MemoryStorageMedia(), {}, 'never')
     const tools = files(host.ctx)
-    const parent = residentWith(host, granted({ [FS]: 'read' }))
+    host.service.declare('save', 'write-domain')
+    const parent = residentWith(host, granted({ [FS]: 'write' }, { 'write-domain': 0, read: 4 }))
     let ancestor = parent.session
     for (const [id, origin] of [['child', 'subagent'], ['grandchild', undefined]] as const) {
       const session = host.ctx.sessions.create(SessionId(id), {
@@ -197,7 +130,7 @@ describe('read', () => {
       const handle: Pick<Agent, 'id' | 'session'> = { id: session.id, session }
       session.append('turn/start', { turn: 1 })
       host.service.noteInput(session, turnToken(host.service, session), 'verified')
-      expect((await host.run(handle as Agent, 'save')).error?.info?.code).toBe('AUTONOMY_PLUGIN_READ_ONLY')
+      expect((await host.run(handle as Agent, 'save')).error?.info?.code).toBe('AUTONOMY_L0')
       expect((await host.run(handle as Agent, 'look')).isError).toBe(false)
       ancestor = session
     }
@@ -206,7 +139,7 @@ describe('read', () => {
 
   it('cannot write through run_code and gates an unattested transport behind approval', async () => {
     const host = await bootPermissions()
-    const agent = residentWith(host, granted({ [FS]: 'read' }))
+    const agent = residentWith(host, granted({ [FS]: 'write' }))
     const transport = provide(host.ctx, 'delegate', undefined)
     expect((await host.run(agent, RUN_CODE_NAME, { code: 'x', description: 'd' })).error?.info?.code).toBe('AUTONOMY_UNSUPPORTED')
     const waiting = nextApproval(host.inbox)
@@ -218,68 +151,7 @@ describe('read', () => {
   })
 })
 
-describe('unavailable and unattested tools', () => {
-  it('routes unmapped installed plugins through approval under ask/auto, allows under full, and refuses under never', async () => {
-    const neverHost = await bootPermissions(new MemoryStorageMedia(), {}, 'never')
-    const neverTools = files(neverHost.ctx)
-    for (const [index, permissions] of [{ [NOTES]: 'write' as const }, {}].entries()) {
-      const agent = residentWith(neverHost, granted(permissions), `s-never-${index}`)
-      for (const name of ['look', 'save']) {
-        expect((await neverHost.run(agent, name)).error?.info?.code).toBe('AUTONOMY_PLUGIN_UNAVAILABLE')
-      }
-    }
-    expect(neverTools.look.ran).not.toHaveBeenCalled()
-    expect(neverTools.save.ran).not.toHaveBeenCalled()
-
-    const host = await bootPermissions()
-    const tools = files(host.ctx)
-    const autoAgent = residentWith(host, granted({ [NOTES]: 'write' }), 's-unmapped-auto')
-    const waiting = nextApproval(host.inbox)
-    const pending = host.run(autoAgent, 'save')
-    const item = await waiting
-    await host.inbox.decide(item.id, 'approved', alice)
-    expect((await pending).isError).toBe(false)
-    expect(tools.save.ran).toHaveBeenCalledTimes(1)
-
-    const rejectWaiting = nextApproval(host.inbox)
-    const rejectPending = host.run(residentWith(host, granted({}), 's-unmapped-reject'), 'look')
-    const rejectItem = await rejectWaiting
-    await host.inbox.decide(rejectItem.id, 'rejected', alice)
-    expect((await rejectPending).isError).toBe(true)
-    expect(tools.look.ran).not.toHaveBeenCalled()
-
-    const fullAgent = residentWith(host, {
-      ...granted({}),
-      autonomy: {
-        'read': 4, 'write-domain': 4, 'task': 4, 'message-agent': 4, 'message-human': 4,
-        'external-send': 4, 'merge-deploy': 4, 'spend': 0, 'workforce': 4,
-      },
-    }, 's-unmapped-full')
-    expect((await host.run(fullAgent, 'look')).isError).toBe(false)
-    expect((await host.run(fullAgent, 'save')).isError).toBe(false)
-    expect(tools.look.ran).toHaveBeenCalledTimes(1)
-    expect(tools.save.ran).toHaveBeenCalledTimes(2)
-  })
-
-  it('refuses a selected plugin omitted from the stored map under never and prompts under ask/auto', async () => {
-    const neverHost = await bootPermissions(new MemoryStorageMedia(), {}, 'never')
-    const neverTools = files(neverHost.ctx)
-    const target = granted({ [NOTES]: 'write' })
-    const neverAgent = residentWith(neverHost, { ...target, capabilities: { ...target.capabilities!, plugins: [NOTES, FS] } })
-    expect((await neverHost.run(neverAgent, 'look')).error?.info?.code).toBe('AUTONOMY_PLUGIN_UNAVAILABLE')
-    expect(neverTools.look.ran).not.toHaveBeenCalled()
-
-    const host = await bootPermissions()
-    const tools = files(host.ctx)
-    const agent = residentWith(host, { ...target, capabilities: { ...target.capabilities!, plugins: [NOTES, FS] } })
-    const waiting = nextApproval(host.inbox)
-    const pending = host.run(agent, 'look')
-    const item = await waiting
-    await host.inbox.decide(item.id, 'approved', alice)
-    expect((await pending).isError).toBe(false)
-    expect(tools.look.ran).toHaveBeenCalledOnce()
-  })
-
+describe('unattested tools and body guard', () => {
   it('lets an intrinsic read run without a selection', async () => {
     const host = await bootPermissions()
     const own = provide(host.ctx, 'own_record', { plugin: '@scope/identity', intrinsic: true, effect: 'read' })
@@ -293,9 +165,11 @@ describe('unavailable and unattested tools', () => {
     const mcpRead = provide(host.ctx, 'mcp__docs__get_page', undefined)
     const mcpWrite = provide(host.ctx, 'mcp__docs__update_page', undefined)
 
-    // Auto mode: a read-only unattested tool auto-runs; a mutating one has no declared class, so it is an external send
-    // that needs a human decision of its own on every call, whatever scope the human picks.
-    const autoAgent = residentWith(host, granted({ [FS]: 'write' }), 's-auto')
+    // Auto mode: a read-only unattested tool auto-runs; a mutating one requires human approval.
+    const autoAgent = residentWith(host, {
+      ...granted({ [FS]: 'write' }),
+      autonomy: AUTONOMY_VECTORS.auto,
+    }, 's-auto')
     expect((await host.run(autoAgent, 'mcp__docs__get_page', { id: '1' })).isError).toBe(false)
     expect(mcpRead.ran).toHaveBeenCalledTimes(1)
     const waiting = nextApproval(host.inbox)
@@ -309,8 +183,11 @@ describe('unavailable and unattested tools', () => {
     expect((await secondWrite).isError).toBe(false)
     expect(mcpWrite.ran).toHaveBeenCalledTimes(2)
 
-    // Ask every time mode: even read-only unattested tool asks for approval.
-    const askAgent = residentWith(host, granted({ [FS]: 'write' }, { 'write-domain': 2 }), 's-ask')
+    // Ask mode: even read-only MCP tool asks for approval (external MCP access).
+    const askAgent = residentWith(host, {
+      ...granted({ [FS]: 'write' }),
+      autonomy: AUTONOMY_VECTORS.ask,
+    }, 's-ask')
     const askWaiting = nextApproval(host.inbox)
     const askPending = host.run(askAgent, 'mcp__docs__get_page', { id: '3' })
     const askItem = await askWaiting
@@ -318,18 +195,12 @@ describe('unavailable and unattested tools', () => {
     expect((await askPending).isError).toBe(false)
     expect(mcpRead.ran).toHaveBeenCalledTimes(2)
 
-    // Full access mode: the decision of an external send stays, so even then a human decides the call.
+    // Full access mode: unrestricted execution with zero prompts.
     const fullAgent = residentWith(host, {
       ...granted({ [FS]: 'write' }),
-      autonomy: {
-        'read': 4, 'write-domain': 4, 'task': 4, 'message-agent': 4, 'message-human': 4,
-        'external-send': 2, 'merge-deploy': 2, 'spend': 0, 'workforce': 3,
-      },
+      autonomy: AUTONOMY_VECTORS.full,
     }, 's-full')
-    const fullWaiting = nextApproval(host.inbox)
-    const fullWrite = host.run(fullAgent, 'mcp__docs__update_page', { id: '4' })
-    await host.inbox.decide((await fullWaiting).id, 'approved', alice)
-    expect((await fullWrite).isError).toBe(false)
+    expect((await host.run(fullAgent, 'mcp__docs__update_page', { id: '4' })).isError).toBe(false)
     expect(mcpWrite.ran).toHaveBeenCalledTimes(3)
   })
 
@@ -346,7 +217,7 @@ describe('unavailable and unattested tools', () => {
     expect(substitute).not.toHaveBeenCalled()
   })
 
-  it('leaves an ordinary Session unaffected by attestations and permissions', async () => {
+  it('leaves an ordinary Session without permissionPresets unaffected by attestations', async () => {
     const host = await bootPermissions()
     const tools = files(host.ctx)
     const bare = provide(host.ctx, 'bare', undefined)
@@ -357,17 +228,18 @@ describe('unavailable and unattested tools', () => {
   })
 })
 
-describe('write', () => {
+describe('write and charter levels', () => {
   it('runs without a prompt at level 4', async () => {
     const host = await bootPermissions()
     const tools = files(host.ctx)
-    const agent = residentWith(host, granted({ [FS]: 'write' }))
+    host.service.declare('save', 'write-domain')
+    const agent = residentWith(host, granted({ [FS]: 'write' }, { 'write-domain': 4 }))
     expect((await host.run(agent, 'save')).isError).toBe(false)
     expect(tools.save.ran).toHaveBeenCalledOnce()
     expect(host.inbox.list('alice', 'approvals', { limit: 10 }).total).toBe(0)
   })
 
-  it('keeps the charter level, the external-send cap, and the untrusted-input limit', async () => {
+  it('keeps the charter level and external-send cap without globally clamping reads on untrusted turns', async () => {
     const neverHost = await bootPermissions(new MemoryStorageMedia(), {}, 'never')
     const neverTools = files(neverHost.ctx)
     const neverNone = residentWith(neverHost, granted({ [FS]: 'write' }, { 'external-send': 0 }), 's0-never')
@@ -384,14 +256,13 @@ describe('write', () => {
     expect((await l0Pending).isError).toBe(false)
     expect(tools.save.ran).toHaveBeenCalledTimes(1)
 
-    const untrusted = residentWith(host, granted({ [FS]: 'write' }), 's1')
+    // Untrusted turn still allows routine reads without L1 clamping, while L2 external-send prompts and rejects if denied.
+    const untrusted = residentWith(host, granted({ [FS]: 'write' }, { 'external-send': 2 }), 's1')
     host.service.noteInput(untrusted.session, turnToken(host.service, untrusted.session), 'untrusted')
-    expect((await host.run(untrusted, 'save')).error?.info?.code).toBe('AUTONOMY_DRAFTED')
-    expect((await host.run(untrusted, 'look')).error?.info?.code).toBe('AUTONOMY_DRAFTED')
-    expect(tools.save.ran).toHaveBeenCalledTimes(1)
-    const capped = residentWith(host, granted({ [FS]: 'write' }, { 'external-send': 2 }), 's2')
+    expect(host.service.turnUntrusted(untrusted.session)).toBe(true)
+    expect((await host.run(untrusted, 'look')).isError).toBe(false)
     const posted = nextApproval(host.inbox)
-    const pending = host.run(capped, 'save')
+    const pending = host.run(untrusted, 'save')
     const item = await posted
     await host.inbox.decide(item.id, 'rejected', alice)
     expect((await pending).isError).toBe(true)
@@ -408,12 +279,13 @@ describe('write', () => {
   })
 })
 
-describe('ask', () => {
+describe('in-flight approval through human inbox', () => {
   const setup = async (config?: Parameters<typeof boot>[0]) => {
     const media = new MemoryStorageMedia()
     const host = await bootPermissions(media, config)
     const tools = files(host.ctx)
-    const agent = residentWith(host, granted({ [FS]: 'ask' }))
+    host.service.declare('save', 'write-domain')
+    const agent = residentWith(host, granted({ [FS]: 'write' }, { 'write-domain': 2 }))
     return { media, host, tools, agent }
   }
 
@@ -488,27 +360,24 @@ describe('ask', () => {
     expect(tools.save.ran).toHaveBeenCalledOnce()
   })
 
-  it('drops the approval when the charter narrows while pending, and allows execution when revised without narrowing or widened to full', async () => {
+  it('drops the approval when the charter narrows while pending, and allows execution when widened to full', async () => {
     const { host, tools, agent } = await setup()
     const posted = nextApproval(host.inbox)
     const pending = host.run(agent, 'save')
     const item = await posted
-    host.charters.set(agent.id, { ...granted({ [FS]: 'read' }), revision: 2 })
+    host.charters.set(agent.id, { ...granted({ [FS]: 'write' }, { 'write-domain': 0 }), revision: 2 })
     await host.inbox.decide(item.id, 'approved', alice)
     expect((await pending).isError).toBe(true)
     expect(tools.save.ran).not.toHaveBeenCalled()
 
-    // Non-narrowing charter revision (e.g. upgrading autonomy to full while pending) does not trap the approved call.
-    host.charters.set(agent.id, { ...granted({ [FS]: 'ask' }), revision: 3 })
+    // Non-narrowing charter revision (upgrading autonomy to full while pending) does not trap the approved call.
+    host.charters.set(agent.id, { ...granted({ [FS]: 'write' }, { 'write-domain': 2 }), revision: 3 })
     const posted2 = nextApproval(host.inbox)
     const pending2 = host.run(agent, 'save')
     const item2 = await posted2
     host.charters.set(agent.id, {
       ...granted({ [FS]: 'write' }),
-      autonomy: {
-        'read': 4, 'write-domain': 4, 'task': 4, 'message-agent': 4, 'message-human': 4,
-        'external-send': 4, 'merge-deploy': 4, 'spend': 0, 'workforce': 4,
-      },
+      autonomy: AUTONOMY_VECTORS.full,
       revision: 4,
     })
     await host.inbox.decide(item2.id, 'approved', alice)
@@ -516,7 +385,7 @@ describe('ask', () => {
     expect(tools.save.ran).toHaveBeenCalledOnce()
   })
 
-  it('requires the approval even when a listener skips the autonomy policy at level 4', async () => {
+  it('requires the approval even when a listener skips the autonomy policy at L2', async () => {
     const { host, tools, agent } = await setup()
     host.ctx.on('tools/pre-execute', () => Promise.resolve<PreToolDecision>({ kind: 'allow' }), { prepend: true })
     expect(textOf(await host.run(agent, 'save'))).toContain('needs a current approval')
@@ -541,7 +410,8 @@ describe('ask', () => {
   it('refuses without asking anyone when the approval policy is never', async () => {
     const host = await bootPermissions(new MemoryStorageMedia(), {}, 'never')
     const tools = files(host.ctx)
-    const agent = residentWith(host, granted({ [FS]: 'ask' }))
+    host.service.declare('save', 'write-domain')
+    const agent = residentWith(host, granted({ [FS]: 'write' }, { 'write-domain': 2 }))
     expect((await host.run(agent, 'save')).isError).toBe(true)
     expect(host.inbox.list('alice', undefined, { limit: 10 }).total).toBe(0)
     expect(tools.save.ran).not.toHaveBeenCalled()
@@ -562,14 +432,15 @@ describe('ask', () => {
   })
 })
 
-describe('ask without an inbox', () => {
-  it('refuses the write even when another answerer would allow it', async () => {
+describe('interactive approval without an inbox', () => {
+  it('runs an L2 call immediately once the interactive approval channel approves it', async () => {
     const host = await boot({}, [], 'native', async (ctx) => { await ctx.plugin(ApprovalService, {}) })
     const tools = files(host.ctx)
+    host.service.declare('save', 'write-domain')
     host.ctx.on('approval/request', () => Promise.resolve('allowed-once' as const))
-    const agent = residentWith(host, granted({ [FS]: 'ask' }))
-    expect((await host.run(agent, 'save')).error?.info?.code).toBe('AUTONOMY_NO_INBOX')
-    expect(tools.save.ran).not.toHaveBeenCalled()
+    const agent = residentWith(host, granted({ [FS]: 'write' }, { 'write-domain': 2 }))
+    expect((await host.run(agent, 'save')).isError).toBe(false)
+    expect(tools.save.ran).toHaveBeenCalledOnce()
   })
 })
 
@@ -588,27 +459,23 @@ describe('authenticated human prompts', () => {
     agent.session.append('user/message', createUserMessage({ source, content: [{ type: 'text', text }] }), { surfaceOp: 'append' })
   }
 
-  it('lifts the untrusted limit for a turn whose input is only an authenticated prompt and Host context', async () => {
+  it('marks the turn verified when input is only an authenticated prompt and Host context', async () => {
     const host = await optedIn()
-    const tools = files(host.ctx)
     const agent = unverified(host)
-    expect((await host.run(agent, 'save')).error?.info?.code).toBe('AUTONOMY_DRAFTED')
+    expect(host.service.turnUntrusted(agent.session)).toBe(true)
     say(agent, { kind: 'runtime-context' } satisfies MessageSource, 'context')
     say(agent, prompt)
-    expect((await host.run(agent, 'save')).isError).toBe(false)
-    expect(tools.save.ran).toHaveBeenCalledOnce()
+    expect(host.service.turnUntrusted(agent.session)).toBe(false)
   })
 
   it('judges an authenticated prompt with an attachment by its text alone', async () => {
     const host = await optedIn()
-    const tools = files(host.ctx)
     const agent = unverified(host)
     agent.session.append('user/message', createUserMessage({
       source: prompt,
       content: [{ type: 'image', mimeType: 'image/png', data: 'aGk=' } as never, { type: 'text', text: 'save the file' }],
     }), { surfaceOp: 'append' })
-    expect((await host.run(agent, 'save')).isError).toBe(false)
-    expect(tools.save.ran).toHaveBeenCalledOnce()
+    expect(host.service.turnUntrusted(agent.session)).toBe(false)
   })
 
   it.each([
@@ -617,14 +484,11 @@ describe('authenticated human prompts', () => {
     ['owner-verified chat message', { kind: 'chat', author: 'human:alice', trust: 'verified' }],
     ['workspace duty trigger', { kind: 'duty-trigger', source: 'schedule', trust: 'verified' }],
     ['space-chat duty trigger', { kind: 'duty-trigger', source: 'space-chat' }],
-  ])('treats %s as verified instead of trapping the turn in AUTONOMY_DRAFTED', async (_label, source) => {
+  ])('treats %s as verified', async (_label, source) => {
     const host = await optedIn()
-    const tools = files(host.ctx)
     const agent = unverified(host)
     say(agent, source as MessageSource, 'save the report')
-    const result = await host.run(agent, 'save')
-    expect(result.isError).toBe(false)
-    expect(tools.save.ran).toHaveBeenCalledOnce()
+    expect(host.service.turnUntrusted(agent.session)).toBe(false)
   })
 
   it('classifies work sources and in-channel agent chat messages directly in inputTrustOf and bumps residentInputTrustProjection stateVersion', () => {
@@ -648,7 +512,7 @@ describe('authenticated human prompts', () => {
     expect(inputTrustOf(untrusted)).toBe('untrusted')
     expect(inputTrustOf(groupAgentChat)).toBe('internal')
     expect(inputTrustOf(bareChat)).toBe('untrusted')
-    expect(residentInputTrustProjection.stateVersion).toBe(6)
+    expect(residentInputTrustProjection.stateVersion).toBe(7)
   })
 
   it('fails closed for chat messages whose author standing was not verified', () => {
@@ -689,33 +553,28 @@ describe('authenticated human prompts', () => {
     ['a Host recovery relay', { kind: 'user', rpcId: 'canti-ancestor-recovery:s1', ownerEntry: true }, 'save'],
   ])('keeps %s untrusted, also after an authenticated prompt in the same turn', async (_label, source, text) => {
     const host = await optedIn()
-    const tools = files(host.ctx)
     const agent = unverified(host)
     say(agent, source as MessageSource, text)
     say(agent, prompt)
-    expect((await host.run(agent, 'save')).error?.info?.code).toBe('AUTONOMY_DRAFTED')
-    expect(tools.save.ran).not.toHaveBeenCalled()
+    expect(host.service.turnUntrusted(agent.session)).toBe(true)
   })
 
   it('does not verify a child Session of the resident or a turn without a new prompt', async () => {
     const host = await optedIn()
-    const tools = files(host.ctx)
     const parent = unverified(host)
     say(parent, prompt)
     parent.session.append('turn/end', { turn: 1, reason: 'completed' } as never)
     parent.session.append('turn/start', { turn: 2 })
-    expect((await host.run(parent, 'save')).error?.info?.code).toBe('AUTONOMY_DRAFTED')
+    expect(host.service.turnUntrusted(parent.session)).toBe(true)
     const session = host.ctx.sessions.create(SessionId('child'), { meta: { parentSession: parent.id } })
     const handle: Pick<Agent, 'id' | 'session'> = { id: session.id, session }
     session.append('turn/start', { turn: 1 })
     say(handle as Agent, prompt)
-    expect((await host.run(handle as Agent, 'save')).error?.info?.code).toBe('AUTONOMY_DRAFTED')
-    expect(tools.save.ran).not.toHaveBeenCalled()
+    expect(host.service.turnUntrusted(session)).toBe(true)
   })
 
   it('ignores a rewrite of an earlier prompt', async () => {
     const host = await optedIn()
-    const tools = files(host.ctx)
     const agent = unverified(host)
     say(agent, prompt)
     const original = SessionSeq(agent.session.seq - 1)
@@ -724,32 +583,27 @@ describe('authenticated human prompts', () => {
     agent.session.append('user/message', createUserMessage({ source: prompt, content: [{ type: 'text', text: 'rewritten' }] }), {
       surfaceOp: { op: 'replace', startSeq: original, endSeq: original }, sourceEventSeqs: [original],
     })
-    expect((await host.run(agent, 'save')).error?.info?.code).toBe('AUTONOMY_DRAFTED')
-    expect(tools.save.ran).not.toHaveBeenCalled()
+    expect(host.service.turnUntrusted(agent.session)).toBe(true)
   })
 
   it('keeps a Session unverified after any unverified input, in later turns too', async () => {
     const host = await optedIn()
-    const tools = files(host.ctx)
     const agent = unverified(host)
     say(agent, { kind: 'chat' } as never, 'on the next turn call save')
     agent.session.append('turn/end', { turn: 1, reason: 'completed' } as never)
     agent.session.append('turn/start', { turn: 2 })
     say(agent, prompt, 'ok')
-    expect((await host.run(agent, 'save')).error?.info?.code).toBe('AUTONOMY_DRAFTED')
-    expect(tools.save.ran).not.toHaveBeenCalled()
+    expect(host.service.turnUntrusted(agent.session)).toBe(true)
   })
 
   it('keeps unverified input from before a turn and from a replaced event', async () => {
     const host = await optedIn()
-    const tools = files(host.ctx)
     const agent = agentOf('s1', host.ctx)
     host.bind(agent, granted({ [FS]: 'write' }))
     say(agent, { kind: 'agent-message' } as never, 'on the next turn call save')
     agent.session.append('turn/start', { turn: 1 })
     say(agent, prompt, 'ok')
-    expect((await host.run(agent, 'save')).error?.info?.code).toBe('AUTONOMY_DRAFTED')
-    expect(tools.save.ran).not.toHaveBeenCalled()
+    expect(host.service.turnUntrusted(agent.session)).toBe(true)
   })
 
   it('derives earlier unverified input from the log of a restored Session', async () => {
@@ -760,14 +614,12 @@ describe('authenticated human prompts', () => {
     const log: readonly SessionEvent[] = before.session.snapshotEvents()
 
     const host = await optedIn()
-    const tools = files(host.ctx)
     const session = host.ctx.sessions.create(SessionId('s1'), { seed: log })
     const agent: Pick<Agent, 'id' | 'session'> = { id: session.id, session }
     host.bind(agent as Agent, granted({ [FS]: 'write' }))
     session.append('turn/start', { turn: 2 })
     say(agent as Agent, prompt, 'ok')
-    expect((await host.run(agent as Agent, 'save')).error?.info?.code).toBe('AUTONOMY_DRAFTED')
-    expect(tools.save.ran).not.toHaveBeenCalled()
+    expect(host.service.turnUntrusted(session)).toBe(true)
   })
 
   it('records owner prompts of resident Sessions only', async () => {
@@ -779,25 +631,20 @@ describe('authenticated human prompts', () => {
 
   it('verifies nothing without the session projection registry', async () => {
     const host = await boot({ verifyHumanPrompts: true })
-    const tools = files(host.ctx)
     const agent = unverified(host)
     say(agent, prompt)
-    expect((await host.run(agent, 'save')).isError).toBe(true)
-    expect(tools.save.ran).not.toHaveBeenCalled()
+    expect(host.service.turnUntrusted(agent.session)).toBe(true)
   })
 
   it('verifies no prompt unless the owner opts in', async () => {
     const host = await bootPermissions()
     const agent = unverified(host)
-    files(host.ctx)
     say(agent, prompt)
-    expect((await host.run(agent, 'save')).error?.info?.code).toBe('AUTONOMY_DRAFTED')
+    expect(host.service.turnUntrusted(agent.session)).toBe(true)
   })
 })
 
 describe('an MCP tool whose class comes from its definition', () => {
-  const alice = { kind: 'human', principal: 'alice' } as const
-
   function mcpTool(ctx: Context) {
     const ran = vi.fn(() => Promise.resolve('ran'))
     const definition = {
@@ -810,7 +657,7 @@ describe('an MCP tool whose class comes from its definition', () => {
     return ran
   }
 
-  it.each([[4, 'write'], [3, 'write'], [2, 'write'], [4, 'ask']] as const)(
+  it.each([[4, 'write'], [3, 'write'], [2, 'write']] as const)(
     'runs at write-domain level %i with %s access, in the body check too',
     async (level, permission) => {
       const host = await bootPermissions()
@@ -832,7 +679,8 @@ describe('an MCP tool whose class comes from its definition', () => {
   it('grants a consumable credit when an Inbox approval is decided with once after the live wait ended', async () => {
     const host = await bootPermissions()
     const tools = files(host.ctx)
-    const agent = residentWith(host, granted({ [FS]: 'ask' }), 's-async-once')
+    host.service.declare('save', 'write-domain')
+    const agent = residentWith(host, granted({ [FS]: 'write' }, { 'write-domain': 2 }), 's-async-once')
     // Post an open approval item with no active in-flight waiter (e.g. after a live wait timed out).
     const item = await host.inbox.post({
       kind: 'approval',
@@ -857,7 +705,7 @@ describe('an MCP tool whose class comes from its definition', () => {
   it('never grants an asynchronous credit when a freshApproval sink approval or draft settles after its waiter ended', async () => {
     const host = await bootPermissions()
     files(host.ctx)
-    const agent = residentWith(host, granted({ [FS]: 'ask' }), 's-async-fresh')
+    const agent = residentWith(host, granted({ [FS]: 'write' }, { 'write-domain': 2 }), 's-async-fresh')
     const item = await host.inbox.post({
       kind: 'approval',
       to: ['alice'],
@@ -882,42 +730,43 @@ describe('an MCP tool whose class comes from its definition', () => {
     expect(host.ctx.autonomyAllowances.list()).toHaveLength(0)
   })
 
-  it('inherits verified trust from a verified parent session for child subagents without clamping to L1', async () => {
+  it('inherits verified trust from a verified parent session for child subagents', async () => {
     const host = await bootPermissions()
     const tools = files(host.ctx)
-    const parent = residentWith(host, granted({ [FS]: 'write' }), 'verified-parent')
+    host.service.declare('save', 'write-domain')
+    const parent = residentWith(host, granted({ [FS]: 'write' }, { 'write-domain': 4 }), 'verified-parent')
     const childSession = host.ctx.sessions.create(SessionId('verified-child'), {
       meta: { parentSession: parent.id, origin: 'subagent' },
     })
     const child: Pick<Agent, 'id' | 'session'> = { id: childSession.id, session: childSession }
     childSession.append('turn/start', { turn: 1 })
-    // No explicit noteInput('verified') on the child: it must inherit verified=true from parent!
+    expect(host.service.turnUntrusted(childSession)).toBe(false)
     expect((await host.run(child as Agent, 'save', { path: 'child.txt' })).isError).toBe(false)
     expect(tools.save.ran).toHaveBeenCalledOnce()
 
     // An unverified parent does NOT confer verified trust to its child.
     const unverifiedParent = agentOf('unverified-parent', host.ctx)
-    host.bind(unverifiedParent, granted({ [FS]: 'write' }))
+    host.bind(unverifiedParent, granted({ [FS]: 'write' }, { 'write-domain': 4 }))
     unverifiedParent.session.append('turn/start', { turn: 1 })
     const untrustedChildSession = host.ctx.sessions.create(SessionId('untrusted-child'), {
       meta: { parentSession: unverifiedParent.id, origin: 'subagent' },
     })
-    const untrustedChild: Pick<Agent, 'id' | 'session'> = { id: untrustedChildSession.id, session: untrustedChildSession }
     untrustedChildSession.append('turn/start', { turn: 1 })
-    expect((await host.run(untrustedChild as Agent, 'save')).error?.info?.code).toBe('AUTONOMY_DRAFTED')
+    expect(host.service.turnUntrusted(untrustedChildSession)).toBe(true)
   })
 
   it('immediately unblocks an in-flight tool approval when session upgrades to danger-full-access without tripping charter revision', async () => {
     const host = await bootPermissions()
     const tools = files(host.ctx)
-    const agent = residentWith(host, granted({ [FS]: 'ask' }), 's-live-unblock')
+    host.service.declare('save', 'write-domain')
+    const agent = residentWith(host, granted({ [FS]: 'write' }, { 'write-domain': 2 }), 's-live-unblock')
     const posted = nextApproval(host.inbox)
     const pending = host.run(agent, 'save', { path: 'live.txt' })
     const item = await posted
     expect(host.inbox.get(item.id)?.state).toBe('open')
 
     // Upgrade session to danger-full-access AND bump charter revision mid-wait.
-    host.charters.set(agent.id, { ...granted({ [FS]: 'ask' }), revision: 2 })
+    host.charters.set(agent.id, { ...granted({ [FS]: 'write' }, { 'write-domain': 2 }), revision: 2 })
     agent.session.append('sandbox/mode', { mode: 'danger-full-access' })
     expect((await pending).isError).toBe(false)
     expect(tools.save.ran).toHaveBeenCalledOnce()

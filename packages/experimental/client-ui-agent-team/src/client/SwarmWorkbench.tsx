@@ -1,12 +1,16 @@
 /** Cohesive 15-View Affect-UI Swarm Workbench with compact single-tray segmented navigation. */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type { NS } from './locales.ts'
 import {
+  consumeSwarmWaveFocus,
+  handledOpenSwarmWaveEvents,
   OPEN_SWARM_WAVE_EVENT,
+  requestSwarmWaveFocus,
   swarmWaveFocusStore,
   type OpenSwarmWaveDetail,
+  type SwarmWaveFocusRequest,
 } from './org-swarm-store.ts'
 import {
   SWARM_VIEW_GROUPS,
@@ -218,30 +222,52 @@ export function SwarmWorkbench({
     const initialFocus = findMatchingWaveEntry(entries, swarmWaveFocusStore.getSnapshot())
     return initialFocus?.id ?? null
   })
+  const lastHandledNonceRef = useRef(0)
+  const entriesRef = useRef(entries)
+  entriesRef.current = entries
+  const onSelectEntryRef = useRef(onSelectEntry)
+  onSelectEntryRef.current = onSelectEntry
+  const onViewChangeRef = useRef(onViewChange)
+  onViewChangeRef.current = onViewChange
+
+  const applyFocusRequest = (request: SwarmWaveFocusRequest | null | undefined): void => {
+    if (request === null || request === undefined) return
+    if (request.nonce <= lastHandledNonceRef.current) return
+    const matched = findMatchingWaveEntry(entriesRef.current, request)
+    if (matched === undefined) return
+    lastHandledNonceRef.current = request.nonce
+    consumeSwarmWaveFocus(request.nonce)
+    setInternalEntryId(matched.id)
+    onSelectEntryRef.current?.(matched.id)
+    setInternalView('lanes')
+    onViewChangeRef.current?.('lanes')
+  }
 
   useEffect(() => {
-    const applyFocus = (detail: OpenSwarmWaveDetail | null | undefined): void => {
-      const matched = findMatchingWaveEntry(entries, detail)
-      if (matched === undefined) return
-      setInternalEntryId(matched.id)
-      onSelectEntry?.(matched.id)
-      setInternalView('lanes')
-    }
-    applyFocus(swarmWaveFocusStore.getSnapshot())
+    applyFocusRequest(swarmWaveFocusStore.getSnapshot())
     const unsubFocus = swarmWaveFocusStore.subscribe(() => {
-      applyFocus(swarmWaveFocusStore.getSnapshot())
+      applyFocusRequest(swarmWaveFocusStore.getSnapshot())
     })
     if (typeof window === 'undefined') return unsubFocus
     const onOpenWave = (event: Event): void => {
+      if (handledOpenSwarmWaveEvents.has(event)) return
       const detail = (event as CustomEvent<OpenSwarmWaveDetail | undefined>).detail
-      applyFocus(detail)
+      if (detail === undefined) return
+      requestSwarmWaveFocus(detail)
     }
     window.addEventListener(OPEN_SWARM_WAVE_EVENT, onOpenWave)
     return () => {
       unsubFocus()
       window.removeEventListener(OPEN_SWARM_WAVE_EVENT, onOpenWave)
     }
-  }, [entries, onSelectEntry])
+  }, [])
+
+  useEffect(() => {
+    const pending = swarmWaveFocusStore.getSnapshot()
+    if (pending !== null && pending.nonce > lastHandledNonceRef.current) {
+      applyFocusRequest(pending)
+    }
+  }, [entries])
 
   const selectedEntryId = controlledEntryId ?? internalEntryId
   const selectedEntry = selectedEntryId === null

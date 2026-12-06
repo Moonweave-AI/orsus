@@ -16,7 +16,7 @@ import css from './Settings.module.css'
 
 const {
   AgentAvatar, AgentAvatarPicker, Avatar, Badge, Button, EmptyState, ErrorState, Field, I, Input, Segmented, SelectMenu,
-  SettingCard, SettingItem, SettingSection, Skeleton,
+  SettingCard, SettingItem, SettingRow, SettingSection, Skeleton,
 } = lab
 
 /** Services the registration injects. */
@@ -90,25 +90,23 @@ function AgentsSection({
   ]
   return (
     <div className={css.sections}>
-      <SettingSection title={t('workspaceDefault')}>
+      <SettingSection title={t('workspaceDefault')} description={t('workspaceDefaultDesc')}>
         <SettingCard>
-          <SettingItem
-            label={t('workspaceDefault')}
-            description={t('workspaceDefaultDesc')}
-            control={(
-              <Segmented
-                variant="light"
-                aria-label={t('workspaceDefault')}
-                value={model.defaultAutonomy}
-                onChange={onDefaultAutonomy}
-                items={[
-                  { id: 'ask', label: t('askForSensitiveActions') },
-                  { id: 'auto', label: t('autoShort') },
-                  { id: 'full', label: t('fullAutonomy') },
-                ]}
+          <div role="group" aria-label={t('workspaceDefault')}>
+            {([
+              ['ask', t('askForSensitiveActions'), t('askDesc')],
+              ['auto', t('autoShort'), t('autoDesc')],
+              ['full', t('fullAutonomy'), t('fullDesc')],
+            ] as const).map(([id, label, desc]) => (
+              <SettingRow
+                key={id}
+                label={label}
+                desc={desc}
+                selected={model.defaultAutonomy === id}
+                onClick={() => { onDefaultAutonomy(id) }}
               />
-            )}
-          />
+            ))}
+          </div>
           {overrideCount > 0 && (
             <SettingItem
               label={t('perAgent')}

@@ -6,10 +6,11 @@ import {
 import { charterDraft } from './harness.ts'
 
 describe('autonomy vectors', () => {
-  it.each(AUTONOMY_VECTOR_NAMES)('%s is a valid charter matrix that never lets an agent spend', (name) => {
+  it.each(AUTONOMY_VECTOR_NAMES)('%s is a valid charter matrix within AUTONOMY_CAPS and never drops below L2', (name) => {
     const draft = { ...charterDraft(), duties: [], autonomy: AUTONOMY_VECTORS[name] }
     expect(autonomyIssues(draft)).toEqual([])
-    expect(AUTONOMY_VECTORS[name].spend).toBe(0)
+    expect(AUTONOMY_VECTORS[name].spend).toBe(2)
+    expect(Object.values(AUTONOMY_VECTORS[name]).every(level => level >= 2)).toBe(true)
   })
 
   it('names a matrix that equals a vector and leaves a custom matrix unnamed', () => {

@@ -100,7 +100,7 @@ describe('task tool admission', () => {
 
   it('needs an approval at L2, a report channel at L3, and refuses reads below L2', async () => {
     const approval = await admittedHost({ 'write-domain': 2, 'read': 1 })
-    expect(textOf(await approval.run('space_write'))).toContain('Autonomy requires approval')
+    expect(textOf(await approval.run('space_write'))).toContain('approval needed')
     expect((await approval.run('space_read')).error?.info?.code).toBe('AUTONOMY_TASK_L1')
     const reported = await admittedHost({ 'write-domain': 3 })
     expect((await reported.run('space_write')).error?.info?.code).toBe('AUTONOMY_NO_INBOX')

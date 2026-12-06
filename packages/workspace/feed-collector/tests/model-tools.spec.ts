@@ -584,3 +584,47 @@ it('lists feed sources through the controller catalog for the feed_sources tool'
     await ctx.fiber.dispose()
   }
 })
+
+it('declares autonomy classes and registers the tool:feed-collector system prompt section when mounted', async () => {
+  const ctx = new Context()
+  try {
+    const declared: Array<[string, string]> = []
+    const sections: Array<{ name: string; order: number; text: string }> = []
+    ctx.provide('autonomy' as never, {
+      declare: (toolName: string, actionClass: string) => {
+        declared.push([toolName, actionClass])
+        return () => {}
+      },
+    } as never)
+    ctx.provide('systemPrompt' as never, {
+      section: (spec: { name: string; order: number; text: string }) => {
+        sections.push(spec)
+        return () => {}
+      },
+    } as never)
+    installFeedTools(ctx, {
+      search: async () => ({ status: 'ok', mode: 'collected', items: [], truncated: false }),
+      read: async () => ({ status: 'unavailable' }),
+      access: async () => ({ protected: false, fence: 'public' }),
+    })
+    await Promise.resolve()
+    expect(declared).toEqual([
+      ['feed_list', 'read'],
+      ['feed_sources', 'read'],
+      ['feed_search', 'read'],
+      ['feed_read', 'read'],
+      ['canti_feed_search', 'read'],
+      ['canti_feed_read', 'read'],
+      ['feed_subscribe', 'write-domain'],
+    ])
+    expect(sections).toEqual([
+      expect.objectContaining({
+        name: 'tool:feed-collector',
+        order: 1990,
+        text: expect.stringContaining('source: "bilibili"') as string,
+      }),
+    ])
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})

@@ -44,7 +44,7 @@ import {
   accessEn, accessZh, en, PERMISSION_ACCESS_NS, zh,
 } from './locales.ts'
 import {
-  AUTO_REVIEW_PRESET, displayPermissionPreset, FULL_ACCESS_PRESET,
+  AUTO_REVIEW_PRESET, displayPermissionPreset, displayPermissionPresetDescription, FULL_ACCESS_PRESET,
 } from './presentation.ts'
 import { PermissionPresetSettingsController } from './settings-store.ts'
 
@@ -74,35 +74,34 @@ function selectionOf(session: SessionFace | undefined): PermissionSelection | un
   return session?.projections.faceOf('permissions').getSnapshot() as PermissionSelection | undefined
 }
 
-/** Join the process catalog with one Session's current value. */
+/** Join the process catalog with one Session's current value, exposing only the 3 unified permission modes. */
 function optionsOf(
   catalog: PermissionCatalog,
   currentValue: string,
   t: TranslateNS<typeof PERMISSION_ACCESS_NS>,
 ): SelectOption[] {
   return catalog.options
-    .map(option => ({
-      id: option.value,
-      label: option.value === AUTO_REVIEW_PRESET
-        ? t('auto.label')
-        : displayPermissionPreset(option.value, option.name, t),
-      ...(option.value === AUTO_REVIEW_PRESET ? { badge: t('auto.badge') } : {}),
-      ...(option.value === AUTO_REVIEW_PRESET
-        ? { detail: t('auto.description') }
-        : option.description !== undefined ? { detail: option.description } : {}),
-      ...(option.value === currentValue ? { active: true } : {}),
-      ...(option.value === FULL_ACCESS_PRESET || option.value === AUTO_REVIEW_PRESET
-        ? {
-          confirmation: {
-            title: t(option.value === AUTO_REVIEW_PRESET ? 'auto.confirm.title' : 'confirm.title'),
-            description: t(option.value === AUTO_REVIEW_PRESET ? 'auto.confirm.description' : 'confirm.description'),
-            acknowledgeLabel: t(option.value === AUTO_REVIEW_PRESET ? 'auto.confirm.acknowledge' : 'confirm.acknowledge'),
-            cancelLabel: t('confirm.cancel'),
-            confirmLabel: t(option.value === AUTO_REVIEW_PRESET ? 'auto.confirm.enable' : 'confirm.enable'),
-          },
-        }
-        : {}),
-    }))
+    .filter(option => option.value !== AUTO_REVIEW_PRESET)
+    .map((option) => {
+      const detail = displayPermissionPresetDescription(option.value, option.description, key => t(key))
+      return {
+        id: option.value,
+        label: displayPermissionPreset(option.value, option.name, t),
+        ...(detail !== undefined ? { detail } : {}),
+        ...(option.value === currentValue ? { active: true } : {}),
+        ...(option.value === FULL_ACCESS_PRESET
+          ? {
+            confirmation: {
+              title: t('confirm.title'),
+              description: t('confirm.description'),
+              acknowledgeLabel: t('confirm.acknowledge'),
+              cancelLabel: t('confirm.cancel'),
+              confirmLabel: t('confirm.enable'),
+            },
+          }
+          : {}),
+      }
+    })
 }
 
 interface OptionalWorkspaceStoreSync {

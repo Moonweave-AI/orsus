@@ -5,17 +5,120 @@
  */
 
 import { isAbsolute, relative, resolve, sep } from 'node:path'
+import type { ToolDefinition } from '@moonweaveai/dsh-tools'
 import { stage2ClassOf } from './action-classes.ts'
+import { shellCommandOf } from './safety-floor.ts'
 import type { ActionClass, ActionClassification, AutonomyActionClass, ClassifierCall, ToolClassifier } from './types.ts'
 
 /** Tools that only observe. */
-const READ_TOOLS: ReadonlySet<string> = new Set(['read', 'read_image', 'grep', 'glob', 'web_search', 'web_fetch', 'look'])
+const READ_TOOLS: ReadonlySet<string> = new Set([
+  'read', 'read_image', 'grep', 'glob', 'web_search', 'web_fetch', 'look',
+  'feed_search', 'feed_read', 'feed_list', 'feed_sources', 'canti_feed_search', 'canti_feed_read',
+])
 /** Tools that write the file named by `file_path`. */
 const FILE_WRITE_TOOLS: ReadonlySet<string> = new Set(['write', 'edit'])
 /** Shell tools whose `command` runs in `workdir` (default: the Session worktree). */
 const SHELL_TOOLS: ReadonlySet<string> = new Set(['bash', 'pwsh'])
 /** `str_replace_editor` commands that do not modify files. */
 const EDITOR_READ_COMMANDS: ReadonlySet<string> = new Set(['view'])
+
+/** Direct internet-access tool names that always contact external network services. */
+const DIRECT_INTERNET_TOOLS: ReadonlySet<string> = new Set([
+  'web_search', 'web_fetch',
+  'feed_search', 'feed_read', 'canti_feed_search', 'canti_feed_read',
+  'list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource',
+])
+
+/** Shell command patterns that contact the internet or remote hosts. */
+const NETWORK_SHELL_PATTERNS: readonly RegExp[] = [
+  /(?:^|[;&|\n]|\$\(|&&|\|\|)\s*(?:sudo\s+)?(?:curl|wget|http|https|httpie|ssh|scp|sftp|rsync|nc|ncat|netcat|telnet|ftp)\b/i,
+  /\bgit\b[^;&|\n]*?\b(?:clone|fetch|pull|push|ls-remote)\b/i,
+  new RegExp(
+    '\\b(?:npm|pnpm|yarn|bun|pip|pip3|uv|poetry|cargo|brew|gem|go|apt|apt-get)\\b'
+    + '[^;&|\\n]*?\\b(?:install|add|publish|upgrade|update|download|get)\\b',
+    'i',
+  ),
+  /\bgh\b[^;&|\n]*?\b(?:pr|issue|release|repo|api|workflow|run|gist|auth)\b/i,
+]
+
+/** Destructive or high-impact shell command patterns that require approval in `ask` and `auto` modes. */
+const RISKY_SHELL_PATTERNS: readonly RegExp[] = [
+  new RegExp(
+    '\\brm\\s+(?:-[a-zA-Z]*[rR][a-zA-Z]*f[a-zA-Z]*|-[a-zA-Z]*f[a-zA-Z]*[rR][a-zA-Z]*'
+    + '|-[a-zA-Z]*[rR][a-zA-Z]*\\s+-[a-zA-Z]*f[a-zA-Z]*|-[a-zA-Z]*f[a-zA-Z]*\\s+-[a-zA-Z]*[rR][a-zA-Z]*'
+    + '|--recursive\\b[^;&|\\n]*--force\\b|--force\\b[^;&|\\n]*--recursive\\b)',
+  ),
+  /\bgit\b[^;&|\n]*?\bpush\b/i,
+  /\bgit\b[^;&|\n]*?\breset\s+--hard\b/i,
+  /\bgit\b[^;&|\n]*?\bclean\b[^;&|\n]*?-[a-z]*f/i,
+  /\bgit\b[^;&|\n]*?\bcheckout\s+--\s+\./i,
+  /\bgit\b[^;&|\n]*?\bbranch\s+-D\b/,
+  /\bgh\s+(?:pr\s+merge|release\b|repo\s+delete|workflow\s+run)\b/i,
+  /\b(?:npm|pnpm|yarn|cargo)\s+publish\b/i,
+  /\btwine\s+upload\b/i,
+  /\bkubectl\s+(?:apply|delete|rollout|patch|replace)\b/i,
+  /\bterraform\s+(?:apply|destroy)\b/i,
+  /\bdocker\s+(?:rm|rmi|push|system\s+prune|volume\s+(?:rm|prune))\b/i,
+  /\bdocker\s+compose\s+down\b[^;&|\n]*?-v\b/i,
+  /(?:^|[;&|\n]|\$\(|&&|\|\|)\s*sudo\b/i,
+  /\bchmod\s+-R\s+777\b/,
+  /\bchown\s+-R\b/,
+  /\b(?:mkfs(?:\.[a-z0-9_-]+)?|diskutil\s+(?:apfs\s+)?(?:erasedisk|erasevolume|reformat))\b/i,
+  /\bdd\b[^;&|\n]*\bof=\/dev\//i,
+  /\b(?:shutdown|reboot|halt|poweroff)\b/i,
+  /\bdeploy\b/i,
+]
+
+const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]', '::1', '0.0.0.0'])
+
+function isExternalUrl(value: string | undefined): boolean {
+  if (value === undefined) return false
+  const trimmed = value.trim()
+  if (!/^https?:\/\//i.test(trimmed)) return false
+  try {
+    const parsed = new URL(trimmed)
+    return !LOCAL_HOSTNAMES.has(parsed.hostname.toLowerCase())
+  } catch (_error: unknown) {
+    // Unparseable http(s) URL string is treated conservatively as external.
+    return true
+  }
+}
+
+/**
+ * Whether a tool call accesses the internet or an external network service (web search/fetch, live feeds,
+ * scholar APIs, external browser navigation, network shell commands, or external MCP/connector tools).
+ * @param toolName - registered tool name.
+ * @param args - parsed tool arguments.
+ * @param tool - optional resolved tool definition used to detect MCP server tools.
+ * @returns true when the call uses external network access.
+ */
+export function isInternetToolCall(toolName: string, args: unknown, tool?: Readonly<ToolDefinition>): boolean {
+  if (DIRECT_INTERNET_TOOLS.has(toolName)) return true
+  if (toolName.startsWith('scholar_') || toolName.startsWith('mcp__') || toolName.startsWith('connector_')) return true
+  if (tool?.mcpServer !== undefined) return true
+  if (toolName === 'browser_navigate' || toolName.startsWith('browser_') || toolName.startsWith('stagehand_')) {
+    const url = stringArg(args, 'url') ?? stringArg(args, 'targetUrl') ?? stringArg(args, 'href')
+    if (url === undefined) return false
+    if (/^https?:\/\//i.test(url.trim())) return isExternalUrl(url)
+    return toolName === 'browser_navigate' && !url.startsWith('about:') && !url.startsWith('file:')
+  }
+  const command = shellCommandOf(toolName, args)
+  if (command !== undefined) {
+    return NETWORK_SHELL_PATTERNS.some(pattern => pattern.test(command))
+  }
+  return false
+}
+
+/**
+ * Whether a shell command matches a destructive or high-impact operation (recursive force delete, git push/hard
+ * reset/clean, PR merge, package publish, cluster/infra apply/destroy, docker prune/rm, or sudo).
+ * @param command - shell command string.
+ * @returns true when the command is detected as risky.
+ */
+export function isRiskyShellCommand(command: string | undefined): boolean {
+  if (command === undefined || command.trim().length === 0) return false
+  return RISKY_SHELL_PATTERNS.some(pattern => pattern.test(command))
+}
 
 /** Class given to every tool nothing declares, including MCP tools without a declared class. */
 export const DEFAULT_ACTION_CLASS: ActionClass = 'external-send'
@@ -97,6 +200,15 @@ export class ActionClassifier {
   }
 
   /**
+   * Read an explicit tool class declaration, if one is registered for `toolName`.
+   * @param toolName - registered tool name.
+   * @returns declared action class, or undefined when none is declared.
+   */
+  declaredClassOf(toolName: string): AutonomyActionClass | undefined {
+    return this.declared.get(toolName)?.actionClass
+  }
+
+  /**
    * Add a dynamic classifier, asked before declarations and built-ins.
    * @param classifier - the classifier.
    * @returns a disposer that removes it.
@@ -136,7 +248,7 @@ export class ActionClassifier {
       return classifyWrite('Write target', stringArg(call.input, 'path'), call.writeRoots)
     }
     if (SHELL_TOOLS.has(name)) return this.classifyShell(call)
-    if (READ_TOOLS.has(name)) return { kind: 'class', actionClass: 'read' }
+    if (READ_TOOLS.has(name) || name.startsWith('scholar_')) return { kind: 'class', actionClass: 'read' }
     if (name === 'todo_write') return { kind: 'class', actionClass: 'task' }
     return { kind: 'class', actionClass: DEFAULT_ACTION_CLASS, fallback: true }
   }

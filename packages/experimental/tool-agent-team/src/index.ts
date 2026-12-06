@@ -354,8 +354,35 @@ const TEAM_TOOL_ACTION_CLASSES: Readonly<Record<string, TeamAutonomyActionClass>
   dispatch_swarm_wave: 'message-agent',
 }
 
+function isChatResidentSession(ctx: Context, agent: Agent): boolean {
+  const bindings = (ctx as {
+    get(key: 'residentBindings'): { boundResidentId?(id: string): string | undefined } | undefined
+  }).get('residentBindings')
+  const residents = (ctx as {
+    get(key: 'residents'): {
+      threads?(id: string): readonly { readonly sessionId: string; readonly topicKey: string }[]
+      list?(): readonly { readonly id: string }[]
+    } | undefined
+  }).get('residents')
+  const residentId = bindings?.boundResidentId?.(agent.id)
+  if (residentId !== undefined) {
+    const threads = residents?.threads?.(residentId)
+    if (threads?.some(thread => thread.sessionId === agent.id && thread.topicKey.startsWith('chat:')) === true) {
+      return true
+    }
+  }
+  if (typeof residents?.list === 'function' && typeof residents.threads === 'function') {
+    for (const resident of residents.list()) {
+      if (residents.threads(resident.id).some(thread => thread.sessionId === agent.id && thread.topicKey.startsWith('chat:'))) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 /** Register the complete Team tool set in one exact Agent scope with effect attestations. */
-function install(agent: Agent, ctx: Context, config: Required<Config>): () => void {
+function install(agent: Agent, ctx: Context, config: Required<Config>, onDetached?: () => void): () => void {
   const scoped = agent.ctx
   const autonomy = ctx.get('autonomy' as string) as OptionalTeamAutonomyFace | undefined
   const disposers: Array<() => unknown> = []
@@ -369,10 +396,18 @@ function install(agent: Agent, ctx: Context, config: Required<Config>): () => vo
     }
   }
   try {
+    register(scoped.on('system-prompt/assemble', async (_assembly, _request, next) => {
+      if (isChatResidentSession(ctx, agent)) {
+        onDetached?.()
+        return await next()
+      }
+      return await next()
+    }, { prepend: true }))
     register(scoped.systemPrompt.section({
       name: 'team:policy',
       order: scoped.systemPrompt.getSectionOrder('TEAM_POLICY'),
       text: () => {
+        if (isChatResidentSession(ctx, agent)) return ''
         const membership = ctx.agentTeams.tryMembership(agent)
         const rootId = membership?.root.id ?? agent.id
         const leadOrg = ctx.agentTeams.resolveLeadOrgResident(rootId)
@@ -385,16 +420,7 @@ function install(agent: Agent, ctx: Context, config: Required<Config>): () => vo
       order: scoped.systemPrompt.getContextOrder('TEAM_IDENTITY'),
       required: true,
       text: () => {
-        const residentId = (ctx as { get(key: 'residentBindings'): { boundResidentId?(id: string): string | undefined } | undefined })
-          .get('residentBindings')?.boundResidentId?.(agent.id)
-        if (residentId !== undefined) {
-          const threads = (ctx as {
-            get(key: 'residents'): { threads?(id: string): readonly { readonly sessionId: string; readonly topicKey: string }[] } | undefined
-          }).get('residents')?.threads?.(residentId)
-          if (threads?.some(thread => thread.sessionId === agent.id && thread.topicKey.startsWith('chat:')) === true) {
-            return ''
-          }
-        }
+        if (isChatResidentSession(ctx, agent)) return ''
         const { role, name } = ctx.agentTeams.membership(agent)
         return `${role === 'lead'
           ? 'You are the Team Lead named "lead".'
@@ -807,7 +833,11 @@ export function apply(ctx: Context, config: Config = {}): void {
   const installed = new Map<Agent, () => void>()
   const maybeInstall = (agent: Agent): void => {
     if (installed.has(agent) || ctx.agentTeams.tryMembership(agent) === undefined) return
-    installed.set(agent, install(agent, ctx, resolved))
+    if (isChatResidentSession(ctx, agent)) return
+    installed.set(agent, install(agent, ctx, resolved, () => {
+      installed.get(agent)?.()
+      installed.delete(agent)
+    }))
   }
   for (const agent of ctx.agents.list()) maybeInstall(agent)
   ctx.on('agent/created', ({ agent }) => { maybeInstall(agent) })

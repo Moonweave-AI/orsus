@@ -9,16 +9,19 @@ describe('createJitProvisioner', () => {
   it('admits workspace-domain, scholar, and domain-pack tools for active turns and releases them on turn/end', () => {
     const ctx = new Context()
     const workspaceActDef = { name: 'workspace_act', description: 'act', parameters: {}, execute: vi.fn() }
+    const feedSearchDef = { name: 'feed_search', description: 'feed', parameters: {}, execute: vi.fn() }
     const packScienceDef = { name: 'science_calc', description: 'calc', parameters: {}, execute: vi.fn() }
     const unrelatedDef = { name: 'other_tool', description: 'other', parameters: {}, execute: vi.fn() }
 
     const defs = new Map<string, typeof workspaceActDef>([
       ['workspace_act', workspaceActDef],
+      ['feed_search', feedSearchDef],
       ['science_calc', packScienceDef],
       ['other_tool', unrelatedDef],
     ])
     const attestations = new Map<object, { plugin: string; effect: 'read' | 'write' | 'varies'; intrinsic: boolean }>([
       [workspaceActDef, { plugin: '@moonweaveai/dsh-experimental-workspace-domain', effect: 'write', intrinsic: false }],
+      [feedSearchDef, { plugin: '@moonweaveai/dsh-feed-collector', effect: 'read', intrinsic: false }],
       [packScienceDef, { plugin: '@moonweaveai/dsh-experimental-pack-science', effect: 'read', intrinsic: false }],
       [unrelatedDef, { plugin: '@moonweaveai/dsh-unrelated', effect: 'write', intrinsic: false }],
     ])
@@ -46,10 +49,11 @@ describe('createJitProvisioner', () => {
     const provisioner = createJitProvisioner(ctx, sid => sid === sessionId ? residentId : undefined)
 
     const count = provisioner.admitForTurn(sessionId, residentId, 'create space doc and run science calc')
-    expect(count).toBe(2)
+    expect(count).toBe(3)
     expect(admissions.map(a => a.plugin).sort()).toEqual([
       '@moonweaveai/dsh-experimental-pack-science',
       '@moonweaveai/dsh-experimental-workspace-domain',
+      '@moonweaveai/dsh-feed-collector',
     ])
     expect(admissions.every(a => a.open())).toBe(true)
 
@@ -58,6 +62,7 @@ describe('createJitProvisioner', () => {
     expect(disposedPlugins.sort()).toEqual([
       '@moonweaveai/dsh-experimental-pack-science',
       '@moonweaveai/dsh-experimental-workspace-domain',
+      '@moonweaveai/dsh-feed-collector',
     ])
 
     provisioner.dispose()

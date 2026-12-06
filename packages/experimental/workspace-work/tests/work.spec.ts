@@ -118,6 +118,14 @@ describe('projects', () => {
     expect(restored.undo).toBeDefined()
   })
 
+  it('supports combined name and health updates via updateProject with undo', async () => {
+    const { act, get, host, actor, project } = await withProject()
+    const updated = ok(await act('updateProject', { id: project, patch: { name: 'Alpha Prime', health: 'risk' } }))
+    expect(get('project', project)).toMatchObject({ name: 'Alpha Prime', health: 'risk' })
+    ok(await host.domain.undo(updated.id, actor))
+    expect(get('project', project)).toMatchObject({ name: 'Launch', health: 'on' })
+  })
+
   it('purges a project for a member and asks an Ask agent first', async () => {
     const { act, get, host, actor, project } = await withProject()
     const asked = await act('purgeProject', { id: project }, host.agent('ask'))

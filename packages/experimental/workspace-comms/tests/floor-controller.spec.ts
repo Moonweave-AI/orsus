@@ -4,7 +4,7 @@
  * and sequential collaborative waves with Lead synthesis.
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { SessionId } from '@moonweaveai/dsh-session/types'
@@ -47,26 +47,38 @@ describe('OpenMausBot / Grok Bot pure room helpers', () => {
     expect(isPassReply('I pass the ball to @Scout')).toBe(false)
   })
 
-  it('enforces RoomPostBudget duplicate suppression, A->B->A pair cap, and 3-bot ring loop breaking', () => {
+  it('enforces RoomPostBudget duplicate suppression, 3-bounce pair cap, coordinator synthesis return, and 2nd-loop breaking', () => {
     const budget = new RoomPostBudget()
     expect(budget.canPostReply('a', 'Hello world', 1000)).toBe(true)
     expect(budget.canPostReply('a', '  hello   world ', 5000)).toBe(false)
     expect(budget.canPostReply('a', 'hello world', 65_000)).toBe(true)
 
-    // Allow A -> B -> A, then block 3rd bounce A -> B.
+    // Allow A -> B -> A -> B (MAX_PAIR_EXCHANGES = 3), then block 4th bounce B -> A.
     expect(budget.filterPeerHandoffs('a', ['b'])).toEqual(['b'])
     budget.recordSpeaker('a')
     expect(budget.filterPeerHandoffs('b', ['a'])).toEqual(['a'])
     budget.recordSpeaker('b')
-    expect(budget.filterPeerHandoffs('a', ['b'])).toEqual([])
-
-    // Reset on human turn and verify 3-bot ring A -> B -> C -> A is blocked.
-    budget.onHumanTurn()
+    expect(budget.filterPeerHandoffs('a', ['b'])).toEqual(['b'])
     budget.recordSpeaker('a')
-    budget.recordSpeaker('b')
+    expect(budget.filterPeerHandoffs('b', ['a'])).toEqual([])
+
+    // Reset on human turn and verify coordinator synthesis return C -> A -> B -> C is allowed ONCE,
+    // while a 2nd full loop or repeated directed edge >= 2 is blocked.
+    budget.onHumanTurn()
     budget.recordSpeaker('c')
+    expect(budget.filterPeerHandoffs('c', ['a'])).toEqual(['a'])
+    budget.recordSpeaker('a')
+    expect(budget.filterPeerHandoffs('a', ['b'])).toEqual(['b'])
+    budget.recordSpeaker('b')
+    expect(budget.closesRing('b', 'c')).toBe(false)
+    expect(budget.filterPeerHandoffs('b', ['c'])).toEqual(['c'])
+    budget.recordSpeaker('c')
+
+    // Starting a 2nd loop C -> A after C -> A -> B -> C is blocked, while a fresh specialist C -> D is allowed.
     expect(budget.closesRing('c', 'a')).toBe(true)
     expect(budget.filterPeerHandoffs('c', ['a'])).toEqual([])
+    expect(budget.closesRing('c', 'd')).toBe(false)
+    expect(budget.filterPeerHandoffs('c', ['d'])).toEqual(['d'])
   })
 })
 
@@ -193,22 +205,26 @@ describe('Sequential floor controller and collaborative waves end-to-end', () =>
     await host.act(actor, 'sendMessage', { conv, text: '@test role A 看下这段 `ping @test role B` 代码' })
     expect(delivered.map(d => d.resident)).toEqual(['role-a'])
 
-    // Collaborative multi-agent prompt runs strictly sequentially (step-1 -> step-2 -> step-3 -> Lead synthesis).
+    // Multi-agent @mentions run sequentially through floorController (no hidden missionScheduler hijack).
     delivered.length = 0
     await host.act(actor, 'sendMessage', {
       conv,
       text: '@test role A @test role B @test role C 请你们三人协同调研 agent harness 领域的最新进展',
     })
     const groupView = host.domain.get('group', EntityId(conv), actor) as {
-      readonly activeWave?: { readonly steps: readonly { readonly status: string; readonly objective: string }[] }
+      readonly floorQueue?: {
+        readonly speaking?: string
+        readonly position: number
+        readonly total: number
+        readonly waiting: readonly string[]
+      }
     } | undefined
-    const wave = groupView?.activeWave
-    expect(wave).toBeDefined()
-    expect(wave?.steps).toHaveLength(3)
-    expect(wave?.steps.map(s => s.status)).toEqual(['running', 'todo', 'todo'])
-    expect(wave?.steps[0]?.objective).not.toContain('核心方案与主要调研结论')
-    expect(wave?.steps[1]?.objective).not.toContain('风险评估、边界条件与备选方案')
-    expect(wave?.steps[2]?.objective).not.toContain('实施路径、验证要点与依赖梳理')
+    expect(groupView?.floorQueue).toEqual({
+      speaking: 'role-a',
+      position: 1,
+      total: 3,
+      waiting: ['role-b', 'role-c'],
+    })
     expect(delivered.map(d => d.resident)).toEqual(['role-a'])
 
     // Settle role-a -> role-b runs next and sees role-a's findings in <room_blackboard>!
@@ -228,10 +244,74 @@ describe('Sequential floor controller and collaborative waves end-to-end', () =>
     expect(delivered[1]?.text).toContain('官方架构调研：Anthropic 与 OpenAI Harness 演进。')
     expect(delivered[1]?.text).toContain('<floor_control>')
 
-    // stopChannelAgents aborts the active wave cleanly.
+    // stopChannelAgents aborts the active floor queue cleanly.
     const stopped = await host.act(actor, 'stopChannelAgents', { conv })
     expect(stopped.ok).toBe(true)
-    const afterStop = host.domain.get('group', EntityId(conv), actor) as { readonly activeWave?: unknown } | undefined
-    expect(afterStop?.activeWave).toBeUndefined()
+    const afterStop = host.domain.get('group', EntityId(conv), actor) as { readonly floorQueue?: unknown } | undefined
+    expect(afterStop?.floorQueue).toBeUndefined()
+  })
+
+  it('re-arms floor watchdog without evicting active speaker while waiting for approval or making tool progress', async () => {
+    vi.useFakeTimers()
+    try {
+      const host = await setup()
+      host.resident('role-a', 'test role A')
+      host.resident('role-b', 'test role B')
+      const delivered: string[] = []
+      host.ctx.residents.openThread = ((id: ResidentId) => Promise.resolve({
+        id: SessionId(`sess-${id}`),
+        status: 'idle',
+        cancel: () => {},
+        steer: () => { delivered.push(id) },
+        followup: () => { delivered.push(id) },
+      })) as never
+
+      const actor = host.human(host.owner)
+      const made = await host.act(actor, 'createGroup', {
+        name: 'Approval Floor Room',
+        members: [host.member, 'role-a', 'role-b'],
+        lead: 'role-a',
+      })
+      if (!made.ok) throw new Error('createGroup failed')
+      const conv = made.value as string
+
+      await host.act(actor, 'sendMessage', { conv, text: '@test role A @test role B check deployment' })
+      expect(delivered).toEqual(['role-a'])
+
+      // Post an open approval for role-a's session so role-a enters waiting-approval.
+      const item = await host.inbox.post({
+        kind: 'approval',
+        from: { kind: 'agent', resident: ResidentId('role-a') },
+        to: [host.owner],
+        title: 'Approve command',
+        body: 'run command',
+        toolCall: { sessionId: SessionId('sess-role-a'), callId: 'call-w' as never, toolName: 'bash', arguments: '{}' },
+      })
+
+      // Advancing past 180s watchdog must NOT evict role-a while approval is open!
+      vi.advanceTimersByTime(190_000)
+      await Promise.resolve()
+      expect(delivered).toEqual(['role-a'])
+      expect(host.domain.get('group', EntityId(conv), actor)?.['floorQueue']).toMatchObject({ speaking: 'role-a' })
+
+      // Approve and emit tool/start progress after 150s -> watchdog refreshes and does NOT evict at 200s!
+      await host.inbox.decide(item.id, 'approved', { kind: 'human', principal: host.owner })
+      vi.advanceTimersByTime(150_000)
+      host.ctx.emit('session/event', { id: SessionId('sess-role-a') } as never, {
+        seq: 20,
+        type: 'tool/start',
+        data: { name: 'web_search' },
+      } as never)
+      vi.advanceTimersByTime(100_000)
+      await Promise.resolve()
+      expect(delivered).toEqual(['role-a'])
+
+      // Once truly stalled with no approval and no progress for 180s, watchdog advances to role-b.
+      vi.advanceTimersByTime(185_000)
+      await Promise.resolve()
+      expect(delivered).toEqual(['role-a', 'role-b'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

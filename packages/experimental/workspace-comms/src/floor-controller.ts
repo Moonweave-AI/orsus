@@ -14,14 +14,63 @@ import {
   ChannelId, SpaceChat,
   type ChatDelivery, type ChatFloorState, type ChatMessageId,
 } from '@moonweaveai/dsh-experimental-space-chat'
+import type { Session } from '@moonweaveai/dsh-session'
+import type { SessionEvent } from '@moonweaveai/dsh-session/types'
 import { bumpPatch, nameOf, spacesOf, type CommsContext } from './core.ts'
 import { GROUP_KIND } from './groups.ts'
 import type { GroupFloorQueue } from './types.ts'
 
 const DUPLICATE_REPLY_WINDOW_MS = 60_000
-const MAX_UNANSWERED_BOT_POSTS = 8
-const MAX_PAIR_EXCHANGES = 2
-const FLOOR_WATCHDOG_MS = 90_000
+const MAX_UNANSWERED_BOT_POSTS = 10
+const MAX_PAIR_EXCHANGES = 3
+const FLOOR_WATCHDOG_MS = 180_000
+const WATCHDOG_PROGRESS_EVENTS: ReadonlySet<string> = new Set([
+  'tool/start',
+  'tool/call',
+  'tool/result',
+  'tool/end',
+  'assistant/delta',
+  'assistant/stream',
+  'assistant/chunk',
+])
+
+interface OptionalApprovalListFace {
+  listPending?(sessionId?: string): readonly unknown[]
+}
+
+function hasOpenApprovalForSession(
+  ctx: Context,
+  c: CommsContext,
+  channelId: string,
+  resident: string,
+  sessionId: string | undefined,
+): boolean {
+  if (c.liveActivities?.(channelId).some(item => item.agentId === resident && item.phase === 'waiting-approval') === true) {
+    return true
+  }
+  if (sessionId === undefined) return false
+  const approval = (ctx as { get?(key: string): OptionalApprovalListFace | undefined }).get?.('approval')
+  if (typeof approval?.listPending === 'function' && approval.listPending(sessionId).length > 0) {
+    return true
+  }
+  const channel = c.chat.channel(ChannelId(channelId), { kind: 'agent', resident: ResidentId(resident) })
+  if (channel !== undefined) {
+    for (const member of channel.members) {
+      if (member.kind !== 'human') continue
+      const openItems = c.inbox.list(member.principal, undefined, {
+        limit: c.limits.inboxWindow,
+        states: ['open'],
+      }).items
+      if (openItems.some(item =>
+        item.state === 'open'
+        && (item.kind === 'approval' || item.kind === 'draft' || item.kind === 'proposal' || item.kind === 'requisition')
+        && (item.toolCall?.sessionId === sessionId || (item.from.kind === 'agent' && item.from.resident === resident)))) {
+        return true
+      }
+    }
+  }
+  return false
+}
 
 const EVERYONE_PATTERN = /(?:^|(?<=[\s(（【「『,，.。!！?？:：;；]))@(?:everyone|all|所有人|全员|全体成员)(?=$|[\s)）】」』,，.。!！?？:：;；])/iu
 const STOP_COMMAND_PATTERN = /^(?:\/?stop|\/?halt|\/?cancel|停止|停|别说了|暂停发言)[!！.。]*$/iu
@@ -79,12 +128,16 @@ export class RoomPostBudget {
   private unansweredBotPosts = 0
   private readonly recentPosts = new Map<string, { readonly text: string; readonly at: number }>()
   private readonly pairCounts = new Map<string, number>()
+  private readonly directedEdgeCounts = new Map<string, number>()
+  private completedRings = 0
   private readonly recentSpeakers: string[] = []
 
   /** Reset all per-human-turn counters and speaker history when a human speaks. */
   onHumanTurn(): void {
     this.unansweredBotPosts = 0
     this.pairCounts.clear()
+    this.directedEdgeCounts.clear()
+    this.completedRings = 0
     this.recentSpeakers.length = 0
   }
 
@@ -116,24 +169,34 @@ export class RoomPostBudget {
     if (this.recentSpeakers.length > 16) this.recentSpeakers.shift()
   }
 
-  /**
-   * Detect whether handing off from `fromAgentId` to `candidateId` closes a 3+ agent ring (`A -> B -> C -> A`).
-   * @param fromAgentId - agent proposing the handoff.
-   * @param candidateId - proposed next speaker.
-   * @returns true when routing to `candidateId` would close a multi-bot ring.
-   */
-  closesRing(fromAgentId: string, candidateId: string): boolean {
-    const tail = this.recentSpeakers.slice(-4)
-    const idx = tail.lastIndexOf(candidateId)
+  private isThreeSpeakerCycle(fromAgentId: string, candidateId: string): boolean {
+    const idx = this.recentSpeakers.lastIndexOf(candidateId)
     if (idx === -1) return false
-    const cycle = tail.slice(idx)
+    const cycle = this.recentSpeakers.slice(idx)
     if (cycle.at(-1) !== fromAgentId) cycle.push(fromAgentId)
     return new Set(cycle).size >= 3
   }
 
   /**
-   * Filter peer `@mention` handoff candidates against the unanswered bot-post cap, pair exchange cap
-   * (allowing `A -> B -> A` while blocking a 3rd bounce `A -> B -> A -> B`), and 3-bot ring detector.
+   * Detect whether handing off from `fromAgentId` to `candidateId` should be blocked as a loop:
+   * allows returning to the round coordinator once (`C -> A -> B -> C` for synthesis), while blocking
+   * repeating an already-traversed directed edge `from -> to` >= 2 times or closing a 2nd full loop.
+   * @param fromAgentId - agent proposing the handoff.
+   * @param candidateId - proposed next speaker.
+   * @returns true when routing to `candidateId` would repeat a directed handoff edge or close a forbidden ring.
+   */
+  closesRing(fromAgentId: string, candidateId: string): boolean {
+    const edgeKey = `${fromAgentId}\0${candidateId}`
+    if ((this.directedEdgeCounts.get(edgeKey) ?? 0) >= 2) return true
+    if (!this.isThreeSpeakerCycle(fromAgentId, candidateId)) return false
+    const coordinator = this.recentSpeakers[0]
+    if (candidateId === coordinator && this.completedRings === 0) return false
+    return true
+  }
+
+  /**
+   * Filter peer `@mention` handoff candidates against the unanswered bot-post cap, pair exchange cap,
+   * directed handoff edge cap, and ring detector (allowing one synthesis return `C -> A -> B -> C`).
    * @param fromAgentId - agent proposing peer handoffs.
    * @param candidates - deduplicated candidate resident ids in mention order.
    * @returns accepted resident ids eligible to enter the sequential floor queue.
@@ -148,7 +211,14 @@ export class RoomPostBudget {
       const pairKey = [fromAgentId, candidate].sort().join('\0')
       const count = this.pairCounts.get(pairKey) ?? 0
       if (count >= MAX_PAIR_EXCHANGES) continue
+      const edgeKey = `${fromAgentId}\0${candidate}`
+      const edgeCount = this.directedEdgeCounts.get(edgeKey) ?? 0
+      if (edgeCount >= 2) continue
       this.pairCounts.set(pairKey, count + 1)
+      this.directedEdgeCounts.set(edgeKey, edgeCount + 1)
+      if (this.isThreeSpeakerCycle(fromAgentId, candidate)) {
+        this.completedRings += 1
+      }
       accepted.push(candidate)
     }
     return accepted
@@ -295,6 +365,37 @@ export function createFloorController(ctx: Context, c: CommsContext): FloorContr
     }
   }
 
+  const armWatchdog = (
+    channelId: ChannelId,
+    state: ChannelFloorState,
+    expectedEpoch: number,
+    active: ActiveSpeakerState,
+  ): void => {
+    clearWatchdog(state)
+    active.timer = setTimeout(() => {
+      if (disposed || state.epoch !== expectedEpoch || state.active !== active) return
+      if (hasOpenApprovalForSession(ctx, c, channelId, active.resident, active.sessionId)) {
+        armWatchdog(channelId, state, expectedEpoch, active)
+        return
+      }
+      state.active = undefined
+      state.completedInRound.push(active.resident)
+      state.budget.recordSpeaker(active.resident)
+      announceChannel(channelId)
+      void pumpNext(channelId, expectedEpoch)
+    }, FLOOR_WATCHDOG_MS)
+    if (typeof active.timer.unref === 'function') active.timer.unref()
+  }
+
+  const stopSessionProgress = ctx.on('session/event', (session: Session, event: SessionEvent) => {
+    if (disposed || !WATCHDOG_PROGRESS_EVENTS.has(event.type)) return
+    for (const [channelId, state] of channels.entries()) {
+      if (state.active !== undefined && state.active.sessionId === session.id) {
+        armWatchdog(ChannelId(channelId), state, state.epoch, state.active)
+      }
+    }
+  })
+
   const announceChannel = (channelId: ChannelId): void => {
     if (disposed) return
     const anyMember = stateOf(channelId).sponsorHuman
@@ -393,15 +494,7 @@ export function createFloorController(ctx: Context, c: CommsContext): FloorContr
       if (delivery.status === 'delivered') {
         active.sessionId = delivery.sessionId
         c.onDelivered?.(channelId, delivery.resident, delivery.sessionId)
-        active.timer = setTimeout(() => {
-          if (disposed || state.epoch !== expectedEpoch || state.active !== active) return
-          state.active = undefined
-          state.completedInRound.push(active.resident)
-          state.budget.recordSpeaker(active.resident)
-          announceChannel(channelId)
-          void pumpNext(channelId, expectedEpoch)
-        }, FLOOR_WATCHDOG_MS)
-        if (typeof active.timer.unref === 'function') active.timer.unref()
+        armWatchdog(channelId, state, expectedEpoch, active)
         announceChannel(channelId)
         break
       }
@@ -583,6 +676,7 @@ export function createFloorController(ctx: Context, c: CommsContext): FloorContr
 
     dispose(): void {
       disposed = true
+      stopSessionProgress()
       for (const state of channels.values()) {
         clearWatchdog(state)
         state.queue.length = 0

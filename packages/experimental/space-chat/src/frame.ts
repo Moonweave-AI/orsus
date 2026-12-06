@@ -293,14 +293,20 @@ export function frameMissionStep(directive: ChatMissionDirective): string[] {
 }
 
 function groupRulesFor(addressed: ChatGroupFrame['addressed'], hasWaveAssignment = false): string {
-  const base = 'Reply in the same language the user used (e.g. Chinese when the user writes Chinese). Never mention internal tags (room_blackboard, floor_control, wave_assignment, wave_ledger, group_json), internal status words, or raw UUIDs in your reply. Reply in this group only with content every member may read; approvals, secrets, and drafts belong in direct messages.'
+  const base = [
+    'Reply in the same language the user used (e.g. Chinese when the user writes Chinese).',
+    'Your tool calls are private scratch space until you reply: execute research, file, or Space tool work FIRST, then post one concise, high-signal, outcome-first message (zero empty "收到/开始" pledges and zero unfilled placeholders).',
+    'You have your full toolkit in group rooms — never claim you lack tools.',
+    'Speak strictly as yourself; never impersonate teammates or the user, and never mention internal tags (room_blackboard, floor_control, wave_assignment, wave_ledger, group_json), internal status words, or raw UUIDs.',
+    'Reply in this group only with content every member may read; approvals, secrets, and drafts belong in direct messages.',
+  ].join(' ')
   if (hasWaveAssignment) {
     return `${base} The platform is already orchestrating every teammate slice and human confirmation step listed in <wave_assignment>. Contribute your assigned slice directly in your normal assistant reply with concrete tool-grounded evidence (which is automatically posted to this group). Do NOT call send_message, bus_send, or workspace_act("sendMessage") to reach teammates in <wave_ledger>, and never claim you are unable to message teammates.`
   }
   if (addressed === 'lead') {
-    return `${base} Coordinate this group request concisely and concretely using your tools when research or inspection is needed. If you specifically want another teammate in group_json.members to follow up, mention them directly as @<ExactName> in your reply — the platform will route to them automatically.`
+    return `${base} Coordinate visibly in chat: when delegating or pulling teammates from group_json.members into the work, mention them directly as @<ExactName> with clear, non-overlapping assignments (or @everyone for the whole room) so the user can follow and steer. When teammates hand back, synthesize verified results and complete any requested Space writes directly.`
   }
-  return `${base} You were directly addressed in this group message. Answer concisely and directly in your own voice with concrete facts (using your tools when research or verification is needed). If you want another teammate to chime in or take a follow-up, mention them as @<ExactName> in your reply.`
+  return `${base} You were directly addressed in this group. Complete your part with tools first, build on teammates' prior messages without repeating them, mention @<ExactName> to hand off or return to the coordinator when done, or output ONLY (pass) if earlier speakers already answered completely and nothing distinct remains.`
 }
 
 /**

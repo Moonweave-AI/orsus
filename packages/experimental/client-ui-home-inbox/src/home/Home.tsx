@@ -20,12 +20,6 @@ import type { HomeOutcome, HomeView } from './outcome.ts'
 import { isSpaceEmptyForTour, type TourSpaceStatus } from './tour.ts'
 import css from './Home.module.css'
 
-/** One recently opened place shown in the Recently opened section. */
-export interface HomeRecentPlace {
-  readonly panel: string
-  readonly label: string
-}
-
 /** Services the registration injects. */
 export interface HomeInjected {
   /** Run a Home action and report its outcome. */
@@ -40,12 +34,6 @@ export interface HomeInjected {
   readonly openProjects?: (() => void) | undefined
   /** Open one inbox item. */
   readonly openItem: (id: string) => void
-  /** Open a recently visited panel; absent when sidebar places are unavailable. */
-  readonly openRecent?: ((panel: string) => void) | undefined
-  /** Clear the recently visited list; absent when sidebar places are unavailable. */
-  readonly clearRecent?: (() => void) | undefined
-  /** Restore a cleared recently visited list for Undo. */
-  readonly restoreRecent?: ((places: readonly HomeRecentPlace[]) => void) | undefined
   /** Open the interactive 5-step guided tour; absent when the tour overlay is not mounted. */
   readonly onOpenTour?: (() => void) | undefined
 }
@@ -55,8 +43,6 @@ export interface HomeProps extends HomeInjected {
   readonly t: HomeTranslate
   readonly useView: SnapshotSelectorHook<HomeView>
   readonly useLocale: SnapshotSelectorHook<string | undefined>
-  /** Optional recent places snapshot hook from the sidebar places controller. */
-  readonly useRecent?: SnapshotSelectorHook<readonly HomeRecentPlace[]> | undefined
   /** Optional live Space counts hook used to highlight the guided tour on an empty Space. */
   readonly useTourStatus?: SnapshotSelectorHook<TourSpaceStatus> | undefined
   /** Aborted when the member or their permissions change; the registration remounts the page then. */
@@ -67,7 +53,6 @@ interface Notice {
   readonly text: string
   readonly tone: 'success' | 'danger'
   readonly undo?: (() => Promise<HomeOutcome>) | undefined
-  readonly onUndo?: (() => void) | undefined
 }
 
 const NEEDS_SHOWN = 4
@@ -80,38 +65,6 @@ function dueDayFor(choice: DueChoice, now: number): number | null {
   if (choice === 'tomorrow') return todayDay + 1
   const weekday = new Date(now).getDay()
   return todayDay + (((8 - weekday) % 7) || 7)
-}
-
-function RecentSection({
-  t, useRecent, openRecent, clearRecent, onCleared,
-}: {
-  readonly t: HomeTranslate
-  readonly useRecent: SnapshotSelectorHook<readonly HomeRecentPlace[]>
-  readonly openRecent?: ((panel: string) => void) | undefined
-  readonly clearRecent?: (() => void) | undefined
-  readonly onCleared: (prev: readonly HomeRecentPlace[]) => void
-}): ReactNode {
-  const recent = useRecent(current => current)
-  return (
-    <section className={css.sec} aria-labelledby="home-recent" key="recent">
-      <div className={css.secH}>
-        <h2 id="home-recent" className={css.heading}>{t('section.recent')}</h2>
-        <span className={css.grow} />
-        {recent.length > 0 && clearRecent !== undefined && (
-          <lab.Button v="ghost" size="sm" onClick={() => { const prev = recent; clearRecent(); onCleared(prev) }}>{t('recent.clear')}</lab.Button>
-        )}
-      </div>
-      {recent.length === 0
-        ? <p className={`${css.uiReg} ${css.c3}`} style={{ padding: '4px 0' }}>{t('recent.empty')}</p>
-        : (
-          <div className={css.recents}>
-            {recent.slice(0, 6).map(place => (
-              <lab.Chip key={place.panel} onClick={() => { openRecent?.(place.panel) }}>{place.label}</lab.Chip>
-            ))}
-          </div>
-        )}
-    </section>
-  )
 }
 
 function TourWelcomeBanner({
@@ -152,8 +105,7 @@ function TourWelcomeBanner({
  * @returns the page in its loading, error, empty, or data state.
  */
 export function Home({
-  t, useView, useLocale, useRecent, useTourStatus, run, reload, openInbox, openCalendar, openProjects, openItem,
-  openRecent, clearRecent, restoreRecent, onOpenTour,
+  t, useView, useLocale, useTourStatus, run, reload, openInbox, openCalendar, openProjects, openItem, onOpenTour,
 }: HomeProps): ReactNode {
   const view = useView(current => current)
   const locale = useLocale(current => current)
@@ -362,10 +314,6 @@ export function Home({
         )}
         <Capture t={t} viewer={home?.id ?? ''} choices={home?.choices ?? { projects: [], people: [], agents: [] }} openTitles={home?.openTitles ?? []} now={now} onCapture={capture} onCreateProject={createProject} />
         {order.map(id => sections[id](home))}
-        {useRecent !== undefined && (
-          <RecentSection t={t} useRecent={useRecent} openRecent={openRecent} clearRecent={clearRecent}
-            onCleared={(prev) => { setNotice({ text: t('recent.cleared'), tone: 'success', onUndo: restoreRecent === undefined ? undefined : () => { restoreRecent(prev); setNotice(null) } }) }} />
-        )}
         {order.length === 0 && (
           <lab.EmptyState icon={IconEyeOff} title={t('hidden.title')} desc={t('hidden.hint')}
             action={<lab.Button size="sm" onClick={() => { void act('setHomeLayout', { order: ['needs', 'today', 'away'], hidden: [] }, t('customize.saved')) }}>{t('hidden.showAll')}</lab.Button>} />
@@ -382,9 +330,7 @@ export function Home({
             onDone={() => { setNotice(null) }}
             {...notice.undo !== undefined
               ? { actions: [{ label: t('undo'), onClick: () => { void notice.undo?.().then((outcome) => { setNotice(outcome.ok ? null : { text: t(outcome.key), tone: 'danger' }) }) } }] }
-              : notice.onUndo !== undefined
-                ? { actions: [{ label: t('undo'), onClick: notice.onUndo }] }
-                : {}}
+              : {}}
           />
         )}
       </lab.PageFrame>

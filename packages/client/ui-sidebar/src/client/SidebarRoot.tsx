@@ -305,12 +305,6 @@ export function SidebarRoot({
               expandSidebar: () => { if (collapsed) toggleSidebar() },
             })}
           </div>
-          <div className={css.section} data-sidebar-section="recent">
-            {renderSlot('sidebar.recent', {
-              wide,
-              expandSidebar: () => { if (collapsed) toggleSidebar() },
-            })}
-          </div>
         </div>
       </div>
 

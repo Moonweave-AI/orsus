@@ -1,7 +1,8 @@
-/** Chat-owned approval detail resolving a correlated Tool call's command. */
+/** Chat-owned approval detail resolving a correlated Tool call's command or target preview. */
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-client-ui-approval/client'
 import type { ChatNode } from '../contract/chat-nodes.ts'
+import css from './ApprovalCommand.module.css'
 
 interface ApprovalToolCall {
   readonly callId: string
@@ -23,18 +24,36 @@ export function commandOf(call: ApprovalToolCall | undefined): string | undefine
   }
 }
 
+function previewOf(call: ApprovalToolCall | undefined): string | undefined {
+  const command = commandOf(call)
+  if (command !== undefined) return command
+  if (call === undefined) return undefined
+  try {
+    const args = JSON.parse(call.argsRaw) as Record<string, unknown>
+    for (const key of ['path', 'file_path', 'filePath', 'url', 'uri', 'target'] as const) {
+      const value = args[key]
+      if (typeof value === 'string' && value.trim() !== '') return value.trim()
+    }
+    return undefined
+  } catch {
+    return undefined
+  }
+}
+
 /**
- * Render the command of the Chat Tool node correlated with an approval.
+ * Render the command or target of the Chat Tool node correlated with an approval.
+ * Defaults to a single-line truncated code strip; expands when hosted inside an expanded details panel.
  * @param props - Approval identity and Session-standard Chat selector hook.
- * @returns command text when the correlated call carries one.
+ * @returns command or target preview when the correlated call carries one.
  */
 export function ApprovalCommand({ callId, useChat }: PropsRuntime<'conversation.approval.detail'>) {
-  const command = useChat((snapshot) => {
+  const detail = useChat((snapshot) => {
     for (const node of snapshot.nodes.values()) {
       const root = node.kind === 'tool-call' ? (node as ChatNode<'tool-call'>).data.root : undefined
-      if (root !== undefined && root.callId === callId && !('kind' in root) && root.phase === 'start') return commandOf(root)
+      if (root !== undefined && root.callId === callId && !('kind' in root) && root.phase === 'start') return previewOf(root)
     }
     return undefined
   })
-  return command ?? null
+  if (detail === undefined) return null
+  return <code className={css.command} data-approval-command="" title={detail}>{detail}</code>
 }

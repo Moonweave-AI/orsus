@@ -12809,6 +12809,9 @@ importers:
 
   packages/experimental/org-system-profile:
     dependencies:
+      '@moonweaveai/dsh-agent-instructions':
+        specifier: workspace:*
+        version: link:../../context/agent-instructions
       '@moonweaveai/dsh-agent-preset':
         specifier: workspace:*
         version: link:../../preset/agent-preset

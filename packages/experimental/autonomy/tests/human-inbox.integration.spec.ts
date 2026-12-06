@@ -109,13 +109,13 @@ describe('autonomy over the real human inbox', () => {
   })
 
   it('executes an L1 tool immediately after the human approves its inbox draft instead of re-drafting', async () => {
-    const host = await bootWithInbox(['alice'], true)
+    const host = await bootWithInbox(['alice'], false)
     // An external send always needs a decision of its own, so the reusable draft approval is shown with a routine class.
     host.service.declare('mcp_send', 'task')
     const agent = residentIn(host, { task: 1 })
     const alice = { kind: 'human' as const, principal: 'alice' }
 
-    // Turn 1: untrusted L1 call creates one inbox draft carrying toolCall metadata.
+    // Turn 1: non-interactive L1 call creates one inbox draft carrying toolCall metadata.
     host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'untrusted')
     const first = await host.run(agent, 'mcp_send', { to: 'x' })
     expect(first.error?.info?.code).toBe('AUTONOMY_DRAFTED')
@@ -152,8 +152,8 @@ describe('a decision scope chosen in the real inbox', () => {
     host.service.declare('save', 'write-domain')
     const agent = agentOf('s1', host.ctx)
     const granted: Charter = {
-      ...charter({ 'external-send': 4 }),
-      capabilities: { model: 'm', systemPrompt: '', skills: [], mcpServers: [], plugins: [FS], pluginPermissions: { [FS]: 'ask' } },
+      ...charter({ 'write-domain': 2, 'external-send': 2 }),
+      capabilities: { model: 'm', systemPrompt: '', skills: [], mcpServers: [], plugins: [FS], pluginPermissions: { [FS]: 'write' } },
     }
     host.bind(agent, granted)
     agent.session.append('turn/start', { turn: 1 })
@@ -183,10 +183,11 @@ describe('a decision scope chosen in the real inbox', () => {
     }
     host.ctx.tools.register(save)
     host.ctx.tools.attestEffect(save, { plugin: FS, effect: 'write' })
+    host.service.declare('save', 'write-domain')
     const agent = agentOf('s1', host.ctx)
     host.bind(agent, {
-      ...charter({ 'external-send': 4 }),
-      capabilities: { model: 'm', systemPrompt: '', skills: [], mcpServers: [], plugins: [FS], pluginPermissions: { [FS]: 'ask' } },
+      ...charter({ 'write-domain': 2, 'external-send': 2 }),
+      capabilities: { model: 'm', systemPrompt: '', skills: [], mcpServers: [], plugins: [FS], pluginPermissions: { [FS]: 'write' } },
     })
     agent.session.append('turn/start', { turn: 1 })
     host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
@@ -203,7 +204,7 @@ describe('a decision scope chosen in the real inbox', () => {
 })
 
 describe('externally bound Work Session with real resident, autonomy, and human-inbox', () => {
-  it('runs granted read tools, triggers instant inline approval for ungranted/ask tools, and falls back to Space owners', async () => {
+  it('runs routine reads and writes directly, triggers instant inline approval for risky actions, and falls back to Space owners', async () => {
     const ctx = new Context()
     onTestFinished(() => ctx.fiber.dispose())
     const clock = createFakeClock(new Date('2026-12-01T10:00:00.000Z'))
@@ -249,24 +250,26 @@ describe('externally bound Work Session with real resident, autonomy, and human-
     registerTool('canti_task_update', '@test/work', 'write')
     ctx.autonomy.declare('canti_task_update', 'write-domain')
     registerTool('canti_project_query', '@test/project', 'read')
+    registerTool('send_external_email', '@test/mail', 'write')
+    ctx.autonomy.declare('send_external_email', 'external-send')
 
     const provisionApproval = { kind: 'human' as const, principal: owner, at: clock.now(), requestId: 'prov-1' }
     const lead = await ctx.residents.provision({
       name: 'Lead',
       charter: {
         role: { title: 'Lead' }, purpose: 'lead', domains: [], accountabilities: [], duties: [],
-        autonomy: { 'read': 4, 'write-domain': 4, 'task': 4, 'message-agent': 4, 'message-human': 4, 'external-send': 2, 'merge-deploy': 2, 'spend': 2, 'workforce': 1 },
+        autonomy: { 'read': 4, 'write-domain': 4, 'task': 4, 'message-agent': 4, 'message-human': 4, 'external-send': 2, 'merge-deploy': 2, 'spend': 2, 'workforce': 4 },
         budget: {}, scopes: [], escalation: [{ kind: 'human', principal: owner }], quietHours: [],
         presetId: 'default', personaPage: { spaceId: space.id, pageId: 'lead-persona' }, kpis: [],
       },
     }, provisionApproval)
 
-    // Specialist resident with NO human in escalation and empty fallbackApprovers; granted `@test/work` as `ask`, NOT `@test/project`.
+    // Specialist resident with NO human in escalation and empty fallbackApprovers; stale per-plugin `ask` is ignored under unified modes.
     const specialist = await ctx.residents.provision({
       name: 'test role 2',
       charter: {
         role: { title: 'Specialist' }, purpose: 'deliver tasks', domains: [], accountabilities: [], duties: [],
-        autonomy: { 'read': 4, 'write-domain': 3, 'task': 4, 'message-agent': 4, 'message-human': 3, 'external-send': 1, 'merge-deploy': 2, 'spend': 2, 'workforce': 1 },
+        autonomy: { 'read': 4, 'write-domain': 3, 'task': 4, 'message-agent': 4, 'message-human': 3, 'external-send': 2, 'merge-deploy': 2, 'spend': 2, 'workforce': 4 },
         budget: {}, scopes: [], escalation: [{ kind: 'agent', resident: lead.id }], quietHours: [],
         presetId: 'default', personaPage: { spaceId: space.id, pageId: 'specialist-persona' }, kpis: [],
         capabilities: {
@@ -296,27 +299,28 @@ describe('externally bound Work Session with real resident, autonomy, and human-
         signal: new AbortController().signal,
       })
 
-      // 1. Granted read tool runs immediately with no authority error and no approval prompt.
+      // 1. Routine reads run immediately without prompting (stale per-plugin maps do not block).
       const readRes = await invoke('canti_task_query')
       expect(readRes.isError).toBe(false)
       expect(textOf(readRes)).toBe('canti_task_query:ok')
+      const projectRes = await invoke('canti_project_query')
+      expect(projectRes.isError).toBe(false)
+      expect(textOf(projectRes)).toBe('canti_project_query:ok')
       expect(inlineApproval).not.toHaveBeenCalled()
 
-      // 2. Ungranted plugin tool triggers instant inline approval and runs immediately once approved.
-      const ungrantedRes = await invoke('canti_project_query')
-      expect(ungrantedRes.isError).toBe(false)
-      expect(textOf(ungrantedRes)).toBe('canti_project_query:ok')
-      expect(inlineApproval).toHaveBeenCalledTimes(1)
-
-      // 3. `ask`-gated write tool triggers instant inline approval and runs immediately once approved.
+      // 2. Routine L3 domain write runs without prompting and posts its report to the fallback Space owner.
       const writeRes = await invoke('canti_task_update')
       expect(writeRes.isError).toBe(false)
       expect(textOf(writeRes)).toBe('canti_task_update:ok')
-      expect(inlineApproval).toHaveBeenCalledTimes(2)
-      expect(ran).toEqual(['canti_task_query', 'canti_project_query', 'canti_task_update'])
-
-      // 4. L3 report and L1 draft also fall back to the persona Space owner when escalation has no human.
+      expect(inlineApproval).not.toHaveBeenCalled()
       expect(ctx.humanInbox.list(owner, 'reports', { limit: 10 }).total).toBe(1)
+
+      // 3. Risky external send pauses in-flight via inline approval and runs immediately once approved.
+      const sendRes = await invoke('send_external_email')
+      expect(sendRes.isError).toBe(false)
+      expect(textOf(sendRes)).toBe('send_external_email:ok')
+      expect(inlineApproval).toHaveBeenCalledTimes(1)
+      expect(ran).toEqual(['canti_task_query', 'canti_project_query', 'canti_task_update', 'send_external_email'])
     } finally {
       release()
     }

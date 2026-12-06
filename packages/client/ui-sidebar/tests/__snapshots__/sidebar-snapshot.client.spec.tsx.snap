@@ -96,15 +96,6 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
             style="display: contents;"
           />
         </div>
-        <div
-          class="section"
-          data-sidebar-section="recent"
-        >
-          <div
-            data-slot="sidebar.recent"
-            style="display: contents;"
-          />
-        </div>
       </div>
     </div>
     <div
@@ -290,15 +281,6 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
             style="display: contents;"
           />
         </div>
-        <div
-          class="section"
-          data-sidebar-section="recent"
-        >
-          <div
-            data-slot="sidebar.recent"
-            style="display: contents;"
-          />
-        </div>
       </div>
     </div>
     <div
@@ -427,15 +409,6 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
         >
           <div
             data-slot="sidebar.workspaces"
-            style="display: contents;"
-          />
-        </div>
-        <div
-          class="section"
-          data-sidebar-section="recent"
-        >
-          <div
-            data-slot="sidebar.recent"
             style="display: contents;"
           />
         </div>
@@ -624,15 +597,6 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, quick 
             style="display: contents;"
           />
         </div>
-        <div
-          class="section"
-          data-sidebar-section="recent"
-        >
-          <div
-            data-slot="sidebar.recent"
-            style="display: contents;"
-          />
-        </div>
       </div>
     </div>
     <div
@@ -815,15 +779,6 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
         >
           <div
             data-slot="sidebar.workspaces"
-            style="display: contents;"
-          />
-        </div>
-        <div
-          class="section"
-          data-sidebar-section="recent"
-        >
-          <div
-            data-slot="sidebar.recent"
             style="display: contents;"
           />
         </div>

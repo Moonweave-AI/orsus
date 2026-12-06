@@ -16,12 +16,14 @@ export function ApprovalPanel(props: ApprovalComposerProps) {
     ? null
     : props.renderSlot('conversation.approval.detail', { callId: approval.callId })
   const reason = approval.displayReason === undefined ? approval.reason : props.resolveReason(approval.displayReason)
+  const queueTotal = props.pendingCount?.(approval.sessionId) ?? 1
   return (
     <ApprovalFlow
       key={approval.key}
       pending={approval}
       reason={reason}
       detail={detail}
+      queueTotal={queueTotal}
       t={props.t}
       guard={props.allowPendingInteraction}
       applyScopeGrant={props.applyScopeGrant}
@@ -29,15 +31,17 @@ export function ApprovalPanel(props: ApprovalComposerProps) {
   )
 }
 
-function ApprovalFlow({ pending, reason, detail, t, guard, applyScopeGrant }: {
+function ApprovalFlow({ pending, reason, detail, queueTotal, t, guard, applyScopeGrant }: {
   guard: (() => Promise<boolean>) | undefined
   pending: PendingApproval
   reason: string | undefined
   detail: ReactNode
+  queueTotal: number
   t: ApprovalComposerProps['t']
   applyScopeGrant: ApprovalComposerProps['applyScopeGrant']
 }) {
   const [answered, setAnswered] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const [failure, setFailure] = useState<'denied' | 'failed' | null>(null)
   const titleId = useId()
   const { action, risk } = classifyApproval(pending.toolName)
@@ -109,7 +113,9 @@ function ApprovalFlow({ pending, reason, detail, t, guard, applyScopeGrant }: {
   if (pending.pluginId !== undefined && pending.pluginId !== '') {
     rows.push([t('plugin'), <span key="plugin" className={css.command}>{pending.pluginId}</span>])
   }
+  const hasDetails = detail !== null || pending.pluginId !== undefined || consequence.includes('\n') || consequence.length > 72
   const riskLabel = risk === 'high' ? t('risk.high') : risk === 'medium' ? t('risk.medium') : t('risk.low')
+  const compactReason = consequence.replace(/\s+/gu, ' ').trim()
   return (
     <div className={css.root} data-approval-key={pending.key} aria-busy={answered}
       onKeyDown={keydown}
@@ -127,46 +133,73 @@ function ApprovalFlow({ pending, reason, detail, t, guard, applyScopeGrant }: {
       >
         <section className={css.card} data-risk={risk}>
           <div className={css.body}>
-            <div className={css.heading}>
+            <div className={css.headerRow}>
               <span className={css.tile} aria-hidden="true">
-                <lab.Bot name={actorName} size={22} />
+                <lab.Bot name={actorName} size={18} />
               </span>
-              <div className={css.headingCopy}>
-                <div className={css.actorLine}>
-                  <span className={css.actorName}>{actorName}</span>
-                  <span className={css.risk} data-risk={risk}>{riskLabel}</span>
-                </div>
+              <div className={css.headerMain}>
+                <span className={css.actorName}>{actorName}</span>
                 <h3 id={titleId} className={css.headline}>{t('escalation', { toolName: pending.toolName })}</h3>
-                <p className={css.reason}>{consequence}</p>
+              </div>
+              <div className={css.headerMeta}>
+                <span className={css.risk} data-risk={risk}>{riskLabel}</span>
+                {queueTotal > 1 && (
+                  <span className={css.queueBadge}>{t('queueCount', { current: 1, total: queueTotal })}</span>
+                )}
+                {hasDetails && (
+                  <button
+                    type="button"
+                    className={css.detailsToggle}
+                    aria-expanded={expanded}
+                    onClick={() => { setExpanded(value => !value) }}
+                  >
+                    {expanded ? t('hideDetails') : t('details')}
+                  </button>
+                )}
               </div>
             </div>
-            <div className={css.scope}>
-              {rows.map(([label, value]) => (
-                <span key={label} className={css.metaPair}>
-                  <span>{label}:</span>
-                  <span className={css.scopeValue}>{value}</span>
-                </span>
-              ))}
-            </div>
-            {detail !== null && <div className={css.preview}>{detail}</div>}
+            {!expanded && (
+              <div className={css.previewRow}>
+                <p className={css.reasonCompact} title={compactReason}>{compactReason}</p>
+                {detail !== null && (
+                  <div className={css.previewCompact} data-approval-preview-compact="">
+                    {detail}
+                  </div>
+                )}
+              </div>
+            )}
+            {expanded && (
+              <div className={css.detailsBox} data-approval-details="">
+                <p className={css.reasonFull}>{consequence}</p>
+                {detail !== null && <div className={css.detailFull}>{detail}</div>}
+                <div className={css.scope}>
+                  {rows.map(([label, value]) => (
+                    <span key={label} className={css.metaPair}>
+                      <span>{label}:</span>
+                      <span className={css.scopeValue}>{value}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
           <div className={css.scopeActions}>
-            <Button variant="primary" disabled={answered} onClick={() => { answer('allowed-once', 'once') }}>
+            <Button size="sm" variant="primary" disabled={answered} onClick={() => { answer('allowed-once', 'once') }}>
               {t('allowOnce')}
               <span className={css.key} aria-hidden="true">{t('key.commandEnter')}</span>
             </Button>
             {standing && (
-              <Button variant="outline" disabled={answered} onClick={() => { answer('allowed-once', 'session') }}>
+              <Button size="sm" variant="outline" disabled={answered} onClick={() => { answer('allowed-once', 'session') }}>
                 {t('allowSession')}
               </Button>
             )}
             {standing && (
-              <Button variant="outline" disabled={answered} onClick={() => { answer('allowed-once', 'always') }}>
+              <Button size="sm" variant="outline" disabled={answered} onClick={() => { answer('allowed-once', 'always') }}>
                 {t('allowAlways')}
               </Button>
             )}
             <span className={css.spacer} />
-            <Button variant="outline" className={css.reject} disabled={answered} onClick={() => { answer('rejected', 'once') }}>
+            <Button size="sm" variant="outline" className={css.reject} disabled={answered} onClick={() => { answer('rejected', 'once') }}>
               {t('reject')}
               <span className={css.key} aria-hidden="true">{t('key.deny')}</span>
             </Button>
@@ -191,10 +224,12 @@ export function ApprovalDecisionCard(props: {
   onReject: () => void
 }) {
   return <section className={css.card} aria-label={props.reason} aria-busy={props.disabled}>
-    <div className={css.headline}>{props.reason}</div>
+    <div className={css.body}>
+      <div className={css.headline}>{props.reason}</div>
+    </div>
     <div className={css.actionRow}>
-      <Button variant="outline" disabled={props.disabled} onClick={props.onReject}>{props.rejectLabel}</Button>
-      <Button variant="primary" disabled={props.disabled} onClick={props.onAllow}>{props.allowLabel}</Button>
+      <Button size="sm" variant="outline" disabled={props.disabled} onClick={props.onReject}>{props.rejectLabel}</Button>
+      <Button size="sm" variant="primary" disabled={props.disabled} onClick={props.onAllow}>{props.allowLabel}</Button>
     </div>
   </section>
 }

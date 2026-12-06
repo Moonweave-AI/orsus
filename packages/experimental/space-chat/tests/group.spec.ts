@@ -96,7 +96,7 @@ describe('reply routing', () => {
     expect(h.directMessages).toHaveLength(1)
     expect(JSON.stringify(h.directMessages[0]!.message.content)).toMatch(/addressed\\":\\"lead/)
     expect(JSON.stringify(h.directMessages[0]!.message.content)).toContain('group_rules')
-    expect(JSON.stringify(h.directMessages[0]!.message.content)).toContain('Coordinate this group request')
+    expect(JSON.stringify(h.directMessages[0]!.message.content)).toContain('Coordinate visibly in chat')
     expect(JSON.stringify(h.directMessages[0]!.message.content)).not.toContain('do NOT call send_message')
   })
 
@@ -119,7 +119,7 @@ describe('reply routing', () => {
     expect(posted.deliveries.map(delivery => delivery.resident)).toEqual([role2, role3])
     const deliveredText = JSON.stringify(h.directMessages.at(-1)!.message.content)
     expect(deliveredText).toMatch(/addressed\\":\\"mention/)
-    expect(deliveredText).toContain('You were directly addressed in this group message')
+    expect(deliveredText).toContain('You were directly addressed in this group')
     expect(deliveredText).not.toContain('do NOT call send_message')
   })
 

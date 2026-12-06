@@ -429,7 +429,6 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
   const checkpoints = props.useCheckpoints(value => value)
   const allowances = props.useAllowances(value => value)
   const people = props.usePeople(value => value as readonly EnrichedPerson[])
-  const plugins = props.usePlugins === undefined ? [] : props.usePlugins(value => value)
   const selectedOverrides = useSyncExternalStore(
     selection?.subscribe ?? NOOP_SUBSCRIBE,
     selection?.getSnapshot ?? (() => EMPTY_SELECTION),
@@ -462,7 +461,6 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
     ?? (boundPerson?.autonomy === 'ask' || boundPerson?.autonomy === 'auto' || boundPerson?.autonomy === 'full'
       ? boundPerson.autonomy
       : 'auto')
-  const agentPerms = boundPerson?.perms
   const motionAgentId = resolvedAgent?.id ?? workSession?.agent ?? BUILTIN_SESSION_AGENT_ID
   const agentName = resolvedAgent?.name ?? (agentId === undefined ? t('agent') : nameOf(agentId))
   const activeAllowances = agentId === undefined ? [] : allowances.filter(allowance => allowance.agent === agentId && allowance.status === 'active')
@@ -637,7 +635,6 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
       >
         <KeyRound size={14} />
         <span className={css.permModeBadge} data-mode={unifiedMode}>{modeBadgeText(unifiedMode, t)}</span>
-        {activeAllowances.length > 0 && <span className={css.branchCount}>{activeAllowances.length}</span>}
       </button>
       <button
         type="button"
@@ -672,9 +669,6 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
                 run('setAutonomy', { agent: agentId, autonomy: mode })
               }
             }}
-            agentPerms={agentPerms}
-            plugins={plugins}
-            onSetAccess={agentId === undefined ? undefined : (plugin, level) => { run('setAccess', { agent: agentId, plugin, level }) }}
             onOpenAgentProfile={
               agentId === undefined || openAgentPermissions === undefined
                 ? undefined

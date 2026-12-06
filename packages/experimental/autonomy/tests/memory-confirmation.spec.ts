@@ -41,11 +41,11 @@ describe('turnUntrusted and turnInputTrust', () => {
     expect(service.turnUntrusted(agent.session)).toBe(true)
     expect(service.turnInputTrust(agent.session)).toBe('untrusted')
 
-    // Internal input allows `internal` memory storage while keeping the L1 action cap.
+    // Internal input allows `internal` memory storage without globally clamping routine writes.
     service.noteInput(agent.session, token, 'internal')
     expect(service.turnUntrusted(agent.session)).toBe(true)
     expect(service.turnInputTrust(agent.session)).toBe('internal')
-    expect(service.evaluate(agent, 'write', { file_path: 'a' }, charter({ 'write-domain': 4 })).effectiveLevel).toBe(1)
+    expect(service.evaluate(agent, 'write', { file_path: 'a' }, charter({ 'write-domain': 4 })).effectiveLevel).toBe(4)
 
     // Untrusted input taints the turn; a later internal input cannot untaint it.
     service.noteInput(agent.session, token, 'untrusted')
@@ -99,7 +99,7 @@ describe('turnUntrusted and turnInputTrust', () => {
     expect(service.turnInputTrust(agent.session)).toBe('internal')
   })
 
-  it('caps every class at L1 after a recalled untrusted fact marks the turn', () => {
+  it('marks the turn untrusted after a recalled untrusted fact without globally clamping routine writes to L1', () => {
     const service = new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true)
     const agent = agentOf('s-cap')
     service.registerWriteScope(() => [WORKTREE])
@@ -107,10 +107,12 @@ describe('turnUntrusted and turnInputTrust', () => {
     const token = service.turnToken(agent.session)
     if (token === undefined) throw new Error('no turn token')
     service.noteInput(agent.session, token, 'verified')
-    const levelOf = () => service.evaluate(agent, 'write', { file_path: 'a' }, charter({ 'write-domain': 4 })).effectiveLevel
-    expect(levelOf()).toBe(4)
+    const evaluate = () => service.evaluate(agent, 'write', { file_path: 'a' }, charter({ 'write-domain': 4 }))
+    expect(evaluate()).toMatchObject({ untrusted: false, effectiveLevel: 4 })
     service.noteInput(agent.session, token, 'untrusted')
-    expect(levelOf()).toBe(1)
+    expect(evaluate()).toMatchObject({ untrusted: true, effectiveLevel: 4 })
+    expect(service.turnUntrusted(agent.session)).toBe(true)
+    expect(service.turnInputTrust(agent.session)).toBe('untrusted')
   })
 })
 

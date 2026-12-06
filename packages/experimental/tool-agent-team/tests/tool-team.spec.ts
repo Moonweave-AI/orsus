@@ -778,4 +778,24 @@ describe('dsh-tool-team', () => {
     await vi.waitFor(() => { expect(ctx.agents.get(childId)).toBeUndefined() }, { timeout: 5_000 })
     expect(ctx.agentTeams.listMembers(lead)[1]).toMatchObject({ provider: 'team-fresh' })
   })
+
+  it('does not install team:policy, team:identity, or swarm tools onto chat: Resident sessions', async () => {
+    const { ctx } = await setup([])
+    const chatSessionId = SessionId('resident-chat-session-1')
+    ctx.provide('residentBindings' as never, {
+      boundResidentId: (id: string) => id === chatSessionId ? 'res-scout' : undefined,
+    } as never)
+    ctx.provide('residents' as never, {
+      threads: (id: string) => id === 'res-scout'
+        ? [{ sessionId: chatSessionId, topicKey: 'chat:ch-group-1' }]
+        : [],
+    } as never)
+    const chatAgent = await ctx.agentLoop.create(chatSessionId, { provider: 'mock', model: 'mock' })
+    const assembled = await assembly(ctx, chatAgent)
+    const toolNames = assembled.tools.map(schema => schema.name)
+    expect(toolNames).not.toContain('spawn_teammate')
+    expect(toolNames).not.toContain('dispatch_swarm_wave')
+    expect(assembled.sections.find(section => section.name === 'team:policy')).toBeUndefined()
+    expect(assembled.contexts.find(entry => entry.name === 'team:identity')).toBeUndefined()
+  })
 })

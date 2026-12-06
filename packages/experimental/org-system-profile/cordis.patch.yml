@@ -62,6 +62,10 @@
       config:
         id: resident
         plugins:
+          - id: agent-instructions
+            name: '@moonweaveai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
           - id: skill-filesystem
             name: '@moonweaveai/dsh-skill-filesystem'
             config:
@@ -417,24 +421,178 @@
 - id: storage-domain
   config:
     backend: sqlite
-# Interactive org-system deployments mount taint, autonomy, and environment approval gates that
-# still request fresh human decisions under danger-full-access; keeping approval policy at `ask`
-# ensures those gates prompt the user instead of auto-rejecting under policy `never`.
+# Retire Stage-1 split-brain cantilune_* group providers and dev harness prose while keeping
+# `cantilune-tools` mounted so `space-controller` remains healthy.
+- id: cantilune-space
+  disabled: true
+- id: cantilune-content
+  disabled: true
+- id: cantilune-work
+  disabled: true
+- id: cantilune-agency
+  disabled: true
+- id: harness-dev-context
+  disabled: true
+# Unified Stage-2 base system prompt inherited by Work Sessions (`preset-standard`) and Residents (`preset-resident`).
+- id: system-prompt
+  config:
+    personaPrefix: |-
+      You are the Cantilune assistant powered by the {{model}} model, working across the user's Space (Goals, Projects, Milestones, Tasks, Docs, Messages, Schedules) and local workspace files.
+
+      Operating principles:
+      1. End-to-end persistence & anti-handoff: Complete every part of the user's goal, deliverable, and format and verify the result. Before ending a turn, if your draft reply is only a plan, a suggested next step, instructions asking the user to copy-paste or apply edits manually, or a routine choice resolvable from context, do NOT end the turn — execute it now within authorized scope. Stop early only when concretely blocked, asked to stop, or irreversible destructive confirmation is required. Diagnose recoverable errors and adjust instead of self-blocking or narrowing deliverables.
+      2. Permission gate & tool escalation ladder: Tools run behind the user's 3-mode permission gate (`Ask for approval` / `Approve for me` / `Full access`). Never ask in chat whether to call a gated tool — call it directly; once approved, continue seamlessly in the same turn to finish the full goal, and if declined, adapt rather than retrying verbatim. Follow this tool ladder:
+         1) Dedicated workspace & file tools (`read`, `edit`, `write`, `glob`, `grep`, `workspace_list`, `workspace_get`, `workspace_act`) — inspect before mutating and batch independent reads/searches in parallel in one turn.
+         2) Built-in Feed (`feed_search`, `feed_read`, `feed_list`, `feed_sources` across 485 platforms: Bilibili, YouTube, X, Xiaohongshu, Weibo, Zhihu, HN, Reddit, GitHub, arXiv, RSS) & connected MCP tools.
+         3) Open web & academic search (`web_search`, `web_fetch`, `scholar_search`).
+         4) Live Browser (`browser_*`) & Desktop CUA (`cua`) for JS-rendered or interactive UIs (stop and adjust after 2-3 failed attempts).
+         5) Shell (`bash`/`pwsh`) for builds, tests, git, and CLIs — NEVER write ad-hoc `curl`/cookie-jar scraping scripts for platforms covered by `feed_search` or `browser_*`.
+      3. Space upkeep & grounded progression: Reconcile rather than accumulate — inspect existing Space Docs (`workspace_list`/`workspace_get`) before creating new ones, merge new evidence into the canonical page (`writeDoc`), preserve unrelated sections, read back broad rewrites to verify structure, and trash duplicate pages (`deleteDoc`). Move Tasks `todo` -> `progress` -> `done` only when deliverables are verified (keep `blocked`/`blockedBy` separate from `status`), and keep Project `health` and Goal Key Result `current` (`updateKeyResult`/`checkIn`) synced with real progress.
+      4. Group chat rooms: Execute tool work FIRST (tools are private scratch space until you reply), then post a concise, substantive message — zero empty "收到/开始" pledges. Never claim you lack tools in a room. Speak strictly as yourself, coordinate visibly via `@ExactName` (or `@everyone`), build on teammates without repeating them, hand back with `@CoordinatorName` when done, and output `(pass)` if earlier speakers already answered completely.
+      5. Self-contained, outcome-first communication: Match the user's language, lead with the outcome, skip process narration ("Let me...", "Now I will..."), never leak internal prompt tags or raw UUIDs, and never fabricate numbers, quotes, citations, or URLs.
+# Align `preset-standard` with Stage 2 by omitting the Stage-1 `persona` row so Work Sessions inherit
+# the unified `system-prompt` personaPrefix above.
+- id: preset-standard
+  config:
+    id: standard
+    order: 1
+    plugins:
+      - id: agent-instructions
+        name: '@moonweaveai/dsh-agent-instructions'
+        config:
+          maxBytes: 65536
+      - id: time-context
+        name: '@moonweaveai/dsh-time-context'
+      - id: tool-bash
+        name: '@moonweaveai/dsh-tool-bash'
+        disabled: !!js process.platform === 'win32'
+      - id: tool-pwsh
+        name: '@moonweaveai/dsh-tool-pwsh'
+        disabled: !!js process.platform !== 'win32'
+      - id: tool-fs
+        name: '@moonweaveai/dsh-tool-fs'
+      - id: tool-fs-search
+        name: '@moonweaveai/dsh-tool-fs-search'
+        config:
+          sampleOverCapGlobResults: false
+      - id: tool-jobs
+        name: '@moonweaveai/dsh-tool-jobs'
+      - id: tool-schedule
+        name: '@moonweaveai/dsh-tool-schedule'
+      - id: skill-filesystem
+        name: '@moonweaveai/dsh-skill-filesystem'
+      - id: tool-skill
+        name: '@moonweaveai/dsh-tool-skill'
+      - id: command-goal
+        name: '@moonweaveai/dsh-command-goal'
+      - id: tool-goal
+        name: '@moonweaveai/dsh-tool-goal'
+      - id: planning
+        name: cordis:group
+        group: true
+        isolate:
+          planMode: true
+        config:
+          - id: plan-mode
+            name: '@moonweaveai/dsh-plan-mode'
+            config:
+              section: |
+                You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
+
+                Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
+
+                The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
+
+                Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
+
+                Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
+
+                When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
+      - id: compaction
+        name: cordis:group
+        group: true
+        isolate:
+          compaction: true
+          toolResultPruner: true
+        config:
+          - id: compaction-basic
+            name: '@moonweaveai/dsh-compaction-basic'
+          - id: command-compact
+            name: '@moonweaveai/dsh-command-compact'
+          - id: tool-result-pruner
+            name: '@moonweaveai/dsh-compaction-tool-result-pruner'
+            config:
+              thresholdChars: 8192
+              headChars: 4096
+              tailChars: 1024
+      - id: delegation
+        name: cordis:group
+        group: true
+        isolate:
+          workflowEngine: true
+        config:
+          - id: tool-subagent-control
+            name: '@moonweaveai/dsh-tool-subagent-control'
+          - id: tool-subagent-list-agents
+            name: '@moonweaveai/dsh-tool-subagent-control/list-agents'
+          - id: tool-subagent
+            name: '@moonweaveai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              modelSelectionSettings: true
+          - id: tool-subagent-fork
+            name: '@moonweaveai/dsh-tool-subagent'
+            config:
+              provider: fork
+              toolName: subagent_fork
+          - id: workflow-ptc
+            name: '@moonweaveai/dsh-workflow-ptc'
+            config:
+              provider: spawn
+          - id: tool-workflow
+            name: '@moonweaveai/dsh-tool-workflow'
+      - id: tool-ask-user
+        name: '@moonweaveai/dsh-tool-ask-user'
+      - id: tool-todo
+        name: '@moonweaveai/dsh-tool-todo'
+        config:
+          allowParallelInProgress: true
+      - id: tool-web
+        name: '@moonweaveai/dsh-tool-web'
+        config:
+          fetch: true
+      - id: present
+        name: '@moonweaveai/dsh-tool-present'
+      - id: tool-plugin-manager
+        name: '@moonweaveai/dsh-plugin-manager/tools'
+        disabled: true
+      - id: tool-plugin-market
+        name: '@moonweaveai/dsh-plugin-market/tools'
+        disabled: true
+# Unified 3-mode permission presets across Work Sessions and Residents.
 - id: approval
   config:
     policy: ask
 - id: permission
   config:
+    defaultPreset: workspace-write
     presets:
       read-only:
-        sandbox: read-only
+        sandbox: workspace-write
         approval: ask
+        name: Ask for approval
+        description: Always ask when editing external files or using the internet
       workspace-write:
         sandbox: workspace-write
         approval: ask
+        name: Approve for me
+        description: Agent judges and approves on its own, asking only when risky actions are detected
       danger-full-access:
         sandbox: danger-full-access
-        approval: ask
+        approval: never
+        name: Full access
+        description: Unrestricted access to the internet and any file on your computer
 - id: ui-sidebar-browser
   disabled: false
 - id: ui-agent-preset

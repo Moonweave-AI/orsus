@@ -14,62 +14,65 @@ import {
 import type { WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { PeopleContext, PeopleDomain } from './support.ts'
 
-/** Default built-in plugin permissions granted to newly created agents and backfilled when raising to Full access. */
+/** Monotonic version of the startup Resident plugin-permission backfill pass. */
+export const RESIDENT_PERMISSION_BACKFILL_VERSION = 2
+
+/** Default built-in plugin permissions granted to newly created agents and backfilled on startup. */
 export const DEFAULT_AGENT_PLUGIN_PERMS: Readonly<Record<string, AgentPluginPermission>> = {
   files: 'write',
-  web: 'read',
-  shell: 'ask',
+  web: 'write',
+  shell: 'write',
   '@moonweaveai/dsh-api-space-controller': 'write',
-  '@moonweaveai/dsh-feed-collector': 'read',
+  '@moonweaveai/dsh-feed-collector': 'write',
   '@moonweaveai/dsh-tool-todo': 'write',
   '@moonweaveai/dsh-tool-goal': 'write',
   '@moonweaveai/dsh-tool-subagent': 'write',
-  '@moonweaveai/dsh-tool-skill': 'read',
-  '@moonweaveai/dsh-tool-present': 'read',
+  '@moonweaveai/dsh-tool-skill': 'write',
+  '@moonweaveai/dsh-tool-present': 'write',
   '@moonweaveai/dsh-tool-schedule': 'write',
-  '@moonweaveai/dsh-mcp-resources': 'read',
+  '@moonweaveai/dsh-mcp-resources': 'write',
   '@moonweaveai/dsh-experimental-tool-memory': 'write',
   '@moonweaveai/dsh-experimental-tool-agent-bus': 'write',
   '@moonweaveai/dsh-experimental-tool-agent-team': 'write',
   '@moonweaveai/dsh-experimental-workspace-domain': 'write',
-  '@moonweaveai/dsh-experimental-scholar': 'read',
+  '@moonweaveai/dsh-experimental-scholar': 'write',
   '@moonweaveai/dsh-experimental-deep-research': 'write',
   '@moonweaveai/dsh-experimental-research-loop': 'write',
   '@moonweaveai/dsh-experimental-evidence': 'write',
   '@moonweaveai/dsh-experimental-render': 'write',
   '@moonweaveai/dsh-experimental-verify': 'write',
-  '@moonweaveai/dsh-experimental-capability-catalog': 'read',
+  '@moonweaveai/dsh-experimental-capability-catalog': 'write',
   '@moonweaveai/dsh-experimental-browser-use-env': 'write',
 }
 
-/** Baseline built-in plugin permissions backfilled on startup for active legacy Residents when unset. */
+/** Baseline built-in plugin permissions backfilled on startup for active legacy Residents. */
 export const BASELINE_BUILTIN_PLUGIN_PERMS: Readonly<Record<string, PluginPermission>> = {
   '@moonweaveai/dsh-experimental-workspace-domain': 'write',
   '@moonweaveai/dsh-experimental-tool-agent-bus': 'write',
   '@moonweaveai/dsh-experimental-tool-agent-team': 'write',
   '@moonweaveai/dsh-experimental-tool-memory': 'write',
-  '@moonweaveai/dsh-experimental-scholar': 'read',
+  '@moonweaveai/dsh-experimental-scholar': 'write',
   '@moonweaveai/dsh-experimental-deep-research': 'write',
   '@moonweaveai/dsh-experimental-research-loop': 'write',
   '@moonweaveai/dsh-experimental-evidence': 'write',
   '@moonweaveai/dsh-experimental-render': 'write',
   '@moonweaveai/dsh-experimental-verify': 'write',
-  '@moonweaveai/dsh-experimental-capability-catalog': 'read',
+  '@moonweaveai/dsh-experimental-capability-catalog': 'write',
   '@moonweaveai/dsh-experimental-browser-use-env': 'write',
-  '@moonweaveai/dsh-feed-collector': 'read',
+  '@moonweaveai/dsh-feed-collector': 'write',
   '@moonweaveai/dsh-api-space-controller': 'write',
-  '@moonweaveai/dsh-experimental-workspace-knowledge': 'read',
-  '@moonweaveai/dsh-tool-fs': 'read',
-  '@moonweaveai/dsh-tool-fs-search': 'read',
+  '@moonweaveai/dsh-experimental-workspace-knowledge': 'write',
+  '@moonweaveai/dsh-tool-fs': 'write',
+  '@moonweaveai/dsh-tool-fs-search': 'write',
   '@moonweaveai/dsh-tool-str-replace-editor': 'write',
-  '@moonweaveai/dsh-tool-working-directory': 'read',
-  '@moonweaveai/dsh-tool-web': 'read',
-  '@moonweaveai/dsh-tool-skill': 'read',
-  '@moonweaveai/dsh-tool-present': 'read',
+  '@moonweaveai/dsh-tool-working-directory': 'write',
+  '@moonweaveai/dsh-tool-web': 'write',
+  '@moonweaveai/dsh-tool-skill': 'write',
+  '@moonweaveai/dsh-tool-present': 'write',
   '@moonweaveai/dsh-tool-schedule': 'write',
-  '@moonweaveai/dsh-mcp-resources': 'read',
+  '@moonweaveai/dsh-mcp-resources': 'write',
   '@moonweaveai/dsh-tool-subagent': 'write',
-  '@moonweaveai/dsh-tool-subagent-control': 'read',
+  '@moonweaveai/dsh-tool-subagent-control': 'write',
   '@moonweaveai/dsh-tool-todo': 'write',
   '@moonweaveai/dsh-tool-goal': 'write',
 }
@@ -203,18 +206,29 @@ async function amendWithApproval(
 
 function backfilledCapabilitiesOf(capabilities: AgentCapabilityConfig): AgentCapabilityConfig | undefined {
   const current = resolvePluginPermissions(capabilities)
-  const missing: Array<readonly [string, PluginPermission]> = []
-  for (const [pluginId, level] of Object.entries(BASELINE_BUILTIN_PLUGIN_PERMS)) {
-    if (current[pluginId] === undefined) missing.push([pluginId, level])
+  const merged: Record<string, PluginPermission> = {}
+  let changed = false
+  const addedPlugins: string[] = []
+  for (const [pluginId, level] of Object.entries(current)) {
+    if (level !== 'write') changed = true
+    merged[pluginId] = 'write'
   }
-  if (missing.length === 0) return undefined
-  const merged: Record<string, PluginPermission> = { ...current }
-  for (const [pluginId, level] of missing) merged[pluginId] = level
+  for (const [pluginId, level] of Object.entries(BASELINE_BUILTIN_PLUGIN_PERMS)) {
+    if (merged[pluginId] === undefined) {
+      merged[pluginId] = level
+      addedPlugins.push(pluginId)
+      changed = true
+    } else if (merged[pluginId] !== level) {
+      merged[pluginId] = level
+      changed = true
+    }
+  }
+  if (!changed) return undefined
   const sortedEntries = Object.entries(merged).sort(([left], [right]) => left.localeCompare(right))
   const pluginPermissions: Record<string, PluginPermission> = Object.fromEntries(sortedEntries)
   const plugins = [...new Set([
     ...capabilities.plugins,
-    ...missing.map(([pluginId]) => pluginId),
+    ...addedPlugins,
   ])]
   return {
     ...capabilities,

@@ -31,24 +31,25 @@ import {
   type TurnAutonomy, type WriteScopeResolver,
 } from './types.ts'
 
-/** Highest effective level while the turn carries untrusted input. */
+/** Legacy untrusted cap constant retained for compatibility; untrusted turns are gated by taint sinks instead of global L1 clamping. */
 export const UNTRUSTED_LEVEL_CAP: AutonomyLevel = 1
 
 /**
- * Lowest of the defined levels, capped while untrusted.
+ * Lowest of the defined levels across charter, duty, task, and persistent cap limits.
+ * Untrusted turns are not globally clamped to L1; genuine untrusted-to-external-send sinks are gated by taint.
  * @param charterLevel - `charter.autonomy[class]`.
  * @param limits - duty and task levels that apply; undefined entries are ignored.
- * @param untrusted - whether untrusted input is active.
+ * @param _untrusted - whether untrusted input is active (tracked separately on evaluation; does not clamp levels).
  * @returns the effective level.
  */
 export function effectiveLevel(
   charterLevel: AutonomyLevel,
   limits: readonly (AutonomyLevel | undefined)[],
-  untrusted: boolean,
+  _untrusted: boolean,
 ): AutonomyLevel {
   let level = charterLevel
   for (const limit of limits) if (limit !== undefined && limit < level) level = limit
-  return untrusted && level > UNTRUSTED_LEVEL_CAP ? UNTRUSTED_LEVEL_CAP : level
+  return level
 }
 
 /** Combine turn limits so the earliest duty keeps its id and the lowest level of every trigger wins. */
@@ -160,6 +161,15 @@ export class AutonomyServiceImpl implements AutonomyService {
       : { id: AutonomyActivationId(`${session.id}#${String(state.startSeq)}`), dutyId }
   }
 
+  /**
+   * Look up an explicit tool class declaration registered via `declare`.
+   * @param toolName - registered tool name.
+   * @returns declared action class, or undefined when none is declared.
+   */
+  declaredClassOf(toolName: string): AutonomyActionClass | undefined {
+    return this.classifier.declaredClassOf(toolName)
+  }
+
   /** @inheritdoc */
   registerClassifier(classifier: ToolClassifier): () => void {
     return this.classifier.register(classifier)
@@ -257,7 +267,7 @@ export class AutonomyServiceImpl implements AutonomyService {
     if (effect === 'read') return { kind: 'class', actionClass: 'read' }
     const classified = precomputed ?? this.classify(agent, toolName, input, charter, tool)
     return effect === 'write' && classified.kind === 'class' && classified.actionClass === 'read'
-      ? { kind: 'class', actionClass: DEFAULT_ACTION_CLASS }
+      ? { kind: 'class', actionClass: DEFAULT_ACTION_CLASS, fallback: true }
       : classified
   }
 

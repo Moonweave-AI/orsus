@@ -16,6 +16,8 @@ export interface ApprovalCardViewProps {
   readonly t: ApprovalCardTranslate
   /** Opens the live view where a human completes the step; the takeover action shows only with it and a card that asks for one. */
   readonly onOpenTakeover?: (() => void) | undefined
+  /** Compact floating preview mode: collapses multi-line bodies, diffs, and full JSON behind a Details toggle. */
+  readonly compact?: boolean | undefined
 }
 
 const SIGN_LABEL = {
@@ -66,6 +68,17 @@ function CardLines({ lines, t }: { readonly lines: readonly ApprovalCardLine[]; 
   )
 }
 
+function compactSummaryOf(card: ApprovalCard): string | undefined {
+  const firstRow = card.rows[0]
+  if (firstRow !== undefined) return firstRow.value.replace(/\s+/gu, ' ').trim()
+  const firstLine = card.lines[0]
+  if (firstLine !== undefined) return `${firstLine.sign} ${firstLine.text}`.replace(/\s+/gu, ' ').trim()
+  if (card.text !== undefined) return card.text.replace(/\s+/gu, ' ').trim()
+  const firstExtra = card.extras[0]
+  if (firstExtra !== undefined) return `${firstExtra.name}: ${firstExtra.value}`.replace(/\s+/gu, ' ').trim()
+  return undefined
+}
+
 /**
  * Render the card of a gated call. Every value is shown as text; nothing from the call is interpreted as markup.
  * Long values and lines expand in place, argument fields that no row shows follow the rows, and the exact arguments
@@ -73,10 +86,47 @@ function CardLines({ lines, t }: { readonly lines: readonly ApprovalCardLine[]; 
  * @param props - card, translator and optional takeover opener.
  * @returns the card body, without decision buttons.
  */
-export function ApprovalCardView({ card, t, onOpenTakeover }: ApprovalCardViewProps) {
+export function ApprovalCardView({ card, t, onOpenTakeover, compact = false }: ApprovalCardViewProps) {
+  const [expanded, setExpanded] = useState(!compact)
+  const summary = compactSummaryOf(card)
+
+  if (compact && !expanded) {
+    return (
+      <div className={css.compactCard} data-approval-card={card.kind}>
+        <div className={css.compactRow}>
+          <span className={css.compactBadge}>{t(`card.${card.kind}`)}</span>
+          {summary !== undefined && <span className={css.compactPreview} title={summary}>{summary}</span>}
+          <button
+            type="button"
+            className={css.compactToggle}
+            aria-expanded={false}
+            onClick={() => { setExpanded(true) }}
+          >
+            {t('details')}
+          </button>
+        </div>
+        {card.takeover && onOpenTakeover !== undefined && (
+          <Button variant="outline" size="sm" className={css.takeover} onClick={onOpenTakeover}>{t('card.takeover')}</Button>
+        )}
+      </div>
+    )
+  }
+
   return (
-    <div className={css.card} data-approval-card={card.kind}>
-      <h4 className={css.title}>{t(`card.${card.kind}`)}</h4>
+    <div className={compact ? `${css.card} ${css.compactExpanded}` : css.card} data-approval-card={card.kind}>
+      <div className={css.titleRow}>
+        <h4 className={css.title}>{t(`card.${card.kind}`)}</h4>
+        {compact && (
+          <button
+            type="button"
+            className={css.compactToggle}
+            aria-expanded={true}
+            onClick={() => { setExpanded(false) }}
+          >
+            {t('hideDetails')}
+          </button>
+        )}
+      </div>
       {card.rows.length > 0 && (
         <dl className={css.rows}>
           {card.rows.map(row => (

@@ -437,15 +437,22 @@ describe('the waterfall after autonomy', () => {
     const r = await rig(new MemoryStorageMedia(), 60, undefined, { maxApprovalArgumentChars: 64 })
     const later = vi.fn()
     r.host.ctx.on('tools/pre-execute', async (_exec, next) => { later(); return next() })
-    const refuse = async (id: string, levels: Parameters<typeof charter>[0], args: unknown, trust: 'untrusted' | 'verified'): Promise<string | undefined> => {
+    const refuse = async (
+      id: string,
+      levels: Parameters<typeof charter>[0],
+      args: unknown,
+      trust: 'untrusted' | 'verified',
+      policy?: 'never',
+    ): Promise<string | undefined> => {
       const agent = agentOf(id, r.host.ctx)
       r.host.bind(agent, charter(levels))
+      if (policy !== undefined) agent.session.append('approval/policy', { policy })
       agent.session.append('turn/start', { turn: 1 })
       r.host.service.noteInput(agent.session, turnToken(r.host.service, agent.session), trust)
       return (await r.host.run(agent, 'mcp_send', args)).error?.info?.code
     }
-    // Level 0 of the class (untrusted input cannot ask on demand) and arguments too long to review are refused before `next()`.
-    expect(await refuse('l0', { 'external-send': 0 }, { to: 'x' }, 'untrusted')).toBe('AUTONOMY_L0')
+    // Level 0 under a non-prompting (`never`) approval policy and arguments too long to review are refused before `next()`.
+    expect(await refuse('l0', { 'external-send': 0 }, { to: 'x' }, 'untrusted', 'never')).toBe('AUTONOMY_L0')
     expect(await refuse('long', { 'external-send': 4 }, { body: 'x'.repeat(200) }, 'verified')).toBe('AUTONOMY_APPROVAL_UNREVIEWABLE')
     expect(later).not.toHaveBeenCalled()
     r.host.service.declare('wire', 'payment')

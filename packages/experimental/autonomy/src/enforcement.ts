@@ -11,12 +11,13 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import { SessionSeq, type Session } from '@moonweaveai/dsh-session'
 import { InboxItemId, argumentsHashOf } from '@moonweaveai/dsh-experimental-human-inbox'
 import { autonomyVectorOf, residentBindingForSession } from '@moonweaveai/dsh-experimental-resident'
-import { MCP_PLUGIN_PREFIX, pluginPermission, type Charter, type PluginPermission, type ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { type Charter, type PluginPermission, type ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   RUN_CODE_NAME, type PostToolDecision, type PreToolDecision, type ToolDefinition, type ToolEffect, type ToolEffectLease,
   type ToolExecution,
 } from '@moonweaveai/dsh-tools'
-import { isStage2ActionClass, type Stage2ActionClass } from './action-classes.ts'
+import { isStage2ActionClass, stage2ClassOf, type Stage2ActionClass } from './action-classes.ts'
+import { isInternetToolCall, isRiskyShellCommand, isWithinRoots } from './classifier.ts'
 import { safetyFloorVerdict, shellCommandOf } from './safety-floor.ts'
 import { matcherOf } from './allowance-scope.ts'
 import type { AutonomyAllowanceService } from './allowance-types.ts'
@@ -111,9 +112,6 @@ function deny(code: AutonomyDenialCode, reason: string): PreToolDecision {
   return { kind: 'deny', reason, info: { name: AUTONOMY_DENIAL_NAME, code, reason } }
 }
 
-/** Plugin id attested on the shared `mcp-resources` tools. */
-const MCP_RESOURCES_PLUGIN_ID = '@moonweaveai/dsh-mcp-resources'
-
 /** Names of the shared `mcp-resources` tools; each takes the MCP server it reads from as the `server` argument. */
 const MCP_RESOURCE_TOOL_NAMES: ReadonlySet<string> = new Set(['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'])
 
@@ -124,32 +122,6 @@ function mcpResourceServerOf(exec: ToolExecution): string | undefined {
   return typeof args === 'object' && args !== null && 'server' in args && typeof args.server === 'string'
     ? args.server
     : undefined
-}
-
-/** Apply the resident's plugin permissions to one attested call. */
-function accessOf(exec: ToolExecution, charter: Charter, lease: ToolEffectLease): Access | Refusal {
-  const resourceServer = lease.plugin === MCP_RESOURCES_PLUGIN_ID ? mcpResourceServerOf(exec) : undefined
-  const permission = lease.intrinsic
-    ? 'read'
-    : pluginPermission(charter.capabilities, lease.plugin)
-      ?? (resourceServer === undefined ? undefined : pluginPermission(charter.capabilities, `${MCP_PLUGIN_PREFIX}${resourceServer}`))
-  if (permission === undefined) {
-    return {
-      code: 'AUTONOMY_PLUGIN_UNAVAILABLE',
-      reason: `Not allowed: '${exec.name}' belongs to plugin '${lease.plugin}', which this agent does not have.`,
-    }
-  }
-  if (permission === 'read' && lease.effect === 'write') {
-    return {
-      code: 'AUTONOMY_PLUGIN_READ_ONLY',
-      reason: `Not allowed: this call of '${exec.name}' writes, and this agent's access to plugin '${lease.plugin}' is read-only.`,
-    }
-  }
-  return { permission, effect: lease.effect, lease }
-}
-
-function needsHumanApproval(access: Access): boolean {
-  return access.permission === 'ask' && access.effect === 'write'
 }
 
 /** Whether an unattested registered tool (e.g. an MCP or newly installed plugin tool) is read-only/idempotent. */
@@ -268,10 +240,78 @@ function keepsDefaultClassLevel(
   return definition !== undefined && isReadOnlyUnattestedTool(exec.name, definition, exec.arguments, classification)
 }
 
+/** Unified 3-mode permission stance shared across Work Sessions and Resident sessions. */
+type PermissionMode = 'ask' | 'auto' | 'full'
+
+/** Category explaining why an in-flight approval prompt is requested. */
+type PromptReasonKind = 'external-file' | 'internet' | 'risky-shell' | 'risky-action'
+
+const ORDINARY_FILE_WRITE_TOOLS: ReadonlySet<string> = new Set(['write', 'edit'])
+const ORDINARY_SHELL_TOOLS: ReadonlySet<string> = new Set(['bash', 'pwsh'])
+
+function stringArgOf(input: unknown, key: string): string | undefined {
+  if (typeof input !== 'object' || input === null) return undefined
+  const value = (input as Readonly<Record<string, unknown>>)[key]
+  return typeof value === 'string' ? value : undefined
+}
+
+/** Check whether an ordinary-session file or shell call targets a path outside the workspace roots. */
+function ordinaryExternalEditOf(exec: ToolExecution, roots: readonly string[]): string | undefined {
+  if (ORDINARY_FILE_WRITE_TOOLS.has(exec.name)) {
+    const path = stringArgOf(exec.arguments, 'file_path')
+    if (path === undefined) return 'Write target path is missing'
+    if (!isWithinRoots(roots, path)) return `Write target '${path}' is outside the workspace`
+    return undefined
+  }
+  if (exec.name === 'str_replace_editor') {
+    const command = stringArgOf(exec.arguments, 'command')
+    if (command === 'view') return undefined
+    const path = stringArgOf(exec.arguments, 'path')
+    if (path === undefined) return 'Write target path is missing'
+    if (!isWithinRoots(roots, path)) return `Write target '${path}' is outside the workspace`
+    return undefined
+  }
+  if (ORDINARY_SHELL_TOOLS.has(exec.name)) {
+    const workdir = stringArgOf(exec.arguments, 'workdir')
+    if (workdir !== undefined && !isWithinRoots(roots, workdir)) {
+      return `Shell working directory '${workdir}' is outside the workspace`
+    }
+  }
+  return undefined
+}
+
+/** Build localized approval copy for a 3-mode prompt without internal level or draft jargon. */
+function promptCopyOf(
+  kind: PromptReasonKind,
+  toolName: string,
+  actorName?: string,
+): { readonly reason: string; readonly displayReason: { readonly en: string; readonly zh: string; readonly 'zh-CN': string } } {
+  const prefixEn = actorName === undefined ? '' : `${actorName}: `
+  const prefixZh = actorName === undefined ? '' : `${actorName} `
+  if (kind === 'external-file') {
+    const zh = `${prefixZh}请求批准编辑工作区外部文件（${toolName}）。`
+    const en = `${prefixEn}Approval needed to edit files outside the workspace (${toolName}).`
+    return { reason: en, displayReason: { en, zh, 'zh-CN': zh } }
+  }
+  if (kind === 'internet') {
+    const zh = `${prefixZh}请求批准使用互联网（${toolName}）。`
+    const en = `${prefixEn}Approval needed to use the internet (${toolName}).`
+    return { reason: en, displayReason: { en, zh, 'zh-CN': zh } }
+  }
+  if (kind === 'risky-shell') {
+    const zh = `${prefixZh}检测到风险命令，请求批准执行（${toolName}）。`
+    const en = `${prefixEn}Risky command detected; approval needed to run (${toolName}).`
+    return { reason: en, displayReason: { en, zh, 'zh-CN': zh } }
+  }
+  const zh = `${prefixZh}检测到风险操作，请求批准执行「${toolName}」。`
+  const en = `${prefixEn}Risky action detected; approval needed to run '${toolName}'.`
+  return { reason: en, displayReason: { en, zh, 'zh-CN': zh } }
+}
+
 /**
  * Register resident policy and check authority again at the actual tool body. A resident call runs only for a
- * definition that holds a live effect lease from its provider, within the resident's plugin permission and
- * autonomy level. Sessions without a resident binding are not affected.
+ * definition that holds a live effect lease from its provider, within the unified 3-mode permission stance.
+ * Ordinary sessions with `permissionPresets` mounted enforce the same 3-mode rules before tool dispatch.
  * @param ctx - Host context with the tool runtime and resident services.
  * @param service - the autonomy service.
  * @param config - policy settings.
@@ -286,7 +326,23 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   /** Whether a charter's autonomy matrix represents Full access (current or legacy full vector). */
   function isFullAutonomy(autonomy: Charter['autonomy']): boolean {
     return autonomyVectorOf(autonomy) === 'full'
-      || (autonomy['write-domain'] >= 4 && autonomy['message-human'] >= 4 && autonomy.workforce >= 3)
+      || (autonomy['write-domain'] >= 4
+        && autonomy['message-human'] >= 4
+        && autonomy['external-send'] >= 4
+        && autonomy['merge-deploy'] >= 4
+        && autonomy.workforce >= 3)
+  }
+
+  /** Read the current permission preset from `ctx.permissionPresets`, when mounted. */
+  function presetModeOf(session: Session): PermissionMode | undefined {
+    const presets = (ctx as {
+      get?: (key: string) => { readonly current?: (s: Session) => string } | undefined
+    }).get?.('permissionPresets')
+    const current = presets?.current?.(session)
+    if (current === 'danger-full-access') return 'full'
+    if (current === 'read-only') return 'ask'
+    if (current === 'workspace-write') return 'auto'
+    return undefined
   }
 
   /** Resolve the latest sandbox mode for a session from `sandboxPolicy` or the session log directly. */
@@ -299,20 +355,46 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       if (event === undefined || typeof event.data !== 'object' || event.data === null) continue
       const data = event.data as Readonly<Record<string, unknown>>
       if (event.type === 'sandbox/mode' && typeof data['mode'] === 'string') return data['mode']
-      if (event.type === 'permission/preset' && data['preset'] === 'danger-full-access') return 'danger-full-access'
+      if (event.type === 'permission/preset' && typeof data['preset'] === 'string') return data['preset']
     }
     return undefined
   }
 
   /** Resolve the effective 3-mode permission stance (`ask` | `auto` | `full`) for one resident call. */
-  function permissionModeOf(agent: Agent, charter: Charter): 'ask' | 'auto' | 'full' {
+  function permissionModeOf(agent: Agent, charter: Charter): PermissionMode {
+    const preset = presetModeOf(agent.session)
+    if (preset !== undefined) return preset
     const sandboxMode = sandboxModeOf(agent.session)
     if (sandboxMode === 'danger-full-access') return 'full'
     if (sandboxMode === 'read-only') return 'ask'
     if (isFullAutonomy(charter.autonomy)) return 'full'
     const vector = autonomyVectorOf(charter.autonomy)
-    if (vector === 'ask' || charter.autonomy['write-domain'] <= 2) return 'ask'
+    if (vector === 'ask') return 'ask'
+    // Recognize legacy persisted `ask` charters (read: 4, write-domain: 2, external-send: 2) without misclassifying custom test charters.
+    if (charter.autonomy['read'] === 4 && charter.autonomy['write-domain'] === 2 && charter.autonomy['external-send'] === 2) {
+      return 'ask'
+    }
     return 'auto'
+  }
+
+  /** Whether a session represents an unattended duty activation rather than an interactive Work or `chat:` session. */
+  function isUnattendedActivation(session: Session, resident?: ResidentId): boolean {
+    if (session.id.startsWith('chat:') || service.activationOf(session) === undefined) return false
+    if (resident !== undefined && typeof ctx.residents.threads === 'function') {
+      const threads = ctx.residents.threads(resident)
+      if (threads.some(thread => thread.sessionId === session.id && thread.topicKey.startsWith('chat:'))) {
+        return false
+      }
+    }
+    for (let seq = session.seq - 1; seq >= 0; seq -= 1) {
+      // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
+      const event: { readonly type?: string; readonly data?: unknown } | undefined = session.eventAt(SessionSeq(seq))
+      if (event?.type !== 'user/message' || typeof event.data !== 'object' || event.data === null) continue
+      const source = (event.data as { readonly source?: { readonly kind?: unknown } }).source
+      if (source?.kind === 'chat' || source?.kind === 'space-chat' || source?.kind === 'user') return false
+      if (source?.kind === 'duty-trigger') break
+    }
+    return true
   }
 
   /** A task owner's admission stands in for the effect lease; no plugin permission governs it. */
@@ -388,64 +470,18 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     })
   }
 
-  /** Whether this session can prompt a human on demand instead of hard-denying a permission/level gap. */
-  function canPromptOnDemand(session: Session, untrusted: boolean): boolean {
-    return !untrusted
-      && ctx.get('approval') !== undefined
-      && ctx.get('approval')?.effectivePolicy(session) !== 'never'
-      && service.inbox() !== undefined
+  /** Whether this session can prompt a human in-flight instead of hard-denying or drafting. */
+  function canPromptOnDemand(session: Session): boolean {
+    return ctx.get('approval') !== undefined && ctx.get('approval')?.effectivePolicy(session) !== 'never'
   }
 
-  /** Build localized presentation copy naming the resident, tool, and required permission. */
+  /** Build localized presentation copy naming the resident, tool, and prompt reason without level/draft jargon. */
   function displayReasonOf(
     actorName: string,
     toolName: string,
-    pluginId: string | undefined,
-    actionClass: AutonomyActionClass,
-    pluginEscalation: PluginEscalation | undefined,
-    levelEscalated: boolean,
-    scopeApprovalReason: string | undefined,
+    promptKind: PromptReasonKind,
   ): { readonly en: string; readonly zh: string; readonly 'zh-CN': string } {
-    if (scopeApprovalReason !== undefined) {
-      const zhText = `${actorName} 请求批准在默认工作区外使用工具「${toolName}」：${scopeApprovalReason}`
-      return {
-        en: `${actorName} needs approval to run '${toolName}' outside default scope: ${scopeApprovalReason}`,
-        zh: zhText,
-        'zh-CN': zhText,
-      }
-    }
-    if (pluginEscalation === 'AUTONOMY_PLUGIN_UNAVAILABLE' && pluginId !== undefined) {
-      const zhText = `${actorName} 需要开通插件「${pluginId}」权限以调用工具「${toolName}」。`
-      return {
-        en: `${actorName} needs access to plugin '${pluginId}' to run '${toolName}'.`,
-        zh: zhText,
-        'zh-CN': zhText,
-      }
-    }
-    if (pluginEscalation === 'AUTONOMY_PLUGIN_READ_ONLY' && pluginId !== undefined) {
-      const zhText = `${actorName} 当前对插件「${pluginId}」仅有只读权限，需要写入批准以调用「${toolName}」。`
-      return {
-        en: `${actorName} has read-only access to plugin '${pluginId}' and needs write approval for '${toolName}'.`,
-        zh: zhText,
-        'zh-CN': zhText,
-      }
-    }
-    if (levelEscalated) {
-      const zhText = `${actorName} 请求临时批准执行「${toolName}」（${actionClass}）。`
-      return {
-        en: `${actorName} needs on-demand approval to run '${toolName}' (${actionClass}).`,
-        zh: zhText,
-        'zh-CN': zhText,
-      }
-    }
-    const pluginSuffixEn = pluginId === undefined ? '' : ` via '${pluginId}'`
-    const pluginSuffixZh = pluginId === undefined ? '' : `（插件 ${pluginId}）`
-    const zhText = `${actorName} 请求批准使用工具「${toolName}」${pluginSuffixZh}。`
-    return {
-      en: `${actorName} needs approval to run '${toolName}'${pluginSuffixEn}.`,
-      zh: zhText,
-      'zh-CN': zhText,
-    }
+    return promptCopyOf(promptKind, toolName, actorName).displayReason
   }
 
   /** Store what the human's decision scope asks for, after the call itself was approved. */
@@ -573,18 +609,19 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   async function requestApproval(
     exec: ToolExecution, agent: Agent, reason: string, where: string, access: Access, argumentsJson: string,
     resident: ResidentId, grant: Grant, actionClass: AutonomyActionClass, pluginEscalation: PluginEscalation | undefined,
-    levelEscalated: boolean, scopeApprovalReason: string | undefined, sinkAsk: SinkAsk | undefined, untrusted: boolean,
+    promptKind: PromptReasonKind, sinkAsk: SinkAsk | undefined, untrusted: boolean, levelEscalated: boolean,
   ): Promise<PreToolDecision | undefined> {
-    // A sink decision is made on this call's own arguments, so no stored allowance answers it.
-    const covered = sinkAsk === undefined ? await coverByAllowance(exec, agent, resident, where) : undefined
+    // A sink decision is made on this call's own arguments, and an untrusted L1 escalation does not reuse non-draft allowances.
+    const covered = sinkAsk === undefined && !(levelEscalated && untrusted)
+      ? await coverByAllowance(exec, agent, resident, where)
+      : undefined
     if (covered === 'covered') return undefined
     if (covered !== undefined) return covered
-    const required = needsHumanApproval(access) || pluginEscalation !== undefined || levelEscalated || sinkAsk !== undefined
     const inbox = service.inbox()
-    if (required && inbox === undefined) {
+    const approval = ctx.get('approval')
+    if (sinkAsk !== undefined && inbox === undefined && (approval === undefined || approval.effectivePolicy(agent.session) === 'never')) {
       return deny('AUTONOMY_NO_INBOX', `Not executed: ${where} needs a human approval, and no inbox is available.`)
     }
-    const approval = ctx.get('approval')
     if (approval === undefined) return { kind: 'deny', reason }
     const unreviewableCall = inbox === undefined ? undefined : unreviewable(argumentsJson, where)
     if (unreviewableCall !== undefined) return unreviewableCall
@@ -593,9 +630,14 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (inbox?.continuations !== undefined) {
       const admitted = await admitContinuation(inbox.continuations, exec, agent, where, argumentsJson, sinkAsk)
       if (admitted !== undefined) return 'kind' in admitted ? admitted : undefined
-      const activation = service.activationOf(agent.session)
-      if (activation !== undefined) {
-        return suspendCall(inbox.continuations, exec, agent, activation, { where, reason, argumentsJson, resident, actionClass, untrusted })
+      // Only unattended duty activations suspend to the inbox; interactive Work Sessions and `chat:` Resident sessions wait in-flight.
+      if (isUnattendedActivation(agent.session, resident)) {
+        const activation = service.activationOf(agent.session)
+        if (activation !== undefined) {
+          return suspendCall(inbox.continuations, exec, agent, activation, {
+            where, reason, argumentsJson, resident, actionClass, untrusted,
+          })
+        }
       }
     }
     // A sink call needs a decision of its own: no allowance or charter grant may follow from it.
@@ -611,8 +653,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         toolName: exec.name,
         callId: exec.callId,
         reason,
-        displayReason: sinkAsk?.displayReason
-          ?? displayReasonOf(actorName, exec.name, pluginId, actionClass, pluginEscalation, levelEscalated, scopeApprovalReason),
+        displayReason: sinkAsk?.displayReason ?? displayReasonOf(actorName, exec.name, promptKind),
         actorName,
         // Without a capability and plugin the approval surface offers no standing grant for this call.
         ...(pluginId === undefined || sinkAsk !== undefined ? {} : { pluginId }),
@@ -621,22 +662,19 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       })
       if (outcome === 'allowed-once') {
         const sandboxNowFull = sandboxModeOf(agent.session) === 'danger-full-access'
+          || presetModeOf(agent.session) === 'full'
         const latestCharter = charterOf(agent, resident)
         const charterWidened = latestCharter !== null
           && latestCharter.revision !== grant.revision
-          && (permissionModeOf(agent, latestCharter) === 'full'
-            || (() => {
-              const latest = accessOf(exec, latestCharter, access.lease)
-              return !('code' in latest) && !needsHumanApproval(latest)
-            })())
-        // `ask` means a human decided this call's inbox item (or permissions widened while waiting);
-        // another answerer's grant does not count. A sink call counts only a human decision of that call.
-        const humanDecided = claim?.approved() === true
+          && permissionModeOf(agent, latestCharter) === 'full'
+        // A human decision via the inbox item (or inline UI settled through it) satisfies the claim;
+        // widening permissions to full while waiting satisfies non-sink calls, while sink calls require a human decision of this call.
+        const humanDecided = claim === undefined ? true : claim.approved()
         const satisfied = sinkAsk === undefined
-          ? !required || humanDecided || sandboxNowFull || charterWidened
+          ? humanDecided || sandboxNowFull || charterWidened
           : humanDecided
         if (satisfied) {
-          const decision = humanDecided ? claim.decision?.() : undefined
+          const decision = claim !== undefined && claim.approved() ? claim.decision?.() : undefined
           if (sinkAsk !== undefined) service.noteSinkApproved(exec)
           if (decision !== undefined && sinkAsk === undefined) {
             const charterClass = service.actionClassPolicy(actionClass).charterClass
@@ -662,11 +700,67 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     }
   }
 
+  /** Enforce the unified 3-mode rules for ordinary (non-resident) Work Sessions when `permissionPresets` is mounted. */
+  async function gateOrdinarySession(
+    exec: ToolExecution,
+    agent: Agent,
+    next: () => Promise<PreToolDecision>,
+  ): Promise<PreToolDecision> {
+    const presets = (ctx as {
+      get?: (key: string) => { readonly current?: (s: Session) => string } | undefined
+    }).get?.('permissionPresets')
+    if (presets === undefined) return next()
+
+    const shellCommand = shellCommandOf(exec.name, exec.arguments)
+    const safetyHit = safetyFloorVerdict(shellCommand)
+    if (safetyHit !== undefined) {
+      return deny(
+        'AUTONOMY_SAFETY_FLOOR',
+        `Not allowed: '${exec.name}' was blocked by the safety floor (${safetyHit.label}). This command is never executed automatically at any permission level.`,
+      )
+    }
+    const stage2 = service.declaredClassOf(exec.name) ?? stage2ClassOf(exec.name, exec.arguments)
+    const stage2Policy = stage2 === undefined ? undefined : service.actionClassPolicy(stage2)
+    if (stage2 !== undefined && stage2Policy?.kind === 'never') {
+      return deny('AUTONOMY_NEVER_CLASS', `Not allowed: '${exec.name}' (${stage2}) is never done by an agent; the owner completes it.`)
+    }
+
+    const mode: PermissionMode = presetModeOf(agent.session)
+      ?? (sandboxModeOf(agent.session) === 'danger-full-access' ? 'full' : sandboxModeOf(agent.session) === 'read-only' ? 'ask' : 'auto')
+    if (mode === 'full') return next()
+
+    const downstream = await next()
+    if (downstream.kind !== 'allow') return downstream
+
+    const roots = new Set<string>([ctx.workingDirectory.get(agent.session)])
+    if (agent.session.header.cwd !== undefined) roots.add(agent.session.header.cwd)
+    const externalEdit = ordinaryExternalEditOf(exec, [...roots])
+    const riskyShell = isRiskyShellCommand(shellCommand)
+    const definition: Readonly<ToolDefinition> | undefined = ctx.tools.get(exec.name, agent)
+    const internet = isInternetToolCall(exec.name, exec.arguments, definition)
+    const unattestedExternalMutation = definition?.mcpServer !== undefined
+      && !isReadOnlyUnattestedTool(exec.name, definition, exec.arguments, { kind: 'class', actionClass: 'external-send', fallback: true })
+    const riskyAction = riskyShell || stage2Policy?.kind === 'sensitive' || unattestedExternalMutation
+
+    const promptKind: PromptReasonKind | undefined = externalEdit !== undefined
+      ? 'external-file'
+      : riskyShell
+        ? 'risky-shell'
+        : riskyAction
+          ? 'risky-action'
+          : mode === 'ask' && internet
+            ? 'internet'
+            : undefined
+    if (promptKind === undefined) return downstream
+    const copy = promptCopyOf(promptKind, exec.name)
+    return { kind: 'ask', reason: copy.reason, displayReason: copy.displayReason }
+  }
+
   const disposeGate = ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> => {
     const agent = exec.agent
     if (agent === undefined) return next()
     const charter = charterOf(agent)
-    if (charter === undefined) return next()
+    if (charter === undefined) return gateOrdinarySession(exec, agent, next)
     if (charter === null) return deny('AUTONOMY_UNAVAILABLE', UNAVAILABLE)
     if (exec.name === RUN_CODE_NAME) return deny('AUTONOMY_UNSUPPORTED', UNSUPPORTED)
     // A sink the taint gate refuses prompts no one and changes no charter; the gate below denies it.
@@ -674,8 +768,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (taintAsk?.policy === 'refuse') return next()
 
     const mode = permissionModeOf(agent, charter)
-    const explicitFullSandbox = sandboxModeOf(agent.session) === 'danger-full-access'
-    const safetyHit = safetyFloorVerdict(shellCommandOf(exec.name, exec.arguments))
+    const shellCommand = shellCommandOf(exec.name, exec.arguments)
+    const safetyHit = safetyFloorVerdict(shellCommand)
     if (safetyHit !== undefined) {
       return deny(
         'AUTONOMY_SAFETY_FLOOR',
@@ -694,18 +788,18 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (mcpRefusal !== undefined) return deny(mcpRefusal.code, mcpRefusal.reason)
     const admitted = definition === undefined ? undefined : admittedAccess(agent, definition)
     const lease = definition === undefined || admitted !== undefined ? undefined : ctx.tools.effectLease(definition, exec.arguments)
-    const rawAttested = admitted ?? (lease === undefined ? undefined : accessOf(exec, charter, lease))
-    const explicitAskPlugin = rawAttested !== undefined && !('code' in rawAttested) && needsHumanApproval(rawAttested)
-    const fullBypassesSensitiveClass = explicitFullSandbox
-      && exec.origin !== 'mcp-app'
-      && declaredClass !== 'environment-widen'
-      && !explicitAskPlugin
+    // Per-plugin `ask`/`read`/`off` levels are retired; only `mcpServerRefusal` and the 3 unified modes govern execution.
+    const attested: Access | undefined = admitted ?? (lease === undefined ? undefined : { permission: 'write', effect: lease.effect, lease })
+    const pluginEscalation: PluginEscalation | undefined = undefined
+    const fullBypassesSensitiveClass = mode === 'full' && exec.origin !== 'mcp-app'
     const sensitiveClass = declaredClass !== undefined && classKind === 'sensitive' && isStage2ActionClass(declaredClass)
       && !fullBypassesSensitiveClass
       && !(declared.kind === 'class' && declared.fallback === true && keepsDefaultClassLevel(exec, definition, admitted, lease, declared))
       ? declaredClass
       : undefined
-    const ownAsk = taintAsk ?? (sensitiveClass === undefined ? undefined : classAskOf(exec.name, sensitiveClass))
+    const ownAsk = (mode === 'full' && exec.origin !== 'mcp-app')
+      ? undefined
+      : (taintAsk ?? (sensitiveClass === undefined ? undefined : classAskOf(exec.name, sensitiveClass)))
     // A tool that asks for itself (an environment change diff) is answered by this decision: one human decision, with the
     // tool's reason. The rest of the waterfall runs only once autonomy has no refusal of its own left.
     let downstream: PreToolDecision | undefined
@@ -728,7 +822,9 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     /** Refusals that need no other listener, then the refusal of the waterfall itself; undefined when the call may be asked about. */
     const refusalBeforeAsk = async (argumentsJson: string, where: string): Promise<PreToolDecision | undefined> => {
       if (ownAsk === undefined) return undefined
-      if (service.inbox() === undefined) return deny('AUTONOMY_NO_INBOX', `Not executed: ${where} needs a human approval, and no inbox is available.`)
+      if (service.inbox() === undefined && !canPromptOnDemand(agent.session)) {
+        return deny('AUTONOMY_NO_INBOX', `Not executed: ${where} needs a human approval, and no inbox is available.`)
+      }
       const tooLong = unreviewable(argumentsJson, where)
       if (tooLong !== undefined) return tooLong
       const releaseWait = service.markAwaitingSinkApproval(exec)
@@ -738,58 +834,42 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         releaseWait()
       }
     }
-    let attested: Access | undefined
-    let pluginEscalation: PluginEscalation | undefined
-    if (rawAttested !== undefined && 'code' in rawAttested) {
-      const prelimEval = service.evaluate(agent, exec.name, exec.arguments, charter, lease?.effect, definition, declared)
-      if (!prelimEval.available) return deny('AUTONOMY_UNAVAILABLE', UNAVAILABLE)
-      if (mode === 'full' && !prelimEval.untrusted && lease !== undefined) {
-        attested = { permission: 'write', effect: lease.effect, lease }
-      } else if ((rawAttested.code === 'AUTONOMY_PLUGIN_UNAVAILABLE' || rawAttested.code === 'AUTONOMY_PLUGIN_READ_ONLY')
-        && lease !== undefined
-        && canPromptOnDemand(agent.session, prelimEval.untrusted)) {
-        attested = { permission: 'ask', effect: lease.effect, lease }
-        pluginEscalation = rawAttested.code
-      } else {
-        return deny(rawAttested.code, rawAttested.reason)
-      }
-    } else {
-      attested = rawAttested
-    }
     const evaluation = admitted === undefined
       ? service.evaluate(agent, exec.name, exec.arguments, charter, attested?.effect, definition, declared)
       : evaluateAdmitted(agent, admitted, charter)
     if (!evaluation.available) return deny('AUTONOMY_UNAVAILABLE', UNAVAILABLE)
     const { classification, effectiveLevel: level } = evaluation
+    const interactive = canPromptOnDemand(agent.session)
+    const unattended = isUnattendedActivation(agent.session, evaluation.residentId)
     let scopeApprovalReason: string | undefined
     if (classification.kind === 'scope-violation') {
-      if (mode === 'full' && !evaluation.untrusted) {
+      if (mode === 'full') {
         // Full mode allows writes beyond the default workspace roots without blocking.
-      } else if (canPromptOnDemand(agent.session, evaluation.untrusted)) {
+      } else if (interactive) {
         scopeApprovalReason = classification.reason
       } else {
         return deny('AUTONOMY_SCOPE_VIOLATION', classification.reason)
       }
     }
-    const where = `'${exec.name}' (${classification.actionClass}) at autonomy level ${level}`
+    const where = `'${exec.name}' (${classification.actionClass})`
     let levelEscalated = false
-    if (level === 0) {
-      if (definition !== undefined && canPromptOnDemand(agent.session, evaluation.untrusted)) {
+    if (mode !== 'full' && level === 0) {
+      if (definition !== undefined && interactive) {
         levelEscalated = true
       } else {
         return deny('AUTONOMY_L0', `Not allowed: ${where}.`)
       }
     }
     // A stored draft cannot be applied to a task run later, so an admitted call at L1 asks on demand when interactive, else refuses.
-    if (level === 1 && admitted !== undefined) {
-      if (canPromptOnDemand(agent.session, evaluation.untrusted)) {
+    if (mode !== 'full' && level === 1 && admitted !== undefined) {
+      if (interactive) {
         levelEscalated = true
       } else {
         return deny('AUTONOMY_TASK_L1', `Not executed: ${where}. Task tools need level 2 or higher and are not saved as drafts.`)
       }
     }
     let preCovered = false
-    if (level === 1 && admitted === undefined && definition !== undefined && ownAsk === undefined
+    if (mode !== 'full' && level === 1 && admitted === undefined && definition !== undefined && ownAsk === undefined
       && (!evaluation.untrusted || hasApprovedDraftAllowance(exec, agent, evaluation.residentId))) {
       const covered = await coverByAllowance(exec, agent, evaluation.residentId, where)
       if (covered === 'covered') {
@@ -800,7 +880,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     }
     let byApprovedContinuation = false
     const continuations = service.inbox()?.continuations
-    if (!preCovered && level === 1 && admitted === undefined && definition !== undefined && continuations !== undefined) {
+    if (mode !== 'full' && !preCovered && level === 1 && admitted === undefined && definition !== undefined && continuations !== undefined) {
       const argumentsJson = argumentsOf(exec)
       const refusal = await refusalBeforeAsk(argumentsJson, where)
       if (refusal !== undefined) return refusal
@@ -810,21 +890,20 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         if ('kind' in byContinuation) return byContinuation
         preCovered = true
         byApprovedContinuation = true
-      } else {
+      } else if (unattended) {
         const activation = service.activationOf(agent.session)
         if (activation !== undefined) {
           return suspendCall(continuations, exec, agent, activation, {
             where, argumentsJson, resident: evaluation.residentId, actionClass: classification.actionClass,
             untrusted: evaluation.untrusted,
-            reason: sinkAsk?.reason ?? `Autonomy level ${level} lets '${exec.name}' only be suggested; a human decides.`,
+            reason: sinkAsk?.reason ?? `Approval needed to run '${exec.name}'.`,
           })
         }
       }
     }
-    if (!preCovered && level === 1 && admitted === undefined && definition !== undefined
-      && canPromptOnDemand(agent.session, evaluation.untrusted)) {
+    if (mode !== 'full' && !preCovered && level === 1 && admitted === undefined && definition !== undefined && interactive) {
       levelEscalated = true
-    } else if (!preCovered && ((level === 1 && !levelEscalated) || (attested === undefined && definition === undefined))) {
+    } else if (mode !== 'full' && !preCovered && ((level === 1 && !levelEscalated) || (attested === undefined && definition === undefined))) {
       const inbox = service.inbox()
       if (inbox === undefined) {
         return attested === undefined && definition === undefined
@@ -847,20 +926,29 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       && definition !== undefined
       && isReadOnlyUnattestedTool(exec.name, definition, exec.arguments, classification)
     const access = attested ?? unattestedAccessOf(exec.name, definition as Readonly<ToolDefinition>, readOnlyUnattested)
-    const sandboxFull = sandboxModeOf(agent.session) === 'danger-full-access'
-    const fullBypass = mode === 'full' && !evaluation.untrusted
+    const fullBypass = mode === 'full' && exec.origin !== 'mcp-app'
+    const riskyShell = isRiskyShellCommand(shellCommand)
+    const internetCall = isInternetToolCall(exec.name, exec.arguments, definition)
+    const isFallbackRead = unattested && readOnlyUnattested && classification.kind === 'class' && classification.fallback === true
+    const explicitExternalSend = classification.actionClass === 'external-send'
+      && !(classification.kind === 'class' && classification.fallback === true && keepsDefaultClassLevel(exec, definition, admitted, lease, classification))
+    const riskyByClass = riskyShell
+      || classification.actionClass === 'merge-deploy'
+      || classification.actionClass === 'spend'
+      || sensitiveClass !== undefined
+      || explicitExternalSend
+    const unattestedMutation = unattested && !readOnlyUnattested
+    const askByMode = fullBypass
+      ? false
+      : mode === 'ask'
+        ? (scopeApprovalReason !== undefined || internetCall || riskyByClass || unattestedMutation || (!isFallbackRead && level === 2))
+        : (scopeApprovalReason !== undefined || riskyByClass || unattestedMutation || (!isFallbackRead && level === 2))
     const approve = !byApprovedContinuation && (ownAsk !== undefined || (preCovered
       ? false
-      : levelEscalated
-        ? true
-        : sandboxFull && !evaluation.untrusted
-          ? false
-          : scopeApprovalReason !== undefined || pluginEscalation !== undefined
-            ? true
-            : unattested
-              ? (mode === 'ask' || (!readOnlyUnattested && mode !== 'full'))
-              : (level === 2 || needsHumanApproval(access))))
-    const report = !preCovered && level === 3 && (!fullBypass || service.inbox() !== undefined)
+      : fullBypass
+        ? false
+        : (levelEscalated || askByMode)))
+    const report = !preCovered && level === 3 && !fullBypass && (mode !== 'ask' || service.inbox() !== undefined)
     if (!approve && !report && !unattested && !fullBypass && !preCovered) return next()
     if (report && service.inbox() === undefined) {
       return deny('AUTONOMY_NO_INBOX', `Not executed: ${where} must be reported to a human, and no inbox is available.`)
@@ -868,22 +956,23 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     const argumentsJson = argumentsOf(exec)
     const call = callOf(exec, argumentsJson)
     // An approval that amends the charter moves the revision the body check expects.
-    const grant: Grant = { revision: charter.revision, permission: preCovered && pluginEscalation !== undefined ? 'write' : access.permission }
+    const grant: Grant = { revision: charter.revision, permission: access.permission }
     if (approve) {
       const refusal = await refusalBeforeAsk(argumentsJson, where)
       if (refusal !== undefined) return refusal
       const sinkAsk = sinkAskNow()
-      const reason = sinkAsk?.reason ?? scopeApprovalReason
-        ?? (pluginEscalation === 'AUTONOMY_PLUGIN_UNAVAILABLE'
-          ? `Plugin '${access.lease.plugin}' is not yet in this resident's charter and requires approval for ${where}.`
-          : pluginEscalation === 'AUTONOMY_PLUGIN_READ_ONLY'
-            ? `Plugin '${access.lease.plugin}' is read-only for this resident and requires write approval for ${where}.`
-            : needsHumanApproval(access)
-              ? `Plugin '${access.lease.plugin}' requires approval before ${where} writes.`
-              : `Autonomy requires approval for ${where}.`)
+      const promptKind: PromptReasonKind = scopeApprovalReason !== undefined
+        ? 'external-file'
+        : riskyShell
+          ? 'risky-shell'
+          : (mode === 'ask' && internetCall && !riskyByClass)
+            ? 'internet'
+            : 'risky-action'
+      const actorName = ctx.residents.get(evaluation.residentId)?.name ?? evaluation.residentId
+      const reason = sinkAsk?.reason ?? promptCopyOf(promptKind, exec.name, actorName).reason
       const refused = await requestApproval(
         exec, agent, reason, where, access, argumentsJson, evaluation.residentId, grant, classification.actionClass,
-        pluginEscalation, levelEscalated, scopeApprovalReason, sinkAsk, evaluation.untrusted)
+        pluginEscalation, promptKind, sinkAsk, evaluation.untrusted, levelEscalated)
       if (refused !== undefined) return refused
     }
     const receiptAccess = { ...access, permission: grant.permission }
@@ -964,9 +1053,9 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       const readOnly = isReadOnlyUnattestedTool(exec.name, definition, exec.arguments, evalUnattested.classification)
       const access = unattestedAccessOf(exec.name, definition, readOnly)
       const revisionChanged = receipt.revision !== charter.revision
-      const latestPermits = (latestMode === 'full' && !evalUnattested.untrusted && evalUnattested.effectiveLevel >= 2)
-        || (evalUnattested.effectiveLevel >= 2 && (receipt.approved || (!needsHumanApproval(access) && readOnly && latestMode !== 'ask')))
-        || (receipt.approved && !evalUnattested.untrusted && evalUnattested.effectiveLevel >= receipt.evaluation.effectiveLevel)
+      const latestPermits = latestMode === 'full'
+        || (evalUnattested.effectiveLevel >= 2 && (receipt.approved || (readOnly && latestMode !== 'ask')))
+        || (receipt.approved && evalUnattested.effectiveLevel >= receipt.evaluation.effectiveLevel)
       if (receipt.consumed
         || receipt.access.effect !== access.effect
         || receipt.call !== callOf(exec, argumentsOf(exec))
@@ -977,29 +1066,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       receipt.consumed = true
       return undefined
     }
-    const rawAccess = admitted ?? accessOf(exec, charter, lease)
-    let access: Access
-    if ('code' in rawAccess) {
-      const prelimEval = admitted === undefined
-        ? service.evaluate(agent, exec.name, exec.arguments, charter, lease.effect, definition)
-        : evaluateAdmitted(agent, admitted, charter)
-      if (!prelimEval.available) return UNAVAILABLE
-      if (latestMode === 'full' && !prelimEval.untrusted) {
-        access = { permission: 'write', effect: lease.effect, lease }
-      } else if ((rawAccess.code === 'AUTONOMY_PLUGIN_UNAVAILABLE' || rawAccess.code === 'AUTONOMY_PLUGIN_READ_ONLY')
-        && receipt !== undefined
-        && receipt.pluginEscalation === rawAccess.code
-        && !receipt.consumed
-        && receipt.approved
-        && receipt.access.lease.lease === lease.lease
-        && receipt.call === callOf(exec, argumentsOf(exec))) {
-        access = receipt.access
-      } else {
-        return rawAccess.reason
-      }
-    } else {
-      access = rawAccess
-    }
+    // Per-plugin `ask`/`read`/`off` restrictions are retired; only `mcpServerRefusal` and the 3 unified modes govern access.
+    const access: Access = admitted ?? { permission: 'write', effect: lease.effect, lease }
     const evaluation = admitted === undefined
       ? service.evaluate(agent, exec.name, exec.arguments, charter, access.effect, definition)
       : evaluateAdmitted(agent, admitted, charter)
@@ -1009,16 +1077,19 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       const levels = entered.get(agent) ?? new Map<Readonly<ToolDefinition>, { level: AutonomyLevel; revision: number }>()
       entered.set(agent, levels.set(definition, { level: evaluation.effectiveLevel, revision: charter.revision }))
     }
-    const latestFullBypass = latestMode === 'full' && !evaluation.untrusted && evaluation.effectiveLevel >= 2
+    const latestFullBypass = latestMode === 'full' && exec.origin !== 'mcp-app'
     if (receipt === undefined) {
-      if (!latestFullBypass && (evaluation.effectiveLevel !== 4 || needsHumanApproval(access))) return APPROVAL_REQUIRED
+      if (!latestFullBypass && evaluation.effectiveLevel !== 4 && !(latestMode === 'ask' && evaluation.effectiveLevel === 3)) {
+        return APPROVAL_REQUIRED
+      }
       enter()
       return undefined
     }
     const revisionChanged = receipt.revision !== charter.revision
     const latestPermits = latestFullBypass
-      || (evaluation.effectiveLevel >= 2 && (!needsHumanApproval(access) || receipt.approved))
-      || (receipt.approved && !evaluation.untrusted && evaluation.effectiveLevel >= receipt.evaluation.effectiveLevel)
+      || (evaluation.effectiveLevel >= 2 && receipt.approved)
+      || evaluation.effectiveLevel >= 3
+      || (receipt.approved && evaluation.effectiveLevel >= receipt.evaluation.effectiveLevel)
     if (receipt.consumed
       || receipt.access.lease.lease !== lease.lease
       || receipt.access.effect !== access.effect

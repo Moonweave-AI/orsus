@@ -538,6 +538,31 @@ function verticalCurve(x1: number, y1: number, x2: number, y2: number): string {
   return formatCubicBezier(x1, y1, x1, midY, x2, midY, x2, y2)
 }
 
+function sameGraphLayout(prev: MeasuredGraphLayout | null, next: MeasuredGraphLayout | null): boolean {
+  if (prev === next) return true
+  if (prev === null || next === null) return false
+  if (
+    prev.width !== next.width
+    || prev.height !== next.height
+    || prev.cx !== next.cx
+    || prev.cy !== next.cy
+    || prev.rxOuter !== next.rxOuter
+    || prev.ryOuter !== next.ryOuter
+    || prev.rxInner !== next.rxInner
+    || prev.ryInner !== next.ryInner
+    || prev.edges.length !== next.edges.length
+  ) {
+    return false
+  }
+  for (let i = 0; i < prev.edges.length; i += 1) {
+    const a = prev.edges[i]
+    const b = next.edges[i]
+    if (a === undefined || b === undefined) return false
+    if (a.key !== b.key || a.d !== b.d || a.stroke !== b.stroke || a.animated !== b.animated) return false
+  }
+  return true
+}
+
 /**
  * View 6: Agent Graph — subtle radial dot-grid stage with crisp HTML pill cards arranged in
  * concentric orbits (`Owners` → `Lead` → `Org Agents` → `Tools`) joined by DOM-measured 1.25px SVG curves.
@@ -565,7 +590,7 @@ export function AgentGraphView({ model, t, onOpenAgent }: SwarmViewProps) {
     const measure = (): void => {
       const stageRect = stage.getBoundingClientRect()
       if (stageRect.width <= 0 || stageRect.height <= 0) {
-        setLayout(null)
+        setLayout(prev => (prev === null ? prev : null))
         return
       }
 
@@ -585,7 +610,7 @@ export function AgentGraphView({ model, t, onOpenAgent }: SwarmViewProps) {
       const toolEls = [...stage.querySelectorAll('[data-graph-tool]')]
       const allRects = [...nodeEls, ...toolEls].map(relRect)
       if (allRects.length === 0) {
-        setLayout(null)
+        setLayout(prev => (prev === null ? prev : null))
         return
       }
 
@@ -663,7 +688,7 @@ export function AgentGraphView({ model, t, onOpenAgent }: SwarmViewProps) {
         }
       }
 
-      setLayout({
+      const nextLayout: MeasuredGraphLayout = {
         width: stageRect.width,
         height: stageRect.height,
         cx,
@@ -673,7 +698,8 @@ export function AgentGraphView({ model, t, onOpenAgent }: SwarmViewProps) {
         rxInner,
         ryInner,
         edges,
-      })
+      }
+      setLayout(prev => (sameGraphLayout(prev, nextLayout) ? prev : nextLayout))
     }
 
     measure()

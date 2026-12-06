@@ -5,6 +5,82 @@
   min-width: 0;
 }
 
+.compactExpanded {
+  max-height: 180px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: var(--dsw-radius-8);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  background: var(--dsw-bg-sunken, var(--dsw-bg-raised));
+  box-sizing: border-box;
+}
+
+.compactCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.compactRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.compactBadge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--dsw-radius-4);
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-2);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.compactPreview {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-text-2);
+  font-family: var(--dsw-font-family-code);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
+}
+
+.compactToggle {
+  flex: none;
+  height: 20px;
+  padding: 0 6px;
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-4);
+  background: transparent;
+  color: var(--dsw-text-2);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.compactToggle:hover {
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .title {
   margin: 0;
   color: var(--dsw-text-1);
@@ -39,6 +115,8 @@
 .lines {
   margin: 0;
   padding: 4px 0;
+  max-height: 180px;
+  overflow: auto;
   list-style: none;
   font-family: var(--dsw-font-family-code);
   font-size: var(--dsw-font-size-13);
@@ -71,8 +149,8 @@
 
 .message {
   margin: 0;
-  max-height: 200px;
-  overflow-y: auto;
+  max-height: 180px;
+  overflow: auto;
   color: var(--dsw-text-1);
   font-family: inherit;
   font-size: var(--dsw-font-size-13);
@@ -130,7 +208,7 @@
 
 .rawText {
   margin: 4px 0 0;
-  max-height: 200px;
+  max-height: 180px;
   overflow: auto;
   color: var(--dsw-text-2);
   font-family: var(--dsw-font-family-code);

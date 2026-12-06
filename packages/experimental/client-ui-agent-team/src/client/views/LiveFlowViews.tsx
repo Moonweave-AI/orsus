@@ -193,31 +193,40 @@ export function packLaneSpans(
     const widthPct = isRunningSpan
       ? Math.max(10, 99 - leftPct)
       : Math.max(6, Math.min(100 - leftPct, (duration / safeSpanMs) * 100))
-    return { span, leftPct, widthPct, isRunningSpan }
+    const startMs = span.startMs
+    const endMs = isRunningSpan
+      ? Number.POSITIVE_INFINITY
+      : (span.endMs !== undefined && span.endMs >= span.startMs ? span.endMs : startMs + duration)
+    return { span, leftPct, widthPct, isRunningSpan, startMs, endMs }
   }).toSorted((a, b) =>
-    a.leftPct - b.leftPct || a.span.startMs - b.span.startMs || b.widthPct - a.widthPct)
+    a.startMs - b.startMs || b.endMs - a.endMs || a.span.id.localeCompare(b.span.id))
 
-  const trackEnds: number[] = []
+  const trackEndsMs: number[] = []
   const items: PackedLaneSpan[] = []
-  const gapPct = 0.75
   for (const entry of measured) {
     let assignedTrack = -1
-    for (let i = 0; i < trackEnds.length; i += 1) {
-      const end = trackEnds[i]
-      if (end !== undefined && end + gapPct <= entry.leftPct) {
+    for (let i = 0; i < trackEndsMs.length; i += 1) {
+      const end = trackEndsMs[i]
+      if (end !== undefined && end <= entry.startMs) {
         assignedTrack = i
         break
       }
     }
     if (assignedTrack === -1) {
-      assignedTrack = trackEnds.length
-      trackEnds.push(entry.leftPct + entry.widthPct)
+      assignedTrack = trackEndsMs.length
+      trackEndsMs.push(entry.endMs)
     } else {
-      trackEnds[assignedTrack] = entry.leftPct + entry.widthPct
+      trackEndsMs[assignedTrack] = entry.endMs
     }
-    items.push({ ...entry, rowTrack: assignedTrack })
+    items.push({
+      span: entry.span,
+      leftPct: entry.leftPct,
+      widthPct: entry.widthPct,
+      isRunningSpan: entry.isRunningSpan,
+      rowTrack: assignedTrack,
+    })
   }
-  return { items, trackCount: Math.max(1, trackEnds.length) }
+  return { items, trackCount: Math.max(1, trackEndsMs.length) }
 }
 
 const REAL_EPOCH_FLOOR_MS = 946_684_800_000 // 2000-01-01T00:00:00.000Z
@@ -329,23 +338,32 @@ export function AgentLanesView({
   const alignRightToNow = isLive || isRecentlyEnded
 
   useEffect(() => {
+    if (!isLive) return
+    setNowMs(Date.now())
     const timer = setInterval(() => { setNowMs(Date.now()) }, 1_000)
     return () => { clearInterval(timer) }
-  }, [])
+  }, [isLive])
 
   const axisStartMs = model.timelineStartMs
-  const axisEndMs = alignRightToNow && hasRealEpoch
+  const rawEndMs = alignRightToNow && hasRealEpoch
     ? Math.max(model.timelineEndMs, nowMs)
     : Math.max(model.timelineEndMs, model.timelineStartMs + 1)
+  const axisEndMs = alignRightToNow && hasRealEpoch
+    ? Math.max(axisStartMs + 5_000, Math.ceil(rawEndMs / 5_000) * 5_000)
+    : rawEndMs
   const axisSpanMs = Math.max(1, axisEndMs - axisStartMs)
-  const wallTicks: readonly string[] = [
-    formatWallClockTick(axisStartMs, nowMs),
-    formatWallClockTime(axisStartMs + axisSpanMs * 0.25),
-    formatWallClockTime(axisStartMs + axisSpanMs * 0.5),
-    formatWallClockTime(axisStartMs + axisSpanMs * 0.75),
-    alignRightToNow
-      ? t('lanes.nowClock', { time: formatWallClockTime(nowMs) })
-      : formatWallClockTick(axisEndMs, nowMs),
+  const wallTicks: readonly { readonly ms: number; readonly label: string; readonly isNow: boolean }[] = [
+    { ms: axisStartMs, label: formatWallClockTick(axisStartMs, nowMs), isNow: false },
+    { ms: axisStartMs + axisSpanMs * 0.25, label: formatWallClockTime(axisStartMs + axisSpanMs * 0.25), isNow: false },
+    { ms: axisStartMs + axisSpanMs * 0.5, label: formatWallClockTime(axisStartMs + axisSpanMs * 0.5), isNow: false },
+    { ms: axisStartMs + axisSpanMs * 0.75, label: formatWallClockTime(axisStartMs + axisSpanMs * 0.75), isNow: false },
+    {
+      ms: axisEndMs,
+      label: alignRightToNow
+        ? t('lanes.nowClock', { time: formatWallClockTime(axisEndMs) })
+        : formatWallClockTick(axisEndMs, nowMs),
+      isNow: alignRightToNow,
+    },
   ]
 
   const decideWait = (waitingId: string, decision: 'approved' | 'denied'): void => {
@@ -463,12 +481,12 @@ export function AgentLanesView({
             </div>
             <div className={css.lanesRulerRight}>
               <div className={css.rulerTicks} data-lanes-ruler>
-                {wallTicks.map((tick, idx) => (
+                {wallTicks.map(tick => (
                   <span
-                    key={`${idx}-${tick}`}
-                    className={alignRightToNow && idx === wallTicks.length - 1 ? css.rulerNow : undefined}
+                    key={tick.ms}
+                    className={tick.isNow ? css.rulerNow : undefined}
                   >
-                    {tick}
+                    {tick.label}
                   </span>
                 ))}
               </div>

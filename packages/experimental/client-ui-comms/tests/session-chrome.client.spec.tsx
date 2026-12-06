@@ -123,7 +123,7 @@ describe('SessionChrome', () => {
 
   it('shows the default permission mode while no agent is bound to a session', () => {
     setup({ items: [], people: [] })
-    expect(screen.getByRole('button', { name: 'Grants and access' }).textContent).toContain('Auto')
+    expect(screen.getByRole('button', { name: 'Grants and access' }).textContent).toContain('Approve for me')
   })
 
   describe('Output float copy action', () => {
@@ -177,21 +177,21 @@ describe('SessionChrome', () => {
     })
   })
 
-  it('opens a dedicated Grants popover with permission preset, revoke, and grant', () => {
+  it('opens a dedicated Grants popover with only the 3 unified permission modes and no per-tool allowance rows', () => {
     const allowances: AllowanceEntity[] = [
       { id: EntityId('al1'), rev: 1, agent: 'atlas', capability: 'run-code', scope: 'session', by: 'chika', createdAt: 1000, status: 'active', uses: 1 },
     ]
-    const { act } = setup({
+    setup({
       items: [],
       allowances,
       projections: { permissions: { currentValue: 'workspace-write' } },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Grants and access' }))
-    expect(screen.getByRole('button', { name: 'Auto' }).getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke Run code in the sandbox' }))
-    expect(act).toHaveBeenCalledWith('revokeAllowance', { id: 'al1' })
-    fireEvent.click(screen.getByRole('button', { name: 'Allow Type into the terminal for 1 hour' }))
-    expect(act).toHaveBeenCalledWith('grantAllowance', { agent: 'atlas', session: 'product-1', capability: 'terminal-input', scope: 'hour' })
+    const permBtn = screen.getByRole('button', { name: 'Grants and access' })
+    expect(permBtn.textContent).not.toContain('1')
+    fireEvent.click(permBtn)
+    expect(screen.getByRole('button', { name: /Approve for me/ }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByRole('button', { name: 'Revoke Run code in the sandbox' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Allow Type into the terminal for 1 hour' })).toBeNull()
   })
 
   it('opens a dedicated Branches popover with lineage count, switch, fork, and checkpoints', () => {
@@ -226,7 +226,7 @@ describe('SessionChrome', () => {
     expect(act).toHaveBeenCalledWith('requestRevert', { checkpoint: 'cp1' })
   })
 
-  it('switches unified permission mode and toggles capability access via setAutonomy and setAccess', () => {
+  it('switches unified 3-mode permission via setAutonomy without rendering the legacy per-plugin matrix', () => {
     const act = vi.fn(() => Promise.resolve({ ok: true }))
     const setSessionPermissionPreset = vi.fn()
     const openAgentPermissions = vi.fn()
@@ -258,17 +258,19 @@ describe('SessionChrome', () => {
     render(<SessionChrome {...props} />)
 
     const permBtn = screen.getByRole('button', { name: 'Grants and access' })
-    expect(permBtn.textContent).toContain('Auto')
+    expect(permBtn.textContent).toContain('Approve for me')
     fireEvent.click(permBtn)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Full' }))
+    expect(screen.getByText(en.modeAsk)).toBeTruthy()
+    expect(screen.getByText(en.modeAskDesc)).toBeTruthy()
+    expect(screen.getByText(en.modeAutoDesc)).toBeTruthy()
+    expect(screen.getByText(en.modeFullDesc)).toBeTruthy()
+    expect(document.querySelector('[data-capability="mcp:github"]')).toBeNull()
+    expect(document.querySelector('button[data-level]')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /Full access/ }))
     expect(setSessionPermissionPreset).toHaveBeenCalledWith('product-1', 'danger-full-access')
     expect(act).toHaveBeenCalledWith('setAutonomy', { agent: 'atlas', autonomy: 'full' })
-
-    const githubRow = document.querySelector('[data-capability="mcp:github"]') as HTMLElement
-    expect(githubRow).toBeTruthy()
-    fireEvent.click(githubRow.querySelector('button[data-level="write"]')!)
-    expect(act).toHaveBeenCalledWith('setAccess', { agent: 'atlas', plugin: 'mcp:github', level: 'write' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Open Atlas permissions…' }))
     expect(openAgentPermissions).toHaveBeenCalledWith('atlas')

@@ -319,6 +319,8 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
     mode: 'immediate' | 'debounced',
   ): void => {
     const byResident = activitiesByChannel.get(channelId) ?? new Map<string, GroupLiveActivity>()
+    const existing = byResident.get(resident)
+    const now = c.now()
     const next: GroupLiveActivity = {
       agentId: resident,
       agentName: nameOf(c, resident),
@@ -327,7 +329,8 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       ...(patch.partialText === undefined ? {} : { partialText: patch.partialText }),
       ...(patch.waveId === undefined ? {} : { waveId: patch.waveId }),
       ...(patch.stepTitle === undefined ? {} : { stepTitle: patch.stepTitle }),
-      updatedAt: c.now(),
+      startedAt: existing?.startedAt ?? now,
+      updatedAt: now,
     }
     byResident.set(resident, next)
     activitiesByChannel.set(channelId, byResident)
@@ -427,9 +430,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
     if (disposed || (content.trim() === '' && refs.length === 0)) return
     try {
       const isErrorNotice = TRANSIENT_ERROR_NOTICE.test(content.trim())
-      const hasActiveWave = c.activeWave?.(channelId) !== undefined
-      const hasActiveMission = c.missionScheduler?.blackboard(channelId)?.status === 'running'
-      const mentionedPeers = (!isErrorNotice && !hasActiveWave && !hasActiveMission)
+      const mentionedPeers = !isErrorNotice
         ? resolvePeerAgentMentions(channelId, resident, content)
         : []
 
@@ -526,7 +527,9 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       const text = extractAssistantText(data?.message)
       if (text === '') return
       const state = ensureTurnState(session.id)
-      clearResidentProgress(route.channelId, route.resident, false)
+      // Keep the live activity mounted in 'thinking' phase (clearing only partialText) until turn/end
+      // so intermediate tool calls never blink out the Agent Cluster.
+      setLiveActivity(route.channelId, route.resident, { phase: 'thinking' }, 'immediate')
       if (isPassReply(text)) {
         state.postedText = true
         return

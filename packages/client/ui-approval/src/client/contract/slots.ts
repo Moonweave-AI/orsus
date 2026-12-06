@@ -212,6 +212,12 @@ export interface ApprovalInjected {
    * @param scope - chosen persistent scope (`'session'` or `'always'`).
    */
   applyScopeGrant?: (pending: PendingApproval, scope: Exclude<ApprovalGrantScope, 'once'>) => Promise<void>
+  /**
+   * Optional count of pending approvals currently queued for the same Session.
+   * @param sessionId - active Session id.
+   * @returns number of open approvals queued for that Session.
+   */
+  pendingCount?: (sessionId: SessionId) => number
 }
 
 /** Full props of the approval composer takeover. */

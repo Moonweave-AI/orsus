@@ -54,7 +54,7 @@ export function apply(ctx: Context): void {
     commands.start()
     const refreshModels = (): void => { void commands.refreshModels() }
     const disposers: Array<() => void> = []
-    if (typeof ctx.remote.$on === 'function') {
+    if (typeof (ctx.remote as { readonly $on?: unknown } | undefined)?.$on === 'function') {
       disposers.push(
         ctx.remote.$on('llm/adapters-updated', refreshModels),
         ctx.remote.$on('settings/document-updated', refreshModels),

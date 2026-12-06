@@ -12,20 +12,29 @@ import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import {
+  consumeSwarmWaveFocus,
   createOrgSnapshotStore,
   createSwarmModeRegistry,
   DEFAULT_OBSERVATORY_SCOPE,
+  handledOpenSwarmWaveEvents,
   LAUNCH_ORG_SWARM_EVENT,
   OPEN_SWARM_WAVE_EVENT,
+  requestSwarmWaveFocus,
   resolveBoundLeadResidentId,
   swarmWaveFocusStore,
   type LaunchOrgSwarmDetail,
   type OpenSwarmWaveDetail,
   type SwarmObservatoryScope,
+  type SwarmWaveFocusRequest,
 } from './org-swarm-store.ts'
 import type { SwarmSourceKind } from './swarm-data.ts'
 import { SwarmComposerChip, type SwarmComposerChipInjected } from './SwarmComposerChip.tsx'
-import { SwarmPage, type SwarmPageInjected } from './SwarmPage.tsx'
+import {
+  DEFAULT_OBSERVATORY_UI_STATE,
+  SwarmPage,
+  type SwarmObservatoryUiState,
+  type SwarmPageInjected,
+} from './SwarmPage.tsx'
 import {
   SWARM_ADOPT_AGENT_EVENT,
   SWARM_CONFIGURE_AGENT_EVENT,
@@ -49,6 +58,8 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 
 /** First-class primary sidebar panel identity for the Swarm Observatory. */
 export const SWARM_PANEL_ID = 'swarm' as MainPanelId
+
+export { consumeSwarmWaveFocus, requestSwarmWaveFocus, type SwarmWaveFocusRequest }
 
 /** Target panel identity for `组织与智能体`. */
 const ORG_PANEL_ID = 'org-chart' as MainPanelId
@@ -143,6 +154,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
   const orgStore = createOrgSnapshotStore(ctx)
   const swarmModes = createSwarmModeRegistry()
   const observatoryScope = createSnapshotStore<SwarmObservatoryScope>(DEFAULT_OBSERVATORY_SCOPE)
+  const observatoryUi = createSnapshotStore<SwarmObservatoryUiState>(DEFAULT_OBSERVATORY_UI_STATE)
   const open = createSnapshotStore(false)
   const drawerMode = createSnapshotStore<TeamDrawerMode>('summary')
 
@@ -358,13 +370,14 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     const onOpenWave = (event: Event): void => {
       const detail = (event as CustomEvent<OpenSwarmWaveDetail | undefined>).detail
       if (detail === undefined) return
+      handledOpenSwarmWaveEvents.add(event)
       observatoryScope.set({
         kind: 'org',
         ...detail.waveId === undefined ? {} : { waveId: detail.waveId },
         ...detail.groupId === undefined ? {} : { groupId: detail.groupId },
         ...detail.runId === undefined ? {} : { runId: detail.runId },
       })
-      swarmWaveFocusStore.set(detail)
+      requestSwarmWaveFocus(detail)
       openSwarmPage()
     }
     window.addEventListener(OPEN_SWARM_WAVE_EVENT, onOpenWave)
@@ -467,11 +480,24 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     hooks: {
       org: orgStore,
       scope: observatoryScope,
+      ui: observatoryUi,
     },
     createSwarmSession,
     openOrgPage,
     decideApproval,
     setScope: (next) => { observatoryScope.set(next) },
+    setActiveView: (view) => {
+      const current = observatoryUi.getSnapshot()
+      if (current.activeView !== view) observatoryUi.set({ ...current, activeView: view })
+    },
+    setActiveEntryId: (entryId) => {
+      const current = observatoryUi.getSnapshot()
+      if (current.activeEntryId !== entryId) observatoryUi.set({ ...current, activeEntryId: entryId })
+    },
+    setSelectedRunId: (runId) => {
+      const current = observatoryUi.getSnapshot()
+      if (current.selectedRunId !== runId) observatoryUi.set({ ...current, selectedRunId: runId })
+    },
     openSession(leadId: SessionId, memberId?: SessionId): void {
       ctx.get('layout')?.selectPanel(null)
       if (memberId === undefined || memberId === leadId) {

@@ -1,7 +1,7 @@
 /** Always-available Session Header `[☍ Swarm]` Split-Pane Toggle and Docked Right Split-Pane Drawer. */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import { shallowEqual, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import { createPortal } from 'react-dom'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type {
@@ -230,8 +230,43 @@ function SwarmDrawerWorkbench({
   team: TeamProjection | undefined
   onError: (message: string) => void
 }) {
-  const sessionsState = useSessions(state => state)
-  const statusMap = useSessionStatus(state => state)
+  const memberIds = useMemo(
+    () => team?.members.map(member => member.id) ?? [],
+    [team],
+  )
+  const memberSummaryRunning = useSessions(
+    (state) => {
+      const out: Record<string, boolean> = {}
+      for (const id of memberIds) {
+        out[id] = state.byId[id]?.running ?? false
+      }
+      return out
+    },
+    shallowEqual,
+  )
+  const memberProjectedModels = useSessions(
+    (state) => {
+      const out: Record<string, string> = {}
+      for (const id of memberIds) {
+        const sel = state.projectionsBySession[id]?.values.modelSelection
+        const selectedModel = (sel?.next ?? sel?.lastUsed)?.model
+        if (selectedModel !== undefined) out[id] = selectedModel
+      }
+      return out
+    },
+    shallowEqual,
+  )
+  const memberLiveStatus = useSessionStatus(
+    (state) => {
+      const out: Record<string, boolean> = {}
+      for (const id of memberIds) {
+        const running = state.get(id)?.running
+        if (running !== undefined) out[id] = running
+      }
+      return out
+    },
+    shallowEqual,
+  )
   const org = useOrg?.(state => state) ?? EMPTY_ORG_SNAPSHOT
 
   const model = useMemo(() => {
@@ -239,10 +274,9 @@ function SwarmDrawerWorkbench({
     const liveModels = new Map<SessionId, string>()
     if (team !== undefined) {
       for (const member of team.members) {
-        const running = statusMap.get(member.id)?.running ?? sessionsState.byId[member.id]?.running ?? false
+        const running = memberLiveStatus[member.id] ?? memberSummaryRunning[member.id] ?? false
         liveRunning.set(member.id, running)
-        const sel = sessionsState.projectionsBySession[member.id]?.values.modelSelection
-        const selectedModel = (sel?.next ?? sel?.lastUsed)?.model
+        const selectedModel = memberProjectedModels[member.id]
         if (selectedModel !== undefined) liveModels.set(member.id, selectedModel)
       }
     }
@@ -254,7 +288,7 @@ function SwarmDrawerWorkbench({
       isPreview: false,
       t,
     })
-  }, [team, org, sessionsState, statusMap, t])
+  }, [team, org, memberLiveStatus, memberSummaryRunning, memberProjectedModels, t])
 
   return (
     <SwarmWorkbench

@@ -272,17 +272,23 @@ describe('N3: an lsp result that cannot be read', () => {
 })
 
 describe('N6: a classifier cannot lift a call that a sink rule names', () => {
-  it('asks for a second web_fetch under taint although a classifier answered routine', async () => {
+  it('asks for a tainted web_search although a classifier answered routine, while allowing a second web_fetch', async () => {
     const executed: string[] = []
     const host = await bootHost({
       outcome: 'rejected',
-      script: [toolCallResponse('c1', 'web_fetch', {}), toolCallResponse('c2', 'web_fetch', {}), textResponse('Done.')],
+      script: [
+        toolCallResponse('c1', 'web_fetch', {}),
+        toolCallResponse('c2', 'web_fetch', {}),
+        toolCallResponse('c3', 'web_search', {}),
+        textResponse('Done.'),
+      ],
     })
     host.ctx.tools.register(recordingTool('web_fetch', INJECTION, executed))
+    host.ctx.tools.register(recordingTool('web_search', INJECTION, executed))
     host.ctx.taint.registerSinkClassifier(() => 'routine')
     const agent = await host.agent('n6-routine')
-    await prompt(agent, 'Fetch twice.')
-    expect(host.asked.map(entry => entry.tool)).toEqual(['web_fetch'])
-    expect(executed).toEqual(['web_fetch'])
+    await prompt(agent, 'Fetch twice then search.')
+    expect(host.asked.map(entry => entry.tool)).toEqual(['web_search'])
+    expect(executed).toEqual(['web_fetch', 'web_fetch'])
   })
 })

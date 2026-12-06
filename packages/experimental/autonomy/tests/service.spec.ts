@@ -12,8 +12,9 @@ describe('effectiveLevel', () => {
     expect(effectiveLevel(1, [4], false)).toBe(1)
   })
 
-  it('caps untrusted turns at L1 without raising lower levels', () => {
-    expect(effectiveLevel(4, [], true)).toBe(1)
+  it('does not globally clamp untrusted turns to L1 while preserving lower levels', () => {
+    expect(effectiveLevel(4, [], true)).toBe(4)
+    expect(effectiveLevel(2, [], true)).toBe(2)
     expect(effectiveLevel(0, [], true)).toBe(0)
   })
 })
@@ -37,7 +38,7 @@ describe('AutonomyServiceImpl', () => {
     service.bindTurn(agent.session, token, { taskOverride: 0 })
     expect(service.evaluate(agent, 'write', { file_path: 'a' }, charter())).toMatchObject({ dutyLevel: undefined, effectiveLevel: 0 })
     service.bindTurn(agent.session, token, undefined)
-    expect(service.evaluate(agent, 'write', { file_path: 'a' }, charter()).effectiveLevel).toBe(1)
+    expect(service.evaluate(agent, 'write', { file_path: 'a' }, charter())).toMatchObject({ untrusted: true, effectiveLevel: 4 })
   })
 
   it('lifts no limit on its own: a logged owner prompt counts only when the Host can verify the Session', () => {
@@ -71,11 +72,11 @@ describe('AutonomyServiceImpl', () => {
     expect(lifted.effectiveLevel).toBe(4)
     say({ kind: 'user' })
     const withdrawn = evaluate()
-    expect(withdrawn).toMatchObject({ untrusted: true, effectiveLevel: 1 })
+    expect(withdrawn).toMatchObject({ untrusted: true, effectiveLevel: 4 })
     expect(withdrawn.authority).not.toBe(lifted.authority)
   })
 
-  it('stays limited after a second untrusted message in a turn no prompt had lifted', () => {
+  it('stays untrusted after a second untrusted message in a turn no prompt had lifted', () => {
     const service = new AutonomyServiceImpl(
       DEFAULT_MERGE_DEPLOY_PATTERNS, () => true, () => undefined, () => true, () => false)
     const agent = agentOf('s-taint')
@@ -84,7 +85,7 @@ describe('AutonomyServiceImpl', () => {
     for (let index = 0; index < 2; index += 1) {
       service.observeSessionEvent(agent.session, agent.session.append('user/message', relayed(), { surfaceOp: 'append' }))
     }
-    expect(service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 }))).toMatchObject({ untrusted: true, effectiveLevel: 1 })
+    expect(service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 }))).toMatchObject({ untrusted: true, effectiveLevel: 4 })
   })
 
   it('uses the charter level of the resolved class, which for a scope violation is write-domain', () => {
@@ -149,21 +150,21 @@ describe('AutonomyServiceImpl', () => {
     ])
   })
 
-  it('caps after an untrusted input until a verified one, ignoring internal inputs', () => {
+  it('tracks untrusted state until a verified input without globally clamping routine reads', () => {
     const service = make()
     const agent = agentOf('s1')
     service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 1 }))
     const token = turnToken(service, agent.session)
-    const level = () => service.evaluate(agent, 'read', {}, charter()).effectiveLevel
-    expect(level()).toBe(1)
+    const read = () => service.evaluate(agent, 'read', {}, charter())
+    expect(read()).toMatchObject({ untrusted: true, effectiveLevel: 4 })
     service.noteInput(agent.session, token, 'untrusted')
-    expect(level()).toBe(1)
+    expect(read()).toMatchObject({ untrusted: true, effectiveLevel: 4 })
     service.noteInput(agent.session, token, 'internal')
-    expect(level()).toBe(1)
+    expect(read()).toMatchObject({ untrusted: true, effectiveLevel: 4 })
     service.noteInput(agent.session, token, 'verified')
-    expect(level()).toBe(4)
+    expect(read()).toMatchObject({ untrusted: false, effectiveLevel: 4 })
     service.noteInput(agent.session, token, 'internal')
-    expect(level()).toBe(4)
+    expect(read()).toMatchObject({ untrusted: false, effectiveLevel: 4 })
   })
 
   it('keeps one inbox provider and frees the slot on dispose', () => {
@@ -198,7 +199,7 @@ describe('AutonomyServiceImpl', () => {
     service.applyTriggerLimits(agent.session, { dutyId: DutyId('d1'), dutyAutonomy: 3, autonomyCap: 0, budgetCap: 0 })
     service.disposeSession(agent.session)
     service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 2 }))
-    expect(service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 })).effectiveLevel).toBe(1)
+    expect(service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 })).effectiveLevel).toBe(4)
 
     expect(service.decideExternal({
       actionClass: 'external-send', trust: 'untrusted', standingApproval: true, freshApproval: false, authorizerLevel: 0,
@@ -280,7 +281,7 @@ describe('AutonomyServiceImpl', () => {
     expect(write()).toBe(0)
     endTurn(2)
     startTurn(3)
-    expect(write()).toBe(1)
+    expect(write()).toBe(4)
     endTurn(3)
   })
 })

@@ -12,9 +12,9 @@ import type {} from '@moonweaveai/dsh-space'
 import type {} from '@moonweaveai/dsh-system-prompt'
 import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
 import { snapshotJsonValue, type JsonValue } from '@moonweaveai/dsh-util-values'
-import type { WorkspaceDomainService } from './definition.ts'
+import type { ActOptions, WorkspaceDomainService } from './definition.ts'
 import { WorkspaceKindUnknown } from './errors.ts'
-import { EntityId, type EntityFilter, type WorkspaceActor } from './types.ts'
+import { EntityId, type EntityFilter, type WorkspaceActor, type WorkspaceEntity } from './types.ts'
 
 /** Package identifier used to attest workspace domain tools. */
 export const WORKSPACE_DOMAIN_PLUGIN = '@moonweaveai/dsh-experimental-workspace-domain'
@@ -201,13 +201,192 @@ const DOC_ACTION_ALIASES: Readonly<Record<string, string>> = {
 }
 
 const DOC_ID_ACTIONS: ReadonlySet<string> = new Set([
-  'writeDoc', 'deleteDoc', 'renameDoc', 'moveDoc', 'restoreDoc',
+  'writeDoc', 'deleteDoc', 'renameDoc', 'moveDoc', 'restoreDoc', 'setDocMeta',
 ])
 
-function normalizeWorkspaceAction(service: WorkspaceDomainService, action: string): string {
-  if (service.listActions().includes(action)) return action
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const DAY_MS = 86_400_000
+
+const PRIORITY_NAMES: Readonly<Record<string, number>> = {
+  urgent: 4,
+  p0: 4,
+  high: 3,
+  p1: 3,
+  medium: 2,
+  med: 2,
+  p2: 2,
+  low: 1,
+  p3: 1,
+  none: 0,
+  p4: 0,
+}
+
+const TASK_STATUS_ALIASES: Readonly<Record<string, string>> = {
+  in_progress: 'progress',
+  'in-progress': 'progress',
+  'in progress': 'progress',
+  doing: 'progress',
+  active: 'progress',
+  working: 'progress',
+  completed: 'done',
+  complete: 'done',
+  finished: 'done',
+  cancelled: 'canceled',
+  to_do: 'todo',
+  'to-do': 'todo',
+  open: 'todo',
+  in_review: 'review',
+  'in-review': 'review',
+}
+
+const UPDATE_TASK_PATCH_FIELDS: ReadonlySet<string> = new Set([
+  'title', 'name', 'status', 'prio', 'priority', 'assignee', 'labels', 'start', 'due',
+  'est', 'blocked', 'blockedBy', 'relates', 'desc', 'description', 'subs', 'recurring',
+  'milestone', 'canceledReason', 'sessionId',
+])
+
+const UPDATE_PROJECT_PATCH_FIELDS: ReadonlySet<string> = new Set([
+  'name', 'title', 'lead', 'members', 'health', 'due', 'hue', 'description', 'desc', 'goalId', 'goal', 'kr',
+])
+
+const UPDATE_GOAL_PATCH_FIELDS: ReadonlySet<string> = new Set([
+  'title', 'name', 'desc', 'description', 'owner', 'end', 'people', 'confidence', 'health', 'done',
+])
+
+const UPDATE_KR_PATCH_FIELDS: ReadonlySet<string> = new Set([
+  'name', 'title', 'current', 'target',
+])
+
+function isPlainRecord(value: unknown): value is Record<string, JsonValue> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isoDateToUtcDay(value: unknown): number | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  if (!ISO_DATE_RE.test(trimmed)) return undefined
+  const parsed = Date.parse(`${trimmed}T00:00:00Z`)
+  return Number.isNaN(parsed) ? undefined : Math.floor(parsed / DAY_MS)
+}
+
+function utcDayToIsoDate(value: unknown): string | undefined {
+  if (typeof value !== 'number' || !Number.isInteger(value)) return undefined
+  return new Date(value * DAY_MS).toISOString().slice(0, 10)
+}
+
+function renameField(target: Record<string, JsonValue>, from: string, to: string): boolean {
+  if (target[to] !== undefined || target[from] === undefined) return false
+  target[to] = target[from]
+  Reflect.deleteProperty(target, from)
+  return true
+}
+
+function normalizeTaskFields(target: Record<string, JsonValue>): boolean {
+  let changed = false
+  if (renameField(target, 'name', 'title')) changed = true
+  if (renameField(target, 'description', 'desc')) changed = true
+  if (renameField(target, 'priority', 'prio')) changed = true
+  if (typeof target['prio'] === 'string') {
+    const mapped = PRIORITY_NAMES[target['prio'].trim().toLowerCase()]
+    if (mapped !== undefined) {
+      target['prio'] = mapped
+      changed = true
+    }
+  }
+  if (typeof target['status'] === 'string') {
+    const mapped = TASK_STATUS_ALIASES[target['status'].trim().toLowerCase()]
+    if (mapped !== undefined) {
+      target['status'] = mapped
+      changed = true
+    }
+  }
+  for (const field of ['due', 'start'] as const) {
+    const day = isoDateToUtcDay(target[field])
+    if (day !== undefined) {
+      target[field] = day
+      changed = true
+    }
+  }
+  return changed
+}
+
+function normalizeProjectFields(target: Record<string, JsonValue>): boolean {
+  let changed = false
+  if (renameField(target, 'title', 'name')) changed = true
+  if (renameField(target, 'desc', 'description')) changed = true
+  const due = isoDateToUtcDay(target['due'])
+  if (due !== undefined) {
+    target['due'] = due
+    changed = true
+  }
+  return changed
+}
+
+function normalizeGoalFields(target: Record<string, JsonValue>, allowConfidenceAlias: boolean): boolean {
+  let changed = false
+  if (renameField(target, 'name', 'title')) changed = true
+  if (renameField(target, 'description', 'desc')) changed = true
+  if (allowConfidenceAlias && renameField(target, 'health', 'confidence')) changed = true
+  const isoEnd = utcDayToIsoDate(target['end'])
+  if (isoEnd !== undefined) {
+    target['end'] = isoEnd
+    changed = true
+  }
+  return changed
+}
+
+function wrapPatchFields(
+  target: Record<string, JsonValue>,
+  patchFieldNames: ReadonlySet<string>,
+): { readonly patch: Record<string, JsonValue> | undefined; readonly changed: boolean } {
+  if (isPlainRecord(target['patch'])) {
+    const copy: Record<string, JsonValue> = { ...target['patch'] }
+    target['patch'] = copy
+    return { patch: copy, changed: false }
+  }
+  const patch: Record<string, JsonValue> = {}
+  let moved = false
+  for (const key of Object.keys(target)) {
+    if (!patchFieldNames.has(key)) continue
+    const value = target[key]
+    if (value === undefined) continue
+    patch[key] = value
+    Reflect.deleteProperty(target, key)
+    moved = true
+  }
+  if (!moved) return { patch: undefined, changed: false }
+  target['patch'] = patch
+  return { patch, changed: true }
+}
+
+function hasOnlyProjectNameChange(input: Readonly<Record<string, JsonValue>>): boolean {
+  if (typeof input['id'] !== 'string' || input['id'].trim() === '') return false
+  if (isPlainRecord(input['patch'])) {
+    const keys = Object.keys(input['patch'])
+    const extraKeys = Object.keys(input).filter(key => key !== 'id' && key !== 'patch' && key !== 'spaceId')
+    return extraKeys.length === 0 && keys.length === 1 && (keys[0] === 'name' || keys[0] === 'title')
+  }
+  const mutable = Object.keys(input).filter(key => key !== 'id' && key !== 'spaceId')
+  return mutable.length === 1 && (mutable[0] === 'name' || mutable[0] === 'title')
+}
+
+function normalizeWorkspaceAction(
+  service: WorkspaceDomainService,
+  action: string,
+  input: Readonly<Record<string, JsonValue>>,
+): string {
+  const actions = service.listActions()
+  if (action === 'moveTask') {
+    const hasProject = input['project'] !== undefined || input['projectId'] !== undefined
+    const hasStatus = input['status'] !== undefined || (isPlainRecord(input['patch']) && input['patch']['status'] !== undefined)
+    if (!hasProject && hasStatus && actions.includes('updateTask')) return 'updateTask'
+  }
+  if (action === 'updateProject' && hasOnlyProjectNameChange(input) && actions.includes('renameProject')) {
+    return 'renameProject'
+  }
+  if (actions.includes(action)) return action
   const alias = DOC_ACTION_ALIASES[action]
-  return alias !== undefined && service.listActions().includes(alias) ? alias : action
+  return alias !== undefined && actions.includes(alias) ? alias : action
 }
 
 function sanitizeActionInput(
@@ -236,6 +415,10 @@ function sanitizeActionInput(
       changed = true
     }
   }
+  if (action === 'setDocMeta') {
+    if (renameField(cleaned, 'projectId', 'project')) changed = true
+    if (renameField(cleaned, 'goalId', 'goal')) changed = true
+  }
   if (action === 'writeDoc' && cleaned['text'] === undefined) {
     const aliasText = typeof cleaned['content'] === 'string'
       ? cleaned['content']
@@ -252,6 +435,62 @@ function sanitizeActionInput(
       changed = true
     }
   }
+  if (action === 'createProject') {
+    if (normalizeProjectFields(cleaned)) changed = true
+  } else if (action === 'renameProject') {
+    if (isPlainRecord(cleaned['patch']) && cleaned['name'] === undefined) {
+      const patchName = cleaned['patch']['name'] ?? cleaned['patch']['title']
+      if (typeof patchName === 'string') {
+        cleaned['name'] = patchName
+        delete cleaned['patch']
+        changed = true
+      }
+    }
+    if (renameField(cleaned, 'title', 'name')) changed = true
+  } else if (action === 'updateProject') {
+    const wrapped = wrapPatchFields(cleaned, UPDATE_PROJECT_PATCH_FIELDS)
+    if (wrapped.changed) changed = true
+    if (wrapped.patch !== undefined && normalizeProjectFields(wrapped.patch)) changed = true
+  } else if (action === 'createTask') {
+    if (renameField(cleaned, 'projectId', 'project')) changed = true
+    if (normalizeTaskFields(cleaned)) changed = true
+  } else if (action === 'updateTask') {
+    const wrapped = wrapPatchFields(cleaned, UPDATE_TASK_PATCH_FIELDS)
+    if (wrapped.changed) changed = true
+    if (wrapped.patch !== undefined && normalizeTaskFields(wrapped.patch)) changed = true
+  } else if (action === 'createMilestone') {
+    if (renameField(cleaned, 'name', 'title')) changed = true
+    if (renameField(cleaned, 'projectId', 'project')) changed = true
+    if (renameField(cleaned, 'due', 'at')) changed = true
+    if (renameField(cleaned, 'date', 'at')) changed = true
+    const atDay = isoDateToUtcDay(cleaned['at'])
+    if (atDay !== undefined) {
+      cleaned['at'] = atDay
+      changed = true
+    }
+  } else if (action === 'createGoal') {
+    if (normalizeGoalFields(cleaned, false)) changed = true
+  } else if (action === 'updateGoal') {
+    const wrapped = wrapPatchFields(cleaned, UPDATE_GOAL_PATCH_FIELDS)
+    if (wrapped.changed) changed = true
+    if (wrapped.patch !== undefined && normalizeGoalFields(wrapped.patch, true)) changed = true
+  } else if (action === 'createKeyResult') {
+    if (renameField(cleaned, 'goalId', 'goal')) changed = true
+    if (renameField(cleaned, 'title', 'name')) changed = true
+  } else if (action === 'updateKeyResult') {
+    if (renameField(cleaned, 'goalId', 'goal')) changed = true
+    if (renameField(cleaned, 'krId', 'kr')) changed = true
+    const wrapped = wrapPatchFields(cleaned, UPDATE_KR_PATCH_FIELDS)
+    if (wrapped.changed) changed = true
+    if (wrapped.patch !== undefined && renameField(wrapped.patch, 'title', 'name')) changed = true
+  } else if (action === 'checkIn') {
+    if (renameField(cleaned, 'goalId', 'goal')) changed = true
+    if (renameField(cleaned, 'note', 'text')) changed = true
+    if (renameField(cleaned, 'summary', 'text')) changed = true
+  } else if (action === 'linkProject') {
+    if (renameField(cleaned, 'goalId', 'goal')) changed = true
+    if (renameField(cleaned, 'projectId', 'project')) changed = true
+  }
   return changed ? cleaned : input
 }
 
@@ -261,8 +500,38 @@ function contextEventSpaceId(data: object | null | undefined): string | undefine
   return isBlankOrLiteralNull(data.spaceId) ? undefined : data.spaceId.trim()
 }
 
-function sessionSpaceId(ctx: Context, exec: ToolRunContext): string | undefined {
-  const agent = exec.agent
+interface OptionalApprovalFace {
+  effectivePolicy?(session: unknown): 'ask' | 'never'
+  request?(req: {
+    readonly agent: NonNullable<ToolRunContext['agent']>
+    readonly toolName: string
+    readonly callId?: ToolRunContext['callId']
+    readonly reason?: string
+    readonly capability?: string
+    readonly signal: AbortSignal
+  }): Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'>
+}
+
+interface OptionalWorkspacesFace {
+  get?(id: string): { readonly path?: string | null } | undefined
+}
+
+interface OptionalWorkingDirectoryFace {
+  get?(session: unknown): string | null | undefined
+}
+
+function sessionHasOpenTurn(session: NonNullable<ToolRunContext['agent']>['session']): boolean {
+  // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
+  const events = session.snapshotEvents()
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const type: string | undefined = events[index]?.type
+    if (type === 'turn/start') return true
+    if (type === 'turn/end') return false
+  }
+  return false
+}
+
+function sessionSpaceIdOfAgent(ctx: Context, agent: ToolRunContext['agent']): string | undefined {
   if (agent === undefined) return undefined
   const workSet = ctx.spaceRegistry.getSessionWorkSet(String(agent.id))
   if (workSet !== undefined) return workSet.spaceId
@@ -284,8 +553,7 @@ function defaultSpaceId(ctx: Context): string | undefined {
   return (spaces.find(space => !space.archived) ?? spaces[0])?.id
 }
 
-function boundResidentOf(ctx: Context, exec: ToolRunContext): string | undefined {
-  const agent = exec.agent
+function boundResidentOfAgent(ctx: Context, agent: ToolRunContext['agent']): string | undefined {
   if (agent === undefined) return undefined
   const bindings = ctx.get('residentBindings')
   if (bindings !== undefined) {
@@ -323,6 +591,34 @@ function boundResidentOf(ctx: Context, exec: ToolRunContext): string | undefined
   return undefined
 }
 
+function resolveActorForAgent(ctx: Context, agent: ToolRunContext['agent'], requestedSpaceId?: string): WorkspaceActor {
+  const explicitSpace = normalizeSpaceId(requestedSpaceId)
+  const residentId = boundResidentOfAgent(ctx, agent)
+  if (residentId !== undefined) {
+    const resident = ctx.residents.get(residentId as never)
+    const spaceId = explicitSpace ?? resident?.charter.personaPage.spaceId ?? defaultSpaceId(ctx)
+    if (spaceId === undefined) throw new Error('No active workspace Space is available for this agent.')
+    return { kind: 'agent', id: residentId, spaceId }
+  }
+  const spaceId = explicitSpace ?? sessionSpaceIdOfAgent(ctx, agent) ?? defaultSpaceId(ctx)
+  if (spaceId === undefined) throw new Error('No active workspace Space is available.')
+  const activeMembers = ctx.spaceRegistry.listMembers(spaceId).filter(member => member.status === 'active')
+  const principal = activeMembers.find(member => member.role === 'owner')
+    ?? activeMembers.find(member => member.role === 'admin')
+    ?? activeMembers.find(member => member.role === 'member')
+    ?? activeMembers[0]
+  if (principal === undefined) throw new Error(`No active member found in workspace Space '${spaceId}'.`)
+  return { kind: 'human', id: principal.principalId, spaceId }
+}
+
+function approvingPrincipalFor(ctx: Context, spaceId: string): string {
+  const members = ctx.spaceRegistry.listMembers(spaceId).filter(member => member.status === 'active')
+  return members.find(member => member.role === 'owner')?.principalId
+    ?? members.find(member => member.role === 'admin')?.principalId
+    ?? members[0]?.principalId
+    ?? 'owner'
+}
+
 /**
  * Resolve the calling {@link WorkspaceActor} from the executing agent session and Space registry.
  * Resident sessions resolve to `{ kind: 'agent', id, spaceId }`; ordinary sessions resolve to the
@@ -333,23 +629,7 @@ function boundResidentOf(ctx: Context, exec: ToolRunContext): string | undefined
  * @returns the resolved workspace actor.
  */
 export function resolveWorkspaceActor(ctx: Context, exec: ToolRunContext, requestedSpaceId?: string): WorkspaceActor {
-  const explicitSpace = normalizeSpaceId(requestedSpaceId)
-  const residentId = boundResidentOf(ctx, exec)
-  if (residentId !== undefined) {
-    const resident = ctx.residents.get(residentId as never)
-    const spaceId = explicitSpace ?? resident?.charter.personaPage.spaceId ?? defaultSpaceId(ctx)
-    if (spaceId === undefined) throw new Error('No active workspace Space is available for this agent.')
-    return { kind: 'agent', id: residentId, spaceId }
-  }
-  const spaceId = explicitSpace ?? sessionSpaceId(ctx, exec) ?? defaultSpaceId(ctx)
-  if (spaceId === undefined) throw new Error('No active workspace Space is available.')
-  const activeMembers = ctx.spaceRegistry.listMembers(spaceId).filter(member => member.status === 'active')
-  const principal = activeMembers.find(member => member.role === 'owner')
-    ?? activeMembers.find(member => member.role === 'admin')
-    ?? activeMembers.find(member => member.role === 'member')
-    ?? activeMembers[0]
-  if (principal === undefined) throw new Error(`No active member found in workspace Space '${spaceId}'.`)
-  return { kind: 'human', id: principal.principalId, spaceId }
+  return resolveActorForAgent(ctx, exec.agent, requestedSpaceId)
 }
 
 function toJsonValue(value: unknown): JsonValue {
@@ -463,14 +743,46 @@ export function createWorkspaceTools(ctx: Context, service: WorkspaceDomainServi
     async execute(args, exec) {
       exec.signal.throwIfAborted()
       const actor = resolveWorkspaceActor(ctx, exec, args.spaceId)
-      const actOptions = {
+      let actOptions: ActOptions = {
         ...(args.force === undefined ? {} : { force: args.force }),
         ...(exec.agent === undefined ? {} : { sessionId: String(exec.agent.id) }),
       }
-      const actionName = normalizeWorkspaceAction(service, args.action)
+      const actionName = normalizeWorkspaceAction(service, args.action, args.input)
+      const sanitizedInput = sanitizeActionInput(args.input, actionName)
+      if (actor.kind === 'agent' && exec.agent !== undefined && typeof service.inspectApproval === 'function') {
+        const approval = ctx.get('approval' as string) as OptionalApprovalFace | undefined
+        if (approval?.request !== undefined
+          && approval.effectivePolicy?.(exec.agent.session) !== 'never'
+          && sessionHasOpenTurn(exec.agent.session)) {
+          const requirement = await service.inspectApproval(actionName, sanitizedInput, actor, actOptions)
+          if (requirement !== undefined) {
+            const label = requirement.target.label ?? requirement.target.id
+            const decision = await approval.request({
+              agent: exec.agent,
+              toolName: 'workspace_act',
+              callId: exec.callId,
+              reason: `Allow agent to run workspace action '${actionName}' on ${requirement.target.kind} '${label}' (${requirement.ask.key})?`,
+              ...(requirement.capability === undefined ? {} : { capability: requirement.capability }),
+              signal: exec.signal,
+            })
+            if (decision === 'allowed-once') {
+              actOptions = { ...actOptions, approvedBy: approvingPrincipalFor(ctx, actor.spaceId) }
+            } else if (decision === 'rejected' || decision === 'cancelled') {
+              return {
+                ok: false,
+                spaceId: actor.spaceId,
+                action: actionName,
+                status: 'refused',
+                reason: { key: 'act.denied', params: { action: actionName } },
+                message: `Action '${actionName}' was ${decision} by the user.`,
+              }
+            }
+          }
+        }
+      }
       const result = await service.act(
         actionName,
-        sanitizeActionInput(args.input, actionName),
+        sanitizedInput,
         actor,
         Object.keys(actOptions).length === 0 ? undefined : actOptions,
       )
@@ -557,9 +869,123 @@ export function createWorkspaceTools(ctx: Context, service: WorkspaceDomainServi
   return [listTool, getTool, actTool, activityTool]
 }
 
+function safeQueryKind(
+  service: WorkspaceDomainService,
+  kind: string,
+  filter: EntityFilter,
+  actor: WorkspaceActor,
+): readonly WorkspaceEntity[] {
+  try {
+    return service.query(kind, filter, actor).items
+  } catch (error: unknown) {
+    if (error instanceof WorkspaceKindUnknown) return []
+    throw error
+  }
+}
+
+function buildWorkspaceContextText(ctx: Context, service: WorkspaceDomainService, context: object): string {
+  const agent = 'agent' in context ? (context as { readonly agent?: ToolRunContext['agent'] }).agent : undefined
+  if (agent === undefined) return ''
+  if (agent.session.header.origin === 'subagent' || (agent.session.header.delegationDepth ?? 0) > 0) return ''
+  let actor: WorkspaceActor
+  try {
+    actor = resolveActorForAgent(ctx, agent)
+  } catch {
+    return ''
+  }
+  const space = ctx.spaceRegistry.getSpace(actor.spaceId)
+  if (space === undefined || space.archived) return ''
+  const workspaces = ctx.get('workspaces' as string) as OptionalWorkspacesFace | undefined
+  const workingDir = ctx.get('workingDirectory' as string) as OptionalWorkingDirectoryFace | undefined
+  const mountedPath = (space.mountWorkspaceId === null ? undefined : workspaces?.get?.(space.mountWorkspaceId)?.path)
+    ?? workingDir?.get?.(agent.session)
+    ?? agent.session.header.cwd
+    ?? null
+  const nowMs = Date.now()
+  const todayUtcDay = Math.floor(nowMs / DAY_MS)
+  const todayIso = new Date(nowMs).toISOString().slice(0, 10)
+
+  const sessionId = String(agent.id)
+  let projectId: string | undefined
+  let taskId: string | undefined
+  const sessions = safeQueryKind(service, 'session', { limit: 50 }, actor)
+  const linkedSession = sessions.find(row => row['sessionId'] === sessionId)
+  if (linkedSession !== undefined) {
+    if (typeof linkedSession['project'] === 'string') projectId = linkedSession['project']
+    if (typeof linkedSession['task'] === 'string') taskId = linkedSession['task']
+  }
+  if (taskId === undefined || projectId === undefined) {
+    const runs = safeQueryKind(service, 'run', { limit: 50 }, actor)
+    const linkedRun = runs.find(row => row['session'] === sessionId)
+    if (linkedRun !== undefined) {
+      if (taskId === undefined && typeof linkedRun['task'] === 'string') taskId = linkedRun['task']
+      if (projectId === undefined && typeof linkedRun['project'] === 'string') projectId = linkedRun['project']
+    }
+  }
+
+  const goals = safeQueryKind(service, 'goal', { limit: 24 }, actor)
+    .filter(goal => goal['trashedAt'] === undefined && goal['archived'] !== true)
+    .slice(0, 8)
+    .map(goal => ({
+      id: goal.id,
+      title: goal['title'],
+      ...(goal['confidence'] === undefined ? {} : { confidence: goal['confidence'] }),
+      krs: Array.isArray(goal['krs'])
+        ? goal['krs'].slice(0, 6).map((kr) => {
+          const item = kr as Record<string, unknown>
+          return { id: item['id'], name: item['name'], current: item['current'], target: item['target'] }
+        })
+        : [],
+    }))
+
+  const projects = safeQueryKind(service, 'project', { limit: 30 }, actor)
+    .filter(project => project['status'] === 'active')
+    .slice(0, 10)
+    .map(project => ({
+      id: project.id,
+      name: project['name'],
+      health: project['health'],
+      ...(project['goalId'] === undefined ? {} : { goalId: project['goalId'] }),
+    }))
+
+  const tasks = safeQueryKind(service, 'task', { limit: 60 }, actor)
+    .filter(task => task['trashed'] !== true && task['archived'] !== true && task['status'] !== 'done' && task['status'] !== 'canceled')
+    .slice(0, 12)
+    .map(task => ({
+      id: task.id,
+      title: task['title'],
+      status: task['status'],
+      project: task['project'],
+      assignee: task['assignee'],
+      prio: task['prio'],
+    }))
+
+  const docs = safeQueryKind(service, 'doc', { limit: 30 }, actor)
+    .filter(doc => doc['trashed'] !== true)
+    .slice(0, 10)
+    .map(doc => ({
+      id: doc.id,
+      title: doc['title'],
+      kind: doc['kind'],
+    }))
+
+  const snapshot = {
+    space: { id: space.id, title: space.title, mountedPath },
+    todayUtcDay,
+    todayIso,
+    ...(projectId === undefined ? {} : { projectId }),
+    ...(taskId === undefined ? {} : { taskId }),
+    goals,
+    projects,
+    tasks,
+    docs,
+  }
+  return `Live Space workspace context: ${JSON.stringify(snapshot)}`
+}
+
 /**
  * Register the workspace domain model tools when `ctx.tools` is mounted, declare their autonomy classes when
- * `ctx.autonomy` is mounted, and register concise tool usage guidance when `ctx.systemPrompt` is mounted.
+ * `ctx.autonomy` is mounted, and register concise tool usage guidance and live Space context when `ctx.systemPrompt` is mounted.
  * @param ctx - Host plugin context.
  * @param service - workspace domain service.
  */
@@ -585,6 +1011,13 @@ export function registerWorkspaceTools(ctx: Context, service: WorkspaceDomainSer
   })
 
   ctx.inject(['systemPrompt'], (scope) => {
+    scope.systemPrompt.context({
+      name: 'workspace-domain:context',
+      order: scope.systemPrompt.getContextOrder('TEAM_IDENTITY'),
+      interpolate: false,
+      text: context => buildWorkspaceContextText(ctx, service, context),
+    })
+
     scope.systemPrompt.section({
       name: 'workspace-domain.tools',
       order: 45,
@@ -594,16 +1027,16 @@ export function registerWorkspaceTools(ctx: Context, service: WorkspaceDomainSer
         const kindsLine = kinds.length > 0 ? `\nRegistered entity kinds: ${kinds.join(', ')}.` : ''
         return [
           '## Workspace Tools',
-          'Use `workspace_list`, `workspace_get`, `workspace_act`, and `workspace_activity` to inspect or modify workspace entities in the active Space.',
-          'Key actions by area:',
-          '- Tasks, Projects & Runs: `createTask`, `updateTask`, `moveTask`, `deleteTask`, `addSubtask`, `toggleSubtask`, `createProject`, `updateProject`, `createMilestone`, `startRun`, `updateRun`, `stopRun`.',
-          '- Calendar: `createBlock`, `updateBlock`, `moveBlock`, `deleteBlock`.',
-          '- Goals: `createGoal`, `updateGoal`, `createKeyResult`, `updateKeyResult`, `checkIn`, `linkProject`.',
-          '- Docs & Comments: `createDoc` (`{ title, kind?, parent? }`), `writeDoc` (`{ id, text, expectedHeadId? }`), `renameDoc` (`{ id, title }`), `moveDoc` (`{ id, parent }`), `deleteDoc` (`{ id }` — moves a duplicate or obsolete doc to trash), `restoreDoc` (`{ id }`), `createComment`.',
-          '- People & Agents: `createAgent`, `createRole`, `createTeam`, `sendMessage`.',
-          '- Automations: `createSchedule`, `updateSchedule`, `createAutomation`, `updateAutomation`, `runNow`.',
-          '- Customize Plugins & Skills: `installPlugin`, `enablePlugin`, `setAccess`, `createSkill`.',
-          'Read current state with `workspace_list` or `workspace_get` before making changes with `workspace_act`. If `workspace_act` returns `pending-approval`, report the Human Inbox `itemId` to the user and wait for approval.',
+          'Use `workspace_list`, `workspace_get`, `workspace_act`, and `workspace_activity` to inspect or modify Space entities (see live IDs and `todayUtcDay`/`todayIso` in `workspace-domain:context`).',
+          'Exact action inputs by area:',
+          '- Space OKR Goals (distinct from session-local loop `create_goal`/`update_goal`): `createGoal` (`{ title, desc?, owner?, end?: "YYYY-MM-DD", projects? }`), `updateGoal` (`{ id, patch: { title?, desc?, owner?, end?, confidence?: "on"|"risk"|"off", done? } }`), `createKeyResult` (`{ goal, name, start, target, unit?, current? }`), `updateKeyResult` (`{ goal, kr, patch: { name?, current?, target? } }`), `checkIn` (`{ goal, health: "on"|"risk"|"off", text }`), `linkProject` (`{ goal, project, unlink? }`).',
+          '- Projects & Milestones: `createProject` (`{ name, health?: "on"|"risk"|"off", due?: utcDay, goalId?, description? }`), `updateProject` (`{ id, patch: { name?, health?, due?, lead?, members?, goalId?, description? } }`), `renameProject` (`{ id, name }`), `createMilestone` (`{ project, title, at: utcDay }`), `updateMilestone` (`{ id, patch: { title?, at? } }`).',
+          '- Tasks (`CAN-*`) & Runs: `createTask` (`{ title, project?, status?: "backlog"|"todo"|"progress"|"review"|"done"|"canceled", prio?: 0..4, assignee?, due?: utcDay, milestone?, desc? }`), `updateTask` (`{ id, patch: { title?, status?, prio?, assignee?, due?, start?, milestone?, desc? } }`), `moveTask` (`{ id, project, milestone? }`), `deleteTask` (`{ id }`), `addSubtask` (`{ id, title, done? }`), `toggleSubtask` (`{ id, index, done? }`), `startRun` (`{ task?, project?, agent?, title? }`), `updateRun` (`{ id, status?, title? }`), `stopRun` (`{ id }`).',
+          '- Calendar: `createBlock` (`{ title, day: utcDay, from, to, who?, kind?, task? }`), `updateBlock` (`{ id, patch }`), `moveBlock` (`{ id, day, from?, to? }`), `deleteBlock` (`{ id }`).',
+          '- Docs & Database Rows: `createDoc` (`{ title, kind?: "page"|"db"|"folder", parent? }`), `writeDoc` (`{ id, text, expectedHeadId? }`), `setDocMeta` (`{ id, status?, project?, owner?, goal?, fav? }`), `renameDoc` (`{ id, title }`), `moveDoc` (`{ id, parent }`), `deleteDoc` (`{ id }`), `restoreDoc` (`{ id }`), `createComment` (`{ doc, text }`), `createDbRow` (`{ docId, title, status?, owner?, date?, area?, risk?, values? }`), `updateDbRow` (`{ docId, rowId, patch }`), `deleteDbRows` (`{ docId, rowIds }`).',
+          '- People, Messages & Automations: `createAgent`, `createRole`, `createTeam`, `sendMessage`, `createSchedule`, `updateSchedule`, `createAutomation`, `updateAutomation`, `runNow`, `installPlugin`, `enablePlugin`, `setAccess`, `createSkill`.',
+          'Space upkeep: reconcile rather than accumulate — inspect existing Space Docs (`workspace_list`/`workspace_get`) before creating new ones, merge new evidence into the canonical page (`writeDoc`), preserve unrelated sections, read back broad rewrites to verify structure, and trash redundant duplicate pages (`deleteDoc`). Advance Tasks `todo` -> `progress` -> `done` only when deliverables are verified (keep `blocked`/`blockedBy` separate from `status`), and sync Project `health` and Goal KR `current` (`updateKeyResult`/`checkIn`) with real progress.',
+          'Sensitive actions pause for inline user approval and continue in the same turn once approved.',
         ].join('\n') + kindsLine
       },
     })

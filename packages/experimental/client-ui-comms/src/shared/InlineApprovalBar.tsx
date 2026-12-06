@@ -5,7 +5,7 @@
  */
 
 import { useState, type ReactNode } from 'react'
-import { ApprovalCardView, approvalCardOf } from '@moonweaveai/dsh-client-ui-approval/client'
+import { ApprovalCardView, approvalCardOf, type ApprovalCard } from '@moonweaveai/dsh-client-ui-approval/client'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { InboxEntity } from '../kinds.ts'
@@ -36,6 +36,10 @@ export interface InlineApprovalLabels {
   readonly reject: string
   /** Error alert shown when an approval or rejection action fails. */
   readonly failed: string
+  /** Label for expanding full approval details/arguments. */
+  readonly details?: string | undefined
+  /** Label for collapsing expanded approval details/arguments. */
+  readonly hideDetails?: string | undefined
 }
 
 /** Props of {@link InlineApprovalBar}. */
@@ -48,12 +52,66 @@ export interface InlineApprovalBarProps {
   readonly pendingCount: number
   /** Data attribute applied to the root `<section>` (`data-channel-approval` or `data-session-approval`). */
   readonly dataAttr: 'data-channel-approval' | 'data-session-approval'
-  /** Workspace action runner (`allowRequest`, `denyRequest`, `setAccess`). */
+  /** Workspace action runner (`allowRequest`, `denyRequest`). */
   readonly act: InlineApprovalAct
   /** Localized strings rendered in the approval bar. */
   readonly labels: InlineApprovalLabels
   /** Exact-change cards of sensitive calls; absent, the bar shows the reason alone. */
   readonly cards?: ApprovalCards | undefined
+}
+
+/** Strip legacy `Draft:` prefix from approval titles. */
+export function stripApprovalTitlePrefix(title: string): string {
+  return title.replace(/^Draft:\s*/iu, '').trim()
+}
+
+/** Strip appended `\nArguments: ...` blocks and raw fenced/bare JSON blocks from visible summary text. */
+function cleanSummaryText(raw: string): string {
+  let text = raw.replace(/\r\n/gu, '\n')
+  const argsIdx = text.search(/(?:^|\n)Arguments:\s*/iu)
+  if (argsIdx >= 0) text = text.slice(0, argsIdx)
+  text = text.replace(/```(?:json)?[\s\S]*?```/giu, '')
+  const trimmed = text.trim()
+  if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+    try {
+      JSON.parse(trimmed)
+      return ''
+    } catch {
+      // Not valid JSON; keep the human-readable summary text.
+    }
+  }
+  return trimmed
+}
+
+/** Extract a concise single-line target/URL/path/command preview from structured arguments or an approval card. */
+function extractTargetPreview(argumentsJson: string | undefined, card: ApprovalCard | undefined): string | undefined {
+  if (argumentsJson !== undefined && argumentsJson.trim() !== '') {
+    try {
+      const parsed: unknown = JSON.parse(argumentsJson)
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        const rec = parsed as Record<string, unknown>
+        for (const key of ['command', 'cmd', 'url', 'uri', 'path', 'file_path', 'filePath', 'target', 'to', 'query', 'entry', 'merchant'] as const) {
+          const val = rec[key]
+          if (typeof val === 'string' && val.trim() !== '') return val.replace(/\s+/gu, ' ').trim()
+          if (Array.isArray(val) && val.length > 0 && typeof val[0] === 'string' && val[0].trim() !== '') {
+            return val.filter((item): item is string => typeof item === 'string' && item.trim() !== '').join(', ')
+          }
+        }
+      }
+    } catch {
+      // Malformed JSON falls back to card summary below.
+    }
+  }
+  if (card !== undefined) {
+    const firstRow = card.rows[0]
+    if (firstRow !== undefined) return firstRow.value.replace(/\s+/gu, ' ').trim()
+    const firstLine = card.lines[0]
+    if (firstLine !== undefined) return `${firstLine.sign} ${firstLine.text}`.replace(/\s+/gu, ' ').trim()
+    if (card.text !== undefined) return card.text.replace(/\s+/gu, ' ').trim()
+    const firstExtra = card.extras[0]
+    if (firstExtra !== undefined) return `${firstExtra.name}: ${firstExtra.value}`.replace(/\s+/gu, ' ').trim()
+  }
+  return undefined
 }
 
 /**
@@ -72,17 +130,23 @@ export function InlineApprovalBar({
 }: InlineApprovalBarProps): ReactNode {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  const [expanded, setExpanded] = useState(false)
 
   const freshApproval = current.toolCall?.freshApproval === true
   const toolName = current.toolCall?.toolName ?? current.capability
   const pluginId = freshApproval ? undefined : (current.toolCall?.pluginId ?? current.plugin)
-  const reasonText = current.consequence?.trim() || current.body.trim()
+  const rawSummary = current.consequence?.trim() || current.body.trim()
+  const reasonText = cleanSummaryText(rawSummary)
+  const rawArgs = current.toolCall?.arguments?.trim()
   const isBusy = busyId === current.id
   const allowMultiUse = current.repeatable && !freshApproval
   const card = cards === undefined || toolName === undefined
     ? undefined
     : approvalCardOf(toolName, current.toolCall?.arguments, { generic: freshApproval })
   const takeover = cards?.onOpenTakeover
+  const targetPreview = extractTargetPreview(rawArgs, card)
+  const hasDetails = card !== undefined || (rawArgs !== undefined && rawArgs !== '')
+  const headlineText = labels.needsPermission.replace(/Draft:\s*/iu, '')
 
   const allow = async (scope: 'once' | 'session' | 'always'): Promise<void> => {
     if (busyId !== null) return
@@ -93,13 +157,6 @@ export function InlineApprovalBar({
       if (!outcome.ok) {
         setFailed(true)
         return
-      }
-      if (!freshApproval && scope === 'always' && pluginId !== undefined && pluginId !== '' && !pluginId.startsWith('tool:')) {
-        try {
-          await act('setAccess', { agent: current.agent, plugin: pluginId, level: 'write' })
-        } catch {
-          // Best-effort plugin charter sync; the allowance grant from allowRequest already succeeded.
-        }
       }
     } catch {
       setFailed(true)
@@ -126,28 +183,59 @@ export function InlineApprovalBar({
     ? { 'data-channel-approval': current.id }
     : { 'data-session-approval': current.id }
 
+  const detailsLabel = labels.details ?? cards?.t('details') ?? ''
+  const hideDetailsLabel = labels.hideDetails ?? cards?.t('hideDetails') ?? ''
+
   return (
     <section className={css.bar} role="region" aria-label={labels.barAria} {...rootAttr}>
       <div className={css.header}>
         <span className={css.avatar} aria-hidden="true">
-          <lab.Bot name={agentName} size={20} />
+          <lab.Bot name={agentName} size={18} />
         </span>
         <div className={css.copy}>
           <div className={css.titleRow}>
-            <span className={css.title}>{labels.needsPermission}</span>
+            <span className={css.title} title={headlineText}>{headlineText}</span>
             {toolName !== undefined && toolName !== '' && <span className={css.tag}>{toolName}</span>}
             {pluginId !== undefined && pluginId !== '' && <span className={css.tag}>{pluginId}</span>}
           </div>
-          {reasonText !== '' && <p className={css.reason}>{reasonText}</p>}
         </div>
-        {pendingCount > 1 && labels.moreCount !== undefined && (
-          <span className={css.more}>{labels.moreCount}</span>
-        )}
+        <div className={css.headerMeta}>
+          {pendingCount > 1 && labels.moreCount !== undefined && (
+            <span className={css.more}>{labels.moreCount}</span>
+          )}
+          {hasDetails && (
+            <button
+              type="button"
+              className={css.detailsToggle}
+              aria-expanded={expanded}
+              onClick={() => { setExpanded(value => !value) }}
+            >
+              {expanded ? hideDetailsLabel : detailsLabel}
+            </button>
+          )}
+        </div>
       </div>
-      {cards !== undefined && card !== undefined && (
-        <div className={css.card}>
-          <ApprovalCardView card={card} t={cards.t}
-            onOpenTakeover={takeover === undefined ? undefined : () => { takeover(current) }} />
+      {(reasonText !== '' || targetPreview !== undefined) && (
+        <div className={css.summaryBlock}>
+          {reasonText !== '' && <p className={css.reason}>{reasonText}</p>}
+          {targetPreview !== undefined && (
+            <code className={css.targetPreview} title={targetPreview}>{targetPreview}</code>
+          )}
+        </div>
+      )}
+      {expanded && hasDetails && (
+        <div className={css.detailsBox} data-approval-details="">
+          {cards !== undefined && card !== undefined
+            ? (
+              <ApprovalCardView
+                card={card}
+                t={cards.t}
+                onOpenTakeover={takeover === undefined ? undefined : () => { takeover(current) }}
+              />
+            )
+            : (
+              rawArgs !== undefined && rawArgs !== '' && <pre className={css.rawArgs}>{rawArgs}</pre>
+            )}
         </div>
       )}
       <div className={css.actions}>
@@ -162,6 +250,11 @@ export function InlineApprovalBar({
         {!freshApproval && (
           <lab.Button size="xs" v="secondary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('always') }}>
             {labels.allowAlways}
+          </lab.Button>
+        )}
+        {cards !== undefined && card?.takeover === true && takeover !== undefined && !expanded && (
+          <lab.Button size="xs" v="secondary" onClick={() => { takeover(current) }}>
+            {cards.t('card.takeover')}
           </lab.Button>
         )}
         <span className={css.spacer} />

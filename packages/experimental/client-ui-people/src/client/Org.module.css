@@ -1,13 +1,13 @@
 /* Org & agents page. Ported from the design lab's org.css; every value is a theme token. */
-.page { container-type: inline-size; display: flex; flex-direction: column; height: 100%; min-height: 0; box-sizing: border-box; padding: 24px 32px 0; min-width: 0; overflow-x: hidden; }
+.page { container-type: inline-size; display: flex; flex-direction: column; height: 100%; min-height: 0; box-sizing: border-box; padding: 24px var(--dsx-page-pad) 0; min-width: 0; overflow-x: hidden; }
 .onode, .ocardMain, .chipM, .menuItem, .lrow { border: 0; font: inherit; color: inherit; cursor: pointer; appearance: none; }
 .ocardMain, .menuItem, .lrow { background: none; }
 .onode { background: transparent; }
 .chipM { background: var(--dsw-bg-raised); }
 .bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; height: 48px; min-height: 48px; flex: none; padding-bottom: 16px; }
 .body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 12px 24px; margin: 0 -12px; box-sizing: border-box; }
-.body[data-view='graph'] { overflow: hidden; padding: 0; margin: 0 -32px; border-top: 1px solid var(--dsw-border-subtle); }
-.pageFooter { flex: none; margin-top: auto; margin-left: -32px; margin-right: -32px; }
+.body[data-view='graph'] { overflow: hidden; padding: 0; margin: 0 calc(var(--dsx-page-pad) * -1); border-top: 1px solid var(--dsw-border-subtle); }
+.pageFooter { flex: none; margin-top: auto; margin-left: calc(var(--dsx-page-pad) * -1); margin-right: calc(var(--dsx-page-pad) * -1); }
 .grow { flex: 1; min-width: 0; }
 .trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .tnum { font-variant-numeric: tabular-nums; }

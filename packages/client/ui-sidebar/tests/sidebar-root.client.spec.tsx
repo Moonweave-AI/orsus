@@ -46,7 +46,6 @@ function mountShell({ collapsed = false, width = 300, shortcuts = [], responsive
   const toggleSidebar = vi.fn()
   let regionOwner: SidebarSectionOwnerProps | undefined
   let navigationOwner: SidebarSectionOwnerProps | undefined
-  let recentOwner: SidebarSectionOwnerProps | undefined
   let settingsOwner: SidebarSettingsOwnerProps | undefined
   let footerActionOwner: SidebarFooterActionOwnerProps | undefined
   const brandMark = <span data-testid="custom-brand-mark">M</span>
@@ -69,10 +68,6 @@ function mountShell({ collapsed = false, width = 300, shortcuts = [], responsive
         options?: { fallback?: ReactNode },
       ) => {
         if (key === 'sidebar.command' || key === 'sidebar.space.switcher') return options?.fallback ?? null
-        if (key === 'sidebar.recent') {
-          recentOwner = owner as SidebarSectionOwnerProps
-          return null
-        }
         if (key === 'sidebar.actions' || key === 'sidebar.onboarding') return null
         if (key === 'sidebar.brand.mark') return brandMark
         if (key === 'sidebar.brand.name') return brandName
@@ -105,10 +100,6 @@ function mountShell({ collapsed = false, width = 300, shortcuts = [], responsive
     navigationOwner: () => {
       if (navigationOwner === undefined) throw new Error('navigation owner not rendered')
       return navigationOwner
-    },
-    recentOwner: () => {
-      if (recentOwner === undefined) throw new Error('recent owner not rendered')
-      return recentOwner
     },
     settingsOwner: () => {
       if (settingsOwner === undefined) throw new Error('settings owner not rendered')
@@ -263,7 +254,7 @@ describe('SidebarRoot shell', () => {
     // Expanded: the request is a no-op (no accidental collapse).
     b.regionOwner().expandSidebar()
     b.navigationOwner().expandSidebar()
-    b.recentOwner().expandSidebar()
+    expect(document.querySelector('[data-sidebar-section="recent"]')).toBeNull()
     expect(b.toggleSidebar).not.toHaveBeenCalled()
   })
 
@@ -282,8 +273,6 @@ describe('SidebarRoot shell', () => {
     expect(b.toggleSidebar).toHaveBeenCalledOnce()
     b.navigationOwner().expandSidebar()
     expect(b.toggleSidebar).toHaveBeenCalledTimes(2)
-    b.recentOwner().expandSidebar()
-    expect(b.toggleSidebar).toHaveBeenCalledTimes(3)
   })
 
   it('renders statically collapsed on a cold start (no crossfade classes)', () => {

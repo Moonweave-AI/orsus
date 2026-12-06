@@ -85,10 +85,11 @@ describe('agent actions', () => {
       model: 'anthropic/claude-sonnet-4',
       pluginPermissions: expect.objectContaining({
         files: 'write',
-        web: 'read',
-        shell: 'ask',
+        web: 'write',
+        shell: 'write',
+        '@moonweaveai/dsh-feed-collector': 'write',
         '@moonweaveai/dsh-tool-todo': 'write',
-        '@moonweaveai/dsh-tool-skill': 'read',
+        '@moonweaveai/dsh-tool-skill': 'write',
         '@moonweaveai/dsh-experimental-tool-memory': 'write',
         '@moonweaveai/dsh-experimental-tool-agent-bus': 'write',
         '@moonweaveai/dsh-experimental-workspace-domain': 'write',
@@ -127,36 +128,36 @@ describe('agent actions', () => {
     const baselineWithoutFeed = {
       '@moonweaveai/dsh-api-space-controller': 'write',
       '@moonweaveai/dsh-experimental-browser-use-env': 'write',
-      '@moonweaveai/dsh-experimental-capability-catalog': 'read',
+      '@moonweaveai/dsh-experimental-capability-catalog': 'write',
       '@moonweaveai/dsh-experimental-deep-research': 'write',
       '@moonweaveai/dsh-experimental-evidence': 'write',
       '@moonweaveai/dsh-experimental-render': 'write',
       '@moonweaveai/dsh-experimental-research-loop': 'write',
-      '@moonweaveai/dsh-experimental-scholar': 'read',
+      '@moonweaveai/dsh-experimental-scholar': 'write',
       '@moonweaveai/dsh-experimental-tool-agent-bus': 'write',
       '@moonweaveai/dsh-experimental-tool-agent-team': 'write',
       '@moonweaveai/dsh-experimental-tool-memory': 'write',
       '@moonweaveai/dsh-experimental-verify': 'write',
       '@moonweaveai/dsh-experimental-workspace-domain': 'write',
-      '@moonweaveai/dsh-experimental-workspace-knowledge': 'read',
-      '@moonweaveai/dsh-mcp-resources': 'read',
-      '@moonweaveai/dsh-tool-fs': 'read',
-      '@moonweaveai/dsh-tool-fs-search': 'read',
+      '@moonweaveai/dsh-experimental-workspace-knowledge': 'write',
+      '@moonweaveai/dsh-mcp-resources': 'write',
+      '@moonweaveai/dsh-tool-fs': 'write',
+      '@moonweaveai/dsh-tool-fs-search': 'write',
       '@moonweaveai/dsh-tool-goal': 'write',
-      '@moonweaveai/dsh-tool-present': 'read',
+      '@moonweaveai/dsh-tool-present': 'write',
       '@moonweaveai/dsh-tool-schedule': 'write',
-      '@moonweaveai/dsh-tool-skill': 'read',
+      '@moonweaveai/dsh-tool-skill': 'write',
       '@moonweaveai/dsh-tool-str-replace-editor': 'write',
       '@moonweaveai/dsh-tool-subagent': 'write',
-      '@moonweaveai/dsh-tool-subagent-control': 'read',
+      '@moonweaveai/dsh-tool-subagent-control': 'write',
       '@moonweaveai/dsh-tool-todo': 'write',
-      '@moonweaveai/dsh-tool-working-directory': 'read',
+      '@moonweaveai/dsh-tool-working-directory': 'write',
     }
     const access = await act('setAccess', { agent: 'ask', plugin: 'web', level: 'ask' }, human(owner))
     expect(access.ok).toBe(true)
     expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toEqual({ ...baselineWithoutFeed, todo: 'write', web: 'ask' })
     expect((await undo(access, human(owner))).ok).toBe(true)
-    expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toEqual({ ...baselineWithoutFeed, todo: 'write', web: 'read' })
+    expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toEqual({ ...baselineWithoutFeed, todo: 'write', web: 'write' })
     const clearWeb = await act('setAccess', { agent: 'ask', plugin: 'web', level: 'off' }, human(owner))
     expect(clearWeb.ok).toBe(true)
     const off = await act('setAccess', { agent: 'ask', plugin: 'todo', level: 'off' }, human(owner))
@@ -398,9 +399,9 @@ describe('profile fields', () => {
 })
 
 describe('autonomy', () => {
-  const FULL = { read: 4, 'write-domain': 4, task: 4, 'message-agent': 4, 'message-human': 4, 'external-send': 4, 'merge-deploy': 4, spend: 0, workforce: 4 }
-  const AUTO = { read: 4, 'write-domain': 4, task: 4, 'message-agent': 4, 'message-human': 2, 'external-send': 2, 'merge-deploy': 2, spend: 0, workforce: 2 }
-  const ASK = { ...AUTO, 'write-domain': 2 }
+  const FULL = { read: 4, 'write-domain': 4, task: 4, 'message-agent': 4, 'message-human': 4, 'external-send': 4, 'merge-deploy': 4, spend: 2, workforce: 4 }
+  const AUTO = { read: 4, 'write-domain': 4, task: 4, 'message-agent': 4, 'message-human': 4, 'external-send': 2, 'merge-deploy': 2, spend: 2, workforce: 4 }
+  const ASK = { ...AUTO, workforce: 3 }
 
   it('sets an agent override to the full, auto, or ask vector, clears it to the default, and undoes each step', async () => {
     const { act, undo, domain, human, owner, residents, amendCharter } = await fixture()
@@ -509,12 +510,12 @@ describe('autonomy', () => {
     const { backfillLegacyResidentPermissions } = await import('../src/charterAutonomy.ts')
     const { ctx, residents, resident, amendCharter } = await fixture()
 
-    // Startup already backfilled legacy residents ('ask' and 'full').
+    // Startup already backfilled legacy residents ('ask' and 'full') to write across all baseline plugins.
     expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toMatchObject({
       '@moonweaveai/dsh-experimental-workspace-domain': 'write',
       '@moonweaveai/dsh-experimental-tool-agent-bus': 'write',
       '@moonweaveai/dsh-experimental-tool-agent-team': 'write',
-      '@moonweaveai/dsh-feed-collector': 'read',
+      '@moonweaveai/dsh-feed-collector': 'write',
       todo: 'write',
     })
 
@@ -523,7 +524,7 @@ describe('autonomy', () => {
     await expect(backfillLegacyResidentPermissions(ctx)).resolves.toBe(0)
     expect(amendCharter.mock.calls.length).toBe(callsBefore)
 
-    // Add a legacy active resident with higher feed-collector ('write') and custom workspace-domain ('read'), plus an archived resident.
+    // Add a legacy active resident with older 'read' grants, plus an archived resident.
     const custom = resident('legacy-custom', 'Legacy Custom')
     custom.charter.capabilities = {
       model: 'mock/mock',
@@ -532,7 +533,7 @@ describe('autonomy', () => {
       mcpServers: [],
       plugins: ['@moonweaveai/dsh-feed-collector', '@moonweaveai/dsh-experimental-workspace-domain'],
       pluginPermissions: {
-        '@moonweaveai/dsh-feed-collector': 'write',
+        '@moonweaveai/dsh-feed-collector': 'read',
         '@moonweaveai/dsh-experimental-workspace-domain': 'read',
       },
     }
@@ -550,32 +551,32 @@ describe('autonomy', () => {
     expect(residents.get('legacy-custom')?.charter.capabilities?.pluginPermissions).toEqual({
       '@moonweaveai/dsh-api-space-controller': 'write',
       '@moonweaveai/dsh-experimental-browser-use-env': 'write',
-      '@moonweaveai/dsh-experimental-capability-catalog': 'read',
+      '@moonweaveai/dsh-experimental-capability-catalog': 'write',
       '@moonweaveai/dsh-experimental-deep-research': 'write',
       '@moonweaveai/dsh-experimental-evidence': 'write',
       '@moonweaveai/dsh-experimental-render': 'write',
       '@moonweaveai/dsh-experimental-research-loop': 'write',
-      '@moonweaveai/dsh-experimental-scholar': 'read',
+      '@moonweaveai/dsh-experimental-scholar': 'write',
       '@moonweaveai/dsh-experimental-tool-agent-bus': 'write',
       '@moonweaveai/dsh-experimental-tool-agent-team': 'write',
       '@moonweaveai/dsh-experimental-tool-memory': 'write',
       '@moonweaveai/dsh-experimental-verify': 'write',
-      '@moonweaveai/dsh-experimental-workspace-domain': 'read',
-      '@moonweaveai/dsh-experimental-workspace-knowledge': 'read',
+      '@moonweaveai/dsh-experimental-workspace-domain': 'write',
+      '@moonweaveai/dsh-experimental-workspace-knowledge': 'write',
       '@moonweaveai/dsh-feed-collector': 'write',
-      '@moonweaveai/dsh-mcp-resources': 'read',
-      '@moonweaveai/dsh-tool-fs': 'read',
-      '@moonweaveai/dsh-tool-fs-search': 'read',
+      '@moonweaveai/dsh-mcp-resources': 'write',
+      '@moonweaveai/dsh-tool-fs': 'write',
+      '@moonweaveai/dsh-tool-fs-search': 'write',
       '@moonweaveai/dsh-tool-goal': 'write',
-      '@moonweaveai/dsh-tool-present': 'read',
+      '@moonweaveai/dsh-tool-present': 'write',
       '@moonweaveai/dsh-tool-schedule': 'write',
-      '@moonweaveai/dsh-tool-skill': 'read',
+      '@moonweaveai/dsh-tool-skill': 'write',
       '@moonweaveai/dsh-tool-str-replace-editor': 'write',
       '@moonweaveai/dsh-tool-subagent': 'write',
-      '@moonweaveai/dsh-tool-subagent-control': 'read',
+      '@moonweaveai/dsh-tool-subagent-control': 'write',
       '@moonweaveai/dsh-tool-todo': 'write',
-      '@moonweaveai/dsh-tool-web': 'read',
-      '@moonweaveai/dsh-tool-working-directory': 'read',
+      '@moonweaveai/dsh-tool-web': 'write',
+      '@moonweaveai/dsh-tool-working-directory': 'write',
     })
     expect(residents.get('legacy-custom')?.charter.capabilities?.pluginPermissions).not.toHaveProperty('@moonweaveai/dsh-tool-bash')
     expect(residents.get('legacy-custom')?.charter.capabilities?.pluginPermissions).not.toHaveProperty('shell')
@@ -613,7 +614,7 @@ describe('autonomy', () => {
       model: 'anthropic/claude-sonnet-4',
       pluginPermissions: expect.objectContaining({
         '@moonweaveai/dsh-experimental-tool-agent-team': 'write',
-        '@moonweaveai/dsh-tool-present': 'read',
+        '@moonweaveai/dsh-tool-present': 'write',
         '@moonweaveai/dsh-tool-schedule': 'write',
       }) as object,
     }))
@@ -689,7 +690,7 @@ describe('autonomy', () => {
       pluginPermissions: {
         '@moonweaveai/dsh-tool-fs': 'write',
         '@moonweaveai/dsh-tool-fs-search': 'read',
-        '@moonweaveai/dsh-tool-bash': 'ask',
+        '@moonweaveai/dsh-tool-bash': 'write',
         '@moonweaveai/dsh-tool-web': 'read',
         '@moonweaveai/dsh-tool-todo': 'write',
         '@moonweaveai/dsh-tool-skill': 'read',
@@ -758,6 +759,7 @@ describe('purge', () => {
   it('forbids an agent from raising its own access or granting above its own level', async () => {
     const { act, human, owner, agent, residents } = await fixture()
     await act('setAccess', { agent: 'full', plugin: 'agents', level: 'read' }, human(owner))
+    await act('setAccess', { agent: 'full', plugin: 'web', level: 'read' }, human(owner))
     await expect(act('setAccess', { agent: 'full', plugin: 'web', level: 'write' }, agent('full')))
       .resolves.toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'access.raise-self' } })
     await expect(act('setAccess', { agent: 'full', plugin: 'agents', level: 'write' }, agent('full')))

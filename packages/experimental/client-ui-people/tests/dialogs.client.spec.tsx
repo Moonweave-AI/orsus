@@ -148,7 +148,7 @@ describe('RestoreDialog and PurgeDialog', () => {
     await waitFor(() => { expect(commands.restore).toHaveBeenCalledWith('scout') })
     cleanup()
     render(<RestoreDialog t={t} agent={relay} commands={commands} onClose={onClose} onDone={vi.fn()} />)
-    expect(screen.getByText(/Auto; 0 plugin/)).toBeTruthy()
+    expect(screen.getByText(/Approve for me; 0 plugin/)).toBeTruthy()
   })
 
   it('deletes a retired agent permanently', async () => {

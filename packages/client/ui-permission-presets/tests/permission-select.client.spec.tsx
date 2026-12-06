@@ -75,17 +75,21 @@ describe('PermissionSelect', () => {
       selection: { currentValue: 'read-only' },
       select: () => submitted.promise,
     })
-    expect(trigger().textContent).toBe('每次询问')
+    expect(trigger().textContent).toBe('请求批准')
     expect([...trigger().querySelectorAll('svg')]
       .every(icon => icon.closest('[aria-hidden="true"]') !== null)).toBe(true)
 
     fireEvent.click(trigger())
     expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['每次询问推荐', '自动判断', '完整权限高风险', '自动审查EXP'])
-    fireEvent.click(screen.getByRole('menuitem', { name: '自动判断' }))
+      .toEqual([
+        `请求批准${accessZh['preset.readOnly.description']}`,
+        `帮我批准推荐${accessZh['preset.workspaceWrite.description']}`,
+        `完全访问权限高风险${accessZh['preset.fullAccess.description']}`,
+      ])
+    fireEvent.click(screen.getByRole('menuitem', { name: /帮我批准/ }))
 
     expect(select).toHaveBeenCalledExactlyOnceWith('workspace-write')
-    expect(trigger().textContent).toBe('自动判断')
+    expect(trigger().textContent).toBe('帮我批准')
     expect(trigger().disabled).toBe(true)
     submitted.resolve(true)
     await act(async () => { await submitted.promise })
@@ -106,15 +110,20 @@ describe('PermissionSelect', () => {
     expect(trigger().textContent).toBe('Project Files')
     fireEvent.click(trigger())
     expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['Project Files', 'Operator Mode高风险', 'Custom Mode', '__proto__'])
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Project Files' }))
+      .toEqual([
+        `Project Files推荐${accessZh['preset.workspaceWrite.description']}`,
+        `Operator Mode高风险${accessZh['preset.fullAccess.description']}`,
+        'Custom Mode',
+        '__proto__',
+      ])
+    fireEvent.click(screen.getByRole('menuitem', { name: /Project Files/ }))
     expect(select).not.toHaveBeenCalled()
   })
 
   it('closes an open menu on an outside pointer', () => {
     setup()
     fireEvent.click(trigger())
-    expect(screen.getAllByRole('menuitem')).toHaveLength(4)
+    expect(screen.getAllByRole('menuitem')).toHaveLength(3)
     fireEvent.pointerDown(document.body)
     expect(screen.queryByRole('menuitem')).toBeNull()
   })
@@ -123,10 +132,10 @@ describe('PermissionSelect', () => {
     const { select } = setup()
     const open = () => {
       fireEvent.click(trigger())
-      fireEvent.click(screen.getByRole('menuitem', { name: /完整权限/ }))
+      fireEvent.click(screen.getByRole('menuitem', { name: /完全访问权限/ }))
     }
     open()
-    const enable = screen.getByRole<HTMLButtonElement>('button', { name: '启用完整权限' })
+    const enable = screen.getByRole<HTMLButtonElement>('button', { name: '启用完全访问权限' })
     expect(enable.disabled).toBe(true)
     fireEvent.click(screen.getByRole('checkbox', { name: '我已了解风险，并愿意继续' }))
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
@@ -135,40 +144,23 @@ describe('PermissionSelect', () => {
     open()
     expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(false)
     fireEvent.click(screen.getByRole('checkbox'))
-    fireEvent.click(screen.getByRole('button', { name: '启用完整权限' }))
+    fireEvent.click(screen.getByRole('button', { name: '启用完全访问权限' }))
     expect(select).toHaveBeenCalledExactlyOnceWith('danger-full-access')
     await act(async () => {})
   })
 
-  it('marks Auto experimental and uses the current-session risk copy', async () => {
-    const { select, selection } = setup()
+  it('hides the retired 4th auto-review option so only the 3 unified modes appear', () => {
+    setup()
     fireEvent.click(trigger())
-    const autoOption = screen.getByRole('menuitem', { name: '自动审查 EXP' })
-    const autoGlyph = autoOption.querySelector('svg[aria-hidden="true"]')
-    expect(autoGlyph).not.toBeNull()
-    expect(autoGlyph!.innerHTML)
-      .not.toBe(screen.getByRole('menuitem', { name: /完整权限/ }).querySelector('svg')!.innerHTML)
-    fireEvent.click(autoOption)
-
-    const dialog = screen.getByRole('dialog', { name: '确认启用自动审查（实验）？' })
-    expect(dialog.textContent).toContain('不使用沙箱')
-    expect(dialog.textContent).toContain('误放行或误拒绝')
-    fireEvent.click(screen.getByRole('checkbox', { name: '我已了解这些风险，并愿意继续' }))
-    fireEvent.click(screen.getByRole('button', { name: '启用自动审查' }))
-    expect(select).toHaveBeenCalledExactlyOnceWith('auto')
-    act(() => { selection.set({ value: { currentValue: 'auto' } }) })
-    await act(async () => {})
-
-    expect(trigger().getAttribute('aria-label')).toBe('访问模式，当前：自动审查')
-    expect(trigger().textContent).toBe('自动审查')
-    expect(trigger().querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(2)
-    expect(trigger().getAttribute('title')).toBe('无沙箱运行；每次原生工具调用和 PTC 内层调用前由同一模型进行实验性审查。')
+    expect(screen.getAllByRole('menuitem')).toHaveLength(3)
+    expect(screen.queryByRole('menuitem', { name: /自动审查/ })).toBeNull()
+    expect(trigger().getAttribute('title')).toBe(accessZh['preset.workspaceWrite.description'])
   })
 
   it('revokes open UI when locked or either source disappears', () => {
     const locked = setup()
     fireEvent.click(trigger())
-    fireEvent.click(screen.getByRole('menuitem', { name: /完整权限/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /完全访问权限/ }))
     locked.view.rerender(<PermissionSelect {...locked.props} locked />)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(trigger().disabled).toBe(true)
@@ -186,36 +178,36 @@ describe('PermissionSelect', () => {
     expect(missingSelection.view.container.innerHTML).toBe('')
   })
 
-  it('revokes Auto confirmation and its optimistic label when the catalog withdraws it', async () => {
+  it('revokes Full access confirmation when the catalog withdraws it', async () => {
     const submitted = Promise.withResolvers<boolean>()
     const { catalog, select, selection } = setup({ select: () => submitted.promise })
-    const withoutAuto = { ...CATALOG, options: CATALOG.options.filter(option => option.value !== 'auto') }
-    const chooseAuto = () => {
+    const withoutFull = { ...CATALOG, options: CATALOG.options.filter(option => option.value !== 'danger-full-access') }
+    const chooseFull = () => {
       fireEvent.click(trigger())
-      fireEvent.click(screen.getByRole('menuitem', { name: '自动审查 EXP' }))
+      fireEvent.click(screen.getByRole('menuitem', { name: /完全访问权限/ }))
     }
     try {
-      chooseAuto()
+      chooseFull()
       fireEvent.click(screen.getByRole('checkbox'))
-      act(() => { catalog.set({ value: withoutAuto }) })
+      act(() => { catalog.set({ value: withoutFull }) })
       expect(screen.queryByRole('dialog')).toBeNull()
       expect(select).not.toHaveBeenCalled()
       expect(trigger().disabled).toBe(false)
 
       act(() => { catalog.set({ value: CATALOG }) })
       expect(screen.queryByRole('dialog')).toBeNull()
-      chooseAuto()
+      chooseFull()
       expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(false)
       fireEvent.click(screen.getByRole('checkbox'))
-      fireEvent.click(screen.getByRole('button', { name: '启用自动审查' }))
-      expect(select).toHaveBeenCalledExactlyOnceWith('auto')
-      expect(trigger().textContent).toBe('自动审查')
+      fireEvent.click(screen.getByRole('button', { name: '启用完全访问权限' }))
+      expect(select).toHaveBeenCalledExactlyOnceWith('danger-full-access')
+      expect(trigger().textContent).toBe('完全访问权限')
 
       act(() => {
-        selection.set({ value: { currentValue: 'danger-full-access' } })
-        catalog.set({ value: withoutAuto })
+        selection.set({ value: { currentValue: 'read-only' } })
+        catalog.set({ value: withoutFull })
       })
-      expect(trigger().textContent).toBe('完整权限')
+      expect(trigger().textContent).toBe('请求批准')
       expect(trigger().disabled).toBe(true)
     } finally {
       submitted.resolve(false)
@@ -231,11 +223,11 @@ describe('PermissionSelect', () => {
     expect(trigger().querySelectorAll('svg')).toHaveLength(1)
 
     fireEvent.click(trigger())
-    fireEvent.click(screen.getByRole('menuitem', { name: '自动判断' }))
-    expect(trigger().textContent).toBe('自动判断')
+    fireEvent.click(screen.getByRole('menuitem', { name: /帮我批准/ }))
+    expect(trigger().textContent).toBe('帮我批准')
     await act(async () => {})
     expect(trigger().textContent).toBe('Custom')
     act(() => { selection.set({ value: { currentValue: 'workspace-write' } }) })
-    expect(trigger().textContent).toBe('自动判断')
+    expect(trigger().textContent).toBe('帮我批准')
   })
 })

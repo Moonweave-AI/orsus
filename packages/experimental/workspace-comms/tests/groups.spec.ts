@@ -373,17 +373,28 @@ describe('group liveActivities, activeWave, and chat-reply-bridge streaming tele
       bridgeCtx.emit('session/event', fakeSession as never, { seq: 5, type: 'assistant/stream', data: { text: longChunk } } as never)
       expect(bridge.liveActivities(id)[0]?.partialText?.length).toBe(600)
 
-      // assistant/message clears liveActivity immediately and cancels the pending debounce timer.
+      // assistant/message transitions liveActivity to 'thinking' (clearing partialText while preserving startedAt)
+      // and cancels the pending debounce timer; turn/end clears liveActivity completely.
       const beforeMsgAnnouncements = announcements.length
       bridgeCtx.emit('session/event', fakeSession as never, {
         seq: 6,
         type: 'assistant/message',
         data: { message: { id: 'm-final', content: [{ type: 'text', text: 'Final answer' }] } },
       } as never)
-      expect(bridge.liveActivities(id)).toEqual([])
+      const live = bridge.liveActivities(id)
+      expect(live).toHaveLength(1)
+      expect(live[0]).toMatchObject({ agentId: 'scout', agentName: 'Scout', phase: 'thinking' })
+      expect(typeof live[0]?.startedAt).toBe('number')
+      expect(bridge.liveActivities(id)[0]?.partialText).toBeUndefined()
       expect(announcements.length).toBe(beforeMsgAnnouncements + 1)
       vi.advanceTimersByTime(200)
       expect(announcements.length).toBe(beforeMsgAnnouncements + 1)
+      bridgeCtx.emit('session/event', fakeSession as never, {
+        seq: 6.5,
+        type: 'turn/end',
+        data: { turn: 1, reason: { kind: 'completed' } },
+      } as never)
+      expect(bridge.liveActivities(id)).toEqual([])
 
       // turn/error and agent/disposed clear liveActivity immediately.
       bridgeCtx.emit('session/event', fakeSession as never, { seq: 7, type: 'turn/start', data: { turn: 2 } } as never)

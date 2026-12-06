@@ -69,7 +69,6 @@ function modeBadgeLabel(mode: UnifiedPermissionMode, t: SessionTranslate): strin
 export function ChannelPermissionsMenu({
   agents,
   allowances,
-  plugins,
   act,
   t,
   sessionT,
@@ -106,7 +105,6 @@ export function ChannelPermissionsMenu({
   if (firstAgent === undefined) return null
 
   const targetAgent = activeAgents.find(agent => agent.id === selectedId) ?? firstAgent
-  const targetEnriched: EnrichedChannelPerson = targetAgent
   const targetMode = readAutonomy(targetAgent)
   const allSameMode = activeAgents.every(agent => readAutonomy(agent) === targetMode)
   const headerMode: UnifiedPermissionMode = allSameMode ? targetMode : 'auto'
@@ -186,9 +184,6 @@ export function ChannelPermissionsMenu({
                 runAction('setAutonomy', { agent: targetAgent.id, autonomy: mode })
               }
             }}
-            agentPerms={targetEnriched.perms}
-            plugins={plugins}
-            onSetAccess={(plugin, level) => { runAction('setAccess', { agent: targetAgent.id, plugin, level }) }}
             onOpenAgentProfile={onOpenAgentPermissions === undefined ? undefined : () => {
               setOpen(false)
               onOpenAgentPermissions()

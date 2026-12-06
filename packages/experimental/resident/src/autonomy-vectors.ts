@@ -18,31 +18,33 @@ export const AUTONOMY_VECTOR_NAMES = ['ask', 'auto', 'ask-for-sensitive', 'full'
 export type AutonomyVectorName = (typeof AUTONOMY_VECTOR_NAMES)[number]
 
 const AUTO_MATRIX: Readonly<Record<ActionClass, AutonomyLevel>> = {
-  'read': 4, 'write-domain': 4, 'task': 4, 'message-agent': 4, 'message-human': 2,
-  'external-send': 2, 'merge-deploy': 2, 'spend': 0, 'workforce': 2,
+  'read': 4, 'write-domain': 4, 'task': 4, 'message-agent': 4, 'message-human': 4,
+  'external-send': 2, 'merge-deploy': 2, 'spend': 2, 'workforce': 4,
 }
 
 /**
  * Autonomy matrices of the named vectors. Each level is at or below {@link AUTONOMY_CAPS}, so every vector is a
- * valid charter matrix. `spend` stays at L0 in every vector: no vector lets an agent spend money.
+ * valid charter matrix, and no vector drops to L0/L1.
  *
- * - `ask` (Ask every time): safe reads run freely; file writes, shell commands, messaging humans, external sends,
- *   merges, and workforce changes ask first (approving once unlocks for the session or always).
- * - `auto` / `ask-for-sensitive` (Auto): safe reads, workspace edits, and routine tasks run freely; external sends,
- *   merges, messaging humans, and workforce changes ask first.
- * - `full` (Full access): non-blocking execution without approval prompts across reads, workspace edits, messaging,
- *   external sends, merges, and workforce changes (L4); `spend` stays at L0.
+ * - `ask` (Ask for approval): internal workspace reads/edits and routine domain actions run directly; editing
+ *   external files, using the internet, and risky actions ask in-flight (`workforce: 3` keeps the vector distinct
+ *   from `auto` for lossless round-tripping in {@link autonomyVectorOf}).
+ * - `auto` / `ask-for-sensitive` (Approve for me): routine reads, internal workspace edits, web/feed/scholar reads,
+ *   normal local commands, and routine domain actions run automatically; only detected risky actions ask in-flight.
+ * - `full` (Full access): unrestricted non-blocking execution without approval prompts across reads, workspace edits,
+ *   messaging, external sends, merges, and workforce changes (L4); `spend` stays at the charter cap L2 while Full
+ *   access enforcement bypasses approval prompts.
  */
 export const AUTONOMY_VECTORS: Readonly<Record<AutonomyVectorName, Readonly<Record<ActionClass, AutonomyLevel>>>> = {
   'ask': {
-    'read': 4, 'write-domain': 2, 'task': 4, 'message-agent': 4, 'message-human': 2,
-    'external-send': 2, 'merge-deploy': 2, 'spend': 0, 'workforce': 2,
+    'read': 4, 'write-domain': 4, 'task': 4, 'message-agent': 4, 'message-human': 4,
+    'external-send': 2, 'merge-deploy': 2, 'spend': 2, 'workforce': 3,
   },
   'auto': AUTO_MATRIX,
   'ask-for-sensitive': AUTO_MATRIX,
   'full': {
     'read': 4, 'write-domain': 4, 'task': 4, 'message-agent': 4, 'message-human': 4,
-    'external-send': 4, 'merge-deploy': 4, 'spend': 0, 'workforce': 4,
+    'external-send': 4, 'merge-deploy': 4, 'spend': 2, 'workforce': 4,
   },
 }
 

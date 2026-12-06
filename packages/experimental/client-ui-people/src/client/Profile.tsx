@@ -3,90 +3,18 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { IconTrashOutlineRegular, SettingsDialog, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import { Activity } from './Activity.tsx'
 import { outcomeErrorText, type ModelOption, type OrgController, type OrgPluginOption, type Outcome } from './controller.ts'
-import type { PeopleKey, PeopleT } from './locales.ts'
+import type { PeopleT } from './locales.ts'
 import type { AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
 const {
-  AgentAvatar, AgentAvatarPicker, Button, IconButton, Segmented, SelectMenu,
-  SettingCard, SettingItem, SettingRow, SettingSection, Switch, TextField,
+  AgentAvatar, AgentAvatarPicker, Button, IconButton, SelectMenu,
+  SettingCard, SettingItem, SettingRow, Switch, TextField,
 } = lab
 
-type Tab = 'overview' | 'permissions' | 'duties' | 'allowances' | 'activity'
-const PROFILE_SECTIONS: readonly Tab[] = ['overview', 'permissions', 'duties', 'allowances', 'activity']
+type Tab = 'overview' | 'permissions' | 'duties' | 'activity'
+const PROFILE_SECTIONS: readonly Tab[] = ['overview', 'permissions', 'duties', 'activity']
 const CADENCES = ['daily', 'weekly', 'monthly', 'event'] as const
-type AccessLevel = 'off' | 'read' | 'ask' | 'write'
-
-const CAPABILITY_KEYS: Readonly<Record<string, PeopleKey>> = {
-  files: 'cap.files',
-  content: 'cap.content',
-  shell: 'cap.shell',
-  terminal: 'cap.terminal',
-  web: 'cap.web',
-  feeds: 'cap.feeds',
-  subagents: 'cap.subagents',
-  browser: 'cap.browser',
-  github: 'cap.github',
-  calendar: 'cap.calendar',
-  agents: 'cap.agents',
-  memory: 'cap.memory',
-  tasks: 'cap.tasks',
-  goals: 'cap.goals',
-  skills: 'cap.skills',
-  workflows: 'cap.workflows',
-  lsp: 'cap.lsp',
-  worktree: 'cap.worktree',
-}
-
-const CORE_CAPABILITY_ROWS: readonly {
-  readonly id: string
-  readonly labelKey: PeopleKey
-  readonly fallbackKey?: string
-  readonly readOnly?: boolean
-}[] = [
-  { id: 'files', labelKey: 'cap.files' },
-  { id: 'content', labelKey: 'cap.content' },
-  { id: 'terminal', labelKey: 'cap.terminal', fallbackKey: 'shell' },
-  { id: 'web', labelKey: 'cap.web', readOnly: true },
-  { id: 'feeds', labelKey: 'cap.feeds', readOnly: true },
-  { id: 'subagents', labelKey: 'cap.subagents' },
-  { id: 'browser', labelKey: 'cap.browser' },
-]
-
-const ACRONYMS: Readonly<Record<string, string>> = {
-  ai: 'AI',
-  api: 'API',
-  cli: 'CLI',
-  fs: 'FS',
-  http: 'HTTP',
-  json: 'JSON',
-  lsp: 'LSP',
-  mcp: 'MCP',
-  ptc: 'PTC',
-  qq: 'QQ',
-  rss: 'RSS',
-  sdk: 'SDK',
-  ssh: 'SSH',
-  ui: 'UI',
-  url: 'URL',
-}
-
-function humanizePluginId(id: string, connectors: readonly ConnectorOption[], t: PeopleT): string {
-  const capKey = CAPABILITY_KEYS[id]
-  if (capKey !== undefined) return t(capKey)
-  if (id.startsWith('mcp:')) {
-    const conn = connectors.find(entry => entry.id === id)
-    return t('cap.mcp', { name: conn?.name ?? id.slice(4) })
-  }
-  const stripped = id
-    .replace(/^@moonweaveai\/dsh-/, '')
-    .replace(/^experimental-/, '')
-    .replace(/^tool-/, '')
-    .replace(/-profile$/, '')
-  const words = stripped.split('-').filter(Boolean)
-  if (words.length === 0) return stripped || id
-  return words.map(word => ACRONYMS[word.toLowerCase()] ?? `${word.charAt(0).toUpperCase()}${word.slice(1)}`).join(' ')
-}
 
 /** Installed MCP connector entry; plugin and connector toggles live in Customize. */
 export interface ConnectorOption {
@@ -127,8 +55,8 @@ export interface AgentProfileProps {
  * @returns the dialog.
  */
 export function AgentProfile({
-  t, agent, people, allowances, roles = [], teams = [], commands, modelOptions = [], defaultModel,
-  plugins = [], connectors = [], locale, openInbox, onClose, onDone,
+  t, agent, people, roles = [], teams = [], commands, modelOptions = [], defaultModel,
+  locale, openInbox, onClose, onDone,
 }: AgentProfileProps): ReactNode {
   const [tab, setTab] = useState<Tab>('overview')
   const [name, setName] = useState(agent.name)
@@ -258,7 +186,6 @@ export function AgentProfile({
     setTab(nextTabId as Tab)
   }
 
-  const mine = allowances.filter(allowance => allowance.agent === agent.id && allowance.status === 'active')
   const duties = agent.duties ?? []
   const saveDuties = (next: readonly Duty[]): void => {
     void runSave(() => commands.updateAgent(agent.id, { duties: next }), t('duties.saved'))
@@ -364,74 +291,12 @@ export function AgentProfile({
       </div>
     )
   } else if (tab === 'permissions') {
-    const preferZh = locale?.toLowerCase().startsWith('zh') ?? (t('level.off') === '关')
-    const allAccessItems: readonly { readonly id: AccessLevel; readonly label: string }[] = [
-      { id: 'off', label: t('level.off') },
-      { id: 'read', label: t('level.read') },
-      { id: 'ask', label: t('level.ask') },
-      { id: 'write', label: t('level.write') },
-    ]
-    const itemsFor = (grantLevels?: readonly ('read' | 'ask' | 'write')[]): readonly { readonly id: AccessLevel; readonly label: string }[] => {
-      if (grantLevels === undefined || grantLevels.length === 0) return allAccessItems
-      const allowed = new Set<AccessLevel>(['off', ...grantLevels])
-      return allAccessItems.filter(item => allowed.has(item.id))
-    }
-    const labelOfPlugin = (plugin: OrgPluginOption): string => {
-      if (preferZh && plugin.titleLocalized?.zh !== undefined && plugin.titleLocalized.zh.trim() !== '') {
-        return plugin.titleLocalized.zh
-      }
-      if (plugin.titleLocalized?.en !== undefined && plugin.titleLocalized.en.trim() !== '') {
-        return plugin.titleLocalized.en
-      }
-      return plugin.name
-    }
-    const pluginById = new Map(plugins.map(plugin => [plugin.id, plugin]))
-    const builtinIds = new Set<string>([
-      ...CORE_CAPABILITY_ROWS.map(row => row.id),
-      'shell', 'loop', 'runtime', 'spaces', 'work', 'cua-browser',
-    ])
-    const grantableExtras = plugins.filter((plugin) => {
-      if (plugin.installed === false || plugin.on === false || builtinIds.has(plugin.id)) return false
-      if (plugin.grantable !== undefined) return plugin.grantable && (plugin.grantLevels?.length ?? 0) > 0
-      return plugin.kind === 'connector'
-    })
-    const extraToolPacks = grantableExtras.filter(plugin => plugin.kind !== 'connector')
-    const extraConnectors = grantableExtras.filter(plugin => plugin.kind === 'connector')
-    const fallbackPermIds = plugins.length === 0
-      ? [...new Set([...Object.keys(agent.perms ?? {}), ...connectors.map(entry => entry.id)])]
-      : []
-
-    const renderAccessRow = (
-      id: string,
-      label: string,
-      rawLevel: AccessLevel,
-      levels: readonly { readonly id: AccessLevel; readonly label: string }[],
-    ): ReactNode => {
-      const readOnlyRow = levels.length === 2 && levels[1]?.id === 'read'
-      const value: AccessLevel = readOnlyRow && rawLevel !== 'off' ? 'read' : rawLevel
-      return (
-        <SettingItem
-          key={id}
-          label={label}
-          control={(
-            <Segmented<AccessLevel>
-              variant="light"
-              aria-label={label}
-              value={value}
-              onChange={(next) => { void runSave(() => commands.setAccess(agent.id, id, next), t('access.set')) }}
-              items={levels}
-            />
-          )}
-        />
-      )
-    }
-
+    const activeAutonomy = agent.autonomy ?? 'auto'
     body = (
       <div className={css.form}>
         {errorText !== null && <div className={css.errBanner} role="alert">{errorText}</div>}
         <SettingCard>
           {([
-            ['', t('newagent.autonomy.default'), ''],
             ['ask', t('autonomy.ask'), t('autonomy.hint.ask')],
             ['auto', t('autonomy.auto'), t('autonomy.hint.auto')],
             ['full', t('autonomy.full'), t('autonomy.hint.full')],
@@ -439,63 +304,12 @@ export function AgentProfile({
             <SettingRow
               key={id}
               label={label}
-              desc={hint === '' ? undefined : hint}
-              selected={(agent.autonomy ?? '') === id}
-              onClick={() => { void runSave(() => commands.setAutonomy(agent.id, id === '' ? null : id), t('autonomy.saved')) }}
+              desc={hint}
+              selected={activeAutonomy === id}
+              onClick={() => { void runSave(() => commands.setAutonomy(agent.id, id), t('autonomy.saved')) }}
             />
           ))}
         </SettingCard>
-        {plugins.length > 0 && (
-          <SettingSection title={t('permissions.core')}>
-            <SettingCard>
-              {CORE_CAPABILITY_ROWS.flatMap(({ id, labelKey, fallbackKey, readOnly }) => {
-                const catalogRow = pluginById.get(id) ?? (id === 'browser' ? pluginById.get('cua-browser') : undefined)
-                const current: AccessLevel = agent.perms?.[id] ?? (fallbackKey === undefined ? undefined : agent.perms?.[fallbackKey]) ?? 'off'
-                if (catalogRow?.grantable === false && current === 'off') return []
-                const levels = catalogRow?.grantLevels !== undefined && catalogRow.grantLevels.length > 0
-                  ? itemsFor(catalogRow.grantLevels)
-                  : (readOnly === true ? itemsFor(['read']) : allAccessItems)
-                return [renderAccessRow(id, t(labelKey), current, levels)]
-              })}
-            </SettingCard>
-          </SettingSection>
-        )}
-        {extraToolPacks.length > 0 && (
-          <SettingSection title={t('permissions.plugins')}>
-            <SettingCard>
-              {extraToolPacks.map(plugin => renderAccessRow(
-                plugin.id,
-                labelOfPlugin(plugin),
-                agent.perms?.[plugin.id] ?? 'off',
-                itemsFor(plugin.grantLevels),
-              ))}
-            </SettingCard>
-          </SettingSection>
-        )}
-        {extraConnectors.length > 0 && (
-          <SettingSection title={t('permissions.connectors')}>
-            <SettingCard>
-              {extraConnectors.map(plugin => renderAccessRow(
-                plugin.id,
-                labelOfPlugin(plugin),
-                agent.perms?.[plugin.id] ?? 'off',
-                itemsFor(plugin.grantLevels),
-              ))}
-            </SettingCard>
-          </SettingSection>
-        )}
-        {fallbackPermIds.length > 0 && (
-          <SettingSection title={t('permissions.plugins')}>
-            <SettingCard>
-              {fallbackPermIds.map(pluginId => renderAccessRow(
-                pluginId,
-                humanizePluginId(pluginId, connectors, t),
-                agent.perms?.[pluginId] ?? 'off',
-                allAccessItems,
-              ))}
-            </SettingCard>
-          </SettingSection>
-        )}
         <p className={css.note}>{t('permissions.customizeHint')}</p>
       </div>
     )
@@ -521,19 +335,6 @@ export function AgentProfile({
           <NewDuty t={t} onAdd={(text, cadence) => { saveDuties([...duties, { id: `d${Date.now().toString(36)}`, text, cadence, on: true }]) }} />
         </SettingCard>
       </div>
-    )
-  } else if (tab === 'allowances') {
-    body = mine.length === 0 ? <p className={css.note}>{t('allowances.none')}</p> : (
-      <SettingCard>
-        {mine.map(allowance => (
-          <SettingItem
-            key={allowance.id}
-            label={allowance.capability}
-            description={`${allowance.scope} · ${t('allowance.uses', { uses: allowance.uses })}`}
-            control={<Button size="sm" v="ghost" onClick={() => { void runSave(() => commands.revokeAllowance(allowance.id), t('allowance.revoked')) }}>{t('allowance.revoke')}</Button>}
-          />
-        ))}
-      </SettingCard>
     )
   } else {
     body = <Activity t={t} commands={commands} people={people} locale={locale} openInbox={openInbox} entityId={agent.id} compact />

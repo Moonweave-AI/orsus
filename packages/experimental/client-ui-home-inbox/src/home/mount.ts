@@ -48,13 +48,6 @@ const INBOX_PANEL = 'comms-inbox' as MainPanelId
 /** Main panel id of the Projects page, which Home task menus open. */
 const PROJECTS_PANEL = 'work-projects' as MainPanelId
 
-interface SidebarPlacesService {
-  readonly recent: Source<readonly { readonly panel: string; readonly label: string }[]>
-  readonly openPlace: (panel: MainPanelId) => void
-  readonly clearRecent: () => void
-  readonly restoreRecent?: (places: readonly { readonly panel: string; readonly label: string }[]) => void
-}
-
 /** Browser services required before Home is mounted. */
 export const inject = ['slots', 'locale', 'uiSpaceMemberAccess', 'workspaceStore', 'breadcrumbs', 'sidePeek']
 
@@ -298,9 +291,8 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
   const injected = () => {
     const calendarPanel = (['work-calendar', 'calendar', 'work-projects', 'projects', 'teams'] as const).find(hasPanel) as MainPanelId | undefined
     const shell = layout()
-    const places = optionalService(ctx, 'sidebarPlaces') as SidebarPlacesService | undefined
     return {
-      hooks: { view, locale, tourStatus, ...places === undefined ? {} : { recent: places.recent } },
+      hooks: { view, locale, tourStatus },
       run,
       reload: () => { void store.refetch('home') },
       memberAccess: ctx.uiSpaceMemberAccess,
@@ -315,11 +307,6 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       openInbox: shell === undefined || !hasPanel(INBOX_PANEL) ? undefined : () => { shell.selectPanel(INBOX_PANEL) },
       openCalendar: shell === undefined || calendarPanel === undefined ? undefined : () => { shell.selectPanel(calendarPanel) },
       openProjects: shell === undefined || !hasPanel(PROJECTS_PANEL) ? undefined : () => { shell.selectPanel(PROJECTS_PANEL) },
-      ...places === undefined ? {} : {
-        openRecent: (panel: string) => { places.openPlace((panel === 'spaces' ? 'docs' : panel) as MainPanelId) },
-        clearRecent: () => { places.clearRecent() },
-        restoreRecent: places.restoreRecent,
-      },
     }
   }
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, MemberPanel))

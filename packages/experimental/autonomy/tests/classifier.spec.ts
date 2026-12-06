@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { ActionClassifier, DEFAULT_MERGE_DEPLOY_PATTERNS, isWithinRoots, type ActionClassification, type ResidentId } from '../src/index.ts'
+import type { ToolDefinition } from '@moonweaveai/dsh-tools'
+import {
+  ActionClassifier, DEFAULT_MERGE_DEPLOY_PATTERNS, isInternetToolCall, isRiskyShellCommand, isWithinRoots,
+  type ActionClassification, type ResidentId,
+} from '../src/index.ts'
 
 const roots = ['/work/tree']
 const classifier = () => new ActionClassifier(DEFAULT_MERGE_DEPLOY_PATTERNS)
@@ -140,5 +144,105 @@ describe('declarations and dynamic classifiers', () => {
     disposeA()
     disposeA()
     expect(classOf(c, 'x')).toEqual({ kind: 'class', actionClass: 'external-send', fallback: true })
+  })
+})
+
+describe('isInternetToolCall', () => {
+  it('flags web, live feed, scholar, external browser, network shell, and MCP/connector calls', () => {
+    for (const [name, args] of [
+      ['web_search', { query: 'news' }],
+      ['web_fetch', { url: 'https://example.com' }],
+      ['feed_search', { query: 'ai' }],
+      ['feed_read', { id: '1' }],
+      ['canti_feed_search', { query: 'ai' }],
+      ['canti_feed_read', { id: '1' }],
+      ['scholar_search', { query: 'transformers' }],
+      ['browser_navigate', { url: 'https://example.com/docs' }],
+      ['mcp__github__list_issues', {}],
+      ['connector_drive_list', {}],
+      ['bash', { command: 'curl -s https://example.com' }],
+      ['bash', { command: 'wget https://example.com/file.tar.gz' }],
+      ['bash', { command: 'ssh user@host ls' }],
+      ['bash', { command: 'scp a.txt host:/tmp/' }],
+      ['bash', { command: 'rsync -av src host:/dst' }],
+      ['bash', { command: 'nc example.com 80' }],
+      ['bash', { command: 'git clone https://github.com/org/repo.git' }],
+      ['bash', { command: 'git fetch origin' }],
+      ['bash', { command: 'git pull --rebase' }],
+      ['bash', { command: 'git push origin main' }],
+      ['bash', { command: 'npm install lodash' }],
+      ['bash', { command: 'pnpm add vitest' }],
+      ['bash', { command: 'pip install requests' }],
+    ] as const) {
+      expect(isInternetToolCall(name, args), `${name} ${JSON.stringify(args)}`).toBe(true)
+    }
+
+    const mcpDef: ToolDefinition = {
+      name: 'custom_remote', description: 'remote', parameters: {}, mcpServer: 'slack',
+      output: { schema: { type: 'string' }, render: () => [] }, execute: () => Promise.resolve('ok'),
+    }
+    expect(isInternetToolCall('custom_remote', {}, mcpDef)).toBe(true)
+  })
+
+  it('does not flag local workspace reads, edits, localhost browser navigation, or local shell commands', () => {
+    for (const [name, args] of [
+      ['read', { file_path: 'a.ts' }],
+      ['write', { file_path: 'a.ts' }],
+      ['edit', { file_path: 'a.ts' }],
+      ['glob', { pattern: '**/*.ts' }],
+      ['grep', { pattern: 'foo' }],
+      ['todo_write', {}],
+      ['browser_navigate', { url: 'http://localhost:3000' }],
+      ['browser_navigate', { url: 'http://127.0.0.1:8080/app' }],
+      ['browser_navigate', { url: 'about:blank' }],
+      ['bash', { command: 'git status' }],
+      ['bash', { command: 'git diff HEAD' }],
+      ['bash', { command: 'git commit -m "fix"' }],
+      ['bash', { command: 'pnpm test' }],
+      ['bash', { command: 'ls -la' }],
+    ] as const) {
+      expect(isInternetToolCall(name, args), `${name} ${JSON.stringify(args)}`).toBe(false)
+    }
+  })
+})
+
+describe('isRiskyShellCommand', () => {
+  it('flags destructive, push/merge/publish, infra, docker prune, and sudo commands', () => {
+    for (const command of [
+      'rm -rf ./dist',
+      'rm -fr /tmp/build',
+      'git push origin main',
+      'git reset --hard HEAD~1',
+      'git clean -fd',
+      'gh pr merge 42',
+      'npm publish',
+      'pnpm publish --access public',
+      'kubectl apply -f deploy.yaml',
+      'kubectl delete pod web-1',
+      'terraform apply -auto-approve',
+      'terraform destroy',
+      'docker rm my-container',
+      'docker system prune -af',
+      'sudo apt update',
+    ]) {
+      expect(isRiskyShellCommand(command), command).toBe(true)
+    }
+  })
+
+  it('allows routine local build, test, inspection, and local git commands', () => {
+    for (const command of [
+      undefined,
+      '',
+      'ls -la',
+      'git status',
+      'git diff',
+      'git commit -m "feat: add tests"',
+      'pnpm run test',
+      'npx vitest run',
+      'rm single-temp-file.txt',
+      'mkdir -p build/out',
+    ]) {
+      expect(isRiskyShellCommand(command), String(command)).toBe(false)
+    }
   })
 })

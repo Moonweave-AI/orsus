@@ -136,6 +136,7 @@ export function installNativeConversationContext(ctx: Context, registry: SpaceRe
     && agent.session.header.origin !== 'subagent' && (agent.session.header.delegationDepth ?? 0) === 0
   const disposeContext = prompt.context({ name: 'cantilune:product-context', order: prompt.getContextOrder('TEAM_IDENTITY'),
     text: () => {
+      if (ctx.get('workspaceDomain' as string) !== undefined) return ''
       if (!root()) return ''
       const state = projections().stateOf(agent.session, 'nativeConversationAuthorization')
       if (state === undefined) throw new Error('native conversation authorization projection is unavailable')

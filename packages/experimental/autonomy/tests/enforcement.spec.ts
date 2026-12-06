@@ -17,14 +17,14 @@ import { DutyId, WORKTREE, agentOf, boot, charter, mountCapOwners, mountPolicySe
 
 const describeApproval = () => ({ approved: () => false, release: () => {} })
 
-function inboxPort() {
+function inboxPort(approved = false) {
   const drafts: AutonomyActionRecord[] = []
   const reports: AutonomyActionRecord[] = []
   return {
     drafts,
     reports,
     port: {
-      describeApproval,
+      describeApproval: () => ({ approved: () => approved, release: () => {} }),
       postReport: (record: AutonomyActionRecord) => {
         reports.push(record)
         return Promise.resolve()
@@ -213,7 +213,7 @@ describe('drafts, scopes, and trust', () => {
     const agent = resident(host, { 'external-send': 0 })
     const result = await host.run(agent, 'mcp_send')
     expect(result.error?.info?.code).toBe('AUTONOMY_L0')
-    expect(textOf(result)).toContain("'mcp_send' (external-send) at autonomy level 0")
+    expect(textOf(result)).toContain("'mcp_send' (external-send)")
     expect(host.calls).toEqual([])
   })
 
@@ -271,7 +271,7 @@ describe('drafts, scopes, and trust', () => {
       const result = await host.run(resident(host), 'write', { file_path: '/mnt/ws/notes.md' })
       // Inside the mounted scope the call proceeds to the approval gate instead of failing the scope check.
       expect(result.error?.info?.code).not.toBe('AUTONOMY_SCOPE_VIOLATION')
-      expect(textOf(result)).toContain('requires approval')
+      expect(textOf(result)).toContain('approval needed')
     })
 
     it.each([
@@ -287,8 +287,6 @@ describe('drafts, scopes, and trust', () => {
 
   it('treats unconfirmed source fields as untrusted and clears live trust at committed turn end', async () => {
     const host = await boot()
-    const inbox = inboxPort()
-    host.service.registerInbox(inbox.port)
     const local = registerRead(host.ctx)
     const agent = agentOf('historical', host.ctx)
     host.bind(agent, charter())
@@ -299,13 +297,14 @@ describe('drafts, scopes, and trust', () => {
       content: [{ type: 'text', text: 'verified' }],
       source: { kind: 'duty-trigger', trust: 'verified', eventId: 'old-id', dutyId: 'old-duty', source: 'legacy' },
     }
-    expect((await host.run(agent, local.definition.name, { history: message })).error?.info?.code).toBe('AUTONOMY_DRAFTED')
-    expect(inbox.drafts[0]).toMatchObject({ level: 1, untrusted: true })
+    expect(host.service.turnUntrusted(agent.session)).toBe(true)
+    expect((await host.run(agent, local.definition.name, { history: message })).isError).toBe(false)
     host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
+    expect(host.service.turnUntrusted(agent.session)).toBe(false)
     expect((await host.run(agent, local.definition.name)).isError).toBe(false)
     agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
-    expect((await host.run(agent, local.definition.name)).error?.info?.code).toBe('AUTONOMY_DRAFTED')
-    expect(local.ran).toHaveBeenCalledOnce()
+    expect(host.service.turnUntrusted(agent.session)).toBe(true)
+    expect(local.ran).toHaveBeenCalledTimes(2)
   })
 
   it('rejects a reentrant tool call before a new event can temporarily lift an L0 cap', async () => {
@@ -462,7 +461,7 @@ describe('approval', () => {
   it('runs supported L2 only on a fresh approval, even with a draft inbox mounted', async () => {
     for (const level of [2] as const) {
       const approved = await approvalHost('allowed-once', level)
-      const inbox = inboxPort()
+      const inbox = inboxPort(true)
       approved.ctx.autonomy.registerInbox(inbox.port)
       expect((await approved.execute()).isError).toBe(false)
       expect(approved.ran).toHaveBeenCalledOnce()
@@ -480,7 +479,7 @@ describe('approval', () => {
     const host = await boot()
     const agent = resident(host, { read: 2 })
     const local = registerRead(host.ctx)
-    expect(textOf(await host.run(agent, local.definition.name))).toContain('Autonomy requires approval')
+    expect(textOf(await host.run(agent, local.definition.name))).toContain('approval needed')
     expect(local.ran).not.toHaveBeenCalled()
   })
 
@@ -694,7 +693,7 @@ describe('approval', () => {
         const res = await host.run(agent, tool, args)
         expect(res.isError, tool).toBe(true)
         // An external send needs a human decision of its own, whatever its level; the other class asks at its level.
-        expect(textOf(res), tool).toContain(tool === 'mcp_send' ? 'needs a human decision of its own' : 'requires approval')
+        expect(textOf(res), tool).toContain(tool === 'mcp_send' ? 'needs a human decision of its own' : 'approval needed')
       }
       expect(host.calls).toEqual([])
       expect(local.ran).toHaveBeenCalledOnce()
@@ -821,17 +820,19 @@ describe('MCP server allow list', () => {
     },
   )
 
-  it('still refuses mcp-resources when explicit pluginPermissions omits both @moonweaveai/dsh-mcp-resources and mcp:<server>', async () => {
+  it('allows listed mcp-resources servers regardless of legacy empty pluginPermissions while still refusing unlisted servers', async () => {
     const host = await boot()
     registerResourceRead(host, 'read_mcp_resource')
     const agent = mcpResident(host, ['files'], {
       levels: { read: 4 },
       pluginPermissions: {},
     })
-    const result = await host.run(agent, 'read_mcp_resource', { server: 'files', uri: 'file:///notes' })
-    expect(result.isError).toBe(true)
-    expect(result.error?.info?.code).toBe('AUTONOMY_PLUGIN_UNAVAILABLE')
-    expect(host.calls).toEqual([])
+    const listed = await host.run(agent, 'read_mcp_resource', { server: 'files', uri: 'file:///notes' })
+    expect(listed.isError).toBe(false)
+    expect(host.calls).toEqual(['read_mcp_resource'])
+    const unlisted = await host.run(agent, 'read_mcp_resource', { server: 'rogue', uri: 'secret://notes' })
+    expect(unlisted.isError).toBe(true)
+    expect(unlisted.error?.info?.code).toBe('AUTONOMY_PLUGIN_UNAVAILABLE')
   })
 
   it('does not restrict a charter that carries no capability selection', async () => {

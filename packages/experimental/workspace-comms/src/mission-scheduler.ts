@@ -22,7 +22,8 @@ import {
   type ChatDelivery, type ChatFloorState, type ChatMessageId, type ChatMissionDirective, type ChatRef,
 } from '@moonweaveai/dsh-experimental-space-chat'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { Session } from '@moonweaveai/dsh-session'
+import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session/types'
 import { bumpPatch, nameOf, spacesOf, type CommsContext } from './core.ts'
 import { GROUP_KIND } from './groups.ts'
 import { invokeCoordinatorJson, resolveCoordinatorModel } from './llm-json.ts'
@@ -171,8 +172,55 @@ export interface MissionScheduler {
 
 const MAX_MISSION_TICKS = 8
 const MAX_SELF_HEAL_RETRIES = 2
-const MISSION_WATCHDOG_MS = 120_000
+const MISSION_WATCHDOG_MS = 180_000
 const SCHEDULER_LLM_TIMEOUT_MS = 12_000
+const MISSION_PROGRESS_EVENTS: ReadonlySet<string> = new Set([
+  'tool/start',
+  'tool/call',
+  'tool/result',
+  'tool/end',
+  'assistant/delta',
+  'assistant/stream',
+  'assistant/chunk',
+])
+
+interface OptionalMissionApprovalFace {
+  listPending?(sessionId?: string): readonly unknown[]
+}
+
+function isTickWaitingApproval(
+  ctx: Context,
+  c: CommsContext,
+  channelId: string,
+  resident: string,
+  sessionId: string | undefined,
+): boolean {
+  if (c.liveActivities?.(channelId).some(item => item.agentId === resident && item.phase === 'waiting-approval') === true) {
+    return true
+  }
+  if (sessionId === undefined) return false
+  const approval = (ctx as { get?(key: string): OptionalMissionApprovalFace | undefined }).get?.('approval')
+  if (typeof approval?.listPending === 'function' && approval.listPending(sessionId).length > 0) {
+    return true
+  }
+  const channel = c.chat.channel(ChannelId(channelId), { kind: 'agent', resident: ResidentId(resident) })
+  if (channel !== undefined) {
+    for (const member of channel.members) {
+      if (member.kind !== 'human') continue
+      const openItems = c.inbox.list(member.principal, undefined, {
+        limit: c.limits.inboxWindow,
+        states: ['open'],
+      }).items
+      if (openItems.some(item =>
+        item.state === 'open'
+        && (item.kind === 'approval' || item.kind === 'draft' || item.kind === 'proposal' || item.kind === 'requisition')
+        && (item.toolCall?.sessionId === sessionId || (item.from.kind === 'agent' && item.from.resident === resident)))) {
+        return true
+      }
+    }
+  }
+  return false
+}
 
 const SPACE_ARTIFACT_PATTERN = new RegExp(
   '(?:(?:放在|放到|写入|写进|存到|存入|保存到|建在|合并到|汇总到|更新到|整理到).{0,24}(?:空间|文档|页面)|'
@@ -893,6 +941,44 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
     }
   }
 
+  const armTickWatchdog = (
+    channelId: ChannelId,
+    state: ChannelMissionState,
+    expectedEpoch: number,
+    tick: ActiveMissionTick,
+  ): void => {
+    clearTimer(state)
+    tick.timer = setTimeout(() => {
+      if (disposed || state.epoch !== expectedEpoch || state.activeTick !== tick) return
+      if (isTickWaitingApproval(ctx, c, channelId, tick.resident, tick.sessionId)) {
+        armTickWatchdog(channelId, state, expectedEpoch, tick)
+        return
+      }
+      state.activeTick = undefined
+      state.blackboard.findings.push({
+        seq: state.blackboard.findings.length + 1,
+        agentId: tick.resident,
+        agentName: nameOf(c, tick.resident),
+        summary: '(turn timed out)',
+        toolCallsCount: 0,
+        claimedUrls: [],
+        artifactIds: [],
+      })
+      announceChannel(channelId, state.blackboard.spaceId)
+      void pumpNextTick(channelId, expectedEpoch)
+    }, MISSION_WATCHDOG_MS)
+    if (typeof tick.timer.unref === 'function') tick.timer.unref()
+  }
+
+  const stopProgressListener = ctx.on('session/event', (session: Session, event: SessionEvent) => {
+    if (disposed || !MISSION_PROGRESS_EVENTS.has(event.type)) return
+    for (const [channelId, state] of channels.entries()) {
+      if (state.activeTick !== undefined && state.activeTick.sessionId === session.id) {
+        armTickWatchdog(ChannelId(channelId), state, state.epoch, state.activeTick)
+      }
+    }
+  })
+
   const announceChannel = (channelId: ChannelId, spaceId: string): void => {
     if (disposed) return
     const patch = bumpPatch(c, GROUP_KIND, channelId)
@@ -1066,21 +1152,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
       if (delivery.status === 'delivered') {
         tick.sessionId = delivery.sessionId
         c.onDelivered?.(channelId, delivery.resident, delivery.sessionId)
-        tick.timer = setTimeout(() => {
-          if (disposed || state.epoch !== expectedEpoch || state.activeTick !== tick) return
-          state.activeTick = undefined
-          state.blackboard.findings.push({
-            seq: state.blackboard.findings.length + 1,
-            agentId: tick.resident,
-            agentName: nameOf(c, tick.resident),
-            summary: '(turn timed out)',
-            toolCallsCount: 0,
-            claimedUrls: [],
-            artifactIds: [],
-          })
-          announceChannel(channelId, state.blackboard.spaceId)
-          void pumpNextTick(channelId, expectedEpoch)
-        }, MISSION_WATCHDOG_MS)
+        armTickWatchdog(channelId, state, expectedEpoch, tick)
         break
       }
 
@@ -1450,6 +1522,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
 
     dispose(): void {
       disposed = true
+      stopProgressListener()
       for (const state of channels.values()) clearTimer(state)
       channels.clear()
     },

@@ -43,7 +43,7 @@ export function NewAgentDialog({
   const [prompt, setPrompt] = useState('')
   const [route, setRoute] = useState<string>(defaultModel !== undefined && defaultModel !== '' ? '' : (modelOptions[0]?.id ?? ''))
   const [roleId, setRoleId] = useState('')
-  const [autonomy, setAutonomy] = useState<'' | 'ask' | 'auto' | 'full'>('')
+  const [autonomy, setAutonomy] = useState<'ask' | 'auto' | 'full'>('auto')
   const [missing, setMissing] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -73,7 +73,7 @@ export function NewAgentDialog({
       ...trimmedAvatar === '' ? {} : { avatar: trimmedAvatar },
       ...trimmedPrompt === '' ? {} : { prompt: trimmedPrompt },
       ...roleId === '' ? {} : { roleId },
-      ...autonomy === '' ? {} : { autonomy },
+      autonomy,
     }).then((outcome) => {
       setBusy(false)
       onDone(outcome, name.trim())
@@ -111,8 +111,7 @@ export function NewAgentDialog({
             }),
           ]} onChange={setRoleId} />} />
         <SettingRow layout="stacked" label={t('newagent.autonomy')} control={
-          <SelectMenu<'' | 'ask' | 'auto' | 'full'> value={autonomy} ariaLabel={t('newagent.autonomy')} options={[
-            { id: '', label: t('newagent.autonomy.default') },
+          <SelectMenu<'ask' | 'auto' | 'full'> value={autonomy} ariaLabel={t('newagent.autonomy')} options={[
             { id: 'ask', label: t('autonomy.ask'), sub: t('autonomy.hint.ask') },
             { id: 'auto', label: t('autonomy.auto'), sub: t('autonomy.hint.auto') },
             { id: 'full', label: t('autonomy.full'), sub: t('autonomy.hint.full') },

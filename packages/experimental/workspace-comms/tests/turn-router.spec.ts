@@ -211,7 +211,7 @@ describe('end-to-end group routing and bounded peer handoffs', () => {
     await host.settle()
     expect(deliveredTo.map(d => d.resident)).toEqual(['role-b'])
 
-    // 4. Role B replies back to @test role C -> allowed once (C -> B -> C multi-turn dialogue), then C -> B bounce is capped!
+    // 4. Role B replies back to @test role C -> allowed (C -> B -> C -> B up to MAX_PAIR_EXCHANGES = 3), then 4th bounce is capped!
     deliveredTo.length = 0
     host.ctx.emit('session/event', { id: SessionId('sess-role-b') } as never, {
       seq: 3,
@@ -238,11 +238,25 @@ describe('end-to-end group routing and bounded peer handoffs', () => {
       data: { turn: 3, reason: { kind: 'completed' } },
     } as never)
     await host.settle()
+    expect(deliveredTo.map(d => d.resident)).toEqual(['role-b'])
+
+    deliveredTo.length = 0
+    host.ctx.emit('session/event', { id: SessionId('sess-role-b') } as never, {
+      seq: 5,
+      type: 'assistant/message',
+      data: { message: { id: 'b-bounce-4', content: [{ type: 'text', text: '收到，再回 @test role C。' }] } },
+    } as never)
+    host.ctx.emit('session/event', { id: SessionId('sess-role-b') } as never, {
+      seq: 6,
+      type: 'turn/end',
+      data: { turn: 3, reason: { kind: 'completed' } },
+    } as never)
+    await host.settle()
     expect(deliveredTo).toEqual([])
 
-    // 5. User asks "OK，其他人有什么想说的吗" -> starts sequentially with Role A (leaving Role C queued after A), in conversational mode!
+    // 5. User addresses @everyone -> starts sequentially with Lead Role A (leaving Role B & Role C queued after A)!
     deliveredTo.length = 0
-    await host.act(actor, 'sendMessage', { conv, text: 'OK，其他人有什么想说的吗' })
+    await host.act(actor, 'sendMessage', { conv, text: '@everyone 还有什么补充吗' })
     expect(deliveredTo.map(d => d.resident)).toEqual(['role-a'])
     expect(deliveredTo[0]?.text).not.toContain('<wave_assignment>')
     host.ctx.emit('session/event', { id: SessionId('sess-role-a') } as never, {

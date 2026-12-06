@@ -64,6 +64,7 @@ describe('organization system profile bundle', () => {
     expect(manifest.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
     const preset = row('preset-resident')
     expect(preset.config).toMatchObject({ id: 'resident', plugins: [
+      { name: '@moonweaveai/dsh-agent-instructions', config: { maxBytes: 65536 } },
       { name: '@moonweaveai/dsh-skill-filesystem', config: { includeDefaultRoots: false } },
       { name: '@moonweaveai/dsh-time-context' },
       { name: '@moonweaveai/dsh-tool-skill' },
@@ -187,6 +188,7 @@ describe('organization system profile bundle', () => {
     const parsed = yaml.load(readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8'), { schema: entryListSchema }) as {
       insert?: Row[]
       id?: string
+      disabled?: unknown
       config?: Record<string, unknown>
     }[]
     expect(row('storage-sqlite').name).toBe('@moonweaveai/dsh-storage-sqlite')
@@ -194,6 +196,25 @@ describe('organization system profile bundle', () => {
     expect(row('plugin-market').name).toBe('@moonweaveai/dsh-plugin-market')
     const domainOverride = parsed.find(entry => entry.id === 'storage-domain')
     expect(domainOverride?.config).toEqual({ backend: 'sqlite' })
+    for (const retired of ['cantilune-space', 'cantilune-content', 'cantilune-work', 'cantilune-agency', 'harness-dev-context']) {
+      expect(parsed.find(entry => entry.id === retired)?.disabled).toBe(true)
+    }
+    const permissionOverride = parsed.find(entry => entry.id === 'permission')
+    expect(permissionOverride?.config).toMatchObject({
+      defaultPreset: 'workspace-write',
+      presets: {
+        'read-only': { sandbox: 'workspace-write', approval: 'ask', name: 'Ask for approval' },
+        'workspace-write': { sandbox: 'workspace-write', approval: 'ask', name: 'Approve for me' },
+        'danger-full-access': { sandbox: 'danger-full-access', approval: 'never', name: 'Full access' },
+      },
+    })
+    const promptOverride = parsed.find(entry => entry.id === 'system-prompt')
+    const prefix = typeof promptOverride?.config?.personaPrefix === 'string' ? promptOverride.config.personaPrefix : ''
+    expect(prefix).toContain('feed_search')
+    expect(prefix).toContain('workspace_act')
+    const standardOverride = parsed.find(entry => entry.id === 'preset-standard')
+    const standardPlugins = (standardOverride?.config?.plugins ?? []) as readonly { id?: string }[]
+    expect(standardPlugins.some(entry => entry.id === 'persona')).toBe(false)
   })
 
   it('mounts the watchdog only when its credential variable is set', () => {

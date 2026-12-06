@@ -428,35 +428,37 @@ export function MessagesPage({
               ...(note === undefined ? {} : { note }),
             })} />
         {dialog?.kind === 'search' && <SearchBar t={t} dir={dir} messages={messages} onJump={jumpToMessage} onClose={close} />}
-        <ChannelApprovalBar
-          channelId={live.id}
-          memberIds={live.members}
-          agentNames={agentNames}
-          inboxItems={inboxItems}
-          act={act}
-          t={t}
-          cards={cards}
-        />
-        {effectiveFloorQueue !== undefined && (
-          <div className={css.floorBar} role="status" data-floor-bar>
-            <div className={css.floorBarText}>
-              {floorSpeakingName !== undefined && (
-                <span>{t('floor.speaking', { agent: floorSpeakingName, pos: String(effectiveFloorQueue.position), total: String(effectiveFloorQueue.total) })}</span>
-              )}
-              {floorWaitingNames.length > 0 && (
-                <span>{t('floor.queued', { names: floorWaitingNames.join(' → ') })}</span>
-              )}
-            </div>
-            <button
-              type="button"
-              className={css.floorStopBtn}
-              onClick={() => { void run('stopChannelAgents', { conv: live.id }) }}
-            >
-              {t('floor.stopTurn')}
-            </button>
-          </div>
-        )}
         <ThreadComposer key={live.id} t={t} dir={dir} self={effectiveSelf} group={live}
+          approvalBar={(
+            <ChannelApprovalBar
+              channelId={live.id}
+              memberIds={live.members}
+              agentNames={agentNames}
+              inboxItems={inboxItems}
+              act={act}
+              t={t}
+              cards={cards}
+            />
+          )}
+          floorBar={effectiveFloorQueue !== undefined ? (
+            <div className={css.floorBar} role="status" data-floor-bar>
+              <div className={css.floorBarText}>
+                {floorSpeakingName !== undefined && (
+                  <span>{t('floor.speaking', { agent: floorSpeakingName, pos: String(effectiveFloorQueue.position), total: String(effectiveFloorQueue.total) })}</span>
+                )}
+                {floorWaitingNames.length > 0 && (
+                  <span>{t('floor.queued', { names: floorWaitingNames.join(' → ') })}</span>
+                )}
+              </div>
+              <button
+                type="button"
+                className={css.floorStopBtn}
+                onClick={() => { void run('stopChannelAgents', { conv: live.id }) }}
+              >
+                {t('floor.stopTurn')}
+              </button>
+            </div>
+          ) : undefined}
           onSend={(conv, text, route) => run('sendMessage', { conv, text, ...(route === undefined ? {} : { route: [...route] }) })}
           onInvite={person => run('inviteToGroup', { id: live.id, person })}
           onStopAll={() => {
