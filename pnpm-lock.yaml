@@ -12809,9 +12809,15 @@ importers:
       '@moonweaveai/dsh-agent-preset':
         specifier: workspace:*
         version: link:../../preset/agent-preset
+      '@moonweaveai/dsh-browser-use':
+        specifier: workspace:*
+        version: link:../../browser-use/browser-use
       '@moonweaveai/dsh-client-ui-sidebar-browser':
         specifier: workspace:*
         version: link:../../client/ui-sidebar-browser
+      '@moonweaveai/dsh-computer-use':
+        specifier: workspace:*
+        version: link:../../computer-use/computer-use
       '@moonweaveai/dsh-experimental-agent-bus':
         specifier: workspace:*
         version: link:../agent-bus
@@ -12824,6 +12830,9 @@ importers:
       '@moonweaveai/dsh-experimental-autonomy':
         specifier: workspace:*
         version: link:../autonomy
+      '@moonweaveai/dsh-experimental-browser-use-env':
+        specifier: workspace:*
+        version: link:../browser-use-env
       '@moonweaveai/dsh-experimental-budget':
         specifier: workspace:*
         version: link:../budget
@@ -12875,6 +12884,9 @@ importers:
       '@moonweaveai/dsh-experimental-client-workspace-store':
         specifier: workspace:*
         version: link:../client-workspace-store
+      '@moonweaveai/dsh-experimental-computer-use-env':
+        specifier: workspace:*
+        version: link:../computer-use-env
       '@moonweaveai/dsh-experimental-connectors':
         specifier: workspace:*
         version: link:../connectors
@@ -12914,6 +12926,9 @@ importers:
       '@moonweaveai/dsh-experimental-mcp-apps-host':
         specifier: workspace:*
         version: link:../mcp-apps-host
+      '@moonweaveai/dsh-experimental-mcp-environment':
+        specifier: workspace:*
+        version: link:../mcp-environment
       '@moonweaveai/dsh-experimental-memory-sqlite':
         specifier: workspace:*
         version: link:../memory-sqlite
@@ -12995,6 +13010,9 @@ importers:
       '@moonweaveai/dsh-plugin-market':
         specifier: workspace:*
         version: link:../../boot/plugin-market
+      '@moonweaveai/dsh-remote-helper':
+        specifier: workspace:*
+        version: link:../../ssh/remote-helper
       '@moonweaveai/dsh-skill-filesystem':
         specifier: workspace:*
         version: link:../../skill/skill-filesystem

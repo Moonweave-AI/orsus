@@ -170,6 +170,24 @@
     - id: tool-environment
       name: '@moonweaveai/dsh-experimental-tool-environment'
 
+    - id: remote-helper
+      name: '@moonweaveai/dsh-remote-helper'
+
+    - id: computer-use
+      name: '@moonweaveai/dsh-computer-use'
+
+    - id: browser-use
+      name: '@moonweaveai/dsh-browser-use'
+
+    - id: browser-use-env
+      name: '@moonweaveai/dsh-experimental-browser-use-env'
+
+    - id: computer-use-env
+      name: '@moonweaveai/dsh-experimental-computer-use-env'
+
+    - id: mcp-environment
+      name: '@moonweaveai/dsh-experimental-mcp-environment'
+
     - id: taint
       name: '@moonweaveai/dsh-experimental-taint'
 

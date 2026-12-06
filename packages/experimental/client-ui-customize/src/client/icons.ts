@@ -34,6 +34,8 @@ const BY_ID: Readonly<Record<string, LucideIcon>> = {
   work: ListChecks,
   runtime: Play,
   environments: Container,
+  'cua-browser': Monitor,
+  docparse: FileText,
   'deep-research': BookOpen,
   'research-loop': GitMerge,
   'verify-render': Eye,

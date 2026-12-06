@@ -127,6 +127,24 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
     },
   },
   {
+    services: ['computerUse', 'browserEnvironment'],
+    pluginNames: ['@moonweaveai/dsh-experimental-computer-use-env', '@moonweaveai/dsh-experimental-browser-use-env', '@moonweaveai/dsh-cua'],
+    row: {
+      id: EntityId('cua-browser'), kind: 'plugin', group: 'capability', category: 'multimodal', tier: 'core', installed: true, on: true, access: true,
+      name: 'Computer & browser use (CUA)', desc: 'Isolated Xvfb/VNC desktop control, AT-SPI inspection, managed Chromium CDP, and live human takeover.',
+      tools: [],
+    },
+  },
+  {
+    services: ['environmentImages'],
+    pluginNames: ['@moonweaveai/dsh-experimental-environment-images'],
+    row: {
+      id: EntityId('docparse'), kind: 'plugin', group: 'capability', category: 'search-data', tier: 'core', installed: true, on: true, access: true,
+      name: 'PDF to Markdown (Docparse)', desc: 'Containerized PDF-to-Markdown engines (Docling, MinerU, GROBID, olmOCR) with math, tables, figures, and evidence tracking.',
+      tools: [],
+    },
+  },
+  {
     services: ['deepResearch', 'scholar'],
     pluginNames: ['@moonweaveai/dsh-experimental-deep-research', '@moonweaveai/dsh-experimental-scholar'],
     row: {

@@ -75,7 +75,7 @@ export type ConfigFormGetter = (namespace: string) => ConfigForm<Record<string, 
 
 const CORE_KEYS = new Set([
   'subagents', 'feeds', 'web', 'loop', 'terminal', 'spaces', 'content', 'work', 'runtime',
-  'environments', 'deep-research', 'research-loop', 'verify-render', 'autonomy-heartbeat', 'capability-catalog',
+  'environments', 'cua-browser', 'docparse', 'deep-research', 'research-loop', 'verify-render', 'autonomy-heartbeat', 'capability-catalog',
 ])
 
 const CORE_ITEM_SLOT_MAP: Readonly<Record<string, string>> = {

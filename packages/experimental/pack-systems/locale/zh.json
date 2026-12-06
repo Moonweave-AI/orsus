@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "系统架构与运维包",
+    "title": "系统架构与运维",
     "description": "提供 IaC 变更评审、OpenTelemetry 故障链路分析与生产运维安全分类器。"
   }
 }

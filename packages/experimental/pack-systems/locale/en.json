@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Systems & Operations Pack",
+    "title": "Systems & Operations",
     "description": "Infrastructure-as-code plan review, OpenTelemetry incident trace analysis, and ops safety classifiers."
   }
 }

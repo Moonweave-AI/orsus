@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Hardware Engineering Pack",
+    "title": "Hardware Engineering",
     "description": "Waveform analysis, KiCad ERC/DRC/Gerber/BOM validation, datasheet extraction, and flashing safety guards."
   }
 }
