@@ -12,7 +12,6 @@ import type {} from '@moonweaveai/dsh-client-ui-chat/client'
 import type {} from '@moonweaveai/dsh-client-ui-approval/client'
 import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-experimental-client-workspace-store/client'
-import type { Source } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import '../kinds.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
@@ -21,7 +20,6 @@ import { InboxHost } from '../inbox/InboxHost.tsx'
 import { InboxBadge, InboxNotifications } from '../inbox/Surfaces.tsx'
 import { createInboxContainer } from '../inbox/container.ts'
 import { en as inboxEn, NS as INBOX_NS, zh as inboxZh } from '../inbox/locales.ts'
-import { isRuntimePermissionItem } from '../inbox/model.ts'
 import { createMessagesContainer } from '../messages/container.ts'
 import { en as messagesEn, NS as MESSAGES_NS, zh as messagesZh, type CommsMessagesKey } from '../messages/locales.ts'
 import { MessagesPage } from '../messages/MessagesPage.tsx'
@@ -41,6 +39,8 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     /** Open the Inbox panel and select one item by id. */
     uiCommsOpenInboxItem?: (id: string) => void
+    /** Open the Messages panel and focus one channel by id. */
+    uiCommsOpenChannel?: (channelId: string) => void
   }
 }
 
@@ -274,10 +274,42 @@ export function apply(ctx: ClientContext): void {
       else ctx.get('layout')?.selectPanel('customize' as MainPanelId)
     },
   }
+  const channelFocusListeners = new Set<(channelId: string) => void>()
+  let pendingChannelFocus: string | undefined
+  const onFocusChannel = (listener: (channelId: string) => void): () => void => {
+    channelFocusListeners.add(listener)
+    if (pendingChannelFocus !== undefined) {
+      const channelId = pendingChannelFocus
+      pendingChannelFocus = undefined
+      listener(channelId)
+    }
+    return () => { channelFocusListeners.delete(listener) }
+  }
+  const openChannel = (channelId: string): void => {
+    ctx.get('layout')?.selectPanel(MESSAGES_PANEL)
+    if (channelFocusListeners.size === 0) pendingChannelFocus = channelId
+    else for (const listener of channelFocusListeners) listener(channelId)
+  }
+  ctx.effect(() => ctx.provide('uiCommsOpenChannel', openChannel), 'client-ui-comms: open channel')
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main', key: MESSAGES_PANEL, locale: MESSAGES_NS,
     inject: () => ({
-      hooks: messages.hooks, act: messages.act, reload: messages.reload, self: self(), t: tMessages, externalSources, cards,
+      hooks: {
+        ...messages.hooks,
+        allowances: session.hooks.allowances,
+        plugins: session.hooks.plugins,
+      },
+      act: messages.act,
+      reload: messages.reload,
+      self: self(),
+      t: tMessages,
+      sessionT: tSession,
+      onFocusChannel,
+      onOpenAgentPermissions: ctx.get('layout') === undefined
+        ? undefined
+        : () => { ctx.get('layout')?.selectPanel('org-chart' as MainPanelId) },
+      externalSources,
+      cards,
     }),
   }, MessagesPage))
   const inboxFocusListeners = new Set<(id: string) => void>()
@@ -291,36 +323,37 @@ export function apply(ctx: ClientContext): void {
     }
     return () => { inboxFocusListeners.delete(listener) }
   }
-  ctx.effect(() => ctx.provide('uiCommsOpenInboxItem', (id: string) => {
+  const openInboxItem = (id: string): void => {
     ctx.get('layout')?.selectPanel(INBOX_PANEL)
     if (inboxFocusListeners.size === 0) pendingInboxFocus = id
     else for (const listener of inboxFocusListeners) listener(id)
-  }), 'client-ui-comms: open inbox item')
-  const nonPermissionInboxItems: Source<readonly InboxEntity[]> = (() => {
-    let lastRaw: readonly InboxEntity[] | undefined
-    let cached: readonly InboxEntity[] = []
-    return {
-      getSnapshot(): readonly InboxEntity[] {
-        const raw = inbox.hooks.items.getSnapshot()
-        if (raw === lastRaw) return cached
-        lastRaw = raw
-        cached = raw.filter(item => !isRuntimePermissionItem(item))
-        return cached
-      },
-      subscribe: listener => inbox.hooks.items.subscribe(listener),
+  }
+  ctx.effect(() => ctx.provide('uiCommsOpenInboxItem', openInboxItem), 'client-ui-comms: open inbox item')
+  const openApprovalSource = (item: InboxEntity): void => {
+    if (item.channelId !== undefined && item.channelId.trim() !== '') {
+      openChannel(item.channelId)
+      return
     }
-  })()
-  const inboxPageInject = {
-    ...inbox,
-    hooks: {
-      ...inbox.hooks,
-      items: nonPermissionInboxItems,
-    },
+    const sid = item.toolCall?.sessionId
+    if (sid !== undefined) {
+      if (sid.startsWith('chat:')) {
+        openChannel(sid.slice('chat:'.length))
+        return
+      }
+      const sessions = ctx.get('sessions') as SessionsForkFace | undefined
+      if (sessions?.binding?.(sid) !== undefined) {
+        ctx.get('layout')?.selectPanel(null)
+        const uiWorkspace = ctx.get('uiWorkspace') as UiWorkspaceNavigation | undefined
+        uiWorkspace?.openSession(sid)
+        return
+      }
+    }
+    openInboxItem(item.id)
   }
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main', key: INBOX_PANEL, locale: INBOX_NS,
     inject: () => ({
-      ...inboxPageInject, t: tInbox, onFocusItem, cards,
+      ...inbox, t: tInbox, onFocusItem, cards,
       onOpenAllowances: ctx.get('settingsNavigation') === undefined ? undefined : () => { ctx.get('settingsNavigation')?.openSection('agents') },
       onOpenNotifications: ctx.get('settingsNavigation') === undefined ? undefined : () => { ctx.get('settingsNavigation')?.openSection('general') },
       onOpenSession: ctx.get('layout') === undefined ? undefined : () => { ctx.get('layout')?.selectPanel(null) },
@@ -334,19 +367,24 @@ export function apply(ctx: ClientContext): void {
   }, InboxIcon))
   ctx.slots.inject('sidebar.panel.badge', () => ctx.slots.register({
     name: 'sidebar.panel.badge', id: INBOX_PANEL, locale: INBOX_NS,
-    inject: () => ({ hooks: { items: nonPermissionInboxItems }, t: tInbox }),
+    inject: () => ({ hooks: { items: inbox.hooks.items }, t: tInbox }),
   }, InboxBadge))
   ctx.inject(['configForms'], (scope) => {
     const forms = scope.get('configForms') as { get(namespace: string): PreferenceForm } | undefined
     if (forms === undefined) return
     const form = forms.get('ui-settings-general')
     const enabled = {
-      getSnapshot: (): boolean => form.getSnapshot().value?.inboxNotificationsEnabled === true,
+      getSnapshot: (): boolean => form.getSnapshot().value?.inboxNotificationsEnabled !== false,
       subscribe: (listener: () => void) => form.subscribe(listener),
     }
     scope.slots.inject('shell.overlay', () => scope.slots.register({
       name: 'shell.overlay', id: 'comms-inbox-notifications', locale: INBOX_NS,
-      inject: () => ({ hooks: { items: nonPermissionInboxItems, enabled }, t: tInbox, openInbox: () => { scope.get('layout')?.selectPanel(INBOX_PANEL) } }),
+      inject: () => ({
+        hooks: { items: inbox.hooks.items, enabled },
+        t: tInbox,
+        openInbox: () => { scope.get('layout')?.selectPanel(INBOX_PANEL) },
+        openItem: openApprovalSource,
+      }),
     }, InboxNotifications))
   })
   // Render Work Session / Main Agent runtime tool-draft and background permission requests directly above the composer.

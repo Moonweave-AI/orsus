@@ -25,11 +25,11 @@ export * from './types.ts'
 export * from './errors.ts'
 export * from './schema.ts'
 export { frameChatMessage, frameChatContext, chatSource } from './frame.ts'
-export type { ChatContextMessage, ChatContextSource, ChatGroupFrame, ChatSelfIdentity } from './frame.ts'
+export type { ChatContextMessage, ChatContextSource, ChatFloorState, ChatGroupFrame, ChatSelfIdentity } from './frame.ts'
 export { spaceRegistryTaskStore } from './task-store.ts'
 export type { SpaceTaskHost } from './task-store.ts'
 export { SpaceChat, escalateTarget, groupCreator } from './service.ts'
-export type { SpaceChatLimits } from './service.ts'
+export type { ChatWaveDeliveryOptions, DeliverFloorTurnRequest, DeliverStepRequest, SpaceChatLimits } from './service.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {

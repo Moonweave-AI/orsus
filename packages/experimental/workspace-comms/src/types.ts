@@ -68,6 +68,18 @@ export interface GroupActiveWave {
   readonly updatedAt: number
 }
 
+/** Live sequential speaker-queue state projected onto a `group` entity. */
+export interface GroupFloorQueue {
+  /** Resident id currently holding the floor, when one is actively running. */
+  readonly speaking?: string
+  /** 1-based position of the active speaker in the current round. */
+  readonly position: number
+  /** Total speakers scheduled in the current round. */
+  readonly total: number
+  /** Ordered resident ids waiting to speak next after the current speaker finishes. */
+  readonly waiting: readonly string[]
+}
+
 /** Fields of the `group` kind: a direct message or a group, as the viewing member sees it. */
 export interface GroupFields {
   readonly kind: 'dm' | 'group'
@@ -112,6 +124,8 @@ export interface GroupFields {
   readonly liveActivities?: readonly GroupLiveActivity[]
   /** Active collaboration wave running in this conversation, when any. */
   readonly activeWave?: GroupActiveWave
+  /** Active sequential floor queue in this conversation, when one or more agents are speaking or queued. */
+  readonly floorQueue?: GroupFloorQueue
 }
 
 /** One file attached to a message, without its bytes. */

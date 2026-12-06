@@ -57,6 +57,7 @@ export function inputTrustOf(message: UserMessage): InputTrust {
     }
     if (typeof source.author === 'string' && source.author.startsWith('agent:')
       && typeof source.channelId === 'string' && source.channelId.length > 0) {
+      if (source.trust === 'verified') return 'verified'
       return source.trust === 'internal' ? 'internal' : 'untrusted'
     }
     return 'untrusted'

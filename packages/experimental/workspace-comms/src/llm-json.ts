@@ -26,7 +26,8 @@ interface LlmStreamHost {
     readonly temperature?: number
     readonly signal?: AbortSignal
   }) => AsyncIterable<StreamChunkLike>
-  listModels?: () => ReadonlyArray<{ readonly provider: string; readonly id: string }>
+  listProviders?: () => ReadonlyArray<{ readonly id: string }>
+  listModels?: (provider?: string) => ReadonlyArray<{ readonly provider?: string; readonly id: string }>
 }
 
 /** Resolved provider and model identifier pair for a lightweight coordination call. */
@@ -66,9 +67,36 @@ export function resolveCoordinatorModel(
     }
   }
   const llm = (ctx as Context & { get(key: 'llm'): LlmStreamHost | undefined }).get('llm')
-  const first = llm?.listModels?.()[0]
-  if (first !== undefined && first.provider.trim() !== '' && first.id.trim() !== '') {
-    return { provider: first.provider, model: first.id }
+  if (typeof llm?.listProviders === 'function' && typeof llm.listModels === 'function') {
+    try {
+      for (const provider of llm.listProviders()) {
+        try {
+          const models = llm.listModels(provider.id)
+          const first = models[0]
+          if (first !== undefined && first.id.trim() !== '') {
+            const resolvedProvider = (first.provider ?? provider.id).trim()
+            if (resolvedProvider !== '') return { provider: resolvedProvider, model: first.id.trim() }
+          }
+        } catch (error: unknown) {
+          // A provider whose model list is unavailable is skipped in favor of the next configured provider.
+          void error
+        }
+      }
+    } catch (error: unknown) {
+      // Provider discovery failure falls back to deterministic coordination.
+      void error
+    }
+  }
+  if (typeof llm?.listModels === 'function') {
+    try {
+      const first = llm.listModels()[0]
+      if (first !== undefined && typeof first.provider === 'string' && first.provider.trim() !== '' && first.id.trim() !== '') {
+        return { provider: first.provider.trim(), model: first.id.trim() }
+      }
+    } catch (error: unknown) {
+      // Zero-argument fallback fails safely when listModels requires an explicit provider id.
+      void error
+    }
   }
   return undefined
 }

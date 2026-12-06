@@ -13,7 +13,7 @@ import type { InboxChange, InboxItemId, MemberRef } from '@moonweaveai/dsh-exper
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   ChannelId, SpaceChat,
-  type ChatDelivery, type ChatMessageId,
+  type ChatDelivery, type ChatFloorState, type ChatMessageId,
 } from '@moonweaveai/dsh-experimental-space-chat'
 import type { Session } from '@moonweaveai/dsh-session'
 import type { SessionEvent } from '@moonweaveai/dsh-session/types'
@@ -89,6 +89,13 @@ export interface CollabCoordinatorHandle extends CollabCoordinatorService {
    * @param text - message content posted by the agent.
    */
   observeAgentMessage(channelId: string, residentId: string, text: string): void
+  /**
+   * Immediately stop any active non-terminal wave running on `threadId`.
+   * @param threadId - channel or thread id.
+   * @param reason - optional stop reason recorded on cancelled steps.
+   * @returns true when an active wave was stopped.
+   */
+  abortThreadWave(threadId: string, reason?: string): boolean
   /** Remove every event subscription, workspace action, and tracked state. */
   dispose(): void
 }
@@ -352,19 +359,19 @@ export function splitRequestIntoSlices(
     }
   }
 
-  // Fewer explicit topics than agents: assign distinct non-overlapping work angles.
+  // Fewer explicit topics than agents: assign distinct Society-of-Mind specialist lenses (never corporate boilerplate).
   const baseTopic = topics.length === 1 ? (topics[0] ?? workText) : workText
   const cjkAngles = [
-    '核心方案与主要调研结论',
-    '风险评估、边界条件与备选方案',
-    '实施路径、验证要点与依赖梳理',
-    '案例对比与落地细节补充',
+    '官方架构、核心机制与一手技术文档深潜（请使用工具核实最新事实与来源）',
+    '最新论文、基准评测与反例边界核查（承接前序结论补充独立验证与证据）',
+    '代表性开源项目实现对比与可落地工程模式（对照前序内容补充代码级参考）',
+    '跨维度盲点补充与端到端实证校验',
   ]
   const enAngles = [
-    'Primary analysis & core proposal',
-    'Independent verification, risks & alternatives',
-    'Implementation details, edge cases & trade-offs',
-    'Comparative evidence & validation checklist',
+    'Primary architecture, official docs & core mechanisms (verify live sources with tools)',
+    'Recent papers, empirical benchmarks & counter-evidence check (build on prior findings)',
+    'Representative open-source implementations & concrete engineering patterns',
+    'Cross-cutting gap check & end-to-end verification',
   ]
   const angles = cjk ? cjkAngles : enAngles
   const slices: string[] = []
@@ -633,12 +640,18 @@ export function planCollabWave(request: CollabDispatchRequest, options: PlanColl
     }
   }
 
-  // Multi-agent parallel split (no human gate).
+  // Multi-agent split (no human gate): sequential chain when requested for group rooms, else parallel split.
+  const sequential = request.executionOrder === 'sequential' && requiredAgents.length >= 2
   const parallelStepIds: string[] = []
   for (const [index, agent] of requiredAgents.entries()) {
     const agentName = resolveName(agent)
-    const slice = split.slices[index] ?? request.text.trim()
+    const rawSlice = split.slices[index] ?? request.text.trim()
+    const roleHint = options.roleHint?.(agent.resident)?.trim()
+    const slice = roleHint !== undefined && roleHint !== '' && !rawSlice.includes(roleHint)
+      ? `${rawSlice} [${roleHint}]`
+      : rawSlice
     const stepId = nextStepId()
+    const prevStepId = sequential && index > 0 ? parallelStepIds[index - 1] : undefined
     parallelStepIds.push(stepId)
     steps.push({
       stepId,
@@ -646,22 +659,24 @@ export function planCollabWave(request: CollabDispatchRequest, options: PlanColl
       assignee: agent,
       assigneeName: agentName,
       objective: slice,
-      dependsOn: [],
+      dependsOn: prevStepId === undefined ? [] : [prevStepId],
     })
   }
-  const synthesisMode: CollabSynthesisMode = split.wantsSynthesis && coordinatorAgentId !== '' && parallelStepIds.length >= 2
+  const wantsSequentialSynthesis = sequential && coordinatorAgentId !== '' && parallelStepIds.length >= 2
+  const synthesisMode: CollabSynthesisMode = (split.wantsSynthesis || wantsSequentialSynthesis) && coordinatorAgentId !== '' && parallelStepIds.length >= 2
     ? 'coordinator-synthesis'
     : 'per-member'
   if (synthesisMode === 'coordinator-synthesis') {
     const coordinatorRef: ActorRef = { kind: 'agent', resident: coordinatorAgentId }
     const coordinatorName = resolveName(coordinatorRef)
+    const lastStepId = parallelStepIds.at(-1)
     steps.push({
       stepId: nextStepId(),
       title: `Synthesize results (${coordinatorName})`,
       assignee: coordinatorRef,
       assigneeName: coordinatorName,
-      objective: `Synthesize teammates' completed slices for: ${truncateText(request.text, 180)}`,
-      dependsOn: [...parallelStepIds],
+      objective: `Synthesize teammates' completed slices for: ${truncateText(request.text, 180)}. Integrate complementary evidence and source URLs, resolve overlaps or tensions, and deliver one cohesive final answer in the user's language.`,
+      dependsOn: sequential && lastStepId !== undefined ? [lastStepId] : [...parallelStepIds],
     })
   }
   const ordered = validateWaveDag(steps)
@@ -951,6 +966,24 @@ export function createCollabCoordinator(ctx: Context, c: CommsContext): CollabCo
     }
     const content = buildUpstreamContext(wave, step)
     const humanNames = humanNamesForChannel(channelId, authorRef)
+    const agentSteps = wave.steps.filter(item => item.assignee.kind === 'agent')
+    const stepIndex = agentSteps.indexOf(step)
+    const floorState: ChatFloorState | undefined = agentSteps.length >= 2 && stepIndex !== -1
+      ? {
+        turnPosition: stepIndex + 1,
+        turnTotal: agentSteps.length,
+        previousSpeakers: agentSteps
+          .slice(0, stepIndex)
+          .filter(item => item.status === 'done')
+          .map(item => item.assigneeName ?? resolveActorName(item.assignee)),
+        upcomingSpeakers: agentSteps
+          .slice(stepIndex + 1)
+          .filter(item => item.status === 'todo')
+          .map(item => item.assigneeName ?? resolveActorName(item.assignee)),
+        allowPass: false,
+        isFinalTurn: stepIndex === agentSteps.length - 1,
+      }
+      : undefined
     let delivery: ChatDelivery
     try {
       if (c.chat instanceof SpaceChat) {
@@ -963,6 +996,7 @@ export function createCollabCoordinator(ctx: Context, c: CommsContext): CollabCo
           assignedSlice: step.objective,
           waveLedger: ledger,
           humanNames,
+          ...(floorState === undefined ? {} : { floorState }),
         })
       } else {
         const posted = await c.chat.postMessage(authorRef, {
@@ -1068,16 +1102,26 @@ export function createCollabCoordinator(ctx: Context, c: CommsContext): CollabCo
     summary?: string,
   ): void => {
     if (step.status !== 'running') return
-    if (step.sessionId !== undefined) unbindSession(step.sessionId, wave.waveId, step.stepId)
+    const settledSessionId = step.sessionId
+    if (settledSessionId !== undefined) unbindSession(settledSessionId, wave.waveId, step.stepId)
     step.status = status
     step.endedAt = c.now()
     if (summary !== undefined && summary.trim() !== '') {
       step.resultSummary = truncateText(summary, MAX_STEP_SUMMARY_CHARS)
     }
     emitWave(wave)
-    void advanceWave(wave.waveId).catch((error: unknown) => {
-      ctx.logger.warn(`workspace-comms: failed to advance collab wave ${wave.waveId}: ${String(error)}`)
-    })
+    const pendingReply = settledSessionId === undefined ? undefined : c.awaitPendingReply?.(settledSessionId)
+    const runAdvance = (): void => {
+      if (disposed || isTerminalWaveStatus(wave.status)) return
+      void advanceWave(wave.waveId).catch((error: unknown) => {
+        ctx.logger.warn(`workspace-comms: failed to advance collab wave ${wave.waveId}: ${String(error)}`)
+      })
+    }
+    if (pendingReply !== undefined) {
+      void pendingReply.finally(runAdvance)
+    } else {
+      runAdvance()
+    }
   }
 
   const onSessionEvent = (session: Session, event: SessionEvent): void => {
@@ -1266,10 +1310,12 @@ export function createCollabCoordinator(ctx: Context, c: CommsContext): CollabCo
   const enrichPlanDynamically = async (plan: CollabWavePlan, req: CollabDispatchRequest): Promise<CollabWavePlan> => {
     if (plan.mode !== 'parallel-split') return plan
     if (ctx.get('llm') === undefined) return plan
-    const rootAgentSteps = plan.steps.filter(step => step.dependsOn.length === 0 && step.assignee.kind === 'agent')
-    if (rootAgentSteps.length < 2) return plan
+    const synthStepId = plan.synthesisMode === 'coordinator-synthesis' ? plan.steps.at(-1)?.stepId : undefined
+    const workerSteps = plan.steps.filter(step => step.assignee.kind === 'agent' && step.stepId !== synthStepId)
+    if (workerSteps.length < 2) return plan
+    const workerStepIds = new Set(workerSteps.map(step => step.stepId))
 
-    const agents: RoomAgentProfile[] = rootAgentSteps.map((step) => {
+    const agents: RoomAgentProfile[] = workerSteps.map((step) => {
       const resident = (step.assignee as Extract<ActorRef, { kind: 'agent' }>).resident
       return {
         resident,
@@ -1313,7 +1359,13 @@ export function createCollabCoordinator(ctx: Context, c: CommsContext): CollabCo
 
     const byResident = new Map(dynamic.assignments.map(item => [item.resident, item] as const))
     const nextSteps: CollabWaveStep[] = plan.steps.map((step) => {
-      if (step.dependsOn.length !== 0 || step.assignee.kind !== 'agent') return step
+      if (step.stepId === synthStepId) {
+        return {
+          ...step,
+          objective: `Synthesize the team's findings for: ${truncateText(dynamic.summary, 180)}. Integrate complementary evidence and source URLs from teammates, reconcile overlaps or gaps, and present one cohesive final answer in the user's language without mentioning internal workflow tags.`,
+        }
+      }
+      if (!workerStepIds.has(step.stepId) || step.assignee.kind !== 'agent') return step
       const matched = byResident.get(step.assignee.resident)
       if (matched === undefined) return step
       const agentName = step.assigneeName ?? resolveActorName(step.assignee)
@@ -1328,14 +1380,17 @@ export function createCollabCoordinator(ctx: Context, c: CommsContext): CollabCo
     if (dynamic.wantsSynthesis && plan.coordinatorAgentId !== '' && synthesisMode !== 'coordinator-synthesis') {
       const coordinatorRef: ActorRef = { kind: 'agent', resident: plan.coordinatorAgentId }
       const coordinatorName = resolveActorName(coordinatorRef)
-      const rootIds = rootAgentSteps.map(step => step.stepId)
+      const lastWorker = workerSteps.at(-1)
+      const tailDep = req.executionOrder === 'sequential' && lastWorker !== undefined
+        ? [lastWorker.stepId]
+        : workerSteps.map(step => step.stepId)
       nextSteps.push({
         stepId: `step-${nextSteps.length + 1}`,
         title: `Synthesize results (${coordinatorName})`,
         assignee: coordinatorRef,
         assigneeName: coordinatorName,
         objective: `Synthesize the team's findings for: ${truncateText(dynamic.summary, 180)}. Integrate complementary evidence and source URLs from teammates, reconcile overlaps or gaps, and present one cohesive final answer in the user's language without mentioning internal workflow tags.`,
-        dependsOn: rootIds,
+        dependsOn: tailDep,
       })
       synthesisMode = 'coordinator-synthesis'
     }
@@ -1498,6 +1553,29 @@ export function createCollabCoordinator(ctx: Context, c: CommsContext): CollabCo
           emitWave(wave)
         }
       }
+    },
+    abortThreadWave(threadId: string, reason = 'Stopped by user.'): boolean {
+      let stoppedAny = false
+      const now = c.now()
+      for (const wave of waves.values()) {
+        if (wave.threadId !== threadId || isTerminalWaveStatus(wave.status)) continue
+        for (const step of wave.steps) {
+          if (step.sessionId !== undefined) unbindSession(step.sessionId, wave.waveId, step.stepId)
+          if (!isSettledStepStatus(step.status)) {
+            step.status = 'stopped'
+            step.endedAt = now
+            step.resultSummary = reason
+          }
+        }
+        wave.status = 'stopped'
+        wave.updatedAt = now
+        if (threadActiveWave.get(threadId) === wave.waveId) {
+          threadActiveWave.delete(threadId)
+        }
+        emitWave(wave)
+        stoppedAny = true
+      }
+      return stoppedAny
     },
     dispose(): void {
       disposed = true

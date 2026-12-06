@@ -228,7 +228,7 @@ describe('reply routing', () => {
     for (let index = 1; index <= 22; index += 1) {
       await h.clock.advance(10)
       const author = index % 2 === 0 ? h.agentA : h.human
-      const body = index === 22 ? `Long message ${'x'.repeat(260)}` : `msg-${index}`
+      const body = index === 22 ? `Long message ${'x'.repeat(760)}` : `msg-${index}`
       const res = await h.chat.postMessage(author, { channelId: channel.id, content: body })
       if (index === 2) await h.chat.deleteMessage(res.message.id, h.human)
     }
@@ -267,6 +267,55 @@ describe('reply routing', () => {
     expect(text).toContain('<wave_ledger>')
     expect(text).toContain('- Ada [running]: Research NLP and CV')
     expect(text).toContain('- Bea [running]: Research 3D reconstruction only')
+  })
+
+  it('delivers sequential floor turns with <floor_control> and exposes replies posted after the trigger message', async () => {
+    const h = await boot()
+    h.residents.set(lead, view(lead, 'Ada', []))
+    h.residents.set(h.agentB.resident, view(h.agentB.resident, 'Bea', []))
+    const channel = await group(h)
+
+    const spaceChat = h.chat as SpaceChat
+    const trigger = await spaceChat.postMessage(h.human, {
+      channelId: channel.id,
+      content: '@Ada @Bea please respond in sequence',
+      deliver: false,
+    })
+    await h.clock.advance(50)
+    await spaceChat.postMessage(h.agentA, {
+      channelId: channel.id,
+      content: 'Ada checked in first with architectural findings.',
+      deliver: false,
+    })
+
+    h.directMessages.length = 0
+    const delivery = await spaceChat.deliverFloorTurn({
+      channelId: channel.id,
+      messageId: trigger.message.id,
+      resident: h.agentB.resident,
+      floorState: {
+        turnPosition: 2,
+        turnTotal: 2,
+        previousSpeakers: ['Ada'],
+        upcomingSpeakers: [],
+        allowPass: true,
+        isFinalTurn: true,
+      },
+      humanNames: { [h.human.principal]: 'Chika' },
+      sponsorHuman: h.human,
+    })
+    expect(delivery.status).toBe('delivered')
+    const text = h.directMessages.at(-1)!.message.content
+      .map(part => ('text' in part ? part.text : ''))
+      .join('\n')
+
+    expect(text).toContain('<floor_control>')
+    expect(text).toContain('Speaker 2 of 2 in this group turn.')
+    expect(text).toContain('Already spoke earlier in this round: Ada.')
+    expect(text).toContain('output ONLY (pass)')
+    expect(text).toContain('final speaker in this sequence')
+    expect(text).toContain('<room_blackboard>')
+    expect(text).toContain('[Agent: Ada] Ada checked in first with architectural findings.')
   })
 })
 

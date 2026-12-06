@@ -13,6 +13,7 @@ import {
   EntityId, type ActionDefinition, type EntityFilter, type EntityPage, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { lookupCollabCoordinator } from './collab-coordinator.ts'
 import {
   entityOf, guard, idOf, isActivePerson, isRetired, nameOf, pageOf, personRef, plain, putPatch, refOf, refuse, whereText, type CommsContext,
 } from './core.ts'
@@ -70,6 +71,7 @@ function groupEntity(c: CommsContext, channel: ChatChannel, view: View, trashed:
   const typing = live ? (c.typingAgents?.(channel.id) ?? []) : []
   const liveActivities = live ? (c.liveActivities?.(channel.id) ?? []) : []
   const activeWave = live ? c.activeWave?.(channel.id) : undefined
+  const floorQueue = live ? c.floorQueue?.(channel.id) : undefined
   return entityOf(c, GROUP_KIND, channel.id, {
     kind: dm ? 'dm' : 'group',
     name: group?.name ?? channel.topic ?? (peer === undefined ? channel.id : nameOf(c, idOf(peer))),
@@ -93,6 +95,7 @@ function groupEntity(c: CommsContext, channel: ChatChannel, view: View, trashed:
     typingAgents: typing.length === 0 ? undefined : [...typing],
     liveActivities: liveActivities.length === 0 ? undefined : plain(liveActivities),
     activeWave: activeWave === undefined ? undefined : plain(activeWave),
+    floorQueue: floorQueue === undefined ? undefined : plain(floorQueue),
   })
 }
 
@@ -139,6 +142,9 @@ const preferenceInput = z.object({
 const markReadInput = z.object({
   id: z.string().min(1),
   through: z.string().min(1).optional(),
+})
+const stopChannelAgentsInput = z.object({
+  conv: z.string().min(1),
 })
 
 /**
@@ -409,6 +415,30 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
         }
       },
     } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    workspace.registerAction('stopChannelAgents', {
+      authority: 'routine',
+      input: stopChannelAgentsInput,
+      plan(input, actor) {
+        const found = groupOf(c, input.conv, actor)
+        const channel = found.channel
+        return {
+          target: target(channel.id, channel.group?.name ?? channel.id),
+          text: { key: 'group.stoppedAgents', params: { name: channel.group?.name ?? channel.id } },
+          async apply() {
+            const stopped = c.floorController !== undefined
+              ? await c.floorController.stopChannel(channel.id, refOf(actor))
+              : actor.kind === 'human' && typeof c.chat.stopAgents === 'function'
+                ? await c.chat.stopAgents(channel.id, refOf(actor))
+                : []
+            lookupCollabCoordinator(c.workspace)?.abortThreadWave(channel.id, 'Stopped by user.')
+            return {
+              value: { stopped: [...stopped] },
+              patches: [putPatch(c, GROUP_KIND, channel.id)],
+            }
+          },
+        }
+      },
+    } satisfies ActionDefinition<z.infer<typeof stopChannelAgentsInput>, { readonly stopped: readonly string[] }>),
   ]
   void whereText
   return () => { for (const dispose of disposers) dispose() }

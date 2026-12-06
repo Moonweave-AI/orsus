@@ -14,7 +14,7 @@ import { createUserMessage, type UserMessage } from '@moonweaveai/dsh-llm'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { SpaceChatError } from './errors.ts'
-import { chatSource, frameChatMessage, type ChatGroupFrame, type ChatTranscriptEntry, type ChatWaveContext, type ChatWaveLedgerEntry } from './frame.ts'
+import { chatSource, frameChatMessage, type ChatFloorState, type ChatGroupFrame, type ChatTranscriptEntry, type ChatWaveContext, type ChatWaveLedgerEntry } from './frame.ts'
 import type { chatChannelDomainSpec, chatLinkDomainSpec, chatMessageDomainSpec, chatPreferenceDomainSpec, chatReadDomainSpec } from './schema.ts'
 import {
   ChannelId, ChatAttachmentId, ChatMessageId,
@@ -43,7 +43,7 @@ export interface SpaceChatLimits {
   readonly groupRetentionDays: number
 }
 
-/** Per-delivery wave slicing and room-blackboard options accepted by `postMessage` and `deliverStep`. */
+/** Per-delivery wave slicing and room-blackboard options accepted by `postMessage`, `deliverStep`, and `deliverFloorTurn`. */
 export interface ChatWaveDeliveryOptions {
   /** When `false`, stores the message without delivering it to channel agents. Defaults to `true`. */
   readonly deliver?: boolean | undefined
@@ -53,6 +53,12 @@ export interface ChatWaveDeliveryOptions {
   readonly waveLedger?: readonly ChatWaveLedgerEntry[] | undefined
   /** Optional map of human principal ids to display names for blackboard transcript labels. */
   readonly humanNames?: Readonly<Record<string, string>> | undefined
+  /** Sequential floor-control state injected into `<floor_control>` for ordered group speaking turns. */
+  readonly floorState?: ChatFloorState | undefined
+  /** When true, include replies posted after the referenced trigger message in `<room_blackboard>`. */
+  readonly includeAfterCurrent?: boolean | undefined
+  /** Human member sponsoring an agent-to-agent continuation so owner trust carries through. */
+  readonly sponsorHuman?: Extract<MemberRef, { kind: 'human' }> | undefined
 }
 
 /** Targeted per-step delivery request used by a collaboration coordinator to deliver an isolated slice. */
@@ -65,6 +71,17 @@ export interface DeliverStepRequest {
   readonly assignedSlice: string
   readonly waveLedger?: readonly ChatWaveLedgerEntry[] | undefined
   readonly humanNames?: Readonly<Record<string, string>> | undefined
+  readonly floorState?: ChatFloorState | undefined
+}
+
+/** Targeted sequential floor-turn delivery request for one active agent member of a channel. */
+export interface DeliverFloorTurnRequest {
+  readonly channelId: ChannelId
+  readonly messageId: ChatMessageId
+  readonly resident: ResidentId
+  readonly floorState: ChatFloorState
+  readonly humanNames?: Readonly<Record<string, string>> | undefined
+  readonly sponsorHuman?: Extract<MemberRef, { kind: 'human' }> | undefined
 }
 
 const TEST_LIMITS: SpaceChatLimits = { maxGroupRecipients: 6, maxHandoffHops: 4, groupRetentionDays: 30 }
@@ -577,11 +594,44 @@ export class SpaceChat implements SpaceChatService {
       : { ...stored, content: request.content }
     const waveOptions: ChatWaveDeliveryOptions = {
       assignedSlice: request.assignedSlice,
+      includeAfterCurrent: true,
       ...(request.waveLedger === undefined ? {} : { waveLedger: request.waveLedger }),
       ...(request.humanNames === undefined ? {} : { humanNames: request.humanNames }),
+      ...(request.floorState === undefined ? {} : { floorState: request.floorState }),
     }
     const delivery = await this.deliverResident(deliveryMessage, channel, request.resident, true, undefined, waveOptions)
     if (stored !== undefined && delivery.status === 'delivered') {
+      const { sessionId, via } = delivery
+      await this.messageDomain.table('message').update(stored.id, current =>
+        current.runs?.some(run => run.resident === request.resident && run.sessionId === sessionId)
+          ? current
+          : { ...current, runs: [...(current.runs ?? []), { resident: request.resident, sessionId, via }] })
+    }
+    return delivery
+  }
+
+  /**
+   * Deliver one sequential floor turn for a stored channel message to a single active agent member,
+   * injecting `<floor_control>` and every reply committed after `messageId` into `<room_blackboard>`.
+   * @param request - target channel, stored trigger message id, resident, floor state, and optional owner sponsor.
+   * @returns the resident delivery outcome.
+   */
+  async deliverFloorTurn(request: DeliverFloorTurnRequest): Promise<ChatDelivery> {
+    this.assertRunning()
+    const channel = this.requireChannel(request.channelId)
+    const residentView = this.residents.get(request.resident)
+    if (residentView === undefined || residentView.state === 'archived' || !isMember(channel, { kind: 'agent', resident: request.resident })) {
+      return { status: 'skipped', resident: request.resident, reason: 'unavailable' }
+    }
+    const stored = this.requireMessage(request.messageId)
+    const waveOptions: ChatWaveDeliveryOptions = {
+      floorState: request.floorState,
+      includeAfterCurrent: true,
+      ...(request.humanNames === undefined ? {} : { humanNames: request.humanNames }),
+      ...(request.sponsorHuman === undefined ? {} : { sponsorHuman: request.sponsorHuman }),
+    }
+    const delivery = await this.deliverResident(stored, channel, request.resident, true, undefined, waveOptions)
+    if (delivery.status === 'delivered') {
       const { sessionId, via } = delivery
       await this.messageDomain.table('message').update(stored.id, current =>
         current.runs?.some(run => run.resident === request.resident && run.sessionId === sessionId)
@@ -975,6 +1025,7 @@ export class SpaceChat implements SpaceChatService {
     currentMessage: ChatMessage,
     humanNames?: Readonly<Record<string, string>>,
     recipient?: ResidentId,
+    includeAfterCurrent = false,
   ): readonly ChatTranscriptEntry[] {
     return [...this.messageDomain.table('message').entries()]
       .map(([, item]) => item)
@@ -982,7 +1033,7 @@ export class SpaceChat implements SpaceChatService {
         item.channelId === channel.id
         && item.deleted === undefined
         && item.id !== currentMessage.id
-        && compareMessages(item, currentMessage) < 0
+        && (includeAfterCurrent || compareMessages(item, currentMessage) < 0)
         && !this.isTransientSystemErrorNotice(item.content))
       .sort(compareMessages)
       .slice(-ROOM_BLACKBOARD_LIMIT)
@@ -1015,12 +1066,15 @@ export class SpaceChat implements SpaceChatService {
     if (channel.group !== undefined) return undefined
     const assignedSlice = this.resolvedSliceOf(resident, waveOptions)
     const waveLedger = waveOptions?.waveLedger
-    if (assignedSlice === undefined && (waveLedger === undefined || waveLedger.length === 0)) return undefined
-    const recentTranscript = this.recentTranscriptOf(channel, message, waveOptions?.humanNames, resident)
+    const floorState = waveOptions?.floorState
+    if (assignedSlice === undefined && (waveLedger === undefined || waveLedger.length === 0) && floorState === undefined) return undefined
+    const includeAfter = waveOptions?.includeAfterCurrent === true
+    const recentTranscript = this.recentTranscriptOf(channel, message, waveOptions?.humanNames, resident, includeAfter)
     return {
       ...(recentTranscript.length === 0 ? {} : { recentTranscript }),
       ...(assignedSlice === undefined ? {} : { assignedSlice }),
       ...(waveLedger === undefined ? {} : { waveLedger }),
+      ...(floorState === undefined ? {} : { floorState }),
     }
   }
 
@@ -1031,9 +1085,11 @@ export class SpaceChat implements SpaceChatService {
     waveOptions?: ChatWaveDeliveryOptions,
   ): ChatGroupFrame | undefined {
     if (channel.group === undefined) return undefined
-    const recentTranscript = this.recentTranscriptOf(channel, message, waveOptions?.humanNames, resident)
+    const includeAfter = waveOptions?.includeAfterCurrent === true
+    const recentTranscript = this.recentTranscriptOf(channel, message, waveOptions?.humanNames, resident, includeAfter)
     const assignedSlice = this.resolvedSliceOf(resident, waveOptions)
     const waveLedger = waveOptions?.waveLedger
+    const floorState = waveOptions?.floorState
     const selfName = this.safeResidentName(resident)
     let selfRole: string | undefined
     try {
@@ -1060,6 +1116,7 @@ export class SpaceChat implements SpaceChatService {
       ...(recentTranscript.length === 0 ? {} : { recentTranscript }),
       ...(assignedSlice === undefined ? {} : { assignedSlice }),
       ...(waveLedger === undefined || waveLedger.length === 0 ? {} : { waveLedger }),
+      ...(floorState === undefined ? {} : { floorState }),
     }
   }
 
@@ -1355,7 +1412,9 @@ export class SpaceChat implements SpaceChatService {
     }
     let decision: AdmissionDecision | DirectMessageDecision
     try {
-      const sender = targetDutyId === undefined ? this.directSender(channel, message.author, resident, mentioned) : undefined
+      const sender = targetDutyId === undefined
+        ? this.directSender(channel, message.author, resident, mentioned, waveOptions?.sponsorHuman)
+        : undefined
       if (sender !== undefined) {
         decision = await duties.deliverDirectMessage({
           eventId: brandString<TriggerEventId>(`chat:${message.id}:${resident}`),
@@ -1369,7 +1428,7 @@ export class SpaceChat implements SpaceChatService {
             message,
             this.groupFrame(channel, message, resident, waveOptions),
             this.waveContextFor(channel, message, resident, waveOptions),
-            this.deliveryTrust(message, channel, resident),
+            this.deliveryTrust(message, channel, resident, waveOptions?.sponsorHuman),
           ),
         })
       } else {
@@ -1400,26 +1459,37 @@ export class SpaceChat implements SpaceChatService {
    */
   private directSender(
     channel: ChatChannel, author: MemberRef, resident: ResidentId, mentioned: boolean,
+    sponsorHuman?: Extract<MemberRef, { kind: 'human' }>,
   ): Extract<MemberRef, { kind: 'human' }> | undefined {
     if (author.kind === 'human') {
       if (directRecipient(channel, author) === resident) return author
       return mentioned && !respondResidents(this.residents, channel).includes(resident) ? author : undefined
     }
     if (channel.group !== undefined && mentioned && !respondResidents(this.residents, channel).includes(resident)) {
-      return this.groupHumanSponsor(channel)
+      return sponsorHuman ?? this.groupHumanSponsor(channel)
     }
     return undefined
   }
 
   /**
    * Standing stamped on the delivered chat message: a human is `verified` only with active owner standing,
-   * and an agent is `internal` only while its resident record is active.
+   * and an agent is `internal` only while its resident record is active (or `verified` when continuing an
+   * active owner-sponsored round).
    */
-  private deliveryTrust(message: ChatMessage, channel: ChatChannel, resident: ResidentId): TriggerTrust {
+  private deliveryTrust(
+    message: ChatMessage,
+    channel: ChatChannel,
+    resident: ResidentId,
+    sponsorHuman?: Extract<MemberRef, { kind: 'human' }>,
+  ): TriggerTrust {
     if (message.author.kind === 'human') return this.triggerFor(message, channel, [resident]).trust
     try {
       const state = this.residents.get(message.author.resident)?.state
-      return state === undefined || state === 'archived' ? 'untrusted' : 'internal'
+      if (state === undefined || state === 'archived') return 'untrusted'
+      if (sponsorHuman !== undefined && this.isHumanOwner(sponsorHuman.principal, channel, [resident])) {
+        return 'verified'
+      }
+      return 'internal'
     } catch (_error: unknown) {
       // An unreadable resident record gives no evidence of active standing.
       return 'untrusted'
@@ -1448,7 +1518,7 @@ export class SpaceChat implements SpaceChatService {
         message,
         this.groupFrame(channel, message, resident, waveOptions),
         this.waveContextFor(channel, message, resident, waveOptions),
-        this.deliveryTrust(message, channel, resident),
+        this.deliveryTrust(message, channel, resident, waveOptions?.sponsorHuman),
       ))
     } catch (error: unknown) {
       return this.failed(resident, 'deliver', 'unknown', error)

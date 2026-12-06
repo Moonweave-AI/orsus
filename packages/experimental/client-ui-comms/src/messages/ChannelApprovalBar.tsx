@@ -28,14 +28,14 @@ export interface ChannelApprovalBarProps {
   readonly cards?: ApprovalCards | undefined
 }
 
-function matchesChannel(item: InboxEntity, channelId: string, members: ReadonlySet<string>): boolean {
+function matchesChannel(item: InboxEntity, channelId: string): boolean {
   if (item.status !== 'open') return false
   if (item.kind !== 'approval' && item.kind !== 'decision') return false
   if (item.channelId !== undefined) return item.channelId === channelId
   const chatRef = `chat:${channelId}`
   if (item.basis !== undefined && item.basis.includes(chatRef)) return true
   if (item.toolCall?.sessionId === chatRef) return true
-  return members.has(item.agent)
+  return false
 }
 
 /**
@@ -45,19 +45,18 @@ function matchesChannel(item: InboxEntity, channelId: string, members: ReadonlyS
  */
 export function ChannelApprovalBar({
   channelId,
-  memberIds,
   agentNames,
   inboxItems,
   act,
   t,
   cards,
 }: ChannelApprovalBarProps): ReactNode {
-  const pending = useMemo(() => {
-    const members = new Set(memberIds)
-    return inboxItems
-      .filter(item => matchesChannel(item, channelId, members))
-      .sort((left, right) => left.at - right.at)
-  }, [channelId, inboxItems, memberIds])
+  const pending = useMemo(
+    () => inboxItems
+      .filter(item => matchesChannel(item, channelId))
+      .sort((left, right) => left.at - right.at),
+    [channelId, inboxItems],
+  )
 
   const current = pending[0]
   if (current === undefined) return null

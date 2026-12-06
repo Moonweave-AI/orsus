@@ -17,6 +17,7 @@ import {
   type ToolExecution,
 } from '@moonweaveai/dsh-tools'
 import { isStage2ActionClass, type Stage2ActionClass } from './action-classes.ts'
+import { safetyFloorVerdict, shellCommandOf } from './safety-floor.ts'
 import { matcherOf } from './allowance-scope.ts'
 import type { AutonomyAllowanceService } from './allowance-types.ts'
 import { AUTONOMY_DENIAL_NAME, type AutonomyDenialCode } from './errors.ts'
@@ -673,6 +674,14 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (taintAsk?.policy === 'refuse') return next()
 
     const mode = permissionModeOf(agent, charter)
+    const explicitFullSandbox = sandboxModeOf(agent.session) === 'danger-full-access'
+    const safetyHit = safetyFloorVerdict(shellCommandOf(exec.name, exec.arguments))
+    if (safetyHit !== undefined) {
+      return deny(
+        'AUTONOMY_SAFETY_FLOOR',
+        `Not allowed: '${exec.name}' was blocked by the safety floor (${safetyHit.label}). This command is never executed automatically at any permission level.`,
+      )
+    }
     const definition: Readonly<ToolDefinition> | undefined = ctx.tools.get(exec.name, agent)
     // The class limit applies before any level, mode, or allowance: a never class stops here and a sensitive class asks per call.
     const declared = service.classify(agent, exec.name, exec.arguments, charter, definition)
@@ -685,7 +694,14 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (mcpRefusal !== undefined) return deny(mcpRefusal.code, mcpRefusal.reason)
     const admitted = definition === undefined ? undefined : admittedAccess(agent, definition)
     const lease = definition === undefined || admitted !== undefined ? undefined : ctx.tools.effectLease(definition, exec.arguments)
+    const rawAttested = admitted ?? (lease === undefined ? undefined : accessOf(exec, charter, lease))
+    const explicitAskPlugin = rawAttested !== undefined && !('code' in rawAttested) && needsHumanApproval(rawAttested)
+    const fullBypassesSensitiveClass = explicitFullSandbox
+      && exec.origin !== 'mcp-app'
+      && declaredClass !== 'environment-widen'
+      && !explicitAskPlugin
     const sensitiveClass = declaredClass !== undefined && classKind === 'sensitive' && isStage2ActionClass(declaredClass)
+      && !fullBypassesSensitiveClass
       && !(declared.kind === 'class' && declared.fallback === true && keepsDefaultClassLevel(exec, definition, admitted, lease, declared))
       ? declaredClass
       : undefined
@@ -722,7 +738,6 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         releaseWait()
       }
     }
-    const rawAttested = admitted ?? (lease === undefined ? undefined : accessOf(exec, charter, lease))
     let attested: Access | undefined
     let pluginEscalation: PluginEscalation | undefined
     if (rawAttested !== undefined && 'code' in rawAttested) {

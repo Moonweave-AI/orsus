@@ -157,17 +157,38 @@ describe('end-to-end group routing and bounded peer handoffs', () => {
     if (!made.ok) throw new Error('createGroup failed')
     const conv = made.value as string
 
-    // 1. Casual multi-agent question delivers naturally WITHOUT a wave assignment.
+    // 1. Casual multi-agent question delivers strictly 1-at-a-time WITHOUT a wave assignment.
     await host.act(actor, 'sendMessage', { conv, text: '@test role B @test role C 你们有什么想说的吗' })
-    expect(deliveredTo.map(d => d.resident)).toEqual(['role-b', 'role-c'])
+    expect(deliveredTo.map(d => d.resident)).toEqual(['role-b'])
+    expect(deliveredTo[0]?.text).toContain('<floor_control>')
     expect(deliveredTo[0]?.text).not.toContain('<wave_assignment>')
     expect(lookupCollabCoordinator(host.domain)?.activeWaveForThread(conv)).toBeUndefined()
+
+    // Role B finishes -> floor controller automatically advances to Role C with Role B's reply in <room_blackboard>.
+    host.ctx.emit('session/event', { id: SessionId('sess-role-b') } as never, {
+      seq: 1,
+      type: 'assistant/message',
+      data: { message: { id: 'b-intro', content: [{ type: 'text', text: '我先说一下架构观察。' }] } },
+    } as never)
+    host.ctx.emit('session/event', { id: SessionId('sess-role-b') } as never, {
+      seq: 2,
+      type: 'turn/end',
+      data: { turn: 1, reason: { kind: 'completed' } },
+    } as never)
+    await host.settle()
+    expect(deliveredTo.map(d => d.resident)).toEqual(['role-b', 'role-c'])
+    expect(deliveredTo[1]?.text).toContain('我先说一下架构观察')
 
     // 2. Role C posts a reply offering next steps -> user says "好的，可以" -> routes to Role C, NOT Lead Role A!
     host.ctx.emit('session/event', { id: SessionId('sess-role-c') } as never, {
       seq: 1,
       type: 'assistant/message',
       data: { message: { id: 'c-offer', content: [{ type: 'text', text: '我可以整理一份对比表，需要我直接发出吗？' }] } },
+    } as never)
+    host.ctx.emit('session/event', { id: SessionId('sess-role-c') } as never, {
+      seq: 2,
+      type: 'turn/end',
+      data: { turn: 1, reason: { kind: 'completed' } },
     } as never)
     await host.settle()
 
@@ -178,27 +199,58 @@ describe('end-to-end group routing and bounded peer handoffs', () => {
     // 3. Role C replies and hands off to @test role B -> wakes Role B cleanly!
     deliveredTo.length = 0
     host.ctx.emit('session/event', { id: SessionId('sess-role-c') } as never, {
-      seq: 2,
+      seq: 3,
       type: 'assistant/message',
       data: { message: { id: 'c-handoff', content: [{ type: 'text', text: '对比表已完成，请 @test role B 补充评测基准部分。' }] } },
+    } as never)
+    host.ctx.emit('session/event', { id: SessionId('sess-role-c') } as never, {
+      seq: 4,
+      type: 'turn/end',
+      data: { turn: 2, reason: { kind: 'completed' } },
     } as never)
     await host.settle()
     expect(deliveredTo.map(d => d.resident)).toEqual(['role-b'])
 
-    // 4. Role B tries to bounce back to @test role C -> blocked by visited-set loop guard!
+    // 4. Role B replies back to @test role C -> allowed once (C -> B -> C multi-turn dialogue), then C -> B bounce is capped!
     deliveredTo.length = 0
     host.ctx.emit('session/event', { id: SessionId('sess-role-b') } as never, {
       seq: 3,
       type: 'assistant/message',
-      data: { message: { id: 'b-bounce', content: [{ type: 'text', text: '评测基准已补齐，@test role C 你再看看。' }] } },
+      data: { message: { id: 'b-reply', content: [{ type: 'text', text: '评测基准已补齐，@test role C 你再看看。' }] } },
+    } as never)
+    host.ctx.emit('session/event', { id: SessionId('sess-role-b') } as never, {
+      seq: 4,
+      type: 'turn/end',
+      data: { turn: 2, reason: { kind: 'completed' } },
+    } as never)
+    await host.settle()
+    expect(deliveredTo.map(d => d.resident)).toEqual(['role-c'])
+
+    deliveredTo.length = 0
+    host.ctx.emit('session/event', { id: SessionId('sess-role-c') } as never, {
+      seq: 5,
+      type: 'assistant/message',
+      data: { message: { id: 'c-bounce-3', content: [{ type: 'text', text: '再麻烦 @test role B 看一眼。' }] } },
+    } as never)
+    host.ctx.emit('session/event', { id: SessionId('sess-role-c') } as never, {
+      seq: 6,
+      type: 'turn/end',
+      data: { turn: 3, reason: { kind: 'completed' } },
     } as never)
     await host.settle()
     expect(deliveredTo).toEqual([])
 
-    // 5. User asks "OK，其他人有什么想说的吗" -> wakes Role A and Role C (not Role B who just spoke), in conversational mode!
+    // 5. User asks "OK，其他人有什么想说的吗" -> starts sequentially with Role A (leaving Role C queued after A), in conversational mode!
     deliveredTo.length = 0
     await host.act(actor, 'sendMessage', { conv, text: 'OK，其他人有什么想说的吗' })
-    expect(deliveredTo.map(d => d.resident)).toEqual(['role-a', 'role-c'])
+    expect(deliveredTo.map(d => d.resident)).toEqual(['role-a'])
     expect(deliveredTo[0]?.text).not.toContain('<wave_assignment>')
+    host.ctx.emit('session/event', { id: SessionId('sess-role-a') } as never, {
+      seq: 1,
+      type: 'turn/end',
+      data: { turn: 1, reason: { kind: 'completed' } },
+    } as never)
+    await host.settle()
+    expect(deliveredTo.map(d => d.resident)).toEqual(['role-a', 'role-b'])
   })
 })

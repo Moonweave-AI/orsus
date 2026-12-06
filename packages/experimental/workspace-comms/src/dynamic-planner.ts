@@ -44,7 +44,7 @@ const dynamicPlanSchema = z.object({
   })).min(1),
 })
 
-const PLANNER_TIMEOUT_MS = 6000
+const PLANNER_TIMEOUT_MS = 20_000
 
 /**
  * Use the mounted LLM to dynamically partition a complex collaborative request into
@@ -70,14 +70,14 @@ export async function planDynamicWorkSlices(
     .join('\n')
 
   const system = [
-    'You are an expert multi-agent research and engineering coordinator.',
-    'Decompose the user request into mutually exclusive, domain-specific, concrete subtasks — one per listed agent.',
+    'You are an expert multi-agent coordinator inspired by Society-of-Mind specialist teams.',
+    'Decompose the user request into mutually exclusive, domain-specific, concrete specialist subtasks — one per listed agent — designed to run sequentially so each specialist builds on prior findings without duplicating them.',
     'Output ONLY valid JSON matching:',
     '{"summary":"<short goal summary>","wantsSynthesis":true,"assignments":[{"agentId":"<id>","title":"<short specific title>","objective":"<concrete executable brief>"}]}',
     'Strict rules:',
     '- Match the user language (write Chinese if the user wrote Chinese).',
-    '- NEVER use generic corporate boilerplate slices like "Risk Assessment / Implementation Timeline / Week 1-3".',
-    '- Tailor each assignment directly to the real subject matter (e.g., for researching a technical field: split by concrete dimensions such as official engineering practices & architectures, latest 2025-2026 papers & benchmarks, open-source frameworks & runtime implementations).',
+    '- Honor each agent\'s Charter role when provided. When agents have identical or generic roles, assign distinct specialist lenses (e.g. 1: official architectures, primary docs & core mechanisms; 2: latest 2025-2026 papers, empirical benchmarks & counter-evidence verification; 3: representative open-source implementations, code patterns & engineering trade-offs).',
+    '- NEVER use generic corporate boilerplate slices like "核心方案与主要调研结论 / 风险评估、边界条件与备选方案 / 实施路径、验证要点与依赖梳理 / Week 1-3".',
     '- Instruct each agent to actively use available tools (web_search, web_fetch, file/workspace tools) to collect real, verifiable facts, dates, versions, papers, and URLs, and deliver concrete findings rather than meta-plans.',
     '- Include exactly one assignment for every agentId in the roster.',
   ].join('\n')

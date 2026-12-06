@@ -161,7 +161,7 @@ export function GrantsPopover({
     // When host supplies `grantable` metadata, strictly hide non-tool UI/policy/host bundles.
     if (plugin.grantable !== undefined) return plugin.grantable && (plugin.grantLevels?.length ?? 0) > 0
     // Fallback for minimal callers/tests that pass raw plugins without host metadata.
-    return plugin.kind === 'connector'
+    return plugin.kind === 'connector' || plugin.id.startsWith('mcp:')
   })
   const extraToolsAndPacks = grantableExtras.filter(plugin => plugin.kind !== 'connector')
   const extraConnectors = grantableExtras.filter(plugin => plugin.kind === 'connector')

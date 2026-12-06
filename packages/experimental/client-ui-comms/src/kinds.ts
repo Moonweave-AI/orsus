@@ -6,11 +6,11 @@
 
 import type { EntityBase } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type {
-  AllowanceFields, CheckpointFields, GroupActiveWave, GroupFields, GroupLiveActivity, GroupLiveActivityPhase,
+  AllowanceFields, CheckpointFields, GroupActiveWave, GroupFields, GroupFloorQueue, GroupLiveActivity, GroupLiveActivityPhase,
   GroupWaveStatus, GroupWaveStepView, InboxFields, MessageFields, PersonFields, SessionFields,
 } from '@moonweaveai/dsh-experimental-workspace-comms/types'
 
-export type { GroupActiveWave, GroupLiveActivity, GroupLiveActivityPhase, GroupWaveStatus, GroupWaveStepView }
+export type { GroupActiveWave, GroupFloorQueue, GroupLiveActivity, GroupLiveActivityPhase, GroupWaveStatus, GroupWaveStepView }
 
 /** One `group` entity: a direct message or a group as the viewing member sees it. */
 export interface GroupEntity extends EntityBase, GroupFields {
@@ -18,6 +18,8 @@ export interface GroupEntity extends EntityBase, GroupFields {
   readonly liveActivities?: readonly GroupLiveActivity[]
   /** Active collaboration wave running in this conversation, when any. */
   readonly activeWave?: GroupActiveWave
+  /** Active sequential floor queue in this conversation, when one or more agents are speaking or queued. */
+  readonly floorQueue?: GroupFloorQueue
 }
 /** One `message` entity. */
 export interface MessageEntity extends EntityBase, MessageFields {}

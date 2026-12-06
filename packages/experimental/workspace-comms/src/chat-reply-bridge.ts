@@ -14,7 +14,9 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { ChannelId, SpaceChat } from '@moonweaveai/dsh-experimental-space-chat'
 import type { Session } from '@moonweaveai/dsh-session'
 import type { SessionEvent } from '@moonweaveai/dsh-session/types'
+import { lookupCollabCoordinator } from './collab-coordinator.ts'
 import { bumpPatch, isRetired, nameOf, spacesOf, type CommsContext } from './core.ts'
+import { isPassReply, maskQuotedAndCode } from './floor-controller.ts'
 import { GROUP_KIND } from './groups.ts'
 import type { GroupLiveActivity, GroupLiveActivityPhase } from './types.ts'
 
@@ -56,6 +58,8 @@ export interface ChatReplyBridge {
   trackDelivery(channelId: ChannelId, resident: ResidentId, sessionId: string): void
   /** Reset bounded agent-to-agent handoff counters for a channel when a human posts a new turn. */
   resetChannelHandoffs(channelId: string): void
+  /** Await any in-flight assistant reply write for `sessionId` so downstream turns see it in SpaceChat. */
+  awaitPendingReply(sessionId: string): Promise<void> | undefined
   /** Remove every event listener and release tracked state. */
   dispose(): void
 }
@@ -198,6 +202,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
   const activitiesByChannel = new Map<string, Map<string, GroupLiveActivity>>()
   const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const turnStates = new Map<string, ActiveTurnState>()
+  const pendingPosts = new Map<string, Promise<void>>()
   const postedKeys = new Set<string>()
   let disposed = false
 
@@ -347,7 +352,8 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
   const handoffsByChannel = new Map<string, { hops: number; readonly visited: Set<string> }>()
 
   const resolvePeerAgentMentions = (channelId: ChannelId, selfResident: ResidentId, text: string): ResidentId[] => {
-    if (!text.includes('@')) return []
+    const masked = maskQuotedAndCode(text)
+    if (!masked.includes('@')) return []
     const channel = c.chat.channel(channelId, { kind: 'agent', resident: selfResident })
     if (channel === undefined || channel.scope.kind !== 'group') return []
     const eligible = new Map<string, ResidentId>()
@@ -365,8 +371,8 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
     candidates.sort((left, right) => right.alias.length - left.alias.length)
     const found: ResidentId[] = []
     const seen = new Set<string>()
-    for (const match of text.matchAll(PEER_MENTION_AT)) {
-      const rest = text.slice(match.index + match[0].length)
+    for (const match of masked.matchAll(PEER_MENTION_AT)) {
+      const rest = masked.slice(match.index + match[0].length)
       const typed = /^agent:(\S+)/u.exec(rest)
       if (typed?.[1] !== undefined) {
         const clean = typed[1].replace(PEER_TRAILING_PUNCT, '')
@@ -393,30 +399,39 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
     return found
   }
 
+  const trackPendingPost = (sessionId: string, work: Promise<void>): void => {
+    const previous = pendingPosts.get(sessionId)
+    const chained = (previous === undefined ? work : previous.then(() => work, () => work)).finally(() => {
+      if (pendingPosts.get(sessionId) === chained) pendingPosts.delete(sessionId)
+    })
+    pendingPosts.set(sessionId, chained)
+  }
+
   const postAgentReply = async (resident: ResidentId, channelId: ChannelId, content: string): Promise<void> => {
     if (disposed || content.trim() === '') return
     try {
       const isErrorNotice = TRANSIENT_ERROR_NOTICE.test(content.trim())
       const hasActiveWave = c.activeWave?.(channelId) !== undefined
-      let handoffTargets: ResidentId[] = []
-      if (!isErrorNotice && !hasActiveWave) {
-        const mentionedPeers = resolvePeerAgentMentions(channelId, resident, content)
-        if (mentionedPeers.length > 0) {
-          let state = handoffsByChannel.get(channelId)
-          if (state === undefined) {
-            state = { hops: 0, visited: new Set<string>() }
-            handoffsByChannel.set(channelId, state)
-          }
-          if (state.hops < MAX_PEER_HANDOFF_HOPS) {
-            const eligiblePeers = mentionedPeers
-              .filter(peer => peer !== resident && !state.visited.has(peer))
-              .slice(0, MAX_PEERS_PER_HANDOFF)
-            if (eligiblePeers.length > 0) {
-              state.hops += 1
-              state.visited.add(resident)
-              for (const peer of eligiblePeers) state.visited.add(peer)
-              handoffTargets = eligiblePeers
-            }
+      const mentionedPeers = (!isErrorNotice && !hasActiveWave)
+        ? resolvePeerAgentMentions(channelId, resident, content)
+        : []
+
+      let legacyHandoffTargets: ResidentId[] = []
+      if (c.floorController === undefined && mentionedPeers.length > 0) {
+        let state = handoffsByChannel.get(channelId)
+        if (state === undefined) {
+          state = { hops: 0, visited: new Set<string>() }
+          handoffsByChannel.set(channelId, state)
+        }
+        if (state.hops < MAX_PEER_HANDOFF_HOPS) {
+          const eligiblePeers = mentionedPeers
+            .filter(peer => peer !== resident && !state.visited.has(peer))
+            .slice(0, MAX_PEERS_PER_HANDOFF)
+          if (eligiblePeers.length > 0) {
+            state.hops += 1
+            state.visited.add(resident)
+            for (const peer of eligiblePeers) state.visited.add(peer)
+            legacyHandoffTargets = eligiblePeers
           }
         }
       }
@@ -425,19 +440,27 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
         ? await c.chat.postMessage({ kind: 'agent', resident }, {
           channelId,
           content,
-          ...(handoffTargets.length > 0 ? { route: handoffTargets } : { deliver: false }),
+          ...(legacyHandoffTargets.length > 0 ? { route: legacyHandoffTargets } : { deliver: false }),
         })
         : await c.chat.postMessage({ kind: 'agent', resident }, {
           channelId,
           content,
-          ...(handoffTargets.length > 0 ? { route: handoffTargets } : {}),
+          ...(legacyHandoffTargets.length > 0 ? { route: legacyHandoffTargets } : {}),
         })
+
+      if (!isErrorNotice) {
+        lookupCollabCoordinator(c.workspace)?.observeAgentMessage(channelId, resident, content)
+      }
 
       for (const delivery of posted.deliveries) {
         if (delivery.status === 'delivered') {
           sessionRoutes.set(delivery.sessionId, { resident: delivery.resident, channelId })
           c.onDelivered?.(channelId, delivery.resident, delivery.sessionId)
         }
+      }
+
+      if (c.floorController !== undefined && mentionedPeers.length > 0) {
+        await c.floorController.enqueuePeerHandoffs(channelId, resident, posted.message.id, mentionedPeers)
       }
     } catch (error: unknown) {
       ctx.logger.warn(`workspace-comms: failed to post agent reply to ${channelId}: ${String(error)}`)
@@ -470,9 +493,13 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       if (text === '') return
       ensureTurnState(session.id).postedText = true
       clearResidentProgress(route.channelId, route.resident, false)
+      if (isPassReply(text)) return
       const msgId = typeof data?.message?.id === 'string' && data.message.id !== '' ? data.message.id : String(event.seq)
       if (!rememberKey(`${session.id}:msg:${msgId}`)) return
-      void postAgentReply(route.resident, route.channelId, text)
+      if (c.floorController !== undefined && !c.floorController.canPostReply(route.channelId, route.resident, text)) {
+        return
+      }
+      trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, text))
       return
     }
     if (eventType === 'tool/start' || eventType === 'tool/call') {
@@ -527,11 +554,21 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
         readonly reason?: { readonly kind?: string; readonly error?: unknown }
       } | undefined
       const kind = data?.reason?.kind
+      const settleFloor = (): void => {
+        const pending = pendingPosts.get(session.id)
+        const advance = (): void => {
+          void c.floorController?.onAgentTurnSettled(session.id, route.channelId, route.resident)
+        }
+        if (pending !== undefined) void pending.finally(advance)
+        else advance()
+      }
       if (kind === 'error') {
         const turnKey = `${session.id}:err:${data?.turn ?? event.seq}`
         if (rememberKey(turnKey)) {
-          void postAgentReply(route.resident, route.channelId, formatTurnErrorNotice(formatErrorDetail(data?.reason?.error)))
+          const notice = formatTurnErrorNotice(formatErrorDetail(data?.reason?.error))
+          trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, notice))
         }
+        settleFloor()
         return
       }
       if (kind !== undefined) {
@@ -539,17 +576,19 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
         if (nonCompleteNotice !== undefined) {
           const noticeKey = `${session.id}:end:${data?.turn ?? event.seq}`
           if (rememberKey(noticeKey)) {
-            void postAgentReply(route.resident, route.channelId, nonCompleteNotice)
+            trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, nonCompleteNotice))
           }
+          settleFloor()
           return
         }
       }
       if ((kind === 'completed' || kind === 'complete') && state !== undefined && !state.postedText) {
         const fallback = state.presentedSummary ?? state.lastToolSummary
         if (fallback !== undefined && rememberKey(`${session.id}:summary:${data?.turn ?? event.seq}`)) {
-          void postAgentReply(route.resident, route.channelId, fallback)
+          trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, fallback))
         }
       }
+      settleFloor()
       return
     }
     if (eventType === 'turn/error') {
@@ -558,8 +597,15 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       const data = event.data as { readonly turn?: number; readonly error?: unknown; readonly message?: unknown } | undefined
       const turnKey = `${session.id}:err:${data?.turn ?? event.seq}`
       if (rememberKey(turnKey)) {
-        void postAgentReply(route.resident, route.channelId, formatTurnErrorNotice(formatErrorDetail(data?.error ?? data?.message)))
+        const notice = formatTurnErrorNotice(formatErrorDetail(data?.error ?? data?.message))
+        trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, notice))
       }
+      const pending = pendingPosts.get(session.id)
+      const advance = (): void => {
+        void c.floorController?.onAgentTurnSettled(session.id, route.channelId, route.resident)
+      }
+      if (pending !== undefined) void pending.finally(advance)
+      else advance()
     }
   }
 
@@ -713,6 +759,9 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
     resetChannelHandoffs(channelId: string): void {
       handoffsByChannel.delete(channelId)
     },
+    awaitPendingReply(sessionId: string): Promise<void> | undefined {
+      return pendingPosts.get(sessionId)
+    },
     dispose(): void {
       disposed = true
       for (const timer of debounceTimers.values()) clearTimeout(timer)
@@ -722,6 +771,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       typingByChannel.clear()
       activitiesByChannel.clear()
       turnStates.clear()
+      pendingPosts.clear()
       postedKeys.clear()
       handoffsByChannel.clear()
     },

@@ -229,6 +229,14 @@ export const zh = {
   'elicitation.revise': '补充并继续',
   'elicitation.abort': '终止波次',
   'elicitation.failed': '提交确认失败，请重试。',
+  'perm.buttonAria': '调整成员权限与授权',
+  'perm.mixed': '分成员权限',
+  'perm.selectMember': '选择群组智能体成员',
+  'perm.applyAll': '全部设为{mode}',
+  'perm.updateFailed': '更新权限失败，请重试。',
+  'floor.speaking': '正在发言：{agent}（第 {pos}/{total} 位）',
+  'floor.queued': '依次待发言：{names}',
+  'floor.stopTurn': '停止本轮',
 } satisfies Record<string, string>
 
 /** Keys of the `comms-messages` namespace. */
@@ -460,4 +468,12 @@ export const en = {
   'elicitation.revise': 'Add note & continue',
   'elicitation.abort': 'Abort wave',
   'elicitation.failed': 'Could not submit response. Try again.',
+  'perm.buttonAria': 'Manage member permissions and grants',
+  'perm.mixed': 'Custom per agent',
+  'perm.selectMember': 'Select group agent',
+  'perm.applyAll': 'Set all to {mode}',
+  'perm.updateFailed': 'Could not update permission. Try again.',
+  'floor.speaking': 'Speaking: {agent} ({pos}/{total})',
+  'floor.queued': 'Up next: {names}',
+  'floor.stopTurn': 'Stop turn',
 } satisfies Record<CommsMessagesKey, string>

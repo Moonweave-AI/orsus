@@ -46,10 +46,10 @@ function matchesSessionWindow(
   // Messages-channel approvals render inside their own Messages window (`ChannelApprovalBar`).
   if (item.channelId !== undefined) return false
   const itemSessionId = item.toolCall?.sessionId
-  if (itemSessionId === sessionId) {
+  if (itemSessionId !== undefined) {
     // Live `approval` prompts on the current Session are rendered by `ui-approval`'s ApprovalPanel;
-    // render tool drafts (`decision`) inline here so they never require visiting Inbox.
-    return item.kind !== 'approval'
+    // render tool drafts (`decision`) inline here, and never leak another Session's requests into this window.
+    return itemSessionId === sessionId && item.kind !== 'approval'
   }
   if (boundResidentId === undefined) return false
   return item.agent === boundResidentId

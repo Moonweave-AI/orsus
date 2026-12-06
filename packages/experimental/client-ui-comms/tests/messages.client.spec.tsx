@@ -460,4 +460,30 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
       window.removeEventListener('dsh:open-swarm-wave', onSwarm)
     }
   })
+
+  it('renders the live sequential floor-queue bar and dispatches stopChannelAgents on Stop turn click', async () => {
+    const { act: actFn } = mount({
+      groups: view([
+        group('q4', {
+          name: 'Q4 close',
+          floorQueue: {
+            speaking: 'atlas',
+            position: 1,
+            total: 3,
+            waiting: ['scout', 'maker'],
+          },
+        }),
+      ]),
+    })
+
+    const bar = document.querySelector('[data-floor-bar]')
+    expect(bar).toBeTruthy()
+    expect(bar?.textContent).toContain('Speaking: Atlas (1/3)')
+    expect(bar?.textContent).toContain('Up next: Scout → maker')
+
+    fireEvent.click(screen.getByRole('button', { name: en['floor.stopTurn'] }))
+    await waitFor(() => {
+      expect(actFn).toHaveBeenCalledWith('stopChannelAgents', { conv: 'q4' })
+    })
+  })
 })

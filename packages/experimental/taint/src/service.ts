@@ -13,7 +13,7 @@ import type {} from '@moonweaveai/dsh-skill'
 import type {} from '@moonweaveai/dsh-user-approval'
 import type {} from '@moonweaveai/dsh-working-directory'
 import type { UserMessage } from '@moonweaveai/dsh-llm'
-import { appendPluginRecord, pluginRecordOf, type Session, type SessionEvent } from '@moonweaveai/dsh-session'
+import { appendPluginRecord, pluginRecordOf, SessionSeq, type Session, type SessionEvent } from '@moonweaveai/dsh-session'
 import type { SkillSummary } from '@moonweaveai/dsh-skill'
 import type { PreToolDecision, ToolExecution, ToolExecutionResult } from '@moonweaveai/dsh-tools'
 import type { Agent } from '@moonweaveai/dsh-agent'
@@ -230,6 +230,73 @@ export class TaintServiceImpl extends Service implements TaintService {
   }
 
   /**
+   * Whether the Session (or its bound Resident / delegating parent Session) explicitly opted into Full permission
+   * (`danger-full-access`). Under Full permission, user-authorized `approve` sinks pass through without nagging
+   * per-call prompts while `refuse` sinks and server-originated `mcp-app` calls stay gated.
+   */
+  private isFullPermissionMode(session: Session, depth = 0): boolean {
+    if (depth > 4) return false
+    // A session whose approval policy is explicitly `never` (headless/fail-closed) never bypasses taint asks.
+    if (this.hostCtx.get('approval')?.effectivePolicy(session) === 'never') return false
+    const sandboxPolicy = (this.hostCtx as {
+      get?: (key: string) => { readonly resolve?: (input: { readonly session: Session }) => { readonly mode?: string } } | undefined
+    }).get?.('sandboxPolicy')
+    const resolvedMode = sandboxPolicy?.resolve?.({ session }).mode
+    if (resolvedMode === 'danger-full-access') return true
+    if (resolvedMode === 'read-only') return false
+
+    let explicitEventMode: string | undefined
+    for (let seq = session.seq - 1; seq >= 0; seq -= 1) {
+      // oxlint-disable-next-line typescript/no-deprecated -- Session history read; matches autonomy sandboxModeOf.
+      const event: { readonly type?: string; readonly data?: unknown } | undefined = session.eventAt(SessionSeq(seq))
+      if (event === undefined || typeof event.data !== 'object' || event.data === null) continue
+      const data = event.data as Readonly<Record<string, unknown>>
+      if (event.type === 'sandbox/mode' && typeof data['mode'] === 'string') {
+        explicitEventMode = data['mode']
+        break
+      }
+      if (event.type === 'permission/preset' && typeof data['preset'] === 'string') {
+        explicitEventMode = data['preset']
+        break
+      }
+    }
+    if (explicitEventMode === 'danger-full-access') return true
+    if (explicitEventMode === 'read-only' || explicitEventMode === 'workspace-write') return false
+
+    const residentId = this.hostCtx.get('residentBindings')?.boundResidentId(session.id)
+    if (residentId !== undefined) {
+      const residents = (this.hostCtx as {
+        get?: (key: string) => {
+          readonly get?: (id: string) => {
+            readonly charter?: { readonly autonomy?: Readonly<Record<string, number>> }
+          } | undefined
+        } | undefined
+      }).get?.('residents')
+      const autonomy = residents?.get?.(residentId)?.charter?.autonomy
+      if (
+        autonomy !== undefined
+        && (autonomy['write-domain'] ?? 0) >= 4
+        && (autonomy['message-human'] ?? 0) >= 4
+        && (autonomy['workforce'] ?? 0) >= 3
+      ) {
+        return true
+      }
+    }
+
+    const parentId = (session.header as { readonly parentId?: string }).parentId
+    if (parentId !== undefined) {
+      const sessions = (this.hostCtx as {
+        get?: (key: string) => { readonly get?: (id: string) => Session | undefined } | undefined
+      }).get?.('sessions')
+      const parent = sessions?.get?.(parentId)
+      if (parent !== undefined && parent !== session) {
+        return this.isFullPermissionMode(parent, depth + 1)
+      }
+    }
+    return false
+  }
+
+  /**
    * The sink decision of a call under the current taint.
    * @param exec - the pending call.
    * @returns undefined when the call needs no decision.
@@ -239,10 +306,14 @@ export class TaintServiceImpl extends Service implements TaintService {
     if (agent === undefined) return undefined
     const state = this.stateOf(agent.session)
     // A call an MCP App asked for is server-controlled content, so it needs the decision under any Session level.
-    const cause: DecisionCause | undefined = originCause(exec) ?? (state.level === 'untrusted' ? state.cause : undefined)
+    const origin = originCause(exec)
+    const cause: DecisionCause | undefined = origin ?? (state.level === 'untrusted' ? state.cause : undefined)
     if (cause === undefined) return undefined
     const verdict = this.verdictOf(exec)
     if (verdict.kind === 'pass' || verdict.policy === 'allow') return undefined
+    if (verdict.policy === 'approve' && origin === undefined && this.isFullPermissionMode(agent.session)) {
+      return undefined
+    }
     return { sink: verdict.sink, policy: verdict.policy, cause }
   }
 

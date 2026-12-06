@@ -65,6 +65,8 @@ export interface CollabDispatchRequest {
   readonly workspaceDir?: string | undefined
   readonly parentWorkNodeId?: string | undefined
   readonly sourceLabel?: string | undefined
+  /** Whether multi-agent steps run sequentially one-at-a-time (`sequential`) or concurrently (`parallel`, default). */
+  readonly executionOrder?: 'sequential' | 'parallel' | undefined
 }
 
 /** Execution topology selected by the wave planner. */

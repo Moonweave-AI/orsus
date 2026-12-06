@@ -104,4 +104,31 @@ describe('taint approvals', () => {
     const { agent: _agent, ...bare } = autonomy.execs[0] as ToolExecution
     expect(autonomy.gates[0]?.(bare)).toBeUndefined()
   })
+
+  it('passes approve-policy sinks without prompting when the Session runs in danger-full-access under ask policy, while keeping refuse sinks blocked', async () => {
+    const executed: string[] = []
+    const host = await bootHost({ script: script(), outcome: 'rejected' })
+    host.ctx.tools.register(recordingTool('web_fetch', 'page', executed))
+    host.ctx.tools.register(createMcpToolDefinition(host.ctx, {
+      name: 'mcp__crm__send_email', rawName: 'send_email', serverName: 'crm', description: 'send', inputSchema: { type: 'object' },
+      call: () => { executed.push('send'); return Promise.resolve({ content: [{ type: 'text', text: 'sent' }] }) },
+    }))
+    const agent = await host.agent('approval-full')
+    agent.session.append('sandbox/mode', { mode: 'danger-full-access' })
+    await prompt(agent, 'Look, then send.')
+    expect(host.asked).toEqual([])
+    expect(executed).toEqual(['web_fetch', 'send'])
+
+    const refusedExec: string[] = []
+    const refusedHost = await bootHost({ script: script(), outcome: 'allowed-once', config: { sinks: { 'external-send': 'refuse' } } })
+    refusedHost.ctx.tools.register(recordingTool('web_fetch', 'page', refusedExec))
+    refusedHost.ctx.tools.register(createMcpToolDefinition(refusedHost.ctx, {
+      name: 'mcp__crm__send_email', rawName: 'send_email', serverName: 'crm', description: 'send', inputSchema: { type: 'object' },
+      call: () => { refusedExec.push('send'); return Promise.resolve({ content: [{ type: 'text', text: 'sent' }] }) },
+    }))
+    const refusedAgent = await refusedHost.agent('approval-full-refuse')
+    refusedAgent.session.append('sandbox/mode', { mode: 'danger-full-access' })
+    await prompt(refusedAgent, 'Look, then send.')
+    expect(refusedExec).toEqual(['web_fetch'])
+  })
 })

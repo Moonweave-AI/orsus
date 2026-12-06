@@ -253,7 +253,7 @@ describe('client mount', () => {
     expect(onEnabled).toHaveBeenCalledOnce()
     expect(overlayInjected.hooks.enabled.getSnapshot()).toBe(false)
     env.setNotificationsEnabled(undefined)
-    expect(overlayInjected.hooks.enabled.getSnapshot()).toBe(false)
+    expect(overlayInjected.hooks.enabled.getSnapshot()).toBe(true)
     stopEnabled()
     overlayInjected.openInbox()
     expect(env.selectPanel).toHaveBeenCalledWith(INBOX_PANEL)

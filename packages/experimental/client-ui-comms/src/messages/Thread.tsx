@@ -73,6 +73,8 @@ export interface ThreadHeaderProps {
   readonly onEscalate?: () => void
   /** Opens the slide-over conversation rail on narrow viewports. */
   readonly onOpenRail?: () => void
+  /** Optional unified permission control rendered in the thread header. */
+  readonly permissionControl?: ReactNode | undefined
 }
 
 /**
@@ -81,7 +83,7 @@ export interface ThreadHeaderProps {
  * @returns the header.
  */
 export function ThreadHeader({
-  t, dir, self, group, detailsOpen, onDetails, pinned, onPins, onSearch, onSettings, onEscalate, onOpenRail,
+  t, dir, self, group, detailsOpen, onDetails, pinned, onPins, onSearch, onSettings, onEscalate, onOpenRail, permissionControl,
 }: ThreadHeaderProps) {
   const peer = dmPeer(group, self)
   const name = peer !== undefined ? dir.name(peer) : group.name
@@ -104,6 +106,7 @@ export function ThreadHeader({
             : peerKind === 'human' ? t('member') : t('agent')}
         </div>
       </div>
+      {permissionControl}
       {pinned > 0 && (
         <button type="button" className={css.pinsBtn} onClick={onPins} aria-label={t('pinned2', { pinned })}>
           <IconPinOutlineRegular size={12} />{t('pinned2', { pinned })}

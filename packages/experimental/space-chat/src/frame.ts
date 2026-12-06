@@ -47,7 +47,7 @@ function inertJson(value: unknown): string {
 }
 
 const MAX_BLACKBOARD_MESSAGES = 20
-const MAX_BLACKBOARD_LINE_CHARS = 220
+const MAX_BLACKBOARD_LINE_CHARS = 700
 
 /** One recent public message rendered in the shared room blackboard. */
 export interface ChatTranscriptEntry {
@@ -63,11 +63,28 @@ export interface ChatWaveLedgerEntry {
   readonly status: string
 }
 
-/** Optional shared room blackboard and exclusive wave-slice context delivered with a chat frame. */
+/** Sequential floor-control metadata telling a resident its exact speaking slot in a multi-agent turn. */
+export interface ChatFloorState {
+  /** 1-based position of this resident in the active speaking sequence. */
+  readonly turnPosition: number
+  /** Total speakers planned for the active sequence. */
+  readonly turnTotal: number
+  /** Display names of teammates who already spoke earlier in this round. */
+  readonly previousSpeakers: readonly string[]
+  /** Display names of teammates queued to speak after this resident. */
+  readonly upcomingSpeakers: readonly string[]
+  /** When true on follow-up slots (`turnPosition > 1`), the resident may output `(pass)` if nothing distinct remains to add. */
+  readonly allowPass?: boolean | undefined
+  /** When true on the final slot of a multi-speaker sequence, wrap up open threads briefly after contributing. */
+  readonly isFinalTurn?: boolean | undefined
+}
+
+/** Optional shared room blackboard, floor-control metadata, and exclusive wave-slice context delivered with a chat frame. */
 export interface ChatWaveContext {
   readonly recentTranscript?: readonly ChatTranscriptEntry[] | undefined
   readonly waveLedger?: readonly ChatWaveLedgerEntry[] | undefined
   readonly assignedSlice?: string | undefined
+  readonly floorState?: ChatFloorState | undefined
 }
 
 /** Verified self-identity of the resident receiving a group chat frame. */
@@ -97,7 +114,7 @@ function sanitizeBlackboardText(text: string, maxChars: number): string {
   const collapsed = text
     .replace(/[\r\n\u2028\u2029]+/gu, ' ')
     .replace(/\s+/gu, ' ')
-    .replace(/<\/?(?:your_identity|room_blackboard|wave_assignment|wave_ledger)>/giu, '')
+    .replace(/<\/?(?:your_identity|room_blackboard|floor_control|wave_assignment|wave_ledger)>/giu, '')
     .trim()
   if (collapsed.length <= maxChars) return collapsed
   return `${collapsed.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`
@@ -157,8 +174,36 @@ function formatWaveAssignment(
   return lines
 }
 
+function formatFloorControl(floorState: ChatFloorState | undefined): string[] {
+  if (floorState === undefined) return []
+  const pos = Math.max(1, Math.trunc(floorState.turnPosition))
+  const total = Math.max(pos, Math.trunc(floorState.turnTotal))
+  const previous = floorState.previousSpeakers.map(name => sanitizeBlackboardText(name, 80)).filter(name => name !== '')
+  const upcoming = floorState.upcomingSpeakers.map(name => sanitizeBlackboardText(name, 80)).filter(name => name !== '')
+  const lines: string[] = [
+    '<floor_control>',
+    `Speaker ${pos} of ${total} in this group turn.`,
+  ]
+  if (previous.length > 0) {
+    lines.push(`Already spoke earlier in this round: ${previous.join(', ')}.`)
+    lines.push('Read their freshly posted replies in <room_blackboard>. NEVER repeat points they already covered — build on, verify, refine, or respectfully challenge them by name.')
+  }
+  if (upcoming.length > 0) {
+    lines.push(`Queued to speak after you: ${upcoming.join(', ')}.`)
+    lines.push('Stay concise and leave room for upcoming teammates unless you directly own a specific question.')
+  }
+  if (floorState.allowPass === true && pos > 1) {
+    lines.push('If earlier speakers already completely answered the user and you have nothing distinct to add, output ONLY (pass) and nothing else.')
+  }
+  if (floorState.isFinalTurn === true && total >= 2) {
+    lines.push('You are the final speaker in this sequence: after contributing your own distinct point, briefly tie together any open threads.')
+  }
+  lines.push('</floor_control>')
+  return lines
+}
+
 function groupRulesFor(addressed: ChatGroupFrame['addressed'], hasWaveAssignment = false): string {
-  const base = 'Reply in the same language the user used (e.g. Chinese when the user writes Chinese). Never mention internal tags (room_blackboard, wave_assignment, wave_ledger, group_json), internal status words, or raw UUIDs in your reply. Reply in this group only with content every member may read; approvals, secrets, and drafts belong in direct messages.'
+  const base = 'Reply in the same language the user used (e.g. Chinese when the user writes Chinese). Never mention internal tags (room_blackboard, floor_control, wave_assignment, wave_ledger, group_json), internal status words, or raw UUIDs in your reply. Reply in this group only with content every member may read; approvals, secrets, and drafts belong in direct messages.'
   if (hasWaveAssignment) {
     return `${base} The platform is already orchestrating every teammate slice and human confirmation step listed in <wave_assignment>. Contribute your assigned slice directly in your normal assistant reply with concrete tool-grounded evidence (which is automatically posted to this group). Do NOT call send_message, bus_send, or workspace_act("sendMessage") to reach teammates in <wave_ledger>, and never claim you are unable to message teammates.`
   }
@@ -183,6 +228,7 @@ export function frameChatMessage(
   const recentTranscript = wave?.recentTranscript ?? group?.recentTranscript
   const waveLedger = wave?.waveLedger ?? group?.waveLedger
   const assignedSlice = wave?.assignedSlice ?? group?.assignedSlice
+  const floorState = wave?.floorState ?? group?.floorState
   const groupSummary = group === undefined ? undefined : {
     name: group.name,
     outcome: group.outcome,
@@ -199,6 +245,7 @@ export function frameChatMessage(
       `group_rules: ${groupRulesFor(group.addressed, hasWaveAssignment)}`,
     ]),
     ...(recentTranscript === undefined ? [] : formatBlackboard(recentTranscript)),
+    ...formatFloorControl(floorState),
     ...formatWaveAssignment(assignedSlice, waveLedger),
     `author_json: ${frameJson(publicMember(message.author))}`,
     `channel: ${message.channelId}`,

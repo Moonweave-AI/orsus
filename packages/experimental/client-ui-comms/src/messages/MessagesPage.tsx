@@ -3,9 +3,12 @@ import { IconMessagesOutlineRegular, IconNewChatOutlineRegular, lab } from '@moo
 import { Button, EmptyState, ErrorState, Skeleton } from './ui.ts'
 import type { ActFn, ActInput, ActOutcome, MessagesT, UseKindView } from './types.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'
-import type { InboxEntity } from '../kinds.ts'
+import type { AllowanceEntity, InboxEntity } from '../kinds.ts'
+import type { SessionPluginItem } from '../session/container.ts'
+import type { SessionTranslate } from '../session/translate.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
 import { ChannelApprovalBar } from './ChannelApprovalBar.tsx'
+import { ChannelPermissionsMenu } from './ChannelPermissionsMenu.tsx'
 import { SECTIONS, createDirectory, dmPeer, repliesOf, topLevel } from './model.ts'
 import { Rail, type ExternalSourcesInfo } from './Rail.tsx'
 import { ErrorBar, ThreadBody, ThreadComposer, ThreadHeader, failureText } from './Thread.tsx'
@@ -30,6 +33,16 @@ export interface MessagesPageProps {
   readonly usePeople: UseKindView<PersonEntity>
   /** Optional renderer-bound hook over the `inbox` kind view for inline channel approvals. */
   readonly useInbox?: UseKindView<InboxEntity> | undefined
+  /** Optional renderer-bound hook over the `allowance` kind view for unified channel permission popovers. */
+  readonly useAllowances?: (<T>(select: (items: readonly AllowanceEntity[]) => T) => T) | undefined
+  /** Optional renderer-bound hook over installed Customize plugins for unified channel permission popovers. */
+  readonly usePlugins?: (<T>(select: (items: readonly SessionPluginItem[]) => T) => T) | undefined
+  /** Optional Session namespace translator passed to the unified GrantsPopover. */
+  readonly sessionT?: SessionTranslate | undefined
+  /** Optional navigation callback to open Org & Agents permissions. */
+  readonly onOpenAgentPermissions?: (() => void) | undefined
+  /** Subscribe to an external request to open a specific channel id (e.g. from an approval notification). */
+  readonly onFocusChannel?: ((listener: (channelId: string) => void) => () => void) | undefined
   /** Run a workspace action by name. */
   readonly act: ActFn
   /** Reload the kinds after a failed load. */
@@ -101,17 +114,21 @@ function LoadingShell({ t }: { readonly t: MessagesT }) {
  * @returns the page.
  */
 export function MessagesPage({
-  t, self, useGroups, useMessages, usePeople, useInbox, act, reload, externalSources, cards,
+  t, self, useGroups, useMessages, usePeople, useInbox, useAllowances, usePlugins, sessionT, onOpenAgentPermissions, onFocusChannel,
+  act, reload, externalSources, cards,
 }: MessagesPageProps) {
   const groupsView = useGroups(view => view)
   const messagesView = useMessages(view => view)
   const peopleView = usePeople(view => view)
   const inboxItems = useInbox === undefined ? [] : useInbox(view => view.items)
+  const allowances = useAllowances === undefined ? [] : useAllowances(items => items)
+  const plugins = usePlugins === undefined ? [] : usePlugins(items => items)
   const agentNames = useMemo(
     () => new Map(peopleView.items.map(person => [person.id, person.name] as const)),
     [peopleView.items],
   )
   const [sel, setSel] = useState('')
+  useEffect(() => onFocusChannel?.((channelId) => { setSel(channelId) }), [onFocusChannel])
   const [details, setDetails] = useState(false)
   const [railOff, setRailOff] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -337,6 +354,45 @@ export function MessagesPage({
   const target = dialog?.kind === 'delete' ? byId(dialog.id) : undefined
   const threadParent = threadOf === undefined ? undefined : byId(threadOf)
   const peer = dmPeer(live, effectiveSelf)
+  const channelAgents = live.members
+    .map(memberId => peopleView.items.find(person => person.id === memberId))
+    .filter((person): person is PersonEntity => person !== undefined && person.kind === 'agent' && person.status !== 'retired')
+  const permissionControl = sessionT === undefined || channelAgents.length === 0
+    ? undefined
+    : (
+      <ChannelPermissionsMenu
+        agents={channelAgents}
+        allowances={allowances}
+        plugins={plugins}
+        act={act}
+        t={t}
+        sessionT={sessionT}
+        onOpenAgentPermissions={onOpenAgentPermissions}
+      />
+    )
+  const effectiveFloorQueue = (() => {
+    if (live.floorQueue !== undefined && (live.floorQueue.speaking !== undefined || live.floorQueue.waiting.length > 0)) {
+      return live.floorQueue
+    }
+    const wave = live.activeWave
+    if (wave === undefined || wave.status !== 'running') return undefined
+    const agentSteps = wave.steps.filter(step => step.assigneeKind === 'agent')
+    if (agentSteps.length < 2) return undefined
+    const runningSteps = agentSteps.filter(step => step.status === 'running')
+    const todoSteps = agentSteps.filter(step => step.status === 'todo')
+    if (runningSteps.length !== 1 || todoSteps.length === 0) return undefined
+    const activeStep = runningSteps[0]
+    if (activeStep === undefined) return undefined
+    const pos = agentSteps.indexOf(activeStep) + 1
+    return {
+      speaking: activeStep.assigneeId,
+      position: pos > 0 ? pos : 1,
+      total: agentSteps.length,
+      waiting: todoSteps.map(step => step.assigneeId),
+    }
+  })()
+  const floorSpeakingName = effectiveFloorQueue?.speaking === undefined ? undefined : dir.name(effectiveFloorQueue.speaking)
+  const floorWaitingNames = effectiveFloorQueue === undefined ? [] : effectiveFloorQueue.waiting.map(id => dir.name(id))
   return (
     <div className={css.ms} ref={root}>
       {drawerOpen && <div className={css.railScrim} onClick={() => { setDrawerOpen(false) }} aria-hidden="true" />}
@@ -347,7 +403,8 @@ export function MessagesPage({
       <section className={css.thread} aria-label={peer === undefined ? live.name : dir.name(peer)}>
         <ThreadHeader t={t} dir={dir} self={effectiveSelf} group={live} detailsOpen={details} onDetails={() => { setDetails(!details) }}
           pinned={pins.length} onPins={() => { setDetails(true) }} onSearch={() => { setDialog({ kind: 'search' }) }}
-          onSettings={() => { setDialog({ kind: 'settings' }) }} onOpenRail={() => { setDrawerOpen(true) }} />
+          onSettings={() => { setDialog({ kind: 'settings' }) }} onOpenRail={() => { setDrawerOpen(true) }}
+          permissionControl={permissionControl} />
         {groupsView.status === 'error' && <ErrorBar t={t} onRetry={reload} />}
         {notice !== '' && <div className={`${css.notice} ${css.bar}`} data-v="danger" role="alert">{notice}</div>}
         <ThreadBody t={t} dir={dir} self={effectiveSelf} group={live} messages={messages} all={all} editing={editing} needsDm={needsDm}
@@ -374,10 +431,30 @@ export function MessagesPage({
           t={t}
           cards={cards}
         />
+        {effectiveFloorQueue !== undefined && (
+          <div className={css.floorBar} role="status" data-floor-bar>
+            <div className={css.floorBarText}>
+              {floorSpeakingName !== undefined && (
+                <span>{t('floor.speaking', { agent: floorSpeakingName, pos: String(effectiveFloorQueue.position), total: String(effectiveFloorQueue.total) })}</span>
+              )}
+              {floorWaitingNames.length > 0 && (
+                <span>{t('floor.queued', { names: floorWaitingNames.join(' → ') })}</span>
+              )}
+            </div>
+            <button
+              type="button"
+              className={css.floorStopBtn}
+              onClick={() => { void run('stopChannelAgents', { conv: live.id }) }}
+            >
+              {t('floor.stopTurn')}
+            </button>
+          </div>
+        )}
         <ThreadComposer key={live.id} t={t} dir={dir} self={effectiveSelf} group={live}
           onSend={(conv, text, route) => run('sendMessage', { conv, text, ...(route === undefined ? {} : { route: [...route] }) })}
           onInvite={person => run('inviteToGroup', { id: live.id, person })}
           onStopAll={() => {
+            void run('stopChannelAgents', { conv: live.id })
             for (const h of (live.handoffs ?? []).filter(item => item.state === 'open' || item.state === 'working')) {
               void run('stopHandoff', { id: live.id, threadId: h.threadId })
             }

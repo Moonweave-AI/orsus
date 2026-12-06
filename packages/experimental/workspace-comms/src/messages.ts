@@ -13,6 +13,7 @@ import {
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { lookupCollabCoordinator, type CollabCoordinatorHandle } from './collab-coordinator.ts'
 import { entityOf, guard, idOf, isRetired, nameOf, pageOf, plain, putPatch, refOf, refuse, whereText, type CommsContext } from './core.ts'
+import { addressesEveryone, isStopCommand, maskQuotedAndCode } from './floor-controller.ts'
 import { GROUP_KIND } from './groups.ts'
 import { roomAgentProfilesOf, routeGroupTurn, type RecentRoomTurn } from './turn-router.ts'
 
@@ -132,6 +133,7 @@ const MENTION_AT = /(?:^|(?<=[\s(（【「『,，.。!！?？:：;；]))@/gu
 const TRAILING_MENTION_PUNCT = /[,，.。!！?？:：;；)）】」』]+$/u
 const ABORT_REPLY_PATTERN = /^\/?(?:abort|cancel|stop|取消|中止|终止|停止)(?:[\s:：,，.。!！].*)?$/iu
 const REVISE_REPLY_PATTERN = /(?:修改|调整|重做|补充|改为|换成|revise|change|adjust|redo|instead)/iu
+const PARALLEL_EXPLICIT_HINT = /(?:分别|各自|并行|同时|independently|in\s+parallel|concurrently)/iu
 
 interface CommsContextWithCollab extends CommsContext {
   readonly collabCoordinator?: CollabCoordinatorService | CollabCoordinatorHandle | undefined
@@ -282,9 +284,10 @@ export function resolveMentionedActors(c: CommsContext, conv: string, actor: Wor
     resolved.push(ref)
   }
 
-  for (const match of text.matchAll(MENTION_AT)) {
+  const masked = maskQuotedAndCode(text)
+  for (const match of masked.matchAll(MENTION_AT)) {
     const start = match.index + 1
-    const rest = text.slice(start)
+    const rest = masked.slice(start)
     const typedMatch = /^(agent|human):(\S+)/u.exec(rest)
     if (typedMatch !== null) {
       const typedKind = typedMatch[1]
@@ -429,6 +432,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
       const dispatchToCollab = async (
         targetActors: readonly ActorRef[],
         routeAgents: readonly string[],
+        executionOrder?: 'sequential' | 'parallel',
       ) => {
         if (collab === undefined || channel === undefined) {
           throw new Error('CollabCoordinator is unavailable for dispatch.')
@@ -459,6 +463,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           roomRoster,
           ...(channel.group?.lead === undefined ? {} : { leadAgentId: channel.group.lead }),
           sourceLabel: channel.group?.name ?? conv,
+          ...(executionOrder === undefined ? {} : { executionOrder }),
         }
         const wave = isCollabHandle(collab)
           ? await collab.dispatch(dispatchReq, { sourceMessageId: posted.message.id })
@@ -501,6 +506,24 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           .filter((member): member is Extract<typeof member, { kind: 'agent' }> =>
             member.kind === 'agent' && !isRetired(c, member.resident))
           .map(member => member.resident)
+        const humanRef = { kind: 'human' as const, principal: actor.id }
+        c.syncChatPermissions?.(conv, activeAgentIds)
+
+        // 2a. Explicit human stop command (`stop` / `/stop` / `停止`): halt floor queue & active wave without waking agents.
+        if (isStopCommand(text)) {
+          const posted = await postChat({ routed: false, deferDelivery: true })
+          await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
+          await c.floorController?.stopChannel(ChannelId(conv), humanRef)
+          if (collab !== undefined && isCollabHandle(collab)) {
+            collab.abortThreadWave(conv, 'Stopped by user.')
+          }
+          const id = posted.message.id
+          return {
+            value: { id, deliveries: { delivered: 0, skipped: 0, failed: 0 } },
+            patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
+          }
+        }
+
         const rosterAgents = roomAgentProfilesOf(c, activeAgentIds)
         const mentionTokens: string[] = [
           ...rosterAgents.flatMap(agent => [agent.name, agent.resident]),
@@ -508,7 +531,6 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
             member.kind === 'human' ? [...humanAliasesOf(c, member.principal), member.principal] : []),
         ]
         const strippedText = stripMentionTokens(text, mentionTokens)
-        const humanRef = { kind: 'human' as const, principal: actor.id }
         const recentTurns: RecentRoomTurn[] = c.chat.messages(ChannelId(conv), humanRef)
           .filter(msg => msg.deleted === undefined && msg.content.trim() !== '')
           .slice(-10)
@@ -529,9 +551,12 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           mentionedHumans,
           rosterAgents,
           recentTurns,
+          lastAddressedAgentId: c.floorController?.lastAddressedAgent(conv),
+          everyoneMentioned: addressesEveryone(text),
         })
 
         if (decision.kind === 'human-only') {
+          c.floorController?.recordHumanTurn(conv)
           const posted = await postChat({ routed: false, deferDelivery: true })
           await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
           const id = posted.message.id
@@ -542,6 +567,10 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
         }
 
         if (decision.kind === 'collaborative-task' && collab !== undefined) {
+          c.floorController?.recordHumanTurn(
+            conv,
+            decision.targetAgents.length === 1 ? decision.targetAgents[0] : undefined,
+          )
           const orderedActors: ActorRef[] = []
           const seenKeys = new Set<string>()
           const pushActor = (item: ActorRef): void => {
@@ -554,10 +583,41 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           for (const item of mentionedActors) pushActor(item)
           for (const agentId of decision.targetAgents) pushActor({ kind: 'agent', resident: agentId })
           for (const humanItem of decision.targetHumans) pushActor(humanItem)
-          return dispatchToCollab(orderedActors, decision.targetAgents)
+          const executionOrder: 'sequential' | 'parallel' =
+            decision.targetAgents.length >= 2
+              && decision.targetHumans.length === 0
+              && !PARALLEL_EXPLICIT_HINT.test(text)
+              ? 'sequential'
+              : 'parallel'
+          return dispatchToCollab(orderedActors, decision.targetAgents, executionOrder)
         }
 
-        // direct-single or conversational-multi (or fallback when collab is not mounted).
+        // Multi-agent conversational turn: run strictly 1-at-a-time through the sequential floor controller.
+        if (c.floorController !== undefined && decision.targetAgents.length >= 2) {
+          const posted = await postChat({
+            routed: true,
+            deferDelivery: true,
+            routeOverride: decision.targetAgents,
+          })
+          await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
+          const deliveries = await c.floorController.enqueueSequence({
+            channelId: ChannelId(conv),
+            messageId: posted.message.id,
+            residents: decision.targetAgents.map(id => ResidentId(id)),
+            sponsorHuman: humanRef,
+            humanNames: humanNamesMap(c, channel.members),
+            allowPass: true,
+            beforeDeliver: (resident) => { c.syncChatPermissions?.(conv, [resident]) },
+          })
+          const id = posted.message.id
+          return {
+            value: { id, deliveries: countDeliveries(c, deliveries) },
+            patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
+          }
+        }
+
+        // Single-agent fast path (or fallback when floorController is not mounted).
+        c.floorController?.recordHumanTurn(conv, decision.targetAgents.length === 1 ? decision.targetAgents[0] : undefined)
         const posted = await postChat({
           routed: true,
           deferDelivery: false,

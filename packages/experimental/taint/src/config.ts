@@ -227,6 +227,9 @@ const DEFAULT_ROUTINE_TOOLS: readonly string[] = [
   'project_graph_inspect', 'project_graph_changes', 'team_task_get', 'team_task_list', 'wait_agent',
   // Control of the Session's own jobs, terminals, and children.
   'job_kill', 'interrupt_agent', 'terminal_close', 'terminal_signal',
+  // Standard harness peer messaging and schedule tools (explicit sink rules still take precedence).
+  'send_message', 'schedule_create', 'schedule_update', 'schedule_delete',
+  'bus_send', 'bus_reply', 'dispatch_swarm_wave', 'handoff_teammate',
   // Tools with sink rules for sensitive actions; the remaining actions are local reads or labeled writes.
   'environment', 'plugin_manager', 'memory_remember', 'memory_request_forget',
 ]

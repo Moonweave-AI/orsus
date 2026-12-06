@@ -377,6 +377,8 @@
   disabled: false
 - id: ui-agent-preset
   disabled: true
+- id: ui-permission
+  disabled: true
 - id: ui-trajectory
   disabled: true
 - id: ui-open-in-app

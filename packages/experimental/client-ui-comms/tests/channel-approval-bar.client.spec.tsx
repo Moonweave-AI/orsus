@@ -177,4 +177,41 @@ describe('ChannelApprovalBar', () => {
     )
     expect(screen.getByText(sessionT('approvalMoreCount', { count: 1 }))).toBeTruthy()
   })
+
+  it('never leaks a Work Session approval without channelId into ChannelApprovalBar or across Sessions', () => {
+    const act = vi.fn(async () => ({ ok: true as const, value: null }))
+    const { channelId: _omitted, ...workOnly } = approvalItem({
+      id: EntityId('work-only'),
+      toolCall: { toolName: 'web_fetch', sessionId: 'sess-other', pluginId: '@moonweaveai/dsh-tool-web-fetch' },
+    })
+    const { container } = render(
+      <ChannelApprovalBar
+        channelId="ch-1"
+        memberIds={['chika', 'scout']}
+        agentNames={new Map([['scout', 'Scout']])}
+        inboxItems={[workOnly]}
+        act={act}
+        t={t}
+      />,
+    )
+    expect(container.firstChild).toBeNull()
+
+    const otherSessionDraft: InboxEntity = {
+      id: EntityId('other-sess-draft'), rev: 1, kind: 'decision', agent: 'scout', title: 'Other Session Draft',
+      body: 'bash', status: 'open', at: 1000, unread: true, later: false, repeatable: true, dismissed: false,
+      questions: [], actions: 0, toolCall: { toolName: 'bash', sessionId: 'sess-other' },
+    }
+    const { container: sessionContainer } = render(
+      <SessionApprovalBar
+        sessionId={SessionId('sess-main')}
+        useWorkSessions={select => select({ status: 'ready', refreshing: false, byId: new Map(), items: [{ id: EntityId('ws-1'), rev: 1, sessionId: 'sess-main', agent: 'scout', title: 'Main', status: 'idle' } as never] })}
+        usePeople={select => select([{ id: EntityId('scout'), rev: 1, kind: 'agent', name: 'Scout', status: 'active' } as never])}
+        useItems={select => select([otherSessionDraft])}
+        selection={createSessionAgentSelectionStore({} as never)}
+        act={vi.fn(async () => ({ ok: true as const, value: null, id: 'act-1' as never, patches: [] }))}
+        t={makeTranslate(sessionEn)}
+      />,
+    )
+    expect(sessionContainer.firstChild).toBeNull()
+  })
 })

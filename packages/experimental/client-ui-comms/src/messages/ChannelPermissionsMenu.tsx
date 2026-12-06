@@ -1,0 +1,210 @@
+/**
+ * Unified permission control in the Messages header (`ThreadHeader`), reusing {@link GrantsPopover}
+ * so DM agents and Group Chat members share the exact same 3-mode permission stance (`ask` / `auto` / `full`)
+ * and per-plugin capability matrix as Work Sessions.
+ * @module @moonweaveai/dsh-experimental-client-ui-comms/messages/ChannelPermissionsMenu
+ */
+
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import type { AllowanceEntity, PersonEntity } from '../kinds.ts'
+import type { SessionPluginItem } from '../session/container.ts'
+import { GrantsPopover, type PluginAccessLevel, type UnifiedPermissionMode } from '../session/GrantsPopover.tsx'
+import type { SessionTranslate } from '../session/translate.ts'
+import type { ActFn, MessagesT } from './types.ts'
+import css from './Messages.module.css'
+
+function KeyGlyph({ size = 14 }: { readonly size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
+      <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
+    </svg>
+  )
+}
+
+/** Enriched person shape carrying optional autonomy and plugin permissions projected by `workspace-people`. */
+interface EnrichedChannelPerson extends PersonEntity {
+  readonly autonomy?: UnifiedPermissionMode | undefined
+  readonly perms?: Readonly<Record<string, PluginAccessLevel>> | undefined
+}
+
+/** Props of {@link ChannelPermissionsMenu}. */
+export interface ChannelPermissionsMenuProps {
+  /** Active agent members participating in the open DM or Group conversation. */
+  readonly agents: readonly PersonEntity[]
+  /** Live allowances across workspace agents. */
+  readonly allowances: readonly AllowanceEntity[]
+  /** Installed Customize plugins and connectors available to toggle. */
+  readonly plugins: readonly SessionPluginItem[]
+  /** Workspace action runner (`setAutonomy`, `setAccess`, `grantCapability`, `revokeAllowance`). */
+  readonly act: ActFn
+  /** Translator for the `comms-messages` namespace. */
+  readonly t: MessagesT
+  /** Translator for the `comms-session` namespace (passed directly to {@link GrantsPopover}). */
+  readonly sessionT: SessionTranslate
+  /** Optional navigation callback to open Org & Agents permissions. */
+  readonly onOpenAgentPermissions?: (() => void) | undefined
+}
+
+function readAutonomy(person: EnrichedChannelPerson | undefined): UnifiedPermissionMode {
+  const raw = person?.autonomy
+  if (raw === 'ask' || raw === 'auto' || raw === 'full') return raw
+  return 'auto'
+}
+
+function modeBadgeLabel(mode: UnifiedPermissionMode, t: SessionTranslate): string {
+  switch (mode) {
+    case 'ask': return t('modeAsk')
+    case 'auto': return t('modeAuto')
+    case 'full': return t('modeFull')
+  }
+}
+
+/**
+ * Render the unified permission mode chip and {@link GrantsPopover} for DM and Group Chat agents.
+ * @param props - active agents in the channel, allowances, plugins, actions, and translators.
+ * @returns the permission chip and popover, or `null` when the conversation has no active agents.
+ */
+export function ChannelPermissionsMenu({
+  agents,
+  allowances,
+  plugins,
+  act,
+  t,
+  sessionT,
+  onOpenAgentPermissions,
+}: ChannelPermissionsMenuProps): ReactNode {
+  const activeAgents = useMemo(
+    () => agents.filter(agent => agent.kind === 'agent' && agent.status !== 'retired'),
+    [agents],
+  )
+  const [open, setOpen] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const push = lab.useLabToast()
+
+  useEffect(() => {
+    if (!open) return undefined
+    const onPointerDown = (event: PointerEvent): void => {
+      if (rootRef.current !== null && event.target instanceof Node && !rootRef.current.contains(event.target)) {
+        setOpen(false)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  const firstAgent = activeAgents[0]
+  if (firstAgent === undefined) return null
+
+  const targetAgent = activeAgents.find(agent => agent.id === selectedId) ?? firstAgent
+  const targetEnriched: EnrichedChannelPerson = targetAgent
+  const targetMode = readAutonomy(targetAgent)
+  const allSameMode = activeAgents.every(agent => readAutonomy(agent) === targetMode)
+  const headerMode: UnifiedPermissionMode = allSameMode ? targetMode : 'auto'
+  const targetAllowances = allowances.filter(item => item.agent === targetAgent.id && item.status === 'active')
+
+  const runAction = (name: string, input: Parameters<ActFn>[1]): void => {
+    void Promise.resolve(act(name, input)).then((outcome) => {
+      if (!outcome.ok) push({ v: 'error', title: t('perm.updateFailed') })
+    }, () => {
+      push({ v: 'error', title: t('perm.updateFailed') })
+    })
+  }
+
+  const applyModeToAll = (mode: UnifiedPermissionMode): void => {
+    void Promise.all(activeAgents.map(agent => Promise.resolve(act('setAutonomy', { agent: agent.id, autonomy: mode })))).then((results) => {
+      if (results.some(res => !res.ok)) push({ v: 'error', title: t('perm.updateFailed') })
+    }, () => {
+      push({ v: 'error', title: t('perm.updateFailed') })
+    })
+  }
+
+  return (
+    <div className={css.permWrap} ref={rootRef}>
+      <button
+        type="button"
+        className={css.permChip}
+        aria-label={t('perm.buttonAria')}
+        aria-expanded={open}
+        data-channel-perm-chip
+        onClick={() => { setOpen(prev => !prev) }}
+      >
+        <KeyGlyph size={13} />
+        <span className={css.permModeBadge} data-mode={headerMode}>
+          {allSameMode ? modeBadgeLabel(headerMode, sessionT) : t('perm.mixed')}
+        </span>
+      </button>
+
+      {open && (
+        <div className={css.permPop}>
+          {activeAgents.length > 1 && (
+            <div className={css.permGroupBar}>
+              <div className={css.permGroupTargets} role="tablist" aria-label={t('perm.selectMember')}>
+                {activeAgents.map(agent => (
+                  <button
+                    key={agent.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={agent.id === targetAgent.id}
+                    className={css.permAgentTab}
+                    data-active={agent.id === targetAgent.id ? 'true' : undefined}
+                    onClick={() => { setSelectedId(agent.id) }}
+                  >
+                    {agent.name}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className={css.permApplyAll}
+                onClick={() => { applyModeToAll(targetMode) }}
+              >
+                {t('perm.applyAll', { mode: modeBadgeLabel(targetMode, sessionT) })}
+              </button>
+            </div>
+          )}
+          <GrantsPopover
+            agentName={targetAgent.name}
+            allowances={targetAllowances}
+            now={Date.now()}
+            viewer={false}
+            t={sessionT}
+            permissionMode={targetMode}
+            onSelectMode={(mode) => {
+              if (activeAgents.length > 1 && allSameMode) {
+                applyModeToAll(mode)
+              } else {
+                runAction('setAutonomy', { agent: targetAgent.id, autonomy: mode })
+              }
+            }}
+            agentPerms={targetEnriched.perms}
+            plugins={plugins}
+            onSetAccess={(plugin, level) => { runAction('setAccess', { agent: targetAgent.id, plugin, level }) }}
+            onOpenAgentProfile={onOpenAgentPermissions === undefined ? undefined : () => {
+              setOpen(false)
+              onOpenAgentPermissions()
+            }}
+            onRevoke={(id) => { runAction('revokeAllowance', { id }) }}
+            onGrant={(choice) => {
+              runAction('grantCapability', {
+                agent: targetAgent.id,
+                capability: choice.capability,
+                scope: choice.scope,
+              })
+            }}
+            onClose={() => { setOpen(false) }}
+          />
+        </div>
+      )}
+    </div>
+  )
+}

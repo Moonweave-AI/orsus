@@ -21,9 +21,10 @@ import {
   EntityId, WorkspaceActionInvalid, type EntityFilter, type EntityPage, type EntityPatch, type WorkspaceActor, type WorkspaceDomainService,
   type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
+import type { FloorController } from './floor-controller.ts'
 import type { RevisionBook } from './revisions.ts'
 import type { workspaceCommsSpec } from './schema.ts'
-import type { GroupActiveWave, GroupLiveActivity } from './types.ts'
+import type { GroupActiveWave, GroupFloorQueue, GroupLiveActivity } from './types.ts'
 
 /** Deployment settings the kinds read. */
 export interface CommsLimits {
@@ -53,6 +54,14 @@ export interface CommsContext {
   readonly liveActivities?: (channelId: string) => readonly GroupLiveActivity[]
   /** Active collaboration wave running in a conversation, when any. */
   readonly activeWave?: (channelId: string) => GroupActiveWave | undefined
+  /** Active sequential floor queue in a conversation, when one or more agents are speaking or queued. */
+  readonly floorQueue?: (channelId: string) => GroupFloorQueue | undefined
+  /** Per-channel sequential floor controller, when mounted. */
+  readonly floorController?: FloorController | undefined
+  /** Wait for an in-flight assistant message write on `sessionId` to commit to SpaceChat before advancing turns. */
+  readonly awaitPendingReply?: (sessionId: string) => Promise<void> | undefined
+  /** Sync Resident autonomy presets onto any open `chat:<channelId>` sessions before delivering a turn. */
+  readonly syncChatPermissions?: (channelId: string, residentIds: readonly string[]) => void
   /** Notifies the reply bridge when a message is delivered to a Resident chat session. */
   readonly onDelivered?: (channelId: ChannelId, resident: ResidentId, sessionId: string) => void
   /** Notifies the reply bridge when a human posts in a channel, resetting peer handoff hop budgets. */

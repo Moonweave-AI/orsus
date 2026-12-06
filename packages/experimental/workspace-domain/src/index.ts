@@ -99,6 +99,15 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     domain,
     resident: id => ctx.residents.get(id),
     capped: id => ctx.get('autonomyCaps')?.capOf(id) !== undefined,
+    isSessionFull: (sessionId) => {
+      const sessions = (ctx as { get?: (key: string) => { readonly get?: (id: string) => unknown } | undefined }).get?.('sessions')
+      const session = sessions?.get?.(sessionId)
+      if (session === undefined) return false
+      const sandboxPolicy = (ctx as {
+        get?: (key: string) => { readonly resolve?: (input: { readonly session: unknown }) => { readonly mode?: string } } | undefined
+      }).get?.('sandboxPolicy')
+      return sandboxPolicy?.resolve?.({ session }).mode === 'danger-full-access'
+    },
     publish: (change) => { ctx.emit('workspace/changed', change) },
     subscribe: listener => ctx.on('workspace/changed', listener),
     now: () => systemClock.now().getTime(),

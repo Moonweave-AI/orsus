@@ -35,6 +35,7 @@ import { grantSettled, registerAllowances } from './allowances.ts'
 import { createChatReplyBridge, type ChatReplyBridge } from './chat-reply-bridge.ts'
 import { createCollabCoordinator, type CollabCoordinatorHandle } from './collab-coordinator.ts'
 import { bumpPatch, spacesOf, type CommsContext } from './core.ts'
+import { createFloorController, type FloorController } from './floor-controller.ts'
 import { GROUP_KIND, registerGroups } from './groups.ts'
 import { registerInbox } from './inbox.ts'
 import { registerMessages } from './messages.ts'
@@ -65,6 +66,10 @@ export {
   planDynamicWorkSlices,
   type DynamicAgentAssignment, type DynamicPlanInput, type DynamicPlanResult,
 } from './dynamic-planner.ts'
+export {
+  RoomPostBudget, addressesEveryone, createFloorController, isPassReply, isStopCommand, maskQuotedAndCode,
+  type EnqueueFloorSequenceRequest, type FloorController,
+} from './floor-controller.ts'
 
 /** Host lookup of Work Session to Resident bindings owned by `workspace-comms`. */
 export interface WorkspaceCommsService {
@@ -363,6 +368,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     for (const [sid, rid] of boundResidents.entries()) {
       if (rid === residentId) found.add(SessionId(sid))
     }
+    if (typeof ctx.residents.threads === 'function') {
+      for (const thread of ctx.residents.threads(residentId)) {
+        found.add(SessionId(thread.sessionId))
+      }
+    }
     if (!closed) {
       for (const [, row] of domain.table('session').entries()) {
         if (row.closedAt === undefined && row.sessionId !== undefined && row.agent === residentId) {
@@ -544,6 +554,24 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 
   let replyBridge: ChatReplyBridge | undefined
   let collabCoordinator: CollabCoordinatorHandle | undefined
+  let floorController: FloorController | undefined
+  const syncChatPermissions = (channelId: string, residentIds: readonly string[]): void => {
+    const residentsService = ctx.get('residents')
+    const agentsService = ctx.get('agents')
+    if (residentsService === undefined || agentsService === undefined) return
+    const targetTopic = `chat:${channelId}`
+    for (const id of residentIds) {
+      const residentId = id as ResidentId
+      const view = residentsService.get(residentId)
+      if (view === undefined || view.state !== 'active') continue
+      if (typeof residentsService.threads !== 'function') continue
+      for (const thread of residentsService.threads(residentId)) {
+        if (thread.topicKey !== targetTopic) continue
+        const liveAgent = agentsService.get(thread.sessionId)
+        if (liveAgent !== undefined) syncWorkSessionPermission(liveAgent, view)
+      }
+    }
+  }
   const c: CommsContext = {
     chat: ctx.spaceChat,
     inbox: ctx.humanInbox,
@@ -572,6 +600,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const wave = collabCoordinator?.activeWaveForThread(channelId)
       return wave === undefined ? undefined : toGroupActiveWave(wave)
     },
+    floorQueue: channelId => floorController?.snapshot(channelId),
+    get floorController() { return floorController },
+    awaitPendingReply: sessionId => replyBridge?.awaitPendingReply(sessionId),
+    syncChatPermissions,
     onDelivered: (channelId, resident, sessionId) => { replyBridge?.trackDelivery(channelId, resident, sessionId) },
     onHumanMessage: (channelId) => { replyBridge?.resetChannelHandoffs(channelId) },
     ctx,
@@ -792,6 +824,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield () => {
       collabCoordinator?.dispose()
       collabCoordinator = undefined
+    }
+    floorController = createFloorController(ctx, c)
+    yield () => {
+      floorController?.dispose()
+      floorController = undefined
     }
     replyBridge = createChatReplyBridge(ctx, c)
     yield () => {

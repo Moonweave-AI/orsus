@@ -93,6 +93,8 @@ describe('reply bridge inbox routing', () => {
     const actor = host.human(host.owner)
     const conv = await groupWith(host, ['scout', 'maker'])
     await host.act(actor, 'sendMessage', { conv, text: 'Hi @Scout @Maker' })
+    host.ctx.emit('session/event', { id: SessionId('sess-scout') } as never, { seq: 1, type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } } as never)
+    await host.settle()
     host.ctx.emit('session/event', { id: SessionId('sess-maker') } as never, { seq: 1, type: 'turn/start', data: { turn: 1 } } as never)
     await approvalFrom(host, 'scout')
     await host.settle()

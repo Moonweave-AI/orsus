@@ -40,6 +40,10 @@ export interface GroupTurnRouteRequest {
   readonly rosterAgents: readonly RoomAgentProfile[]
   readonly recentTurns: readonly RecentRoomTurn[]
   readonly enableLlmRouter?: boolean | undefined
+  /** Last single agent addressed by the human in this channel for sticky unmentioned follow-up continuity. */
+  readonly lastAddressedAgentId?: string | undefined
+  /** Whether the message explicitly addressed the entire room (`@everyone` / `@all` / `@所有人`). */
+  readonly everyoneMentioned?: boolean | undefined
 }
 
 /** Classification of how a group message should be delivered. */
@@ -108,7 +112,8 @@ const llmRouteSchema = z.object({
   rationale: z.string().optional(),
 })
 
-const ROUTER_TIMEOUT_MS = 3500
+const ROUTER_TIMEOUT_MS = 15_000
+const GOAL_COMMAND_PREFIX = /^\/goal(?:\s+|$)/iu
 
 /**
  * Determine whether a message asks for substantive work (research, analysis, drafting, building, reviewing)
@@ -212,7 +217,35 @@ export async function routeGroupTurn(
   const explicitAgents = [...new Set(request.explicitAgents.filter(id => eligibleIds.has(id)))]
   const mentionedHumans = request.mentionedHumans
   const curatedTurns = filterCuratedTurns(request.recentTurns)
-  const stripped = request.strippedText.trim() || request.text.trim()
+  const rawStripped = request.strippedText.trim() || request.text.trim()
+  const isGoalCommand = GOAL_COMMAND_PREFIX.test(rawStripped)
+  const stripped = isGoalCommand ? rawStripped.replace(GOAL_COMMAND_PREFIX, '').trim() : rawStripped
+
+  // 0a. Explicit `/goal <text>` forces a multi-agent collaborative wave across explicit targets or the full roster.
+  if (isGoalCommand) {
+    const targets = explicitAgents.length > 0
+      ? explicitAgents
+      : request.rosterAgents.map(agent => agent.resident)
+    return {
+      kind: targets.length === 0 ? 'human-only' : 'collaborative-task',
+      targetAgents: targets,
+      targetHumans: mentionedHumans,
+      rationale: 'Explicit /goal command routed as a collaborative wave.',
+    }
+  }
+
+  // 0b. Explicit `@everyone` / `@all` / `@所有人` targets every active agent sequentially.
+  if (request.everyoneMentioned === true && request.rosterAgents.length > 0) {
+    const allAgents = request.rosterAgents.map(agent => agent.resident)
+    return {
+      kind: isCollaborativeTaskPrompt(stripped) || mentionedHumans.length > 0
+        ? 'collaborative-task'
+        : 'conversational-multi',
+      targetAgents: allAgents,
+      targetHumans: mentionedHumans,
+      rationale: 'Whole-room @everyone mention routed to all active agents.',
+    }
+  }
 
   // 1. Explicit human-only mentions with no agent mentioned: let humans talk unless a workflow gate is requested.
   if (mentionedHumans.length > 0 && explicitAgents.length === 0) {
@@ -339,6 +372,23 @@ export async function routeGroupTurn(
       targetAgents: request.rosterAgents.map(agent => agent.resident),
       targetHumans: [],
       rationale: 'Whole-team collaborative task dispatched across active agents.',
+    }
+  }
+
+  // 5d-2. Sticky single-bot continuity (OpenMausBot `lastAddressedBot`): when the human just talked
+  // to one specific agent and sends a follow-up without naming another agent, stay with that agent.
+  if (
+    request.lastAddressedAgentId !== undefined
+    && eligibleIds.has(request.lastAddressedAgentId)
+    && !WHOLE_TEAM_COLLAB_PATTERN.test(stripped)
+    && (FOLLOWUP_CONTINUATION_PATTERN.test(stripped)
+      || lastAgent?.authorId === request.lastAddressedAgentId)
+  ) {
+    return {
+      kind: 'direct-single',
+      targetAgents: [request.lastAddressedAgentId],
+      targetHumans: [],
+      rationale: 'Sticky follow-up continuity routed to last addressed agent.',
     }
   }
 

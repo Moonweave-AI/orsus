@@ -49,6 +49,8 @@ export interface WorkspaceDomainPorts {
   readonly resident: (id: ResidentId) => Pick<ResidentView, 'state' | 'charter'> | undefined
   /** Whether a persistent autonomy cap holds the resident at level 1. */
   readonly capped: (id: ResidentId) => boolean
+  /** Optional check for whether the originating agent Session is explicitly in Full (`danger-full-access`) mode. */
+  readonly isSessionFull?: ((sessionId: string) => boolean) | undefined
   /** Delivers one batch of patches to every observer. */
   readonly publish: (change: WorkspaceChange) => void
   /** Observes the batches `publish` delivers; returns the function that stops it. */
@@ -331,7 +333,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     if (actor.kind === 'agent' && kind === 'sensitive' && allowedBy === undefined) {
       const covered = await definition.preapproval?.(parsed.data, actor)
       if (covered !== undefined) allowedBy = covered
-      else if (this.isFull(actor, definition)) allowedBy = actor.id
+      else if (this.isFull(actor, definition, options)) allowedBy = actor.id
       else return this.pend(name, input, actor, plan, options)
     }
     const outcome = await this.applyPlan(plan)
@@ -381,10 +383,11 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     return member.role === 'guest' && !silent ? failure('forbidden', reason('act.viewer')) : undefined
   }
 
-  /** Whether the agent acts without asking: its standing level for the action's class is Full, and no cap holds it at level 1. */
-  private isFull(actor: WorkspaceActor, definition: ActionDefinition<unknown>): boolean {
+  /** Whether the agent acts without asking: its class or Session level is Full and no cap holds it at level 1. */
+  private isFull(actor: WorkspaceActor, definition: ActionDefinition<unknown>, options?: ExecuteOptions): boolean {
     const id = ResidentId(actor.id)
     if (this.ports.capped(id)) return false
+    if (options?.sessionId !== undefined && this.ports.isSessionFull?.(options.sessionId) === true) return true
     const actionClass: ActionClass = definition.actionClass ?? 'write-domain'
     return (this.ports.resident(id)?.charter.autonomy[actionClass] ?? 0) >= FULL_AUTONOMY_LEVEL
   }
@@ -422,13 +425,11 @@ export class WorkspaceDomain implements WorkspaceDomainService {
         ...plan.consequence === undefined ? {} : {
           risk: { level: 'medium' as const, sandboxMode: 'workspace-write' as const, note: plan.consequence.key },
         },
-        ...plan.capability === undefined ? {} : {
-          toolCall: {
-            sessionId: requestId as InboxToolCall['sessionId'],
-            callId: requestId as NonNullable<InboxToolCall['callId']>,
-            toolName: plan.capability,
-            arguments: JSON.stringify(json.data),
-          },
+        toolCall: {
+          sessionId: (options.sessionId ?? requestId) as InboxToolCall['sessionId'],
+          callId: requestId as NonNullable<InboxToolCall['callId']>,
+          toolName: plan.capability ?? 'workspace_act',
+          arguments: JSON.stringify(json.data),
         },
       })
       itemId = ApprovalItemId(item.id)

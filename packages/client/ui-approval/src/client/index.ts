@@ -320,7 +320,7 @@ function syncPendingApprovals(
           ? view.openApprovals
           : undefined
         if (openApprovals === 0) {
-          dismissSessionCards(sessionId, false)
+          dismissSessionCards(sessionId, true)
         } else if (openApprovals !== undefined && openApprovals > 0) {
           void recoverForSession(sessionId)
         }

@@ -34,6 +34,27 @@ export interface AutonomyAllowancesOptions {
   readonly notify: (change: AllowanceChange) => void
 }
 
+/** Canonical UI capability umbrellas mapped to the runtime tools they authorize. */
+const CAPABILITY_UMBRELLA_TOOLS: Readonly<Record<string, ReadonlySet<string>>> = {
+  'run-code': new Set(['bash', 'pwsh', 'run_code']),
+  'terminal-input': new Set(['terminal_send']),
+  'plugin-write': new Set(['workspace_act', 'write', 'edit', 'str_replace_editor']),
+  'widen-run': new Set(['working_directory', 'environment']),
+}
+
+/**
+ * Whether an allowance granted for `grantedTool` covers a runtime call to `callTool`.
+ * Matches exact tool names as well as canonical UI capability umbrellas (`run-code`, `terminal-input`,
+ * `plugin-write`, `widen-run`).
+ * @param grantedTool - tool name or capability umbrella recorded on the allowance.
+ * @param callTool - runtime tool name being invoked.
+ * @returns true when the allowance covers the tool.
+ */
+export function allowanceToolMatches(grantedTool: string, callTool: string): boolean {
+  if (grantedTool === callTool) return true
+  return CAPABILITY_UMBRELLA_TOOLS[grantedTool]?.has(callTool) === true
+}
+
 /**
  * Whether a matcher covers a call's arguments.
  * @param matcher - the allowance's matcher.
@@ -141,7 +162,7 @@ export class AutonomyAllowances implements AutonomyAllowanceService {
   use(call: AllowanceCall): Promise<AllowanceRecord | undefined> {
     return this.serial(async () => {
       const covering = this.records()
-        .filter(record => record.residentId === call.residentId && record.toolName === call.toolName
+        .filter(record => record.residentId === call.residentId && allowanceToolMatches(record.toolName, call.toolName)
           && this.statusOf(record) === 'active'
           && (record.scope === 'hour' || record.scope === 'always' || record.sessionId === call.sessionId)
           && matcherCovers(record.matcher, call.arguments))

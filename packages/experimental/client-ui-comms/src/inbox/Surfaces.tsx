@@ -32,16 +32,23 @@ export interface InboxNotificationsProps {
   readonly useEnabled: <T>(select: (enabled: boolean) => T) => T
   /** Show the Inbox page. */
   readonly openInbox: () => void
+  /** Optional smart click-through handler that opens the item's originating channel, session, or Inbox detail. */
+  readonly openItem?: ((item: InboxEntity) => void) | undefined
+}
+
+function isActionableOpenItem(item: InboxEntity): boolean {
+  return item.status === 'open' && (item.kind === 'approval' || item.kind === 'decision' || item.kind === 'question')
 }
 
 /**
- * Toast for each open approval that arrives after the page loaded, while notifications are on.
- * @param props - translate, the bound item and preference hooks, and the command that opens the Inbox.
+ * Toast for each open approval, decision, or question that arrives after the page loaded, while notifications are on.
+ * @param props - translate, the bound item and preference hooks, and the navigation callbacks.
  * @returns one toast, or nothing.
  */
-export function InboxNotifications({ t, useItems, useEnabled, openInbox }: InboxNotificationsProps) {
+export function InboxNotifications({ t, useItems, useEnabled, openInbox, openItem }: InboxNotificationsProps) {
   const enabled = useEnabled(value => value)
-  const open = useItems(items => items.filter(item => item.kind === 'approval' && item.status === 'open').map(item => item.id).join('\n'))
+  const items = useItems(all => all)
+  const open = items.filter(isActionableOpenItem).map(item => item.id).join('\n')
   const seen = useRef<ReadonlySet<string> | undefined>(undefined)
   const [shown, setShown] = useState<string>()
   useEffect(() => {
@@ -53,7 +60,16 @@ export function InboxNotifications({ t, useItems, useEnabled, openInbox }: Inbox
     if (fresh !== undefined) setShown(fresh)
   }, [open, enabled])
   if (shown === undefined) return null
+  const active = items.find(item => item.id === shown)
   return <Toast key={shown} text={t('newApprovalNeedsYou')}
-    actions={[{ prefix: ' ', label: t('openInbox'), onClick: () => { openInbox(); setShown(undefined) } }]}
+    actions={[{
+      prefix: ' ',
+      label: t('openInbox'),
+      onClick: () => {
+        if (active !== undefined && openItem !== undefined) openItem(active)
+        else openInbox()
+        setShown(undefined)
+      },
+    }]}
     onDone={() => { setShown(undefined) }} />
 }
