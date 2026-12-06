@@ -74,6 +74,11 @@ export interface CredentialsConfig {
    * name, including one that no grant has ever named, is unreadable by residents until an active grant exists.
    */
   residentOpenNames: string[]
+  /**
+   * Allow active residents to resolve credentials declared by mounted `llm` provider routes (such as API keys
+   * configured on the Models page and provider OAuth records) during host-side inference. Defaults to `true`.
+   */
+  allowConfiguredLlmProviders: boolean
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. Keys of removed settings are accepted. */
@@ -90,6 +95,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   probation: ProbationConfig.default({}),
   credentials: z.object({
     residentOpenNames: z.array(z.string().min(1)).default([]),
+    allowConfiguredLlmProviders: z.boolean().default(true),
   }).default({}),
 })
 
@@ -116,7 +122,12 @@ export async function apply(ctx: Context, config: ConfigInput = {}): Promise<voi
   const admission = new WorkforceAdmission(workforce)
   let grants: OpenedCredentialGrants
   try {
-    grants = await openCredentialGrants(ctx, () => admission.reconciling(), new Set(config.credentials?.residentOpenNames ?? []))
+    grants = await openCredentialGrants(
+      ctx,
+      () => admission.reconciling(),
+      new Set(config.credentials?.residentOpenNames ?? []),
+      config.credentials?.allowConfiguredLlmProviders ?? true,
+    )
   } catch (error) {
     await progress.close()
     await records.close()

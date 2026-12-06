@@ -67,7 +67,7 @@ describe('probation spawner', () => {
     it('defaults to disabled with a network-less candidate', () => {
       expect(Config({})).toEqual({ probation: {
         enabled: false, providers: undefined, image: undefined, network: 'disabled', workspacePath: '/workspace', runTimeoutSeconds: 3600,
-      }, credentials: { residentOpenNames: [] } })
+      }, credentials: { residentOpenNames: [], allowConfiguredLlmProviders: true } })
       expect(ProbationConfig({ enabled: true }).network).toBe('disabled')
     })
 

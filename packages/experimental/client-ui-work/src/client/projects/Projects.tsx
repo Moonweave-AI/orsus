@@ -83,7 +83,8 @@ export function ProjectsPage({
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input,textarea,[contenteditable="true"]') || e.metaKey || e.ctrlKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if ((target !== null && (target.isContentEditable || target.closest('input,textarea,select,[contenteditable]') !== null)) || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key.toLowerCase() === 'c' && tab === 'tasks' && (view === 'list' || view === 'board')) { e.preventDefault(); setComposing('todo') }
     }
     window.addEventListener('keydown', on)

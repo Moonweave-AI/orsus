@@ -30,16 +30,19 @@ export interface OpenedCredentialGrants {
  * @param ctx - plugin context with `storageDomain`; it owns the check registration.
  * @param reconciling - true while access reconciliation is still in progress.
  * @param openNames - credential names residents read without a grant.
+ * @param allowConfiguredLlmProviders - when true, credentials declared by mounted `llm` providers are readable by active
+ *   residents for model inference.
  * @returns the open domain and its ledger. The caller closes the domain after the context's effects stop.
  */
 export async function openCredentialGrants(
   ctx: Context,
   reconciling: () => boolean,
   openNames: ReadonlySet<string>,
+  allowConfiguredLlmProviders = true,
 ): Promise<OpenedCredentialGrants> {
   const domain = await openChecked(ctx, credentialGrantDomainSpec)
   const ledger = new ResidentCredentialGrantLedger(domain, () => Date.now(), undefined, openNames)
-  installCredentialAccess(ctx, ledger, reconciling)
+  installCredentialAccess(ctx, ledger, reconciling, allowConfiguredLlmProviders)
   return { domain, ledger }
 }
 
@@ -50,14 +53,17 @@ export async function openCredentialGrants(
  * @param ctx - plugin context that owns the registration.
  * @param ledger - grant ledger `allows` is read from. Revoked ids are tested, not skipped.
  * @param reconciling - true while offboarding reconciliation is still in progress.
+ * @param allowConfiguredLlmProviders - when true, credentials declared by mounted `llm` providers are readable by active
+ *   residents for model inference.
  */
 export function installCredentialAccess(
   ctx: Context,
   ledger: ResidentCredentialGrants,
   reconciling: () => boolean,
+  allowConfiguredLlmProviders = true,
 ): void {
   const grant: CredentialAccessGrant = {
-    allows: credential => credentialAllowed(ctx, ledger, reconciling, credential),
+    allows: credential => credentialAllowed(ctx, ledger, reconciling, credential, allowConfiguredLlmProviders),
   }
   void ctx.inject(['credentials'], (scope) => {
     attachGrant(scope, scope.credentials, grant)
@@ -70,14 +76,43 @@ function attachGrant(ctx: Context, provider: CredentialProvider, grant: Credenti
   ctx.effect(() => remove)
 }
 
+/** Optional `llm` service surface inspected for configured model provider credentials. */
+interface LlmConfigurableDirectoryHost {
+  listConfigurableProviders?: () => ReadonlyArray<{
+    readonly provider: string
+    readonly credentialRefs?: readonly string[]
+    readonly nativeAuth?: {
+      readonly env: readonly string[]
+      readonly oauth: boolean
+    }
+  }>
+}
+
+/**
+ * Whether `credential` is declared by a mounted `llm` provider route (for example, an API key configured on the Models
+ * page or a provider OAuth record). Only affects host-side `ctx.credentials` reads during inference; egress checks
+ * consult the grant ledger directly.
+ */
+function isConfiguredLlmProviderCredential(ctx: Context, credential: string): boolean {
+  const llm = (ctx as Context & { get(key: 'llm'): LlmConfigurableDirectoryHost | undefined }).get('llm')
+  if (llm === undefined || typeof llm.listConfigurableProviders !== 'function') return false
+  for (const entry of llm.listConfigurableProviders()) {
+    if (entry.credentialRefs?.includes(credential) === true) return true
+    if (entry.nativeAuth?.env.includes(credential) === true) return true
+    if (entry.nativeAuth?.oauth === true && credential === `llm-pi-ai/${entry.provider}`) return true
+  }
+  return false
+}
+
 /**
  * Whether this caller may use the named credential.
- * No initiating Agent is allowed. A bound resident is allowed only what the ledger permits: an open name or an active
- * grant for the name.
+ * No initiating Agent is allowed. A bound resident is allowed what the ledger permits (an open name or an active
+ * grant for the name), plus credentials declared by mounted LLM providers when enabled.
  * @param ctx - caller context. `agents` and `residentBindings` are read when present.
  * @param ledger - grant rows and `allows` for those rows.
  * @param reconciling - refuses a bound resident while startup reconciliation is unfinished.
  * @param credential - credential name, matching the stored grant name.
+ * @param allowConfiguredLlmProviders - allow credentials declared by mounted `llm` providers.
  * @returns true when the caller may read or replace the credential.
  */
 function credentialAllowed(
@@ -85,6 +120,7 @@ function credentialAllowed(
   ledger: ResidentCredentialGrants,
   reconciling: () => boolean,
   credential: string,
+  allowConfiguredLlmProviders: boolean,
 ): boolean {
   let resident: ResidentId | undefined
   try {
@@ -94,7 +130,8 @@ function credentialAllowed(
   }
   if (resident === undefined) return true
   if (reconciling()) return false
-  return ledger.permits(resident, credential)
+  if (ledger.permits(resident, credential)) return true
+  return allowConfiguredLlmProviders && isConfiguredLlmProviderCredential(ctx, credential)
 }
 
 /**

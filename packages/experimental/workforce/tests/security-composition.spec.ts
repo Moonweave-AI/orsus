@@ -213,4 +213,39 @@ describe('credential enforcement with only Workforce mounted', () => {
     expect(await resolve('VAULT_API')).toBeUndefined()
     expect(await credentials.resolve(credentialRef('VAULT_API'))).toMatchObject({ value: 'secret' })
   })
+
+  it('allows credentials declared by mounted llm providers while keeping non-llm secrets refused', async () => {
+    const host = await bootHost(await makeDisk())
+    const { ctx, clock } = host
+    await ctx.plugin(createHumanInboxPlugin({ clock }), InboxConfig({}))
+    await ctx.plugin(createOrgPlugin({ clock }), OrgConfig({ ownerPrincipal: 'owner' }))
+    const credentials = new MemoryCredentials(ctx, {
+      OPENAI_API_KEY: 'sk-openai',
+      DEEPSEEK_API_KEY: 'sk-deepseek',
+      VAULT_API: 'secret',
+    })
+    ctx.llm.registerConfigurableProviders([
+      {
+        provider: 'openai',
+        displayName: 'OpenAI',
+        settingsNs: 'llm-pi-ai',
+        settingsPath: ['providers', 'openai'],
+        credentialRefs: ['OPENAI_API_KEY'],
+      },
+      {
+        provider: 'deepseek',
+        displayName: 'DeepSeek',
+        settingsNs: 'llm-pi-ai',
+        settingsPath: ['providers', 'deepseek'],
+        nativeAuth: { env: ['DEEPSEEK_API_KEY'], oauth: false },
+      },
+    ])
+    await ctx.plugin(workforcePlugin, {})
+    const resident = (await ctx.residents.provision(provisionRequest('Ada'), approval)).id
+    const agent = await ctx.residents.openThread(resident, TopicKey('main'))
+    const resolve = (name: string) => ctx.agents.withInitiator(agent, () => credentials.resolve(credentialRef(name)))
+    expect(await resolve('OPENAI_API_KEY')).toMatchObject({ value: 'sk-openai' })
+    expect(await resolve('DEEPSEEK_API_KEY')).toMatchObject({ value: 'sk-deepseek' })
+    expect(await resolve('VAULT_API')).toBeUndefined()
+  })
 })

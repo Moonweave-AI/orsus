@@ -130,7 +130,12 @@ function LabelRow({ def: x, uses, views, confirming, merging, setConfirm, setMer
         <lab.Popover anchor={dotRef} open={colorOpen} onClose={() => { setColorOpen(false) }} role="listbox" width={200} label={t('labelColor')}>
           <div className={css['pj-pad']}><Swatches value={x.hue} label={t('color')} onChange={(c) => { void d.act(() => actions['label.recolor']({ id: x.id, color: c })); setColorOpen(false) }} /></div>
         </lab.Popover>
-        <span style={{ flex: 1, minWidth: 0, display: 'flex' }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLElement).blur(); if (e.key === 'Escape' && name !== x.name[0]) { e.stopPropagation(); setName(x.name[0]); setErr('') } }}>
+        <span style={{ flex: 1, minWidth: 0, display: 'flex' }} onKeyDown={(e) => {
+          // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 signals IME composition on WebKit/Electron.
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return
+          if (e.key === 'Enter') (e.target as HTMLElement).blur()
+          if (e.key === 'Escape' && name !== x.name[0]) { e.stopPropagation(); setName(x.name[0]); setErr('') }
+        }}>
           <QuietField value={name} label={t('labelName')} invalid={err !== ''} size="sm" onChange={(v) => { setName(v); setErr('') }} onBlur={commit} />
         </span>
         <span className={css['grow']} />

@@ -237,7 +237,11 @@ interface BigFieldProps {
 
 /** One large borderless text field, as the lab's quick-create dialogs show it. */
 function BigField({ label, placeholder, value, onChange, maxLength, error, onEnter }: BigFieldProps): ReactNode {
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => { if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey) onEnter() }
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 signals IME composition on WebKit/Electron.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey) onEnter()
+  }
   return (
     <>
       <input className={css.bigInput} aria-label={label} aria-invalid={error !== undefined || undefined}

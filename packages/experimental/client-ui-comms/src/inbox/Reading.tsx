@@ -108,7 +108,7 @@ export function Reading({
     const onKey = (event: KeyboardEvent): void => {
       const cur = approvalLive.current
       if (!cur.open || cur.kind !== 'approval' || cur.busy) return
-      if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable="true"]') !== null) return
+      if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest('input, textarea, select, [contenteditable]') !== null)) return
       if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
         event.preventDefault()
         void cur.run(cur.onAllow(cur.id, cur.repeatable ? 'session' : 'once'), true)

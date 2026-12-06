@@ -27,7 +27,7 @@ export interface ApprovalCardProps {
 
 /** Whether a key event comes from a field the member is typing in. */
 function isTyping(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && target.closest('input,textarea,[contenteditable="true"]') !== null
+  return target instanceof HTMLElement && (target.isContentEditable || target.closest('input,textarea,select,[contenteditable]') !== null)
 }
 
 /**

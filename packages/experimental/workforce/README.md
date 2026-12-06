@@ -59,6 +59,7 @@ The plugin needs `storageDomain` and `residents`. Its settings are `probation`, 
 | `credentials` key | Default | Meaning |
 |---|---|---|
 | `residentOpenNames` | `[]` | Credential names residents read without a grant, such as model provider keys and infrastructure references. Every other name is denied until an active grant exists. |
+| `allowConfiguredLlmProviders` | `true` | Allow active residents to resolve credentials declared by mounted `llm` provider routes during host-side inference; egress checks still require explicit grants or `residentOpenNames`. |
 
 ### Services
 

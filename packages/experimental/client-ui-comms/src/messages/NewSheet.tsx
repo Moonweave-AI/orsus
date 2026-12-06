@@ -50,7 +50,9 @@ export function NewSheet({ t, dir, self, groups, onCreate, onClose }: NewSheetPr
     input.current?.focus()
   }
   const create = (): void => { if (ready) onCreate(to, name.trim(), outcome.trim()) }
-  const key = (event: KeyboardEvent): void => {
+  const key = (event: KeyboardEvent<HTMLInputElement>): void => {
+    // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 signals IME composition on WebKit/Electron.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return
     const pick = suggestions[active]
     if (event.key === 'ArrowDown') { event.preventDefault(); setActive(Math.min(active + 1, suggestions.length - 1)) }
     else if (event.key === 'ArrowUp') { event.preventDefault(); setActive(Math.max(active - 1, 0)) }
@@ -68,19 +70,20 @@ export function NewSheet({ t, dir, self, groups, onCreate, onClose }: NewSheetPr
           </Button>
         </>
       )}>
-      <div className={css.col} style={{ gap: 12 }} onKeyDown={key}>
+      <div className={css.col} style={{ gap: 12 }}>
         <div className={css.toField} onClick={() => { input.current?.focus() }}>
           <span className={css.lab}>{t('to')}</span>
           {to.map(id => (
             <span className={css.tok} key={id}>
               <PersonAvatar dir={dir} id={id} size={20} />{dir.name(id)}
               <button type="button" aria-label={t('remove2', { p1: dir.name(id) })}
-                onClick={() => { setTo(to.filter(other => other !== id)) }}>
+                onClick={(event) => { event.stopPropagation(); setTo(to.filter(other => other !== id)) }}>
                 <IconCloseOutlineRegular size={10} />
               </button>
             </span>
           ))}
-          <input ref={input} value={query} aria-label={t('to2')} onChange={(event) => { setQuery(event.target.value) }}
+          <input ref={input} data-autofocus value={query} aria-label={t('to2')} onChange={(event) => { setQuery(event.target.value) }}
+            onKeyDown={key}
             placeholder={to.length > 0 ? '' : t('pickAgentsOrPeopleFor')} />
         </div>
         <div className={css.sug} role="listbox" aria-label={t('suggestions')}>

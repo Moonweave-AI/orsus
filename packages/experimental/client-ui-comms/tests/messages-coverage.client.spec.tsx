@@ -322,6 +322,28 @@ describe('Flows and NewSheet', () => {
     rerender(<NewSheet t={t} dir={createDirectory([])} self="me" groups={[]} onCreate={onCreate} onClose={vi.fn()} />)
     expect(screen.getByText('No matching agents')).toBeTruthy()
   })
+
+  it('keeps recipients and focus intact when pressing Backspace or Enter inside Group name or Shared goal', () => {
+    render(<NewSheet t={t} dir={dir} self="me" groups={[]} onCreate={vi.fn()} onClose={vi.fn()} />)
+    fireEvent.click(screen.getAllByRole('option')[0] as HTMLElement)
+    fireEvent.click(screen.getAllByRole('option')[0] as HTMLElement)
+
+    const groupName = screen.getByRole('textbox', { name: 'Group name' })
+    const sharedGoal = screen.getByRole('textbox', { name: 'Shared goal' })
+    groupName.focus()
+    fireEvent.keyDown(groupName, { key: 'Backspace' })
+    fireEvent.keyDown(groupName, { key: 'Enter' })
+    fireEvent.keyDown(groupName, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(groupName)
+    expect(screen.getByRole('textbox', { name: 'Group name' })).toBe(groupName)
+    expect(screen.getByText('2/6')).toBeTruthy()
+
+    sharedGoal.focus()
+    fireEvent.keyDown(sharedGoal, { key: 'Backspace' })
+    fireEvent.keyDown(sharedGoal, { key: 'Enter' })
+    expect(document.activeElement).toBe(sharedGoal)
+    expect(screen.getByText('2/6')).toBeTruthy()
+  })
 })
 
 describe('Thread components and MessagesPage interactions', () => {

@@ -32,6 +32,8 @@ export interface PopoverProps {
 export function Popover({ anchor, open, onClose, align = 'start', width, matchWidth, children, role = 'menu', label, numberKeys }: PopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
   const scrimRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   const [pos, setPos] = useState<{ top: number; left: number; w: number | undefined; origin: string } | null>(null)
   useLayoutEffect(() => {
     if (!open || anchor.current === null || ref.current === null) return
@@ -66,24 +68,27 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
     const down = (event: PointerEvent) => {
       const target = event.target as Node
       if (scrimRef.current?.contains(target) === true) return
-      if (ref.current?.contains(target) !== true && trigger?.contains(target) !== true) onClose()
+      if (ref.current?.contains(target) !== true && trigger?.contains(target) !== true) onCloseRef.current()
     }
     const key = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.preventDefault()
       event.stopPropagation()
-      onClose()
+      onCloseRef.current()
       trigger?.focus()
     }
     document.addEventListener('pointerdown', down)
     document.addEventListener('keydown', key, true)
     return () => { cancelAnimationFrame(raf); document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key, true) }
-  }, [open, anchor, onClose, numberKeys])
+  }, [open, anchor, numberKeys])
   if (!open) return null
   const onKeyDown = (event: ReactKeyboardEvent) => {
+    // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 signals IME composition on WebKit/Electron.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    const inField = (event.target as HTMLElement | null)?.closest('input, textarea') !== null
     const items = [...event.currentTarget.querySelectorAll<HTMLElement>(ITEMS)]
     const index = items.indexOf(document.activeElement as HTMLElement)
-    if (numberKeys === true && /^[1-9]$/.test(event.key) && (event.target as HTMLElement).closest('input') === null && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    if (numberKeys === true && /^[1-9]$/.test(event.key) && !inField && !event.metaKey && !event.ctrlKey && !event.altKey) {
       const item = items[Number(event.key) - 1]
       if (item !== undefined) { event.preventDefault(); item.click() }
       return
@@ -91,9 +96,9 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
     const go = (n: number) => { event.preventDefault(); items[(n + items.length) % items.length]?.focus() }
     if (event.key === 'ArrowDown') go(index + 1)
     else if (event.key === 'ArrowUp') go(index < 0 ? items.length - 1 : index - 1)
-    else if (event.key === 'Home') go(0)
-    else if (event.key === 'End') go(items.length - 1)
-    else if (event.key === 'Tab') onClose()
+    else if (event.key === 'Home' && !inField) go(0)
+    else if (event.key === 'End' && !inField) go(items.length - 1)
+    else if (event.key === 'Tab') onCloseRef.current()
   }
   return createPortal(
     <>

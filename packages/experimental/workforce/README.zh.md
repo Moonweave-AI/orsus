@@ -59,6 +59,7 @@ kind: "package-reference"
 | `credentials` 键 | 默认值 | 含义 |
 |---|---|---|
 | `residentOpenNames` | `[]` | 常驻成员无需授权即可读取的凭据名称，例如模型提供方密钥和基础设施引用。其他名称在存在有效授权之前一律拒绝。 |
+| `allowConfiguredLlmProviders` | `true` | 允许活跃常驻成员在 Host 端推理期间解析已挂载 `llm` 提供方路由声明的凭据；出站网关检查仍要求显式授权或列于 `residentOpenNames`。 |
 
 ### 服务
 

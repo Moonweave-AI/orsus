@@ -260,7 +260,8 @@ export function InboxPage(props: InboxPageProps) {
                 if (event.key === 'Escape') { event.preventDefault(); if (query === '') searchRef.current?.blur(); else setQuery('') }
                 else if (event.key === 'ArrowDown') { event.preventDefault(); step(1) }
                 else if (event.key === 'ArrowUp') { event.preventDefault(); step(-1) }
-                else if (event.key === 'Enter') { event.preventDefault(); searchRef.current?.blur(); if (list[0] !== undefined) onSelect(list[0].id) }
+                // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 signals IME composition on WebKit/Electron.
+                else if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); searchRef.current?.blur(); if (list[0] !== undefined) onSelect(list[0].id) }
               }} />
             {query !== ''
               ? (

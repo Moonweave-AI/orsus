@@ -34,7 +34,8 @@ export function AgentApproval({ actor, title, consequence, why, rows, risk = 'me
   const decide = (d: 'allow' | 'deny', scope: ApprovalScope = 'once') => { if ((d === 'allow' && self) || lock) return; setDone({ d, scope }); onDecide?.({ decision: d, scope }) }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (done || (!globalKeys && !ref.current?.contains(e.target as Node)) || (e.target as HTMLElement).closest('input,textarea,[contenteditable="true"]')) return
+      const target = e.target as HTMLElement | null
+      if (done || (!globalKeys && !ref.current?.contains(e.target as Node)) || (target !== null && (target.isContentEditable || target.closest('input,textarea,select,[contenteditable]') !== null))) return
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); decide('allow') }
       else if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'd' || e.key === 'D')) { e.preventDefault(); decide('deny') }
     }

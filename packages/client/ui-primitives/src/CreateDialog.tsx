@@ -187,7 +187,10 @@ export function SettingsDialog(props: SettingsDialogProps) {
         value={title}
         onChange={(event) => { onTitle(event.target.value) }}
         onBlur={onTitleBlur}
-        onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
+        onKeyDown={(event) => {
+          // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 signals IME composition on WebKit/Electron.
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) event.currentTarget.blur()
+        }}
       />
     )
 

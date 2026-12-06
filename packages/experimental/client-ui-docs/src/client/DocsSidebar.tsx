@@ -108,6 +108,8 @@ export function DocsSidebar(props: DocsSidebarProps): ReactNode {
               onChange={(event) => { setRenaming({ id: doc.id, value: event.target.value }) }}
               onBlur={() => { commitRename(doc, renaming.value) }}
               onKeyDown={(event) => {
+                // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 signals IME composition on WebKit/Electron.
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return
                 if (event.key === 'Enter') { event.preventDefault(); commitRename(doc, renaming.value) }
                 if (event.key === 'Escape') { event.preventDefault(); setRenaming(null) }
               }}

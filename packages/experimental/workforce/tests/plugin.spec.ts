@@ -34,7 +34,7 @@ describe('workforce plugin', () => {
     expect(inject).toEqual(['storageDomain', 'residents'])
     expect(Config({})).toEqual({
       probation: { enabled: false, network: 'disabled', workspacePath: '/workspace', runTimeoutSeconds: 3600 },
-      credentials: { residentOpenNames: [] },
+      credentials: { residentOpenNames: [], allowConfiguredLlmProviders: true },
     })
   })
 

@@ -33,7 +33,12 @@ export function CommitField({ value, label, onCommit }: { value: string; label: 
   if (seen !== value) { setSeen(value); setV(value) }
   return (
     <span style={{ flex: 1, minWidth: 0, display: 'flex' }}
-      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLElement).blur(); if (e.key === 'Escape' && v !== value) { e.stopPropagation(); setV(value) } }}>
+      onKeyDown={(e) => {
+        // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 signals IME composition on WebKit/Electron.
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return
+        if (e.key === 'Enter') (e.target as HTMLElement).blur()
+        if (e.key === 'Escape' && v !== value) { e.stopPropagation(); setV(value) }
+      }}>
       <QuietField value={v} onChange={setV} label={label} size="sm" onBlur={() => { if (v !== value) onCommit(v) }} />
     </span>
   )
