@@ -16,7 +16,7 @@ import {
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { entityOf, guard, idOf, pageOf, plain, putPatch, refOf, refuse, whereText, type CommsContext } from './core.ts'
-import type { InboxFields, InboxKind, InboxStatus } from './types.ts'
+import type { InboxDomainCategory, InboxFields, InboxKind, InboxStatus } from './types.ts'
 
 /** Kind name. */
 export const INBOX_KIND = 'inbox'
@@ -100,6 +100,55 @@ function channelIdOf(c: CommsContext, item: HumanInboxItem): string | undefined 
   return undefined
 }
 
+const INTERNAL_SECTIONS: ReadonlySet<string> = new Set(['resident-lifecycle'])
+const RUNTIME_APPROVAL_SECTIONS: ReadonlySet<string> = new Set(['approvals', 'autonomy', 'workspace-action'])
+
+function domainRefsOf(item: HumanInboxItem): {
+  readonly category?: InboxDomainCategory
+  readonly task?: string
+  readonly project?: string
+  readonly calendar?: string
+  readonly goal?: string
+} {
+  const trigger = item.basis.trigger
+  const isRuntime = item.kind === 'approval'
+    || item.kind === 'mention'
+    || item.kind === 'question'
+    || item.toolCall !== undefined
+    || RUNTIME_APPROVAL_SECTIONS.has(item.section)
+    || (item.kind === 'draft' && item.title.startsWith('Draft: '))
+    || trigger?.startsWith('session-approval:') === true
+    || trigger?.startsWith('chat-mention:') === true
+    || trigger?.startsWith('autonomy:') === true
+    || trigger?.startsWith('workspace-action:') === true
+  const task = item.review?.taskId ?? prefixed(trigger, 'task:')
+  const project = prefixed(trigger, 'project:') ?? prefixed(trigger, 'milestone:')
+  const calendar = prefixed(trigger, 'calendar:') ?? prefixed(trigger, 'block:') ?? prefixed(trigger, 'schedule:')
+  const goal = prefixed(trigger, 'goal:') ?? prefixed(trigger, 'kr:')
+  if (isRuntime) {
+    return {
+      ...(task === undefined ? {} : { task }),
+      ...(project === undefined ? {} : { project }),
+    }
+  }
+  const category: InboxDomainCategory | undefined = task !== undefined
+    ? 'task'
+    : project !== undefined
+      ? 'project'
+      : calendar !== undefined
+        ? 'calendar'
+        : goal !== undefined
+          ? 'goal'
+          : undefined
+  return {
+    ...(category === undefined ? {} : { category }),
+    ...(task === undefined ? {} : { task }),
+    ...(project === undefined ? {} : { project }),
+    ...(calendar === undefined ? {} : { calendar }),
+    ...(goal === undefined ? {} : { goal }),
+  }
+}
+
 function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string): WorkspaceEntity {
   const now = c.now()
   const acknowledged = isPersonalAcknowledgement(item, principal, now)
@@ -108,6 +157,7 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string): 
   const trigger = item.basis.trigger
   const channelId = channelIdOf(c, item)
   const freshApproval = item.toolCall?.freshApproval === true
+  const refs = domainRefsOf(item)
   return entityOf(c, INBOX_KIND, item.id, {
     kind: kindOf(item),
     agent,
@@ -148,8 +198,11 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string): 
     basis: item.basis.triage ?? trigger,
     op: opOf(item, agent),
     plugin: freshApproval ? undefined : (item.toolCall?.pluginId ?? prefixed(trigger, 'connector:')),
-    task: item.review?.taskId ?? prefixed(trigger, 'task:'),
-    project: prefixed(trigger, 'project:'),
+    category: refs.category,
+    task: refs.task,
+    project: refs.project,
+    calendar: refs.calendar,
+    goal: refs.goal,
     actions: item.actions?.length ?? 0,
   })
 }
@@ -193,13 +246,17 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
         const status = whereText(filter, 'status')
         const kind = whereText(filter, 'kind')
         const page = c.inbox.list(viewer.id, undefined, { limit: c.limits.inboxWindow })
-        const items = page.items.map(item => inboxEntity(c, item, viewer.id))
+        const items = page.items
+          .filter(item => !INTERNAL_SECTIONS.has(item.section))
+          .map(item => inboxEntity(c, item, viewer.id))
           .filter(item => (status === undefined || item['status'] === status) && (kind === undefined || item['kind'] === kind))
         return pageOf(items, filter)
       },
       get(id: EntityId, viewer: WorkspaceActor): WorkspaceEntity | undefined {
         const item = c.inbox.get(InboxItemId(id))
-        return item === undefined || viewer.kind !== 'human' || !item.to.includes(viewer.id) ? undefined : inboxEntity(c, item, viewer.id)
+        if (item === undefined || viewer.kind !== 'human' || !item.to.includes(viewer.id)) return undefined
+        if (INTERNAL_SECTIONS.has(item.section)) return undefined
+        return inboxEntity(c, item, viewer.id)
       },
     }),
     workspace.registerAction('allowRequest', {

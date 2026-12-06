@@ -181,4 +181,45 @@ describe('unified 3-mode enforcement for Resident sessions and chat: in-flight a
     expect((await host.run(chatAgent, 'send_note', { body: 'direct' })).isError).toBe(false)
     expect(asked).toHaveBeenCalledTimes(2)
   })
+
+  it('honors charter full autonomy over default workspace-write preset and heals legacy approval policy never in Stage 2', async () => {
+    const host = await boot({}, ['web_search'], 'native', async (ctx) => {
+      await ctx.plugin(ApprovalService, { policy: 'ask' })
+      ctx.provide('permissionPresets' as never, { current: () => 'workspace-write' } as never)
+      ctx.provide('workspaceDomain' as never, {} as never)
+    })
+    const postDraft = vi.fn(() => Promise.resolve(AutonomyDraftId('d1')))
+    const asked = vi.fn(() => Promise.resolve<ApprovalOutcome>('allowed-once'))
+    host.ctx.on('approval/request', asked, { prepend: true })
+    host.service.registerInbox({
+      postDraft,
+      postReport: () => Promise.resolve(),
+      describeApproval: () => ({ approved: () => true, release: () => {} }),
+    })
+
+    const sendTool: ToolDefinition = {
+      name: 'send_note', description: 'Send external note', parameters: {},
+      output: { schema: { type: 'string' }, render: () => [] },
+      execute: () => { host.calls.push('send_note'); return Promise.resolve('sent') },
+    }
+    host.ctx.tools.register(sendTool)
+    host.ctx.tools.attestEffect(sendTool, { plugin: '@test/mail', effect: 'write' })
+    host.service.declare('send_note', 'external-send')
+
+    const fullAgent = agentOf('work-full', host.ctx)
+    host.bind(fullAgent, { ...charter(AUTONOMY_VECTORS.full) })
+    fullAgent.session.append('turn/start', { turn: 1 })
+    expect((await host.run(fullAgent, 'send_note', { body: 'direct' })).isError).toBe(false)
+    expect(asked).not.toHaveBeenCalled()
+    expect(postDraft).not.toHaveBeenCalled()
+
+    // Legacy `approval/policy: never` on an interactive Stage-2 ask session heals to `ask` instead of drafting to Inbox.
+    const askAgent = agentOf('work-ask-legacy', host.ctx)
+    host.bind(askAgent, { ...charter(AUTONOMY_VECTORS.ask) })
+    askAgent.session.append('approval/policy', { policy: 'never' })
+    askAgent.session.append('turn/start', { turn: 1 })
+    expect((await host.run(askAgent, 'send_note', { body: 'confirm' })).isError).toBe(false)
+    expect(asked).toHaveBeenCalledTimes(1)
+    expect(postDraft).not.toHaveBeenCalled()
+  })
 })

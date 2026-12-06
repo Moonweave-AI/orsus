@@ -93,11 +93,11 @@ export interface TeamMembership {
 }
 
 /**
- * Resolve one active Team member by model-facing name, including the Lead pseudo-row.
+ * Resolve one active Team member by model-facing name, display name, slug, or Org Resident id, including the Lead pseudo-row.
  * @param root - exact live Team Lead.
  * @param state - current Team state.
- * @param rawName - candidate member name.
- * @returns resolved durable id and normalized name.
+ * @param rawName - candidate member name, display name, slug, or resident id.
+ * @returns resolved durable id and normalized member slug.
  */
 export function resolveActiveMember(
   root: Agent,
@@ -106,11 +106,19 @@ export function resolveActiveMember(
 ): { id: SessionId; name: string } {
   const name = rawName.trim()
   if (name === 'lead') return { id: root.id, name }
+  const lower = name.toLowerCase()
+  const slug = residentSlug(name)
   const member = state.members.find(candidate => candidate.name === name)
+    ?? state.members.find(candidate => candidate.phase === 'active' && (
+      candidate.name.toLowerCase() === lower
+      || (slug.length > 0 && candidate.name === slug)
+      || (candidate.displayName !== undefined && candidate.displayName.trim().toLowerCase() === lower)
+      || (candidate.residentId !== undefined && candidate.residentId === name)
+    ))
   if (member === undefined || member.phase !== 'active') {
     throw new TeamError(`active teammate "${name}" not found`, 'TEAM_MEMBER_NOT_FOUND')
   }
-  return { id: member.id, name }
+  return { id: member.id, name: member.name }
 }
 
 /** Owns Team identities and the lifecycle of rostered continuable children. */

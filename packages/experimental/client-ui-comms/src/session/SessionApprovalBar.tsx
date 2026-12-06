@@ -13,7 +13,7 @@ import { isRuntimePermissionItem } from '../inbox/model.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
 import { InlineApprovalBar, stripApprovalTitlePrefix } from '../shared/InlineApprovalBar.tsx'
 import css from '../messages/ChannelApprovalBar.module.css'
-import { BUILTIN_SESSION_AGENT_ID, resolveSessionAgent, type SessionAgentSelectionStore } from './SessionAgentSeat.tsx'
+import { resolveSessionAgent, type SessionAgentSelectionStore } from './SessionAgentSeat.tsx'
 import type { SessionTranslate } from './translate.ts'
 
 /** Action runner invoked by {@link SessionApprovalBar}. */
@@ -44,19 +44,15 @@ export interface SessionApprovalBarProps {
 function matchesSessionWindow(
   item: InboxEntity,
   sessionId: string,
-  boundResidentId: string | undefined,
 ): boolean {
   if (item.status !== 'open' || !isRuntimePermissionItem(item)) return false
   // Messages-channel approvals render inside their own Messages window (`ChannelApprovalBar`).
   if (item.channelId !== undefined) return false
   const itemSessionId = item.toolCall?.sessionId
-  if (itemSessionId !== undefined) {
-    // Live `approval` prompts on the current Session are rendered by `ui-approval`'s ApprovalPanel;
-    // render tool drafts (`decision`) inline here, and never leak another Session's requests into this window.
-    return itemSessionId === sessionId && item.kind !== 'approval'
-  }
-  if (boundResidentId === undefined) return false
-  return item.agent === boundResidentId
+  if (itemSessionId === undefined) return false
+  // Live `approval` prompts on the current Session are rendered by `ui-approval`'s ApprovalPanel;
+  // render tool drafts (`decision`) inline here, and never leak another Session's requests into this window.
+  return itemSessionId === sessionId && item.kind !== 'approval'
 }
 
 /**
@@ -87,15 +83,11 @@ export function SessionApprovalBar({
     () => resolveSessionAgent(overrides, sid, workSessions, people, { fallbackToFirst: false }),
     [overrides, sid, workSessions, people],
   )
-  const boundResidentId = boundAgent !== undefined && boundAgent.id !== BUILTIN_SESSION_AGENT_ID
-    ? boundAgent.id
-    : undefined
-
   const pending = useMemo(
     () => items
-      .filter(item => matchesSessionWindow(item, sid, boundResidentId))
+      .filter(item => matchesSessionWindow(item, sid))
       .sort((left, right) => left.at - right.at),
-    [items, sid, boundResidentId],
+    [items, sid],
   )
 
   // Avoid rendering two stacked approval cards when `ui-approval` already displays a live approval on this Session.

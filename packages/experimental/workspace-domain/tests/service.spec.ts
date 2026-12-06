@@ -470,6 +470,13 @@ describe('activity log', () => {
     expect(page.items).toEqual([])
     expect(page.nextCursor).not.toBeNull()
   })
+
+  it('allows an active Stage-2 Resident agent to read Space workspace activity without a Stage-1 member row', async () => {
+    const { domain, owner, human, agent } = await fixture()
+    ok(await domain.act('label.create', { name: 'ops', id: 'l-ops' }, human(owner)))
+    const page = domain.activity({}, agent('full'))
+    expect(page.items.some(row => row.op === 'label.create' && row.target.id === 'l-ops')).toBe(true)
+  })
 })
 
 describe('activity that cannot be recorded', () => {

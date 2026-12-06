@@ -272,7 +272,7 @@ describe('dsh-tool-team', () => {
     expect(renderContextSnapshot(childAssembly)).toContain('You are teammate "tool-worker".')
     expect(childAssembly.contexts).toContainEqual(expect.objectContaining({ name: 'team:identity' }))
     const initialPrompt = child.session.snapshotEvents().find(event => event.type === 'user/message'
-      && event.data.source.kind === 'user')
+      && event.data.source.kind === 'agent-message')
     expect(initialPrompt?.type === 'user/message'
       ? initialPrompt.data.content.flatMap(block => block.type === 'text' ? [block.text] : [])
       : []).toEqual(['stay available'])
@@ -314,7 +314,7 @@ describe('dsh-tool-team', () => {
     expect(childRequest.messages.at(-1)?.content).toContainEqual({ type: 'text', text: 'Review the work' })
     await using persisted = await ctx.sessionPersistence.open(childId, 'read')
     const { events } = await persisted.read()
-    const initial = events.findLast(event => event.type === 'user/message' && event.data.source.kind === 'user')
+    const initial = events.findLast(event => event.type === 'user/message' && event.data.source.kind === 'agent-message')
     expect(initial?.type === 'user/message' ? initial.data.content : []).toEqual([
       { type: 'text', text: 'Review the work' },
     ])
@@ -750,7 +750,7 @@ describe('dsh-tool-team', () => {
     const firstMessages = childRequests()[0]!.messages
     expect(childRequests()[1]!.messages.slice(0, firstMessages.length)).toEqual(firstMessages)
     expect(resumed.session.snapshotEvents().filter(event => event.type === 'user/message'
-      && event.data.source.kind === 'user')).toHaveLength(1)
+      && event.data.source.kind === 'agent-message')).toHaveLength(2)
     ctx.agentTeams.interrupt(lead, 'cold-worker')
     await vi.waitFor(() => { expect(ctx.agents.get(childId)).toBeUndefined() }, { timeout: 5_000 })
   })

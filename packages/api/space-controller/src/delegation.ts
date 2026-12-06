@@ -18,6 +18,7 @@ function scopeOf(set: WorkSetRecord & { id: string }): string {
  * @param set - Captured application scope; task and member conversations retain their own checks.
  */
 export function assertHelperScope(ctx: Context, registry: SpaceRegistry, session: Session, set: WorkSetRecord & { id: string }): void {
+  if (ctx.get('workspaceDomain' as string) !== undefined && set.aiMemberId === null && set.runId === null) return
   if (session.header.origin !== 'subagent' || set.runId !== null || set.purpose !== null) return
   const parentId = session.header.parentSession
   const parent = parentId === undefined ? undefined : ctx.get('agents')?.get(parentId)

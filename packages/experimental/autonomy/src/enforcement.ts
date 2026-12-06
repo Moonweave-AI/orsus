@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-sandbox-policy'
-import type {} from '@moonweaveai/dsh-user-approval'
+import { setApprovalPolicy } from '@moonweaveai/dsh-user-approval'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { SessionSeq, type Session } from '@moonweaveai/dsh-session'
 import { InboxItemId, argumentsHashOf } from '@moonweaveai/dsh-experimental-human-inbox'
@@ -360,26 +360,52 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     return undefined
   }
 
+  /** Read the latest explicitly recorded permission preset or sandbox mode event on a session, if any. */
+  function explicitSessionModeOf(session: Session): PermissionMode | undefined {
+    for (let seq = session.seq - 1; seq >= 0; seq -= 1) {
+      // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
+      const event: { readonly type?: string; readonly data?: unknown } | undefined = session.eventAt(SessionSeq(seq))
+      if (event === undefined || typeof event.data !== 'object' || event.data === null) continue
+      const data = event.data as Readonly<Record<string, unknown>>
+      const raw = event.type === 'permission/preset' && typeof data['preset'] === 'string'
+        ? data['preset']
+        : event.type === 'sandbox/mode' && typeof data['mode'] === 'string'
+          ? data['mode']
+          : undefined
+      if (raw === 'danger-full-access') return 'full'
+      if (raw === 'read-only') return 'ask'
+      if (raw === 'workspace-write') return 'auto'
+    }
+    return undefined
+  }
+
   /** Resolve the effective 3-mode permission stance (`ask` | `auto` | `full`) for one resident call. */
   function permissionModeOf(agent: Agent, charter: Charter): PermissionMode {
+    const charterFull = isFullAutonomy(charter.autonomy)
+    const charterVector = autonomyVectorOf(charter.autonomy)
+    const charterAsk = charterVector === 'ask'
+      || (charter.autonomy['read'] === 4 && charter.autonomy['write-domain'] === 2 && charter.autonomy['external-send'] === 2)
+    const charterMode: PermissionMode = charterFull ? 'full' : charterAsk ? 'ask' : 'auto'
     const preset = presetModeOf(agent.session)
-    if (preset !== undefined) return preset
+    if (preset === 'full') return 'full'
+    if (preset === 'ask') return 'ask'
+    const explicit = explicitSessionModeOf(agent.session)
+    if (explicit === 'full') return 'full'
+    if (explicit === 'ask') return 'ask'
+    if (charterFull) return 'full'
+    if (explicit === 'auto') return 'auto'
+    if (preset === 'auto' && !charterAsk) return 'auto'
     const sandboxMode = sandboxModeOf(agent.session)
     if (sandboxMode === 'danger-full-access') return 'full'
     if (sandboxMode === 'read-only') return 'ask'
-    if (isFullAutonomy(charter.autonomy)) return 'full'
-    const vector = autonomyVectorOf(charter.autonomy)
-    if (vector === 'ask') return 'ask'
-    // Recognize legacy persisted `ask` charters (read: 4, write-domain: 2, external-send: 2) without misclassifying custom test charters.
-    if (charter.autonomy['read'] === 4 && charter.autonomy['write-domain'] === 2 && charter.autonomy['external-send'] === 2) {
-      return 'ask'
-    }
-    return 'auto'
+    return charterMode
   }
 
   /** Whether a session represents an unattended duty activation rather than an interactive Work or `chat:` session. */
   function isUnattendedActivation(session: Session, resident?: ResidentId): boolean {
-    if (session.id.startsWith('chat:') || service.activationOf(session) === undefined) return false
+    if (session.id.startsWith('chat:')) return false
+    const activation = service.activationOf(session)
+    if (activation === undefined) return false
     if (resident !== undefined && typeof ctx.residents.threads === 'function') {
       const threads = ctx.residents.threads(resident)
       if (threads.some(thread => thread.sessionId === session.id && thread.topicKey.startsWith('chat:'))) {
@@ -391,8 +417,10 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       const event: { readonly type?: string; readonly data?: unknown } | undefined = session.eventAt(SessionSeq(seq))
       if (event?.type !== 'user/message' || typeof event.data !== 'object' || event.data === null) continue
       const source = (event.data as { readonly source?: { readonly kind?: unknown } }).source
-      if (source?.kind === 'chat' || source?.kind === 'space-chat' || source?.kind === 'user') return false
-      if (source?.kind === 'duty-trigger') break
+      if (source?.kind === 'duty-trigger') return true
+      if (source?.kind === 'chat' || source?.kind === 'space-chat' || source?.kind === 'user' || source?.kind === 'work' || source?.kind === 'agent-message' || source === undefined) {
+        return false
+      }
     }
     return true
   }
@@ -839,8 +867,13 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       : evaluateAdmitted(agent, admitted, charter)
     if (!evaluation.available) return deny('AUTONOMY_UNAVAILABLE', UNAVAILABLE)
     const { classification, effectiveLevel: level } = evaluation
-    const interactive = canPromptOnDemand(agent.session)
     const unattended = isUnattendedActivation(agent.session, evaluation.residentId)
+    const stage2Workspace = ctx.get('workspaceDomain' as string) !== undefined
+    const approvalService = ctx.get('approval')
+    if (!unattended && stage2Workspace && approvalService?.effectivePolicy(agent.session) === 'never') {
+      setApprovalPolicy(agent.session, 'ask')
+    }
+    const interactive = canPromptOnDemand(agent.session)
     let scopeApprovalReason: string | undefined
     if (classification.kind === 'scope-violation') {
       if (mode === 'full') {
@@ -948,7 +981,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       : fullBypass
         ? false
         : (levelEscalated || askByMode)))
-    const report = !preCovered && level === 3 && !fullBypass && (mode !== 'ask' || service.inbox() !== undefined)
+    const report = !preCovered && level === 3 && !fullBypass && (!stage2Workspace || unattended) && (mode !== 'ask' || service.inbox() !== undefined)
     if (!approve && !report && !unattested && !fullBypass && !preCovered) return next()
     if (report && service.inbox() === undefined) {
       return deny('AUTONOMY_NO_INBOX', `Not executed: ${where} must be reported to a human, and no inbox is available.`)

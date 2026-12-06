@@ -103,7 +103,14 @@ describe('change stream', () => {
     get.mockRestore()
     await domain.act('ghost.make', {}, human(owner))
     await domain.act('label.create', { name: 'l', id: 'visible' }, human(owner))
-    expect(((await next).value as WorkspaceChange).patches).toMatchObject([{ id: 'visible' }])
+    const first = (await next).value as WorkspaceChange
+    expect(first.patches).toMatchObject([{ id: 'visible' }])
+    expect(first.seq).toBe(1)
+    const second = stream.next()
+    await domain.act('label.create', { name: 'l2', id: 'visible-2' }, human(owner))
+    const nextBatch = (await second).value as WorkspaceChange
+    expect(nextBatch.patches).toMatchObject([{ id: 'visible-2' }])
+    expect(nextBatch.seq).toBe(2)
   })
 
   it('ends when the member loses access, and rethrows read failures', async () => {

@@ -12,7 +12,7 @@ import { TeamActivity } from './activity.ts'
 import { errorMessage, TeamError } from './error.ts'
 import { TeamJournal } from './journal.ts'
 import { TeamRuntimeLifecycle } from './lifecycle.ts'
-import { resolveSessionSwarmModeFromWorkspace, type ResolvedOrgResident, type ResolvedSessionSwarmMode } from './org-bridge.ts'
+import { residentSlug, resolveSessionSwarmModeFromWorkspace, type ResolvedOrgResident, type ResolvedSessionSwarmMode } from './org-bridge.ts'
 import { teamProjectionDefinition, teamProjectionView, withLeadOrgIdentity } from './projection.ts'
 import { resolveActiveMember, TeamRoster } from './roster.ts'
 import type { TeamMembership } from './roster.ts'
@@ -350,7 +350,47 @@ export class TeamService extends Service {
     const membership = this.roster.membership(caller)
     request.signal.throwIfAborted()
     const { root } = membership
-    const target = resolveActiveMember(root, this.journal.state(root), request.target)
+    const state = this.journal.state(root)
+    let target: { id: SessionId; name: string }
+    try {
+      target = resolveActiveMember(root, state, request.target)
+    } catch (error: unknown) {
+      if (!(error instanceof TeamError) || error.code !== 'TEAM_MEMBER_NOT_FOUND' || membership.role !== 'lead') {
+        throw error
+      }
+      const raw = request.target.trim()
+      const slug = residentSlug(raw)
+      const { matchedOrg, collided } = this.roster.resolveUnclaimedOrgResident(root, {
+        residentId: raw,
+        displayName: raw,
+        ...(slug.length > 0 ? { name: slug } : {}),
+      })
+      if (matchedOrg === undefined || collided) throw error
+      const content = [
+        { type: 'text' as const, text: `Team message from ${membership.name}:` },
+        ...structuredClone(request.content),
+      ]
+      if (Buffer.byteLength(JSON.stringify(content), 'utf8') > this.config.maxMessageBytes) {
+        throw new TeamError(`team message exceeds ${this.config.maxMessageBytes} bytes`, 'TEAM_MESSAGE_TOO_LARGE')
+      }
+      const spawned = await this.roster.spawn(caller, {
+        name: matchedOrg.slug || residentSlug(matchedOrg.displayName) || 'teammate',
+        displayName: matchedOrg.displayName,
+        residentId: matchedOrg.residentId,
+        description: matchedOrg.roleTitle ?? matchedOrg.displayName,
+        context: 'fresh',
+        provider: 'spawn',
+        prompt: content,
+        signal: request.signal,
+      })
+      this.activity.notify(membership.id)
+      const synthetic = createUserMessage({
+        content,
+        source: { kind: 'agent-message', form: 'relay', senderSessionId: caller.id },
+      })
+      void spawned
+      return { messageId: synthetic.id }
+    }
     if (target.id === caller.id) throw new TeamError('a Team member cannot message itself', 'TEAM_SELF_MESSAGE')
     const content = [
       { type: 'text' as const, text: `Team message from ${membership.name}:` },

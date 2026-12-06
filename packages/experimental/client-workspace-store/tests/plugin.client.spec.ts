@@ -62,4 +62,35 @@ describe('workspace store plugin', () => {
     lease.abort()
     await fiber.dispose()
   })
+
+  it('keeps the cache and stream mounted across permission refreshes when identity stays unchanged', async () => {
+    const { fake, access } = boot()
+    const identity = new AbortController()
+    const firstSnap = new AbortController()
+    const secondSnap = new AbortController()
+    const accessWithIdentity = Object.assign(access, {
+      getIdentity: () => (identity.signal.aborted ? undefined : identity.signal),
+    })
+    const fiber = ctx!.plugin({ inject, apply })
+    await fiber.await()
+    const store = (ctx as Context & { workspaceStore: { load(kind: 'label'): Promise<void>; all(kind: 'label'): unknown[] } }).workspaceStore
+    await store.load('label')
+
+    accessWithIdentity.set({ signal: firstSnap.signal })
+    await vi.waitFor(() => { expect(store.all('label')).toHaveLength(1) })
+    expect(fake.generations).toHaveLength(1)
+
+    // Simulate space/changed invalidating snapshot signal and revision while member identity stays identical.
+    firstSnap.abort()
+    accessWithIdentity.set({ signal: secondSnap.signal })
+    await Promise.resolve()
+    expect(fake.generations).toHaveLength(1)
+    expect(store.all('label')).toHaveLength(1)
+
+    // Ending the member identity immediately detaches and clears cached entities.
+    identity.abort()
+    accessWithIdentity.set({ signal: undefined })
+    await vi.waitFor(() => { expect(store.all('label')).toHaveLength(0) })
+    await fiber.dispose()
+  })
 })

@@ -366,8 +366,7 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main', key: INBOX_PANEL, locale: INBOX_NS,
     inject: () => ({
-      ...inbox, t: tInbox, onFocusItem, cards,
-      onOpenAllowances: ctx.get('settingsNavigation') === undefined ? undefined : () => { ctx.get('settingsNavigation')?.openSection('agents') },
+      ...inbox, t: tInbox, onFocusItem,
       onOpenNotifications: ctx.get('settingsNavigation') === undefined ? undefined : () => { ctx.get('settingsNavigation')?.openSection('general') },
       onOpenSession: ctx.get('layout') === undefined ? undefined : () => { ctx.get('layout')?.selectPanel(null) },
     }),

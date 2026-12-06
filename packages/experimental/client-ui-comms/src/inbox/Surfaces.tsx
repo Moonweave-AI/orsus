@@ -1,9 +1,9 @@
-/** Inbox surfaces that live outside the page: the sidebar count and the notification for a new approval request. */
+/** Inbox surfaces that live outside the page: the sidebar count and the notification for domain Inbox updates. */
 
 import { useEffect, useRef, useState } from 'react'
 import { Toast } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InboxEntity } from '../kinds.ts'
-import { tabOf, type InboxTranslate } from './model.ts'
+import { isWorkspaceInboxItem, tabOf, type InboxTranslate } from './model.ts'
 
 /** Props of {@link InboxBadge}. */
 export interface InboxBadgeProps {
@@ -12,13 +12,23 @@ export interface InboxBadgeProps {
   readonly useItems: <T>(select: (items: readonly InboxEntity[]) => T) => T
 }
 
+function isOpenDomainItem(item: InboxEntity, now: number): boolean {
+  if (!isWorkspaceInboxItem(item)) return false
+  const tab = tabOf(item, now)
+  return tab === 'needs' || (tab === 'updates' && item.unread)
+}
+
 /**
- * Sidebar count of items that wait on the viewer in Priority.
+ * Sidebar count of open domain Inbox items (Tasks, Projects, Calendar, Goals) waiting on the viewer.
+ * Runtime permission approvals never increment the Inbox badge.
  * @param props - translate and the bound item hook.
  * @returns the count, or nothing when no item waits.
  */
 export function InboxBadge({ t, useItems }: InboxBadgeProps) {
-  const waiting = useItems(items => items.filter(item => tabOf(item, Date.now()) === 'needs').length)
+  const waiting = useItems((items) => {
+    const now = Date.now()
+    return items.filter(item => isOpenDomainItem(item, now)).length
+  })
   if (waiting === 0) return null
   return <span title={t('waitingOnYou', { waiting })}>{waiting}</span>
 }
@@ -36,19 +46,20 @@ export interface InboxNotificationsProps {
   readonly openItem?: ((item: InboxEntity) => void) | undefined
 }
 
-function isActionableOpenItem(item: InboxEntity): boolean {
-  return item.status === 'open' && (item.kind === 'approval' || item.kind === 'decision' || item.kind === 'question')
+function isNotifiableDomainItem(item: InboxEntity): boolean {
+  return isWorkspaceInboxItem(item) && item.status === 'open' && !item.dismissed
 }
 
 /**
- * Toast for each open approval, decision, or question that arrives after the page loaded, while notifications are on.
+ * Toast for each new Task, Project, Calendar, or Goal Inbox item that arrives after mount while notifications are on.
+ * Runtime permission approvals are handled exclusively inside their active conversation window.
  * @param props - translate, the bound item and preference hooks, and the navigation callbacks.
  * @returns one toast, or nothing.
  */
 export function InboxNotifications({ t, useItems, useEnabled, openInbox, openItem }: InboxNotificationsProps) {
   const enabled = useEnabled(value => value)
   const items = useItems(all => all)
-  const open = items.filter(isActionableOpenItem).map(item => item.id).join('\n')
+  const open = items.filter(isNotifiableDomainItem).map(item => item.id).join('\n')
   const seen = useRef<ReadonlySet<string> | undefined>(undefined)
   const [shown, setShown] = useState<string>()
   useEffect(() => {
@@ -61,7 +72,7 @@ export function InboxNotifications({ t, useItems, useEnabled, openInbox, openIte
   }, [open, enabled])
   if (shown === undefined) return null
   const active = items.find(item => item.id === shown)
-  return <Toast key={shown} text={t('newApprovalNeedsYou')}
+  return <Toast key={shown} text={active?.title ?? t('newDomainItemNeedsYou')}
     actions={[{
       prefix: ' ',
       label: t('openInbox'),

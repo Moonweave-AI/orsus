@@ -17,7 +17,13 @@ export type InboxTranslate = TranslateNS<typeof NS>
 /** Kind of an Inbox item. */
 export type InboxItemKind = InboxEntity['kind']
 
-/** The four lists of the Inbox: items that need the member, updates to acknowledge, Later, and Done. */
+/** The four workspace domains surfaced in Inbox: Tasks, Projects, Calendar, and Goals. */
+export type InboxCategory = 'task' | 'project' | 'calendar' | 'goal'
+
+/** Ordered Inbox domain categories shown as filter pills. */
+export const INBOX_CATEGORIES: readonly InboxCategory[] = ['task', 'project', 'calendar', 'goal']
+
+/** The three status lists of the Inbox: active items, Snoozed (Later), and Done. */
 export type InboxTab = 'needs' | 'updates' | 'later' | 'done'
 
 /** Reach of an allow decision. `always` changes the agent's charter. */
@@ -48,12 +54,67 @@ export const INBOX_KINDS: readonly InboxItemKind[] = ['approval', 'decision', 'r
 
 /**
  * Whether an Inbox entity represents a runtime tool/permission approval or tool-call draft.
- * Runtime permission prompts belong in the originating conversation or Main Agent window rather than Inbox.
+ * Runtime permission prompts belong strictly in the active conversation window rather than Inbox.
  * @param item - Inbox entity to classify.
  * @returns true when the item is a runtime tool or permission request.
  */
 export function isRuntimePermissionItem(item: InboxEntity): boolean {
-  return item.kind === 'approval' || item.toolCall !== undefined || (item.kind === 'decision' && item.title.startsWith('Draft: '))
+  return item.kind === 'approval'
+    || item.toolCall !== undefined
+    || (item.kind === 'decision' && item.title.startsWith('Draft: '))
+    || item.basis?.startsWith('session-approval:') === true
+    || item.basis?.startsWith('autonomy:') === true
+    || item.basis?.startsWith('workspace-action:') === true
+}
+
+/**
+ * Resolve which of the four Inbox workspace domains (`task` | `project` | `calendar` | `goal`) an entity belongs to.
+ * Runtime permission approvals, tool drafts, runtime questions, and chat mentions return `undefined`.
+ * @param item - Inbox entity to classify.
+ * @returns the domain category, or `undefined` when the item does not belong in Inbox.
+ */
+export function inboxCategoryOf(item: InboxEntity): InboxCategory | undefined {
+  if (isRuntimePermissionItem(item)) return undefined
+  if (item.kind === 'mention' || item.kind === 'question') return undefined
+  if (item.category !== undefined) return item.category
+  if (item.task !== undefined) return 'task'
+  if (item.project !== undefined) return 'project'
+  if (item.calendar !== undefined) return 'calendar'
+  if (item.goal !== undefined) return 'goal'
+  const basis = item.basis
+  if (basis !== undefined) {
+    if (basis.startsWith('task:')) return 'task'
+    if (basis.startsWith('project:') || basis.startsWith('milestone:')) return 'project'
+    if (basis.startsWith('calendar:') || basis.startsWith('block:') || basis.startsWith('schedule:')) return 'calendar'
+    if (basis.startsWith('goal:') || basis.startsWith('kr:')) return 'goal'
+  }
+  return undefined
+}
+
+/**
+ * Whether an Inbox entity belongs in the domain-focused Inbox page, badge, and notifications
+ * (strictly Tasks, Projects, Calendar, and Goals; never permission approvals or chat mentions).
+ * @param item - Inbox entity to test.
+ * @returns true when the item belongs in Inbox.
+ */
+export function isWorkspaceInboxItem(item: InboxEntity): boolean {
+  return inboxCategoryOf(item) !== undefined
+}
+
+/**
+ * Localized label of one Inbox domain category.
+ * @param category - domain category.
+ * @param t - Inbox translate.
+ * @returns localized category name.
+ */
+export function categoryLabel(category: InboxCategory, t: InboxTranslate): string {
+  switch (category) {
+    case 'task': return t('categoryTask')
+    case 'project': return t('categoryProject')
+    case 'calendar': return t('categoryCalendar')
+    case 'goal': return t('categoryGoal')
+    default: return assertNever(category)
+  }
 }
 
 /**

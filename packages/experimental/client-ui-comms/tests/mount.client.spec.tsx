@@ -207,10 +207,10 @@ describe('client mount', () => {
     const mainInbox = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === INBOX_PANEL)
     const inboxInjected = mainInbox?.meta.inject?.() as {
       onFocusItem: (listener: (id: string) => void) => () => void
+      onOpenAllowances?: () => void
       onOpenNotifications?: () => void
-      cards: { t: (key: string) => string }
     }
-    expect(inboxInjected.cards.t('card.publish')).toBe('approval:card.publish')
+    expect(inboxInjected.onOpenAllowances).toBeUndefined()
     inboxInjected.onOpenNotifications?.()
     expect(env.openSection).toHaveBeenCalledWith('general')
 

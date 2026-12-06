@@ -35,6 +35,7 @@ import { grantSettled, registerAllowances } from './allowances.ts'
 import { createChatReplyBridge, type ChatReplyBridge } from './chat-reply-bridge.ts'
 import { createCollabCoordinator, type CollabCoordinatorHandle } from './collab-coordinator.ts'
 import { bumpPatch, spacesOf, type CommsContext } from './core.ts'
+import { registerDomainInboxFeed } from './domain-inbox-feed.ts'
 import { createFloorController, type FloorController } from './floor-controller.ts'
 import { GROUP_KIND, registerGroups } from './groups.ts'
 import { registerInbox } from './inbox.ts'
@@ -875,6 +876,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       return next()
     })
     yield watchChanges(ctx, c)
+    yield registerDomainInboxFeed(c)
     yield c.workspace.onSettled(async (settled) => { await grantSettled(c, settled) })
   }, 'workspace-comms')
   registerScheduleReminderPolicy(ctx)

@@ -131,6 +131,8 @@ export class WorkspaceController extends TypertRemoteService {
     const { member, peer } = this.actor()
     const queue: WorkspaceChange[] = []
     let wake: (() => void) | undefined
+    let streamEpoch = ''
+    let streamSeq = 0
     const onAbort = (): void => { wake?.() }
     const stop = this.ctx.workspaceDomain.watch((change) => {
       if (change.spaceId !== member.spaceId) return
@@ -152,7 +154,13 @@ export class WorkspaceController extends TypertRemoteService {
           continue
         }
         const patches = this.hydrate(next.patches, { kind: 'human', id: member.principalId, spaceId: member.spaceId })
-        if (patches.length > 0) yield { ...next, patches }
+        if (patches.length > 0) {
+          if (next.epoch !== streamEpoch) {
+            streamEpoch = next.epoch
+            streamSeq = 0
+          }
+          yield { ...next, seq: ++streamSeq, patches }
+        }
       }
     } finally {
       signal.removeEventListener('abort', onAbort)

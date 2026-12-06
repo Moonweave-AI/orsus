@@ -429,6 +429,7 @@ export class SpaceController extends TypertRemoteService {
         return
       }
       if (await this.executionSessions.isCoordinator(agent.id)) return
+      const stage2Workspace = ctx.get('workspaceDomain' as string) !== undefined
       const parentId = agent.session.header.origin === 'subagent' ? agent.session.header.parentSession : undefined
       if (parentId !== undefined && this.registry.getSessionWorkSet(String(agent.id)) === undefined
         && this.registry.getSessionRun(String(agent.id)) === undefined) {
@@ -439,7 +440,7 @@ export class SpaceController extends TypertRemoteService {
         const parent = ctx.get('agents')?.get(parentId)
         const authorization = parent === undefined ? undefined
           : ctx.get('sessionProjections')?.stateOf(parent.session, 'nativeConversationAuthorization')
-        if (parentRun === undefined && parentSet === undefined && parent !== undefined
+        if (!stage2Workspace && parentRun === undefined && parentSet === undefined && parent !== undefined
           && parent.session.header.origin !== 'subagent' && authorization?.localOwner === true) {
           const permissions = ctx.get('permissionPresets')
           const candidateSpaceId = authorization.spaceId ?? residentPersonaSpaceId(ctx, String(parent.id))
@@ -458,7 +459,8 @@ export class SpaceController extends TypertRemoteService {
           }
         }
         // A directory run's pages belong to its one dedicated Session, so its helpers inherit nothing.
-        if (parentRun?.assigneeSource !== 'directory' && parentSet !== undefined && parentSet.authorizedBy !== null
+        if ((!stage2Workspace || parentRun !== undefined || parentSet?.aiMemberId != null)
+          && parentRun?.assigneeSource !== 'directory' && parentSet !== undefined && parentSet.authorizedBy !== null
           && (parentSet.aiMemberId !== null || authorization?.localOwner === true
             || parentSet.purpose === null && parent?.session.header.origin === 'subagent')) {
           if (parentRun !== undefined && (parentRun.endedAt !== null || parentRun.phase !== 'running')) {
@@ -4327,6 +4329,9 @@ export class SpaceController extends TypertRemoteService {
     principalId: string
     run: (RunRecord & { id: string }) | null } | undefined {
     const set = this.registry.getSessionWorkSet(sessionId)
+    if (this.ctx.get('workspaceDomain' as string) !== undefined && set !== undefined && set.aiMemberId === null && set.runId === null) {
+      return undefined
+    }
     const session = this.ctx.get('agents')?.get(SessionId(sessionId))?.session
     if (set !== undefined && session !== undefined) assertHelperScope(this.ctx, this.registry, session, set)
     const run = this.registry.getSessionRun(sessionId)
@@ -4572,6 +4577,7 @@ export class SpaceController extends TypertRemoteService {
   }
 
   private installNative(agent: Agent): void {
+    if (this.ctx.get('workspaceDomain' as string) !== undefined) return
     const sessionId = String(agent.id)
     if (this.nativeTools.has(sessionId)) return
     const query = this.ctx.get('sessionQuery')

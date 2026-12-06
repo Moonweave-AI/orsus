@@ -219,6 +219,9 @@ export interface SessionFields {
 /** Kind of an Inbox item. */
 export type InboxKind = 'approval' | 'question' | 'decision' | 'review' | 'failure' | 'info' | 'mention'
 
+/** Workspace domain category surfaced in the Inbox page (`task` | `project` | `calendar` | `goal`). */
+export type InboxDomainCategory = 'task' | 'project' | 'calendar' | 'goal'
+
 /** Lifecycle of an Inbox item for the viewer. */
 export type InboxStatus = 'open' | 'allowed' | 'denied' | 'withdrawn' | 'resolved'
 
@@ -285,10 +288,16 @@ export interface InboxFields {
   readonly draft?: { readonly to: readonly string[]; readonly subject?: string; readonly body: string }
   /** Evidence line of the item. */
   readonly basis?: string
+  /** Workspace domain category when the item belongs to Tasks, Projects, Calendar, or Goals. */
+  readonly category?: InboxDomainCategory
   /** Task a review item or task-triggered item concerns. */
   readonly task?: string
   /** Project a project-triggered item concerns. */
   readonly project?: string
+  /** Calendar block or schedule a calendar-triggered item concerns. */
+  readonly calendar?: string
+  /** Goal or key result a goal-triggered item concerns. */
+  readonly goal?: string
   /** Replay operation metadata for an approval item. */
   readonly op?: { readonly action: string; readonly input: Readonly<Record<string, JsonValue>>; readonly actor: string }
   /** Connector an alert asks to re-authorize. */

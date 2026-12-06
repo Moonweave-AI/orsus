@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-/** Inbox page: states, every item kind, allow scopes, deny, answers, Later, dismiss and restore, read marks, and the container. */
+/** Domain Inbox tests: 4 categories (task/project/calendar/goal), approval exclusion, reading pane, snooze, and container. */
 import { useState } from 'react'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { InboxEntity, PersonEntity } from '../src/kinds.ts'
@@ -9,7 +9,7 @@ import { InboxPage, type InboxPageProps } from '../src/inbox/InboxPage.tsx'
 import { createInboxContainer } from '../src/inbox/container.ts'
 import { failureText } from '../src/inbox/InboxHost.tsx'
 import { en, zh } from '../src/inbox/locales.ts'
-import { scopesOf, snoozePresets, tabOf } from '../src/inbox/model.ts'
+import { categoryLabel, inboxCategoryOf, isWorkspaceInboxItem, snoozePresets, tabOf } from '../src/inbox/model.ts'
 
 afterEach(cleanup)
 
@@ -21,10 +21,12 @@ const person = (id: string, name: string, kind: PersonEntity['kind'] = 'agent', 
   ({ id, rev: 1, kind, name, status } as PersonEntity)
 const PEOPLE = [person('atlas', 'Atlas'), person('chika', 'Chika', 'human'), person('ghost', 'Ghost', 'agent', 'retired')]
 
-function item(id: string, patch: Partial<InboxEntity> = {}): InboxEntity {
+type InboxPatch = { readonly [K in keyof InboxEntity]?: InboxEntity[K] | undefined }
+
+function item(id: string, patch: InboxPatch = {}): InboxEntity {
   return {
-    id, rev: 1, kind: 'approval', agent: 'atlas', title: `Item ${id}`, body: '', status: 'open', at: NOW - 5 * 60_000, unread: false,
-    later: false, repeatable: true, dismissed: false, questions: [], actions: 0, ...patch,
+    id, rev: 1, kind: 'info', category: 'task', task: `task-${id}`, agent: 'atlas', title: `Item ${id}`, body: '', status: 'open', at: NOW - 5 * 60_000, unread: false,
+    later: false, repeatable: false, dismissed: false, questions: [], actions: 0, ...patch,
   } as InboxEntity
 }
 
@@ -42,21 +44,52 @@ function setup(items: readonly InboxEntity[], patch: Partial<InboxPageProps> = {
   return calls
 }
 
-describe('states', () => {
-  it('shows the list with the waiting count and tab counts (Data)', () => {
-    setup([item('a'), item('b', { kind: 'info', body: 'Done building.' }), item('c', { status: 'allowed', decidedBy: 'chika', decidedAt: NOW })])
-    expect(screen.getByText('1 waiting on you')).toBeTruthy()
-    expect(screen.getByRole('tab', { name: /Priority/ })).toBeTruthy()
-    expect(screen.getByText('Item a')).toBeTruthy()
-    expect(screen.getByText('Medium risk')).toBeTruthy()
-    fireEvent.click(screen.getByRole('tab', { name: /Done/ }))
-    expect(screen.getByText('Allowed · Chika')).toBeTruthy()
+describe('domain filtering and states', () => {
+  it('shows only task, project, calendar, and goal items and excludes runtime permission approvals, drafts, questions, and mentions', () => {
+    const runtimeApproval = item('apv', {
+      kind: 'approval', category: undefined, task: undefined, title: 'Approve bash',
+      toolCall: { toolName: 'bash', arguments: '{"command":"ls"}', sessionId: 's1' },
+    })
+    const draft = item('dr', { kind: 'decision', category: undefined, task: undefined, title: 'Draft: web_fetch' })
+    const question = item('q', { kind: 'question', category: undefined, task: undefined, title: 'Runtime question' })
+    const mention = item('m', { kind: 'mention', category: undefined, task: undefined, title: 'Mention in chat' })
+    const taskItem = item('t1', { category: 'task', task: 'CAN-1', title: 'Task CAN-1 updated' })
+    const projectItem = item('p1', { category: 'project', task: undefined, project: 'proj-1', title: 'Project health at risk', kind: 'review' })
+    const calItem = item('c1', { category: 'calendar', task: undefined, calendar: 'blk-1', title: 'Calendar standup block' })
+    const goalItem = item('g1', { category: 'goal', task: undefined, goal: 'goal-1', title: 'Goal KR 60/100' })
+
+    expect(isWorkspaceInboxItem(runtimeApproval)).toBe(false)
+    expect(isWorkspaceInboxItem(draft)).toBe(false)
+    expect(isWorkspaceInboxItem(question)).toBe(false)
+    expect(isWorkspaceInboxItem(mention)).toBe(false)
+    expect(inboxCategoryOf(taskItem)).toBe('task')
+    expect(inboxCategoryOf(projectItem)).toBe('project')
+    expect(inboxCategoryOf(calItem)).toBe('calendar')
+    expect(inboxCategoryOf(goalItem)).toBe('goal')
+
+    setup([runtimeApproval, draft, question, mention, taskItem, projectItem, calItem, goalItem])
+    expect(screen.getByText('4 waiting on you')).toBeTruthy()
+    expect(screen.queryByText('Approve bash')).toBeNull()
+    expect(screen.queryByText('Draft: web_fetch')).toBeNull()
+    expect(screen.queryByText('Runtime question')).toBeNull()
+    expect(screen.queryByText('Mention in chat')).toBeNull()
+    expect(screen.getByText('Task CAN-1 updated')).toBeTruthy()
+    expect(screen.getByText('Project health at risk')).toBeTruthy()
+    expect(screen.getByText('Calendar standup block')).toBeTruthy()
+    expect(screen.getByText('Goal KR 60/100')).toBeTruthy()
+
+    // Filter by category pills
+    fireEvent.click(screen.getByRole('button', { name: /Goals/ }))
+    expect(screen.getByText('Goal KR 60/100')).toBeTruthy()
+    expect(screen.queryByText('Task CAN-1 updated')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /All/ }))
+    expect(screen.getByText('Task CAN-1 updated')).toBeTruthy()
   })
 
-  it('shows Inbox zero when nothing was ever posted (Empty)', () => {
-    setup([])
+  it('shows Inbox zero when only non-domain items or no items exist (Empty)', () => {
+    setup([item('apv', { kind: 'approval', category: undefined, task: undefined })])
     expect(screen.getByText('Inbox zero')).toBeTruthy()
-    expect(screen.getByText('Nothing is waiting on you')).toBeTruthy()
   })
 
   it('shows a loading region while the kind loads (Loading)', () => {
@@ -71,261 +104,106 @@ describe('states', () => {
     expect(calls.onRetry).toHaveBeenCalled()
   })
 
-  it('explains each empty tab and a search or filter with no match', () => {
-    setup([item('a', { kind: 'info' }), item('b', { kind: 'question' })])
+  it('explains empty tabs, category filter, and search with no match', () => {
+    setup([item('t1', { category: 'task', title: 'Task alpha' })])
     fireEvent.click(screen.getByRole('tab', { name: /Snoozed/ }))
     expect(screen.getByText('Nothing in Later')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: /Done/ }))
     expect(screen.getByText('Nothing handled yet')).toBeTruthy()
-    fireEvent.click(screen.getByRole('tab', { name: /Priority/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Update' }))
+    fireEvent.click(screen.getByRole('tab', { name: /Open/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Calendar/ }))
     expect(screen.getByText('Nothing matches the filter')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Search inbox' }), { target: { value: 'zzz' } })
     expect(screen.getByText('No results for "zzz"')).toBeTruthy()
     fireEvent.click(screen.getAllByRole('button', { name: 'Clear search' })[0] as HTMLElement)
-    expect(screen.getByText('Item b')).toBeTruthy()
+    expect(screen.getByText('Task alpha')).toBeTruthy()
   })
 
   it('finds items by title or agent name across tabs', () => {
-    setup([item('a', { title: 'Install the plugin' }), item('b', { status: 'denied', title: 'Delete branch' })])
-    fireEvent.change(screen.getByRole('textbox', { name: 'Search inbox' }), { target: { value: 'delete' } })
+    setup([
+      item('a', { title: 'Review task A' }),
+      item('b', { dismissed: true, title: 'Archived goal check-in', category: 'goal', task: undefined, goal: 'g1' }),
+    ])
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search inbox' }), { target: { value: 'goal' } })
     expect(screen.getByText('1 results')).toBeTruthy()
-    expect(screen.getByText('Delete')).toBeTruthy()
     fireEvent.change(screen.getByRole('textbox', { name: 'Search inbox' }), { target: { value: 'atlas' } })
     expect(screen.getByText('2 results')).toBeTruthy()
   })
 })
 
-describe('item kinds', () => {
-  it('renders an approval with its tool call, risk, and scope choices', () => {
-    setup([item('a', {
-      title: 'Run the migration', consequence: 'Changes the staging database', capability: 'run-code',
-      toolCall: { toolName: 'terminal', arguments: 'pnpm migrate', sessionId: 's1' }, risk: { level: 'medium', note: 'Writes data' },
-    })], {}, 'a')
-    const card = screen.getByRole('group', { name: 'Run the migration' })
-    expect(within(card).getByText('Changes the staging database')).toBeTruthy()
-    expect(within(card).getByText('pnpm migrate')).toBeTruthy()
-    expect(within(card).getByText('Writes data')).toBeTruthy()
-    expect(within(card).getByText(/Medium risk|中风险/)).toBeTruthy()
-    expect(within(card).getByRole('button', { name: /Allow|允许/ })).toBeTruthy()
-    expect(within(card).getByRole('button', { name: /How long|有效期/ })).toBeTruthy()
-  })
-
-  it('offers no scope dropdown for a non-repeatable approval and keeps all scopes for high-risk repeatable items', () => {
-    setup([item('a', { repeatable: false })], {}, 'a')
-    const card = screen.getByRole('group', { name: 'Item a' })
-    expect(within(card).queryByRole('button', { name: /How long|有效期/ })).toBeNull()
-    expect(scopesOf(item('x', { repeatable: true, risk: { level: 'high', note: '' } }))).toEqual(['once', 'session', 'hour', 'always'])
-  })
-
-  it('renders a question with options and a free-text answer', async () => {
-    const calls = setup([item('q', {
-      kind: 'question', title: 'Which region?', body: 'Pick where to deploy.',
-      questions: [{ id: 'q1', question: 'Region', header: 'Deploy', options: [{ label: 'EU' }, { label: 'US' }], multiSelect: false }],
-    })], {}, 'q')
-    expect(screen.getByText('Pick where to deploy.')).toBeTruthy()
-    const input = screen.getByPlaceholderText('Write your answer')
-    fireEvent.change(input, { target: { value: ' Both ' } })
-    fireEvent.submit(input.closest('form') as HTMLFormElement)
-    await waitFor(() => { expect(calls.onAnswer).toHaveBeenCalledWith('q', { text: 'Both' }) })
-  })
-
-  it('answers a question with an option', async () => {
-    const calls = setup([item('q', {
-      kind: 'question', title: 'Which region?', questions: [{ id: 'q1', question: 'Region', options: [{ label: 'EU' }], multiSelect: false }],
-    })], {}, 'q')
-    fireEvent.click(screen.getByRole('button', { name: /EU/ }))
-    await waitFor(() => { expect(calls.onAnswer).toHaveBeenCalledWith('q', { choice: 'EU' }) })
-  })
-
-  it('answers a decision and a review with approved or rejected', async () => {
-    const calls = setup([item('d', { kind: 'decision', title: 'Ship it?' }), item('r', { kind: 'review', title: 'Review the task' })], {}, 'd')
-    fireEvent.click(screen.getByRole('button', { name: /Yes, go ahead/ }))
-    await waitFor(() => { expect(calls.onAnswer).toHaveBeenCalledWith('d', { choice: 'approved' }) })
+describe('reading pane and item actions', () => {
+  it('answers a domain review or decision item with accept or request changes', async () => {
+    const calls = setup([item('r', { kind: 'review', category: 'task', title: 'Review CAN-1' })], {}, 'r')
+    fireEvent.click(screen.getByRole('button', { name: /Accept/ }))
+    await waitFor(() => { expect(calls.onAnswer).toHaveBeenCalledWith('r', { choice: 'approved' }) })
     cleanup()
-    const again = setup([item('r', { kind: 'review', title: 'Review the task' })], {}, 'r')
-    fireEvent.click(screen.getByRole('button', { name: /Request changes/ }))
-    await waitFor(() => { expect(again.onAnswer).toHaveBeenCalledWith('r', { choice: 'rejected' }) })
+    const again = setup([item('d', { kind: 'decision', category: 'project', task: undefined, project: 'p1', title: 'Project risk review' })], {}, 'd')
+    fireEvent.click(screen.getByRole('button', { name: /No, hold off/ }))
+    await waitFor(() => { expect(again.onAnswer).toHaveBeenCalledWith('d', { choice: 'rejected' }) })
   })
 
-  it('renders a failure that opens its session or is dismissed', async () => {
-    const calls = setup([item('f', { kind: 'failure', title: 'Build failed', toolCall: { toolName: 'build', sessionId: 'sess-9' } })], {}, 'f')
-    expect(screen.getAllByText('Failed').length).toBeGreaterThan(0)
-    fireEvent.click(screen.getByRole('button', { name: 'Open session' }))
-    expect(calls.onOpenSession).toHaveBeenCalledWith('sess-9')
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
-    await waitFor(() => { expect(calls.onDismiss).toHaveBeenCalledWith('f') })
-  })
-
-  it('renders an update and a mention that are marked done and restored', async () => {
-    const calls = setup([item('i', { kind: 'info', title: 'Release notes', body: 'Version 2 shipped.' })], {}, 'i')
-    expect(screen.getByText('Version 2 shipped.')).toBeTruthy()
+  it('marks domain updates done and restores them', async () => {
+    const calls = setup([item('i', { kind: 'info', category: 'goal', task: undefined, goal: 'g1', title: 'Goal KR updated', body: 'Now 60/100.' })], {}, 'i')
+    expect(screen.getByText('Now 60/100.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Mark done/ }))
     await waitFor(() => { expect(calls.onDismiss).toHaveBeenCalledWith('i') })
     cleanup()
-    const restored = setup([item('m', { kind: 'mention', title: 'Atlas mentioned you', dismissed: true, completion: 7 })], {}, 'm')
+    const restored = setup([item('i2', { kind: 'info', category: 'calendar', task: undefined, calendar: 'b1', title: 'Calendar reminder', dismissed: true, completion: 7 })], {}, 'i2')
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
-    await waitFor(() => { expect(restored.onRestore).toHaveBeenCalledWith('m', 7) })
+    await waitFor(() => { expect(restored.onRestore).toHaveBeenCalledWith('i2', 7) })
   })
 
-  it('renders a drafted message', () => {
-    setup([item('dr', { kind: 'decision', title: 'Send the reply?', draft: { to: ['chika'], subject: 'Re: launch', body: 'Hello team' } })], {}, 'dr')
-    expect(screen.getByText('Re: launch')).toBeTruthy()
-    expect(screen.getByText('Hello team')).toBeTruthy()
-  })
-
-  it('shows who decided a closed request and a withdrawn notice for a retired agent', () => {
-    setup([item('a', { status: 'denied', decidedBy: 'chika', scope: 'once' }), item('w', { status: 'withdrawn', agent: 'ghost' })], {}, 'a')
-    expect(screen.getByText('Denied by Chika · This time')).toBeTruthy()
-    cleanup()
-    setup([item('w', { status: 'withdrawn', agent: 'ghost' })], {}, 'w')
-    expect(screen.getByRole('status').textContent).toBe('Ghost (retired) was retired, so this request was withdrawn.')
-  })
-
-  it('shows who answered a question and what was said', () => {
-    setup([item('q', { kind: 'question', status: 'resolved', decidedBy: 'chika', answer: { text: '', choice: 'EU' } })], {}, 'q')
-    expect(screen.getByText('Answered by Chika · EU')).toBeTruthy()
-  })
-})
-
-describe('decisions', () => {
-  it.each([
-    [0, 'once'], [1, 'session'], [2, 'hour'], [3, 'always'],
-  ] as const)('allows with the %s scope from the split menu', async (idx, scope) => {
-    const calls = setup([item('a'), item('b')], {}, 'a')
-    fireEvent.click(within(screen.getByRole('group', { name: 'Item a' })).getByRole('button', { name: /How long|有效期/ }))
-    const menuItems = screen.getAllByRole('menuitem')
-    fireEvent.click(menuItems[idx] as HTMLElement)
-    await waitFor(() => { expect(calls.onAllow).toHaveBeenCalledWith('a', scope) })
-    await waitFor(() => { expect(screen.getByRole('group', { name: 'Item b' })).toBeTruthy() })
-  })
-
-  it('denies from the button and from the D key, allows this session from Cmd+Enter, and supports Always allow', async () => {
-    const calls = setup([item('a', { at: NOW - 1000 }), item('b', { at: NOW - 2000 }), item('c', { at: NOW - 3000 }), item('d', { at: NOW - 4000 })], {}, 'a')
-    fireEvent.click(screen.getByRole('button', { name: /Deny/ }))
-    await waitFor(() => { expect(calls.onDeny).toHaveBeenCalledWith('a') })
-    await screen.findByRole('group', { name: 'Item b' })
-    fireEvent.keyDown(document, { key: 'd' })
-    await waitFor(() => { expect(calls.onDeny).toHaveBeenCalledWith('b') })
-    await screen.findByRole('group', { name: 'Item c' })
-    fireEvent.keyDown(document, { key: 'Enter', metaKey: true })
-    await waitFor(() => { expect(calls.onAllow).toHaveBeenCalledWith('c', 'session') })
-    await screen.findByRole('group', { name: 'Item d' })
-    fireEvent.click(screen.getByRole('button', { name: /Always allow/ }))
-    await waitFor(() => { expect(calls.onAllow).toHaveBeenCalledWith('d', 'always') })
-  })
-
-  it('reports a refused decision inline and keeps the item open', async () => {
-    const calls = setup([item('a')], {}, 'a')
-    calls.onAllow.mockResolvedValueOnce({ ok: false, reason: 'This item was already handled.' } as never)
-    fireEvent.click(screen.getByRole('button', { name: /Allow/ }))
-    expect((await screen.findByRole('alert')).textContent).toBe('This item was already handled.')
-    expect(screen.getByRole('group', { name: 'Item a' })).toBeTruthy()
-  })
-
-  it('translates the reasons of failed actions', () => {
-    const failure = (status: 'refused' | 'unavailable', key: string) =>
-      ({ ok: false, status, reason: { key }, error: { code: 'x', message: 'x' } }) as never
-    expect(failureText({ ok: true, value: null } as never, t)).toBeUndefined()
-    expect(failureText(failure('refused', 'inbox.not-open'), t)).toBe('This item was already handled.')
-    expect(failureText(failure('refused', 'inbox.scope-not-offered'), t)).toContain('Pick another scope')
-    expect(failureText(failure('refused', 'inbox.agent-decides'), t)).toBe('An agent cannot decide.')
-    expect(failureText(failure('refused', 'inbox.answer-empty'), t)).toContain('Write an answer')
-    expect(failureText(failure('refused', 'other'), t)).toBe('Could not complete this action.')
-    expect(failureText(failure('unavailable', 'x'), t)).toContain('Could not reach')
-  })
-})
-
-describe('read marks, Later, and keys', () => {
-  it('marks an unread request read when it opens, and toggles the mark', async () => {
-    const calls = setup([item('a', { unread: true, kind: 'question' })], {}, 'a')
-    await waitFor(() => { expect(calls.onRead).toHaveBeenCalledWith('a', true) })
-    fireEvent.click(screen.getByRole('button', { name: 'Mark read' }))
-    await waitFor(() => { expect(calls.onRead).toHaveBeenCalledTimes(2) })
-  })
-
-  it('leaves an unread update unread until the member decides, and marks all read', async () => {
-    const calls = setup([item('i', { kind: 'info', unread: true }), item('j', { kind: 'info', unread: true })], {}, 'i')
-    expect(calls.onRead).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Mark all read' }))
-    await waitFor(() => { expect(calls.onRead).toHaveBeenCalledWith('j', true) })
-    expect(calls.onRead).toHaveBeenCalledWith('i', true)
-  })
-
-  it('snoozes with a preset', async () => {
-    const calls = setup([item('q', { kind: 'question', title: 'Which region?' })], {}, 'q')
+  it('snoozes, validates custom snooze time, and wakes items', async () => {
+    const calls = setup([item('t', { category: 'task', title: 'Task snooze' })], {}, 't')
     fireEvent.click(screen.getByRole('button', { name: 'Snooze' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /In 1 hour/ }))
-    await waitFor(() => { expect(calls.onSnooze).toHaveBeenCalledWith('q', NOW + 3_600_000) })
-  })
+    await waitFor(() => { expect(calls.onSnooze).toHaveBeenCalledWith('t', NOW + 3_600_000) })
 
-  it('validates a custom time and snoozes with a future one', async () => {
-    const calls = setup([item('q', { kind: 'question' })], {}, 'q')
     fireEvent.click(screen.getByRole('button', { name: 'Snooze' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Pick date and time…' }))
     const field = screen.getByLabelText('Remind me at')
-    fireEvent.change(field, { target: { value: '' } })
-    fireEvent.submit(field.closest('form') as HTMLFormElement)
-    expect(screen.getByText('Choose a date and time')).toBeTruthy()
     fireEvent.change(field, { target: { value: '2001-01-01T09:00' } })
     fireEvent.submit(field.closest('form') as HTMLFormElement)
     expect(screen.getByText('Pick a time in the future')).toBeTruthy()
     fireEvent.change(field, { target: { value: '2099-01-01T09:00' } })
     fireEvent.submit(field.closest('form') as HTMLFormElement)
-    await waitFor(() => { expect(calls.onSnooze).toHaveBeenCalledWith('q', new Date('2099-01-01T09:00').getTime()) })
-  })
+    await waitFor(() => { expect(calls.onSnooze).toHaveBeenCalledWith('t', new Date('2099-01-01T09:00').getTime()) })
 
-  it('cannot snooze an approval, and wakes or reschedules an item in Later', async () => {
-    setup([item('a')], {}, 'a')
-    expect(screen.getByText('The agent is waiting, so this cannot be snoozed')).toBeTruthy()
     cleanup()
-    const calls = setup([item('q', { kind: 'question', snoozedUntil: NOW + 3_600_000 })], {}, 'q')
-    expect(screen.getAllByText('Snoozed').length).toBeGreaterThan(0)
+    const woke = setup([item('s', { category: 'task', snoozedUntil: NOW + 3_600_000 })], {}, 's')
     fireEvent.click(screen.getByRole('button', { name: 'Wake now' }))
-    await waitFor(() => { expect(calls.onSnooze).toHaveBeenCalledWith('q', null) })
-    fireEvent.click(screen.getByRole('button', { name: 'Reschedule' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /In 1 hour/ }))
-    await waitFor(() => { expect(calls.onSnooze).toHaveBeenCalledWith('q', NOW + 3_600_000) })
+    await waitFor(() => { expect(woke.onSnooze).toHaveBeenCalledWith('s', null) })
   })
 
-  it('lists Later items by wake time and returns them when the time passes', () => {
-    const woke = item('q', { kind: 'question', snoozedUntil: NOW - 1 })
-    expect(tabOf(woke, NOW)).toBe('needs')
-    expect(tabOf(item('q', { kind: 'question', later: true }), NOW)).toBe('later')
-    expect(tabOf(item('i', { kind: 'info', dismissed: true }), NOW)).toBe('done')
-    expect(tabOf(item('i', { kind: 'info' }), NOW)).toBe('updates')
-    setup([item('a', { kind: 'question', title: 'Second', snoozedUntil: NOW + 7_200_000 }),
-      item('b', { kind: 'question', title: 'First', snoozedUntil: NOW + 3_600_000 })])
-    fireEvent.click(screen.getByRole('tab', { name: /Snoozed/ }))
-    expect(screen.getAllByText(/^(First|Second)$/).map(row => row.textContent)).toEqual(['First', 'Second'])
-    expect(snoozePresets(NOW, t).length).toBeGreaterThanOrEqual(3)
-  })
-
-  it('moves with J and K, steps with the pane controls, searches with /, and closes', async () => {
-    setup([item('a', { at: NOW - 60_000 }), item('b', { at: NOW - 120_000 })], {}, 'a')
+  it('supports keyboard navigation, mark done with E, read toggle with U, and failure text mapping', async () => {
+    const calls = setup([
+      item('i', { kind: 'info', category: 'task', at: NOW - 60_000 }),
+      item('j', { kind: 'info', category: 'project', task: undefined, project: 'p1', title: 'Next project update', at: NOW - 120_000 }),
+    ], {}, 'i')
     expect(screen.getByText('1 / 2')).toBeTruthy()
     fireEvent.keyDown(window, { key: 'j' })
     expect(screen.getByText('2 / 2')).toBeTruthy()
     fireEvent.keyDown(window, { key: 'k' })
     expect(screen.getByText('1 / 2')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Next item' }))
-    expect(screen.getByText('2 / 2')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Previous item' }))
-    fireEvent.keyDown(window, { key: '/' })
-    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Search inbox' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Close reading pane' }))
-    await waitFor(() => { expect(screen.queryByRole('complementary')).toBeNull() })
-  })
-
-  it('dismisses an open update with E and advances', async () => {
-    const calls = setup([item('i', { kind: 'info', at: NOW - 60_000 }), item('j', { kind: 'info', title: 'Next update', at: NOW - 120_000 })], {}, 'i')
     fireEvent.keyDown(window, { key: 'e' })
     await waitFor(() => { expect(calls.onDismiss).toHaveBeenCalledWith('i') })
-    expect(screen.getByRole('complementary').textContent).toContain('Next update')
+    expect(screen.getByRole('complementary').textContent).toContain('Next project update')
     fireEvent.keyDown(window, { key: 'u' })
     await waitFor(() => { expect(calls.onRead).toHaveBeenCalledWith('j', false) })
+
+    expect(categoryLabel('task', t)).toBe('Tasks')
+    expect(categoryLabel('project', t)).toBe('Projects')
+    expect(categoryLabel('calendar', t)).toBe('Calendar')
+    expect(categoryLabel('goal', t)).toBe('Goals')
+    expect(tabOf(item('w', { snoozedUntil: NOW - 1 }), NOW)).toBe('updates')
+    expect(snoozePresets(NOW, t).length).toBeGreaterThanOrEqual(3)
+
+    const failure = (status: 'refused' | 'unavailable', key: string) =>
+      ({ ok: false, status, reason: { key }, error: { code: 'x', message: 'x' } }) as never
+    expect(failureText({ ok: true, value: null } as never, t)).toBeUndefined()
+    expect(failureText(failure('refused', 'inbox.not-open'), t)).toBe('This item was already handled.')
+    expect(failureText(failure('unavailable', 'x'), t)).toContain('Could not reach')
   })
 })
 

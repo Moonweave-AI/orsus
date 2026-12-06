@@ -65,11 +65,12 @@ export function stripApprovalTitlePrefix(title: string): string {
   return title.replace(/^Draft:\s*/iu, '').trim()
 }
 
-/** Strip appended `\nArguments: ...` blocks and raw fenced/bare JSON blocks from visible summary text. */
+/** Strip appended `Arguments: ...` blocks, legacy autonomy-level prose, and raw fenced/bare JSON blocks from visible summary text. */
 function cleanSummaryText(raw: string): string {
   let text = raw.replace(/\r\n/gu, '\n')
-  const argsIdx = text.search(/(?:^|\n)Arguments:\s*/iu)
+  const argsIdx = text.search(/\bArguments:\s*/iu)
   if (argsIdx >= 0) text = text.slice(0, argsIdx)
+  text = text.replace(/\bat autonomy level \d+\b\.?\s*/giu, '')
   text = text.replace(/```(?:json)?[\s\S]*?```/giu, '')
   const trimmed = text.trim()
   if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {

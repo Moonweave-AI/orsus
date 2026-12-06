@@ -205,33 +205,55 @@ export function MessagesPage({
     () => (live?.liveActivities ?? []).map(item => `${item.agentId}:${item.updatedAt}`).join(','),
     [live?.liveActivities],
   )
+  const stickToBottomRef = useRef(true)
+  const lastConvIdRef = useRef<string | undefined>(undefined)
   useEffect(() => {
     const el = root.current?.querySelector<HTMLElement>('[data-thread-scroll]')
-    if (el !== null && el !== undefined) el.scrollTop = el.scrollHeight
+    if (el === null || el === undefined) return undefined
+    const onScroll = (): void => {
+      stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 80
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => { el.removeEventListener('scroll', onScroll) }
+  }, [mounted])
+  useEffect(() => {
+    const el = root.current?.querySelector<HTMLElement>('[data-thread-scroll]')
+    if (el === null || el === undefined) return
+    if (live?.id !== lastConvIdRef.current) {
+      lastConvIdRef.current = live?.id
+      stickToBottomRef.current = true
+      el.scrollTop = el.scrollHeight
+      return
+    }
+    if (stickToBottomRef.current) el.scrollTop = el.scrollHeight
   }, [live?.id, messages.length, liveStreamStamp, live?.activeWave?.updatedAt])
+  const keydownStateRef = useRef({ act, live, t })
+  keydownStateRef.current = { act, live, t }
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (!(event.metaKey || event.ctrlKey)) return
       const key = event.key.toLowerCase()
+      const current = keydownStateRef.current
       if (key === 'n') { event.preventDefault(); setSheet(true) }
       else if (key === 'f') { event.preventDefault(); searchRef.current?.focus() }
       else if (event.shiftKey && event.key === '\\') { event.preventDefault(); setRailOff(v => !v) }
-      else if (event.key === '.' && live !== undefined) {
-        const active = (live.handoffs ?? []).filter(h => h.state === 'open' || h.state === 'working')
+      else if (event.key === '.' && current.live !== undefined) {
+        const active = (current.live.handoffs ?? []).filter(h => h.state === 'open' || h.state === 'working')
         if (active.length > 0) {
           event.preventDefault()
-          void Promise.all(active.map(h => Promise.resolve(act('stopHandoff', { id: live.id, threadId: h.threadId })))).then((outcomes) => {
+          const targetId = current.live.id
+          void Promise.all(active.map(h => Promise.resolve(current.act('stopHandoff', { id: targetId, threadId: h.threadId })))).then((outcomes) => {
             const failed = outcomes.find(
               (outcome): outcome is Exclude<ActOutcome, { readonly ok: true }> => !outcome.ok,
             )
-            if (failed !== undefined) setNotice(failureText(t, failed))
+            if (failed !== undefined) setNotice(failureText(current.t, failed))
           })
         }
       }
     }
     window.addEventListener('keydown', onKey)
     return () => { window.removeEventListener('keydown', onKey) }
-  }, [act, live, t])
+  }, [])
 
   const loading = (groupsView.status === 'idle' || groupsView.status === 'loading') && groupsView.items.length === 0
   if (loading) return <LoadingShell t={t} />

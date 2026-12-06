@@ -317,6 +317,17 @@ export class HomeDomain {
         break
       }
       for (const row of page.items) {
+        const basis = typeof row['basis'] === 'string' ? row['basis'] : undefined
+        const section = typeof row['section'] === 'string' ? row['section'] : undefined
+        const isSessionApproval = row['channelId'] !== undefined
+          || section === 'approvals'
+          || section === 'autonomy'
+          || section === 'workspace-action'
+          || basis?.startsWith('session-approval:') === true
+          || basis?.startsWith('autonomy:') === true
+          || basis?.startsWith('workspace-action:') === true
+          || (row['kind'] === 'decision' && typeof row['title'] === 'string' && row['title'].startsWith('Draft: '))
+        if (isSessionApproval) continue
         const parsed = asInboxEntity(row)
         if (parsed !== undefined) kept.push(parsed)
       }

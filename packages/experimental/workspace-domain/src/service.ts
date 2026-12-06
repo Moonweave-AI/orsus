@@ -268,11 +268,20 @@ export class WorkspaceDomain implements WorkspaceDomainService {
   activity(filter: ActivityFilter, actor: WorkspaceActor): ActivityPage {
     const { activityPageSize, activityScanLimit } = this.ports.limits
     const limit = Math.min(Math.max(filter.limit ?? activityPageSize, 1), activityPageSize)
+    let viewerActorId = actor.id
+    if (actor.kind === 'agent'
+      && !this.ports.space.listMembers(actor.spaceId).some(member => member.principalId === actor.id && member.status === 'active')) {
+      const resident = this.ports.resident(ResidentId(actor.id))
+      if (resident !== undefined && resident.state === 'active'
+        && (resident.charter.personaPage.spaceId === actor.spaceId || this.approvers(actor.spaceId).length > 0)) {
+        viewerActorId = this.approvers(actor.spaceId)[0] ?? 'owner'
+      }
+    }
     const items: ActivityEntry[] = []
     let cursor = filter.cursor ?? null
     let scanned = 0
     for (;;) {
-      const page = this.ports.space.teamActivity({ spaceId: actor.spaceId, actorId: actor.id, limit: activityPageSize, cursor })
+      const page = this.ports.space.teamActivity({ spaceId: actor.spaceId, actorId: viewerActorId, limit: activityPageSize, cursor })
       for (const row of page.items) {
         scanned += 1
         if (row.entity !== undefined && matches(row, row.entity, filter)) items.push(entryOf(row, row.entity))
