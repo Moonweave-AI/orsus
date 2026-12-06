@@ -646,8 +646,11 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         return { kind: 'deny', reason: `tool "${exec.name}" requires a human approval of this call in the inbox` }
       }
       if (outcome === 'cancelled' && exec.signal.aborted) return { kind: 'cancel' }
+      const policyRejected = outcome === 'rejected' && approval.effectivePolicy(agent.session) === 'never'
       const refusal = {
-        rejected: `the user rejected tool "${exec.name}"`,
+        rejected: policyRejected
+          ? `approval policy "never" rejected tool "${exec.name}" without prompting (${reason})`
+          : `the user rejected tool "${exec.name}"`,
         cancelled: `approval for tool "${exec.name}" was cancelled`,
         unavailable: `tool "${exec.name}" requires approval, but no approval channel is available`,
       }

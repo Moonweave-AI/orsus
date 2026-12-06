@@ -355,6 +355,24 @@
 - id: storage-domain
   config:
     backend: sqlite
+# Interactive org-system deployments mount taint, autonomy, and environment approval gates that
+# still request fresh human decisions under danger-full-access; keeping approval policy at `ask`
+# ensures those gates prompt the user instead of auto-rejecting under policy `never`.
+- id: approval
+  config:
+    policy: ask
+- id: permission
+  config:
+    presets:
+      read-only:
+        sandbox: read-only
+        approval: ask
+      workspace-write:
+        sandbox: workspace-write
+        approval: ask
+      danger-full-access:
+        sandbox: danger-full-access
+        approval: ask
 - id: ui-sidebar-browser
   disabled: false
 - id: ui-agent-preset

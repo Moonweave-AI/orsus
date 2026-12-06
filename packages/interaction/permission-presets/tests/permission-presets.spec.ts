@@ -419,6 +419,34 @@ describe('new-session default', () => {
     expect(ctx.permissionPresets.current(existing)).toBe(CUSTOM_PRESET)
   })
 
+  it('heals a top-level danger-full-access session from policy never to ask when configured as ask, without touching child sessions', async () => {
+    const ctx = await mounted({
+      config: {
+        presets: {
+          'workspace-write': { sandbox: 'workspace-write', approval: 'ask' },
+          'danger-full-access': { sandbox: 'danger-full-access', approval: 'ask' },
+        },
+      },
+    })
+    const topSource = freshSession('legacy-full-top')
+    topSource.append('permission/preset', { preset: 'danger-full-access' })
+    topSource.append('sandbox/mode', { mode: 'danger-full-access' })
+    topSource.append('approval/policy', { policy: 'never' })
+
+    const healedTop = ctx.sessions.create(SessionId('healed-top'), { seed: topSource.snapshotEvents() })
+    expect(ctx.permissionPresets.current(healedTop)).toBe('danger-full-access')
+    expect(healedTop.snapshotEvents().at(-1)).toMatchObject({ type: 'approval/policy', data: { policy: 'ask' } })
+
+    const child = ctx.sessions.create(SessionId('child-keeps-never'), {
+      meta: { parentSession: healedTop.id },
+      seed: topSource.snapshotEvents(),
+    })
+    expect(child.snapshotEvents().filter(event => event.type === 'approval/policy').at(-1)).toMatchObject({
+      type: 'approval/policy',
+      data: { policy: 'never' },
+    })
+  })
+
   it('fills only missing legacy facts and preserves an unmatched seeded combination', async () => {
     const ctx = await mountedStore()
     const partial = freshSession('partial-source')

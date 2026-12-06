@@ -1959,9 +1959,17 @@ export class ToolRuntime extends Service {
     })
     switch (outcome) {
       case 'allowed-once': return { decision: { kind: 'allow' }, approvalCancelled: false }
-      case 'rejected': return {
-        decision: { kind: 'deny', reason: `the user rejected tool "${exec.name}"` },
-        approvalCancelled: false,
+      case 'rejected': {
+        const policyRejected = approval.effectivePolicy(exec.agent.session) === 'never'
+        return {
+          decision: {
+            kind: 'deny',
+            reason: policyRejected
+              ? `approval policy "never" rejected tool "${exec.name}" without prompting${ask.reason === undefined ? '' : ` (${ask.reason})`}`
+              : `the user rejected tool "${exec.name}"`,
+          },
+          approvalCancelled: false,
+        }
       }
       case 'cancelled': return {
         decision: { kind: 'deny', reason: `approval for tool "${exec.name}" was cancelled` },

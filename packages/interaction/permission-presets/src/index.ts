@@ -474,6 +474,17 @@ export class PermissionPresetService extends TypertRemoteService {
       return
     }
 
+    const configuredPreset = preset !== null && Object.hasOwn(this.presets, preset) ? this.presets[preset] : undefined
+    if (
+      configuredPreset !== undefined
+      && session.header.parentSession === undefined
+      && approval === 'never'
+      && configuredPreset.sandbox === sandbox
+      && configuredPreset.approval === 'ask'
+    ) {
+      setApprovalPolicy(session, 'ask')
+      return
+    }
     const effective = this.derive(state)
     if (preset === null && effective !== CUSTOM_PRESET) {
       session.append('permission/preset', { preset: effective })
