@@ -3,32 +3,32 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write README.md
 /orsus:
-  en: 1ee06d56468368db
-  zh: b1e7a9849ef2fc71
-/orsus/developer-preview:
-  en: e32eccdd8951b037
-  zh: b7923e96ace6556a
-/orsus/run:
-  en: 4e0248e4c6474fc6
-  zh: 7532f70bb892f391
-/orsus/run/run-from-npm:
-  en: e22005cd42e6cbad
-  zh: c339eddd4afeb487
-/orsus/run/run-from-source:
-  en: 819e3f7c144d0d64
-  zh: 66085db0d6bc248c
-/orsus/community-and-support:
-  en: 7afb49efcf69a090
-  zh: 57097ec56cb0fe23
-/orsus/contributing:
-  en: cabc2d3e9f8898bd
-  zh: 83b6d238bae29ce3
-/orsus/development:
-  en: 803ca2b11b497bed
-  zh: 8b4071eb0e7783ef
-/orsus/citation:
-  en: 6704e9e5a8d49a91
-  zh: 85c9cdd8d56f8e9d
+  en: 5db6362dd7092831
+  zh: c0a84c9f23b61069
+/orsus/highlights:
+  en: 9a1f87f39e83e369
+  zh: 8cea8365211b360d
+/orsus/desktop-downloads:
+  en: 8d7e82ed4ff4ca90
+  zh: 6965e5d36ccc8405
+/orsus/quick-start:
+  en: b6c1f5a53705f0e7
+  zh: e3e0a5f076869644
+/orsus/quick-start/run-from-npm:
+  en: d67fe31bf2666667
+  zh: b83e34eade0c0dd7
+/orsus/quick-start/run-from-source:
+  en: c4051ce8a1e512c4
+  zh: f93e1663be401a9d
+/orsus/architecture-and-documentation:
+  en: 03d0be01bd618bb1
+  zh: a6bb4791766bb041
+/orsus/community-and-contributing:
+  en: 85b2b92e458d86ce
+  zh: c53adf4d904ac7b2
+/orsus/references-and-upstream-attribution:
+  en: b8df437d75d26079
+  zh: ae62d6ee7e09e68e
 /orsus/license:
-  en: 926995344fc1c72b
-  zh: c92fab5abf85932f
+  en: 12011d8671b263b9
+  zh: f6f3042ee9b40071
