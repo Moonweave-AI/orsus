@@ -2444,3 +2444,32 @@ it('undoes a Home capture through the teams Remote and refuses once the task cha
     .rejects.toMatchObject({ code: 'activity/changed-since' })
   expect(space.getPage(second.page.id)?.lifecycle).toBe('active')
 })
+
+it('auto-mounts distinct root workspaces for active Spaces and exposes spaceWorkspaces and spaceSessions in bindings', async () => {
+  const { ctx, root, space, controller } = await boot()
+  const prevDshHome = process.env['DSH_HOME']
+  process.env['DSH_HOME'] = root
+  try {
+    ctx.provide('workspaceDomain' as never, {} as never)
+    const { space: spaceA } = await controller.createSpace({ title: 'Test' })
+    expect(spaceA.mountWorkspaceId).toBeTruthy()
+
+    const rawSpaceB = await space.createSpace('Personal')
+    expect(rawSpaceB.mountWorkspaceId).toBeNull()
+    const snapB = await controller.snapshot({ spaceId: rawSpaceB.id })
+    expect(snapB.space.mountWorkspaceId).toBeTruthy()
+    expect(snapB.space.mountWorkspaceId).not.toBe(spaceA.mountWorkspaceId)
+
+    await ctx.spaceRoot.bindSession(spaceA.id, 'sess-test-1')
+    await ctx.spaceRoot.bindSession(rawSpaceB.id, 'sess-personal-1')
+
+    const result = await controller.bindings({ actorId: 'owner' })
+    expect(result.spaceWorkspaces?.[spaceA.id]).toContain(spaceA.mountWorkspaceId)
+    expect(result.spaceWorkspaces?.[rawSpaceB.id]).toContain(snapB.space.mountWorkspaceId)
+    expect(result.spaceSessions?.[spaceA.id]).toEqual(['sess-test-1'])
+    expect(result.spaceSessions?.[rawSpaceB.id]).toEqual(['sess-personal-1'])
+  } finally {
+    if (prevDshHome === undefined) delete process.env['DSH_HOME']
+    else process.env['DSH_HOME'] = prevDshHome
+  }
+})

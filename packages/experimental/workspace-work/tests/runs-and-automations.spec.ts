@@ -60,7 +60,7 @@ describe('runs, schedules, and automations', () => {
         const row = { id: 'run-tmp', spaceId: h.space.id, agent: h.owner, title: 'Tmp', status: 'running' as const, startedAt: 1, rev: 1 }
         await new Changes(workDomain).put('run', ACCESS.run, undefined, row).apply(null)
         await new Changes(workDomain).removing('run', ACCESS.run, row).apply(null)
-        expect(ACCESS.run.get(workDomain, 'run-tmp')).toBeUndefined()
+        expect(ACCESS.run.get(workDomain, h.space.id, 'run-tmp')).toBeUndefined()
       } finally {
         await mem.fiber.dispose()
       }

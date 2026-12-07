@@ -32,11 +32,36 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 interface HomeSessionSummary {
   readonly id: string
   readonly blank: boolean
+  readonly origin?: string
+  readonly parentId?: string
+  readonly parentSessionId?: string
   readonly retainedBy: { readonly mainView?: number }
 }
 
 interface HomeSessionList {
   readonly byId: Readonly<Record<string, HomeSessionSummary | undefined>>
+}
+
+interface HomeSubagentTarget {
+  readonly parentSessionId: string
+  readonly childSessionId: string
+  readonly mode: 'continuable'
+}
+
+interface HomeWorkspaceNavigation {
+  openSession(target: string | HomeSubagentTarget): void
+}
+
+interface HomeInboxRecord {
+  readonly id?: string
+  readonly channelId?: string
+  readonly targetHref?: string
+  readonly toolCall?: { readonly sessionId?: string }
+}
+
+interface HomeInboxKindCache {
+  readonly byId?: ReadonlyMap<string, HomeInboxRecord>
+  readonly items?: readonly HomeInboxRecord[]
 }
 
 /** Main panel id of the Home page. */
@@ -173,6 +198,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
   const locale = formatLocaleSource(ctx.locale)
   const run = async (action: string, input: JsonValue) => outcomeOf(await store.act(action, input))
   const kinds = (state: { readonly kinds: Readonly<Record<string, unknown>> }, key: string): unknown => state.kinds[key]
+  const inboxSource = store.select(state => kinds(state, 'inbox'))
   const docSource = store.select(state => kinds(state, 'doc'))
   const projectSource = store.select(state => kinds(state, 'project'))
   const taskSource = store.select(state => kinds(state, 'task'))
@@ -250,7 +276,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     refreshModels()
     const refresh = (): void => { void store.refetch('home') }
     const timer = setInterval(refresh, REFRESH_MS)
-    const stopInbox = store.select(state => kinds(state, 'inbox')).subscribe(refresh)
+    const stopInbox = inboxSource.subscribe(refresh)
     const stopTasks = taskSource.subscribe(() => { refresh(); syncTourStatus() })
     const stopBlocks = store.select(state => kinds(state, 'block')).subscribe(refresh)
     const stopDocs = docSource.subscribe(syncTourStatus)
@@ -288,6 +314,78 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
   const layout = () => ctx.get('layout')
   const hasPanel = (id: string): boolean => ctx.slots.entries('main').some(entry => entry.options.key === id)
   const openSignIn = lab.signInOpener(name => optionalService(ctx, name))
+  const lookupInboxRecord = (id: string): HomeInboxRecord | undefined => {
+    const storeWithView = store as { readonly view?: (kind: string) => HomeInboxKindCache | undefined }
+    const direct = storeWithView.view?.('inbox')?.byId?.get(id)
+    if (direct !== undefined) return direct
+    const raw = inboxSource.getSnapshot()
+    if (typeof raw !== 'object' || raw === null) return undefined
+    const cache = raw as HomeInboxKindCache
+    const fromMap = cache.byId?.get(id)
+    if (fromMap !== undefined) return fromMap
+    return cache.items?.find(entry => entry.id === id)
+  }
+
+  const hrefTargetOf = (href: string | undefined, prefix: string): string | undefined => {
+    if (href === undefined || !href.startsWith(prefix)) return undefined
+    const raw = href.slice(prefix.length).split('#', 1)[0]?.trim()
+    if (raw === undefined || raw === '') return undefined
+    try {
+      return decodeURIComponent(raw)
+    } catch (_error: unknown) {
+      // Keep raw target segment when URI percent-encoding is malformed.
+      return raw
+    }
+  }
+
+  const openSessionDirect = (sessionId: string): void => {
+    layout()?.selectPanel(null)
+    const sessions = optionalService(ctx, 'sessions') as {
+      readonly list?: { getSnapshot(): HomeSessionList }
+    } | undefined
+    const summary = sessions?.list?.getSnapshot().byId[sessionId]
+    const parentSessionId = summary?.parentId ?? summary?.parentSessionId
+    const uiWorkspace = optionalService(ctx, 'uiWorkspace') as HomeWorkspaceNavigation | undefined
+    if (summary?.origin === 'subagent' && parentSessionId !== undefined) {
+      uiWorkspace?.openSession({ parentSessionId, childSessionId: sessionId, mode: 'continuable' })
+      return
+    }
+    uiWorkspace?.openSession(sessionId)
+  }
+
+  const openItem = (id: string): void => {
+    const currentView = view.getSnapshot()
+    const need = currentView.status === 'ready' ? currentView.home.needs.find(row => row.id === id) : undefined
+    const inboxItem = lookupInboxRecord(id)
+    const targetHref = need?.targetHref ?? inboxItem?.targetHref
+    const rawSessionId = need?.sessionId ?? inboxItem?.toolCall?.sessionId
+    const channelId = (need?.channelId !== undefined && need.channelId.trim() !== '' ? need.channelId.trim() : undefined)
+      ?? (inboxItem?.channelId !== undefined && inboxItem.channelId.trim() !== '' ? inboxItem.channelId.trim() : undefined)
+      ?? (rawSessionId?.startsWith('chat:') === true ? rawSessionId.slice('chat:'.length).trim() : undefined)
+      ?? hrefTargetOf(targetHref, 'dsh://group/')
+    if (channelId !== undefined && channelId !== '') {
+      const openChannel = optionalService(ctx, 'uiCommsOpenChannel') as ((targetChannelId: string) => void) | undefined
+      if (openChannel !== undefined) {
+        openChannel(channelId)
+        return
+      }
+    }
+    const sessionId = (rawSessionId !== undefined && rawSessionId.trim() !== '' && !rawSessionId.startsWith('chat:')
+      ? rawSessionId.trim()
+      : undefined) ?? hrefTargetOf(targetHref, 'dsh://session/')
+    if (sessionId !== undefined && sessionId !== '') {
+      openSessionDirect(sessionId)
+      return
+    }
+    const focus = optionalService(ctx, 'uiCommsOpenInboxItem') as ((itemId: string) => void) | undefined
+    if (focus !== undefined) {
+      focus(id)
+      return
+    }
+    const shell = layout()
+    if (shell !== undefined && hasPanel(INBOX_PANEL)) shell.selectPanel(INBOX_PANEL)
+  }
+
   const injected = () => {
     const calendarPanel = (['work-calendar', 'calendar', 'work-projects', 'projects', 'teams'] as const).find(hasPanel) as MainPanelId | undefined
     const shell = layout()
@@ -299,11 +397,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       signInMessage: t('error.unauthenticated'),
       onSignIn: openSignIn,
       onOpenTour: openTour,
-      openItem: (id: string) => {
-        const focus = ctx.get('uiCommsOpenInboxItem') as ((itemId: string) => void) | undefined
-        if (focus !== undefined) focus(id)
-        else if (shell !== undefined && hasPanel(INBOX_PANEL)) shell.selectPanel(INBOX_PANEL)
-      },
+      openItem,
       openInbox: shell === undefined || !hasPanel(INBOX_PANEL) ? undefined : () => { shell.selectPanel(INBOX_PANEL) },
       openCalendar: shell === undefined || calendarPanel === undefined ? undefined : () => { shell.selectPanel(calendarPanel) },
       openProjects: shell === undefined || !hasPanel(PROJECTS_PANEL) ? undefined : () => { shell.selectPanel(PROJECTS_PANEL) },

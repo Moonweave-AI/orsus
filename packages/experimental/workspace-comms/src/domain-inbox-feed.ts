@@ -203,6 +203,7 @@ export function registerDomainInboxFeed(c: CommsContext): () => void {
           title: built.headline,
           body: built.body,
           section: DOMAIN_SECTION,
+          spaceId: change.spaceId,
           basis: { trigger },
         }).catch(() => undefined)
       }

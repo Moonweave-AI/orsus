@@ -153,10 +153,35 @@ function goalPatchRev(engine: ObjectivesEngine, objective: Objective): number {
   )
 }
 
+interface OptionalSpaceRegistryPort {
+  listSpaces?(): readonly { readonly id: string; readonly archived?: boolean }[]
+}
+
+function readDefaultSpaceId(ctx: Context): string | undefined {
+  const raw: unknown = ctx.get('spaceRegistry')
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const spaces = (raw as OptionalSpaceRegistryPort).listSpaces?.()
+  if (spaces === undefined) return undefined
+  const firstActive = spaces.find(space => space.archived !== true)
+  return typeof firstActive?.id === 'string' && firstActive.id.trim() !== '' ? firstActive.id : undefined
+}
+
 async function start(ctx: Context, config: Config, options: ObjectivesPluginOptions): Promise<void> {
   const domain = await ctx.storageDomain.open(objectiveDomainSpec)
   try {
     await domain.transaction(() => undefined)
+    const defaultSpaceId = readDefaultSpaceId(ctx)
+    if (defaultSpaceId !== undefined) {
+      const legacy = [...domain.table('objectives').entries()].filter(([, row]) => row.spaceId === undefined)
+      if (legacy.length > 0) {
+        await domain.transaction((tx) => {
+          const table = tx.table('objectives')
+          for (const [key, row] of legacy) {
+            if (row.spaceId === undefined) table.put(key, { ...row, spaceId: defaultSpaceId })
+          }
+        })
+      }
+    }
   } catch (error) {
     await domain.close()
     throw error
@@ -212,7 +237,7 @@ async function start(ctx: Context, config: Config, options: ObjectivesPluginOpti
         for (const objectiveId of changedObjectives) {
           const objective = engine.objective(objectiveId)
           if (objective === undefined) continue
-          const targetSpaceId = objective.spaceId ?? spaceId
+          const targetSpaceId = objective.spaceId
           if (targetSpaceId === undefined) continue
           const baseRev = goalPatchRev(engine, objective)
           const prevRev = announcedRev.get(objective.id) ?? 0

@@ -1,0 +1,156 @@
+/** Multi-user principal vault isolation for references and user-scoped OAuth records. */
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { credentialKey, credentialRef } from '@moonweaveai/dsh-credentials'
+import { LocalCredentialProvider } from '../src/index.ts'
+
+describe('LocalCredentialProvider principal vault isolation', () => {
+  const dirs: string[] = []
+  const contexts: Context[] = []
+  const envBackup = new Map<string, string | undefined>()
+
+  function setEnv(name: string, value: string | undefined): void {
+    if (!envBackup.has(name)) envBackup.set(name, process.env[name])
+    if (value === undefined) Reflect.deleteProperty(process.env, name)
+    else process.env[name] = value
+  }
+
+  async function mount(filename: string): Promise<{ ctx: Context; credentials: LocalCredentialProvider }> {
+    const ctx = new Context()
+    contexts.push(ctx)
+    const fiber = ctx.plugin(LocalCredentialProvider, { path: filename, watch: false })
+    await fiber.await()
+    return { ctx, credentials: ctx.credentials as LocalCredentialProvider }
+  }
+
+  afterEach(async () => {
+    for (const ctx of contexts.splice(0)) await ctx.fiber.dispose()
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+    for (const [name, value] of envBackup) {
+      if (value === undefined) Reflect.deleteProperty(process.env, name)
+      else process.env[name] = value
+    }
+    envBackup.clear()
+  })
+
+  it('keeps legacy local-owner mode unchanged when principalScope is null', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cred-principal-legacy-'))
+    dirs.push(dir)
+    const file = join(dir, '.credentials.yaml')
+    setEnv('VOLCENGINE_API_KEY', 'env-volc')
+    const { credentials } = await mount(file)
+
+    expect(credentials.principalScope()).toBeNull()
+    expect(await credentials.resolve(credentialRef('VOLCENGINE_API_KEY'))).toEqual({
+      value: 'env-volc',
+      source: 'env',
+    })
+    await credentials.set(credentialRef('VOLCENGINE_API_KEY'), 'legacy-file-volc')
+    expect(await credentials.resolve(credentialRef('VOLCENGINE_API_KEY'))).toEqual({
+      value: 'legacy-file-volc',
+      source: 'file',
+    })
+  })
+
+  it('isolates refs and llm-pi-ai OAuth records across User A, signed-out, and User B, surviving reload', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cred-principal-iso-'))
+    dirs.push(dir)
+    const file = join(dir, '.credentials.yaml')
+    setEnv('VOLCENGINE_API_KEY', 'ambient-env-leak')
+    setEnv('OPENAI_API_KEY', 'ambient-openai-leak')
+
+    const { ctx, credentials } = await mount(file)
+    const volcRef = credentialRef('VOLCENGINE_API_KEY')
+    const openaiRef = credentialRef('OPENAI_API_KEY')
+    const systemKey = credentialKey('cantilune-account-platform', 'default')
+    const anthropicOAuth = credentialKey('llm-pi-ai', 'anthropic')
+    const openaiOAuth = credentialKey('llm-pi-ai', 'openai')
+
+    // Pre-existing legacy file ref and system record.
+    await credentials.set(volcRef, 'legacy-file-leak')
+    await credentials.modifyRecord(systemKey, () => Promise.resolve({ kind: 'grant', payload: { token: 'sys' } }))
+
+    const refEvents: string[] = []
+    const recordEvents: string[] = []
+    ctx.on('credentials/reference-updated', (ref) => { refEvents.push(String(ref)) })
+    ctx.on('credentials/record-updated', (key) => { recordEvents.push(String(key)) })
+
+    // User A signs in: never sees legacy file ref or ambient env!
+    credentials.setPrincipalScope('account-550e8400-e29b-41d4-a716-446655440000')
+    expect(refEvents).toContain('VOLCENGINE_API_KEY')
+    expect(await credentials.resolve(volcRef)).toBeUndefined()
+    expect(await credentials.resolve(openaiRef)).toBeUndefined()
+    expect(await credentials.describe(volcRef)).toEqual({ configured: false, writable: true })
+
+    await credentials.set(volcRef, 'user-a-volc-key')
+    await credentials.modifyRecord(anthropicOAuth, () => Promise.resolve({ kind: 'grant', payload: { access: 'tok-a' } }))
+    expect(await credentials.resolve(volcRef)).toEqual({ value: 'user-a-volc-key', source: 'file' })
+    expect(await credentials.describe(volcRef)).toEqual({ configured: true, source: 'file', writable: true })
+    expect(await credentials.readRecord(anthropicOAuth)).toEqual({ kind: 'grant', payload: { access: 'tok-a' } })
+    expect(await credentials.describeRecord(anthropicOAuth)).toEqual({ configured: true, kind: 'grant', writable: true })
+    expect((await credentials.listRecords()).map(entry => String(entry.key)).sort()).toEqual([
+      'cantilune-account-platform/default',
+      'llm-pi-ai/anthropic',
+    ])
+
+    // Sign out: credentials become unreadable and non-writable, while system records stay intact.
+    refEvents.length = 0
+    recordEvents.length = 0
+    credentials.setPrincipalScope('signed-out')
+    expect(refEvents).toContain('VOLCENGINE_API_KEY')
+    expect(recordEvents).toContain('llm-pi-ai/anthropic')
+    expect(await credentials.resolve(volcRef)).toBeUndefined()
+    expect(await credentials.describe(volcRef)).toEqual({ configured: false, writable: false })
+    await expect(credentials.set(volcRef, 'blocked')).rejects.toThrow('Sign in required to modify credentials')
+    await expect(credentials.unset(volcRef)).rejects.toThrow('Sign in required to modify credentials')
+    expect(await credentials.readRecord(anthropicOAuth)).toBeUndefined()
+    expect(await credentials.describeRecord(anthropicOAuth)).toEqual({ configured: false, writable: false })
+    await expect(
+      credentials.modifyRecord(anthropicOAuth, () => Promise.resolve({ kind: 'grant', payload: { access: 'no' } })),
+    ).rejects.toThrow('Sign in required to modify credentials')
+    await expect(credentials.deleteRecord(anthropicOAuth)).rejects.toThrow('Sign in required to modify credentials')
+    expect(await credentials.readRecord(systemKey)).toEqual({ kind: 'grant', payload: { token: 'sys' } })
+    expect((await credentials.listRecords()).map(entry => String(entry.key))).toEqual([
+      'cantilune-account-platform/default',
+    ])
+
+    // User B signs in: sees empty vault, writes own secrets without touching User A.
+    credentials.setPrincipalScope('account-user_b')
+    expect(await credentials.resolve(volcRef)).toBeUndefined()
+    expect(await credentials.describe(volcRef)).toEqual({ configured: false, writable: true })
+    expect(await credentials.readRecord(anthropicOAuth)).toBeUndefined()
+    await credentials.set(volcRef, 'user-b-volc-key')
+    await credentials.modifyRecord(openaiOAuth, () => Promise.resolve({ kind: 'grant', payload: { access: 'tok-b' } }))
+    expect(await credentials.resolve(volcRef)).toEqual({ value: 'user-b-volc-key', source: 'file' })
+    expect((await credentials.listRecords()).map(entry => String(entry.key)).sort()).toEqual([
+      'cantilune-account-platform/default',
+      'llm-pi-ai/openai',
+    ])
+
+    // Switch back to User A: User A's vault is intact and isolated from User B.
+    credentials.setPrincipalScope('account-550e8400-e29b-41d4-a716-446655440000')
+    expect(await credentials.resolve(volcRef)).toEqual({ value: 'user-a-volc-key', source: 'file' })
+    expect(await credentials.readRecord(anthropicOAuth)).toEqual({ kind: 'grant', payload: { access: 'tok-a' } })
+    expect(await credentials.readRecord(openaiOAuth)).toBeUndefined()
+
+    // Cold reload from disk verifies YAML round-trip validity of encoded keys.
+    await ctx.fiber.dispose()
+    const reloaded = await mount(file)
+    reloaded.credentials.setPrincipalScope('account-550e8400-e29b-41d4-a716-446655440000')
+    expect(await reloaded.credentials.resolve(volcRef)).toEqual({ value: 'user-a-volc-key', source: 'file' })
+    expect(await reloaded.credentials.readRecord(anthropicOAuth)).toEqual({ kind: 'grant', payload: { access: 'tok-a' } })
+
+    reloaded.credentials.setPrincipalScope('account-user_b')
+    expect(await reloaded.credentials.resolve(volcRef)).toEqual({ value: 'user-b-volc-key', source: 'file' })
+    expect(await reloaded.credentials.readRecord(openaiOAuth)).toEqual({ kind: 'grant', payload: { access: 'tok-b' } })
+
+    // Unset removes only the active principal's key.
+    await reloaded.credentials.unset(volcRef)
+    expect(await reloaded.credentials.resolve(volcRef)).toBeUndefined()
+    reloaded.credentials.setPrincipalScope('account-550e8400-e29b-41d4-a716-446655440000')
+    expect(await reloaded.credentials.resolve(volcRef)).toEqual({ value: 'user-a-volc-key', source: 'file' })
+  })
+})

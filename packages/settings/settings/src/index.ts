@@ -1,7 +1,8 @@
 /** Config-schema projection and form edits over Cordis profile patches. */
+import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { readFile, rename } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { parse } from 'yaml'
 import { Context, FiberState, Service, resolveConfig, type Fiber } from '@moonweaveai/cordis'
 import type z from '@moonweaveai/schemastery'
@@ -205,6 +206,73 @@ const LEGACY_SECTION_ENTRIES: Record<string, string> = {
   shell: process.platform === 'win32' ? 'pwsh-sandbox' : 'bash-sandbox',
 }
 
+/** Namespaces whose volatile overrides are isolated per signed-in principal account. */
+const USER_SCOPED_NAMESPACES = new Set(['llm-pi-ai', 'agent-default-model', 'llm-cantilune'])
+const SIGNED_OUT_SETTINGS_ERROR = 'Sign in required to update model settings'
+
+interface PrincipalScopeReader {
+  principalScope?(): string | null
+}
+
+function readAccountPrincipalScope(ctx: Context): string | null {
+  const account = ctx.get('cantiluneAccount' as string) as PrincipalScopeReader | undefined
+  return typeof account?.principalScope === 'function' ? account.principalScope() : null
+}
+
+function sanitizeScope(scope: string): string {
+  return scope.replace(/[^A-Za-z0-9_-]/gu, '_')
+}
+
+function principalVaultPath(home: string, scope: string): string {
+  return join(home, 'principals', `${sanitizeScope(scope)}.settings.json`)
+}
+
+async function readPrincipalVault(
+  path: string,
+  logger: Context['logger'],
+): Promise<Record<string, Record<string, unknown>>> {
+  let text: string
+  try {
+    text = await readFile(path, 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return {}
+    throw error
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch (error) {
+    logger.warn('settings: ignoring unreadable principal vault at %s', path)
+    logger.warn(error)
+    return {}
+  }
+  if (!isPlainObject(parsed)) return {}
+  const vault: Record<string, Record<string, unknown>> = {}
+  for (const [ns, value] of Object.entries(parsed)) {
+    if (USER_SCOPED_NAMESPACES.has(ns) && isPlainObject(value)) {
+      vault[ns] = cloneJsonShaped(value)
+    }
+  }
+  return vault
+}
+
+async function writePrincipalVault(
+  path: string,
+  vault: Record<string, Record<string, unknown>>,
+): Promise<void> {
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+  const temp = `${path}.${String(process.pid)}.${randomBytes(6).toString('hex')}.tmp`
+  try {
+    await writeFile(temp, `${JSON.stringify(vault, null, 2)}\n`, { mode: 0o600 })
+    await rename(temp, path)
+  } catch (error) {
+    try { await unlink(temp) } catch (_cleanupError) {
+      // Best-effort cleanup of the partial temp file; surface the original write failure.
+    }
+    throw error
+  }
+}
+
 /** Resolve the inherited layers alone, or keep their raw values when required fields arrive only through the profile.
  * @param runtime Plugin runtime owning the Config schema.
  * @param inherited Interpolated config beneath the profile override.
@@ -226,13 +294,24 @@ export class SettingsForms extends Service {
   private closed = false
   private scheduled = false
   private readonly presentations = new Map<Fiber, { auto?: boolean }>()
+  private currentPrincipalScope: string | null = null
+  private principalSwitchQueue: Promise<void> = Promise.resolve()
 
   constructor(private readonly ownerContext: Context) {
     super(ownerContext, 'settings')
     const ctx = ownerContext
     ctx.effect(() => () => { this.closed = true })
     ctx.on('app-boot/config-reload', () => { this.invalidate() })
-    void ctx.root.loader.await().then(() => this.importLegacyDocument()).catch((error: unknown) => { ctx.logger.error(error) })
+    const onAccountChange = (): void => { void this.enqueuePrincipalSync() }
+    ctx.on('cantilune-account/identity-changed' as never, onAccountChange as never)
+    ctx.on('cantilune-account/signed-out' as never, onAccountChange as never)
+    ctx.inject(['cantiluneAccount'] as never, () => { void this.enqueuePrincipalSync() })
+    void ctx.root.loader.await()
+      .then(async () => {
+        await this.importLegacyDocument()
+        await this.enqueuePrincipalSync()
+      })
+      .catch((error: unknown) => { ctx.logger.error(error) })
   }
 
   /** Move the sections of the removed `settings.yaml` into the active profile once the Loader has settled every entry.
@@ -374,11 +453,100 @@ export class SettingsForms extends Service {
     }, current), expectedRevision, ops.map(op => op.path))
   }
 
+  private enqueuePrincipalSync(): Promise<void> {
+    const task = this.principalSwitchQueue.then(() => this.syncPrincipalScope())
+    this.principalSwitchQueue = task.then(() => undefined, () => undefined)
+    return task
+  }
+
+  private snapshotUserScopedOverrides(): Record<string, Record<string, unknown>> {
+    const snapshot: Record<string, Record<string, unknown>> = {}
+    for (const { entry, override } of this.ownerContext.configEditor.configuration()) {
+      const ns = entry.options.id
+      if (!USER_SCOPED_NAMESPACES.has(ns)) continue
+      const schema = this.schema(entry)
+      if (schema === undefined || entry.fiber === undefined
+        || entry.fiber.runtime === null || entry.fiber.state !== FiberState.ACTIVE) continue
+      const form = volatileForm(schema)
+      if (form === undefined) continue
+      const user = projectForm(form, override)
+      if (isPlainObject(user) && Object.keys(user).length > 0) {
+        snapshot[ns] = cloneJsonShaped(user)
+      }
+    }
+    return snapshot
+  }
+
+  private activeUserScopedNamespaces(): string[] {
+    const namespaces: string[] = []
+    for (const entry of this.ownerContext.configEditor.entries()) {
+      const ns = entry.options.id
+      if (!USER_SCOPED_NAMESPACES.has(ns)) continue
+      const schema = this.schema(entry)
+      if (schema === undefined || entry.fiber === undefined
+        || entry.fiber.runtime === null || entry.fiber.state !== FiberState.ACTIVE) continue
+      if (volatileForm(schema) !== undefined) namespaces.push(ns)
+    }
+    return namespaces
+  }
+
+  private isClosed(): boolean {
+    return this.closed
+  }
+
+  private async syncPrincipalScope(): Promise<void> {
+    if (this.isClosed()) return
+    await this.ownerContext.root.loader.await()
+    if (this.isClosed()) return
+    const nextScope = readAccountPrincipalScope(this.ownerContext)
+    if (nextScope === this.currentPrincipalScope) return
+    const previousScope = this.currentPrincipalScope
+    const home = this.ownerContext.profileContext.home
+    if (previousScope?.startsWith('account-') === true) {
+      try {
+        const currentVault = this.snapshotUserScopedOverrides()
+        await writePrincipalVault(principalVaultPath(home, previousScope), currentVault)
+      } catch (error) {
+        this.ownerContext.logger.warn('settings: failed to snapshot principal settings for "%s"', previousScope)
+        this.ownerContext.logger.warn(error)
+      }
+    }
+    const nextVault = nextScope?.startsWith('account-') === true
+      ? await readPrincipalVault(principalVaultPath(home, nextScope), this.ownerContext.logger)
+      : {}
+    this.currentPrincipalScope = nextScope
+    for (const ns of this.activeUserScopedNamespaces()) {
+      if (this.isClosed()) return
+      try {
+        await this.replaceInternal(ns, nextVault[ns] ?? {})
+      } catch (error) {
+        this.ownerContext.logger.warn('settings: failed to apply principal settings for "%s"', ns)
+        this.ownerContext.logger.warn(error)
+      }
+    }
+  }
+
+  private async replaceInternal(ns: string, section: object): Promise<void> {
+    const input = cloneJsonShaped(section)
+    await this.write(ns, (_current, base) => mergeLayers(base, input) as Record<string, unknown>, undefined, [], true)
+  }
+
   private async write(
     ns: string,
     change: (current: Record<string, unknown>, base: Record<string, unknown>, schema: z) => Record<string, unknown>,
-    expected?: number, paths: readonly (readonly string[])[] = [],
+    expected?: number,
+    paths: readonly (readonly string[])[] = [],
+    internal = false,
   ): Promise<void> {
+    if (!internal && USER_SCOPED_NAMESPACES.has(ns)) {
+      await this.principalSwitchQueue
+      if (readAccountPrincipalScope(this.ownerContext) !== this.currentPrincipalScope) {
+        await this.enqueuePrincipalSync()
+      }
+      if (this.currentPrincipalScope === 'signed-out') {
+        throw new Error(SIGNED_OUT_SETTINGS_ERROR)
+      }
+    }
     const entry = this.ownerContext.configEditor.entries().find(row => row.options.id === ns)
     const schema = entry === undefined ? undefined : this.schema(entry)
     if (entry === undefined || schema === undefined) throw new Error(`No configurable plugin entry "${ns}"`)
@@ -420,6 +588,10 @@ export class SettingsForms extends Service {
       return mergeLayers(strip(raw, form), next) as Record<string, unknown>
     })
     this.describe()
+    if (!internal && USER_SCOPED_NAMESPACES.has(ns) && this.currentPrincipalScope?.startsWith('account-') === true) {
+      const vault = this.snapshotUserScopedOverrides()
+      await writePrincipalVault(principalVaultPath(this.ownerContext.profileContext.home, this.currentPrincipalScope), vault)
+    }
   }
 
   private schema(entry: Entry): z | undefined {

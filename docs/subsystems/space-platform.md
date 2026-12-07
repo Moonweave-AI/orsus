@@ -119,8 +119,9 @@ get(id: AutomationId): AutomationRuleView | undefined
 revisions(id: AutomationId): readonly { rule: AutomationRule; savedBy: string }[]
 
 /**
- * List rules of a scope page: stored rules and adapted Space triggers, ordered by creation time.
- * @param scopePage - owning page id, or undefined for every rule.
+ * List rules of a scope page or Space: stored rules and adapted Space triggers, ordered by creation time.
+ * When `scopePage` is a Space id, returns both Space-level rules and rules scoped to pages in that Space.
+ * @param scopePage - owning page id or Space id, or undefined for every rule.
  * @returns the matching rules.
  */
 list(scopePage?: string): readonly AutomationRuleView[]

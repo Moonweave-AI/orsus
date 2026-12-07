@@ -13,13 +13,13 @@ import type {} from '@moonweaveai/dsh-storage-domain'
 import { WorkspaceId } from '@moonweaveai/dsh-workspace'
 import { COMMENT_KIND, commentRev, registerComments } from './comments.ts'
 import { reconcileSpaceDatabasesFromLedger, registerDb } from './db.ts'
-import { DOC_KIND, docRev, isDoc, registerDocs } from './docs.ts'
+import { DOC_KIND, docRev, isDoc, isResidentPersonaPage, registerDocs } from './docs.ts'
 import { mountFiles } from './files.ts'
 import type { KnowledgeLimits, KnowledgePorts, KnowledgeResidentPort } from './ports.ts'
 import { workspaceKnowledgeSpec } from './schema.ts'
 
 export * from './schema.ts'
-export { DOC_KIND, docRev, fileReferencesOf, isDoc, registerDocs, taskReferencesOf } from './docs.ts'
+export { DOC_KIND, docRev, fileReferencesOf, isDoc, isResidentPersonaPage, registerDocs, taskReferencesOf } from './docs.ts'
 export { DEFAULT_DB_SCHEMA, DEFAULT_DB_VIEWS, readDocDb, reconcileSpaceDatabasesFromLedger, registerDb, type DocDbPayload } from './db.ts'
 export { ATTACHMENT_KIND, COMMENT_KIND, commentRev, registerComments, resolveAnchors } from './comments.ts'
 export { FILE_KIND, TAB_KIND, NOTICE_KIND, kindOfName, mountFiles, registerFiles, type FilesRegistration } from './files.ts'
@@ -133,7 +133,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const patches: EntityPatch[] = []
       const pages = ports.space.listPages(spaceId)
       for (const page of pages) {
-        if (isDoc(page)) {
+        if (isDoc(page) && !isResidentPersonaPage(ports, page.id)) {
           const metaRev = ports.domain.table('doc_meta').get(page.id)?.rev ?? 0
           const dbRev = ports.domain.table('doc_db').get(page.id)?.rev ?? 0
           patches.push({ kind: DOC_KIND, id: EntityId(page.id), rev: Math.max(docRev(page), metaRev, dbRev), op: 'put' })

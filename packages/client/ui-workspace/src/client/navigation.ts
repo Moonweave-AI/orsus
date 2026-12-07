@@ -25,6 +25,12 @@ import type { RowToast } from './contract/slots.ts'
 import { pinOrderAccounts, pinOrderSource } from './pin-order.ts'
 import { SessionHierarchyRegistry } from './session-hierarchy.ts'
 import { createWorkspaceShortcutControls } from './shortcuts.ts'
+import {
+  filterWorkspacesForSpace,
+  isSessionAdmittedInSpace,
+  WorkspaceSpaceScopeRegistry,
+  type WorkspaceSpaceScope,
+} from './space-scope.ts'
 import type { WorkspaceViewStoreActions } from './stores.ts'
 
 interface MainSelection {
@@ -64,6 +70,8 @@ export interface SessionNavigationOptions {
 export interface UiWorkspace {
   /** Domain-owned, authorized sidebar group paths. */
   readonly sessionHierarchy: SessionHierarchyRegistry
+  /** Active Space isolation scope restricting visible Workspaces and Sessions. */
+  readonly spaceScope: WorkspaceSpaceScopeRegistry
   /**
    * Exclude dedicated drafts from automatic blank Session reuse.
    * @param excludes - Predicate over an eligible candidate's catalog row.
@@ -201,6 +209,7 @@ export class DirectoryBrowseError extends Error {
 /** Implements Workspace archive and directory UI operations. */
 class UiWorkspaceService extends Service implements UiWorkspace {
   readonly sessionHierarchy: SessionHierarchyRegistry = new SessionHierarchyRegistry()
+  readonly spaceScope: WorkspaceSpaceScopeRegistry = new WorkspaceSpaceScopeRegistry()
   /** Shortcut requests consumed by the workspace browser and shortcut resolver. */
   readonly shortcutControls: ReturnType<typeof createWorkspaceShortcutControls> = createWorkspaceShortcutControls()
   /** In-memory source for the visible native Conversation. */
@@ -409,14 +418,34 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     const initializeDraft = draftOptions.prompt !== undefined || draftOptions.clearPreviousDraft === true
     const workspace = this.workspaces.list.getSnapshot()
     const sessions = this.sessions.list.getSnapshot()
-    const current = this.mainReference?.sessionId
-    const currentWorkspaceId = current === undefined
-      ? undefined
-      : workspace.items.find(item => item.sessionIds.includes(current))?.workspaceId
-    const recent = workspace.phase === 'ready' && sessions.phase === 'ready'
-      ? recentWorkspace(workspace.items, sessions.byId)
-      : undefined
-    const target = workspaceId ?? currentWorkspaceId ?? recent
+    const scope = this.spaceScope.getSnapshot()
+    let target: WorkspaceId | undefined
+    if (workspaceId !== undefined) {
+      target = workspaceId
+    } else if (scope.activeSpaceId !== null) {
+      if (scope.defaultWorkspaceId !== null) {
+        target = scope.defaultWorkspaceId
+      } else if (scope.primarySpaceId === scope.activeSpaceId) {
+        const eligible = workspace.items.filter(item => !scope.foreignWorkspaceIds.has(item.workspaceId))
+        const current = this.mainReference?.sessionId
+        const currentWorkspaceId = current === undefined
+          ? undefined
+          : eligible.find(item => item.sessionIds.includes(current))?.workspaceId
+        const recent = workspace.phase === 'ready' && sessions.phase === 'ready'
+          ? recentWorkspace(eligible, sessions.byId)
+          : undefined
+        target = currentWorkspaceId ?? recent
+      }
+    } else {
+      const current = this.mainReference?.sessionId
+      const currentWorkspaceId = current === undefined
+        ? undefined
+        : workspace.items.find(item => item.sessionIds.includes(current))?.workspaceId
+      const recent = workspace.phase === 'ready' && sessions.phase === 'ready'
+        ? recentWorkspace(workspace.items, sessions.byId)
+        : undefined
+      target = currentWorkspaceId ?? recent
+    }
     if (target === undefined) {
       if (initializeDraft || onPrepared !== undefined || emptyHero !== undefined) {
         this.notify({ kind: 'createFailed', message: this.ctx.locale.bind('workspace')('draft.workspaceRequired') })
@@ -513,8 +542,33 @@ class UiWorkspaceService extends Service implements UiWorkspace {
 
   private watchNavigation(): () => void {
     let initial: 'waiting' | 'connecting' | 'done' = 'waiting'
+    let lastActiveSpaceId: string | null = this.spaceScope.getSnapshot().activeSpaceId
+    let clearedBySpaceSwitch = false
+    const isSelectedAdmitted = (scope: WorkspaceSpaceScope): boolean => {
+      const current = this.mainReference?.sessionId
+      if (current === undefined || scope.activeSpaceId === null) return true
+      const sessions = this.sessions.list.getSnapshot()
+      const allWorkspaces = this.workspaces.list.getSnapshot().items
+      const address = this.sessions.subagentAddress(current)
+      const anchor = address?.parentSessionId ?? current
+      return isSessionAdmittedInSpace(current, sessions, allWorkspaces, scope)
+        || (anchor !== current && isSessionAdmittedInSpace(anchor, sessions, allWorkspaces, scope))
+    }
+    const handleSpaceScopeChange = (): void => {
+      if (this.lifetime.signal.aborted) return
+      const nextScope = this.spaceScope.getSnapshot()
+      const switched = nextScope.activeSpaceId !== lastActiveSpaceId
+      lastActiveSpaceId = nextScope.activeSpaceId
+      if (!switched || nextScope.activeSpaceId === null) return
+      if (this.mainReference !== undefined && !isSelectedAdmitted(nextScope)) {
+        clearedBySpaceSwitch = true
+        initial = 'done'
+        this.clearMainSelection(false)
+      }
+    }
     const reconcile = (): void => {
       if (this.lifetime.signal.aborted) return
+      if (this.mainReference !== undefined) clearedBySpaceSwitch = false
       if (this.clearArchivedCurrent()) return
       const sessions = this.sessions.list.getSnapshot()
       const released = this.releaseUnlistedCurrent()
@@ -522,12 +576,16 @@ class UiWorkspaceService extends Service implements UiWorkspace {
         initial = 'done'
         return
       }
+      const scope = this.spaceScope.getSnapshot()
+      const workspace = this.workspaces.list.getSnapshot()
+      const hasVisibleSessions = scope.activeSpaceId === null
+        ? sessions.ids.length > 0
+        : sessions.ids.some(id => isSessionAdmittedInSpace(id, sessions, workspace.items, scope))
       if (released) initial = 'waiting'
-      else if (initial === 'done' && this.mainReference === undefined && sessions.phase === 'ready' && sessions.ids.length > 0) {
+      else if (initial === 'done' && !clearedBySpaceSwitch && this.mainReference === undefined && sessions.phase === 'ready' && hasVisibleSessions) {
         initial = 'waiting'
       }
       if (initial !== 'waiting') return
-      const workspace = this.workspaces.list.getSnapshot()
       if (workspace.phase !== 'ready' || sessions.phase !== 'ready') return
       if (this.mainReference !== undefined) {
         initial = 'done'
@@ -547,23 +605,34 @@ class UiWorkspaceService extends Service implements UiWorkspace {
 
     const disposeWorkspaces = this.workspaces.list.subscribe(reconcile)
     const disposeSessions = this.sessions.list.subscribe(reconcile)
+    const disposeSpaceScope = this.spaceScope.subscribe(handleSpaceScopeChange)
     reconcile()
     return () => {
       this.lifetime.abort()
+      disposeSpaceScope()
       disposeSessions()
       disposeWorkspaces()
     }
   }
 
   private async restoreSelection(workspaces: WorkspaceSnapshot, sessions: SessionListState): Promise<void> {
+    const scope = this.spaceScope.getSnapshot()
+    const scopedWorkspaces = filterWorkspacesForSpace(workspaces.items, scope)
     const saved = this.selection.getSnapshot()
     if (saved.subagentAddress !== undefined) {
-      this.replaceMain(saved.subagentAddress, this.lifetime.signal, 'preserve')
-      return
+      if (scope.activeSpaceId === null
+        || isSessionAdmittedInSpace(saved.subagentAddress.parentSessionId, sessions, workspaces.items, scope)) {
+        this.replaceMain(saved.subagentAddress, this.lifetime.signal, 'preserve')
+        return
+      }
     }
-    const summary = saved.sessionId === undefined ? undefined : sessions.byId[saved.sessionId]
+    const rawSummary = saved.sessionId === undefined ? undefined : sessions.byId[saved.sessionId]
+    const summary = rawSummary !== undefined
+      && (scope.activeSpaceId === null || isSessionAdmittedInSpace(rawSummary.id, sessions, workspaces.items, scope))
+      ? rawSummary
+      : undefined
     const workspace = summary === undefined ? undefined
-      : workspaces.items.find(item => item.sessionIds.includes(summary.id))
+      : scopedWorkspaces.find(item => item.sessionIds.includes(summary.id))
     if (summary !== undefined && (!summary.blank || workspace === undefined)) {
       this.replaceMain(summary.id, this.lifetime.signal, 'preserve')
       return
@@ -574,8 +643,11 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       && !workspaces.archivedSessionIds.includes(summary.id)) {
       sessionId = await this.restoreBlank(workspace.workspaceId, summary.id)
     }
-    let target = workspace?.workspaceId ?? recentWorkspace(workspaces.items, sessions.byId)
-    if (target === undefined && workspaces.items.length === 0 && sessions.ids.length === 0) {
+    let target = workspace?.workspaceId
+      ?? (scope.activeSpaceId !== null
+        ? (scope.defaultWorkspaceId ?? undefined)
+        : recentWorkspace(scopedWorkspaces, sessions.byId))
+    if (target === undefined && scope.activeSpaceId === null && workspaces.items.length === 0 && sessions.ids.length === 0) {
       const prepared = await this.initializeDefaultWorkspace(navigation)
       if (navigation.aborted) return
       target = prepared?.workspaceId
@@ -624,13 +696,17 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   private clearMain(): void {
+    this.clearMainSelection(true)
+  }
+
+  private clearMainSelection(revealEmptyConversation: boolean): void {
     const previous = this.mainReference
     this.mainReference = undefined
     this.selection.set({})
     this.conversationSource.set(undefined)
     this.mainConversation.set({})
     previous?.release()
-    this.ctx.layout.selectPanel(null)
+    if (revealEmptyConversation) this.ctx.layout.selectPanel(null)
   }
 
   private replaceMain(

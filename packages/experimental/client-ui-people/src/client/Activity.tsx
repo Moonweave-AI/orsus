@@ -1,8 +1,8 @@
 /** Org change log: the workspace activity rows of the organization kinds, newest first. */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { IconClockOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconClockOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { ActivityEntry } from '@moonweaveai/dsh-experimental-workspace-domain/types'
-import type { OrgController } from './controller.ts'
+import { outcomeErrorText, type OrgController, type Outcome } from './controller.ts'
 import type { PeopleKey, PeopleT } from './locales.ts'
 import type { PersonEntity } from './types.ts'
 import css from './Org.module.css'
@@ -22,6 +22,8 @@ export interface ActivityProps {
   readonly entityId?: string
   /** Rows only, without the empty and error surfaces, as the agent profile shows them. */
   readonly compact?: boolean
+  /** Reports undo outcomes to the parent surface's toast; when omitted, Activity renders its own toast. */
+  readonly onNotice?: ((outcome: Outcome, done: string) => void) | undefined
 }
 
 /**
@@ -59,10 +61,11 @@ export function ago(at: number, locale?: string): string {
  * @param props - copy, commands, the people for actor names, and the optional entity.
  * @returns the log.
  */
-export function Activity({ t, commands, people, locale, openInbox, entityId, compact = false }: ActivityProps): ReactNode {
+export function Activity({ t, commands, people, locale, openInbox, entityId, compact = false, onNotice }: ActivityProps): ReactNode {
   const [rows, setRows] = useState<readonly ActivityEntry[]>([])
   const [more, setMore] = useState<string | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [notice, setNotice] = useState<{ readonly text: string; readonly tone: 'success' | 'danger' } | null>(null)
   const load = useCallback((cursor?: string): void => {
     void commands.activity(entityId, cursor).then((read) => {
       if (!read.ok) { setState('error'); return }
@@ -77,6 +80,17 @@ export function Activity({ t, commands, people, locale, openInbox, entityId, com
   const actor = (entry: ActivityEntry): { readonly id: string; readonly name: string; readonly kind: 'human' | 'agent' } => {
     const person = people.find(item => item.id === entry.actor.id)
     return { id: entry.actor.id, name: person?.name ?? (entry.actor.kind === 'system' ? t('act.system') : entry.actor.id), kind: entry.actor.kind === 'agent' ? 'agent' : 'human' }
+  }
+  const handleUndo = (entry: ActivityEntry): void => {
+    void commands.undo(entry.id).then((outcome) => {
+      if (outcome.ok) load()
+      if (onNotice !== undefined) {
+        onNotice(outcome, t('undone'))
+        return
+      }
+      if (outcome.ok) setNotice({ text: t('undone'), tone: 'success' })
+      else setNotice({ text: outcomeErrorText(outcome, t), tone: 'danger' })
+    })
   }
   if (state === 'loading') return <div className={css.list} aria-busy="true" aria-label={t('loading.activity')}>{[0, 1, 2, 3].map(row => <Skeleton key={row} h={40} r={8} />)}</div>
   if (state === 'error') return compact ? <p className={css.caption}>{t('activity.error')}</p> : <ErrorState title={t('activity.error')} desc={t('error.desc')} retryLabel={t('retry')} onRetry={() => { setState('loading'); load() }} />
@@ -100,13 +114,20 @@ export function Activity({ t, commands, people, locale, openInbox, entityId, com
               <button type="button" className={`${css.linkBtn} ${css.caption}`} onClick={openInbox}>{t('activity.decideInInbox')}</button>
             )}
             {entry.undoable && entry.result === 'applied' && (
-              <Button size="xs" v="ghost" onClick={() => { void commands.undo(entry.id).then((outcome) => { if (outcome.ok) load() }) }}>{t('undo')}</Button>
+              <Button size="xs" v="ghost" onClick={() => { handleUndo(entry) }}>{t('undo')}</Button>
             )}
             <span className={css.caption}>{ago(entry.at, locale)}</span>
           </div>
         )
       })}
       {more !== null && <Button size="sm" v="ghost" onClick={() => { load(more) }}>{t('activity.more')}</Button>}
+      {onNotice === undefined && notice !== null && (
+        <Toast
+          text={notice.text}
+          {...notice.tone === 'success' ? { tone: 'success' as const } : { icon: <IconWarningTriangleOutlineRegular /> }}
+          onDone={() => { setNotice(null) }}
+        />
+      )}
     </div>
   )
 }

@@ -9,6 +9,8 @@ import { mkdir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
+import { defineDomain, domainTable, type Domain } from '@moonweaveai/dsh-storage-domain'
+import { z } from 'zod'
 
 /** Resolved host directory binding for one Space. */
 export interface ResolvedSpaceRoot {
@@ -87,7 +89,28 @@ interface SpaceRootEventBus {
   on(event: 'fs/observed', listener: (target: unknown) => void): () => void
   on(event: 'tools/result', listener: (exec: unknown, result: unknown) => void): () => void
   on(event: 'space/changed', listener: (payload: { readonly spaceId: string; readonly reason: string }) => void): () => void
+  on(event: 'session/created', listener: (session: unknown) => void): () => void
+  on(event: 'agent/created', listener: (payload: unknown) => void): () => void
   emit(event: 'space-fs/touched', payload: SpaceFsTouchedEvent): void
+}
+
+const sessionSpaceRecord = z.object({
+  spaceId: z.string().min(1),
+  boundAt: z.number().int(),
+})
+
+const spaceSessionScopeDomainSpec = defineDomain({
+  name: 'space_session_scope',
+  version: 1,
+  tables: {
+    session_space: domainTable(sessionSpaceRecord),
+  },
+})
+
+type SpaceSessionScopeDomain = Domain<typeof spaceSessionScopeDomainSpec>
+
+interface OptionalStorageDomainService {
+  open?(spec: typeof spaceSessionScopeDomainSpec): Promise<SpaceSessionScopeDomain>
 }
 
 function eventBusOf(ctx: Context): SpaceRootEventBus {
@@ -145,6 +168,11 @@ function readFsService(ctx: Context): OptionalFsService | undefined {
 
 function readWorkingDirectory(ctx: Context): OptionalWorkingDirectoryService | undefined {
   const raw = readContextService(ctx, 'workingDirectory')
+  return typeof raw === 'object' && raw !== null ? raw : undefined
+}
+
+function readStorageDomain(ctx: Context): OptionalStorageDomainService | undefined {
+  const raw = readContextService(ctx, 'storageDomain')
   return typeof raw === 'object' && raw !== null ? raw : undefined
 }
 
@@ -213,6 +241,9 @@ export class SpaceRootService {
   private readonly watchers = new Map<string, { readonly rootDir: string; readonly watcher: FSWatcher }>()
   private readonly pendingPaths = new Map<string, { readonly rootDir: string; readonly paths: Set<string>; full: boolean; source: SpaceFsTouchedEvent['source'] }>()
   private readonly debounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly sessionSpaces = new Map<string, string>()
+  private sessionScopeDomain: SpaceSessionScopeDomain | undefined
+  private sessionScopeOpening: Promise<SpaceSessionScopeDomain | undefined> | undefined
   private disposed = false
 
   /**
@@ -233,12 +264,15 @@ export class SpaceRootService {
   }
 
   /**
-   * Attach filesystem observation listeners (`fs/observed`, `tools/result`, `space/changed`) and return the disposer.
-   * @returns disposer closing all watchers, timers, and event subscriptions.
+   * Attach filesystem and session observation listeners (`fs/observed`, `tools/result`, `space/changed`,
+   * `session/created`, `agent/created`), hydrate persisted session-to-Space bindings, and return the disposer.
+   * @returns async disposer closing all watchers, timers, event subscriptions, and the companion storage domain.
    */
-  start(): () => void {
+  start(): () => Promise<void> {
     const bus = eventBusOf(this.ctx)
     const unsubs: (() => void)[] = []
+
+    void this.openSessionScopeDomain()
 
     unsubs.push(bus.on('fs/observed', (target) => {
       if (this.disposed) return
@@ -276,7 +310,21 @@ export class SpaceRootService {
       }
     }))
 
-    return () => {
+    unsubs.push(bus.on('session/created', (session) => {
+      if (this.disposed) return
+      this.observeSessionCreated(session)
+    }))
+
+    unsubs.push(bus.on('agent/created', (payload) => {
+      if (this.disposed) return
+      if (typeof payload !== 'object' || payload === null) return
+      const agent = (payload as { readonly agent?: unknown }).agent
+      if (typeof agent !== 'object' || agent === null) return
+      const session = (agent as { readonly session?: unknown }).session
+      this.observeSessionCreated(session)
+    }))
+
+    return async () => {
       this.disposed = true
       for (const unsub of unsubs) unsub()
       for (const timer of this.debounceTimers.values()) clearTimeout(timer)
@@ -286,7 +334,76 @@ export class SpaceRootService {
         closeWatcherQuietly(entry.watcher)
       }
       this.watchers.clear()
+      const domain = this.sessionScopeDomain
+      const pending = this.sessionScopeOpening
+      this.sessionScopeDomain = undefined
+      this.sessionScopeOpening = undefined
+      if (domain !== undefined) {
+        await closeDomainQuietly(domain)
+      } else if (pending !== undefined) {
+        const opened = await pending.catch(() => undefined)
+        if (opened !== undefined) await closeDomainQuietly(opened)
+      }
     }
+  }
+
+  /**
+   * Bind a Session to an owning Space in the in-memory ledger and persist it in the `space_session_scope`
+   * companion storage domain when `ctx.storageDomain` is mounted. Idempotent when already bound to the same Space.
+   * @param spaceId - owning Space identifier.
+   * @param sessionId - Session identifier to bind.
+   * @returns resolves once any durable write finishes.
+   */
+  async bindSession(spaceId: string, sessionId: string): Promise<void> {
+    if (spaceId.trim() === '' || sessionId.trim() === '') return
+    const alreadyCached = this.sessionSpaces.get(sessionId) === spaceId
+    if (alreadyCached && (this.sessionScopeDomain === undefined
+      || this.sessionScopeDomain.table('session_space').get(sessionId)?.spaceId === spaceId)) {
+      return
+    }
+    this.sessionSpaces.set(sessionId, spaceId)
+    const domain = await this.openSessionScopeDomain()
+    if (domain === undefined || this.disposed) return
+    if (this.sessionSpaces.get(sessionId) !== spaceId) return
+    const existing = domain.table('session_space').get(sessionId)
+    if (existing?.spaceId === spaceId) return
+    await domain.table('session_space').put(sessionId, { spaceId, boundAt: Date.now() })
+  }
+
+  /**
+   * Look up the Space bound to a Session synchronously from the ledger cache.
+   * @param sessionId - Session identifier.
+   * @returns owning Space identifier, or undefined when unbound.
+   */
+  spaceOfSession(sessionId: string): string | undefined {
+    return this.sessionSpaces.get(sessionId)
+  }
+
+  /**
+   * List all Session identifiers currently bound to one Space.
+   * @param spaceId - Space identifier.
+   * @returns immutable list of Session identifiers bound to `spaceId`.
+   */
+  sessionsOfSpace(spaceId: string): readonly string[] {
+    const out: string[] = []
+    for (const [sessionId, boundSpaceId] of this.sessionSpaces.entries()) {
+      if (boundSpaceId === spaceId) out.push(sessionId)
+    }
+    return out
+  }
+
+  /**
+   * Snapshot every Space-to-Sessions binding across all Spaces.
+   * @returns map from Space identifier to its bound Session identifiers.
+   */
+  allSessionSpaces(): Readonly<Record<string, readonly string[]>> {
+    const grouped: Record<string, string[]> = {}
+    for (const [sessionId, spaceId] of this.sessionSpaces.entries()) {
+      const bucket = grouped[spaceId]
+      if (bucket === undefined) grouped[spaceId] = [sessionId]
+      else bucket.push(sessionId)
+    }
+    return grouped
   }
 
   /**
@@ -548,6 +665,69 @@ export class SpaceRootService {
     if (typeof timer.unref === 'function') timer.unref()
     this.debounceTimers.set(spaceId, timer)
   }
+
+  private openSessionScopeDomain(): Promise<SpaceSessionScopeDomain | undefined> {
+    if (this.disposed) return Promise.resolve(undefined)
+    if (this.sessionScopeDomain !== undefined) return Promise.resolve(this.sessionScopeDomain)
+    if (this.sessionScopeOpening !== undefined) return this.sessionScopeOpening
+    const storageDomain = readStorageDomain(this.ctx)
+    if (typeof storageDomain?.open !== 'function') return Promise.resolve(undefined)
+    const opening = storageDomain.open(spaceSessionScopeDomainSpec).then(async (domain) => {
+      if (this.disposed) {
+        await closeDomainQuietly(domain)
+        return undefined
+      }
+      for (const [sessionId, record] of domain.table('session_space').entries()) {
+        if (!this.sessionSpaces.has(sessionId)) {
+          this.sessionSpaces.set(sessionId, record.spaceId)
+        }
+      }
+      this.sessionScopeDomain = domain
+      return domain
+    }).catch((_openError: unknown) => {
+      // Companion storage domain is optional in minimal test harnesses; in-memory ledger remains authoritative.
+      if (this.sessionScopeOpening === opening) this.sessionScopeOpening = undefined
+      return undefined
+    })
+    this.sessionScopeOpening = opening
+    return opening
+  }
+
+  private observeSessionCreated(session: unknown): void {
+    if (typeof session !== 'object' || session === null) return
+    const record = session as {
+      readonly id?: unknown
+      readonly header?: {
+        readonly parentSession?: unknown
+        readonly cwd?: unknown
+      }
+    }
+    const sessionId = typeof record.id === 'string' && record.id.trim() !== '' ? record.id : undefined
+    if (sessionId === undefined) return
+    const parentSession = typeof record.header?.parentSession === 'string' && record.header.parentSession.trim() !== ''
+      ? record.header.parentSession
+      : undefined
+    if (parentSession !== undefined) {
+      const parentSpaceId = this.spaceOfSession(parentSession)
+      if (parentSpaceId !== undefined) {
+        void this.bindSession(parentSpaceId, sessionId).catch((_bindError: unknown) => {
+          // Best-effort durable persistence; in-memory binding is already recorded synchronously.
+        })
+        return
+      }
+    }
+    const cwd = typeof record.header?.cwd === 'string' && record.header.cwd.trim() !== ''
+      ? record.header.cwd
+      : undefined
+    if (cwd !== undefined) {
+      const match = this.locatePath(cwd)
+      if (match !== undefined) {
+        void this.bindSession(match.spaceId, sessionId).catch((_bindError: unknown) => {
+          // Best-effort durable persistence; in-memory binding is already recorded synchronously.
+        })
+      }
+    }
+  }
 }
 
 function closeWatcherQuietly(watcher: FSWatcher): void {
@@ -555,5 +735,13 @@ function closeWatcherQuietly(watcher: FSWatcher): void {
     watcher.close()
   } catch (_closeError: unknown) {
     // Watcher may already be closed during teardown or mount switch.
+  }
+}
+
+async function closeDomainQuietly(domain: SpaceSessionScopeDomain): Promise<void> {
+  try {
+    await domain.close()
+  } catch (_closeError: unknown) {
+    // Domain may already be closed during host teardown.
   }
 }

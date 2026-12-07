@@ -25,6 +25,8 @@ export type {
 } from './spec.ts'
 export type { DomainChanged } from './events.ts'
 export type { Domain, DomainGlobal, DomainGlobalHandleOf, KvTable, DomainTransaction, DomainTransactionGlobal, DomainTransactionTable } from './domain.ts'
+export { scopedKey, scopedTable, scopedTxTable, unscopeKey } from './scoped.ts'
+export type { ScopedTable, ScopedTransactionTable } from './scoped.ts'
 
 declare module '@moonweaveai/dsh-storage' {
   interface StorageForms {

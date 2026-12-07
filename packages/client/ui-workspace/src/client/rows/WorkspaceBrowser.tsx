@@ -39,6 +39,7 @@ import {
 import { ProjectRowItem, SearchResultItem, SessionNodeItem } from './Rows.tsx'
 import { AnimatedRows } from './AnimatedRows.tsx'
 import { FLAT_SESSION_ORDER_KEY, type SessionGroupBy } from '../stores.ts'
+import { filterSessionsForSpace, filterWorkspacesForSpace, isSessionAdmittedInSpace } from '../space-scope.ts'
 import { WorkspacePickFlow } from '../WorkspacePicker.tsx'
 import css from './WorkspaceBrowser.module.css'
 
@@ -960,6 +961,7 @@ export function WorkspaceBrowser({
   useDirectoryFlow,
   useHostInfo,
   useSessionHierarchy,
+  useSpaceScope,
   retrySessionHierarchy,
   useShortcuts,
   useWorkspaceShortcuts,
@@ -981,18 +983,30 @@ export function WorkspaceBrowser({
   // Ordering remains live while the rail or search replaces the list body.
   const rawList = useSessions(state => state)
   const hierarchy = useSessionHierarchy(state => state)
-  const accessibleList = useMemo(() => withoutSessions(rawList, hierarchy.hidden), [rawList, hierarchy.hidden])
-  const list = useMemo(() => withoutSessions(accessibleList, hierarchy.executions), [accessibleList, hierarchy.executions])
+  const spaceScope = useSpaceScope(state => state)
   const storedWorkspaces = useWorkspaces(state => state.items)
+  const hierarchyAccessibleList = useMemo(() => withoutSessions(rawList, hierarchy.hidden), [rawList, hierarchy.hidden])
+  const accessibleList = useMemo(
+    () => filterSessionsForSpace(hierarchyAccessibleList, storedWorkspaces, spaceScope),
+    [hierarchyAccessibleList, storedWorkspaces, spaceScope],
+  )
+  const list = useMemo(() => withoutSessions(accessibleList, hierarchy.executions), [accessibleList, hierarchy.executions])
+  const scopedStoredWorkspaces = useMemo(
+    () => filterWorkspacesForSpace(storedWorkspaces, spaceScope),
+    [storedWorkspaces, spaceScope],
+  )
   // The resolved name, not `t`, is the memo dependency: the bound seat keeps
   // its identity across a language switch.
   const defaultWorkspaceName = t('workspace.defaultName')
   const workspaces = useMemo(
-    () => storedWorkspaces.map(workspace => ({
+    () => scopedStoredWorkspaces.map(workspace => ({
       ...workspace,
       title: workspaceDisplayTitle(workspace.title, defaultWorkspaceName),
+      sessionIds: spaceScope.activeSpaceId === null
+        ? workspace.sessionIds
+        : workspace.sessionIds.filter(id => isSessionAdmittedInSpace(id, rawList, storedWorkspaces, spaceScope)),
     })),
-    [storedWorkspaces, defaultWorkspaceName],
+    [scopedStoredWorkspaces, defaultWorkspaceName, spaceScope, rawList, storedWorkspaces],
   )
   const workspacePhase = useWorkspaces(state => state.phase)
   const workspaceStreamState = useWorkspaces(state => state.state)
@@ -1078,9 +1092,9 @@ export function WorkspaceBrowser({
     actions.retainAccountKeys([
       UNGROUPED_KEY,
       FLAT_SESSION_ORDER_KEY,
-      ...workspaces.map(workspace => workspace.workspaceId),
+      ...storedWorkspaces.map(workspace => workspace.workspaceId),
     ])
-  }, [actions.retainAccountKeys, workspacePhase, workspaces])
+  }, [actions.retainAccountKeys, workspacePhase, storedWorkspaces])
   useEffect(() => {
     if (list.phase !== 'ready' || workspaceReady || orderBy !== 'manual' || currentBlank === undefined) return
     // A first prompt can end blank pinning before the Workspace baseline arrives.
@@ -1492,6 +1506,7 @@ export function WorkspaceBrowser({
               remote={{
                 ...remoteSearch,
                 items: remoteSearch.items.filter(item => !hierarchy.hidden.has(item.sessionId)
+                  && isSessionAdmittedInSpace(item.sessionId, rawList, storedWorkspaces, spaceScope)
                   && (!busyOnly || searchList.byId[item.sessionId] !== undefined)),
               }}
               resultLimit={searchResultLimit}
@@ -1508,7 +1523,7 @@ export function WorkspaceBrowser({
                 rowState={rowState}
                 onLeaveArchivedOnly={leaveArchivedOnly}
                 workspaceReady={workspaceReady}
-                animationResetKey={`${groupBy}/${orderBy}/${archivedFilter}/${busyOnly}`}
+                animationResetKey={`${spaceScope.activeSpaceId ?? ''}/${groupBy}/${orderBy}/${archivedFilter}/${busyOnly}`}
                 useSessionStatus={useSessionStatus}
                 open={guardedOpen}
                 onSessionRenameRequest={requestSessionRename}
@@ -1531,7 +1546,7 @@ export function WorkspaceBrowser({
                 ungroupedSessionIds={orderedUngroupedSessionIds}
                 workspaceReady={workspaceReady}
                 nestWorkspaces={groupBy === 'workspace-tree'}
-                animationResetKey={`${groupBy}/${orderBy}/${archivedFilter}/${busyOnly}`}
+                animationResetKey={`${spaceScope.activeSpaceId ?? ''}/${groupBy}/${orderBy}/${archivedFilter}/${busyOnly}`}
                 busyOnly={busyOnly}
                 groupExpansion={groupExpansion}
                 setGroupExpanded={actions.setGroupExpanded}

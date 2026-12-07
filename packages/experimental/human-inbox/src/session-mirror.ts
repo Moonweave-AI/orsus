@@ -8,6 +8,7 @@ import { residentBindingForSession, type ResidentBindingService, type ResidentSe
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { Session, SessionId } from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/dsh-space'
 import type {} from '@moonweaveai/dsh-user-approval'
 import type { ApprovalOutcome } from '@moonweaveai/dsh-user-approval/types'
 import type {} from '@moonweaveai/dsh-user-questions/types'
@@ -30,6 +31,40 @@ export const SESSION_APPROVAL_TRIGGER = 'session-approval:'
 
 /** Prefix of `basis.trigger` on a mirrored question. */
 export const SESSION_QUESTION_TRIGGER = 'session-question:'
+
+/** Optional Session-to-Space lookup exposed by `ctx.spaceRoot` when mounted. */
+interface SpaceRootSessionLookup {
+  readonly spaceOfSession?: (sessionId: SessionId) => string | undefined
+}
+
+function validSpaceId(value: string | undefined): string | undefined {
+  const trimmed = value?.trim()
+  return trimmed !== undefined && trimmed !== '' && trimmed !== '$local' ? trimmed : undefined
+}
+
+function resolveSessionSpaceId(
+  ctx: Context,
+  sessionId: SessionId,
+  residentSpaceId?: string,
+): string | undefined {
+  const spaceRoot: SpaceRootSessionLookup | undefined = ctx.get('spaceRoot')
+  const fromSession = validSpaceId(spaceRoot?.spaceOfSession?.(sessionId))
+  if (fromSession !== undefined) return fromSession
+  const fromResident = validSpaceId(residentSpaceId)
+  if (fromResident !== undefined) return fromResident
+  const spaces = ctx.get('spaceRegistry')?.listSpaces()
+  if (spaces === undefined || spaces.length === 0) return undefined
+  const active = spaces.find(space => !space.deleted && space.lifecycle === 'active' && !space.archived)
+    ?? spaces.find(space => !space.deleted)
+    ?? spaces[0]
+  return validSpaceId(active?.id)
+}
+
+function residentPersonaSpaceId(
+  view: { readonly charter?: { readonly personaPage?: { readonly spaceId?: string } } } | undefined,
+): string | undefined {
+  return view?.charter?.personaPage?.spaceId
+}
 
 /** Options of {@link registerSessionMirrors}. */
 export interface SessionMirrorOptions {
@@ -229,6 +264,7 @@ export function registerSessionMirrors(
         }
       }
       let itemId: InboxItemId
+      const spaceId = resolveSessionSpaceId(ctx, session.id)
       try {
         const item = await inbox.postToolApproval({
           kind: 'approval',
@@ -238,6 +274,7 @@ export function registerSessionMirrors(
           body: req.reason ?? `Tool '${req.toolName}' needs approval.`,
           basis: { trigger: `${SESSION_APPROVAL_TRIGGER}${req.callId ?? session.id}` },
           section: 'approvals',
+          ...spaceId === undefined ? {} : { spaceId },
           mirrored: true,
         }, { sessionId: session.id, toolName: req.toolName, callId: req.callId, ...(fresh ? { freshApproval: true } : {}) })
         itemId = item.id
@@ -330,10 +367,13 @@ export function registerSessionMirrors(
     yield ctx.on('user-questions/request', async (request, next) => {
       const session = request.agent?.session
       if (session === undefined) return next()
-      const to = recipients(owner(session))
+      const resident = owner(session)
+      const to = recipients(resident)
       if (to.length === 0) return next()
       const body = request.questions.map(entry => entry.question).join('\n')
       const title = (request.questions.find(entry => entry.header !== undefined)?.header ?? body).slice(0, 80)
+      const residentSpaceId = resident === undefined ? undefined : residentPersonaSpaceId(residents.get(resident))
+      const spaceId = resolveSessionSpaceId(ctx, session.id, residentSpaceId)
       let itemId: InboxItemId
       try {
         const item = await inbox.post({
@@ -344,6 +384,7 @@ export function registerSessionMirrors(
           body,
           basis: { trigger: `${SESSION_QUESTION_TRIGGER}${request.wait?.callId ?? session.id}` },
           section: 'questions',
+          ...spaceId === undefined ? {} : { spaceId },
           question: { questions: request.questions },
           mirrored: true,
           ...request.wait === undefined ? {} : {

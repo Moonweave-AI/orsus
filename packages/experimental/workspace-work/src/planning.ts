@@ -7,6 +7,7 @@ import {
   EntityId, WorkspaceActionInvalid,
   type EntitySummary, type KindDescriptor, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { scopedTable } from '@moonweaveai/dsh-storage-domain'
 import { ACCESS, Changes, adapterOf, applyPatch, ownRow, resolveKindRef, spaceRows, toJson, undoPatch, type WorkDomain } from './kernel.ts'
 import { freshId, opaqueId, slug } from './ids.ts'
 import { cleanHumanTitle, isOpaqueId, parseUuidPrefixedTitle, type ResolveRunTitlePort } from './runs.ts'
@@ -127,7 +128,7 @@ export function registerMilestones(workspace: WorkspaceDomainService, domain: Wo
       plan(input, actor) {
         ownRow(domain, ACCESS.project, input.project, actor, 'project.not-found')
         const milestoneId = input.id ?? opaqueId('m')
-        if (domain.table('milestone').get(milestoneId) !== undefined) throw new WorkspaceActionInvalid({ key: 'milestone.exists' })
+        if (scopedTable(domain.table('milestone'), actor.spaceId).get(milestoneId) !== undefined) throw new WorkspaceActionInvalid({ key: 'milestone.exists' })
         const milestone: MilestoneRecord = {
           id: milestoneId, spaceId: actor.spaceId, project: input.project, title: input.title, at: input.at, rev: input.rev ?? 1,
         }
@@ -263,8 +264,9 @@ export function registerViews(workspace: WorkspaceDomainService, domain: WorkDom
       summary: 'Create a saved task view.',
       input: viewCreate,
       plan(input, actor) {
-        const viewId = input.id ?? freshId(`v-${slug(input.name)}`, taken => domain.table('view').get(taken) !== undefined)
-        if (domain.table('view').get(viewId) !== undefined) throw new WorkspaceActionInvalid({ key: 'view.exists' })
+        const viewTable = scopedTable(domain.table('view'), actor.spaceId)
+        const viewId = input.id ?? freshId(`v-${slug(input.name)}`, taken => viewTable.get(taken) !== undefined)
+        if (viewTable.get(viewId) !== undefined) throw new WorkspaceActionInvalid({ key: 'view.exists' })
         const project = input.filters?.['project']?.[0] ?? input.project
         const view: ViewRecord = {
           id: viewId, spaceId: actor.spaceId, name: input.name, owner: input.owner ?? actor.id, rev: input.rev ?? 1,
@@ -399,19 +401,19 @@ function sanitizeBlockTitle(
   return displayWho === undefined ? 'Time block' : `${displayWho}: block`
 }
 
-function linkedRunMeta(domain: WorkDomain, runId: string | undefined): {
+function linkedRunMeta(domain: WorkDomain, spaceId: string, runId: string | undefined): {
   readonly title?: string | undefined
   readonly session?: string | undefined
   readonly task?: TaskRecord | undefined
   readonly owner?: string | undefined
 } {
   if (runId === undefined) return {}
-  const linkedRun = ACCESS.run.get(domain, runId)
+  const linkedRun = ACCESS.run.get(domain, spaceId, runId)
   if (linkedRun !== undefined) {
-    const task = linkedRun.task === undefined ? undefined : ACCESS.task.get(domain, linkedRun.task)
+    const task = linkedRun.task === undefined ? undefined : ACCESS.task.get(domain, spaceId, linkedRun.task)
     return { title: linkedRun.title, session: linkedRun.session, task, owner: linkedRun.agent }
   }
-  const linkedRule = ACCESS.schedule.get(domain, runId) ?? ACCESS.automation.get(domain, runId)
+  const linkedRule = ACCESS.schedule.get(domain, spaceId, runId) ?? ACCESS.automation.get(domain, spaceId, runId)
   if (linkedRule !== undefined) {
     return { title: linkedRule.title, owner: linkedRule.owner }
   }
@@ -503,13 +505,13 @@ export function registerBlocks(
       plan(input, actor) {
         if (input.to <= input.from) throw new WorkspaceActionInvalid({ key: 'block.range' })
         const blockId = input.id ?? opaqueId('b')
-        if (domain.table('block').get(blockId) !== undefined) throw new WorkspaceActionInvalid({ key: 'block.exists' })
+        if (scopedTable(domain.table('block'), actor.spaceId).get(blockId) !== undefined) throw new WorkspaceActionInvalid({ key: 'block.exists' })
         const task = input.task ?? undefined
         const run = input.run ?? undefined
         const session = input.session ?? undefined
         const repeat = input.repeat ?? undefined
         const taskRow = taskOf(task, actor)
-        const linked = linkedRunMeta(domain, run)
+        const linked = linkedRunMeta(domain, actor.spaceId, run)
         const effectiveTask = taskRow ?? linked.task
         const effectiveSession = session ?? linked.session
         const project = effectiveTask?.project
@@ -554,12 +556,12 @@ export function registerBlocks(
         const before = own(input.id, actor)
         const nextTaskId = input.patch.task === undefined ? before.task : input.patch.task ?? undefined
         const taskRow = input.patch.task === undefined
-          ? (before.task === undefined ? undefined : ACCESS.task.get(domain, before.task))
+          ? (before.task === undefined ? undefined : ACCESS.task.get(domain, actor.spaceId, before.task))
           : taskOf(nextTaskId, actor)
         const nextWho = input.patch.who === undefined ? before.who : input.patch.who
         const nextKind = input.patch.kind ?? before.kind
         const nextRun = input.patch.run === undefined ? before.run : input.patch.run ?? undefined
-        const linked = linkedRunMeta(domain, nextRun)
+        const linked = linkedRunMeta(domain, actor.spaceId, nextRun)
         const nextSession = (input.patch.session === undefined ? before.session : input.patch.session ?? undefined) ?? linked.session
         const patch = input.patch.title === undefined
           ? input.patch

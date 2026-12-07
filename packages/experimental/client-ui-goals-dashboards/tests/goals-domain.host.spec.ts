@@ -43,14 +43,17 @@ describe('goal kind reads', () => {
     expect(h.domain.query('goal', {}, unknown).items).toEqual([])
     expect(h.goal('any', unknown)).toBeUndefined()
     expect(await h.act('createGoal', { title: 'x' }, unknown)).toMatchObject({ status: 'invalid', reason: { key: 'goal.space-unbound' } })
-    const legacy = await h.ctx.objectives.createObjective({
-      title: 'Legacy', owner: { kind: 'human', principal: h.owner }, period: { startsAt: 1, endsAt: 2 }, state: 'active',
+    const unscoped = await h.ctx.objectives.createObjective({
+      title: 'Unscoped', owner: { kind: 'human', principal: h.owner }, period: { startsAt: 1, endsAt: 2 }, state: 'active',
     })
+    const primaryGoal = applied<{ id: string }>(await h.act('createGoal', { title: 'Primary space goal' }, h.human(h.owner))).value.id
     const otherActor = h.human(h.stranger, h.other.id)
     const otherGoal = applied<{ id: string }>(await h.act('createGoal', { title: 'Other space goal' }, otherActor)).value.id
-    expect(h.domain.query('goal', {}, h.human(h.owner)).items.map(item => item['title'])).toEqual(['Legacy'])
+    expect(h.domain.query('goal', {}, h.human(h.owner)).items.map(item => item['title'])).toEqual(['Primary space goal'])
     expect(h.domain.query('goal', {}, otherActor).items.map(item => item['title'])).toEqual(['Other space goal'])
-    expect(h.goal(legacy.id, otherActor)).toBeUndefined()
+    expect(h.goal(unscoped.id, h.human(h.owner))).toBeUndefined()
+    expect(h.goal(unscoped.id, otherActor)).toBeUndefined()
+    expect(h.goal(primaryGoal, otherActor)).toBeUndefined()
     expect(h.goal(otherGoal, h.human(h.owner))).toBeUndefined()
     expect(await h.act('updateGoal', { id: otherGoal, patch: { title: 'Nope' } }, h.human(h.owner))).toMatchObject({ reason: { key: 'goal.not-found' } })
   })
@@ -161,7 +164,7 @@ describe('goal actions', () => {
     await h.act('createKeyResult', { goal: id, name: 'Users', start: 0, target: 10 }, h.human(h.owner))
     await h.act('deleteGoal', { id }, h.human(h.owner))
     const child = await h.ctx.objectives.createObjective({
-      title: 'child', owner: { kind: 'human', principal: h.owner }, parent: id as never, period: { startsAt: 1, endsAt: 2 },
+      spaceId: h.space.id, title: 'child', owner: { kind: 'human', principal: h.owner }, parent: id as never, period: { startsAt: 1, endsAt: 2 },
     })
     expect(await h.act('purgeGoal', { id }, h.human(h.owner))).toMatchObject({ status: 'invalid', reason: { key: 'goal.rejected' } })
     await h.ctx.objectives.removeObjective(child.id)
@@ -200,11 +203,13 @@ describe('stored goals the actions did not make', () => {
   it('serves a circle-owned goal without a creator and purges a goal that was never read', async () => {
     const h = await fixture()
     const made = await h.ctx.objectives.createObjective({
-      title: 'Circle goal', owner: { kind: 'circle', circle: 'ops' as never }, period: { startsAt: 1, endsAt: 2 }, state: 'active',
+      spaceId: h.space.id, title: 'Circle goal', owner: { kind: 'circle', circle: 'ops' as never }, period: { startsAt: 1, endsAt: 2 }, state: 'active',
     })
     expect(h.goal(made.id)).toMatchObject({ owner: null, ownerCircle: 'ops' })
     expect(h.goal(made.id)).not.toHaveProperty('by')
-    const quiet = await h.ctx.objectives.createObjective({ title: 'Quiet', owner: { kind: 'human', principal: h.owner }, period: { startsAt: 1, endsAt: 2 } })
+    const quiet = await h.ctx.objectives.createObjective({
+      spaceId: h.space.id, title: 'Quiet', owner: { kind: 'human', principal: h.owner }, period: { startsAt: 1, endsAt: 2 },
+    })
     await h.ctx.objectives.updateObjective(quiet.id, { trashed: true })
     const purged = await h.act('purgeGoal', { id: quiet.id }, h.human(h.owner))
     expect(purged).toMatchObject({ ok: true, patches: [{ op: 'drop', rev: 1 }] })

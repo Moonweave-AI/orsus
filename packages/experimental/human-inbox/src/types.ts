@@ -315,6 +315,8 @@ export interface HumanInboxItem {
   readonly basis: InboxBasis
   /** Inbox section the item is listed under. */
   readonly section: string
+  /** Space that owns the item, when known. Absent on legacy records created before Space tagging. */
+  readonly spaceId?: string | undefined
   /** Recipients who put this open item in their own Later queue. */
   readonly deferredFor?: readonly PrincipalId[] | undefined
   /** Timed Later entries. Each applies only to its named recipient and ends at `until`. */
@@ -399,6 +401,8 @@ export interface NewInboxItem {
   readonly basis?: InboxBasis | undefined
   /** Defaults to the item kind. */
   readonly section?: string | undefined
+  /** Space that owns the item, when known; falls back to `review.spaceId`. */
+  readonly spaceId?: string | undefined
   /** Epoch milliseconds; must lie after the posting time. */
   readonly expiresAt?: number | undefined
   /** The call an `approval` item decides. */

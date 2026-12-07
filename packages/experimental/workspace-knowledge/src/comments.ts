@@ -8,6 +8,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { scopedKey } from '@moonweaveai/dsh-storage-domain'
 import {
   EntityId, WorkspaceActionInvalid,
   type ActionDefinition, type EntityFilter, type EntityPage, type EntityRefResolution, type EntitySummary,
@@ -159,6 +160,24 @@ function summarizeAttachment(attEntity: WorkspaceEntity): EntitySummary {
   }
 }
 
+/** Space-scoped lookup for a goal comment, falling back to legacy bare keys owned by `spaceId`. */
+function getGoalComment(ports: KnowledgePorts, spaceId: string, id: string): GoalCommentRow | undefined {
+  const table = ports.domain.table('goal_comment')
+  const scoped = table.get(scopedKey(spaceId, id))
+  if (scoped !== undefined) return scoped
+  const legacy = table.get(id)
+  return legacy?.spaceId === spaceId ? legacy : undefined
+}
+
+/** Space-scoped lookup for an attachment, falling back to legacy bare keys owned by `spaceId`. */
+function getAttachment(ports: KnowledgePorts, spaceId: string, id: string): AttachmentRow | undefined {
+  const table = ports.domain.table('attachment')
+  const scoped = table.get(scopedKey(spaceId, id))
+  if (scoped !== undefined) return scoped
+  const legacy = table.get(id)
+  return legacy?.spaceId === spaceId ? legacy : undefined
+}
+
 function adapter(ports: KnowledgePorts): KindAdapter {
   const live = (pageId: string, actor: WorkspaceActor): Comment[] => liveComments(ports, pageId, actor)
   const goals = (actor: WorkspaceActor): GoalCommentRow[] => [...ports.domain.table('goal_comment').entries()].map(([, row]) => row).filter(row => row.spaceId === actor.spaceId)
@@ -180,8 +199,8 @@ function adapter(ports: KnowledgePorts): KindAdapter {
       return { items: page.map(row => row.make()), nextCursor: last !== undefined && page.length < rest.length ? last.id : null }
     },
     get(id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined {
-      const goal = ports.domain.table('goal_comment').get(id)
-      if (goal !== undefined) return goal.spaceId === actor.spaceId ? goalEntity(goal) : undefined
+      const goal = getGoalComment(ports, actor.spaceId, id)
+      if (goal !== undefined) return goalEntity(goal)
       const found = ports.space.listPages(actor.spaceId).flatMap(page => ports.space.listComments(page.id)).find(comment => comment.id === id)
       return found === undefined || found.deletedAt !== null || !canRead(ports, found.pageId, actor) ? undefined : entity(ports, found)
     },
@@ -200,7 +219,7 @@ function attachmentAdapter(ports: KnowledgePorts): KindAdapter {
         const raw = query.trim()
         if (raw === '') return { status: 'none' }
         const stripped = raw.startsWith(`dsh://${ATTACHMENT_KIND}/`) ? raw.slice(`dsh://${ATTACHMENT_KIND}/`.length) : raw
-        const direct = ports.domain.table('attachment').get(stripped)
+        const direct = getAttachment(ports, actor.spaceId, stripped)
         if (direct !== undefined && visible(direct, actor)) {
           return { status: 'exact', id: EntityId(direct.id), summary: summarizeAttachment(attachmentEntity(direct)) }
         }
@@ -238,15 +257,15 @@ function attachmentAdapter(ports: KnowledgePorts): KindAdapter {
       return { items: page.map(attachmentEntity), nextCursor: last !== undefined && page.length < rest.length ? last.id : null }
     },
     get(id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined {
-      const row = ports.domain.table('attachment').get(id)
+      const row = getAttachment(ports, actor.spaceId, id)
       return row !== undefined && visible(row, actor) ? attachmentEntity(row) : undefined
     },
   }
 }
 
 function own(ports: KnowledgePorts, id: string, actor: WorkspaceActor): Found {
-  const goal = ports.domain.table('goal_comment').get(id)
-  if (goal !== undefined && goal.spaceId === actor.spaceId) return { source: 'goal', row: goal }
+  const goal = getGoalComment(ports, actor.spaceId, id)
+  if (goal !== undefined) return { source: 'goal', row: goal }
   const comment = ports.space.listPages(actor.spaceId).flatMap(page => ports.space.listComments(page.id)).find(row => row.id === id)
   if (comment === undefined || comment.deletedAt !== null) throw new WorkspaceActionInvalid({ key: 'comment.not-found' })
   return { source: 'ledger', comment }
@@ -351,7 +370,13 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
     ? { kind: COMMENT_KIND, id: EntityId(found.row.id), label: found.row.goalId }
     : { kind: COMMENT_KIND, id: EntityId(found.comment.id), label: ports.space.getPage(found.comment.pageId)?.title ?? '' }
   const textOf = (found: Found): string => found.source === 'goal' ? found.row.text : found.comment.body
-  const putGoal = async (row: GoalCommentRow): Promise<void> => { await ports.domain.transaction((tx) => { tx.table('goal_comment').put(row.id, row) }) }
+  const putGoal = async (row: GoalCommentRow): Promise<void> => {
+    await ports.domain.transaction((tx) => {
+      const table = tx.table('goal_comment')
+      if (table.get(row.id)?.spaceId === row.spaceId) table.delete(row.id)
+      table.put(scopedKey(row.spaceId, row.id), row)
+    })
+  }
   const disposers = [
     workspace.registerKind(COMMENT_KIND, adapter(ports)),
     workspace.registerKind(ATTACHMENT_KIND, attachmentAdapter(ports)),
@@ -366,7 +391,7 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
         if (input.text.trim() === '') throw new WorkspaceActionInvalid({ key: 'comment.empty' })
         const onRef = input.on ?? { kind: 'doc' as const, id: input.doc! }
         const on = requireOn(ports, onRef, actor, 'comment')
-        if (!on.ledger && input.id !== undefined && ports.domain.table('goal_comment').get(input.id) !== undefined) {
+        if (!on.ledger && input.id !== undefined && getGoalComment(ports, actor.spaceId, input.id) !== undefined) {
           throw new WorkspaceActionInvalid({ key: 'comment.exists' })
         }
         const label = on.label
@@ -496,7 +521,11 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
           text: { key: 'comment.deleted' },
           async apply() {
             if (before.source === 'goal') {
-              await ports.domain.transaction((tx) => { tx.table('goal_comment').delete(input.id) })
+              await ports.domain.transaction((tx) => {
+                const table = tx.table('goal_comment')
+                table.delete(scopedKey(actor.spaceId, input.id))
+                if (table.get(input.id)?.spaceId === actor.spaceId) table.delete(input.id)
+              })
               return { value: null, patches: [patch(input.id, before.row.rev + 1, 'drop')] }
             }
             const next = await guard(() => ports.space.deleteComment(input.id, spaceActorId(ports, actor)))
@@ -537,7 +566,7 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
       input: attachInput,
       plan(input, actor) {
         if (input.name.trim() === '') throw new WorkspaceActionInvalid({ key: 'attachment.empty' })
-        if (input.id !== undefined && ports.domain.table('attachment').get(input.id) !== undefined) throw new WorkspaceActionInvalid({ key: 'attachment.exists' })
+        if (input.id !== undefined && getAttachment(ports, actor.spaceId, input.id) !== undefined) throw new WorkspaceActionInvalid({ key: 'attachment.exists' })
         const onRef = input.on ?? { kind: 'doc' as const, id: input.doc! }
         const on = requireOn(ports, onRef, actor, 'comment')
         return {
@@ -551,7 +580,11 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
               ...input.mediaType === undefined ? {} : { mediaType: input.mediaType },
               by: actor.id, at: ports.now(), rev: input.id === undefined ? 1 : ports.now(),
             }
-            await ports.domain.transaction((tx) => { tx.table('attachment').put(row.id, row) })
+            await ports.domain.transaction((tx) => {
+              const table = tx.table('attachment')
+              if (table.get(row.id)?.spaceId === row.spaceId) table.delete(row.id)
+              table.put(scopedKey(row.spaceId, row.id), row)
+            })
             return { value: { id: row.id }, patches: [attachPatch(row.id, row.rev, 'put')] }
           },
           inverse: outcome => ({ action: 'deleteAttachment', input: { id: outcome.value.id } }),
@@ -566,14 +599,18 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
       summary: 'Delete an attachment.',
       input: attachmentIdInput,
       plan(input, actor) {
-        const row = ports.domain.table('attachment').get(input.id)
-        if (row === undefined || row.spaceId !== actor.spaceId) throw new WorkspaceActionInvalid({ key: 'attachment.not-found' })
+        const row = getAttachment(ports, actor.spaceId, input.id)
+        if (row === undefined) throw new WorkspaceActionInvalid({ key: 'attachment.not-found' })
         if (row.on.kind !== 'goal' && !(row.on.kind === 'task' && ports.space.getPage(row.on.id) === undefined)) requireAction(ports, row.on.id, actor, 'comment')
         return {
           target: { kind: ATTACHMENT_KIND, id: EntityId(row.id), label: row.name },
           text: { key: 'attachment.removed', params: { name: row.name } },
           async apply() {
-            await ports.domain.transaction((tx) => { tx.table('attachment').delete(row.id) })
+            await ports.domain.transaction((tx) => {
+              const table = tx.table('attachment')
+              table.delete(scopedKey(actor.spaceId, row.id))
+              if (table.get(row.id)?.spaceId === actor.spaceId) table.delete(row.id)
+            })
             return { value: null, patches: [attachPatch(row.id, row.rev + 1, 'drop')] }
           },
           inverse: () => ({

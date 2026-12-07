@@ -7,7 +7,7 @@
 import { randomUUID } from 'node:crypto'
 import { formatEntityUri } from '@moonweaveai/dsh-entity-ref/types'
 import { z } from 'zod'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import { scopedKey, type Domain } from '@moonweaveai/dsh-storage-domain'
 import type { ActionDefinition, ApplyOutcome, WorkspaceDomainService } from './definition.ts'
 import { WorkspaceActionInvalid } from './errors.ts'
 import type { LabelRecord, workspaceDomainSpec } from './schema.ts'
@@ -57,17 +57,31 @@ function nameTaken(domain: LabelDomain, spaceId: string, candidate: string, exce
     .some(([, label]) => label.spaceId === spaceId && label.id !== except && label.name.trim().toLowerCase() === wanted)
 }
 
+function getLabel(domain: LabelDomain, spaceId: string, id: string): LabelRecord | undefined {
+  const table = domain.table('label')
+  const scoped = table.get(scopedKey(spaceId, id))
+  if (scoped !== undefined) return scoped
+  const legacy = table.get(id)
+  return legacy?.spaceId === spaceId ? legacy : undefined
+}
+
 function ownLabel(domain: LabelDomain, id: string, actor: WorkspaceActor): LabelRecord {
-  const label = domain.table('label').get(id)
-  if (label === undefined || label.spaceId !== actor.spaceId) throw new WorkspaceActionInvalid({ key: 'label.not-found' })
+  const label = getLabel(domain, actor.spaceId, id)
+  if (label === undefined) throw new WorkspaceActionInvalid({ key: 'label.not-found' })
   return label
 }
 
 /** Store `next` if the label still has the planned revision; a concurrent write becomes an `invalid` result instead of a lost update. */
 async function store(domain: LabelDomain, planned: LabelRecord | undefined, next: LabelRecord): Promise<ApplyOutcome<WorkspaceEntity>> {
+  const key = scopedKey(next.spaceId, next.id)
   const stored = await domain.transaction((tx) => {
-    if (tx.table('label').get(next.id)?.rev !== planned?.rev) return false
-    tx.table('label').put(next.id, next)
+    const table = tx.table('label')
+    const scoped = table.get(key)
+    const legacy = scoped === undefined ? table.get(next.id) : undefined
+    const current = scoped ?? (legacy?.spaceId === next.spaceId ? legacy : undefined)
+    if (current?.rev !== planned?.rev) return false
+    if (legacy !== undefined && legacy.spaceId === next.spaceId) table.delete(next.id)
+    table.put(key, next)
     return true
   })
   if (!stored) throw new WorkspaceActionInvalid({ key: 'label.changed' })
@@ -76,7 +90,14 @@ async function store(domain: LabelDomain, planned: LabelRecord | undefined, next
 
 /** Delete `planned` if it still has its planned revision. The removal carries the next revision, so an undo can tell later writes apart. */
 async function remove(domain: LabelDomain, planned: LabelRecord): Promise<ApplyOutcome<WorkspaceEntity>> {
-  const removed = await domain.transaction(tx => tx.table('label').get(planned.id)?.rev === planned.rev && tx.table('label').delete(planned.id))
+  const key = scopedKey(planned.spaceId, planned.id)
+  const removed = await domain.transaction((tx) => {
+    const table = tx.table('label')
+    const scoped = table.get(key)
+    if (scoped !== undefined) return scoped.rev === planned.rev && table.delete(key)
+    const legacy = table.get(planned.id)
+    return legacy?.spaceId === planned.spaceId && legacy.rev === planned.rev && table.delete(planned.id)
+  })
   if (!removed) throw new WorkspaceActionInvalid({ key: 'label.changed' })
   return { value: entityOf(planned), patches: [{ kind: LABEL_KIND, id: EntityId(planned.id), rev: planned.rev + 1, op: 'drop' }] }
 }
@@ -93,7 +114,7 @@ export function registerLabels(workspace: WorkspaceDomainService, domain: LabelD
     input: createInput,
     plan(input, actor) {
       const id = input.id ?? randomUUID()
-      if (domain.table('label').get(id) !== undefined) throw new WorkspaceActionInvalid({ key: 'label.exists' })
+      if (getLabel(domain, actor.spaceId, id) !== undefined) throw new WorkspaceActionInvalid({ key: 'label.exists' })
       if (nameTaken(domain, actor.spaceId, input.name)) throw new WorkspaceActionInvalid({ key: 'label.name-taken', params: { name: input.name } })
       const hue = input.hue ?? input.color
       const color = input.color ?? (input.hue === undefined ? undefined : String(input.hue))
@@ -230,8 +251,8 @@ export function registerLabels(workspace: WorkspaceDomainService, domain: LabelD
         return { items: page.map(entityOf), nextCursor: last !== undefined && page.length < rest.length ? last.id : null }
       },
       get(id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined {
-        const label = domain.table('label').get(id)
-        return label?.spaceId === actor.spaceId ? entityOf(label) : undefined
+        const label = getLabel(domain, actor.spaceId, id)
+        return label === undefined ? undefined : entityOf(label)
       },
     }),
     workspace.registerAction('label.create', createDef),

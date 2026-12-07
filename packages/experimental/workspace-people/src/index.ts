@@ -7,7 +7,7 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/dsh-storage-domain'
+import { scopedKey, scopedTxTable, type DomainTransactionTable } from '@moonweaveai/dsh-storage-domain'
 import type {} from '@moonweaveai/dsh-experimental-org'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-experimental-resident-profile-controller'
@@ -25,10 +25,10 @@ import { personEntity, registerPeople } from './people.ts'
 import { registerPurge } from './purge.ts'
 import { registerCredentials } from './credentials.ts'
 import { loadCatalog, registerPlugins } from './plugins.ts'
-import { peopleDomainSpec } from './schema.ts'
+import { LEGACY_LOCAL_SPACE_ID, PEOPLE_DOMAIN_TABLES, peopleDomainMigration, peopleDomainSpec } from './schema.ts'
 import { loadSkillCatalog, registerSkills } from './skills.ts'
 import { registerSpaces } from './spaces.ts'
-import { bump, PERSON_KIND, putPatch, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND } from './support.ts'
+import { bump, PERSON_KIND, putPatch, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND, type PeopleDomain, type PeopleEnv } from './support.ts'
 import { registerTeams } from './teams.ts'
 import { registerThemes } from './themes.ts'
 
@@ -58,6 +58,36 @@ export const Config: z<ConfigInput, Config> = z.object({
   defaultAutonomy: z.union([z.const('ask'), z.const('auto'), z.const('full')]).default('auto'),
 })
 
+function rehomeTable<Row extends { readonly spaceId: string }>(
+  table: DomainTransactionTable<string, Row>,
+  targetSpaceId: string,
+): void {
+  const legacyTable = scopedTxTable(table, LEGACY_LOCAL_SPACE_ID)
+  const targetTable = scopedTxTable(table, targetSpaceId)
+  for (const [id, row] of [...legacyTable.entries()]) {
+    legacyTable.delete(id)
+    if (targetTable.get(id) === undefined) {
+      targetTable.put(id, { ...row, spaceId: targetSpaceId })
+    }
+  }
+}
+
+/** Re-home any v1 migration fallback rows (`local\0...`) onto the first active Space ID once Spaces exist. */
+async function rehomeLegacyLocalRows(ctx: Context, domain: PeopleDomain): Promise<void> {
+  const spaces = ctx.spaceRegistry.listSpaces()
+  const targetSpaceId = spaces.find(space => space.deleted == null)?.id ?? spaces[0]?.id
+  if (targetSpaceId === undefined || targetSpaceId === LEGACY_LOCAL_SPACE_ID) return
+  const hasLegacy = PEOPLE_DOMAIN_TABLES.some(table =>
+    [...domain.table(table).keys()].some(key => key.startsWith(`${LEGACY_LOCAL_SPACE_ID}\0`)),
+  )
+  if (!hasLegacy) return
+  await domain.transaction((tx) => {
+    for (const table of PEOPLE_DOMAIN_TABLES) {
+      rehomeTable(tx.table(table), targetSpaceId)
+    }
+  })
+}
+
 /**
  * Open the people storage domain and register the kinds and actions with the workspace domain.
  * @param ctx - Host context.
@@ -65,9 +95,12 @@ export const Config: z<ConfigInput, Config> = z.object({
  * @returns after the domain opened and the registrations are in place.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
-  const domain = await ctx.storageDomain.open(peopleDomainSpec)
-  const plugins = await loadCatalog({ ctx, domain })
-  const skills = await loadSkillCatalog({ ctx, domain })
+  const domain = await ctx.storageDomain.open(peopleDomainSpec, peopleDomainMigration)
+  await rehomeLegacyLocalRows(ctx, domain)
+  const inFlightPersons = new Set<string>()
+  const env: PeopleEnv = { ctx, domain, inFlightPersons }
+  const plugins = await loadCatalog(env)
+  const skills = await loadSkillCatalog(env)
   await backfillLegacyResidentPermissions(ctx)
   ctx.effect(function* () {
     let closed = false
@@ -77,15 +110,15 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       closed = true
       return domain.close()
     }
-    yield registerPeople(ctx, domain, config, plugins)
-    yield registerAutonomy(ctx, domain, config.defaultAutonomy, plugins)
-    yield registerTeams({ ctx, domain })
-    yield registerSpaces({ ctx, domain }, config.defaultAutonomy)
-    yield registerThemes({ ctx, domain })
-    yield registerPlugins({ ctx, domain }, plugins)
-    yield registerSkills({ ctx, domain }, skills)
-    yield registerPurge({ ctx, domain })
-    yield registerCredentials({ ctx, domain }, plugins)
+    yield registerPeople(ctx, domain, config, plugins, inFlightPersons)
+    yield registerAutonomy(ctx, domain, config.defaultAutonomy, plugins, inFlightPersons)
+    yield registerTeams(env)
+    yield registerSpaces(env, config.defaultAutonomy)
+    yield registerThemes(env)
+    yield registerPlugins(env, plugins)
+    yield registerSkills(env, skills)
+    yield registerPurge(env)
+    yield registerCredentials(env, plugins)
     if (typeof ctx.residents.onChange === 'function') {
       const stopResidents = ctx.residents.onChange(async (change) => {
         if (closed) return
@@ -96,6 +129,12 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           case 'archived':
           case 'reactivated': {
             const spaceId = change.resident.charter.personaPage.spaceId
+            const flightKey = scopedKey(spaceId, change.resident.id)
+            if (inFlightPersons.has(flightKey)) return
+            if ((change.kind === 'provisioned' || change.kind === 'activated')
+              && [...inFlightPersons].some(key => key.startsWith(`${spaceId}\0__creating__:`))) {
+              return
+            }
             const current = personEntity(ctx, domain, change.resident.id, spaceId, plugins)
             if (current === undefined) return
             if (change.kind === 'charter-amended' && (lastAnnouncedRev.get(current.id) ?? -1) < current.rev) {
@@ -104,7 +143,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
               return
             }
             try {
-              await bump(domain, PERSON_KIND, change.resident.id)
+              await bump(domain, spaceId, PERSON_KIND, change.resident.id)
               if (isClosed()) return
               const updated = personEntity(ctx, domain, change.resident.id, spaceId, plugins)
               if (updated !== undefined) {

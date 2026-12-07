@@ -8,6 +8,7 @@ import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
+import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
@@ -15,6 +16,7 @@ import {
   consumeSwarmWaveFocus,
   createOrgSnapshotStore,
   createSwarmModeRegistry,
+  createSwarmSpaceScopeStore,
   DEFAULT_OBSERVATORY_SCOPE,
   handledOpenSwarmWaveEvents,
   LAUNCH_ORG_SWARM_EVENT,
@@ -97,6 +99,14 @@ interface TeamPalette {
 
 /** Minimal duck-typed Workspace list service used to attach new Swarm sessions to the active workspace. */
 interface DuckWorkspacesService {
+  readonly list?: {
+    getSnapshot(): {
+      readonly items: readonly {
+        readonly workspaceId: string
+        readonly sessionIds: readonly string[]
+      }[]
+    }
+  }
   getSnapshot?(): {
     readonly items: readonly {
       readonly workspaceId: string
@@ -155,6 +165,11 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
   const swarmModes = createSwarmModeRegistry()
   const observatoryScope = createSnapshotStore<SwarmObservatoryScope>(DEFAULT_OBSERVATORY_SCOPE)
   const observatoryUi = createSnapshotStore<SwarmObservatoryUiState>(DEFAULT_OBSERVATORY_UI_STATE)
+  const spaceScopeStore = createSwarmSpaceScopeStore(ctx, () => {
+    observatoryUi.set({ activeView: 'org', activeEntryId: null, selectedRunId: null })
+    observatoryScope.set(DEFAULT_OBSERVATORY_SCOPE)
+    swarmWaveFocusStore.set(null)
+  })
   const open = createSnapshotStore(false)
   const drawerMode = createSnapshotStore<TeamDrawerMode>('summary')
 
@@ -267,8 +282,10 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
   }
 
   const resolveActiveWorkspaceId = (): string | undefined => {
+    const scopedDefault = ctx.uiWorkspace.spaceScope.getSnapshot().defaultWorkspaceId
+    if (scopedDefault !== null) return scopedDefault
     const workspaces = (ctx as { get?: (name: string) => DuckWorkspacesService | undefined }).get?.('workspaces')
-    const items = workspaces?.getSnapshot?.().items
+    const items = workspaces?.list?.getSnapshot().items ?? workspaces?.getSnapshot?.().items
     if (items === undefined || items.length === 0) return undefined
     const listSnapshot = sessions.list.getSnapshot()
     const currentId = Object.values(listSnapshot.byId)
@@ -481,6 +498,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
       org: orgStore,
       scope: observatoryScope,
       ui: observatoryUi,
+      spaceScope: spaceScopeStore,
     },
     createSwarmSession,
     openOrgPage,

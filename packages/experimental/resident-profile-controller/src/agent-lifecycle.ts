@@ -708,7 +708,7 @@ export class AgentLifecycle {
   private async createPersonaPage(actor: AgentActor, request: CreateAgentRequest): Promise<PageRef> {
     const { page } = await this.ctx.spaceRegistry.createPage({
       requestId: `${PERSONA_REQUEST_PREFIX}${request.requestId}`, actorId: actor.principal, spaceId: actor.spaceId,
-      title: request.name, kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: '',
+      title: request.name, kind: 'organization', organizationRole: 'index', bodyKind: 'prose', mediaType: 'text/markdown', text: '',
     }, () => { actor.standing() })
     return { spaceId: actor.spaceId, pageId: page.id }
   }

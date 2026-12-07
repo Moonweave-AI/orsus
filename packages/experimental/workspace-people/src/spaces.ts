@@ -25,12 +25,12 @@ type StoredSpace = NonNullable<ReturnType<PeopleContext['spaceRegistry']['getSpa
 export function spaceEntity(ctx: PeopleContext, domain: PeopleDomain, initial: Autonomy, space: StoredSpace): WorkspaceEntity {
   return {
     id: EntityId(space.id),
-    rev: space.revision + revOf(domain, SPACE_KIND, space.id),
+    rev: space.revision + revOf(domain, space.id, SPACE_KIND, space.id),
     name: space.title,
     status: space.deleted === null || space.deleted === undefined ? 'active' : 'trashed',
     archived: space.archived,
     members: ctx.spaceRegistry.listMembers(space.id).length,
-    defaultAutonomy: defaultAutonomy(domain, initial),
+    defaultAutonomy: defaultAutonomy(domain, space.id, initial),
   }
 }
 

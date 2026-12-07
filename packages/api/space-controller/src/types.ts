@@ -330,6 +330,10 @@ export interface SpaceBindingsValue {
   readonly bindings: SessionBinding[]
   /** Identity-only exclusion set prevents inaccessible managed sessions falling into ordinary groups. */
   readonly managedSessionIds: string[]
+  /** Active mounted Workspace IDs per active Space visible to the actor. */
+  readonly spaceWorkspaces?: Readonly<Record<string, readonly string[]>>
+  /** Bound Session IDs per active Space visible to the actor. */
+  readonly spaceSessions?: Readonly<Record<string, readonly string[]>>
 }
 
 export type { AgentRecord, PageRecord, RevisionRecord, SpaceRecord, SpaceSnapshot, TaskStatus } from '@moonweaveai/dsh-space/types'

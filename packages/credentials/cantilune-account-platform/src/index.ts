@@ -190,6 +190,7 @@ export class PlatformAccount extends CantiluneAccount {
   private closed = false
   private removing: Promise<AccountView> | undefined
   private expired = false
+  private currentPrincipalScope: string | null = null
   private oauthRequest: Attempt['oauth'] | undefined
   private deviceFlowRequest: Attempt['deviceFlow'] | undefined
   private readonly users: AccountDirectory
@@ -270,12 +271,15 @@ export class PlatformAccount extends CantiluneAccount {
 
   async [Service.init](): Promise<void> {
     const record = await this.ctx.credentials.readRecord(KEY)
-    if (record === undefined) return
-    if (record.kind !== 'grant') throw new PlatformAuthError('storage')
-    const parsed = grant.safeParse(record.payload)
-    if (!parsed.success) throw new PlatformAuthError('storage')
-    if (parsed.data.kind === 'identity' || (this.origin !== '' && parsed.data.issuer === this.origin)) return
-    await this.ctx.credentials.deleteRecord(KEY)
+    if (record !== undefined) {
+      if (record.kind !== 'grant') throw new PlatformAuthError('storage')
+      const parsed = grant.safeParse(record.payload)
+      if (!parsed.success) throw new PlatformAuthError('storage')
+      if (parsed.data.kind !== 'identity' && (this.origin === '' || parsed.data.issuer !== this.origin)) {
+        await this.ctx.credentials.deleteRecord(KEY)
+      }
+    }
+    await this.syncPrincipalScope()
   }
 
   override async getState(): Promise<AccountView> {
@@ -382,6 +386,10 @@ export class PlatformAccount extends CantiluneAccount {
 
   override hasRegisteredAccounts(): Promise<boolean> {
     return this.users.hasUsers()
+  }
+
+  override principalScope(): string | null {
+    return this.currentPrincipalScope
   }
 
   override async configureOAuthProvider(input: ConfigureOAuthClientInput): Promise<AccountView> {
@@ -609,6 +617,7 @@ export class PlatformAccount extends CantiluneAccount {
       catch (error) { this.expired = false; throw error }
       this.ctx.emit('cantilune-account/session-expired')
       this.attempt = undefined
+      await this.syncPrincipalScope()
       this.ctx.emit('cantilune-account/signed-out')
       await this.emitIdentityChanged()
       this.changed()
@@ -854,6 +863,7 @@ export class PlatformAccount extends CantiluneAccount {
       }
       this.attempt = undefined
       this.expired = false
+      await this.syncPrincipalScope()
       this.ctx.emit('cantilune-account/signed-out')
       await this.emitIdentityChanged()
       this.changed()
@@ -1621,10 +1631,30 @@ export class PlatformAccount extends CantiluneAccount {
     await this.emitIdentityChanged()
   }
 
+  private async syncPrincipalScope(): Promise<void> {
+    if (this.closed) return
+    try {
+      const identity = await this.getActiveIdentity()
+      const next = identity !== null
+        ? `account-${identity.userId}`
+        : (await this.users.hasUsers()) ? 'signed-out' : null
+      this.currentPrincipalScope = next
+      this.ctx.credentials.setPrincipalScope(next)
+    } catch {
+      // Directory read failure during shutdown does not interrupt state cleanup.
+    }
+  }
+
   private async emitIdentityChanged(): Promise<void> {
     if (this.closed) return
     try {
-      this.ctx.emit('cantilune-account/identity-changed', await this.getActiveIdentity())
+      const identity = await this.getActiveIdentity()
+      const next = identity !== null
+        ? `account-${identity.userId}`
+        : (await this.users.hasUsers()) ? 'signed-out' : null
+      this.currentPrincipalScope = next
+      this.ctx.credentials.setPrincipalScope(next)
+      this.ctx.emit('cantilune-account/identity-changed', identity)
     } catch {
       // Directory read failure during shutdown does not interrupt state cleanup.
     }

@@ -426,6 +426,7 @@ export const EVENT_SCOPE_PAGE: Record<string, string> = {
  * exemption cannot mask another declaration in that scope.
  */
 export const EVENT_WALK_EXEMPTIONS: Record<string, string> = {
+  'ui-settings-account/identity-changed': 'client-face account identity epoch signal — packages/client/ui-settings-account/README.md owns the API',
   'conversation/before-send': 'client-face ordinary composer preparation — packages/client/ui-conversation/README.md owns the API',
   'sidebar-right/assistant-selecting': 'client-face assistant selection preparation — packages/client/ui-sidebar-right/README.md owns the API',
   'conversation/send-route': 'client-face committed composer dispatch — packages/client/ui-conversation/README.md owns the API',

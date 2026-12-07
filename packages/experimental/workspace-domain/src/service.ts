@@ -477,7 +477,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       run: async (command) => {
         const stored = this.verifyTouched(command.input, command.spaceId, command.actorId)
         const actor: WorkspaceActor = { kind: 'human', id: command.actorId, spaceId: command.spaceId }
-        const result = (await this.execute(stored.action, stored.input, actor, { force: false, record: false })).result
+        const result = (await this.execute(stored.action, stored.input, actor, { force: true, record: false })).result
         if (!result.ok) throw new SpaceStateError('page/forbidden', `${result.status}: ${result.reason.key}`)
       },
     }

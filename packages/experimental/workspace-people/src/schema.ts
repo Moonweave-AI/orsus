@@ -7,7 +7,19 @@
 
 import { z } from 'zod'
 import { normalizeAutonomyMode, type AutonomyMode } from '@moonweaveai/dsh-experimental-resident'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import type { KvMigration, KvMutation, KvSnapshot } from '@moonweaveai/dsh-storage'
+import { defineDomain, domainTable, scopedKey } from '@moonweaveai/dsh-storage-domain'
+
+const spaceIdSchema = z.string().min(1).max(120)
+
+/** Fallback Space ID assigned to v1 records lacking an explicit `spaceId` until startup re-homes them. */
+export const LEGACY_LOCAL_SPACE_ID = 'local'
+
+/** All KV table names declared by {@link peopleDomainSpec}. */
+export const PEOPLE_DOMAIN_TABLES = [
+  'rev', 'invitation', 'profile', 'setting', 'connector',
+  'connector_config', 'skill', 'credential', 'purged', 'removed',
+] as const
 
 /**
  * Validated autonomy mode schema that normalizes canonical (`ask` | `auto` | `full`) and legacy persisted strings
@@ -22,14 +34,18 @@ export const autonomyModeSchema: z.ZodType<AutonomyMode, string> = z.string().tr
   return normalized
 })
 
-/** Revision counter of one entity, keyed `<kind>:<id>`. It rises by one with every action of this package. */
-export const revSchema = z.object({ rev: z.number().int().positive() })
+/** Revision counter of one entity, keyed `${spaceId}\0<kind>:<id>`. It rises by one with every action of this package. */
+export const revSchema = z.object({
+  spaceId: spaceIdSchema,
+  rev: z.number().int().positive(),
+})
 
 /** Stored value of {@link revSchema}. */
 export type RevRecord = z.infer<typeof revSchema>
 
 /** Invitation of a member the Space registry already holds: invited until the member accepts it. */
 export const invitationSchema = z.object({
+  spaceId: spaceIdSchema,
   principalId: z.string().min(1),
   email: z.string().min(1),
   state: z.enum(['invited', 'accepted']),
@@ -57,6 +73,7 @@ export type DutyRecord = z.infer<typeof dutySchema>
  * that equals the empty value is not stored.
  */
 export const profileSchema = z.object({
+  spaceId: spaceIdSchema,
   about: z.string().max(2000).optional(),
   avatar: z.string().min(1).max(32).optional(),
   title: z.string().min(1).max(80).optional(),
@@ -76,13 +93,17 @@ export const profileSchema = z.object({
 export type ProfileRecord = z.infer<typeof profileSchema>
 
 /** A workspace setting this package owns: the default autonomy of agents without an override of their own. */
-export const settingSchema = z.object({ autonomy: autonomyModeSchema })
+export const settingSchema = z.object({
+  spaceId: spaceIdSchema,
+  autonomy: autonomyModeSchema,
+})
 
 /** Stored value of {@link settingSchema}. */
 export type SettingRecord = z.infer<typeof settingSchema>
 
 /** A connector whose authorization the lab marked expired, with the Inbox alert that asks a member to renew it. */
 export const connectorSchema = z.object({
+  spaceId: spaceIdSchema,
   note: z.string().max(400).optional(),
   expiredAt: z.number().int().nonnegative(),
   /** Inbox item that asks the Space's owners and admins for the renewal. */
@@ -94,6 +115,7 @@ export type ConnectorRecord = z.infer<typeof connectorSchema>
 
 /** Durable workspace configuration of an MCP connector when no live MCP manager owns it. */
 export const connectorConfigSchema = z.object({
+  spaceId: spaceIdSchema,
   name: z.string().min(1).max(120),
   auth: z.enum(['oauth', 'apikey', 'local']).optional(),
   target: z.string().max(1000).optional(),
@@ -143,14 +165,18 @@ export const credentialSchema = z.object({
 export type CredentialRecord = z.infer<typeof credentialSchema>
 
 /** A retired agent or removed member that was purged: the person kind no longer serves it. */
-export const purgedSchema = z.object({ at: z.number().int().nonnegative(), by: z.string().min(1) })
+export const purgedSchema = z.object({
+  spaceId: spaceIdSchema,
+  at: z.number().int().nonnegative(),
+  by: z.string().min(1),
+})
 
 /** Stored value of {@link purgedSchema}. */
 export type PurgedRecord = z.infer<typeof purgedSchema>
 
 /** A removed human member retained with `status: 'removed'` until restored or purged. */
 export const removedMemberSchema = z.object({
-  spaceId: z.string().min(1),
+  spaceId: spaceIdSchema,
   principalId: z.string().min(1),
   name: z.string().min(1),
   email: z.string().min(1).optional(),
@@ -165,7 +191,7 @@ export type RemovedMemberRecord = z.infer<typeof removedMemberSchema>
 /** Storage domain of the people kinds. */
 export const peopleDomainSpec = defineDomain({
   name: 'workspace_people',
-  version: 1,
+  version: 2,
   tables: {
     rev: domainTable<string, RevRecord>(revSchema),
     invitation: domainTable<string, InvitationRecord>(invitationSchema),
@@ -179,3 +205,63 @@ export const peopleDomainSpec = defineDomain({
     removed: domainTable<string, RemovedMemberRecord>(removedMemberSchema),
   },
 })
+
+function validSpaceId(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  if (trimmed === '' || trimmed.length > 120 || trimmed.includes('\0')) return undefined
+  return trimmed
+}
+
+function inferDefaultSpaceId(snapshot: KvSnapshot): string {
+  for (const table of ['removed', 'skill', 'credential'] as const) {
+    const rows = snapshot.tables[table]
+    if (rows === undefined) continue
+    for (const raw of Object.values(rows)) {
+      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue
+      const candidate = validSpaceId((raw as Record<string, unknown>)['spaceId'])
+      if (candidate !== undefined) return candidate
+    }
+  }
+  return LEGACY_LOCAL_SPACE_ID
+}
+
+/**
+ * Atomic v1 -> v2 migration that partitions every table of `workspace_people` by Space ID (`${spaceId}\0${id}`)
+ * and populates `spaceId` on every stored row.
+ */
+export const peopleDomainMigration: KvMigration = {
+  fromVersion: 1,
+  prepare(snapshot) {
+    const defaultSpaceId = inferDefaultSpaceId(snapshot)
+    const mutations: KvMutation[] = []
+    for (const table of PEOPLE_DOMAIN_TABLES) {
+      const rows = snapshot.tables[table]
+      if (rows === undefined) continue
+      for (const [key, raw] of Object.entries(rows)) {
+        if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue
+        const record = raw as Record<string, unknown>
+        const existingSpaceId = validSpaceId(record['spaceId'])
+        if (!key.includes('\0')) {
+          const rowSpaceId = existingSpaceId ?? defaultSpaceId
+          mutations.push({ operation: 'delete', table, key })
+          mutations.push({
+            operation: 'put',
+            table,
+            key: scopedKey(rowSpaceId, key),
+            value: { ...record, spaceId: rowSpaceId },
+          })
+        } else if (existingSpaceId === undefined) {
+          const prefix = validSpaceId(key.slice(0, key.indexOf('\0'))) ?? defaultSpaceId
+          mutations.push({
+            operation: 'put',
+            table,
+            key,
+            value: { ...record, spaceId: prefix },
+          })
+        }
+      }
+    }
+    return mutations
+  },
+}

@@ -384,7 +384,11 @@ export class AutomationsEngine implements AutomationsService {
   list(scopePage?: string): readonly AutomationRuleView[] {
     const native = [...this.ruleDomain.table('rules').entries()].map(([, rule]) => rule).sort(byCreation)
       .map((rule): AutomationRuleView => ({ ...rule, origin: { kind: 'native' } }))
-    return [...native, ...this.legacyViews()].filter(rule => scopePage === undefined || rule.scopePage === scopePage)
+    return [...native, ...this.legacyViews()].filter(
+      rule => scopePage === undefined
+        || rule.scopePage === scopePage
+        || this.options.space.record(rule.scopePage)?.spaceId === scopePage,
+    )
   }
 
   /** @inheritDoc */

@@ -84,9 +84,10 @@ function fixture(options: {
     threads: (id: string) => id === 'idle' ? [{ sessionId: 'quiet' }] : [{ sessionId: `session-${id}` }, { sessionId: 'second' }],
   } as never)
   ctx.provide('agents', { get: (id: string) => ({ status: options.running?.includes(id) === true ? 'running' : 'idle' }) } as never)
-  ctx.provide('objectives', { tree: () => options.tree ?? [] } as never)
+  const tree = vi.fn((_spaceId?: string) => options.tree ?? [])
+  ctx.provide('objectives', { tree } as never)
   const service = new WorkMetricsService(ctx, { spaceId: 'space', ...Config({ workMetrics: options.config ?? {} }) })
-  return { ctx, service, snapshot, list }
+  return { ctx, service, snapshot, list, tree }
 }
 
 describe('goalMetrics', () => {
@@ -211,9 +212,10 @@ describe('WorkMetricsService', () => {
     expect(() => service.read(member, { now: NOW })).toThrow('registry failure')
   })
 
-  it('reads goals only for the Space they are bound to', () => {
-    const { service } = fixture({ tree: [node({ progress: 0.4 })] })
+  it('reads goals only for the Space they are bound to and scopes objectives.tree to member.spaceId', () => {
+    const { service, tree } = fixture({ tree: [node({ progress: 0.4 })] })
     expect(service.read(member, { now: NOW }).goals).toEqual({ active: 1, achieved: 0, atRisk: 0, unmeasured: 0, progress: 0.4 })
+    expect(tree).toHaveBeenCalledWith('space')
     expect(service.read({ spaceId: 'other', principalId: 'ada' } as never, { now: NOW }).goals).toBeNull()
   })
 

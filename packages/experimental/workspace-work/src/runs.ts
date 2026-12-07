@@ -7,6 +7,7 @@ import {
   EntityId, WorkspaceActionInvalid,
   type EntitySummary, type KindDescriptor, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { scopedKey } from '@moonweaveai/dsh-storage-domain'
 import { dayOf, opaqueId } from './ids.ts'
 import { ACCESS, Changes, adapterOf, applyPatch, entityOf, ownRow, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
 import { RUN_STATUS, type AutomationRecord, type BlockRecord, type ProjectRecord, type RunRecord, type ScheduleRecord, type TaskRecord } from './schema.ts'
@@ -269,7 +270,7 @@ export function registerRuns(
           target: { kind: RUN_KIND, id: EntityId(runId), label: title },
           text: { key: 'run.started', params: { title } },
           async apply() {
-            const projectRow = project === undefined ? undefined : ACCESS.project.get(domain, project)
+            const projectRow = project === undefined ? undefined : ACCESS.project.get(domain, actor.spaceId, project)
             let sessionId = input.session
             let finalTitle = title
             let launched: TaskSessionLaunchResult | undefined
@@ -329,7 +330,7 @@ export function registerRuns(
               .put(RUN_KIND, ACCESS.run, undefined, run)
               .put('block', ACCESS.block, undefined, block)
             if (task !== undefined && sessionId !== undefined) {
-              const latestTask = ACCESS.task.get(domain, task.id)
+              const latestTask = ACCESS.task.get(domain, actor.spaceId, task.id)
               if (latestTask !== undefined && latestTask.spaceId === actor.spaceId) {
                 changes.put('task', ACCESS.task, latestTask, { ...latestTask, sessionId, rev: latestTask.rev + 1 })
               }
@@ -357,7 +358,7 @@ export function registerRuns(
       input: updateRunInput,
       plan(input, actor) {
         const before = ownRow(domain, ACCESS.run, input.id, actor, 'run.not-found')
-        const taskRow = before.task === undefined ? undefined : ACCESS.task.get(domain, before.task)
+        const taskRow = before.task === undefined ? undefined : ACCESS.task.get(domain, actor.spaceId, before.task)
         const rawPatchTitle = input.patch.title
         const nextSession = input.patch.session !== undefined
           ? (input.patch.session ?? undefined)
@@ -462,7 +463,7 @@ async function settleRunRecord(
 ): Promise<boolean> {
   const after: RunRecord = { ...run, status: nextStatus, rev: run.rev + 1 }
   const blockState = nextStatus === 'done' ? 'done' : 'canceled'
-  const blocks = ACCESS.block.rows(domain).filter(
+  const blocks = ACCESS.block.values(domain, run.spaceId).filter(
     block => block.spaceId === run.spaceId && block.run === run.id && block.state === 'running',
   )
   const changes = new Changes(domain).put(RUN_KIND, ACCESS.run, run, after)
@@ -574,9 +575,9 @@ export async function syncRunAndBlockTitlesBySession(
   const clean = cleanHumanTitle(nextTitle)
   if (clean === undefined) return 0
   const matchedRuns = ACCESS.run.rows(domain).filter(row => row.session === sessionId)
-  const matchedRunIds = new Set(matchedRuns.map(row => row.id))
+  const matchedRunKeys = new Set(matchedRuns.map(row => scopedKey(row.spaceId, row.id)))
   const matchedBlocks = ACCESS.block.rows(domain).filter(
-    block => block.session === sessionId || (block.run !== undefined && matchedRunIds.has(block.run)),
+    block => block.session === sessionId || (block.run !== undefined && matchedRunKeys.has(scopedKey(block.spaceId, block.run))),
   )
   const bySpace = new Map<string, {
     runs: { readonly before: RunRecord; readonly title: string }[]
@@ -636,7 +637,7 @@ export async function healOpaqueRunAndBlockTitles(
     const nextTitle = resolveTitle(schedule.spaceId, schedule.owner, undefined, undefined, schedule.title)
       ?? fallbackRunTitle(schedule.owner, undefined, schedule.title)
     if (nextTitle !== schedule.title && !needsTitleHealing(nextTitle)) {
-      healedRuleTitles.set(schedule.id, nextTitle)
+      healedRuleTitles.set(scopedKey(schedule.spaceId, schedule.id), nextTitle)
       bucketOf(schedule.spaceId).schedules.push({ before: schedule, title: nextTitle })
     }
   }
@@ -645,32 +646,32 @@ export async function healOpaqueRunAndBlockTitles(
     const nextTitle = resolveTitle(automation.spaceId, automation.owner, undefined, undefined, automation.title)
       ?? fallbackRunTitle(automation.owner, undefined, automation.title)
     if (nextTitle !== automation.title && !needsTitleHealing(nextTitle)) {
-      healedRuleTitles.set(automation.id, nextTitle)
+      healedRuleTitles.set(scopedKey(automation.spaceId, automation.id), nextTitle)
       bucketOf(automation.spaceId).automations.push({ before: automation, title: nextTitle })
     }
   }
   const healedRunTitles = new Map<string, string>()
   for (const run of ACCESS.run.rows(domain)) {
     if (!needsTitleHealing(run.title)) continue
-    const task = run.task === undefined ? undefined : ACCESS.task.get(domain, run.task)
+    const task = run.task === undefined ? undefined : ACCESS.task.get(domain, run.spaceId, run.task)
     const nextTitle = resolveTitle(run.spaceId, run.agent, task, run.session, run.title)
       ?? fallbackRunTitle(run.agent, task, run.title)
     if (nextTitle !== run.title && !needsTitleHealing(nextTitle)) {
-      healedRunTitles.set(run.id, nextTitle)
+      healedRunTitles.set(scopedKey(run.spaceId, run.id), nextTitle)
       bucketOf(run.spaceId).runs.push({ before: run, title: nextTitle })
     }
   }
   for (const block of ACCESS.block.rows(domain)) {
     if (!needsTitleHealing(block.title)) continue
-    const linkedRun = block.run === undefined ? undefined : ACCESS.run.get(domain, block.run)
+    const linkedRun = block.run === undefined ? undefined : ACCESS.run.get(domain, block.spaceId, block.run)
     const linkedRule = block.run === undefined
       ? undefined
-      : ACCESS.schedule.get(domain, block.run) ?? ACCESS.automation.get(domain, block.run)
+      : ACCESS.schedule.get(domain, block.spaceId, block.run) ?? ACCESS.automation.get(domain, block.spaceId, block.run)
     const linkedRuleTitle = block.run === undefined
       ? undefined
-      : healedRuleTitles.get(block.run) ?? cleanHumanTitle(linkedRule?.title)
+      : healedRuleTitles.get(scopedKey(block.spaceId, block.run)) ?? cleanHumanTitle(linkedRule?.title)
     const taskId = block.task ?? linkedRun?.task
-    const task = taskId === undefined ? undefined : ACCESS.task.get(domain, taskId)
+    const task = taskId === undefined ? undefined : ACCESS.task.get(domain, block.spaceId, taskId)
     const sessionId = block.session ?? linkedRun?.session
     const agentId = block.who ?? linkedRun?.agent ?? linkedRule?.owner ?? ''
     const resolved = resolveTitle(block.spaceId, agentId, task, sessionId, block.title)
@@ -678,7 +679,7 @@ export async function healOpaqueRunAndBlockTitles(
     const nextTitle = resolved !== undefined && !needsTitleHealing(resolved) && (!resolvedIsGeneric || linkedRuleTitle === undefined)
       ? resolved
       : linkedRuleTitle
-        ?? (block.run !== undefined ? healedRunTitles.get(block.run) : undefined)
+        ?? (block.run !== undefined ? healedRunTitles.get(scopedKey(block.spaceId, block.run)) : undefined)
         ?? fallbackRunTitle(agentId, task, block.title)
     if (nextTitle !== block.title && !needsTitleHealing(nextTitle)) {
       bucketOf(block.spaceId).blocks.push({ before: block, title: nextTitle })

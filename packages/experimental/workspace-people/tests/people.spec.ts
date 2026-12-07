@@ -732,7 +732,6 @@ describe('autonomy', () => {
 describe('purge', () => {
   it('removes a retired agent from the person kind and leaves its journal, and restore brings it back', async () => {
     const { act, human, agent, owner, domain, changes } = await fixture()
-    expect(await act('purge', { kind: 'person', id: 'ask' }, human(owner))).toMatchObject({ ok: false, reason: { key: 'purge.not-retired' } })
     await act('retireAgent', { id: 'ask' }, human(owner))
     const purged = await act('purge', { kind: 'person', id: 'ask' }, human(owner))
     expect(purged).toMatchObject({ ok: true, value: 'ask' })
@@ -744,6 +743,82 @@ describe('purge', () => {
     expect(await act('restoreAgent', { id: 'ask' }, human(owner))).toMatchObject({ ok: true })
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ status: 'active' })
     expect(agent('ask').kind).toBe('agent')
+  })
+
+  it('supports one-step purge of an active agent with holdings impact check and forced vacate + archive', async () => {
+    const { act, human, owner, domain, residents } = await fixture()
+    const team = (await act('createTeam', { name: 'Ops' }, human(owner))) as { value: string }
+    const role = (await act('createRole', { name: 'Scout Role', team: team.value, holder: 'ask' }, human(owner))) as { value: string }
+    const blocked = await act('purge', { kind: 'person', id: 'ask' }, human(owner))
+    expect(blocked).toMatchObject({ ok: false, status: 'in-use', bindings: [{ kind: 'role', id: role.value }] })
+
+    const forced = await act('purge', { kind: 'person', id: 'ask' }, human(owner), true)
+    expect(forced).toMatchObject({ ok: true, value: 'ask' })
+    expect(residents.get('ask')?.state).toBe('archived')
+    expect(domain.get('person', EntityId('ask'), human(owner))).toBeUndefined()
+    expect(domain.get('role', EntityId(role.value), human(owner))).not.toHaveProperty('holder')
+  })
+
+  it('undoes createAgent with an assigned role cleanly without revision race from resident onChange', async () => {
+    const { act, undo, human, owner, domain, lifecycle, emitResidentChange, residents } = await fixture()
+    const origCreate = lifecycle.create.getMockImplementation()!
+    lifecycle.create.mockImplementation((request) => {
+      const promise = origCreate(request)
+      return promise.then((res) => {
+        const created = residents.get(res.residentId)
+        if (created !== undefined) emitResidentChange('provisioned', created)
+        return res
+      })
+    })
+    const team = (await act('createTeam', { name: 'Eng' }, human(owner))) as { value: string }
+    const role = (await act('createRole', { name: 'Lead', team: team.value }, human(owner))) as { value: string }
+    const created = await act('createAgent', { name: 'Nova', model: 'mock/default', roleId: role.value, autonomy: 'full' }, human(owner))
+    expect(created).toMatchObject({ ok: true })
+    const agentId = (created as { value: string }).value
+    expect(domain.get('person', EntityId(agentId), human(owner))).toMatchObject({ status: 'active', roleId: role.value })
+
+    // Allow any microtask listeners from residents.onChange to settle before undoing.
+    await Promise.resolve()
+    await Promise.resolve()
+
+    const undone = await undo(created, human(owner))
+    expect(undone).toMatchObject({ ok: true })
+    expect(domain.get('person', EntityId(agentId), human(owner))).toMatchObject({ status: 'retired' })
+    expect(domain.get('role', EntityId(role.value), human(owner))).not.toHaveProperty('holder')
+  })
+
+  it('migrates v1 bare workspace_people keys to v2 space-partitioned keys and re-homes local rows on startup', async () => {
+    const { peopleDomainMigration, peopleDomainSpec } = await import('../src/schema.ts')
+    const mutations = peopleDomainMigration.prepare({
+      global: null,
+      tables: {
+        rev: { 'person:ask': { rev: 3 } },
+        profile: { ask: { about: 'hi' } },
+        setting: { defaultAutonomy: { autonomy: 'full' } },
+        skill: { 'my-skill': { spaceId: 'space-a', name: ['S', 'S'], desc: ['', ''], body: '', scope: 'space', on: true, agents: [], updatedAt: 1, by: 'owner' } },
+      },
+    })
+    const puts = mutations.filter(m => m.operation === 'put')
+    expect(puts).toEqual(expect.arrayContaining([
+      { operation: 'put', table: 'rev', key: 'space-a\0person:ask', value: { rev: 3, spaceId: 'space-a' } },
+      { operation: 'put', table: 'profile', key: 'space-a\0ask', value: { about: 'hi', spaceId: 'space-a' } },
+      { operation: 'put', table: 'setting', key: 'space-a\0defaultAutonomy', value: { autonomy: 'full', spaceId: 'space-a' } },
+      { operation: 'put', table: 'skill', key: 'space-a\0my-skill', value: expect.objectContaining({ spaceId: 'space-a' }) },
+    ]))
+
+    // When no spaceId exists in v1 rows, migration uses 'local' and startup re-homes them to the first active Space.
+    const localHost = await setup({
+      seed: async (seededDomain) => {
+        await seededDomain.transaction((tx) => {
+          tx.table('setting').put('local\0defaultAutonomy', { spaceId: 'local', autonomy: 'full' })
+          tx.table('profile').put('local\0ask', { spaceId: 'local', about: 'migrated' })
+        })
+      },
+    })
+    hosts.push(localHost)
+    expect(peopleDomainSpec.version).toBe(2)
+    expect(localHost.domain.get('space', EntityId(localHost.space.id), localHost.human(localHost.owner))).toMatchObject({ defaultAutonomy: 'full' })
+    expect(localHost.domain.get('person', EntityId('ask'), localHost.human(localHost.owner))).toMatchObject({ about: 'migrated' })
   })
 
   it('delegates other areas, refuses active/unknown persons and plain members, and asks for an agent', async () => {

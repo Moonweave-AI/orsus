@@ -1,6 +1,6 @@
 /** Engine behavior: every result path, authority path, approval replay, undo, activity, and the change stream. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId, WorkspaceActivityLost, WorkspaceKindUnknown, type ActResult } from '../src/index.ts'
+import { EntityId, WorkspaceActionInvalid, WorkspaceActivityLost, WorkspaceKindUnknown, type ActResult } from '../src/index.ts'
 import { registerNotes, setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -402,13 +402,38 @@ describe('undo', () => {
     expect(await domain.undo(made.id, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'undo.not-undoable' } })
   })
 
-  it('reports an inverse that is blocked as refused with its reason', async () => {
+  it('executes undo with force so bindings do not block reversing an unedited action, and reports other refusals as undo.blocked', async () => {
     const { domain, owner, human, notes } = await fixture()
     const made = ok(await domain.act('note.write', { id: 'n', text: 'a' }, human(owner)))
     notes.used.add('n')
-    const blocked = await domain.undo(made.id, human(owner))
+    const forced = await domain.undo(made.id, human(owner))
+    expect(forced).toMatchObject({ ok: true })
+    expect(notes.notes.has('n')).toBe(false)
+
+    const idInput = domain.schemaKit.object({ id: domain.schemaKit.string() })
+    domain.registerAction('note.fail-inverse', {
+      authority: 'routine',
+      input: idInput,
+      plan: input => ({
+        target: { kind: 'note', id: EntityId(input.id) },
+        text: { key: 'note.fail' },
+        apply: () => { throw new WorkspaceActionInvalid({ key: 'note.locked' }) },
+      }),
+    })
+    domain.registerAction('note.with-bad-inverse', {
+      authority: 'routine',
+      input: idInput,
+      plan: input => ({
+        target: { kind: 'note', id: EntityId(input.id) },
+        text: { key: 'note.bad-inverse' },
+        apply: () => Promise.resolve({ value: input.id, patches: [] }),
+        inverse: () => ({ action: 'note.fail-inverse', input: { id: input.id } }),
+      }),
+    })
+    const bad = ok(await domain.act('note.with-bad-inverse', { id: 'b' }, human(owner)))
+    const blocked = await domain.undo(bad.id, human(owner))
     expect(blocked).toMatchObject({ ok: false, status: 'refused', reason: { key: 'undo.blocked' } })
-    expect(JSON.stringify(blocked)).toContain('in-use')
+    expect(JSON.stringify(blocked)).toContain('note.locked')
   })
 
   it('rethrows an unexpected ledger failure', async () => {

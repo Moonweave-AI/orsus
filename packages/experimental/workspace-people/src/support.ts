@@ -5,7 +5,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import { scopedKey, scopedTable, scopedTxTable, type Domain, type KvTable } from '@moonweaveai/dsh-storage-domain'
 import { MemberPreferencesError } from '@moonweaveai/dsh-member-preferences'
 import { OrgError, type MemberRef } from '@moonweaveai/dsh-experimental-org'
 import { ResidentId, normalizeAutonomyMode, type AutonomyMode } from '@moonweaveai/dsh-experimental-resident'
@@ -31,10 +31,37 @@ export interface PeopleSettings {
   readonly defaultAutonomy: AutonomyMode
 }
 
-/** What every registration of this package needs: the services and the revision counters. */
+/** What every registration of this package needs: the services, revision counters, and in-flight person mutation set. */
 export interface PeopleEnv {
   readonly ctx: PeopleContext
   readonly domain: PeopleDomain
+  /** Scoped `${spaceId}\0${id}` keys of persons currently being mutated by an action apply, suppressing duplicate onChange bumps. */
+  readonly inFlightPersons?: Set<string> | undefined
+}
+
+/**
+ * Run `work` while marking `(spaceId, id)` as in-flight so `residents.onChange` does not race to bump the entity revision.
+ * @param inFlightPersons - optional shared in-flight tracking set.
+ * @param spaceId - Space owning the person.
+ * @param id - logical person id (or sentinel marker during creation).
+ * @param work - mutation callback.
+ * @returns result of `work`.
+ */
+export async function withInFlightPerson<T>(
+  inFlightPersons: Set<string> | undefined,
+  spaceId: string,
+  id: string,
+  work: () => Promise<T>,
+): Promise<T> {
+  if (inFlightPersons === undefined) return await work()
+  const key = scopedKey(spaceId, id)
+  const already = inFlightPersons.has(key)
+  if (!already) inFlightPersons.add(key)
+  try {
+    return await work()
+  } finally {
+    if (!already) inFlightPersons.delete(key)
+  }
 }
 
 /** Kind name of members and agents. */
@@ -83,46 +110,49 @@ export function forbidden(key: string, target: EntityRef): WorkspaceActionForbid
  * @returns kind adapter for `registerKind`.
  */
 export function spaceTableKind<Row extends { readonly spaceId: string }>(
-  table: { entries(): Iterable<[string, Row]> },
+  table: KvTable<string, Row>,
   rowOf: (actor: WorkspaceActor, id: string) => Row | undefined,
-  toEntity: (id: string, row: Row) => WorkspaceEntity,
+  toEntity: (id: string, row: Row, spaceId: string) => WorkspaceEntity,
   descriptor?: KindDescriptor,
 ): KindAdapter {
   return {
     ...(descriptor === undefined ? {} : { descriptor }),
     list: (filter, actor) => pageOf(
-      [...table.entries()].filter(([, row]) => row.spaceId === actor.spaceId).map(([id, row]) => toEntity(id, row)),
+      [...scopedTable(table, actor.spaceId).entries()].map(([id, row]) => toEntity(id, row, actor.spaceId)),
       filter,
     ),
     get: (id, actor) => {
       const row = rowOf(actor, id)
-      return row === undefined ? undefined : toEntity(id, row)
+      return row === undefined ? undefined : toEntity(id, row, actor.spaceId)
     },
   }
 }
 
 /**
- * Current revision counter of an entity.
+ * Current revision counter of an entity within a Space.
  * @param domain - the people storage domain.
+ * @param spaceId - Space owning the entity.
  * @param kind - entity kind.
  * @param id - entity id.
  * @returns the counter, 0 when no action of this package changed the entity yet.
  */
-export function revOf(domain: PeopleDomain, kind: string, id: string): number {
-  return domain.table('rev').get(`${kind}:${id}`)?.rev ?? 0
+export function revOf(domain: PeopleDomain, spaceId: string, kind: string, id: string): number {
+  return scopedTable(domain.table('rev'), spaceId).get(`${kind}:${id}`)?.rev ?? 0
 }
 
 /**
- * Raise the revision counter of an entity by one.
+ * Raise the revision counter of an entity within a Space by one.
  * @param domain - the people storage domain.
+ * @param spaceId - Space owning the entity.
  * @param kind - entity kind.
  * @param id - entity id.
  * @returns the new counter.
  */
-export function bump(domain: PeopleDomain, kind: string, id: string): Promise<number> {
+export function bump(domain: PeopleDomain, spaceId: string, kind: string, id: string): Promise<number> {
   return domain.transaction((tx) => {
-    const next = (tx.table('rev').get(`${kind}:${id}`)?.rev ?? 0) + 1
-    tx.table('rev').put(`${kind}:${id}`, { rev: next })
+    const revs = scopedTxTable(tx.table('rev'), spaceId)
+    const next = (revs.get(`${kind}:${id}`)?.rev ?? 0) + 1
+    revs.put(`${kind}:${id}`, { spaceId, rev: next })
     return next
   })
 }

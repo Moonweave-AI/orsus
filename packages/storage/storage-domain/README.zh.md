@@ -102,6 +102,7 @@ domain.table('workspaces').update(id, (r) => ({ ...r, path: newPath }))
 | [`src/index.ts`](src/index.ts) | 插件入口：`DomainFacility`、路由、`Config`、数据形式挂载 |
 | [`src/spec.ts`](src/spec.ts) | 领域声明：`defineDomain`、`domainTable`、描述符投影 |
 | [`src/domain.ts`](src/domain.ts) | 已打开领域的运行时：写入链、表与全局句柄、关闭 |
+| [`src/scoped.ts`](src/scoped.ts) | 租户分区包装器：`scopedKey`、`unscopeKey`、`scopedTable`、`scopedTxTable` |
 | [`src/events.ts`](src/events.ts) | `domain/changed` 事件词汇 |
 | [`src/error.ts`](src/error.ts) | `DomainError` 代码 |
 

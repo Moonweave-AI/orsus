@@ -336,20 +336,22 @@ export interface OrgService {
    * Read one role.
    * @param id - role to read.
    * @param includeDeleted - whether to return a deleted role.
+   * @param spaceId - optional Space filter; defaults to the active organization Space when available.
    * @returns the role, or `undefined` when none has that id.
    * @throws OrgClosed when the registry is shutting down.
    */
-  role(id: RoleId, includeDeleted?: boolean): Role | undefined
+  role(id: RoleId, includeDeleted?: boolean, spaceId?: string): Role | undefined
 
   /**
    * Read the roles of one circle in insertion order.
    * @param circleId - circle whose roles to read.
    * @param includeDeleted - whether to include deleted roles.
+   * @param spaceId - optional Space filter; defaults to the active organization Space when available.
    * @returns the circle's roles.
    * @throws OrgCircleNotFound when the circle does not exist.
    * @throws OrgClosed when the registry is shutting down.
    */
-  roles(circleId: CircleId, includeDeleted?: boolean): readonly Role[]
+  roles(circleId: CircleId, includeDeleted?: boolean, spaceId?: string): readonly Role[]
 
   /**
    * Open an assignment, closing any open assignment of the same role in the same write.

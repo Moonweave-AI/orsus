@@ -99,6 +99,18 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 async function start(ctx: Context, config: Config, options: OrgPluginOptions): Promise<void> {
   if (config.ownerPrincipal.trim().length === 0) throw new OrgInvalid('ownerPrincipal is blank')
   const domains = await openDomains(ctx)
+  const defaultSpaceId = readDefaultSpaceId(ctx)
+  if (defaultSpaceId !== undefined) {
+    try {
+      await backfillLegacySpaceIds(domains, defaultSpaceId)
+    } catch (error) {
+      await domains.decision.close()
+      await domains.assignment.close()
+      await domains.role.close()
+      await domains.circle.close()
+      throw error
+    }
+  }
   const registry = new OrgRegistry(domains, {
     clock: options.clock,
     ids: options.ids ?? randomUUID,
@@ -116,6 +128,47 @@ async function start(ctx: Context, config: Config, options: OrgPluginOptions): P
     }
     yield ctx.provide('org', registry)
   }, 'org.service')
+}
+
+interface OptionalSpaceRegistryPort {
+  listSpaces?(): readonly { readonly id: string; readonly archived?: boolean }[]
+}
+
+function readDefaultSpaceId(ctx: Context): string | undefined {
+  const raw: unknown = ctx.get('spaceRegistry')
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const spaces = (raw as OptionalSpaceRegistryPort).listSpaces?.()
+  if (spaces === undefined) return undefined
+  const firstActive = spaces.find(space => space.archived !== true)
+  return typeof firstActive?.id === 'string' && firstActive.id.trim() !== '' ? firstActive.id : undefined
+}
+
+async function backfillLegacySpaceIds(domains: OrgDomains, defaultSpaceId: string): Promise<void> {
+  const legacyCircles = [...domains.circle.table('records').entries()].filter(([, row]) => row.spaceId === undefined)
+  if (legacyCircles.length > 0) {
+    await domains.circle.transaction((tx) => {
+      const table = tx.table('records')
+      for (const [key, row] of legacyCircles) {
+        if (row.spaceId === undefined) table.put(key, { ...row, spaceId: defaultSpaceId })
+      }
+    })
+  }
+  const circleSpaces = new Map<string, string>()
+  for (const [, row] of domains.circle.table('records').entries()) {
+    if (row.spaceId !== undefined) circleSpaces.set(row.id, row.spaceId)
+  }
+  const legacyRoles = [...domains.role.table('records').entries()].filter(([, row]) => row.spaceId === undefined)
+  if (legacyRoles.length > 0) {
+    await domains.role.transaction((tx) => {
+      const table = tx.table('records')
+      for (const [key, row] of legacyRoles) {
+        if (row.spaceId === undefined) {
+          const spaceId = circleSpaces.get(row.circleId) ?? defaultSpaceId
+          table.put(key, { ...row, spaceId })
+        }
+      }
+    })
+  }
 }
 
 async function openDomains(ctx: Context): Promise<OrgDomains> {

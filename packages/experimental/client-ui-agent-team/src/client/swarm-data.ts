@@ -512,21 +512,10 @@ export function deriveUnifiedSwarmModel(options: DeriveUnifiedSwarmOptions): Swa
   }
 
   const leadMember = team?.members.find(member => member.role === 'lead')
-  const claimedByChildren = new Set<string>()
-  if (team !== undefined) {
-    for (const member of team.members) {
-      if (member.role === 'lead') continue
-      const exact = findExactOrgAgentForMember(member, false)
-      if (exact !== undefined) claimedByChildren.add(exact.id)
-    }
-  }
 
   let leadOrgAgent: OrgPersonRecord | undefined
   if (leadMember !== undefined) {
     leadOrgAgent = findExactOrgAgentForMember(leadMember, true)
-      ?? (orgAgents.length > 0
-        ? (orgAgents.find(a => !claimedByChildren.has(a.id)) ?? orgAgents[0])
-        : undefined)
     if (leadOrgAgent !== undefined) matchedOrgAgentIds.add(leadOrgAgent.id)
   }
 

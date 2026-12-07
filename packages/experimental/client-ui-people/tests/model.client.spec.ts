@@ -123,7 +123,10 @@ describe('OrgController', () => {
     expect(await controller.activity()).toMatchObject({ ok: true })
     expect(await controller.activity(undefined, 'bad')).toEqual({ ok: false })
   })
-  it('maps an in-use refusal to the bindings that block it', () => {
+  it('maps an in-use refusal to the bindings that block it and maps undo failure reasons', () => {
     expect(outcomeOf({ ok: false, status: 'in-use', reason: { key: 'k' }, bindings: [{ id: 'b1', label: 'Task A' }, { id: 'b2' }] } as never)).toEqual({ ok: false, key: 'reason.in-use', bindings: ['Task A', 'b2'] })
+    for (const code of ['undo.changed-since', 'undo.not-undoable', 'undo.not-found', 'undo.forbidden', 'undo.blocked'] as const) {
+      expect(outcomeOf({ ok: false, status: 'refused', reason: { key: code } } as never)).toEqual({ ok: false, key: `reason.${code}` })
+    }
   })
 })

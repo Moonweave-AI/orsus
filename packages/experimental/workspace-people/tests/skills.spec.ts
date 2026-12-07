@@ -1,6 +1,7 @@
 /** The skill kind: stored skills, their assignment to agents, trash and restore, and the skill registry. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { scopedTxTable } from '@moonweaveai/dsh-storage-domain'
 import { setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -121,7 +122,7 @@ describe('updateSkill, assignSkill, deleteSkill, and restoreSkill', () => {
       skills: true,
       seed: async (domain) => {
         const row = { spaceId: 's', name: ['审阅', 'Review'] as [string, string], desc: ['', 'Look'] as [string, string], body: 'b', scope: 'space' as const, on: true, agents: [], updatedAt: 1, by: 'x' }
-        await domain.transaction((tx) => { tx.table('skill').put('review', row) })
+        await domain.transaction((tx) => { scopedTxTable(tx.table('skill'), 's').put('review', row) })
       },
     })
     hosts.push(host)

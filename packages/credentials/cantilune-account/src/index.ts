@@ -221,6 +221,13 @@ export abstract class CantiluneAccount extends Service {
   }
 
   /**
+   * Read the active principal scope for credential and settings isolation.
+   * @returns `'account-<userId>'` while signed in, `'signed-out'` when accounts exist
+   *   with none active, or `null` in legacy local-owner mode.
+   */
+  principalScope?(): string | null
+
+  /**
    * Sessions the signed-in person may see. The default keeps every session.
    * @param ids - session ids being listed.
    * @returns the visible subset.

@@ -737,7 +737,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
               const human = { kind: 'human' as const, principal: managerActor.id }
               const trigger = `resident:update:${view.id}:${view.charterRevision}`
               const item = await ctx.humanInbox.post({
-                kind: 'draft', from: human, to: [managerActor.id], title: view.name, body: trigger, section: 'resident-lifecycle', basis: { trigger },
+                kind: 'draft', from: human, to: [managerActor.id], title: view.name, body: trigger, section: 'resident-lifecycle',
+                spaceId: managerActor.spaceId, basis: { trigger },
               })
               await ctx.humanInbox.decide(item.id, 'approved', human)
               const auditEntries = typeof ctx.humanInbox.audit === 'function'

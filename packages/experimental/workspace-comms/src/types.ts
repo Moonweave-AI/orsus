@@ -284,6 +284,10 @@ export interface InboxFields {
   }
   /** Chat channel id associated with this approval when triggered from a `chat:<channelId>` thread. */
   readonly channelId?: string
+  /** Inbox section the underlying item was filed under. */
+  readonly section?: string
+  /** Canonical navigation URI for opening the originating channel, Session, or Inbox item. */
+  readonly targetHref?: string
   /** Drafted message of a draft item. */
   readonly draft?: { readonly to: readonly string[]; readonly subject?: string; readonly body: string }
   /** Evidence line of the item. */

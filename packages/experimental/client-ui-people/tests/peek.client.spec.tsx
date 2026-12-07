@@ -246,4 +246,23 @@ describe('PersonPeek', () => {
       expect(commands.updateAgent).toHaveBeenCalledWith('scout', { roleId: 'r-release' })
     })
   })
+
+  it('offers Delete permanently in active agent More menu and Danger Zone Deactivate/Delete in AgentProfile', async () => {
+    const commands = controller()
+    peek('scout', commands)
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    expect(screen.getByRole('menuitem', { name: 'Delete permanently…' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete permanently…' }))
+    expect(await screen.findByText('Delete Scout permanently?')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
+    expect(await screen.findByText('Danger zone')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Deactivate' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Delete Scout permanently?')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }))
+    await waitFor(() => { expect(commands.purge).toHaveBeenCalledWith('scout', true) })
+  })
 })

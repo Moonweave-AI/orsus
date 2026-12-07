@@ -7353,7 +7353,7 @@ export interface Config {
 ## `@moonweaveai/dsh-storage-domain`
 
 - `inject`: `storage`
-- `source`: [`packages/storage/storage-domain/src/index.ts:52`](../packages/storage/storage-domain/src/index.ts)
+- `source`: [`packages/storage/storage-domain/src/index.ts:54`](../packages/storage/storage-domain/src/index.ts)
 
 ```ts config-catalog
 /**

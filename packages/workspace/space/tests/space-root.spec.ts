@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import SpaceRegistry, { type SpaceFsTouchedEvent } from '../src/index.ts'
+import SpaceRegistry, { SpaceRootService, type SpaceFsTouchedEvent } from '../src/index.ts'
 
 const disposers: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -111,5 +111,82 @@ describe('SpaceRootService', () => {
       paths: ['manual.txt'],
       source: 'manual',
     })
+  })
+
+  it('persists session-to-Space bindings, auto-binds on session/created and agent/created, and inherits parent Space', async () => {
+    const dirA = await mkdtemp(join(tmpdir(), 'dsh-space-root-a-'))
+    const dirB = await mkdtemp(join(tmpdir(), 'dsh-space-root-b-'))
+    const ctx = new Context()
+    disposers.push(async () => {
+      await ctx.fiber.dispose()
+      await rm(dirA, { recursive: true, force: true })
+      await rm(dirB, { recursive: true, force: true })
+    })
+
+    await mountMemoryStorageDomain(ctx)
+    ctx.provide('workspaceRegistry' as never, {
+      get: (id: string) => id === 'ws-a' ? { id: 'ws-a', path: dirA } : id === 'ws-b' ? { id: 'ws-b', path: dirB } : undefined,
+      list: () => [{ id: 'ws-a', path: dirA }, { id: 'ws-b', path: dirB }],
+    } as never)
+
+    await ctx.plugin(SpaceRegistry)
+    const spaceA = await ctx.spaceRegistry.createSpace('Test', 'ws-a')
+    const spaceB = await ctx.spaceRegistry.createSpace('Personal', 'ws-b')
+    const rootA = ctx.spaceRoot.resolveDirSync(spaceA.id)!
+    const rootB = ctx.spaceRoot.resolveDirSync(spaceB.id)!
+
+    // Explicit bindSession is idempotent and queryable synchronously.
+    await ctx.spaceRoot.bindSession(spaceA.id, 'sess-explicit')
+    await ctx.spaceRoot.bindSession(spaceA.id, 'sess-explicit')
+    expect(ctx.spaceRoot.spaceOfSession('sess-explicit')).toBe(spaceA.id)
+
+    // session/created under Space A cwd auto-binds to Space A.
+    ;(ctx as { emit(event: string, ...args: unknown[]): void }).emit('session/created', {
+      id: 'sess-root-a',
+      header: { cwd: join(rootA, 'sub') },
+    })
+    expect(ctx.spaceRoot.spaceOfSession('sess-root-a')).toBe(spaceA.id)
+
+    // Child created via agent/created with parentSession inherits parent's Space even without matching cwd.
+    ;(ctx as { emit(event: string, ...args: unknown[]): void }).emit('agent/created', {
+      agent: {
+        id: 'sess-child-a',
+        session: {
+          id: 'sess-child-a',
+          header: { parentSession: 'sess-root-a', cwd: '/unrelated/tmp' },
+        },
+      },
+    })
+    expect(ctx.spaceRoot.spaceOfSession('sess-child-a')).toBe(spaceA.id)
+
+    // Session under Space B binds exclusively to Space B.
+    ;(ctx as { emit(event: string, ...args: unknown[]): void }).emit('session/created', {
+      id: 'sess-root-b',
+      header: { cwd: rootB },
+    })
+    expect(ctx.spaceRoot.spaceOfSession('sess-root-b')).toBe(spaceB.id)
+    expect(ctx.spaceRoot.sessionsOfSpace(spaceA.id)).toEqual(expect.arrayContaining(['sess-explicit', 'sess-root-a', 'sess-child-a']))
+    expect(ctx.spaceRoot.sessionsOfSpace(spaceA.id)).not.toContain('sess-root-b')
+    expect(ctx.spaceRoot.sessionsOfSpace(spaceB.id)).toEqual(['sess-root-b'])
+    const allSpaces = ctx.spaceRoot.allSessionSpaces()
+    expect(allSpaces[spaceA.id]).toEqual(expect.arrayContaining(['sess-explicit', 'sess-root-a', 'sess-child-a']))
+    expect(allSpaces[spaceB.id]).toEqual(['sess-root-b'])
+  })
+
+  it('falls back cleanly to in-memory session-to-Space ledger when storageDomain is absent', async () => {
+    const ctx = new Context()
+    disposers.push(async () => { await ctx.fiber.dispose() })
+    const service = new SpaceRootService(ctx, {
+      getSpace: () => undefined,
+      listSpaces: () => [],
+      setMount: async () => undefined,
+    })
+    const stop = service.start()
+    disposers.push(async () => { await stop() })
+
+    await service.bindSession('space-test', 'sess-1')
+    expect(service.spaceOfSession('sess-1')).toBe('space-test')
+    expect(service.sessionsOfSpace('space-test')).toEqual(['sess-1'])
+    expect(service.allSessionSpaces()).toEqual({ 'space-test': ['sess-1'] })
   })
 })

@@ -766,6 +766,10 @@ export interface SpaceScreen {
   readonly bindings: SpaceBindingsValue['bindings']
   readonly managedSessionIds: readonly string[]
   readonly executionSessionIds?: readonly string[]
+  /** Active mounted Workspace IDs per visible active Space. */
+  readonly spaceWorkspaces?: Readonly<Record<string, readonly string[]>>
+  /** Bound Session IDs per visible active Space. */
+  readonly spaceSessions?: Readonly<Record<string, readonly string[]>>
   readonly bindingsReady: boolean
   readonly bindingsError: string | null
   readonly resources: Readonly<Record<string, string>>

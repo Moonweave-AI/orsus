@@ -15,7 +15,7 @@ describe('inbox kind', () => {
     const actor = host.human(host.owner)
     const ids: Record<string, string> = {}
     for (const kind of ['approval', 'draft', 'requisition', 'proposal', 'mention', 'assignment', 'reminder', 'brief', 'alert'] as const) ids[kind] = await post(host, { kind })
-    ids['review'] = await post(host, { kind: 'proposal', review: { spaceId: 's', taskId: 't1' } })
+    ids['review'] = await post(host, { kind: 'proposal', review: { spaceId: host.space.id, taskId: 't1' } })
     ids['question'] = await post(host, { kind: 'question', question: { questions: [{ id: 'q1', question: 'Which?', header: 'H', detail: 'D', options: [{ label: 'A', description: 'a' }, { label: 'B' }], multiSelect: false }, { id: 'q2', question: 'Why?' }] } })
     const kinds = Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, host.domain.get('inbox', id as never, actor)?.['kind']]))
     expect(kinds).toEqual({ approval: 'approval', draft: 'decision', requisition: 'decision', proposal: 'decision', mention: 'mention', assignment: 'info', reminder: 'info', brief: 'info', alert: 'failure', review: 'review', question: 'question' })
@@ -225,5 +225,85 @@ describe('inbox kind', () => {
     expect(dismissed.ok).toBe(true)
     expect((dismissed as { undo?: unknown }).undo).toBeUndefined()
     expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ status: 'resolved', dismissed: false, category: 'task' })
+  })
+
+  it('strictly scopes inbox items by viewer Space and never leaks legacy items into a second Space', async () => {
+    const host = await setup()
+    // Make owner an active member of BOTH Spaces so cross-Space leakage would otherwise show up.
+    await host.registry.setMember(host.other.id, host.owner, 'member')
+    const inSpaceA = host.human(host.owner, host.space.id)
+    const inSpaceB = host.human(host.owner, host.other.id)
+
+    const taggedA = await post(host, { kind: 'brief', spaceId: host.space.id, title: 'Only Space A' })
+    const taggedB = await post(host, {
+      kind: 'brief',
+      from: { kind: 'agent', resident: 'abroad' as never },
+      spaceId: host.other.id,
+      title: 'Only Space B',
+    })
+    // Legacy human-authored item with no spaceId recorded: matches only the first active Space.
+    const legacy = await post(host, {
+      kind: 'mention',
+      from: { kind: 'human', principal: host.member },
+      title: 'Legacy item',
+    })
+
+    expect(host.domain.query('inbox', {}, inSpaceA).items.map(item => item.id)).toEqual([taggedA, legacy])
+    expect(host.domain.query('inbox', {}, inSpaceB).items.map(item => item.id)).toEqual([taggedB])
+    expect(host.domain.get('inbox', taggedA as never, inSpaceB)).toBeUndefined()
+    expect(host.domain.get('inbox', legacy as never, inSpaceB)).toBeUndefined()
+    expect(host.domain.get('inbox', taggedB as never, inSpaceA)).toBeUndefined()
+    expect(await host.act(inSpaceB, 'markInboxRead', { id: taggedA })).toMatchObject({
+      ok: false, reason: { key: 'inbox.not-found' },
+    })
+    expect(host.domain.resolveEntityRef('inbox', 'Only Space A', inSpaceB)).toEqual({ status: 'none' })
+    expect(host.domain.resolveEntityRef('inbox', 'Only Space B', inSpaceB)).toMatchObject({ status: 'exact', id: taggedB })
+  })
+
+  it('walks parentSession ancestry for subagent approvals and projects channelId, section, and targetHref', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    // Wire resident thread and 2-hop subagent Session chain: sub-child -> sub-mid -> chan-root (chat:ch-swarm)
+    const sessionsMap = new Map<string, { readonly id: string; readonly header: { readonly parentSession?: string } }>([
+      ['sub-child', { id: 'sub-child', header: { parentSession: 'sub-mid' } }],
+      ['sub-mid', { id: 'sub-mid', header: { parentSession: 'chan-root' } }],
+      ['chan-root', { id: 'chan-root', header: {} }],
+    ])
+    host.ctx.provide('sessions', { get: (id: string) => sessionsMap.get(id) } as never)
+    host.ctx.residents.threads = ((residentId: string) =>
+      residentId === 'scout' ? [{ sessionId: 'chan-root', topicKey: 'chat:ch-swarm' }] : []) as never
+
+    const subagentApprovalId = await post(host, {
+      kind: 'approval',
+      section: 'approvals',
+      title: 'Approve dispatch_swarm_wave',
+      toolCall: { sessionId: 'sub-child' as never, toolName: 'dispatch_swarm_wave' },
+    })
+    const workSessionApprovalId = await post(host, {
+      kind: 'approval',
+      section: 'approvals',
+      title: 'Approve write_file',
+      toolCall: { sessionId: 'ses-work-cold' as never, toolName: 'write_file' },
+    })
+    const domainItemId = await post(host, {
+      kind: 'brief',
+      section: 'work-updates',
+      basis: { trigger: 'task:T-1:1' },
+      title: 'Task updated',
+    })
+
+    expect(host.domain.get('inbox', subagentApprovalId as never, actor)).toMatchObject({
+      channelId: 'ch-swarm',
+      section: 'approvals',
+      targetHref: `dsh://group/ch-swarm#approval=${subagentApprovalId}`,
+    })
+    expect(host.domain.get('inbox', workSessionApprovalId as never, actor)).toMatchObject({
+      section: 'approvals',
+      targetHref: `dsh://session/ses-work-cold#approval=${workSessionApprovalId}`,
+    })
+    expect(host.domain.get('inbox', domainItemId as never, actor)).toMatchObject({
+      section: 'work-updates',
+      targetHref: `dsh://inbox/${domainItemId}`,
+    })
   })
 })

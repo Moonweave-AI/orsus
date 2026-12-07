@@ -24,9 +24,15 @@ import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts
 import {
   buildSwarmPromptDirective,
   createSwarmModeRegistry,
+  EMPTY_ORG_SNAPSHOT,
   LAUNCH_ORG_SWARM_EVENT,
+  requestSwarmWaveFocus,
+  swarmWaveFocusStore,
   type OrgSnapshot,
+  type SwarmSpaceScope,
 } from '../src/client/org-swarm-store.ts'
+import type { WorkspaceId } from '@moonweaveai/dsh-api-workspace-controller/client'
+import type { WorkspaceSpaceScope } from '@moonweaveai/dsh-client-ui-workspace/client'
 import {
   ALL_SWARM_VIEW_IDS,
   buildPreviewSwarmModel,
@@ -359,7 +365,7 @@ describe('15-View Affect-UI Swarm Workbench', () => {
     expect(model.agents[0]).toMatchObject({ displayName: 'Coordinator', ownerId: 'owner-demo', ownerName: 'Cantilune Demo' })
   })
 
-  it('merges an unbound historical lead member into a real Org agent and removes literal "lead" labels across spans, handoffs, and transitions', () => {
+  it('does not hijack orgAgents[0] for an unbound lead and merges only when bound via workSessions, removing literal "lead" labels', () => {
     const historicalTeam: TeamProjection = {
       members: [
         { id: LEAD, name: 'lead', role: 'lead', phase: 'active' },
@@ -417,15 +423,29 @@ describe('15-View Affect-UI Swarm Workbench', () => {
       ],
     }
 
-    const model = deriveSwarmViewModel(historicalTeam, new Map(), new Map(), false, sampleOrg)
-    // Only the 2 real Org agents exist (Nova absorbed lead, Atlas stayed Atlas) — zero phantom "lead" card!
-    expect(model.agents).toHaveLength(2)
-    expect(model.agents.map(a => a.displayName)).toEqual(['Nova', 'Atlas'])
-    expect(model.spans[0]?.agentName).toBe('Nova')
-    expect(model.handoffs[0]?.fromAgent).toBe('Nova')
-    expect(model.stateTransitions[0]?.agentName).toBe('Nova')
-    expect(model.tasks[0]?.ownerName).toBe('Nova')
-    expect(model.scopeMatrix[0]?.owners).toEqual(['Nova'])
+    // Without a residentId or workSession binding, the lead stays Coordinator and never hijacks orgAgents[0] (Nova).
+    const unboundModel = deriveSwarmViewModel(historicalTeam, new Map(), new Map(), false, sampleOrg)
+    expect(unboundModel.agents).toHaveLength(3)
+    expect(unboundModel.agents.map(a => a.displayName)).toEqual(['Coordinator', 'Atlas', 'Nova'])
+    expect(unboundModel.spans[0]?.agentName).toBe('Coordinator')
+    expect(unboundModel.handoffs[0]?.fromAgent).toBe('Coordinator')
+    expect(unboundModel.stateTransitions[0]?.agentName).toBe('Coordinator')
+    expect(unboundModel.tasks[0]?.ownerName).toBe('Coordinator')
+    expect(unboundModel.scopeMatrix[0]?.owners).toEqual(['Coordinator'])
+
+    // When bound to Nova via the active Space's workSessions, the lead merges cleanly into Nova.
+    const boundOrg: OrgSnapshot = {
+      ...sampleOrg,
+      workSessions: [{ id: 'ws-lead', sessionId: LEAD, agent: 'nova', status: 'running' }],
+    }
+    const boundModel = deriveSwarmViewModel(historicalTeam, new Map(), new Map(), false, boundOrg)
+    expect(boundModel.agents).toHaveLength(2)
+    expect(boundModel.agents.map(a => a.displayName)).toEqual(['Nova', 'Atlas'])
+    expect(boundModel.spans[0]?.agentName).toBe('Nova')
+    expect(boundModel.handoffs[0]?.fromAgent).toBe('Nova')
+    expect(boundModel.stateTransitions[0]?.agentName).toBe('Nova')
+    expect(boundModel.tasks[0]?.ownerName).toBe('Nova')
+    expect(boundModel.scopeMatrix[0]?.owners).toEqual(['Nova'])
   })
 
   it('self-heals historical duplicate Lead assignments into concise description-based workers and repairs self-handoffs', () => {
@@ -1110,7 +1130,13 @@ describe('SwarmPage unified Org Observatory & multi-surface launcher', () => {
         subscribe: () => () => {},
       }),
     })
-    ctx.provide('uiWorkspace', { openSession } as never)
+    ctx.provide('uiWorkspace', {
+      openSession,
+      spaceScope: {
+        getSnapshot: () => ({ activeSpaceId: null, defaultWorkspaceId: null, workspaceIds: null, sessionIds: null }),
+        subscribe: () => () => {},
+      },
+    } as never)
     ctx.provide('locale', new LocaleRuntime(ctx))
     await ctx.plugin(SlotRegistry).await()
     ctx.slots.register({
@@ -1238,5 +1264,157 @@ describe('SwarmPage unified Org Observatory & multi-surface launcher', () => {
 
     await fiber.dispose()
     expect(withdraw).toHaveBeenCalledTimes(1)
+  })
+
+  it('isolates SwarmPage runs per Space (#16b) showing 0 runs in clean Personal Space and resets selectedRunId on Space switch', async () => {
+    const summary = (id: SessionId, displayTitle: string, updatedAt: number, cwd: string): SessionSummary => ({
+      id, displayTitle, updatedAt, running: true, retainedBy: {}, blank: false, cwd,
+    })
+    const sessions = createSnapshotStore<SessionListState>({
+      ids: [LEAD],
+      byId: {
+        [LEAD]: summary(LEAD, 'Test Space Swarm', 200, '/home/.dsh/workspaces/test'),
+      },
+      phase: 'ready',
+      projectionsBySession: {
+        [LEAD]: { state: 'ready', error: null, values: { agentTeam: realSwarmProjection } },
+      },
+    })
+    const statuses = createSnapshotStore<SessionStatusSnapshot>(new Map())
+    const orgStore = createSnapshotStore<OrgSnapshot>(sampleOrg)
+    const spaceScopeStore = createSnapshotStore<SwarmSpaceScope>({
+      activeSpaceId: 'space-test',
+      boundSessionIds: new Set([LEAD]),
+      foreignSessionIds: new Set(),
+      allowedWorkspacePaths: ['/home/.dsh/workspaces/test'],
+      foreignWorkspacePaths: ['/home/.dsh/workspaces/personal'],
+    })
+
+    const props = {
+      useSessions: bindSnapshotSelector(sessions),
+      useSessionStatus: bindSnapshotSelector(statuses),
+      useOrg: bindSnapshotSelector(orgStore),
+      useSpaceScope: bindSnapshotSelector(spaceScopeStore),
+      createSwarmSession: vi.fn().mockResolvedValue(undefined),
+      openOrgPage: vi.fn(),
+      openSession: vi.fn(),
+      t,
+    } as SwarmPageProps
+
+    render(<SwarmPage {...props} />)
+    expect(screen.getAllByText('Test Space Swarm').length).toBeGreaterThan(0)
+    expect(screen.getByText(/1 active runs/u)).toBeTruthy()
+
+    // Switch to clean Personal Space: 0 agents, 0 workSessions, empty workspace.
+    act(() => {
+      orgStore.set({ ...EMPTY_ORG_SNAPSHOT, connected: true })
+      spaceScopeStore.set({
+        activeSpaceId: 'space-personal',
+        boundSessionIds: new Set(),
+        foreignSessionIds: new Set([LEAD]),
+        allowedWorkspacePaths: ['/home/.dsh/workspaces/personal'],
+        foreignWorkspacePaths: ['/home/.dsh/workspaces/test'],
+      })
+    })
+
+    expect(screen.queryByText('Test Space Swarm')).toBeNull()
+    expect(screen.getByText(/0 members · 0 teams · 0 agents · 0 active runs/u)).toBeTruthy()
+    expect(screen.getByText(en['page.noRuns'])).toBeTruthy()
+  })
+
+  it('resets observatoryUi, observatoryScope, and swarmWaveFocusStore on Space switch and prefers spaceScope.defaultWorkspaceId', async () => {
+    const ctx = new Context()
+    const selectPanel = vi.fn()
+    const createSession = vi.fn().mockResolvedValue('sess-personal-new')
+    const openSession = vi.fn()
+    const spaceMembers = createSnapshotStore<{ spaceId: string | null }>({ spaceId: 'space-test' })
+    const spaceAccess = createSnapshotStore({ signal: undefined, revision: 1 })
+    const workspaceSpaceScope = createSnapshotStore<WorkspaceSpaceScope>({
+      activeSpaceId: 'space-test',
+      primarySpaceId: 'space-test',
+      allowedWorkspaceIds: new Set(['ws-test' as WorkspaceId]),
+      foreignWorkspaceIds: new Set(['ws-personal' as WorkspaceId]),
+      boundSessionIds: new Set([LEAD]),
+      foreignSessionIds: new Set(),
+      defaultWorkspaceId: 'ws-test' as WorkspaceId,
+    })
+    const workspacesList = createSnapshotStore({
+      items: [
+        { workspaceId: 'ws-test', path: '/home/.dsh/workspaces/test', sessionIds: [LEAD] },
+        { workspaceId: 'ws-personal', path: '/home/.dsh/workspaces/personal', sessionIds: [] },
+      ],
+    })
+    const sessionsList = createSnapshotStore<SessionListState>({
+      ids: [LEAD],
+      byId: { [LEAD]: { id: LEAD, displayTitle: 'Test Lead', updatedAt: 10, running: false, blank: false, retainedBy: { mainView: 1 } } },
+      phase: 'ready',
+      projectionsBySession: {},
+    })
+
+    ctx.provide('layout' as never, { selectPanel } as never)
+    ctx.provide('sessions', { list: sessionsList, binding: () => undefined, create: createSession } as never)
+    ctx.provide('workspaces' as never, { list: workspacesList } as never)
+    ctx.provide('uiSpaceMembers' as never, spaceMembers as never)
+    ctx.provide('uiSpaceMemberAccess' as never, spaceAccess as never)
+    ctx.provide('uiWorkspace', { openSession, spaceScope: workspaceSpaceScope } as never)
+    ctx.provide('locale', new LocaleRuntime(ctx))
+    await ctx.plugin(SlotRegistry).await()
+    ctx.slots.register({
+      name: 'root',
+      children: {
+        main: { kind: 'keyed', scope: 'root' },
+        'sidebar.panellist': { kind: 'list', scope: 'root' },
+        'conversation.session.header.actions': { kind: 'list', scope: 'session' },
+        'conversation.input.left': { kind: 'list', scope: 'session' },
+      },
+    } as never, () => null)
+
+    const fiber = ctx.plugin({ inject: [...inject], apply })
+    await fiber.await()
+
+    const pageEntry = ctx.slots.entries('main').find(entry => entry.options.key === SWARM_PANEL_ID)
+    expect(pageEntry).toBeDefined()
+    const injected = (pageEntry?.inject as never as () => import('../src/client/SwarmPage.tsx').SwarmPageInjected)()
+
+    // Pin a run, view, entry, scope, and wave focus in Space A (Test).
+    injected.setActiveView?.('lanes')
+    injected.setActiveEntryId?.('entry-test-1')
+    injected.setSelectedRunId?.(LEAD)
+    injected.setScope?.({ kind: 'session', sessionId: LEAD })
+    requestSwarmWaveFocus({ waveId: 'wave-test-1' })
+
+    expect(injected.hooks?.ui?.getSnapshot()).toEqual({
+      activeView: 'lanes',
+      activeEntryId: 'entry-test-1',
+      selectedRunId: LEAD,
+    })
+    expect(injected.hooks?.scope?.getSnapshot()).toEqual({ kind: 'session', sessionId: LEAD })
+    expect(swarmWaveFocusStore.getSnapshot()?.waveId).toBe('wave-test-1')
+
+    // Switch Space A (Test) -> Space B (Personal).
+    workspaceSpaceScope.set({
+      activeSpaceId: 'space-personal',
+      primarySpaceId: 'space-test',
+      allowedWorkspaceIds: new Set(['ws-personal' as WorkspaceId]),
+      foreignWorkspaceIds: new Set(['ws-test' as WorkspaceId]),
+      boundSessionIds: new Set(),
+      foreignSessionIds: new Set([LEAD]),
+      defaultWorkspaceId: 'ws-personal' as WorkspaceId,
+    })
+    spaceMembers.set({ spaceId: 'space-personal' })
+
+    expect(injected.hooks?.ui?.getSnapshot()).toEqual({
+      activeView: 'org',
+      activeEntryId: null,
+      selectedRunId: null,
+    })
+    expect(injected.hooks?.scope?.getSnapshot()).toEqual({ kind: 'org' })
+    expect(swarmWaveFocusStore.getSnapshot()).toBeNull()
+
+    // createSwarmSession in Personal prefers spaceScope.defaultWorkspaceId ('ws-personal') over items[0] ('ws-test').
+    await injected.createSwarmSession()
+    expect(createSession).toHaveBeenCalledWith({ workspaceId: 'ws-personal' })
+
+    await fiber.dispose()
   })
 })

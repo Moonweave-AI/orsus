@@ -21,7 +21,7 @@ import {
   registerRuns, settleRunsBySession, sweepZombieRuns, syncRunAndBlockTitlesBySession,
   type LaunchTaskSessionPort, type OnRunStartedPort, type ResolveRunTitlePort, type TaskSessionLaunchRequest,
 } from './runs.ts'
-import { workDomainSpec } from './schema.ts'
+import { workDomainMigration, workDomainSpec } from './schema.ts'
 import { registerTasks, syncTaskSubtasksFromWave } from './tasks.ts'
 import { dayOf } from './ids.ts'
 
@@ -577,7 +577,7 @@ function extractCompletedWaveSteps(
  * @returns after the domain opened and the registrations are in place.
  */
 export async function apply(ctx: Context): Promise<void> {
-  const domain = await ctx.storageDomain.open(workDomainSpec)
+  const domain = await ctx.storageDomain.open(workDomainSpec, workDomainMigration)
   const now = (): number => systemClock.now().getTime()
   const resolveRunTitle = createRunTitleResolver(ctx)
   const notifyWorkNode = createCollabWorkNodeNotifier(ctx)
@@ -603,11 +603,16 @@ export async function apply(ctx: Context): Promise<void> {
       ctx.logger.warn(`workspace-work: session title sync failed for session ${sessionId}: ${String(error)}`)
     })
   }
-  const enqueueWaveSubtaskSync = (sessionId: string, completedSteps: readonly string[], taskId?: string): void => {
+  const enqueueWaveSubtaskSync = (
+    sessionId: string,
+    completedSteps: readonly string[],
+    taskId?: string,
+    spaceId?: string,
+  ): void => {
     if (closed || completedSteps.length === 0) return
     settleQueue = settleQueue.then(async () => {
       if (closed) return
-      await syncTaskSubtasksFromWave(ctx.workspaceDomain, domain, sessionId, completedSteps, taskId)
+      await syncTaskSubtasksFromWave(ctx.workspaceDomain, domain, sessionId, completedSteps, taskId, spaceId)
     }).catch((error: unknown) => {
       ctx.logger.warn(`workspace-work: wave subtask sync failed for session ${sessionId}: ${String(error)}`)
     })
@@ -671,7 +676,7 @@ export async function apply(ctx: Context): Promise<void> {
         .map(step => step.title)
       if (completedSteps.length === 0) return
       const targetTaskId = wave.sourceKind === 'task' ? wave.sourceId : undefined
-      enqueueWaveSubtaskSync(wave.threadId, completedSteps, targetTaskId)
+      enqueueWaveSubtaskSync(wave.threadId, completedSteps, targetTaskId, wave.spaceId)
     }), 'workspace-work: collab-wave-subs')
   })
 }

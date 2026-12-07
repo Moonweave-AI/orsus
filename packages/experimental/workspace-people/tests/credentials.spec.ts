@@ -31,7 +31,9 @@ describe('createCredential', () => {
     expect(changes.at(-1)?.patches.map(patch => patch.kind)).toEqual(['credential'])
     const gone = await act('deleteCredential', { id: 'search-key' }, human(owner))
     expect(gone).toMatchObject({ ok: false, status: 'in-use', bindings: [{ kind: 'plugin', id: 'pkg-b', label: 'pkg-b' }] })
-    expect(await undo(done, human(owner))).toMatchObject({ ok: false })
+    // Undo executes with force: true after verifying no intervening edits, cleanly reversing creation even when usedBy bindings exist.
+    expect(await undo(done, human(owner))).toMatchObject({ ok: true })
+    expect(domain.get('credential', EntityId('search-key'), human(owner))).toBeUndefined()
   })
 
   it('undoes the creation of an unused credential', async () => {
@@ -41,7 +43,7 @@ describe('createCredential', () => {
     expect(domain.get('credential', EntityId('solo'), human(owner))).toBeUndefined()
   })
 
-  it('refuses a taken name and an unknown plugin, and numbers a repeated id', async () => {
+  it('refuses a taken name and an unknown plugin, and isolates credential ids across Spaces', async () => {
     const { act, human, owner, member, registry, domain } = await fixture()
     await act('createCredential', { name: 'Key', provider: 'X' }, human(owner))
     expect(await act('createCredential', { name: 'KEY', provider: 'X' }, human(member))).toMatchObject({ reason: { key: 'credential.name-taken' } })
@@ -49,9 +51,10 @@ describe('createCredential', () => {
     expect(await act('createCredential', { name: '  ', provider: 'X' }, human(owner))).toMatchObject({ ok: false, status: 'invalid' })
     const other = await registry.createSpace('Other')
     const outsider = (await registry.inviteMember(other.id, null, 'Ola', 'owner', 'password-ola')).principalId
-    expect(await act('createCredential', { name: 'Key', provider: 'Y' }, human(outsider, other.id))).toMatchObject({ value: 'key-2' })
+    expect(await act('createCredential', { name: 'Key', provider: 'Y' }, human(outsider, other.id))).toMatchObject({ value: 'key' })
     expect(domain.query('credential', {}, human(owner)).items.map(item => item.id)).toEqual(['key'])
-    expect(domain.get('credential', EntityId('key-2'), human(owner))).toBeUndefined()
+    expect(domain.get('credential', EntityId('key'), human(owner))).toMatchObject({ provider: 'X' })
+    expect(domain.get('credential', EntityId('key'), human(outsider, other.id))).toMatchObject({ provider: 'Y' })
   })
 })
 

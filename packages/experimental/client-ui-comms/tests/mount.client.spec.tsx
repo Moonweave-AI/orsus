@@ -14,12 +14,18 @@ import type { InboxEntity, PersonEntity } from '../src/kinds.ts'
 
 afterEach(cleanup)
 
-function createMockStore(people: readonly PersonEntity[] = []) {
+function createMockStore(people: readonly PersonEntity[] = [], inboxItems: readonly InboxEntity[] = []) {
   const load = vi.fn(() => Promise.resolve())
   const refetch = vi.fn(() => Promise.resolve())
   const act = vi.fn(() => Promise.resolve({ ok: true as const }))
+  const inboxById = new Map(inboxItems.map(item => [item.id, item]))
   const selectKind = vi.fn((kind: string) => ({
-    getSnapshot: () => ({ status: 'ready' as const, refreshing: false, items: [], byId: new Map() }),
+    getSnapshot: () => ({
+      status: 'ready' as const,
+      refreshing: false,
+      items: kind === 'inbox' ? [...inboxItems] : [],
+      byId: kind === 'inbox' ? inboxById : new Map(),
+    }),
     subscribe: () => () => undefined,
     kind,
   }))
@@ -31,9 +37,15 @@ function createMockStore(people: readonly PersonEntity[] = []) {
     pred({ id: 'sample' })
     return { getSnapshot: () => [], subscribe: () => () => undefined }
   })
-  const all = vi.fn((kind: string) => (kind === 'person' ? people : []))
-  const store = { load, refetch, act, selectKind, project, selectList, all }
-  return { store: store as never as WorkspaceStore, load, refetch, act, selectKind, project, selectList, all }
+  const view = vi.fn((kind: string) => ({
+    status: 'ready' as const,
+    refreshing: false,
+    items: kind === 'inbox' ? [...inboxItems] : [],
+    byId: kind === 'inbox' ? inboxById : new Map(),
+  }))
+  const all = vi.fn((kind: string) => (kind === 'person' ? people : kind === 'inbox' ? inboxItems : []))
+  const store = { load, refetch, act, selectKind, project, selectList, all, view }
+  return { store: store as never as WorkspaceStore, load, refetch, act, selectKind, project, selectList, all, view }
 }
 
 interface SlotRecord {
@@ -49,11 +61,13 @@ interface SlotRecord {
 
 function createMockContext(options: {
   people?: readonly PersonEntity[]
+  inboxItems?: readonly InboxEntity[]
   hasSettingsNavigation?: boolean
   configFormsMode?: 'present' | 'undefined'
   environmentViewTab?: { open: (options: { sessionId?: string; surface: 'browser' }) => Promise<void> }
+  sessionsById?: Readonly<Record<string, { readonly origin?: string; readonly parentId?: string } | undefined>>
 } = {}) {
-  const { store } = createMockStore(options.people)
+  const { store } = createMockStore(options.people, options.inboxItems)
   const cleanups: (() => void)[] = []
   const registeredLocales: string[] = []
   const breadcrumbs: { id: string; label: () => string }[] = []
@@ -61,6 +75,7 @@ function createMockContext(options: {
   const provided = new Map<string, unknown>()
   const selectPanel = vi.fn()
   const openSection = vi.fn()
+  const openSession = vi.fn()
   let notificationsEnabled: boolean | undefined = true
   const formListeners = new Set<() => void>()
   const configForms = {
@@ -108,6 +123,8 @@ function createMockContext(options: {
       if (key === 'settingsNavigation') return options.hasSettingsNavigation ? { openSection } : undefined
       if (key === 'environmentViewTab') return options.environmentViewTab
       if (key === 'configForms') return options.configFormsMode === 'undefined' ? undefined : configForms
+      if (key === 'uiWorkspace') return { openSession }
+      if (key === 'sessions') return { list: { getSnapshot: () => ({ byId: options.sessionsById ?? {} }) } }
       return undefined
     },
     inject: (_deps: readonly string[], fn: (scope: ClientContext) => void) => {
@@ -125,6 +142,7 @@ function createMockContext(options: {
     provided,
     selectPanel,
     openSection,
+    openSession,
     configForms,
     setNotificationsEnabled: (v: boolean | undefined) => {
       notificationsEnabled = v
@@ -301,5 +319,71 @@ describe('client mount', () => {
     stop()
 
     expect(env.slotRecords.find(r => r.meta.name === 'shell.overlay')).toBeUndefined()
+  })
+
+  it('routes non-workspace approvals directly to Messages channel, cold Work Session, or subagent Session instead of empty Inbox', () => {
+    const base = {
+      rev: 1, agent: 'scout', body: 'body', status: 'open' as const, at: 1000, unread: true,
+      later: false, repeatable: true, dismissed: false, questions: [], actions: 0,
+    }
+    const channelApproval: InboxEntity = {
+      ...base, id: 'in-chan' as never, kind: 'approval', title: 'Approve dispatch_swarm_wave', channelId: 'ch-swarm',
+      toolCall: { toolName: 'dispatch_swarm_wave', sessionId: 'ses-sub-ch' },
+    }
+    const coldSessionApproval: InboxEntity = {
+      ...base, id: 'in-cold' as never, kind: 'approval', title: 'Approve write_file',
+      toolCall: { toolName: 'write_file', sessionId: 'ses-cold-1' },
+    }
+    const subagentSessionApproval: InboxEntity = {
+      ...base, id: 'in-sub' as never, kind: 'approval', title: 'Approve dispatch_swarm_wave',
+      toolCall: { toolName: 'dispatch_swarm_wave', sessionId: 'ses-sub-1' },
+    }
+    const domainItem: InboxEntity = {
+      ...base, id: 'in-task' as never, kind: 'review', title: 'Review task', category: 'task', task: 'T-1',
+    }
+
+    const env = createMockContext({
+      inboxItems: [channelApproval, coldSessionApproval, subagentSessionApproval, domainItem],
+      sessionsById: {
+        'ses-sub-1': { origin: 'subagent', parentId: 'ses-parent-1' },
+      },
+    })
+    applyClient(env.ctx)
+
+    const mainMessages = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === MESSAGES_PANEL)
+    const messagesInjected = mainMessages?.meta.inject?.() as { onFocusChannel: (l: (id: string) => void) => () => void }
+    const focusedChannels: string[] = []
+    messagesInjected.onFocusChannel((id) => { focusedChannels.push(id) })
+
+    const mainInbox = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === INBOX_PANEL)
+    const inboxInjected = mainInbox?.meta.inject?.() as { onFocusItem: (l: (id: string) => void) => () => void }
+    const focusedInbox: string[] = []
+    inboxInjected.onFocusItem((id) => { focusedInbox.push(id) })
+
+    const openInboxItem = env.provided.get('uiCommsOpenInboxItem') as (id: string) => void
+
+    // 1. Channel approval -> Messages panel + channel focus (never empty Inbox).
+    openInboxItem('in-chan')
+    expect(env.selectPanel).toHaveBeenLastCalledWith(MESSAGES_PANEL)
+    expect(focusedChannels).toEqual(['ch-swarm'])
+
+    // 2. Cold Work Session approval (no live binding) -> selectPanel(null) + openSession('ses-cold-1').
+    openInboxItem('in-cold')
+    expect(env.selectPanel).toHaveBeenLastCalledWith(null)
+    expect(env.openSession).toHaveBeenLastCalledWith('ses-cold-1')
+
+    // 3. Subagent Session approval -> selectPanel(null) + openSession({ parentSessionId, childSessionId, mode: 'continuable' }).
+    openInboxItem('in-sub')
+    expect(env.selectPanel).toHaveBeenLastCalledWith(null)
+    expect(env.openSession).toHaveBeenLastCalledWith({
+      parentSessionId: 'ses-parent-1',
+      childSessionId: 'ses-sub-1',
+      mode: 'continuable',
+    })
+
+    // 4. Domain inbox item -> opens Inbox panel & selects item.
+    openInboxItem('in-task')
+    expect(env.selectPanel).toHaveBeenLastCalledWith(INBOX_PANEL)
+    expect(focusedInbox).toEqual(['in-task'])
   })
 })

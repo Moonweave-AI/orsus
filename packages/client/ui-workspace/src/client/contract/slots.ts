@@ -54,6 +54,7 @@ import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/cli
 import type { WorkspaceShortcutState } from '../shortcuts.ts'
 import type { StartSessionOptions } from '../navigation.ts'
 import type { SessionHierarchyState } from '../session-hierarchy.ts'
+import type { WorkspaceSpaceScope } from '../space-scope.ts'
 import type {} from './toast.ts'
 import type { createWorkspaceViewStore } from '../stores.ts'
 
@@ -232,6 +233,8 @@ export type WorkspaceBrowserInjected = {
   hooks: DirectoryPickingInjected['hooks'] & {
     /** Authorized plugin-contributed grouping without domain-specific sidebar dependencies. */
     sessionHierarchy: HostObservable<SessionHierarchyState>
+    /** Active Space isolation scope restricting visible Workspaces and Sessions. */
+    spaceScope: HostObservable<WorkspaceSpaceScope>
     /**
      * Fixed Host facts, reached through a hook rather than injected as values:
      * the renderer memoizes an entry's inject result for the registration's

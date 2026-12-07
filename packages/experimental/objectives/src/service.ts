@@ -220,9 +220,11 @@ export class ObjectivesEngine implements ObjectivesService {
   }
 
   /** @inheritDoc */
-  objectives(): readonly Objective[] {
+  objectives(spaceId?: string): readonly Objective[] {
     this.assertOpen()
-    return [...this.domain.table('objectives').entries()].map(([, row]) => row).sort(byCreation)
+    const rows = [...this.domain.table('objectives').entries()].map(([, row]) => row)
+    const filtered = spaceId === undefined ? rows : rows.filter(row => row.spaceId === spaceId)
+    return filtered.sort(byCreation)
   }
 
   /** @inheritDoc */
@@ -565,9 +567,9 @@ export class ObjectivesEngine implements ObjectivesService {
   }
 
   /** @inheritDoc */
-  tree(): readonly ObjectiveNode[] {
+  tree(spaceId?: string): readonly ObjectiveNode[] {
     this.assertOpen()
-    const objectives = this.objectives()
+    const objectives = this.objectives(spaceId)
     const known = new Set(objectives.map(objective => objective.id))
     const childrenOf = new Map<ObjectiveId, Objective[]>()
     const roots: Objective[] = []
@@ -626,7 +628,7 @@ export class ObjectivesEngine implements ObjectivesService {
   }
 
   /**
-   * Recompute bound `task-rate` key results, optionally limited to objectives in `spaceId` (or un-scoped legacy rows).
+   * Recompute bound `task-rate` key results, optionally limited to objectives in `spaceId`.
    * Reuses the per-key-result coalescing lanes so rapid task updates never race.
    * @param spaceId - optional Space id filter.
    * @returns one outcome per matching `task-rate` key result.
@@ -638,7 +640,7 @@ export class ObjectivesEngine implements ObjectivesService {
       if (binding.kind !== 'task-rate') return false
       if (spaceId === undefined) return true
       const objective = this.domain.table('objectives').get(row.objectiveId)
-      return objective === undefined || objective.spaceId === undefined || objective.spaceId === spaceId
+      return objective !== undefined && objective.spaceId === spaceId
     })
   }
 

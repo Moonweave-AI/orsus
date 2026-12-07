@@ -79,4 +79,36 @@ describe('human inbox port', () => {
     expect(await port.postDraft(record)).not.toBe(first)
     expect(posted).toHaveLength(4)
   })
+
+  it('tags drafts, reports, memory confirmations, and suspended continuations with resident spaceId', async () => {
+    const { posted, inbox } = fake()
+    const suspended: NewInboxItem[] = []
+    const fullInbox = {
+      ...inbox,
+      suspendToolCall: (suspension: { readonly item: NewInboxItem }) => {
+        suspended.push(suspension.item)
+        return Promise.resolve({ id: InboxItemId('susp-1') } as HumanInboxItem)
+      },
+      consumeContinuation: () => Promise.resolve(undefined),
+    }
+    const port = createHumanInboxPort(fullInbox, () => ['alice'], [], 2000, ITEM_OPTIONS, () => 'spc-alpha')
+    await port.postDraft(record)
+    await port.postReport(record)
+    await port.postMemoryConfirmation?.({
+      residentId: record.residentId, session: record.session, fact: 'f-1' as never, statement: 'Uses pnpm',
+    })
+    await port.continuations?.suspend({
+      residentId: record.residentId,
+      session: record.session,
+      activation: { id: 'act-1', session: record.session, turn: 1 } as never,
+      callId: 'c-1' as never,
+      toolName: 'dispatch_swarm_wave',
+      actionClass: 'external-send',
+      arguments: '{"wave":1}',
+      reason: 'Needs approval',
+      untrusted: false,
+    })
+    expect(posted.map(entry => entry.spaceId)).toEqual(['spc-alpha', 'spc-alpha', 'spc-alpha'])
+    expect(suspended.map(entry => entry.spaceId)).toEqual(['spc-alpha'])
+  })
 })

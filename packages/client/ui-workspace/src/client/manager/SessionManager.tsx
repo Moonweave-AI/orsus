@@ -13,6 +13,11 @@ import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moo
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { type ConversationSessionMenuInjected, SessionActionsMenu } from '../session-actions/ConversationNavigation.tsx'
 import type { SessionHierarchyState } from '../session-hierarchy.ts'
+import {
+  filterSessionsForSpace,
+  filterWorkspacesForSpace,
+  type WorkspaceSpaceScope,
+} from '../space-scope.ts'
 import css from './SessionManager.module.css'
 
 type Scope = 'all' | 'pinned' | 'archived' | 'attention'
@@ -26,6 +31,7 @@ export interface SessionManagerInjected extends ConversationSessionMenuInjected 
   hooks: ConversationSessionMenuInjected['hooks'] & {
     managerFilter: HostObservable<ManagerFilter>
     sessionHierarchy: HostObservable<SessionHierarchyState>
+    spaceScope: HostObservable<WorkspaceSpaceScope>
   }
   setManagerScope: (scope: Scope) => void
   setManagerQuery: (query: string) => void
@@ -47,15 +53,18 @@ function rowsOf(
   workspace: WorkspaceSnapshot,
   statuses: SessionStatusSnapshot,
   hierarchy: SessionHierarchyState,
+  spaceScope: WorkspaceSpaceScope,
   defaultWorkspace: string,
 ) {
+  const scopedList = filterSessionsForSpace(list, workspace.items, spaceScope)
+  const scopedWorkspaces = filterWorkspacesForSpace(workspace.items, spaceScope)
   const pinned = new Set(workspace.pinnedSessionIds)
   const archived = new Set(workspace.archivedSessionIds)
-  const group = new Map(workspace.items.flatMap(item => item.sessionIds
+  const group = new Map(scopedWorkspaces.flatMap(item => item.sessionIds
     .map(id => [id, item.title] as const)))
-  const byPath = new Map(workspace.items.map(item => [item.path, item.title]))
-  return list.ids.flatMap((id) => {
-    const item = list.byId[id]
+  const byPath = new Map(scopedWorkspaces.map(item => [item.path, item.title]))
+  return scopedList.ids.flatMap((id) => {
+    const item = scopedList.byId[id]
     if (item === undefined || item.blank || item.origin === 'subagent' || hierarchy.hidden.has(id)
       || hierarchy.executions.has(id)) return []
     const status = statuses.get(id)
@@ -100,17 +109,18 @@ function ActivityLine({ values }: { values: readonly number[] }) {
  */
 export function SessionManager(props: SessionManagerProps) {
   const {
-    useSessions, useWorkspaces, useSessionStatus, useSessionHierarchy, useManagerFilter,
+    useSessions, useWorkspaces, useSessionStatus, useSessionHierarchy, useSpaceScope, useManagerFilter,
     setManagerScope, setManagerQuery, openManagedSession, createManagedSession, retrySessionHierarchy, t,
   } = props
   const list = useSessions(state => state)
   const workspace = useWorkspaces(state => state)
   const statuses = useSessionStatus(state => state)
   const hierarchy = useSessionHierarchy(state => state)
+  const spaceScope = useSpaceScope(state => state)
   const filter = useManagerFilter(state => state)
   const defaultWorkspace = t('workspace.defaultName')
-  const rows = useMemo(() => rowsOf(list, workspace, statuses, hierarchy, defaultWorkspace),
-    [list, workspace, statuses, hierarchy, defaultWorkspace])
+  const rows = useMemo(() => rowsOf(list, workspace, statuses, hierarchy, spaceScope, defaultWorkspace),
+    [list, workspace, statuses, hierarchy, spaceScope, defaultWorkspace])
   const ready = list.phase === 'ready' && workspace.phase === 'ready' && !hierarchy.pending
     && hierarchy.error === null && workspace.state !== 'error'
   const active = rows.filter(row => !row.archived)

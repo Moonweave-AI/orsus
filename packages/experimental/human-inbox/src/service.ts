@@ -76,6 +76,13 @@ interface DescribedApproval {
   itemId?: InboxItemId
 }
 
+/** Normalize an optional Space identifier, dropping blank strings. */
+function normalizedSpaceId(spaceId: string | undefined): string | undefined {
+  if (spaceId === undefined) return undefined
+  const trimmed = spaceId.trim()
+  return trimmed.length > 0 ? trimmed : undefined
+}
+
 /** The optional structured payload fields of a new item, without the absent ones. */
 function payloadOf(item: NewInboxItem): Partial<Pick<HumanInboxItem, 'risk' | 'draft' | 'question' | 'review' | 'actions' | 'mirrored'>> {
   return {
@@ -163,6 +170,7 @@ export class HumanInboxProvider implements HumanInboxService {
     return this.serial(async () => {
       const now = this.options.clock.now().getTime()
       this.validate(input, now)
+      const spaceId = normalizedSpaceId(input.spaceId) ?? normalizedSpaceId(input.review?.spaceId)
       const parsed = inboxItemSchema.safeParse({
         id: InboxItemId(randomUUID()),
         kind: input.kind,
@@ -172,6 +180,7 @@ export class HumanInboxProvider implements HumanInboxService {
         body: input.body,
         basis: input.basis ?? {},
         section: input.section ?? input.kind,
+        ...spaceId === undefined ? {} : { spaceId },
         state: 'open',
         createdAt: now,
         ...input.toolCall === undefined ? {} : { toolCall: input.toolCall },
@@ -319,6 +328,7 @@ export class HumanInboxProvider implements HumanInboxService {
       const input = structuredClone(suspension.item)
       this.validate(input, now)
       const risk = input.risk ?? this.options.riskOf(call.sessionId)
+      const spaceId = normalizedSpaceId(input.spaceId) ?? normalizedSpaceId(input.review?.spaceId)
       const parsed = inboxItemSchema.safeParse({
         id: InboxItemId(randomUUID()),
         kind: 'approval',
@@ -328,6 +338,7 @@ export class HumanInboxProvider implements HumanInboxService {
         body: input.body,
         basis: input.basis ?? {},
         section: input.section ?? 'approvals',
+        ...spaceId === undefined ? {} : { spaceId },
         state: 'open',
         createdAt: now,
         toolCall: {
@@ -853,7 +864,9 @@ export class HumanInboxProvider implements HumanInboxService {
         const now = this.options.clock.now().getTime()
         const item = inboxItemSchema.parse({
           id: InboxItemId(randomUUID()), kind: 'mention', to: [original.from.principal], from: actor,
-          title: original.title, body: text, basis: { trigger: original.id }, section: 'mention', state: 'open', createdAt: now,
+          title: original.title, body: text, basis: { trigger: original.id }, section: 'mention',
+          ...original.spaceId === undefined ? {} : { spaceId: original.spaceId },
+          state: 'open', createdAt: now,
         })
         return this.store(tx, item, actor, now)
       })

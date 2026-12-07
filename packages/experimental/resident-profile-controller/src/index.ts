@@ -8,7 +8,7 @@ import type {} from '@moonweaveai/cordis-plugin-loader'
 import type {} from '@moonweaveai/dsh-skill'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import { Context, Service } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-storage-domain'
+import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type {} from '@moonweaveai/dsh-experimental-budget'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-experimental-autonomy'
@@ -128,7 +128,31 @@ export class ResidentProfileController extends TypertRemoteService {
     // A persona page holds an agent's access grants; it is not a document people browse in the Space.
     this.ctx.effect(() => this.ctx.spaceRegistry.registerNavigationExclusion(
       creationRequestId => lifecycle.isPersonaCreation(creationRequestId)), 'agent persona pages outside Space navigation')
+    await this.reconcileLegacyPersonaPages(journal)
     this.ctx.inject(['residentRevocation', 'humanInbox'], () => { void lifecycle.resumeArchives() })
+  }
+
+  /**
+   * Reclassify legacy persona pages stored as user-facing content docs to `organizationRole: 'index'` so they stay
+   * hidden from Space document listings. Idempotent across restarts.
+   */
+  private async reconcileLegacyPersonaPages(
+    journal: Domain<typeof agentJournalDomainSpec>,
+  ): Promise<void> {
+    const candidateIds = new Set<string>()
+    for (const resident of this.ctx.residents.list()) {
+      candidateIds.add(resident.charter.personaPage.pageId)
+    }
+    for (const [, row] of journal.table('creations').entries()) {
+      if (row.personaPage !== undefined) candidateIds.add(row.personaPage.pageId)
+    }
+    for (const pageId of candidateIds) {
+      const page = this.ctx.spaceRegistry.getPage(pageId)
+      if (page === undefined || page.lifecycle === 'purged') continue
+      if (page.kind === 'content' && (page.organizationRole === null || page.organizationRole === 'folder')) {
+        await this.ctx.spaceRegistry.updatePage(page.id, { organizationRole: 'index' })
+      }
+    }
   }
 
   /**

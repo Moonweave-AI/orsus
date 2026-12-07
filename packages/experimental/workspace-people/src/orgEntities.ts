@@ -36,14 +36,15 @@ export const revisionOf = ({ revision = 1 }: Circle): number => revision
 /**
  * The `team` entity of a circle.
  * @param env - services and revision counters.
+ * @param spaceId - Space owning the circle.
  * @param circle - stored circle.
  * @returns the entity.
  */
-export function teamEntity({ ctx, domain }: PeopleEnv, circle: Circle): WorkspaceEntity {
+export function teamEntity({ ctx, domain }: PeopleEnv, spaceId: string, circle: Circle): WorkspaceEntity {
   const owner = personId(openHolder(ctx, circle.coordinatorRole))
   return {
     id: EntityId(circle.id),
-    rev: (revisionOf(circle)) + revOf(domain, TEAM_KIND, circle.id),
+    rev: (revisionOf(circle)) + revOf(domain, spaceId, TEAM_KIND, circle.id),
     name: circle.name,
     purpose: circle.purpose,
     domains: [...circle.domains],
@@ -56,14 +57,15 @@ export function teamEntity({ ctx, domain }: PeopleEnv, circle: Circle): Workspac
 /**
  * The `role` entity of a stored role.
  * @param env - services and revision counters.
+ * @param spaceId - Space owning the role.
  * @param role - stored role.
  * @returns the entity.
  */
-export function roleEntity({ ctx, domain }: PeopleEnv, role: Role): WorkspaceEntity {
+export function roleEntity({ ctx, domain }: PeopleEnv, spaceId: string, role: Role): WorkspaceEntity {
   const holder = personId(openHolder(ctx, role.id))
   return {
     id: EntityId(role.id),
-    rev: revOf(domain, ROLE_KIND, role.id) + 1,
+    rev: revOf(domain, spaceId, ROLE_KIND, role.id) + 1,
     name: role.name,
     team: role.circleId,
     desc: role.purpose,
@@ -75,14 +77,15 @@ export function roleEntity({ ctx, domain }: PeopleEnv, role: Role): WorkspaceEnt
 /**
  * Patches for live roles whose team or holder changed.
  * @param env - services and revision counters.
+ * @param spaceId - Space owning the roles.
  * @param ids - changed roles; each must still exist.
  * @returns a put patch per role.
  */
-export async function rolePatches(env: PeopleEnv, ids: readonly string[]): Promise<EntityPatch[]> {
+export async function rolePatches(env: PeopleEnv, spaceId: string, ids: readonly string[]): Promise<EntityPatch[]> {
   const patches: EntityPatch[] = []
   for (const id of ids) {
-    await bump(env.domain, ROLE_KIND, id)
-    patches.push(putPatch(ROLE_KIND, roleEntity(env, env.ctx.org.role(RoleId(id)) as Role)))
+    await bump(env.domain, spaceId, ROLE_KIND, id)
+    patches.push(putPatch(ROLE_KIND, roleEntity(env, spaceId, env.ctx.org.role(RoleId(id)) as Role)))
   }
   return patches
 }
@@ -90,10 +93,11 @@ export async function rolePatches(env: PeopleEnv, ids: readonly string[]): Promi
 /**
  * Patch for a team whose owner changed.
  * @param env - services and revision counters.
+ * @param spaceId - Space owning the team.
  * @param id - circle id.
  * @returns the put patch of the active circle.
  */
-export async function teamPatch(env: PeopleEnv, id: CircleId): Promise<EntityPatch> {
-  await bump(env.domain, TEAM_KIND, id)
-  return putPatch(TEAM_KIND, teamEntity(env, env.ctx.org.circle(id) as Circle))
+export async function teamPatch(env: PeopleEnv, spaceId: string, id: CircleId): Promise<EntityPatch> {
+  await bump(env.domain, spaceId, TEAM_KIND, id)
+  return putPatch(TEAM_KIND, teamEntity(env, spaceId, env.ctx.org.circle(id, false, spaceId) as Circle))
 }

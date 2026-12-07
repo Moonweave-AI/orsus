@@ -44,7 +44,7 @@ import { Document, isMap, isScalar, parseDocument, type YAMLError } from 'yaml'
 import { withFileLock, writeFileAtomic } from '@moonweaveai/dsh-atomic-write'
 import { canonicalizeWatchPath, resolveDshHome } from '@moonweaveai/dsh-home-paths'
 import { launchEnvironmentOf } from '@moonweaveai/dsh-launch-environment'
-import { CredentialProvider, credentialRef, parseCredentialKey } from '@moonweaveai/dsh-credentials'
+import { CredentialProvider, credentialKey, credentialRef, isCredentialRefName, parseCredentialKey } from '@moonweaveai/dsh-credentials'
 import type {
   ApiKeyRecord,
   CredentialInfo,
@@ -699,6 +699,66 @@ export interface KeychainMigrationResult {
   records: string[]
 }
 
+/** Error raised when a signed-out session attempts to write user-scoped credentials. */
+const SIGNED_OUT_WRITE_ERROR = 'Sign in required to modify credentials'
+const PRINCIPAL_REF_SCOPE = 'principal-ref'
+const PRINCIPAL_OAUTH_SCOPE = 'principal-oauth'
+const USER_OAUTH_SCOPE = 'llm-pi-ai'
+const PRINCIPAL_REF_PREFIX = `${PRINCIPAL_REF_SCOPE}/`
+const PRINCIPAL_OAUTH_PREFIX = `${PRINCIPAL_OAUTH_SCOPE}/`
+const USER_OAUTH_PREFIX = `${USER_OAUTH_SCOPE}/`
+const HEX_PATTERN = /^[0-9a-f]+$/
+
+/** Encode a principal account id into a CredentialKey-safe lowercase segment prefix. */
+function encodePrincipalUid(uid: string): string {
+  return `u${Buffer.from(uid, 'utf8').toString('hex')}`
+}
+
+/** Map one principal account id and reference name to its internal vault record key. */
+function principalRefKey(uid: string, ref: CredentialRef): CredentialKey {
+  return credentialKey(PRINCIPAL_REF_SCOPE, `${encodePrincipalUid(uid)}--${Buffer.from(ref, 'utf8').toString('hex')}`)
+}
+
+/** Decode an internal principal-ref record key back to its hex-encoded account id and reference name. */
+function decodePrincipalRefKey(key: string): { uidHex: string; ref: CredentialRef } | undefined {
+  if (!key.startsWith(PRINCIPAL_REF_PREFIX)) return undefined
+  const body = key.slice(PRINCIPAL_REF_PREFIX.length)
+  const sep = body.indexOf('--')
+  if (sep <= 1 || !body.startsWith('u')) return undefined
+  const uidHex = body.slice(1, sep)
+  const refHex = body.slice(sep + 2)
+  if (!HEX_PATTERN.test(uidHex) || refHex.length === 0 || refHex.length % 2 !== 0 || !HEX_PATTERN.test(refHex)) {
+    return undefined
+  }
+  const decoded = Buffer.from(refHex, 'hex').toString('utf8')
+  if (!isCredentialRefName(decoded)) return undefined
+  return { uidHex, ref: credentialRef(decoded) }
+}
+
+/** Map one principal account id and OAuth provider id to its internal vault record key. */
+function principalOAuthKey(uid: string, providerId: string): CredentialKey {
+  return credentialKey(PRINCIPAL_OAUTH_SCOPE, `${encodePrincipalUid(uid)}--${providerId}`)
+}
+
+/** Decode an internal principal-oauth record key back to its hex-encoded account id and provider id. */
+function decodePrincipalOAuthKey(key: string): { uidHex: string; providerId: string } | undefined {
+  if (!key.startsWith(PRINCIPAL_OAUTH_PREFIX)) return undefined
+  const body = key.slice(PRINCIPAL_OAUTH_PREFIX.length)
+  const sep = body.indexOf('--')
+  if (sep <= 1 || !body.startsWith('u')) return undefined
+  const uidHex = body.slice(1, sep)
+  const providerId = body.slice(sep + 2)
+  if (!HEX_PATTERN.test(uidHex) || providerId.length === 0) return undefined
+  return { uidHex, providerId }
+}
+
+/** Extract the non-empty secret string stored inside one principal-ref grant record. */
+function readPrincipalRefValue(record: CredentialRecord | undefined): string | undefined {
+  if (record?.kind !== 'grant' || typeof record.payload !== 'object' || record.payload === null) return undefined
+  const value: unknown = Reflect.get(record.payload, 'value')
+  return typeof value === 'string' && value.length > 0 ? value : undefined
+}
+
 /** Keychain account of one reference. */
 function refAccount(ref: string): string {
   return `ref:${ref}`
@@ -878,7 +938,71 @@ export class LocalCredentialProvider extends CredentialProvider {
     }
   }
 
+  /** Active account id when `activePrincipalScope` names a signed-in account. */
+  private activeAccountUid(): string | undefined {
+    if (this.activePrincipalScope === null) return undefined
+    if (this.activePrincipalScope.startsWith('account-') && this.activePrincipalScope.length > 'account-'.length) {
+      return this.activePrincipalScope.slice('account-'.length)
+    }
+    return undefined
+  }
+
+  /** Whether a non-null principal scope is currently signed out (no active user). */
+  private isSignedOutScope(): boolean {
+    return this.activePrincipalScope !== null && this.activeAccountUid() === undefined
+  }
+
+  /** Remap a user-scoped OAuth record key into the active principal's vault when signed in. */
+  private resolveStorageRecordKey(key: CredentialKey): CredentialKey {
+    const uid = this.activeAccountUid()
+    if (uid !== undefined && key.startsWith(USER_OAUTH_PREFIX)) {
+      return principalOAuthKey(uid, key.slice(USER_OAUTH_PREFIX.length))
+    }
+    return key
+  }
+
+  /**
+   * Switch the active principal scope and notify live listeners for every known
+   * reference and user-scoped OAuth record so model catalogs and settings cards refresh.
+   * @param scope - `'account-<id>'`, `'signed-out'`, or `null` for legacy local-owner mode.
+   */
+  override setPrincipalScope(scope: string | null): void {
+    if (scope === this.activePrincipalScope) return
+    const affectedRefs = new Set<CredentialRef>()
+    for (const ref of this.values.keys()) affectedRefs.add(credentialRef(ref))
+    for (const ref of this.keychainRefs) affectedRefs.add(credentialRef(ref))
+    const affectedRecords = new Set<CredentialKey>()
+    for (const key of new Set([...this.records.keys(), ...this.keychainRecords.keys()])) {
+      const refEntry = decodePrincipalRefKey(key)
+      if (refEntry !== undefined) {
+        affectedRefs.add(refEntry.ref)
+        continue
+      }
+      if (key.startsWith(USER_OAUTH_PREFIX)) {
+        affectedRecords.add(parseCredentialKey(key))
+        continue
+      }
+      const oauthEntry = decodePrincipalOAuthKey(key)
+      if (oauthEntry !== undefined) {
+        affectedRecords.add(credentialKey(USER_OAUTH_SCOPE, oauthEntry.providerId))
+      }
+    }
+    this.activePrincipalScope = scope
+    for (const ref of affectedRefs) this.notifyUpdated(ref)
+    for (const key of affectedRecords) this.notifyRecordUpdated(key)
+  }
+
   protected override async resolveCredential(ref: CredentialRef): Promise<ResolvedCredential | undefined> {
+    if (this.isSignedOutScope()) return undefined
+    const uid = this.activeAccountUid()
+    if (uid !== undefined) {
+      const storageKey = principalRefKey(uid, ref)
+      const fileValue = readPrincipalRefValue(this.records.get(storageKey))
+      if (fileValue !== undefined) return { value: fileValue, source: 'file' }
+      const sealedValue = readPrincipalRefValue(await this.readKeychainRecord(storageKey))
+      if (sealedValue !== undefined) return { value: sealedValue, source: 'keychain' }
+      return undefined
+    }
     const stored = this.values.get(ref)
     if (stored !== undefined) return { value: stored, source: 'file' }
     const sealed = await this.readKeychainRef(ref)
@@ -891,6 +1015,18 @@ export class LocalCredentialProvider extends CredentialProvider {
   }
 
   override async describe(ref: CredentialRef): Promise<CredentialInfo> {
+    if (this.isSignedOutScope()) return { configured: false, writable: false }
+    const uid = this.activeAccountUid()
+    if (uid !== undefined) {
+      const storageKey = principalRefKey(uid, ref)
+      if (readPrincipalRefValue(this.records.get(storageKey)) !== undefined) {
+        return { configured: true, source: 'file', writable: true }
+      }
+      if (readPrincipalRefValue(await this.readKeychainRecord(storageKey)) !== undefined) {
+        return { configured: true, source: 'keychain', writable: true }
+      }
+      return { configured: false, writable: true }
+    }
     const stored = this.values.get(ref)
     if (stored !== undefined) return { configured: true, source: 'file', writable: true }
     if (await this.readKeychainRef(ref) !== undefined) return { configured: true, source: 'keychain', writable: true }
@@ -903,23 +1039,49 @@ export class LocalCredentialProvider extends CredentialProvider {
   }
 
   override async set(ref: CredentialRef, value: string): Promise<void> {
+    if (this.isSignedOutScope()) throw new Error(SIGNED_OUT_WRITE_ERROR)
     if (value.length === 0) {
       throw new Error(`credentials-local: an empty value cannot be stored for "${ref}"; use unset`)
+    }
+    const uid = this.activeAccountUid()
+    if (uid !== undefined) {
+      const storageKey = principalRefKey(uid, ref)
+      await this.writeRawRecord(
+        storageKey,
+        () => Promise.resolve({ kind: 'grant', payload: { ref: String(ref), value } }),
+        undefined,
+      )
+      this.notifyUpdated(ref)
+      return
     }
     await this.write(ref, value)
   }
 
   override async unset(ref: CredentialRef): Promise<void> {
+    if (this.isSignedOutScope()) throw new Error(SIGNED_OUT_WRITE_ERROR)
+    const uid = this.activeAccountUid()
+    if (uid !== undefined) {
+      const storageKey = principalRefKey(uid, ref)
+      const deleted = await this.deleteRawRecord(storageKey, undefined)
+      if (deleted) this.notifyUpdated(ref)
+      return
+    }
     await this.write(ref, undefined)
   }
 
   protected override async readCredentialRecord(key: CredentialKey): Promise<CredentialRecord | undefined> {
-    return this.records.get(key) ?? await this.readKeychainRecord(key)
+    if (this.isSignedOutScope() && key.startsWith(USER_OAUTH_PREFIX)) return undefined
+    const storageKey = this.resolveStorageRecordKey(key)
+    return this.records.get(storageKey) ?? await this.readKeychainRecord(storageKey)
   }
 
   override describeRecord(key: CredentialKey): Promise<CredentialRecordInfo> {
-    const stored = this.records.get(key)
-    const sealedKind = this.keychainRecords.get(key)
+    if (this.isSignedOutScope() && key.startsWith(USER_OAUTH_PREFIX)) {
+      return Promise.resolve({ configured: false, writable: false })
+    }
+    const storageKey = this.resolveStorageRecordKey(key)
+    const stored = this.records.get(storageKey)
+    const sealedKind = this.keychainRecords.get(storageKey)
     if (stored === undefined && sealedKind !== undefined) {
       return Promise.resolve({ configured: true, kind: sealedKind, writable: true })
     }
@@ -934,16 +1096,53 @@ export class LocalCredentialProvider extends CredentialProvider {
   override listRecords(): Promise<readonly CredentialRecordEntry[]> {
     const entries = new Map<string, CredentialRecord['kind']>(this.keychainRecords)
     for (const [key, record] of this.records) entries.set(key, record.kind)
-    return Promise.resolve([...entries].map(([key, kind]) => ({
-      // The parser has already proven every stored key addressable.
-      key: parseCredentialKey(key),
-      kind,
-    })))
+    if (this.activePrincipalScope === null) {
+      return Promise.resolve([...entries].map(([key, kind]) => ({
+        // The parser has already proven every stored key addressable.
+        key: parseCredentialKey(key),
+        kind,
+      })))
+    }
+    const uid = this.activeAccountUid()
+    const uidHex = uid === undefined ? undefined : Buffer.from(uid, 'utf8').toString('hex')
+    const visible: CredentialRecordEntry[] = []
+    for (const [key, kind] of entries) {
+      if (key.startsWith(PRINCIPAL_REF_PREFIX) || key.startsWith(USER_OAUTH_PREFIX)) continue
+      if (key.startsWith(PRINCIPAL_OAUTH_PREFIX)) {
+        if (uidHex === undefined) continue
+        const decoded = decodePrincipalOAuthKey(key)
+        if (decoded === undefined || decoded.uidHex !== uidHex) continue
+        visible.push({ key: credentialKey(USER_OAUTH_SCOPE, decoded.providerId), kind })
+        continue
+      }
+      visible.push({ key: parseCredentialKey(key), kind })
+    }
+    return Promise.resolve(visible)
   }
 
   protected override async modifyCredentialRecord(
     key: CredentialKey,
     mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>,
+  ): Promise<CredentialRecord | undefined> {
+    if (this.isSignedOutScope() && key.startsWith(USER_OAUTH_PREFIX)) {
+      throw new Error(SIGNED_OUT_WRITE_ERROR)
+    }
+    const storageKey = this.resolveStorageRecordKey(key)
+    return this.writeRawRecord(storageKey, mutate, key)
+  }
+
+  override async deleteRecord(key: CredentialKey): Promise<void> {
+    if (this.isSignedOutScope() && key.startsWith(USER_OAUTH_PREFIX)) {
+      throw new Error(SIGNED_OUT_WRITE_ERROR)
+    }
+    const storageKey = this.resolveStorageRecordKey(key)
+    await this.deleteRawRecord(storageKey, key)
+  }
+
+  private async writeRawRecord(
+    key: CredentialKey,
+    mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>,
+    notifyKey: CredentialKey | undefined,
   ): Promise<CredentialRecord | undefined> {
     if (this.isClosed()) throw new Error(`credentials-local is disposed: cannot modify "${key}"`)
     return this.enqueue(async () => {
@@ -980,23 +1179,26 @@ export class LocalCredentialProvider extends CredentialProvider {
           this.keychainRecords.set(key, next.kind)
         }
         // After the commit, on the same terms as a reference write.
-        this.notifyRecordUpdated(key)
+        if (notifyKey !== undefined) this.notifyRecordUpdated(notifyKey)
         return next
       }, { waitMs: DOCUMENT_LOCK_WAIT_MS })
     })
   }
 
-  override async deleteRecord(key: CredentialKey): Promise<void> {
+  private async deleteRawRecord(
+    key: CredentialKey,
+    notifyKey: CredentialKey | undefined,
+  ): Promise<boolean> {
     if (this.isClosed()) throw new Error(`credentials-local is disposed: cannot delete "${key}"`)
-    await this.enqueue(async () => {
+    return this.enqueue(async () => {
       if (this.isClosed()) {
         throw new Error(`credentials-local was disposed before the queued "${key}" delete ran`)
       }
       await mkdir(dirname(this.spec.filename), { recursive: true, mode: 0o700 })
-      await withFileLock(this.spec.filename, async () => {
+      return withFileLock(this.spec.filename, async () => {
         await this.reconcileFromDisk()
         const sealed = this.keychainRecords.has(key)
-        if (!this.records.has(key) && !sealed) return
+        if (!this.records.has(key) && !sealed) return false
         // A secret the keychain cannot delete must not look deleted.
         if (sealed) await this.requireKeychain('delete').delete(recordAccount(key))
         const nextText = renderRecord(this.text, key, undefined, undefined)
@@ -1004,7 +1206,8 @@ export class LocalCredentialProvider extends CredentialProvider {
         this.text = nextText
         this.records.delete(key)
         this.keychainRecords.delete(key)
-        this.notifyRecordUpdated(key)
+        if (notifyKey !== undefined) this.notifyRecordUpdated(notifyKey)
+        return true
       }, { waitMs: DOCUMENT_LOCK_WAIT_MS })
     })
   }
@@ -1296,8 +1499,26 @@ export class LocalCredentialProvider extends CredentialProvider {
     this.records = next.records
     this.keychainRefs = next.keychain.refs
     this.keychainRecords = next.keychain.records
-    for (const ref of changedRefs) this.notifyUpdated(ref)
-    for (const key of changedRecords) this.notifyRecordUpdated(key)
+    if (this.activePrincipalScope === null) {
+      for (const ref of changedRefs) this.notifyUpdated(ref)
+      for (const key of changedRecords) this.notifyRecordUpdated(key)
+      return
+    }
+    const uid = this.activeAccountUid()
+    const uidHex = uid === undefined ? undefined : Buffer.from(uid, 'utf8').toString('hex')
+    for (const key of changedRecords) {
+      if (key.startsWith(PRINCIPAL_REF_PREFIX)) {
+        const decoded = decodePrincipalRefKey(key)
+        if (decoded !== undefined && decoded.uidHex === uidHex) this.notifyUpdated(decoded.ref)
+      } else if (key.startsWith(PRINCIPAL_OAUTH_PREFIX)) {
+        const decoded = decodePrincipalOAuthKey(key)
+        if (decoded !== undefined && decoded.uidHex === uidHex) {
+          this.notifyRecordUpdated(credentialKey(USER_OAUTH_SCOPE, decoded.providerId))
+        }
+      } else if (!key.startsWith(USER_OAUTH_PREFIX)) {
+        this.notifyRecordUpdated(key)
+      }
+    }
   }
 
   /** Report top-level keys that resolve nothing; only key names are printed, never values. */

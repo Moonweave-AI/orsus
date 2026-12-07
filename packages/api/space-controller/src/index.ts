@@ -759,7 +759,15 @@ export class SpaceController extends TypertRemoteService {
   @Remote('createSpace')
   async createSpace(request: SpaceCreateRequest): Promise<SpaceValue> {
     const space = await this.registry.createSpace(request.title, request.mountWorkspaceId ?? null)
-    if (request.mountWorkspaceId != null) await this.registry.attachMount(space.id, request.mountWorkspaceId, null, null, hostname())
+    if (request.mountWorkspaceId != null) {
+      await this.registry.attachMount(space.id, request.mountWorkspaceId, null, null, hostname())
+      return { space: this.registry.getSpace(space.id) ?? space }
+    }
+    const spaceRoot = this.ctx.get('spaceRoot')
+    if (this.ctx.get('workspaceDomain' as string) !== undefined && spaceRoot?.canAutoMount() === true) {
+      await spaceRoot.ensure(space.id)
+      return { space: this.registry.getSpace(space.id) ?? space }
+    }
     return { space }
   }
 
@@ -793,6 +801,14 @@ export class SpaceController extends TypertRemoteService {
   @Remote('snapshot')
   async snapshot(request: SpaceSnapshotRequest): Promise<SpaceSnapshot> {
     const viewer = request.actorId ?? 'owner'
+    const existing = this.registry.getSpace(request.spaceId)
+    const spaceRoot = this.ctx.get('spaceRoot')
+    if (existing !== undefined && existing.lifecycle === 'active' && !existing.archived
+      && existing.mountWorkspaceId === null
+      && this.ctx.get('workspaceDomain' as string) !== undefined
+      && spaceRoot?.canAutoMount() === true) {
+      await spaceRoot.ensure(request.spaceId)
+    }
     await this.registry.statsFor(request.spaceId, viewer, new Date().toISOString())
     return this.registry.snapshot(request.spaceId, viewer)
   }
@@ -3514,7 +3530,31 @@ export class SpaceController extends TypertRemoteService {
         executions.add(origin.sessionId)
       }
     }
-    return { ...catalog, executionSessionIds: [...executions] }
+    const spaceRoot = this.ctx.get('spaceRoot')
+    const spaceWorkspaces: Record<string, readonly string[]> = {}
+    const spaceSessions: Record<string, readonly string[]> = {}
+    for (const space of this.registry.visibleSpaces(request.actorId)) {
+      const workspaceIds = new Set<string>()
+      if (space.mountWorkspaceId !== null && space.mountWorkspaceId !== '') {
+        workspaceIds.add(space.mountWorkspaceId)
+      }
+      for (const mount of this.registry.listMounts(space.id, request.actorId)) {
+        if (mount.status === 'active' && mount.directoryWorkspaceId !== '') {
+          workspaceIds.add(mount.directoryWorkspaceId)
+        }
+      }
+      spaceWorkspaces[space.id] = [...workspaceIds]
+
+      const sessionIds = new Set<string>()
+      for (const binding of catalog.bindings) {
+        if (binding.spaceId === space.id) sessionIds.add(binding.sessionId)
+      }
+      for (const sessionId of spaceRoot?.sessionsOfSpace(space.id) ?? []) {
+        sessionIds.add(sessionId)
+      }
+      spaceSessions[space.id] = [...sessionIds]
+    }
+    return { ...catalog, executionSessionIds: [...executions], spaceWorkspaces, spaceSessions }
   }
 
   /**

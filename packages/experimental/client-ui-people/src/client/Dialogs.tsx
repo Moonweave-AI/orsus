@@ -209,14 +209,14 @@ export interface PurgeDialogProps {
 }
 
 /**
- * Delete a retired agent permanently.
+ * Delete an agent permanently (vacating active holdings and retiring it in one confirmed step when active).
  * @param props - copy, the agent, and the callbacks.
  * @returns the dialog.
  */
 export function PurgeDialog({ t, agent, commands, onClose, onDone }: PurgeDialogProps): ReactNode {
   return (
     <ConfirmDialog title={t('forever.title', { name: agent.name })} confirmLabel={t('forever.confirm')} cancelLabel={t('cancel')} closeLabel={t('close')} onClose={onClose}
-      onConfirm={() => { void commands.purge(agent.id).then((outcome) => { onDone(outcome, agent.name); onClose() }) }}>
+      onConfirm={() => { void commands.purge(agent.id, true).then((outcome) => { onDone(outcome, agent.name); onClose() }) }}>
       <p>{t('forever.body')}</p>
     </ConfirmDialog>
   )

@@ -402,10 +402,11 @@ export interface ObjectivesService {
    */
   objective(id: ObjectiveId): Objective | undefined
   /**
-   * List every objective in creation order.
-   * @returns every objective.
+   * List objectives in creation order, optionally restricted to one Space.
+   * @param spaceId - optional Space id filter; when provided, only objectives with matching `spaceId` are returned.
+   * @returns matching objectives.
    */
-  objectives(): readonly Objective[]
+  objectives(spaceId?: string): readonly Objective[]
   /**
    * Create an objective.
    * @param input - fields of the new objective.
@@ -533,10 +534,11 @@ export interface ObjectivesService {
    */
   progress(id: ObjectiveId): number
   /**
-   * Build the objective trees with progress and key results.
+   * Build the objective trees with progress and key results, optionally restricted to one Space.
+   * @param spaceId - optional Space id filter; when provided, only objectives with matching `spaceId` are included.
    * @returns the top-level objectives, each with its children.
    */
-  tree(): readonly ObjectiveNode[]
+  tree(spaceId?: string): readonly ObjectiveNode[]
   /**
    * Register the resolver for one binding kind.
    * @param kind - binding kind the resolver serves.

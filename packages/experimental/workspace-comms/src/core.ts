@@ -200,14 +200,15 @@ export async function guard<T>(call: () => Promise<T>): Promise<T> {
  * @param kind - entity kind.
  * @param id - entity id.
  * @param fields - the kind's fields.
+ * @param spaceId - optional owning Space id for revision lookup.
  * @returns the entity with its current revision.
  */
 export function entityOf(
-  c: CommsContext, kind: string, id: string, fields: Readonly<Record<string, JsonValue | undefined>>,
+  c: CommsContext, kind: string, id: string, fields: Readonly<Record<string, JsonValue | undefined>>, spaceId?: string,
 ): WorkspaceEntity {
   const clean: Record<string, JsonValue> = {}
   for (const [name, value] of Object.entries(fields)) if (value !== undefined) clean[name] = value
-  return { ...clean, id: EntityId(id), rev: c.revs.current(kind, id) }
+  return { ...clean, id: EntityId(id), rev: c.revs.current(kind, id, spaceId) }
 }
 
 /**
@@ -215,10 +216,11 @@ export function entityOf(
  * @param c - communication context.
  * @param kind - entity kind.
  * @param id - entity id.
+ * @param spaceId - optional owning Space id for revision lookup.
  * @returns a `put` patch.
  */
-export function putPatch(c: CommsContext, kind: string, id: string): EntityPatch {
-  return { kind, id: EntityId(id), rev: c.revs.current(kind, id), op: 'put' }
+export function putPatch(c: CommsContext, kind: string, id: string, spaceId?: string): EntityPatch {
+  return { kind, id: EntityId(id), rev: c.revs.current(kind, id, spaceId), op: 'put' }
 }
 
 /**
@@ -250,10 +252,13 @@ export function whereText(filter: EntityFilter, name: string): string | undefine
  * @param kind - entity kind.
  * @param id - entity id.
  * @param op - `put` for a new or changed entity, `drop` for a removed one.
+ * @param spaceId - optional owning Space id to scope the bumped revision.
  * @returns the patch with the new revision.
  */
-export function bumpPatch(c: CommsContext, kind: string, id: string, op: 'put' | 'drop' = 'put'): EntityPatch {
-  return { kind, id: EntityId(id), rev: c.revs.bump(kind, id), op }
+export function bumpPatch(
+  c: CommsContext, kind: string, id: string, op: 'put' | 'drop' = 'put', spaceId?: string,
+): EntityPatch {
+  return { kind, id: EntityId(id), rev: c.revs.bump(kind, id, spaceId), op }
 }
 
 /**

@@ -35,10 +35,11 @@ Provides `ctx.objectives`: the objective tree and key results with bound values.
 objective(id: ObjectiveId): Objective | undefined
 
 /**
- * List every objective in creation order.
- * @returns every objective.
+ * List objectives in creation order, optionally restricted to one Space.
+ * @param spaceId - optional Space id filter; when provided, only objectives with matching `spaceId` are returned.
+ * @returns matching objectives.
  */
-objectives(): readonly Objective[]
+objectives(spaceId?: string): readonly Objective[]
 
 /**
  * Create an objective.
@@ -183,10 +184,11 @@ removeKeyResult(id: KeyResultId, actor: MemberRef, authorize?: ObjectiveWriteChe
 progress(id: ObjectiveId): number
 
 /**
- * Build the objective trees with progress and key results.
+ * Build the objective trees with progress and key results, optionally restricted to one Space.
+ * @param spaceId - optional Space id filter; when provided, only objectives with matching `spaceId` are included.
  * @returns the top-level objectives, each with its children.
  */
-tree(): readonly ObjectiveNode[]
+tree(spaceId?: string): readonly ObjectiveNode[]
 
 /**
  * Register the resolver for one binding kind.
@@ -374,20 +376,22 @@ moveRole(id: RoleId, circleId: CircleId, authorize?: () => void): Promise<Role>
  * Read one role.
  * @param id - role to read.
  * @param includeDeleted - whether to return a deleted role.
+ * @param spaceId - optional Space filter; defaults to the active organization Space when available.
  * @returns the role, or `undefined` when none has that id.
  * @throws OrgClosed when the registry is shutting down.
  */
-role(id: RoleId, includeDeleted?: boolean): Role | undefined
+role(id: RoleId, includeDeleted?: boolean, spaceId?: string): Role | undefined
 
 /**
  * Read the roles of one circle in insertion order.
  * @param circleId - circle whose roles to read.
  * @param includeDeleted - whether to include deleted roles.
+ * @param spaceId - optional Space filter; defaults to the active organization Space when available.
  * @returns the circle's roles.
  * @throws OrgCircleNotFound when the circle does not exist.
  * @throws OrgClosed when the registry is shutting down.
  */
-roles(circleId: CircleId, includeDeleted?: boolean): readonly Role[]
+roles(circleId: CircleId, includeDeleted?: boolean, spaceId?: string): readonly Role[]
 
 /**
  * Open an assignment, closing any open assignment of the same role in the same write.

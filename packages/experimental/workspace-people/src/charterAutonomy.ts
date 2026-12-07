@@ -12,6 +12,7 @@ import {
   agentApprovalTrigger, AGENT_APPROVAL_SECTION, CAPABILITY_PLUGIN_MAP, type AgentPluginPermission,
 } from '@moonweaveai/dsh-experimental-resident-profile-controller'
 import type { WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { scopedTable } from '@moonweaveai/dsh-storage-domain'
 import type { PeopleContext, PeopleDomain } from './support.ts'
 
 /** Monotonic version of the startup Resident plugin-permission backfill pass. */
@@ -135,23 +136,25 @@ const VECTOR = { ask: 'ask', auto: 'auto', full: 'full' } as const
 export const DEFAULT_AUTONOMY_KEY = 'defaultAutonomy'
 
 /**
- * The workspace default.
+ * The workspace default for one Space.
  * @param domain - the people storage domain.
+ * @param spaceId - Space owning the setting.
  * @param initial - the configured default, used until `setDefaultAutonomy` stores one.
  * @returns the choice agents without an override take.
  */
-export function defaultAutonomy(domain: PeopleDomain, initial: Autonomy): Autonomy {
-  return normalizeAutonomyMode(domain.table('setting').get(DEFAULT_AUTONOMY_KEY)?.autonomy) ?? initial
+export function defaultAutonomy(domain: PeopleDomain, spaceId: string, initial: Autonomy): Autonomy {
+  return normalizeAutonomyMode(scopedTable(domain.table('setting'), spaceId).get(DEFAULT_AUTONOMY_KEY)?.autonomy) ?? initial
 }
 
 /**
- * The override of one agent.
+ * The override of one agent within its Space.
  * @param domain - the people storage domain.
+ * @param spaceId - Space owning the agent.
  * @param id - resident id.
  * @returns the stored choice, or undefined when the agent inherits the workspace default.
  */
-export function overrideOf(domain: PeopleDomain, id: string): Autonomy | undefined {
-  return normalizeAutonomyMode(domain.table('profile').get(id)?.autonomy)
+export function overrideOf(domain: PeopleDomain, spaceId: string, id: string): Autonomy | undefined {
+  return normalizeAutonomyMode(scopedTable(domain.table('profile'), spaceId).get(id)?.autonomy)
 }
 
 /**

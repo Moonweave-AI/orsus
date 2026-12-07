@@ -11,7 +11,7 @@ import {
   type ApplyOutcome, type EntityFilter, type EntityPage, type EntityPatch, type EntityRefResolution, type EntitySummary,
   type KindAdapter, type KindDescriptor, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import { scopedKey, scopedTxTable, type Domain } from '@moonweaveai/dsh-storage-domain'
 import type {
   AutomationRecord, BlockRecord, CounterRecord, MilestoneRecord, ProjectRecord, RunRecord, ScheduleRecord, TaskRecord, ViewRecord,
   workDomainSpec,
@@ -26,75 +26,120 @@ export type WorkTx = Parameters<Parameters<WorkDomain['transaction']>[0]>[0]
 /** Row fields every table shares. */
 export interface Row { readonly id: string; readonly spaceId: string; readonly rev: number }
 
-/** Reads and staged writes of one table, so helpers stay generic over the six tables without unsafe casts. */
+/** Reads and staged writes of one table, so helpers stay generic over all tables without unsafe casts. */
 export interface Access<R extends Row> {
-  /** Read one row from the domain or from a transaction. */
-  get(source: WorkDomain | WorkTx, id: string): R | undefined
-  /** Stage a full replacement of one row. */
+  /**
+   * Read one row from the domain or from a transaction.
+   * @param source - open domain or active transaction.
+   * @param spaceId - Space owning the row.
+   * @param id - logical entity id within the Space.
+   * @returns the row, or undefined when absent.
+   */
+  get(source: WorkDomain | WorkTx, spaceId: string, id: string): R | undefined
+  /**
+   * Stage a full replacement of one row under its Space-scoped key.
+   * @param tx - active transaction.
+   * @param row - row to persist.
+   */
   put(tx: WorkTx, row: R): void
 }
 
 /** Access to a table that clients list and rows can leave. */
 export interface ListedAccess<R extends Row> extends Access<R> {
-  /** Snapshot of every row. */
-  rows(source: WorkDomain | WorkTx): R[]
-  /** Stage the removal of one row. */
-  remove(tx: WorkTx, id: string): void
+  /**
+   * Snapshot of every row, optionally filtered to one Space.
+   * @param source - open domain or active transaction.
+   * @param spaceId - optional Space filter.
+   * @returns matching rows.
+   */
+  rows(source: WorkDomain | WorkTx, spaceId?: string): R[]
+  /**
+   * Snapshot of every row, optionally filtered to one Space.
+   * @param source - open domain or active transaction.
+   * @param spaceId - optional Space filter.
+   * @returns matching rows.
+   */
+  values(source: WorkDomain | WorkTx, spaceId?: string): R[]
+  /**
+   * Stage the removal of one row under its Space-scoped key.
+   * @param tx - active transaction.
+   * @param spaceId - Space owning the row.
+   * @param id - logical entity id within the Space.
+   */
+  remove(tx: WorkTx, spaceId: string, id: string): void
+}
+
+function scopedValues<R extends Row>(entries: IterableIterator<[string, R]>, spaceId?: string): R[] {
+  if (spaceId === undefined) return [...entries].map(([, row]) => row)
+  const prefix = scopedKey(spaceId, '')
+  const out: R[] = []
+  for (const [key, row] of entries) {
+    if (key.startsWith(prefix)) out.push(row)
+  }
+  return out
 }
 
 /** Access to every table of the work domain. */
 export const ACCESS = {
   project: {
-    get: (source, id) => source.table('project').get(id),
-    rows: source => [...source.table('project').entries()].map(([, row]) => row),
-    put: (tx, row) => { tx.table('project').put(row.id, row) },
-    remove: (tx, id) => { tx.table('project').delete(id) },
+    get: (source, spaceId, id) => source.table('project').get(scopedKey(spaceId, id)),
+    rows: (source, spaceId?: string) => scopedValues(source.table('project').entries(), spaceId),
+    values: (source, spaceId?: string) => scopedValues(source.table('project').entries(), spaceId),
+    put: (tx, row) => { scopedTxTable(tx.table('project'), row.spaceId).put(row.id, row) },
+    remove: (tx, spaceId, id) => { scopedTxTable(tx.table('project'), spaceId).delete(id) },
   } satisfies ListedAccess<ProjectRecord>,
   task: {
-    get: (source, id) => source.table('task').get(id),
-    rows: source => [...source.table('task').entries()].map(([, row]) => row),
-    put: (tx, row) => { tx.table('task').put(row.id, row) },
-    remove: (tx, id) => { tx.table('task').delete(id) },
+    get: (source, spaceId, id) => source.table('task').get(scopedKey(spaceId, id)),
+    rows: (source, spaceId?: string) => scopedValues(source.table('task').entries(), spaceId),
+    values: (source, spaceId?: string) => scopedValues(source.table('task').entries(), spaceId),
+    put: (tx, row) => { scopedTxTable(tx.table('task'), row.spaceId).put(row.id, row) },
+    remove: (tx, spaceId, id) => { scopedTxTable(tx.table('task'), spaceId).delete(id) },
   } satisfies ListedAccess<TaskRecord>,
   milestone: {
-    get: (source, id) => source.table('milestone').get(id),
-    rows: source => [...source.table('milestone').entries()].map(([, row]) => row),
-    put: (tx, row) => { tx.table('milestone').put(row.id, row) },
-    remove: (tx, id) => { tx.table('milestone').delete(id) },
+    get: (source, spaceId, id) => source.table('milestone').get(scopedKey(spaceId, id)),
+    rows: (source, spaceId?: string) => scopedValues(source.table('milestone').entries(), spaceId),
+    values: (source, spaceId?: string) => scopedValues(source.table('milestone').entries(), spaceId),
+    put: (tx, row) => { scopedTxTable(tx.table('milestone'), row.spaceId).put(row.id, row) },
+    remove: (tx, spaceId, id) => { scopedTxTable(tx.table('milestone'), spaceId).delete(id) },
   } satisfies ListedAccess<MilestoneRecord>,
   view: {
-    get: (source, id) => source.table('view').get(id),
-    rows: source => [...source.table('view').entries()].map(([, row]) => row),
-    put: (tx, row) => { tx.table('view').put(row.id, row) },
-    remove: (tx, id) => { tx.table('view').delete(id) },
+    get: (source, spaceId, id) => source.table('view').get(scopedKey(spaceId, id)),
+    rows: (source, spaceId?: string) => scopedValues(source.table('view').entries(), spaceId),
+    values: (source, spaceId?: string) => scopedValues(source.table('view').entries(), spaceId),
+    put: (tx, row) => { scopedTxTable(tx.table('view'), row.spaceId).put(row.id, row) },
+    remove: (tx, spaceId, id) => { scopedTxTable(tx.table('view'), spaceId).delete(id) },
   } satisfies ListedAccess<ViewRecord>,
   block: {
-    get: (source, id) => source.table('block').get(id),
-    rows: source => [...source.table('block').entries()].map(([, row]) => row),
-    put: (tx, row) => { tx.table('block').put(row.id, row) },
-    remove: (tx, id) => { tx.table('block').delete(id) },
+    get: (source, spaceId, id) => source.table('block').get(scopedKey(spaceId, id)),
+    rows: (source, spaceId?: string) => scopedValues(source.table('block').entries(), spaceId),
+    values: (source, spaceId?: string) => scopedValues(source.table('block').entries(), spaceId),
+    put: (tx, row) => { scopedTxTable(tx.table('block'), row.spaceId).put(row.id, row) },
+    remove: (tx, spaceId, id) => { scopedTxTable(tx.table('block'), spaceId).delete(id) },
   } satisfies ListedAccess<BlockRecord>,
   run: {
-    get: (source, id) => source.table('run').get(id),
-    rows: source => [...source.table('run').entries()].map(([, row]) => row),
-    put: (tx, row) => { tx.table('run').put(row.id, row) },
-    remove: (tx, id) => { tx.table('run').delete(id) },
+    get: (source, spaceId, id) => source.table('run').get(scopedKey(spaceId, id)),
+    rows: (source, spaceId?: string) => scopedValues(source.table('run').entries(), spaceId),
+    values: (source, spaceId?: string) => scopedValues(source.table('run').entries(), spaceId),
+    put: (tx, row) => { scopedTxTable(tx.table('run'), row.spaceId).put(row.id, row) },
+    remove: (tx, spaceId, id) => { scopedTxTable(tx.table('run'), spaceId).delete(id) },
   } satisfies ListedAccess<RunRecord>,
   schedule: {
-    get: (source, id) => source.table('schedule').get(id),
-    rows: source => [...source.table('schedule').entries()].map(([, row]) => row),
-    put: (tx, row) => { tx.table('schedule').put(row.id, row) },
-    remove: (tx, id) => { tx.table('schedule').delete(id) },
+    get: (source, spaceId, id) => source.table('schedule').get(scopedKey(spaceId, id)),
+    rows: (source, spaceId?: string) => scopedValues(source.table('schedule').entries(), spaceId),
+    values: (source, spaceId?: string) => scopedValues(source.table('schedule').entries(), spaceId),
+    put: (tx, row) => { scopedTxTable(tx.table('schedule'), row.spaceId).put(row.id, row) },
+    remove: (tx, spaceId, id) => { scopedTxTable(tx.table('schedule'), spaceId).delete(id) },
   } satisfies ListedAccess<ScheduleRecord>,
   automation: {
-    get: (source, id) => source.table('automation').get(id),
-    rows: source => [...source.table('automation').entries()].map(([, row]) => row),
-    put: (tx, row) => { tx.table('automation').put(row.id, row) },
-    remove: (tx, id) => { tx.table('automation').delete(id) },
+    get: (source, spaceId, id) => source.table('automation').get(scopedKey(spaceId, id)),
+    rows: (source, spaceId?: string) => scopedValues(source.table('automation').entries(), spaceId),
+    values: (source, spaceId?: string) => scopedValues(source.table('automation').entries(), spaceId),
+    put: (tx, row) => { scopedTxTable(tx.table('automation'), row.spaceId).put(row.id, row) },
+    remove: (tx, spaceId, id) => { scopedTxTable(tx.table('automation'), spaceId).delete(id) },
   } satisfies ListedAccess<AutomationRecord>,
   counter: {
-    get: (source, id) => source.table('counter').get(id),
-    put: (tx, row) => { tx.table('counter').put(row.id, row) },
+    get: (source, spaceId, _id) => source.table('counter').get(spaceId),
+    put: (tx, row) => { tx.table('counter').put(row.spaceId, row) },
   } satisfies Access<CounterRecord>,
 }
 
@@ -122,7 +167,8 @@ export function adapterOf<R extends Row>(
   visible: (row: R) => boolean = () => true,
   descriptor?: KindDescriptor,
 ): KindAdapter {
-  const rows = (actor: WorkspaceActor): R[] => access.rows(domain).filter(row => row.spaceId === actor.spaceId && visible(row))
+  const rows = (actor: WorkspaceActor): R[] =>
+    access.values(domain, actor.spaceId).filter(row => row.spaceId === actor.spaceId && visible(row))
   return {
     ...(descriptor === undefined ? {} : { descriptor }),
     list(filter: EntityFilter, actor: WorkspaceActor): EntityPage {
@@ -137,7 +183,7 @@ export function adapterOf<R extends Row>(
       return { items: page.map(entityOf), nextCursor: last !== undefined && page.length < rest.length ? last.id : null }
     },
     get(id, actor) {
-      const row = access.get(domain, id)
+      const row = access.get(domain, actor.spaceId, id)
       return row !== undefined && row.spaceId === actor.spaceId && visible(row) ? entityOf(row) : undefined
     },
   }
@@ -231,8 +277,8 @@ export class Changes {
    * @returns this, for chaining.
    */
   removing<R extends Row>(kind: string, access: ListedAccess<R>, before: R): this {
-    this.checks.push(tx => access.get(tx, before.id)?.rev === before.rev)
-    this.writes.push((tx) => { access.remove(tx, before.id) })
+    this.checks.push(tx => access.get(tx, before.spaceId, before.id)?.rev === before.rev)
+    this.writes.push((tx) => { access.remove(tx, before.spaceId, before.id) })
     this.staged.push({ kind, id: EntityId(before.id), rev: before.rev + 1, op: 'drop' })
     return this
   }
@@ -245,7 +291,7 @@ export class Changes {
    * @returns this, for chaining.
    */
   quiet<R extends Row>(access: Access<R>, before: R | undefined, after: R): this {
-    this.checks.push(tx => access.get(tx, after.id)?.rev === before?.rev)
+    this.checks.push(tx => access.get(tx, after.spaceId, after.id)?.rev === before?.rev)
     this.writes.push((tx) => { access.put(tx, after) })
     return this
   }
@@ -278,7 +324,7 @@ export class Changes {
  * @throws WorkspaceActionInvalid with `missing` when the row is absent or belongs to another Space.
  */
 export function ownRow<R extends Row>(domain: WorkDomain, access: Access<R>, id: string, actor: WorkspaceActor, missing: string): R {
-  const row = access.get(domain, id)
+  const row = access.get(domain, actor.spaceId, id)
   if (row === undefined || row.spaceId !== actor.spaceId) throw new WorkspaceActionInvalid({ key: missing })
   return row
 }
@@ -291,7 +337,7 @@ export function ownRow<R extends Row>(domain: WorkDomain, access: Access<R>, id:
  * @returns the rows in id order.
  */
 export function spaceRows<R extends Row>(domain: WorkDomain, access: ListedAccess<R>, actor: WorkspaceActor): R[] {
-  return access.rows(domain).filter(row => row.spaceId === actor.spaceId).toSorted((a, b) => a.id.localeCompare(b.id))
+  return access.values(domain, actor.spaceId).filter(row => row.spaceId === actor.spaceId).toSorted((a, b) => a.id.localeCompare(b.id))
 }
 
 /**

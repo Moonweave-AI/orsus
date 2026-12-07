@@ -16,10 +16,11 @@ import {
   EntityId, type EntityPatch, type EntitySummary, type SchemaKit, type SemanticField, type WorkspaceActor,
   type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { scopedTable, scopedTxTable } from '@moonweaveai/dsh-storage-domain'
 import { lifecycleFor, personEntity } from './people.ts'
 import {
   PERSON_KIND, PLUGIN_KIND, bump, dropPatch, entityHref, forbidden, humanTitle, invalid, pageOf, putPatch,
-  requireManager, resolveFromEntities, revOf, translate, type PeopleEnv,
+  requireManager, resolveFromEntities, revOf, translate, withInFlightPerson, type PeopleEnv,
 } from './support.ts'
 
 const CONNECTOR_PREFIX = 'mcp:'
@@ -793,7 +794,7 @@ export interface Catalog {
   /** Reads the plugin manager, inventory, and tool registry to replace the plugin snapshot. */
   refresh(): Promise<void>
   /** Curated core capabilities, user-facing bundles, and MCP connectors as of the last refresh and live MCP state. */
-  rows(): readonly Row[]
+  rows(spaceId?: string): readonly Row[]
   /** The plugin manager's record of a bundle row, as of the last refresh. */
   bundleOf(id: string): BundleInfo | undefined
   /** The runtime loader entry record of a plugin row, as of the last refresh. */
@@ -803,7 +804,7 @@ export interface Catalog {
   /** Supported non-off grant levels for `id` when grantable, or empty when non-grantable. */
   grantLevelsOf(id: string): readonly GrantLevel[]
   /** All currently grantable catalog entries (capabilities, bundles, and connectors). */
-  grantableEntries(): readonly GrantableCatalogEntry[]
+  grantableEntries(spaceId?: string): readonly GrantableCatalogEntry[]
 }
 
 /**
@@ -820,7 +821,7 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
   const grantTargetsMap = new Map<string, readonly string[]>()
   const grantLevelsMap = new Map<string, readonly GrantLevel[]>()
 
-  const connectors = (): Row[] => {
+  const connectors = (spaceId?: string): Row[] => {
     const live = new Map<string, {
       readonly name: string
       readonly oauth: boolean
@@ -868,14 +869,29 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         removable,
       })
     }
-    const configs = new Map(domain.table('connector_config').entries())
+    const configTable = spaceId === undefined ? undefined : scopedTable(domain.table('connector_config'), spaceId)
+    const expiredTable = spaceId === undefined ? undefined : scopedTable(domain.table('connector'), spaceId)
+    const configs = new Map(
+      configTable !== undefined
+        ? configTable.entries()
+        : [...domain.table('connector_config').entries()].map(([rawKey, val]) => {
+          const sep = rawKey.indexOf('\0')
+          return [sep >= 0 ? rawKey.slice(sep + 1) : rawKey, val] as const
+        }),
+    )
+    const expiredMap = expiredTable === undefined
+      ? new Map([...domain.table('connector').entries()].map(([rawKey, val]) => {
+        const sep = rawKey.indexOf('\0')
+        return [sep >= 0 ? rawKey.slice(sep + 1) : rawKey, val] as const
+      }))
+      : undefined
     const names = [...new Set([...live.keys(), ...configs.keys()])].sort()
     const rows: Row[] = []
     for (const name of names) {
       const cfg = configs.get(name)
       if (cfg?.removed === true) continue
       const server = live.get(name)
-      const expired = domain.table('connector').get(name)
+      const expired = expiredTable !== undefined ? expiredTable.get(name) : expiredMap?.get(name)
       const failed = server?.state?.status === 'failed'
       const id = EntityId(`${CONNECTOR_PREFIX}${name}`)
       const directTools = toolsMap.get(id) ?? []
@@ -1090,7 +1106,7 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
 
       bundles = nextRows
     },
-    rows: () => [...bundles, ...connectors()],
+    rows: (spaceId?: string) => [...bundles, ...connectors(spaceId)],
     bundleOf: id => records.get(id),
     pluginEntryOf: id => runtimeEntries.get(id),
     grantTargetsOf: (id) => {
@@ -1101,13 +1117,13 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
       if (id.startsWith(CONNECTOR_PREFIX)) return GRANT_LEVEL_ORDER
       return grantLevelsMap.get(id) ?? []
     },
-    grantableEntries: () => {
+    grantableEntries: (spaceId?: string) => {
       const entries: GrantableCatalogEntry[] = []
       for (const [id, targets] of grantTargetsMap) {
         const levels = grantLevelsMap.get(id) ?? []
         if (targets.length > 0 && levels.length > 0) entries.push({ id, targets, levels })
       }
-      for (const conn of connectors()) {
+      for (const conn of connectors(spaceId)) {
         if (conn['on'] === true) {
           entries.push({ id: conn.id, targets: [conn.id], levels: GRANT_LEVEL_ORDER })
         }
@@ -1155,7 +1171,7 @@ function entityOf(env: PeopleEnv, actor: WorkspaceActor, row: Row, catalog?: Cat
   const { bundle: _bundle, ...fields } = row
   return {
     ...fields,
-    rev: revOf(env.domain, PLUGIN_KIND, row.id) + 1,
+    rev: revOf(env.domain, actor.spaceId, PLUGIN_KIND, row.id) + 1,
     agents: holdersOf(env, actor, row.id, catalog).map(agent => agent.id),
   }
 }
@@ -1176,9 +1192,9 @@ function manager(env: PeopleEnv) {
 async function outcome(
   env: PeopleEnv, actor: WorkspaceActor, catalog: Catalog, id: string,
 ): Promise<{ value: string; patches: EntityPatch[] }> {
-  const rev = await bump(env.domain, PLUGIN_KIND, id)
+  const rev = await bump(env.domain, actor.spaceId, PLUGIN_KIND, id)
   await catalog.refresh()
-  const row = catalog.rows().find(item => item.id === id)
+  const row = catalog.rows(actor.spaceId).find(item => item.id === id)
   const patch = row === undefined ? dropPatch(PLUGIN_KIND, id, rev + 1) : putPatch(PLUGIN_KIND, entityOf(env, actor, row, catalog))
   return { value: id, patches: [patch] }
 }
@@ -1194,7 +1210,7 @@ async function outcome(
  * @throws WorkspaceActionInvalid when the plugin manager fails to switch it off.
  */
 export async function disableBundle(env: PeopleEnv, actor: WorkspaceActor, catalog: Catalog, id: string): Promise<EntityPatch[]> {
-  const row = catalog.rows().find(item => item.id === id)
+  const row = catalog.rows(actor.spaceId).find(item => item.id === id)
   if (row?.['kind'] !== 'plugin' || row['on'] !== true) return []
   const entry = catalog.pluginEntryOf(id)
   const result = catalog.bundleOf(id) === undefined && entry !== undefined
@@ -1210,13 +1226,15 @@ async function stripGrants(env: PeopleEnv, actor: WorkspaceActor, plugin: string
   const targets = new Set<string>([plugin, ...(catalog?.grantTargetsOf(plugin) ?? [])])
   const patches: EntityPatch[] = []
   for (const agent of holders) {
-    const held = resolvePluginPermissions(agent.charter.capabilities as NonNullable<typeof agent.charter.capabilities>)
-    const rest = Object.fromEntries(Object.entries(held).filter(([key]) => !targets.has(key)))
-    await translate(() => lifecycleFor(env.ctx, actor).update({
-      residentId: agent.id, expectedRevision: agent.charterRevision, pluginPermissions: rest,
-    }))
-    await bump(env.domain, PERSON_KIND, agent.id)
-    patches.push(putPatch(PERSON_KIND, personEntity(env.ctx, env.domain, agent.id, actor.spaceId, catalog) as WorkspaceEntity))
+    await withInFlightPerson(env.inFlightPersons, actor.spaceId, agent.id, async () => {
+      const held = resolvePluginPermissions(agent.charter.capabilities as NonNullable<typeof agent.charter.capabilities>)
+      const rest = Object.fromEntries(Object.entries(held).filter(([key]) => !targets.has(key)))
+      await translate(() => lifecycleFor(env.ctx, actor).update({
+        residentId: agent.id, expectedRevision: agent.charterRevision, pluginPermissions: rest,
+      }))
+      await bump(env.domain, actor.spaceId, PERSON_KIND, agent.id)
+      patches.push(putPatch(PERSON_KIND, personEntity(env.ctx, env.domain, agent.id, actor.spaceId, catalog) as WorkspaceEntity))
+    })
   }
   return patches
 }
@@ -1243,8 +1261,8 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
     id: pluginIdField,
     on: sk.boolean({ aliases: ['enabled'] }),
   })
-  const rowOf = (id: string): Row => {
-    const row = catalog.rows().find(item => item.id === id)
+  const rowOf = (id: string, spaceId: string): Row => {
+    const row = catalog.rows(spaceId).find(item => item.id === id)
     if (row === undefined) throw invalid('plugin.not-found', { id })
     return row
   }
@@ -1265,7 +1283,7 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
         if (input.id.startsWith(CONNECTOR_PREFIX)) {
           const server = input.id.slice(CONNECTOR_PREFIX.length).trim()
           if (server === '' || !SERVER_NAME_PATTERN.test(server)) throw invalid('plugin.not-found', { id: input.id })
-          const listed = catalog.rows().find(item => item.id === input.id)
+          const listed = catalog.rows(actor.spaceId).find(item => item.id === input.id)
           if (listed?.['installed'] === true && listed['on'] === true) throw invalid('plugin.installed', { id: input.id })
           const label = listed === undefined ? server : listed['name'] as string
           const targetUrl = input.target ?? input.spec
@@ -1289,7 +1307,8 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
                 }
               }
               await domain.transaction((tx) => {
-                tx.table('connector_config').put(server, {
+                scopedTxTable(tx.table('connector_config'), actor.spaceId).put(server, {
+                  spaceId: actor.spaceId,
                   name: server,
                   ...input.auth === undefined ? {} : { auth: input.auth },
                   ...targetUrl === undefined ? {} : { target: targetUrl },
@@ -1302,7 +1321,9 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
             inverse: () => ({ action: 'removePlugin', input: { id: input.id } }),
           }
         }
-        const listed = input.spec === undefined ? rowOf(input.id) : catalog.rows().find(item => item.id === input.id)
+        const listed = input.spec === undefined
+          ? rowOf(input.id, actor.spaceId)
+          : catalog.rows(actor.spaceId).find(item => item.id === input.id)
         if (listed?.['installed'] === true) throw invalid('plugin.installed', { id: input.id })
         const bundle = catalog.bundleOf(input.id)
         const spec = input.spec ?? bundle?.installTarget?.spec ?? bundle?.source ?? input.id
@@ -1334,11 +1355,11 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
       input: refInput,
       plan(input, actor) {
         requireManager(ctx, actor)
-        const row = rowOf(input.id)
+        const row = rowOf(input.id, actor.spaceId)
         if (row['installed'] !== true) throw invalid('plugin.not-installed', { id: input.id })
         if (row['kind'] === 'connector') {
           const server = input.id.slice(CONNECTOR_PREFIX.length)
-          const priorConfig = domain.table('connector_config').get(server)
+          const priorConfig = scopedTable(domain.table('connector_config'), actor.spaceId).get(server)
           const holders = holdersOf(env, actor, input.id, catalog)
           return {
             ...removalFace(row, holders.length),
@@ -1355,9 +1376,11 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
               const stillLive = (ctx.get('mcpResources')?.list() ?? []).some(item => item.name === server)
                 || (editor !== undefined && findMcpEntry(editor, server) !== undefined)
               await domain.transaction((tx) => {
-                tx.table('connector').delete(server)
+                scopedTxTable(tx.table('connector'), actor.spaceId).delete(server)
+                const cfgTable = scopedTxTable(tx.table('connector_config'), actor.spaceId)
                 if (stillLive) {
-                  tx.table('connector_config').put(server, {
+                  cfgTable.put(server, {
+                    spaceId: actor.spaceId,
                     name: priorConfig?.name ?? server,
                     ...priorConfig?.auth === undefined ? {} : { auth: priorConfig.auth },
                     ...priorConfig?.target === undefined ? {} : { target: priorConfig.target },
@@ -1366,7 +1389,7 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
                     updatedAt: Date.now(),
                   })
                 } else {
-                  tx.table('connector_config').delete(server)
+                  cfgTable.delete(server)
                 }
               })
               const result = await outcome(env, actor, catalog, input.id)
@@ -1404,7 +1427,7 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
       input: enableInput,
       plan(input, actor) {
         requireManager(ctx, actor)
-        const listed = catalog.rows().find(item => item.id === input.id)
+        const listed = catalog.rows(actor.spaceId).find(item => item.id === input.id)
         if (listed === undefined) {
           const entry = catalog.pluginEntryOf(input.id)
           if (entry === undefined) throw invalid('plugin.not-found', { id: input.id })
@@ -1442,9 +1465,10 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
                   settled(res, input.id)
                 }
               }
-              const existing = domain.table('connector_config').get(server)
+              const existing = scopedTable(domain.table('connector_config'), actor.spaceId).get(server)
               await domain.transaction((tx) => {
-                tx.table('connector_config').put(server, {
+                scopedTxTable(tx.table('connector_config'), actor.spaceId).put(server, {
+                  spaceId: actor.spaceId,
                   name: existing?.name ?? server,
                   ...existing?.auth === undefined ? {} : { auth: existing.auth },
                   ...existing?.target === undefined ? {} : { target: existing.target },
@@ -1499,14 +1523,14 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
     note: sk.optional(sk.string({ max: 400 })),
   })
   const refInput = sk.object({ id: connectorIdField })
-  const connectorOf = (id: string): { row: Row; server: string } => {
-    const row = catalog.rows().find(item => item.id === id)
+  const connectorOf = (id: string, spaceId: string): { row: Row; server: string } => {
+    const row = catalog.rows(spaceId).find(item => item.id === id)
     if (row === undefined || row['kind'] !== 'connector') throw invalid('connector.not-connected', { id })
     return { row, server: id.slice(CONNECTOR_PREFIX.length) }
   }
   const put = async (actor: WorkspaceActor, id: string) => {
-    await bump(domain, PLUGIN_KIND, id)
-    return putPatch(PLUGIN_KIND, entityOf(env, actor, connectorOf(id).row, catalog))
+    await bump(domain, actor.spaceId, PLUGIN_KIND, id)
+    return putPatch(PLUGIN_KIND, entityOf(env, actor, connectorOf(id, actor.spaceId).row, catalog))
   }
   const settleAlert = async (actor: WorkspaceActor, itemId: string): Promise<void> => {
     const item = ctx.humanInbox.get(itemId as InboxItemId)
@@ -1522,8 +1546,8 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
         requireManager(ctx, actor)
         const server = (input.id.startsWith(CONNECTOR_PREFIX) ? input.id.slice(CONNECTOR_PREFIX.length) : input.id).trim()
         if (server === '' || !SERVER_NAME_PATTERN.test(server)) throw invalid('connector.not-connected', { id: input.id })
-        const row = catalog.rows().find(item => item.id === `${CONNECTOR_PREFIX}${server}`)
-        const stored = domain.table('connector_config').get(server)
+        const row = catalog.rows(actor.spaceId).find(item => item.id === `${CONNECTOR_PREFIX}${server}`)
+        const stored = scopedTable(domain.table('connector_config'), actor.spaceId).get(server)
         const targetText = input.target ?? stored?.target ?? (typeof row?.['desc'] === 'string' ? row['desc'] : undefined)
         const config = buildMcpClientConfig(ctx, server, {
           auth: input.auth ?? stored?.auth,
@@ -1553,7 +1577,7 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
       input: expireInput,
       plan(input, actor) {
         requireManager(ctx, actor)
-        const { row, server } = connectorOf(input.id)
+        const { row, server } = connectorOf(input.id, actor.spaceId)
         if (row['conn'] === 'signin') throw invalid('connector.already-expired', { id: input.id })
         return {
           target: { kind: PLUGIN_KIND, id: row.id, label: row['name'] as string },
@@ -1567,7 +1591,9 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
               basis: { trigger: `connector:${server}` },
             })
             await domain.transaction((tx) => {
-              tx.table('connector').put(server, { expiredAt: at, itemId: alert.item.id, ...input.note === undefined ? {} : { note: input.note } })
+              scopedTxTable(tx.table('connector'), actor.spaceId).put(server, {
+                spaceId: actor.spaceId, expiredAt: at, itemId: alert.item.id, ...input.note === undefined ? {} : { note: input.note },
+              })
             })
             return { value: alert.item.id, patches: [await put(actor, input.id)] }
           },
@@ -1583,7 +1609,7 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
         // A member signs in; an agent cannot approve its own access.
         if (actor.kind === 'agent') throw forbidden('approve.own', { kind: PLUGIN_KIND, id: EntityId(input.id) })
         requireManager(ctx, actor)
-        const { row, server } = connectorOf(input.id)
+        const { row, server } = connectorOf(input.id, actor.spaceId)
         if (row['conn'] !== 'signin' && row['conn'] !== 'error') throw invalid('connector.no-reauth', { id: input.id })
         return {
           target: { kind: PLUGIN_KIND, id: row.id, label: row['name'] as string },
@@ -1593,8 +1619,8 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
             const sign = row['oauth'] === true ? await translate(() => runtime.oauth(server).begin()) : undefined
             if (sign?.status === 'redirect') return { value: redirect(sign.authorizationUrl), patches: [] }
             if (sign === undefined) await translate(() => runtime.reconnect(server))
-            const expired = domain.table('connector').get(server)
-            await domain.transaction((tx) => { tx.table('connector').delete(server) })
+            const expired = scopedTable(domain.table('connector'), actor.spaceId).get(server)
+            await domain.transaction((tx) => { scopedTxTable(tx.table('connector'), actor.spaceId).delete(server) })
             if (expired !== undefined) await settleAlert(actor, expired.itemId)
             return { value: { status: 'authorized' } as JsonValue, patches: [await put(actor, input.id)] }
           },
@@ -1631,14 +1657,15 @@ export function registerPlugins(env: PeopleEnv, catalog: Catalog): () => void {
         const nextKey = snapshotKey()
         if (nextKey === lastSnapshotKey) return
         lastSnapshotKey = nextKey
-        const rows = catalog.rows()
-        for (const row of rows) {
-          if (isDisposed()) return
-          await bump(env.domain, PLUGIN_KIND, row.id)
-        }
-        if (isDisposed()) return
         const spaces = env.ctx.spaceRegistry.listSpaces()
         for (const space of spaces) {
+          if (isDisposed()) return
+          const rows = catalog.rows(space.id)
+          for (const row of rows) {
+            if (isDisposed()) return
+            await bump(env.domain, space.id, PLUGIN_KIND, row.id)
+          }
+          if (isDisposed()) return
           const actor: WorkspaceActor = { kind: 'human', id: 'system', spaceId: space.id }
           const patches = rows.map(row => putPatch(PLUGIN_KIND, entityOf(env, actor, row, catalog)))
           if (patches.length > 0) env.ctx.workspaceDomain.announce(space.id, patches)
@@ -1656,16 +1683,16 @@ export function registerPlugins(env: PeopleEnv, catalog: Catalog): () => void {
         searchableFields: ['name', 'desc', 'kind', 'category'],
         summarize: summarizePlugin,
         resolveRef(query, actor) {
-          const entities = catalog.rows().map(row => entityOf(env, actor, row, catalog))
+          const entities = catalog.rows(actor.spaceId).map(row => entityOf(env, actor, row, catalog))
           return resolveFromEntities(PLUGIN_KIND, entities, summarizePlugin, query)
         },
       },
       list: (filter, actor) => {
         const wanted = filter.where?.['kind']
-        return pageOf(catalog.rows().filter(row => wanted === undefined || row['kind'] === wanted).map(row => entityOf(env, actor, row, catalog)), filter)
+        return pageOf(catalog.rows(actor.spaceId).filter(row => wanted === undefined || row['kind'] === wanted).map(row => entityOf(env, actor, row, catalog)), filter)
       },
       get: (id, actor) => {
-        const row = catalog.rows().find(item => item.id === id)
+        const row = catalog.rows(actor.spaceId).find(item => item.id === id)
         return row === undefined ? undefined : entityOf(env, actor, row, catalog)
       },
     }),

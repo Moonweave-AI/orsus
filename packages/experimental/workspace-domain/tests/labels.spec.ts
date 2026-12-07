@@ -147,4 +147,29 @@ describe('lab label actions', () => {
       await h.ctx.fiber.dispose()
     }
   })
+
+  it('partitions caller-minted label ids per Space without cross-Space collisions', async () => {
+    const h = await setup()
+    try {
+      const otherSpace = await h.registry.createSpace('Space B')
+      const otherOwner = (await h.registry.inviteMember(otherSpace.id, null, 'Other Owner', 'owner', 'pw-other')).principalId
+      const actorA = h.human(h.owner)
+      const actorB = h.human(otherOwner, otherSpace.id)
+
+      const a = await h.domain.act('label.create', { id: 'shared-id', name: 'Urgent', color: 'red' }, actorA)
+      const b = await h.domain.act('label.create', { id: 'shared-id', name: 'Urgent', color: 'blue' }, actorB)
+      expect(a).toMatchObject({ ok: true, value: { id: 'shared-id', name: 'Urgent', color: 'red' } })
+      expect(b).toMatchObject({ ok: true, value: { id: 'shared-id', name: 'Urgent', color: 'blue' } })
+
+      expect(h.domain.get('label', EntityId('shared-id'), actorA)).toMatchObject({ color: 'red' })
+      expect(h.domain.get('label', EntityId('shared-id'), actorB)).toMatchObject({ color: 'blue' })
+      expect(await h.domain.act('label.rename', { id: 'shared-id', name: 'P0' }, actorA)).toMatchObject({ ok: true })
+      expect(h.domain.get('label', EntityId('shared-id'), actorB)).toMatchObject({ name: 'Urgent', color: 'blue' })
+      expect(await h.domain.act('label.delete', { id: 'shared-id' }, actorA)).toMatchObject({ ok: true })
+      expect(h.domain.get('label', EntityId('shared-id'), actorA)).toBeUndefined()
+      expect(h.domain.get('label', EntityId('shared-id'), actorB)).toMatchObject({ name: 'Urgent', color: 'blue' })
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
 })

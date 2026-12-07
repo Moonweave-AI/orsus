@@ -8,6 +8,7 @@ import {
   type Binding, type EntitySummary, type KindDescriptor, type WorkspaceActor, type WorkspaceDomainService,
   type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { scopedTable } from '@moonweaveai/dsh-storage-domain'
 import { ACCESS, Changes, adapterOf, applyPatch, ownRow, resolveKindRef, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
 import { freshId, slug } from './ids.ts'
 import { PROJECT_HEALTH, type ProjectRecord } from './schema.ts'
@@ -187,8 +188,9 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
         if (spaceRows(domain, ACCESS.project, actor).some(project => project.status !== 'trashed' && project.name.toLowerCase() === wanted)) {
           throw new WorkspaceActionInvalid({ key: 'project.duplicate' })
         }
-        const projectId = input.id ?? freshId(slug(input.name), taken => domain.table('project').get(taken) !== undefined)
-        if (domain.table('project').get(projectId) !== undefined) throw new WorkspaceActionInvalid({ key: 'project.exists' })
+        const projectTable = scopedTable(domain.table('project'), actor.spaceId)
+        const projectId = input.id ?? freshId(slug(input.name), taken => projectTable.get(taken) !== undefined)
+        if (projectTable.get(projectId) !== undefined) throw new WorkspaceActionInvalid({ key: 'project.exists' })
         const aliasedGoalId = input.goalId === undefined && input.goal !== undefined
           ? resolveGoalAlias(workspace, input.goal, actor)
           : undefined

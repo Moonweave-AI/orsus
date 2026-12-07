@@ -959,7 +959,7 @@ export function registerAutomations(
           })
         }
         const schedId = input.id ?? opaqueId('sc')
-        if (ACCESS.schedule.get(domain, schedId) !== undefined) throw new WorkspaceActionInvalid({ key: 'schedule.exists' })
+        if (ACCESS.schedule.get(domain, actor.spaceId, schedId) !== undefined) throw new WorkspaceActionInvalid({ key: 'schedule.exists' })
         const row: ScheduleRecord = {
           id: schedId,
           spaceId: actor.spaceId,
@@ -1066,7 +1066,7 @@ export function registerAutomations(
           })
         }
         const autoId = input.id ?? opaqueId('au')
-        if (ACCESS.automation.get(domain, autoId) !== undefined) throw new WorkspaceActionInvalid({ key: 'automation.exists' })
+        if (ACCESS.automation.get(domain, actor.spaceId, autoId) !== undefined) throw new WorkspaceActionInvalid({ key: 'automation.exists' })
         const row: AutomationRecord = {
           id: autoId,
           spaceId: actor.spaceId,
@@ -1228,7 +1228,7 @@ export function registerAutomations(
             },
           }
         }
-        const row = ACCESS.automation.get(domain, input.id) ?? ACCESS.schedule.get(domain, input.id)
+        const row = ACCESS.automation.get(domain, actor.spaceId, input.id) ?? ACCESS.schedule.get(domain, actor.spaceId, input.id)
         if (row === undefined || row.spaceId !== actor.spaceId) {
           throw new WorkspaceActionInvalid({ key: 'automation.not-found' })
         }

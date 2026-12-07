@@ -160,6 +160,35 @@ describe('lab Picker', () => {
     expect(trigger.textContent).toContain('Select tags')
   })
 
+  it('preserves Chip styling inside Picker footer without clobbering descendant buttons', () => {
+    const onKind = vi.fn()
+    render(
+      <lab.Picker
+        value={['a']}
+        onChange={vi.fn()}
+        options={options}
+        multiple
+        ariaLabel="LinkPicker"
+        clearLabel="Clear"
+        footer={(
+          <span role="group" aria-label="Relation">
+            <lab.Chip on onClick={() => { onKind('blockedBy') }}>Blocked by</lab.Chip>
+            <lab.Chip on={false} onClick={() => { onKind('relates') }}>Related</lab.Chip>
+          </span>
+        )}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'LinkPicker' }))
+    const blockedChip = screen.getByRole('button', { name: 'Blocked by' })
+    const clearBtn = screen.getByRole('button', { name: /Clear/ })
+    expect(blockedChip.getAttribute('data-on')).toBe('true')
+    expect(blockedChip.className).toContain('chip')
+    expect(blockedChip.className).not.toContain('selClear')
+    expect(clearBtn.className).toContain('selClear')
+    fireEvent.click(screen.getByRole('button', { name: 'Related' }))
+    expect(onKind).toHaveBeenCalledWith('relates')
+  })
+
   it('supports async loadOptions with debounce, rejection, stale cancellation and custom disabled trigger', async () => {
     vi.useFakeTimers()
     let rejectNext = false

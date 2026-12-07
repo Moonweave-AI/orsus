@@ -29,25 +29,29 @@ export interface Holdings {
 const sameMember = (a: MemberRef | undefined, b: MemberRef): boolean => personId(a) === personId(b)
 
 /**
- * Read what a person holds.
+ * Read what a person holds within one Space.
  * @param ctx - Host services; the objectives, automations, and allowance services are optional.
  * @param member - the departing person.
- * @returns the holdings.
+ * @param spaceId - Space bounding the holdings lookup.
+ * @returns the holdings strictly within `spaceId`.
  */
-export function holdingsOf(ctx: PeopleContext, member: MemberRef): Holdings {
-  const circles = ctx.org.circles()
+export function holdingsOf(ctx: PeopleContext, member: MemberRef, spaceId: string): Holdings {
+  const circles = ctx.org.circles(false, spaceId).filter(circle => circle.spaceId === spaceId)
   const held = circles.flatMap(circle => ctx.org.roles(circle.id)).filter(role => sameMember(openHolder(ctx, role.id), member))
   const teams = circles.filter(circle => held.some(role => role.id === circle.coordinatorRole))
   const roles = held.filter(role => !teams.some(circle => circle.coordinatorRole === role.id))
   const objectives = (ctx.get('objectives')?.objectives() ?? [])
-    .filter(objective => objective.archived !== true && objective.owner !== null && sameMember(objective.owner.kind === 'circle' ? undefined : objective.owner, member))
+    .filter(objective => objective.archived !== true && objective.spaceId === spaceId && objective.owner !== null
+      && sameMember(objective.owner.kind === 'circle' ? undefined : objective.owner, member))
     .map(objective => objective.id)
   const store = ctx.get('autonomyAllowances')
-  const allowances = member.kind === 'agent' && store !== undefined
+  const residentInSpace = member.kind === 'agent'
+    && ctx.residents.get(member.resident)?.charter.personaPage.spaceId === spaceId
+  const allowances = residentInSpace && store !== undefined
     ? store.list().filter(record => record.residentId === member.resident && store.statusOf(record) === 'active').map(record => record.id)
     : []
   const automations = member.kind === 'agent'
-    ? (ctx.get('automations')?.list() ?? []).filter(rule => rule.enabled && rule.authorizer === personId(member)).map(rule => rule.id)
+    ? (ctx.get('automations')?.list(spaceId) ?? []).filter(rule => rule.enabled && rule.authorizer === personId(member)).map(rule => rule.id)
     : []
   return { member, roles, teams, objectives, allowances, automations }
 }
@@ -88,12 +92,13 @@ export function consequenceOf(held: Holdings): I18nText {
  * Hand over what the person holds: end each role assignment and give the objectives to `recipient`. Allowances and
  * automations of a retired agent are ended by the archive, not here.
  * @param env - services and revision counters.
+ * @param spaceId - Space owning the departing person's holdings.
  * @param held - the holdings read at plan time.
  * @param recipient - the member who takes the objectives; absent leaves them with the owner.
  * @returns patches of the roles and teams whose holder changed.
  * @throws WorkspaceActionInvalid for a refusal of the organization registry or the objectives service.
  */
-export async function handOver(env: PeopleEnv, held: Holdings, recipient: MemberRef | undefined): Promise<EntityPatch[]> {
+export async function handOver(env: PeopleEnv, spaceId: string, held: Holdings, recipient: MemberRef | undefined): Promise<EntityPatch[]> {
   const { ctx } = env
   const objectives = ctx.get('objectives')
   if (recipient !== undefined && objectives !== undefined) {
@@ -101,20 +106,22 @@ export async function handOver(env: PeopleEnv, held: Holdings, recipient: Member
   }
   for (const role of held.roles) await ctx.org.endAssignment(role.id)
   for (const circle of held.teams) await ctx.org.endAssignment(circle.coordinatorRole)
-  const roles = await rolePatches(env, held.roles.map(role => role.id))
-  const owned = await Promise.all(held.teams.map(circle => teamPatch(env, circle.id)))
+  const roles = await rolePatches(env, spaceId, held.roles.map(role => role.id))
+  const owned = await Promise.all(held.teams.map(circle => teamPatch(env, spaceId, circle.id)))
   return [...roles, ...owned]
 }
 
 /**
  * Transfer a specific subset of roles, team coordinator roles, and objectives to `recipient`.
  * @param env - services and revision counters.
+ * @param spaceId - Space owning the transferred holdings.
  * @param items - exact roles, teams, and objectives to transfer.
  * @param recipient - member receiving the transferred work.
  * @returns patches of the roles and teams whose holder changed.
  */
 export async function transferHoldings(
   env: PeopleEnv,
+  spaceId: string,
   items: Pick<Holdings, 'roles' | 'teams' | 'objectives'>,
   recipient: MemberRef,
 ): Promise<EntityPatch[]> {
@@ -133,7 +140,7 @@ export async function transferHoldings(
     if (current !== undefined) await ctx.org.handoffAssignment(current, recipient)
     else await ctx.org.assign(circle.coordinatorRole, recipient)
   }
-  const roles = await rolePatches(env, items.roles.map(role => role.id))
-  const owned = await Promise.all(items.teams.map(circle => teamPatch(env, circle.id)))
+  const roles = await rolePatches(env, spaceId, items.roles.map(role => role.id))
+  const owned = await Promise.all(items.teams.map(circle => teamPatch(env, spaceId, circle.id)))
   return [...roles, ...owned]
 }

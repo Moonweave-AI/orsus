@@ -3,8 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { EntityId, WorkspaceActionInvalid } from '@moonweaveai/dsh-experimental-workspace-domain'
+import Storage from '@moonweaveai/dsh-storage'
+import { defineDomain, DomainFacility, domainTable, scopedKey } from '@moonweaveai/dsh-storage-domain'
+import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { ACCESS, Changes } from '../src/kernel.ts'
-import { workDomainSpec } from '../src/schema.ts'
+import {
+  automationSchema, blockSchema, counterSchema, milestoneSchema, projectSchema, runSchema, scheduleSchema,
+  taskSchema, viewSchema, workDomainMigration, workDomainSpec,
+} from '../src/schema.ts'
 import { failed, ok, setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -687,5 +693,113 @@ describe('workspace-domain v2 descriptors, schemaKit, redirects, and backlinks',
     const info = host.domain.describeAction('editTask')
     expect(info).toMatchObject({ name: 'updateTask', area: 'work', kind: 'task', aliases: ['editTask'] })
     expect(info?.input?.fields.some(f => f.name === 'id' && f.aliases?.includes('taskId'))).toBe(true)
+  })
+
+  it('isolates CAN-1, CAN-2, inbox projects, and milestones across Spaces without primary-key collisions', async () => {
+    const { host, actor } = await fixture()
+    const spaceBActor = host.human(host.stranger, host.other.id)
+
+    // Both Spaces auto-provision their own `inbox` project and create `CAN-1` and `CAN-2` independently.
+    const aTask1 = ok(await host.domain.act('createTask', { title: 'Space A first' }, actor)).value as string
+    const aTask2 = ok(await host.domain.act('createTask', { title: 'Space A second' }, actor)).value as string
+    const bTask1 = ok(await host.domain.act('createTask', { title: 'Space B first' }, spaceBActor)).value as string
+    const bTask2 = ok(await host.domain.act('createTask', { title: 'Space B second' }, spaceBActor)).value as string
+
+    expect(aTask1).toBe('CAN-1')
+    expect(aTask2).toBe('CAN-2')
+    expect(bTask1).toBe('CAN-1')
+    expect(bTask2).toBe('CAN-2')
+
+    expect(host.domain.get('project', EntityId('inbox'), actor)).toMatchObject({ id: 'inbox', name: 'Inbox' })
+    expect(host.domain.get('project', EntityId('inbox'), spaceBActor)).toMatchObject({ id: 'inbox', name: 'Inbox' })
+    expect(host.domain.get('task', EntityId('CAN-1'), actor)).toMatchObject({ id: 'CAN-1', title: 'Space A first', project: 'inbox' })
+    expect(host.domain.get('task', EntityId('CAN-1'), spaceBActor)).toMatchObject({ id: 'CAN-1', title: 'Space B first', project: 'inbox' })
+
+    // Both Spaces can create milestones with the same logical id without colliding.
+    const aMilestone = ok(await host.domain.act('createMilestone', { id: 'm-launch', project: 'inbox', title: 'A Launch', at: 10 }, actor)).value as string
+    const bMilestone = ok(await host.domain.act('createMilestone', { id: 'm-launch', project: 'inbox', title: 'B Launch', at: 20 }, spaceBActor)).value as string
+    expect(aMilestone).toBe('m-launch')
+    expect(bMilestone).toBe('m-launch')
+    expect(host.domain.get('milestone', EntityId('m-launch'), actor)).toMatchObject({ id: 'm-launch', title: 'A Launch' })
+    expect(host.domain.get('milestone', EntityId('m-launch'), spaceBActor)).toMatchObject({ id: 'm-launch', title: 'B Launch' })
+
+    // Mutating or purging CAN-1 in Space A does not touch CAN-1 in Space B.
+    ok(await host.domain.act('updateTask', { id: 'CAN-1', patch: { title: 'Space A edited' } }, actor))
+    expect(host.domain.get('task', EntityId('CAN-1'), actor)).toMatchObject({ title: 'Space A edited' })
+    expect(host.domain.get('task', EntityId('CAN-1'), spaceBActor)).toMatchObject({ title: 'Space B first' })
+
+    ok(await host.domain.act('purgeTask', { id: 'CAN-1' }, actor, { force: true }))
+    expect(host.domain.get('task', EntityId('CAN-1'), actor)).toBeUndefined()
+    expect(host.domain.get('task', EntityId('CAN-1'), spaceBActor)).toMatchObject({ id: 'CAN-1', title: 'Space B first' })
+  })
+
+  it('migrates v1 bare workspace_work keys to v2 Space-scoped physical keys while keeping counter keyed by spaceId', async () => {
+    const pool = new MemoryMediaPool()
+    const openFacility = async (): Promise<{ ctx: Context; facility: DomainFacility }> => {
+      const ctx = new Context()
+      await ctx.plugin(Storage)
+      ctx.storage.backend.register('memory', new MemoryStorageBackend(pool))
+      return { ctx, facility: new DomainFacility(ctx, { backend: 'memory', routes: {} }) }
+    }
+    const v1Spec = defineDomain({
+      name: 'workspace_work',
+      version: 1,
+      tables: {
+        project: domainTable(projectSchema),
+        task: domainTable(taskSchema),
+        milestone: domainTable(milestoneSchema),
+        view: domainTable(viewSchema),
+        block: domainTable(blockSchema),
+        run: domainTable(runSchema),
+        schedule: domainTable(scheduleSchema),
+        automation: domainTable(automationSchema),
+        counter: domainTable(counterSchema),
+      },
+    })
+
+    const v1 = await openFacility()
+    try {
+      const v1Domain = await v1.facility.open(v1Spec)
+      await v1Domain.transaction((tx) => {
+        tx.table('project').put('inbox', {
+          id: 'inbox', spaceId: 'space-a', name: 'Inbox', lead: null, members: [], health: 'on', due: 30, hue: 'blue', status: 'active', rev: 1,
+        })
+        tx.table('task').put('CAN-1', {
+          id: 'CAN-1', spaceId: 'space-a', title: 'Legacy task', status: 'todo', prio: 2, assignee: null, project: 'inbox', labels: [],
+          start: null, due: null, created: 10, rev: 1,
+        })
+        tx.table('milestone').put('m-1', { id: 'm-1', spaceId: 'space-a', project: 'inbox', title: 'M1', at: 15, rev: 1 })
+        tx.table('view').put('v-1', { id: 'v-1', spaceId: 'space-a', name: 'All', owner: 'ada', filter: { labels: [] }, rev: 1 })
+        tx.table('block').put('b-1', { id: 'b-1', spaceId: 'space-a', title: 'Focus', day: 10, from: 9, to: 10, who: 'ada', kind: 'focus', rev: 1 })
+        tx.table('run').put('run-1', { id: 'run-1', spaceId: 'space-a', agent: 'ada', title: 'Run 1', status: 'done', startedAt: 1, rev: 1 })
+        tx.table('schedule').put('sc-1', { id: 'sc-1', spaceId: 'space-a', title: 'Daily', owner: 'ada', every: 'Daily 09:00', paused: false, rev: 1 })
+        tx.table('automation').put('au-1', { id: 'au-1', spaceId: 'space-a', title: 'Auto', owner: 'ada', trigger: 'webhook:x', on: true, rev: 1 })
+        tx.table('counter').put('space-a', { id: 'space-a', spaceId: 'space-a', rev: 1 })
+      })
+      await v1Domain.close()
+    } finally {
+      await v1.ctx.fiber.dispose()
+    }
+
+    const v2 = await openFacility()
+    try {
+      await expect(v2.facility.open(workDomainSpec)).rejects.toMatchObject({ code: 'version-mismatch' })
+      const v2Domain = await v2.facility.open(workDomainSpec, workDomainMigration)
+      // Bare keys are removed; physical keys are `${spaceId}\0${id}` and logical `row.id` stays bare.
+      expect(v2Domain.table('task').get('CAN-1')).toBeUndefined()
+      expect(v2Domain.table('task').get(scopedKey('space-a', 'CAN-1'))).toMatchObject({ id: 'CAN-1', spaceId: 'space-a', title: 'Legacy task' })
+      expect(ACCESS.task.get(v2Domain, 'space-a', 'CAN-1')).toMatchObject({ id: 'CAN-1', title: 'Legacy task' })
+      expect(ACCESS.project.get(v2Domain, 'space-a', 'inbox')).toMatchObject({ id: 'inbox', name: 'Inbox' })
+      expect(ACCESS.milestone.get(v2Domain, 'space-a', 'm-1')).toMatchObject({ id: 'm-1', title: 'M1' })
+      expect(ACCESS.view.get(v2Domain, 'space-a', 'v-1')).toMatchObject({ id: 'v-1', name: 'All' })
+      expect(ACCESS.block.get(v2Domain, 'space-a', 'b-1')).toMatchObject({ id: 'b-1', title: 'Focus' })
+      expect(ACCESS.run.get(v2Domain, 'space-a', 'run-1')).toMatchObject({ id: 'run-1', title: 'Run 1' })
+      expect(ACCESS.schedule.get(v2Domain, 'space-a', 'sc-1')).toMatchObject({ id: 'sc-1', title: 'Daily' })
+      expect(ACCESS.automation.get(v2Domain, 'space-a', 'au-1')).toMatchObject({ id: 'au-1', title: 'Auto' })
+      expect(v2Domain.table('counter').get('space-a')).toMatchObject({ id: 'space-a', spaceId: 'space-a', rev: 1 })
+      await v2Domain.close()
+    } finally {
+      await v2.ctx.fiber.dispose()
+    }
   })
 })

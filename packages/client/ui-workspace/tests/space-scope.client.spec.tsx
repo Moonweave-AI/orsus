@@ -1,0 +1,361 @@
+// @vitest-environment jsdom
+/** Space isolation (#16a) unit tests for WorkspaceBrowser, SessionManager, startSession, and active-session epoch reset. */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, render, screen } from '@testing-library/react'
+import { Context } from '@moonweaveai/cordis'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { allowAllAccess, bindSnapshotSelector, makeTranslate, TestRemote } from '@moonweaveai/dsh-client-test-runtime'
+import type { GlobalStandardProps, HostObservable } from '@moonweaveai/dsh-client-ui-slots'
+import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
+import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
+import type { MainPanelId, PanelInfo } from '@moonweaveai/dsh-client-ui-layout/client'
+import { BreadcrumbRegistry } from '@moonweaveai/dsh-client-ui-layout/src/client/breadcrumbs.ts'
+import type { SessionListState, SessionSnapshot, SessionSummary } from '@moonweaveai/dsh-api-session-controller/client'
+import type { WorkspaceId, WorkspaceSnapshot, WorkspaceView } from '@moonweaveai/dsh-api-workspace-controller/client'
+import type { SessionStatusSnapshot } from '@moonweaveai/dsh-client-ui-session/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
+import { apply, type WorkspaceSpaceScope } from '../src/client/index.ts'
+import { WorkspaceBrowser } from '../src/client/rows/WorkspaceBrowser.tsx'
+import { SessionManager, type SessionManagerProps } from '../src/client/manager/SessionManager.tsx'
+import type { WorkspaceBrowserProps } from '../src/client/contract/slots.ts'
+import { createWorkspaceShortcutControls } from '../src/client/shortcuts.ts'
+import { createWorkspaceViewStore } from '../src/client/stores.ts'
+import { zh } from '../src/client/locales.ts'
+
+const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} })) as GlobalStandardProps['useResource']
+const usePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: null })
+const t: WorkspaceBrowserProps['t'] = makeTranslate(zh, commonZh)
+
+const sid = (id: string) => id as SessionId
+const wid = (id: string) => id as WorkspaceId
+const summary = (id: string, updatedAt: number, overrides: Partial<SessionSummary> = {}): SessionSummary => ({
+  id: sid(id),
+  title: overrides.displayTitle ?? id,
+  displayTitle: id,
+  running: false,
+  blank: false,
+  updatedAt,
+  retainedBy: {},
+  ...overrides,
+})
+const ws = (id: string, path: string, sessionIds: string[], title = id): WorkspaceView => ({
+  workspaceId: wid(id),
+  path,
+  title,
+  sessionIds: sessionIds.map(sid),
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+})
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+beforeEach(() => {
+  localStorage.clear()
+})
+
+describe('Workspace Space Isolation (#16a)', () => {
+  it('switches Work Sessions cleanly between Test (primary) and Personal (clean) in WorkspaceBrowser and SessionManager', () => {
+    const wsTest = ws('ws-test', '/home/.dsh/workspaces/test', ['sess-test'], 'Test Root')
+    const wsPersonal = ws('ws-personal', '/home/.dsh/workspaces/personal', ['sess-personal'], 'Personal Root')
+    const wsLegacy = ws('ws-legacy', '/Users/me/legacy-repo', ['sess-legacy'], 'Legacy Repo')
+
+    const sessions = createSnapshotStore<SessionListState>({
+      ids: [sid('sess-test'), sid('sess-test-child'), sid('sess-personal'), sid('sess-legacy')],
+      byId: {
+        [sid('sess-test')]: summary('sess-test', 400, { displayTitle: 'Test Work', cwd: '/home/.dsh/workspaces/test/' }),
+        [sid('sess-test-child')]: summary('sess-test-child', 350, { displayTitle: 'Test Child', parentId: sid('sess-test') }),
+        [sid('sess-personal')]: summary('sess-personal', 300, { displayTitle: 'Personal Note', cwd: '/home/.dsh/workspaces/personal' }),
+        [sid('sess-legacy')]: summary('sess-legacy', 200, { displayTitle: 'Legacy Chat', cwd: '/Users/me/legacy-repo' }),
+      },
+      phase: 'ready',
+      projectionsBySession: {},
+    })
+    const workspaces = createSnapshotStore<WorkspaceSnapshot>({
+      items: [wsTest, wsPersonal, wsLegacy],
+      archivedSessionIds: [],
+      pinnedSessionIds: [],
+      state: 'idle',
+      phase: 'ready',
+      error: null,
+    })
+
+    const testScope: WorkspaceSpaceScope = {
+      activeSpaceId: 'space-test',
+      primarySpaceId: 'space-test',
+      allowedWorkspaceIds: new Set([wid('ws-test')]),
+      foreignWorkspaceIds: new Set([wid('ws-personal')]),
+      boundSessionIds: new Set([sid('sess-test')]),
+      foreignSessionIds: new Set([sid('sess-personal')]),
+      defaultWorkspaceId: wid('ws-test'),
+    }
+    const personalCleanScope: WorkspaceSpaceScope = {
+      activeSpaceId: 'space-personal',
+      primarySpaceId: 'space-test',
+      allowedWorkspaceIds: new Set([wid('ws-personal')]),
+      foreignWorkspaceIds: new Set([wid('ws-test')]),
+      boundSessionIds: new Set(),
+      foreignSessionIds: new Set([sid('sess-test')]),
+      defaultWorkspaceId: wid('ws-personal'),
+    }
+    const spaceScope = createSnapshotStore<WorkspaceSpaceScope>(testScope)
+    const controls = createWorkspaceShortcutControls()
+    const viewStore = createWorkspaceViewStore().create()
+    viewStore.actions.setGroupExpanded('ws-test', true)
+    viewStore.actions.setGroupExpanded('ws-personal', true)
+    viewStore.actions.setGroupExpanded('', true)
+
+    const browserProps: WorkspaceBrowserProps = {
+      ...allowAllAccess,
+      wide: true,
+      expandSidebar: vi.fn(),
+      usePanelInfo,
+      useResource,
+      useSessions: bindSnapshotSelector(sessions),
+      useSessionStatus: selector => selector(new Map() as SessionStatusSnapshot),
+      useSessionRetainInfo: () => undefined,
+      useWorkspaces: bindSnapshotSelector(workspaces),
+      useStore: bindSnapshotSelector(viewStore),
+      actions: viewStore.actions,
+      useShortcuts: selector => selector([]),
+      useWorkspaceShortcuts: bindSnapshotSelector(controls.state),
+      useDirectoryFlow: selector => selector(true),
+      useHostInfo: selector => selector({ home: undefined, isLoopback: true }),
+      useSessionHierarchy: selector => selector({
+        paths: new Map(), executions: new Set(), hidden: new Set(), pending: false, error: null,
+      }),
+      useSpaceScope: bindSnapshotSelector(spaceScope),
+      retrySessionHierarchy: vi.fn(),
+      requestSearch: controls.search,
+      requestAddWorkspace: controls.add,
+      closeAddWorkspace: controls.closeAdd,
+      setDirectoryBusy: controls.directoryBusy,
+      requestSessionRename: controls.rename,
+      startSession: vi.fn(),
+      open: vi.fn(),
+      openSessionManager: vi.fn(),
+      searchSessions: vi.fn(async () => ({ items: [], hasMore: false })),
+      searchResultLimit: 20,
+      notifyArchivedNotOpenable: vi.fn(),
+      renameWorkspace: vi.fn(async () => {}),
+      deleteWorkspace: vi.fn(async () => {}),
+      unarchiveSession: vi.fn(async () => {}),
+      insertWorkspaceBefore: vi.fn(async () => {}),
+      createWorkspace: vi.fn(async () => wsTest),
+      renderSlot: () => null,
+      t,
+    }
+
+    render(<WorkspaceBrowser {...browserProps} />)
+
+    // In Test (primary Space): Test workspace + Test Work + Test Child + Legacy Chat are shown; Personal is strictly hidden.
+    expect(screen.getByText('Test Root')).toBeTruthy()
+    expect(screen.getByText('Test Work')).toBeTruthy()
+    expect(screen.getByText('Test Child')).toBeTruthy()
+    expect(screen.getByText('Legacy Chat')).toBeTruthy()
+    expect(screen.queryByText('Personal Root')).toBeNull()
+    expect(screen.queryByText('Personal Note')).toBeNull()
+
+    // Switch to Personal Space (with no bound sessions and Personal Note removed to simulate a brand-new Personal Space).
+    act(() => {
+      sessions.set({
+        ids: [sid('sess-test'), sid('sess-test-child'), sid('sess-legacy')],
+        byId: {
+          [sid('sess-test')]: summary('sess-test', 400, { displayTitle: 'Test Work', cwd: '/home/.dsh/workspaces/test/' }),
+          [sid('sess-test-child')]: summary('sess-test-child', 350, { displayTitle: 'Test Child', parentId: sid('sess-test') }),
+          [sid('sess-legacy')]: summary('sess-legacy', 200, { displayTitle: 'Legacy Chat', cwd: '/Users/me/legacy-repo' }),
+        },
+        phase: 'ready',
+        projectionsBySession: {},
+      })
+      workspaces.set({
+        items: [wsTest, ws('ws-personal', '/home/.dsh/workspaces/personal', [], 'Personal Root'), wsLegacy],
+        archivedSessionIds: [],
+        pinnedSessionIds: [],
+        state: 'idle',
+        phase: 'ready',
+        error: null,
+      })
+      spaceScope.set(personalCleanScope)
+    })
+
+    expect(screen.getByText('Personal Root')).toBeTruthy()
+    expect(screen.queryByText('Test Root')).toBeNull()
+    expect(screen.queryByText('Test Work')).toBeNull()
+    expect(screen.queryByText('Test Child')).toBeNull()
+    expect(screen.queryByText('Legacy Chat')).toBeNull()
+
+    // SessionManager applies the exact same Space filter.
+    cleanup()
+    const managerFilter = createSnapshotStore<{ readonly scope: 'all' | 'pinned' | 'archived' | 'attention'; readonly query: string }>({
+      scope: 'all',
+      query: '',
+    })
+    const managerProps: SessionManagerProps = {
+      ...allowAllAccess,
+      t,
+      usePanelInfo,
+      useResource,
+      useSessions: bindSnapshotSelector(sessions),
+      useSessionStatus: selector => selector(new Map() as SessionStatusSnapshot),
+      useSessionRetainInfo: () => undefined,
+      useWorkspaces: bindSnapshotSelector(workspaces),
+      useSessionHierarchy: selector => selector({
+        paths: new Map(), executions: new Set(), hidden: new Set(), pending: false, error: null,
+      }),
+      useSpaceScope: bindSnapshotSelector(spaceScope),
+      useManagerFilter: bindSnapshotSelector(managerFilter),
+      useShortcuts: selector => selector([]),
+      useArchived: selector => selector(new Set()),
+      usePinned: selector => selector(new Set()),
+      setManagerScope: vi.fn(),
+      setManagerQuery: vi.fn(),
+      openManagedSession: vi.fn(),
+      createManagedSession: vi.fn(),
+      retrySessionHierarchy: vi.fn(),
+      pinSession: vi.fn(),
+      unpinSession: vi.fn(),
+      forkSession: vi.fn(),
+      archiveSession: vi.fn(),
+      unarchiveSession: vi.fn(),
+      requestSessionRename: vi.fn(),
+      copySessionId: vi.fn(async () => {}),
+      request: vi.fn(),
+    }
+    render(<SessionManager {...managerProps} />)
+    expect(screen.queryByText('Test Work')).toBeNull()
+    expect(screen.queryByText('Legacy Chat')).toBeNull()
+
+    // Switching SessionManager back to Test reveals Test Work and Legacy Chat again.
+    act(() => { spaceScope.set(testScope) })
+    expect(screen.getByText('Test Work')).toBeTruthy()
+    expect(screen.getByText('Legacy Chat')).toBeTruthy()
+  })
+
+  it('defaults startSession to spaceScope.defaultWorkspaceId and resets active session selection on Space switch', async () => {
+    const ctx = new Context()
+    const allowed: HostObservable<boolean> = createSnapshotStore(true)
+    ctx.provide('shortcuts', { register: () => () => {}, catalog: createSnapshotStore([]) })
+    ctx.provide('uiConversation', {})
+    await ctx.plugin(SlotRegistry).await()
+    ctx.provide('remoteAccess', { source: () => allowed })
+    const panelInfo = createSnapshotStore<PanelInfo>({ activePanelId: 'spaces' as MainPanelId })
+    const selectPanel = vi.fn((activePanelId: PanelInfo['activePanelId']) => { panelInfo.set({ activePanelId }) })
+    ctx.provide('layout', { selectPanel, panelInfo, beginNavigation: () => new AbortController().signal })
+    ctx.provide('breadcrumbs', new BreadcrumbRegistry(panelInfo))
+
+    const wsTest = ws('ws-test', '/home/.dsh/workspaces/test', ['sess-test'], 'Test Root')
+    const wsPersonal = ws('ws-personal', '/home/.dsh/workspaces/personal', [], 'Personal Root')
+    const workspacesList = createSnapshotStore<WorkspaceSnapshot>({
+      items: [wsTest, wsPersonal],
+      archivedSessionIds: [],
+      pinnedSessionIds: [],
+      state: 'idle',
+      phase: 'ready',
+      error: null,
+    })
+    const sessionsList = createSnapshotStore<SessionListState>({
+      ids: [sid('sess-test')],
+      byId: { [sid('sess-test')]: summary('sess-test', 100, { cwd: '/home/.dsh/workspaces/test' }) },
+      phase: 'ready',
+      projectionsBySession: {},
+    })
+    const createSession = vi.fn(async (input: { workspaceId?: WorkspaceId }) => {
+      const id = sid(`created-${input.workspaceId ?? 'none'}`)
+      sessionsList.set({
+        ...sessionsList.getSnapshot(),
+        ids: [...sessionsList.getSnapshot().ids, id],
+        byId: { ...sessionsList.getSnapshot().byId, [id]: summary(id, 200, { cwd: '/home/.dsh/workspaces/personal' }) },
+      })
+      return id
+    })
+    const released: string[] = []
+    const history = createSnapshotStore<Pick<SessionSnapshot, 'openState' | 'subagent'>>({ openState: 'open', subagent: null })
+    const session = { rename: vi.fn(), getSnapshot: () => history.getSnapshot() }
+    const sessionsService = {
+      list: sessionsList,
+      create: createSession,
+      retain: (target: SessionId) => ({
+        sessionId: target,
+        release: () => { released.push(target) },
+      }),
+      binding: () => ({ session }),
+      subagentAddress: () => undefined,
+      refreshProjections: vi.fn(async () => {}),
+      search: vi.fn(async () => ({ ok: true as const, value: { items: [], hasMore: false } })),
+      searchResultLimit: 20,
+      fork: vi.fn(),
+      using: vi.fn(),
+    }
+    const workspacesService = {
+      list: workspacesList,
+      create: vi.fn(),
+      rename: vi.fn(),
+      delete: vi.fn(),
+      insertBefore: vi.fn(),
+      archiveSession: vi.fn(),
+      deleteSession: vi.fn(),
+      unarchiveSession: vi.fn(),
+      pinSession: vi.fn(),
+      unpinSession: vi.fn(),
+      initializeDefault: vi.fn(),
+    }
+    ctx.provide('sessions', sessionsService as never)
+    ctx.provide('workspaces', workspacesService as never)
+    const locale = new LocaleRuntime(ctx)
+    locale.setLocale('zh')
+    ctx.provide('locale', locale)
+    new TestRemote(ctx, {
+      directoryPicker: {
+        pick: async () => ({ ok: true as const, value: null }),
+        list: async () => ({ ok: true as const, value: { path: '/', entries: [], ancestors: [] } }),
+        createDirectory: async () => ({ ok: true as const, value: '/new' }),
+      },
+    })
+
+    apply(ctx)
+
+    const scopeStore = createSnapshotStore<WorkspaceSpaceScope>({
+      activeSpaceId: 'space-test',
+      primarySpaceId: 'space-test',
+      allowedWorkspaceIds: new Set([wid('ws-test')]),
+      foreignWorkspaceIds: new Set([wid('ws-personal')]),
+      boundSessionIds: new Set([sid('sess-test')]),
+      foreignSessionIds: new Set(),
+      defaultWorkspaceId: wid('ws-test'),
+    })
+    const unregister = ctx.uiWorkspace.spaceScope.register('space', scopeStore)
+
+    // Open a Test Space session, then stay on a Space panel and switch to Personal Space.
+    ctx.uiWorkspace.openSession(sid('sess-test'))
+    selectPanel.mockClear()
+    panelInfo.set({ activePanelId: 'spaces' as MainPanelId })
+
+    scopeStore.set({
+      activeSpaceId: 'space-personal',
+      primarySpaceId: 'space-test',
+      allowedWorkspaceIds: new Set([wid('ws-personal')]),
+      foreignWorkspaceIds: new Set([wid('ws-test')]),
+      boundSessionIds: new Set(),
+      foreignSessionIds: new Set([sid('sess-test')]),
+      defaultWorkspaceId: wid('ws-personal'),
+    })
+
+    // Epoch reset releases Space A's pinned session without hijacking the active Space panel.
+    expect(released).toContain('sess-test')
+    expect(selectPanel).not.toHaveBeenCalled()
+
+    // Unscoped startSession() in Personal defaults strictly to Personal's defaultWorkspaceId (ws-personal), never ws-test.
+    ctx.uiWorkspace.startSession()
+    await vi.waitFor(() => {
+      expect(createSession).toHaveBeenCalledWith({ workspaceId: wid('ws-personal') })
+    })
+
+    unregister()
+    await ctx.fiber.dispose()
+  })
+})

@@ -54,6 +54,30 @@ describe('doc projection', () => {
     expect(domain.get('doc', EntityId(made.value.id), human(bareOwner, bare.id))).toBeUndefined()
     expect(domain.query('doc', {}, human(bareOwner, bare.id)).items).toEqual([])
   })
+
+  it('never exposes a resident persona page as a user document even when stored as legacy content prose', async () => {
+    const host = await fixture()
+    const { ctx, domain, owner, human, registry, space } = host
+    const { page: personaPage } = await registry.createPage({
+      spaceId: space.id, title: '111', actorId: owner,
+      kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: '',
+    })
+    const { page: normalDoc } = await registry.createPage({
+      spaceId: space.id, title: 'Real Doc', actorId: owner,
+      kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: 'body',
+    })
+    const resident = {
+      id: 'res-111',
+      name: '111',
+      state: 'active',
+      charter: { personaPage: { spaceId: space.id, pageId: personaPage.id } },
+    }
+    const stubResidents = Reflect.get(ctx, 'residents') as { list?: () => readonly unknown[] }
+    stubResidents.list = () => [resident]
+    expect(domain.get('doc', EntityId(personaPage.id), human(owner))).toBeUndefined()
+    expect(listDocs(host).map(doc => doc.id)).not.toContain(personaPage.id)
+    expect(listDocs(host).map(doc => doc.id)).toContain(normalDoc.id)
+  })
 })
 
 describe('doc edits and undo', () => {

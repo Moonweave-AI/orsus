@@ -250,10 +250,16 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
         const spaceAdmins = active.filter(member => member.role === 'admin').map(member => member.principalId)
         return [...new Set([...spaceOwners, ...spaceAdmins, ...organizationApprovers(ctx)])]
       }
+      const spaceOf = (resident: ResidentId): string | undefined => {
+        const raw = inboxCtx.residents.get(resident)?.charter.personaPage.spaceId.trim()
+        if (raw !== undefined && raw !== '' && raw !== '$local') return raw
+        const spaces = ctx.get('spaceRegistry')?.listSpaces()
+        return spaces?.find(space => !space.deleted && space.lifecycle === 'active' && !space.archived)?.id ?? spaces?.[0]?.id
+      }
       const disposePort = service.registerInbox(
         createHumanInboxPort(inboxCtx.humanInbox, recipients, config.fallbackApprovers, config.maxArgumentChars, {
           now: () => options.clock.now().getTime(), ttlMs: config.continuationTtlMinutes * 60_000,
-        }),
+        }, spaceOf),
       )
       const pendingConfirmations = new Set<Promise<void>>()
       const waker = createContinuationWaker(ctx, inboxCtx.humanInbox, { now: () => options.clock.now().getTime() })

@@ -119,6 +119,9 @@ export function PersonPeek({ t, id, commands, useModel, locale, openMessages, op
             plugins={model.plugins ?? []}
             locale={locale}
             openInbox={openInbox}
+            onRetire={() => { setDialog('retire') }}
+            onRestore={() => { setDialog('restore') }}
+            onPurge={() => { setDialog('purge') }}
             onClose={() => { setDialog(null) }}
             onDone={report}
           />
@@ -244,6 +247,7 @@ function AgentBody({
               }}>{t('peek.unassign')}</button>
             )}
             <button type="button" className={`${css.menuItem} ${css.danger}`} role="menuitem" onClick={() => { close(); onOpen('retire') }}>{t('retire')}</button>
+            <button type="button" className={`${css.menuItem} ${css.danger}`} role="menuitem" onClick={() => { close(); onOpen('purge') }}>{t('delete.forever')}</button>
           </>))}
         </Dropdown>
       </div>
@@ -280,7 +284,7 @@ function AgentBody({
       </section>
       <section className={css.psec}>
         <h4 className={css.pheading}>{t('org.changes')}</h4>
-        <Activity t={t} commands={commands} people={model.people} locale={locale} openInbox={openInbox} entityId={agent.id} compact />
+        <Activity t={t} commands={commands} people={model.people} locale={locale} openInbox={openInbox} entityId={agent.id} compact onNotice={onReport} />
       </section>
     </>
   )

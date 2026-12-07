@@ -85,6 +85,39 @@ describe('direct creation', () => {
     expect(snapshot.pages.map(page => page.id)).toContain(created.personaPageId)
     expect(snapshot.navigationPageIds).not.toContain(created.personaPageId)
     expect(snapshot.navigationPageIds).toContain(document.id)
+    const personaPage = host.ctx.spaceRegistry.getPage(created.personaPageId)
+    expect(personaPage).toMatchObject({ kind: 'organization', organizationRole: 'index' })
+  })
+
+  it('migrates legacy content persona pages to organizationRole index on startup idempotently', async () => {
+    const disk = await makeDisk()
+    const first = await boot(disk)
+    const { spaceId, owner } = first.identity
+    // Simulate a legacy pre-#14 agent whose persona page was created as kind: 'content' alongside a user doc.
+    const originalCreatePage = first.ctx.spaceRegistry.createPage.bind(first.ctx.spaceRegistry)
+    vi.spyOn(first.ctx.spaceRegistry, 'createPage').mockImplementationOnce((input, preconditions) =>
+      originalCreatePage({ ...input, kind: 'content', organizationRole: null }, preconditions))
+    const created = await first.must<CreateAgentResult>('createAgent', first.creation({
+      requestId: 'legacy-111', name: '111',
+    }))
+    const { page: userDoc } = await first.ctx.spaceRegistry.createPage({
+      requestId: 'regular-user-doc', actorId: owner.principalId, spaceId,
+      title: 'Notes', kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: 'hello',
+    })
+    expect(first.ctx.spaceRegistry.getPage(created.personaPageId)).toMatchObject({ kind: 'content', organizationRole: null })
+    await stopHost(first.ctx)
+
+    // First restart reconciles the legacy content persona page to organizationRole: 'index' and spares user docs.
+    const second = await boot(disk, { identity: first.identity })
+    expect(second.ctx.spaceRegistry.getPage(created.personaPageId)?.organizationRole).toBe('index')
+    expect(second.ctx.spaceRegistry.getPage(userDoc.id)).toMatchObject({ kind: 'content', organizationRole: null })
+    await stopHost(second.ctx)
+
+    // Second restart is idempotent.
+    const third = await boot(disk, { identity: first.identity })
+    expect(third.ctx.spaceRegistry.getPage(created.personaPageId)?.organizationRole).toBe('index')
+    expect(third.ctx.spaceRegistry.getPage(userDoc.id)?.organizationRole).toBeNull()
+    await stopHost(third.ctx)
   })
 
   it('assigns a vacant role and returns the same agent when the request is repeated', async () => {

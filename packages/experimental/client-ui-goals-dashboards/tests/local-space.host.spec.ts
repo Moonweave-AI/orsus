@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { mountLocalOrganizationSpace, resolveLocalOwner, type VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
+import { schemaKit } from '@moonweaveai/dsh-experimental-workspace-domain'
 import Space from '@moonweaveai/dsh-space'
 import * as Pages from '../src/index.ts'
 
@@ -44,6 +45,7 @@ async function fixture(
   ctx.provide('verifiedSpaceMember', () => member)
   kinds.clear()
   ctx.provide('workspaceDomain', {
+    schemaKit,
     registerKind: (name: string, adapter: never) => { kinds.set(name, adapter); return () => { kinds.delete(name) } },
     registerAction: () => () => {},
   } as never)
@@ -72,14 +74,16 @@ async function fixture(
 }
 
 describe('multi-space goals domain', () => {
-  it('mounts immediately and serves any active Space created before or after mount', async () => {
-    const host = await fixture()
+  it('mounts immediately, serves any active Space created before or after mount, and never wildcards unscoped rows', async () => {
+    const rows: ReturnType<typeof makeObjective>[] = [makeObjective('unscoped')]
+    const host = await fixture(new MemoryStorageMedia(), rows)
     await host.mount()
     expect(host.ctx.get('goalsDomain')).toBeInstanceOf(Pages.GoalsDomain)
     expect(host.ctx.get('workMetrics')).toBeInstanceOf(Pages.WorkMetricsService)
 
     const first = await host.create('First')
     const second = await host.create('Second')
+    rows.push(makeObjective('o-first', first), makeObjective('o-second', second))
     expect(served(first)).toBe(1)
     expect(served(second)).toBe(1)
     expect(served('nonexistent')).toBe(0)
@@ -105,8 +109,10 @@ describe('multi-space goals domain', () => {
   })
 
   it('mounts directly when configured with an explicit spaceId', async () => {
-    const host = await fixture()
+    const rows: ReturnType<typeof makeObjective>[] = []
+    const host = await fixture(new MemoryStorageMedia(), rows)
     const home = await host.create('Explicit')
+    rows.push(makeObjective('o-home', home))
     host.as(home)
     await host.ctx.plugin(Pages, { spaceId: home }).await()
     expect(served(home)).toBe(1)

@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import {
-  apply, Config, createObjectivesPlugin, inject, KeyResultId, keyResultSchema, name, retainedNorthStarSchema, objectiveDomainSpec,
-  objectiveSchema, ObjectiveId, LinkedProjectId, BindingSourceId, bindingSchema, targetSchema,
+  apply, Config, createObjectivesPlugin, inject, KeyResultId, keyResultSchema, name, ObjectivesEngine, retainedNorthStarSchema,
+  objectiveDomainSpec, objectiveSchema, ObjectiveId, LinkedProjectId, BindingSourceId, bindingSchema, targetSchema,
 } from '../src/index.ts'
 import { ada, alice, boot, contexts, keyResult, MINUTE, objective, PERIOD, START } from './harness.ts'
 
@@ -159,6 +159,78 @@ describe('plugin wiring', () => {
       .flatMap(item => item.patches.filter(p => p.kind === 'goal' && p.id === obj.id && p.op === 'put'))
     expect(goalPatches.length).toBeGreaterThanOrEqual(2)
     expect(goalPatches[1]!.rev).toBeGreaterThan(goalPatches[0]!.rev)
+  })
+
+  it('backfills legacy unscoped objectives on startup, filters objectives/tree by spaceId, and enforces strict Space scope in refreshTaskRates', async () => {
+    const media = new MemoryStorageMedia()
+    const seedCtx = new Context()
+    try {
+      await mountMemoryStorageDomain(seedCtx, { media })
+      const domain = await seedCtx.storageDomain.open(objectiveDomainSpec)
+      await domain.table('objectives').put(ObjectiveId('legacy-obj'), {
+        id: ObjectiveId('legacy-obj'),
+        title: 'Legacy Objective',
+        owner: ada,
+        period: PERIOD,
+        state: 'active',
+        createdAt: START.getTime(),
+        updatedAt: START.getTime(),
+      })
+      await domain.close()
+    } finally {
+      await seedCtx.fiber.dispose()
+    }
+
+    const ctx = new Context()
+    contexts.push(ctx)
+    await mountMemoryStorageDomain(ctx, { media })
+    ctx.provide('spaceRegistry', {
+      listSpaces: () => [{ id: 'space-archived', archived: true }, { id: 'space-a', archived: false }, { id: 'space-b', archived: false }],
+    } as never)
+    await ctx.plugin(createObjectivesPlugin({ clock: createFakeClock(START) }), Config({}))
+
+    expect(ctx.objectives.objective(ObjectiveId('legacy-obj'))?.spaceId).toBe('space-a')
+
+    const bObj = await ctx.objectives.createObjective({ spaceId: 'space-b', title: 'Space B Goal', owner: ada, period: PERIOD, state: 'active' })
+    const unscoped = await ctx.objectives.createObjective({ title: 'Unscoped Goal', owner: ada, period: PERIOD, state: 'active' })
+
+    expect(ctx.objectives.objectives('space-a').map(row => row.id)).toEqual([ObjectiveId('legacy-obj')])
+    expect(ctx.objectives.objectives('space-b').map(row => row.id)).toEqual([bObj.id])
+    expect(ctx.objectives.tree('space-a').map(node => node.objective.id)).toEqual([ObjectiveId('legacy-obj')])
+    expect(ctx.objectives.tree('space-b').map(node => node.objective.id)).toEqual([bObj.id])
+
+    const aKr = await ctx.objectives.createKeyResult({
+      objectiveId: ObjectiveId('legacy-obj'),
+      title: 'A rate',
+      target: { kind: 'task-rate' },
+      binding: { kind: 'task-rate', scope: { kind: 'project', id: 'p-a' } },
+    }, ada)
+    const bKr = await ctx.objectives.createKeyResult({
+      objectiveId: bObj.id,
+      title: 'B rate',
+      target: { kind: 'task-rate' },
+      binding: { kind: 'task-rate', scope: { kind: 'project', id: 'p-b' } },
+    }, ada)
+    await ctx.objectives.createKeyResult({
+      objectiveId: unscoped.id,
+      title: 'Unscoped rate',
+      target: { kind: 'task-rate' },
+      binding: { kind: 'task-rate', scope: { kind: 'project', id: 'p-u' } },
+    }, ada)
+
+    const resolved: string[] = []
+    ctx.objectives.registerResolver('task-rate', {
+      resolve: (binding) => {
+        if (binding.kind === 'task-rate') resolved.push(binding.scope.id)
+        return Promise.resolve({ value: 0.5, sampledAt: START.getTime() })
+      },
+    })
+
+    if (!(ctx.objectives instanceof ObjectivesEngine)) throw new Error('expected ObjectivesEngine')
+    const bOutcomes = await ctx.objectives.refreshTaskRates('space-b')
+    expect(bOutcomes.map(item => item.id)).toEqual([bKr.id])
+    expect(resolved).toEqual(['p-b'])
+    expect(ctx.objectives.keyResult(aKr.id)?.current).toBe(0)
   })
 })
 

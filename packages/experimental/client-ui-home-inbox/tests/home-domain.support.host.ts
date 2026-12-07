@@ -105,7 +105,11 @@ export async function boot(config: Partial<HomeDomainConfig> = {}, options: { re
             later: isInboxDeferred(row, actor.id, now),
             ...(snoozed === undefined ? {} : { snoozedUntil: snoozed }),
             ...(row.risk === undefined ? {} : { risk: { level: row.risk.level } }),
-            ...(row.toolCall === undefined ? {} : { toolCall: { toolName: row.toolCall.toolName } }),
+            ...(row.toolCall === undefined
+              ? {}
+              : { toolCall: { toolName: row.toolCall.toolName, sessionId: row.toolCall.sessionId } }),
+            ...(row.basis.trigger?.startsWith('chat:') === true ? { channelId: row.basis.trigger.slice('chat:'.length) } : {}),
+            section: row.section,
           }
         }),
         nextCursor: last !== undefined && slice.length < rest.length ? last.id : null,

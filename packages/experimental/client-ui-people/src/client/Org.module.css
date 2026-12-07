@@ -165,3 +165,5 @@
 .err { margin: 0; font-size: var(--dsw-font-size-13); line-height: 18px; color: var(--dsw-danger-fg); }
 .errBanner { padding: 8px 12px; border-radius: var(--dsw-radius-8); background: var(--dsw-danger-bg); color: var(--dsw-danger-fg); border: 1px solid var(--dsw-danger-border); font-size: var(--dsw-font-size-13); }
 .warnBanner { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: var(--dsw-radius-8); background: var(--dsw-warn-bg); color: var(--dsw-warn-fg); font-size: var(--dsw-font-size-13); }
+.dangerZone { display: flex; flex-direction: column; gap: var(--dsw-space-2); padding-top: var(--dsw-space-2); border-top: 1px solid var(--dsw-border-subtle); }
+.dangerHeading { margin: 0; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-danger-fg); }

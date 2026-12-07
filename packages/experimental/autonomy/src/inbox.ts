@@ -19,6 +19,13 @@ import {
  */
 export type RecipientLookup = (resident: ResidentId) => readonly PrincipalId[]
 
+/**
+ * Owning Space identifier of a resident, when known.
+ * @param resident - resident that authored the inbox item.
+ * @returns the resident's persona Space id, or undefined when unavailable.
+ */
+export type SpaceLookup = (resident: ResidentId) => string | undefined
+
 /** Line that tells a human the turn behind an action carried untrusted input. */
 const UNTRUSTED_NOTICE = 'The turn carried untrusted input.'
 
@@ -52,12 +59,14 @@ export interface ContinuationItemOptions {
 function createContinuationPort(
   inbox: Pick<HumanInboxService, 'suspendToolCall' | 'consumeContinuation'>,
   recipientsOf: (resident: ResidentId) => readonly PrincipalId[],
+  spaceIdOf: (resident: ResidentId) => string | undefined,
   options: ContinuationItemOptions,
 ): AutonomyContinuationPort | undefined {
   const { suspendToolCall, consumeContinuation } = inbox
   if (suspendToolCall === undefined || consumeContinuation === undefined) return undefined
   return {
     async suspend(suspension) {
+      const spaceId = spaceIdOf(suspension.residentId)
       const item = await suspendToolCall.call(inbox, {
         item: {
           kind: 'approval',
@@ -67,6 +76,7 @@ function createContinuationPort(
           body: suspension.untrusted ? `${UNTRUSTED_NOTICE}\n${suspension.reason}` : suspension.reason,
           basis: { trigger: `activation ${suspension.activation.id}` },
           section: 'approvals',
+          ...spaceId === undefined ? {} : { spaceId },
           expiresAt: options.now() + options.ttlMs,
         },
         activationId: suspension.activation.id,
@@ -96,6 +106,7 @@ function createContinuationPort(
  * @param fallback - recipients used when the charter names no human.
  * @param maxArgumentChars - longest argument JSON text stored in a body.
  * @param continuation - clock and lifetime of continuation items.
+ * @param spaceOf - optional lookup returning the resident's owning Space id.
  * @returns the operations autonomy registers.
  */
 export function createHumanInboxPort(
@@ -104,6 +115,7 @@ export function createHumanInboxPort(
   fallback: readonly PrincipalId[],
   maxArgumentChars: number,
   continuation: ContinuationItemOptions,
+  spaceOf?: SpaceLookup,
 ): AutonomyInboxPort {
   const openDrafts = new Map<string, InboxItemId>()
   const recipientsOf = (resident: ResidentId): readonly PrincipalId[] => {
@@ -112,11 +124,16 @@ export function createHumanInboxPort(
     if (chosen.length === 0) throw new AutonomyNoRecipient(resident)
     return chosen
   }
+  const spaceIdOf = (resident: ResidentId): string | undefined => {
+    const raw = spaceOf?.(resident)?.trim()
+    return raw !== undefined && raw !== '' && raw !== '$local' ? raw : undefined
+  }
   const to = (record: AutonomyActionRecord): readonly PrincipalId[] => recipientsOf(record.residentId)
   return {
-    continuations: createContinuationPort(inbox, recipientsOf, continuation),
+    continuations: createContinuationPort(inbox, recipientsOf, spaceIdOf, continuation),
     describeApproval: detail => inbox.describeToolApproval(detail),
     async postMemoryConfirmation(request) {
+      const spaceId = spaceIdOf(request.residentId)
       const item = await inbox.post({
         kind: 'proposal',
         to: recipientsOf(request.residentId),
@@ -125,6 +142,7 @@ export function createHumanInboxPort(
         body: `Resident ${request.residentId} asks you to confirm: ${request.statement}`,
         basis: { trigger: `memory-confirmation:${request.session}`, facts: [request.fact] },
         section: MEMORY_CONFIRMATION_SECTION,
+        ...spaceId === undefined ? {} : { spaceId },
       })
       return item.id
     },
@@ -136,6 +154,7 @@ export function createHumanInboxPort(
       const { title, body } = describe(record, maxArgumentChars)
       const rawArguments = JSON.stringify(record.arguments)
       const argumentsPreview = rawArguments.length > maxArgumentChars ? rawArguments.slice(0, maxArgumentChars) : rawArguments
+      const spaceId = spaceIdOf(record.residentId)
       const item = await inbox.post({
         kind: 'draft',
         to: to(record),
@@ -144,6 +163,7 @@ export function createHumanInboxPort(
         body,
         basis: { trigger: `session ${record.session}` },
         section: 'drafts',
+        ...spaceId === undefined ? {} : { spaceId },
         toolCall: {
           sessionId: SessionId(record.session),
           toolName: record.toolName,
@@ -155,6 +175,7 @@ export function createHumanInboxPort(
     },
     async postReport(record) {
       const { title, body } = describe(record, maxArgumentChars)
+      const spaceId = spaceIdOf(record.residentId)
       await inbox.post({
         kind: 'brief',
         to: to(record),
@@ -163,6 +184,7 @@ export function createHumanInboxPort(
         body,
         basis: { trigger: `session ${record.session}` },
         section: 'reports',
+        ...spaceId === undefined ? {} : { spaceId },
       })
     },
   }

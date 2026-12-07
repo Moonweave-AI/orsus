@@ -6,7 +6,10 @@
 
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
-import { PERSON_KIND, bump, dropPatch, invalid, requireManager, type PeopleEnv } from './support.ts'
+import { scopedTable, scopedTxTable } from '@moonweaveai/dsh-storage-domain'
+import { bindingsOf, consequenceOf, handOver, holdingsOf } from './departure.ts'
+import { lifecycleFor } from './people.ts'
+import { PERSON_KIND, bump, dropPatch, invalid, requireManager, translate, withInFlightPerson, type PeopleEnv } from './support.ts'
 
 const DELEGATE: Readonly<Record<'project' | 'task' | 'doc' | 'file' | 'goal', string>> = {
   project: 'purgeProject',
@@ -21,7 +24,8 @@ const DELEGATE: Readonly<Record<'project' | 'task' | 'doc' | 'file' | 'goal', st
  * @param env - services and revision counters.
  * @returns the disposer that removes the registration.
  */
-export function registerPurge({ ctx, domain }: PeopleEnv): () => void {
+export function registerPurge(env: PeopleEnv): () => void {
+  const { ctx, domain, inFlightPersons } = env
   const sk = ctx.workspaceDomain.schemaKit
   const purgeInput = sk.object({
     kind: sk.enum(['project', 'task', 'doc', 'file', 'goal', 'person'] as const),
@@ -29,7 +33,7 @@ export function registerPurge({ ctx, domain }: PeopleEnv): () => void {
   })
   return ctx.workspaceDomain.registerAction('purge', {
     authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
-    summary: 'Permanently purge a retired person or delegate purging a trashed workspace entity.',
+    summary: 'Permanently purge an agent, a removed member, or a trashed workspace entity.',
     input: purgeInput,
     plan(input, actor) {
       requireManager(ctx, actor)
@@ -46,34 +50,45 @@ export function registerPurge({ ctx, domain }: PeopleEnv): () => void {
           },
         }
       }
-      if (domain.table('purged').get(input.id) !== undefined) throw invalid('person.not-found', { id: input.id })
+      if (scopedTable(domain.table('purged'), actor.spaceId).get(input.id) !== undefined) throw invalid('person.not-found', { id: input.id })
       const agent = ctx.residents.get(ResidentId(input.id))
       if (agent !== undefined && agent.charter.personaPage.spaceId === actor.spaceId) {
-        if (agent.state !== 'archived') throw invalid('purge.not-retired', { name: agent.name })
+        const active = agent.state !== 'archived'
+        const held = active ? holdingsOf(ctx, { kind: 'agent', resident: agent.id }, actor.spaceId) : undefined
+        const bindings = held === undefined ? [] : bindingsOf(held, undefined)
         return {
           target: { kind: PERSON_KIND, id: EntityId(agent.id), label: agent.name },
           text: { key: 'people.person-purged', params: { name: agent.name } },
           ask: { key: 'people.person-purge-ask', params: { name: agent.name } },
+          ...held === undefined ? {} : { consequence: consequenceOf(held), bindings },
           // A purge cannot be undone: `restoreAgent` brings the agent back instead.
           async apply() {
-            await domain.transaction((tx) => { tx.table('purged').put(agent.id, { at: Date.now(), by: actor.id }) })
-            const rev = await bump(domain, PERSON_KIND, agent.id)
-            return { value: agent.id, patches: [dropPatch(PERSON_KIND, agent.id, rev + 1)] }
+            return await withInFlightPerson(inFlightPersons, actor.spaceId, agent.id, async () => {
+              const handed = held === undefined ? [] : await translate(() => handOver(env, actor.spaceId, held, undefined))
+              if (active) {
+                await translate(() => lifecycleFor(ctx, actor).archive(agent.id))
+              }
+              await domain.transaction((tx) => {
+                scopedTxTable(tx.table('purged'), actor.spaceId).put(agent.id, { spaceId: actor.spaceId, at: Date.now(), by: actor.id })
+              })
+              const rev = await bump(domain, actor.spaceId, PERSON_KIND, agent.id)
+              return { value: agent.id, patches: [dropPatch(PERSON_KIND, agent.id, rev + 1), ...handed] }
+            })
           },
         }
       }
-      const removed = domain.table('removed').get(input.id)
-      if (removed !== undefined && removed.spaceId === actor.spaceId) {
+      const removed = scopedTable(domain.table('removed'), actor.spaceId).get(input.id)
+      if (removed !== undefined) {
         return {
           target: { kind: PERSON_KIND, id: EntityId(removed.principalId), label: removed.name },
           text: { key: 'people.person-purged', params: { name: removed.name } },
           ask: { key: 'people.person-purge-ask', params: { name: removed.name } },
           async apply() {
             await domain.transaction((tx) => {
-              tx.table('removed').delete(removed.principalId)
-              tx.table('purged').put(removed.principalId, { at: Date.now(), by: actor.id })
+              scopedTxTable(tx.table('removed'), actor.spaceId).delete(removed.principalId)
+              scopedTxTable(tx.table('purged'), actor.spaceId).put(removed.principalId, { spaceId: actor.spaceId, at: Date.now(), by: actor.id })
             })
-            const rev = await bump(domain, PERSON_KIND, removed.principalId)
+            const rev = await bump(domain, actor.spaceId, PERSON_KIND, removed.principalId)
             return { value: removed.principalId, patches: [dropPatch(PERSON_KIND, removed.principalId, rev + 1)] }
           },
         }

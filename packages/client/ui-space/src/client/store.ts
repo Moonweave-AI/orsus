@@ -81,6 +81,8 @@ const EMPTY: SpaceScreen = {
   project: [],
   bindings: [],
   managedSessionIds: [],
+  spaceWorkspaces: {},
+  spaceSessions: {},
   bindingsReady: false,
   bindingsError: null,
   resources: {},
@@ -250,6 +252,8 @@ export class SpaceScreenStore {
       this.replace({ ...this.screen, bindings: bindings.ok ? bindings.value.bindings : [],
         managedSessionIds: bindings.ok ? bindings.value.managedSessionIds : this.screen.managedSessionIds,
         executionSessionIds: bindings.ok ? bindings.value.executionSessionIds ?? [] : this.screen.executionSessionIds ?? [],
+        spaceWorkspaces: bindings.ok ? bindings.value.spaceWorkspaces ?? {} : this.screen.spaceWorkspaces ?? {},
+        spaceSessions: bindings.ok ? bindings.value.spaceSessions ?? {} : this.screen.spaceSessions ?? {},
         bindingsReady: bindings.ok, bindingsError: bindings.ok ? null : bindings.error.message })
       if (!listed.ok) {
         this.failRefresh(listed.error)
@@ -266,6 +270,8 @@ export class SpaceScreenStore {
         this.replace({ ...EMPTY, actorId: this.screen.actorId, memberName: this.screen.memberName, status: 'ready',
           spaces: listed.value.spaces, bindings: this.screen.bindings, bindingsReady: this.screen.bindingsReady,
           bindingsError: this.screen.bindingsError, managedSessionIds: this.screen.managedSessionIds,
+          spaceWorkspaces: this.screen.spaceWorkspaces ?? {},
+          spaceSessions: this.screen.spaceSessions ?? {},
           projectWorkspaces: this.screen.projectWorkspaces ?? {} })
         return
       }
@@ -334,6 +340,8 @@ export class SpaceScreenStore {
         bindings: bindings.ok ? bindings.value.bindings : [],
         managedSessionIds: bindings.ok ? bindings.value.managedSessionIds : this.screen.managedSessionIds,
         executionSessionIds: bindings.ok ? bindings.value.executionSessionIds ?? [] : this.screen.executionSessionIds ?? [],
+        spaceWorkspaces: bindings.ok ? bindings.value.spaceWorkspaces ?? {} : this.screen.spaceWorkspaces ?? {},
+        spaceSessions: bindings.ok ? bindings.value.spaceSessions ?? {} : this.screen.spaceSessions ?? {},
         bindingsReady: bindings.ok, bindingsError: bindings.ok ? null : bindings.error.message,
         avatars,
         resources: { ...resources, ...this.screen.resources },

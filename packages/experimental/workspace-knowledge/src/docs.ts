@@ -35,6 +35,20 @@ export function isDoc(page: Page): boolean {
 }
 
 /**
+ * Whether a ledger page is the persona anchor page of any registered resident agent.
+ * @param ports - Host services.
+ * @param pageId - ledger page id.
+ * @returns true when a resident's charter points at `pageId`.
+ */
+export function isResidentPersonaPage(ports: KnowledgePorts, pageId: string): boolean {
+  return ports.residents?.list?.().some(resident => resident.charter.personaPage.pageId === pageId) === true
+}
+
+function isUserDoc(ports: KnowledgePorts, page: Page): boolean {
+  return isDoc(page) && !isResidentPersonaPage(ports, page.id)
+}
+
+/**
  * Revision of a doc: the ledger's last-update instant in milliseconds. Every field the doc projects, including trash
  * state, moves it.
  * @param page - ledger page.
@@ -58,7 +72,7 @@ const DOC_LINK_REFERENCE = /\[[^\]]*\]\((?:page:)?([A-Za-z0-9_-]+)\)/g
 const WIKILINK_REFERENCE = /\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g
 
 function docReferencesFromText(ports: KnowledgePorts, spaceId: string, selfId: string, text: string): string[] {
-  const activeDocs = ports.space.listPages(spaceId).filter(page => isDoc(page) && page.lifecycle === 'active' && page.id !== selfId)
+  const activeDocs = ports.space.listPages(spaceId).filter(page => isUserDoc(ports, page) && page.lifecycle === 'active' && page.id !== selfId)
   const byId = new Set(activeDocs.map(page => page.id))
   const byTitle = new Map(activeDocs.map(page => [page.title.trim().toLowerCase(), page.id]))
   const targets = new Set<string>()
@@ -164,7 +178,7 @@ function referencesOf(ports: KnowledgePorts, actor: WorkspaceActor, only?: strin
   for (const view of views) {
     const target = ports.space.getPage(view.toPageId)
     if (target === undefined || target.lifecycle !== 'active') continue
-    const bucket = target.kind === 'task' ? tasks : isDoc(target) ? docs : undefined
+    const bucket = target.kind === 'task' ? tasks : isUserDoc(ports, target) ? docs : undefined
     if (bucket === undefined) continue
     const set = bucket.get(view.fromPageId) ?? new Set<string>()
     set.add(target.id)
@@ -241,7 +255,7 @@ function entity(ports: KnowledgePorts, page: Page, order: number, refs: Referenc
  * @returns readable doc pages with sibling ranks.
  */
 function readable(ports: KnowledgePorts, actor: WorkspaceActor): { page: Page; order: number }[] {
-  const pages = ports.space.listPages(actor.spaceId).filter(page => isDoc(page))
+  const pages = ports.space.listPages(actor.spaceId).filter(page => isUserDoc(ports, page))
   const rank = new Map<string, number>()
   const byParent = Map.groupBy(pages, page => page.parentId ?? '')
   for (const siblings of byParent.values()) {
@@ -376,7 +390,7 @@ function adapter(ports: KnowledgePorts): KindAdapter {
         if (raw === '') return { status: 'none' }
         const stripped = raw.startsWith(`dsh://${DOC_KIND}/`) ? raw.slice(`dsh://${DOC_KIND}/`.length) : raw
         const direct = ports.space.getPage(stripped)
-        if (direct !== undefined && direct.spaceId === actor.spaceId && isDoc(direct) && canRead(ports, direct.id, actor)) {
+        if (direct !== undefined && direct.spaceId === actor.spaceId && isUserDoc(ports, direct) && canRead(ports, direct.id, actor)) {
           return { status: 'exact', id: EntityId(direct.id), summary: summarizePageQuick(ports, direct) }
         }
         const lower = stripped.toLowerCase()
@@ -418,7 +432,7 @@ function adapter(ports: KnowledgePorts): KindAdapter {
     },
     get(id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined {
       const page = ports.space.getPage(id)
-      if (page === undefined || page.spaceId !== actor.spaceId || !isDoc(page) || !canRead(ports, page.id, actor)) return undefined
+      if (page === undefined || page.spaceId !== actor.spaceId || !isUserDoc(ports, page) || !canRead(ports, page.id, actor)) return undefined
       const order = readable(ports, actor).find(row => row.page.id === id)?.order ?? 0
       return entity(ports, page, order, referencesOf(ports, actor, page.id), true)
     },
@@ -427,7 +441,7 @@ function adapter(ports: KnowledgePorts): KindAdapter {
 
 /** Doc pages below `rootId` in the given lifecycle, parents before children. */
 function subtreeOf(ports: KnowledgePorts, spaceId: string, rootId: string, lifecycle: 'active' | 'trashed'): Page[] {
-  const pages = ports.space.listPages(spaceId).filter(page => isDoc(page))
+  const pages = ports.space.listPages(spaceId).filter(page => isUserDoc(ports, page))
   const out: Page[] = []
   const queue = [rootId]
   for (let current = queue.shift(); current !== undefined; current = queue.shift()) {
@@ -442,7 +456,7 @@ function putPatch(ports: KnowledgePorts, id: string): EntityPatch {
 
 function ownDoc(ports: KnowledgePorts, id: string, actor: WorkspaceActor): Page {
   const page = ports.space.getPage(id)
-  if (page === undefined || page.spaceId !== actor.spaceId || !isDoc(page)) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
+  if (page === undefined || page.spaceId !== actor.spaceId || !isUserDoc(ports, page)) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
   return page
 }
 
@@ -774,7 +788,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           target: target(root),
           text: { key: 'doc.restored', params: { title: root.title } },
           async apply() {
-            const members = ports.space.listPages(actor.spaceId).filter(page => isDoc(page) && page.lifecycle === 'trashed'
+            const members = ports.space.listPages(actor.spaceId).filter(page => isUserDoc(ports, page) && page.lifecycle === 'trashed'
               && page.id !== root.id && ports.domain.table('doc_trash').get(page.id)?.with === root.id).map(page => page.id)
             const ids = [root.id, ...members]
             for (const id of ids) await guard(() => ports.space.untrashPage(id))
@@ -899,7 +913,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           text: { key: 'doc.purged', params: { title: root.title } },
           ask: { key: 'doc.purge-ask', params: { title: root.title } },
           async apply() {
-            const ids = ports.space.listPages(actor.spaceId).filter(page => isDoc(page) && page.lifecycle === 'trashed'
+            const ids = ports.space.listPages(actor.spaceId).filter(page => isUserDoc(ports, page) && page.lifecycle === 'trashed'
               && (page.id === root.id || ports.domain.table('doc_trash').get(page.id)?.with === root.id))
               .map(page => ({ id: page.id, rev: currentDocRev(ports, page) }))
             for (const { id } of ids) await guard(() => ports.space.deletePage(id))

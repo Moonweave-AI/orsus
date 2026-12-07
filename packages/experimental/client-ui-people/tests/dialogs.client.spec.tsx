@@ -151,12 +151,12 @@ describe('RestoreDialog and PurgeDialog', () => {
     expect(screen.getByText(/Approve for me; 0 plugin/)).toBeTruthy()
   })
 
-  it('deletes a retired agent permanently', async () => {
+  it('deletes a retired or active agent permanently in one confirmed step with force: true', async () => {
     const commands = controller()
     const onDone = vi.fn()
     render(<PurgeDialog t={t} agent={pixel} commands={commands} onClose={vi.fn()} onDone={onDone} />)
     fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }))
-    await waitFor(() => { expect(commands.purge).toHaveBeenCalledWith('pixel') })
+    await waitFor(() => { expect(commands.purge).toHaveBeenCalledWith('pixel', true) })
     expect(onDone).toHaveBeenCalledWith(applied, 'Pixel')
   })
 })

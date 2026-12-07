@@ -1011,3 +1011,73 @@ it('addresses a resident Session MCP task input request to its charter humans as
   const [asked] = ctx.humanInbox.list(approval.principal, 'questions', { limit: 5 }).items
   expect(asked).toMatchObject({ to: [approval.principal, 'fallback'], from: { kind: 'agent', resident: resident.id } })
 })
+
+describe('spaceId tagging', () => {
+  it('persists explicit spaceId, falls back to review.spaceId, and keeps legacy items without spaceId loadable', async () => {
+    const { ctx, post } = await boot()
+    const explicit = await post({ kind: 'mention', spaceId: 'spc-alpha' })
+    expect(ctx.humanInbox.get(explicit.id)?.spaceId).toBe('spc-alpha')
+
+    const reviewed = await post({ kind: 'proposal', review: { spaceId: 'spc-review', taskId: 'task-1' } })
+    expect(ctx.humanInbox.get(reviewed.id)?.spaceId).toBe('spc-review')
+
+    const legacy = await post({ kind: 'mention' })
+    expect(ctx.humanInbox.get(legacy.id)?.spaceId).toBeUndefined()
+  })
+
+  it('tags resident approvals with persona Space and normalizes $local to the first active Space', async () => {
+    const { ctx, resident } = await boot()
+    const agent = await ctx.residents.openThread(resident.id, TopicKey('main'))
+    agent.session.append('turn/start', { turn: 1 })
+    const posted = new Promise<HumanInboxItem>((resolve) => {
+      const stop = ctx.humanInbox.onChange((change) => {
+        if (change.type === 'posted' && change.item.kind === 'approval') { stop(); resolve(change.item) }
+      })
+    })
+    const pending = ctx.approval.request({ agent, toolName: 'dispatch_swarm_wave' })
+    const item = await posted
+    expect(item.spaceId).toBe(resident.charter.personaPage.spaceId)
+    await ctx.humanInbox.decide(item.id, 'approved', { kind: 'human', principal: approval.principal })
+    await expect(pending).resolves.toBe('allowed-once')
+    agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+
+    // Normalize `$local` to the first active Space when spaceRegistry is mounted.
+    ctx.provide('spaceRegistry', {
+      listSpaces: () => [{ id: 'spc-active-1', lifecycle: 'active', archived: false, deleted: false }],
+      listMembers: () => [],
+    } as never)
+    const getSpy = vi.spyOn(ctx.residents, 'get').mockReturnValue({
+      ...resident,
+      charter: { ...resident.charter, personaPage: { ...resident.charter.personaPage, spaceId: '$local' } },
+    })
+    agent.session.append('turn/start', { turn: 2 })
+    const localPosted = new Promise<HumanInboxItem>((resolve) => {
+      const stop = ctx.humanInbox.onChange((change) => {
+        if (change.type === 'posted' && change.item.kind === 'approval') { stop(); resolve(change.item) }
+      })
+    })
+    const localPending = ctx.approval.request({ agent, toolName: 'write_file' })
+    const localItem = await localPosted
+    expect(localItem.spaceId).toBe('spc-active-1')
+    await ctx.humanInbox.decide(localItem.id, 'approved', { kind: 'human', principal: approval.principal })
+    await expect(localPending).resolves.toBe('allowed-once')
+    agent.session.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
+    getSpy.mockRestore()
+  })
+
+  it('tags mirrored Session approvals with spaceRoot.spaceOfSession and falls back to spaceRegistry', async () => {
+    const { ctx } = await boot()
+    organization(ctx, { alice: 'owner' })
+    ctx.provide('spaceRoot', {
+      spaceOfSession: (sid: SessionId) => (sid === SessionId('ordinary-space-1') ? 'spc-from-root' : undefined),
+    } as never)
+    ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>('allowed-once'))
+
+    const agent1 = await ctx.agentLoop.create(SessionId('ordinary-space-1'), { provider: 'mock', model: 'mock' })
+    agent1.session.append('turn/start', { turn: 1 })
+    await expect(ctx.approval.request({ agent: agent1, toolName: 'bash' })).resolves.toBe('allowed-once')
+    agent1.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    const [mirrored1] = ctx.humanInbox.list('alice', 'approvals', { limit: 5 }).items
+    expect(mirrored1?.spaceId).toBe('spc-from-root')
+  })
+})

@@ -16,7 +16,7 @@ async function fixture() {
 }
 const idOf = (result: { ok: boolean; value?: unknown }): string => result.value as string
 
-interface FakeObjective { id: string; owner: { kind: string; principal?: string; resident?: string }; archived?: true }
+interface FakeObjective { id: string; spaceId: string; owner: { kind: string; principal?: string; resident?: string }; archived?: true }
 
 function mountObjectives(host: Host, rows: FakeObjective[]) {
   const updateObjective = vi.fn((id: string, patch: { owner: FakeObjective['owner'] }) => {
@@ -30,23 +30,27 @@ function mountObjectives(host: Host, rows: FakeObjective[]) {
 describe('retireAgent departure', () => {
   it('stops with the bindings an agent still holds, and a forced retire hands over and ends the role', async () => {
     const host = await fixture()
-    const { act, human, owner, member, ctx, domain, changes, allowances } = host
+    const { act, human, owner, member, ctx, domain, changes, allowances, space } = host
     const objectives = mountObjectives(host, [
-      { id: 'o-1', owner: { kind: 'agent', resident: 'ask' } },
-      { id: 'o-2', owner: { kind: 'agent', resident: 'ask' }, archived: true },
-      { id: 'o-3', owner: { kind: 'circle' } },
-      { id: 'o-4', owner: { kind: 'human', principal: member } },
+      { id: 'o-1', spaceId: space.id, owner: { kind: 'agent', resident: 'ask' } },
+      { id: 'o-2', spaceId: space.id, owner: { kind: 'agent', resident: 'ask' }, archived: true },
+      { id: 'o-3', spaceId: space.id, owner: { kind: 'circle' } },
+      { id: 'o-4', spaceId: space.id, owner: { kind: 'human', principal: member } },
+      { id: 'o-other-space', spaceId: 'space-other', owner: { kind: 'agent', resident: 'ask' } },
     ])
-    ctx.provide('automations', {
-      list: () => [
-        { id: 'a-1', authorizer: 'ask', enabled: true }, { id: 'a-2', authorizer: 'ask', enabled: false }, { id: 'a-3', authorizer: 'full', enabled: true },
-      ],
-    } as never)
+    const listAutomations = vi.fn((scope?: string) => [
+      { id: 'a-1', scopePage: space.id, authorizer: 'ask', enabled: true },
+      { id: 'a-2', scopePage: space.id, authorizer: 'ask', enabled: false },
+      { id: 'a-3', scopePage: space.id, authorizer: 'full', enabled: true },
+      { id: 'a-other', scopePage: 'space-other', authorizer: 'ask', enabled: true },
+    ].filter(rule => scope === undefined || rule.scopePage === scope))
+    ctx.provide('automations', { list: listAutomations } as never)
     allowances.set('al-1', { id: 'al-1', residentId: 'ask' } as never)
     allowances.set('al-2', { id: 'al-2', residentId: 'full' } as never)
     const team = idOf(await act('createTeam', { name: 'Ops', owner: 'ask' }, human(owner)))
     const role = idOf(await act('createRole', { name: 'Analyst', team, holder: 'ask' }, human(owner)))
     const stopped = await act('retireAgent', { id: 'ask' }, human(owner))
+    expect(listAutomations).toHaveBeenCalledWith(space.id)
     expect(stopped).toMatchObject({ ok: false, status: 'in-use' })
     expect(!stopped.ok && stopped.status === 'in-use' ? stopped.bindings.map(binding => binding.kind).toSorted() : [])
       .toEqual(['allowance', 'automation', 'objective', 'role', 'team'])
@@ -61,8 +65,8 @@ describe('retireAgent departure', () => {
 
   it('does not list objectives as bindings when a recipient takes them, and refuses a self hand-over', async () => {
     const host = await fixture()
-    const { act, human, owner, member } = host
-    mountObjectives(host, [{ id: 'o-1', owner: { kind: 'agent', resident: 'ask' } }])
+    const { act, human, owner, member, space } = host
+    mountObjectives(host, [{ id: 'o-1', spaceId: space.id, owner: { kind: 'agent', resident: 'ask' } }])
     await expect(act('retireAgent', { id: 'ask', reassignTo: member }, human(owner))).resolves.toMatchObject({ ok: true })
     const second = await act('retireAgent', { id: 'full', reassignTo: 'full' }, human(owner))
     expect(second).toMatchObject({ reason: { key: 'person.reassign-self' } })
@@ -78,8 +82,8 @@ describe('retireAgent departure', () => {
 describe('removeMember departure', () => {
   it('vacates the member roles, hands objectives to the actor by default, and lists them as bindings', async () => {
     const host = await fixture()
-    const { act, human, owner, member, domain, changes } = host
-    const objectives = mountObjectives(host, [{ id: 'o-1', owner: { kind: 'human', principal: member } }])
+    const { act, human, owner, member, domain, changes, space } = host
+    const objectives = mountObjectives(host, [{ id: 'o-1', spaceId: space.id, owner: { kind: 'human', principal: member } }])
     const team = idOf(await act('createTeam', { name: 'Ops', owner: member }, human(owner)))
     const role = idOf(await act('createRole', { name: 'Analyst', team, holder: member }, human(owner)))
     const stopped = await act('removeMember', { id: member }, human(owner))
@@ -109,8 +113,8 @@ describe('removeMember departure', () => {
 
   it('hands objectives to a named person instead of the actor', async () => {
     const host = await fixture()
-    const { act, human, owner, member, admin } = host
-    const objectives = mountObjectives(host, [{ id: 'o-1', owner: { kind: 'human', principal: member } }])
+    const { act, human, owner, member, admin, space } = host
+    const objectives = mountObjectives(host, [{ id: 'o-1', spaceId: space.id, owner: { kind: 'human', principal: member } }])
     await expect(act('removeMember', { id: member, reassignTo: admin }, human(owner))).resolves.toMatchObject({ ok: true })
     expect(objectives.updateObjective).toHaveBeenCalledWith('o-1', { owner: { kind: 'human', principal: admin } })
     await expect(act('removeMember', { id: admin, reassignTo: admin }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.reassign-self' } })

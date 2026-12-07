@@ -9,6 +9,9 @@ import {
   DECISION_KINDS, InboxItemId, inboxSnoozedUntil, isInboxDeferred, isPersonalAcknowledgement,
   type HumanInboxItem, type InboxDecisionScope, type InboxItemState,
 } from '@moonweaveai/dsh-experimental-human-inbox'
+import type {} from '@moonweaveai/dsh-session'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type {} from '@moonweaveai/dsh-space'
 import {
   EntityId, WorkspaceActionForbidden, type EntityFilter, type EntityPage, type EntitySummary, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
@@ -84,6 +87,62 @@ function opOf(item: HumanInboxItem, agent: string): InboxFields['op'] {
   return { action: item.toolCall.toolName, input, actor: agent }
 }
 
+const MAX_PARENT_SESSION_HOPS = 8
+
+interface SpaceRootSessionLookup {
+  readonly spaceOfSession?: (sessionId: SessionId) => string | undefined
+}
+
+function validSpaceId(value: string | undefined): string | undefined {
+  const trimmed = value?.trim()
+  return trimmed !== undefined && trimmed !== '' && trimmed !== '$local' ? trimmed : undefined
+}
+
+function firstActiveSpaceId(c: CommsContext): string | undefined {
+  const spaces = c.registry.listSpaces()
+  if (spaces.length === 0) return undefined
+  const active = spaces.find(space => !space.deleted && space.lifecycle === 'active' && !space.archived)
+    ?? spaces.find(space => !space.deleted)
+    ?? spaces[0]
+  return validSpaceId(active?.id)
+}
+
+/**
+ * Resolve the Space that owns one Human Inbox item so multi-Space viewers never observe items from another Space.
+ * Legacy items without a Space fall back only to the first active Space.
+ * @param c - communication context.
+ * @param item - stored inbox item.
+ * @returns owning Space id, or undefined when no Space can be resolved.
+ */
+export function itemSpaceId(c: CommsContext, item: HumanInboxItem): string | undefined {
+  const direct = validSpaceId(item.spaceId)
+  if (direct !== undefined) return direct
+  const reviewSpace = validSpaceId(item.review?.spaceId)
+  if (reviewSpace !== undefined) return reviewSpace
+  if (item.from.kind === 'agent') {
+    const residentSpace = validSpaceId(c.residents.get(item.from.resident)?.charter.personaPage.spaceId)
+    if (residentSpace !== undefined) return residentSpace
+  }
+  const sid = item.toolCall?.sessionId
+  if (sid !== undefined) {
+    const spaceRoot: SpaceRootSessionLookup | undefined = c.ctx?.get('spaceRoot')
+    const sessionSpace = validSpaceId(spaceRoot?.spaceOfSession?.(sid))
+    if (sessionSpace !== undefined) return sessionSpace
+  }
+  return firstActiveSpaceId(c)
+}
+
+function matchesViewerSpace(c: CommsContext, item: HumanInboxItem, viewer: WorkspaceActor): boolean {
+  const space = itemSpaceId(c, item)
+  return space === viewer.spaceId
+}
+
+function channelIdFromTopic(topicKey: string): string | undefined {
+  if (!topicKey.startsWith('chat:')) return undefined
+  const id = topicKey.slice('chat:'.length)
+  return id.length > 0 ? id : undefined
+}
+
 function channelIdOf(c: CommsContext, item: HumanInboxItem): string | undefined {
   const trigger = item.basis.trigger
   if (trigger !== undefined) {
@@ -91,11 +150,36 @@ function channelIdOf(c: CommsContext, item: HumanInboxItem): string | undefined 
     if (match?.[1] !== undefined && match[1].length > 0) return match[1]
   }
   const sessionId = item.toolCall?.sessionId
-  if (sessionId !== undefined && item.from.kind === 'agent' && typeof c.residents.threads === 'function') {
-    for (const thread of c.residents.threads(item.from.resident)) {
-      if (thread.sessionId === sessionId && thread.topicKey.startsWith('chat:')) {
-        const id = thread.topicKey.slice('chat:'.length)
-        if (id.length > 0) return id
+  if (sessionId === undefined) return undefined
+  const directChannel = channelIdFromTopic(sessionId)
+  if (directChannel !== undefined) return directChannel
+  const sessionChain = new Set<string>([sessionId])
+  const sessions = c.ctx?.get('sessions')
+  let current: SessionId = sessionId
+  for (let hop = 0; hop < MAX_PARENT_SESSION_HOPS; hop += 1) {
+    const parent: SessionId | undefined = sessions?.get(current)?.header.parentSession
+    if (parent === undefined || sessionChain.has(parent)) break
+    const parentChannel = channelIdFromTopic(parent)
+    if (parentChannel !== undefined) return parentChannel
+    sessionChain.add(parent)
+    current = parent
+  }
+  if (typeof c.residents.threads === 'function') {
+    if (item.from.kind === 'agent') {
+      for (const thread of c.residents.threads(item.from.resident)) {
+        if (sessionChain.has(thread.sessionId)) {
+          const id = channelIdFromTopic(thread.topicKey)
+          if (id !== undefined) return id
+        }
+      }
+    }
+    for (const resident of c.residents.list()) {
+      if (item.from.kind === 'agent' && resident.id === item.from.resident) continue
+      for (const thread of c.residents.threads(resident.id)) {
+        if (sessionChain.has(thread.sessionId)) {
+          const id = channelIdFromTopic(thread.topicKey)
+          if (id !== undefined) return id
+        }
       }
     }
   }
@@ -151,13 +235,18 @@ function domainRefsOf(item: HumanInboxItem): {
   }
 }
 
-function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string): WorkspaceEntity {
+function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string, spaceId?: string): WorkspaceEntity {
   const now = c.now()
   const acknowledged = isPersonalAcknowledgement(item, principal, now)
   const decision = item.decision
   const agent = item.from.kind === 'agent' ? item.from.resident : idOf(item.from)
   const trigger = item.basis.trigger
   const channelId = channelIdOf(c, item)
+  const targetHref = channelId !== undefined
+    ? `dsh://group/${channelId}#approval=${item.id}`
+    : item.toolCall?.sessionId !== undefined
+      ? `dsh://session/${item.toolCall.sessionId}#approval=${item.id}`
+      : `dsh://inbox/${item.id}`
   const freshApproval = item.toolCall?.freshApproval === true
   const refs = domainRefsOf(item)
   return entityOf(c, INBOX_KIND, item.id, {
@@ -196,6 +285,8 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string): 
       freshApproval: freshApproval ? true : undefined,
     }),
     channelId,
+    section: item.section,
+    targetHref,
     draft: item.draft === undefined ? undefined : plain({ to: item.draft.to, subject: item.draft.subject, body: item.draft.body }),
     basis: item.basis.triage ?? trigger,
     op: opOf(item, agent),
@@ -206,12 +297,14 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string): 
     calendar: refs.calendar,
     goal: refs.goal,
     actions: item.actions?.length ?? 0,
-  })
+  }, spaceId)
 }
 
 function itemOf(c: CommsContext, id: string, actor: WorkspaceActor): HumanInboxItem {
   const item = c.inbox.get(InboxItemId(id))
-  if (item === undefined || actor.kind !== 'human' || !item.to.includes(actor.id)) refuse('inbox.not-found')
+  if (item === undefined || actor.kind !== 'human' || !item.to.includes(actor.id) || !matchesViewerSpace(c, item, actor)) {
+    refuse('inbox.not-found')
+  }
   return item
 }
 
@@ -268,8 +361,8 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
       resolveRef(query: string, viewer: WorkspaceActor) {
         if (viewer.kind !== 'human') return { status: 'none' }
         const entities = c.inbox.list(viewer.id, undefined, { limit: c.limits.inboxWindow }).items
-          .filter(item => !INTERNAL_SECTIONS.has(item.section))
-          .map(item => inboxEntity(c, item, viewer.id))
+          .filter(item => !INTERNAL_SECTIONS.has(item.section) && matchesViewerSpace(c, item, viewer))
+          .map(item => inboxEntity(c, item, viewer.id, viewer.spaceId))
         return resolveFromEntities(INBOX_KIND, entities, entity => summarizeInbox(c, entity), query)
       },
     },
@@ -279,16 +372,16 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
       const kind = whereText(filter, 'kind')
       const page = c.inbox.list(viewer.id, undefined, { limit: c.limits.inboxWindow })
       const items = page.items
-        .filter(item => !INTERNAL_SECTIONS.has(item.section))
-        .map(item => inboxEntity(c, item, viewer.id))
+        .filter(item => !INTERNAL_SECTIONS.has(item.section) && matchesViewerSpace(c, item, viewer))
+        .map(item => inboxEntity(c, item, viewer.id, viewer.spaceId))
         .filter(item => (status === undefined || item['status'] === status) && (kind === undefined || item['kind'] === kind))
       return pageOf(items, filter)
     },
     get(id: EntityId, viewer: WorkspaceActor): WorkspaceEntity | undefined {
       const item = c.inbox.get(InboxItemId(id))
       if (item === undefined || viewer.kind !== 'human' || !item.to.includes(viewer.id)) return undefined
-      if (INTERNAL_SECTIONS.has(item.section)) return undefined
-      return inboxEntity(c, item, viewer.id)
+      if (INTERNAL_SECTIONS.has(item.section) || !matchesViewerSpace(c, item, viewer)) return undefined
+      return inboxEntity(c, item, viewer.id, viewer.spaceId)
     },
   })
   const sk = workspace.schemaKit
@@ -351,7 +444,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
             const appliedScope: InboxDecisionScope | undefined = supportsScopedAllowance ? scope : undefined
             await guard(() => c.inbox.decide(item.id, 'approved', refOf(actor), input.note, undefined, appliedScope))
             if (hasSettlePending(c.workspace)) await c.workspace.settlePending(item.id, actor)
-            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id)] }
+            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }
           },
         }
       },
@@ -369,7 +462,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
           text: { key: 'inbox.denied', params: { title: item.title } },
           async apply() {
             await guard(() => c.inbox.decide(item.id, 'rejected', refOf(actor), input.note))
-            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id)] }
+            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }
           },
         }
       },
@@ -400,7 +493,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
               })
               await guard(() => c.inbox.answerQuestion(item.id, { answers }, refOf(actor), (call, answer) => c.deliverAnswer(call, answer)))
             }
-            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id)] }
+            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }
           },
         }
       },
@@ -420,7 +513,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
           silent: true,
           async apply() {
             await guard(() => c.inbox.setRead(item.id, read, refOf(actor)))
-            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id)] }
+            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }
           },
         }
       },
@@ -441,7 +534,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
           async apply() {
             if (input.until === null) await guard(() => c.inbox.setLater(item.id, false, refOf(actor)))
             else await guard(() => c.inbox.snooze(item.id, input.until as number, refOf(actor)))
-            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id)] }
+            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }
           },
           inverse: () => ({ action: 'snoozeInbox', input: { id: item.id, until: before ?? null } }),
         }
@@ -463,7 +556,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
           text: { key: 'inbox.dismissed', params: { title: item.title } },
           async apply() {
             const settled = await guard(() => c.inbox.decide(item.id, 'done', refOf(actor)))
-            return { value: settled.completion ?? null, patches: [putPatch(c, INBOX_KIND, item.id)] }
+            return { value: settled.completion ?? null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }
           },
           ...(personal
             ? {
@@ -491,7 +584,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
           text: { key: 'inbox.restored', params: { title: item.title } },
           async apply() {
             await guard(() => c.inbox.reopen(item.id, completion, refOf(actor)))
-            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id)] }
+            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }
           },
           inverse: () => ({ action: 'dismissInbox', input: { id: item.id } }),
         }

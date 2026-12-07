@@ -34,6 +34,8 @@ it.each(['accepted', 'refused', 'disconnected', 'pending', 'identity-only', 'unk
   let launcher: AccountSectionInjected | undefined
   const ctx = {
     effect: (install: () => (() => void) | undefined) => { const dispose = install(); if (dispose) disposers.push(dispose) },
+    provide: () => () => {},
+    emit: () => {},
     // This composition does not provide the optional Space and conversation services.
     inject: () => {},
     get: (name: string) => name === 'layout' && outcome !== 'pending' ? { selectPanel } : undefined,

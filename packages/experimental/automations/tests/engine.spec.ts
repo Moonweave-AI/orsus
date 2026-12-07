@@ -510,6 +510,23 @@ describe('data actions', () => {
     expect(h.engine.list().map(rule => rule.id)).toEqual(['id-0', 'id-1', 'id-2'])
   })
 
+  it('lists both Space-level rules and page-scoped rules in that Space while excluding other Spaces', async () => {
+    const h = await bootEngine()
+    h.space.records.set('space-1', { ...record('space-1'), spaceId: 'space-1', parentId: null, title: 'Space 1' })
+    h.space.records.set('space-2', { ...record('space-2'), spaceId: 'space-2', parentId: null, title: 'Space 2' })
+    h.space.records.set('db-2', { ...record('db-2'), spaceId: 'space-2', parentId: null, title: 'Tasks 2' })
+
+    const pageRule1 = await createRule(h, { name: 'Page rule S1', scopePage: SCOPE })
+    const spaceRule1 = await createRule(h, { name: 'Space rule S1', scopePage: 'space-1' })
+    const pageRule2 = await createRule(h, { name: 'Page rule S2', scopePage: 'db-2' })
+    const spaceRule2 = await createRule(h, { name: 'Space rule S2', scopePage: 'space-2' })
+
+    expect(h.engine.list('space-1').map(rule => rule.id)).toEqual([pageRule1.id, spaceRule1.id])
+    expect(h.engine.list('space-2').map(rule => rule.id)).toEqual([pageRule2.id, spaceRule2.id])
+    expect(h.engine.list(SCOPE).map(rule => rule.id)).toEqual([pageRule1.id])
+    expect(h.engine.list('db-2').map(rule => rule.id)).toEqual([pageRule2.id])
+  })
+
   it('bounds repeated firing for one record with a loop guard that expires', async () => {
     const h = await bootEngine({ maxFiresPerRecordInWindow: 2, loopWindowSeconds: 60 })
     await createRule(h)

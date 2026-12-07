@@ -8,6 +8,7 @@ import {
   type EntitySummary, type KindDescriptor, type SemanticField, type WorkspaceActor, type WorkspaceDomainService,
   type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { scopedKey, scopedTable } from '@moonweaveai/dsh-storage-domain'
 import { freshId, slug } from './ids.ts'
 import { liveBlocks, PROJECT_KIND } from './projects.ts'
 import { ACCESS, Changes, adapterOf, applyPatch, ownRow, resolveKindRef, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
@@ -256,8 +257,9 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
         const requestedProject = input.project?.trim() ?? ''
         let projectId: string
         let provisionedProject: { readonly before: ProjectRecord | undefined; readonly after: ProjectRecord } | undefined
+        const projectTable = scopedTable(domain.table('project'), actor.spaceId)
         if (requestedProject !== '') {
-          const project = domain.table('project').get(requestedProject)
+          const project = projectTable.get(requestedProject)
           if (project === undefined || project.spaceId !== actor.spaceId) throw new WorkspaceActionInvalid({ key: 'project.not-found' })
           projectId = project.id
         } else {
@@ -274,7 +276,7 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
                 after: { ...archivedInbox, status: 'active', rev: archivedInbox.rev + 1 },
               }
             } else {
-              const newId = freshId(slug('Inbox'), taken => domain.table('project').get(taken) !== undefined)
+              const newId = freshId(slug('Inbox'), taken => projectTable.get(taken) !== undefined)
               const activeOrArchivedNames = new Set(projects.filter(project => project.status !== 'trashed').map(project => project.name.toLowerCase()))
               const inboxName = activeOrArchivedNames.has('inbox') ? `Inbox (${newId})` : 'Inbox'
               projectId = newId
@@ -301,7 +303,7 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
         const named = input.id === undefined ? undefined : Number(input.id.slice('CAN-'.length))
         const next = named ?? (counter?.rev ?? 0) + 1
         const key = input.id ?? `CAN-${next}`
-        if (domain.table('task').get(key) !== undefined) throw new WorkspaceActionInvalid({ key: 'task.exists' })
+        if (scopedTable(domain.table('task'), actor.spaceId).get(key) !== undefined) throw new WorkspaceActionInvalid({ key: 'task.exists' })
         const task: TaskRecord = {
           id: key, spaceId: actor.spaceId, title: input.title, status: input.status ?? 'todo', prio: input.prio ?? 3,
           assignee: input.assignee ?? null, project: projectId, labels: input.labels ?? [], start: input.start ?? null,
@@ -713,6 +715,7 @@ export function mergeWaveCompletedSteps(
  * @param sessionId - Lead Session id of the swarm wave.
  * @param completedSteps - completed step titles emitted by the wave.
  * @param taskId - optional explicit task id (e.g. `wave.sourceId` when `wave.sourceKind === 'task'`).
+ * @param spaceId - optional Space id scoping direct `taskId` lookup and session scans.
  * @returns number of Task rows updated.
  */
 export async function syncTaskSubtasksFromWave(
@@ -721,29 +724,43 @@ export async function syncTaskSubtasksFromWave(
   sessionId: string,
   completedSteps: readonly string[],
   taskId?: string,
+  spaceId?: string,
 ): Promise<number> {
   const cleanSessionId = sessionId.trim()
   const cleanTaskId = taskId?.trim() ?? ''
+  const cleanSpaceId = spaceId?.trim() || undefined
   if ((cleanSessionId === '' && cleanTaskId === '') || completedSteps.length === 0) return 0
-  const taskIds = new Set<string>()
+  const targets = new Map<string, TaskRecord>()
   if (cleanTaskId !== '') {
-    const direct = ACCESS.task.get(domain, cleanTaskId)
-    if (direct !== undefined && direct.trashed !== true) taskIds.add(direct.id)
+    if (cleanSpaceId !== undefined) {
+      const direct = ACCESS.task.get(domain, cleanSpaceId, cleanTaskId)
+      if (direct !== undefined && direct.trashed !== true) targets.set(scopedKey(direct.spaceId, direct.id), direct)
+    } else {
+      const matches = ACCESS.task.values(domain).filter(task => task.id === cleanTaskId && task.trashed !== true)
+      if (matches.length === 1 && matches[0] !== undefined) {
+        targets.set(scopedKey(matches[0].spaceId, matches[0].id), matches[0])
+      }
+    }
   }
   if (cleanSessionId !== '') {
-    for (const task of ACCESS.task.rows(domain)) {
-      if (task.sessionId === cleanSessionId && task.trashed !== true) taskIds.add(task.id)
+    for (const task of ACCESS.task.values(domain, cleanSpaceId)) {
+      if (task.sessionId === cleanSessionId && task.trashed !== true) {
+        targets.set(scopedKey(task.spaceId, task.id), task)
+      }
     }
-    for (const run of ACCESS.run.rows(domain)) {
-      if (run.session === cleanSessionId && run.task !== undefined) taskIds.add(run.task)
+    for (const run of ACCESS.run.values(domain, cleanSpaceId)) {
+      if (run.session === cleanSessionId && run.task !== undefined) {
+        const task = ACCESS.task.get(domain, run.spaceId, run.task)
+        if (task !== undefined && task.trashed !== true) {
+          targets.set(scopedKey(task.spaceId, task.id), task)
+        }
+      }
     }
   }
-  if (taskIds.size === 0) return 0
+  if (targets.size === 0) return 0
 
   const bySpace = new Map<string, { readonly before: TaskRecord; readonly after: TaskRecord }[]>()
-  for (const taskId of taskIds) {
-    const before = ACCESS.task.get(domain, taskId)
-    if (before === undefined || before.trashed === true) continue
+  for (const before of targets.values()) {
     const merged = mergeWaveCompletedSteps(before.subs, completedSteps)
     if (!merged.changed) continue
     const after: TaskRecord = { ...before, subs: merged.subs, rev: before.rev + 1 }
@@ -753,14 +770,14 @@ export async function syncTaskSubtasksFromWave(
   }
 
   let updated = 0
-  for (const [spaceId, entries] of bySpace) {
+  for (const [targetSpaceId, entries] of bySpace) {
     const changes = new Changes(domain)
     for (const entry of entries) {
       changes.put(TASK_KIND, ACCESS.task, entry.before, entry.after)
     }
     try {
       const outcome = await changes.apply(null)
-      workspace.announce(spaceId, outcome.patches)
+      workspace.announce(targetSpaceId, outcome.patches)
       updated += entries.length
     } catch (error: unknown) {
       // Concurrent task edit bumped rev; skip stale wave-subtask sync batch without throwing.

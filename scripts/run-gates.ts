@@ -396,6 +396,7 @@ function sharedHygieneGates(): Gate[] {
     pnpmScript('no-top-level-await', 'verify-no-top-level-await', { label: 'no module-scope await' }),
     pnpmScript('workspace-contracts', 'verify-workspace-contracts', { label: 'workspace domain contracts' }),
     pnpmScript('entity-surface-coverage', 'verify-entity-surface-coverage', { label: 'entity surface coverage' }),
+    pnpmScript('tenant-isolation', 'verify-tenant-isolation', { label: 'tenant isolation' }),
   ]
 }
 

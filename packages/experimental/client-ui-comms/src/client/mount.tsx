@@ -22,6 +22,7 @@ import { InboxHost } from '../inbox/InboxHost.tsx'
 import { InboxBadge, InboxNotifications } from '../inbox/Surfaces.tsx'
 import { createInboxContainer } from '../inbox/container.ts'
 import { en as inboxEn, NS as INBOX_NS, zh as inboxZh } from '../inbox/locales.ts'
+import { isWorkspaceInboxItem } from '../inbox/model.ts'
 import { createMessagesContainer } from '../messages/container.ts'
 import { en as messagesEn, NS as MESSAGES_NS, zh as messagesZh, type CommsMessagesKey } from '../messages/locales.ts'
 import { MessagesPage } from '../messages/MessagesPage.tsx'
@@ -75,14 +76,31 @@ interface PreferenceForm {
   subscribe(listener: () => void): () => void
 }
 
-/** Optional workspace navigation service for switching between branched Sessions. */
+/** Subagent address target accepted by `uiWorkspace.openSession`. */
+interface SubagentSessionTarget {
+  readonly parentSessionId: string
+  readonly childSessionId: string
+  readonly mode: 'continuable'
+}
+
+/** Optional workspace navigation service for switching between branched Sessions and subagents. */
 interface UiWorkspaceNavigation {
-  openSession(sessionId: string): void
+  openSession(sessionId: string | SubagentSessionTarget): void
+}
+
+/** Optional session summary fields inspected when navigating to a subagent Session. */
+interface SessionListSummaryFace {
+  readonly origin?: string
+  readonly parentId?: string
+  readonly parentSessionId?: string
 }
 
 /** Optional session controller face for branching, running slash commands, and inspecting blank/model state. */
 interface SessionsForkFace {
   fork(opts: { readonly sessionId: string; readonly increaseTitle?: boolean }): Promise<string>
+  readonly list?: {
+    getSnapshot(): { readonly byId: Readonly<Record<string, SessionListSummaryFace | undefined>> }
+  }
   binding?(sessionId: string): {
     readonly session: {
       command(line: string): Promise<{ readonly ok: boolean }>
@@ -326,33 +344,55 @@ export function apply(ctx: ClientContext): void {
     }
     return () => { inboxFocusListeners.delete(listener) }
   }
-  const openInboxItem = (id: string): void => {
+  const focusInboxPanel = (id: string): void => {
     ctx.get('layout')?.selectPanel(INBOX_PANEL)
     if (inboxFocusListeners.size === 0) pendingInboxFocus = id
     else for (const listener of inboxFocusListeners) listener(id)
   }
-  ctx.effect(() => ctx.provide('uiCommsOpenInboxItem', openInboxItem), 'client-ui-comms: open inbox item')
-  const openApprovalSource = (item: InboxEntity): void => {
-    if (item.channelId !== undefined && item.channelId.trim() !== '') {
-      openChannel(item.channelId)
+  const openSessionTarget = (sid: string): void => {
+    ctx.get('layout')?.selectPanel(null)
+    const sessions = ctx.get('sessions') as SessionsForkFace | undefined
+    const summary = sessions?.list?.getSnapshot().byId[sid]
+    const parentSessionId = summary?.parentId ?? summary?.parentSessionId
+    const uiWorkspace = ctx.get('uiWorkspace') as UiWorkspaceNavigation | undefined
+    if (summary?.origin === 'subagent' && parentSessionId !== undefined) {
+      uiWorkspace?.openSession({ parentSessionId, childSessionId: sid, mode: 'continuable' })
       return
     }
-    const sid = item.toolCall?.sessionId
-    if (sid !== undefined) {
+    uiWorkspace?.openSession(sid)
+  }
+  const openApprovalSource = (item: InboxEntity): void => {
+    if (item.channelId !== undefined && item.channelId.trim() !== '') {
+      openChannel(item.channelId.trim())
+      return
+    }
+    const sid = item.toolCall?.sessionId.trim()
+    if (sid !== undefined && sid !== '') {
       if (sid.startsWith('chat:')) {
         openChannel(sid.slice('chat:'.length))
         return
       }
-      const sessions = ctx.get('sessions') as SessionsForkFace | undefined
-      if (sessions?.binding?.(sid) !== undefined) {
-        ctx.get('layout')?.selectPanel(null)
-        const uiWorkspace = ctx.get('uiWorkspace') as UiWorkspaceNavigation | undefined
-        uiWorkspace?.openSession(sid)
-        return
-      }
+      openSessionTarget(sid)
+      return
     }
-    openInboxItem(item.id)
+    focusInboxPanel(item.id)
   }
+  const lookupInboxItem = (itemId: string): InboxEntity | undefined => {
+    if (typeof store.view === 'function') {
+      const found = store.view('inbox').byId.get(itemId)
+      if (found !== undefined) return found
+    }
+    return typeof store.all === 'function' ? store.all('inbox').find(entry => entry.id === itemId) : undefined
+  }
+  const openInboxItem = (id: string): void => {
+    const item = lookupInboxItem(id)
+    if (item !== undefined && !isWorkspaceInboxItem(item)) {
+      openApprovalSource(item)
+      return
+    }
+    focusInboxPanel(id)
+  }
+  ctx.effect(() => ctx.provide('uiCommsOpenInboxItem', openInboxItem), 'client-ui-comms: open inbox item')
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main', key: INBOX_PANEL, locale: INBOX_NS,
     inject: () => ({

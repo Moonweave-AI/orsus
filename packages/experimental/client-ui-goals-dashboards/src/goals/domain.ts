@@ -252,8 +252,7 @@ export class GoalsDomain {
   }
 
   private belongsToSpace(row: Objective, spaceId: string): boolean {
-    if (row.spaceId !== undefined) return row.spaceId === spaceId
-    return this.config.spaceId === undefined || this.config.spaceId === LOCAL_SPACE || spaceId === this.config.spaceId
+    return row.spaceId === spaceId
   }
 
   private serves(actor: WorkspaceActor): boolean {

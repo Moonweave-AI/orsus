@@ -9279,6 +9279,9 @@ importers:
       '@moonweaveai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../../client/ui-slots
+      '@moonweaveai/dsh-client-ui-space':
+        specifier: workspace:*
+        version: link:../../client/ui-space
       '@moonweaveai/dsh-client-ui-workspace':
         specifier: workspace:*
         version: link:../../client/ui-workspace

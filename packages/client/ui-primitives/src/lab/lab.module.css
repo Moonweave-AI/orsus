@@ -3,7 +3,7 @@
 
 .btn, .ibtn, .chip, .tab, .seg button,
 .selectTrigger, .menuItem, .switch, .lrowChk, .discH, .rpTab, .rpX, .rpPlus,
-.dpkG button, .dpkClear, .selFoot button, .beG, .opt, .ppill, .treeChev, button.schip, button.v, .csumH, .ipVal {
+.dpkG button, .dpkClear, .selClear, .beG, .opt, .ppill, .treeChev, button.schip, button.v, .csumH, .ipVal {
   font-family: inherit;
   color: inherit;
   border: 0;
@@ -251,7 +251,9 @@
   padding: 0 var(--dsw-space-2);
   border-radius: var(--dsw-radius-6);
   font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
   font-weight: var(--dsw-font-weight-medium);
+  white-space: nowrap;
   color: var(--dsw-text-2);
   box-shadow: inset 0 0 0 1px var(--dsw-border-default);
   transition: background var(--dsw-dur-color), box-shadow var(--dsw-dur-color);
@@ -319,7 +321,7 @@
 
 /* menu / popover */
 /* ===== Menu / popover ===== */
-.pop { background: var(--dsw-bg-elevated); border-radius: var(--dsw-radius-12); box-shadow: var(--dsw-shadow-popover); padding: 4px; min-width: 200px; animation: enter-pop var(--dsw-dur-menu-enter) var(--dsw-ease-out) both; transform-origin: top left; }
+.pop { font-family: var(--dsw-font-family); font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-1); background: var(--dsw-bg-elevated); border-radius: var(--dsw-radius-12); box-shadow: var(--dsw-shadow-popover); padding: 4px; min-width: 200px; animation: enter-pop var(--dsw-dur-menu-enter) var(--dsw-ease-out) both; transform-origin: top left; }
 .menuLabel { padding: 8px 8px 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--dsw-text-3); }
 .menuItem { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border-radius: var(--dsw-radius-6); font-size: 13px; color: var(--dsw-text-1); text-align: left; }
 .menuItem svg { color: var(--dsw-text-3); }
@@ -592,7 +594,7 @@ button.schip:hover { background: var(--dsw-state-hover); }
 .menuSep { height: 1px; margin: 4px 0; background: var(--dsw-border-subtle); } .menuSub { position: relative; }
 .menuSubpop { position: absolute; left: calc(100% - 4px); top: -4px; min-width: 200px; z-index: 2; }
 .selFoot { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px 2px; margin-top: 4px; border-top: 1px solid var(--dsw-border-subtle); }
-.selFoot button, .dpkClear { border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; padding: 0; }
+.selClear, .dpkClear { border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; padding: 0; }
 .spin { animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
 .numField input { width: 100%; text-align: right; } .numSteps { display: inline-flex; gap: 2px; margin-right: -4px; }
 .input[data-multi] { height: auto; min-height: 84px; align-items: flex-start; padding: 10px 12px; } .input[data-multi] textarea { width: 100%; resize: vertical; background: none; border: 0; outline: 0; color: var(--dsw-text-1); font: inherit; font-size: var(--dsw-font-size-14, 14px); line-height: 20px; }

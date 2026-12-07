@@ -406,6 +406,13 @@ getActiveIdentity(): Promise<ActiveAccountIdentity | null>
 hasRegisteredAccounts(): Promise<boolean>
 
 /**
+ * Read the active principal scope for credential and settings isolation.
+ * @returns `'account-<userId>'` while signed in, `'signed-out'` when accounts exist
+ *   with none active, or `null` in legacy local-owner mode.
+ */
+principalScope?(): string | null
+
+/**
  * Sessions the signed-in person may see. The default keeps every session.
  * @param ids - session ids being listed.
  * @returns the visible subset.
@@ -467,6 +474,18 @@ secretPaths(): readonly string[]
  * @returns absolute Host paths; empty when the provider rewrites no files.
  */
 replacedSecretPaths(): readonly string[]
+
+/**
+ * Read the active principal scope governing user credential isolation.
+ * @returns `'account-<id>'` while signed in, `'signed-out'` when signed out after accounts exist, or `null` in legacy local-owner mode.
+ */
+principalScope(): string | null
+
+/**
+ * Switch the active principal scope for user-scoped credentials.
+ * @param scope - `'account-<id>'`, `'signed-out'`, or `null` for legacy local-owner mode.
+ */
+setPrincipalScope(scope: string | null): void
 
 /**
  * Register a caller check for {@link resolve}, {@link readRecord}, and {@link modifyRecord}.

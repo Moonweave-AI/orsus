@@ -120,9 +120,9 @@ describe('ChannelApprovalBar', () => {
       questions: [], actions: 0, toolCall: { toolName: 'canti_space_query', sessionId: 'sess-main' },
     }
     const livePanel: InboxEntity = {
-      id: EntityId('live-panel'), rev: 1, kind: 'approval', agent: 'scout', title: 'Approve bash', body: 'Run bash',
-      status: 'open', at: 1000, unread: true, later: false, repeatable: true, dismissed: false, questions: [], actions: 0,
-      toolCall: { toolName: 'bash', sessionId: 'sess-main' },
+      id: EntityId('live-panel'), rev: 1, kind: 'approval', agent: 'scout', title: 'Approve dispatch_swarm_wave', body: 'Run swarm wave',
+      status: 'open', at: 2000, unread: true, later: false, repeatable: true, dismissed: false, questions: [], actions: 0,
+      toolCall: { toolName: 'dispatch_swarm_wave', sessionId: 'sess-main' },
     }
     expect(isRuntimePermissionItem(approvalItem({ kind: 'approval' }))).toBe(true)
     expect(isRuntimePermissionItem(draftMain)).toBe(true)
@@ -134,9 +134,9 @@ describe('ChannelApprovalBar', () => {
     const items: InboxEntity[] = [
       // Channel approval belongs to Messages, not Work Session.
       approvalItem({ id: EntityId('ch-only'), channelId: 'ch-1' }),
-      // Live approval on the current Work Session is rendered by ui-approval's ApprovalPanel.
+      // Parked Resident approval renders inline when no live ui-approval panel is active.
       livePanel,
-      // Tool draft on the current Work Session renders inline in SessionApprovalBar.
+      // Earlier tool draft on the current Work Session renders first in SessionApprovalBar.
       draftMain,
     ]
     const view = render(
@@ -152,9 +152,27 @@ describe('ChannelApprovalBar', () => {
     )
     expect(screen.getByText(/Scout needs permission: canti_space_query/)).toBeTruthy()
     expect(screen.queryByText(/Draft:/)).toBeNull()
+    expect(screen.getByText(sessionT('approvalMoreCount', { count: 1 }))).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('allowRequest', { id: 'draft-main', scope: 'once' }) })
     view.unmount()
+
+    // When only the parked Resident approval remains and no live ui-approval card is active, render it inline.
+    const parkedView = render(
+      <SessionApprovalBar
+        sessionId={SessionId('sess-main')}
+        useWorkSessions={select => select({ status: 'ready', refreshing: false, byId: new Map(), items: [{ id: EntityId('ws-1'), rev: 1, sessionId: 'sess-main', agent: 'scout', title: 'Main', status: 'idle' } as never] })}
+        usePeople={select => select([{ id: EntityId('scout'), rev: 1, kind: 'agent', name: 'Scout', status: 'active' } as never])}
+        useItems={select => select([livePanel])}
+        selection={selection}
+        act={act}
+        t={sessionT}
+      />,
+    )
+    expect(screen.getByText(/Scout needs permission: Approve dispatch_swarm_wave/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
+    await waitFor(() => { expect(act).toHaveBeenCalledWith('allowRequest', { id: 'live-panel', scope: 'once' }) })
+    parkedView.unmount()
   })
 
   it('suppresses SessionApprovalBar when ui-approval already displays a pending approval on the Session', () => {

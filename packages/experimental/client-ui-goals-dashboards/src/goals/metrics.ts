@@ -117,13 +117,16 @@ export class WorkMetricsService extends Service {
   read(member: VerifiedSpaceMember, options: { readonly now?: number; readonly signal?: AbortSignal } = {}): WorkMetrics {
     const now = options.now ?? Date.now()
     const tasks = this.dueTasks(member, { now, ...(options.signal === undefined ? {} : { signal: options.signal }) })
-    const goalsAllowed = this.config.spaceId === undefined || this.config.spaceId === LOCAL_SPACE || member.spaceId === this.config.spaceId
+    const boundSpaceId = this.config.spaceId !== undefined && this.config.spaceId !== LOCAL_SPACE
+      ? this.config.spaceId
+      : undefined
+    const goalsAllowed = boundSpaceId === undefined || member.spaceId === boundSpaceId
     return {
       generatedAt: now,
       pendingDecisions: this.pendingDecisions(member, now, options.signal),
       due: countDue(tasks, now, this.config.workMetrics.dueWindowHours),
       runningAgents: this.runningAgents(member, options.signal),
-      goals: goalsAllowed ? goalMetrics(this.ctx.objectives.tree()) : null,
+      goals: goalsAllowed ? goalMetrics(this.ctx.objectives.tree(member.spaceId)) : null,
     }
   }
 

@@ -92,6 +92,7 @@ const REASONS = new Set<string>([
   'role.not-found', 'person.not-found', 'person.retired', 'people.human-only', 'team.name-taken',
   'agent.model-required', 'agent.name-taken', 'error.agent-profile/invalid-agent',
   'error.resident-profile/invalid-agent', 'error.resident-profile/agent-limit', 'error.resident-profile/agent-unavailable',
+  'undo.changed-since', 'undo.not-undoable', 'undo.not-found', 'undo.forbidden', 'undo.blocked',
 ])
 
 /**
@@ -375,12 +376,13 @@ export class OrgController {
   }
 
   /**
-   * Delete a retired agent permanently.
+   * Delete an agent permanently.
    * @param id - agent id.
+   * @param force - vacate active holdings/role and archive before purging when true.
    * @returns the outcome; it has no undo.
    */
-  async purge(id: string): Promise<Outcome> {
-    return outcomeOf(await this.store.act('purge', { kind: 'person', id }))
+  async purge(id: string, force = false): Promise<Outcome> {
+    return outcomeOf(await this.store.act('purge', { kind: 'person', id }, { force }))
   }
 
   /**

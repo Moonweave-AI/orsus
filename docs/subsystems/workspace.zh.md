@@ -5239,10 +5239,40 @@ Authoritative Space root resolver and filesystem synchronization service (`ctx.s
 ctxProvide(): () => void
 
 /**
- * Attach filesystem observation listeners (`fs/observed`, `tools/result`, `space/changed`) and return the disposer.
- * @returns disposer closing all watchers, timers, and event subscriptions.
+ * Attach filesystem and session observation listeners (`fs/observed`, `tools/result`, `space/changed`,
+ * `session/created`, `agent/created`), hydrate persisted session-to-Space bindings, and return the disposer.
+ * @returns async disposer closing all watchers, timers, event subscriptions, and the companion storage domain.
  */
-start(): () => void
+start(): () => Promise<void>
+
+/**
+ * Bind a Session to an owning Space in the in-memory ledger and persist it in the `space_session_scope`
+ * companion storage domain when `ctx.storageDomain` is mounted. Idempotent when already bound to the same Space.
+ * @param spaceId - owning Space identifier.
+ * @param sessionId - Session identifier to bind.
+ * @returns resolves once any durable write finishes.
+ */
+async bindSession(spaceId: string, sessionId: string): Promise<void>
+
+/**
+ * Look up the Space bound to a Session synchronously from the ledger cache.
+ * @param sessionId - Session identifier.
+ * @returns owning Space identifier, or undefined when unbound.
+ */
+spaceOfSession(sessionId: string): string | undefined
+
+/**
+ * List all Session identifiers currently bound to one Space.
+ * @param spaceId - Space identifier.
+ * @returns immutable list of Session identifiers bound to `spaceId`.
+ */
+sessionsOfSpace(spaceId: string): readonly string[]
+
+/**
+ * Snapshot every Space-to-Sessions binding across all Spaces.
+ * @returns map from Space identifier to its bound Session identifiers.
+ */
+allSessionSpaces(): Readonly<Record<string, readonly string[]>>
 
 /**
  * Whether the host mounts a full `WorkspaceRegistry` capable of durable auto-mounting.

@@ -44,6 +44,12 @@ export type HomeNeed = {
   readonly at: number
   /** Present for an approval; the client shows it above `low`. */
   readonly risk?: HomeRisk
+  /** Originating Messages channel id when the request came from a channel conversation. */
+  readonly channelId?: string
+  /** Originating Work Session or subagent Session id when the request came from a Session tool call. */
+  readonly sessionId?: string
+  /** Canonical navigation URI (`dsh://group/...`, `dsh://session/...`, or `dsh://inbox/...`). */
+  readonly targetHref?: string
   /** False for an approval, which a member decides and never postpones. */
   readonly snoozable: boolean
 }

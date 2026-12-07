@@ -84,4 +84,22 @@ describe('revisions', () => {
     await host.act(actor, 'renameGroup', { id: conv, name: 'Renamed' })
     expect(host.domain.get('group', conv as never, actor)!.rev).toBeGreaterThan(first)
   })
+
+  it('scopes RevisionBook counters per Space while reading legacy unscoped keys as fallback', async () => {
+    const entries = new Map<string, number>([['inbox:legacy-1', 7]])
+    const stubDomain = {
+      table: () => ({
+        entries: () => entries.entries(),
+        put: (k: string, v: number) => { entries.set(k, v); return Promise.resolve() },
+      }),
+    }
+    const { RevisionBook } = await import('../src/revisions.ts')
+    const book = new RevisionBook(stubDomain as never, () => {})
+    expect(book.current('inbox', 'legacy-1', 'spc-a')).toBe(7)
+    expect(book.bump('inbox', 'legacy-1', 'spc-a')).toBe(8)
+    expect(book.current('inbox', 'legacy-1', 'spc-a')).toBe(8)
+    expect(book.current('inbox', 'legacy-1', 'spc-b')).toBe(7)
+    await book.flush()
+    expect(entries.get('spc-a\0inbox:legacy-1')).toBe(8)
+  })
 })

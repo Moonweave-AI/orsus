@@ -7,13 +7,14 @@
 import { ResidentId, type ResidentView } from '@moonweaveai/dsh-experimental-resident'
 import type { WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { scopedTxTable } from '@moonweaveai/dsh-storage-domain'
 import { DEFAULT_AUTONOMY_KEY, alignCharter, defaultAutonomy, overrideOf, type Autonomy } from './charterAutonomy.ts'
 import { personEntity } from './people.ts'
 import type { Catalog } from './plugins.ts'
 import { spaceEntity } from './spaces.ts'
 import {
   PERSON_KIND, SPACE_KIND, autonomyField, bump, forbidden, invalid, putPatch, putPatches, requireManager, translate,
-  type PeopleContext, type PeopleDomain,
+  withInFlightPerson, type PeopleContext, type PeopleDomain,
 } from './support.ts'
 
 function autonomyToPermissionPreset(autonomy: Autonomy): string {
@@ -50,7 +51,9 @@ function liveAgent(ctx: PeopleContext, actor: WorkspaceActor, id: string): Resid
   return agent
 }
 
-function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initial: Autonomy, catalog?: Catalog): Array<() => void> {
+function registerAutonomyActions(
+  ctx: PeopleContext, domain: PeopleDomain, initial: Autonomy, catalog?: Catalog, inFlightPersons?: Set<string>,
+): Array<() => void> {
   const workspace = ctx.workspaceDomain
   const sk = workspace.schemaKit
   const setAutonomyInput = sk.object({
@@ -71,27 +74,31 @@ function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initi
         if (actor.kind === 'agent') throw forbidden('settings.agent-change', { kind: PERSON_KIND, id: EntityId(input.agent) })
         requireManager(ctx, actor)
         const before = liveAgent(ctx, actor, input.agent)
-        const prior = overrideOf(domain, before.id) ?? null
-        const currentEffective = prior ?? defaultAutonomy(domain, initial)
-        const nextEffective = input.autonomy ?? defaultAutonomy(domain, initial)
+        const prior = overrideOf(domain, actor.spaceId, before.id) ?? null
+        const currentEffective = prior ?? defaultAutonomy(domain, actor.spaceId, initial)
+        const nextEffective = input.autonomy ?? defaultAutonomy(domain, actor.spaceId, initial)
         const raising = nextEffective === 'full' && currentEffective !== 'full'
         return {
           ...raising ? { authority: 'sensitive' as const } : {},
           target: { kind: PERSON_KIND, id: EntityId(before.id), label: before.name },
           text: { key: 'people.autonomy-set', params: { name: before.name, autonomy: input.autonomy ?? 'default' } },
           async apply() {
-            await translate(async () => {
-              await alignCharter(ctx, before, nextEffective, actor)
-              await domain.transaction((tx) => {
-                const row = { ...tx.table('profile').get(before.id) }
-                if (input.autonomy === null) delete row.autonomy
-                else row.autonomy = input.autonomy
-                if (Object.keys(row).length === 0) tx.table('profile').delete(before.id)
-                else tx.table('profile').put(before.id, row)
+            return await withInFlightPerson(inFlightPersons, actor.spaceId, before.id, async () => {
+              await translate(async () => {
+                await alignCharter(ctx, before, nextEffective, actor)
+                await domain.transaction((tx) => {
+                  const profiles = scopedTxTable(tx.table('profile'), actor.spaceId)
+                  const row = { ...profiles.get(before.id), spaceId: actor.spaceId }
+                  if (input.autonomy === null) delete row.autonomy
+                  else row.autonomy = input.autonomy
+                  const hasFields = Object.keys(row).some(key => key !== 'spaceId')
+                  if (!hasFields) profiles.delete(before.id)
+                  else profiles.put(before.id, row)
+                })
               })
+              await bump(domain, actor.spaceId, PERSON_KIND, before.id)
+              return { value: before.id, patches: putPatches(PERSON_KIND, [personEntity(ctx, domain, before.id, actor.spaceId, catalog)]) }
             })
-            await bump(domain, PERSON_KIND, before.id)
-            return { value: before.id, patches: putPatches(PERSON_KIND, [personEntity(ctx, domain, before.id, actor.spaceId, catalog)]) }
           },
           inverse: () => ({ action: 'setAutonomy', input: { agent: before.id, autonomy: prior } }),
         }
@@ -104,7 +111,7 @@ function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initi
       plan(input, actor) {
         if (actor.kind === 'agent') throw forbidden('settings.agent-change', { kind: 'settings', id: EntityId('workspace') })
         requireManager(ctx, actor)
-        const prior = defaultAutonomy(domain, initial)
+        const prior = defaultAutonomy(domain, actor.spaceId, initial)
         return {
           target: { kind: 'settings', id: EntityId('workspace'), label: 'workspace' },
           text: { key: 'people.default-autonomy-set', params: { autonomy: input.autonomy } },
@@ -113,23 +120,29 @@ function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initi
               && agent.state === 'active')
             const targets = input.applyToAll === true
               ? activeAgents
-              : activeAgents.filter(agent => overrideOf(domain, agent.id) === undefined)
+              : activeAgents.filter(agent => overrideOf(domain, actor.spaceId, agent.id) === undefined)
             await domain.transaction((tx) => {
-              tx.table('setting').put(DEFAULT_AUTONOMY_KEY, { autonomy: input.autonomy })
+              scopedTxTable(tx.table('setting'), actor.spaceId).put(DEFAULT_AUTONOMY_KEY, { spaceId: actor.spaceId, autonomy: input.autonomy })
               if (input.applyToAll === true) {
+                const profiles = scopedTxTable(tx.table('profile'), actor.spaceId)
                 for (const agent of activeAgents) {
-                  const row = tx.table('profile').get(agent.id)
+                  const row = profiles.get(agent.id)
                   if (row === undefined || row.autonomy === undefined) continue
                   const next = { ...row }
                   delete next.autonomy
-                  if (Object.keys(next).length === 0) tx.table('profile').delete(agent.id)
-                  else tx.table('profile').put(agent.id, next)
+                  const hasFields = Object.keys(next).some(key => key !== 'spaceId')
+                  if (!hasFields) profiles.delete(agent.id)
+                  else profiles.put(agent.id, next)
                 }
               }
             })
-            for (const agent of targets) await translate(() => alignCharter(ctx, agent, input.autonomy, actor))
-            for (const agent of targets) await bump(domain, PERSON_KIND, agent.id)
-            await bump(domain, SPACE_KIND, actor.spaceId)
+            for (const agent of targets) {
+              await withInFlightPerson(inFlightPersons, actor.spaceId, agent.id, async () => {
+                await translate(() => alignCharter(ctx, agent, input.autonomy, actor))
+                await bump(domain, actor.spaceId, PERSON_KIND, agent.id)
+              })
+            }
+            await bump(domain, actor.spaceId, SPACE_KIND, actor.spaceId)
             await syncHostDefaultPermissionPreset(ctx, input.autonomy)
             const entities = targets.map(agent => personEntity(ctx, domain, agent.id, actor.spaceId, catalog))
             const space = ctx.spaceRegistry.getSpace(actor.spaceId)
@@ -149,9 +162,12 @@ function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initi
  * @param domain - the open people storage domain.
  * @param initial - the configured workspace default.
  * @param catalog - optional live plugin catalog used to project bundle/capability grant levels.
+ * @param inFlightPersons - optional shared set suppressing racing resident onChange revision bumps.
  * @returns one disposer that removes both registrations.
  */
-export function registerAutonomy(ctx: PeopleContext, domain: PeopleDomain, initial: Autonomy, catalog?: Catalog): () => void {
-  const disposers = registerAutonomyActions(ctx, domain, initial, catalog)
+export function registerAutonomy(
+  ctx: PeopleContext, domain: PeopleDomain, initial: Autonomy, catalog?: Catalog, inFlightPersons?: Set<string>,
+): () => void {
+  const disposers = registerAutonomyActions(ctx, domain, initial, catalog, inFlightPersons)
   return () => { for (const dispose of disposers) dispose() }
 }

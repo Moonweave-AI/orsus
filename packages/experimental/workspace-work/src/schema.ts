@@ -5,7 +5,8 @@
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import type { KvMigration, KvMutation } from '@moonweaveai/dsh-storage'
+import { defineDomain, domainTable, scopedKey } from '@moonweaveai/dsh-storage-domain'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 
 const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
@@ -264,10 +265,10 @@ export const counterSchema = z.object({ id, spaceId: id, rev: z.number().int().n
 /** Stored value of {@link counterSchema}. */
 export type CounterRecord = z.infer<typeof counterSchema>
 
-/** Storage domain of the work area. */
+/** Storage domain of the work area. Version 2 partitions all 8 entity tables by `${spaceId}\0${id}`. */
 export const workDomainSpec = defineDomain({
   name: 'workspace_work',
-  version: 1,
+  version: 2,
   tables: {
     project: domainTable<string, ProjectRecord>(projectSchema),
     task: domainTable<string, TaskRecord>(taskSchema),
@@ -280,3 +281,30 @@ export const workDomainSpec = defineDomain({
     counter: domainTable<string, CounterRecord>(counterSchema),
   },
 })
+
+const SCOPED_WORK_TABLES = [
+  'project', 'task', 'milestone', 'view', 'block', 'run', 'schedule', 'automation',
+] as const
+
+/**
+ * Version 1 to 2 migration of `workspace_work`: moves bare entity keys (`CAN-1`, `inbox`, etc.) to Space-scoped
+ * physical keys (`${spaceId}\0${id}`) across all 8 entity tables while keeping `counter` keyed by `spaceId`.
+ */
+export const workDomainMigration: KvMigration = {
+  fromVersion: 1,
+  prepare(snapshot) {
+    const mutations: KvMutation[] = []
+    for (const table of SCOPED_WORK_TABLES) {
+      const records = snapshot.tables[table]
+      if (records === undefined) continue
+      for (const [key, raw] of Object.entries(records)) {
+        if (key.includes('\0') || typeof raw !== 'object' || raw === null) continue
+        const rec = raw as Record<string, unknown>
+        if (typeof rec['spaceId'] !== 'string' || typeof rec['id'] !== 'string') continue
+        mutations.push({ operation: 'delete', table, key })
+        mutations.push({ operation: 'put', table, key: scopedKey(rec['spaceId'], rec['id']), value: raw })
+      }
+    }
+    return mutations
+  },
+}

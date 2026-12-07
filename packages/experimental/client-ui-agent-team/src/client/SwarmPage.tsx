@@ -12,8 +12,10 @@ import type { NS } from './locales.ts'
 import {
   DEFAULT_OBSERVATORY_SCOPE,
   EMPTY_ORG_SNAPSHOT,
+  EMPTY_SWARM_SPACE_SCOPE,
   type OrgSnapshot,
   type SwarmObservatoryScope,
+  type SwarmSpaceScope,
 } from './org-swarm-store.ts'
 import { buildPreviewSwarmModel, deriveUnifiedSwarmModel, type SwarmViewId } from './swarm-data.ts'
 import { SwarmWorkbench } from './SwarmWorkbench.tsx'
@@ -40,6 +42,7 @@ export const DEFAULT_OBSERVATORY_UI_STATE: SwarmObservatoryUiState = Object.free
 interface SwarmSessionRunSlice {
   readonly id: SessionId
   readonly title: string
+  readonly cwd?: string
   readonly summaryRunning: boolean
   readonly updatedAt: number
   readonly team: TeamProjection
@@ -49,6 +52,45 @@ interface SwarmSessionsSlice {
   readonly runs: readonly SwarmSessionRunSlice[]
   readonly memberRunning: Readonly<Record<string, boolean>>
   readonly memberModels: Readonly<Record<string, string>>
+}
+
+function normalizePathRoot(raw: string): string {
+  const trimmed = raw.trim()
+  if (trimmed.length <= 1) return trimmed
+  const stripped = trimmed.replace(/[/\\]+$/u, '')
+  return stripped.length > 0 ? stripped : trimmed
+}
+
+function pathInsideRoot(candidatePath: string, rootPath: string): boolean {
+  const target = normalizePathRoot(candidatePath)
+  const root = normalizePathRoot(rootPath)
+  if (target === '' || root === '') return false
+  if (target === root) return true
+  if (root === '/' || root === '\\') return target.startsWith(root)
+  return target.startsWith(`${root}/`) || target.startsWith(`${root}\\`)
+}
+
+function isSwarmRunAdmittedInSpace(
+  run: SwarmSessionRunSlice,
+  org: OrgSnapshot,
+  orgAgentIds: ReadonlySet<string>,
+  spaceScope: SwarmSpaceScope,
+): boolean {
+  if (spaceScope.foreignSessionIds.has(run.id)) return false
+  const runCwd = run.cwd
+  if (runCwd !== undefined && spaceScope.foreignWorkspacePaths.some(root => pathInsideRoot(runCwd, root))) {
+    return false
+  }
+  if (spaceScope.activeSpaceId === null) return true
+  if (org.workSessions.some(row => row.sessionId === run.id || row.id === run.id)) return true
+  if (spaceScope.boundSessionIds.has(run.id)) return true
+  if (runCwd !== undefined && spaceScope.allowedWorkspacePaths.some(root => pathInsideRoot(runCwd, root))) {
+    return true
+  }
+  if (run.team.members.some(member => member.residentId !== undefined && orgAgentIds.has(member.residentId))) {
+    return true
+  }
+  return false
 }
 
 function hasSwarmTeamActivity(team: TeamProjection): boolean {
@@ -69,11 +111,13 @@ function selectSwarmSessionsSlice(state: SessionListState): SwarmSessionsSlice {
     if (team === undefined || !hasSwarmTeamActivity(team)) continue
     const id = rawId as SessionId
     const summary = state.byId[id]
+    if (summary === undefined) continue
     runs.push({
       id,
-      title: summary?.displayTitle ?? '',
-      summaryRunning: summary?.running ?? false,
-      updatedAt: summary?.updatedAt ?? 0,
+      title: summary.displayTitle,
+      ...summary.cwd === undefined ? {} : { cwd: summary.cwd },
+      summaryRunning: summary.running,
+      updatedAt: summary.updatedAt,
       team,
     })
     for (const member of team.members) {
@@ -98,6 +142,7 @@ function sameSwarmSessionsSlice(prev: SwarmSessionsSlice, next: SwarmSessionsSli
     const nextRun = nextById.get(prevRun.id)
     if (nextRun === undefined) return false
     if (prevRun.title !== nextRun.title) return false
+    if (prevRun.cwd !== nextRun.cwd) return false
     if (prevRun.summaryRunning !== nextRun.summaryRunning) return false
     if (!Object.is(prevRun.team, nextRun.team)) return false
   }
@@ -127,6 +172,7 @@ export interface SwarmPageInjected {
     readonly org?: ObservableSnapshot<OrgSnapshot>
     readonly scope?: ObservableSnapshot<SwarmObservatoryScope>
     readonly ui?: ObservableSnapshot<SwarmObservatoryUiState>
+    readonly spaceScope?: ObservableSnapshot<SwarmSpaceScope>
   }
 }
 
@@ -138,6 +184,7 @@ export type SwarmPageProps =
     readonly useOrg?: <T>(select: (org: OrgSnapshot) => T) => T
     readonly useScope?: <T>(select: (scope: SwarmObservatoryScope) => T) => T
     readonly useUi?: <T>(select: (ui: SwarmObservatoryUiState) => T) => T
+    readonly useSpaceScope?: <T>(select: (spaceScope: SwarmSpaceScope) => T) => T
   }
   & PropsLocale<typeof NS>
 
@@ -153,6 +200,7 @@ export function SwarmPage({
   useOrg,
   useScope,
   useUi,
+  useSpaceScope,
   createSwarmSession,
   openOrgPage,
   openSession,
@@ -169,6 +217,7 @@ export function SwarmPage({
   const [creating, setCreating] = useState(false)
 
   const org = useOrg?.(state => state) ?? EMPTY_ORG_SNAPSHOT
+  const spaceScope = useSpaceScope?.(state => state) ?? EMPTY_SWARM_SPACE_SCOPE
   const sharedScope = useScope?.(state => state)
   const scope = sharedScope ?? localScope
   const sharedUi = useUi?.(state => state)
@@ -200,14 +249,21 @@ export function SwarmPage({
 
   const sessionsSlice = useSessions(selectSwarmSessionsSlice, sameSwarmSessionsSlice)
 
+  const admittedRuns = useMemo(() => {
+    const orgAgentIds = new Set(
+      org.people.filter(person => person.kind === 'agent').map(person => person.id),
+    )
+    return sessionsSlice.runs.filter(run => isSwarmRunAdmittedInSpace(run, org, orgAgentIds, spaceScope))
+  }, [sessionsSlice.runs, org, spaceScope])
+
   const watchedStatusIds = useMemo(() => {
     const ids = new Set<SessionId>()
-    for (const run of sessionsSlice.runs) {
+    for (const run of admittedRuns) {
       ids.add(run.id)
       for (const member of run.team.members) ids.add(member.id)
     }
     return [...ids]
-  }, [sessionsSlice])
+  }, [admittedRuns])
 
   const statusRunningById = useSessionStatus(
     (state) => {
@@ -221,13 +277,13 @@ export function SwarmPage({
     shallowEqual,
   )
 
-  const swarmRuns = useMemo(() => sessionsSlice.runs.map(run => ({
+  const swarmRuns = useMemo(() => admittedRuns.map(run => ({
     id: run.id,
     title: run.title || t('page.runSessionFallback'),
     running: statusRunningById[run.id] ?? run.summaryRunning,
     updatedAt: run.updatedAt,
     team: run.team,
-  })), [sessionsSlice.runs, statusRunningById, t])
+  })), [admittedRuns, statusRunningById, t])
 
   const pinnedRunId = ui.selectedRunId
   const activeRunId: SessionId | null = scope.kind === 'session' && scope.sessionId !== undefined

@@ -271,11 +271,30 @@ export abstract class CredentialProvider extends Service {
     return []
   }
 
+  /** Active principal scope (`account-<id>`, `'signed-out'`, or `null` in legacy local-owner mode). */
+  protected activePrincipalScope: string | null = null
+
   private readonly accessGrants: CredentialAccessGrant[] = []
   private readonly usageReporters = new Set<CredentialUsageReporter>()
 
   constructor(ctx: Context) {
     super(ctx, 'credentials')
+  }
+
+  /**
+   * Read the active principal scope governing user credential isolation.
+   * @returns `'account-<id>'` while signed in, `'signed-out'` when signed out after accounts exist, or `null` in legacy local-owner mode.
+   */
+  principalScope(): string | null {
+    return this.activePrincipalScope
+  }
+
+  /**
+   * Switch the active principal scope for user-scoped credentials.
+   * @param scope - `'account-<id>'`, `'signed-out'`, or `null` for legacy local-owner mode.
+   */
+  setPrincipalScope(scope: string | null): void {
+    this.activePrincipalScope = scope
   }
 
   /**

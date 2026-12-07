@@ -142,4 +142,26 @@ describe('comments', () => {
       name: 'spec.md', content: '你好 world', mediaType: 'text/markdown',
     })
   })
+
+  it('scopes caller-minted goal_comment and attachment ids per Space without collisions', async () => {
+    const { domain, owner, human, bare, bareOwner } = await fixture()
+    const actorA = human(owner)
+    const actorB = human(bareOwner, bare.id)
+
+    ok(await domain.act('createComment', { id: 'shared-c', on: { kind: 'goal', id: 'g-1' }, text: 'Space A' }, actorA))
+    ok(await domain.act('createComment', { id: 'shared-c', on: { kind: 'goal', id: 'g-1' }, text: 'Space B' }, actorB))
+    expect(domain.get('comment', EntityId('shared-c'), actorA)).toMatchObject({ text: 'Space A' })
+    expect(domain.get('comment', EntityId('shared-c'), actorB)).toMatchObject({ text: 'Space B' })
+    ok(await domain.act('deleteComment', { id: 'shared-c' }, actorA))
+    expect(domain.get('comment', EntityId('shared-c'), actorA)).toBeUndefined()
+    expect(domain.get('comment', EntityId('shared-c'), actorB)).toMatchObject({ text: 'Space B' })
+
+    ok(await domain.act('addAttachment', { id: 'shared-a', on: { kind: 'goal', id: 'g-1' }, name: 'a.txt', content: 'A' }, actorA))
+    ok(await domain.act('addAttachment', { id: 'shared-a', on: { kind: 'goal', id: 'g-1' }, name: 'b.txt', content: 'B' }, actorB))
+    expect(domain.get('attachment', EntityId('shared-a'), actorA)).toMatchObject({ name: 'a.txt', content: 'A' })
+    expect(domain.get('attachment', EntityId('shared-a'), actorB)).toMatchObject({ name: 'b.txt', content: 'B' })
+    ok(await domain.act('deleteAttachment', { id: 'shared-a' }, actorA))
+    expect(domain.get('attachment', EntityId('shared-a'), actorA)).toBeUndefined()
+    expect(domain.get('attachment', EntityId('shared-a'), actorB)).toMatchObject({ name: 'b.txt', content: 'B' })
+  })
 })

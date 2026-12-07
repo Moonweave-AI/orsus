@@ -10,7 +10,9 @@ import type { workspaceCommsSpec } from './schema.ts'
 
 type CommsDomain = Domain<typeof workspaceCommsSpec>
 
-const keyOf = (kind: string, id: string): string => `${kind}:${id}`
+const legacyKeyOf = (kind: string, id: string): string => `${kind}:${id}`
+const keyOf = (kind: string, id: string, spaceId?: string): string =>
+  spaceId !== undefined && spaceId !== '' ? `${spaceId}\0${kind}:${id}` : legacyKeyOf(kind, id)
 
 /** Counts entity revisions. */
 export class RevisionBook {
@@ -26,24 +28,33 @@ export class RevisionBook {
   }
 
   /**
-   * Read the current revision.
+   * Read the current revision, falling back to legacy unscoped keys when a Space-scoped counter has not yet been written.
    * @param kind - entity kind.
    * @param id - entity id.
+   * @param spaceId - optional owning Space id to scope the revision counter.
    * @returns the revision; 1 for an entity that never changed since it was first seen.
    */
-  current(kind: string, id: string): number {
-    return this.revs.get(keyOf(kind, id)) ?? 1
+  current(kind: string, id: string, spaceId?: string): number {
+    if (spaceId !== undefined && spaceId !== '') {
+      const scoped = this.revs.get(keyOf(kind, id, spaceId))
+      if (scoped !== undefined) return scoped
+    }
+    return this.revs.get(legacyKeyOf(kind, id)) ?? 1
   }
 
   /**
    * Count one change and serialize its persistence per key so stored revisions stay monotonic.
    * @param kind - entity kind.
    * @param id - entity id.
+   * @param spaceId - optional owning Space id to scope the revision counter.
    * @returns the revision after the change.
    */
-  bump(kind: string, id: string): number {
-    const key = keyOf(kind, id)
-    const next = (this.revs.get(key) ?? 1) + 1
+  bump(kind: string, id: string, spaceId?: string): number {
+    const key = keyOf(kind, id, spaceId)
+    const base = this.revs.get(key)
+      ?? (spaceId !== undefined && spaceId !== '' ? this.revs.get(legacyKeyOf(kind, id)) : undefined)
+      ?? 1
+    const next = base + 1
     this.revs.set(key, next)
     const prev = this.pending.get(key) ?? Promise.resolve()
     const write = prev

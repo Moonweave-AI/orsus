@@ -45,6 +45,14 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 }
 
 declare module '@moonweaveai/cordis' {
+  interface Events {
+    /**
+     * Client-local account identity epoch changed after sign-in, direct account switch, or sign-out.
+     * @param identityKey - stable key for the active account identity, or `'signed-out'`.
+     * @mode emit
+     */
+    'ui-settings-account/identity-changed'(identityKey: string): void
+  }
   interface Context {
     /** Account sign-in dialog opener consumed by member-gated pages via `lab.signInOpener`. */
     uiSettingsAccount: { readonly openSignIn: () => void }
@@ -128,6 +136,13 @@ export function apply(ctx: Context): void {
   ctx.effect(() => () => { notices.end() }, 'account: bonus notice lifetime')
   let revision = 0
   let refreshing: Promise<void> | undefined
+  let previousIdentityKey: string | undefined
+  const notifyIdentityEpoch = (nextKey: string): void => {
+    if (previousIdentityKey === nextKey) return
+    previousIdentityKey = nextKey
+    void ctx.sessions.refresh()
+    ctx.emit('ui-settings-account/identity-changed', nextKey)
+  }
   const refresh = (): Promise<void> => {
     if (snapshot.view?.status !== 'credential-stored') return Promise.resolve()
     if (refreshing !== undefined) return refreshing
@@ -144,7 +159,13 @@ export function apply(ctx: Context): void {
       read('profile', async () => {
         const result = await ctx.remote.account.getProfile(client())
         if (!result.ok) throw new Error('account profile failed')
-        if (generation === revision && result.value?.status === 'ready') avatar.setUrl(result.value.value.avatarUrl)
+        if (generation === revision && result.value?.status === 'ready') {
+          const profile = result.value.value
+          avatar.setUrl(profile.avatarUrl)
+          const resolvedKey = profile.id ?? profile.contact ?? profile.name ?? 'signed-in'
+          if (previousIdentityKey === 'signed-in') previousIdentityKey = resolvedKey
+          else if (previousIdentityKey !== resolvedKey) notifyIdentityEpoch(resolvedKey)
+        }
         return result.value
       }),
       read('balance', async () => {
@@ -162,7 +183,6 @@ export function apply(ctx: Context): void {
     name: 'account', open: signal => ctx.remote.account.watch(signal), ended: () => new Error('account stream ended'),
   })
   let disposed = false
-  let accountStatus: AccountView['status'] | 'expired' | undefined
   let modelInitializationAttempt: SignInAttemptId | undefined
   ctx.effect(() => () => { disposed = true; return stream.dispose() }, 'account: state stream')
   void (async () => {
@@ -171,9 +191,12 @@ export function apply(ctx: Context): void {
       refreshing = undefined
       avatar.reset()
       const status = frame.value.expired === true ? 'expired' : frame.value.status
-      if (status !== accountStatus) {
-        accountStatus = status
-        if (status !== 'expired') void ctx.sessions.refresh()
+      if (status === 'expired') {
+        previousIdentityKey = 'expired'
+      } else if (status === 'signed-out') {
+        notifyIdentityEpoch('signed-out')
+      } else if (previousIdentityKey === undefined || previousIdentityKey === 'signed-out' || previousIdentityKey === 'expired') {
+        notifyIdentityEpoch('signed-in')
       }
       const attempt = frame.value.attempt
       const initialize = frame.value.status === 'credential-stored' && frame.value.hasPlatformGrant === true

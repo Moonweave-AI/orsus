@@ -102,6 +102,7 @@ The domain layer is a single implementation, not an abstracted seam: consumers d
 | [`src/index.ts`](src/index.ts) | Plugin entry: `DomainFacility`, routing, `Config`, form mounting |
 | [`src/spec.ts`](src/spec.ts) | Domain declarations: `defineDomain`, `domainTable`, descriptor projection |
 | [`src/domain.ts`](src/domain.ts) | Open-domain runtime: write chain, table and global handles, close |
+| [`src/scoped.ts`](src/scoped.ts) | Tenant-partitioned wrappers: `scopedKey`, `unscopeKey`, `scopedTable`, `scopedTxTable` |
 | [`src/events.ts`](src/events.ts) | The `domain/changed` event vocabulary |
 | [`src/error.ts`](src/error.ts) | `DomainError` codes |
 

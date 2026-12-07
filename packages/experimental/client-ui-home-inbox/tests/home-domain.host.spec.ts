@@ -571,4 +571,52 @@ describe('workspace-work, workspace-people, and watch integration', () => {
     expect(object.value.id).toBe('{"handle":7}')
     await h.dispose()
   })
+
+  it('populates channelId, sessionId, and targetHref on HomeNeed for channel, Work Session, and domain items', async () => {
+    const h = await boot()
+    const actor = h.human(h.owner)
+    h.inbox.items.push(
+      item('need-ch', h.owner, {
+        kind: 'approval',
+        section: 'approvals',
+        title: 'Approve dispatch_swarm_wave',
+        basis: { trigger: 'chat:ch-swarm' },
+        toolCall: { sessionId: 'ses-sub-1' as never, toolName: 'dispatch_swarm_wave' },
+        createdAt: NOW.getTime() - 1000,
+      }),
+      item('need-ses', h.owner, {
+        kind: 'approval',
+        section: 'approvals',
+        title: 'Approve write_file',
+        toolCall: { sessionId: 'ses-cold-1' as never, toolName: 'write_file' },
+        createdAt: NOW.getTime() - 2000,
+      }),
+      item('need-dom', h.owner, {
+        kind: 'proposal',
+        section: 'work-updates',
+        title: 'Task review',
+        basis: { trigger: 'task:T-42:1' },
+        createdAt: NOW.getTime() - 3000,
+      }),
+    )
+    const home = h.home(actor)
+    expect(home?.needs).toEqual([
+      expect.objectContaining({
+        id: 'need-ch',
+        channelId: 'ch-swarm',
+        sessionId: 'ses-sub-1',
+        targetHref: 'dsh://group/ch-swarm#approval=need-ch',
+      }),
+      expect.objectContaining({
+        id: 'need-ses',
+        sessionId: 'ses-cold-1',
+        targetHref: 'dsh://session/ses-cold-1#approval=need-ses',
+      }),
+      expect.objectContaining({
+        id: 'need-dom',
+        targetHref: 'dsh://inbox/need-dom',
+      }),
+    ])
+    await h.dispose()
+  })
 })

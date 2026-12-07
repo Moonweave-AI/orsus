@@ -67,6 +67,7 @@ import { WorkspacePicker } from './WorkspacePicker.tsx'
 import { en, zh, type WorkspaceKey } from './locales.ts'
 
 export type { SessionHierarchyContribution, SessionHierarchyGroup, SessionHierarchyState } from './session-hierarchy.ts'
+export { UNSCOPED_WORKSPACE_SPACE_SCOPE, WorkspaceSpaceScopeRegistry, type WorkspaceSpaceScope } from './space-scope.ts'
 export type { SessionNavigationOptions, StartSessionOptions, UiWorkspace } from './navigation.ts'
 export type {
   DirectoryFlowOwnerProps, DirectoryFlowSlotName, DirectoryPickingHooks, DirectoryPickingInjected,
@@ -347,7 +348,7 @@ export function apply(ctx: Context): void {
     requestAddWorkspace: shortcutControls.add,
     closeAddWorkspace: shortcutControls.closeAdd,
     setDirectoryBusy: shortcutControls.directoryBusy,
-    hooks: { sessionHierarchy: uiWorkspace.sessionHierarchy, directoryFlow: browserFlowSource, hostInfo,
+    hooks: { sessionHierarchy: uiWorkspace.sessionHierarchy, spaceScope: uiWorkspace.spaceScope, directoryFlow: browserFlowSource, hostInfo,
       workspaceShortcuts: shortcutControls.state, shortcuts: ctx.shortcuts.catalog },
   })
   const pickerInjected = (): WorkspacePickerInjected => ({
@@ -365,7 +366,7 @@ export function apply(ctx: Context): void {
       const actions = sessionMenuInjected()
       return {
         ...actions,
-        hooks: { ...actions.hooks, managerFilter, sessionHierarchy: uiWorkspace.sessionHierarchy },
+        hooks: { ...actions.hooks, managerFilter, sessionHierarchy: uiWorkspace.sessionHierarchy, spaceScope: uiWorkspace.spaceScope },
         setManagerScope: (scope) => { managerFilter.set({ ...managerFilter.getSnapshot(), scope }) },
         setManagerQuery: (query) => { managerFilter.set({ ...managerFilter.getSnapshot(), query }) },
         openManagedSession: (id) => { uiWorkspace.openSession(id) },

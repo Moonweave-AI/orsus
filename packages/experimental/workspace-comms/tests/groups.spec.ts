@@ -231,6 +231,7 @@ describe('group liveActivities, activeWave, and chat-reply-bridge streaming tele
     let wave: GroupActiveWave | undefined
     const registered: { get?: (entityId: string, viewer: typeof actor) => Record<string, unknown> | undefined } = {}
     const stubWorkspace = {
+      schemaKit: host.domain.schemaKit,
       registerKind: (kind: string, handler: { get: (entityId: string, viewer: typeof actor) => Record<string, unknown> | undefined }) => {
         if (kind === 'group') registered.get = handler.get
         return () => {}
@@ -417,5 +418,25 @@ describe('group liveActivities, activeWave, and chat-reply-bridge streaming tele
     } finally {
       bridge.dispose()
     }
+  })
+
+  it('excludes channels whose Resident members belong to a different Space from list and get', async () => {
+    const host = await setup()
+    await host.registry.setMember(host.other.id, host.owner, 'member')
+    const inSpaceA = host.human(host.owner, host.space.id)
+    const inSpaceB = host.human(host.owner, host.other.id)
+
+    const dmA = await host.act(inSpaceA, 'createDM', { with: 'scout' })
+    expect(dmA.ok).toBe(true)
+    const dmAId = (dmA as { value: string }).value
+
+    const dmB = await host.act(inSpaceB, 'createDM', { with: 'abroad' })
+    expect(dmB.ok).toBe(true)
+    const dmBId = (dmB as { value: string }).value
+
+    expect(host.domain.query('group', {}, inSpaceA).items.map(item => item.id)).toEqual([dmAId])
+    expect(host.domain.get('group', dmBId as never, inSpaceA)).toBeUndefined()
+    expect(host.domain.query('group', {}, inSpaceB).items.map(item => item.id)).toEqual([dmBId])
+    expect(host.domain.get('group', dmAId as never, inSpaceB)).toBeUndefined()
   })
 })

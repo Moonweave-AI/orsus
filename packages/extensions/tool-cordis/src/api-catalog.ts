@@ -1048,8 +1048,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'list(scopePage?: string): readonly AutomationRuleView[]',
-        description: 'List rules of a scope page: stored rules and adapted Space triggers, ordered by creation time.',
-        parameters: [{ name: 'scopePage', description: 'owning page id, or undefined for every rule.' }],
+        description: 'List rules of a scope page or Space: stored rules and adapted Space triggers, ordered by creation time. When `scopePage` is a Space id, returns both Space-level rules and rules scoped to pages in that Space.',
+        parameters: [{ name: 'scopePage', description: 'owning page id or Space id, or undefined for every rule.' }],
         returns: 'the matching rules.',
       },
       {
@@ -1914,6 +1914,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'true when the local account directory holds any registered account.',
       },
       {
+        signature: 'principalScope?(): string | null',
+        description: 'Read the active principal scope for credential and settings isolation.',
+        parameters: [],
+        returns: '`\'account-<userId>\'` while signed in, `\'signed-out\'` when accounts exist with none active, or `null` in legacy local-owner mode.',
+      },
+      {
         signature: 'sessionVisibleIds(ids: readonly string[]): Promise<ReadonlySet<string>>',
         description: 'Sessions the signed-in person may see. The default keeps every session.',
         parameters: [{ name: 'ids', description: 'session ids being listed.' }],
@@ -2525,6 +2531,17 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Secret files this provider rewrites through sibling temporaries and locks named `<file>.*`. Restricted Sessions are denied those siblings too.',
         parameters: [],
         returns: 'absolute Host paths; empty when the provider rewrites no files.',
+      },
+      {
+        signature: 'principalScope(): string | null',
+        description: 'Read the active principal scope governing user credential isolation.',
+        parameters: [],
+        returns: '`\'account-<id>\'` while signed in, `\'signed-out\'` when signed out after accounts exist, or `null` in legacy local-owner mode.',
+      },
+      {
+        signature: 'setPrincipalScope(scope: string | null): void',
+        description: 'Switch the active principal scope for user-scoped credentials.',
+        parameters: [{ name: 'scope', description: '`\'account-<id>\'`, `\'signed-out\'`, or `null` for legacy local-owner mode.' }],
       },
       {
         signature: 'registerAccessGrant(grant: CredentialAccessGrant): () => void',
@@ -6020,10 +6037,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the objective, or `undefined`.',
       },
       {
-        signature: 'objectives(): readonly Objective[]',
-        description: 'List every objective in creation order.',
-        parameters: [],
-        returns: 'every objective.',
+        signature: 'objectives(spaceId?: string): readonly Objective[]',
+        description: 'List objectives in creation order, optionally restricted to one Space.',
+        parameters: [{ name: 'spaceId', description: 'optional Space id filter; when provided, only objectives with matching `spaceId` are returned.' }],
+        returns: 'matching objectives.',
       },
       {
         signature: 'createObjective(input: NewObjective): Promise<Objective>',
@@ -6133,9 +6150,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['ObjectiveNotFound.'],
       },
       {
-        signature: 'tree(): readonly ObjectiveNode[]',
-        description: 'Build the objective trees with progress and key results.',
-        parameters: [],
+        signature: 'tree(spaceId?: string): readonly ObjectiveNode[]',
+        description: 'Build the objective trees with progress and key results, optionally restricted to one Space.',
+        parameters: [{ name: 'spaceId', description: 'optional Space id filter; when provided, only objectives with matching `spaceId` are included.' }],
         returns: 'the top-level objectives, each with its children.',
       },
       {
@@ -6292,16 +6309,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['OrgRoleNotFound when no live role has the id.', 'OrgInvalid when the role is the coordinator role of its circle.', 'OrgCircleNotFound when the destination does not exist.', 'OrgCircleChangeRefused with `parent-unavailable` when the destination is archived.', 'OrgClosed when the registry is shutting down.'],
       },
       {
-        signature: 'role(id: RoleId, includeDeleted?: boolean): Role | undefined',
+        signature: 'role(id: RoleId, includeDeleted?: boolean, spaceId?: string): Role | undefined',
         description: 'Read one role.',
-        parameters: [{ name: 'id', description: 'role to read.' }, { name: 'includeDeleted', description: 'whether to return a deleted role.' }],
+        parameters: [{ name: 'id', description: 'role to read.' }, { name: 'includeDeleted', description: 'whether to return a deleted role.' }, { name: 'spaceId', description: 'optional Space filter; defaults to the active organization Space when available.' }],
         returns: 'the role, or `undefined` when none has that id.',
         throws: ['OrgClosed when the registry is shutting down.'],
       },
       {
-        signature: 'roles(circleId: CircleId, includeDeleted?: boolean): readonly Role[]',
+        signature: 'roles(circleId: CircleId, includeDeleted?: boolean, spaceId?: string): readonly Role[]',
         description: 'Read the roles of one circle in insertion order.',
-        parameters: [{ name: 'circleId', description: 'circle whose roles to read.' }, { name: 'includeDeleted', description: 'whether to include deleted roles.' }],
+        parameters: [{ name: 'circleId', description: 'circle whose roles to read.' }, { name: 'includeDeleted', description: 'whether to include deleted roles.' }, { name: 'spaceId', description: 'optional Space filter; defaults to the active organization Space when available.' }],
         returns: 'the circle\'s roles.',
         throws: ['OrgCircleNotFound when the circle does not exist.', 'OrgClosed when the registry is shutting down.'],
       },
@@ -12019,10 +12036,34 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'disposer registered in a `ctx.effect` scope.',
       },
       {
-        signature: 'start(): () => void',
-        description: 'Attach filesystem observation listeners (`fs/observed`, `tools/result`, `space/changed`) and return the disposer.',
+        signature: 'start(): () => Promise<void>',
+        description: 'Attach filesystem and session observation listeners (`fs/observed`, `tools/result`, `space/changed`, `session/created`, `agent/created`), hydrate persisted session-to-Space bindings, and return the disposer.',
         parameters: [],
-        returns: 'disposer closing all watchers, timers, and event subscriptions.',
+        returns: 'async disposer closing all watchers, timers, event subscriptions, and the companion storage domain.',
+      },
+      {
+        signature: 'async bindSession(spaceId: string, sessionId: string): Promise<void>',
+        description: 'Bind a Session to an owning Space in the in-memory ledger and persist it in the `space_session_scope` companion storage domain when `ctx.storageDomain` is mounted. Idempotent when already bound to the same Space.',
+        parameters: [{ name: 'spaceId', description: 'owning Space identifier.' }, { name: 'sessionId', description: 'Session identifier to bind.' }],
+        returns: 'resolves once any durable write finishes.',
+      },
+      {
+        signature: 'spaceOfSession(sessionId: string): string | undefined',
+        description: 'Look up the Space bound to a Session synchronously from the ledger cache.',
+        parameters: [{ name: 'sessionId', description: 'Session identifier.' }],
+        returns: 'owning Space identifier, or undefined when unbound.',
+      },
+      {
+        signature: 'sessionsOfSpace(spaceId: string): readonly string[]',
+        description: 'List all Session identifiers currently bound to one Space.',
+        parameters: [{ name: 'spaceId', description: 'Space identifier.' }],
+        returns: 'immutable list of Session identifiers bound to `spaceId`.',
+      },
+      {
+        signature: 'allSessionSpaces(): Readonly<Record<string, readonly string[]>>',
+        description: 'Snapshot every Space-to-Sessions binding across all Spaces.',
+        parameters: [],
+        returns: 'map from Space identifier to its bound Session identifiers.',
       },
       {
         signature: 'canAutoMount(): boolean',
@@ -19246,7 +19287,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HumanInboxItem',
-    declaration: 'export interface HumanInboxItem {\n    readonly id: InboxItemId;\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis: InboxBasis;\n    readonly section: string;\n    readonly deferredFor?: readonly PrincipalId[] | undefined;\n    readonly snoozedFor?: readonly {\n        readonly principal: PrincipalId;\n        readonly until: number;\n    }[] | undefined;\n    readonly completion?: number | undefined;\n    readonly state: InboxItemState;\n    readonly createdAt: number;\n    readonly toolCall?: InboxToolCall | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly readBy?: readonly PrincipalId[] | undefined;\n    readonly decision?: InboxDecisionRecord | undefined;\n    readonly risk?: InboxRisk | undefined;\n    readonly draft?: InboxDraftPayload | undefined;\n    readonly question?: InboxQuestionPayload | undefined;\n    readonly review?: InboxReviewBridge | undefined;\n    readonly actions?: readonly InboxAction[] | undefined;\n    readonly mirrored?: boolean | undefined;\n    readonly continuation?: InboxContinuation | undefined;\n}',
+    declaration: 'export interface HumanInboxItem {\n    readonly id: InboxItemId;\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis: InboxBasis;\n    readonly section: string;\n    readonly spaceId?: string | undefined;\n    readonly deferredFor?: readonly PrincipalId[] | undefined;\n    readonly snoozedFor?: readonly {\n        readonly principal: PrincipalId;\n        readonly until: number;\n    }[] | undefined;\n    readonly completion?: number | undefined;\n    readonly state: InboxItemState;\n    readonly createdAt: number;\n    readonly toolCall?: InboxToolCall | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly readBy?: readonly PrincipalId[] | undefined;\n    readonly decision?: InboxDecisionRecord | undefined;\n    readonly risk?: InboxRisk | undefined;\n    readonly draft?: InboxDraftPayload | undefined;\n    readonly question?: InboxQuestionPayload | undefined;\n    readonly review?: InboxReviewBridge | undefined;\n    readonly actions?: readonly InboxAction[] | undefined;\n    readonly mirrored?: boolean | undefined;\n    readonly continuation?: InboxContinuation | undefined;\n}',
   },
   {
     name: 'I18nParam',
@@ -21082,7 +21123,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'NewInboxItem',
-    declaration: 'export interface NewInboxItem {\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly toolCall?: InboxToolCall | undefined;\n    readonly risk?: InboxRisk | undefined;\n    readonly draft?: InboxDraftPayload | undefined;\n    readonly question?: InboxQuestionPayload | undefined;\n    readonly review?: InboxReviewBridge | undefined;\n    readonly actions?: readonly InboxAction[] | undefined;\n    readonly mirrored?: boolean | undefined;\n}',
+    declaration: 'export interface NewInboxItem {\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n    readonly spaceId?: string | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly toolCall?: InboxToolCall | undefined;\n    readonly risk?: InboxRisk | undefined;\n    readonly draft?: InboxDraftPayload | undefined;\n    readonly question?: InboxQuestionPayload | undefined;\n    readonly review?: InboxReviewBridge | undefined;\n    readonly actions?: readonly InboxAction[] | undefined;\n    readonly mirrored?: boolean | undefined;\n}',
   },
   {
     name: 'NewKeyResult',
@@ -24338,7 +24379,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SpaceBindingsValue',
-    declaration: 'export interface SpaceBindingsValue {\n    readonly executionSessionIds?: readonly string[];\n    readonly bindings: SessionBinding[];\n    readonly managedSessionIds: string[];\n}',
+    declaration: 'export interface SpaceBindingsValue {\n    readonly executionSessionIds?: readonly string[];\n    readonly bindings: SessionBinding[];\n    readonly managedSessionIds: string[];\n    readonly spaceWorkspaces?: Readonly<Record<string, readonly string[]>>;\n    readonly spaceSessions?: Readonly<Record<string, readonly string[]>>;\n}',
   },
   {
     name: 'SpaceBlobIdValue',

@@ -71,4 +71,31 @@ describe('Activity', () => {
     render(<Activity t={t} commands={controller({ activity: vi.fn(async () => ({ ok: false })) })} people={people} compact />)
     await waitFor(() => { expect(screen.getByText('Could not read the activity.')).toBeTruthy() })
   })
+
+  it('surfaces undo success and failure via onNotice and standalone Toast', async () => {
+    const undo = vi.fn()
+      .mockResolvedValueOnce({ ok: false, key: 'reason.undo.changed-since' as const })
+      .mockResolvedValueOnce({ ok: true, value: null })
+    const activity = vi.fn(async () => ({ ok: true as const, items: [row('1')], nextCursor: null }))
+    const { unmount } = render(<Activity t={t} commands={controller({ activity, undo })} people={people} />)
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy() })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(await screen.findByText('Cannot undo because later changes were made.')).toBeTruthy()
+    expect(activity).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(await screen.findByText('Undone')).toBeTruthy()
+    await waitFor(() => { expect(activity).toHaveBeenCalledTimes(2) })
+    unmount()
+
+    const onNotice = vi.fn()
+    const undo2 = vi.fn().mockResolvedValueOnce({ ok: false, key: 'reason.undo.blocked' as const })
+    render(<Activity t={t} commands={controller({ activity, undo: undo2 })} people={people} onNotice={onNotice} />)
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => {
+      expect(onNotice).toHaveBeenCalledWith({ ok: false, key: 'reason.undo.blocked' }, 'Undone')
+    })
+  })
 })

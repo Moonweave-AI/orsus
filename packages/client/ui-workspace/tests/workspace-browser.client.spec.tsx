@@ -17,6 +17,7 @@ import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
 import type { DirectoryFlowOwnerProps, WorkspaceBrowserProps } from '../src/client/contract/slots.ts'
 import { createWorkspaceShortcutControls } from '../src/client/shortcuts.ts'
+import { UNSCOPED_WORKSPACE_SPACE_SCOPE } from '../src/client/space-scope.ts'
 import { createWorkspaceViewStore, FLAT_SESSION_ORDER_KEY } from '../src/client/stores.ts'
 import { UNGROUPED_KEY } from '../src/client/tree.ts'
 import { WorkspaceBrowser } from '../src/client/rows/WorkspaceBrowser.tsx'
@@ -142,6 +143,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     useDirectoryFlow: bindSnapshotSelector({ getSnapshot: () => true, subscribe: () => () => {} }),
     useHostInfo: selector => selector({ home: undefined, isLoopback: true }),
     useSessionHierarchy: selector => selector({ paths: new Map(), executions: new Set(), hidden: new Set(), pending: false, error: null }),
+    useSpaceScope: hook(UNSCOPED_WORKSPACE_SPACE_SCOPE),
     retrySessionHierarchy: () => { throw new Error('No hierarchy retry requested') },
     renderSlot: renderDirectoryFlowOnly,
     t,
@@ -176,6 +178,7 @@ describe('SessionManager', () => {
       useSessionRetainInfo={() => undefined}
       useWorkspaces={hook(workspaceState([workspace('QA', ['Active work', 'Pinned work'])], [sid('Archived work')], [sid('Pinned work')]))}
       useSessionHierarchy={hook({ paths: new Map(), executions: new Set([sid('Internal work')]), hidden: new Set(), pending: false, error: null })}
+      useSpaceScope={hook(UNSCOPED_WORKSPACE_SPACE_SCOPE)}
       useManagerFilter={bindSnapshotSelector(managerFilter)}
       useShortcuts={hook([])}
       useArchived={hook(new Set([sid('Archived work')]))}

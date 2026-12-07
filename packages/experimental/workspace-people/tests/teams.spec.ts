@@ -166,11 +166,20 @@ describe('roles', () => {
     })
   })
 
-  it('serves a nested team with its parent', async () => {
-    const { ctx, domain, human, owner, act } = await fixture()
+  it('serves a nested team with its parent and excludes unscoped or foreign-Space circles', async () => {
+    const { ctx, domain, human, owner, act, space } = await fixture()
     const parent = idOf(await act('createTeam', { name: 'Ops' }, human(owner)))
-    const child = await ctx.org.createCircle({ name: 'Night', purpose: 'Night shift', domains: [], parent: ctx.org.circles().find(row => row.id === parent)!.id })
+    const child = await ctx.org.createCircle({
+      name: 'Night', purpose: 'Night shift', domains: [], spaceId: space.id,
+      parent: ctx.org.circles(false, space.id).find(row => row.id === parent)!.id,
+    })
+    const unscoped = await ctx.org.createCircle({ name: 'Ghost', purpose: 'No space', domains: [] })
+    const foreign = await ctx.org.createCircle({ name: 'Other', purpose: 'Other space', domains: [], spaceId: 'space-other' })
     expect(domain.get('team', EntityId(child.id), human(owner))).toMatchObject({ parent })
+    expect(domain.get('team', EntityId(unscoped.id), human(owner))).toBeUndefined()
+    expect(domain.get('team', EntityId(foreign.id), human(owner))).toBeUndefined()
+    expect(domain.query('team', {}, human(owner)).items.map(t => t.id)).not.toContain(unscoped.id)
+    expect(domain.query('team', {}, human(owner)).items.map(t => t.id)).not.toContain(foreign.id)
   })
 })
 

@@ -46,6 +46,7 @@
     "@moonweaveai/dsh-plugin-manager": "workspace:*",
     "@moonweaveai/dsh-skill": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
+    "@moonweaveai/dsh-storage": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*"
   },
   "peerDependenciesMeta": {

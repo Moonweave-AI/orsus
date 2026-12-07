@@ -10,6 +10,7 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident'
 import {
   EntityId, type EntitySummary, type SemanticField, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { scopedKey, scopedTable, scopedTxTable, unscopeKey } from '@moonweaveai/dsh-storage-domain'
 import type { SkillRecord } from './schema.ts'
 import { humanizePackageName } from './plugins.ts'
 import {
@@ -61,9 +62,10 @@ export const slug = (text: string): string => text.toLowerCase().replace(/[^a-z0
 
 const bi = (value: string | readonly [string, string]): [string, string] => typeof value === 'string' ? [value, value] : [value[0], value[1]]
 
-function entityOf(domain: PeopleDomain, id: string, row: SkillRecord): WorkspaceEntity {
+function entityOf(domain: PeopleDomain, spaceId: string, id: string, row: SkillRecord): WorkspaceEntity {
   return {
-    id: EntityId(id), rev: revOf(domain, SKILL_KIND, id) + 1, name: row.name, desc: row.desc, body: row.body, scope: row.scope, on: row.on,
+    id: EntityId(id), rev: revOf(domain, spaceId, SKILL_KIND, id) + 1, name: row.name, desc: row.desc,
+    body: row.body, scope: row.scope, on: row.on,
     agents: row.agents, updatedAt: row.updatedAt, by: row.by,
     ...row.from === undefined ? {} : { from: row.from },
     ...row.draft === undefined ? {} : { draft: row.draft },
@@ -72,8 +74,7 @@ function entityOf(domain: PeopleDomain, id: string, row: SkillRecord): Workspace
 }
 
 function rowOf(domain: PeopleDomain, actor: WorkspaceActor, id: string): SkillRecord | undefined {
-  const row = domain.table('skill').get(id)
-  return row?.spaceId === actor.spaceId ? row : undefined
+  return scopedTable(domain.table('skill'), actor.spaceId).get(id)
 }
 
 function need(domain: PeopleDomain, actor: WorkspaceActor, id: string): SkillRecord {
@@ -85,13 +86,14 @@ function need(domain: PeopleDomain, actor: WorkspaceActor, id: string): SkillRec
 /** Keeps the skill registry equal to the stored skills that agents may load. */
 function createRegistrar({ ctx, domain }: PeopleEnv) {
   const live = new Map<string, () => void>()
-  const sync = (id: string): void => {
-    live.get(id)?.()
-    live.delete(id)
-    const row = domain.table('skill').get(id)
+  const sync = (spaceId: string, id: string): void => {
+    const physicalKey = scopedKey(spaceId, id)
+    live.get(physicalKey)?.()
+    live.delete(physicalKey)
+    const row = scopedTable(domain.table('skill'), spaceId).get(id)
     const skills = ctx.get('skills')
     if (row === undefined || skills === undefined || row.trashed === true || !row.on || row.draft === true) return
-    live.set(id, skills.register({
+    live.set(physicalKey, skills.register({
       name: slug(row.name[1]), description: row.desc[1], content: row.body, source: PROVIDER, provider: PROVIDER,
     }))
   }
@@ -168,10 +170,10 @@ function registerSkillActions(env: PeopleEnv, registrar: ReturnType<typeof creat
   const refInput = sk.object({ id: skillIdField })
   const target = (id: string, label: string) => ({ kind: SKILL_KIND, id: EntityId(id), label })
   const write = async (id: string, row: SkillRecord) => {
-    await domain.transaction((tx) => { tx.table('skill').put(id, row) })
-    await bump(domain, SKILL_KIND, id)
-    registrar.sync(id)
-    return { value: id, patches: [putPatch(SKILL_KIND, entityOf(domain, id, row))] }
+    await domain.transaction((tx) => { scopedTxTable(tx.table('skill'), row.spaceId).put(id, row) })
+    await bump(domain, row.spaceId, SKILL_KIND, id)
+    registrar.sync(row.spaceId, id)
+    return { value: id, patches: [putPatch(SKILL_KIND, entityOf(domain, row.spaceId, id, row))] }
   }
   const mutate = (id: string, row: SkillRecord, patch: Partial<SkillRecord>, actor: WorkspaceActor) =>
     write(id, { ...row, ...patch, updatedAt: Date.now(), by: actor.id })
@@ -184,11 +186,12 @@ function registerSkillActions(env: PeopleEnv, registrar: ReturnType<typeof creat
         const label = bi(input.name)
         const wanted = label[1].trim().toLowerCase()
         if (wanted === '') throw invalid('skill.name-empty')
-        const taken = [...domain.table('skill').entries()].some(([, row]) => row.spaceId === actor.spaceId && row.trashed !== true
+        const skillsTable = scopedTable(domain.table('skill'), actor.spaceId)
+        const taken = [...skillsTable.entries()].some(([, row]) => row.trashed !== true
           && row.name[1].toLowerCase() === wanted)
         if (taken) throw invalid('skill.name-taken', { name: label[1] })
         const minted = { id: slug(label[1]) }
-        for (let n = 2; domain.table('skill').get(minted.id) !== undefined; n++) minted.id = `${slug(label[1])}-${n}`
+        for (let n = 2; skillsTable.get(minted.id) !== undefined; n++) minted.id = `${slug(label[1])}-${n}`
         return {
           get target() { return target(minted.id, label[1]) },
           text: { key: 'people.skill-created', params: { name: label[1] } },
@@ -332,7 +335,10 @@ export async function loadSkillCatalog({ ctx }: PeopleEnv): Promise<SkillCatalog
 export function registerSkills(env: PeopleEnv, catalog?: SkillCatalog): () => void {
   const { ctx, domain } = env
   const registrar = createRegistrar(env)
-  for (const [id] of domain.table('skill').entries()) registrar.sync(id)
+  for (const [physicalKey, row] of domain.table('skill').entries()) {
+    const id = unscopeKey(row.spaceId, physicalKey) ?? physicalKey
+    registrar.sync(row.spaceId, id)
+  }
   const disposers = [
     ctx.workspaceDomain.registerKind(SKILL_KIND, {
       descriptor: {
@@ -340,9 +346,8 @@ export function registerSkills(env: PeopleEnv, catalog?: SkillCatalog): () => vo
         searchableFields: ['name', 'desc', 'scope'],
         summarize: summarizeSkill,
         resolveRef(query, actor) {
-          const stored = [...domain.table('skill').entries()]
-            .filter(([, row]) => row.spaceId === actor.spaceId)
-            .map(([id, row]) => entityOf(domain, id, row))
+          const stored = [...scopedTable(domain.table('skill'), actor.spaceId).entries()]
+            .map(([id, row]) => entityOf(domain, actor.spaceId, id, row))
           const storedIds = new Set(stored.map(row => row.id))
           const builtin = (catalog?.rows() ?? []).filter(row => !storedIds.has(row.id))
           return resolveFromEntities(SKILL_KIND, [...stored, ...builtin], summarizeSkill, query, {
@@ -356,16 +361,15 @@ export function registerSkills(env: PeopleEnv, catalog?: SkillCatalog): () => vo
         },
       },
       list(filter, actor) {
-        const stored = [...domain.table('skill').entries()]
-          .filter(([, row]) => row.spaceId === actor.spaceId)
-          .map(([id, row]) => entityOf(domain, id, row))
+        const stored = [...scopedTable(domain.table('skill'), actor.spaceId).entries()]
+          .map(([id, row]) => entityOf(domain, actor.spaceId, id, row))
         const storedIds = new Set(stored.map(row => row.id))
         const builtin = (catalog?.rows() ?? []).filter(row => !storedIds.has(row.id))
         return pageOf([...stored, ...builtin], filter)
       },
       get(id, actor) {
         const row = rowOf(domain, actor, id)
-        if (row !== undefined) return entityOf(domain, id, row)
+        if (row !== undefined) return entityOf(domain, actor.spaceId, id, row)
         return catalog?.rows().find(item => item.id === id)
       },
     }),

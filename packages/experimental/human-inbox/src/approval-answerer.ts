@@ -41,6 +41,18 @@ function spaceApprovers(ctx: Context, spaceId: string): PrincipalId[] {
   return [...new Set([...spaceOwners, ...spaceAdmins, ...organizationApprovers(ctx)])]
 }
 
+/** Resolve a resident's owning Space id, normalizing the legacy `$local` sentinel to the first active Space when available. */
+function resolveResidentSpaceId(ctx: Context, rawSpaceId: string | undefined): string | undefined {
+  const trimmed = rawSpaceId?.trim()
+  if (trimmed !== undefined && trimmed !== '' && trimmed !== '$local') return trimmed
+  const spaces = ctx.get('spaceRegistry')?.listSpaces()
+  if (spaces === undefined || spaces.length === 0) return undefined
+  const active = spaces.find(space => !space.deleted && space.lifecycle === 'active' && !space.archived)
+    ?? spaces.find(space => !space.deleted)
+    ?? spaces[0]
+  return active?.id
+}
+
 /**
  * Answer `approval/request` for resident Agents and their descendant Sessions by posting an `approval` item to the humans in the resident's
  * charter escalation (or the configured fallback, or active owners/admins of the persona Space and organization Space) AND racing the
@@ -93,6 +105,7 @@ export function registerApprovalAnswerer(
       return 'unavailable'
     }
     const reason = req.reason ?? `Tool '${req.toolName}' needs approval.`
+    const spaceId = resolveResidentSpaceId(ctx, owner.charter.personaPage.spaceId)
     try {
       const item = await inbox.postToolApproval({
         kind: 'approval',
@@ -102,6 +115,7 @@ export function registerApprovalAnswerer(
         body: reason,
         basis: req.callId === undefined ? {} : { trigger: `tool call ${req.callId}` },
         section: 'approvals',
+        ...spaceId === undefined ? {} : { spaceId },
         expiresAt: options.clock.now().getTime() + options.approvalTtlMinutes * 60_000,
       }, {
         sessionId: session.id,

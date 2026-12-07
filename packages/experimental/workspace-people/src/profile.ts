@@ -4,6 +4,7 @@
  */
 
 import { z } from 'zod'
+import { scopedTable, scopedTxTable } from '@moonweaveai/dsh-storage-domain'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { dutySchema, type DutyRecord } from './schema.ts'
 import type { PeopleDomain } from './support.ts'
@@ -39,16 +40,17 @@ export function profilePatchOf(input: ProfilePatch): ProfilePatch {
   return Object.fromEntries(KEYS.flatMap(key => input[key] === undefined ? [] : [[key, input[key]]]))
 }
 
-const INTERNAL_PROFILE_KEYS: ReadonlySet<string> = new Set(['autonomy', 'agentsPerm', 'createdBy', 'paused'])
+const INTERNAL_PROFILE_KEYS: ReadonlySet<string> = new Set(['spaceId', 'autonomy', 'agentsPerm', 'createdBy', 'paused'])
 
 /**
  * Entity fields the profile adds to a person.
  * @param domain - the people storage domain.
+ * @param spaceId - Space owning the person.
  * @param id - person id.
  * @returns the stored fields, none for a person without a profile.
  */
-export function profileFields(domain: PeopleDomain, id: string): Record<string, JsonValue> {
-  const entries: [string, JsonValue | undefined][] = Object.entries(domain.table('profile').get(id) ?? {})
+export function profileFields(domain: PeopleDomain, spaceId: string, id: string): Record<string, JsonValue> {
+  const entries: [string, JsonValue | undefined][] = Object.entries(scopedTable(domain.table('profile'), spaceId).get(id) ?? {})
   return Object.fromEntries(
     entries.filter((entry): entry is [string, JsonValue] => entry[1] !== undefined && !INTERNAL_PROFILE_KEYS.has(entry[0])),
   )
@@ -57,36 +59,40 @@ export function profileFields(domain: PeopleDomain, id: string): Record<string, 
 /**
  * Merge a patch into the stored profile.
  * @param domain - the people storage domain.
+ * @param spaceId - Space owning the person.
  * @param id - person id.
  * @param patch - fields to set or clear.
  * @returns after the row is written; a profile left without fields is deleted.
  */
-export function writeProfile(domain: PeopleDomain, id: string, patch: ProfilePatch & {
+export function writeProfile(domain: PeopleDomain, spaceId: string, id: string, patch: ProfilePatch & {
   readonly autonomy?: 'ask' | 'auto' | 'full' | undefined
   readonly agentsPerm?: 'read' | 'ask' | 'write' | undefined
   readonly createdBy?: string | undefined
   readonly paused?: boolean | undefined
 }): Promise<void> {
   return domain.transaction((tx) => {
-    const merged = { ...tx.table('profile').get(id), ...patch }
-    const kept = Object.fromEntries(Object.entries(merged).filter(([, value]) => {
+    const profiles = scopedTxTable(tx.table('profile'), spaceId)
+    const merged = { ...profiles.get(id), ...patch }
+    const kept = Object.fromEntries(Object.entries(merged).filter(([key, value]) => {
+      if (key === 'spaceId') return false
       if (value === undefined || value === '') return false
       if (Array.isArray(value) && value.length === 0) return false
       return true
     }))
-    if (Object.keys(kept).length === 0) tx.table('profile').delete(id)
-    else tx.table('profile').put(id, kept)
+    if (Object.keys(kept).length === 0) profiles.delete(id)
+    else profiles.put(id, { ...kept, spaceId })
   })
 }
 
 /**
  * The patch that restores the profile fields a patch changes.
  * @param domain - the people storage domain.
+ * @param spaceId - Space owning the person.
  * @param id - person id.
  * @param patch - the patch about to be written.
  * @returns the stored value of each patched field, or its empty value.
  */
-export function priorProfile(domain: PeopleDomain, id: string, patch: ProfilePatch): Record<string, JsonValue> {
-  const stored: Record<string, JsonValue | undefined> = { ...domain.table('profile').get(id) }
+export function priorProfile(domain: PeopleDomain, spaceId: string, id: string, patch: ProfilePatch): Record<string, JsonValue> {
+  const stored: Record<string, JsonValue | undefined> = { ...scopedTable(domain.table('profile'), spaceId).get(id) }
   return Object.fromEntries(Object.keys(patch).map(key => [key, stored[key] ?? (key === 'duties' ? [] : '')]))
 }

@@ -134,7 +134,7 @@ export function Picker<T extends string>({ value, onChange, options, multiple, s
         })}
       </div>
       {createSlot && q.trim() && <div className={css.selCreate}>{createSlot(q.trim(), close)}</div>}
-      {(footer || (multiple && value.length > 0)) && <div className={css.selFoot}>{multiple && value.length > 0 && <button type="button" className={cx(css.tCaption, css.c2)} onClick={() =>{  onChange([]) }}>{clearLabel ?? t('clear')} ({value.length})</button>}<span className={css.grow} />{footer}</div>}
+      {(footer || (multiple && value.length > 0)) && <div className={css.selFoot}>{multiple && value.length > 0 && <button type="button" className={cx(css.selClear, css.tCaption, css.c2)} onClick={() =>{  onChange([]) }}>{clearLabel ?? t('clear')} ({value.length})</button>}<span className={css.grow} />{footer}</div>}
     </Popover>
   </>
 }

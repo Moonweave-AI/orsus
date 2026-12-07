@@ -3,6 +3,8 @@
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import type {} from '@moonweaveai/dsh-client-ui-space/client'
+import type { WorkspaceSpaceScope } from '@moonweaveai/dsh-client-ui-workspace/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { WorkspaceState } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 
@@ -296,6 +298,29 @@ export const DEFAULT_SWARM_SESSION_MODE: SwarmSessionMode = Object.freeze({
   selectedAgentIds: [],
 })
 
+/** Active Space isolation context consumed by Swarm Observatory to filter runs and workspaces. */
+export interface SwarmSpaceScope {
+  /** Active Space identifier, or null when Space isolation is inactive. */
+  readonly activeSpaceId: string | null
+  /** Session IDs explicitly bound to the active Space. */
+  readonly boundSessionIds: ReadonlySet<SessionId>
+  /** Session IDs explicitly bound to other Spaces (strictly hidden). */
+  readonly foreignSessionIds: ReadonlySet<SessionId>
+  /** Directory paths of Workspaces mounted to the active Space. */
+  readonly allowedWorkspacePaths: readonly string[]
+  /** Directory paths of Workspaces mounted to other Spaces. */
+  readonly foreignWorkspacePaths: readonly string[]
+}
+
+/** Unscoped baseline Space context when no Space service is active. */
+export const EMPTY_SWARM_SPACE_SCOPE: SwarmSpaceScope = Object.freeze({
+  activeSpaceId: null,
+  boundSessionIds: new Set<SessionId>(),
+  foreignSessionIds: new Set<SessionId>(),
+  allowedWorkspacePaths: [],
+  foreignWorkspacePaths: [],
+})
+
 /** Default Observatory scope showing the unified Org Overview. */
 export const DEFAULT_OBSERVATORY_SCOPE: SwarmObservatoryScope = Object.freeze({
   kind: 'org',
@@ -524,6 +549,150 @@ export function createOrgSnapshotStore(ctx: ClientContext): SnapshotStore<OrgSna
   })
 
   return orgStore
+}
+
+interface DuckWorkspacesListHolder {
+  readonly list?: {
+    getSnapshot(): { readonly items: readonly { readonly workspaceId: string; readonly path?: string }[] }
+    subscribe(listener: () => void): () => void
+  }
+  getSnapshot?(): { readonly items: readonly { readonly workspaceId: string; readonly path?: string }[] }
+}
+
+interface DuckUiWorkspaceWithScope {
+  readonly spaceScope?: {
+    getSnapshot(): WorkspaceSpaceScope
+    subscribe(listener: () => void): () => void
+  }
+}
+
+function sameStringSet<T extends string>(left: ReadonlySet<T>, right: ReadonlySet<T>): boolean {
+  if (left.size !== right.size) return false
+  for (const item of left) {
+    if (!right.has(item)) return false
+  }
+  return true
+}
+
+function sameStringArray(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false
+  for (let i = 0; i < left.length; i += 1) {
+    if (left[i] !== right[i]) return false
+  }
+  return true
+}
+
+function sameSwarmSpaceScope(prev: SwarmSpaceScope, next: SwarmSpaceScope): boolean {
+  if (prev === next) return true
+  return prev.activeSpaceId === next.activeSpaceId
+    && sameStringSet(prev.boundSessionIds, next.boundSessionIds)
+    && sameStringSet(prev.foreignSessionIds, next.foreignSessionIds)
+    && sameStringArray(prev.allowedWorkspacePaths, next.allowedWorkspacePaths)
+    && sameStringArray(prev.foreignWorkspacePaths, next.foreignWorkspacePaths)
+}
+
+/**
+ * Create a reactive Space isolation store combining `ctx.uiSpaceMembers`, `ctx.uiSpaceMemberAccess`,
+ * `ctx.uiWorkspace.spaceScope`, and `ctx.workspaces`, invoking `onSpaceSwitch` immediately whenever the
+ * active Space switches from one Space to another.
+ * @param ctx - Client Cordis context.
+ * @param onSpaceSwitch - optional callback fired when `activeSpaceId` transitions from Space A to Space B.
+ * @returns reactive {@link SnapshotStore} of {@link SwarmSpaceScope}.
+ */
+export function createSwarmSpaceScopeStore(
+  ctx: ClientContext,
+  onSpaceSwitch?: (nextSpaceId: string | null, previousSpaceId: string | null) => void,
+): SnapshotStore<SwarmSpaceScope> {
+  const scopeStore = createSnapshotStore<SwarmSpaceScope>(EMPTY_SWARM_SPACE_SCOPE)
+  let lastSpaceId: string | null = null
+
+  const readWorkspaceItems = (): readonly { readonly workspaceId: string; readonly path?: string }[] => {
+    const raw = (ctx as { get?: (name: string) => DuckWorkspacesListHolder | undefined }).get?.('workspaces')
+    return raw?.list?.getSnapshot().items ?? raw?.getSnapshot?.().items ?? []
+  }
+
+  const readWorkspaceSpaceScope = (): WorkspaceSpaceScope | undefined => {
+    const uiWorkspace = (ctx as { get?: (name: string) => DuckUiWorkspaceWithScope | undefined }).get?.('uiWorkspace')
+    return uiWorkspace?.spaceScope?.getSnapshot()
+  }
+
+  const compute = (): SwarmSpaceScope => {
+    const membersSpaceId = ctx.get('uiSpaceMembers')?.getSnapshot().spaceId ?? null
+    const wsScope = readWorkspaceSpaceScope()
+    const activeSpaceId = membersSpaceId ?? wsScope?.activeSpaceId ?? null
+    if (activeSpaceId === null && wsScope === undefined) return EMPTY_SWARM_SPACE_SCOPE
+
+    const boundSessionIds = wsScope?.boundSessionIds ?? new Set<SessionId>()
+    const foreignSessionIds = wsScope?.foreignSessionIds ?? new Set<SessionId>()
+    const allowedWorkspacePaths: string[] = []
+    const foreignWorkspacePaths: string[] = []
+    if (wsScope !== undefined) {
+      for (const item of readWorkspaceItems()) {
+        const path = item.path?.trim()
+        if (path === undefined || path === '') continue
+        const wsId = item.workspaceId as never
+        if (wsScope.allowedWorkspaceIds.has(wsId) && !wsScope.foreignWorkspaceIds.has(wsId)) {
+          allowedWorkspacePaths.push(path)
+        } else if (wsScope.foreignWorkspaceIds.has(wsId)) {
+          foreignWorkspacePaths.push(path)
+        }
+      }
+    }
+    return {
+      activeSpaceId,
+      boundSessionIds,
+      foreignSessionIds,
+      allowedWorkspacePaths,
+      foreignWorkspacePaths,
+    }
+  }
+
+  const sync = (): void => {
+    const next = compute()
+    const prevSpaceId = lastSpaceId
+    if (next.activeSpaceId !== prevSpaceId) {
+      lastSpaceId = next.activeSpaceId
+      if (prevSpaceId !== null) {
+        onSpaceSwitch?.(next.activeSpaceId, prevSpaceId)
+      }
+    }
+    if (!sameSwarmSpaceScope(scopeStore.getSnapshot(), next)) {
+      scopeStore.set(next)
+    }
+  }
+
+  ctx.effect(() => {
+    sync()
+    const uiWorkspace = (ctx as { get?: (name: string) => DuckUiWorkspaceWithScope | undefined }).get?.('uiWorkspace')
+    const stopWorkspaceScope = uiWorkspace?.spaceScope?.subscribe(sync)
+    return () => { stopWorkspaceScope?.() }
+  }, 'client-ui-agent-team: uiWorkspace spaceScope bridge')
+
+  ctx.inject(['uiSpaceMembers'], (scope) => {
+    scope.effect(() => {
+      sync()
+      return scope.uiSpaceMembers.subscribe(sync)
+    }, 'client-ui-agent-team: uiSpaceMembers bridge')
+  })
+
+  ctx.inject(['uiSpaceMemberAccess'], (scope) => {
+    scope.effect(() => {
+      sync()
+      return scope.uiSpaceMemberAccess.subscribe(sync)
+    }, 'client-ui-agent-team: uiSpaceMemberAccess bridge')
+  })
+
+  ctx.inject(['workspaces' as never], (scope) => {
+    const raw = (scope as { get?: (name: string) => DuckWorkspacesListHolder | undefined }).get?.('workspaces')
+    const list = raw?.list
+    if (typeof list?.subscribe !== 'function') return
+    scope.effect(() => {
+      sync()
+      return list.subscribe(sync)
+    }, 'client-ui-agent-team: workspaces list bridge')
+  })
+
+  return scopeStore
 }
 
 /**

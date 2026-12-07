@@ -74,6 +74,7 @@ export const inboxItemSchema: z.ZodType<HumanInboxItem> = z.object({
     diff: z.string().optional(),
   }),
   section: z.string().min(1),
+  spaceId: z.string().min(1).optional(),
   toolCall: z.object({
     sessionId: z.string().min(1).transform(value => SessionId(value)),
     callId: z.string().min(1).transform(value => ToolCallId(value)).optional(),

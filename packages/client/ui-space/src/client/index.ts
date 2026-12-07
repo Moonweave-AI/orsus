@@ -17,6 +17,7 @@ import type {} from '@moonweaveai/dsh-client-ui-chat/client'
 import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import { spaceSessionHierarchy } from './session-hierarchy.ts'
+import { deriveWorkspaceSpaceScope, sameWorkspaceSpaceScope } from './space-scope.ts'
 import { viewRendererKindsSource } from './view-renderer-kinds.ts'
 import { SpaceTeamContext, type TeamAssistantSelection, type SpaceTeamContextInjected } from './SpaceTeamContext.tsx'
 import { insertTeamCollaborationReference, selectSpaceConversationContext, conversationContextSurface } from './team-collaboration.ts'
@@ -66,7 +67,7 @@ import { SpaceConversationReference, SpaceReferenceFeedback } from './SpaceConve
 import type { SessionId, SessionSeq } from '@moonweaveai/dsh-session/types'
 import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
-import type {} from '@moonweaveai/dsh-api-workspace-controller/client'
+import type { WorkspaceId } from '@moonweaveai/dsh-api-workspace-controller/client'
 
 export type { SpaceLocalOwnerBinding, SpaceMemberPeerBinding, SpaceMemberPeerLease } from './member-peer.ts'
 export type { SpacePalettePage, UiSpaceSearch } from './palette-search.ts'
@@ -469,6 +470,17 @@ export function apply(ctx: ClientContext): void {
     const listeners = [store.subscribe(update), ctx.workspaces.list.subscribe(update), ctx.locale.subscribe(update)]
     return () => { for (const stop of listeners) stop(); dispose() }
   }, 'ui-space: authorized session visibility')
+  ctx.effect(() => {
+    const projection = () => deriveWorkspaceSpaceScope(store.getSnapshot(), ctx.workspaces.list.getSnapshot().items)
+    const source = createSnapshotStore(projection())
+    const update = (): void => {
+      const next = projection()
+      if (!sameWorkspaceSpaceScope(source.getSnapshot(), next)) source.set(next)
+    }
+    const dispose = ctx.uiWorkspace.spaceScope.register('space', source)
+    const listeners = [store.subscribe(update), ctx.workspaces.list.subscribe(update)]
+    return () => { for (const stop of listeners) stop(); dispose() }
+  }, 'ui-space: workspace space scope')
   void store.refresh()
   ctx.effect(() => {
     const refresh = (): void => {
@@ -835,7 +847,13 @@ export function apply(ctx: ClientContext): void {
       ctx.layout.selectPanel(FILES_PANEL_ID)
     },
     startChat: () => {
-      ctx.uiWorkspace.startSession()
+      const current = store.getSnapshot()
+      const mountWorkspaceId = (current.snapshot?.space.id === current.spaceId
+        ? current.snapshot.space.mountWorkspaceId
+        : current.spaces.find(space => space.id === current.spaceId)?.mountWorkspaceId) ?? null
+      ctx.uiWorkspace.startSession(mountWorkspaceId !== null && mountWorkspaceId !== ''
+        ? mountWorkspaceId as WorkspaceId
+        : undefined)
     },
   }
   ctx.slots.inject('main', () =>

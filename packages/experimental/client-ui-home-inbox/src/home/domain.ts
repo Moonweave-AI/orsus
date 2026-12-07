@@ -91,11 +91,13 @@ export interface HomeInboxEntity {
   readonly later?: boolean | undefined
   readonly snoozedUntil?: number | undefined
   readonly risk?: { readonly level?: HomeRisk | undefined } | undefined
-  readonly toolCall?: { readonly toolName?: string | undefined } | undefined
+  readonly toolCall?: { readonly toolName?: string | undefined; readonly sessionId?: string | undefined } | undefined
+  readonly channelId?: string | undefined
+  readonly targetHref?: string | undefined
 }
 
 function asInboxEntity(row: WorkspaceEntity): HomeInboxEntity | undefined {
-  const { id, kind, agent, title, status, at, later, snoozedUntil, risk, toolCall } = row
+  const { id, kind, agent, title, status, at, later, snoozedUntil, risk, toolCall, channelId, targetHref } = row
   if (typeof id !== 'string' || typeof kind !== 'string' || typeof agent !== 'string'
     || typeof title !== 'string' || typeof status !== 'string' || typeof at !== 'number') return undefined
   const riskObj = risk !== null && typeof risk === 'object' && !Array.isArray(risk) ? risk : undefined
@@ -103,12 +105,21 @@ function asInboxEntity(row: WorkspaceEntity): HomeInboxEntity | undefined {
   const parsedRisk: { readonly level: HomeRisk } | undefined = level === 'low' || level === 'medium' || level === 'high' ? { level } : undefined
   const toolObj = toolCall !== null && typeof toolCall === 'object' && !Array.isArray(toolCall) ? toolCall : undefined
   const toolName = typeof toolObj?.['toolName'] === 'string' ? toolObj['toolName'] : undefined
+  const sessionId = typeof toolObj?.['sessionId'] === 'string' && toolObj['sessionId'].trim() !== ''
+    ? toolObj['sessionId'].trim()
+    : undefined
+  const parsedChannelId = typeof channelId === 'string' && channelId.trim() !== '' ? channelId.trim() : undefined
+  const parsedTargetHref = typeof targetHref === 'string' && targetHref.trim() !== '' ? targetHref.trim() : undefined
   return {
     id, kind, agent, title, status, at,
     ...(typeof later === 'boolean' ? { later } : {}),
     ...(typeof snoozedUntil === 'number' ? { snoozedUntil } : {}),
     ...(parsedRisk === undefined ? {} : { risk: parsedRisk }),
-    ...(toolName === undefined ? {} : { toolCall: { toolName } }),
+    ...(toolName === undefined && sessionId === undefined
+      ? {}
+      : { toolCall: { ...(toolName === undefined ? {} : { toolName }), ...(sessionId === undefined ? {} : { sessionId }) } }),
+    ...(parsedChannelId === undefined ? {} : { channelId: parsedChannelId }),
+    ...(parsedTargetHref === undefined ? {} : { targetHref: parsedTargetHref }),
   }
 }
 
@@ -346,17 +357,6 @@ export class HomeDomain {
         break
       }
       for (const row of page.items) {
-        const basis = typeof row['basis'] === 'string' ? row['basis'] : undefined
-        const section = typeof row['section'] === 'string' ? row['section'] : undefined
-        const isSessionApproval = row['channelId'] !== undefined
-          || section === 'approvals'
-          || section === 'autonomy'
-          || section === 'workspace-action'
-          || basis?.startsWith('session-approval:') === true
-          || basis?.startsWith('autonomy:') === true
-          || basis?.startsWith('workspace-action:') === true
-          || (row['kind'] === 'decision' && typeof row['title'] === 'string' && row['title'].startsWith('Draft: '))
-        if (isSessionApproval) continue
         const parsed = asInboxEntity(row)
         if (parsed !== undefined) kept.push(parsed)
       }
@@ -378,9 +378,21 @@ export class HomeDomain {
 
   private need(item: HomeInboxEntity, people?: ReadonlyMap<string, ParsedPerson>): HomeNeed {
     const risk = item.kind === 'approval' ? approvalRisk(item) : undefined
+    const channelId = item.channelId
+    const sessionId = item.toolCall?.sessionId
+    const targetHref = item.targetHref ?? (
+      channelId !== undefined
+        ? `dsh://group/${channelId}#approval=${item.id}`
+        : sessionId !== undefined
+          ? `dsh://session/${sessionId}#approval=${item.id}`
+          : `dsh://inbox/${item.id}`
+    )
     return {
       id: item.id, title: item.title, kind: item.kind, from: this.who(item.agent, people), at: item.at,
       ...risk === undefined ? {} : { risk },
+      ...channelId === undefined ? {} : { channelId },
+      ...sessionId === undefined ? {} : { sessionId },
+      targetHref,
       snoozable: item.kind !== 'approval',
     }
   }

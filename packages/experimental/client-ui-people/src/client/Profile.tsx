@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { IconTrashOutlineRegular, SettingsDialog, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import { Activity } from './Activity.tsx'
+import { PurgeDialog, RestoreDialog, RetireDialog } from './Dialogs.tsx'
 import { outcomeErrorText, type ModelOption, type OrgController, type OrgPluginOption, type Outcome } from './controller.ts'
 import type { PeopleT } from './locales.ts'
 import type { AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity } from './types.ts'
@@ -43,6 +44,12 @@ export interface AgentProfileProps {
   readonly connectors?: readonly ConnectorOption[]
   readonly locale?: string | undefined
   readonly openInbox?: (() => void) | undefined
+  /** Optional parent handler for opening the Retire dialog; falls back to an inline RetireDialog. */
+  readonly onRetire?: (() => void) | undefined
+  /** Optional parent handler for opening the Restore dialog; falls back to an inline RestoreDialog. */
+  readonly onRestore?: (() => void) | undefined
+  /** Optional parent handler for opening the Delete dialog; falls back to an inline PurgeDialog. */
+  readonly onPurge?: (() => void) | undefined
   readonly onClose: () => void
   /** Reports each saved change; the page shows it as a toast with Undo. */
   readonly onDone: (outcome: Outcome, done: string) => void
@@ -56,9 +63,10 @@ export interface AgentProfileProps {
  */
 export function AgentProfile({
   t, agent, people, roles = [], teams = [], commands, modelOptions = [], defaultModel,
-  locale, openInbox, onClose, onDone,
+  locale, openInbox, onRetire, onRestore, onPurge, onClose, onDone,
 }: AgentProfileProps): ReactNode {
   const [tab, setTab] = useState<Tab>('overview')
+  const [lifecycleDialog, setLifecycleDialog] = useState<'retire' | 'restore' | 'purge' | null>(null)
   const [name, setName] = useState(agent.name)
   const [avatar, setAvatar] = useState(agent.avatar ?? '')
   const [about, setAbout] = useState(agent.about ?? '')
@@ -207,6 +215,20 @@ export function AgentProfile({
     }),
   ]
 
+  const retired = agent.status === 'retired'
+  const triggerRetire = (): void => {
+    if (onRetire !== undefined) onRetire()
+    else setLifecycleDialog('retire')
+  }
+  const triggerRestore = (): void => {
+    if (onRestore !== undefined) onRestore()
+    else setLifecycleDialog('restore')
+  }
+  const triggerPurge = (): void => {
+    if (onPurge !== undefined) onPurge()
+    else setLifecycleDialog('purge')
+  }
+
   let body: ReactNode
   if (tab === 'overview') {
     body = (
@@ -288,6 +310,29 @@ export function AgentProfile({
             />
           )}
         </SettingCard>
+        <section className={css.dangerZone} aria-label={t('profile.danger.title')}>
+          <h4 className={css.dangerHeading}>{t('profile.danger.title')}</h4>
+          <SettingCard>
+            {retired ? (
+              <SettingItem
+                label={t('profile.danger.restore')}
+                description={t('profile.danger.restoreDesc')}
+                control={<Button size="sm" v="secondary" disabled={saving} onClick={triggerRestore}>{t('profile.danger.restore')}</Button>}
+              />
+            ) : (
+              <SettingItem
+                label={t('profile.danger.deactivate')}
+                description={t('profile.danger.deactivateDesc')}
+                control={<Button size="sm" v="secondary" disabled={saving} onClick={triggerRetire}>{t('profile.danger.deactivate')}</Button>}
+              />
+            )}
+            <SettingItem
+              label={t('profile.danger.delete')}
+              description={t('profile.danger.deleteDesc')}
+              control={<Button size="sm" v="danger" disabled={saving} onClick={triggerPurge}>{t('profile.danger.delete')}</Button>}
+            />
+          </SettingCard>
+        </section>
       </div>
     )
   } else if (tab === 'permissions') {
@@ -337,7 +382,18 @@ export function AgentProfile({
       </div>
     )
   } else {
-    body = <Activity t={t} commands={commands} people={people} locale={locale} openInbox={openInbox} entityId={agent.id} compact />
+    body = (
+      <Activity
+        t={t}
+        commands={commands}
+        people={people}
+        locale={locale}
+        openInbox={openInbox}
+        entityId={agent.id}
+        compact
+        onNotice={onDone}
+      />
+    )
   }
 
   const footer = tab === 'overview' ? (
@@ -353,19 +409,58 @@ export function AgentProfile({
   ) : undefined
 
   return (
-    <SettingsDialog
-      title={name}
-      nameLabel={t('profile.rename')}
-      onTitle={setName}
-      onTitleBlur={commitTitle}
-      leading={<AgentAvatar live agentId={agent.id} name={name || agent.name} avatar={avatar === '' ? undefined : avatar} size={32} />}
-      closeLabel={t('close')}
-      onClose={handleClose}
-      footer={footer}
-      tabs={{ items: PROFILE_SECTIONS.map(id => ({ id, label: t(`tab.${id}`) })), value: tab, onChange: handleTabChange, label: t('configure') }}
-    >
-      {body}
-    </SettingsDialog>
+    <>
+      <SettingsDialog
+        title={name}
+        nameLabel={t('profile.rename')}
+        onTitle={setName}
+        onTitleBlur={commitTitle}
+        leading={<AgentAvatar live agentId={agent.id} name={name || agent.name} avatar={avatar === '' ? undefined : avatar} size={32} />}
+        closeLabel={t('close')}
+        onClose={handleClose}
+        footer={footer}
+        tabs={{ items: PROFILE_SECTIONS.map(id => ({ id, label: t(`tab.${id}`) })), value: tab, onChange: handleTabChange, label: t('configure') }}
+      >
+        {body}
+      </SettingsDialog>
+      {lifecycleDialog === 'retire' && (
+        <RetireDialog
+          t={t}
+          agent={agent}
+          receivers={people.filter(row => row.status === 'active' && row.id !== agent.id)}
+          commands={commands}
+          onClose={() => { setLifecycleDialog(null) }}
+          onDone={(outcome, agentName) => {
+            finishOutcome(outcome, t('retired.done', { name: agentName }))
+            if (outcome.ok) onClose()
+          }}
+        />
+      )}
+      {lifecycleDialog === 'restore' && (
+        <RestoreDialog
+          t={t}
+          agent={agent}
+          commands={commands}
+          onClose={() => { setLifecycleDialog(null) }}
+          onDone={(outcome, agentName) => {
+            finishOutcome(outcome, t('restored.done', { name: agentName }))
+            if (outcome.ok) onClose()
+          }}
+        />
+      )}
+      {lifecycleDialog === 'purge' && (
+        <PurgeDialog
+          t={t}
+          agent={agent}
+          commands={commands}
+          onClose={() => { setLifecycleDialog(null) }}
+          onDone={(outcome, agentName) => {
+            finishOutcome(outcome, t('forever.done', { name: agentName }))
+            if (outcome.ok) onClose()
+          }}
+        />
+      )}
+    </>
   )
 }
 

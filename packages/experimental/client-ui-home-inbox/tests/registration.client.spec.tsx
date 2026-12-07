@@ -406,4 +406,85 @@ describe('header paths', () => {
     for (const listener of listeners) listener()
     expect(names().at(-1)).toBe('Item')
   })
+
+  it('routes Home needs clicks directly to Messages channel, cold Work Session, subagent Session, or Inbox', async () => {
+    const selectPanel = vi.fn()
+    const openChannel = vi.fn()
+    const openInboxItem = vi.fn()
+    const openSession = vi.fn()
+    const panelInfo = createSnapshotStore<PanelInfo>({ activePanelId: PANEL_ID })
+    type RoutingSessionRow = {
+      id: string
+      blank: boolean
+      origin?: string
+      parentId?: string
+      retainedBy: { mainView?: number }
+    }
+    const sessions = createSnapshotStore<{ byId: Record<string, RoutingSessionRow | undefined> }>({
+      byId: {
+        'ses-sub': { id: 'ses-sub', blank: false, origin: 'subagent', parentId: 'ses-parent', retainedBy: {} },
+      },
+    })
+    const { runtime, store } = await setup(false, {
+      layout: { selectPanel, panelInfo },
+      sessions: { list: sessions },
+      uiWorkspace: { openSession },
+      uiCommsOpenChannel: openChannel,
+      uiCommsOpenInboxItem: openInboxItem,
+    })
+    store.publish('home', {
+      status: 'ready',
+      refreshing: false,
+      byId: new Map(),
+      items: [{
+        id: 'me',
+        ...home({
+          needsCount: 4,
+          needs: [
+            {
+              id: 'n-chan', title: 'Approve dispatch_swarm_wave', kind: 'approval',
+              from: { id: 'scout', name: 'Scout', kind: 'agent' }, at: 1000, snoozable: false,
+              channelId: 'ch-swarm', sessionId: 'ses-sub-ch', targetHref: 'dsh://group/ch-swarm#approval=n-chan',
+            },
+            {
+              id: 'n-cold', title: 'Approve write_file', kind: 'approval',
+              from: { id: 'scout', name: 'Scout', kind: 'agent' }, at: 1000, snoozable: false,
+              sessionId: 'ses-cold', targetHref: 'dsh://session/ses-cold#approval=n-cold',
+            },
+            {
+              id: 'n-sub', title: 'Approve subagent tool', kind: 'approval',
+              from: { id: 'scout', name: 'Scout', kind: 'agent' }, at: 1000, snoozable: false,
+              sessionId: 'ses-sub', targetHref: 'dsh://session/ses-sub#approval=n-sub',
+            },
+            {
+              id: 'n-domain', title: 'Review task', kind: 'review',
+              from: { id: 'scout', name: 'Scout', kind: 'agent' }, at: 1000, snoozable: true,
+              targetHref: 'dsh://inbox/n-domain',
+            },
+          ],
+        }),
+      }],
+    })
+    const main = runtime.slots.entries('main').find(entry => entry.options.key === PANEL_ID)
+    const injected = (main?.inject as (() => { openItem: (id: string) => void }) | undefined)?.()
+    expect(injected).toBeDefined()
+
+    injected!.openItem('n-chan')
+    expect(openChannel).toHaveBeenCalledWith('ch-swarm')
+    expect(openInboxItem).not.toHaveBeenCalled()
+
+    injected!.openItem('n-cold')
+    expect(selectPanel).toHaveBeenCalledWith(null)
+    expect(openSession).toHaveBeenCalledWith('ses-cold')
+
+    injected!.openItem('n-sub')
+    expect(openSession).toHaveBeenCalledWith({
+      parentSessionId: 'ses-parent',
+      childSessionId: 'ses-sub',
+      mode: 'continuable',
+    })
+
+    injected!.openItem('n-domain')
+    expect(openInboxItem).toHaveBeenCalledWith('n-domain')
+  })
 })
