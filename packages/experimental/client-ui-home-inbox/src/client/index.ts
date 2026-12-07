@@ -14,6 +14,16 @@ declare module '@moonweaveai/cordis' {
 export type { UiHomeCaptureTask }
 export type { HomeKey } from '../home/locales.ts'
 export { Home, type HomeInjected, type HomeProps } from '../home/Home.tsx'
+export {
+  AmbientStatusDot, AmbientStatusSvg, type AmbientStatusDotInjected, type AmbientStatusDotProps,
+  type AmbientVisualPhase,
+} from '../proactive/AmbientStatusDot.tsx'
+export { ProactiveActivityPanel, type ProactiveActivityPanelProps } from '../proactive/ProactiveActivityPanel.tsx'
+export { proactiveViewOf, type ProactiveView } from '../proactive/outcome.ts'
+export {
+  startPresenceReporter, type DesktopIdleBridge, type PresenceReporterHandle, type PresenceReporterOptions,
+} from '../proactive/presence-reporter.ts'
+export * from '../proactive/types.ts'
 
 /** Services used to register the Home page. */
 export const inject = ['slots', 'locale']

@@ -38,7 +38,7 @@ import css from './AppFrame.module.css'
 /** Full composed props: runtime share + child-slot render share + store share. */
 export type AppFrameProps =
   & PropsRuntime<'root'>
-  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.notice' | 'shell.topbar' | 'shell.topbar.root' | 'shell.overlay' | 'shell.leading' | 'shell.peek' | 'entity.chip' | 'entity.embed'>
+  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.notice' | 'shell.topbar' | 'shell.topbar.root' | 'shell.overlay' | 'shell.ambient' | 'shell.leading' | 'shell.peek' | 'entity.chip' | 'entity.embed'>
   & PropsStore<ReturnType<typeof createLayoutStore>>
   & PropsLocale<'common'>
   & ContextTrailBarProps
@@ -351,6 +351,7 @@ export function AppFrame({
     <MainPanel usePanelInfo={usePanelInfo} renderSlot={renderSlot} />
   ), [usePanelInfo, renderSlot])
   const overlays = useMemo(() => renderSlot('shell.overlay', {}), [renderSlot])
+  const ambient = useMemo(() => renderSlot('shell.ambient', {}), [renderSlot])
   // Window-chrome seat over the main panels' top-left corner: only a fully
   // hidden sidebar column on macOS desktop leaves window chrome without a
   // home — the Windows zero-width collapse keeps its controls in the caption
@@ -415,6 +416,7 @@ export function AppFrame({
         </div>
         <SidePeekHost useSidePeek={useSidePeek} backPeek={backPeek} closePeek={closePeek} expandPeek={expandPeek}
           guardPeek={guardPeek} renderPeek={renderPeek} trailText={trailText} />
+        <div className={css.ambientSeat} data-shell-ambient>{ambient}</div>
       </CenterColumn>
       <RightbarColumn>
         {renderSlot('rightbar', { width: normal.rightbar, viewportWidth: viewport, canShow: normal.rightbar > 0 })}

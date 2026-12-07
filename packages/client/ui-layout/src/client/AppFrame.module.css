@@ -562,6 +562,25 @@
   pointer-events: auto;
 }
 
+.ambientSeat {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  gap: var(--dsw-space-2);
+  pointer-events: none;
+}
+
+.ambientSeat:empty {
+  display: none;
+}
+
+.ambientSeat > * {
+  pointer-events: auto;
+}
+
 .toastStack {
   position: fixed;
   right: 16px;

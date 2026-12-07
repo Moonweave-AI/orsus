@@ -29,7 +29,7 @@ import { CodeBlock } from './CodeBlock.tsx'
 import { parseFileLink } from './file-link.ts'
 import { renderTexToReact } from './katex.tsx'
 import { LinkIconMedium, classifyLinkPath } from '../LinkIcon.tsx'
-import { useMarkdownDelegate } from './MarkdownDelegate.tsx'
+import { useMarkdownDelegate, type MarkdownActionPromptHandler } from './MarkdownDelegate.tsx'
 import { HoverCard } from '../HoverCard.tsx'
 import { ImageLightbox } from '../ImageLightbox.tsx'
 import { ImagePreview } from '../ImagePreview.tsx'
@@ -223,6 +223,8 @@ export interface MarkdownRenderContext {
   readonly renderInlineText?: ((text: string) => ReactNode) | undefined
   /** Active shell EntitySurfaceHost; when undefined/null, stock Markdown DOM stays byte-for-byte unchanged. */
   readonly entitySurface?: EntitySurfaceHost | null | undefined
+  /** Optional follow-up action handler forwarded into declarative Intelligent UI widgets. */
+  readonly onActionPrompt?: MarkdownActionPromptHandler | undefined
 }
 
 /**
@@ -656,17 +658,19 @@ function renderCode(node: Md.Code, key: Key, context: MarkdownRenderContext): Re
           copyLabel={context.labels.code.copyLabel}
           copiedLabel={context.labels.code.copiedLabel}
           toolbarLabels={context.labels.code.toolbarLabels}
+          onActionPrompt={context.onActionPrompt}
         />
       )
     }
     if (
       node.value !== ''
-      && (normalizedLang === 'mermaid' || normalizedLang === 'svg' || normalizedLang === 'html')
+      && (normalizedLang === 'mermaid' || normalizedLang === 'svg' || normalizedLang === 'html' || normalizedLang === 'html-preview')
     ) {
+      const artifactKind = normalizedLang === 'html-preview' ? 'html' : normalizedLang
       return (
         <IntelligentArtifactBlock
           key={key}
-          kind={normalizedLang}
+          kind={artifactKind}
           code={node.value}
           streaming={context.streaming}
           labels={intelligentLabels}

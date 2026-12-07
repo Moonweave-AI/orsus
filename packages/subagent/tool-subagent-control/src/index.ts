@@ -16,6 +16,9 @@ import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import type { SessionId } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-subagent'
 import { markAdjacentAgentSendMessageTool } from '@moonweaveai/orsus-subagent/internal'
+import { registerHarnessControlTool } from './harness-control.ts'
+
+export { registerHarnessControlTool } from './harness-control.ts'
 
 export const name = 'tool-subagent-control'
 export const inject = ['tools', 'subagents']
@@ -113,4 +116,6 @@ export function apply(ctx: Context): void {
   })
   ctx.tools.register(interruptAgentTool)
   ctx.tools.attestEffect(interruptAgentTool, { plugin: '@moonweaveai/orsus-tool-subagent-control', effect: 'write' })
+
+  registerHarnessControlTool(ctx)
 }

@@ -99,6 +99,7 @@ const TOOL_VARIANTS: Record<string, ToolRowVariant> = {
   memory_store: 'write',
   memory_remember: 'write',
   memory_request_forget: 'write',
+  memory_consolidate: 'write',
   bus_send: 'write',
   bus_list: 'read',
   bus_list_threads: 'read',

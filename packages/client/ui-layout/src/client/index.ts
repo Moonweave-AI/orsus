@@ -151,6 +151,12 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
      */
     'shell.overlay': { kind: 'list'; scope: 'root' }
     /**
+     * Persistent ambient status chrome seat anchored inside the center column so occupants remain
+     * visible across Conversation and global panels without colliding with window controls, sidebars,
+     * or mobile navigation. Entries order among themselves; the seat hides when empty.
+     */
+    'shell.ambient': { kind: 'list'; scope: 'root' }
+    /**
      * Window-chrome seat at the frame's top-left, over every main panel.
      * Mounted only while the sidebar column is fully hidden (macOS desktop
      * collapse; other platforms keep the rail), so the occupant can assume the
@@ -306,6 +312,7 @@ export function apply(ctx: ClientContext): void {
         'shell.topbar': { kind: 'list', scope: 'root' },
         'shell.topbar.root': { kind: 'single', scope: 'root' },
         'shell.overlay': { kind: 'list', scope: 'root' },
+        'shell.ambient': { kind: 'list', scope: 'root' },
         'shell.leading': { kind: 'single', scope: 'root' },
         'entity.chip': { kind: 'single', scope: 'root' },
         'entity.embed': { kind: 'single', scope: 'root' },

@@ -12,7 +12,9 @@
     "src/home/domain.ts",
     "src/home/entity.ts",
     "src/home/storage.ts",
-    "src/home/types.ts"
+    "src/home/types.ts",
+    "src/proactive/domain.ts",
+    "src/proactive/types.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },

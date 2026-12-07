@@ -25,6 +25,8 @@ import type {
   ChannelAdapter,
   ChannelIdentityRecord,
   ChannelIngestResult,
+  ChannelInterruptGate,
+  ChannelProactiveEventSink,
   ChannelSendRequest,
   ChannelSendResult,
   ChannelService,
@@ -57,6 +59,12 @@ export interface ChannelServiceOptions {
   readonly parser: CloudEventParser
   /** Time source for record timestamps. */
   readonly clock: Clock
+  /** Optional lazy reader of `ctx.heartbeat` for emitting structured proactive events on inbound messages. */
+  readonly proactiveEvents?: (() => ChannelProactiveEventSink | undefined) | undefined
+  /** Optional lazy reader of `ctx.intervention` for gating unsolicited proactive outbound notifications. */
+  readonly interruptGate?: (() => ChannelInterruptGate | undefined) | undefined
+  /** Optional warning sink for contained soft-integration failures. */
+  readonly warn?: ((message: string, error?: unknown) => void) | undefined
 }
 
 /** Implementation of {@link ChannelService}. */
@@ -216,7 +224,42 @@ export class ChannelServiceImpl implements ChannelService {
     }
     const trigger = this.normalize(adapterId, message, threadId, content)
     const decision = await this.options.duties.deliver(trigger)
+    await this.forwardProactiveEvent(adapterId, threadId, principalId, identity.role, message)
     return { threadId, principal: identity.role, decision }
+  }
+
+  private async forwardProactiveEvent(
+    adapterId: string,
+    threadId: ChannelThreadId,
+    principalId: ExternalPrincipalId,
+    role: PrincipalRole,
+    message: InboundChannelMessage,
+  ): Promise<void> {
+    const sink = this.options.proactiveEvents?.()
+    if (sink === undefined) return
+    const excerpt = message.text.replace(/\s+/gu, ' ').trim().slice(0, 140)
+    const sender = message.sender.displayName ?? message.sender.externalId
+    try {
+      await sink.enqueueEvent({
+        source: 'message',
+        sourceName: adapterId,
+        kind: 'channel-inbound',
+        summary: `${sender}: ${excerpt}`,
+        priority: role === 'owner' ? 'high' : 'normal',
+        dedupeKey: `${adapterId}:${message.messageId}`,
+        payload: {
+          adapter: adapterId,
+          threadId,
+          principalId,
+          role,
+          messageId: message.messageId,
+          ...(message.topic === undefined ? {} : { topic: message.topic }),
+        },
+        occurredAt: message.sentAt,
+      })
+    } catch (error: unknown) {
+      this.options.warn?.(`channels: proactive event forwarding failed for adapter '${adapterId}'.`, error)
+    }
   }
 
   private normalize(adapterId: string, message: InboundChannelMessage, threadId: ChannelThreadId, content: JsonValue): TriggerEvent {
@@ -301,6 +344,17 @@ export class ChannelServiceImpl implements ChannelService {
     const recipient = this.identity(thread.principal)
     if (recipient === undefined) {
       throw new ChannelError(`the sender record of channel thread '${thread.id}' is missing`, 'CHANNEL_THREAD_NOT_FOUND')
+    }
+    if (request.proactive === true) {
+      const gate = this.options.interruptGate?.()
+      if (gate !== undefined) {
+        const verdict = gate.canInterruptNow(recipient.id, {
+          ...(request.urgency === undefined ? {} : { urgency: request.urgency }),
+        })
+        if (!verdict.allowed) {
+          return { status: 'deferred', reason: verdict.reason ?? 'interrupt-gate-deferred' }
+        }
+      }
     }
     const signal = request.signal === undefined ? this.lifetime.signal : AbortSignal.any([request.signal, this.lifetime.signal])
     let route: 'routine' | 'approved' = 'routine'

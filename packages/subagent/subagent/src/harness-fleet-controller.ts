@@ -1,0 +1,375 @@
+/**
+ * Host Typert `@Remote` controller exposing the `harnessFleet` RPC namespace
+ * for Orca-style multi-harness discovery, custom ACP/CLI registration, single
+ * and fan-out execution, live steering/cancellation, diff inspection, and
+ * fan-out winner merge.
+ *
+ * @module @moonweaveai/orsus-subagent/harness-fleet-controller
+ */
+
+import { Context } from '@moonweaveai/cordis'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
+import type {
+  CustomHarnessSpec,
+  HarnessAcceptWinnerResult,
+  HarnessCancelResult,
+  HarnessDescriptor,
+  HarnessDiffSummary,
+  HarnessDispatchRequest,
+  HarnessFanOutGroup,
+  HarnessFanOutRequest,
+  HarnessFleetSnapshot,
+  HarnessPauseResult,
+  HarnessProbeRequest,
+  HarnessRemoveResult,
+  HarnessRunRecord,
+  HarnessSteerResult,
+} from './harness-types.ts'
+import type { HarnessRegistry } from './harness-registry.ts'
+import type { HarnessScheduler } from './harness-scheduler.ts'
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Host Remote controller backing the `harnessFleet` Typert namespace. */
+    harnessFleet: HarnessFleetController
+  }
+}
+
+declare module '@moonweaveai/orsus-typert-protocol' {
+  interface RemoteErrorDetailsMap {
+    'harnessFleet/unavailable': Record<string, never>
+    'harnessFleet/not-found': Record<string, never>
+    'harnessFleet/bad-request': Record<string, never>
+    'harnessFleet/probe-failed': Record<string, never>
+    'harnessFleet/register-failed': Record<string, never>
+    'harnessFleet/remove-failed': Record<string, never>
+    'harnessFleet/dispatch-failed': Record<string, never>
+    'harnessFleet/fanout-failed': Record<string, never>
+    'harnessFleet/steer-failed': Record<string, never>
+    'harnessFleet/pause-failed': Record<string, never>
+    'harnessFleet/resume-failed': Record<string, never>
+    'harnessFleet/cancel-failed': Record<string, never>
+    'harnessFleet/diff-failed': Record<string, never>
+    'harnessFleet/accept-winner-failed': Record<string, never>
+  }
+}
+
+type HarnessFleetErrorCode =
+  | 'harnessFleet/probe-failed'
+  | 'harnessFleet/register-failed'
+  | 'harnessFleet/remove-failed'
+  | 'harnessFleet/dispatch-failed'
+  | 'harnessFleet/fanout-failed'
+  | 'harnessFleet/steer-failed'
+  | 'harnessFleet/pause-failed'
+  | 'harnessFleet/resume-failed'
+  | 'harnessFleet/cancel-failed'
+  | 'harnessFleet/diff-failed'
+  | 'harnessFleet/accept-winner-failed'
+
+function classifyRemoteError(error: unknown, fallbackCode: HarnessFleetErrorCode): RemoteError {
+  if (error instanceof RemoteError) return error
+  const message = error instanceof Error ? error.message : String(error)
+  if (/unknown\s+(harness|run|fan-out)/iu.test(message)) {
+    return new RemoteError('harnessFleet/not-found', message, {}, { cause: error })
+  }
+  if (
+    /must\s+(not\s+be\s+empty|match|be\s+a\s+positive)|cannot\s+(register|be\s+unregistered)|requires\s+at\s+least/iu
+      .test(message)
+  ) {
+    return new RemoteError('harnessFleet/bad-request', message, {}, { cause: error })
+  }
+  return new RemoteError(fallbackCode, message, {}, { cause: error })
+}
+
+/**
+ * Host Remote controller for the Orca-style Harness Fleet Console.
+ * Delegates all state mutations and queries to `ctx.harnessRegistry` and
+ * `ctx.harnessScheduler`, returning JSON-safe wire views over Typert.
+ */
+export class HarnessFleetController extends TypertRemoteService {
+  /**
+   * Register the `harnessFleet` Remote namespace on the owning Host context.
+   * @param ctx - Host Cordis context carrying `harnessRegistry` and `harnessScheduler`.
+   */
+  constructor(ctx: Context) {
+    super(ctx, 'harnessFleet', { namespace: 'harnessFleet' })
+  }
+
+  /**
+   * List all built-in and custom harnesses with their latest health, version,
+   * redacted auth readiness, capabilities, and live concurrency slot counts.
+   * @param signal - Request cancellation signal.
+   * @returns Detached harness descriptors.
+   */
+  @Remote
+  listHarnesses(signal: AbortSignal): Promise<readonly HarnessDescriptor[]> {
+    signal.throwIfAborted()
+    return Promise.resolve(this.requireRegistry().listHarnesses())
+  }
+
+  /**
+   * Probe one harness (when `request.harnessId` is set) or all registered harnesses.
+   * @param request - Optional target harness id.
+   * @param signal - Request cancellation signal.
+   * @returns Updated descriptors for all harnesses.
+   */
+  @Remote
+  async probeHarnesses(
+    request: HarnessProbeRequest,
+    signal: AbortSignal,
+  ): Promise<readonly HarnessDescriptor[]> {
+    signal.throwIfAborted()
+    const registry = this.requireRegistry()
+    try {
+      if (request.harnessId !== undefined && request.harnessId.trim().length > 0) {
+        await registry.probeHarness(request.harnessId.trim(), signal)
+        return registry.listHarnesses()
+      }
+      return await registry.probeAll(signal)
+    } catch (error: unknown) {
+      signal.throwIfAborted()
+      throw classifyRemoteError(error, 'harnessFleet/probe-failed')
+    }
+  }
+
+  /**
+   * Register, persist, and immediately probe a user-configured generic ACP or CLI harness.
+   * @param spec - Custom harness definition.
+   * @param signal - Request cancellation signal.
+   * @returns Probed descriptor for the registered harness.
+   */
+  @Remote
+  async registerCustomHarness(
+    spec: CustomHarnessSpec,
+    signal: AbortSignal,
+  ): Promise<HarnessDescriptor> {
+    signal.throwIfAborted()
+    try {
+      return await this.requireRegistry().registerCustomHarness(spec, signal)
+    } catch (error: unknown) {
+      signal.throwIfAborted()
+      throw classifyRemoteError(error, 'harnessFleet/register-failed')
+    }
+  }
+
+  /**
+   * Remove a previously registered custom harness from registry and persistence.
+   * @param id - Custom harness identifier.
+   * @param signal - Request cancellation signal.
+   * @returns Whether a custom harness was removed.
+   */
+  @Remote
+  async removeCustomHarness(
+    id: string,
+    signal: AbortSignal,
+  ): Promise<HarnessRemoveResult> {
+    signal.throwIfAborted()
+    try {
+      const removed = await this.requireRegistry().unregisterCustomHarness(id)
+      return { removed }
+    } catch (error: unknown) {
+      signal.throwIfAborted()
+      throw classifyRemoteError(error, 'harnessFleet/remove-failed')
+    }
+  }
+
+  /**
+   * Return the complete live fleet snapshot: harnesses, runs, fan-out groups,
+   * and cross-harness token/USD budget accounting.
+   * @param signal - Request cancellation signal.
+   * @returns Fleet snapshot.
+   */
+  @Remote
+  listRuns(signal: AbortSignal): Promise<HarnessFleetSnapshot> {
+    signal.throwIfAborted()
+    return Promise.resolve(this.requireScheduler().getSnapshot())
+  }
+
+  /**
+   * Dispatch a single scheduled task onto the best eligible harness with optional
+   * worktree isolation and automatic failover.
+   * @param request - Single-run dispatch parameters.
+   * @param signal - Request cancellation signal.
+   * @returns Created run snapshot.
+   */
+  @Remote
+  dispatchRun(
+    request: HarnessDispatchRequest,
+    signal: AbortSignal,
+  ): Promise<HarnessRunRecord> {
+    signal.throwIfAborted()
+    try {
+      return Promise.resolve(this.requireScheduler().dispatch(request))
+    } catch (error: unknown) {
+      throw classifyRemoteError(error, 'harnessFleet/dispatch-failed')
+    }
+  }
+
+  /**
+   * Dispatch ONE prompt simultaneously across multiple selected harnesses in
+   * isolated Git worktrees for side-by-side comparison.
+   * @param request - Fan-out prompt, selected harnesses, priority, and worktree flag.
+   * @param signal - Request cancellation signal.
+   * @returns Created fan-out comparison group.
+   */
+  @Remote
+  fanOutRuns(
+    request: HarnessFanOutRequest,
+    signal: AbortSignal,
+  ): Promise<HarnessFanOutGroup> {
+    signal.throwIfAborted()
+    try {
+      return Promise.resolve(this.requireScheduler().fanOut(request))
+    } catch (error: unknown) {
+      throw classifyRemoteError(error, 'harnessFleet/fanout-failed')
+    }
+  }
+
+  /**
+   * Deliver a mid-run steering instruction to an active or queued run.
+   * @param runId - Target run identifier.
+   * @param message - Steering instruction text.
+   * @param signal - Request cancellation signal.
+   * @returns Acceptance receipt.
+   */
+  @Remote
+  async steerRun(
+    runId: string,
+    message: string,
+    signal: AbortSignal,
+  ): Promise<HarnessSteerResult> {
+    signal.throwIfAborted()
+    try {
+      const accepted = await this.requireScheduler().steerRun(runId, message)
+      return { accepted }
+    } catch (error: unknown) {
+      signal.throwIfAborted()
+      throw classifyRemoteError(error, 'harnessFleet/steer-failed')
+    }
+  }
+
+  /**
+   * Pause a queued or active harness run.
+   * @param runId - Target run identifier.
+   * @param signal - Request cancellation signal.
+   * @returns Resulting paused state.
+   */
+  @Remote
+  async pauseRun(
+    runId: string,
+    signal: AbortSignal,
+  ): Promise<HarnessPauseResult> {
+    signal.throwIfAborted()
+    try {
+      const paused = await this.requireScheduler().pauseRun(runId)
+      return { paused }
+    } catch (error: unknown) {
+      signal.throwIfAborted()
+      throw classifyRemoteError(error, 'harnessFleet/pause-failed')
+    }
+  }
+
+  /**
+   * Resume a paused harness run.
+   * @param runId - Target run identifier.
+   * @param signal - Request cancellation signal.
+   * @returns Resulting paused state (`false` when resumed).
+   */
+  @Remote
+  async resumeRun(
+    runId: string,
+    signal: AbortSignal,
+  ): Promise<HarnessPauseResult> {
+    signal.throwIfAborted()
+    try {
+      const resumed = await this.requireScheduler().resumeRun(runId)
+      return { paused: !resumed }
+    } catch (error: unknown) {
+      signal.throwIfAborted()
+      throw classifyRemoteError(error, 'harnessFleet/resume-failed')
+    }
+  }
+
+  /**
+   * Cancel a queued, paused, or running harness task.
+   * @param runId - Target run identifier.
+   * @param signal - Request cancellation signal.
+   * @returns Cancellation receipt.
+   */
+  @Remote
+  async cancelRun(
+    runId: string,
+    signal: AbortSignal,
+  ): Promise<HarnessCancelResult> {
+    signal.throwIfAborted()
+    try {
+      const cancelled = await this.requireScheduler().cancelRun(runId)
+      return { cancelled }
+    } catch (error: unknown) {
+      signal.throwIfAborted()
+      throw classifyRemoteError(error, 'harnessFleet/cancel-failed')
+    }
+  }
+
+  /**
+   * Capture or read the structured Git diff summary and unified patch for a run.
+   * @param runId - Target run identifier.
+   * @param signal - Request cancellation signal.
+   * @returns Structured diff summary.
+   */
+  @Remote
+  async getRunDiff(
+    runId: string,
+    signal: AbortSignal,
+  ): Promise<HarnessDiffSummary> {
+    signal.throwIfAborted()
+    try {
+      return await this.requireScheduler().getRunDiff(runId, signal)
+    } catch (error: unknown) {
+      signal.throwIfAborted()
+      throw classifyRemoteError(error, 'harnessFleet/diff-failed')
+    }
+  }
+
+  /**
+   * Accept and merge the winning branch of a fan-out comparison group and
+   * dispose all losing worktrees.
+   * @param fanOutId - Fan-out group identifier.
+   * @param runId - Winning run identifier.
+   * @param signal - Request cancellation signal.
+   * @returns Winner merge and cleanup summary.
+   */
+  @Remote
+  async acceptFanOutWinner(
+    fanOutId: string,
+    runId: string,
+    signal: AbortSignal,
+  ): Promise<HarnessAcceptWinnerResult> {
+    signal.throwIfAborted()
+    try {
+      return await this.requireScheduler().acceptWinner(fanOutId, runId, signal)
+    } catch (error: unknown) {
+      signal.throwIfAborted()
+      throw classifyRemoteError(error, 'harnessFleet/accept-winner-failed')
+    }
+  }
+
+  private requireRegistry(): HarnessRegistry {
+    const registry = this.ctx.get('harnessRegistry')
+    if (registry === undefined) {
+      throw new RemoteError('harnessFleet/unavailable', 'HarnessRegistry service is not mounted', {})
+    }
+    return registry
+  }
+
+  private requireScheduler(): HarnessScheduler {
+    const scheduler = this.ctx.get('harnessScheduler')
+    if (scheduler === undefined) {
+      throw new RemoteError('harnessFleet/unavailable', 'HarnessScheduler service is not mounted', {})
+    }
+    return scheduler
+  }
+}
+
+export default HarnessFleetController

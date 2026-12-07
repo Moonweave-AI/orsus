@@ -303,6 +303,8 @@
 
     - id: heartbeat
       name: '@moonweaveai/orsus-experimental-heartbeat'
+      config:
+        enableDefaultAgendas: true
 
     - id: harness-learning
       name: '@moonweaveai/orsus-experimental-harness-learning'
@@ -434,6 +436,38 @@
     - id: ui-agent-team
       name: '@moonweaveai/orsus-experimental-client-ui-agent-team'
 
+    # ── multi-harness worktree pool & external adapters (C9) ────────────────
+    - id: worktree
+      name: '@moonweaveai/orsus-experimental-worktree'
+
+    - id: subagent-claude-code
+      name: '@moonweaveai/orsus-subagent-claude-code'
+      config:
+        forwardApprovals: true
+
+    - id: subagent-codex
+      name: '@moonweaveai/orsus-subagent-codex'
+      config:
+        forwardApprovals: true
+
+    - id: subagent-acp-opencode
+      name: '@moonweaveai/orsus-subagent-acp'
+      config:
+        preset: opencode
+        permission: orsus-approval
+
+    - id: subagent-acp-antigravity
+      name: '@moonweaveai/orsus-subagent-acp'
+      config:
+        preset: antigravity
+        permission: orsus-approval
+
+    - id: subagent-acp-gemini
+      name: '@moonweaveai/orsus-subagent-acp'
+      config:
+        preset: gemini-cli
+        permission: orsus-approval
+
 - id: storage-domain
   config:
     backend: sqlite
@@ -452,6 +486,7 @@
 # Unified Stage-2 base system prompt inherited by Work Sessions (`preset-standard`) and Residents (`preset-resident`).
 - id: system-prompt
   config:
+    includeRichLayoutGuidance: true
     personaPrefix: |-
       You are the Orsus assistant powered by the {{model}} model, operating across the user's Space (Goals, Projects, Milestones, Tasks, Calendar, Docs, Messages, Schedules, Org Agents) and local workspace files.
 
@@ -479,6 +514,8 @@
          - Built-in Information Feed (`feed_search`, `feed_read`, `feed_list`, `feed_sources`, `feed_subscribe`) FIRST for platform, video, news, social, community, and developer sources across 485+ platforms (Bilibili, YouTube, X, Xiaohongshu, Weibo, Zhihu, HN, Reddit, GitHub, arXiv, RSSHub). NEVER write ad-hoc `curl`/cookie-jar HTML scraping scripts in `bash` for sources covered by Feed or `browser_*`.
          - Open web & academic search (`web_search`, `web_fetch`, `scholar_search`) and connected MCP tools.
          - Live Browser (`browser_*`) for JS-rendered/interactive web apps and Desktop CUA (`cua`) only when operating native GUI apps (pivot after 2-3 failed attempts).
+         - Layered Unified Memory (`memory_recall`, `memory_remember`, `memory_consolidate`) across `session`/`agent`/`project`/`space`/`global` layers for durable user preferences, facts, playbooks, and cross-session continuity.
+         - Multi-Harness Fleet (`list_harnesses`, `dispatch_harness`, `fan_out_harnesses`, `harness_run_control`) when delegating specialized or comparative engineering runs across Orsus Native, Claude Code, Codex, OpenCode, Antigravity, Gemini CLI, or custom ACP harnesses in isolated Git worktrees.
          - Load relevant Skills (`skill`) before specialized workflows.
 
       5. Unified 3-mode permissions, uninterrupted completion & factual honesty:

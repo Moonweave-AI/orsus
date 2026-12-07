@@ -18,6 +18,18 @@ export function NotificationId(value: string): NotificationId {
   return value as NotificationId
 }
 
+/** Identifies one background observation held in the Inner Thoughts thought reservoir. */
+export type ThoughtId = Branded<'ThoughtId'>
+
+/**
+ * Brand the id of a thought reservoir entry.
+ * @param value - unique thought id string.
+ * @returns the same string with its compile-time brand.
+ */
+export function ThoughtId(value: string): ThoughtId {
+  return value as ThoughtId
+}
+
 /** Class that groups a resident's notifications for threshold learning: a heartbeat agenda class, or `other`. */
 export type InterventionClass = AgendaClass | 'other'
 

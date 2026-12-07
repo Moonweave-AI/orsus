@@ -1,6 +1,7 @@
 /**
- * Heartbeat v2 (`ctx.heartbeat`): per-resident ticks with light context, silent acknowledgement, busy deferral,
- * five agenda classes, and an idle budget, driven through the duty heartbeat source.
+ * Heartbeat v2 (`ctx.heartbeat`): unified multi-source proactive event bus, ephemeral scratchpads, silent
+ * suppression, failure/burst circuit breakers, default personal proactive agendas, read-only cold-start Dreamer,
+ * and interruptible isolated async background tasks.
  * @module @moonweaveai/orsus-experimental-heartbeat
  */
 
@@ -8,9 +9,11 @@ import type { Context } from '@moonweaveai/cordis'
 import { createDutyHeartbeatSource, type TriggerSource } from '@moonweaveai/orsus-experimental-duty'
 import type {} from '@moonweaveai/orsus-experimental-memory'
 import type {} from '@moonweaveai/orsus-experimental-resident'
+import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type {} from '@moonweaveai/orsus-storage-domain'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
+import { createDefaultAgendaProviders, type DefaultInboxPendingItem } from './default-agendas.ts'
 import { HeartbeatError } from './errors.ts'
 import { DEFAULT_AGENDA_CLASSES, isValidAgendaClass } from './ids.ts'
 import { heartbeatDomainSpec } from './schema.ts'
@@ -20,6 +23,13 @@ import type { HeartbeatService } from './types.ts'
 export * from './ids.ts'
 export * from './errors.ts'
 export * from './types.ts'
+export * from './suppression.ts'
+export * from './scratchpad.ts'
+export * from './circuit-breaker.ts'
+export * from './event-bus.ts'
+export * from './dreamer.ts'
+export * from './async-tasks.ts'
+export * from './default-agendas.ts'
 export * from './schedule.ts'
 export * from './resolve.ts'
 export * from './budget.ts'
@@ -31,7 +41,7 @@ export * from './service.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
-    /** Heartbeat agenda registry, busy probes, tick log and idle budget. */
+    /** Unified proactive heartbeat runtime: multi-source event bus, scratchpads, breakers, dreamer, and async tasks. */
     heartbeat: HeartbeatService
   }
 }
@@ -72,6 +82,20 @@ export interface Config {
   topicHint: string
   /** Optional custom lowercase kebab-case agenda classes registered after the five built-in classes. */
   customAgendaClasses: string[]
+  /** Automatically register built-in zero-config health, inbox/task digest, and maintenance agenda providers. */
+  enableDefaultAgendas: boolean
+  /** Consecutive tick failures before tripping the circuit breaker. */
+  circuitFailureThreshold: number
+  /** Maximum notifying ticks inside `circuitBurstWindowMs` before tripping the spam breaker. */
+  circuitBurstLimit: number
+  /** Sliding window in milliseconds for burst detection. */
+  circuitBurstWindowMs: number
+  /** Initial exponential backoff duration in milliseconds. */
+  circuitBaseBackoffMs: number
+  /** Maximum exponential backoff duration in milliseconds. */
+  circuitMaxBackoffMs: number
+  /** Optional directory for read-only Dreamer checkpoint notes; defaults to `$ORSUS_HOME/agent_notes`. */
+  dreamerNotesDir?: string | undefined
 }
 
 /** Config input as written in cordis.yml. */
@@ -95,6 +119,13 @@ export const Config: z<ConfigInput, Config> = z.object({
   episodeMaxChars: z.number().step(1).min(1).default(4000),
   topicHint: z.string().min(1).default('heartbeat'),
   customAgendaClasses: z.array(z.string().min(1)).default([]),
+  enableDefaultAgendas: z.boolean().default(true),
+  circuitFailureThreshold: z.number().step(1).min(1).default(3),
+  circuitBurstLimit: z.number().step(1).min(1).default(5),
+  circuitBurstWindowMs: z.number().step(1).min(1000).default(300_000),
+  circuitBaseBackoffMs: z.number().step(1).min(1000).default(60_000),
+  circuitMaxBackoffMs: z.number().step(1).min(1000).default(3_600_000),
+  dreamerNotesDir: z.union([z.string().min(1), z.const(undefined)]),
 })
 
 /** Same-process dependencies for creating a heartbeat plugin with custom options. */
@@ -111,6 +142,25 @@ export interface HeartbeatPlugin {
   readonly inject: typeof inject
   readonly Config: typeof Config
   apply(ctx: Context, config: Config): Promise<void>
+}
+
+interface OptionalProactiveHostContext {
+  get(key: 'humanInbox'): {
+    list?(filter?: { readonly state?: string }): readonly {
+      readonly id: string
+      readonly title: string
+      readonly kind: string
+      readonly state?: string
+      readonly expiresAt?: number
+    }[]
+  } | undefined
+  get(key: 'environmentTakeover'): { list(): readonly unknown[] } | undefined
+}
+
+interface OptionalDutyUserActivity {
+  onUserActivity?(
+    listener: (activity: { readonly residentId?: ResidentId | undefined; readonly conversationId?: string | undefined }) => void,
+  ): () => void
 }
 
 /* jscpd:ignore-start -- each package declares its own Cordis plugin exports; sharing them would need a new cross-package dependency. */
@@ -148,10 +198,33 @@ function assertTimeZone(timeZone: string): void {
   }
 }
 
+function readPendingInboxItems(ctx: Context): readonly DefaultInboxPendingItem[] {
+  const host: OptionalProactiveHostContext = ctx
+  const inbox = host.get('humanInbox')
+  if (inbox === undefined || typeof inbox.list !== 'function') return []
+  try {
+    return inbox.list({ state: 'open' })
+      .filter(entry => entry.state === undefined || entry.state === 'open')
+      .slice(0, 8)
+      .map(entry => ({
+        id: String(entry.id),
+        title: entry.title,
+        kind: entry.kind,
+        ...(entry.expiresAt === undefined ? {} : { dueAt: new Date(entry.expiresAt).toISOString() }),
+      }))
+  } catch (_error: unknown) {
+    // An unavailable inbox skips personal digest collection without failing the beat.
+    return []
+  }
+}
+
 async function start(ctx: Context, config: Config, options: HeartbeatPluginOptions): Promise<void> {
   assertTimeZone(config.timeZone)
   if (config.jitterMinutes >= config.intervalMinutes) {
     throw new HeartbeatError('heartbeat jitterMinutes must be below intervalMinutes', 'HEARTBEAT_INVALID_SPEC')
+  }
+  if (config.circuitBaseBackoffMs > config.circuitMaxBackoffMs) {
+    throw new HeartbeatError('heartbeat circuitBaseBackoffMs must not exceed circuitMaxBackoffMs', 'HEARTBEAT_INVALID_SPEC')
   }
   const seenClasses = new Set<string>(DEFAULT_AGENDA_CLASSES)
   const customAgendaClasses: string[] = []
@@ -200,9 +273,45 @@ async function start(ctx: Context, config: Config, options: HeartbeatPluginOptio
       episodeMaxChars: config.episodeMaxChars,
       topicHint: config.topicHint,
       customAgendaClasses,
+      circuitBreaker: {
+        failureThreshold: config.circuitFailureThreshold,
+        burstLimit: config.circuitBurstLimit,
+        burstWindowMs: config.circuitBurstWindowMs,
+        baseBackoffMs: config.circuitBaseBackoffMs,
+        maxBackoffMs: config.circuitMaxBackoffMs,
+      },
+      dreamerNotesDir: config.dreamerNotesDir,
     })
+    yield () => { service.dispose() }
     yield ctx.provide('heartbeat', service)
     yield async () => { await service.settled() }
+    if (config.enableDefaultAgendas) {
+      const builtIns = createDefaultAgendaProviders({
+        peekQueuedEvents: resident => service.eventBus.peekQueued(resident),
+        listCircuitBreakers: () => service.listCircuitBreakers(),
+        listUnconsumedDreamNotes: () => service.listDreamNotes({ includeConsumed: false }),
+        listAsyncTasks: () => service.listAsyncTasks(),
+        readPendingInbox: () => readPendingInboxItems(ctx),
+      })
+      for (const registration of builtIns) {
+        yield service.registerAgenda(registration.agendaClass, registration.provider)
+      }
+    }
+    const hostContext: OptionalProactiveHostContext = ctx
+    yield service.registerBusyProbe({
+      name: 'environment-takeover',
+      isBusy: () => (hostContext.get('environmentTakeover')?.list().length ?? 0) > 0,
+    })
+    const dutyHooks: OptionalDutyUserActivity = ctx.duties
+    if (typeof dutyHooks.onUserActivity === 'function') {
+      yield dutyHooks.onUserActivity((activity) => {
+        service.interruptForUserActivity({
+          ...(activity.residentId === undefined ? {} : { residentId: activity.residentId }),
+          ...(activity.conversationId === undefined ? {} : { scopeKey: activity.conversationId }),
+          note: 'user-activity',
+        })
+      })
+    }
     const source = createDutyHeartbeatSource({
       clock: options.clock,
       residents: () => service.eligible(),

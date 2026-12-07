@@ -92,5 +92,36 @@ export function presentForgetResult(
   const status = metaField(result, 'status')
   if (status === 'pending') return { card: 'generic', title: `Forget request for ${args.factId} is pending` }
   if (status === 'already-pending') return { card: 'generic', title: `Forget request for ${args.factId} was already pending` }
+  if (status === 'archived') return { card: 'generic', title: `Archived fact ${args.factId}` }
   return undefined
+}
+
+/**
+ * Pending card of `memory_consolidate`.
+ * @param args - validated arguments.
+ * @returns a generic card describing consolidation.
+ */
+export function presentConsolidateCall(args: { readonly layer?: string | undefined }): ToolCallView {
+  const label = args.layer === undefined ? 'memory' : `${args.layer} memory`
+  return { card: 'generic', title: `Consolidate ${label}`, kind: 'edit', rawInput: label }
+}
+
+/**
+ * Completed card of `memory_consolidate`.
+ * @param _args - validated arguments.
+ * @param result - the logged result with its persisted metadata.
+ * @returns a summary title reporting consolidation counts, or undefined to keep the raw result.
+ */
+export function presentConsolidateResult(
+  _args: { readonly layer?: string | undefined },
+  result: ToolResult,
+): ToolResultView | undefined {
+  const merged = metaField(result, 'merged')
+  const promoted = metaField(result, 'promoted')
+  const invalidatedCount = metaField(result, 'invalidatedCount')
+  if (typeof merged !== 'number' || typeof promoted !== 'number' || typeof invalidatedCount !== 'number') return undefined
+  return {
+    card: 'generic',
+    title: `Consolidated: +${promoted} promoted, ${merged} merged, ${invalidatedCount} invalidated`,
+  }
 }

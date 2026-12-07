@@ -47,6 +47,12 @@ import {
 } from './views/ContextControlViews.tsx'
 import { SwarmTimelineBar } from './SwarmTimelineBar.tsx'
 import type { SwarmTimelineActions, SwarmTimelineState } from './swarm-timeline-store.ts'
+import {
+  EMPTY_HARNESS_FLEET_STATE,
+  type HarnessFleetActions,
+  type HarnessFleetState,
+} from './harness-fleet-store.ts'
+import { HarnessFleetView } from './views/HarnessFleetView.tsx'
 import css from './SwarmWorkbench.module.css'
 
 /** Window custom event dispatched when opening an Org-managed agent's permissions & profile in `组织与智能体`. */
@@ -119,6 +125,16 @@ export interface SwarmWorkbenchProps extends SwarmViewCallbacks {
   readonly timeline?: SwarmTimelineState
   /** Optional interactive controls for the global timeline scrubber bar. */
   readonly timelineActions?: SwarmTimelineActions
+  /** Optional live Orca-style Harness Fleet snapshot for the Harness Fleet tab. */
+  readonly harnessFleet?: HarnessFleetState
+  /** Optional interactive RPC controls for the Harness Fleet tab. */
+  readonly harnessFleetActions?: HarnessFleetActions
+  /** Optional initial top-level workbench mode (`'swarm'` or `'harnessFleet'`). */
+  readonly initialMode?: 'swarm' | 'harnessFleet'
+  /** Optional controlled workbench mode (`'swarm'` or `'harnessFleet'`). */
+  readonly activeMode?: 'swarm' | 'harnessFleet'
+  /** Optional callback when the user switches between Swarm views and Harness Fleet Console. */
+  readonly onModeChange?: (mode: 'swarm' | 'harnessFleet') => void
   /** Compact spacing for the docked Session Split-Pane drawer. */
   readonly compact?: boolean
 }
@@ -224,10 +240,16 @@ export function SwarmWorkbench({
   onExitPreview,
   timeline,
   timelineActions,
+  harnessFleet,
+  harnessFleetActions,
+  initialMode = 'swarm',
+  activeMode: controlledMode,
+  onModeChange,
   compact = false,
 }: SwarmWorkbenchProps) {
   const entries = model.isPreview ? [] : (crossSurfaceEntries ?? model.crossSurfaceEntries ?? [])
   const [internalView, setInternalView] = useState<SwarmViewId>(initialView)
+  const [internalMode, setInternalMode] = useState<'swarm' | 'harnessFleet'>(initialMode)
   const [internalEntryId, setInternalEntryId] = useState<string | null>(() => {
     const initialFocus = findMatchingWaveEntry(entries, swarmWaveFocusStore.getSnapshot())
     return initialFocus?.id ?? null
@@ -298,8 +320,14 @@ export function SwarmWorkbench({
     ?? null
 
   const activeView = controlledView ?? internalView
+  const activeMode = controlledMode ?? internalMode
   const activeGroupId = groupForView(activeView)
   const activeGroup = SWARM_VIEW_GROUPS.find(group => group.id === activeGroupId) ?? SWARM_VIEW_GROUPS[0]
+
+  const selectMode = (nextMode: 'swarm' | 'harnessFleet'): void => {
+    setInternalMode(nextMode)
+    onModeChange?.(nextMode)
+  }
 
   const handleConfigureAgent = (agent: SwarmAgentNode): void => {
     if (onConfigureAgent !== undefined) {
@@ -375,11 +403,13 @@ export function SwarmWorkbench({
   }
 
   const selectView = (view: SwarmViewId): void => {
+    selectMode('swarm')
     setInternalView(view)
     onViewChange?.(view)
   }
 
   const selectGroup = (groupId: SwarmViewGroupId): void => {
+    selectMode('swarm')
     const group = SWARM_VIEW_GROUPS.find(candidate => candidate.id === groupId)
     const first = group?.views[0]
     if (first !== undefined) selectView(first.id)
@@ -460,7 +490,7 @@ export function SwarmWorkbench({
         <div className={css.navTop}>
           <div className={css.groupRow} role="tablist" aria-label={t('page.title')}>
             {SWARM_VIEW_GROUPS.map((group) => {
-              const selected = group.id === activeGroupId
+              const selected = activeMode === 'swarm' && group.id === activeGroupId
               return (
                 <button
                   key={group.id}
@@ -474,6 +504,16 @@ export function SwarmWorkbench({
                 </button>
               )
             })}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeMode === 'harnessFleet'}
+              data-swarm-tab="harness-fleet"
+              className={activeMode === 'harnessFleet' ? `${css.groupTab} ${css.groupTabActive}` : css.groupTab}
+              onClick={() => { selectMode('harnessFleet') }}
+            >
+              {t('harness.tab')}
+            </button>
           </div>
 
           <div className={css.metricsStrip}>
@@ -500,25 +540,27 @@ export function SwarmWorkbench({
           </div>
         </div>
 
-        <div className={css.viewPillRow}>
-          {(activeGroup?.views ?? []).map((view) => {
-            const selected = view.id === activeView
-            return (
-              <button
-                key={view.id}
-                type="button"
-                aria-pressed={selected}
-                className={selected ? `${css.viewPill} ${css.viewPillActive}` : css.viewPill}
-                onClick={() => { selectView(view.id) }}
-              >
-                {t(view.labelKey)}
-              </button>
-            )
-          })}
-        </div>
+        {activeMode === 'swarm' && (
+          <div className={css.viewPillRow}>
+            {(activeGroup?.views ?? []).map((view) => {
+              const selected = view.id === activeView
+              return (
+                <button
+                  key={view.id}
+                  type="button"
+                  aria-pressed={selected}
+                  className={selected ? `${css.viewPill} ${css.viewPillActive}` : css.viewPill}
+                  onClick={() => { selectView(view.id) }}
+                >
+                  {t(view.labelKey)}
+                </button>
+              )
+            })}
+          </div>
+        )}
       </nav>
 
-      {showTimelineBar && (
+      {activeMode === 'swarm' && showTimelineBar && (
         <SwarmTimelineBar
           state={timeline}
           actions={timelineActions}
@@ -528,18 +570,26 @@ export function SwarmWorkbench({
       )}
 
       <section className={css.canvasShell}>
-        {renderView(
-          activeView,
-          activeModel,
-          t,
-          onOpenAgent,
-          onDecideApproval,
-          handleConfigureAgent,
-          handleAdoptAgent,
-          handleNavigateSource,
-          handleConfirmHumanGate,
-          isHistoricalWindow,
-        )}
+        {activeMode === 'harnessFleet'
+          ? (
+            <HarnessFleetView
+              state={harnessFleet ?? EMPTY_HARNESS_FLEET_STATE}
+              actions={harnessFleetActions}
+              t={t}
+            />
+          )
+          : renderView(
+            activeView,
+            activeModel,
+            t,
+            onOpenAgent,
+            onDecideApproval,
+            handleConfigureAgent,
+            handleAdoptAgent,
+            handleNavigateSource,
+            handleConfirmHumanGate,
+            isHistoricalWindow,
+          )}
       </section>
     </div>
   )

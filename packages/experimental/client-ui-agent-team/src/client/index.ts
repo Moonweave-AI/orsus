@@ -13,6 +13,34 @@ export {
   type SwarmPageProps,
 } from './SwarmPage.tsx'
 export { SwarmWorkbench, type SwarmWorkbenchProps } from './SwarmWorkbench.tsx'
+export { HarnessFleetView, type HarnessFleetViewProps } from './views/HarnessFleetView.tsx'
+export {
+  createHarnessFleetController,
+  EMPTY_HARNESS_FLEET_STATE,
+  type HarnessFleetAcceptWinnerResult,
+  type HarnessFleetActions,
+  type HarnessFleetAuthStatus,
+  type HarnessFleetBudgetSummary,
+  type HarnessFleetCapabilities,
+  type HarnessFleetCapabilityKey,
+  type HarnessFleetController,
+  type HarnessFleetCustomSpec,
+  type HarnessFleetDescriptor,
+  type HarnessFleetDiffFile,
+  type HarnessFleetDiffSummary,
+  type HarnessFleetDispatchInput,
+  type HarnessFleetFamily,
+  type HarnessFleetFanOutGroup,
+  type HarnessFleetFanOutInput,
+  type HarnessFleetHealth,
+  type HarnessFleetPriority,
+  type HarnessFleetRemoteClient,
+  type HarnessFleetRunRecord,
+  type HarnessFleetRunStatus,
+  type HarnessFleetState,
+  type HarnessFleetTelemetry,
+  type HarnessFleetWireSnapshot,
+} from './harness-fleet-store.ts'
 export { SwarmTimelineBar, type SwarmTimelineBarProps } from './SwarmTimelineBar.tsx'
 export {
   computeAdaptiveBucketMs,

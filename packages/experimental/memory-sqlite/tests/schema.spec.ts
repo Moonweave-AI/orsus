@@ -25,16 +25,20 @@ function codeOf(run: () => unknown): unknown {
 
 describe('schema version', () => {
   it('equals the number of migrations', () => {
-    expect(MEMORY_SQLITE_SCHEMA_VERSION).toBe(4)
-    expect(MIGRATIONS.map(migration => migration.version)).toEqual([1, 2, 3, 4])
+    expect(MEMORY_SQLITE_SCHEMA_VERSION).toBe(5)
+    expect(MIGRATIONS.map(migration => migration.version)).toEqual([1, 2, 3, 4, 5])
   })
 
-  it('creates the version 4 tables on an empty database and stamps the version', () => {
+  it('creates the version 5 tables on an empty database and stamps the version', () => {
     const db = openMemoryDatabase(':memory:', 'wal', false)
-    expect(version(db)).toBe(4)
-    expect(db.prepare('SELECT version FROM schema_migrations').all().map(row => row['version'])).toEqual([1, 2, 3, 4])
+    expect(version(db)).toBe(5)
+    expect(db.prepare('SELECT version FROM schema_migrations').all().map(row => row['version'])).toEqual([1, 2, 3, 4, 5])
     const names = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(row => String(row['name']))
-    for (const name of ['meta', 'schema_migrations', 'facts', 'fact_entities', 'entities', 'episodes', 'extraction_receipts', 'facts_fts', 'episodes_fts', 'notes_snapshots', 'procedures', 'maintenance_cursor']) {
+    for (const name of [
+      'meta', 'schema_migrations', 'facts', 'fact_entities', 'entities', 'episodes', 'extraction_receipts',
+      'facts_fts', 'episodes_fts', 'notes_snapshots', 'procedures', 'maintenance_cursor',
+      'memory_edges', 'consolidation_runs',
+    ]) {
       expect(names).toContain(name)
     }
     expect(names).not.toContain('fact_vectors')
@@ -55,13 +59,13 @@ describe('schema version', () => {
     first.close()
     const second = openMemoryDatabase(path, 'wal', false)
     expect(second.prepare('SELECT name FROM entities').all()).toHaveLength(1)
-    expect(second.prepare('SELECT version FROM schema_migrations').all()).toHaveLength(4)
+    expect(second.prepare('SELECT version FROM schema_migrations').all()).toHaveLength(5)
     second.close()
   })
 })
 
 describe('upgrades', () => {
-  const third: Migration = { version: 5, up: (db) => { db.exec('CREATE TABLE added_in_three (id INTEGER PRIMARY KEY) STRICT') } }
+  const nextStep: Migration = { version: 6, up: (db) => { db.exec('CREATE TABLE added_in_next (id INTEGER PRIMARY KEY) STRICT') } }
 
   it('applies only the missing steps to an older file and keeps existing rows', async () => {
     const path = join(await tempHome(), 'm.sqlite')
@@ -69,14 +73,16 @@ describe('upgrades', () => {
     old.prepare("INSERT INTO entities (resident, name) VALUES ('alice', 'x')").run()
     old.close()
     const upgraded = openMemoryDatabase(path, 'wal', false)
-    expect(version(upgraded)).toBe(4)
-    expect(upgraded.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(row => row['version'])).toEqual([1, 2, 3, 4])
+    expect(version(upgraded)).toBe(5)
+    expect(upgraded.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(row => row['version'])).toEqual([1, 2, 3, 4, 5])
     expect(tables(upgraded)).toContain('extraction_receipts')
+    expect(tables(upgraded)).toContain('memory_edges')
+    expect(tables(upgraded)).toContain('consolidation_runs')
     expect(upgraded.prepare('SELECT name FROM entities').all()).toHaveLength(1)
     upgraded.close()
   })
 
-  it('keeps facts, episodes, and entities written at version 3 and groups their relationships at version 4', async () => {
+  it('keeps facts, episodes, and entities written at version 3 and backfills scopes at version 5', async () => {
     const path = join(await tempHome(), 'm.sqlite')
     const old = openMemoryDatabase(path, 'wal', false, MIGRATIONS.slice(0, 3))
     old.prepare(`INSERT INTO facts (id, resident, statement, valid_from, source_session, source_seq, trust, created_at, entity, predicate)
@@ -85,35 +91,37 @@ describe('upgrades', () => {
     old.prepare("INSERT INTO episodes (id, resident, session, from_seq, to_seq, summary, created_at) VALUES ('e1', 'alice', 's', 1, 2, 'Met Ada', 3)").run()
     old.close()
     const upgraded = openMemoryDatabase(path, 'wal', false)
-    expect(version(upgraded)).toBe(4)
-    expect(upgraded.prepare('SELECT id, statement, trust, conflict_key FROM facts ORDER BY id').all().map(row => ({ ...row })))
+    expect(version(upgraded)).toBe(5)
+    expect(upgraded.prepare('SELECT id, statement, trust, conflict_key, scope_layer, scope_id, kind FROM facts ORDER BY id').all().map(row => ({ ...row })))
       .toEqual([
-        { id: 'f1', statement: 'Tea', trust: 'verified', conflict_key: '["ada","drink"]' },
-        { id: 'f2', statement: 'No metadata', trust: 'internal', conflict_key: null },
+        { id: 'f1', statement: 'Tea', trust: 'verified', conflict_key: '["ada","drink"]', scope_layer: 'agent', scope_id: 'alice', kind: 'fact' },
+        { id: 'f2', statement: 'No metadata', trust: 'internal', conflict_key: null, scope_layer: 'agent', scope_id: 'alice', kind: 'fact' },
       ])
     expect(upgraded.prepare('SELECT entity_key FROM fact_entities').all().map(row => row['entity_key'])).toEqual(['ada'])
-    expect(upgraded.prepare('SELECT summary, trust FROM episodes').all().map(row => ({ ...row }))).toEqual([{ summary: 'Met Ada', trust: 'untrusted' }])
+    expect(upgraded.prepare('SELECT summary, trust, scope_layer, scope_id FROM episodes').all().map(row => ({ ...row }))).toEqual([
+      { summary: 'Met Ada', trust: 'untrusted', scope_layer: 'agent', scope_id: 'alice' },
+    ])
     upgraded.close()
   })
 
   it('refuses a file written by a newer build and leaves it unchanged', async () => {
     const path = join(await tempHome(), 'm.sqlite')
-    const newer = openMemoryDatabase(path, 'wal', false, [...MIGRATIONS, third])
+    const newer = openMemoryDatabase(path, 'wal', false, [...MIGRATIONS, nextStep])
     newer.close()
     expect(codeOf(() => openMemoryDatabase(path, 'wal', false))).toBe('MEMORY_SQLITE_SCHEMA_NEWER')
     const check = new DatabaseSync(path)
-    expect(version(check)).toBe(5)
-    expect(tables(check)).toContain('added_in_three')
+    expect(version(check)).toBe(6)
+    expect(tables(check)).toContain('added_in_next')
     check.close()
   })
 
   it('rolls back every step of a failed upgrade', async () => {
     const path = join(await tempHome(), 'm.sqlite')
     openMemoryDatabase(path, 'wal', false).close()
-    const failing: Migration = { version: 5, up: (db) => { db.exec('CREATE TABLE half_done (id INTEGER) STRICT'); throw new Error('step failed') } }
+    const failing: Migration = { version: 6, up: (db) => { db.exec('CREATE TABLE half_done (id INTEGER) STRICT'); throw new Error('step failed') } }
     expect(() => openMemoryDatabase(path, 'wal', false, [...MIGRATIONS, failing])).toThrow('step failed')
     const check = new DatabaseSync(path)
-    expect(version(check)).toBe(4)
+    expect(version(check)).toBe(5)
     expect(tables(check)).not.toContain('half_done')
     check.close()
   })

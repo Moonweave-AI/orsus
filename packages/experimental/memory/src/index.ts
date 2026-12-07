@@ -8,21 +8,31 @@ import { Context, Service } from '@moonweaveai/cordis'
 import type {
   CompileOptions,
   CompileQuery,
+  ConsolidationOptions,
   ConsolidationReport,
+  ConsolidationRunRecord,
   ConsolidationWindow,
   MaintenanceReport,
   MaintenanceRequest,
   MemoryActor,
   MemoryBundle,
+  MemoryEdge,
+  MemoryEdgeQuery,
+  MemoryEdgeWrite,
   MemoryEpisode,
+  MemoryEpisodeItem,
+  MemoryEpisodeQuery,
   MemoryExtraction,
   MemoryExtractionReceipt,
   MemoryFact,
+  MemoryFactUpdate,
   MemoryItem,
+  MemoryListQuery,
   MemoryNotes,
   MemoryPage,
   MemoryPageRequest,
   MemoryProcedure,
+  MemoryScope,
   MemoryWrite,
   NotesReceipt,
   NotesWrite,
@@ -30,9 +40,13 @@ import type {
   ProcedureQuery,
   ProcedureWrite,
   RecallQuery,
+  RecallWithTraceResult,
+  TurnExtractionInput,
+  TurnExtractionResult,
 } from './types.ts'
-import type { FactId, ProcedureId, ResidentId } from './ids.ts'
+import type { FactId, MemoryEdgeId, ProcedureId, ResidentId } from './ids.ts'
 import { MemoryError } from './errors.ts'
+import { defaultScopeForResident, resolveScopeChain } from './semantics.ts'
 
 export * from './ids.ts'
 export type * from './types.ts'
@@ -47,17 +61,22 @@ export {
   packBundle,
   resolveCompile,
   selectEpisodes,
+  selectProcedures,
 } from './compile.ts'
 export type { BundleInput } from './compile.ts'
 export {
+  MEMORY_SCOPE_LAYERS,
   TRUST_LEVELS,
   compareListedFacts,
   compareRecallItems,
+  defaultScopeForResident,
   formatActor,
   isCurrentAt,
   isTrustAtLeast,
   leastTrusted,
   resolveRecallQuery,
+  resolveScopeChain,
+  scopeKey,
   scoreFact,
   selectRecall,
 } from './semantics.ts'
@@ -127,11 +146,51 @@ export abstract class MemoryService extends Service {
 
   /**
    * Find facts relevant to a query, as they held at one instant.
-   * @param query - resident, text, optional entities, instant, limit, and minimum trust.
+   * @param query - resident, optional scope chain, text, optional entities, instant, limit, and minimum trust.
    * @returns at most `limit` items that hold at the resolved `asOf`, best first.
    * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or an invalid `asOf`.
    */
   abstract recall(query: RecallQuery): Promise<readonly MemoryItem[]>
+
+  /**
+   * Recall relevant facts and return the full retrieval pipeline trace alongside them.
+   * Providers that compute multi-stage graph/vector scores override this to report exact per-stage breakdowns.
+   * @param query - recall request.
+   * @returns ranked items and diagnostic trace metadata.
+   */
+  async recallWithTrace(query: RecallQuery): Promise<RecallWithTraceResult> {
+    const started = Date.now()
+    const items = await this.recall(query)
+    const scopesSearched = resolveScopeChain(query.resident, query.scope, query.scopes, query.layers)
+    return {
+      items,
+      trace: {
+        query: query.text,
+        scopesSearched,
+        seedEntities: [...(query.entities ?? [])],
+        pprHops: 0,
+        candidatesEvaluated: items.length,
+        scoreBreakdown: items.map(item => ({
+          factId: item.id,
+          statement: item.statement,
+          scopeLayer: item.scope?.layer ?? defaultScopeForResident(query.resident).layer,
+          scopeId: item.scope?.id ?? defaultScopeForResident(query.resident).id,
+          trust: item.trust,
+          ppr: 0,
+          fts: item.score,
+          vector: 0,
+          recency: 1,
+          entityBonus: 0,
+          trustWeight: item.untrustedMarker ? 0.3 : 1,
+          total: item.score,
+        })),
+        contradictionsDetected: 0,
+        tokenBudgetUsed: 0,
+        tokenBudgetMax: 0,
+        durationMs: Math.max(0, Date.now() - started),
+      },
+    }
+  }
 
   /**
    * Compile what the resident knows about a query at one instant into a bundle within a token budget.
@@ -219,6 +278,9 @@ export abstract class MemoryService extends Service {
         const effectiveAt = at.getTime() < found.validFrom.getTime() ? found.validFrom : at
         return this.remember({
           resident,
+          ...found.scope === undefined ? {} : { scope: found.scope },
+          ...found.kind === undefined ? {} : { kind: found.kind },
+          ...found.pinned === undefined ? {} : { pinned: found.pinned },
           statement: found.statement,
           entities: found.entities,
           ...found.entity === undefined ? {} : { entity: found.entity },
@@ -237,13 +299,18 @@ export abstract class MemoryService extends Service {
   }
 
   /**
-   * Merge duplicates, invalidate contradicted facts, decay unused facts, and refresh the self-summary of one resident.
+   * Merge duplicates, invalidate contradicted facts, decay unused facts, promote high-utility items, and refresh the self-summary.
    * @param resident - whose memory to consolidate.
    * @param window - the creation-time range of facts and episodes to examine.
+   * @param options - optional scope and promotion settings for sleep-time consolidation.
    * @returns what the pass changed.
    * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the window is empty or reversed.
    */
-  abstract consolidate(resident: ResidentId, window: ConsolidationWindow): Promise<ConsolidationReport>
+  abstract consolidate(
+    resident: ResidentId,
+    window: ConsolidationWindow,
+    options?: ConsolidationOptions | undefined,
+  ): Promise<ConsolidationReport>
 
   /**
    * List the facts that hold now.
@@ -377,6 +444,164 @@ export abstract class MemoryService extends Service {
   maintain(request: MaintenanceRequest): Promise<MaintenanceReport> {
     return Promise.reject(new MemoryError(
       `memory: the provider does not support maintenance passes for resident "${request.resident}"`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
+
+  /**
+   * Record a bi-temporal entity-relation edge in the memory knowledge graph.
+   * @param write - edge endpoints, relation label, optional fact link, weight, and valid interval.
+   * @returns the created edge id.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support graph edges.
+   */
+  recordEdge(write: MemoryEdgeWrite): Promise<MemoryEdgeId> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support knowledge graph edges for resident "${write.resident}"`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
+
+  /**
+   * List bi-temporal entity-relation edges matching the requested scope and filter.
+   * @param resident - resident scope fallback.
+   * @param query - scope filter, optional entity filter, history flag, and limit.
+   * @returns matching graph edges ordered newest first.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support graph edges.
+   */
+  listEdges(resident: ResidentId, query: MemoryEdgeQuery): Promise<readonly MemoryEdge[]> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support knowledge graph edges (resident "${resident}", limit ${query.limit})`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
+
+  /**
+   * List stored episodes in reverse chronological order.
+   * @param resident - resident scope fallback.
+   * @param query - scope filter and maximum count.
+   * @returns matching episodes ordered newest first.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support episode listing.
+   */
+  listEpisodes(resident: ResidentId, query: MemoryEpisodeQuery): Promise<readonly MemoryEpisodeItem[]> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support episode listing (resident "${resident}", limit ${query.limit})`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
+
+  /**
+   * List facts across scope layers, kinds, search terms, and optional archived history.
+   * @param query - resident, scope filters, search text, archive toggle, and pagination.
+   * @returns one page of matching facts.
+   */
+  listFacts(query: MemoryListQuery): Promise<MemoryPage<MemoryFact>> {
+    return this.listCurrent(query.resident, {
+      limit: query.limit,
+      ...(query.after === undefined ? {} : { after: query.after }),
+    })
+  }
+
+  /**
+   * Update a fact by creating a superseding version that preserves full valid-time history.
+   * @param resident - owner resident.
+   * @param fact - fact id to supersede.
+   * @param update - updated statement, entities, kind, or scope.
+   * @returns id of the superseding fact.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support inline updates.
+   */
+  updateFact(resident: ResidentId, fact: FactId, update: MemoryFactUpdate): Promise<FactId> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support updating fact ${fact} for resident "${resident}" (${update.statement.length} chars)`,
+      'MEMORY_INVALID_REQUEST',
+      { fact },
+    ))
+  }
+
+  /**
+   * Pin or unpin a stored fact for priority visibility.
+   * @param resident - owner resident.
+   * @param fact - fact id to toggle.
+   * @param pinned - desired pinned flag.
+   * @returns after the flag is persisted.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support pinning.
+   */
+  setFactPinned(resident: ResidentId, fact: FactId, pinned: boolean): Promise<void> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support pinning fact ${fact} (${String(pinned)}) for resident "${resident}"`,
+      'MEMORY_INVALID_REQUEST',
+      { fact },
+    ))
+  }
+
+  /**
+   * Restore a soft-archived or invalidated fact by recording an active copy linked to its original source.
+   * @param resident - owner resident.
+   * @param fact - archived fact id to restore.
+   * @param at - instant the restored copy holds from.
+   * @returns id of the restored active fact.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support restoration.
+   */
+  restoreFact(resident: ResidentId, fact: FactId, at: Date): Promise<FactId> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support restoring fact ${fact} at ${at.getTime()} for resident "${resident}"`,
+      'MEMORY_INVALID_REQUEST',
+      { fact },
+    ))
+  }
+
+  /**
+   * Resolve a contradiction by keeping one winning fact and invalidating its conflicting siblings.
+   * @param resident - owner resident.
+   * @param winnerFactId - chosen surviving fact.
+   * @param loserFactIds - conflicting facts to withdraw.
+   * @param at - invalidation instant.
+   * @param actor - actor recording the resolution.
+   * @returns after the resolution is committed.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support conflict resolution.
+   */
+  resolveContradiction(
+    resident: ResidentId,
+    winnerFactId: FactId,
+    loserFactIds: readonly FactId[],
+    at: Date,
+    actor: MemoryActor,
+  ): Promise<void> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support contradiction resolution (${winnerFactId} vs ${loserFactIds.length} at ${at.getTime()} by ${actor.kind}) for resident "${resident}"`,
+      'MEMORY_INVALID_REQUEST',
+      { fact: winnerFactId },
+    ))
+  }
+
+  /**
+   * List persisted sleep-time consolidation run records newest first.
+   * @param resident - owner resident.
+   * @param limit - maximum records to return.
+   * @param scope - optional scope filter.
+   * @returns audit records of completed consolidation runs.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not persist consolidation logs.
+   */
+  listConsolidationRuns(
+    resident: ResidentId,
+    limit: number,
+    scope?: MemoryScope | undefined,
+  ): Promise<readonly ConsolidationRunRecord[]> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support consolidation run logs (resident "${resident}", limit ${limit}, scope ${scope?.layer ?? 'default'})`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
+
+  /**
+   * Deterministically extract high-signal preferences, decisions, entity-relation edges, procedures, and episodic
+   * summaries from one completed conversation turn without duplicating existing facts.
+   * @param input - completed turn messages and scope metadata.
+   * @returns receipt naming every newly written record and duplicate skip count.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support turn extraction.
+   */
+  extractFromTurn(input: TurnExtractionInput): Promise<TurnExtractionResult> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support automatic turn extraction for resident "${input.resident}"`,
       'MEMORY_INVALID_REQUEST',
     ))
   }

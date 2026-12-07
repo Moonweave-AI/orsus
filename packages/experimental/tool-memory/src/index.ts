@@ -1,6 +1,6 @@
 /**
- * Model tools `memory_recall` (a compiled bundle), `memory_remember`, and `memory_request_forget` over a resident's `ctx.memory`. The
- * resident package supplies the caller's identity and the forget-request ledger through `ctx.residentMemory`.
+ * Model tools `memory_recall`, `memory_remember`, `memory_request_forget`, and `memory_consolidate` over `ctx.memory`.
+ * Available to both normal Work Sessions and Residents (using optional `ctx.residentMemory` when mounted).
  * @module @moonweaveai/orsus-experimental-tool-memory
  */
 
@@ -22,8 +22,8 @@ export type { MemoryToolLimits } from './limits.ts'
 /** Cordis plugin name. */
 export const name = 'tool-memory'
 
-/** Services required to register and execute the tools. */
-export const inject = ['tools', 'memory', 'residentMemory']
+/** Services required to register and execute the memory tools; `residentMemory` is read optionally at call time. */
+export const inject = ['tools', 'memory']
 
 /** Bounds on tool arguments and results. */
 export interface Config {
@@ -58,8 +58,8 @@ export const Config: z<ConfigInput, Config> = z.object({
 })
 
 /**
- * Register the three memory tools for model and PTC callers.
- * @param ctx - tool registry, memory service, and resident link.
+ * Register the four memory tools for model and PTC callers across both Work Sessions and Residents.
+ * @param ctx - tool registry and memory service (with optional `residentMemory`, `autonomy`, and `taint`).
  * @param config - validated limits.
  * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_CONFIG` when `defaultRecallLimit` exceeds `maxRecallLimit` or `defaultTokenBudget`
  * exceeds `maxTokenBudget`; no tool is registered.
@@ -69,13 +69,17 @@ export function apply(ctx: Context, config: Config): void {
   const sources = createCallSources()
   ctx.on('session/event', (session, event) => { sources.observe(session, event) })
   const plugin = '@moonweaveai/orsus-experimental-tool-memory'
-  // Without the resident registry the permission is unknown, so a recall records nothing.
+  // Without the resident registry the resident's write permission is unknown, so resident recall records nothing.
   const recordsUse = (resident: ResidentId): boolean => {
     const view = ctx.get('residents')?.get(resident)
     return view !== undefined && pluginPermission(view.charter.capabilities, plugin) === 'write'
   }
+  const services = {
+    get memory() { return ctx.memory },
+    get residentMemory() { return ctx.get('residentMemory') },
+  }
   const [recall, ...writes] = createMemoryTools({
-    services: ctx,
+    services,
     limits: config,
     sources,
     now: () => new Date(),
@@ -90,7 +94,7 @@ export function apply(ctx: Context, config: Config): void {
     ctx.tools.register(tool)
     ctx.tools.attestEffect(tool, { plugin, effect: 'write' })
   }
-  // The writes change the resident's own memory pages and requests; they send nothing outside the Host.
+  // The writes change memory pages and requests; they send nothing outside the Host.
   ctx.inject(['autonomy'], (scope) => {
     for (const tool of writes) scope.effect(() => scope.autonomy.declare(tool.name, 'write-domain'))
     // A human approval of a confirmation item raises the named fact to `verified`.
@@ -103,7 +107,6 @@ export function apply(ctx: Context, config: Config): void {
       })
       return async () => {
         unregister()
-        // Memory stays mounted until every confirmation that already started has settled.
         await Promise.allSettled([...inFlight])
       }
     })

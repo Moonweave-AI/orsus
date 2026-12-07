@@ -40,7 +40,16 @@ describe('memory_remember', () => {
       source: { session: SessionId('resident-session'), seq },
       trust: 'internal',
     })
-    expect(result.meta).toEqual({ id: 'fact-1' })
+    expect(result.meta).toMatchObject({
+      id: 'fact-1',
+      writtenRecords: [{
+        id: 'fact-1',
+        statement: 'Release train leaves on Fridays.',
+        entities: ['Release train', 'Friday'],
+        trust: 'internal',
+        kind: 'fact',
+      }],
+    })
   })
 
   it('defaults validFrom to the current instant', async () => {
@@ -64,12 +73,21 @@ describe('memory_remember', () => {
     expect(fixture.memory.rows.size).toBe(0)
   })
 
-  it('rejects a call from a Session that no resident owns', async () => {
+  it('allows normal Work Sessions (non-resident) to write scoped memory across layers', async () => {
     const fixture = await setup([], {}, false)
-    const result = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'ok', entities: [] })
-    expect(result.isError).toBe(true)
-    expect(textOf(result)).toContain('does not belong to a resident')
-    expect(fixture.memory.rows.size).toBe(0)
+    const result = await call(fixture.ctx, fixture.agent, 'memory_remember', {
+      statement: 'Prefer concise diffs',
+      entities: ['diff'],
+      layer: 'global',
+      kind: 'preference',
+    })
+    expect(result.isError, textOf(result)).toBe(false)
+    expect(JSON.parse(textOf(result))).toMatchObject({
+      scope: { layer: 'global', id: 'default' },
+      kind: 'preference',
+      trust: 'internal',
+    })
+    expect(fixture.memory.rows.size).toBe(1)
   })
 
   it('rejects a call without a calling Agent', async () => {
@@ -149,7 +167,7 @@ describe('memory_recall', () => {
     })
     const result = await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'staging deploys', limit: 5 })
     expect(result.isError, textOf(result)).toBe(false)
-    expect(recallValue(result)).toEqual({
+    expect(recallValue(result)).toMatchObject({
       limit: 5,
       count: 2,
       trustFloor: 'untrusted',
@@ -167,8 +185,19 @@ describe('memory_recall', () => {
           validFrom: at(2).toISOString(), source: { session: 'older', seq: 9 }, trust: 'untrusted', untrusted: true, score: 0.6,
         },
       ],
+      trace: expect.objectContaining({
+        query: 'staging deploys',
+        tokenBudgetUsed: 20,
+        tokenBudgetMax: 1500,
+      }),
     })
-    expect(result.meta).toEqual({ count: 2 })
+    expect(result.meta).toMatchObject({
+      count: 2,
+      trustFloor: 'untrusted',
+      tokens: 20,
+      omitted: 0,
+      retrievalTrace: expect.objectContaining({ query: 'staging deploys' }),
+    })
   })
 
   it.each([
@@ -257,11 +286,16 @@ describe('memory_recall', () => {
     expect(textOf(result)).toContain(message)
   })
 
-  it('rejects a call from a Session that no resident owns', async () => {
+  it('allows normal Work Sessions (non-resident) to recall scoped memory with trace metadata', async () => {
     const fixture = await setup([], {}, false)
-    const result = await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'x' })
-    expect(result.isError).toBe(true)
-    expect(textOf(result)).toContain('does not belong to a resident')
+    await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'Work session alpha decision', entities: ['alpha'] })
+    const result = await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'alpha' })
+    expect(result.isError, textOf(result)).toBe(false)
+    expect(recallValue(result).count).toBe(1)
+    expect(result.meta).toMatchObject({
+      count: 1,
+      retrievalTrace: expect.objectContaining({ query: 'alpha' }),
+    })
   })
 
   it('honors configured limits', async () => {
@@ -281,7 +315,13 @@ describe('memory_request_forget', () => {
     expect(result.isError, textOf(result)).toBe(false)
     const [seq] = toolCallSeqs(fixture.agent)
     expect(JSON.parse(textOf(result))).toEqual({ requestId: 'forget-1', factId: 'fact-7', status: 'pending' })
-    expect(result.meta).toEqual({ requestId: 'forget-1', status: 'pending' })
+    expect(result.meta).toEqual({
+      requestId: 'forget-1',
+      status: 'pending',
+      factId: 'fact-7',
+      reason: 'it is outdated',
+      restorable: false,
+    })
     expect(fixture.link.requests).toEqual([{
       resident: alice, fact: 'fact-7', reason: 'it is outdated', source: { session: 'resident-session', seq },
     }])
@@ -316,10 +356,45 @@ describe('memory_request_forget', () => {
     expect(textOf(result)).toContain(message)
   })
 
-  it('rejects a call from a Session that no resident owns', async () => {
+  it('soft-archives a fact with restore trail for a non-resident Work Session', async () => {
     const fixture = await setup([], {}, false)
-    const result = await call(fixture.ctx, fixture.agent, 'memory_request_forget', { factId: 'f', reason: 'r' })
-    expect(textOf(result)).toContain('does not belong to a resident')
+    const created = await remember(fixture, { statement: 'temporary decision', entities: [] })
+    const result = await call(fixture.ctx, fixture.agent, 'memory_request_forget', { factId: created.id, reason: 'superseded' })
+    expect(result.isError, textOf(result)).toBe(false)
+    expect(JSON.parse(textOf(result))).toMatchObject({
+      factId: created.id,
+      status: 'archived',
+      restorable: true,
+    })
     expect(fixture.link.requests).toHaveLength(0)
+  })
+})
+
+describe('memory_consolidate', () => {
+  it('triggers sleep-time consolidation and emits structured diff report and presentationMeta', async () => {
+    const fixture = await setup()
+    const result = await call(fixture.ctx, fixture.agent, 'memory_consolidate', {
+      layer: 'agent',
+      promoteToLayer: 'project',
+      promoteToScopeId: 'proj-1',
+    })
+    expect(result.isError, textOf(result)).toBe(false)
+    expect(JSON.parse(textOf(result))).toMatchObject({
+      scope: { layer: 'agent', id: alice },
+      promoted: 0,
+      merged: 0,
+      invalidated: [],
+      decayed: 0,
+      contradictions: [],
+    })
+    expect(result.meta).toMatchObject({
+      promoted: 0,
+      merged: 0,
+      invalidatedCount: 0,
+      decayed: 0,
+      consolidationReport: expect.objectContaining({
+        scope: { layer: 'agent', id: alice },
+      }),
+    })
   })
 })

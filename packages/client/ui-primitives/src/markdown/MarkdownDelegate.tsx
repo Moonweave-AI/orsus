@@ -9,6 +9,21 @@ import type { ImageLightboxLabels } from '../ImageLightbox.tsx'
  */
 export type MarkdownExternalLinkHandler = (href: string) => void
 
+/** Optional metadata accompanying an interactive widget action prompt. */
+export interface MarkdownActionPromptMeta {
+  /** Human-readable label shown on the clicked action button. */
+  readonly label?: string | undefined
+  /** Optional identifier declared in the widget action spec. */
+  readonly id?: string | undefined
+}
+
+/**
+ * Handle an interactive follow-up action button click inside a rich Markdown widget.
+ * @param prompt - Follow-up prompt text to prefill or submit in the enclosing conversation.
+ * @param meta - Optional label and identifier metadata from the clicked action.
+ */
+export type MarkdownActionPromptHandler = (prompt: string, meta?: MarkdownActionPromptMeta) => void
+
 /** Navigation capabilities supplied by the nearest Markdown owner. */
 export interface MarkdownDelegate {
   /** Handle an authored internal fragment; return false to retain native fragment navigation. */
@@ -26,6 +41,8 @@ export interface MarkdownDelegate {
    * @param options - First line to reveal when the destination specifies a line or range.
    */
   readonly openFile?: ((path: string, options?: { line?: number }) => void) | undefined
+  /** Interactive follow-up prompt handler for rich widget action buttons. */
+  readonly onActionPrompt?: MarkdownActionPromptHandler | undefined
 }
 
 const MarkdownDelegateContext = createContext<MarkdownDelegate>({})
@@ -38,7 +55,7 @@ export interface MarkdownDelegateProviderProps extends MarkdownDelegate {
 /**
  * Scope Markdown navigation without threading callbacks through renderers.
  * Nested providers replace the enclosing capabilities. Handler changes reach cached links.
- * @param props - Child tree and its file and HTTP(S) link handlers.
+ * @param props - Child tree and its file, HTTP(S) link, and widget action handlers.
  * @returns the scoped child tree.
  */
 export function MarkdownDelegateProvider({
@@ -47,9 +64,12 @@ export function MarkdownDelegateProvider({
   openInternalLink,
   openFile,
   fileImages,
+  onActionPrompt,
 }: MarkdownDelegateProviderProps): ReactNode {
-  const delegate = useMemo(() => ({ openExternalLink, openInternalLink, openFile, fileImages }),
-    [openExternalLink, openInternalLink, openFile, fileImages])
+  const delegate = useMemo(
+    () => ({ openExternalLink, openInternalLink, openFile, fileImages, onActionPrompt }),
+    [openExternalLink, openInternalLink, openFile, fileImages, onActionPrompt],
+  )
   return (
     <MarkdownDelegateContext.Provider value={delegate}>
       {children}

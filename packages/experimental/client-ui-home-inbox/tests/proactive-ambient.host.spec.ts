@@ -1,0 +1,280 @@
+/**
+ * Host tests for ProactiveDomain (`ctx.proactive` and the `proactive` workspace kind),
+ * silent tick folding, ambient phase resolution, all control actions, live workspaceDomain
+ * announcements, and Home proactive digest integration.
+ */
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ProactiveDomain, foldHeartbeatTicks, resolveAmbientPhase } from '../src/proactive/domain.ts'
+import type { ProactiveSnapshot } from '../src/proactive/types.ts'
+import { applied, boot, NOW } from './home-domain.support.host.ts'
+
+afterEach(() => { vi.useRealTimers() })
+
+function createProactiveServices(humanId: string) {
+  let paused = false
+  let dreaming = false
+  let heartbeatListener: (() => void) | undefined
+  let interventionListener: (() => void) | undefined
+  let presenceState: 'active' | 'idle' | 'away' | 'busy' | 'unknown' = 'idle'
+  let presenceTyping = false
+
+  const ticks = [
+    { id: 't1', residentId: 'personal', at: NOW.getTime() - 10_000, state: 'nothing-to-report' as const, reason: 'model-acknowledged' },
+    { id: 't2', residentId: 'personal', at: NOW.getTime() - 20_000, state: 'nothing-to-report' as const, reason: 'empty-agenda' },
+    { id: 't3', residentId: 'scout', at: NOW.getTime() - 30_000, state: 'reported' as const, reason: 'model-reported' },
+  ]
+  const breakers = [
+    { key: 'scout:check', state: 'open' as const, consecutiveFailures: 3, burstCount: 0, backoffMs: 4000, retryAt: NOW.getTime() + 4000, reason: 'timeout' },
+  ]
+  const dreamNotes = [
+    { id: 'dn-1', revision: 1, topic: 'cold-start', summary: 'Found 2 workspace packages', findings: ['package.json present'], createdAt: NOW.getTime() - 60_000, consumed: false },
+  ]
+  let latestIcebreaker: { id: string; title: string; summary: string; highlights: string[]; createdAt: number } | undefined
+  const tasks = [
+    {
+      id: 'task-1',
+      residentId: 'scout',
+      sessionId: 'sub-ses-1',
+      title: 'Nightly repo audit',
+      state: 'running' as 'running' | 'paused' | 'completed' | 'cancelled' | 'failed',
+      revision: 2,
+      latestCheckpoint: { summary: 'Checked 12 files' },
+      pausedReason: undefined as string | undefined,
+      artifacts: [{ id: 'art-1', label: 'audit.md', kind: 'file', path: '/tmp/audit.md' }],
+      updatedAt: NOW.getTime() - 5_000,
+    },
+  ]
+  const digests = [
+    {
+      id: 'ntf-1',
+      resident: 'scout',
+      agendaClass: 'check',
+      human: humanId,
+      title: 'CI build note',
+      body: 'Staging deploy succeeded with 1 warning.',
+      outcome: 'digest' as 'delivered' | 'digest' | 'dropped',
+      reason: 'below-threshold',
+      score: 0.25,
+      decidedAt: NOW.getTime() - 40_000,
+    },
+  ]
+  const thoughts = [
+    {
+      id: 'th-1',
+      source: 'dreamer',
+      topic: 'Cache size',
+      summary: 'Build cache grew above 4 GB.',
+      salience: 0.8,
+      urgency: 0.5,
+      effectiveScore: 0.65,
+      suppressionReason: 'below-threshold',
+      createdAt: NOW.getTime() - 15_000,
+    },
+  ]
+
+  const heartbeat = {
+    allTicks: () => ticks,
+    activeScratchpads: () => [],
+    listCircuitBreakers: () => breakers,
+    resetCircuitBreaker: vi.fn((key: string) => {
+      const target = breakers.find(item => item.key === key)
+      if (target !== undefined) {
+        (target as { state: string; consecutiveFailures: number }).state = 'closed'
+        ;(target as { consecutiveFailures: number }).consecutiveFailures = 0
+      }
+      heartbeatListener?.()
+      return { key, state: 'closed', consecutiveFailures: 0, burstCount: 0, backoffMs: 0, nextAllowedAt: 0 }
+    }),
+    pauseProactive: vi.fn(() => { paused = true; heartbeatListener?.() }),
+    resumeProactive: vi.fn(() => { paused = false; heartbeatListener?.() }),
+    isProactivePaused: () => paused,
+    onChange: (listener: () => void) => { heartbeatListener = listener; return () => { heartbeatListener = undefined } },
+    runDreamCycle: vi.fn(async (opts?: { readonly topic?: string }) => {
+      const note = {
+        id: `dn-${dreamNotes.length + 1}`,
+        revision: dreamNotes.length + 1,
+        topic: opts?.topic ?? 'routine',
+        summary: 'Read-only dream cycle finished',
+        findings: ['Workspace clean'],
+        createdAt: NOW.getTime(),
+        consumed: false,
+      }
+      dreamNotes.unshift(note)
+      heartbeatListener?.()
+      return note
+    }),
+    listDreamNotes: () => dreamNotes,
+    getDreamStatus: () => ({ phase: dreaming ? 'dreaming' as const : 'idle' as const, totalCycles: dreamNotes.length, unconsumedNotes: dreamNotes.length }),
+    synthesizeIcebreaker: vi.fn(async () => {
+      latestIcebreaker = {
+        id: 'ice-1',
+        title: 'Proactive check-in',
+        summary: 'Found 2 workspace packages and build cache growth.',
+        highlights: ['Found 2 workspace packages', 'Build cache grew above 4 GB.'],
+        createdAt: NOW.getTime(),
+      }
+      heartbeatListener?.()
+      return latestIcebreaker
+    }),
+    getLatestIcebreaker: () => latestIcebreaker,
+    pauseTask: vi.fn((id: string, reason?: string) => {
+      const target = tasks.find(item => item.id === id)
+      if (target === undefined) throw new Error('missing task')
+      target.state = 'paused'
+      target.pausedReason = reason ?? 'manual'
+      heartbeatListener?.()
+      return target
+    }),
+    resumeTask: vi.fn((id: string) => {
+      const target = tasks.find(item => item.id === id)
+      if (target === undefined) throw new Error('missing task')
+      target.state = 'running'
+      target.pausedReason = undefined
+      heartbeatListener?.()
+      return target
+    }),
+    cancelTask: vi.fn((id: string, reason?: string) => {
+      const target = tasks.find(item => item.id === id)
+      if (target === undefined) throw new Error('missing task')
+      target.state = 'cancelled'
+      target.pausedReason = reason ?? 'cancelled'
+      heartbeatListener?.()
+      return target
+    }),
+    listAsyncTasks: () => tasks,
+    setDreaming: (value: boolean) => { dreaming = value; heartbeatListener?.() },
+  }
+
+  const intervention = {
+    notifications: () => digests,
+    promoteDigest: vi.fn(async (id: string) => {
+      const target = digests.find(item => item.id === id)
+      if (target === undefined) throw new Error('missing digest')
+      target.outcome = 'delivered'
+      interventionListener?.()
+      return target
+    }),
+    dismissDigest: vi.fn(async (id: string) => {
+      const target = digests.find(item => item.id === id)
+      if (target === undefined) throw new Error('missing digest')
+      target.outcome = 'dropped'
+      target.reason = 'dismissed'
+      interventionListener?.()
+      return target
+    }),
+    listThoughts: () => thoughts,
+    promoteThought: vi.fn(async (id: string) => {
+      const idx = thoughts.findIndex(item => item.id === id)
+      if (idx >= 0) thoughts.splice(idx, 1)
+      interventionListener?.()
+      return { id: 'ntf-promoted', outcome: 'delivered' }
+    }),
+    dismissThought: vi.fn((id: string) => {
+      const idx = thoughts.findIndex(item => item.id === id)
+      if (idx < 0) return false
+      thoughts.splice(idx, 1)
+      interventionListener?.()
+      return true
+    }),
+    reportPresence: vi.fn((sample: { state: typeof presenceState; typing?: boolean; idleSeconds?: number }) => {
+      presenceState = sample.state
+      presenceTyping = sample.typing === true
+      interventionListener?.()
+      return {
+        state: presenceState,
+        idleSeconds: sample.idleSeconds ?? 0,
+        windowVisible: true,
+        windowFocused: true,
+        typing: presenceTyping,
+      }
+    }),
+    getActiveHours: () => ({ startHour: 9, endHour: 18, timeZone: 'UTC', idleOnly: false }),
+    canInterruptNow: () => ({
+      allowed: !presenceTyping,
+      reason: presenceTyping ? 'user-typing' : 'ready',
+      presence: { state: presenceState, idleSeconds: presenceState === 'idle' ? 90 : 0, windowVisible: true, windowFocused: true, typing: presenceTyping },
+      withinActiveHours: true,
+      busy: { busy: presenceTyping, reasons: presenceTyping ? ['user-typing'] : [] },
+    }),
+    onChange: (listener: () => void) => { interventionListener = listener; return () => { interventionListener = undefined } },
+  }
+
+  const takeover = {
+    list: () => [{ id: 'tk-1', sessionId: 'env-ses-1', environmentId: 'env-1', surface: 'browser' as const, startedAt: NOW.getTime() - 1_000 }],
+  }
+
+  return { heartbeat, intervention, takeover }
+}
+
+describe('proactive host domain and folding helpers', () => {
+  it('folds consecutive silent ticks while preserving notable ticks and computes ambient phases', () => {
+    const { folded, silentCount } = foldHeartbeatTicks([
+      { id: '1', residentId: 'r', at: 300, state: 'nothing-to-report', reason: 'model-acknowledged' },
+      { id: '2', residentId: 'r', at: 200, state: 'nothing-to-report', reason: 'empty-agenda' },
+      { id: '3', residentId: 'r', at: 100, state: 'reported', reason: 'model-reported' },
+    ])
+    expect(silentCount).toBe(2)
+    expect(folded).toHaveLength(2)
+    expect(folded[0]).toMatchObject({ kind: 'silent-run', count: 2, fromAt: 200, toAt: 300 })
+    expect(folded[1]).toMatchObject({ kind: 'tick', id: '3', state: 'reported' })
+
+    expect(resolveAmbientPhase({ digestCount: 1, highPriorityThoughtCount: 0, openBreakerCount: 0, runningTaskCount: 1, dreaming: true, heartbeating: true })).toBe('needs-attention')
+    expect(resolveAmbientPhase({ digestCount: 0, highPriorityThoughtCount: 0, openBreakerCount: 0, runningTaskCount: 1, dreaming: true, heartbeating: false })).toBe('acting')
+    expect(resolveAmbientPhase({ digestCount: 0, highPriorityThoughtCount: 0, openBreakerCount: 0, runningTaskCount: 0, dreaming: true, heartbeating: false })).toBe('dreaming')
+    expect(resolveAmbientPhase({ digestCount: 0, highPriorityThoughtCount: 0, openBreakerCount: 0, runningTaskCount: 0, dreaming: false, heartbeating: true })).toBe('heartbeating')
+    expect(resolveAmbientPhase({ digestCount: 0, highPriorityThoughtCount: 0, openBreakerCount: 0, runningTaskCount: 0, dreaming: false, heartbeating: false })).toBe('idle')
+  })
+
+  it('serves live proactive snapshots, executes all control actions, and embeds summary in Home', async () => {
+    const h = await boot()
+    const services = createProactiveServices(h.owner)
+    h.ctx.provide('heartbeat' as never, services.heartbeat as never)
+    h.ctx.provide('intervention' as never, services.intervention as never)
+    h.ctx.provide('environmentTakeover' as never, services.takeover as never)
+    await h.ctx.plugin(ProactiveDomain)
+
+    const announcements: string[] = []
+    const stopWatch = h.domain.watch((change) => {
+      announcements.push(...change.patches.map(patch => patch.kind))
+    })
+
+    const snap = h.domain.get('proactive', h.owner as never, h.human(h.owner)) as ProactiveSnapshot | undefined
+    expect(snap).toBeDefined()
+    expect(snap?.phase).toBe('needs-attention')
+    expect(snap?.silentTickCount).toBe(2)
+    expect(snap?.foldedTicks[0]).toMatchObject({ kind: 'silent-run', count: 2 })
+    expect(snap?.digests).toHaveLength(1)
+    expect(snap?.thoughts).toHaveLength(1)
+    expect(snap?.asyncTasks).toHaveLength(1)
+    expect(snap?.environments).toHaveLength(1)
+    expect(snap?.presence.activeHoursLabel).toBe('09:00–18:00')
+    expect(h.domain.query('proactive', {}, h.agent('scout')).items).toEqual([])
+
+    const homeWithProactive = h.home(h.human(h.owner))
+    expect(homeWithProactive?.proactive?.digests).toHaveLength(1)
+    expect(homeWithProactive?.proactive?.thoughts).toHaveLength(1)
+    expect(homeWithProactive?.proactive?.runningTasks).toBe(1)
+
+    applied(await h.act('setProactivePaused', { paused: true }, h.human(h.owner)))
+    expect(services.heartbeat.pauseProactive).toHaveBeenCalledOnce()
+
+    applied(await h.act('reportPresence', { state: 'active', typing: true, source: 'browser' }, h.human(h.owner)))
+    expect(services.intervention.reportPresence).toHaveBeenCalledWith(expect.objectContaining({ human: h.owner, typing: true }))
+
+    applied(await h.act('runDreamCycle', { topic: 'workspace' }, h.human(h.owner)))
+    applied(await h.act('synthesizeIcebreaker', { force: true }, h.human(h.owner)))
+    expect(services.heartbeat.synthesizeIcebreaker).toHaveBeenCalledOnce()
+
+    applied(await h.act('pauseAsyncTask', { id: 'task-1', reason: 'checking' }, h.human(h.owner)))
+    applied(await h.act('resumeAsyncTask', { id: 'task-1' }, h.human(h.owner)))
+    applied(await h.act('cancelAsyncTask', { id: 'task-1' }, h.human(h.owner)))
+
+    applied(await h.act('resetCircuitBreaker', { key: 'scout:check' }, h.human(h.owner)))
+    applied(await h.act('promoteDigest', { id: 'ntf-1' }, h.human(h.owner)))
+    applied(await h.act('dismissThought', { id: 'th-1' }, h.human(h.owner)))
+
+    expect(announcements).toContain('proactive')
+    stopWatch()
+  })
+})

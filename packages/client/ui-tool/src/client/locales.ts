@@ -1,0 +1,126 @@
+/** Typed English and Chinese copy for the Memory Process Trace tool card. */
+
+import type {} from '@moonweaveai/orsus-client-ui-slots'
+
+/** Locale namespace owned by `ui-tool` for the Memory Process Trace card. */
+export const MEMORY_TOOL_NS = 'toolMemory' as const
+
+/** Chinese dictionary and canonical key source. */
+export const memoryToolZh = {
+  'title.recall': '检索记忆',
+  'title.remember': '写入记忆',
+  'title.forget': '遗忘记忆',
+  'title.consolidate': '整合记忆',
+  'layer.session': '会话',
+  'layer.agent': '智能体',
+  'layer.project': '项目',
+  'layer.space': '空间',
+  'layer.global': '全局',
+  'kind.fact': '事实',
+  'kind.episode': '情节',
+  'kind.procedure': '流程',
+  'kind.preference': '偏好',
+  'trust.verified': '已验证',
+  'trust.internal': '内部',
+  'trust.untrusted': '未验证',
+  'stage.ppr': '图谱 PPR',
+  'stage.fts': '词法 FTS',
+  'stage.vector': '向量',
+  'stage.recency': '时效',
+  'stage.trust': '可信度',
+  'stage.total': '总分',
+  'section.query': '查询与作用域',
+  'section.seeds': '种子实体',
+  'section.budget': 'Token 打包预算',
+  'section.scoring': '检索评分链路',
+  'section.contradictions': '检测到冲突',
+  'section.written': '写入记录',
+  'section.relations': '知识图谱边',
+  'section.forget': '归档 / 遗忘请求',
+  'section.consolidation': '睡眠期整合报告',
+  'metric.facts': '{count} 条事实',
+  'metric.episodes': '{count} 条情节',
+  'metric.procedures': '{count} 条流程',
+  'metric.hops': '{hops} 跳 PPR',
+  'metric.candidates': '评估 {count} 候选',
+  'metric.duration': '{ms} ms',
+  'metric.tokens': '{used} / {max} tokens',
+  'metric.omitted': '省略 {count}',
+  'metric.promoted': '晋升 +{count}',
+  'metric.merged': '合并 {count}',
+  'metric.invalidated': '失效 {count}',
+  'metric.decayed': '衰减 {count}',
+  'status.pending': '待审核',
+  'status.alreadyPending': '已在审核中',
+  'status.archived': '已软归档',
+  'badge.restorable': '可恢复',
+  'contradiction.preferred': '优先：{id}',
+  'contradiction.members': '{count} 条冲突事实',
+  'empty.hits': '未命中记忆记录',
+  'aria.traceCard': '记忆处理追踪卡片',
+} satisfies Record<string, string>
+
+/** Memory tool card locale keys. */
+export type MemoryToolKey = keyof typeof memoryToolZh
+
+/** English dictionary checked against Chinese keys. */
+export const memoryToolEn = {
+  'title.recall': 'Recall memory',
+  'title.remember': 'Remember',
+  'title.forget': 'Forget memory',
+  'title.consolidate': 'Consolidate memory',
+  'layer.session': 'Session',
+  'layer.agent': 'Agent',
+  'layer.project': 'Project',
+  'layer.space': 'Space',
+  'layer.global': 'Global',
+  'kind.fact': 'Fact',
+  'kind.episode': 'Episode',
+  'kind.procedure': 'Procedure',
+  'kind.preference': 'Preference',
+  'trust.verified': 'Verified',
+  'trust.internal': 'Internal',
+  'trust.untrusted': 'Untrusted',
+  'stage.ppr': 'Graph PPR',
+  'stage.fts': 'Lexical FTS',
+  'stage.vector': 'Vector',
+  'stage.recency': 'Recency',
+  'stage.trust': 'Trust',
+  'stage.total': 'Total',
+  'section.query': 'Query & Scopes',
+  'section.seeds': 'Seed Entities',
+  'section.budget': 'Token Packing Budget',
+  'section.scoring': 'Retrieval Score Breakdown',
+  'section.contradictions': 'Contradictions Detected',
+  'section.written': 'Stored Memory Records',
+  'section.relations': 'Knowledge Graph Edges',
+  'section.forget': 'Forget / Archive Request',
+  'section.consolidation': 'Sleep-Time Consolidation Diff',
+  'metric.facts': '{count} facts',
+  'metric.episodes': '{count} episodes',
+  'metric.procedures': '{count} procedures',
+  'metric.hops': '{hops}-hop PPR',
+  'metric.candidates': '{count} candidates',
+  'metric.duration': '{ms} ms',
+  'metric.tokens': '{used} / {max} tokens',
+  'metric.omitted': '{count} omitted',
+  'metric.promoted': '+{count} promoted',
+  'metric.merged': '{count} merged',
+  'metric.invalidated': '{count} invalidated',
+  'metric.decayed': '{count} decayed',
+  'status.pending': 'Pending review',
+  'status.alreadyPending': 'Already pending',
+  'status.archived': 'Soft-archived',
+  'badge.restorable': 'Restorable',
+  'contradiction.preferred': 'Preferred: {id}',
+  'contradiction.members': '{count} conflicting facts',
+  'empty.hits': 'No matching memories found',
+  'aria.traceCard': 'Memory process trace card',
+} satisfies Record<MemoryToolKey, string>
+
+declare module '@moonweaveai/orsus-client-ui-slots' {
+  interface LocaleNamespaceMap {
+    /** Memory Process Trace card copy. */
+    toolMemory: MemoryToolKey
+  }
+}

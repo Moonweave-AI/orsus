@@ -172,6 +172,9 @@ export class FakeDuties {
     setTriageHandler: () => undefined,
     beforeDelivery: () => () => undefined,
     pendingTopics: () => [],
+    setInterruptGate: () => () => undefined,
+    interruptGate: () => undefined,
+    onUserActivity: () => () => undefined,
   }
 }
 

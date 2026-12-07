@@ -19,6 +19,7 @@ import type {} from '@moonweaveai/orsus-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { HomeChecklistDomain } from './storage.ts'
+import type {} from '../proactive/domain.ts'
 import {
   CAPTURE_TITLE_MAX, HOME_ACTIONS, HOME_KIND, HOME_SECTION_IDS, REMIND_LATER_MS,
   type HomeAgendaRow, type HomeAwayRow, type HomeChoices, type HomeFields, type HomeNeed, type HomeRisk,
@@ -57,7 +58,7 @@ declare module '@moonweaveai/cordis' {
 const DAY_MS = 86_400_000
 const PAGE_SIZE = 100
 const WORKSPACE_SCAN_LIMIT = 1000
-const WATCHED_KINDS: ReadonlySet<string> = new Set(['task', 'project', 'block', 'run', 'inbox', 'person'])
+const WATCHED_KINDS: ReadonlySet<string> = new Set(['task', 'project', 'block', 'run', 'inbox', 'person', 'proactive'])
 const COMMAND_TOOLS: ReadonlySet<string> = new Set(['bash', 'pwsh', 'exec_command', 'write_stdin', 'run_code'])
 const MEDIUM_TOOLS: ReadonlySet<string> = new Set(['write', 'edit', 'apply_patch', 'web_fetch', 'web_search'])
 
@@ -286,6 +287,7 @@ export class HomeDomain {
     const agenda = this.agenda(snapshot, actor, now, workTasks, workRuns, people)
     const away = preferences?.lastVisitAt === undefined ? undefined : this.away(snapshot, actor, preferences.lastVisitAt, workRuns)
     const running = this.runningCount(snapshot, workRuns, workSessions)
+    const proactive = this.ctx.get('proactive')?.summaryForHome(actor)
     const fields: HomeFields = {
       viewerName: people?.get(actor.id)?.name ?? registry.getPrincipal(actor.id)?.displayName ?? actor.id,
       now: 0,
@@ -302,6 +304,7 @@ export class HomeDomain {
         steps: this.steps(snapshot, actor, workTasks, workProjects, people),
       },
       choices: this.choices(snapshot, actor, workProjects, people),
+      ...(proactive === undefined ? {} : { proactive }),
     }
     const rev = this.revisions.stamp(actor.id, JSON.stringify(fields))
     return { id: EntityId(actor.id), rev, ...fields, now }

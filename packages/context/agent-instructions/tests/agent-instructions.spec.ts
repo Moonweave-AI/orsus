@@ -24,7 +24,7 @@ import type {
   FsWriteOutcome,
 } from '@moonweaveai/orsus-fs'
 import LocalFileSystem from '@moonweaveai/orsus-fs-local'
-import SystemPrompt from '@moonweaveai/orsus-system-prompt'
+import SystemPrompt, { RICH_LAYOUT_GUIDANCE_SECTION_NAME, renderPrompt } from '@moonweaveai/orsus-system-prompt'
 import { resolveReadDeny } from '@moonweaveai/orsus-sandbox'
 import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/orsus-tools'
 import type {
@@ -5967,5 +5967,24 @@ describe('workspace context plugin export shape', () => {
     expect(unwrapped.name).toBe('agent-instructions')
     expect(unwrapped.Config).toBeDefined()
     expect(typeof unwrapped.apply).toBe('function')
+  })
+
+  it('optionally registers rich-layout system prompt guidance when includeRichLayoutGuidance is enabled', async () => {
+    const ctx = new Context()
+    try {
+      await ctx.plugin(SystemPrompt)
+      await ctx.plugin(SessionProjectionRegistry)
+      provideWorkingDirectoryFixture(ctx)
+      const fork = ctx.plugin(AgentInstructions, { maxBytes: 65536, includeRichLayoutGuidance: true })
+      await fork.await()
+      const assembly = await ctx.systemPrompt.assemble()
+      expect(assembly.sections.some(s => s.name === RICH_LAYOUT_GUIDANCE_SECTION_NAME)).toBe(true)
+      expect(renderPrompt(assembly)).toContain('Rich Layout & Visual Communication')
+      await fork.dispose()
+      const afterDispose = await ctx.systemPrompt.assemble()
+      expect(afterDispose.sections.some(s => s.name === RICH_LAYOUT_GUIDANCE_SECTION_NAME)).toBe(false)
+    } finally {
+      await ctx.fiber.dispose()
+    }
   })
 })

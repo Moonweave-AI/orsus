@@ -182,3 +182,73 @@ export interface StoredFeedback {
   /** Epoch milliseconds. */
   readonly at: number
 }
+
+/** Canonical Social Attention Interrupt Gate interface satisfied by `ctx.intervention` without a circular import. */
+export interface SocialAttentionGateDelegate {
+  /**
+   * Evaluate one notification signal without mutating state.
+   * @param request - resident, recipient human, signal, and optional title/body/deadline.
+   * @returns canonical gate verdict with score and threshold.
+   */
+  evaluateGate(request: {
+    readonly resident: ResidentId
+    readonly human: PrincipalId
+    readonly audience?: 'owner' | 'member' | undefined
+    readonly title?: string | undefined
+    readonly body?: string | undefined
+    readonly value: number
+    readonly urgency: number
+    readonly confidence: number
+    readonly deadline?: number | undefined
+  }): {
+    readonly action: 'deliver' | 'digest' | 'drop'
+    readonly reason: string
+    readonly score: number
+    readonly threshold: number
+  }
+  /**
+   * Decide and deliver or digest a proactive notification through the canonical gate.
+   * @param request - message text, recipient, resident, and signal.
+   * @returns canonical notification outcome.
+   */
+  notify(request: {
+    readonly resident: ResidentId
+    readonly human: PrincipalId
+    readonly audience: 'owner' | 'member'
+    readonly title: string
+    readonly body: string
+    readonly value: number
+    readonly urgency: number
+    readonly confidence: number
+    readonly deadline?: number | undefined
+  }): Promise<{
+    readonly id: string
+    readonly outcome: 'delivered' | 'digest' | 'dropped'
+    readonly reason: string
+    readonly score: number
+    readonly threshold: number
+  }>
+  /**
+   * Read held digest notifications for a human.
+   * @param range - recipient and outcome filter.
+   * @returns stored notification records.
+   */
+  notifications(range?: {
+    readonly human?: PrincipalId | undefined
+    readonly outcome?: 'delivered' | 'digest' | 'dropped' | undefined
+  }): readonly {
+    readonly id: string
+    readonly human: PrincipalId
+    readonly resident: ResidentId
+    readonly title: string
+    readonly body: string
+    readonly score: number
+    readonly decidedAt: number
+    readonly digestedAt?: number | undefined
+  }[]
+  /**
+   * Flush pending digest notifications.
+   * @returns number of digested notifications.
+   */
+  runDigest(): Promise<number>
+}

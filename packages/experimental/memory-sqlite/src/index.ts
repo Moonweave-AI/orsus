@@ -1,6 +1,7 @@
 /**
- * SQLite provider for `ctx.memory`: valid-time facts with their recording time, entities, episode summaries, FTS5
- * recall, nightly consolidation, and an optional vector index. Load it as a plugin; it registers the service.
+ * SQLite provider for `ctx.memory`: 5-layer scoped valid-time facts, bi-temporal knowledge graph with HippoRAG
+ * multi-hop Personalized PageRank, active local semantic vector embeddings (pluggable for external embedders),
+ * automatic turn-end extraction, and sleep-time consolidation.
  * @module @moonweaveai/orsus-experimental-memory-sqlite
  */
 
@@ -10,17 +11,26 @@ import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
 import {
-  FactId, MemoryError, MemoryService, NotesSnapshotId, ProcedureId, TRUST_LEVELS, conflictingGroups, formatActor, isTrustAtLeast,
-  packBundle, resolveCompile, resolveRecallQuery, scoreFact, selectEpisodes, selectRecall,
-  type CompileOptions, type CompileQuery, type CompileSpec, type ConsolidationReport, type ConsolidationWindow, type MaintenanceReport,
-  type MaintenanceRequest, type MemoryActor, type MemoryBundle, type MemoryEpisode, type MemoryEpisodeItem,
-  type MemoryExtraction, type MemoryExtractionReceipt, type MemoryFact, type MemoryItem, type MemoryNotes,
-  type MemoryPage, type MemoryPageRequest, type MemoryProcedure, type MemoryWrite, type NotesReceipt, type NotesWrite,
-  type ProcedureOutcome, type ProcedureQuery, type ProcedureWrite, type RecallQuery, type RecallSpec, type ResidentId,
+  FactId, MemoryEdgeId, MemoryError, MemoryService, NotesSnapshotId, ProcedureId, ResidentId, TRUST_LEVELS,
+  conflictingGroups, defaultScopeForResident, formatActor, isTrustAtLeast, packBundle, resolveCompile,
+  resolveRecallQuery, resolveScopeChain, scoreFact, selectEpisodes, selectProcedures, selectRecall,
+  type CompileOptions, type CompileQuery, type CompileSpec, type ConsolidationOptions, type ConsolidationReport,
+  type ConsolidationRunRecord, type ConsolidationWindow, type MaintenanceReport, type MaintenanceRequest,
+  type MemoryActor, type MemoryBundle, type MemoryEdge, type MemoryEdgeQuery, type MemoryEdgeWrite,
+  type MemoryEpisode, type MemoryEpisodeItem, type MemoryEpisodeQuery, type MemoryExtraction,
+  type MemoryExtractionReceipt, type MemoryFact, type MemoryFactUpdate, type MemoryItem, type MemoryListQuery,
+  type MemoryNotes, type MemoryPage, type MemoryPageRequest, type MemoryProcedure, type MemoryScope,
+  type MemoryWrite, type NotesReceipt, type NotesWrite, type ProcedureOutcome, type ProcedureQuery,
+  type ProcedureWrite, type RecallQuery, type RecallScoreBreakdown, type RecallSpec, type RecallWithTraceResult,
+  type RetrievalTrace, type TurnExtractionInput, type TurnExtractionResult,
 } from '@moonweaveai/orsus-experimental-memory'
+import type { Session, SessionEvent } from '@moonweaveai/orsus-session'
 import { consolidationJob } from './consolidation-job.ts'
 import { consolidateSummary, type ConsolidationSummaryConfig } from './consolidation-summary.ts'
 import { MemorySqliteError } from './errors.ts'
+import { extractTurnSignals } from './extraction.ts'
+import { LOCAL_SEMANTIC_DIMENSIONS, LOCAL_VECTOR_MIN_SIMILARITY, LocalSemanticEmbedder } from './local-embedder.ts'
+import { DEFAULT_PPR_DAMPING, DEFAULT_PPR_ITERATIONS } from './ppr.ts'
 import { openMemoryDatabase, type JournalMode } from './schema.ts'
 import { blendRelevance, conflictKey, entityKey, ftsQuery, recencyScore, unitVector } from './search.ts'
 import { ConsolidationSchedule, nextOccurrence, systemClock, type CronRule, type MemoryClock } from './schedule.ts'
@@ -29,9 +39,16 @@ import { MemoryStore, type DecayPolicy, type RecallPlan, type StoredVector } fro
 export type { ConsolidationSummaryConfig } from './consolidation-summary.ts'
 export { MemorySqliteError } from './errors.ts'
 export type { MemorySqliteErrorCode } from './errors.ts'
+export { extractTurnSignals } from './extraction.ts'
+export type { ExtractedFactCandidate, ExtractedProcedureCandidate, ExtractedTurnSignals } from './extraction.ts'
+export {
+  LOCAL_SEMANTIC_DIMENSIONS, LOCAL_SEMANTIC_MODEL, LOCAL_VECTOR_MIN_SIMILARITY, LocalSemanticEmbedder,
+} from './local-embedder.ts'
+export { DEFAULT_PPR_DAMPING, DEFAULT_PPR_ITERATIONS, runPersonalizedPageRank } from './ppr.ts'
+export type { GraphEntityEdge, GraphFactEntityLink, PprGraph, PprOptions, PprResult } from './ppr.ts'
 export { MEMORY_SQLITE_SCHEMA_VERSION } from './schema.ts'
 export type { JournalMode } from './schema.ts'
-export { RECALL_WEIGHTS } from './search.ts'
+export { PPR_FUSION_WEIGHT, RECALL_WEIGHTS } from './search.ts'
 export { systemClock } from './schedule.ts'
 export type { MemoryClock } from './schedule.ts'
 
@@ -65,7 +82,7 @@ export interface EmbeddingConfig {
 
 /**
  * Turns text into vectors. The provider does not call a model itself; the composition supplies an embedder through
- * {@link MemorySqliteOptions}, because the harness has no shared embedding service yet.
+ * {@link MemorySqliteOptions}. When omitted, the provider falls back to {@link LocalSemanticEmbedder}.
  */
 export interface MemoryEmbedder {
   /**
@@ -112,7 +129,7 @@ export interface Config {
   charsPerToken?: number
   /** Longest notes snapshot, in UTF-16 code units. Defaults to 65536. */
   maxNotesChars?: number
-  /** Maximum candidates each of the text and vector indexes contributes to one recall. Defaults to 200. */
+  /** Maximum candidates each of the text, vector, and graph indexes contributes to one recall. Defaults to 200. */
   candidateLimit?: number
   /** Age in days at which the recency term of the recall blend halves. Defaults to 30. */
   recencyHalfLifeDays?: number
@@ -120,11 +137,7 @@ export interface Config {
   decayAfterDays?: number
   /** Factor in [0.01, 1] multiplied into a decaying fact's recall weight at each decay. Defaults to 0.5. */
   decayFactor?: number
-  /**
-   * A fact decays at most once in this many hours, however often passes run, so recall ranking does not depend on how
-   * often a scheduler calls `maintain`. Defaults to 20, which lets a nightly pass decay every night despite clock
-   * changes of an hour or two.
-   */
+  /** Minimum hours between successive decays of the same fact. Defaults to 20. */
   decayIntervalHours?: number
   /** Lowest recall weight decay reaches, in [0.01, 1]. Defaults to 0.1. */
   decayFloor?: number
@@ -132,8 +145,18 @@ export interface Config {
   aliasSimilarity?: number
   /** Enable logged self-summary maintenance turns; requires jobs and resident maintenance services. */
   consolidationSummary?: ConsolidationSummaryConfig | undefined
-  /** Enables the vector index through the named model route; omitted, no vector table exists. */
+  /** Enables an external dense vector index through the named model route. */
   embedding?: EmbeddingConfig | undefined
+  /** Enables the zero-dependency built-in local semantic vector embedder when `embedding` is omitted. Defaults to `true`. */
+  localSemanticEmbedding?: boolean
+  /** Dimensionality of the built-in local semantic vector embedder. Defaults to 384. */
+  localEmbeddingDimensions?: number
+  /** Personalized PageRank damping factor in (0, 1). Defaults to 0.85. */
+  pprDamping?: number
+  /** Personalized PageRank power-iteration count. Defaults to 20. */
+  pprIterations?: number
+  /** Automatically extract high-signal memories on completed session turns. Defaults to `true`. */
+  autoExtractOnTurnEnd?: boolean
 }
 
 interface ResolvedConfig {
@@ -150,6 +173,11 @@ interface ResolvedConfig {
   readonly summary: ConsolidationSummaryConfig | undefined
   readonly aliasSimilarity: number
   readonly embedding: EmbeddingConfig | undefined
+  readonly localSemanticEmbedding: boolean
+  readonly localEmbeddingDimensions: number
+  readonly pprDamping: number
+  readonly pprIterations: number
+  readonly autoExtractOnTurnEnd: boolean
 }
 
 function resolveConfig(config: Config): ResolvedConfig {
@@ -173,6 +201,11 @@ function resolveConfig(config: Config): ResolvedConfig {
     summary: config.consolidationSummary,
     aliasSimilarity: config.aliasSimilarity ?? 0.85,
     embedding: config.embedding,
+    localSemanticEmbedding: config.localSemanticEmbedding ?? true,
+    localEmbeddingDimensions: config.localEmbeddingDimensions ?? LOCAL_SEMANTIC_DIMENSIONS,
+    pprDamping: config.pprDamping ?? DEFAULT_PPR_DAMPING,
+    pprIterations: config.pprIterations ?? DEFAULT_PPR_ITERATIONS,
+    autoExtractOnTurnEnd: config.autoExtractOnTurnEnd ?? true,
   }
 }
 
@@ -189,15 +222,20 @@ function extractionDigest({ episode, facts }: MemoryExtraction): string {
   ])).digest('hex')
 }
 
+function messagePlainText(content: readonly { readonly type: string; readonly text?: string }[]): string {
+  return content.flatMap(part => part.type === 'text' && typeof part.text === 'string' ? [part.text] : []).join('\n').trim()
+}
+
+type VectorRuntime =
+  | { readonly kind: 'external'; readonly config: EmbeddingConfig; readonly embedder: MemoryEmbedder }
+  | { readonly kind: 'local'; readonly embedder: LocalSemanticEmbedder }
+
 /**
  * SQLite implementation of {@link MemoryService}.
  *
- * Each fact holds from `valid_from` until `invalid_at`; `created_at` records when the row was written. Invalidation
- * sets `invalid_at`, `invalidated_by`, and `invalid_reason` and never deletes. Recall blends FTS5 text rank, optional
- * vector similarity, and recency, adds 1 for an exact entity match, multiplies by the fact's decay weight, and applies
- * the shared trust weighting. Every write is one transaction; a rejected call changes nothing.
- *
- * Disposal aborts pending embedding requests, stops the nightly schedule, waits for in-flight calls, and closes the file.
+ * Supports the unified 5-layer scope hierarchy (`session -> agent -> project -> space -> global`), bi-temporal
+ * knowledge graph edges with HippoRAG multi-hop Personalized PageRank, active local semantic vector embeddings
+ * (or pluggable external dense embeddings), automatic turn-end extraction, and sleep-time consolidation.
  */
 export class SqliteMemory extends MemoryService {
   static Config: z<Config> = z.object({
@@ -227,6 +265,11 @@ export class SqliteMemory extends MemoryService {
       z.object({ model: z.string().min(1).required(), dimensions: z.number().step(1).min(1).required() }),
       z.const(undefined),
     ]),
+    localSemanticEmbedding: z.boolean().default(true),
+    localEmbeddingDimensions: z.number().step(1).min(16).default(LOCAL_SEMANTIC_DIMENSIONS),
+    pprDamping: z.number().min(0.05).max(0.99).default(DEFAULT_PPR_DAMPING),
+    pprIterations: z.number().step(1).min(1).max(100).default(DEFAULT_PPR_ITERATIONS),
+    autoExtractOnTurnEnd: z.boolean().default(true),
   })
 
   /** Validated and defaulted configuration. */
@@ -234,7 +277,8 @@ export class SqliteMemory extends MemoryService {
 
   private readonly store: MemoryStore
   private readonly clock: MemoryClock
-  private readonly vectors: { readonly config: EmbeddingConfig; readonly embedder: MemoryEmbedder } | undefined
+  private readonly localEmbedder: LocalSemanticEmbedder
+  private readonly vectors: VectorRuntime | undefined
   private readonly abort = new AbortController()
   private readonly pending = new Set<Promise<unknown>>()
   private readonly maintenanceTails = new Map<ResidentId, Promise<void>>()
@@ -243,25 +287,26 @@ export class SqliteMemory extends MemoryService {
   /**
    * @param ctx - plugin context; `ctx.memory` is registered on it.
    * @param config - provider configuration.
-   * @param options - clock and embedder, supplied by code.
-   * @throws {MemorySqliteError} `MEMORY_SQLITE_CONFIG` for an invalid cron rule or zone,
-   * `MEMORY_SQLITE_EMBEDDER_MISSING` when `embedding` has no embedder, and the schema codes of the open sequence.
-   * Nothing is left open.
+   * @param options - clock and optional external embedder, supplied by code.
    */
   constructor(ctx: Context, config: Config, options: MemorySqliteOptions = {}) {
     super(ctx)
     this.config = resolveConfig(config)
     this.clock = options.clock ?? systemClock
+    this.localEmbedder = new LocalSemanticEmbedder(this.config.localEmbeddingDimensions)
     const { embedding } = this.config
-    if (embedding === undefined) {
-      this.vectors = undefined
-    } else if (options.embedder === undefined) {
-      throw new MemorySqliteError(
-        `memory-sqlite: embedding route "${embedding.model}" is configured but no embedder was supplied; remove \`embedding\` or construct the provider with an embedder`,
-        'MEMORY_SQLITE_EMBEDDER_MISSING',
-      )
+    if (embedding !== undefined) {
+      if (options.embedder === undefined) {
+        throw new MemorySqliteError(
+          `memory-sqlite: embedding route "${embedding.model}" is configured but no embedder was supplied; remove \`embedding\` or construct the provider with an embedder`,
+          'MEMORY_SQLITE_EMBEDDER_MISSING',
+        )
+      }
+      this.vectors = { kind: 'external', config: embedding, embedder: options.embedder }
+    } else if (this.config.localSemanticEmbedding) {
+      this.vectors = { kind: 'local', embedder: this.localEmbedder }
     } else {
-      this.vectors = { config: embedding, embedder: options.embedder }
+      this.vectors = undefined
     }
     try {
       nextOccurrence(this.config.cron, this.clock.now())
@@ -277,7 +322,7 @@ export class SqliteMemory extends MemoryService {
     }
     const jobs = ctx.get('jobs')
     if (jobs !== undefined) ctx.effect(() => jobs.attachController('memory-consolidation'), 'memorySqlite.jobs')
-    const db = openMemoryDatabase(this.config.location, this.config.journalMode, embedding !== undefined)
+    const db = openMemoryDatabase(this.config.location, this.config.journalMode, this.vectors !== undefined)
     this.store = new MemoryStore(db)
     this.schedule = new ConsolidationSchedule(
       this.clock,
@@ -285,6 +330,9 @@ export class SqliteMemory extends MemoryService {
       at => this.consolidateAll(at),
       (error) => { this.ctx.logger.warn(`memory-sqlite: nightly consolidation failed: ${String(error)}`) },
     )
+    if (this.config.autoExtractOnTurnEnd) {
+      ctx.on('session/event', (session, event) => { this.onSessionEvent(session, event) })
+    }
     ctx.effect(() => async () => {
       this.abort.abort()
       await this.schedule.stop()
@@ -302,25 +350,21 @@ export class SqliteMemory extends MemoryService {
   /** @inheritDoc */
   async recall(query: RecallQuery): Promise<readonly MemoryItem[]> {
     const spec = resolveRecallQuery(query, this.clock.now())
-    return this.track(this.search(spec, spec.recordUse))
+    return this.track(this.searchWithTrace(spec, spec.recordUse, 0).then(res => res.items))
   }
 
-  /**
-   * Facts are ranked as in {@link recall}; episodes recorded by the instant are ranked by text match, with untrusted
-   * ones weighted like untrusted facts. Facts come first, then episodes, each unit placed only when it fits the remaining
-   * budget. `recordUse` marks only the facts that fit.
-   * @inheritDoc
-   */
+  /** @inheritDoc */
+  override async recallWithTrace(query: RecallQuery): Promise<RecallWithTraceResult> {
+    const spec = resolveRecallQuery(query, this.clock.now())
+    return this.track(this.searchWithTrace(spec, spec.recordUse, 0))
+  }
+
+  /** @inheritDoc */
   override async compile(query: CompileQuery, options: CompileOptions): Promise<MemoryBundle> {
-    return this.track(this.compileBundle(resolveCompile(query, options, this.clock.now())))
+    return this.track(this.compileBundle(resolveCompile(query, options, this.clock.now()), query.includeProcedures !== false))
   }
 
-  /**
-   * A `supersedes` fact must share at least one entity with the write, compared case- and space-insensitively without
-   * aliases, unless neither fact names any entity; otherwise the call rejects with {@link MemorySqliteError}
-   * `MEMORY_SQLITE_SUPERSEDES_UNRELATED` and changes nothing.
-   * @inheritDoc
-   */
+  /** @inheritDoc */
   async remember(write: MemoryWrite): Promise<FactId> {
     assertDate(write.validFrom, 'validFrom')
     return this.track(this.insert(write))
@@ -340,35 +384,54 @@ export class SqliteMemory extends MemoryService {
     this.store.correctFact(resident, fact, at.getTime(), reason, formatActor(actor), this.clock.now().getTime())
   }
 
-  /**
-   * Commit alias discovery, explicit predicate conflict invalidations, duplicate folding, and decay atomically.
-   * An optional maintenance turn publishes the summary afterwards; a rejected turn retains the prior summary
-   * while the SQL pass remains committed. The report is returned only after all enabled work completes.
-   * @inheritDoc
-   */
-  async consolidate(resident: ResidentId, window: ConsolidationWindow): Promise<ConsolidationReport> {
-    return await this.track(this.consolidateResident(resident, window, this.abort.signal))
+  /** @inheritDoc */
+  async consolidate(
+    resident: ResidentId,
+    window: ConsolidationWindow,
+    options?: ConsolidationOptions | undefined,
+  ): Promise<ConsolidationReport> {
+    return await this.track(this.consolidateResident(resident, window, this.abort.signal, options))
   }
 
   private async consolidateResident(
-    resident: ResidentId, window: ConsolidationWindow, signal: AbortSignal,
+    resident: ResidentId,
+    window: ConsolidationWindow,
+    signal: AbortSignal,
+    options?: ConsolidationOptions | undefined,
   ): Promise<ConsolidationReport> {
     signal.throwIfAborted()
     const from = window.from.getTime()
     const to = window.to.getTime()
-    if (!(from < to)) throw new MemoryError('memory: the consolidation window is empty, reversed, or has an invalid date',
-      'MEMORY_INVALID_REQUEST')
-    const result = this.store.consolidate(resident, from, to, this.config.decay, this.config.aliasSimilarity, this.clock.now().getTime())
+    if (!(from < to)) {
+      throw new MemoryError('memory: the consolidation window is empty, reversed, or has an invalid date', 'MEMORY_INVALID_REQUEST')
+    }
+    const result = this.store.consolidate(
+      resident, from, to, this.config.decay, this.config.aliasSimilarity, this.clock.now().getTime(),
+      options, this.localEmbedder,
+    )
+    const includeExtended = options !== undefined || result.promoted > 0 || result.contradictions.length > 0
+    const baseReport: ConsolidationReport = {
+      resident,
+      window,
+      merged: result.merged,
+      invalidated: result.invalidated,
+      decayed: result.decayed,
+      ...(includeExtended ? {
+        runId: result.runId,
+        promoted: result.promoted,
+        contradictions: result.contradictions,
+        summary: result.summary,
+      } : {}),
+    }
     const summary = this.config.summary
-    if (summary === undefined) return { resident, window, ...result }
+    if (summary === undefined) return baseReport
     const facts = this.store.listCurrent(resident, to, summary.maxFacts, undefined).facts
     const selfSummary = await consolidateSummary(this.ctx, resident, window.to, summary, facts, signal)
-    return { resident, window, ...result, selfSummary }
+    return { ...baseReport, selfSummary }
   }
 
   /** @inheritDoc */
   override confirmFact(resident: ResidentId, fact: FactId, at: Date): Promise<FactId> {
-    // The read and the replacing write are separate awaits; tracking the whole call keeps the file open between them.
     return this.track(super.confirmFact(resident, fact, at))
   }
 
@@ -384,6 +447,16 @@ export class SqliteMemory extends MemoryService {
 
   /** @inheritDoc */
   // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async listFacts(query: MemoryListQuery): Promise<MemoryPage<MemoryFact>> {
+    if (!Number.isSafeInteger(query.limit) || query.limit < 1) {
+      throw new MemoryError(`memory: page limit must be a positive safe integer, got ${query.limit}`, 'MEMORY_INVALID_REQUEST')
+    }
+    const { facts, next } = this.store.listFacts(query, this.clock.now().getTime())
+    return next === undefined ? { items: facts } : { items: facts, next }
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
   override async hasCurrentFact(resident: ResidentId, fact: FactId): Promise<boolean> {
     return this.store.hasCurrentFact(resident, fact, this.clock.now().getTime())
   }
@@ -392,6 +465,223 @@ export class SqliteMemory extends MemoryService {
   // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
   async recordEpisode(episode: MemoryEpisode): Promise<void> {
     this.store.insertEpisode(randomUUID(), episode, this.clock.now().getTime())
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async listEpisodes(resident: ResidentId, query: MemoryEpisodeQuery): Promise<readonly MemoryEpisodeItem[]> {
+    if (!Number.isSafeInteger(query.limit) || query.limit < 1) {
+      throw new MemoryError(`memory: episode limit must be a positive safe integer, got ${query.limit}`, 'MEMORY_INVALID_REQUEST')
+    }
+    return this.store.listEpisodes(resident, query)
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async recordEdge(write: MemoryEdgeWrite): Promise<MemoryEdgeId> {
+    assertDate(write.validFrom, 'edge validFrom')
+    if (write.validTo !== undefined) assertDate(write.validTo, 'edge validTo')
+    const id = MemoryEdgeId(randomUUID())
+    this.store.insertEdge(id, write, this.clock.now().getTime())
+    return id
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async listEdges(resident: ResidentId, query: MemoryEdgeQuery): Promise<readonly MemoryEdge[]> {
+    if (!Number.isSafeInteger(query.limit) || query.limit < 1) {
+      throw new MemoryError(`memory: edge limit must be a positive safe integer, got ${query.limit}`, 'MEMORY_INVALID_REQUEST')
+    }
+    return this.store.listEdges(resident, query)
+  }
+
+  /** @inheritDoc */
+  override async updateFact(resident: ResidentId, fact: FactId, update: MemoryFactUpdate): Promise<FactId> {
+    if (update.at !== undefined) assertDate(update.at, 'update instant')
+    return this.track((async () => {
+      const vector = await this.embed(update.statement)
+      return this.store.updateFact(resident, fact, update, FactId(randomUUID()), this.clock.now().getTime(), vector)
+    })())
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async setFactPinned(resident: ResidentId, fact: FactId, pinned: boolean): Promise<void> {
+    this.store.setFactPinned(resident, fact, pinned)
+  }
+
+  /** @inheritDoc */
+  override async restoreFact(resident: ResidentId, fact: FactId, at: Date): Promise<FactId> {
+    assertDate(at, 'restore instant')
+    return this.track((async () => {
+      const existing = this.store.listFacts({ resident, includeArchived: true, limit: 500 }, this.clock.now().getTime())
+        .facts.find(item => item.id === fact)
+      const vector = existing === undefined ? undefined : await this.embed(existing.statement)
+      return this.store.restoreFact(resident, fact, FactId(randomUUID()), at.getTime(), this.clock.now().getTime(), vector)
+    })())
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async resolveContradiction(
+    resident: ResidentId,
+    winnerFactId: FactId,
+    loserFactIds: readonly FactId[],
+    at: Date,
+    actor: MemoryActor,
+  ): Promise<void> {
+    assertDate(at, 'resolution instant')
+    this.store.resolveContradiction(resident, winnerFactId, loserFactIds, at.getTime(), actor, this.clock.now().getTime())
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async listConsolidationRuns(
+    resident: ResidentId,
+    limit: number,
+    scope?: MemoryScope | undefined,
+  ): Promise<readonly ConsolidationRunRecord[]> {
+    if (!Number.isSafeInteger(limit) || limit < 1) {
+      throw new MemoryError(`memory: consolidation run limit must be a positive safe integer, got ${limit}`, 'MEMORY_INVALID_REQUEST')
+    }
+    return this.store.listConsolidationRuns(resident, limit, scope)
+  }
+
+  /** @inheritDoc */
+  override async extractFromTurn(input: TurnExtractionInput): Promise<TurnExtractionResult> {
+    return this.track(this.runTurnExtraction(input))
+  }
+
+  private async runTurnExtraction(input: TurnExtractionInput): Promise<TurnExtractionResult> {
+    const signals = extractTurnSignals(input.userText, input.assistantText)
+    const now = input.at ?? this.clock.now()
+    const baseScope = input.scope ?? defaultScopeForResident(input.resident)
+    const trust = input.trust ?? 'internal'
+    const source = { session: input.session, seq: input.seq }
+    const factIds: FactId[] = []
+    const edgeIds: MemoryEdgeId[] = []
+    const procedureIds: ProcedureId[] = []
+    let skippedDuplicates = 0
+
+    for (const candidate of signals.facts) {
+      const targetScope: MemoryScope = candidate.suggestedLayer === 'global'
+        ? { layer: 'global', id: baseScope.layer === 'global' ? baseScope.id : input.resident }
+        : baseScope
+      if (this.store.hasSimilarFactInScope(targetScope, candidate.statement, this.localEmbedder)) {
+        skippedDuplicates += 1
+        continue
+      }
+      const id = FactId(randomUUID())
+      const vector = await this.embed(candidate.statement)
+      this.store.insertFact(id, {
+        resident: input.resident,
+        scope: targetScope,
+        kind: candidate.kind,
+        statement: candidate.statement,
+        entities: candidate.entities,
+        ...(candidate.entity === undefined ? {} : { entity: candidate.entity }),
+        ...(candidate.predicate === undefined ? {} : { predicate: candidate.predicate }),
+        validFrom: now,
+        source,
+        trust,
+        relations: candidate.relations,
+      }, now.getTime(), vector)
+      factIds.push(id)
+      if (candidate.relations.length > 0) {
+        const recentEdges = this.store.listEdges(input.resident, {
+          scope: targetScope,
+          includeInvalidated: false,
+          limit: candidate.relations.length + 4,
+        })
+        for (const edge of recentEdges) {
+          if (edge.factId === id) edgeIds.push(edge.id)
+        }
+      }
+    }
+
+    for (const proc of signals.procedures) {
+      const existing = this.store.listProcedures(input.resident, { limit: 100 })
+      if (existing.some(item => item.name.toLowerCase() === proc.name.toLowerCase())) {
+        skippedDuplicates += 1
+        continue
+      }
+      const procId = ProcedureId(randomUUID())
+      this.store.insertProcedure(procId, {
+        resident: input.resident,
+        scope: baseScope,
+        name: proc.name,
+        skill: proc.skill,
+        description: proc.description,
+        source,
+        trust,
+      }, now.getTime())
+      procedureIds.push(procId)
+    }
+
+    let episodeRecorded = false
+    if (signals.episodeSummary !== undefined) {
+      this.store.insertEpisode(randomUUID(), {
+        resident: input.resident,
+        scope: baseScope,
+        session: input.session,
+        fromSeq: input.seq,
+        toSeq: input.seq,
+        summary: signals.episodeSummary,
+        commitments: signals.commitments,
+        trust,
+      }, now.getTime())
+      episodeRecorded = true
+    }
+
+    return { factIds, edgeIds, procedureIds, episodeRecorded, skippedDuplicates }
+  }
+
+  private onSessionEvent(session: Session, event: SessionEvent): void {
+    if (event.type !== 'turn/end' || event.data.reason.kind !== 'completed') return
+    if (this.abort.signal.aborted) return
+    const turn = event.data.turn
+    const events = session.snapshotEvents()
+    let userEvent: SessionEvent<'user/message'> | undefined
+    let assistantEvent: SessionEvent<'assistant/message'> | undefined
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const item = events[i]
+      if (item === undefined) continue
+      if (assistantEvent === undefined && item.type === 'assistant/message' && item.data.turn === turn) {
+        assistantEvent = item
+      } else if (userEvent === undefined && item.type === 'user/message') {
+        userEvent = item
+        if (assistantEvent !== undefined) break
+      }
+    }
+    if (userEvent === undefined || assistantEvent === undefined || assistantEvent.data.interrupted) return
+    // Never recursively extract from self-summary maintenance turns.
+    if (userEvent.data.source.kind === 'resident-consolidation') return
+    const userText = messagePlainText(userEvent.data.content)
+    const assistantText = messagePlainText(assistantEvent.data.message.content)
+    if (userText === '' && assistantText === '') return
+
+    const task = (async () => {
+      const link = this.ctx.get('residentMemory') as { residentOf(session: Session['id']): Promise<ResidentId | undefined> } | undefined
+      const residentId = link === undefined ? undefined : await link.residentOf(session.id)
+      if (this.abort.signal.aborted) return
+      const resident = residentId ?? ResidentId(`session:${session.id}`)
+      const scope: MemoryScope = residentId !== undefined
+        ? { layer: 'agent', id: residentId }
+        : { layer: 'session', id: session.id }
+      await this.runTurnExtraction({
+        resident,
+        scope,
+        session: session.id,
+        seq: Number(event.seq),
+        userText,
+        assistantText,
+        trust: 'internal',
+        at: this.clock.now(),
+      })
+    })().catch((error: unknown) => {
+      this.ctx.logger.warn(`memory-sqlite: automatic turn extraction failed: ${String(error)}`)
+    })
+    void this.track(task)
   }
 
   /** This provider commits episode and fact bundles in one SQLite transaction. */
@@ -423,8 +713,7 @@ export class SqliteMemory extends MemoryService {
   }
 
   /**
-   * Replace the alias list of an entity. Recall treats a query entity, the entity that lists it as an alias, and all
-   * their aliases as one name. This is a provider method, not part of `ctx.memory`.
+   * Replace the alias list of an entity.
    * @param resident - whose entity.
    * @param name - entity as written in facts.
    * @param aliases - alternative names; case and surrounding space are ignored.
@@ -481,22 +770,15 @@ export class SqliteMemory extends MemoryService {
     return this.store.listProcedures(resident, query)
   }
 
-  /**
-   * The window starts where this resident's previous pass ended (the epoch before the first pass) and ends at `at`. The
-   * pass takes the notes snapshot, then consolidates; the cursor moves only after both succeed, so a failed pass is
-   * retried over the same window.
-   * @inheritDoc
-   */
+  /** @inheritDoc */
   override maintain(request: MaintenanceRequest): Promise<MaintenanceReport> {
     return this.track(this.queueMaintenance(request, this.abort.signal))
   }
 
-  /** Passes for one resident run one after another, so the cursor read, the pass, and the cursor write never interleave. */
   private queueMaintenance(request: MaintenanceRequest, signal: AbortSignal): Promise<MaintenanceReport> {
     const { resident } = request
     const previous = this.maintenanceTails.get(resident) ?? Promise.resolve()
     const run = previous.then(() => this.maintainResident(request, signal))
-    // A failed pass reports to its own caller; the next queued pass starts either way.
     const tail = run.then(() => undefined, () => undefined)
     this.maintenanceTails.set(resident, tail)
     void tail.then(() => { if (this.maintenanceTails.get(resident) === tail) this.maintenanceTails.delete(resident) })
@@ -527,6 +809,10 @@ export class SqliteMemory extends MemoryService {
 
   private async embed(text: string): Promise<StoredVector | undefined> {
     if (this.vectors === undefined) return undefined
+    if (this.vectors.kind === 'local') {
+      const vector = this.vectors.embedder.embedText(text)
+      return vector === undefined ? undefined : { model: this.vectors.embedder.model, vector }
+    }
     const { config, embedder } = this.vectors
     const [values] = await embedder.embed(config.model, [text], this.abort.signal)
     return { model: config.model, vector: unitVector(values ?? [], config.dimensions) }
@@ -539,59 +825,121 @@ export class SqliteMemory extends MemoryService {
     return id
   }
 
-  private async search(spec: RecallSpec, recordUse: boolean): Promise<readonly MemoryItem[]> {
+  private async searchWithTrace(spec: RecallSpec, recordUse: boolean, tokenBudgetMax: number): Promise<RecallWithTraceResult> {
+    const startedMs = performance.now()
+    const scopes = resolveScopeChain(spec.resident, spec.scope, spec.scopes, spec.layers)
     const query = spec.text.trim() === '' ? undefined : await this.embed(spec.text)
     const plan: RecallPlan = {
       resident: spec.resident,
+      scopes,
+      ...(spec.kinds === undefined ? {} : { kinds: spec.kinds }),
+      text: spec.text,
       asOf: spec.asOf.getTime(),
       recordedBy: spec.recordedBy.getTime(),
       trusts: TRUST_LEVELS.filter(level => isTrustAtLeast(level, spec.minTrust)),
       match: ftsQuery(spec.text),
       entityKeys: this.store.expandEntities(spec.resident, [...new Set(spec.entities.map(entityKey))]),
       query,
+      minVectorSimilarity: this.vectors?.kind === 'local' ? LOCAL_VECTOR_MIN_SIMILARITY : 0,
       candidateLimit: this.config.candidateLimit,
+      pprDamping: this.config.pprDamping,
+      pprIterations: this.config.pprIterations,
     }
-    const candidates = this.store.candidates(plan)
+    const { candidates, seedEntities, pprHops } = this.store.candidates(plan)
     // MIN_VALUE keeps the divisor nonzero when no candidate has a positive rank, so such scores are 0.
     const maxRank = Math.max(Number.MIN_VALUE, ...candidates.map(candidate => candidate.rank))
-    const items = candidates.map(candidate => scoreFact(candidate.fact, blendRelevance({
-      rank: candidate.rank,
-      maxRank,
-      similarity: candidate.similarity,
-      recency: recencyScore(candidate.fact.validFrom.getTime(), plan.asOf, this.config.recencyHalfLifeDays),
-      entityHit: candidate.entityHit,
-      recallWeight: candidate.recallWeight,
-    }), this.config.untrustedRecallWeight))
+    const breakdownById = new Map<FactId, RecallScoreBreakdown>()
+    const items = candidates.map((candidate) => {
+      const recency = recencyScore(candidate.fact.validFrom.getTime(), plan.asOf, this.config.recencyHalfLifeDays)
+      const ftsNorm = candidate.rank / maxRank
+      const relevance = blendRelevance({
+        rank: candidate.rank,
+        maxRank,
+        similarity: candidate.similarity,
+        recency,
+        ppr: candidate.ppr,
+        entityHit: candidate.entityHit,
+        recallWeight: candidate.recallWeight,
+      })
+      const scored = scoreFact(candidate.fact, relevance, this.config.untrustedRecallWeight)
+      const fallbackScope = defaultScopeForResident(spec.resident)
+      breakdownById.set(scored.id, {
+        factId: scored.id,
+        statement: scored.statement,
+        scopeLayer: scored.scope?.layer ?? fallbackScope.layer,
+        scopeId: scored.scope?.id ?? fallbackScope.id,
+        trust: scored.trust,
+        ppr: roundTrace(candidate.ppr),
+        fts: roundTrace(ftsNorm),
+        vector: roundTrace(candidate.similarity),
+        recency: roundTrace(recency),
+        entityBonus: candidate.entityHit ? 1 : 0,
+        trustWeight: scored.untrustedMarker ? this.config.untrustedRecallWeight : 1,
+        total: roundTrace(scored.score),
+      })
+      return scored
+    })
     const selected = selectRecall(items, spec)
     if (recordUse) this.store.markUsed(selected.map(item => item.id), this.clock.now().getTime())
-    return selected
+    const scoreBreakdown: RecallScoreBreakdown[] = selected.flatMap((item) => {
+      const entry = breakdownById.get(item.id)
+      return entry === undefined ? [] : [entry]
+    })
+    const trace: RetrievalTrace = {
+      query: spec.text,
+      scopesSearched: scopes,
+      seedEntities,
+      pprHops,
+      candidatesEvaluated: candidates.length,
+      scoreBreakdown,
+      contradictionsDetected: 0,
+      tokenBudgetUsed: 0,
+      tokenBudgetMax,
+      durationMs: roundTrace(Math.max(0, performance.now() - startedMs)),
+    }
+    return { items: selected, trace }
   }
 
-  private async compileBundle({ query, tokenBudget }: CompileSpec): Promise<MemoryBundle> {
+  private async compileBundle({ query, tokenBudget }: CompileSpec, includeProcedures: boolean): Promise<MemoryBundle> {
+    const startedMs = performance.now()
     const asOf = query.asOf.getTime()
     const recordedBy = query.recordedBy.getTime()
     const trusts = TRUST_LEVELS.filter(level => isTrustAtLeast(level, query.minTrust))
-    const facts = await this.search(query, false)
-    const candidates = this.store.episodeCandidates(query.resident, recordedBy, trusts, ftsQuery(query.text), this.config.candidateLimit)
-    // MIN_VALUE keeps the divisor nonzero when no candidate has a positive rank, so such scores are 0.
+    const scopes = resolveScopeChain(query.resident, query.scope, query.scopes, query.layers)
+    const { items: facts, trace: recallTrace } = await this.searchWithTrace(query, false, tokenBudget)
+    const candidates = this.store.episodeCandidates(scopes, recordedBy, trusts, ftsQuery(query.text), this.config.candidateLimit)
     const maxRank = Math.max(Number.MIN_VALUE, ...candidates.map(candidate => candidate.rank))
     const scored: MemoryEpisodeItem[] = candidates.map(({ rank, ...episode }) => ({
       ...episode,
       score: (rank / maxRank) * (episode.trust === 'untrusted' ? this.config.untrustedRecallWeight : 1),
       untrustedMarker: episode.trust === 'untrusted',
     }))
+    const procCandidates = includeProcedures
+      ? this.store.procedureCandidates(scopes, recordedBy, trusts, query.text, this.config.untrustedRecallWeight, query.limit)
+      : []
+    const procedures = selectProcedures(procCandidates, query.minTrust, query.limit)
     const keys = [...new Set(facts.flatMap(({ entity, predicate }) =>
       entity === undefined || predicate === undefined ? [] : [conflictKey(entity, predicate)]))]
     const bundle = packBundle({
       facts,
-      groups: conflictingGroups(this.store.factsForConflictKeys(query.resident, asOf, recordedBy, trusts, keys)),
+      groups: conflictingGroups(this.store.factsForConflictKeys(scopes, asOf, recordedBy, trusts, keys)),
       episodes: selectEpisodes(scored, query.minTrust, query.limit),
+      ...(procedures.length > 0 ? { procedures } : {}),
       tokenBudget,
       charsPerToken: this.config.charsPerToken,
       untrustedWeight: this.config.untrustedRecallWeight,
     })
     if (query.recordUse) this.store.markUsed(bundle.facts.map(item => item.id), this.clock.now().getTime())
-    return bundle
+    const includedIds = new Set(bundle.facts.map(item => item.id))
+    const trace: RetrievalTrace = {
+      ...recallTrace,
+      scoreBreakdown: recallTrace.scoreBreakdown.filter(entry => includedIds.has(entry.factId)),
+      contradictionsDetected: bundle.contradictions.length,
+      tokenBudgetUsed: bundle.tokens,
+      tokenBudgetMax: tokenBudget,
+      durationMs: roundTrace(Math.max(0, performance.now() - startedMs)),
+    }
+    return { ...bundle, trace }
   }
 
   private async consolidateAll(at: Date): Promise<void> {
@@ -607,6 +955,10 @@ export class SqliteMemory extends MemoryService {
       }
     }
   }
+}
+
+function roundTrace(value: number): number {
+  return Math.round(value * 10_000) / 10_000
 }
 
 export default SqliteMemory

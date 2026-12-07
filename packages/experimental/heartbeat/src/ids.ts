@@ -4,6 +4,7 @@
  */
 
 import type { Branded } from '@moonweaveai/orsus-brand'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 
 /**
  * The five built-in agenda classes in priority order. A tick lists higher-priority classes first and a full tick drops
@@ -38,6 +39,12 @@ export function isValidAgendaClass(value: string): boolean {
 /** Final assistant text that acknowledges a tick silently, and the `reason` of a tick that needed no model. */
 export const NOTHING_TO_REPORT = 'nothing-to-report'
 
+/** Canonical silent acknowledgement tokens treated as clean no-ops after stripping markdown and whitespace. */
+export const SILENT_ACK_TOKENS = ['HEARTBEAT_OK', 'NO_REPLY', 'nothing-to-report'] as const
+
+/** Virtual target id used in zero-config personal proactive mode when no Resident is configured. */
+export const PERSONAL_AGENT_ID: ResidentId = ResidentId('personal-proactive')
+
 /** Identifies one tick: `<resident>:<epoch milliseconds of the beat>`. */
 export type HeartbeatTickId = Branded<'HeartbeatTickId'>
 
@@ -48,4 +55,28 @@ export type HeartbeatTickId = Branded<'HeartbeatTickId'>
  */
 export function HeartbeatTickId(value: string): HeartbeatTickId {
   return value as HeartbeatTickId
+}
+
+/** Identifies one event accepted by the proactive event bus. */
+export type ProactiveEventId = Branded<'ProactiveEventId'>
+
+/**
+ * Brand a proactive event id.
+ * @param value - unique event id string.
+ * @returns the same string with its compile-time brand.
+ */
+export function ProactiveEventId(value: string): ProactiveEventId {
+  return value as ProactiveEventId
+}
+
+/** Identifies one isolated asynchronous background task managed by {@link BackgroundTaskCoordinator}. */
+export type AsyncTaskId = Branded<'AsyncTaskId'>
+
+/**
+ * Brand an asynchronous background task id.
+ * @param value - unique task id string.
+ * @returns the same string with its compile-time brand.
+ */
+export function AsyncTaskId(value: string): AsyncTaskId {
+  return value as AsyncTaskId
 }

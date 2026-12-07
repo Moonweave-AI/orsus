@@ -24,6 +24,7 @@ import {
 } from '../models/tool-call-model.ts'
 import type { WebCardModelProps } from '../models/web-card-model.ts'
 import { AskQuestionCard } from './AskQuestionCard.tsx'
+import { MemoryProcessCard, type MemoryProcessCardProps } from './MemoryProcessCard.tsx'
 import { ToolDetails, type ToolDetailsModel } from './ToolDetails.tsx'
 import { ExitCodeBadge } from './ExitCodeBadge.tsx'
 import { ToolOutputSection } from './ToolOutputSection.tsx'
@@ -83,6 +84,8 @@ export interface ToolRowProps {
   web?: WebCardModelProps | null | undefined
   /** Read-only fields/list card derived from a successful recorded result. */
   details?: ToolDetailsModel | null | undefined
+  /** Live Memory Process Trace card for memory_recall/remember/forget/consolidate calls. */
+  memoryTrace?: MemoryProcessCardProps | null | undefined
   state: ToolRowState
   /** Recorded call times for the live timer and settled duration; null/absent hides the status. */
   timing?: ToolTiming | null | undefined
@@ -147,6 +150,7 @@ export const ToolRow = memo(function ToolRow({
   search,
   web,
   details,
+  memoryTrace,
   state,
   timing,
   filePath,
@@ -174,9 +178,11 @@ export const ToolRow = memo(function ToolRow({
   const webBody = web ?? null
   const askQuestionBody = askQuestion ?? null
   const detailsBody = details ?? null
+  const memoryTraceBody = memoryTrace ?? null
   const inputRaw = bodyRaw ?? null
   const outputText = output ?? null
-  const card = askQuestionBody ?? terminalBody ?? diffBody ?? readBody ?? imageBody ?? searchBody ?? webBody ?? detailsBody
+  const card = askQuestionBody ?? terminalBody ?? diffBody ?? readBody
+    ?? imageBody ?? searchBody ?? webBody ?? detailsBody ?? memoryTraceBody
   const expandable = state !== 'preparing' && (inputRaw !== null || outputText !== null || card !== null)
   // A failed call opens by itself until the reader toggles it.
   const { open: effectiveOpen, toggle: toggleExpand } = useErrorAutoOpen(expanded, toggleDisclosure, state === 'error')
@@ -337,29 +343,31 @@ export const ToolRow = memo(function ToolRow({
                     ? <WebBlock {...webBody} labels={webLabels} className={css.webBody} />
                     : detailsBody !== null
                       ? <ToolDetails model={detailsBody} hasInspect={inspect !== undefined} t={t} onOpenFile={onOpenFile} />
-                      : (
-                        <>
-                          {variant === 'code' && bodyText !== null && (
-                            <div className={css.bodyScroll}>
-                              <CodeBlock code={bodyText} lang="typescript" copyLabel={t('copy')} copiedLabel={t('copied')}
-                                toolbarLabels={codeToolbarLabels(t)} className={css.codeBody} />
-                            </div>
-                          )}
-                          {(cardBody !== null || outputText !== null) && (
-                            <div className={css.ioCard}>
-                              {cardBody !== null && (
-                                <ToolOutputSection label={t('row.input')} text={cardBody} t={t} />
-                              )}
-                              {cardBody !== null && outputText !== null && (
-                                <span className={css.ioDivider} aria-hidden />
-                              )}
-                              {outputText !== null && (
-                                <ToolOutputSection label={t('row.output')} text={outputText} error={state === 'error'} t={t} />
-                              )}
-                            </div>
-                          )}
-                        </>
-                      )}
+                      : memoryTraceBody !== null
+                        ? <MemoryProcessCard {...memoryTraceBody} />
+                        : (
+                          <>
+                            {variant === 'code' && bodyText !== null && (
+                              <div className={css.bodyScroll}>
+                                <CodeBlock code={bodyText} lang="typescript" copyLabel={t('copy')} copiedLabel={t('copied')}
+                                  toolbarLabels={codeToolbarLabels(t)} className={css.codeBody} />
+                              </div>
+                            )}
+                            {(cardBody !== null || outputText !== null) && (
+                              <div className={css.ioCard}>
+                                {cardBody !== null && (
+                                  <ToolOutputSection label={t('row.input')} text={cardBody} t={t} />
+                                )}
+                                {cardBody !== null && outputText !== null && (
+                                  <span className={css.ioDivider} aria-hidden />
+                                )}
+                                {outputText !== null && (
+                                  <ToolOutputSection label={t('row.output')} text={outputText} error={state === 'error'} t={t} />
+                                )}
+                              </div>
+                            )}
+                          </>
+                        )}
       {inspect !== undefined && (
         <button
           type="button"
@@ -372,7 +380,7 @@ export const ToolRow = memo(function ToolRow({
       )}
     </div>
   ) : undefined, [
-    open, detailsBody, askQuestionBody, terminalBody, terminalLabels, diffBody, diffLabels, readBody, readLabels,
+    open, detailsBody, memoryTraceBody, askQuestionBody, terminalBody, terminalLabels, diffBody, diffLabels, readBody, readLabels,
     imageBody, renderSlot, loadImage, searchBody, searchLabels, webBody, webLabels, inspect, t, onOpenFile,
     variant, bodyText, cardBody, outputText, state,
   ])

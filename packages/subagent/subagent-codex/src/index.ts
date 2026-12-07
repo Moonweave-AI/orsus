@@ -11,8 +11,12 @@ import z from '@moonweaveai/schemastery'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import {
   assertPositiveFinite,
+  forwardHarnessApproval,
   NO_START_CAPABILITIES,
   assertUsableCwd,
+  type HarnessExecutionAdapter,
+  type HarnessExecutionHandle,
+  type HarnessExecutionRequest,
   type ResolvedSubagentStartRequest,
   type SubagentCapabilities,
   type SubagentProvider,
@@ -23,9 +27,13 @@ import {
   DEFAULT_DISPOSE_GRACE_MS,
   codexStartupFailure,
   startCodexRun,
+  type CodexApprovalPrompt,
   type CodexPermissionMode,
   type CodexRunSpec,
+  type CodexSubagentRun,
 } from './run.ts'
+
+export type { CodexApprovalPrompt, CodexPermissionMode, CodexRunSpec, CodexSubagentRun }
 
 export const name = 'subagent-codex'
 export const inject = ['subagents', 'subprocess']
@@ -47,6 +55,8 @@ export interface Config {
   permissionMode?: CodexPermissionMode
   /** Grace in milliseconds between app-server managed-range termination tiers. */
   disposeGraceMs?: number
+  /** Forward Codex command/file approval requests through Orsus `ctx.approval`. */
+  forwardApprovals?: boolean
 }
 
 export const Config: z<Config> = z.object({
@@ -56,6 +66,7 @@ export const Config: z<Config> = z.object({
   permissionMode: z.union([...CODEX_PERMISSION_MODES])
     .default(DEFAULT_CODEX_PERMISSION_MODE),
   disposeGraceMs: z.number().default(DEFAULT_DISPOSE_GRACE_MS),
+  forwardApprovals: z.boolean().default(false),
 })
 
 type ResolvedConfig = Omit<Required<Config>, 'model'> & Pick<Config, 'model'>
@@ -88,7 +99,21 @@ class CodexProvider implements SubagentProvider {
       permissionMode: this.config.permissionMode,
       env: this.config.env,
       disposeGraceMs: this.config.disposeGraceMs,
+      harnessId: 'codex',
       spawn: spawnSpec => this.ctx.subprocess.spawn(spawnSpec),
+      ...this.config.forwardApprovals
+        ? {
+          requestApproval: prompt => forwardHarnessApproval(this.ctx, {
+            harnessId: 'codex',
+            toolName: prompt.toolName,
+            kind: prompt.kind,
+            reason: prompt.reason,
+            parent: request.parent,
+            signal: request.signal,
+            unattendedFallback: 'reject',
+          }),
+        }
+        : {},
       onError: (error, stopReason) => {
         this.ctx.logger.warn(
           `subagent-codex "${this.name}": child run failed (${stopReason}): ${error.message}`,
@@ -111,6 +136,7 @@ export function apply(ctx: Context, config: Config): void {
     env: config.env as Record<string, string>,
     permissionMode: config.permissionMode ?? DEFAULT_CODEX_PERMISSION_MODE,
     disposeGraceMs: config.disposeGraceMs as number,
+    forwardApprovals: config.forwardApprovals ?? false,
   }
   assertPositiveFinite(
     'subagent-codex',
@@ -127,4 +153,79 @@ export function apply(ctx: Context, config: Config): void {
     ctx,
     resolved,
   ))
+  ctx.inject(['harnessRegistry'], (scope: Context) => {
+    const adapter: HarnessExecutionAdapter = {
+      harnessId: 'codex',
+      family: 'codex',
+      providerName: resolved.providerName,
+      capabilities: {
+        streaming: true,
+        worktree: true,
+        steer: true,
+        approvalForwarding: true,
+        mcp: true,
+        structuredDiff: true,
+      },
+      async start(request: HarnessExecutionRequest): Promise<HarnessExecutionHandle> {
+        const cwd = assertUsableCwd('subagent-codex', 'child cwd', request.cwd)
+        const handle = await startCodexRun({
+          prompt: [{ type: 'text', text: request.prompt }],
+          cwd,
+          label: request.label,
+          parent: request.parent as never,
+          signal: request.signal,
+        }, {
+          cwd,
+          ...resolved.model === undefined ? {} : { model: resolved.model },
+          permissionMode: resolved.permissionMode,
+          env: { ...resolved.env, ...(request.env ?? {}) },
+          disposeGraceMs: resolved.disposeGraceMs,
+          harnessId: request.descriptor.id,
+          runId: request.runId,
+          spawn: spawnSpec => scope.subprocess.spawn(spawnSpec),
+          onEvent: request.onEvent,
+          requestApproval: prompt => forwardHarnessApproval(scope, {
+            harnessId: request.descriptor.id,
+            toolName: prompt.toolName,
+            kind: prompt.kind,
+            reason: prompt.reason,
+            parent: request.parent,
+            signal: request.signal,
+            unattendedFallback: resolved.permissionMode === 'dangerously-bypass-approvals-and-sandbox'
+              ? 'allow'
+              : 'reject',
+          }),
+          onError: (error, stopReason) => {
+            scope.logger.warn(
+              `subagent-codex "${resolved.providerName}": harness run failed (${stopReason}): ${error.message}`,
+            )
+          },
+        })
+        return {
+          result: handle.result.then((res) => {
+            const text = res.output
+              .filter((block): block is { readonly type: 'text'; readonly text: string } => block.type === 'text')
+              .map(block => block.text)
+              .join('')
+            return {
+              output: text,
+              stopReason: res.stopReason === 'completed'
+                || res.stopReason === 'aborted'
+                || res.stopReason === 'error'
+                || res.stopReason === 'max-tokens'
+                || res.stopReason === 'refusal'
+                ? res.stopReason
+                : 'error',
+              ...res.diagnostic === undefined ? {} : { diagnostic: res.diagnostic },
+              telemetry: handle.telemetry(),
+            }
+          }),
+          steer: message => handle.steer(message),
+          interrupt: () => { handle.interrupt() },
+          dispose: () => handle.dispose(),
+        }
+      },
+    }
+    scope.harnessRegistry.registerAdapter(adapter)
+  })
 }

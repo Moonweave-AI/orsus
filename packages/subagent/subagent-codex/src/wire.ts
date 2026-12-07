@@ -9,9 +9,36 @@
 
 import type { Readable, Writable } from 'node:stream'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
-import type { SubagentResult } from '@moonweaveai/orsus-subagent'
+import type {
+  HarnessApprovalForwardResult,
+  HarnessRunEvent,
+  HarnessTelemetry,
+  SubagentResult,
+} from '@moonweaveai/orsus-subagent'
 import { JsonRpcLineTransport } from '@moonweaveai/orsus-sdk-protocol'
 import type { CodexPermissionMode } from './run.ts'
+
+/** Normalized Codex command/file approval prompt forwarded to Orsus `ctx.approval`. */
+export interface CodexApprovalPrompt {
+  /** Tool or action name requested by Codex (`commandExecution` or `fileChange`). */
+  readonly toolName: string
+  /** Normalized risk kind (`execute` or `edit`). */
+  readonly kind: 'execute' | 'edit'
+  /** Concise safe description of the requested operation. */
+  readonly reason: string
+}
+
+/** Optional normalized event and approval forwarding hooks for {@link CodexAppServerWire}. */
+export interface CodexWireHooks {
+  /** Harness identifier attached to normalized {@link HarnessRunEvent} emissions. */
+  readonly harnessId?: string | undefined
+  /** Scheduler run identifier attached to normalized {@link HarnessRunEvent} emissions. */
+  readonly runId?: string | undefined
+  /** Normalized event sink receiving output chunks, tool calls, approvals, and telemetry. */
+  readonly onEvent?: ((event: HarnessRunEvent) => void) | undefined
+  /** Unified approval bridge invoked for incoming Codex command/file approval requests. */
+  readonly requestApproval?: ((prompt: CodexApprovalPrompt) => Promise<HarnessApprovalForwardResult>) | undefined
+}
 
 type JsonObject = Record<string, unknown>
 
@@ -54,6 +81,54 @@ function string(value: unknown, label: string): string {
     throw new Error(`subagent-codex: app-server returned invalid ${label}`)
   }
   return value
+}
+
+function approvalAcceptDecision(params: JsonObject): string {
+  const available = params.availableDecisions
+  if (Array.isArray(available)) {
+    for (const candidate of ['accept', 'approve', 'allow', 'acceptForSession']) {
+      if (available.includes(candidate)) return candidate
+    }
+  }
+  return 'accept'
+}
+
+function approvalRejectDecision(params: JsonObject, preferred: 'cancel' | 'decline'): string {
+  const available = params.availableDecisions
+  if (Array.isArray(available)) {
+    if (available.includes(preferred)) return preferred
+    const alt = preferred === 'cancel' ? 'decline' : 'cancel'
+    if (available.includes(alt)) return alt
+  }
+  return preferred
+}
+
+function extractCodexUsage(container: JsonObject): HarnessTelemetry | undefined {
+  const raw = container.usage ?? container.tokenUsage
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const rec = raw as JsonObject
+  const inputTokens = typeof rec.inputTokens === 'number'
+    ? rec.inputTokens
+    : typeof rec.input_tokens === 'number'
+      ? rec.input_tokens
+      : 0
+  const outputTokens = typeof rec.outputTokens === 'number'
+    ? rec.outputTokens
+    : typeof rec.output_tokens === 'number'
+      ? rec.output_tokens
+      : 0
+  const totalTokens = typeof rec.totalTokens === 'number'
+    ? rec.totalTokens
+    : typeof rec.total_tokens === 'number'
+      ? rec.total_tokens
+      : inputTokens + outputTokens
+  const costUsd = typeof rec.costUsd === 'number'
+    ? rec.costUsd
+    : typeof rec.cost_usd === 'number'
+      ? rec.cost_usd
+      : 0
+  if (inputTokens === 0 && outputTokens === 0 && totalTokens === 0 && costUsd === 0) return undefined
+  return { inputTokens, outputTokens, totalTokens, costUsd }
 }
 
 function unattendedDecision(params: JsonObject): 'cancel' | 'decline' {
@@ -220,12 +295,15 @@ export class CodexAppServerWire {
   private inputEnded = false
   private terminalObserved = false
   private closed = false
+  private streamedDelta = false
+  private telemetry: HarnessTelemetry = { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 }
 
   constructor(
     private readonly input: Readable,
     output: Writable,
     private readonly permissionMode: CodexPermissionMode,
     private readonly model?: string,
+    private readonly hooks?: CodexWireHooks,
   ) {
     this.transport = new JsonRpcLineTransport(input, output)
     // Fatal protocol state can arrive after the current guarded operation has
@@ -384,6 +462,52 @@ export class CodexAppServerWire {
       threadId: this.threadId,
       turnId: this.turnId,
     }).catch(() => {})
+  }
+
+  /**
+   * Deliver a mid-run steering instruction to the active Codex app-server turn.
+   * @param message - Steering instruction text.
+   * @param signal - Optional cancellation signal.
+   * @returns `true` if the server accepted the steer request.
+   */
+  async steer(message: string, signal?: AbortSignal): Promise<boolean> {
+    const trimmed = message.trim()
+    if (trimmed.length === 0 || this.threadId === undefined || this.turnId === undefined || this.closed) {
+      return false
+    }
+    try {
+      await this.transport.request('turn/steer', {
+        threadId: this.threadId,
+        turnId: this.turnId,
+        input: [{ type: 'text', text: trimmed, text_elements: [] }],
+      }, signal)
+      this.emitEvent({
+        kind: 'steer',
+        runId: this.hooks?.runId ?? this.threadId,
+        harnessId: this.hooks?.harnessId ?? 'codex',
+        timestamp: Date.now(),
+        message: trimmed,
+      })
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * Read the latest accumulated token and cost telemetry observed on this wire.
+   * @returns Detached telemetry snapshot.
+   */
+  collectTelemetry(): HarnessTelemetry {
+    return { ...this.telemetry }
+  }
+
+  private emitEvent(event: HarnessRunEvent): void {
+    try {
+      this.hooks?.onEvent?.(event)
+    } catch {
+      // Event observers must never interrupt Codex wire processing.
+    }
   }
 
   /**
@@ -577,6 +701,9 @@ export class CodexAppServerWire {
         case 'item/commandExecution/requestApproval':
         {
           const provisional = this.validateRunIds(params)
+          if (this.hooks?.requestApproval !== undefined) {
+            return this.forwardApproval(provisional, 'commandExecution', 'execute', 'command approval', params)
+          }
           const decision = unattendedDecision(params)
           this.recordRequestDiagnostic(
             provisional,
@@ -589,6 +716,9 @@ export class CodexAppServerWire {
         case 'item/fileChange/requestApproval':
         {
           const provisional = this.validateRunIds(params)
+          if (this.hooks?.requestApproval !== undefined) {
+            return this.forwardApproval(provisional, 'fileChange', 'edit', 'file approval', params)
+          }
           const decision = unattendedDecision(params)
           this.recordRequestDiagnostic(
             provisional,
@@ -632,11 +762,68 @@ export class CodexAppServerWire {
     }
   }
 
+  private async forwardApproval(
+    provisional: boolean,
+    toolName: string,
+    kind: 'execute' | 'edit',
+    requestKind: 'command approval' | 'file approval',
+    params: JsonObject,
+  ): Promise<{ readonly decision: string }> {
+    const bridge = this.hooks?.requestApproval
+    if (bridge === undefined) return { decision: unattendedDecision(params) }
+    const verdict = await bridge({
+      toolName,
+      kind,
+      reason: `Codex requested ${requestKind}`,
+    })
+    this.emitEvent({
+      kind: 'approval',
+      runId: this.hooks?.runId ?? this.threadId ?? 'codex',
+      harnessId: this.hooks?.harnessId ?? 'codex',
+      timestamp: Date.now(),
+      toolName,
+      decision: verdict.decision,
+      mode: verdict.mode,
+    })
+    if (verdict.decision === 'allowed') {
+      return { decision: approvalAcceptDecision(params) }
+    }
+    const wireDecision = approvalRejectDecision(
+      params,
+      verdict.decision === 'cancelled' ? 'cancel' : 'decline',
+    )
+    this.recordRequestDiagnostic(
+      provisional,
+      requestKind,
+      verdict.decision === 'cancelled' ? 'cancelled' : 'declined',
+      verdict.reason,
+    )
+    return { decision: wireDecision }
+  }
+
   private handleNotification(
     method: string,
     params: JsonObject,
     order?: number,
   ): void {
+    if (method === 'item/agentMessage/delta') {
+      const delta = typeof params.delta === 'string'
+        ? params.delta
+        : typeof params.text === 'string'
+          ? params.text
+          : ''
+      if (delta.length > 0) {
+        this.streamedDelta = true
+        this.emitEvent({
+          kind: 'output-chunk',
+          runId: this.hooks?.runId ?? this.threadId ?? 'codex',
+          harnessId: this.hooks?.harnessId ?? 'codex',
+          timestamp: Date.now(),
+          text: delta,
+        })
+      }
+      return
+    }
     if (method === 'turn/started') {
       const threadId = string(params.threadId, 'turn/started thread id')
       if (threadId !== this.threadId) return
@@ -663,11 +850,36 @@ export class CodexAppServerWire {
       }
       if (id !== this.turnId) return
       const item = object(params.item, 'item/completed item')
+      if (item.type === 'commandExecution' || item.type === 'fileChange' || item.type === 'mcpToolCall') {
+        const status: 'completed' | 'denied' | 'failed' = item.status === 'declined'
+          ? 'denied'
+          : item.status === 'failed'
+            ? 'failed'
+            : 'completed'
+        this.emitEvent({
+          kind: 'tool-call',
+          runId: this.hooks?.runId ?? this.threadId ?? 'codex',
+          harnessId: this.hooks?.harnessId ?? 'codex',
+          timestamp: Date.now(),
+          toolName: String(item.type),
+          ...typeof item.id === 'string' ? { callId: item.id } : {},
+          status,
+        })
+      }
       if (this.recordDeclinedItem(item, order)) return
       if (item.type !== 'agentMessage') return
       const text = typeof item.text === 'string'
         ? item.text
         : (() => { throw new Error('subagent-codex: app-server returned an invalid agent message') })()
+      if (!this.streamedDelta && text.length > 0) {
+        this.emitEvent({
+          kind: 'output-chunk',
+          runId: this.hooks?.runId ?? this.threadId ?? 'codex',
+          harnessId: this.hooks?.harnessId ?? 'codex',
+          timestamp: Date.now(),
+          text,
+        })
+      }
       if (item.phase === 'final_answer') {
         this.lastFinalAnswer = text
       } else if (item.phase === 'partial_answer') {
@@ -699,6 +911,17 @@ export class CodexAppServerWire {
       return
     }
     if (id !== this.turnId) return
+    const usage = extractCodexUsage(turn) ?? extractCodexUsage(params)
+    if (usage !== undefined) {
+      this.telemetry = usage
+      this.emitEvent({
+        kind: 'telemetry',
+        runId: this.hooks?.runId ?? this.threadId ?? 'codex',
+        harnessId: this.hooks?.harnessId ?? 'codex',
+        timestamp: Date.now(),
+        telemetry: usage,
+      })
+    }
     this.terminalObserved = true
     if (!['completed', 'interrupted', 'failed'].includes(String(turn.status))) {
       throw new Error(`subagent-codex: app-server returned invalid terminal turn status ${String(turn.status)}`)

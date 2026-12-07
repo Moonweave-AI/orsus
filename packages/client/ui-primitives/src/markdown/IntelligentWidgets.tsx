@@ -9,14 +9,54 @@
  * `<iframe sandbox="allow-scripts">` with zero same-origin privileges.
  */
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 import type * as Md from 'mdast'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { writeClipboard } from '../clipboard.ts'
 import type { CodeToolbarLabels } from '../CodeToolbar.tsx'
 import { CodeBlock } from './CodeBlock.tsx'
-import { useMarkdownDelegate } from './MarkdownDelegate.tsx'
+import { useMarkdownDelegate, type MarkdownActionPromptHandler } from './MarkdownDelegate.tsx'
 import { resolveDomainBrand, type IntelligentUiLabels } from './locales.ts'
+import {
+  HTML_PREVIEW_DEFAULT_HEIGHT,
+  HTML_PREVIEW_MAX_HEIGHT,
+  HTML_THEME_MESSAGE_TYPE,
+  buildHardenedHtmlSrcdoc,
+  collectOrsusThemeVars,
+  parseHtmlHeightMessage,
+} from './html-preview.ts'
+import { renderMermaidSvg } from './mermaid.tsx'
+import {
+  AccordionWidget,
+  ActionButtonsBar,
+  ActionsWidget,
+  CalloutWidget,
+  CarouselWidget,
+  DataTableWidget,
+  DiffWidget,
+  GridWidget,
+  MAX_WIDGET_DEPTH,
+  TimelineWidget,
+  parseAccordion,
+  parseActionItems,
+  parseActionsWidget,
+  parseCallout,
+  parseCarousel,
+  parseDataTable,
+  parseDiff,
+  parseGrid,
+  parseTimeline,
+  type AccordionSpec,
+  type ActionItemSpec,
+  type ActionsSpec,
+  type CalloutSpec,
+  type CarouselSpec,
+  type DataTableSpec,
+  type DiffSpec,
+  type GridSpec,
+  type TimelineSpec,
+} from './rich-widgets.tsx'
 import css from './IntelligentWidgets.module.css'
 
 /* -------------------------------------------------------------------------- */
@@ -370,6 +410,7 @@ interface SpatialMapSpec {
   readonly legend: readonly { readonly label: string; readonly tone: 'accent' | 'neutral' | 'success' | 'warn' }[]
   readonly zones: readonly SpatialZoneSpec[]
   readonly items: readonly SpatialItemSpec[]
+  readonly actions: readonly ActionItemSpec[]
 }
 
 function normalizeTone(raw: unknown): 'accent' | 'neutral' | 'success' | 'warn' {
@@ -470,10 +511,19 @@ function parseSpatialMap(raw: JsonRecord): SpatialMapSpec | undefined {
     legend,
     zones,
     items,
+    actions: parseActionItems(raw['actions']),
   }
 }
 
-function SpatialMapWidget({ spec, labels }: { readonly spec: SpatialMapSpec; readonly labels: IntelligentUiLabels }) {
+function SpatialMapWidget({
+  spec,
+  labels,
+  onActionPrompt,
+}: {
+  readonly spec: SpatialMapSpec
+  readonly labels: IntelligentUiLabels
+  readonly onActionPrompt?: MarkdownActionPromptHandler | undefined
+}) {
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
   const selected = spec.items.find(item => item.id === selectedId)
 
@@ -563,6 +613,7 @@ function SpatialMapWidget({ spec, labels }: { readonly spec: SpatialMapSpec; rea
           </div>
         )}
       </div>
+      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
       {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
     </section>
   )
@@ -596,6 +647,7 @@ interface FlowStackSpec {
   readonly caption?: string | undefined
   readonly direction: 'vertical' | 'horizontal'
   readonly layers: readonly FlowLayerSpec[]
+  readonly actions: readonly ActionItemSpec[]
 }
 
 function parseFlowStack(raw: JsonRecord): FlowStackSpec | undefined {
@@ -649,6 +701,7 @@ function parseFlowStack(raw: JsonRecord): FlowStackSpec | undefined {
     caption: asString(raw['caption']),
     direction,
     layers,
+    actions: parseActionItems(raw['actions']),
   }
 }
 
@@ -664,7 +717,15 @@ function WidgetCardHeader({ title, subtitle }: { readonly title?: string | undef
   )
 }
 
-function FlowStackWidget({ spec }: { readonly spec: FlowStackSpec }) {
+function FlowStackWidget({
+  spec,
+  labels,
+  onActionPrompt,
+}: {
+  readonly spec: FlowStackSpec
+  readonly labels: IntelligentUiLabels
+  readonly onActionPrompt?: MarkdownActionPromptHandler | undefined
+}) {
   const horizontal = spec.direction === 'horizontal'
   return (
     <section className={css.card} data-intelligent-widget="flow-stack">
@@ -716,6 +777,7 @@ function FlowStackWidget({ spec }: { readonly spec: FlowStackSpec }) {
           ))}
         </div>
       </div>
+      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
       {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
     </section>
   )
@@ -750,6 +812,7 @@ interface EntityCardsSpec {
   readonly columns?: 1 | 2 | 3 | undefined
   readonly items: readonly EntityCardSpec[]
   readonly sources: readonly SourceRef[]
+  readonly actions: readonly ActionItemSpec[]
 }
 
 function parseEntityItem(entry: JsonRecord, index: number): EntityCardSpec | undefined {
@@ -795,10 +858,19 @@ function parseEntityCards(raw: JsonRecord): EntityCardsSpec | undefined {
     columns,
     items,
     sources: parseSources(raw['sources']),
+    actions: parseActionItems(raw['actions']),
   }
 }
 
-function EntityCardsWidget({ spec, labels }: { readonly spec: EntityCardsSpec; readonly labels: IntelligentUiLabels }) {
+function EntityCardsWidget({
+  spec,
+  labels,
+  onActionPrompt,
+}: {
+  readonly spec: EntityCardsSpec
+  readonly labels: IntelligentUiLabels
+  readonly onActionPrompt?: MarkdownActionPromptHandler | undefined
+}) {
   return (
     <section className={css.card} data-intelligent-widget="entity-cards">
       <WidgetCardHeader title={spec.title} subtitle={spec.subtitle} />
@@ -858,6 +930,7 @@ function EntityCardsWidget({ spec, labels }: { readonly spec: EntityCardsSpec; r
         </div>
         <SourcePillsRow sources={spec.sources} ariaPrefix={labels.citationAria} />
       </div>
+      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
       {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
     </section>
   )
@@ -884,6 +957,7 @@ interface InteractiveSelectorSpec {
   readonly variant: 'radio' | 'segmented'
   readonly defaultSelectedId: string
   readonly options: readonly SelectorOptionSpec[]
+  readonly actions: readonly ActionItemSpec[]
 }
 
 interface CalculatorSliderSpec {
@@ -915,6 +989,7 @@ interface CalculatorSpec {
   readonly caption?: string | undefined
   readonly sliders: readonly CalculatorSliderSpec[]
   readonly outputs: readonly CalculatorOutputSpec[]
+  readonly actions: readonly ActionItemSpec[]
 }
 
 function parseInteractiveSelector(raw: JsonRecord, rawType: string): InteractiveSelectorSpec | CalculatorSpec | undefined {
@@ -976,6 +1051,7 @@ function parseInteractiveSelector(raw: JsonRecord, rawType: string): Interactive
       caption: asString(raw['caption']),
       sliders,
       outputs,
+      actions: parseActionItems(raw['actions']),
     }
   }
 
@@ -1019,10 +1095,19 @@ function parseInteractiveSelector(raw: JsonRecord, rawType: string): Interactive
     variant,
     defaultSelectedId: defaultOption.id,
     options,
+    actions: parseActionItems(raw['actions']),
   }
 }
 
-function InteractiveSelectorWidget({ spec, labels }: { readonly spec: InteractiveSelectorSpec; readonly labels: IntelligentUiLabels }) {
+function InteractiveSelectorWidget({
+  spec,
+  labels,
+  onActionPrompt,
+}: {
+  readonly spec: InteractiveSelectorSpec
+  readonly labels: IntelligentUiLabels
+  readonly onActionPrompt?: MarkdownActionPromptHandler | undefined
+}) {
   const [selectedId, setSelectedId] = useState(spec.defaultSelectedId)
   const active = spec.options.find(opt => opt.id === selectedId) ?? spec.options[0]
   if (active === undefined) return null
@@ -1114,6 +1199,7 @@ function InteractiveSelectorWidget({ spec, labels }: { readonly spec: Interactiv
           )}
         </div>
       </div>
+      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
       {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
     </section>
   )
@@ -1142,7 +1228,15 @@ function evaluateOutput(output: CalculatorOutputSpec, values: Record<string, num
   return raw * output.factor + output.offset
 }
 
-function CalculatorWidget({ spec, labels }: { readonly spec: CalculatorSpec; readonly labels: IntelligentUiLabels }) {
+function CalculatorWidget({
+  spec,
+  labels,
+  onActionPrompt,
+}: {
+  readonly spec: CalculatorSpec
+  readonly labels: IntelligentUiLabels
+  readonly onActionPrompt?: MarkdownActionPromptHandler | undefined
+}) {
   const [values, setValues] = useState<Record<string, number>>(() => {
     const initial: Record<string, number> = {}
     for (const s of spec.sliders) initial[s.id] = s.defaultValue
@@ -1197,6 +1291,7 @@ function CalculatorWidget({ spec, labels }: { readonly spec: CalculatorSpec; rea
           })}
         </div>
       </div>
+      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
       {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
     </section>
   )
@@ -1236,6 +1331,7 @@ interface StatGridSpec {
   readonly caption?: string | undefined
   readonly stats: readonly StatItemSpec[]
   readonly chart?: ChartSpec | undefined
+  readonly actions: readonly ActionItemSpec[]
 }
 
 function parseChartSeries(rawSeries: unknown): ChartPointSpec[] {
@@ -1312,6 +1408,7 @@ function parseStatGrid(raw: JsonRecord): StatGridSpec | undefined {
     caption: asString(raw['caption']),
     stats,
     chart,
+    actions: parseActionItems(raw['actions']),
   }
 }
 
@@ -1410,7 +1507,15 @@ function StatChartView({ chart }: { readonly chart: ChartSpec }) {
   )
 }
 
-function StatGridWidget({ spec }: { readonly spec: StatGridSpec }) {
+function StatGridWidget({
+  spec,
+  labels,
+  onActionPrompt,
+}: {
+  readonly spec: StatGridSpec
+  readonly labels: IntelligentUiLabels
+  readonly onActionPrompt?: MarkdownActionPromptHandler | undefined
+}) {
   return (
     <section className={css.card} data-intelligent-widget="stat-grid">
       <WidgetCardHeader title={spec.title} subtitle={spec.subtitle} />
@@ -1438,6 +1543,7 @@ function StatGridWidget({ spec }: { readonly spec: StatGridSpec }) {
         )}
         {spec.chart !== undefined && <StatChartView chart={spec.chart} />}
       </div>
+      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
       {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
     </section>
   )
@@ -1454,16 +1560,17 @@ type ParsedWidgetSpec =
   | InteractiveSelectorSpec
   | CalculatorSpec
   | StatGridSpec
+  | CalloutSpec
+  | TimelineSpec
+  | DataTableSpec
+  | AccordionSpec
+  | DiffSpec
+  | CarouselSpec
+  | ActionsSpec
+  | GridSpec<ParsedWidgetSpec>
 
-function parseWidgetJson(source: string): ParsedWidgetSpec | undefined {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(source)
-  } catch {
-    // Incomplete or malformed JSON falls back to skeleton (streaming) or CodeBlock (settled).
-    return undefined
-  }
-  if (!isRecord(parsed)) return undefined
+function parseWidgetRecord(parsed: JsonRecord, depth: number): ParsedWidgetSpec | undefined {
+  if (depth > MAX_WIDGET_DEPTH + 1) return undefined
   const rawType = (asString(parsed['type']) ?? asString(parsed['kind']) ?? asString(parsed['component']) ?? '').toLowerCase()
   switch (rawType) {
     case 'spatial-map':
@@ -1484,9 +1591,101 @@ function parseWidgetJson(source: string): ParsedWidgetSpec | undefined {
       return parseInteractiveSelector(parsed, rawType)
     case 'stat-grid':
     case 'chart':
+    case 'kpi':
+    case 'kpi-grid':
+    case 'metrics':
       return parseStatGrid(parsed)
+    case 'callout':
+    case 'admonition':
+      return parseCallout(parsed)
+    case 'timeline':
+    case 'steps':
+    case 'roadmap':
+      return parseTimeline(parsed)
+    case 'data-table':
+    case 'comparison-matrix':
+    case 'matrix':
+    case 'table':
+      return parseDataTable(parsed)
+    case 'grid':
+    case 'bento':
+    case 'columns':
+      return parseGrid(parsed, depth, parseWidgetRecord)
+    case 'accordion':
+    case 'details':
+      return parseAccordion(parsed)
+    case 'diff':
+      return parseDiff(parsed)
+    case 'carousel':
+      return parseCarousel(parsed)
+    case 'actions':
+    case 'action':
+    case 'follow-up':
+    case 'followup':
+    case 'suggestions':
+      return parseActionsWidget(parsed)
     default:
       return undefined
+  }
+}
+
+function parseWidgetJson(source: string): ParsedWidgetSpec | undefined {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(source)
+  } catch {
+    // Incomplete or malformed JSON falls back to skeleton (streaming) or CodeBlock (settled).
+    return undefined
+  }
+  if (!isRecord(parsed)) return undefined
+  return parseWidgetRecord(parsed, 0)
+}
+
+function renderParsedWidget(
+  spec: ParsedWidgetSpec,
+  labels: IntelligentUiLabels,
+  onActionPrompt: MarkdownActionPromptHandler | undefined,
+  depth: number,
+): ReactNode {
+  if (depth > MAX_WIDGET_DEPTH + 1) {
+    return <div className={css.depthNotice} data-depth-limited="true">{labels.nestedLimitNotice}</div>
+  }
+  switch (spec.kind) {
+    case 'spatial-map':
+      return <SpatialMapWidget spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
+    case 'flow-stack':
+      return <FlowStackWidget spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
+    case 'entity-cards':
+      return <EntityCardsWidget spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
+    case 'interactive-selector':
+      return <InteractiveSelectorWidget spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
+    case 'calculator':
+      return <CalculatorWidget spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
+    case 'stat-grid':
+      return <StatGridWidget spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
+    case 'callout':
+      return <CalloutWidget spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
+    case 'timeline':
+      return <TimelineWidget spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
+    case 'data-table':
+      return <DataTableWidget spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
+    case 'accordion':
+      return <AccordionWidget spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
+    case 'diff':
+      return <DiffWidget spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
+    case 'carousel':
+      return <CarouselWidget spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
+    case 'actions':
+      return <ActionsWidget spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
+    case 'grid':
+      return (
+        <GridWidget
+          spec={spec}
+          labels={labels}
+          onActionPrompt={onActionPrompt}
+          renderChild={child => renderParsedWidget(child, labels, onActionPrompt, depth + 1)}
+        />
+      )
   }
 }
 
@@ -1506,17 +1705,19 @@ export interface IntelligentWidgetBlockProps {
   readonly copiedLabel: string
   /** Optional shared code toolbar labels. */
   readonly toolbarLabels?: CodeToolbarLabels | undefined
+  /** Optional interactive follow-up action handler; falls back to MarkdownDelegate or clipboard copy. */
+  readonly onActionPrompt?: MarkdownActionPromptHandler | undefined
 }
 
 /**
  * Render a declarative JSON UI widget fence (`ui`, `widget`, `json-render`,
  * `a2ui`), displaying a progressive skeleton while streaming and falling back
  * to a formatted JSON code block if settled input is not a recognized widget.
- * @param props - Fence source, streaming status, and localized chrome labels.
+ * @param props - Fence source, streaming status, localized chrome labels, and optional action handler.
  * @returns Rendered widget, streaming skeleton, or JSON CodeBlock fallback.
  */
 export function IntelligentWidgetBlock({
-  code, streaming, unclosed, labels, copyLabel, copiedLabel, toolbarLabels,
+  code, streaming, unclosed, labels, copyLabel, copiedLabel, toolbarLabels, onActionPrompt,
 }: IntelligentWidgetBlockProps) {
   const spec = useMemo(() => (unclosed ? undefined : parseWidgetJson(code)), [code, unclosed])
 
@@ -1548,391 +1749,12 @@ export function IntelligentWidgetBlock({
     )
   }
 
-  switch (spec.kind) {
-    case 'spatial-map':
-      return <SpatialMapWidget spec={spec} labels={labels} />
-    case 'flow-stack':
-      return <FlowStackWidget spec={spec} />
-    case 'entity-cards':
-      return <EntityCardsWidget spec={spec} labels={labels} />
-    case 'interactive-selector':
-      return <InteractiveSelectorWidget spec={spec} labels={labels} />
-    case 'calculator':
-      return <CalculatorWidget spec={spec} labels={labels} />
-    case 'stat-grid':
-      return <StatGridWidget spec={spec} />
-  }
+  return renderParsedWidget(spec, labels, onActionPrompt, 0)
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Mermaid native SVG renderer, SVG sanitizer, and HTML sandboxed preview    */
+/*  SVG sanitizer and Mermaid / SVG / hardened HTML artifact preview          */
 /* -------------------------------------------------------------------------- */
-
-interface MermaidFlowNode {
-  readonly id: string
-  readonly label: string
-  readonly shape: 'rect' | 'round' | 'pill' | 'diamond' | 'circle'
-}
-
-interface MermaidFlowEdge {
-  readonly from: string
-  readonly to: string
-  readonly label?: string | undefined
-  readonly dashed: boolean
-}
-
-function parseMermaidNodeToken(rawToken: string): { id: string; label: string; shape: MermaidFlowNode['shape'] } | undefined {
-  const token = rawToken.trim()
-  if (token === '') return undefined
-  const patterns: ReadonlyArray<readonly [RegExp, MermaidFlowNode['shape']]> = [
-    [/^([A-Za-z0-9_.-]+)\(\(\s*([^)]+?)\s*\)\)$/, 'circle'],
-    [/^([A-Za-z0-9_.-]+)\(\[\s*([^\]]+?)\s*\]\)$/, 'pill'],
-    [/^([A-Za-z0-9_.-]+)\[\(\s*([^)]+?)\s*\)\]$/, 'pill'],
-    [/^([A-Za-z0-9_.-]+)\{\s*([^}]+?)\s*\}$/, 'diamond'],
-    [/^([A-Za-z0-9_.-]+)\(\s*([^)]+?)\s*\)$/, 'round'],
-    [/^([A-Za-z0-9_.-]+)\[\s*([^\]]+?)\s*\]$/, 'rect'],
-    [/^([A-Za-z0-9_.-]+)$/, 'rect'],
-  ]
-  for (const [re, shape] of patterns) {
-    const m = re.exec(token)
-    const id = m?.[1]
-    if (id !== undefined) {
-      const label = (m?.[2] ?? id).replace(/^["']|["']$/g, '').trim()
-      return { id, label, shape }
-    }
-  }
-  return undefined
-}
-
-function renderMermaidFlowSvg(source: string): ReactNode | undefined {
-  const lines = source.split(/\r?\n/).map(l => l.trim()).filter(l => l !== '' && !l.startsWith('%%'))
-  const header = lines[0] ?? ''
-  const dirMatch = /^(?:flowchart|graph)\s+(TD|TB|LR|RL|BT)\b/i.exec(header)
-  const rawDir = dirMatch?.[1]
-  if (rawDir === undefined) return undefined
-  const dir = rawDir.toUpperCase()
-  const horizontal = dir === 'LR' || dir === 'RL'
-
-  const nodes = new Map<string, MermaidFlowNode>()
-  const edges: MermaidFlowEdge[] = []
-  const ensureNode = (raw: string): string | undefined => {
-    const parsed = parseMermaidNodeToken(raw)
-    if (parsed === undefined) return undefined
-    const existing = nodes.get(parsed.id)
-    if (existing === undefined || (existing.label === existing.id && parsed.label !== parsed.id)) {
-      nodes.set(parsed.id, parsed)
-    }
-    return parsed.id
-  }
-
-  for (const line of lines.slice(1)) {
-    if (/^(?:subgraph|end|classDef|class|style|linkStyle|click)\b/i.test(line)) continue
-    // Match `A -->|label| B`, `A -.-> B`, `A ==> B`, `A -- label --> B`, `A --> B`
-    const edgeMatch = /^(.+?)\s*(?:(-->|==>|-\.->|---)\s*(?:\|([^|]+)\|)?|--\s+([^->]+?)\s+(-->|-\.->))\s*(.+)$/.exec(line)
-    if (edgeMatch !== null) {
-      const [, rawFrom, op1, label1, label2, op2, rawTo] = edgeMatch
-      if (rawFrom !== undefined && rawTo !== undefined) {
-        const fromId = ensureNode(rawFrom)
-        const toId = ensureNode(rawTo)
-        if (fromId !== undefined && toId !== undefined) {
-          const op = op1 ?? op2 ?? '-->'
-          const label = (label1 ?? label2)?.trim()
-          edges.push({ from: fromId, to: toId, label, dashed: op.includes('.') })
-        }
-      }
-      continue
-    }
-    ensureNode(line)
-  }
-
-  if (nodes.size === 0) return undefined
-
-  // Topological BFS layering.
-  const order = [...nodes.keys()]
-  const incoming = new Map<string, number>()
-  const outgoing = new Map<string, string[]>()
-  for (const id of order) {
-    incoming.set(id, 0)
-    outgoing.set(id, [])
-  }
-  for (const edge of edges) {
-    outgoing.get(edge.from)?.push(edge.to)
-    incoming.set(edge.to, (incoming.get(edge.to) ?? 0) + 1)
-  }
-  const layerOf = new Map<string, number>()
-  const queue: string[] = order.filter(id => (incoming.get(id) ?? 0) === 0)
-  if (queue.length === 0 && order[0] !== undefined) queue.push(order[0])
-  for (const id of queue) layerOf.set(id, 0)
-  while (queue.length > 0) {
-    const cur = queue.shift()
-    if (cur === undefined) break
-    const curLayer = layerOf.get(cur) ?? 0
-    for (const next of outgoing.get(cur) ?? []) {
-      const nextLayer = curLayer + 1
-      if ((layerOf.get(next) ?? -1) < nextLayer && nextLayer < nodes.size) {
-        layerOf.set(next, nextLayer)
-        queue.push(next)
-      }
-    }
-  }
-  for (const id of order) {
-    if (!layerOf.has(id)) layerOf.set(id, 0)
-  }
-
-  const layers = new Map<number, MermaidFlowNode[]>()
-  for (const id of order) {
-    const node = nodes.get(id)
-    if (node === undefined) continue
-    const l = layerOf.get(id) ?? 0
-    const bucket = layers.get(l) ?? []
-    bucket.push(node)
-    layers.set(l, bucket)
-  }
-
-  const nodeW = 148
-  const nodeH = 44
-  const gapX = horizontal ? 68 : 34
-  const gapY = horizontal ? 28 : 54
-  const pad = 28
-  const sortedLayerNums = [...layers.keys()].sort((a, b) => a - b)
-  const maxPerLayer = Math.max(1, ...sortedLayerNums.map(k => layers.get(k)?.length ?? 0))
-
-  const positions = new Map<string, { x: number; y: number }>()
-  for (let li = 0; li < sortedLayerNums.length; li += 1) {
-    const layerNum = sortedLayerNums[li]
-    if (layerNum === undefined) continue
-    const bucket = layers.get(layerNum)
-    if (bucket === undefined) continue
-    for (let bi = 0; bi < bucket.length; bi += 1) {
-      const n = bucket[bi]
-      if (n === undefined) continue
-      if (horizontal) {
-        const totalH = bucket.length * nodeH + (bucket.length - 1) * gapY
-        const maxH = maxPerLayer * nodeH + (maxPerLayer - 1) * gapY
-        const yOffset = (maxH - totalH) / 2
-        positions.set(n.id, {
-          x: pad + li * (nodeW + gapX),
-          y: pad + yOffset + bi * (nodeH + gapY),
-        })
-      } else {
-        const totalW = bucket.length * nodeW + (bucket.length - 1) * gapX
-        const maxW = maxPerLayer * nodeW + (maxPerLayer - 1) * gapX
-        const xOffset = (maxW - totalW) / 2
-        positions.set(n.id, {
-          x: pad + xOffset + bi * (nodeW + gapX),
-          y: pad + li * (nodeH + gapY),
-        })
-      }
-    }
-  }
-
-  const totalW = horizontal
-    ? pad * 2 + sortedLayerNums.length * nodeW + Math.max(0, sortedLayerNums.length - 1) * gapX
-    : pad * 2 + maxPerLayer * nodeW + Math.max(0, maxPerLayer - 1) * gapX
-  const totalH = horizontal
-    ? pad * 2 + maxPerLayer * nodeH + Math.max(0, maxPerLayer - 1) * gapY
-    : pad * 2 + sortedLayerNums.length * nodeH + Math.max(0, sortedLayerNums.length - 1) * gapY
-
-  return (
-    <svg viewBox={`0 0 ${totalW} ${totalH}`} width={totalW} height={totalH} role="img" data-mermaid-diagram="flowchart">
-      <defs>
-        <marker id="iui-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--dsw-text-3)" />
-        </marker>
-      </defs>
-      {edges.map((edge, idx) => {
-        const p1 = positions.get(edge.from)
-        const p2 = positions.get(edge.to)
-        if (p1 === undefined || p2 === undefined) return null
-        const x1 = horizontal ? p1.x + nodeW : p1.x + nodeW / 2
-        const y1 = horizontal ? p1.y + nodeH / 2 : p1.y + nodeH
-        const x2 = horizontal ? p2.x : p2.x + nodeW / 2
-        const y2 = horizontal ? p2.y + nodeH / 2 : p2.y
-        const mx = (x1 + x2) / 2
-        const my = (y1 + y2) / 2
-        const d = horizontal
-          ? `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`
-          : `M ${x1} ${y1} C ${x1} ${my}, ${x2} ${my}, ${x2} ${y2}`
-        return (
-          <g key={`edge-${idx}`}>
-            <path
-              d={d}
-              fill="none"
-              stroke="var(--dsw-text-3)"
-              strokeWidth="1.5"
-              strokeDasharray={edge.dashed ? '4 4' : undefined}
-              markerEnd="url(#iui-arrow)"
-            />
-            {edge.label !== undefined && (
-              <g>
-                <rect x={mx - 36} y={my - 10} width="72" height="20" rx="10" fill="var(--dsw-bg-surface)" stroke="var(--dsw-border-subtle)" />
-                <text x={mx} y={my + 4} textAnchor="middle" fill="var(--dsw-text-2)" fontSize="10.5">{edge.label}</text>
-              </g>
-            )}
-          </g>
-        )
-      })}
-      {[...nodes.values()].map((node) => {
-        const pos = positions.get(node.id)
-        if (pos === undefined) return null
-        const cx = pos.x + nodeW / 2
-        const cy = pos.y + nodeH / 2
-        return (
-          <g key={node.id}>
-            {node.shape === 'diamond' ? (
-              <polygon
-                points={`${cx},${pos.y - 4} ${pos.x + nodeW + 4},${cy} ${cx},${pos.y + nodeH + 4} ${pos.x - 4},${cy}`}
-                fill="var(--dsw-bg-elevated)"
-                stroke="var(--dsw-accent)"
-                strokeWidth="1.5"
-              />
-            ) : (
-              <rect
-                x={pos.x}
-                y={pos.y}
-                width={nodeW}
-                height={nodeH}
-                rx={node.shape === 'pill' || node.shape === 'circle' ? 22 : node.shape === 'round' ? 12 : 8}
-                fill="var(--dsw-bg-elevated)"
-                stroke="var(--dsw-border-strong)"
-                strokeWidth="1.4"
-              />
-            )}
-            <text x={cx} y={cy + 4} textAnchor="middle" fill="var(--dsw-text-1)" fontSize="12" fontWeight="500">
-              {node.label.length > 18 ? `${node.label.slice(0, 17)}…` : node.label}
-            </text>
-          </g>
-        )
-      })}
-    </svg>
-  )
-}
-
-function renderMermaidSequenceSvg(source: string): ReactNode | undefined {
-  const lines = source.split(/\r?\n/).map(l => l.trim()).filter(l => l !== '' && !l.startsWith('%%'))
-  if (!/^sequenceDiagram\b/i.test(lines[0] ?? '')) return undefined
-
-  const participants: { id: string; label: string }[] = []
-  const seen = new Set<string>()
-  const addParticipant = (id: string, label?: string): void => {
-    if (!seen.has(id)) {
-      seen.add(id)
-      participants.push({ id, label: label ?? id })
-    }
-  }
-
-  const messages: { from: string; to: string; text: string; dashed: boolean }[] = []
-  for (const line of lines.slice(1)) {
-    const pMatch = /^(?:participant|actor)\s+([a-z0-9_.-]+)(?:\s+as\s+(.+))?$/i.exec(line)
-    if (pMatch?.[1] !== undefined) {
-      addParticipant(pMatch[1], pMatch[2]?.trim())
-      continue
-    }
-    const mMatch = /^([A-Za-z0-9_.-]+)\s*(-->>|->>|-->|->)\s*([A-Za-z0-9_.-]+)\s*:\s*(.+)$/.exec(line)
-    if (mMatch !== null) {
-      const [, from, arrow, to, text] = mMatch
-      if (from !== undefined && arrow !== undefined && to !== undefined && text !== undefined) {
-        addParticipant(from)
-        addParticipant(to)
-        messages.push({
-          from,
-          to,
-          text: text.trim(),
-          dashed: arrow.startsWith('--'),
-        })
-      }
-    }
-  }
-  if (participants.length === 0) return undefined
-
-  const colW = 156
-  const pad = 28
-  const topH = 44
-  const rowH = 42
-  const width = pad * 2 + participants.length * colW
-  const height = pad * 2 + topH + Math.max(1, messages.length) * rowH + 20
-  const xOf = new Map<string, number>()
-  participants.forEach((p, idx) => { xOf.set(p.id, pad + idx * colW + colW / 2) })
-
-  return (
-    <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" data-mermaid-diagram="sequence">
-      <defs>
-        <marker id="iui-seq-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--dsw-accent)" />
-        </marker>
-      </defs>
-      {participants.map((p) => {
-        const cx = xOf.get(p.id)
-        if (cx === undefined) return null
-        return (
-          <g key={p.id}>
-            <line x1={cx} y1={pad + 34} x2={cx} y2={height - pad} stroke="var(--dsw-border-default)" strokeDasharray="4 4" />
-            <rect x={cx - 58} y={pad} width="116" height="32" rx="8" fill="var(--dsw-bg-elevated)" stroke="var(--dsw-border-strong)" strokeWidth="1.3" />
-            <text x={cx} y={pad + 20} textAnchor="middle" fill="var(--dsw-text-1)" fontSize="12" fontWeight="600">{p.label}</text>
-          </g>
-        )
-      })}
-      {messages.map((msg, idx) => {
-        const x1 = xOf.get(msg.from)
-        const x2 = xOf.get(msg.to)
-        if (x1 === undefined || x2 === undefined) return null
-        const y = pad + topH + 22 + idx * rowH
-        return (
-          <g key={`msg-${idx}`}>
-            <line
-              x1={x1}
-              y1={y}
-              x2={x2}
-              y2={y}
-              stroke="var(--dsw-accent)"
-              strokeWidth="1.6"
-              strokeDasharray={msg.dashed ? '4 4' : undefined}
-              markerEnd="url(#iui-seq-arrow)"
-            />
-            <text x={(x1 + x2) / 2} y={y - 7} textAnchor="middle" fill="var(--dsw-text-2)" fontSize="11">{msg.text}</text>
-          </g>
-        )
-      })}
-    </svg>
-  )
-}
-
-function renderMermaidStateSvg(source: string): ReactNode | undefined {
-  const lines = source.split(/\r?\n/).map(l => l.trim()).filter(l => l !== '' && !l.startsWith('%%'))
-  if (!/^stateDiagram(?:-v2)?\b/i.test(lines[0] ?? '')) return undefined
-  // Normalize state transitions onto the flowchart renderer for crisp topological layout.
-  const rewritten: string[] = ['flowchart TD']
-  let startCount = 0
-  let endCount = 0
-  for (const line of lines.slice(1)) {
-    const trans = /^(\[\*\]|[A-Za-z0-9_.-]+)\s*-->\s*(\[\*\]|[A-Za-z0-9_.-]+)(?:\s*:\s*(.+))?$/.exec(line)
-    if (trans !== null) {
-      let from = trans[1]
-      let to = trans[2]
-      if (from === undefined || to === undefined) continue
-      if (from === '[*]') {
-        startCount += 1
-        from = `start_${startCount}((●))`
-      }
-      if (to === '[*]') {
-        endCount += 1
-        to = `end_${endCount}((◎))`
-      }
-      const label = trans[3]?.trim()
-      rewritten.push(label ? `${from} -->|${label}| ${to}` : `${from} --> ${to}`)
-    }
-  }
-  if (rewritten.length <= 1) return undefined
-  return renderMermaidFlowSvg(rewritten.join('\n'))
-}
-
-function renderMermaidDiagram(source: string): ReactNode | undefined {
-  const trimmed = source.trim()
-  if (/^(?:flowchart|graph)\b/i.test(trimmed)) return renderMermaidFlowSvg(trimmed)
-  if (/^sequenceDiagram\b/i.test(trimmed)) return renderMermaidSequenceSvg(trimmed)
-  if (/^stateDiagram(?:-v2)?\b/i.test(trimmed)) return renderMermaidStateSvg(trimmed)
-  return undefined
-}
 
 const DISALLOWED_SVG_TAGS = new Set([
   'script',
@@ -2000,19 +1822,9 @@ export function sanitizeSvgMarkup(source: string): string | undefined {
   }
 }
 
-function buildSandboxedHtmlDoc(source: string): string {
-  const trimmed = source.trim()
-  if (/<!doctype|<html\b/i.test(trimmed)) return trimmed
-  return [
-    '<!doctype html>',
-    '<html><head><meta charset="utf-8">',
-    '<meta name="viewport" content="width=device-width,initial-scale=1">',
-    '<style>html,body{margin:0;padding:12px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:light dark;}</style>',
-    '</head><body>',
-    trimmed,
-    '</body></html>',
-  ].join('')
-}
+const MERMAID_ZOOM_MIN = 50
+const MERMAID_ZOOM_MAX = 200
+const MERMAID_ZOOM_STEP = 25
 
 /** Props of {@link IntelligentArtifactBlock}. */
 export interface IntelligentArtifactBlockProps {
@@ -2033,22 +1845,78 @@ export interface IntelligentArtifactBlockProps {
 }
 
 /**
- * Render `mermaid`, `svg`, or `html` fenced blocks with a Preview / Code
- * segmented header toggle and copy button.
+ * Render `mermaid`, `svg`, or `html` fenced blocks with Preview / Code toggle,
+ * Mermaid zoom controls, CSP-hardened theme-bridged HTML iframe with safe
+ * auto-height resizing, Expand/Reset controls, and copy button.
  * @param props - Artifact kind, source text, streaming state, and localized chrome labels.
  * @returns Artifact card element with interactive preview and code tabs.
  */
 export function IntelligentArtifactBlock({
   kind, code, streaming, labels, copyLabel, copiedLabel, toolbarLabels,
 }: IntelligentArtifactBlockProps) {
+  const reactId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const [mode, setMode] = useState<'preview' | 'code'>('preview')
   const [copied, setCopied] = useState(false)
+  const [zoom, setZoom] = useState(100)
+  const [htmlExpanded, setHtmlExpanded] = useState(false)
+  const [htmlResetKey, setHtmlResetKey] = useState(0)
+  const [iframeHeight, setIframeHeight] = useState(HTML_PREVIEW_DEFAULT_HEIGHT)
+  const [htmlToken] = useState(() => randomUUID())
+  const hostRef = useRef<HTMLDivElement | null>(null)
+  const iframeRef = useRef<HTMLIFrameElement | null>(null)
 
-  const mermaidSvg = useMemo(() => (kind === 'mermaid' ? renderMermaidDiagram(code) : undefined), [kind, code])
+  const mermaidDiagram = useMemo(
+    () => (kind === 'mermaid' ? renderMermaidSvg(code, `mmd-${reactId}`) : undefined),
+    [kind, code, reactId],
+  )
   const sanitizedSvg = useMemo(() => (kind === 'svg' ? sanitizeSvgMarkup(code) : undefined), [kind, code])
-  const htmlDoc = useMemo(() => (kind === 'html' ? buildSandboxedHtmlDoc(code) : undefined), [kind, code])
+  const htmlDoc = useMemo(() => {
+    if (kind !== 'html') return undefined
+    const theme = collectOrsusThemeVars(hostRef.current)
+    return buildHardenedHtmlSrcdoc(code, htmlToken, theme)
+  }, [kind, code, htmlToken])
 
-  const previewAvailable = (kind === 'mermaid' && mermaidSvg !== undefined)
+  // Safe postMessage auto-height listener for sandboxed HTML previews.
+  useEffect(() => {
+    if (kind !== 'html' || mode !== 'preview') return
+    const onMessage = (event: MessageEvent): void => {
+      const clamped = parseHtmlHeightMessage(event, iframeRef.current?.contentWindow ?? null, htmlToken, HTML_PREVIEW_MAX_HEIGHT)
+      if (clamped !== undefined) setIframeHeight(clamped)
+    }
+    window.addEventListener('message', onMessage)
+    return () => { window.removeEventListener('message', onMessage) }
+  }, [kind, mode, htmlToken])
+
+  // Live theme bridge: forward updated Orsus CSS custom properties into the sandboxed HTML iframe.
+  useEffect(() => {
+    if (kind !== 'html' || mode !== 'preview' || typeof MutationObserver === 'undefined') return
+    const pushTheme = (): void => {
+      const targetWindow = iframeRef.current?.contentWindow
+      if (targetWindow === null || targetWindow === undefined) return
+      const snapshot = collectOrsusThemeVars(hostRef.current)
+      targetWindow.postMessage(
+        {
+          type: HTML_THEME_MESSAGE_TYPE,
+          token: htmlToken,
+          colorScheme: snapshot.colorScheme,
+          vars: snapshot.vars,
+        },
+        '*',
+      )
+    }
+    const observer = new MutationObserver(pushTheme)
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class', 'data-theme', 'data-ds-dark-theme', 'style'],
+    })
+    observer.observe(document.body, {
+      attributes: true,
+      attributeFilter: ['class', 'data-theme', 'data-ds-dark-theme', 'style'],
+    })
+    return () => { observer.disconnect() }
+  }, [kind, mode, htmlToken])
+
+  const previewAvailable = (kind === 'mermaid' && mermaidDiagram !== undefined)
     || (kind === 'svg' && sanitizedSvg !== undefined)
     || (kind === 'html' && htmlDoc !== undefined)
 
@@ -2064,6 +1932,12 @@ export function IntelligentArtifactBlock({
     })
   }, [code, copied])
 
+  const onResetHtml = useCallback(() => {
+    setIframeHeight(HTML_PREVIEW_DEFAULT_HEIGHT)
+    setHtmlExpanded(false)
+    setHtmlResetKey(current => current + 1)
+  }, [])
+
   return (
     <section className={css.card} data-intelligent-artifact={kind}>
       <div className={css.cardHeader}>
@@ -2071,6 +1945,55 @@ export function IntelligentArtifactBlock({
           <span className={css.cardTitle}>{badgeText}</span>
         </div>
         <div className={css.artifactControls}>
+          {kind === 'mermaid' && effectiveMode === 'preview' && previewAvailable && (
+            <div className={css.zoomGroup} role="group" data-mermaid-zoom={zoom}>
+              <button
+                type="button"
+                className={css.zoomBtn}
+                aria-label={labels.zoomOut}
+                disabled={zoom <= MERMAID_ZOOM_MIN}
+                onClick={() => { setZoom(z => Math.max(MERMAID_ZOOM_MIN, z - MERMAID_ZOOM_STEP)) }}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                className={css.zoomResetBtn}
+                aria-label={labels.zoomReset}
+                onClick={() => { setZoom(100) }}
+              >
+                {`${zoom}%`}
+              </button>
+              <button
+                type="button"
+                className={css.zoomBtn}
+                aria-label={labels.zoomIn}
+                disabled={zoom >= MERMAID_ZOOM_MAX}
+                onClick={() => { setZoom(z => Math.min(MERMAID_ZOOM_MAX, z + MERMAID_ZOOM_STEP)) }}
+              >
+                +
+              </button>
+            </div>
+          )}
+          {kind === 'html' && effectiveMode === 'preview' && previewAvailable && (
+            <div className={css.htmlActionGroup}>
+              <button
+                type="button"
+                className={css.artifactCopyBtn}
+                aria-pressed={htmlExpanded}
+                onClick={() => { setHtmlExpanded(cur => !cur) }}
+              >
+                {htmlExpanded ? labels.htmlCollapse : labels.htmlExpand}
+              </button>
+              <button
+                type="button"
+                className={css.artifactCopyBtn}
+                onClick={onResetHtml}
+              >
+                {labels.htmlReset}
+              </button>
+            </div>
+          )}
           <div className={css.segmentedPill} role="group">
             <button
               type="button"
@@ -2101,17 +2024,42 @@ export function IntelligentArtifactBlock({
       )}
 
       {effectiveMode === 'preview' ? (
-        <div className={css.artifactViewport} data-artifact-preview={kind}>
-          {kind === 'mermaid' && <div className={css.artifactSvgHost}>{mermaidSvg}</div>}
+        <div
+          ref={hostRef}
+          className={css.artifactViewport}
+          data-artifact-preview={kind}
+          data-expanded={htmlExpanded || undefined}
+        >
+          {kind === 'mermaid' && mermaidDiagram !== undefined && (
+            <div className={css.artifactSvgHost}>
+              <div
+                className={css.mermaidZoomCanvas}
+                style={{
+                  width: `${Math.round((mermaidDiagram.width * zoom) / 100)}px`,
+                  minWidth: `${Math.round((mermaidDiagram.width * zoom) / 100)}px`,
+                }}
+              >
+                {mermaidDiagram.svg}
+              </div>
+            </div>
+          )}
           {kind === 'svg' && sanitizedSvg !== undefined && (
             <div className={css.artifactSvgHost} dangerouslySetInnerHTML={{ __html: sanitizedSvg }} />
           )}
           {kind === 'html' && htmlDoc !== undefined && (
             <iframe
+              key={htmlResetKey}
+              ref={iframeRef}
               className={css.artifactIframe}
+              data-html-token={htmlToken}
+              data-expanded={htmlExpanded || undefined}
               sandbox="allow-scripts"
+              referrerPolicy="no-referrer"
               srcDoc={htmlDoc}
               title={labels.htmlSandboxTitle}
+              style={{
+                height: `${htmlExpanded ? Math.max(iframeHeight, 600) : iframeHeight}px`,
+              }}
             />
           )}
         </div>

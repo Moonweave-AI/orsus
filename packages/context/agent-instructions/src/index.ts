@@ -20,6 +20,7 @@ import type { SandboxReadDeny } from '@moonweaveai/orsus-sandbox'
 import type {} from '@moonweaveai/orsus-sandbox-policy'
 import type { Session, UserMessage } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-session-projection'
+import { registerRichLayoutGuidance } from '@moonweaveai/orsus-system-prompt'
 import type { ToolExecution, ToolExecutionResult, ToolExecutionToken } from '@moonweaveai/orsus-tools'
 import { Config, resolveConfig, workspaceBaselineIdentity, type ResolvedConfig } from './config.ts'
 import { findProjectRoot, loadBaselineInstructionSet } from './files.ts'
@@ -101,6 +102,11 @@ function filePathFromExecution(exec: ToolExecution): string | undefined {
 
 export function apply(ctx: Context, config: Config): void {
   const resolved: ResolvedConfig = resolveConfig(config)
+  if (resolved.includeRichLayoutGuidance) {
+    ctx.inject(['systemPrompt'], (scope) => {
+      registerRichLayoutGuidance(scope)
+    })
+  }
   const instructionVersions: InstructionVersionCache = new WeakMap()
   const baselinePreparations = new WeakMap<Session, {
     identity: string

@@ -9,6 +9,9 @@ import { MemorySqliteError } from './errors.ts'
 /** Weights of the recall blend: `0.6 * text + 0.3 * vector + 0.1 * recency`. A disabled vector index contributes 0. */
 export const RECALL_WEIGHTS = { text: 0.6, vector: 0.3, recency: 0.1 } as const
 
+/** Noisy-OR fusion weight applied to multi-hop Personalized PageRank scores in [0, 1]. */
+export const PPR_FUSION_WEIGHT = 0.45
+
 const MS_PER_DAY = 86_400_000
 const MAX_FTS_TERMS = 64
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
@@ -74,6 +77,8 @@ export interface RelevanceSignals {
   readonly similarity: number
   /** Recency in (0, 1]. */
   readonly recency: number
+  /** Multi-hop Personalized PageRank score in [0, 1]; omitted or 0 when graph traversal did not score the fact. */
+  readonly ppr?: number | undefined
   /** True when a query entity (or alias) is among the fact's entities. */
   readonly entityHit: boolean
   /** The fact's decay factor in (0, 1]. */
@@ -82,13 +87,15 @@ export interface RelevanceSignals {
 
 /**
  * Blend the signals of one candidate before trust weighting. Exact entity matches add 1, which ranks them ahead of
- * every text-only match because the rest of the blend is at most 1.
+ * every non-entity match because the rest of the blend is bounded in [0, 1].
  * @param signals - raw signals of the candidate.
  * @returns the relevance score.
  */
 export function blendRelevance(signals: RelevanceSignals): number {
   const text = signals.rank / Math.max(signals.maxRank, Number.MIN_VALUE)
-  const blend = RECALL_WEIGHTS.text * text + RECALL_WEIGHTS.vector * signals.similarity + RECALL_WEIGHTS.recency * signals.recency
+  const base = RECALL_WEIGHTS.text * text + RECALL_WEIGHTS.vector * signals.similarity + RECALL_WEIGHTS.recency * signals.recency
+  const ppr = signals.ppr ?? 0
+  const blend = ppr > 0 ? base + (1 - base) * PPR_FUSION_WEIGHT * Math.min(1, ppr) : base
   return ((signals.entityHit ? 1 : 0) + blend) * signals.recallWeight
 }
 

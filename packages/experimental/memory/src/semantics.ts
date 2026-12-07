@@ -5,10 +5,66 @@
 
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import { MemoryError } from './errors.ts'
-import type { MemoryActor, MemoryFact, MemoryItem, RecallQuery, RecallSpec, Trust } from './types.ts'
+import type { ResidentId } from './ids.ts'
+import type {
+  MemoryActor, MemoryFact, MemoryItem, MemoryScope, MemoryScopeLayer, RecallQuery, RecallSpec, Trust,
+} from './types.ts'
 
 /** Every trust level, most trusted first. */
 export const TRUST_LEVELS: readonly Trust[] = ['verified', 'internal', 'untrusted']
+
+/** All five memory scope layers ordered from narrowest (ephemeral) to broadest (cross-space user). */
+export const MEMORY_SCOPE_LAYERS: readonly MemoryScopeLayer[] = ['session', 'agent', 'project', 'space', 'global']
+
+/**
+ * Derive the default backward-compatible scope for a resident id.
+ * @param resident - resident owner identifier.
+ * @returns an `agent`-layer scope keyed by the resident id.
+ */
+export function defaultScopeForResident(resident: ResidentId): MemoryScope {
+  return { layer: 'agent', id: resident }
+}
+
+/**
+ * Format a memory scope as a deterministic composite key (`layer:id`).
+ * @param scope - scope layer and identifier.
+ * @returns canonical scope key string.
+ */
+export function scopeKey(scope: MemoryScope): string {
+  return `${scope.layer}:${scope.id}`
+}
+
+/**
+ * Resolve the ordered list of scopes a query should search across the 5-layer hierarchy.
+ * @param resident - legacy resident owner identifier used when no explicit scope is provided.
+ * @param scope - single target scope.
+ * @param scopes - explicit ordered inheritance chain (e.g. session -> agent -> project -> space -> global).
+ * @param layers - optional layer filter restricting which scopes are included.
+ * @returns deduplicated scopes in precedence order.
+ */
+export function resolveScopeChain(
+  resident: ResidentId,
+  scope?: MemoryScope | undefined,
+  scopes?: readonly MemoryScope[] | undefined,
+  layers?: readonly MemoryScopeLayer[] | undefined,
+): readonly MemoryScope[] {
+  const base: readonly MemoryScope[] = scopes !== undefined && scopes.length > 0
+    ? scopes
+    : scope !== undefined
+      ? [scope]
+      : [defaultScopeForResident(resident)]
+  const allowed = layers === undefined || layers.length === 0 ? undefined : new Set<MemoryScopeLayer>(layers)
+  const seen = new Set<string>()
+  const resolved: MemoryScope[] = []
+  for (const entry of base) {
+    if (allowed !== undefined && !allowed.has(entry.layer)) continue
+    const key = scopeKey(entry)
+    if (seen.has(key)) continue
+    seen.add(key)
+    resolved.push(entry)
+  }
+  return resolved
+}
 
 /**
  * Compare a trust level with a minimum.
@@ -59,6 +115,10 @@ export function resolveRecallQuery(query: RecallQuery, now: Date): RecallSpec {
   if (Number.isNaN(recordedBy.getTime())) throw new MemoryError('memory: recall recordedBy is an invalid date', 'MEMORY_INVALID_REQUEST')
   return {
     resident: query.resident,
+    ...(query.scope === undefined ? {} : { scope: query.scope }),
+    ...(query.scopes === undefined ? {} : { scopes: query.scopes }),
+    ...(query.layers === undefined ? {} : { layers: query.layers }),
+    ...(query.kinds === undefined ? {} : { kinds: query.kinds }),
     text: query.text,
     entities: query.entities ?? [],
     asOf,
@@ -84,8 +144,13 @@ export function scoreFact(fact: MemoryFact, relevance: number, untrustedWeight: 
     entities: fact.entities,
     ...(fact.entity === undefined ? {} : { entity: fact.entity }),
     ...(fact.predicate === undefined ? {} : { predicate: fact.predicate }),
+    ...(fact.scope === undefined ? {} : { scope: fact.scope }),
+    ...(fact.kind === undefined ? {} : { kind: fact.kind }),
+    ...(fact.pinned === undefined ? {} : { pinned: fact.pinned }),
+    ...(fact.accessCount === undefined ? {} : { accessCount: fact.accessCount }),
     validFrom: fact.validFrom,
     ...(fact.invalidAt === undefined ? {} : { invalidAt: fact.invalidAt }),
+    ...(fact.archivedAt === undefined ? {} : { archivedAt: fact.archivedAt }),
     source: fact.source,
     trust: fact.trust,
     score: untrusted ? relevance * untrustedWeight : relevance,

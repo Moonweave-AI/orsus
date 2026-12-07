@@ -13,7 +13,7 @@ import { MemorySqliteError } from './errors.ts'
  * Schema version this build writes. It only increases: a new release appends one {@link Migration} to
  * {@link MIGRATIONS} and raises this constant by one. A file with a larger stored version is refused, never opened.
  */
-export const MEMORY_SQLITE_SCHEMA_VERSION = 4
+export const MEMORY_SQLITE_SCHEMA_VERSION = 5
 
 /** Supported SQLite journal modes; `wal` is the default and the others serve filesystems without shared memory. */
 export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
@@ -162,6 +162,74 @@ export const MIGRATIONS: readonly Migration[] = [
       const update = db.prepare('UPDATE facts SET conflict_key = ? WHERE id = ?')
       const part = (name: string): string => name.normalize('NFC').replace(/\s+/gu, ' ').trim().toLowerCase()
       for (const row of keyed) update.run(JSON.stringify([part(String(row['entity'])), part(String(row['predicate']))]), String(row['id']))
+    },
+  },
+  {
+    version: 5,
+    up(db) {
+      db.exec(`
+        ALTER TABLE facts ADD COLUMN scope_layer TEXT NOT NULL DEFAULT 'agent'
+          CHECK (scope_layer IN ('session', 'agent', 'project', 'space', 'global'));
+        ALTER TABLE facts ADD COLUMN scope_id TEXT NOT NULL DEFAULT '';
+        ALTER TABLE facts ADD COLUMN kind TEXT NOT NULL DEFAULT 'fact'
+          CHECK (kind IN ('fact', 'episode', 'procedure', 'preference'));
+        ALTER TABLE facts ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE facts ADD COLUMN access_count INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE facts ADD COLUMN archived_at INTEGER;
+        UPDATE facts SET scope_id = resident WHERE scope_id = '';
+        CREATE INDEX facts_by_scope ON facts (scope_layer, scope_id, valid_from DESC, id);
+
+        ALTER TABLE episodes ADD COLUMN scope_layer TEXT NOT NULL DEFAULT 'agent'
+          CHECK (scope_layer IN ('session', 'agent', 'project', 'space', 'global'));
+        ALTER TABLE episodes ADD COLUMN scope_id TEXT NOT NULL DEFAULT '';
+        UPDATE episodes SET scope_id = resident WHERE scope_id = '';
+        CREATE INDEX episodes_by_scope ON episodes (scope_layer, scope_id, created_at DESC);
+
+        ALTER TABLE procedures ADD COLUMN scope_layer TEXT NOT NULL DEFAULT 'agent'
+          CHECK (scope_layer IN ('session', 'agent', 'project', 'space', 'global'));
+        ALTER TABLE procedures ADD COLUMN scope_id TEXT NOT NULL DEFAULT '';
+        UPDATE procedures SET scope_id = resident WHERE scope_id = '';
+        CREATE INDEX procedures_by_scope ON procedures (scope_layer, scope_id, created_at DESC);
+
+        CREATE TABLE memory_edges (
+          id                    TEXT PRIMARY KEY,
+          scope_layer           TEXT NOT NULL CHECK (scope_layer IN ('session', 'agent', 'project', 'space', 'global')),
+          scope_id              TEXT NOT NULL,
+          resident              TEXT NOT NULL,
+          source_entity         TEXT NOT NULL,
+          source_entity_key     TEXT NOT NULL,
+          relation              TEXT NOT NULL,
+          relation_key          TEXT NOT NULL,
+          target_entity         TEXT NOT NULL,
+          target_entity_key     TEXT NOT NULL,
+          fact_id               TEXT REFERENCES facts (id),
+          weight                REAL NOT NULL DEFAULT 1.0,
+          valid_from            INTEGER NOT NULL,
+          valid_to              INTEGER,
+          recorded_at           INTEGER NOT NULL,
+          invalidated_at        INTEGER,
+          superseded_by_edge_id TEXT REFERENCES memory_edges (id)
+        ) STRICT;
+        CREATE INDEX memory_edges_by_scope ON memory_edges (scope_layer, scope_id, valid_from DESC);
+        CREATE INDEX memory_edges_by_source ON memory_edges (source_entity_key, relation_key);
+        CREATE INDEX memory_edges_by_target ON memory_edges (target_entity_key, relation_key);
+        CREATE INDEX memory_edges_by_fact ON memory_edges (fact_id) WHERE fact_id IS NOT NULL;
+
+        CREATE TABLE consolidation_runs (
+          id                  TEXT PRIMARY KEY,
+          scope_key           TEXT NOT NULL,
+          resident            TEXT NOT NULL,
+          started_at          INTEGER NOT NULL,
+          finished_at         INTEGER NOT NULL,
+          promoted_count      INTEGER NOT NULL DEFAULT 0,
+          merged_count        INTEGER NOT NULL DEFAULT 0,
+          invalidated_count   INTEGER NOT NULL DEFAULT 0,
+          contradictions_json TEXT NOT NULL DEFAULT '[]',
+          summary             TEXT NOT NULL DEFAULT ''
+        ) STRICT;
+        CREATE INDEX consolidation_runs_by_resident ON consolidation_runs (resident, finished_at DESC);
+        CREATE INDEX consolidation_runs_by_scope ON consolidation_runs (scope_key, finished_at DESC);
+      `)
     },
   },
 ]

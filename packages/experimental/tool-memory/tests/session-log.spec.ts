@@ -53,6 +53,6 @@ describe('memory tools in a recorded turn', () => {
     expect(events[remembered.source.seq]?.type).toBe('tool/call')
     expect(events[remembered.source.seq]?.data).toMatchObject({ name: 'memory_remember' })
     expect(fixture.link.requests).toHaveLength(1)
-    expect(results[2]!.data.meta).toEqual({ requestId: 'forget-1', status: 'pending' })
+    expect(results[2]!.data.meta).toMatchObject({ requestId: 'forget-1', status: 'pending', factId: 'fact-1' })
   })
 })

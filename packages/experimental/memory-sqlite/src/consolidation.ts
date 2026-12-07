@@ -1,7 +1,11 @@
 /** Conservative alias discovery and structured valid-time conflict resolution inside the caller's transaction. */
 
 import type { DatabaseSync } from 'node:sqlite'
-import { FactId, TRUST_LEVELS, isTrustAtLeast, type ResidentId, type Trust } from '@moonweaveai/orsus-experimental-memory'
+import {
+  FactId, TRUST_LEVELS, conflictingGroups, describeConflict, isTrustAtLeast,
+  type MemoryContradiction, type MemoryFact, type ResidentId, type Trust,
+} from '@moonweaveai/orsus-experimental-memory'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { entityKey } from './search.ts'
 
 function normalized(text: string): string {
@@ -124,4 +128,84 @@ export function consolidateFacts(db: DatabaseSync, resident: ResidentId, at: num
     }
   }
   return invalidated
+}
+
+/**
+ * Supersede conflicting older bi-temporal edges sharing `(scope_layer, scope_id, source_entity_key, relation_key)`
+ * when a newer edge states a different target entity. Marks `invalidated_at` and `superseded_by_edge_id` non-destructively.
+ * @param db - open connection inside the caller's write transaction.
+ * @param resident - resident whose edges are examined.
+ * @param at - pass instant; future edges are excluded.
+ * @returns number of superseded edges updated.
+ */
+export function consolidateEdges(db: DatabaseSync, resident: ResidentId, at: number): number {
+  const rows = db.prepare(`SELECT id, scope_layer, scope_id, source_entity_key, relation_key, target_entity_key, valid_from
+    FROM memory_edges
+    WHERE resident = ? AND invalidated_at IS NULL AND valid_from <= ?
+    ORDER BY valid_from DESC, recorded_at DESC, id ASC`).all(resident, at)
+  const grouped = new Map<string, Array<(typeof rows)[number]>>()
+  for (const row of rows) {
+    const key = JSON.stringify([
+      String(row['scope_layer']),
+      String(row['scope_id']),
+      String(row['source_entity_key']),
+      String(row['relation_key']),
+    ])
+    const list = grouped.get(key) ?? []
+    list.push(row)
+    grouped.set(key, list)
+  }
+  let superseded = 0
+  const update = db.prepare('UPDATE memory_edges SET invalidated_at = ?, superseded_by_edge_id = ? WHERE id = ?')
+  for (const group of grouped.values()) {
+    const winner = group[0]
+    if (winner === undefined) continue
+    const winnerTarget = String(winner['target_entity_key'])
+    const winnerId = String(winner['id'])
+    const winnerFrom = Number(winner['valid_from'])
+    for (const candidate of group.slice(1)) {
+      if (String(candidate['target_entity_key']) === winnerTarget) continue
+      const candidateFrom = Number(candidate['valid_from'])
+      if (candidateFrom >= winnerFrom) continue
+      update.run(winnerFrom, winnerId, String(candidate['id']))
+      superseded += 1
+    }
+  }
+  return superseded
+}
+
+/**
+ * Collect unresolved current contradictions for a resident so consolidation runs can surface them for human review.
+ * @param db - open connection.
+ * @param resident - resident whose current facts are scanned.
+ * @param at - evaluation instant in epoch milliseconds.
+ * @returns every active contradiction group.
+ */
+export function collectUnresolvedContradictions(
+  db: DatabaseSync,
+  resident: ResidentId,
+  at: number,
+): readonly MemoryContradiction[] {
+  const rows = db.prepare(`SELECT id, statement, entity, predicate, valid_from, invalid_at, source_session, source_seq, trust
+    FROM facts
+    WHERE resident = ? AND entity IS NOT NULL AND predicate IS NOT NULL
+      AND valid_from <= ? AND (invalid_at IS NULL OR invalid_at > ?)`)
+    .all(resident, at, at)
+  const facts: MemoryFact[] = rows.map(row => ({
+    id: FactId(String(row['id'])),
+    statement: String(row['statement']),
+    entities: [],
+    entity: String(row['entity']),
+    predicate: String(row['predicate']),
+    validFrom: new Date(Number(row['valid_from'])),
+    ...(row['invalid_at'] === null ? {} : { invalidAt: new Date(Number(row['invalid_at'])) }),
+    source: { session: SessionId(String(row['source_session'])), seq: Number(row['source_seq']) },
+    trust: row['trust'] as Trust,
+  }))
+  const contradictions: MemoryContradiction[] = []
+  for (const group of conflictingGroups(facts)) {
+    const described = describeConflict(group)
+    if (described !== undefined) contradictions.push(described)
+  }
+  return contradictions
 }

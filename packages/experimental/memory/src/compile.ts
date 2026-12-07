@@ -6,7 +6,8 @@
 import { MemoryError } from './errors.ts'
 import { isTrustAtLeast, leastTrusted, resolveRecallQuery, scoreFact, TRUST_LEVELS } from './semantics.ts'
 import type {
-  CompileOptions, CompileQuery, CompileSpec, MemoryBundle, MemoryContradiction, MemoryEpisodeItem, MemoryFact, MemoryItem, Trust,
+  CompileOptions, CompileQuery, CompileSpec, MemoryBundle, MemoryContradiction, MemoryEpisodeItem, MemoryFact,
+  MemoryItem, MemoryProcedureItem, Trust,
 } from './types.ts'
 import type { FactId } from './ids.ts'
 
@@ -18,6 +19,8 @@ export interface BundleInput {
   readonly groups: readonly (readonly MemoryFact[])[]
   /** Ranked candidate episodes, best first. */
   readonly episodes: readonly MemoryEpisodeItem[]
+  /** Ranked candidate procedures compiled into the prompt bundle when supplied. */
+  readonly procedures?: readonly MemoryProcedureItem[] | undefined
   readonly tokenBudget: number
   /** Characters per estimated token; a positive finite number. */
   readonly charsPerToken: number
@@ -53,6 +56,10 @@ export function resolveCompile(query: CompileQuery, options: CompileOptions, now
       resident: query.resident,
       text: query.text,
       limit: query.limit,
+      ...query.scope === undefined ? {} : { scope: query.scope },
+      ...query.scopes === undefined ? {} : { scopes: query.scopes },
+      ...query.layers === undefined ? {} : { layers: query.layers },
+      ...query.kinds === undefined ? {} : { kinds: query.kinds },
       ...query.entities === undefined ? {} : { entities: query.entities },
       ...options.asOf === undefined ? {} : { asOf: options.asOf },
       ...options.recordedBy === undefined ? {} : { recordedBy: options.recordedBy },
@@ -182,14 +189,56 @@ export function packBundle(input: BundleInput): MemoryBundle {
     tokens += cost
     episodes.push(episode)
   }
-  const levels: Trust[] = [...facts.map(item => item.trust), ...episodes.map(item => item.trust)]
+  const procedures: MemoryProcedureItem[] | undefined = input.procedures === undefined ? undefined : []
+  if (input.procedures !== undefined && procedures !== undefined) {
+    for (const procedure of input.procedures) {
+      const cost = estimateTokens(`${procedure.name}: ${procedure.description}`, input.charsPerToken)
+      if (tokens + cost > input.tokenBudget) {
+        omitted += 1
+        continue
+      }
+      tokens += cost
+      procedures.push(procedure)
+    }
+  }
+  const levels: Trust[] = [
+    ...facts.map(item => item.trust),
+    ...episodes.map(item => item.trust),
+    ...(procedures ?? []).map(item => item.trust),
+  ]
   const [first, ...more] = levels
   return {
-    facts, episodes, contradictions,
+    facts,
+    episodes,
+    ...(procedures === undefined ? {} : { procedures }),
+    contradictions,
     trustFloor: first === undefined ? 'verified' : leastTrusted([first, ...more]),
     tokens,
     omitted,
   }
+}
+
+/**
+ * Check a trust level against a minimum for procedures and rank by score, success rate, then id.
+ * @param procedures - scored candidate procedures.
+ * @param minTrust - least trusted level admitted.
+ * @param limit - maximum number returned.
+ * @returns the admitted procedures, best score first, truncated to `limit`.
+ */
+export function selectProcedures(
+  procedures: readonly MemoryProcedureItem[],
+  minTrust: Trust,
+  limit: number,
+): readonly MemoryProcedureItem[] {
+  return procedures
+    .filter(item => isTrustAtLeast(item.trust, minTrust))
+    .sort((a, b) => {
+      if (a.score !== b.score) return b.score - a.score
+      if (a.successes !== b.successes) return b.successes - a.successes
+      if (a.id === b.id) return 0
+      return a.id < b.id ? -1 : 1
+    })
+    .slice(0, limit)
 }
 
 /**

@@ -1,15 +1,17 @@
 /**
- * Intervention policy (`ctx.intervention`) and the `notify` tool: a resident's proactive message is delivered now,
- * held for a digest, or dropped by `value * urgency * confidence` against the cost of interrupting the human, a daily
- * budget, and per resident and class thresholds that learn from feedback.
+ * Canonical Social Attention Interrupt Gate (`ctx.intervention`), Inner Thoughts thought reservoir, presence &
+ * busy-probe sensing, and the `notify` model tool.
  * @module @moonweaveai/orsus-experimental-intervention
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import { ChannelThreadId } from '@moonweaveai/orsus-experimental-channels'
 import type {} from '@moonweaveai/orsus-experimental-autonomy'
+import type {} from '@moonweaveai/orsus-experimental-duty'
+import type {} from '@moonweaveai/orsus-experimental-heartbeat'
 import type {} from '@moonweaveai/orsus-experimental-human-inbox'
 import type {} from '@moonweaveai/orsus-experimental-resident'
+import type { Session, SessionEvent, SessionId } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-storage-domain'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import { Config, resolveInterventionSpec, type ConfigInput } from './config.ts'
@@ -24,13 +26,15 @@ export * from './errors.ts'
 export * from './types.ts'
 export * from './config.ts'
 export * from './policy.ts'
+export * from './reservoir.ts'
+export * from './presence.ts'
 export * from './schema.ts'
 export * from './service.ts'
 export * from './tool.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
-    /** Intervention policy, thresholds, digest, and notification log. */
+    /** Canonical Social Attention Interrupt Gate, thought reservoir, presence sensing, digest, and notification log. */
     intervention: InterventionService
   }
 }
@@ -57,6 +61,18 @@ export interface InterventionPlugin {
   readonly inject: typeof inject
   readonly Config: typeof Config
   apply(ctx: Context, config: Config): Promise<void>
+}
+
+interface OptionalTakeoverHostContext {
+  get(key: 'environmentTakeover'): { list(): readonly unknown[] } | undefined
+}
+
+interface OptionalDutyGateHost {
+  setInterruptGate?(gate: InterventionService): () => void
+}
+
+interface OptionalSessionEventContext {
+  on(event: 'session/event', listener: (session: Session, event: SessionEvent) => void): () => void
 }
 
 /* jscpd:ignore-start -- each package declares its own Cordis plugin exports; sharing them would need a new cross-package dependency. */
@@ -114,10 +130,56 @@ async function start(ctx: Context, config: Config, options: InterventionPluginOp
     yield ctx.provide('intervention', service)
     service.start()
     yield () => service.stop()
+
+    // Automatically guard against interrupting during human environment takeover or active interactive turns.
+    const takeoverHost: OptionalTakeoverHostContext = ctx
+    yield service.registerBusyProbe({
+      name: 'environment-takeover',
+      isBusy: () => (takeoverHost.get('environmentTakeover')?.list().length ?? 0) > 0,
+    })
+    const activeInteractiveSessions = new Set<SessionId>()
+    const dutyTriggerSessions = new Set<SessionId>()
+    const sessionEvents: OptionalSessionEventContext = ctx
+    yield sessionEvents.on('session/event', (session, event) => {
+      if (event.type === 'user/message') {
+        if (event.data.source.kind === 'duty-trigger') {
+          dutyTriggerSessions.add(session.id)
+        } else {
+          dutyTriggerSessions.delete(session.id)
+          activeInteractiveSessions.add(session.id)
+        }
+      } else if (event.type === 'turn/start' && !dutyTriggerSessions.has(session.id)) {
+        activeInteractiveSessions.add(session.id)
+      } else if (event.type === 'turn/end') {
+        activeInteractiveSessions.delete(session.id)
+        dutyTriggerSessions.delete(session.id)
+      }
+    })
+    yield service.registerBusyProbe({
+      name: 'interactive-turn',
+      isBusy: () => activeInteractiveSessions.size > 0,
+    })
+
     const tool = createNotifyTool(ctx.residentCharters, service)
     ctx.tools.register(tool)
     ctx.tools.attestEffect(tool, { plugin: PLUGIN, effect: 'write' })
   }, 'intervention.service')
+
+  ctx.inject(['duties', 'intervention'], (scope) => {
+    const duties: OptionalDutyGateHost = scope.duties
+    const registerGate = duties.setInterruptGate
+    if (typeof registerGate === 'function') {
+      scope.effect(() => registerGate.call(duties, scope.intervention), 'intervention.duty-gate')
+    }
+  })
+
+  ctx.inject(['heartbeat', 'intervention'], (scope) => {
+    scope.effect(() => scope.heartbeat.registerBusyProbe({
+      name: 'social-attention-busy',
+      isBusy: () => scope.intervention.isEnvironmentBusy('$local').busy,
+    }), 'intervention.heartbeat-busy-probe')
+  })
+
   ctx.inject(['autonomy'], (scope) => {
     scope.effect(() => scope.autonomy.registerClassifier(call => call.toolName === NOTIFY_TOOL_NAME
       ? { kind: 'class', actionClass: audienceOf(call.input) === 'owner' ? 'message-human' : 'external-send' }

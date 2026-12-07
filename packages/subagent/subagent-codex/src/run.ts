@@ -17,6 +17,9 @@ import type { SessionId } from '@moonweaveai/orsus-session'
 import {
   settleRunResult,
   subprocessRunHandle,
+  type HarnessApprovalForwardResult,
+  type HarnessRunEvent,
+  type HarnessTelemetry,
   type SubagentResult,
   type SubagentRun,
   type SubagentStartRequest,
@@ -29,8 +32,21 @@ import type {
 } from '@moonweaveai/orsus-subprocess'
 import {
   CodexAppServerWire,
+  type CodexApprovalPrompt,
   type CodexWireFailureFacts,
 } from './wire.ts'
+
+export type { CodexApprovalPrompt } from './wire.ts'
+
+/** Extended Codex run handle exposing live interrupt, steer, and token/cost telemetry. */
+export interface CodexSubagentRun extends SubagentRun {
+  /** Issue best-effort remote turn/interrupt and local cancellation. */
+  interrupt(): void
+  /** Deliver a mid-run steering prompt to the active Codex app-server turn. */
+  steer(message: string): Promise<boolean>
+  /** Read latest accumulated token/cost telemetry observed from app-server events. */
+  telemetry(): HarnessTelemetry
+}
 
 /** Default POSIX grace between subprocess termination tiers. */
 export const DEFAULT_DISPOSE_GRACE_MS = 3_000
@@ -150,6 +166,14 @@ export interface CodexRunSpec {
   readonly disposeGraceMs: number
   /** Shared subprocess service spawn operation. */
   readonly spawn: (spec: SubprocessSpawnSpec) => SubprocessHandle
+  /** Optional harness identifier attached to normalized {@link HarnessRunEvent} emissions. */
+  readonly harnessId?: string | undefined
+  /** Optional scheduler run identifier attached to normalized {@link HarnessRunEvent} emissions. */
+  readonly runId?: string | undefined
+  /** Optional normalized event sink receiving output chunks, tool calls, approvals, and telemetry. */
+  readonly onEvent?: ((event: HarnessRunEvent) => void) | undefined
+  /** Optional unified approval bridge forwarding Codex approval requests to `ctx.approval`. */
+  readonly requestApproval?: ((prompt: CodexApprovalPrompt) => Promise<HarnessApprovalForwardResult>) | undefined
   /** Diagnostic sink for a post-publication error flattened into a result. */
   readonly onError?: (error: Error, stopReason: SubagentStopReason) => void
 }
@@ -225,7 +249,7 @@ export async function disposeCodexChild(
 export async function startCodexRun(
   request: SubagentStartRequest,
   spec: CodexRunSpec,
-): Promise<SubagentRun> {
+): Promise<CodexSubagentRun> {
   const texts = textTask(request.prompt)
   if (request.signal.aborted) {
     throw new Error('subagent-codex: request was aborted before app-server startup')
@@ -247,11 +271,18 @@ export async function startCodexRun(
     }, thrown(error))
   }
 
+  const publishedId = brandString<SessionId>(randomUUID())
   const wire = new CodexAppServerWire(
     child.stdout as NonNullable<SubprocessHandle['stdout']>,
     child.stdin as NonNullable<SubprocessHandle['stdin']>,
     spec.permissionMode,
     spec.model,
+    {
+      harnessId: spec.harnessId ?? 'codex',
+      runId: spec.runId ?? publishedId,
+      onEvent: spec.onEvent,
+      requestApproval: spec.requestApproval,
+    },
   )
   const onStderr = (chunk: Buffer | string): void => {
     const bytes = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
@@ -428,12 +459,24 @@ export async function startCodexRun(
     onAbort,
   })
 
-  return subprocessRunHandle({
-    id: brandString<SessionId>(randomUUID()),
+  const baseHandle = subprocessRunHandle({
+    id: publishedId,
     result,
     signal: request.signal,
     onAbort,
     requestCancel,
     teardown: disposeProcess,
   })
+  return {
+    ...baseHandle,
+    interrupt(): void {
+      requestCancel()
+    },
+    steer(message: string): Promise<boolean> {
+      return wire.steer(message, runAbort.signal)
+    },
+    telemetry(): HarnessTelemetry {
+      return wire.collectTelemetry()
+    },
+  }
 }

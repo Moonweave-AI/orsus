@@ -4,6 +4,8 @@
  * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/home/entity
  */
 
+import type { HomeProactiveSummary } from '../proactive/types.ts'
+
 /** Name of the Home aggregate kind on the workspace domain. */
 export const HOME_KIND = 'home'
 
@@ -118,6 +120,8 @@ export type HomeFields = {
   readonly layout: { readonly order: HomeSectionName[]; readonly hidden: HomeSectionName[] }
   readonly onboarding: { readonly dismissed: boolean; readonly steps: HomeStep[] }
   readonly choices: HomeChoices
+  /** Optional proactive digest, check-in card, and top inner thoughts when proactive services are active. */
+  readonly proactive?: HomeProactiveSummary
 }
 
 /** Input of `capture`. */

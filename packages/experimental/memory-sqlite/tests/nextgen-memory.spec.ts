@@ -1,0 +1,236 @@
+/** Next-gen memory: 5-layer scopes, local semantic vectors, HippoRAG PPR, turn extraction, and consolidation. */
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { LOCAL_SEMANTIC_MODEL } from '../src/index.ts'
+import { alice, day, inspect, mount, owner, source, tempHome, write } from './support.ts'
+
+describe('5-layer scope hierarchy and isolation', () => {
+  it('inherits across session -> agent -> project -> space -> global while isolating foreign scopes', async () => {
+    const { memory } = await mount()
+    const scopes = [
+      { layer: 'session', id: 'sess-a' },
+      { layer: 'agent', id: alice },
+      { layer: 'project', id: 'proj-a' },
+      { layer: 'space', id: 'space-a' },
+      { layer: 'global', id: 'user-1' },
+    ] as const
+
+    await memory.remember(write('User prefers concise TypeScript answers', { scope: scopes[4], kind: 'preference' }))
+    await memory.remember(write('Space org uses pnpm workspaces', { scope: scopes[3] }))
+    await memory.remember(write('Project Alpha uses SQLite WAL', { scope: scopes[2] }))
+    await memory.remember(write('Agent Alice owns release coordination', { scope: scopes[1] }))
+    await memory.remember(write('Session working note: check alpha migration', { scope: scopes[0] }))
+    // Foreign scopes that must never leak into proj-a / space-a / sess-a recall
+    await memory.remember(write('Project Beta secret SQLite WAL config', { scope: { layer: 'project', id: 'proj-b' } }))
+    await memory.remember(write('Space Beta pnpm workspaces rule', { scope: { layer: 'space', id: 'space-b' } }))
+
+    const recalled = await memory.recallWithTrace({
+      resident: alice,
+      scopes,
+      text: 'SQLite WAL pnpm workspaces release concise migration',
+      limit: 10,
+    })
+    const statements = recalled.items.map(item => item.statement)
+    expect(statements).toContain('Project Alpha uses SQLite WAL')
+    expect(statements).toContain('Space org uses pnpm workspaces')
+    expect(statements).toContain('Agent Alice owns release coordination')
+    expect(statements).toContain('Session working note: check alpha migration')
+    expect(statements).not.toContain('Project Beta secret SQLite WAL config')
+    expect(statements).not.toContain('Space Beta pnpm workspaces rule')
+    expect(recalled.trace.scopesSearched).toHaveLength(5)
+
+    // Layer filter narrows to global + project only.
+    const filtered = await memory.recall({
+      resident: alice,
+      scopes,
+      layers: ['global', 'project'],
+      text: 'SQLite concise pnpm',
+      limit: 10,
+    })
+    expect(filtered.every(item => item.scope?.layer === 'global' || item.scope?.layer === 'project')).toBe(true)
+    expect(filtered.map(item => item.statement)).toContain('Project Alpha uses SQLite WAL')
+    expect(filtered.map(item => item.statement)).toContain('User prefers concise TypeScript answers')
+  })
+})
+
+describe('active zero-dependency local semantic embedder', () => {
+  it('embeds facts automatically without external config and recalls synonym matches via vector cosine', async () => {
+    const home = await tempHome()
+    const { memory } = await mount({ dshHome: home, path: 'local-vec.sqlite' })
+    await memory.remember(write('Production deployment rollout schedule runs every Tuesday'))
+    await memory.remember(write('Kitchen coffee grinder needs descaling'))
+
+    const db = inspect(join(home, 'local-vec.sqlite'))
+    const vectorRows = db.prepare('SELECT model, dimensions FROM fact_vectors').all()
+    db.close()
+    expect(vectorRows).toHaveLength(2)
+    expect(vectorRows[0]).toMatchObject({ model: LOCAL_SEMANTIC_MODEL, dimensions: 384 })
+
+    // Query shares semantic cluster ("publish"/"release" -> cluster_deploy, "calendar"/"cron" -> cluster_schedule)
+    // with ZERO exact FTS words from "Production deployment rollout schedule runs every Tuesday".
+    const { items, trace } = await memory.recallWithTrace({
+      resident: alice,
+      text: 'release publish calendar',
+      limit: 5,
+    })
+    expect(items).toHaveLength(1)
+    expect(items[0]?.statement).toBe('Production deployment rollout schedule runs every Tuesday')
+    expect(trace.scoreBreakdown[0]?.vector).toBeGreaterThan(0.15)
+    expect(trace.scoreBreakdown[0]?.fts).toBe(0)
+  })
+})
+
+describe('bi-temporal knowledge graph and HippoRAG multi-hop PPR', () => {
+  it('discovers 2-hop and 3-hop facts sharing zero lexical tokens with the query and tracks edge succession', async () => {
+    const { memory } = await mount()
+    const f1 = await memory.remember(write('Atlas depends on MercuryAuth', {
+      entities: ['Atlas', 'MercuryAuth'],
+      validFrom: day(1),
+      relations: [{ sourceEntity: 'Atlas', relation: 'depends_on', targetEntity: 'MercuryAuth' }],
+    }))
+    await memory.remember(write('MercuryAuth uses ValkeyCache', {
+      entities: ['MercuryAuth', 'ValkeyCache'],
+      validFrom: day(1),
+      relations: [{ sourceEntity: 'MercuryAuth', relation: 'uses', targetEntity: 'ValkeyCache' }],
+    }))
+    await memory.remember(write('ValkeyCache hosted_in FrankfurtRegion', {
+      entities: ['ValkeyCache', 'FrankfurtRegion'],
+      validFrom: day(1),
+      relations: [{ sourceEntity: 'ValkeyCache', relation: 'hosted_in', targetEntity: 'FrankfurtRegion' }],
+    }))
+    const threeHopFact = await memory.remember(write('GDPR encryption keys rotate every 90 days in FrankfurtRegion', {
+      entities: ['FrankfurtRegion'],
+      validFrom: day(1),
+    }))
+    expect(f1).toBeTruthy()
+
+    const { items, trace } = await memory.recallWithTrace({
+      resident: alice,
+      text: 'Atlas',
+      limit: 10,
+    })
+    const ids = items.map(item => item.id)
+    expect(ids).toContain(threeHopFact)
+    expect(trace.pprHops).toBeGreaterThanOrEqual(2)
+    const threeHopBreakdown = trace.scoreBreakdown.find(entry => entry.factId === threeHopFact)
+    expect(threeHopBreakdown?.ppr).toBeGreaterThan(0)
+    expect(threeHopBreakdown?.fts).toBe(0)
+
+    // Non-destructive edge succession when MercuryAuth switches from ValkeyCache to DragonflyCache on day 5.
+    await memory.remember(write('MercuryAuth migrated to DragonflyCache', {
+      entities: ['MercuryAuth', 'DragonflyCache'],
+      validFrom: day(5),
+      relations: [{ sourceEntity: 'MercuryAuth', relation: 'uses', targetEntity: 'DragonflyCache' }],
+    }))
+    const edges = await memory.listEdges(alice, { includeInvalidated: true, limit: 20 })
+    const oldEdge = edges.find(edge => edge.sourceEntity === 'MercuryAuth' && edge.targetEntity === 'ValkeyCache')
+    const newEdge = edges.find(edge => edge.sourceEntity === 'MercuryAuth' && edge.targetEntity === 'DragonflyCache')
+    expect(oldEdge?.invalidatedAt).toEqual(day(5))
+    expect(oldEdge?.supersededByEdgeId).toBe(newEdge?.id)
+    expect(newEdge?.invalidatedAt).toBeUndefined()
+  })
+})
+
+describe('procedures in compile() and transparent RetrievalTrace', () => {
+  it('compiles matching procedures alongside facts and emits complete RetrievalTrace', async () => {
+    const { memory } = await mount()
+    await memory.remember(write('Rollback checklist verifies database schema first', { entities: ['rollback'] }))
+    const procId = await memory.recordProcedure({
+      resident: alice,
+      name: 'staging-rollback',
+      skill: 'rollback-skill',
+      description: 'Execute staging rollback and verify health endpoints',
+      source,
+      trust: 'verified',
+    })
+    await memory.recordProcedureOutcome(alice, procId, 'success', day(10))
+
+    const bundle = await memory.compile(
+      { resident: alice, text: 'staging rollback', limit: 5 },
+      { tokenBudget: 500 },
+    )
+    expect(bundle.facts).toHaveLength(1)
+    expect(bundle.procedures).toHaveLength(1)
+    expect(bundle.procedures?.[0]?.name).toBe('staging-rollback')
+    expect(bundle.trace).toBeDefined()
+    expect(bundle.trace?.tokenBudgetMax).toBe(500)
+    expect(bundle.trace?.tokenBudgetUsed).toBe(bundle.tokens)
+    expect(bundle.trace?.scoreBreakdown).toHaveLength(1)
+  })
+})
+
+describe('automatic turn-end extraction and sleep-time consolidation', () => {
+  it('extracts preferences, decisions, entity triples, procedures, and episodes without duplicating', async () => {
+    const { memory } = await mount()
+    const input = {
+      resident: alice,
+      scope: { layer: 'project' as const, id: 'proj-orsus' },
+      session: SessionId('sess-extract'),
+      seq: 12,
+      userText: 'I always prefer strict TypeScript configs. We decided to standardize on pnpm workspaces. Gateway depends on AuthService.',
+      assistantText: 'Workflow: Deploy checklist\n1. Run typecheck across packages\n2. Execute focused vitest suites\n3. Publish build artifacts',
+      at: day(10),
+    }
+
+    const first = await memory.extractFromTurn(input)
+    expect(first.factIds.length).toBeGreaterThanOrEqual(3)
+    expect(first.edgeIds.length).toBeGreaterThanOrEqual(1)
+    expect(first.procedureIds).toHaveLength(1)
+    expect(first.episodeRecorded).toBe(true)
+    expect(first.skippedDuplicates).toBe(0)
+
+    const second = await memory.extractFromTurn(input)
+    expect(second.factIds).toHaveLength(0)
+    expect(second.procedureIds).toHaveLength(0)
+    expect(second.skippedDuplicates).toBeGreaterThanOrEqual(4)
+  })
+
+  it('promotes high-utility facts across layers, logs consolidation runs, and supports explorer CRUD', async () => {
+    const { memory } = await mount()
+    const sessionScope = { layer: 'session' as const, id: 'sess-1' }
+    const projectScope = { layer: 'project' as const, id: 'proj-1' }
+    const factId = await memory.remember(write('CI requires 100 percent coverage on src', { scope: sessionScope }))
+
+    // Recall twice to build access utility
+    await memory.recall({ resident: alice, scope: sessionScope, text: 'coverage', limit: 5 })
+    await memory.recall({ resident: alice, scope: sessionScope, text: 'coverage', limit: 5 })
+
+    const report = await memory.consolidate(alice, { from: day(9), to: day(11) }, {
+      scope: sessionScope,
+      promoteToScope: projectScope,
+      minAccessCountForPromotion: 2,
+    })
+    expect(report.promoted).toBe(1)
+    expect(report.runId).toBeDefined()
+    expect(report.summary).toContain('promoted 1')
+
+    const promoted = await memory.listFacts({ resident: alice, scope: projectScope, limit: 10 })
+    expect(promoted.items.map(item => item.statement)).toContain('CI requires 100 percent coverage on src')
+
+    const runs = await memory.listConsolidationRuns(alice, 10)
+    expect(runs).toHaveLength(1)
+    expect(runs[0]?.promotedCount).toBe(1)
+
+    // Explorer CRUD: pin, inline edit, soft-archive, restore, contradiction resolution
+    await memory.setFactPinned(alice, factId, true)
+    const edited = await memory.updateFact(alice, factId, { statement: 'CI requires 100% src coverage and zero lint warnings' })
+    expect(edited).not.toBe(factId)
+    await memory.correctFact(alice, edited, day(10), 'archived by user', owner)
+    const restored = await memory.restoreFact(alice, edited, day(10))
+    expect(restored).not.toBe(edited)
+    const active = await memory.listFacts({ resident: alice, scope: sessionScope, limit: 10 })
+    expect(active.items.some(item => item.id === restored && item.pinned === true)).toBe(true)
+
+    const winner = await memory.remember(write('Primary region is us-west-2', {
+      scope: projectScope, entity: 'Cluster', predicate: 'region', validFrom: day(1), trust: 'verified',
+    }))
+    const loser = await memory.remember(write('Primary region is eu-central-1', {
+      scope: projectScope, entity: 'Cluster', predicate: 'region', validFrom: day(2), trust: 'untrusted',
+    }))
+    await memory.resolveContradiction(alice, winner, [loser], day(10), owner)
+    const afterResolve = await memory.listFacts({ resident: alice, scope: projectScope, limit: 20 })
+    expect(afterResolve.items.map(item => item.id)).toContain(winner)
+    expect(afterResolve.items.map(item => item.id)).not.toContain(loser)
+  })
+})

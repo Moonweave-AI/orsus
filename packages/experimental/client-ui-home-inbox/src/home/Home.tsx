@@ -275,6 +275,85 @@ export function Home({
       </section>
     )
   }
+  const proactiveSection = (h: HomeFields | undefined): ReactNode => {
+    const proactive = h?.proactive
+    if (proactive === undefined) return null
+    const hasContent = proactive.icebreaker !== undefined
+      || proactive.digests.length > 0
+      || proactive.thoughts.length > 0
+    if (!hasContent) return null
+    return (
+      <section className={css.sec} aria-labelledby="home-proactive" data-home-proactive="">
+        <div className={css.secH}>
+          <h2 id="home-proactive" className={css.heading}>{t('proactive.home.title')}</h2>
+          {proactive.runningTasks > 0 && (
+            <span className={`${css.caption} ${css.c3}`}>
+              {t('proactive.home.running', { count: proactive.runningTasks })}
+            </span>
+          )}
+        </div>
+        <div className={css.proactiveCard}>
+          {proactive.icebreaker !== undefined && (
+            <div className={css.proactiveRow}>
+              <div className={`${css.col} ${css.grow}`}>
+                <span className={`${css.ui} ${css.c1}`}>{proactive.icebreaker.title}</span>
+                <p className={`${css.uiReg} ${css.c2}`}>{proactive.icebreaker.summary}</p>
+              </div>
+            </div>
+          )}
+          {proactive.digests.map(item => (
+            <div key={item.id} className={css.proactiveRow}>
+              <div className={`${css.col} ${css.grow}`}>
+                <span className={`${css.ui} ${css.c1}`}>{item.title}</span>
+                <p className={`${css.uiReg} ${css.c2}`}>{item.body}</p>
+              </div>
+              <div className={css.proactiveActions}>
+                <lab.Button
+                  size="xs"
+                  v="primary"
+                  onClick={() => { void act('promoteDigest', { id: item.id }, t('proactive.action.promoted')) }}
+                >
+                  {t('proactive.action.promote')}
+                </lab.Button>
+                <lab.Button
+                  size="xs"
+                  v="ghost"
+                  onClick={() => { void act('dismissDigest', { id: item.id }, t('proactive.action.dismissed')) }}
+                >
+                  {t('proactive.action.dismiss')}
+                </lab.Button>
+              </div>
+            </div>
+          ))}
+          {proactive.thoughts.map(thought => (
+            <div key={thought.id} className={css.proactiveRow}>
+              <div className={`${css.col} ${css.grow}`}>
+                <span className={`${css.ui} ${css.c1}`}>{thought.topic}</span>
+                <p className={`${css.uiReg} ${css.c2}`}>{thought.summary}</p>
+              </div>
+              <div className={css.proactiveActions}>
+                <lab.Button
+                  size="xs"
+                  v="ghost"
+                  onClick={() => { void act('promoteThought', { id: thought.id }, t('proactive.action.promoted')) }}
+                >
+                  {t('proactive.action.promote')}
+                </lab.Button>
+                <lab.Button
+                  size="xs"
+                  v="ghost"
+                  onClick={() => { void act('dismissThought', { id: thought.id }, t('proactive.action.dismissed')) }}
+                >
+                  {t('proactive.action.dismiss')}
+                </lab.Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    )
+  }
+
   const sections: Record<HomeSectionName, (h: HomeFields | undefined) => ReactNode> = {
     needs: needsSection, today: todaySection, away: awaySection,
   }
@@ -313,6 +392,7 @@ export function Home({
           <TourWelcomeBanner t={t} home={home} useTourStatus={useTourStatus} onOpenTour={onOpenTour} />
         )}
         <Capture t={t} viewer={home?.id ?? ''} choices={home?.choices ?? { projects: [], people: [], agents: [] }} openTitles={home?.openTitles ?? []} now={now} onCapture={capture} onCreateProject={createProject} />
+        {proactiveSection(home)}
         {order.map(id => sections[id](home))}
         {order.length === 0 && (
           <lab.EmptyState icon={IconEyeOff} title={t('hidden.title')} desc={t('hidden.hint')}

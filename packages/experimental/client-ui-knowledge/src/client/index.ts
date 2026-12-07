@@ -1,19 +1,43 @@
-/** Browser entry for the knowledge tab in the command palette. */
+/** Browser entry for the knowledge question mode and layered Memory Explorer. */
 
 import type { Context } from '@moonweaveai/cordis'
 import { useCallback, createElement, useSyncExternalStore } from 'react'
-import type { ReactElement } from 'react'
+import type { ComponentType, ReactElement } from 'react'
 import type {} from '@moonweaveai/orsus-client-ui-space/client'
 import type {} from '@moonweaveai/orsus-api-remotes/client'
 import remote from '@moonweaveai/orsus-experimental-client-ui-knowledge/remote'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import type {} from '@moonweaveai/orsus-client-ui-entity-surface/client'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PaletteModeView } from '@moonweaveai/orsus-experimental-client-ui-command-palette/client'
 import { SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
 import { registerKnowledgeEntityAdapters, type KnowledgeEntityDestination } from './entity-adapters.tsx'
+import { MemoryExplorer } from './MemoryExplorer.tsx'
+import type { KnowledgePort } from './port.ts'
 import { QuestionMode, type KnowledgeTranslate } from './QuestionMode.tsx'
 import { en, NS, zh } from './locales.ts'
 import { QuestionThread } from './question-thread.ts'
+
+export { MemoryExplorer } from './MemoryExplorer.tsx'
+export type { MemoryExplorerProps, MemoryExplorerView } from './MemoryExplorer.tsx'
+export { MemoryGraphView } from './MemoryGraphView.tsx'
+export type { MemoryGraphViewProps } from './MemoryGraphView.tsx'
+
+/** Main workspace panel identifier registered when the shell slot registry is present. */
+export const MEMORY_EXPLORER_PANEL_ID = 'memory-explorer' as const
+
+interface OptionalMainSlots {
+  readonly inject?: (name: string, register: () => () => void) => void
+  readonly register?: (
+    descriptor: {
+      readonly name: string
+      readonly key: string
+      readonly locale: string
+      readonly inject: () => Record<string, never>
+    },
+    component: ComponentType<Record<string, never>>,
+  ) => () => void
+}
 
 /** Locale, the command palette, authorized navigation, and the knowledge Remote. */
 export const inject = ['locale', 'commandPalette', 'remote', 'uiSpaceMemberAccess', 'uiSpaceOpenPage', 'uiSpaceOpenSession']
@@ -100,15 +124,85 @@ export async function apply(ctx: Context): Promise<void> {
           },
         }),
       })
+      const openEpisodeSession = async (sessionId: string, seq: number, navigation: AbortSignal): Promise<void> => {
+        const member = current
+        if (member === undefined) throw new Error(t('error.unauthenticated'))
+        const signal = AbortSignal.any([member.signal, navigation])
+        signal.throwIfAborted()
+        await ctx.uiSpaceOpenSession(SessionId(sessionId), SessionSeq(seq), signal)
+      }
+      const unregisterExplorer = ctx.commandPalette.registerMode({
+        id: 'memory-explorer',
+        prefix: '#',
+        render: view => createElement(AuthorizedMemoryExplorer, {
+          access,
+          port: scope.remote.knowledgePage,
+          t,
+          initialSearch: view.text,
+          onOpenSession: openEpisodeSession,
+          onClose: view.close,
+        }),
+      })
+      const slots = lab.optionalService(scope, 'slots') as OptionalMainSlots | undefined
+      let unregisterPanel: (() => void) | undefined
+      if (typeof slots?.inject === 'function' && typeof slots.register === 'function') {
+        const registerSlot = slots.register.bind(slots)
+        const PanelView = (): ReactElement => createElement(AuthorizedMemoryExplorer, {
+          access,
+          port: scope.remote.knowledgePage,
+          t,
+          onOpenSession: openEpisodeSession,
+        })
+        slots.inject('main', () => {
+          unregisterPanel = registerSlot({
+            name: 'main',
+            key: MEMORY_EXPLORER_PANEL_ID,
+            locale: NS,
+            inject: () => ({}),
+          }, PanelView)
+          return () => {
+            unregisterPanel?.()
+            unregisterPanel = undefined
+          }
+        })
+      }
       return () => {
         stop()
         unsubThread?.()
         unsubThread = undefined
         current?.thread.clear()
         unregister()
+        unregisterExplorer()
+        unregisterPanel?.()
+        unregisterPanel = undefined
       }
     }, 'client-ui-knowledge: question tab')
   }).await()
+}
+
+function AuthorizedMemoryExplorer({ access, port, t, initialSearch, onOpenSession, onClose }: {
+  readonly access: Context['uiSpaceMemberAccess']
+  readonly port: KnowledgePort
+  readonly t: KnowledgeTranslate
+  readonly initialSearch?: string | undefined
+  readonly onOpenSession?: ((sessionId: string, seq: number, signal: AbortSignal) => Promise<void>) | undefined
+  readonly onClose?: (() => void) | undefined
+}): ReactElement {
+  const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [access])
+  const membership = useSyncExternalStore(subscribe, () => access.getSnapshot())
+  const signal = membership.signal
+  if (signal === undefined || signal.aborted) {
+    return createElement('p', { role: 'status' }, t('error.unauthenticated'))
+  }
+  return createElement(MemoryExplorer, {
+    key: membership.revision,
+    port,
+    lease: signal,
+    t,
+    ...(initialSearch === undefined ? {} : { initialSearch }),
+    ...(onOpenSession === undefined ? {} : { onOpenSession }),
+    ...(onClose === undefined ? {} : { onClose }),
+  })
 }
 
 function AuthorizedQuestionMode({ access, getThread, open, t, ...view }: PaletteModeView & {

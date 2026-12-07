@@ -21,6 +21,9 @@ import type { SessionId } from '@moonweaveai/orsus-session'
 import {
   settleRunResult,
   subprocessRunHandle,
+  type HarnessApprovalForwardResult,
+  type HarnessRunEvent,
+  type HarnessTelemetry,
   type SubagentResult,
   type SubagentRun,
   type SubagentStartRequest,
@@ -146,6 +149,26 @@ function unattendedDiagnostic(
 
 /* jscpd:ignore-start -- sibling providers intentionally keep product-private
  * run inputs and error normalization instead of adding a shared lifecycle owner. */
+/** Normalized Claude Code tool permission question passed to an Orsus approval bridge. */
+export interface ClaudeCodeApprovalPrompt {
+  /** Tool name requested by Claude Code. */
+  readonly toolName: string
+  /** Inferred normalized action kind (`read`, `edit`, `execute`, `delete`, etc.). */
+  readonly kind: string
+  /** Safe concise description of the tool request. */
+  readonly reason: string
+}
+
+/** Extended Claude Code run handle exposing interrupt, steer, and token/cost telemetry. */
+export interface ClaudeCodeSubagentRun extends SubagentRun {
+  /** Request immediate cancellation of the active Claude Code run. */
+  interrupt(): void
+  /** Best-effort mid-run steering message delivery. */
+  steer(message: string): Promise<boolean>
+  /** Read latest accumulated token/cost telemetry observed from SDK messages. */
+  telemetry(): HarnessTelemetry
+}
+
 /** Fully resolved inputs for one official Claude Agent SDK query. */
 export interface ClaudeCodeRunSpec {
   /** Selected child working directory supplied to the SDK and real CLI. */
@@ -160,6 +183,14 @@ export interface ClaudeCodeRunSpec {
   readonly disposeGraceMs: number
   /** Shared subprocess service spawn operation. */
   readonly spawn: (spec: SubprocessSpawnSpec) => SubprocessHandle
+  /** Optional harness identifier attached to normalized {@link HarnessRunEvent} emissions. */
+  readonly harnessId?: string | undefined
+  /** Optional scheduler run identifier attached to normalized {@link HarnessRunEvent} emissions. */
+  readonly runId?: string | undefined
+  /** Optional normalized event sink receiving streaming text, tool calls, approvals, and telemetry. */
+  readonly onEvent?: ((event: HarnessRunEvent) => void) | undefined
+  /** Optional unified approval bridge routing `canUseTool` checks through `ctx.approval`. */
+  readonly requestApproval?: ((prompt: ClaudeCodeApprovalPrompt) => Promise<HarnessApprovalForwardResult>) | undefined
   /** Host diagnostic sink for a product failure kept outside model-visible text. */
   readonly onError?: (error: Error, stopReason: SubagentStopReason) => void
 }
@@ -225,27 +256,104 @@ export function successfulResult(message: SDKResultMessage): string {
   return message.result
 }
 
+function inferClaudeToolKind(toolName: string): string {
+  const lower = toolName.trim().toLowerCase()
+  if (lower === 'read' || lower === 'glob' || lower === 'grep' || lower === 'ls') return 'read'
+  if (lower === 'edit' || lower === 'write' || lower === 'multiedit' || lower === 'notebookedit') return 'edit'
+  if (lower === 'bash' || lower === 'shell') return 'execute'
+  if (lower.includes('fetch') || lower.includes('web')) return 'fetch'
+  return 'other'
+}
+
 /**
  * Consume the complete SDK stream and require one strict success plus normal
  * iterator completion.
  * @param query - published official SDK query.
  * @param onPermissionDenied - records a safe fact when the SDK reports native denial.
  * @param onResult - records that the SDK supplied a terminal result message.
+ * @param hooks - optional normalized event and telemetry hooks.
  * @returns the completed shared result.
  */
 export async function consumeClaudeQuery(
   query: AsyncIterable<SDKMessage>,
   onPermissionDenied?: () => void,
   onResult?: () => void,
+  hooks?: {
+    readonly runId?: string | undefined
+    readonly harnessId?: string | undefined
+    readonly onEvent?: ((event: HarnessRunEvent) => void) | undefined
+    readonly onTelemetry?: ((telemetry: HarnessTelemetry) => void) | undefined
+  },
 ): Promise<SubagentResult> {
   let answer: string | undefined
+  const harnessId = hooks?.harnessId ?? 'claude-code'
+  const runId = hooks?.runId ?? 'claude-code'
+  const emit = (event: HarnessRunEvent): void => {
+    try {
+      hooks?.onEvent?.(event)
+    } catch {
+      // Event observers must never disrupt SDK consumption.
+    }
+  }
   for await (const message of query) {
     if (message.type === 'system' && message.subtype === 'permission_denied') {
       onPermissionDenied?.()
       continue
     }
+    if (message.type === 'assistant') {
+      const msgRecord = message as Readonly<Record<string, unknown>>
+      const inner = msgRecord['message'] as Readonly<Record<string, unknown>> | undefined
+      const content = inner?.['content']
+      if (Array.isArray(content)) {
+        for (const block of content) {
+          if (typeof block !== 'object' || block === null) continue
+          const rec = block as Readonly<Record<string, unknown>>
+          if (rec['type'] === 'text' && typeof rec['text'] === 'string' && rec['text'].length > 0) {
+            emit({
+              kind: 'output-chunk',
+              runId,
+              harnessId,
+              timestamp: Date.now(),
+              text: rec['text'],
+            })
+          } else if (rec['type'] === 'tool_use' && typeof rec['name'] === 'string') {
+            emit({
+              kind: 'tool-call',
+              runId,
+              harnessId,
+              timestamp: Date.now(),
+              toolName: rec['name'],
+              ...typeof rec['id'] === 'string' ? { callId: rec['id'] } : {},
+              status: 'started',
+            })
+          }
+        }
+      }
+      continue
+    }
     if (message.type !== 'result') continue
     onResult?.()
+    const resultRec = message as Readonly<Record<string, unknown>>
+    const usage = resultRec['usage'] as Readonly<Record<string, unknown>> | undefined
+    const inputTokens = typeof usage?.['input_tokens'] === 'number' ? usage['input_tokens'] : 0
+    const outputTokens = typeof usage?.['output_tokens'] === 'number' ? usage['output_tokens'] : 0
+    const costUsd = typeof resultRec['total_cost_usd'] === 'number' ? resultRec['total_cost_usd'] : 0
+    if (inputTokens > 0 || outputTokens > 0 || costUsd > 0) {
+      const telemetry: HarnessTelemetry = {
+        inputTokens,
+        outputTokens,
+        totalTokens: inputTokens + outputTokens,
+        costUsd,
+      }
+      hooks?.onTelemetry?.(telemetry)
+      emit({
+        kind: 'telemetry',
+        runId,
+        harnessId,
+        timestamp: Date.now(),
+        telemetry,
+      })
+    }
     answer = successfulResult(message)
   }
   if (answer === undefined) {
@@ -335,17 +443,51 @@ export function claudeQueryOptions(
     ...spec.permissionMode === 'bypassPermissions'
       ? { allowDangerouslySkipPermissions: true }
       : {
-        canUseTool: () => {
+        canUseTool: async (toolName, input) => {
+          if (spec.requestApproval !== undefined) {
+            const kind = inferClaudeToolKind(toolName)
+            const verdict = await spec.requestApproval({
+              toolName,
+              kind,
+              reason: `Claude Code requested tool "${toolName}"`,
+            })
+            try {
+              spec.onEvent?.({
+                kind: 'approval',
+                runId: spec.runId ?? 'claude-code',
+                harnessId: spec.harnessId ?? 'claude-code',
+                timestamp: Date.now(),
+                toolName,
+                decision: verdict.decision,
+                mode: verdict.mode,
+              })
+            } catch {
+              // Event observation must not alter permission enforcement.
+            }
+            if (verdict.decision === 'allowed') {
+              return { behavior: 'allow' as const, updatedInput: input }
+            }
+            captureDiagnostic(unattendedDiagnostic(
+              spec.permissionMode,
+              'tool permission',
+              verdict.decision === 'cancelled' ? 'cancelled' : 'denied',
+              verdict.reason,
+            ))
+            return {
+              behavior: 'deny' as const,
+              message: verdict.reason,
+            }
+          }
           captureDiagnostic(unattendedDiagnostic(
             spec.permissionMode,
             'tool permission',
             'denied',
             'the provider does not request human approval',
           ))
-          return Promise.resolve({
+          return {
             behavior: 'deny' as const,
             message: 'This unattended Claude Code subagent cannot request human approval.',
-          })
+          }
         },
       },
     onElicitation: () => {
@@ -385,7 +527,7 @@ export function claudeQueryOptions(
 export async function startClaudeCodeRun(
   request: SubagentStartRequest,
   spec: ClaudeCodeRunSpec,
-): Promise<SubagentRun> {
+): Promise<ClaudeCodeSubagentRun> {
   const prompt = textTask(request.prompt)
   if (request.signal.aborted) {
     throw new Error('subagent-claude-code: request was aborted before SDK startup')
@@ -518,7 +660,9 @@ export async function startClaudeCodeRun(
   const publishedQuery = query
   const publishedChild = child
   const publishedProcessFailure = childProcessFailure
+  const publishedId = brandString<SessionId>(randomUUID())
   let receivedResult = false
+  let accumulatedTelemetry: HarnessTelemetry = { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 }
   const result = settleRunResult({
     attempt: async () => {
       try {
@@ -532,6 +676,11 @@ export async function startClaudeCodeRun(
             ))
           }, () => {
             receivedResult = true
+          }, {
+            runId: spec.runId ?? publishedId,
+            harnessId: spec.harnessId ?? 'claude-code',
+            onEvent: spec.onEvent,
+            onTelemetry: (telemetry) => { accumulatedTelemetry = telemetry },
           }),
           publishedProcessFailure,
         ])
@@ -568,8 +717,8 @@ export async function startClaudeCodeRun(
     onAbort,
   })
 
-  return subprocessRunHandle({
-    id: brandString<SessionId>(randomUUID()),
+  const baseHandle = subprocessRunHandle({
+    id: publishedId,
     result,
     signal: request.signal,
     onAbort,
@@ -584,4 +733,43 @@ export async function startClaudeCodeRun(
       }
     },
   })
+
+  return {
+    ...baseHandle,
+    interrupt(): void {
+      requestCancel()
+      if (typeof publishedQuery.interrupt === 'function') {
+        void publishedQuery.interrupt().catch(() => undefined)
+      }
+    },
+    async steer(message: string): Promise<boolean> {
+      const trimmed = message.trim()
+      if (trimmed.length === 0 || controller.signal.aborted || receivedResult) return false
+      const maybeStreamInput = (publishedQuery as { streamInput?: (stream: AsyncIterable<unknown>) => Promise<void> })
+        .streamInput
+      if (typeof maybeStreamInput !== 'function') return false
+      try {
+        async function* singleMessage(): AsyncGenerator<{
+          readonly type: 'user'
+          readonly message: { readonly role: 'user'; readonly content: string }
+        }> {
+          yield { type: 'user', message: { role: 'user', content: trimmed } }
+        }
+        await maybeStreamInput.call(publishedQuery, singleMessage())
+        spec.onEvent?.({
+          kind: 'steer',
+          runId: spec.runId ?? publishedId,
+          harnessId: spec.harnessId ?? 'claude-code',
+          timestamp: Date.now(),
+          message: trimmed,
+        })
+        return true
+      } catch {
+        return false
+      }
+    },
+    telemetry(): HarnessTelemetry {
+      return { ...accumulatedTelemetry }
+    },
+  }
 }

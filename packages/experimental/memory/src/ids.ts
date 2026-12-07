@@ -78,3 +78,27 @@ export type NotesSnapshotId = Branded<'NotesSnapshotId'>
 export function NotesSnapshotId(id: string): NotesSnapshotId {
   return brandString<NotesSnapshotId>(id)
 }
+
+/** Identifies one bi-temporal entity-relation edge in the memory knowledge graph. */
+export type MemoryEdgeId = Branded<'MemoryEdgeId'>
+
+/**
+ * Brand a memory edge id issued by a memory provider.
+ * @param id - provider-issued edge identity.
+ * @returns the same string branded as a memory edge identity.
+ */
+export function MemoryEdgeId(id: string): MemoryEdgeId {
+  return brandString<MemoryEdgeId>(id)
+}
+
+/** Identifies one persisted sleep-time consolidation run record. */
+export type ConsolidationRunId = Branded<'ConsolidationRunId'>
+
+/**
+ * Brand a consolidation run id issued by a memory provider.
+ * @param id - provider-issued consolidation run identity.
+ * @returns the same string branded as a consolidation run identity.
+ */
+export function ConsolidationRunId(id: string): ConsolidationRunId {
+  return brandString<ConsolidationRunId>(id)
+}

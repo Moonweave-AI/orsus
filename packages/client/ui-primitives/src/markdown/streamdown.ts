@@ -26,6 +26,8 @@ export interface StreamingMarkdownAnalysis {
   readonly hasUnclosedUiFence: boolean
   /** Normalized language of the trailing unclosed UI fence, if any. */
   readonly unclosedUiLang?: string | undefined
+  /** True when the buffer ends inside any unterminated fenced code block. */
+  readonly hasUnclosedFence?: boolean | undefined
 }
 
 interface FenceInfo {
@@ -240,6 +242,7 @@ export function analyzeStreamingMarkdown(text: string): StreamingMarkdownAnalysi
     return {
       healed,
       hasUnclosedUiFence: isUi,
+      hasUnclosedFence: true,
       ...(isUi ? { unclosedUiLang: openFence.lang } : {}),
     }
   }

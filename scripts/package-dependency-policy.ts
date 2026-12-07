@@ -73,7 +73,10 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@moonweaveai/orsus-experimental-human-inbox/types': [
     'DECISION_KINDS', 'isInboxDeferred',
   ],
-  '@moonweaveai/orsus-experimental-memory': ['FactId'],
+  // `instanceof` checks need memory's own MemoryError class and shared peer semantics.
+  '@moonweaveai/orsus-experimental-memory': [
+    'FactId', 'MemoryError', 'ResidentId', 'conflictingGroups', 'defaultScopeForResident', 'describeConflict',
+  ],
   '@moonweaveai/orsus-experimental-objectives': [
     'CheckInId', 'KeyResultBound', 'KeyResultId', 'LinkedProjectId', 'MAX_CHECK_IN_NOTE_CHARS', 'MAX_MAGNITUDE',
     'MAX_UNIT_CHARS', 'ObjectiveId', 'ObjectivesAuthorityDenied', 'ObjectivesInvalid', 'ObjectivesLimitExceeded',

@@ -18,7 +18,7 @@ import {
 import type {
   DigestEntry, FeedbackItemId, HumanInterruptionSettings, HumanInterruptionState, InterruptionFeedback,
   InterruptionItem, InterruptionOutcome, InterruptionPost, InterruptionSettingsSource, InterruptionSignal,
-  InterruptionVerdict,
+  InterruptionVerdict, SocialAttentionGateDelegate,
 } from './interruption-types.ts'
 
 const DAY_MS = 86_400_000
@@ -40,6 +40,11 @@ export interface InterruptionGateOptions {
   residentCreatedAt(resident: ResidentId): number | undefined
   /** Delivers an immediate item; throws when the inbox refuses it. */
   readonly post: InterruptionPost
+  /**
+   * Canonical Social Attention Interrupt Gate (`ctx.intervention`), passed directly or resolved lazily from `ctx.duties`.
+   * When present, non-exempt resident evaluation and delivery delegate to this single canonical gate with zero duplicated logic.
+   */
+  readonly canonicalGate?: SocialAttentionGateDelegate | (() => SocialAttentionGateDelegate | undefined) | undefined
 }
 
 /**
@@ -83,8 +88,14 @@ export class InterruptionGate {
     }
   }
 
+  private delegate(): SocialAttentionGateDelegate | undefined {
+    const configured = this.options.canonicalGate
+    return typeof configured === 'function' ? configured() : configured
+  }
+
   /**
-   * Decide one recipient's delivery without changing state.
+   * Decide one recipient's delivery without changing state. Delegates to the canonical `ctx.intervention`
+   * Social Attention Interrupt Gate whenever mounted.
    * @param item - item to send; only `kind` and `from` matter.
    * @param human - recipient.
    * @param signal - the resident's declared signal; required unless the sender is a human or the kind is `approval`.
@@ -110,6 +121,22 @@ export class InterruptionGate {
       throw new InterruptionError('interruption signal is required for a resident item', 'INTERRUPTION_SIGNAL_INVALID')
     }
     assertInterruptionSignal(signal)
+    const canonical = this.delegate()
+    if (canonical !== undefined) {
+      const verdict = canonical.evaluateGate({
+        resident: item.from.resident,
+        human,
+        audience: 'owner',
+        value: signal.value,
+        urgency: signal.urgency,
+        confidence: signal.confidence,
+      })
+      const scored = { score: verdict.score, threshold: verdict.threshold }
+      if (now - createdAt < this.config.digestOnlyDays * DAY_MS) return { action: 'digest', reason: 'new-resident', ...scored }
+      return verdict.action === 'deliver'
+        ? { action: 'send', reason: 'above-threshold', ...scored }
+        : { action: 'digest', reason: 'below-threshold', ...scored }
+    }
     const settings = this.settingsOf(human)
     const local = localTime(now, settings.timeZone)
     const state = this.stateOf(human)
@@ -123,19 +150,59 @@ export class InterruptionGate {
   }
 
   /**
-   * Deliver an item to the recipients it clears and buffer it for the others. Recipients are processed after
-   * any due learning step. The item is posted once to the recipients that clear the gate; their sent count
-   * rises only after the post succeeds.
+   * Deliver an item to the recipients it clears and buffer it for the others. When a canonical `ctx.intervention`
+   * gate is attached, established resident notifications route directly through that single gate.
    * @param item - item to deliver; `to` lists the recipients.
    * @param signal - the resident's declared signal; required unless the sender is a human or the kind is `approval`.
    * @returns who received the item at once, whose brief carries it, and each verdict.
    * @throws InterruptionError `INTERRUPTION_ITEM_INVALID` when `to` is empty, and the errors of {@link evaluate}.
-   * Nothing is posted or buffered when a verdict fails. When `post` throws, its error propagates and nothing
-   * is buffered. When storage fails after the post, the error propagates although the item was delivered.
    */
   async submit(item: InterruptionItem, signal?: InterruptionSignal): Promise<InterruptionOutcome> {
     if (item.to.length === 0) throw new InterruptionError('interruption item has no recipients', 'INTERRUPTION_ITEM_INVALID')
     const humans = [...new Set(item.to)]
+    const canonical = this.delegate()
+    if (canonical !== undefined && item.from.kind === 'agent' && item.kind !== 'approval') {
+      const resident = item.from.resident
+      const now = this.clock.now().getTime()
+      const createdAt = this.options.residentCreatedAt(resident)
+      if (createdAt === undefined) {
+        throw new InterruptionError(`resident ${resident} has no creation time`, 'INTERRUPTION_RESIDENT_UNKNOWN', { resident })
+      }
+      if (signal === undefined) {
+        throw new InterruptionError('interruption signal is required for a resident item', 'INTERRUPTION_SIGNAL_INVALID')
+      }
+      assertInterruptionSignal(signal)
+      const verdicts: Record<PrincipalId, InterruptionVerdict> = {}
+      const sent: PrincipalId[] = []
+      const digested: PrincipalId[] = []
+      const newResident = now - createdAt < this.config.digestOnlyDays * DAY_MS
+      for (const human of humans) {
+        if (newResident) {
+          const evaluated = canonical.evaluateGate({
+            resident, human, audience: 'owner', title: item.title, body: item.body,
+            value: signal.value, urgency: signal.urgency, confidence: signal.confidence,
+            ...(item.expiresAt === undefined ? {} : { deadline: item.expiresAt }),
+          })
+          verdicts[human] = { action: 'digest', reason: 'new-resident', score: evaluated.score, threshold: evaluated.threshold }
+          digested.push(human)
+          await this.buffer(item, resident, [{ human, score: evaluated.score }])
+        } else {
+          const delivered = await canonical.notify({
+            resident, human, audience: 'owner', title: item.title, body: item.body,
+            value: signal.value, urgency: signal.urgency, confidence: signal.confidence,
+            ...(item.expiresAt === undefined ? {} : { deadline: item.expiresAt }),
+          })
+          if (delivered.outcome === 'delivered') {
+            sent.push(human)
+            verdicts[human] = { action: 'send', reason: 'above-threshold', score: delivered.score, threshold: delivered.threshold }
+          } else {
+            digested.push(human)
+            verdicts[human] = { action: 'digest', reason: 'below-threshold', score: delivered.score, threshold: delivered.threshold }
+          }
+        }
+      }
+      return { sent, digested, verdicts }
+    }
     const verdicts: Record<PrincipalId, InterruptionVerdict> = {}
     const sent: PrincipalId[] = []
     const held: { human: PrincipalId; score: number }[] = []
@@ -264,13 +331,30 @@ export class InterruptionGate {
   }
 
   /**
-   * Read the items held for a human's brief.
+   * Read the items held for a human's brief, including held digests from the canonical `ctx.intervention` gate when attached.
    * @param human - principal whose buffer to read.
    * @returns entries by descending score, then oldest first.
    */
   pending(human: PrincipalId): readonly DigestEntry[] {
-    return [...this.domain.table('digest_buffer').entries()].map(([, entry]) => entry)
+    const local = [...this.domain.table('digest_buffer').entries()]
+      .map(([, entry]) => entry)
       .filter(entry => entry.human === human)
+    const canonical = this.delegate()
+    const delegated: DigestEntry[] = canonical === undefined
+      ? []
+      : canonical.notifications({ human, outcome: 'digest' })
+        .filter(record => record.digestedAt === undefined)
+        .map(record => ({
+          id: record.id,
+          human: record.human,
+          resident: record.resident,
+          kind: 'alert' as const,
+          title: record.title,
+          body: record.body,
+          score: record.score,
+          bufferedAt: record.decidedAt,
+        }))
+    return [...local, ...delegated]
       .sort((a, b) => b.score - a.score || a.bufferedAt - b.bufferedAt || a.id.localeCompare(b.id))
   }
 

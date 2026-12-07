@@ -1,19 +1,42 @@
-/** Creates a new Git branch and checkout, then changes the calling Session's working directory. */
+/** Creates, inspects, merges, and disposes isolated Git worktrees under the mounted filesystem and sandbox providers. */
 
 import { randomUUID } from 'node:crypto'
 import { Context, Service } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type {} from '@moonweaveai/orsus-fs'
+import type { SandboxExecutionPolicy } from '@moonweaveai/orsus-sandbox'
 import type {} from '@moonweaveai/orsus-sandbox-policy'
 import type {} from '@moonweaveai/orsus-working-directory'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import { PREPARE_DIRECTORY } from './directory.ts'
 import { runCommand } from './process.ts'
 import type { ProcessConfig } from './process.ts'
-import type { CreatedWorktree, CreateWorktreeRequest } from './types.ts'
+import type {
+  CreatedWorktree,
+  CreateWorktreeRequest,
+  WorktreeDiffFile,
+  WorktreeDiffOptions,
+  WorktreeDiffSummary,
+  WorktreeListEntry,
+  WorktreeMergeRequest,
+  WorktreeMergeResult,
+  WorktreeRemoveOptions,
+  WorktreeTarget,
+} from './types.ts'
 
-export type { CreatedWorktree, CreateWorktreeRequest } from './types.ts'
+export type {
+  CreatedWorktree,
+  CreateWorktreeRequest,
+  WorktreeDiffFile,
+  WorktreeDiffOptions,
+  WorktreeDiffSummary,
+  WorktreeListEntry,
+  WorktreeMergeRequest,
+  WorktreeMergeResult,
+  WorktreeRemoveOptions,
+  WorktreeTarget,
+} from './types.ts'
 
 /** Worktree location, generated names, executables, and subprocess resource limits. */
 export interface Config {
@@ -36,8 +59,8 @@ export interface Config {
 type ResolvedConfig = Required<Config> & ProcessConfig
 
 interface WorktreeSpec {
-  branch: string
-  revision: string
+  readonly branch: string
+  readonly revision: string
 }
 
 declare module '@moonweaveai/cordis' {
@@ -46,13 +69,107 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
+const MAX_UNTRACKED_FILE_BYTES = 32_768
+
 /** Reject path traversal independently of Git's branch-name grammar. */
 function relativePath(value: string): boolean {
   return value.length > 0 && !value.includes('\\') && !value.includes(':')
     && value.split('/').every(part => part.length > 0 && part !== '.' && part !== '..')
 }
 
-/** Creates retained Git worktrees under the mounted filesystem and sandbox providers. */
+function isAgentTarget(value: Agent | WorktreeTarget): value is Agent {
+  return 'session' in value && 'id' in value
+}
+
+function parseNumstat(
+  numstat: string,
+  nameStatus: string,
+): { readonly files: WorktreeDiffFile[]; readonly insertions: number; readonly deletions: number } {
+  const statusByPath = new Map<string, WorktreeDiffFile['status']>()
+  for (const line of nameStatus.split(/\r?\n/u)) {
+    const trimmed = line.trim()
+    if (trimmed.length === 0) continue
+    const parts = trimmed.split('\t')
+    const code = parts[0]?.[0]
+    const filePath = parts[parts.length - 1]
+    if (filePath === undefined || filePath.length === 0) continue
+    if (code === 'A') statusByPath.set(filePath, 'added')
+    else if (code === 'D') statusByPath.set(filePath, 'deleted')
+    else if (code === 'R') statusByPath.set(filePath, 'renamed')
+    else statusByPath.set(filePath, 'modified')
+  }
+
+  const files: WorktreeDiffFile[] = []
+  let insertions = 0
+  let deletions = 0
+  for (const line of numstat.split(/\r?\n/u)) {
+    if (line.trim().length === 0) continue
+    const parts = line.split('\t')
+    if (parts.length < 3) continue
+    const ins = parts[0] === '-' ? 0 : Number.parseInt(parts[0] ?? '0', 10) || 0
+    const del = parts[1] === '-' ? 0 : Number.parseInt(parts[1] ?? '0', 10) || 0
+    const filePath = parts.slice(2).join('\t')
+    insertions += ins
+    deletions += del
+    files.push({
+      path: filePath,
+      insertions: ins,
+      deletions: del,
+      status: statusByPath.get(filePath) ?? 'modified',
+    })
+  }
+  return { files, insertions, deletions }
+}
+
+function parsePorcelainWorktreeList(output: string): WorktreeListEntry[] {
+  const entries: WorktreeListEntry[] = []
+  let current: {
+    path?: string
+    head?: string
+    branch?: string
+    detached: boolean
+    bare: boolean
+  } | undefined
+
+  const flush = (): void => {
+    if (current?.path === undefined) return
+    entries.push({
+      path: current.path,
+      ...current.head === undefined ? {} : { head: current.head },
+      ...current.branch === undefined ? {} : { branch: current.branch },
+      detached: current.detached,
+      bare: current.bare,
+    })
+    current = undefined
+  }
+
+  for (const line of output.split(/\r?\n/u)) {
+    if (line.trim().length === 0) {
+      flush()
+      continue
+    }
+    if (line.startsWith('worktree ')) {
+      flush()
+      current = { path: line.slice('worktree '.length).trim(), detached: false, bare: false }
+      continue
+    }
+    if (current === undefined) continue
+    if (line.startsWith('HEAD ')) {
+      current.head = line.slice('HEAD '.length).trim()
+    } else if (line.startsWith('branch ')) {
+      const ref = line.slice('branch '.length).trim()
+      current.branch = ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : ref
+    } else if (line === 'detached') {
+      current.detached = true
+    } else if (line === 'bare') {
+      current.bare = true
+    }
+  }
+  flush()
+  return entries
+}
+
+/** Creates and manages isolated Git worktrees under the mounted filesystem and sandbox providers. */
 export class WorktreeService extends Service {
   static inject = ['workingDirectory', 'fs', 'subprocess', 'sandbox', 'sandboxPolicy']
 
@@ -68,7 +185,7 @@ export class WorktreeService extends Service {
 
   private readonly config: ResolvedConfig
   private readonly lifetime = new AbortController()
-  private readonly pending = new Set<Promise<CreatedWorktree>>()
+  private readonly pending = new Set<Promise<unknown>>()
 
   constructor(ctx: Context, config: Config) {
     super(ctx, 'worktrees')
@@ -105,15 +222,291 @@ export class WorktreeService extends Service {
    * @returns canonical checkout path, branch name, pinned commit, and source repository root.
    */
   async create(agent: Agent, request: CreateWorktreeRequest = {}, signal?: AbortSignal): Promise<CreatedWorktree> {
-    const operationSignal = signal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, signal])
-    operationSignal.throwIfAborted()
-    const operation = this.createCheckout(agent, this.resolve(request), operationSignal)
+    const operationSignal = this.bindSignal(signal)
+    const operation = (async (): Promise<CreatedWorktree> => {
+      const cwd = await this.ctx.workingDirectory.ensure(agent, operationSignal)
+      const policy = this.ctx.sandboxPolicy.resolve({ session: agent.session })
+      return this.createCheckout(cwd, policy, this.resolve(request), operationSignal, agent)
+    })()
+    return this.track(operation)
+  }
+
+  /**
+   * Create an isolated Git branch and worktree checkout for a worker or fan-out run
+   * WITHOUT altering any Session's current working directory.
+   * @param target - Calling Agent or explicit source directory + sandbox policy.
+   * @param request - Optional branch name and base Git revision.
+   * @param signal - Optional cancellation signal.
+   * @returns Created isolated worktree coordinates.
+   */
+  async createDetached(
+    target: Agent | WorktreeTarget,
+    request: CreateWorktreeRequest = {},
+    signal?: AbortSignal,
+  ): Promise<CreatedWorktree> {
+    const operationSignal = this.bindSignal(signal)
+    const operation = (async (): Promise<CreatedWorktree> => {
+      const { cwd, policy } = await this.resolveTarget(target, operationSignal)
+      return this.createCheckout(cwd, policy, this.resolve(request), operationSignal)
+    })()
+    return this.track(operation)
+  }
+
+  /**
+   * Capture a structured diff summary (`filesChanged`, `insertions`, `deletions`, per-file stats,
+   * and bounded unified patch) for tracked and untracked changes in an isolated worktree.
+   * @param worktreePath - Absolute path of the worktree checkout.
+   * @param options - Optional base commit, branch label, and calling Agent policy.
+   * @param signal - Optional cancellation signal.
+   * @returns Structured diff summary.
+   */
+  async diff(
+    worktreePath: string,
+    options: WorktreeDiffOptions = {},
+    signal?: AbortSignal,
+  ): Promise<WorktreeDiffSummary> {
+    const operationSignal = this.bindSignal(signal)
+    const operation = (async (): Promise<WorktreeDiffSummary> => {
+      const policy = this.resolvePolicy(options.agent, undefined, worktreePath)
+      const baseRef = options.baseCommit?.trim() || 'HEAD'
+      const git = (args: string[], allowedExitCodes?: number[]) => this.runGit(
+        policy, worktreePath, args, operationSignal, allowedExitCodes,
+      )
+      const [numstatOut, statusOut, patchOut, untrackedOut, branchOut] = await Promise.all([
+        git(['diff', '--numstat', baseRef]),
+        git(['diff', '--name-status', baseRef]),
+        git(['diff', baseRef]),
+        git(['ls-files', '--others', '--exclude-standard']),
+        options.branch === undefined
+          ? git(['rev-parse', '--abbrev-ref', 'HEAD'], [0, 1])
+          : Promise.resolve({ stdout: options.branch, exitCode: 0 }),
+      ])
+      const parsed = parseNumstat(numstatOut.stdout, statusOut.stdout)
+      const files = [...parsed.files]
+      let insertions = parsed.insertions
+      let patch = patchOut.stdout
+      const untracked = untrackedOut.stdout
+        .split(/\r?\n/u)
+        .map(entry => entry.trim())
+        .filter(entry => entry.length > 0)
+
+      for (const rel of untracked) {
+        let addedLines = 0
+        let content = ''
+        try {
+          const resolved = await this.ctx.fs.resolve(rel, { cwd: worktreePath, signal: operationSignal })
+          const absPath = this.ctx.fs.processPath(resolved)
+          const stat = await this.ctx.fs.lstat(absPath, undefined, operationSignal)
+          if (stat !== undefined && stat.type === 'file' && (stat.size ?? 0) <= MAX_UNTRACKED_FILE_BYTES) {
+            content = await this.ctx.fs.readText(resolved, operationSignal)
+            addedLines = content.length === 0 ? 0 : content.split(/\r?\n/u).length
+          }
+        } catch {
+          // Keep file listed even if body read fails or exceeds capture size.
+        }
+        insertions += addedLines
+        files.push({ path: rel, insertions: addedLines, deletions: 0, status: 'untracked' })
+        if (content.length > 0 && patch.length < this.config.maxOutputBytes) {
+          const body = content.split(/\r?\n/u).map(line => `+${line}`).join('\n')
+          patch += `\ndiff --git a/${rel} b/${rel}\nnew file\n--- /dev/null\n+++ b/${rel}\n@@ -0,0 +1,${String(addedLines)} @@\n${body}\n`
+        }
+      }
+
+      const branch = options.branch ?? (branchOut.exitCode === 0 ? branchOut.stdout.trim() : undefined)
+      return {
+        filesChanged: files.length,
+        insertions,
+        deletions: parsed.deletions,
+        files,
+        patch,
+        ...branch === undefined || branch.length === 0 ? {} : { branch },
+        ...options.baseCommit === undefined ? {} : { baseCommit: options.baseCommit },
+        worktreePath,
+        clean: files.length === 0,
+      }
+    })()
+    return this.track(operation)
+  }
+
+  /**
+   * Commit pending edits on a winning worktree branch (when `autoCommit !== false`) and
+   * cleanly merge that branch into the source repository with `--no-ff`. On merge conflicts,
+   * automatically aborts the merge so the source repository stays clean.
+   * @param request - Source repository root, worktree checkout path, branch name, and commit options.
+   * @param signal - Optional cancellation signal.
+   * @returns Merged branch name and resulting merge commit SHA.
+   */
+  async merge(request: WorktreeMergeRequest, signal?: AbortSignal): Promise<WorktreeMergeResult> {
+    const operationSignal = this.bindSignal(signal)
+    const operation = (async (): Promise<WorktreeMergeResult> => {
+      const policy = this.resolvePolicy(request.agent, undefined, request.repositoryRoot)
+      if (request.autoCommit !== false) {
+        const status = await this.runGit(policy, request.worktreePath, ['status', '--porcelain'], operationSignal)
+        if (status.stdout.trim().length > 0) {
+          await this.runGit(policy, request.worktreePath, ['add', '-A'], operationSignal)
+          const commitMessage = request.commitMessage?.trim() || `Accept worktree branch ${request.branch}`
+          await this.runGit(
+            policy,
+            request.worktreePath,
+            ['-c', 'user.name=Orsus Worktree', '-c', 'user.email=worktree@orsus.local', 'commit', '-m', commitMessage],
+            operationSignal,
+          )
+        }
+      }
+
+      try {
+        await this.runGit(
+          policy,
+          request.repositoryRoot,
+          [
+            '-c', 'user.name=Orsus Worktree',
+            '-c', 'user.email=worktree@orsus.local',
+            'merge', '--no-ff', '--no-edit', '--', request.branch,
+          ],
+          operationSignal,
+        )
+      } catch (error: unknown) {
+        const conflicts = await this.runGit(
+          policy,
+          request.repositoryRoot,
+          ['diff', '--name-only', '--diff-filter=U'],
+          operationSignal,
+          [0, 1],
+        ).catch(() => ({ stdout: '', exitCode: 1 }))
+        await this.runGit(policy, request.repositoryRoot, ['merge', '--abort'], operationSignal, [0, 1, 128])
+          .catch(() => undefined)
+        const conflictFiles = conflicts.stdout.split(/\r?\n/u).map(s => s.trim()).filter(s => s.length > 0)
+        const detail = conflictFiles.length > 0
+          ? `Merge conflicts in: ${conflictFiles.join(', ')}`
+          : (error instanceof Error ? error.message : String(error))
+        throw new Error(`worktree: failed to merge branch ${request.branch}; merge aborted cleanly. ${detail}`, { cause: error })
+      }
+
+      const head = await this.runGit(policy, request.repositoryRoot, ['rev-parse', 'HEAD'], operationSignal)
+      return { mergedBranch: request.branch, mergeCommit: head.stdout.trim() }
+    })()
+    return this.track(operation)
+  }
+
+  /**
+   * Safely remove an isolated worktree checkout (`git worktree remove --force`) and
+   * optionally delete its branch (`git branch -D`).
+   * @param worktreePath - Absolute path of the worktree checkout to dispose.
+   * @param options - Repository root, branch name, deleteBranch flag, and optional Agent policy.
+   * @param signal - Optional cancellation signal.
+   */
+  async remove(
+    worktreePath: string,
+    options: WorktreeRemoveOptions = {},
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const operationSignal = this.bindSignal(signal)
+    const operation = (async (): Promise<void> => {
+      const policy = this.resolvePolicy(options.agent, undefined, options.repositoryRoot ?? worktreePath)
+      let repositoryRoot = options.repositoryRoot
+      if (repositoryRoot === undefined) {
+        const commonDir = await this.runGit(
+          policy, worktreePath, ['rev-parse', '--path-format=absolute', '--git-common-dir'], operationSignal, [0, 128],
+        )
+        if (commonDir.exitCode === 0 && commonDir.stdout.trim().endsWith('/.git')) {
+          repositoryRoot = commonDir.stdout.trim().slice(0, -'/.git'.length)
+        } else {
+          const top = await this.runGit(policy, worktreePath, ['rev-parse', '--show-toplevel'], operationSignal)
+          repositoryRoot = top.stdout.trim()
+        }
+      }
+      await this.runGit(
+        policy,
+        repositoryRoot,
+        ['worktree', 'remove', '--force', '--', worktreePath],
+        operationSignal,
+      )
+      if (options.deleteBranch !== false && options.branch !== undefined && options.branch.trim().length > 0) {
+        await this.runGit(
+          policy,
+          repositoryRoot,
+          ['branch', '-D', '--', options.branch.trim()],
+          operationSignal,
+          [0, 1],
+        )
+      }
+    })()
+    return this.track(operation)
+  }
+
+  /**
+   * List active Git worktrees registered in the source repository.
+   * @param target - Calling Agent or explicit directory inside the repository.
+   * @param signal - Optional cancellation signal.
+   * @returns Parsed worktree entries in Git's registration order.
+   */
+  async list(target: Agent | WorktreeTarget, signal?: AbortSignal): Promise<readonly WorktreeListEntry[]> {
+    const operationSignal = this.bindSignal(signal)
+    const operation = (async (): Promise<readonly WorktreeListEntry[]> => {
+      const { cwd, policy } = await this.resolveTarget(target, operationSignal)
+      const output = await this.runGit(policy, cwd, ['worktree', 'list', '--porcelain'], operationSignal)
+      return parsePorcelainWorktreeList(output.stdout)
+    })()
+    return this.track(operation)
+  }
+
+  private bindSignal(signal: AbortSignal | undefined): AbortSignal {
+    const bound = signal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, signal])
+    bound.throwIfAborted()
+    return bound
+  }
+
+  private async track<T>(operation: Promise<T>): Promise<T> {
     this.pending.add(operation)
     try {
       return await operation
     } finally {
       this.pending.delete(operation)
     }
+  }
+
+  private resolvePolicy(
+    agent: Agent | undefined,
+    explicit: SandboxExecutionPolicy | undefined,
+    workspaceRoot: string,
+  ): SandboxExecutionPolicy {
+    if (explicit !== undefined) return explicit
+    if (agent !== undefined) return this.ctx.sandboxPolicy.resolve({ session: agent.session })
+    return { mode: 'danger-full-access', workspaceRoot }
+  }
+
+  private async resolveTarget(
+    target: Agent | WorktreeTarget,
+    signal: AbortSignal,
+  ): Promise<{ readonly cwd: string; readonly policy: SandboxExecutionPolicy }> {
+    if (isAgentTarget(target)) {
+      const cwd = await this.ctx.workingDirectory.ensure(target, signal)
+      return { cwd, policy: this.resolvePolicy(target, undefined, cwd) }
+    }
+    return {
+      cwd: target.cwd,
+      policy: this.resolvePolicy(target.agent, target.policy, target.cwd),
+    }
+  }
+
+  private runGit(
+    policy: SandboxExecutionPolicy,
+    directory: string,
+    args: readonly string[],
+    signal: AbortSignal,
+    allowedExitCodes?: readonly number[],
+    env?: NodeJS.ProcessEnv,
+  ): Promise<{ stdout: string; exitCode: number }> {
+    return runCommand(
+      this.ctx,
+      this.config,
+      policy,
+      directory,
+      [this.config.gitCommand, '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args],
+      signal,
+      allowedExitCodes,
+      env,
+    )
   }
 
   private resolve(request: CreateWorktreeRequest): WorktreeSpec {
@@ -124,13 +517,15 @@ export class WorktreeService extends Service {
     return { branch, revision }
   }
 
-  private async createCheckout(agent: Agent, { branch, revision }: WorktreeSpec, signal: AbortSignal): Promise<CreatedWorktree> {
-    const cwd = await this.ctx.workingDirectory.ensure(agent, signal)
-    const policy = this.ctx.sandboxPolicy.resolve({ session: agent.session })
-    const run = (directory: string, args: string[], allowedExitCodes?: number[], env?: NodeJS.ProcessEnv) => runCommand(
-      this.ctx, this.config, policy, directory,
-      [this.config.gitCommand, '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args],
-      signal, allowedExitCodes, env,
+  private async createCheckout(
+    cwd: string,
+    policy: SandboxExecutionPolicy,
+    { branch, revision }: WorktreeSpec,
+    signal: AbortSignal,
+    publishAgent?: Agent,
+  ): Promise<CreatedWorktree> {
+    const run = (directory: string, args: string[], allowedExitCodes?: number[], env?: NodeJS.ProcessEnv) => this.runGit(
+      policy, directory, args, signal, allowedExitCodes, env,
     )
     await run(cwd, ['check-ref-format', `refs/heads/${branch}`])
     const rootOutput = await run(cwd, ['rev-parse', '--show-toplevel'])
@@ -146,8 +541,10 @@ export class WorktreeService extends Service {
     const path = this.ctx.fs.processPath(destination)
     if (await this.ctx.fs.lstat(path, undefined, signal) !== undefined) throw new Error(`worktree path already exists: ${path}`)
     try {
-      await runCommand(this.ctx, this.config, policy, repositoryRoot,
-        [this.config.nodeCommand, '--input-type=module', '-e', PREPARE_DIRECTORY, poolPath, path], signal)
+      await runCommand(
+        this.ctx, this.config, policy, repositoryRoot,
+        [this.config.nodeCommand, '--input-type=module', '-e', PREPARE_DIRECTORY, poolPath, path], signal,
+      )
       // Hooks named in configuration run despite `core.hooksPath`, including the ref hooks of `worktree add`.
       const disablePrograms = async (directory: string): Promise<NodeJS.ProcessEnv> => {
         const configured = await run(directory, ['config', '--null', '--name-only', '--get-regexp', '^(filter|hook)\\.'], [0, 1])
@@ -173,13 +570,27 @@ export class WorktreeService extends Service {
         }
         return overrides
       }
-      await run(repositoryRoot, ['--work-tree', repositoryRoot, 'worktree', 'add', '--no-checkout', '-b', branch, '--', path, baseCommit],
-        undefined, await disablePrograms(repositoryRoot))
-      await run(path, ['--work-tree', path, 'reset', '--hard', '--no-recurse-submodules', baseCommit], undefined, await disablePrograms(path))
-      const canonicalPath = await this.ctx.workingDirectory.set(agent, path, signal)
-      return { path: canonicalPath, branch, baseCommit, repositoryRoot }
+      await run(
+        repositoryRoot,
+        ['--work-tree', repositoryRoot, 'worktree', 'add', '--no-checkout', '-b', branch, '--', path, baseCommit],
+        undefined,
+        await disablePrograms(repositoryRoot),
+      )
+      await run(
+        path,
+        ['--work-tree', path, 'reset', '--hard', '--no-recurse-submodules', baseCommit],
+        undefined,
+        await disablePrograms(path),
+      )
+      const finalPath = publishAgent === undefined
+        ? path
+        : await this.ctx.workingDirectory.set(publishAgent, path, signal)
+      return { path: finalPath, branch, baseCommit, repositoryRoot }
     } catch (error) {
-      throw new Error(`Could not finish worktree ${branch} at ${path}. Any created checkout and branch are retained. ${error instanceof Error ? error.message : String(error)}`, { cause: error })
+      const detail = error instanceof Error ? error.message : String(error)
+      throw new Error(`Could not finish worktree ${branch} at ${path}. Any created checkout and branch are retained. ${detail}`, {
+        cause: error,
+      })
     }
   }
 }

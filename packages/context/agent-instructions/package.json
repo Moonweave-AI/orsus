@@ -36,6 +36,7 @@
     "@moonweaveai/orsus-llm": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
     "@moonweaveai/orsus-session-projection": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
     "@moonweaveai/orsus-tools": "workspace:*",
     "@moonweaveai/orsus-working-directory": "workspace:*",
     "@moonweaveai/orsus-sandbox": "workspace:*",

@@ -1,0 +1,180 @@
+/* Morphing geometric SVG Ambient Status Dot floating cleanly in the ui-layout ambient chrome slot. */
+.anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dsw-space-2);
+  height: 32px;
+  padding: 0 var(--dsw-space-2);
+  border: 0;
+  border-radius: var(--dsw-radius-full);
+  corner-shape: round;
+  background: var(--dsw-bg-elevated);
+  box-shadow: var(--dsw-elevation-soft);
+  color: var(--dsw-text-2);
+  font: inherit;
+  font-size: var(--dsw-font-size-12);
+  font-weight: var(--dsw-font-weight-medium);
+  cursor: pointer;
+  transition: transform var(--dsw-dur-move-fast) var(--dsw-ease-out), color var(--dsw-dur-color);
+}
+
+.trigger:hover {
+  color: var(--dsw-text-1);
+  transform: translateY(-1px);
+}
+
+.trigger:active {
+  transform: scale(var(--dsw-press-scale));
+}
+
+.trigger:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsx-accent-fill));
+  outline-offset: 2px;
+}
+
+.trigger[data-phase='idle'] {
+  color: var(--dsw-text-3);
+}
+
+.trigger[data-phase='dreaming'] {
+  color: var(--dsx-info);
+}
+
+.trigger[data-phase='heartbeating'] {
+  color: var(--dsw-success-fg);
+}
+
+.trigger[data-phase='acting'] {
+  color: var(--dsx-accent-fill);
+}
+
+.trigger[data-phase='needs-attention'] {
+  color: var(--dsw-warn-fg);
+}
+
+.trigger[data-phase='paused'] {
+  color: var(--dsw-text-3);
+}
+
+.glyph {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  overflow: visible;
+}
+
+.ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 240ms var(--dsw-ease-out), stroke-dasharray 240ms var(--dsw-ease-out);
+}
+
+.core {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 240ms var(--dsw-ease-out);
+}
+
+.trigger[data-phase='idle'] .ring {
+  animation: ambient-breathe 4.4s ease-in-out infinite;
+}
+
+.trigger[data-phase='dreaming'] .ring {
+  animation: ambient-orbit 7.5s linear infinite;
+}
+
+.trigger[data-phase='dreaming'] .core {
+  animation: ambient-breathe 3.6s ease-in-out infinite;
+}
+
+.trigger[data-phase='heartbeating'] .core {
+  animation: ambient-lubdub 1.8s ease-in-out infinite;
+}
+
+.trigger[data-phase='heartbeating'] .ring {
+  animation: ambient-pulse-ring 1.8s ease-in-out infinite;
+}
+
+.trigger[data-phase='acting'] .ring {
+  animation: ambient-spin 1.6s linear infinite;
+}
+
+.trigger[data-phase='needs-attention'] .ring {
+  animation: ambient-beacon 2.2s ease-in-out infinite;
+}
+
+.trigger[data-phase='needs-attention'] .core {
+  animation: ambient-lubdub 2.2s ease-in-out infinite;
+}
+
+.label {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-text-2);
+}
+
+.badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--dsw-radius-full);
+  corner-shape: round;
+  font-size: 11px;
+  font-weight: var(--dsw-font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  background: var(--dsw-warn-bg);
+  color: var(--dsw-warn-fg);
+}
+
+@keyframes ambient-breathe {
+  0%, 100% { transform: scale(0.94); }
+  50% { transform: scale(1.05); }
+}
+
+@keyframes ambient-orbit {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes ambient-spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes ambient-lubdub {
+  0%, 100% { transform: scale(1); }
+  18% { transform: scale(1.22); }
+  34% { transform: scale(0.96); }
+  48% { transform: scale(1.14); }
+  68% { transform: scale(1); }
+}
+
+@keyframes ambient-pulse-ring {
+  0%, 100% { transform: scale(0.95); }
+  25% { transform: scale(1.1); }
+  50% { transform: scale(1.02); }
+}
+
+@keyframes ambient-beacon {
+  0%, 100% { transform: scale(0.96); }
+  50% { transform: scale(1.12); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trigger[data-phase] .ring,
+  .trigger[data-phase] .core {
+    animation: none;
+  }
+}

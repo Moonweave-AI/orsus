@@ -20,11 +20,40 @@ import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { SessionId } from '@moonweaveai/orsus-session'
 import { AssistantOutputFold, settleRunResult, subprocessRunHandle } from '@moonweaveai/orsus-subagent'
-import type { SubagentResult, SubagentRun, SubagentStartRequest, SubagentStopReason } from '@moonweaveai/orsus-subagent'
+import type {
+  HarnessApprovalForwardResult,
+  HarnessDiffSummary,
+  HarnessRunEvent,
+  HarnessTelemetry,
+  SubagentResult,
+  SubagentRun,
+  SubagentStartRequest,
+  SubagentStopReason,
+} from '@moonweaveai/orsus-subagent'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
 
-/** Fixed response to child permission requests: reject by default, or select the first allow option. */
-export type PermissionPolicy = 'allow' | 'reject'
+/** Response policy to child permission prompts: reject, allow, or forward to Orsus `ctx.approval`. */
+export type PermissionPolicy = 'allow' | 'reject' | 'orsus-approval'
+
+/** Normalized ACP permission request passed to an external approval bridge. */
+export interface AcpApprovalPrompt {
+  /** Tool title or identifier supplied by the ACP child. */
+  readonly toolName: string
+  /** Normalized ACP tool kind (`read`, `edit`, `execute`, `delete`, etc.). */
+  readonly kind: ToolKind | 'unknown'
+  /** Concise safe description of the requested action. */
+  readonly reason: string
+}
+
+/** Extended ACP subagent run handle supporting mid-run steer, interrupt, and telemetry reads. */
+export interface AcpSubagentRun extends SubagentRun {
+  /** Deliver a mid-run steering message onto the live ACP session. */
+  steer(message: string): Promise<boolean>
+  /** Issue immediate cancellation to the live ACP session. */
+  interrupt(): void
+  /** Read latest accumulated token/cost telemetry observed on this run. */
+  telemetry(): HarnessTelemetry
+}
 
 /** Resolved spawn spec for an ACP child process (no defaults — see Config). */
 export interface AcpRunSpec {
@@ -37,7 +66,7 @@ export interface AcpRunSpec {
    * `cwd`, selected before provider startup.
    */
   cwd: string
-  /** How to auto-answer the child's permission prompts. */
+  /** How to answer the child's permission prompts (`reject`, `allow`, or `orsus-approval`). */
   permission: PermissionPolicy
   /**
    * Extra environment variables to ADD for the child (e.g. the child harness's
@@ -70,6 +99,14 @@ export interface AcpRunSpec {
    * lifetime instead of a package-local child_process path.
    */
   spawn: (spec: SubprocessSpawnSpec) => SubprocessHandle
+  /** Optional harness identifier attached to normalized {@link HarnessRunEvent} emissions. */
+  harnessId?: string | undefined
+  /** Optional scheduler run identifier attached to normalized {@link HarnessRunEvent} emissions. */
+  runId?: string | undefined
+  /** Optional normalized event sink receiving output chunks, tool calls, approvals, diffs, and telemetry. */
+  onEvent?: ((event: HarnessRunEvent) => void) | undefined
+  /** Optional unified approval bridge used when `permission === 'orsus-approval'`. */
+  requestApproval?: ((prompt: AcpApprovalPrompt) => Promise<HarnessApprovalForwardResult>) | undefined
   /**
    * Host sink for startup, published-run, or teardown failures. Model-visible
    * text uses fixed safe facts, while this callback retains the original Error
@@ -333,7 +370,89 @@ function terminalFailure(
  * policy, dispose graces, and the optional error sink.
  * @returns the ready run handle for the child subprocess.
  */
-export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpec): Promise<SubagentRun> {
+function extractUsageTelemetry(raw: unknown): HarnessTelemetry | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const rec = raw as Readonly<Record<string, unknown>>
+  const usageSource = typeof rec['usage'] === 'object' && rec['usage'] !== null
+    ? rec['usage'] as Readonly<Record<string, unknown>>
+    : typeof rec['_meta'] === 'object' && rec['_meta'] !== null
+      ? ((rec['_meta'] as Readonly<Record<string, unknown>>)['usage'] as Readonly<Record<string, unknown>> | undefined)
+      : undefined
+  if (usageSource === undefined) return undefined
+  const inputTokens = typeof usageSource['inputTokens'] === 'number'
+    ? usageSource['inputTokens']
+    : typeof usageSource['input_tokens'] === 'number'
+      ? usageSource['input_tokens']
+      : 0
+  const outputTokens = typeof usageSource['outputTokens'] === 'number'
+    ? usageSource['outputTokens']
+    : typeof usageSource['output_tokens'] === 'number'
+      ? usageSource['output_tokens']
+      : 0
+  const totalTokens = typeof usageSource['totalTokens'] === 'number'
+    ? usageSource['totalTokens']
+    : typeof usageSource['total_tokens'] === 'number'
+      ? usageSource['total_tokens']
+      : inputTokens + outputTokens
+  const costUsd = typeof usageSource['costUsd'] === 'number'
+    ? usageSource['costUsd']
+    : typeof usageSource['cost_usd'] === 'number'
+      ? usageSource['cost_usd']
+      : 0
+  if (inputTokens === 0 && outputTokens === 0 && totalTokens === 0 && costUsd === 0) return undefined
+  return { inputTokens, outputTokens, totalTokens, costUsd }
+}
+
+function extractDiffFromUpdate(update: Readonly<Record<string, unknown>>): HarnessDiffSummary | undefined {
+  const content = update['content']
+  if (!Array.isArray(content)) return undefined
+  const patchParts: string[] = []
+  const files: Array<{
+    readonly path: string
+    readonly insertions: number
+    readonly deletions: number
+    readonly status: 'added' | 'modified' | 'deleted'
+  }> = []
+  let insertions = 0
+  let deletions = 0
+  for (const item of content) {
+    if (typeof item !== 'object' || item === null) continue
+    const rec = item as Readonly<Record<string, unknown>>
+    if (rec['type'] !== 'diff' || typeof rec['path'] !== 'string') continue
+    const oldText = typeof rec['oldText'] === 'string' ? rec['oldText'] : ''
+    const newText = typeof rec['newText'] === 'string' ? rec['newText'] : ''
+    const oldLines = oldText.length === 0 ? 0 : oldText.split(/\r?\n/u).length
+    const newLines = newText.length === 0 ? 0 : newText.split(/\r?\n/u).length
+    const ins = Math.max(0, newLines - oldLines) || (newText !== oldText ? newLines : 0)
+    const del = Math.max(0, oldLines - newLines)
+    insertions += ins
+    deletions += del
+    files.push({
+      path: rec['path'],
+      insertions: ins,
+      deletions: del,
+      status: oldText.length === 0 ? 'added' : newText.length === 0 ? 'deleted' : 'modified',
+    })
+    patchParts.push(`--- a/${rec['path']}\n+++ b/${rec['path']}\n${newText}`)
+  }
+  if (files.length === 0) return undefined
+  return {
+    filesChanged: files.length,
+    insertions,
+    deletions,
+    files,
+    patch: patchParts.join('\n'),
+  }
+}
+
+/**
+ * Spawns and handshakes an ACP subprocess run for the given subagent request and resolved spec.
+ *
+ * @param request Subagent prompt, abort signal, and parent execution context.
+ * @param spec Resolved ACP process command, permission policy, event sink, and approval bridge.
+ * @returns Active ACP subagent run handle supporting steering, interruption, telemetry, and disposal.
+ */
+export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpec): Promise<AcpSubagentRun> {
   if (request.signal.aborted) throw new Error('subagent request was aborted before the ACP child started')
   // ACP session ids are unique only within the child server. The lifecycle id
   // is minted in the parent namespace so fresh processes cannot collide with
@@ -414,20 +533,139 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
   // accumulated assistant text.
   const fold = new AssistantOutputFold()
   // Shared mutable state keeps cancellation visible across async closures.
-  const flags = { cancelled: false }
+  const flags = { cancelled: false, settled: false }
   let latestPermission: AcpPermissionDecision | undefined
+  let accumulatedTelemetry: HarnessTelemetry = { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 }
+  const eventHarnessId = spec.harnessId ?? 'acp'
+  const eventRunId = spec.runId ?? id
+  const emitEvent = (event: HarnessRunEvent): void => {
+    try {
+      spec.onEvent?.(event)
+    } catch {
+      // Event observers must never interrupt ACP protocol handling.
+    }
+  }
+  const recordTelemetry = (incoming: HarnessTelemetry | undefined): void => {
+    if (incoming === undefined) return
+    accumulatedTelemetry = {
+      inputTokens: Math.max(accumulatedTelemetry.inputTokens, incoming.inputTokens),
+      outputTokens: Math.max(accumulatedTelemetry.outputTokens, incoming.outputTokens),
+      totalTokens: Math.max(
+        accumulatedTelemetry.totalTokens,
+        incoming.totalTokens,
+        incoming.inputTokens + incoming.outputTokens,
+      ),
+      costUsd: Math.max(accumulatedTelemetry.costUsd, incoming.costUsd),
+    }
+    emitEvent({
+      kind: 'telemetry',
+      runId: eventRunId,
+      harnessId: eventHarnessId,
+      timestamp: Date.now(),
+      telemetry: accumulatedTelemetry,
+    })
+  }
 
   const clientApp = createAcpClientApp({ name: 'orsus-subagent-acp' })
     .onNotification(methods.client.session.update, ({ params }) => {
       const update = params.update
       if (update.sessionUpdate === 'agent_message_chunk') {
-        fold.pushText(acpContentText(update.content))
+        const chunk = acpContentText(update.content)
+        fold.pushText(chunk)
+        if (chunk.length > 0) {
+          emitEvent({
+            kind: 'output-chunk',
+            runId: eventRunId,
+            harnessId: eventHarnessId,
+            timestamp: Date.now(),
+            text: chunk,
+          })
+        }
+      } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+        const rec = update as Readonly<Record<string, unknown>>
+        const toolName = typeof rec['title'] === 'string' && rec['title'].trim().length > 0
+          ? rec['title'].trim()
+          : (typeof rec['kind'] === 'string' ? rec['kind'] : 'tool')
+        const rawStatus = typeof rec['status'] === 'string' ? rec['status'] : ''
+        const status: 'started' | 'completed' | 'denied' | 'failed' = rawStatus === 'completed'
+          ? 'completed'
+          : rawStatus === 'failed'
+            ? 'failed'
+            : rawStatus === 'denied' || rawStatus === 'cancelled'
+              ? 'denied'
+              : 'started'
+        emitEvent({
+          kind: 'tool-call',
+          runId: eventRunId,
+          harnessId: eventHarnessId,
+          timestamp: Date.now(),
+          toolName,
+          ...typeof rec['toolCallId'] === 'string' ? { callId: rec['toolCallId'] } : {},
+          status,
+        })
+        const diff = extractDiffFromUpdate(rec)
+        if (diff !== undefined) {
+          emitEvent({
+            kind: 'diff',
+            runId: eventRunId,
+            harnessId: eventHarnessId,
+            timestamp: Date.now(),
+            diff,
+          })
+        }
       }
-      // Other updates (thoughts, tool calls, plans) are consumed but not
-      // surfaced — the subagent returns only its final answer.
+      recordTelemetry(extractUsageTelemetry(update))
       return Promise.resolve()
     })
-    .onRequest(methods.client.session.requestPermission, ({ params }) => {
+    .onRequest(methods.client.session.requestPermission, async ({ params }) => {
+      const reqKind = permissionRequestKind(params.toolCall.kind)
+      const toolTitle = typeof params.toolCall.title === 'string' && params.toolCall.title.trim().length > 0
+        ? params.toolCall.title.trim()
+        : reqKind
+
+      if (spec.permission === 'orsus-approval' && spec.requestApproval !== undefined) {
+        const forwarded = await spec.requestApproval({
+          toolName: toolTitle,
+          kind: reqKind,
+          reason: `ACP harness "${eventHarnessId}" requested permission for ${toolTitle} (${reqKind})`,
+        })
+        if (forwarded.decision === 'allowed') {
+          const allow = params.options.find(o => o.kind === 'allow_once' || o.kind === 'allow_always')
+          if (allow !== undefined) {
+            latestPermission = {
+              policy: 'orsus-approval',
+              request: reqKind,
+              decision: 'allowed',
+            }
+            emitEvent({
+              kind: 'approval',
+              runId: eventRunId,
+              harnessId: eventHarnessId,
+              timestamp: Date.now(),
+              toolName: toolTitle,
+              decision: 'allowed',
+              mode: forwarded.mode,
+            })
+            return { outcome: { outcome: 'selected', optionId: allow.optionId } }
+          }
+        }
+        latestPermission = {
+          policy: 'orsus-approval',
+          request: reqKind,
+          decision: 'denied',
+        }
+        emitEvent({
+          kind: 'approval',
+          runId: eventRunId,
+          harnessId: eventHarnessId,
+          timestamp: Date.now(),
+          toolName: toolTitle,
+          decision: forwarded.decision === 'cancelled' ? 'cancelled' : 'denied',
+          mode: forwarded.mode,
+        })
+        return { outcome: { outcome: 'cancelled' } }
+      }
+
       // Auto-answer by the configured policy. `allow` selects the first option
       // whose kind is `allow_once` or `allow_always`; if the child offered none (or we
       // reject), answer `cancelled` so the child does not proceed.
@@ -436,18 +674,36 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         if (allow !== undefined) {
           latestPermission = {
             policy: 'allow',
-            request: permissionRequestKind(params.toolCall.kind),
+            request: reqKind,
             decision: 'allowed',
           }
-          return Promise.resolve({ outcome: { outcome: 'selected', optionId: allow.optionId } })
+          emitEvent({
+            kind: 'approval',
+            runId: eventRunId,
+            harnessId: eventHarnessId,
+            timestamp: Date.now(),
+            toolName: toolTitle,
+            decision: 'allowed',
+            mode: 'allow',
+          })
+          return { outcome: { outcome: 'selected', optionId: allow.optionId } }
         }
       }
       latestPermission = {
         policy: spec.permission,
-        request: permissionRequestKind(params.toolCall.kind),
+        request: reqKind,
         decision: 'denied',
       }
-      return Promise.resolve({ outcome: { outcome: 'cancelled' } })
+      emitEvent({
+        kind: 'approval',
+        runId: eventRunId,
+        harnessId: eventHarnessId,
+        timestamp: Date.now(),
+        toolName: toolTitle,
+        decision: 'denied',
+        mode: spec.permission,
+      })
+      return { outcome: { outcome: 'cancelled' } }
     })
 
   const connection = clientApp.connect(ndJsonStream(
@@ -568,14 +824,17 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
           }),
           cancelSettled.then((): never => { throw new Error('subagent cancelled while the ACP prompt was running') }),
         ])
+        recordTelemetry(extractUsageTelemetry(promptResult))
         const stopReason = acpStopReason(promptResult.stopReason)
         diagnostic = terminalFailure(promptResult.stopReason, latestPermission)
+        flags.settled = true
         return {
           output: collectOutput(),
           ...(diagnostic === undefined ? {} : { diagnostic }),
           stopReason,
         }
       } catch (error: unknown) {
+        flags.settled = true
         if (!flags.cancelled) {
           const outcome = await observeProcessOutcome(request.signal)
           const facts = outcome === undefined
@@ -594,7 +853,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
     onAbort,
   })
 
-  return subprocessRunHandle({
+  const baseHandle = subprocessRunHandle({
     id,
     result,
     signal: request.signal,
@@ -615,4 +874,34 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
       }
     },
   })
+
+  return {
+    ...baseHandle,
+    async steer(message: string): Promise<boolean> {
+      const trimmed = message.trim()
+      if (trimmed.length === 0 || flags.cancelled || flags.settled) return false
+      try {
+        await agent.request(methods.agent.session.prompt, {
+          sessionId: remoteSessionId,
+          prompt: [{ type: 'text', text: trimmed }],
+        })
+        emitEvent({
+          kind: 'steer',
+          runId: eventRunId,
+          harnessId: eventHarnessId,
+          timestamp: Date.now(),
+          message: trimmed,
+        })
+        return true
+      } catch {
+        return false
+      }
+    },
+    interrupt(): void {
+      requestCancel()
+    },
+    telemetry(): HarnessTelemetry {
+      return { ...accumulatedTelemetry }
+    },
+  }
 }

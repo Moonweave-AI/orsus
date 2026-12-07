@@ -1,9 +1,33 @@
 /** Memory requests, records, and results shared by providers, model tools, and clients. Types only. */
 
 import type { SessionId } from '@moonweaveai/orsus-session/types'
-import type { EpisodeId, ExtractionId, FactId, NotesSnapshotId, ProcedureId, ResidentId } from './ids.ts'
+import type {
+  ConsolidationRunId, EpisodeId, ExtractionId, FactId, MemoryEdgeId, NotesSnapshotId, ProcedureId, ResidentId,
+} from './ids.ts'
 
-export type { EpisodeId, ExtractionId, FactId, NotesSnapshotId, ProcedureId, ResidentId } from './ids.ts'
+export type {
+  ConsolidationRunId, EpisodeId, ExtractionId, FactId, MemoryEdgeId, NotesSnapshotId, ProcedureId, ResidentId,
+} from './ids.ts'
+
+/** Ordered memory scope layers from narrowest (ephemeral) to broadest (cross-space user). */
+export type MemoryScopeLayer = 'session' | 'agent' | 'project' | 'space' | 'global'
+
+/** Concrete memory scope pairing one hierarchy layer with its owning identifier. */
+export interface MemoryScope {
+  readonly layer: MemoryScopeLayer
+  readonly id: string
+}
+
+/** Category of stored memory record across the layered hierarchy. */
+export type MemoryKind = 'fact' | 'episode' | 'procedure' | 'preference'
+
+/** Inline entity-relation triple attached to a fact write. */
+export interface MemoryRelationLink {
+  readonly sourceEntity: string
+  readonly relation: string
+  readonly targetEntity: string
+  readonly weight?: number | undefined
+}
 
 /**
  * How far the origin of a fact is trusted, from most to least trusted.
@@ -31,21 +55,29 @@ export interface MemorySource {
  */
 export interface MemoryWrite {
   readonly resident: ResidentId
+  /** Target scope in the 5-layer hierarchy; defaults to `{ layer: 'agent', id: resident }`. */
+  readonly scope?: MemoryScope | undefined
+  /** Memory record kind; defaults to `fact`. */
+  readonly kind?: MemoryKind | undefined
   readonly statement: string
   /** Names the statement is about; providers match entities exactly, case-insensitively. */
   readonly entities: readonly string[]
   /** Explicit subject and single-valued predicate; both are required for conflict detection. */
-  readonly entity?: string
-  readonly predicate?: string
+  readonly entity?: string | undefined
+  readonly predicate?: string | undefined
   readonly validFrom: Date
   readonly source: MemorySource
   readonly trust: Trust
+  /** Whether the fact starts pinned in the Memory Explorer and prompt priority. */
+  readonly pinned?: boolean | undefined
+  /** Optional bi-temporal entity-relation edges linked to this fact. */
+  readonly relations?: readonly MemoryRelationLink[] | undefined
   /**
    * An earlier fact of the same resident that this one replaces. The provider invalidates it at {@link validFrom}
    * as part of the same write, with the system actor and job `supersession`. The write must be at least as trusted
    * as the replaced fact; otherwise the provider rejects it with `MEMORY_FORBIDDEN`.
    */
-  readonly supersedes?: FactId
+  readonly supersedes?: FactId | undefined
 }
 
 /** A stored fact as listed, without any query-relative score. */
@@ -54,12 +86,22 @@ export interface MemoryFact {
   readonly statement: string
   readonly entities: readonly string[]
   /** Explicit subject and single-valued predicate; both are required for conflict detection. */
-  readonly entity?: string
-  readonly predicate?: string
+  readonly entity?: string | undefined
+  readonly predicate?: string | undefined
+  /** Scope layer and id when scoped beyond the legacy resident default. */
+  readonly scope?: MemoryScope | undefined
+  /** Record kind (`fact`, `preference`, `episode`, or `procedure`). */
+  readonly kind?: MemoryKind | undefined
+  /** Whether the fact is pinned by a human or workflow. */
+  readonly pinned?: boolean | undefined
+  /** Number of recorded recalls that surfaced this fact. */
+  readonly accessCount?: number | undefined
   /** First instant at which the fact holds. */
   readonly validFrom: Date
   /** First instant at which the fact no longer holds; absent while it has not been invalidated. */
-  readonly invalidAt?: Date
+  readonly invalidAt?: Date | undefined
+  /** Instant when the fact was soft-archived, if archived. */
+  readonly archivedAt?: Date | undefined
   readonly source: MemorySource
   readonly trust: Trust
 }
@@ -75,32 +117,44 @@ export interface MemoryItem extends MemoryFact {
 /** A recall request as callers write it; omitted fields take the defaults in {@link RecallSpec}. */
 export interface RecallQuery {
   readonly resident: ResidentId
+  /** Optional single scope to query; defaults to `{ layer: 'agent', id: resident }`. */
+  readonly scope?: MemoryScope | undefined
+  /** Ordered hierarchical scopes to search (e.g. `session -> agent -> project -> space -> global`). */
+  readonly scopes?: readonly MemoryScope[] | undefined
+  /** Restrict recalled records to these scope layers. */
+  readonly layers?: readonly MemoryScopeLayer[] | undefined
+  /** Restrict recalled records to these kinds. */
+  readonly kinds?: readonly MemoryKind[] | undefined
   /** Free text matched against statements. */
   readonly text: string
   /** Entities that add exact matches ahead of text matches. */
-  readonly entities?: readonly string[]
+  readonly entities?: readonly string[] | undefined
   /** The instant to evaluate facts at. Defaults to the current time. */
-  readonly asOf?: Date
+  readonly asOf?: Date | undefined
   /**
    * Knowledge cutoff: only facts and invalidations the provider had recorded by this instant count, so a fact learned
    * after `asOf` with an earlier `validFrom` stays hidden. Defaults to the resolved `asOf`, so an as-of query never
    * sees later knowledge; pass a later instant to ask what held at `asOf` according to what is known by then.
    */
-  readonly recordedBy?: Date
+  readonly recordedBy?: Date | undefined
   /** Maximum number of items returned; a positive safe integer. */
   readonly limit: number
   /** Least trusted level admitted. Defaults to `untrusted`, which admits every fact. */
-  readonly minTrust?: Trust
+  readonly minTrust?: Trust | undefined
   /**
    * Whether the provider records that the returned facts were used, which a provider may count against their
    * decay. False asks it to change no stored state. Defaults to true.
    */
-  readonly recordUse?: boolean
+  readonly recordUse?: boolean | undefined
 }
 
 /** A {@link RecallQuery} with every default applied; providers search with this value. */
 export interface RecallSpec {
   readonly resident: ResidentId
+  readonly scope?: MemoryScope | undefined
+  readonly scopes?: readonly MemoryScope[] | undefined
+  readonly layers?: readonly MemoryScopeLayer[] | undefined
+  readonly kinds?: readonly MemoryKind[] | undefined
   readonly text: string
   readonly entities: readonly string[]
   readonly asOf: Date
@@ -130,6 +184,8 @@ export interface EpisodeCommitment {
 /** A summary of a contiguous event range of one Session. */
 export interface MemoryEpisode {
   readonly resident: ResidentId
+  /** Scope in the 5-layer hierarchy; defaults to `{ layer: 'agent', id: resident }`. */
+  readonly scope?: MemoryScope | undefined
   readonly session: SessionId
   /** First summarized event sequence number, inclusive. */
   readonly fromSeq: number
@@ -141,7 +197,7 @@ export interface MemoryEpisode {
    * Trust of the content the summary was derived from. Omitted means `internal`: the resident's own work turns.
    * A provider stores the level and weights `untrusted` episodes like `untrusted` facts at compile.
    */
-  readonly trust?: Trust
+  readonly trust?: Trust | undefined
 }
 
 /** The episode and all facts accepted from one validated extraction. */
@@ -162,6 +218,16 @@ export interface ConsolidationWindow {
   readonly to: Date
 }
 
+/** Optional controls for sleep-time consolidation across a scope hierarchy. */
+export interface ConsolidationOptions {
+  /** Scope to consolidate; defaults to `{ layer: 'agent', id: resident }`. */
+  readonly scope?: MemoryScope | undefined
+  /** Destination scope for promoted high-utility records (e.g. session -> project or agent -> space). */
+  readonly promoteToScope?: MemoryScope | undefined
+  /** Minimum recorded accesses required before a fact qualifies for layer promotion. Defaults to 2. */
+  readonly minAccessCountForPromotion?: number | undefined
+}
+
 /** What one consolidation pass changed. */
 export interface ConsolidationReport {
   readonly resident: ResidentId
@@ -173,7 +239,28 @@ export interface ConsolidationReport {
   /** Number of unused facts whose recall weight was reduced. */
   readonly decayed: number
   /** The resident's regenerated self-summary; absent when the pass did not write one. */
-  readonly selfSummary?: string
+  readonly selfSummary?: string | undefined
+  /** Persisted run id when logged to `consolidation_runs`. */
+  readonly runId?: ConsolidationRunId | undefined
+  /** Number of high-utility facts promoted to a broader scope layer. */
+  readonly promoted?: number | undefined
+  /** Unresolved contradictions detected during consolidation for human review. */
+  readonly contradictions?: readonly MemoryContradiction[] | undefined
+  /** Human-readable summary of consolidation changes. */
+  readonly summary?: string | undefined
+}
+
+/** Persisted audit record of one sleep-time consolidation run. */
+export interface ConsolidationRunRecord {
+  readonly id: ConsolidationRunId
+  readonly scopeKey: string
+  readonly startedAt: Date
+  readonly finishedAt: Date
+  readonly promotedCount: number
+  readonly mergedCount: number
+  readonly invalidatedCount: number
+  readonly contradictions: readonly MemoryContradiction[]
+  readonly summary: string
 }
 
 /** A forward page request over an ordered fact list. */
@@ -194,16 +281,26 @@ export interface MemoryPage<T> {
 /** What {@link MemoryService.compile} searches for; the instant and the budget travel in {@link CompileOptions}. */
 export interface CompileQuery {
   readonly resident: ResidentId
+  /** Optional single scope to compile from. */
+  readonly scope?: MemoryScope | undefined
+  /** Ordered hierarchical scopes to search (e.g. `session -> agent -> project -> space -> global`). */
+  readonly scopes?: readonly MemoryScope[] | undefined
+  /** Restrict compiled records to these scope layers. */
+  readonly layers?: readonly MemoryScopeLayer[] | undefined
+  /** Restrict compiled records to these kinds. */
+  readonly kinds?: readonly MemoryKind[] | undefined
   /** Free text matched against statements and episode summaries. */
   readonly text: string
   /** Entities that add exact fact matches ahead of text matches. */
-  readonly entities?: readonly string[]
+  readonly entities?: readonly string[] | undefined
   /** Maximum number of candidate facts and, separately, candidate episodes considered; a positive safe integer. */
   readonly limit: number
   /** Least trusted level admitted. Defaults to `untrusted`, which admits every level. */
-  readonly minTrust?: Trust
+  readonly minTrust?: Trust | undefined
   /** Whether the provider records the use of the facts that fit the budget. Defaults to true. */
-  readonly recordUse?: boolean
+  readonly recordUse?: boolean | undefined
+  /** Whether to include matching procedures in the compiled prompt bundle. Defaults to true when available. */
+  readonly includeProcedures?: boolean | undefined
 }
 
 /** How {@link MemoryService.compile} evaluates and bounds a bundle. */
@@ -255,6 +352,63 @@ export interface MemoryContradiction {
   readonly facts: readonly [FactId, FactId, ...FactId[]]
 }
 
+/** A procedure ranked and packed into a compiled {@link MemoryBundle}. */
+export interface MemoryProcedureItem {
+  readonly id: ProcedureId
+  readonly name: string
+  readonly skill: string
+  readonly description: string
+  readonly trust: Trust
+  readonly successes: number
+  readonly failures: number
+  readonly scope?: MemoryScope | undefined
+  readonly score: number
+  readonly untrustedMarker: boolean
+}
+
+/** Per-stage relevance breakdown for one recalled fact. */
+export interface RecallScoreBreakdown {
+  readonly factId: FactId
+  readonly statement: string
+  readonly scopeLayer: MemoryScopeLayer
+  readonly scopeId: string
+  readonly trust: Trust
+  /** Multi-hop Personalized PageRank score in [0, 1]. */
+  readonly ppr: number
+  /** Normalized FTS5 lexical score in [0, 1]. */
+  readonly fts: number
+  /** Vector cosine similarity in [0, 1]. */
+  readonly vector: number
+  /** Recency decay score in (0, 1]. */
+  readonly recency: number
+  /** Exact entity match boost (0 or 1). */
+  readonly entityBonus: number
+  /** Trust weight factor applied to the item. */
+  readonly trustWeight: number
+  /** Final combined relevance score. */
+  readonly total: number
+}
+
+/** Transparent diagnostic trace emitted by hybrid graph, lexical, and vector retrieval. */
+export interface RetrievalTrace {
+  readonly query: string
+  readonly scopesSearched: readonly MemoryScope[]
+  readonly seedEntities: readonly string[]
+  readonly pprHops: number
+  readonly candidatesEvaluated: number
+  readonly scoreBreakdown: readonly RecallScoreBreakdown[]
+  readonly contradictionsDetected: number
+  readonly tokenBudgetUsed: number
+  readonly tokenBudgetMax: number
+  readonly durationMs: number
+}
+
+/** Result of {@link MemoryService.recallWithTrace}: ranked items plus the full retrieval trace. */
+export interface RecallWithTraceResult {
+  readonly items: readonly MemoryItem[]
+  readonly trace: RetrievalTrace
+}
+
 /**
  * The result of {@link MemoryService.compile}: what a resident knows about a query at one instant, within a token
  * budget. A fact in a contradiction is always included together with every other member of that contradiction.
@@ -264,13 +418,17 @@ export interface MemoryBundle {
   readonly facts: readonly MemoryItem[]
   /** Episode summaries that fit the budget after the facts, in rank order. */
   readonly episodes: readonly MemoryEpisodeItem[]
+  /** Reusable procedures that fit the budget alongside facts and episodes. */
+  readonly procedures?: readonly MemoryProcedureItem[] | undefined
   readonly contradictions: readonly MemoryContradiction[]
-  /** The least trusted level among the returned facts and episodes; `verified` for an empty bundle. */
+  /** The least trusted level among the returned facts, episodes, and procedures; `verified` for an empty bundle. */
   readonly trustFloor: Trust
-  /** Estimated tokens the returned statements and summaries use; at most the budget. */
+  /** Estimated tokens the returned statements, summaries, and procedures use; at most the budget. */
   readonly tokens: number
-  /** Number of ranked facts (or whole contradictions) and episodes dropped because they did not fit the budget. */
+  /** Number of ranked facts (or whole contradictions), episodes, and procedures dropped because they did not fit the budget. */
   readonly omitted: number
+  /** Structured retrieval pipeline trace emitted by providers that support hybrid graph/vector scoring. */
+  readonly trace?: RetrievalTrace | undefined
 }
 
 /** The agent's notes file as snapshotted into memory. */
@@ -306,6 +464,8 @@ export type ProcedureOutcome = 'success' | 'failure'
 /** A procedure to remember: a name for a learned skill and why it exists. */
 export interface ProcedureWrite {
   readonly resident: ResidentId
+  /** Scope in the 5-layer hierarchy; defaults to `{ layer: 'agent', id: resident }`. */
+  readonly scope?: MemoryScope | undefined
   /** Unique per resident; names the situation the skill handles. */
   readonly name: string
   /** The learned skill's name in the skill registry. Memory stores the link and never the skill body. */
@@ -319,6 +479,8 @@ export interface ProcedureWrite {
 export interface MemoryProcedure {
   readonly id: ProcedureId
   readonly resident: ResidentId
+  /** Scope layer and id when stored in the layered hierarchy. */
+  readonly scope?: MemoryScope | undefined
   readonly name: string
   readonly skill: string
   readonly description: string
@@ -327,8 +489,100 @@ export interface MemoryProcedure {
   readonly successes: number
   readonly failures: number
   /** When the latest outcome was recorded; absent before the first. */
-  readonly lastOutcomeAt?: Date
+  readonly lastOutcomeAt?: Date | undefined
   readonly recordedAt: Date
+}
+
+/** Input to store a bi-temporal entity-relation edge in the memory knowledge graph. */
+export interface MemoryEdgeWrite {
+  readonly resident: ResidentId
+  readonly scope?: MemoryScope | undefined
+  readonly sourceEntity: string
+  readonly relation: string
+  readonly targetEntity: string
+  readonly factId?: FactId | undefined
+  readonly weight?: number | undefined
+  readonly validFrom: Date
+  readonly validTo?: Date | undefined
+}
+
+/** Stored bi-temporal entity-relation edge with non-destructive invalidation and succession links. */
+export interface MemoryEdge {
+  readonly id: MemoryEdgeId
+  readonly scope: MemoryScope
+  readonly sourceEntity: string
+  readonly relation: string
+  readonly targetEntity: string
+  readonly factId?: FactId | undefined
+  readonly weight: number
+  readonly validFrom: Date
+  readonly validTo?: Date | undefined
+  readonly recordedAt: Date
+  readonly invalidatedAt?: Date | undefined
+  readonly supersededByEdgeId?: MemoryEdgeId | undefined
+}
+
+/** Filter parameters for listing bi-temporal knowledge graph edges. */
+export interface MemoryEdgeQuery {
+  readonly scope?: MemoryScope | undefined
+  readonly scopes?: readonly MemoryScope[] | undefined
+  readonly layers?: readonly MemoryScopeLayer[] | undefined
+  readonly entity?: string | undefined
+  readonly includeInvalidated?: boolean | undefined
+  readonly limit: number
+}
+
+/** Filter parameters for listing stored episodes chronologically. */
+export interface MemoryEpisodeQuery {
+  readonly scope?: MemoryScope | undefined
+  readonly scopes?: readonly MemoryScope[] | undefined
+  readonly layers?: readonly MemoryScopeLayer[] | undefined
+  readonly limit: number
+}
+
+/** Extended filter parameters for browsing facts across scope layers and archive status. */
+export interface MemoryListQuery {
+  readonly resident: ResidentId
+  readonly scope?: MemoryScope | undefined
+  readonly scopes?: readonly MemoryScope[] | undefined
+  readonly layers?: readonly MemoryScopeLayer[] | undefined
+  readonly kinds?: readonly MemoryKind[] | undefined
+  readonly search?: string | undefined
+  readonly includeArchived?: boolean | undefined
+  readonly limit: number
+  readonly after?: FactId | undefined
+}
+
+/** Inline update request that supersedes an existing fact while preserving history. */
+export interface MemoryFactUpdate {
+  readonly statement: string
+  readonly entities?: readonly string[] | undefined
+  readonly scope?: MemoryScope | undefined
+  readonly kind?: MemoryKind | undefined
+  readonly entity?: string | undefined
+  readonly predicate?: string | undefined
+  readonly at?: Date | undefined
+}
+
+/** One completed turn fed into automatic deterministic memory extraction. */
+export interface TurnExtractionInput {
+  readonly resident: ResidentId
+  readonly scope?: MemoryScope | undefined
+  readonly session: SessionId
+  readonly seq: number
+  readonly userText: string
+  readonly assistantText: string
+  readonly trust?: Exclude<Trust, 'verified'> | undefined
+  readonly at?: Date | undefined
+}
+
+/** Receipt describing what automatic post-turn extraction wrote. */
+export interface TurnExtractionResult {
+  readonly factIds: readonly FactId[]
+  readonly edgeIds: readonly MemoryEdgeId[]
+  readonly procedureIds: readonly ProcedureId[]
+  readonly episodeRecorded: boolean
+  readonly skippedDuplicates: number
 }
 
 /** Which procedures {@link MemoryService.listProcedures} returns. */

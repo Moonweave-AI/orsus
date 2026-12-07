@@ -7,7 +7,7 @@ import { setup, teardown } from './harness.ts'
 
 afterEach(teardown)
 
-const NAMES = ['memory_recall', 'memory_remember', 'memory_request_forget']
+const NAMES = ['memory_recall', 'memory_remember', 'memory_request_forget', 'memory_consolidate']
 const CANDIDATES = 'Most candidate facts and, separately, candidate episodes to consider,'
 const BUDGET = 'Estimated tokens the returned statements and summaries may use,'
 const UNCOUNTED = 'Ids, dates, and other fields of each item are not counted, so the result is larger than the budget; limit bounds how many items carry them.'
@@ -23,10 +23,10 @@ describe('plugin', () => {
 
   it('declares the services it consumes', () => {
     expect(ToolMemory.name).toBe('tool-memory')
-    expect(ToolMemory.inject).toEqual(['tools', 'memory', 'residentMemory'])
+    expect(ToolMemory.inject).toEqual(['tools', 'memory'])
   })
 
-  it('registers the three tools with full result schemas and removes them on disposal', async () => {
+  it('registers the four tools with full result schemas and removes them on disposal', async () => {
     const { ctx, agent } = await setup()
     const scope = scopeOf(agent.ctx)
     const registry = ctx.tools
@@ -38,7 +38,7 @@ describe('plugin', () => {
     }
     expect(tools[0]?.output.schema.properties?.facts?.items?.properties).toHaveProperty('untrusted')
     expect(Object.keys(tools[0]?.output.schema.properties ?? {})).toEqual(
-      ['limit', 'count', 'trustFloor', 'tokens', 'omitted', 'facts', 'episodes', 'contradictions'])
+      ['limit', 'count', 'trustFloor', 'tokens', 'omitted', 'facts', 'episodes', 'procedures', 'contradictions', 'trace'])
     expect(tools[0]?.parameters).toMatchObject({
       properties: {
         limit: { description: `${CANDIDATES} from 1 to 25. Defaults to 8.` },
@@ -47,9 +47,10 @@ describe('plugin', () => {
       },
     })
     expect(tools[1]?.output.schema.properties).toHaveProperty('source')
-    expect(tools[2]?.output.schema.properties?.status?.enum).toEqual(['pending', 'already-pending'])
+    expect(tools[2]?.output.schema.properties?.status?.enum).toEqual(['pending', 'already-pending', 'archived'])
+    expect(tools[3]?.output.schema.properties).toHaveProperty('promoted')
     await ctx.fiber.dispose()
-    expect(NAMES.map(name => registry.get(name, scope))).toEqual([undefined, undefined, undefined])
+    expect(NAMES.map(name => registry.get(name, scope))).toEqual([undefined, undefined, undefined, undefined])
   })
 
   it('states configured recall sizes in the limit description', async () => {

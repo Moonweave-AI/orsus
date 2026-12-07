@@ -59,6 +59,24 @@ export interface Config {
   evidenceMaxItems: number
   /** Longest evidence entry in characters. */
   evidenceMaxChars: number
+  /** Idle seconds threshold above which a human counts as idle. */
+  idleThresholdSeconds: number
+  /** Milliseconds before pushed presence telemetry is treated as stale. */
+  presenceStaleMs: number
+  /** Optional first local active hour (0..23); paired with `activeHoursEnd`. */
+  activeHoursStart?: number | undefined
+  /** Optional exclusive end local active hour (1..24); paired with `activeHoursStart`. */
+  activeHoursEnd?: number | undefined
+  /** When true, routine proactive notifications wait until the human is idle. */
+  idleOnly: boolean
+  /** Maximum active observations retained in the Inner Thoughts thought reservoir. */
+  thoughtReservoirMaxItems: number
+  /** Default exponential decay half-life in milliseconds for reservoir thoughts. */
+  thoughtDefaultHalfLifeMs: number
+  /** Minimum decayed score below which thoughts are pruned from the reservoir. */
+  thoughtMinEffectiveScore: number
+  /** Default score floor for `consumeEligibleThoughts`. */
+  thoughtEligibleThreshold: number
 }
 
 /** Config input as written in cordis.yml. */
@@ -99,6 +117,15 @@ export const Config: z<ConfigInput, Config> = z.object({
   bodyMaxChars: count().default(2000),
   evidenceMaxItems: count().default(8),
   evidenceMaxChars: count().default(300),
+  idleThresholdSeconds: z.number().step(1).min(1).default(60),
+  presenceStaleMs: z.number().step(1).min(1000).default(120_000),
+  activeHoursStart: z.union([z.number().step(1).min(0).max(23), z.const(undefined)]),
+  activeHoursEnd: z.union([z.number().step(1).min(1).max(24), z.const(undefined)]),
+  idleOnly: z.boolean().default(false),
+  thoughtReservoirMaxItems: count().default(64),
+  thoughtDefaultHalfLifeMs: z.number().step(1).min(1000).default(6 * 3_600_000),
+  thoughtMinEffectiveScore: unit().default(0.1),
+  thoughtEligibleThreshold: unit().default(0.35),
 })
 
 function invalid(message: string): never {
@@ -124,6 +151,12 @@ export function resolveInterventionSpec(config: Config): Config {
   }
   if (config.channelMinUrgency > config.quietOverrideUrgency) {
     invalid('intervention channelMinUrgency exceeds quietOverrideUrgency')
+  }
+  if ((config.activeHoursStart === undefined) !== (config.activeHoursEnd === undefined)) {
+    invalid('intervention activeHoursStart and activeHoursEnd must be set together')
+  }
+  if (config.activeHoursStart !== undefined && config.activeHoursStart === config.activeHoursEnd) {
+    invalid('intervention activeHoursStart and activeHoursEnd must be distinct')
   }
   return config
 }

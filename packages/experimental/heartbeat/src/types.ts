@@ -1,14 +1,25 @@
 /**
- * Heartbeat vocabulary: agenda classes, tick records, resolved specs, and the service interface.
+ * Heartbeat vocabulary: agenda classes, tick records, resolved specs, proactive event bus, ephemeral scratchpads,
+ * circuit breakers, cold-start dreamer, isolated async tasks, and the `ctx.heartbeat` service interface.
  * @module @moonweaveai/orsus-experimental-heartbeat/types
  */
 
 import type { HeartbeatWindow, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
-import type { AgendaProvider } from '@moonweaveai/orsus-experimental-duty'
+import type { AgendaItem, AgendaProvider } from '@moonweaveai/orsus-experimental-duty'
 import type { SessionId } from '@moonweaveai/orsus-session'
-import type { AgendaClass, DefaultAgendaClass, HeartbeatTickId } from './ids.ts'
+import type {
+  AsyncTaskArtifact, AsyncTaskFilter, AsyncTaskRecord, CheckpointTaskInput, StartAsyncTaskRequest, TaskCheckpoint,
+  UserActivityInterrupt,
+} from './async-tasks.ts'
+import type { CircuitBreakerSnapshot } from './circuit-breaker.ts'
+import type {
+  DreamContextProvider, DreamCycleOptions, DreamNote, DreamStatus, IcebreakerCard, SynthesizeIcebreakerOptions,
+} from './dreamer.ts'
+import type { ProactiveEvent, ProactiveEventInput, ProactiveEventQuery, ProactiveEventSource } from './event-bus.ts'
+import type { AgendaClass, AsyncTaskId, DefaultAgendaClass, HeartbeatTickId, ProactiveEventId } from './ids.ts'
+import type { HeartbeatCycleScratchpadSnapshot } from './scratchpad.ts'
 
-export type { AgendaClass, DefaultAgendaClass, HeartbeatTickId }
+export type { AgendaClass, AsyncTaskId, DefaultAgendaClass, HeartbeatTickId, ProactiveEventId }
 
 export type { HeartbeatWindow }
 
@@ -17,7 +28,7 @@ export type AgendaCounts = Readonly<Record<DefaultAgendaClass, number> & Record<
 
 /**
  * How a finished tick ended.
- * - `nothing-to-report`: no message was produced. The agenda was empty, or the model answered with the acknowledgement.
+ * - `nothing-to-report`: no message was produced. The agenda was empty, or the model answered with a silent acknowledgement.
  * - `reported`: the model answered with anything else and the answer stays in the heartbeat thread.
  * - `deferred`: the tick did not run; `reason` names the rule.
  * - `dropped`: duty admission or the turn refused the tick; `reason` names why.
@@ -113,6 +124,15 @@ export interface HeartbeatTickRange {
   readonly limit?: number | undefined
 }
 
+/** Result of running a zero-config personal proactive cycle without a configured Resident. */
+export interface PersonalCycleResult {
+  readonly tickId: HeartbeatTickId
+  readonly outcome: TickOutcome
+  readonly reason: string
+  readonly agenda: readonly AgendaItem[]
+  readonly scratchpad: HeartbeatCycleScratchpadSnapshot
+}
+
 /** Public service interface provided at `ctx.heartbeat`. */
 export interface HeartbeatService {
   /**
@@ -164,10 +184,231 @@ export interface HeartbeatService {
   ticks(resident: ResidentId, range?: HeartbeatTickRange): readonly HeartbeatTickRecord[]
 
   /**
+   * Read stored ticks across all residents and personal proactive cycles, newest first.
+   * @param range - optional lower bound and limit.
+   * @returns ticks newest first.
+   */
+  allTicks(range?: HeartbeatTickRange): readonly HeartbeatTickRecord[]
+
+  /**
    * Read how much idle spend a resident has left today.
    * @param resident - resident to read.
    * @returns the status, or `undefined` when the resident has no heartbeat.
    * @throws HeartbeatError `HEARTBEAT_INVALID_SPEC` when the section cannot run with the plugin defaults.
    */
   idleBudget(resident: ResidentId): Promise<IdleBudgetStatus | undefined>
+
+  /**
+   * Enqueue a proactive event from a message, heartbeat, cron, hook, or webhook producer into the unified bus.
+   * @param input - event fields.
+   * @returns normalized event record.
+   */
+  enqueueEvent(input: ProactiveEventInput): Promise<ProactiveEvent>
+
+  /**
+   * Register and start a multi-source proactive event producer.
+   * @param source - event source adapter.
+   * @returns idempotent disposer stopping the producer.
+   */
+  registerEventSource(source: ProactiveEventSource): () => void
+
+  /**
+   * List recent events received by the unified proactive event bus, newest first.
+   * @param query - optional source, resident, status, and limit filters.
+   * @returns matching proactive events.
+   */
+  listRecentEvents(query?: ProactiveEventQuery): readonly ProactiveEvent[]
+
+  /**
+   * Inspect currently active ephemeral cycle scratchpads (never appended to the user's primary thread).
+   * @returns active scratchpad snapshots.
+   */
+  activeScratchpads(): readonly HeartbeatCycleScratchpadSnapshot[]
+
+  /**
+   * Inspect the latest ephemeral scratchpad snapshot, optionally scoped to one resident.
+   * @param resident - optional resident filter.
+   * @returns latest snapshot, or `undefined` when none ran yet.
+   */
+  lastScratchpad(resident?: ResidentId): HeartbeatCycleScratchpadSnapshot | undefined
+
+  /**
+   * Read the failure and burst circuit-breaker state for a resident or agenda key.
+   * @param key - breaker key.
+   * @returns current circuit breaker snapshot.
+   */
+  circuitBreakerState(key: string): CircuitBreakerSnapshot
+
+  /**
+   * List all tracked circuit breakers, open breakers first.
+   * @returns breaker snapshots.
+   */
+  listCircuitBreakers(): readonly CircuitBreakerSnapshot[]
+
+  /**
+   * Manually reset an open or degraded circuit breaker back to closed.
+   * @param key - breaker key to reset.
+   * @returns cleared snapshot.
+   */
+  resetCircuitBreaker(key: string): CircuitBreakerSnapshot
+
+  /** Pause proactive ticks globally without stopping interactive sessions. */
+  pauseProactive(): void
+
+  /** Resume proactive ticks globally. */
+  resumeProactive(): void
+
+  /**
+   * Report whether global proactive mode is paused.
+   * @returns `true` when paused.
+   */
+  isProactivePaused(): boolean
+
+  /**
+   * Subscribe to state changes across ticks, proactive events, circuit breakers, Dreamer notes, and async tasks.
+   * @param listener - invoked whenever proactive state changes.
+   * @returns idempotent disposer.
+   */
+  onChange(listener: () => void): () => void
+
+  /**
+   * Run one read-only background Dreamer exploration cycle, persisting structured checkpoint notes without messaging the user.
+   * @param options - optional topic, authorized workspace roots, and extra read-only findings.
+   * @returns persisted checkpoint note, or `undefined` when nothing new was observed.
+   */
+  runDreamCycle(options?: DreamCycleOptions): Promise<DreamNote | undefined>
+
+  /**
+   * List persisted Dreamer checkpoint notes newest first.
+   * @param options - optional filter and limit.
+   * @returns checkpoint notes.
+   */
+  listDreamNotes(options?: { readonly includeConsumed?: boolean | undefined; readonly limit?: number | undefined }): readonly DreamNote[]
+
+  /**
+   * Read the current read-only Dreamer status.
+   * @returns status snapshot.
+   */
+  getDreamStatus(): DreamStatus
+
+  /**
+   * Mark Dreamer checkpoint notes as consumed by the Parent synthesis hook.
+   * @param noteIds - optional note ids; omits to consume all unconsumed notes.
+   * @returns consumed notes.
+   */
+  consumeDreamNotes(noteIds?: readonly string[]): Promise<readonly DreamNote[]>
+
+  /**
+   * Parent synthesis hook turning unconsumed Dreamer notes and top reservoir thoughts into a concise actionable check-in card.
+   * @param options - thoughts, opportune-moment gate, and highlight limits.
+   * @returns synthesized card, or `undefined` when gated or empty.
+   */
+  synthesizeIcebreaker(options?: SynthesizeIcebreakerOptions): Promise<IcebreakerCard | undefined>
+
+  /**
+   * Read the latest synthesized check-in card, if any.
+   * @returns card or `undefined`.
+   */
+  getLatestIcebreaker(): IcebreakerCard | undefined
+
+  /**
+   * Register a read-only Dreamer context provider.
+   * @param provider - read-only inspector.
+   * @returns idempotent disposer.
+   */
+  registerDreamContextProvider(provider: DreamContextProvider): () => void
+
+  /**
+   * Start an isolated background proactive task with its own sub-session and revision-1 checkpoint.
+   * @param request - task parameters.
+   * @returns running task snapshot.
+   */
+  startAsyncTask(request: StartAsyncTaskRequest): AsyncTaskRecord
+
+  /**
+   * Save a revision-guarded checkpoint snapshot on an async background task.
+   * @param taskId - task id.
+   * @param input - checkpoint content and optional expected revision guard.
+   * @returns saved checkpoint.
+   */
+  checkpointTask(taskId: AsyncTaskId, input: CheckpointTaskInput): TaskCheckpoint
+
+  /**
+   * Pause a running background task cleanly while retaining its latest valid checkpoint.
+   * @param taskId - task id.
+   * @param reason - optional pause cause.
+   * @returns updated paused task snapshot.
+   */
+  pauseTask(taskId: AsyncTaskId, reason?: string): AsyncTaskRecord
+
+  /**
+   * Resume a paused background task from its latest valid checkpoint.
+   * @param taskId - task id.
+   * @returns updated running task snapshot.
+   */
+  resumeTask(taskId: AsyncTaskId): AsyncTaskRecord
+
+  /**
+   * Attach steering guidance to a background task without corrupting its checkpoint state.
+   * @param taskId - task id.
+   * @param instruction - steering note.
+   * @returns updated task snapshot.
+   */
+  steerTask(taskId: AsyncTaskId, instruction: string): AsyncTaskRecord
+
+  /**
+   * Cancel a background task cleanly.
+   * @param taskId - task id.
+   * @param reason - optional cancellation note.
+   * @returns cancelled task snapshot.
+   */
+  cancelTask(taskId: AsyncTaskId, reason?: string): AsyncTaskRecord
+
+  /**
+   * Mark a background task completed with an optional summary and output artifacts.
+   * @param taskId - task id.
+   * @param summary - optional final summary.
+   * @param artifacts - optional output artifacts.
+   * @returns completed task snapshot.
+   */
+  completeTask(taskId: AsyncTaskId, summary?: string, artifacts?: readonly AsyncTaskArtifact[]): AsyncTaskRecord
+
+  /**
+   * List isolated background tasks newest-updated first.
+   * @param filter - optional state and resident filters.
+   * @returns task snapshots.
+   */
+  listAsyncTasks(filter?: AsyncTaskFilter): readonly AsyncTaskRecord[]
+
+  /**
+   * Pause or steer conflicting running background tasks when high-priority interactive user activity occurs.
+   * @param activity - interactive session, scope, or resident signal.
+   * @returns affected background tasks.
+   */
+  interruptForUserActivity(activity: UserActivityInterrupt): readonly AsyncTaskRecord[]
+
+  /**
+   * Resume background tasks automatically paused for interactive user activity once the user becomes idle again.
+   * @returns resumed tasks.
+   */
+  resumeIdleTasks(): readonly AsyncTaskRecord[]
+
+  /**
+   * Collect agenda items for zero-config personal proactive mode when no Resident is configured.
+   * @param now - optional instant; defaults to current clock time.
+   * @returns collected agenda items.
+   */
+  collectPersonalAgenda(now?: Date): Promise<readonly AgendaItem[]>
+
+  /**
+   * Run one zero-config personal proactive cycle inside an isolated ephemeral scratchpad, folding empty or
+   * suppressed outcomes cleanly without creating a primary conversation thread.
+   * @param now - optional instant; defaults to current clock time.
+   * @param evaluator - optional evaluator receiving the personal agenda and returning a reply text.
+   * @returns cycle outcome and sealed scratchpad snapshot.
+   */
+  runPersonalCycle(
+    now?: Date,
+    evaluator?: (items: readonly AgendaItem[]) => string | Promise<string>,
+  ): Promise<PersonalCycleResult>
 }

@@ -2,6 +2,9 @@
 
 import type { MemoryToolLimits } from './limits.ts'
 
+const SCOPE_LAYER_ENUM = ['session', 'agent', 'project', 'space', 'global'] as const
+const MEMORY_KIND_ENUM = ['fact', 'episode', 'procedure', 'preference'] as const
+
 const SOURCE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -12,12 +15,84 @@ const SOURCE_SCHEMA = {
   },
 } as const
 
+const SCOPE_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    layer: { type: 'string', required: true, enum: SCOPE_LAYER_ENUM },
+    id: { type: 'string', required: true },
+  },
+} as const
+
+const RELATION_LINK_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    sourceEntity: { type: 'string', required: true },
+    relation: { type: 'string', required: true },
+    targetEntity: { type: 'string', required: true },
+    weight: { type: 'number' },
+  },
+} as const
+
 const FACT_PROPERTIES = {
   id: { type: 'string', required: true },
   entities: { type: 'array', required: true, items: { type: 'string' } },
   validFrom: { type: 'string', required: true, description: 'ISO 8601 instant the fact became true.' },
   source: { ...SOURCE_SCHEMA, required: true },
   trust: { type: 'string', required: true, enum: ['verified', 'internal', 'untrusted'] },
+  scope: SCOPE_SCHEMA,
+  kind: { type: 'string', enum: MEMORY_KIND_ENUM },
+} as const
+
+const CONTRADICTION_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    entity: { type: 'string', required: true },
+    predicate: { type: 'string', required: true },
+    preferred: { type: 'string', required: true, description: 'Id of the most trusted member; among equals, the latest.' },
+    facts: { type: 'array', required: true, items: { type: 'string' }, description: 'Ids of every member; each appears in facts.' },
+  },
+} as const
+
+const TRACE_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  description: 'Structured retrieval pipeline trace with per-stage scoring breakdown.',
+  properties: {
+    query: { type: 'string', required: true },
+    scopesSearched: { type: 'array', required: true, items: SCOPE_SCHEMA },
+    seedEntities: { type: 'array', required: true, items: { type: 'string' } },
+    pprHops: { type: 'integer', required: true },
+    candidatesEvaluated: { type: 'integer', required: true },
+    contradictionsDetected: { type: 'integer', required: true },
+    tokenBudgetUsed: { type: 'integer', required: true },
+    tokenBudgetMax: { type: 'integer', required: true },
+    durationMs: { type: 'number', required: true },
+    scoreBreakdown: {
+      type: 'array',
+      required: true,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          factId: { type: 'string', required: true },
+          statement: { type: 'string', required: true },
+          scopeLayer: { type: 'string', required: true, enum: SCOPE_LAYER_ENUM },
+          scopeId: { type: 'string', required: true },
+          trust: { type: 'string', required: true, enum: ['verified', 'internal', 'untrusted'] },
+          ppr: { type: 'number', required: true },
+          fts: { type: 'number', required: true },
+          vector: { type: 'number', required: true },
+          recency: { type: 'number', required: true },
+          entityBonus: { type: 'number', required: true },
+          trustWeight: { type: 'number', required: true },
+          total: { type: 'number', required: true },
+        },
+      },
+    },
+  },
 } as const
 
 /**
@@ -30,6 +105,10 @@ export function recallParameters(limits: Pick<MemoryToolLimits, 'defaultRecallLi
   readonly limit: { readonly type: 'integer'; readonly description: string }
   readonly asOf: { readonly type: 'string'; readonly description: string }
   readonly tokenBudget: { readonly type: 'integer'; readonly description: string }
+  readonly entities: { readonly type: 'array'; readonly items: { readonly type: 'string' }; readonly description: string }
+  readonly layers: { readonly type: 'array'; readonly items: { readonly type: 'string'; readonly enum: typeof SCOPE_LAYER_ENUM }; readonly description: string }
+  readonly projectId: { readonly type: 'string'; readonly description: string }
+  readonly spaceId: { readonly type: 'string'; readonly description: string }
 } {
   return {
     query: { type: 'string', required: true, description: 'What to look for, in plain words.' },
@@ -41,6 +120,24 @@ export function recallParameters(limits: Pick<MemoryToolLimits, 'defaultRecallLi
     tokenBudget: {
       type: 'integer',
       description: `Estimated tokens the returned statements and summaries may use, from 1 to ${limits.maxTokenBudget}. Defaults to ${limits.defaultTokenBudget}. Ids, dates, and other fields of each item are not counted, so the result is larger than the budget; limit bounds how many items carry them. When omitted is above 0 in the result, raise it and retry.`,
+    },
+    entities: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'Optional entity names to seed exact match and multi-hop Personalized PageRank traversal.',
+    },
+    layers: {
+      type: 'array',
+      items: { type: 'string', enum: SCOPE_LAYER_ENUM },
+      description: 'Optional scope layers to search (session, agent, project, space, global). Omit to search the full inherited hierarchy.',
+    },
+    projectId: {
+      type: 'string',
+      description: 'Optional project scope identifier to include in hierarchical recall.',
+    },
+    spaceId: {
+      type: 'string',
+      description: 'Optional space/organization scope identifier to include in hierarchical recall.',
     },
   } as const
 }
@@ -56,9 +153,9 @@ export const RECALL_OUTPUT = {
       type: 'string',
       required: true,
       enum: ['verified', 'internal', 'untrusted'],
-      description: 'The least trusted level among the returned facts and episodes; untrusted means the result carries unverified content.',
+      description: 'The least trusted level among the returned facts, episodes, and procedures; untrusted means the result carries unverified content.',
     },
-    tokens: { type: 'integer', required: true, description: 'Estimated tokens the statements and summaries use.' },
+    tokens: { type: 'integer', required: true, description: 'Estimated tokens the statements, summaries, and procedures use.' },
     omitted: { type: 'integer', required: true, description: 'Matches left out because they did not fit the token budget.' },
     facts: {
       type: 'array',
@@ -69,7 +166,7 @@ export const RECALL_OUTPUT = {
         properties: {
           ...FACT_PROPERTIES,
           statement: { type: 'string', required: true },
-          invalidAt: { type: 'string', description: 'ISO 8601 instant the fact stopped holding (past) or will stop holding (scheduled); absent while it has no end. With asOf, a fact may already be withdrawn now.' },
+          invalidAt: { type: 'string', description: 'ISO 8601 instant the fact stopped holding (past) or will stop holding (scheduled); absent while it has no end.' },
           untrusted: { type: 'boolean', required: true, description: 'True when the fact came from unverified content.' },
           score: { type: 'number', required: true, description: 'Relevance, comparable only within this result; 0 for a fact included only because it conflicts with a match.' },
         },
@@ -94,32 +191,78 @@ export const RECALL_OUTPUT = {
         },
       },
     },
-    contradictions: {
+    procedures: {
       type: 'array',
-      required: true,
-      description: 'Facts that disagree about one subject and predicate at that instant. Only facts stored with a subject and predicate by extraction or the user model take part; facts stored with memory_remember carry none. Do not treat any member as settled; prefer the preferred fact unless a human says otherwise, and say so when you rely on it.',
       items: {
         type: 'object',
         additionalProperties: false,
         properties: {
-          entity: { type: 'string', required: true },
-          predicate: { type: 'string', required: true },
-          preferred: { type: 'string', required: true, description: 'Id of the most trusted member; among equals, the latest.' },
-          facts: { type: 'array', required: true, items: { type: 'string' }, description: 'Ids of every member; each appears in facts.' },
+          id: { type: 'string', required: true },
+          name: { type: 'string', required: true },
+          skill: { type: 'string', required: true },
+          description: { type: 'string', required: true },
+          trust: { type: 'string', required: true, enum: ['verified', 'internal', 'untrusted'] },
+          untrusted: { type: 'boolean', required: true },
+          successes: { type: 'integer', required: true },
+          failures: { type: 'integer', required: true },
+          score: { type: 'number', required: true },
+          scope: SCOPE_SCHEMA,
         },
       },
     },
+    contradictions: {
+      type: 'array',
+      required: true,
+      description: 'Facts that disagree about one subject and predicate at that instant. Prefer the preferred fact unless a human says otherwise.',
+      items: CONTRADICTION_SCHEMA,
+    },
+    trace: TRACE_SCHEMA,
   },
 } as const
 
 /** Parameters of `memory_remember`. */
 export const REMEMBER_PARAMETERS = {
-  statement: { type: 'string', required: true, description: 'One self-contained sentence stating the fact.' },
+  statement: { type: 'string', required: true, description: 'One self-contained sentence stating the fact, preference, or procedure.' },
   entities: {
     type: 'array',
     required: true,
     items: { type: 'string' },
-    description: 'Names the fact is about, such as people, projects, or systems. May be empty.',
+    description: 'Names the memory is about, such as people, projects, or systems. May be empty.',
+  },
+  layer: {
+    type: 'string',
+    enum: SCOPE_LAYER_ENUM,
+    description: 'Target scope layer: global, space, project, agent, or session. Defaults to agent for residents and session for work sessions.',
+  },
+  scopeId: {
+    type: 'string',
+    description: 'Identifier for the selected scope layer (e.g. project id, space id, or user id).',
+  },
+  kind: {
+    type: 'string',
+    enum: MEMORY_KIND_ENUM,
+    description: 'Category of memory record: fact, episode, procedure, or preference. Defaults to fact.',
+  },
+  entity: {
+    type: 'string',
+    description: 'Optional primary subject for single-valued conflict detection.',
+  },
+  predicate: {
+    type: 'string',
+    description: 'Optional single-valued predicate paired with entity for conflict detection.',
+  },
+  relations: {
+    type: 'array',
+    items: RELATION_LINK_SCHEMA,
+    description: 'Optional bi-temporal entity-relation edges to record in the memory knowledge graph.',
+  },
+  procedureName: {
+    type: 'string',
+    description: 'Optional unique procedure name when kind is procedure.',
+  },
+  skill: {
+    type: 'string',
+    description: 'Optional skill identifier linked when kind is procedure.',
   },
   validFrom: { type: 'string', description: 'ISO 8601 date or date-time the fact became true. Omit for now.' },
   cites: {
@@ -140,6 +283,8 @@ export const REMEMBER_OUTPUT = {
   properties: {
     ...FACT_PROPERTIES,
     confirmation: { type: 'string', description: 'Id of the pending confirmation item; present only when verified storage was requested.' },
+    procedureId: { type: 'string', description: 'Id of the stored procedure when kind is procedure.' },
+    relationsCount: { type: 'integer', description: 'Number of entity-relation edges recorded with this write.' },
   },
 } as const
 
@@ -159,8 +304,52 @@ export const FORGET_OUTPUT = {
     status: {
       type: 'string',
       required: true,
-      enum: ['pending', 'already-pending'],
-      description: 'pending: recorded now. already-pending: an earlier request for this fact is still waiting.',
+      enum: ['pending', 'already-pending', 'archived'],
+      description: 'pending: queued for reviewer; already-pending: an earlier request is waiting; archived: soft-archived with restore trail.',
     },
+    archivedAt: { type: 'string', description: 'ISO 8601 instant when the fact was soft-archived.' },
+    restorable: { type: 'boolean', description: 'True when the archived fact can be restored from history.' },
+  },
+} as const
+
+/** Parameters of `memory_consolidate`. */
+export const CONSOLIDATE_PARAMETERS = {
+  layer: {
+    type: 'string',
+    enum: SCOPE_LAYER_ENUM,
+    description: 'Optional scope layer to consolidate. Defaults to the caller default scope.',
+  },
+  scopeId: {
+    type: 'string',
+    description: 'Optional scope identifier paired with layer.',
+  },
+  promoteToLayer: {
+    type: 'string',
+    enum: ['agent', 'project', 'space', 'global'] as const,
+    description: 'Optional broader layer to promote high-utility facts into during consolidation.',
+  },
+  promoteToScopeId: {
+    type: 'string',
+    description: 'Optional identifier of the promotion destination scope.',
+  },
+  windowHours: {
+    type: 'integer',
+    description: 'Hours before now to include in the consolidation window. Defaults to 720 (30 days).',
+  },
+} as const
+
+/** Result of `memory_consolidate`. */
+export const CONSOLIDATE_OUTPUT = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    runId: { type: 'string' },
+    scope: { ...SCOPE_SCHEMA, required: true },
+    promoted: { type: 'integer', required: true },
+    merged: { type: 'integer', required: true },
+    invalidated: { type: 'array', required: true, items: { type: 'string' } },
+    decayed: { type: 'integer', required: true },
+    contradictions: { type: 'array', required: true, items: CONTRADICTION_SCHEMA },
+    summary: { type: 'string', required: true },
   },
 } as const

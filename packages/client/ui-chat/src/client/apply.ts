@@ -267,6 +267,20 @@ export function apply(ctx: Context): void {
             await Promise.resolve()
           },
           openInternalLink: href => navigation.openContentLink(href),
+          onActionPrompt: (prompt) => {
+            const trimmed = prompt.trim()
+            if (trimmed === '' || ctx.sessions.binding(sessionId) !== binding) return
+            const conversation = ctx.get('conversation')
+            if (conversation !== undefined) {
+              const input = conversation.input.for(binding.ctx)
+              input.setDraft(trimmed)
+              input.focus()
+              return
+            }
+            void session.prompt([{ type: 'text', text: trimmed }], 'queue').catch(() => {
+              // Submission errors surface through the session snapshot's promptError state.
+            })
+          },
           openExternalLink: (url) => {
             if (linkOpening.getSnapshot() === 'sidebar' && ctx.get('sidebarRightTabs')?.get('browser') !== undefined) {
               ctx.sidebarRight.openTab('browser', { params: { url } })

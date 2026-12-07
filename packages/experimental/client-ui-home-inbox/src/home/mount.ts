@@ -21,6 +21,10 @@ import { en, NS, zh, type HomeKey } from './locales.ts'
 import { outcomeOf, viewOf, type HomeView } from './outcome.ts'
 import { shouldAutoOpenTour, type TourSpaceStatus, type TourState } from './tour.ts'
 import type { HomeCaptureResult } from './types.ts'
+import { AmbientStatusDot } from '../proactive/AmbientStatusDot.tsx'
+import { proactiveViewOf, type ProactiveView } from '../proactive/outcome.ts'
+import { startPresenceReporter } from '../proactive/presence-reporter.ts'
+import { PROACTIVE_KIND } from '../proactive/types.ts'
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -195,6 +199,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
   const rawStore = store as { load(kind: string): Promise<void>; refetch(kind: string): Promise<void> }
   registerPagePath(ctx, PANEL_ID, () => ({ group: t('crumb.group'), panel: t('panel') }))
   const view: Source<HomeView> = lab.deriveSource(store.select(state => state.kinds.home), viewOf)
+  const proactiveView: Source<ProactiveView> = lab.deriveSource(store.select(state => state.kinds.proactive), proactiveViewOf)
   const locale = formatLocaleSource(ctx.locale)
   const run = async (action: string, input: JsonValue) => outcomeOf(await store.act(action, input))
   const kinds = (state: { readonly kinds: Readonly<Record<string, unknown>> }, key: string): unknown => state.kinds[key]
@@ -269,11 +274,48 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     return result
   }
 
+  const runProactiveAction = async (action: string, input: JsonValue) => {
+    const result = await run(action, input)
+    if (result.ok) {
+      void rawStore.refetch(PROACTIVE_KIND)
+      if (action === 'promoteDigest' || action === 'dismissDigest'
+        || action === 'promoteThought' || action === 'dismissThought') {
+        void store.refetch('home')
+      }
+    }
+    return result
+  }
+
   ctx.effect(() => {
     disposed = false
     void store.load('home')
     void rawStore.load('doc')
+    void rawStore.load(PROACTIVE_KIND)
     refreshModels()
+    let flushedPresence = false
+    const presence = startPresenceReporter({
+      isEnabled: () => {
+        if (disposed || proactiveView.getSnapshot().status !== 'ready') return false
+        const member = ctx.uiSpaceMemberAccess.getSnapshot().signal
+        return member !== undefined && !member.aborted
+      },
+      report: async (sample) => {
+        await store.act('reportPresence', {
+          state: sample.state,
+          ...(sample.idleSeconds === undefined ? {} : { idleSeconds: sample.idleSeconds }),
+          ...(sample.windowVisible === undefined ? {} : { windowVisible: sample.windowVisible }),
+          ...(sample.windowFocused === undefined ? {} : { windowFocused: sample.windowFocused }),
+          ...(sample.typing === undefined ? {} : { typing: sample.typing }),
+          ...(sample.activeApp === undefined ? {} : { activeApp: sample.activeApp }),
+          ...(sample.source === undefined ? {} : { source: sample.source }),
+        })
+      },
+    })
+    const syncProactivePresence = (): void => {
+      if (flushedPresence || proactiveView.getSnapshot().status !== 'ready') return
+      flushedPresence = true
+      void presence.flush()
+    }
     const refresh = (): void => { void store.refetch('home') }
     const timer = setInterval(refresh, REFRESH_MS)
     const stopInbox = inboxSource.subscribe(refresh)
@@ -282,18 +324,22 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     const stopDocs = docSource.subscribe(syncTourStatus)
     const stopProjects = projectSource.subscribe(syncTourStatus)
     const stopView = view.subscribe(syncTourStatus)
+    const stopProactive = proactiveView.subscribe(syncProactivePresence)
     const stopAccess = ctx.uiSpaceMemberAccess.subscribe(() => { refreshModels(); syncTourStatus() })
     changes?.addEventListener('change', refresh)
     syncTourStatus()
+    syncProactivePresence()
     return () => {
       disposed = true
       clearInterval(timer)
+      presence.dispose()
       stopInbox()
       stopTasks()
       stopBlocks()
       stopDocs()
       stopProjects()
       stopView()
+      stopProactive()
       stopAccess()
       changes?.removeEventListener('change', refresh)
     }
@@ -437,6 +483,28 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       }
     },
   }, OnboardingPill))
+  ctx.slots.inject('shell.ambient', () => ctx.slots.register({
+    name: 'shell.ambient',
+    id: 'home.proactive-ambient',
+    locale: NS,
+    inject: () => ({
+      hooks: { proactive: proactiveView },
+      run: runProactiveAction,
+      onTakeControl: (target: { readonly sessionId: string; readonly surface?: 'browser' | 'desktop' | undefined }) => {
+        const envOpener = optionalService(ctx, 'environmentViewTab') as {
+          readonly open?: (options?: { readonly sessionId?: string; readonly surface?: 'browser' | 'desktop' }) => Promise<void>
+        } | undefined
+        if (envOpener?.open !== undefined) {
+          void envOpener.open({
+            sessionId: target.sessionId,
+            ...(target.surface === undefined ? {} : { surface: target.surface }),
+          })
+          return
+        }
+        openSessionDirect(target.sessionId)
+      },
+    }),
+  }, AmbientStatusDot))
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay',
     id: 'home.guided-tour',

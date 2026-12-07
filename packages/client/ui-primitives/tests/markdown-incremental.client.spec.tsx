@@ -3,12 +3,14 @@
 // append-only rerenders must show, at every step, exactly the DOM a fresh
 // mount of the same prefix shows, while reusing the frozen blocks' DOM nodes
 // instead of remounting them.
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Root, RootContent } from 'mdast'
 import { MarkdownText } from './markdown-test-components.tsx'
 import { IncrementalMarkdownParser } from '../src/markdown/incremental.ts'
-import { parseGfm } from '../src/markdown/parse.ts'
+import { defaultIntelligentMarkdownLabels } from '../src/markdown/locales.ts'
+import { IntelligentMarkdown, StreamingRenderer } from '../src/markdown/MarkdownText.tsx'
+import { parseGfm, parseGfmWithMath } from '../src/markdown/parse.ts'
 
 afterEach(cleanup)
 
@@ -548,5 +550,111 @@ describe('IncrementalMarkdownParser', () => {
     expect(result.tail).toHaveLength(5)
     // Fallback keys stay unique per sibling.
     expect(new Set(result.tail.map(b => b.key)).size).toBe(5)
+  })
+})
+
+describe('Intelligent UI incremental streaming regression', () => {
+  it('freezes completed prefix blocks (including ui/mermaid/html fences) and only parses the trailing slice', () => {
+    const parseCalls: string[] = []
+    const recordingGrammar = (text: string): Root => {
+      parseCalls.push(text)
+      return parseGfmWithMath(text)
+    }
+    const renderer = new StreamingRenderer(
+      defaultIntelligentMarkdownLabels,
+      undefined,
+      undefined,
+      true,
+      recordingGrammar,
+    )
+
+    const prefix = [
+      '# Executive Summary',
+      '',
+      '```ui',
+      JSON.stringify({
+        type: 'stat-grid',
+        title: 'Release KPIs',
+        stats: [{ label: 'Pass Rate', value: '100%' }],
+      }),
+      '```',
+      '',
+      '```mermaid',
+      'flowchart LR',
+      '  A[Parse] --> B[Freeze]',
+      '```',
+      '',
+      '```html-preview',
+      '<div>Completed preview</div>',
+      '```',
+      '',
+      'Middle settled paragraph pushing prior blocks past the freeze boundary.',
+      '',
+      '',
+    ].join('\n')
+
+    const initialRendered = renderer.render(`${prefix}Trailing token `)
+    const frozenWidgetBefore = initialRendered[2]
+    const callsAfterPrefix = parseCalls.length
+
+    let text = `${prefix}Trailing token `
+    for (let i = 0; i < 40; i += 1) {
+      text += `word${i} **chunk${i}`
+      const frame = renderer.render(text)
+      // Frozen prefix widget element keeps exact object identity on every streaming chunk.
+      expect(frame[2]).toBe(frozenWidgetBefore)
+      text += '** '
+      renderer.render(text)
+    }
+
+    const steadyCalls = parseCalls.slice(callsAfterPrefix)
+    expect(steadyCalls.length).toBeGreaterThan(0)
+    // No steady-state grammar parse ever re-parses the completed prefix widget/mermaid/html blocks.
+    expect(steadyCalls.every(slice => !slice.includes('Release KPIs'))).toBe(true)
+    expect(steadyCalls.every(slice => !slice.includes('flowchart LR'))).toBe(true)
+    expect(steadyCalls.every(slice => !slice.includes('Completed preview'))).toBe(true)
+  })
+
+  it('preserves completed prefix widget DOM nodes and live interactive state while trailing text streams', () => {
+    const prefix = [
+      '```ui',
+      JSON.stringify({
+        type: 'interactive-selector',
+        title: 'Choose Plan',
+        options: [
+          { id: 'basic', label: 'Basic', result: { title: 'Basic Tier', price: '$10' } },
+          { id: 'pro', label: 'Pro', result: { title: 'Pro Tier', price: '$30' } },
+        ],
+      }),
+      '```',
+      '',
+      'Settled spacer paragraph one.',
+      '',
+      'Settled spacer paragraph two.',
+      '',
+    ].join('\n')
+
+    const live = render(<IntelligentMarkdown text={`${prefix}Streaming `} streaming />)
+    const widgetEl = live.container.querySelector('[data-intelligent-widget="interactive-selector"]')
+    expect(widgetEl).toBeTruthy()
+
+    // Interact with the completed prefix widget while the tail is still streaming.
+    fireEvent.click(screen.getByRole('radio', { name: 'Pro' }))
+    expect(screen.getByText('Pro Tier')).toBeTruthy()
+
+    // Stream 25 trailing chunks including incomplete bold syntax.
+    let text = `${prefix}Streaming `
+    for (let i = 0; i < 25; i += 1) {
+      text += `token-${i} **part`
+      live.rerender(<IntelligentMarkdown text={text} streaming />)
+      text += '** '
+      live.rerender(<IntelligentMarkdown text={text} streaming />)
+    }
+
+    // Exact DOM node identity and live selected radio state survive untouched.
+    expect(live.container.querySelector('[data-intelligent-widget="interactive-selector"]')).toBe(widgetEl)
+    expect(screen.getByRole('radio', { name: 'Pro' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByText('Pro Tier')).toBeTruthy()
+    live.unmount()
   })
 })

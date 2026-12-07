@@ -966,3 +966,18 @@ it('syncs LabCopyContext to the active locale and hosts the shared Lab toast sta
     vi.useRealTimers()
   }
 })
+
+it('renders the shell.ambient chrome slot inside the center column and keeps it stable across panel switches', () => {
+  const mounted = mountFrame()
+  const ambientSeat = mounted.container.querySelector('[data-shell-ambient]')
+  expect(ambientSeat).not.toBeNull()
+  expect(within(ambientSeat as HTMLElement).getByTestId('shell.ambient-content')).toBeTruthy()
+  const initialCalls = mounted.slotCalls.filter(call => call.key === 'shell.ambient').length
+  expect(initialCalls).toBeGreaterThan(0)
+
+  act(() => { mounted.instance.actions.selectPanel('home' as MainPanelId) })
+  act(() => { mounted.instance.actions.selectPanel('comms-inbox' as MainPanelId) })
+  const callsAfterSwitch = mounted.slotCalls.filter(call => call.key === 'shell.ambient').length
+  expect(callsAfterSwitch).toBe(initialCalls)
+  mounted.unmount()
+})

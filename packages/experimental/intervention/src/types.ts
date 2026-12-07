@@ -1,12 +1,17 @@
 /**
- * Intervention vocabulary: requests, decisions, stored records, context ports, and the service interface.
+ * Intervention vocabulary: requests, decisions, stored records, Inner Thoughts reservoir, presence sensing,
+ * context ports, and the canonical Social Attention Interrupt Gate (`ctx.intervention`) service interface.
  * @module @moonweaveai/orsus-experimental-intervention/types
  */
 
 import type { HeartbeatWindow, PrincipalId, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
-import type { FeedbackVerdict, InterventionClass, NotificationId } from './ids.ts'
+import type { FeedbackVerdict, InterventionClass, NotificationId, ThoughtId } from './ids.ts'
+import type {
+  ActiveHoursPolicy, EnvironmentBusyProbe, InterruptReadiness, PresenceProvider, PresenceSnapshot, PresenceTelemetry,
+} from './presence.ts'
+import type { ConsumeThoughtsOptions, ThoughtInput, ThoughtQuery, ThoughtRecord } from './reservoir.ts'
 
-export type { FeedbackVerdict, InterventionClass, NotificationId }
+export type { FeedbackVerdict, InterventionClass, NotificationId, ThoughtId }
 
 export type { HeartbeatWindow }
 
@@ -51,6 +56,13 @@ export type DecisionReason =
   | 'budget-exhausted'
   | 'low-signal'
   | 'deadline-before-digest'
+  | 'environment-busy'
+  | 'user-typing'
+  | 'outside-active-hours'
+  | 'idle-only'
+  | 'do-not-disturb'
+  | 'focus-window'
+  | 'dismissed'
 
 /** Cost terms that make up the interruption cost of one decision, each already multiplied by its weight. */
 export interface CostBreakdown {
@@ -75,6 +87,25 @@ export interface NotifyResult {
   readonly routes: readonly string[]
   /** Epoch milliseconds of the digest that will carry a `digest` message. */
   readonly digestAt?: number | undefined
+}
+
+/** Read-only gate evaluation request accepted by {@link InterventionService.evaluateGate}. */
+export interface GateEvaluateRequest extends NotifySignal {
+  readonly resident: ResidentId
+  readonly human: PrincipalId
+  readonly audience?: NotificationAudience | undefined
+  readonly agendaClass?: InterventionClass | undefined
+  readonly title?: string | undefined
+  readonly body?: string | undefined
+  readonly deadline?: number | undefined
+}
+
+/** Read-only gate evaluation verdict returned by {@link InterventionService.evaluateGate}. */
+export interface GateEvaluateVerdict {
+  readonly action: 'deliver' | 'digest' | 'drop'
+  readonly reason: DecisionReason
+  readonly score: number
+  readonly threshold: number
 }
 
 /** Where a human is, as far as a presence source knows. */
@@ -190,8 +221,15 @@ export interface ClassResolver {
   classOf(resident: ResidentId): InterventionClass | undefined
 }
 
-/** Public service interface provided at `ctx.intervention`. */
+/** Public service interface provided at `ctx.intervention` — the single canonical Social Attention Interrupt Gate. */
 export interface InterventionService {
+  /**
+   * Evaluate the canonical Social Attention Interrupt Gate without mutating storage or posting to the inbox.
+   * @param request - candidate message signal, human, resident, and optional text/deadline.
+   * @returns deliver, digest, or drop decision with score and threshold.
+   */
+  evaluateGate(request: GateEvaluateRequest): GateEvaluateVerdict
+
   /**
    * Decide a message and deliver it now, queue it for the next digest, or drop it. Calls run one after another, so
    * the daily budget cannot be spent twice.
@@ -219,6 +257,22 @@ export interface InterventionService {
    * @returns the number of messages that left in a digest.
    */
   runDigest(): Promise<number>
+
+  /**
+   * Immediately promote a held digest notification into an alert in the human's inbox.
+   * @param id - held notification id.
+   * @returns the updated delivered notification record.
+   * @throws InterventionError `INTERVENTION_UNKNOWN_NOTIFICATION` when absent.
+   */
+  promoteDigest(id: NotificationId): Promise<NotificationRecord>
+
+  /**
+   * Dismiss a held digest notification so it will not be included in future digests.
+   * @param id - held notification id.
+   * @returns the updated dismissed notification record.
+   * @throws InterventionError `INTERVENTION_UNKNOWN_NOTIFICATION` when absent.
+   */
+  dismissDigest(id: NotificationId): Promise<NotificationRecord>
 
   /**
    * Add a source of quiet hours, focus blocks, presence, or boundaries.
@@ -262,4 +316,131 @@ export interface InterventionService {
    * @returns the record, or `undefined` when none is stored.
    */
   notification(id: NotificationId): NotificationRecord | undefined
+
+  /**
+   * Push a background observation into the bounded Inner Thoughts priority reservoir.
+   * @param input - thought metadata, salience, urgency, decay half-life, and suppression reason.
+   * @returns stored thought with live decayed score.
+   */
+  pushThought(input: ThoughtInput): ThoughtRecord
+
+  /**
+   * List thoughts from the Inner Thoughts reservoir ordered by live decayed priority.
+   * @param query - optional filter and limit.
+   * @returns matching thoughts.
+   */
+  listThoughts(query?: ThoughtQuery): readonly ThoughtRecord[]
+
+  /**
+   * Consume top eligible thoughts when the human is ready (respecting presence, active hours, and busy probes unless bypassed).
+   * @param options - filter, threshold, and batch size.
+   * @returns consumed thoughts ready for synthesis or delivery.
+   */
+  consumeEligibleThoughts(options?: ConsumeThoughtsOptions & { readonly ignorePresence?: boolean | undefined }): readonly ThoughtRecord[]
+
+  /**
+   * Prune expired or decayed thoughts from the reservoir.
+   * @param nowMs - optional instant; defaults to current clock time.
+   * @returns count of pruned thoughts.
+   */
+  pruneExpiredThoughts(nowMs?: number): number
+
+  /**
+   * Dismiss a reservoir thought.
+   * @param id - thought id.
+   * @returns `true` if dismissed.
+   */
+  dismissThought(id: ThoughtId): boolean
+
+  /**
+   * Promote a reservoir thought into a live notification for `human`.
+   * @param id - thought id.
+   * @param human - recipient principal id.
+   * @returns notification delivery result.
+   */
+  promoteThought(id: ThoughtId, human: PrincipalId): Promise<NotifyResult>
+
+  /**
+   * Push real OS/browser idle, visibility, focus, or typing telemetry.
+   * @param telemetry - presence sample.
+   * @returns resolved presence snapshot.
+   */
+  reportPresence(telemetry: PresenceTelemetry): PresenceSnapshot
+
+  /**
+   * Read the resolved live presence snapshot for `human`.
+   * @param human - principal id.
+   * @returns presence snapshot.
+   */
+  getPresence(human: PrincipalId): PresenceSnapshot
+
+  /**
+   * Test whether `human` is currently idle and not typing.
+   * @param human - principal id.
+   * @param minIdleSeconds - optional override for idle duration threshold.
+   * @returns `true` when idle.
+   */
+  isUserIdle(human: PrincipalId, minIdleSeconds?: number): boolean
+
+  /**
+   * Test whether `at` lies within active hours for `human`.
+   * @param human - principal id.
+   * @param at - optional epoch milliseconds; defaults to now.
+   * @param policy - optional explicit active-hours override.
+   * @returns `true` when inside active hours or unrestricted.
+   */
+  isWithinActiveHours(human: PrincipalId, at?: number, policy?: ActiveHoursPolicy): boolean
+
+  /**
+   * Test whether `human`'s environment is busy (environment takeover, active interactive chat turn, or active typing).
+   * @param human - principal id.
+   * @returns busy state and probe reasons.
+   */
+  isEnvironmentBusy(human: PrincipalId): { readonly busy: boolean; readonly reasons: readonly string[] }
+
+  /**
+   * Register a pull-based {@link PresenceProvider}.
+   * @param provider - provider implementation.
+   * @returns idempotent disposer.
+   */
+  registerPresenceProvider(provider: PresenceProvider): () => void
+
+  /**
+   * Register an {@link EnvironmentBusyProbe}.
+   * @param probe - probe implementation.
+   * @returns idempotent disposer.
+   */
+  registerBusyProbe(probe: EnvironmentBusyProbe): () => void
+
+  /**
+   * Configure or clear a per-human {@link ActiveHoursPolicy}.
+   * @param human - principal id.
+   * @param policy - validated policy, or `undefined` to revert to defaults.
+   */
+  setActiveHours(human: PrincipalId, policy: ActiveHoursPolicy | undefined): void
+
+  /**
+   * Read the effective {@link ActiveHoursPolicy} for `human`.
+   * @param human - principal id.
+   * @returns active-hours policy, or `undefined` when unrestricted.
+   */
+  getActiveHours(human: PrincipalId): ActiveHoursPolicy | undefined
+
+  /**
+   * Evaluate whether a proactive interruption is permitted right now for `human`.
+   * @param human - principal id.
+   * @param options - optional urgency and instant.
+   * @returns combined readiness verdict.
+   */
+  canInterruptNow(
+    human: PrincipalId,
+    options?: { readonly urgency?: number | undefined; readonly at?: number | undefined },
+  ): InterruptReadiness
+
+  /**
+   * Subscribe to changes across notifications, digests, thought reservoir, and presence.
+   * @param listener - callback invoked on change.
+   * @returns idempotent disposer.
+   */
+  onChange(listener: () => void): () => void
 }

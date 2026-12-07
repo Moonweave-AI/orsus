@@ -212,9 +212,19 @@ describe('organization system profile bundle', () => {
       },
     })
     const promptOverride = parsed.find(entry => entry.id === 'system-prompt')
+    expect(promptOverride?.config?.includeRichLayoutGuidance).toBe(true)
     const prefix = typeof promptOverride?.config?.personaPrefix === 'string' ? promptOverride.config.personaPrefix : ''
     expect(prefix).toContain('feed_search')
     expect(prefix).toContain('workspace_act')
+    expect(prefix).toContain('memory_recall')
+    expect(prefix).toContain('fan_out_harnesses')
+    expect(row('worktree').name).toBe('@moonweaveai/orsus-experimental-worktree')
+    expect(row('subagent-claude-code').config).toEqual({ forwardApprovals: true })
+    expect(row('subagent-codex').config).toEqual({ forwardApprovals: true })
+    expect(row('subagent-acp-opencode').config).toEqual({ preset: 'opencode', permission: 'orsus-approval' })
+    expect(row('subagent-acp-antigravity').config).toEqual({ preset: 'antigravity', permission: 'orsus-approval' })
+    expect(row('subagent-acp-gemini').config).toEqual({ preset: 'gemini-cli', permission: 'orsus-approval' })
+    expect(row('heartbeat').config).toEqual({ enableDefaultAgendas: true })
     const standardOverride = parsed.find(entry => entry.id === 'preset-standard')
     const standardPlugins = (standardOverride?.config?.plugins ?? []) as readonly { id?: string }[]
     expect(standardPlugins.some(entry => entry.id === 'persona')).toBe(false)

@@ -1,6 +1,7 @@
 /**
- * The intervention service: decides each notification, delivers it to the inbox and channels, keeps the digest,
- * and learns thresholds from ratings.
+ * The canonical Social Attention Interrupt Gate (`ctx.intervention`): decides each notification using presence,
+ * active hours, environment busy probes, quiet hours, focus blocks, user-model boundaries, and calibrated thresholds;
+ * manages the Inner Thoughts thought reservoir, digests, and feedback learning.
  * @module @moonweaveai/orsus-experimental-intervention/service
  */
 
@@ -13,12 +14,28 @@ import type { Domain } from '@moonweaveai/orsus-storage-domain'
 import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
 import type { Config } from './config.ts'
 import { InterventionError } from './errors.ts'
-import { NotificationId, type FeedbackVerdict, type InterventionClass } from './ids.ts'
+import { NotificationId, type FeedbackVerdict, type InterventionClass, type ThoughtId } from './ids.ts'
 import { acceptanceProbability, applyVerdict, decide, usesChannels } from './policy.ts'
+import {
+  PresenceManager,
+  type ActiveHoursPolicy,
+  type EnvironmentBusyProbe,
+  type InterruptReadiness,
+  type PresenceProvider,
+  type PresenceSnapshot,
+  type PresenceTelemetry,
+} from './presence.ts'
+import {
+  ThoughtReservoir,
+  type ConsumeThoughtsOptions,
+  type ThoughtInput,
+  type ThoughtQuery,
+  type ThoughtRecord,
+} from './reservoir.ts'
 import { interventionDomainSpec, thresholdKey } from './schema.ts'
 import type {
-  ClassResolver, HumanContextSource, InterventionService, NotificationRange, NotificationRecord, NotifyRequest,
-  NotifyResult, Presence, ThresholdRecord,
+  ClassResolver, DecisionReason, GateEvaluateRequest, GateEvaluateVerdict, HumanContextSource, InterventionService,
+  NotificationRange, NotificationRecord, NotifyRequest, NotifyResult, Presence, ThresholdRecord,
 } from './types.ts'
 
 const DAY_MS = 86_400_000
@@ -58,19 +75,60 @@ function renderBody(body: string, evidence: readonly string[]): string {
   return evidence.length === 0 ? body : `${body}\n\nEvidence:\n${evidence.map(entry => `- ${entry}`).join('\n')}`
 }
 
-/** Default implementation of the `ctx.intervention` service. */
+function readinessReasonToDecisionReason(reason: string | undefined): DecisionReason {
+  if (reason === 'user-typing') return 'user-typing'
+  if (reason === 'outside-active-hours') return 'outside-active-hours'
+  if (reason === 'idle-only-active-user') return 'idle-only'
+  if (reason === 'do-not-disturb') return 'do-not-disturb'
+  if (reason === 'focus-window') return 'focus-window'
+  return 'environment-busy'
+}
+
+/** Default implementation of the canonical `ctx.intervention` Social Attention Interrupt Gate. */
 export class InterventionServiceImpl implements InterventionService {
   private readonly sources: HumanContextSource[] = []
   private readonly resolvers: ClassResolver[] = []
+  private readonly listeners = new Set<() => void>()
   private tail: Promise<unknown> = Promise.resolve()
   private timer: TimerHandle | undefined
   private generation = 0
 
+  /** Bounded Inner Thoughts thought reservoir. */
+  readonly reservoir: ThoughtReservoir
+  /** Presence, active-hours, and busy-probe manager. */
+  readonly presence: PresenceManager
+
   /**
    * @param options - clock, storage, configuration, and delivery ports.
    */
-  constructor(private readonly options: InterventionServiceOptions) {}
+  constructor(private readonly options: InterventionServiceOptions) {
+    const notify = (): void => { this.emitChange() }
+    const { config } = options
+    const defaultActiveHours: ActiveHoursPolicy | undefined = config.activeHoursStart !== undefined && config.activeHoursEnd !== undefined
+      ? {
+        startHour: config.activeHoursStart,
+        endHour: config.activeHoursEnd,
+        timeZone: config.timeZone,
+        idleOnly: config.idleOnly,
+      }
+      : config.idleOnly
+        ? { startHour: 0, endHour: 24, timeZone: config.timeZone, idleOnly: true }
+        : undefined
+    this.reservoir = new ThoughtReservoir(options.clock, {
+      maxItems: config.thoughtReservoirMaxItems,
+      defaultHalfLifeMs: config.thoughtDefaultHalfLifeMs,
+      minEffectiveScore: config.thoughtMinEffectiveScore,
+      eligibleThreshold: config.thoughtEligibleThreshold,
+    }, notify)
+    this.presence = new PresenceManager(options.clock, {
+      idleThresholdSeconds: config.idleThresholdSeconds,
+      staleAfterMs: config.presenceStaleMs,
+      ...(defaultActiveHours === undefined ? {} : { defaultActiveHours }),
+      quietOverrideUrgency: config.quietOverrideUrgency,
+    }, notify)
+  }
 
+  /** @inheritDoc */
   registerContext(source: HumanContextSource): () => void {
     this.sources.push(source)
     return () => {
@@ -79,6 +137,7 @@ export class InterventionServiceImpl implements InterventionService {
     }
   }
 
+  /** @inheritDoc */
   registerClassResolver(resolver: ClassResolver): () => void {
     this.resolvers.push(resolver)
     return () => {
@@ -87,6 +146,7 @@ export class InterventionServiceImpl implements InterventionService {
     }
   }
 
+  /** @inheritDoc */
   classOf(resident: ResidentId): InterventionClass {
     for (let index = this.resolvers.length - 1; index >= 0; index--) {
       const found = this.resolvers[index]?.classOf(resident)
@@ -95,6 +155,7 @@ export class InterventionServiceImpl implements InterventionService {
     return 'other'
   }
 
+  /** @inheritDoc */
   threshold(resident: ResidentId, agendaClass: InterventionClass): ThresholdRecord {
     return this.options.domain.table('thresholds').get(thresholdKey(resident, agendaClass)) ?? {
       resident, agendaClass, threshold: this.options.config.baseThreshold,
@@ -102,10 +163,12 @@ export class InterventionServiceImpl implements InterventionService {
     }
   }
 
+  /** @inheritDoc */
   notification(id: NotificationId): NotificationRecord | undefined {
     return this.options.domain.table('notifications').get(id)
   }
 
+  /** @inheritDoc */
   notifications(range: NotificationRange = {}): readonly NotificationRecord[] {
     const matching: NotificationRecord[] = []
     for (const [, record] of this.options.domain.table('notifications').entries()) {
@@ -117,16 +180,164 @@ export class InterventionServiceImpl implements InterventionService {
     return matching.sort((left, right) => right.decidedAt - left.decidedAt).slice(0, range.limit ?? DEFAULT_RANGE_LIMIT)
   }
 
+  /** @inheritDoc */
+  evaluateGate(request: GateEvaluateRequest): GateEvaluateVerdict {
+    const now = this.options.clock.now().getTime()
+    const synthetic: NotifyRequest = {
+      resident: request.resident,
+      human: request.human,
+      audience: request.audience ?? 'owner',
+      ...(request.agendaClass === undefined ? {} : { agendaClass: request.agendaClass }),
+      title: request.title ?? 'Proactive update',
+      body: request.body ?? 'Proactive notification evaluation.',
+      value: request.value,
+      urgency: request.urgency,
+      confidence: request.confidence,
+      ...(request.deadline === undefined ? {} : { deadline: request.deadline }),
+    }
+    const evaluated = this.scoreRequest(synthetic, now)
+    return {
+      action: evaluated.action,
+      reason: evaluated.reason,
+      score: evaluated.score,
+      threshold: evaluated.threshold.threshold,
+    }
+  }
+
+  /** @inheritDoc */
   notify(request: NotifyRequest): Promise<NotifyResult> {
     return this.serialize(() => this.decideAndDeliver(request))
   }
 
+  /** @inheritDoc */
   feedback(notification: NotificationId, verdict: FeedbackVerdict): Promise<ThresholdRecord> {
     return this.serialize(() => this.rate(notification, verdict))
   }
 
+  /** @inheritDoc */
   runDigest(): Promise<number> {
     return this.serialize(() => this.postDigests())
+  }
+
+  /** @inheritDoc */
+  promoteDigest(id: NotificationId): Promise<NotificationRecord> {
+    return this.serialize(() => this.promoteHeldNotification(id))
+  }
+
+  /** @inheritDoc */
+  dismissDigest(id: NotificationId): Promise<NotificationRecord> {
+    return this.serialize(() => this.dismissHeldNotification(id))
+  }
+
+  /** @inheritDoc */
+  pushThought(input: ThoughtInput): ThoughtRecord {
+    return this.reservoir.pushThought(input)
+  }
+
+  /** @inheritDoc */
+  listThoughts(query: ThoughtQuery = {}): readonly ThoughtRecord[] {
+    return this.reservoir.listThoughts(query)
+  }
+
+  /** @inheritDoc */
+  consumeEligibleThoughts(
+    options: ConsumeThoughtsOptions & { readonly ignorePresence?: boolean | undefined } = {},
+  ): readonly ThoughtRecord[] {
+    if (options.ignorePresence !== true && options.human !== undefined) {
+      const readiness = this.presence.canInterruptNow(options.human)
+      if (!readiness.allowed) return []
+    }
+    return this.reservoir.consumeEligibleThoughts(options)
+  }
+
+  /** @inheritDoc */
+  pruneExpiredThoughts(nowMs?: number): number {
+    return this.reservoir.pruneExpiredThoughts(nowMs)
+  }
+
+  /** @inheritDoc */
+  dismissThought(id: ThoughtId): boolean {
+    return this.reservoir.dismissThought(id)
+  }
+
+  /** @inheritDoc */
+  async promoteThought(id: ThoughtId, human: PrincipalId): Promise<NotifyResult> {
+    const thought = this.reservoir.getThought(id)
+    if (thought === undefined) {
+      throw new InterventionError(`thought '${id}' is not in the reservoir`, 'INTERVENTION_UNKNOWN_THOUGHT')
+    }
+    const result = await this.notify({
+      resident: thought.resident,
+      human,
+      audience: 'owner',
+      title: thought.topic,
+      body: thought.detail === undefined ? thought.summary : `${thought.summary}\n\n${thought.detail}`,
+      value: Math.max(thought.salience, 0.8),
+      urgency: Math.max(thought.urgency, 0.8),
+      confidence: Math.max(thought.confidence, 0.8),
+      evidence: thought.evidence,
+    })
+    this.reservoir.markConsumed(id)
+    return result
+  }
+
+  /** @inheritDoc */
+  reportPresence(telemetry: PresenceTelemetry): PresenceSnapshot {
+    return this.presence.reportPresence(telemetry)
+  }
+
+  /** @inheritDoc */
+  getPresence(human: PrincipalId): PresenceSnapshot {
+    return this.presence.getPresence(human)
+  }
+
+  /** @inheritDoc */
+  isUserIdle(human: PrincipalId, minIdleSeconds?: number): boolean {
+    return this.presence.isUserIdle(human, minIdleSeconds)
+  }
+
+  /** @inheritDoc */
+  isWithinActiveHours(human: PrincipalId, at?: number, policy?: ActiveHoursPolicy): boolean {
+    return this.presence.isWithinActiveHours(human, at, policy)
+  }
+
+  /** @inheritDoc */
+  isEnvironmentBusy(human: PrincipalId): { readonly busy: boolean; readonly reasons: readonly string[] } {
+    return this.presence.isEnvironmentBusy(human)
+  }
+
+  /** @inheritDoc */
+  registerPresenceProvider(provider: PresenceProvider): () => void {
+    return this.presence.registerPresenceProvider(provider)
+  }
+
+  /** @inheritDoc */
+  registerBusyProbe(probe: EnvironmentBusyProbe): () => void {
+    return this.presence.registerBusyProbe(probe)
+  }
+
+  /** @inheritDoc */
+  setActiveHours(human: PrincipalId, policy: ActiveHoursPolicy | undefined): void {
+    this.presence.setActiveHours(human, policy)
+  }
+
+  /** @inheritDoc */
+  getActiveHours(human: PrincipalId): ActiveHoursPolicy | undefined {
+    return this.presence.getActiveHours(human)
+  }
+
+  /** @inheritDoc */
+  canInterruptNow(
+    human: PrincipalId,
+    options: { readonly urgency?: number | undefined; readonly at?: number | undefined } = {},
+  ): InterruptReadiness {
+    return this.presence.canInterruptNow(human, options)
+  }
+
+  /** @inheritDoc */
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
   }
 
   /**
@@ -146,6 +357,16 @@ export class InterventionServiceImpl implements InterventionService {
     if (this.timer !== undefined) this.options.clock.clearTimeout(this.timer)
     this.timer = undefined
     await this.tail
+  }
+
+  private emitChange(): void {
+    for (const listener of this.listeners) {
+      try {
+        listener()
+      } catch (_error: unknown) {
+        // Observer listener failures must not interrupt gate delivery or persistence.
+      }
+    }
   }
 
   private serialize<T>(work: () => Promise<T>): Promise<T> {
@@ -211,17 +432,29 @@ export class InterventionServiceImpl implements InterventionService {
     }
   }
 
-  private async decideAndDeliver(request: NotifyRequest): Promise<NotifyResult> {
-    const { config, domain, clock } = this.options
-    const now = clock.now().getTime()
-    this.validate(request, now)
+  private scoreRequest(request: NotifyRequest, now: number): {
+    readonly agendaClass: InterventionClass
+    readonly localDay: string
+    readonly inQuietHours: boolean
+    readonly presence: Presence
+    readonly threshold: ThresholdRecord
+    readonly digestAt: number
+    readonly action: 'deliver' | 'digest' | 'drop'
+    readonly reason: DecisionReason
+    readonly score: number
+  } {
+    const { config, domain } = this.options
     const { human } = request
     const agendaClass = request.agendaClass ?? this.classOf(request.resident)
     const local = localTime(new Date(now), config.timeZone)
     const quietWindows = this.guard(human, source => source.quietHours?.(human)) ?? config.quietHours
     const inQuietHours = quietWindows.some(window => windowContains(window, local.minutes))
     const inFocusBlock = this.guard(human, source => source.focusBlock?.(human, now)) !== undefined
-    const presence: Presence = this.guard(human, source => source.presence?.(human, now)) ?? 'unknown'
+    const sourcePresence = this.guard(human, source => source.presence?.(human, now))
+    const livePresence = this.presence.getPresence(human)
+    const presence: Presence = sourcePresence ?? (
+      livePresence.state === 'away' ? 'away' : livePresence.state === 'active' ? 'active' : 'unknown'
+    )
     let boundaryCost = 0
     for (const source of this.sources) {
       try {
@@ -243,18 +476,57 @@ export class InterventionServiceImpl implements InterventionService {
       },
       threshold: threshold.threshold, now, deadline: request.deadline, nextDigestAt: digestAt,
     }, config)
+    let action = decision.action
+    let reason: DecisionReason = decision.reason
+    if (action === 'deliver') {
+      const readiness = this.presence.canInterruptNow(human, { urgency: request.urgency, at: now })
+      if (!readiness.allowed) {
+        const expected = request.value * request.urgency * request.confidence
+        if (expected < config.digestMinSignal) {
+          action = 'drop'
+          reason = 'low-signal'
+        } else if (request.deadline !== undefined && request.deadline <= digestAt) {
+          action = 'drop'
+          reason = 'deadline-before-digest'
+        } else {
+          action = 'digest'
+          reason = readinessReasonToDecisionReason(readiness.reason)
+        }
+      }
+    }
+    return {
+      agendaClass,
+      localDay: local.day,
+      inQuietHours,
+      presence,
+      threshold,
+      digestAt,
+      action,
+      reason,
+      score: decision.score,
+    }
+  }
+
+  private async decideAndDeliver(request: NotifyRequest): Promise<NotifyResult> {
+    const { config, domain, clock } = this.options
+    const now = clock.now().getTime()
+    this.validate(request, now)
+    const evaluated = this.scoreRequest(request, now)
     const id = NotificationId(randomUUID())
     const evidence = request.evidence ?? []
     const routes: string[] = []
-    if (decision.action === 'deliver') {
+    if (evaluated.action === 'deliver') {
       try {
         await this.options.post({
           kind: 'alert',
-          to: [human],
+          to: [request.human],
           from: { kind: 'agent', resident: request.resident },
           title: request.title,
           body: renderBody(request.body, evidence),
-          basis: { trigger: `notify:${id}`, triage: `score ${decision.score.toFixed(2)} above threshold ${threshold.threshold.toFixed(2)}` },
+          basis: {
+            trigger: `notify:${id}`,
+            triage: `score ${evaluated.score.toFixed(2)} above threshold ${evaluated.threshold.threshold.toFixed(2)}`,
+          },
           section: 'notify',
           expiresAt: request.deadline,
         })
@@ -262,7 +534,8 @@ export class InterventionServiceImpl implements InterventionService {
         throw new InterventionError('the inbox refused the notification', 'INTERVENTION_DELIVERY_FAILED', { cause: error })
       }
       routes.push('inbox')
-      if (request.audience === 'owner' && this.options.sendToChannel !== undefined && usesChannels(request.urgency, inQuietHours, presence, config)) {
+      if (request.audience === 'owner' && this.options.sendToChannel !== undefined
+        && usesChannels(request.urgency, evaluated.inQuietHours, evaluated.presence, config)) {
         for (const thread of config.channelThreads) {
           try {
             if (await this.options.sendToChannel(thread, `${request.title}\n\n${request.body}`)) routes.push(`channel:${thread}`)
@@ -273,20 +546,75 @@ export class InterventionServiceImpl implements InterventionService {
         }
       }
     }
-    const outcome = decision.action === 'deliver' ? 'delivered' : decision.action === 'digest' ? 'digest' : 'dropped'
+    const outcome = evaluated.action === 'deliver' ? 'delivered' : evaluated.action === 'digest' ? 'digest' : 'dropped'
     await domain.table('notifications').put(id, {
-      id, resident: request.resident, agendaClass, human, audience: request.audience,
+      id, resident: request.resident, agendaClass: evaluated.agendaClass, human: request.human, audience: request.audience,
       title: request.title, body: request.body, evidence,
       signal: { value: request.value, urgency: request.urgency, confidence: request.confidence },
-      score: decision.score, threshold: threshold.threshold, outcome, reason: decision.reason, decidedAt: now,
+      score: evaluated.score, threshold: evaluated.threshold.threshold, outcome, reason: evaluated.reason, decidedAt: now,
       ...request.deadline === undefined ? {} : { deadline: request.deadline },
-      ...outcome === 'delivered' ? { deliveredDay: local.day } : {},
+      ...outcome === 'delivered' ? { deliveredDay: evaluated.localDay } : {},
       routes,
     })
+    this.emitChange()
     return {
-      id, outcome, reason: decision.reason, score: decision.score, threshold: threshold.threshold, routes,
-      ...outcome === 'digest' ? { digestAt } : {},
+      id, outcome, reason: evaluated.reason, score: evaluated.score, threshold: evaluated.threshold.threshold, routes,
+      ...outcome === 'digest' ? { digestAt: evaluated.digestAt } : {},
     }
+  }
+
+  private async promoteHeldNotification(id: NotificationId): Promise<NotificationRecord> {
+    const { domain, clock, config } = this.options
+    const record = domain.table('notifications').get(id)
+    if (record === undefined) {
+      throw new InterventionError(`notification '${id}' is not stored`, 'INTERVENTION_UNKNOWN_NOTIFICATION')
+    }
+    if (record.outcome === 'delivered') return record
+    const now = clock.now().getTime()
+    const localDay = localTime(new Date(now), config.timeZone).day
+    try {
+      await this.options.post({
+        kind: 'alert',
+        to: [record.human],
+        from: { kind: 'agent', resident: record.resident },
+        title: record.title,
+        body: renderBody(record.body, record.evidence),
+        basis: { trigger: `notify-promoted:${record.id}` },
+        section: 'notify',
+        expiresAt: record.deadline,
+      })
+    } catch (error: unknown) {
+      throw new InterventionError('the inbox refused the promoted notification', 'INTERVENTION_DELIVERY_FAILED', { cause: error })
+    }
+    const updated: NotificationRecord = {
+      ...record,
+      outcome: 'delivered',
+      reason: 'positive-score',
+      deliveredDay: localDay,
+      digestedAt: now,
+      routes: record.routes.includes('inbox') ? record.routes : [...record.routes, 'inbox'],
+    }
+    await domain.table('notifications').put(id, updated)
+    this.emitChange()
+    return updated
+  }
+
+  private async dismissHeldNotification(id: NotificationId): Promise<NotificationRecord> {
+    const { domain, clock } = this.options
+    const record = domain.table('notifications').get(id)
+    if (record === undefined) {
+      throw new InterventionError(`notification '${id}' is not stored`, 'INTERVENTION_UNKNOWN_NOTIFICATION')
+    }
+    const now = clock.now().getTime()
+    const updated: NotificationRecord = {
+      ...record,
+      outcome: 'dropped',
+      reason: 'dismissed',
+      digestedAt: now,
+    }
+    await domain.table('notifications').put(id, updated)
+    this.emitChange()
+    return updated
   }
 
   private async rate(id: NotificationId, verdict: FeedbackVerdict): Promise<ThresholdRecord> {
@@ -307,6 +635,7 @@ export class InterventionServiceImpl implements InterventionService {
     await domain.table('notifications').put(id, verdict === 'snooze'
       ? { ...record, outcome: 'digest', digestedAt: undefined, feedback: { verdict, at: now } }
       : { ...record, feedback: { verdict, at: now } })
+    this.emitChange()
     return updated
   }
 
@@ -352,6 +681,7 @@ export class InterventionServiceImpl implements InterventionService {
       for (const entry of listed) await table.put(entry.id, { ...entry, digestedAt: now })
       posted += listed.length
     }
+    if (posted > 0) this.emitChange()
     if (failure !== undefined) throw failure
     return posted
   }

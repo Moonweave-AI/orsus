@@ -1,21 +1,29 @@
 /**
  * Synchronous SQL layer of the memory provider: one method per statement group, transactional where it writes.
+ * Supports 5-layer scope hierarchy, bi-temporal entity-relation edges, HippoRAG multi-hop PPR, vector search,
+ * sleep-time consolidation runs, and Memory Explorer CRUD operations.
  * @module @moonweaveai/orsus-experimental-memory-sqlite/src/store
  */
 
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite'
 import { SessionId } from '@moonweaveai/orsus-session'
 import {
-  EpisodeId, FactId, MemoryError, NotesSnapshotId, ProcedureId, ResidentId, conflictPart, formatActor, isTrustAtLeast,
-  type ExtractionId, type MemoryActor, type MemoryEpisode, type MemoryExtraction, type MemoryExtractionReceipt,
-  type MemoryFact, type MemoryNotes, type MemoryProcedure, type MemoryWrite, type NotesReceipt, type NotesWrite, type ProcedureOutcome,
-  type ProcedureQuery, type ProcedureWrite, type Trust,
+  ConsolidationRunId, EpisodeId, FactId, MemoryEdgeId, MemoryError, NotesSnapshotId, ProcedureId, ResidentId,
+  conflictPart, defaultScopeForResident, formatActor, isTrustAtLeast, resolveScopeChain, scopeKey,
+  type ConsolidationOptions, type ConsolidationRunRecord, type ExtractionId, type MemoryActor,
+  type MemoryContradiction, type MemoryEdge, type MemoryEdgeQuery, type MemoryEdgeWrite, type MemoryEpisode,
+  type MemoryEpisodeItem, type MemoryEpisodeQuery, type MemoryExtraction, type MemoryExtractionReceipt,
+  type MemoryFact, type MemoryFactUpdate, type MemoryKind, type MemoryListQuery, type MemoryNotes,
+  type MemoryProcedure, type MemoryProcedureItem, type MemoryScope, type MemoryScopeLayer, type MemoryWrite,
+  type NotesReceipt, type NotesWrite, type ProcedureOutcome, type ProcedureQuery, type ProcedureWrite, type Trust,
 } from '@moonweaveai/orsus-experimental-memory'
 import { MemorySqliteError } from './errors.ts'
-import { conflictKey, decodeVector, encodeVector, entityKey, similarity } from './search.ts'
-import { consolidateFacts } from './consolidation.ts'
+import { collectUnresolvedContradictions, consolidateEdges, consolidateFacts } from './consolidation.ts'
+import type { LocalSemanticEmbedder } from './local-embedder.ts'
+import { runPersonalizedPageRank, type GraphEntityEdge, type GraphFactEntityLink } from './ppr.ts'
 import { runInTransaction } from './schema.ts'
+import { conflictKey, decodeVector, encodeVector, entityKey, similarity } from './search.ts'
 
 type Row = Record<string, SQLOutputValue>
 
@@ -35,6 +43,12 @@ export interface PreparedExtractionFact {
 /** Everything one recall needs to find candidates; the service resolves defaults and embeddings first. */
 export interface RecallPlan {
   readonly resident: ResidentId
+  /** Resolved ordered scope chain to search. */
+  readonly scopes: readonly MemoryScope[]
+  /** Optional record kind filter. */
+  readonly kinds?: readonly MemoryKind[] | undefined
+  /** Raw query text used for entity seed detection. */
+  readonly text: string
   /** Epoch milliseconds the facts are evaluated at. */
   readonly asOf: number
   /** Epoch milliseconds of the knowledge cutoff: facts and invalidations recorded later are ignored. */
@@ -47,8 +61,14 @@ export interface RecallPlan {
   readonly entityKeys: readonly string[]
   /** Unit vector of the query text and its model route, absent when the vector index is off or the text is empty. */
   readonly query: StoredVector | undefined
+  /** Minimum cosine similarity for vector hits (0 for external embedders, >0 for local hashed embedder). */
+  readonly minVectorSimilarity: number
   /** Maximum candidates taken from each of the text and vector indexes. */
   readonly candidateLimit: number
+  /** PPR damping factor in (0, 1). */
+  readonly pprDamping: number
+  /** PPR power-iteration count. */
+  readonly pprIterations: number
 }
 
 /** A fact the recall indexes surfaced, with the raw signals that rank it. */
@@ -57,7 +77,15 @@ export interface Candidate {
   readonly recallWeight: number
   readonly rank: number
   readonly similarity: number
+  readonly ppr: number
   readonly entityHit: boolean
+}
+
+/** Full candidate collection result including PPR graph diagnostics. */
+export interface CandidateCollection {
+  readonly candidates: readonly Candidate[]
+  readonly seedEntities: readonly string[]
+  readonly pprHops: number
 }
 
 /** An episode the text index surfaced, with the raw rank that orders it. */
@@ -82,32 +110,77 @@ export interface DecayPolicy {
   readonly intervalMs: number
 }
 
-const FACT_COLUMNS = `f.id, f.entity, f.predicate, f.statement, f.valid_from, f.invalid_at, f.source_session, f.source_seq, f.trust, f.recall_weight, f.invalidation_recorded_at,
+/** Detailed SQLite consolidation pass result before optional self-summary generation. */
+export interface StoreConsolidationResult {
+  readonly runId: ConsolidationRunId
+  readonly merged: number
+  readonly decayed: number
+  readonly invalidated: FactId[]
+  readonly promoted: number
+  readonly contradictions: readonly MemoryContradiction[]
+  readonly summary: string
+}
+
+const FACT_COLUMNS = `f.id, f.entity, f.predicate, f.statement, f.valid_from, f.invalid_at, f.source_session, f.source_seq,
+  f.trust, f.recall_weight, f.invalidation_recorded_at, f.scope_layer, f.scope_id, f.kind, f.pinned, f.access_count, f.archived_at,
   (SELECT json_group_array(e.entity ORDER BY e.position) FROM fact_entities e WHERE e.fact_id = f.id) AS entities_json`
 
 /**
- * A fact is visible when it was valid at the instant, the provider had recorded it by the knowledge cutoff, and no
- * invalidation that ended it by then had been recorded by the cutoff. Parameters: resident, asOf, recordedBy, asOf,
- * recordedBy, trusts.
+ * A fact is visible when it belongs to one of the requested scopes, was valid at the instant, was recorded by the
+ * knowledge cutoff, and no invalidation ending it by then was recorded by the cutoff.
+ * Parameters: scopesJson, asOf, recordedBy, asOf, recordedBy, trustsJson.
  */
-const HOLDS_AT = `f.resident = ? AND f.valid_from <= ? AND f.created_at <= ?
+const HOLDS_AT_SCOPES = `json_array(f.scope_layer, f.scope_id) IN (SELECT value FROM json_each(?))
+  AND f.valid_from <= ? AND f.created_at <= ?
   AND (f.invalid_at IS NULL OR f.invalid_at > ? OR f.invalidation_recorded_at > ?)
   AND f.trust IN (SELECT value FROM json_each(?))`
 
+function encodeScopesJson(scopes: readonly MemoryScope[]): string {
+  return JSON.stringify(scopes.map(scope => JSON.stringify([scope.layer, scope.id])))
+}
+
 /** @param recordedBy - knowledge cutoff; an end recorded after it is not known yet, so the fact reads as open. */
 function toFact(row: Row, recordedBy = Number.POSITIVE_INFINITY): MemoryFact {
-  const unknownEnd = Number(row['invalidation_recorded_at']) > recordedBy
+  const unknownEnd = row['invalidation_recorded_at'] !== null && Number(row['invalidation_recorded_at']) > recordedBy
   const invalidAt = unknownEnd ? null : row['invalid_at']
+  const scopeLayer = (row['scope_layer'] ?? 'agent') as MemoryScopeLayer
+  const scopeId = String(row['scope_id'] ?? '')
+  const kind = (row['kind'] ?? 'fact') as MemoryKind
+  const pinned = Number(row['pinned'] ?? 0) === 1
+  const accessCount = Number(row['access_count'] ?? 0)
+  const archivedAt = row['archived_at']
   return {
     id: FactId(String(row['id'])),
     statement: String(row['statement']),
     ...(row['entity'] === null ? {} : { entity: String(row['entity']) }),
     ...(row['predicate'] === null ? {} : { predicate: String(row['predicate']) }),
+    ...(scopeId === '' ? {} : { scope: { layer: scopeLayer, id: scopeId } }),
+    kind,
+    pinned,
+    accessCount,
     entities: JSON.parse(String(row['entities_json'])) as string[],
     validFrom: new Date(Number(row['valid_from'])),
     ...(invalidAt === null ? {} : { invalidAt: new Date(Number(invalidAt)) }),
+    ...(archivedAt === null || archivedAt === undefined ? {} : { archivedAt: new Date(Number(archivedAt)) }),
     source: { session: SessionId(String(row['source_session'])), seq: Number(row['source_seq']) },
     trust: row['trust'] as Trust,
+  }
+}
+
+function toEdge(row: Row): MemoryEdge {
+  return {
+    id: MemoryEdgeId(String(row['id'])),
+    scope: { layer: row['scope_layer'] as MemoryScopeLayer, id: String(row['scope_id']) },
+    sourceEntity: String(row['source_entity']),
+    relation: String(row['relation']),
+    targetEntity: String(row['target_entity']),
+    ...(row['fact_id'] === null ? {} : { factId: FactId(String(row['fact_id'])) }),
+    weight: Number(row['weight']),
+    validFrom: new Date(Number(row['valid_from'])),
+    ...(row['valid_to'] === null ? {} : { validTo: new Date(Number(row['valid_to'])) }),
+    recordedAt: new Date(Number(row['recorded_at'])),
+    ...(row['invalidated_at'] === null ? {} : { invalidatedAt: new Date(Number(row['invalidated_at'])) }),
+    ...(row['superseded_by_edge_id'] === null ? {} : { supersededByEdgeId: MemoryEdgeId(String(row['superseded_by_edge_id'])) }),
   }
 }
 
@@ -123,9 +196,7 @@ export class MemoryStore {
   constructor(private readonly db: DatabaseSync) {}
 
   /**
-   * Store a fact, its entities, and its indexes, first invalidating the fact it supersedes, in one transaction. A
-   * superseded fact must share at least one entity with the new fact, compared by {@link entityKey} (aliases do not
-   * count), unless neither fact names any entity.
+   * Store a fact, its entities, its optional bi-temporal relation edges, and its indexes in one transaction.
    * @param id - the new fact's id.
    * @param write - the fact to store.
    * @param createdAt - recording time in epoch milliseconds.
@@ -146,43 +217,130 @@ export class MemoryStore {
       this.invalidateRow(write.supersedes, write.validFrom.getTime(), `superseded by ${id}`, actor, write.resident, createdAt)
       this.assertSharesEntity(write.supersedes, write.entities)
     }
+    const scope = write.scope ?? defaultScopeForResident(write.resident)
+    const kind: MemoryKind = write.kind ?? 'fact'
+    const pinned = write.pinned === true ? 1 : 0
     const key = write.entity === undefined || write.predicate === undefined ? undefined : conflictKey(write.entity, write.predicate)
-    const ending = key === undefined ? undefined : this.resolveContradictions(id, write, key, createdAt)
+    const ending = key === undefined ? undefined : this.resolveContradictions(id, write, scope, key, createdAt)
     const actor = ending === undefined ? null : formatActor({ kind: 'system', job: 'supersession' })
-    this.db.prepare(`INSERT INTO facts (id, resident, statement, valid_from, source_session, source_seq, trust, created_at, entity, predicate,
-      conflict_key, invalid_at, invalidated_by, invalid_reason, invalidation_recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, write.resident, write.statement, write.validFrom.getTime(), write.source.session, write.source.seq, write.trust, createdAt,
-        write.entity ?? null, write.predicate ?? null, key ?? null, ending?.at ?? null, actor, ending?.reason ?? null,
-        ending === undefined ? null : createdAt)
-    write.entities.forEach((entity, position) => {
-      const key = entityKey(entity)
-      this.db.prepare('INSERT INTO fact_entities (fact_id, position, entity, entity_key) VALUES (?, ?, ?, ?)').run(id, position, entity, key)
-      this.db.prepare('INSERT OR IGNORE INTO entities (resident, name) VALUES (?, ?)').run(write.resident, key)
+    this.db.prepare(`INSERT INTO facts (
+        id, resident, statement, valid_from, source_session, source_seq, trust, created_at, entity, predicate,
+        conflict_key, invalid_at, invalidated_by, invalid_reason, invalidation_recorded_at,
+        scope_layer, scope_id, kind, pinned
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(
+        id, write.resident, write.statement, write.validFrom.getTime(), write.source.session, write.source.seq, write.trust,
+        createdAt, write.entity ?? null, write.predicate ?? null, key ?? null, ending?.at ?? null, actor, ending?.reason ?? null,
+        ending === undefined ? null : createdAt, scope.layer, scope.id, kind, pinned,
+      )
+    const allEntities = [...write.entities]
+    if (write.relations !== undefined) {
+      const existingKeys = new Set(allEntities.map(entityKey))
+      for (const rel of write.relations) {
+        if (!existingKeys.has(entityKey(rel.sourceEntity))) {
+          existingKeys.add(entityKey(rel.sourceEntity))
+          allEntities.push(rel.sourceEntity)
+        }
+        if (!existingKeys.has(entityKey(rel.targetEntity))) {
+          existingKeys.add(entityKey(rel.targetEntity))
+          allEntities.push(rel.targetEntity)
+        }
+      }
+    }
+    allEntities.forEach((entity, position) => {
+      const eKey = entityKey(entity)
+      this.db.prepare('INSERT INTO fact_entities (fact_id, position, entity, entity_key) VALUES (?, ?, ?, ?)').run(id, position, entity, eKey)
+      this.db.prepare('INSERT OR IGNORE INTO entities (resident, name) VALUES (?, ?)').run(write.resident, eKey)
     })
     this.db.prepare('INSERT INTO facts_fts (statement, fact_id) VALUES (?, ?)').run(write.statement, id)
     if (vector !== undefined) {
       this.db.prepare('INSERT INTO fact_vectors (fact_id, model, dimensions, embedding) VALUES (?, ?, ?, ?)')
         .run(id, vector.model, vector.vector.length, encodeVector(vector.vector))
     }
+    if (write.relations !== undefined) {
+      for (const rel of write.relations) {
+        this.writeEdge(MemoryEdgeId(randomUUID()), {
+          resident: write.resident,
+          scope,
+          sourceEntity: rel.sourceEntity,
+          relation: rel.relation,
+          targetEntity: rel.targetEntity,
+          factId: id,
+          weight: rel.weight ?? 1,
+          validFrom: write.validFrom,
+        }, createdAt)
+      }
+    }
+  }
+
+  /**
+   * Insert a bi-temporal entity-relation edge, non-destructively superseding older active edges for the same
+   * `(scope, source_entity, relation)` pointing to a different target entity.
+   * @param id - new edge id.
+   * @param write - edge endpoints, relation, weight, and validity interval.
+   * @param recordedAt - recording timestamp in epoch milliseconds.
+   */
+  insertEdge(id: MemoryEdgeId, write: MemoryEdgeWrite, recordedAt: number): void {
+    runInTransaction(this.db, () => { this.writeEdge(id, write, recordedAt) })
+  }
+
+  private writeEdge(id: MemoryEdgeId, write: MemoryEdgeWrite, recordedAt: number): void {
+    const scope = write.scope ?? defaultScopeForResident(write.resident)
+    const srcKey = entityKey(write.sourceEntity)
+    const relKey = conflictPart(write.relation)
+    const dstKey = entityKey(write.targetEntity)
+    const validFrom = write.validFrom.getTime()
+    const validTo = write.validTo === undefined ? null : write.validTo.getTime()
+    const weight = Number.isFinite(write.weight) && (write.weight ?? 1) > 0 ? (write.weight ?? 1) : 1
+    this.db.prepare(`INSERT INTO memory_edges (
+        id, scope_layer, scope_id, resident, source_entity, source_entity_key, relation, relation_key,
+        target_entity, target_entity_key, fact_id, weight, valid_from, valid_to, recorded_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(
+        id, scope.layer, scope.id, write.resident, write.sourceEntity, srcKey, write.relation, relKey,
+        write.targetEntity, dstKey, write.factId ?? null, weight, validFrom, validTo, recordedAt,
+      )
+    this.db.prepare('INSERT OR IGNORE INTO entities (resident, name) VALUES (?, ?)').run(write.resident, srcKey)
+    this.db.prepare('INSERT OR IGNORE INTO entities (resident, name) VALUES (?, ?)').run(write.resident, dstKey)
+    // Non-destructive succession: close older active edges with the same (scope, source, relation) and different target.
+    this.db.prepare(`UPDATE memory_edges
+      SET invalidated_at = ?, superseded_by_edge_id = ?
+      WHERE id <> ? AND scope_layer = ? AND scope_id = ? AND source_entity_key = ? AND relation_key = ?
+        AND target_entity_key <> ? AND invalidated_at IS NULL AND valid_from <= ?`)
+      .run(validFrom, id, id, scope.layer, scope.id, srcKey, relKey, dstKey, validFrom)
+  }
+
+  /**
+   * List bi-temporal entity-relation edges for the requested scopes.
+   * @param resident - default resident scope owner.
+   * @param query - scope filter, optional entity filter, history flag, and limit.
+   * @returns matching graph edges ordered newest first.
+   */
+  listEdges(resident: ResidentId, query: MemoryEdgeQuery): MemoryEdge[] {
+    const scopes = resolveScopeChain(resident, query.scope, query.scopes, query.layers)
+    if (scopes.length === 0) return []
+    const scopesJson = encodeScopesJson(scopes)
+    const entityFilter = query.entity === undefined || query.entity.trim() === '' ? null : entityKey(query.entity)
+    const includeInvalidated = query.includeInvalidated ?? true
+    const rows = this.db.prepare(`SELECT * FROM memory_edges
+      WHERE json_array(scope_layer, scope_id) IN (SELECT value FROM json_each(?))
+        AND (? = 1 OR invalidated_at IS NULL)
+        AND (? IS NULL OR source_entity_key = ? OR target_entity_key = ?)
+      ORDER BY valid_from DESC, recorded_at DESC, id ASC
+      LIMIT ?`)
+      .all(scopesJson, includeInvalidated ? 1 : 0, entityFilter, entityFilter, entityFilter, query.limit)
+    return rows.map(toEdge)
   }
 
   /**
    * Apply the trust-ordered contradiction rule for a new fact of one relationship, inside the caller's transaction.
-   * An older fact that is still open and states something else ends at the new fact's `validFrom` when the new fact is
-   * at least as trusted; otherwise both stay. A fact that already has an end, scheduled or recorded, keeps the actor,
-   * reason, and instant of that end. A newer fact that is at least as trusted as the new one ends the new fact where
-   * it begins.
-   * @param id - the new fact's id.
-   * @param write - the new fact.
-   * @param key - its {@link conflictKey}.
-   * @param recordedAt - recording time of the write in epoch milliseconds.
-   * @returns when and why the new fact itself ends, or undefined when it stays open.
    */
   private resolveContradictions(
-    id: FactId, write: MemoryWrite, key: string, recordedAt: number,
+    id: FactId, write: MemoryWrite, scope: MemoryScope, key: string, recordedAt: number,
   ): { at: number; reason: string } | undefined {
-    const rows = this.db.prepare('SELECT id, statement, trust, valid_from, invalid_at FROM facts WHERE resident = ? AND conflict_key = ?')
-      .all(write.resident, key)
+    const rows = this.db.prepare(`SELECT id, statement, trust, valid_from, invalid_at FROM facts
+      WHERE scope_layer = ? AND scope_id = ? AND conflict_key = ?`)
+      .all(scope.layer, scope.id, key)
     const from = write.validFrom.getTime()
     const statement = conflictPart(write.statement)
     const actor = formatActor({ kind: 'system', job: 'supersession' })
@@ -212,8 +370,6 @@ export class MemoryStore {
    * @param reason - stored with the invalidation.
    * @param actor - who invalidates it.
    * @param recordedAt - recording time of the invalidation in epoch milliseconds.
-   * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND`, `MEMORY_FORBIDDEN` for an agent of another resident,
-   * `MEMORY_FACT_ALREADY_INVALID`, or `MEMORY_INVALID_INTERVAL`; nothing changes.
    */
   invalidate(id: FactId, at: number, reason: string, actor: MemoryActor, recordedAt: number): void {
     runInTransaction(this.db, () => {
@@ -222,20 +378,19 @@ export class MemoryStore {
   }
 
   /**
-   * Withdraw one resident's currently valid fact inside a single SQLite update.
+   * Withdraw one resident's currently valid fact inside a single SQLite update and mark `archived_at`.
    * @param resident - resident that owns the fact.
    * @param fact - fact to invalidate.
    * @param at - epoch milliseconds from which the fact no longer holds.
    * @param reason - stored with the invalidation.
    * @param actor - formatted actor string.
    * @param recordedAt - recording time of the withdrawal in epoch milliseconds.
-   * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, foreign, or inactive.
    */
   correctFact(resident: ResidentId, fact: FactId, at: number, reason: string, actor: string, recordedAt: number): void {
     const result = this.db.prepare(
-      `UPDATE facts SET invalid_at = ?, invalidated_by = ?, invalid_reason = ?, invalidation_recorded_at = ?
+      `UPDATE facts SET invalid_at = ?, invalidated_by = ?, invalid_reason = ?, invalidation_recorded_at = ?, archived_at = ?
        WHERE id = ? AND resident = ? AND valid_from <= ? AND (invalid_at IS NULL OR invalid_at > ?)`,
-    ).run(at, actor, reason, recordedAt, fact, resident, at, at)
+    ).run(at, actor, reason, recordedAt, recordedAt, fact, resident, at, at)
     if (result.changes === 0) {
       throw new MemoryError(
         `memory: fact ${fact} for resident "${resident}" is missing, belongs to another resident, or is inactive`,
@@ -243,6 +398,152 @@ export class MemoryStore {
         { fact },
       )
     }
+  }
+
+  /**
+   * Supersede an existing fact with an updated statement, entities, scope, or kind while preserving history.
+   * @param resident - owner resident.
+   * @param fact - fact id to supersede.
+   * @param update - new fields.
+   * @param newId - id for the superseding row.
+   * @param createdAt - recording time in epoch milliseconds.
+   * @param vector - embedding for the updated statement.
+   * @returns the new fact id.
+   */
+  updateFact(
+    resident: ResidentId,
+    fact: FactId,
+    update: MemoryFactUpdate,
+    newId: FactId,
+    createdAt: number,
+    vector: StoredVector | undefined,
+  ): FactId {
+    return runInTransaction(this.db, () => {
+      const row = this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f WHERE f.id = ? AND f.resident = ?`).get(fact, resident)
+      if (row === undefined) {
+        throw new MemoryError(`memory: fact ${fact} for resident "${resident}" is missing or belongs to another resident`, 'MEMORY_FACT_NOT_FOUND', { fact })
+      }
+      const prior = toFact(row)
+      if (prior.invalidAt !== undefined) {
+        throw new MemoryError(`memory: fact ${fact} is already invalidated`, 'MEMORY_FACT_ALREADY_INVALID', { fact })
+      }
+      const requestedAt = update.at?.getTime() ?? createdAt
+      const effectiveAt = Math.max(requestedAt, prior.validFrom.getTime())
+      const actor = formatActor({ kind: 'system', job: 'supersession' })
+      this.invalidateRow(fact, effectiveAt, `edited into ${newId}`, actor, resident, createdAt)
+      const nextWrite: MemoryWrite = {
+        resident,
+        scope: update.scope ?? prior.scope ?? defaultScopeForResident(resident),
+        kind: update.kind ?? prior.kind ?? 'fact',
+        statement: update.statement,
+        entities: update.entities ?? prior.entities,
+        ...(update.entity !== undefined
+          ? { entity: update.entity }
+          : prior.entity === undefined ? {} : { entity: prior.entity }),
+        ...(update.predicate !== undefined
+          ? { predicate: update.predicate }
+          : prior.predicate === undefined ? {} : { predicate: prior.predicate }),
+        validFrom: new Date(effectiveAt),
+        source: prior.source,
+        trust: prior.trust,
+        pinned: prior.pinned,
+      }
+      this.writeFact(newId, nextWrite, createdAt, vector)
+      return newId
+    })
+  }
+
+  /**
+   * Toggle the pinned state on one resident-owned fact.
+   * @param resident - owner resident.
+   * @param fact - fact id to pin or unpin.
+   * @param pinned - desired pinned boolean.
+   */
+  setFactPinned(resident: ResidentId, fact: FactId, pinned: boolean): void {
+    const result = this.db.prepare('UPDATE facts SET pinned = ? WHERE id = ? AND resident = ?').run(pinned ? 1 : 0, fact, resident)
+    if (result.changes === 0) {
+      throw new MemoryError(`memory: fact ${fact} for resident "${resident}" is missing or belongs to another resident`, 'MEMORY_FACT_NOT_FOUND', { fact })
+    }
+  }
+
+  /**
+   * Restore a soft-archived or invalidated fact by inserting an active copy preserving original history.
+   * @param resident - owner resident.
+   * @param fact - archived fact id to restore.
+   * @param newId - id for the restored copy.
+   * @param at - instant the restored copy holds from.
+   * @param createdAt - recording time in epoch milliseconds.
+   * @param vector - optional vector for the restored statement.
+   * @returns id of the newly active restored fact.
+   */
+  restoreFact(
+    resident: ResidentId,
+    fact: FactId,
+    newId: FactId,
+    at: number,
+    createdAt: number,
+    vector: StoredVector | undefined,
+  ): FactId {
+    return runInTransaction(this.db, () => {
+      const row = this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f WHERE f.id = ? AND f.resident = ?`).get(fact, resident)
+      if (row === undefined) {
+        throw new MemoryError(`memory: fact ${fact} for resident "${resident}" is missing or belongs to another resident`, 'MEMORY_FACT_NOT_FOUND', { fact })
+      }
+      const prior = toFact(row)
+      if (prior.invalidAt === undefined) return prior.id
+      const effectiveAt = Math.max(at, prior.validFrom.getTime())
+      this.writeFact(newId, {
+        resident,
+        scope: prior.scope ?? defaultScopeForResident(resident),
+        kind: prior.kind ?? 'fact',
+        statement: prior.statement,
+        entities: prior.entities,
+        ...(prior.entity === undefined ? {} : { entity: prior.entity }),
+        ...(prior.predicate === undefined ? {} : { predicate: prior.predicate }),
+        validFrom: new Date(effectiveAt),
+        source: prior.source,
+        trust: prior.trust,
+        pinned: prior.pinned,
+      }, createdAt, vector)
+      return newId
+    })
+  }
+
+  /**
+   * Resolve a contradiction by withdrawing each losing fact and marking associated edges invalidated.
+   * @param resident - owner resident.
+   * @param winnerFactId - chosen winning fact.
+   * @param loserFactIds - conflicting facts to withdraw.
+   * @param at - invalidation instant in epoch milliseconds.
+   * @param actor - actor resolving the conflict.
+   * @param recordedAt - recording timestamp in epoch milliseconds.
+   */
+  resolveContradiction(
+    resident: ResidentId,
+    winnerFactId: FactId,
+    loserFactIds: readonly FactId[],
+    at: number,
+    actor: MemoryActor,
+    recordedAt: number,
+  ): void {
+    runInTransaction(this.db, () => {
+      const winner = this.db.prepare('SELECT id FROM facts WHERE id = ? AND resident = ? AND invalid_at IS NULL').get(winnerFactId, resident)
+      if (winner === undefined) {
+        throw new MemoryError(`memory: winning fact ${winnerFactId} is missing or inactive`, 'MEMORY_FACT_NOT_FOUND', { fact: winnerFactId })
+      }
+      const actorStr = formatActor(actor)
+      const winnerEdge = this.db.prepare('SELECT id FROM memory_edges WHERE fact_id = ? AND invalidated_at IS NULL LIMIT 1').get(winnerFactId)
+      const winnerEdgeId = winnerEdge === undefined ? null : String(winnerEdge['id'])
+      for (const loserId of loserFactIds) {
+        if (loserId === winnerFactId) continue
+        const row = this.db.prepare('SELECT valid_from, invalid_at FROM facts WHERE id = ? AND resident = ?').get(loserId, resident)
+        if (row === undefined || row['invalid_at'] !== null) continue
+        const effectiveAt = Math.max(at, Number(row['valid_from']))
+        this.invalidateRow(loserId, effectiveAt, `resolved in favor of ${winnerFactId}`, actorStr, resident, recordedAt)
+        this.db.prepare('UPDATE memory_edges SET invalidated_at = ?, superseded_by_edge_id = COALESCE(superseded_by_edge_id, ?) WHERE fact_id = ? AND invalidated_at IS NULL')
+          .run(effectiveAt, winnerEdgeId, loserId)
+      }
+    })
   }
 
   /** Runs inside the caller's transaction, whose rollback undoes an invalidation made before the throw. */
@@ -280,13 +581,12 @@ export class MemoryStore {
   }
 
   /**
-   * Page through the facts that hold at an instant.
+   * Page through the facts that hold at an instant for a resident.
    * @param resident - whose facts.
    * @param now - epoch milliseconds the facts must hold at.
    * @param limit - page size.
    * @param after - last fact of the previous page.
    * @returns up to `limit` facts by later `validFrom`, then smaller id, and the fact that continues the list.
-   * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when `after` is unknown or belongs to another resident.
    */
   listCurrent(
     resident: ResidentId,
@@ -310,6 +610,35 @@ export class MemoryStore {
   }
 
   /**
+   * List facts across scope layers, kinds, search terms, and optional archived history.
+   * @param query - explorer filter request.
+   * @param now - current epoch milliseconds.
+   * @returns matching facts ordered pinned-first, newest-first.
+   */
+  listFacts(query: MemoryListQuery, now: number): { facts: MemoryFact[]; next: FactId | undefined } {
+    const scopes = resolveScopeChain(query.resident, query.scope, query.scopes, query.layers)
+    if (scopes.length === 0) return { facts: [], next: undefined }
+    const scopesJson = encodeScopesJson(scopes)
+    const includeArchived = query.includeArchived === true
+    const kindsJson = query.kinds === undefined || query.kinds.length === 0 ? null : JSON.stringify(query.kinds)
+    const needle = query.search === undefined || query.search.trim() === '' ? null : `%${query.search.trim().toLowerCase()}%`
+    const rows = this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f
+      WHERE json_array(f.scope_layer, f.scope_id) IN (SELECT value FROM json_each(?))
+        AND (? = 1 OR (f.valid_from <= ? AND (f.invalid_at IS NULL OR f.invalid_at > ?)))
+        AND (? IS NULL OR f.kind IN (SELECT value FROM json_each(?)))
+        AND (? IS NULL OR lower(f.statement) LIKE ? OR lower(COALESCE(f.entity, '')) LIKE ?)
+      ORDER BY f.pinned DESC, f.valid_from DESC, f.id ASC
+      LIMIT ?`)
+      .all(
+        scopesJson, includeArchived ? 1 : 0, now, now, kindsJson, kindsJson,
+        needle, needle, needle, query.limit + 1,
+      )
+    const facts = rows.slice(0, query.limit).map(row => toFact(row))
+    const last = facts.at(-1)
+    return { facts, next: rows.length > query.limit && last !== undefined ? last.id : undefined }
+  }
+
+  /**
    * Check the owner and validity interval of one fact without changing its recall weight or use time.
    * @param resident - resident whose fact is addressed.
    * @param fact - exact fact id.
@@ -323,46 +652,139 @@ export class MemoryStore {
   }
 
   /**
-   * Collect the facts any recall index surfaces, restricted to the resident, the instant, and the trust levels.
-   * @param plan - the resolved query.
-   * @returns one candidate per fact with its text rank, vector similarity, and entity hit.
+   * Collect facts surfaced by FTS5 lexical search, exact entities, dense vector similarity, and multi-hop PPR.
+   * @param plan - the resolved query across the scope chain.
+   * @returns merged candidates with all signal components plus PPR diagnostics.
    */
-  candidates(plan: RecallPlan): Candidate[] {
+  candidates(plan: RecallPlan): CandidateCollection {
+    if (plan.scopes.length === 0) return { candidates: [], seedEntities: [], pprHops: 0 }
+    const scopesJson = encodeScopesJson(plan.scopes)
+    const kindsJson = plan.kinds === undefined || plan.kinds.length === 0 ? null : JSON.stringify(plan.kinds)
     const found = new Map<string, Candidate>()
-    const holds = [plan.resident, plan.asOf, plan.recordedBy, plan.asOf, plan.recordedBy, JSON.stringify(plan.trusts)]
-    const merge = (row: Row, signals: Partial<Pick<Candidate, 'rank' | 'similarity' | 'entityHit'>>): void => {
+    const holds = [scopesJson, plan.asOf, plan.recordedBy, plan.asOf, plan.recordedBy, JSON.stringify(plan.trusts)]
+    const kindClause = kindsJson === null ? '' : ' AND f.kind IN (SELECT value FROM json_each(?))'
+    const kindParams = kindsJson === null ? [] : [kindsJson]
+
+    const merge = (row: Row, signals: Partial<Pick<Candidate, 'rank' | 'similarity' | 'ppr' | 'entityHit'>>): void => {
       const id = String(row['id'])
-      const known = found.get(id) ?? { fact: toFact(row, plan.recordedBy), recallWeight: Number(row['recall_weight']), rank: 0, similarity: 0, entityHit: false }
+      const known = found.get(id) ?? {
+        fact: toFact(row, plan.recordedBy),
+        recallWeight: Number(row['recall_weight']),
+        rank: 0,
+        similarity: 0,
+        ppr: 0,
+        entityHit: false,
+      }
       found.set(id, { ...known, ...signals })
     }
+
     if (plan.match !== undefined) {
       const rows = this.db.prepare(`SELECT ${FACT_COLUMNS}, -bm25(facts_fts) AS rank FROM facts_fts JOIN facts f ON f.id = facts_fts.fact_id
-        WHERE facts_fts MATCH ? AND ${HOLDS_AT} ORDER BY rank DESC LIMIT ?`).all(plan.match, ...holds, plan.candidateLimit)
-      rows.forEach((row) =>{  merge(row, { rank: Number(row['rank']) }) })
+        WHERE facts_fts MATCH ? AND ${HOLDS_AT_SCOPES}${kindClause} ORDER BY rank DESC LIMIT ?`)
+        .all(plan.match, ...holds, ...kindParams, plan.candidateLimit)
+      rows.forEach((row) => { merge(row, { rank: Number(row['rank']) }) })
     }
+
     if (plan.entityKeys.length > 0) {
-      const rows = this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f WHERE ${HOLDS_AT}
+      const rows = this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f WHERE ${HOLDS_AT_SCOPES}${kindClause}
         AND EXISTS (SELECT 1 FROM fact_entities e WHERE e.fact_id = f.id AND e.entity_key IN (SELECT value FROM json_each(?))) LIMIT ?`)
-        .all(...holds, JSON.stringify(plan.entityKeys), plan.candidateLimit)
-      rows.forEach((row) =>{  merge(row, { entityHit: true }) })
+        .all(...holds, ...kindParams, JSON.stringify(plan.entityKeys), plan.candidateLimit)
+      rows.forEach((row) => { merge(row, { entityHit: true }) })
     }
+
     if (plan.query !== undefined) {
       const rows = this.db.prepare(`SELECT ${FACT_COLUMNS}, v.embedding FROM fact_vectors v JOIN facts f ON f.id = v.fact_id
-        WHERE v.model = ? AND v.dimensions = ? AND ${HOLDS_AT}`).all(plan.query.model, plan.query.vector.length, ...holds)
+        WHERE v.model = ? AND v.dimensions = ? AND ${HOLDS_AT_SCOPES}${kindClause}`)
+        .all(plan.query.model, plan.query.vector.length, ...holds, ...kindParams)
       const query = plan.query.vector
       rows.map(row => ({ row, score: similarity(query, decodeVector(row['embedding'] as Uint8Array)) }))
-        .filter(({ score }) => score > 0)
+        .filter(({ score }) => score > 0 && score >= plan.minVectorSimilarity)
         .sort((a, b) => b.score - a.score)
         .slice(0, plan.candidateLimit)
-        .forEach(({ row, score }) =>{  merge(row, { similarity: score }) })
+        .forEach(({ row, score }) => { merge(row, { similarity: score }) })
     }
-    return [...found.values()]
+
+    // HippoRAG-style Multi-Hop Personalized PageRank over active bi-temporal edges.
+    const edgeRows = this.db.prepare(`SELECT source_entity_key, target_entity_key, weight, fact_id
+      FROM memory_edges
+      WHERE json_array(scope_layer, scope_id) IN (SELECT value FROM json_each(?))
+        AND valid_from <= ? AND recorded_at <= ?
+        AND (valid_to IS NULL OR valid_to > ?)
+        AND (invalidated_at IS NULL OR invalidated_at > ?)`)
+      .all(scopesJson, plan.asOf, plan.recordedBy, plan.asOf, plan.asOf)
+
+    const seedSet = new Set<string>(plan.entityKeys)
+    const lowerText = plan.text.normalize('NFC').toLowerCase()
+    const entityEdges: GraphEntityEdge[] = []
+    if (edgeRows.length > 0) {
+      const graphEntityKeys = new Set<string>()
+      for (const row of edgeRows) {
+        const src = String(row['source_entity_key'])
+        const dst = String(row['target_entity_key'])
+        graphEntityKeys.add(src)
+        graphEntityKeys.add(dst)
+        entityEdges.push({
+          sourceEntityKey: src,
+          targetEntityKey: dst,
+          weight: Number(row['weight']),
+          ...(row['fact_id'] === null ? {} : { factId: FactId(String(row['fact_id'])) }),
+        })
+      }
+      if (lowerText.length >= 3) {
+        for (const key of graphEntityKeys) {
+          if (key.length >= 3 && lowerText.includes(key)) seedSet.add(key)
+        }
+      }
+      const expandedSeeds = this.expandEntities(plan.resident, [...seedSet])
+      for (const seed of expandedSeeds) seedSet.add(seed)
+    }
+
+    let pprHops = 0
+    const seedEntities = [...seedSet]
+    if (seedEntities.length > 0 && entityEdges.length > 0) {
+      const linkRows = this.db.prepare(`SELECT fe.fact_id, fe.entity_key FROM fact_entities fe
+        JOIN facts f ON f.id = fe.fact_id
+        WHERE ${HOLDS_AT_SCOPES}${kindClause}`).all(...holds, ...kindParams)
+      const factEntities: GraphFactEntityLink[] = linkRows.map(row => ({
+        factId: FactId(String(row['fact_id'])),
+        entityKey: String(row['entity_key']),
+      }))
+      const pprResult = runPersonalizedPageRank(
+        { entityEdges, factEntities },
+        seedEntities,
+        { damping: plan.pprDamping, iterations: plan.pprIterations },
+      )
+      pprHops = pprResult.maxHopReached
+      if (pprResult.factScores.size > 0) {
+        const rankedPpr = [...pprResult.factScores.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, plan.candidateLimit)
+        const missingIds = rankedPpr.map(([id]) => id).filter(id => !found.has(id))
+        if (missingIds.length > 0) {
+          const rows = this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f
+            WHERE f.id IN (SELECT value FROM json_each(?)) AND ${HOLDS_AT_SCOPES}${kindClause}`)
+            .all(JSON.stringify(missingIds), ...holds, ...kindParams)
+          for (const row of rows) {
+            const id = FactId(String(row['id']))
+            const pprScore = pprResult.factScores.get(id) ?? 0
+            if (pprScore > 0) merge(row, { ppr: pprScore })
+          }
+        }
+        for (const [id, pprScore] of rankedPpr) {
+          const existing = found.get(id)
+          if (existing !== undefined && existing.ppr === 0) {
+            found.set(id, { ...existing, ppr: pprScore })
+          }
+        }
+      }
+    }
+
+    return { candidates: [...found.values()], seedEntities, pprHops }
   }
 
   /**
-   * Collect the episode summaries the text index surfaces, restricted to the resident, the recording time, and the
-   * trust levels.
-   * @param resident - whose episodes.
+   * Collect the episode summaries the text index surfaces across the active scopes.
+   * @param scopes - active memory scopes.
    * @param recordedBy - epoch milliseconds of the knowledge cutoff; episodes recorded later are excluded.
    * @param trusts - admitted trust levels.
    * @param match - FTS5 `MATCH` expression; absent means no candidates.
@@ -370,13 +792,17 @@ export class MemoryStore {
    * @returns candidates best rank first.
    */
   episodeCandidates(
-    resident: ResidentId, recordedBy: number, trusts: readonly Trust[], match: string | undefined, limit: number,
+    scopes: readonly MemoryScope[], recordedBy: number, trusts: readonly Trust[], match: string | undefined, limit: number,
   ): EpisodeCandidate[] {
-    if (match === undefined) return []
+    if (match === undefined || scopes.length === 0) return []
+    const scopesJson = encodeScopesJson(scopes)
     return this.db.prepare(`SELECT e.id, e.session, e.from_seq, e.to_seq, e.summary, e.created_at, e.trust, -bm25(episodes_fts) AS rank
       FROM episodes_fts JOIN episodes e ON e.id = episodes_fts.episode_id
-      WHERE episodes_fts MATCH ? AND e.resident = ? AND e.created_at <= ? AND e.trust IN (SELECT value FROM json_each(?))
-      ORDER BY rank DESC LIMIT ?`).all(match, resident, recordedBy, JSON.stringify(trusts), limit).map(row => ({
+      WHERE episodes_fts MATCH ?
+        AND json_array(e.scope_layer, e.scope_id) IN (SELECT value FROM json_each(?))
+        AND e.created_at <= ?
+        AND e.trust IN (SELECT value FROM json_each(?))
+      ORDER BY rank DESC LIMIT ?`).all(match, scopesJson, recordedBy, JSON.stringify(trusts), limit).map(row => ({
       id: EpisodeId(String(row['id'])),
       session: SessionId(String(row['session'])),
       fromSeq: Number(row['from_seq']),
@@ -389,8 +815,95 @@ export class MemoryStore {
   }
 
   /**
-   * Read every fact that holds at an instant for the given relationships.
-   * @param resident - whose facts.
+   * List stored episodes in reverse chronological order across scopes.
+   * @param resident - default resident scope owner.
+   * @param query - scope filter and limit.
+   * @returns episode items ordered newest first.
+   */
+  listEpisodes(resident: ResidentId, query: MemoryEpisodeQuery): MemoryEpisodeItem[] {
+    const scopes = resolveScopeChain(resident, query.scope, query.scopes, query.layers)
+    if (scopes.length === 0) return []
+    const scopesJson = encodeScopesJson(scopes)
+    return this.db.prepare(`SELECT id, session, from_seq, to_seq, summary, created_at, trust
+      FROM episodes
+      WHERE json_array(scope_layer, scope_id) IN (SELECT value FROM json_each(?))
+      ORDER BY created_at DESC, id ASC LIMIT ?`)
+      .all(scopesJson, query.limit).map(row => ({
+        id: EpisodeId(String(row['id'])),
+        session: SessionId(String(row['session'])),
+        fromSeq: Number(row['from_seq']),
+        toSeq: Number(row['to_seq']),
+        summary: String(row['summary']),
+        trust: row['trust'] as Trust,
+        recordedAt: new Date(Number(row['created_at'])),
+        score: 1,
+        untrustedMarker: row['trust'] === 'untrusted',
+      }))
+  }
+
+  /**
+   * Score procedures across active scopes for inclusion in compiled prompt bundles.
+   * @param scopes - active memory scopes.
+   * @param recordedBy - knowledge cutoff in epoch milliseconds.
+   * @param trusts - admitted trust levels.
+   * @param text - recall query text.
+   * @param untrustedWeight - weighting factor for untrusted records.
+   * @param limit - maximum candidate procedures.
+   * @returns ranked procedure items matching the query.
+   */
+  procedureCandidates(
+    scopes: readonly MemoryScope[],
+    recordedBy: number,
+    trusts: readonly Trust[],
+    text: string,
+    untrustedWeight: number,
+    limit: number,
+  ): MemoryProcedureItem[] {
+    if (scopes.length === 0) return []
+    const terms = text.normalize('NFC').toLowerCase().split(/[^\p{L}\p{N}\p{M}]+/u).filter(t => t.length >= 3)
+    if (terms.length === 0) return []
+    const scopesJson = encodeScopesJson(scopes)
+    const rows = this.db.prepare(`SELECT id, name, skill, description, trust, successes, failures, scope_layer, scope_id
+      FROM procedures
+      WHERE json_array(scope_layer, scope_id) IN (SELECT value FROM json_each(?))
+        AND created_at <= ?
+        AND trust IN (SELECT value FROM json_each(?))`)
+      .all(scopesJson, recordedBy, JSON.stringify(trusts))
+    const scored: MemoryProcedureItem[] = []
+    for (const row of rows) {
+      const name = String(row['name'])
+      const skill = String(row['skill'])
+      const description = String(row['description'])
+      const haystack = `${name} ${skill} ${description}`.toLowerCase()
+      let hits = 0
+      for (const term of terms) {
+        if (haystack.includes(term)) hits += 1
+      }
+      if (hits === 0) continue
+      const successes = Number(row['successes'])
+      const failures = Number(row['failures'])
+      const reliability = (successes + 1) / (successes + failures + 2)
+      const trust = row['trust'] as Trust
+      const baseScore = (hits / terms.length) * (0.7 + 0.3 * reliability)
+      scored.push({
+        id: ProcedureId(String(row['id'])),
+        name,
+        skill,
+        description,
+        trust,
+        successes,
+        failures,
+        scope: { layer: row['scope_layer'] as MemoryScopeLayer, id: String(row['scope_id']) },
+        score: trust === 'untrusted' ? baseScore * untrustedWeight : baseScore,
+        untrustedMarker: trust === 'untrusted',
+      })
+    }
+    return scored.sort((a, b) => b.score - a.score).slice(0, limit)
+  }
+
+  /**
+   * Read every fact that holds at an instant for the given relationships across scopes.
+   * @param scopes - active memory scopes.
    * @param asOf - epoch milliseconds the facts must hold at.
    * @param recordedBy - epoch milliseconds of the knowledge cutoff.
    * @param trusts - admitted trust levels.
@@ -398,11 +911,12 @@ export class MemoryStore {
    * @returns the facts, unordered.
    */
   factsForConflictKeys(
-    resident: ResidentId, asOf: number, recordedBy: number, trusts: readonly Trust[], keys: readonly string[],
+    scopes: readonly MemoryScope[], asOf: number, recordedBy: number, trusts: readonly Trust[], keys: readonly string[],
   ): MemoryFact[] {
-    if (keys.length === 0) return []
-    return this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f WHERE ${HOLDS_AT} AND f.conflict_key IN (SELECT value FROM json_each(?))`)
-      .all(resident, asOf, recordedBy, asOf, recordedBy, JSON.stringify(trusts), JSON.stringify(keys)).map(row => toFact(row, recordedBy))
+    if (keys.length === 0 || scopes.length === 0) return []
+    const scopesJson = encodeScopesJson(scopes)
+    return this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f WHERE ${HOLDS_AT_SCOPES} AND f.conflict_key IN (SELECT value FROM json_each(?))`)
+      .all(scopesJson, asOf, recordedBy, asOf, recordedBy, JSON.stringify(trusts), JSON.stringify(keys)).map(row => toFact(row, recordedBy))
   }
 
   /**
@@ -447,16 +961,18 @@ export class MemoryStore {
    * @param id - the new procedure's id.
    * @param write - the procedure.
    * @param createdAt - recording time in epoch milliseconds.
-   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the resident already has a procedure of that name.
    */
   insertProcedure(id: ProcedureId, write: ProcedureWrite, createdAt: number): void {
+    const scope = write.scope ?? defaultScopeForResident(write.resident)
     runInTransaction(this.db, () => {
       if (this.db.prepare('SELECT 1 FROM procedures WHERE resident = ? AND name = ?').get(write.resident, write.name) !== undefined) {
         throw new MemoryError(`memory: resident "${write.resident}" already has a procedure named "${write.name}"`, 'MEMORY_INVALID_REQUEST')
       }
-      this.db.prepare(`INSERT INTO procedures (id, resident, name, skill, description, source_session, source_seq, trust, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, write.resident, write.name, write.skill, write.description, write.source.session,
-        write.source.seq, write.trust, createdAt)
+      this.db.prepare(`INSERT INTO procedures (id, resident, name, skill, description, source_session, source_seq, trust, created_at, scope_layer, scope_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        id, write.resident, write.name, write.skill, write.description, write.source.session,
+        write.source.seq, write.trust, createdAt, scope.layer, scope.id,
+      )
     })
   }
 
@@ -466,7 +982,6 @@ export class MemoryStore {
    * @param procedure - the procedure.
    * @param outcome - success or failure.
    * @param at - epoch milliseconds the use ended.
-   * @throws {MemoryError} `MEMORY_PROCEDURE_NOT_FOUND` when the procedure is unknown or another resident's.
    */
   recordProcedureOutcome(resident: ResidentId, procedure: ProcedureId, outcome: ProcedureOutcome, at: number): void {
     const result = this.db.prepare(`UPDATE procedures SET successes = successes + ?, failures = failures + ?,
@@ -489,6 +1004,36 @@ export class MemoryStore {
       .all(resident, query.skill ?? null, query.skill ?? null, query.limit).map(row => ({
         id: ProcedureId(String(row['id'])),
         resident,
+        scope: { layer: (row['scope_layer'] ?? 'agent') as MemoryScopeLayer, id: String(row['scope_id'] ?? resident) },
+        name: String(row['name']),
+        skill: String(row['skill']),
+        description: String(row['description']),
+        source: { session: SessionId(String(row['source_session'])), seq: Number(row['source_seq']) },
+        trust: row['trust'] as Trust,
+        successes: Number(row['successes']),
+        failures: Number(row['failures']),
+        ...row['last_outcome_at'] === null ? {} : { lastOutcomeAt: new Date(Number(row['last_outcome_at'])) },
+        recordedAt: new Date(Number(row['created_at'])),
+      }))
+  }
+
+  /**
+   * List procedures across an explicit scope chain.
+   * @param scopes - active memory scopes.
+   * @param query - size and optional skill filter.
+   * @returns matching procedures newest-used first.
+   */
+  listProceduresForScopes(scopes: readonly MemoryScope[], query: ProcedureQuery): MemoryProcedure[] {
+    if (scopes.length === 0) return []
+    const scopesJson = encodeScopesJson(scopes)
+    return this.db.prepare(`SELECT * FROM procedures
+      WHERE json_array(scope_layer, scope_id) IN (SELECT value FROM json_each(?))
+        AND (? IS NULL OR skill = ?)
+      ORDER BY last_outcome_at IS NULL, last_outcome_at DESC, created_at DESC, id ASC LIMIT ?`)
+      .all(scopesJson, query.skill ?? null, query.skill ?? null, query.limit).map(row => ({
+        id: ProcedureId(String(row['id'])),
+        resident: ResidentId(String(row['resident'])),
+        scope: { layer: (row['scope_layer'] ?? 'agent') as MemoryScopeLayer, id: String(row['scope_id'] ?? row['resident']) },
         name: String(row['name']),
         skill: String(row['skill']),
         description: String(row['description']),
@@ -522,8 +1067,7 @@ export class MemoryStore {
   }
 
   /**
-   * Expand query entities through the alias lists: a key matches the entity it names, the entities that list it as an
-   * alias, and every alias of those entities.
+   * Expand query entities through the alias lists.
    * @param resident - whose entities.
    * @param keys - normalized query entities.
    * @returns the distinct keys to match.
@@ -554,12 +1098,18 @@ export class MemoryStore {
   }
 
   /**
-   * Record that facts were returned by a recall, which postpones their decay.
+   * Record that facts were returned by a recall: updates `last_used_at`, increments `access_count`, and reinforces
+   * previously decayed recall weight back toward 1.0.
    * @param ids - returned facts.
    * @param at - epoch milliseconds of the recall.
    */
   markUsed(ids: readonly FactId[], at: number): void {
-    this.db.prepare('UPDATE facts SET last_used_at = ? WHERE id IN (SELECT value FROM json_each(?))').run(at, JSON.stringify(ids))
+    if (ids.length === 0) return
+    this.db.prepare(`UPDATE facts
+      SET last_used_at = ?,
+          access_count = access_count + 1,
+          recall_weight = CASE WHEN recall_weight < 1.0 THEN MIN(1.0, recall_weight * 1.25) ELSE recall_weight END
+      WHERE id IN (SELECT value FROM json_each(?))`).run(at, JSON.stringify(ids))
   }
 
   /**
@@ -573,9 +1123,11 @@ export class MemoryStore {
   }
 
   private writeEpisode(id: string, episode: MemoryEpisode, createdAt: number): void {
+    const scope = episode.scope ?? defaultScopeForResident(episode.resident)
     const commitments = encodeEpisodeCommitments(episode.commitments)
-    this.db.prepare(`INSERT INTO episodes (id, resident, session, from_seq, to_seq, summary, created_at, commitments, trust)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, episode.resident, episode.session, episode.fromSeq, episode.toSeq, episode.summary, createdAt, commitments, episode.trust ?? 'internal')
+    this.db.prepare(`INSERT INTO episodes (id, resident, session, from_seq, to_seq, summary, created_at, commitments, trust, scope_layer, scope_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, episode.resident, episode.session, episode.fromSeq, episode.toSeq, episode.summary, createdAt, commitments, episode.trust ?? 'internal', scope.layer, scope.id)
     this.db.prepare('INSERT INTO episodes_fts (summary, episode_id) VALUES (?, ?)').run(episode.summary, id)
   }
 
@@ -584,7 +1136,6 @@ export class MemoryStore {
    * @param expected - extraction reconstructed from retained source evidence.
    * @param digest - canonical hash of the expected extraction.
    * @returns false when the resident has no receipted episode under this id, true when both records agree.
-   * @throws {MemoryError} `MEMORY_EXTRACTION_INCONSISTENT` for a contradictory same-resident episode or receipt.
    */
   verifyCommittedExtraction(expected: MemoryExtraction, digest: string): boolean {
     const { episode } = expected
@@ -656,6 +1207,30 @@ export class MemoryStore {
     })
   }
 
+  /**
+   * Check whether an identical or near-duplicate active statement already exists in the given scope.
+   * @param scope - target scope to inspect.
+   * @param statement - candidate statement to deduplicate.
+   * @param localEmbedder - local semantic embedder used for cosine similarity comparison.
+   * @returns true when an active exact or near-duplicate fact already exists in `scope`.
+   */
+  hasSimilarFactInScope(scope: MemoryScope, statement: string, localEmbedder: LocalSemanticEmbedder): boolean {
+    const targetNorm = conflictPart(statement)
+    const rows = this.db.prepare(`SELECT statement FROM facts
+      WHERE scope_layer = ? AND scope_id = ? AND invalid_at IS NULL`)
+      .all(scope.layer, scope.id)
+    const queryVec = localEmbedder.embedText(statement)
+    for (const row of rows) {
+      const existing = String(row['statement'])
+      if (conflictPart(existing) === targetNorm) return true
+      if (queryVec !== undefined) {
+        const existingVec = localEmbedder.embedText(existing)
+        if (existingVec !== undefined && similarity(queryVec, existingVec) >= 0.94) return true
+      }
+    }
+    return false
+  }
+
   /** An extraction reports a foreign or unknown target as missing, without revealing another resident's fact. */
   private assertExtractionSupersession(write: MemoryWrite): void {
     if (write.supersedes === undefined) return
@@ -685,17 +1260,45 @@ export class MemoryStore {
   }
 
   /**
-   * Discover aliases, resolve explicit predicate conflicts, fold duplicates, and decay unused facts in one transaction. Two current
-   * facts are duplicates when resident, trust, normalized statement, and entity set agree. The earliest-valid fact survives; each
-   * other duplicate is invalidated at its own `validFrom`, so it never held, with the system job `consolidation`. A group is
-   * examined when at least one member was created inside the window.
+   * List persisted sleep-time consolidation run records newest first.
+   * @param resident - owner resident.
+   * @param limit - maximum rows returned.
+   * @param scope - optional scope filter.
+   * @returns audit records from `consolidation_runs`.
+   */
+  listConsolidationRuns(resident: ResidentId, limit: number, scope?: MemoryScope | undefined): ConsolidationRunRecord[] {
+    const filterKey = scope === undefined ? null : scopeKey(scope)
+    const rows = this.db.prepare(`SELECT id, scope_key, started_at, finished_at, promoted_count, merged_count,
+        invalidated_count, contradictions_json, summary
+      FROM consolidation_runs
+      WHERE resident = ? AND (? IS NULL OR scope_key = ?)
+      ORDER BY finished_at DESC, id ASC LIMIT ?`)
+      .all(resident, filterKey, filterKey, limit)
+    return rows.map(row => ({
+      id: ConsolidationRunId(String(row['id'])),
+      scopeKey: String(row['scope_key']),
+      startedAt: new Date(Number(row['started_at'])),
+      finishedAt: new Date(Number(row['finished_at'])),
+      promotedCount: Number(row['promoted_count']),
+      mergedCount: Number(row['merged_count']),
+      invalidatedCount: Number(row['invalidated_count']),
+      contradictions: JSON.parse(String(row['contradictions_json'])) as MemoryContradiction[],
+      summary: String(row['summary']),
+    }))
+  }
+
+  /**
+   * Sleep-time consolidation: alias discovery, predicate & edge conflict resolution, lexical/semantic duplicate
+   * folding, high-utility layer promotion, unused fact decay, and persisted `consolidation_runs` audit logging.
    * @param resident - whose facts.
    * @param from - window start, epoch milliseconds, inclusive.
    * @param to - window end, epoch milliseconds, exclusive.
-   * @param decay - decay settings; decay is not limited to the window because use is measured by recall time.
+   * @param decay - decay settings.
    * @param aliasSimilarity - minimum name similarity with shared-fact evidence.
-   * @param recordedAt - recording time of the pass in epoch milliseconds, stored with every invalidation.
-   * @returns folded and decayed counts plus structured-conflict invalidations.
+   * @param recordedAt - recording time of the pass in epoch milliseconds.
+   * @param options - optional scope and promotion settings.
+   * @param localEmbedder - local embedder for semantic deduplication and promoted copies.
+   * @returns detailed consolidation metrics and audit run id.
    */
   consolidate(
     resident: ResidentId,
@@ -704,9 +1307,14 @@ export class MemoryStore {
     decay: DecayPolicy,
     aliasSimilarity: number,
     recordedAt: number,
-  ): { merged: number; decayed: number; invalidated: FactId[] } {
+    options?: ConsolidationOptions | undefined,
+    localEmbedder?: LocalSemanticEmbedder | undefined,
+  ): StoreConsolidationResult {
     return runInTransaction(this.db, () => {
+      const startedAt = recordedAt
       const invalidated = consolidateFacts(this.db, resident, to, aliasSimilarity, recordedAt)
+      consolidateEdges(this.db, resident, to)
+
       const rows = this.db.prepare(`SELECT ${FACT_COLUMNS}, f.created_at FROM facts f WHERE f.resident = ? AND f.invalid_at IS NULL
         ORDER BY f.valid_from, f.created_at, f.id`).all(resident)
       const inWindow = (row: Row): boolean => Number(row['created_at']) >= from && Number(row['created_at']) < to
@@ -714,7 +1322,7 @@ export class MemoryStore {
       for (const row of rows) {
         const entities = (JSON.parse(String(row['entities_json'])) as string[]).map(entityKey).sort()
         const statement = String(row['statement']).normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase()
-        const key = JSON.stringify([row['trust'], statement, entities, row['entity'], row['predicate']])
+        const key = JSON.stringify([row['scope_layer'], row['scope_id'], row['trust'], statement, entities, row['entity'], row['predicate']])
         const group = groups.get(key)
         if (group === undefined) {
           groups.set(key, { survivor: row, duplicates: [], examined: inWindow(row) })
@@ -725,20 +1333,80 @@ export class MemoryStore {
       }
       const actor = formatActor({ kind: 'system', job: 'consolidation' })
       let merged = 0
+      const mergedIds = new Set<string>()
       for (const { survivor, duplicates, examined } of groups.values()) {
         if (!examined) continue
         for (const duplicate of duplicates) {
+          const dupId = String(duplicate['id'])
           const reason = `merged into ${String(survivor['id'])}`
-          this.invalidateRow(FactId(String(duplicate['id'])), Number(duplicate['valid_from']), reason, actor, undefined, recordedAt)
+          this.invalidateRow(FactId(dupId), Number(duplicate['valid_from']), reason, actor, undefined, recordedAt)
+          mergedIds.add(dupId)
           merged += 1
         }
       }
+
+      // Utility-based layer promotion (A-MEM reinforcement): promote frequently accessed or pinned non-untrusted facts.
+      let promoted = 0
+      const promoteTarget = options?.promoteToScope
+      const minAccess = options?.minAccessCountForPromotion ?? 2
+      if (promoteTarget !== undefined) {
+        const sourceScope = options?.scope
+        const candidates = rows.filter((row) => {
+          const id = String(row['id'])
+          if (mergedIds.has(id)) return false
+          if (row['trust'] === 'untrusted') return false
+          const layer = String(row['scope_layer']) as MemoryScopeLayer
+          const scopeId = String(row['scope_id'])
+          if (layer === promoteTarget.layer && scopeId === promoteTarget.id) return false
+          if (sourceScope !== undefined && (layer !== sourceScope.layer || scopeId !== sourceScope.id)) return false
+          return Number(row['access_count']) >= minAccess || Number(row['pinned']) === 1
+        })
+        for (const row of candidates) {
+          const statement = String(row['statement'])
+          if (localEmbedder !== undefined && this.hasSimilarFactInScope(promoteTarget, statement, localEmbedder)) continue
+          const prior = toFact(row)
+          const vec = localEmbedder?.embedText(statement)
+          const storedVector = vec === undefined || localEmbedder === undefined
+            ? undefined
+            : { model: localEmbedder.model, vector: vec }
+          this.writeFact(FactId(randomUUID()), {
+            resident,
+            scope: promoteTarget,
+            kind: prior.kind ?? 'fact',
+            statement: prior.statement,
+            entities: prior.entities,
+            ...(prior.entity === undefined ? {} : { entity: prior.entity }),
+            ...(prior.predicate === undefined ? {} : { predicate: prior.predicate }),
+            validFrom: prior.validFrom,
+            source: prior.source,
+            trust: prior.trust,
+            pinned: prior.pinned,
+          }, recordedAt, storedVector)
+          promoted += 1
+        }
+      }
+
       const threshold = to - decay.afterMs
       const { changes } = this.db.prepare(`UPDATE facts SET recall_weight = MAX(?, recall_weight * ?), last_decayed_at = ?
-        WHERE resident = ? AND invalid_at IS NULL AND created_at <= ? AND COALESCE(last_used_at, created_at) <= ? AND recall_weight > ?
+        WHERE resident = ? AND invalid_at IS NULL AND pinned = 0 AND created_at <= ?
+          AND COALESCE(last_used_at, created_at) <= ? AND recall_weight > ?
           AND (last_decayed_at IS NULL OR last_decayed_at <= ?)`)
         .run(decay.floor, decay.factor, to, resident, threshold, threshold, decay.floor, to - decay.intervalMs)
-      return { merged, decayed: Number(changes), invalidated }
+
+      const contradictions = collectUnresolvedContradictions(this.db, resident, to)
+      const targetScope = options?.scope ?? defaultScopeForResident(resident)
+      const runId = ConsolidationRunId(randomUUID())
+      const decayed = Number(changes)
+      const summary = `Consolidated ${scopeKey(targetScope)}: promoted ${promoted}, merged ${merged}, invalidated ${invalidated.length}, decayed ${decayed}, unresolved conflicts ${contradictions.length}.`
+      this.db.prepare(`INSERT INTO consolidation_runs (
+          id, scope_key, resident, started_at, finished_at, promoted_count, merged_count,
+          invalidated_count, contradictions_json, summary
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(
+          runId, scopeKey(targetScope), resident, startedAt, recordedAt, promoted, merged,
+          invalidated.length, JSON.stringify(contradictions), summary,
+        )
+      return { runId, merged, decayed, invalidated, promoted, contradictions, summary }
     })
   }
 }

@@ -151,6 +151,10 @@ export interface ChannelSendRequest {
   readonly agent?: Agent | undefined
   /** Withdraws the request; a pending approval settles `cancelled`. */
   readonly signal?: AbortSignal | undefined
+  /** When true, marks an unsolicited proactive send that must clear the unified Social Attention Interrupt Gate first. */
+  readonly proactive?: boolean | undefined
+  /** Urgency in `[0, 1]` evaluated by the unified Interrupt Gate when `proactive` is true. */
+  readonly urgency?: number | undefined
 }
 
 /** Result of {@link ChannelService.send}. */
@@ -169,6 +173,45 @@ export type ChannelSendResult =
     /** The approval outcome that stopped the send. */
     readonly outcome: Exclude<ApprovalOutcome, 'allowed-once'>
   }
+  | {
+    /** Proactive notification was deferred by the unified Social Attention Interrupt Gate. */
+    readonly status: 'deferred'
+    /** Machine-readable deferral cause from the Interrupt Gate. */
+    readonly reason: string
+  }
+
+/** Soft-integration sink satisfied by `ctx.heartbeat` for inbound proactive event forwarding. */
+export interface ChannelProactiveEventSink {
+  /**
+   * Enqueue a structured proactive event onto the unified heartbeat bus.
+   * @param input - normalized event fields.
+   * @returns resolution once accepted.
+   */
+  enqueueEvent(input: {
+    readonly source: 'message' | 'webhook'
+    readonly sourceName: string
+    readonly kind: string
+    readonly summary: string
+    readonly priority: 'low' | 'normal' | 'high' | 'urgent'
+    readonly dedupeKey?: string | undefined
+    readonly payload?: Readonly<Record<string, unknown>> | undefined
+    readonly occurredAt?: number | undefined
+  }): Promise<unknown> | unknown
+}
+
+/** Soft-integration check satisfied by `ctx.intervention` for gating unsolicited proactive channel sends. */
+export interface ChannelInterruptGate {
+  /**
+   * Check whether a proactive message may interrupt `human` right now.
+   * @param human - recipient identifier.
+   * @param options - optional urgency level.
+   * @returns readiness decision.
+   */
+  canInterruptNow(
+    human: string,
+    options?: { readonly urgency?: number | undefined },
+  ): { readonly allowed: boolean; readonly reason?: string | undefined }
+}
 
 /** Roles an operator can assign at runtime; `owner` comes only from configuration. */
 export type AssignableRole = Exclude<PrincipalRole, 'owner'>

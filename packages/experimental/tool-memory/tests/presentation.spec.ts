@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  presentConsolidateCall,
+  presentConsolidateResult,
   presentForgetCall,
   presentForgetResult,
   presentRecallCall,
@@ -41,11 +43,23 @@ describe('completed cards', () => {
     expect(presentRememberResult({ statement: 's' }, ok({ id: 'fact-9' }))).toEqual({ card: 'generic', title: 'Remembered fact fact-9' })
   })
 
-  it('report both forget request statuses', () => {
+  it('report forget request and soft-archive statuses', () => {
     const args = { factId: 'fact-2', reason: 'r' }
     expect(presentForgetResult(args, ok({ requestId: 'x', status: 'pending' }))).toEqual({ card: 'generic', title: 'Forget request for fact-2 is pending' })
     expect(presentForgetResult(args, ok({ requestId: 'x', status: 'already-pending' }))).toEqual({
       card: 'generic', title: 'Forget request for fact-2 was already pending',
+    })
+    expect(presentForgetResult(args, ok({ requestId: 'x', status: 'archived' }))).toEqual({
+      card: 'generic', title: 'Archived fact fact-2',
+    })
+  })
+
+  it('present memory consolidation pending and completed cards', () => {
+    expect(presentConsolidateCall({ layer: 'project' })).toEqual({
+      card: 'generic', title: 'Consolidate project memory', kind: 'edit', rawInput: 'project memory',
+    })
+    expect(presentConsolidateResult({}, ok({ promoted: 2, merged: 3, invalidatedCount: 1 }))).toEqual({
+      card: 'generic', title: 'Consolidated: +2 promoted, 3 merged, 1 invalidated',
     })
   })
 

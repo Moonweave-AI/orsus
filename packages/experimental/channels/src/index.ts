@@ -23,7 +23,15 @@ import { openChannelIdentityDomain, openChannelThreadDomain } from './schema.ts'
 import { ChannelServiceImpl } from './service.ts'
 import { createSlackAdapter, createSlackWebhook } from './slack.ts'
 import { createTelegramAdapter, createTelegramWebhook } from './telegram.ts'
-import type { ChannelAdapter, ChannelHttpClient, ChannelService, InboundChannelMessage, MailTransport } from './types.ts'
+import type {
+  ChannelAdapter,
+  ChannelHttpClient,
+  ChannelInterruptGate,
+  ChannelProactiveEventSink,
+  ChannelService,
+  InboundChannelMessage,
+  MailTransport,
+} from './types.ts'
 import { createWecomWechatAdapter, createWecomWechatWebhook } from './wecom-wechat.ts'
 
 export * from './ids.ts'
@@ -181,6 +189,12 @@ function webhookPlans(
   return plans
 }
 
+/** Optional soft-wired Host services read without hard plugin dependencies. */
+interface OptionalChannelProactiveContext {
+  get(key: 'heartbeat'): ChannelProactiveEventSink | undefined
+  get(key: 'intervention'): ChannelInterruptGate | undefined
+}
+
 async function start(ctx: Context, config: Config, options: ChannelsPluginOptions): Promise<void> {
   const resolved = resolveChannelsConfig(config)
   if (resolved.email !== undefined && options.mailTransport === undefined) {
@@ -191,6 +205,7 @@ async function start(ctx: Context, config: Config, options: ChannelsPluginOption
     await identityDomain.close()
     throw error
   })
+  const proactiveCtx: OptionalChannelProactiveContext = ctx
   const service = new ChannelServiceImpl({
     identityDomain,
     threadDomain,
@@ -198,6 +213,15 @@ async function start(ctx: Context, config: Config, options: ChannelsPluginOption
     approval: ctx.approval,
     parser: createCloudEventParser({ maxDataBytes: resolved.maxMessageBytes }),
     clock: options.clock,
+    proactiveEvents: () => {
+      const candidate = proactiveCtx.get('heartbeat')
+      return candidate !== undefined && typeof candidate.enqueueEvent === 'function' ? candidate : undefined
+    },
+    interruptGate: () => {
+      const candidate = proactiveCtx.get('intervention')
+      return candidate !== undefined && typeof candidate.canInterruptNow === 'function' ? candidate : undefined
+    },
+    warn: (message, error) => { ctx.logger.warn(message, error) },
   })
   const plans = webhookPlans(resolved, ctx, options, (adapter, message) => service.ingest(adapter, message))
   const cursors: EmailCursorStore = {

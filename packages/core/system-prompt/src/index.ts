@@ -9,6 +9,23 @@ import z from '@moonweaveai/schemastery'
 import { AnonymousEntries, NamedEntries, ScopedLayers, scopeTarget } from '@moonweaveai/orsus-scope'
 import type { ScopeKey, ScopeLayer, Scoped } from '@moonweaveai/orsus-scope'
 import type { ContextSnapshotSection, ToolSchema } from '@moonweaveai/orsus-llm'
+import {
+  RICH_LAYOUT_GUIDANCE_ORDER,
+  RICH_LAYOUT_GUIDANCE_SECTION,
+  RICH_LAYOUT_GUIDANCE_SECTION_NAME,
+  RICH_LAYOUT_GUIDANCE_TEXT,
+  registerRichLayoutGuidance,
+  richLayoutGuidancePlugin,
+} from './rich-layout-guidance.ts'
+
+export {
+  RICH_LAYOUT_GUIDANCE_ORDER,
+  RICH_LAYOUT_GUIDANCE_SECTION,
+  RICH_LAYOUT_GUIDANCE_SECTION_NAME,
+  RICH_LAYOUT_GUIDANCE_TEXT,
+  registerRichLayoutGuidance,
+  richLayoutGuidancePlugin,
+}
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -128,7 +145,8 @@ export interface PromptAssembly {
   variables: Record<string, string | undefined>
 }
 
-const SECTION_ORDERS = {
+/** Centrally allocated numeric sort orders for repository system-prompt sections. */
+export const SECTION_ORDERS = {
   HARNESS_IDENTITY: -1000,
   DEPLOYMENT_PERSONA_PREFIX: 0,
   PLAN_POLICY: 500,
@@ -157,6 +175,7 @@ const SECTION_ORDERS = {
   MCP_SERVERS: 3100,
   TOOLS_SDK: 5000,
   DELIVERABLE_FILE_REFERENCES: 9000,
+  RICH_LAYOUT_GUIDANCE: RICH_LAYOUT_GUIDANCE_ORDER,
   STRUCTURED_OUTPUT: 9900,
   // Local paths and endpoints follow reusable instructions.
   HARNESS_SOURCE: 10000,
@@ -262,6 +281,8 @@ export interface Config {
   includeHarnessIdentity?: boolean
   /** Include optional runtime-context snapshots in model history (default true); required context remains. */
   includeRuntimeContext?: boolean
+  /** Include reusable rich-layout and visual output guidance in assembled system prompts (default false). */
+  includeRichLayoutGuidance?: boolean
   /**
    * Deployment-wide persona prefix template before first-party guidance. A scoped section named
    * `deployment:persona-prefix` shadows it; `{{variable}}` references are strict.
@@ -432,6 +453,7 @@ export class SystemPrompt extends Service {
   static Config: z<Config> = z.object({
     includeHarnessIdentity: z.boolean().default(true),
     includeRuntimeContext: z.boolean().default(true),
+    includeRichLayoutGuidance: z.boolean().default(false),
     personaPrefix: z.string().default(''),
     personaSuffix: z.string().default(''),
     // Preserve omission because an explicit empty order lacks the rest marker.
@@ -466,6 +488,12 @@ export class SystemPrompt extends Service {
       order: this.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX'),
       text: config.personaSuffix ?? '',
     })
+    if (config.includeRichLayoutGuidance === true) {
+      this.section({
+        ...RICH_LAYOUT_GUIDANCE_SECTION,
+        order: this.getSectionOrder('RICH_LAYOUT_GUIDANCE'),
+      })
+    }
     if (!(config.includeRuntimeContext ?? true)) this.suppressRuntimeContext()
   }
 

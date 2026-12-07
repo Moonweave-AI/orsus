@@ -1,0 +1,446 @@
+/**
+ * Browser-safe canonical data types for Orsus multi-harness discovery,
+ * scheduling, worktree fan-out, normalized event streaming, and fleet RPC.
+ *
+ * @module @moonweaveai/orsus-subagent/harness-types
+ */
+
+/** Canonical harness family identifier across all supported CLI and native engines. */
+export type HarnessFamily =
+  | 'orsus'
+  | 'claude-code'
+  | 'codex'
+  | 'opencode'
+  | 'antigravity'
+  | 'gemini-cli'
+  | 'acp-custom'
+
+/** All seven canonical harness family identifiers in display order. */
+export const HARNESS_FAMILIES: readonly HarnessFamily[] = [
+  'orsus',
+  'claude-code',
+  'codex',
+  'opencode',
+  'antigravity',
+  'gemini-cli',
+  'acp-custom',
+] as const
+
+/** Health state reported by live harness probing. */
+export type HarnessHealthState = 'ready' | 'unauthenticated' | 'missing' | 'degraded'
+
+/** Underlying transport protocol used to execute a harness. */
+export type HarnessProtocol = 'native' | 'claude-sdk' | 'codex-app-server' | 'acp' | 'cli'
+
+/** Individual capability flags advertised by a harness descriptor. */
+export type HarnessCapabilityKey =
+  | 'streaming'
+  | 'worktree'
+  | 'steer'
+  | 'approvalForwarding'
+  | 'mcp'
+  | 'structuredDiff'
+
+/** All capability keys in canonical display order. */
+export const HARNESS_CAPABILITY_KEYS: readonly HarnessCapabilityKey[] = [
+  'streaming',
+  'worktree',
+  'steer',
+  'approvalForwarding',
+  'mcp',
+  'structuredDiff',
+] as const
+
+/** Capability matrix exposed by every discovered or custom harness. */
+export interface HarnessCapabilities {
+  /** Emits incremental output chunks during execution. */
+  readonly streaming: boolean
+  /** Runs cleanly inside an isolated Git worktree directory. */
+  readonly worktree: boolean
+  /** Accepts mid-run steering messages. */
+  readonly steer: boolean
+  /** Forwards permission/approval prompts to Orsus `ctx.approval`. */
+  readonly approvalForwarding: boolean
+  /** Supports MCP tool/server integration. */
+  readonly mcp: boolean
+  /** Captures structured patch/diff telemetry. */
+  readonly structuredDiff: boolean
+}
+
+/** Redacted authentication readiness metadata (never exposes secret values). */
+export interface HarnessAuthStatus {
+  /** Whether the harness has usable credentials or native session access. */
+  readonly ready: boolean
+  /** Redacted mechanism by which auth readiness was detected. */
+  readonly method: 'native' | 'env' | 'cli-session' | 'none'
+  /** Safe human-readable summary naming only the mechanism or env var key. */
+  readonly detail?: string | undefined
+}
+
+/** Authoritative snapshot of one built-in or user-registered harness. */
+export interface HarnessDescriptor {
+  /** Unique harness identifier (e.g. `orsus`, `claude-code`, `codex`, `opencode`, `antigravity`, `gemini-cli`, or custom). */
+  readonly id: string
+  /** Canonical family classification. */
+  readonly family: HarnessFamily
+  /** Human-readable display label. */
+  readonly displayName: string
+  /** Concise summary of the harness runtime. */
+  readonly description: string
+  /** Transport protocol used to drive runs. */
+  readonly protocol: HarnessProtocol
+  /** Executable command name or path (`orsus`, `claude`, `codex`, `opencode`, `agy`, `gemini`, or custom). */
+  readonly command: string
+  /** Fixed CLI arguments appended when launching the harness. */
+  readonly args: readonly string[]
+  /** Matching `ctx.subagents` provider name when mounted as a subagent backend. */
+  readonly providerName: string
+  /** True for user-registered custom ACP/CLI harnesses. */
+  readonly custom: boolean
+  /** Feature capability matrix. */
+  readonly capabilities: HarnessCapabilities
+  /** Latest probed health state. */
+  readonly health: HarnessHealthState
+  /** Whether the binary or native runtime is installed and executable. */
+  readonly installed: boolean
+  /** Resolved executable path on disk when discovered via `PATH`. */
+  readonly resolvedBinary?: string | undefined
+  /** Parsed CLI or runtime version string. */
+  readonly version?: string | undefined
+  /** Redacted credential readiness state. */
+  readonly auth: HarnessAuthStatus
+  /** Probe round-trip latency in milliseconds. */
+  readonly latencyMs?: number | undefined
+  /** Safe diagnostic explaining missing, unauthenticated, or degraded status. */
+  readonly diagnostic?: string | undefined
+  /** Epoch timestamp (ms) of the latest probe. */
+  readonly lastProbedAt?: number | undefined
+  /** Active concurrent runs currently occupying slots on this harness. */
+  readonly activeSlots: number
+  /** Maximum concurrent run slots configured for this harness. */
+  readonly maxSlots: number
+}
+
+/** User-registered generic ACP or CLI harness specification. */
+export interface CustomHarnessSpec {
+  /** Unique harness slug (lowercase alphanumeric, `-`, `_`, not a built-in id). */
+  readonly id: string
+  /** Display name shown in tools and Console UI. */
+  readonly displayName: string
+  /** Optional concise description. */
+  readonly description?: string | undefined
+  /** Execution protocol (`acp` default, or `cli`). */
+  readonly protocol?: 'acp' | 'cli' | undefined
+  /** Executable binary name or absolute path. */
+  readonly command: string
+  /** Optional default CLI arguments. */
+  readonly args?: readonly string[] | undefined
+  /** Optional explicit environment variable overrides. */
+  readonly env?: Readonly<Record<string, string>> | undefined
+  /** Optional CLI arguments used to probe version (defaults to `['--version']`). */
+  readonly versionArgs?: readonly string[] | undefined
+  /** Optional environment variable names checked for auth readiness (values are never exposed). */
+  readonly authEnvVars?: readonly string[] | undefined
+  /** Optional capability overrides. */
+  readonly capabilities?: Partial<HarnessCapabilities> | undefined
+  /** Optional explicit `ctx.subagents` provider name (defaults to `id`). */
+  readonly providerName?: string | undefined
+  /** Optional per-harness concurrency cap override. */
+  readonly maxConcurrent?: number | undefined
+}
+
+/** Priority levels for queued harness execution slots. */
+export type HarnessRunPriority = 'urgent' | 'high' | 'normal' | 'low'
+
+/** Lifecycle state of a scheduled harness run. */
+export type HarnessRunStatus = 'queued' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'
+
+/** Normalized token and cost telemetry accumulated for a run or harness. */
+export interface HarnessTelemetry {
+  /** Input/prompt tokens consumed. */
+  readonly inputTokens: number
+  /** Output/completion tokens generated. */
+  readonly outputTokens: number
+  /** Combined input + output tokens. */
+  readonly totalTokens: number
+  /** Estimated or reported USD cost. */
+  readonly costUsd: number
+  /** Elapsed execution duration in milliseconds once started. */
+  readonly durationMs?: number | undefined
+}
+
+/** Per-file diff entry captured from an isolated worktree. */
+export interface HarnessDiffFile {
+  /** Repository-relative file path. */
+  readonly path: string
+  /** Added line count. */
+  readonly insertions: number
+  /** Removed line count. */
+  readonly deletions: number
+  /** Change category. */
+  readonly status: 'added' | 'modified' | 'deleted' | 'renamed' | 'untracked'
+}
+
+/** Structured Git diff summary captured for a worktree-backed run. */
+export interface HarnessDiffSummary {
+  /** Number of modified, added, deleted, or untracked files. */
+  readonly filesChanged: number
+  /** Total inserted lines across all changed files. */
+  readonly insertions: number
+  /** Total deleted lines across all changed files. */
+  readonly deletions: number
+  /** Per-file change summary. */
+  readonly files: readonly HarnessDiffFile[]
+  /** Unified diff patch text (bounded to avoid unbounded memory payloads). */
+  readonly patch: string
+  /** Worktree branch name, when present. */
+  readonly branch?: string | undefined
+  /** Base commit SHA from which the worktree diverged. */
+  readonly baseCommit?: string | undefined
+  /** Absolute worktree path on disk, when retained. */
+  readonly worktreePath?: string | undefined
+}
+
+/** Normalized event stream emitted across Orsus, Claude Code, Codex, and ACP harnesses. */
+export type HarnessRunEvent =
+  | {
+    readonly kind: 'output-chunk'
+    readonly runId: string
+    readonly harnessId: string
+    readonly timestamp: number
+    readonly text: string
+  }
+  | {
+    readonly kind: 'tool-call'
+    readonly runId: string
+    readonly harnessId: string
+    readonly timestamp: number
+    readonly toolName: string
+    readonly callId?: string | undefined
+    readonly status: 'started' | 'completed' | 'denied' | 'failed'
+    readonly summary?: string | undefined
+  }
+  | {
+    readonly kind: 'approval'
+    readonly runId: string
+    readonly harnessId: string
+    readonly timestamp: number
+    readonly toolName: string
+    readonly decision: 'allowed' | 'denied' | 'cancelled'
+    readonly mode: string
+  }
+  | {
+    readonly kind: 'telemetry'
+    readonly runId: string
+    readonly harnessId: string
+    readonly timestamp: number
+    readonly telemetry: HarnessTelemetry
+  }
+  | {
+    readonly kind: 'diff'
+    readonly runId: string
+    readonly harnessId: string
+    readonly timestamp: number
+    readonly diff: HarnessDiffSummary
+  }
+  | {
+    readonly kind: 'status'
+    readonly runId: string
+    readonly harnessId: string
+    readonly timestamp: number
+    readonly status: HarnessRunStatus
+    readonly reason?: string | undefined
+  }
+  | {
+    readonly kind: 'steer'
+    readonly runId: string
+    readonly harnessId: string
+    readonly timestamp: number
+    readonly message: string
+  }
+
+/** Serializable snapshot of one scheduled harness run. */
+export interface HarnessRunRecord {
+  /** Unique run identifier. */
+  readonly runId: string
+  /** Parent fan-out comparison group identifier, when part of a fan-out. */
+  readonly fanOutId?: string | undefined
+  /** Harness executing or assigned to this run. */
+  readonly harnessId: string
+  /** Canonical family of the assigned harness. */
+  readonly family: HarnessFamily
+  /** Underlying provider name used for execution. */
+  readonly providerName: string
+  /** Short human-readable task label. */
+  readonly label: string
+  /** Full prompt text dispatched to the harness. */
+  readonly prompt: string
+  /** Queue scheduling priority. */
+  readonly priority: HarnessRunPriority
+  /** Current lifecycle status. */
+  readonly status: HarnessRunStatus
+  /** Creation epoch timestamp (ms). */
+  readonly createdAt: number
+  /** Execution start epoch timestamp (ms). */
+  readonly startedAt?: number | undefined
+  /** Settlement epoch timestamp (ms). */
+  readonly endedAt?: number | undefined
+  /** Effective execution working directory (worktree path when isolated). */
+  readonly cwd: string
+  /** Attached isolated Git worktree path, when provisioned. */
+  readonly worktreePath?: string | undefined
+  /** Attached isolated Git worktree branch, when provisioned. */
+  readonly worktreeBranch?: string | undefined
+  /** Base Git commit SHA for the isolated worktree. */
+  readonly baseCommit?: string | undefined
+  /** Source Git repository root for worktree merge/cleanup. */
+  readonly repositoryRoot?: string | undefined
+  /** Tail preview of live streaming assistant output. */
+  readonly outputPreview: string
+  /** Accumulated assistant output text. */
+  readonly output: string
+  /** Accumulated token and cost telemetry. */
+  readonly telemetry: HarnessTelemetry
+  /** Captured structured Git diff summary once available. */
+  readonly diff?: HarnessDiffSummary | undefined
+  /** Safe failure or failover diagnostic text. */
+  readonly diagnostic?: string | undefined
+  /** Prior harness id when automatic failover rerouted this run. */
+  readonly failoverFrom?: string | undefined
+  /** Number of steering messages delivered to this run. */
+  readonly steeredCount: number
+  /** Whether the run is currently paused. */
+  readonly paused: boolean
+}
+
+/** Side-by-side multi-harness fan-out comparison group. */
+export interface HarnessFanOutGroup {
+  /** Unique fan-out group identifier. */
+  readonly fanOutId: string
+  /** Shared prompt dispatched to all selected harnesses. */
+  readonly prompt: string
+  /** Short group label. */
+  readonly label: string
+  /** Creation epoch timestamp (ms). */
+  readonly createdAt: number
+  /** Whether each branch runs inside an isolated Git worktree. */
+  readonly isolateWorktree: boolean
+  /** Child run identifiers belonging to this fan-out group. */
+  readonly runIds: readonly string[]
+  /** Winning run id once accepted. */
+  readonly winnerRunId?: string | undefined
+  /** Epoch timestamp (ms) when the winning branch was merged. */
+  readonly mergedAt?: number | undefined
+  /** Aggregate group review status. */
+  readonly status: 'running' | 'ready-for-review' | 'accepted' | 'cancelled'
+}
+
+/** Request payload to dispatch a single scheduled harness run. */
+export interface HarnessDispatchRequest {
+  /** Task prompt text to execute. */
+  readonly prompt: string
+  /** Optional short label for display in UI and logs. */
+  readonly label?: string | undefined
+  /** Optional preferred harness id (e.g. `claude-code`, `codex`, `orsus`). */
+  readonly preferredHarness?: string | undefined
+  /** Optional required capabilities that candidate harnesses must satisfy. */
+  readonly requiredCapabilities?: readonly HarnessCapabilityKey[] | undefined
+  /** Queue priority (default `normal`). */
+  readonly priority?: HarnessRunPriority | undefined
+  /** Provision a dedicated isolated Git worktree before starting. */
+  readonly isolateWorktree?: boolean | undefined
+  /** Optional explicit working directory override. */
+  readonly cwd?: string | undefined
+  /** Automatically fail over to the next healthy harness on startup/quota error (default `true`). */
+  readonly allowFailover?: boolean | undefined
+  /** Optional USD budget cap for this run. */
+  readonly budgetUsd?: number | undefined
+}
+
+/** Request payload to fan out one prompt across multiple harnesses in parallel. */
+export interface HarnessFanOutRequest {
+  /** Shared task prompt sent to every selected harness. */
+  readonly prompt: string
+  /** Optional short label for the fan-out comparison group. */
+  readonly label?: string | undefined
+  /** Selected harness ids to compare side by side. */
+  readonly harnessIds: readonly string[]
+  /** Queue priority applied to all spawned runs (default `normal`). */
+  readonly priority?: HarnessRunPriority | undefined
+  /** Provision an isolated worktree for each harness (default `true`). */
+  readonly isolateWorktree?: boolean | undefined
+  /** Optional base repository directory override. */
+  readonly cwd?: string | undefined
+  /** Optional USD budget cap applied per spawned run. */
+  readonly budgetUsd?: number | undefined
+}
+
+/** Result returned after accepting and merging a winning fan-out run. */
+export interface HarnessAcceptWinnerResult {
+  /** Fan-out comparison group identifier. */
+  readonly fanOutId: string
+  /** Winning run identifier. */
+  readonly winnerRunId: string
+  /** Winning worktree branch merged into the source checkout, when worktree-isolated. */
+  readonly mergedBranch?: string | undefined
+  /** Worktree paths cleaned up for losing runs. */
+  readonly disposedWorktrees: readonly string[]
+  /** Final diff summary of the accepted winner. */
+  readonly diff?: HarnessDiffSummary | undefined
+}
+
+/** Aggregated cross-harness token and USD cost accounting. */
+export interface HarnessBudgetSummary {
+  /** Sum of input tokens across all tracked runs. */
+  readonly totalInputTokens: number
+  /** Sum of output tokens across all tracked runs. */
+  readonly totalOutputTokens: number
+  /** Sum of total tokens across all tracked runs. */
+  readonly totalTokens: number
+  /** Sum of reported/estimated USD cost across all tracked runs. */
+  readonly totalCostUsd: number
+  /** Per-harness telemetry breakdown keyed by harness id. */
+  readonly byHarness: Readonly<Record<string, HarnessTelemetry>>
+}
+
+/** Combined fleet state returned to Console UI clients. */
+export interface HarnessFleetSnapshot {
+  /** Discovered built-in and custom harnesses with live slot counts. */
+  readonly harnesses: readonly HarnessDescriptor[]
+  /** All tracked runs ordered newest-first. */
+  readonly runs: readonly HarnessRunRecord[]
+  /** Multi-harness fan-out groups ordered newest-first. */
+  readonly fanOuts: readonly HarnessFanOutGroup[]
+  /** Cross-harness token and USD budget totals. */
+  readonly budget: HarnessBudgetSummary
+}
+
+/** Remote request payload for probing one or all harnesses. */
+export interface HarnessProbeRequest {
+  /** Optional single harness id to probe; omit to probe all registered harnesses. */
+  readonly harnessId?: string | undefined
+}
+
+/** Remote response payload for removing a custom harness. */
+export interface HarnessRemoveResult {
+  /** True when a matching custom harness existed and was removed. */
+  readonly removed: boolean
+}
+
+/** Remote response payload for steering a live run. */
+export interface HarnessSteerResult {
+  /** True when the steering message was delivered or queued. */
+  readonly accepted: boolean
+}
+
+/** Remote response payload for cancelling a run. */
+export interface HarnessCancelResult {
+  /** True when the run was cancelled or already stopping. */
+  readonly cancelled: boolean
+}
+
+/** Remote response payload for pausing or resuming a run. */
+export interface HarnessPauseResult {
+  /** Resulting paused state after the operation. */
+  readonly paused: boolean
+}

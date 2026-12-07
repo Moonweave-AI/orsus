@@ -16,7 +16,7 @@ import type {
   PropsRenderFactories, PropsStore, SlotHookFactory, SnapshotSelectorHook,
 } from '@moonweaveai/orsus-client-ui-slots'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
-import type { MarkdownFileMentions, MarkdownLabels } from '@moonweaveai/orsus-client-ui-primitives'
+import type { MarkdownDelegate, MarkdownFileMentions, MarkdownLabels } from '@moonweaveai/orsus-client-ui-primitives'
 import type {} from '@moonweaveai/orsus-client-ui-layout/client'
 // Type-only: the Session-scope access Hook (`useAccess`) the Chat entries read.
 import type {} from '@moonweaveai/orsus-client-ui-session/client'
@@ -348,6 +348,8 @@ export interface ChatViewInjected {
   }
   forkAt: (seq: number) => void
   fileMentions: (owner: TurnTailOwnerProps) => MarkdownFileMentions | undefined
+  /** Prefill or submit a follow-up prompt triggered by an interactive rich widget action button. */
+  onActionPrompt?: MarkdownDelegate['onActionPrompt']
 }
 
 /** Existing Session-owned node sources shared by the view and its flow renderer. */

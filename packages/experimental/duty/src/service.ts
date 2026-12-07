@@ -23,9 +23,10 @@ import { carriesOwnContext, deriveTopicKey, executeAdmission, queueOnThread, rec
 import { pauseTargetKey, type dutyDomainSpec } from './schema.ts'
 import { TurnUsageFold } from './usage.ts'
 import { withAdmissionTrust } from './trust.ts'
+import type { SocialAttentionGateDelegate } from './interruption-types.ts'
 import type {
   AdmissionDecision, AdmittedTrigger, DirectMessage, DirectMessageDecision, DirectMessageDropped, DropReason, DroppedDecision,
-  DutyAdmissionHook, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord, DutyTurnUsage,
+  DutyAdmissionHook, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord, DutyTurnUsage, DutyUserActivity,
   DutyLifecycleAdmission, DutyService, PauseTarget, StageRecord, StoredPauseRecord, TriageDecision, TriageHandler,
   TriggerEvent, TriggerLimitBinding, TriggerPrincipalId, TriggerSource,
 } from './types.ts'
@@ -103,6 +104,8 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
   private readonly directDaily = new Map<string, number>()
   private closed = false
   private triageHandler?: TriageHandler | undefined
+  private canonicalGate?: SocialAttentionGateDelegate | undefined
+  private readonly userActivityListeners = new Set<(activity: DutyUserActivity) => void>()
 
   /**
    * @param ctx - Cordis Context owning this service.
@@ -339,6 +342,35 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     return () => { this.admissionHooks.delete(hook) }
   }
 
+  /** @inheritDoc */
+  setInterruptGate(gate: SocialAttentionGateDelegate): () => void {
+    this.canonicalGate = gate
+    return () => {
+      if (this.canonicalGate === gate) this.canonicalGate = undefined
+    }
+  }
+
+  /** @inheritDoc */
+  interruptGate(): SocialAttentionGateDelegate | undefined {
+    return this.canonicalGate
+  }
+
+  /** @inheritDoc */
+  onUserActivity(listener: (activity: DutyUserActivity) => void): () => void {
+    this.userActivityListeners.add(listener)
+    return () => { this.userActivityListeners.delete(listener) }
+  }
+
+  private emitUserActivity(activity: DutyUserActivity): void {
+    for (const listener of this.userActivityListeners) {
+      try {
+        listener(activity)
+      } catch (_error: unknown) {
+        // User activity listener failures must never block message admission.
+      }
+    }
+  }
+
   async pause(target: PauseTarget, reason: string, actor: MemberRef): Promise<void> {
     const key = pauseTargetKey(target)
     const record: StoredPauseRecord = {
@@ -402,6 +434,12 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     if (this.closed) {
       return this.directDrop(message, 'triage-noop', 'Duty admission is shutting down.')
     }
+    this.emitUserActivity({
+      residentId: message.residentId,
+      conversationId: message.conversationId,
+      principal: message.sender.principal,
+      at: this.options.clock.now().getTime(),
+    })
     const delivery = this.admitDirectMessage(message)
     this.deliveries.add(delivery)
     try {
@@ -602,6 +640,15 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       return decision
     }
     const now = this.options.clock.now()
+
+    if (event.kind === 'chat' || event.kind === 'owner') {
+      this.emitUserActivity({
+        residentId,
+        ...(event.origin.ref === undefined ? {} : { conversationId: event.origin.ref }),
+        ...(event.principal === undefined ? {} : { principal: event.principal }),
+        at: now.getTime(),
+      })
+    }
 
     // Stage 3: Rule Filter
     const ruleResult = evaluateRuleFilter(

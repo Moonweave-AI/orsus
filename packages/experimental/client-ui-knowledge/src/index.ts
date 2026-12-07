@@ -8,6 +8,12 @@ import type { KnowledgeConfig } from './types.ts'
 export type {
   KnowledgeAnswer, KnowledgeAskRequest, KnowledgeCitation, KnowledgeConfig,
   KnowledgeTaskRequest, KnowledgeThreadRequest, KnowledgeWriteResult,
+  MemoryExplorerConsolidateRequest, MemoryExplorerConsolidateResult, MemoryExplorerConsolidationRun,
+  MemoryExplorerContradiction, MemoryExplorerCreateRequest, MemoryExplorerEdge, MemoryExplorerEpisode,
+  MemoryExplorerFact, MemoryExplorerFactRequest, MemoryExplorerForgetRequest, MemoryExplorerKind,
+  MemoryExplorerLayer, MemoryExplorerLayerFilter, MemoryExplorerListRequest, MemoryExplorerMutationResult,
+  MemoryExplorerPinRequest, MemoryExplorerProcedure, MemoryExplorerResolveConflictRequest,
+  MemoryExplorerSnapshot, MemoryExplorerTrust, MemoryExplorerUpdateRequest,
 } from './types.ts'
 export { Config, inject, KnowledgeController }
 

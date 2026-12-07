@@ -1,0 +1,1560 @@
+/**
+ * Orca-style multi-harness concurrency scheduler, priority queue, automatic
+ * failover router, isolated Git worktree fleet pool, fan-out comparison engine,
+ * cross-harness budget tracker, and live run controller (`ctx.harnessScheduler`).
+ *
+ * @module @moonweaveai/orsus-subagent/harness-scheduler
+ */
+
+import { execFile, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { Context, Service } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import z from '@moonweaveai/schemastery'
+import type {
+  HarnessAcceptWinnerResult,
+  HarnessBudgetSummary,
+  HarnessCapabilityKey,
+  HarnessDescriptor,
+  HarnessDiffFile,
+  HarnessDiffSummary,
+  HarnessDispatchRequest,
+  HarnessFanOutGroup,
+  HarnessFanOutRequest,
+  HarnessFleetSnapshot,
+  HarnessRunEvent,
+  HarnessRunPriority,
+  HarnessRunRecord,
+  HarnessRunStatus,
+  HarnessTelemetry,
+} from './harness-types.ts'
+import type {
+  HarnessAdapterRunResult,
+  HarnessExecutionHandle,
+  HarnessExecutionRequest,
+} from './harness-registry.ts'
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Orca-style multi-harness scheduler, worktree pool, and fan-out orchestrator. */
+    harnessScheduler: HarnessScheduler
+  }
+
+  interface Events {
+    /**
+     * Normalized event emitted for any scheduled harness run (streaming chunk, tool call,
+     * approval decision, telemetry update, diff capture, steer, or status transition).
+     * @param event - Normalized harness event payload.
+     * @mode emit
+     */
+    'harness/event'(event: HarnessRunEvent): void
+  }
+}
+
+/** Provisioned isolated Git worktree coordinates attached to one harness run. */
+export interface ProvisionedHarnessWorktree {
+  /** Absolute path to the isolated checkout directory. */
+  readonly path: string
+  /** Dedicated Git branch created for this run. */
+  readonly branch: string
+  /** Base commit SHA pinned at creation time. */
+  readonly baseCommit: string
+  /** Root directory of the source Git repository. */
+  readonly repositoryRoot: string
+}
+
+/** Structural worktree fleet pool interface satisfied by `ctx.worktrees` or a Git fallback. */
+export interface HarnessWorktreePool {
+  /** Create an isolated Git worktree and branch without altering any Session working directory. */
+  createDetached(
+    target: { readonly cwd: string; readonly agent?: Agent | undefined },
+    request?: { readonly name?: string | undefined; readonly from?: string | undefined },
+    signal?: AbortSignal,
+  ): Promise<ProvisionedHarnessWorktree>
+  /** Capture structured diff summary and bounded unified patch from a worktree checkout. */
+  diff(
+    worktreePath: string,
+    options?: { readonly baseCommit?: string | undefined; readonly branch?: string | undefined },
+    signal?: AbortSignal,
+  ): Promise<HarnessDiffSummary>
+  /** Merge a winning worktree branch back into the source repository checkout. */
+  merge(
+    request: {
+      readonly repositoryRoot: string
+      readonly worktreePath: string
+      readonly branch: string
+      readonly commitMessage?: string | undefined
+    },
+    signal?: AbortSignal,
+  ): Promise<{ readonly mergedBranch: string; readonly mergeCommit?: string | undefined }>
+  /** Remove an isolated worktree checkout and optionally delete its branch. */
+  remove(
+    worktreePath: string,
+    options?: {
+      readonly repositoryRoot?: string | undefined
+      readonly branch?: string | undefined
+      readonly deleteBranch?: boolean | undefined
+    },
+    signal?: AbortSignal,
+  ): Promise<void>
+}
+
+/** Optional runtime attribution passed when dispatching from a live Agent turn. */
+export interface HarnessDispatchContext {
+  /** Live calling Agent for native `orsus` subagents and `ctx.approval` forwarding. */
+  readonly parent?: Agent | undefined
+  /** Fallback working directory when the request omits `cwd`. */
+  readonly defaultCwd?: string | undefined
+}
+
+/** Configuration for {@link HarnessScheduler}. */
+export interface HarnessSchedulerConfig {
+  /** Maximum concurrent runs allowed per harness id (default `2`). */
+  readonly maxConcurrentPerHarness?: number | undefined
+  /** Maximum concurrent runs allowed across the entire fleet (default `6`). */
+  readonly maxTotalConcurrent?: number | undefined
+  /** Default working directory for runs dispatched without an explicit `cwd`. */
+  readonly defaultCwd?: string | undefined
+  /** Optional injectable worktree fleet pool (overrides `ctx.worktrees` and Git fallback). */
+  readonly worktreePool?: HarnessWorktreePool | undefined
+  /** Optional clock function returning epoch milliseconds for deterministic tests. */
+  readonly now?: (() => number) | undefined
+}
+
+/** Filter parameters for {@link HarnessScheduler.listRuns}. */
+export interface HarnessRunListFilter {
+  /** Filter by assigned harness id. */
+  readonly harnessId?: string | undefined
+  /** Filter by parent fan-out group id. */
+  readonly fanOutId?: string | undefined
+  /** Filter by lifecycle status. */
+  readonly status?: HarnessRunStatus | undefined
+}
+
+const PRIORITY_WEIGHT: Readonly<Record<HarnessRunPriority, number>> = {
+  urgent: 3,
+  high: 2,
+  normal: 1,
+  low: 0,
+}
+
+const MAX_OUTPUT_PREVIEW_CHARS = 360
+const MAX_PATCH_CHARS = 64_000
+const FAILOVER_DIAGNOSTIC_PATTERN = /\b(quota|rate.?limit|429|capacity|overloaded|enoent|spawn|unavailable|timeout)\b/iu
+
+interface MutableRunState {
+  readonly runId: string
+  readonly fanOutId?: string | undefined
+  harnessId: string
+  family: HarnessRunRecord['family']
+  providerName: string
+  readonly label: string
+  readonly prompt: string
+  readonly priority: HarnessRunPriority
+  status: HarnessRunStatus
+  readonly createdAt: number
+  startedAt?: number | undefined
+  endedAt?: number | undefined
+  cwd: string
+  readonly requestedCwd: string
+  readonly isolateWorktree: boolean
+  readonly allowFailover: boolean
+  readonly requiredCapabilities: readonly HarnessCapabilityKey[]
+  readonly preferredHarness?: string | undefined
+  readonly budgetUsd?: number | undefined
+  readonly parent?: Agent | undefined
+  worktreePath?: string | undefined
+  worktreeBranch?: string | undefined
+  baseCommit?: string | undefined
+  repositoryRoot?: string | undefined
+  output: string
+  telemetry: HarnessTelemetry
+  diff?: HarnessDiffSummary | undefined
+  diagnostic?: string | undefined
+  failoverFrom?: string | undefined
+  steeredCount: number
+  paused: boolean
+  readonly triedHarnesses: Set<string>
+  readonly pendingSteers: string[]
+  controller?: AbortController | undefined
+  handle?: HarnessExecutionHandle | undefined
+  readonly settled: PromiseWithResolvers<HarnessRunRecord>
+  readonly sequence: number
+}
+
+interface MutableFanOutState {
+  readonly fanOutId: string
+  readonly prompt: string
+  readonly label: string
+  readonly createdAt: number
+  readonly isolateWorktree: boolean
+  readonly runIds: string[]
+  winnerRunId?: string | undefined
+  mergedAt?: number | undefined
+  status: HarnessFanOutGroup['status']
+}
+
+function emptyTelemetry(): HarnessTelemetry {
+  return { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 }
+}
+
+function outputTail(text: string): string {
+  const trimmed = text.trim()
+  if (trimmed.length <= MAX_OUTPUT_PREVIEW_CHARS) return trimmed
+  return `…${trimmed.slice(trimmed.length - MAX_OUTPUT_PREVIEW_CHARS)}`
+}
+
+function runGit(
+  cwd: string,
+  args: readonly string[],
+  signal?: AbortSignal,
+): Promise<{ readonly stdout: string; readonly stderr: string; readonly exitCode: number }> {
+  return new Promise((resolveGit, rejectGit) => {
+    execFile(
+      'git',
+      ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args],
+      {
+        cwd,
+        maxBuffer: 4 * 1024 * 1024,
+        windowsHide: true,
+        env: {
+          ...process.env,
+          GIT_TERMINAL_PROMPT: '0',
+          GIT_LFS_SKIP_SMUDGE: '1',
+          GIT_NO_LAZY_FETCH: '1',
+        },
+        ...signal === undefined ? {} : { signal },
+      },
+      (error, stdout, stderr) => {
+        if (error === null) {
+          resolveGit({ stdout: String(stdout), stderr: String(stderr), exitCode: 0 })
+          return
+        }
+        const code = typeof error.code === 'number' ? error.code : 1
+        rejectGit(new Error(`git ${args[0] ?? ''} failed (${String(code)}): ${String(stderr).trim() || error.message}`))
+      },
+    )
+  })
+}
+
+function parseNumstatOutput(
+  numstat: string,
+  nameStatus: string,
+): { readonly files: HarnessDiffFile[]; readonly insertions: number; readonly deletions: number } {
+  const statusMap = new Map<string, HarnessDiffFile['status']>()
+  for (const line of nameStatus.split(/\r?\n/u)) {
+    const trimmed = line.trim()
+    if (trimmed.length === 0) continue
+    const parts = trimmed.split('\t')
+    const code = parts[0]?.[0]
+    const path = parts[parts.length - 1]
+    if (path === undefined || path.length === 0) continue
+    if (code === 'A') statusMap.set(path, 'added')
+    else if (code === 'D') statusMap.set(path, 'deleted')
+    else if (code === 'R') statusMap.set(path, 'renamed')
+    else statusMap.set(path, 'modified')
+  }
+
+  const files: HarnessDiffFile[] = []
+  let insertions = 0
+  let deletions = 0
+  for (const line of numstat.split(/\r?\n/u)) {
+    if (line.trim().length === 0) continue
+    const parts = line.split('\t')
+    if (parts.length < 3) continue
+    const ins = parts[0] === '-' ? 0 : Number.parseInt(parts[0] ?? '0', 10) || 0
+    const del = parts[1] === '-' ? 0 : Number.parseInt(parts[1] ?? '0', 10) || 0
+    const path = parts.slice(2).join('\t')
+    insertions += ins
+    deletions += del
+    files.push({
+      path,
+      insertions: ins,
+      deletions: del,
+      status: statusMap.get(path) ?? 'modified',
+    })
+  }
+  return { files, insertions, deletions }
+}
+
+function truncatePatch(patch: string): string {
+  if (patch.length <= MAX_PATCH_CHARS) return patch
+  return `${patch.slice(0, MAX_PATCH_CHARS)}\n[diff truncated]`
+}
+
+function createGitFallbackWorktreePool(): HarnessWorktreePool {
+  return {
+    async createDetached(target, request, signal) {
+      const rootOut = await runGit(target.cwd, ['rev-parse', '--show-toplevel'], signal)
+      const repositoryRoot = rootOut.stdout.trim()
+      const revision = request?.from?.trim() || 'HEAD'
+      const baseOut = await runGit(repositoryRoot, ['rev-parse', '--verify', `${revision}^{commit}`], signal)
+      const baseCommit = baseOut.stdout.trim()
+      const branch = request?.name?.trim() || `harness-${randomUUID().slice(0, 8)}`
+      const poolRoot = join(repositoryRoot, '.agents', 'worktrees')
+      mkdirSync(poolRoot, { recursive: true })
+      const checkoutPath = join(poolRoot, branch)
+      await runGit(repositoryRoot, ['worktree', 'add', '-b', branch, checkoutPath, baseCommit], signal)
+      return { path: checkoutPath, branch, baseCommit, repositoryRoot }
+    },
+
+    async diff(worktreePath, options, signal) {
+      const baseRef = options?.baseCommit ?? 'HEAD'
+      const [numstatRes, statusRes, patchRes, untrackedRes] = await Promise.all([
+        runGit(worktreePath, ['diff', '--numstat', baseRef], signal),
+        runGit(worktreePath, ['diff', '--name-status', baseRef], signal),
+        runGit(worktreePath, ['diff', baseRef], signal),
+        runGit(worktreePath, ['ls-files', '--others', '--exclude-standard'], signal),
+      ])
+      const parsed = parseNumstatOutput(numstatRes.stdout, statusRes.stdout)
+      const files = [...parsed.files]
+      let insertions = parsed.insertions
+      let patch = patchRes.stdout
+      for (const rel of untrackedRes.stdout.split(/\r?\n/u).map(s => s.trim()).filter(s => s.length > 0)) {
+        const full = join(worktreePath, rel)
+        let lines = 0
+        let content = ''
+        try {
+          if (existsSync(full) && statSync(full).isFile() && statSync(full).size <= 32_768) {
+            content = readFileSync(full, 'utf8')
+            lines = content.length === 0 ? 0 : content.split(/\r?\n/u).length
+          }
+        } catch {
+          // Skip unreadable untracked file body while still counting the file.
+        }
+        insertions += lines
+        files.push({ path: rel, insertions: lines, deletions: 0, status: 'untracked' })
+        if (content.length > 0 && patch.length < MAX_PATCH_CHARS) {
+          const addedBody = content.split(/\r?\n/u).map(line => `+${line}`).join('\n')
+          patch += `\ndiff --git a/${rel} b/${rel}\nnew file\n--- /dev/null\n+++ b/${rel}\n@@ -0,0 +1,${String(lines)} @@\n${addedBody}\n`
+        }
+      }
+      return {
+        filesChanged: files.length,
+        insertions,
+        deletions: parsed.deletions,
+        files,
+        patch: truncatePatch(patch),
+        ...options?.branch === undefined ? {} : { branch: options.branch },
+        ...options?.baseCommit === undefined ? {} : { baseCommit: options.baseCommit },
+        worktreePath,
+      }
+    },
+
+    async merge(request, signal) {
+      const statusOut = await runGit(request.worktreePath, ['status', '--porcelain'], signal)
+      if (statusOut.stdout.trim().length > 0) {
+        await runGit(request.worktreePath, ['add', '-A'], signal)
+        const message = request.commitMessage ?? `Merge winning harness branch ${request.branch}`
+        await runGit(
+          request.worktreePath,
+          ['-c', 'user.name=Orsus Harness', '-c', 'user.email=harness@orsus.local', 'commit', '-m', message],
+          signal,
+        )
+      }
+      try {
+        await runGit(
+          request.repositoryRoot,
+          [
+            '-c', 'user.name=Orsus Harness',
+            '-c', 'user.email=harness@orsus.local',
+            'merge', '--no-ff', '--no-edit', request.branch,
+          ],
+          signal,
+        )
+      } catch (error: unknown) {
+        await runGit(request.repositoryRoot, ['merge', '--abort'], signal).catch(() => undefined)
+        throw error
+      }
+      const headOut = await runGit(request.repositoryRoot, ['rev-parse', 'HEAD'], signal)
+      return { mergedBranch: request.branch, mergeCommit: headOut.stdout.trim() }
+    },
+
+    async remove(worktreePath, options, signal) {
+      const repoRoot = options?.repositoryRoot
+      if (repoRoot !== undefined) {
+        await runGit(repoRoot, ['worktree', 'remove', '--force', worktreePath], signal).catch(() => undefined)
+        if (options?.deleteBranch !== false && options?.branch !== undefined) {
+          await runGit(repoRoot, ['branch', '-D', options.branch], signal).catch(() => undefined)
+        }
+      }
+    },
+  }
+}
+
+function runGenericCliProcess(request: HarnessExecutionRequest): Promise<HarnessExecutionHandle> {
+  const child = spawn(request.descriptor.command, [...request.descriptor.args], {
+    cwd: request.cwd,
+    env: { ...process.env, ...(request.env ?? {}) },
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+  })
+  let output = ''
+  let stderr = ''
+  const onAbort = (): void => { child.kill('SIGTERM') }
+  request.signal.addEventListener('abort', onAbort, { once: true })
+
+  child.stdout?.on('data', (chunk: Buffer | string) => {
+    const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8')
+    output += text
+    request.onEvent({
+      kind: 'output-chunk',
+      runId: request.runId,
+      harnessId: request.descriptor.id,
+      timestamp: Date.now(),
+      text,
+    })
+  })
+  child.stderr?.on('data', (chunk: Buffer | string) => {
+    stderr += typeof chunk === 'string' ? chunk : chunk.toString('utf8')
+  })
+
+  try {
+    child.stdin?.write(`${request.prompt}\n`)
+    child.stdin?.end()
+  } catch {
+    // Ignore early stdin close.
+  }
+
+  const result = new Promise<HarnessAdapterRunResult>((resolveResult) => {
+    child.once('error', (error) => {
+      request.signal.removeEventListener('abort', onAbort)
+      resolveResult({
+        output,
+        stopReason: request.signal.aborted ? 'aborted' : 'error',
+        diagnostic: error.message,
+        failoverEligible: !request.signal.aborted,
+      })
+    })
+    child.once('close', (code) => {
+      request.signal.removeEventListener('abort', onAbort)
+      if (request.signal.aborted) {
+        resolveResult({ output, stopReason: 'aborted' })
+        return
+      }
+      if (code === 0) {
+        resolveResult({ output: output.trim(), stopReason: 'completed' })
+        return
+      }
+      const detail = stderr.trim() || `CLI process exited with status ${String(code)}`
+      resolveResult({
+        output,
+        stopReason: 'error',
+        diagnostic: detail,
+        failoverEligible: FAILOVER_DIAGNOSTIC_PATTERN.test(detail),
+      })
+    })
+  })
+
+  return Promise.resolve({
+    result,
+    interrupt(): void {
+      child.kill('SIGTERM')
+    },
+    async dispose(): Promise<void> {
+      request.signal.removeEventListener('abort', onAbort)
+      if (child.exitCode === null && !child.killed) {
+        child.kill('SIGTERM')
+      }
+      await result
+    },
+  })
+}
+
+function matchesCapabilities(
+  descriptor: HarnessDescriptor,
+  required: readonly HarnessCapabilityKey[],
+): boolean {
+  return required.every(cap => descriptor.capabilities[cap])
+}
+
+/**
+ * Orca-style multi-harness scheduler and fleet orchestrator.
+ * Manages per-harness concurrency pools, priority queues, capability/affinity routing,
+ * automatic failover, isolated Git worktree pools, multi-harness fan-out comparisons,
+ * winner merge + loser cleanup, and cross-harness budget telemetry.
+ */
+export class HarnessScheduler extends Service {
+  static inject = ['harnessRegistry']
+
+  static Config = z.object({
+    maxConcurrentPerHarness: z.number().default(2),
+    maxTotalConcurrent: z.number().default(6),
+  })
+
+  private readonly maxConcurrentPerHarness: number
+  private readonly maxTotalConcurrent: number
+  private readonly defaultCwd: string
+  private readonly explicitWorktreePool?: HarnessWorktreePool | undefined
+  private readonly fallbackWorktreePool = createGitFallbackWorktreePool()
+  private readonly now: () => number
+  private readonly runs = new Map<string, MutableRunState>()
+  private readonly fanOuts = new Map<string, MutableFanOutState>()
+  private readonly queue: MutableRunState[] = []
+  private readonly activeByHarness = new Map<string, Set<string>>()
+  private readonly listeners = new Set<(event: HarnessRunEvent) => void>()
+  private sequenceCounter = 0
+  private activeTotal = 0
+
+  /**
+   * Construct and register `ctx.harnessScheduler`.
+   * @param ctx - Owning Cordis context carrying `ctx.harnessRegistry`.
+   * @param config - Concurrency pool limits, default directory, and optional test hooks.
+   */
+  constructor(ctx: Context, config: HarnessSchedulerConfig = {}) {
+    super(ctx, 'harnessScheduler')
+    this.maxConcurrentPerHarness = Math.max(1, config.maxConcurrentPerHarness ?? 2)
+    this.maxTotalConcurrent = Math.max(1, config.maxTotalConcurrent ?? 6)
+    this.defaultCwd = config.defaultCwd ?? process.cwd()
+    this.explicitWorktreePool = config.worktreePool
+    this.now = config.now ?? Date.now
+
+    this.syncAllSlotCounts()
+
+    ctx.effect(() => async () => {
+      const running = [...this.runs.values()].filter(
+        run => run.status === 'queued' || run.status === 'running' || run.status === 'paused',
+      )
+      await Promise.allSettled(running.map(run => this.cancelRun(run.runId)))
+    }, 'harnessScheduler.dispose()')
+  }
+
+  /**
+   * Subscribe to all normalized {@link HarnessRunEvent} emissions.
+   * @param listener - Callback receiving each event in emission order.
+   * @returns Disposer detaching the listener.
+   */
+  onEvent(listener: (event: HarnessRunEvent) => void): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  /**
+   * Dispatch a single task through capability/affinity routing, concurrency pooling,
+   * optional isolated Git worktree provisioning, and automatic failover.
+   * @param request - Prompt, preferred harness, capability filters, priority, and worktree toggle.
+   * @param context - Optional live calling Agent and default cwd.
+   * @returns Initial snapshot of the created run record.
+   */
+  dispatch(request: HarnessDispatchRequest, context: HarnessDispatchContext = {}): HarnessRunRecord {
+    const prompt = request.prompt.trim()
+    if (prompt.length === 0) {
+      throw new Error('harness-scheduler: dispatch prompt must not be empty')
+    }
+    const requiredCapabilities = [...(request.requiredCapabilities ?? [])]
+    if (request.isolateWorktree === true && !requiredCapabilities.includes('worktree')) {
+      requiredCapabilities.push('worktree')
+    }
+
+    const chosen = this.selectHarness(request.preferredHarness, requiredCapabilities, new Set())
+    const runId = `hrun-${randomUUID().slice(0, 12)}`
+    const cwd = request.cwd?.trim() || context.defaultCwd || this.defaultCwd
+    const createdAt = this.now()
+    const run: MutableRunState = {
+      runId,
+      harnessId: chosen.id,
+      family: chosen.family,
+      providerName: chosen.providerName,
+      label: request.label?.trim() || prompt.slice(0, 48),
+      prompt,
+      priority: request.priority ?? 'normal',
+      status: 'queued',
+      createdAt,
+      cwd,
+      requestedCwd: cwd,
+      isolateWorktree: request.isolateWorktree === true,
+      allowFailover: request.allowFailover !== false,
+      requiredCapabilities,
+      preferredHarness: request.preferredHarness,
+      budgetUsd: request.budgetUsd,
+      parent: context.parent,
+      output: '',
+      telemetry: emptyTelemetry(),
+      steeredCount: 0,
+      paused: false,
+      triedHarnesses: new Set(),
+      pendingSteers: [],
+      settled: Promise.withResolvers<HarnessRunRecord>(),
+      sequence: ++this.sequenceCounter,
+    }
+    this.runs.set(runId, run)
+    this.enqueue(run)
+    this.emitEvent({
+      kind: 'status',
+      runId,
+      harnessId: run.harnessId,
+      timestamp: createdAt,
+      status: 'queued',
+    })
+    this.pumpQueue()
+    return this.toRunRecord(run)
+  }
+
+  /**
+   * Dispatch ONE prompt simultaneously across N selected harnesses, each inside
+   * its own isolated Git worktree (by default), for side-by-side comparison.
+   * @param request - Shared prompt, selected harness ids, priority, and worktree flag.
+   * @param context - Optional live calling Agent and default cwd.
+   * @returns Created fan-out comparison group containing all child run ids.
+   */
+  fanOut(request: HarnessFanOutRequest, context: HarnessDispatchContext = {}): HarnessFanOutGroup {
+    const prompt = request.prompt.trim()
+    if (prompt.length === 0) {
+      throw new Error('harness-scheduler: fanOut prompt must not be empty')
+    }
+    const uniqueIds = [...new Set(request.harnessIds.map(id => id.trim()).filter(id => id.length > 0))]
+    if (uniqueIds.length === 0) {
+      throw new Error('harness-scheduler: fanOut requires at least one harness id')
+    }
+    for (const harnessId of uniqueIds) {
+      if (this.ctx.harnessRegistry.getHarness(harnessId) === undefined) {
+        throw new Error(`harness-scheduler: unknown harness "${harnessId}"`)
+      }
+    }
+
+    const fanOutId = `fanout-${randomUUID().slice(0, 10)}`
+    const createdAt = this.now()
+    const isolateWorktree = request.isolateWorktree !== false
+    const label = request.label?.trim() || prompt.slice(0, 48)
+    const group: MutableFanOutState = {
+      fanOutId,
+      prompt,
+      label,
+      createdAt,
+      isolateWorktree,
+      runIds: [],
+      status: 'running',
+    }
+    this.fanOuts.set(fanOutId, group)
+
+    const cwd = request.cwd?.trim() || context.defaultCwd || this.defaultCwd
+    for (const harnessId of uniqueIds) {
+      const descriptor = this.ctx.harnessRegistry.getHarness(harnessId)
+      if (descriptor === undefined) continue
+      const runId = `hrun-${randomUUID().slice(0, 12)}`
+      const run: MutableRunState = {
+        runId,
+        fanOutId,
+        harnessId: descriptor.id,
+        family: descriptor.family,
+        providerName: descriptor.providerName,
+        label: `${label} (${descriptor.displayName})`,
+        prompt,
+        priority: request.priority ?? 'normal',
+        status: 'queued',
+        createdAt,
+        cwd,
+        requestedCwd: cwd,
+        isolateWorktree,
+        allowFailover: false,
+        requiredCapabilities: isolateWorktree ? ['worktree'] : [],
+        preferredHarness: descriptor.id,
+        budgetUsd: request.budgetUsd,
+        parent: context.parent,
+        output: '',
+        telemetry: emptyTelemetry(),
+        steeredCount: 0,
+        paused: false,
+        triedHarnesses: new Set(),
+        pendingSteers: [],
+        settled: Promise.withResolvers<HarnessRunRecord>(),
+        sequence: ++this.sequenceCounter,
+      }
+      this.runs.set(runId, run)
+      group.runIds.push(runId)
+      this.enqueue(run)
+      this.emitEvent({
+        kind: 'status',
+        runId,
+        harnessId: run.harnessId,
+        timestamp: createdAt,
+        status: 'queued',
+      })
+    }
+
+    this.pumpQueue()
+    return this.toFanOutGroup(group)
+  }
+
+  /**
+   * Wait for one scheduled run to settle into `completed`, `failed`, or `cancelled`.
+   * @param runId - Target run identifier.
+   * @returns Settled run snapshot.
+   */
+  waitForRun(runId: string): Promise<HarnessRunRecord> {
+    const run = this.runs.get(runId)
+    if (run === undefined) {
+      return Promise.reject(new Error(`harness-scheduler: unknown run "${runId}"`))
+    }
+    return run.settled.promise
+  }
+
+  /**
+   * Pause a queued or running harness task. Queued tasks stay out of dispatch until resumed.
+   * @param runId - Target run identifier.
+   * @returns `true` if the run is now paused.
+   */
+  async pauseRun(runId: string): Promise<boolean> {
+    const run = this.runs.get(runId)
+    if (run === undefined) throw new Error(`harness-scheduler: unknown run "${runId}"`)
+    if (run.status === 'completed' || run.status === 'failed' || run.status === 'cancelled') {
+      return false
+    }
+    if (run.paused) return true
+    run.paused = true
+    if (run.status === 'queued') {
+      this.removeFromQueue(run.runId)
+      run.status = 'paused'
+    } else if (run.status === 'running') {
+      if (run.handle?.pause !== undefined) {
+        await run.handle.pause()
+      }
+      run.status = 'paused'
+    }
+    this.emitEvent({
+      kind: 'status',
+      runId: run.runId,
+      harnessId: run.harnessId,
+      timestamp: this.now(),
+      status: 'paused',
+      reason: 'Paused by operator',
+    })
+    return true
+  }
+
+  /**
+   * Resume a previously paused harness task.
+   * @param runId - Target run identifier.
+   * @returns `true` if the run resumed cleanly.
+   */
+  async resumeRun(runId: string): Promise<boolean> {
+    const run = this.runs.get(runId)
+    if (run === undefined) throw new Error(`harness-scheduler: unknown run "${runId}"`)
+    if (!run.paused || run.status !== 'paused') return false
+    run.paused = false
+    if (run.handle !== undefined) {
+      if (run.handle.resume !== undefined) {
+        await run.handle.resume()
+      }
+      run.status = 'running'
+      this.emitEvent({
+        kind: 'status',
+        runId: run.runId,
+        harnessId: run.harnessId,
+        timestamp: this.now(),
+        status: 'running',
+        reason: 'Resumed by operator',
+      })
+      return true
+    }
+    run.status = 'queued'
+    this.enqueue(run)
+    this.emitEvent({
+      kind: 'status',
+      runId: run.runId,
+      harnessId: run.harnessId,
+      timestamp: this.now(),
+      status: 'queued',
+      reason: 'Re-queued after resume',
+    })
+    this.pumpQueue()
+    return true
+  }
+
+  /**
+   * Deliver a mid-run steering instruction to a queued or running harness task.
+   * @param runId - Target run identifier.
+   * @param message - Steering instruction text.
+   * @returns `true` if delivered or queued for delivery on start.
+   */
+  async steerRun(runId: string, message: string): Promise<boolean> {
+    const run = this.runs.get(runId)
+    if (run === undefined) throw new Error(`harness-scheduler: unknown run "${runId}"`)
+    const trimmed = message.trim()
+    if (trimmed.length === 0) throw new Error('harness-scheduler: steer message must not be empty')
+    if (run.status === 'completed' || run.status === 'failed' || run.status === 'cancelled') {
+      return false
+    }
+    if (run.handle?.steer !== undefined) {
+      const delivered = await run.handle.steer(trimmed)
+      if (!delivered) return false
+    } else {
+      run.pendingSteers.push(trimmed)
+    }
+    run.steeredCount += 1
+    this.emitEvent({
+      kind: 'steer',
+      runId: run.runId,
+      harnessId: run.harnessId,
+      timestamp: this.now(),
+      message: trimmed,
+    })
+    return true
+  }
+
+  /**
+   * Cancel a queued, paused, or running harness task and release its execution slot.
+   * @param runId - Target run identifier.
+   * @returns `true` if the run was active and cancelled.
+   */
+  async cancelRun(runId: string): Promise<boolean> {
+    const run = this.runs.get(runId)
+    if (run === undefined) throw new Error(`harness-scheduler: unknown run "${runId}"`)
+    if (run.status === 'completed' || run.status === 'failed' || run.status === 'cancelled') {
+      return false
+    }
+    const wasQueuedOrUnstarted = run.handle === undefined && run.controller === undefined
+    this.removeFromQueue(run.runId)
+    run.paused = false
+    run.status = 'cancelled'
+    run.endedAt = this.now()
+    run.diagnostic = 'Cancelled by operator'
+    run.controller?.abort(new Error('Harness run cancelled'))
+    run.handle?.interrupt()
+    if (run.handle !== undefined) {
+      await run.handle.dispose().catch(() => undefined)
+    }
+    if (wasQueuedOrUnstarted) {
+      this.finalizeRun(run)
+    }
+    return true
+  }
+
+  /**
+   * Capture or return the latest structured Git diff summary for a run.
+   * @param runId - Target run identifier.
+   * @param signal - Optional cancellation signal.
+   * @returns Structured diff summary (empty diff when no worktree is attached).
+   */
+  async getRunDiff(runId: string, signal?: AbortSignal): Promise<HarnessDiffSummary> {
+    const run = this.runs.get(runId)
+    if (run === undefined) throw new Error(`harness-scheduler: unknown run "${runId}"`)
+    if (run.worktreePath !== undefined) {
+      try {
+        const captured = await this.resolveWorktreePool().diff(
+          run.worktreePath,
+          { baseCommit: run.baseCommit, branch: run.worktreeBranch },
+          signal,
+        )
+        run.diff = captured
+        return captured
+      } catch {
+        if (run.diff !== undefined) return run.diff
+      }
+    }
+    if (run.diff !== undefined) return run.diff
+    return {
+      filesChanged: 0,
+      insertions: 0,
+      deletions: 0,
+      files: [],
+      patch: '',
+      ...run.worktreeBranch === undefined ? {} : { branch: run.worktreeBranch },
+      ...run.baseCommit === undefined ? {} : { baseCommit: run.baseCommit },
+      ...run.worktreePath === undefined ? {} : { worktreePath: run.worktreePath },
+    }
+  }
+
+  /**
+   * Accept one winning run in a multi-harness fan-out group: cancel losing runs,
+   * cleanly merge the winning worktree branch into the source repository, and
+   * dispose losing worktree checkouts.
+   * @param fanOutId - Fan-out group identifier.
+   * @param winnerRunId - Selected winning run id belonging to `fanOutId`.
+   * @param signal - Optional cancellation signal.
+   * @returns Merge summary and disposed worktree paths.
+   */
+  async acceptWinner(
+    fanOutId: string,
+    winnerRunId: string,
+    signal?: AbortSignal,
+  ): Promise<HarnessAcceptWinnerResult> {
+    const group = this.fanOuts.get(fanOutId)
+    if (group === undefined) {
+      throw new Error(`harness-scheduler: unknown fan-out group "${fanOutId}"`)
+    }
+    if (!group.runIds.includes(winnerRunId)) {
+      throw new Error(`harness-scheduler: run "${winnerRunId}" does not belong to fan-out "${fanOutId}"`)
+    }
+    const winner = this.runs.get(winnerRunId)
+    if (winner === undefined) {
+      throw new Error(`harness-scheduler: unknown winner run "${winnerRunId}"`)
+    }
+
+    const pool = this.resolveWorktreePool()
+    const losingRuns = group.runIds
+      .filter(id => id !== winnerRunId)
+      .map(id => this.runs.get(id))
+      .filter((entry): entry is MutableRunState => entry !== undefined)
+
+    await Promise.allSettled(losingRuns.map(loser => this.cancelRun(loser.runId)))
+
+    const winnerDiff = await this.getRunDiff(winnerRunId, signal)
+    let mergedBranch: string | undefined
+
+    if (
+      winner.worktreePath !== undefined
+      && winner.worktreeBranch !== undefined
+      && winner.repositoryRoot !== undefined
+    ) {
+      const merged = await pool.merge({
+        repositoryRoot: winner.repositoryRoot,
+        worktreePath: winner.worktreePath,
+        branch: winner.worktreeBranch,
+        commitMessage: `Accept winning ${winner.harnessId} harness run (${winner.runId})`,
+      }, signal)
+      mergedBranch = merged.mergedBranch
+    }
+
+    const disposedWorktrees: string[] = []
+    for (const loser of losingRuns) {
+      if (loser.worktreePath === undefined) continue
+      await pool.remove(loser.worktreePath, {
+        repositoryRoot: loser.repositoryRoot,
+        branch: loser.worktreeBranch,
+        deleteBranch: true,
+      }, signal).catch(() => undefined)
+      disposedWorktrees.push(loser.worktreePath)
+      loser.worktreePath = undefined
+    }
+
+    if (
+      mergedBranch !== undefined
+      && winner.worktreePath !== undefined
+      && winner.repositoryRoot !== undefined
+    ) {
+      await pool.remove(winner.worktreePath, {
+        repositoryRoot: winner.repositoryRoot,
+        branch: winner.worktreeBranch,
+        deleteBranch: true,
+      }, signal).catch(() => undefined)
+      winner.worktreePath = undefined
+    }
+
+    group.winnerRunId = winnerRunId
+    group.mergedAt = this.now()
+    group.status = 'accepted'
+
+    return {
+      fanOutId,
+      winnerRunId,
+      ...mergedBranch === undefined ? {} : { mergedBranch },
+      disposedWorktrees,
+      diff: winnerDiff,
+    }
+  }
+
+  /**
+   * Read one run snapshot by id.
+   * @param runId - Run identifier.
+   * @returns Detached run snapshot, or `undefined` if absent.
+   */
+  getRun(runId: string): HarnessRunRecord | undefined {
+    const run = this.runs.get(runId)
+    return run === undefined ? undefined : this.toRunRecord(run)
+  }
+
+  /**
+   * List scheduled runs ordered newest-first, optionally filtered.
+   * @param filter - Optional harness, fan-out, or status filter.
+   * @returns Detached run snapshots.
+   */
+  listRuns(filter: HarnessRunListFilter = {}): readonly HarnessRunRecord[] {
+    return [...this.runs.values()]
+      .filter((run) => {
+        if (filter.harnessId !== undefined && run.harnessId !== filter.harnessId) return false
+        if (filter.fanOutId !== undefined && run.fanOutId !== filter.fanOutId) return false
+        if (filter.status !== undefined && run.status !== filter.status) return false
+        return true
+      })
+      .sort((left, right) => right.sequence - left.sequence)
+      .map(run => this.toRunRecord(run))
+  }
+
+  /**
+   * Read one fan-out group snapshot by id.
+   * @param fanOutId - Fan-out identifier.
+   * @returns Detached fan-out snapshot, or `undefined` if absent.
+   */
+  getFanOut(fanOutId: string): HarnessFanOutGroup | undefined {
+    const group = this.fanOuts.get(fanOutId)
+    return group === undefined ? undefined : this.toFanOutGroup(group)
+  }
+
+  /**
+   * List all fan-out comparison groups ordered newest-first.
+   * @returns Detached fan-out group snapshots.
+   */
+  listFanOuts(): readonly HarnessFanOutGroup[] {
+    return [...this.fanOuts.values()]
+      .sort((left, right) => right.createdAt - left.createdAt)
+      .map(group => this.toFanOutGroup(group))
+  }
+
+  /**
+   * Compute aggregate token and USD cost telemetry across all harnesses.
+   * @returns Global and per-harness budget summary.
+   */
+  getBudgetSummary(): HarnessBudgetSummary {
+    let totalInputTokens = 0
+    let totalOutputTokens = 0
+    let totalTokens = 0
+    let totalCostUsd = 0
+    const byHarness: Record<string, {
+      inputTokens: number
+      outputTokens: number
+      totalTokens: number
+      costUsd: number
+    }> = {}
+
+    for (const run of this.runs.values()) {
+      totalInputTokens += run.telemetry.inputTokens
+      totalOutputTokens += run.telemetry.outputTokens
+      totalTokens += run.telemetry.totalTokens
+      totalCostUsd += run.telemetry.costUsd
+
+      const bucket = byHarness[run.harnessId] ?? {
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+        costUsd: 0,
+      }
+      bucket.inputTokens += run.telemetry.inputTokens
+      bucket.outputTokens += run.telemetry.outputTokens
+      bucket.totalTokens += run.telemetry.totalTokens
+      bucket.costUsd += run.telemetry.costUsd
+      byHarness[run.harnessId] = bucket
+    }
+
+    return {
+      totalInputTokens,
+      totalOutputTokens,
+      totalTokens,
+      totalCostUsd: Number(totalCostUsd.toFixed(6)),
+      byHarness: Object.fromEntries(
+        Object.entries(byHarness).map(([id, value]) => [
+          id,
+          { ...value, costUsd: Number(value.costUsd.toFixed(6)) },
+        ]),
+      ),
+    }
+  }
+
+  /**
+   * Build the complete fleet snapshot consumed by Console UI controllers.
+   * @returns Combined harnesses, runs, fan-out groups, and budget accounting.
+   */
+  getSnapshot(): HarnessFleetSnapshot {
+    return {
+      harnesses: this.ctx.harnessRegistry.listHarnesses(),
+      runs: this.listRuns(),
+      fanOuts: this.listFanOuts(),
+      budget: this.getBudgetSummary(),
+    }
+  }
+
+  private resolveWorktreePool(): HarnessWorktreePool {
+    if (this.explicitWorktreePool !== undefined) return this.explicitWorktreePool
+    const mounted = this.ctx.get('worktrees' as never) as Partial<HarnessWorktreePool> | undefined
+    if (
+      mounted !== undefined
+      && typeof mounted.createDetached === 'function'
+      && typeof mounted.diff === 'function'
+      && typeof mounted.merge === 'function'
+      && typeof mounted.remove === 'function'
+    ) {
+      return mounted as HarnessWorktreePool
+    }
+    return this.fallbackWorktreePool
+  }
+
+  private maxSlotsFor(harnessId: string): number {
+    return this.ctx.harnessRegistry.getMaxConcurrentOverride(harnessId) ?? this.maxConcurrentPerHarness
+  }
+
+  private activeCountFor(harnessId: string): number {
+    return this.activeByHarness.get(harnessId)?.size ?? 0
+  }
+
+  private syncAllSlotCounts(): void {
+    for (const descriptor of this.ctx.harnessRegistry.listHarnesses()) {
+      this.ctx.harnessRegistry.setSlotUsage(
+        descriptor.id,
+        this.activeCountFor(descriptor.id),
+        this.maxSlotsFor(descriptor.id),
+      )
+    }
+  }
+
+  private selectHarness(
+    preferredHarness: string | undefined,
+    requiredCapabilities: readonly HarnessCapabilityKey[],
+    excludeIds: ReadonlySet<string>,
+  ): HarnessDescriptor {
+    const all = this.ctx.harnessRegistry.listHarnesses()
+    const eligible = all.filter(
+      descriptor => !excludeIds.has(descriptor.id) && matchesCapabilities(descriptor, requiredCapabilities),
+    )
+
+    if (preferredHarness !== undefined && preferredHarness.trim().length > 0 && !excludeIds.has(preferredHarness)) {
+      const preferred = eligible.find(descriptor => descriptor.id === preferredHarness)
+      if (preferred === undefined) {
+        const raw = all.find(descriptor => descriptor.id === preferredHarness)
+        if (raw === undefined) {
+          throw new Error(`harness-scheduler: unknown preferred harness "${preferredHarness}"`)
+        }
+        throw new Error(
+          `harness-scheduler: preferred harness "${preferredHarness}" lacks required capabilities`,
+        )
+      }
+      if (preferred.health === 'ready' || this.ctx.harnessRegistry.getAdapter(preferred.id) !== undefined) {
+        return preferred
+      }
+      if (excludeIds.size === 0) {
+        const healthyAlternative = this.pickLeastLoaded(
+          eligible.filter(
+            descriptor => descriptor.id !== preferred.id
+              && (descriptor.health === 'ready' || this.ctx.harnessRegistry.getAdapter(descriptor.id) !== undefined),
+          ),
+        )
+        if (healthyAlternative !== undefined) return healthyAlternative
+        return preferred
+      }
+    }
+
+    const healthy = eligible.filter(
+      descriptor => descriptor.health === 'ready' || this.ctx.harnessRegistry.getAdapter(descriptor.id) !== undefined,
+    )
+    const picked = this.pickLeastLoaded(healthy)
+    if (picked !== undefined) return picked
+
+    throw new Error(
+      `harness-scheduler: no healthy harness available matching capabilities [${requiredCapabilities.join(', ')}]`,
+    )
+  }
+
+  private pickLeastLoaded(candidates: readonly HarnessDescriptor[]): HarnessDescriptor | undefined {
+    if (candidates.length === 0) return undefined
+    return [...candidates].sort((left, right) => {
+      const leftRatio = this.activeCountFor(left.id) / this.maxSlotsFor(left.id)
+      const rightRatio = this.activeCountFor(right.id) / this.maxSlotsFor(right.id)
+      if (leftRatio !== rightRatio) return leftRatio - rightRatio
+      if (left.id === 'orsus' && right.id !== 'orsus') return 1
+      if (right.id === 'orsus' && left.id !== 'orsus') return -1
+      return left.id.localeCompare(right.id)
+    })[0]
+  }
+
+  private enqueue(run: MutableRunState): void {
+    this.removeFromQueue(run.runId)
+    this.queue.push(run)
+    this.queue.sort((left, right) => {
+      const diff = PRIORITY_WEIGHT[right.priority] - PRIORITY_WEIGHT[left.priority]
+      return diff !== 0 ? diff : left.sequence - right.sequence
+    })
+  }
+
+  private removeFromQueue(runId: string): void {
+    const index = this.queue.findIndex(entry => entry.runId === runId)
+    if (index !== -1) this.queue.splice(index, 1)
+  }
+
+  private pumpQueue(): void {
+    while (this.activeTotal < this.maxTotalConcurrent && this.queue.length > 0) {
+      const nextIndex = this.queue.findIndex(
+        run => !run.paused && this.activeCountFor(run.harnessId) < this.maxSlotsFor(run.harnessId),
+      )
+      if (nextIndex === -1) break
+      const nextRun = this.queue.splice(nextIndex, 1)[0]
+      if (nextRun === undefined) break
+      this.startRun(nextRun)
+    }
+  }
+
+  private startRun(run: MutableRunState): void {
+    const activeSet = this.activeByHarness.get(run.harnessId) ?? new Set<string>()
+    activeSet.add(run.runId)
+    this.activeByHarness.set(run.harnessId, activeSet)
+    this.activeTotal += 1
+    this.ctx.harnessRegistry.setSlotUsage(
+      run.harnessId,
+      activeSet.size,
+      this.maxSlotsFor(run.harnessId),
+    )
+
+    run.status = 'running'
+    run.startedAt ??= this.now()
+    const controller = new AbortController()
+    run.controller = controller
+    run.triedHarnesses.add(run.harnessId)
+
+    this.emitEvent({
+      kind: 'status',
+      runId: run.runId,
+      harnessId: run.harnessId,
+      timestamp: this.now(),
+      status: 'running',
+    })
+
+    void this.executeRunLifecycle(run, controller)
+  }
+
+  private releaseSlot(harnessId: string, runId: string): void {
+    const activeSet = this.activeByHarness.get(harnessId)
+    if (activeSet !== undefined && activeSet.delete(runId)) {
+      this.activeTotal = Math.max(0, this.activeTotal - 1)
+      this.ctx.harnessRegistry.setSlotUsage(
+        harnessId,
+        activeSet.size,
+        this.maxSlotsFor(harnessId),
+      )
+    }
+  }
+
+  private async executeRunLifecycle(
+    run: MutableRunState,
+    controller: AbortController,
+  ): Promise<void> {
+    const currentHarnessId = run.harnessId
+    try {
+      if (run.isolateWorktree && run.worktreePath === undefined) {
+        const provisioned = await this.resolveWorktreePool().createDetached(
+          { cwd: run.requestedCwd, agent: run.parent },
+          { name: `harness-${run.harnessId}-${run.runId.slice(-6)}` },
+          controller.signal,
+        )
+        run.worktreePath = provisioned.path
+        run.worktreeBranch = provisioned.branch
+        run.baseCommit = provisioned.baseCommit
+        run.repositoryRoot = provisioned.repositoryRoot
+        run.cwd = provisioned.path
+      }
+
+      const descriptor = this.ctx.harnessRegistry.getHarness(run.harnessId)
+      if (descriptor === undefined) {
+        throw new Error(`harness-scheduler: harness "${run.harnessId}" is no longer registered`)
+      }
+
+      const handle = await this.launchOnHarness(run, descriptor, controller.signal)
+      run.handle = handle
+
+      while (run.pendingSteers.length > 0 && handle.steer !== undefined) {
+        const queuedSteer = run.pendingSteers.shift()
+        if (queuedSteer !== undefined) {
+          await handle.steer(queuedSteer).catch(() => undefined)
+        }
+      }
+
+      const outcome = await handle.result
+      await handle.dispose().catch(() => undefined)
+      run.handle = undefined
+
+      if (outcome.output.length > 0) {
+        run.output = outcome.output
+      }
+      if (outcome.telemetry !== undefined) {
+        this.mergeTelemetry(run, outcome.telemetry)
+      }
+
+      const isFailoverCandidate = outcome.stopReason === 'error'
+        && (outcome.failoverEligible === true
+          || (outcome.diagnostic !== undefined && FAILOVER_DIAGNOSTIC_PATTERN.test(outcome.diagnostic)))
+
+      if (isFailoverCandidate && !controller.signal.aborted && this.tryFailover(run, currentHarnessId, outcome.diagnostic)) {
+        return
+      }
+
+      if (run.worktreePath !== undefined) {
+        const diff = await this.getRunDiff(run.runId).catch(() => undefined)
+        if (diff !== undefined) {
+          this.emitEvent({
+            kind: 'diff',
+            runId: run.runId,
+            harnessId: run.harnessId,
+            timestamp: this.now(),
+            diff,
+          })
+        }
+      }
+
+      if (run.status === 'cancelled' || outcome.stopReason === 'aborted') {
+        run.status = 'cancelled'
+      } else if (outcome.stopReason === 'completed') {
+        run.status = 'completed'
+      } else {
+        run.status = 'failed'
+        run.diagnostic = outcome.diagnostic ?? `Harness stopped with reason "${outcome.stopReason}"`
+      }
+      run.endedAt = this.now()
+      run.telemetry = {
+        ...run.telemetry,
+        durationMs: Math.max(0, run.endedAt - (run.startedAt ?? run.createdAt)),
+      }
+      this.releaseSlot(currentHarnessId, run.runId)
+      this.finalizeRun(run)
+      this.pumpQueue()
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error)
+      if (!controller.signal.aborted && this.tryFailover(run, currentHarnessId, message)) {
+        return
+      }
+      if (run.status !== 'cancelled') {
+        run.status = controller.signal.aborted ? 'cancelled' : 'failed'
+        run.diagnostic = message
+      }
+      run.endedAt = this.now()
+      run.telemetry = {
+        ...run.telemetry,
+        durationMs: Math.max(0, run.endedAt - (run.startedAt ?? run.createdAt)),
+      }
+      this.releaseSlot(currentHarnessId, run.runId)
+      this.finalizeRun(run)
+      this.pumpQueue()
+    }
+  }
+
+  private tryFailover(
+    run: MutableRunState,
+    failedHarnessId: string,
+    diagnostic: string | undefined,
+  ): boolean {
+    if (!run.allowFailover) return false
+    try {
+      const next = this.selectHarness(undefined, run.requiredCapabilities, run.triedHarnesses)
+      this.releaseSlot(failedHarnessId, run.runId)
+      run.failoverFrom = run.failoverFrom ?? failedHarnessId
+      run.harnessId = next.id
+      run.family = next.family
+      run.providerName = next.providerName
+      run.status = 'queued'
+      run.controller = undefined
+      run.handle = undefined
+      run.diagnostic = `Failed over from "${failedHarnessId}" (${diagnostic ?? 'startup failure'}) to "${next.id}"`
+      this.enqueue(run)
+      this.emitEvent({
+        kind: 'status',
+        runId: run.runId,
+        harnessId: run.harnessId,
+        timestamp: this.now(),
+        status: 'queued',
+        reason: run.diagnostic,
+      })
+      this.pumpQueue()
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private async launchOnHarness(
+    run: MutableRunState,
+    descriptor: HarnessDescriptor,
+    signal: AbortSignal,
+  ): Promise<HarnessExecutionHandle> {
+    const onEvent = (event: HarnessRunEvent): void => {
+      if (event.kind === 'output-chunk') {
+        run.output += event.text
+      } else if (event.kind === 'telemetry') {
+        this.mergeTelemetry(run, event.telemetry)
+        if (run.budgetUsd !== undefined && run.telemetry.costUsd > run.budgetUsd) {
+          run.diagnostic = `Run exceeded USD budget cap (${String(run.budgetUsd)})`
+          run.controller?.abort(new Error(run.diagnostic))
+        }
+      } else if (event.kind === 'diff') {
+        run.diff = event.diff
+      }
+      this.emitEvent(event)
+    }
+
+    const execRequest: HarnessExecutionRequest = {
+      runId: run.runId,
+      descriptor,
+      prompt: run.prompt,
+      label: run.label,
+      cwd: run.cwd,
+      signal,
+      parent: run.parent,
+      env: this.ctx.harnessRegistry.getHarnessEnv(descriptor.id),
+      onEvent,
+    }
+
+    const adapter = this.ctx.harnessRegistry.getAdapter(descriptor.id)
+    if (adapter !== undefined) {
+      return adapter.start(execRequest)
+    }
+
+    if (descriptor.protocol === 'acp') {
+      const dynamicAcp = this.ctx.harnessRegistry.getDynamicAcpLauncher()
+      if (dynamicAcp !== undefined) {
+        return dynamicAcp(execRequest)
+      }
+    }
+
+    if (descriptor.protocol === 'cli') {
+      return runGenericCliProcess(execRequest)
+    }
+
+    const subagents = this.ctx.get('subagents')
+    if (subagents !== undefined && run.parent !== undefined && subagents.getProvider(descriptor.providerName) !== undefined) {
+      const activation = await subagents.startActivation({
+        provider: descriptor.providerName,
+        label: run.label,
+        request: {
+          cwd: run.cwd,
+          prompt: [{ type: 'text', text: run.prompt }],
+          parent: run.parent,
+        },
+        signal,
+        delivery: 'caller',
+      })
+      const parent = run.parent
+      return {
+        result: activation.result.then((res): HarnessAdapterRunResult => {
+          const text = res.output
+            .filter((block): block is { readonly type: 'text'; readonly text: string } => block.type === 'text')
+            .map(block => block.text)
+            .join('')
+          return {
+            output: text,
+            stopReason: res.stopReason === 'completed'
+              || res.stopReason === 'aborted'
+              || res.stopReason === 'error'
+              || res.stopReason === 'max-tokens'
+              || res.stopReason === 'refusal'
+              ? res.stopReason
+              : 'error',
+            ...res.diagnostic === undefined ? {} : { diagnostic: res.diagnostic },
+          }
+        }),
+        async steer(message: string): Promise<boolean> {
+          try {
+            await subagents.sendMessage(parent, activation.childId, [{ type: 'text', text: message }], { signal })
+            return true
+          } catch {
+            return false
+          }
+        },
+        interrupt(): void {
+          subagents.interrupt(activation.childId, { kind: 'ancestor', agent: parent })
+        },
+        dispose(): Promise<void> {
+          return activation.dispose()
+        },
+      }
+    }
+
+    throw new Error(
+      `harness-scheduler: no execution adapter or provider available for harness "${descriptor.id}"`,
+    )
+  }
+
+  private mergeTelemetry(run: MutableRunState, incoming: HarnessTelemetry): void {
+    const inputTokens = Math.max(run.telemetry.inputTokens, incoming.inputTokens)
+    const outputTokens = Math.max(run.telemetry.outputTokens, incoming.outputTokens)
+    const totalTokens = Math.max(run.telemetry.totalTokens, incoming.totalTokens, inputTokens + outputTokens)
+    const costUsd = Math.max(run.telemetry.costUsd, incoming.costUsd)
+    run.telemetry = {
+      inputTokens,
+      outputTokens,
+      totalTokens,
+      costUsd,
+      ...incoming.durationMs === undefined ? {} : { durationMs: incoming.durationMs },
+    }
+  }
+
+  private finalizeRun(run: MutableRunState): void {
+    const snapshot = this.toRunRecord(run)
+    this.emitEvent({
+      kind: 'status',
+      runId: run.runId,
+      harnessId: run.harnessId,
+      timestamp: run.endedAt ?? this.now(),
+      status: run.status,
+      ...run.diagnostic === undefined ? {} : { reason: run.diagnostic },
+    })
+    if (run.fanOutId !== undefined) {
+      this.reconcileFanOutStatus(run.fanOutId)
+    }
+    run.settled.resolve(snapshot)
+  }
+
+  private reconcileFanOutStatus(fanOutId: string): void {
+    const group = this.fanOuts.get(fanOutId)
+    if (group === undefined || group.status === 'accepted') return
+    const runs = group.runIds
+      .map(id => this.runs.get(id))
+      .filter((entry): entry is MutableRunState => entry !== undefined)
+    const allSettled = runs.every(
+      entry => entry.status === 'completed' || entry.status === 'failed' || entry.status === 'cancelled',
+    )
+    if (!allSettled) {
+      group.status = 'running'
+      return
+    }
+    const allCancelled = runs.every(entry => entry.status === 'cancelled')
+    group.status = allCancelled ? 'cancelled' : 'ready-for-review'
+  }
+
+  private toRunRecord(run: MutableRunState): HarnessRunRecord {
+    return {
+      runId: run.runId,
+      ...run.fanOutId === undefined ? {} : { fanOutId: run.fanOutId },
+      harnessId: run.harnessId,
+      family: run.family,
+      providerName: run.providerName,
+      label: run.label,
+      prompt: run.prompt,
+      priority: run.priority,
+      status: run.status,
+      createdAt: run.createdAt,
+      ...run.startedAt === undefined ? {} : { startedAt: run.startedAt },
+      ...run.endedAt === undefined ? {} : { endedAt: run.endedAt },
+      cwd: run.cwd,
+      ...run.worktreePath === undefined ? {} : { worktreePath: run.worktreePath },
+      ...run.worktreeBranch === undefined ? {} : { worktreeBranch: run.worktreeBranch },
+      ...run.baseCommit === undefined ? {} : { baseCommit: run.baseCommit },
+      ...run.repositoryRoot === undefined ? {} : { repositoryRoot: run.repositoryRoot },
+      outputPreview: outputTail(run.output),
+      output: run.output,
+      telemetry: { ...run.telemetry },
+      ...run.diff === undefined ? {} : { diff: run.diff },
+      ...run.diagnostic === undefined ? {} : { diagnostic: run.diagnostic },
+      ...run.failoverFrom === undefined ? {} : { failoverFrom: run.failoverFrom },
+      steeredCount: run.steeredCount,
+      paused: run.paused,
+    }
+  }
+
+  private toFanOutGroup(group: MutableFanOutState): HarnessFanOutGroup {
+    return {
+      fanOutId: group.fanOutId,
+      prompt: group.prompt,
+      label: group.label,
+      createdAt: group.createdAt,
+      isolateWorktree: group.isolateWorktree,
+      runIds: [...group.runIds],
+      ...group.winnerRunId === undefined ? {} : { winnerRunId: group.winnerRunId },
+      ...group.mergedAt === undefined ? {} : { mergedAt: group.mergedAt },
+      status: group.status,
+    }
+  }
+
+  private emitEvent(event: HarnessRunEvent): void {
+    for (const listener of this.listeners) {
+      try {
+        listener(event)
+      } catch {
+        // Event observer errors must not interrupt scheduler transitions.
+      }
+    }
+    try {
+      this.ctx.emit('harness/event', event)
+    } catch {
+      // Cordis event listener errors are contained.
+    }
+  }
+}
+
+export default HarnessScheduler

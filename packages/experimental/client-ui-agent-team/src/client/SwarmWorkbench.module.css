@@ -2095,3 +2095,409 @@
   overflow: hidden;
   box-sizing: border-box;
 }
+
+
+/* ── Orca-Style Harness Fleet & Worktree Console ── */
+
+.hfRoot {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.hfTopBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hfSectionTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+}
+
+.hfSubTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+}
+
+.hfSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hfNotice {
+  padding: 8px 12px;
+  border-radius: var(--dsw-radius-8, 8px);
+  background: color-mix(in srgb, var(--aui-amber) 12%, var(--aui-surface));
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+  font-size: 12px;
+}
+
+.hfErrorBanner {
+  padding: 8px 12px;
+  border-radius: var(--dsw-radius-8, 8px);
+  background: color-mix(in srgb, var(--aui-red) 14%, var(--aui-surface));
+  color: var(--aui-red);
+  font-size: 12px;
+}
+
+.hfGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.hfHarnessCard {
+  padding: 12px;
+  gap: 8px;
+}
+
+.hfHarnessHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hfHarnessIdentity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hfMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.hfCapList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.hfCapTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 999px;
+  corner-shape: round;
+  font-size: 10px;
+  background: var(--aui-surface-2);
+  color: var(--dsw-text-2, var(--dsw-alias-label-secondary));
+}
+
+.hfSlotMeter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.hfSlotTrack {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--aui-surface-2);
+  overflow: hidden;
+}
+
+.hfSlotFill {
+  height: 100%;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--aui-blue);
+  transition: width 160ms ease;
+}
+
+.hfCardActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.hfModalForm {
+  padding: 14px;
+  gap: 12px;
+}
+
+.hfModalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hfFormGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+}
+
+.hfField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--dsw-text-2, var(--dsw-alias-label-secondary));
+}
+
+.hfInput,
+.hfSelect,
+.hfTextarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 9px;
+  border-radius: var(--dsw-radius-8, 8px);
+  border: 1px solid var(--aui-border-strong);
+  background: var(--aui-surface);
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+  font: inherit;
+  font-size: 12px;
+}
+
+.hfTextarea {
+  resize: vertical;
+  min-height: 68px;
+}
+
+.hfModalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.hfDispatcher {
+  padding: 12px;
+  gap: 10px;
+}
+
+.hfDispatchHead {
+  display: grid;
+  grid-template-columns: auto minmax(180px, 280px);
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hfSelectorBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.hfCheckboxRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hfCheckPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  corner-shape: round;
+  border: 1px solid var(--aui-border);
+  background: var(--aui-surface-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.hfCheckPillActive {
+  border-color: var(--aui-blue);
+  background: color-mix(in srgb, var(--aui-blue) 12%, var(--aui-surface));
+}
+
+.hfDispatchFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hfDispatchOptions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.hfToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.hfPriorityControl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.hfFanOutList,
+.hfRunsList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hfFanOutCard {
+  padding: 12px;
+  gap: 10px;
+}
+
+.hfFanOutHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hfSideBySideGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 10px;
+}
+
+.hfRunCard {
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+.hfRunHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hfRunIdentity,
+.hfRunMetrics,
+.hfActionGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hfRunTitle {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+}
+
+.hfWinnerPill {
+  background: color-mix(in srgb, var(--aui-green) 18%, var(--aui-surface));
+  color: var(--aui-green);
+}
+
+.hfOutputPreview {
+  padding: 8px 10px;
+  border-radius: var(--dsw-radius-8, 8px);
+  background: var(--aui-surface-2);
+  font-family: var(--aui-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.hfDiagnostic {
+  font-size: 11px;
+  color: var(--aui-red);
+}
+
+.hfRunControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hfSteerForm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 180px;
+}
+
+.hfDiffBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--dsw-radius-8, 8px);
+  background: var(--aui-surface-2);
+}
+
+.hfDiffHeader,
+.hfDiffFiles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.hfDiffEmpty {
+  font-size: 11px;
+  color: var(--dsw-text-3, var(--dsw-alias-label-caption));
+}
+
+.hfDiffCode {
+  margin: 0;
+  padding: 8px;
+  border-radius: var(--dsw-radius-6, 6px);
+  background: var(--aui-surface);
+  font-family: var(--aui-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.hfDiffAdd {
+  color: var(--aui-green);
+}
+
+.hfDiffDel {
+  color: var(--aui-red);
+}
+
+.hfDiffHunk {
+  color: var(--aui-blue);
+}
+
+.hfDiffCtx {
+  color: var(--dsw-text-2, var(--dsw-alias-label-secondary));
+}

@@ -62,7 +62,8 @@ const EMPTY_TURN_NAVIGATION = [] as const
  */
 export function ChatView({
   useSession, useChat, useConversation, useSessions, renderSlot,
-  sessionId, openFile, openExternalLink, openInternalLink, loadOlder, loadThrough, loadImage, inspectCall, chatScroll, forkAt, fileMentions,
+  sessionId, openFile, openExternalLink, openInternalLink, onActionPrompt,
+  loadOlder, loadThrough, loadImage, inspectCall, chatScroll, forkAt, fileMentions,
   usePresentation, useProjection, useMessageNavigation, acknowledgeNavigation, actions, t, chatOrigin,
 }: ChatViewSlotProps) {
   const scoped = chatOrigin !== undefined
@@ -286,7 +287,7 @@ export function ChatView({
               <div className={css.hint}>{t('chat.originUnavailable')}</div>
             )}
             <MarkdownDelegateProvider openFile={requestOpenFile} openExternalLink={openExternalLink}
-              openInternalLink={openInternalLink} fileImages={fileImages}>
+              openInternalLink={openInternalLink} onActionPrompt={onActionPrompt} fileImages={fileImages}>
               {renderSlot('conversation.chat.flow', {
                 entries, pendingInputs, lastInputTurn, deferCollapse,
                 cwd, openFile: requestOpenFile, inspectCall, forkAt, loadImage, fileMentions,

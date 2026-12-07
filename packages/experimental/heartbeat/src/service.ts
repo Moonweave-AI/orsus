@@ -1,6 +1,7 @@
 /**
- * Heartbeat service: gates ticks, builds the agenda and light context, dispatches ticks through duty admission,
- * and resolves each tick when its turn ends.
+ * Unified proactive Heartbeat service: gates ticks with circuit breakers and busy probes, processes multi-source
+ * proactive events, isolates each cycle in an ephemeral scratchpad with silent suppression, coordinates cold-start
+ * read-only Dreamer notes + Parent icebreaker synthesis, and manages interruptible isolated async background tasks.
  * @module @moonweaveai/orsus-experimental-heartbeat/service
  */
 
@@ -23,14 +24,54 @@ import type { ResidentService, ResidentView } from '@moonweaveai/orsus-experimen
 import type { Session, SessionEvent, SessionId } from '@moonweaveai/orsus-session'
 import type { Domain } from '@moonweaveai/orsus-storage-domain'
 import type { Clock } from '@moonweaveai/orsus-util-time'
+import {
+  BackgroundTaskCoordinator,
+  type AsyncTaskArtifact,
+  type AsyncTaskFilter,
+  type AsyncTaskRecord,
+  type CheckpointTaskInput,
+  type StartAsyncTaskRequest,
+  type TaskCheckpoint,
+  type UserActivityInterrupt,
+} from './async-tasks.ts'
 import { HEARTBEAT_EVENT_PREFIX, idleAllowance, idleSpend, isExhausted } from './budget.ts'
+import {
+  CircuitBreakerRegistry,
+  type CircuitBreakerConfig,
+  type CircuitBreakerSnapshot,
+} from './circuit-breaker.ts'
 import { countByClass, renderTickContext, type ClassifiedItem } from './context.ts'
+import {
+  HeartbeatDreamer,
+  type DreamContextProvider,
+  type DreamCycleOptions,
+  type DreamNote,
+  type DreamStatus,
+  type IcebreakerCard,
+  type SynthesizeIcebreakerOptions,
+} from './dreamer.ts'
 import { HeartbeatError } from './errors.ts'
-import { DEFAULT_AGENDA_CLASSES, HeartbeatTickId, NOTHING_TO_REPORT, isValidAgendaClass, type AgendaClass } from './ids.ts'
+import {
+  ProactiveEventBus,
+  type ProactiveEvent,
+  type ProactiveEventInput,
+  type ProactiveEventQuery,
+  type ProactiveEventSource,
+} from './event-bus.ts'
+import {
+  DEFAULT_AGENDA_CLASSES,
+  HeartbeatTickId,
+  PERSONAL_AGENT_ID,
+  isValidAgendaClass,
+  type AgendaClass,
+  type AsyncTaskId,
+} from './ids.ts'
 import { resolveHeartbeatSpec, type HeartbeatDefaults } from './resolve.ts'
 import { clockMinutes, evaluateWindows, localDayStart, localTime, minutesUntilNextDay } from './schedule.ts'
 import type { heartbeatDomainSpec } from './schema.ts'
+import { HeartbeatCycleScratchpad, type HeartbeatCycleScratchpadSnapshot } from './scratchpad.ts'
 import './session-events.ts'
+import { isSilentHeartbeatReply } from './suppression.ts'
 import type {
   AgendaCounts,
   BusyProbe,
@@ -39,6 +80,7 @@ import type {
   HeartbeatTickRange,
   HeartbeatTickRecord,
   IdleBudgetStatus,
+  PersonalCycleResult,
   TickOutcome,
 } from './types.ts'
 
@@ -77,6 +119,16 @@ export interface HeartbeatServiceOptions {
   readonly topicHint: string
   /** Optional custom lowercase kebab-case agenda classes pre-registered after the five built-in classes. */
   readonly customAgendaClasses?: readonly AgendaClass[] | undefined
+  /** Optional circuit breaker bounds; defaults to 3 consecutive failures, 5 bursts per 5m, 60s..1h backoff. */
+  readonly circuitBreaker?: Partial<CircuitBreakerConfig> | undefined
+  /** Maximum proactive events retained in recent-event history; defaults to 200. */
+  readonly maxEventHistory?: number | undefined
+  /** Deduplication window in milliseconds for proactive events; defaults to 60_000. */
+  readonly eventDedupeWindowMs?: number | undefined
+  /** Optional checkpoint directory for the read-only Dreamer; defaults to `$ORSUS_HOME/agent_notes`. */
+  readonly dreamerNotesDir?: string | undefined
+  /** Optional authorized read-only workspace roots scanned by the Dreamer during cold start. */
+  readonly dreamerWorkspaceRoots?: readonly string[] | undefined
 }
 
 /** Pending knowledge about one dispatched event, kept from the compose step until the turn ends. */
@@ -86,6 +138,7 @@ interface TickPlan {
   readonly at: number
   readonly counts: AgendaCounts
   readonly reflectDay: string | undefined
+  readonly scratchpad: HeartbeatCycleScratchpad
   firstSeq: number | undefined
   sessionId: SessionId | undefined
   resolved: boolean
@@ -97,6 +150,13 @@ interface SessionWatch {
 }
 
 const PRUNE_INTERVAL_MS = 6 * 3_600_000
+const DEFAULT_BREAKER_CONFIG: CircuitBreakerConfig = {
+  failureThreshold: 3,
+  burstLimit: 5,
+  burstWindowMs: 5 * 60_000,
+  baseBackoffMs: 60_000,
+  maxBackoffMs: 60 * 60_000,
+}
 
 /** Implementation of `ctx.heartbeat` and the duty-source hooks that drive it. */
 export class HeartbeatServiceImpl implements HeartbeatService {
@@ -106,14 +166,50 @@ export class HeartbeatServiceImpl implements HeartbeatService {
   private readonly watches = new Map<SessionId, SessionWatch>()
   private readonly classes = new WeakMap<AgendaItem, AgendaClass>()
   private readonly warned = new Set<string>()
+  private readonly listeners = new Set<() => void>()
+  private readonly openScratchpads = new Map<string, HeartbeatCycleScratchpad>()
+  private readonly lastScratchpadByResident = new Map<ResidentId, HeartbeatCycleScratchpadSnapshot>()
+  private latestScratchpad: HeartbeatCycleScratchpadSnapshot | undefined
+  private scratchpadSeq = 0
+  private proactivePaused = false
   private queue: Promise<void> = Promise.resolve()
   private lastPruneAt = 0
+
+  /** Unified multi-source proactive event queue. */
+  readonly eventBus: ProactiveEventBus
+  /** Per-resident and per-agenda circuit breaker registry. */
+  readonly breakers: CircuitBreakerRegistry
+  /** Cold-start read-only Dreamer explorer and Parent icebreaker synthesizer. */
+  readonly dreamer: HeartbeatDreamer
+  /** Isolated interruptible async background task coordinator. */
+  readonly tasks: BackgroundTaskCoordinator
 
   /**
    * @param ports - services the heartbeat reads and calls.
    * @param options - validated settings.
    */
   constructor(private readonly ports: HeartbeatPorts, private readonly options: HeartbeatServiceOptions) {
+    const notify = (): void => { this.emitChange() }
+    this.eventBus = new ProactiveEventBus({
+      clock: ports.clock,
+      maxHistory: options.maxEventHistory ?? 200,
+      dedupeWindowMs: options.eventDedupeWindowMs ?? 60_000,
+      onChange: notify,
+      onSourceError: (sourceName, error) => {
+        this.ports.logger.warn(`heartbeat: proactive event source '${sourceName}' failed.`, error)
+      },
+    })
+    this.breakers = new CircuitBreakerRegistry({
+      ...DEFAULT_BREAKER_CONFIG,
+      ...(options.circuitBreaker ?? {}),
+    })
+    this.dreamer = new HeartbeatDreamer({
+      clock: ports.clock,
+      notesDir: options.dreamerNotesDir,
+      workspaceRoots: options.dreamerWorkspaceRoots,
+      onChange: notify,
+    })
+    this.tasks = new BackgroundTaskCoordinator(ports.clock, notify)
     for (const customClass of options.customAgendaClasses ?? []) {
       this.registerAgendaClass(customClass)
     }
@@ -192,6 +288,16 @@ export class HeartbeatServiceImpl implements HeartbeatService {
   }
 
   /** @inheritDoc */
+  allTicks(range?: HeartbeatTickRange): readonly HeartbeatTickRecord[] {
+    const since = range?.since?.getTime()
+    return [...this.ports.domain.table('ticks').entries()]
+      .map(([, record]) => record)
+      .filter(record => since === undefined || record.at >= since)
+      .sort((a, b) => b.at - a.at)
+      .slice(0, range?.limit ?? 100)
+  }
+
+  /** @inheritDoc */
   async idleBudget(resident: ResidentId): Promise<IdleBudgetStatus | undefined> {
     const view = this.ports.residents.get(resident)
     const spec = view === undefined ? undefined : this.specOf(view)
@@ -210,6 +316,238 @@ export class HeartbeatServiceImpl implements HeartbeatService {
       exhausted: isExhausted(allowance, spend),
       day: localTime(now, spec.timeZone).day,
     }
+  }
+
+  /** @inheritDoc */
+  enqueueEvent(input: ProactiveEventInput): Promise<ProactiveEvent> {
+    return this.eventBus.enqueueEvent(input)
+  }
+
+  /** @inheritDoc */
+  registerEventSource(source: ProactiveEventSource): () => void {
+    return this.eventBus.registerEventSource(source)
+  }
+
+  /** @inheritDoc */
+  listRecentEvents(query: ProactiveEventQuery = {}): readonly ProactiveEvent[] {
+    return this.eventBus.listRecentEvents(query)
+  }
+
+  /** @inheritDoc */
+  activeScratchpads(): readonly HeartbeatCycleScratchpadSnapshot[] {
+    return [...this.openScratchpads.values()].map(pad => pad.snapshot())
+  }
+
+  /** @inheritDoc */
+  lastScratchpad(resident?: ResidentId): HeartbeatCycleScratchpadSnapshot | undefined {
+    return resident === undefined ? this.latestScratchpad : this.lastScratchpadByResident.get(resident)
+  }
+
+  /** @inheritDoc */
+  circuitBreakerState(key: string): CircuitBreakerSnapshot {
+    return this.breakers.state(key, this.ports.clock.now().getTime())
+  }
+
+  /** @inheritDoc */
+  listCircuitBreakers(): readonly CircuitBreakerSnapshot[] {
+    return this.breakers.list(this.ports.clock.now().getTime())
+  }
+
+  /** @inheritDoc */
+  resetCircuitBreaker(key: string): CircuitBreakerSnapshot {
+    const cleared = this.breakers.reset(key, this.ports.clock.now().getTime())
+    this.emitChange()
+    return cleared
+  }
+
+  /** @inheritDoc */
+  pauseProactive(): void {
+    if (this.proactivePaused) return
+    this.proactivePaused = true
+    this.emitChange()
+  }
+
+  /** @inheritDoc */
+  resumeProactive(): void {
+    if (!this.proactivePaused) return
+    this.proactivePaused = false
+    this.emitChange()
+  }
+
+  /** @inheritDoc */
+  isProactivePaused(): boolean {
+    return this.proactivePaused
+  }
+
+  /** @inheritDoc */
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  /** @inheritDoc */
+  runDreamCycle(options: DreamCycleOptions = {}): Promise<DreamNote | undefined> {
+    return this.dreamer.runDreamCycle(options)
+  }
+
+  /** @inheritDoc */
+  listDreamNotes(
+    options: { readonly includeConsumed?: boolean | undefined; readonly limit?: number | undefined } = {},
+  ): readonly DreamNote[] {
+    return this.dreamer.listDreamNotes(options)
+  }
+
+  /** @inheritDoc */
+  getDreamStatus(): DreamStatus {
+    return this.dreamer.getDreamStatus()
+  }
+
+  /** @inheritDoc */
+  consumeDreamNotes(noteIds?: readonly string[]): Promise<readonly DreamNote[]> {
+    return this.dreamer.consumeDreamNotes(noteIds)
+  }
+
+  /** @inheritDoc */
+  synthesizeIcebreaker(options: SynthesizeIcebreakerOptions = {}): Promise<IcebreakerCard | undefined> {
+    return this.dreamer.synthesizeIcebreaker(options)
+  }
+
+  /** @inheritDoc */
+  getLatestIcebreaker(): IcebreakerCard | undefined {
+    return this.dreamer.getLatestIcebreaker()
+  }
+
+  /** @inheritDoc */
+  registerDreamContextProvider(provider: DreamContextProvider): () => void {
+    return this.dreamer.registerContextProvider(provider)
+  }
+
+  /** @inheritDoc */
+  startAsyncTask(request: StartAsyncTaskRequest): AsyncTaskRecord {
+    return this.tasks.startAsyncTask(request)
+  }
+
+  /** @inheritDoc */
+  checkpointTask(taskId: AsyncTaskId, input: CheckpointTaskInput): TaskCheckpoint {
+    return this.tasks.checkpointTask(taskId, input)
+  }
+
+  /** @inheritDoc */
+  pauseTask(taskId: AsyncTaskId, reason: string = 'manual'): AsyncTaskRecord {
+    return this.tasks.pauseTask(taskId, reason)
+  }
+
+  /** @inheritDoc */
+  resumeTask(taskId: AsyncTaskId): AsyncTaskRecord {
+    return this.tasks.resumeTask(taskId)
+  }
+
+  /** @inheritDoc */
+  steerTask(taskId: AsyncTaskId, instruction: string): AsyncTaskRecord {
+    return this.tasks.steerTask(taskId, instruction)
+  }
+
+  /** @inheritDoc */
+  cancelTask(taskId: AsyncTaskId, reason: string = 'cancelled'): AsyncTaskRecord {
+    return this.tasks.cancelTask(taskId, reason)
+  }
+
+  /** @inheritDoc */
+  completeTask(taskId: AsyncTaskId, summary?: string, artifacts?: readonly AsyncTaskArtifact[]): AsyncTaskRecord {
+    return this.tasks.completeTask(taskId, summary, artifacts)
+  }
+
+  /** @inheritDoc */
+  listAsyncTasks(filter: AsyncTaskFilter = {}): readonly AsyncTaskRecord[] {
+    return this.tasks.listAsyncTasks(filter)
+  }
+
+  /** @inheritDoc */
+  interruptForUserActivity(activity: UserActivityInterrupt): readonly AsyncTaskRecord[] {
+    return this.tasks.interruptForUserActivity(activity)
+  }
+
+  /** @inheritDoc */
+  resumeIdleTasks(): readonly AsyncTaskRecord[] {
+    return this.tasks.resumeIdleTasks()
+  }
+
+  /** @inheritDoc */
+  async collectPersonalAgenda(now: Date = this.ports.clock.now()): Promise<readonly AgendaItem[]> {
+    return this.agenda.collect(PERSONAL_AGENT_ID, now)
+  }
+
+  /** @inheritDoc */
+  async runPersonalCycle(
+    now: Date = this.ports.clock.now(),
+    evaluator?: (items: readonly AgendaItem[]) => string | Promise<string>,
+  ): Promise<PersonalCycleResult> {
+    const at = now.getTime()
+    const tickId = HeartbeatTickId(`${PERSONAL_AGENT_ID}:${at}`)
+    const scratchpad = this.openScratchpad(tickId, PERSONAL_AGENT_ID, at)
+    if (this.proactivePaused) {
+      const snap = this.closeScratchpad(scratchpad, 'deferred', at)
+      await this.store(PERSONAL_AGENT_ID, { id: tickId, at, state: 'deferred', reason: 'proactive-paused', agenda: countByClass([]) })
+      return { tickId, outcome: 'deferred', reason: 'proactive-paused', agenda: [], scratchpad: snap }
+    }
+    const breaker = this.breakers.evaluate(PERSONAL_AGENT_ID, at)
+    if (breaker.open) {
+      const snap = this.closeScratchpad(scratchpad, 'deferred', at)
+      await this.store(PERSONAL_AGENT_ID, { id: tickId, at, state: 'deferred', reason: 'circuit-open', agenda: countByClass([]) })
+      return { tickId, outcome: 'deferred', reason: 'circuit-open', agenda: [], scratchpad: snap }
+    }
+    for (const probe of this.probes) {
+      if (await probe.isBusy(PERSONAL_AGENT_ID)) {
+        const reason = `busy:${probe.name}`
+        const snap = this.closeScratchpad(scratchpad, 'deferred', at)
+        await this.store(PERSONAL_AGENT_ID, { id: tickId, at, state: 'deferred', reason, agenda: countByClass([]) })
+        return { tickId, outcome: 'deferred', reason, agenda: [], scratchpad: snap }
+      }
+    }
+    const items = await this.collectPersonalAgenda(now)
+    this.eventBus.drainQueued(PERSONAL_AGENT_ID, this.options.maxAgendaItems)
+    const classified: ClassifiedItem[] = items.map(entry => ({ item: entry, agendaClass: this.classes.get(entry) ?? 'check' }))
+    const counts = countByClass(classified)
+    if (items.length === 0) {
+      scratchpad.append('suppression', 'empty-agenda', at)
+      const snap = this.closeScratchpad(scratchpad, 'nothing-to-report', at)
+      this.breakers.recordSuccess(PERSONAL_AGENT_ID, at)
+      await this.store(PERSONAL_AGENT_ID, { id: tickId, at, state: 'nothing-to-report', reason: 'empty-agenda', agenda: counts })
+      return { tickId, outcome: 'nothing-to-report', reason: 'empty-agenda', agenda: [], scratchpad: snap }
+    }
+    for (const entry of items) scratchpad.append('agenda', `${entry.kind}: ${entry.summary}`, at)
+    try {
+      const reply = evaluator === undefined
+        ? items.map(entry => `- ${entry.summary}`).join('\n')
+        : await evaluator(items)
+      const endAt = this.ports.clock.now().getTime()
+      scratchpad.append('model-reply', reply, endAt)
+      if (isSilentHeartbeatReply(reply)) {
+        scratchpad.append('suppression', 'silent-ack', endAt)
+        const snap = this.closeScratchpad(scratchpad, 'nothing-to-report', endAt)
+        this.breakers.recordSuccess(PERSONAL_AGENT_ID, endAt)
+        await this.store(PERSONAL_AGENT_ID, { id: tickId, at, state: 'nothing-to-report', reason: 'model-acknowledged', agenda: counts })
+        return { tickId, outcome: 'nothing-to-report', reason: 'model-acknowledged', agenda: items, scratchpad: snap }
+      }
+      const snap = this.closeScratchpad(scratchpad, 'reported', endAt)
+      this.breakers.recordSuccess(PERSONAL_AGENT_ID, endAt)
+      this.breakers.recordNotification(PERSONAL_AGENT_ID, endAt)
+      await this.store(PERSONAL_AGENT_ID, { id: tickId, at, state: 'reported', reason: 'personal-cycle-reported', agenda: counts })
+      return { tickId, outcome: 'reported', reason: 'personal-cycle-reported', agenda: items, scratchpad: snap }
+    } catch (error: unknown) {
+      const endAt = this.ports.clock.now().getTime()
+      const message = error instanceof Error ? error.message : String(error)
+      scratchpad.append('error', message, endAt)
+      const snap = this.closeScratchpad(scratchpad, 'dropped', endAt)
+      this.breakers.recordFailure(PERSONAL_AGENT_ID, endAt)
+      await this.store(PERSONAL_AGENT_ID, { id: tickId, at, state: 'dropped', reason: 'personal-cycle-error', agenda: counts })
+      return { tickId, outcome: 'dropped', reason: 'personal-cycle-error', agenda: items, scratchpad: snap }
+    }
+  }
+
+  /** Stop registered event sources on shutdown. */
+  dispose(): void {
+    this.eventBus.dispose()
   }
 
   /**
@@ -234,7 +572,8 @@ export class HeartbeatServiceImpl implements HeartbeatService {
       const spec = this.specOf(view)
       return spec === undefined ? undefined : { minutes: spec.intervalMinutes, jitterMinutes: spec.jitterMinutes }
     } catch (error: unknown) {
-      this.warnOnce(`spec:${resident}:${view.charterRevision}`, `heartbeat: resident '${resident}' has no heartbeat until its charter is amended.`, error)
+      this.warnOnce(`spec:${resident}:${view.charterRevision}`,
+        `heartbeat: resident '${resident}' has no heartbeat until its charter is amended.`, error)
       return undefined
     }
   }
@@ -258,9 +597,11 @@ export class HeartbeatServiceImpl implements HeartbeatService {
   /** Ledger sink of the duty source: an empty agenda is a silent tick. */
   readonly ledger: HeartbeatLedger = {
     recordNoop: (resident, event) => {
+      const at = event.occurredAt.getTime()
+      this.breakers.recordSuccess(resident, at)
       this.enqueue(() => this.store(resident, {
-        id: HeartbeatTickId(`${resident}:${event.occurredAt.getTime()}`),
-        at: event.occurredAt.getTime(),
+        id: HeartbeatTickId(`${resident}:${at}`),
+        at,
         state: 'nothing-to-report',
         reason: 'empty-agenda',
         agenda: countByClass([]),
@@ -283,6 +624,12 @@ export class HeartbeatServiceImpl implements HeartbeatService {
     const defer = (reason: string, retryInMinutes?: number): HeartbeatGateVerdict => {
       this.recordEarly(resident, now, 'deferred', reason)
       return retryInMinutes === undefined ? { run: false } : { run: false, retryInMinutes }
+    }
+    if (this.proactivePaused) return defer('proactive-paused')
+    const breaker = this.breakers.evaluate(resident, now.getTime())
+    if (breaker.open && breaker.retryAt !== undefined) {
+      const waitMinutes = Math.max(1 / 60, (breaker.retryAt - now.getTime()) / 60_000)
+      return defer('circuit-open', waitMinutes)
     }
     const windows = evaluateWindows(spec, now)
     if (!windows.open) return defer(windows.reason, windows.retryInMinutes)
@@ -307,7 +654,7 @@ export class HeartbeatServiceImpl implements HeartbeatService {
   }
 
   /**
-   * Render the light context of a non-empty beat and remember its plan until the turn ends.
+   * Render the light context of a non-empty beat inside an isolated ephemeral scratchpad and remember its plan until the turn ends.
    * @param resident - resident that beats.
    * @param agenda - items collected by {@link agenda}.
    * @param now - beat instant.
@@ -319,6 +666,7 @@ export class HeartbeatServiceImpl implements HeartbeatService {
     const counts = countByClass(items)
     const local = localTime(now, spec.timeZone)
     const reflectDay = counts.reflect > 0 ? local.day : undefined
+    this.eventBus.drainQueued(resident, this.options.maxAgendaItems)
     const { memory } = this.ports
     let notes: { content: string; untrusted: boolean } | undefined
     let bundle: Awaited<ReturnType<MemoryService['compile']>> | undefined
@@ -336,9 +684,12 @@ export class HeartbeatServiceImpl implements HeartbeatService {
         this.ports.logger.warn(`heartbeat: tick context for resident '${resident}' has no memory this time.`, error)
       }
     }
-    const id = HeartbeatTickId(`${resident}:${now.getTime()}`)
+    const at = now.getTime()
+    const id = HeartbeatTickId(`${resident}:${at}`)
+    const scratchpad = this.openScratchpad(id, resident, at)
+    for (const entry of items) scratchpad.append('agenda', `[${entry.agendaClass}] ${entry.item.summary}`, at)
     this.plans.set(eventIdOf(resident, now), {
-      id, resident, at: now.getTime(), counts, reflectDay, firstSeq: undefined, sessionId: undefined, resolved: false,
+      id, resident, at, counts, reflectDay, scratchpad, firstSeq: undefined, sessionId: undefined, resolved: false,
     })
     return [{
       type: 'text',
@@ -367,6 +718,7 @@ export class HeartbeatServiceImpl implements HeartbeatService {
       decision = await this.ports.duties.deliver(event, { deferredRedelivery: 'caller' })
     } catch (error: unknown) {
       this.ports.logger.warn(`heartbeat: admission of the tick of resident '${resident}' failed.`, error)
+      this.breakers.recordFailure(resident, this.ports.clock.now().getTime())
       this.fail(event.id, plan, 'dropped', 'admission-error')
       return
     }
@@ -395,7 +747,8 @@ export class HeartbeatServiceImpl implements HeartbeatService {
   }
 
   /**
-   * Fold one committed Session event: match tick triggers to their thread, then resolve them when the turn ends.
+   * Fold one committed Session event: match tick triggers to their thread, pause conflicting background tasks on
+   * interactive user messages, and resolve ticks when their turn ends.
    * @param session - Session that committed the event.
    * @param event - the committed event.
    */
@@ -403,7 +756,13 @@ export class HeartbeatServiceImpl implements HeartbeatService {
     if (event.type === 'user/message') {
       const { source } = event.data
       const plan = source.kind === 'duty-trigger' && source.eventId !== undefined ? this.plans.get(source.eventId) : undefined
-      if (plan === undefined || plan.resolved) return
+      if (plan === undefined) {
+        if (source.kind !== 'duty-trigger') {
+          this.tasks.interruptForUserActivity({ sessionId: session.id, note: 'user-activity' })
+        }
+        return
+      }
+      if (plan.resolved) return
       plan.sessionId = session.id
       plan.firstSeq ??= event.seq
       const watch = this.watches.get(session.id) ?? { plans: [], lastText: '' }
@@ -431,11 +790,22 @@ export class HeartbeatServiceImpl implements HeartbeatService {
 
   private resolveTurn(session: Session, watch: SessionWatch, end: SessionEvent<'turn/end'>): void {
     const completed = end.data.reason.kind === 'completed'
-    const silent = completed && watch.lastText.trim() === NOTHING_TO_REPORT
+    const silent = completed && isSilentHeartbeatReply(watch.lastText)
     const outcome: TickOutcome = !completed ? 'dropped' : silent ? 'nothing-to-report' : 'reported'
     const reason = completed ? (silent ? 'model-acknowledged' : 'model-reported') : `turn-${end.data.reason.kind}`
+    const nowMs = this.ports.clock.now().getTime()
     for (const plan of watch.plans) {
       plan.resolved = true
+      if (watch.lastText.trim() !== '') plan.scratchpad.append('model-reply', watch.lastText, nowMs)
+      if (silent) plan.scratchpad.append('suppression', 'silent-ack', nowMs)
+      if (!completed) {
+        plan.scratchpad.append('error', reason, nowMs)
+        this.breakers.recordFailure(plan.resident, nowMs)
+      } else {
+        this.breakers.recordSuccess(plan.resident, nowMs)
+        if (outcome === 'reported') this.breakers.recordNotification(plan.resident, nowMs)
+      }
+      this.closeScratchpad(plan.scratchpad, outcome, nowMs)
       this.enqueue(async () => {
         const record: HeartbeatTickRecord = {
           id: plan.id, residentId: plan.resident, at: plan.at, state: outcome, reason, agenda: plan.counts,
@@ -444,6 +814,7 @@ export class HeartbeatServiceImpl implements HeartbeatService {
         await this.ports.domain.table('ticks').put(plan.id, record)
         session.append('heartbeat/tick', { tick: plan.id, at: plan.at, outcome, reason, agenda: plan.counts }, { ignorable: true })
         if (outcome === 'reported' && plan.reflectDay !== undefined) await this.recordRetrospective(session, plan, watch.lastText, end.seq)
+        this.emitChange()
       })
       this.dropPlan(plan)
     }
@@ -468,6 +839,33 @@ export class HeartbeatServiceImpl implements HeartbeatService {
     }
   }
 
+  private openScratchpad(tickId: HeartbeatTickId, resident: ResidentId, at: number): HeartbeatCycleScratchpad {
+    this.scratchpadSeq += 1
+    const pad = new HeartbeatCycleScratchpad(`scratchpad:${resident}:${at}:${this.scratchpadSeq}`, tickId, resident, at)
+    this.openScratchpads.set(pad.id, pad)
+    this.emitChange()
+    return pad
+  }
+
+  private closeScratchpad(pad: HeartbeatCycleScratchpad, outcome: TickOutcome, at: number): HeartbeatCycleScratchpadSnapshot {
+    const snapshot = pad.close(outcome, at)
+    this.openScratchpads.delete(pad.id)
+    this.latestScratchpad = snapshot
+    this.lastScratchpadByResident.set(pad.residentId, snapshot)
+    this.emitChange()
+    return snapshot
+  }
+
+  private emitChange(): void {
+    for (const listener of this.listeners) {
+      try {
+        listener()
+      } catch (_error: unknown) {
+        // An observer listener failure must not disrupt heartbeat scheduling or persistence.
+      }
+    }
+  }
+
   private dropPlan(plan: TickPlan): void {
     for (const [key, candidate] of this.plans) if (candidate === plan) this.plans.delete(key)
   }
@@ -475,6 +873,9 @@ export class HeartbeatServiceImpl implements HeartbeatService {
   private fail(eventId: string, plan: TickPlan, outcome: 'deferred' | 'dropped', reason: string): void {
     plan.resolved = true
     this.plans.delete(eventId)
+    const nowMs = this.ports.clock.now().getTime()
+    plan.scratchpad.append('error', reason, nowMs)
+    this.closeScratchpad(plan.scratchpad, outcome, nowMs)
     this.enqueue(() => this.store(plan.resident, { id: plan.id, at: plan.at, state: outcome, reason, agenda: plan.counts }))
   }
 
@@ -490,6 +891,7 @@ export class HeartbeatServiceImpl implements HeartbeatService {
     const resolvedAt = row.state === 'dispatched' ? undefined : this.ports.clock.now().getTime()
     await this.ports.domain.table('ticks').put(row.id, { ...row, residentId: resident, ...resolvedAt === undefined ? {} : { resolvedAt } })
     await this.prune()
+    this.emitChange()
   }
 
   private async prune(): Promise<void> {

@@ -32,6 +32,8 @@ export interface Config {
    * under the same per-directory trimmed-content dedup; empty disables the overlay.
    */
   localInstructionFileCandidates?: string[]
+  /** Register the canonical Orsus rich-layout system prompt guidance when `systemPrompt` is mounted (default false). */
+  includeRichLayoutGuidance?: boolean
 }
 
 export const Config: z<Config> = z.object({
@@ -40,6 +42,7 @@ export const Config: z<Config> = z.object({
   maxSourceBytes: z.number().step(1).min(1).default(DEFAULT_MAX_SOURCE_BYTES),
   instructionFileCandidates: z.array(z.string()).default([...DEFAULT_INSTRUCTION_FILE_CANDIDATES]),
   localInstructionFileCandidates: z.array(z.string()).default([...DEFAULT_LOCAL_INSTRUCTION_FILE_CANDIDATES]),
+  includeRichLayoutGuidance: z.boolean().default(false),
 })
 
 /** Normalized instruction discovery configuration. */
@@ -55,6 +58,7 @@ export interface ResolvedDiscoveryConfig {
 export interface ResolvedConfig extends ResolvedDiscoveryConfig {
   maxBytes: number
   maxSourceBytes: number
+  includeRichLayoutGuidance: boolean
 }
 
 /**
@@ -96,6 +100,7 @@ export function resolveConfig(config: Config): ResolvedConfig {
     }),
     maxBytes: config.maxBytes,
     maxSourceBytes: config.maxSourceBytes ?? DEFAULT_MAX_SOURCE_BYTES,
+    includeRichLayoutGuidance: config.includeRichLayoutGuidance ?? false,
   }
 }
 

@@ -11,6 +11,7 @@ import type { ResidentIdentityFields } from '@moonweaveai/orsus-experimental-res
 import type {
   AutonomyLevel, DutyId, MemberRef, ResidentId, TopicKey,
 } from '@moonweaveai/orsus-experimental-resident/types'
+import type { SocialAttentionGateDelegate } from './interruption-types.ts'
 
 export type { DutyId, MemberRef, ResidentId, TopicKey } from '@moonweaveai/orsus-experimental-resident/types'
 
@@ -413,6 +414,14 @@ export interface AdmittedTrigger {
  */
 export type DutyAdmissionHook = (trigger: AdmittedTrigger) => Promise<void>
 
+/** High-priority interactive user activity observed by duty admission (used to pause conflicting background tasks). */
+export interface DutyUserActivity {
+  readonly residentId?: ResidentId | undefined
+  readonly conversationId?: string | undefined
+  readonly principal?: string | undefined
+  readonly at: number
+}
+
 /** Public service interface provided at `ctx.duties`. */
 export interface DutyService {
   /**
@@ -517,4 +526,25 @@ export interface DutyService {
    * @returns a disposer that removes the hook.
    */
   beforeDelivery(hook: DutyAdmissionHook): () => void
+
+  /**
+   * Register the canonical Social Attention Interrupt Gate (`ctx.intervention`) so duty components delegate to one gate.
+   * @param gate - canonical gate delegate.
+   * @returns idempotent disposer detaching the gate if it is still current.
+   */
+  setInterruptGate(gate: SocialAttentionGateDelegate): () => void
+
+  /**
+   * Read the currently registered canonical Social Attention Interrupt Gate, if any.
+   * @returns canonical gate delegate or `undefined`.
+   */
+  interruptGate(): SocialAttentionGateDelegate | undefined
+
+  /**
+   * Subscribe to interactive human activity admitted through direct messages or `chat`/`owner` triggers so background
+   * proactive tasks can pause cleanly without cross-talk.
+   * @param listener - invoked with interactive activity details.
+   * @returns idempotent disposer.
+   */
+  onUserActivity(listener: (activity: DutyUserActivity) => void): () => void
 }

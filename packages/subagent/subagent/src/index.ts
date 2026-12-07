@@ -76,9 +76,41 @@ import type { SubagentCatalogEntry } from './projection-types.ts'
 import { subagentIdentityProjectionDefinition, subagentTimingProjectionDefinition } from './projection.ts'
 import { subagentCatalogProjectionDefinition } from './catalog.ts'
 import { deliverSubagentPrompt } from './internal.ts'
+import { HarnessRegistry } from './harness-registry.ts'
+import { HarnessScheduler } from './harness-scheduler.ts'
+import { HarnessFleetController } from './harness-fleet-controller.ts'
 
 export type {} from './catalog.ts'
 export * from './out-of-process.ts'
+export { HARNESS_CAPABILITY_KEYS, HARNESS_FAMILIES } from './harness-types.ts'
+export type * from './harness-types.ts'
+export { classifyHarnessApprovalRisk, forwardHarnessApproval } from './harness-approval.ts'
+export type { HarnessApprovalForwardRequest, HarnessApprovalForwardResult } from './harness-approval.ts'
+export {
+  HarnessRegistry,
+  parseCliVersion,
+  resolveExecutableOnPath,
+} from './harness-registry.ts'
+export type {
+  DynamicAcpLauncher,
+  HarnessAdapterRunResult,
+  HarnessCustomStore,
+  HarnessExecutionAdapter,
+  HarnessExecutionHandle,
+  HarnessExecutionRequest,
+  HarnessProbeCommandResult,
+  HarnessProbeDeps,
+  HarnessRegistryConfig,
+} from './harness-registry.ts'
+export { HarnessScheduler } from './harness-scheduler.ts'
+export type {
+  HarnessDispatchContext,
+  HarnessRunListFilter,
+  HarnessSchedulerConfig,
+  HarnessWorktreePool,
+  ProvisionedHarnessWorktree,
+} from './harness-scheduler.ts'
+export { HarnessFleetController } from './harness-fleet-controller.ts'
 export { AssistantOutputFold, finalAssistantOutput } from './assistant-output.ts'
 export { SubagentRunId } from './types.ts'
 export type {
@@ -232,6 +264,9 @@ export class SubagentRuntime extends TypertRemoteService {
     // Archive admission: this runtime is the owner that knows which live
     // children descend from a Session and how a parent stops them.
     ctx.inject(['agents'], (agentsCtx: Context) => { installSubagentArchiveAdmission(agentsCtx) })
+    if (ctx.get('harnessRegistry') === undefined) ctx.plugin(HarnessRegistry)
+    if (ctx.get('harnessScheduler') === undefined) ctx.plugin(HarnessScheduler)
+    if (ctx.get('harnessFleet') === undefined) ctx.plugin(HarnessFleetController)
   }
 
   /**

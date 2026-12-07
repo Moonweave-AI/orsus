@@ -8,11 +8,13 @@
   "include": [
     "src/client",
     "src/home",
+    "src/proactive",
     "src/css-modules.d.ts"
   ],
   "exclude": [
     "src/home/domain.ts",
-    "src/home/storage.ts"
+    "src/home/storage.ts",
+    "src/proactive/domain.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },

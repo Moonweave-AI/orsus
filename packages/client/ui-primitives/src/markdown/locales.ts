@@ -38,6 +38,66 @@ export interface IntelligentUiLabels {
   readonly resultLabel: string
   /** Label for recommended/highlighted option badge. */
   readonly recommended: string
+  /** Default label for info callouts. */
+  readonly calloutInfo: string
+  /** Default label for tip callouts. */
+  readonly calloutTip: string
+  /** Default label for warning callouts. */
+  readonly calloutWarning: string
+  /** Default label for danger callouts. */
+  readonly calloutDanger: string
+  /** Default label for note callouts. */
+  readonly calloutNote: string
+  /** Status badge label for completed timeline milestones. */
+  readonly statusDone: string
+  /** Status badge label for active/in-progress timeline milestones. */
+  readonly statusActive: string
+  /** Status badge label for pending timeline milestones. */
+  readonly statusPending: string
+  /** Status badge label for blocked timeline milestones. */
+  readonly statusBlocked: string
+  /** Placeholder text for data-table live search filter input. */
+  readonly searchPlaceholder: string
+  /** Accessible label for clearing the data-table search filter. */
+  readonly clearFilter: string
+  /** Empty-state text when data-table filtering yields zero matching rows. */
+  readonly noMatchingRows: string
+  /** Accessible sort direction description for ascending column sort. */
+  readonly sortAscending: string
+  /** Accessible sort direction description for descending column sort. */
+  readonly sortDescending: string
+  /** Accessible sort hint for unsorted sortable columns. */
+  readonly sortUnsorted: string
+  /** View toggle label for unified diff presentation. */
+  readonly diffUnified: string
+  /** View toggle label for side-by-side split diff presentation. */
+  readonly diffSplit: string
+  /** Column header label for the before side in split diff view. */
+  readonly diffBefore: string
+  /** Column header label for the after side in split diff view. */
+  readonly diffAfter: string
+  /** Accessible button label for the previous carousel slide. */
+  readonly carouselPrevious: string
+  /** Accessible button label for the next carousel slide. */
+  readonly carouselNext: string
+  /** Accessible region label for carousel slide indicator navigation. */
+  readonly carouselNavigation: string
+  /** Confirmation feedback label when an action button copies its prompt. */
+  readonly actionCopied: string
+  /** Accessible button label for Mermaid zoom out control. */
+  readonly zoomOut: string
+  /** Accessible button label for Mermaid zoom reset control. */
+  readonly zoomReset: string
+  /** Accessible button label for Mermaid zoom in control. */
+  readonly zoomIn: string
+  /** Button label to expand a sandboxed HTML preview frame. */
+  readonly htmlExpand: string
+  /** Button label to collapse an expanded sandboxed HTML preview frame. */
+  readonly htmlCollapse: string
+  /** Button label to reset a sandboxed HTML preview frame. */
+  readonly htmlReset: string
+  /** Notice shown when a nested layout exceeds maximum recursion depth. */
+  readonly nestedLimitNotice: string
 }
 
 /** Simplified Chinese dictionary for Intelligent UI surfaces. */
@@ -58,6 +118,36 @@ export const intelligentUiZh: IntelligentUiLabels = {
   optionsAria: '可选项列表',
   resultLabel: '计算结果',
   recommended: '推荐',
+  calloutInfo: '信息',
+  calloutTip: '建议',
+  calloutWarning: '注意',
+  calloutDanger: '警告',
+  calloutNote: '备注',
+  statusDone: '已完成',
+  statusActive: '进行中',
+  statusPending: '待处理',
+  statusBlocked: '已阻塞',
+  searchPlaceholder: '搜索表格内容…',
+  clearFilter: '清除筛选',
+  noMatchingRows: '没有匹配的行',
+  sortAscending: '升序排列',
+  sortDescending: '降序排列',
+  sortUnsorted: '点击排序',
+  diffUnified: '合并视图',
+  diffSplit: '分栏视图',
+  diffBefore: '修改前',
+  diffAfter: '修改后',
+  carouselPrevious: '上一页',
+  carouselNext: '下一页',
+  carouselNavigation: '幻灯片导航',
+  actionCopied: '已复制提示词',
+  zoomOut: '缩小',
+  zoomReset: '重置缩放',
+  zoomIn: '放大',
+  htmlExpand: '展开',
+  htmlCollapse: '收起',
+  htmlReset: '重置',
+  nestedLimitNotice: '已达到嵌套布局最大深度',
 }
 
 /** English dictionary for Intelligent UI surfaces. */
@@ -78,6 +168,36 @@ export const intelligentUiEn: IntelligentUiLabels = {
   optionsAria: 'Selectable options',
   resultLabel: 'Result',
   recommended: 'Recommended',
+  calloutInfo: 'Info',
+  calloutTip: 'Tip',
+  calloutWarning: 'Warning',
+  calloutDanger: 'Danger',
+  calloutNote: 'Note',
+  statusDone: 'Done',
+  statusActive: 'Active',
+  statusPending: 'Pending',
+  statusBlocked: 'Blocked',
+  searchPlaceholder: 'Filter rows…',
+  clearFilter: 'Clear filter',
+  noMatchingRows: 'No matching rows',
+  sortAscending: 'Sorted ascending',
+  sortDescending: 'Sorted descending',
+  sortUnsorted: 'Click to sort',
+  diffUnified: 'Unified',
+  diffSplit: 'Split',
+  diffBefore: 'Before',
+  diffAfter: 'After',
+  carouselPrevious: 'Previous slide',
+  carouselNext: 'Next slide',
+  carouselNavigation: 'Slide navigation',
+  actionCopied: 'Prompt copied',
+  zoomOut: 'Zoom out',
+  zoomReset: 'Reset zoom',
+  zoomIn: 'Zoom in',
+  htmlExpand: 'Expand',
+  htmlCollapse: 'Collapse',
+  htmlReset: 'Reset',
+  nestedLimitNotice: 'Maximum nested layout depth reached',
 }
 
 /**

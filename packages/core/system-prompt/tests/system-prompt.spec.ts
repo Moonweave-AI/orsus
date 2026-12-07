@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import SystemPrompt, {
-  AssembleContext, PromptAssembly, renderContextSections, renderContextSnapshot, renderPrompt,
+  AssembleContext,
+  PromptAssembly,
+  RICH_LAYOUT_GUIDANCE_SECTION,
+  RICH_LAYOUT_GUIDANCE_SECTION_NAME,
+  SECTION_ORDERS,
+  registerRichLayoutGuidance,
+  renderContextSections,
+  renderContextSnapshot,
+  renderPrompt,
+  richLayoutGuidancePlugin,
 } from '@moonweaveai/orsus-system-prompt'
 import type { PromptContextOrderName, PromptSectionOrderName } from '@moonweaveai/orsus-system-prompt'
 
@@ -20,7 +29,7 @@ const SECTION_ORDER_NAMES = [
   'TOOL_GREP', 'TOOL_JOBS', 'TOOL_PTY', 'TOOL_WEB_SEARCH', 'TOOL_WEB_FETCH',
   'TOOL_LSP', 'TOOL_SESSION_QUERY', 'TOOL_GOAL', 'TOOL_WORKFLOW',
   'TOOL_RALPH', 'TOOL_SUBAGENT', 'TOOL_REPORT', 'TOOLS_SDK',
-  'DELIVERABLE_FILE_REFERENCES', 'STRUCTURED_OUTPUT',
+  'DELIVERABLE_FILE_REFERENCES', 'RICH_LAYOUT_GUIDANCE', 'STRUCTURED_OUTPUT',
   'HARNESS_SOURCE', 'WEB_SURFACE', 'DEPLOYMENT_PERSONA_SUFFIX',
 ] as const satisfies readonly PromptSectionOrderName[]
 const CONTEXT_ORDER_NAMES = [
@@ -800,13 +809,74 @@ describe('SystemPrompt', () => {
     })
 
     it('never re-scans substituted values (a value containing {{sneaky}} stays literal)', () => {
-      const text = renderPrompt({
+      expect(renderPrompt({
         sections: [{ name: 's', text: 'v = {{model}}!' }],
         contexts: [],
         tools: [],
         variables: { model: 'literal {{sneaky}} inside' },
-      })
-      expect(text).toBe('v = literal {{sneaky}} inside!')
+      })).toBe('v = literal {{sneaky}} inside!')
+    })
+  })
+
+  describe('rich layout guidance', () => {
+    it('exports SECTION_ORDERS.RICH_LAYOUT_GUIDANCE among reusable sections before host-local sections', async () => {
+      const ctx = new Context()
+      try {
+        await ctx.plugin(SystemPrompt)
+        expect(SECTION_ORDERS.RICH_LAYOUT_GUIDANCE).toBe(ctx.systemPrompt.getSectionOrder('RICH_LAYOUT_GUIDANCE'))
+        expect(SECTION_ORDERS.RICH_LAYOUT_GUIDANCE).toBeGreaterThan(SECTION_ORDERS.DELIVERABLE_FILE_REFERENCES)
+        expect(SECTION_ORDERS.RICH_LAYOUT_GUIDANCE).toBeLessThan(SECTION_ORDERS.STRUCTURED_OUTPUT)
+        expect(SECTION_ORDERS.RICH_LAYOUT_GUIDANCE).toBeLessThan(SECTION_ORDERS.HARNESS_SOURCE)
+      } finally {
+        await ctx.fiber.dispose()
+      }
+    })
+
+    it('injects concise model-agnostic rich-layout guidance via config, helper, or plugin without interpolation errors', async () => {
+      const ctx = new Context()
+      try {
+        await ctx.plugin(SystemPrompt, { includeRichLayoutGuidance: true })
+        const assembly = await ctx.systemPrompt.assemble()
+        expect(assembly.sections.some(s => s.name === RICH_LAYOUT_GUIDANCE_SECTION_NAME)).toBe(true)
+        const rendered = renderPrompt(assembly)
+        expect(rendered).toContain('stat-grid')
+        expect(rendered).toContain('data-table')
+        expect(rendered).toContain('timeline')
+        expect(rendered).toContain('callout')
+        expect(rendered).toContain('diff')
+        expect(rendered).toContain('grid')
+        expect(rendered).toContain('accordion')
+        expect(rendered).toContain('carousel')
+        expect(rendered).toContain('actions')
+        expect(rendered).toContain('mermaid')
+        expect(rendered).toContain('html-preview')
+        expect(RICH_LAYOUT_GUIDANCE_SECTION.interpolate).toBe(false)
+      } finally {
+        await ctx.fiber.dispose()
+      }
+
+      const helperCtx = new Context()
+      try {
+        await helperCtx.plugin(SystemPrompt)
+        const dispose = registerRichLayoutGuidance(helperCtx)
+        expect((await helperCtx.systemPrompt.assemble()).sections.some(s => s.name === RICH_LAYOUT_GUIDANCE_SECTION_NAME)).toBe(true)
+        dispose()
+        expect((await helperCtx.systemPrompt.assemble()).sections.some(s => s.name === RICH_LAYOUT_GUIDANCE_SECTION_NAME)).toBe(false)
+      } finally {
+        await helperCtx.fiber.dispose()
+      }
+
+      const pluginCtx = new Context()
+      try {
+        await pluginCtx.plugin(SystemPrompt)
+        const fork = pluginCtx.plugin(richLayoutGuidancePlugin)
+        await fork.await()
+        expect((await pluginCtx.systemPrompt.assemble()).sections.some(s => s.name === RICH_LAYOUT_GUIDANCE_SECTION_NAME)).toBe(true)
+        await fork.dispose()
+        expect((await pluginCtx.systemPrompt.assemble()).sections.some(s => s.name === RICH_LAYOUT_GUIDANCE_SECTION_NAME)).toBe(false)
+      } finally {
+        await pluginCtx.fiber.dispose()
+      }
     })
   })
 })

@@ -1,0 +1,482 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 360px;
+  padding: 16px;
+  color: var(--dsx-text-1);
+  background: var(--dsx-surface);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font: var(--dsx-type-card);
+  color: var(--dsx-text-1);
+}
+
+.subtitle {
+  margin: 0;
+  font: var(--dsx-type-meta);
+  color: var(--dsx-text-3);
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.searchInput {
+  flex: 1 1 220px;
+  min-width: 160px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--dsx-border);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsx-sunken);
+  color: var(--dsx-text-1);
+  font: var(--dsx-type-ui-regular);
+}
+
+.searchInput:focus-visible,
+.fieldInput:focus-visible,
+.fieldTextarea:focus-visible,
+.fieldSelect:focus-visible {
+  outline: 2px solid var(--dsx-ring);
+  outline-offset: 1px;
+}
+
+.checkboxLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: var(--dsx-type-meta);
+  color: var(--dsx-text-2);
+  cursor: pointer;
+}
+
+.layerBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.layerChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--dsx-border);
+  border-radius: 999px;
+  corner-shape: round;
+  background: transparent;
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-meta);
+  cursor: pointer;
+}
+
+.layerChip:hover {
+  background: var(--dsx-hover);
+}
+
+.layerChipActive {
+  border-color: var(--dsx-accent);
+  background: var(--dsx-accent-soft);
+  color: var(--dsx-accent-text);
+}
+
+.viewTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--dsx-border);
+  padding-bottom: 8px;
+}
+
+.viewTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-ui-regular);
+  cursor: pointer;
+}
+
+.viewTab:hover {
+  background: var(--dsx-hover);
+}
+
+.viewTabActive {
+  background: var(--dsx-accent-soft);
+  color: var(--dsx-accent-text);
+  font: var(--dsx-type-ui);
+}
+
+.tabCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsx-sunken);
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-micro);
+}
+
+.banner {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsx-sunken);
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-meta);
+}
+
+.bannerError {
+  color: var(--dsx-danger-text);
+}
+
+.createForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--dsx-border);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsx-sunken);
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  font: var(--dsx-type-micro);
+  color: var(--dsx-text-3);
+}
+
+.fieldInput,
+.fieldTextarea,
+.fieldSelect {
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 1px solid var(--dsx-border);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsx-surface);
+  color: var(--dsx-text-1);
+  font: var(--dsx-type-ui-regular);
+}
+
+.fieldTextarea {
+  min-height: 64px;
+  resize: vertical;
+}
+
+.formFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--dsx-border);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsx-surface);
+}
+
+.cardArchived {
+  opacity: 0.72;
+}
+
+.cardHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsx-sunken);
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-micro);
+}
+
+.pillAccent {
+  background: var(--dsx-accent-soft);
+  color: var(--dsx-accent-text);
+}
+
+.pillDanger {
+  color: var(--dsx-danger-text);
+}
+
+.statement {
+  margin: 0;
+  font: var(--dsx-type-body);
+  color: var(--dsx-text-1);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font: var(--dsx-type-meta);
+  color: var(--dsx-text-3);
+}
+
+.actionsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.actionBtn {
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--dsx-border);
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-meta);
+  cursor: pointer;
+}
+
+.actionBtn:hover:not(:disabled) {
+  background: var(--dsx-hover);
+  color: var(--dsx-text-1);
+}
+
+.actionBtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.actionBtnPrimary {
+  border-color: var(--dsx-accent);
+  background: var(--dsx-accent-soft);
+  color: var(--dsx-accent-text);
+}
+
+.editBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 14px;
+  border-left: 2px solid var(--dsx-border);
+}
+
+.timelineItem {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--dsx-border);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsx-surface);
+}
+
+.timelineDot {
+  position: absolute;
+  left: -21px;
+  top: 14px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsx-accent);
+}
+
+.reliabilityTrack {
+  width: 100%;
+  max-width: 240px;
+  height: 6px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsx-sunken);
+  overflow: hidden;
+}
+
+.reliabilityFill {
+  height: 100%;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsx-accent);
+}
+
+.graphWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.graphToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.graphCanvasWrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--dsx-border);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsx-sunken);
+}
+
+.graphSvg {
+  display: block;
+  width: 100%;
+  min-width: 480px;
+  height: 300px;
+}
+
+.graphNode {
+  cursor: pointer;
+}
+
+.graphNodeCircle {
+  fill: var(--dsx-surface);
+  stroke: var(--dsx-accent);
+  stroke-width: 1.5;
+}
+
+.graphNodeCircleFocused {
+  fill: var(--dsx-accent-soft);
+  stroke: var(--dsx-accent);
+  stroke-width: 2.5;
+}
+
+.graphNodeLabel {
+  fill: var(--dsx-text-1);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.graphEdgeActive {
+  stroke: var(--dsx-accent);
+  stroke-width: 1.6;
+  fill: none;
+}
+
+.graphEdgeSuperseded {
+  stroke: var(--dsx-text-3);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+  fill: none;
+}
+
+.graphEdgeLabel {
+  fill: var(--dsx-text-2);
+  font-size: 10px;
+}
+
+.conflictGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.conflictOption {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--dsx-border);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsx-sunken);
+}
+
+.sectionHeading {
+  margin: 0;
+  font: var(--dsx-type-ui);
+  color: var(--dsx-text-1);
+}
+
+.empty {
+  margin: 0;
+  padding: 20px 12px;
+  text-align: center;
+  color: var(--dsx-text-3);
+  font: var(--dsx-type-ui-regular);
+}

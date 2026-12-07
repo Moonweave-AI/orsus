@@ -33,6 +33,10 @@ import {
   createSwarmTimelineController,
   type SwarmTimelineActions,
 } from './swarm-timeline-store.ts'
+import {
+  createHarnessFleetController,
+  type HarnessFleetActions,
+} from './harness-fleet-store.ts'
 import type { SwarmSourceKind } from './swarm-data.ts'
 import { SwarmComposerChip, type SwarmComposerChipInjected } from './SwarmComposerChip.tsx'
 import {
@@ -167,6 +171,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
 
   const orgStore = createOrgSnapshotStore(ctx)
   const timeline = createSwarmTimelineController(ctx)
+  const harnessFleet = createHarnessFleetController(ctx)
   const swarmModes = createSwarmModeRegistry()
   const observatoryScope = createSnapshotStore<SwarmObservatoryScope>(DEFAULT_OBSERVATORY_SCOPE)
   const observatoryUi = createSnapshotStore<SwarmObservatoryUiState>(DEFAULT_OBSERVATORY_UI_STATE)
@@ -515,6 +520,21 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     refresh: timeline.refresh,
   }
 
+  const harnessFleetActions: HarnessFleetActions = {
+    refresh: harnessFleet.refresh,
+    probeHarnesses: harnessFleet.probeHarnesses,
+    registerCustomHarness: harnessFleet.registerCustomHarness,
+    removeCustomHarness: harnessFleet.removeCustomHarness,
+    dispatchRun: harnessFleet.dispatchRun,
+    fanOutRuns: harnessFleet.fanOutRuns,
+    steerRun: harnessFleet.steerRun,
+    pauseRun: harnessFleet.pauseRun,
+    resumeRun: harnessFleet.resumeRun,
+    cancelRun: harnessFleet.cancelRun,
+    loadRunDiff: harnessFleet.loadRunDiff,
+    acceptFanOutWinner: harnessFleet.acceptFanOutWinner,
+  }
+
   const pageActions: SwarmPageInjected = {
     hooks: {
       org: orgStore,
@@ -522,8 +542,10 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
       ui: observatoryUi,
       spaceScope: spaceScopeStore,
       timeline: timeline.store,
+      harnessFleet: harnessFleet.store,
     },
     timelineActions,
+    harnessFleetActions,
     createSwarmSession,
     openOrgPage,
     decideApproval,
@@ -531,6 +553,10 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     setActiveView: (view) => {
       const current = observatoryUi.getSnapshot()
       if (current.activeView !== view) observatoryUi.set({ ...current, activeView: view })
+    },
+    setActiveMode: (mode) => {
+      const current = observatoryUi.getSnapshot()
+      if (current.activeMode !== mode) observatoryUi.set({ ...current, activeMode: mode })
     },
     setActiveEntryId: (entryId) => {
       const current = observatoryUi.getSnapshot()
@@ -628,6 +654,17 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
         section: 'commands',
         keywords: ['swarm', 'multi-agent', 'orchestration', 'workbench', 'waves'],
         onSelect: () => { openSwarmPage() },
+      },
+      {
+        id: 'command:harness-fleet',
+        title: t('harness.paletteOpen'),
+        section: 'commands',
+        keywords: ['harness', 'fleet', 'worktree', 'claude', 'codex', 'acp', 'fanout'],
+        onSelect: () => {
+          const current = observatoryUi.getSnapshot()
+          observatoryUi.set({ ...current, activeMode: 'harnessFleet' })
+          openSwarmPage()
+        },
       },
     ]), 'client-ui-agent-team: palette entry')
   })

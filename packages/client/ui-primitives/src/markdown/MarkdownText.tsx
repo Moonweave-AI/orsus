@@ -12,11 +12,17 @@
  */
 
 import { memo, useContext, useMemo, useRef } from 'react'
-import type { ReactNode } from 'react'
+import type { Key, ReactNode } from 'react'
+import type { Root } from 'mdast'
 import clsx from 'clsx'
 import { EntitySurfaceContext, type EntitySurfaceHost } from '../EntitySurfaceContext.tsx'
-import { IncrementalMarkdownParser } from './incremental.ts'
+import { IncrementalMarkdownParser, type PositionedBlock } from './incremental.ts'
 import { defaultIntelligentMarkdownLabels } from './locales.ts'
+import {
+  MarkdownDelegateProvider,
+  useMarkdownDelegate,
+  type MarkdownActionPromptHandler,
+} from './MarkdownDelegate.tsx'
 import { parseGfm, parseGfmWithMath } from './parse.ts'
 import {
   collectReferenceTargets, createReferenceTargets, renderBlocks, renderFootnoteSection,
@@ -66,41 +72,11 @@ function renderSettled(
   return section === null ? blocks : [...blocks, '\n', section]
 }
 
-/** Streaming Intelligent UI render: heals incomplete Markdown before parsing. */
-function renderIntelligentStreaming(
-  text: string,
-  labels: MarkdownLabels,
-  renderInlineText: ((text: string) => ReactNode) | undefined,
-  entitySurface: EntitySurfaceHost | null | undefined,
-): ReactNode[] {
-  const { healed, hasUnclosedUiFence } = analyzeStreamingMarkdown(text)
-  const root = parseGfmWithMath(healed)
-  const targets = createReferenceTargets()
-  collectReferenceTargets(root.children, targets)
-  const positioned = root.children.map((node, index) => ({
-    node,
-    key: node.position?.start.offset ?? -(index + 1),
-  }))
-  const lastBlock = positioned[positioned.length - 1]
-  const unclosedUiBlockKey = hasUnclosedUiFence && lastBlock?.node.type === 'code'
-    ? lastBlock.key
-    : undefined
-  const context: MarkdownRenderContext = {
-    streaming: true,
-    labels,
-    fileMentions: undefined,
-    pathImages: undefined,
-    targets,
-    footnoteOrder: [],
-    footnoteCounts: new Map(),
-    intelligentUi: true,
-    ...(unclosedUiBlockKey !== undefined ? { unclosedUiBlockKey } : {}),
-    ...(renderInlineText !== undefined ? { renderInlineText } : {}),
-    ...(entitySurface != null ? { entitySurface } : {}),
-  }
-  const blocks = wrapBlockChildren(renderBlocks(positioned, context), false)
-  const section = renderFootnoteSection(context)
-  return section === null ? blocks : [...blocks, '\n', section]
+interface CachedTailCodeElement {
+  readonly lang: string | null | undefined
+  readonly value: string
+  readonly unclosed: boolean
+  readonly element: ReactNode
 }
 
 /**
@@ -108,15 +84,21 @@ function renderIntelligentStreaming(
  * the frozen blocks' cached elements, and the reference/footnote state their
  * rendering consumed (footnote numbering assigned to frozen references is
  * final, so the tail continues from a copy of it each frame).
+ *
+ * When `intelligentUi` is enabled, completed prefix blocks (including closed
+ * `ui`/`widget`/`mermaid`/`html` fences) freeze identically to standard
+ * streaming, while Streamdown healing runs strictly on the unstable tail slice.
  */
-class StreamingRenderer {
-  private readonly parser = new IncrementalMarkdownParser(parseGfm)
+export class StreamingRenderer {
+  private readonly parseGrammar: (text: string) => Root
+  private readonly parser: IncrementalMarkdownParser
   private generation = -1
   private frozenCount = 0
   private frozenElements: ReactNode[] = []
   private frozenTargets: ReferenceTargets = createReferenceTargets()
   private frozenFootnoteOrder: string[] = []
   private frozenFootnoteCounts = new Map<string, number>()
+  private tailCodeCache = new Map<Key, CachedTailCodeElement>()
   private lastText: string | null = null
   private lastRendered: ReactNode[] = []
 
@@ -124,12 +106,19 @@ class StreamingRenderer {
    * @param labels - Localized Markdown chrome baked into cached elements; the owner replaces the renderer when it changes.
    * @param renderInlineText - Optional inline text segment renderer preserved across streaming blocks.
    * @param entitySurface - Optional shell EntitySurfaceHost preserved across streaming blocks.
+   * @param intelligentUi - Enable incremental Intelligent UI streaming with tail-only Streamdown healing.
+   * @param grammar - Optional grammar override (defaults to `parseGfmWithMath` for Intelligent UI, `parseGfm` otherwise).
    */
   constructor(
     private readonly labels: MarkdownLabels,
     private readonly renderInlineText?: (text: string) => ReactNode,
     private readonly entitySurface?: EntitySurfaceHost | null,
-  ) {}
+    private readonly intelligentUi = false,
+    grammar?: (text: string) => Root,
+  ) {
+    this.parseGrammar = grammar ?? (intelligentUi ? parseGfmWithMath : parseGfm)
+    this.parser = new IncrementalMarkdownParser(this.parseGrammar)
+  }
 
   /**
    * Render the current accumulated text. Idempotent per text value, so React
@@ -139,7 +128,7 @@ class StreamingRenderer {
    */
   render(text: string): ReactNode[] {
     if (text === this.lastText) return this.lastRendered
-    const { frozen, tail, generation } = this.parser.update(text)
+    const { frozen, tail, generation, tailStart } = this.parser.update(text)
     if (generation !== this.generation) {
       this.generation = generation
       this.frozenCount = 0
@@ -147,7 +136,27 @@ class StreamingRenderer {
       this.frozenTargets = createReferenceTargets()
       this.frozenFootnoteOrder = []
       this.frozenFootnoteCounts = new Map()
+      this.tailCodeCache.clear()
     }
+
+    let activeTail: readonly PositionedBlock[] = tail
+    let unclosedUiBlockKey: Key | undefined
+    if (this.intelligentUi) {
+      const tailSource = text.slice(tailStart)
+      const analysis = analyzeStreamingMarkdown(tailSource)
+      if (analysis.healed !== tailSource && analysis.hasUnclosedFence !== true) {
+        const healedRoot = this.parseGrammar(analysis.healed)
+        activeTail = healedRoot.children.map((node, index) => ({
+          node,
+          key: node.position?.start.offset === undefined ? -(index + 1) : tailStart + node.position.start.offset,
+        }))
+      }
+      const lastBlock = activeTail[activeTail.length - 1]
+      if (analysis.hasUnclosedUiFence && lastBlock?.node.type === 'code') {
+        unclosedUiBlockKey = lastBlock.key
+      }
+    }
+
     const newlyFrozen = frozen.slice(this.frozenCount)
     collectReferenceTargets(newlyFrozen.map(block => block.node), this.frozenTargets)
     // Targets visible this frame: everything frozen so far plus the current
@@ -157,7 +166,7 @@ class StreamingRenderer {
       definitions: new Map(this.frozenTargets.definitions),
       footnotes: new Map(this.frozenTargets.footnotes),
     }
-    collectReferenceTargets(tail.map(block => block.node), frameTargets)
+    collectReferenceTargets(activeTail.map(block => block.node), frameTargets)
     if (newlyFrozen.length > 0) {
       const frozenContext: MarkdownRenderContext = {
         streaming: true,
@@ -167,15 +176,34 @@ class StreamingRenderer {
         targets: frameTargets,
         footnoteOrder: this.frozenFootnoteOrder,
         footnoteCounts: this.frozenFootnoteCounts,
+        ...(this.intelligentUi ? { intelligentUi: true } : {}),
         ...(this.renderInlineText !== undefined ? { renderInlineText: this.renderInlineText } : {}),
         ...(this.entitySurface != null ? { entitySurface: this.entitySurface } : {}),
       }
       // Separator newlines are cached alongside the elements so the
       // assembled children match the settled pipeline's block wrapping.
       const batch = [...this.frozenElements]
-      for (const element of renderBlocks(newlyFrozen, frozenContext)) {
-        if (batch.length > 0) batch.push('\n')
-        batch.push(element)
+      for (const block of newlyFrozen) {
+        const cached = this.intelligentUi && block.node.type === 'code'
+          ? this.tailCodeCache.get(block.key)
+          : undefined
+        let element: ReactNode
+        if (
+          cached !== undefined
+          && block.node.type === 'code'
+          && !cached.unclosed
+          && cached.lang === block.node.lang
+          && cached.value === block.node.value
+        ) {
+          element = cached.element
+        } else {
+          element = renderBlocks([block], frozenContext)[0] ?? null
+        }
+        this.tailCodeCache.delete(block.key)
+        if (element !== null) {
+          if (batch.length > 0) batch.push('\n')
+          batch.push(element)
+        }
       }
       this.frozenElements = batch
       this.frozenCount = frozen.length
@@ -188,13 +216,49 @@ class StreamingRenderer {
       targets: frameTargets,
       footnoteOrder: [...this.frozenFootnoteOrder],
       footnoteCounts: new Map(this.frozenFootnoteCounts),
+      ...(this.intelligentUi ? { intelligentUi: true } : {}),
+      ...(unclosedUiBlockKey !== undefined ? { unclosedUiBlockKey } : {}),
       ...(this.renderInlineText !== undefined ? { renderInlineText: this.renderInlineText } : {}),
       ...(this.entitySurface != null ? { entitySurface: this.entitySurface } : {}),
     }
     const children = [...this.frozenElements]
-    for (const element of renderBlocks(tail, tailContext)) {
-      if (children.length > 0) children.push('\n')
-      children.push(element)
+    if (this.intelligentUi) {
+      const nextCache = new Map<Key, CachedTailCodeElement>()
+      for (const block of activeTail) {
+        let element: ReactNode
+        if (block.node.type === 'code') {
+          const isUnclosed = unclosedUiBlockKey === block.key
+          const prev = this.tailCodeCache.get(block.key)
+          if (
+            prev !== undefined
+            && prev.lang === block.node.lang
+            && prev.value === block.node.value
+            && prev.unclosed === isUnclosed
+          ) {
+            element = prev.element
+          } else {
+            element = renderBlocks([block], tailContext)[0] ?? null
+          }
+          nextCache.set(block.key, {
+            lang: block.node.lang,
+            value: block.node.value,
+            unclosed: isUnclosed,
+            element,
+          })
+        } else {
+          element = renderBlocks([block], tailContext)[0] ?? null
+        }
+        if (element !== null) {
+          if (children.length > 0) children.push('\n')
+          children.push(element)
+        }
+      }
+      this.tailCodeCache = nextCache
+    } else {
+      for (const element of renderBlocks(activeTail, tailContext)) {
+        if (children.length > 0) children.push('\n')
+        children.push(element)
+      }
     }
     const section = renderFootnoteSection(tailContext)
     if (section !== null) children.push('\n', section)
@@ -247,40 +311,60 @@ export interface MarkdownTextProps {
   readonly intelligentUi?: boolean | undefined
   /** Optional inline text segment renderer (such as `@mention` avatar chips) applied outside links and code. */
   readonly renderInlineText?: ((text: string) => ReactNode) | undefined
+  /** Optional interactive follow-up action handler for rich widget buttons; overrides enclosing delegate when provided. */
+  readonly onActionPrompt?: MarkdownActionPromptHandler | undefined
 }
 
 export const MarkdownText = memo(function MarkdownText({
-  text, streaming = false, labels, fileMentions, pathImages, variant = 'body', intelligentUi = false, renderInlineText,
+  text, streaming = false, labels, fileMentions, pathImages, variant = 'body', intelligentUi = false,
+  renderInlineText, onActionPrompt,
 }: MarkdownTextProps) {
   const entitySurface = useContext(EntitySurfaceContext)
+  const outerDelegate = useMarkdownDelegate()
   const streamRef = useRef<StreamingRenderer | null>(null)
   const streamDepsRef = useRef<{
     labels: MarkdownLabels
     renderInlineText: ((text: string) => ReactNode) | undefined
     entitySurface: EntitySurfaceHost | null
-  }>({ labels, renderInlineText, entitySurface })
+    intelligentUi: boolean
+  }>({ labels, renderInlineText, entitySurface, intelligentUi })
   const children = useMemo(() => {
     if (!streaming) {
       streamRef.current = null
       return renderSettled(text, labels, fileMentions, pathImages, intelligentUi, renderInlineText, entitySurface)
-    }
-    if (intelligentUi) {
-      streamRef.current = null
-      return renderIntelligentStreaming(text, labels, renderInlineText, entitySurface)
     }
     if (
       streamRef.current === null
       || streamDepsRef.current.labels !== labels
       || streamDepsRef.current.renderInlineText !== renderInlineText
       || streamDepsRef.current.entitySurface !== entitySurface
+      || streamDepsRef.current.intelligentUi !== intelligentUi
     ) {
-      streamRef.current = new StreamingRenderer(labels, renderInlineText, entitySurface)
-      streamDepsRef.current = { labels, renderInlineText, entitySurface }
+      streamRef.current = new StreamingRenderer(labels, renderInlineText, entitySurface, intelligentUi)
+      streamDepsRef.current = { labels, renderInlineText, entitySurface, intelligentUi }
     }
     return streamRef.current.render(text)
   }, [text, streaming, labels, fileMentions, pathImages, intelligentUi, renderInlineText, entitySurface])
-  return <div className={clsx(css.markdown, variant === 'compact' && css.compact)}
-    data-markdown-variant={variant === 'compact' ? variant : undefined}>{children}</div>
+  const content = (
+    <div
+      className={clsx(css.markdown, variant === 'compact' && css.compact)}
+      data-markdown-variant={variant === 'compact' ? variant : undefined}
+    >
+      {children}
+    </div>
+  )
+  if (onActionPrompt === undefined) return content
+  return (
+    <MarkdownDelegateProvider
+      openExternalLink={outerDelegate.openExternalLink}
+      openInternalLink={outerDelegate.openInternalLink}
+      openFile={outerDelegate.openFile}
+      fileImages={outerDelegate.fileImages}
+      onActionPrompt={onActionPrompt}
+    >
+      {content}
+    </MarkdownDelegateProvider>
+  )
 })
 
 /** Props of {@link IntelligentMarkdown}. */

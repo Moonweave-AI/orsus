@@ -13142,6 +13142,9 @@ importers:
       '@moonweaveai/orsus-experimental-workspace-work':
         specifier: workspace:*
         version: link:../workspace-work
+      '@moonweaveai/orsus-experimental-worktree':
+        specifier: workspace:*
+        version: link:../worktree
       '@moonweaveai/orsus-persona':
         specifier: workspace:*
         version: link:../../preset/persona
@@ -13157,6 +13160,15 @@ importers:
       '@moonweaveai/orsus-storage-sqlite':
         specifier: workspace:*
         version: link:../../storage/storage-sqlite
+      '@moonweaveai/orsus-subagent-acp':
+        specifier: workspace:*
+        version: link:../../subagent/subagent-acp
+      '@moonweaveai/orsus-subagent-claude-code':
+        specifier: workspace:*
+        version: link:../../subagent/subagent-claude-code
+      '@moonweaveai/orsus-subagent-codex':
+        specifier: workspace:*
+        version: link:../../subagent/subagent-codex
       '@moonweaveai/orsus-time-context':
         specifier: workspace:*
         version: link:../../context/time-context

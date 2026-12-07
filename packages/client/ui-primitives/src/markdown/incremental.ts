@@ -57,6 +57,8 @@ export interface IncrementalBlocks {
   readonly tail: readonly PositionedBlock[]
   /** Bumped whenever non-append input discards the frozen prefix; callers drop caches keyed on it. */
   readonly generation: number
+  /** Character offset in the accumulated source where the unstable tail slice begins. */
+  readonly tailStart: number
 }
 
 /**
@@ -286,6 +288,7 @@ export class IncrementalMarkdownParser {
       frozen: state.frozen,
       tail,
       generation: this.generation,
+      tailStart: this.tailStart,
     }
     this.openFence = {
       ...state,
@@ -353,7 +356,7 @@ export class IncrementalMarkdownParser {
       node,
       key: blockKey(node, base, index),
     }))
-    this.cached = { frozen: [...this.frozen], tail, generation: this.generation }
+    this.cached = { frozen: [...this.frozen], tail, generation: this.generation, tailStart: this.tailStart }
     this.openFence = this.openFenceState(text, base, tail, this.cached.frozen)
     return this.cached
   }
