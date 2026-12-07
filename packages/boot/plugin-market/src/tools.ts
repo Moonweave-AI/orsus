@@ -111,6 +111,8 @@ function registerTool(ctx: Context): void {
               ...entry.homepage === undefined ? {} : { homepage: entry.homepage },
               ...entry.repository === undefined ? {} : { repository: entry.repository },
               ...entry.metadata.category === undefined ? {} : { category: entry.metadata.category },
+              ...entry.kind === undefined ? {} : { kind: entry.kind },
+              keywords: entry.metadata.keywords,
               labels: entry.metadata.labels,
               sortKeys: entry.metadata.sortKeys,
               installation: entry.installation,

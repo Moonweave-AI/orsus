@@ -1,23 +1,24 @@
 /** Semantic icons, tones, and curated connector brand resolution for Customize shelves and detail headers. */
 import {
-  Activity, Atom, BookOpen, Bot, CalendarClock, CircuitBoard, Cloud, Compass, Container, Cpu, Database, Eye, FileText,
+  Activity, Atom, BookOpen, Bot, CalendarClock, CircuitBoard, Cloud, Code2, Compass, Container, Cpu, Database, Eye, FileText,
   FlaskConical, GitBranch, GitFork, GitMerge, Globe, HardDrive, HeartHandshake, Languages, Layers, Link2, ListChecks,
   MessageSquare, Mic, Monitor, Package, Palette, Play, Plug, Repeat, Rss, Search, Server, Shield, ShieldAlert,
-  ShieldCheck, Sparkles, SquareTerminal, Store, Terminal, TrendingUp, Users,
+  ShieldCheck, Sparkles, SquareTerminal, Store, Terminal, TrendingUp, Users, Wrench,
   type LucideIcon,
 } from 'lucide-react'
 import { matchConnectorBrand, type ConnectorBrand } from './mcp-templates.ts'
-import type { PluginCategory, PluginEntity } from './types.ts'
+import { normalizeExtensionCategory, type ExtensionDomainCategory, type PluginCategory, type PluginEntity } from './types.ts'
 
 /** Semantic color tint token for the unified squircle icon badge. */
 export type IconTone =
   | 'brand'
-  | 'messaging'
-  | 'coding'
-  | 'multimodal'
-  | 'search'
-  | 'devtools'
-  | 'core'
+  | 'development'
+  | 'research'
+  | 'docs'
+  | 'browser-desktop'
+  | 'data-ops'
+  | 'communication'
+  | 'custom'
   | 'skill'
   | 'feed'
   | 'connector'
@@ -125,13 +126,33 @@ export function pluginIcon(item: { readonly id: string; readonly name?: string |
   return Package
 }
 
-const CATEGORY_TONES: Readonly<Record<PluginCategory, IconTone>> = {
-  messaging: 'messaging',
-  coding: 'coding',
-  multimodal: 'multimodal',
-  'search-data': 'search',
-  devtools: 'devtools',
-  core: 'core',
+const CATEGORY_TONES: Readonly<Record<ExtensionDomainCategory, IconTone>> = {
+  development: 'development',
+  research: 'research',
+  docs: 'docs',
+  'browser-desktop': 'browser-desktop',
+  'data-ops': 'data-ops',
+  communication: 'communication',
+  custom: 'custom',
+}
+
+const CATEGORY_ICONS: Readonly<Record<ExtensionDomainCategory, LucideIcon>> = {
+  development: Code2,
+  research: Search,
+  docs: FileText,
+  'browser-desktop': Monitor,
+  'data-ops': Database,
+  communication: MessageSquare,
+  custom: Wrench,
+}
+
+/**
+ * Resolve the section header icon for one semantic domain category.
+ * @param category - semantic domain category.
+ * @returns matching Lucide icon component.
+ */
+export function categoryIconOf(category: ExtensionDomainCategory): LucideIcon {
+  return CATEGORY_ICONS[category]
 }
 
 /**
@@ -143,12 +164,13 @@ export function iconToneOf(item: {
   readonly id: string
   readonly name?: string | undefined
   readonly kind: PluginEntity['kind']
-  readonly category?: PluginCategory | undefined
+  readonly category?: PluginCategory | string | undefined
 }): IconTone {
   const brand = connectorBrandOf(item)
   if (brand !== undefined) return brand
   if (item.kind === 'connector') return 'connector'
   if (item.id === 'feeds') return 'feed'
-  if (item.category !== undefined) return CATEGORY_TONES[item.category]
+  const normalized = normalizeExtensionCategory(item.category)
+  if (normalized !== undefined) return CATEGORY_TONES[normalized]
   return 'brand'
 }

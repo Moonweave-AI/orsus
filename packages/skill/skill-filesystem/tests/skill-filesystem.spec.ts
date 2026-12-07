@@ -919,4 +919,46 @@ describe('FileSystemSkillProvider', () => {
       }
     }
   })
+
+  it('loads normalized skills written to $ORSUS_HOME/skills immediately on skill-filesystem/reload without CLI HMAC', async () => {
+    const home = await tempDir('normalized-reload')
+    const dshHome = join(home, '.orsus')
+    const ctx = await setupLocal(home, { dshHome, watch: false })
+    try {
+      expect(await ctx.skills.list()).toEqual([])
+
+      const skillDir = join(dshHome, 'skills', 'internet-skill')
+      await mkdir(skillDir, { recursive: true })
+      await writeFile(
+        join(skillDir, 'SKILL.md'),
+        [
+          '---',
+          'name: internet-skill',
+          'description: Normalized skill installed from GitHub',
+          'category: development',
+          'source: https://github.com/acme/skills/tree/main/internet-skill',
+          'version: 1.0.0',
+          '---',
+          '',
+          '# Steps',
+          'Run tests before merging.',
+          '',
+        ].join('\n'),
+      )
+
+      const changes: number[] = []
+      const stop = ctx.on('skills/change', () => { changes.push(1) })
+      ctx.emit('skill-filesystem/reload', join(skillDir, 'SKILL.md'))
+      stop()
+
+      expect(changes.length).toBeGreaterThanOrEqual(1)
+      const listed = await ctx.skills.list()
+      expect(listed.map(item => item.name)).toEqual(['internet-skill'])
+      const loaded = await ctx.skills.get('internet-skill')
+      expect(loaded?.description).toBe('Normalized skill installed from GitHub')
+      expect(loaded?.content).toContain('Run tests before merging.')
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
 })

@@ -71,6 +71,8 @@ export interface Config {
   launchCommand: string
   /** Python executable with the AT-SPI introspection bindings. */
   pythonCommand: string
+  /** Keep one persistent Python AT-SPI2 + window-metadata JSON-RPC daemon per container desktop session. */
+  persistentDaemon: boolean
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
@@ -113,6 +115,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   ydotooldCommand: command('ydotoold'),
   launchCommand: command('gtk-launch'),
   pythonCommand: command('/usr/bin/python3'),
+  persistentDaemon: z.boolean().default(true),
 })
 
 /** Settings after resolution: the input backend is always known. */

@@ -18,6 +18,23 @@ import { createPlaces, placesFromHost, type PlacesPort } from './places.ts'
 import { FavoritesSection } from './PlacesSection.tsx'
 import { HeaderLeadingControls } from './HeaderLeadingControls.tsx'
 import { SidebarRoot } from './SidebarRoot.tsx'
+import {
+  SidebarUpdatePill,
+  UpdateStatusCard,
+  type SidebarUpdateInjected,
+  type SidebarUpdatePillProps,
+  type SidebarUpdateTranslate,
+  type UpdateStatusCardProps,
+} from './SidebarUpdatePill.tsx'
+import {
+  ShellUpdateSource,
+  readDesktopUpdateBridge,
+  type ShellUpdateBridge,
+  type ShellUpdateFailureKind,
+  type ShellUpdatePresentation,
+  type ShellUpdateSourceOptions,
+  type ShellUpdateView,
+} from './update-source.ts'
 import { installJumpShortcuts } from './jump-shortcuts.ts'
 import { arrangeNavigation } from './navigation.ts'
 import { en, zh, type SidebarKey } from './locales.ts'
@@ -28,6 +45,23 @@ export type {
   SidebarRootComponentProps, SidebarRootInjected, SidebarSectionOwnerProps, SidebarSettingsOwnerProps,
 } from './contract/slots.ts'
 export type { SidebarKey } from './locales.ts'
+export {
+  SidebarUpdatePill,
+  UpdateStatusCard,
+  ShellUpdateSource,
+  readDesktopUpdateBridge,
+}
+export type {
+  SidebarUpdateInjected,
+  SidebarUpdatePillProps,
+  SidebarUpdateTranslate,
+  UpdateStatusCardProps,
+  ShellUpdateBridge,
+  ShellUpdateFailureKind,
+  ShellUpdatePresentation,
+  ShellUpdateSourceOptions,
+  ShellUpdateView,
+}
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -159,6 +193,23 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({
     name: 'sidebar.navigation', id: 'favorites', order: 5, locale: NS, inject: placesProps,
   }, FavoritesSection))
+  const desktopBridge = readDesktopUpdateBridge()
+  const updateSource = new ShellUpdateSource({
+    ...(desktopBridge === undefined ? {} : { bridge: desktopBridge }),
+    ...(remote === undefined ? {} : {
+      hostStatusEndpoint: '/api/updates/status',
+      hostCheckEndpoint: '/api/updates/check',
+    }),
+  })
+  ctx.effect(() => () => { updateSource.dispose() }, 'ui-sidebar: shell updates')
+  const updateProps = (): SidebarUpdateInjected => ({
+    triggerUpdate: () => { updateSource.triggerUpdate() },
+    checkForUpdates: () => { updateSource.checkForUpdates() },
+    hooks: { shellUpdate: updateSource.store },
+  })
+  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+    name: 'sidebar.footer.action', id: 'shell-update', order: 0, locale: NS, inject: updateProps,
+  }, SidebarUpdatePill))
   ctx.effect(() => installJumpShortcuts(panels, ctx.shortcuts, selectPanel), 'ui-sidebar: jump shortcuts')
   ctx.slots.inject('sidebar', () => ctx.slots.register({
     name: 'sidebar',

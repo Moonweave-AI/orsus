@@ -387,4 +387,75 @@ describe('RemoteHelperService and transport primitives', () => {
     expect(listener).toHaveBeenCalledTimes(2)
     await again()
   })
+
+  it('replaces a registered connection atomically and fires a single change notification', async () => {
+    const ctx = new Context()
+    const service = await ctx.plugin(RemoteHelperService)
+    onTestFinished(async () => { await service.dispose() })
+    const changes: (RemoteHelperConnection | undefined)[] = []
+    ctx.remoteHelper.onConnectionChange('ssh-env', () => {
+      changes.push(ctx.remoteHelper.getConnection('ssh-env'))
+    })
+    const makeConn = (tag: string): RemoteHelperConnection => ({
+      ready: Promise.resolve({ ...hello, executable: `/opt/${tag}` }),
+      ptcLaunch: { kind: 'embedded', executable: `/opt/${tag}` },
+      request: vi.fn(),
+      connectStream: vi.fn(),
+      dispose: vi.fn(async () => {}),
+    })
+    const first = makeConn('first')
+    const second = makeConn('second')
+    ctx.remoteHelper.registerConnection('ssh-env', first)
+    const disposeReplaced = ctx.remoteHelper.replaceConnection('ssh-env', second)
+    expect(ctx.remoteHelper.getConnection('ssh-env')).toBe(second)
+    expect(changes).toEqual([first, second])
+    await disposeReplaced()
+    expect(ctx.remoteHelper.getConnection('ssh-env')).toBeUndefined()
+    expect(changes).toEqual([first, second, undefined])
+  })
+
+  it('invokes RemoteHelperClient.onClose on unexpected drop but not on explicit dispose', async () => {
+    const [clientEnd, serverEnd] = duplexPair()
+    const closeListeners = new Set<(error: Error) => void>()
+    const transport: HelperTransport = {
+      kind: 'memory',
+      open: async (): Promise<HelperChannel> => ({
+        input: clientEnd,
+        output: clientEnd,
+        openStream: async () => { throw new Error('unused') },
+        onClose: (listener) => {
+          closeListeners.add(listener)
+          return () => { closeListeners.delete(listener) }
+        },
+        close: async () => { clientEnd.destroy(); serverEnd.destroy() },
+      }),
+      close: async () => {},
+    }
+    const helperPeer = new SshRpcPeer(serverEnd, serverEnd, 64 * 1024, 8, async (method) => {
+      if (method === 'hello') return hello
+      if (method === 'close') return null
+      return null
+    })
+    const client = new RemoteHelperClient(transport, {
+      launch: { kind: 'executable' },
+      workspace: '/workspace',
+      helperHash: hello.hash,
+      requestTimeoutMs: 1000,
+      maxFrameBytes: 64 * 1024,
+      maxPending: 8,
+      leaseMs: 30_000,
+    })
+    onTestFinished(async () => {
+      helperPeer.close()
+      await client.dispose()
+      clientEnd.destroy()
+      serverEnd.destroy()
+    })
+    await client.ready
+    const seen: Error[] = []
+    client.onClose((error) => { seen.push(error) })
+    const drop = new Error('network reset')
+    for (const listener of closeListeners) listener(drop)
+    expect(seen).toEqual([drop])
+  })
 })

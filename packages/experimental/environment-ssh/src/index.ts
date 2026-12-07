@@ -1,6 +1,6 @@
 /**
- * SSH environment provider: binds configured SSH aliases as persistent
- * `isolation: 'remote'` environments of `ctx.environments`.
+ * SSH environment provider: binds static SSH aliases and dynamic SSH profiles as persistent
+ * `isolation: 'remote'` environments of `ctx.environments` and mounts `ctx.sshProfiles`.
  * @module @moonweaveai/orsus-experimental-environment-ssh
  */
 
@@ -9,12 +9,18 @@ import { hydrateProviderRecords } from '@moonweaveai/orsus-experimental-environm
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
 import { SSH_ALIAS_PATTERN, type SshAliasConfig } from './alias.ts'
-import { sshConnectionLinks, type SshHelperLinkFactory } from './link.ts'
+import { createProfileSshLinkFactory, sshConnectionLinks, type SshHelperLinkFactory, type SshProfileLinkFactory } from './link.ts'
+import { SshProfileStore } from './profile-store.ts'
+import { SshProfilesService, type SshProfilesServiceOptions } from './profiles-service.ts'
 import { SshEnvironmentProvider } from './provider.ts'
 
 export * from './alias.ts'
 export * from './link.ts'
 export * from './provider.ts'
+export * from './ssh-config-parser.ts'
+export * from './profile-store.ts'
+export * from './profiles-service.ts'
+export type * from './types.ts'
 
 /** Cordis plugin name. */
 export const name = 'environment-ssh'
@@ -22,14 +28,27 @@ export const name = 'environment-ssh'
 /** Services required before the provider registers. */
 export const inject = ['environments']
 
-/** Deployment configuration of `@moonweaveai/orsus-experimental-environment-ssh`. */
-export interface Config {
-  /** SSH host aliases bound as environments, keyed by the OpenSSH alias; at least one entry. */
-  aliases: Record<string, SshAliasConfig>
+/** Array-form static SSH alias entry accepted in `cordis.yml`. */
+export type SshAliasEntry = SshAliasConfig & {
+  /** OpenSSH alias name. */
+  alias: string
 }
 
-/** Config as written in `cordis.yml`. */
-export type ConfigInput = Config
+/** Deployment configuration of `@moonweaveai/orsus-experimental-environment-ssh`. */
+export interface Config {
+  /**
+   * Static SSH host aliases bound as environments, as a record keyed by alias or an array of entries.
+   * May be omitted or empty (`{}` / `[]`) when profiles are managed dynamically via `ctx.sshProfiles`.
+   */
+  aliases: Record<string, SshAliasConfig> | SshAliasEntry[]
+  /** Optional explicit JSON fallback path for {@link SshProfileStore} when `ctx.storageDomain` is absent. */
+  profilesJsonPath?: string | undefined
+  /** Optional override path to `~/.ssh/config` used by `sshProfiles.importSshConfig`. */
+  sshConfigPath?: string | undefined
+}
+
+/** Config as written in `cordis.yml`; `aliases` may be omitted, `{}`, or `[]`. */
+export type ConfigInput = Partial<Config>
 
 const aliasConfig: z<SshAliasConfig> = z.object({
   launch: z.union([
@@ -51,18 +70,45 @@ const aliasConfig: z<SshAliasConfig> = z.object({
   gpus: z.number(),
 })
 
-/** Validated loader configuration schema. */
+const aliasEntryConfig: z<SshAliasEntry> = z.object({
+  alias: z.string().required(),
+  launch: z.union([
+    z.object({
+      kind: z.const('node-script').required(),
+      node: z.string().required(),
+      bootstrapPath: z.string(),
+      bootstrapHash: z.string(),
+    }),
+    z.object({ kind: z.const('executable').required() }),
+  ]).required(),
+  helper: z.string().required(),
+  helperHash: z.string().required(),
+  workspace: z.string().required(),
+  requestTimeoutMs: z.number(),
+  maxFrameBytes: z.number(),
+  maxPending: z.number(),
+  leaseMs: z.number(),
+  gpus: z.number(),
+})
+
+/** Validated loader configuration schema. Defaults `aliases` to `{}` so empty deployments load cleanly. */
 export const Config: z<ConfigInput, Config> = z.object({
-  aliases: z.dict(aliasConfig).required(),
+  aliases: z.union([z.dict(aliasConfig), z.array(aliasEntryConfig)]).default({}),
+  profilesJsonPath: z.union([z.string().min(1), z.const(undefined)]),
+  sshConfigPath: z.union([z.string().min(1), z.const(undefined)]),
 })
 
 /** Same-process dependencies accepted by {@link createEnvironmentSshPlugin}. */
 export interface EnvironmentSshPluginOptions {
-  /** Opens helper links; defaults to {@link sshConnectionLinks}. */
+  /** Opens helper links for static aliases; defaults to {@link sshConnectionLinks}. */
   readonly links: SshHelperLinkFactory
+  /** Optional link factory for dynamic SSH profiles; defaults to {@link createProfileSshLinkFactory}. */
+  readonly profileLinks?: SshProfileLinkFactory | undefined
+  /** Optional overrides forwarded to {@link SshProfilesService}. */
+  readonly profiles?: Omit<SshProfilesServiceOptions, 'store' | 'provider'> | undefined
 }
 
-/** Cordis plugin object registering the `ssh` environment provider. */
+/** Cordis plugin object registering the `ssh` environment provider and `ctx.sshProfiles`. */
 export interface EnvironmentSshPlugin {
   /** Cordis plugin name. */
   readonly name: typeof name
@@ -71,15 +117,16 @@ export interface EnvironmentSshPlugin {
   /** Validated configuration schema. */
   readonly Config: typeof Config
   /**
-   * Register the `ssh` provider and rehydrate its persisted records.
+   * Register the `ssh` provider, mount `ctx.sshProfiles`, and rehydrate persisted records.
    * @param ctx - Host Cordis context with `environments`.
    * @param config - validated plugin configuration.
    * @throws Error when the configuration is invalid, before anything registers.
    */
-  apply(ctx: Context, config: Config): void
+  apply(ctx: Context, config: ConfigInput): void
 }
 
 const HEX_64 = /^[0-9a-f]{64}$/
+const KNOWN_CONFIG_KEYS = new Set(['aliases', 'profilesJsonPath', 'sshConfigPath'])
 
 /*
  * Mirrors the field checks `SshConnection` applies when it constructs, so an alias that would fail on
@@ -129,11 +176,13 @@ function validateAlias(alias: string, config: SshAliasConfig): void {
   }
 }
 
-function validateConfigAtLoad(config: Config): ReadonlyMap<string, SshAliasConfig> {
-  const unknownKey = Object.keys(config).find(key => key !== 'aliases')
+function validateConfigAtLoad(config: ConfigInput): ReadonlyMap<string, SshAliasConfig> {
+  const unknownKey = Object.keys(config).find(key => !KNOWN_CONFIG_KEYS.has(key))
   if (unknownKey !== undefined) throw new Error(`environment-ssh: unknown config key "${unknownKey}"`)
-  const entries = Object.entries(config.aliases)
-  if (entries.length === 0) throw new Error('environment-ssh: `aliases` must bind at least one SSH alias')
+  const rawAliases = config.aliases ?? {}
+  const entries: Array<[string, SshAliasConfig]> = Array.isArray(rawAliases)
+    ? rawAliases.map(({ alias, ...rest }) => [alias, rest])
+    : Object.entries(rawAliases)
   for (const [alias, aliasEntry] of entries) validateAlias(alias, aliasEntry)
   return new Map(entries)
 }
@@ -157,21 +206,45 @@ export function createEnvironmentSshPlugin(options: EnvironmentSshPluginOptions)
 }
 
 /**
- * Register the `ssh` environment provider with `ctx.environments`.
+ * Register the `ssh` environment provider with `ctx.environments` and mount `ctx.sshProfiles`.
+ * Loads cleanly even with empty `aliases: []` or `aliases: {}`.
  * @param ctx - Host Cordis context with `environments`.
  * @param config - validated plugin configuration.
  * @throws Error when the configuration is invalid, before anything registers.
  */
-export function apply(ctx: Context, config: Config): void {
+export function apply(ctx: Context, config: ConfigInput = {}): void {
   start(ctx, config, { links: sshConnectionLinks })
 }
 /* jscpd:ignore-end */
 
-function start(ctx: Context, config: Config, options: EnvironmentSshPluginOptions): void {
+function start(ctx: Context, config: ConfigInput, options: EnvironmentSshPluginOptions): void {
   const aliases = validateConfigAtLoad(config)
-  const provider = new SshEnvironmentProvider({ aliases, links: options.links })
+  const profileLinks = options.profileLinks ?? createProfileSshLinkFactory({ hostCtx: ctx })
+  const provider = new SshEnvironmentProvider({
+    aliases,
+    links: options.links,
+    profileLinks,
+  })
 
   hydrateProviderRecords(ctx.environments.list({ provider: provider.kind }), provider)
+
+  const store = new SshProfileStore({
+    storageDomain: config.profilesJsonPath !== undefined ? undefined : ctx.get('storageDomain'),
+    jsonPath: config.profilesJsonPath,
+  })
+  const profilesService = new SshProfilesService(ctx, {
+    store,
+    provider,
+    defaultSshConfigPath: config.sshConfigPath ?? options.profiles?.defaultSshConfigPath,
+    homeDir: options.profiles?.homeDir,
+    probe: options.profiles?.probe,
+    executor: options.profiles?.executor,
+    platform: options.profiles?.platform,
+  })
+  // Hydrate stored dynamic profiles in the background without blocking synchronous registration.
+  void profilesService.ensureLoaded().catch((error: unknown) => {
+    ctx.logger.warn('environment-ssh: failed to hydrate dynamic SSH profiles', error)
+  })
 
   // Cordis runs the yielded disposers in reverse: the provider unregisters before its links are released.
   ctx.effect(function* () {

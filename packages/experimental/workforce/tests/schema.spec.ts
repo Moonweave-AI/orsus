@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  requisitionSchema, workforceProposalSchema, workforceRecordSchema, workforceSignalSchema,
+  defaultWorkforceEnvironment, requisitionSchema, workforceProposalSchema, workforceRecordSchema, workforceSignalSchema,
 } from '../src/index.ts'
 
 const base = {
@@ -69,6 +69,18 @@ describe('stored schemas', () => {
     expect(workforceRecordSchema.parse(record).probation).toEqual(probation)
     expect(workforceRecordSchema.parse({ ...record, probation: { ...probation, safetyPassed: true } }).probation)
       .toEqual({ ...probation, safetyPassed: true })
+  })
+
+  it('provides an isolated persistent GUI default environment and validates optional requisition environment policies', () => {
+    const env = defaultWorkforceEnvironment()
+    expect(env).toEqual({
+      mode: 'own',
+      profile: 'gui',
+      persistentVolumes: true,
+      autoFallbackToHost: true,
+    })
+    expect(requisitionSchema.safeParse({ ...base, state: 'requisition', environment: env }).success).toBe(true)
+    expect(requisitionSchema.safeParse({ ...base, state: 'requisition', environment: { mode: 'host' } }).success).toBe(true)
   })
 
 })

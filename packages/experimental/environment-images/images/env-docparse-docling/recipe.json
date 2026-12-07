@@ -19,7 +19,10 @@
   ],
   "lazyServices": [
     { "name": "display", "argv": ["Xvfb", ":99", "-screen", "0", "1280x800x24", "-nolisten", "tcp"], "settleMs": 1000 },
-    { "name": "vnc", "argv": ["x11vnc", "-display", ":99", "-localhost", "-forever", "-shared", "-nopw"], "settleMs": 1000 },
-    { "name": "browser", "argv": ["env", "XDG_CONFIG_HOME=/tmp/gui-browser/xdg-config", "XDG_CACHE_HOME=/tmp/gui-browser/xdg-cache", "chromium", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--user-data-dir=/tmp/gui-browser/profile", "about:blank"], "settleMs": 2000 }
+    { "name": "dbus", "argv": ["dbus-daemon", "--session", "--address=unix:path=/tmp/orsus-dbus.sock", "--nofork", "--nopidfile"], "settleMs": 500 },
+    { "name": "desktop", "argv": ["env", "DISPLAY=:99", "DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/orsus-dbus.sock", "XDG_CONFIG_HOME=/tmp/gui-desktop/xdg-config", "XDG_CACHE_HOME=/tmp/gui-desktop/xdg-cache", "xfce4-session"], "settleMs": 1500 },
+    { "name": "vnc", "argv": ["x11vnc", "-display", ":99", "-localhost", "-rfbport", "5900", "-forever", "-shared", "-nopw"], "settleMs": 1000 },
+    { "name": "novnc", "argv": ["websockify", "--web=/usr/share/novnc", "127.0.0.1:6080", "127.0.0.1:5900"], "settleMs": 1000 },
+    { "name": "browser", "argv": ["env", "DISPLAY=:99", "DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/orsus-dbus.sock", "XDG_CONFIG_HOME=/workspace/.chromium-profile/.xdg-config", "XDG_CACHE_HOME=/tmp/gui-browser/xdg-cache", "chromium", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--user-data-dir=/workspace/.chromium-profile", "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=9222", "about:blank"], "settleMs": 2000 }
   ]
 }

@@ -1,7 +1,8 @@
 /** Private POSIX SSH helper; filesystem and process effects use the installed local providers. */
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { mkdtemp, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 import { Context } from '@moonweaveai/cordis'
 import { FsError, type FsTarget, type FsWriteIntent, type FsVersion } from '@moonweaveai/orsus-fs'
@@ -287,6 +288,63 @@ export async function runSshHelper(transport: SshHelperIo): Promise<void> {
           ? undefined : z.object({ version: z.string() }).strict().parse(input.expected) as { version: FsVersion },
         signal, resolved,
       )
+    }
+    if (method === 'fs.writeBytes' || method === 'fs.mkdir' || method === 'fs.rename' || method === 'fs.delete') {
+      const enforceRemotePolicy = async (
+        candidate: FsTarget,
+        rawPolicy: unknown,
+      ): Promise<{ root: FsTarget; resolvedPolicy: SandboxExecutionPolicy }> => {
+        const resolvedPolicy = await policy(rawPolicy, signal)
+        const root = await ctx.fs.resolve(resolvedPolicy.workspaceRoot, { signal })
+        if (resolvedPolicy.mode === 'read-only') {
+          throw new FsError(`cannot mutate "${candidate.displayPath}": denied under read-only mode`, 'FS_SANDBOX_DENIED')
+        }
+        if (resolvedPolicy.mode === 'workspace-write' && !ctx.fs.contains(root, candidate)) {
+          throw new FsError(`cannot mutate "${candidate.displayPath}": outside workspace root`, 'FS_SANDBOX_DENIED')
+        }
+        return { root, resolvedPolicy }
+      }
+      if (method === 'fs.writeBytes') {
+        const input = z.object({ target: targetSchema, data: z.base64(), policy: policySchema }).strict().parse(raw)
+        const target = asTarget(input.target)
+        await enforceRemotePolicy(target, input.policy)
+        const bytes = Buffer.from(input.data, 'base64')
+        if (bytes.length > MAX_FRAME_BYTES) throw new FsError('SSH byte upload exceeds frame budget', 'FS_TOO_LARGE')
+        const path = ctx.fs.processPath(target)
+        const before = await ctx.fs.stat(target, signal)
+        await mkdir(dirname(path), { recursive: true })
+        await writeFile(path, bytes)
+        const after = await ctx.fs.stat(target, signal)
+        return { operation: before === undefined ? 'create' : 'update', version: after?.version ?? 'unknown', bytes: bytes.length }
+      }
+      if (method === 'fs.mkdir') {
+        const input = z.object({ target: targetSchema, recursive: z.boolean().optional(), policy: policySchema }).strict().parse(raw)
+        const target = asTarget(input.target)
+        await enforceRemotePolicy(target, input.policy)
+        await mkdir(ctx.fs.processPath(target), { recursive: input.recursive ?? true })
+        return { target: await ctx.fs.resolve(ctx.fs.processPath(target), { signal }) }
+      }
+      if (method === 'fs.rename') {
+        const input = z.object({ from: targetSchema, to: targetSchema, policy: policySchema }).strict().parse(raw)
+        const from = asTarget(input.from)
+        const to = asTarget(input.to)
+        const { root } = await enforceRemotePolicy(from, input.policy)
+        await enforceRemotePolicy(to, input.policy)
+        if (from.targetKey === root.targetKey || to.targetKey === root.targetKey) {
+          throw new FsError('cannot rename the workspace root itself', 'FS_SANDBOX_DENIED')
+        }
+        await mkdir(dirname(ctx.fs.processPath(to)), { recursive: true })
+        await rename(ctx.fs.processPath(from), ctx.fs.processPath(to))
+        return { target: await ctx.fs.resolve(ctx.fs.processPath(to), { signal }) }
+      }
+      const input = z.object({ target: targetSchema, recursive: z.boolean().optional(), policy: policySchema }).strict().parse(raw)
+      const target = asTarget(input.target)
+      const { root } = await enforceRemotePolicy(target, input.policy)
+      if (target.targetKey === root.targetKey) {
+        throw new FsError('cannot delete the workspace root itself', 'FS_SANDBOX_DENIED')
+      }
+      await rm(ctx.fs.processPath(target), { recursive: input.recursive ?? false, force: false })
+      return { deleted: true }
     }
     throw new Error(`Unknown SSH helper operation: ${method}`)
   })

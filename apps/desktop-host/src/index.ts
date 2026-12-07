@@ -13,6 +13,7 @@ import * as desktopFeeds from './feeds.ts'
 import * as desktopOffice from './office.ts'
 
 import { installDesktopUpdateTaskControl } from './update-tasks.ts'
+import { installDesktopUpdateStatusEndpoint } from './update-status.ts'
 import { installDesktopQuitInspection } from './quit-inspection.ts'
 import { installPlatformSessionPublisher } from './platform-session.ts'
 import { installOfficeEngineResolution } from './office-engine.ts'
@@ -108,6 +109,7 @@ async function main(): Promise<void> {
   if (isStopping()) return
   control.updateTasks = installDesktopUpdateTaskControl(ctx)
   control.quitInspection = installDesktopQuitInspection(ctx)
+  installDesktopUpdateStatusEndpoint(ctx)
   await ctx.plugin(desktopOffice, {
     runtimeDir,
     source: args[2] ?? join(runtimeDir, '..', 'runtime', 'primary-runtime'),

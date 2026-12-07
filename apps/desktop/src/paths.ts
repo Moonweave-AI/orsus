@@ -5,6 +5,8 @@ import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
 
 /** Stable desktop installation paths under the shared Harness home. */
 export interface DesktopPaths {
+  readonly home?: string
+  readonly backups?: string
   readonly profile: string
   readonly lock: string
 }
@@ -16,6 +18,8 @@ export interface DesktopPaths {
  */
 export function resolveDesktopPaths(dshHome: string = resolveDshHome()): DesktopPaths {
   return {
+    home: dshHome,
+    backups: join(dshHome, 'backups'),
     profile: join(dshHome, 'profiles', 'desktop'),
     lock: join(dshHome, 'profiles', 'desktop', 'lock'),
   }

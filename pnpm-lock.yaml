@@ -2111,6 +2111,12 @@ importers:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-agent':
+        specifier: workspace:*
+        version: link:../../core/agent
+      '@moonweaveai/orsus-agent-preset-registry':
+        specifier: workspace:*
+        version: link:../../preset/agent-preset-registry
       '@moonweaveai/orsus-api-gateway':
         specifier: workspace:*
         version: link:../gateway
@@ -2132,6 +2138,9 @@ importers:
       '@moonweaveai/orsus-remote-mock':
         specifier: workspace:*
         version: link:../../test-support/remote-mock
+      '@moonweaveai/orsus-sandbox':
+        specifier: workspace:*
+        version: link:../../sandbox/sandbox
       '@moonweaveai/orsus-sandbox-policy':
         specifier: workspace:*
         version: link:../../sandbox/sandbox-policy
@@ -10630,6 +10639,9 @@ importers:
       '@moonweaveai/orsus-experimental-workspace-domain':
         specifier: workspace:*
         version: link:../workspace-domain
+      '@moonweaveai/orsus-experimental-workspace-work':
+        specifier: workspace:*
+        version: link:../workspace-work
       '@moonweaveai/orsus-typert-protocol':
         specifier: workspace:*
         version: link:../../typert/protocol
@@ -11610,6 +11622,15 @@ importers:
 
   packages/experimental/environment-ssh:
     dependencies:
+      '@moonweaveai/orsus-home-paths':
+        specifier: workspace:*
+        version: link:../../util/home-paths
+      '@moonweaveai/orsus-ssh':
+        specifier: workspace:*
+        version: link:../../ssh/ssh
+      '@moonweaveai/orsus-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -11620,9 +11641,15 @@ importers:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-agent':
+        specifier: workspace:*
+        version: link:../../core/agent
       '@moonweaveai/orsus-agent-loop-testkit':
         specifier: workspace:*
         version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/orsus-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
       '@moonweaveai/orsus-experimental-environment':
         specifier: workspace:*
         version: link:../environment
@@ -11635,9 +11662,12 @@ importers:
       '@moonweaveai/orsus-remote-helper':
         specifier: workspace:*
         version: link:../../ssh/remote-helper
-      '@moonweaveai/orsus-ssh':
+      '@moonweaveai/orsus-session':
         specifier: workspace:*
-        version: link:../../ssh/ssh
+        version: link:../../core/session
+      '@moonweaveai/orsus-storage-domain':
+        specifier: workspace:*
+        version: link:../../storage/storage-domain
       '@moonweaveai/orsus-subprocess':
         specifier: workspace:*
         version: link:../../subprocess/subprocess
@@ -13004,9 +13034,15 @@ importers:
       '@moonweaveai/orsus-experimental-environment-docker':
         specifier: workspace:*
         version: link:../environment-docker
+      '@moonweaveai/orsus-experimental-environment-egress':
+        specifier: workspace:*
+        version: link:../environment-egress
       '@moonweaveai/orsus-experimental-environment-images':
         specifier: workspace:*
         version: link:../environment-images
+      '@moonweaveai/orsus-experimental-environment-ssh':
+        specifier: workspace:*
+        version: link:../environment-ssh
       '@moonweaveai/orsus-experimental-evidence':
         specifier: workspace:*
         version: link:../evidence

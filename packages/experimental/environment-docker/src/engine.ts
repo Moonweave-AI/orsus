@@ -40,9 +40,28 @@ const inspectSchema = z.object({
 const statsSchema = z.object({
   memory_stats: z.object({
     usage: z.number().optional(),
+    limit: z.number().optional(),
     stats: z.object({ inactive_file: z.number().optional(), cache: z.number().optional() }).optional(),
   }),
-  cpu_stats: z.object({ cpu_usage: z.object({ total_usage: z.number() }) }),
+  cpu_stats: z.object({
+    cpu_usage: z.object({
+      total_usage: z.number(),
+      percpu_usage: z.array(z.number()).optional(),
+    }),
+    system_cpu_usage: z.number().optional(),
+    online_cpus: z.number().optional(),
+  }),
+  precpu_stats: z.object({
+    cpu_usage: z.object({ total_usage: z.number().optional() }).optional(),
+    system_cpu_usage: z.number().optional(),
+  }).optional(),
+  pids_stats: z.object({ current: z.number().optional() }).optional(),
+  storage_stats: z.object({ size_rw: z.number().optional() }).optional(),
+})
+
+const waitSchema = z.object({
+  StatusCode: z.number().int(),
+  Error: z.object({ Message: z.string().optional() }).nullable().optional(),
 })
 
 const execInspectSchema = z.object({ Running: z.boolean(), ExitCode: z.number().nullable() })
@@ -114,15 +133,49 @@ interface RawResponse {
 
 const DEFAULT_OK: readonly number[] = [200, 201, 204]
 
+/** Point-in-time container resource metrics parsed from `GET /containers/<id>/stats?stream=false`. */
+export interface ContainerUsageMetrics {
+  /** Working-set memory usage in bytes (total usage minus inactive file cache). */
+  readonly memoryBytes: number
+  /** Cumulative CPU time in nanoseconds. */
+  readonly cpuNanoseconds: number
+  /** Configured memory limit in bytes, when reported by the Engine. */
+  readonly memoryLimitBytes?: number | undefined
+  /** Instantaneous CPU percentage across available cores, when `precpu_stats` is reported. */
+  readonly cpuPercent?: number | undefined
+  /** Active process count inside the container, when reported by `pids_stats`. */
+  readonly pids?: number | undefined
+  /** Container writable layer disk usage in bytes, when reported by `storage_stats`. */
+  readonly diskBytes?: number | undefined
+}
+
 /** HTTP client of one Engine socket. Each request opens its own connection, so the client holds no sockets between calls. */
 export class EngineClient {
   private negotiated: Promise<string> | undefined
+  private activeSocketPath: string
 
   /**
    * @param spec - socket path, API version, and request deadline. An empty `apiVersion` speaks the Engine's own newest
    *   version, read from its unversioned `/version` document at the first versioned request.
    */
-  constructor(private readonly spec: Pick<DockerSpec, 'socketPath' | 'apiVersion' | 'requestTimeoutMs'>) {}
+  constructor(private readonly spec: Pick<DockerSpec, 'socketPath' | 'apiVersion' | 'requestTimeoutMs'>) {
+    this.activeSocketPath = spec.socketPath
+  }
+
+  /** Active Engine Unix socket or Windows named pipe path (empty until discovered). */
+  get socketPath(): string {
+    return this.activeSocketPath
+  }
+
+  /**
+   * Switch the active Engine socket path (used after dynamic socket discovery) and clear cached API version negotiation.
+   * @param socketPath - discovered absolute Unix socket path or Windows named pipe.
+   */
+  setSocketPath(socketPath: string): void {
+    if (this.activeSocketPath === socketPath) return
+    this.activeSocketPath = socketPath
+    this.negotiated = undefined
+  }
 
   /**
    * Read the Engine's version document.
@@ -281,18 +334,77 @@ export class EngineClient {
   }
 
   /**
-   * Sample a running container's resource usage.
+   * Commit a container's root/overlay filesystem into a local image (`POST /commit`).
+   * @param container - container name or id to snapshot.
+   * @param repo - target image repository name.
+   * @param tag - target image tag.
+   * @param comment - optional human-readable commit label.
+   * @param signal - cancels the commit request.
+   * @returns the committed image id returned by the Engine.
+   */
+  async commitContainer(
+    container: string,
+    repo: string,
+    tag: string,
+    comment?: string,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    const query: Record<string, string> = { container, repo, tag }
+    if (comment !== undefined && comment !== '') query.comment = comment
+    const response = await this.call('commit container', 'POST', '/commit', { query, body: {}, signal })
+    return this.parse('commit container', response, idSchema).Id
+  }
+
+  /**
+   * Wait until a container exits (`POST /containers/<name>/wait`) and return its exit status code.
+   * @param name - container name or id.
+   * @param signal - cancels waiting.
+   * @returns process exit status code.
+   * @throws EngineError when the Engine reports a wait error.
+   */
+  async waitContainer(name: string, signal?: AbortSignal): Promise<number> {
+    const response = await this.call('wait container', 'POST', `/containers/${name}/wait`, { signal })
+    const parsed = this.parse('wait container', response, waitSchema)
+    if (parsed.Error?.Message !== undefined && parsed.Error.Message !== '') {
+      throw new EngineError('wait container', 'api', { status: 500, detail: parsed.Error.Message })
+    }
+    return parsed.StatusCode
+  }
+
+  /**
+   * Sample a running container's resource usage (`GET /containers/<name>/stats?stream=false`).
    * @param name - container name.
    * @param signal - cancels the request.
-   * @returns working-set memory in bytes (usage minus inactive file cache) and cumulative CPU nanoseconds.
+   * @returns working-set memory, cumulative CPU nanoseconds, and optional CPU %, memory limit, PIDs, and disk usage.
    */
-  async containerUsage(name: string, signal?: AbortSignal): Promise<{ readonly memoryBytes: number; readonly cpuNanoseconds: number }> {
-    const response = await this.call('read container stats', 'GET', `/containers/${name}/stats`, { query: { stream: 'false', 'one-shot': 'true' }, signal })
+  async containerUsage(name: string, signal?: AbortSignal): Promise<ContainerUsageMetrics> {
+    const response = await this.call('read container stats', 'GET', `/containers/${name}/stats`, { query: { stream: 'false' }, signal })
     const parsed = this.parse('read container stats', response, statsSchema)
     const cache = parsed.memory_stats.stats?.inactive_file ?? parsed.memory_stats.stats?.cache ?? 0
+    const memoryBytes = Math.max(0, (parsed.memory_stats.usage ?? 0) - cache)
+    const cpuNanoseconds = parsed.cpu_stats.cpu_usage.total_usage
+    const prevTotal = parsed.precpu_stats?.cpu_usage?.total_usage
+    const curSys = parsed.cpu_stats.system_cpu_usage
+    const prevSys = parsed.precpu_stats?.system_cpu_usage
+    let cpuPercent: number | undefined
+    if (prevTotal !== undefined && curSys !== undefined && prevSys !== undefined) {
+      const cpuDelta = cpuNanoseconds - prevTotal
+      const systemDelta = curSys - prevSys
+      const onlineCpus = parsed.cpu_stats.online_cpus ?? parsed.cpu_stats.cpu_usage.percpu_usage?.length ?? 1
+      cpuPercent = systemDelta > 0 && cpuDelta >= 0
+        ? Number(((cpuDelta / systemDelta) * onlineCpus * 100).toFixed(2))
+        : 0
+    }
+    const memoryLimitBytes = parsed.memory_stats.limit
+    const pids = parsed.pids_stats?.current
+    const diskBytes = parsed.storage_stats?.size_rw
     return {
-      memoryBytes: Math.max(0, (parsed.memory_stats.usage ?? 0) - cache),
-      cpuNanoseconds: parsed.cpu_stats.cpu_usage.total_usage,
+      memoryBytes,
+      cpuNanoseconds,
+      ...(memoryLimitBytes === undefined ? {} : { memoryLimitBytes }),
+      ...(cpuPercent === undefined ? {} : { cpuPercent }),
+      ...(pids === undefined ? {} : { pids }),
+      ...(diskBytes === undefined ? {} : { diskBytes }),
     }
   }
 
@@ -367,9 +479,13 @@ export class EngineClient {
     const version = await this.apiVersion(signal)
     const payload = Buffer.from(JSON.stringify({ Detach: false, Tty: false }))
     const { socket, head } = await new Promise<{ socket: Socket; head: Buffer }>((resolve, reject) => {
+      if (this.activeSocketPath === '') {
+        reject(new EngineError('start exec', 'unreachable'))
+        return
+      }
       const deadline = AbortSignal.timeout(this.spec.requestTimeoutMs)
       const request = httpRequest({
-        socketPath: this.spec.socketPath,
+        socketPath: this.activeSocketPath,
         path: this.path(version, `/exec/${id}/start`),
         method: 'POST',
         agent: false,
@@ -489,6 +605,9 @@ export class EngineClient {
   }
 
   private async call(operation: string, method: string, path: string, options: RequestOptions = {}): Promise<RawResponse> {
+    if (this.activeSocketPath === '') {
+      throw new EngineError(operation, 'unreachable')
+    }
     const timeout = AbortSignal.timeout(options.timeoutMs ?? this.spec.requestTimeoutMs)
     const signal = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout])
     const payload = options.body === undefined ? undefined : Buffer.from(JSON.stringify(options.body))
@@ -497,7 +616,7 @@ export class EngineClient {
     try {
       response = await new Promise<RawResponse>((resolve, reject) => {
         const request = httpRequest({
-          socketPath: this.spec.socketPath,
+          socketPath: this.activeSocketPath,
           path: this.path(version, path, options.query),
           method,
           signal,

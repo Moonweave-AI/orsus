@@ -23,9 +23,12 @@ import {
   requireManager, resolveFromEntities, revOf, translate, withInFlightPerson, type PeopleEnv,
 } from './support.ts'
 
-const CONNECTOR_PREFIX = 'mcp:'
-const MCP_CLIENT_PLUGIN = '@moonweaveai/orsus-mcp-client'
-const SERVER_NAME_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
+/** Prefix identifying an MCP connector entity id (`mcp:<serverName>`). */
+export const CONNECTOR_PREFIX = 'mcp:'
+/** Cordis module name for MCP client entries in the profile patch. */
+export const MCP_CLIENT_PLUGIN = '@moonweaveai/orsus-mcp-client'
+/** Validation pattern matching valid `mcp-client` server namespaces. */
+export const SERVER_NAME_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
 
 const BUILTIN_PROFILE_BUNDLES: ReadonlySet<string> = new Set([
   'dsh-base', 'dsh-web-app', 'org-system-profile',
@@ -41,8 +44,201 @@ const isInternalLayer = (name: string): boolean =>
 /** Logical catalog grouping projected on each `plugin` entity. */
 export type PluginGroup = 'bundle' | 'capability' | 'runtime' | 'connector'
 
-/** Semantic display category for organizing capabilities and bundles in Customize. */
-export type PluginCategory = 'messaging' | 'coding' | 'multimodal' | 'search-data' | 'devtools' | 'core'
+/** Concrete semantic domain categories shared across plugins, MCP servers, and skills. */
+export const EXTENSION_DOMAIN_CATEGORIES = [
+  'development',
+  'research',
+  'docs',
+  'browser-desktop',
+  'data-ops',
+  'communication',
+  'custom',
+] as const
+
+/** Unified semantic domain taxonomy including the `'all'` filter sentinel. */
+export const EXTENSION_CATEGORIES = ['all', ...EXTENSION_DOMAIN_CATEGORIES] as const
+
+/** One of the seven concrete semantic domain categories. */
+export type ExtensionDomainCategory = (typeof EXTENSION_DOMAIN_CATEGORIES)[number]
+
+/** Unified filter and taxonomy type across plugins, MCP connectors, and skills. */
+export type ExtensionCategory = (typeof EXTENSION_CATEGORIES)[number]
+
+/** Semantic display category alias for capabilities, bundles, connectors, and skills. */
+export type PluginCategory = ExtensionDomainCategory
+
+const LEGACY_CATEGORY_MAP: Readonly<Record<string, ExtensionDomainCategory>> = {
+  development: 'development',
+  coding: 'development',
+  code: 'development',
+  engineering: 'development',
+  git: 'development',
+  research: 'research',
+  'search-data': 'research',
+  search: 'research',
+  scholar: 'research',
+  science: 'research',
+  docs: 'docs',
+  documentation: 'docs',
+  productivity: 'docs',
+  office: 'docs',
+  knowledge: 'docs',
+  'browser-desktop': 'browser-desktop',
+  multimodal: 'browser-desktop',
+  browser: 'browser-desktop',
+  desktop: 'browser-desktop',
+  cua: 'browser-desktop',
+  design: 'browser-desktop',
+  'data-ops': 'data-ops',
+  devtools: 'data-ops',
+  ops: 'data-ops',
+  data: 'data-ops',
+  database: 'data-ops',
+  cloud: 'data-ops',
+  infra: 'data-ops',
+  communication: 'communication',
+  messaging: 'communication',
+  chat: 'communication',
+  social: 'communication',
+  custom: 'custom',
+  core: 'custom',
+}
+
+/**
+ * Normalize a canonical or legacy category identifier into one of the seven semantic domain categories.
+ * @param raw - raw category string from metadata, manifests, or filters.
+ * @returns normalized domain category, or undefined when unrecognized.
+ */
+export function normalizeExtensionCategory(raw: string | undefined): ExtensionDomainCategory | undefined {
+  if (raw === undefined) return undefined
+  const key = raw.trim().toLowerCase()
+  if (key === '' || key === 'all') return undefined
+  return LEGACY_CATEGORY_MAP[key]
+}
+
+/** Signals used to classify any plugin, MCP connector, or skill into a semantic domain category. */
+export interface ExtensionCategorySignals {
+  readonly id?: string | undefined
+  readonly name?: string | undefined
+  readonly desc?: string | undefined
+  readonly target?: string | undefined
+  readonly keywords?: readonly string[] | undefined
+  readonly rawCategory?: string | undefined
+}
+
+const COMM_KEYWORDS = [
+  'wechat', 'qq', 'slack', 'discord', 'feishu', 'lark', 'telegram', 'whatsapp',
+  'teams', 'mail', 'email', 'gmail', 'outlook', 'feed', 'feeds', 'rss',
+  'message', 'messages', 'messaging', 'chat', 'im', 'onebot', 'webhook',
+  '通信', '消息', '订阅',
+]
+const BROWSER_KEYWORDS = [
+  'browser', 'playwright', 'puppeteer', 'selenium', 'chromium', 'cdp',
+  'computer', 'desktop', 'cua', 'xvfb', 'vnc', 'figma', 'vision', 'image',
+  'screenshot', 'render', 'audio', 'voice', 'video', 'media', 'tts', 'stt',
+  'pack-design', '浏览器', '桌面', '视觉', '渲染',
+]
+const RESEARCH_KEYWORDS = [
+  'deep-research', 'research-loop', 'research', 'scholar', 'arxiv', 'pubmed',
+  'openalex', 'crossref', 'web_search', 'web-search', 'perplexity', 'tavily',
+  'exa', 'brave', 'serp', 'crawl', 'scrape', 'pack-ai-research', 'pack-science',
+  '调研', '学术', '检索', '搜索',
+]
+const DOCS_KEYWORDS = [
+  'docparse', 'notion', 'google-drive', 'gdrive', 'confluence', 'obsidian',
+  'word', 'excel', 'powerpoint', 'pdf', 'markdown', 'docx', 'xlsx', 'pptx',
+  'wiki', 'knowledge', 'notes', 'document', 'docs', 'calendar', 'slides',
+  'sheets', 'spaces', 'content', 'work', 'office', '办公', '文档', '知识库', '表格',
+]
+const DATAOPS_KEYWORDS = [
+  'postgres', 'postgresql', 'mysql', 'sqlite', 'mongodb', 'redis', 'clickhouse',
+  'snowflake', 'bigquery', 'supabase', 'sentry', 'datadog', 'grafana',
+  'prometheus', 'cloudflare', 'docker', 'container', 'kubernetes', 'k8s',
+  'aws', 'gcp', 'azure', 'terraform', 'environment', 'environments', 'telemetry',
+  'trace', 'profiler', 'benchmark', 'inspector', 'heartbeat', 'capability-catalog',
+  'runtime', 'pack-systems', 'pack-finance', 'sql', 'database', 'analytics',
+  'monitor', '数据', '运维', '容器', '监控',
+]
+const DEV_KEYWORDS = [
+  'github', 'gitlab', 'bitbucket', 'linear', 'jira', 'shell', 'terminal',
+  'bash', 'pwsh', 'code', 'coding', 'lsp', 'git', 'ptc', 'sandbox', 'ssh',
+  'repo', 'subagent', 'subagents', 'agent-loop', 'loop', 'debug', 'test',
+  'lint', 'build', 'compile', 'ci', 'cd', 'pr', 'pull-request',
+  'pack-algorithms', 'pack-hardware', 'pack-build', '开发', '工程', '代码', '终端',
+]
+
+function matchesKeywordList(haystack: string, tokens: ReadonlySet<string>, list: readonly string[]): boolean {
+  for (const kw of list) {
+    if (/[^\x00-\x7f]/.test(kw) || kw.includes('-') || kw.includes('_')) {
+      if (haystack.includes(kw)) return true
+    } else if (tokens.has(kw)) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Classify a plugin, MCP server, or skill into one of the seven semantic domain categories
+ * using explicit category metadata first and domain keyword heuristics second.
+ * @param signals - identity, title, description, target, keywords, and optional raw category.
+ * @returns resolved semantic domain category.
+ */
+export function classifyExtensionCategory(signals: ExtensionCategorySignals): ExtensionDomainCategory {
+  const explicit = normalizeExtensionCategory(signals.rawCategory)
+  if (explicit !== undefined && explicit !== 'custom') return explicit
+  const haystack = [
+    signals.id ?? '',
+    signals.name ?? '',
+    signals.desc ?? '',
+    signals.target ?? '',
+    ...(signals.keywords ?? []),
+  ].join(' ').toLowerCase()
+  const tokens = new Set(haystack.split(/[^a-z0-9]+/).filter(Boolean))
+  if (matchesKeywordList(haystack, tokens, COMM_KEYWORDS)) return 'communication'
+  if (matchesKeywordList(haystack, tokens, BROWSER_KEYWORDS)) return 'browser-desktop'
+  if (matchesKeywordList(haystack, tokens, RESEARCH_KEYWORDS)) return 'research'
+  if (matchesKeywordList(haystack, tokens, DATAOPS_KEYWORDS)) return 'data-ops'
+  if (matchesKeywordList(haystack, tokens, DEV_KEYWORDS)) return 'development'
+  if (matchesKeywordList(haystack, tokens, DOCS_KEYWORDS)) return 'docs'
+  return explicit ?? 'custom'
+}
+
+/**
+ * Derive concise, searchable tags for a plugin, MCP connector, or skill.
+ * @param signals - category, keywords, transport, group, scope, and source metadata.
+ * @returns deduplicated lowercase tag list (up to 10 tags).
+ */
+export function deriveExtensionTags(signals: {
+  readonly id?: string | undefined
+  readonly name?: string | undefined
+  readonly category: ExtensionDomainCategory
+  readonly keywords?: readonly string[] | undefined
+  readonly transport?: string | undefined
+  readonly group?: string | undefined
+  readonly scope?: string | undefined
+  readonly from?: string | undefined
+}): string[] {
+  const tags = new Set<string>([signals.category])
+  if (signals.group !== undefined && signals.group !== '') tags.add(signals.group.toLowerCase())
+  if (signals.transport !== undefined && signals.transport !== '') tags.add(signals.transport.toLowerCase())
+  if (signals.scope !== undefined && signals.scope !== '') tags.add(signals.scope.toLowerCase())
+  if (signals.from !== undefined && signals.from !== '') {
+    const cleanFrom = signals.from.replace(/^@moonweaveai\/(?:orsus|dsh)-(?:experimental-)?/, '').replace(/-profile$/, '').toLowerCase()
+    if (cleanFrom !== '' && cleanFrom.length <= 32) tags.add(cleanFrom)
+  }
+  for (const kw of signals.keywords ?? []) {
+    const clean = kw.trim().toLowerCase()
+    if (clean !== '' && clean.length <= 32) tags.add(clean)
+  }
+  if (signals.id !== undefined) {
+    const base = signals.id.replace(/^mcp:/, '').replace(/^@moonweaveai\/(?:orsus|dsh)-(?:experimental-)?/, '').replace(/-profile$/, '')
+    for (const part of base.split(/[^a-zA-Z0-9]+/).filter(p => p.length >= 2 && p.length <= 24)) {
+      tags.add(part.toLowerCase())
+    }
+  }
+  return [...tags].slice(0, 10)
+}
 
 /** One tool entry projected on a `plugin` entity. */
 export interface PluginTool {
@@ -58,7 +254,9 @@ const GRANT_LEVEL_ORDER: readonly GrantLevel[] = ['read', 'ask', 'write']
 
 const CORE_CAPABILITIES: readonly Row[] = [
   {
-    id: EntityId('subagents'), kind: 'plugin', group: 'capability', category: 'core', tier: 'core', installed: true, on: true, access: true,
+    id: EntityId('subagents'), kind: 'plugin', group: 'capability', category: 'development',
+    tags: ['development', 'subagents', 'delegation', 'core'],
+    tier: 'core', installed: true, on: true, access: true,
     name: 'Subagents', titleLocalized: { en: 'Subagents', zh: '子智能体' }, desc: 'Depth, count and model for delegated agents.',
     tools: [
       { name: 'spawn_agent', desc: 'Start a subagent', perm: 'read' },
@@ -66,14 +264,18 @@ const CORE_CAPABILITIES: readonly Row[] = [
     ],
   },
   {
-    id: EntityId('feeds'), kind: 'plugin', group: 'capability', category: 'messaging', slotKey: 'feed', tier: 'core', installed: true, on: true, access: true,
+    id: EntityId('feeds'), kind: 'plugin', group: 'capability', category: 'communication',
+    tags: ['communication', 'feeds', 'rss', 'subscriptions'],
+    slotKey: 'feed', tier: 'core', installed: true, on: true, access: true,
     name: 'Feeds', titleLocalized: { en: 'Feeds', zh: '订阅源' }, desc: 'Browse sources and read collected updates.',
     tools: [
       { name: 'read_feed', desc: 'Read updates from a source', perm: 'read' },
     ],
   },
   {
-    id: EntityId('web'), kind: 'plugin', group: 'capability', category: 'search-data', slotKey: 'web-search', tier: 'core', installed: true, on: true, access: true,
+    id: EntityId('web'), kind: 'plugin', group: 'capability', category: 'research',
+    tags: ['research', 'web', 'search', 'fetch'],
+    slotKey: 'web-search', tier: 'core', installed: true, on: true, access: true,
     name: 'Web search', titleLocalized: { en: 'Web search', zh: '网页搜索' }, desc: 'Search and page fetching for agents.',
     tools: [
       { name: 'web_search', desc: 'Search the web', perm: 'read' },
@@ -81,12 +283,16 @@ const CORE_CAPABILITIES: readonly Row[] = [
     ],
   },
   {
-    id: EntityId('loop'), kind: 'plugin', group: 'capability', category: 'core', slotKey: 'agent-loop', tier: 'core', installed: true, on: true, access: true,
+    id: EntityId('loop'), kind: 'plugin', group: 'capability', category: 'development',
+    tags: ['development', 'agent-loop', 'tools', 'core'],
+    slotKey: 'agent-loop', tier: 'core', installed: true, on: true, access: true,
     name: 'Agent loop', titleLocalized: { en: 'Agent loop', zh: '执行循环' }, desc: 'How agents dispatch tool calls.',
     tools: [],
   },
   {
-    id: EntityId('terminal'), kind: 'plugin', group: 'capability', category: 'coding', slotKey: 'shell', tier: 'core', installed: true, on: true, access: true,
+    id: EntityId('terminal'), kind: 'plugin', group: 'capability', category: 'development',
+    tags: ['development', 'terminal', 'shell', 'cli'],
+    slotKey: 'shell', tier: 'core', installed: true, on: true, access: true,
     name: 'Terminal', titleLocalized: { en: 'Terminal', zh: '终端' }, desc: 'How long a command may run and how much it may print.',
     tools: [
       { name: 'run_command', desc: 'Run a command in the terminal', perm: 'ask' },
@@ -94,12 +300,16 @@ const CORE_CAPABILITIES: readonly Row[] = [
     ],
   },
   {
-    id: EntityId('spaces'), kind: 'plugin', group: 'capability', category: 'core', tier: 'core', installed: true, on: true, access: true,
+    id: EntityId('spaces'), kind: 'plugin', group: 'capability', category: 'docs',
+    tags: ['docs', 'spaces', 'projects', 'workspace'],
+    tier: 'core', installed: true, on: true, access: true,
     name: 'Spaces & projects', titleLocalized: { en: 'Spaces & projects', zh: '空间与项目' }, desc: 'Logical spaces, projects and formal project plans.',
     tools: [],
   },
   {
-    id: EntityId('content'), kind: 'plugin', group: 'capability', category: 'search-data', tier: 'core', installed: true, on: true, access: true,
+    id: EntityId('content'), kind: 'plugin', group: 'capability', category: 'docs',
+    tags: ['docs', 'content', 'files', 'workspace'],
+    tier: 'core', installed: true, on: true, access: true,
     name: 'Content', titleLocalized: { en: 'Space content', zh: '空间内容' }, desc: 'Find, read and edit Space content you authorize.',
     tools: [
       { name: 'read_file', desc: 'Read a file', perm: 'read' },
@@ -107,12 +317,16 @@ const CORE_CAPABILITIES: readonly Row[] = [
     ],
   },
   {
-    id: EntityId('work'), kind: 'plugin', group: 'capability', category: 'core', tier: 'core', installed: true, on: true, access: true,
+    id: EntityId('work'), kind: 'plugin', group: 'capability', category: 'docs',
+    tags: ['docs', 'tasks', 'review', 'planning'],
+    tier: 'core', installed: true, on: true, access: true,
     name: 'Tasks & review', titleLocalized: { en: 'Tasks & review', zh: '任务与评审' }, desc: 'Plan and assign tasks, track status, record independent review.',
     tools: [],
   },
   {
-    id: EntityId('runtime'), kind: 'plugin', group: 'capability', category: 'devtools', tier: 'core', installed: true, on: true, access: true,
+    id: EntityId('runtime'), kind: 'plugin', group: 'capability', category: 'data-ops',
+    tags: ['data-ops', 'runtime', 'execution'],
+    tier: 'core', installed: true, on: true, access: true,
     name: 'Agent runtime', titleLocalized: { en: 'Agent runtime', zh: '运行环境' }, desc: 'Dispatch and observe native attempts, submit candidate artifacts.',
     tools: [],
   },
@@ -129,7 +343,9 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
     services: ['environments', 'environmentImages'],
     pluginNames: ['@moonweaveai/orsus-experimental-environment', '@moonweaveai/orsus-experimental-tool-environment', '@moonweaveai/orsus-experimental-environment-images'],
     row: {
-      id: EntityId('environments'), kind: 'plugin', group: 'capability', category: 'devtools', tier: 'core', installed: true, on: true, access: true,
+      id: EntityId('environments'), kind: 'plugin', group: 'capability', category: 'data-ops',
+      tags: ['data-ops', 'docker', 'containers', 'environments'],
+      tier: 'core', installed: true, on: true, access: true,
       name: 'Isolated environments', titleLocalized: { en: 'Isolated environments', zh: '隔离环境' }, desc: 'Docker and OCI agent environments, digest-pinned image recipes, and human takeover view.',
       tools: [],
     },
@@ -144,7 +360,9 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
       '@moonweaveai/orsus-experimental-browser-use-env',
     ],
     row: {
-      id: EntityId('cua-browser'), kind: 'plugin', group: 'capability', category: 'multimodal', tier: 'core', installed: true, on: true, access: true,
+      id: EntityId('cua-browser'), kind: 'plugin', group: 'capability', category: 'browser-desktop',
+      tags: ['browser-desktop', 'cua', 'browser', 'desktop', 'cdp'],
+      tier: 'core', installed: true, on: true, access: true,
       name: 'Computer & browser use (CUA)', titleLocalized: { en: 'Computer & browser use (CUA)', zh: '电脑与浏览器操作 (CUA)' }, desc: 'Isolated Xvfb/VNC desktop control, AT-SPI inspection, managed Chromium CDP, and live human takeover.',
       tools: [],
     },
@@ -153,7 +371,9 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
     services: ['environmentImages'],
     pluginNames: ['@moonweaveai/orsus-experimental-environment-images'],
     row: {
-      id: EntityId('docparse'), kind: 'plugin', group: 'capability', category: 'search-data', tier: 'core', installed: true, on: true, access: true,
+      id: EntityId('docparse'), kind: 'plugin', group: 'capability', category: 'docs',
+      tags: ['docs', 'pdf', 'markdown', 'docparse', 'ocr'],
+      tier: 'core', installed: true, on: true, access: true,
       name: 'PDF to Markdown (Docparse)', titleLocalized: { en: 'PDF to Markdown (Docparse)', zh: 'PDF 转 Markdown' }, desc: 'Containerized PDF-to-Markdown engines (Docling, MinerU, GROBID, olmOCR) with math, tables, figures, and evidence tracking.',
       tools: [],
     },
@@ -162,7 +382,9 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
     services: ['deepResearch', 'scholar'],
     pluginNames: ['@moonweaveai/orsus-experimental-deep-research', '@moonweaveai/orsus-experimental-scholar'],
     row: {
-      id: EntityId('deep-research'), kind: 'plugin', group: 'capability', category: 'search-data', tier: 'core', installed: true, on: true, access: true,
+      id: EntityId('deep-research'), kind: 'plugin', group: 'capability', category: 'research',
+      tags: ['research', 'scholar', 'arxiv', 'pubmed', 'openalex'],
+      tier: 'core', installed: true, on: true, access: true,
       name: 'Deep research & scholar', titleLocalized: { en: 'Deep research & scholar', zh: '深度研究与学术检索' }, desc: 'Multi-phase deep research workflows and academic literature search across OpenAlex, arXiv, Crossref, and PubMed.',
       tools: [],
     },
@@ -171,7 +393,9 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
     services: ['researchLoop', 'evolve'],
     pluginNames: ['@moonweaveai/orsus-experimental-research-loop', '@moonweaveai/orsus-experimental-evolve'],
     row: {
-      id: EntityId('research-loop'), kind: 'plugin', group: 'capability', category: 'coding', tier: 'core', installed: true, on: true, access: true,
+      id: EntityId('research-loop'), kind: 'plugin', group: 'capability', category: 'research',
+      tags: ['research', 'experiments', 'evolution'],
+      tier: 'core', installed: true, on: true, access: true,
       name: 'Research loop & evolution', titleLocalized: { en: 'Research loop & evolution', zh: '研究循环与程序演化' }, desc: 'Hypothesis-experiment-manuscript research campaigns and evaluator-guided program evolution.',
       tools: [],
     },
@@ -180,7 +404,9 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
     services: ['verifiers', 'render', 'evidence'],
     pluginNames: ['@moonweaveai/orsus-experimental-verify', '@moonweaveai/orsus-experimental-render', '@moonweaveai/orsus-experimental-evidence'],
     row: {
-      id: EntityId('verify-render'), kind: 'plugin', group: 'capability', category: 'multimodal', tier: 'core', installed: true, on: true, access: true,
+      id: EntityId('verify-render'), kind: 'plugin', group: 'capability', category: 'browser-desktop',
+      tags: ['browser-desktop', 'render', 'visual', 'verification'],
+      tier: 'core', installed: true, on: true, access: true,
       name: 'Visual render & verification', titleLocalized: { en: 'Visual render & verification', zh: '视觉渲染与验证' }, desc: 'Deterministic visual rendering feedback loops, claim evidence ledgers, and executable verifiers.',
       tools: [],
     },
@@ -189,7 +415,9 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
     services: ['heartbeat', 'harnessLearning'],
     pluginNames: ['@moonweaveai/orsus-experimental-heartbeat', '@moonweaveai/orsus-experimental-harness-learning'],
     row: {
-      id: EntityId('autonomy-heartbeat'), kind: 'plugin', group: 'capability', category: 'core', tier: 'core', installed: true, on: true, access: true,
+      id: EntityId('autonomy-heartbeat'), kind: 'plugin', group: 'capability', category: 'data-ops',
+      tags: ['data-ops', 'heartbeat', 'autonomy', 'learning'],
+      tier: 'core', installed: true, on: true, access: true,
       name: 'Heartbeat & harness learning', titleLocalized: { en: 'Heartbeat & harness learning', zh: '心跳巡检与自学习' }, desc: 'Idle-budget periodic agenda scheduling and safe skill/charter self-improvement loops.',
       tools: [],
     },
@@ -198,7 +426,9 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
     services: ['capabilities', 'intervention'],
     pluginNames: ['@moonweaveai/orsus-experimental-capability-catalog', '@moonweaveai/orsus-experimental-taint', '@moonweaveai/orsus-experimental-intervention'],
     row: {
-      id: EntityId('capability-catalog'), kind: 'plugin', group: 'capability', category: 'devtools', tier: 'core', installed: true, on: true, access: true,
+      id: EntityId('capability-catalog'), kind: 'plugin', group: 'capability', category: 'data-ops',
+      tags: ['data-ops', 'catalog', 'safety', 'taint'],
+      tier: 'core', installed: true, on: true, access: true,
       name: 'Capability catalog & safety', titleLocalized: { en: 'Capability catalog & safety', zh: '能力目录与安全协同' }, desc: 'Ranked capability search and requests, data taint gates, and structured human escalation.',
       tools: [],
     },
@@ -221,9 +451,20 @@ const SHARED_STAGE2_INFRA_MODULES: ReadonlySet<string> = new Set([
 
 const OFFICIAL_DOMAIN_PACK_PREFIX = '@moonweaveai/orsus-experimental-pack-'
 
-function connectorSchemaFields(sk: SchemaKit) {
-  const headersField: SemanticField<Record<string, string>> = {
-    meta: { type: 'record<string>', required: true, description: 'Extra HTTP headers for a streamable-http MCP connector.' },
+/**
+ * Validate a flat string-to-string record field (HTTP headers or environment variables) for schemaKit actions.
+ * @param description - schema description for the record field.
+ * @param label - human-readable entry label used in validation errors.
+ * @param maxValueLength - maximum length of each string value.
+ * @returns semantic field validating flat string records.
+ */
+export function stringRecordField(
+  description: string,
+  label: string,
+  maxValueLength = 2000,
+): SemanticField<Record<string, string>> {
+  return {
+    meta: { type: 'record<string>', required: true, description },
     parse(raw, fieldName) {
       if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
         return { ok: false, message: `Field '${fieldName}' must be an object.` }
@@ -231,22 +472,30 @@ function connectorSchemaFields(sk: SchemaKit) {
       const out: Record<string, string> = {}
       for (const [k, v] of Object.entries(raw)) {
         if (k.length < 1 || k.length > 120) {
-          return { ok: false, message: `Header name '${k}' must be 1 to 120 characters.` }
+          return { ok: false, message: `${label} name '${k}' must be 1 to 120 characters.` }
         }
-        if (typeof v !== 'string' || v.length > 2000) {
-          return { ok: false, message: `Header '${k}' must be a string of at most 2000 characters.` }
+        if (typeof v !== 'string' || v.length > maxValueLength) {
+          return { ok: false, message: `${label} '${k}' must be a string of at most ${maxValueLength} characters.` }
         }
         out[k] = v
       }
       return { ok: true, value: out }
     },
   }
+}
+
+function connectorSchemaFields(sk: SchemaKit) {
+  const headersField = stringRecordField('Extra HTTP headers for a streamable-http MCP connector.', 'Header', 2000)
+  const envField = stringRecordField('Extra environment variables for a stdio MCP connector.', 'Environment variable', 4000)
   return {
     auth: sk.optional(sk.enum(['oauth', 'apikey', 'local'] as const)),
     transport: sk.optional(sk.enum(['stdio', 'streamable-http'] as const)),
     target: sk.optional(sk.string({ max: 1000 })),
     args: sk.optional(sk.array(sk.string({ max: 500 }), { max: 64 })),
     headers: sk.optional(headersField),
+    env: sk.optional(envField),
+    cwd: sk.optional(sk.string({ max: 1000 })),
+    category: sk.optional(sk.enum(EXTENSION_DOMAIN_CATEGORIES)),
   }
 }
 
@@ -293,7 +542,7 @@ interface ConfigEntryLike {
 }
 
 /** Structural view of `ctx.configEditor` when mounted on the Host context. */
-interface ConfigEditorLike {
+export interface ConfigEditorLike {
   entries(): readonly ConfigEntryLike[]
   addEntry(row: { readonly id: string; readonly name: string; readonly config?: Record<string, unknown> }): Promise<void>
   removeEntry(id: string): Promise<void>
@@ -387,7 +636,12 @@ function toPluginTool(tool: PluginToolInfo): JsonValue {
   return { name: tool.name, desc: tool.description, perm: toolPermOf(tool.effect) }
 }
 
-function readConfigEditor(ctx: PeopleEnv['ctx']): ConfigEditorLike | undefined {
+/**
+ * Read the optional `configEditor` service from the Host context when mounted.
+ * @param ctx - Host context.
+ * @returns config editor handle, or undefined when unavailable.
+ */
+export function readConfigEditor(ctx: PeopleEnv['ctx']): ConfigEditorLike | undefined {
   const raw: unknown = ctx.get('configEditor' as string)
   if (typeof raw !== 'object' || raw === null) return undefined
   if (!('entries' in raw) || typeof raw.entries !== 'function') return undefined
@@ -396,11 +650,22 @@ function readConfigEditor(ctx: PeopleEnv['ctx']): ConfigEditorLike | undefined {
   return raw as ConfigEditorLike
 }
 
-function mcpEntryId(server: string): string {
+/**
+ * Canonical profile patch entry id for one MCP server namespace.
+ * @param server - MCP server name.
+ * @returns patch entry id (`mcp-<server>`).
+ */
+export function mcpEntryId(server: string): string {
   return `mcp-${server}`
 }
 
-function findMcpEntry(editor: ConfigEditorLike, server: string): ConfigEntryLike | undefined {
+/**
+ * Find an existing MCP client entry in `configEditor` by `serverName` or canonical id.
+ * @param editor - Host config editor.
+ * @param server - MCP server name.
+ * @returns matching config entry, or undefined.
+ */
+export function findMcpEntry(editor: ConfigEditorLike, server: string): ConfigEntryLike | undefined {
   return editor.entries().find((entry) => {
     const cfg = entry.options.config
     return cfg !== undefined && cfg['serverName'] === server
@@ -432,30 +697,50 @@ function splitCommand(commandLine: string): { readonly command: string; readonly
   return { command: cleaned[0] ?? '', args: cleaned.slice(1) }
 }
 
-function buildMcpClientConfig(
+/** Options accepted when synthesizing a canonical `@moonweaveai/orsus-mcp-client` config. */
+export interface BuildMcpClientConfigOptions {
+  readonly auth?: 'oauth' | 'apikey' | 'local' | undefined
+  readonly transport?: 'stdio' | 'streamable-http' | undefined
+  readonly target?: string | undefined
+  readonly args?: readonly string[] | undefined
+  readonly headers?: Readonly<Record<string, string>> | undefined
+  readonly env?: Readonly<Record<string, string>> | undefined
+  readonly cwd?: string | undefined
+}
+
+/**
+ * Build a canonical `@moonweaveai/orsus-mcp-client` configuration object for stdio or Streamable HTTP servers.
+ * @param ctx - Host context (used to derive OAuth callback origin when `auth` is `'oauth'`).
+ * @param server - validated MCP server namespace.
+ * @param options - transport, command/URL target, args, headers, env, and cwd options.
+ * @returns JSON-serializable `mcp-client` configuration ready for `configEditor` or `mcpResources.test`.
+ */
+export function buildMcpClientConfig(
   ctx: PeopleEnv['ctx'],
   server: string,
-  options: {
-    readonly auth?: 'oauth' | 'apikey' | 'local' | undefined
-    readonly transport?: 'stdio' | 'streamable-http' | undefined
-    readonly target?: string | undefined
-    readonly args?: readonly string[] | undefined
-    readonly headers?: Readonly<Record<string, string>> | undefined
-  },
+  options: BuildMcpClientConfigOptions,
 ): Record<string, JsonValue> {
   const target = (options.target ?? '').trim()
-  const transport = options.transport ?? (options.auth === 'local' || (target !== '' && !/^https?:\/\//i.test(target)) ? 'stdio' : 'streamable-http')
+  const transport = options.transport
+    ?? (options.auth === 'local' || (target !== '' && !/^https?:\/\//i.test(target)) ? 'stdio' : 'streamable-http')
   if (transport === 'stdio') {
     const parsed = options.args !== undefined
       ? { command: target, args: [...options.args] }
       : splitCommand(target)
-    return {
+    const config: Record<string, JsonValue> = {
       transport: 'stdio',
       serverName: server,
       command: parsed.command,
       args: parsed.args,
       failOnStartupError: false,
     }
+    if (options.env !== undefined && Object.keys(options.env).length > 0) {
+      config['env'] = { ...options.env }
+    }
+    if (options.cwd !== undefined && options.cwd.trim() !== '') {
+      config['cwd'] = options.cwd.trim()
+    }
+    return config
   }
   const config: Record<string, JsonValue> = {
     transport: 'streamable-http',
@@ -472,14 +757,12 @@ function buildMcpClientConfig(
   return config
 }
 
-function categoryOfBundle(name: string): PluginCategory {
-  const lower = name.toLowerCase()
-  if (/(?:messages|wechat|qq|feed|chat|slack|discord|feishu|telegram|whatsapp|mail|email)/.test(lower)) return 'messaging'
-  if (/(?:shell|terminal|code|lsp|git|ptc|sandbox|ssh|repo|pack-algorithms|pack-hardware|pack-build)/.test(lower)) return 'coding'
-  if (/(?:browser|computer|vision|image|audio|voice|video|media|ocr|tts|stt|pack-design)/.test(lower)) return 'multimodal'
-  if (/(?:search|web|data|memory|rag|knowledge|wiki|docs|arxiv|fetch|pack-ai-research|pack-science|pack-finance)/.test(lower)) return 'search-data'
-  if (/(?:inspector|debug|eval|telemetry|trace|team|dev|profiler|benchmark|pack-systems)/.test(lower)) return 'devtools'
-  return 'core'
+function extractMcpPluginIdFromToolName(toolName: string): string | undefined {
+  if (!toolName.startsWith('mcp__')) return undefined
+  const rest = toolName.slice('mcp__'.length)
+  const sep = rest.indexOf('__')
+  if (sep <= 0) return undefined
+  return `${CONNECTOR_PREFIX}${rest.slice(0, sep)}`
 }
 
 interface ToolScan {
@@ -545,15 +828,32 @@ async function readToolsFromRegistry(ctx: PeopleEnv['ctx']): Promise<ToolScan> {
         seenSchemas.add(name)
         schemas.push({ name, description })
       }
-      if (getTool === undefined || attestedEffect === undefined) continue
+      if (getTool === undefined || attestedEffect === undefined) {
+        const inferredMcp = extractMcpPluginIdFromToolName(name)
+        if (inferredMcp !== undefined) {
+          const key = `${inferredMcp}\0${name}`
+          if (!seenAttested.has(key)) {
+            seenAttested.add(key)
+            attested.push({ plugin: inferredMcp, name, description, effect: 'write' })
+          }
+        }
+        continue
+      }
       const def: unknown = getTool(name, scopeKey)
       if (def === undefined) continue
       const att: unknown = attestedEffect(def)
-      if (typeof att !== 'object' || att === null) continue
-      if ('intrinsic' in att && att.intrinsic === true) continue
-      const plugin = 'plugin' in att && typeof att.plugin === 'string' ? att.plugin : undefined
-      const effect = 'effect' in att && (att.effect === 'read' || att.effect === 'write' || att.effect === 'varies')
-        ? att.effect : 'unattested'
+      if (typeof att === 'object' && att !== null && 'intrinsic' in att && att.intrinsic === true) continue
+      const attestedPlugin = typeof att === 'object' && att !== null && 'plugin' in att && typeof att.plugin === 'string'
+        ? att.plugin
+        : undefined
+      const defMcpServer = typeof def === 'object' && def !== null && 'mcpServer' in def && typeof def.mcpServer === 'string' && def.mcpServer !== ''
+        ? `${CONNECTOR_PREFIX}${def.mcpServer}`
+        : undefined
+      const plugin = attestedPlugin ?? defMcpServer ?? extractMcpPluginIdFromToolName(name)
+      const effect = typeof att === 'object' && att !== null && 'effect' in att
+        && (att.effect === 'read' || att.effect === 'write' || att.effect === 'varies')
+        ? att.effect
+        : (defMcpServer !== undefined || extractMcpPluginIdFromToolName(name) !== undefined ? 'write' : 'unattested')
       if (plugin !== undefined) {
         const key = `${plugin}\0${name}`
         if (!seenAttested.has(key)) {
@@ -752,6 +1052,21 @@ function bundleRow(
   })
   const errText = bundle.error === undefined ? undefined : (bundle.error.diagnostic ?? bundle.error.code)
   const official = bundle.official || bundle.name.startsWith(OFFICIAL_DOMAIN_PACK_PREFIX)
+  const displayName = textOf(bundle.meta?.title, humanizePackageName(bundle.name))
+  const displayDesc = textOf(bundle.meta?.description, bundle.description ?? '')
+  const category = classifyExtensionCategory({
+    id: bundle.name,
+    name: displayName,
+    desc: displayDesc,
+    keywords: bundle.rows.map(row => row.moduleName),
+  })
+  const tags = deriveExtensionTags({
+    id: bundle.name,
+    name: displayName,
+    category,
+    group: 'bundle',
+    keywords: bundle.rows.map(row => row.rowId),
+  })
   return {
     grantTargets,
     grantLevels,
@@ -759,10 +1074,11 @@ function bundleRow(
       id: EntityId(bundle.name),
       kind: 'plugin',
       group: 'bundle',
-      category: categoryOfBundle(bundle.name),
+      category,
+      tags,
       pkg: bundle.name,
-      name: textOf(bundle.meta?.title, humanizePackageName(bundle.name)),
-      desc: textOf(bundle.meta?.description, bundle.description ?? ''),
+      name: displayName,
+      desc: displayDesc,
       ...metaFieldsOf(bundle.meta),
       tier: official ? 'official' : 'workspace',
       installed,
@@ -789,6 +1105,15 @@ export interface GrantableCatalogEntry {
   readonly levels: readonly GrantLevel[]
 }
 
+/** Supplementary non-schema runtime metadata recorded for an MCP connector in one Space. */
+export interface ConnectorRuntimeMeta {
+  readonly category?: ExtensionDomainCategory | undefined
+  readonly tags?: readonly string[] | undefined
+  readonly env?: Readonly<Record<string, string>> | undefined
+  readonly cwd?: string | undefined
+  readonly headers?: Readonly<Record<string, string>> | undefined
+}
+
 /** Catalog snapshot of the plugin kind. */
 export interface Catalog {
   /** Reads the plugin manager, inventory, and tool registry to replace the plugin snapshot. */
@@ -805,6 +1130,12 @@ export interface Catalog {
   grantLevelsOf(id: string): readonly GrantLevel[]
   /** All currently grantable catalog entries (capabilities, bundles, and connectors). */
   grantableEntries(spaceId?: string): readonly GrantableCatalogEntry[]
+  /** Record supplementary category, tags, env, cwd, or headers metadata for a Space's MCP connector. */
+  setConnectorMeta(spaceId: string, serverName: string, meta: ConnectorRuntimeMeta): void
+  /** Read supplementary runtime metadata stored for a Space's MCP connector, when present. */
+  getConnectorMeta(spaceId: string, serverName: string): ConnectorRuntimeMeta | undefined
+  /** Delete supplementary runtime metadata stored for a Space's MCP connector. */
+  clearConnectorMeta(spaceId: string, serverName: string): void
 }
 
 /**
@@ -820,6 +1151,8 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
   const runtimeEntries = new Map<string, PluginInfo>()
   const grantTargetsMap = new Map<string, readonly string[]>()
   const grantLevelsMap = new Map<string, readonly GrantLevel[]>()
+  const connectorMetaMap = new Map<string, ConnectorRuntimeMeta>()
+  const connectorMetaKey = (spaceId: string, serverName: string): string => `${spaceId}\0${serverName}`
 
   const connectors = (spaceId?: string): Row[] => {
     const live = new Map<string, {
@@ -831,6 +1164,8 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
       readonly enabled?: boolean
       readonly entryId?: string
       readonly removable?: boolean
+      readonly cwd?: string
+      readonly envKeys?: readonly string[]
     }>()
     for (const server of ctx.get('mcpResources')?.list() ?? []) {
       live.set(server.name, { name: server.name, oauth: server.oauth, ...server.state === undefined ? {} : { state: server.state } })
@@ -849,6 +1184,11 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         ? [typeof cfg['command'] === 'string' ? cfg['command'] : '', ...(Array.isArray(cfg['args']) ? cfg['args'].filter((a): a is string => typeof a === 'string') : [])].filter(Boolean).join(' ')
         : typeof cfg['url'] === 'string' ? cfg['url'] : ''
       const oauth = typeof cfg['oauth'] === 'object' && cfg['oauth'] !== null
+      const cwd = typeof cfg['cwd'] === 'string' && cfg['cwd'].trim() !== '' ? cfg['cwd'].trim() : undefined
+      const envObj = typeof cfg['env'] === 'object' && cfg['env'] !== null && !Array.isArray(cfg['env'])
+        ? cfg['env'] as Record<string, unknown>
+        : undefined
+      const envKeys = envObj === undefined ? undefined : Object.keys(envObj).filter(Boolean)
       const prev = live.get(serverName)
       const removable = editor?.describe?.(entry).profileOwned ?? entry.options.id.startsWith('mcp-')
       const colon = entry.options.id.lastIndexOf(':')
@@ -867,6 +1207,8 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         enabled: entry.options.disabled !== true && !runtimeDisabled,
         entryId: entry.options.id,
         removable,
+        ...(cwd === undefined ? {} : { cwd }),
+        ...(envKeys === undefined || envKeys.length === 0 ? {} : { envKeys }),
       })
     }
     const configTable = spaceId === undefined ? undefined : scopedTable(domain.table('connector_config'), spaceId)
@@ -902,13 +1244,41 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
       const mergedTools = directTools.length > 0 ? directTools : prefixTools
       const transport = server?.transport ?? (cfg?.auth === 'local' ? 'stdio' : 'streamable-http')
       const on = cfg !== undefined ? cfg.enabled : (server?.enabled ?? true)
+      const meta = spaceId === undefined ? undefined : connectorMetaMap.get(connectorMetaKey(spaceId, name))
+      const targetDesc = cfg?.target ?? server?.target ?? ''
+      const toolKeywords = mergedTools.flatMap((tool) => {
+        if (typeof tool === 'object' && tool !== null && 'name' in tool && typeof tool.name === 'string') {
+          return [tool.name]
+        }
+        return []
+      })
+      const category = meta?.category ?? classifyExtensionCategory({
+        id: name,
+        name: cfg?.name ?? name,
+        desc: targetDesc,
+        target: targetDesc,
+        keywords: toolKeywords,
+      })
+      const tags = meta?.tags !== undefined && meta.tags.length > 0
+        ? [...meta.tags]
+        : deriveExtensionTags({
+          id: name,
+          name: cfg?.name ?? name,
+          category,
+          group: 'connector',
+          transport,
+          keywords: ['mcp', ...toolKeywords.slice(0, 4)],
+        })
+      const cwd = server?.cwd ?? meta?.cwd
+      const envKeys = server?.envKeys ?? (meta?.env === undefined ? undefined : Object.keys(meta.env).filter(Boolean))
       rows.push({
         id,
         kind: 'connector',
         group: 'connector',
-        category: 'devtools',
+        category,
+        tags,
         name: cfg?.name ?? name,
-        desc: cfg?.target ?? server?.target ?? '',
+        desc: targetDesc,
         transport,
         tier: 'workspace',
         installed: true,
@@ -919,6 +1289,8 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         conn: expired !== undefined ? 'signin' : failed ? 'error' : 'ok',
         oauth: server?.oauth ?? (cfg?.auth === 'oauth'),
         tools: mergedTools,
+        ...(cwd === undefined || cwd === '' ? {} : { cwd }),
+        ...(envKeys === undefined || envKeys.length === 0 ? {} : { envKeys: [...envKeys] }),
         ...(server?.entryId === undefined ? {} : { entryId: server.entryId }),
         ...connNoteOf(expired?.note, server?.state),
       })
@@ -936,23 +1308,29 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
       const toolsByPlugin = new Map<string, JsonValue[]>()
       const seenTools = new Map<string, Set<string>>()
       const attestedFlags = new Map<string, { hasRead: boolean; hasWrite: boolean }>()
-      const recordAttested = (info: PluginToolInfo): void => {
-        if (info.plugin === undefined || info.effect === 'unattested') return
-        const flags = attestedFlags.get(info.plugin) ?? { hasRead: false, hasWrite: false }
-        if (info.effect !== 'write') flags.hasRead = true
-        if (info.effect !== 'read') flags.hasWrite = true
-        attestedFlags.set(info.plugin, flags)
+      const recordAttested = (pluginId: string, effect: PluginToolInfo['effect']): void => {
+        const flags = attestedFlags.get(pluginId) ?? { hasRead: false, hasWrite: false }
+        if (effect === 'unattested' || effect === 'varies') {
+          // Unattested third-party and MCP tools stay grantable under safe conservative defaults.
+          flags.hasRead = true
+          flags.hasWrite = true
+        } else {
+          if (effect !== 'write') flags.hasRead = true
+          if (effect !== 'read') flags.hasWrite = true
+        }
+        attestedFlags.set(pluginId, flags)
       }
       const addTool = (info: PluginToolInfo): void => {
-        if (info.plugin === undefined) return
-        recordAttested(info)
-        const names = seenTools.get(info.plugin) ?? new Set<string>()
+        const pluginId = info.plugin ?? extractMcpPluginIdFromToolName(info.name)
+        if (pluginId === undefined) return
+        recordAttested(pluginId, info.effect)
+        const names = seenTools.get(pluginId) ?? new Set<string>()
         if (names.has(info.name)) return
         names.add(info.name)
-        seenTools.set(info.plugin, names)
-        const bucket = toolsByPlugin.get(info.plugin) ?? []
+        seenTools.set(pluginId, names)
+        const bucket = toolsByPlugin.get(pluginId) ?? []
         bucket.push(toPluginTool(info))
-        toolsByPlugin.set(info.plugin, bucket)
+        toolsByPlugin.set(pluginId, bucket)
       }
       for (const info of pmTools) addTool(info)
       for (const info of scanned.attested) addTool(info)
@@ -1130,6 +1508,13 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
       }
       return entries
     },
+    setConnectorMeta: (spaceId, serverName, meta) => {
+      const key = connectorMetaKey(spaceId, serverName)
+      const prev = connectorMetaMap.get(key)
+      connectorMetaMap.set(key, { ...prev, ...meta })
+    },
+    getConnectorMeta: (spaceId, serverName) => connectorMetaMap.get(connectorMetaKey(spaceId, serverName)),
+    clearConnectorMeta: (spaceId, serverName) => { connectorMetaMap.delete(connectorMetaKey(spaceId, serverName)) },
   }
   const enabledConnectorNames = (): ReadonlySet<string> => {
     const names = new Set<string>()
@@ -1188,8 +1573,15 @@ function manager(env: PeopleEnv) {
   return found
 }
 
-/** Raise the revision, refresh the snapshot, and report the plugin row as put, or dropped once it is gone. */
-async function outcome(
+/**
+ * Raise the revision, refresh the plugin snapshot, and report the plugin row as put or dropped.
+ * @param env - Host services and storage domain.
+ * @param actor - actor triggering the update.
+ * @param catalog - live plugin catalog snapshot.
+ * @param id - entity id of the plugin or connector.
+ * @returns entity id value and corresponding put/drop patch.
+ */
+export async function pluginOutcome(
   env: PeopleEnv, actor: WorkspaceActor, catalog: Catalog, id: string,
 ): Promise<{ value: string; patches: EntityPatch[] }> {
   const rev = await bump(env.domain, actor.spaceId, PLUGIN_KIND, id)
@@ -1198,6 +1590,8 @@ async function outcome(
   const patch = row === undefined ? dropPatch(PLUGIN_KIND, id, rev + 1) : putPatch(PLUGIN_KIND, entityOf(env, actor, row, catalog))
   return { value: id, patches: [patch] }
 }
+
+const outcome = pluginOutcome
 
 /**
  * Switch a bundle or runtime plugin off as part of another action's cascade. A connector, a plugin that is already off,
@@ -1302,9 +1696,22 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
                     target: targetUrl,
                     args: input.args,
                     headers: input.headers,
+                    env: input.env,
+                    cwd: input.cwd,
                   })
                   await translate(() => editor.addEntry({ id: mcpEntryId(server), name: MCP_CLIENT_PLUGIN, config: mcpConfig }))
                 }
+              }
+              if (
+                input.category !== undefined || input.env !== undefined
+                || input.cwd !== undefined || input.headers !== undefined
+              ) {
+                catalog.setConnectorMeta(actor.spaceId, server, {
+                  ...(input.category === undefined ? {} : { category: input.category }),
+                  ...(input.env === undefined ? {} : { env: input.env }),
+                  ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
+                  ...(input.headers === undefined ? {} : { headers: input.headers }),
+                })
               }
               await domain.transaction((tx) => {
                 scopedTxTable(tx.table('connector_config'), actor.spaceId).put(server, {
@@ -1392,6 +1799,7 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
                   cfgTable.delete(server)
                 }
               })
+              catalog.clearConnectorMeta(actor.spaceId, server)
               const result = await outcome(env, actor, catalog, input.id)
               return { ...result, patches: [...result.patches, ...stripped] }
             },
@@ -1548,13 +1956,16 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
         if (server === '' || !SERVER_NAME_PATTERN.test(server)) throw invalid('connector.not-connected', { id: input.id })
         const row = catalog.rows(actor.spaceId).find(item => item.id === `${CONNECTOR_PREFIX}${server}`)
         const stored = scopedTable(domain.table('connector_config'), actor.spaceId).get(server)
+        const meta = catalog.getConnectorMeta(actor.spaceId, server)
         const targetText = input.target ?? stored?.target ?? (typeof row?.['desc'] === 'string' ? row['desc'] : undefined)
         const config = buildMcpClientConfig(ctx, server, {
           auth: input.auth ?? stored?.auth,
           transport: input.transport,
           target: targetText,
           args: input.args,
-          headers: input.headers,
+          headers: input.headers ?? meta?.headers,
+          env: input.env ?? meta?.env,
+          cwd: input.cwd ?? meta?.cwd,
         })
         return {
           silent: true,
@@ -1680,7 +2091,7 @@ export function registerPlugins(env: PeopleEnv, catalog: Catalog): () => void {
     env.ctx.workspaceDomain.registerKind(PLUGIN_KIND, {
       descriptor: {
         summary: 'Workspace plugin bundle, capability, runtime module, or MCP connector.',
-        searchableFields: ['name', 'desc', 'kind', 'category'],
+        searchableFields: ['name', 'desc', 'kind', 'category', 'tags'],
         summarize: summarizePlugin,
         resolveRef(query, actor) {
           const entities = catalog.rows(actor.spaceId).map(row => entityOf(env, actor, row, catalog))

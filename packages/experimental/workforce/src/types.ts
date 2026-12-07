@@ -8,13 +8,23 @@ import type { Branded } from '@moonweaveai/orsus-brand'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { CircleId, RoleId } from '@moonweaveai/orsus-experimental-org'
 import type {
-  BudgetPolicy, KpiBinding, MemberRef, ResidentId, ScopeGrant,
+  BudgetPolicy, CharterEnvironment, KpiBinding, MemberRef, ResidentId, ScopeGrant,
 } from '@moonweaveai/orsus-experimental-resident/types'
+import { DEFAULT_RESIDENT_CHARTER_ENVIRONMENT } from '@moonweaveai/orsus-experimental-resident/types'
 
 export type {
-  ApprovalRef, BudgetPolicy, KpiBinding, MemberRef, PrincipalId, ResidentId, ScopeGrant,
+  ApprovalRef, BudgetPolicy, CharterEnvironment, KpiBinding, MemberRef, PrincipalId, ResidentId, ScopeGrant,
 } from '@moonweaveai/orsus-experimental-resident/types'
 export type { CircleId } from '@moonweaveai/orsus-experimental-org'
+
+/**
+ * Default charter environment policy applied to newly hired residents when a requisition
+ * omits an explicit `environment` override: isolated persistent virtual desktop with safe Host fallback.
+ * @returns the canonical default {@link CharterEnvironment}.
+ */
+export function defaultWorkforceEnvironment(): CharterEnvironment {
+  return DEFAULT_RESIDENT_CHARTER_ENVIRONMENT
+}
 
 /** Identifies one requisition. */
 export type RequisitionId = Branded<'RequisitionId'>
@@ -68,6 +78,8 @@ export interface RequisitionDraft {
   readonly portableImport?: PortableRequisitionImport | undefined
   /** Capability selections that accompany the approved hire into its charter. */
   readonly capabilities?: import('@moonweaveai/orsus-experimental-resident/types').AgentCapabilityConfig | undefined
+  /** Optional environment override for the hired resident; absent defaults to {@link defaultWorkforceEnvironment}. */
+  readonly environment?: CharterEnvironment | undefined
   /** Role title the resident will fill. */
   readonly role: string
   /** Circle the resident joins. */

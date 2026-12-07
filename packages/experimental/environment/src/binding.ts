@@ -33,12 +33,13 @@ import {
   type EnvironmentBoundData,
   type EnvironmentChangedData,
   type EnvironmentChangeReason,
+  type EnvironmentDegradedReason,
   type EnvironmentFacts,
 } from './binding-types.ts'
 import { EPHEMERAL_ACTOR } from './ephemeral.ts'
 import { EnvironmentError } from './errors.ts'
 import type { EnvironmentLease } from './host-types.ts'
-import type { EnvironmentId } from './ids.ts'
+import { EnvironmentSnapshotId, type EnvironmentId } from './ids.ts'
 import type { EnvironmentRecord, EnvironmentOwner, EnvironmentRequest } from './types.ts'
 import './session-events.ts'
 import { bindResidentEnvironment } from './resident-binding.ts'
@@ -78,6 +79,10 @@ export interface EnvironmentBindOptions {
   readonly projectId?: string | undefined
   /** Owner to lease from instead of the one the mode selects; inheriting Agents use their parent's. */
   readonly owner?: EnvironmentOwner | undefined
+  /** Structured degradation reason when an isolated request fell back to the Host world. */
+  readonly degradedReason?: EnvironmentDegradedReason | undefined
+  /** Original isolated section to upgrade to once a container runtime becomes available. */
+  readonly desiredSection?: EnvironmentBindingSection | undefined
 }
 
 /** One live binding. */
@@ -95,6 +100,10 @@ export interface EnvironmentBinding {
    * connection; false for a binding in the Host world.
    */
   readonly mounted: boolean
+  /** Structured degradation reason when this binding fell back to Host because no container runtime was available. */
+  readonly degradedReason?: EnvironmentDegradedReason | undefined
+  /** Original isolated section retained so {@link EnvironmentBindings.upgradeDegraded} can upgrade cleanly. */
+  readonly desiredSection?: EnvironmentBindingSection | undefined
 }
 
 /** One piece of work that runs while an Agent holds no lease on its environment. */
@@ -130,6 +139,9 @@ interface Pending {
 
 /** Owner id of the Host world's shared environment; project owners are hashes or caller ids that never equal it. */
 const HOST_OWNER_ID = '@host'
+const SSH_ALIAS_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/
+const SSH_SENTINEL_DIGEST = `sha256:${'0'.repeat(64)}`
+const COMMAND_USAGE = 'Usage: /environment [show|bind <own|project|host|ephemeral|ssh:<alias>>|rebind|release|snapshot [label]|restore <snapshotId>|start|stop|stats]'
 
 /** Services the Agent's realm always isolates for an environment binding. */
 const ISOLATED_SERVICES = ['fs', 'subprocess', 'sandbox', 'shell', 'sandboxPolicy', 'workingDirectory'] as const
@@ -213,11 +225,17 @@ export function formatEnvironment(data: EnvironmentBoundData | undefined): strin
       ? 'Network egress: unrestricted (direct host network; egress proxy filter disabled).'
       : 'Network egress: unrestricted (no egress proxy filter).'
     : `Network egress: ${data.egress.posture} (${data.egress.allow} allowed, ${data.egress.deny} denied domains).`
-  return [
+  const lines = [
     `Your tools run in environment ${data.environmentId} (provider ${data.provider}, ${data.isolation}).`,
     `Operating system: ${data.os}. Workspace: ${data.workspacePath}. Image: ${data.image}.`,
     `Virtual display: ${data.display}. ${egressLine}`,
-  ].join('\n')
+  ]
+  if (data.degradedReason !== undefined) {
+    lines.push(
+      `Status: degraded to Host (${data.degradedReason}); start Docker Desktop, Colima, or OrbStack and run /environment rebind to upgrade.`,
+    )
+  }
+  return lines.join('\n')
 }
 
 /** Service that binds Agents to environments; mounted by the `environment-binding` preset row. */
@@ -274,7 +292,14 @@ export class EnvironmentBindings extends Service {
     })
     ctx.on('agent/pre-step', async ({ agent }, next): Promise<PreStepDecision> => {
       const decision = await next()
-      if (decision.kind === 'enter') await this.applyPending(agent)
+      if (decision.kind === 'enter') {
+        await this.applyPending(agent)
+        if (this.bindings.get(agent)?.degradedReason !== undefined) {
+          await this.upgradeDegraded(agent).catch((error: unknown) => {
+            this.ctx.logger.debug(`Opportunistic container upgrade skipped for '${agent.id}': ${String(error)}`)
+          })
+        }
+      }
       return decision
     })
     ctx.on('tools/pre-execute', async (exec, next) => {
@@ -306,8 +331,8 @@ export class EnvironmentBindings extends Service {
       child.commands.register({
         definitionId: brandString<CommandDefinitionId>('@moonweaveai/orsus-experimental-environment'),
         name: 'environment',
-        description: 'Show, bind, or release the environment of this Session',
-        input: { hint: '[show|bind <own|project|host|ephemeral>|release]' },
+        description: 'Show, bind, snapshot, restore, start, stop, inspect stats, or release the environment of this Session',
+        input: { hint: '[show|bind <own|project|host|ephemeral|ssh:<alias>>|rebind|release|snapshot [label]|restore <snapshotId>|start|stop|stats]' },
         handler: ({ agent, rawInput }) => this.command(agent, rawInput),
       })
     })
@@ -418,6 +443,68 @@ export class EnvironmentBindings extends Service {
    */
   maintenance(agent: Agent): EnvironmentMaintenanceState {
     return { queued: (this.queue.get(agent) ?? []).map(step => step.label), outcomes: this.outcomes.get(agent) ?? [] }
+  }
+
+  /**
+   * Bind or rebind an Agent to a configured SSH target alias (`provider: 'ssh'`).
+   * @param agent - target Agent.
+   * @param alias - OpenSSH host alias configured in `environment-ssh`.
+   * @param options - optional source and resident overrides.
+   * @returns `'applied'` once bound, or `'queued'` when deferred to the next turn boundary.
+   * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when `alias` is invalid.
+   */
+  async bindSsh(
+    agent: Agent,
+    alias: string,
+    options: Partial<EnvironmentBindOptions> = {},
+  ): Promise<'applied' | 'queued'> {
+    if (!SSH_ALIAS_PATTERN.test(alias)) {
+      throw new EnvironmentError(
+        `SSH alias ${JSON.stringify(alias)} must start with a letter or digit and contain only letters, digits, '_', '.', and '-'.`,
+        'ENVIRONMENT_INPUT_INVALID',
+      )
+    }
+    const section: EnvironmentBindingSection = {
+      mode: 'own',
+      request: {
+        provider: 'ssh',
+        image: `ssh/${alias}@${SSH_SENTINEL_DIGEST}`,
+        network: { posture: 'disabled' },
+      },
+    }
+    const bindOptions: EnvironmentBindOptions = {
+      source: options.source ?? 'command',
+      residentId: options.residentId,
+      projectId: options.projectId ?? this.config.projectId,
+      owner: options.owner,
+    }
+    if (!this.bindings.has(agent) && agent.status !== 'running') {
+      await this.bind(agent, section, bindOptions)
+      return 'applied'
+    }
+    return await this.rebind(agent, section, bindOptions, bindOptions.source === 'charter' ? 'charter' : 'command')
+  }
+
+  /**
+   * Upgrade a degraded Host-fallback binding to its desired isolated container environment once a
+   * container runtime becomes available (for example after Docker Desktop / Colima / OrbStack starts).
+   * @param agent - target Agent.
+   * @returns `'upgraded'` when rebound to the isolated container, `'still-degraded'` when no runtime is ready,
+   *   or `'not-degraded'` when the Agent does not hold a degraded fallback binding.
+   */
+  async upgradeDegraded(agent: Agent): Promise<'upgraded' | 'still-degraded' | 'not-degraded'> {
+    const binding = this.bindings.get(agent)
+    if (binding?.degradedReason === undefined || binding.desiredSection === undefined) return 'not-degraded'
+    const availability = await this.ctx.environments.probeRuntimeAvailability()
+    if (!availability.isolatedAvailable || availability.runtimeStatus !== 'ready') return 'still-degraded'
+    const reason: EnvironmentChangeReason = binding.data.source === 'charter' ? 'charter' : 'command'
+    const options: EnvironmentBindOptions = {
+      source: binding.data.source,
+      residentId: binding.residentId,
+      projectId: this.config.projectId,
+    }
+    await this.rebind(agent, binding.desiredSection, options, reason)
+    return 'upgraded'
   }
 
   private serial<T>(agent: Agent, work: () => Promise<T>): Promise<T> {
@@ -547,8 +634,15 @@ export class EnvironmentBindings extends Service {
     const request: EnvironmentRequest = wantsHost
       ? { ...section.request, provider: 'host', providers: undefined }
       : { ...section.request, profile: section.request?.profile ?? 'isolated' }
-    const existing = environments.list({ owner }).find(record => OPEN_RECORD_STATES.has(record.state)
-      && (wantsHost ? record.provider === 'host' : record.provider !== 'host' || request.provider === 'host'))
+    const existing = environments.list({ owner }).find((record) => {
+      if (!OPEN_RECORD_STATES.has(record.state)) return false
+      if (wantsHost) return record.provider === 'host'
+      if (request.provider !== undefined) {
+        if (record.provider !== request.provider) return false
+        return request.image === undefined || record.image === request.image
+      }
+      return record.provider !== 'host' && record.provider !== 'ssh'
+    })
     const actor = ephemeral ? EPHEMERAL_ACTOR : { kind: 'system', id: 'environment-binding' } as const
     const record = existing ?? await environments.provision(await environments.resolve(request), owner, actor)
     const created = existing === undefined
@@ -570,11 +664,19 @@ export class EnvironmentBindings extends Service {
       const facts = await this.describe(lease, workingDirectory(agent))
       const mounted = await this.mount(agent, lease)
       return {
-        data: { ...facts, mode: section.mode, source: options.source, owner },
+        data: {
+          ...facts,
+          mode: section.mode,
+          source: options.source,
+          owner,
+          ...(options.degradedReason === undefined ? {} : { degradedReason: options.degradedReason }),
+        },
         lease,
         section,
         residentId: options.residentId,
         mounted,
+        ...(options.degradedReason === undefined ? {} : { degradedReason: options.degradedReason }),
+        ...(options.desiredSection === undefined ? {} : { desiredSection: options.desiredSection }),
       }
     } catch (error) {
       await lease.release()
@@ -667,11 +769,103 @@ export class EnvironmentBindings extends Service {
   }
 
   private async command(agent: Agent, rawInput: string): Promise<{ kind: 'success' | 'error'; text: string }> {
-    const [verb = 'show', argument] = rawInput.trim().split(/\s+/u)
+    const tokens = rawInput.trim().split(/\s+/u).filter(part => part.length > 0)
+    const verb = tokens[0] ?? 'show'
+    const argument = tokens[1]
+    const rest = tokens.slice(1).join(' ')
     const bound = this.bindings.get(agent)
     if (verb === 'show' || verb === '') {
       const text = formatEnvironment(bound?.data)
       return { kind: 'success', text: text === '' ? 'No environment is bound; tools run in the ordinary Host world.' : text }
+    }
+    if (verb === 'rebind') {
+      if (bound === undefined) return { kind: 'error', text: 'No environment is bound.' }
+      if (bound.degradedReason === undefined) {
+        return { kind: 'success', text: `Environment ${bound.data.environmentId} (${bound.data.provider}) is already active.` }
+      }
+      try {
+        const outcome = await this.upgradeDegraded(agent)
+        if (outcome === 'upgraded') {
+          const updated = this.bindings.get(agent)
+          return {
+            kind: 'success',
+            text: `Upgraded to isolated environment ${updated?.data.environmentId ?? ''} (${updated?.data.provider ?? 'container'}).`,
+          }
+        }
+        return { kind: 'error', text: 'No isolated container runtime is running yet; start Docker Desktop, Colima, or OrbStack and retry.' }
+      } catch (error: unknown) {
+        return { kind: 'error', text: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    if (verb === 'snapshot') {
+      if (bound === undefined) return { kind: 'error', text: 'No environment is bound.' }
+      const label = rest !== '' ? rest : `manual-${new Date().toISOString().replace(/[:.]/gu, '-')}`
+      try {
+        const snap = await this.ctx.environments.snapshotEnv(bound.data.environmentId, {
+          label,
+          actor: { kind: 'human', id: 'command' },
+        })
+        return { kind: 'success', text: `Snapshot created: ${snap.id} (${snap.label}).` }
+      } catch (error: unknown) {
+        return { kind: 'error', text: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    if (verb === 'restore') {
+      if (bound === undefined) return { kind: 'error', text: 'No environment is bound.' }
+      if (argument === undefined || argument === '') return { kind: 'error', text: 'Usage: /environment restore <snapshotId>' }
+      const snapId = EnvironmentSnapshotId(argument)
+      const stepLabel = `restore:${snapId}`
+      try {
+        const outcome = await this.maintain(agent, {
+          label: stepLabel,
+          run: async (envId) => {
+            await this.ctx.environments.restoreEnv(envId, snapId, {
+              actor: { kind: 'human', id: 'command' },
+              approved: true,
+            })
+          },
+        })
+        if (outcome === 'queued') {
+          return { kind: 'success', text: `Restore to snapshot ${snapId} queued for the next turn.` }
+        }
+        const failed = this.maintenance(agent).outcomes.find(entry => entry.label === stepLabel && !entry.ok)
+        if (failed !== undefined && !failed.ok) return { kind: 'error', text: failed.message }
+        return { kind: 'success', text: `Environment restored to snapshot ${snapId}.` }
+      } catch (error: unknown) {
+        return { kind: 'error', text: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    if (verb === 'start') {
+      if (bound === undefined) return { kind: 'error', text: 'No environment is bound.' }
+      try {
+        const record = await this.ctx.environments.startEnv(bound.data.environmentId)
+        return { kind: 'success', text: `Environment ${record.id} is ${record.state}.` }
+      } catch (error: unknown) {
+        return { kind: 'error', text: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    if (verb === 'stop') {
+      if (bound === undefined) return { kind: 'error', text: 'No environment is bound.' }
+      try {
+        const record = await this.ctx.environments.stopEnv(bound.data.environmentId, { force: true })
+        return { kind: 'success', text: `Environment ${record.id} stopped (${record.state}).` }
+      } catch (error: unknown) {
+        return { kind: 'error', text: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    if (verb === 'stats') {
+      if (bound === undefined) return { kind: 'error', text: 'No environment is bound.' }
+      try {
+        const stats = await this.ctx.environments.getEnvStats(bound.data.environmentId)
+        const disk = stats.diskUsageMiB === undefined ? '' : `, disk=${stats.diskUsageMiB}MiB`
+        return {
+          kind: 'success',
+          text: `Environment ${stats.environmentId} (${stats.running ? 'running' : 'stopped'}): `
+            + `cpu=${stats.cpuPercent}%, memory=${stats.memoryUsedMiB}/${stats.memoryLimitMiB}MiB, pids=${stats.pids}${disk}.`,
+        }
+      } catch (error: unknown) {
+        return { kind: 'error', text: error instanceof Error ? error.message : String(error) }
+      }
     }
     if (bound?.data.source === 'charter') {
       return { kind: 'error', text: 'This environment comes from the resident charter; amend the charter to change it.' }
@@ -680,6 +874,18 @@ export class EnvironmentBindings extends Service {
       if (bound === undefined) return { kind: 'success', text: 'No environment is bound.' }
       const outcome = await this.rebind(agent, undefined, { source: 'command' }, 'released')
       return { kind: 'success', text: outcome === 'applied' ? 'Environment released.' : 'Environment is released at the next turn.' }
+    }
+    if (verb === 'bind' && argument !== undefined && argument.startsWith('ssh:')) {
+      const alias = argument.slice('ssh:'.length)
+      try {
+        const outcome = await this.bindSsh(agent, alias, { source: 'command' })
+        return {
+          kind: 'success',
+          text: outcome === 'applied' ? `Environment bound (ssh:${alias}).` : `Environment changes to ssh:${alias} at the next turn.`,
+        }
+      } catch (error: unknown) {
+        return { kind: 'error', text: error instanceof Error ? error.message : String(error) }
+      }
     }
     if (verb === 'bind' && argument !== undefined && isEnvironmentBindingMode(argument)) {
       const options = { source: 'command', projectId: this.config.projectId } as const
@@ -692,7 +898,7 @@ export class EnvironmentBindings extends Service {
         return { kind: 'error', text: error instanceof Error ? error.message : String(error) }
       }
     }
-    return { kind: 'error', text: 'Usage: /environment [show|bind <own|project|host|ephemeral>|release]' }
+    return { kind: 'error', text: COMMAND_USAGE }
   }
 }
 

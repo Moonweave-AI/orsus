@@ -125,6 +125,7 @@ const environmentRequestSchema = z.strictObject({
   provider: z.string().min(1).optional(),
   providers: z.array(z.string().min(1)).optional(),
   profile: z.enum(['isolated', 'session']).optional(),
+  desktopProfile: z.enum(['gui', 'core']).optional(),
   image: z.string().min(1).optional(),
   volumes: z.array(z.strictObject({ name: z.string().min(1), mountPath: z.string().min(1), readOnly: z.boolean() })).optional(),
   network: z.strictObject({
@@ -146,6 +147,9 @@ const environmentRequestSchema = z.strictObject({
 /** Stored charter `environment` section. */
 export const environmentSectionSchema = z.strictObject({
   mode: z.enum(['own', 'project', 'host', 'ephemeral']),
+  profile: z.enum(['gui', 'core']).optional(),
+  persistentVolumes: z.boolean().optional(),
+  autoFallbackToHost: z.boolean().optional(),
   request: environmentRequestSchema.optional(),
 })
 

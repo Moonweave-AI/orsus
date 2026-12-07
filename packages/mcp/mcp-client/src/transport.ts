@@ -36,7 +36,7 @@ export function createTransport(config: Config, authProvider?: OAuthClientProvid
         command: config.command,
         args: config.args,
         env: buildChildEnv(config.env),
-        cwd: config.cwd,
+        ...(config.cwd.trim() === '' ? {} : { cwd: config.cwd }),
       })
     case 'streamable-http':
       return new StreamableHTTPClientTransport(

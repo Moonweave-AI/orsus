@@ -28,6 +28,7 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron'
 import { resolveDesktopPaths } from './paths.ts'
+import { assertUserDataDecoupledFromRuntime } from '@moonweaveai/orsus-home-paths'
 import { DesktopProjectManager } from './project-manager.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
@@ -41,6 +42,17 @@ import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLoc
 import { claimDesktopSingleInstance, extractDeepLinkUrl } from './single-instance.ts'
 import { desktopUpdateChannel } from './update-channel.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
+import {
+  GitHubReleaseUpdater,
+  defaultLaunchGitHubInstaller,
+  resolveGitHubReleaseUpdaterConfig,
+} from './github-release-updater.ts'
+import {
+  beginPendingUpdateVerification,
+  completePendingUpdateVerification,
+  createPreUpdateBackup,
+  markPendingUpdateFailed,
+} from './update-backup.ts'
 import { DesktopCommandManager } from './command-management.ts'
 import { serveWebDocument, authenticateWebHost, forwardWebRequest } from './web-document.ts'
 import { DesktopFatalRecovery } from './fatal-recovery.ts'
@@ -367,6 +379,19 @@ async function main(): Promise<void> {
   const updateJournal = journalDirectory === undefined ? undefined : new DesktopUpdateJournal(journalDirectory, app.getVersion())
   const resources = runtimeResources()
   const paths = resolveDesktopPaths()
+  const backupHome = paths.home
+  if (backupHome !== undefined) {
+    assertUserDataDecoupledFromRuntime(backupHome, resources.dsh)
+    const recoveryOutcome = await beginPendingUpdateVerification(backupHome).catch((error: unknown) => {
+      console.error('desktop update backup: startup recovery check failed', error)
+      return undefined
+    })
+    if (recoveryOutcome?.status === 'restored') {
+      console.warn(
+        `desktop update backup: restored ${String(recoveryOutcome.restoredFiles.length)} file(s) from ${recoveryOutcome.backupDir} after failed startup migration (${recoveryOutcome.fromVersion} -> ${recoveryOutcome.toVersion})`,
+      )
+    }
+  }
   const development = !app.isPackaged
   const primaryRuntime = development
     ? await resolveDevelopmentPrimaryRuntime(app.getAppPath(), resources.dsh)
@@ -695,10 +720,20 @@ async function main(): Promise<void> {
         await Promise.all([manager.applyRelease(), prepareHostEnvironment()])
       })
       if (backend.host !== undefined) await openInitialWindow()
-      if (backend.host !== undefined) updateJournal?.action('workspace-ready')
+      if (backend.host !== undefined) {
+        updateJournal?.action('workspace-ready')
+        if (backupHome !== undefined) {
+          void completePendingUpdateVerification(backupHome).catch((backupError: unknown) => {
+            console.warn('desktop update backup: post-boot cleanup failed', backupError)
+          })
+        }
+      }
       // The existing Web document resumes through the boot IPC response.
     })().catch((error: unknown) => {
       updateJournal?.action('workspace-failed')
+      if (backupHome !== undefined) {
+        void markPendingUpdateFailed(backupHome, desktopErrorState(error).message).catch(() => undefined)
+      }
       reportFatal(error, 'main')
       throw error
     }).finally(() => { startup = undefined })
@@ -707,9 +742,22 @@ async function main(): Promise<void> {
 
   const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
   const updateChannel = desktopUpdateChannel(manifest)
+  const githubUpdater = new GitHubReleaseUpdater(resolveGitHubReleaseUpdaterConfig(process.env, manifest, {
+    allowPrerelease: updateChannel === 'nightly',
+    launchInstaller: async (artifact) => {
+      if (artifact.platformTarget.startsWith('linux-') && artifact.filePath.toLowerCase().endsWith('.appimage')) {
+        await defaultLaunchGitHubInstaller(artifact)
+        quitWithoutConfirmation()
+        return
+      }
+      const openError = await shell.openPath(artifact.filePath)
+      if (openError !== '') throw new Error(openError)
+      quitWithoutConfirmation()
+    },
+  }))
   const updates = new DesktopUpdateCoordinator(
     publishUpdate,
-    async () => {
+    async (restartOptions) => {
       await commandManager.idle()
       await workspaceRecovery
       await startup?.catch(() => undefined)
@@ -727,7 +775,7 @@ async function main(): Promise<void> {
       }
       if (isMandatory()) {
         if (!await mandatoryUI?.confirm(updates.state.version ?? '', active)) return false
-      } else {
+      } else if (restartOptions?.oneClick !== true) {
         const parent = currentDialogWindow()
         if (parent === undefined) return false
         const result = await updateDialog.show(parent, confirmation)
@@ -738,7 +786,9 @@ async function main(): Promise<void> {
       if (backend.host !== host) throw new DesktopUpdatePreparationError('tasks-unavailable', locale.messages.updateTasksUnavailable)
       try {
         const stillActive = await host.updateTasks('lock')
-        if (stillActive && !active) throw new DesktopUpdatePreparationError('tasks-changed', locale.messages.updateTasksChanged)
+        if (restartOptions?.oneClick !== true && stillActive && !active) {
+          throw new DesktopUpdatePreparationError('tasks-changed', locale.messages.updateTasksChanged)
+        }
         mandatoryUI?.preparingRestart(stillActive)
         // The embedded Platform document holds credentials issued by the Host that is about to stop.
         await platformView.closeAndWait()
@@ -749,6 +799,13 @@ async function main(): Promise<void> {
         // The backend's async cleanup callback can assign this after the reset above.
         const stopFailure = updateStopFailure as DesktopHostUncleanExitError | undefined
         if (stopFailure !== undefined) throw new DesktopUpdatePreparationError('stop-failed', locale.messages.updateStopFailed, stopFailure.message)
+        if (backupHome !== undefined) {
+          await createPreUpdateBackup({
+            dshHome: backupHome,
+            fromVersion: app.getVersion(),
+            toVersion: updates.state.version ?? 'unknown',
+          })
+        }
         updateJournal?.action('install-confirmed')
         shellInstallerOwnsQuit = true
       } catch (error) {
@@ -762,6 +819,7 @@ async function main(): Promise<void> {
     undefined, undefined, undefined,
     (success, reason) => { void track('desktop_upgrade_download_result', { is_success: success, ...reason === undefined ? {} : { error_reason: reason } }) },
     updateChannel,
+    githubUpdater,
   )
 
   const updateSchedule = new DesktopUpdateSchedule(updates, resolveDesktopUpdateScheduleConfig(process.env))
@@ -942,6 +1000,16 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.updatesOpen, async (event) => {
     assertProductSender(event)
     await openUpdatePrompt()
+  })
+  ipcMain.handle(DESKTOP_IPC.updatesCheck, async (event) => {
+    assertProductSender(event)
+    return presentDesktopUpdate(await updateSchedule.check(true))
+  })
+  ipcMain.handle(DESKTOP_IPC.updatesUpdateAndRestart, async (event) => {
+    assertProductSender(event)
+    void track('desktop_upgrade_click', {})
+    updateJournal?.action('download-requested')
+    return presentDesktopUpdate(await updates.updateAndRestart())
   })
 
   let promptOperation: Promise<void> | undefined

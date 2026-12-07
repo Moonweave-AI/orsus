@@ -60,15 +60,28 @@ export function frame(stream: 'stdout' | 'stderr', text: string | Buffer): Buffe
   return Buffer.concat([header, payload])
 }
 
+export interface FakeCommit {
+  readonly container: string
+  readonly repo: string
+  readonly tag: string
+  readonly comment: string | undefined
+  readonly imageId: string
+}
+
 export class FakeEngine {
   readonly containers = new Map<string, FakeContainer>()
   readonly networks = new Map<string, { labels: Record<string, string>; body: Record<string, unknown> }>()
   readonly volumes = new Map<string, { labels: Record<string, string> }>()
   readonly images = new Set<string>()
+  readonly commits: FakeCommit[] = []
   readonly pulls: string[] = []
   readonly requests: FakeRequest[] = []
   readonly execs = new Map<string, FakeExec>()
   readonly rules: FailureRule[] = []
+  /** Optional callback invoked when a container starts (used to simulate volume tar archive/restore helpers). */
+  onContainerStart: ((container: FakeContainer) => void) | undefined
+  /** Exit code returned by `POST /containers/:name/wait`; defaults to `0`. */
+  waitExitCode: (container: FakeContainer) => number = () => 0
   version: Record<string, unknown> = {
     Version: '27.1.0',
     ApiVersion: '1.46',
@@ -109,12 +122,16 @@ export class FakeEngine {
   private readonly inspections = new Map<string, number>()
   private readonly connections = new Set<Socket>()
 
-  private constructor(readonly socketPath: string, private readonly directory: string, private readonly server: Server) {}
+  private constructor(
+    readonly socketPath: string,
+    private readonly directory: string | undefined,
+    private readonly server: Server,
+  ) {}
 
-  static async start(): Promise<FakeEngine> {
+  static async start(customSocketPath?: string): Promise<FakeEngine> {
     // Unix socket paths are limited to about 100 bytes, so avoid the long macOS temp root.
-    const directory = await mkdtemp('/tmp/dsh-docker-')
-    const socketPath = join(directory, 'engine.sock')
+    const directory = customSocketPath === undefined ? await mkdtemp('/tmp/dsh-docker-') : undefined
+    const socketPath = customSocketPath ?? join(directory as string, 'engine.sock')
     const server = createServer()
     const engine = new FakeEngine(socketPath, directory, server)
     server.on('connection', (socket) => {
@@ -131,7 +148,11 @@ export class FakeEngine {
     this.server.closeAllConnections()
     for (const socket of this.connections) socket.destroy()
     await new Promise<void>((resolve) => { this.server.close(() => { resolve() }) })
-    await rm(this.directory, { recursive: true, force: true })
+    if (this.directory !== undefined) {
+      await rm(this.directory, { recursive: true, force: true })
+    } else {
+      await rm(this.socketPath, { force: true })
+    }
   }
 
   requestsMatching(method: string, pattern: RegExp): FakeRequest[] {
@@ -267,7 +288,20 @@ export class FakeEngine {
     if (method === 'GET' && path === '/containers/json') {
       return reply(200, [...this.containers.values()].filter(container => matches(container.labels)).map(container => ({ Names: [`/${container.name}`] })))
     }
-    if ((m = /^\/containers\/([^/]+)\/(json|start|stop|stats|exec)$/u.exec(path)) !== null) {
+    if (method === 'POST' && path === '/commit') {
+      const containerName = request.query.get('container') ?? ''
+      const container = this.containers.get(containerName)
+      if (container === undefined) return reply(404, { message: 'no such container' })
+      const repo = request.query.get('repo') ?? 'committed'
+      const tag = request.query.get('tag') ?? 'latest'
+      const comment = request.query.get('comment') ?? undefined
+      const imageId = `sha256:commit-${this.nextId++}`
+      this.images.add(`${repo}:${tag}`)
+      this.images.add(imageId)
+      this.commits.push({ container: containerName, repo, tag, comment, imageId })
+      return reply(201, { Id: imageId })
+    }
+    if ((m = /^\/containers\/([^/]+)\/(json|start|stop|stats|exec|wait)$/u.exec(path)) !== null) {
       const container = this.containers.get(m[1] as string)
       if (container === undefined) return reply(404, { message: 'no such container' })
       switch (`${method} ${m[2]}`) {
@@ -276,11 +310,17 @@ export class FakeEngine {
           if (container.running) return reply(304)
           container.running = true
           container.startedAt = this.startClock().toISOString()
+          this.onContainerStart?.(container)
           return reply(204)
         case 'POST stop':
           if (!container.running) return reply(304)
           container.running = false
           return reply(204)
+        case 'POST wait': {
+          const code = this.waitExitCode(container)
+          container.running = false
+          return reply(200, { StatusCode: code })
+        }
         case 'GET stats': return reply(200, this.stats)
         case 'POST exec': {
           const id = `exec-${this.nextId++}`

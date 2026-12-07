@@ -40,7 +40,15 @@ import type {
 } from './types.ts'
 export type * from './types.ts'
 export { classifyInstallFailure, type InstallFailureFacts } from './install-failure.ts'
-export { InvalidInstallSpecError, parseInstallSpec, type ParsedInstallSpec } from './install-spec.ts'
+export {
+  InvalidInstallSpecError,
+  parseInstallSpec,
+  parseInternetSource,
+  type ParsedInstallSpec,
+  type ParsedInternetSource,
+  type PastedManifestKind,
+  type RawFileUrlKind,
+} from './install-spec.ts'
 
 /** The pnpm executable, registries, and limits for diagnostics, lookups and connection checks. */
 export interface Config {

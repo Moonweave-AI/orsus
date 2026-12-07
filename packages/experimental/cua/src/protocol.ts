@@ -119,12 +119,31 @@ export const CapabilitiesResult = z.object({
   sessionLocked: z.boolean().nullable(),
   methods: z.array(z.string()), coordinateSpace: z.literal('screenshot-pixels'), browser: z.literal(false),
 })
-/** An action has reached native dispatch; application state was not verified. */
-export const ActionResult = z.object({ dispatched: z.literal(true), verified: z.literal(false) })
+const unverifiedAction = z.object({
+  dispatched: z.literal(true),
+  verified: z.literal(false),
+})
+const verifiedAction = z.object({
+  dispatched: z.literal(true),
+  verified: z.literal(true),
+  stateChanged: z.boolean(),
+  diffSummary: z.string().min(1),
+  stateHash: z.string().min(1).optional(),
+})
+/** Action dispatch result: unverified native delivery, or diff-verified outcome with state change summary. */
+export const ActionResult = z.discriminatedUnion('verified', [unverifiedAction, verifiedAction])
+const hoverFields = { hoverRoute: z.enum(['accessibility', 'system-pointer']), systemPointerMoved: z.boolean() }
 /** Hover reports whether the selected route moved the user's system pointer. */
-export const HoverResult = ActionResult.extend({ hoverRoute: z.enum(['accessibility', 'system-pointer']), systemPointerMoved: z.boolean() })
+export const HoverResult = z.discriminatedUnion('verified', [
+  unverifiedAction.extend(hoverFields),
+  verifiedAction.extend(hoverFields),
+])
+const showFields = { windowId: id.nullable(), foregroundChanged: z.boolean().nullable() }
 /** Background restoration dispatch and sampled foreground changes; null means the observation was unavailable. */
-export const ShowResult = ActionResult.extend({ windowId: id.nullable(), foregroundChanged: z.boolean().nullable() })
+export const ShowResult = z.discriminatedUnion('verified', [
+  unverifiedAction.extend(showFields),
+  verifiedAction.extend(showFields),
+])
 
 /**
  * Build the provider-compatible JSON Schema for the `cua` model tool (`type: 'object'` at the top level without

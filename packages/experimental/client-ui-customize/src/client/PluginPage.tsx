@@ -14,7 +14,11 @@ import { connectorBrandOf, iconToneOf, pluginIcon } from './icons.ts'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
 import { findConnectorTemplate } from './mcp-templates.ts'
 import { SquircleGlyph } from './SquircleGlyph.tsx'
-import type { ConfigPageForm, ConfigSlotsSnapshot, PluginCategory, PluginEntity, PluginToolEntry } from './types.ts'
+import {
+  normalizeExtensionCategory,
+  type ConfigPageForm, type ConfigSlotsSnapshot, type ExtensionDomainCategory,
+  type PluginEntity, type PluginToolEntry,
+} from './types.ts'
 import css from './Customize.module.css'
 
 const { AgentAvatar, Badge, Button, EmptyState, I, PageFrame, SettingCard, SettingItem, Switch, Tabs } = lab
@@ -38,13 +42,24 @@ const ACRONYMS: Readonly<Record<string, string>> = {
   url: 'URL',
 }
 
-const CATEGORY_KEYS: Readonly<Record<PluginCategory, CustomizeKey>> = {
-  messaging: 'cat.messaging',
-  coding: 'cat.coding',
-  multimodal: 'cat.multimodal',
-  'search-data': 'cat.search-data',
-  devtools: 'cat.devtools',
-  core: 'cat.core',
+const CATEGORY_KEYS: Readonly<Record<ExtensionDomainCategory, CustomizeKey>> = {
+  development: 'cat.development',
+  research: 'cat.research',
+  docs: 'cat.docs',
+  'browser-desktop': 'cat.browser-desktop',
+  'data-ops': 'cat.data-ops',
+  communication: 'cat.communication',
+  custom: 'cat.custom',
+}
+
+/**
+ * Map a canonical or legacy category identifier to its localized label key.
+ * @param category - raw or normalized category value.
+ * @returns localized dictionary key, or undefined if unset.
+ */
+export function categoryLabelKey(category: string | undefined): CustomizeKey | undefined {
+  const normalized = normalizeExtensionCategory(category)
+  return normalized === undefined ? undefined : CATEGORY_KEYS[normalized]
 }
 
 /**
@@ -202,16 +217,17 @@ function examplePromptsFor(item: PluginEntity, displayName: string, t: Customize
       t('prompt.connector.3', { name: displayName }),
     ]
   }
-  const cat = item.category ?? 'core'
-  if (cat === 'messaging') return [t('prompt.messaging.1'), t('prompt.messaging.2'), t('prompt.messaging.3')]
-  if (cat === 'coding') return [t('prompt.coding.1'), t('prompt.coding.2'), t('prompt.coding.3')]
-  if (cat === 'multimodal') return [t('prompt.multimodal.1'), t('prompt.multimodal.2'), t('prompt.multimodal.3')]
-  if (cat === 'search-data') return [t('prompt.search-data.1'), t('prompt.search-data.2'), t('prompt.search-data.3')]
-  if (cat === 'devtools') return [t('prompt.devtools.1'), t('prompt.devtools.2'), t('prompt.devtools.3')]
+  const cat = normalizeExtensionCategory(item.category) ?? 'custom'
+  if (cat === 'communication') return [t('prompt.communication.1'), t('prompt.communication.2'), t('prompt.communication.3')]
+  if (cat === 'development') return [t('prompt.development.1'), t('prompt.development.2'), t('prompt.development.3')]
+  if (cat === 'browser-desktop') return [t('prompt.browser-desktop.1'), t('prompt.browser-desktop.2'), t('prompt.browser-desktop.3')]
+  if (cat === 'research') return [t('prompt.research.1'), t('prompt.research.2'), t('prompt.research.3')]
+  if (cat === 'docs') return [t('prompt.docs.1'), t('prompt.docs.2'), t('prompt.docs.3')]
+  if (cat === 'data-ops') return [t('prompt.data-ops.1'), t('prompt.data-ops.2'), t('prompt.data-ops.3')]
   return [
-    t('prompt.core.1', { name: displayName }),
-    t('prompt.core.2', { name: displayName }),
-    t('prompt.core.3', { name: displayName }),
+    t('prompt.custom.1', { name: displayName }),
+    t('prompt.custom.2', { name: displayName }),
+    t('prompt.custom.3', { name: displayName }),
   ]
 }
 
@@ -568,10 +584,10 @@ export function PluginPage({
             </div>
             <div className={css.k}>{t('source')}</div>
             <div className={css.v}>{item.tier === 'workspace' ? t('space') : core ? t('builtIn') : t('official')}</div>
-            {item.category !== undefined && (
+            {categoryLabelKey(item.category) !== undefined && (
               <>
                 <div className={css.k}>{t('category')}</div>
-                <div className={css.v}>{t(CATEGORY_KEYS[item.category])}</div>
+                <div className={css.v}>{t(categoryLabelKey(item.category) ?? 'cat.custom')}</div>
               </>
             )}
             {item.version !== undefined && (
@@ -584,6 +600,18 @@ export function PluginPage({
               <>
                 <div className={css.k}>{t('transport')}</div>
                 <div className={css.v}>{item.transport === 'stdio' ? t('connectorTransportStdio') : t('connectorTransportHttp')}</div>
+              </>
+            )}
+            {connector && item.cwd !== undefined && item.cwd !== '' && (
+              <>
+                <div className={css.k}>{t('workingDirLabel')}</div>
+                <div className={`${css.v} ${css.mono}`}>{item.cwd}</div>
+              </>
+            )}
+            {connector && item.envKeys !== undefined && item.envKeys.length > 0 && (
+              <>
+                <div className={css.k}>{t('envVarsLabel')}</div>
+                <div className={css.v}>{item.envKeys.map(key => <Badge key={key} v="outline">{key}</Badge>)}</div>
               </>
             )}
           </DetailMetaAside>

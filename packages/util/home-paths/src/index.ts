@@ -4,10 +4,10 @@
  * @module @moonweaveai/orsus-home-paths
  */
 
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { opendir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
 /** Directory name for the default Orsus home under the OS home. */
 export const ORSUS_HOME_DIR_NAME = '.orsus'
@@ -15,7 +15,7 @@ export const ORSUS_HOME_DIR_NAME = '.orsus'
 /** Legacy directory name for an existing pre-rename home under the OS home. */
 export const LEGACY_ORSUS_HOME_DIR_NAME = '.dsh'
 
-/** Legacy Cantilune directory name accepted as a fallback when `.orsus` is absent. */
+/** Legacy Cantilune directory name accepted as a fallback when `.orsus` is absent or unpopulated. */
 export const LEGACY_CANTILUNE_HOME_DIR_NAME = '.cantilune'
 
 /** Stable user-facing display form for the default Orsus home. */
@@ -23,6 +23,35 @@ export const DEFAULT_ORSUS_HOME_DISPLAY = `~/${ORSUS_HOME_DIR_NAME}`
 
 /** Stable user-facing display form for the legacy `~/.dsh` home. */
 export const LEGACY_ORSUS_HOME_DISPLAY = `~/${LEGACY_ORSUS_HOME_DIR_NAME}`
+
+/** Stable user-facing display form for the legacy `~/.cantilune` home. */
+export const LEGACY_CANTILUNE_HOME_DISPLAY = `~/${LEGACY_CANTILUNE_HOME_DIR_NAME}`
+
+/**
+ * User-owned data subdirectories stored under the Orsus home, decoupled from
+ * the immutable application binary directory.
+ */
+export const ORSUS_USER_DATA_DIR_NAMES = [
+  'storages',
+  'sessions',
+  'memory',
+  'skills',
+  'profiles',
+  'credentials',
+  'backups',
+] as const
+
+/** Top-level user configuration files that mark a populated Orsus home. */
+export const ORSUS_USER_CONFIG_FILE_NAMES = [
+  'cordis.yml',
+  'cordis.patch.yml',
+  'settings.json',
+  'config.json',
+  'auth.json',
+] as const
+
+/** Ephemeral files ignored when checking whether a home directory holds user data. */
+const EPHEMERAL_FILE_NAMES = new Set(['lock', '.DS_Store', 'Thumbs.db'])
 
 /** Environment variable that overrides the default Orsus home. */
 export const ORSUS_HOME_ENV = 'ORSUS_HOME'
@@ -94,10 +123,95 @@ export function defaultOrsusHome(homeDir: string = homedir()): string {
 /**
  * Resolve the legacy `.dsh` home (`~/.dsh`) under `homeDir`.
  * @param homeDir - operating-system home directory; defaults to `os.homedir()`.
- * @returns the absolute legacy home path.
+ * @returns the absolute legacy `.dsh` home path.
  */
 export function legacyDshHome(homeDir: string = homedir()): string {
   return join(homeDir, LEGACY_ORSUS_HOME_DIR_NAME)
+}
+
+/**
+ * Resolve the legacy `.cantilune` home (`~/.cantilune`) under `homeDir`.
+ * @param homeDir - operating-system home directory; defaults to `os.homedir()`.
+ * @returns the absolute legacy `.cantilune` home path.
+ */
+export function legacyCantiluneHome(homeDir: string = homedir()): string {
+  return join(homeDir, LEGACY_CANTILUNE_HOME_DIR_NAME)
+}
+
+/**
+ * Check recursively whether a directory holds at least one non-ephemeral file.
+ * @param directory - candidate directory path.
+ * @param remainingDepth - recursion depth cap to keep startup resolution bounded.
+ * @returns true when at least one non-ephemeral file exists inside `directory`.
+ */
+function directoryContainsUserDataFile(directory: string, remainingDepth: number): boolean {
+  let entries
+  try {
+    entries = readdirSync(directory, { withFileTypes: true })
+  } catch (_error) {
+    // Missing or unreadable directory cannot contribute user data.
+    return false
+  }
+  for (const entry of entries) {
+    if (EPHEMERAL_FILE_NAMES.has(entry.name)) continue
+    if (entry.isFile() || entry.isSymbolicLink()) return true
+    if (entry.isDirectory() && remainingDepth > 0) {
+      if (directoryContainsUserDataFile(join(directory, entry.name), remainingDepth - 1)) return true
+    }
+  }
+  return false
+}
+
+/**
+ * Determine whether `homePath` contains persisted Orsus user data rather than
+ * being absent, empty, or populated only by transient stubs such as `cache/`.
+ * @param homePath - candidate Orsus or legacy home directory.
+ * @returns true when persisted user state or configuration files exist under `homePath`.
+ */
+export function hasOrsusUserData(homePath: string): boolean {
+  try {
+    if (!statSync(homePath).isDirectory()) return false
+  } catch (_error) {
+    // Absent or inaccessible home directory holds no user data.
+    return false
+  }
+  for (const configFile of ORSUS_USER_CONFIG_FILE_NAMES) {
+    try {
+      if (statSync(join(homePath, configFile)).isFile()) return true
+    } catch (_error) {
+      // Missing config file: continue checking remaining markers.
+    }
+  }
+  for (const dataDir of ORSUS_USER_DATA_DIR_NAMES) {
+    if (directoryContainsUserDataFile(join(homePath, dataDir), 4)) return true
+  }
+  return false
+}
+
+/**
+ * Check whether `candidatePath` equals or resides inside `parentDir`.
+ * @param candidatePath - path to test.
+ * @param parentDir - enclosing directory boundary.
+ * @returns true when `candidatePath` is `parentDir` or a descendant of it.
+ */
+export function isPathInsideDirectory(candidatePath: string, parentDir: string): boolean {
+  const rel = relative(resolve(parentDir), resolve(candidatePath))
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
+/**
+ * Verify that the user-data home is decoupled from the immutable application
+ * binary/runtime directory carrying `desktop-runtime.json`.
+ * @param userDataRoot - resolved Orsus user-data home directory.
+ * @param runtimeRoot - immutable application binary or runtime directory.
+ * @throws when `userDataRoot` equals or resides inside `runtimeRoot`.
+ */
+export function assertUserDataDecoupledFromRuntime(userDataRoot: string, runtimeRoot: string): void {
+  if (isPathInsideDirectory(userDataRoot, runtimeRoot)) {
+    throw new Error(
+      `orsus home-paths: user data root "${resolve(userDataRoot)}" must stay outside immutable runtime "${resolve(runtimeRoot)}"`,
+    )
+  }
 }
 
 /**
@@ -156,12 +270,13 @@ function rootDisplay(resolvedRoot: string, defaultRoot: string, defaultLabel: st
  * Resolve the single-root Orsus home.
  *
  * Precedence, highest first: an explicit configured path, `$ORSUS_HOME`,
- * `$ORSUS_HOME`, then `~/.orsus` — falling back to `~/.dsh` when
- * `~/.orsus` does not exist and `~/.dsh` does. Empty or whitespace-only
- * overrides are treated as unset, so a blank override never resolves the home
- * to the current working directory.
+ * `$DSH_HOME`, then `~/.orsus`. When `~/.orsus` is absent or contains no user
+ * data (such as an empty orphan directory or transient `cache/` stub), populated
+ * legacy `~/.dsh` or `~/.cantilune` homes take precedence so upgrades never
+ * start blank. Empty or whitespace-only overrides are treated as unset, so a
+ * blank override never resolves the home to the current working directory.
  * @param configured - explicit harness-home override, which has highest precedence.
- * @param env - environment mapping used to read `ORSUS_HOME`, `ORSUS_HOME`, and the OS home.
+ * @param env - environment mapping used to read `ORSUS_HOME`, `DSH_HOME`, and the OS home.
  * @returns the normalized absolute harness home path.
  */
 export function resolveDshHome(configured?: string, env: Record<string, string | undefined> = process.env): string {
@@ -169,8 +284,16 @@ export function resolveDshHome(configured?: string, env: Record<string, string |
   if (explicit !== undefined) return resolve(expandHomePath(explicit))
   const osHome = envHomeDir(env)
   const primary = defaultOrsusHome(osHome)
-  const legacy = legacyDshHome(osHome)
-  return resolve(!existsSync(primary) && existsSync(legacy) ? legacy : primary)
+  const legacyDsh = legacyDshHome(osHome)
+  const legacyCantilune = legacyCantiluneHome(osHome)
+  if (hasOrsusUserData(primary)) return resolve(primary)
+  if (hasOrsusUserData(legacyDsh)) return resolve(legacyDsh)
+  if (hasOrsusUserData(legacyCantilune)) return resolve(legacyCantilune)
+  if (!existsSync(primary)) {
+    if (existsSync(legacyDsh)) return resolve(legacyDsh)
+    if (existsSync(legacyCantilune)) return resolve(legacyCantilune)
+  }
+  return resolve(primary)
 }
 
 /** Compatibility alias for {@link resolveDshHome}. */
@@ -223,17 +346,32 @@ export function dshCachePath(optionsOrSegment: { dshHome?: string } | string = {
 export const orsusCachePath = dshCachePath
 
 /**
+ * Join path segments onto the resolved Harness home's `backups` directory without creating it; no arguments returns the directory itself.
+ * @param optionsOrSegment - explicit home override, or the first path segment; omission uses the default home resolution.
+ * @param segments - additional path segments after the first child, if any.
+ * @returns the normalized absolute backups path.
+ */
+export function dshBackupsPath(optionsOrSegment: { dshHome?: string } | string = {}, ...segments: string[]): string {
+  if (typeof optionsOrSegment === 'string') return dshHomePath('backups', optionsOrSegment, ...segments)
+  return join(resolveDshHome(optionsOrSegment.dshHome), 'backups', ...segments)
+}
+
+/** Compatibility alias for {@link dshBackupsPath}. */
+export const orsusBackupsPath = dshBackupsPath
+
+/**
  * Describe a resolved harness home symbolically for user-facing display.
  *
  * It never returns an absolute machine path: the default home is labelled
- * `~/.orsus`, the legacy home is labelled `~/.dsh`, and any configured home
- * is labelled `$ORSUS_HOME`.
+ * `~/.orsus`, legacy homes are labelled `~/.dsh` or `~/.cantilune`, and any
+ * configured home is labelled `$ORSUS_HOME`.
  * @param resolvedHome - the absolute path returned by {@link resolveDshHome}.
- * @returns `~/.orsus` for the default home, `~/.dsh` for the legacy home, otherwise `$ORSUS_HOME`.
+ * @returns `~/.orsus`, `~/.dsh`, `~/.cantilune`, or `$ORSUS_HOME`.
  */
 export function dshHomeDisplay(resolvedHome: string): string {
   if (resolvedHome === resolve(defaultOrsusHome())) return DEFAULT_ORSUS_HOME_DISPLAY
   if (resolvedHome === resolve(legacyDshHome())) return LEGACY_ORSUS_HOME_DISPLAY
+  if (resolvedHome === resolve(legacyCantiluneHome())) return LEGACY_CANTILUNE_HOME_DISPLAY
   return `$${ORSUS_HOME_ENV}`
 }
 

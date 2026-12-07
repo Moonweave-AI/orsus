@@ -18,10 +18,19 @@
       "path": "../../../vendor/schemastery"
     },
     {
+      "path": "../../core/agent"
+    },
+    {
       "path": "../../core/session"
     },
     {
       "path": "../../fs/fs"
+    },
+    {
+      "path": "../../preset/agent-preset-registry"
+    },
+    {
+      "path": "../../sandbox/sandbox"
     },
     {
       "path": "../../sandbox/sandbox-policy"

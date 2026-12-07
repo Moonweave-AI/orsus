@@ -6,6 +6,16 @@ import { mountEnvironmentView } from './mount.ts'
 export { inject, ENVIRONMENT_KIND, ENVIRONMENT_ID, type EnvironmentViewOpener } from './mount.ts'
 export type { EnvironmentViewKey } from './locales.ts'
 export type { EnvironmentTabInjected, EnvironmentTabProps } from './EnvironmentTab.tsx'
+export { VirtualCursorOverlay, type VirtualCursorLabels, type VirtualCursorOverlayProps } from './VirtualCursorOverlay.tsx'
+export { SshProfileModal, type SshProfileModalProps } from './SshProfileModal.tsx'
+export {
+  resolveSshProfilesRemote,
+  type SshProfileImportResult,
+  type SshProfileInput,
+  type SshProfileItem,
+  type SshProfileTestResult,
+  type SshProfilesRemote,
+} from './ssh-profiles.ts'
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap { environmentView: import('./locales.ts').EnvironmentViewKey }

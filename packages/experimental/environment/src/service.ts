@@ -9,14 +9,18 @@ import type { Context } from '@moonweaveai/cordis'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { MAX_CLOCK_DELAY_MS, type Clock, type TimerHandle } from '@moonweaveai/orsus-util-time'
 import { assertNever, deepFreeze } from '@moonweaveai/orsus-util-values'
+import { doneSchema, preparedSchema } from '@moonweaveai/orsus-remote-helper'
+import { z } from 'zod'
 import { abortErrorOf, CapacityScheduler } from './capacity.ts'
 import { DestroySweeper, destroyDueAt } from './destroy-sweeper.ts'
 import { EPHEMERAL_ACTOR, isEphemeralRecord } from './ephemeral.ts'
 import { GuiController } from './gui.ts'
 import { DEFAULT_INPUT_DRAIN_TIMEOUT_MS, InputLeaseController } from './input-lease.ts'
 import { EnvironmentMeter } from './metering.ts'
+import { probeDynamicRuntimeAvailability, type HostRuntimeProbeDeps } from './runtime-probe.ts'
 import { SupervisedBrowserRegistry } from './supervised-browser.ts'
 import type {
+  EnvironmentDefaultImageSource,
   EnvironmentLazyServiceSource,
   EnvironmentLease,
   EnvironmentProcessLauncherResolver,
@@ -49,6 +53,7 @@ import type {
   EnvironmentActor,
   EnvironmentApprovalOutcome,
   EnvironmentCapacityStatus,
+  EnvironmentDesktopProfile,
   EnvironmentDestroyOptions,
   EnvironmentExclusiveInputLease,
   EnvironmentFilter,
@@ -74,6 +79,17 @@ import type {
   ExclusiveInputOptions,
   ProbeResult,
   ProviderProbeOutcome,
+  RuntimeAvailabilityReport,
+  SandboxActionRequest,
+  SandboxActionResult,
+  SandboxCreateEnvOptions,
+  SandboxCreateEnvResult,
+  SandboxDestroyEnvOptions,
+  SandboxEnvStats,
+  SandboxRestoreOptions,
+  SandboxSnapshotOptions,
+  SandboxStreamEndpoint,
+  SandboxStreamSurface,
 } from './types.ts'
 
 /** Validated runtime configuration consumed by {@link EnvironmentServiceImpl}. */
@@ -118,9 +134,17 @@ export interface EnvironmentServiceConfig {
 export interface EnvironmentServiceOptions {
   /** Receives metered CPU, GPU, and disk usage; absent means metering is off. */
   readonly usageSink?: EnvironmentUsageSink | undefined
+  /** Optional host inspection hooks used by {@link EnvironmentService.probeRuntimeAvailability}. */
+  readonly runtimeProbeDeps?: HostRuntimeProbeDeps | undefined
 }
 
 const SYSTEM_ACTOR: EnvironmentActor = { kind: 'system', id: 'environment-lifecycle' }
+const SANDBOX_MANAGER_ACTOR: EnvironmentActor = { kind: 'system', id: 'sandbox-manager' }
+const HELPER_STARTED_SCHEMA = z.object({}).strict()
+const DEFAULT_VNC_PORT = 5900
+const DEFAULT_NOVNC_PORT = 6080
+const DEFAULT_CDP_PORT = 9222
+const MAX_ACTION_OUTPUT_BYTES = 1_048_576
 
 /** A snapshot that passed the restore pre-checks, with the provider operation bound to its provider. */
 interface RestorableSnapshot {
@@ -375,7 +399,9 @@ export class EnvironmentServiceImpl implements EnvironmentService {
   private readonly pendingConnects = new Map<EnvironmentId, number>()
   private readonly pendingOps = new Set<Promise<unknown>>()
   private readonly lazySources = new Set<EnvironmentLazyServiceSource>()
+  private readonly defaultImageSources = new Set<EnvironmentDefaultImageSource>()
   private readonly launchers = new Set<EnvironmentProcessLauncherResolver>()
+  private readonly runtimeProbeDeps: HostRuntimeProbeDeps | undefined
   private readonly gui: GuiController
   private readonly inputLeases: InputLeaseController
   private readonly supervisedBrowsers = new SupervisedBrowserRegistry()
@@ -399,6 +425,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     options: EnvironmentServiceOptions = {},
   ) {
     const warn = (message: string, error: unknown): void => { this.ctx.logger.warn(message, error) }
+    this.runtimeProbeDeps = options.runtimeProbeDeps
     this.gui = new GuiController({
       clock,
       record: id => this.requireRecord(id),
@@ -503,6 +530,20 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     this.assertOpen()
     this.lazySources.add(source)
     return () => { this.lazySources.delete(source) }
+  }
+
+  registerDefaultImageSource(source: EnvironmentDefaultImageSource): () => void {
+    this.assertOpen()
+    this.defaultImageSources.add(source)
+    return () => { this.defaultImageSources.delete(source) }
+  }
+
+  private resolveDefaultImage(profile: EnvironmentDesktopProfile = 'gui'): ImageRef | undefined {
+    for (const source of [...this.defaultImageSources].reverse()) {
+      const candidate = source.defaultImageRef(profile)
+      if (candidate !== undefined) return parseImageRef(candidate)
+    }
+    return this.config.defaultImage
   }
 
   registerProcessLauncher(resolver: EnvironmentProcessLauncherResolver): () => void {
@@ -633,12 +674,15 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     }
 
     const { provider, probe } = selected
+    const defaultResolvedImage = request.desktopProfile !== undefined
+      ? this.resolveDefaultImage(request.desktopProfile)
+      : this.config.defaultImage ?? this.resolveDefaultImage('gui')
     const image = request.image !== undefined
       ? parseImageRef(request.image, provider.kind)
       : provider.kind === 'host'
         ? HOST_IMAGE_REF
-        : this.config.defaultImage !== undefined
-          ? this.config.defaultImage
+        : defaultResolvedImage !== undefined
+          ? defaultResolvedImage
           : (() => {
             throw new EnvironmentError(
               `Environment provider '${provider.kind}' requires a digest-pinned image reference.`,
@@ -1654,6 +1698,373 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     }
     const provider = this.requireProvider(current.provider)
     return await provider.stats(current.providerInstanceId, signal)
+  }
+
+  probeRuntimeAvailability(signal?: AbortSignal): Promise<RuntimeAvailabilityReport> {
+    this.assertOpen()
+    return probeDynamicRuntimeAvailability({
+      isolatedProviders: this.config.providers,
+      providers: this.providers,
+      defaultImage: this.config.defaultImage ?? this.resolveDefaultImage('gui'),
+      now: this.clock.now().getTime(),
+      hostDeps: this.runtimeProbeDeps,
+    }, signal)
+  }
+
+  async createEnv(options: SandboxCreateEnvOptions): Promise<SandboxCreateEnvResult> {
+    this.assertOpen()
+    if (options.signal?.aborted) throw abortErrorOf(options.signal)
+    const actor = options.actor ?? SANDBOX_MANAGER_ACTOR
+    const desktopProfile = options.desktopProfile ?? options.request?.desktopProfile ?? 'gui'
+    const availability = await this.probeRuntimeAvailability(options.signal)
+    const explicitHost = options.request?.provider === 'host'
+
+    let degradedReason: SandboxCreateEnvResult['degradedReason']
+    let targetRequest: EnvironmentRequest
+    if (explicitHost) {
+      targetRequest = { ...options.request, provider: 'host', providers: undefined }
+    } else if (availability.isolatedAvailable && (options.request?.image !== undefined || availability.defaultImage !== undefined)) {
+      const existingVolumes = options.request?.volumes ?? []
+      const addedVolumes: EnvironmentVolumeSpec[] = []
+      if (options.persistentVolumes !== false) {
+        if (!existingVolumes.some(volume => volume.mountPath === '/workspace')) {
+          addedVolumes.push({ name: 'workspace', mountPath: '/workspace', readOnly: false })
+        }
+        if (desktopProfile === 'gui' && !existingVolumes.some(volume => volume.mountPath === '/workspace/.chromium-profile')) {
+          addedVolumes.push({ name: 'chromium-profile', mountPath: '/workspace/.chromium-profile', readOnly: false })
+        }
+      }
+      const volumes = addedVolumes.length > 0 ? [...addedVolumes, ...existingVolumes] : existingVolumes
+      targetRequest = {
+        ...options.request,
+        profile: options.request?.profile ?? 'isolated',
+        desktopProfile,
+        volumes,
+      }
+    } else if (options.autoFallbackToHost === true && availability.hostAvailable) {
+      degradedReason = availability.runtimeStatus === 'image-missing' ? 'image-missing' : 'container-runtime-unavailable'
+      targetRequest = { ...options.request, provider: 'host', providers: undefined, volumes: [] }
+    } else if (availability.runtimeStatus === 'image-missing') {
+      throw new EnvironmentError(
+        availability.diagnostic,
+        'IMAGE_NOT_PINNED',
+        { provider: availability.preferredIsolatedProvider },
+      )
+    } else {
+      throw new EnvironmentError(
+        availability.diagnostic,
+        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+        {
+          probeResults: availability.providers.map(candidate => ({
+            kind: candidate.kind,
+            available: candidate.available,
+            ...(candidate.isolation === undefined ? {} : { isolation: candidate.isolation }),
+            ...(candidate.runtime === undefined ? {} : { runtime: candidate.runtime }),
+            ...(candidate.reason === undefined ? {} : { reason: candidate.reason }),
+          })),
+        },
+      )
+    }
+
+    const spec = await this.resolve(targetRequest, options.signal)
+    let record = await this.provision(spec, options.owner, actor, options.signal)
+    if (options.autoStart === true) {
+      record = await this.startEnv(record.id, options.signal)
+    }
+    return {
+      record,
+      runtimeStatus: degradedReason !== undefined ? 'degraded-host' : availability.runtimeStatus,
+      ...(degradedReason === undefined ? {} : { degradedReason }),
+    }
+  }
+
+  startEnv(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentRecord> {
+    return this.trackOp(this.runStartEnv(id, signal))
+  }
+
+  private async runStartEnv(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentRecord> {
+    this.assertOpen()
+    if (signal?.aborted) throw abortErrorOf(signal)
+    const initial = this.requireRecord(id)
+    if (initial.state === 'running') return initial
+    this.assertLeaseableState(initial)
+    this.clearIdleTimer(id)
+    for (;;) {
+      const record = this.requireRecord(id)
+      if (record.state === 'running') return record
+      this.assertLeaseableState(record)
+      const reservedMiB = record.resources.memoryMiB
+      await this.capacity.reserve(id, reservedMiB, 'work', signal)
+      const started = await this.gate.run(id, async () => {
+        const current = this.requireRecord(id)
+        if (current.state === 'running') return current
+        const ok = await this.startFromReservation(current, reservedMiB, signal)
+        if (!ok) return undefined
+        this.armIdleIfUnleased(id)
+        return this.requireRecord(id)
+      })
+      if (started !== undefined) return started
+    }
+  }
+
+  stopEnv(id: EnvironmentId, options?: EnvironmentSuspendOptions): Promise<EnvironmentRecord> {
+    return this.suspend(id, options)
+  }
+
+  destroyEnv(id: EnvironmentId, options?: SandboxDestroyEnvOptions): Promise<EnvironmentRecord> {
+    return this.destroy(
+      id,
+      options?.actor ?? SANDBOX_MANAGER_ACTOR,
+      { keepVolumes: options?.keepVolumes ?? false },
+      options?.signal,
+    )
+  }
+
+  executeAction(
+    id: EnvironmentId,
+    action: SandboxActionRequest,
+    signal?: AbortSignal,
+  ): Promise<SandboxActionResult> {
+    return this.trackOp(this.runExecuteAction(id, action, signal))
+  }
+
+  private async runExecuteAction(
+    id: EnvironmentId,
+    action: SandboxActionRequest,
+    signal?: AbortSignal,
+  ): Promise<SandboxActionResult> {
+    this.assertOpen()
+    if (signal?.aborted) throw abortErrorOf(signal)
+    if (action.kind === 'ensure-gui') {
+      const gui = await this.ensureGui(id, signal)
+      return { environmentId: id, ok: true, gui }
+    }
+    if (action.kind === 'stop-gui') {
+      await this.stopGui(id)
+      return { environmentId: id, ok: true, gui: this.guiStatus(id) }
+    }
+    const command = action.kind === 'shell' ? ['sh', '-c', action.script] : action.command
+    if (command.length === 0 || command[0] === '') {
+      throw new EnvironmentError('Sandbox exec action requires a non-empty command.', 'ENVIRONMENT_INPUT_INVALID', {
+        environmentId: id,
+      })
+    }
+    const initial = this.requireRecord(id)
+    const initialProvider = this.requireProvider(initial.provider)
+    if (initialProvider.exec !== undefined) {
+      const running = initial.state === 'running' ? initial : await this.runStartEnv(id, signal)
+      const instanceId = this.requireInstanceId(running)
+      this.clearIdleTimer(id)
+      try {
+        const result = await initialProvider.exec(instanceId, command, { cwd: action.cwd, env: action.env, signal })
+        return {
+          environmentId: id,
+          ok: result.exitCode === 0,
+          exitCode: result.exitCode,
+          stdout: result.stdout,
+          stderr: result.stderr,
+        }
+      } finally {
+        this.armIdleIfUnleased(id)
+      }
+    }
+    const lease = await this.lease(id, { id: `action:${randomUUID()}`, kind: 'system', priority: 'work' }, signal)
+    try {
+      if (lease.connection.kind === 'remote-helper') {
+        const result = await this.execOverRemoteHelper(lease.connection.connection, command, action.cwd, action.env, signal)
+        return {
+          environmentId: id,
+          ok: result.exitCode === 0,
+          exitCode: result.exitCode,
+          stdout: result.stdout,
+          stderr: result.stderr,
+        }
+      }
+      const subprocess = lease.connection.providers.subprocess
+      if (subprocess === undefined) {
+        const current = this.requireRecord(id)
+        throw new EnvironmentError(
+          `Environment '${id}' (${current.provider}) has no subprocess runtime available to execute actions.`,
+          'ENVIRONMENT_UNSUPPORTED_OPERATION',
+          { environmentId: id, provider: current.provider },
+        )
+      }
+      const handle = subprocess.spawn({
+        argv: command,
+        cwd: action.cwd ?? process.cwd(),
+        stdio: {
+          stdin: 'ignore',
+          stdout: { maxBytes: MAX_ACTION_OUTPUT_BYTES },
+          stderr: { maxBytes: MAX_ACTION_OUTPUT_BYTES },
+        },
+        graceMs: 5_000,
+        signal,
+        ...(action.env === undefined ? {} : { env: { ...action.env } }),
+      })
+      const outcome = await handle.done
+      const exitCode = outcome.exitCode ?? 1
+      return {
+        environmentId: id,
+        ok: exitCode === 0,
+        exitCode,
+        stdout: handle.collected.stdout?.readFrom(0).text ?? '',
+        stderr: handle.collected.stderr?.readFrom(0).text ?? '',
+      }
+    } finally {
+      await lease.release()
+    }
+  }
+
+  private async execOverRemoteHelper(
+    connection: Extract<RemoteHelperConnection, { kind: 'remote-helper' }>['connection'],
+    argv: readonly string[],
+    cwd: string | undefined,
+    env: Readonly<Record<string, string>> | undefined,
+    signal: AbortSignal | undefined,
+  ): Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }> {
+    const { workspace } = await connection.ready
+    const prepared = await connection.request('process.prepare', {
+      argv,
+      cwd: cwd ?? workspace,
+      ...(env === undefined ? {} : { env }),
+      graceMs: 5_000,
+      stdio: { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' },
+    }, preparedSchema, signal)
+    const stdoutChunks: Buffer[] = []
+    const stderrChunks: Buffer[] = []
+    const collect = async (endpoint: NonNullable<typeof prepared.streams.stdout> | undefined, target: Buffer[]): Promise<void> => {
+      if (endpoint === undefined) return
+      const socket = await connection.connectStream(endpoint, signal)
+      await new Promise<void>((resolve) => {
+        socket.on('data', (chunk: Buffer) => target.push(chunk))
+        socket.once('end', resolve)
+        socket.once('close', resolve)
+        socket.once('error', () => { resolve() })
+      })
+    }
+    const stdoutDone = collect(prepared.streams.stdout, stdoutChunks)
+    const stderrDone = collect(prepared.streams.stderr, stderrChunks)
+    await connection.request('process.start', { id: prepared.id }, HELPER_STARTED_SCHEMA, signal)
+    const done = await connection.request('process.done', { id: prepared.id }, doneSchema, signal, true)
+    await Promise.all([stdoutDone, stderrDone])
+    return {
+      exitCode: done.outcome.exitCode ?? 1,
+      stdout: Buffer.concat(stdoutChunks).toString('utf8'),
+      stderr: Buffer.concat(stderrChunks).toString('utf8'),
+    }
+  }
+
+  async getStreamUrl(
+    id: EnvironmentId,
+    surface: SandboxStreamSurface = 'desktop',
+    signal?: AbortSignal,
+  ): Promise<SandboxStreamEndpoint> {
+    this.assertOpen()
+    if (signal?.aborted) throw abortErrorOf(signal)
+    const record = this.requireRecord(id)
+    if (record.state === 'destroyed') {
+      throw new EnvironmentError(`Environment '${id}' is destroyed and exposes no live stream.`, 'ENVIRONMENT_INVALID_STATE', {
+        environmentId: id,
+        state: record.state,
+      })
+    }
+    const provider = this.providers.get(record.provider)
+    if (provider?.streamUrl !== undefined && record.providerInstanceId !== undefined) {
+      const custom = await provider.streamUrl(record.providerInstanceId, surface, signal)
+      if (custom !== undefined) return custom
+    }
+    const inputBlocked = this.isInputBlocked(id)
+    const gui = this.guiStatus(id)
+    if (surface === 'browser' || surface === 'cdp') {
+      const supervised = this.getSupervisedBrowser(id)
+      if (supervised !== undefined && supervised.alive) {
+        return {
+          environmentId: id,
+          surface,
+          url: `ws://127.0.0.1:${supervised.cdpPort}${supervised.wsPath}`,
+          protocol: 'cdp',
+          port: supervised.cdpPort,
+          ready: true,
+          inputBlocked,
+        }
+      }
+      return {
+        environmentId: id,
+        surface,
+        url: `http://127.0.0.1:${DEFAULT_CDP_PORT}/json/version`,
+        protocol: 'cdp',
+        port: DEFAULT_CDP_PORT,
+        ready: gui.running && gui.services.includes('browser'),
+        inputBlocked,
+      }
+    }
+    if (surface === 'vnc') {
+      return {
+        environmentId: id,
+        surface,
+        url: `vnc://127.0.0.1:${DEFAULT_VNC_PORT}`,
+        protocol: 'rfb',
+        port: DEFAULT_VNC_PORT,
+        ready: gui.running && gui.services.includes('vnc'),
+        inputBlocked,
+      }
+    }
+    return {
+      environmentId: id,
+      surface: 'desktop',
+      url: `ws://127.0.0.1:${DEFAULT_NOVNC_PORT}/websockify`,
+      protocol: 'novnc',
+      port: DEFAULT_NOVNC_PORT,
+      ready: gui.running && (gui.services.includes('novnc') || gui.services.includes('vnc')),
+      inputBlocked,
+    }
+  }
+
+  snapshotEnv(id: EnvironmentId, options: SandboxSnapshotOptions): Promise<EnvironmentSnapshotRecord> {
+    return this.snapshot(id, options.label, options.actor ?? SANDBOX_MANAGER_ACTOR, options.signal)
+  }
+
+  restoreEnv(
+    id: EnvironmentId,
+    snapshotId: EnvironmentSnapshotId,
+    options?: SandboxRestoreOptions,
+  ): Promise<EnvironmentRecord> {
+    const actor = options?.actor ?? SANDBOX_MANAGER_ACTOR
+    if (options?.approved !== true) {
+      return this.restore(id, snapshotId, actor, options?.signal)
+    }
+    return this.trackOp(this.runApprovedRestore(id, snapshotId, actor, options.signal))
+  }
+
+  private async runApprovedRestore(
+    id: EnvironmentId,
+    snapshotId: EnvironmentSnapshotId,
+    actor: EnvironmentActor,
+    signal?: AbortSignal,
+  ): Promise<EnvironmentRecord> {
+    this.assertOpen()
+    validateActor(actor)
+    if (signal?.aborted) throw abortErrorOf(signal)
+    const { snapshotRecord } = this.checkRestorable(this.requireRecord(id), snapshotId)
+    const restored = await this.gate.run(id, () => this.restoreLocked(id, snapshotId, signal))
+    this.emitLifecycle(id, { kind: 'restored', snapshotId, label: snapshotRecord.label })
+    return restored
+  }
+
+  async getEnvStats(id: EnvironmentId, signal?: AbortSignal): Promise<SandboxEnvStats> {
+    const raw = await this.stats(id, signal)
+    const record = this.requireRecord(id)
+    return {
+      environmentId: id,
+      running: raw.running,
+      cpuPercent: raw.cpuPercent ?? 0,
+      cpuSeconds: raw.cpuSeconds,
+      memoryUsedMiB: raw.memoryMiB,
+      memoryLimitMiB: raw.memoryLimitMiB ?? record.resources.memoryMiB,
+      pids: raw.pids ?? 0,
+      ...(raw.diskMiB === undefined ? {} : { diskUsageMiB: raw.diskMiB }),
+      ...(raw.gpuSeconds === undefined ? {} : { gpuSeconds: raw.gpuSeconds }),
+    }
   }
 
   /**

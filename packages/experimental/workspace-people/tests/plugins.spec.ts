@@ -116,7 +116,7 @@ describe('plugin kind', () => {
     // Bundle carries semantic category and joined per-row inventory health/enabled flags.
     expect(domain.get('plugin', EntityId('@moonweaveai/orsus-experimental-messages-profile'), admin)).toMatchObject({
       group: 'bundle',
-      category: 'messaging',
+      category: 'communication',
       rows: [
         { rowId: 'e-web', moduleName: '@moonweaveai/orsus-web', entryId: 'e-web', enabled: true, fiberPhase: 'active' },
         { rowId: 'e-core', moduleName: '@moonweaveai/orsus-tools', entryId: 'e-core', enabled: true, fiberPhase: 'active', readOnly: true },
@@ -376,5 +376,163 @@ describe('connector authorization', () => {
     expect(await act('expireConnectorAuth', { id: 'pkg-mine' }, admin)).toMatchObject({ reason: { key: 'connector.not-connected' } })
     expect(await act('reauthConnector', { id: 'mcp:ok' }, admin)).toMatchObject({ reason: { key: 'connector.no-reauth' } })
     expect(await act('reauthConnector', { id: 'mcp:ok' }, agent('ask'))).toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'approve.own' } })
+  })
+
+  it('infers semantic categories and tags across capabilities and MCP connectors and forwards env + cwd safely', async () => {
+    const host = await fixture(undefined, [
+      { name: 'github', oauth: true, state: { status: 'connected' } },
+      { name: 'slack', oauth: false, state: { status: 'connected' } },
+      { name: 'postgres', oauth: false, state: { status: 'connected' } },
+      { name: 'notion', oauth: true, state: { status: 'connected' } },
+      { name: 'playwright', oauth: false, state: { status: 'connected' } },
+      { name: 'arxiv', oauth: false, state: { status: 'connected' } },
+    ])
+    const { ctx, act, human, owner, domain } = host
+    const admin = human(owner)
+    expect(domain.get('plugin', EntityId('terminal'), admin)).toMatchObject({ category: 'development' })
+    expect(domain.get('plugin', EntityId('web'), admin)).toMatchObject({ category: 'research' })
+    expect(domain.get('plugin', EntityId('feeds'), admin)).toMatchObject({ category: 'communication' })
+    expect(domain.get('plugin', EntityId('mcp:github'), admin)).toMatchObject({ category: 'development' })
+    expect(domain.get('plugin', EntityId('mcp:slack'), admin)).toMatchObject({ category: 'communication' })
+    expect(domain.get('plugin', EntityId('mcp:postgres'), admin)).toMatchObject({ category: 'data-ops' })
+    expect(domain.get('plugin', EntityId('mcp:notion'), admin)).toMatchObject({ category: 'docs' })
+    expect(domain.get('plugin', EntityId('mcp:playwright'), admin)).toMatchObject({ category: 'browser-desktop' })
+    expect(domain.get('plugin', EntityId('mcp:arxiv'), admin)).toMatchObject({ category: 'research' })
+
+    const entries: Array<{ options: { id: string; name: string; config?: Record<string, unknown> } }> = []
+    const addEntry = vi.fn(async (row: { id: string; name: string; config?: Record<string, unknown> }) => {
+      entries.push({ options: { id: row.id, name: row.name, ...(row.config === undefined ? {} : { config: row.config }) } })
+    })
+    ctx.provide('configEditor' as never, {
+      entries: () => entries,
+      addEntry,
+      removeEntry: vi.fn(async () => undefined),
+      describe: () => ({ profileOwned: true }),
+    } as never)
+    const testFn = vi.fn(async () => ({ ok: true, tools: [{ name: 'post_message' }], protocolEra: '2025', durationMs: 8 }))
+    const mcpSvc = ctx.get('mcpResources')
+    if (mcpSvc !== undefined) Object.assign(mcpSvc, { test: testFn })
+
+    const added = await act('installPlugin', {
+      id: 'mcp:slack-bot',
+      auth: 'local',
+      target: 'npx -y @modelcontextprotocol/server-slack',
+      env: { SLACK_BOT_TOKEN: 'xoxb-secret-token', SLACK_TEAM_ID: 'T123' },
+      cwd: '/tmp/slack-runner',
+    }, admin)
+    expect(added).toMatchObject({ ok: true, value: 'mcp:slack-bot' })
+    expect(addEntry).toHaveBeenCalledWith({
+      id: 'mcp-slack-bot',
+      name: '@moonweaveai/orsus-mcp-client',
+      config: {
+        transport: 'stdio',
+        serverName: 'slack-bot',
+        command: 'npx',
+        args: ['-y', '@modelcontextprotocol/server-slack'],
+        env: { SLACK_BOT_TOKEN: 'xoxb-secret-token', SLACK_TEAM_ID: 'T123' },
+        cwd: '/tmp/slack-runner',
+        failOnStartupError: false,
+      },
+    })
+    const entity = domain.get('plugin', EntityId('mcp:slack-bot'), admin)
+    expect(entity).toMatchObject({
+      category: 'communication',
+      cwd: '/tmp/slack-runner',
+      envKeys: ['SLACK_BOT_TOKEN', 'SLACK_TEAM_ID'],
+    })
+    expect(JSON.stringify(entity)).not.toContain('xoxb-secret-token')
+
+    const probed = await act('testConnector', {
+      id: 'mcp:slack-bot',
+      auth: 'local',
+      target: 'npx -y @modelcontextprotocol/server-slack',
+      env: { SLACK_BOT_TOKEN: 'xoxb-secret-token' },
+      cwd: '/tmp/slack-runner',
+    }, admin)
+    expect(probed).toMatchObject({ ok: true, value: { ok: true, tools: [{ name: 'post_message' }] } })
+    expect(testFn).toHaveBeenCalledWith(expect.objectContaining({
+      transport: 'stdio',
+      env: { SLACK_BOT_TOKEN: 'xoxb-secret-token' },
+      cwd: '/tmp/slack-runner',
+    }))
+  })
+
+  it('grants enabled third-party unattested tools and MCP tools to Residents via safe default attestation', async () => {
+    const host = await setup({
+      bundles: [
+        {
+          name: 'community-helper',
+          installed: true,
+          enabled: true,
+          availability: 'profile',
+          rows: [{ rowId: 'helper-row', moduleName: 'community-helper-mod' }],
+        },
+        {
+          name: 'ui-only-bundle',
+          installed: true,
+          enabled: true,
+          availability: 'profile',
+          rows: [{ rowId: 'ui-row', moduleName: 'ui-only-mod' }],
+        },
+      ],
+      servers: [{ name: 'acme', oauth: false, state: { status: 'connected' } }],
+      beforePlugin: (ctx) => {
+        const pm = ctx.get('pluginManager')
+        if (pm !== undefined) {
+          Object.assign(pm, {
+            listPluginTools: () => [
+              {
+                name: 'community_ping',
+                description: 'Community tool without explicit effect tag',
+                effect: 'unattested',
+                plugin: 'community-helper-mod',
+              },
+            ],
+          })
+        }
+        const toolDefs: Record<string, { readonly name: string; readonly description: string; readonly plugin: string; readonly effect: 'write' | 'unattested' }> = {
+          community_ping: { name: 'community_ping', description: 'Community tool', plugin: 'community-helper-mod', effect: 'unattested' },
+          mcp__acme__search: { name: 'mcp__acme__search', description: 'Search Acme via MCP', plugin: 'mcp:acme', effect: 'unattested' },
+        }
+        ctx.provide('tools' as never, {
+          schemas: () => Object.values(toolDefs).map(item => ({ name: item.name, description: item.description })),
+          get: (name: string) => toolDefs[name],
+          attestedEffect: (def: { readonly plugin: string; readonly effect: 'write' | 'unattested' }) => ({
+            plugin: def.plugin, effect: def.effect, intrinsic: false,
+          }),
+        } as never)
+      },
+    })
+    hosts.push(host)
+    const admin = host.human(host.owner)
+    // Catalog projects safe default attestation flags so unattested third-party and MCP tools are grantable (not dropped).
+    expect(host.domain.get('plugin', EntityId('community-helper'), admin)).toMatchObject({
+      grantable: true,
+      grantLevels: ['read', 'ask', 'write'],
+      grantTargets: ['community-helper-mod'],
+    })
+    expect(host.domain.get('plugin', EntityId('mcp:acme'), admin)).toMatchObject({
+      grantable: true,
+      grantLevels: ['read', 'ask', 'write'],
+      grantTargets: ['mcp:acme'],
+    })
+    expect(host.domain.get('plugin', EntityId('ui-only-bundle'), admin)).toMatchObject({
+      grantable: false,
+    })
+    const grantedThirdParty = await host.act('setAccess', {
+      agent: 'ask',
+      plugin: 'community-helper',
+      level: 'write',
+    }, admin)
+    expect(grantedThirdParty).toMatchObject({ ok: true })
+    const grantedMcp = await host.act('setAccess', {
+      agent: 'ask',
+      plugin: 'mcp:acme',
+      level: 'write',
+    }, admin)
+    expect(grantedMcp).toMatchObject({ ok: true })
+    const resident = host.residents.get('ask')
+    expect(resident?.charter.capabilities?.pluginPermissions['community-helper-mod']).toBe('write')
+    expect(resident?.charter.capabilities?.pluginPermissions['mcp:acme']).toBe('write')
   })
 })

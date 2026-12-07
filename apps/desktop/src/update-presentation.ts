@@ -2,7 +2,13 @@
 import type { DesktopUpdateFailureKind, DesktopUpdatePresentation, DesktopUpdateState } from './ipc.ts'
 import type { DesktopMessages } from './locale.ts'
 
-const NETWORK_FAILURE = /\b(?:ERR_CONNECTION_CLOSED|ERR_CONNECTION_RESET|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ETIMEDOUT)\b/u
+const NETWORK_FAILURE = new RegExp(
+  '\\b(?:'
+  + 'ERR_CONNECTION_CLOSED|ERR_CONNECTION_RESET|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|'
+  + 'ETIMEDOUT|ENOTFOUND|ECONNRESET|ECONNREFUSED'
+  + ')\\b',
+  'u',
+)
 
 /**
  * Classify one updater failure for both native and Web-localized summaries.
@@ -46,6 +52,13 @@ export function presentDesktopUpdate(state: DesktopUpdateState): DesktopUpdatePr
     phase: state.phase,
     ...(state.version === undefined ? {} : { version: state.version }),
     ...(state.percent === undefined ? {} : { percent: Math.floor(state.percent) }),
+    ...(state.bytesPerSecond === undefined ? {} : { bytesPerSecond: state.bytesPerSecond }),
+    ...(state.transferred === undefined ? {} : { transferred: state.transferred }),
+    ...(state.total === undefined ? {} : { total: state.total }),
+    ...(state.size === undefined ? {} : { size: state.size }),
+    ...(state.notes === undefined || state.notes.length === 0 ? {} : { notes: state.notes }),
+    ...(state.publishedAt === undefined || state.publishedAt === '' ? {} : { publishedAt: state.publishedAt }),
+    ...(state.releaseUrl === undefined || state.releaseUrl === '' ? {} : { releaseUrl: state.releaseUrl }),
     ...(state.phase === 'error' ? { failure: desktopUpdateFailureKind(state) } : {}),
   }
 }

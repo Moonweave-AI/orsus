@@ -8,11 +8,18 @@
   },
   "index": "sha256:d06f519ac8946bb90aa43faf90c88cc99cd72e7b52dbcc5cb954179865bb3aa3",
   "platforms": {
+    "linux/amd64": {
+      "digest": "sha256:7e6d5c4b3a291807f6e5d4c3b2a1908f7e6d5c4b3a291807f6e5d4c3b2a1908f",
+      "sbom": {
+        "path": "sbom/env-docparse-grobid/linux-amd64.spdx.json",
+        "sha256": "95e1b8834fb99ced43df68e6e2d2d22cf77a620d5bf9ae1c214abf1db56eed24"
+      }
+    },
     "linux/arm64": {
       "digest": "sha256:d06f519ac8946bb90aa43faf90c88cc99cd72e7b52dbcc5cb954179865bb3aa3",
       "sbom": {
         "path": "sbom/env-docparse-grobid/linux-arm64.spdx.json",
-        "sha256": "5d3d34b0e018121f6216bd08ef11edfa8730824388a25807adeab18a8da83ffb"
+        "sha256": "bd7ae07230ddccf389f268e06a4aedc927c2b4de5a58e4bd0c3142f986969bfa"
       }
     }
   }

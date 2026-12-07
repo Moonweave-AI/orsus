@@ -15,6 +15,7 @@ import z from '@moonweaveai/schemastery'
 import { HostEnvironmentProvider, hydrateProviderRecords } from './host-provider.ts'
 import { DEFAULT_INPUT_DRAIN_TIMEOUT_MS } from './input-lease.ts'
 import { remoteHelperLauncherResolver } from './remote-helper-launcher.ts'
+import type { HostRuntimeProbeDeps } from './runtime-probe.ts'
 import { openEnvironmentDomain } from './schema.ts'
 import { EnvironmentServiceImpl, parseImageRef } from './service.ts'
 import type { EnvironmentService } from './host-types.ts'
@@ -40,6 +41,7 @@ export * from './gui.ts'
 export * from './input-lease.ts'
 export * from './supervised-browser.ts'
 export * from './remote-helper-launcher.ts'
+export * from './runtime-probe.ts'
 export * from './metering.ts'
 export * from './destroy-sweeper.ts'
 export * from './workspace-changes.ts'
@@ -142,6 +144,8 @@ export interface EnvironmentPluginOptions {
   readonly clock: Clock
   /** Optional workspace path resolver for the built-in `host` provider. */
   readonly hostWorkspacePath?: (() => string) | undefined
+  /** Optional host inspection hooks for dynamic runtime probing. */
+  readonly runtimeProbeDeps?: HostRuntimeProbeDeps | undefined
 }
 
 /** Cordis plugin object providing `ctx.environments`. */
@@ -268,7 +272,10 @@ async function start(ctx: Context, config: Config, options: EnvironmentPluginOpt
     destroyRetryMinutes: config.destroyRetryMinutes,
     meteringIntervalSeconds: config.metering.intervalSeconds,
     inputDrainTimeoutMs: config.inputDrainTimeoutMs,
-  }, options.clock, config.metering.enabled ? { usageSink: budget } : {})
+  }, options.clock, {
+    ...(config.metering.enabled ? { usageSink: budget } : {}),
+    ...(options.runtimeProbeDeps === undefined ? {} : { runtimeProbeDeps: options.runtimeProbeDeps }),
+  })
 
   // Everything between opening the domain and registering teardown can fail or find the fiber
   // already disposed; the service timers and the domain reservation must not outlive that.

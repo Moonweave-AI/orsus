@@ -1,8 +1,9 @@
 /** The browser surface: the latest screencast frame, with pointer, wheel, key, and paste capture while the human controls it. @module */
 
 import { useRef, type ClipboardEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type WheelEvent } from 'react'
-import type { ViewInput, ViewPointerButton } from '../types.ts'
+import type { ViewInput, ViewPointerButton, VirtualCursorState } from '../types.ts'
 import type { ViewScreen } from './model.ts'
+import { VirtualCursorOverlay, type VirtualCursorLabels } from './VirtualCursorOverlay.tsx'
 import css from './environment-view.module.css'
 
 /** Props of {@link ScreencastSurface}. */
@@ -17,6 +18,10 @@ export interface ScreencastSurfaceProps {
   readonly send: (input: ViewInput) => void
   /** Report that the human tried to interact without taking over. */
   readonly blocked: () => void
+  /** Optional live synthetic Agent cursor rendered above the stream. */
+  readonly cursor?: VirtualCursorState | undefined
+  /** Localized labels for the synthetic cursor overlay. */
+  readonly cursorLabels?: VirtualCursorLabels | undefined
 }
 
 /** Minimum milliseconds between two pointer moves sent to the Host. */
@@ -44,7 +49,7 @@ function heldButton(buttons: number): ViewPointerButton {
  * @param props - frame, label, control state, and the input sinks.
  * @returns the focusable screen.
  */
-export function ScreencastSurface({ screen, label, controlling, send, blocked }: ScreencastSurfaceProps): ReactNode {
+export function ScreencastSurface({ screen, label, controlling, send, blocked, cursor, cursorLabels }: ScreencastSurfaceProps): ReactNode {
   const image = useRef<HTMLImageElement>(null)
   const lastMove = useRef(0)
 
@@ -122,6 +127,13 @@ export function ScreencastSurface({ screen, label, controlling, send, blocked }:
           src={`data:${screen.data.startsWith('iVBOR') ? 'image/png' : screen.data.startsWith('PHN2') ? 'image/svg+xml' : 'image/jpeg'};base64,${screen.data}`}
           alt=""
           draggable={false}
+        />
+      )}
+      {cursor !== undefined && cursorLabels !== undefined && (
+        <VirtualCursorOverlay
+          cursor={cursor}
+          viewport={screen === undefined ? undefined : { width: screen.width, height: screen.height }}
+          labels={cursorLabels}
         />
       )}
     </div>

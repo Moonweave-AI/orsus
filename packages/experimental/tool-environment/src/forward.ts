@@ -78,7 +78,8 @@ export class ForwardRegistry {
     const existing = this.forwards.get(agent)?.get(port)
     if (existing !== undefined) return existing.info
     const placement = this.ctx.get('mcpPlacement')
-    if (placement === undefined) {
+    const sshDirect = placement === undefined ? this.resolveSshDirectTarget(agent) : undefined
+    if (placement === undefined && sshDirect === undefined) {
       throw new EnvironmentToolError('forward_port needs a placement provider; mount @moonweaveai/orsus-experimental-mcp-environment.')
     }
     const pending = this.opening.get(agent) ?? new Set<number>()
@@ -91,7 +92,9 @@ export class ForwardRegistry {
     }
     pending.add(port)
     try {
-      const target = await placement.open({ owner: agent, serverName: `forward:${port}`, signal })
+      const target = placement !== undefined
+        ? await placement.open({ owner: agent, serverName: `forward:${port}`, signal })
+        : sshDirect as McpPlacementTarget
       const live = await this.listen(agent, port, target, signal)
       if (this.stopped || this.retired.has(agent)) {
         await live.close()
@@ -103,6 +106,41 @@ export class ForwardRegistry {
       return live.info
     } finally {
       pending.delete(port)
+    }
+  }
+
+  /**
+   * Build a direct placement target over an SSH-bound Agent's isolated subprocess provider when
+   * `mcpPlacement` is not mounted, allowing TCP port forwarding directly through the SSH helper.
+   */
+  private resolveSshDirectTarget(agent: Agent): McpPlacementTarget | undefined {
+    const binding = this.ctx.get('environmentBindings')?.current(agent)
+    if (binding === undefined || binding.data.provider !== 'ssh') return undefined
+    const presets: unknown = this.ctx.get('agentPresets' as string)
+    if (typeof presets !== 'object' || presets === null || !('serviceFor' in presets) || typeof presets.serviceFor !== 'function') {
+      return undefined
+    }
+    const serviceFor = presets.serviceFor as (target: Agent, name: string) => unknown
+    const subprocess = serviceFor(agent, 'subprocess') as McpPlacementTarget['subprocess'] | undefined
+    if (subprocess === undefined) return undefined
+    const ended = Promise.withResolvers<void>()
+    const offChanged = this.ctx.on('environment/changed', (sessionId) => {
+      if (sessionId === agent.id) ended.resolve(undefined)
+    })
+    const offDisposed = this.ctx.on('agent/disposed', ({ agent: disposed }) => {
+      if (disposed === agent) ended.resolve(undefined)
+    })
+    return {
+      world: 'environment',
+      subprocess,
+      workspace: binding.data.workspacePath,
+      closed: ended.promise,
+      close: () => {
+        offChanged()
+        offDisposed()
+        ended.resolve(undefined)
+        return Promise.resolve()
+      },
     }
   }
 

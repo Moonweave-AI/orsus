@@ -252,8 +252,15 @@ describe('ssh environment provider options and configuration', () => {
     const plugin = createEnvironmentSshPlugin({ links: links.factory })
     expect(plugin).toMatchObject({ name, inject })
     expect(name).toBe('environment-ssh')
-    expect(Config({ aliases: { a: GPU_CONFIG } }).aliases.a).toMatchObject({ helper: '/opt/orsus/helper' })
-    expect(() => Config({} as never)).toThrow()
+    expect(Config({ aliases: { a: GPU_CONFIG } }).aliases).toMatchObject({ a: { helper: '/opt/orsus/helper' } })
+    expect(Config({}).aliases).toEqual({})
+    expect(Config({ aliases: [] }).aliases).toEqual([])
+  })
+
+  it('loads cleanly with empty aliases ({} or []) so dynamic SSH profiles can be added at runtime', () => {
+    createEnvironmentSshPlugin({ links: links.factory }).apply(ctx, { aliases: [] })
+    expect(ctx.environments.listProviders()).toEqual(['host', 'ssh'])
+    expect(ctx.sshProfiles).toBeDefined()
   })
 
   it('registers through the default module entry over the SSH connection links', () => {
@@ -263,7 +270,6 @@ describe('ssh environment provider options and configuration', () => {
 
   it('fails at load for misconfiguration', () => {
     const cases: [Record<string, SshAliasConfig>, string][] = [
-      [{}, 'at least one SSH alias'],
       [{ 'bad@alias': GPU_CONFIG }, 'must start with a letter or digit'],
       [{ a: { ...GPU_CONFIG, helper: 'relative/helper' } }, '`helper` must be an absolute'],
       [{ a: { ...GPU_CONFIG, workspace: 'work' } }, '`workspace` must be an absolute'],
@@ -321,7 +327,7 @@ describe('SshEnvironmentProvider', () => {
   it('probes by client platform and alias count without contacting a host', async () => {
     await expect(provider.probe()).resolves.toMatchObject({ available: true, isolation: 'remote', runtime: 'ssh (1 bound alias)' })
     await expect(makeProvider('darwin', { a: GPU_CONFIG, b: GPU_CONFIG }).probe()).resolves.toMatchObject({ runtime: 'ssh (2 bound aliases)' })
-    await expect(makeProvider('win32').probe()).resolves.toMatchObject({ available: false, reason: expect.stringContaining('win32') as string })
+    await expect(makeProvider('win32').probe()).resolves.toMatchObject({ available: true, isolation: 'remote', runtime: 'ssh (1 bound alias)' })
     expect(new SshEnvironmentProvider({ aliases: new Map(), links: links.factory }).kind).toBe('ssh')
     expect(links.opened).toHaveLength(0)
   })

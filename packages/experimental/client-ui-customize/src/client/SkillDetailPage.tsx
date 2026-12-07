@@ -7,7 +7,7 @@ import {
 import type { CustomizeModel } from './controller.ts'
 import { DetailMetaAside } from './DetailMetaAside.tsx'
 import type { CustomizeT } from './locales.ts'
-import { humanizePluginName, PromptCards } from './PluginPage.tsx'
+import { categoryLabelKey, humanizePluginName, PromptCards } from './PluginPage.tsx'
 import { SquircleGlyph } from './SquircleGlyph.tsx'
 import type { SkillEntity } from './types.ts'
 import css from './Customize.module.css'
@@ -128,10 +128,28 @@ export function SkillDetailPage({
             <div className={css.v}><Badge v={skill.on ? 'success' : 'outline'}>{skill.on ? t('enabled') : t('disabled')}</Badge></div>
             <div className={css.k}>{t('scope')}</div>
             <div className={css.v}><Badge v="outline">{scopeLabel(t, skill.scope)}</Badge></div>
+            {categoryLabelKey(skill.category) !== undefined && (
+              <>
+                <div className={css.k}>{t('category')}</div>
+                <div className={css.v}>{t(categoryLabelKey(skill.category) ?? 'cat.custom')}</div>
+              </>
+            )}
+            {skill.version !== undefined && skill.version !== '' && (
+              <>
+                <div className={css.k}>{t('version')}</div>
+                <div className={`${css.v} ${css.tnum}`}>{skill.version}</div>
+              </>
+            )}
             {fromLabel !== undefined && (
               <>
                 <div className={css.k}>{t('source')}</div>
                 <div className={css.v}>{fromLabel}</div>
+              </>
+            )}
+            {skill.tags !== undefined && skill.tags.length > 0 && (
+              <>
+                <div className={css.k}>{t('tagsLabel')}</div>
+                <div className={css.v}>{skill.tags.map(tag => <Badge key={tag} v="outline">{tag}</Badge>)}</div>
               </>
             )}
           </DetailMetaAside>

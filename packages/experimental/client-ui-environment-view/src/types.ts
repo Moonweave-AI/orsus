@@ -48,6 +48,122 @@ export interface EnvironmentViewStatus {
   readonly takeover: TakeoverView | null
 }
 
+/** High-level CUA action state displayed alongside the web/container synthetic cursor. */
+export type VirtualCursorActionStatus = 'thinking' | 'clicking' | 'typing' | 'scrolling' | 'dragging' | 'hovering' | 'idle'
+
+/** Target bounding box highlighted on the live stream surface in viewport coordinates. */
+export interface VirtualCursorBounds {
+  /** Left coordinate in viewport pixels. */
+  readonly x: number
+  /** Top coordinate in viewport pixels. */
+  readonly y: number
+  /** Positive width in viewport pixels. */
+  readonly width: number
+  /** Positive height in viewport pixels. */
+  readonly height: number
+}
+
+/** Live synthetic cursor state driven by `cua/activity` events over browser or desktop streams. */
+export interface VirtualCursorState {
+  /** Display name of the acting Agent rendered in the cursor pill. */
+  readonly agentName: string
+  /** Current action status localized by the Client UI. */
+  readonly status: VirtualCursorActionStatus
+  /** Cursor X coordinate in viewport pixels (or normalized 0..1 when viewport dimensions are omitted). */
+  readonly x: number
+  /** Cursor Y coordinate in viewport pixels (or normalized 0..1 when viewport dimensions are omitted). */
+  readonly y: number
+  /** Reference viewport width in pixels for scaling onto the rendered surface. */
+  readonly viewportWidth?: number | undefined
+  /** Reference viewport height in pixels for scaling onto the rendered surface. */
+  readonly viewportHeight?: number | undefined
+  /** Optional target element bounding box highlighted beneath the cursor. */
+  readonly targetBounds?: VirtualCursorBounds | undefined
+  /** Monotonic click counter used to trigger fresh ripple animations. */
+  readonly clickSeq: number
+  /** Optional CUA escalation tier (`L0`, `L1`, or `L2`). */
+  readonly tier?: 'L0' | 'L1' | 'L2' | undefined
+  /** Epoch milliseconds when this cursor update was emitted. */
+  readonly updatedAt: number
+}
+
+/** Category of an execution target selectable in the Environment Control Plane. */
+export type ExecutionTargetKind = 'host' | 'container' | 'ssh'
+
+/** Live health indicator for an execution target. */
+export type ExecutionTargetHealth = 'healthy' | 'degraded' | 'offline'
+
+/** Summary of one selectable execution target (`Host`, `Agent Container`, or `SSH Remote`). */
+export interface ExecutionTargetSummary {
+  /** Target identifier (`'host'`, environment id, or SSH target id). */
+  readonly id: string
+  /** Target family shown in the switcher. */
+  readonly kind: ExecutionTargetKind
+  /** Short readable target label. */
+  readonly label: string
+  /** Backing environment provider kind (`host`, `docker`, `apple-container`, `ssh`). */
+  readonly provider: string
+  /** Whether this target is currently bound to the active Session. */
+  readonly active: boolean
+  /** Provider lifecycle state (`running`, `stopped`, `suspended`, `unavailable`). */
+  readonly state: string
+  /** Live health level. */
+  readonly health: ExecutionTargetHealth
+  /** Measured round-trip latency in milliseconds when available. */
+  readonly latencyMs?: number | undefined
+  /** Recent CPU utilization percentage when available. */
+  readonly cpuPercent?: number | undefined
+  /** Recent memory usage in MiB when available. */
+  readonly memoryMiB?: number | undefined
+  /** Operating system family when known. */
+  readonly os?: string | undefined
+}
+
+/** Container lifecycle operation supported by the Environment Control Plane. */
+export type ContainerActionKind = 'start' | 'stop' | 'snapshot' | 'restore' | 'reset'
+
+/** Snapshot summary displayed in the container snapshot/restore bar. */
+export interface ContainerSnapshotSummary {
+  /** Durable snapshot identifier. */
+  readonly id: string
+  /** Human-assigned snapshot label. */
+  readonly label: string
+  /** Creation epoch milliseconds. */
+  readonly createdAt: number
+}
+
+/** Live CUA L0/L1/L2 escalation and compiled-skill telemetry displayed in the Environment toolbar. */
+export interface CuaTelemetrySummary {
+  /** Actions resolved directly at L0 (protocol/CDP/IPC). */
+  readonly l0Hits: number
+  /** Actions resolved at L1 (compressed A11y short-ID tree). */
+  readonly l1Hits: number
+  /** Actions escalated to L2 (visual/SoM fallback). */
+  readonly l2Fallbacks: number
+  /** Mean action latency in milliseconds. */
+  readonly avgLatencyMs: number
+  /** Fraction of actions resolved at zero reasoning tokens. */
+  readonly zeroTokenRatio: number
+  /** Number of compiled deterministic CUA skills registered. */
+  readonly compiledSkillsCount: number
+}
+
+/** Unified Control Plane snapshot for target switching, container lifecycle, pause state, and CUA telemetry. */
+export interface EnvironmentControlPlane {
+  /** Selectable execution targets for this Session. */
+  readonly targets: readonly ExecutionTargetSummary[]
+  /** Snapshots owned by the active container environment, newest last. */
+  readonly snapshots: readonly ContainerSnapshotSummary[]
+  /** Whether the Agent is currently paused independently of interactive takeover. */
+  readonly paused: boolean
+  /** Whether a container runtime (Docker or Apple Container) is currently reachable. */
+  readonly dockerRunning: boolean
+  /** Identifier of the active target, when bound. */
+  readonly activeTargetId?: string | undefined
+  /** Live CUA router and skill-compiler telemetry when `ctx.cuaRouter` is mounted. */
+  readonly cuaTelemetry?: CuaTelemetrySummary | undefined
+}
+
 /** Why a view stream ended or could not start. */
 export type ViewClosedReason = 'unbound' | 'unavailable' | 'ended' | 'failed'
 
@@ -96,6 +212,18 @@ export type ViewFrame =
   | {
     /** Input was not applied because the human has not taken over. */
     readonly type: 'refused'
+  }
+  | {
+    /** Live synthetic cursor update driven by `cua/activity`. */
+    readonly type: 'cursor'
+    /** Current cursor coordinates, action status, and target bounds. */
+    readonly cursor: VirtualCursorState
+  }
+  | {
+    /** Standalone Agent pause state changed. */
+    readonly type: 'pause'
+    /** `true` while the Agent is paused. */
+    readonly paused: boolean
   }
   | {
     /** The stream ends after this frame. */

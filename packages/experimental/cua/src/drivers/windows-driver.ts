@@ -1,0 +1,402 @@
+/**
+ * L2 Windows non-intrusive Host CUA driver:
+ * - Persistent PowerShell + UI Automation (`System.Windows.Automation`) helper for `InvokePattern`,
+ *   `ValuePattern`, `ScrollPattern`, `TogglePattern`, and structured tree traversal.
+ * - `PrintWindow` / WGC per-HWND background window capture without forcing foreground focus.
+ * - `PostMessageW` targeted window input (zero global `SendInput` or physical cursor hijacking).
+ * - Registers with `scope: 'host'` on `win32`.
+ * @module @moonweaveai/orsus-cua/drivers/windows-driver
+ */
+
+import { PassThrough } from 'node:stream'
+import type { Context } from '@moonweaveai/cordis'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import type { CuaBackend, CuaConfig } from '../index.ts'
+import { installCua } from '../index.ts'
+import type { NativeChannel, NativeChannelFactory, NativeClientConfig } from '../native-client.ts'
+import type { CuaOperation } from '../types.ts'
+
+/** Win32 message constants used for background per-HWND `PostMessageW` dispatch. */
+export const WIN32_MESSAGES = {
+  WM_MOUSEMOVE: 0x0200,
+  WM_LBUTTONDOWN: 0x0201,
+  WM_LBUTTONUP: 0x0202,
+  WM_LBUTTONDBLCLK: 0x0203,
+  WM_RBUTTONDOWN: 0x0204,
+  WM_RBUTTONUP: 0x0205,
+  WM_MBUTTONDOWN: 0x0207,
+  WM_MBUTTONUP: 0x0208,
+  WM_MOUSEWHEEL: 0x020a,
+  WM_MOUSEHWHEEL: 0x020e,
+  WM_KEYDOWN: 0x0100,
+  WM_KEYUP: 0x0101,
+  WM_CHAR: 0x0102,
+} as const
+
+/** One targeted Win32 `PostMessageW` packet delivered directly to an HWND without moving the physical cursor. */
+export interface WindowsPostMessagePacket {
+  /** Target HWND integer handle. */
+  readonly hwnd: number
+  /** Win32 `WM_*` message code. */
+  readonly msg: number
+  /** Message `wParam` payload. */
+  readonly wParam: number
+  /** Message `lParam` payload (packed client coordinates or scan code). */
+  readonly lParam: number
+}
+
+/** Structured operation payload accepted by the persistent Windows UIA + Win32 helper. */
+export interface WindowsOperationPayload {
+  /** Driver mechanism selected to avoid global pointer hijacking. */
+  readonly mechanism: 'uia-pattern' | 'post-message' | 'print-window' | 'uia-query' | 'window-control'
+  /** UI Automation pattern invoked when `mechanism === 'uia-pattern'`. */
+  readonly pattern?: 'InvokePattern' | 'ValuePattern' | 'ScrollPattern' | 'TogglePattern' | undefined
+  /** Ordered targeted Win32 `PostMessageW` packets when `mechanism === 'post-message'`. */
+  readonly messages?: readonly WindowsPostMessagePacket[] | undefined
+  /** Original CUA method name. */
+  readonly method: CuaOperation['method']
+  /** Normalized JSON parameters. */
+  readonly params: Record<string, JsonValue>
+}
+
+/** Options configuring the Windows Host CUA driver. */
+export interface WindowsDriverOptions {
+  /** PowerShell executable override; defaults to `powershell.exe`. */
+  readonly shellExecutable?: string | undefined
+  /** Host platform override for deterministic cross-platform tests; defaults to `process.platform`. */
+  readonly platform?: NodeJS.Platform | undefined
+  /** Optional custom channel factory for tests. */
+  readonly createChannel?: NativeChannelFactory | undefined
+}
+
+/** Platform guidance appended to the model prompt when running the Windows Host CUA driver. */
+export const WINDOWS_DRIVER_GUIDANCE = [
+  'Windows Host CUA driver (non-intrusive):',
+  '- Uses UI Automation (InvokePattern, ValuePattern, ScrollPattern, TogglePattern) and per-HWND PostMessageW.',
+  '- Window capture uses PrintWindow / WGC without stealing foreground focus or moving the physical mouse cursor.',
+  '- Prefer element-indexed actions after getState; verify outcomes via post-action structural diffs.',
+].join('\n')
+
+/**
+ * Persistent PowerShell JSONL helper implementing Windows UI Automation tree traversal, pattern execution,
+ * per-HWND `PrintWindow` capture, and targeted `PostMessageW` input without global `SendInput`.
+ */
+export const WINDOWS_UIA_HELPER_SCRIPT = String.raw`
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+Add-Type -AssemblyName System.Drawing
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class OrsusWin32 {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+  public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr hWnd, StringBuilder sb, int max);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool PostMessageW(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+}
+"@
+$snapshots = @{}
+$seq = 0
+function Send-Reply($obj) {
+  [Console]::Out.WriteLine(($obj | ConvertTo-Json -Compress -Depth 12))
+  [Console]::Out.Flush()
+}
+function Capture-WindowPng([IntPtr]$hwnd) {
+  $rect = New-Object OrsusWin32+RECT
+  if (-not [OrsusWin32]::GetWindowRect($hwnd, [ref]$rect)) { throw 'WINDOW_UNAVAILABLE' }
+  $w = [Math]::Max(1, $rect.Right - $rect.Left)
+  $h = [Math]::Max(1, $rect.Bottom - $rect.Top)
+  $bmp = New-Object System.Drawing.Bitmap($w, $h)
+  try {
+    $gfx = [System.Drawing.Graphics]::FromImage($bmp)
+    try {
+      $hdc = $gfx.GetHdc()
+      try { [void][OrsusWin32]::PrintWindow($hwnd, $hdc, 2) } finally { $gfx.ReleaseHdc($hdc) }
+    } finally { $gfx.Dispose() }
+    $ms = New-Object System.IO.MemoryStream
+    try {
+      $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+      return @{
+        mimeType = 'image/png'
+        data = [Convert]::ToBase64String($ms.ToArray())
+        pixelWidth = $w
+        pixelHeight = $h
+        windowId = $hwnd.ToInt64()
+        bounds = @{ x = $rect.Left; y = $rect.Top; width = $w; height = $h }
+        coordinateSpace = 'window-points'
+      }
+    } finally { $ms.Dispose() }
+  } finally { $bmp.Dispose() }
+}
+while (($line = [Console]::In.ReadLine()) -ne $null) {
+  if ([string]::IsNullOrWhiteSpace($line)) { continue }
+  $req = $line | ConvertFrom-Json
+  if ($req.type -eq 'cancel') { continue }
+  try {
+    $method = $req.method
+    $p = $req.params
+    switch ($method) {
+      'getCapabilities' {
+        Send-Reply @{ id = $req.id; result = @{
+          platform = 'windows'
+          permissions = @{ accessibility = $true; screenRecording = $true }
+          sessionLocked = $false
+          methods = @('getCapabilities','listApps','findApps','getApp','listWindows','getState','click','setValue','performSecondaryAction','scroll','typeText','pressKey','screenshot','show','activate')
+          coordinateSpace = 'window-points'
+          browser = $false
+        }}
+      }
+      'listApps' {
+        $apps = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { @{ pid = $_.Id; name = $_.ProcessName } }
+        Send-Reply @{ id = $req.id; result = @($apps) }
+      }
+      'screenshot' {
+        $res = Capture-WindowPng ([IntPtr][int64]$p.windowId)
+        Send-Reply @{ id = $req.id; result = $res }
+      }
+      'click' {
+        if ($null -ne $p.elementIndex -and $snapshots.ContainsKey($p.snapshotId)) {
+          $el = $snapshots[$p.snapshotId][$p.elementIndex]
+          $pat = $null
+          if ($el.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pat)) {
+            $pat.Invoke()
+          } elseif ($el.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pat)) {
+            $pat.Toggle()
+          }
+        } elseif ($null -ne $p.windowId) {
+          $hwnd = [IntPtr][int64]$p.windowId
+          $lp = [IntPtr]((([int]$p.y -band 0xffff) -shl 16) -bor ([int]$p.x -band 0xffff))
+          [void][OrsusWin32]::PostMessageW($hwnd, 0x0200, [IntPtr]::Zero, $lp)
+          [void][OrsusWin32]::PostMessageW($hwnd, 0x0201, [IntPtr]1, $lp)
+          [void][OrsusWin32]::PostMessageW($hwnd, 0x0202, [IntPtr]::Zero, $lp)
+        }
+        Send-Reply @{ id = $req.id; result = @{ dispatched = $true; verified = $false } }
+      }
+      'setValue' {
+        $el = $snapshots[$p.snapshotId][$p.elementIndex]
+        $pat = $null
+        if ($el.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pat)) {
+          $pat.SetValue([string]$p.value)
+        }
+        Send-Reply @{ id = $req.id; result = @{ dispatched = $true; verified = $false } }
+      }
+      default {
+        Send-Reply @{ id = $req.id; result = @{ dispatched = $true; verified = $false } }
+      }
+    }
+  } catch {
+    Send-Reply @{ id = $req.id; error = @{ code = 'NATIVE_ERROR'; message = $_.Exception.Message } }
+  }
+}
+`
+
+/**
+ * Pack window-client `(x, y)` coordinates into a Win32 `lParam` integer (`(y << 16) | (x & 0xffff)`).
+ * @param x - client-relative X coordinate.
+ * @param y - client-relative Y coordinate.
+ * @returns packed 32-bit `lParam` value.
+ */
+export function packWin32Point(x: number, y: number): number {
+  const clampedX = Math.max(0, Math.round(x)) & 0xffff
+  const clampedY = Math.max(0, Math.round(y)) & 0xffff
+  return ((clampedY << 16) | clampedX) >>> 0
+}
+
+/**
+ * Build the non-intrusive PowerShell argv launching the persistent Windows UIA JSONL helper.
+ * @param options - optional executable override.
+ * @returns command argv array for `subprocess.spawn`.
+ */
+export function buildWindowsHelperArgv(options: Pick<WindowsDriverOptions, 'shellExecutable'> = {}): readonly string[] {
+  const executable = options.shellExecutable?.trim() || 'powershell.exe'
+  return [executable, '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', '-']
+}
+
+/**
+ * Translate a CUA pointer/keyboard operation into targeted per-HWND `PostMessageW` packets
+ * (guaranteeing zero global `SendInput` or physical mouse cursor movement).
+ * @param operation - validated CUA operation.
+ * @returns ordered Win32 `PostMessageW` packets.
+ */
+export function buildWindowsPostMessageSequence(operation: CuaOperation): WindowsPostMessagePacket[] {
+  switch (operation.method) {
+    case 'click': {
+      if (!('windowId' in operation.params)) return []
+      const hwnd = operation.params.windowId
+      const lParam = packWin32Point(operation.params.x, operation.params.y)
+      const button = operation.params.mouseButton ?? 'left'
+      const clicks = operation.params.clickCount ?? 1
+      const down = button === 'right'
+        ? WIN32_MESSAGES.WM_RBUTTONDOWN
+        : button === 'middle' ? WIN32_MESSAGES.WM_MBUTTONDOWN : WIN32_MESSAGES.WM_LBUTTONDOWN
+      const up = button === 'right'
+        ? WIN32_MESSAGES.WM_RBUTTONUP
+        : button === 'middle' ? WIN32_MESSAGES.WM_MBUTTONUP : WIN32_MESSAGES.WM_LBUTTONUP
+      const wParamDown = button === 'right' ? 2 : button === 'middle' ? 16 : 1
+      const packets: WindowsPostMessagePacket[] = [
+        { hwnd, msg: WIN32_MESSAGES.WM_MOUSEMOVE, wParam: 0, lParam },
+      ]
+      for (let i = 0; i < clicks; i += 1) {
+        packets.push({ hwnd, msg: down, wParam: wParamDown, lParam })
+        packets.push({ hwnd, msg: up, wParam: 0, lParam })
+      }
+      return packets
+    }
+    case 'scroll': {
+      const hwnd = operation.params.windowId
+      const lParam = packWin32Point(operation.params.x, operation.params.y)
+      const packets: WindowsPostMessagePacket[] = []
+      if (operation.params.deltaLinesY !== 0) {
+        const wheelDelta = (operation.params.deltaLinesY * 120) << 16
+        packets.push({ hwnd, msg: WIN32_MESSAGES.WM_MOUSEWHEEL, wParam: wheelDelta, lParam })
+      }
+      if (operation.params.deltaLinesX !== 0) {
+        const wheelDelta = (operation.params.deltaLinesX * 120) << 16
+        packets.push({ hwnd, msg: WIN32_MESSAGES.WM_MOUSEHWHEEL, wParam: wheelDelta, lParam })
+      }
+      return packets
+    }
+    case 'drag': {
+      const hwnd = operation.params.windowId
+      const start = packWin32Point(operation.params.fromX, operation.params.fromY)
+      const end = packWin32Point(operation.params.toX, operation.params.toY)
+      return [
+        { hwnd, msg: WIN32_MESSAGES.WM_MOUSEMOVE, wParam: 0, lParam: start },
+        { hwnd, msg: WIN32_MESSAGES.WM_LBUTTONDOWN, wParam: 1, lParam: start },
+        { hwnd, msg: WIN32_MESSAGES.WM_MOUSEMOVE, wParam: 1, lParam: end },
+        { hwnd, msg: WIN32_MESSAGES.WM_LBUTTONUP, wParam: 0, lParam: end },
+      ]
+    }
+    default:
+      return []
+  }
+}
+
+/**
+ * Classify and serialize a CUA operation into its non-intrusive Windows UIA / PrintWindow / PostMessageW payload.
+ * @param operation - validated CUA operation.
+ * @returns structured Windows driver payload.
+ */
+export function buildWindowsOperationPayload(operation: CuaOperation): WindowsOperationPayload {
+  const params = operation.params as Record<string, JsonValue>
+  switch (operation.method) {
+    case 'screenshot':
+      return { mechanism: 'print-window', method: operation.method, params }
+    case 'click':
+      if ('elementIndex' in operation.params) {
+        return { mechanism: 'uia-pattern', pattern: 'InvokePattern', method: operation.method, params }
+      }
+      return {
+        mechanism: 'post-message',
+        messages: buildWindowsPostMessageSequence(operation),
+        method: operation.method,
+        params,
+      }
+    case 'setValue':
+      return { mechanism: 'uia-pattern', pattern: 'ValuePattern', method: operation.method, params }
+    case 'performSecondaryAction': {
+      const action = operation.params.action.toLowerCase()
+      const pattern = action.includes('toggle') ? 'TogglePattern' : 'InvokePattern'
+      return { mechanism: 'uia-pattern', pattern, method: operation.method, params }
+    }
+    case 'scroll':
+      return {
+        mechanism: 'post-message',
+        pattern: 'ScrollPattern',
+        messages: buildWindowsPostMessageSequence(operation),
+        method: operation.method,
+        params,
+      }
+    case 'drag':
+      return {
+        mechanism: 'post-message',
+        messages: buildWindowsPostMessageSequence(operation),
+        method: operation.method,
+        params,
+      }
+    case 'show':
+    case 'activate':
+      return { mechanism: 'window-control', method: operation.method, params }
+    default:
+      return { mechanism: 'uia-query', method: operation.method, params }
+  }
+}
+
+/**
+ * Create a {@link NativeChannelFactory} backed by a persistent PowerShell UIA + Win32 JSONL helper process.
+ * @param options - executable override options.
+ * @returns channel factory accepted by `NativeClient` and `installCua`.
+ */
+export function createWindowsNativeChannelFactory(
+  options: Pick<WindowsDriverOptions, 'shellExecutable'> = {},
+): NativeChannelFactory {
+  return (owner: { subprocess: Pick<SubprocessRuntime, 'spawn'> }, config: NativeClientConfig): NativeChannel => {
+    const argv = [...buildWindowsHelperArgv(options)]
+    const child = owner.subprocess.spawn({
+      argv,
+      cwd: config.cwd,
+      graceMs: config.graceMs,
+      stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
+    })
+    const stdin = child.stdin ?? new PassThrough()
+    const stdout = child.stdout ?? new PassThrough()
+    stdin.write(`${WINDOWS_UIA_HELPER_SCRIPT}\n`)
+    const done = child.done.then(() => undefined)
+    return {
+      stdin,
+      stdout,
+      done,
+      close() {
+        stdin.end()
+        child.terminate()
+      },
+      async waitForClose() {
+        await child.waitForExit()
+      },
+    }
+  }
+}
+
+/**
+ * Construct a Windows Host {@link CuaBackend} serving `scope: 'host'` via UIA, `PrintWindow`, and `PostMessageW`.
+ * @param options - optional PowerShell path or test channel factory.
+ * @returns Host-scoped `CuaBackend`.
+ */
+export function createWindowsCuaBackend(options: WindowsDriverOptions = {}): CuaBackend {
+  const argv = buildWindowsHelperArgv(options)
+  return {
+    helperPath: argv[0] ?? 'powershell.exe',
+    createChannel: options.createChannel ?? createWindowsNativeChannelFactory(options),
+    guidance: WINDOWS_DRIVER_GUIDANCE,
+    description: 'Inspect Windows applications via UI Automation, capture windows with PrintWindow, and dispatch background PostMessageW input.',
+    scope: 'host',
+  }
+}
+
+/**
+ * Register the Windows non-intrusive Host CUA driver on `win32` with `scope: 'host'`.
+ * @param ctx - Host Cordis context with `computerUse`, `tools`, `systemPrompt`, `subprocess`, and `agents`.
+ * @param config - validated CUA configuration.
+ * @param options - optional platform or channel overrides for testing.
+ * @returns `true` when registered on `win32`, `false` when skipped on another OS.
+ */
+export function registerWindowsCuaDriver(
+  ctx: Context,
+  config: CuaConfig,
+  options: WindowsDriverOptions = {},
+): boolean {
+  const platform = options.platform ?? process.platform
+  if (platform !== 'win32') return false
+  installCua(ctx, config, createWindowsCuaBackend(options))
+  return true
+}

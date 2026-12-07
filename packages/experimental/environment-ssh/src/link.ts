@@ -1,15 +1,23 @@
 /**
- * Helper links: the SSH runtime seam of the provider and its default
- * `@moonweaveai/orsus-ssh` implementation.
+ * Helper links: the SSH runtime seam of the provider, the default `@moonweaveai/orsus-ssh`
+ * implementation for static aliases, and the auto-bootstrapping reconnecting factory for
+ * dynamic {@link SshProfile} targets.
  * @module @moonweaveai/orsus-experimental-environment-ssh/link
  */
 
 import { Context } from '@moonweaveai/cordis'
 import type { RemoteHelperConnection } from '@moonweaveai/orsus-remote-helper'
-import { SshConnection } from '@moonweaveai/orsus-ssh'
+import {
+  SshConnection,
+  bootstrapRemoteHelper,
+  type SshCommandExecutor,
+  type SshConnectionStateChange,
+  type SshSecretResolver,
+} from '@moonweaveai/orsus-ssh'
 import type { SshAliasConnectionConfig } from './alias.ts'
+import type { SshProfile } from './types.ts'
 
-/** One live, non-reconnecting helper session to an SSH host. */
+/** One live helper session to an SSH host. */
 export interface SshHelperLink {
   /**
    * Verified helper connection over the session. Requests, process observation, stream forwarding,
@@ -17,6 +25,12 @@ export interface SshHelperLink {
    * `dispose()` it.
    */
   readonly connection: RemoteHelperConnection
+  /**
+   * Optional state-transition subscription exposed by reconnecting links.
+   * @param listener - callback receiving `'connecting' | 'connected' | 'reconnecting' | 'disconnected'`.
+   * @returns disposer removing the listener.
+   */
+  readonly onStateChange?: ((listener: (change: SshConnectionStateChange) => void) => () => void) | undefined
   /**
    * Run remote helper cleanup, then release the SSH session; idempotent.
    * @returns resolution once the session is released.
@@ -67,9 +81,113 @@ export const sshConnectionLinks: SshHelperLinkFactory = {
     } finally {
       signal?.removeEventListener('abort', onAbort)
     }
+    const active = root.ssh
     return {
-      connection: root.ssh,
+      connection: active,
+      ...(typeof active.onStateChange === 'function' ? { onStateChange: listener => active.onStateChange(listener) } : {}),
       dispose: () => fiber.dispose(),
     }
   },
+}
+
+/** Opens helper links directly for dynamic {@link SshProfile} records with auto-bootstrap and auto-reconnect. */
+export interface SshProfileLinkFactory {
+  /**
+   * Bootstrap (when needed) and connect to a dynamic SSH profile.
+   * @param profile - durable SSH profile record.
+   * @param resolveSecret - optional lazy secret resolver backed by `ctx.credentials`.
+   * @param signal - cancels bootstrap or handshake.
+   * @returns a live helper link (reconnecting when `profile.autoReconnect` is enabled).
+   */
+  openProfile(
+    profile: SshProfile,
+    resolveSecret?: SshSecretResolver,
+    signal?: AbortSignal,
+  ): Promise<SshHelperLink>
+}
+
+/** Options configuring {@link createProfileSshLinkFactory}. */
+export interface ProfileSshLinkFactoryOptions {
+  /** Optional Host context for automatic `ctx.remoteHelper` re-registration on reconnect. */
+  readonly hostCtx?: Context | undefined
+  /** Optional SSH command runner override used by helper bootstrap in tests. */
+  readonly executor?: SshCommandExecutor | undefined
+  /** Optional client platform override. */
+  readonly platform?: NodeJS.Platform | undefined
+}
+
+/**
+ * Create the canonical dynamic-profile link factory using {@link bootstrapRemoteHelper}
+ * and {@link SshConnection} (with exponential-backoff auto-reconnect when enabled).
+ * @param options - optional Host context, command executor, and platform overrides.
+ * @returns profile link factory.
+ */
+export function createProfileSshLinkFactory(options: ProfileSshLinkFactoryOptions = {}): SshProfileLinkFactory {
+  return {
+    async openProfile(profile, resolveSecret, signal) {
+      signal?.throwIfAborted()
+      const bootstrapped = await bootstrapRemoteHelper({
+        host: profile.host,
+        port: profile.port,
+        username: profile.username.length > 0 ? profile.username : undefined,
+        identityFile: profile.identityFile,
+        proxyJump: profile.proxyJump,
+        strictHostKeyChecking: profile.strictHostKeyChecking,
+        forwardAgent: profile.forwardAgent,
+        keepaliveSeconds: profile.keepaliveSeconds,
+        helperPath: profile.helperPath,
+        helperHash: profile.helperHash,
+        remoteWorkdir: profile.remoteWorkdir,
+        resolveSecret,
+        platform: options.platform,
+      }, signal, options.executor)
+
+      if (bootstrapped.mode === 'posix-fallback') {
+        const fallback = bootstrapped.connection
+        return {
+          connection: fallback,
+          dispose: () => fallback.dispose(),
+        }
+      }
+
+      const connectionConfig: SshAliasConnectionConfig = {
+        launch: bootstrapped.launch,
+        helper: bootstrapped.helper,
+        helperHash: bootstrapped.helperHash,
+        workspace: bootstrapped.workspace,
+        ...(profile.username.length > 0 ? { username: profile.username } : {}),
+        port: profile.port,
+        ...(profile.identityFile === undefined ? {} : { identityFile: profile.identityFile }),
+        ...(profile.proxyJump === undefined ? {} : { proxyJump: profile.proxyJump }),
+        strictHostKeyChecking: profile.strictHostKeyChecking,
+        ...(profile.forwardAgent === undefined ? {} : { forwardAgent: profile.forwardAgent }),
+        ...(profile.keepaliveSeconds === undefined ? {} : { keepaliveSeconds: profile.keepaliveSeconds }),
+        autoReconnect: profile.autoReconnect,
+        ...(resolveSecret === undefined ? {} : { resolveSecret }),
+        ...(options.platform === undefined ? {} : { platform: options.platform }),
+      }
+
+      const link = await sshConnectionLinks.open(profile.host, connectionConfig, signal)
+      const remoteHelper = options.hostCtx?.get('remoteHelper')
+      if (remoteHelper !== undefined) {
+        const regName = `ssh:${profile.alias}`
+        const unregister = remoteHelper.replaceConnection(regName, link.connection)
+        const offState = link.onStateChange?.((change) => {
+          if (change.state === 'connected') {
+            remoteHelper.replaceConnection(regName, link.connection)
+          }
+        })
+        return {
+          connection: link.connection,
+          onStateChange: link.onStateChange,
+          dispose: async () => {
+            offState?.()
+            await unregister()
+            await link.dispose()
+          },
+        }
+      }
+      return link
+    },
+  }
 }

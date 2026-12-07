@@ -17,6 +17,7 @@
 // Import the protocol module so the declaration at the end of this file
 // augments its error map rather than defining an unrelated ambient module.
 import type {} from '@moonweaveai/orsus-typert-protocol'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 
 /** Identity and freshness of one workspace file, without its content. */
 export interface WorkspaceFileStat {
@@ -43,6 +44,8 @@ export interface WorkspaceFileRange {
   readonly offset?: number
   /** Largest number of lines on the page. Defaults to, and may not exceed, the configured `maxLines`. */
   readonly limit?: number
+  /** Optional session id whose active environment filesystem should serve the read. */
+  readonly sessionId?: SessionId
 }
 
 /** One page of a workspace text file as a Client reads it. */
@@ -75,6 +78,8 @@ export interface WorkspaceByteReadOptions {
   readonly range?: WorkspaceByteRange
   /** Base file, absolute or workspace-relative; resolve the relative target from its directory. */
   readonly baseFile?: string
+  /** Optional session id whose active environment filesystem should serve the read. */
+  readonly sessionId?: SessionId
 }
 
 /**
@@ -150,15 +155,103 @@ export type WorkspaceFileWatchFrame =
   | { readonly kind: 'ready' }
   | { readonly kind: 'change'; readonly change: WorkspaceFileChange }
 
+/** Options for writing a UTF-8 text file inside the Session workspace. */
+export interface WorkspaceWriteFileOptions {
+  /** Optional version guard; fails with `workspace-file/stale-version` if changed since read. */
+  readonly expectedVersion?: string
+  /** When `true`, fail with `workspace-file/already-exists` if the target file already exists. */
+  readonly createIfAbsent?: boolean
+  /** Optional session id whose active environment filesystem should execute the write. */
+  readonly sessionId?: SessionId
+}
+
+/** Result returned by `workspaceFiles.writeFile`. */
+export interface WorkspaceWriteFileResult extends WorkspaceFileStat {
+  /** Whether the file was newly created or updated in place. */
+  readonly operation: 'create' | 'update'
+}
+
+/** Options for creating a directory inside the Session workspace. */
+export interface WorkspaceCreateDirectoryOptions {
+  /** Create missing ancestor directories; defaults to `true`. */
+  readonly recursive?: boolean
+  /** Optional session id whose active environment filesystem should create the directory. */
+  readonly sessionId?: SessionId
+}
+
+/** Result returned by `workspaceFiles.createDirectory`. */
+export interface WorkspaceCreateDirectoryResult {
+  /** Canonical absolute path of the created directory in the filesystem's execution world. */
+  readonly absolutePath: string
+  /** Workspace-relative path of the created directory. */
+  readonly path: string
+}
+
+/** Options for renaming or moving an entry inside the Session workspace. */
+export interface WorkspaceRenameEntryOptions {
+  /** Optional session id whose active environment filesystem should execute the rename. */
+  readonly sessionId?: SessionId
+}
+
+/** Result returned by `workspaceFiles.renameEntry`. */
+export interface WorkspaceRenameEntryResult {
+  /** Canonical absolute source path before rename. */
+  readonly fromAbsolutePath: string
+  /** Canonical absolute destination path after rename. */
+  readonly toAbsolutePath: string
+  /** Workspace-relative destination path. */
+  readonly path: string
+}
+
+/** Options for deleting a file or directory inside the Session workspace. */
+export interface WorkspaceDeleteEntryOptions {
+  /** Delete directories recursively; defaults to `false`. */
+  readonly recursive?: boolean
+  /** Optional session id whose active environment filesystem should execute the deletion. */
+  readonly sessionId?: SessionId
+}
+
+/** Result returned by `workspaceFiles.deleteEntry`. */
+export interface WorkspaceDeleteEntryResult {
+  /** Canonical absolute path of the deleted entry. */
+  readonly absolutePath: string
+  /** Whether the entry was removed. */
+  readonly deleted: boolean
+}
+
+/** Binary upload payload accepted by `workspaceFiles.uploadBytes`. */
+export interface WorkspaceUploadBytesPayload {
+  /** Base64-encoded bytes to write over the Typert JSON wire. */
+  readonly base64: string
+  /** Optional session id whose active environment filesystem should store the uploaded file. */
+  readonly sessionId?: SessionId
+}
+
+/** Result returned by `workspaceFiles.uploadBytes`. */
+export interface WorkspaceUploadBytesResult extends WorkspaceFileStat {
+  /** Whether the file was newly created or updated. */
+  readonly operation: 'create' | 'update'
+  /** Exact number of bytes written. */
+  readonly bytes: number
+}
+
+/** Options accepted by `workspaceFiles.downloadBytes`. */
+export interface WorkspaceDownloadBytesOptions {
+  /** Optional byte window; omit to download the full file under `maxFileBytes`. */
+  readonly range?: WorkspaceByteRange
+  /** Optional session id whose active environment filesystem should serve the download. */
+  readonly sessionId?: SessionId
+}
+
 declare module '@moonweaveai/orsus-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The filesystem provider cannot initialize a watch for this target. */
     'workspace-file/watch-unsupported': { readonly path: string }
     /** No entry exists at that path inside the workspace. */
     'workspace-file/not-found': { readonly path: string }
-    /** The directory listing or watch path resolves outside the Session's workspace root. */
+    /** The directory listing, watch, download, or mutation path resolves outside the Session's workspace root. */
     'workspace-file/outside-workspace': { readonly path: string }
-    /** The requested page exceeds the configured byte cap; nothing is returned. */
+    /** The requested page or upload exceeds the configured byte cap; nothing is returned or written. */
     'workspace-file/too-large': { readonly path: string; readonly limit: number }
     /** The content read so far is not decodable UTF-8 text, or the page carries NUL bytes. */
     'workspace-file/not-text': { readonly path: string }
@@ -172,5 +265,13 @@ declare module '@moonweaveai/orsus-typert-protocol' {
       readonly path: string
       readonly kind: 'file' | 'symlink' | 'other'
     }
+    /** The active sandbox policy denied the requested workspace mutation. */
+    'workspace-file/sandbox-denied': { readonly path: string }
+    /** A version-guarded write conflicted with a concurrent update. */
+    'workspace-file/stale-version': { readonly path: string }
+    /** A `createIfAbsent` write found an existing file at the destination path. */
+    'workspace-file/already-exists': { readonly path: string }
+    /** The active filesystem backend does not support the requested mutation. */
+    'workspace-file/unsupported': { readonly path: string; readonly operation: string }
   }
 }

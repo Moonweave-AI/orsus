@@ -13,4 +13,20 @@ describe('mcp-client Config schema', () => {
       transport: 'streamable-http', serverName: 'web', url: 'https://example.test/mcp', oauth: {},
     } as never)).toThrow(/redirectUrl|required/)
   })
+
+  it('preserves stdio env and cwd fields cleanly', () => {
+    const config = Config({
+      transport: 'stdio',
+      serverName: 'slack',
+      command: 'npx',
+      args: ['-y', '@modelcontextprotocol/server-slack'],
+      env: { SLACK_BOT_TOKEN: 'xoxb-demo' },
+      cwd: '/tmp/work',
+    })
+    expect(config.transport).toBe('stdio')
+    if (config.transport === 'stdio') {
+      expect(config.env).toEqual({ SLACK_BOT_TOKEN: 'xoxb-demo' })
+      expect(config.cwd).toBe('/tmp/work')
+    }
+  })
 })

@@ -327,7 +327,17 @@ actor AXWorker {
             try NativePlatform.verify(recipient)
             if method == "typeText" { try inputs().0.typeText(params.string("text"), to: recipient.pid) }
             else { try inputs().0.pressKey(params.string("key"), modifiers: params.modifiers(), to: recipient.pid) }
-        case "setValue": try ax().setValue(element(handle, params), params.string("value"))
+        case "setValue":
+            let target = try element(handle, params)
+            if let bounds = try? ax().bounds(target), bounds.width > 0, bounds.height > 0 {
+                let rect = CGRect(x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height)
+                VirtualCursorBridge.shared.notify(
+                    quartzPoint: CGPoint(x: rect.midX, y: rect.midY),
+                    action: .type,
+                    highlightRect: rect
+                )
+            }
+            try ax().setValue(target, params.string("value"))
         case "selectText":
             try ax().selectText(element(handle, params), text: params.string("text"), prefix: params.optionalString("prefix"),
                                 suffix: params.optionalString("suffix"), mode: params.optionalString("selectionType") ?? "text")
@@ -359,6 +369,15 @@ actor AXWorker {
                     let action: String? = !modifiers.isEmpty ? nil : button == "right" && names.contains("AXShowMenu") ? "AXShowMenu"
                         : (button == "left" && count == 1 ? (names.contains("AXPress") ? "AXPress" : names.contains("AXPick") ? "AXPick" : nil) : nil)
                     if let action {
+                        if let bounds = try? ax().bounds(selected), bounds.width > 0, bounds.height > 0 {
+                            let rect = CGRect(x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height)
+                            let cursorAction: VirtualCursorAction = action == "AXShowMenu" ? .rightClick : .click
+                            VirtualCursorBridge.shared.notify(
+                                quartzPoint: CGPoint(x: rect.midX, y: rect.midY),
+                                action: cursorAction,
+                                highlightRect: rect
+                            )
+                        }
                         try ax().perform(selected, action)
                         return .result(Self.actionResult)
                     }
@@ -485,5 +504,8 @@ actor AXWorker {
     static func hoverResult(route: String, pointerMoved: Bool) -> JSONValue {
         .object(["dispatched": .bool(true), "verified": .bool(false), "hoverRoute": .string(route), "systemPointerMoved": .bool(pointerMoved)])
     }
-    func shutdown() { closed = true; snapshots.removeAll(); observedWindowBounds.removeAll(); targets.removeAll(); hovers.removeAll(); access = nil; keyboard = nil; pointer = nil }
+    func shutdown() {
+        VirtualCursorBridge.shared.hide()
+        closed = true; snapshots.removeAll(); observedWindowBounds.removeAll(); targets.removeAll(); hovers.removeAll(); access = nil; keyboard = nil; pointer = nil
+    }
 }

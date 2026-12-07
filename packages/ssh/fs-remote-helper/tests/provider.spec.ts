@@ -301,4 +301,39 @@ describe('SSH filesystem provider', () => {
     await vi.waitFor(async () => { await ctx.fs.readText(target); expect(calls.at(-1)).toBe('second') })
     expect(calls).toEqual(['first', 'second'])
   })
+
+  it('forwards extended CRUD mutations (writeBytes, createDirectory, renameEntry, deleteEntry) with policy and error codes', async () => {
+    const { fs, dispatch } = await setup()
+    const extended = fs as RemoteHelperFileSystem
+    const signal = new AbortController().signal
+    const policy: SandboxExecutionPolicy = { mode: 'workspace-write', workspaceRoot: '/remote/work' }
+    const createdDir: FsTarget = { targetKey: FsTargetKey('/remote/work/sub'), displayPath: 'sub' }
+    const renamed: FsTarget = { targetKey: FsTargetKey('/remote/work/moved.txt'), displayPath: 'moved.txt' }
+
+    dispatch
+      .mockResolvedValueOnce({ operation: 'create', version: 'v1', bytes: 4 })
+      .mockResolvedValueOnce({ target: createdDir })
+      .mockResolvedValueOnce({ target: renamed })
+      .mockResolvedValueOnce({ deleted: true })
+
+    const bytes = new Uint8Array([1, 2, 3, 4])
+    const written = await extended.writeBytes(target, bytes, signal, policy)
+    expect(written).toEqual({ operation: 'create', version: FsVersion('v1'), bytes: 4 })
+    expect(dispatch).toHaveBeenNthCalledWith(1, 'fs.writeBytes', {
+      target, data: Buffer.from(bytes).toString('base64'), policy,
+    }, signal)
+
+    expect(await extended.createDirectory(createdDir, { recursive: true, signal, sandboxPolicy: policy })).toEqual(createdDir)
+    expect(dispatch).toHaveBeenNthCalledWith(2, 'fs.mkdir', { target: createdDir, recursive: true, policy }, signal)
+
+    expect(await extended.renameEntry(target, renamed, signal, policy)).toEqual(renamed)
+    expect(dispatch).toHaveBeenNthCalledWith(3, 'fs.rename', { from: target, to: renamed, policy }, signal)
+
+    expect(await extended.deleteEntry(renamed, { recursive: false, signal, sandboxPolicy: policy })).toBe(true)
+    expect(dispatch).toHaveBeenNthCalledWith(4, 'fs.delete', { target: renamed, recursive: false, policy }, signal)
+
+    dispatch.mockRejectedValueOnce(new RemoteOperationError('read-only policy', 'FS_SANDBOX_DENIED'))
+    await expect(extended.deleteEntry(renamed, { signal, sandboxPolicy: { mode: 'read-only', workspaceRoot: '/remote/work' } }))
+      .rejects.toMatchObject({ code: 'FS_SANDBOX_DENIED' })
+  })
 })

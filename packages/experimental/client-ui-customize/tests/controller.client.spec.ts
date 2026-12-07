@@ -152,4 +152,50 @@ describe('CustomizeController', () => {
       ['updateAutomation', { id: 'au-1', patch: { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, project: null, instruction: null, trigger: 'On PR' } }],
     ])
   })
+
+  it('forwards env, cwd, category and exposes inspectExtensionSource, installExtensionFromSource, and importMcpServersJson', async () => {
+    const { store, act } = fakeStore(ready())
+    const controller = new CustomizeController(store as never)
+    await controller.install('mcp:slack', {
+      auth: 'local',
+      transport: 'stdio',
+      target: 'npx -y @mcp/slack',
+      env: { SLACK_BOT_TOKEN: 'xoxb' },
+      cwd: '/tmp/bot',
+      category: 'communication',
+    })
+    await controller.inspectExtensionSource('https://github.com/acme/skills/tree/main/demo')
+    await controller.installExtensionFromSource({
+      source: 'npx -y @mcp/slack',
+      name: 'slack',
+      category: 'communication',
+      env: { SLACK_BOT_TOKEN: 'xoxb' },
+      cwd: '/tmp/bot',
+    })
+    await controller.importMcpServersJson('{"mcpServers":{}}', 'development')
+    expect(act.mock.calls).toEqual([
+      ['installPlugin', {
+        id: 'mcp:slack',
+        auth: 'local',
+        transport: 'stdio',
+        target: 'npx -y @mcp/slack',
+        env: { SLACK_BOT_TOKEN: 'xoxb' },
+        cwd: '/tmp/bot',
+        category: 'communication',
+      }],
+      ['inspectExtensionSource', { source: 'https://github.com/acme/skills/tree/main/demo' }],
+      ['installExtensionFromSource', {
+        source: 'npx -y @mcp/slack',
+        name: 'slack',
+        category: 'communication',
+        env: { SLACK_BOT_TOKEN: 'xoxb' },
+        cwd: '/tmp/bot',
+      }],
+      ['importMcpServersJson', { json: '{"mcpServers":{}}', category: 'development' }],
+    ])
+    expect(reasonKey({ key: 'extension.invalid-source' })).toBe('reason.extension.invalid-source')
+    expect(reasonKey({ key: 'extension.fetch-failed' })).toBe('reason.extension.fetch-failed')
+    expect(reasonKey({ key: 'extension.empty-import' })).toBe('reason.extension.empty-import')
+    expect(reasonKey({ key: 'plugin.builds-pending' })).toBe('reason.plugin.builds-pending')
+  })
 })

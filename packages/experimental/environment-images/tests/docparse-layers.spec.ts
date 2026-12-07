@@ -86,7 +86,7 @@ describe('env-docparse-grobid', () => {
     const image = catalog.resolve('env-docparse-grobid')
     const gui = catalog.resolve('env-gui')
     const services = catalog.lazyServicesOf(gui.ref)
-    expect(services.map(service => service.name)).toEqual(['display', 'vnc', 'browser'])
+    expect(services.map(service => service.name)).toEqual(['display', 'dbus', 'desktop', 'vnc', 'novnc', 'browser'])
     expect(catalog.lazyServicesOf(image.ref)).toEqual(services)
     expect(catalog.lazyServicesOf(image.platformRef)).toEqual(services)
   })

@@ -1,0 +1,239 @@
+/**
+ * Shared wire and domain types for dynamic SSH profiles, health probes,
+ * `~/.ssh/config` imports, and the `sshProfiles` Remote namespace.
+ * @module @moonweaveai/orsus-experimental-environment-ssh/types
+ */
+
+import type {} from '@moonweaveai/orsus-typert-protocol'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+
+/** Authentication strategy configured for an SSH profile. */
+export type SshAuthMethod = 'agent' | 'key' | 'password' | 'ssh-config'
+
+/** Host key verification policy configured for an SSH profile. */
+export type SshHostKeyPolicy = 'yes' | 'accept-new'
+
+/** Connection lifecycle state reported for an SSH profile's active link. */
+export type SshProfileConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'disconnected'
+
+/** Last measured health probe result stored on an SSH profile. */
+export interface SshProfileHealth {
+  /** Whether the SSH connection check succeeded. */
+  readonly ok: boolean
+  /** Round-trip latency in milliseconds. */
+  readonly latencyMs: number
+  /** Epoch milliseconds when the probe finished. */
+  readonly checkedAt: number
+  /** Remote OS and architecture banner (from `uname -sm`). */
+  readonly remoteOs?: string | undefined
+  /** Whether Node.js is installed on the remote host. */
+  readonly hasNode?: boolean | undefined
+  /** Whether a pre-installed remote helper binary/script was detected. */
+  readonly hasHelper?: boolean | undefined
+  /** Error diagnostic when `ok` is `false`. */
+  readonly error?: string | undefined
+}
+
+/** Durable SSH connection profile persisted without plaintext secrets. */
+export interface SshProfile {
+  /** Stable unique profile identifier. */
+  readonly id: string
+  /** OpenSSH alias used in `ssh/<alias>` environment image refs. */
+  readonly alias: string
+  /** Target hostname, IP address, or OpenSSH `Host` alias. */
+  readonly host: string
+  /** SSH TCP port (1..65535, default `22`). */
+  readonly port: number
+  /** Remote SSH username (empty string defers to OpenSSH default / `~/.ssh/config`). */
+  readonly username: string
+  /** Authentication mechanism. */
+  readonly authMethod: SshAuthMethod
+  /** Optional path to a local private key file (`-i`). */
+  readonly identityFile?: string | undefined
+  /** Vault reference name in `ctx.credentials` for passphrase or password; never holds plaintext. */
+  readonly credentialRef?: string | undefined
+  /** Optional OpenSSH ProxyJump bastion target (`-J`). */
+  readonly proxyJump?: string | undefined
+  /** Optional default remote working directory. */
+  readonly remoteWorkdir?: string | undefined
+  /** Optional pre-installed remote helper path. */
+  readonly helperPath?: string | undefined
+  /** Optional SHA-256 hex digest of the pre-installed remote helper. */
+  readonly helperHash?: string | undefined
+  /** Optional pinned host key fingerprint displayed to users. */
+  readonly knownHostFingerprint?: string | undefined
+  /** OpenSSH `StrictHostKeyChecking` policy (`'yes'` or `'accept-new'`). */
+  readonly strictHostKeyChecking: SshHostKeyPolicy
+  /** Whether to enable SSH agent forwarding (`ForwardAgent=yes`). */
+  readonly forwardAgent?: boolean | undefined
+  /** Optional SSH keepalive interval in seconds (`ServerAliveInterval`). */
+  readonly keepaliveSeconds?: number | undefined
+  /** Whether transient drops trigger exponential-backoff auto-reconnect (default `true`). */
+  readonly autoReconnect: boolean
+  /** Most recent health check result, when probed. */
+  readonly lastHealth?: SshProfileHealth | undefined
+  /** Origin tag indicating how the profile was created. */
+  readonly source?: 'manual' | 'ssh-config' | 'static' | undefined
+  /** Epoch milliseconds when created. */
+  readonly createdAt: number
+  /** Epoch milliseconds when last updated. */
+  readonly updatedAt: number
+}
+
+/** Sanitized SSH profile representation returned over the `sshProfiles` Remote API. */
+export interface SshProfileView extends SshProfile {
+  /** Whether a non-empty secret is configured in `ctx.credentials` for `credentialRef`. */
+  readonly hasCredential: boolean
+  /** Current live link state when an environment using this profile is connected. */
+  readonly connectionState: SshProfileConnectionState
+}
+
+/** Input payload for creating or updating an SSH profile via `sshProfiles.upsertProfile`. */
+export interface SshProfileUpsertInput {
+  /** Existing profile id to update, or omit to generate a new id. */
+  readonly id?: string | undefined
+  /** Unique alias matching `SSH_ALIAS_PATTERN`. */
+  readonly alias: string
+  /** Target hostname, IP address, or OpenSSH host alias. */
+  readonly host: string
+  /** SSH TCP port; defaults to `22`. */
+  readonly port?: number | undefined
+  /** Remote username; defaults to `''`. */
+  readonly username?: string | undefined
+  /** Authentication mechanism; defaults to `'agent'`. */
+  readonly authMethod?: SshAuthMethod | undefined
+  /** Optional local private key path. */
+  readonly identityFile?: string | undefined
+  /** Existing credential vault reference name (`[A-Za-z_][A-Za-z0-9_]*`). */
+  readonly credentialRef?: string | undefined
+  /**
+   * Transient passphrase or password stored directly into `ctx.credentials` and immediately
+   * discarded from the profile record; never written to profile storage.
+   */
+  readonly secret?: string | undefined
+  /** Optional OpenSSH ProxyJump bastion target. */
+  readonly proxyJump?: string | undefined
+  /** Optional default remote working directory. */
+  readonly remoteWorkdir?: string | undefined
+  /** Optional pre-installed helper path. */
+  readonly helperPath?: string | undefined
+  /** Optional SHA-256 hex digest of `helperPath`. */
+  readonly helperHash?: string | undefined
+  /** Optional known host fingerprint metadata. */
+  readonly knownHostFingerprint?: string | undefined
+  /** Host key verification policy; defaults to `'accept-new'`. */
+  readonly strictHostKeyChecking?: SshHostKeyPolicy | undefined
+  /** Optional SSH agent forwarding toggle. */
+  readonly forwardAgent?: boolean | undefined
+  /** Optional keepalive interval in seconds. */
+  readonly keepaliveSeconds?: number | undefined
+  /** Auto-reconnect toggle; defaults to `true`. */
+  readonly autoReconnect?: boolean | undefined
+  /** Optional creation origin tag. */
+  readonly source?: 'manual' | 'ssh-config' | 'static' | undefined
+}
+
+/** Parsed concrete host block extracted from `~/.ssh/config`. */
+export interface ParsedSshConfigEntry {
+  /** Concrete OpenSSH `Host` alias (wildcard patterns excluded). */
+  readonly alias: string
+  /** Resolved `HostName`, or `alias` when `HostName` was omitted. */
+  readonly host: string
+  /** Resolved `Port` (default `22`). */
+  readonly port: number
+  /** Resolved `User`, or empty string when omitted. */
+  readonly username: string
+  /** Resolved `IdentityFile` with `~/` expanded when present. */
+  readonly identityFile?: string | undefined
+  /** Resolved `ProxyJump` when present. */
+  readonly proxyJump?: string | undefined
+  /** Resolved `ForwardAgent` when explicitly specified. */
+  readonly forwardAgent?: boolean | undefined
+  /** Resolved `ServerAliveInterval` in seconds when specified. */
+  readonly keepaliveSeconds?: number | undefined
+  /** Resolved `StrictHostKeyChecking` when `'yes'` or `'accept-new'`. */
+  readonly strictHostKeyChecking?: SshHostKeyPolicy | undefined
+}
+
+/** Options accepted by `sshProfiles.importSshConfig`. */
+export interface SshConfigImportOptions {
+  /** Explicit SSH config file path; defaults to `~/.ssh/config`. */
+  readonly configPath?: string | undefined
+  /** Whether to update existing profiles matching an imported alias; defaults to `false`. */
+  readonly overwrite?: boolean | undefined
+}
+
+/** Outcome returned by `sshProfiles.importSshConfig`. */
+export interface SshConfigImportResult {
+  /** Profiles newly created or updated during the import. */
+  readonly imported: readonly SshProfileView[]
+  /** Aliases skipped because a profile with that alias already existed and `overwrite` was false. */
+  readonly skipped: readonly string[]
+  /** Resolved path of the SSH config file that was read. */
+  readonly sourcePath: string
+}
+
+/** Request payload accepted by `sshProfiles.testConnection`. */
+export interface SshTestConnectionInput {
+  /** Saved profile id or alias to test; updates `lastHealth` when provided. */
+  readonly profileId?: string | undefined
+  /** Ad-hoc host to probe when `profileId` is omitted. */
+  readonly host?: string | undefined
+  /** Ad-hoc port (default `22`). */
+  readonly port?: number | undefined
+  /** Ad-hoc username. */
+  readonly username?: string | undefined
+  /** Ad-hoc identity file path. */
+  readonly identityFile?: string | undefined
+  /** Ad-hoc ProxyJump specification. */
+  readonly proxyJump?: string | undefined
+  /** Ad-hoc credential vault reference name. */
+  readonly credentialRef?: string | undefined
+  /** Ad-hoc host key policy. */
+  readonly strictHostKeyChecking?: SshHostKeyPolicy | undefined
+  /** Ad-hoc forward-agent flag. */
+  readonly forwardAgent?: boolean | undefined
+  /** Ad-hoc keepalive interval in seconds. */
+  readonly keepaliveSeconds?: number | undefined
+  /** Ad-hoc pre-installed helper path to check. */
+  readonly helperPath?: string | undefined
+  /** Probe timeout in milliseconds. */
+  readonly timeoutMs?: number | undefined
+}
+
+/** Result returned by `sshProfiles.bindSessionToSsh`. */
+export interface SshSessionBindingResult {
+  /** Session identifier that was bound or queued for rebinding. */
+  readonly sessionId: SessionId
+  /** Bound SSH profile id. */
+  readonly profileId: string
+  /** Bound SSH profile alias. */
+  readonly alias: string
+  /** Whether the binding took effect immediately or was queued for the next turn boundary. */
+  readonly status: 'applied' | 'queued'
+  /** Active environment id when applied immediately. */
+  readonly environmentId?: string | undefined
+}
+
+/** Result returned by `sshProfiles.unbindSessionSsh`. */
+export interface SshSessionUnbindResult {
+  /** Session identifier that was unbound from SSH. */
+  readonly sessionId: SessionId
+  /** Whether unbinding applied immediately, queued for next turn, or was already not SSH-bound. */
+  readonly status: 'applied' | 'queued' | 'already-unbound'
+}
+
+declare module '@moonweaveai/orsus-typert-protocol' {
+  interface RemoteErrorDetailsMap {
+    /** The requested SSH profile id or alias does not exist. */
+    'ssh-profiles/not-found': { readonly profileId: string }
+    /** Profile input failed validation or attempted to persist forbidden plaintext secrets. */
+    'ssh-profiles/invalid-input': { readonly field?: string; readonly message: string }
+    /** The profile alias conflicts with an existing SSH profile. */
+    'ssh-profiles/duplicate-alias': { readonly alias: string }
+    /** A credential vault operation failed because `ctx.credentials` is unavailable. */
+    'ssh-profiles/credentials-unavailable': { readonly message: string }
+    /** Binding a session requires `ctx.environmentBindings` and the `ssh` provider. */
+    'ssh-profiles/binding-unavailable': { readonly message: string }
+  }
+}

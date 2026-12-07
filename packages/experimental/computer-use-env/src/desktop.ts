@@ -9,8 +9,10 @@ import type {
 } from '@moonweaveai/orsus-experimental-environment'
 import type { BrowserWorld, WorldOpener } from '@moonweaveai/orsus-experimental-browser-use-env'
 import { sleep } from '@moonweaveai/orsus-experimental-browser-use-env'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { runChecked, runCommand, type CommandLimits, type CommandOutput } from './commands.ts'
 import type { ResolvedConfig } from './config.ts'
+import { ContainerDaemonClient, type ContainerDaemonMetrics } from './container-daemon.ts'
 import { ComputerEnvironmentError } from './errors.ts'
 
 /** Looks up or ensures the environment's supervised Chromium instance so desktop operations reuse it. */
@@ -154,6 +156,8 @@ function commandLimits(config: ResolvedConfig): CommandLimits {
 export class EnvironmentDesktop {
   private stopping: Promise<void> | undefined
   private exited = false
+  private daemon: ContainerDaemonClient | undefined
+  private daemonUnsupported = false
 
   private constructor(
     private readonly world: BrowserWorld,
@@ -319,12 +323,62 @@ export class EnvironmentDesktop {
   }
 
   /**
+   * Call the persistent in-container AT-SPI2 + window-metadata JSON-RPC daemon when enabled and supported.
+   * Falls back to `undefined` if the environment does not keep the long-lived daemon process alive.
+   * @param method - daemon JSON-RPC method name.
+   * @param params - JSON request parameters.
+   * @param signal - cancels this call.
+   * @returns JSON result from the persistent daemon, or `undefined` to fall back to one-shot commands.
+   */
+  async callDaemon(
+    method: string,
+    params: Record<string, JsonValue>,
+    signal: AbortSignal,
+  ): Promise<JsonValue | undefined> {
+    if (!this.config.persistentDaemon || this.daemonUnsupported) return undefined
+    const client = this.daemon ??= new ContainerDaemonClient({
+      subprocess: this.world.subprocess,
+      cwd: this.world.workspace,
+      env: desktopEnv(this.config),
+      pythonCommand: this.config.pythonCommand,
+      display: this.config.display,
+      clock: this.clock,
+      requestTimeoutMs: this.config.commandTimeoutMs,
+      maxResponseBytes: this.config.maxOutputBytes,
+      stopGraceMs: this.config.stopGraceMs,
+    })
+    const firstAttempt = client.metrics().requests === 0 && !client.alive
+    try {
+      return await client.call(method, params, signal)
+    } catch (error) {
+      if (signal.aborted) throw error
+      if (firstAttempt) {
+        this.daemonUnsupported = true
+        await client.dispose().catch(() => {})
+        this.daemon = undefined
+        return undefined
+      }
+      throw error
+    }
+  }
+
+  /**
+   * Read runtime metrics of the persistent container daemon, if started.
+   * @returns daemon round-trip and restart metrics, or `undefined` when not started.
+   */
+  daemonMetrics(): ContainerDaemonMetrics | undefined {
+    return this.daemon?.metrics()
+  }
+
+  /**
    * Stop every process of the display stack and release the world. Idempotent.
    * @returns resolution after the processes exit and the world is released.
    * @throws ComputerEnvironmentError `COMPUTER_ENV_STOP` when process exit or world release could not be confirmed.
    */
   stop(): Promise<void> {
     return this.stopping ??= (async () => {
+      await this.daemon?.dispose().catch(() => {})
+      this.daemon = undefined
       for (const handle of [...this.handles].reverse()) handle.terminate()
       const grace = new AbortController()
       const timer = this.clock.setTimeout(() => { grace.abort() }, this.config.stopGraceMs)

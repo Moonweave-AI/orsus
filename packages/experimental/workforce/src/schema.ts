@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { CircleId, RoleId } from '@moonweaveai/orsus-experimental-org'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
-import { agentCapabilityConfigSchema } from '@moonweaveai/orsus-experimental-resident'
+import { agentCapabilityConfigSchema, environmentSectionSchema } from '@moonweaveai/orsus-experimental-resident'
 import {
   OFFBOARDING_REASON_KINDS, PROPOSAL_STATES, REQUISITION_KINDS, REVIEW_OUTCOMES, RequisitionId, SIGNAL_KINDS,
   WORKFORCE_STATES, WorkforceProposalId,
@@ -42,6 +42,7 @@ const budget = z.object({
 /** Draft fields shared by requisitions as stored; `signalId` is only an input and is not stored here. */
 export const requisitionContent = {
   capabilities: agentCapabilityConfigSchema.optional(),
+  environment: environmentSectionSchema.optional(),
   portableImport: z.object({
     entryKey: z.string().regex(/^[a-f0-9]{64}:[0-9]+$/u),
     residentName: z.string().trim().min(1).max(200),

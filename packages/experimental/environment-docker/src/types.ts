@@ -31,8 +31,13 @@ export interface HostFacts {
 
 /** Validated settings of the provider; every field is explicit. */
 export interface DockerSpec {
-  /** Absolute path of the Engine Unix socket. */
+  /** Absolute path of the Engine Unix socket or Windows pipe, or `''` for dynamic socket auto-discovery on `probe()`. */
   readonly socketPath: string
+  /**
+   * Optional fallback Docker bridge network used when `ctx.egress` is absent and network posture is `'balanced'`;
+   * empty refuses missing egress.
+   */
+  readonly fallbackBridgeNetwork: string
   /** Engine API version prefix, for example `1.44`; empty negotiates the Engine's own newest version. */
   readonly apiVersion: string
   /** Prefix of container, network, and volume names and the `orsus.prefix` label. */
@@ -242,6 +247,37 @@ export interface EgressSeam {
    * served, or `EGRESS_CLOSED`.
    */
   attach(request: EgressRequest, signal?: AbortSignal): Promise<EgressAttachment>
+}
+
+/** Persisted metadata encoded in `providerSnapshotRef` by {@link DockerEnvironmentProvider.snapshot}. */
+export interface DockerSnapshotMetadata {
+  /** Schema version of the serialized snapshot reference. */
+  readonly version: 1
+  /** Short snapshot identifier used in the committed tag and archive volume name. */
+  readonly snapId: string
+  /** Environment id this snapshot belongs to. */
+  readonly environmentId: EnvironmentId
+  /** Human-readable snapshot label. */
+  readonly label: string
+  /** Committed Docker image `repo:tag` reference. */
+  readonly imageRef: string
+  /** Committed Docker image digest/id returned by `POST /commit`. */
+  readonly imageId: string
+  /** Named Engine volume holding tar archives of the environment's persistent volumes (`<prefix>-snap-<envId>-<snapId>`). */
+  readonly archiveVolume: string
+  /** Persistent volumes archived into `archiveVolume` (including `/workspace` and `/workspace/.chromium-profile`). */
+  readonly volumes: readonly {
+    /** Logical volume name in the environment spec. */
+    readonly name: string
+    /** Engine volume name on the Docker daemon. */
+    readonly engineVolume: string
+    /** Mount path inside the container. */
+    readonly mountPath: string
+    /** Archive filename inside `archiveVolume`. */
+    readonly archiveFile: string
+  }[]
+  /** Epoch milliseconds when the snapshot completed. */
+  readonly createdAt: number
 }
 
 /**

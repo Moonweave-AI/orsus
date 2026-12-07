@@ -3,20 +3,22 @@
  * @module @moonweaveai/orsus-experimental-environment-images/service
  */
 
-import { ImageRef, type EnvironmentLazyServiceSource } from '@moonweaveai/orsus-experimental-environment'
+import { ImageRef, isDigestPinnedImageRef, type EnvironmentLazyServiceSource } from '@moonweaveai/orsus-experimental-environment'
 import { sbomManifest } from './catalog.ts'
-import { invalid } from './errors.ts'
+import { invalid, notPinned } from './errors.ts'
 import type { EnvironmentLazyService } from '@moonweaveai/orsus-experimental-environment/types'
-import type {
-  CacheConfig,
-  CachePlan,
-  CatalogEntry,
-  EnvironmentImageService,
-  ImageCatalog,
-  ImageName,
-  ImagePlatform,
-  ResolvedImage,
-  SbomManifestRow,
+import {
+  hostImagePlatform,
+  type CacheConfig,
+  type CachePlan,
+  type CatalogEntry,
+  type EnvironmentImageService,
+  type ImageCatalog,
+  type ImageName,
+  type ImageOverrides,
+  type ImagePlatform,
+  type ResolvedImage,
+  type SbomManifestRow,
 } from './types.ts'
 
 /** Validated settings of {@link ImageCatalogService}. */
@@ -27,25 +29,38 @@ export interface ImageServiceSettings {
   readonly platforms: readonly ImagePlatform[]
   /** Cache location. */
   readonly cache: CacheConfig
+  /** Optional per-image digest-pinned reference overrides (for local or custom builds). */
+  readonly imageOverrides?: ImageOverrides | undefined
 }
 
 /** Read-only {@link EnvironmentImageService} over a validated catalog. */
 export class ImageCatalogService implements EnvironmentImageService, EnvironmentLazyServiceSource {
   readonly #catalog: ImageCatalog
   readonly #settings: ImageServiceSettings
+  readonly #overrides: ReadonlyMap<ImageName, ImageRef>
 
   /**
    * @param catalog - validated catalog.
    * @param settings - validated settings.
-   * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when a catalog image lacks a configured platform.
+   * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when a catalog image lacks a configured platform,
+   *   or `IMAGE_NOT_PINNED` for an unpinned override.
    */
   constructor(catalog: ImageCatalog, settings: ImageServiceSettings) {
     for (const entry of catalog.images) {
       const missing = settings.platforms.filter(platform => entry.platforms[platform] === undefined)
       if (missing.length > 0) throw invalid(`image ${entry.name} has no ${missing.join(', ')} variant but the configuration requires it`)
     }
+    const overrides = new Map<ImageName, ImageRef>()
+    for (const [imageName, rawRef] of Object.entries(settings.imageOverrides ?? {})) {
+      if (rawRef === undefined) continue
+      if (!isDigestPinnedImageRef(rawRef)) {
+        throw notPinned(`image override for ${imageName} "${rawRef}" is not digest-pinned (<repository>@sha256:<hex>)`)
+      }
+      overrides.set(imageName as ImageName, ImageRef(rawRef))
+    }
     this.#catalog = catalog
     this.#settings = settings
+    this.#overrides = overrides
   }
 
   resolve(name: ImageName, platform: ImagePlatform = this.#settings.platforms[0] as ImagePlatform): ResolvedImage {
@@ -54,6 +69,10 @@ export class ImageCatalogService implements EnvironmentImageService, Environment
     const build = entry.platforms[platform]
     if (build === undefined || !this.#settings.platforms.includes(platform)) {
       throw invalid(`platform ${platform} is not available for ${name}; configured: ${this.#settings.platforms.join(', ')}`)
+    }
+    const overridden = this.#overrides.get(name)
+    if (overridden !== undefined) {
+      return { name, platform, ref: overridden, platformRef: overridden, entry }
     }
     const repository = entry.ref.slice(0, entry.ref.indexOf('@'))
     const prefix = this.#settings.registry === '' ? '' : `${this.#settings.registry}/`
@@ -66,8 +85,24 @@ export class ImageCatalogService implements EnvironmentImageService, Environment
     }
   }
 
+  defaultImageRef(profile: 'gui' | 'core' = 'gui', platform?: ImagePlatform): ImageRef | undefined {
+    const targetName: ImageName = profile === 'core' ? 'env-core' : 'env-gui'
+    const overridden = this.#overrides.get(targetName)
+    if (overridden !== undefined) return overridden
+    const entry = this.#catalog.images.find(candidate => candidate.name === targetName)
+    if (entry === undefined) return undefined
+    const preferred = platform ?? hostImagePlatform()
+    const chosen = this.#settings.platforms.includes(preferred) && entry.platforms[preferred] !== undefined
+      ? preferred
+      : this.#settings.platforms[0]
+    if (chosen === undefined || entry.platforms[chosen] === undefined) return undefined
+    return this.resolve(targetName, chosen).ref
+  }
+
   lazyServicesOf(image: ImageRef): readonly EnvironmentLazyService[] {
     for (const entry of this.#catalog.images) {
+      const overridden = this.#overrides.get(entry.name)
+      if (overridden === image) return entry.lazyServices
       const refs = [entry.ref, ...Object.values(entry.platforms).map(build => `${entry.ref.slice(0, entry.ref.indexOf('@'))}@${build.digest}`)]
       if (refs.some(ref => this.#prefixed(ref) === image)) return entry.lazyServices
     }

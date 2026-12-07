@@ -128,4 +128,27 @@ describe('computer-use provider registration', () => {
       await ctx.fiber.dispose()
     }
   })
+
+  it('routes cross-platform host drivers and isolated container providers concurrently without conflict', async () => {
+    const ctx = new Context()
+    try {
+      await ctx.plugin(ComputerUseRegistry)
+      const winHost = ComputerUseProviderName('dsh-cua-windows')
+      const linuxHost = ComputerUseProviderName('dsh-cua-linux')
+      const disposeContainer = ctx.computerUse.register(ISOLATED_ENV, { scope: 'isolated', priority: 5 })
+      const disposeWin = ctx.computerUse.register(winHost, { scope: 'host', priority: 10 })
+      const disposeLinux = ctx.computerUse.register(linuxHost, { scope: 'host', priority: 20 })
+
+      expect(ctx.computerUse.resolveFor('same-world')?.name).toBe(linuxHost)
+      expect(ctx.computerUse.resolveFor('container')?.name).toBe(ISOLATED_ENV)
+      expect(ctx.computerUse.resolveFor('remote')?.name).toBe(ISOLATED_ENV)
+
+      await disposeLinux()
+      expect(ctx.computerUse.resolveFor('same-world')?.name).toBe(winHost)
+      await disposeWin()
+      await disposeContainer()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
 })

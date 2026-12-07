@@ -35,6 +35,26 @@
     "./protocol": {
       "types": "./lib/types/protocol.d.ts",
       "default": "./lib/protocol.js"
+    },
+    "./tree-diff": {
+      "types": "./lib/types/tree-diff.d.ts",
+      "default": "./lib/tree-diff.js"
+    },
+    "./router": {
+      "types": "./lib/types/router.d.ts",
+      "default": "./lib/router.js"
+    },
+    "./skill-compiler": {
+      "types": "./lib/types/skill-compiler.d.ts",
+      "default": "./lib/skill-compiler.js"
+    },
+    "./drivers/windows-driver": {
+      "types": "./lib/types/drivers/windows-driver.d.ts",
+      "default": "./lib/drivers/windows-driver.js"
+    },
+    "./drivers/linux-driver": {
+      "types": "./lib/types/drivers/linux-driver.d.ts",
+      "default": "./lib/drivers/linux-driver.js"
     }
   },
   "files": [
@@ -43,6 +63,11 @@
     "lib/bridge.js",
     "lib/native-client.js",
     "lib/protocol.js",
+    "lib/tree-diff.js",
+    "lib/router.js",
+    "lib/skill-compiler.js",
+    "lib/drivers/windows-driver.js",
+    "lib/drivers/linux-driver.js",
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",

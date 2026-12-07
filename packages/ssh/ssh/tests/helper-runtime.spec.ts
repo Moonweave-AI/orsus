@@ -6,7 +6,17 @@ import { SubprocessExecutableNotFoundError } from '@moonweaveai/orsus-subprocess
 import { LocalSubprocessRuntime } from '@moonweaveai/orsus-subprocess-local'
 import { z } from 'zod'
 import { createHelperHarness as helper } from './fixtures/helper.ts'
-import { targetSchema, writeResultSchema, editResultSchema, infoSchema, entriesSchema } from '@moonweaveai/orsus-remote-helper'
+import {
+  deleteResultSchema,
+  editResultSchema,
+  entriesSchema,
+  infoSchema,
+  mkdirResultSchema,
+  renameResultSchema,
+  targetSchema,
+  writeBytesResultSchema,
+  writeResultSchema,
+} from '@moonweaveai/orsus-remote-helper'
 
 
 const policy = (workspaceRoot: string) => ({ mode: 'workspace-write', workspaceRoot })
@@ -108,5 +118,58 @@ describe.skipIf(process.platform === 'win32')('SSH helper runtime', () => {
       expect(wrapped.argv).toEqual(['confined', 'true'])
       expect(confine).toHaveBeenCalledWith(['true'], policy(test.root), expect.any(AbortSignal))
     } finally { resolveExecutable.mockRestore(); confine.mockRestore(); await test.close() }
+  })
+
+  it('supports fs.writeBytes, fs.mkdir, fs.rename, and fs.delete under sandbox policy', async () => {
+    const test = await helper()
+    try {
+      const dirTarget = await test.client.request('fs.resolve', { path: 'nested/sub' }, targetSchema)
+      const created = await test.client.request(
+        'fs.mkdir',
+        { target: dirTarget, recursive: true, policy: policy(test.root) },
+        mkdirResultSchema,
+      )
+      expect(created.target.targetKey).toBe(`${test.root}/nested/sub`)
+
+      const binTarget = await test.client.request('fs.resolve', { path: 'nested/sub/blob.bin' }, targetSchema)
+      const payload = Buffer.from([0, 1, 2, 254, 255])
+      const written = await test.client.request(
+        'fs.writeBytes',
+        { target: binTarget, data: payload.toString('base64'), policy: policy(test.root) },
+        writeBytesResultSchema,
+      )
+      expect(written).toMatchObject({ operation: 'create', bytes: 5 })
+      const readBack = await test.client.request('fs.readBytes', { target: binTarget, maxBytes: 32 }, z.string())
+      expect(Buffer.from(readBack, 'base64')).toEqual(payload)
+
+      const movedTarget = await test.client.request('fs.resolve', { path: 'nested/moved.bin' }, targetSchema)
+      const moved = await test.client.request(
+        'fs.rename',
+        { from: binTarget, to: movedTarget, policy: policy(test.root) },
+        renameResultSchema,
+      )
+      expect(moved.target.targetKey).toBe(`${test.root}/nested/moved.bin`)
+      expect(await test.client.request('fs.stat', { target: binTarget }, z.unknown())).toBeNull()
+
+      const deleted = await test.client.request(
+        'fs.delete',
+        { target: movedTarget, recursive: false, policy: policy(test.root) },
+        deleteResultSchema,
+      )
+      expect(deleted).toEqual({ deleted: true })
+
+      const rootTarget = await test.client.request('fs.resolve', { path: '.' }, targetSchema)
+      await expect(test.client.request(
+        'fs.delete',
+        { target: rootTarget, recursive: true, policy: policy(test.root) },
+        deleteResultSchema,
+      )).rejects.toMatchObject({ code: 'FS_SANDBOX_DENIED' })
+
+      await expect(test.client.request(
+        'fs.mkdir',
+        { target: dirTarget, recursive: true, policy: { mode: 'read-only', workspaceRoot: test.root } },
+        mkdirResultSchema,
+      )).rejects.toMatchObject({ code: 'FS_SANDBOX_DENIED' })
+    } finally { await test.close() }
   })
 })

@@ -66,7 +66,7 @@ describe('organization system profile bundle', () => {
     const preset = row('preset-resident')
     expect(preset.config).toMatchObject({ id: 'resident', plugins: [
       { name: '@moonweaveai/orsus-agent-instructions', config: { maxBytes: 65536 } },
-      { name: '@moonweaveai/orsus-skill-filesystem', config: { includeDefaultRoots: false } },
+      { name: '@moonweaveai/orsus-skill-filesystem', config: { includeDefaultRoots: true } },
       { name: '@moonweaveai/orsus-time-context' },
       { name: '@moonweaveai/orsus-tool-skill' },
       { name: '@moonweaveai/orsus-tool-bash' }, { name: '@moonweaveai/orsus-tool-pwsh' },
@@ -120,7 +120,9 @@ describe('organization system profile bundle', () => {
     before('agent-bus', 'tool-agent-bus')
     before('space-peer-auth', 'client-ui-home-inbox')
     before('workspace-domain', 'client-workspace-store')
-    before('environment', 'environment-docker')
+    before('environment', 'environment-egress')
+    before('environment-egress', 'environment-docker')
+    before('environment', 'environment-ssh')
     before('environment-binding', 'tool-environment')
     before('remote-helper', 'browser-use-env')
     before('computer-use', 'computer-use-env')

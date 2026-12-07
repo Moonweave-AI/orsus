@@ -106,7 +106,7 @@ describe('environment-images plugin', () => {
     expect(inject).toEqual([])
     expect(Config({ catalogPath: '/c/images.json' })).toMatchObject({
       registry: '',
-      platforms: ['linux/arm64'],
+      platforms: ['linux/amd64', 'linux/arm64'],
       cache: CACHE,
     })
     expect(() => Config({})).toThrow()
@@ -195,5 +195,74 @@ describe('catalog and recipe helpers', () => {
 
   it('orders object keys in both directions for the canonical form', () => {
     expect(canonicalJson({ b: 1, a: 2, c: { z: 1, y: 2 } })).toBe('{"a":2,"b":1,"c":{"y":2,"z":1}}')
+  })
+})
+
+describe('multi-arch images.json, imageOverrides, and default image registration', () => {
+  it('resolves both linux/amd64 and linux/arm64 for shipped images and exposes defaultImageRef', () => {
+    const catalogPath = new URL('../images/images.json', import.meta.url).pathname
+    const ctx = new Context()
+    try {
+      apply(ctx, Config({ catalogPath }))
+      const images = ctx.get('environmentImages')
+      expect(images).toBeDefined()
+      if (images === undefined) return
+      const amd64Gui = images.resolve('env-gui', 'linux/amd64')
+      const arm64Gui = images.resolve('env-gui', 'linux/arm64')
+      expect(amd64Gui.platform).toBe('linux/amd64')
+      expect(arm64Gui.platform).toBe('linux/arm64')
+      expect(amd64Gui.platformRef).not.toBe(arm64Gui.platformRef)
+      expect(images.defaultImageRef('gui', 'linux/amd64')).toBe(amd64Gui.ref)
+      expect(images.defaultImageRef('core', 'linux/arm64')).toBe(images.resolve('env-core', 'linux/arm64').ref)
+    } finally {
+      void ctx.fiber.dispose()
+    }
+  })
+
+  it('honors imageOverrides and lets ctx.environments.resolve omit defaultImage without IMAGE_NOT_PINNED', async () => {
+    const overrideGui = ImageRef(`custom/env-gui@sha256:${'f'.repeat(64)}`)
+    const catalogPath = new URL('../images/images.json', import.meta.url).pathname
+    const ctx = new Context()
+    try {
+      await mountMemoryStorageDomain(ctx)
+      await ctx.plugin(createEnvironmentPlugin({ clock: createFakeClock(new Date(0)) }), EnvironmentConfig({
+        providers: ['docker'],
+      }))
+      ctx.environments.registerProvider({
+        kind: 'docker',
+        isolation: 'container',
+        probe: async () => ({ available: true, isolation: 'container', runtime: 'stub-docker' }),
+        create: async (_spec, id) => ({ instanceId: `stub-${id}`, workspacePath: '/workspace' }),
+        start: async () => undefined,
+        stop: async () => undefined,
+        remove: async () => undefined,
+        connect: async () => ({
+          kind: 'host',
+          isolation: 'same-world',
+          providers: { fs: undefined, subprocess: undefined, sandbox: undefined },
+          close: async () => undefined,
+        }),
+        stats: async () => ({ memoryMiB: 0, cpuSeconds: 0, running: false }),
+      })
+      apply(ctx, Config({ catalogPath, imageOverrides: { 'env-gui': overrideGui } }))
+      await Promise.resolve()
+
+      const images = ctx.get('environmentImages')
+      expect(images?.resolve('env-gui').ref).toBe(overrideGui)
+      expect(images?.defaultImageRef('gui')).toBe(overrideGui)
+      expect(images?.lazyServicesOf(overrideGui).map(service => service.name)).toEqual([
+        'display',
+        'dbus',
+        'desktop',
+        'vnc',
+        'novnc',
+        'browser',
+      ])
+
+      const spec = await ctx.environments.resolve({ provider: 'docker', desktopProfile: 'gui' })
+      expect(spec.image).toBe(overrideGui)
+    } finally {
+      await ctx.fiber.dispose()
+    }
   })
 })

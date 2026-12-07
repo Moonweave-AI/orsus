@@ -142,11 +142,20 @@ describe.skipIf(process.platform === 'win32')('SSH connection startup', () => {
     expect(transport.spawn).not.toHaveBeenCalled()
   })
 
-  it('rejects a non-POSIX client before starting SSH', () => {
+  it('supports Windows OpenSSH clients without POSIX ControlMaster sockets', async () => {
     const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    try { expect(() => setup()).toThrow('POSIX client') }
-    finally { platform.mockRestore() }
-    expect(transport.spawn).not.toHaveBeenCalled()
+    try {
+      const test = setup()
+      await test.service.ready
+      expect(transport.spawn.mock.calls[0]?.[0]).toBe('ssh.exe')
+      const argv = transport.spawn.mock.calls[0]?.[1] as string[]
+      expect(argv).not.toContain('-M')
+      expect(argv).not.toContain('-S')
+      expect(argv).not.toContain('ControlPersist=no')
+      expect(argv).toContain('BatchMode=yes')
+    } finally {
+      platform.mockRestore()
+    }
   })
 
   it('publishes only verified remote coordinates and quotes the configured executable paths', async () => {

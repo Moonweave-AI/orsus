@@ -12,7 +12,7 @@ RUN set -eu; \
     printf 'deb http://snapshot.debian.org/archive/debian/%s/ bookworm main\ndeb http://snapshot.debian.org/archive/debian-security/%s/ bookworm-security main\n' "$stamp" "$stamp" > /etc/apt/sources.list; \
     apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=5 update; \
     apt-get install -y --no-install-recommends \
-      chromium xvfb x11vnc xfce4 dbus dbus-x11 xdotool imagemagick thunar libgtk-3-bin \
+      chromium xvfb x11vnc novnc websockify xfce4 dbus dbus-x11 xdotool imagemagick thunar libgtk-3-bin \
       python3 python3-gi gir1.2-atspi-2.0 at-spi2-core \
       fonts-liberation fonts-noto-cjk fonts-noto-color-emoji \
       libreoffice-writer libreoffice-calc libreoffice-impress pandoc graphviz plantuml; \
@@ -24,5 +24,10 @@ RUN set -eu; \
 RUN mkdir -p /etc/chromium/policies/managed && chmod 0755 /etc/chromium /etc/chromium/policies /etc/chromium/policies/managed
 COPY --chown=root:root --chmod=0444 chromium-policy.json /etc/chromium/policies/managed/orsus-profile.json
 
-ENV DISPLAY=:99
+ENV DISPLAY=:99 \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/orsus-dbus.sock \
+    CHROMIUM_USER_DATA_DIR=/workspace/.chromium-profile \
+    CHROMIUM_CDP_PORT=9222 \
+    VNC_PORT=5900 \
+    NOVNC_PORT=6080
 USER agent

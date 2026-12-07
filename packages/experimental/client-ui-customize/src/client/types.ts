@@ -12,11 +12,212 @@ import type { EntityBase } from '@moonweaveai/orsus-experimental-client-workspac
 export type { AllowanceEntity, AutomationEntity, ProjectEntity, RunLogEntry, ScheduleEntity }
 export type { ConfigPageForm, PluginActivationOwnerProps, PluginConfigViewProps } from '@moonweaveai/orsus-client-ui-plugin-manager/client'
 
+/** Canonical semantic domain categories shared across Plugins, MCP Servers, and Skills. */
+export const EXTENSION_DOMAIN_CATEGORIES = [
+  'development',
+  'research',
+  'docs',
+  'browser-desktop',
+  'data-ops',
+  'communication',
+  'custom',
+] as const
+
+/** Domain categories including the `'all'` filter sentinel. */
+export const EXTENSION_CATEGORIES = ['all', ...EXTENSION_DOMAIN_CATEGORIES] as const
+
+/** Concrete semantic domain assigned to one plugin, MCP connector, or skill. */
+export type ExtensionDomainCategory = (typeof EXTENSION_DOMAIN_CATEGORIES)[number]
+
+/** Unified filter taxonomy across Plugins, MCP Servers, and Skills. */
+export type ExtensionCategory = (typeof EXTENSION_CATEGORIES)[number]
+
+/** Semantic display category of a capability, bundle, connector, or skill. */
+export type PluginCategory = ExtensionDomainCategory
+
 /** Logical catalog grouping of a plugin or connector row. */
 export type PluginGroup = 'bundle' | 'capability' | 'runtime' | 'connector'
 
-/** Semantic display category of a capability or bundle. */
-export type PluginCategory = 'messaging' | 'coding' | 'multimodal' | 'search-data' | 'devtools' | 'core'
+/** Kind classification carried by remote marketplace entries. */
+export type MarketExtensionKind = 'plugin' | 'mcp' | 'skill'
+
+/** Canonical installation track returned by `inspectExtensionSource` and `installExtensionFromSource`. */
+export type NormalizedExtensionTrack = 'orsus-bundle' | 'mcp-server' | 'skill' | 'claude-plugin'
+
+/** Preview of a normalized MCP server returned by `inspectExtensionSource`. */
+export interface InspectedMcpServerPreview {
+  readonly serverName: string
+  readonly transport: 'stdio' | 'streamable-http'
+  readonly command?: string
+  readonly args?: readonly string[]
+  readonly env?: Readonly<Record<string, string>>
+  readonly cwd?: string
+  readonly url?: string
+  readonly headers?: Readonly<Record<string, string>>
+  readonly auth: 'oauth' | 'apikey' | 'local'
+  readonly category: ExtensionDomainCategory
+  readonly tags: readonly string[]
+}
+
+/** Preview of a normalized skill returned by `inspectExtensionSource`. */
+export interface InspectedSkillPreview {
+  readonly slug: string
+  readonly name: string
+  readonly description: string
+  readonly body: string
+  readonly markdown: string
+  readonly category: ExtensionDomainCategory
+  readonly tags: readonly string[]
+  readonly source: string
+  readonly version: string
+  readonly digest: string
+}
+
+/** Structured preview returned by `inspectExtensionSource`. */
+export interface ExtensionInspectionPreview {
+  readonly track: NormalizedExtensionTrack
+  readonly source: string
+  readonly name: string
+  readonly description: string
+  readonly category: ExtensionDomainCategory
+  readonly tags: readonly string[]
+  readonly version?: string
+  readonly bundleSpec?: string
+  readonly mcpServers: readonly InspectedMcpServerPreview[]
+  readonly skills: readonly InspectedSkillPreview[]
+  readonly warnings: readonly string[]
+}
+
+const LEGACY_CATEGORY_ALIASES: Readonly<Record<string, ExtensionDomainCategory>> = {
+  development: 'development',
+  coding: 'development',
+  devtools: 'development',
+  engineering: 'development',
+  build: 'development',
+  algorithms: 'development',
+  hardware: 'development',
+  research: 'research',
+  'search-data': 'research',
+  search: 'research',
+  scholar: 'research',
+  science: 'research',
+  'ai-research': 'research',
+  docs: 'docs',
+  office: 'docs',
+  productivity: 'docs',
+  writing: 'docs',
+  knowledge: 'docs',
+  'browser-desktop': 'browser-desktop',
+  multimodal: 'browser-desktop',
+  browser: 'browser-desktop',
+  desktop: 'browser-desktop',
+  design: 'browser-desktop',
+  media: 'browser-desktop',
+  'data-ops': 'data-ops',
+  data: 'data-ops',
+  ops: 'data-ops',
+  devops: 'data-ops',
+  systems: 'data-ops',
+  finance: 'data-ops',
+  database: 'data-ops',
+  security: 'data-ops',
+  communication: 'communication',
+  messaging: 'communication',
+  social: 'communication',
+  chat: 'communication',
+  feeds: 'communication',
+  custom: 'custom',
+  core: 'custom',
+  life: 'custom',
+  other: 'custom',
+}
+
+/**
+ * Map a canonical or legacy category string to one of the seven semantic domain categories.
+ * @param raw - raw category name from workspace metadata or marketplace index.
+ * @returns canonical {@link ExtensionDomainCategory}, or undefined when empty or unknown.
+ */
+export function normalizeExtensionCategory(raw: string | undefined): ExtensionDomainCategory | undefined {
+  if (raw === undefined) return undefined
+  const key = raw.trim().toLowerCase().replace(/[\s_]+/g, '-')
+  if (key === '') return undefined
+  return LEGACY_CATEGORY_ALIASES[key]
+}
+
+const COMM_WORDS = [
+  'wechat', 'qq', 'slack', 'discord', 'feishu', 'lark', 'telegram', 'whatsapp',
+  'teams', 'mail', 'email', 'gmail', 'feed', 'feeds', 'rss', 'message',
+  'messages', 'messaging', 'chat', 'onebot', 'webhook',
+]
+const BROWSER_WORDS = [
+  'browser', 'playwright', 'puppeteer', 'selenium', 'chromium', 'cdp',
+  'computer', 'desktop', 'cua', 'xvfb', 'vnc', 'figma', 'vision', 'image',
+  'render', 'voice', 'video', 'design',
+]
+const RESEARCH_WORDS = [
+  'deep-research', 'research-loop', 'research', 'scholar', 'arxiv', 'pubmed',
+  'openalex', 'crossref', 'web-search', 'web_search', 'perplexity', 'tavily',
+  'exa', 'brave', 'serp',
+]
+const DOCS_WORDS = [
+  'docparse', 'notion', 'google-drive', 'gdrive', 'confluence', 'obsidian',
+  'pdf', 'markdown', 'docx', 'xlsx', 'pptx', 'wiki', 'knowledge', 'notes',
+  'document', 'docs', 'office', 'spaces', 'content', 'work',
+]
+const DATAOPS_WORDS = [
+  'postgres', 'postgresql', 'mysql', 'sqlite', 'mongodb', 'redis', 'sentry',
+  'datadog', 'grafana', 'cloudflare', 'docker', 'container', 'kubernetes', 'k8s',
+  'aws', 'gcp', 'azure', 'terraform', 'environment', 'environments', 'telemetry',
+  'inspector', 'heartbeat', 'capability-catalog', 'runtime', 'systems', 'finance',
+  'sql', 'database', 'analytics',
+]
+const DEV_WORDS = [
+  'github', 'gitlab', 'bitbucket', 'linear', 'jira', 'shell', 'terminal',
+  'code', 'coding', 'lsp', 'git', 'ptc', 'sandbox', 'ssh', 'repo', 'subagent',
+  'subagents', 'agent-loop', 'loop', 'debug', 'test', 'lint', 'build',
+  'algorithms', 'hardware',
+]
+
+function hasKeywordMatch(haystack: string, tokens: ReadonlySet<string>, words: readonly string[]): boolean {
+  for (const word of words) {
+    if (word.includes('-') || word.includes('_')) {
+      if (haystack.includes(word)) return true
+    } else if (tokens.has(word)) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Resolve a concrete semantic domain category for any plugin, connector, skill, or marketplace entry.
+ * @param signals - raw category plus searchable identity and keyword fields.
+ * @returns canonical {@link ExtensionDomainCategory}.
+ */
+export function resolveExtensionCategory(signals: {
+  readonly rawCategory?: string | undefined
+  readonly id?: string | undefined
+  readonly name?: string | undefined
+  readonly desc?: string | undefined
+  readonly keywords?: readonly string[] | undefined
+}): ExtensionDomainCategory {
+  const explicit = normalizeExtensionCategory(signals.rawCategory)
+  if (explicit !== undefined && explicit !== 'custom') return explicit
+  const haystack = [
+    signals.id ?? '',
+    signals.name ?? '',
+    signals.desc ?? '',
+    ...(signals.keywords ?? []),
+  ].join(' ').toLowerCase()
+  const tokens = new Set(haystack.split(/[^a-z0-9]+/).filter(Boolean))
+  if (hasKeywordMatch(haystack, tokens, COMM_WORDS)) return 'communication'
+  if (hasKeywordMatch(haystack, tokens, BROWSER_WORDS)) return 'browser-desktop'
+  if (hasKeywordMatch(haystack, tokens, RESEARCH_WORDS)) return 'research'
+  if (hasKeywordMatch(haystack, tokens, DATAOPS_WORDS)) return 'data-ops'
+  if (hasKeywordMatch(haystack, tokens, DEV_WORDS)) return 'development'
+  if (hasKeywordMatch(haystack, tokens, DOCS_WORDS)) return 'docs'
+  return explicit ?? 'custom'
+}
 
 /** Localized English/Chinese text pair carried from package metadata. */
 export interface LocalizedPair {
@@ -46,8 +247,11 @@ export interface PluginEntity extends EntityBase {
   readonly kind: 'plugin' | 'connector'
   readonly group?: PluginGroup
   readonly category?: PluginCategory
+  readonly tags?: readonly string[]
   readonly slotKey?: string
   readonly transport?: 'stdio' | 'streamable-http'
+  readonly cwd?: string
+  readonly envKeys?: readonly string[]
   readonly name: string
   readonly desc: string
   readonly titleLocalized?: LocalizedPair
@@ -91,6 +295,11 @@ export interface SkillEntity extends EntityBase {
   readonly updatedAt: number
   readonly by: string
   readonly from?: string
+  readonly category?: ExtensionDomainCategory
+  readonly tags?: readonly string[]
+  readonly digest?: string
+  readonly source?: string
+  readonly version?: string
   readonly draft?: boolean
   readonly trashed?: boolean
 }
@@ -130,7 +339,14 @@ export interface ConfigSlotsSnapshot {
   readonly activationKeys: readonly string[]
 }
 
-/** One plugin entry returned from a configured remote plugin market registry. */
+/** Metadata carried alongside a remote marketplace entry. */
+export interface MarketEntryMetadata {
+  readonly category?: string
+  readonly keywords?: readonly string[]
+  readonly labels?: readonly string[]
+}
+
+/** One plugin, MCP server, or skill entry returned from a configured remote plugin market registry. */
 export interface MarketSearchEntry {
   readonly id: string
   readonly name: string
@@ -142,6 +358,10 @@ export interface MarketSearchEntry {
   readonly installed: boolean
   readonly official: boolean
   readonly indexTitle?: string
+  readonly kind?: MarketExtensionKind
+  readonly category?: ExtensionDomainCategory
+  readonly keywords?: readonly string[]
+  readonly metadata?: MarketEntryMetadata
 }
 
 /** Optional marketplace reader backed by `ctx.get('remote.pluginMarket')`. */

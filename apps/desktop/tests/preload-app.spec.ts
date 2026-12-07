@@ -57,6 +57,21 @@ it('limits product documents to update status and a native confirmation action',
   expect(electron.ipcRenderer.off).toHaveBeenCalledWith(DESKTOP_IPC.updatesPresentation, handler)
 })
 
+it('forwards check and one-click updateAndRestart calls over preload IPC', async () => {
+  vi.stubGlobal('location', new URL('orsus-app://app/index.html'))
+  electron.ipcRenderer.invoke
+    .mockResolvedValueOnce({ phase: 'available', version: '0.2.0' })
+    .mockResolvedValueOnce({ phase: 'installing', version: '0.2.0' })
+  await import('../src/preload-app.ts')
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'orsusDesktop')?.[1] as DshDesktopProductApi
+  await expect(api.updates.check()).resolves.toEqual({ phase: 'available', version: '0.2.0' })
+  await expect(api.updates.updateAndRestart()).resolves.toEqual({ phase: 'installing', version: '0.2.0' })
+  expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+    [DESKTOP_IPC.updatesCheck],
+    [DESKTOP_IPC.updatesUpdateAndRestart],
+  ])
+})
+
 it.each(['orsus-app://shell/plugin-manager.html', 'orsus-app://other/index.html', 'https://shell/startup.html', 'http://example.com/'])('exposes only the carrier marker to %s', async (url) => {
   vi.stubGlobal('location', new URL(url))
   await import('../src/preload-app.ts')

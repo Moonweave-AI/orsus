@@ -99,6 +99,7 @@ export class RemoteHelperClient implements RemoteHelperConnection {
   private disposal: Promise<void> | undefined
   private failure: Error | undefined
   private readonly sockets = new Set<Socket>()
+  private readonly closeListeners = new Set<(error: Error) => void>()
   private remote: HelperHello | undefined
   private readonly label: string
 
@@ -164,6 +165,21 @@ export class RemoteHelperClient implements RemoteHelperConnection {
   dispose(): Promise<void> {
     this.disposal ??= this.disposeOnce()
     return this.disposal
+  }
+
+  /**
+   * Observe unexpected connection loss so auto-reconnecting owners can recover.
+   * @param listener - callback invoked once when the client fails before explicit disposal.
+   * @returns a disposer removing the listener.
+   */
+  onClose(listener: (error: Error) => void): () => void {
+    const existing = this.failure
+    if (existing !== undefined && !this.closed) {
+      queueMicrotask(() => { listener(existing) })
+      return () => {}
+    }
+    this.closeListeners.add(listener)
+    return () => { this.closeListeners.delete(listener) }
   }
 
   private async establishStream(endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket> {
@@ -233,6 +249,13 @@ export class RemoteHelperClient implements RemoteHelperConnection {
     this.lifetime.abort(error)
     this.stopHeartbeat?.()
     this.stopHeartbeat = undefined
+    const listeners = [...this.closeListeners]
+    this.closeListeners.clear()
+    if (!this.closed && !this.tearingDown) {
+      for (const listener of listeners) {
+        try { listener(error) } catch (listenerError: unknown) { console.warn('remote-helper close listener failed', listenerError) }
+      }
+    }
     if (this.tearingDown) return
     this.rpc?.close(error)
     for (const socket of [...this.sockets].reverse()) socket.destroy(error)

@@ -1,7 +1,9 @@
 /** Reading install specs and classifying pnpm failures: pure, table-driven. */
 
 import { describe, expect, it } from 'vitest'
-import { classifyInstallFailure, InvalidInstallSpecError, parseInstallSpec } from '@moonweaveai/orsus-plugin-manager'
+import {
+  classifyInstallFailure, InvalidInstallSpecError, parseInstallSpec, parseInternetSource,
+} from '@moonweaveai/orsus-plugin-manager'
 
 describe('parseInstallSpec', () => {
   it('reads registry names with an optional range, scoped or not', () => {
@@ -27,6 +29,13 @@ describe('parseInstallSpec', () => {
       expect(parseInstallSpec(spec)).toEqual({ kind: 'git', spec, host })
     }
     expect(parseInstallSpec('https://cdn.example.com/x/y/z/dsh-x-1.0.0.tgz')).toEqual({ kind: 'tarball', spec: 'https://cdn.example.com/x/y/z/dsh-x-1.0.0.tgz', host: 'cdn.example.com' })
+    expect(parseInstallSpec('https://github.com/acme/skills/tree/main/skills/my-skill')).toEqual({
+      kind: 'git',
+      spec: 'https://github.com/acme/skills/tree/main/skills/my-skill',
+      host: 'github.com',
+      ref: 'main',
+      subpath: 'skills/my-skill',
+    })
   })
 
   it('refuses what neither the registry nor pnpm would take, naming why', () => {
@@ -79,5 +88,125 @@ describe('classifyInstallFailure', () => {
     expect(classifyInstallFailure({ log: 'npm error code FETCH_ERROR\nnpm error errno FETCH_ERROR' })).toBe('network')
     expect(classifyInstallFailure({ log: 'exited with 1', cause: new Error('no code') })).toBe('unknown')
     expect(classifyInstallFailure({ log: '' })).toBe('unknown')
+  })
+})
+
+describe('parseInternetSource', () => {
+  it('parses GitHub shorthand, repo URLs, /tree/<branch>/<subpath>, and /blob/<branch>/<path>', () => {
+    expect(parseInternetSource('acme/my-ext')).toEqual({
+      kind: 'github',
+      raw: 'acme/my-ext',
+      host: 'github.com',
+      owner: 'acme',
+      repo: 'my-ext',
+      cloneUrl: 'https://github.com/acme/my-ext.git',
+    })
+    expect(parseInternetSource('github:acme/skills/packs/code-review#v2')).toEqual({
+      kind: 'github',
+      raw: 'github:acme/skills/packs/code-review#v2',
+      host: 'github.com',
+      owner: 'acme',
+      repo: 'skills',
+      ref: 'v2',
+      subpath: 'packs/code-review',
+      cloneUrl: 'https://github.com/acme/skills.git',
+    })
+    expect(parseInternetSource('https://github.com/acme/skills/tree/main/skills/release-notes')).toEqual({
+      kind: 'github',
+      raw: 'https://github.com/acme/skills/tree/main/skills/release-notes',
+      host: 'github.com',
+      owner: 'acme',
+      repo: 'skills',
+      ref: 'main',
+      subpath: 'skills/release-notes',
+      cloneUrl: 'https://github.com/acme/skills.git',
+    })
+    expect(parseInternetSource('https://github.com/acme/skills/blob/dev/skills/demo/SKILL.md')).toEqual({
+      kind: 'github',
+      raw: 'https://github.com/acme/skills/blob/dev/skills/demo/SKILL.md',
+      host: 'github.com',
+      owner: 'acme',
+      repo: 'skills',
+      ref: 'dev',
+      filePath: 'skills/demo/SKILL.md',
+      cloneUrl: 'https://github.com/acme/skills.git',
+      rawUrl: 'https://raw.githubusercontent.com/acme/skills/dev/skills/demo/SKILL.md',
+    })
+  })
+
+  it('parses raw SKILL.md URLs, manifest URLs, and Streamable HTTP / SSE MCP URLs', () => {
+    expect(parseInternetSource('https://raw.githubusercontent.com/acme/s/main/SKILL.md')).toEqual({
+      kind: 'raw-url',
+      raw: 'https://raw.githubusercontent.com/acme/s/main/SKILL.md',
+      host: 'raw.githubusercontent.com',
+      url: 'https://raw.githubusercontent.com/acme/s/main/SKILL.md',
+      fileKind: 'skill-md',
+    })
+    expect(parseInternetSource('https://example.com/ext/.claude-plugin/plugin.json')).toEqual({
+      kind: 'raw-url',
+      raw: 'https://example.com/ext/.claude-plugin/plugin.json',
+      host: 'example.com',
+      url: 'https://example.com/ext/.claude-plugin/plugin.json',
+      fileKind: 'claude-plugin',
+    })
+    expect(parseInternetSource('https://example.com/config/mcp.json')).toEqual({
+      kind: 'raw-url',
+      raw: 'https://example.com/config/mcp.json',
+      host: 'example.com',
+      url: 'https://example.com/config/mcp.json',
+      fileKind: 'mcp-json',
+    })
+    expect(parseInternetSource('https://mcp.linear.app/mcp')).toEqual({
+      kind: 'mcp-url',
+      raw: 'https://mcp.linear.app/mcp',
+      host: 'mcp.linear.app',
+      url: 'https://mcp.linear.app/mcp',
+    })
+  })
+
+  it('parses npx, uvx, pipx, pypi, npm specs, and pasted JSON manifests', () => {
+    expect(parseInternetSource('npx -y @modelcontextprotocol/server-filesystem "/tmp/my dir"')).toEqual({
+      kind: 'npx',
+      raw: 'npx -y @modelcontextprotocol/server-filesystem "/tmp/my dir"',
+      packageName: '@modelcontextprotocol/server-filesystem',
+      command: 'npx',
+      args: ['-y', '@modelcontextprotocol/server-filesystem', '/tmp/my dir'],
+    })
+    expect(parseInternetSource('uvx mcp-server-sqlite --db-path /tmp/data.db')).toEqual({
+      kind: 'uvx',
+      raw: 'uvx mcp-server-sqlite --db-path /tmp/data.db',
+      packageName: 'mcp-server-sqlite',
+      command: 'uvx',
+      args: ['mcp-server-sqlite', '--db-path', '/tmp/data.db'],
+    })
+    expect(parseInternetSource('pypi:mcp-server-fetch')).toEqual({
+      kind: 'uvx',
+      raw: 'pypi:mcp-server-fetch',
+      packageName: 'mcp-server-fetch',
+      command: 'uvx',
+      args: ['mcp-server-fetch'],
+    })
+    expect(parseInternetSource('@acme/dsh-ext@1.0.0')).toEqual({
+      kind: 'npm',
+      raw: '@acme/dsh-ext@1.0.0',
+      spec: '@acme/dsh-ext@1.0.0',
+      name: '@acme/dsh-ext',
+      range: '1.0.0',
+    })
+    const mcpJson = '{"mcpServers":{"gh":{"command":"npx","args":["-y","@mcp/github"]}}}'
+    expect(parseInternetSource(mcpJson)).toMatchObject({
+      kind: 'json-manifest',
+      manifestKind: 'mcp-servers',
+    })
+    const claudeJson = '{"name":"demo-pack","skills":["./skills/a"]}'
+    expect(parseInternetSource(claudeJson)).toMatchObject({
+      kind: 'json-manifest',
+      manifestKind: 'claude-plugin',
+    })
+  })
+
+  it('rejects empty or invalid JSON inputs clearly', () => {
+    expect(() => parseInternetSource('   ')).toThrow(InvalidInstallSpecError)
+    expect(() => parseInternetSource('{bad json')).toThrow(InvalidInstallSpecError)
   })
 })

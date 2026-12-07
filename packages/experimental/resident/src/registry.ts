@@ -26,7 +26,7 @@ import { appliedCharterRevisionSchema, charterProposalRequestSchema, charterRevi
 import type { CharterRevisionRecord, residentDomainSpec, ResidentRecord } from './schema.ts'
 import { ResidentAdmissionChecks } from './admission.ts'
 import type { CharterProposalRequest, ProvisionRequest, ResidentAdmissionPrecondition, ResidentAdmissionOwner, ResidentChange, ResidentChangeListener, ResidentCharterService, ResidentProbationActivation, ResidentService } from './service.ts'
-import { ResidentId } from './types.ts'
+import { DEFAULT_RESIDENT_CHARTER_ENVIRONMENT, ResidentId } from './types.ts'
 import type { ApprovalRecord, ApprovalRef, Charter, CharterPatch, PrincipalId, ResidentView, TopicKey } from './types.ts'
 
 /** Where listener failures are reported. */
@@ -148,7 +148,12 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
       state: 'applied',
       residentId: id,
       revision: 1,
-      charter: { ...request.charter, residentId: id, revision: 1 },
+      charter: {
+        ...request.charter,
+        environment: request.charter.environment ?? DEFAULT_RESIDENT_CHARTER_ENVIRONMENT,
+        residentId: id,
+        revision: 1,
+      },
       approvedBy: storeApproval(approval),
       createdAt: now,
     })

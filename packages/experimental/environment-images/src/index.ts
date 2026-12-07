@@ -13,7 +13,7 @@ import { loadCatalog } from './catalog.ts'
 import { mountDocumentEvidence } from './document-evidence.ts'
 import { resolveDocumentParsing } from './document-parsing.ts'
 import { ImageCatalogService } from './service.ts'
-import { type CacheConfig, type EnvironmentImageService, type ImagePlatform } from './types.ts'
+import { IMAGE_NAMES, type CacheConfig, type EnvironmentImageService, type ImageOverrides, type ImagePlatform } from './types.ts'
 
 export * from './types.ts'
 export * from './errors.ts'
@@ -42,8 +42,10 @@ export interface Config {
   catalogPath: string
   /** Registry prefix joined to catalog references; empty keeps `orsus/<name>@sha256:...`. */
   registry: string
-  /** Platforms every catalog image must provide; the first is the default for `resolve()`. */
+  /** Platforms every catalog image must provide; defaults to both `linux/amd64` and `linux/arm64`. */
   platforms: ImagePlatform[]
+  /** Optional per-image digest-pinned reference overrides for custom or local builds. */
+  imageOverrides?: ImageOverrides | undefined
   /** Location of the shared per-owner cache volume. */
   cache: CacheConfig
   /** Evidence recording of documents parsed by the `env-docparse-*` images. */
@@ -63,7 +65,8 @@ export type ConfigInput = Partial<Config>
 export const Config: z<ConfigInput, Config> = z.object({
   catalogPath: z.string().required(),
   registry: z.string().default(''),
-  platforms: z.array(z.union([z.const('linux/amd64'), z.const('linux/arm64')])).default(['linux/arm64']),
+  platforms: z.array(z.union([z.const('linux/amd64'), z.const('linux/arm64')])).default(['linux/amd64', 'linux/arm64']),
+  imageOverrides: z.union([z.dict(z.string().min(1)), z.const(undefined)]),
   cache: z.object({
     volumeName: z.string().default('cache'),
     mountPath: z.string().default('/cache'),
@@ -75,7 +78,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   }).default({ serverName: 'docparse' }),
 })
 
-const KNOWN_CONFIG_KEYS: readonly string[] = ['catalogPath', 'registry', 'platforms', 'cache', 'documentParsing']
+const KNOWN_CONFIG_KEYS: readonly string[] = ['catalogPath', 'registry', 'platforms', 'imageOverrides', 'cache', 'documentParsing']
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 function validateConfigAtLoad(config: Config): void {
@@ -87,6 +90,13 @@ function validateConfigAtLoad(config: Config): void {
   }
   if (config.platforms.length === 0) throw new Error('environment-images: `platforms` must list at least one platform')
   if (new Set(config.platforms).size !== config.platforms.length) throw new Error('environment-images: `platforms` repeats a platform')
+  if (config.imageOverrides !== undefined) {
+    for (const key of Object.keys(config.imageOverrides)) {
+      if (!(IMAGE_NAMES as readonly string[]).includes(key)) {
+        throw new Error(`environment-images: unknown image override "${key}"`)
+      }
+    }
+  }
   const { volumeName, mountPath, uvDir, pixiDir } = config.cache
   if (!SEGMENT.test(volumeName)) throw new Error('environment-images: `cache.volumeName` must be a plain name')
   if (!/^\/[^\s]+$/.test(mountPath) || mountPath.endsWith('/')) throw new Error('environment-images: `cache.mountPath` must be an absolute path without a trailing slash')
@@ -109,13 +119,17 @@ export function apply(ctx: Context, config: Config): void {
     registry: config.registry,
     platforms: config.platforms,
     cache: config.cache,
+    ...(config.imageOverrides === undefined ? {} : { imageOverrides: config.imageOverrides }),
   })
   ctx.effect(function* () {
     yield ctx.provide('environmentImages', service)
   }, 'environment-images.service')
   mountDocumentEvidence(ctx, resolveDocumentParsing(config.documentParsing.serverName))
-  // The environment service reads on-demand services from the catalog when it is mounted, in either order.
+  // The environment service reads on-demand services and default image refs from the catalog when mounted, in either order.
   void ctx.inject(['environments'], (scope) => {
-    scope.effect(() => scope.environments.registerLazyServiceSource(service))
+    scope.effect(() => [
+      scope.environments.registerLazyServiceSource(service),
+      scope.environments.registerDefaultImageSource(service),
+    ])
   })
 }

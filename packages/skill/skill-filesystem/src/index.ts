@@ -48,6 +48,18 @@ const CUSTOM_RANK = 300
 const THIRD_PARTY_RANK = 700
 const USER_ORSUS_RANK = 400
 const USER_AGENTS_RANK = 500
+
+declare module '@moonweaveai/cordis' {
+  interface Events {
+    /**
+     * Request local filesystem skill providers to invalidate cached catalogs immediately
+     * after a normalized skill is installed, edited, or removed outside the model's `fs` tools.
+     * @mode emit
+     * @param changedPath - optional absolute path of the changed skill file or directory; omitted invalidates unconditionally.
+     */
+    'skill-filesystem/reload'(changedPath?: string): void
+  }
+}
 const DEFAULT_WATCH_STABILITY_THRESHOLD_MS = 200
 const DEFAULT_WATCH_POLL_INTERVAL_MS = 100
 const DEFAULT_WATCH_MAX_PROJECTS = 128
@@ -186,6 +198,9 @@ export function apply(ctx: Context, config: Config = {}): void {
     if (mutationToolName(actor) === undefined) return
     provider.observeHostMutation(target.displayPath)
   })
+  ctx.on('skill-filesystem/reload', (changedPath) => {
+    provider.invalidate(changedPath)
+  }, { global: true })
 }
 
 /** Provider that maps local project/user skill roots into `ctx.skills`. */
@@ -423,6 +438,23 @@ export class FileSystemSkillProvider implements SkillProvider {
   }
 
   /**
+   * Invalidate cached catalogs immediately after a host-managed skill install or update
+   * (such as normalized skills written into `$ORSUS_HOME/skills`), without waiting for watcher polling.
+   * @param changedPath - optional changed file or directory path; omitted invalidates unconditionally.
+   */
+  invalidate(changedPath?: string): void {
+    this.watchManager.invalidateForReload(changedPath, this.knownSharedRootPaths())
+  }
+
+  private knownSharedRootPaths(): readonly string[] {
+    return [
+      ...this.customSkillDirs,
+      ...this.thirdPartySkillDirs,
+      ...(this.includeDefaultRoots ? [join(this.dshHome, 'skills'), join(this.agentsHome, 'skills')] : []),
+    ]
+  }
+
+  /**
    * Close every host watcher and contain late filesystem callbacks.
    * @returns a shared promise that settles when every watcher reaches quiescence.
    */
@@ -529,6 +561,27 @@ class SkillWatchManager {
     const normalized = resolve(path)
     if (![...this.roots.values()].some(state => isPotentialSkillPath(state.root, normalized))) return
     this.invalidate()
+  }
+
+  invalidateForReload(changedPath: string | undefined, sharedRoots: readonly string[]): void {
+    if (this.closing) return
+    if (changedPath === undefined) {
+      this.invalidate()
+      return
+    }
+    const normalized = resolve(changedPath)
+    const matchedWatched = [...this.roots.values()].filter(state =>
+      isPathUnderOrEqual(state.root.path, normalized),
+    )
+    const matchedShared = sharedRoots.some(rootPath => isPathUnderOrEqual(rootPath, normalized))
+    if (matchedWatched.length === 0 && !matchedShared) return
+    this.invalidate()
+    for (const state of matchedWatched) {
+      if (this.config.enabled && state.watcher?.mode.kind === 'ancestor') {
+        state.unhealthy = true
+        this.scheduleRewatch(state)
+      }
+    }
   }
 
   async dispose(): Promise<void> {
@@ -891,6 +944,10 @@ function containedSegments(root: string, path: string): string[] | undefined {
   if (child.length === 0) return []
   if (child === '..' || child.startsWith(`..${sep}`) || isAbsolute(child)) return undefined
   return child.split(sep)
+}
+
+function isPathUnderOrEqual(root: string, path: string): boolean {
+  return containedSegments(resolve(root), path) !== undefined
 }
 
 type ReviewPathSetting = 'reviewLedgerPath' | 'reviewKeyPath'

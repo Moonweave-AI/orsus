@@ -73,6 +73,9 @@ export interface EnvironmentFacts {
   readonly egress: EnvironmentEgressSummary
 }
 
+/** Structured reason an isolated binding degraded gracefully to the Host world. */
+export type EnvironmentDegradedReason = 'container-runtime-unavailable' | 'image-missing'
+
 /** Payload of the `environment/bound` Session event. */
 export interface EnvironmentBoundData extends EnvironmentFacts {
   /** Mode that selected the environment. */
@@ -81,6 +84,8 @@ export interface EnvironmentBoundData extends EnvironmentFacts {
   readonly source: EnvironmentBindingSource
   /** Principal owning the environment. */
   readonly owner: EnvironmentOwner
+  /** Present when an isolated environment request degraded gracefully to the Host world. */
+  readonly degradedReason?: EnvironmentDegradedReason | undefined
 }
 
 /**

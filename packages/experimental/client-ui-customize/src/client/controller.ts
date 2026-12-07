@@ -9,7 +9,9 @@ import type { EntityOf, KindView, Source, StoreResult, WorkspaceStore } from '@m
 import type { I18nText } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { CustomizeKey } from './locales.ts'
-import type { AutomationEntity, PluginEntity, ProjectEntity, ScheduleEntity, SkillEntity } from './types.ts'
+import type {
+  AutomationEntity, ExtensionDomainCategory, PluginEntity, ProjectEntity, ScheduleEntity, SkillEntity,
+} from './types.ts'
 
 /** Per-agent permission level for a plugin or MCP connector. */
 export type PluginAccessLevel = 'off' | 'read' | 'ask' | 'write'
@@ -109,9 +111,10 @@ export type Outcome =
 
 const REASONS = new Set<string>([
   'plugin.not-found', 'plugin.is-connector', 'plugin.change-failed', 'plugin.manager-absent',
-  'plugin.installed', 'plugin.protected', 'plugin.not-installed',
+  'plugin.installed', 'plugin.protected', 'plugin.not-installed', 'plugin.builds-pending',
   'skill.not-found', 'agent.model-required', 'agent.name-taken',
   'connector.runtime-absent', 'automation.invalid', 'people.manager-only',
+  'extension.invalid-source', 'extension.fetch-failed', 'extension.empty-import',
 ])
 
 /**
@@ -137,6 +140,21 @@ export interface SkillDraft {
   readonly body: string
   readonly scope: 'space' | 'personal'
   readonly agents: readonly string[]
+  readonly category?: ExtensionDomainCategory | undefined
+}
+
+/** Input passed to `installExtensionFromSource` for universal one-click internet installation. */
+export interface UniversalExtensionInstallInput {
+  readonly source: string
+  readonly name?: string | undefined
+  readonly category?: ExtensionDomainCategory | undefined
+  readonly env?: Readonly<Record<string, string>> | undefined
+  readonly cwd?: string | undefined
+  readonly headers?: Readonly<Record<string, string>> | undefined
+  readonly auth?: 'oauth' | 'apikey' | 'local' | undefined
+  readonly transport?: 'stdio' | 'streamable-http' | undefined
+  readonly agents?: readonly string[] | undefined
+  readonly grantAgents?: boolean | undefined
 }
 
 type Views = readonly [
@@ -198,6 +216,9 @@ function buildPluginActionPayload(
     ...(options.target === undefined ? {} : { target: options.target }),
     ...(options.args === undefined ? {} : { args: [...options.args] }),
     ...(options.headers === undefined ? {} : { headers: { ...options.headers } }),
+    ...(options.env === undefined ? {} : { env: { ...options.env } }),
+    ...(options.cwd === undefined || options.cwd.trim() === '' ? {} : { cwd: options.cwd.trim() }),
+    ...(options.category === undefined ? {} : { category: options.category }),
   }
 }
 
@@ -215,6 +236,12 @@ export interface InstallPluginOptions {
   readonly args?: readonly string[]
   /** Extra HTTP headers when adding a streamable-http MCP connector. */
   readonly headers?: Readonly<Record<string, string>>
+  /** Environment variables injected into a local stdio MCP server process. */
+  readonly env?: Readonly<Record<string, string>>
+  /** Working directory for a local stdio MCP server process. */
+  readonly cwd?: string
+  /** Explicit semantic domain category override. */
+  readonly category?: ExtensionDomainCategory
 }
 
 /** Commands and state of the Customize page over one workspace store. */
@@ -339,6 +366,48 @@ export class CustomizeController {
   }
 
   /**
+   * Inspect any pasted URL, GitHub repo/subpath, npm/npx/uvx spec, SKILL.md URL, Claude plugin, or MCP JSON.
+   * @param source - raw user input.
+   * @returns outcome carrying an {@link ExtensionInspectionPreview} JSON payload.
+   */
+  async inspectExtensionSource(source: string): Promise<Outcome> {
+    return outcomeOf(await this.store.act('inspectExtensionSource', { source }))
+  }
+
+  /**
+   * Normalize and install any internet extension into canonical Orsus plugin, MCP server, or skill format.
+   * @param input - raw source and optional overrides (`env`, `cwd`, `category`, `headers`, `name`, `agents`).
+   * @returns outcome carrying the install receipts.
+   */
+  async installExtensionFromSource(input: UniversalExtensionInstallInput): Promise<Outcome> {
+    return outcomeOf(await this.store.act('installExtensionFromSource', {
+      source: input.source,
+      ...(input.name === undefined || input.name.trim() === '' ? {} : { name: input.name.trim() }),
+      ...(input.category === undefined ? {} : { category: input.category }),
+      ...(input.env === undefined ? {} : { env: { ...input.env } }),
+      ...(input.cwd === undefined || input.cwd.trim() === '' ? {} : { cwd: input.cwd.trim() }),
+      ...(input.headers === undefined ? {} : { headers: { ...input.headers } }),
+      ...(input.auth === undefined ? {} : { auth: input.auth }),
+      ...(input.transport === undefined ? {} : { transport: input.transport }),
+      ...(input.agents === undefined ? {} : { agents: [...input.agents] }),
+      ...(input.grantAgents === undefined ? {} : { grantAgents: input.grantAgents }),
+    }))
+  }
+
+  /**
+   * Import one or more MCP servers from a standard `{ "mcpServers": { ... } }` JSON payload.
+   * @param json - raw JSON string.
+   * @param category - optional semantic domain override.
+   * @returns outcome carrying the imported server receipts.
+   */
+  async importMcpServersJson(json: string, category?: ExtensionDomainCategory): Promise<Outcome> {
+    return outcomeOf(await this.store.act('importMcpServersJson', {
+      json,
+      ...(category === undefined ? {} : { category }),
+    }))
+  }
+
+  /**
    * Switch a skill on or off.
    * @param id - skill id.
    * @param on - the new state.
@@ -355,7 +424,12 @@ export class CustomizeController {
    * @returns the outcome of the last write.
    */
   async saveSkill(draft: SkillDraft, current?: SkillEntity): Promise<Outcome> {
-    const fields = { desc: [draft.desc, draft.desc] as [string, string], body: draft.body, scope: draft.scope }
+    const fields = {
+      desc: [draft.desc, draft.desc] as [string, string],
+      body: draft.body,
+      scope: draft.scope,
+      ...(draft.category === undefined ? {} : { category: draft.category }),
+    }
     if (current === undefined) return outcomeOf(await this.store.act('createSkill', { name: draft.name, agents: [...draft.agents], ...fields }))
     for (const agent of draft.agents.filter(id => !current.agents.includes(id))) await this.store.act('assignSkill', { id: current.id, agent })
     for (const agent of current.agents.filter(id => !draft.agents.includes(id))) await this.store.act('assignSkill', { id: current.id, agent, assign: false })

@@ -5,7 +5,7 @@
 
 import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
-import type { PluginEntity } from './types.ts'
+import type { ExtensionDomainCategory, PluginEntity } from './types.ts'
 
 /** Known brand slug for a curated MCP connector template. */
 export type ConnectorBrand =
@@ -26,6 +26,8 @@ export interface McpConnectorTemplate {
   readonly id: string
   readonly name: string
   readonly descKey: CustomizeKey
+  readonly category: ExtensionDomainCategory
+  readonly tags: readonly string[]
   readonly auth: 'oauth' | 'apikey' | 'local'
   readonly transport: 'streamable-http' | 'stdio'
   readonly target: string
@@ -42,6 +44,8 @@ export const MCP_CONNECTOR_TEMPLATES: readonly McpConnectorTemplate[] = [
     id: 'mcp:github',
     name: 'GitHub',
     descKey: 'tpl.github.desc',
+    category: 'development',
+    tags: ['development', 'git', 'code', 'pr', 'mcp'],
     auth: 'oauth',
     transport: 'streamable-http',
     target: 'https://api.githubcopilot.com/mcp/',
@@ -54,6 +58,8 @@ export const MCP_CONNECTOR_TEMPLATES: readonly McpConnectorTemplate[] = [
     id: 'mcp:linear',
     name: 'Linear',
     descKey: 'tpl.linear.desc',
+    category: 'development',
+    tags: ['development', 'issues', 'sprint', 'mcp'],
     auth: 'oauth',
     transport: 'streamable-http',
     target: 'https://mcp.linear.app/mcp',
@@ -64,6 +70,8 @@ export const MCP_CONNECTOR_TEMPLATES: readonly McpConnectorTemplate[] = [
     id: 'mcp:notion',
     name: 'Notion',
     descKey: 'tpl.notion.desc',
+    category: 'docs',
+    tags: ['docs', 'wiki', 'notes', 'mcp'],
     auth: 'oauth',
     transport: 'streamable-http',
     target: 'https://mcp.notion.com/mcp',
@@ -74,6 +82,8 @@ export const MCP_CONNECTOR_TEMPLATES: readonly McpConnectorTemplate[] = [
     id: 'mcp:slack',
     name: 'Slack',
     descKey: 'tpl.slack.desc',
+    category: 'communication',
+    tags: ['communication', 'chat', 'channels', 'mcp'],
     auth: 'local',
     transport: 'stdio',
     target: 'npx -y @modelcontextprotocol/server-slack',
@@ -85,6 +95,8 @@ export const MCP_CONNECTOR_TEMPLATES: readonly McpConnectorTemplate[] = [
     id: 'mcp:figma',
     name: 'Figma',
     descKey: 'tpl.figma.desc',
+    category: 'browser-desktop',
+    tags: ['browser-desktop', 'design', 'ui', 'mcp'],
     auth: 'oauth',
     transport: 'streamable-http',
     target: 'https://mcp.figma.com/mcp',
@@ -95,6 +107,8 @@ export const MCP_CONNECTOR_TEMPLATES: readonly McpConnectorTemplate[] = [
     id: 'mcp:postgres',
     name: 'Postgres',
     descKey: 'tpl.postgres.desc',
+    category: 'data-ops',
+    tags: ['data-ops', 'sql', 'database', 'mcp'],
     auth: 'local',
     transport: 'stdio',
     target: 'npx -y @modelcontextprotocol/server-postgres postgresql://localhost:5432/mydb',
@@ -106,6 +120,8 @@ export const MCP_CONNECTOR_TEMPLATES: readonly McpConnectorTemplate[] = [
     id: 'mcp:sentry',
     name: 'Sentry',
     descKey: 'tpl.sentry.desc',
+    category: 'data-ops',
+    tags: ['data-ops', 'monitoring', 'errors', 'mcp'],
     auth: 'oauth',
     transport: 'streamable-http',
     target: 'https://mcp.sentry.dev/mcp',
@@ -116,6 +132,8 @@ export const MCP_CONNECTOR_TEMPLATES: readonly McpConnectorTemplate[] = [
     id: 'mcp:playwright',
     name: 'Playwright',
     descKey: 'tpl.playwright.desc',
+    category: 'browser-desktop',
+    tags: ['browser-desktop', 'browser', 'testing', 'mcp'],
     auth: 'local',
     transport: 'stdio',
     target: 'npx -y @playwright/mcp@latest',
@@ -126,6 +144,8 @@ export const MCP_CONNECTOR_TEMPLATES: readonly McpConnectorTemplate[] = [
     id: 'mcp:cloudflare',
     name: 'Cloudflare',
     descKey: 'tpl.cloudflare.desc',
+    category: 'data-ops',
+    tags: ['data-ops', 'cloud', 'workers', 'mcp'],
     auth: 'oauth',
     transport: 'streamable-http',
     target: 'https://docs.mcp.cloudflare.com/mcp',
@@ -136,6 +156,8 @@ export const MCP_CONNECTOR_TEMPLATES: readonly McpConnectorTemplate[] = [
     id: 'mcp:google-drive',
     name: 'Google Drive',
     descKey: 'tpl.google-drive.desc',
+    category: 'docs',
+    tags: ['docs', 'drive', 'files', 'mcp'],
     auth: 'local',
     transport: 'stdio',
     target: 'npx -y @modelcontextprotocol/server-gdrive',
@@ -200,7 +222,8 @@ export function templateToPluginEntity(tpl: McpConnectorTemplate, t: CustomizeT)
     rev: 0,
     kind: 'connector',
     group: 'connector',
-    category: 'devtools',
+    category: tpl.category,
+    tags: tpl.tags,
     transport: tpl.transport,
     name: tpl.name,
     desc: t(tpl.descKey),

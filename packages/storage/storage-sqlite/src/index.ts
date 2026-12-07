@@ -10,10 +10,17 @@ import z from '@moonweaveai/schemastery'
 import type { DatabaseSync } from 'node:sqlite'
 import { StorageError, UNIT_NAME_RE, storageBackendServiceKey } from '@moonweaveai/orsus-storage'
 import type { KvFacet, KvMigration, KvUnit, KvUnitDescriptor, StorageBackend } from '@moonweaveai/orsus-storage'
-import { openDatabase, recordTableName, type JournalMode } from './schema.ts'
+import { openDatabase, recordTableName, type JournalMode, type OpenDatabaseOptions } from './schema.ts'
 import { SqliteKvUnit } from './unit.ts'
 
-export { STORAGE_SQLITE_SCHEMA_VERSION, type JournalMode } from './schema.ts'
+export {
+  STORAGE_SQLITE_MIGRATIONS,
+  STORAGE_SQLITE_SCHEMA_VERSION,
+  preMigrationBackupPath,
+  type JournalMode,
+  type OpenDatabaseOptions,
+  type StorageSqliteMigration,
+} from './schema.ts'
 
 /** Cordis plugin name. */
 export const name = 'storage-sqlite'
@@ -66,9 +73,10 @@ export class SqliteStorageBackend implements StorageBackend {
 
   /**
    * @param config - Validated plugin configuration.
+   * @param openOptions - Optional physical schema target and migration overrides.
    */
-  constructor(config: Config) {
-    this.ready = openDatabase(config.path, (config as Required<Config>).journalMode)
+  constructor(config: Config, openOptions?: OpenDatabaseOptions) {
+    this.ready = openDatabase(config.path, (config as Required<Config>).journalMode, openOptions)
     // Mark the rejection handled: every primitive re-awaits `ready`, so an
     // open failure still surfaces to each caller; this guard only prevents an
     // unhandled-rejection crash when the failure precedes the first use.

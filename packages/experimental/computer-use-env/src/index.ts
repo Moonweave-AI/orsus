@@ -40,6 +40,8 @@ export { planStack, desktopEnv } from './desktop.ts'
 export type { OwnedDisplay, SharedDisplay, StackPlan, StackProcess, SupervisedBrowserAccess } from './desktop.ts'
 export { isBrowserSelector } from './operations.ts'
 export type { SupervisedBrowserResolver } from './operations.ts'
+export { buildContainerDaemonScript, CONTAINER_DAEMON_SCRIPT, ContainerDaemonClient } from './container-daemon.ts'
+export type { ContainerDaemonMetrics, ContainerDaemonOptions, ContainerTreeDiff } from './container-daemon.ts'
 export type { DesktopPlacement } from './session.ts'
 
 /** Cordis plugin name. */
@@ -193,6 +195,19 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
       try {
         return await resources.run(agent, execution.signal, async (session, signal) => {
           const result = await session.operate(request, signal)
+          const activityEmitter = ctx.root as Context & { emit(name: string, payload: unknown): void }
+          const params = request.params as Record<string, unknown>
+          const maybeOptions = (agent as { readonly options?: { readonly name?: string } }).options
+          activityEmitter.emit('cua/activity', {
+            sessionId: agent.id,
+            agentName: maybeOptions?.name ?? 'Orsus',
+            method: request.method,
+            ...(typeof params.x === 'number' ? { x: params.x } : {}),
+            ...(typeof params.y === 'number' ? { y: params.y } : {}),
+            viewportWidth: config.width,
+            viewportHeight: config.height,
+            at: Date.now(),
+          })
           return request.method === 'screenshot' ? await screenshot(agent, session, request, result, signal) : result
         })
       } finally {

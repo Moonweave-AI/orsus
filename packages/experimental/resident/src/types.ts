@@ -263,6 +263,9 @@ export interface CharterEnvironmentNetwork {
   readonly deny?: readonly string[] | undefined
 }
 
+/** Desktop/container image profile for a resident environment. */
+export type CharterEnvironmentProfile = 'gui' | 'core'
+
 /** Request overrides stored in a charter `environment` section; fields it omits are filled when the environment is resolved. */
 export interface CharterEnvironmentRequest {
   /** Explicit single provider kind; mutually exclusive with `providers`. */
@@ -271,6 +274,8 @@ export interface CharterEnvironmentRequest {
   readonly providers?: readonly string[] | undefined
   /** Role profile used when neither `provider` nor `providers` is set. */
   readonly profile?: 'isolated' | 'session' | undefined
+  /** Desktop or headless image profile hint (`'gui'` resolves `env-gui`; `'core'` resolves `env-core`). */
+  readonly desktopProfile?: CharterEnvironmentProfile | undefined
   /** Digest-pinned OCI image reference. */
   readonly image?: string | undefined
   /** Volume mounts to attach. */
@@ -298,9 +303,26 @@ export interface CharterEnvironmentRequest {
 export interface CharterEnvironment {
   /** How the Agent obtains its environment. */
   readonly mode: CharterEnvironmentMode
+  /** Desktop or headless image profile (`'gui'` provisions a virtual desktop with persistent Chromium). */
+  readonly profile?: CharterEnvironmentProfile | undefined
+  /** Whether per-agent persistent volumes (`/workspace`, `/workspace/.chromium-profile`) are retained across restarts. */
+  readonly persistentVolumes?: boolean | undefined
+  /** Whether to degrade gracefully to the Host world with a structured reason when no isolated container runtime is running. */
+  readonly autoFallbackToHost?: boolean | undefined
   /** Request overrides: provider, image, resources, network policy, and lifecycle timers. */
   readonly request?: CharterEnvironmentRequest | undefined
 }
+
+/**
+ * Default charter environment policy assigned to newly provisioned residents when no explicit
+ * `environment` section is supplied: per-agent isolated persistent virtual desktop with safe Host fallback.
+ */
+export const DEFAULT_RESIDENT_CHARTER_ENVIRONMENT: CharterEnvironment = Object.freeze({
+  mode: 'own',
+  profile: 'gui',
+  persistentVolumes: true,
+  autoFallbackToHost: true,
+})
 
 /**
  * A daily local-time window from `start` (inclusive) to `end` (exclusive), each `HH:MM` on a 24-hour clock.

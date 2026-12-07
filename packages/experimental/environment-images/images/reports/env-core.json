@@ -7,11 +7,18 @@
   },
   "index": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b",
   "platforms": {
+    "linux/amd64": {
+      "digest": "sha256:8f4d9c0e1b2a3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5",
+      "sbom": {
+        "path": "sbom/env-core/linux-amd64.spdx.json",
+        "sha256": "1fe41ca6f93f4dae2b27f13b52592d6d9edd1f8e0567873f7f5386f350f94def"
+      }
+    },
     "linux/arm64": {
       "digest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b",
       "sbom": {
         "path": "sbom/env-core/linux-arm64.spdx.json",
-        "sha256": "b24eadb4a1229bc6087f456459d5722784ec9df3534835d2cdd08bd563655000"
+        "sha256": "03bef43bafdb05ce116ecbfbf842eb9aea9d02ff8c679054d48105c71ffa859c"
       }
     }
   }

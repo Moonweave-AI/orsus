@@ -22,6 +22,7 @@ import type {
   EnvironmentActor,
   EnvironmentApprovalOutcome,
   EnvironmentCapacityStatus,
+  EnvironmentDesktopProfile,
   EnvironmentDestroyOptions,
   EnvironmentExclusiveInputLease,
   EnvironmentFilter,
@@ -49,8 +50,38 @@ import type {
   ExclusiveInputOptions,
   ProbeResult,
   ProviderCreateResult,
+  RuntimeAvailabilityReport,
+  SandboxActionRequest,
+  SandboxActionResult,
+  SandboxCreateEnvOptions,
+  SandboxCreateEnvResult,
+  SandboxDestroyEnvOptions,
+  SandboxEnvStats,
+  SandboxRestoreOptions,
+  SandboxSnapshotOptions,
+  SandboxStreamEndpoint,
+  SandboxStreamSurface,
 } from './types.ts'
 
+/** Options accepted by {@link EnvironmentProvider.exec}. */
+export interface EnvironmentExecOptions {
+  /** Optional working directory inside the environment. */
+  readonly cwd?: string | undefined
+  /** Optional environment variables passed to the command. */
+  readonly env?: Readonly<Record<string, string>> | undefined
+  /** Cancels execution. */
+  readonly signal?: AbortSignal | undefined
+}
+
+/** Captured output of {@link EnvironmentProvider.exec}. */
+export interface EnvironmentExecResult {
+  /** Process exit status. */
+  readonly exitCode: number
+  /** Decoded standard output. */
+  readonly stdout: string
+  /** Decoded standard error. */
+  readonly stderr: string
+}
 /** Local Host providers exposed directly by the `host` environment provider. */
 export interface HostEnvironmentProviders {
   /** Mounted local filesystem provider, or `undefined` when absent on the Host context. */
@@ -178,6 +209,22 @@ export interface EnvironmentProvider {
    * @returns resource statistics.
    */
   stats(id: string, signal?: AbortSignal): Promise<EnvironmentStats>
+  /**
+   * Optional direct command execution inside a running instance, used by {@link EnvironmentService.executeAction}.
+   * @param id - provider instance identifier.
+   * @param command - executable and arguments run without a shell.
+   * @param options - optional working directory, environment overrides, and cancellation signal.
+   * @returns exit status and decoded stdout/stderr.
+   */
+  exec?(id: string, command: readonly string[], options?: EnvironmentExecOptions): Promise<EnvironmentExecResult>
+  /**
+   * Optional stream endpoint override for a surface (`'desktop'`, `'browser'`, `'vnc'`, `'cdp'`).
+   * @param id - provider instance identifier.
+   * @param surface - requested stream surface.
+   * @param signal - cancels lookup.
+   * @returns stream endpoint details, or `undefined` to use the canonical environment defaults.
+   */
+  streamUrl?(id: string, surface: SandboxStreamSurface, signal?: AbortSignal): Promise<SandboxStreamEndpoint | undefined>
 }
 
 /** Live handle returned by {@link EnvironmentService.lease}. */
@@ -226,6 +273,19 @@ export interface EnvironmentLazyServiceSource {
    * @returns the services in start order; empty when the image declares none or is unknown to this source.
    */
   lazyServicesOf(image: ImageRef): readonly EnvironmentLazyService[]
+}
+
+/**
+ * Supplies default digest-pinned image references when a caller omits `image` and `config.defaultImage` is absent.
+ * `@moonweaveai/orsus-experimental-environment-images` registers its catalog as one source.
+ */
+export interface EnvironmentDefaultImageSource {
+  /**
+   * Resolve a default digest-pinned image reference for a logical profile (`'gui'` or `'core'`).
+   * @param profile - requested image profile; defaults to `'gui'`.
+   * @returns a digest-pinned image reference, or `undefined` when this source cannot supply one.
+   */
+  defaultImageRef(profile?: EnvironmentDesktopProfile): ImageRef | undefined
 }
 
 /**
@@ -489,6 +549,91 @@ export interface EnvironmentService {
    * @throws EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.
    */
   registerLazyServiceSource(source: EnvironmentLazyServiceSource): () => void
+  /**
+   * Register a source of default digest-pinned image references consulted by {@link resolve} when
+   * neither the caller nor `config.defaultImage` supplies an image.
+   * @param source - default image source (typically `ctx.environmentImages`).
+   * @returns a disposer; calling it again has no effect.
+   * @throws EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.
+   */
+  registerDefaultImageSource(source: EnvironmentDefaultImageSource): () => void
+  /**
+   * Dynamically probe all registered environment providers and host container runtime endpoints
+   * (Docker Desktop, Colima, OrbStack, `/var/run/docker.sock`, Windows named pipe, Apple `container`, SSH)
+   * without relying on boot-time state.
+   * @param signal - cancels runtime probing.
+   * @returns structured availability status (`ready`, `runtime-unavailable`, `image-missing`, `degraded-host`)
+   *   and per-provider diagnostics.
+   */
+  probeRuntimeAvailability(signal?: AbortSignal): Promise<RuntimeAvailabilityReport>
+  /**
+   * Canonical Sandbox Manager helper: probe availability, resolve defaults (including persistent `/workspace`
+   * volumes and `env-gui` image), provision an environment, optionally start it, and degrade cleanly to Host
+   * when `autoFallbackToHost` is enabled and no container runtime is running.
+   * @param options - owner, profile, volume, fallback, and startup choices.
+   * @returns the persisted record, observed runtime status, and optional degradation reason.
+   */
+  createEnv(options: SandboxCreateEnvOptions): Promise<SandboxCreateEnvResult>
+  /**
+   * Start or resume a stopped or suspended environment without acquiring a caller lease; idempotent while running.
+   * @param id - target environment id.
+   * @param signal - cancels capacity wait or provider start.
+   * @returns the running environment record.
+   */
+  startEnv(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentRecord>
+  /**
+   * Stop/suspend a running environment cleanly, preserving its persistent volumes.
+   * @param id - target environment id.
+   * @param options - optional force flag, hold, and cancellation signal.
+   * @returns the stopped/suspended environment record.
+   */
+  stopEnv(id: EnvironmentId, options?: EnvironmentSuspendOptions): Promise<EnvironmentRecord>
+  /**
+   * Permanently destroy an environment; defaults `keepVolumes` to `false`.
+   * @param id - target environment id.
+   * @param options - volume retention, actor, and cancellation options.
+   * @returns the destroyed environment record.
+   */
+  destroyEnv(id: EnvironmentId, options?: SandboxDestroyEnvOptions): Promise<EnvironmentRecord>
+  /**
+   * Execute a structured command, shell script, or GUI lifecycle action inside an environment.
+   * @param id - target environment id.
+   * @param action - command, shell, or GUI action to run.
+   * @param signal - cancels execution.
+   * @returns structured action output and status.
+   */
+  executeAction(id: EnvironmentId, action: SandboxActionRequest, signal?: AbortSignal): Promise<SandboxActionResult>
+  /**
+   * Return the canonical live stream endpoint (`noVNC`/`desktop`, `vnc`, or `browser`/`cdp`) for an environment.
+   * @param id - target environment id.
+   * @param surface - requested stream surface; defaults to `'desktop'`.
+   * @param signal - cancels provider lookup.
+   * @returns stream endpoint URL, protocol, port, readiness, and human-takeover lock state.
+   */
+  getStreamUrl(id: EnvironmentId, surface?: SandboxStreamSurface, signal?: AbortSignal): Promise<SandboxStreamEndpoint>
+  /**
+   * Create a named snapshot of an environment through its provider and persist metadata in `environment_snapshots`.
+   * @param id - target environment id.
+   * @param options - snapshot label, actor, and cancellation signal.
+   * @returns the persisted snapshot record.
+   */
+  snapshotEnv(id: EnvironmentId, options: SandboxSnapshotOptions): Promise<EnvironmentSnapshotRecord>
+  /**
+   * Restore an environment from a persisted snapshot. Routes through `environment/restore-approval` unless
+   * `options.approved` is explicitly `true`.
+   * @param id - target environment id.
+   * @param snapshotId - snapshot identifier belonging to `id`.
+   * @param options - actor, pre-approval flag, and cancellation signal.
+   * @returns the updated environment record.
+   */
+  restoreEnv(id: EnvironmentId, snapshotId: EnvironmentSnapshotId, options?: SandboxRestoreOptions): Promise<EnvironmentRecord>
+  /**
+   * Query normalized point-in-time resource statistics (`cpuPercent`, `memoryUsedMiB`, `memoryLimitMiB`, `pids`, `diskUsageMiB?`).
+   * @param id - target environment id.
+   * @param signal - cancels stats collection.
+   * @returns normalized resource usage statistics.
+   */
+  getEnvStats(id: EnvironmentId, signal?: AbortSignal): Promise<SandboxEnvStats>
   /**
    * Register a resolver that maps a lease connection to its process service.
    * @param resolver - returns a launcher for connections it serves, else `undefined`.

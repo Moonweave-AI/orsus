@@ -17,9 +17,15 @@ final class WindowPointerInput {
 
     private let poster: PIDEventPoster
     private let checkCancellation: @Sendable () throws -> Void
+    private let virtualCursor: VirtualCursorBridge
 
-    init(poster: PIDEventPoster, checkCancellation: @escaping @Sendable () throws -> Void = {}) {
+    init(
+        poster: PIDEventPoster,
+        virtualCursor: VirtualCursorBridge = .shared,
+        checkCancellation: @escaping @Sendable () throws -> Void = {}
+    ) {
         self.poster = poster
+        self.virtualCursor = virtualCursor
         self.checkCancellation = checkCancellation
     }
 
@@ -69,6 +75,8 @@ final class WindowPointerInput {
         let flags = try KeyboardInput.modifierFlags(modifiers)
         let group = Self.clickGroup()
         let screen = Self.screenPoint(point, in: route)
+        let cursorAction: VirtualCursorAction = button == "right" ? .rightClick : (count == 2 ? .doubleClick : .click)
+        virtualCursor.notify(quartzPoint: screen, action: cursorAction)
         let move = try mouseEvent(
             source: source, route: route, screen: screen, local: point,
             type: .mouseMoved, button: .left, clickState: 0, subtype: 3,
@@ -114,6 +122,7 @@ final class WindowPointerInput {
         }
         let source = try Self.source()
         let screen = Self.screenPoint(point, in: route)
+        virtualCursor.notify(quartzPoint: screen, action: .scroll)
         let move = try mouseEvent(
             source: source, route: route, screen: screen, local: point,
             type: .mouseMoved, button: .left, clickState: 0, subtype: 3, group: Self.clickGroup()
@@ -187,6 +196,7 @@ final class WindowPointerInput {
                 }
             }
             try checkCancellation()
+            virtualCursor.notify(quartzPoint: Self.screenPoint(start, in: route), action: .drag)
             poster.post(down, to: route.owner.pid)
             heldRelease = initialRelease
             Thread.sleep(forTimeInterval: 0.016)
@@ -197,6 +207,7 @@ final class WindowPointerInput {
                 heldRelease = step.release
                 if stepInterval > 0 { Thread.sleep(forTimeInterval: stepInterval) }
             }
+            virtualCursor.notify(quartzPoint: Self.screenPoint(end, in: route), action: .drag)
             Thread.sleep(forTimeInterval: 0.050)
             try checkCancellation()
             if let release = heldRelease { poster.post(release, to: route.owner.pid) }

@@ -7,7 +7,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import { Deque } from '@moonweaveai/orsus-deque'
 import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
-import type { FsObservation, FsTarget } from '@moonweaveai/orsus-fs'
+import type { FileSystem, FsObservation, FsTarget } from '@moonweaveai/orsus-fs'
 import type { WorkspaceFileWatchFrame } from './types.ts'
 
 /** One target invalidation, optionally carrying its instrumented observation. */
@@ -34,9 +34,15 @@ export class WorkspaceChangeFeed {
    * @param workspaceRoot - the session's workspace root path.
    * @param path - target path, resolved relative to the workspace root; Host metadata determines its type.
    * @param signal - generation cancellation.
+   * @param fs - active filesystem serving the session; defaults to `this.ctx.fs`.
    * @returns `ready` after watching starts, then current metadata for target invalidations.
    */
-  async *follow(workspaceRoot: string, path: string, signal: AbortSignal): AsyncIterable<WorkspaceFileWatchFrame> {
+  async *follow(
+    workspaceRoot: string,
+    path: string,
+    signal: AbortSignal,
+    fs: FileSystem = this.ctx.fs,
+  ): AsyncIterable<WorkspaceFileWatchFrame> {
     signal.throwIfAborted()
     // Instrumented observations remain queued while the target resolves.
     const follower = new ChangeFollower(() => {
@@ -53,22 +59,22 @@ export class WorkspaceChangeFeed {
     let unwatch: (() => Promise<void>) | undefined
     try {
       // Setup shares cancellation, so a late resolution cannot acquire a watcher.
-      const root = await this.ctx.fs.resolve(workspaceRoot, { signal }).catch((error: unknown) => {
+      const root = await fs.resolve(workspaceRoot, { signal }).catch((error: unknown) => {
         if (aborted()) return undefined
         throw error
       })
       if (root === undefined || aborted() || follower.isClosed) return
-      const target = await this.ctx.fs.resolve(path, { cwd: workspaceRoot, signal }).catch((error: unknown) => {
+      const target = await fs.resolve(path, { cwd: workspaceRoot, signal }).catch((error: unknown) => {
         if (aborted()) return undefined
         throw error
       })
       if (target === undefined || aborted()) return
       const stat = async () => {
-        const info = await this.ctx.fs.stat(target, signal).catch((error: unknown) => {
+        const info = await fs.stat(target, signal).catch((error: unknown) => {
           if (aborted()) return undefined
           throw error
         })
-        if (info?.type === 'directory' && !this.ctx.fs.contains(root, target)) {
+        if (info?.type === 'directory' && !fs.contains(root, target)) {
           throw new RemoteError('workspace-file/outside-workspace', 'Directory is outside the workspace', { path })
         }
         return info
@@ -76,7 +82,7 @@ export class WorkspaceChangeFeed {
       await stat()
       if (aborted()) return
       try {
-        unwatch = await this.ctx.fs.watch(target, (error) => {
+        unwatch = await fs.watch(target, (error) => {
           if (error !== undefined) follower.fail(error)
           else if (!follower.isClosed) follower.push([target])
         }, signal)
@@ -94,7 +100,7 @@ export class WorkspaceChangeFeed {
         if (observed.targetKey !== target.targetKey) continue
         const info = await stat()
         if (aborted()) return
-        const absolutePath = this.ctx.fs.processPath(target)
+        const absolutePath = fs.processPath(target)
         yield {
           kind: 'change',
           change: info !== undefined

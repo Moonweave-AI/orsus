@@ -25,17 +25,45 @@ import { DEFAULT_TEAM_NAME } from './orgEntities.ts'
 import { personEntity, registerPeople } from './people.ts'
 import { registerPurge } from './purge.ts'
 import { registerCredentials } from './credentials.ts'
-import { loadCatalog, registerPlugins } from './plugins.ts'
+import {
+  EXTENSION_CATEGORIES, EXTENSION_DOMAIN_CATEGORIES, classifyExtensionCategory, deriveExtensionTags,
+  loadCatalog, normalizeExtensionCategory, registerPlugins,
+  type ExtensionCategory, type ExtensionDomainCategory, type PluginCategory,
+} from './plugins.ts'
 import { LEGACY_LOCAL_SPACE_ID, PEOPLE_DOMAIN_TABLES, peopleDomainMigration, peopleDomainSpec } from './schema.ts'
-import { loadSkillCatalog, registerSkills } from './skills.ts'
+import {
+  SKILL_BODY_MAX, createSkillRegistrar, loadSkillCatalog, registerSkills,
+  type SkillRegistrarHandle, type SkillRuntimeMeta,
+} from './skills.ts'
+import {
+  inspectInternetExtension, installUniversalExtension, normalizeSkillMarkdown, parseMcpServersPayload,
+  registerExtensionNormalizer, sanitizeServerName,
+  type ExtensionInspectionResult, type InstalledMcpServerReceipt, type InstalledSkillReceipt,
+  type NormalizedExtensionTrack, type NormalizedMcpServerPlan, type NormalizedSkillPlan,
+  type NormalizerOptions, type UniversalInstallInput, type UniversalInstallResult,
+} from './extension-normalizer.ts'
 import { registerSpaces } from './spaces.ts'
-import { bump, PERSON_KIND, putPatch, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND, type PeopleDomain, type PeopleEnv } from './support.ts'
+import {
+  bump, PERSON_KIND, putPatch, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND,
+  PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND, type PeopleDomain, type PeopleEnv,
+} from './support.ts'
 import { ensureDefaultTeam, registerTeams } from './teams.ts'
 import { registerThemes } from './themes.ts'
 
 export * from './schema.ts'
 export { DEFAULT_TEAM_NAME, ensureDefaultTeam }
 export { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND }
+export {
+  EXTENSION_CATEGORIES, EXTENSION_DOMAIN_CATEGORIES, SKILL_BODY_MAX,
+  classifyExtensionCategory, deriveExtensionTags, normalizeExtensionCategory,
+  inspectInternetExtension, installUniversalExtension, normalizeSkillMarkdown,
+  parseMcpServersPayload, registerExtensionNormalizer, sanitizeServerName,
+  type ExtensionCategory, type ExtensionDomainCategory, type PluginCategory,
+  type SkillRegistrarHandle, type SkillRuntimeMeta,
+  type ExtensionInspectionResult, type InstalledMcpServerReceipt, type InstalledSkillReceipt,
+  type NormalizedExtensionTrack, type NormalizedMcpServerPlan, type NormalizedSkillPlan,
+  type NormalizerOptions, type UniversalInstallInput, type UniversalInstallResult,
+}
 
 /** Cordis plugin name. */
 export const name = 'workspace-people'
@@ -103,6 +131,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const env: PeopleEnv = { ctx, domain, inFlightPersons }
   const plugins = await loadCatalog(env)
   const skills = await loadSkillCatalog(env)
+  const skillRegistrar = createSkillRegistrar(env)
   await backfillLegacyResidentPermissions(ctx)
   ctx.effect(function* () {
     let closed = false
@@ -156,7 +185,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield registerSpaces(env, config.defaultAutonomy)
     yield registerThemes(env)
     yield registerPlugins(env, plugins)
-    yield registerSkills(env, skills)
+    yield registerSkills(env, skills, skillRegistrar)
+    yield registerExtensionNormalizer(env, plugins, skillRegistrar, skills)
     yield registerPurge(env)
     yield registerCredentials(env, plugins)
     if (typeof ctx.humanInbox.onChange === 'function') {

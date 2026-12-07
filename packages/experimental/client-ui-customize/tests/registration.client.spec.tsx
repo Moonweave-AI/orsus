@@ -103,20 +103,47 @@ describe('Customize optional remote services', () => {
     title: { en: 'Demo' },
     description: 'A demo',
     defaultVersion: '1.0.0',
+    kind: 'mcp',
+    metadata: { category: 'development', keywords: ['mcp', 'git'] },
     installation: { status: 'installed' },
     versions: [{ version: '1.0.0', install: { spec: 'demo@1.0.0' }, trust: 'verified' }],
   }
 
-  it('searches every healthy plugin index and merges entries by name', async () => {
+  it('searches every healthy plugin index and merges entries by name while preserving kind, category, and keywords', async () => {
     const search = vi.fn(async (url: string) => url === 'bad'
       ? { ok: false }
-      : { ok: true, value: { title: { en: 'Index' }, entries: [entry, entry, { name: 'plain', title: 'Plain' }] } })
+      : {
+        ok: true,
+        value: {
+          title: { en: 'Index' },
+          entries: [
+            entry,
+            entry,
+            { name: 'plain-skill', title: 'Plain Skill', metadata: { category: 'docs', keywords: ['skill', 'notes'] } },
+          ],
+        },
+      })
     const listIndexes = vi.fn(async () => ({ ok: true, value: [{ url: 'idx' }, { url: 'broken', error: 'down' }, { url: 'bad' }] }))
     const { runtime } = await setup(true, (ctx) => { ctx.provide('remote.pluginMarket', { listIndexes, search } as never) })
     const injected = runtime.slots.entries('main')[0]!.inject!() as { market: { search(query: string): Promise<readonly Record<string, unknown>[]> } }
     const results = await injected.market.search(' demo ')
-    expect(results.map(result => result['id'])).toEqual(['@moonweaveai/demo', 'plain'])
-    expect(results[0]).toMatchObject({ installed: true, official: true, version: '1.0.0', spec: 'demo@1.0.0', indexTitle: 'Index' })
+    expect(results.map(result => result['id'])).toEqual(['@moonweaveai/demo', 'plain-skill'])
+    expect(results[0]).toMatchObject({
+      installed: true,
+      official: true,
+      version: '1.0.0',
+      spec: 'demo@1.0.0',
+      indexTitle: 'Index',
+      kind: 'mcp',
+      category: 'development',
+      keywords: ['mcp', 'git'],
+      metadata: { category: 'development', keywords: ['mcp', 'git'] },
+    })
+    expect(results[1]).toMatchObject({
+      kind: 'skill',
+      category: 'docs',
+      keywords: ['skill', 'notes'],
+    })
     expect(search).toHaveBeenCalledWith('idx', { text: 'demo', sort: { kind: 'relevance' }, offset: 0, limit: 40 })
     expect(search).not.toHaveBeenCalledWith('broken', expect.anything())
     await injected.market.search('')

@@ -105,6 +105,23 @@ describe('provision, get, and list', () => {
     const resident = await ctx.residents.provision({ name: 'Ada', charter: draft }, approval)
     expect(resident.charter).not.toHaveProperty('extra')
   })
+
+  it('defaults new resident charters to an isolated persistent GUI desktop with host fallback unless overridden', async () => {
+    const { ctx } = await boot(await makeRoot())
+    const defaulted = await ctx.residents.provision(provisionRequest('Ada'), approval)
+    expect(defaulted.charter.environment).toEqual({
+      mode: 'own',
+      profile: 'gui',
+      persistentVolumes: true,
+      autoFallbackToHost: true,
+    })
+
+    const explicitHost = await ctx.residents.provision({
+      name: 'HostOnly',
+      charter: { ...charterDraft(), environment: { mode: 'host' } },
+    }, approval)
+    expect(explicitHost.charter.environment).toEqual({ mode: 'host' })
+  })
 })
 
 describe('limit', () => {

@@ -248,7 +248,7 @@ describe('docker provider through ctx.environments', () => {
 
   it('fails at load, before registering, when the configuration is invalid', () => {
     const plugin = createEnvironmentDockerPlugin({ host: HOST })
-    expect(() => { plugin.apply(ctx, Object.assign(Config({}), { socketPath: '' })) }).toThrow('set `socketPath` or `DOCKER_HOST`')
+    expect(() => { plugin.apply(ctx, Object.assign(Config({}), { socketPath: 'tcp://127.0.0.1:2375' })) }).toThrow('only Unix sockets and Windows named pipes are supported')
     expect(() => { plugin.apply(ctx, Object.assign(Config({ socketPath: engine.socketPath }), { user: 'root' })) }).toThrow('`user` must not be root')
     expect(ctx.environments.listProviders()).toEqual(['host', 'docker'])
   })

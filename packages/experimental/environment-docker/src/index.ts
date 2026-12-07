@@ -42,6 +42,8 @@ export interface EnvironmentDockerPluginOptions {
   readonly egress?: EgressSeam | undefined
   /** Host facts for resolving omitted paths; defaults to `DOCKER_HOST`, the home directory, and the process platform. */
   readonly host?: HostFacts | undefined
+  /** Optional custom list of candidate Docker sockets consulted during auto-discovery (`socketPath === ''`). */
+  readonly socketCandidates?: (() => readonly string[]) | undefined
 }
 
 /** Cordis plugin object registering the `docker` environment provider. */
@@ -104,6 +106,9 @@ function start(ctx: Context, config: Config, options: EnvironmentDockerPluginOpt
     spec,
     helpers: options.helpers,
     egress: options.egress ?? (() => mountedEgress(ctx)),
+    host,
+    socketCandidates: options.socketCandidates,
+    warn: (message) => { ctx.logger('environment-docker').warn(message) },
   })
 
   hydrateProviderRecords(ctx.environments.list({ provider: provider.kind }), provider)

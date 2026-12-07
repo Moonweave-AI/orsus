@@ -32,6 +32,7 @@ export type {
   RemoteHelperTransportErrorCode,
 } from './protocol.ts'
 export {
+  deleteResultSchema,
   doneSchema,
   editResultSchema,
   editSchema,
@@ -41,6 +42,7 @@ export {
   helloSchema,
   infoSchema,
   intentSchema,
+  mkdirResultSchema,
   outcomeSchema,
   outputSnapshotFrameLimit,
   outputSnapshotSchema,
@@ -49,11 +51,13 @@ export {
   preparedSchema,
   processIdSchema,
   remotePath,
+  renameResultSchema,
   spawnSchema,
   streamEndpointSchema,
   targetSchema,
   terminalActivitySchema,
   textStreamIdSchema,
+  writeBytesResultSchema,
   writeResultSchema,
 } from './schemas.ts'
 export type {
@@ -265,6 +269,29 @@ export class RemoteHelperService extends Service {
     const normalized = name.trim()
     if (normalized.length === 0) throw new Error('Remote-helper connection name must be non-empty')
     if (this.connections.has(normalized)) throw new Error(`Remote-helper connection "${normalized}" is already registered`)
+    const dispose = this.ctx.effect(() => {
+      this.connections.set(normalized, connection)
+      return () => {
+        if (this.connections.get(normalized) !== connection) return
+        this.connections.delete(normalized)
+        this.notifyConnectionChange(normalized)
+      }
+    })
+    this.notifyConnectionChange(normalized)
+    return dispose
+  }
+
+  /**
+   * Atomically register or replace a live {@link RemoteHelperConnection} under a logical connection name.
+   * Existing providers watching `name` receive a single change notification and rebind seamlessly.
+   * @param name - unique logical connection name referenced by remote-helper provider configs.
+   * @param connection - live connection instance.
+   * @returns a disposer unregistering this specific connection instance.
+   * @throws when `name` is empty.
+   */
+  replaceConnection(name: string, connection: RemoteHelperConnection): () => Promise<void> {
+    const normalized = name.trim()
+    if (normalized.length === 0) throw new Error('Remote-helper connection name must be non-empty')
     const dispose = this.ctx.effect(() => {
       this.connections.set(normalized, connection)
       return () => {

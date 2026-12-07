@@ -634,7 +634,8 @@ export class ResidentThreads {
       claim: () => { attachment.claimed = true },
       onDispose: (dispose) => { attachmentDisposers.push(dispose) },
     })
-    if (!attachment.claimed && charter().environment !== undefined) {
+    const envSection = charter().environment
+    if (!attachment.claimed && envSection !== undefined && envSection.autoFallbackToHost !== true) {
       for (const dispose of attachmentDisposers) dispose()
       throw new Error(`Resident '${residentId}' charter names an environment, but no plugin handles 'resident/charter-attach' for it.`)
     }

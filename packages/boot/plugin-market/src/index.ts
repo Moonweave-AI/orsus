@@ -19,8 +19,8 @@ import type {} from '@moonweaveai/orsus-plugin-manager'
 import type {} from '@moonweaveai/orsus-settings'
 import type {} from '@moonweaveai/cordis-plugin-loader'
 import type {
-  MarketCharter, MarketCompatibility, MarketIndexSummary, MarketInstallation, MarketListingEntry, MarketListingVersion,
-  MarketQuery, MarketRanking, MarketSearchResult,
+  MarketCharter, MarketCompatibility, MarketExtensionKind, MarketIndexSummary, MarketInstallation, MarketListingEntry,
+  MarketListingVersion, MarketQuery, MarketRanking, MarketSearchResult,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -350,6 +350,42 @@ function admitted(plugin: MarketPlugin, query: MarketQuery, publishers: Publishe
   return !(query.hideRisks ?? []).some(tag => tags.includes(tag))
 }
 
+/**
+ * Infer whether a market listing represents a plugin bundle, an MCP server, or a skill from its metadata and name.
+ * @param plugin - validated market index plugin entry.
+ * @returns normalized extension kind (`'plugin'`, `'mcp'`, or `'skill'`).
+ */
+export function inferMarketExtensionKind(plugin: {
+  readonly name: string
+  readonly metadata?: {
+    readonly category?: string | undefined
+    readonly labels?: readonly string[] | undefined
+    readonly keywords?: readonly string[] | undefined
+  } | undefined
+}): MarketExtensionKind {
+  const labels = (plugin.metadata?.labels ?? []).map(label => label.toLowerCase())
+  const keywords = (plugin.metadata?.keywords ?? []).map(keyword => keyword.toLowerCase())
+  const category = (plugin.metadata?.category ?? '').toLowerCase()
+  const lowerName = plugin.name.toLowerCase()
+  if (
+    labels.some(label => label === 'mcp' || label === 'mcp-server' || label === 'connector')
+    || keywords.some(keyword => keyword === 'mcp' || keyword === 'mcp-server' || keyword === 'model-context-protocol')
+    || category === 'mcp' || category === 'connector'
+    || /(?:^|[-/_])mcp(?:[-/_]|$)/.test(lowerName)
+  ) {
+    return 'mcp'
+  }
+  if (
+    labels.some(label => label === 'skill' || label === 'agent-skill')
+    || keywords.some(keyword => keyword === 'skill' || keyword === 'agent-skill' || keyword === 'skill-md')
+    || category === 'skill' || category === 'skills'
+    || /(?:^|[-/_])skill(?:s)?(?:[-/_]|$)/.test(lowerName)
+  ) {
+    return 'skill'
+  }
+  return 'plugin'
+}
+
 function listingOf(
   plugin: MarketPlugin, bundles: readonly BundleInfo[], exemptions: Readonly<Record<string, readonly string[]>>, runtimeVersion: string,
   publishers: PublisherKeys,
@@ -375,6 +411,7 @@ function listingOf(
     versions,
     ...defaultVersion === undefined ? {} : { defaultVersion },
     installation: installationOf(plugin.name, measured, bundles),
+    kind: inferMarketExtensionKind(plugin),
   }
 }
 

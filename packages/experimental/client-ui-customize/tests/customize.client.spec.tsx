@@ -21,10 +21,10 @@ const skill = ({ id = 's1', ...patch }: Patch<SkillEntity> = {}): SkillEntity =>
 const model = (patch: Partial<CustomizeModel> = {}): CustomizeModel => ({
   status: 'ready', online: true, trashed: [], agents: [{ id: 'a1', name: 'Atlas' }, { id: 'a2', name: 'Quill' }],
   plugins: [
-    plugin({ group: 'bundle', category: 'search-data' }),
-    plugin({ id: 'loop', name: 'Agent loop', tier: 'core', group: 'capability', category: 'core' }),
-    plugin({ id: 'rel', name: 'Release helper', tier: 'workspace', group: 'bundle', category: 'devtools', on: false, agents: [] }),
-    plugin({ id: 'arxiv', name: 'arXiv', group: 'bundle', category: 'search-data', installed: false, on: false }),
+    plugin({ group: 'bundle', category: 'research', tags: ['research', 'search', 'web'] }),
+    plugin({ id: 'loop', name: 'Agent loop', tier: 'core', group: 'capability', category: 'development', tags: ['development', 'agent'] }),
+    plugin({ id: 'rel', name: 'Release helper', tier: 'workspace', group: 'bundle', category: 'development', tags: ['release', 'ci'], on: false, agents: [] }),
+    plugin({ id: 'arxiv', name: 'arXiv', group: 'bundle', category: 'research', tags: ['papers', 'scholar'], installed: false, on: false }),
   ],
   connectors: [
     plugin({ id: 'mcp:gh', kind: 'connector', name: 'GitHub', conn: 'ok', transport: 'streamable-http', tools: [{ name: 'list_prs', desc: 'List pull requests', perm: 'read' }] }),
@@ -47,6 +47,22 @@ function mount(value: CustomizeModel, overrides: Partial<Record<keyof CustomizeC
     reload: vi.fn(), setEnabled: vi.fn(async () => ok), install: vi.fn(async () => ok), remove: vi.fn(async () => ok), reauth: vi.fn(async () => ok),
     setAccess: vi.fn(async () => ok),
     testConnector: vi.fn(async () => ({ ok: true, value: { ok: true, tools: [{ name: 'list_prs' }] } })),
+    inspectExtensionSource: vi.fn(async () => ({
+      ok: true,
+      value: {
+        track: 'mcp-server',
+        source: 'npx -y @modelcontextprotocol/server-slack',
+        name: 'slack',
+        description: 'Slack MCP server',
+        category: 'communication',
+        tags: ['communication', 'slack'],
+        mcpServers: [{ serverName: 'slack', transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-slack'], env: { SLACK_BOT_TOKEN: '' }, auth: 'local', category: 'communication', tags: ['slack'] }],
+        skills: [],
+        warnings: [],
+      },
+    })),
+    installExtensionFromSource: vi.fn(async () => ok),
+    importMcpServersJson: vi.fn(async () => ok),
     setSkillOn: vi.fn(async () => ok), saveSkill: vi.fn(async () => ok), deleteSkill: vi.fn(async () => ok), restoreSkill: vi.fn(async () => ok),
     setAutomationActive: vi.fn(async () => ok), runNow: vi.fn(async () => ok), saveAutomation: vi.fn(async () => ok), deleteAutomationItem: vi.fn(async () => ok),
     testAutomation: vi.fn(async () => ok),
@@ -581,8 +597,8 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     }
     const richModel = model({
       plugins: [
-        plugin({ id: 'feeds', name: 'Feeds', tier: 'core', group: 'capability', category: 'messaging' }),
-        plugin({ id: '@moonweaveai/orsus-experimental-messages-profile', name: 'Messages', group: 'bundle', category: 'messaging', on: false }),
+        plugin({ id: 'feeds', name: 'Feeds', tier: 'core', group: 'capability', category: 'communication' }),
+        plugin({ id: '@moonweaveai/orsus-experimental-messages-profile', name: 'Messages', group: 'bundle', category: 'communication', on: false }),
         plugin({ id: '@moonweaveai/orsus-tools', name: 'Core Tools Runtime', group: 'runtime', readOnly: true }),
       ],
     })
@@ -715,5 +731,177 @@ describe('Shelf cards and detail pages for uncommon item states', () => {
     const skillBack = screen.getByRole('button', { name: en.backToCustomize })
     expect(skillBack.parentElement?.getAttribute('data-w')).toBeNull()
     expect(skillBack.parentElement?.parentElement?.getAttribute('data-w')).toBe('wide')
+  })
+})
+
+describe('Semantic domain shelves, env/cwd connectors, real MCP JSON import, 64KB skills, and Add from Internet', () => {
+  it('groups extensions into collapsible domain shelves, filters by domain pills with counts, and searches by tags/category', () => {
+    mount(model())
+    const domainBar = screen.getByRole('group', { name: en.domainFilters })
+    expect(within(domainBar).getByRole('button', { name: /^Development · \d+$/ })).toBeTruthy()
+    expect(within(domainBar).getByRole('button', { name: /^Research & Search · \d+$/ })).toBeTruthy()
+
+    // Collapse the Development shelf and expand it again.
+    const collapseDev = screen.getByRole('button', { name: t('collapseSection', { name: en['cat.development'] }) })
+    expect(collapseDev.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(collapseDev)
+    expect(screen.queryByRole('button', { name: 'GitHub' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: t('expandSection', { name: en['cat.development'] }) }))
+    expect(screen.getByRole('button', { name: 'GitHub' })).toBeTruthy()
+
+    // Filter to Research & Search domain pill -> only research items stay visible.
+    fireEvent.click(within(domainBar).getByRole('button', { name: /^Research & Search · \d+$/ }))
+    expect(screen.getByRole('button', { name: 'Web search' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'GitHub' })).toBeNull()
+
+    // Reset to All domains and search by tag (`ci` on Release helper).
+    fireEvent.click(within(domainBar).getByRole('button', { name: /^All · \d+$/ }))
+    fireEvent.change(screen.getByLabelText(en.search), { target: { value: 'ci' } })
+    expect(screen.getByRole('button', { name: 'Release helper' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Web search' })).toBeNull()
+  })
+
+  it('edits Environment Variables and Working Directory in AddConnectorDialog and forwards both to testConnector and install', async () => {
+    const commands = mount(model())
+    fireEvent.click(screen.getByRole('button', { name: en.addAction }))
+    fireEvent.click(screen.getByRole('menuitem', { name: en.addMcpConnector }))
+    const dialog = screen.getByRole('dialog')
+
+    // Click Slack local template -> switches to local mode and pre-seeds SLACK_BOT_TOKEN & SLACK_TEAM_ID env rows.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Slack' }))
+    const cwdInput = within(dialog).getByLabelText(en.workingDirLabel)
+    fireEvent.change(cwdInput, { target: { value: '/workspace/bot' } })
+    fireEvent.change(within(dialog).getByLabelText(`${en.envValuePlaceholder} 1`), { target: { value: 'xoxb-123' } })
+    fireEvent.change(within(dialog).getByLabelText(`${en.envValuePlaceholder} 2`), { target: { value: 'T999' } })
+    // Add one extra custom env variable row too.
+    fireEvent.click(within(dialog).getByRole('button', { name: en.addEnvVar }))
+    fireEvent.change(within(dialog).getByLabelText(`${en.envKeyPlaceholder} 3`), { target: { value: 'LOG_LEVEL' } })
+    fireEvent.change(within(dialog).getByLabelText(`${en.envValuePlaceholder} 3`), { target: { value: 'debug' } })
+
+    fireEvent.click(within(dialog).getByRole('button', { name: en.testConnection }))
+    await waitFor(() => {
+      expect(commands.testConnector).toHaveBeenCalledWith('mcp:slack', {
+        auth: 'local',
+        transport: 'stdio',
+        target: 'npx -y @modelcontextprotocol/server-slack',
+        env: { SLACK_BOT_TOKEN: 'xoxb-123', SLACK_TEAM_ID: 'T999', LOG_LEVEL: 'debug' },
+        cwd: '/workspace/bot',
+      })
+    })
+
+    fireEvent.click(within(dialog).getByRole('button', { name: en.connect }))
+    await waitFor(() => {
+      expect(commands.install).toHaveBeenCalledWith('mcp:slack', {
+        auth: 'local',
+        transport: 'stdio',
+        target: 'npx -y @modelcontextprotocol/server-slack',
+        env: { SLACK_BOT_TOKEN: 'xoxb-123', SLACK_TEAM_ID: 'T999', LOG_LEVEL: 'debug' },
+        cwd: '/workspace/bot',
+      })
+    })
+  })
+
+  it('imports full { "mcpServers": ... } JSON in ExchangeDialog via importMcpServersJson instead of dropping fields', async () => {
+    const commands = mount(model())
+    fireEvent.click(screen.getByRole('button', { name: en.moreActions }))
+    fireEvent.click(screen.getByRole('menuitem', { name: en.importMcpJson }))
+    const dialog = screen.getByRole('dialog')
+    const fullPayload = JSON.stringify({
+      mcpServers: {
+        github: { command: 'npx', args: ['-y', '@mcp/github'], env: { GITHUB_TOKEN: 'ghp_1' } },
+        linear: { url: 'https://mcp.linear.app/mcp', headers: { Authorization: 'Bearer x' } },
+      },
+    })
+    fireEvent.change(within(dialog).getByLabelText(en.importJsonLabel), { target: { value: fullPayload } })
+    expect(within(dialog).getByRole('status').textContent).toContain('github')
+    expect(within(dialog).getByRole('status').textContent).toContain('linear')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: en.install }))
+    await waitFor(() => {
+      expect(commands.importMcpServersJson).toHaveBeenCalledWith(fullPayload)
+    })
+  })
+
+  it('allows 64KB skill bodies and direct SKILL.md URL import inside SkillEditor', async () => {
+    const commands = mount(model(), {
+      inspectExtensionSource: vi.fn(async () => ({
+        ok: true,
+        value: {
+          track: 'skill',
+          source: 'https://raw.githubusercontent.com/acme/s/main/SKILL.md',
+          name: 'imported-audit',
+          description: 'Audit PRs automatically',
+          category: 'development',
+          tags: ['development'],
+          mcpServers: [],
+          skills: [{
+            slug: 'imported-audit',
+            name: 'imported-audit',
+            description: 'Audit PRs automatically',
+            body: 'Long body '.repeat(600),
+            markdown: '---\nname: imported-audit\n---\n',
+            category: 'development',
+            tags: ['development'],
+            source: 'https://raw.githubusercontent.com/acme/s/main/SKILL.md',
+            version: '1.0.0',
+            digest: 'abc',
+          }],
+          warnings: [],
+        },
+      })),
+    })
+    fireEvent.click(screen.getByRole('button', { name: en.addAction }))
+    fireEvent.click(screen.getByRole('menuitem', { name: en.addSkillAction }))
+    const dialog = screen.getByRole('dialog')
+
+    fireEvent.change(within(dialog).getByLabelText(en.importSkillUrlLabel), {
+      target: { value: 'https://raw.githubusercontent.com/acme/s/main/SKILL.md' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: en.importSkillUrlAction }))
+
+    await waitFor(() => {
+      expect(within(dialog).getByLabelText<HTMLInputElement>(en.name).value).toBe('imported-audit')
+    })
+    expect(within(dialog).getByLabelText<HTMLTextAreaElement>('SKILL.md').value.length).toBeGreaterThan(4000)
+    const createBtn = within(dialog).getByRole<HTMLButtonElement>('button', { name: en.create })
+    expect(createBtn.disabled).toBe(false)
+    fireEvent.click(createBtn)
+    await waitFor(() => {
+      expect(commands.saveSkill).toHaveBeenCalledWith(expect.objectContaining({
+        name: 'imported-audit',
+        desc: 'Audit PRs automatically',
+        category: 'development',
+      }), undefined)
+    })
+  })
+
+  it('auto-detects pasted internet sources in AddFromInternetDialog and installs with env, cwd, and category', async () => {
+    const commands = mount(model())
+    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    const dialog = screen.getByRole('dialog')
+
+    fireEvent.change(within(dialog).getByLabelText(en.addFromInternetInputLabel), {
+      target: { value: 'npx -y @modelcontextprotocol/server-slack' },
+    })
+    expect(within(dialog).getByRole('status').textContent).toContain(en['detectedTrack.mcp-server'])
+
+    fireEvent.click(within(dialog).getByRole('button', { name: en.detectSource }))
+    await waitFor(() => {
+      expect(commands.inspectExtensionSource).toHaveBeenCalledWith('npx -y @modelcontextprotocol/server-slack')
+    })
+
+    fireEvent.change(within(dialog).getByLabelText(`${en.envValuePlaceholder} 1`), { target: { value: 'xoxb-live' } })
+    fireEvent.change(within(dialog).getByLabelText(en.workingDirLabel), { target: { value: '/tmp/slack' } })
+
+    fireEvent.click(within(dialog).getByRole('button', { name: en.installAndEnable }))
+    await waitFor(() => {
+      expect(commands.installExtensionFromSource).toHaveBeenCalledWith({
+        source: 'npx -y @modelcontextprotocol/server-slack',
+        name: 'slack',
+        category: 'communication',
+        env: { SLACK_BOT_TOKEN: 'xoxb-live' },
+        cwd: '/tmp/slack',
+      })
+    })
   })
 })

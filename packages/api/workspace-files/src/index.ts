@@ -1,29 +1,24 @@
 /**
- * Workspace file service: read-only file previews, workspace directory
- * listings, and the filesystem-observation change feed, exposed as
+ * Workspace file service: environment-scoped file reads, directory listings,
+ * live metadata watches, and sandbox-enforced CRUD mutations exposed as
  * `workspaceFiles`.
  *
- * File reads follow the composed filesystem's read access, including paths
- * outside the workspace. The selected Session header supplies the base for
- * relative paths, with the sandbox policy root as its no-cwd fallback, not a
- * read-containment restriction. Directory listings and change observations
- * remain workspace-scoped. File-kind checks and configured read caps apply to
- * every preview; this service exposes no mutations.
- *
- * A page is cut from `streamText`, which decodes and rejects non-UTF-8 as it
- * goes, so the file is read only up to the first character past the page and
- * never held whole in memory; the NUL scan runs on the page itself.
- *
- * This is NOT modelled on `session.openWorkspacePath`. That endpoint hands a
- * path to the local opener and leaves the effect on the machine; this one sends
- * file content across the wire, which is a different level of exposure.
+ * When a Session's live Agent is bound to an isolated SSH or container
+ * environment, operations resolve that Agent's active `fs` and `sandboxPolicy`
+ * via `agentPresets.serviceFor(agent, 'fs')`, falling back cleanly to Host
+ * `ctx.fs` when unbound. File previews follow the active filesystem's read
+ * authority; directory listings, watches, downloads, and all mutations stay
+ * strictly confined to the Session's workspace root and active sandbox policy.
  */
 
-import { posix, win32 } from 'node:path'
+import { mkdir, rename, rm, writeFile as fsWriteFile } from 'node:fs/promises'
+import { dirname, posix, win32 } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/orsus-fs'
-import type { FsDirEntry, FsInfo, FsPathInfo, FsTarget } from '@moonweaveai/orsus-fs'
+import type {} from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-agent-preset-registry'
+import type { FileSystem, FsDirEntry, FsInfo, FsPathInfo, FsTarget, FsVersion, FsWriteIntent } from '@moonweaveai/orsus-fs'
+import type { SandboxExecutionPolicy } from '@moonweaveai/orsus-sandbox'
 import type {} from '@moonweaveai/orsus-sandbox-policy'
 import type {} from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-session-persistence'
@@ -33,13 +28,24 @@ import { WorkspaceChangeFeed } from './changes.ts'
 import type {
   WorkspaceByteRange,
   WorkspaceByteReadOptions,
+  WorkspaceCreateDirectoryOptions,
+  WorkspaceCreateDirectoryResult,
+  WorkspaceDeleteEntryOptions,
+  WorkspaceDeleteEntryResult,
   WorkspaceDirectoryEntry,
   WorkspaceDirectoryListing,
+  WorkspaceDownloadBytesOptions,
   WorkspaceFileBytes,
   WorkspaceFileRange,
   WorkspaceFileStat,
   WorkspaceFileText,
   WorkspaceFileWatchFrame,
+  WorkspaceRenameEntryOptions,
+  WorkspaceRenameEntryResult,
+  WorkspaceUploadBytesPayload,
+  WorkspaceUploadBytesResult,
+  WorkspaceWriteFileOptions,
+  WorkspaceWriteFileResult,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -66,7 +72,7 @@ declare module '@moonweaveai/orsus-typert-protocol' {
   }
 }
 
-/** Deployment caps on one page or one listing. */
+/** Deployment caps on one page, listing, or complete-file transfer. */
 export interface Config {
   /**
    * Inclusive byte cap on one page's text and on one byte window.
@@ -76,7 +82,7 @@ export interface Config {
    * way. The file itself has no size cap: a caller pages through it.
    */
   readonly maxBytes: number
-  /** Inclusive byte cap on a complete-file read; larger files are refused, never truncated. */
+  /** Inclusive byte cap on a complete-file read or upload; larger files are refused, never truncated. */
   readonly maxFileBytes: number
   /** Default and largest page size in lines; a request asking for more is refused. */
   readonly maxLines: number
@@ -92,8 +98,42 @@ interface Page {
   readonly eof: boolean
 }
 
+/** Active execution services resolved for one Session scope. */
+interface ExecutionWorld {
+  readonly fs: FileSystem
+  readonly sandboxPolicy: Context['sandboxPolicy']
+  readonly workspaceRoot: string
+  readonly sessionId: SessionId
+  readonly isRemoteFs: boolean
+}
+
+/** Optional extended remote-filesystem mutation hooks implemented by remote-helper providers. */
+interface ExtendedFsMutations {
+  writeBytes?(
+    target: FsTarget,
+    data: Uint8Array,
+    signal?: AbortSignal,
+    sandboxPolicy?: SandboxExecutionPolicy,
+  ): Promise<{ readonly operation: 'create' | 'update'; readonly version: string; readonly bytes: number }>
+  createDirectory?(
+    target: FsTarget,
+    opts?: { recursive?: boolean; signal?: AbortSignal; sandboxPolicy?: SandboxExecutionPolicy },
+  ): Promise<FsTarget>
+  renameEntry?(
+    from: FsTarget,
+    to: FsTarget,
+    signal?: AbortSignal,
+    sandboxPolicy?: SandboxExecutionPolicy,
+  ): Promise<FsTarget>
+  deleteEntry?(
+    target: FsTarget,
+    opts?: { recursive?: boolean; signal?: AbortSignal; sandboxPolicy?: SandboxExecutionPolicy },
+  ): Promise<boolean>
+}
+
 /** The byte text never carries: its presence marks a page as binary. */
 const NUL = String.fromCharCode(0)
+const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
 
 /** Refuse anything the wire schema admits as a number but a window cannot use: only safe integers index a file. */
 function integerAtLeast(value: number, min: number, name: string): number {
@@ -106,9 +146,6 @@ function integerAtLeast(value: number, min: number, name: string): number {
 /**
  * Cut lines `offset` through `offset + limit - 1` from decoded chunks, stopping
  * at the first character past the page so the rest of the file is never read.
- * Lines before the page are counted, not kept, and the page is refused the
- * moment its bytes exceed `maxBytes`, so one giant line cannot grow memory past
- * the cap either.
  */
 async function cutPage(
   chunks: AsyncIterable<string>,
@@ -153,8 +190,6 @@ async function cutPage(
       position = newline + 1
     }
   }
-  // Only an in-page line can be pending here: earlier lines were never kept,
-  // and a character past the page returned above.
   if (current.length > 0) complete()
   return { text: lines.join('\n'), lines: lines.length, eof: true }
 }
@@ -179,7 +214,44 @@ function directoryEntry(child: FsDirEntry): WorkspaceDirectoryEntry {
   }
 }
 
-/** Host Remote file reads and workspace directory observations over the composed filesystem. */
+function errorCodeOf(error: unknown): string | undefined {
+  return typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
+    ? error.code
+    : undefined
+}
+
+function mapFsMutationError(error: unknown, path: string, limit?: number): never {
+  const code = errorCodeOf(error)
+  if (code === 'FS_SANDBOX_DENIED') {
+    throw new RemoteError('workspace-file/sandbox-denied', `Mutation denied by sandbox policy for "${path}"`, { path }, { cause: error })
+  }
+  if (code === 'FS_STALE_VERSION') {
+    throw new RemoteError('workspace-file/stale-version', `"${path}" changed since it was last read`, { path }, { cause: error })
+  }
+  if (code === 'FS_NOT_OBSERVED') {
+    throw new RemoteError('workspace-file/already-exists', `"${path}" already exists`, { path }, { cause: error })
+  }
+  if (code === 'FS_NOT_FOUND' || code === 'ENOENT') {
+    throw new RemoteError('workspace-file/not-found', `no entry at "${path}"`, { path }, { cause: error })
+  }
+  if (code === 'FS_NOT_REGULAR_FILE' || code === 'EISDIR') {
+    throw new RemoteError('workspace-file/not-regular-file', `"${path}" is not a regular file`, { path, kind: 'directory' }, { cause: error })
+  }
+  if (code === 'FS_TOO_LARGE' && limit !== undefined) {
+    throw new RemoteError('workspace-file/too-large', `"${path}" exceeds the ${limit} byte cap`, { path, limit }, { cause: error })
+  }
+  throw error
+}
+
+function decodeUploadBytes(payload: WorkspaceUploadBytesPayload): Uint8Array {
+  const normalized = payload.base64.replace(/\s+/gu, '')
+  if (!BASE64_PATTERN.test(normalized)) {
+    throw new RemoteError('gateway/bad-request', 'uploadBytes base64 payload is malformed', {})
+  }
+  return Buffer.from(normalized, 'base64')
+}
+
+/** Host Remote file reads, directory observations, and sandbox-enforced CRUD over the active filesystem. */
 export class WorkspaceFiles extends TypertRemoteService {
   static inject = ['fs', 'sandboxPolicy', 'sessions', 'typert']
 
@@ -194,7 +266,7 @@ export class WorkspaceFiles extends TypertRemoteService {
 
   /**
    * @param ctx - Host context carrying the filesystem and the sandbox policy.
-   * @param config - deployment caps on one page or one listing.
+   * @param config - deployment caps on one page, listing, or complete-file transfer.
    */
   constructor(ctx: Context, private readonly config: Config) {
     super(ctx, 'workspaceFiles')
@@ -223,10 +295,10 @@ export class WorkspaceFiles extends TypertRemoteService {
   }
 
   /**
-   * Read one page of lines from a UTF-8 file readable by the filesystem backend.
+   * Read one page of lines from a UTF-8 file readable by the Session's active filesystem backend.
    * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
    * @param path - absolute path or path relative to the workspace root; files outside it are allowed.
-   * @param range - the line window; omitted fields take the page defaults.
+   * @param range - the line window and optional session override; omitted fields take the page defaults.
    * @param signal - caller cancellation.
    * @returns the page, the file's version at the stat before it, and whether it reaches the last line.
    */
@@ -237,20 +309,21 @@ export class WorkspaceFiles extends TypertRemoteService {
     range: WorkspaceFileRange,
     signal: AbortSignal,
   ): Promise<WorkspaceFileText> {
+    const world = this.resolveExecution(workspaceFileScope, range.sessionId)
     const { offset, limit } = this.resolvePage(range)
-    const { target, info } = await this.locateFile(workspaceFileScope, path, signal)
-    const page = await this.cutPage(target, offset, limit, signal, path)
+    const { target, info } = await this.locateFile(world, path, signal)
+    const page = await this.cutPage(world.fs, target, offset, limit, signal, path)
     if (page.text.includes(NUL)) {
       throw new RemoteError('workspace-file/not-text', `"${path}" contains NUL bytes`, { path })
     }
-    return { ...this.statOf(target, info), offset, text: page.text, lines: page.lines, eof: page.eof }
+    return { ...this.statOf(world.fs, target, info), offset, text: page.text, lines: page.lines, eof: page.eof }
   }
 
   /**
    * Read a complete regular file or one byte range without text decoding.
    * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
    * @param path - target path, absolute or workspace-relative; relative to the base file's directory when provided.
-   * @param options - optional base file and range; without a range the complete-file cap applies.
+   * @param options - optional base file, range, and session override; without a range the complete-file cap applies.
    * @param signal - caller cancellation.
    * @returns native bytes with the file's version and size at the preceding stat, byte offset, and EOF marker.
    */
@@ -261,23 +334,11 @@ export class WorkspaceFiles extends TypertRemoteService {
     options: WorkspaceByteReadOptions,
     signal: AbortSignal,
   ): Promise<WorkspaceFileBytes> {
+    const world = this.resolveExecution(workspaceFileScope, options.sessionId)
     const window = options.range === undefined ? undefined : this.resolveWindow(options.range, path)
-    const resolved = options.baseFile === undefined ? path : await this.relativePath(workspaceFileScope, options.baseFile, path, signal)
-    const { target, info } = await this.locateFile(workspaceFileScope, resolved, signal)
-    if (window !== undefined) {
-      const { offset, length } = window
-      const data = await this.ctx.fs.readByteRange(target, window, signal)
-      const eof = info.size === undefined ? data.length < length : offset + data.length >= info.size
-      return { ...this.statOf(target, info), offset, data, eof }
-    }
-    const limit = this.config.maxFileBytes
-    const data = await this.ctx.fs.readBytes(target, signal, limit).catch((cause: unknown) => {
-      if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'FS_TOO_LARGE') {
-        throw new RemoteError('workspace-file/too-large', `"${path}" exceeds the ${limit} byte full-file cap`, { path, limit }, { cause })
-      }
-      throw cause
-    })
-    return { ...this.statOf(target, info), offset: 0, data, eof: true }
+    const resolved = options.baseFile === undefined ? path : await this.relativePath(world, options.baseFile, path, signal)
+    const { target, info } = await this.locateFile(world, resolved, signal)
+    return this.readTargetBytes(world.fs, target, info, path, window, signal)
   }
 
   /**
@@ -289,8 +350,9 @@ export class WorkspaceFiles extends TypertRemoteService {
    */
   @Remote
   async stat(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): Promise<WorkspaceFileStat> {
-    const { target, info } = await this.locateFile(workspaceFileScope, path, signal)
-    return this.statOf(target, info)
+    const world = this.resolveExecution(workspaceFileScope)
+    const { target, info } = await this.locateFile(world, path, signal)
+    return this.statOf(world.fs, target, info)
   }
 
   /**
@@ -302,7 +364,8 @@ export class WorkspaceFiles extends TypertRemoteService {
    */
   @Remote
   async list(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): Promise<WorkspaceDirectoryListing> {
-    const { root, workspaceRoot, entry } = await this.inspect(workspaceFileScope, path, signal)
+    const world = this.resolveExecution(workspaceFileScope)
+    const { root, workspaceRoot, entry } = await this.inspect(world, path, signal)
     // A final link — a Windows junction or a symlink — is listed through the
     // directory it resolves to, matching the child type `listDir` reports for
     // that entry; `read` keeps its own no-follow gate on the final component.
@@ -313,23 +376,23 @@ export class WorkspaceFiles extends TypertRemoteService {
         { path, kind: entry.type },
       )
     }
-    const target = await this.confine(root, workspaceRoot, path, signal)
+    const target = await this.confine(world.fs, root, workspaceRoot, path, signal)
     if (entry.type === 'symlink') {
-      const info = await this.ctx.fs.stat(target, signal)
+      const info = await world.fs.stat(target, signal)
       if (info?.type !== 'directory') {
         throw new RemoteError('workspace-file/not-directory', `"${path}" does not resolve to a directory`, { path, kind: 'symlink' })
       }
     }
-    const children = await this.ctx.fs.listDir(target, signal)
+    const children = await world.fs.listDir(target, signal)
     return {
-      path: workspacePathOf(this.ctx.fs.fileUrl(root), this.ctx.fs.fileUrl(target)),
+      path: workspacePathOf(world.fs.fileUrl(root), world.fs.fileUrl(target)),
       entries: children.slice(0, this.config.maxEntries).map(directoryEntry),
       truncated: children.length > this.config.maxEntries,
     }
   }
 
   /**
-   * Watch one file or a directory's direct entries in the Session's filesystem.
+   * Watch one file or a directory's direct entries in the Session's active filesystem.
    * Files use the backend's read authority; directories remain workspace-scoped.
    * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
    * @param path - target path; the Host determines its type and confines directories to the workspace.
@@ -339,16 +402,381 @@ export class WorkspaceFiles extends TypertRemoteService {
    */
   @Remote({ mode: 'stream' })
   changes(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): AsyncIterable<WorkspaceFileWatchFrame> {
-    return this.feed.follow(workspaceFileScope.workspaceRoot, path, signal)
+    const world = this.resolveExecution(workspaceFileScope)
+    return this.feed.follow(world.workspaceRoot, path, signal, world.fs)
   }
 
-  private async relativePath(scope: WorkspaceFileScope, baseFile: string, path: string, signal: AbortSignal): Promise<string> {
+  /**
+   * Create or replace a UTF-8 text file inside the Session's workspace under the active sandbox policy.
+   * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+   * @param path - target file path inside the workspace.
+   * @param content - complete UTF-8 file text.
+   * @param options - optional version guard, create-only flag, and session override.
+   * @param signal - caller cancellation.
+   * @returns file identity, freshness version, byte size, and create/update operation tag.
+   */
+  @Remote
+  async writeFile(
+    workspaceFileScope: WorkspaceFileScope,
+    path: string,
+    content: string,
+    options: WorkspaceWriteFileOptions,
+    signal: AbortSignal,
+  ): Promise<WorkspaceWriteFileResult> {
+    signal.throwIfAborted()
+    const world = this.resolveExecution(workspaceFileScope, options.sessionId)
+    const byteLength = Buffer.byteLength(content, 'utf8')
+    if (byteLength > this.config.maxFileBytes) {
+      throw new RemoteError(
+        'workspace-file/too-large',
+        `"${path}" exceeds the ${this.config.maxFileBytes} byte write cap`,
+        { path, limit: this.config.maxFileBytes },
+      )
+    }
+    const { target, policy } = await this.prepareMutationTarget(world, path, signal, false)
+    const expected: FsWriteIntent | undefined = options.createIfAbsent === true
+      ? { kind: 'createIfAbsent' }
+      : options.expectedVersion !== undefined
+        ? { kind: 'replaceIfVersion', version: options.expectedVersion as FsVersion }
+        : undefined
+    try {
+      const written = await world.fs.writeText(target, content, expected, signal, policy)
+      const info = await world.fs.stat(target, signal)
+      return {
+        absolutePath: world.fs.processPath(target),
+        version: written.version,
+        ...(info?.size === undefined ? { bytes: byteLength } : { bytes: info.size }),
+        operation: written.operation,
+      }
+    } catch (error) {
+      mapFsMutationError(error, path, this.config.maxFileBytes)
+    }
+  }
+
+  /**
+   * Create a directory inside the Session's workspace under the active sandbox policy.
+   * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+   * @param path - directory path inside the workspace.
+   * @param options - optional recursion flag (default `true`) and session override.
+   * @param signal - caller cancellation.
+   * @returns canonical absolute path and workspace-relative path of the created directory.
+   */
+  @Remote
+  async createDirectory(
+    workspaceFileScope: WorkspaceFileScope,
+    path: string,
+    options: WorkspaceCreateDirectoryOptions,
+    signal: AbortSignal,
+  ): Promise<WorkspaceCreateDirectoryResult> {
+    signal.throwIfAborted()
+    const world = this.resolveExecution(workspaceFileScope, options.sessionId)
+    const { root, target, policy } = await this.prepareMutationTarget(world, path, signal, false)
+    const recursive = options.recursive ?? true
+    const extended = world.fs as FileSystem & ExtendedFsMutations
+    try {
+      let created: FsTarget
+      if (typeof extended.createDirectory === 'function') {
+        created = await extended.createDirectory(target, { recursive, signal, sandboxPolicy: policy })
+      } else if (this.isHostLocalFs(world)) {
+        await mkdir(world.fs.processPath(target), { recursive })
+        created = await world.fs.resolve(world.fs.processPath(target), { signal })
+      } else {
+        throw new RemoteError('workspace-file/unsupported', 'Active filesystem does not support createDirectory', {
+          path, operation: 'createDirectory',
+        })
+      }
+      return {
+        absolutePath: world.fs.processPath(created),
+        path: workspacePathOf(world.fs.fileUrl(root), world.fs.fileUrl(created)),
+      }
+    } catch (error) {
+      if (error instanceof RemoteError) throw error
+      mapFsMutationError(error, path)
+    }
+  }
+
+  /**
+   * Rename or move an entry within the Session's workspace under the active sandbox policy.
+   * Both source and destination paths must remain strictly inside the workspace root.
+   * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+   * @param fromPath - existing source path inside the workspace.
+   * @param toPath - destination path inside the workspace.
+   * @param options - optional session override.
+   * @param signal - caller cancellation.
+   * @returns canonical source/destination paths and the workspace-relative destination path.
+   */
+  @Remote
+  async renameEntry(
+    workspaceFileScope: WorkspaceFileScope,
+    fromPath: string,
+    toPath: string,
+    options: WorkspaceRenameEntryOptions,
+    signal: AbortSignal,
+  ): Promise<WorkspaceRenameEntryResult> {
+    signal.throwIfAborted()
+    const world = this.resolveExecution(workspaceFileScope, options.sessionId)
+    const source = await this.prepareMutationTarget(world, fromPath, signal, true)
+    const destination = await this.prepareMutationTarget(world, toPath, signal, true)
+    const existing = await world.fs.lstat(fromPath, { cwd: world.workspaceRoot }, signal)
+    if (existing === undefined) {
+      throw new RemoteError('workspace-file/not-found', `no entry at "${fromPath}"`, { path: fromPath })
+    }
+    const extended = world.fs as FileSystem & ExtendedFsMutations
+    try {
+      let renamed: FsTarget
+      if (typeof extended.renameEntry === 'function') {
+        renamed = await extended.renameEntry(source.target, destination.target, signal, source.policy)
+      } else if (this.isHostLocalFs(world)) {
+        const destProcessPath = world.fs.processPath(destination.target)
+        await mkdir(dirname(destProcessPath), { recursive: true })
+        await rename(world.fs.processPath(source.target), destProcessPath)
+        renamed = await world.fs.resolve(destProcessPath, { signal })
+      } else {
+        throw new RemoteError('workspace-file/unsupported', 'Active filesystem does not support renameEntry', {
+          path: fromPath, operation: 'renameEntry',
+        })
+      }
+      return {
+        fromAbsolutePath: world.fs.processPath(source.target),
+        toAbsolutePath: world.fs.processPath(renamed),
+        path: workspacePathOf(world.fs.fileUrl(source.root), world.fs.fileUrl(renamed)),
+      }
+    } catch (error) {
+      if (error instanceof RemoteError) throw error
+      mapFsMutationError(error, fromPath)
+    }
+  }
+
+  /**
+   * Delete a file or directory inside the Session's workspace under the active sandbox policy.
+   * Refuses deleting the workspace root itself or any path resolving outside the workspace.
+   * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+   * @param path - target entry path inside the workspace.
+   * @param options - optional recursive directory removal flag and session override.
+   * @param signal - caller cancellation.
+   * @returns canonical absolute path and deletion flag.
+   */
+  @Remote
+  async deleteEntry(
+    workspaceFileScope: WorkspaceFileScope,
+    path: string,
+    options: WorkspaceDeleteEntryOptions,
+    signal: AbortSignal,
+  ): Promise<WorkspaceDeleteEntryResult> {
+    signal.throwIfAborted()
+    const world = this.resolveExecution(workspaceFileScope, options.sessionId)
+    const { target, policy } = await this.prepareMutationTarget(world, path, signal, true)
+    const existing = await world.fs.lstat(path, { cwd: world.workspaceRoot }, signal)
+    if (existing === undefined) {
+      throw new RemoteError('workspace-file/not-found', `no entry at "${path}"`, { path })
+    }
+    const recursive = options.recursive ?? false
+    const extended = world.fs as FileSystem & ExtendedFsMutations
+    try {
+      let deleted: boolean
+      if (typeof extended.deleteEntry === 'function') {
+        deleted = await extended.deleteEntry(target, { recursive, signal, sandboxPolicy: policy })
+      } else if (this.isHostLocalFs(world)) {
+        await rm(world.fs.processPath(target), { recursive, force: false })
+        deleted = true
+      } else {
+        throw new RemoteError('workspace-file/unsupported', 'Active filesystem does not support deleteEntry', {
+          path, operation: 'deleteEntry',
+        })
+      }
+      return { absolutePath: world.fs.processPath(target), deleted }
+    } catch (error) {
+      if (error instanceof RemoteError) throw error
+      mapFsMutationError(error, path)
+    }
+  }
+
+  /**
+   * Upload binary bytes (base64-encoded over the Typert wire) into a file inside the Session's workspace.
+   * Enforces the configured `maxFileBytes` cap, sandbox policy, and workspace containment.
+   * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+   * @param path - destination file path inside the workspace.
+   * @param payload - base64-encoded bytes and optional session override.
+   * @param signal - caller cancellation.
+   * @returns file stat, create/update tag, and exact written byte count.
+   */
+  @Remote
+  async uploadBytes(
+    workspaceFileScope: WorkspaceFileScope,
+    path: string,
+    payload: WorkspaceUploadBytesPayload,
+    signal: AbortSignal,
+  ): Promise<WorkspaceUploadBytesResult> {
+    signal.throwIfAborted()
+    const bytes = decodeUploadBytes(payload)
+    if (bytes.byteLength > this.config.maxFileBytes) {
+      throw new RemoteError(
+        'workspace-file/too-large',
+        `"${path}" exceeds the ${this.config.maxFileBytes} byte upload cap`,
+        { path, limit: this.config.maxFileBytes },
+      )
+    }
+    const world = this.resolveExecution(workspaceFileScope, payload.sessionId)
+    const { target, policy } = await this.prepareMutationTarget(world, path, signal, false)
+    const existing = await world.fs.stat(target, signal)
+    if (existing !== undefined && existing.type !== 'file') {
+      throw new RemoteError('workspace-file/not-regular-file', `"${path}" is a ${existing.type}`, { path, kind: existing.type })
+    }
+    const extended = world.fs as FileSystem & ExtendedFsMutations
+    try {
+      if (typeof extended.writeBytes === 'function') {
+        const result = await extended.writeBytes(target, bytes, signal, policy)
+        return {
+          absolutePath: world.fs.processPath(target),
+          version: result.version,
+          bytes: result.bytes,
+          operation: result.operation,
+        }
+      }
+      if (this.isHostLocalFs(world)) {
+        const targetPath = world.fs.processPath(target)
+        await mkdir(dirname(targetPath), { recursive: true })
+        await fsWriteFile(targetPath, bytes)
+        const after = await world.fs.stat(target, signal)
+        return {
+          absolutePath: targetPath,
+          version: after?.version ?? `bytes:${bytes.byteLength}`,
+          bytes: after?.size ?? bytes.byteLength,
+          operation: existing === undefined ? 'create' : 'update',
+        }
+      }
+      throw new RemoteError('workspace-file/unsupported', 'Active filesystem does not support uploadBytes', {
+        path, operation: 'uploadBytes',
+      })
+    } catch (error) {
+      if (error instanceof RemoteError) throw error
+      mapFsMutationError(error, path, this.config.maxFileBytes)
+    }
+  }
+
+  /**
+   * Download raw bytes of a workspace-confined regular file under `maxFileBytes` (or a bounded byte range).
+   * Unlike preview `readBytes`, this endpoint strictly enforces workspace containment.
+   * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+   * @param path - regular file path inside the workspace.
+   * @param options - optional byte window and session override.
+   * @param signal - caller cancellation.
+   * @returns native file bytes with stat metadata, byte offset, and EOF marker.
+   */
+  @Remote
+  async downloadBytes(
+    workspaceFileScope: WorkspaceFileScope,
+    path: string,
+    options: WorkspaceDownloadBytesOptions,
+    signal: AbortSignal,
+  ): Promise<WorkspaceFileBytes> {
+    signal.throwIfAborted()
+    const world = this.resolveExecution(workspaceFileScope, options.sessionId)
+    const window = options.range === undefined ? undefined : this.resolveWindow(options.range, path)
+    const { root, workspaceRoot, entry } = await this.inspect(world, path, signal)
+    if (entry.type !== 'file') {
+      throw new RemoteError('workspace-file/not-regular-file', `"${path}" is a ${entry.type}`, { path, kind: entry.type })
+    }
+    const target = await this.confine(world.fs, root, workspaceRoot, path, signal)
+    const info = await world.fs.stat(target, signal)
+    if (info === undefined) {
+      throw new RemoteError('workspace-file/not-found', `no entry at "${path}"`, { path })
+    }
+    if (info.type !== 'file') {
+      throw new RemoteError('workspace-file/not-regular-file', `"${path}" is a ${info.type}`, { path, kind: info.type })
+    }
+    return this.readTargetBytes(world.fs, target, info, path, window, signal)
+  }
+
+  /**
+   * Resolve the active `fs`, `sandboxPolicy`, and `workspaceRoot` for a Session.
+   * Uses `agentPresets.serviceFor(agent, 'fs')` when the Session's Agent runs inside an
+   * isolated SSH or container environment, falling back cleanly to Host `this.ctx.fs`.
+   */
+  private resolveExecution(scope: WorkspaceFileScope, overrideSessionId?: SessionId): ExecutionWorld {
+    if (overrideSessionId !== undefined && overrideSessionId !== scope.sessionId) {
+      throw new RemoteError('gateway/bad-request', 'sessionId must match the authorized workspaceFileScope session', {})
+    }
+    const sessionId = overrideSessionId ?? scope.sessionId
+    const agent = this.ctx.get('agents')?.get(sessionId)
+    const presets = this.ctx.get('agentPresets') ?? agent?.ctx?.get('agentPresets')
+    const isolatedFs = agent === undefined ? undefined : presets?.serviceFor(agent, 'fs')
+    const isolatedPolicy = agent === undefined ? undefined : presets?.serviceFor(agent, 'sandboxPolicy')
+    const fs = isolatedFs ?? this.ctx.fs
+    const sandboxPolicy = isolatedPolicy ?? this.ctx.sandboxPolicy
+    const workspaceRoot = isolatedFs !== undefined && isolatedPolicy !== undefined
+      ? isolatedPolicy.workspaceRoot
+      : scope.workspaceRoot
+    return {
+      fs,
+      sandboxPolicy,
+      workspaceRoot,
+      sessionId,
+      isRemoteFs: isolatedFs !== undefined,
+    }
+  }
+
+  private isHostLocalFs(world: ExecutionWorld): boolean {
+    return !world.isRemoteFs || world.fs.processPathFromHostPath(world.workspaceRoot) !== undefined
+  }
+
+  private async prepareMutationTarget(
+    world: ExecutionWorld,
+    path: string,
+    signal: AbortSignal,
+    refuseWorkspaceRoot: boolean,
+  ): Promise<{ root: FsTarget; target: FsTarget; policy: SandboxExecutionPolicy }> {
+    if (path.length === 0 || path.includes(NUL)) {
+      throw new RemoteError('gateway/bad-request', 'path is required and must not contain NUL bytes', {})
+    }
+    const session = this.ctx.get('sessions')?.get(world.sessionId)
+    const basePolicy = world.sandboxPolicy.resolve(session === undefined ? undefined : { session })
+    const policy: SandboxExecutionPolicy = {
+      ...basePolicy,
+      workspaceRoot: world.workspaceRoot,
+    }
+    if (policy.mode === 'read-only') {
+      throw new RemoteError('workspace-file/sandbox-denied', `Mutations are denied under read-only mode for "${path}"`, { path })
+    }
+    const root = await world.fs.resolve(world.workspaceRoot, { signal })
+    const target = await this.confine(world.fs, root, world.workspaceRoot, path, signal)
+    if (refuseWorkspaceRoot && target.targetKey === root.targetKey) {
+      throw new RemoteError('workspace-file/outside-workspace', `"${path}" cannot target the workspace root itself`, { path })
+    }
+    return { root, target, policy }
+  }
+
+  private async readTargetBytes(
+    fs: FileSystem,
+    target: FsTarget,
+    info: FsInfo,
+    path: string,
+    window: { offset: number; length: number } | undefined,
+    signal: AbortSignal,
+  ): Promise<WorkspaceFileBytes> {
+    if (window !== undefined) {
+      const { offset, length } = window
+      const data = await fs.readByteRange(target, window, signal)
+      const eof = info.size === undefined ? data.length < length : offset + data.length >= info.size
+      return { ...this.statOf(fs, target, info), offset, data, eof }
+    }
+    const limit = this.config.maxFileBytes
+    const data = await fs.readBytes(target, signal, limit).catch((cause: unknown) => {
+      if (errorCodeOf(cause) === 'FS_TOO_LARGE') {
+        throw new RemoteError('workspace-file/too-large', `"${path}" exceeds the ${limit} byte full-file cap`, { path, limit }, { cause })
+      }
+      throw cause
+    })
+    return { ...this.statOf(fs, target, info), offset: 0, data, eof: true }
+  }
+
+  private async relativePath(world: ExecutionWorld, baseFile: string, path: string, signal: AbortSignal): Promise<string> {
     const relative = path.replace(/\\/g, '/')
     if (relative.length === 0 || relative.startsWith('/') || /^[a-z][a-z\d+.-]*:/iu.test(relative) || relative.includes(NUL)) {
       throw new RemoteError('gateway/bad-request', 'path must be relative when baseFile is provided', {})
     }
-    const { target } = await this.locateFile(scope, baseFile, signal)
-    const absolute = this.ctx.fs.processPath(target)
+    const { target } = await this.locateFile(world, baseFile, signal)
+    const absolute = world.fs.processPath(target)
     const paths = absolute.startsWith('/') ? posix : win32
     return paths.resolve(paths.dirname(absolute), relative)
   }
@@ -379,20 +807,21 @@ export class WorkspaceFiles extends TypertRemoteService {
     }
     return { offset, length }
   }
+
   /**
    * Inspect the requested path itself before resolution follows its final
-   * component. Directory containment is checked separately by `list`.
+   * component. Directory containment is checked separately by `list` and mutations.
    */
   private async inspect(
-    workspaceFileScope: WorkspaceFileScope,
+    world: ExecutionWorld,
     path: string,
     signal: AbortSignal,
   ): Promise<{ root: FsTarget; workspaceRoot: string; entry: FsPathInfo }> {
     if (path.length === 0) throw new RemoteError('gateway/bad-request', 'path is required', {})
-    const { workspaceRoot } = workspaceFileScope
-    const root = await this.ctx.fs.resolve(workspaceRoot, { signal })
+    const { workspaceRoot, fs } = world
+    const root = await fs.resolve(workspaceRoot, { signal })
     // Gate on the path itself before anything follows it.
-    const entry = await this.ctx.fs.lstat(path, { cwd: workspaceRoot }, signal)
+    const entry = await fs.lstat(path, { cwd: workspaceRoot }, signal)
     if (entry === undefined) {
       throw new RemoteError('workspace-file/not-found', `no entry at "${path}"`, { path })
     }
@@ -400,9 +829,9 @@ export class WorkspaceFiles extends TypertRemoteService {
   }
 
   /** Resolve an inspected path and refuse it unless the workspace contains it. */
-  private async confine(root: FsTarget, workspaceRoot: string, path: string, signal: AbortSignal): Promise<FsTarget> {
-    const target = await this.ctx.fs.resolve(path, { cwd: workspaceRoot, signal })
-    if (!this.ctx.fs.contains(root, target)) {
+  private async confine(fs: FileSystem, root: FsTarget, workspaceRoot: string, path: string, signal: AbortSignal): Promise<FsTarget> {
+    const target = await fs.resolve(path, { cwd: workspaceRoot, signal })
+    if (!fs.contains(root, target)) {
       throw new RemoteError('workspace-file/outside-workspace', `"${path}" is outside the workspace`, { path })
     }
     return target
@@ -414,16 +843,16 @@ export class WorkspaceFiles extends TypertRemoteService {
    * changed kind in between.
    */
   private async locateFile(
-    workspaceFileScope: WorkspaceFileScope,
+    world: ExecutionWorld,
     path: string,
     signal: AbortSignal,
   ): Promise<{ target: FsTarget; info: FsInfo }> {
-    const { workspaceRoot, entry } = await this.inspect(workspaceFileScope, path, signal)
+    const { workspaceRoot, entry } = await this.inspect(world, path, signal)
     if (entry.type !== 'file') {
       throw new RemoteError('workspace-file/not-regular-file', `"${path}" is a ${entry.type}`, { path, kind: entry.type })
     }
-    const target = await this.ctx.fs.resolve(path, { cwd: workspaceRoot, signal })
-    const info = await this.ctx.fs.stat(target, signal)
+    const target = await world.fs.resolve(path, { cwd: workspaceRoot, signal })
+    const info = await world.fs.stat(target, signal)
     if (info === undefined) {
       throw new RemoteError('workspace-file/not-found', `no entry at "${path}"`, { path })
     }
@@ -433,18 +862,18 @@ export class WorkspaceFiles extends TypertRemoteService {
     return { target, info }
   }
 
-  private statOf(target: FsTarget, info: FsInfo): WorkspaceFileStat {
+  private statOf(fs: FileSystem, target: FsTarget, info: FsInfo): WorkspaceFileStat {
     return {
-      absolutePath: this.ctx.fs.processPath(target),
+      absolutePath: fs.processPath(target),
       version: info.version,
       ...info.size === undefined ? {} : { bytes: info.size },
     }
   }
 
   /** Stream the file as text and cut the page, classifying the backend's non-text refusal. */
-  private async cutPage(target: FsTarget, offset: number, limit: number, signal: AbortSignal, path: string): Promise<Page> {
+  private async cutPage(fs: FileSystem, target: FsTarget, offset: number, limit: number, signal: AbortSignal, path: string): Promise<Page> {
     try {
-      return await cutPage(await this.ctx.fs.streamText(target, signal), offset, limit, this.config.maxBytes, path)
+      return await cutPage(await fs.streamText(target, signal), offset, limit, this.config.maxBytes, path)
     } catch (error: unknown) {
       if (isNotTextRefusal(error)) {
         throw new RemoteError('workspace-file/not-text', `"${path}" is not UTF-8 text`, { path }, { cause: error })
@@ -460,7 +889,7 @@ export class WorkspaceFiles extends TypertRemoteService {
  * identity is shared across the package boundary.
  */
 function isNotTextRefusal(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'FS_NOT_TEXT'
+  return errorCodeOf(error) === 'FS_NOT_TEXT'
 }
 
 export default WorkspaceFiles

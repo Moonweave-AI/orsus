@@ -15,6 +15,8 @@ const MIB = 1024 * 1024
 export const PREFIX_LABEL = 'orsus.prefix'
 /** Label carrying the environment id. */
 export const ENVIRONMENT_LABEL = 'orsus.environment'
+/** Label carrying the snapshot id on snapshot archive volumes and helper containers. */
+export const SNAPSHOT_LABEL = 'orsus.snapshot'
 
 /** Engine object names of one environment. */
 export interface EnvironmentNames {
@@ -95,6 +97,46 @@ export function labelsOf(prefix: string, id: EnvironmentId): Record<string, stri
   return { [PREFIX_LABEL]: prefix, [ENVIRONMENT_LABEL]: id }
 }
 
+/**
+ * Derive the named Engine volume holding archived persistent volume tarballs for one snapshot.
+ * @param prefix - configured name prefix.
+ * @param id - environment id.
+ * @param snapId - short unique snapshot id.
+ * @returns `<prefix>-snap-<envId>-<snapId>`.
+ */
+export function snapshotArchiveVolumeName(prefix: string, id: EnvironmentId, snapId: string): string {
+  return `${prefix}-snap-${id}-${snapId}`
+}
+
+/**
+ * Derive the Docker repository and tag used by `POST /commit` for one snapshot.
+ * @param prefix - configured name prefix.
+ * @param id - environment id.
+ * @param snapId - short unique snapshot id.
+ * @returns lowercase repository, tag, and combined `repo:tag` reference.
+ */
+export function snapshotImageRepoTag(
+  prefix: string,
+  id: EnvironmentId,
+  snapId: string,
+): { readonly repo: string; readonly tag: string; readonly ref: string } {
+  const safeId = id.toLowerCase().replace(/[^a-z0-9_.-]+/gu, '-')
+  const repo = `${prefix}-snap-${safeId}`
+  const tag = `s-${snapId.toLowerCase().replace(/[^a-z0-9_.-]+/gu, '-')}`
+  return { repo, tag, ref: `${repo}:${tag}` }
+}
+
+/**
+ * Labels set on snapshot archive volumes and transient archiver/restorer containers.
+ * @param prefix - configured name prefix.
+ * @param id - environment id.
+ * @param snapId - snapshot id.
+ * @returns the label map.
+ */
+export function snapshotLabelsOf(prefix: string, id: EnvironmentId, snapId: string): Record<string, string> {
+  return { [PREFIX_LABEL]: prefix, [ENVIRONMENT_LABEL]: id, [SNAPSHOT_LABEL]: snapId }
+}
+
 /** Inputs of {@link containerBody}. */
 export interface ContainerPlan {
   /** Settings of the provider. */
@@ -107,6 +149,10 @@ export interface ContainerPlan {
   readonly socketDirectory: string | undefined
   /** Egress attachment, or `undefined` when no gateway is configured. */
   readonly egress: EgressAttachment | undefined
+  /** Optional committed snapshot image reference replacing `spec.image` when recreating on restore. */
+  readonly imageOverride?: string | undefined
+  /** Optional Docker network name replacing the per-environment internal network (used for explicit balanced egress fallback). */
+  readonly networkModeOverride?: string | undefined
 }
 
 /** Route argument of the in-image relay: `<tcp|dns>:<port>=<socket path>`. */
@@ -167,7 +213,7 @@ export function containerBody(plan: ContainerPlan): Record<string, unknown> {
     ? []
     : [{ Type: 'bind', Source: plan.socketDirectory, Target: EXEC_STDIO_GUEST_SOCKET_DIRECTORY, ReadOnly: false }]
   return {
-    Image: spec.image,
+    Image: plan.imageOverride ?? spec.image,
     User: docker.user,
     WorkingDir: docker.workspacePath,
     Env: Object.entries(egress?.env ?? {}).map(([name, value]) => `${name}=${value}`),
@@ -181,7 +227,7 @@ export function containerBody(plan: ContainerPlan): Record<string, unknown> {
     Tty: false,
     HostConfig: {
       Privileged: false,
-      NetworkMode: names.network,
+      NetworkMode: plan.networkModeOverride ?? names.network,
       ReadonlyRootfs: true,
       CapDrop: ['ALL'],
       SecurityOpt: ['no-new-privileges:true'],
@@ -211,6 +257,74 @@ export function containerBody(plan: ContainerPlan): Record<string, unknown> {
         // The tunnel reaches the Host through the Engine API, so no Host path enters the container.
         ...(tunnelled ? [] : egress?.mounts ?? []).map(mount => ({ Type: 'bind', Source: mount.source, Target: mount.target, ReadOnly: mount.readOnly })),
       ],
+    },
+  }
+}
+
+/** One persistent volume entry paired with its archive file inside a snapshot archive volume. */
+export interface SnapshotVolumeBinding {
+  /** Engine volume name of the live persistent volume. */
+  readonly engineVolume: string
+  /** Tar archive filename stored inside the snapshot archive volume. */
+  readonly archiveFile: string
+}
+
+/**
+ * Build a locked-down transient helper container document to archive or restore persistent environment volumes
+ * (including `/workspace` and `/workspace/.chromium-profile`) into or from `<prefix>-snap-<envId>-<snapId>`.
+ * @param options - mode (`'archive'` or `'restore'`), image, docker settings, environment id, snapId, archive volume, and volume bindings.
+ * @returns JSON document for `POST /containers/create`.
+ */
+export function snapshotTransferContainerBody(options: {
+  readonly mode: 'archive' | 'restore'
+  readonly image: string
+  readonly docker: DockerSpec
+  readonly id: EnvironmentId
+  readonly snapId: string
+  readonly archiveVolume: string
+  readonly volumes: readonly SnapshotVolumeBinding[]
+}): Record<string, unknown> {
+  const { mode, image, docker, id, snapId, archiveVolume, volumes } = options
+  const commands = volumes.map((vol, index) => {
+    const dir = `/mnt/v${index}`
+    const archivePath = `/snap/${vol.archiveFile}`
+    return mode === 'archive'
+      ? `tar -cf ${archivePath} -C ${dir} .`
+      : `find ${dir} -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + && tar -xf ${archivePath} -C ${dir}`
+  })
+  const mounts = [
+    {
+      Type: 'volume',
+      Source: archiveVolume,
+      Target: '/snap',
+      ReadOnly: mode === 'restore',
+    },
+    ...volumes.map((vol, index) => ({
+      Type: 'volume',
+      Source: vol.engineVolume,
+      Target: `/mnt/v${index}`,
+      ReadOnly: mode === 'archive',
+    })),
+  ]
+  return {
+    Image: image,
+    User: docker.user,
+    Cmd: ['sh', '-c', `set -eu; ${commands.join('; ')}`],
+    Labels: snapshotLabelsOf(docker.namePrefix, id, snapId),
+    OpenStdin: false,
+    Tty: false,
+    HostConfig: {
+      Privileged: false,
+      NetworkMode: 'none',
+      ReadonlyRootfs: true,
+      CapDrop: ['ALL'],
+      SecurityOpt: ['no-new-privileges:true'],
+      Init: true,
+      PidsLimit: docker.pidsLimit,
+      Memory: 256 * MIB,
+      MemorySwap: 256 * MIB,
+      Tmpfs: { '/tmp': 'rw,nosuid,nodev,size=64m' },
+      Mounts: mounts,
     },
   }
 }

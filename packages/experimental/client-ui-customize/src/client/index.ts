@@ -18,7 +18,12 @@ import { en, NS, zh, type CustomizeKey } from './locales.ts'
 import { memberPage } from './member-page.ts'
 import { AgentsSettings, CredentialsSettings, WorkspaceSettings } from './Settings.tsx'
 import { SettingsController } from './settings-controller.ts'
-import type { ConfigSlotsSnapshot, CustomizeNavTarget, CustomizeTab, LocalizedPair, MarketClient, MarketSearchEntry, ModelOption } from './types.ts'
+import {
+  resolveExtensionCategory,
+  type ConfigSlotsSnapshot, type CustomizeNavTarget, type CustomizeTab, type LocalizedPair,
+  type MarketClient, type MarketEntryMetadata, type MarketExtensionKind, type MarketSearchEntry,
+  type ModelOption,
+} from './types.ts'
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -55,6 +60,12 @@ interface RemotePluginMarketLike {
         readonly title?: string | { readonly en: string; readonly zh?: string }
         readonly description?: string | { readonly en: string; readonly zh?: string }
         readonly defaultVersion?: string
+        readonly kind?: MarketExtensionKind
+        readonly metadata?: {
+          readonly category?: string
+          readonly keywords?: readonly string[]
+          readonly labels?: readonly string[]
+        }
         readonly installation?: { readonly status: string }
         readonly versions?: readonly { readonly version: string; readonly install?: { readonly spec: string }; readonly trust?: string }[]
       }[]
@@ -83,6 +94,50 @@ function pairOf(value: string | { readonly en: string; readonly zh?: string } | 
 function textOf(value: string | { readonly en: string; readonly zh?: string } | undefined, fallback: string): string {
   if (value === undefined) return fallback
   return typeof value === 'string' ? value : value.en
+}
+
+function inferMarketKind(entry: {
+  readonly name: string
+  readonly kind?: MarketExtensionKind | undefined
+  readonly metadata?: {
+    readonly category?: string | undefined
+    readonly keywords?: readonly string[] | undefined
+    readonly labels?: readonly string[] | undefined
+  } | undefined
+}): MarketExtensionKind {
+  if (entry.kind === 'plugin' || entry.kind === 'mcp' || entry.kind === 'skill') return entry.kind
+  const hay = [
+    entry.name,
+    entry.metadata?.category ?? '',
+    ...(entry.metadata?.keywords ?? []),
+    ...(entry.metadata?.labels ?? []),
+  ].join(' ').toLowerCase()
+  if (/(?:^|\b)mcp(?:\b|$)|mcp-server|connector/.test(hay)) return 'mcp'
+  if (/(?:^|\b)skill(?:s)?(?:\b|$)|playbook/.test(hay)) return 'skill'
+  return 'plugin'
+}
+
+function normalizeMarketMetadata(raw: {
+  readonly category?: string | undefined
+  readonly keywords?: readonly string[] | undefined
+  readonly labels?: readonly string[] | undefined
+} | undefined): MarketEntryMetadata | undefined {
+  if (raw === undefined) return undefined
+  const category = raw.category?.trim()
+  const keywords = raw.keywords?.filter(item => typeof item === 'string' && item.trim() !== '')
+  const labels = raw.labels?.filter(item => typeof item === 'string' && item.trim() !== '')
+  if (
+    (category === undefined || category === '')
+    && (keywords === undefined || keywords.length === 0)
+    && (labels === undefined || labels.length === 0)
+  ) {
+    return undefined
+  }
+  return {
+    ...(category === undefined || category === '' ? {} : { category }),
+    ...(keywords === undefined || keywords.length === 0 ? {} : { keywords }),
+    ...(labels === undefined || labels.length === 0 ? {} : { labels }),
+  }
 }
 
 function createMarketClient(ctx: Context): MarketClient {
@@ -114,10 +169,22 @@ function createMarketClient(ctx: Context): MarketClient {
           const status = entry.installation?.status
           const titleLocalized = pairOf(entry.title)
           const descLocalized = pairOf(entry.description)
+          const metadata = normalizeMarketMetadata(entry.metadata)
+          const keywords = metadata?.keywords
+          const nameText = textOf(entry.title, entry.name)
+          const descText = textOf(entry.description, '')
+          const kind = inferMarketKind(entry)
+          const category = resolveExtensionCategory({
+            rawCategory: metadata?.category,
+            id: entry.name,
+            name: nameText,
+            desc: descText,
+            keywords: [...(keywords ?? []), ...(metadata?.labels ?? [])],
+          })
           out.push({
             id: entry.name,
-            name: textOf(entry.title, entry.name),
-            desc: textOf(entry.description, ''),
+            name: nameText,
+            desc: descText,
             ...(titleLocalized === undefined ? {} : { titleLocalized }),
             ...(descLocalized === undefined ? {} : { descLocalized }),
             ...(chosen?.version === undefined ? {} : { version: chosen.version }),
@@ -125,6 +192,10 @@ function createMarketClient(ctx: Context): MarketClient {
             installed: status === 'installed' || status === 'provided' || status === 'update-available' || status === 'different-version',
             official: entry.name.startsWith('@moonweaveai/') || chosen?.trust === 'verified',
             ...(indexTitle === '' ? {} : { indexTitle }),
+            kind,
+            category,
+            ...(keywords === undefined ? {} : { keywords }),
+            ...(metadata === undefined ? {} : { metadata }),
           })
         }
       }

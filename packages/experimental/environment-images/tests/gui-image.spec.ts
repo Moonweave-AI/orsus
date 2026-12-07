@@ -21,11 +21,23 @@ describe('env-gui image', () => {
     expect(check?.argv.join(' ')).toContain('= root')
   })
 
-  it('starts the lazy browser service on a writable profile with XDG directories beside it', () => {
+  it('starts one unified lazy Chromium on DISPLAY=:99 with persistent /workspace/.chromium-profile and CDP on 9222', () => {
     const browser = recipe.lazyServices.find(service => service.name === 'browser')
-    expect(browser?.argv.slice(0, 4)).toEqual(['env', 'XDG_CONFIG_HOME=/tmp/gui-browser/xdg-config', 'XDG_CACHE_HOME=/tmp/gui-browser/xdg-cache', 'chromium'])
-    expect(browser?.argv).toContain('--user-data-dir=/tmp/gui-browser/profile')
+    expect(browser?.argv.slice(0, 6)).toEqual([
+      'env',
+      'DISPLAY=:99',
+      'DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/orsus-dbus.sock',
+      'XDG_CONFIG_HOME=/workspace/.chromium-profile/.xdg-config',
+      'XDG_CACHE_HOME=/tmp/gui-browser/xdg-cache',
+      'chromium',
+    ])
+    expect(browser?.argv).toContain('--user-data-dir=/workspace/.chromium-profile')
+    expect(browser?.argv).toContain('--remote-debugging-port=9222')
+    expect(browser?.argv.some(arg => arg.includes('/tmp/gui-browser/profile'))).toBe(false)
     expect(browser?.argv.some(arg => arg.includes('/home/agent'))).toBe(false)
+    expect(dockerfile).toContain('CHROMIUM_USER_DATA_DIR=/workspace/.chromium-profile')
+    expect(dockerfile).toContain('novnc')
+    expect(dockerfile).toContain('websockify')
   })
 })
 
@@ -62,7 +74,14 @@ describe('env-gui policy directory', () => {
   })
 
   it('names the process each lazy service leaves running, past a leading env and its variable arguments', () => {
-    expect(shippedRecipes()['env-gui'].recipe.lazyServices.map(service => serviceProcessName(service.argv))).toEqual(['Xvfb', 'x11vnc', 'chromium'])
+    expect(shippedRecipes()['env-gui'].recipe.lazyServices.map(service => serviceProcessName(service.argv))).toEqual([
+      'Xvfb',
+      'dbus-daemon',
+      'xfce4-session',
+      'x11vnc',
+      'websockify',
+      'chromium',
+    ])
     expect(serviceProcessName(['/usr/bin/Xvfb', ':99'])).toBe('Xvfb')
     expect(serviceProcessName(['env', 'A=1', 'B_2=x=y', '/usr/lib/chromium/chromium', 'FOO=not-a-variable-here'])).toBe('chromium')
   })

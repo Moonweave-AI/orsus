@@ -11,6 +11,7 @@ import { PluginArtworkTerminal } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ViewSurface } from '../types.ts'
 import { EnvironmentTab, type EnvironmentTabInjected } from './EnvironmentTab.tsx'
 import { EnvironmentViewModel, type EnvironmentViewRemote } from './model.ts'
+import { resolveSshProfilesRemote } from './ssh-profiles.ts'
 import { en, NS, zh } from './locales.ts'
 
 /** Tab kind opened by the Overview popover and by approval cards. */
@@ -67,7 +68,7 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
           model = new EnvironmentViewModel(sessionId, remote, surface, (next) => { surface = next })
           models.set(sessionId, model)
         }
-        return { model, hooks: { view: model.state } }
+        return { model, hooks: { view: model.state }, sshProfiles: resolveSshProfilesRemote(scope) }
       },
     }, EnvironmentTab)), 'environment-view: body')
     const opener: EnvironmentViewOpener = {

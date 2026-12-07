@@ -71,6 +71,13 @@ declare module '@moonweaveai/cordis' {
      * @param sessionId - Session whose viewer can now submit input.
      */
     'environment/takeover-input-ready'(sessionId: SessionId): void
+    /**
+     * Standalone Agent pause state toggled for a Session.
+     * @mode emit
+     * @param sessionId - Session whose pause state changed.
+     * @param paused - `true` when paused, `false` when resumed.
+     */
+    'environment/pause'(sessionId: SessionId, paused: boolean): void
   }
 }
 
@@ -124,6 +131,7 @@ export class EnvironmentTakeover extends Service {
 
   private readonly starting = new Set<SessionId>()
   private readonly active = new Map<SessionId, ActiveTakeover>()
+  private readonly paused = new Map<SessionId, PromiseWithResolvers<void>>()
   private readonly summarizers = new Set<TakeoverSummarizer>()
   private readonly startListeners = new Set<(takeover: TakeoverRecord, signal: AbortSignal) => void | Promise<void>>()
   private auditTail = Promise.resolve()
@@ -149,9 +157,13 @@ export class EnvironmentTakeover extends Service {
         return await next()
       }),
       ctx.on('environment/changed', (sessionId) => { this.returnQuietly(sessionId, 'released') }),
-      ctx.on('agent/disposed', ({ agent }) => { this.returnQuietly(agent.id, 'released') }),
+      ctx.on('agent/disposed', ({ agent }) => {
+        this.setPaused(agent.id, false)
+        this.returnQuietly(agent.id, 'released')
+      }),
       async () => {
         this.disposing = true
+        for (const sessionId of [...this.paused.keys()]) this.setPaused(sessionId, false)
         await Promise.all([...this.active.keys()].map(id => this.returnControl(id, 'released').catch((error: unknown) => {
           const entry = this.active.get(id)
           const releaseFailed = error instanceof EnvironmentViewError && error.code === 'VIEW_INPUT_RELEASE_FAILED'
@@ -352,21 +364,63 @@ export class EnvironmentTakeover extends Service {
   }
 
   /**
-   * Wait while a human controls the Session's environment. Used by the tool gate; callable by any Host code that must not
-   * act on the environment during a takeover.
+   * Read whether a Session is paused independently of an active input takeover.
+   * @param sessionId - Session to inspect.
+   * @returns `true` while the Session is paused.
+   */
+  isPaused(sessionId: SessionId): boolean {
+    return this.paused.has(sessionId)
+  }
+
+  /**
+   * Pause or resume a Session's Agent tool execution independently of interactive surface takeover.
+   * @param sessionId - Session to pause or resume.
+   * @param next - `true` to pause new tool calls, `false` to resume them.
+   * @returns the resulting pause state.
+   */
+  setPaused(sessionId: SessionId, next: boolean): boolean {
+    const existing = this.paused.get(sessionId)
+    if (next) {
+      if (existing !== undefined) return true
+      this.paused.set(sessionId, Promise.withResolvers<void>())
+      try {
+        this.ctx.emit('environment/pause', sessionId, true)
+      } catch (_observerFailed) {
+        this.ctx.logger.warn('A pause observer could not be notified.')
+      }
+      return true
+    }
+    if (existing === undefined) return false
+    this.paused.delete(sessionId)
+    existing.resolve()
+    try {
+      this.ctx.emit('environment/pause', sessionId, false)
+    } catch (_observerFailed) {
+      this.ctx.logger.warn('A pause observer could not be notified.')
+    }
+    return false
+  }
+
+  /**
+   * Wait while a human controls the Session's environment or while the Agent is paused. Used by the tool gate;
+   * callable by any Host code that must not act on the environment during a takeover or pause.
    * @param sessionId - Session to wait on.
    * @param signal - stops this caller waiting.
-   * @returns resolution once no takeover is in progress for the Session.
+   * @returns resolution once neither a takeover nor a standalone pause is active for the Session.
    */
   async waitForReturn(sessionId: SessionId, signal: AbortSignal): Promise<void> {
-    for (let entry = this.active.get(sessionId); entry !== undefined; entry = this.active.get(sessionId)) {
+    for (;;) {
+      const entry = this.active.get(sessionId)
+      const pauseGate = this.paused.get(sessionId)
+      if (entry === undefined && pauseGate === undefined) return
       signal.throwIfAborted()
       const cancelled = Promise.withResolvers<never>()
       const abort = (): void => { cancelled.reject(abortReason(signal)) }
       signal.addEventListener('abort', abort, { once: true })
       try {
-        await Promise.race([entry.done.promise, cancelled.promise])
-        if (entry.shutdownFailure !== undefined) throw entry.shutdownFailure
+        const blocker = entry !== undefined ? entry.done.promise : (pauseGate?.promise ?? Promise.resolve())
+        await Promise.race([blocker, cancelled.promise])
+        if (entry?.shutdownFailure !== undefined) throw entry.shutdownFailure
       } finally {
         signal.removeEventListener('abort', abort)
       }

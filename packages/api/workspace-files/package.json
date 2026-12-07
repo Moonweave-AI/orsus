@@ -63,6 +63,8 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-preset-registry": "workspace:*",
     "@moonweaveai/orsus-api-gateway": "workspace:*",
     "@moonweaveai/orsus-api-remote-access": "workspace:*",
     "@moonweaveai/orsus-client-connection": "workspace:*",
@@ -70,6 +72,7 @@
     "@moonweaveai/orsus-client-ui-slots": "workspace:*",
     "@moonweaveai/orsus-fs": "workspace:*",
     "@moonweaveai/orsus-remote-mock": "workspace:*",
+    "@moonweaveai/orsus-sandbox": "workspace:*",
     "@moonweaveai/orsus-sandbox-policy": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
     "@moonweaveai/orsus-session-persistence": "workspace:*",

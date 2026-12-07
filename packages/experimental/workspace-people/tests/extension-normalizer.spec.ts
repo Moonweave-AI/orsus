@@ -1,0 +1,402 @@
+/**
+ * Integration tests for ExtensionNormalizer: all 4 canonical tracks (Orsus bundle, MCP server,
+ * Skill, and third-party / Claude Code plugin) plus inspectExtensionSource, installExtensionFromSource,
+ * and importMcpServersJson workspace actions.
+ */
+import { createHash } from 'node:crypto'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import SkillRegistry from '@moonweaveai/orsus-skill'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
+import {
+  inspectInternetExtension, normalizeSkillMarkdown, parseMcpServersPayload,
+} from '../src/index.ts'
+import { setup, type Host } from './harness.ts'
+
+const hosts: Host[] = []
+const tempDirs: string[] = []
+const originalOrsusHome = process.env.ORSUS_HOME
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+  if (originalOrsusHome === undefined) delete process.env.ORSUS_HOME
+  else process.env.ORSUS_HOME = originalOrsusHome
+  for (const host of hosts.splice(0).reverse()) await host.ctx.fiber.dispose()
+  for (const dir of tempDirs.splice(0)) await rm(dir, { recursive: true, force: true })
+})
+
+async function makeTempHome(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'orsus-ext-norm-'))
+  tempDirs.push(dir)
+  return dir
+}
+
+function fakeFetch(routes: Readonly<Record<string, string | object>>): typeof fetch {
+  return vi.fn(async (input: string | URL | Request): Promise<Response> => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+    const match = routes[url]
+    if (match === undefined) return new Response('Not found', { status: 404 })
+    if (typeof match === 'string') return new Response(match, { status: 200 })
+    return new Response(JSON.stringify(match), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  }) as typeof fetch
+}
+
+describe('ExtensionNormalizer pure helpers', () => {
+  it('synthesizes canonical YAML frontmatter and SHA-256 digest for raw SKILL.md without frontmatter', () => {
+    const plan = normalizeSkillMarkdown(
+      '# Incident Triage\n\nCollect logs from Sentry and summarize the root cause.',
+      {
+        name: 'incident-triage',
+        source: 'https://raw.githubusercontent.com/acme/ops/main/skills/incident-triage/SKILL.md',
+      },
+    )
+    expect(plan.slug).toBe('incident-triage')
+    expect(plan.category).toBe('data-ops')
+    expect(plan.markdown).toContain('---')
+    expect(plan.markdown).toContain('name: incident-triage')
+    expect(plan.markdown).toContain('category: "data-ops"')
+    expect(plan.markdown).toContain('version: "1.0.0"')
+    const expectedHash = createHash('sha256')
+      .update(`${plan.slug}\0${plan.description}\0${plan.body}`)
+      .digest('hex')
+    expect(plan.digest).toBe(`sha256:${expectedHash}`)
+  })
+
+  it('parses standard { "mcpServers": { ... } } payloads with stdio env/cwd and HTTP headers', () => {
+    const payload = JSON.stringify({
+      mcpServers: {
+        github: {
+          command: 'npx',
+          args: ['-y', '@modelcontextprotocol/server-github'],
+          env: { GITHUB_PERSONAL_ACCESS_TOKEN: 'ghp_demo' },
+          cwd: '/tmp/repo',
+        },
+        notion: {
+          url: 'https://mcp.notion.com/mcp',
+          headers: { Authorization: 'Bearer secret' },
+        },
+      },
+    })
+    const plans = parseMcpServersPayload(payload)
+    expect(plans).toHaveLength(2)
+    expect(plans[0]).toMatchObject({
+      serverName: 'github',
+      transport: 'stdio',
+      command: 'npx',
+      args: ['-y', '@modelcontextprotocol/server-github'],
+      env: { GITHUB_PERSONAL_ACCESS_TOKEN: 'ghp_demo' },
+      cwd: '/tmp/repo',
+      category: 'development',
+    })
+    expect(plans[1]).toMatchObject({
+      serverName: 'notion',
+      transport: 'streamable-http',
+      url: 'https://mcp.notion.com/mcp',
+      headers: { Authorization: 'Bearer secret' },
+      category: 'docs',
+    })
+  })
+})
+
+describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
+  it('Track 1: detects and installs an official Orsus bundle via ctx.pluginManager', async () => {
+    const fetchMock = fakeFetch({
+      'https://raw.githubusercontent.com/moonweave/orsus-pack/HEAD/package.json': {
+        name: '@moonweaveai/orsus-sample-pack',
+        version: '1.2.0',
+        description: 'Official research sample bundle',
+        orsus: { bundle: { patch: './cordis.patch.yml' } },
+      },
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const host = await setup({
+      bundles: [],
+      servers: [],
+    })
+    hosts.push(host)
+    const admin = host.human(host.owner)
+    host.manager.installBundle.mockImplementationOnce(async (spec: string) => {
+      host.bundles.push({
+        name: '@moonweaveai/orsus-sample-pack',
+        installed: true,
+        enabled: true,
+        official: true,
+        availability: 'profile',
+        source: spec,
+        version: '1.2.0',
+      })
+      return {
+        changed: true,
+        application: 'applied',
+        stage: 'install',
+        target: spec,
+        bundle: '@moonweaveai/orsus-sample-pack',
+      }
+    })
+
+    const inspected = await host.act('inspectExtensionSource', {
+      source: 'https://github.com/moonweave/orsus-pack',
+    }, admin)
+    expect(inspected).toMatchObject({
+      ok: true,
+      value: {
+        track: 'orsus-bundle',
+        name: '@moonweaveai/orsus-sample-pack',
+        category: 'research',
+      },
+    })
+
+    const installed = await host.act('installExtensionFromSource', {
+      source: 'https://github.com/moonweave/orsus-pack',
+    }, admin)
+    expect(installed).toMatchObject({
+      ok: true,
+      value: {
+        track: 'orsus-bundle',
+        installedBundles: ['@moonweaveai/orsus-sample-pack'],
+      },
+    })
+    expect(host.manager.installBundle).toHaveBeenCalledWith('https://github.com/moonweave/orsus-pack.git')
+  })
+
+  it('Track 2: normalizes MCP JSON, npx, uvx, and HTTP URLs into mcp-client config, probes tools, and grants Residents', async () => {
+    const entries: Array<{ options: { id: string; name: string; config?: Record<string, unknown> } }> = []
+    const addEntry = vi.fn(async (row: { id: string; name: string; config?: Record<string, unknown> }) => {
+      entries.push({ options: { id: row.id, name: row.name, ...(row.config === undefined ? {} : { config: row.config }) } })
+    })
+    const testFn = vi.fn(async () => ({
+      ok: true,
+      tools: [{ name: 'list_issues', description: 'List issues' }, { name: 'create_issue', description: 'Create issue' }],
+      protocolEra: '2025',
+      durationMs: 9,
+    }))
+
+    const host = await setup({
+      servers: [],
+      beforePlugin: (ctx) => {
+        ctx.provide('configEditor' as never, {
+          entries: () => entries,
+          addEntry,
+          removeEntry: vi.fn(async () => undefined),
+          describe: () => ({ profileOwned: true }),
+        } as never)
+        const mcpSvc = ctx.get('mcpResources')
+        if (mcpSvc !== undefined) Object.assign(mcpSvc, { test: testFn })
+      },
+    })
+    hosts.push(host)
+    const admin = host.human(host.owner)
+
+    const mcpJson = JSON.stringify({
+      mcpServers: {
+        linear: {
+          url: 'https://mcp.linear.app/mcp',
+          headers: { Authorization: 'Bearer lin_123' },
+        },
+        postgres: {
+          command: 'npx',
+          args: ['-y', '@modelcontextprotocol/server-postgres', 'postgresql://localhost/db'],
+          env: { PGPASSWORD: 'secret' },
+          cwd: '/tmp/db',
+        },
+      },
+    })
+
+    const imported = await host.act('importMcpServersJson', { json: mcpJson }, admin)
+    expect(imported).toMatchObject({
+      ok: true,
+      value: {
+        track: 'mcp-server',
+        installedMcpServers: [
+          { id: 'mcp:linear', serverName: 'linear', transport: 'streamable-http', probed: true, toolCount: 2 },
+          { id: 'mcp:postgres', serverName: 'postgres', transport: 'stdio', probed: true, toolCount: 2 },
+        ],
+      },
+    })
+    expect(addEntry).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'mcp-postgres',
+      name: '@moonweaveai/orsus-mcp-client',
+      config: expect.objectContaining({
+        transport: 'stdio',
+        serverName: 'postgres',
+        command: 'npx',
+        args: ['-y', '@modelcontextprotocol/server-postgres', 'postgresql://localhost/db'],
+        env: { PGPASSWORD: 'secret' },
+        cwd: '/tmp/db',
+      }),
+    }))
+    // Active residents immediately receive autonomy-appropriate MCP server access with safe attestation!
+    expect(host.residents.get('ask')?.charter.capabilities?.pluginPermissions['mcp:linear']).toBe('ask')
+    expect(host.residents.get('ask')?.charter.capabilities?.pluginPermissions['mcp:postgres']).toBe('ask')
+    expect(host.residents.get('full')?.charter.capabilities?.pluginPermissions['mcp:linear']).toBe('write')
+    expect(host.residents.get('full')?.charter.capabilities?.pluginPermissions['mcp:postgres']).toBe('write')
+    expect(host.domain.get('plugin', EntityId('mcp:postgres'), admin)).toMatchObject({
+      category: 'data-ops',
+      cwd: '/tmp/db',
+      envKeys: ['PGPASSWORD'],
+    })
+
+    // Also supports uvx / npx one-click installs with custom env override.
+    const uvxInstall = await host.act('installExtensionFromSource', {
+      source: 'uvx mcp-server-sqlite --db-path /tmp/a.db',
+      env: { SQLITE_MODE: 'rw' },
+    }, admin)
+    expect(uvxInstall).toMatchObject({
+      ok: true,
+      value: {
+        track: 'mcp-server',
+        installedMcpServers: [{ serverName: 'sqlite', transport: 'stdio', probed: true }],
+      },
+    })
+  })
+
+  it('Track 3: normalizes a raw SKILL.md URL into $ORSUS_HOME/skills/<slug>/SKILL.md, reloads, and exposes to ctx.skills & Residents', async () => {
+    const tempHome = await makeTempHome()
+    process.env.ORSUS_HOME = tempHome
+    const skillUrl = 'https://raw.githubusercontent.com/acme/playbooks/main/skills/code-audit/SKILL.md'
+    const fetchMock = fakeFetch({
+      [skillUrl]: '# Code Audit\n\nInspect diff for security, typing, and concurrency bugs.',
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const reloadedPaths: Array<string | undefined> = []
+    const host = await setup({
+      skills: false,
+      beforePlugin: async (ctx) => {
+        await ctx.plugin(SkillRegistry)
+        ctx.on('skill-filesystem/reload' as never, ((changedPath?: string) => {
+          reloadedPaths.push(changedPath)
+        }) as never)
+      },
+    })
+    hosts.push(host)
+    const admin = host.human(host.owner)
+
+    const inspected = await host.act('inspectExtensionSource', { source: skillUrl }, admin)
+    expect(inspected).toMatchObject({
+      ok: true,
+      value: {
+        track: 'skill',
+        category: 'development',
+        skills: [{ slug: 'code-audit', category: 'development' }],
+      },
+    })
+
+    const installed = await host.act('installExtensionFromSource', { source: skillUrl }, admin)
+    expect(installed).toMatchObject({
+      ok: true,
+      value: {
+        track: 'skill',
+        installedSkills: [{
+          id: 'code-audit',
+          slug: 'code-audit',
+          path: join(tempHome, 'skills', 'code-audit', 'SKILL.md'),
+        }],
+      },
+    })
+
+    const onDisk = await readFile(join(tempHome, 'skills', 'code-audit', 'SKILL.md'), 'utf8')
+    expect(onDisk).toContain('name: code-audit')
+    expect(onDisk).toContain('category: "development"')
+    expect(onDisk).toContain('Inspect diff for security, typing, and concurrency bugs.')
+    expect(reloadedPaths).toContain(join(tempHome, 'skills', 'code-audit', 'SKILL.md'))
+
+    // Real SkillRegistry immediately exposes it for Work Sessions & Residents!
+    const listed = await host.ctx.skills.list()
+    expect(listed.map(item => item.name)).toContain('code-audit')
+    const loaded = await host.ctx.skills.get('code-audit')
+    expect(loaded?.content).toContain('Inspect diff for security')
+
+    // Active residents immediately receive charter skill assignment.
+    expect(host.residents.get('ask')?.charter.capabilities?.skills).toContain('code-audit')
+    expect(host.domain.get('skill', EntityId('code-audit'), admin)).toMatchObject({
+      category: 'development',
+      on: true,
+    })
+  })
+
+  it('Track 4: unpacks a Claude Code plugin (.claude-plugin/plugin.json) into canonical skills AND MCP servers', async () => {
+    const tempHome = await makeTempHome()
+    process.env.ORSUS_HOME = tempHome
+    const fetchMock = fakeFetch({
+      'https://raw.githubusercontent.com/acme/claude-kit/main/.claude-plugin/plugin.json': {
+        name: 'claude-research-kit',
+        version: '2.1.0',
+        description: 'Bundled academic research skills and MCP connector',
+        skills: ['skills/lit-review'],
+        mcpServers: {
+          scholar: {
+            url: 'https://mcp.scholar.example/mcp',
+          },
+        },
+      },
+      'https://raw.githubusercontent.com/acme/claude-kit/main/skills/lit-review/SKILL.md': [
+        '---',
+        'name: lit-review',
+        'description: Synthesize peer-reviewed papers with citations',
+        '---',
+        '',
+        'Query OpenAlex and arXiv, then compile a citation matrix.',
+      ].join('\n'),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const entries: Array<{ options: { id: string; name: string; config?: Record<string, unknown> } }> = []
+    const host = await setup({
+      skills: false,
+      servers: [],
+      beforePlugin: async (ctx) => {
+        await ctx.plugin(SkillRegistry)
+        ctx.provide('configEditor' as never, {
+          entries: () => entries,
+          addEntry: vi.fn(async (row: { id: string; name: string; config?: Record<string, unknown> }) => {
+            entries.push({ options: { id: row.id, name: row.name, ...(row.config === undefined ? {} : { config: row.config }) } })
+          }),
+          removeEntry: vi.fn(async () => undefined),
+          describe: () => ({ profileOwned: true }),
+        } as never)
+        const mcpSvc = ctx.get('mcpResources')
+        if (mcpSvc !== undefined) {
+          Object.assign(mcpSvc, {
+            test: vi.fn(async () => ({ ok: true, tools: [{ name: 'search_papers' }], durationMs: 5 })),
+          })
+        }
+      },
+    })
+    hosts.push(host)
+    const admin = host.human(host.owner)
+
+    const preview = await inspectInternetExtension('https://github.com/acme/claude-kit/tree/main', { fetchFn: fetchMock })
+    expect(preview.track).toBe('claude-plugin')
+    expect(preview.skills.map(s => s.slug)).toEqual(['lit-review'])
+    expect(preview.mcpServers.map(m => m.serverName)).toEqual(['scholar'])
+
+    const installed = await host.act('installExtensionFromSource', {
+      source: 'https://github.com/acme/claude-kit/tree/main',
+    }, admin)
+    expect(installed).toMatchObject({
+      ok: true,
+      value: {
+        track: 'claude-plugin',
+        installedMcpServers: [{ id: 'mcp:scholar', serverName: 'scholar', probed: true, toolCount: 1 }],
+        installedSkills: [{ id: 'lit-review', slug: 'lit-review', path: join(tempHome, 'skills', 'lit-review', 'SKILL.md') }],
+      },
+    })
+    const diskSkill = await readFile(join(tempHome, 'skills', 'lit-review', 'SKILL.md'), 'utf8')
+    expect(diskSkill).toContain('name: lit-review')
+    expect(diskSkill).toContain('Query OpenAlex and arXiv')
+    expect((await host.ctx.skills.list()).map(s => s.name)).toContain('lit-review')
+    expect(entries.some(e => e.options.id === 'mcp-scholar')).toBe(true)
+    expect(host.residents.get('ask')?.charter.capabilities?.skills).toContain('lit-review')
+    expect(host.residents.get('ask')?.charter.capabilities?.pluginPermissions['mcp:scholar']).toBe('ask')
+    expect(host.residents.get('full')?.charter.capabilities?.pluginPermissions['mcp:scholar']).toBe('write')
+  })
+})

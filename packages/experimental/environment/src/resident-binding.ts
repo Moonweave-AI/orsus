@@ -1,40 +1,119 @@
 /**
- * Binds a resident's Agent to the environment its charter names, and follows later charter amendments.
+ * Binds a resident's Agent to the environment its charter names, probes live container runtime
+ * availability for `mode: 'own'` persistent virtual desktops with graceful Host degradation, and
+ * follows later charter amendments.
  * @module @moonweaveai/orsus-experimental-environment/resident-binding
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import type { ResidentCharterAttachment } from '@moonweaveai/orsus-experimental-resident'
-import type { EnvironmentBindings } from './binding.ts'
+import type { EnvironmentBindings, EnvironmentBindOptions } from './binding.ts'
+import type { EnvironmentBindingSection, EnvironmentDegradedReason } from './binding-types.ts'
+import type { EnvironmentVolumeSpec } from './types.ts'
 
 /** The binding operations {@link bindResidentEnvironment} calls. */
 export type ResidentBindingTarget = Pick<EnvironmentBindings, 'decline' | 'current'> & {
   readonly [K in 'bind' | 'rebind']: (...args: Parameters<EnvironmentBindings[K]>) => Promise<unknown>
 }
 
+const DEFAULT_WORKSPACE_VOLUME: EnvironmentVolumeSpec = {
+  name: 'workspace',
+  mountPath: '/workspace',
+  readOnly: false,
+}
+
+const DEFAULT_CHROMIUM_PROFILE_VOLUME: EnvironmentVolumeSpec = {
+  name: 'chromium-profile',
+  mountPath: '/workspace/.chromium-profile',
+  readOnly: false,
+}
+
+/**
+ * Enrich a resident's `own` charter environment section with its desktop profile (`gui` by default)
+ * and persistent `/workspace` + `/workspace/.chromium-profile` volumes retained across stops and restarts.
+ * @param section - charter `environment` section.
+ * @returns normalized section ready for provisioning.
+ */
+export function normalizeResidentEnvironmentSection(section: EnvironmentBindingSection): EnvironmentBindingSection {
+  if (section.mode !== 'own') return section
+  const hasDesktopPolicy = section.profile !== undefined
+    || section.persistentVolumes !== undefined
+    || section.autoFallbackToHost !== undefined
+  if (!hasDesktopPolicy) return section
+  const desktopProfile = section.request?.desktopProfile ?? section.profile ?? 'gui'
+  const existingVolumes = section.request?.volumes ?? []
+  const addedVolumes: EnvironmentVolumeSpec[] = []
+  if (section.persistentVolumes !== false) {
+    if (!existingVolumes.some(volume => volume.mountPath === '/workspace')) {
+      addedVolumes.push(DEFAULT_WORKSPACE_VOLUME)
+    }
+    if (desktopProfile === 'gui' && !existingVolumes.some(volume => volume.mountPath === '/workspace/.chromium-profile')) {
+      addedVolumes.push(DEFAULT_CHROMIUM_PROFILE_VOLUME)
+    }
+  }
+  const volumes = addedVolumes.length > 0 ? [...addedVolumes, ...existingVolumes] : existingVolumes
+  return {
+    ...section,
+    request: {
+      ...section.request,
+      profile: section.request?.profile ?? 'isolated',
+      desktopProfile,
+      volumes,
+    },
+  }
+}
+
 /**
  * Apply the charter `environment` section to the Agent and rebind at the next turn boundary when an amendment changes it.
+ * For `mode: 'own'`, dynamically probes `ctx.environments.probeRuntimeAvailability()`:
+ * - When an isolated container runtime is ready, provisions/attaches the resident's dedicated persistent desktop container.
+ * - When no container runtime is available and `autoFallbackToHost` is `true`, binds gracefully to the Host world with
+ *   a structured `degradedReason` so the Agent never crashes at boot and upgrades seamlessly once a runtime starts.
  * A charter without the section keeps the Agent in its Host world and exempts it from the default binding.
  * The lease is released with the Agent; the registered disposer stops following charter amendments.
  * @param bindings - the mounted binding service, or a narrower fake in tests.
  * @param attachment - Agent, resident, and charter readers of the resident thread.
  * @returns resolution once the first binding is applied.
- * @throws Error when the first binding fails.
+ * @throws Error when the first binding fails and no graceful Host fallback is configured.
  */
 export async function bindResidentEnvironment(bindings: ResidentBindingTarget, attachment: ResidentCharterAttachment): Promise<void> {
   const { ctx, agent, residentId } = attachment
   const key = (): string => JSON.stringify(attachment.charter().environment ?? null)
   let applied = key()
   const apply = async (initial: boolean): Promise<void> => {
-    const section = attachment.charter().environment
-    const bindOptions = { source: 'charter', residentId } as const
-    if (section === undefined) {
+    const rawSection = attachment.charter().environment
+    const baseOptions: EnvironmentBindOptions = { source: 'charter', residentId }
+    if (rawSection === undefined) {
       if (initial) bindings.decline(agent)
-      else if (bindings.current(agent) !== undefined) await bindings.rebind(agent, undefined, bindOptions, 'charter')
+      else if (bindings.current(agent) !== undefined) await bindings.rebind(agent, undefined, baseOptions, 'charter')
       return
     }
-    if (bindings.current(agent) === undefined) await bindings.bind(agent, section, bindOptions)
-    else await bindings.rebind(agent, section, bindOptions, 'charter')
+    const desiredSection = normalizeResidentEnvironmentSection(rawSection)
+    let targetSection = desiredSection
+    let bindOptions: EnvironmentBindOptions = baseOptions
+
+    if (rawSection.mode === 'own') {
+      const environments = ctx.get('environments')
+      if (environments !== undefined && typeof environments.probeRuntimeAvailability === 'function') {
+        const availability = await environments.probeRuntimeAvailability()
+        if (!availability.isolatedAvailable || availability.runtimeStatus !== 'ready') {
+          if (rawSection.autoFallbackToHost === true && availability.hostAvailable) {
+            const degradedReason: EnvironmentDegradedReason = availability.runtimeStatus === 'image-missing'
+              ? 'image-missing'
+              : 'container-runtime-unavailable'
+            ctx.logger.warn(
+              `resident '${residentId}': isolated container unavailable (${degradedReason}); degrading cleanly to Host. `
+                + availability.diagnostic,
+            )
+            targetSection = { ...rawSection, mode: 'host', request: undefined }
+            bindOptions = { ...baseOptions, degradedReason, desiredSection }
+          }
+        }
+      }
+    }
+
+    if (bindings.current(agent) === undefined) await bindings.bind(agent, targetSection, bindOptions)
+    else await bindings.rebind(agent, targetSection, bindOptions, 'charter')
   }
   await apply(true)
   attachment.onDispose(watchCharter(ctx, attachment, key, () => {

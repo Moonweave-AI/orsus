@@ -83,6 +83,9 @@ export interface EnvironmentResources {
 /** Caller profile controlling default provider selection when a request omits `provider` and `providers`. */
 export type EnvironmentRequestProfile = 'isolated' | 'session'
 
+/** Logical container image profile used to resolve a default image when `image` is omitted. */
+export type EnvironmentDesktopProfile = 'gui' | 'core'
+
 /**
  * Caller-supplied request passed to {@link EnvironmentService.resolve}.
  * Omitted fields are filled explicitly by `resolve()` from validated plugin config.
@@ -97,6 +100,8 @@ export interface EnvironmentRequest {
    * `'isolated'` (default) probes `config.providers`; `'session'` probes `config.sessionProviders`.
    */
   readonly profile?: EnvironmentRequestProfile | undefined
+  /** Logical image profile (`'gui'` resolves `env-gui`, `'core'` resolves `env-core`) when `image` is omitted. */
+  readonly desktopProfile?: EnvironmentDesktopProfile | undefined
   /** Digest-pinned OCI image reference; defaults to `config.defaultImage` or {@link HOST_IMAGE_REF} for `'host'`. */
   readonly image?: string | ImageRef | undefined
   /** Volume mounts to attach; defaults to an empty list. */
@@ -336,6 +341,12 @@ export interface EnvironmentStats {
   readonly gpuSeconds?: number | undefined
   /** Whether the underlying instance is currently running. */
   readonly running: boolean
+  /** Instantaneous CPU utilization percentage across cores, when measurable by the provider. */
+  readonly cpuPercent?: number | undefined
+  /** Configured memory limit in MiB reported by the runtime, when measurable. */
+  readonly memoryLimitMiB?: number | undefined
+  /** Active process count inside the instance, when measurable by the provider. */
+  readonly pids?: number | undefined
 }
 
 /** Why and by whom an environment is held suspended. */
@@ -591,6 +602,194 @@ export interface EnvironmentSupervisedBrowser {
   readonly wsPath: string
   /** Whether the supervised Chromium process is still alive. */
   readonly alive: boolean
+}
+
+/** High-level availability status returned by {@link EnvironmentService.probeRuntimeAvailability}. */
+export type EnvironmentRuntimeStatus = 'ready' | 'runtime-unavailable' | 'image-missing' | 'degraded-host'
+
+/** Dynamic runtime probe outcome for one registered or host-discoverable execution runtime. */
+export interface RuntimeProbeCandidate {
+  /** Provider kind identifier (`'docker'`, `'apple-container'`, `'ssh'`, `'host'`, etc.). */
+  readonly kind: EnvironmentProviderKind
+  /** Whether a provider of this kind is currently registered with `ctx.environments`. */
+  readonly registered: boolean
+  /** Whether the runtime answered available right now. */
+  readonly available: boolean
+  /** Isolation level reported by the runtime when known. */
+  readonly isolation?: EnvironmentIsolation | undefined
+  /** Human-readable runtime description (for example `'docker-desktop 27.1.0'`). */
+  readonly runtime?: string | undefined
+  /** Socket path or CLI endpoint observed on the Host, when applicable. */
+  readonly endpoint?: string | undefined
+  /** Actionable diagnostic reason when unavailable. */
+  readonly reason?: string | undefined
+}
+
+/** Dynamic runtime availability report returned by {@link EnvironmentService.probeRuntimeAvailability}. */
+export interface RuntimeAvailabilityReport {
+  /** High-level runtime status for UI and tools. */
+  readonly runtimeStatus: EnvironmentRuntimeStatus
+  /** True when at least one isolated container or VM provider (`docker` / `apple-container`) is available. */
+  readonly isolatedAvailable: boolean
+  /** Preferred available isolated provider kind, or `undefined` when no isolated runtime is running. */
+  readonly preferredIsolatedProvider?: EnvironmentProviderKind | undefined
+  /** Default digest-pinned image reference for isolated virtual desktop containers, when resolved. */
+  readonly defaultImage?: ImageRef | undefined
+  /** Whether the local `host` fallback provider is available. */
+  readonly hostAvailable: boolean
+  /** Dynamic per-provider probe outcomes. */
+  readonly providers: readonly RuntimeProbeCandidate[]
+  /** Standard Docker Engine socket paths currently present on disk. */
+  readonly discoveredDockerSockets: readonly string[]
+  /** Human-readable explanation of the current runtime availability and next action. */
+  readonly diagnostic: string
+  /** Epoch milliseconds when the probe completed. */
+  readonly probedAt: number
+}
+
+/** Options accepted by {@link EnvironmentService.createEnv}. */
+export interface SandboxCreateEnvOptions {
+  /** Owning principal for the environment and its persistent volumes. */
+  readonly owner: EnvironmentOwner
+  /** Initiating actor; defaults to `{ kind: 'system', id: 'sandbox-manager' }`. */
+  readonly actor?: EnvironmentActor | undefined
+  /** Optional environment request overrides. */
+  readonly request?: EnvironmentRequest | undefined
+  /** Logical image profile (`'gui'` resolves `env-gui`; `'core'` resolves `env-core`). */
+  readonly desktopProfile?: EnvironmentDesktopProfile | undefined
+  /** When `true` (default for isolated environments), attaches a persistent `/workspace` volume. */
+  readonly persistentVolumes?: boolean | undefined
+  /** When `true`, degrades gracefully to the `host` provider if no isolated runtime is available. */
+  readonly autoFallbackToHost?: boolean | undefined
+  /** When `true`, starts the environment immediately after provisioning. */
+  readonly autoStart?: boolean | undefined
+  /** Cancels probing, provisioning, or startup. */
+  readonly signal?: AbortSignal | undefined
+}
+
+/** Result of {@link EnvironmentService.createEnv}. */
+export interface SandboxCreateEnvResult {
+  /** Persisted environment record. */
+  readonly record: EnvironmentRecord
+  /** Runtime status observed while creating the environment. */
+  readonly runtimeStatus: EnvironmentRuntimeStatus
+  /** Structured degradation reason when creation fell back to the Host world. */
+  readonly degradedReason?: 'container-runtime-unavailable' | 'image-missing' | undefined
+}
+
+/** Structured action dispatched inside an environment by {@link EnvironmentService.executeAction}. */
+export type SandboxActionRequest =
+  | {
+    readonly kind: 'exec'
+    /** Executable and arguments executed without a shell. */
+    readonly command: readonly string[]
+    /** Optional working directory inside the environment. */
+    readonly cwd?: string | undefined
+    /** Optional environment variables passed to the command. */
+    readonly env?: Readonly<Record<string, string>> | undefined
+  }
+  | {
+    readonly kind: 'shell'
+    /** Shell script executed via `sh -c`. */
+    readonly script: string
+    /** Optional working directory inside the environment. */
+    readonly cwd?: string | undefined
+    /** Optional environment variables passed to the shell. */
+    readonly env?: Readonly<Record<string, string>> | undefined
+  }
+  | { readonly kind: 'ensure-gui' }
+  | { readonly kind: 'stop-gui' }
+
+/** Outcome of {@link EnvironmentService.executeAction}. */
+export interface SandboxActionResult {
+  /** Target environment id. */
+  readonly environmentId: EnvironmentId
+  /** Whether the action completed cleanly (`exitCode === 0` for commands). */
+  readonly ok: boolean
+  /** Process exit status for `'exec'` and `'shell'` actions. */
+  readonly exitCode?: number | undefined
+  /** Captured standard output for `'exec'` and `'shell'` actions. */
+  readonly stdout?: string | undefined
+  /** Captured standard error for `'exec'` and `'shell'` actions. */
+  readonly stderr?: string | undefined
+  /** GUI service status for `'ensure-gui'` and `'stop-gui'` actions. */
+  readonly gui?: EnvironmentGuiStatus | undefined
+}
+
+/** Stream surface selectable in {@link EnvironmentService.getStreamUrl}. */
+export type SandboxStreamSurface = 'desktop' | 'browser' | 'vnc' | 'cdp'
+
+/** Live stream endpoint returned by {@link EnvironmentService.getStreamUrl}. */
+export interface SandboxStreamEndpoint {
+  /** Target environment id. */
+  readonly environmentId: EnvironmentId
+  /** Requested surface. */
+  readonly surface: SandboxStreamSurface
+  /** Canonical stream URL (for example `ws://127.0.0.1:6080/websockify` or `ws://127.0.0.1:9222/...`). */
+  readonly url: string
+  /** Underlying stream protocol. */
+  readonly protocol: 'novnc' | 'rfb' | 'cdp'
+  /** Loopback port inside the environment. */
+  readonly port: number
+  /** Whether the underlying display or browser service is running. */
+  readonly ready: boolean
+  /** Whether an exclusive human takeover lease currently blocks agent input. */
+  readonly inputBlocked: boolean
+}
+
+/** Normalized point-in-time resource statistics returned by {@link EnvironmentService.getEnvStats}. */
+export interface SandboxEnvStats {
+  /** Target environment id. */
+  readonly environmentId: EnvironmentId
+  /** Whether the underlying instance is running. */
+  readonly running: boolean
+  /** Instantaneous CPU utilization percentage across cores. */
+  readonly cpuPercent: number
+  /** Cumulative CPU time in seconds. */
+  readonly cpuSeconds: number
+  /** Current working-set memory usage in MiB. */
+  readonly memoryUsedMiB: number
+  /** Memory limit in MiB. */
+  readonly memoryLimitMiB: number
+  /** Active process count inside the environment. */
+  readonly pids: number
+  /** Current writable disk usage in MiB, when measurable. */
+  readonly diskUsageMiB?: number | undefined
+  /** Cumulative GPU seconds, when GPUs are attached. */
+  readonly gpuSeconds?: number | undefined
+}
+
+/** Options accepted by {@link EnvironmentService.snapshotEnv}. */
+export interface SandboxSnapshotOptions {
+  /** Non-empty snapshot label. */
+  readonly label: string
+  /** Initiating actor; defaults to `{ kind: 'system', id: 'sandbox-manager' }`. */
+  readonly actor?: EnvironmentActor | undefined
+  /** Cancels snapshot creation. */
+  readonly signal?: AbortSignal | undefined
+}
+
+/** Options accepted by {@link EnvironmentService.restoreEnv}. */
+export interface SandboxRestoreOptions {
+  /** Initiating actor; defaults to `{ kind: 'system', id: 'sandbox-manager' }`. */
+  readonly actor?: EnvironmentActor | undefined
+  /**
+   * When `true`, marks the restore as already approved by the caller (for example a direct human command)
+   * and executes without consulting `environment/restore-approval`. Defaults to `false`.
+   */
+  readonly approved?: boolean | undefined
+  /** Cancels snapshot restoration. */
+  readonly signal?: AbortSignal | undefined
+}
+
+/** Options accepted by {@link EnvironmentService.destroyEnv}. */
+export interface SandboxDestroyEnvOptions {
+  /** Whether to retain persistent volumes; defaults to `false`. */
+  readonly keepVolumes?: boolean | undefined
+  /** Initiating actor; defaults to `{ kind: 'system', id: 'sandbox-manager' }`. */
+  readonly actor?: EnvironmentActor | undefined
+  /** Cancels provider stop or removal. */
+  readonly signal?: AbortSignal | undefined
 }
 
 export type * from './binding-types.ts'

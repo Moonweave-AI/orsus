@@ -184,9 +184,16 @@ describe('recipe and pins validation', () => {
     expect(Object.values(shippedPins()).every(pin => pin.digest !== null)).toBe(true)
   })
 
-  it('declares the display, VNC, and Chromium as on-demand services of env-gui only', () => {
+  it('declares the unified display, dbus, desktop, VNC, noVNC, and Chromium services on env-gui only', () => {
     const recipes = shippedRecipes()
-    expect(recipes['env-gui'].recipe.lazyServices.map(service => service.name)).toEqual(['display', 'vnc', 'browser'])
+    expect(recipes['env-gui'].recipe.lazyServices.map(service => service.name)).toEqual([
+      'display',
+      'dbus',
+      'desktop',
+      'vnc',
+      'novnc',
+      'browser',
+    ])
     expect(recipes['env-core'].recipe.lazyServices).toEqual([])
     expect(recipes['env-gpu'].recipe.lazyServices).toEqual([])
   })

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -9,7 +9,13 @@ import type { KvUnitDescriptor } from '@moonweaveai/orsus-storage'
 import { runKvBackendContract } from '../../storage/tests/contract.ts'
 import { runKvMigrationContract } from '../../storage/tests/migration-contract.ts'
 import * as StorageSqlite from '../src/index.ts'
-import { Config, SqliteStorageBackend, STORAGE_SQLITE_SCHEMA_VERSION } from '../src/index.ts'
+import {
+  Config,
+  SqliteStorageBackend,
+  STORAGE_SQLITE_MIGRATIONS,
+  STORAGE_SQLITE_SCHEMA_VERSION,
+  preMigrationBackupPath,
+} from '../src/index.ts'
 
 /** Mirror the loader: resolve schemastery defaults before construction. */
 function backendAt(path: string): SqliteStorageBackend {
@@ -363,6 +369,152 @@ describe('sqlite backend specifics', () => {
       code: 'malformed-medium',
     })
     await reopened.close()
+  })
+
+  it('migrates a v1 database to v2 with a pre-migration backup and zero data loss', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-storage-sqlite-migrate-'))
+    dirs.push(dir)
+    const path = join(dir, 'orsus.sqlite')
+    const legacyDb = new DatabaseSync(path)
+    try {
+      legacyDb.exec('PRAGMA foreign_keys = ON')
+      legacyDb.exec('CREATE TABLE units (name TEXT PRIMARY KEY, version INTEGER NOT NULL) STRICT')
+      legacyDb.exec('CREATE TABLE unit_globals (unit TEXT PRIMARY KEY REFERENCES units(name), value TEXT NOT NULL) STRICT')
+      legacyDb.exec('CREATE TABLE "u_specimen_records" (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT')
+      legacyDb.prepare('INSERT INTO units (name, version) VALUES (?, ?)').run('specimen', 1)
+      legacyDb.prepare('INSERT INTO unit_globals (unit, value) VALUES (?, ?)').run('specimen', JSON.stringify({ theme: 'dark' }))
+      legacyDb.prepare('INSERT INTO "u_specimen_records" (key, value) VALUES (?, ?)').run('doc-1', JSON.stringify({ title: 'Keep me' }))
+      legacyDb.prepare('INSERT INTO "u_specimen_records" (key, value) VALUES (?, ?)').run('doc-2', JSON.stringify({ count: 42 }))
+      legacyDb.exec('PRAGMA user_version = 1')
+    } finally {
+      legacyDb.close()
+    }
+
+    const backend = backendAt(path)
+    try {
+      const unit = await backend.kv.open(DESCRIPTOR)
+      expect(await unit.loadAll()).toEqual({
+        tables: {
+          records: {
+            'doc-1': { title: 'Keep me' },
+            'doc-2': { count: 42 },
+          },
+        },
+        global: { theme: 'dark' },
+      })
+    } finally {
+      await backend.close()
+    }
+
+    const backupFile = preMigrationBackupPath(path, 1)
+    expect(backupFile).toBe(join(dir, 'orsus.sqlite.pre-migration-v1.bak'))
+    expect((await stat(backupFile)).size).toBeGreaterThan(0)
+
+    const upgraded = new DatabaseSync(path)
+    try {
+      expect((upgraded.prepare('PRAGMA user_version').get() as { user_version: number }).user_version)
+        .toBe(STORAGE_SQLITE_SCHEMA_VERSION)
+      const audit = upgraded.prepare('SELECT version, description FROM schema_migrations WHERE version = 2').get() as
+        | { version: number; description: string }
+        | undefined
+      expect(audit?.version).toBe(2)
+      expect(audit?.description).toContain('schema_migrations')
+    } finally {
+      upgraded.close()
+    }
+
+    const backupDb = new DatabaseSync(backupFile)
+    try {
+      expect((backupDb.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(1)
+      expect(backupDb.prepare('SELECT key FROM "u_specimen_records" ORDER BY key').all())
+        .toEqual([{ key: 'doc-1' }, { key: 'doc-2' }])
+    } finally {
+      backupDb.close()
+    }
+  })
+
+  it('rolls back and restores the pre-migration backup file when a migration step throws', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-storage-sqlite-rollback-'))
+    dirs.push(dir)
+    const path = join(dir, 'orsus.sqlite')
+    const legacyDb = new DatabaseSync(path)
+    try {
+      legacyDb.exec('CREATE TABLE units (name TEXT PRIMARY KEY, version INTEGER NOT NULL) STRICT')
+      legacyDb.exec('CREATE TABLE unit_globals (unit TEXT PRIMARY KEY REFERENCES units(name), value TEXT NOT NULL) STRICT')
+      legacyDb.exec('CREATE TABLE "u_specimen_records" (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT')
+      legacyDb.prepare('INSERT INTO units (name, version) VALUES (?, ?)').run('specimen', 1)
+      legacyDb.prepare('INSERT INTO "u_specimen_records" (key, value) VALUES (?, ?)').run('precious', JSON.stringify({ safe: true }))
+      legacyDb.exec('PRAGMA user_version = 1')
+    } finally {
+      legacyDb.close()
+    }
+    const originalBytes = await readFile(path)
+
+    const failingBackend = new SqliteStorageBackend(new Config({ path }), {
+      targetVersion: 2,
+      migrations: [
+        {
+          fromVersion: 1,
+          toVersion: 2,
+          description: 'Simulated failing migration',
+          up(db) {
+            db.exec('DELETE FROM "u_specimen_records"')
+            throw new Error('simulated migration crash')
+          },
+        },
+      ],
+    })
+    await expect(failingBackend.kv.open(DESCRIPTOR)).rejects.toMatchObject({
+      name: 'StorageError',
+      code: 'migration-unsupported',
+    })
+    await failingBackend.close()
+
+    expect(await readFile(path)).toEqual(originalBytes)
+    const restored = new DatabaseSync(path)
+    try {
+      expect((restored.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(1)
+      expect(restored.prepare('SELECT key, value FROM "u_specimen_records"').all())
+        .toEqual([{ key: 'precious', value: JSON.stringify({ safe: true }) }])
+    } finally {
+      restored.close()
+    }
+  })
+
+  it('refuses future schema versions and incomplete migration registries without creating backups', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-storage-sqlite-future-'))
+    dirs.push(dir)
+    const futurePath = join(dir, 'future.sqlite')
+    const futureDb = new DatabaseSync(futurePath)
+    try {
+      futureDb.exec(`PRAGMA user_version = ${String(STORAGE_SQLITE_SCHEMA_VERSION + 1)}`)
+    } finally {
+      futureDb.close()
+    }
+    const futureBackend = backendAt(futurePath)
+    await expect(futureBackend.kv.open(DESCRIPTOR)).rejects.toMatchObject({
+      name: 'StorageError',
+      code: 'version-mismatch',
+    })
+    await futureBackend.close()
+    await expect(stat(preMigrationBackupPath(futurePath, STORAGE_SQLITE_SCHEMA_VERSION + 1))).rejects.toThrow()
+
+    const gapPath = join(dir, 'gap.sqlite')
+    const gapDb = new DatabaseSync(gapPath)
+    try {
+      gapDb.exec('PRAGMA user_version = 1')
+    } finally {
+      gapDb.close()
+    }
+    const gapBackend = new SqliteStorageBackend(new Config({ path: gapPath }), {
+      targetVersion: 3,
+      migrations: STORAGE_SQLITE_MIGRATIONS,
+    })
+    await expect(gapBackend.kv.open(DESCRIPTOR)).rejects.toMatchObject({
+      name: 'StorageError',
+      code: 'migration-unsupported',
+    })
+    await gapBackend.close()
   })
 })
 

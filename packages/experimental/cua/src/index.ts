@@ -18,7 +18,14 @@ import type { CuaApplicationGrant, CuaApplicationId } from './application-types.
 import type { CuaAppHandle, CuaOperation } from './types.ts'
 import { AppResult, cuaToolParameters, NativeScreenshotResult, Request, ScreenshotResult, StateResult, WindowsResult } from './protocol.ts'
 import { CuaCoordinates } from './coordinates.ts'
+import { ensureCuaRouter } from './router.ts'
+import { assignStableShortIds, parseAxTreeText, type CompressedUiNode } from './tree-diff.ts'
 export { CuaCoordinates } from './coordinates.ts'
+export * from './tree-diff.ts'
+export * from './router.ts'
+export * from './skill-compiler.ts'
+export * from './drivers/windows-driver.ts'
+export * from './drivers/linux-driver.ts'
 import type {} from '@moonweaveai/orsus-system-prompt'
 import type { ToolExecution } from '@moonweaveai/orsus-tools'
 import type {} from '@moonweaveai/orsus-subprocess'
@@ -195,7 +202,9 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
     },
   })
   const clients = new Map<Agent, NativeClient>()
+  const lastTrees = new WeakMap<Agent, Map<string, readonly CompressedUiNode[]>>()
   const lifetime = new AbortController()
+  ensureCuaRouter(ctx)
   const pending = new Map<Promise<unknown>, Agent>()
   const ownerCleanups = new Map<Agent, {
     close: () => Promise<void>
@@ -295,11 +304,39 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
       if (method === 'getState') {
         const state = StateResult.parse(result)
         execution.coordinates.observe(state.appHandle, state.windows, state.windowId ?? undefined)
+        const compressed = assignStableShortIds(parseAxTreeText(state.tree))
+        let byApp = lastTrees.get(agent)
+        if (byApp === undefined) {
+          byApp = new Map()
+          lastTrees.set(agent, byApp)
+        }
+        byApp.set(state.appHandle, compressed)
         return state
       }
       if (method === 'listWindows') execution.coordinates.observe(parsedParams.appHandle as CuaAppHandle, WindowsResult.parse(result))
       const activityEmitter = ctx.root as Context & { emit(name: string, payload: unknown): void }
-      activityEmitter.emit('cua/activity', { sessionId: agent.id, method, at: Date.now() })
+      const rawParams = parsedParams as Record<string, unknown>
+      const appKey = typeof rawParams.appHandle === 'string' ? rawParams.appHandle : undefined
+      const matchedNode = appKey !== undefined && typeof rawParams.elementIndex === 'number'
+        ? lastTrees.get(agent)?.get(appKey)?.find(node => node.elementIndex === rawParams.elementIndex)
+        : undefined
+      const cursorX = typeof rawParams.x === 'number'
+        ? rawParams.x
+        : matchedNode?.bounds !== undefined ? Math.round(matchedNode.bounds.x + matchedNode.bounds.width / 2) : undefined
+      const cursorY = typeof rawParams.y === 'number'
+        ? rawParams.y
+        : matchedNode?.bounds !== undefined ? Math.round(matchedNode.bounds.y + matchedNode.bounds.height / 2) : undefined
+      const maybeOptions = (agent as { readonly options?: { readonly name?: string } }).options
+      activityEmitter.emit('cua/activity', {
+        sessionId: agent.id,
+        agentName: maybeOptions?.name ?? 'Orsus',
+        method,
+        ...(cursorX === undefined ? {} : { x: cursorX }),
+        ...(cursorY === undefined ? {} : { y: cursorY }),
+        ...(matchedNode?.bounds === undefined ? {} : { targetBounds: matchedNode.bounds }),
+        tier: typeof rawParams.elementIndex === 'number' ? 'L1' : 'L2',
+        at: Date.now(),
+      })
       return result
     }
     const cuaReadMethods = new Set(['getCapabilities', 'listApps', 'findApps', 'getState', 'listWindows', 'screenshot', 'getApp'])

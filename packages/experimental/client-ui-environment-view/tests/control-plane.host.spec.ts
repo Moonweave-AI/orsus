@@ -1,0 +1,185 @@
+/** Host-side Control Plane RPCs: controlPlane(), setPaused(), containerAction(), and cua/activity cursor streaming. */
+import { Duplex } from 'node:stream'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
+import { Config } from '../src/config.ts'
+import EnvironmentViewController from '../src/index.ts'
+import type { ViewFrame, ViewInput } from '../src/types.ts'
+import { agentOf, bindingsOf, eid, environmentsOf, provideRequestContext, type Place } from './support/helpers.ts'
+import { Collector, FakeUplink, invocationOf } from './support/uplink.ts'
+
+describe('EnvironmentViewController control plane & virtual cursor streaming', () => {
+  let ctx: Context | undefined
+
+  afterEach(async () => {
+    if (ctx !== undefined) await ctx.fiber.dispose()
+    ctx = undefined
+  })
+
+  it('bridges cua/activity into virtual cursor frames, gates tools on standalone pause, and reports controlPlane telemetry', async () => {
+    const clock = createFakeClock(new Date('2026-12-07T00:00:00Z'))
+    const places = new Map()
+    const fake = agentOf('s-cp')
+    const place: Place = { isolation: 'container', display: 'available' }
+    places.set(fake.agent, place)
+    const uplink = new FakeUplink<ViewInput>()
+    const invocation: RemoteInvocation = invocationOf(uplink)
+
+    const envCtx = new Context()
+    ctx = envCtx
+    envCtx.root.accessor('invocation', { get: () => invocation })
+    envCtx.provide('environmentBindings', bindingsOf(places))
+    provideRequestContext(envCtx)
+
+    const suspend = vi.fn(async () => ({}))
+    const snapshot = vi.fn(async () => ({ id: 'snap-9', label: 'pre-op', createdAt: 100 }))
+    const restore = vi.fn(async () => ({}))
+    const envStub = environmentsOf(clock, {
+      ensureGui: () => Promise.resolve({ services: ['vnc'] }),
+      list: () => [{ id: eid('env-a'), provider: 'docker', isolation: 'container', state: 'running', os: 'linux' }],
+      listProviders: () => ['host', 'docker'],
+      listSnapshots: () => [{ id: 'snap-1', label: 'boot', createdAt: 50 }],
+      stats: async () => ({ cpuSeconds: 22, memoryMiB: 384 }),
+      suspend,
+      snapshot,
+      restore,
+    })
+    envCtx.provide('environments', envStub.service)
+    envCtx.provide('cuaRouter' as never, {
+      telemetry: () => ({
+        l0Hits: 9,
+        l1Hits: 2,
+        l2Fallbacks: 1,
+        avgLatencyMs: 6.2,
+        zeroTokenRatio: 0.75,
+        compiledSkillsCount: 2,
+      }),
+    } as never)
+
+    const channel = new Duplex({ read() {}, write(_c, _e, done) { done() } })
+    const controller = new EnvironmentViewController(envCtx, Config({}), {
+      clock,
+      vnc: async () => ({ socket: channel, close: async () => {} }),
+    })
+
+    const abort = new AbortController()
+    const collector = new Collector<ViewFrame>(controller.attach(fake.agent, 'desktop', abort.signal))
+    await vi.waitFor(() => { expect(collector.items.some(f => f.type === 'ready')).toBe(true) })
+
+    // Emit cua/activity and verify cursor frame forwarding.
+    const rootBus = envCtx.root as Context & { emit(name: string, payload: unknown): void }
+    rootBus.emit('cua/activity', {
+      sessionId: fake.agent.id,
+      agentName: 'Builder',
+      method: 'click',
+      x: 320,
+      y: 240,
+      viewportWidth: 1280,
+      viewportHeight: 800,
+      tier: 'L1',
+      at: 5000,
+    })
+    await vi.waitFor(() => {
+      expect(collector.items).toContainEqual({
+        type: 'cursor',
+        cursor: {
+          agentName: 'Builder',
+          status: 'clicking',
+          x: 320,
+          y: 240,
+          viewportWidth: 1280,
+          viewportHeight: 800,
+          clickSeq: 1,
+          tier: 'L1',
+          updatedAt: 5000,
+        },
+      })
+    })
+
+    // Standalone pause gates tool waitForReturn and streams { type: 'pause' }.
+    expect(controller.setPaused(fake.agent, true, abort.signal)).toBe(true)
+    await vi.waitFor(() => { expect(collector.items).toContainEqual({ type: 'pause', paused: true }) })
+    let released = false
+    const waiting = controller.takeover.waitForReturn(fake.agent.id, abort.signal).then(() => { released = true })
+    await Promise.resolve()
+    expect(released).toBe(false)
+    expect(controller.setPaused(fake.agent, false, abort.signal)).toBe(false)
+    await waiting
+    expect(released).toBe(true)
+
+    // Control plane snapshot includes targets, snapshots, Docker running flag, and CUA telemetry.
+    const plane = await controller.controlPlane(fake.agent, abort.signal)
+    expect(plane.dockerRunning).toBe(true)
+    expect(plane.cuaTelemetry).toMatchObject({ l0Hits: 9, l1Hits: 2, l2Fallbacks: 1, compiledSkillsCount: 2 })
+    expect(plane.snapshots).toEqual([{ id: 'snap-1', label: 'boot', createdAt: 50 }])
+
+    // Container lifecycle actions delegate cleanly.
+    await controller.containerAction(fake.agent, 'snapshot', null, 'checkpoint', abort.signal)
+    expect(snapshot).toHaveBeenCalledOnce()
+    await controller.containerAction(fake.agent, 'restore', 'snap-1', null, abort.signal)
+    expect(restore).toHaveBeenCalledOnce()
+    await controller.containerAction(fake.agent, 'stop', null, null, abort.signal)
+    expect(suspend).toHaveBeenCalledOnce()
+
+    abort.abort()
+    await collector.settled()
+  })
+
+  it('lists saved SSH profiles in controlPlane() and delegates switchTarget() to rebind/bindSessionToSsh', async () => {
+    const clock = createFakeClock(new Date('2026-12-07T00:00:00Z'))
+    const places = new Map()
+    const fake = agentOf('s-switch')
+    places.set(fake.agent, { isolation: 'same-world', display: 'none' } satisfies Place)
+    const envCtx = new Context()
+    ctx = envCtx
+    const rebind = vi.fn(async () => 'applied' as const)
+    const bindings = Object.assign(bindingsOf(places), { rebind })
+    envCtx.provide('environmentBindings', bindings)
+    provideRequestContext(envCtx)
+    const envStub = environmentsOf(clock, {
+      list: () => [],
+      listProviders: () => ['host', 'docker', 'ssh'],
+      probeRuntimeAvailability: async () => ({
+        isolatedAvailable: true,
+        runtimeStatus: 'ready',
+        providers: [],
+      }),
+    })
+    envCtx.provide('environments', envStub.service)
+    const bindSessionToSsh = vi.fn(async () => ({ sessionId: fake.agent.id, profileId: 'p1', alias: 'gpu', status: 'applied' }))
+    envCtx.provide('sshProfiles' as never, {
+      listProfiles: async () => [
+        { id: 'p1', alias: 'gpu', host: '10.0.0.8', port: 22, username: 'ml', connectionState: 'disconnected', lastHealth: { ok: true, latencyMs: 14, remoteOs: 'linux' } },
+      ],
+      bindSessionToSsh,
+    } as never)
+
+    const controller = new EnvironmentViewController(envCtx, Config({}), { clock })
+    const abort = new AbortController()
+    const plane = await controller.controlPlane(fake.agent, abort.signal)
+    expect(plane.dockerRunning).toBe(true)
+    expect(plane.targets.some(t => t.id === 'container:own')).toBe(true)
+    expect(plane.targets.some(t => t.id === 'ssh:gpu' && t.latencyMs === 14 && t.os === 'linux')).toBe(true)
+
+    await controller.switchTarget(fake.agent, 'ssh:gpu', abort.signal)
+    expect(bindSessionToSsh).toHaveBeenCalledWith(fake.agent, 'gpu', abort.signal)
+
+    await controller.switchTarget(fake.agent, 'container:own', abort.signal)
+    expect(rebind).toHaveBeenCalledWith(
+      fake.agent,
+      { mode: 'own', request: { profile: 'isolated', desktopProfile: 'gui' } },
+      expect.objectContaining({ source: 'command' }),
+      'command',
+    )
+
+    await controller.switchTarget(fake.agent, 'host', abort.signal)
+    expect(rebind).toHaveBeenCalledWith(
+      fake.agent,
+      { mode: 'host' },
+      expect.objectContaining({ source: 'command' }),
+      'command',
+    )
+  })
+})

@@ -32,6 +32,18 @@ export const editSchema = z.object({ oldString: z.string(), newString: z.string(
 export const writeResultSchema = z.object({ operation: z.enum(['create', 'update']), version: z.string(), before: z.string().nullable(), after: z.string() }).strict()
 /** Atomic edit observation. */
 export const editResultSchema = z.object({ version: z.string(), before: z.string(), after: z.string() }).strict()
+/** Atomic raw-byte write observation. */
+export const writeBytesResultSchema = z.object({
+  operation: z.enum(['create', 'update']),
+  version: z.string(),
+  bytes: z.number().int().nonnegative(),
+}).strict()
+/** Remote directory creation observation. */
+export const mkdirResultSchema = z.object({ target: targetSchema }).strict()
+/** Remote entry rename observation. */
+export const renameResultSchema = z.object({ target: targetSchema }).strict()
+/** Remote entry deletion observation. */
+export const deleteResultSchema = z.object({ deleted: z.boolean() }).strict()
 /** Explicit child environment; null encodes an environment tombstone. */
 export const environmentSchema = z.record(z.string(), z.string().nullable())
 const collection = z.object({

@@ -1,7 +1,7 @@
 /**
- * The `environment` model tool: reports the bound environment, snapshots and restores it, requests approved
- * changes, and forwards a dev-server port to the Host. `restore` and `request_change` are `environment-widen`
- * calls: {@link registerApprovalGate} asks for approval with the change diff before the tool body runs.
+ * The `environment` model tool: reports the bound environment (including unified target kind
+ * and SSH health), snapshots and restores it, requests approved changes or target switches,
+ * and forwards a dev-server port to the Host.
  * @module @moonweaveai/orsus-experimental-tool-environment/tool
  */
 
@@ -19,22 +19,25 @@ import type { ApprovalLedger } from './approver.ts'
 import { EnvironmentToolError, reportFailure } from './errors.ts'
 import type { ForwardRegistry } from './forward.ts'
 import {
-  describeChange, ENVIRONMENT_ACTION_CLASSES, resolveRequest,
-  type EnvironmentChange, type EnvironmentTakeoverSurface, type EnvironmentToolArguments, type EnvironmentToolRequest, type WideningRequest,
+  describeChange, ENVIRONMENT_ACTION_CLASSES, resolveRequest, sshAliasOfEnvironmentImage, targetKindOf,
+  type EnvironmentChange, type EnvironmentTakeoverSurface, type EnvironmentTargetKind,
+  type EnvironmentToolArguments, type EnvironmentToolRequest, type WideningRequest,
 } from './request.ts'
 import { ENVIRONMENT_OUTPUT, ENVIRONMENT_PARAMETERS } from './schemas.ts'
 
 /** Registered name of the tool. */
 export const ENVIRONMENT_TOOL_NAME = 'environment'
 
+const SSH_IMAGE_DIGEST = `sha256:${'0'.repeat(64)}`
+
 const DESCRIPTION = [
   'Inspect and manage the environment your tools run in. Actions:',
-  '- status: facts of the environment, its snapshots, forwarded ports, and pending changes.',
+  '- status: facts of the environment (including targetKind: host | container | ssh, SSH host/latency/health, available SSH targets, snapshots, forwarded ports, and pending changes).',
   '- snapshot: save the environment state; optional label.',
   '- restore: replace the environment state with a snapshot (snapshotId from status). Asks for approval; applies when your next turn starts.',
-  '- request_change: change = widen_network (domains), add_gpu (gpus = total wanted), or change_image (image = digest-pinned reference), with a reason. Asks for approval. Network changes apply at the next request; GPU and image changes restart the environment when your next turn starts.',
+  '- request_change: change = widen_network (domains), add_gpu (gpus = total wanted), change_image (image = digest-pinned reference), or switch_target (target = host | container | ssh, plus sshProfile when target = ssh), with a reason. Asks for approval.',
   '- request_change with takeover = browser (and a reason) asks a human to take over your browser, for example to sign in. Never type their passwords yourself. When they approve, your later tool calls wait until they return control; then you see a summary of the pages visited, the cookies set by domain (names only), and the files touched.',
-  '- forward_port: expose a server listening on port inside the environment as a URL the Host browser can open; close: true ends the forward.',
+  '- forward_port: expose a server listening on port inside a container or SSH environment as a URL the Host browser can open; close: true ends the forward.',
 ].join('\n')
 
 /** Canonical result value of the tool. */
@@ -46,6 +49,68 @@ interface ToolDeps {
   readonly approvals: ApprovalLedger
   /** Snapshot ids a restore step is running for; the restore-approval answerer consumes them. */
   readonly approvedRestores: Set<string>
+}
+
+interface SshHealthSnapshot {
+  readonly ok: boolean
+  readonly latencyMs: number
+  readonly checkedAt: number
+  readonly remoteOs?: string | undefined
+  readonly hasNode?: boolean | undefined
+  readonly hasHelper?: boolean | undefined
+  readonly error?: string | undefined
+}
+
+interface SshProfileSnapshot {
+  readonly id: string
+  readonly alias: string
+  readonly host: string
+  readonly port: number
+  readonly username: string
+  readonly connectionState?: string | undefined
+  readonly lastHealth?: SshHealthSnapshot | undefined
+}
+
+interface SshProfilesClient {
+  listProfiles?(): Promise<readonly SshProfileSnapshot[]>
+  getProfile?(idOrAlias: string): SshProfileSnapshot | undefined
+  bindSessionToSsh?(
+    agent: Agent,
+    profileIdOrAlias: string,
+    signal?: AbortSignal,
+  ): Promise<{ readonly status: 'applied' | 'queued'; readonly alias: string; readonly profileId: string; readonly environmentId?: string | undefined }>
+  unbindSessionSsh?(agent: Agent, signal?: AbortSignal): Promise<{ readonly status: 'applied' | 'queued' | 'already-unbound' }>
+}
+
+function sshProfilesOf(ctx: Context): SshProfilesClient | undefined {
+  const candidate: unknown = ctx.get('sshProfiles' as string)
+  if (typeof candidate !== 'object' || candidate === null) return undefined
+  return candidate as SshProfilesClient
+}
+
+function serializeHealth(health: SshHealthSnapshot | undefined): JsonValue {
+  if (health === undefined) return null
+  return {
+    ok: health.ok,
+    latencyMs: health.latencyMs,
+    checkedAt: health.checkedAt,
+    ...(health.remoteOs === undefined ? {} : { remoteOs: health.remoteOs }),
+    ...(health.hasNode === undefined ? {} : { hasNode: health.hasNode }),
+    ...(health.hasHelper === undefined ? {} : { hasHelper: health.hasHelper }),
+    ...(health.error === undefined ? {} : { error: health.error }),
+  }
+}
+
+function serializeSshProfile(profile: SshProfileSnapshot): Record<string, JsonValue> {
+  return {
+    id: profile.id,
+    alias: profile.alias,
+    host: profile.host,
+    port: profile.port,
+    username: profile.username,
+    ...(profile.connectionState === undefined ? {} : { connectionState: profile.connectionState }),
+    health: serializeHealth(profile.lastHealth),
+  }
 }
 
 /**
@@ -78,7 +143,9 @@ function actorOf(binding: EnvironmentBinding, agent: Agent): EnvironmentActor {
 
 function boundOf(ctx: Context, agent: Agent): EnvironmentBinding {
   const binding = ctx.environmentBindings.current(agent)
-  if (binding === undefined) throw new EnvironmentToolError('This Session is not bound to an environment; bind one with the /environment command first.')
+  if (binding === undefined) {
+    throw new EnvironmentToolError('This Session is not bound to an environment; bind one with the /environment command first.')
+  }
   return binding
 }
 
@@ -86,11 +153,15 @@ function boundOf(ctx: Context, agent: Agent): EnvironmentBinding {
 function assertRestartable(binding: EnvironmentBinding, what: string): void {
   const { provider, mode } = binding.data
   if (provider === 'host') throw new EnvironmentToolError(`${what} does not apply to the Host environment; it is the Host's own world.`)
-  if (mode === 'ephemeral') throw new EnvironmentToolError(`${what} does not apply to an ephemeral environment; it is destroyed when the Session ends.`)
+  if (mode === 'ephemeral') {
+    throw new EnvironmentToolError(`${what} does not apply to an ephemeral environment; it is destroyed when the Session ends.`)
+  }
 }
 
 function assertIsolated(binding: EnvironmentBinding, what: string): void {
-  if (binding.data.provider === 'host') throw new EnvironmentToolError(`${what} does not apply to the Host environment; it is the Host's own world.`)
+  if (binding.data.provider === 'host') {
+    throw new EnvironmentToolError(`${what} does not apply to the Host environment; it is the Host's own world.`)
+  }
 }
 
 /**
@@ -101,7 +172,7 @@ function assertIsolated(binding: EnvironmentBinding, what: string): void {
 export function readArguments(value: unknown): EnvironmentToolArguments | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const fields: Readonly<Record<string, unknown>> = Object.fromEntries(Object.entries(value))
-  const { action, change, takeover } = fields
+  const { action, change, takeover, target } = fields
   if (typeof action !== 'string' || !Object.hasOwn(ENVIRONMENT_ACTION_CLASSES, action)) return undefined
   const text = (key: string): string | undefined => typeof fields[key] === 'string' ? fields[key] : undefined
   const { domains, gpus, port, close } = fields
@@ -114,6 +185,8 @@ export function readArguments(value: unknown): EnvironmentToolArguments | undefi
     domains: Array.isArray(domains) ? domains.filter((entry): entry is string => typeof entry === 'string') : undefined,
     gpus: typeof gpus === 'number' ? gpus : undefined,
     image: text('image'),
+    target: typeof target === 'string' ? target as EnvironmentTargetKind : undefined,
+    sshProfile: text('sshProfile'),
     reason: text('reason'),
     port: typeof port === 'number' ? port : undefined,
     close: typeof close === 'boolean' ? close : undefined,
@@ -152,6 +225,48 @@ function egressPolicyOf(ctx: Context, environmentId: EnvironmentId): { egress: E
 }
 
 /**
+ * Validate a `switch_target` request before approval and before execution.
+ * @param ctx - context carrying environments and optional `sshProfiles`.
+ * @param binding - current Agent binding, or `undefined` when unbound.
+ * @param change - validated target switch change.
+ * @returns current environment record when bound, or `undefined` when unbound.
+ */
+function preflightSwitchTarget(
+  ctx: Context,
+  binding: EnvironmentBinding | undefined,
+  change: Extract<EnvironmentChange, { kind: 'switch_target' }>,
+): EnvironmentRecord | undefined {
+  if (binding?.data.source === 'charter') {
+    throw new EnvironmentToolError('This environment comes from the resident charter; amend the charter to switch targets.')
+  }
+  const record = binding === undefined ? undefined : recordOf(ctx, binding.data.environmentId)
+  const currentKind: EnvironmentTargetKind = record === undefined ? 'host' : targetKindOf(record.provider, record.isolation)
+  if (change.target === 'host' && currentKind === 'host') {
+    throw new EnvironmentToolError('The Session already executes on the Host target.')
+  }
+  if (change.target === 'container' && currentKind === 'container') {
+    throw new EnvironmentToolError('The Session already executes inside a container environment.')
+  }
+  if (change.target === 'ssh') {
+    const requested = change.sshProfile ?? ''
+    const profiles = sshProfilesOf(ctx)
+    const matched = profiles?.getProfile?.(requested)
+    if (profiles?.getProfile !== undefined && matched === undefined) {
+      throw new EnvironmentToolError(`SSH profile "${requested}" was not found; use status to list available SSH targets.`)
+    }
+    const targetAlias = matched?.alias ?? requested
+    const currentAlias = record === undefined ? undefined : sshAliasOfEnvironmentImage(record.image)
+    if (currentKind === 'ssh' && currentAlias === targetAlias) {
+      throw new EnvironmentToolError(`The Session is already bound to SSH target "${targetAlias}".`)
+    }
+    if (!ctx.environments.listProviders().includes('ssh')) {
+      throw new EnvironmentToolError('The SSH environment provider is not mounted.')
+    }
+  }
+  return record
+}
+
+/**
  * Check that a widening request can run against the Agent's bound environment, before approval is asked and again
  * before the body acts.
  * @param ctx - context with the environment services.
@@ -181,11 +296,17 @@ function preflight(ctx: Context, binding: EnvironmentBinding, request: WideningR
     }
     return record
   }
+  if (change.kind === 'switch_target') {
+    preflightSwitchTarget(ctx, binding, change)
+    return record
+  }
   assertRestartable(binding, change.kind)
   if (change.kind === 'add_gpu' && change.gpus <= record.resources.gpus) {
     throw new EnvironmentToolError(`The environment already has ${record.resources.gpus} GPUs; ask for a larger total.`)
   }
-  if (change.kind === 'change_image' && change.image === record.image) throw new EnvironmentToolError('The environment already uses that image.')
+  if (change.kind === 'change_image' && change.image === record.image) {
+    throw new EnvironmentToolError('The environment already uses that image.')
+  }
   return record
 }
 
@@ -198,6 +319,16 @@ function preflight(ctx: Context, binding: EnvironmentBinding, request: WideningR
  */
 export function approvalPrompt(ctx: Context, agent: Agent, request: WideningRequest): string | undefined {
   const binding = ctx.environmentBindings.current(agent)
+  if (request.action === 'request_change' && request.change.kind === 'switch_target') {
+    let record: EnvironmentRecord | undefined
+    try {
+      record = preflightSwitchTarget(ctx, binding, request.change)
+    } catch (error: unknown) {
+      if (error instanceof EnvironmentToolError) return undefined
+      throw error
+    }
+    return describeChange(record, request.change, { allow: 0, posture: 'disabled' })
+  }
   if (binding === undefined) return undefined
   let record: EnvironmentRecord
   try {
@@ -241,16 +372,36 @@ async function queue(
   return outcome
 }
 
-function status(ctx: Context, deps: ToolDeps, agent: Agent): ToolValue {
+async function status(ctx: Context, deps: ToolDeps, agent: Agent): Promise<ToolValue> {
   const binding = ctx.environmentBindings.current(agent)
-  if (binding === undefined) return { action: 'status', bound: false }
+  const sshProfiles = sshProfilesOf(ctx)
+  const availableSsh = sshProfiles?.listProfiles !== undefined
+    ? await sshProfiles.listProfiles()
+    : undefined
+
+  if (binding === undefined) {
+    if (availableSsh === undefined) return { action: 'status', bound: false }
+    return {
+      action: 'status',
+      bound: false,
+      targetKind: 'host',
+      sshTargets: availableSsh.map(serializeSshProfile),
+    }
+  }
   const id = binding.data.environmentId
   const record = recordOf(ctx, id)
   const policy = ctx.get('egress')?.getPolicy(id)
   const { queued, outcomes } = ctx.environmentBindings.maintenance(agent)
+  const targetKind = targetKindOf(record.provider, record.isolation)
+  const sshAlias = targetKind === 'ssh' ? sshAliasOfEnvironmentImage(record.image) : undefined
+  const activeSshProfile = sshAlias === undefined
+    ? undefined
+    : availableSsh?.find(profile => profile.alias === sshAlias) ?? sshProfiles?.getProfile?.(sshAlias)
+
   return {
     action: 'status',
     bound: true,
+    targetKind,
     environmentId: id,
     provider: record.provider,
     isolation: record.isolation,
@@ -263,6 +414,15 @@ function status(ctx: Context, deps: ToolDeps, agent: Agent): ToolValue {
       allow: [...policy?.allow ?? record.network.allow ?? []],
       deny: [...policy?.deny ?? record.network.deny ?? []],
     },
+    ...(targetKind === 'ssh'
+      ? {
+        ssh: {
+          ...(sshAlias === undefined ? {} : { alias: sshAlias }),
+          ...(activeSshProfile === undefined ? {} : serializeSshProfile(activeSshProfile)),
+        },
+      }
+      : {}),
+    ...(availableSsh === undefined ? {} : { sshTargets: availableSsh.map(serializeSshProfile) }),
     gui: ctx.environments.guiStatus(id).running,
     snapshots: ctx.environments.listSnapshots(id).map(snapshot => ({
       id: snapshot.id, label: snapshot.label, createdAt: snapshot.createdAt,
@@ -366,9 +526,71 @@ function takeover(
   }
 }
 
+async function switchTarget(
+  ctx: Context,
+  deps: ToolDeps,
+  agent: Agent,
+  callId: ToolRunContext['callId'],
+  change: Extract<EnvironmentChange, { kind: 'switch_target' }>,
+  signal: AbortSignal,
+): Promise<ToolValue> {
+  const binding = ctx.environmentBindings.current(agent)
+  preflightSwitchTarget(ctx, binding, change)
+  if (deps.approvals.approvalOf(agent.session, callId) === undefined) {
+    throw new EnvironmentToolError('switch_target needs an approved request; no approval is recorded for this call.')
+  }
+  await deps.forwards.closeAgent(agent)
+  const options = { source: 'command' as const, residentId: binding?.residentId }
+
+  if (change.target === 'ssh') {
+    const requested = change.sshProfile ?? ''
+    const sshProfiles = sshProfilesOf(ctx)
+    if (sshProfiles?.bindSessionToSsh !== undefined) {
+      const bound = await sshProfiles.bindSessionToSsh(agent, requested, signal)
+      return {
+        action: 'request_change',
+        change: 'switch_target',
+        target: 'ssh',
+        sshProfile: bound.alias,
+        applied: bound.status,
+        ...(bound.environmentId === undefined ? {} : { environmentId: bound.environmentId }),
+      }
+    }
+    const image = ImageRef(`ssh/${requested}@${SSH_IMAGE_DIGEST}`)
+    const section = { mode: 'own' as const, request: { provider: 'ssh', image } }
+    const applied = binding === undefined && agent.status !== 'running'
+      ? (await ctx.environmentBindings.bind(agent, section, options), 'applied' as const)
+      : await ctx.environmentBindings.rebind(agent, section, options, 'command')
+    const after = ctx.environmentBindings.current(agent)
+    return {
+      action: 'request_change',
+      change: 'switch_target',
+      target: 'ssh',
+      sshProfile: requested,
+      applied,
+      ...(after === undefined ? {} : { environmentId: after.data.environmentId }),
+    }
+  }
+
+  const section = change.target === 'host'
+    ? { mode: 'host' as const }
+    : { mode: 'own' as const, request: { profile: 'isolated' as const } }
+  const applied = binding === undefined && agent.status !== 'running'
+    ? (await ctx.environmentBindings.bind(agent, section, options), 'applied' as const)
+    : await ctx.environmentBindings.rebind(agent, section, options, 'command')
+  const after = ctx.environmentBindings.current(agent)
+  return {
+    action: 'request_change',
+    change: 'switch_target',
+    target: change.target,
+    applied,
+    ...(after === undefined ? {} : { environmentId: after.data.environmentId }),
+  }
+}
+
 async function restartingChange(
   ctx: Context, deps: ToolDeps, agent: Agent, request: Extract<WideningRequest, { action: 'request_change' }>,
-  change: Exclude<EnvironmentChange, { kind: 'widen_network' | 'takeover' }>,
+  change: Exclude<EnvironmentChange, { kind: 'widen_network' | 'takeover' | 'switch_target' }>,
 ): Promise<ToolValue> {
   const binding = boundOf(ctx, agent)
   const id = binding.data.environmentId
@@ -435,13 +657,14 @@ export function createEnvironmentTool(ctx: Context, deps: ToolDeps): ToolDefinit
 
 function run(ctx: Context, deps: ToolDeps, agent: Agent, exec: ToolRunContext, request: EnvironmentToolRequest): Promise<ToolValue> {
   switch (request.action) {
-    case 'status': return Promise.resolve(status(ctx, deps, agent))
+    case 'status': return status(ctx, deps, agent)
     case 'snapshot': return snapshot(ctx, agent, request.label, exec.signal)
     case 'restore': return restore(ctx, deps, agent, request)
     case 'request_change': {
       const { change } = request
       if (change.kind === 'widen_network') return widenNetwork(ctx, deps, agent, exec.callId, request, change)
       if (change.kind === 'takeover') return Promise.resolve(takeover(ctx, deps, agent, exec.callId, request, change))
+      if (change.kind === 'switch_target') return switchTarget(ctx, deps, agent, exec.callId, change, exec.signal)
       return restartingChange(ctx, deps, agent, request, change)
     }
     case 'forward_port': return forwardPort(ctx, deps, agent, request, exec.signal)
@@ -450,7 +673,10 @@ function run(ctx: Context, deps: ToolDeps, agent: Agent, exec: ToolRunContext, r
   }
 }
 
-const RESULT_FACT_KEYS = ['action', 'environmentId', 'snapshotId', 'label', 'change', 'applied', 'port', 'hostPort', 'surface', 'takeoverId']
+const RESULT_FACT_KEYS = [
+  'action', 'environmentId', 'snapshotId', 'label', 'change', 'applied', 'port', 'hostPort', 'surface', 'takeoverId',
+  'target', 'sshProfile', 'targetKind',
+]
 
 /** The identifiers and outcome of a result, kept in the log for UI cards without the full status listing. */
 function resultFacts(value: JsonValue): JsonValue {

@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { RfbChannel } from '@novnc/novnc/lib/rfb.js'
+import type { VirtualCursorState } from '../types.ts'
 import type { VncPipe } from './model.ts'
 import { PipeChannel } from './vnc-channel.ts'
+import { VirtualCursorOverlay, type VirtualCursorLabels } from './VirtualCursorOverlay.tsx'
 import css from './environment-view.module.css'
 
 /** The parts of a noVNC session the surface drives. */
@@ -61,6 +63,10 @@ export interface VncSurfaceProps {
   readonly onReady?: (() => void) | undefined
   /** Report that the viewer failed to start or disconnected. */
   readonly onFailed: () => void
+  /** Optional live synthetic Agent cursor rendered above the VNC surface. */
+  readonly cursor?: VirtualCursorState | undefined
+  /** Localized labels for the synthetic cursor overlay. */
+  readonly cursorLabels?: VirtualCursorLabels | undefined
 }
 
 /**
@@ -68,7 +74,16 @@ export interface VncSurfaceProps {
  * @param props - pipe, label, control state, and the viewer factory.
  * @returns the viewer container.
  */
-export function VncSurface({ pipe, label, controlling, createViewer = loadNoVnc, onReady, onFailed }: VncSurfaceProps): ReactNode {
+export function VncSurface({
+  pipe,
+  label,
+  controlling,
+  createViewer = loadNoVnc,
+  onReady,
+  onFailed,
+  cursor,
+  cursorLabels,
+}: VncSurfaceProps): ReactNode {
   const target = useRef<HTMLDivElement>(null)
   const viewer = useRef<VncViewer | undefined>(undefined)
   const wantControl = useRef(controlling)
@@ -104,5 +119,12 @@ export function VncSurface({ pipe, label, controlling, createViewer = loadNoVnc,
     if (viewer.current !== undefined) viewer.current.viewOnly = !controlling
   }, [controlling])
 
-  return <div ref={target} className={css.vnc} role="application" aria-label={label} data-controlling={controlling ? '' : undefined} />
+  return (
+    <div className={css.vncHost}>
+      <div ref={target} className={css.vnc} role="application" aria-label={label} data-controlling={controlling ? '' : undefined} />
+      {cursor !== undefined && cursorLabels !== undefined && (
+        <VirtualCursorOverlay cursor={cursor} labels={cursorLabels} />
+      )}
+    </div>
+  )
 }

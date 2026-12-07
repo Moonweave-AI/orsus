@@ -185,6 +185,18 @@ export interface ResolvedImage {
   readonly entry: CatalogEntry
 }
 
+/**
+ * Map a Node.js CPU architecture string to the corresponding OCI image platform.
+ * @param arch - CPU architecture (defaults to `process.arch`).
+ * @returns `'linux/arm64'` on ARM64 hosts and `'linux/amd64'` elsewhere.
+ */
+export function hostImagePlatform(arch: string = process.arch): ImagePlatform {
+  return arch === 'arm64' ? 'linux/arm64' : 'linux/amd64'
+}
+
+/** Optional per-image digest-pinned reference overrides applied ahead of `images.json`. */
+export type ImageOverrides = Readonly<Partial<Record<ImageName, string>>>
+
 /** Read API over the validated catalog that environment providers consume. */
 export interface EnvironmentImageService {
   /**
@@ -196,7 +208,15 @@ export interface EnvironmentImageService {
    */
   resolve(name: ImageName, platform?: ImagePlatform): ResolvedImage
   /**
-   * List the on-demand services of an image, matched by its multi-architecture or platform reference.
+   * Return the default digest-pinned image reference for a logical profile (`'gui'` resolves `'env-gui'`, `'core'` resolves `'env-core'`).
+   * Honors configured `imageOverrides` when present and selects the matching host platform variant when available.
+   * @param profile - requested image profile; defaults to `'gui'`.
+   * @param platform - optional target platform override.
+   * @returns the digest-pinned reference, or `undefined` when the requested image is absent from the catalog.
+   */
+  defaultImageRef(profile?: 'gui' | 'core', platform?: ImagePlatform): ImageRef | undefined
+  /**
+   * List the on-demand services of an image, matched by its multi-architecture, platform, or overridden reference.
    * @param image - digest-pinned image reference of an environment.
    * @returns the services in start order; empty for an image outside the catalog or one that declares none.
    */

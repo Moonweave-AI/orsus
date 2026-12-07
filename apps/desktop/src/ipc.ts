@@ -34,6 +34,8 @@ export const DESKTOP_IPC = {
   localeChanged: 'orsus-desktop:locale-changed',
   updatesStatus: 'orsus-desktop:updates-status',
   updatesOpen: 'orsus-desktop:updates-open',
+  updatesCheck: 'orsus-desktop:updates-check',
+  updatesUpdateAndRestart: 'orsus-desktop:updates-update-and-restart',
   updatesPresentation: 'orsus-desktop:updates-presentation',
   nativeThemeSet: 'orsus-desktop:native-theme-set',
   windowFullscreen: 'orsus-desktop:window-fullscreen',
@@ -51,10 +53,22 @@ export interface DesktopUpdateState {
   /** Main-owned diagnostics without subprocess output or credentials; hidden until expanded. */
   readonly technicalDetails?: string
   readonly percent?: number
+  /** Current transfer throughput in bytes per second during downloads. */
+  readonly bytesPerSecond?: number
+  /** Bytes downloaded so far during active downloads. */
+  readonly transferred?: number
+  /** Total expected artifact bytes during active downloads. */
+  readonly total?: number
   /** Plain release-note lines from the selected update feed entry. */
   readonly notes?: readonly string[]
+  /** ISO-8601 release publication timestamp when supplied by the release feed. */
+  readonly publishedAt?: string
+  /** Release page URL when provided by GitHub Releases. */
+  readonly releaseUrl?: string
   /** Declared full artifact size, when the feed lists a single artifact. */
   readonly size?: number
+  /** Active update backend source that produced this candidate. */
+  readonly source?: 'electron-updater' | 'github-release'
   readonly failedOperation?: 'check' | 'download' | 'install'
   /** Main-owned preparation cause; UI wording is selected by the active locale. */
   readonly preparationFailure?: DesktopUpdatePreparationFailureKind
@@ -72,11 +86,18 @@ export type DesktopUpdateFailureKind =
   | 'tasks-changed'
   | 'tasks-unavailable'
 
-/** Semantic status content; actions open main-process confirmation dialogs only. */
+/** Semantic status content exposed to product surfaces; main process retains artifact authority. */
 export interface DesktopUpdatePresentation {
   readonly phase: DesktopUpdateState['phase']
   readonly version?: string
   readonly percent?: number
+  readonly bytesPerSecond?: number
+  readonly transferred?: number
+  readonly total?: number
+  readonly size?: number
+  readonly notes?: readonly string[]
+  readonly publishedAt?: string
+  readonly releaseUrl?: string
   readonly failure?: DesktopUpdateFailureKind
 }
 
@@ -95,6 +116,8 @@ export interface DshDesktopProductApi {
   readonly updates: {
     status(): Promise<DesktopUpdatePresentation>
     open(): Promise<void>
+    check(): Promise<DesktopUpdatePresentation>
+    updateAndRestart(): Promise<DesktopUpdatePresentation>
     subscribe(listener: (state: DesktopUpdatePresentation) => void): () => void
   }
 }

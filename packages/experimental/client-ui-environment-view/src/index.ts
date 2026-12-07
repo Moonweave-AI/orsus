@@ -9,7 +9,7 @@ import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { WorldOpener } from '@moonweaveai/orsus-experimental-browser-use-env'
-import type { EnvironmentBinding } from '@moonweaveai/orsus-experimental-environment'
+import type { EnvironmentBinding, EnvironmentSnapshotId } from '@moonweaveai/orsus-experimental-environment'
 import { Remote, RemoteError, TypertRemoteService, type PeerId, type RemoteStream } from '@moonweaveai/orsus-typert-protocol'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
@@ -21,7 +21,11 @@ import { isAcceptableInput } from './input.ts'
 import { FrameMailbox } from './mailbox.ts'
 import { RfbInput } from './rfb-input.ts'
 import { EnvironmentTakeover, takeoverView, type TakeoverRecord } from './takeover.ts'
-import type { EnvironmentViewStatus, TakeoverId, TakeoverView, ViewFrame, ViewId, ViewInput, ViewSurface } from './types.ts'
+import type {
+  ContainerActionKind, ContainerSnapshotSummary, CuaTelemetrySummary, EnvironmentControlPlane, EnvironmentViewStatus,
+  ExecutionTargetKind, ExecutionTargetSummary, TakeoverId, TakeoverView, ViewFrame, ViewId, ViewInput, ViewSurface,
+  VirtualCursorActionStatus, VirtualCursorBounds, VirtualCursorState,
+} from './types.ts'
 import { VIEW_SURFACES } from './types.ts'
 import { relayVncOpener, type VncOpener } from './vnc.ts'
 import { leasedDesktopWorld } from './world.ts'
@@ -86,6 +90,65 @@ interface HumanInput {
 
 function asError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error))
+}
+
+interface RawCuaActivity {
+  readonly sessionId?: string
+  readonly agentName?: string
+  readonly method?: string
+  readonly x?: number
+  readonly y?: number
+  readonly viewportWidth?: number
+  readonly viewportHeight?: number
+  readonly targetBounds?: VirtualCursorBounds
+  readonly tier?: 'L0' | 'L1' | 'L2'
+  readonly at?: number
+}
+
+function cursorStatusOf(method: string | undefined): VirtualCursorActionStatus {
+  switch (method) {
+    case 'click': return 'clicking'
+    case 'typeText':
+    case 'setValue':
+    case 'paste':
+    case 'pressKey': return 'typing'
+    case 'scroll': return 'scrolling'
+    case 'drag': return 'dragging'
+    case 'hover': return 'hovering'
+    case 'getState':
+    case 'screenshot':
+    case 'listWindows':
+    case 'listApps':
+    case 'getApp': return 'thinking'
+    default: return 'idle'
+  }
+}
+
+function targetKindOf(provider: string, isolation: string): ExecutionTargetKind {
+  if (provider === 'host' || isolation === 'same-world') return 'host'
+  if (provider === 'ssh' || isolation === 'remote') return 'ssh'
+  return 'container'
+}
+
+function readCuaTelemetry(ctx: Context): CuaTelemetrySummary | undefined {
+  const raw: unknown = ctx.get('cuaRouter' as string)
+  if (typeof raw !== 'object' || raw === null || !('telemetry' in raw) || typeof raw.telemetry !== 'function') {
+    return undefined
+  }
+  const value: unknown = (raw.telemetry as () => unknown)()
+  if (typeof value !== 'object' || value === null) return undefined
+  const record = value as Record<string, unknown>
+  if (typeof record.l0Hits !== 'number' || typeof record.l1Hits !== 'number' || typeof record.l2Fallbacks !== 'number') {
+    return undefined
+  }
+  return {
+    l0Hits: record.l0Hits,
+    l1Hits: record.l1Hits,
+    l2Fallbacks: record.l2Fallbacks,
+    avgLatencyMs: typeof record.avgLatencyMs === 'number' ? record.avgLatencyMs : 0,
+    zeroTokenRatio: typeof record.zeroTokenRatio === 'number' ? record.zeroTokenRatio : 0,
+    compiledSkillsCount: typeof record.compiledSkillsCount === 'number' ? record.compiledSkillsCount : 0,
+  }
 }
 
 /** Maps an {@link EnvironmentViewError} to the Remote error the Client reads; any other failure propagates. */
@@ -199,6 +262,292 @@ export default class EnvironmentViewController extends TypertRemoteService {
     signal.throwIfAborted()
     try {
       await this.takeover.returnControl(agent.id, 'human')
+    } catch (error) {
+      throw remoteOf(error)
+    }
+  }
+
+  /**
+   * Toggle standalone Agent pause/resume independently of interactive surface takeover.
+   * @param agent - Session owner supplied by the Gateway.
+   * @param paused - `true` to pause tool execution, `false` to resume.
+   * @param signal - cancels the call before it changes state.
+   * @returns resulting pause state.
+   */
+  @Remote
+  setPaused(agent: Agent, paused: boolean, signal: AbortSignal): boolean {
+    signal.throwIfAborted()
+    return this.takeover.setPaused(agent.id, paused)
+  }
+
+  /**
+   * Read the unified Environment Control Plane: selectable Host/Container/SSH targets, health/CPU/RAM stats,
+   * snapshots, Docker reachability, pause state, and CUA L0/L1/L2 telemetry.
+   * @param agent - Session owner supplied by the Gateway.
+   * @param signal - cancels the read.
+   * @returns unified control-plane snapshot.
+   */
+  @Remote
+  async controlPlane(agent: Agent, signal: AbortSignal): Promise<EnvironmentControlPlane> {
+    signal.throwIfAborted()
+    const binding = this.ctx.environmentBindings.current(agent)
+    const activeEnvId = binding?.data.environmentId
+    const envService = this.ctx.environments
+    const records = typeof envService.list === 'function' ? envService.list() : []
+    const providers = typeof envService.listProviders === 'function' ? envService.listProviders() : []
+    const degradedNoDocker = binding?.data.degradedReason === 'container-runtime-unavailable'
+    const hasContainerProvider = providers.some(kind => kind === 'docker' || kind === 'apple-container')
+    const hasContainerRecord = records.some(rec => rec.provider === 'docker' || rec.provider === 'apple-container')
+    let dockerRunning = !degradedNoDocker && (hasContainerProvider || hasContainerRecord || binding?.data.isolation === 'container')
+    if (typeof envService.probeRuntimeAvailability === 'function') {
+      try {
+        const probe = await envService.probeRuntimeAvailability(signal)
+        dockerRunning = probe.isolatedAvailable && probe.runtimeStatus === 'ready'
+      } catch (_probeErr) {
+        // Probe errors fall back to the static provider availability check above.
+      }
+    }
+
+    const targets: ExecutionTargetSummary[] = []
+    let hasHostEntry = false
+    let hasContainerEntry = false
+    const listedSshAliases = new Set<string>()
+    for (const record of records) {
+      const kind = targetKindOf(record.provider, record.isolation)
+      if (kind === 'host') hasHostEntry = true
+      if (kind === 'container') hasContainerEntry = true
+      if (kind === 'ssh' && typeof record.image === 'string') {
+        const match = /^ssh\/([^@]+)@/u.exec(record.image)
+        if (match?.[1] !== undefined) listedSshAliases.add(match[1])
+      }
+      const active = activeEnvId === record.id
+      let cpuPercent: number | undefined
+      let memoryMiB: number | undefined
+      let latencyMs: number | undefined
+      if (record.state === 'running' && typeof envService.stats === 'function') {
+        const probeStart = this.clock.now().getTime()
+        try {
+          const stats = await envService.stats(record.id, signal)
+          latencyMs = Math.max(1, this.clock.now().getTime() - probeStart)
+          if (typeof stats.cpuSeconds === 'number') cpuPercent = Math.min(100, Math.round(stats.cpuSeconds))
+          if (typeof stats.memoryMiB === 'number') memoryMiB = Math.round(stats.memoryMiB)
+        } catch (_statsUnavailable) {
+          // Stats collection is advisory; keep target listed with degraded health.
+        }
+      }
+      const health = record.state === 'running'
+        ? (kind === 'container' && !dockerRunning ? 'offline' : 'healthy')
+        : record.state === 'failed' || record.state === 'destroyed' ? 'offline' : 'degraded'
+      targets.push({
+        id: record.id,
+        kind,
+        label: kind === 'host' ? 'Host' : `${record.provider} (${record.id.slice(0, 8)})`,
+        provider: record.provider,
+        active,
+        state: record.state,
+        health,
+        ...(latencyMs === undefined ? {} : { latencyMs }),
+        ...(cpuPercent === undefined ? {} : { cpuPercent }),
+        ...(memoryMiB === undefined ? {} : { memoryMiB }),
+        ...(active && binding !== undefined ? { os: binding.data.os } : {}),
+      })
+    }
+
+    if (!hasHostEntry) {
+      targets.unshift({
+        id: 'host',
+        kind: 'host',
+        label: 'Host',
+        provider: 'host',
+        active: binding === undefined || binding.data.isolation === 'same-world',
+        state: 'running',
+        health: 'healthy',
+        latencyMs: 1,
+        os: process.platform,
+      })
+    }
+
+    if (!hasContainerEntry && dockerRunning && hasContainerProvider) {
+      targets.push({
+        id: 'container:own',
+        kind: 'container',
+        label: 'Agent Container',
+        provider: providers.includes('apple-container') ? 'apple-container' : 'docker',
+        active: false,
+        state: 'suspended',
+        health: 'healthy',
+      })
+    }
+
+    // Include saved SSH profiles from `ctx.sshProfiles` as selectable targets even before first lease.
+    const rawSshProfiles: unknown = this.ctx.get('sshProfiles' as string)
+    if (typeof rawSshProfiles === 'object' && rawSshProfiles !== null
+      && 'listProfiles' in rawSshProfiles && typeof rawSshProfiles.listProfiles === 'function') {
+      try {
+        const profiles = await (rawSshProfiles.listProfiles as (sig?: AbortSignal) => Promise<readonly Record<string, unknown>[]>)(signal)
+        for (const profile of profiles) {
+          const alias = typeof profile.alias === 'string' ? profile.alias : undefined
+          if (alias === undefined || listedSshAliases.has(alias)) continue
+          listedSshAliases.add(alias)
+          const lastHealth = typeof profile.lastHealth === 'object' && profile.lastHealth !== null
+            ? profile.lastHealth as Record<string, unknown>
+            : undefined
+          const connState = typeof profile.connectionState === 'string' ? profile.connectionState : 'disconnected'
+          const health = connState === 'connected' || lastHealth?.ok === true
+            ? 'healthy'
+            : lastHealth?.ok === false ? 'offline' : 'degraded'
+          targets.push({
+            id: `ssh:${alias}`,
+            kind: 'ssh',
+            label: alias,
+            provider: 'ssh',
+            active: false,
+            state: connState === 'connected' ? 'running' : 'suspended',
+            health,
+            ...(typeof lastHealth?.latencyMs === 'number' ? { latencyMs: Math.round(lastHealth.latencyMs) } : {}),
+            ...(typeof lastHealth?.remoteOs === 'string' ? { os: lastHealth.remoteOs } : {}),
+          })
+        }
+      } catch (_sshListErr) {
+        // SSH profile listing is advisory; keep existing environment targets intact.
+      }
+    }
+
+    const snapshots: ContainerSnapshotSummary[] = activeEnvId !== undefined && typeof envService.listSnapshots === 'function'
+      ? envService.listSnapshots(activeEnvId).map(snap => ({
+        id: snap.id,
+        label: snap.label,
+        createdAt: snap.createdAt,
+      }))
+      : []
+
+    const cuaTelemetry = readCuaTelemetry(this.ctx)
+    return {
+      targets,
+      snapshots,
+      paused: this.takeover.isPaused(agent.id),
+      dockerRunning,
+      ...(activeEnvId === undefined ? { activeTargetId: 'host' } : { activeTargetId: activeEnvId }),
+      ...(cuaTelemetry === undefined ? {} : { cuaTelemetry }),
+    }
+  }
+
+  /**
+   * Switch the Session's active execution target when the binding service supports dynamic rebinding.
+   * @param agent - Session owner supplied by the Gateway.
+   * @param targetId - target identifier from {@link controlPlane}.
+   * @param signal - cancels the switch.
+   * @returns refreshed control-plane snapshot.
+   */
+  @Remote
+  async switchTarget(agent: Agent, targetId: string, signal: AbortSignal): Promise<EnvironmentControlPlane> {
+    signal.throwIfAborted()
+    const bindings = this.ctx.environmentBindings
+    const current = bindings.current(agent)
+    const options = { source: 'command' as const, residentId: current?.residentId }
+    try {
+      if (targetId === 'host') {
+        if (typeof bindings.rebind === 'function') {
+          await bindings.rebind(agent, { mode: 'host' }, options, 'command')
+        }
+      } else if (targetId.startsWith('ssh:')) {
+        const alias = targetId.slice(4)
+        const rawSshProfiles: unknown = this.ctx.get('sshProfiles' as string)
+        if (typeof rawSshProfiles === 'object' && rawSshProfiles !== null
+          && 'bindSessionToSsh' in rawSshProfiles && typeof rawSshProfiles.bindSessionToSsh === 'function') {
+          await (rawSshProfiles.bindSessionToSsh as (a: Agent, idOrAlias: string, sig?: AbortSignal) => Promise<unknown>)(
+            agent,
+            alias,
+            signal,
+          )
+        } else if (typeof bindings.bindSsh === 'function') {
+          await bindings.bindSsh(agent, alias, options)
+        }
+      } else if (targetId === 'container:own') {
+        if (typeof bindings.rebind === 'function') {
+          await bindings.rebind(
+            agent,
+            { mode: 'own', request: { profile: 'isolated', desktopProfile: 'gui' } },
+            options,
+            'command',
+          )
+        }
+      } else {
+        const existing = typeof this.ctx.environments.list === 'function'
+          ? this.ctx.environments.list().find(record => record.id === targetId)
+          : undefined
+        if (existing !== undefined && existing.provider === 'host' && typeof bindings.rebind === 'function') {
+          await bindings.rebind(agent, { mode: 'host' }, options, 'command')
+        } else if (existing !== undefined && existing.provider === 'ssh' && typeof bindings.bindSsh === 'function') {
+          const match = /^ssh\/([^@]+)@/u.exec(existing.image)
+          if (match?.[1] !== undefined) await bindings.bindSsh(agent, match[1], options)
+        } else if (existing !== undefined && typeof bindings.rebind === 'function') {
+          await bindings.rebind(
+            agent,
+            { mode: 'own', request: { provider: existing.provider, image: existing.image } },
+            { ...options, owner: existing.owner },
+            'command',
+          )
+        }
+      }
+      return await this.controlPlane(agent, signal)
+    } catch (error) {
+      throw remoteOf(error)
+    }
+  }
+
+  /**
+   * Run a container lifecycle control (`start`, `stop`, `snapshot`, `restore`, or `reset`) on the bound environment.
+   * @param agent - Session owner supplied by the Gateway.
+   * @param action - lifecycle operation to execute.
+   * @param snapshotId - snapshot id required when `action === 'restore'`.
+   * @param label - optional snapshot label when `action === 'snapshot'`.
+   * @param signal - cancels the operation.
+   * @returns refreshed control-plane snapshot.
+   */
+  @Remote
+  async containerAction(
+    agent: Agent,
+    action: ContainerActionKind,
+    snapshotId: string | null,
+    label: string | null,
+    signal: AbortSignal,
+  ): Promise<EnvironmentControlPlane> {
+    signal.throwIfAborted()
+    const binding = this.ctx.environmentBindings.current(agent)
+    if (binding === undefined || binding.data.isolation === 'same-world') {
+      throw new RemoteError('environmentView/unsupported', 'Container actions require a bound container environment.', {})
+    }
+    const envId = binding.data.environmentId
+    const actor = { kind: 'human' as const, id: 'environment-view' }
+    const envService = this.ctx.environments
+    try {
+      switch (action) {
+        case 'start':
+          await envService.ensureGui(envId, signal)
+          break
+        case 'stop':
+          if (typeof envService.suspend === 'function') await envService.suspend(envId, { force: true, signal })
+          break
+        case 'snapshot': {
+          const snapLabel = (label ?? '').trim() || `snapshot-${this.clock.now().getTime()}`
+          if (typeof envService.snapshot === 'function') await envService.snapshot(envId, snapLabel, actor, signal)
+          break
+        }
+        case 'restore':
+          if (snapshotId === null || snapshotId.trim() === '') {
+            throw new RemoteError('environmentView/invalid-input', 'Select a snapshot before restoring.', {})
+          }
+          if (typeof envService.restore === 'function') {
+            await envService.restore(envId, brandString<EnvironmentSnapshotId>(snapshotId), actor, signal)
+          }
+          break
+        case 'reset':
+          if (typeof envService.suspend === 'function') await envService.suspend(envId, { force: true, signal })
+          await envService.ensureGui(envId, signal)
+          break
+      }
+      return await this.controlPlane(agent, signal)
     } catch (error) {
       throw remoteOf(error)
     }
@@ -322,6 +671,37 @@ export default class EnvironmentViewController extends TypertRemoteService {
     const emitTakeover = (sessionId: Agent['id']): void => {
       if (sessionId === agent.id) mailbox.push({ type: 'takeover', ...takeState() })
     }
+    const emitPause = (sessionId: Agent['id'], paused: boolean): void => {
+      if (sessionId === agent.id) mailbox.push({ type: 'pause', paused })
+    }
+    let clickSeq = 0
+    let lastCursorX = 0.5
+    let lastCursorY = 0.5
+    const rootBus = this.ctx.root as Context & {
+      on(name: string, listener: (payload: unknown) => void): () => void
+    }
+    const emitCursor = (raw: unknown): void => {
+      if (connectionSignal.aborted || typeof raw !== 'object' || raw === null) return
+      const payload = raw as RawCuaActivity
+      if (payload.sessionId !== undefined && payload.sessionId !== agent.id) return
+      const status = cursorStatusOf(payload.method)
+      if (typeof payload.x === 'number' && Number.isFinite(payload.x)) lastCursorX = payload.x
+      if (typeof payload.y === 'number' && Number.isFinite(payload.y)) lastCursorY = payload.y
+      if (status === 'clicking') clickSeq += 1
+      const cursor: VirtualCursorState = {
+        agentName: typeof payload.agentName === 'string' && payload.agentName.trim() !== '' ? payload.agentName : 'Orsus',
+        status,
+        x: lastCursorX,
+        y: lastCursorY,
+        ...(typeof payload.viewportWidth === 'number' && payload.viewportWidth > 0 ? { viewportWidth: payload.viewportWidth } : {}),
+        ...(typeof payload.viewportHeight === 'number' && payload.viewportHeight > 0 ? { viewportHeight: payload.viewportHeight } : {}),
+        ...(payload.targetBounds === undefined ? {} : { targetBounds: payload.targetBounds }),
+        clickSeq,
+        ...(payload.tier === undefined ? {} : { tier: payload.tier }),
+        updatedAt: typeof payload.at === 'number' ? payload.at : this.clock.now().getTime(),
+      }
+      mailbox.push({ type: 'cursor', cursor })
+    }
 
     let pump: Promise<void> | undefined
     try {
@@ -335,7 +715,9 @@ export default class EnvironmentViewController extends TypertRemoteService {
           const offTakeover = this.ctx.on('environment/takeover', emitTakeover)
           const offInput = this.ctx.on('environment/takeover-input-revoked', emitTakeover)
           const offReady = this.ctx.on('environment/takeover-input-ready', emitTakeover)
-          cleanups.push(() => { offTakeover(); offInput(); offReady() })
+          const offPause = this.ctx.on('environment/pause', emitPause)
+          const offActivity = rootBus.on('cua/activity', emitCursor)
+          cleanups.push(() => { offTakeover(); offInput(); offReady(); offPause(); offActivity() })
         }
         yield { type: 'ready', surface, viewId: readyId, ...takeState() }
         if (connected !== undefined) pump = this.pump(input, connected, mailbox, connectionSignal)

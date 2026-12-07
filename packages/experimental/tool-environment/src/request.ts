@@ -14,8 +14,14 @@ export const ENVIRONMENT_ACTIONS = ['status', 'snapshot', 'restore', 'request_ch
 /** Value of the tool's `action` parameter. */
 export type EnvironmentAction = (typeof ENVIRONMENT_ACTIONS)[number]
 
+/** Every execution target kind exposed by `status` and `switch_target`. */
+export const ENVIRONMENT_TARGET_KINDS = ['host', 'container', 'ssh'] as const
+
+/** Unified execution target kind (`'host' | 'container' | 'ssh'`). */
+export type EnvironmentTargetKind = (typeof ENVIRONMENT_TARGET_KINDS)[number]
+
 /** Every value of the `change` parameter of `request_change`. */
-export const ENVIRONMENT_CHANGE_KINDS = ['widen_network', 'add_gpu', 'change_image'] as const
+export const ENVIRONMENT_CHANGE_KINDS = ['widen_network', 'add_gpu', 'change_image', 'switch_target'] as const
 
 /** Kind of environment change a model can request. */
 export type EnvironmentChangeKind = (typeof ENVIRONMENT_CHANGE_KINDS)[number]
@@ -48,6 +54,8 @@ export interface EnvironmentToolArguments {
   readonly domains?: readonly string[] | undefined
   readonly gpus?: number | undefined
   readonly image?: string | undefined
+  readonly target?: EnvironmentTargetKind | undefined
+  readonly sshProfile?: string | undefined
   readonly reason?: string | undefined
   readonly port?: number | undefined
   readonly close?: boolean | undefined
@@ -58,6 +66,12 @@ export type EnvironmentChange =
   | { readonly kind: 'widen_network'; readonly domains: readonly string[]; readonly reason: string }
   | { readonly kind: 'add_gpu'; readonly gpus: number; readonly reason: string }
   | { readonly kind: 'change_image'; readonly image: string; readonly reason: string }
+  | {
+    readonly kind: 'switch_target'
+    readonly target: EnvironmentTargetKind
+    readonly sshProfile?: string | undefined
+    readonly reason: string
+  }
   | { readonly kind: 'takeover'; readonly surface: EnvironmentTakeoverSurface; readonly reason: string }
 
 /** One validated call of the tool. */
@@ -67,6 +81,32 @@ export type EnvironmentToolRequest =
   | { readonly action: 'restore'; readonly snapshotId: string }
   | { readonly action: 'request_change'; readonly change: EnvironmentChange }
   | { readonly action: 'forward_port'; readonly port: number; readonly close: boolean }
+
+const SSH_IMAGE_PREFIX = 'ssh/'
+const SSH_IMAGE_SUFFIX = `@sha256:${'0'.repeat(64)}`
+
+/**
+ * Derive the unified execution target kind from an environment record's provider and isolation level.
+ * @param provider - provider kind identifier (`'host'`, `'ssh'`, `'docker'`, `'apple-container'`, etc.).
+ * @param isolation - isolation boundary reported by the provider.
+ * @returns `'host'`, `'ssh'`, or `'container'`.
+ */
+export function targetKindOf(provider: string, isolation: string): EnvironmentTargetKind {
+  if (provider === 'host' || isolation === 'same-world') return 'host'
+  if (provider === 'ssh' || isolation === 'remote') return 'ssh'
+  return 'container'
+}
+
+/**
+ * Extract the SSH alias from an SSH environment image reference (`ssh/<alias>@sha256:0…0`).
+ * @param image - digest-pinned image reference.
+ * @returns the SSH alias, or `undefined` when `image` is not an SSH alias image.
+ */
+export function sshAliasOfEnvironmentImage(image: string): string | undefined {
+  if (!image.startsWith(SSH_IMAGE_PREFIX) || !image.endsWith(SSH_IMAGE_SUFFIX)) return undefined
+  const alias = image.slice(SSH_IMAGE_PREFIX.length, -SSH_IMAGE_SUFFIX.length)
+  return alias.length > 0 ? alias : undefined
+}
 
 function requiredText(value: string | undefined, name: string, action: string): string {
   const trimmed = value?.trim() ?? ''
@@ -92,13 +132,31 @@ function resolveChange(args: EnvironmentToolArguments): EnvironmentChange {
     }
     case 'add_gpu': {
       const { gpus } = args
-      if (gpus === undefined || !Number.isInteger(gpus) || gpus < 1) throw new EnvironmentToolError('add_gpu needs gpus: the total GPU count wanted, an integer of at least 1.')
+      if (gpus === undefined || !Number.isInteger(gpus) || gpus < 1) {
+        throw new EnvironmentToolError('add_gpu needs gpus: the total GPU count wanted, an integer of at least 1.')
+      }
       return { kind: 'add_gpu', gpus, reason }
     }
     case 'change_image': {
       const image = requiredText(args.image, 'image', 'change_image')
-      if (!isDigestPinnedImageRef(image)) throw new EnvironmentToolError('change_image needs a digest-pinned image such as name@sha256:<64 hex digits>.')
+      if (!isDigestPinnedImageRef(image)) {
+        throw new EnvironmentToolError('change_image needs a digest-pinned image such as name@sha256:<64 hex digits>.')
+      }
       return { kind: 'change_image', image, reason }
+    }
+    case 'switch_target': {
+      const target = args.target
+      if (target === undefined || !ENVIRONMENT_TARGET_KINDS.includes(target)) {
+        throw new EnvironmentToolError(`switch_target needs target: one of ${ENVIRONMENT_TARGET_KINDS.join(', ')}.`)
+      }
+      if (target === 'ssh') {
+        const sshProfile = requiredText(args.sshProfile, 'sshProfile', 'switch_target (ssh)')
+        if (/\s/u.test(sshProfile)) {
+          throw new EnvironmentToolError('switch_target sshProfile must not contain whitespace.')
+        }
+        return { kind: 'switch_target', target, sshProfile, reason }
+      }
+      return { kind: 'switch_target', target, reason }
     }
     /* v8 ignore next -- closed EnvironmentChangeKind union; the tool schema validates the enum first. */
     default:
@@ -127,7 +185,9 @@ export function resolveRequest(args: EnvironmentToolArguments): EnvironmentToolR
       return { action: 'request_change', change: resolveChange(args) }
     case 'forward_port': {
       const { port } = args
-      if (port === undefined || !Number.isInteger(port) || port < 1 || port > 65535) throw new EnvironmentToolError('forward_port needs port: an integer from 1 to 65535.')
+      if (port === undefined || !Number.isInteger(port) || port < 1 || port > 65535) {
+        throw new EnvironmentToolError('forward_port needs port: an integer from 1 to 65535.')
+      }
       return { action: 'forward_port', port, close: args.close === true }
     }
     /* v8 ignore next -- closed EnvironmentAction union; the tool schema validates the enum first. */
@@ -147,23 +207,36 @@ export function appliesImmediately(change: EnvironmentChange): boolean {
 
 /**
  * Render the change a call would make as a diff for the approval prompt.
- * @param record - environment record the change applies to.
+ * @param record - environment record the change applies to, or `undefined` when unbound for `switch_target`.
  * @param change - validated change.
  * @param network - effective allow count and posture, from the egress policy when one is stored.
- * @returns the multi-line text; it names ids, domains, counts, and image references only.
+ * @returns the multi-line text; it names ids, domains, counts, targets, and image references only.
  */
 export function describeChange(
-  record: EnvironmentRecord, change: EnvironmentChange, network: { readonly allow: number; readonly posture: string },
+  record: EnvironmentRecord | undefined,
+  change: EnvironmentChange,
+  network: { readonly allow: number; readonly posture: string },
 ): string {
-  const header = `Environment ${record.id} (provider ${record.provider}, revision ${record.revision})`
+  const header = record === undefined
+    ? 'Environment unbound (host world)'
+    : `Environment ${record.id} (provider ${record.provider}, revision ${record.revision})`
   const body = ((): string[] => {
     switch (change.kind) {
       case 'widen_network':
         return [`network.allow (${network.allow} allowed now, posture ${network.posture})`, ...change.domains.map(domain => `+ ${domain}`)]
       case 'add_gpu':
-        return ['resources.gpus', `- ${record.resources.gpus}`, `+ ${change.gpus}`]
+        return ['resources.gpus', `- ${record?.resources.gpus ?? 0}`, `+ ${change.gpus}`]
       case 'change_image':
-        return ['image', `- ${record.image}`, `+ ${change.image}`]
+        return ['image', `- ${record?.image ?? 'none'}`, `+ ${change.image}`]
+      case 'switch_target': {
+        const currentKind = record === undefined ? 'host' : targetKindOf(record.provider, record.isolation)
+        const currentAlias = record === undefined ? undefined : sshAliasOfEnvironmentImage(record.image)
+        const fromLabel = currentKind === 'ssh' && currentAlias !== undefined ? `ssh (${currentAlias})` : currentKind
+        const toLabel = change.target === 'ssh' && change.sshProfile !== undefined
+          ? `ssh (${change.sshProfile})`
+          : change.target
+        return ['execution.target', `- ${fromLabel}`, `+ ${toLabel}`]
+      }
       case 'takeover':
         return [`takeover (${change.surface})`, `+ you control the ${change.surface} until you return control`]
       /* v8 ignore next -- closed EnvironmentChange union. */
@@ -173,9 +246,11 @@ export function describeChange(
   })()
   const effect = change.kind === 'takeover'
     ? 'Takes effect when you approve: open the Environment tab to sign in. The Agent waits until you return control.'
-    : appliesImmediately(change)
-      ? 'Takes effect at the next network request.'
-      : 'Takes effect when your next turn starts: the environment restarts and its running processes end.'
+    : change.kind === 'switch_target'
+      ? 'Takes effect when approved (or when your next turn starts while running): execution switches to the selected target.'
+      : appliesImmediately(change)
+        ? 'Takes effect at the next network request.'
+        : 'Takes effect when your next turn starts: the environment restarts and its running processes end.'
   return [header, `Reason: ${change.reason}`, ...body, effect].join('\n')
 }
 

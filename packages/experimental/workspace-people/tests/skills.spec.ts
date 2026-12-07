@@ -128,4 +128,47 @@ describe('updateSkill, assignSkill, deleteSkill, and restoreSkill', () => {
     hosts.push(host)
     expect(host.registered.get('review')).toMatchObject({ description: 'Look', content: 'b' })
   })
+
+  it('projects semantic categories/tags, supports up to 64KB bodies, and syncs assignSkill onto Resident charters', async () => {
+    const { act, human, owner, domain, registered, residents, undo } = await fixture()
+    const admin = human(owner)
+    const largeBody = `# Release Playbook\n${'Step details and checklists.\n'.repeat(1200)}`
+    expect(largeBody.length).toBeGreaterThan(20_000)
+    expect(largeBody.length).toBeLessThan(65_536)
+
+    const created = await act('createSkill', {
+      name: 'release-playbook',
+      desc: ['发布手册', 'Release deployment playbook'],
+      body: largeBody,
+      category: 'development',
+      agents: ['ask'],
+    }, admin)
+    expect(created).toMatchObject({ ok: true, value: 'release-playbook' })
+    const row = domain.get('skill', EntityId('release-playbook'), admin)
+    expect(row).toMatchObject({
+      category: 'development',
+      agents: ['ask'],
+      body: largeBody,
+    })
+    expect(registered.get('release-playbook')?.content).toBe(largeBody)
+    expect(residents.get('ask')?.charter.capabilities?.skills).toContain('release-playbook')
+    expect(residents.get('ask')?.charter.capabilities?.plugins).toContain('@moonweaveai/orsus-tool-skill')
+
+    const assignedFull = await act('assignSkill', { id: 'release-playbook', agent: 'full' }, admin)
+    expect(assignedFull).toMatchObject({ ok: true })
+    expect(residents.get('full')?.charter.capabilities?.skills).toContain('release-playbook')
+
+    expect(await undo(assignedFull, admin)).toMatchObject({ ok: true })
+    expect(residents.get('full')?.charter.capabilities?.skills).not.toContain('release-playbook')
+
+    const unassignedAsk = await act('assignSkill', { id: 'release-playbook', agent: 'ask', assign: false }, admin)
+    expect(unassignedAsk).toMatchObject({ ok: true })
+    expect(residents.get('ask')?.charter.capabilities?.skills).not.toContain('release-playbook')
+
+    const tooLarge = await act('createSkill', {
+      name: 'oversized-skill',
+      body: 'x'.repeat(65_537),
+    }, admin)
+    expect(tooLarge).toMatchObject({ ok: false, status: 'invalid' })
+  })
 })

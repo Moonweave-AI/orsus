@@ -20,8 +20,17 @@ export const MIN_API_MINOR = 41
 
 /** Deployment configuration of `@moonweaveai/orsus-experimental-environment-docker`. */
 export interface Config {
-  /** Engine Unix socket; empty reads `DOCKER_HOST` (`unix://` only) at load. */
+  /**
+   * Engine Unix socket or Windows named pipe; empty or `'auto'` reads `DOCKER_HOST` when set,
+   * otherwise initializes cleanly and dynamically probes standard socket paths on `probe()`.
+   */
   socketPath: string
+  /**
+   * Optional Docker bridge network (for example `'bridge'`) used as an explicit fallback when
+   * `ctx.egress` is not mounted and network posture is `'balanced'`. Empty (default) refuses
+   * non-disabled postures without `ctx.egress`. `'strict'` posture always requires `ctx.egress`.
+   */
+  fallbackBridgeNetwork: string
   /** Engine API version prefix, `1.41` or newer; empty negotiates the Engine's own newest version from `/version`. */
   apiVersion: string
   /** Prefix of container, network, and volume names. */
@@ -123,6 +132,7 @@ export type ConfigInput = Partial<Config>
 /** Validated loader configuration schema. */
 export const Config: z<ConfigInput, Config> = z.object({
   socketPath: z.string().default(''),
+  fallbackBridgeNetwork: z.string().default(''),
   apiVersion: z.string().default(''),
   namePrefix: z.string().default('orsus'),
   dataStreams: z.union([z.const(''), z.const('sockets'), z.const('admin-only')]).default(''),
@@ -160,6 +170,7 @@ export const Config: z<ConfigInput, Config> = z.object({
 /** Every key of {@link Config}; a test keeps it equal to the schema. */
 export const CONFIG_KEYS: readonly string[] = [
   'socketPath',
+  'fallbackBridgeNetwork',
   'apiVersion',
   'namePrefix',
   'dataStreams',
@@ -237,8 +248,9 @@ function bridgeRuntimeOf(value: string): string {
 const WINDOWS_PIPE = /^\\\\[.?]\\pipe\\[^\\/\0]+$/u
 
 function resolveSocketPath(configured: string, host: HostFacts): string {
+  if (configured === 'auto') return ''
   const raw = configured !== '' ? configured : host.dockerHost
-  if (raw === undefined || raw === '') fail('set `socketPath` or `DOCKER_HOST` to the Engine socket')
+  if (raw === undefined || raw === '') return ''
   if (raw.startsWith('npipe://')) return resolveSocketPath(raw.slice('npipe://'.length).replaceAll('/', '\\'), host)
   if (WINDOWS_PIPE.test(raw)) return raw
   if (raw.startsWith('unix://')) return absolutePath('socketPath', raw.slice('unix://'.length))
@@ -287,6 +299,9 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
   if (config.apiVersion !== '' && (apiMinor === undefined || Number(apiMinor) < MIN_API_MINOR)) fail(`\`apiVersion\` must be 1.${MIN_API_MINOR} or newer`)
   if (!NAME_PREFIX.test(config.namePrefix)) fail('`namePrefix` must be 1 to 32 lowercase letters, digits, `_`, `.`, or `-`, starting with a letter or digit')
   if (config.runtimeClass !== '' && !TOKEN.test(config.runtimeClass)) fail('`runtimeClass` must be a plain runtime name')
+  if (config.fallbackBridgeNetwork !== '' && !TOKEN.test(config.fallbackBridgeNetwork)) {
+    fail('`fallbackBridgeNetwork` must be a plain Docker network name')
+  }
   if (!TOKEN.test(config.gpuDriver)) fail('`gpuDriver` must be a plain driver name')
   const gpuCapabilities = resolveGpuCapabilities(config.gpuCapabilities)
   const tmpfs = config.tmpfs.map(path => inImagePath('tmpfs', path))
@@ -301,6 +316,7 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
   if (lengthProblem !== undefined) fail(`\`socketRoot\`: ${lengthProblem}`)
   return {
     socketPath: resolveSocketPath(config.socketPath, host),
+    fallbackBridgeNetwork: config.fallbackBridgeNetwork,
     apiVersion: config.apiVersion,
     namePrefix: config.namePrefix,
     dataStreams,

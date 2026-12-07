@@ -2,7 +2,7 @@
 /** Customize hub: unified Installed / Marketplace views, category filter pills, 2-column shelf cards, curated MCP templates, and direct full detail pages. */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
-  CheckCircle2, ChevronDown, Download, MoreHorizontal, Plug, Plus, Rss, Sparkles, Upload,
+  CheckCircle2, ChevronDown, ChevronRight, Download, Globe, MoreHorizontal, Plug, Plus, Rss, Sparkles, Upload,
 } from 'lucide-react'
 import {
   Dialog, IconChecklistOutlineRegular, IconCloseOutlineRegular, IconDownloadOutlineRegular,
@@ -11,20 +11,29 @@ import {
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
-import type { CustomizeController, CustomizeModel, InstallPluginOptions, Outcome, PluginAccessLevel } from './controller.ts'
-import { connectorBrandOf, iconToneOf, pluginIcon } from './icons.ts'
+import type {
+  CustomizeController, CustomizeModel, InstallPluginOptions, Outcome, PluginAccessLevel, SkillDraft,
+} from './controller.ts'
+import { categoryIconOf, connectorBrandOf, iconToneOf, pluginIcon } from './icons.ts'
+import {
+  AddFromInternetDialog, EnvVarsEditor, envRowsToRecord, parseMcpServersPreview, seedEnvRowsFromHint,
+  type EnvRow,
+} from './InternetInstallDialog.tsx'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
 import {
   MCP_CONNECTOR_TEMPLATES, matchConnectorBrand, templateToPluginEntity, type McpConnectorTemplate,
 } from './mcp-templates.ts'
 import { useOutcomeNotice } from './outcome-notice.ts'
 import {
-  ConfigSlotMount, humanizePluginName, localizedPluginCopy, PluginPage, type ConfigFormGetter, type PluginConfigRenderSlot,
+  ConfigSlotMount, categoryLabelKey, humanizePluginName, localizedPluginCopy, PluginPage,
+  type ConfigFormGetter, type PluginConfigRenderSlot,
 } from './PluginPage.tsx'
 import { SkillDetailPage } from './SkillDetailPage.tsx'
 import { SquircleGlyph } from './SquircleGlyph.tsx'
-import type {
-  ConfigSlotsSnapshot, CustomizeNavTarget, MarketClient, MarketSearchEntry, PluginCategory, PluginEntity, SkillEntity,
+import {
+  EXTENSION_DOMAIN_CATEGORIES, normalizeExtensionCategory, resolveExtensionCategory,
+  type ConfigSlotsSnapshot, type CustomizeNavTarget, type ExtensionCategory, type ExtensionDomainCategory,
+  type MarketClient, type MarketExtensionKind, type MarketSearchEntry, type PluginEntity, type SkillEntity,
 } from './types.ts'
 import css from './Customize.module.css'
 
@@ -35,13 +44,20 @@ const {
 
 const isDedicatedFeedItem = (item: PluginEntity): boolean => item.id === 'feeds'
 
-const CATEGORY_KEYS: Readonly<Record<PluginCategory, CustomizeKey>> = {
-  messaging: 'cat.messaging',
-  coding: 'cat.coding',
-  multimodal: 'cat.multimodal',
-  'search-data': 'cat.search-data',
-  devtools: 'cat.devtools',
-  core: 'cat.core',
+const DOMAIN_KEYS: Readonly<Record<ExtensionDomainCategory, CustomizeKey>> = {
+  development: 'cat.development',
+  research: 'cat.research',
+  docs: 'cat.docs',
+  'browser-desktop': 'cat.browser-desktop',
+  'data-ops': 'cat.data-ops',
+  communication: 'cat.communication',
+  custom: 'cat.custom',
+}
+
+const MARKET_KIND_KEYS: Readonly<Record<MarketExtensionKind, CustomizeKey>> = {
+  plugin: 'marketKind.plugin',
+  mcp: 'marketKind.mcp',
+  skill: 'marketKind.skill',
 }
 
 /** Services the registration injects into {@link Customize}. */
@@ -63,7 +79,7 @@ export interface CustomizeProps extends CustomizeInjected {
 
 type HubView = 'installed' | 'marketplace'
 type InstalledFilter = 'all' | 'plugins' | 'connectors' | 'skills' | 'feeds'
-type MarketFilter = 'all' | 'plugins' | 'connectors'
+type MarketFilter = 'all' | 'plugins' | 'connectors' | 'skills'
 
 type OpenPage =
   | { readonly kind: 'plugin'; readonly id: string; readonly template?: McpConnectorTemplate; readonly marketEntry?: MarketSearchEntry }
@@ -76,6 +92,7 @@ type Notice = {
 }
 
 type Dlg =
+  | { readonly kind: 'internet' }
   | { readonly kind: 'skill'; readonly skill?: SkillEntity }
   | { readonly kind: 'remove'; readonly item: PluginEntity }
   | { readonly kind: 'delete'; readonly skill: SkillEntity }
@@ -85,6 +102,109 @@ type Dlg =
 
 const matches = (query: string, ...texts: readonly (string | undefined)[]): boolean =>
   query.trim() === '' || texts.some(text => text !== undefined && text.toLowerCase().includes(query.trim().toLowerCase()))
+
+function domainOfPlugin(item: PluginEntity): ExtensionDomainCategory {
+  return resolveExtensionCategory({
+    rawCategory: item.category,
+    id: item.id,
+    name: item.name,
+    desc: item.desc,
+    keywords: item.tags,
+  })
+}
+
+function domainOfSkill(skill: SkillEntity): ExtensionDomainCategory {
+  return resolveExtensionCategory({
+    rawCategory: skill.category,
+    id: skill.id,
+    name: `${skill.name[0]} ${skill.name[1]}`,
+    desc: `${skill.desc[0]} ${skill.desc[1]}`,
+    keywords: skill.tags,
+  })
+}
+
+function domainOfMarketEntry(entry: MarketSearchEntry): ExtensionDomainCategory {
+  return entry.category ?? resolveExtensionCategory({
+    rawCategory: entry.metadata?.category,
+    id: entry.id,
+    name: entry.name,
+    desc: entry.desc,
+    keywords: [...(entry.keywords ?? []), ...(entry.metadata?.keywords ?? []), ...(entry.metadata?.labels ?? [])],
+  })
+}
+
+function matchesWithTaxonomy(
+  query: string,
+  texts: readonly (string | undefined)[],
+  domain: ExtensionDomainCategory,
+  tags: readonly string[] | undefined,
+  t: CustomizeT,
+): boolean {
+  return matches(query, ...texts, domain, t(DOMAIN_KEYS[domain]), ...(tags ?? []))
+}
+
+function groupByDomain<T>(
+  items: readonly T[],
+  domainOf: (item: T) => ExtensionDomainCategory,
+): readonly { readonly domain: ExtensionDomainCategory; readonly items: readonly T[] }[] {
+  const buckets = new Map<ExtensionDomainCategory, T[]>()
+  for (const item of items) {
+    const domain = domainOf(item)
+    const list = buckets.get(domain) ?? []
+    list.push(item)
+    buckets.set(domain, list)
+  }
+  const ordered: { readonly domain: ExtensionDomainCategory; readonly items: readonly T[] }[] = []
+  for (const domain of EXTENSION_DOMAIN_CATEGORIES) {
+    const list = buckets.get(domain)
+    if (list !== undefined && list.length > 0) ordered.push({ domain, items: list })
+  }
+  return ordered
+}
+
+function countByDomain(domains: readonly ExtensionDomainCategory[]): Readonly<Record<ExtensionDomainCategory, number>> {
+  const counts: Record<ExtensionDomainCategory, number> = {
+    development: 0,
+    research: 0,
+    docs: 0,
+    'browser-desktop': 0,
+    'data-ops': 0,
+    communication: 0,
+    custom: 0,
+  }
+  for (const domain of domains) counts[domain] += 1
+  return counts
+}
+
+function DomainShelf({
+  t, domain, count, collapsed, onToggle, children,
+}: {
+  readonly t: CustomizeT
+  readonly domain: ExtensionDomainCategory
+  readonly count: number
+  readonly collapsed: boolean
+  readonly onToggle: () => void
+  readonly children: ReactNode
+}): ReactNode {
+  const title = t(DOMAIN_KEYS[domain])
+  return (
+    <section className={css.shelfSection} aria-label={title}>
+      <button
+        type="button"
+        className={css.shelfToggle}
+        aria-expanded={!collapsed}
+        aria-label={t(collapsed ? 'expandSection' : 'collapseSection', { name: title })}
+        onClick={onToggle}
+      >
+        {collapsed ? <ChevronRight size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+        <I icon={categoryIconOf(domain)} size={14} />
+        <span>{title}</span>
+        <span className={css.shelfCount}>{count}</span>
+      </button>
+      {!collapsed && <div className={css.shelfGrid}>{children}</div>}
+    </section>
+  )
+}
 
 const needsAttention = (item: PluginEntity): boolean =>
   (item.error !== undefined && item.error !== '') || item.conn === 'error' || item.conn === 'signin'
@@ -103,11 +223,15 @@ function marketCopy(entry: MarketSearchEntry, t: CustomizeT): { readonly name: s
 
 function marketEntryToEntity(entry: MarketSearchEntry, t: CustomizeT): PluginEntity {
   const copy = marketCopy(entry, t)
+  const domain = domainOfMarketEntry(entry)
+  const kind = entry.kind === 'mcp' ? 'connector' : 'plugin'
   return {
     id: entry.id as EntityId,
     rev: 0,
-    kind: 'plugin',
-    group: 'bundle',
+    kind,
+    group: kind === 'connector' ? 'connector' : 'bundle',
+    category: domain,
+    ...(entry.keywords === undefined ? {} : { tags: entry.keywords }),
     name: copy.name,
     desc: copy.desc,
     tier: entry.official ? 'official' : 'workspace',
@@ -262,7 +386,9 @@ function PluginShelfCard({
       <div className={css.shelfFooter}>
         <span className={css.shelfPills}>
           <Badge v={item.tier === 'official' ? 'accent' : 'outline'}>{sourcePill}</Badge>
-          {item.category !== undefined && <Badge v="outline">{t(CATEGORY_KEYS[item.category])}</Badge>}
+          {categoryLabelKey(item.category) !== undefined && (
+            <Badge v="outline">{t(categoryLabelKey(item.category) ?? 'cat.custom')}</Badge>
+          )}
           {item.exp === true && <Badge v="info">{t('experimental')}</Badge>}
         </span>
         <div className={css.shelfAct}>
@@ -318,6 +444,7 @@ function ConnectorShelfCard({
       <div className={css.shelfFooter}>
         <span className={css.shelfPills}>
           <Badge v="outline">{item.transport === 'stdio' ? t('connectorTransportStdio') : t('connectorTransportHttp')}</Badge>
+          <Badge v="outline">{t(DOMAIN_KEYS[domainOfPlugin(item)])}</Badge>
           {toolCount > 0 && <Badge v="outline">{t('connectorToolsCount', { n: toolCount })}</Badge>}
           {!off && item.conn === 'ok' && (
             <span className={css.state} data-v="success"><span className={css.dot} data-v="success" />{t('connected')}</span>
@@ -361,6 +488,7 @@ function TemplateConnectorCard({
       <div className={css.shelfFooter}>
         <span className={css.shelfPills}>
           <Badge v="outline">{tpl.transport === 'stdio' ? t('connectorTransportStdio') : t('connectorTransportHttp')}</Badge>
+          <Badge v="outline">{t(DOMAIN_KEYS[tpl.category])}</Badge>
           <Badge v="outline">{t('connector')}</Badge>
         </span>
         <div className={css.shelfAct}>
@@ -398,6 +526,7 @@ function SkillShelfCard({
       <div className={css.shelfFooter}>
         <span className={css.shelfPills}>
           <Badge v="outline">{scopeLabel(t, skill.scope)}</Badge>
+          <Badge v="outline">{t(DOMAIN_KEYS[domainOfSkill(skill)])}</Badge>
           {skill.draft === true && <Badge v="warning">{t('draft')}</Badge>}
         </span>
         <div className={css.shelfAct}>
@@ -496,33 +625,88 @@ function HttpAllowlistSection({
 }
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,47}$/
-const BODY_MAX = 4000
+const BODY_MAX = 65_536
+
+function readFirstInspectedSkill(value: unknown): {
+  readonly slug?: string
+  readonly description?: string
+  readonly body?: string
+  readonly category?: ExtensionDomainCategory
+} | undefined {
+  if (typeof value !== 'object' || value === null || !('skills' in value)) return undefined
+  const skills = (value as { readonly skills?: unknown }).skills
+  if (!Array.isArray(skills) || skills.length === 0) return undefined
+  const first: unknown = skills[0]
+  if (typeof first !== 'object' || first === null) return undefined
+  const rec = first as Record<string, unknown>
+  const category = normalizeExtensionCategory(typeof rec['category'] === 'string' ? rec['category'] : undefined)
+  return {
+    ...(typeof rec['slug'] === 'string' ? { slug: rec['slug'] } : {}),
+    ...(typeof rec['description'] === 'string' ? { description: rec['description'] } : {}),
+    ...(typeof rec['body'] === 'string' ? { body: rec['body'] } : {}),
+    ...(category === undefined ? {} : { category }),
+  }
+}
 
 function SkillEditor({
-  t, model, skill, onClose, onSave,
+  t, model, skill, onClose, onSave, onInspectSource,
 }: {
   readonly t: CustomizeT
   readonly model: CustomizeModel
   readonly skill: SkillEntity | undefined
   readonly onClose: () => void
-  readonly onSave: (draft: { name: string; desc: string; body: string; scope: 'space' | 'personal'; agents: string[] }) => Promise<Outcome>
+  readonly onSave: (draft: SkillDraft) => Promise<Outcome>
+  readonly onInspectSource?: ((source: string) => Promise<Outcome>) | undefined
 }): ReactNode {
   const [name, setName] = useState(skill?.name[1] ?? '')
   const [desc, setDesc] = useState(skill?.desc[1] ?? '')
   const [body, setBody] = useState(skill?.body ?? '')
   const [scope, setScope] = useState<'space' | 'personal'>(skill?.scope === 'personal' ? 'personal' : 'space')
+  const [skillCategory, setSkillCategory] = useState<ExtensionDomainCategory | 'auto'>(skill?.category ?? 'auto')
   const [agents, setAgents] = useState<string[]>([...skill?.agents ?? []])
+  const [importUrl, setImportUrl] = useState('')
+  const [importing, setImporting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const clash = model.skills.some(other => other.id !== skill?.id && other.name[1] === name)
   const nameError = name === '' ? undefined : !NAME.test(name) ? t('lowercaseLettersDigitsAndHyphens') : clash ? t('aSkillWithThisName') : undefined
   const over = body.length > BODY_MAX
   const ok = name !== '' && nameError === undefined && desc.trim() !== '' && body.trim() !== '' && !over && !busy
+  const fetchFromUrl = (): void => {
+    const trimmed = importUrl.trim()
+    if (trimmed === '' || onInspectSource === undefined || importing || busy) return
+    setImporting(true)
+    setSubmitError(null)
+    void onInspectSource(trimmed).then((outcome) => {
+      setImporting(false)
+      if (!outcome.ok) {
+        setSubmitError(t(outcome.key))
+        return
+      }
+      const parsed = readFirstInspectedSkill(outcome.value)
+      if (parsed === undefined) {
+        setSubmitError(t('importSkillUrlNoSkill'))
+        return
+      }
+      if (parsed.slug !== undefined && parsed.slug !== '') setName(parsed.slug)
+      if (parsed.description !== undefined && parsed.description !== '') setDesc(parsed.description)
+      if (parsed.body !== undefined && parsed.body !== '') setBody(parsed.body)
+      if (parsed.category !== undefined) setSkillCategory(parsed.category)
+    })
+  }
   const save = (): void => {
     if (!ok) return
     setBusy(true)
     setSubmitError(null)
-    void onSave({ name, desc, body, scope, agents }).then((outcome) => {
+    const draft: SkillDraft = {
+      name,
+      desc,
+      body,
+      scope,
+      agents,
+      ...(skillCategory === 'auto' ? {} : { category: skillCategory }),
+    }
+    void onSave(draft).then((outcome) => {
       setBusy(false)
       if (outcome.ok) onClose()
       else setSubmitError(t(outcome.key))
@@ -535,6 +719,21 @@ function SkillEditor({
       footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" kbd="⌘↵" aria-label={skill === undefined ? t('create') : t('save')} disabled={!ok} onClick={save}>{skill === undefined ? t('create') : t('save')}</Button></>}>
       <div className={css.form}>
         {submitError !== null && <div className={css.banner} data-v="danger" role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{submitError}</span></div>}
+        {skill === undefined && onInspectSource !== undefined && (
+          <lab.Field label={t('importSkillUrlLabel')}>
+            <div className={css.inlineRow}>
+              <lab.Input
+                aria-label={t('importSkillUrlLabel')}
+                value={importUrl}
+                onChange={(event) => { setImportUrl(event.target.value) }}
+                placeholder={t('importSkillUrlPlaceholder')}
+              />
+              <Button size="sm" v="secondary" disabled={importUrl.trim() === '' || importing || busy} onClick={fetchFromUrl}>
+                {importing ? t('importingSkillUrl') : t('importSkillUrlAction')}
+              </Button>
+            </div>
+          </lab.Field>
+        )}
         <lab.Field label={t('name')} {...nameError === undefined ? { hint: t('agentsUseThisNameTo2') } : { error: nameError }}><lab.Input value={name} onChange={(event) => { setName(event.target.value) }} placeholder={t('skillNamePlaceholder')} /></lab.Field>
         <lab.Field label={t('description')} hint={t('oneSentenceWhenShouldThis')}><lab.Input value={desc} onChange={(event) => { setDesc(event.target.value) }} /></lab.Field>
         <div className={css.fieldGroup}>
@@ -542,6 +741,17 @@ function SkillEditor({
           <div className={css.chips} role="group" aria-label={t('scope')}>
             <Chip on={scope === 'space'} onClick={() => { setScope('space') }}>{t('spaceAllMembersAndAgents')}</Chip>
             <Chip on={scope === 'personal'} onClick={() => { setScope('personal') }}>{t('personalOnlyMe')}</Chip>
+          </div>
+        </div>
+        <div className={css.fieldGroup}>
+          <div className={css.fieldLabel}>{t('category')}</div>
+          <div className={css.chips} role="group" aria-label={t('category')}>
+            <Chip on={skillCategory === 'auto'} onClick={() => { setSkillCategory('auto') }}>{t('categoryAuto')}</Chip>
+            {EXTENSION_DOMAIN_CATEGORIES.map(domain => (
+              <Chip key={domain} on={skillCategory === domain} onClick={() => { setSkillCategory(domain) }}>
+                {t(DOMAIN_KEYS[domain])}
+              </Chip>
+            ))}
           </div>
         </div>
         <lab.Field label={t('skillFileLabel')} {...over ? { error: t('charactersOver', { n: body.length - BODY_MAX }) } : { hint: `${body.length} / ${BODY_MAX}` }}><textarea className={css.area} rows={8} value={body} onChange={(event) => { setBody(event.target.value) }} aria-label={t('skillFileLabel')} /></lab.Field>
@@ -630,6 +840,8 @@ function AddConnectorDialog({
   const [target, setTarget] = useState(initialTemplate?.target ?? '')
   const [headerKey, setHeaderKey] = useState(initialTemplate?.headerKey ?? '')
   const [headerValue, setHeaderValue] = useState('')
+  const [cwd, setCwd] = useState('')
+  const [envRows, setEnvRows] = useState<readonly EnvRow[]>(() => seedEnvRowsFromHint(initialTemplate?.envHint))
   const [envHint, setEnvHint] = useState<string | undefined>(initialTemplate?.envHint)
   const [busy, setBusy] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -642,6 +854,8 @@ function AddConnectorDialog({
     setTarget(tpl.target)
     setHeaderKey(tpl.headerKey ?? '')
     setHeaderValue('')
+    setCwd('')
+    setEnvRows(seedEnvRowsFromHint(tpl.envHint))
     setEnvHint(tpl.envHint)
     setSubmitError(null)
     setTestState({ status: 'idle' })
@@ -654,11 +868,15 @@ function AddConnectorDialog({
     const headers = transport === 'streamable-http' && trimmedKey !== '' && trimmedVal !== ''
       ? { [trimmedKey]: trimmedVal }
       : undefined
+    const env = transport === 'stdio' ? envRowsToRecord(envRows) : undefined
+    const trimmedCwd = transport === 'stdio' ? cwd.trim() : ''
     return {
       auth,
       transport,
       target: target.trim(),
       ...(headers === undefined ? {} : { headers }),
+      ...(env === undefined ? {} : { env }),
+      ...(trimmedCwd === '' ? {} : { cwd: trimmedCwd }),
     }
   }
 
@@ -770,6 +988,18 @@ function AddConnectorDialog({
             </lab.Field>
           </div>
         )}
+        {auth === 'local' && (
+          <>
+            <lab.Field label={t('workingDirLabel')}>
+              <lab.Input
+                value={cwd}
+                onChange={(event) => { setCwd(event.target.value); setTestState({ status: 'idle' }) }}
+                placeholder={t('workingDirPlaceholder')}
+              />
+            </lab.Field>
+            <EnvVarsEditor t={t} rows={envRows} onChange={(next) => { setEnvRows(next); setTestState({ status: 'idle' }) }} />
+          </>
+        )}
         {testState.status === 'ok' && (
           <div className={css.banner} data-v="success" role="status">
             <CheckCircle2 size={14} aria-hidden="true" />
@@ -788,21 +1018,24 @@ function AddConnectorDialog({
 }
 
 function ExchangeDialog({
-  t, mode, initial, onClose, onImport,
+  t, mode, initial, onClose, onImportPlugins, onImportMcpJson,
 }: {
   readonly t: CustomizeT
   readonly mode: 'export-plugins' | 'import-plugins' | 'export-mcp' | 'import-mcp'
   readonly initial: string
   readonly onClose: () => void
-  readonly onImport: (ids: readonly string[]) => Promise<Outcome>
+  readonly onImportPlugins: (ids: readonly string[]) => Promise<Outcome>
+  readonly onImportMcpJson: (json: string) => Promise<Outcome>
 }): ReactNode {
   const isExport = mode === 'export-plugins' || mode === 'export-mcp'
+  const isMcpImport = mode === 'import-mcp'
   const [text, setText] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const title = mode === 'export-plugins' ? t('exportPluginSet') : mode === 'import-plugins' ? t('importPluginSet') : mode === 'export-mcp' ? t('exportMcpJson') : t('importMcpJson')
-  const parsedIds = (() => {
-    if (isExport || text.trim() === '') return null
+  const mcpPreview = useMemo(() => (isMcpImport ? parseMcpServersPreview(text) : null), [isMcpImport, text])
+  const parsedPluginIds = useMemo(() => {
+    if (isExport || isMcpImport || text.trim() === '') return null
     try {
       const parsed: unknown = JSON.parse(text)
       if (Array.isArray(parsed)) return parsed.filter((x): x is string => typeof x === 'string')
@@ -812,12 +1045,30 @@ function ExchangeDialog({
       // Invalid JSON is surfaced inline to the user.
       return null
     }
+  }, [isExport, isMcpImport, text])
+
+  const canSubmit = !busy && (
+    isMcpImport
+      ? mcpPreview !== null && mcpPreview.valid && mcpPreview.serverNames.length > 0
+      : parsedPluginIds !== null && parsedPluginIds.length > 0
+  )
+
+  const fieldError = (() => {
+    if (isExport || text.trim() === '') return undefined
+    if (isMcpImport) {
+      if (mcpPreview === null || !mcpPreview.valid) return t('invalidJson')
+      if (mcpPreview.serverNames.length === 0) return t('mcpImportEmpty')
+      return undefined
+    }
+    return parsedPluginIds === null ? t('invalidJson') : undefined
   })()
+
   const submit = (): void => {
-    if (parsedIds === null || parsedIds.length === 0 || busy) return
+    if (!canSubmit) return
     setBusy(true)
     setSubmitError(null)
-    void onImport(parsedIds).then((outcome) => {
+    const runAction = isMcpImport ? onImportMcpJson(text) : onImportPlugins(parsedPluginIds ?? [])
+    void runAction.then((outcome) => {
       setBusy(false)
       if (outcome.ok) onClose()
       else setSubmitError(t(outcome.key))
@@ -827,13 +1078,22 @@ function ExchangeDialog({
     <Dialog title={title} size="md" closeLabel={t('close')} onClose={onClose} {...(isExport ? {} : { onSubmit: submit })}
       footer={<>
         <Button v="ghost" onClick={onClose}>{t('close')}</Button>
-        {!isExport && <Button v="primary" kbd="⌘↵" aria-label={t('install')} disabled={parsedIds === null || parsedIds.length === 0 || busy} onClick={submit}>{t('install')}</Button>}
+        {!isExport && <Button v="primary" kbd="⌘↵" aria-label={t('install')} disabled={!canSubmit} onClick={submit}>{t('install')}</Button>}
       </>}>
       <div className={css.form}>
         {submitError !== null && <div className={css.banner} data-v="danger" role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{submitError}</span></div>}
-        <lab.Field label={t('importJsonLabel')} {...(!isExport && text.trim() !== '' && parsedIds === null ? { error: t('invalidJson') } : {})}>
+        <lab.Field
+          label={t('importJsonLabel')}
+          {...(fieldError !== undefined ? { error: fieldError } : isMcpImport ? { hint: t('mcpImportHint') } : {})}
+        >
           <textarea className={css.area} rows={8} readOnly={isExport} value={text} onChange={(event) => { if (!isExport) setText(event.target.value) }} aria-label={t('importJsonLabel')} />
         </lab.Field>
+        {isMcpImport && mcpPreview !== null && mcpPreview.valid && mcpPreview.serverNames.length > 0 && (
+          <div className={css.banner} data-v="success" role="status">
+            <CheckCircle2 size={14} aria-hidden="true" />
+            <span>{t('mcpImportPreviewCount', { n: mcpPreview.serverNames.length, names: mcpPreview.serverNames.join(t('list.sep')) })}</span>
+          </div>
+        )}
       </div>
     </Dialog>
   )
@@ -863,6 +1123,8 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
   const [view, setView] = useState<HubView>('installed')
   const [category, setCategory] = useState<InstalledFilter>('all')
   const [marketCat, setMarketCat] = useState<MarketFilter>('all')
+  const [domainFilter, setDomainFilter] = useState<ExtensionCategory>('all')
+  const [collapsedShelves, setCollapsedShelves] = useState<ReadonlySet<string>>(() => new Set())
   const [q, setQ] = useState('')
   const [onlyEnabled, setOnlyEnabled] = useState(false)
   const [skillScope, setSkillScope] = useState<'all' | SkillEntity['scope']>('all')
@@ -873,6 +1135,17 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
   const [page, setPage] = useState<OpenPage | null>(null)
   const [dialog, setDialog] = useState<Dlg | null>(null)
   const { notice, setNotice, report, run } = useOutcomeNotice(t)
+
+  const toggleShelf = (key: string): void => {
+    setCollapsedShelves((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+  const isShelfCollapsed = (key: string): boolean => domainFilter === 'all' && collapsedShelves.has(key)
+  const matchesDomain = (domain: ExtensionDomainCategory): boolean => domainFilter === 'all' || domainFilter === domain
 
   useEffect(() => {
     if (nav.seq === 0) return
@@ -941,51 +1214,104 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
     return set
   }, [model.connectors])
 
-  const filteredPlugins = visiblePlugins.filter((item) => {
+  const searchedPlugins = visiblePlugins.filter((item) => {
     const copy = localizedPluginCopy(item, t)
-    if (!matches(q, copy.name, copy.desc, item.name, item.desc, item.pkg)) return false
+    const domain = domainOfPlugin(item)
+    if (!matchesWithTaxonomy(q, [copy.name, copy.desc, item.name, item.desc, item.pkg], domain, item.tags, t)) return false
     if (onlyEnabled && !item.on) return false
     return true
   })
+  const filteredPlugins = searchedPlugins.filter(item => matchesDomain(domainOfPlugin(item)))
 
-  const filteredConnectors = model.connectors.filter((item) => {
-    if (!matches(q, item.name, item.desc)) return false
+  const searchedConnectors = model.connectors.filter((item) => {
+    const domain = domainOfPlugin(item)
+    if (!matchesWithTaxonomy(q, [item.name, item.desc, item.id], domain, item.tags, t)) return false
     if (onlyEnabled && (!item.installed || !item.on)) return false
     return true
   })
+  const filteredConnectors = searchedConnectors.filter(item => matchesDomain(domainOfPlugin(item)))
 
-  const filteredSkills = model.skills.filter((skill) => {
+  const searchedSkills = model.skills.filter((skill) => {
     if (category === 'skills' && skillScope !== 'all' && skill.scope !== skillScope) return false
     if (onlyEnabled && !skill.on) return false
-    return matches(q, skill.name[1], skill.desc[1], skill.name[0], skill.desc[0])
+    const domain = domainOfSkill(skill)
+    return matchesWithTaxonomy(q, [skill.name[1], skill.desc[1], skill.name[0], skill.desc[0]], domain, skill.tags, t)
   })
+  const filteredSkills = searchedSkills.filter(skill => matchesDomain(domainOfSkill(skill)))
 
-  const availableTemplates = MCP_CONNECTOR_TEMPLATES.filter(tpl =>
-    !connectedBrands.has(tpl.slug) && matches(q, tpl.name, tpl.slug, t(tpl.descKey)),
+  const searchedAvailableTemplates = MCP_CONNECTOR_TEMPLATES.filter(tpl =>
+    !connectedBrands.has(tpl.slug)
+    && matchesWithTaxonomy(q, [tpl.name, tpl.slug, t(tpl.descKey)], tpl.category, tpl.tags, t),
   )
+  const availableTemplates = searchedAvailableTemplates.filter(tpl => matchesDomain(tpl.category))
 
-  // Marketplace data: installable bundles + remote entries + curated MCP templates.
+  const showFeedsCardBase = hasFeedSlot
+    && matchesWithTaxonomy(q, [t('filterFeeds'), t('channelsFeeds'), t('feedsSummaryDesc')], 'communication', ['feeds', 'rss'], t)
+  const showFeedsCard = showFeedsCardBase && matchesDomain('communication')
+
+  // Marketplace data: installable bundles + remote entries (plugins, MCP, skills) + curated MCP templates.
   const marketBundles = model.plugins.filter(item => item.group === 'bundle')
   const knownBundleIds = new Set<string>(marketBundles.flatMap(item => item.pkg !== undefined && item.pkg !== '' ? [item.id, item.pkg] : [item.id]))
-  const shownBundles = marketBundles.filter((item) => {
+  const searchedBundles = marketBundles.filter((item) => {
     const copy = localizedPluginCopy(item, t)
-    return matches(q, copy.name, copy.desc, item.name, item.desc, item.pkg)
+    const domain = domainOfPlugin(item)
+    return matchesWithTaxonomy(q, [copy.name, copy.desc, item.name, item.desc, item.pkg], domain, item.tags, t)
       && !(hideInstalled && item.installed)
       && (marketSource === 'all' || (marketSource === 'official') === (item.tier !== 'workspace'))
   })
-  const shownRemoteMarket = marketEntries.filter(entry =>
-    !knownBundleIds.has(entry.id)
-    && !(hideInstalled && entry.installed)
-    && (marketSource === 'all' || (marketSource === 'official') === entry.official),
-  )
-  const shownMarketTemplates = MCP_CONNECTOR_TEMPLATES.filter((tpl) => {
+  const shownBundles = searchedBundles.filter(item => matchesDomain(domainOfPlugin(item)))
+
+  const searchedRemoteMarket = marketEntries.filter((entry) => {
+    if (knownBundleIds.has(entry.id)) return false
+    if (hideInstalled && entry.installed) return false
+    if (marketSource !== 'all' && (marketSource === 'official') !== entry.official) return false
+    const kind = entry.kind ?? 'plugin'
+    if (marketCat === 'plugins' && kind !== 'plugin') return false
+    if (marketCat === 'connectors' && kind !== 'mcp') return false
+    if (marketCat === 'skills' && kind !== 'skill') return false
+    const copy = marketCopy(entry, t)
+    const domain = domainOfMarketEntry(entry)
+    return matchesWithTaxonomy(q, [copy.name, copy.desc, entry.name, entry.desc, entry.id], domain, entry.keywords, t)
+  })
+  const shownRemoteMarket = searchedRemoteMarket.filter(entry => matchesDomain(domainOfMarketEntry(entry)))
+
+  const searchedMarketTemplates = MCP_CONNECTOR_TEMPLATES.filter((tpl) => {
     const isConnected = connectedBrands.has(tpl.slug)
-    return matches(q, tpl.name, tpl.slug, t(tpl.descKey))
+    return matchesWithTaxonomy(q, [tpl.name, tpl.slug, t(tpl.descKey)], tpl.category, tpl.tags, t)
       && !(hideInstalled && isConnected)
       && marketSource !== 'community'
   })
+  const shownMarketTemplates = searchedMarketTemplates.filter(tpl => matchesDomain(tpl.category))
+
+  const activeDomainCounts = useMemo(() => {
+    if (view === 'marketplace') {
+      const domains: ExtensionDomainCategory[] = []
+      if (marketCat === 'all' || marketCat === 'plugins') {
+        domains.push(...searchedBundles.map(domainOfPlugin))
+      }
+      domains.push(...searchedRemoteMarket.map(domainOfMarketEntry))
+      if (marketCat === 'all' || marketCat === 'connectors') {
+        domains.push(...searchedMarketTemplates.map(tpl => tpl.category))
+      }
+      return { total: domains.length, byDomain: countByDomain(domains) }
+    }
+    const domains: ExtensionDomainCategory[] = []
+    if (category === 'all' || category === 'plugins') domains.push(...searchedPlugins.map(domainOfPlugin))
+    if (category === 'all' || category === 'connectors') {
+      domains.push(...searchedConnectors.map(domainOfPlugin))
+      if (category === 'connectors') domains.push(...searchedAvailableTemplates.map(tpl => tpl.category))
+    }
+    if (category === 'all' || category === 'skills') domains.push(...searchedSkills.map(domainOfSkill))
+    if (category === 'all' && showFeedsCardBase) domains.push('communication')
+    return { total: domains.length, byDomain: countByDomain(domains) }
+  }, [
+    view, category, marketCat,
+    searchedPlugins, searchedConnectors, searchedSkills, searchedAvailableTemplates, showFeedsCardBase,
+    searchedBundles, searchedRemoteMarket, searchedMarketTemplates,
+  ])
 
   const addMenuItems = [
+    { id: 'add-internet', label: t('addFromInternetAction'), icon: Globe, onSelect: () => { setDialog({ kind: 'internet' }) } },
     { id: 'add-connector', label: t('addMcpConnector'), icon: Plug, onSelect: () => { setDialog({ kind: 'addConnector' }) } },
     { id: 'add-skill', label: t('addSkillAction'), icon: Sparkles, onSelect: () => { setDialog({ kind: 'skill' }) } },
     { id: 'install-plugin', label: t('installPluginAction'), icon: Download, onSelect: () => { setDialog({ kind: 'source' }) } },
@@ -994,7 +1320,21 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
   const moreItems = [
     { id: 'export-plugins', label: t('exportPluginSet'), icon: Download, onSelect: () => { setDialog({ kind: 'exchange', mode: 'export-plugins', initial: JSON.stringify(visiblePlugins.filter(p => p.tier !== 'core').map(p => p.id), null, 2) }) } },
     { id: 'import-plugins', label: t('importPluginSet'), icon: Upload, onSelect: () => { setDialog({ kind: 'exchange', mode: 'import-plugins', initial: '' }) } },
-    { id: 'export-mcp', label: t('exportMcpJson'), icon: Download, onSelect: () => { setDialog({ kind: 'exchange', mode: 'export-mcp', initial: JSON.stringify(Object.fromEntries(model.connectors.filter(c => c.installed).map(c => [c.id, { enabled: c.on }])), null, 2) }) } },
+    {
+      id: 'export-mcp',
+      label: t('exportMcpJson'),
+      icon: Download,
+      onSelect: () => {
+        const exported = {
+          mcpServers: Object.fromEntries(
+            model.connectors
+              .filter(c => c.installed)
+              .map(c => [c.id.replace(/^mcp:/, ''), { transport: c.transport ?? 'streamable-http', enabled: c.on }]),
+          ),
+        }
+        setDialog({ kind: 'exchange', mode: 'export-mcp', initial: JSON.stringify(exported, null, 2) })
+      },
+    },
     { id: 'import-mcp', label: t('importMcpJson'), icon: Upload, onSelect: () => { setDialog({ kind: 'exchange', mode: 'import-mcp', initial: '' }) } },
   ]
 
@@ -1005,12 +1345,15 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
         variant="light"
         aria-label={t('customize')}
         value={view}
-        onChange={(next) => { setView(next); setOnlyEnabled(false) }}
+        onChange={(next) => { setView(next); setOnlyEnabled(false); setDomainFilter('all') }}
         items={[
           { id: 'installed', label: t('viewInstalled') },
           { id: 'marketplace', label: t('viewMarketplace') },
         ]}
       />
+      <Button v="secondary" size="sm" icon={Globe} onClick={() => { setDialog({ kind: 'internet' }) }}>
+        {t('addFromInternetShort')}
+      </Button>
       <Menu
         trigger={triggerProps => (
           <Button {...triggerProps} v="primary" size="sm" icon={Plus}>
@@ -1037,56 +1380,79 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
     ? model.skills.find(skill => skill.id === page.id)
     : undefined
 
+  const renderPluginCard = (item: PluginEntity): ReactNode => (
+    <PluginShelfCard
+      key={`plugin:${item.id}`}
+      t={t}
+      item={item}
+      onOpen={() => { setPage({ kind: 'plugin', id: item.id }) }}
+      onEnable={enable}
+    />
+  )
+
+  const renderConnectorCard = (item: PluginEntity): ReactNode => (
+    <ConnectorShelfCard
+      key={`connector:${item.id}`}
+      t={t}
+      item={item}
+      onOpen={() => { setPage({ kind: 'plugin', id: item.id }) }}
+      onEnable={enable}
+      onInstall={(id) => { void install(id) }}
+      onReauth={reauth}
+    />
+  )
+
+  const renderSkillCard = (skill: SkillEntity): ReactNode => (
+    <SkillShelfCard
+      key={`skill:${skill.id}`}
+      t={t}
+      skill={skill}
+      onOpen={() => { setPage({ kind: 'skill', id: skill.id }) }}
+      onToggle={(id, on) => { void run(commands.setSkillOn(id, on), on ? t('enabled') : t('disabled')) }}
+    />
+  )
+
+  const renderFeedsCard = (): ReactNode => (
+    <div key="feeds-card" className={css.shelfCard}>
+      <button type="button" className={css.shelfHit} aria-label={t('filterFeeds')} onClick={() => { setCategory('feeds') }}>
+        <SquircleGlyph icon={Rss} tone="feed" size="md" />
+        <span className={css.shelfBody}>
+          <span className={css.shelfTop}><span className={css.shelfTitle}>{t('channelsFeeds')}</span></span>
+          <span className={css.cardDs}>{t('feedsSummaryDesc')}</span>
+        </span>
+      </button>
+      <div className={css.shelfFooter}>
+        <span className={css.shelfPills}>
+          <Badge v="outline">{t('builtIn')}</Badge>
+          <Badge v="outline">{t('cat.communication')}</Badge>
+        </span>
+        <div className={css.shelfAct}>
+          <Button size="sm" onClick={() => { setCategory('feeds') }}>{t('openFeeds')}</Button>
+        </div>
+      </div>
+    </div>
+  )
+
   const renderInstalledBody = (): ReactNode => {
     if (category === 'feeds') {
       return <FeedsSection t={t} configSlots={configSlots} renderSlot={renderSlot} getConfigForm={getConfigForm} searchQuery={q} />
     }
-    const renderPluginsGrid = (): ReactNode => (
-      <div className={css.shelfGrid}>
-        {filteredPlugins.map(item => (
-          <PluginShelfCard
-            key={item.id}
-            t={t}
-            item={item}
-            onOpen={() => { setPage({ kind: 'plugin', id: item.id }) }}
-            onEnable={enable}
-          />
-        ))}
-      </div>
-    )
-    const renderConnectorsGrid = (): ReactNode => (
-      <div className={css.shelfGrid}>
-        {filteredConnectors.map(item => (
-          <ConnectorShelfCard
-            key={item.id}
-            t={t}
-            item={item}
-            onOpen={() => { setPage({ kind: 'plugin', id: item.id }) }}
-            onEnable={enable}
-            onInstall={(id) => { void install(id) }}
-            onReauth={reauth}
-          />
-        ))}
-      </div>
-    )
-    const renderSkillsGrid = (): ReactNode => (
-      <div className={css.shelfGrid}>
-        {filteredSkills.map(skill => (
-          <SkillShelfCard
-            key={skill.id}
-            t={t}
-            skill={skill}
-            onOpen={() => { setPage({ kind: 'skill', id: skill.id }) }}
-            onToggle={(id, on) => { void run(commands.setSkillOn(id, on), on ? t('enabled') : t('disabled')) }}
-          />
-        ))}
-      </div>
-    )
     if (category === 'plugins') {
       if (filteredPlugins.length === 0) {
         return <EmptyState icon={IconSearchOutlineRegular} title={q === '' ? t('noPluginsInThisView') : t('noPluginsMatch', { q })} desc={t('tryAnotherKeywordOrLook')} />
       }
-      return renderPluginsGrid()
+      return (
+        <>
+          {groupByDomain(filteredPlugins, domainOfPlugin).map(({ domain, items }) => {
+            const key = `installed-plugins:${domain}`
+            return (
+              <DomainShelf key={key} t={t} domain={domain} count={items.length} collapsed={isShelfCollapsed(key)} onToggle={() => { toggleShelf(key) }}>
+                {items.map(renderPluginCard)}
+              </DomainShelf>
+            )
+          })}
+        </>
+      )
     }
     if (category === 'connectors') {
       return (
@@ -1102,24 +1468,36 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
               {filteredConnectors.length > 0 && (
                 <section>
                   <GroupHead label={t('connectedApps')} n={filteredConnectors.length} />
-                  {renderConnectorsGrid()}
+                  {groupByDomain(filteredConnectors, domainOfPlugin).map(({ domain, items }) => {
+                    const key = `installed-connectors:${domain}`
+                    return (
+                      <DomainShelf key={key} t={t} domain={domain} count={items.length} collapsed={isShelfCollapsed(key)} onToggle={() => { toggleShelf(key) }}>
+                        {items.map(renderConnectorCard)}
+                      </DomainShelf>
+                    )
+                  })}
                 </section>
               )}
               {availableTemplates.length > 0 && (
                 <section>
                   <GroupHead label={t('recommendedTemplates')} n={availableTemplates.length} />
-                  <div className={css.shelfGrid}>
-                    {availableTemplates.map(tpl => (
-                      <TemplateConnectorCard
-                        key={tpl.slug}
-                        t={t}
-                        tpl={tpl}
-                        connected={false}
-                        onOpen={() => { setPage({ kind: 'plugin', id: tpl.id, template: tpl }) }}
-                        onConnect={() => { setDialog({ kind: 'addConnector', template: tpl }) }}
-                      />
-                    ))}
-                  </div>
+                  {groupByDomain(availableTemplates, tpl => tpl.category).map(({ domain, items }) => {
+                    const key = `installed-templates:${domain}`
+                    return (
+                      <DomainShelf key={key} t={t} domain={domain} count={items.length} collapsed={isShelfCollapsed(key)} onToggle={() => { toggleShelf(key) }}>
+                        {items.map(tpl => (
+                          <TemplateConnectorCard
+                            key={tpl.slug}
+                            t={t}
+                            tpl={tpl}
+                            connected={false}
+                            onOpen={() => { setPage({ kind: 'plugin', id: tpl.id, template: tpl }) }}
+                            onConnect={() => { setDialog({ kind: 'addConnector', template: tpl }) }}
+                          />
+                        ))}
+                      </DomainShelf>
+                    )
+                  })}
                 </section>
               )}
             </>
@@ -1145,70 +1523,69 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
           {filteredSkills.length === 0 ? (
             <EmptyState icon={IconSearchOutlineRegular} title={t('noSkillsMatch', { q })} desc={t('tryAnotherKeywordOrCreate')} action={<Button onClick={() => { setDialog({ kind: 'skill' }) }}>{t('newSkill')}</Button>} />
           ) : (
-            renderSkillsGrid()
+            groupByDomain(filteredSkills, domainOfSkill).map(({ domain, items }) => {
+              const key = `installed-skills:${domain}`
+              return (
+                <DomainShelf key={key} t={t} domain={domain} count={items.length} collapsed={isShelfCollapsed(key)} onToggle={() => { toggleShelf(key) }}>
+                  {items.map(renderSkillCard)}
+                </DomainShelf>
+              )
+            })
           )}
         </>
       )
     }
 
-    // Unified All view: Plugins + Connectors + Skills + Feeds card (if mounted)
-    const showFeedsCard = hasFeedSlot && matches(q, t('filterFeeds'), t('feedsSummaryDesc'))
-    const nothing = filteredPlugins.length === 0 && filteredConnectors.length === 0 && filteredSkills.length === 0 && !showFeedsCard
-    if (nothing) {
+    // Unified All view: Plugins + Connectors + Skills + Feeds grouped cleanly into collapsible domain shelves.
+    type UnifiedInstalledItem =
+      | { readonly kind: 'plugin'; readonly domain: ExtensionDomainCategory; readonly item: PluginEntity }
+      | { readonly kind: 'connector'; readonly domain: ExtensionDomainCategory; readonly item: PluginEntity }
+      | { readonly kind: 'skill'; readonly domain: ExtensionDomainCategory; readonly skill: SkillEntity }
+      | { readonly kind: 'feeds'; readonly domain: ExtensionDomainCategory }
+
+    const unified: UnifiedInstalledItem[] = [
+      ...filteredPlugins.map(item => ({ kind: 'plugin' as const, domain: domainOfPlugin(item), item })),
+      ...filteredConnectors.map(item => ({ kind: 'connector' as const, domain: domainOfPlugin(item), item })),
+      ...filteredSkills.map(skill => ({ kind: 'skill' as const, domain: domainOfSkill(skill), skill })),
+      ...(showFeedsCard ? [{ kind: 'feeds' as const, domain: 'communication' as const }] : []),
+    ]
+    if (unified.length === 0) {
       return <EmptyState icon={IconSearchOutlineRegular} title={q === '' ? t('noItemsInView') : t('noItemsMatch', { q })} desc={t('tryAnotherKeywordOrLook')} />
     }
     return (
       <>
-        {filteredPlugins.length > 0 && (
-          <section>
-            <GroupHead label={t('filterPlugins')} n={filteredPlugins.length} />
-            {renderPluginsGrid()}
-          </section>
-        )}
-        {filteredConnectors.length > 0 && (
-          <section>
-            <GroupHead label={t('filterConnectors')} n={filteredConnectors.length} />
-            {renderConnectorsGrid()}
-          </section>
-        )}
-        {filteredSkills.length > 0 && (
-          <section>
-            <GroupHead label={t('filterSkills')} n={filteredSkills.length} />
-            {renderSkillsGrid()}
-          </section>
-        )}
-        {showFeedsCard && (
-          <section>
-            <GroupHead label={t('filterFeeds')} n={1} />
-            <div className={css.shelfGrid}>
-              <div className={css.shelfCard}>
-                <button type="button" className={css.shelfHit} aria-label={t('filterFeeds')} onClick={() => { setCategory('feeds') }}>
-                  <SquircleGlyph icon={Rss} tone="feed" size="md" />
-                  <span className={css.shelfBody}>
-                    <span className={css.shelfTop}><span className={css.shelfTitle}>{t('channelsFeeds')}</span></span>
-                    <span className={css.cardDs}>{t('feedsSummaryDesc')}</span>
-                  </span>
-                </button>
-                <div className={css.shelfFooter}>
-                  <span className={css.shelfPills}><Badge v="outline">{t('builtIn')}</Badge></span>
-                  <div className={css.shelfAct}>
-                    <Button size="sm" onClick={() => { setCategory('feeds') }}>{t('openFeeds')}</Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-        )}
+        {groupByDomain(unified, entry => entry.domain).map(({ domain, items }) => {
+          const key = `installed-all:${domain}`
+          return (
+            <DomainShelf key={key} t={t} domain={domain} count={items.length} collapsed={isShelfCollapsed(key)} onToggle={() => { toggleShelf(key) }}>
+              {items.map((entry) => {
+                if (entry.kind === 'plugin') return renderPluginCard(entry.item)
+                if (entry.kind === 'connector') return renderConnectorCard(entry.item)
+                if (entry.kind === 'skill') return renderSkillCard(entry.skill)
+                return renderFeedsCard()
+              })}
+            </DomainShelf>
+          )
+        })}
       </>
     )
   }
 
   const renderMarketplaceBody = (): ReactNode => {
-    const showPlugins = marketCat === 'all' || marketCat === 'plugins'
-    const showConnectors = marketCat === 'all' || marketCat === 'connectors'
-    const pluginCount = showPlugins ? shownBundles.length + shownRemoteMarket.length : 0
-    const connectorCount = showConnectors ? shownMarketTemplates.length : 0
-    const total = pluginCount + connectorCount
+    const showBundles = marketCat === 'all' || marketCat === 'plugins'
+    const showTemplates = marketCat === 'all' || marketCat === 'connectors'
+
+    type MarketShelfItem =
+      | { readonly kind: 'bundle'; readonly domain: ExtensionDomainCategory; readonly item: PluginEntity }
+      | { readonly kind: 'remote'; readonly domain: ExtensionDomainCategory; readonly entry: MarketSearchEntry }
+      | { readonly kind: 'template'; readonly domain: ExtensionDomainCategory; readonly tpl: McpConnectorTemplate }
+
+    const marketItems: MarketShelfItem[] = [
+      ...(showBundles ? shownBundles.map(item => ({ kind: 'bundle' as const, domain: domainOfPlugin(item), item })) : []),
+      ...shownRemoteMarket.map(entry => ({ kind: 'remote' as const, domain: domainOfMarketEntry(entry), entry })),
+      ...(showTemplates ? shownMarketTemplates.map(tpl => ({ kind: 'template' as const, domain: tpl.category, tpl })) : []),
+    ]
+
     return (
       <>
         <div className={css.filters} role="group" aria-label={t('filters')}>
@@ -1226,47 +1603,58 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
         </div>
         {marketState === 'loading' && <div className={css.caption} role="status">{t('marketLoading')}</div>}
         {marketState === 'error' && <div className={css.banner} data-v="warning" role="status">{t('marketError')}</div>}
-        {total === 0 ? (
+        {marketItems.length === 0 ? (
           <EmptyState icon={IconSearchOutlineRegular} title={t('noMatches')} desc={t('loosenTheFiltersOrInstall')} />
         ) : (
-          <>
-            {showPlugins && pluginCount > 0 && (
-              <section>
-                <GroupHead label={t('filterPlugins')} n={pluginCount} />
-                <div className={css.shelfGrid}>
-                  {shownBundles.map((item) => {
-                    const copy = localizedPluginCopy(item, t)
+          groupByDomain(marketItems, entry => entry.domain).map(({ domain, items }) => {
+            const key = `market:${domain}`
+            return (
+              <DomainShelf key={key} t={t} domain={domain} count={items.length} collapsed={isShelfCollapsed(key)} onToggle={() => { toggleShelf(key) }}>
+                {items.map((item) => {
+                  if (item.kind === 'bundle') {
+                    const copy = localizedPluginCopy(item.item, t)
                     return (
                       <MarketPluginCard
-                        key={item.id}
+                        key={item.item.id}
                         title={copy.name}
                         desc={copy.desc}
-                        glyph={<SquircleGlyph icon={pluginIcon(item)} src={item.icon} brand={connectorBrandOf(item)} tone={iconToneOf(item)} size="md" />}
+                        glyph={<SquircleGlyph icon={pluginIcon(item.item)} src={item.item.icon} brand={connectorBrandOf(item.item)} tone={iconToneOf(item.item)} size="md" />}
                         pills={(
                           <>
-                            <Badge v={item.tier === 'official' ? 'accent' : 'outline'}>{item.tier === 'workspace' ? t('community') : t('official')}</Badge>
-                            {item.category !== undefined && <Badge v="outline">{t(CATEGORY_KEYS[item.category])}</Badge>}
-                            {item.exp === true && <Badge v="info">{t('experimental')}</Badge>}
+                            <Badge v={item.item.tier === 'official' ? 'accent' : 'outline'}>{item.item.tier === 'workspace' ? t('community') : t('official')}</Badge>
+                            {categoryLabelKey(item.item.category) !== undefined && (
+                              <Badge v="outline">{t(categoryLabelKey(item.item.category) ?? 'cat.custom')}</Badge>
+                            )}
+                            {item.item.exp === true && <Badge v="info">{t('experimental')}</Badge>}
                           </>
                         )}
-                        installed={item.installed}
+                        installed={item.item.installed}
                         t={t}
-                        onOpen={() => { setPage({ kind: 'plugin', id: item.id }) }}
-                        onInstall={() => { void install(item.id) }}
+                        onOpen={() => { setPage({ kind: 'plugin', id: item.item.id }) }}
+                        onInstall={() => { void install(item.item.id) }}
                       />
                     )
-                  })}
-                  {shownRemoteMarket.map((entry) => {
+                  }
+                  if (item.kind === 'remote') {
+                    const entry = item.entry
                     const copy = marketCopy(entry, t)
+                    const entryKind = entry.kind ?? 'plugin'
                     return (
                       <MarketPluginCard
                         key={`market:${entry.id}`}
                         title={copy.name}
                         desc={copy.desc}
-                        glyph={<SquircleGlyph icon={pluginIcon({ id: entry.id, kind: 'plugin', pkg: entry.id })} tone={entry.official ? 'brand' : 'devtools'} size="md" />}
+                        glyph={(
+                          <SquircleGlyph
+                            icon={entryKind === 'skill' ? IconSparkleRegular : pluginIcon({ id: entry.id, kind: entryKind === 'mcp' ? 'connector' : 'plugin', pkg: entry.id })}
+                            tone={entryKind === 'skill' ? 'skill' : entryKind === 'mcp' ? 'connector' : domain}
+                            size="md"
+                          />
+                        )}
                         pills={(
                           <>
                             <Badge v={entry.official ? 'accent' : 'outline'}>{entry.official ? t('official') : t('community')}</Badge>
+                            <Badge v="outline">{t(MARKET_KIND_KEYS[entryKind])}</Badge>
                             <Badge v="outline">{entry.indexTitle ?? t('marketRegistry')}</Badge>
                             {entry.version !== undefined && <span className={`${css.tnum} ${css.caption}`}>{entry.version}</span>}
                           </>
@@ -1277,28 +1665,22 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
                         onInstall={() => { void install(entry.id, entry.spec === undefined ? undefined : { spec: entry.spec }) }}
                       />
                     )
-                  })}
-                </div>
-              </section>
-            )}
-            {showConnectors && connectorCount > 0 && (
-              <section>
-                <GroupHead label={t('recommendedTemplates')} n={connectorCount} />
-                <div className={css.shelfGrid}>
-                  {shownMarketTemplates.map(tpl => (
+                  }
+                  const tpl = item.tpl
+                  return (
                     <TemplateConnectorCard
-                      key={tpl.slug}
+                      key={`tpl:${tpl.slug}`}
                       t={t}
                       tpl={tpl}
                       connected={connectedBrands.has(tpl.slug)}
                       onOpen={() => { setPage({ kind: 'plugin', id: tpl.id, template: tpl }) }}
                       onConnect={() => { setDialog({ kind: 'addConnector', template: tpl }) }}
                     />
-                  ))}
-                </div>
-              </section>
-            )}
-          </>
+                  )
+                })}
+              </DomainShelf>
+            )
+          })
         )}
       </>
     )
@@ -1327,7 +1709,10 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
     { id: 'all', label: t('filterAll') },
     { id: 'plugins', label: t('filterPlugins') },
     { id: 'connectors', label: t('filterConnectors') },
+    { id: 'skills', label: t('filterSkills') },
   ]
+
+  const showDomainBar = model.status === 'ready' && !(view === 'installed' && category === 'feeds')
 
   return (
     <div className={css.cz}>
@@ -1410,9 +1795,32 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
                 </div>
               )}
             </div>
+            {showDomainBar && (
+              <div className={css.domainBar} role="group" aria-label={t('domainFilters')}>
+                <Chip on={domainFilter === 'all'} onClick={() => { setDomainFilter('all') }}>
+                  {activeDomainCounts.total > 0 ? `${t('cat.all')} · ${activeDomainCounts.total}` : t('cat.all')}
+                </Chip>
+                {EXTENSION_DOMAIN_CATEGORIES.map((domain) => {
+                  const count = activeDomainCounts.byDomain[domain]
+                  return (
+                    <Chip key={domain} on={domainFilter === domain} onClick={() => { setDomainFilter(domain) }}>
+                      {count > 0 ? `${t(DOMAIN_KEYS[domain])} · ${count}` : t(DOMAIN_KEYS[domain])}
+                    </Chip>
+                  )
+                })}
+              </div>
+            )}
             {body}
           </PageFrame>
         </div>
+      )}
+      {dialog?.kind === 'internet' && (
+        <AddFromInternetDialog
+          t={t}
+          onClose={() => { setDialog(null) }}
+          onInspect={source => commands.inspectExtensionSource(source)}
+          onInstall={input => run(commands.installExtensionFromSource(input), t('extensionInstalled'))}
+        />
       )}
       {dialog?.kind === 'skill' && (
         <SkillEditor
@@ -1421,6 +1829,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
           skill={dialog.skill}
           onClose={() => { setDialog(null) }}
           onSave={draft => run(commands.saveSkill(draft, dialog.skill), dialog.skill === undefined ? t('skillCreated') : t('skillSaved'))}
+          onInspectSource={typeof commands.inspectExtensionSource === 'function' ? source => commands.inspectExtensionSource(source) : undefined}
         />
       )}
       {dialog?.kind === 'source' && (
@@ -1445,7 +1854,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
           mode={dialog.mode}
           initial={dialog.initial}
           onClose={() => { setDialog(null) }}
-          onImport={async (ids) => {
+          onImportPlugins={async (ids) => {
             let last: Outcome = { ok: true, value: null }
             for (const id of ids) {
               last = await install(id)
@@ -1453,6 +1862,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
             }
             return last
           }}
+          onImportMcpJson={json => run(commands.importMcpServersJson(json), t('mcpServersImported'))}
         />
       )}
       {dialog?.kind === 'delete' && (

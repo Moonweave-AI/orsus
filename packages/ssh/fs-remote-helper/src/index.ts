@@ -11,12 +11,16 @@ import {
   RemoteHelperProviderBinding,
   remoteHelperProviderConfigSchema,
   RemoteOperationError,
+  deleteResultSchema,
   editResultSchema,
   entriesSchema,
   infoSchema,
+  mkdirResultSchema,
   pathInfoSchema,
+  renameResultSchema,
   targetSchema,
   textStreamIdSchema,
+  writeBytesResultSchema,
   writeResultSchema,
   type RemoteHelperConnection,
   type RemoteHelperProviderConfig,
@@ -135,6 +139,85 @@ export class RemoteHelperFileSystem extends FileSystem {
   ): Promise<FsEditOutcome> {
     const policy = sandboxPolicy ?? this.ctx.sandboxPolicy.resolve()
     return await this.call('fs.edit', { target, edit, expected, policy: remotePolicy(policy) }, editResultSchema, signal) as FsEditOutcome
+  }
+
+  /**
+   * Write raw binary bytes to a remote file under the active sandbox policy.
+   * @param target - resolved remote file target.
+   * @param data - raw bytes to persist.
+   * @param signal - optional cancellation signal.
+   * @param sandboxPolicy - optional per-call sandbox execution policy.
+   * @returns creation/update outcome with the remote version and byte count.
+   */
+  async writeBytes(
+    target: FsTarget,
+    data: Uint8Array,
+    signal?: AbortSignal,
+    sandboxPolicy?: SandboxExecutionPolicy,
+  ): Promise<{ readonly operation: 'create' | 'update'; readonly version: FsVersion; readonly bytes: number }> {
+    const policy = sandboxPolicy ?? this.ctx.sandboxPolicy.resolve()
+    const encoded = Buffer.from(data).toString('base64')
+    const result = await this.call('fs.writeBytes', { target, data: encoded, policy: remotePolicy(policy) }, writeBytesResultSchema, signal)
+    return { operation: result.operation, version: result.version as FsVersion, bytes: result.bytes }
+  }
+
+  /**
+   * Create a directory on the remote host under the active sandbox policy.
+   * @param target - resolved remote directory target.
+   * @param opts - optional recursion flag, cancellation signal, and sandbox policy.
+   * @returns canonical resolved target of the created directory.
+   */
+  async createDirectory(
+    target: FsTarget,
+    opts?: { recursive?: boolean; signal?: AbortSignal; sandboxPolicy?: SandboxExecutionPolicy },
+  ): Promise<FsTarget> {
+    const policy = opts?.sandboxPolicy ?? this.ctx.sandboxPolicy.resolve()
+    const result = await this.call(
+      'fs.mkdir',
+      { target, ...(opts?.recursive === undefined ? {} : { recursive: opts.recursive }), policy: remotePolicy(policy) },
+      mkdirResultSchema,
+      opts?.signal,
+    )
+    return result.target as FsTarget
+  }
+
+  /**
+   * Rename or move a remote file or directory under the active sandbox policy.
+   * @param from - resolved source target.
+   * @param to - resolved destination target.
+   * @param signal - optional cancellation signal.
+   * @param sandboxPolicy - optional per-call sandbox execution policy.
+   * @returns canonical resolved target at the destination path.
+   */
+  async renameEntry(
+    from: FsTarget,
+    to: FsTarget,
+    signal?: AbortSignal,
+    sandboxPolicy?: SandboxExecutionPolicy,
+  ): Promise<FsTarget> {
+    const policy = sandboxPolicy ?? this.ctx.sandboxPolicy.resolve()
+    const result = await this.call('fs.rename', { from, to, policy: remotePolicy(policy) }, renameResultSchema, signal)
+    return result.target as FsTarget
+  }
+
+  /**
+   * Delete a remote file or directory under the active sandbox policy.
+   * @param target - resolved target to delete.
+   * @param opts - optional recursion flag, cancellation signal, and sandbox policy.
+   * @returns whether the target was removed.
+   */
+  async deleteEntry(
+    target: FsTarget,
+    opts?: { recursive?: boolean; signal?: AbortSignal; sandboxPolicy?: SandboxExecutionPolicy },
+  ): Promise<boolean> {
+    const policy = opts?.sandboxPolicy ?? this.ctx.sandboxPolicy.resolve()
+    const result = await this.call(
+      'fs.delete',
+      { target, ...(opts?.recursive === undefined ? {} : { recursive: opts.recursive }), policy: remotePolicy(policy) },
+      deleteResultSchema,
+      opts?.signal,
+    )
+    return result.deleted
   }
 
   private connection(): RemoteHelperConnection {

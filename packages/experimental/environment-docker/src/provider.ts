@@ -5,13 +5,19 @@
  * @module @moonweaveai/orsus-experimental-environment-docker/provider
  */
 
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import {
   abortErrorOf,
   EnvironmentError,
   EnvironmentId,
   gateHelperConnection,
   openSingleFlight,
+  standardDockerSocketCandidates,
   waitUnlessAborted,
+  type EnvironmentExecOptions,
+  type EnvironmentExecResult,
   type EnvironmentProvider,
   type EnvironmentSpec,
   type EnvironmentStats,
@@ -27,16 +33,42 @@ import {
   type RemoteHelperConnection as HelperConnection,
   type RemoteHelperConnectionConfig,
 } from '@moonweaveai/orsus-remote-helper'
+import { z } from 'zod'
 import { withEngineStreams } from './admin-only.ts'
 import { bridgeReapCommandOf } from './bridge-script.ts'
 import { MIN_API_MINOR } from './config.ts'
-import { containerBody, effectiveVolumes, ENVIRONMENT_LABEL, environmentIdOf, labelsOf, namesOf, tunnelRelayCommand, volumeLabelsOf, volumeNameOf } from './containers.ts'
+import {
+  containerBody,
+  effectiveVolumes,
+  ENVIRONMENT_LABEL,
+  environmentIdOf,
+  labelsOf,
+  namesOf,
+  snapshotArchiveVolumeName,
+  snapshotImageRepoTag,
+  snapshotLabelsOf,
+  snapshotTransferContainerBody,
+  tunnelRelayCommand,
+  volumeLabelsOf,
+  volumeNameOf,
+} from './containers.ts'
 import { EngineClient } from './engine.ts'
 import { EngineError, TunnelError } from './errors.ts'
 import { describeEngine, engineLabel } from './runtime.ts'
 import { prepareSocketDirectory, removeSocketDirectory, socketDirectoryOf } from './socket-directory.ts'
 import { EgressTunnelLease } from './tunnel.ts'
-import type { DockerSpec, EgressAttachment, EgressRelay, EgressRequest, EgressSeam, EgressSource, EngineDescription, OwnedObjects } from './types.ts'
+import type {
+  DockerSnapshotMetadata,
+  DockerSpec,
+  EgressAttachment,
+  EgressRelay,
+  EgressRequest,
+  EgressSeam,
+  EgressSource,
+  EngineDescription,
+  HostFacts,
+  OwnedObjects,
+} from './types.ts'
 
 const MIB = 1024 * 1024
 /** Environment of every helper process the provider starts in a container. */
@@ -45,6 +77,25 @@ const HELPER_ENV: readonly string[] = ['NODE_OPTIONS=--disable-sigusr1']
 const HELPER_HASH = /^[0-9a-f]{64}$/
 /** Engine wording of a failed GPU device request (`nvidia` driver, CDI, or `nvml`). */
 const GPU_REFUSAL = /gpu|device driver|cdi|nvidia|nvml/iu
+
+const snapshotVolumeSchema = z.object({
+  name: z.string().min(1),
+  engineVolume: z.string().min(1),
+  mountPath: z.string().min(1),
+  archiveFile: z.string().min(1),
+})
+
+const snapshotMetadataSchema = z.object({
+  version: z.literal(1),
+  snapId: z.string().min(1),
+  environmentId: z.string().min(1),
+  label: z.string(),
+  imageRef: z.string().min(1),
+  imageId: z.string().min(1),
+  archiveVolume: z.string().min(1),
+  volumes: z.array(snapshotVolumeSchema),
+  createdAt: z.number(),
+})
 
 /**
  * Builds the helper client of one exec session; the provider disposes every client it builds.
@@ -70,6 +121,10 @@ interface DockerInstance {
   running: boolean
   /** `true` while `remove()` is running or after the instance has been removed. */
   removed: boolean
+  /** `true` when the container was created on `fallbackBridgeNetwork` instead of an internal egress network. */
+  usingFallbackNetwork: boolean
+  /** Most recently restored committed snapshot image ref, or `undefined` when running `spec.image`. */
+  committedImage: string | undefined
   egress: EgressAttachment | undefined
   /**
    * Egress re-attachment started by {@link DockerEnvironmentProvider.hydrate} or
@@ -106,6 +161,12 @@ export interface DockerEnvironmentProviderOptions {
   readonly egress?: EgressSource | undefined
   /** Clock in epoch milliseconds used for GPU-time accounting; defaults to `Date.now`. */
   readonly now?: (() => number) | undefined
+  /** Host facts used during dynamic socket discovery when `spec.socketPath` is empty. */
+  readonly host?: HostFacts | undefined
+  /** Optional custom list of candidate Docker sockets consulted during auto-discovery (`spec.socketPath === ''`). */
+  readonly socketCandidates?: (() => readonly string[]) | undefined
+  /** Optional warning sink for degraded fallbacks such as `fallbackBridgeNetwork`. */
+  readonly warn?: ((message: string) => void) | undefined
 }
 
 /**
@@ -126,6 +187,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   private readonly helpers: HelperClientFactory
   private readonly egress: EgressSource | undefined
   private readonly now: () => number
+  private readonly host: HostFacts | undefined
+  private readonly socketCandidates: (() => readonly string[]) | undefined
+  private readonly warn: (message: string) => void
   private disposed = false
 
   /**
@@ -137,10 +201,16 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     this.helpers = options.helpers ?? remoteHelperClients
     this.egress = options.egress
     this.now = options.now ?? Date.now
+    this.host = options.host
+    this.socketCandidates = options.socketCandidates
+    this.warn = options.warn ?? (() => undefined)
   }
 
   /**
    * Ask the Engine for its version and information and check the configured requirements.
+   * When configured in auto-discovery mode (`socketPath === ''`), dynamically re-probes standard Docker Engine
+   * socket paths (`DOCKER_HOST`, Docker Desktop, Colima, OrbStack, `/var/run/docker.sock`, Windows named pipe)
+   * on every call so starting a container runtime after boot immediately unlocks provisioning.
    * @param signal - cancels the probe.
    * @returns `available` with the engine flavor, version, and rootless status; otherwise the reason
    *   (unreachable socket, Engine API older than configured, Docker Engine `20.10.24` or older,
@@ -149,31 +219,95 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
    */
   async probe(signal?: AbortSignal): Promise<ProbeResult> {
     if (signal?.aborted) throw abortErrorOf(signal)
+    if (this.docker.socketPath !== '') {
+      return (await this.probeActiveSocket(signal)).result
+    }
+    const previousSocket = this.engine.socketPath
+    let lastPolicyFailure: ProbeResult | undefined
+    let lastUnreachable: ProbeResult | undefined
+    if (previousSocket !== '') {
+      const current = await this.probeActiveSocket(signal)
+      if (current.ok || !current.unreachable) return current.result
+      lastUnreachable = current.result
+    }
+    const candidates = this.discoverSocketCandidates().filter(candidate => candidate !== previousSocket)
+    for (const candidate of candidates) {
+      if (signal?.aborted) throw abortErrorOf(signal)
+      this.engine.setSocketPath(candidate)
+      const outcome = await this.probeActiveSocket(signal)
+      if (outcome.ok) return outcome.result
+      if (!outcome.unreachable) {
+        lastPolicyFailure ??= outcome.result
+      } else {
+        lastUnreachable = outcome.result
+      }
+    }
+    if (lastPolicyFailure !== undefined) return lastPolicyFailure
+    this.engine.setSocketPath('')
+    return lastUnreachable ?? unavailable(
+      'no running Docker-compatible Engine socket found (checked DOCKER_HOST, Docker Desktop, Colima, OrbStack, and /var/run/docker.sock)',
+    )
+  }
+
+  private async probeActiveSocket(
+    signal?: AbortSignal,
+  ): Promise<{ readonly ok: boolean; readonly unreachable: boolean; readonly result: ProbeResult }> {
     let described: EngineDescription
     try {
       described = describeEngine(...(await Promise.all([this.engine.version(signal), this.engine.info(signal)])))
     } catch (error: unknown) {
-      if (error instanceof EngineError) return unavailable(error.message)
+      if (error instanceof EngineError) {
+        const isUnreachable = error.kind === 'unreachable' || error.kind === 'timeout'
+        return { ok: false, unreachable: isUnreachable, result: unavailable(error.message) }
+      }
       throw error
     }
     const minor = (api: string): number => Number(api.split('.')[1])
     const required = this.docker.apiVersion === '' ? `1.${MIN_API_MINOR}` : this.docker.apiVersion
     if (minor(described.apiVersion) < minor(required)) {
-      return unavailable(`the Engine API ${described.apiVersion} is older than the ${this.docker.apiVersion === '' ? 'required' : 'configured'} ${required}`)
+      return {
+        ok: false,
+        unreachable: false,
+        result: unavailable(
+          `the Engine API ${described.apiVersion} is older than the ${this.docker.apiVersion === '' ? 'required' : 'configured'} ${required}`,
+        ),
+      }
     }
     const unsupportedEngine = dockerEngineVersionProblem(described)
-    if (unsupportedEngine !== undefined) return unavailable(unsupportedEngine)
+    if (unsupportedEngine !== undefined) return { ok: false, unreachable: false, result: unavailable(unsupportedEngine) }
     if (this.docker.rootlessDaemon === 'require' && !described.rootless) {
-      return unavailable('the Engine daemon runs as root and `rootlessDaemon` is `require`')
+      return { ok: false, unreachable: false, result: unavailable('the Engine daemon runs as root and `rootlessDaemon` is `require`') }
     }
     if (this.docker.runtimeClass !== '' && !described.runtimes.includes(this.docker.runtimeClass)) {
-      return unavailable(`the Engine has no OCI runtime named '${this.docker.runtimeClass}'`)
+      return { ok: false, unreachable: false, result: unavailable(`the Engine has no OCI runtime named '${this.docker.runtimeClass}'`) }
     }
     if (this.docker.dataStreams === 'sockets') {
       const unreachable = socketsProblem(described)
-      if (unreachable !== undefined) return unavailable(unreachable)
+      if (unreachable !== undefined) return { ok: false, unreachable: false, result: unavailable(unreachable) }
     }
-    return { available: true, isolation: 'container', runtime: engineLabel(described) }
+    return {
+      ok: true,
+      unreachable: false,
+      result: { available: true, isolation: 'container', runtime: engineLabel(described) },
+    }
+  }
+
+  private discoverSocketCandidates(): readonly string[] {
+    const raw = this.socketCandidates !== undefined
+      ? this.socketCandidates()
+      : standardDockerSocketCandidates({
+        env: this.host?.dockerHost === undefined ? process.env : { ...process.env, DOCKER_HOST: this.host.dockerHost },
+        homeDir: this.host?.homeDir ?? homedir(),
+        platform: this.host?.platform ?? process.platform,
+      })
+    const seen = new Set<string>()
+    const active: string[] = []
+    for (const candidate of raw) {
+      if (candidate === '' || seen.has(candidate)) continue
+      seen.add(candidate)
+      if (isWindowsPipe(candidate) || existsSync(candidate)) active.push(candidate)
+    }
+    return active
   }
 
   /**
@@ -190,7 +324,10 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   async create(spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal): Promise<ProviderCreateResult> {
     if (signal?.aborted) throw abortErrorOf(signal)
     if (this.disposed) throw this.closed()
-    const egress = this.egressFor(spec, id)
+    if (this.docker.socketPath === '' && this.engine.socketPath === '') {
+      await this.probe(signal)
+    }
+    const { seam: egress, fallbackNetwork } = this.egressFor(spec, id)
     const names = namesOf(this.docker.namePrefix, id)
     const instance = newInstance(id, names.container, spec, false)
     const undo: (() => Promise<void>)[] = []
@@ -201,15 +338,17 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
           await prepareSocketDirectory(this.docker.socketRoot, id)
           undo.push(() => removeSocketDirectory(this.docker.socketRoot, id))
         }
-        await this.engine.createInternalNetwork(names.network, labelsOf(this.docker.namePrefix, id), signal)
-        undo.push(() => this.engine.removeNetwork(names.network))
+        if (fallbackNetwork === undefined) {
+          await this.engine.createInternalNetwork(names.network, labelsOf(this.docker.namePrefix, id), signal)
+          undo.push(() => this.engine.removeNetwork(names.network))
+        }
         for (const volume of effectiveVolumes(this.docker, spec)) {
           const name = volumeNameOf(this.docker.namePrefix, id, volume)
           await this.engine.createVolume(name, volumeLabelsOf(this.docker.namePrefix, id, volume), signal)
           // An owner volume may already hold another environment's data, so a failed creation never removes it.
           if (volume.scope !== 'owner') undo.push(() => this.engine.removeVolume(name))
         }
-        await this.buildContainer(instance, spec, egress, signal)
+        await this.buildContainer(instance, spec, egress, signal, { networkModeOverride: fallbackNetwork })
       })
     } catch (error: unknown) {
       throw await this.afterFailedCreate(error, undo, id)
@@ -341,7 +480,8 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   }
 
   /**
-   * Sample the container's working-set memory and cumulative CPU time.
+   * Sample the container's working-set memory, cumulative CPU time, instantaneous CPU percentage,
+   * memory limit, process count, and writable-layer disk usage from `GET /containers/<id>/stats?stream=false`.
    * @param id - provider instance identifier.
    * @param signal - cancels the sample.
    * @returns zero usage and `running: false` while the container is stopped. An environment with GPUs also reports
@@ -359,9 +499,168 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       return {
         memoryMiB: Math.round(usage.memoryBytes / MIB),
         cpuSeconds: usage.cpuNanoseconds / 1e9,
+        ...(usage.cpuPercent === undefined ? {} : { cpuPercent: usage.cpuPercent }),
+        ...(usage.memoryLimitBytes === undefined ? {} : { memoryLimitMiB: Math.round(usage.memoryLimitBytes / MIB) }),
+        ...(usage.pids === undefined ? {} : { pids: usage.pids }),
+        ...(usage.diskBytes === undefined ? {} : { diskMiB: Math.round(usage.diskBytes / MIB) }),
         ...(gpuSeconds === undefined ? {} : { gpuSeconds }),
         running: true,
       }
+    })
+  }
+
+  /**
+   * Commit the container root/overlay filesystem (`POST /commit`) and archive all writable persistent volumes
+   * (including `/workspace` and `/workspace/.chromium-profile`) into `<prefix>-snap-<envId>-<snapId>`.
+   * @param id - provider instance identifier.
+   * @param label - human-readable snapshot label.
+   * @param signal - cancels snapshot creation.
+   * @returns serialized {@link DockerSnapshotMetadata} stored in `environment_snapshots.providerSnapshotRef`.
+   */
+  async snapshot(id: string, label: string, signal?: AbortSignal): Promise<string> {
+    if (signal?.aborted) throw abortErrorOf(signal)
+    const instance = this.require(id)
+    return this.guard(instance.id, 'create a snapshot', async () => {
+      const state = await this.engine.inspectContainer(instance.name, signal)
+      if (state === undefined) {
+        throw new EnvironmentError(
+          `Docker environment instance '${instance.name}' no longer exists on the container engine.`,
+          'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+          { environmentId: instance.id, provider: this.kind },
+        )
+      }
+      const snapId = randomUUID().replace(/-/gu, '').slice(0, 12)
+      const { repo, tag, ref } = snapshotImageRepoTag(this.docker.namePrefix, instance.id, snapId)
+      const imageId = await this.engine.commitContainer(instance.name, repo, tag, label, signal)
+      const persistentVolumes = effectiveVolumes(this.docker, instance.spec)
+        .filter(volume => !volume.readOnly && volume.scope !== 'owner')
+        .map((volume, index) => ({
+          name: volume.name,
+          engineVolume: volumeNameOf(this.docker.namePrefix, instance.id, volume),
+          mountPath: volume.mountPath,
+          archiveFile: `vol-${index}-${sanitizeArchiveSegment(volume.name)}.tar`,
+        }))
+      const archiveVolume = snapshotArchiveVolumeName(this.docker.namePrefix, instance.id, snapId)
+      await this.engine.createVolume(archiveVolume, snapshotLabelsOf(this.docker.namePrefix, instance.id, snapId), signal)
+      if (persistentVolumes.length > 0) {
+        const helperName = `${this.docker.namePrefix}-snap-arc-${instance.id}-${snapId}`
+        const helperBody = snapshotTransferContainerBody({
+          mode: 'archive',
+          image: ref,
+          docker: this.docker,
+          id: instance.id,
+          snapId,
+          archiveVolume,
+          volumes: persistentVolumes,
+        })
+        try {
+          await this.runSnapshotTransfer(helperName, helperBody, instance.id, 'archive', signal)
+        } catch (error: unknown) {
+          // Roll back the archive volume when volume archiving fails so partial archives are not leaked.
+          await this.engine.removeVolume(archiveVolume).catch((cleanupError: unknown) => { void cleanupError })
+          throw error
+        }
+      }
+      const metadata: DockerSnapshotMetadata = {
+        version: 1,
+        snapId,
+        environmentId: instance.id,
+        label,
+        imageRef: ref,
+        imageId,
+        archiveVolume,
+        volumes: persistentVolumes,
+        createdAt: this.now(),
+      }
+      return JSON.stringify(metadata)
+    })
+  }
+
+  /**
+   * Restore an environment from a previously created Docker snapshot: stop the container, restore archived
+   * persistent volume contents (`/workspace` and `/workspace/.chromium-profile`), recreate the container
+   * from the committed snapshot image preserving volumes, network/egress, and resource quotas, and restart
+   * the container if it was running prior to restoration.
+   * @param id - provider instance identifier.
+   * @param snapshotRef - serialized {@link DockerSnapshotMetadata} returned by {@link snapshot}.
+   * @param signal - cancels restore.
+   */
+  async restore(id: string, snapshotRef: string, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) throw abortErrorOf(signal)
+    const instance = this.require(id)
+    const metadata = parseSnapshotMetadata(snapshotRef, instance.id, this.kind)
+    const { seam: egress, fallbackNetwork } = this.egressFor(instance.spec, instance.id)
+    await this.guard(instance.id, 'restore a snapshot', async () => {
+      if (!(await this.engine.hasImage(metadata.imageRef, signal))) {
+        throw new EnvironmentError(
+          `Snapshot image '${metadata.imageRef}' is missing from the container engine.`,
+          'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+          { environmentId: instance.id, provider: this.kind },
+        )
+      }
+      const priorState = await this.engine.inspectContainer(instance.name, signal)
+      const wasRunning = instance.running || priorState?.running === true
+      await this.halt(instance)
+      for (const volume of effectiveVolumes(this.docker, instance.spec)) {
+        await this.engine.createVolume(
+          volumeNameOf(this.docker.namePrefix, instance.id, volume),
+          volumeLabelsOf(this.docker.namePrefix, instance.id, volume),
+          signal,
+        )
+      }
+      if (metadata.volumes.length > 0) {
+        const helperName = `${this.docker.namePrefix}-snap-rst-${instance.id}-${metadata.snapId}`
+        const helperBody = snapshotTransferContainerBody({
+          mode: 'restore',
+          image: metadata.imageRef,
+          docker: this.docker,
+          id: instance.id,
+          snapId: metadata.snapId,
+          archiveVolume: metadata.archiveVolume,
+          volumes: metadata.volumes,
+        })
+        await this.runSnapshotTransfer(helperName, helperBody, instance.id, 'restore', signal)
+      }
+      await this.cancelReattach(instance)
+      await this.engine.removeContainer(instance.name, signal)
+      const previousEgress = instance.egress
+      instance.egress = undefined
+      await previousEgress?.release()
+      await this.buildContainer(instance, instance.spec, egress, signal, {
+        imageOverride: metadata.imageRef,
+        networkModeOverride: fallbackNetwork,
+      })
+      instance.committedImage = metadata.imageRef
+      if (wasRunning) {
+        await this.ensureContainerRunning(instance, signal)
+      }
+    })
+  }
+
+  /**
+   * Run a command directly inside a running container over the Docker Engine exec API.
+   * @param id - provider instance identifier.
+   * @param command - executable and arguments run without a shell.
+   * @param options - optional working directory, environment overrides, and cancellation signal.
+   * @returns exit status and captured stdout/stderr.
+   */
+  async exec(
+    id: string,
+    command: readonly string[],
+    options: EnvironmentExecOptions = {},
+  ): Promise<EnvironmentExecResult> {
+    if (options.signal?.aborted) throw abortErrorOf(options.signal)
+    const instance = this.require(id)
+    if (!instance.running) throw this.notRunning(instance)
+    return this.guard(instance.id, 'execute a command', async () => {
+      const envEntries = options.env === undefined
+        ? undefined
+        : Object.entries(options.env).map(([key, value]) => `${key}=${value}`)
+      return this.engine.exec(instance.name, command, {
+        workingDir: options.cwd,
+        env: envEntries,
+        signal: options.signal,
+      })
     })
   }
 
@@ -378,9 +677,15 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   async reconfigure(id: string, spec: EnvironmentSpec): Promise<void> {
     const instance = this.require(id)
     if (instance.running) throw this.invalidState(instance, 'running')
-    const egress = this.egressFor(spec, instance.id)
+    const { seam: egress, fallbackNetwork } = this.egressFor(spec, instance.id)
     await this.guard(instance.id, 'be reconfigured', async () => {
       await this.ensureImage(spec.image)
+      if (fallbackNetwork === undefined && instance.usingFallbackNetwork) {
+        await this.engine.createInternalNetwork(
+          namesOf(this.docker.namePrefix, instance.id).network,
+          labelsOf(this.docker.namePrefix, instance.id),
+        )
+      }
       for (const volume of effectiveVolumes(this.docker, spec)) {
         await this.engine.createVolume(
           volumeNameOf(this.docker.namePrefix, instance.id, volume),
@@ -391,8 +696,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       await this.engine.removeContainer(instance.name)
       await instance.egress?.release()
       instance.egress = undefined
-      await this.buildContainer(instance, spec, egress)
+      await this.buildContainer(instance, spec, egress, undefined, { networkModeOverride: fallbackNetwork })
       instance.spec = spec
+      instance.committedImage = undefined
     })
   }
 
@@ -426,6 +732,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     for (const instance of this.instances.values()) {
       if (
         !instance.removed
+        && !instance.usingFallbackNetwork
         && instance.spec.network.posture !== 'disabled'
         && instance.egress === undefined
         && instance.reattach === undefined
@@ -560,19 +867,29 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   }
 
   /**
-   * Resolve the egress gateway for `spec`. A posture other than `disabled` without a gateway fails here,
-   * before any Engine object changes, instead of running the container with no or open egress.
+   * Resolve the egress gateway for `spec`. Always prefers mounted `ctx.egress` when available.
+   * When absent, allows explicit `fallbackBridgeNetwork` only for `'balanced'` posture with a warning;
+   * otherwise fails loudly before any Engine object changes.
    */
-  private egressFor(spec: EnvironmentSpec, id: EnvironmentId): EgressSeam | undefined {
+  private egressFor(
+    spec: EnvironmentSpec,
+    id: EnvironmentId,
+  ): { readonly seam: EgressSeam | undefined; readonly fallbackNetwork: string | undefined } {
     const seam = this.currentEgress()
-    if (seam === undefined && spec.network.posture !== 'disabled') {
-      throw new EnvironmentError(
-        `Docker environment '${id}' has network posture '${spec.network.posture}' but no egress service is available; mount @moonweaveai/orsus-experimental-environment-egress, pass the \`egress\` option, or set the posture to 'disabled'.`,
-        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
-        { environmentId: id, provider: this.kind },
-      )
+    if (seam !== undefined || spec.network.posture === 'disabled') {
+      return { seam, fallbackNetwork: undefined }
     }
-    return seam
+    if (spec.network.posture === 'balanced' && this.docker.fallbackBridgeNetwork !== '') {
+      this.warn(
+        `Docker environment '${id}' has network posture 'balanced' without mounted egress; falling back to configured bridge network '${this.docker.fallbackBridgeNetwork}'. Mount @moonweaveai/orsus-experimental-environment-egress for full egress filtering.`,
+      )
+      return { seam: undefined, fallbackNetwork: this.docker.fallbackBridgeNetwork }
+    }
+    throw new EnvironmentError(
+      `Docker environment '${id}' has network posture '${spec.network.posture}' but no egress service is available; mount @moonweaveai/orsus-experimental-environment-egress, pass the \`egress\` option, configure \`fallbackBridgeNetwork\` for 'balanced' posture, or set the posture to 'disabled'.`,
+      'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+      { environmentId: id, provider: this.kind },
+    )
   }
 
   /** Attach egress, then create the container with its mounts, environment, and relay command; the attachment is released on failure. */
@@ -581,18 +898,52 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     spec: EnvironmentSpec,
     seam: EgressSeam | undefined,
     signal?: AbortSignal,
+    overrides?: { readonly imageOverride?: string | undefined; readonly networkModeOverride?: string | undefined },
   ): Promise<void> {
     const names = namesOf(this.docker.namePrefix, instance.id)
     const egress = await seam?.attach(this.egressRequest(instance.id, spec), signal)
     try {
       const socketDirectory = this.docker.dataStreams === 'sockets' ? socketDirectoryOf(this.docker.socketRoot, instance.id) : undefined
-      const body = containerBody({ docker: this.docker, spec, id: instance.id, socketDirectory, egress })
+      const body = containerBody({
+        docker: this.docker,
+        spec,
+        id: instance.id,
+        socketDirectory,
+        egress,
+        imageOverride: overrides?.imageOverride,
+        networkModeOverride: overrides?.networkModeOverride,
+      })
       await this.engine.createContainer(names.container, body, this.docker.platform, signal)
     } catch (error: unknown) {
       await egress?.release()
       throw error
     }
     instance.egress = egress
+    instance.usingFallbackNetwork = overrides?.networkModeOverride !== undefined
+  }
+
+  private async runSnapshotTransfer(
+    helperName: string,
+    body: Record<string, unknown>,
+    envId: EnvironmentId,
+    mode: 'archive' | 'restore',
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await this.engine.createContainer(helperName, body, this.docker.platform, signal)
+    try {
+      await this.engine.startContainer(helperName, signal)
+      const exitCode = await this.engine.waitContainer(helperName, signal)
+      if (exitCode !== 0) {
+        throw new EnvironmentError(
+          `Docker snapshot volume ${mode} helper container '${helperName}' exited with code ${exitCode}.`,
+          'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+          { environmentId: envId, provider: this.kind },
+        )
+      }
+    } finally {
+      // Best-effort removal of transient snapshot helper container; primary result or failure is preserved.
+      await this.engine.removeContainer(helperName).catch((cleanupError: unknown) => { void cleanupError })
+    }
   }
 
   private egressRequest(id: EnvironmentId, spec: EnvironmentSpec): EgressRequest {
@@ -601,7 +952,12 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
 
   /** Attach egress to an existing container whose attachment was lost with the previous process or provider. */
   private async attachEgress(instance: DockerInstance, signal?: AbortSignal): Promise<void> {
-    const seam = this.egressFor(instance.spec, instance.id)
+    const { seam, fallbackNetwork } = this.egressFor(instance.spec, instance.id)
+    if (fallbackNetwork !== undefined) {
+      instance.usingFallbackNetwork = true
+      instance.egressFailure = undefined
+      return
+    }
     const attachment = await seam?.attach(this.egressRequest(instance.id, instance.spec), signal)
     if (this.disposed || instance.removed || signal?.aborted === true || this.instances.get(instance.name) !== instance) {
       await attachment?.release()
@@ -657,7 +1013,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
 
   private async ensureContainerRunning(instance: DockerInstance, signal?: AbortSignal): Promise<void> {
     await instance.reattach
-    if (instance.egress === undefined && instance.spec.network.posture !== 'disabled') await this.attachEgress(instance, signal)
+    if (instance.egress === undefined && !instance.usingFallbackNetwork && instance.spec.network.posture !== 'disabled') {
+      await this.attachEgress(instance, signal)
+    }
     const state = await this.engine.inspectContainer(instance.name, signal)
     if (state === undefined) {
       throw new EnvironmentError(
@@ -884,11 +1242,49 @@ function unavailable(reason: string): ProbeResult {
   return { available: false, isolation: 'container', reason }
 }
 
+function isWindowsPipe(path: string): boolean {
+  return path.startsWith('\\\\.\\pipe\\') || path.startsWith('//./pipe/')
+}
+
+function sanitizeArchiveSegment(name: string): string {
+  const safe = name.replace(/[^a-zA-Z0-9._-]+/gu, '-').replace(/^-+|-+$/gu, '')
+  return safe === '' ? 'volume' : safe
+}
+
+function parseSnapshotMetadata(raw: string, expectedEnvId: EnvironmentId, provider: 'docker'): DockerSnapshotMetadata {
+  let decoded: unknown
+  try {
+    decoded = JSON.parse(raw)
+  } catch (syntaxError: unknown) {
+    throw new EnvironmentError(
+      'Docker snapshot metadata is not valid JSON.',
+      'ENVIRONMENT_INPUT_INVALID',
+      { environmentId: expectedEnvId, provider, cause: syntaxError },
+    )
+  }
+  const parsed = snapshotMetadataSchema.safeParse(decoded)
+  if (!parsed.success) {
+    throw new EnvironmentError(
+      'Docker snapshot metadata does not match the v1 snapshot schema.',
+      'ENVIRONMENT_INPUT_INVALID',
+      { environmentId: expectedEnvId, provider, cause: parsed.error },
+    )
+  }
+  if (parsed.data.environmentId !== expectedEnvId) {
+    throw new EnvironmentError(
+      `Docker snapshot belongs to environment '${parsed.data.environmentId}', not '${expectedEnvId}'.`,
+      'ENVIRONMENT_INPUT_INVALID',
+      { environmentId: expectedEnvId, provider },
+    )
+  }
+  return { ...parsed.data, environmentId: EnvironmentId(parsed.data.environmentId) }
+}
+
 function newInstance(id: EnvironmentId, name: string, spec: EnvironmentSpec, running: boolean): DockerInstance {
   return {
-    id, name, spec, running, removed: false, egress: undefined, reattach: undefined, reattachAbort: undefined,
-    egressFailure: undefined, tunnel: undefined, tunnelOpening: undefined, tunnelAbort: undefined, helper: undefined,
-    opening: undefined, openAbort: undefined, connections: new Set(),
+    id, name, spec, running, removed: false, usingFallbackNetwork: false, committedImage: undefined, egress: undefined,
+    reattach: undefined, reattachAbort: undefined, egressFailure: undefined, tunnel: undefined, tunnelOpening: undefined,
+    tunnelAbort: undefined, helper: undefined, opening: undefined, openAbort: undefined, connections: new Set(),
   }
 }
 

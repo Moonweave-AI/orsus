@@ -109,7 +109,21 @@ export function createElectronBuilderConfig(
   if (windowsSigner !== undefined) {
     installWindowsNsisBootstrapSigner({ sign: windowsSigner })
   }
-  const update = unsigned || resolvedPlatform === 'linux' ? undefined : resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch)
+  const githubRepoSlug = (env.ORSUS_DESKTOP_GITHUB_RELEASES_REPO?.trim() || 'Moonweave-AI/orsus')
+    .replace(/^https?:\/\/github\.com\//iu, '')
+    .replace(/\.git$/iu, '')
+    .replace(/^\/+|\/+$/gu, '')
+  const [githubOwner, githubRepoName] = githubRepoSlug.split('/')
+  const linuxHasGenericFeed = env.ORSUS_DESKTOP_AUTO_UPDATE_ENV === 'production'
+    || (Boolean(env.DOWNLOAD_TEST_ORIGIN?.trim()) && Boolean(env.DOWNLOAD_TEST_RELEASE_ID?.trim()))
+  const update = unsigned
+    ? undefined
+    : resolvedPlatform === 'linux' && !linuxHasGenericFeed
+      ? undefined
+      : resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch)
+  const linuxGithubPublish = resolvedPlatform === 'linux' && update === undefined && githubOwner && githubRepoName
+    ? [{ provider: 'github', owner: githubOwner, repo: githubRepoName }]
+    : null
   if (preparedRuntime !== undefined) buildPaths.dsh = preparedRuntime
   // electron-builder merges extraMetadata into the packaged manifest, so a build version here reaches
   // the artifact names, the update feed, and the installed app.getVersion() the updater compares against.
@@ -123,6 +137,7 @@ export function createElectronBuilderConfig(
     extraMetadata: {
       orsusDesktopAppId: appId,
       orsusDesktopUpdateChannel: update?.channel ?? 'nightly',
+      orsusDesktopGithubReleasesRepo: githubRepoSlug,
       ...(policy === undefined ? {} : { orsusMandatoryUpdatePolicy: policy }),
       ...buildVersion === productVersion ? {} : { version: buildVersion },
       ...packaged === undefined ? {} : { orsusBuildCommit: packaged.commit, orsusBuildDirty: packaged.dirty },
@@ -288,6 +303,8 @@ export function createElectronBuilderConfig(
       differentialPackage: true,
     },
     detectUpdateChannel: false,
-    publish: update === undefined ? null : [{ provider: 'generic', url: update.publicUrl, channel: update.channel }],
+    publish: update === undefined
+      ? linuxGithubPublish
+      : [{ provider: 'generic', url: update.publicUrl, channel: update.channel }],
   }
 }

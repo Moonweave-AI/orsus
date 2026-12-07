@@ -190,7 +190,7 @@ export class ProbationSpawnerImpl implements ProbationSpawner {
     const { config, environments } = this.options
     const request: EnvironmentRequest = {
       ...(config.providers === undefined ? { profile: 'isolated' } : { providers: config.providers }),
-      ...(config.image === undefined ? {} : { image: config.image }),
+      ...(config.image === undefined ? { desktopProfile: 'gui' } : { image: config.image }),
       network: { posture: config.network },
       volumes: [{ name: 'workspace', mountPath: config.workspacePath, readOnly: false }],
     }

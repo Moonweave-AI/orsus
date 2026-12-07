@@ -5,7 +5,8 @@ import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { RemoteResult, RemoteStreamHandle } from '@moonweaveai/orsus-typert-protocol'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {
-  EnvironmentViewStatus, TakeoverView, ViewFrame, ViewId, ViewInput, ViewSurface,
+  ContainerActionKind, EnvironmentControlPlane, EnvironmentViewStatus, TakeoverView, ViewFrame, ViewId, ViewInput,
+  ViewSurface, VirtualCursorState,
 } from '../types.ts'
 
 /** The generated Client namespace of the Host's `environmentView` service, as the model uses it. */
@@ -18,6 +19,20 @@ export interface EnvironmentViewRemote {
   returnTakeover(sessionId: SessionId, signal: AbortSignal): Promise<RemoteResult<void>>
   /** Attach one surface; the handle carries frames down and input up. */
   attach(sessionId: SessionId, surface: ViewSurface, signal: AbortSignal): RemoteStreamHandle<ViewFrame, ViewInput>
+  /** Optional unified control-plane snapshot (targets, snapshots, Docker health, pause state, CUA telemetry). */
+  controlPlane?(sessionId: SessionId, signal: AbortSignal): Promise<RemoteResult<EnvironmentControlPlane>>
+  /** Optional standalone pause/resume toggle independent of surface takeover. */
+  setPaused?(sessionId: SessionId, paused: boolean, signal: AbortSignal): Promise<RemoteResult<boolean>>
+  /** Optional target switcher binding the Session to Host, Container, or SSH Remote. */
+  switchTarget?(sessionId: SessionId, targetId: string, signal: AbortSignal): Promise<RemoteResult<EnvironmentControlPlane>>
+  /** Optional container lifecycle control (`start`, `stop`, `snapshot`, `restore`, `reset`). */
+  containerAction?(
+    sessionId: SessionId,
+    action: ContainerActionKind,
+    snapshotId: string | null,
+    label: string | null,
+    signal: AbortSignal,
+  ): Promise<RemoteResult<EnvironmentControlPlane>>
 }
 
 /** How the attached surface is doing. */
@@ -34,7 +49,15 @@ export interface ViewScreen {
 }
 
 /** Why the last user action did not go through; the view shows copy for it. */
-export type ViewNotice = 'refused' | 'takeover-failed' | 'takeover-active' | 'return-log-failed' | 'input-release-failed'
+export type ViewNotice =
+  | 'refused'
+  | 'takeover-failed'
+  | 'takeover-active'
+  | 'return-log-failed'
+  | 'input-release-failed'
+  | 'switch-failed'
+  | 'container-failed'
+  | 'pause-failed'
 
 /** Observable state of the Environment tab. */
 export interface EnvironmentViewState {
@@ -54,6 +77,14 @@ export interface EnvironmentViewState {
   readonly vnc: VncPipe | undefined
   /** Latest browser frame. */
   readonly screen: ViewScreen | undefined
+  /** Latest live synthetic cursor overlay state driven by `cua/activity`. */
+  readonly cursor: VirtualCursorState | undefined
+  /** Whether the Agent is paused independently of surface takeover. */
+  readonly paused: boolean
+  /** Unified Control Plane snapshot when the Host exposes control-plane RPCs. */
+  readonly controlPlane: EnvironmentControlPlane | undefined
+  /** Whether a target switch or container lifecycle call is in flight. */
+  readonly controlBusy: boolean
   /** Whether a takeover or return call is in flight. */
   readonly busy: boolean
   /** Why the last action did not go through. */
@@ -126,7 +157,7 @@ export class EnvironmentViewModel {
   ) {
     this.state = createSnapshotStore<EnvironmentViewState>({
       phase: 'loading', status: undefined, surface, connection: 'idle', takeover: null, controlling: false, vnc: undefined,
-      screen: undefined, busy: false, notice: undefined,
+      screen: undefined, cursor: undefined, paused: false, controlPlane: undefined, controlBusy: false, busy: false, notice: undefined,
     })
   }
 
@@ -198,6 +229,96 @@ export class EnvironmentViewModel {
     })
   }
 
+  /** Refresh the unified control-plane snapshot (targets, snapshots, Docker health, CUA telemetry). */
+  async refreshControlPlane(): Promise<void> {
+    const lifetime = this.lifetime
+    if (lifetime === undefined || this.remote.controlPlane === undefined) return
+    try {
+      const result = await this.remote.controlPlane(this.sessionId, lifetime.signal)
+      if (this.lifetime !== lifetime || !result.ok) return
+      this.patch({ controlPlane: result.value, paused: result.value.paused })
+    } catch {
+      // Control-plane metadata is advisory; keep existing view rendered.
+    }
+  }
+
+  /** Toggle standalone Agent pause/resume without claiming surface input takeover. */
+  async togglePause(): Promise<void> {
+    const lifetime = this.lifetime
+    if (lifetime === undefined || this.remote.setPaused === undefined || this.state.getSnapshot().controlBusy) return
+    const next = !this.state.getSnapshot().paused
+    this.patch({ controlBusy: true, notice: undefined })
+    try {
+      const result = await this.remote.setPaused(this.sessionId, next, lifetime.signal)
+      if (this.lifetime !== lifetime) return
+      if (result.ok) {
+        const plane = this.state.getSnapshot().controlPlane
+        this.patch({
+          controlBusy: false,
+          paused: result.value,
+          ...(plane === undefined ? {} : { controlPlane: { ...plane, paused: result.value } }),
+        })
+      } else {
+        this.patch({ controlBusy: false, notice: 'pause-failed' })
+      }
+    } catch {
+      if (this.lifetime === lifetime) this.patch({ controlBusy: false, notice: 'pause-failed' })
+    }
+  }
+
+  /**
+   * Switch the Session's active execution target (`host`, container id, or SSH target id).
+   * @param targetId - target identifier from `controlPlane.targets`.
+   */
+  async switchTarget(targetId: string): Promise<void> {
+    const lifetime = this.lifetime
+    if (lifetime === undefined || this.remote.switchTarget === undefined || this.state.getSnapshot().controlBusy) return
+    this.patch({ controlBusy: true, notice: undefined })
+    try {
+      const result = await this.remote.switchTarget(this.sessionId, targetId, lifetime.signal)
+      if (this.lifetime !== lifetime) return
+      if (result.ok) {
+        this.patch({ controlBusy: false, controlPlane: result.value, paused: result.value.paused })
+        this.reload()
+      } else {
+        this.patch({ controlBusy: false, notice: 'switch-failed' })
+      }
+    } catch {
+      if (this.lifetime === lifetime) this.patch({ controlBusy: false, notice: 'switch-failed' })
+    }
+  }
+
+  /**
+   * Run a container lifecycle control (`start`, `stop`, `snapshot`, `restore`, or `reset`).
+   * @param action - lifecycle operation to execute.
+   * @param options - optional snapshot id (for `restore`) or label (for `snapshot`).
+   */
+  async runContainerAction(
+    action: ContainerActionKind,
+    options: { readonly snapshotId?: string | undefined; readonly label?: string | undefined } = {},
+  ): Promise<void> {
+    const lifetime = this.lifetime
+    if (lifetime === undefined || this.remote.containerAction === undefined || this.state.getSnapshot().controlBusy) return
+    this.patch({ controlBusy: true, notice: undefined })
+    try {
+      const result = await this.remote.containerAction(
+        this.sessionId,
+        action,
+        options.snapshotId ?? null,
+        options.label ?? null,
+        lifetime.signal,
+      )
+      if (this.lifetime !== lifetime) return
+      if (result.ok) {
+        this.patch({ controlBusy: false, controlPlane: result.value, paused: result.value.paused })
+      } else {
+        this.patch({ controlBusy: false, notice: 'container-failed' })
+      }
+    } catch {
+      if (this.lifetime === lifetime) this.patch({ controlBusy: false, notice: 'container-failed' })
+    }
+  }
+
   /**
    * Send one input item to the surface. The Host applies it only while the human controls the surface.
    * @param input - pointer, wheel, key, or text input.
@@ -265,6 +386,7 @@ export class EnvironmentViewModel {
     const wanted = status.takeover?.surface ?? this.state.getSnapshot().surface
     this.patch({ phase: 'ready', status, takeover: status.takeover, surface: surfaces.includes(wanted) ? wanted : (surfaces[0] ?? wanted) })
     if (surfaces.length > 0) this.attach(lifetime)
+    if (this.remote.controlPlane !== undefined) void this.refreshControlPlane()
   }
 
   private attach(lifetime: AbortController): void {
@@ -286,7 +408,7 @@ export class EnvironmentViewModel {
     this.attachment = undefined
     attachment?.abort.abort()
     attachment?.handle.dispose()
-    this.patch({ vnc: undefined, screen: undefined, controlling: false })
+    this.patch({ vnc: undefined, screen: undefined, cursor: undefined, controlling: false })
   }
 
   /** Mark the current desktop live after its viewer completes the RFB handshake. */
@@ -351,6 +473,17 @@ export class EnvironmentViewModel {
       case 'refused':
         this.patch({ notice: 'refused' })
         return
+      case 'cursor':
+        this.patch({ cursor: frame.cursor })
+        return
+      case 'pause': {
+        const plane = this.state.getSnapshot().controlPlane
+        this.patch({
+          paused: frame.paused,
+          ...(plane === undefined ? {} : { controlPlane: { ...plane, paused: frame.paused } }),
+        })
+        return
+      }
       case 'closed':
         if (frame.reason === 'unbound') this.bindingChanged = true
         this.connectionEnded(frame.reason === 'unavailable' ? 'unavailable' : frame.reason === 'failed' ? 'failed' : 'ended')

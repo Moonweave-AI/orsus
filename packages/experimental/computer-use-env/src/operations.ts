@@ -163,6 +163,30 @@ export class AgentOperations {
   }
 
   private async python(run: Run, args: readonly string[]): Promise<unknown> {
+    const command = args[0]
+    if (command === 'apps') {
+      const reply = await run.desktop.callDaemon('apps', {}, run.signal)
+      if (reply !== undefined) return reply
+    } else if (command === 'tree' && args.length >= 5) {
+      const reply = await run.desktop.callDaemon('tree', {
+        pid: Number(args[1]),
+        maxElements: Number(args[2]),
+        maxDepth: Number(args[3]),
+        scope: JSON.parse(args[4] ?? 'null') as JsonValue,
+      }, run.signal)
+      if (reply !== undefined) return reply
+    } else if ((command === 'inspect' || command === 'set-value' || command === 'do-action') && args.length >= 7) {
+      const reply = await run.desktop.callDaemon(command, {
+        pid: Number(args[1]),
+        maxElements: Number(args[2]),
+        maxDepth: Number(args[3]),
+        scope: JSON.parse(args[4] ?? 'null') as JsonValue,
+        rootReference: args[5] ?? '',
+        elementReference: args[6] ?? '',
+        ...(args[7] === undefined ? {} : { arg: args[7] }),
+      }, run.signal)
+      if (reply !== undefined) return reply
+    }
     const output = await run.desktop.execChecked([this.config.pythonCommand, '-c', ATSPI_SOURCE, ...args], run.signal)
     try {
       return JSON.parse(output.stdout.toString('utf8'))
@@ -249,6 +273,25 @@ export class AgentOperations {
     if (this.config.display === 'wayland') {
       const bounds = { x: 0, y: 0, width: this.config.width, height: this.config.height }
       return [{ windowId: 1, pid, appName, title: appName, bounds, isOnScreen: true, onCurrentSpace: true }]
+    }
+    const daemonReply = await run.desktop.callDaemon('windows', {
+      pid,
+      xdotoolCommand: this.config.xdotoolCommand,
+      width: this.config.width,
+      height: this.config.height,
+    }, run.signal)
+    if (typeof daemonReply === 'object' && daemonReply !== null && !Array.isArray(daemonReply) && Array.isArray(daemonReply.windows)) {
+      return (daemonReply.windows as Array<{ windowId: number; pid: number; title: string; bounds: WindowInfo['bounds'] }>)
+        .filter(win => win.bounds.width > 0 && win.bounds.height > 0)
+        .map(win => ({
+          windowId: win.windowId,
+          pid: win.pid,
+          appName,
+          title: win.title,
+          bounds: win.bounds,
+          isOnScreen: true,
+          onCurrentSpace: true,
+        }))
     }
     const tool = this.config.xdotoolCommand
     const found = await run.desktop.exec([tool, 'search', '--onlyvisible', '--pid', String(pid)], run.signal)

@@ -15,6 +15,7 @@ describe('docker provider configuration', () => {
   it('resolves rootless, non-privileged defaults from DOCKER_HOST and the home directory', () => {
     expect(resolve()).toEqual({
       socketPath: '/run/user/1000/docker.sock',
+      fallbackBridgeNetwork: '',
       apiVersion: '',
       namePrefix: 'orsus',
       dataStreams: 'sockets',
@@ -92,9 +93,15 @@ describe('docker provider configuration', () => {
     expect(resolve({}, { ...HOST, dockerHost: '/var/run/docker.sock' }).socketPath).toBe('/var/run/docker.sock')
   })
 
+  it('allows omitted or auto socketPath for runtime auto-discovery and accepts fallbackBridgeNetwork', () => {
+    expect(resolve({}, { ...HOST, dockerHost: undefined }).socketPath).toBe('')
+    expect(resolve({}, { ...HOST, dockerHost: '' }).socketPath).toBe('')
+    expect(resolve({ socketPath: 'auto' }, HOST).socketPath).toBe('')
+    expect(resolve({ fallbackBridgeNetwork: 'bridge' }, HOST).fallbackBridgeNetwork).toBe('bridge')
+  })
+
   it.each([
-    ['no socket anywhere', {}, { ...HOST, dockerHost: undefined }, 'set `socketPath` or `DOCKER_HOST`'],
-    ['empty DOCKER_HOST', {}, { ...HOST, dockerHost: '' }, 'set `socketPath` or `DOCKER_HOST`'],
+    ['malformed fallbackBridgeNetwork', { fallbackBridgeNetwork: 'bad network!' }, HOST, '`fallbackBridgeNetwork`'],
     ['TCP DOCKER_HOST', {}, { ...HOST, dockerHost: 'tcp://127.0.0.1:2375' }, 'only Unix sockets and Windows named pipes are supported'],
     ['SSH socketPath', { socketPath: 'ssh://host' }, HOST, 'only Unix sockets and Windows named pipes are supported'],
     ['relative socketPath', { socketPath: 'docker.sock' }, HOST, '`socketPath` must be an absolute path'],

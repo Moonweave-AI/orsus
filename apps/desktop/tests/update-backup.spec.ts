@@ -1,0 +1,164 @@
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  LAST_UPDATE_ROLLBACK_FILE,
+  PENDING_UPDATE_VERIFICATION_FILE,
+  PRE_UPDATE_BACKUP_PREFIX,
+  beginPendingUpdateVerification,
+  completePendingUpdateVerification,
+  createPreUpdateBackup,
+  markPendingUpdateFailed,
+  pruneUpdateBackups,
+  readPendingUpdateVerification,
+  restorePreUpdateBackup,
+  updateBackupsRoot,
+  verifyUpdateBackupSnapshot,
+} from '../src/update-backup.ts'
+
+const dirs: string[] = []
+afterEach(async () => {
+  for (const dir of dirs.splice(0)) {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+async function makeHome(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'orsus-update-backup-'))
+  dirs.push(dir)
+  await mkdir(join(dir, 'storages'), { recursive: true })
+  await mkdir(join(dir, 'memory'), { recursive: true })
+  await mkdir(join(dir, 'profiles', 'desktop'), { recursive: true })
+  await writeFile(join(dir, 'storages', 'orsus.sqlite'), 'sqlite-v1-primary')
+  await writeFile(join(dir, 'storages', 'orsus.sqlite-wal'), 'sqlite-v1-wal')
+  await writeFile(join(dir, 'memory', 'memory.sqlite'), 'memory-v1-primary')
+  await writeFile(join(dir, 'profiles', 'desktop', 'package.json'), '{"name":"desktop-profile"}\n')
+  await writeFile(join(dir, 'profiles', 'desktop', 'cordis.patch.yml'), '- id: custom\n')
+  return dir
+}
+
+describe('pre-update atomic backup snapshot and boot-crash auto-rollback', () => {
+  it('creates a checksum-verified snapshot and writes pending-update-verification.json', async () => {
+    const home = await makeHome()
+    const created = await createPreUpdateBackup({
+      dshHome: home,
+      fromVersion: '0.1.0-beta.1',
+      toVersion: '0.2.0',
+      now: new Date('2026-12-07T20:30:42.123Z'),
+    })
+
+    expect(created.backupName).toBe(`${PRE_UPDATE_BACKUP_PREFIX}0.1.0-beta.1-to-0.2.0-20261207T203042123Z`)
+    expect(created.manifest.files.map(file => file.relativePath)).toEqual([
+      'storages/orsus.sqlite',
+      'storages/orsus.sqlite-wal',
+      'memory/memory.sqlite',
+      'profiles/desktop/package.json',
+      'profiles/desktop/cordis.patch.yml',
+    ])
+    const verified = await verifyUpdateBackupSnapshot(created.backupDir)
+    expect(verified.files).toHaveLength(5)
+
+    const marker = await readPendingUpdateVerification(home)
+    expect(marker).toMatchObject({
+      schemaVersion: 1,
+      backupName: created.backupName,
+      fromVersion: '0.1.0-beta.1',
+      toVersion: '0.2.0',
+      launchAttempts: 0,
+    })
+  })
+
+  it('auto-restores the verified backup snapshot after a simulated startup migration crash', async () => {
+    const home = await makeHome()
+    const created = await createPreUpdateBackup({
+      dshHome: home,
+      fromVersion: '0.1.0-beta.1',
+      toVersion: '0.2.0',
+    })
+
+    // First launch of v0.2.0 arms verification (launchAttempts: 0 -> 1).
+    const firstBoot = await beginPendingUpdateVerification(home)
+    expect(firstBoot.status).toBe('verifying')
+    if (firstBoot.status === 'verifying') {
+      expect(firstBoot.marker.launchAttempts).toBe(1)
+    }
+
+    // Simulate a broken migration mutating databases and profile config before crashing.
+    await writeFile(join(home, 'storages', 'orsus.sqlite'), 'CORRUPTED-AFTER-CRASH')
+    await writeFile(join(home, 'storages', 'orsus.sqlite-shm'), 'STALE-SHM')
+    await writeFile(join(home, 'memory', 'memory.sqlite'), 'CORRUPTED-MEMORY')
+    await writeFile(join(home, 'profiles', 'desktop', 'cordis.patch.yml'), '- id: broken\n')
+
+    // Next launch detects launchAttempts >= 1 and automatically restores verified files.
+    const recovery = await beginPendingUpdateVerification(home)
+    expect(recovery).toEqual({
+      status: 'restored',
+      backupDir: created.backupDir,
+      fromVersion: '0.1.0-beta.1',
+      toVersion: '0.2.0',
+      restoredFiles: [
+        'storages/orsus.sqlite',
+        'storages/orsus.sqlite-wal',
+        'memory/memory.sqlite',
+        'profiles/desktop/package.json',
+        'profiles/desktop/cordis.patch.yml',
+      ],
+    })
+
+    expect(await readFile(join(home, 'storages', 'orsus.sqlite'), 'utf8')).toBe('sqlite-v1-primary')
+    expect(await readFile(join(home, 'memory', 'memory.sqlite'), 'utf8')).toBe('memory-v1-primary')
+    expect(await readFile(join(home, 'profiles', 'desktop', 'cordis.patch.yml'), 'utf8')).toBe('- id: custom\n')
+    expect(existsSync(join(home, 'storages', 'orsus.sqlite-shm'))).toBe(false)
+    expect(existsSync(join(updateBackupsRoot(home), PENDING_UPDATE_VERIFICATION_FILE))).toBe(false)
+    expect(existsSync(join(updateBackupsRoot(home), LAST_UPDATE_ROLLBACK_FILE))).toBe(true)
+
+    // Subsequent normal launch sees no pending marker.
+    expect(await beginPendingUpdateVerification(home)).toEqual({ status: 'none' })
+  })
+
+  it('restores when markPendingUpdateFailed flags a caught migration error', async () => {
+    const home = await makeHome()
+    await createPreUpdateBackup({ dshHome: home, fromVersion: '0.1.0', toVersion: '0.2.0' })
+    await markPendingUpdateFailed(home, 'sqlite schema failure')
+    await writeFile(join(home, 'storages', 'orsus.sqlite'), 'damaged')
+
+    const recovery = await beginPendingUpdateVerification(home)
+    expect(recovery.status).toBe('restored')
+    expect(await readFile(join(home, 'storages', 'orsus.sqlite'), 'utf8')).toBe('sqlite-v1-primary')
+  })
+
+  it('refuses to restore a tampered backup snapshot whose checksum no longer matches', async () => {
+    const home = await makeHome()
+    const created = await createPreUpdateBackup({ dshHome: home, fromVersion: '0.1.0', toVersion: '0.2.0' })
+    await writeFile(join(created.backupDir, 'storages', 'orsus.sqlite'), 'tampered-backup-bytes')
+    await expect(restorePreUpdateBackup(created.backupDir, home)).rejects.toThrow(/checksum mismatch/u)
+  })
+
+  it('retains the latest N backups and prunes older snapshots after healthy boot', async () => {
+    const home = await makeHome()
+    const names: string[] = []
+    for (let index = 1; index <= 7; index++) {
+      const created = await createPreUpdateBackup({
+        dshHome: home,
+        fromVersion: `0.1.${String(index - 1)}`,
+        toVersion: `0.1.${String(index)}`,
+        now: new Date(`2026-12-0${String(index)}T00:00:00.000Z`),
+      })
+      names.push(created.backupName)
+    }
+
+    const removed = await completePendingUpdateVerification(home, 5)
+    expect(removed).toHaveLength(2)
+    expect(removed).toEqual([names[1], names[0]])
+
+    const remaining = (await readdir(updateBackupsRoot(home)))
+      .filter(entry => entry.startsWith(PRE_UPDATE_BACKUP_PREFIX))
+      .sort()
+    expect(remaining).toEqual(names.slice(2).sort())
+    expect(existsSync(join(updateBackupsRoot(home), PENDING_UPDATE_VERIFICATION_FILE))).toBe(false)
+
+    await expect(pruneUpdateBackups(home, 0)).rejects.toThrow(/positive integer/u)
+  })
+})

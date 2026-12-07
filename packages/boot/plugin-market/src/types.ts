@@ -77,6 +77,9 @@ export interface MarketListingVersion extends MarketVersion {
   readonly riskTags: readonly MarketRiskTag[]
 }
 
+/** Extension kind inferred for a market entry across plugins, MCP servers, and skills. */
+export type MarketExtensionKind = 'plugin' | 'mcp' | 'skill'
+
 /** One index plugin with the profile-specific facts a market list displays. */
 export interface MarketListingEntry extends Omit<MarketPlugin, 'versions'> {
   /** Non-empty, in descending SemVer precedence. */
@@ -87,6 +90,8 @@ export interface MarketListingEntry extends Omit<MarketPlugin, 'versions'> {
    */
   readonly defaultVersion?: string
   readonly installation: MarketInstallation
+  /** Extension kind inferred from metadata labels, keywords, category, and package name. */
+  readonly kind?: MarketExtensionKind
 }
 
 /**

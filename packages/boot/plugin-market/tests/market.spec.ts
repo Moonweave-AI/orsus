@@ -4,7 +4,7 @@ import { getDshRuntimeVersion } from '@moonweaveai/orsus-app-boot'
 import type { BundleInfo } from '@moonweaveai/orsus-plugin-manager/types'
 import { remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import PluginMarket, { type Config, type MarketQuery } from '../src/index.ts'
+import PluginMarket, { inferMarketExtensionKind, type Config, type MarketQuery } from '../src/index.ts'
 import { parseIndexBody } from '../src/parse.ts'
 
 // Parse in-process; parse-worker.spec.ts runs the real Worker.
@@ -536,4 +536,48 @@ it('gives a new document a new fetch time within the same millisecond', async ()
   const { market } = await mount()
   expect((await read(market, URL_A)).fetchedAt).toBe(1000)
   expect((await read(market, URL_A, true)).fetchedAt).toBe(1001)
+})
+
+it('preserves metadata.category, keywords, and inferred kind (plugin | mcp | skill) on search results', async () => {
+  serve(json({
+    format: 1,
+    title: { en: 'Market', zh: '市场' },
+    description: 'Bundles',
+    metadata: {
+      categories: {
+        development: { title: { en: 'Development', zh: '开发工程' } },
+        docs: { title: { en: 'Docs', zh: '办公文档' } },
+        research: { title: { en: 'Research', zh: '调研检索' } },
+      },
+    },
+    plugins: [
+      entry('@acme/mcp-github', {
+        title: 'GitHub MCP',
+        metadata: { category: 'development', keywords: ['mcp', 'github', 'pr'] },
+      }),
+      entry('@acme/review-skill', {
+        title: 'Review Playbook',
+        metadata: { category: 'docs', keywords: ['skill', 'review'] },
+      }),
+      entry('@moonweaveai/orsus-web', {
+        title: 'Web Search',
+        metadata: { category: 'research', keywords: ['search'] },
+      }),
+    ],
+  }))
+  const { market } = await mount()
+  const page = await read(market, URL_A)
+  expect(page.entries.map(item => ({
+    name: item.name,
+    kind: item.kind,
+    category: item.metadata?.category,
+    keywords: item.metadata?.keywords,
+  }))).toEqual([
+    { name: '@acme/mcp-github', kind: 'mcp', category: 'development', keywords: ['mcp', 'github', 'pr'] },
+    { name: '@acme/review-skill', kind: 'skill', category: 'docs', keywords: ['skill', 'review'] },
+    { name: '@moonweaveai/orsus-web', kind: 'plugin', category: 'research', keywords: ['search'] },
+  ])
+  expect(inferMarketExtensionKind({ name: 'plain-bundle' })).toBe('plugin')
+  expect(inferMarketExtensionKind({ name: 'server-mcp', metadata: { labels: ['connector'] } })).toBe('mcp')
+  expect(inferMarketExtensionKind({ name: 'guide', metadata: { keywords: ['skill'] } })).toBe('skill')
 })

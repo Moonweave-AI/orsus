@@ -69,7 +69,7 @@
           - id: skill-filesystem
             name: '@moonweaveai/orsus-skill-filesystem'
             config:
-              includeDefaultRoots: false
+              includeDefaultRoots: true
               customSkillDirs:
                 - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/orsus-agent-preset/package.json')), 'skills')
           - id: time-context
@@ -218,12 +218,20 @@
       config:
         catalogPath: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/orsus-experimental-environment-images/package.json')), 'images', 'images.json')
 
+    - id: environment-egress
+      name: '@moonweaveai/orsus-experimental-environment-egress'
+
     - id: environment-docker
       name: '@moonweaveai/orsus-experimental-environment-docker'
-      disabled: !!js "(() => { const h = process.env.DOCKER_HOST || ''; if (h) return !(h.startsWith('unix:///') || h.startsWith('npipe://') || h.startsWith('/') || /^\\\\\\\\[.?]\\\\pipe\\\\/.test(h)); const fs = process.getBuiltinModule?.('node:fs'); return !(fs?.existsSync?.('/var/run/docker.sock') ?? false) && !(fs?.existsSync?.((process.env.HOME || '') + '/.docker/run/docker.sock') ?? false) })()"
       config:
         dataStreams: admin-only
-        socketPath: !!js "process.env.DOCKER_HOST || (process.getBuiltinModule?.('node:fs')?.existsSync?.('/var/run/docker.sock') ? '/var/run/docker.sock' : process.getBuiltinModule?.('node:fs')?.existsSync?.((process.env.HOME || '') + '/.docker/run/docker.sock') ? (process.env.HOME || '') + '/.docker/run/docker.sock' : '')"
+        socketPath: auto
+        fallbackBridgeNetwork: bridge
+
+    - id: environment-ssh
+      name: '@moonweaveai/orsus-experimental-environment-ssh'
+      config:
+        aliases: []
 
     - id: tool-environment
       name: '@moonweaveai/orsus-experimental-tool-environment'

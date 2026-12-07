@@ -1,22 +1,72 @@
-/* The Environment tab: one toolbar line over a full-bleed surface, no cards. */
+/* The Environment tab: unified control plane, toolbar, live stream surface, and virtual cursor overlay. */
 .tab { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); }
+.controlPlane { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border-bottom: 0.5px solid var(--dsw-alias-border-l3); background: var(--dsw-alias-bg-subtle); }
+.targetRow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.targetChip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; corner-shape: round; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 500; cursor: pointer; }
+.targetChip[data-active] { border-color: var(--dsw-accent-fg); color: var(--dsw-alias-label-primary); }
+.targetChip:disabled { cursor: default; }
+.targetDot { width: 6px; height: 6px; border-radius: 50%; corner-shape: round; background: var(--dsw-ok-fg); flex: none; }
+.targetChip[data-health='degraded'] .targetDot { background: var(--dsw-warning-fg); }
+.targetChip[data-health='offline'] .targetDot { background: var(--dsw-danger-fg); }
+.targetName { white-space: nowrap; }
+.targetMeta { font-size: 11px; color: var(--dsw-alias-label-tertiary); white-space: nowrap; }
+.sshTrigger { margin-inline-start: auto; }
+.dockerBanner { margin: 0; padding: 6px 10px; border-radius: 6px; border: 0.5px solid var(--dsw-warning-fg); background: var(--dsw-alias-bg-base); color: var(--dsw-warning-fg); font-size: 12px; line-height: 18px; }
+.containerBar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+.snapshotSelect { height: 28px; padding: 0 8px; border-radius: 6px; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: 12px; }
 .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; border-bottom: 0.5px solid var(--dsw-alias-border-l3); }
 .surfaces { flex: 0 1 180px; min-width: 140px; }
 .control { display: inline-flex; align-items: center; gap: 6px; min-width: 0; margin-inline-end: auto; font-size: 13px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .dot { width: 6px; height: 6px; border-radius: 50%; corner-shape: round; background: var(--dsw-ok-fg); flex: none; }
 .control[data-state='human'] .dot { background: var(--dsw-warning-fg); }
+.telemetryPill { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; corner-shape: round; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-subtle); color: var(--dsw-alias-label-secondary); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.pauseToggle { flex: none; }
 .toggle { flex: none; }
 .notice { margin: 0; padding: 6px 12px; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
 .stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.screen, .vnc { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; outline: none; }
+.screen, .vnc { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; outline: none; }
+.vncHost { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
 .screen:focus-visible, .vnc:focus-visible { box-shadow: inset 0 0 0 2px var(--dsw-focus-ring-color); }
 .screen[data-controlling], .vnc[data-controlling] { cursor: default; }
 .frame { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
 .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; text-align: center; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); pointer-events: none; }
 .overlay > * { margin: 0; pointer-events: auto; }
 .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 100%; padding: 24px 16px; text-align: center; }
-.emptyTitle { margin: 0; font-size: 14px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.emptyTitle { margin: 0; font-size: 14px; font-weight: 500; color: var(--dsw-alias-label-primary); }
 .emptyBody { margin: 0; max-width: 36ch; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-tertiary); }
+
+/* Hardware-accelerated click-through virtual cursor overlay over browser & VNC surfaces. */
+.cursorLayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+.cursorHighlight { position: absolute; border-radius: 6px; border: 1.5px solid var(--dsw-accent-fg); background: color-mix(in srgb, var(--dsw-accent-fg) 14%, transparent); transition: left 140ms ease-out, top 140ms ease-out, width 140ms ease-out, height 140ms ease-out; }
+.cursorAnchor { position: absolute; transform: translate3d(0, 0, 0); transition: left 140ms cubic-bezier(0.22, 1, 0.36, 1), top 140ms cubic-bezier(0.22, 1, 0.36, 1); will-change: left, top, transform; }
+.cursorSvg { display: block; color: var(--dsw-accent-fg); }
+.cursorRipple { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; border-radius: 50%; corner-shape: round; border: 2px solid var(--dsw-accent-fg); animation: cursorRipple 420ms ease-out forwards; }
+.cursorBadge { position: absolute; left: 16px; top: 14px; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; corner-shape: round; border: 0.5px solid var(--dsw-accent-fg); background: var(--dsw-alias-bg-elevated); color: var(--dsw-alias-label-primary); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.cursorAgent { color: var(--dsw-alias-label-primary); }
+.cursorSep { color: var(--dsw-alias-label-tertiary); }
+.cursorStatus { color: var(--dsw-accent-fg); }
+.cursorTier { padding: 0 4px; border-radius: 4px; background: var(--dsw-alias-bg-subtle); color: var(--dsw-alias-label-secondary); font-size: 10px; }
+
+@keyframes cursorRipple {
+  from { transform: scale(0.4); opacity: 1; }
+  to { transform: scale(2.1); opacity: 0; }
+}
+
+/* SSH Profile Manager modal layout. */
+.sshModalBody { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sshModalFooter { display: flex; align-items: center; justify-content: flex-end; gap: 8px; width: 100%; }
+.sshFeedback { margin: 0; padding: 6px 10px; border-radius: 6px; background: var(--dsw-alias-bg-subtle); color: var(--dsw-alias-label-secondary); font-size: 13px; }
+.sshEmpty { margin: 0; font-size: 13px; color: var(--dsw-alias-label-tertiary); }
+.sshList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sshRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); }
+.sshRowInfo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sshRowName { font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.sshRowEndpoint { font-size: 12px; color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere; }
+.sshRowTest { font-size: 12px; color: var(--dsw-ok-fg); }
+.sshRowActions { display: flex; align-items: center; gap: 4px; flex: none; }
+.sshForm { display: flex; flex-direction: column; gap: 10px; }
+.sshField { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.sshFormActions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 4px; }
 
 @media (max-width: 480px) {
   .toolbar { padding: 8px; }

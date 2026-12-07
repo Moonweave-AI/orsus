@@ -187,10 +187,10 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
                 <svg
                   aria-hidden="true"
                   class="root"
-                  data-content="5edeb5f5"
+                  data-content="a61a0610"
                   fill="none"
-                  height="18.065928"
-                  viewBox="0 0 120.00 90.33"
+                  height="24"
+                  viewBox="0 0 1024 1024"
                   width="24"
                 />
               </div>
@@ -503,10 +503,10 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, quick 
                 <svg
                   aria-hidden="true"
                   class="root"
-                  data-content="12430e35"
+                  data-content="a61a0610"
                   fill="none"
-                  height="18.065928"
-                  viewBox="0 0 120.00 90.33"
+                  height="24"
+                  viewBox="0 0 1024 1024"
                   width="24"
                 />
               </div>
@@ -688,10 +688,10 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
                 <svg
                   aria-hidden="true"
                   class="root"
-                  data-content="253dc31b"
+                  data-content="a61a0610"
                   fill="none"
-                  height="18.065928"
-                  viewBox="0 0 120.00 90.33"
+                  height="24"
+                  viewBox="0 0 1024 1024"
                   width="24"
                 />
               </div>
