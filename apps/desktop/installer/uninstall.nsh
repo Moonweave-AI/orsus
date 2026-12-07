@@ -20,11 +20,8 @@ Function un.CleanData
   ${IfNot} ${Errors}
     Return
   ${EndIf}
-  ; Only a ORSUS_HOME or ORSUS_HOME published as a Windows environment variable is visible here.
+  ; Only an ORSUS_HOME published as a Windows environment variable is visible here.
   ReadEnvStr $UnHome ORSUS_HOME
-  ${If} $UnHome == ""
-    ReadEnvStr $UnHome ORSUS_HOME
-  ${EndIf}
   ClearErrors
   StrCpy $UnTarget "$APPDATA\${PRODUCT_FILENAME}"
   Call un.RemoveData

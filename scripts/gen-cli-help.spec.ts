@@ -46,8 +46,8 @@ describe('CLI help discovery', () => {
     }, ['web'])
     expect(visited).toEqual(['', 'plugin', 'web', 'web nested', '--profile web'])
     expect(pages.map(page => page.invocations)).toEqual([
-      ['dsh'], ['dsh plugin'], ['dsh web', 'dsh --profile web'],
-      ['dsh web nested', 'dsh --profile web nested'],
+      ['orsus'], ['orsus plugin'], ['orsus web', 'orsus --profile web'],
+      ['orsus web nested', 'orsus --profile web nested'],
     ])
   })
 
@@ -63,8 +63,8 @@ describe('CLI help discovery', () => {
     }, ['web'])
     expect(visited).toEqual(['', 'plugin', 'web', 'web serve', 'web s', 'web help', '--profile web'])
     expect(pages.map(page => page.invocations)).toEqual([
-      ['dsh'], ['dsh plugin'], ['dsh web', 'dsh web help', 'dsh --profile web', 'dsh --profile web help'],
-      ['dsh web serve', 'dsh web s', 'dsh --profile web serve', 'dsh --profile web s'],
+      ['orsus'], ['orsus plugin'], ['orsus web', 'orsus web help', 'orsus --profile web', 'orsus --profile web help'],
+      ['orsus web serve', 'orsus web s', 'orsus --profile web serve', 'orsus --profile web s'],
     ])
   })
 

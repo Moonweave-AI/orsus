@@ -49,3 +49,11 @@ it.each(['!include installer.nsh', '!insertmacro setLinkVars', '!insertmacro ins
     expect(() => directoryInstallSection(`${section}\n${point}`)).toThrow('Desktop NSIS template changed')
   },
 )
+
+it('defers INSTALLER_BUILD_DIR definition until computeFinalScript so sharedHeader does not shadow win-arm64 or collide', () => {
+  const installerScript = readFileSync(new URL('../scripts/installer.nsh', import.meta.url), 'utf8')
+  const adapterSource = readFileSync(new URL('../scripts/windows-directory-installer.mjs', import.meta.url), 'utf8')
+  const beforeFirstMacro = installerScript.slice(0, installerScript.indexOf('!macro '))
+  expect(beforeFirstMacro).not.toContain('INSTALLER_BUILD_DIR')
+  expect(adapterSource).toContain('!define /ifndef INSTALLER_BUILD_DIR')
+})

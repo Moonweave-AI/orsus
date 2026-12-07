@@ -28,7 +28,7 @@ const specs = platform === 'darwin'
     ]
   : platform === 'win32'
     ? [
-        { ext: 'exe', match: name => name.endsWith('.exe') },
+        { ext: 'exe', match: name => name.endsWith('.exe') && !name.endsWith('__uninstaller.exe') },
         { ext: 'zip', match: name => name.endsWith('.zip') },
       ]
     : [

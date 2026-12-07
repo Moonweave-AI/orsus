@@ -16,7 +16,6 @@ concurrency:
 
 env:
   ORSUS_TELEMETRY_DISABLED: '1'
-  NODE_OPTIONS: '--max-old-space-size=8192'
 
 jobs:
   static:
@@ -42,9 +41,13 @@ jobs:
         run: pnpm run typecheck
 
       - name: Lint
+        env:
+          ORSUS_OXLINT_THREADS: '2'
         run: pnpm run lint
 
       - name: Documentation checks
+        env:
+          ORSUS_GATE_CONCURRENCY: '2'
         run: pnpm run test:docs
 
   build-and-pack:
@@ -97,11 +100,12 @@ jobs:
           persist-credentials: false
           clean: true
 
-      - name: Install Linux native build tools
+      - name: Install Linux native build tools and bubblewrap
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends musl-tools
+          bash scripts/prepare-ci-bubblewrap.sh
 
       - uses: pnpm/action-setup@v5.0.0
 

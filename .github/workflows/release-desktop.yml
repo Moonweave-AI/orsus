@@ -478,7 +478,7 @@ jobs:
             local status=$?
             if [ "$status" -ne 0 ] && [ -f package-run.log ]; then
               local tail_msg
-              tail_msg="$(tail -n 15 package-run.log | tr '\r\n' ' ' | sed 's/  */ /g')"
+              tail_msg="$(tail -n 40 package-run.log | tr '\r\n' ' ' | sed 's/  */ /g')"
               echo "::error title=Package macOS Desktop::${tail_msg}"
             fi
           }
@@ -519,7 +519,7 @@ jobs:
           $pkgExit = $LASTEXITCODE
           if ($pkgExit -ne 0) {
             if (Test-Path package-run.log) {
-              $tailMsg = (Get-Content package-run.log -Tail 15) -join ' | '
+              $tailMsg = (Get-Content package-run.log -Tail 40) -join ' | '
               Write-Host "::error title=Package Windows Desktop::$tailMsg"
             }
             exit $pkgExit
@@ -536,7 +536,7 @@ jobs:
             local status=$?
             if [ "$status" -ne 0 ] && [ -f package-run.log ]; then
               local tail_msg
-              tail_msg="$(tail -n 15 package-run.log | tr '\r\n' ' ' | sed 's/  */ /g')"
+              tail_msg="$(tail -n 40 package-run.log | tr '\r\n' ' ' | sed 's/  */ /g')"
               echo "::error title=Package Linux Desktop::${tail_msg}"
             fi
           }
