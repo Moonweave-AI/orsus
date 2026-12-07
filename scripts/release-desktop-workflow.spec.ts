@@ -68,6 +68,7 @@ describe('release-desktop workflow', () => {
     const preflight = workflow.jobs.preflight
     expect(preflight).toBeDefined()
     expect(preflight!['runs-on']).toBe('ubuntu-24.04')
+    expect(preflight!.permissions).toEqual({ contents: 'read', actions: 'write' })
     for (const step of preflight!.steps) {
       expect(step.run ?? '').not.toContain('${{ inputs.')
     }
