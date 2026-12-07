@@ -39,7 +39,7 @@
     "@moonweaveai/orsus-tools": "workspace:*"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.2.0",
+    "@modelcontextprotocol/client": "2.4.0",
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
     "@moonweaveai/orsus-experimental-environment": "workspace:*",
